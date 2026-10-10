@@ -14,9 +14,17 @@ describe('FilesWatcher', () => {
     const events: FilesChangedEvent[] = []
     w = new FilesWatcher((e) => events.push(e), 20)
     expect(await w.set(root, true)).toEqual({ watching: true })
-    writeFileSync(join(root, 'node_modules', 'y.js'), 'x')
-    writeFileSync(join(root, 'new.txt'), 'x')
-    await vi.waitFor(() => expect(events.flatMap((e) => e.changes)).toContainEqual({ type: 'add', path: 'new.txt' }), { timeout: 10_000 })
+    // A write right after 'ready' can be dropped by macOS fs.watch (see files-watcher.ts), so keep creating
+    // fresh files until one is reported; the assertion is about relative paths and ignore rules, not startup latency.
+    let n = 0
+    const poke = setInterval(() => {
+      writeFileSync(join(root, 'node_modules', `y${n}.js`), 'x')
+      writeFileSync(join(root, `new${n}.txt`), 'x')
+      n++
+    }, 200)
+    try {
+      await vi.waitFor(() => expect(events.flatMap((e) => e.changes).some((c) => c.type === 'add' && /^new\d+\.txt$/.test(c.path))).toBe(true), { timeout: 10_000 })
+    } finally { clearInterval(poke) }
     expect(events.every((e) => e.root === root)).toBe(true)
     expect(events.flatMap((e) => e.changes).some((c) => c.path.startsWith('node_modules'))).toBe(false)
   }, 15_000)

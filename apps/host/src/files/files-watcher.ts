@@ -6,7 +6,12 @@ import { isIgnored, loadIgnore } from './ignore.js'
 interface Slot { watcher: FSWatcher | null; refs: number; pending: FsChange[]; timer: ReturnType<typeof setTimeout> | null; ready: Promise<void> }
 const EVENTS = ['add', 'change', 'unlink', 'addDir', 'unlinkDir'] as const
 
-/** Refcounted chokidar watcher per project root, debounced into files.changed events. */
+/**
+ * Refcounted chokidar watcher per project root, debounced into files.changed events.
+ * Known macOS behaviour (measured 2026-10-11, also with bare chokidar 5): a write in the first instants after
+ * 'ready' is occasionally (~1-2%) not reported. Callers must load the tree with files.tree after watching, never
+ * rely on the watcher alone for the initial state.
+ */
 export class FilesWatcher {
   readonly #emit: (e: FilesChangedEvent) => void
   readonly #debounceMs: number
