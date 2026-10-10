@@ -87,6 +87,32 @@ it('a drop maps the visual slot back to the window list index', () => {
   expect(pm().drag.drop).toHaveBeenLastCalledWith(5);
 });
 
+it('overflow: tabs ellipsize (no shrink-0), the strip scrolls with a hidden scrollbar, fades the hidden side, wheel scrolls sideways, active tab scrolled into view', () => {
+  const seen: Element[] = [];
+  const orig = Element.prototype.scrollIntoView;
+  Element.prototype.scrollIntoView = function (this: Element) { seen.push(this); };
+  try {
+    renderWithIdx(<ProjectStrip />, { state });
+    const strip = screen.getByRole('tablist', { name: 'Projects' });
+    expect(strip).toHaveClass('overflow-x-auto', 'scrollbar-none', 'edge-fade');
+    const tab = screen.getByRole('tab', { name: /idx/ });
+    expect(tab).not.toHaveClass('shrink-0');
+    expect(tab).toHaveClass('min-w-(--tab-min)');
+    expect(seen).toContain(tab);
+    // Fake an overflowing strip scrolled to the middle.
+    Object.defineProperty(strip, 'scrollWidth', { configurable: true, value: 600 });
+    Object.defineProperty(strip, 'clientWidth', { configurable: true, value: 200 });
+    fireEvent.wheel(strip, { deltaY: 120, deltaX: 0 });
+    expect(strip.scrollLeft).toBe(120);
+    fireEvent.scroll(strip);
+    expect(strip).toHaveAttribute('data-fade', 'both');
+    strip.scrollLeft = 0;
+    fireEvent.scroll(strip);
+    expect(strip).toHaveAttribute('data-fade', 'end');
+  } finally {
+    Element.prototype.scrollIntoView = orig;
+  }
+});
 const menuFor = async (name: RegExp) => {
   fireEvent.contextMenu(screen.getByRole('tab', { name }));
   return screen.findByRole('menu', { name: 'Project tab' });

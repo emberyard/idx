@@ -43,8 +43,8 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
     <div className="flex min-h-0 flex-1 flex-col">
       <div role="tablist" aria-label="Terminals" className="flex items-center gap-1 overflow-x-auto px-2 py-1">
         {tabs.map((t, i) => (
-          <div key={t.id} className={cn('flex h-control-xs items-center rounded-md text-xs', t.id === current ? 'bg-hover text-foreground' : 'text-muted-foreground')}>
-            <button type="button" role="tab" aria-selected={t.id === current} onClick={() => setActive(t.id)} className="px-2">{labels[i]}</button>
+          <div key={t.id} className={cn('flex h-control-xs shrink-0 items-center rounded-md text-xs', t.id === current ? 'bg-hover text-foreground' : 'text-muted-foreground')}>
+            <button type="button" role="tab" aria-selected={t.id === current} onClick={() => setActive(t.id)} className="h-full px-2">{labels[i]}</button>
             <IconButton label={`Close ${labels[i]}`} size="xs" variant="ghost-muted" onClick={() => actions.closeTerminal(projectId, t.id)}><X /></IconButton>
           </div>
         ))}

@@ -151,11 +151,17 @@ export const size = {
   control: '32px', 'control-sm': '28px', 'control-xs': '24px', input: '30px',
   'menu-item': '28px', 'menu-min': '200px', badge: '18px', kbd: '20px',
   icon: '16px', 'icon-sm': '14px', 'icon-status': '12px',
-  chat: '736px', 'chat-wide': '1152px', 'bubble-max': '80%', gutter: '20px', 'prose-gap': '0.65rem',
+  /**
+   * Reading width (IDX-18). `chat` is the floor; in a wide chat column the transcript and composer grow to
+   * `chat-share` of the column (a container-query width) up to `chat-max`, centred. `chat-wide` is the opt-in pref.
+   */
+  chat: '736px', 'chat-share': '62cqw', 'chat-max': '960px', 'chat-wide': '1152px', 'bubble-max': '80%', gutter: '20px', 'prose-gap': '0.65rem',
   panel: '540px', 'panel-min': '320px', 'file-tree': '240px',
   palette: '560px', dialog: '480px', toast: '320px', 'tooltip-max': '280px',
   scrollbar: '6px', 'composer-min': '72px', 'composer-max': '320px', attachment: '44px',
   'empty-tile': '36px', 'palette-top': '64px',
+  /** Project strip: a tab ellipsizes down to this before the strip scrolls; hidden overflow fades out over this width. */
+  'strip-tab-min': '96px', 'strip-fade': '24px',
   /** Composer picker labels never truncate below this: an ellipsis always remains. */
   'picker-label-min': '48px',
   /** Hit area of a drag-to-resize handle (IDX-13); the visible line is a hairline. */

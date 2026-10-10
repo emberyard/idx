@@ -15,7 +15,8 @@ const chip = 'h-control-sm gap-1 px-2 text-muted-foreground';
 /**
  * The chips shrink in a fixed order when the toolbar runs out of room: profile first, then model, then
  * (after the queue hint has gone, see toolbarFit.ts) mode last. Steep shrink ratios make that sequential;
- * `!` beats the Button base `shrink-0` (cn does not merge). Labels keep `picker-label-min` (via --picker-min), so an ellipsis stays.
+ * `!` beats the Button base `shrink-0` (cn does not merge). Labels keep `picker-label-min` (via --picker-min), so an ellipsis stays
+ * (full name in the chip's title); on a compact slab (`LAYOUT.composerCompactMaxWidth`) model and profile show only their icon.
  */
 const SHRINK = { profile: 'shrink-1000000!', model: 'shrink-1000!', mode: 'shrink!' } as const;
 type PickerRole = keyof typeof SHRINK;
@@ -34,7 +35,7 @@ const modelItem = (m: ModelInfo, current: string, onSelect: (v: string) => void)
  * "More models ›" with everything else. All from the host's list (live session, else its cache);
  * nothing about models is written in the renderer.
  */
-export function ModelPicker() {
+export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
   const client = useClient();
   const actions = useActions();
   const store = useIdxStore();
@@ -77,7 +78,14 @@ export function ModelPicker() {
   return (
     <DropdownMenu label="Model" side="top" entries={view === 'more' ? more : main}
       onOpenChange={(o) => { if (!o) setView('main'); }}
-      trigger={(p) => <Button {...p} aria-label={label === MODELS.unknownLabel ? label : `Model: ${label}`} variant="ghost" data-picker="model" className={chipFor('model')}><Cpu /><ChipLabel>{label}</ChipLabel><ChevronDown /></Button>} />
+      trigger={(p) => {
+        const name = label === MODELS.unknownLabel ? label : `Model: ${label}`;
+        return (
+          <Button {...p} aria-label={name} title={name} variant="ghost" data-picker="model" className={chipFor('model')}>
+            <Cpu />{compact ? null : <ChipLabel>{label}</ChipLabel>}<ChevronDown />
+          </Button>
+        );
+      }} />
   );
 }
 
@@ -110,7 +118,7 @@ export function ModePicker() {
   );
 }
 
-export function ProfilePicker() {
+export function ProfilePicker({ compact = false }: { compact?: boolean } = {}) {
   const actions = useActions();
   const profiles = useIdx((s) => s.profiles);
   const locked = useIdx((s) => selectActiveSessionId(s) !== null);
@@ -120,8 +128,10 @@ export function ProfilePicker() {
     <DropdownMenu label="Profile" side="top"
       entries={profiles.map((p) => ({ kind: 'item', id: p.id, label: p.label, description: p.provider, checked: p.id === profileId, onSelect: () => actions.setDraftProfile(p.id) }))}
       trigger={(p) => (
-        <Button {...p} disabled={locked} title={locked ? 'Profile is fixed for this session' : undefined}
-          aria-label={`Profile: ${label}`} variant="ghost" data-picker="profile" className={chipFor('profile')}><UserRound /><ChipLabel>{label}</ChipLabel><ChevronDown /></Button>
+        <Button {...p} disabled={locked} title={locked ? `Profile: ${label} (fixed for this session)` : `Profile: ${label}`}
+          aria-label={`Profile: ${label}`} variant="ghost" data-picker="profile" className={chipFor('profile')}>
+          <UserRound />{compact ? null : <ChipLabel>{label}</ChipLabel>}<ChevronDown />
+        </Button>
       )} />
   );
 }

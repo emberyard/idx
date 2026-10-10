@@ -1,11 +1,11 @@
 import { AppWindow, Archive, Code, ExternalLink, Folder, FolderInput, FolderOpen, MessageSquare, Pencil, Plus, SquareTerminal } from 'lucide-react';
-import { type DragEvent, Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { type DragEvent, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type WheelEvent } from 'react';
 import { preload } from '../host/preload';
 import { cn } from '../lib/cn';
 import { isContextMenuKey } from '../lib/dom';
 import { useActions, useClient, useIdx } from '../store/context';
 import { isProjectBusy, stripProjectIds } from '../store/selectors';
-import { DropdownMenu, IconButton, type MenuEntry, StatusGlyph } from '../ui';
+import { DropdownMenu, IconButton, type MenuEntry, StatusGlyph, Truncate } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
 import { indexFromPointer, PROJECT_MIME } from './drag';
 import { windowLabel } from './windowLabel';
@@ -33,6 +33,43 @@ export function ProjectStrip() {
     refocus.current = null;
   }, [renaming]);
   const busyList = busy.split(',');
+  const list = useRef<HTMLDivElement>(null);
+  const [fade, setFade] = useState<'none' | 'start' | 'end' | 'both'>('none');
+
+  // Each tab may ellipsize down to min(its full width, the `strip-tab-min` token); past that the strip scrolls.
+  // Hidden overflow fades out on the side(s) that hold more tabs.
+  const updateFade = useCallback(() => {
+    const el = list.current;
+    if (!el) return;
+    const floor = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--idx-size-strip-tab-min')) || 0;
+    for (const tab of el.querySelectorAll<HTMLElement>('[role=tab]')) {
+      tab.style.removeProperty('--tab-min'); // measure free of the previous pin
+      const label = tab.querySelector<HTMLElement>('[data-tab-label]');
+      const natural = tab.getBoundingClientRect().width - (label?.clientWidth ?? 0) + (label?.scrollWidth ?? 0);
+      if (natural > 0) tab.style.setProperty('--tab-min', `${Math.ceil(Math.min(natural, floor))}px`);
+    }
+    const start = el.scrollLeft > 1;
+    const end = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+    setFade(start && end ? 'both' : start ? 'start' : end ? 'end' : 'none');
+  }, []);
+  useLayoutEffect(updateFade);
+  useEffect(() => {
+    const el = list.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(updateFade);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [updateFade]);
+  // The active tab is always scrolled into view (opening a project, switching with ⌘1…9).
+  useEffect(() => {
+    const el = activeId ? tabs.current[activeId] : null;
+    el?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  }, [activeId, ordered.length]);
+  // A plain mouse wheel scrolls the strip sideways (trackpads already send horizontal deltas).
+  const onWheel = (e: WheelEvent<HTMLDivElement>) => {
+    const el = e.currentTarget;
+    if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && el.scrollWidth > el.clientWidth) el.scrollLeft += e.deltaY;
+  };
 
   // Cross-window drag is owned by main (it tracks the OS cursor): start → drop(index) on any
   // window's strip → end. An end with no drop tears the project off into a new window.
@@ -78,11 +115,15 @@ export function ProjectStrip() {
     : [];
 
   return (
-    <div className="flex items-center gap-1">
+    <div className="flex min-w-0 items-center gap-1">
       <div
+        ref={list}
         role="tablist"
         aria-label="Projects"
-        className="app-no-drag flex min-w-0 items-center gap-1 overflow-x-auto"
+        data-fade={fade === 'none' ? undefined : fade}
+        onScroll={updateFade}
+        onWheel={onWheel}
+        className="app-no-drag scrollbar-none edge-fade flex min-w-0 items-center gap-1 overflow-x-auto"
         onDragOver={(e) => {
           if (e.dataTransfer.types.includes(PROJECT_MIME)) {
             e.preventDefault();
@@ -130,12 +171,13 @@ export function ProjectStrip() {
               }}
               onDragEnd={() => preload().drag.end()}
               className={cn(
-                'inline-flex h-control-sm max-w-sidebar items-center gap-1.5 rounded-control px-2.5 text-sm font-medium transition-quick',
+                // Tabs ellipsize down to `strip-tab-min`, then the strip scrolls; never a mid-word cut.
+                'inline-flex h-control-sm min-w-(--tab-min) max-w-sidebar shrink items-center gap-1.5 rounded-control px-2.5 text-sm font-medium transition-quick',
                 id === activeId ? 'bg-hover text-foreground' : 'text-muted-foreground hover:bg-hover hover:text-foreground',
               )}
             >
               <Icon aria-hidden data-kind={p.kind} className="size-icon-sm shrink-0 text-muted-foreground" />
-              <span className="truncate">{p.name}</span>
+              <Truncate text={p.name} data-tab-label />
               {b === 'needs_you' ? <StatusGlyph kind="approval" label="Needs you" /> : null}
               {b === 'working' ? <StatusGlyph kind="working" label="Working" /> : null}
             </button>

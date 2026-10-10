@@ -1,11 +1,11 @@
-import { LAYOUT } from '#config';
 import { breakpoints } from '@idx/tokens';
 import { createContext, type ReactNode, useContext, useState } from 'react';
 import { useMediaQuery } from '../lib/useMediaQuery';
 import { useWindowSize } from '../lib/useWindowSize';
 import { useActions, useIdx } from '../store/context';
 import { ResizeHandle } from '../ui';
-import { clamp, DEFAULT_SIZES, panelBounds, sidebarBounds } from './layout';
+import { cn } from '../lib/cn';
+import { clamp, DEFAULT_SIZES, defaultPanelWidth, overlayPanelWidth, panelBounds, panelPlacement, sidebarBounds } from './layout';
 
 interface ShellCtx { wide: boolean; overlayOpen: boolean; setOverlayOpen(o: boolean): void }
 const ShellContext = createContext<ShellCtx>({ wide: true, overlayOpen: false, setOverlayOpen: () => {} });
@@ -23,8 +23,12 @@ export function AppShell({ topBar, sidebar, main, panel }: { topBar: ReactNode; 
   const sidebarDocked = wide && sidebarOpen;
   const sb = sidebarBounds();
   const sidebarWidth = clamp(sizes.sidebar, sb);
-  const pb = panelBounds(windowWidth, sidebarDocked ? sidebarWidth : 0);
-  const panelWidth = clamp(sizes.panel, pb);
+  const docked = sidebarDocked ? sidebarWidth : 0;
+  const pb = panelBounds(windowWidth, docked);
+  const panelDefault = defaultPanelWidth(windowWidth, docked);
+  // too narrow for chat + panel side by side → the panel floats over the chat instead of squeezing it.
+  const placement = panelPlacement(windowWidth, docked);
+  const panelWidth = placement === 'dock' ? clamp(sizes.panel ?? panelDefault, pb) : overlayPanelWidth(sizes.panel ?? panelDefault, windowWidth - docked);
   return (
     <ShellContext.Provider value={{ wide, overlayOpen, setOverlayOpen }}>
       {/* The sidebar runs the full window height (its top bar-height strip is the traffic-light drag area);
@@ -48,11 +52,15 @@ export function AppShell({ topBar, sidebar, main, panel }: { topBar: ReactNode; 
             ) : null}
             <main className="flex min-w-0 flex-1 flex-col">{main}</main>
             {panelOpen && panel ? (
-              <aside aria-label="Panel" className="relative flex shrink-0 flex-col border-l border-border bg-background" style={{ width: panelWidth }}>
-                <ResizeHandle orientation="vertical" label="Resize panel" direction={-1}
-                  value={panelWidth} min={pb.min} max={pb.max} defaultValue={LAYOUT.rightPanel.default}
-                  onChange={(v) => actions.resize('panel', v)} onDragChange={actions.setResizing}
-                  className="absolute inset-y-0 left-0 -translate-x-1/2" />
+              <aside aria-label="Panel" data-placement={placement} style={{ width: panelWidth }}
+                className={cn('flex shrink-0 flex-col border-l border-border bg-background',
+                  placement === 'dock' ? 'relative' : 'absolute inset-y-0 right-0 z-30 shadow-menu')}>
+                {placement === 'dock' ? (
+                  <ResizeHandle orientation="vertical" label="Resize panel" direction={-1}
+                    value={panelWidth} min={pb.min} max={pb.max} defaultValue={panelDefault}
+                    onChange={(v) => actions.resize('panel', v)} onDragChange={actions.setResizing}
+                    className="absolute inset-y-0 left-0 -translate-x-1/2" />
+                ) : null}
                 {panel}
               </aside>
             ) : null}

@@ -31,7 +31,8 @@ export interface AttachmentRef { path: string; kind: 'image' | 'file' }
 export interface RendererLayout {
   sidebarOpen: boolean;
   rightPanel: { open: boolean; tab: PanelTab };
-  sizes?: { sidebar: number; panel: number; composer: number };
+  /** `panel: null` = never dragged (the panel takes its window-scaled default). */
+  sizes?: { sidebar: number; panel: number | null; composer: number };
 }
 /** Window as the renderer sees it (layout translated by client.ts). */
 export type Window = Omit<WireWindow, 'layout'> & { layout: RendererLayout };

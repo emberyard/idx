@@ -5,7 +5,7 @@ import { useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { isContextMenuKey } from '../lib/dom';
 import { formatAge } from '../lib/format';
-import { DropdownMenu, IconButton, type MenuEntry, StatusGlyph, toast } from '../ui';
+import { DropdownMenu, IconButton, type MenuEntry, StatusGlyph, toast, Truncate } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
 import { glyphFor } from './status';
 import { usePreferredModel } from '../composer/modelPrefs';
@@ -86,7 +86,7 @@ export function SessionRow({ session, active, slim = false, now, onSelect }: { s
       >
         <span className="flex min-w-0 items-center gap-1.5">
           <StatusGlyph kind={g.kind} label={g.label} />
-          <span className={cn('min-w-0 truncate text-sm font-medium', slim ? 'text-sidebar-muted-foreground' : 'text-sidebar-foreground')}>{session.title}</span>
+          <Truncate text={session.title} className={cn('text-sm font-medium', slim ? 'text-sidebar-muted-foreground' : 'text-sidebar-foreground')} />
           {finished ? <span className="shrink-0 text-xs text-sidebar-subtle-foreground">finished</span> : null}
           {/* The ⋯ fades in over the time on hover (opacity only, design language §8). */}
           <span className="ml-auto flex shrink-0 items-center gap-1 text-xs tabular-nums text-sidebar-muted-foreground transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0">
@@ -95,10 +95,12 @@ export function SessionRow({ session, active, slim = false, now, onSelect }: { s
           </span>
         </span>
         {detail.length > 0 ? (
-          <span data-detail className="truncate pl-3.5 text-xs text-sidebar-muted-foreground">
-            {detail.map((d, i) => (
-              <span key={d.text}>{i > 0 ? ' · ' : null}<span className={cn(d.danger && 'text-error-foreground')}>{d.text}</span></span>
-            ))}
+          <span data-detail className="flex min-w-0 pl-3.5">
+            <Truncate text={detail.map((d) => d.text).join(' · ')} className="text-xs text-sidebar-muted-foreground">
+              {detail.map((d, i) => (
+                <span key={d.text}>{i > 0 ? ' · ' : null}<span className={cn(d.danger && 'text-error-foreground')}>{d.text}</span></span>
+              ))}
+            </Truncate>
           </span>
         ) : null}
       </button>

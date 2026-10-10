@@ -61,7 +61,8 @@ export function ChatView() {
   // One tree for both placements so the Composer keeps its draft, attachments and focus when it docks:
   // an empty chat gives the space below it the same grow as the space above (centred); a chat docks it.
   return (
-    <div data-placement={empty ? 'center' : 'dock'} className="flex min-h-0 flex-1 flex-col">
+    // `@container`: the reading width (`max-w-chat-fluid`) is a share of this column, not of the window.
+    <div data-placement={empty ? 'center' : 'dock'} className="@container flex min-h-0 flex-1 flex-col">
       {empty ? null : <SessionHeader />}
       <div ref={scroller} data-transcript-scroller className={cn('min-h-0 flex-1 basis-0 overflow-y-auto', empty && 'flex flex-col justify-end')}>
         {empty ? <NewChatHero project={project} /> : <ErrorBoundary label="The transcript"><Transcript sessionId={sessionId} /></ErrorBoundary>}

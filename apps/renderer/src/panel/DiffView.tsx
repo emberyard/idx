@@ -8,7 +8,7 @@ import { useAsync } from '../lib/useAsync';
 import { useClient, useIdx } from '../store/context';
 import { selectActiveSessionId } from '../store/selectors';
 import { EMPTY_MESSAGES } from '../store/store';
-import { AsyncBoundary, DropdownMenu, Button, EmptyState, IconButton, SkeletonList, Tabs, Tooltip } from '../ui';
+import { AsyncBoundary, DropdownMenu, Button, EmptyState, IconButton, SkeletonList, Tabs, Tooltip, TruncatePath } from '../ui';
 import { projectRelative } from '../chat/paths';
 import { type DiffLine, parsePatch, toSplitRows, turnsWithChanges } from './diff';
 
@@ -35,7 +35,7 @@ function FileSection({ file, path, abs, mode, target }: { file: FileDiffData; pa
       <div className="flex h-control items-center pr-1">
         <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex h-full min-w-0 flex-1 items-center gap-2 pl-3 pr-2 text-left text-xs">
           <ChevronRight aria-hidden className={cn('size-icon-status', open && 'rotate-90')} />
-          <span className="min-w-0 flex-1 truncate font-mono">{path}</span>
+          <TruncatePath path={path} className="flex-1 font-mono" />
           {file.kind === undefined || file.kind === 'text' ? (
             <>
               <span className="text-success-foreground tabular-nums">+{file.add}</span>
