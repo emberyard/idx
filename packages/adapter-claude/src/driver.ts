@@ -87,6 +87,7 @@ export class ClaudeDriver {
 
   async send(input: SendInput): Promise<{ messageId: string }> {
     this.#requireLive('send');
+    if (input.redirect === true && this.#outstanding > 0) await this.interrupt();
     const id = this.#newId();
     const imagePaths = input.imagePaths ?? [];
     const message = await buildUserMessage({ uuid: id, text: input.text, imagePaths, readFile: this.#cfg.readFile });
@@ -101,6 +102,14 @@ export class ClaudeDriver {
     this.#setStatus({ status: 'working' });
     live.input.push(message);
     return { messageId: id };
+  }
+
+  async interrupt(): Promise<void> {
+    const live = this.#requireLive('interrupt');
+    if (this.#outstanding === 0) return;
+    this.#interrupted = true;
+    this.#broker.cancelAll('Interrupted by the user');
+    await live.q.interrupt();
   }
 
   answerPermission(permissionId: string, answer: PermissionAnswer): void {
