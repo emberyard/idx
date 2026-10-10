@@ -21,6 +21,12 @@ describe('SHORTCUTS (IDX-20 single source of truth)', () => {
       expect('menuLabel' in s, s.id).toBe(true);
     }
   });
+  it('covers the composer, permission-card and palette keys (spec §9)', () => {
+    const scopes = new Set(SHORTCUTS.map((s) => s.scope));
+    expect([...scopes].sort()).toEqual(['app', 'composer', 'palette', 'permission']);
+    expect(shortcutInfo('composer.redirect').keys).toEqual(['mod+enter']);
+    expect(SHORTCUTS.filter((s) => s.scope === 'permission').flatMap((s) => s.keys)).toEqual(['1', '2', '3']);
+  });
   it('declares the spec keyboard map', () => {
     expect(shortcutInfo('palette').keys).toEqual(['mod+k']);
     expect(shortcutInfo('composer.pasteScreenshot').keys).toEqual(['mod+shift+v']);

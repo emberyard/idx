@@ -15,7 +15,7 @@ export function formatAge(ms: number): string {
   return `${Math.floor(h / 24)}d`;
 }
 
-const GLYPH: Record<string, string> = { mod: '⌘', shift: '⇧', alt: '⌥', ctrl: '⌃', enter: '↵', up: '↑', down: '↓', esc: 'Esc' };
+const GLYPH: Record<string, string> = { mod: '⌘', shift: '⇧', alt: '⌥', ctrl: '⌃', enter: '↵', up: '↑', down: '↓', esc: 'Esc', tab: '⇥', plus: '+' };
 export function formatShortcut(keys: string): string {
   return keys
     .split('+')

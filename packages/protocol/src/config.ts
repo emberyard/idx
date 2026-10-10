@@ -269,6 +269,10 @@ export const GEMINI_STATUS_MARKERS = {
  * that surface and are listed in Settings ▸ Shortcuts for discoverability.
  */
 export type ShortcutScope = 'app' | 'composer' | 'permission' | 'palette';
+/** Settings ▸ Shortcuts group headings, in display order. */
+export const SHORTCUT_SCOPE_LABELS: Readonly<Record<ShortcutScope, string>> = {
+  app: 'Everywhere', composer: 'Composer', permission: 'Permission cards', palette: 'In the ⌘K palette',
+};
 /** Native menu the key's item lives in. */
 export type ShortcutMenu = 'app' | 'file' | 'edit' | 'view' | 'chat' | 'go';
 
@@ -320,6 +324,26 @@ export const SHORTCUTS = [
   { id: 'project.prev', keys: ['mod+shift+['], label: 'Previous project tab', scope: 'app', menu: 'go', menuLabel: 'Previous Project', command: 'prev-project' },
   { id: 'project.next', keys: ['mod+shift+]'], label: 'Next project tab', scope: 'app', menu: 'go', menuLabel: 'Next Project', command: 'next-project' },
   { id: 'project.switch', keys: ['mod+1…9'], label: 'Switch to project 1–9', scope: 'app', menu: 'go' },
+  { id: 'view.zoomReset', keys: ['mod+0'], label: 'Actual size', scope: 'app', menu: 'view' },
+  { id: 'view.zoomIn', keys: ['mod+plus'], label: 'Zoom in', scope: 'app', menu: 'view' },
+  { id: 'view.zoomOut', keys: ['mod+-'], label: 'Zoom out', scope: 'app', menu: 'view' },
+  { id: 'view.fullscreen', keys: ['ctrl+mod+f'], label: 'Full screen', scope: 'app', menu: 'view' },
+  // Composer (the message box). Handled by Composer/logic.ts; listed here so Settings shows them.
+  { id: 'composer.send', keys: ['enter'], label: 'Send (queues while a turn runs)', scope: 'composer' },
+  { id: 'composer.redirect', keys: ['mod+enter'], label: 'Redirect: stop the turn and send now', scope: 'composer' },
+  { id: 'composer.newline', keys: ['shift+enter'], label: 'New line', scope: 'composer' },
+  { id: 'composer.history', keys: ['up', 'down'], label: 'Previous / next prompt', scope: 'composer' },
+  { id: 'composer.mention', keys: ['@'], label: 'Mention a file', scope: 'composer' },
+  { id: 'composer.command', keys: ['/'], label: 'Slash command', scope: 'composer' },
+  { id: 'composer.menu', keys: ['up', 'down', 'enter', 'tab', 'esc'], label: 'In the @ and / menus: move, pick, close', scope: 'composer' },
+  // Permission cards (window-level, ignored while typing in a text field). Handled by chat/PermissionCard.tsx.
+  { id: 'permission.allow', keys: ['1'], label: 'Allow once', scope: 'permission' },
+  { id: 'permission.always', keys: ['2'], label: 'Always allow', scope: 'permission' },
+  { id: 'permission.deny', keys: ['3'], label: 'Deny', scope: 'permission' },
+  // ⌘K palette.
+  { id: 'palette.move', keys: ['up', 'down'], label: 'Move through results', scope: 'palette' },
+  { id: 'palette.open', keys: ['enter'], label: 'Open the result', scope: 'palette' },
+  { id: 'palette.close', keys: ['esc'], label: 'Close the palette', scope: 'palette' },
 ] as const satisfies readonly ShortcutInfo[];
 
 export type ShortcutId = (typeof SHORTCUTS)[number]['id'];
