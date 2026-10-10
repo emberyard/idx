@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { MenuItemConstructorOptions } from 'electron';
 import type { MenuCommand } from '../../shared/bridge';
+import { SHORTCUTS, shortcutAccelerator } from '@idx/protocol/config';
 import { buildAppMenuTemplate } from './app-menu';
 
 const flat = (items: MenuItemConstructorOptions[]): MenuItemConstructorOptions[] =>
@@ -18,7 +19,31 @@ describe('buildAppMenuTemplate', () => {
   it('routes shortcuts to renderer commands', () => {
     const { sent, run } = setup();
     for (const a of ['Cmd+N', 'Cmd+T', 'Cmd+O', 'Cmd+W', 'Cmd+,', 'Cmd+K', 'Cmd+B', 'Cmd+Shift+U', 'Cmd+Shift+V', 'Cmd+3']) run(a);
-    expect(sent).toEqual(['new-chat', 'new-session', 'open-project', 'close-tab', 'settings', 'command-palette', 'toggle-sidebar', 'next-needs-you', 'paste-last-screenshot', 'select-project-3']);
+    expect(sent).toEqual(['new-chat', 'new-session', 'open-project', 'close-session-view', 'settings', 'command-palette', 'toggle-sidebar', 'next-needs-you', 'paste-last-screenshot', 'select-project-3']);
+  });
+  it('⌘J toggles the right panel from the View menu, so it works while the Browser view has focus', () => {
+    const { sent, items, run } = setup();
+    run('Cmd+J');
+    expect(sent).toEqual(['toggle-panel']);
+    expect(items.find((i) => i.accelerator === 'Cmd+J')?.label).toBe('Toggle Right Panel');
+  });
+  it('Chat › Stop Turn ⌘. stops the turn from any focused view', () => {
+    const { sent, run } = setup();
+    run('Cmd+.');
+    expect(sent).toEqual(['stop-turn']);
+  });
+  it('Go › Previous/Next Project ⌘⇧[ ⌘⇧] and Chat › Focus Message Box ⌘L', () => {
+    const { sent, run } = setup();
+    run('Cmd+Shift+[');
+    run('Cmd+Shift+]');
+    run('Cmd+L');
+    expect(sent).toEqual(['prev-project', 'next-project', 'focus-composer']);
+  });
+  it('⌘W is labelled for what it does: File › Close Session View', () => {
+    const { sent, items, run } = setup();
+    run('Cmd+W');
+    expect(sent).toEqual(['close-session-view']);
+    expect(items.find((i) => i.accelerator === 'Cmd+W')?.label).toBe('Close Session View');
   });
   it('New Window and Check for Updates call main', () => {
     const { deps, items, run } = setup();
@@ -31,5 +56,26 @@ describe('buildAppMenuTemplate', () => {
     expect(setup().items.map((i) => i.role).filter(Boolean)).toEqual(expect.arrayContaining(['about', 'quit', 'copy', 'paste', 'windowMenu', 'close']));
     expect(setup(false).items.some((i) => i.role === 'toggleDevTools')).toBe(false);
     expect(setup(true).items.some((i) => i.role === 'toggleDevTools')).toBe(true);
+  });
+  it('every app shortcut with a menu has a native item with that accelerator (single source: SHORTCUTS)', () => {
+    const accels = setup().items.map((i) => i.accelerator).filter(Boolean);
+    for (const s of SHORTCUTS) {
+      if (s.scope !== 'app' || !('menu' in s) || s.id === 'project.switch') continue;
+      expect(accels, s.id).toContain(shortcutAccelerator(s.keys[0]));
+    }
+  });
+  it('no two menu items share an accelerator; Paste and Match Style stays off ⌘⇧V', () => {
+    const { items } = setup();
+    const accels = items.map((i) => i.accelerator).filter((a): a is string => typeof a === 'string');
+    expect(new Set(accels).size).toBe(accels.length);
+    expect(items.find((i) => i.role === 'pasteAndMatchStyle')?.accelerator).toBe('Cmd+Alt+Shift+V');
+  });
+});
+
+describe('Chat menu session actions (IDX-22)', () => {
+  it('Rename, Fork, Copy Last Answer, Copy Transcript and Jump to Latest send their commands', () => {
+    const { sent, run } = setup();
+    for (const a of ['Cmd+Shift+E', 'Cmd+Shift+D', 'Cmd+Shift+Backspace', 'Cmd+Shift+C', 'Cmd+Shift+M', 'Cmd+Shift+L']) run(a);
+    expect(sent).toEqual(['rename-session', 'fork-session', 'archive-session', 'copy-last-answer', 'copy-transcript', 'jump-to-latest']);
   });
 });

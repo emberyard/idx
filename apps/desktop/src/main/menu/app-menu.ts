@@ -1,4 +1,5 @@
 import type { MenuItemConstructorOptions } from 'electron';
+import { type ShortcutId, shortcutAccelerator, shortcutInfo } from '@idx/protocol/config';
 import type { MenuCommand, ProjectSlot } from '../../shared/bridge';
 
 export interface AppMenuDeps {
@@ -11,10 +12,16 @@ export interface AppMenuDeps {
 
 const SLOTS: readonly ProjectSlot[] = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 const sep: MenuItemConstructorOptions = { type: 'separator' };
+/** Accelerator of a `SHORTCUTS` row (config.ts): the menu never spells a key itself. */
+const accel = (id: ShortcutId): string => shortcutAccelerator(shortcutInfo(id).keys[0] ?? '');
 
 export function buildAppMenuTemplate(d: AppMenuDeps): MenuItemConstructorOptions[] {
-  const cmd = (label: string, accelerator: string, command: MenuCommand): MenuItemConstructorOptions =>
-    ({ label, accelerator, click: () => d.send(command) });
+  /** A renderer shortcut: label, accelerator and command all come from the shortcut table. */
+  const sc = (id: ShortcutId): MenuItemConstructorOptions => {
+    const s = shortcutInfo(id);
+    const command = s.command as MenuCommand | undefined;
+    return { label: s.menuLabel ?? s.label, accelerator: accel(id), ...(command ? { click: () => d.send(command) } : {}) };
+  };
   return [
     {
       label: d.appName,
@@ -22,7 +29,7 @@ export function buildAppMenuTemplate(d: AppMenuDeps): MenuItemConstructorOptions
         { role: 'about' },
         { label: 'Check for Updates…', click: () => d.checkForUpdates() },
         sep,
-        cmd('Settings…', 'Cmd+,', 'settings'),
+        sc('settings.open'),
         sep,
         { role: 'services' },
         sep,
@@ -36,13 +43,13 @@ export function buildAppMenuTemplate(d: AppMenuDeps): MenuItemConstructorOptions
     {
       label: 'File',
       submenu: [
-        cmd('New Chat', 'Cmd+N', 'new-chat'),
-        cmd('New Session', 'Cmd+T', 'new-session'),
-        { label: 'New Window', accelerator: 'Cmd+Shift+N', click: () => d.newWindow() },
-        cmd('Open Project…', 'Cmd+O', 'open-project'),
+        sc('chat.new'),
+        sc('session.new'),
+        { ...sc('window.new'), click: () => d.newWindow() },
+        sc('project.open'),
         sep,
-        cmd('Close Tab', 'Cmd+W', 'close-tab'),
-        { role: 'close', accelerator: 'Cmd+Shift+W' },
+        sc('session.close'),
+        { role: 'close', accelerator: accel('window.close') },
       ],
     },
     {
@@ -54,8 +61,9 @@ export function buildAppMenuTemplate(d: AppMenuDeps): MenuItemConstructorOptions
         { role: 'cut' },
         { role: 'copy' },
         { role: 'paste' },
-        { role: 'pasteAndMatchStyle' },
-        cmd('Paste Last Screenshot', 'Cmd+Shift+V', 'paste-last-screenshot'),
+        // Pinned (the role's macOS default) so it can never drift onto ⌘⇧V, which pastes the last screenshot.
+        { role: 'pasteAndMatchStyle', accelerator: accel('edit.pasteMatchStyle') },
+        sc('composer.pasteScreenshot'),
         { role: 'delete' },
         { role: 'selectAll' },
       ],
@@ -63,23 +71,43 @@ export function buildAppMenuTemplate(d: AppMenuDeps): MenuItemConstructorOptions
     {
       label: 'View',
       submenu: [
-        cmd('Command Palette…', 'Cmd+K', 'command-palette'),
-        cmd('Toggle Sidebar', 'Cmd+B', 'toggle-sidebar'),
+        sc('palette'),
+        sc('sidebar.toggle'),
+        sc('panel.toggle'),
         sep,
-        { role: 'resetZoom' },
-        { role: 'zoomIn' },
-        { role: 'zoomOut' },
+        // Role defaults, pinned from the table so Settings ▸ Shortcuts can't drift from the menu.
+        { role: 'resetZoom', accelerator: accel('view.zoomReset') },
+        { role: 'zoomIn', accelerator: accel('view.zoomIn') },
+        { role: 'zoomOut', accelerator: accel('view.zoomOut') },
         sep,
-        { role: 'togglefullscreen' },
+        { role: 'togglefullscreen', accelerator: accel('view.fullscreen') },
         ...(d.isDev ? [sep, { role: 'reload' } as MenuItemConstructorOptions, { role: 'toggleDevTools' } as MenuItemConstructorOptions] : []),
+      ],
+    },
+    {
+      label: 'Chat',
+      submenu: [
+        sc('composer.focus'),
+        sc('turn.stop'),
+        sep,
+        sc('session.rename'),
+        sc('session.fork'),
+        sc('session.archive'),
+        sep,
+        sc('answer.copy'),
+        sc('session.copyTranscript'),
+        sc('transcript.jumpLatest'),
       ],
     },
     {
       label: 'Go',
       submenu: [
-        cmd('Next Needs You', 'Cmd+Shift+U', 'next-needs-you'),
+        sc('attention.next'),
         sep,
-        ...SLOTS.map((n) => cmd(`Project ${n}`, `Cmd+${n}`, `select-project-${n}`)),
+        sc('project.prev'),
+        sc('project.next'),
+        sep,
+        ...SLOTS.map((n): MenuItemConstructorOptions => ({ label: `Project ${n}`, accelerator: `Cmd+${n}`, click: () => d.send(`select-project-${n}`) })),
       ],
     },
     { role: 'windowMenu' },

@@ -25,6 +25,7 @@ export interface Actions {
   renameProject(projectId: string, name: string): Promise<void>;
   /** Hides the tab (the folder is kept) with an Undo toast; the active tab moves to a neighbour. */
   archiveProject(projectId: string): Promise<void>;
+  /** Trimmed; blank or unchanged titles send nothing. Shown at once, restored if the host refuses. */
   renameSession(sessionId: string, title: string): Promise<void>;
   /** Pinned rows float to the top of their sidebar group and never settle; persisted on the host. */
   setPinned(sessionId: string, pinned: boolean): Promise<void>;
@@ -35,7 +36,10 @@ export interface Actions {
    * when the Undo window closes, so Undo never has to restart a turn. dispose() flushes it.
    */
   archiveSession(sessionId: string): void;
+  /** ⌘W: deselect the session and collapse the right panel (or leave Settings). Never archives. */
   closeSession(): void;
+  /** Back to the chat with the composer focused (⌘L). */
+  focusComposer(): void;
   send(input: { text: string; attachments: AttachmentRef[]; mode: SendMode }): Promise<void>;
   interrupt(): Promise<void>;
   answerPermission(sessionId: string, permissionId: string, decision: PermissionDecision): Promise<void>;
@@ -275,9 +279,11 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         },
       });
     },
-    async renameSession(sessionId, title) {
+    async renameSession(sessionId, raw) {
       const before = get().sessions[sessionId];
-      if (!before) return;
+      const title = raw.trim();
+      // Blank or unchanged titles send nothing.
+      if (!before || !title || title === before.title) return;
       putSession({ ...before, title });
       try {
         const s = await client.call('session.rename', { sessionId, title });
@@ -305,6 +311,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         putSession(f);
         set((s) => ({ messagesLoad: { ...s.messagesLoad, [f.id]: { status: 'idle', error: null } } }));
         selectSession(f.projectId, f.id);
+        toast({ title: `Forked into “${f.title}”`, tone: 'success' });
         return f;
       } catch (e) {
         fail("Couldn't fork the session")(e);
@@ -335,9 +342,12 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       });
     },
     closeSession: () => {
+      if (get().view === 'settings') { set({ view: 'chat' }); return; }
       const p = get().activeProjectId;
       if (p) selectSession(p, null);
+      set((s) => (s.rightPanel.open ? { rightPanel: { ...s.rightPanel, open: false } } : {}));
     },
+    focusComposer: () => set((s) => ({ view: 'chat', composerFocus: s.composerFocus + 1 })),
     async send({ text, attachments, mode }) {
       let sessionId = selectActiveSessionId(get());
       if (!sessionId) {

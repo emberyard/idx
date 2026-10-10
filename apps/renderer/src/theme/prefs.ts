@@ -7,6 +7,8 @@ export interface Prefs {
   defaultMode: PermissionMode;
   defaultProfileId: string | null;
   chatWidth: ChatWidth;
+  /** The slim session row above the transcript (title, model/mode chips, session menu). */
+  sessionHeader: boolean;
   /** Last profile used for a new session, per project id. */
   profileByProject: Record<string, string>;
   /** Last permission mode chosen, per project id. */
@@ -22,7 +24,7 @@ export interface Prefs {
   lastProfileId: string | null;
 }
 export const DEFAULT_PREFS: Prefs = {
-  defaultMode: DEFAULT_PERMISSION_MODE, defaultProfileId: null, chatWidth: 'normal', profileByProject: {}, modeByProject: {}, bypassConfirmed: {},
+  defaultMode: DEFAULT_PERMISSION_MODE, defaultProfileId: null, chatWidth: 'normal', sessionHeader: true, profileByProject: {}, modeByProject: {}, bypassConfirmed: {},
   lastModel: null, lastMode: null, lastProfileId: null,
 };
 
@@ -43,6 +45,7 @@ export function sanitizePrefs(raw: unknown): Prefs {
     ...DEFAULT_PREFS,
     ...(r as Partial<Prefs>),
     defaultMode: isMode(r.defaultMode) ? r.defaultMode : DEFAULT_PREFS.defaultMode,
+    sessionHeader: r.sessionHeader !== false,
     profileByProject: isRecord(r.profileByProject) ? (r.profileByProject as Record<string, string>) : {},
     modeByProject: Object.fromEntries(modes),
     bypassConfirmed: Object.fromEntries(confirmed.map((k) => [k, true as const])),
@@ -63,8 +66,8 @@ function load(): Prefs {
 export const usePrefs = create<Prefs & { update(p: Partial<Prefs>): void }>((set, get) => ({
   ...load(),
   update(p) {
-    const { defaultMode, defaultProfileId, chatWidth, profileByProject, modeByProject, bypassConfirmed, lastModel, lastMode, lastProfileId } = { ...get(), ...p };
-    const next: Prefs = { defaultMode, defaultProfileId, chatWidth, profileByProject, modeByProject, bypassConfirmed, lastModel, lastMode, lastProfileId };
+    const { defaultMode, defaultProfileId, chatWidth, sessionHeader, profileByProject, modeByProject, bypassConfirmed, lastModel, lastMode, lastProfileId } = { ...get(), ...p };
+    const next: Prefs = { defaultMode, defaultProfileId, chatWidth, sessionHeader, profileByProject, modeByProject, bypassConfirmed, lastModel, lastMode, lastProfileId };
     localStorage.setItem(RENDERER.storage.prefs, JSON.stringify(next));
     set(next);
   },

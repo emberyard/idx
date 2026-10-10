@@ -20,7 +20,7 @@ it('maps ⌘1–9 to indices', () => {
   expect(matchProjectDigit(ev('1'))).toBeNull();
 });
 it('declares the spec keyboard map', () => {
-  const byId = Object.fromEntries(SHORTCUTS.map((s) => [s.id, s.keys]));
+  const byId = Object.fromEntries(SHORTCUTS.map((s) => [s.id, s.keys[0]]));
   expect(byId).toMatchObject({ 'chat.new': 'mod+n', palette: 'mod+k', 'attention.next': 'mod+shift+u', 'session.new': 'mod+t', 'session.close': 'mod+w', 'settings.open': 'mod+,', 'composer.pasteScreenshot': 'mod+shift+v' });
 });
 it('⌘N fires New chat (keyboard and the native File › New Chat menu item); ⌘T stays New session', () => {
@@ -65,5 +65,9 @@ it('routes native menu commands to the same handlers', () => {
   fire('select-project-3');
   expect(palette).toHaveBeenCalledOnce();
   expect(sw).toHaveBeenCalledWith(2);
-  expect(shortcutForMenuCommand('open-project')).toBeNull();
+  expect(shortcutForMenuCommand('open-project')).toEqual({ id: 'project.open' });
+});
+
+it('the View menu ⌘J item reaches the panel handler', () => {
+  expect(shortcutForMenuCommand('toggle-panel')).toEqual({ id: 'panel.toggle' });
 });

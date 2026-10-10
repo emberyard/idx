@@ -21,10 +21,26 @@ describe('Settings', () => {
     await user.click(screen.getByRole('button', { name: 'Back to sessions' }));
     expect(store.getState().view).toBe('chat');
   });
+  it('Shortcuts lists every row of the shared table, grouped: app, composer, permission cards, ⌘K', async () => {
+    const { SHORTCUTS } = await import('#config');
+    const { user } = renderWithIdx(ui, { state: { view: 'settings' } });
+    await user.click(screen.getByRole('button', { name: 'Shortcuts' }));
+    for (const g of ['Everywhere', 'Composer', 'Permission cards', 'In the ⌘K palette']) expect(screen.getByRole('heading', { name: g })).toBeInTheDocument();
+    for (const s of SHORTCUTS) expect(screen.getByRole('group', { name: s.label })).toBeInTheDocument();
+    for (const l of ['Redirect: stop the turn and send now', 'New line', 'Previous / next prompt', 'Allow once', 'Stop the running turn']) expect(screen.getByText(l)).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Stop the running turn' })).toHaveTextContent('⌘.Esc');
+  });
   it('general prefs persist', async () => {
     const { user } = renderWithIdx(ui, { state: { view: 'settings' } });
     await user.click(screen.getByRole('tab', { name: 'Wide' }));
     expect(usePrefs.getState().chatWidth).toBe('wide');
+  });
+  it('the session header can be hidden', async () => {
+    const { user } = renderWithIdx(ui, { state: { view: 'settings' } });
+    expect(usePrefs.getState().sessionHeader).toBe(true);
+    await user.click(screen.getByRole('tab', { name: 'Hide' }));
+    expect(usePrefs.getState().sessionHeader).toBe(false);
+    expect(JSON.parse(localStorage.getItem('idx.prefs') ?? '{}').sessionHeader).toBe(false);
   });
   it('default permission mode offers every mode; Bypass confirms first', async () => {
     const { user } = renderWithIdx(ui, { state: { view: 'settings' } });
