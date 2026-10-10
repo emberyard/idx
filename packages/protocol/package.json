@@ -5,7 +5,8 @@
   "type": "module",
   "exports": {
     ".": { "@idx/source": "./src/index.ts", "types": "./dist/index.d.ts", "default": "./dist/index.js" },
-    "./driver": { "@idx/source": "./src/driver.ts", "types": "./dist/driver.d.ts", "default": "./dist/driver.js" }
+    "./driver": { "@idx/source": "./src/driver.ts", "types": "./dist/driver.d.ts", "default": "./dist/driver.js" },
+    "./config-desktop": { "@idx/source": "./src/config-desktop.ts", "types": "./dist/config-desktop.d.ts", "default": "./dist/config-desktop.js" }
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",

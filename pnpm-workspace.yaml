@@ -2,3 +2,9 @@ packages:
   - apps/*
   - packages/*
   - packages/salvage/*
+allowBuilds:
+  electron-winstaller: false
+  esbuild: true
+peerDependencyRules:
+  allowedVersions:
+    electron-vite>vite: '8'
