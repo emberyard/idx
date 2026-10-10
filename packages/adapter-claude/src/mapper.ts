@@ -131,7 +131,41 @@ export class TranscriptMapper {
     return [...events, { kind: 'message', message: next }, ...extra];
   }
 
-  #replay(_msg: SDKUserMessageReplay): MapperEvent[] { return []; }
-  #toolResults(_msg: SDKUserMessage): MapperEvent[] { return []; }
-  #stream(_msg: SDKPartialAssistantMessage): MapperEvent[] { return []; }
+  #replay(msg: SDKUserMessageReplay): MapperEvent[] {
+    if (msg.parent_tool_use_id !== null) return [];
+    if (toolResultBlocks(msg.message.content).length > 0) return [];
+    return [...this.flush(), { kind: 'replay', uuid: msg.uuid }];
+  }
+
+  #toolResults(msg: SDKUserMessage): MapperEvent[] {
+    if (msg.parent_tool_use_id !== null) return [];
+    const blocks = toolResultBlocks(msg.message.content);
+    if (blocks.length === 0) return [];
+    const events: MapperEvent[] = this.flush();
+    for (const b of blocks) {
+      events.push({ kind: 'message', message: {
+        id: `tool:${b.id}`, sessionId: this.#sessionId, role: 'tool', ts: this.#now(),
+        parts: [{ type: 'tool_result', id: b.id, output: b.output, isError: b.isError }],
+      } });
+      events.push({ kind: 'toolResult', id: b.id, isError: b.isError, toolUseResult: blocks.length === 1 ? msg.tool_use_result : undefined });
+    }
+    return events;
+  }
+
+  #stream(msg: SDKPartialAssistantMessage): MapperEvent[] {
+    if (msg.parent_tool_use_id !== null) return [];
+    const ev: unknown = msg.event;
+    if (!isObj(ev)) return [];
+    if (ev.type === 'message_start') {
+      const message = ev.message;
+      if (isObj(message) && typeof message.id === 'string') this.#streamMessageId = message.id;
+      return [];
+    }
+    const delta = ev.delta;
+    const messageId = this.#streamMessageId;
+    if (ev.type !== 'content_block_delta' || !isObj(delta) || messageId === undefined) return [];
+    if (delta.type === 'text_delta' && typeof delta.text === 'string') return [{ kind: 'delta', messageId, part: 'text', text: delta.text }];
+    if (delta.type === 'thinking_delta' && typeof delta.thinking === 'string') return [{ kind: 'delta', messageId, part: 'thinking', text: delta.thinking }];
+    return [];
+  }
 }
