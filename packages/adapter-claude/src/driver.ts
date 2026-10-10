@@ -2,7 +2,7 @@ import { randomUUID, type UUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import type { ModelInfo, SDKMessage, SDKResultMessage, SDKUserMessage, SlashCommand } from '@anthropic-ai/claude-agent-sdk';
 import { AsyncQueue } from './async-queue.js';
-import type { CommandInfo, DriverEvents, IdxPermissionMode, InitInfo, ModelOption, Part, PermissionAnswer, ResumeOptions, SendInput, SessionStatus, StartOptions, StatusEvent } from '@idx/protocol/driver';
+import type { CommandInfo, DriverEvents, IdxPermissionMode, InitInfo, ModelOption, Part, PermissionAnswer, ResumeOptions, RewindOutcome, SendInput, SessionStatus, StartOptions, StatusEvent } from '@idx/protocol/driver';
 import { buildUserMessage, type ReadFileFn } from './images.js';
 import { TranscriptMapper } from './mapper.js';
 import { buildQueryOptions, toSdkMode } from './options.js';
@@ -152,6 +152,12 @@ export class ClaudeDriver {
     return commands.map((c) => ({ name: c.name, description: c.description, argumentHint: c.argumentHint, terminalOnly: terminal.has(c.name) }));
   }
 
+  async rewindFiles(checkpointId: string, opts: { dryRun?: boolean | undefined } = {}): Promise<RewindOutcome> {
+    const live = this.#requireLive('rewind files');
+    const r = await live.q.rewindFiles(checkpointId, opts.dryRun === true ? { dryRun: true } : undefined);
+    return { canRewind: r.canRewind, error: r.error, filesChanged: r.filesChanged ?? [], insertions: r.insertions ?? 0, deletions: r.deletions ?? 0 };
+  }
+
   answerPermission(permissionId: string, answer: PermissionAnswer): void {
     this.#broker.answer(permissionId, answer);
   }
@@ -220,6 +226,7 @@ export class ClaudeDriver {
         case 'init': this.#onInit(ev.info); break;
         case 'assistantError': this.events.emit('failure', { message: `Claude reported ${ev.code}`, code: ev.code }); break;
         case 'result': this.#onResult(ev.result); break;
+        case 'replay': this.#onReplay(ev.uuid); break;
         case 'commands': this.#commands = ev.commands; this.events.emit('commands', this.#commandInfos(ev.commands)); break;
         default: break;
       }
@@ -246,6 +253,12 @@ export class ClaudeDriver {
 
   #releaseTurnWaiters(): void {
     for (const waiter of this.#turnWaiters.splice(0)) waiter();
+  }
+
+  #onReplay(uuid: string): void {
+    const exact = this.#pendingCheckpoints.indexOf(uuid);
+    const messageId = exact >= 0 ? this.#pendingCheckpoints.splice(exact, 1)[0] : this.#pendingCheckpoints.shift();
+    if (messageId !== undefined) this.events.emit('checkpoint', { messageId, checkpointId: uuid });
   }
 
   #onInit(info: InitInfo): void {
