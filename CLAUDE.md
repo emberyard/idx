@@ -1,6 +1,6 @@
-# Hangar — agent notes
+# IDX — agent notes
 
-- Read `docs/superpowers/specs/2026-10-11-hangar-spec.md` first; it is the contract.
+- Read `docs/superpowers/specs/2026-10-11-idx-spec.md` first; it is the contract.
 - Design values come from `docs/design/design-language.md` + `packages/tokens`. Never hardcode colours/sizes in components.
 - Never hardcode model IDs; use the SDK's `supportedModels()`.
 - All constants in `packages/protocol/src/config.ts`.

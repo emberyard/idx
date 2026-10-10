@@ -1,8 +1,8 @@
-# Hangar
+# IDX
 
 Chat-first cockpit for Claude Code and agent sessions across projects. macOS. Successor to Yantra.
 
-- Spec: `docs/superpowers/specs/2026-10-11-hangar-spec.md`
+- Spec: `docs/superpowers/specs/2026-10-11-idx-spec.md`
 - Design language: `docs/design/design-language.md`
 - Plans: `docs/superpowers/plans/`
 

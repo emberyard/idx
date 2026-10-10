@@ -1,8 +1,8 @@
 {
-  "name": "hangar",
+  "name": "idx",
   "private": true,
   "version": "0.1.0",
-  "description": "Hangar — chat-first cockpit for Claude Code and agent sessions across projects",
+  "description": "IDX — chat-first cockpit for Claude Code and agent sessions across projects",
   "type": "module",
   "packageManager": "pnpm@12.11.2",
   "engines": { "node": ">=22" },
@@ -11,7 +11,7 @@
     "test": "pnpm -r --if-present test",
     "build": "pnpm -r --if-present build",
     "lint": "pnpm -r --if-present lint",
-    "dev": "pnpm --filter @hangar/desktop dev"
+    "dev": "pnpm --filter @idx/desktop dev"
   },
   "devDependencies": {
     "typescript": "7.0.2",
