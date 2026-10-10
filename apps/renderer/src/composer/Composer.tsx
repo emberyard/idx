@@ -1,20 +1,24 @@
 import { RENDERER } from '#config';
 import { ArrowUp, Paperclip, Square } from 'lucide-react';
-import { type FormEvent, type KeyboardEvent, useMemo, useRef, useState } from 'react';
+import { type FormEvent, type KeyboardEvent, useCallback, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import type { SendMode } from '../store/actions';
 import { useActions, useIdx } from '../store/context';
 import { EMPTY_MESSAGES, EMPTY_QUEUE } from '../store/store';
-import { IconButton, Tooltip } from '../ui';
+import { IconButton, type ListboxOption, moveActive, optionDomId, Tooltip } from '../ui';
 import { preload } from '../host/preload';
 import { useShortcuts } from '../keys/shortcuts';
 import { toast } from '../ui';
 import { attachmentFromPath, useAttachments } from './attachments';
 import { AttachmentStrip } from './AttachmentStrip';
+import { COMPOSER_MENU_ID, ComposerMenu } from './ComposerMenu';
+import { ModelPicker, ModePicker, ProfilePicker } from './Pickers';
+import { applyCompletion, detectTrigger, terminalCommand, type Trigger } from './trigger';
 import { HISTORY_IDLE, type HistoryState, historyStep, keyIntent, promptHistory } from './logic';
 
 export function Composer() {
   const actions = useActions();
+  const projectId = useIdx((s) => s.activeProjectId);
   const sessionId = useIdx((s) => (s.activeProjectId ? s.activeSessionByProject[s.activeProjectId] ?? null : null));
   const status = useIdx((s) => (sessionId ? s.sessions[sessionId]?.status : undefined));
   const pending = useIdx((s) => (sessionId ? (s.permissions[sessionId]?.length ?? 0) > 0 : false));
@@ -39,12 +43,32 @@ export function Composer() {
       });
     },
   });
-  // Task 22 replaces this with the menu state.
-  const menuOpen = false;
+  const [trigger, setTrigger] = useState<Trigger | null>(null);
+  const [menuOptions, setMenuOptions] = useState<ListboxOption[]>([]);
+  const [activeOpt, setActiveOpt] = useState<string | null>(null);
+  const menuOpen = trigger !== null;
+  const onOptions = useCallback((opts: ListboxOption[]) => {
+    setMenuOptions(opts);
+    setActiveOpt((cur) => (opts.some((o) => o.id === cur) ? cur : opts[0]?.id ?? null));
+  }, []);
+  const complete = (insert: string) => {
+    if (!trigger) return;
+    const r = applyCompletion(text, trigger, insert);
+    setText(r.text);
+    setTrigger(insert.endsWith('/') ? detectTrigger(r.text, r.caret) : null);
+    requestAnimationFrame(() => box.current?.setSelectionRange(r.caret, r.caret));
+  };
 
   const submit = async (mode: SendMode) => {
     const body = text.trim();
     if (!body && attachmentRefs.length === 0) return;
+    const termCmd = terminalCommand(body);
+    if (termCmd) {
+      setText('');
+      await actions.openTerminal(sessionId ?? undefined);
+      toast({ title: `/${termCmd} opened in a terminal` });
+      return;
+    }
     setText('');
     setHist(HISTORY_IDLE);
     const attachments = attachmentRefs;
@@ -53,6 +77,11 @@ export function Composer() {
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (trigger) {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setActiveOpt(moveActive(menuOptions, activeOpt, e.key === 'ArrowDown' ? 1 : -1)); return; }
+      if ((e.key === 'Enter' || e.key === 'Tab') && activeOpt) { e.preventDefault(); const opt = menuOptions.find((o) => o.id === activeOpt); if (opt) complete(trigger.kind === '@' ? `@${opt.id}` : `/${opt.id}`); return; }
+      if (e.key === 'Escape') { e.preventDefault(); setTrigger(null); return; }
+    }
     const el = e.currentTarget;
     const intent = keyIntent(
       { key: e.key, shiftKey: e.shiftKey, metaKey: e.metaKey, isComposing: e.nativeEvent.isComposing },
@@ -84,6 +113,10 @@ export function Composer() {
         onDrop={(e) => { e.preventDefault(); setDragging(false); void att.addFiles(Array.from(e.dataTransfer.files)); }}
         className={cn('composer-surface relative flex flex-col rounded-3xl', dragging && 'ring-2 ring-ring/40')}
       >
+        {trigger && projectId ? (
+          <ComposerMenu trigger={trigger} projectId={projectId} sessionId={sessionId} activeId={activeOpt}
+            onActiveChange={setActiveOpt} onOptions={onOptions} onSelect={complete} />
+        ) : null}
         {queued.length > 0 ? (
           <ul aria-label="Queued messages" className="flex flex-wrap gap-1 px-3 pt-3">
             {queued.map((q) => (
@@ -104,13 +137,16 @@ export function Composer() {
           rows={1}
           value={text}
           disabled={pending}
-          onChange={(e) => { setText(e.target.value); if (hist.index !== null) setHist(HISTORY_IDLE); }}
+          onChange={(e) => { setText(e.target.value); setTrigger(detectTrigger(e.target.value, e.target.selectionStart)); if (hist.index !== null) setHist(HISTORY_IDLE); }}
+          aria-controls={menuOpen ? COMPOSER_MENU_ID : undefined}
+          aria-activedescendant={menuOpen && activeOpt ? optionDomId(COMPOSER_MENU_ID, activeOpt) : undefined}
+          aria-autocomplete="list"
           onKeyDown={onKeyDown}
           placeholder={pending ? 'Answer the request above to continue' : 'Describe the change · @ for files · / for commands'}
           className="field-sizing-content max-h-composer-max min-h-composer-min w-full resize-none bg-transparent px-4 pt-3 text-prompt text-foreground outline-none placeholder:text-muted-foreground/70 disabled:opacity-(--idx-effect-disabled-opacity)"
         />
         <div className="flex items-center gap-1 px-2.5 pb-2.5">
-          <div data-slot="pickers" className="flex min-w-0 items-center gap-1" />
+          <div className="flex min-w-0 items-center gap-1"><ModelPicker /><ModePicker /><ProfilePicker /></div>
           <div className="flex-1" />
           {working ? <span className="text-2xs text-muted-foreground">↵ to queue · ⌘↵ to redirect</span> : null}
           <Tooltip label="Attach files">
