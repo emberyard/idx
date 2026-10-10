@@ -90,6 +90,10 @@ export interface IdxBridge {
     pickFolder(): Promise<string | null>;
     /** Absolute path of the newest screenshot (png/jpg/jpeg/webp, last 24h) in the macOS screenshot folder; null if none. */
     pasteLastScreenshot(): Promise<string | null>;
+    /** Writes the clipboard image as `<data dir>/screenshots/<uuid>.png`; null when the clipboard has no image. */
+    saveClipboardImage(): Promise<string | null>;
+    /** Absolute path of a dropped/picked `File` (Electron `webUtils.getPathForFile`); '' when it has none. */
+    pathForFile(file: File): string;
     /** Reveal a file/folder in Finder. */
     revealInFinder(absPath: string): Promise<void>;
     /** Open in Cursor / VS Code (CLI if on PATH, else `open -a`) or the OS default; false if nothing worked. */

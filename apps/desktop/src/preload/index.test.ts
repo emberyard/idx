@@ -11,11 +11,13 @@ const m = vi.hoisted(() => ({
   sendSync: vi.fn((..._a: unknown[]): unknown => null),
   on: vi.fn(),
   removeListener: vi.fn(),
+  getPathForFile: vi.fn((_f: unknown): string => '/Users/r/Desktop/shot.png'),
 }));
 
 vi.mock('electron', () => ({
   contextBridge: { exposeInMainWorld: (k: string, v: unknown) => { m.exposed[k] = v; } },
   ipcRenderer: { invoke: m.invoke, send: m.send, sendSync: m.sendSync, on: m.on, removeListener: m.removeListener },
+  webUtils: { getPathForFile: m.getPathForFile },
 }));
 
 const baseArgv = [...process.argv];
@@ -44,6 +46,7 @@ describe('preload', () => {
     await b.shell.openExternal('https://a.dev');
     await b.shell.pickFolder();
     await b.shell.pasteLastScreenshot();
+    await b.shell.saveClipboardImage();
     await b.shell.revealInFinder('/p/a.ts');
     await b.shell.openInEditor('/p/a.ts', 'cursor');
     await b.update.install();
@@ -55,6 +58,7 @@ describe('preload', () => {
       [IPC.openExternal, 'https://a.dev'],
       [IPC.pickFolder],
       [IPC.pasteLastScreenshot],
+      [IPC.saveClipboardImage],
       [IPC.revealInFinder, '/p/a.ts'],
       [IPC.openInEditor, '/p/a.ts', 'cursor'],
       [IPC.updateInstall],
@@ -83,5 +87,14 @@ describe('preload', () => {
   it('refuses to load when main denies the bootstrap', async () => {
     m.sendSync.mockImplementation(() => null);
     await expect(import('./index')).rejects.toThrow(/bootstrap/);
+  });
+  it('pathForFile resolves a dropped File via webUtils (sync, no IPC) and never throws', async () => {
+    const b = await load();
+    const file = { name: 'shot.png' } as unknown as File;
+    expect(b.shell.pathForFile(file)).toBe('/Users/r/Desktop/shot.png');
+    expect(m.getPathForFile).toHaveBeenCalledWith(file);
+    m.getPathForFile.mockImplementationOnce(() => { throw new Error('not a File'); });
+    expect(b.shell.pathForFile(file)).toBe('');
+    expect(m.invoke).not.toHaveBeenCalled();
   });
 });

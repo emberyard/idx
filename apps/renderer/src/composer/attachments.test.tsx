@@ -15,17 +15,29 @@ describe('attachments', () => {
     expect(kindFor('a.PNG', '')).toBe('image');
     expect(kindFor('notes.md', 'text/markdown')).toBe('file');
   });
-  it('saves clipboard images without a path; keeps on-disk paths', async () => {
+  it('paste: a clipboard image without a path is saved by main; on-disk paths are kept', async () => {
     const api = { pathForFile: vi.fn((f: File) => (f.name === 'spec.pdf' ? '/Users/r/spec.pdf' : '')), saveClipboardImage: vi.fn(async () => '/tmp/p.png') };
-    const out = await attachmentsFromFiles([png(), new File(['x'], 'spec.pdf', { type: 'application/pdf' })], api);
+    const out = await attachmentsFromFiles([png(), new File(['x'], 'spec.pdf', { type: 'application/pdf' })], api, 'paste');
     expect(out.map((a) => [a.path, a.kind])).toEqual([['/tmp/p.png', 'image'], ['/Users/r/spec.pdf', 'file']]);
     expect(out[0]!.previewUrl).toBe('idx-file://local/tmp/p.png');
   });
-  it('paste adds a thumbnail; remove deletes it; send includes refs', async () => {
-    const { user, client } = renderWithIdx(<Composer />, { state });
+  it('paste: an empty clipboard (null) attaches nothing; drop never reads the clipboard', async () => {
+    const api = { pathForFile: vi.fn(() => ''), saveClipboardImage: vi.fn(async () => null) };
+    expect(await attachmentsFromFiles([png()], api, 'paste')).toEqual([]);
+    api.saveClipboardImage.mockClear();
+    expect(await attachmentsFromFiles([png()], api, 'drop')).toEqual([]);
+    expect(api.saveClipboardImage).not.toHaveBeenCalled();
+  });
+  it('drop: files resolve to their on-disk paths', async () => {
+    const api = { pathForFile: vi.fn(() => '/Users/r/Desktop/shot.png'), saveClipboardImage: vi.fn(async () => null) };
+    expect((await attachmentsFromFiles([png()], api, 'drop')).map((a) => [a.path, a.kind])).toEqual([['/Users/r/Desktop/shot.png', 'image']]);
+  });
+  it('paste adds a thumbnail (no toast); remove deletes it; send includes refs', async () => {
+    const { user, client } = renderWithIdx(<><Composer /><ToastViewport /></>, { state });
     const box = screen.getByRole('textbox', { name: 'Message' });
     fireEvent.paste(box, { clipboardData: { files: [png()], types: ['Files'] } });
     await waitFor(() => expect(screen.getByRole('img', { name: 'paste-1.png' })).toBeInTheDocument());
+    expect(screen.queryByRole('status')).toBeNull();
     await user.type(box, 'look{Enter}');
     expect(client.calls.at(-1)?.params).toEqual({ sessionId: 's1', text: 'look', attachments: [{ path: '/tmp/idx/paste-1.png', kind: 'image' }] });
   });

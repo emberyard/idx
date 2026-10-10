@@ -45,3 +45,5 @@ export const BROWSER_SEARCH_URL = 'https://duckduckgo.com/?q=';
 /** ⌘⇧V "paste last screenshot": newest image in the macOS screenshot folder, no older than this. */
 export const SCREENSHOT_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 export const SCREENSHOT_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp'] as const;
+/** Pasted clipboard images are written as PNG under `<data dir>/<this>/<uuid>.png` (and previewable). */
+export const CLIPBOARD_IMAGE_DIR = 'screenshots';

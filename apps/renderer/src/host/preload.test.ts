@@ -15,7 +15,10 @@ function bridge() {
       setPanel: vi.fn(async () => {}),
       onTabs: vi.fn((cb) => { tabsCb = cb; return () => {}; }),
     },
-    shell: { openExternal: vi.fn(async () => true), pickFolder: vi.fn(), pasteLastScreenshot: vi.fn() },
+    shell: {
+      openExternal: vi.fn(async () => true), pickFolder: vi.fn(), pasteLastScreenshot: vi.fn(),
+      saveClipboardImage: vi.fn(async () => '/data/screenshots/u.png'), pathForFile: vi.fn(() => '/Users/r/a.png'),
+    },
     update: { check: vi.fn(), install: vi.fn(async () => {}), onStatus: vi.fn((cb) => { updCb = cb; return () => {}; }) },
     onMenuCommand: vi.fn(), onFocusSession: vi.fn(),
   };
@@ -53,4 +56,13 @@ it('persists window state through main (wire layout) with the bridge window id',
   expect(b.window.update).toHaveBeenCalledWith({
     projectIds: ['p1', 'p2'], activeProjectId: 'p2', layout: { sidebarCollapsed: true, rightPanel: 'diff', rightPanelTab: 'diff' },
   });
+});
+
+it('clipboard images and dropped-file paths go through the bridge', async () => {
+  const { b } = bridge();
+  const p = adaptBridge(b as unknown as IdxBridge);
+  expect(await p.saveClipboardImage()).toBe('/data/screenshots/u.png');
+  const f = new File(['x'], 'a.png');
+  expect(p.pathForFile(f)).toBe('/Users/r/a.png');
+  expect(b.shell.pathForFile).toHaveBeenCalledWith(f);
 });

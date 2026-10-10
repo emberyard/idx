@@ -52,6 +52,7 @@ export const IPC_ARGS = {
   [IPC.openExternal]: z.tuple([Url]),
   [IPC.pickFolder]: z.tuple([]),
   [IPC.pasteLastScreenshot]: z.tuple([]),
+  [IPC.saveClipboardImage]: z.tuple([]),
   [IPC.revealInFinder]: z.tuple([AbsPath]),
   [IPC.openInEditor]: z.tuple([AbsPath, EditorSchema]),
   [IPC.updateCheck]: z.tuple([]),
