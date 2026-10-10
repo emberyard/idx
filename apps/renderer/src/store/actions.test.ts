@@ -1,3 +1,4 @@
+import { RENDERER } from '#config';
 import { describe, expect, it, vi } from 'vitest';
 import { createFakeHost } from '../test/fakeHost';
 import { getPreloadMock as pm } from '../test/preloadMock';
@@ -181,5 +182,66 @@ describe('dismissAttention', () => {
     host.handlers['attention.dismiss'] = () => Promise.reject(new Error('nope'));
     await actions.dismissAttention('s1');
     expect(store.getState().attention).toEqual([a]);
+  });
+});
+describe('session quick actions', () => {
+  it('renameSession shows the new title at once; a failure restores it', async () => {
+    const { host, store, actions } = setup('idle');
+    host.handlers['session.rename'] = (p) => makeSession({ id: p.sessionId, projectId: 'p1', title: p.title });
+    await actions.renameSession('s1', 'Fix login');
+    expect(host.calls).toEqual([{ method: 'session.rename', params: { sessionId: 's1', title: 'Fix login' } }]);
+    expect(store.getState().sessions.s1?.title).toBe('Fix login');
+    host.handlers['session.rename'] = () => Promise.reject(new Error('nope'));
+    await actions.renameSession('s1', 'Other');
+    expect(store.getState().sessions.s1?.title).toBe('Fix login');
+  });
+  it('forkSession adds the fork and opens it', async () => {
+    const { host, store, actions } = setup('idle');
+    host.handlers['session.fork'] = (p) => makeSession({ id: 'f1', projectId: 'p1', title: `${p.sessionId} (fork)` });
+    const f = await actions.forkSession('s1');
+    expect(f?.id).toBe('f1');
+    expect(host.calls[0]).toEqual({ method: 'session.fork', params: { sessionId: 's1' } });
+    expect(store.getState().sessions.f1?.title).toBe('s1 (fork)');
+    expect(store.getState().activeSessionByProject.p1).toBe('f1');
+  });
+  it('archiveSession hides the row now, archives on the host only after the Undo window', async () => {
+    vi.useFakeTimers();
+    try {
+      const { host, store, actions } = setup('idle');
+      host.handlers['session.archive'] = (p) => makeSession({ id: p.sessionId, projectId: 'p1', archived: true });
+      actions.archiveSession('s1');
+      expect(store.getState().pendingArchive).toEqual({ s1: true });
+      expect(store.getState().activeSessionByProject.p1).toBeNull();
+      expect(host.calls).toHaveLength(0);
+      await vi.advanceTimersByTimeAsync(RENDERER.toastDurationMs);
+      expect(host.calls).toEqual([{ method: 'session.archive', params: { sessionId: 's1' } }]);
+      expect(store.getState().sessions.s1?.archived).toBe(true);
+      expect(store.getState().pendingArchive).toEqual({});
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it('Undo inside the window keeps the session (nothing reaches the host) and reselects it', async () => {
+    vi.useFakeTimers();
+    try {
+      const { useToasts } = await import('../ui/Toast');
+      const { host, store, actions } = setup('idle');
+      actions.archiveSession('s1');
+      const t = useToasts.getState().items.at(-1);
+      expect(t?.action?.label).toBe('Undo');
+      t?.action?.onClick();
+      await vi.advanceTimersByTimeAsync(RENDERER.toastDurationMs * 2);
+      expect(host.calls.filter((c) => c.method === 'session.archive')).toHaveLength(0);
+      expect(store.getState().pendingArchive).toEqual({});
+      expect(store.getState().activeSessionByProject.p1).toBe('s1');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it('dispose flushes a pending archive instead of dropping it', () => {
+    const { host, actions } = setup('idle');
+    actions.archiveSession('s1');
+    actions.dispose();
+    expect(host.calls).toEqual([{ method: 'session.archive', params: { sessionId: 's1' } }]);
   });
 });

@@ -55,6 +55,8 @@ export interface IdxState {
   paletteOpen: boolean;
   /** Bumped to ask the composer to take focus (e.g. after "New chat"). */
   composerFocus: number;
+  /** Sessions archived in the UI whose host call waits out the Undo window; hidden from the sidebar. */
+  pendingArchive: Record<string, true>;
 }
 export type IdxStore = StoreApi<IdxState>;
 
@@ -87,6 +89,7 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     settingsSection: 'general',
     paletteOpen: false,
     composerFocus: 0,
+    pendingArchive: {},
     ...init,
   }));
 }

@@ -1,3 +1,4 @@
+import { RENDERER } from '#config';
 import type { Project, Session } from '../host/rpc';
 import type { AttachmentRef, HostClient, PanelTab, PermissionDecision, PermissionMode } from '../host/rpc';
 import { preload } from '../host/preload';
@@ -24,6 +25,14 @@ export interface Actions {
   renameProject(projectId: string, name: string): Promise<void>;
   /** Hides the tab (the folder is kept) with an Undo toast; the active tab moves to a neighbour. */
   archiveProject(projectId: string): Promise<void>;
+  renameSession(sessionId: string, title: string): Promise<void>;
+  /** session.fork, then opens the fork. */
+  forkSession(sessionId: string): Promise<Session | null>;
+  /**
+   * Hides the row at once with an Undo toast; `session.archive` (which stops the driver) is sent only
+   * when the Undo window closes, so Undo never has to restart a turn. dispose() flushes it.
+   */
+  archiveSession(sessionId: string): void;
   closeSession(): void;
   send(input: { text: string; attachments: AttachmentRef[]; mode: SendMode }): Promise<void>;
   interrupt(): Promise<void>;
@@ -179,6 +188,25 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     void preload().persistWindow(state).catch(() => {});
   });
 
+  const putSession = (x: Session) => set((s) => ({ sessions: { ...s.sessions, [x.id]: x } }));
+  const unhide = (sessionId: string) => set((s) => {
+    const { [sessionId]: _gone, ...rest } = s.pendingArchive;
+    return { pendingArchive: rest };
+  });
+  const pendingArchives = new Map<string, ReturnType<typeof setTimeout>>();
+  const commitArchive = async (sessionId: string) => {
+    pendingArchives.delete(sessionId);
+    try {
+      const s = await client.call('session.archive', { sessionId });
+      if (s) putSession(s);
+      else { const cur = get().sessions[sessionId]; if (cur) putSession({ ...cur, archived: true }); }
+    } catch (e) {
+      fail("Couldn't archive the session")(e);
+    } finally {
+      unhide(sessionId);
+    }
+  };
+
   const withSession = (fn: (id: string) => Promise<unknown>) => async () => {
     const id = selectActiveSessionId(get());
     if (id) await fn(id);
@@ -241,6 +269,53 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
             // project.open un-archives on the host; reselect only if it was the tab in front.
             if (wasActive) void openProject(projectId);
             else void client.call('project.open', { projectId }).catch(fail("Couldn't restore the project"));
+          },
+        },
+      });
+    },
+    async renameSession(sessionId, title) {
+      const before = get().sessions[sessionId];
+      if (!before) return;
+      putSession({ ...before, title });
+      try {
+        const s = await client.call('session.rename', { sessionId, title });
+        if (s) putSession(s);
+      } catch (e) {
+        putSession(before);
+        fail("Couldn't rename the session")(e);
+      }
+    },
+    async forkSession(sessionId) {
+      try {
+        const f = await client.call('session.fork', { sessionId });
+        putSession(f);
+        set((s) => ({ messagesLoad: { ...s.messagesLoad, [f.id]: { status: 'idle', error: null } } }));
+        selectSession(f.projectId, f.id);
+        return f;
+      } catch (e) {
+        fail("Couldn't fork the session")(e);
+        return null;
+      }
+    },
+    archiveSession(sessionId) {
+      const sess = get().sessions[sessionId];
+      if (!sess || pendingArchives.has(sessionId)) return;
+      const wasActive = get().activeSessionByProject[sess.projectId] === sessionId;
+      set((s) => ({ pendingArchive: { ...s.pendingArchive, [sessionId]: true } }));
+      if (wasActive) selectSession(sess.projectId, null);
+      const timer = setTimeout(() => void commitArchive(sessionId), RENDERER.toastDurationMs);
+      pendingArchives.set(sessionId, timer);
+      toast({
+        title: `Archived ${sess.title}`,
+        action: {
+          label: 'Undo',
+          onClick: () => {
+            const t = pendingArchives.get(sessionId);
+            if (t === undefined) return;
+            clearTimeout(t);
+            pendingArchives.delete(sessionId);
+            unhide(sessionId);
+            if (wasActive) selectSession(sess.projectId, sessionId);
           },
         },
       });
@@ -344,6 +419,10 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       }
     },
     dispose() {
+      for (const [id, t] of pendingArchives) {
+        clearTimeout(t);
+        void commitArchive(id);
+      }
       unsub();
       unsubLayout();
     },

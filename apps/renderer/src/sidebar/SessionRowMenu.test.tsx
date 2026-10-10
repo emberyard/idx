@@ -1,0 +1,86 @@
+import { fireEvent, screen, within } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { makeProject, makeSession } from '../test/fixtures';
+import { renderWithIdx } from '../test/render';
+import { Sidebar } from './Sidebar';
+
+const now = Date.now();
+const state = () => ({
+  activeProjectId: 'p1', windowProjectIds: ['p1'],
+  projects: { p1: makeProject({ id: 'p1', name: 'idx' }) },
+  sessionsLoad: { p1: { status: 'ready' as const, error: null } },
+  activeSessionByProject: { p1: 'a' },
+  sessions: {
+    a: makeSession({ id: 'a', projectId: 'p1', title: 'Fix login', lastEventAt: now, providerSessionId: 'prov-123' }),
+    b: makeSession({ id: 'b', projectId: 'p1', title: 'Write docs', lastEventAt: now - 1000 }),
+  },
+});
+const openVia = (how: 'hover' | 'right-click', title: string) => {
+  const row = screen.getByRole('button', { name: new RegExp(title) });
+  if (how === 'right-click') fireEvent.contextMenu(row);
+  else fireEvent.click(within(row.parentElement!).getByRole('button', { name: 'Session actions' }));
+  return screen.getByRole('menu', { name: 'Session actions' });
+};
+
+describe('sidebar session row menu', () => {
+  it('a hover ⋯ (opacity-only reveal) and right-click open the same menu', () => {
+    renderWithIdx(<Sidebar />, { state: state() });
+    const dots = screen.getAllByRole('button', { name: 'Session actions' });
+    expect(dots).toHaveLength(2);
+    expect(dots[0]).toHaveClass('opacity-0');
+    expect(dots[0]).toHaveAttribute('aria-haspopup', 'menu');
+    const names = (m: HTMLElement) => within(m).getAllByRole('menuitem').map((i) => i.textContent);
+    const a = names(openVia('hover', 'Fix login'));
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+    const b = names(openVia('right-click', 'Fix login'));
+    expect(a).toEqual(b);
+    expect(a).toEqual(['Rename…', 'Fork', 'Copy session ID', 'Copy resume command', 'Open in terminal', 'Archive']);
+  });
+  it('is fully keyboard operable: arrows + Enter pick, Esc closes back to ⋯', async () => {
+    const { user, client } = renderWithIdx(<Sidebar />, { state: state() });
+    const dots = within(screen.getByRole('button', { name: /Write docs/ }).parentElement!).getByRole('button', { name: 'Session actions' });
+    dots.focus();
+    await user.keyboard('{Enter}');
+    expect(screen.getByRole('menu', { name: 'Session actions' })).toHaveFocus();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(dots).toHaveFocus();
+    await user.keyboard('{Enter}{ArrowDown}{Enter}'); // Fork
+    expect(client.calls).toContainEqual({ method: 'session.fork', params: { sessionId: 'b' } });
+  });
+  it('Rename… edits the title in place and saves through session.rename', async () => {
+    const { user, client, store } = renderWithIdx(<Sidebar />, { state: state() });
+    openVia('right-click', 'Write docs');
+    await user.click(screen.getByRole('menuitem', { name: 'Rename…' }));
+    const box = screen.getByRole('textbox', { name: 'Rename session' });
+    expect(box).toHaveValue('Write docs');
+    await user.keyboard('Docs pass{Enter}');
+    expect(client.calls).toContainEqual({ method: 'session.rename', params: { sessionId: 'b', title: 'Docs pass' } });
+    expect(store.getState().sessions.b?.title).toBe('Docs pass');
+    expect(screen.getByRole('button', { name: /Docs pass/ })).toBeInTheDocument();
+  });
+  it('Archive hides the row at once (the host call waits for the Undo window)', async () => {
+    const { user, client } = renderWithIdx(<Sidebar />, { state: state() });
+    openVia('hover', 'Write docs');
+    await user.click(screen.getByRole('menuitem', { name: 'Archive' }));
+    expect(screen.queryByRole('button', { name: /Write docs/ })).toBeNull();
+    expect(client.calls.some((c) => c.method === 'session.archive')).toBe(false);
+  });
+  it('Copy session ID / resume command go to the clipboard; resume needs a provider session', async () => {
+    const { user } = renderWithIdx(<Sidebar />, { state: state() });
+    openVia('hover', 'Fix login');
+    await user.click(screen.getByRole('menuitem', { name: 'Copy session ID' }));
+    expect(await navigator.clipboard.readText()).toBe('a');
+    openVia('hover', 'Fix login');
+    await user.click(screen.getByRole('menuitem', { name: 'Copy resume command' }));
+    expect(await navigator.clipboard.readText()).toBe('claude --resume prov-123');
+    openVia('hover', 'Write docs');
+    expect(screen.queryByRole('menuitem', { name: 'Copy resume command' })).toBeNull();
+  });
+  it('Open in terminal hands the session to the CLI in a terminal tab', async () => {
+    const { user, store } = renderWithIdx(<Sidebar />, { state: state() });
+    openVia('hover', 'Fix login');
+    await user.click(screen.getByRole('menuitem', { name: 'Open in terminal' }));
+    expect(store.getState().terminals.p1).toEqual([{ id: expect.any(String), launch: { type: 'claude-handoff', sessionId: 'a', remoteControl: false } }]);
+  });
+});

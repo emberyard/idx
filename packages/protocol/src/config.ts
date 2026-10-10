@@ -193,6 +193,8 @@ export const RENDERER = {
   reconnect: { baseMs: 500, maxMs: 5000 },
   /** "Move to <window>" names a window after this many of its projects, then "+N". */
   windowLabelNames: 2,
+  /** "Copy resume command" on a Claude session: this, a space, then its provider session id. */
+  resumeCommand: 'claude --resume',
 
 } as const;
 

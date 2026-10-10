@@ -1,13 +1,40 @@
+import { RENDERER } from '#config';
 import type { Session } from '../host/rpc';
-import { Pin } from 'lucide-react';
-import { useMemo } from 'react';
+import { Archive, Copy, Ellipsis, GitFork, Pencil, Pin, SquareTerminal } from 'lucide-react';
+import { useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { formatAge } from '../lib/format';
-import { StatusGlyph } from '../ui';
+import { DropdownMenu, IconButton, type MenuEntry, StatusGlyph, toast } from '../ui';
+import { InlineEdit } from '../ui/InlineEdit';
 import { glyphFor } from './status';
 import { usePreferredModel } from '../composer/modelPrefs';
 import { rowDetail } from './rowDetail';
-import { useIdx } from '../store/context';
+import { useActions, useIdx } from '../store/context';
+
+const copy = (text: string, what: string) => {
+  void navigator.clipboard?.writeText(text).then(
+    () => toast({ title: `Copied ${what}` }),
+    () => toast({ title: `Couldn't copy ${what}`, tone: 'error' }),
+  );
+};
+
+/** The row's quick actions: the same menu from the hover ⋯ and from a right-click. */
+function sessionMenu(session: Session, actions: ReturnType<typeof useActions>, rename: () => void): MenuEntry[] {
+  const claude = session.kind === 'claude';
+  return [
+    { kind: 'item', id: 'rename', label: 'Rename…', icon: Pencil, onSelect: rename },
+    ...(claude ? [{ kind: 'item', id: 'fork', label: 'Fork', icon: GitFork, onSelect: () => void actions.forkSession(session.id) } satisfies MenuEntry] : []),
+    { kind: 'separator', id: 'sep-copy' },
+    { kind: 'item', id: 'copy-id', label: 'Copy session ID', icon: Copy, onSelect: () => copy(session.id, 'session ID') },
+    ...(claude && session.providerSessionId
+      ? [{ kind: 'item', id: 'copy-resume', label: 'Copy resume command', icon: Copy,
+          onSelect: () => copy(`${RENDERER.resumeCommand} ${session.providerSessionId}`, 'resume command') } satisfies MenuEntry]
+      : []),
+    ...(claude ? [{ kind: 'item', id: 'terminal', label: 'Open in terminal', icon: SquareTerminal, onSelect: () => void actions.openTerminal(session.id) } satisfies MenuEntry] : []),
+    { kind: 'separator', id: 'sep-archive' },
+    { kind: 'item', id: 'archive', label: 'Archive', icon: Archive, onSelect: () => actions.archiveSession(session.id) },
+  ];
+}
 
 /** Title + relative time + status dot; a second line only when something is not the default. */
 export function SessionRow({ session, active, slim = false, now, onSelect }: { session: Session; active: boolean; slim?: boolean; now: number; onSelect: () => void }) {
@@ -16,36 +43,82 @@ export function SessionRow({ session, active, slim = false, now, onSelect }: { s
   const profileModel = useIdx((s) => s.profiles.find((p) => p.id === session.profileId)?.model ?? null);
   const finished = session.status === 'done';
   const projectModel = usePreferredModel(session.projectId);
+  const actions = useActions();
+  const dots = useRef<HTMLButtonElement | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [renaming, setRenaming] = useState(false);
   const detail = useMemo(
     () => (slim ? [] : rowDetail(session, { models, projectModel, profileModel })),
     [slim, session, models, projectModel, profileModel],
   );
+  if (renaming) {
+    return (
+      <div className="flex min-h-row-slim items-center px-1">
+        <InlineEdit
+          value={session.title}
+          label="Rename session"
+          className="w-full"
+          onDone={(title) => {
+            setRenaming(false);
+            if (title) void actions.renameSession(session.id, title);
+            requestAnimationFrame(() => dots.current?.focus());
+          }}
+        />
+      </div>
+    );
+  }
   return (
-    <button
-      type="button"
-      aria-current={active || undefined}
-      onClick={onSelect}
-      className={cn(
-        'flex min-h-row-slim w-full flex-col justify-center gap-0.5 rounded-md px-2.5 py-1.5 text-left transition-quick',
-        active ? 'bg-sidebar-row-active' : 'hover:bg-sidebar-row-hover',
-      )}
-    >
-      <span className="flex min-w-0 items-center gap-1.5">
-        <StatusGlyph kind={g.kind} label={g.label} />
-        <span className={cn('min-w-0 truncate text-sm font-medium', slim ? 'text-sidebar-muted-foreground' : 'text-sidebar-foreground')}>{session.title}</span>
-        {finished ? <span className="shrink-0 text-xs text-sidebar-subtle-foreground">finished</span> : null}
-        <span className="ml-auto flex shrink-0 items-center gap-1 text-xs tabular-nums text-sidebar-muted-foreground">
-          {session.pinned ? <Pin aria-label="Pinned" className="size-icon-status" /> : null}
-          {formatAge(now - session.lastEventAt)}
+    <div className="group relative" data-menu-open={menuOpen || undefined}>
+      <button
+        type="button"
+        aria-current={active || undefined}
+        onClick={onSelect}
+        onContextMenu={(e) => { e.preventDefault(); setMenuOpen(true); }}
+        className={cn(
+          'flex min-h-row-slim w-full flex-col justify-center gap-0.5 rounded-md px-2.5 py-1.5 text-left transition-quick',
+          active ? 'bg-sidebar-row-active' : 'hover:bg-sidebar-row-hover',
+        )}
+      >
+        <span className="flex min-w-0 items-center gap-1.5">
+          <StatusGlyph kind={g.kind} label={g.label} />
+          <span className={cn('min-w-0 truncate text-sm font-medium', slim ? 'text-sidebar-muted-foreground' : 'text-sidebar-foreground')}>{session.title}</span>
+          {finished ? <span className="shrink-0 text-xs text-sidebar-subtle-foreground">finished</span> : null}
+          {/* The ⋯ fades in over the time on hover (opacity only, design language §8). */}
+          <span className="ml-auto flex shrink-0 items-center gap-1 text-xs tabular-nums text-sidebar-muted-foreground transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0">
+            {session.pinned ? <Pin aria-label="Pinned" className="size-icon-status" /> : null}
+            {formatAge(now - session.lastEventAt)}
+          </span>
         </span>
-      </span>
-      {detail.length > 0 ? (
-        <span data-detail className="truncate pl-3.5 text-xs text-sidebar-muted-foreground">
-          {detail.map((d, i) => (
-            <span key={d.text}>{i > 0 ? ' · ' : null}<span className={cn(d.danger && 'text-error-foreground')}>{d.text}</span></span>
-          ))}
-        </span>
-      ) : null}
-    </button>
+        {detail.length > 0 ? (
+          <span data-detail className="truncate pl-3.5 text-xs text-sidebar-muted-foreground">
+            {detail.map((d, i) => (
+              <span key={d.text}>{i > 0 ? ' · ' : null}<span className={cn(d.danger && 'text-error-foreground')}>{d.text}</span></span>
+            ))}
+          </span>
+        ) : null}
+      </button>
+      <DropdownMenu
+        label="Session actions"
+        align="end"
+        open={menuOpen}
+        onOpenChange={setMenuOpen}
+        entries={menuOpen ? sessionMenu(session, actions, () => setRenaming(true)) : []}
+        trigger={(p) => (
+          <IconButton
+            {...p}
+            ref={(el: HTMLButtonElement | null) => { p.ref(el); dots.current = el; }}
+            label="Session actions"
+            size="xs"
+            variant="ghost-muted"
+            className={cn(
+              'absolute right-1.5 top-1.5 opacity-0 transition-quick group-hover:opacity-100 focus-visible:opacity-100',
+              menuOpen && 'opacity-100',
+            )}
+          >
+            <Ellipsis />
+          </IconButton>
+        )}
+      />
+    </div>
   );
 }

@@ -80,6 +80,11 @@ export interface RpcMap {
   };
   'session.setModel': { params: { sessionId: string; model: string }; result: void };
   'session.setMode': { params: { sessionId: string; mode: PermissionMode }; result: void };
+  'session.rename': { params: { sessionId: string; title: string }; result: Session };
+  /** Stops the driver and hides the session (history is kept). */
+  'session.archive': { params: { sessionId: string }; result: Session };
+  /** A new session that continues from this one's provider history. */
+  'session.fork': { params: { sessionId: string }; result: Session };
   'session.commands': { params: { projectId: string; sessionId?: string }; result: SlashCommand[] };
   'session.models': { params: { profileId?: string; sessionId?: string }; result: ModelInfo[] };
   'session.diff': { params: { sessionId: string; messageId: string }; result: FileDiff[] };
