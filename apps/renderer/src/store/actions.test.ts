@@ -134,3 +134,19 @@ describe('project + session quick actions', () => {
     expect(store.getState().projects.p1?.name).toBe('new');
   });
 });
+describe('archiveProject', () => {
+  it('a host failure puts the tab back and keeps the window as it was', async () => {
+    const { host, store, actions } = setup(null);
+    store.setState({ projects: { p1: makeProject({ id: 'p1', name: 'one' }) } });
+    host.handlers['project.archive'] = () => Promise.reject(new Error('nope'));
+    await actions.archiveProject('p1');
+    expect(store.getState().projects.p1?.archived).toBe(false);
+    expect(store.getState().activeProjectId).toBe('p1');
+  });
+  it('archiving the last tab leaves no active project', async () => {
+    const { store, actions } = setup(null);
+    store.setState({ projects: { p1: makeProject({ id: 'p1', name: 'one' }) } });
+    await actions.archiveProject('p1');
+    expect(store.getState().activeProjectId).toBeNull();
+  });
+});

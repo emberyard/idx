@@ -7,7 +7,7 @@ import { loadMessages, loadSessions } from './hydrate';
 import { modeForProject, rememberMode } from './modes';
 import { profileForProject, rememberProfile } from './profiles';
 import { preferredModel, rememberModel } from '../composer/modelPrefs';
-import { nextAttention, selectActiveSessionId } from './selectors';
+import { nextAttention, selectActiveSessionId, stripOrder } from './selectors';
 import type { ResizablePart } from '../shell/layout';
 import type { DiffTarget, IdxStore, SettingsSection, TerminalTab } from './store';
 
@@ -22,6 +22,8 @@ export interface Actions {
   promoteProject(projectId: string): Promise<void>;
   /** Display name only (the folder is not moved); shown at once, restored if the host refuses. */
   renameProject(projectId: string, name: string): Promise<void>;
+  /** Hides the tab (the folder is kept) with an Undo toast; the active tab moves to a neighbour. */
+  archiveProject(projectId: string): Promise<void>;
   closeSession(): void;
   send(input: { text: string; attachments: AttachmentRef[]; mode: SendMode }): Promise<void>;
   interrupt(): Promise<void>;
@@ -190,6 +192,40 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         put(before);
         fail("Couldn't rename the project")(e);
       }
+    },
+    async archiveProject(projectId) {
+      const before = get().projects[projectId];
+      if (!before) return;
+      const wasActive = get().activeProjectId === projectId;
+      const order = stripOrder(get());
+      const at = order.indexOf(projectId);
+      const neighbour = order[at + 1] ?? order[at - 1] ?? null;
+      set((s) => ({ projects: { ...s.projects, [projectId]: { ...before, archived: true } } }));
+      if (wasActive) {
+        if (neighbour) void openProject(neighbour);
+        else set({ activeProjectId: null });
+      }
+      try {
+        const p = await client.call('project.archive', { projectId });
+        if (p) set((s) => ({ projects: { ...s.projects, [p.id]: p } }));
+      } catch (e) {
+        set((s) => ({ projects: { ...s.projects, [projectId]: before }, ...(wasActive ? { activeProjectId: projectId } : {}) }));
+        fail("Couldn't archive the project")(e);
+        return;
+      }
+      toast({
+        title: `Archived ${before.name}`,
+        description: 'Hidden from the strip. The folder is kept.',
+        action: {
+          label: 'Undo',
+          onClick: () => {
+            set((s) => ({ projects: { ...s.projects, [projectId]: { ...(s.projects[projectId] ?? before), archived: false } } }));
+            // project.open un-archives on the host; reselect only if it was the tab in front.
+            if (wasActive) void openProject(projectId);
+            else void client.call('project.open', { projectId }).catch(fail("Couldn't restore the project"));
+          },
+        },
+      });
     },
     closeSession: () => {
       const p = get().activeProjectId;

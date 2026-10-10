@@ -57,6 +57,7 @@ type Translator = { method?: string; params?: (p: never) => unknown; result?: (r
 const ok = () => undefined;
 const T: Partial<Record<keyof RpcMap, Translator>> = {
   'project.open': { params: (p: { projectId: string }) => ({ id: p.projectId }) },
+  'project.archive': { params: (p: { projectId: string }) => ({ id: p.projectId }) },
   'project.rename': { params: (p: { projectId: string; name: string }) => ({ id: p.projectId, name: p.name }) },
   'project.promote': { params: (p: { projectId: string; destDir: string }) => ({ id: p.projectId, destDir: p.destDir }) },
   'session.messages': { params: (p: { sessionId: string }) => ({ id: p.sessionId }) },

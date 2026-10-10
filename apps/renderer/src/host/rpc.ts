@@ -52,6 +52,8 @@ export interface RpcMap {
   'project.createSandbox': { params: Empty; result: Project };
   'project.open': { params: { projectId: string }; result: Project };
   'project.rename': { params: { projectId: string; name: string }; result: Project };
+  /** Hides a project (strip, lists); the folder is never touched. `project.open` un-archives. */
+  'project.archive': { params: { projectId: string }; result: Project };
   /** Moves a sandbox into `destDir` (a folder the user picked) and makes it a regular project. */
   'project.promote': { params: { projectId: string; destDir: string }; result: Project };
   /** A project-less chat: new sandbox + Claude session, in one host call. */

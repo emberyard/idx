@@ -1,4 +1,4 @@
-import { AppWindow, ExternalLink, Folder, MessageSquare, Pencil, Plus } from 'lucide-react';
+import { AppWindow, Archive, ExternalLink, Folder, MessageSquare, Pencil, Plus } from 'lucide-react';
 import { type DragEvent, Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { preload } from '../host/preload';
 import { cn } from '../lib/cn';
@@ -58,6 +58,9 @@ export function ProjectStrip() {
           onSelect: () => void preload().moveProject(menuFor, { kind: 'new-window', screenX: window.screenX + 40, screenY: window.screenY + 40 }) },
         ...windows.map((w): MenuEntry => ({ kind: 'item', id: w.id, label: `Move to ${w.label}`, icon: AppWindow,
           onSelect: () => void preload().moveProject(menuFor, { kind: 'window', windowId: w.id, index: Number.MAX_SAFE_INTEGER }) })),
+        { kind: 'separator', id: 'sep-archive' },
+        { kind: 'item', id: 'archive', label: 'Archive', description: 'Hide from the strip; the folder is kept', icon: Archive,
+          onSelect: () => void actions.archiveProject(menuFor) },
       ]
     : [];
 
