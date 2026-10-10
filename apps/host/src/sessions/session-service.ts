@@ -1,7 +1,9 @@
 import { DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, MESSAGE_PAGE_SIZE } from '@idx/protocol/config';
-import type { DriverRegistry, DriverFactory, SessionDriver, StartOptions } from '@idx/protocol/driver';
 import type {
-  AttentionKind, Message, Permission, PermissionMode, Session, SessionEvent, SessionKind, SessionStatus,
+  DriverEvents, DriverFactory, DriverMessage, DriverPermission, DriverRegistry, SessionDriver, StartOptions,
+} from '@idx/protocol/driver';
+import type {
+  AttentionKind, Message, Permission, PermissionMode, PermissionResolution, Session, SessionEvent, SessionKind, SessionStatus,
 } from '@idx/protocol/schemas';
 import type { AttentionService } from '../attention/attention-service.js';
 import type { HostDeps } from '../context.js';
@@ -146,19 +148,66 @@ export class SessionService {
     }
   }
 
+  /** Subscribes the host to every contract event of a driver; `detach` removes exactly these listeners. */
   private attach(sessionId: string, driver: SessionDriver): LiveDriver {
-    const onProviderSession = (e: { providerSessionId: string }): void => {
-      this.guard(sessionId, 'providerSession', () => this.update(sessionId, { providerSessionId: e.providerSessionId }));
+    const ev = driver.events;
+    const on = <K extends keyof DriverEvents>(name: K, apply: (...args: DriverEvents[K]) => void): (() => void) => {
+      const listener = (...args: DriverEvents[K]): void => this.guard(sessionId, name, () => apply(...args));
+      // EventEmitter<T>'s overloads cannot be satisfied through a generic K; the listener type is exact per K.
+      ev.on(name, listener as never);
+      return () => { ev.off(name, listener as never); };
     };
-    driver.events.on('providerSession', onProviderSession);
-    const entry: LiveDriver = {
-      driver,
-      detach: () => {
-        driver.events.off('providerSession', onProviderSession);
-      },
-    };
+    const offs = [
+      on('message', (m) => this.onMessage(sessionId, m)),
+      on('delta', (d) => this.emit(sessionId, { type: 'delta', messageId: d.messageId, kind: d.kind, text: d.text })),
+      on('permission', (p) => this.onPermission(sessionId, p)),
+      on('permissionResolved', (r) => this.onPermissionResolved(sessionId, r.id, r.resolvedAs)),
+      on('status', (st) => { this.setStatus(sessionId, st.status, { attention: st.attention, error: st.detail }); }),
+      on('providerSession', (e) => { this.update(sessionId, { providerSessionId: e.providerSessionId }); }),
+      on('init', (info) => this.deps.log(`session ${sessionId}: claude ${info.claudeCodeVersion}, model ${info.model}`)),
+      on('checkpoint', (c) => {
+        const message = this.store.setCheckpoint(c.messageId, c.checkpointId);
+        if (message?.sessionId === sessionId) this.emit(sessionId, { type: 'message', message });
+      }),
+      on('paused', () => { this.setStatus(sessionId, 'idle'); }),
+      on('failure', (f) => { this.setStatus(sessionId, 'error', { attention: 'error', error: f.message }); }),
+    ];
+    const entry: LiveDriver = { driver, detach: () => { for (const off of offs) off(); } };
     this.live.set(sessionId, entry);
     return entry;
+  }
+
+  /** `message` events are upserts by id; partial (still streaming) ones are broadcast only. */
+  private onMessage(sessionId: string, m: DriverMessage): void {
+    const message: Message = { id: m.id, sessionId, role: m.role, parts: m.parts, ts: m.ts };
+    const out = m.partial ? message : this.store.upsertMessage(message);
+    this.store.updateSession(sessionId, { lastEventAt: this.deps.now() });
+    this.emit(sessionId, { type: 'message', message: out });
+  }
+
+  private onPermission(sessionId: string, p: DriverPermission): void {
+    const permission: Permission = {
+      id: p.id, sessionId, tool: p.tool, input: p.input, suggestions: p.suggestions, ts: this.deps.now(),
+      toolUseId: p.toolUseId, allowAlways: p.allowAlways, defaultToNo: p.defaultToNo, isQuestion: p.isQuestion,
+      ...(p.title === undefined ? {} : { title: p.title }),
+      ...(p.description === undefined ? {} : { description: p.description }),
+      ...(p.displayName === undefined ? {} : { displayName: p.displayName }),
+      ...(p.blockedPath === undefined ? {} : { blockedPath: p.blockedPath }),
+      ...(p.decisionReason === undefined ? {} : { decisionReason: p.decisionReason }),
+    };
+    this.store.insertPermission(permission);
+    this.emit(sessionId, { type: 'permission', permission });
+    this.setStatus(sessionId, 'needs_you', { attention: 'permission' });
+  }
+
+  /** Resolves a pending row once; returns the stored permission (resolved or not). */
+  private onPermissionResolved(sessionId: string, permissionId: string, resolution: PermissionResolution): Permission | undefined {
+    const current = this.store.getPermission(permissionId);
+    if (!current || current.sessionId !== sessionId) return undefined;
+    if (current.resolvedAs !== undefined) return current;
+    const resolved = this.store.resolvePermission(permissionId, resolution);
+    this.emit(sessionId, { type: 'permission', permission: resolved });
+    return resolved;
   }
 
   /** A driver event that fails to apply is logged and never crashes the host. */
