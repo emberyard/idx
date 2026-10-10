@@ -1,0 +1,59 @@
+import { RENDERER } from '#config';
+import { CircleAlert, CircleCheck, Info, TriangleAlert, X } from 'lucide-react';
+import { create } from 'zustand';
+import { cn } from '../lib/cn';
+import { uid } from '../lib/uid';
+import { Button, IconButton } from './Button';
+
+export interface ToastInput {
+  title: string;
+  description?: string;
+  tone?: 'neutral' | 'success' | 'warning' | 'error';
+  action?: { label: string; onClick: () => void };
+}
+interface ToastItem extends ToastInput { id: string }
+
+export const useToasts = create<{ items: ToastItem[]; push(t: ToastInput): string; dismiss(id: string): void }>((set, get) => ({
+  items: [],
+  push(t) {
+    const id = uid('toast');
+    set({ items: [...get().items, { ...t, id }] });
+    window.setTimeout(() => get().dismiss(id), RENDERER.toastDurationMs);
+    return id;
+  },
+  dismiss(id) {
+    set({ items: get().items.filter((i) => i.id !== id) });
+  },
+}));
+export const toast = (t: ToastInput): string => useToasts.getState().push(t);
+
+const ICON = { neutral: Info, success: CircleCheck, warning: TriangleAlert, error: CircleAlert } as const;
+const TINT = { neutral: 'text-muted-foreground', success: 'text-success-foreground', warning: 'text-warning-foreground', error: 'text-error-foreground' } as const;
+
+export function ToastViewport() {
+  const items = useToasts((s) => s.items);
+  const dismiss = useToasts((s) => s.dismiss);
+  return (
+    <div aria-live="polite" className="pointer-events-none fixed right-1 top-topbar z-50 flex w-toast flex-col gap-2">
+      {items.map((t) => {
+        const tone = t.tone ?? 'neutral';
+        const Icon = ICON[tone];
+        return (
+          <div key={t.id} role="status" className="glass pointer-events-auto flex animate-popup-in gap-2.5 rounded-xl border border-border p-3 shadow-menu">
+            <Icon aria-hidden className={cn('mt-0.5 size-icon shrink-0', TINT[tone])} />
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-medium">{t.title}</p>
+              {t.description ? <p className="text-xs text-muted-foreground">{t.description}</p> : null}
+              {t.action ? (
+                <Button size="xs" variant="outline" className="mt-2" onClick={() => { t.action?.onClick(); dismiss(t.id); }}>
+                  {t.action.label}
+                </Button>
+              ) : null}
+            </div>
+            <IconButton label="Dismiss" size="xs" variant="ghost-muted" onClick={() => dismiss(t.id)}><X /></IconButton>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
