@@ -90,6 +90,7 @@ export interface RpcMap {
   /** Refcounted per root on the host: `on: false` releases this view's hold. */
   'files.watch': { params: { root: string; on: boolean }; result: void };
   'attention.list': { params: Empty; result: AttentionItem[] };
+  'attention.dismiss': { params: { sessionId: string }; result: void };
   'window.list': { params: Empty; result: Window[] };
   'profile.list': { params: Empty; result: Profile[] };
   'host.version': { params: Empty; result: { version: string } };

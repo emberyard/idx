@@ -48,6 +48,8 @@ export interface Actions {
   openTerminal(handoffSessionId?: string): Promise<string | null>;
   closeTerminal(projectId: string, terminalId: string): void;
   jumpToNextAttention(): void;
+  /** Clears a session's Needs-you item (it stays in the sidebar); restored if the host refuses. */
+  dismissAttention(sessionId: string): Promise<void>;
   dispose(): void;
 }
 
@@ -330,6 +332,16 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       if (!next) return;
       if (get().activeProjectId !== next.projectId) void openProject(next.projectId);
       selectSession(next.projectId, next.sessionId);
+    },
+    async dismissAttention(sessionId) {
+      const before = get().attention;
+      set({ attention: before.filter((a) => a.sessionId !== sessionId) });
+      try {
+        await client.call('attention.dismiss', { sessionId });
+      } catch (e) {
+        set({ attention: before });
+        fail("Couldn't dismiss")(e);
+      }
     },
     dispose() {
       unsub();

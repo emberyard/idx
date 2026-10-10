@@ -84,6 +84,7 @@ const T: Partial<Record<keyof RpcMap, Translator>> = {
   },
   'files.read': { params: (p: { root: string; path: string }) => ({ root: p.root, path: p.path, as: 'text' }), result: (r: WireFile) => fileFromWire(r) },
   'files.watch': { result: ok },
+  'attention.dismiss': { result: ok },
   'window.list': { result: (r: WireWindow[]) => r.map(windowFromWire) },
 };
 

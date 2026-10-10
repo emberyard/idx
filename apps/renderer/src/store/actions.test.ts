@@ -173,3 +173,13 @@ describe('newSession reuses an empty active session (no pile of empty rows)', ()
     expect(host.calls.filter((c) => c.method === 'session.create')).toHaveLength(2);
   });
 });
+describe('dismissAttention', () => {
+  it('drops the item at once; a host failure puts it back', async () => {
+    const { host, store, actions } = setup(null);
+    const a = makeAttention({ sessionId: 's1', projectId: 'p1' });
+    store.setState({ attention: [a] });
+    host.handlers['attention.dismiss'] = () => Promise.reject(new Error('nope'));
+    await actions.dismissAttention('s1');
+    expect(store.getState().attention).toEqual([a]);
+  });
+});
