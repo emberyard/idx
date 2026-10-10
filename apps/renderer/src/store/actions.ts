@@ -20,6 +20,7 @@ export interface Actions {
   newChat(): Promise<Session | null>;
   /** Moves a sandbox into a folder the user picks and makes it a regular project. */
   promoteProject(projectId: string): Promise<void>;
+  /** ⌘W: deselect the session and collapse the right panel (or leave Settings). Never archives. */
   closeSession(): void;
   /** Back to the chat with the composer focused (⌘L). */
   focusComposer(): void;
@@ -179,8 +180,10 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       }
     },
     closeSession: () => {
+      if (get().view === 'settings') { set({ view: 'chat' }); return; }
       const p = get().activeProjectId;
       if (p) selectSession(p, null);
+      set((s) => (s.rightPanel.open ? { rightPanel: { ...s.rightPanel, open: false } } : {}));
     },
     focusComposer: () => set((s) => ({ view: 'chat', composerFocus: s.composerFocus + 1 })),
     async send({ text, attachments, mode }) {

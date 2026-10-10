@@ -19,6 +19,17 @@ function setup(status: 'idle' | 'working' | null) {
 }
 
 describe('actions', () => {
+  it('⌘W closes the session view: deselects the session and collapses the right panel; in Settings it closes Settings', () => {
+    const { store, actions } = setup('idle');
+    store.setState({ rightPanel: { open: true, tab: 'diff' } });
+    actions.closeSession();
+    expect(store.getState().activeSessionByProject.p1).toBeNull();
+    expect(store.getState().rightPanel).toEqual({ open: false, tab: 'diff' });
+    store.setState({ view: 'settings', activeSessionByProject: { p1: 's1' } });
+    actions.closeSession();
+    expect(store.getState().view).toBe('chat');
+    expect(store.getState().activeSessionByProject.p1).toBe('s1');
+  });
   it('creates a session on first send', async () => {
     const { host, store, actions } = setup(null);
     await actions.send({ text: 'hi', attachments: [], mode: 'send' });

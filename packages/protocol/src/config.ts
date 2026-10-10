@@ -302,7 +302,12 @@ export const SHORTCUTS = [
   { id: 'session.new', keys: ['mod+t'], label: 'New session', scope: 'app', menu: 'file', menuLabel: 'New Session', command: 'new-session' },
   { id: 'window.new', keys: ['mod+shift+n'], label: 'New window', scope: 'app', menu: 'file', menuLabel: 'New Window' },
   { id: 'project.open', keys: ['mod+o'], label: 'Open project folder', scope: 'app', menu: 'file', menuLabel: 'Open Project…', command: 'open-project' },
-  { id: 'session.close', keys: ['mod+w'], label: 'Close session view', scope: 'app', menu: 'file', menuLabel: 'Close Tab', command: 'close-tab' },
+  /**
+   * ⌘W (decision D3 pending): closes the session VIEW, never data. Deselects the session and collapses
+   * the right panel (back to the project's empty composer); in Settings it closes Settings. Nothing is
+   * archived or deleted, so it is safe to press by habit. Labelled for exactly that until D3 lands.
+   */
+  { id: 'session.close', keys: ['mod+w'], label: 'Close session view', scope: 'app', menu: 'file', menuLabel: 'Close Session View', command: 'close-session-view' },
   { id: 'window.close', keys: ['mod+shift+w'], label: 'Close window', scope: 'app', menu: 'file' },
   { id: 'settings.open', keys: ['mod+,'], label: 'Settings', scope: 'app', menu: 'app', menuLabel: 'Settings…', command: 'settings' },
   { id: 'composer.pasteScreenshot', keys: ['mod+shift+v'], label: 'Attach latest screenshot', scope: 'app', menu: 'edit', menuLabel: 'Paste Last Screenshot', command: 'paste-last-screenshot' },
