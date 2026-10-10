@@ -33,3 +33,10 @@ describe('public surface', () => {
     expect(text).not.toMatch(RUNTIME_NODE_IMPORT);
   });
 });
+
+describe('naming', () => {
+  it('exports the §5 Window entity as AppWindow so it never shadows the DOM Window', () => {
+    expect(P.AppWindow).toBeDefined();
+    expect((P as Record<string, unknown>)['Window']).toBeUndefined();
+  });
+});

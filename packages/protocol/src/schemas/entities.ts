@@ -134,14 +134,14 @@ export const PanelLayout = z.looseObject({
   activeSessionByProject: z.record(z.string(), z.string()).optional(),
 });
 export type PanelLayout = z.infer<typeof PanelLayout>;
-export const Window = z.object({
+export const AppWindow = z.object({
   id: Id,
   bounds: Bounds,
   projectIds: z.array(Id),
   activeProjectId: Id.nullable(),
   layout: PanelLayout,
 });
-export type Window = z.infer<typeof Window>;
+export type AppWindow = z.infer<typeof AppWindow>;
 
 export const AttentionKind = z.enum(['permission', 'question', 'done', 'error']);
 export type AttentionKind = z.infer<typeof AttentionKind>;

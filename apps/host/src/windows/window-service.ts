@@ -1,4 +1,4 @@
-import type { Bounds, PanelLayout, Window } from '@idx/protocol/schemas';
+import type { Bounds, PanelLayout, AppWindow } from '@idx/protocol/schemas';
 import type { HostDeps } from '../context.js';
 import { notFound } from '../errors.js';
 import { newId } from '../util/ids.js';
@@ -21,7 +21,7 @@ export interface SaveLayoutInput {
   layout?: PanelLayout | undefined;
 }
 
-const toWindow = (r: WindowRow): Window => ({
+const toWindow = (r: WindowRow): AppWindow => ({
   id: r.id,
   bounds: JSON.parse(r.bounds) as Bounds,
   projectIds: JSON.parse(r.project_ids) as string[],
@@ -29,7 +29,7 @@ const toWindow = (r: WindowRow): Window => ({
   layout: JSON.parse(r.layout) as PanelLayout,
 });
 
-function normalize(w: Window): Window {
+function normalize(w: AppWindow): AppWindow {
   const projectIds = [...new Set(w.projectIds)];
   const activeProjectId = w.activeProjectId !== null && projectIds.includes(w.activeProjectId) ? w.activeProjectId : (projectIds[0] ?? null);
   return { ...w, projectIds, activeProjectId };
@@ -38,17 +38,17 @@ function normalize(w: Window): Window {
 export class WindowService {
   constructor(private readonly deps: HostDeps) {}
 
-  list(): Window[] {
+  list(): AppWindow[] {
     return (this.deps.db.prepare('SELECT * FROM windows ORDER BY rowid').all() as WindowRow[]).map(toWindow);
   }
 
-  get(id: string): Window {
+  get(id: string): AppWindow {
     const row = this.deps.db.prepare('SELECT * FROM windows WHERE id = ?').get(id) as WindowRow | undefined;
     if (!row) throw notFound('window', id);
     return toWindow(row);
   }
 
-  register(input: RegisterWindowInput): Window {
+  register(input: RegisterWindowInput): AppWindow {
     return this.save(normalize({
       id: input.id ?? newId(),
       bounds: input.bounds,
@@ -58,7 +58,7 @@ export class WindowService {
     }));
   }
 
-  saveLayout(input: SaveLayoutInput): Window {
+  saveLayout(input: SaveLayoutInput): AppWindow {
     const current = this.get(input.id);
     return this.save(normalize({
       id: current.id,
@@ -73,7 +73,7 @@ export class WindowService {
     this.deps.db.prepare('DELETE FROM windows WHERE id = ?').run(id);
   }
 
-  private save(w: Window): Window {
+  private save(w: AppWindow): AppWindow {
     this.deps.db
       .prepare(`INSERT INTO windows (id, bounds, project_ids, active_project_id, layout, updated_at) VALUES (?, ?, ?, ?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET bounds = excluded.bounds, project_ids = excluded.project_ids,

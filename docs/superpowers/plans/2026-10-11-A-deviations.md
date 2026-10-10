@@ -64,3 +64,10 @@ Plan: `2026-10-11-A-protocol-host.md`. Every place the build differs from the pl
 - `UserInput` → `SendInput`: `images` → `imagePaths` (omitted when empty), `delivery: 'redirect'` → `redirect: true`.
 - `answerPermission(id, permissionId, decision)` calls `driver.answerPermission(permissionId, { decision })` (contract `PermissionAnswer`), then resolves the row if the driver did not echo `permissionResolved`. The host no longer sets `working` itself; the driver does.
 - Follow-up (not built, RPC unchanged by instruction): question-style permissions (`isQuestion`) will need `answers`/`message` on `session.answerPermission` to be useful.
+
+## Planner refinements (revised pass)
+- §5 `Window` entity is exported as **`AppWindow`** (schema + type) so it never shadows the DOM `Window` in the renderer. RPC names `window.*` are unchanged. Surface test asserts no `Window` export.
+- `DATA_DIR_NAME = 'IDX'` (already added in Task 1).
+- Ready line includes pid: `{"type":"ready","port":N,"pid":P}` (Task 23). Token never printed.
+- `HOST_VERSION` exported from `@idx/host` (read from `apps/host/package.json`), used in the lockfile and `host.version` (Task 23).
+- `resume()` expires still-pending permissions as **`deny`** (broadcast), per the coordinator rather than `cancelled`; stale `working`/`error`/needs_you(permission) → `idle`; needs_you(question) and `done` are kept (Task 20).

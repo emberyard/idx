@@ -1,6 +1,6 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import type { DriverMessage, DriverPermission, Part as DriverPart } from '../src/driver.js';
-import { HostLock, Message, PanelLayout, Part, Permission, Project, Session, UserInput, Window } from '../src/schemas/entities.js';
+import { HostLock, Message, PanelLayout, Part, Permission, Project, Session, UserInput, AppWindow } from '../src/schemas/entities.js';
 
 const session = {
   id: 's1', projectId: 'p1', profileId: 'personal', kind: 'claude', title: 'New session',
@@ -53,7 +53,7 @@ describe('entities', () => {
   it('keeps unknown layout keys so the renderer can extend PanelLayout', () => {
     expect(PanelLayout.parse({ rightPanel: 'files', custom: 1 })).toEqual({ rightPanel: 'files', custom: 1 });
     const w = { id: 'w1', bounds: { x: -1200, y: 0, width: 1400, height: 900 }, projectIds: ['p1'], activeProjectId: 'p1', layout: {} };
-    expect(Window.parse(w)).toEqual(w);
+    expect(AppWindow.parse(w)).toEqual(w);
   });
 
   it('validates user input and the host lockfile shape', () => {

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import {
   Attention, Bounds, FileEntry, Id, Message, PanelLayout, Permission, PermissionDecision, PermissionMode,
-  Profile, Project, Session, SessionKind, Timestamp, UserInput, Window,
+  Profile, Project, Session, SessionKind, Timestamp, UserInput, AppWindow,
 } from './entities.js';
 
 export interface MethodSpec {
@@ -99,7 +99,7 @@ export const methods = {
       activeProjectId: Id.nullable().default(null),
       layout: PanelLayout.default({}),
     }),
-    result: Window,
+    result: AppWindow,
   },
   'window.saveLayout': {
     params: z.object({
@@ -109,11 +109,11 @@ export const methods = {
       activeProjectId: Id.nullable().optional(),
       layout: PanelLayout.optional(),
     }),
-    result: Window,
+    result: AppWindow,
   },
   /** IDX addition: a closed window leaves the restore set. */
   'window.unregister': { params: ById, result: Ok },
-  'window.list': { params: Empty, result: z.array(Window) },
+  'window.list': { params: Empty, result: z.array(AppWindow) },
 } as const satisfies Record<string, MethodSpec>;
 
 export type MethodName = keyof typeof methods;
