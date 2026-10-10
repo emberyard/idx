@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isNavigableInPanel, isSafeExternalUrl, normalizeAddress, partitionFor } from './url';
+import { hasBlockedScheme, isNavigableInPanel, isSafeExternalUrl, normalizeAddress, partitionFor } from './url';
 
 const S = 'https://search.example/?q=';
 
@@ -32,5 +32,12 @@ describe('url safety', () => {
   it('panel: http(s), file, about only', () => {
     expect(['https://a.b', 'file:///a.html', 'about:blank'].every(isNavigableInPanel)).toBe(true);
     expect(['javascript:void 0', 'data:text/html,hi', 'chrome://gpu'].some(isNavigableInPanel)).toBe(false);
+  });
+});
+
+describe('hasBlockedScheme', () => {
+  it('flags script/data/internal schemes, not hosts with ports', () => {
+    expect(['javascript:alert(1)', ' data:text/html,x', 'chrome://gpu', 'view-source:https://a.b'].every(hasBlockedScheme)).toBe(true);
+    expect(['localhost:3000', 'example.com:8080', 'https://a.b', 'how to x'].some(hasBlockedScheme)).toBe(false);
   });
 });

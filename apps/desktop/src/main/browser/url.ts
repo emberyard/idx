@@ -3,6 +3,13 @@ const LOCAL_RE = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/.*)?$/i;
 const HOSTLIKE_RE = /^[^\s/]+\.[^\s/.]{2,}(:\d+)?(\/.*)?$/;
 const SCHEME_RE = /^(https?|file|about):/i;
 
+const BLOCKED_SCHEME_RE = /^\s*(javascript|data|vbscript|blob|chrome|devtools|view-source):/i;
+
+/** True when the user typed an explicit scheme we never load in a panel (would otherwise become a search). */
+export function hasBlockedScheme(input: string): boolean {
+  return BLOCKED_SCHEME_RE.test(input);
+}
+
 export function partitionFor(projectId: string): string {
   if (!PROJECT_ID_RE.test(projectId)) throw new Error(`invalid project id for browser partition: ${JSON.stringify(projectId)}`);
   return `persist:project-${projectId}`;
