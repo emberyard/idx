@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
-import { PERF } from '#config';
+import { HISTORY, PERF } from '#config';
 import { createFakeHost } from '../test/fakeHost';
 import { makeMessage, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';
-import { hydrate, loadMessages, refresh } from './hydrate';
+import { fullHistory, hydrate, loadMessages, refresh } from './hydrate';
 import { makePermission } from '../test/fixtures';
 import { createIdxStore } from './store';
 
@@ -116,4 +116,25 @@ it('applies streaming deltas in one batch per frame, never ahead of a later even
   host.emit('session.event', { sessionId: 's1', type: 'message', message: makeMessage({ id: 'a', sessionId: 's1', role: 'assistant', parts: [textPart('Hello!')] }) });
   expect(store.getState().messages.s1?.[0]?.parts).toEqual([textPart('Hello!')]);
   off();
+});
+
+it('fullHistory returns every older page plus what is loaded, without touching the store', async () => {
+  const all = Array.from({ length: 2500 }, (_, i) => makeMessage({ id: `m${String(i).padStart(4, '0')}`, sessionId: 's1', role: 'assistant', parts: [textPart(String(i))], ts: i }));
+  const host = createFakeHost({
+    'session.messages': ({ beforeId, limit }) => {
+      const end = beforeId === undefined ? all.length : all.findIndex((m) => m.id === beforeId);
+      return { messages: all.slice(Math.max(0, end - (limit ?? 200)), end), pendingPermissions: [] };
+    },
+  });
+  const loaded = all.slice(-60);
+  const store = createIdxStore('w1', { messages: { s1: loaded }, history: { s1: { hasMore: true, loadingOlder: false } } });
+  const out = await fullHistory(host, store, 's1');
+  expect(out.map((m) => m.id)).toEqual(all.map((m) => m.id));
+  expect(store.getState().messages.s1).toBe(loaded);
+  expect(host.calls.every((c) => (c.params as { limit: number }).limit === HISTORY.exportPageSize)).toBe(true);
+  // nothing older → no request
+  const done = createIdxStore('w1', { messages: { s1: loaded }, history: { s1: { hasMore: false, loadingOlder: false } } });
+  host.calls.length = 0;
+  expect(await fullHistory(host, done, 's1')).toHaveLength(60);
+  expect(host.calls).toHaveLength(0);
 });

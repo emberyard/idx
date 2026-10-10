@@ -2,6 +2,7 @@ import { RENDERER } from '#config';
 import { memo } from 'react';
 import { fileUrl } from '../lib/fileUrl';
 import { useNow } from '../lib/useNow';
+import { AnswerActions } from './AnswerActions';
 import { FilesChangedCard } from './FilesChangedCard';
 import { LazyMarkdown as Markdown } from './LazyMarkdown';
 import type { TimelineItem } from './timeline';
@@ -15,7 +16,14 @@ function LiveWorkRow({ item }: { item: WorkItem }) {
   return <WorkRow item={item} now={now} />;
 }
 
-function Row({ item, sessionId }: { item: TimelineItem; sessionId: string }) {
+interface RowProps {
+  item: TimelineItem;
+  sessionId: string;
+  /** The newest finished answer keeps its actions visible. */
+  latest: boolean;
+}
+
+function Row({ item, sessionId, latest }: RowProps) {
   switch (item.kind) {
     case 'user':
       return (
@@ -29,7 +37,12 @@ function Row({ item, sessionId }: { item: TimelineItem; sessionId: string }) {
     case 'work':
       return item.live ? <LiveWorkRow item={item} /> : <WorkRow item={item} now={0} />;
     case 'text':
-      return <div data-streaming={item.streaming || undefined} className="stream-in"><Markdown text={item.text} /></div>;
+      return item.answer ? (
+        <div className="group/answer stream-in">
+          <Markdown text={item.text} />
+          <AnswerActions sessionId={sessionId} answer={item.answer} latest={latest} />
+        </div>
+      ) : <div data-streaming={item.streaming || undefined} className="stream-in"><Markdown text={item.text} /></div>;
     case 'files':
       return <FilesChangedCard sessionId={sessionId} messageId={item.messageId} files={item.files} diffAvailable={item.diff} />;
   }
@@ -47,4 +60,4 @@ export function sameRow(a: TimelineItem, b: TimelineItem): boolean {
 }
 
 /** One transcript row. Memoised: while a reply streams only the rows of the live turn re-render. */
-export const TranscriptRow = memo(Row, (prev, next) => prev.sessionId === next.sessionId && sameRow(prev.item, next.item));
+export const TranscriptRow = memo(Row, (prev, next) => prev.sessionId === next.sessionId && prev.latest === next.latest && sameRow(prev.item, next.item));

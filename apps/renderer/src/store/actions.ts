@@ -1,4 +1,5 @@
-import type { Session } from '../host/rpc';
+import { RENDERER } from '#config';
+import type { Project, Session } from '../host/rpc';
 import type { AttachmentRef, HostClient, PanelTab, PermissionDecision, PermissionMode } from '../host/rpc';
 import { preload } from '../host/preload';
 import { uid } from '../lib/uid';
@@ -7,7 +8,7 @@ import { loadMessages, loadSessions } from './hydrate';
 import { modeForProject, rememberMode } from './modes';
 import { profileForProject, rememberProfile } from './profiles';
 import { preferredModel, rememberModel } from '../composer/modelPrefs';
-import { nextAttention, selectActiveSessionId } from './selectors';
+import { nextAttention, selectActiveSessionId, stripOrder } from './selectors';
 import type { ResizablePart } from '../shell/layout';
 import type { DiffTarget, IdxStore, SettingsSection, TerminalTab } from './store';
 
@@ -20,7 +21,25 @@ export interface Actions {
   newChat(): Promise<Session | null>;
   /** Moves a sandbox into a folder the user picks and makes it a regular project. */
   promoteProject(projectId: string): Promise<void>;
+  /** Display name only (the folder is not moved); shown at once, restored if the host refuses. */
+  renameProject(projectId: string, name: string): Promise<void>;
+  /** Hides the tab (the folder is kept) with an Undo toast; the active tab moves to a neighbour. */
+  archiveProject(projectId: string): Promise<void>;
+  /** Trimmed; blank or unchanged titles send nothing. Shown at once, restored if the host refuses. */
+  renameSession(sessionId: string, title: string): Promise<void>;
+  /** Pinned rows float to the top of their sidebar group and never settle; persisted on the host. */
+  setPinned(sessionId: string, pinned: boolean): Promise<void>;
+  /** session.fork, then opens the fork. */
+  forkSession(sessionId: string): Promise<Session | null>;
+  /**
+   * Hides the row at once with an Undo toast; `session.archive` (which stops the driver) is sent only
+   * when the Undo window closes, so Undo never has to restart a turn. dispose() flushes it.
+   */
+  archiveSession(sessionId: string): void;
+  /** ⌘W: deselect the session and collapse the right panel (or leave Settings). Never archives. */
   closeSession(): void;
+  /** Back to the chat with the composer focused (⌘L). */
+  focusComposer(): void;
   send(input: { text: string; attachments: AttachmentRef[]; mode: SendMode }): Promise<void>;
   interrupt(): Promise<void>;
   answerPermission(sessionId: string, permissionId: string, decision: PermissionDecision): Promise<void>;
@@ -44,6 +63,8 @@ export interface Actions {
   openTerminal(handoffSessionId?: string): Promise<string | null>;
   closeTerminal(projectId: string, terminalId: string): void;
   jumpToNextAttention(): void;
+  /** Clears a session's Needs-you item (it stays in the sidebar); restored if the host refuses. */
+  dismissAttention(sessionId: string): Promise<void>;
   dispose(): void;
 }
 
@@ -69,9 +90,25 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     if (!get().sessionsLoad[projectId]) await loadSessions(client, store, projectId);
   };
 
+  /** The active session when it is still blank (history loaded, no messages, nothing queued). */
+  const emptyActiveSession = (): Session | null => {
+    const s = get();
+    const id = selectActiveSessionId(s);
+    const sess = id ? s.sessions[id] : undefined;
+    if (!id || !sess || sess.archived || sess.status === 'working') return null;
+    if (s.messagesLoad[id]?.status !== 'ready') return null;
+    return (s.messages[id]?.length ?? 0) === 0 && (s.queued[id]?.length ?? 0) === 0 ? sess : null;
+  };
+
   const newSession = async (): Promise<Session | null> => {
     const s = get();
     if (!s.activeProjectId || !s.draft.profileId) return null;
+    // ⌘T on a blank session reuses it instead of piling up empty "New session" rows.
+    const blank = emptyActiveSession();
+    if (blank) {
+      set((st) => ({ view: 'chat', composerFocus: st.composerFocus + 1 }));
+      return blank;
+    }
     try {
       const session = await client.call('session.create', {
         projectId: s.activeProjectId,
@@ -157,6 +194,25 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     void preload().persistWindow(state).catch(() => {});
   });
 
+  const putSession = (x: Session) => set((s) => ({ sessions: { ...s.sessions, [x.id]: x } }));
+  const unhide = (sessionId: string) => set((s) => {
+    const { [sessionId]: _gone, ...rest } = s.pendingArchive;
+    return { pendingArchive: rest };
+  });
+  const pendingArchives = new Map<string, ReturnType<typeof setTimeout>>();
+  const commitArchive = async (sessionId: string) => {
+    pendingArchives.delete(sessionId);
+    try {
+      const s = await client.call('session.archive', { sessionId });
+      if (s) putSession(s);
+      else { const cur = get().sessions[sessionId]; if (cur) putSession({ ...cur, archived: true }); }
+    } catch (e) {
+      fail("Couldn't archive the session")(e);
+    } finally {
+      unhide(sessionId);
+    }
+  };
+
   const withSession = (fn: (id: string) => Promise<unknown>) => async () => {
     const id = selectActiveSessionId(get());
     if (id) await fn(id);
@@ -176,10 +232,122 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         toast({ title: `Moved to ${p.path}` });
       }
     },
+    async renameProject(projectId, name) {
+      const before = get().projects[projectId];
+      if (!before) return;
+      const put = (p: Project) => set((s) => ({ projects: { ...s.projects, [p.id]: p } }));
+      put({ ...before, name });
+      try {
+        const p = await client.call('project.rename', { projectId, name });
+        if (p) put(p);
+      } catch (e) {
+        put(before);
+        fail("Couldn't rename the project")(e);
+      }
+    },
+    async archiveProject(projectId) {
+      const before = get().projects[projectId];
+      if (!before) return;
+      const wasActive = get().activeProjectId === projectId;
+      const order = stripOrder(get());
+      const at = order.indexOf(projectId);
+      const neighbour = order[at + 1] ?? order[at - 1] ?? null;
+      set((s) => ({ projects: { ...s.projects, [projectId]: { ...before, archived: true } } }));
+      if (wasActive) {
+        if (neighbour) void openProject(neighbour);
+        else set({ activeProjectId: null });
+      }
+      try {
+        const p = await client.call('project.archive', { projectId });
+        if (p) set((s) => ({ projects: { ...s.projects, [p.id]: p } }));
+      } catch (e) {
+        set((s) => ({ projects: { ...s.projects, [projectId]: before }, ...(wasActive ? { activeProjectId: projectId } : {}) }));
+        fail("Couldn't archive the project")(e);
+        return;
+      }
+      toast({
+        title: `Archived ${before.name}`,
+        description: 'Hidden from the strip. The folder is kept.',
+        action: {
+          label: 'Undo',
+          onClick: () => {
+            set((s) => ({ projects: { ...s.projects, [projectId]: { ...(s.projects[projectId] ?? before), archived: false } } }));
+            // project.open un-archives on the host; reselect only if it was the tab in front.
+            if (wasActive) void openProject(projectId);
+            else void client.call('project.open', { projectId }).catch(fail("Couldn't restore the project"));
+          },
+        },
+      });
+    },
+    async renameSession(sessionId, raw) {
+      const before = get().sessions[sessionId];
+      const title = raw.trim();
+      // Blank or unchanged titles send nothing.
+      if (!before || !title || title === before.title) return;
+      putSession({ ...before, title });
+      try {
+        const s = await client.call('session.rename', { sessionId, title });
+        if (s) putSession(s);
+      } catch (e) {
+        putSession(before);
+        fail("Couldn't rename the session")(e);
+      }
+    },
+    async setPinned(sessionId, pinned) {
+      const before = get().sessions[sessionId];
+      if (!before) return;
+      putSession({ ...before, pinned });
+      try {
+        const s = await client.call('session.setPinned', { sessionId, pinned });
+        if (s) putSession(s);
+      } catch (e) {
+        putSession({ ...(get().sessions[sessionId] ?? before), pinned: before.pinned });
+        fail(pinned ? "Couldn't pin the session" : "Couldn't unpin the session")(e);
+      }
+    },
+    async forkSession(sessionId) {
+      try {
+        const f = await client.call('session.fork', { sessionId });
+        putSession(f);
+        // No load state for the fork: selectSession then loads its copied history the normal way.
+        selectSession(f.projectId, f.id);
+        toast({ title: `Forked into “${f.title}”`, tone: 'success' });
+        return f;
+      } catch (e) {
+        fail("Couldn't fork the session")(e);
+        return null;
+      }
+    },
+    archiveSession(sessionId) {
+      const sess = get().sessions[sessionId];
+      if (!sess || pendingArchives.has(sessionId)) return;
+      const wasActive = get().activeSessionByProject[sess.projectId] === sessionId;
+      set((s) => ({ pendingArchive: { ...s.pendingArchive, [sessionId]: true } }));
+      if (wasActive) selectSession(sess.projectId, null);
+      const timer = setTimeout(() => void commitArchive(sessionId), RENDERER.toastDurationMs);
+      pendingArchives.set(sessionId, timer);
+      toast({
+        title: `Archived ${sess.title}`,
+        action: {
+          label: 'Undo',
+          onClick: () => {
+            const t = pendingArchives.get(sessionId);
+            if (t === undefined) return;
+            clearTimeout(t);
+            pendingArchives.delete(sessionId);
+            unhide(sessionId);
+            if (wasActive) selectSession(sess.projectId, sessionId);
+          },
+        },
+      });
+    },
     closeSession: () => {
+      if (get().view === 'settings') { set({ view: 'chat' }); return; }
       const p = get().activeProjectId;
       if (p) selectSession(p, null);
+      set((s) => (s.rightPanel.open ? { rightPanel: { ...s.rightPanel, open: false } } : {}));
     },
+    focusComposer: () => set((s) => ({ view: 'chat', composerFocus: s.composerFocus + 1 })),
     async send({ text, attachments, mode }) {
       let sessionId = selectActiveSessionId(get());
       if (!sessionId) {
@@ -264,7 +432,21 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       if (get().activeProjectId !== next.projectId) void openProject(next.projectId);
       selectSession(next.projectId, next.sessionId);
     },
+    async dismissAttention(sessionId) {
+      const before = get().attention;
+      set({ attention: before.filter((a) => a.sessionId !== sessionId) });
+      try {
+        await client.call('attention.dismiss', { sessionId });
+      } catch (e) {
+        set({ attention: before });
+        fail("Couldn't dismiss")(e);
+      }
+    },
     dispose() {
+      for (const [id, t] of pendingArchives) {
+        clearTimeout(t);
+        void commitArchive(id);
+      }
       unsub();
       unsubLayout();
     },

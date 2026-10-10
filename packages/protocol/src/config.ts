@@ -183,6 +183,8 @@ export const RENDERER = {
   toastDurationMs: 5000,
   tooltipDelayMs: 500,
   clockTickMs: 1000,
+  /** The transcript follows new output while scrolled within this distance (px) of the bottom; further up shows "Jump to latest". */
+  followLatestPx: 48,
   historyLimit: 200,
   filePickerLimit: 50,
   paletteLimit: 40,
@@ -191,6 +193,10 @@ export const RENDERER = {
   fileUrlScheme: 'idx-file',
   storage: { theme: 'idx.theme', prefs: 'idx.prefs' },
   reconnect: { baseMs: 500, maxMs: 5000 },
+  /** "Move to <window>" names a window after this many of its projects, then "+N". */
+  windowLabelNames: 2,
+  /** "Copy resume command" on a Claude session: this, a space, then its provider session id. */
+  resumeCommand: 'claude --resume',
 
 } as const;
 
@@ -262,6 +268,126 @@ export const GEMINI_STATUS_MARKERS = {
   },
 } as const satisfies Record<string, { needsYou: readonly string[]; working: readonly string[]; idlePrompt: readonly string[] }>;
 
+// ---- Keyboard shortcuts (IDX-20) ----
+
+/**
+ * Where a key works. `app` keys are global (native menu + window keydown); the rest only work inside
+ * that surface and are listed in Settings ▸ Shortcuts for discoverability.
+ */
+export type ShortcutScope = 'app' | 'composer' | 'permission' | 'palette';
+/** Settings ▸ Shortcuts group headings, in display order. */
+export const SHORTCUT_SCOPE_LABELS: Readonly<Record<ShortcutScope, string>> = {
+  app: 'Everywhere', composer: 'Composer', permission: 'Permission cards', palette: 'In the ⌘K palette',
+};
+/** Native menu the key's item lives in. */
+export type ShortcutMenu = 'app' | 'file' | 'edit' | 'view' | 'chat' | 'go';
+
+export interface ShortcutInfo {
+  readonly id: string;
+  /** `mod+shift+k` form (`mod` = ⌘). The first combo is the native menu accelerator. */
+  readonly keys: readonly string[];
+  /** Sentence-case label: Settings ▸ Shortcuts and ⌘K. */
+  readonly label: string;
+  readonly scope: ShortcutScope;
+  /** Native menu placement. Omitted for keys that only live inside a surface. */
+  readonly menu?: ShortcutMenu;
+  /** Title-case native menu item label. */
+  readonly menuLabel?: string;
+  /** Renderer command the menu item sends (preload `onMenuCommand`); omitted when main or an Electron role handles it. */
+  readonly command?: string;
+}
+
+/**
+ * The one shortcut table. The native menu, the renderer key handler, ⌘K hints and Settings ▸ Shortcuts
+ * all read it, so a key is never shown in one place and bound differently in another. Every `app`
+ * key with a menu has a native menu item (macOS HIG), which also makes it work while a native view
+ * (the Browser panel) has focus.
+ *
+ * ⌘⇧V (paste last screenshot) vs Edit ▸ Paste and Match Style: the role's macOS accelerator is
+ * ⌥⇧⌘V (Electron 44 menu-item-roles.ts), so the two never collide; the menu pins it explicitly.
+ */
+export const SHORTCUTS = [
+  { id: 'palette', keys: ['mod+k'], label: 'Command palette', scope: 'app', menu: 'view', menuLabel: 'Command Palette…', command: 'command-palette' },
+  { id: 'chat.new', keys: ['mod+n'], label: 'New chat', scope: 'app', menu: 'file', menuLabel: 'New Chat', command: 'new-chat' },
+  { id: 'session.new', keys: ['mod+t'], label: 'New session', scope: 'app', menu: 'file', menuLabel: 'New Session', command: 'new-session' },
+  { id: 'window.new', keys: ['mod+shift+n'], label: 'New window', scope: 'app', menu: 'file', menuLabel: 'New Window' },
+  { id: 'project.open', keys: ['mod+o'], label: 'Open project folder', scope: 'app', menu: 'file', menuLabel: 'Open Project…', command: 'open-project' },
+  /**
+   * ⌘W (decision D3 pending): closes the session VIEW, never data. Deselects the session and collapses
+   * the right panel (back to the project's empty composer); in Settings it closes Settings. Nothing is
+   * archived or deleted, so it is safe to press by habit. Labelled for exactly that until D3 lands.
+   */
+  { id: 'session.close', keys: ['mod+w'], label: 'Close session view', scope: 'app', menu: 'file', menuLabel: 'Close Session View', command: 'close-session-view' },
+  { id: 'window.close', keys: ['mod+shift+w'], label: 'Close window', scope: 'app', menu: 'file' },
+  { id: 'settings.open', keys: ['mod+,'], label: 'Settings', scope: 'app', menu: 'app', menuLabel: 'Settings…', command: 'settings' },
+  { id: 'composer.pasteScreenshot', keys: ['mod+shift+v'], label: 'Attach latest screenshot', scope: 'app', menu: 'edit', menuLabel: 'Paste Last Screenshot', command: 'paste-last-screenshot' },
+  { id: 'edit.pasteMatchStyle', keys: ['mod+alt+shift+v'], label: 'Paste and match style', scope: 'app', menu: 'edit' },
+  { id: 'sidebar.toggle', keys: ['mod+b'], label: 'Toggle sidebar', scope: 'app', menu: 'view', menuLabel: 'Toggle Sidebar', command: 'toggle-sidebar' },
+  { id: 'panel.toggle', keys: ['mod+j'], label: 'Toggle right panel', scope: 'app', menu: 'view', menuLabel: 'Toggle Right Panel', command: 'toggle-panel' },
+  { id: 'turn.stop', keys: ['mod+.', 'esc'], label: 'Stop the running turn', scope: 'app', menu: 'chat', menuLabel: 'Stop Turn', command: 'stop-turn' },
+  { id: 'composer.focus', keys: ['mod+l'], label: 'Focus the message box', scope: 'app', menu: 'chat', menuLabel: 'Focus Message Box', command: 'focus-composer' },
+  // Session and transcript actions (IDX-22). Bound where the chat lives; ⌘⇧C is the audit's "copy last answer".
+  { id: 'session.rename', keys: ['mod+shift+e'], label: 'Rename the session', scope: 'app', menu: 'chat', menuLabel: 'Rename Session…', command: 'rename-session' },
+  { id: 'session.fork', keys: ['mod+shift+d'], label: 'Fork the session', scope: 'app', menu: 'chat', menuLabel: 'Fork Session', command: 'fork-session' },
+  // IDX-21: hides the session at once with a 5s Undo; the host archive (stops the driver) waits out the Undo.
+  { id: 'session.archive', keys: ['mod+shift+backspace'], label: 'Archive the session', scope: 'app', menu: 'chat', menuLabel: 'Archive Session', command: 'archive-session' },
+  { id: 'answer.copy', keys: ['mod+shift+c'], label: 'Copy the last answer (Markdown)', scope: 'app', menu: 'chat', menuLabel: 'Copy Last Answer', command: 'copy-last-answer' },
+  { id: 'session.copyTranscript', keys: ['mod+shift+m'], label: 'Copy the transcript (Markdown)', scope: 'app', menu: 'chat', menuLabel: 'Copy Transcript', command: 'copy-transcript' },
+  { id: 'transcript.jumpLatest', keys: ['mod+shift+l'], label: 'Jump to the latest message', scope: 'app', menu: 'chat', menuLabel: 'Jump to Latest', command: 'jump-to-latest' },
+  { id: 'attention.next', keys: ['mod+shift+u'], label: 'Next session waiting on you', scope: 'app', menu: 'go', menuLabel: 'Next Needs You', command: 'next-needs-you' },
+  { id: 'project.prev', keys: ['mod+shift+['], label: 'Previous project tab', scope: 'app', menu: 'go', menuLabel: 'Previous Project', command: 'prev-project' },
+  { id: 'project.next', keys: ['mod+shift+]'], label: 'Next project tab', scope: 'app', menu: 'go', menuLabel: 'Next Project', command: 'next-project' },
+  { id: 'project.switch', keys: ['mod+1…9'], label: 'Switch to project 1–9', scope: 'app', menu: 'go' },
+  { id: 'view.zoomReset', keys: ['mod+0'], label: 'Actual size', scope: 'app', menu: 'view' },
+  { id: 'view.zoomIn', keys: ['mod+plus'], label: 'Zoom in', scope: 'app', menu: 'view' },
+  { id: 'view.zoomOut', keys: ['mod+-'], label: 'Zoom out', scope: 'app', menu: 'view' },
+  { id: 'view.fullscreen', keys: ['ctrl+mod+f'], label: 'Full screen', scope: 'app', menu: 'view' },
+  // Composer (the message box). Handled by Composer/logic.ts; listed here so Settings shows them.
+  { id: 'composer.send', keys: ['enter'], label: 'Send (queues while a turn runs)', scope: 'composer' },
+  { id: 'composer.redirect', keys: ['mod+enter'], label: 'Redirect: stop the turn and send now', scope: 'composer' },
+  { id: 'composer.newline', keys: ['shift+enter'], label: 'New line', scope: 'composer' },
+  { id: 'composer.history', keys: ['up', 'down'], label: 'Previous / next prompt', scope: 'composer' },
+  { id: 'composer.mention', keys: ['@'], label: 'Mention a file', scope: 'composer' },
+  { id: 'composer.command', keys: ['/'], label: 'Slash command', scope: 'composer' },
+  { id: 'composer.menu', keys: ['up', 'down', 'enter', 'tab', 'esc'], label: 'In the @ and / menus: move, pick, close', scope: 'composer' },
+  // Permission cards (window-level, ignored while typing in a text field). Handled by chat/PermissionCard.tsx.
+  { id: 'permission.allow', keys: ['1'], label: 'Allow once', scope: 'permission' },
+  { id: 'permission.always', keys: ['2'], label: 'Always allow', scope: 'permission' },
+  { id: 'permission.deny', keys: ['3'], label: 'Deny', scope: 'permission' },
+  // ⌘K palette.
+  { id: 'palette.move', keys: ['up', 'down'], label: 'Move through results', scope: 'palette' },
+  { id: 'palette.open', keys: ['enter'], label: 'Open the result', scope: 'palette' },
+  { id: 'palette.close', keys: ['esc'], label: 'Close the palette', scope: 'palette' },
+] as const satisfies readonly ShortcutInfo[];
+
+export type ShortcutId = (typeof SHORTCUTS)[number]['id'];
+type WithCommand = Extract<(typeof SHORTCUTS)[number], { command: string }>;
+/** Renderer commands the native menu sends for shortcut items. */
+export type ShortcutMenuCommand = WithCommand['command'];
+
+export function shortcutInfo(id: ShortcutId): ShortcutInfo {
+  return SHORTCUTS.find((s) => s.id === id)!;
+}
+
+/** The primary combo for a shortcut (e.g. tooltips, Kbd hints). Every key literal lives in SHORTCUTS. */
+export function keysFor(id: ShortcutId): string {
+  return shortcutInfo(id).keys[0] ?? '';
+}
+
+/** `project.switch` is one row for ⌘1…⌘9 ("mod+1…9"); this is the combo for slot `n` (1-9). */
+export function projectSlotKeys(n: number): string {
+  return keysFor('project.switch').replace('1…9', String(n));
+}
+
+/** Electron accelerator for a `mod+shift+k` combo (`mod` → Cmd, `alt` → Alt as Electron recommends). */
+export function shortcutAccelerator(keys: string): string {
+  const MOD: Record<string, string> = { mod: 'Cmd', shift: 'Shift', alt: 'Alt', ctrl: 'Ctrl' };
+  const KEY: Record<string, string> = { esc: 'Escape', enter: 'Return', up: 'Up', down: 'Down', plus: 'Plus', tab: 'Tab', backspace: 'Backspace' };
+  const parts = keys.split('+');
+  const key = parts.at(-1) ?? '';
+  return [...parts.slice(0, -1).map((m) => MOD[m] ?? m), KEY[key] ?? (key.length === 1 ? key.toUpperCase() : key)].join('+');
+}
+
 // ---- Performance budgets (IDX-19). Measured in docs/perf/perf-report.md. ----
 
 export const PERF = {
@@ -281,4 +407,6 @@ export const HISTORY = {
   loadOlderPx: 600,
   /** The first page shows a skeleton only if it takes longer than this. */
   skeletonDelayMs: 150,
+  /** Copy-transcript fetches the not-yet-loaded history in pages this big (host max is 1000). */
+  exportPageSize: 1000,
 } as const;

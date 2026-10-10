@@ -76,6 +76,27 @@ export async function loadOlderMessages(client: HostClient, store: IdxStore, ses
   }
 }
 
+/**
+ * The whole transcript for export (copy as Markdown): what is loaded plus every older page, fetched in
+ * `HISTORY.exportPageSize` chunks. The store is left alone, so the view never mounts the full history.
+ */
+export async function fullHistory(client: HostClient, store: IdxStore, sessionId: string): Promise<Message[]> {
+  const loaded = store.getState().messages[sessionId] ?? [];
+  if (store.getState().history[sessionId]?.hasMore === false) return [...loaded];
+  let older: Message[] = [];
+  let cursor = loaded[0];
+  for (;;) {
+    const { messages: page } = await client.call('session.messages', {
+      sessionId, limit: HISTORY.exportPageSize, ...(cursor ? { beforeTs: cursor.ts, beforeId: cursor.id } : {}),
+    });
+    older = [...page, ...older];
+    if (page.length < HISTORY.exportPageSize || !page[0]) break;
+    cursor = page[0];
+  }
+  const have = new Set(loaded.map((m) => m.id));
+  return [...older.filter((m) => !have.has(m.id)), ...loaded];
+}
+
 export async function hydrate(client: HostClient, store: IdxStore): Promise<() => void> {
   const { setState: set, getState: get } = store;
   // Streaming deltas are applied once per frame; every other event applies at once, in order.

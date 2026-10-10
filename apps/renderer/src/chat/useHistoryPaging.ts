@@ -97,3 +97,11 @@ export function isPrependOnly(prev: readonly Message[], next: readonly Message[]
   if (prev.length === 0 || next.length <= prev.length) return false;
   return prev.at(-1) === next.at(-1) && prev[0]?.id !== next[0]?.id && next[next.length - prev.length]?.id === prev[0]?.id;
 }
+
+/** `isPrependOnly` against the messages of the previous commit: true during the render that prepended a history page. */
+export function usePrependOnly(messages: readonly Message[]): boolean {
+  const prev = useRef(messages);
+  const prepended = isPrependOnly(prev.current, messages);
+  useEffect(() => { prev.current = messages; }, [messages]);
+  return prepended;
+}

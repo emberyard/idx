@@ -22,7 +22,7 @@ it('empty → new terminal opens one tab through the terminal registry (cwd = pr
   expect(screen.getByRole('status')).toHaveTextContent('No terminal yet');
   await user.click(screen.getByRole('button', { name: 'New terminal' }));
   const [tab] = store.getState().terminals.p1 ?? [];
-  expect(screen.getByRole('tab', { name: 'Shell 1' })).toHaveAttribute('aria-selected', 'true');
+  expect(screen.getByRole('tab', { name: 'idx' })).toHaveAttribute('aria-selected', 'true');
   await waitFor(() => expect(client.calls.map((c) => c.method as string)).toContain('terminal.open'));
   expect(client.calls.find((c) => (c.method as string) === 'terminal.open')?.params).toEqual({
     projectId: 'p1', cwd: '/work/idx', cols: 80, rows: 24, terminalId: tab?.id,
@@ -35,9 +35,18 @@ it('hands a session to the CLI, keeps tabs mounted and closes them', async () =>
   await act(async () => {
     store.setState((s) => ({ terminals: { p1: [...(s.terminals.p1 ?? []), { id: 'h1', launch: { type: 'claude-handoff', sessionId: 's1', remoteControl: false } }] } }));
   });
-  expect(screen.getByRole('tab', { name: 'Session 2' })).toHaveAttribute('aria-selected', 'true');
+  expect(screen.getByRole('tab', { name: 'Claude' })).toHaveAttribute('aria-selected', 'true');
   expect(screen.getAllByTestId('terminal-view')).toHaveLength(2);
   await waitFor(() => expect(client.calls.some((c) => (c.params as { launch?: unknown }).launch !== undefined)).toBe(true));
-  await user.click(screen.getByRole('button', { name: 'Close Session 2' }));
+  await user.click(screen.getByRole('button', { name: 'Close Claude' }));
   expect(store.getState().terminals.p1).toHaveLength(1);
+});
+
+it('names tabs by the cwd folder or "Claude" for a handoff; repeats get a number', async () => {
+  const { store } = setup();
+  const handoff = { type: 'claude-handoff' as const, sessionId: 's1', remoteControl: false };
+  await act(async () => {
+    store.setState({ terminals: { p1: [{ id: 'a' }, { id: 'b' }, { id: 'c', launch: handoff }, { id: 'd', launch: handoff }] } });
+  });
+  expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['idx', 'idx 2', 'Claude', 'Claude 2']);
 });

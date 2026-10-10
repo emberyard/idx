@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { cleanup, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { HISTORY } from '#config';
 import { createFakeHost } from '../test/fakeHost';
@@ -65,5 +65,40 @@ describe('Transcript', () => {
     renderWithIdx(<Transcript sessionId="s1" />, { state: { ...base, messages: { s1: messages }, messagesLoad: { s1: { status: 'ready', error: null } } } });
     expect(screen.getByText('1 changed file')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Open diff' })).toBeNull();
+  });
+});
+
+describe('answer actions', () => {
+  const finished = [
+    makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart('add farewell')], ts: 1 }),
+    makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', parts: [textPart('Added **it**.')], ts: 2 }),
+  ];
+  const ready = (status: 'idle' | 'working' = 'idle', extra = {}) => ({
+    ...base, sessions: { s1: { ...session, status, providerSessionId: 'prov-1', ...extra } },
+    messages: { s1: finished }, messagesLoad: { s1: { status: 'ready' as const, error: null } },
+  });
+  it('a finished answer has Copy (markdown), Retry and Fork, all keyboard reachable', async () => {
+    const { user, client } = renderWithIdx(<Transcript sessionId="s1" />, { state: ready() });
+    const row = screen.getByRole('group', { name: 'Answer actions' });
+    await user.click(within(row).getByRole('button', { name: 'Copy answer' }));
+    expect(await navigator.clipboard.readText()).toBe('Added **it**.');
+    within(row).getByRole('button', { name: 'Retry' }).focus();
+    await user.keyboard('{Enter}');
+    expect(client.calls.at(-1)).toEqual({ method: 'session.send', params: { sessionId: 's1', text: 'add farewell', attachments: [] } });
+    (client.handlers as Record<string, () => unknown>)['session.fork'] = () => ({ ...session, id: 's2', title: 'fork' });
+    await user.click(within(row).getByRole('button', { name: 'Fork session' }));
+    expect(client.calls).toContainEqual({ method: 'session.fork', params: { sessionId: 's1' } });
+  });
+  it('no actions on a streaming answer; Retry waits while a turn runs', () => {
+    renderWithIdx(<Transcript sessionId="s1" />, { state: ready('working') });
+    expect(screen.queryByRole('group', { name: 'Answer actions' })).toBeNull();
+    const two = [...finished, makeMessage({ id: 'u2', sessionId: 's1', role: 'user', parts: [textPart('more')], ts: 3 })];
+    cleanup();
+    renderWithIdx(<Transcript sessionId="s1" />, { state: { ...ready('working'), messages: { s1: two } } });
+    expect(within(screen.getByRole('group', { name: 'Answer actions' })).getByRole('button', { name: 'Retry' })).toBeDisabled();
+  });
+  it('Fork is disabled until the session has provider history', () => {
+    renderWithIdx(<Transcript sessionId="s1" />, { state: { ...ready(), sessions: { s1: session } } });
+    expect(within(screen.getByRole('group', { name: 'Answer actions' })).getByRole('button', { name: 'Fork session' })).toBeDisabled();
   });
 });

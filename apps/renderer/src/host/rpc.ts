@@ -52,6 +52,8 @@ export interface RpcMap {
   'project.createSandbox': { params: Empty; result: Project };
   'project.open': { params: { projectId: string }; result: Project };
   'project.rename': { params: { projectId: string; name: string }; result: Project };
+  /** Hides a project (strip, lists); the folder is never touched. `project.open` un-archives. */
+  'project.archive': { params: { projectId: string }; result: Project };
   /** Moves a sandbox into `destDir` (a folder the user picked) and makes it a regular project. */
   'project.promote': { params: { projectId: string; destDir: string }; result: Project };
   /** A project-less chat: new sandbox + Claude session, in one host call. */
@@ -79,6 +81,12 @@ export interface RpcMap {
   };
   'session.setModel': { params: { sessionId: string; model: string }; result: void };
   'session.setMode': { params: { sessionId: string; mode: PermissionMode }; result: void };
+  'session.rename': { params: { sessionId: string; title: string }; result: Session };
+  /** Stops the driver and hides the session (history is kept). */
+  'session.archive': { params: { sessionId: string }; result: Session };
+  /** A new session that continues from this one's provider history. */
+  'session.fork': { params: { sessionId: string }; result: Session };
+  'session.setPinned': { params: { sessionId: string; pinned: boolean }; result: Session };
   'session.commands': { params: { projectId: string; sessionId?: string }; result: SlashCommand[] };
   'session.models': { params: { profileId?: string; sessionId?: string }; result: ModelInfo[] };
   'session.diff': { params: { sessionId: string; messageId: string }; result: FileDiff[] };
@@ -89,6 +97,7 @@ export interface RpcMap {
   /** Refcounted per root on the host: `on: false` releases this view's hold. */
   'files.watch': { params: { root: string; on: boolean }; result: void };
   'attention.list': { params: Empty; result: AttentionItem[] };
+  'attention.dismiss': { params: { sessionId: string }; result: void };
   'window.list': { params: Empty; result: Window[] };
   'profile.list': { params: Empty; result: Profile[] };
   'host.version': { params: Empty; result: { version: string } };

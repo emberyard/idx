@@ -29,6 +29,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
   const loadOlder = useCallback(() => { if (sessionId) void loadOlderMessages(client, store, sessionId); }, [client, store, sessionId]);
   useHistoryPaging({ logRef, sessionId, ready: load?.status === 'ready', messages, canLoadOlder: history.hasMore && !history.loadingOlder, loadOlder });
   const slowFirstPage = useDelayedFlag(load?.status === 'loading' || load === undefined, HISTORY.skeletonDelayMs);
+  const lastAnswerId = useMemo(() => items.findLast((i) => i.kind === 'text' && i.answer)?.id ?? null, [items]);
 
   useEffect(() => {
     if (sessionId && !store.getState().messagesLoad[sessionId]) void loadMessages(client, store, sessionId);
@@ -56,7 +57,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
       ) : null}
       <div ref={logRef} role="log" aria-label="Transcript" aria-live="polite" className={cn('mx-auto flex w-full flex-col gap-5 px-gutter py-6 [overflow-anchor:none]', WIDTH[width])}>
         <h2 className="sr-only">Transcript</h2>
-        {items.map((item) => <TranscriptRow key={item.id} item={item} sessionId={sessionId} />)}
+        {items.map((item) => <TranscriptRow key={item.id} item={item} sessionId={sessionId} latest={item.id === lastAnswerId} />)}
         {pending.map((p, i) => <PermissionCard key={p.id} permission={p} active={i === 0} />)}
       </div>
     </AsyncBoundary>

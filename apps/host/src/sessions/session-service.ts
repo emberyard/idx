@@ -142,6 +142,11 @@ export class SessionService {
     return this.update(id, { title: title.trim() });
   }
 
+  setPinned(id: string, pinned: boolean): Session {
+    this.get(id);
+    return this.update(id, { pinned });
+  }
+
   async archive(id: string): Promise<Session> {
     this.get(id);
     await this.stop(id);

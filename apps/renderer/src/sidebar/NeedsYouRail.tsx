@@ -1,11 +1,12 @@
 import { RENDERER } from '#config';
+import { X } from 'lucide-react';
 import { useMemo } from 'react';
 import type { AttentionItem } from '../host/rpc';
 import { formatAge } from '../lib/format';
 import { useNow } from '../lib/useNow';
 import { useActions, useIdx } from '../store/context';
 import { orderAttention } from '../store/selectors';
-import { Badge, type GlyphKind, StatusGlyph } from '../ui';
+import { Badge, type GlyphKind, IconButton, StatusGlyph } from '../ui';
 
 /** The rail holds only what waits on you; finished sessions live in the sidebar's Idle / Settled groups. */
 const GLYPH: Record<Exclude<AttentionItem['kind'], 'done'>, { kind: GlyphKind; label: string; fallback: string }> = {
@@ -37,15 +38,26 @@ export function NeedsYouRail() {
         if (a.kind === 'done') return null;
         const g = GLYPH[a.kind];
         return (
-          <button key={`${a.sessionId}-${a.kind}`} type="button" onClick={() => void open(a)}
-            className="flex h-row-slim items-center gap-2 rounded-md px-2 text-left transition-quick hover:bg-sidebar-row-hover">
-            <StatusGlyph kind={g.kind} label={g.label} />
-            <span className="min-w-0 flex-1 truncate text-sm text-sidebar-foreground">
-              {a.summary ?? sessions[a.sessionId]?.title ?? g.fallback}
-              <span className="text-sidebar-muted-foreground"> · {projects[a.projectId]?.name ?? 'project'}</span>
-            </span>
-            <span className="text-xs tabular-nums text-sidebar-muted-foreground">{formatAge(now - a.since)}</span>
-          </button>
+          <div key={`${a.sessionId}-${a.kind}`} className="group flex h-row-slim items-center rounded-md transition-quick hover:bg-sidebar-row-hover">
+            <button type="button" onClick={() => void open(a)} className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left">
+              <StatusGlyph kind={g.kind} label={g.label} />
+              <span className="min-w-0 flex-1 truncate text-sm text-sidebar-foreground">
+                {a.summary ?? sessions[a.sessionId]?.title ?? g.fallback}
+                <span className="text-sidebar-muted-foreground"> · {projects[a.projectId]?.name ?? 'project'}</span>
+              </span>
+              <span className="text-xs tabular-nums text-sidebar-muted-foreground">{formatAge(now - a.since)}</span>
+            </button>
+            {/* Hover reveal is opacity-only (design language §8); keyboard focus reveals it too. */}
+            <IconButton
+              label={`Dismiss ${sessions[a.sessionId]?.title ?? a.summary ?? g.fallback}`}
+              size="xs"
+              variant="ghost-muted"
+              className="mr-1 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+              onClick={() => void actions.dismissAttention(a.sessionId)}
+            >
+              <X />
+            </IconButton>
+          </div>
         );
       })}
     </section>
