@@ -215,6 +215,9 @@ importers:
 
   apps/host:
     dependencies:
+      '@idx/adapter-claude':
+        specifier: workspace:*
+        version: link:../../packages/adapter-claude
       '@idx/adapter-gemini':
         specifier: workspace:*
         version: link:../../packages/adapter-gemini
