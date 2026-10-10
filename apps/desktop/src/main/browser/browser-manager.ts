@@ -53,7 +53,7 @@ export class BrowserManager {
     });
     this.tabs.set(id, { id, projectId, view });
     this.order.set(projectId, [...(this.order.get(projectId) ?? []), id]);
-    view.load(input === undefined ? this.d.homeUrl : normalizeAddress(input, this.d.searchUrl));
+    view.load(input === undefined || hasBlockedScheme(input) ? this.d.homeUrl : normalizeAddress(input, this.d.searchUrl));
     this.activate(id);
     return id;
   }
