@@ -38,6 +38,12 @@ describe('SessionHeader', () => {
     expect(within(header).getByText('Plan only')).toBeInTheDocument();
     expect(within(header).queryByRole('button', { name: /Model|Mode/ })).toBeNull();
   });
+  it('a dangerous mode chip is only the error colour (the grey class is merged away)', () => {
+    renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: { ...s1, permissionMode: 'bypass' as const } } } });
+    const chip = screen.getByTitle(/Permission mode/);
+    expect(chip).toHaveClass('text-error-foreground');
+    expect(chip).not.toHaveClass('text-muted-foreground');
+  });
   it('title is inline-editable: Enter renames, Esc cancels', async () => {
     const { user, client, on } = setup();
     on('session.rename', (p) => ({ ...s1, title: p.title as string }));
