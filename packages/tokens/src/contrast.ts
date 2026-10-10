@@ -132,6 +132,8 @@ export const PAIRS: readonly Pair[] = [
   T('kbd hint', 'muted-foreground', ['popover', 'muted']),
   T('kbd hint on window', 'muted-foreground', ['background', 'muted']),
   S('menu highlight vs popover', menuRow, pop),
+  S('segmented tab selected vs track', ['card', ['input', 40], 'popover'], ['card', ['input', 40]], { min: 1.04 }),
+  S('palette vs dimmed window', pop, ['background', 'backdrop'], { min: 1.15 }),
   S('kbd chip vs popover', ['popover', 'muted'], pop, { min: 1.06 }),
   // Permission card (amber tint, not gold)
   T('permission title', 'warning-foreground', ['background', 'warning-surface']),

@@ -81,7 +81,7 @@ export const colors: Record<ThemeName, Record<ColorRole, string>> = {
     /* Code well stays dark in light mode. */
     well: n(0.245, 0.0075),
     ...onWell,
-    backdrop: 'color-mix(in srgb, var(--idx-background) 60%, transparent)',
+    backdrop: n(0.3, 0.02, 0.16),
   },
   dark: {
     /* Warm charcoal, stepped: well < sidebar < background < card < popover < message. */
@@ -107,7 +107,8 @@ export const colors: Record<ThemeName, Record<ColorRole, string>> = {
     'status-done': oklch(0.75, 0.1, 152), 'status-error': oklch(0.7, 0.16, 18), 'status-idle': n(0.6, 0.01),
     well: n(0.19),
     ...onWell,
-    backdrop: 'color-mix(in srgb, var(--idx-background) 60%, transparent)',
+    /* Dims (not just blurs) what is behind a dialog, so the palette lifts off a mid-dark window. */
+    backdrop: n(0.13, 0.005, 0.55),
   },
 };
 
@@ -216,10 +217,10 @@ export const ANSI_NAMES = [
 ] as const;
 export type AnsiName = (typeof ANSI_NAMES)[number];
 export const ansi: Record<AnsiName, string> = {
-  black: n(0.34, 0.008), red: oklch(0.71, 0.16, 20), green: oklch(0.77, 0.14, 150), yellow: oklch(0.86, 0.13, 100),
+  black: n(0.34, 0.008), red: oklch(0.71, 0.16, 20), green: oklch(0.77, 0.14, 150), yellow: oklch(0.87, 0.13, 105),
   blue: oklch(0.73, 0.12, 250), magenta: oklch(0.74, 0.13, 325), cyan: oklch(0.79, 0.1, 205), white: n(0.88, 0.008),
   brightBlack: n(0.6, 0.01), brightRed: oklch(0.79, 0.13, 20), brightGreen: oklch(0.85, 0.13, 150),
-  brightYellow: oklch(0.92, 0.12, 100), brightBlue: oklch(0.81, 0.1, 250), brightMagenta: oklch(0.82, 0.11, 325),
+  brightYellow: oklch(0.93, 0.12, 105), brightBlue: oklch(0.81, 0.1, 250), brightMagenta: oklch(0.82, 0.11, 325),
   brightCyan: oklch(0.87, 0.09, 205), brightWhite: n(0.97, 0.005),
 };
 /** CSS custom-property name of an ANSI entry: `brightBlue` → `--idx-ansi-bright-blue`. */

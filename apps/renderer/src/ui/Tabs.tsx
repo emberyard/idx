@@ -44,7 +44,7 @@ export function Tabs<V extends string>({ label, items, value, onValueChange, var
             className={cn(
               'inline-flex items-center gap-1.5 font-medium transition-quick focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-icon-sm',
               variant === 'segmented'
-                ? cn('h-control-xs rounded-md px-2.5 text-xs', selected ? 'bg-background text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground')
+                ? cn('h-control-xs rounded-md px-2.5 text-xs', selected ? 'bg-popover text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground')
                 : cn('h-control-sm rounded-control px-2.5 text-sm', selected ? 'bg-hover text-foreground' : 'text-muted-foreground hover:text-foreground'),
             )}
           >
