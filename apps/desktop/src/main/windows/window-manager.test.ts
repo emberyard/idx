@@ -37,7 +37,6 @@ function setup(saved: SavedWindow[], projects: ProjectSummary[]) {
     windowList: vi.fn(async () => { calls.push('list'); return saved; }),
     projectList: vi.fn(async () => { calls.push('projects'); return projects; }),
     windowRegister: vi.fn(async (w: SavedWindow) => { calls.push(`register:${w.id}`); }),
-    windowUnregister: vi.fn(async (id: string) => { calls.push(`unregister:${id}`); }),
   };
   const persister = new WindowPersister(async (w) => { calls.push(`save:${w.id}:${w.projectIds.join(',')}`); }, 0, () => {});
   const created: FakeHandle[] = [];
@@ -99,13 +98,13 @@ describe('WindowManager moves', () => {
     expect(calls.sort()).toEqual(['save:w1:p1', 'save:w3:p3,p2']);
   });
 
-  it('closes and unregisters a window emptied by a move', async () => {
+  it('closes and empties (tombstones) a window emptied by a move', async () => {
     const { wm, calls, handle } = await restored();
     const events: string[] = [];
     wm.onEvent((e) => events.push(e.type));
     expect(wm.moveProject('p3', 'w1', { index: 0 })).toEqual({ ok: true, windowId: 'w1' });
     expect(handle('w3').isDestroyed()).toBe(true);
-    expect(calls).toContain('unregister:w3');
+    expect(calls).toContain('save:w3:');
     expect(wm.count()).toBe(1);
     expect(wm.getState('w1')!.projectIds).toEqual(['p3', 'p1', 'p2']);
     expect(events).toEqual(['project-moved', 'closed']);
@@ -133,11 +132,11 @@ describe('WindowManager moves', () => {
 });
 
 describe('WindowManager close/quit', () => {
-  it('a user close unregisters; a close during quit keeps the record', async () => {
+  it('a user close persists empty projectIds; a close during quit keeps the record', async () => {
     const a = await restored();
     a.handle('w1').close();
     await a.persister.flush();
-    expect(a.calls).toEqual(['unregister:w1']);
+    expect(a.calls).toEqual(['save:w1:']);
 
     const b = await restored();
     b.wm.setQuitting();
@@ -152,5 +151,26 @@ describe('WindowManager close/quit', () => {
     handle('w3').fire('bounds-changed');
     await persister.flush();
     expect(calls).toEqual(['save:w3:p3']);
+  });
+});
+
+describe('WindowManager close → restore round trip', () => {
+  it('a user-closed window is not reopened; windows open at quit are all restored', async () => {
+    const saved = new Map<string, SavedWindow>();
+    const first = setup([win('w1', ['p1']), win('w2', ['p2'])], [proj('p1'), proj('p2')]);
+    await first.wm.restore();
+    // User closes w1, then the app quits with w2 still open.
+    first.handle('w1').close();
+    first.wm.setQuitting();
+    first.handle('w2').close();
+    await first.persister.flush();
+    expect(first.calls).toContain('save:w1:');
+    expect(first.calls.some((c) => c.startsWith('save:w2'))).toBe(false);
+    // Host now holds w1 with [] and w2 unchanged → next launch restores only w2.
+    saved.set('w1', win('w1', [], null));
+    saved.set('w2', win('w2', ['p2']));
+    const second = setup([...saved.values()], [proj('p1'), proj('p2')]);
+    expect(await second.wm.restore()).toEqual({ opened: 1, skipped: 1 });
+    expect(second.created.map((h) => h.windowId)).toEqual(['w2']);
   });
 });

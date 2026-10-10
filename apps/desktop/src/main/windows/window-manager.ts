@@ -35,7 +35,7 @@ export type WindowEvent =
 
 export interface WindowManagerDeps {
   factory: WindowFactory;
-  host: Pick<HostApi, 'windowList' | 'projectList' | 'windowRegister' | 'windowUnregister'>;
+  host: Pick<HostApi, 'windowList' | 'projectList' | 'windowRegister'>;
   persister: WindowPersister;
   newId: () => string;
   log: Log;
@@ -212,11 +212,10 @@ export class WindowManager {
 
   private onClose(windowId: string): void {
     if (this.quitting) return; // keep the record: quit-time windows restore next launch
-    if (!this.model.get(windowId) || !this.d.persister.isArmed) return;
-    this.d.persister.cancel(windowId); // a pending save must not resurrect the record
-    void this.d.host.windowUnregister(windowId).catch((err: unknown) => {
-      this.d.log('warn', `window.unregister failed for ${windowId}: ${String(err)}`);
-    });
+    const r = this.model.get(windowId);
+    if (!r) return;
+    // User close: persist with no projects so restore skips it (planRestore logs the reason).
+    void this.d.persister.saveNow({ ...r, projectIds: [], activeProjectId: null });
   }
 
   private afterChange(windowId: string): void {
