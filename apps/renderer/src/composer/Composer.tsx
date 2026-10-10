@@ -2,6 +2,7 @@ import { RENDERER } from '#config';
 import { ArrowUp, Paperclip, Square } from 'lucide-react';
 import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
+import { useNarrowerThan } from '../lib/useElementWidth';
 import type { SendMode } from '../store/actions';
 import { useActions, useIdx } from '../store/context';
 import { EMPTY_MESSAGES, EMPTY_QUEUE } from '../store/store';
@@ -35,6 +36,8 @@ export function Composer() {
   const [hist, setHist] = useState<HistoryState>(HISTORY_IDLE);
   const box = useRef<HTMLTextAreaElement>(null);
   const working = status === 'working';
+  const slab = useRef<HTMLFormElement>(null);
+  const narrow = useNarrowerThan(slab, RENDERER.placement.composerHintMinWidth);
   useEffect(() => { if (focusNonce > 0) box.current?.focus(); }, [focusNonce]);
 
   const att = useAttachments();
@@ -113,6 +116,7 @@ export function Composer() {
   return (
     <div className="mx-auto w-full max-w-chat px-gutter pb-4">
       <form
+        ref={slab}
         aria-label="Composer"
         onSubmit={onSubmit}
         onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDragging(true); } }}
@@ -157,10 +161,11 @@ export function Composer() {
           placeholder={pending ? 'Answer the request above to continue' : composerPlaceholder(emptySandbox)}
           className="field-sizing-content max-h-composer-max min-h-composer-min w-full resize-none bg-transparent px-4 pt-3 text-prompt text-foreground outline-none placeholder:text-muted-foreground/70 disabled:opacity-(--idx-effect-disabled-opacity)"
         />
-        <div className="flex items-center gap-1 px-2.5 pb-2.5">
-          <div className="flex min-w-0 items-center gap-1"><ModelPicker /><ModePicker /><ProfilePicker /></div>
-          <div className="flex-1" />
-          {working ? <span className="text-2xs text-muted-foreground">↵ to queue · ⌘↵ to redirect</span> : null}
+        {/* Pickers shrink (labels truncate) before anything overlaps; the hint drops out on a narrow slab. */}
+        <div role="group" aria-label="Message options" className="flex flex-wrap items-center gap-1 px-2.5 pb-2.5">
+          <div role="group" aria-label="Session settings" className="flex min-w-0 flex-1 items-center gap-1"><ModelPicker /><ModePicker /><ProfilePicker /></div>
+          <div className="ml-auto flex shrink-0 items-center gap-1">
+          {working && !narrow ? <span className="whitespace-nowrap text-2xs text-muted-foreground">↵ to queue · ⌘↵ to redirect</span> : null}
           <Tooltip label="Attach files">
             <IconButton label="Attach files" size="sm" variant="ghost-muted" disabled={pending} onClick={() => fileInput.current?.click()}><Paperclip /></IconButton>
           </Tooltip>
@@ -173,6 +178,7 @@ export function Composer() {
               <ArrowUp />
             </IconButton>
           )}
+          </div>
         </div>
       </form>
     </div>

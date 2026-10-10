@@ -141,6 +141,16 @@ export const RENDERER = {
   fileUrlScheme: 'idx-file',
   storage: { theme: 'idx.theme', prefs: 'idx.prefs' },
   reconnect: { baseMs: 500, maxMs: 5000 },
+  /**
+   * Placement thresholds (IDX-15), in px of the measured element. Kept here, not in LAYOUT, so they
+   * merge cleanly next to the IDX-13 sizes; fold into LAYOUT once both land.
+   */
+  placement: {
+    /** Composer narrower than this hides the "↵ to queue · ⌘↵ to redirect" hint so nothing overlaps the pickers. */
+    composerHintMinWidth: 600,
+    /** Files panel narrower than this shows the preview in place of the tree, with a back control. */
+    filesSplitMinWidth: 640,
+  },
 } as const;
 
 // ---- Subsystem E: terminals, Claude session capture, files, Gemini ----

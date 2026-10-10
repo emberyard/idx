@@ -9,6 +9,8 @@ import { Button, DropdownMenu, type MenuEntry } from '../ui';
 import { groupModels, modelLabel } from './models';
 
 const chip = 'h-control-sm gap-1 px-2 text-muted-foreground';
+/** Model and profile names can be long: these chips shrink and ellipsize before the toolbar overlaps. */
+const shrinkChip = `${chip} min-w-0 shrink!`; // beats the Button base `shrink-0` (cn does not merge)
 
 const modelItem = (m: ModelInfo, current: string, onSelect: (v: string) => void): MenuEntry => ({
   kind: 'item', id: m.value, label: m.displayName, checked: m.value === current,
@@ -64,7 +66,7 @@ export function ModelPicker() {
   return (
     <DropdownMenu label="Model" side="top" entries={view === 'more' ? more : main}
       onOpenChange={(o) => { if (!o) setView('main'); }}
-      trigger={(p) => <Button {...p} aria-label={label === MODELS.unknownLabel ? label : `Model: ${label}`} variant="ghost" className={chip}><Cpu />{label}<ChevronDown /></Button>} />
+      trigger={(p) => <Button {...p} aria-label={label === MODELS.unknownLabel ? label : `Model: ${label}`} variant="ghost" className={shrinkChip}><Cpu /><span className="truncate">{label}</span><ChevronDown /></Button>} />
   );
 }
 
@@ -96,7 +98,7 @@ export function ProfilePicker() {
       entries={profiles.map((p) => ({ kind: 'item', id: p.id, label: p.label, description: p.provider, checked: p.id === profileId, onSelect: () => actions.setDraftProfile(p.id) }))}
       trigger={(p) => (
         <Button {...p} disabled={locked} title={locked ? 'Profile is fixed for this session' : undefined}
-          aria-label={`Profile: ${label}`} variant="ghost" className={chip}><UserRound />{label}<ChevronDown /></Button>
+          aria-label={`Profile: ${label}`} variant="ghost" className={shrinkChip}><UserRound /><span className="truncate">{label}</span><ChevronDown /></Button>
       )} />
   );
 }
