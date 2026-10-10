@@ -7,6 +7,7 @@ import { isProjectBusy, stripProjectIds } from '../store/selectors';
 import { DropdownMenu, IconButton, type MenuEntry, StatusGlyph } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
 import { indexFromPointer, PROJECT_MIME } from './drag';
+import { windowLabel } from './windowLabel';
 
 export function ProjectStrip() {
   const ids = useIdx((s) => s.windowProjectIds);
@@ -48,7 +49,7 @@ export function ProjectStrip() {
     menuAnchor.current = el;
     setMenuFor(projectId);
     const list = await client.call('window.list', {}).catch(() => []);
-    setWindows(list.filter((w) => w.id !== windowId).map((w, i) => ({ id: w.id, label: `Window ${i + 2}` })));
+    setWindows(list.flatMap((w, i) => (w.id === windowId ? [] : [{ id: w.id, label: windowLabel(w.projectIds, projects, i + 1) }])));
   };
   const menuProject = menuFor ? projects[menuFor] : undefined;
   const openTerminalIn = async (projectId: string) => {

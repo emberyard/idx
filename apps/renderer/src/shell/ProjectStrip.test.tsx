@@ -152,3 +152,15 @@ it('Promote to folder… is offered for sandboxes only', async () => {
   await user.click(screen.getByRole('menuitem', { name: 'Promote to folder…' }));
   expect(pm().pickFolder).toHaveBeenCalled();
 });
+
+it('Move to … names other windows after their projects, not "Window 2"', async () => {
+  const st = { ...state, projects: { ...state.projects, p3: makeProject({ id: 'p3', name: 'site' }), p4: makeProject({ id: 'p4', name: 'notes' }) } };
+  const win = (id: string, projectIds: string[]) => ({ id, bounds: { x: 0, y: 0, width: 1, height: 1 }, projectIds, activeProjectId: null, layout: { sidebarOpen: true, rightPanel: { open: false, tab: 'files' as const } } });
+  const { user, client } = renderWithIdx(<ProjectStrip />, { state: st });
+  client.handlers['window.list'] = () => [win('w1', ['p1', 'p2']), win('w2', ['p3', 'p4']), win('w3', [])];
+  await menuFor(/sandbox-7/);
+  await user.click(await screen.findByRole('menuitem', { name: 'Move to site, notes' }));
+  expect(pm().moveProject).toHaveBeenCalledWith('p2', { kind: 'window', windowId: 'w2', index: Number.MAX_SAFE_INTEGER });
+  await menuFor(/sandbox-7/);
+  expect(await screen.findByRole('menuitem', { name: 'Move to Window 3' })).toBeInTheDocument();
+});

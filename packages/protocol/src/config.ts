@@ -191,6 +191,8 @@ export const RENDERER = {
   fileUrlScheme: 'idx-file',
   storage: { theme: 'idx.theme', prefs: 'idx.prefs' },
   reconnect: { baseMs: 500, maxMs: 5000 },
+  /** "Move to <window>" names a window after this many of its projects, then "+N". */
+  windowLabelNames: 2,
 
 } as const;
 
