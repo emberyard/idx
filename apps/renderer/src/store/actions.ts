@@ -4,6 +4,7 @@ import { preload } from '../host/preload';
 import { uid } from '../lib/uid';
 import { toast } from '../ui/Toast';
 import { loadMessages, loadSessions } from './hydrate';
+import { profileForProject, rememberProfile } from './profiles';
 import { nextAttention, selectActiveSessionId } from './selectors';
 import type { DiffTarget, IdxStore, SettingsSection, TerminalTab } from './store';
 
@@ -51,6 +52,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     set((s) => ({
       activeProjectId: projectId,
       view: 'chat',
+      draft: { ...s.draft, profileId: profileForProject(s.profiles, projectId) ?? s.draft.profileId },
       windowProjectIds: s.windowProjectIds.includes(projectId) ? s.windowProjectIds : [...s.windowProjectIds, projectId],
     }));
     await client.call('project.open', { projectId }).catch(fail("Couldn't open project"));
@@ -69,6 +71,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         ...(s.draft.model ? { model: s.draft.model } : {}),
       });
       set((st) => ({ sessions: { ...st.sessions, [session.id]: session }, messagesLoad: { ...st.messagesLoad, [session.id]: { status: 'ready', error: null } } }));
+      rememberProfile(session.projectId, session.profileId);
       selectSession(session.projectId, session.id);
       return session;
     } catch (e) {
@@ -154,7 +157,11 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       set((s) => ({ draft: { ...s.draft, mode } }));
       await withSession((sessionId) => client.call('session.setMode', { sessionId, mode }).catch(fail("Couldn't switch mode")))();
     },
-    setDraftProfile: (profileId) => set((s) => ({ draft: { ...s.draft, profileId } })),
+    setDraftProfile: (profileId) => {
+      set((s) => ({ draft: { ...s.draft, profileId } }));
+      const projectId = get().activeProjectId;
+      if (projectId) rememberProfile(projectId, profileId);
+    },
     openPanel: (tab) => set({ rightPanel: { open: true, tab } }),
     togglePanel: () => set((s) => ({ rightPanel: { ...s.rightPanel, open: !s.rightPanel.open } })),
     closePanel: () => set((s) => ({ rightPanel: { ...s.rightPanel, open: false } })),

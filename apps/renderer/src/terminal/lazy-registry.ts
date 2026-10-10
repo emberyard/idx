@@ -1,0 +1,27 @@
+import type { TerminalRegistry } from './terminal-registry.js';
+import type { HostClient } from './transport.js';
+
+/**
+ * Subsystem E's registry (`createDefaultRegistry`) behind a dynamic import, so xterm and its
+ * addons load on the first terminal mount instead of in the app's main chunk. It forwards the
+ * registry's public contract unchanged; geometry still goes only through the real registry's
+ * `fitAndSync` (PTY-resize invariant).
+ */
+export function createLazyRegistry(client: HostClient): TerminalRegistry {
+  let real: TerminalRegistry | null = null;
+  let loading: Promise<TerminalRegistry> | null = null;
+  const load = (): Promise<TerminalRegistry> => {
+    loading ??= import('./default-registry.js').then((m) => (real = m.createDefaultRegistry(client)));
+    return loading;
+  };
+  const lazy: Pick<TerminalRegistry, 'has' | 'attach' | 'detach' | 'fitAndSync' | 'applyAppearance' | 'dispose'> = {
+    has: (id) => real?.has(id) ?? false,
+    attach: async (container, p) => (await load()).attach(container, p),
+    // Before the module loads nothing is mounted, so there is nothing to detach, size or restyle.
+    detach: (id, lease) => real?.detach(id, lease),
+    fitAndSync: (id) => real?.fitAndSync(id),
+    applyAppearance: (a) => real?.applyAppearance(a),
+    dispose: (id) => real?.dispose(id),
+  };
+  return lazy as TerminalRegistry;
+}

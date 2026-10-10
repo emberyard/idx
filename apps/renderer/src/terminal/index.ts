@@ -1,10 +1,13 @@
 /**
- * The renderer's only entry into subsystem E's terminal. At merge E's real files replace the
- * `// STUB` siblings; this barrel stays. Nothing outside this folder may call `fit()` or resize a PTY.
+ * The renderer's only entry into subsystem E's terminal (E owns every other file in this folder).
+ * Nothing outside this folder may call `fit()` or resize a PTY (boundary.test.ts, and E's
+ * pty-resize-invariant.test.ts). xterm is not re-exported here: the app uses `createLazyRegistry`
+ * so xterm loads on the first terminal mount; tests that need the eager registry import
+ * `./default-registry` directly.
  */
 export { TerminalRegistryProvider, useTerminalRegistry } from './TerminalRegistryContext.js';
 export { TerminalView, type TerminalViewProps } from './TerminalView.js';
 export { OpenInTerminalButton, type OpenInTerminalButtonProps } from './OpenInTerminalButton.js';
-export { TerminalRegistry } from './terminal-registry.js';
-export { createDefaultRegistry } from './default-registry.js';
+export type { TerminalRegistry } from './terminal-registry.js';
+export { createLazyRegistry } from './lazy-registry.js';
 export type { HostClient as TerminalHostClient } from './transport.js';

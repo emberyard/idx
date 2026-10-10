@@ -19,7 +19,7 @@ import { NeedsYouRail } from '../sidebar/NeedsYouRail';
 import { Sidebar } from '../sidebar/Sidebar';
 import { IdxProvider, useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { hydrate, loadSessions, refresh } from '../store/hydrate';
-import { createDefaultRegistry, TerminalRegistryProvider } from '../terminal';
+import { createLazyRegistry, TerminalRegistryProvider } from '../terminal';
 import { createIdxStore, type IdxStore } from '../store/store';
 import { usePrefs } from '../theme/prefs';
 import { Button, EmptyState, Skeleton, ToastViewport } from '../ui';
@@ -133,7 +133,7 @@ export function App({ client: injected, store: injectedStore }: { client?: HostC
     preload().onHost((h) => c.setEndpoint(h.port, h.token));
     return c;
   });
-  const [terminals] = useState(() => createDefaultRegistry(untypedClient(client)));
+  const [terminals] = useState(() => createLazyRegistry(untypedClient(client)));
   const [store] = useState(() => injectedStore ?? createIdxStore(preload().windowId, {
     draft: { model: null, mode: usePrefs.getState().defaultMode, profileId: usePrefs.getState().defaultProfileId },
   }));
