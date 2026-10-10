@@ -10,6 +10,7 @@ import { useIdx } from '../store/context';
 export function SessionRow({ session, active, slim = false, now, onSelect }: { session: Session; active: boolean; slim?: boolean; now: number; onSelect: () => void }) {
   const g = glyphFor(session.status);
   const models = useIdx((s) => s.models);
+  const finished = session.status === 'done';
   const modelName = modelLabel(session.model, models);
   return (
     <button
@@ -32,8 +33,9 @@ export function SessionRow({ session, active, slim = false, now, onSelect }: { s
           </span>
         </span>
       )}
-      <span className={cn('truncate text-sm font-medium', slim ? 'text-sidebar-muted-foreground' : 'text-sidebar-foreground/90')}>
-        {session.title}
+      <span className={cn('flex min-w-0 items-center gap-1.5 text-sm font-medium', slim ? 'text-sidebar-muted-foreground' : 'text-sidebar-foreground/90')}>
+        <span className="truncate">{session.title}</span>
+        {finished ? <span className="shrink-0 text-xs font-normal text-sidebar-muted-foreground/70">finished</span> : null}
       </span>
       {slim ? null : <span className="truncate text-xs text-sidebar-muted-foreground/80">{session.permissionMode ?? 'ask'} · {session.kind}</span>}
     </button>

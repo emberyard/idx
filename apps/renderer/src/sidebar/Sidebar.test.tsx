@@ -63,6 +63,19 @@ describe('Sidebar states', () => {
     renderWithIdx(<Sidebar />, { state: { ...base, sessions, sessionsLoad: { p1: { status: 'ready', error: null } } } });
     expect(screen.getByRole('button', { name: /Fresh/ })).toHaveTextContent('Model: default');
   });
+  it('a finished session sits in Idle (or Settled) with a subtle "finished" marker, not under Needs you', async () => {
+    const now = Date.now();
+    const sessions = {
+      a: makeSession({ id: 'a', projectId: 'p1', title: 'Recent win', status: 'done', lastEventAt: now }),
+      b: makeSession({ id: 'b', projectId: 'p1', title: 'Old win', status: 'done', lastEventAt: now - 3 * 86_400_000 }),
+    };
+    const { user } = renderWithIdx(<Sidebar />, { state: { ...base, sessions, sessionsLoad: { p1: { status: 'ready', error: null } } } });
+    expect(screen.queryByRole('button', { name: /Needs you/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Idle (1)' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Recent win/ })).toHaveTextContent('finished');
+    await user.click(screen.getByRole('button', { name: 'Settled (1)' }));
+    expect(screen.getByRole('button', { name: /Old win/ })).toHaveTextContent('finished');
+  });
 });
 
 describe('Sidebar sandbox header', () => {

@@ -107,6 +107,12 @@ export const MODELS = {
   unknownLabel: 'Model: default',
 } as const;
 
+/**
+ * Attention kinds that mean "waiting on you": the Needs-you rail, ⌘⇧U and the Dock badge count only
+ * these. `done` stays an attention item (it drives the "Finished" notification) but never waits on you.
+ */
+export const URGENT_ATTENTION_KINDS = ['permission', 'question', 'error'] as const;
+
 /** Renderer behaviour constants (subsystem D). Visual values live in @idx/tokens. */
 export const RENDERER = {
   settleAfterMs: 24 * 60 * 60 * 1000,
