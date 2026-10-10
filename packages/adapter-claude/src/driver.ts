@@ -2,7 +2,7 @@ import { randomUUID, type UUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import type { ModelInfo, SDKMessage, SDKResultMessage, SDKUserMessage, SlashCommand } from '@anthropic-ai/claude-agent-sdk';
 import { AsyncQueue } from './async-queue.js';
-import type { CommandInfo, DriverEvents, IdxPermissionMode, InitInfo, ModelOption, Part, PermissionAnswer, ResumeOptions, RewindOutcome, SendInput, SessionStatus, StartOptions, StatusEvent } from '@idx/protocol/driver';
+import type { ClaudeSessionDriver, CommandInfo, DriverEvents, HandoffInfo, IdxPermissionMode, InitInfo, ModelOption, Part, PermissionAnswer, ResumeOptions, RewindOutcome, SendInput, SessionStatus, StartOptions, StatusEvent } from '@idx/protocol/driver';
 import { buildUserMessage, type ReadFileFn } from './images.js';
 import { TranscriptMapper } from './mapper.js';
 import { buildQueryOptions, toSdkMode } from './options.js';
@@ -31,7 +31,7 @@ type State = 'new' | 'running' | 'paused' | 'stopped' | 'dead';
 interface Live { q: QueryHandle; input: AsyncQueue<SDKUserMessage> }
 const errorMessage = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
-export class ClaudeDriver {
+export class ClaudeDriver implements ClaudeSessionDriver {
   readonly kind = 'claude' as const;
   readonly sessionId: string;
   readonly events = new EventEmitter<DriverEvents>();
@@ -158,6 +158,44 @@ export class ClaudeDriver {
     return { canRewind: r.canRewind, error: r.error, filesChanged: r.filesChanged ?? [], insertions: r.insertions ?? 0, deletions: r.deletions ?? 0 };
   }
 
+  async pause(): Promise<HandoffInfo> {
+    this.#requireLive('pause');
+    const providerSessionId = this.#providerSessionId;
+    if (providerSessionId === undefined) throw new DriverStateError('Cannot pause: no Claude session id yet');
+    if (this.#outstanding > 0) {
+      await this.interrupt();
+      await this.#waitForTurnEnd(this.#cfg.pauseGraceMs);
+    }
+    const live = this.#live;
+    this.#state = 'paused';
+    this.#live = undefined;
+    this.#broker.cancelAll('Session paused for terminal handoff');
+    if (live) {
+      live.input.close();
+      live.q.close();
+      await this.#pump;
+    }
+    this.#flushOpenMessage();
+    this.#outstanding = 0;
+    this.#setStatus({ status: 'idle' });
+    const info: HandoffInfo = { providerSessionId, command: this.#cfg.claudeExecutable, args: ['--resume', providerSessionId], cwd: this.#cwd };
+    this.events.emit('paused', info);
+    return info;
+  }
+
+  #waitForTurnEnd(ms: number): Promise<void> {
+    if (this.#outstanding === 0) return Promise.resolve();
+    return new Promise((resolve) => {
+      const timer = setTimeout(resolve, ms);
+      this.#turnWaiters.push(() => { clearTimeout(timer); resolve(); });
+    });
+  }
+
+  /** Finalise a still-growing assistant message so the host can persist it (pause/stop/crash). */
+  #flushOpenMessage(): void {
+    for (const ev of this.#mapper.flush()) if (ev.kind === 'message') this.events.emit('message', ev.message);
+  }
+
   answerPermission(permissionId: string, answer: PermissionAnswer): void {
     this.#broker.answer(permissionId, answer);
   }
@@ -173,6 +211,7 @@ export class ClaudeDriver {
       live.q.close();
       await this.#pump;
     }
+    this.#flushOpenMessage();
   }
 
   async #open(opts: StartOptions, ids: { sessionId?: string; resume?: string; fork?: boolean }): Promise<void> {
@@ -274,6 +313,7 @@ export class ClaudeDriver {
     live.input.close();
     this.#broker.cancelAll('Claude session ended');
     this.#releaseTurnWaiters();
+    this.#flushOpenMessage();
     this.events.emit('failure', { message });
     this.#setStatus({ status: 'error', attention: 'error', detail: message });
   }

@@ -36,3 +36,9 @@ Plan: `2026-10-11-B-adapter-claude.md`. Each entry: what the plan said, what was
   `{ [question]: string }`; the docs allow arrays or `", "`-joined labels. `normalizeAnswers()` joins
   `string[]` answers with `", "` so the value satisfies both. `response` is kept (documented as the
   free-form dismiss reply). Extra test added.
+
+## Driver (Tasks 12–18)
+
+- **Final upsert on pause/stop/crash.** `ClaudeDriver` calls `TranscriptMapper.flush()` after the pump
+  ends in `pause()`, `stop()` and on process exit, so a message that never reached a `result` still gets
+  a `partial: false` upsert the host can persist. Extra test in `driver-pause.test.ts`.
