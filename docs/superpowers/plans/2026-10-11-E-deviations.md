@@ -63,3 +63,52 @@ Plan: `2026-10-11-E-terminal-files-gemini.md`. Coordinator reconciliation rules 
   from A's session registry and `projectIdFor` from A's session store).
 - Manual Claude-terminal check (Task 24 step 3) and agy TUI status strings need a signed-in, prompted session.
 - Packages that do not exist in this worktree (desktop, tokens, adapter-claude) are not built here.
+
+---
+
+## Reconciliation with main (builder A merged at 8d68df6), 2026-10-11 — SUPERSEDES items 3–7 above
+
+Verifier result on the first build: gate-clean, Gemini claims confirmed, **refuted** on the multi-window resize
+invariant, and not mergeable with main. All fixed in merge commit `dec6cb2`:
+
+1. **One wire protocol.** E's shapes moved into A's `packages/protocol/src/schemas/{methods,events,entities}.ts`;
+   `subsystem-e.ts` and `config-e.ts` are deleted and their constants (`TERMINAL`, `CLAUDE_SESSION_POLL`, `FILES`,
+   `GEMINI`) live in `config.ts`. A's `Ok`, `Profile` and `FileEntry` are reused (`Profile.model?` and
+   `FileEntry.mtimeMs?` added). Exit stays A's separate `terminal.exit` (with optional `signal`), not inside
+   `terminal.data`; `terminal.data` is `{ terminalId, offset, data }` (offset required). The handler params are
+   parsed by A's RPC server, so E no longer parses by hand. Test: `packages/protocol/test/subsystem-e-wire.test.ts`
+   (adapted from the verifier's scratch test) round-trips every E method and event.
+2. **One profile store.** `profile-store.ts` (profiles.json) deleted. A's SQLite `profiles` gets migration v2:
+   `model TEXT` column + seeded `gemini` (provider gemini, env `{}`). Seeds are exactly `personal` and `gemini`
+   (no bedrock). `profile.list` is registered once, by A's router, and now returns `listPublic()` (secret-looking env
+   values shown as `••••`). The Gemini driver gets its env through `StartOptions.profileEnv` (A's SessionService reads
+   the store) and its default model alias through `profileModelFor(sessionId)` in the subsystem-E context.
+3. **Multi-window PTY size.** Host `TerminalService.resize` broadcasts `terminal.resized { terminalId, cols, rows }` on
+   every resize. Each window's registry keeps `hostSize` (open result + every `terminal.resized`, applied even before
+   the open resolves) instead of a per-window `lastSent`, and `#syncPtySize` resizes whenever the xterm size differs
+   from the host-known size. The verifier's two-window scenario is a test (fails on the old code); the source guard
+   now fails if `#syncPtySize` has any skip other than `!e.ready` / "equals host-known size", if `lastSent` returns,
+   or if a view calls fit/resize directly.
+4. **Watcher errors.** `FilesWatcher` attaches `w.on('error')`, logs via the host log and broadcasts
+   `files.changed { root, changes: [], error }`. Verified with the verifier's `watch-eacces.mjs` (event emitted,
+   `no crash`) and two tests that fail without the listener.
+5. **Wiring.** `registerSubsystemE(ctx: SubsystemEContext): SubsystemE` keeps its signature; ctx is now
+   `{ server (A's RpcServer), pauseChatForHandoff, profileEnv, profileModelFor, projectIdFor, log, spawn?, exec? }`
+   built by `subsystemEContextFrom(host)`. `startHost` calls it unconditionally (so `main.ts` with no env flags serves
+   terminal.*/files.* and runs Gemini sessions), merges `drivers.gemini` into the mutable registry SessionService
+   holds (an explicitly passed driver wins), exposes it as `context.subsystemE`, and disposes it on close.
+   `StartHostOptions.subsystemE` lets tests inject a fake PTY spawner. New public
+   `SessionService.pauseForHandoff(id)` pauses a live `ClaudeSessionDriver` (or uses the stored provider id when no
+   driver is live) and returns `{ providerSessionId, cwd, profileId }`. `claude-config.ts` untouched.
+6. **Fork wording.** Gemini resume with `fork` now says neither CLI has a fork launch flag and points at agy's
+   in-app `/fork`.
+7. Host tests: E's host tests stay in `src/**`, A's in `test/**`; vitest includes both and the build tsconfig
+   excludes `src/**/*.test.ts`. A's e2e "other subsystems register handlers" test now overrides `files.reveal`
+   (its old `terminal.open` stub no longer matches the real schema). Renderer imports only browser-safe protocol
+   subpaths (`@idx/protocol/config`, `/schemas`, `/rpc`) and uses A's `RpcClient` (`call`/`on`).
+
+### Methods and events E registers / emits
+- Methods (registered by `registerSubsystemE`): `terminal.open`, `terminal.write`, `terminal.resize`,
+  `terminal.close`, `files.tree`, `files.read`, `files.watch`, `files.reveal`. (`profile.list` is A's.)
+- Events (broadcast): `terminal.data`, `terminal.exit`, `terminal.resized`, `terminal.claudeSession`,
+  `files.changed`.
