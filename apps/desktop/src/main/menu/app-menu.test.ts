@@ -32,6 +32,13 @@ describe('buildAppMenuTemplate', () => {
     run('Cmd+.');
     expect(sent).toEqual(['stop-turn']);
   });
+  it('Go › Previous/Next Project ⌘⇧[ ⌘⇧] and Chat › Focus Message Box ⌘L', () => {
+    const { sent, run } = setup();
+    run('Cmd+Shift+[');
+    run('Cmd+Shift+]');
+    run('Cmd+L');
+    expect(sent).toEqual(['prev-project', 'next-project', 'focus-composer']);
+  });
   it('New Window and Check for Updates call main', () => {
     const { deps, items, run } = setup();
     run('Cmd+Shift+N');

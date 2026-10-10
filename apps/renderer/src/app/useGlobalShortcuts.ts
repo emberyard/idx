@@ -17,6 +17,15 @@ export function useGlobalShortcuts() {
     const id = selectActiveSessionId(st);
     if (id && st.sessions[id]?.status === 'working') void actions.interrupt();
   };
+  /** Previous/next project tab in strip order, wrapping at the ends. */
+  const cycleProject = (dir: 1 | -1) => {
+    const st = store.getState();
+    const order = stripOrder(st);
+    if (order.length === 0) return;
+    const at = st.activeProjectId ? order.indexOf(st.activeProjectId) : -1;
+    const id = at < 0 ? order.at(dir === 1 ? 0 : -1) : order[(at + dir + order.length) % order.length];
+    if (id && id !== st.activeProjectId) void actions.openProject(id);
+  };
   useShortcuts({
     palette: () => actions.setPaletteOpen(true),
     'attention.next': () => actions.jumpToNextAttention(),
@@ -28,6 +37,9 @@ export function useGlobalShortcuts() {
     'panel.toggle': () => actions.togglePanel(),
     'sidebar.toggle': () => actions.toggleSidebar(),
     'turn.stop': stopTurn,
+    'composer.focus': () => actions.focusComposer(),
+    'project.prev': () => cycleProject(-1),
+    'project.next': () => cycleProject(1),
     'project.switch': (i) => {
       const id = stripOrder(store.getState())[i ?? 0];
       if (id) void actions.openProject(id);

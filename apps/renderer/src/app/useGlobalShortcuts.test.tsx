@@ -2,7 +2,7 @@ import { act, fireEvent, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { MenuCommand } from '../host/preload';
 import { getPreloadMock as pm } from '../test/preloadMock';
-import { makeSession } from '../test/fixtures';
+import { makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { useOverlayStore } from '../ui/overlay';
 import { useGlobalShortcuts } from './useGlobalShortcuts';
@@ -43,5 +43,34 @@ describe('stop a running turn from the keyboard', () => {
     fireEvent.keyDown(document.body, { key: 'Escape' });
     act(() => useOverlayStore.getState().pop());
     expect(interrupts(client.calls)).toBe(0);
+  });
+});
+
+describe('project cycling and composer focus', () => {
+  const projects = { a: makeProject({ id: 'a', kind: 'repo' }), b: makeProject({ id: 'b', kind: 'repo' }), c: makeProject({ id: 'c', kind: 'repo' }) };
+  const strip = { projects, windowProjectIds: ['a', 'b', 'c'], activeProjectId: 'a' };
+  it('⌘⇧] / ⌘⇧[ move to the next / previous project tab and wrap', () => {
+    const { store } = renderWithIdx(<Probe />, { state: strip });
+    // US layout: Shift turns [ into {; the code still says BracketLeft/Right.
+    fireEvent.keyDown(window, { key: '}', code: 'BracketRight', metaKey: true, shiftKey: true });
+    expect(store.getState().activeProjectId).toBe('b');
+    fireEvent.keyDown(window, { key: '{', code: 'BracketLeft', metaKey: true, shiftKey: true });
+    fireEvent.keyDown(window, { key: '{', code: 'BracketLeft', metaKey: true, shiftKey: true });
+    expect(store.getState().activeProjectId).toBe('c');
+  });
+  it('the Go menu items cycle too', () => {
+    let fire: (c: MenuCommand) => void = () => {};
+    vi.mocked(pm().onMenuCommand).mockImplementation((cb) => { fire = cb; return () => {}; });
+    const { store } = renderWithIdx(<Probe />, { state: strip });
+    act(() => fire('next-project'));
+    expect(store.getState().activeProjectId).toBe('b');
+    act(() => fire('prev-project'));
+    expect(store.getState().activeProjectId).toBe('a');
+  });
+  it('⌘L asks the composer to take focus (and leaves Settings for the chat)', () => {
+    const { store } = renderWithIdx(<Probe />, { state: { view: 'settings' } });
+    fireEvent.keyDown(window, { key: 'l', metaKey: true });
+    expect(store.getState().composerFocus).toBe(1);
+    expect(store.getState().view).toBe('chat');
   });
 });

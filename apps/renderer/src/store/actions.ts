@@ -21,6 +21,8 @@ export interface Actions {
   /** Moves a sandbox into a folder the user picks and makes it a regular project. */
   promoteProject(projectId: string): Promise<void>;
   closeSession(): void;
+  /** Back to the chat with the composer focused (⌘L). */
+  focusComposer(): void;
   send(input: { text: string; attachments: AttachmentRef[]; mode: SendMode }): Promise<void>;
   interrupt(): Promise<void>;
   answerPermission(sessionId: string, permissionId: string, decision: PermissionDecision): Promise<void>;
@@ -180,6 +182,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       const p = get().activeProjectId;
       if (p) selectSession(p, null);
     },
+    focusComposer: () => set((s) => ({ view: 'chat', composerFocus: s.composerFocus + 1 })),
     async send({ text, attachments, mode }) {
       let sessionId = selectActiveSessionId(get());
       if (!sessionId) {

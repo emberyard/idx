@@ -16,7 +16,10 @@ export function shortcutForMenuCommand(c: MenuCommand): { id: ShortcutId; index?
 /** Keys the window-level handler dispatches: app-scope chords. Bare keys (Esc, 1/2/3, ↵) belong to their surface. */
 const isChord = (keys: string): boolean => /(^|\+)(mod|ctrl)\+/.test(keys);
 
-type KeyLike = Pick<KeyboardEvent, 'key' | 'metaKey' | 'shiftKey' | 'altKey' | 'ctrlKey'>;
+type KeyLike = Pick<KeyboardEvent, 'key' | 'metaKey' | 'shiftKey' | 'altKey' | 'ctrlKey'> & { code?: string };
+
+/** Keys whose `key` changes under Shift (⌘⇧[ reports `{` on US layouts); matched by physical `code` too. */
+const CODE_FOR: Record<string, string> = { '[': 'BracketLeft', ']': 'BracketRight' };
 
 export function matchShortcut(e: KeyLike, keys: string): boolean {
   const parts = keys.split('+');
@@ -25,7 +28,7 @@ export function matchShortcut(e: KeyLike, keys: string): boolean {
   return (
     e.metaKey === mods.has('mod') && e.shiftKey === mods.has('shift') &&
     e.altKey === mods.has('alt') && e.ctrlKey === mods.has('ctrl') &&
-    e.key.toLowerCase() === key.toLowerCase()
+    (e.key.toLowerCase() === key.toLowerCase() || (CODE_FOR[key] !== undefined && e.code === CODE_FOR[key]))
   );
 }
 

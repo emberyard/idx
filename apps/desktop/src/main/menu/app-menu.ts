@@ -86,6 +86,7 @@ export function buildAppMenuTemplate(d: AppMenuDeps): MenuItemConstructorOptions
     {
       label: 'Chat',
       submenu: [
+        sc('composer.focus'),
         sc('turn.stop'),
       ],
     },
@@ -93,6 +94,9 @@ export function buildAppMenuTemplate(d: AppMenuDeps): MenuItemConstructorOptions
       label: 'Go',
       submenu: [
         sc('attention.next'),
+        sep,
+        sc('project.prev'),
+        sc('project.next'),
         sep,
         ...SLOTS.map((n): MenuItemConstructorOptions => ({ label: `Project ${n}`, accelerator: `Cmd+${n}`, click: () => d.send(`select-project-${n}`) })),
       ],
