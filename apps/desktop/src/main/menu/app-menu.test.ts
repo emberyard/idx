@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { MenuItemConstructorOptions } from 'electron';
 import type { MenuCommand } from '../../shared/bridge';
+import { SHORTCUTS, shortcutAccelerator } from '@idx/protocol/config';
 import { buildAppMenuTemplate } from './app-menu';
 
 const flat = (items: MenuItemConstructorOptions[]): MenuItemConstructorOptions[] =>
@@ -31,5 +32,18 @@ describe('buildAppMenuTemplate', () => {
     expect(setup().items.map((i) => i.role).filter(Boolean)).toEqual(expect.arrayContaining(['about', 'quit', 'copy', 'paste', 'windowMenu', 'close']));
     expect(setup(false).items.some((i) => i.role === 'toggleDevTools')).toBe(false);
     expect(setup(true).items.some((i) => i.role === 'toggleDevTools')).toBe(true);
+  });
+  it('every app shortcut with a menu has a native item with that accelerator (single source: SHORTCUTS)', () => {
+    const accels = setup().items.map((i) => i.accelerator).filter(Boolean);
+    for (const s of SHORTCUTS) {
+      if (s.scope !== 'app' || !('menu' in s) || s.id === 'project.switch') continue;
+      expect(accels, s.id).toContain(shortcutAccelerator(s.keys[0]));
+    }
+  });
+  it('no two menu items share an accelerator; Paste and Match Style stays off ⌘⇧V', () => {
+    const { items } = setup();
+    const accels = items.map((i) => i.accelerator).filter((a): a is string => typeof a === 'string');
+    expect(new Set(accels).size).toBe(accels.length);
+    expect(items.find((i) => i.role === 'pasteAndMatchStyle')?.accelerator).toBe('Cmd+Alt+Shift+V');
   });
 });

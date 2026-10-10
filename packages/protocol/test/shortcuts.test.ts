@@ -1,0 +1,37 @@
+import { describe, expect, it } from 'vitest';
+import { SHORTCUTS, shortcutAccelerator, shortcutInfo } from '../src/config.js';
+
+describe('SHORTCUTS (IDX-20 single source of truth)', () => {
+  it('ids are unique and every row has keys, a label and a scope', () => {
+    const ids = SHORTCUTS.map((s) => s.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const s of SHORTCUTS) {
+      expect(s.keys.length).toBeGreaterThan(0);
+      expect(s.label.length).toBeGreaterThan(0);
+    }
+  });
+  it('no two app keys share a combo', () => {
+    const combos = SHORTCUTS.filter((s) => s.scope === 'app').flatMap((s) => s.keys);
+    expect(new Set(combos).size).toBe(combos.length);
+  });
+  it('a menu command implies a menu item with a label', () => {
+    for (const s of SHORTCUTS) {
+      if (!('command' in s)) continue;
+      expect('menu' in s, s.id).toBe(true);
+      expect('menuLabel' in s, s.id).toBe(true);
+    }
+  });
+  it('declares the spec keyboard map', () => {
+    expect(shortcutInfo('palette').keys).toEqual(['mod+k']);
+    expect(shortcutInfo('composer.pasteScreenshot').keys).toEqual(['mod+shift+v']);
+    expect(shortcutInfo('attention.next').keys).toEqual(['mod+shift+u']);
+  });
+  it('converts combos to Electron accelerators', () => {
+    expect(shortcutAccelerator('mod+k')).toBe('Cmd+K');
+    expect(shortcutAccelerator('mod+shift+u')).toBe('Cmd+Shift+U');
+    expect(shortcutAccelerator('mod+,')).toBe('Cmd+,');
+    expect(shortcutAccelerator('mod+alt+shift+v')).toBe('Cmd+Alt+Shift+V');
+    expect(shortcutAccelerator('mod+.')).toBe('Cmd+.');
+    expect(shortcutAccelerator('mod+shift+[')).toBe('Cmd+Shift+[');
+  });
+});

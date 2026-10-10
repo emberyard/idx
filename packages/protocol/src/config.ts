@@ -261,3 +261,72 @@ export const GEMINI_STATUS_MARKERS = {
     idlePrompt: [],
   },
 } as const satisfies Record<string, { needsYou: readonly string[]; working: readonly string[]; idlePrompt: readonly string[] }>;
+
+// ---- Keyboard shortcuts (IDX-20) ----
+
+/**
+ * Where a key works. `app` keys are global (native menu + window keydown); the rest only work inside
+ * that surface and are listed in Settings ▸ Shortcuts for discoverability.
+ */
+export type ShortcutScope = 'app' | 'composer' | 'permission' | 'palette';
+/** Native menu the key's item lives in. */
+export type ShortcutMenu = 'app' | 'file' | 'edit' | 'view' | 'chat' | 'go';
+
+export interface ShortcutInfo {
+  readonly id: string;
+  /** `mod+shift+k` form (`mod` = ⌘). The first combo is the native menu accelerator. */
+  readonly keys: readonly string[];
+  /** Sentence-case label: Settings ▸ Shortcuts and ⌘K. */
+  readonly label: string;
+  readonly scope: ShortcutScope;
+  /** Native menu placement. Omitted for keys that only live inside a surface. */
+  readonly menu?: ShortcutMenu;
+  /** Title-case native menu item label. */
+  readonly menuLabel?: string;
+  /** Renderer command the menu item sends (preload `onMenuCommand`); omitted when main or an Electron role handles it. */
+  readonly command?: string;
+}
+
+/**
+ * The one shortcut table. The native menu, the renderer key handler, ⌘K hints and Settings ▸ Shortcuts
+ * all read it, so a key is never shown in one place and bound differently in another. Every `app`
+ * key with a menu has a native menu item (macOS HIG), which also makes it work while a native view
+ * (the Browser panel) has focus.
+ *
+ * ⌘⇧V (paste last screenshot) vs Edit ▸ Paste and Match Style: the role's macOS accelerator is
+ * ⌥⇧⌘V (Electron 44 menu-item-roles.ts), so the two never collide; the menu pins it explicitly.
+ */
+export const SHORTCUTS = [
+  { id: 'palette', keys: ['mod+k'], label: 'Command palette', scope: 'app', menu: 'view', menuLabel: 'Command Palette…', command: 'command-palette' },
+  { id: 'chat.new', keys: ['mod+n'], label: 'New chat', scope: 'app', menu: 'file', menuLabel: 'New Chat', command: 'new-chat' },
+  { id: 'session.new', keys: ['mod+t'], label: 'New session', scope: 'app', menu: 'file', menuLabel: 'New Session', command: 'new-session' },
+  { id: 'window.new', keys: ['mod+shift+n'], label: 'New window', scope: 'app', menu: 'file', menuLabel: 'New Window' },
+  { id: 'project.open', keys: ['mod+o'], label: 'Open project folder', scope: 'app', menu: 'file', menuLabel: 'Open Project…', command: 'open-project' },
+  { id: 'session.close', keys: ['mod+w'], label: 'Close session view', scope: 'app', menu: 'file', menuLabel: 'Close Tab', command: 'close-tab' },
+  { id: 'window.close', keys: ['mod+shift+w'], label: 'Close window', scope: 'app', menu: 'file' },
+  { id: 'settings.open', keys: ['mod+,'], label: 'Settings', scope: 'app', menu: 'app', menuLabel: 'Settings…', command: 'settings' },
+  { id: 'composer.pasteScreenshot', keys: ['mod+shift+v'], label: 'Attach latest screenshot', scope: 'app', menu: 'edit', menuLabel: 'Paste Last Screenshot', command: 'paste-last-screenshot' },
+  { id: 'edit.pasteMatchStyle', keys: ['mod+alt+shift+v'], label: 'Paste and match style', scope: 'app', menu: 'edit' },
+  { id: 'sidebar.toggle', keys: ['mod+b'], label: 'Toggle sidebar', scope: 'app', menu: 'view', menuLabel: 'Toggle Sidebar', command: 'toggle-sidebar' },
+  { id: 'panel.toggle', keys: ['mod+j'], label: 'Toggle right panel', scope: 'app' },
+  { id: 'attention.next', keys: ['mod+shift+u'], label: 'Next session waiting on you', scope: 'app', menu: 'go', menuLabel: 'Next Needs You', command: 'next-needs-you' },
+  { id: 'project.switch', keys: ['mod+1…9'], label: 'Switch to project 1–9', scope: 'app', menu: 'go' },
+] as const satisfies readonly ShortcutInfo[];
+
+export type ShortcutId = (typeof SHORTCUTS)[number]['id'];
+type WithCommand = Extract<(typeof SHORTCUTS)[number], { command: string }>;
+/** Renderer commands the native menu sends for shortcut items. */
+export type ShortcutMenuCommand = WithCommand['command'];
+
+export function shortcutInfo(id: ShortcutId): ShortcutInfo {
+  return SHORTCUTS.find((s) => s.id === id)!;
+}
+
+/** Electron accelerator for a `mod+shift+k` combo (`mod` → Cmd, `alt` → Alt as Electron recommends). */
+export function shortcutAccelerator(keys: string): string {
+  const MOD: Record<string, string> = { mod: 'Cmd', shift: 'Shift', alt: 'Alt', ctrl: 'Ctrl' };
+  const KEY: Record<string, string> = { esc: 'Escape', enter: 'Return', up: 'Up', down: 'Down', plus: 'Plus', tab: 'Tab' };
+  const parts = keys.split('+');
+  const key = parts.at(-1) ?? '';
+  return [...parts.slice(0, -1).map((m) => MOD[m] ?? m), KEY[key] ?? (key.length === 1 ? key.toUpperCase() : key)].join('+');
+}

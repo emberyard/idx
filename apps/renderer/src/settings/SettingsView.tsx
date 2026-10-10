@@ -149,7 +149,7 @@ function Profiles() {
 function Shortcuts() {
   return (
     <Card>
-      {SHORTCUTS.map((s) => <Row key={s.id} label={s.label}><Kbd keys={s.keys} /></Row>)}
+      {SHORTCUTS.map((s) => <Row key={s.id} label={s.label}><Kbd keys={s.keys[0]} /></Row>)}
     </Card>
   );
 }

@@ -1,3 +1,4 @@
+import type { ShortcutMenuCommand } from '@idx/protocol/config';
 export type Unsubscribe = () => void;
 export interface Point { x: number; y: number }
 export interface PanelRect { x: number; y: number; width: number; height: number }
@@ -25,9 +26,8 @@ export interface BrowserTab {
 export type EditorChoice = 'cursor' | 'vscode' | 'default';
 
 export type ProjectSlot = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
-export type MenuCommand =
-  | 'new-chat' | 'new-session' | 'open-project' | 'settings' | 'close-tab' | 'paste-last-screenshot'
-  | 'command-palette' | 'toggle-sidebar' | 'next-needs-you' | `select-project-${ProjectSlot}`;
+/** Native menu → renderer commands: one per `SHORTCUTS` row with a `command` (config.ts), plus the project slots. */
+export type MenuCommand = ShortcutMenuCommand | `select-project-${ProjectSlot}`;
 
 export type UpdateStatus =
   | { phase: 'idle' }
