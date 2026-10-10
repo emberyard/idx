@@ -1,0 +1,106 @@
+import { MODELS, permissionModeInfo } from '#config';
+import { Archive, ChevronDown, Copy, Cpu, Ellipsis, FolderOpen, GitFork, Pencil, Pin, ShieldCheck, ShieldOff, SquareTerminal } from 'lucide-react';
+import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
+import { modelLabel } from '../composer/models';
+import { preload } from '../host/preload';
+import { copyText } from '../lib/clipboard';
+import { cn } from '../lib/cn';
+import { useActions, useIdx, useIdxStore } from '../store/context';
+import { selectActiveSessionId } from '../store/selectors';
+import { PIN_AVAILABLE, useSessionActions } from '../store/sessionActions';
+import { EMPTY_MESSAGES } from '../store/store';
+import { usePrefs } from '../theme/prefs';
+import { Button, DropdownMenu, IconButton, type MenuEntry, Tooltip } from '../ui';
+import { transcriptMarkdown } from './transcriptMarkdown';
+
+const chip = 'inline-flex h-control-xs min-w-0 shrink items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground [&_svg]:size-icon-sm [&_svg]:shrink-0';
+
+function TitleEditor({ initial, onDone }: { initial: string; onDone: (title: string | null) => void }) {
+  const [value, setValue] = useState(initial);
+  const ref = useRef<HTMLInputElement>(null);
+  const done = useRef(false);
+  useEffect(() => { ref.current?.focus(); ref.current?.select(); }, []);
+  const finish = (title: string | null) => {
+    if (done.current) return;
+    done.current = true;
+    onDone(title);
+  };
+  const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') { e.preventDefault(); finish(value); }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(null); }
+  };
+  return (
+    <input ref={ref} aria-label="Session title" value={value} onChange={(e) => setValue(e.target.value)} onKeyDown={onKeyDown}
+      onBlur={() => finish(value)}
+      className="h-control-xs min-w-0 flex-1 rounded-md border border-input bg-background px-1.5 text-sm font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/24" />
+  );
+}
+
+/**
+ * The slim row at the top of the chat column (decision D2 pending; Settings ▸ General can hide it):
+ * project / title (click to rename), read-only model and mode chips mirroring the composer's
+ * pickers, and the session menu (⋯, also on the title's chevron).
+ */
+export function SessionHeader() {
+  const enabled = usePrefs((p) => p.sessionHeader);
+  const sessionId = useIdx(selectActiveSessionId);
+  const session = useIdx((s) => (sessionId ? s.sessions[sessionId] : undefined));
+  const project = useIdx((s) => (session ? s.projects[session.projectId] : undefined));
+  const models = useIdx((s) => s.models);
+  const store = useIdxStore();
+  const actions = useActions();
+  const sa = useSessionActions();
+  const [editing, setEditing] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuAnchor = useRef<HTMLDivElement>(null);
+  if (!enabled || !session || !sessionId) return null;
+
+  const mode = permissionModeInfo(session.permissionMode ?? store.getState().draft.mode);
+  const model = modelLabel(session.model ?? MODELS.defaultAlias, models);
+  const started = session.providerSessionId !== undefined;
+  const title = session.title || 'New session';
+  const copyTranscript = () => {
+    const messages = store.getState().messages[sessionId] ?? EMPTY_MESSAGES;
+    void copyText(transcriptMarkdown(title, messages), 'Transcript');
+  };
+  const entries: MenuEntry[] = [
+    { kind: 'item', id: 'rename', label: 'Rename', icon: Pencil, onSelect: () => setEditing(true) },
+    { kind: 'item', id: 'pin', label: 'Pin', icon: Pin, disabled: !PIN_AVAILABLE, ...(PIN_AVAILABLE ? {} : { description: 'Not available yet' }), onSelect: () => void sa.pinSession(sessionId, !session.pinned) },
+    { kind: 'item', id: 'fork', label: 'Fork', icon: GitFork, disabled: !started, description: started ? 'Copy into a new session' : 'Nothing to fork yet', onSelect: () => void sa.forkSession(sessionId) },
+    { kind: 'item', id: 'archive', label: 'Archive', icon: Archive, onSelect: () => void sa.archiveSession(sessionId) },
+    { kind: 'separator', id: 'sep-1' },
+    { kind: 'item', id: 'copy', label: 'Copy transcript (Markdown)', icon: Copy, onSelect: copyTranscript },
+    { kind: 'item', id: 'terminal', label: 'Open in terminal', icon: SquareTerminal, disabled: !started, ...(started ? {} : { description: 'After the first reply' }), onSelect: () => void actions.openTerminal(sessionId) },
+    { kind: 'item', id: 'reveal', label: 'Reveal in Finder', icon: FolderOpen, disabled: !project, onSelect: () => { if (project) void preload().revealInFinder(project.path); } },
+  ];
+
+  return (
+    <header aria-label="Session" className="flex h-row-slim shrink-0 items-center gap-2 border-b border-border px-3">
+      <div ref={menuAnchor} className="flex min-w-0 flex-1 items-center gap-1 text-sm">
+        {project ? <span className="max-w-1/3 shrink-0 truncate text-muted-foreground">{project.name}</span> : null}
+        {project ? <span aria-hidden className="text-muted-foreground/60">/</span> : null}
+        {editing ? (
+          <TitleEditor initial={title} onDone={(next) => { setEditing(false); if (next !== null) void sa.renameSession(sessionId, next); }} />
+        ) : (
+          <Tooltip label="Rename" side="bottom">
+            <button type="button" aria-label={`Rename session: ${title}`} onClick={() => setEditing(true)}
+              className="min-w-0 truncate rounded-md px-1 font-medium text-foreground/90 transition-quick hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              {title}
+            </button>
+          </Tooltip>
+        )}
+        {editing ? null : (
+          <IconButton label="Session menu" size="xs" variant="ghost-muted" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>
+            <ChevronDown />
+          </IconButton>
+        )}
+      </div>
+      <span className={chip} title="Model (change it in the composer)"><Cpu aria-hidden /><span className="truncate">{model}</span></span>
+      <span className={cn(chip, mode.dangerous && 'text-error-foreground')} title="Permission mode (change it in the composer)">
+        {mode.dangerous ? <ShieldOff aria-hidden /> : <ShieldCheck aria-hidden />}<span className="truncate">{mode.label}</span>
+      </span>
+      <DropdownMenu label="Session" align="end" entries={entries} anchorRef={menuAnchor} open={menuOpen} onOpenChange={setMenuOpen}
+        trigger={(p) => <Button {...p} aria-label="Session actions" size="xs" variant="ghost-muted" className="size-control-xs px-0"><Ellipsis /></Button>} />
+    </header>
+  );
+}

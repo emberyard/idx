@@ -1,4 +1,5 @@
 import { FolderPlus, MessageSquarePlus, Rocket } from 'lucide-react';
+import { SessionHeader } from '../chat/SessionHeader';
 import { Transcript } from '../chat/Transcript';
 import { Composer } from '../composer/Composer';
 import { cn } from '../lib/cn';
@@ -28,6 +29,7 @@ export function ChatView() {
   // an empty chat gives the space below it the same grow as the space above (centred); a chat docks it.
   return (
     <div data-placement={empty ? 'center' : 'dock'} className="flex min-h-0 flex-1 flex-col">
+      {empty ? null : <SessionHeader />}
       <div className={cn('min-h-0 flex-1 basis-0 overflow-y-auto', empty && 'flex flex-col justify-end')}>
         {empty ? <NewChatHero project={project} /> : <ErrorBoundary label="The transcript"><Transcript sessionId={sessionId} /></ErrorBoundary>}
       </div>

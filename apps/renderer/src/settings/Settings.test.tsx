@@ -26,6 +26,13 @@ describe('Settings', () => {
     await user.click(screen.getByRole('tab', { name: 'Wide' }));
     expect(usePrefs.getState().chatWidth).toBe('wide');
   });
+  it('the session header can be hidden', async () => {
+    const { user } = renderWithIdx(ui, { state: { view: 'settings' } });
+    expect(usePrefs.getState().sessionHeader).toBe(true);
+    await user.click(screen.getByRole('tab', { name: 'Hide' }));
+    expect(usePrefs.getState().sessionHeader).toBe(false);
+    expect(JSON.parse(localStorage.getItem('idx.prefs') ?? '{}').sessionHeader).toBe(false);
+  });
   it('default permission mode offers every mode; Bypass confirms first', async () => {
     const { user } = renderWithIdx(ui, { state: { view: 'settings' } });
     await user.click(screen.getByRole('button', { name: 'Default permission mode: Ask first' }));
