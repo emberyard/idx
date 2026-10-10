@@ -323,10 +323,22 @@ export class SessionService {
     return this.get(session.id);
   }
 
-  /** Spec §8: on host start the N most recent Claude sessions resume eagerly. */
-  async resumeRecent(count: number): Promise<Session[]> {
+  /**
+   * Spec §8: on host start the N most recent Claude sessions resume eagerly, at most
+   * `concurrency` at a time (each resume spawns a CLI process; all at once spikes startup CPU).
+   */
+  async resumeRecent(count: number, concurrency: number = PERF.eagerResumeConcurrency): Promise<Session[]> {
     const candidates = this.store.recentResumable('claude', count);
-    return Promise.all(candidates.map((s) => this.resume(s.id)));
+    const out: Session[] = new Array<Session>(candidates.length);
+    let next = 0;
+    const worker = async (): Promise<void> => {
+      while (next < candidates.length) {
+        const i = next++;
+        out[i] = await this.resume(candidates[i]!.id);
+      }
+    };
+    await Promise.all(Array.from({ length: Math.max(1, Math.min(concurrency, candidates.length)) }, worker));
+    return out;
   }
 
   async stopProject(projectId: string): Promise<void> {
