@@ -11,21 +11,52 @@ const nearBottom = (el: HTMLElement) => el.scrollHeight - el.scrollTop - el.clie
  */
 export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: readonly unknown[], resetKey: unknown, working: boolean) {
   const following = useRef(true);
+  /** scrollTop after the last scroll we saw or made: only a DECREASE is the reader scrolling up. */
+  const lastTop = useRef(0);
+  const observer = useRef<ResizeObserver | null>(null);
   const [atBottom, setAtBottom] = useState(true);
   const [unseen, setUnseen] = useState(false);
+
+  /** Programmatic scroll to the end; recorded so the scroll event it causes is not read as the reader. */
+  const pin = useCallback((el: HTMLElement) => {
+    el.scrollTop = el.scrollHeight;
+    lastTop.current = el.scrollTop;
+  }, []);
 
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
     const onScroll = () => {
-      const bottom = nearBottom(el);
-      following.current = bottom;
-      setAtBottom(bottom);
-      if (bottom) setUnseen(false);
+      const top = el.scrollTop;
+      const scrolledUp = top < lastTop.current - 1;
+      lastTop.current = top;
+      if (nearBottom(el)) {
+        following.current = true;
+        setAtBottom(true);
+        setUnseen(false);
+        return;
+      }
+      // Content grew under us (a working row, a streamed line): not the reader, so stay pinned.
+      if (following.current && !scrolledUp) { pin(el); return; }
+      following.current = false;
+      setAtBottom(false);
     };
     el.addEventListener('scroll', onScroll, { passive: true });
-    return () => el.removeEventListener('scroll', onScroll);
-  }, [ref, resetKey]);
+    // Any content-height change re-pins while following (the working row adds height without a new message).
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => {
+      if (following.current) pin(el);
+    });
+    observer.current = ro;
+    if (ro) {
+      ro.observe(el);
+      for (const child of el.children) ro.observe(child);
+    }
+    return () => {
+      el.removeEventListener('scroll', onScroll);
+      ro?.disconnect();
+      observer.current = null;
+    };
+  }, [ref, resetKey, pin]);
 
   useLayoutEffect(() => {
     following.current = true;
@@ -36,7 +67,9 @@ export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: rea
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    if (following.current) el.scrollTop = el.scrollHeight;
+    // Newly mounted children (the transcript after load) are watched for height changes too.
+    if (observer.current) for (const child of el.children) observer.current.observe(child);
+    if (following.current) pin(el);
     else setUnseen(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `content` is a fixed-length dependency list
   }, [ref, resetKey, ...content]);
@@ -44,11 +77,11 @@ export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: rea
   const jump = useCallback(() => {
     const el = ref.current;
     if (!el) return;
-    el.scrollTop = el.scrollHeight;
+    pin(el);
     following.current = true;
     setAtBottom(true);
     setUnseen(false);
-  }, [ref]);
+  }, [ref, pin]);
 
   return { showJump: !atBottom && (working || unseen), jump };
 }
