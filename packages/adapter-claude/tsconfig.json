@@ -1,0 +1,5 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": { "noEmit": true, "rootDir": ".", "types": ["node"], "customConditions": ["@idx/source"] },
+  "include": ["src", "test", "scripts", "vitest.config.ts"]
+}
