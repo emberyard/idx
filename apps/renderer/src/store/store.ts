@@ -13,7 +13,8 @@ export const failed = (e: unknown): Load => ({ status: 'error', error: errorMess
 export type View = 'chat' | 'settings';
 export type SettingsSection = 'general' | 'appearance' | 'profiles' | 'shortcuts' | 'about';
 export interface QueuedPrompt { id: string; text: string; attachments: AttachmentRef[] }
-export interface DiffTarget { sessionId: string; messageId: string }
+/** `path` (project-relative) scrolls Diff to that file; set by a changed-files row. */
+export interface DiffTarget { sessionId: string; messageId: string; path?: string }
 /** A terminal tab. The id is renderer-generated; subsystem E's registry owns the PTY behind it. */
 export interface TerminalTab { id: string; launch?: TerminalLaunch }
 export interface Draft { model: string | null; mode: PermissionMode; profileId: string | null }

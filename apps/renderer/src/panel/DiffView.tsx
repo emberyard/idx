@@ -1,5 +1,5 @@
 import { ChevronRight, FileDiff } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FileDiff as FileDiffData } from '../host/rpc';
 import { cn } from '../lib/cn';
 import { useAsync } from '../lib/useAsync';
@@ -7,6 +7,7 @@ import { useClient, useIdx } from '../store/context';
 import { selectActiveSessionId } from '../store/selectors';
 import { EMPTY_MESSAGES } from '../store/store';
 import { AsyncBoundary, DropdownMenu, Button, EmptyState, SkeletonList, Tabs } from '../ui';
+import { projectRelative } from '../chat/paths';
 import { type DiffLine, parsePatch, toSplitRows, turnsWithChanges } from './diff';
 
 const tone = { add: 'bg-diff-add-surface border-l-3 border-diff-add', del: 'bg-diff-del-surface border-l-3 border-diff-del', ctx: 'border-l-3 border-transparent' } as const;
@@ -22,14 +23,16 @@ function Cell({ line }: { line: DiffLine | null }) {
   );
 }
 
-function FileSection({ file, mode }: { file: FileDiffData; mode: 'unified' | 'split' }) {
+function FileSection({ file, path, mode, target }: { file: FileDiffData; path: string; mode: 'unified' | 'split'; target: boolean }) {
   const [open, setOpen] = useState(true);
   const hunks = useMemo(() => parsePatch(file.patch), [file.patch]);
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => { if (target) ref.current?.scrollIntoView({ block: 'start' }); }, [target]);
   return (
-    <section className="border-b border-border">
+    <section ref={ref} data-diff-path={path} data-target={target || undefined} className="border-b border-border data-[target]:bg-hover">
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex h-control w-full items-center gap-2 px-3 text-left text-xs">
         <ChevronRight aria-hidden className={cn('size-icon-status', open && 'rotate-90')} />
-        <span className="min-w-0 flex-1 truncate font-mono">{file.path}</span>
+        <span className="min-w-0 flex-1 truncate font-mono">{path}</span>
         {file.kind === undefined || file.kind === 'text' ? (
           <>
             <span className="text-success-foreground tabular-nums">+{file.add}</span>
@@ -71,6 +74,7 @@ export function DiffView({ projectId }: { projectId: string }) {
   const sessionId = useIdx((s) => (s.activeProjectId === projectId ? selectActiveSessionId(s) : null));
   const messages = useIdx((s) => (sessionId ? s.messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
   const target = useIdx((s) => s.diffTarget);
+  const root = useIdx((s) => s.projects[projectId]?.path ?? '');
   const turns = useMemo(() => turnsWithChanges(messages), [messages]);
   const [picked, setPicked] = useState<string | null>(null);
   const [mode, setMode] = useState<'unified' | 'split'>('unified');
@@ -82,6 +86,7 @@ export function DiffView({ projectId }: { projectId: string }) {
 
   if (!sessionId || turns.length === 0) return <EmptyState compact icon={FileDiff} title="No changes in this session yet" />;
   const turnIndex = turns.findIndex((t) => t.messageId === messageId);
+  const wanted = target?.sessionId === sessionId && target.messageId === messageId ? target.path ?? null : null;
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex h-control items-center gap-2 border-b border-border px-2">
@@ -94,7 +99,10 @@ export function DiffView({ projectId }: { projectId: string }) {
         <AsyncBoundary status={diff.status} error={diff.error} isEmpty={!diff.data || diff.data.length === 0} onRetry={diff.retry} errorTitle="Diff didn't load"
           skeleton={<div className="p-3"><SkeletonList rows={4} rowClassName="h-control" label="Loading diff" /></div>}
           empty={<EmptyState compact icon={FileDiff} title="This turn changed no files" />}>
-          {(diff.data ?? []).map((f) => <FileSection key={f.path} file={f} mode={mode} />)}
+          {(diff.data ?? []).map((f) => {
+            const rel = projectRelative(root, f.path);
+            return <FileSection key={f.path} file={f} path={rel} mode={mode} target={rel === wanted} />;
+          })}
         </AsyncBoundary>
       </div>
     </div>
