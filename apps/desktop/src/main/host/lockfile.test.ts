@@ -1,0 +1,57 @@
+import { describe, expect, it } from 'vitest';
+import { isPidAlive, parseHostLock, readHostLock, waitForHostLock, type HostLock } from './lockfile';
+
+const lock = (pid: number, port = 4100): HostLock => ({ pid, port, token: 'tok', protocol: 1, version: '0.1.0' });
+
+describe('parseHostLock', () => {
+  it('accepts the host.json shape', () => {
+    expect(parseHostLock('{"pid":42,"port":4100,"token":"abc","version":"0.1.0","protocol":1,"startedAt":"2026-10-11T00:00:00Z"}'))
+      .toEqual({ pid: 42, port: 4100, token: 'abc', version: '0.1.0', protocol: 1 });
+  });
+  it('tolerates missing version/protocol', () => {
+    expect(parseHostLock('{"pid":42,"port":4100,"token":"abc"}')).toEqual({ pid: 42, port: 4100, token: 'abc' });
+  });
+  it.each([
+    '', 'nope', '{}', 'null',
+    '{"pid":0,"port":4100,"token":"a"}',
+    '{"pid":42,"port":70000,"token":"a"}',
+    '{"pid":"42","port":4100,"token":"a"}',
+    '{"pid":42,"port":4100}',
+    '{"pid":42,"port":4100,"token":""}',
+  ])('rejects %s', (raw) => { expect(parseHostLock(raw)).toBeNull(); });
+});
+
+describe('readHostLock', () => {
+  it('returns null when the file is missing', async () => {
+    const read = async (): Promise<string> => { throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' }); };
+    expect(await readHostLock('/nope', read)).toBeNull();
+  });
+});
+
+describe('isPidAlive', () => {
+  it('true when signal 0 succeeds, true on EPERM, false on ESRCH', () => {
+    expect(isPidAlive(1, () => {})).toBe(true);
+    expect(isPidAlive(1, () => { throw Object.assign(new Error('x'), { code: 'EPERM' }); })).toBe(true);
+    expect(isPidAlive(1, () => { throw Object.assign(new Error('x'), { code: 'ESRCH' }); })).toBe(false);
+  });
+});
+
+describe('waitForHostLock', () => {
+  it('ignores a stale lock from another pid, then returns the matching one', async () => {
+    const seq: Array<HostLock | null> = [null, lock(7, 1), lock(99)];
+    let t = 0;
+    const got = await waitForHostLock({
+      read: async () => seq.shift() ?? null, pid: 99, timeoutMs: 1000, intervalMs: 100,
+      sleep: async (ms) => { t += ms; }, now: () => t,
+    });
+    expect(got).toEqual(lock(99));
+  });
+  it('times out with null', async () => {
+    let t = 0;
+    const got = await waitForHostLock({
+      read: async () => null, pid: 99, timeoutMs: 300, intervalMs: 100,
+      sleep: async (ms) => { t += ms; }, now: () => t,
+    });
+    expect(got).toBeNull();
+  });
+});
