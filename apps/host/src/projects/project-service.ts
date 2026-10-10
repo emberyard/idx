@@ -1,10 +1,15 @@
-import { statSync } from 'node:fs';
-import { basename, isAbsolute, resolve } from 'node:path';
+import { execFile } from 'node:child_process';
+import { existsSync, statSync } from 'node:fs';
+import { mkdir } from 'node:fs/promises';
+import { basename, isAbsolute, join, resolve } from 'node:path';
+import { promisify } from 'node:util';
 import type { Project, ProjectKind } from '@idx/protocol/schemas';
 import type { HostDeps } from '../context.js';
-import { invalid, notFound } from '../errors.js';
+import { conflict, invalid, notFound } from '../errors.js';
 import { newId } from '../util/ids.js';
-import { isSandboxPath } from './sandbox.js';
+import { defaultSandboxName, isSandboxPath, moveDir, sandboxSlug, uniqueChildPath } from './sandbox.js';
+
+const execFileAsync = promisify(execFile);
 
 interface ProjectRow {
   id: string; name: string; path: string; kind: ProjectKind;
@@ -62,6 +67,43 @@ export class ProjectService {
     this.get(id);
     this.deps.db.prepare('UPDATE projects SET archived = 1 WHERE id = ?').run(id);
     return this.changed(id);
+  }
+
+  async createSandbox(params: { name?: string | undefined } = {}): Promise<Project> {
+    const displayName = params.name?.trim() || defaultSandboxName(this.deps.now());
+    const dir = uniqueChildPath(
+      this.deps.paths.sandboxes,
+      sandboxSlug(displayName),
+      (p) => existsSync(p) || this.findByPath(p) !== undefined,
+    );
+    await mkdir(dir, { recursive: true });
+    try {
+      await execFileAsync('git', ['init', '--quiet'], { cwd: dir });
+    } catch (err) {
+      this.deps.log(`git init failed in ${dir}`, err);
+    }
+    return this.insert({ name: displayName, path: dir, kind: 'sandbox' });
+  }
+
+  async promote(params: { id: string; destDir: string }): Promise<Project> {
+    const project = this.get(params.id);
+    const root = this.deps.paths.sandboxes;
+    if (project.kind !== 'sandbox' || !isSandboxPath(project.path, root)) {
+      throw conflict('Only sandbox projects can be promoted');
+    }
+    if (!isAbsolute(params.destDir)) throw invalid('Destination must be an absolute path');
+    const destDir = resolve(params.destDir);
+    if (isSandboxPath(destDir, root) || destDir.toLowerCase() === root.toLowerCase()) {
+      throw conflict('Destination must be outside the sandboxes folder');
+    }
+    if (!statSync(destDir, { throwIfNoEntry: false })?.isDirectory()) {
+      throw invalid(`Destination folder does not exist: ${destDir}`);
+    }
+    const dest = join(destDir, basename(project.path));
+    if (existsSync(dest)) throw conflict(`Already exists: ${dest}`);
+    await moveDir(project.path, dest);
+    this.deps.db.prepare("UPDATE projects SET path = ?, kind = 'repo' WHERE id = ?").run(dest, project.id);
+    return this.changed(project.id);
   }
 
   protected insert(p: { name: string; path: string; kind: ProjectKind }): Project {
