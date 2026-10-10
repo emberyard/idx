@@ -92,7 +92,7 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
           >
             {entries.map((e) => {
               if (e.kind === 'separator') return <div key={e.id} role="separator" className="my-1 h-px bg-border" />;
-              if (e.kind === 'label') return <div key={e.id} className="px-2 py-1 text-xs font-medium text-muted-foreground/70">{e.label}</div>;
+              if (e.kind === 'label') return <div key={e.id} className="px-2 py-1 text-xs font-medium text-subtle-foreground">{e.label}</div>;
               const idx = items.indexOf(e);
               const Icon = e.icon;
               return (

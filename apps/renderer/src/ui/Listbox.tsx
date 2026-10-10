@@ -31,7 +31,7 @@ export function Listbox({ id, label, options, activeId, onActiveChange, onSelect
     <div id={id} role="listbox" aria-label={label} className={cn('flex flex-col p-1', className)}>
       {groups.map((g) => (
         <div key={g || 'default'} role="group" aria-label={g || label}>
-          {g ? <div className="px-2 pb-1 pt-2 text-xs font-medium text-muted-foreground/70">{g}</div> : null}
+          {g ? <div className="px-2 pb-1 pt-2 text-xs font-medium text-subtle-foreground">{g}</div> : null}
           {options.filter((o) => (o.group ?? '') === g).map((o) => (
             <div
               key={o.id}

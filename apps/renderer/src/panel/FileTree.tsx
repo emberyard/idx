@@ -48,7 +48,7 @@ function Node({ root, version, node, depth, selected, onSelect }: NodeProps) {
           'flex h-control-xs w-full items-center gap-1.5 rounded-sm pr-2 text-left text-xs transition-quick',
           special ? 'cursor-default' : 'hover:bg-hover',
           node.path === selected && 'bg-hover text-foreground',
-          dim && 'text-muted-foreground/60',
+          dim && 'text-subtle-foreground',
         )}
       >
         {isDir ? <ChevronRight aria-hidden className={cn('size-icon-status', open && 'rotate-90')} /> : <span aria-hidden className="size-icon-status" />}

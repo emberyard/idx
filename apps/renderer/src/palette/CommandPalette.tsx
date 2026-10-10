@@ -68,7 +68,7 @@ export function CommandPalette() {
         <input ref={input} aria-label="Search projects, sessions and commands" placeholder="Search projects, sessions and commands"
           aria-controls={LIST_ID} aria-activedescendant={activeId ? optionDomId(LIST_ID, activeId) : undefined}
           value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={onKeyDown}
-          className="h-full flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground/70" />
+          className="h-full flex-1 bg-transparent text-sm outline-none placeholder:text-subtle-foreground" />
       </div>
       <div className="max-h-composer-max overflow-y-auto">
         <Listbox id={LIST_ID} label="Results" activeId={activeId} onActiveChange={setActive} onSelect={run} emptyText="No matches"

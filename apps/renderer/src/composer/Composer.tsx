@@ -155,7 +155,7 @@ export function Composer() {
           aria-autocomplete="list"
           onKeyDown={onKeyDown}
           placeholder={pending ? 'Answer the request above to continue' : composerPlaceholder(emptySandbox)}
-          className="field-sizing-content max-h-composer-max min-h-composer-min w-full resize-none bg-transparent px-4 pt-3 text-prompt text-foreground outline-none placeholder:text-muted-foreground/70 disabled:opacity-(--idx-effect-disabled-opacity)"
+          className="field-sizing-content max-h-composer-max min-h-composer-min w-full resize-none bg-transparent px-4 pt-3 text-prompt text-foreground outline-none placeholder:text-subtle-foreground disabled:opacity-(--idx-effect-disabled-opacity)"
         />
         <div className="flex items-center gap-1 px-2.5 pb-2.5">
           <div className="flex min-w-0 items-center gap-1"><ModelPicker /><ModePicker /><ProfilePicker /></div>
