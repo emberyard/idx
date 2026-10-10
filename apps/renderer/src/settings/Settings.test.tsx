@@ -1,0 +1,58 @@
+import { getPreloadMock as pm } from '../test/preloadMock';
+import { act, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import type { UpdateStatus } from '../host/preload';
+import { createFakeHost } from '../test/fakeHost';
+import { makeProfile } from '../test/fixtures';
+import { renderWithIdx } from '../test/render';
+import { usePrefs } from '../theme/prefs';
+import { SettingsNav } from './SettingsNav';
+import { SettingsView } from './SettingsView';
+
+const ui = <><SettingsNav /><SettingsView /></>;
+
+describe('Settings', () => {
+  it('navigates sections and goes back', async () => {
+    const { user, store } = renderWithIdx(ui, { state: { view: 'settings' } });
+    expect(screen.getByRole('heading', { name: 'General' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Shortcuts' }));
+    expect(screen.getByRole('heading', { name: 'Shortcuts' })).toBeInTheDocument();
+    expect(screen.getByText('⌘K')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Back to sessions' }));
+    expect(store.getState().view).toBe('chat');
+  });
+  it('general prefs persist', async () => {
+    const { user } = renderWithIdx(ui, { state: { view: 'settings' } });
+    await user.click(screen.getByRole('tab', { name: 'Wide' }));
+    expect(usePrefs.getState().chatWidth).toBe('wide');
+  });
+  it('appearance radio sets the theme', async () => {
+    const { user } = renderWithIdx(ui, { state: { view: 'settings', settingsSection: 'appearance' } });
+    await user.click(screen.getByRole('radio', { name: 'Light' }));
+    expect(document.documentElement.dataset.theme).toBe('light');
+    expect(screen.getByRole('radio', { name: 'Light' })).toBeChecked();
+  });
+  it('profiles: loading, error, populated with masked env', async () => {
+    let fail = true;
+    const client = createFakeHost({ 'profile.list': () => (fail ? Promise.reject(new Error('nope')) : [makeProfile({ label: 'Bedrock', env: { CLAUDE_CODE_USE_BEDROCK: '1' } })]) });
+    const { user } = renderWithIdx(ui, { client, state: { view: 'settings', settingsSection: 'profiles' } });
+    expect(screen.getByRole('status', { name: 'Loading profiles' })).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent('nope');
+    fail = false;
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('Bedrock')).toBeInTheDocument();
+    expect(screen.getByText('CLAUDE_CODE_USE_BEDROCK=••••')).toBeInTheDocument();
+  });
+  it('about shows versions and drives updates', async () => {
+    let push: (s: UpdateStatus) => void = () => {};
+    vi.mocked(pm().update.onStatus).mockImplementation((cb) => { push = cb; return () => {}; });
+    const { user } = renderWithIdx(ui, { state: { view: 'settings', settingsSection: 'about' } });
+    expect(await screen.findByText('0.0.0-test')).toBeInTheDocument();
+    expect(screen.getByText('0.1.0-test')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Check for updates' }));
+    expect(pm().update.check).toHaveBeenCalled();
+    act(() => push({ state: 'ready', version: '0.2.0' }));
+    await user.click(screen.getByRole('button', { name: 'Restart to update' }));
+    expect(pm().update.install).toHaveBeenCalled();
+  });
+});
