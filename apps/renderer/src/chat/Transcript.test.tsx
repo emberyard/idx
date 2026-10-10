@@ -1,0 +1,58 @@
+import { screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { createFakeHost } from '../test/fakeHost';
+import { makeMessage, makeSession, textPart } from '../test/fixtures';
+import { renderWithIdx } from '../test/render';
+
+vi.mock('shiki', () => ({ createCssVariablesTheme: () => ({}), codeToHtml: async (c: string) => `<pre>${c}</pre>` }));
+const { Transcript } = await import('./Transcript');
+
+const session = makeSession({ id: 's1', projectId: 'p1', status: 'idle' });
+const base = { activeProjectId: 'p1', sessions: { s1: session } };
+
+describe('Transcript', () => {
+  it('no session selected', () => {
+    renderWithIdx(<Transcript sessionId={null} />, { state: base });
+    expect(screen.getByRole('status')).toHaveTextContent('Start a session');
+  });
+  it('loads history on mount and shows loading', () => {
+    const client = createFakeHost({ 'session.messages': () => new Promise(() => {}) });
+    renderWithIdx(<Transcript sessionId="s1" />, { client, state: base });
+    expect(client.calls[0]).toEqual({ method: 'session.messages', params: { sessionId: 's1' } });
+    expect(screen.getByRole('status', { name: 'Loading transcript' })).toBeInTheDocument();
+  });
+  it('error offers retry', async () => {
+    const { user, client } = renderWithIdx(<Transcript sessionId="s1" />, {
+      state: { ...base, messagesLoad: { s1: { status: 'error', error: 'resume failed' } } },
+    });
+    expect(screen.getByRole('alert')).toHaveTextContent('resume failed');
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(client.calls.at(-1)?.method).toBe('session.messages');
+  });
+  it('empty session', () => {
+    renderWithIdx(<Transcript sessionId="s1" />, { state: { ...base, messages: { s1: [] }, messagesLoad: { s1: { status: 'ready', error: null } } } });
+    expect(screen.getByRole('status')).toHaveTextContent('No messages yet');
+  });
+  it('populated: bubble, folded work, prose, changed files → Open diff', async () => {
+    const messages = [
+      makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart('add farewell')], ts: 1 }),
+      makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', parts: [{ type: 'tool_use', id: 't', name: 'Edit', input: { file_path: 'greet.js' } }], ts: 2 }),
+      makeMessage({ id: 'a2', sessionId: 's1', role: 'assistant', parts: [textPart('Added it.'), { type: 'worked', durationMs: 11_000, toolCount: 1 }, { type: 'files_changed', files: [{ path: 'greet.js', add: 4, del: 0 }] }], ts: 3 }),
+    ];
+    const { user, store } = renderWithIdx(<Transcript sessionId="s1" />, {
+      state: { ...base, messages: { s1: messages }, messagesLoad: { s1: { status: 'ready', error: null } } },
+    });
+    expect(screen.getByRole('log', { name: 'Transcript' })).toBeInTheDocument();
+    expect(screen.getByText('add farewell').closest('[data-bubble]')).not.toBeNull();
+    const fold = screen.getByRole('button', { name: /Worked for 11s/ });
+    expect(fold).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText('greet.js', { selector: '[data-tool-summary]' })).toBeNull();
+    await user.click(fold);
+    expect(screen.getByText('greet.js', { selector: '[data-tool-summary]' })).toBeInTheDocument();
+    expect(screen.getByText('Added it.')).toBeInTheDocument();
+    expect(screen.getByText('1 changed file')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Open diff' }));
+    expect(store.getState().diffTarget).toEqual({ sessionId: 's1', messageId: 'a2' });
+    expect(store.getState().rightPanel).toEqual({ open: true, tab: 'diff' });
+  });
+});
