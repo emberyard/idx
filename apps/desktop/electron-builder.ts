@@ -13,10 +13,12 @@ const config: Configuration = {
   directories: { buildResources: 'build', output: 'release' },
   files: ['out/**', 'package.json'],
   extraResources: [{ from: '../renderer/dist', to: 'renderer', filter: ['**/*'] }],
-  // The host is spawned as a separate Electron-as-Node process and loads ESM with plain Node resolution,
-  // which cannot read inside app.asar. Everything it may import must be a real file, so the whole
-  // node_modules tree is unpacked (the adapters, protocol, ws, zod, natives, ...).
-  asarUnpack: ['node_modules/**', '**/*.node'],
+  // No asar archive: the app ships as a plain Resources/app dir. The host is spawned as a separate
+  // Electron-as-Node process with plain Node ESM resolution, so every file it imports must be real anyway
+  // (the whole node_modules tree was unpacked before). And node-pty rewrites its spawn-helper path
+  // 'app.asar' → 'app.asar.unpacked', which broke every terminal when loaded from app.asar.unpacked
+  // ('app.asar.unpacked.unpacked/…/spawn-helper' → posix_spawnp failed). Tested in packaging.test.ts.
+  asar: false,
   npmRebuild: true,
   nodeGypRebuild: false,
   // Never flip the runAsNode fuse: the host relies on ELECTRON_RUN_AS_NODE.
