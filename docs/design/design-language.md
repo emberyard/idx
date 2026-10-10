@@ -1,0 +1,103 @@
+# T3 Code design language: spec reverse-engineered from source
+
+Paths: `css` = `t3code/apps/web/src/index.css`, `ui/` = `apps/web/src/components/ui/`, `c/` = `apps/web/src/components/`. Tailwind palette values were checked against tailwindcss 4.2.1 `theme.css`. Hex values are converted from oklch.
+
+## 1. Colour system
+The palette is shadcn-style semantic roles on Tailwind zinc/neutral (`components.json`: `baseColor: zinc`, style `base-mira`, Base UI primitives). There is one chromatic accent.
+
+| Role | Light | Dark | Source |
+|---|---|---|---|
+| background | zinc-25 `oklch(99.2% 0 0)` #fcfcfc | neutral-950 #0a0a0a | css:1084/1155, 215 |
+| foreground | zinc-800 #27272a | neutral-100 #f5f5f5 | css:1093/1157 |
+| card / popover | white | bg 97% + white 3% (≈#111) | css:1094-96/1158-60 |
+| primary | `oklch(.488 .217 264)` #1b4ed8 | `oklch(.571 .21 264)` #346bf1 | css:1098/1162 |
+| secondary, muted | zinc-50 #fafafa | white/3% | css:1100-02/1163-65 |
+| accent (hover fill) | zinc-100 #f4f4f5 | white/4% | css:1112/1167 |
+| muted-fg | zinc-500 #71717b | neutral-500 mixed 90% with white (≈#818181) | css:1103/1166 |
+| border | zinc-200 #e4e4e7 | white/6% | css:1119/1173 |
+| input | zinc-300 #d4d4d8 | white/8% | css:1120/1174 |
+| ring | = primary | = primary | css:1121 |
+| error | red-500 / fg red-700 | red-500 mixed 90% with white / fg red-400 | css:1114-17/1169-72 |
+| success · info · warning | emerald-500/700 · blue-500/700 · amber-500/700 | fg uses the -400 shades | css:1123-29/1175-77 |
+| sidebar | zinc-50; row hover zinc-25; active/selected white | **#000**; hover fg 8%, active fg 11%, selected fg 7% | css:1195-1236 |
+| sidebar dark overrides | — | fg #f1f3f7, accent #191a1d, muted-fg #a3a3a3, border white/8% | css:1217-26 |
+| surface tints | error/warning-surface = colour 8% (dark 16%), update 12/18% | | css:1117,1129,1132 |
+
+**Temperature.** Pure achromatic. Zinc has hue 286 at chroma ≤0.016 (a cool hair), neutral has chroma 0. Dark mode is **#0a0a0a with alpha-white layers**: no greys of its own and "no milky gray fills" (css:1153-54). Light mode is near-white zinc-25 with white raised surfaces.
+
+**Contrast engine.** Every `-foreground` is re-derived as `--contrast-*` via `color-mix` toward black or white with a user boost (css:1521-1633). Text never uses the raw tokens.
+
+**Accent rules.** Primary appears only on act-now controls: the CTA button, send, switch, slider, focus ring and update pills (css:1261-64). Everything else is ink at an opacity: `text-foreground/80`, `text-muted-foreground/60`, `/70`. Status hues live only in 3–9px glyphs (`c/Sidebar.logic.ts:1165-1236`): amber=Pending Approval, indigo=Awaiting Input, sky=Working (pulses), violet=Plan Ready, emerald=Completed. Light uses -600 and dark uses -300/90.
+
+## 2. Typography
+- **Families.** System stack only: `-apple-system, BlinkMacSystemFont, "Segoe UI", system-ui` / `ui-monospace, "SF Mono", Menlo…` (css:166-170). No webfont.
+- **Sizes.** Root defaults to 16px and the user can set 12–20 (`packages/contracts/src/settings.ts:127-133`). Prompt is 14px and code 13px (:141,:149). Desktop chrome is mostly **text-sm 14/20** and **text-xs 12/16**. Dense steps are added for metadata: 2xs 11px (lh 16), 3xs 10px (lh 14), 4xs 8px, 5xs 7px (css:178-185).
+- **Chat prose** is `text-sm leading-relaxed` (14/22.75) (`c/ChatMarkdown.tsx:3417`). Headings are 600 weight, h1 20 / h2 18 / h3 16 / h4-6 14, lh 1.3 (css:1783-1815). Block rhythm is 0.65rem (css:1772-81).
+- **Weights.** 400 body, 500 for titles, buttons and labels, 600 for headings only. There is no bold chrome.
+- **Mono is used only for code**: code blocks, inline code (12px, css:1952), file paths in change trees (`text-2xs font-mono`, `c/chat/ChangedFilesTree.tsx:196`) and PR numbers. Chrome stays sans and timestamps use `tabular-nums`.
+
+## 3. Spacing and density
+Tailwind's 4px grid. Named insets: sidebar content 8px, row content 10px, command shell 8px / content 16px, floating 12px (css:101-112). The chat lane is max 46rem, with 72rem "wide" and 100% "full" options (css:128, 2078-84). The gutter is 12px, or 20px at ≥sm (css:134-140). Controls are h-8 (32px) by default on desktop (`ui/button.tsx:21`), h-7 small and h-6 xs. Menu items are min-h-7 (`ui/menu.tsx:88`).
+
+## 4. Radii
+`--radius: .625rem` gives sm 6, md 8, lg 10, xl 14, 2xl 18, 3xl 22 (css:277-282, 1083). Controls use `--control-radius` 8px (css:101). Other radii: dialog 2xl, menus/popovers lg, tooltip md, badge sm, composer **3xl (22px)**, user bubble 2xl, code block 12px.
+
+## 5. Borders vs shadows, elevation
+Separation comes from **1px hairlines in alpha**, not shadows. Dark borders are white 6–8%. Shadows are long, soft and pulled in with negative spread:
+- composer `0 12px 28px -18px rgb(0 0 0/40%)`; it has no shadow in dark (css:193-194; `c/chat/ComposerSurface.tsx` Host)
+- menu `0 16px 40px -18px /55%`, dark `/80%` (`ui/menu.tsx:51`)
+- dialog `0 24px 64px -24px /65%`, dark `inset 0 1px white/4%` + `0 24px 72px -20px /90%` (css:400-406)
+- buttons get a 1px top inset highlight `white/16%` and a pressed `black/8%` (css:188-189; `ui/button.tsx:43`)
+
+**Glass.** Floating layers use `color-mix(bg 80%)` + `blur(12px)` (16px dark) + `saturate(1.14)` (css:116-118, 334-437). The backdrop is bg 60% + blur 4px.
+
+**Grain.** An SVG fractal-noise tile at 3.5% opacity, 256px, is baked into body and sidebar (css:1677-1694; `ui/sidebar.tsx:222`).
+
+## 6. Iconography
+**lucide-react** (`components.json`, package.json `^0.564.0`) with the default 2px stroke. `MorphIcon`/`morphicons` handles animated chevron swaps. Desktop sizes are 16px in buttons (`size-4`) and 14px in compact controls. Status glyphs are 12px, sidebar meta icons 16px and chevrons 12–14px. Default icon colour is `--control-icon-color`, which is muted-fg inside ghost/outline buttons (`ui/button.tsx:49,62`). The sidebar icon colour is muted mixed 60% with sidebar (css:104-108).
+
+## 7. Motion
+- Mostly **150–200ms** transitions of colour/opacity/scale only. Sidebar reorder is 150ms ease-out (`c/Sidebar.motion.ts:1`). Dialogs are 200ms ease-in-out scale+opacity (`ui/dialog-styles.ts:2,8`). Toggles are 200ms.
+- Press feedback: `active:scale-[0.97]` (`ui/button.tsx:11`). Popups enter from `scale-98` (tooltip).
+- Drawer curve `cubic-bezier(.32,.72,0,1)` (css:190). Panel animation is **0ms by default** and the user can set up to 400 (`settings.ts:110-121`).
+- **Duty-cycled indicators.** Skeleton is 2.4s and status pulse 2s, both stepped with `steps(n)` so they repaint rarely (css:216-331). The "live tool shine" is a 2.2s text sweep (css:521-548).
+- Streaming blocks fade in over 600ms via `@starting-style` (css:2012-2021).
+- Everything is gated on `prefers-reduced-motion`, and transitions are killed during theme swaps (css:1073-1079).
+
+## 8. Component anatomy
+- **Shell (macOS).** Window uses `hiddenInset` with traffic lights at **x 16, y = 52/2 − 7 = 19** (`apps/desktop/src/window/DesktopWindow.ts:38-39, 267-271`). Topbar is 52px (css:120), titlebar controls 28px with 12px gap (css:125-126). The sidebar defaults to **256px**, min 208px, and main content stays ≥640px (`c/threadSidebarWidth.ts`). The scroll fade under the topbar is 24px (css:127, 439-476).
+- **Sidebar thread card.** Fixed height **78px** (`h-[4.875rem]`), radius md, padding 10/8 (`c/Sidebar.tsx:1988`). Three lines:
+  - favicon 16px + project in `text-xs text-secondary-label`, with time/status right-aligned
+  - title in `text-sm font-medium text-foreground/90`
+  - branch/PR meta
+  Hover actions fade in with opacity only. Slim rows are 36px (`:1814`).
+- **Group header.** h-8, `text-xs font-medium`, muted/60, followed by a hairline that fills the row and a 12px chevron. "Settled (143)" uses this (`ui/collapsible-section-header.tsx:29`).
+- **Transcript.**
+  - The **user** message is a right-aligned bubble: `max-w-[80%] rounded-2xl bg-message p-3`, where message = accent (`c/chat/MessagesTimeline.tsx:2398`).
+  - The **assistant** has no bubble, no avatar and no name; it is flush prose (the heading is `sr-only`, :2195).
+  - **"Worked for 3m 43s ›"** is a muted text-sm link with a chevron, a right timestamp and a `border-b border-border/60` rule (:2699-2721).
+  - **Tool rows** are icon 16px plus a `text-sm` heading at `text-foreground/80` (:5629).
+  - **Changed-files card**: `rounded-lg bg-secondary` (dark `input/20`), sticky header `text-xs font-medium` with +N in success and −N in destructive, and "Open diff" as outline xs (`c/chat/ChangedFilesTree.tsx:47-107`).
+- **Composer.** A floating glass slab with `rounded-3xl`, a 1px outline at `black/8%` (dark `white/5%`), an inset highlight and the shadow-composer (`ComposerSurface.tsx`). A context strip tucks under it −1rem with a 22px drawer inset. The send button is round, in primary.
+- **Buttons.** Variants are default (primary), outline (popover bg + input border), ghost, ghost-muted, secondary, destructive and glass (`ui/button.tsx:41-67`). Disabled is opacity .64.
+- **Inputs.** `rounded-lg border-input bg-background shadow-xs/5`, h-7.5 desktop, focus ring `ring/24` (`ui/input.tsx:25,68`).
+- **Menus / command palette.** `dropdown-glass` + lg radius + p-1. Items are min-h-7, `text-sm`, rounded-sm and highlighted with accent (`ui/menu.tsx:51-88`). The palette is a glass dialog in 2xl with a search icon inset and borderless input (`ui/command.tsx:105-155`).
+- **Tabs / toggle groups.** Segmented `bg-input/40 p-0.5 rounded-lg` (`ui/toggle-group.tsx:33`).
+- **Toasts.** Glass, a 16px tinted leading icon, title `font-medium` and an xs action button (`ui/toast.tsx:337-395`). The `alert-glass` utility tints at 4% (css:344).
+- **Badges.** 18px tall, rounded-sm, tinted backgrounds at 8% light / 16% dark (`ui/badge.tsx:20-36`).
+- **Kbd.** h-5, `bg-muted text-xs`, sans (`ui/kbd.tsx:9`).
+- **Scrollbars.** 6px with a 3px radius; the thumb is zinc rgb(217) in light and white/8% in dark (css:90-95, 1745-60). ScrollArea thumbs appear only on hover or scroll after a 300ms delay (`ui/scroll-area.tsx:92`).
+- **Focus.** `ring-2 ring-ring ring-offset-1 ring-offset-background` (primary). Global outline is `ring/50` (css:684-686).
+- **Empty states.** An icon tile of size 9 on a card with border + shadow-sm/5, flanked by two smaller tiles rotated ±10° at scale .84. Title `text-xl font-semibold` (`ui/empty.tsx:51-94`).
+
+## 9. Why it feels calm and premium
+1. **No chroma in chrome.** Everything is zinc/neutral, and blue appears only where you act (css:1098, 1261-64).
+2. **Hierarchy through opacity, not new colours.** `foreground/90`, `/80` and `muted/60` set the levels (`Sidebar.tsx:943`, `MessagesTimeline.tsx:5622`).
+3. **Black-on-black depth.** Dark layers are white alpha 3–11% over #0a0a0a or #000 (css:1153-1236).
+4. **Hairlines instead of boxes.** Borders are 6–8% white, and fold rows separate with a single rule (css:1173; `MessagesTimeline.tsx:2703`).
+5. **Asymmetric transcript.** Only the user gets a bubble, so the assistant reads as a document (:2398).
+6. **Work folds away.** Tool noise collapses into "Worked for…" (`MessagesTimeline.logic.ts:1132`).
+7. **Native type, few sizes.** SF Pro at 14/12, weight 500 at most in chrome (css:166).
+8. **Soft, pulled-in shadows plus glass** appear only on floating layers (css:193, 334, 400).
+9. **Quiet motion.** Short durations, stepped pulses, panel animation off by default and opacity-only hover reveals (css:216-331; `settings.ts:121`).
+10. **A grain tile at 3.5%** removes the flat digital look (css:1677).

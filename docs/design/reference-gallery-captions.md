@@ -1,0 +1,99 @@
+# T3 Code UI gallery - captions
+
+Capture: Chromium headless, 1440x900 @2x (2880x1800 PNG unless noted; "-tall" shots are 1440x2200 css), dark + light via prefers-color-scheme (default "T3 Code" theme, System scheme). Source: T3 Code web UI served by a separate `t3 serve` instance (own data dir, project: scratch repo), model Claude Haiku 5.5.
+
+## Measured layout (getBoundingClientRect, 1440x900)
+
+- Sidebar: 256px wide, full height, flush left; settings nav items x=8..247, 32px tall.
+- Top header/tab strip: 52px tall (toggle-sidebar button 28x28 at x=13,y=12; right-panel tab strip also 52px).
+- Right panel: x=901..1440 (539px wide), full height; collapses to ~383px at 1000px window.
+- Composer (thread, panel open): 650x142 at x=229,y=705 inside the 644px chat column; without panel ~768px wide; radius 22px; footer strip "Local checkout / branch" 48px tall directly beneath.
+- User message bubble: radius 18px, fill oklch(0.967 0.001 286) light; assistant text unboxed.
+- Settings content cards: 846px wide at x=425 (centered column), rounded cards, 88px per row.
+- Type: UI font = system stack (-apple-system / system-ui), 16px base; mono = ui-monospace / SF Mono / Menlo; light bg oklch(0.992 0 0), text rgb(38,38,38).
+- Built-in themes: T3 Code (default), T3 Chat, Grove, Ocean, Ember, Iris - each with light+dark; sliders for contrast, glass opacity, panel animation.
+
+## Screens
+
+- **01-onboarding-connect** (dark/light): Setup wizard step 1/3 (Connect): centered modal card ~532px wide x ~312px tall, stepper pill row under the "T3 Code" wordmark, computer list row with checkbox, T3 Connect and Add-a-computer rows, primary Continue button bottom-right. App shell (sidebar/header) is blurred behind it.
+- **02-onboarding-agents** (dark/light): Wizard step 2 (Agents): same card; per-provider rows (Codex, Claude) with status ("Ready") or action button, Continue bottom-right.
+- **03-onboarding-projects** (dark/light): Wizard step 3 (Projects): checklist of discovered repos grouped by owner/name with conversation counts and recency, Select all/none links, footer with "Do not import projects" and primary "Import N projects".
+- **04-empty-state-toast-update** (dark/light): Empty state, no projects: sidebar 256px wide with "No projects yet", main area centered "What should we work on?" + primary Add project / ghost "Start without a project". Update toast stacked top-right (~250px wide, 4px from edge, below the 52px header) with Settings/Update buttons.
+- **05-add-project** (dark/light): Project picker = command-palette style dialog (~400px wide, top-anchored ~64px from top): back arrow + search, "Sources" list (New project, Local folder, Git URL, GitHub, Azure DevOps, Bitbucket with amber "Setup Required" badges), keyboard-hint footer bar.
+- **06-add-local-folder** (dark/light): Local-folder step of the picker: same dialog, path field with "Create & Add  Enter" pill at right, directory list and footer hints.
+- **10-model-picker-claude** (dark/light): Model picker popover opened from composer (anchored above-left of the composer toolbar, ~180x174px): vertical provider rail (favorites star, OpenAI, Claude) at left, search field, model rows with provider sub-label, star to favorite, NEW badge, "Legacy models" collapsible at bottom.
+- **11-composer-claude-haiku-selected** (dark/light): Draft thread view: model chip "Claude Haiku 5.5", effort chip "Medium", runtime-mode chip "Full access" in a toolbar row inside the composer (composer ~768px wide, radius 22px, textarea above, attach clip and round primary send button at right). Greeting "What should we build in <project>?" above.
+- **12-effort-menu** (dark/light): Effort/reasoning dropdown anchored under the "Medium" chip: Low/Medium/High/Extra High/Ultrathink-style list with current value highlighted.
+- **13-runtime-mode-menu** (dark/light): Runtime-mode dropdown (Supervised, Auto-accept edits, Auto, Full access): icon + title + one-line description per row, ~260px wide, opens below chip.
+- **14-composer-slash-menu** (dark/light): Typing "/" opens a full-composer-width command/skill list floating directly above the composer (rows: "/name  description"), highlighted first row.
+- **15-composer-at-mention-menu** (dark/light): Typing "@" opens a file/folder mention popover above the composer (empty result state "No matching files or folders.").
+- **16-composer-attachment-focused** (dark/light): Composer with an image attachment: ~44px thumbnail chip with x remove button above the text, typed prompt, toolbar below; focused composer shows a brighter border.
+- **17-composer-with-attachment-supervised** (dark/light): Same composer after switching to Supervised mode, ready to send.
+- **20-approval-prompt** (dark/light): Thread while the agent waits: sidebar row shows amber "Approval" status pill; user message bubble top (right-aligned, with image thumbnail), "Working for Ns" row + tool row; amber-tinted "Command approval" bar docked on top of the composer with Decline / Approve (primary) / "..." buttons; composer replaced by "Resolve this approval request to continue".
+- **21-approval-more-options** (dark/light): Overflow menu on the approval bar: Cancel, "Always allow this session".
+- **22-after-decline** (dark/light): After resolving: "Worked for 33s" collapsed row (chevron to expand), assistant markdown with inline code chips, composer back at bottom. Sidebar row shows the Claude glyph at bottom-right of the row and relative time.
+- **23-working-with-queued-message** (dark/light): Mid-run: stop (red square) replaces send in composer; user follow-up bubbles stack inline in the transcript; "Working for 6s" row with live tool-call line (hammer icon + tool + args truncated); sidebar row shows blue spinner "Working 6s".
+- **24-thread-completed-changed-files** (dark/light): Completed turn: assistant text, then "2 changed files +6 -0" card (rounded, subtle fill) with per-file rows (language icon, name, +/- counts) and "Open diff" action; header now shows Commit split-button; footer strip under composer shows "Local checkout" and branch picker.
+- **25-worked-for-expanded-toolcalls** (dark/light): "Worked for 11s" expanded: list of tool-call rows (icon, name, truncated args, chevron) inline in the transcript.
+- **26-diff-panel-from-changed-files** (dark/light): Right panel opens (~539px wide at x=901, full height, 52px tab strip): Diff tab, scope selector "Latest turn", +/- totals, stacked/split toggles, wrap, whitespace, tree toggles; collapsed per-file rows. Chat column shrinks and composer narrows to ~650px.
+- **27-diff-expanded-stacked** (dark/light): Diff panel with all files expanded, stacked unified view: gutter line numbers, green/red full-row tints with a 3px left accent bar.
+- **28-diff-split** (dark/light): Split (side-by-side) diff mode in the same panel.
+- **29-add-panel-surface-menu** (dark/light): "+" in the right panel tab strip opens a menu of surfaces with single-key shortcuts: Browser (B), Terminal (T), Files (F), Diff (D), Pull request (P), Linked PRs (L), Agents (A), Device (M).
+- **30-panel-files** (dark/light): Files surface: search box with refresh and sort toggle, collapsible file tree with language icons, dotfiles dimmed.
+- **31b-terminal-tab** (dark/light): Terminal as a right-panel tab: full-panel xterm with a floating mini-toolbar (split V/H, new, kill) top-right.
+- **32-panel-menu-browser-disabled-tooltip** (dark/light): Browser surface is disabled outside the desktop app: greyed menu row with tooltip "Browser previews are only available in the T3 Code desktop app." (Browser tab itself could not be captured.)
+- **33-panel-menu-pull-request-disabled-tooltip** (dark/light): Pull request surface disabled in this context (no linked PR / no remote): greyed row.
+- **34-panel-menu-linked-pull-requests-disabled-tooltip** (dark/light): Linked pull requests disabled; tooltip "No linked pull requests are available for this thread."
+- **35-panel-agents** (dark/light): Agents surface: centered empty state "No agents yet" with a robot glyph and a one-line explanation.
+- **35b-agents-tab** (dark/light): Right panel with the greet.js editor tab active and the surface "+" menu open (Browser, Terminal, Files, Diff, Pull request, Linked PRs, Agents, Device).
+- **36-panel-device** (dark/light): Device surface: dialog "Set up the device hub" with enable toggle and Cancel / Continue buttons (mobile device preview feature setup).
+- **37-files-panel-open-file** (dark/light): Files tab open file: editor tab "greet.js" with breadcrumb (project > file), syntax-highlighted code with line numbers on the left (~395px) and file tree on the right (~280px), tabs now Diff / Terminal / greet.js.
+- **38-thread-actions-menu** (dark/light): Thread actions dropdown from the chevron beside the header title: Pin, Settle, Snooze >, Rename, Regenerate title, Mark unread, Auto-settle behavior >, Copy >, Project settings, Archive, Delete (red). ~235px wide, icon + label rows, separators between groups.
+- **40-thread-menu-snooze-submenu** (dark/light): Snooze submenu: In 1 hour / 3 hours / Tomorrow 9:00 / Next week / Custom...
+- **41-sidebar-pinned-thread** (dark/light): Pinned thread: small pin glyph at the right of the sidebar row next to relative time.
+- **42-thread-menu-autosettle-submenu** (dark/light): Auto-settle behavior submenu.
+- **43-sidebar-snoozed-group** (dark/light): Sidebar grouped "Snoozed (1)" section at bottom (blue label, hairline rule, collapse chevron) with the thread row showing "60m"; composer shows "This thread is snoozed - Send a message to wake / Wake now" banner; bottom-left toast "Snoozed 1 thread, Cmd+Z to undo".
+- **44-sidebar-settled-group** (dark/light): Settled thread: sidebar "Settled" group, composer banner "This thread is settled - Send a message to unsettle / Un-settle".
+- **45-sidebar-settled-expanded** (dark/light): Settled group expanded: dimmed row with project avatar, truncated title and age. Footer icon strip (settings, pull requests, usage) at bottom-left.
+- **50-command-palette** (dark/light): Command palette (Cmd+K): centered dialog ~400x290px (top ~64px), search "commands, projects, and threads", grouped "Actions" list with shortcut glyphs right-aligned, footer legend (Navigate / Enter Select / Esc Close); backdrop dims + blurs app.
+- **51-command-palette-search** (dark/light): Palette filtered by "set": results show setting entries tagged "Settings - General / Keybindings".
+- **60-settings-general** (dark/light): Settings: sidebar swaps to a settings nav (General, Appearance, Keybindings, SnapShots, Providers, Integrations, Source Control, Storage, Connections, Archive; "Back" pinned bottom). Content column ~846px wide at x=425 (centered), section titles, rounded setting cards with label/description left and control right.
+- **60b-settings-general-tall** (dark/light): Full-length General settings (1440x2200 viewport) to show all sections.
+- **61-settings-appearance** (dark/light): Appearance: color-scheme tiles (System/Light/Dark) with miniature previews, theme gallery cards.
+- **61b-settings-appearance-tall** (dark/light): Full Appearance page: color scheme, Themes (T3 Code, T3 Chat, Grove, Ocean, Ember, Iris, each with light+dark orbs, create/add theme), contrast + glass-opacity sliders, diff colors, chat width, panel animation speed, typography with live preview, word wrap.
+- **62-settings-providers** (dark/light): Providers settings: per-provider cards (Codex, Claude, ...) with enable toggles, binary path, account/status rows.
+- **62b-settings-providers-tall** (dark/light): Full Providers page.
+- **63-settings-source-control** (dark/light): Source control settings (git/GitHub/Azure/Bitbucket connections).
+- **63b-settings-source-control-tall** (dark/light): Full Source control page.
+- **64-settings-integrations** (dark/light): Integrations settings.
+- **65-settings-connections** (dark/light): Connections: "This machine" card group (Administrative access, Publish agent activity toggle) then "Environments" with empty state "No saved remote environments" and Add environment link.
+- **66-settings-projects** (dark/light): Projects settings list.
+- **67-settings-scheduled-tasks** (dark/light): Scheduled tasks settings.
+- **68-settings-keybindings** (dark/light): Keybindings settings: searchable command list with shortcut chips.
+- **68b-settings-keybindings-tall** (dark/light): Full keybindings list.
+- **69-settings-archived** (dark/light): Archive settings: archived threads list / empty state.
+- **70-settings-storage** (dark/light): Storage settings.
+- **70b-settings-storage-tall** (dark/light): Full storage page.
+- **71-settings-diagnostics** (dark/light): Diagnostics page.
+- **72-settings-licenses** (dark/light): Open-source licenses page.
+- **73-pull-requests-page** (dark/light): Pull Requests inbox (/pull-requests): page title in a 52px top bar, search field ("Search pull requests, or label:bug") with Sort, Filters, All and refresh buttons in a single toolbar row, centered empty state "No pull requests" + "Check again".
+- **74-usage-page** (dark/light): Usage page: header tabs Cost / Tokens / Limits and range pills (Past 24h, 7 days, 30 days, 90 days); Claude provider card with Session / Weekly / Weekly-model quota rows: big percentage-left number plus horizontal progress bar (amber/brown fill) and reset-time pill at the right.
+- **75-settings-snapshots** (dark/light): SnapShots settings.
+- **80-theme-t3-chat-appearance** (dark/light): Theme "T3 Chat" selected in Appearance (pink/magenta accent).
+- **81-theme-t3-chat-thread** (dark/light): Thread view re-skinned with the T3 Chat theme: accent drives user bubble, send button, active tab.
+- **82-theme-grove-appearance** (dark/light): Theme "Grove" selected.
+- **83-theme-grove-thread** (dark/light): Thread view in Grove: green-tinted surfaces, green user bubbles, gold send button.
+- **84-theme-ocean-appearance** (dark/light): Theme "Ocean" selected.
+- **85-theme-ocean-thread** (dark/light): Thread view in Ocean (blue/teal).
+- **86-theme-ember-appearance** (dark/light): Theme "Ember" selected.
+- **87-theme-ember-thread** (dark/light): Thread view in Ember (orange/copper).
+- **88-theme-iris-appearance** (dark/light): Theme "Iris" selected.
+- **89-theme-iris-thread** (dark/light): Thread view in Iris (violet).
+- **90-right-panel-terminal-tab** (dark/light): Right panel terminal tab, same as 31b with a clean run.
+- **91-terminal-drawer-bottom** (dark/light): Bottom terminal drawer (toggle in header/panel strip): spans the chat column under the composer (~380px tall here), right panel still open.
+- **92-right-panel-maximized** (dark/light): Right panel maximized: the Terminal tab fills the entire area right of the 256px sidebar; chat column hidden.
+- **95-hover-footer-tooltip** (dark/light): Tooltip on a footer icon button (Pull Requests) - small dark pill above the icon.
+- **96-composer-focused** (dark/light): Composer focused in a live thread: caret in the placeholder "Ask anything, @tag files/folders, $use skills, or / for commands".
+- **97-narrow-1000-thread** (dark/light): 1000px window: sidebar stays 256px, right panel shrinks to ~383px, composer ~318px wide; header title truncates with a "..." overflow menu replacing the action buttons; composer toolbar collapses effort/mode chips into a "..." button.
+- **98-narrow-1000-settings** (dark/light): Settings at 1000px: nav stays, content column narrows.
+- **99-narrow-760-thread** (dark/light): 760px window: sidebar auto-collapses away, chat column keeps only ~300px with the right panel overlapping at right; header action buttons collapse to icon-only; composer toolbar shows chips only.
