@@ -13,7 +13,7 @@ const SPEC_METHODS = [
   'window.register', 'window.saveLayout', 'window.list', 'profile.list', 'host.ping', 'host.version',
 ];
 const ADDED_METHODS = ['session.messages', 'window.unregister', 'files.reveal', 'session.commands', 'session.models', 'session.diff',
-  'session.quickStart', 'project.rename', 'settings.get', 'settings.set'];
+  'session.quickStart', 'project.rename', 'settings.get', 'settings.set', 'session.setPinned'];
 const SPEC_EVENTS = ['session.event', 'terminal.data', 'attention.changed', 'project.changed', 'files.changed'];
 
 describe('rpc contract', () => {

@@ -2,6 +2,7 @@ import { Plus, SquareTerminal, X } from 'lucide-react';
 import { type ComponentProps, useState } from 'react';
 import { RENDERER } from '#config';
 import { cn } from '../lib/cn';
+import { basename } from '../lib/fileUrl';
 import { useActions, useIdx } from '../store/context';
 import { EMPTY_TERMINALS, type TerminalTab } from '../store/store';
 import { TerminalView } from '../terminal';
@@ -9,7 +10,16 @@ import { Button, EmptyState, IconButton } from '../ui';
 
 type OpenSpec = ComponentProps<typeof TerminalView>['open'];
 
-const tabLabel = (t: TerminalTab, i: number) => (t.launch?.type === 'claude-handoff' ? `Session ${i + 1}` : `Shell ${i + 1}`);
+/** "proj-greet" (the cwd folder) for a shell, "Claude" for a session handoff; repeats get " 2", " 3"… */
+export function terminalLabels(tabs: readonly TerminalTab[], cwd: string): string[] {
+  const seen = new Map<string, number>();
+  return tabs.map((t) => {
+    const name = t.launch?.type === 'claude-handoff' ? 'Claude' : basename(cwd) || 'Shell';
+    const n = (seen.get(name) ?? 0) + 1;
+    seen.set(name, n);
+    return n === 1 ? name : `${name} ${n}`;
+  });
+}
 
 /**
  * Thin tabs wrapper over subsystem E's `TerminalView` (E owns xterm, fitting and PTY size).
@@ -21,6 +31,7 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
   const actions = useActions();
   const [active, setActive] = useState<string | null>(null);
   const current = tabs.some((t) => t.id === active) ? active : tabs.at(-1)?.id ?? null;
+  const labels = terminalLabels(tabs, cwd);
 
   if (tabs.length === 0 || !current) {
     return (
@@ -33,8 +44,8 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
       <div role="tablist" aria-label="Terminals" className="flex items-center gap-1 overflow-x-auto px-2 py-1">
         {tabs.map((t, i) => (
           <div key={t.id} className={cn('flex h-control-xs shrink-0 items-center rounded-md text-xs', t.id === current ? 'bg-hover text-foreground' : 'text-muted-foreground')}>
-            <button type="button" role="tab" aria-selected={t.id === current} onClick={() => setActive(t.id)} className="h-full px-2">{tabLabel(t, i)}</button>
-            <IconButton label={`Close ${tabLabel(t, i)}`} size="xs" variant="ghost-muted" onClick={() => actions.closeTerminal(projectId, t.id)}><X /></IconButton>
+            <button type="button" role="tab" aria-selected={t.id === current} onClick={() => setActive(t.id)} className="h-full px-2">{labels[i]}</button>
+            <IconButton label={`Close ${labels[i]}`} size="xs" variant="ghost-muted" onClick={() => actions.closeTerminal(projectId, t.id)}><X /></IconButton>
           </div>
         ))}
         <IconButton label="New terminal tab" size="xs" variant="ghost-muted" onClick={() => void actions.openTerminal()}><Plus /></IconButton>

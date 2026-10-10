@@ -36,7 +36,7 @@ it('lists attention across projects, urgent first, and jumps on click', async ()
       ],
     },
   });
-  const rows = screen.getAllByRole('button');
+  const rows = screen.getAllByRole('button').filter((b) => !b.getAttribute('aria-label')?.startsWith('Dismiss'));
   expect(rows).toHaveLength(1);
   expect(rows[0]).toHaveTextContent('Run pnpm deploy?');
   expect(rows[0]).toHaveTextContent('site');
@@ -60,4 +60,26 @@ it('holds only permission / question / error: a finished session is not waiting 
   expect(screen.queryByRole('region', { name: 'Waiting on you' })).toBeNull();
   expect(screen.queryByText('Shipped it')).toBeNull();
   expect(screen.queryByRole('button')).toBeNull();
+});
+
+it('each item has a hover × that dismisses it (attention.dismiss) without opening the session', async () => {
+  const now = Date.now();
+  const { user, store, client } = renderWithIdx(<NeedsYouRail />, {
+    state: {
+      activeProjectId: 'p1',
+      projects: { p1: makeProject({ id: 'p1', name: 'idx' }) },
+      sessions: { s1: makeSession({ id: 's1', projectId: 'p1', title: 'Ask me' }), s2: makeSession({ id: 's2', projectId: 'p1', title: 'Other' }) },
+      attention: [
+        makeAttention({ sessionId: 's1', projectId: 'p1', kind: 'question', since: now }),
+        makeAttention({ sessionId: 's2', projectId: 'p1', kind: 'error', since: now }),
+      ],
+    },
+  });
+  const x = screen.getByRole('button', { name: 'Dismiss Ask me' });
+  expect(x).toHaveClass('opacity-0');
+  await user.click(x);
+  expect(client.calls).toEqual([{ method: 'attention.dismiss', params: { sessionId: 's1' } }]);
+  expect(store.getState().attention.map((a) => a.sessionId)).toEqual(['s2']);
+  expect(store.getState().activeSessionByProject.p1).toBeUndefined();
+  expect(screen.queryByText('Ask me')).toBeNull();
 });

@@ -1,5 +1,7 @@
-import { screen } from '@testing-library/react';
-import { expect, it } from 'vitest';
+import { act, screen } from '@testing-library/react';
+import { expect, it, vi } from 'vitest';
+import { useShortcuts } from '../keys/shortcuts';
+import { getPreloadMock as pm } from '../test/preloadMock';
 import { makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { CommandPalette } from './CommandPalette';
@@ -39,4 +41,58 @@ it('shows an empty state', async () => {
   expect(screen.getByText('No matches')).toBeInTheDocument();
   await user.keyboard('{Escape}');
   expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+const search = async (user: ReturnType<typeof renderWithIdx>['user'], q: string) => {
+  await user.type(screen.getByRole('textbox', { name: 'Search projects, sessions and commands' }), q);
+  return screen.getAllByRole('option')[0]!;
+};
+
+it('Toggle sidebar / Toggle right panel run the same actions as ⌘B / ⌘J and show those keys', async () => {
+  const { user, store } = renderWithIdx(<CommandPalette />, { state });
+  const opt = await search(user, 'toggle sidebar');
+  expect(opt).toHaveTextContent('⌘B');
+  await user.keyboard('{Enter}');
+  expect(store.getState().sidebarOpen).toBe(false);
+  act(() => store.setState({ paletteOpen: true }));
+  const panel = await search(user, 'toggle right panel');
+  expect(panel).toHaveTextContent('⌘J');
+});
+it('Stop shows only while the active session runs a turn, with ⌘. as its hint', async () => {
+  const working = { ...state, activeSessionByProject: { p1: 's9' }, sessions: { s9: makeSession({ id: 's9', projectId: 'p1', status: 'working' }) } };
+  const { user, client } = renderWithIdx(<CommandPalette />, { state: working });
+  const opt = await search(user, 'stop the running');
+  expect(opt).toHaveTextContent('⌘.');
+  await user.keyboard('{Enter}');
+  expect(client.calls.some((c) => c.method === 'session.interrupt')).toBe(true);
+});
+it('Attach latest screenshot runs the composer’s ⌘⇧V handler', async () => {
+  const handler = vi.fn();
+  function Composerish() { useShortcuts({ 'composer.pasteScreenshot': handler }); return null; }
+  const { user } = renderWithIdx(<><Composerish /><CommandPalette /></>, { state });
+  const opt = await search(user, 'latest screenshot');
+  expect(opt).toHaveTextContent('⌘⇧V');
+  await user.keyboard('{Enter}');
+  expect(handler).toHaveBeenCalledOnce();
+});
+it('Reveal in Finder, Promote sandbox and New window', async () => {
+  const sandbox = { ...state, projects: { ...state.projects, p1: makeProject({ id: 'p1', name: 'idx', kind: 'sandbox', path: '/tmp/sb' }) } };
+  const { user, store } = renderWithIdx(<CommandPalette />, { state: sandbox });
+  await search(user, 'reveal project');
+  await user.keyboard('{Enter}');
+  expect(pm().revealInFinder).toHaveBeenCalledWith('/tmp/sb');
+  act(() => store.setState({ paletteOpen: true }));
+  await search(user, 'promote sandbox');
+  await user.keyboard('{Enter}');
+  expect(pm().pickFolder).toHaveBeenCalled();
+  act(() => store.setState({ paletteOpen: true }));
+  const win = await search(user, 'new window');
+  expect(win).toHaveTextContent('⌘⇧N');
+  await user.keyboard('{Enter}');
+  expect(pm().newWindow).toHaveBeenCalledOnce();
+});
+it('Promote is not offered for a regular project', async () => {
+  const { user } = renderWithIdx(<CommandPalette />, { state: { ...state, projects: { p1: makeProject({ id: 'p1', kind: 'repo' }) } } });
+  await user.type(screen.getByRole('textbox', { name: 'Search projects, sessions and commands' }), 'promote sandbox');
+  expect(screen.queryByText('Promote sandbox to a folder…')).toBeNull();
 });

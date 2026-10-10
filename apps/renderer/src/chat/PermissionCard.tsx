@@ -1,3 +1,4 @@
+import { shortcutInfo } from '#config';
 import { ShieldAlert } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import type { Permission, PermissionDecision } from '../host/rpc';
@@ -6,7 +7,10 @@ import { useActions } from '../store/context';
 import { Button, Kbd } from '../ui';
 import { toolSummary } from './tools';
 
-const KEY: Record<string, PermissionDecision> = { '1': 'allow', '2': 'always', '3': 'deny' };
+/** Keys come from the shortcut table (Settings ▸ Shortcuts lists the same ones). */
+const keyOf = (id: 'permission.allow' | 'permission.always' | 'permission.deny'): string => shortcutInfo(id).keys[0] ?? '';
+const KEYS = { allow: keyOf('permission.allow'), always: keyOf('permission.always'), deny: keyOf('permission.deny') } as const;
+const KEY: Record<string, PermissionDecision> = { [KEYS.allow]: 'allow', [KEYS.always]: 'always', [KEYS.deny]: 'deny' };
 
 export function PermissionCard({ permission, active }: { permission: Permission; active: boolean }) {
   const actions = useActions();
@@ -44,11 +48,11 @@ export function PermissionCard({ permission, active }: { permission: Permission;
         {toolSummary(permission.tool, permission.input)}
       </div>
       <div className="mt-3 flex flex-wrap gap-2">
-        <Button ref={allowRef} size="sm" onClick={() => answer('allow')}>Allow once <Kbd keys="1" tone="on-primary" /></Button>
+        <Button ref={allowRef} size="sm" onClick={() => answer('allow')}>Allow once <Kbd keys={KEYS.allow} tone="on-primary" /></Button>
         {permission.allowAlways === false ? null : (
-          <Button size="sm" variant="outline" onClick={() => answer('always')}>Always allow <Kbd keys="2" /></Button>
+          <Button size="sm" variant="outline" onClick={() => answer('always')}>Always allow <Kbd keys={KEYS.always} /></Button>
         )}
-        <Button size="sm" variant="ghost" onClick={() => answer('deny')}>Deny <Kbd keys="3" /></Button>
+        <Button size="sm" variant="ghost" onClick={() => answer('deny')}>Deny <Kbd keys={KEYS.deny} /></Button>
       </div>
     </section>
   );

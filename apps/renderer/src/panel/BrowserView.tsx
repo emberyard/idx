@@ -38,10 +38,15 @@ export function BrowserView({ projectId }: { projectId: string }) {
         <Input aria-label="Address" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="localhost:3000" />
         <IconButton label="Open in default browser" size="sm" variant="ghost-muted" disabled={!active} onClick={() => active && void preload().openExternal(active.url)}><ExternalLink /></IconButton>
       </form>
-      {state.tabs.length === 0 ? (
-        <EmptyState icon={Globe} title="No page open" description="Type an address above. Each project keeps its own cookies and logins." />
-      ) : null}
-      <NativeViewHost projectId={projectId} />
+      {/* The native view's box always fills the rest of the panel; with no page the empty state sits centred on it. */}
+      <div data-testid="browser-body" className="relative flex min-h-0 flex-1 flex-col">
+        <NativeViewHost projectId={projectId} />
+        {state.tabs.length === 0 ? (
+          <div className="absolute inset-0 flex items-center justify-center">
+            <EmptyState icon={Globe} title="No page open" description="Type an address above. Each project keeps its own cookies and logins." />
+          </div>
+        ) : null}
+      </div>
     </div>
   );
 }

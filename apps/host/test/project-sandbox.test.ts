@@ -9,6 +9,16 @@ let env: TestEnv;
 afterEach(() => env.cleanup());
 
 describe('sandboxes', () => {
+  it('archiving a sandbox only hides it: the folder stays on disk and open() brings it back', async () => {
+    env = makeTestEnv();
+    const projects = new ProjectService(env.deps);
+    const p = await projects.createSandbox({ name: 'keep me' });
+    expect(projects.archive(p.id).archived).toBe(true);
+    expect(existsSync(join(p.path, '.git'))).toBe(true);
+    expect(projects.list().some((x) => x.id === p.id)).toBe(false);
+    expect(projects.open(p.id).archived).toBe(false);
+  });
+
   it('creates a git-initialised sandbox under the sandbox root', async () => {
     env = makeTestEnv();
     const projects = new ProjectService(env.deps);

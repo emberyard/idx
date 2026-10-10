@@ -1,0 +1,21 @@
+import { describe, expect, it } from 'vitest';
+import config from '../../electron-builder.ts';
+import { resolveHostCommand } from './paths';
+
+describe('packaging: no asar archive', () => {
+  // node-pty rewrites its spawn-helper path 'app.asar' → 'app.asar.unpacked'. Loaded from an already
+  // unpacked tree that became 'app.asar.unpacked.unpacked/…' and every PTY failed (posix_spawnp failed).
+  it('electron-builder ships a plain app dir (asar: false), so no path ever contains app.asar', () => {
+    expect(config.asar).toBe(false);
+    expect(config.asarUnpack).toBeUndefined();
+  });
+
+  it('the packaged host entry resolves inside Resources/app', () => {
+    expect(resolveHostCommand({
+      execPath: '/Applications/IDX.app/Contents/MacOS/IDX',
+      appPath: '/Applications/IDX.app/Contents/Resources/app',
+      dataDir: '/data',
+      env: {},
+    }).args).toEqual(['/Applications/IDX.app/Contents/Resources/app/node_modules/@idx/host/dist/main.js']);
+  });
+});

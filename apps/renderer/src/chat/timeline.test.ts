@@ -35,3 +35,16 @@ it('marks a live turn and its trailing text as streaming', () => {
   const t = items[2]!;
   expect(t.kind === 'text' && t.streaming).toBe(true);
 });
+
+it('marks the last prose of a finished turn as its answer (markdown + the prompt it answers)', () => {
+  const items = buildTimeline([
+    makeMessage({ id: 'u1', role: 'user', parts: [textPart('go')], ts: 1 }),
+    makeMessage({ id: 'a1', role: 'assistant', parts: [textPart('First.'), textPart('Second.')], ts: 2 }),
+    makeMessage({ id: 'u2', role: 'user', parts: [textPart('again')], ts: 3 }),
+    makeMessage({ id: 'a2', role: 'assistant', parts: [textPart('Partial')], ts: 4 }),
+  ], true);
+  const texts = items.filter((i) => i.kind === 'text');
+  expect(texts.map((t) => (t.kind === 'text' ? t.answer ?? null : null))).toEqual([
+    null, { markdown: 'First.\n\nSecond.', promptId: 'u1' }, null,
+  ]);
+});

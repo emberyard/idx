@@ -47,6 +47,15 @@ describe('SessionService core', () => {
     expect(env.sessions.list({ includeArchived: true })).toHaveLength(1);
   });
 
+  it('pins and unpins (persisted, emitted as a session event); 404s unknown sessions', async () => {
+    env = makeSessionEnv();
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    expect(env.sessions.setPinned(s.id, true).pinned).toBe(true);
+    expect(env.sessions.list().find((x) => x.id === s.id)?.pinned).toBe(true);
+    expect(env.sessions.setPinned(s.id, false).pinned).toBe(false);
+    expect(() => env.sessions.setPinned('nope', true)).toThrow();
+  });
+
   it('returns history and pending permissions; 404s unknown sessions', async () => {
     env = makeSessionEnv();
     const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });

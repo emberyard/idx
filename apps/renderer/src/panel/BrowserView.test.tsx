@@ -37,3 +37,12 @@ describe('BrowserView', () => {
     expect(pm().openExternal).toHaveBeenCalledWith('http://localhost:3000');
   });
 });
+
+it('with no page, the empty state is centred over a full-height body (no lighter block stopping partway)', () => {
+  render(<BrowserView projectId="p1" />);
+  const body = screen.getByTestId('browser-body');
+  expect(body).toHaveClass('flex-1');
+  expect(body).toContainElement(screen.getByTestId('native-view-host'));
+  expect(body).toContainElement(screen.getByText('No page open'));
+  expect(screen.getByText('No page open').closest('.absolute')).toHaveClass('inset-0');
+});

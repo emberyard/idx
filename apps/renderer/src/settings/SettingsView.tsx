@@ -1,6 +1,5 @@
-import { LAYOUT, PERMISSION_MODES, PRODUCT_NAME, SANDBOX_CLEANUP_MAX_DAYS, permissionModeInfo } from '#config';
+import { LAYOUT, PERMISSION_MODES, PRODUCT_NAME, SANDBOX_CLEANUP_MAX_DAYS, SHORTCUTS, SHORTCUT_SCOPE_LABELS, type ShortcutScope, permissionModeInfo } from '#config';
 import { BypassConfirm } from '../composer/BypassConfirm';
-import { SHORTCUTS } from '../keys/shortcuts';
 import { ChevronDown, Monitor, Moon, Sun, UserRound } from 'lucide-react';
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
 import { useNarrowerThan } from '../lib/useElementWidth';
@@ -17,11 +16,12 @@ import { AsyncBoundary, Badge, Button, DropdownMenu, EmptyState, Input, Kbd, Ske
 const StackContext = createContext(false);
 
 /** Two columns (label · control) on a roomy page; one column (control under its label) on a narrow one. */
-function Row({ label, description, children }: { label: string; description?: string | undefined; children: ReactNode }) {
+function Row({ label, description, compact = false, children }: { label: string; description?: string | undefined; compact?: boolean; children: ReactNode }) {
   const stack = useContext(StackContext);
   return (
     <div data-row-layout={stack ? 'stack' : 'split'}
-      className={cn('flex min-h-session-card gap-4 border-b border-border px-4 py-3 last:border-b-0', stack ? 'flex-col items-start gap-2' : 'items-center')}>
+      className={cn('flex gap-4 border-b border-border px-4 last:border-b-0', compact ? 'min-h-row-slim py-1.5' : 'min-h-session-card py-3',
+        stack ? 'flex-col items-start gap-2' : 'items-center')}>
       <div className={cn('min-w-0', stack ? 'w-full' : 'flex-1')}>
         <p className="text-sm font-medium">{label}</p>
         {description ? <p className="text-xs text-muted-foreground">{description}</p> : null}
@@ -81,7 +81,7 @@ function DefaultMode() {
         }))}
         trigger={(p) => (
           <Button {...p} variant="outline" size="sm" aria-label={`Default permission mode: ${current.label}`}
-            className={cn(current.dangerous && '!text-error-foreground')}>{current.label}<ChevronDown /></Button>
+            className={cn(current.dangerous && 'text-error-foreground [&_svg]:text-error-foreground')}>{current.label}<ChevronDown /></Button>
         )} />
       <BypassConfirm open={confirming} scope="by default" onCancel={() => setConfirming(false)}
         onConfirm={() => { setConfirming(false); prefs.update({ defaultMode: 'bypass' }); }} />
@@ -97,6 +97,10 @@ function General() {
       <Row label="Chat width" description="How wide the transcript can grow.">
         <Tabs label="Chat width" value={prefs.chatWidth} onValueChange={(v) => prefs.update({ chatWidth: v })}
           items={[{ value: 'normal', label: 'Normal' }, { value: 'wide', label: 'Wide' }, { value: 'full', label: 'Full' }]} />
+      </Row>
+      <Row label="Session header" description="The row above the transcript with the title, model, mode and session menu.">
+        <Tabs label="Session header" value={prefs.sessionHeader ? 'show' : 'hide'} onValueChange={(v) => prefs.update({ sessionHeader: v === 'show' })}
+          items={[{ value: 'show', label: 'Show' }, { value: 'hide', label: 'Hide' }]} />
       </Row>
       <SandboxCleanup />
     </Card>
@@ -154,11 +158,26 @@ function Profiles() {
   );
 }
 
+/** Every key in the app, from the one table in config.ts (the menu and the key handlers read the same rows). */
 function Shortcuts() {
+  const scopes = Object.keys(SHORTCUT_SCOPE_LABELS) as ShortcutScope[];
   return (
-    <Card>
-      {SHORTCUTS.map((s) => <Row key={s.id} label={s.label}><Kbd keys={s.keys} /></Row>)}
-    </Card>
+    <div className="flex flex-col gap-6">
+      {scopes.map((scope) => (
+        <section key={scope} className="flex flex-col gap-2">
+          <h2 className="text-sm font-medium text-muted-foreground">{SHORTCUT_SCOPE_LABELS[scope]}</h2>
+          <Card>
+            {SHORTCUTS.filter((s) => s.scope === scope).map((s) => (
+              <Row key={s.id} label={s.label} compact>
+                <div role="group" aria-label={s.label} className="flex shrink-0 items-center gap-1">
+                  {s.keys.map((k) => <Kbd key={k} keys={k} />)}
+                </div>
+              </Row>
+            ))}
+          </Card>
+        </section>
+      ))}
+    </div>
   );
 }
 

@@ -113,3 +113,97 @@ it('overflow: tabs ellipsize (no shrink-0), the strip scrolls with a hidden scro
     Element.prototype.scrollIntoView = orig;
   }
 });
+const menuFor = async (name: RegExp) => {
+  fireEvent.contextMenu(screen.getByRole('tab', { name }));
+  return screen.findByRole('menu', { name: 'Project tab' });
+};
+it('right-click → Rename… edits the name in place; Enter saves through project.rename', async () => {
+  const { user, client, store } = renderWithIdx(<ProjectStrip />, { state });
+  await menuFor(/sandbox-7/);
+  await user.click(screen.getByRole('menuitem', { name: 'Rename…' }));
+  const box = screen.getByRole('textbox', { name: 'Rename project' });
+  expect(box).toHaveValue('sandbox-7');
+  await user.keyboard('Landing page{Enter}');
+  expect(client.calls).toContainEqual({ method: 'project.rename', params: { projectId: 'p2', name: 'Landing page' } });
+  expect(store.getState().projects.p2?.name).toBe('Landing page');
+  expect(screen.getByRole('tab', { name: /Landing page/ })).toHaveFocus();
+});
+it('Esc while renaming keeps the old name and sends nothing', async () => {
+  const { user, client } = renderWithIdx(<ProjectStrip />, { state });
+  await menuFor(/idx/);
+  await user.keyboard('{Enter}'); // first item is Rename…
+  await user.keyboard('zzz{Escape}');
+  expect(screen.getByRole('tab', { name: /idx/ })).toBeInTheDocument();
+  expect(client.calls.some((c) => c.method === 'project.rename')).toBe(false);
+});
+
+it('Archive hides the tab (folder untouched), switches away from it, and Undo brings it back', async () => {
+  const { useToasts } = await import('../ui/Toast');
+  const { user, client, store } = renderWithIdx(<ProjectStrip />, { state });
+  await menuFor(/^idx/);
+  await user.click(screen.getByRole('menuitem', { name: /^Archive/ }));
+  expect(client.calls).toContainEqual({ method: 'project.archive', params: { projectId: 'p1' } });
+  expect(screen.queryByRole('tab', { name: /^idx/ })).toBeNull();
+  expect(store.getState().activeProjectId).toBe('p2');
+  const t = useToasts.getState().items.at(-1);
+  expect(t?.title).toBe('Archived idx');
+  expect(t?.action?.label).toBe('Undo');
+  t?.action?.onClick();
+  await screen.findByRole('tab', { name: /^idx/ });
+  expect(client.calls).toContainEqual({ method: 'project.open', params: { projectId: 'p1' } });
+  expect(store.getState().activeProjectId).toBe('p1');
+});
+
+it('tab menu: Reveal in Finder, Open in editor and Open terminal here act on that project', async () => {
+  const withPath = { ...state, projects: { ...state.projects, p2: makeProject({ id: 'p2', name: 'sandbox-7', path: '/sb/seven' }) } };
+  const { user, store } = renderWithIdx(<ProjectStrip />, { state: withPath });
+  await menuFor(/sandbox-7/);
+  await user.click(screen.getByRole('menuitem', { name: 'Reveal in Finder' }));
+  expect(pm().revealInFinder).toHaveBeenCalledWith('/sb/seven');
+  await menuFor(/sandbox-7/);
+  await user.click(screen.getByRole('menuitem', { name: 'Open in editor' }));
+  expect(pm().openInEditor).toHaveBeenCalledWith('/sb/seven', 'cursor');
+  await menuFor(/sandbox-7/);
+  await user.click(screen.getByRole('menuitem', { name: 'Open terminal here' }));
+  expect(store.getState().activeProjectId).toBe('p2');
+  expect(store.getState().terminals.p2).toHaveLength(1);
+  expect(store.getState().rightPanel).toEqual({ open: true, tab: 'terminal' });
+});
+it('Promote to folder… is offered for sandboxes only', async () => {
+  const { user } = renderWithIdx(<ProjectStrip />, { state: mixed });
+  await menuFor(/^idx/);
+  expect(screen.queryByRole('menuitem', { name: /Promote/ })).toBeNull();
+  await user.keyboard('{Escape}');
+  await menuFor(/chat-one/);
+  await user.click(screen.getByRole('menuitem', { name: 'Promote to folder…' }));
+  expect(pm().pickFolder).toHaveBeenCalled();
+});
+
+it('Move to … names other windows after their projects, not "Window 2"', async () => {
+  const st = { ...state, projects: { ...state.projects, p3: makeProject({ id: 'p3', name: 'site' }), p4: makeProject({ id: 'p4', name: 'notes' }) } };
+  const win = (id: string, projectIds: string[]) => ({ id, bounds: { x: 0, y: 0, width: 1, height: 1 }, projectIds, activeProjectId: null, layout: { sidebarOpen: true, rightPanel: { open: false, tab: 'files' as const } } });
+  const { user, client } = renderWithIdx(<ProjectStrip />, { state: st });
+  client.handlers['window.list'] = () => [win('w1', ['p1', 'p2']), win('w2', ['p3', 'p4']), win('w3', [])];
+  await menuFor(/sandbox-7/);
+  await user.click(await screen.findByRole('menuitem', { name: 'Move to site, notes' }));
+  expect(pm().moveProject).toHaveBeenCalledWith('p2', { kind: 'window', windowId: 'w2', index: Number.MAX_SAFE_INTEGER });
+  await menuFor(/sandbox-7/);
+  expect(await screen.findByRole('menuitem', { name: 'Move to Window 3' })).toBeInTheDocument();
+});
+
+it('the tab menu is keyboard-operable: Shift+F10 / the Menu key open it, arrows + Enter pick, Esc returns to the tab', async () => {
+  const withPath = { ...state, projects: { ...state.projects, p2: makeProject({ id: 'p2', name: 'sandbox-7', path: '/sb/seven' }) } };
+  const { user } = renderWithIdx(<ProjectStrip />, { state: withPath });
+  const tab = screen.getByRole('tab', { name: /sandbox-7/ });
+  tab.focus();
+  await user.keyboard('{Shift>}{F10}{/Shift}');
+  const menu = await screen.findByRole('menu', { name: 'Project tab' });
+  expect(menu).toHaveFocus();
+  await user.keyboard('{Escape}');
+  expect(screen.queryByRole('menu')).toBeNull();
+  expect(tab).toHaveFocus();
+  fireEvent.keyDown(tab, { key: 'ContextMenu' });
+  await screen.findByRole('menu', { name: 'Project tab' });
+  await user.keyboard('{ArrowDown}{Enter}'); // Reveal in Finder
+  expect(pm().revealInFinder).toHaveBeenCalledWith('/sb/seven');
+});
