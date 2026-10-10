@@ -37,10 +37,27 @@ export function matchProjectDigit(e: KeyLike): number | null {
   return /^[1-9]$/.test(e.key) ? Number(e.key) - 1 : null;
 }
 
-export function useShortcuts(handlers: Partial<Record<ShortcutId, (index?: number) => void>>): void {
+type Handlers = Partial<Record<ShortcutId, (index?: number) => void>>;
+/** Mounted `useShortcuts` handler sets, newest last, so ⌘K can run a key's handler without a key press. */
+const mounted: { current: Handlers }[] = [];
+
+/**
+ * Runs the handler bound to `id` by the most recently mounted `useShortcuts` (e.g. the composer's
+ * ⌘⇧V, whose attachments live in the composer). Returns false when nothing handles it.
+ */
+export function runShortcut(id: ShortcutId, index?: number): boolean {
+  for (let i = mounted.length - 1; i >= 0; i--) {
+    const fn = mounted[i]?.current[id];
+    if (fn) { fn(index); return true; }
+  }
+  return false;
+}
+
+export function useShortcuts(handlers: Handlers): void {
   const ref = useRef(handlers);
   ref.current = handlers;
   useEffect(() => {
+    mounted.push(ref);
     const onKey = (e: KeyboardEvent) => {
       const h = ref.current;
       const digit = matchProjectDigit(e);
@@ -67,6 +84,8 @@ export function useShortcuts(handlers: Partial<Record<ShortcutId, (index?: numbe
     return () => {
       window.removeEventListener('keydown', onKey, true);
       offMenu();
+      const at = mounted.indexOf(ref);
+      if (at >= 0) mounted.splice(at, 1);
     };
   }, []);
 }
