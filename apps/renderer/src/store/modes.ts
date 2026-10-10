@@ -1,16 +1,16 @@
 import type { PermissionMode } from '../host/rpc';
 import { usePrefs } from '../theme/prefs';
 
-/** Permission mode for a new session in a project: the last one chosen there, else the Settings default. */
+/** Permission mode for a new session in a project: the last one chosen there, else the last one used anywhere, else the Settings default. */
 export function modeForProject(projectId: string | null): PermissionMode {
   const prefs = usePrefs.getState();
-  return (projectId ? prefs.modeByProject[projectId] : undefined) ?? prefs.defaultMode;
+  return (projectId ? prefs.modeByProject[projectId] : undefined) ?? prefs.lastMode ?? prefs.defaultMode;
 }
 
-export function rememberMode(projectId: string, mode: PermissionMode): void {
+export function rememberMode(projectId: string | null, mode: PermissionMode): void {
   const prefs = usePrefs.getState();
-  if (prefs.modeByProject[projectId] === mode) return;
-  prefs.update({ modeByProject: { ...prefs.modeByProject, [projectId]: mode } });
+  if ((!projectId || prefs.modeByProject[projectId] === mode) && prefs.lastMode === mode) return;
+  prefs.update({ ...(projectId ? { modeByProject: { ...prefs.modeByProject, [projectId]: mode } } : {}), lastMode: mode });
 }
 
 /** Bypass asks once per project; after that the picker switches straight away. */

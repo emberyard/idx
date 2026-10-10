@@ -1,12 +1,26 @@
-import { screen } from '@testing-library/react';
+import { act, screen } from '@testing-library/react';
 import { expect, it } from 'vitest';
 import { makeAttention, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { NeedsYouRail } from './NeedsYouRail';
 
-it('shows a quiet empty state', () => {
-  renderWithIdx(<NeedsYouRail />);
-  expect(screen.getByRole('region', { name: 'Waiting on you' })).toHaveTextContent('Nothing is waiting on you');
+it('renders nothing at all when nothing waits on you: no header, no empty line', () => {
+  const { container } = renderWithIdx(<NeedsYouRail />);
+  expect(container).toBeEmptyDOMElement();
+  expect(screen.queryByText(/waiting on you/i)).toBeNull();
+});
+
+it('appears with the token motion when the first item arrives, and goes again when it clears', () => {
+  const { store, container } = renderWithIdx(<NeedsYouRail />, {
+    state: { projects: { p1: makeProject({ id: 'p1', name: 'idx' }) }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', title: 'Ask me' }) } },
+  });
+  expect(container).toBeEmptyDOMElement();
+  act(() => store.setState({ attention: [makeAttention({ sessionId: 's1', projectId: 'p1', kind: 'question', since: Date.now() })] }));
+  const rail = screen.getByRole('region', { name: 'Waiting on you' });
+  expect(rail).toHaveClass('rail-in');
+  expect(rail).toHaveTextContent('Ask me');
+  act(() => store.setState({ attention: [] }));
+  expect(container).toBeEmptyDOMElement();
 });
 
 it('lists attention across projects, urgent first, and jumps on click', async () => {
@@ -43,8 +57,7 @@ it('holds only permission / question / error: a finished session is not waiting 
       attention: [makeAttention({ sessionId: 's1', projectId: 'p1', kind: 'done', since: now })],
     },
   });
-  const rail = screen.getByRole('region', { name: 'Waiting on you' });
-  expect(rail).toHaveTextContent('Nothing is waiting on you');
-  expect(rail).not.toHaveTextContent('Shipped it');
+  expect(screen.queryByRole('region', { name: 'Waiting on you' })).toBeNull();
+  expect(screen.queryByText('Shipped it')).toBeNull();
   expect(screen.queryByRole('button')).toBeNull();
 });

@@ -39,7 +39,7 @@ describe('profiles', () => {
     expect(JSON.parse(localStorage.getItem('idx.prefs') ?? '{}').profileByProject).toEqual({ p1: 'gemini' });
 
     await actions.openProject('p2');
-    expect(store.getState().draft.profileId).toBe('personal');
+    expect(store.getState().draft.profileId).toBe('gemini'); // no pick in p2 yet: the last one used anywhere
     actions.setDraftProfile('bedrock');
     await actions.newSession();
     expect(host.calls.find((c) => c.method === 'session.create')?.params).toMatchObject({ projectId: 'p2', profileId: 'bedrock' });

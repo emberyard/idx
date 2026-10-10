@@ -43,19 +43,7 @@ describe('Sidebar states', () => {
     expect(store.getState().activeSessionByProject.p1).toBe('a');
     expect(screen.getByRole('button', { name: /Fix login/ })).toHaveAttribute('aria-current', 'true');
   });
-  it('session rows show the permission mode word; bypass in danger colour', () => {
-    const now = Date.now();
-    const sessions = {
-      a: makeSession({ id: 'a', projectId: 'p1', title: 'Edits', status: 'working', lastEventAt: now, permissionMode: 'accept-edits' }),
-      b: makeSession({ id: 'b', projectId: 'p1', title: 'Yolo', status: 'working', lastEventAt: now, permissionMode: 'bypass' }),
-      c: makeSession({ id: 'c', projectId: 'p1', title: 'Legacy', status: 'working', lastEventAt: now }),
-    };
-    renderWithIdx(<Sidebar />, { state: { ...base, sessions, sessionsLoad: { p1: { status: 'ready', error: null } } } });
-    expect(screen.getByRole('button', { name: /Edits/ })).toHaveTextContent('accept edits · claude');
-    expect(screen.getByRole('button', { name: /Legacy/ })).toHaveTextContent('ask · claude');
-    expect(screen.getByText('bypass')).toHaveClass('text-error-foreground');
-  });
-  it('session rows name the model in use from the cached list, never a hardcoded id', () => {
+  it('session rows name the model only when it is not the default (from the cached list, never a hardcoded id)', () => {
     const now = Date.now();
     const sessions = {
       a: makeSession({ id: 'a', projectId: 'p1', title: 'Uses default', lastEventAt: now }),
@@ -67,13 +55,13 @@ describe('Sidebar states', () => {
       { value: 'fam-b', displayName: 'Fam B 4.6', resolvedModel: 'fam-b-4-6' },
     ];
     renderWithIdx(<Sidebar />, { state: { ...base, sessions, models, sessionsLoad: { p1: { status: 'ready', error: null } } } });
-    expect(screen.getByRole('button', { name: /Uses default/ })).toHaveTextContent('Fam A 5.5');
+    expect(screen.getByRole('button', { name: /Uses default/ })).not.toHaveTextContent('Fam A 5.5');
     expect(screen.getByRole('button', { name: /Picked one/ })).toHaveTextContent('Fam B 4.6');
   });
-  it('session rows say "Model: default" before any list was cached', () => {
+  it('before any list was cached a default session says nothing about its model', () => {
     const sessions = { a: makeSession({ id: 'a', projectId: 'p1', title: 'Fresh', lastEventAt: Date.now() }) };
     renderWithIdx(<Sidebar />, { state: { ...base, sessions, sessionsLoad: { p1: { status: 'ready', error: null } } } });
-    expect(screen.getByRole('button', { name: /Fresh/ })).toHaveTextContent('Model: default');
+    expect(screen.getByRole('button', { name: /Fresh/ })).not.toHaveTextContent('Model: default');
   });
   it('a finished session sits in Idle (or Settled) with a subtle "finished" marker, not under Needs you', async () => {
     const now = Date.now();
