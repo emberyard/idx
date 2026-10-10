@@ -44,8 +44,8 @@ export function Listbox({ id, label, options, activeId, onActiveChange, onSelect
               className="flex min-h-menu-item cursor-default items-center gap-2 rounded-sm px-2 py-1 text-sm aria-selected:bg-hover [&_svg]:size-icon [&_svg]:text-muted-foreground"
             >
               {o.icon}
-              <span className="min-w-0 flex-1 truncate">{o.label}</span>
-              {o.description ? <span className="truncate text-xs text-muted-foreground">{o.description}</span> : null}
+              <span className={o.description ? 'min-w-0 max-w-3/5 shrink-0 truncate' : 'min-w-0 flex-1 truncate'}>{o.label}</span>
+              {o.description ? <span className="min-w-0 flex-1 truncate text-right text-xs text-muted-foreground">{o.description}</span> : null}
               {o.keys ? <Kbd keys={o.keys} /> : null}
             </div>
           ))}

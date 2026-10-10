@@ -3,16 +3,17 @@
 Paths: `css` = `t3code/apps/web/src/index.css`, `ui/` = `apps/web/src/components/ui/`, `c/` = `apps/web/src/components/`. Tailwind palette values were checked against tailwindcss 4.2.1 `theme.css`. Hex values are converted from oklch.
 
 ## 0. IDX colour system (IDX-11, supersedes the colour values in §1)
-Source of truth: `packages/tokens/src/tokens.ts` (OKLCH). Rules are enforced by `packages/tokens/src/contrast.ts` (116 declared pairs, tested in both themes) and `apps/renderer/src/lib/tokenContrast.test.ts` (any `text-<role>/NN` in the renderer is measured on its surfaces).
+Source of truth: `packages/tokens/src/tokens.ts` (OKLCH). Rules are enforced by `packages/tokens/src/contrast.ts` (119 declared pairs, tested in both themes on 8-bit-quantised paint, unrounded; grained surfaces include the measured grain overlay) and `apps/renderer/src/lib/tokenContrast.test.ts` (any text at reduced opacity — `/NN`, `/[.3]`, `opacity-NN` — is measured: body ≥4.5, 2xs/kbd captions ≥3).
 
 - **Temperature.** Warm neutrals, hue 85 at chroma ≈ .005–.012 (charcoal and paper, never blue-black). Dark is primary.
-- **Dark ladder (L).** well .19 < sidebar .205 < background .245 < card .28 < popover .305 < message .33. Hover, muted, secondary, border and input are warm white at 5–16% alpha so they lift any surface they sit on.
+- **Dark ladder (L).** well .18 < sidebar .19 < background .245 < card .28 < popover .305 < message .33. Hover, muted, secondary, border and input are warm white at 5–16% alpha so they lift any surface they sit on.
 - **Light.** Ivory background `oklch(.972 .007 85)` (deep enough that white cards step ≥1.08:1), sidebar .946, message .935, white card/popover, hover = warm ink at 6.5% alpha. Code wells stay dark (`.245`).
 - **Accent.** Indigo 277, toned to chroma .16 (dark L .57, light .50 c .17); `primary-hover` darkens. White on accent ≥4.66:1. Ring dark `oklch(.70 .14 277)`, focus rings at full ring colour; the composer shows focus as an accent hairline.
 - **Status hues are separated.** permission/question amber (h 58–68), error rose (h 18), working teal (h 205–215, clear of the accent), done neutral green (h 152, c ≈ .1), idle muted grey (`status-idle`). No gold anywhere: hue 80–100 is only allowed below chroma .03 (tested).
 - **Permission card.** `warning-surface` 9–10% amber over the window + `warning-border` (32–55%); title in `warning-foreground`.
 - **Text tiers.** foreground → muted-foreground (≥4.5:1 on every surface incl. a highlighted menu row) → `subtle-foreground` / `sidebar-subtle-foreground` (labels, placeholders, group headers, ignored files; ≥3:1).
 - **Code, diff, terminal.** One palette for both wells: syntax ≥6:1 (comment ≥5.6), diff rows at 15% tints (≥1.23:1 off the well, text ≥9.6:1), `well-raised` for empty split cells. Terminal ANSI 16 from `--idx-ansi-*` (hex), all ≥4.5:1 except brightBlack (≥4.1).
+- **Glass.** Floating surfaces are opaque in light (`glass-opacity` 100%) and 90% in dark, so a code well under the palette or composer leaves no seam (<1.05:1, tested).
 - **Elevation.** Warm, short shadows (Proposal A); the dialog backdrop dims (`n(.13)` at 55% dark, warm ink 16% light) so the palette lifts ≥1.39:1.
 - **Minimums.** Body text 4.5, secondary/large 3, UI glyphs + focus 3, adjacent layers 1.08, borders 1.2.
 

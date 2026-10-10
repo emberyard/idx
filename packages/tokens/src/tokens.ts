@@ -75,8 +75,8 @@ export const colors: Record<ThemeName, Record<ColorRole, string>> = {
     'sidebar-border': n(0.87, 0.012), 'sidebar-row-hover': n(0.3, 0.02, 0.06), 'sidebar-row-active': n(1, 0),
     'sidebar-row-selected': n(0.985, 0.004),
     'scrollbar-thumb': n(0.82, 0.01), 'scrollbar-thumb-hover': n(0.7, 0.01),
-    'status-working': oklch(0.58, 0.12, 215), 'status-approval': oklch(0.64, 0.16, 58),
-    'status-input': oklch(0.64, 0.16, 58), 'status-plan': oklch(0.55, 0.13, 305),
+    'status-working': oklch(0.58, 0.12, 215), 'status-approval': oklch(0.63, 0.16, 58),
+    'status-input': oklch(0.63, 0.16, 58), 'status-plan': oklch(0.55, 0.13, 305),
     'status-done': oklch(0.6, 0.11, 152), 'status-error': oklch(0.57, 0.19, 18), 'status-idle': n(0.66, 0.01),
     /* Code well stays dark in light mode. */
     well: n(0.245, 0.0075),
@@ -98,14 +98,14 @@ export const colors: Record<ThemeName, Record<ColorRole, string>> = {
     warning: oklch(0.76, 0.13, 65), 'warning-foreground': oklch(0.85, 0.1, 70), 'warning-surface': tint('warning', 9),
     'warning-border': tint('warning', 32),
     info: oklch(0.68, 0.11, 235), 'info-foreground': oklch(0.8, 0.09, 235), 'info-surface': tint('info', 12),
-    sidebar: n(0.205), 'sidebar-foreground': n(0.92, 0.008), 'sidebar-muted-foreground': n(0.74, 0.011), 'sidebar-subtle-foreground': n(0.6, 0.011),
+    sidebar: n(0.19), 'sidebar-foreground': n(0.92, 0.008), 'sidebar-muted-foreground': n(0.74, 0.011), 'sidebar-subtle-foreground': n(0.6, 0.011),
     'sidebar-border': n(0.95, 0.01, 0.09),
-    'sidebar-row-hover': n(0.24), 'sidebar-row-active': n(0.285), 'sidebar-row-selected': n(0.26),
+    'sidebar-row-hover': n(0.232), 'sidebar-row-active': n(0.275), 'sidebar-row-selected': n(0.25),
     'scrollbar-thumb': n(1, 0, 0.12), 'scrollbar-thumb-hover': n(1, 0, 0.2),
     'status-working': oklch(0.78, 0.11, 205), 'status-approval': oklch(0.8, 0.14, 68),
     'status-input': oklch(0.8, 0.14, 68), 'status-plan': oklch(0.76, 0.1, 305),
     'status-done': oklch(0.75, 0.1, 152), 'status-error': oklch(0.7, 0.16, 18), 'status-idle': n(0.6, 0.01),
-    well: n(0.19),
+    well: n(0.18),
     ...onWell,
     /* Dims (not just blurs) what is behind a dialog, so the palette lifts off a mid-dark window. */
     backdrop: n(0.13, 0.005, 0.55),
@@ -179,7 +179,6 @@ export const ease = {
 } as const;
 
 export const effect = {
-  'glass-opacity': '80%',
   'grain-opacity': '0.035',
   'grain-size': '256px',
   'disabled-opacity': '0.64',
@@ -188,10 +187,20 @@ export const effect = {
     `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='256' height='256'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")`,
 } as const;
 
-export const themed: Record<ThemeName, Record<'glass-blur' | 'glass-saturate', string>> = {
-  light: { 'glass-blur': '12px', 'glass-saturate': '1.14' },
-  dark: { 'glass-blur': '16px', 'glass-saturate': '1.08' },
+/**
+ * Floating surfaces (menus, ⌘K, toasts, composer). Light is opaque: at 80% a dark code well scrolling
+ * underneath showed through as a 1.31:1 seam. Dark keeps a little glass (seam < 1.05:1, tested).
+ */
+export const themed: Record<ThemeName, Record<'glass-blur' | 'glass-saturate' | 'glass-opacity', string>> = {
+  light: { 'glass-blur': '12px', 'glass-saturate': '1.14', 'glass-opacity': '100%' },
+  dark: { 'glass-blur': '16px', 'glass-saturate': '1.08', 'glass-opacity': '90%' },
 };
+
+/**
+ * What the \`surface-grain\` tile (fractal noise at grain-opacity) adds to a surface, measured from sRGB
+ * screenshots of the sidebar in both themes: ≈ grey 185 at 1.76%. Contrast pairs paint it on grained surfaces.
+ */
+export const GRAIN_EFFECTIVE = 'rgb(185 185 185 / 0.0176)';
 
 export const shadow: Record<ThemeName, Record<'xs' | 'composer' | 'menu' | 'dialog' | 'control-highlight', string>> = {
   light: {

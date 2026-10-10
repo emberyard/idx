@@ -67,7 +67,7 @@
   transition-timing-function: var(--ease-standard);
 }
 @utility glass {
-  background-color: color-mix(in srgb, var(--idx-popover) var(--idx-effect-glass-opacity), transparent);
+  background-color: color-mix(in srgb, var(--idx-popover) var(--idx-glass-opacity), transparent);
   backdrop-filter: blur(var(--idx-glass-blur)) saturate(var(--idx-glass-saturate));
 }
 @utility dialog-backdrop {
@@ -75,7 +75,7 @@
   backdrop-filter: blur(var(--idx-effect-backdrop-blur));
 }
 @utility composer-surface {
-  background-color: color-mix(in srgb, var(--idx-card) var(--idx-effect-glass-opacity), transparent);
+  background-color: color-mix(in srgb, var(--idx-card) var(--idx-glass-opacity), transparent);
   backdrop-filter: blur(var(--idx-glass-blur)) saturate(var(--idx-glass-saturate));
   box-shadow: var(--idx-shadow-control-highlight), var(--idx-shadow-composer);
   outline: var(--idx-size-hairline) solid var(--idx-border);
