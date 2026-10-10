@@ -1,7 +1,7 @@
 import type { Dirent } from 'node:fs'
-import { readdir, stat } from 'node:fs/promises'
+import { readdir, readFile, realpath, stat } from 'node:fs/promises'
 import { join, resolve, sep } from 'node:path'
-import { FILES, type FileEntry, type FilesTreeParams, type FilesTreeResult } from '@idx/protocol'
+import { FILES, type FileEntry, type FilesReadParams, type FilesReadResult, type FilesTreeParams, type FilesTreeResult } from '@idx/protocol'
 import { isIgnored, loadIgnore } from './ignore.js'
 
 export class PathOutsideRootError extends Error {
@@ -13,6 +13,12 @@ export function resolveInside(root: string, rel: string): string {
   const abs = resolve(r, rel)
   if (abs !== r && !abs.startsWith(r + sep)) throw new PathOutsideRootError(rel)
   return abs
+}
+
+export function looksBinary(buf: Uint8Array, sniff: number = FILES.binarySniffBytes): boolean {
+  const n = Math.min(buf.length, sniff)
+  for (let i = 0; i < n; i++) if (buf[i] === 0) return true
+  return false
 }
 
 const byDirThenName = (a: Dirent, b: Dirent): number =>
@@ -53,5 +59,23 @@ export class FilesService {
     resolveInside(p.root, dir)
     await walk(dir, p.depth)
     return { root: p.root, dir, entries, truncated }
+  }
+
+  /** Reads inside the project root only; symlinks are resolved and must stay inside too. */
+  async read(p: FilesReadParams): Promise<FilesReadResult> {
+    const abs = resolveInside(p.root, p.path)
+    const realRoot = await realpath(p.root)
+    const real = await realpath(abs)
+    if (real !== realRoot && !real.startsWith(realRoot + sep)) throw new PathOutsideRootError(p.path)
+    const st = await stat(real)
+    if (!st.isFile()) throw new Error(`Not a file: ${p.path}`)
+    if (st.size > this.readMaxBytes) return { path: p.path, size: st.size, kind: 'too_large' }
+    const buf = await readFile(real)
+    const binary = looksBinary(buf)
+    if (p.as === 'base64') {
+      return { path: p.path, size: st.size, kind: binary ? 'binary' : 'text', encoding: 'base64', content: buf.toString('base64') }
+    }
+    if (binary) return { path: p.path, size: st.size, kind: 'binary' }
+    return { path: p.path, size: st.size, kind: 'text', encoding: 'utf8', content: buf.toString('utf8') }
   }
 }
