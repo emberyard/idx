@@ -1,0 +1,47 @@
+import { expect, it, vi } from 'vitest';
+import { adaptBridge, type IdxBridge } from './preload';
+
+function bridge() {
+  let tabsCb: (e: { projectId: string; tabs: unknown[] }) => void = () => {};
+  let updCb: (s: unknown) => void = () => {};
+  const b = {
+    hostUrl: 'ws://x', hostPort: 1, hostToken: 't', appVersion: '1', windowId: 'w1', platform: 'darwin',
+    onHost: vi.fn(),
+    window: { moveProject: vi.fn(async () => ({ ok: true, windowId: 'w2' })), showProjectMenu: vi.fn() },
+    drag: { start: vi.fn(), drop: vi.fn(), end: vi.fn(), onActive: vi.fn() },
+    browser: {
+      open: vi.fn(async () => 'tab9'), close: vi.fn(), activate: vi.fn(), list: vi.fn(async () => []),
+      navigate: vi.fn(async () => {}), back: vi.fn(async () => {}), forward: vi.fn(), reload: vi.fn(),
+      setPanel: vi.fn(async () => {}),
+      onTabs: vi.fn((cb) => { tabsCb = cb; return () => {}; }),
+    },
+    shell: { openExternal: vi.fn(async () => true), pickFolder: vi.fn(), pasteLastScreenshot: vi.fn() },
+    update: { check: vi.fn(), install: vi.fn(async () => {}), onStatus: vi.fn((cb) => { updCb = cb; return () => {}; }) },
+    onMenuCommand: vi.fn(), onFocusSession: vi.fn(),
+  };
+  return { b, tabs: (e: { projectId: string; tabs: unknown[] }) => tabsCb(e), upd: (s: unknown) => updCb(s) };
+}
+
+it('maps project moves, browser calls and update status onto the bridge', async () => {
+  const { b, tabs, upd } = bridge();
+  const p = adaptBridge(b as unknown as IdxBridge);
+  await p.moveProject('p1', { kind: 'new-window', screenX: 0, screenY: 0 });
+  expect(b.window.moveProject).toHaveBeenCalledWith('p1', 'new');
+  await p.moveProject('p1', { kind: 'window', windowId: 'w2', index: 0 });
+  expect(b.window.moveProject).toHaveBeenLastCalledWith('p1', 'w2');
+
+  p.browser.navigate('p1', 'http://a');
+  expect(b.browser.open).toHaveBeenCalledWith('p1', 'http://a');
+  tabs({ projectId: 'p1', tabs: [{ id: 't1', projectId: 'p1', url: 'u', title: '', isLoading: false, canGoBack: true, canGoForward: false, active: true }] });
+  p.browser.navigate('p1', 'http://b');
+  expect(b.browser.navigate).toHaveBeenCalledWith('t1', 'http://b');
+  p.browser.back('p1');
+  expect(b.browser.back).toHaveBeenCalledWith('t1');
+  p.browser.hide('p1');
+  expect(b.browser.setPanel).toHaveBeenCalledWith('p1', null);
+
+  const seen = vi.fn();
+  p.update.onStatus(seen);
+  upd({ phase: 'ready', version: '2.0.0' });
+  expect(seen).toHaveBeenCalledWith({ state: 'ready', version: '2.0.0' });
+});

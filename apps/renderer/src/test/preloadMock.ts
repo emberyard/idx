@@ -1,0 +1,37 @@
+import { vi } from 'vitest';
+import { setPreloadForTests, type IdxPreload } from '../host/preload';
+
+export function createPreloadMock(): IdxPreload {
+  return {
+    windowId: 'w1', hostPort: 4100, hostToken: null, appVersion: '0.1.0-test',
+    moveProject: vi.fn(async () => {}),
+    openExternal: vi.fn(async () => {}),
+    revealInFinder: vi.fn(async () => {}),
+    openInEditor: vi.fn(async () => {}),
+    pickFolder: vi.fn(async () => null),
+    pasteLastScreenshot: vi.fn(async () => null),
+    saveClipboardImage: vi.fn(async () => '/tmp/idx/paste-1.png'),
+    pathForFile: vi.fn(() => ''),
+    drag: { start: vi.fn(), drop: vi.fn(), end: vi.fn() },
+    onMenuCommand: vi.fn(() => () => {}),
+    onFocusSession: vi.fn(() => () => {}),
+    browser: {
+      show: vi.fn(), setBounds: vi.fn(), hide: vi.fn(), navigate: vi.fn(), back: vi.fn(),
+      forward: vi.fn(), reload: vi.fn(), newTab: vi.fn(), selectTab: vi.fn(), closeTab: vi.fn(),
+      onState: vi.fn(() => () => {}),
+    },
+    update: { check: vi.fn(async () => {}), install: vi.fn(), onStatus: vi.fn(() => () => {}) },
+  };
+}
+
+let current: IdxPreload = createPreloadMock();
+
+/** Fresh mock per test (called from setup.ts). */
+export function installPreloadMock(): IdxPreload {
+  current = createPreloadMock();
+  setPreloadForTests(current);
+  return current;
+}
+
+/** The mock the current test is using (replaces the plan's `window.idx.*` in assertions). */
+export const getPreloadMock = (): IdxPreload => current;
