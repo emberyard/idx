@@ -73,9 +73,25 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     if (!get().sessionsLoad[projectId]) await loadSessions(client, store, projectId);
   };
 
+  /** The active session when it is still blank (history loaded, no messages, nothing queued). */
+  const emptyActiveSession = (): Session | null => {
+    const s = get();
+    const id = selectActiveSessionId(s);
+    const sess = id ? s.sessions[id] : undefined;
+    if (!id || !sess || sess.archived || sess.status === 'working') return null;
+    if (s.messagesLoad[id]?.status !== 'ready') return null;
+    return (s.messages[id]?.length ?? 0) === 0 && (s.queued[id]?.length ?? 0) === 0 ? sess : null;
+  };
+
   const newSession = async (): Promise<Session | null> => {
     const s = get();
     if (!s.activeProjectId || !s.draft.profileId) return null;
+    // ⌘T on a blank session reuses it instead of piling up empty "New session" rows.
+    const blank = emptyActiveSession();
+    if (blank) {
+      set((st) => ({ view: 'chat', composerFocus: st.composerFocus + 1 }));
+      return blank;
+    }
     try {
       const session = await client.call('session.create', {
         projectId: s.activeProjectId,

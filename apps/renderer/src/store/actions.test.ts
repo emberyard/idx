@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createFakeHost } from '../test/fakeHost';
 import { getPreloadMock as pm } from '../test/preloadMock';
-import { makeAttention, makeProject, makeSession } from '../test/fixtures';
+import { makeAttention, makeMessage, makeProject, makeSession, textPart } from '../test/fixtures';
 import { createActions } from './actions';
 import { DEFAULT_SIZES } from '../shell/layout';
 import { createIdxStore } from './store';
@@ -148,5 +148,28 @@ describe('archiveProject', () => {
     store.setState({ projects: { p1: makeProject({ id: 'p1', name: 'one' }) } });
     await actions.archiveProject('p1');
     expect(store.getState().activeProjectId).toBeNull();
+  });
+});
+describe('newSession reuses an empty active session (no pile of empty rows)', () => {
+  it('⌘T on a session with no messages keeps it, focuses the composer and creates nothing', async () => {
+    const { host, store, actions } = setup('idle');
+    store.setState({ messages: { s1: [] }, messagesLoad: { s1: { status: 'ready', error: null } } });
+    const s = await actions.newSession();
+    expect(s?.id).toBe('s1');
+    expect(host.calls).toHaveLength(0);
+    expect(store.getState().activeSessionByProject.p1).toBe('s1');
+    expect(store.getState().composerFocus).toBe(1);
+  });
+  it('creates a new one when the active session has messages, or its history is not loaded yet', async () => {
+    const { host, store, actions } = setup('idle');
+    store.setState({ messagesLoad: { s1: { status: 'loading', error: null } } });
+    expect((await actions.newSession())?.id).toBe('new');
+    store.setState({
+      activeSessionByProject: { p1: 's1' },
+      messages: { s1: [makeMessage({ role: 'user', parts: [textPart('hi')], sessionId: 's1' })] },
+      messagesLoad: { s1: { status: 'ready', error: null } },
+    });
+    expect((await actions.newSession())?.id).toBe('new');
+    expect(host.calls.filter((c) => c.method === 'session.create')).toHaveLength(2);
   });
 });
