@@ -32,3 +32,6 @@ Plan: `2026-10-11-A-protocol-host.md`. Every place the build differs from the pl
 - `messages.checkpoint_id` column (for `Message.checkpointId`).
 - `permissions.resolved_as` CHECK also allows `'cancelled'`; `permissions.meta` JSON column holds the optional contract detail (title, toolUseId, isQuestion, …).
 - `pnpm approve-builds esbuild better-sqlite3`: better-sqlite3 13.0.3 ships prebuilds and was not pending; esbuild (via tsx) was. Both are recorded under `allowBuilds` in `pnpm-workspace.yaml`.
+
+## Task 14: attention
+- `AttentionService.sync(session, hasPending, reported?)`: the third argument is the contract's `StatusEvent.attention` and wins over the derived kind (plan B: "derive Attention from `StatusEvent.attention`"). idle/working always clear. Extra test added.
