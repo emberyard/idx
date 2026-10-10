@@ -149,3 +149,17 @@ Confirmed by the verifier: protocol, profile store, multi-window resize, wiring 
 
 Live runs are now per package only (`IDX_LIVE=1 pnpm --filter @idx/host test`): at the root, IDX_LIVE also runs B's
 Claude smoke test, which sends a prompt.
+
+## Verifier round 3: FIFO hang
+
+On Node 22/macOS, `fs.watch` on a FIFO that has no writer never returns, so `files.watch` on a project containing a
+FIFO blocked the host's main thread forever. Fixes:
+- **Watcher.** The chokidar `ignored(path, stats)` callback skips any entry that is neither a regular file nor a
+  directory (FIFO, socket, char or block device, including symlinks to them). This covers both the initial scan and
+  entries added later. When chokidar gives no stats, the watcher calls `statSync` itself, which never opens the entry.
+- **Tree.** `files.tree` uses `lstat` and lists such entries as `kind: 'other'` (`FileEntry.kind` gains `'other'`),
+  so the tree never offers them for reading. Symlinks are still skipped.
+- **Errors.** `files.read` on a FIFO or a directory throws `NotAFileError`. Together with Node argument errors such as
+  a NUL byte in a path (`ERR_INVALID_ARG_*`), these now map to InvalidParams (-32602) instead of -32603.
+- **Checks.** Verifier repros `watch-hang.mjs fifo|zero|linkdir` and `watch-hang2.mjs fifo` return in under 10 ms and
+  the host closes cleanly. The e2e test "contains a FIFO" hangs without the filter (checked).

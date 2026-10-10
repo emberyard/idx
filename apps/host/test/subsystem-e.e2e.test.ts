@@ -1,4 +1,5 @@
 import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -132,5 +133,47 @@ describe('files.* path jail and hostile roots (verifier round 2)', () => {
     } finally {
       chmodSync(locked, 0o755);
     }
+  });
+
+});
+
+describe('special files (verifier round 3: FIFO hang)', () => {
+  const invalidParams = { code: RpcErrorCode.InvalidParams };
+  const pingWithin = async (c: RpcClient, ms: number): Promise<void> => {
+    expect(await c.call('host.ping', {}, { timeoutMs: ms })).toMatchObject({ pong: true });
+  };
+
+  it('watching a project that contains a FIFO returns promptly and the host stays responsive', async () => {
+    const c = await boot();
+    const proj = join(dataDir, 'proj'); mkdirSync(proj); writeFileSync(join(proj, 'a.txt'), 'x');
+    execFileSync('mkfifo', [join(proj, 'fifo')]);
+    await c.call('project.create', { path: proj });
+    expect(await c.call('files.watch', { root: proj, on: true }, { timeoutMs: 1000 })).toEqual({ watching: true });
+    await pingWithin(c, 1000);
+    const tree = await c.call('files.tree', { root: proj });
+    expect(tree.entries.find((e) => e.name === 'fifo')).toMatchObject({ kind: 'other', size: 0 });
+  });
+
+  it('a FIFO created after watching starts does not block the host either', async () => {
+    const c = await boot();
+    const proj = join(dataDir, 'proj'); mkdirSync(proj);
+    await c.call('project.create', { path: proj });
+    expect(await c.call('files.watch', { root: proj, on: true }, { timeoutMs: 1000 })).toEqual({ watching: true });
+    execFileSync('mkfifo', [join(proj, 'late-fifo')]);
+    writeFileSync(join(proj, 'after.txt'), 'x');
+    await new Promise((r) => setTimeout(r, 500));
+    await pingWithin(c, 1000);
+  });
+
+  it('files.read on a FIFO, a directory or a NUL-byte path is InvalidParams, not an internal error', async () => {
+    const c = await boot();
+    const proj = join(dataDir, 'proj'); mkdirSync(proj); mkdirSync(join(proj, 'sub'));
+    execFileSync('mkfifo', [join(proj, 'fifo')]);
+    await c.call('project.create', { path: proj });
+    await expect(c.call('files.read', { root: proj, path: 'fifo' }, { timeoutMs: 1000 })).rejects.toMatchObject(invalidParams);
+    await expect(c.call('files.read', { root: proj, path: 'sub' })).rejects.toMatchObject(invalidParams);
+    await expect(c.call('files.read', { root: proj, path: 'a\u0000b' })).rejects.toMatchObject(invalidParams);
+    await expect(c.call('files.tree', { root: proj, dir: 'x\u0000y' })).rejects.toMatchObject(invalidParams);
+    await pingWithin(c, 1000);
   });
 });
