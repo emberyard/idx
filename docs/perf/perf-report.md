@@ -127,14 +127,22 @@ the desktop main process never calls it.
 - **`better-sqlite3` 27 MB unpacked.** Pruning its `deps/` and `src/` with a builder `files` filter is a
   packaging change with low runtime value.
 
-## Found along the way (not perf, not fixed here)
+## Found along the way
 
-- **Terminals are broken in the packaged app.** node-pty builds `helperPath` with
-  `.replace('app.asar', 'app.asar.unpacked')`. The host already loads it from `app.asar.unpacked`, so the
-  path becomes `app.asar.unpacked.unpacked/…/spawn-helper` and every PTY fails with
-  `posix_spawnp failed`. Dev runs are not affected. For this reason the idle scenario used the workspace host.
-- **IDX-22 merge note.** `useFollowLatest` (`feat/transcript-panel-wins`) marks "unseen" whenever content
-  changes while the reader is not at the bottom. A prepended older page would therefore light the
-  "↓ Latest" pill. When merging, ignore changes where only the first message changed.
-  `Transcript.tsx` / `timeline.ts` will conflict with that branch: keep its `answer` field and
-  `AnswerActions`, render them through `TranscriptRow`, and add `answer` to `sameRow`.
+- **Packaged-app terminals were broken. Now fixed (`asar: false`).** node-pty builds `helperPath` with
+  `.replace('app.asar', 'app.asar.unpacked')`. The host already loaded it from `app.asar.unpacked`, so the
+  path became `app.asar.unpacked.unpacked/…/spawn-helper` and every PTY failed with `posix_spawnp failed`.
+  The app now ships a plain `Resources/app` dir: all of node_modules was already unpacked, so asar bought
+  nothing. `packaging.test.ts` pins the setting.
+  - Proof: the packaged IDX.app (app-spawned host, `IDX_FAKE_DRIVER=1`) was opened on a project. In the
+    Terminal tab, CDP typed `printf 'PTY_%s\n' OK; stty size` and Enter. The PTY echoed `PTY_OK` and
+    `49 67` for a 503×735 px xterm.
+  - Startup, A/B with an asar build interleaved ×6 on a busy machine: cold start to usable was 1004 ms with
+    asar and 964 ms without; restore with 8 projects was 1047 ms with asar and 967 ms without. No regression.
+    IDX.app is 622 MB without asar and 623 MB with it.
+- **IDX-22 merge prep, done on this branch.** Text items carry IDX-22's `answer` field, which is compared in
+  `sameRow`, so memoised rows re-render when the answer changes. `isPrependOnly(prev, next)`
+  (`chat/useHistoryPaging.ts`) tells an older page apart from new output. When merging, `useFollowLatest`
+  should skip setting "unseen" when it returns true, so the "↓ Latest" pill does not light on scroll-up paging.
+  `Transcript.tsx`, `timeline.ts` and both `config.ts` files will still conflict with
+  `feat/strip-sidebar-actions`: render `AnswerActions` through `TranscriptRow` and keep both config blocks.

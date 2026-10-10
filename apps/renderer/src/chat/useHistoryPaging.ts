@@ -88,3 +88,12 @@ export function useDelayedFlag(on: boolean, ms: number): boolean {
   }, [on, ms]);
   return on && shown;
 }
+
+/**
+ * True when `next` only gained older messages at the top (a history page), i.e. nothing new arrived at the
+ * bottom. Follow-the-bottom logic (the "Latest" pill) must ignore these changes.
+ */
+export function isPrependOnly(prev: readonly Message[], next: readonly Message[]): boolean {
+  if (prev.length === 0 || next.length <= prev.length) return false;
+  return prev.at(-1) === next.at(-1) && prev[0]?.id !== next[0]?.id && next[next.length - prev.length]?.id === prev[0]?.id;
+}

@@ -64,3 +64,14 @@ it('rebuilds the last turn when the session stops working (live → settled)', (
   expect(settled.map((i) => i.kind)).toEqual(['user', 'text']);
   expect(settled[1]).toMatchObject({ streaming: false });
 });
+
+it('marks the last prose of a finished turn as the answer (with its prompt); a live turn has none', () => {
+  const m = [
+    makeMessage({ id: 'u1', role: 'user', parts: [textPart('q')], ts: 1 }),
+    makeMessage({ id: 'a1', role: 'assistant', parts: [textPart('first'), tool('t1')], ts: 2 }),
+    makeMessage({ id: 'a2', role: 'assistant', parts: [textPart('Part one.'), textPart('Part two.')], ts: 3 }),
+  ];
+  const done = buildTimeline(m, false).filter((i) => i.kind === 'text');
+  expect(done.map((i) => (i.kind === 'text' ? i.answer : null))).toEqual([undefined, { markdown: 'Part one.\n\nPart two.', promptId: 'u1' }]);
+  expect(buildTimeline(m, true).some((i) => i.kind === 'text' && i.answer)).toBe(false);
+});

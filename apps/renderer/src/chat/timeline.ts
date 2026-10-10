@@ -6,10 +6,12 @@ export type WorkEntry = { kind: 'tool'; call: ToolCall } | { kind: 'thinking'; t
 export type TimelineItem =
   | { kind: 'user'; id: string; text: string; images: string[] }
   | { kind: 'work'; id: string; durationMs: number | null; startedAt: number; entries: WorkEntry[]; live: boolean }
-  | { kind: 'text'; id: string; text: string; streaming: boolean }
+  | { kind: 'text'; id: string; text: string; streaming: boolean; answer?: Answer }
   | { kind: 'files'; id: string; messageId: string; files: ChangedFile[]; diff: boolean };
 
-interface Turn { startedAt: number; parts: { part: Part; messageId: string }[] }
+/** Set on the last prose of a finished turn: the whole answer as markdown and the prompt it answers. */
+export interface Answer { markdown: string; promptId: string | null }
+interface Turn { startedAt: number; promptId: string | null; parts: { part: Part; messageId: string }[] }
 const isWork = (p: Part) => p.type === 'tool_use' || p.type === 'tool_result' || p.type === 'thinking';
 const stringify = (v: unknown) => (typeof v === 'string' ? v : JSON.stringify(v, null, 2));
 const isPrompt = (m: Message) => m.role === 'user' && !m.parts.some((p) => p.type === 'tool_result');
@@ -49,6 +51,9 @@ function foldTurn(turn: Turn, live: boolean): TimelineItem[] {
   });
   const last = items.at(-1);
   if (live && last?.kind === 'text') last.streaming = true;
+  const prose = items.filter((i): i is Extract<TimelineItem, { kind: 'text' }> => i.kind === 'text');
+  const final = prose.at(-1);
+  if (!live && final) final.answer = { markdown: prose.map((p) => p.text.trim()).join('\n\n'), promptId: turn.promptId };
   return items;
 }
 
@@ -82,7 +87,7 @@ function groupItems(g: Group, live: boolean): TimelineItem[] {
   if (!key) return [];
   const hit = turnCache.get(key);
   if (hit && hit.live === live && hit.startedAt === g.startedAt && sameRefs(hit.msgs, g.msgs)) return hit.items;
-  const turn: Turn = { startedAt: g.startedAt, parts: [] };
+  const turn: Turn = { startedAt: g.startedAt, promptId: g.prompt?.id ?? null, parts: [] };
   for (const m of g.msgs) for (const part of m.parts) turn.parts.push({ part, messageId: m.id });
   // The key is the prompt object itself, so a cached prompt item is still current when only the reply changed.
   const prompt = g.prompt ? (hit?.items[0]?.kind === 'user' ? hit.items[0] : userItem(g.prompt)) : null;

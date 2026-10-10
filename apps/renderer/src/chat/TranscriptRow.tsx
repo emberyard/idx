@@ -38,7 +38,10 @@ function Row({ item, sessionId }: { item: TimelineItem; sessionId: string }) {
 /** Value equality for the item kinds whose content is plain; work/files rows rely on the timeline's per-turn reuse. */
 export function sameRow(a: TimelineItem, b: TimelineItem): boolean {
   if (a === b) return true;
-  if (a.kind === 'text' && b.kind === 'text') return a.id === b.id && a.text === b.text && a.streaming === b.streaming;
+  if (a.kind === 'text' && b.kind === 'text') {
+    return a.id === b.id && a.text === b.text && a.streaming === b.streaming
+      && a.answer?.markdown === b.answer?.markdown && a.answer?.promptId === b.answer?.promptId;
+  }
   if (a.kind === 'user' && b.kind === 'user') return a.id === b.id && a.text === b.text && a.images.join('\n') === b.images.join('\n');
   return false;
 }
