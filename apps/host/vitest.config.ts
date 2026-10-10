@@ -1,6 +1,9 @@
-import { defineConfig } from 'vitest/config'
+import { defineConfig } from 'vitest/config';
+
+const conditions = ['@idx/source', 'node', 'import', 'module', 'default'];
+
 export default defineConfig({
-  resolve: { conditions: ['@idx/source'] },
-  ssr: { resolve: { conditions: ['@idx/source'] } },
-  test: { include: ['src/**/*.test.ts'] },
-})
+  resolve: { conditions },
+  ssr: { resolve: { conditions } },
+  test: { environment: 'node', include: ['test/**/*.test.ts', 'src/**/*.test.ts'], pool: 'forks' },
+});

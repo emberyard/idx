@@ -35,4 +35,51 @@ describe('PTY-resize invariant', () => {
     const enclosing = lines.slice(0, idx + 1).reverse().find((l) => /^\s{2}(#?\w+)\(.*\).*\{\s*$/.test(l))
     expect(enclosing).toMatch(/#syncPtySize\(/)
   })
+
+  // Stricter (multi-window counter-example, 2026-10-11): a per-window "last sent" cache let a refit skip the PTY after
+  // another window had resized it. The ONLY skip allowed is "local size already equals the HOST-KNOWN size", and the
+  // host-known size must be fed by the host's terminal.resized broadcast.
+  const methodBody = (name: string): string[] => {
+    const lines = readFileSync(REGISTRY, 'utf8').split('\n')
+    const start = lines.findIndex((l) => new RegExp(`^\\s{2}${name.replace(/[#()]/g, '\\$&')}\\(`).test(l))
+    expect(start, `${name} not found`).toBeGreaterThanOrEqual(0)
+    let depth = 0
+    const body: string[] = []
+    for (const l of lines.slice(start)) {
+      body.push(l)
+      depth += (l.match(/\{/g) ?? []).length - (l.match(/\}/g) ?? []).length
+      if (depth === 0 && body.length > 1) break
+    }
+    return body
+  }
+
+  it('#syncPtySize skips only when not ready or when the local size equals the host-known size', () => {
+    const body = methodBody('#syncPtySize').filter((l) => !/^\s*(\/\/|\*)/.test(l))
+    const returns = body.filter((l) => /\breturn\b/.test(l))
+    expect(returns).toHaveLength(2)
+    expect(returns[0]).toMatch(/if \(!e\.ready\) return/)
+    expect(returns[1]).toMatch(/e\.hostSize/)
+    expect(returns[1]).toMatch(/e\.hostSize\.cols === cols/)
+    expect(returns[1]).toMatch(/e\.hostSize\.rows === rows/)
+    expect(body.join('\n')).toMatch(/transport\.resize\(e\.id, cols, rows\)/)
+  })
+
+  it('the host-known size is updated from every terminal.resized broadcast and from the open result; no per-window cache exists', () => {
+    const src = readFileSync(REGISTRY, 'utf8')
+    expect(src).not.toMatch(/lastSent/)
+    expect(src).toMatch(/ev\.type === 'resized'\) \{ e\.hostSize = \{ cols: ev\.cols, rows: ev\.rows \}/)
+    expect(src).toMatch(/e\.hostSize = \{ cols: res\.cols, rows: res\.rows \}/)
+    const transport = readFileSync(join(HERE, 'transport.ts'), 'utf8')
+    expect(transport).toMatch(/client\.on\('terminal\.resized'/)
+  })
+
+  it('every refit path goes through fitAndSync (views never call fit or resize directly)', () => {
+    const views = files(SRC).filter((f) => /\.tsx$/.test(f))
+    for (const f of views) {
+      const src = code(f).map(([l]) => l).join('\n')
+      expect(src, relative(SRC, f)).not.toMatch(/\.fit\(\)|transport\.resize|'terminal\.resize'/)
+    }
+    const view = readFileSync(join(HERE, 'TerminalView.tsx'), 'utf8')
+    expect(view).toMatch(/registry\.fitAndSync\(terminalId\)/)
+  })
 })

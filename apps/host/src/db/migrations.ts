@@ -1,0 +1,86 @@
+/** Append-only. Index i upgrades user_version i -> i+1. Never edit a shipped entry. */
+export const migrations: readonly string[] = [
+  `
+  CREATE TABLE profiles (
+    id TEXT PRIMARY KEY,
+    label TEXT NOT NULL,
+    provider TEXT NOT NULL CHECK (provider IN ('claude','gemini')),
+    env TEXT NOT NULL DEFAULT '{}'
+  );
+  INSERT INTO profiles (id, label, provider, env) VALUES ('personal', 'Personal', 'claude', '{}');
+
+  CREATE TABLE projects (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    path TEXT NOT NULL UNIQUE,
+    kind TEXT NOT NULL CHECK (kind IN ('repo','sandbox')),
+    created_at INTEGER NOT NULL,
+    last_opened_at INTEGER NOT NULL,
+    pinned INTEGER NOT NULL DEFAULT 0,
+    archived INTEGER NOT NULL DEFAULT 0
+  );
+
+  CREATE TABLE sessions (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL REFERENCES projects(id),
+    profile_id TEXT NOT NULL REFERENCES profiles(id),
+    kind TEXT NOT NULL CHECK (kind IN ('claude','gemini','shell')),
+    title TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('idle','working','needs_you','done','error')),
+    provider_session_id TEXT,
+    model TEXT,
+    permission_mode TEXT CHECK (permission_mode IS NULL OR permission_mode IN ('ask','plan','auto')),
+    last_error TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    last_event_at INTEGER NOT NULL,
+    pinned INTEGER NOT NULL DEFAULT 0,
+    archived INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX sessions_project ON sessions(project_id, last_event_at DESC);
+  CREATE INDEX sessions_recent ON sessions(kind, archived, last_event_at DESC);
+
+  CREATE TABLE messages (
+    id TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+    role TEXT NOT NULL,
+    parts TEXT NOT NULL,
+    ts INTEGER NOT NULL,
+    checkpoint_id TEXT
+  );
+  CREATE INDEX messages_session_ts ON messages(session_id, ts);
+
+  CREATE TABLE permissions (
+    id TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+    tool TEXT NOT NULL,
+    input TEXT NOT NULL,
+    suggestions TEXT,
+    resolved_as TEXT CHECK (resolved_as IS NULL OR resolved_as IN ('allow','deny','always','cancelled')),
+    ts INTEGER NOT NULL,
+    meta TEXT
+  );
+  CREATE INDEX permissions_session ON permissions(session_id, resolved_as);
+
+  CREATE TABLE windows (
+    id TEXT PRIMARY KEY,
+    bounds TEXT NOT NULL,
+    project_ids TEXT NOT NULL,
+    active_project_id TEXT,
+    layout TEXT NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+
+  CREATE TABLE attention (
+    session_id TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+    project_id TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('permission','question','done','error')),
+    since INTEGER NOT NULL
+  );
+  `,
+  // v2 (subsystem E): optional per-profile model alias; seed the Gemini profile (agy sign-in, or GEMINI_API_KEY in env).
+  `
+  ALTER TABLE profiles ADD COLUMN model TEXT;
+  INSERT OR IGNORE INTO profiles (id, label, provider, env) VALUES ('gemini', 'Gemini', 'gemini', '{}');
+  `,
+];

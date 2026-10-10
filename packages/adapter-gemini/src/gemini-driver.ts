@@ -38,6 +38,8 @@ export interface GeminiDriverDeps {
   agyPoll?: { intervalMs: number; maxAttempts: number } | undefined
   /** The contract's DriverFactory only passes a sessionId; the host may map it to the owning project. */
   projectIdFor?: ((sessionId: string) => string) | undefined
+  /** The session profile's model alias (host profile store); used when neither StartOptions nor setModel chose one. */
+  profileModelFor?: ((sessionId: string) => string | undefined) | undefined
 }
 
 export interface GeminiSessionDriver extends SessionDriver {
@@ -82,7 +84,7 @@ export class GeminiDriver implements GeminiSessionDriver {
 
   async resume(opts: ResumeOptions): Promise<void> {
     if (opts.fork === true) {
-      const message = 'Fork is not supported for Gemini sessions (neither gemini nor agy can fork a conversation)'
+      const message = 'Gemini sessions cannot be forked from IDX: neither gemini nor agy has a fork launch flag. In agy, use /fork inside the terminal.'
       this.events.emit('failure', { message, code: 'unsupported' })
       throw new Error(message)
     }
@@ -147,7 +149,8 @@ export class GeminiDriver implements GeminiSessionDriver {
     const cwdKey = await realpath(opts.cwd).catch(() => opts.cwd)
     const convFile = join(this.#d.home ?? homedir(), GEMINI.agyLastConversations)
     const before = backend.needsIdCapture && !decoded ? (await readLastConversations(convFile))[cwdKey] : undefined
-    const launch = backend.launch({ resumeId: decoded?.id, newId: this.#d.newId ?? randomUUID, model: this.#model, mode: this.#mode })
+    const model = this.#model ?? this.#d.profileModelFor?.(this.sessionId)
+    const launch = backend.launch({ resumeId: decoded?.id, newId: this.#d.newId ?? randomUUID, model, mode: this.#mode })
     const tracker = new GeminiStatusTracker(backend.prompts, this.#d.idleMs ?? GEMINI.idleMs, GEMINI.windowChars)
 
     const h = await this.#d.terminals.openHandle({

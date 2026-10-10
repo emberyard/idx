@@ -3,4 +3,6 @@ packages:
   - packages/*
   - packages/salvage/*
 allowBuilds:
+  better-sqlite3: true
+  esbuild: true
   node-pty: true

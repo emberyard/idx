@@ -3,17 +3,18 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { FakePty } from '@idx/salvage-pty/testing'
-import type { TerminalDataEvent } from '@idx/protocol'
 import { TerminalService, type TerminalServiceDeps } from './terminal-service.js'
 
-let events: TerminalDataEvent[]
+type Ev = { name: string; payload: Record<string, unknown> }
+let events: Ev[]
+const of = (name: string) => events.filter((e) => e.name === name).map((e) => e.payload)
 let clock: number
 const timings = { launchDelayMs: 5, flushMs: 1, quickDeathMs: 50, scrollbackLines: 5000,
   claudePoll: { initialDelayMs: 0, intervalMs: 5, maxAttempts: 40, startSkewMs: 15_000 } }
 
 function make(over: Partial<TerminalServiceDeps> = {}): TerminalService {
   return new TerminalService({
-    spawn: FakePty.spawn, emit: (e) => events.push(e),
+    spawn: FakePty.spawn, emit: (name, payload) => { events.push({ name, payload }) },
     profileEnv: async (id) => (id === 'bedrock' ? { CLAUDE_CODE_USE_BEDROCK: '1' } : {}),
     pauseChatForHandoff: async () => ({ providerSessionId: 'prov-1', cwd: '/proj' }),
     home: '/home/me', shell: '/bin/zsh', baseEnv: { PATH: '/bin' }, exists: () => true,
@@ -37,9 +38,9 @@ describe('TerminalService', () => {
   it('batches data with absolute offsets', async () => {
     const svc = make(); await svc.open(params)
     last().emitData('ab'); last().emitData('cd')
-    await vi.waitFor(() => expect(events).toEqual([{ terminalId: 't1', offset: 0, data: 'abcd' }]))
+    await vi.waitFor(() => expect(of('terminal.data')).toEqual([{ terminalId: 't1', offset: 0, data: 'abcd' }]))
     last().emitData('e')
-    await vi.waitFor(() => expect(events.at(-1)).toEqual({ terminalId: 't1', offset: 4, data: 'e' }))
+    await vi.waitFor(() => expect(of('terminal.data').at(-1)).toEqual({ terminalId: 't1', offset: 4, data: 'e' }))
   })
 
   it('survives window close: reopening the same id replays scrollback without respawning', async () => {
@@ -56,6 +57,7 @@ describe('TerminalService', () => {
     svc.resize('t1', 100, 30); svc.resize('t1', 100, 30)
     expect(last().sizes).toEqual([[100, 30], [100, 30]])
     expect(onDimsChanged).toHaveBeenCalledTimes(1)
+    expect(of('terminal.resized')).toEqual([{ terminalId: 't1', cols: 100, rows: 30 }, { terminalId: 't1', cols: 100, rows: 30 }])
   })
 
   it('close kills and a late exit emits nothing', async () => {
@@ -63,7 +65,7 @@ describe('TerminalService', () => {
     const p = last(); svc.close('t1'); p.emitExit(0)
     expect(p.killed).toBe(true)
     expect(svc.has('t1')).toBe(false)
-    expect(events.some((e) => e.exit)).toBe(false)
+    expect(of('terminal.exit')).toEqual([])
   })
 
   it('quick death retries once at the last-known size, then reports exit', async () => {
@@ -73,7 +75,7 @@ describe('TerminalService', () => {
     expect(FakePty.spawned).toHaveLength(2)
     expect(last().req).toMatchObject({ cols: 120, rows: 33 })
     last().emitExit(1)
-    expect(events.at(-1)).toEqual({ terminalId: 't1', exit: { exitCode: 1 } })
+    expect(of('terminal.exit')).toEqual([{ terminalId: 't1', exitCode: 1 }])
     expect(svc.has('t1')).toBe(false)
   })
 
@@ -81,14 +83,14 @@ describe('TerminalService', () => {
     const svc = make(); await svc.open(params)
     last().emitExit(0)
     expect(FakePty.spawned).toHaveLength(1)
-    expect(events.at(-1)).toEqual({ terminalId: 't1', exit: { exitCode: 0 } })
+    expect(of('terminal.exit')).toEqual([{ terminalId: 't1', exitCode: 0 }])
   })
 
   it('a normal exit after the quick-death window is reported', async () => {
     const svc = make(); await svc.open(params)
     clock += 10_000; last().emitExit(0)
     expect(FakePty.spawned).toHaveLength(1)
-    expect(events.at(-1)).toEqual({ terminalId: 't1', exit: { exitCode: 0 } })
+    expect(of('terminal.exit')).toEqual([{ terminalId: 't1', exitCode: 0 }])
   })
 
   it('missing cwd falls back to home with a visible notice', async () => {
@@ -107,7 +109,7 @@ describe('TerminalService', () => {
     await vi.waitFor(() => expect(last().written).toEqual(['command claude\r']))
     writeFileSync(join(sessionsDir, '9.json'), JSON.stringify({ sessionId: 'cap-1', cwd: '/proj', startedAt: 2_000 }))
     await vi.waitFor(() => expect(onClaudeSession).toHaveBeenCalledWith('t1', 'cap-1'))
-    expect(events).toContainEqual({ terminalId: 't1', providerSessionId: 'cap-1' })
+    expect(of('terminal.claudeSession')).toEqual([{ terminalId: 't1', providerSessionId: 'cap-1' }])
   })
 
   it('handoff resumes the paused chat session with --remote-control', async () => {

@@ -1,77 +1,90 @@
 /**
- * Subsystem E entry point (terminals, files, profiles). Builder A's `startHost({ register })` hook calls
- * `registerSubsystemE(ctx)`; this module never imports host core (router/db/sessions), it only receives callbacks.
+ * Subsystem E entry point (terminals, files, Gemini driver). `startHost` calls `registerSubsystemE(subsystemEContextFrom(host))`
+ * so a host started with no flags serves terminal.*, files.* and runs Gemini sessions. `profile.list` stays A's (router).
  */
-import { nodePtySpawn, type SpawnFn } from '@idx/salvage-pty'
-import {
-  FilesReadParamsSchema, FilesRevealParamsSchema, FilesTreeParamsSchema, FilesWatchParamsSchema,
-  TerminalCloseParamsSchema, TerminalOpenParamsSchema, TerminalResizeParamsSchema, TerminalWriteParamsSchema,
-} from '@idx/protocol'
-import type { DriverRegistry } from '@idx/protocol/driver'
-import { FilesService } from './files/files-service.js'
-import { FilesWatcher } from './files/files-watcher.js'
-import { revealPath, type ExecFn } from './files/reveal.js'
-import { ProfileStore } from './profiles/profile-store.js'
-import type { HandoffTarget } from './terminal/launch-plan.js'
-import { createGeminiDriverFactory } from './terminal/gemini-driver-factory.js'
-import { TerminalService } from './terminal/terminal-service.js'
-
-/** Minimal surface of the host RPC server this subsystem needs (adapt A's router to it). */
-export interface RpcRegistrar {
-  handle(method: string, handler: (params: unknown) => Promise<unknown>): void
-  emit(event: string, payload: unknown): void
-}
+import { DEFAULT_PROFILE_ID } from '@idx/protocol/config';
+import type { DriverRegistry } from '@idx/protocol/driver';
+import type { RpcServer } from '@idx/protocol/rpc/server';
+import { nodePtySpawn, type SpawnFn } from '@idx/salvage-pty';
+import type { Log } from './context.js';
+import { FilesService } from './files/files-service.js';
+import { FilesWatcher } from './files/files-watcher.js';
+import { revealPath, type ExecFn } from './files/reveal.js';
+import type { HandoffTarget } from './sessions/session-service.js';
+import type { HostContext } from './start-host.js';
+import { createGeminiDriverFactory } from './terminal/gemini-driver-factory.js';
+import { TerminalService } from './terminal/terminal-service.js';
 
 export interface SubsystemEContext {
-  rpc: RpcRegistrar
+  /** A's RPC server: handlers are validated against the protocol schemas; `broadcast` is the event fan-out. */
+  server: Pick<RpcServer, 'handle' | 'broadcast'>;
   /** Pauses the chat SDK driver (one-writer rule) and returns what the terminal must resume. */
-  pauseChatForHandoff(sessionId: string): Promise<HandoffTarget>
-  onClaudeSession?: ((terminalId: string, providerSessionId: string) => void) | undefined
-  onDimsChanged?: ((terminalId: string, cols: number, rows: number) => void) | undefined
-  /** Maps a session id to its project (Gemini PTYs are tagged with it). */
-  projectIdFor?: ((sessionId: string) => string) | undefined
-  profilesPath?: string | undefined
-  spawn?: SpawnFn | undefined
-  exec?: ExecFn | undefined
+  pauseChatForHandoff(sessionId: string): Promise<HandoffTarget>;
+  /** Profile env from A's profile store (personal = {}). */
+  profileEnv(profileId: string | undefined): Record<string, string>;
+  /** Model alias of the session's profile, for Gemini launches without an explicit model. */
+  profileModelFor?: ((sessionId: string) => string | undefined) | undefined;
+  projectIdFor?: ((sessionId: string) => string) | undefined;
+  onClaudeSession?: ((terminalId: string, providerSessionId: string) => void) | undefined;
+  log?: Log | undefined;
+  spawn?: SpawnFn | undefined;
+  exec?: ExecFn | undefined;
 }
 
 export interface SubsystemE {
-  terminals: TerminalService
-  files: FilesService
-  watcher: FilesWatcher
-  profiles: ProfileStore
-  /** Drivers this subsystem provides; merge into the host DriverRegistry (A owns 'claude'). */
-  drivers: DriverRegistry
-  dispose(): Promise<void>
+  terminals: TerminalService;
+  files: FilesService;
+  watcher: FilesWatcher;
+  /** Drivers this subsystem provides; startHost merges them into the SessionService registry. */
+  drivers: DriverRegistry;
+  dispose(): Promise<void>;
 }
 
+const ok = { ok: true as const };
+
 export function registerSubsystemE(ctx: SubsystemEContext): SubsystemE {
-  const profiles = new ProfileStore(ctx.profilesPath)
+  const log: Log = ctx.log ?? (() => undefined);
   const terminals = new TerminalService({
     spawn: ctx.spawn ?? nodePtySpawn,
-    emit: (e) => ctx.rpc.emit('terminal.data', e),
-    profileEnv: (id) => profiles.envFor(id),
+    emit: (event, payload) => ctx.server.broadcast(event, payload),
+    profileEnv: async (id) => ctx.profileEnv(id),
     pauseChatForHandoff: (sid) => ctx.pauseChatForHandoff(sid),
     onClaudeSession: ctx.onClaudeSession,
-    onDimsChanged: ctx.onDimsChanged,
-  })
-  const files = new FilesService()
-  const watcher = new FilesWatcher((e) => ctx.rpc.emit('files.changed', e))
-  const ok = { ok: true as const }
+  });
+  const files = new FilesService();
+  const watcher = new FilesWatcher((e) => ctx.server.broadcast('files.changed', e), undefined, log);
 
-  ctx.rpc.handle('terminal.open', async (raw) => terminals.open(TerminalOpenParamsSchema.parse(raw)))
-  ctx.rpc.handle('terminal.write', async (raw) => { const p = TerminalWriteParamsSchema.parse(raw); terminals.write(p.terminalId, p.data); return ok })
-  ctx.rpc.handle('terminal.resize', async (raw) => { const p = TerminalResizeParamsSchema.parse(raw); terminals.resize(p.terminalId, p.cols, p.rows); return ok })
-  ctx.rpc.handle('terminal.close', async (raw) => { terminals.close(TerminalCloseParamsSchema.parse(raw).terminalId); return ok })
-  ctx.rpc.handle('files.tree', async (raw) => files.tree(FilesTreeParamsSchema.parse(raw)))
-  ctx.rpc.handle('files.read', async (raw) => files.read(FilesReadParamsSchema.parse(raw)))
-  ctx.rpc.handle('files.watch', async (raw) => { const p = FilesWatchParamsSchema.parse(raw); return watcher.set(p.root, p.on) })
-  ctx.rpc.handle('files.reveal', async (raw) => { await revealPath(FilesRevealParamsSchema.parse(raw), ctx.exec); return ok })
-  ctx.rpc.handle('profile.list', async () => ({ profiles: await profiles.listPublic() }))
+  // Params arrive already parsed by the server against the one protocol schema; results are validated on the way out.
+  ctx.server.handle('terminal.open', (p) => terminals.open(p));
+  ctx.server.handle('terminal.write', (p) => { terminals.write(p.terminalId, p.data); return ok; });
+  ctx.server.handle('terminal.resize', (p) => { terminals.resize(p.terminalId, p.cols, p.rows); return ok; });
+  ctx.server.handle('terminal.close', (p) => { terminals.close(p.terminalId); return ok; });
+  ctx.server.handle('files.tree', (p) => files.tree(p));
+  ctx.server.handle('files.read', (p) => files.read(p));
+  ctx.server.handle('files.watch', (p) => watcher.set(p.root, p.on));
+  ctx.server.handle('files.reveal', async (p) => { await revealPath(p, ctx.exec); return ok; });
 
   return {
-    terminals, files, watcher, profiles,
-    drivers: { gemini: createGeminiDriverFactory(terminals, { projectIdFor: ctx.projectIdFor }) },
-    async dispose() { terminals.closeAll(); await watcher.closeAll() },
-  }
+    terminals, files, watcher,
+    drivers: {
+      gemini: createGeminiDriverFactory(terminals, { projectIdFor: ctx.projectIdFor, profileModelFor: ctx.profileModelFor }),
+    },
+    async dispose() { terminals.closeAll(); await watcher.closeAll(); },
+  };
+}
+
+/** Builds the context from A's running host: rpc server, profile store, session service. */
+export function subsystemEContextFrom(
+  host: Pick<HostContext, 'server' | 'profiles' | 'sessions' | 'deps'>,
+  extra: Partial<Pick<SubsystemEContext, 'spawn' | 'exec' | 'onClaudeSession'>> = {},
+): SubsystemEContext {
+  return {
+    server: host.server,
+    pauseChatForHandoff: (sessionId) => host.sessions.pauseForHandoff(sessionId),
+    profileEnv: (profileId) => ({ ...host.profiles.get(profileId ?? DEFAULT_PROFILE_ID).env }),
+    profileModelFor: (sessionId) => host.profiles.get(host.sessions.get(sessionId).profileId).model,
+    projectIdFor: (sessionId) => host.sessions.get(sessionId).projectId,
+    log: host.deps.log,
+    ...extra,
+  };
 }

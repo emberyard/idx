@@ -1,0 +1,82 @@
+import { describe, expect, it } from 'vitest';
+import type { DriverMessage, StatusEvent } from '@idx/protocol/driver';
+import { FakeDriver } from '../src/sessions/fake-driver.js';
+
+const opts = { cwd: '/tmp', mode: 'ask' as const, profileEnv: {} };
+
+function record(d: FakeDriver) {
+  const seen = {
+    providerIds: [] as string[], messages: [] as DriverMessage[], statuses: [] as StatusEvent[],
+    resolved: [] as Array<{ id: string; resolvedAs: string }>, failures: [] as string[],
+  };
+  d.events.on('providerSession', (e) => seen.providerIds.push(e.providerSessionId));
+  d.events.on('message', (m) => seen.messages.push(m));
+  d.events.on('status', (s) => seen.statuses.push(s));
+  d.events.on('permissionResolved', (r) => seen.resolved.push(r));
+  d.events.on('failure', (f) => seen.failures.push(f.message));
+  return seen;
+}
+
+describe('FakeDriver', () => {
+  it('reports a provider session on start and records calls', async () => {
+    const d = new FakeDriver('s1');
+    const seen = record(d);
+    await d.start(opts);
+    await d.setModel('default');
+    expect(seen.providerIds).toEqual(['fake-s1']);
+    expect(d.providerSessionId).toBe('fake-s1');
+    expect(d.calls.map((c) => c.method)).toEqual(['start', 'setModel']);
+    expect(d.started).toEqual(opts);
+  });
+
+  it('send emits the user message itself and returns its id', async () => {
+    const d = new FakeDriver('s1', { now: () => 7 });
+    const seen = record(d);
+    const { messageId } = await d.send({ text: 'hi', imagePaths: ['/a.png'] });
+    expect(seen.messages).toEqual([{ id: messageId, sessionId: 's1', role: 'user', ts: 7, parts: [{ type: 'text', text: 'hi' }, { type: 'image', path: '/a.png' }] }]);
+    expect(seen.statuses).toEqual([]);
+  });
+
+  it('auto-replies: working, assistant echo, then done or needs_you(question)', async () => {
+    const d = new FakeDriver('s1', { autoReply: true });
+    const seen = record(d);
+    await d.send({ text: 'done?' });
+    expect(seen.messages.map((m) => m.role)).toEqual(['user', 'assistant']);
+    expect(seen.statuses).toEqual([{ status: 'working' }, { status: 'needs_you', attention: 'question' }]);
+    await d.send({ text: 'ok' });
+    expect(seen.statuses.at(-1)).toEqual({ status: 'done', attention: 'done' });
+    expect(d.status).toBe('done');
+  });
+
+  it('requests and resolves permissions like the real driver', async () => {
+    const d = new FakeDriver('s1');
+    const seen = record(d);
+    d.requestPermission({ id: 'p1', tool: 'Bash', input: { cmd: 'ls' } });
+    expect(seen.statuses.at(-1)).toEqual({ status: 'needs_you', attention: 'permission' });
+    d.answerPermission('p1', { decision: 'always' });
+    expect(seen.resolved).toEqual([{ id: 'p1', resolvedAs: 'always' }]);
+    expect(seen.statuses.at(-1)).toEqual({ status: 'working' });
+  });
+
+  it('can be told to fail start or resume, and reports fork ids', async () => {
+    const d = new FakeDriver('s1');
+    d.failResume = new Error('no transcript');
+    await expect(d.resume({ ...opts, providerSessionId: 'x' })).rejects.toThrow('no transcript');
+    const f = new FakeDriver('s2');
+    const seen = record(f);
+    await f.resume({ ...opts, providerSessionId: 'src', fork: true });
+    expect(seen.providerIds).toEqual(['fake-fork-s2']);
+    expect(f.resumedFrom).toEqual({ providerSessionId: 'src', fork: true });
+    const g = new FakeDriver('s3');
+    g.failStart = new Error('boom');
+    await expect(g.start(opts)).rejects.toThrow('boom');
+  });
+
+  it('crash() emits failure then an error status', () => {
+    const d = new FakeDriver('s1');
+    const seen = record(d);
+    d.crash('process exited with code 1');
+    expect(seen.failures).toEqual(['process exited with code 1']);
+    expect(seen.statuses).toEqual([{ status: 'error', attention: 'error', detail: 'process exited with code 1' }]);
+  });
+});

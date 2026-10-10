@@ -1,0 +1,56 @@
+import { existsSync, mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { RpcErrorCode } from '@idx/protocol/rpc';
+import { ProjectService } from '../src/projects/project-service.js';
+import { makeTestEnv, type TestEnv } from './helpers.js';
+
+let env: TestEnv;
+afterEach(() => env.cleanup());
+
+describe('sandboxes', () => {
+  it('creates a git-initialised sandbox under the sandbox root', async () => {
+    env = makeTestEnv();
+    const projects = new ProjectService(env.deps);
+    const p = await projects.createSandbox({ name: 'Landing Page' });
+    expect(p).toMatchObject({ name: 'Landing Page', kind: 'sandbox', path: join(env.deps.paths.sandboxes, 'landing-page') });
+    expect(existsSync(join(p.path, '.git'))).toBe(true);
+  });
+
+  it('defaults the name from the clock and de-duplicates folders', async () => {
+    env = makeTestEnv();
+    const projects = new ProjectService(env.deps);
+    const a = await projects.createSandbox({ name: 'demo' });
+    const b = await projects.createSandbox({ name: 'Demo' });
+    expect(b.path).toBe(`${a.path}-2`);
+    const c = await projects.createSandbox();
+    expect(c.name).toMatch(/^sandbox-\d{8}-\d{4}$/);
+  });
+
+  it('promotes a sandbox to a chosen folder and marks it a repo', async () => {
+    env = makeTestEnv();
+    const projects = new ProjectService(env.deps);
+    const p = await projects.createSandbox({ name: 'keeper' });
+    const dest = join(env.root, 'Code');
+    mkdirSync(dest);
+    const promoted = await projects.promote({ id: p.id, destDir: dest });
+    expect(promoted).toMatchObject({ id: p.id, kind: 'repo', path: join(dest, 'keeper') });
+    expect(existsSync(join(dest, 'keeper', '.git'))).toBe(true);
+    expect(existsSync(p.path)).toBe(false);
+    expect(env.eventsOf('project.changed').at(-1)).toEqual({ project: promoted });
+  });
+
+  it('refuses non-sandboxes, destinations inside the sandbox root, missing folders and collisions', async () => {
+    env = makeTestEnv();
+    const projects = new ProjectService(env.deps);
+    const p = await projects.createSandbox({ name: 'x' });
+    const repoDir = join(env.root, 'repo');
+    mkdirSync(repoDir);
+    const repo = projects.create({ path: repoDir });
+    await expect(projects.promote({ id: repo.id, destDir: env.root })).rejects.toMatchObject({ code: RpcErrorCode.Conflict });
+    await expect(projects.promote({ id: p.id, destDir: env.deps.paths.sandboxes })).rejects.toMatchObject({ code: RpcErrorCode.Conflict });
+    await expect(projects.promote({ id: p.id, destDir: join(env.root, 'nope') })).rejects.toMatchObject({ code: RpcErrorCode.InvalidParams });
+    mkdirSync(join(env.root, 'x'));
+    await expect(projects.promote({ id: p.id, destDir: env.root })).rejects.toMatchObject({ code: RpcErrorCode.Conflict });
+  });
+});

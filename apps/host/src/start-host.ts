@@ -1,0 +1,133 @@
+import { randomBytes } from 'node:crypto';
+import { mkdirSync } from 'node:fs';
+import { homedir } from 'node:os';
+import {
+  EAGER_RESUME_COUNT, HOST_BIND_ADDRESS, HOST_PORT, HOST_TOKEN_BYTES, PROTOCOL_VERSION,
+  idxPaths, idxPathsFromRoot, hostUrl, type IdxPaths,
+} from '@idx/protocol/config';
+import type { DriverRegistry } from '@idx/protocol/driver';
+import { startRpcServer, type RpcServer } from '@idx/protocol/rpc/server';
+import { AttentionService } from './attention/attention-service.js';
+import type { HostDeps, Log } from './context.js';
+import { openDatabase } from './db/database.js';
+import { releaseLock, reserveLock, writeLock } from './lockfile.js';
+import { ProfileService } from './profiles/profile-service.js';
+import { ProjectService } from './projects/project-service.js';
+import { registerCoreHandlers } from './router.js';
+import { SessionService } from './sessions/session-service.js';
+import { registerSubsystemE, subsystemEContextFrom, type SubsystemE, type SubsystemEContext } from './subsystem-e.js';
+import { WindowService } from './windows/window-service.js';
+
+import { HOST_VERSION } from './version.js';
+
+export interface StartHostOptions {
+  dataDir?: string | undefined;
+  port?: number | undefined;
+  drivers?: DriverRegistry | undefined;
+  eagerResume?: number | undefined;
+  register?: ((ctx: HostContext) => void | Promise<void>) | undefined;
+  /** Subsystem E (terminals, files, Gemini driver) is always on; tests may inject a fake PTY spawner. */
+  subsystemE?: Partial<Pick<SubsystemEContext, 'spawn' | 'exec' | 'onClaudeSession'>> | undefined;
+  log?: Log | undefined;
+  now?: (() => number) | undefined;
+}
+
+export interface HostContext {
+  readonly deps: HostDeps;
+  readonly server: RpcServer;
+  readonly profiles: ProfileService;
+  readonly projects: ProjectService;
+  readonly windows: WindowService;
+  readonly attention: AttentionService;
+  readonly sessions: SessionService;
+  readonly subsystemE: SubsystemE;
+}
+
+export interface RunningHost {
+  readonly port: number;
+  readonly token: string;
+  readonly url: string;
+  readonly paths: IdxPaths;
+  readonly context: HostContext;
+  readonly eagerResume: Promise<void>;
+  close(): Promise<void>;
+}
+
+export async function startHost(options: StartHostOptions = {}): Promise<RunningHost> {
+  const paths = options.dataDir ? idxPathsFromRoot(options.dataDir) : idxPaths(homedir());
+  const now = options.now ?? Date.now;
+  const log: Log = options.log ?? ((message, extra) => { console.error(`[idx-host] ${message}`, extra ?? ''); });
+  for (const dir of [paths.root, paths.sandboxes, paths.logs]) mkdirSync(dir, { recursive: true });
+  reserveLock(paths.lockfile);
+
+  let db: ReturnType<typeof openDatabase>;
+  let server: RpcServer;
+  const token = randomBytes(HOST_TOKEN_BYTES).toString('hex');
+  try {
+    db = openDatabase(paths.db);
+  } catch (err) {
+    releaseLock(paths.lockfile);
+    throw err;
+  }
+  try {
+    server = await startRpcServer({
+      host: HOST_BIND_ADDRESS, port: options.port ?? HOST_PORT, token,
+      onError: (err) => log('rpc handler failed', err),
+    });
+  } catch (err) {
+    db.close();
+    releaseLock(paths.lockfile);
+    throw err;
+  }
+
+  const deps: HostDeps = { db, paths, now, log, broadcast: (event, payload) => server.broadcast(event, payload) };
+  const profiles = new ProfileService(deps);
+  const projects = new ProjectService(deps);
+  const windows = new WindowService(deps);
+  const attention = new AttentionService(deps);
+  // Mutable on purpose: subsystem E adds its drivers after the services exist (SessionService keeps this reference).
+  const drivers: DriverRegistry = { ...options.drivers };
+  const sessions = new SessionService({ ...deps, drivers, projects, profiles, attention });
+  registerCoreHandlers(server, { profiles, projects, windows, attention, sessions }, { version: HOST_VERSION, now });
+  const subsystemE = registerSubsystemE(subsystemEContextFrom({ deps, server, profiles, sessions }, options.subsystemE));
+  for (const [kind, factory] of Object.entries(subsystemE.drivers) as Array<[keyof DriverRegistry, DriverRegistry[keyof DriverRegistry]]>) {
+    if (factory && drivers[kind] === undefined) drivers[kind] = factory; // an explicitly passed driver wins
+  }
+
+  const context: HostContext = { deps, server, profiles, projects, windows, attention, sessions, subsystemE };
+  try {
+    await options.register?.(context);
+    writeLock(paths.lockfile, { pid: process.pid, port: server.port, token, version: HOST_VERSION, protocol: PROTOCOL_VERSION, startedAt: now() });
+  } catch (err) {
+    await subsystemE.dispose();
+    await server.close();
+    db.close();
+    releaseLock(paths.lockfile);
+    throw err;
+  }
+
+  const eagerCount = options.eagerResume ?? EAGER_RESUME_COUNT;
+  const eagerResume: Promise<void> = eagerCount > 0
+    ? sessions.resumeRecent(eagerCount).then(() => undefined, (err: unknown) => { log('eager resume failed', err); })
+    : Promise.resolve();
+
+  let closed = false;
+  return {
+    port: server.port,
+    token,
+    url: hostUrl(server.port, token),
+    paths,
+    context,
+    eagerResume,
+    async close() {
+      if (closed) return;
+      closed = true;
+      await eagerResume;
+      await sessions.stopAll();
+      await subsystemE.dispose();
+      await server.close();
+      releaseLock(paths.lockfile);
+      db.close();
+    },
+  };
+}

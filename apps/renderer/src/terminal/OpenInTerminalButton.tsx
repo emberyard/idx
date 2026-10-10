@@ -1,5 +1,6 @@
 import { SquareTerminal } from 'lucide-react'
-import { TERMINAL, type TerminalOpenParamsInput } from '@idx/protocol'
+import { TERMINAL } from '@idx/protocol/config'
+import type { TerminalOpenParamsInput } from '@idx/protocol/schemas'
 
 export interface OpenInTerminalButtonProps {
   session: { id: string; projectId: string; providerSessionId?: string | undefined }

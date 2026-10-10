@@ -6,7 +6,7 @@ import {
   ScrollbackBuffer, buildPtyEnv, loadEnvFile, resolveCwd, watchClaudeSessionId,
   type PtyExit, type PtyLike, type SessionWatch, type SpawnFn, type TerminalHandle,
 } from '@idx/salvage-pty'
-import { CLAUDE_SESSION_POLL, TERMINAL, type TerminalDataEvent, type TerminalOpenParams, type TerminalOpenResult } from '@idx/protocol'
+import { CLAUDE_SESSION_POLL, TERMINAL, type EventPayload, type TerminalOpenParams, type TerminalOpenResult } from '@idx/protocol'
 import { planLaunch, type HandoffTarget, type LaunchPlan } from './launch-plan.js'
 
 export interface TerminalTimings {
@@ -27,9 +27,13 @@ export const DEFAULT_TIMINGS: TerminalTimings = {
   },
 }
 
+export type TerminalEventName = 'terminal.data' | 'terminal.exit' | 'terminal.resized' | 'terminal.claudeSession'
+/** The host's broadcast (A's `HostDeps.broadcast`) narrowed to the terminal events. */
+export type TerminalEmit = <E extends TerminalEventName>(event: E, payload: EventPayload<E>) => void
+
 export interface TerminalServiceDeps {
   spawn: SpawnFn
-  emit(e: TerminalDataEvent): void
+  emit: TerminalEmit
   profileEnv(profileId: string | undefined): Promise<Record<string, string>>
   pauseChatForHandoff(sessionId: string): Promise<HandoffTarget>
   onClaudeSession?: ((terminalId: string, providerSessionId: string) => void) | undefined
@@ -127,6 +131,8 @@ export class TerminalService {
       this.#deps.onDimsChanged?.(id, cols, rows)
     }
     e.pty.resize(cols, rows)
+    // Every window caches the host-known size; tell all of them, including the one that asked.
+    this.#deps.emit('terminal.resized', { terminalId: id, cols, rows })
   }
 
   close(id: string): void {
@@ -180,7 +186,7 @@ export class TerminalService {
       void w.result.then((sid) => {
         if (sid === null || this.#terms.get(id) !== e) return
         this.#deps.onClaudeSession?.(id, sid)
-        this.#deps.emit({ terminalId: id, providerSessionId: sid })
+        this.#deps.emit('terminal.claudeSession', { terminalId: id, providerSessionId: sid })
       })
     }
     return e
@@ -200,7 +206,7 @@ export class TerminalService {
   }
 
   #flush(): void {
-    for (const [terminalId, p] of this.#pending) this.#deps.emit({ terminalId, offset: p.offset, data: p.chunks.join('') })
+    for (const [terminalId, p] of this.#pending) this.#deps.emit('terminal.data', { terminalId, offset: p.offset, data: p.chunks.join('') })
     this.#pending.clear()
   }
 
@@ -216,7 +222,7 @@ export class TerminalService {
     this.#flush()
     this.#terms.delete(e.id)
     this.#dispose(e)
-    this.#deps.emit({ terminalId: e.id, exit: x })
+    this.#deps.emit('terminal.exit', { terminalId: e.id, exitCode: x.exitCode, ...(x.signal === undefined ? {} : { signal: x.signal }) })
     for (const l of e.exitL) l(x)
   }
 

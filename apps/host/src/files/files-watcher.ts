@@ -15,11 +15,17 @@ const EVENTS = ['add', 'change', 'unlink', 'addDir', 'unlinkDir'] as const
 export class FilesWatcher {
   readonly #emit: (e: FilesChangedEvent) => void
   readonly #debounceMs: number
+  readonly #log: (message: string, extra?: unknown) => void
   readonly #slots = new Map<string, Slot>()
 
-  constructor(emit: (e: FilesChangedEvent) => void, debounceMs: number = FILES.watchDebounceMs) {
+  constructor(
+    emit: (e: FilesChangedEvent) => void,
+    debounceMs: number = FILES.watchDebounceMs,
+    log: (message: string, extra?: unknown) => void = () => {},
+  ) {
     this.#emit = emit
     this.#debounceMs = debounceMs
+    this.#log = log
   }
 
   async set(root: string, on: boolean): Promise<{ watching: boolean }> {
@@ -48,6 +54,9 @@ export class FilesWatcher {
     await Promise.all(slots.map(async (s) => { if (s.timer) clearTimeout(s.timer); await s.ready; await s.watcher?.close() }))
   }
 
+  /** Test seam: deliver an error as the platform watcher would. */
+  injectErrorForTests(root: string, err: Error): void { this.#slots.get(root)?.watcher?.emit('error', err) }
+
   async #start(root: string, slot: Slot): Promise<void> {
     const ig = await loadIgnore(root)
     const toRel = (abs: string): string => relative(root, abs).split(sep).join('/')
@@ -59,6 +68,12 @@ export class FilesWatcher {
       },
     })
     slot.watcher = w
+    // An unreadable subfolder (EACCES) or a vanished root must never throw out of the host: surface it instead.
+    w.on('error', (err: unknown) => {
+      const message = err instanceof Error ? err.message : String(err)
+      this.#log(`files watcher error under ${root}`, err)
+      this.#emit({ root, changes: [], error: message })
+    })
     for (const type of EVENTS) {
       w.on(type, (abs: string) => {
         slot.pending.push({ type, path: toRel(abs) })

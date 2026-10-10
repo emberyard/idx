@@ -65,10 +65,10 @@ describe('GeminiDriver (shared SessionDriver contract)', () => {
     await d.stop()
   })
 
-  it('fork is not supported by the Gemini CLIs and fails loudly', async () => {
+  it('fork has no launch flag in either CLI: fails loudly and points at agy\'s in-app /fork', async () => {
     const d = new GeminiDriver('s1', { terminals: new FakeTerminals(), which: which('gemini') })
     const r = record(d)
-    await expect(d.resume({ ...start, providerSessionId: `gemini:${U}`, fork: true })).rejects.toThrow(/fork/)
+    await expect(d.resume({ ...start, providerSessionId: `gemini:${U}`, fork: true })).rejects.toThrow(/\/fork inside the terminal/)
     expect(r.failures).toHaveLength(1)
   })
 
@@ -130,6 +130,14 @@ describe('GeminiDriver (shared SessionDriver contract)', () => {
     await d.setModel('m2')
     await d.start({ ...start, mode: 'auto' })
     expect(t.reqs[0]?.req.launch.args).toEqual(['--session-id', U, '--approval-mode', 'auto_edit', '--model', 'm2'])
+    await d.stop()
+  })
+
+  it('falls back to the profile model alias from the host store', async () => {
+    const t = new FakeTerminals()
+    const d = new GeminiDriver('s1', { terminals: t, which: which('gemini'), newId: () => U, tickMs: 5, profileModelFor: () => 'profile-alias' })
+    await d.start(start)
+    expect(t.reqs[0]?.req.launch.args).toEqual(['--session-id', U, '--model', 'profile-alias'])
     await d.stop()
   })
 

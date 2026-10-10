@@ -1,7 +1,8 @@
 import { buildClaudeLaunchCommand, buildExecLine } from '@idx/salvage-pty'
 import type { TerminalOpenParams } from '@idx/protocol'
+import type { HandoffTarget } from '../sessions/session-service.js'
 
-export interface HandoffTarget { providerSessionId: string; cwd: string; profileId?: string | undefined }
+export type { HandoffTarget }
 export interface LaunchPlan { cwd: string; profileId: string | undefined; launchLine: string | undefined; captureClaude: boolean }
 export interface LaunchDeps { pauseChatForHandoff(sessionId: string): Promise<HandoffTarget> }
 

@@ -1,0 +1,50 @@
+import { describe, expect, expectTypeOf, it } from 'vitest';
+import type { Project } from '../src/schemas/entities.js';
+import { methods, type MethodParams, type MethodResult } from '../src/schemas/methods.js';
+import { SessionEvent, events } from '../src/schemas/events.js';
+
+const SPEC_METHODS = [
+  'project.list', 'project.create', 'project.createSandbox', 'project.promote', 'project.archive', 'project.open',
+  'session.list', 'session.create', 'session.resume', 'session.fork', 'session.send', 'session.interrupt',
+  'session.answerPermission', 'session.setModel', 'session.setMode', 'session.rename', 'session.archive',
+  'terminal.open', 'terminal.write', 'terminal.resize', 'terminal.close',
+  'files.tree', 'files.read', 'files.watch', 'attention.list', 'attention.dismiss',
+  'window.register', 'window.saveLayout', 'window.list', 'profile.list', 'host.ping', 'host.version',
+];
+const ADDED_METHODS = ['session.messages', 'window.unregister', 'files.reveal'];
+const SPEC_EVENTS = ['session.event', 'terminal.data', 'attention.changed', 'project.changed', 'files.changed'];
+
+describe('rpc contract', () => {
+  it('covers every RPC method in spec §5 plus documented additions', () => {
+    for (const m of [...SPEC_METHODS, ...ADDED_METHODS]) expect(methods).toHaveProperty([m]);
+    expect(Object.keys(methods).sort()).toEqual([...SPEC_METHODS, ...ADDED_METHODS].sort());
+  });
+
+  it('covers every event in spec §5', () => {
+    for (const e of SPEC_EVENTS) expect(events).toHaveProperty([e]);
+  });
+
+  it('applies defaults when registering a window', () => {
+    const parsed = methods['window.register'].params.parse({ bounds: { x: 0, y: 0, width: 800, height: 600 } });
+    expect(parsed).toEqual({ bounds: { x: 0, y: 0, width: 800, height: 600 }, projectIds: [], activeProjectId: null, layout: {} });
+  });
+
+  it('rejects malformed params', () => {
+    expect(methods['session.send'].params.safeParse({ id: 's1' }).success).toBe(false);
+    expect(methods['session.answerPermission'].params.safeParse({ id: 's', permissionId: 'p', decision: 'maybe' }).success).toBe(false);
+    expect(methods['session.answerPermission'].params.safeParse({ id: 's', permissionId: 'p', decision: 'cancelled' }).success).toBe(false);
+  });
+
+  it('types params and results from the schemas', () => {
+    expectTypeOf<MethodResult<'project.list'>>().toEqualTypeOf<Project[]>();
+    expectTypeOf<MethodParams<'session.send'>>().toHaveProperty('input');
+  });
+
+  it('discriminates session events, including streaming deltas', () => {
+    expect(SessionEvent.parse({ type: 'status', status: 'error', error: 'boom' })).toEqual({ type: 'status', status: 'error', error: 'boom' });
+    expect(SessionEvent.parse({ type: 'status', status: 'needs_you', attention: 'question' })).toMatchObject({ attention: 'question' });
+    const delta = { type: 'delta', messageId: 'm1', kind: 'text', text: 'Hel' };
+    expect(SessionEvent.parse(delta)).toEqual(delta);
+    expect(SessionEvent.safeParse({ type: 'nope' }).success).toBe(false);
+  });
+});

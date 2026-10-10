@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { TerminalOpenParamsInput } from '@idx/protocol'
+import type { TerminalOpenParamsInput } from '@idx/protocol/schemas'
 import { useTerminalRegistry } from './TerminalRegistryContext.js'
 
 export interface TerminalViewProps {

@@ -1,4 +1,4 @@
-import { TERMINAL } from '@idx/protocol'
+import { TERMINAL } from '@idx/protocol/config'
 
 let gate: Promise<void> | null = null
 

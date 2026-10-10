@@ -1,0 +1,153 @@
+import { z } from 'zod';
+import {
+  Attention, Bounds, FileEntry, Id, Message, PanelLayout, Permission, PermissionDecision, PermissionMode,
+  Profile, Project, Session, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow,
+} from './entities.js';
+
+export interface MethodSpec {
+  readonly params: z.ZodType;
+  readonly result: z.ZodType;
+}
+
+const Empty = z.object({});
+const ById = z.object({ id: Id });
+export const Ok = z.object({ ok: z.literal(true) });
+const Cols = z.number().int().min(1).max(1000);
+const Rows = z.number().int().min(1).max(500);
+
+export const TerminalOpenParams = z.object({
+  /** Reopening a live id reattaches (replay) instead of spawning: PTYs outlive windows. */
+  terminalId: Id.optional(),
+  projectId: Id,
+  cwd: Id,
+  cols: Cols,
+  rows: Rows,
+  profileId: Id.optional(),
+  launch: TerminalLaunch.optional(),
+});
+export const TerminalOpenResult = z.object({
+  terminalId: Id,
+  /** Raw scrollback (ANSI kept) for a reattach; `replayEnd` is its absolute stream offset. */
+  replay: z.string(),
+  replayEnd: z.number().int().nonnegative(),
+  /** The PTY's size as the host knows it. */
+  cols: Cols,
+  rows: Rows,
+  reattached: z.boolean(),
+});
+export const FilesTreeParams = z.object({
+  root: Id, dir: z.string().default(''), depth: z.number().int().min(1).max(8).default(1),
+});
+export const FilesTreeResult = z.object({ root: z.string(), dir: z.string(), entries: z.array(FileEntry), truncated: z.boolean() });
+export const FilesReadParams = z.object({ root: Id, path: Id, as: z.enum(['text', 'base64']).default('text') });
+export const FilesReadResult = z.object({
+  path: z.string(),
+  size: z.number().int().nonnegative(),
+  kind: z.enum(['text', 'binary', 'too_large']),
+  encoding: z.enum(['utf8', 'base64']).optional(),
+  content: z.string().optional(),
+});
+export const FilesWatchParams = z.object({ root: Id, on: z.boolean() });
+export const FilesRevealParams = z.object({ path: Id, app: z.enum(['finder', 'cursor']) });
+
+export const methods = {
+  'host.ping': { params: Empty, result: z.object({ pong: z.literal(true), ts: Timestamp }) },
+  'host.version': { params: Empty, result: z.object({ version: z.string(), protocol: z.number().int() }) },
+  'profile.list': { params: Empty, result: z.array(Profile) },
+
+  'project.list': { params: z.object({ includeArchived: z.boolean().optional() }), result: z.array(Project) },
+  'project.create': { params: z.object({ path: z.string().min(1), name: z.string().min(1).optional() }), result: Project },
+  'project.createSandbox': { params: z.object({ name: z.string().optional() }), result: Project },
+  'project.promote': { params: z.object({ id: Id, destDir: z.string().min(1) }), result: Project },
+  'project.archive': { params: ById, result: Project },
+  'project.open': { params: ById, result: Project },
+
+  'session.list': {
+    params: z.object({ projectId: Id.optional(), includeArchived: z.boolean().optional() }),
+    result: z.array(Session),
+  },
+  'session.create': {
+    params: z.object({
+      projectId: Id,
+      kind: SessionKind,
+      profileId: Id.optional(),
+      title: z.string().optional(),
+      model: z.string().min(1).optional(),
+      permissionMode: PermissionMode.optional(),
+    }),
+    result: Session,
+  },
+  'session.resume': { params: ById, result: Session },
+  'session.fork': { params: ById, result: Session },
+  'session.send': { params: z.object({ id: Id, input: UserInput }), result: z.object({ messageId: Id }) },
+  'session.interrupt': { params: ById, result: Ok },
+  /** Maps to the driver contract's `PermissionAnswer` `{ decision }`. */
+  'session.answerPermission': {
+    params: z.object({ id: Id, permissionId: Id, decision: PermissionDecision }),
+    result: Permission,
+  },
+  'session.setModel': { params: z.object({ id: Id, model: z.string().min(1) }), result: Session },
+  'session.setMode': { params: z.object({ id: Id, mode: PermissionMode }), result: Session },
+  'session.rename': { params: z.object({ id: Id, title: z.string().min(1) }), result: Session },
+  'session.archive': { params: ById, result: Session },
+  /** IDX addition: history page (ascending) + unresolved permissions. */
+  'session.messages': {
+    params: z.object({ id: Id, beforeTs: Timestamp.optional(), limit: z.number().int().positive().max(1000).optional() }),
+    result: z.object({ messages: z.array(Message), pendingPermissions: z.array(Permission) }),
+  },
+
+  'terminal.open': { params: TerminalOpenParams, result: TerminalOpenResult },
+  'terminal.write': { params: z.object({ terminalId: Id, data: z.string() }), result: Ok },
+  'terminal.resize': { params: z.object({ terminalId: Id, cols: Cols, rows: Rows }), result: Ok },
+  'terminal.close': { params: z.object({ terminalId: Id }), result: Ok },
+
+  'files.tree': { params: FilesTreeParams, result: FilesTreeResult },
+  'files.read': { params: FilesReadParams, result: FilesReadResult },
+  /** Refcounted per root; `watching` is whether the root is still watched after this call. */
+  'files.watch': { params: FilesWatchParams, result: z.object({ watching: z.boolean() }) },
+  /** IDX addition: Open in Finder / Cursor (spec §9). */
+  'files.reveal': { params: FilesRevealParams, result: Ok },
+
+  'attention.list': { params: Empty, result: z.array(Attention) },
+  'attention.dismiss': { params: z.object({ sessionId: Id }), result: Ok },
+
+  'window.register': {
+    params: z.object({
+      id: Id.optional(),
+      bounds: Bounds,
+      projectIds: z.array(Id).default([]),
+      activeProjectId: Id.nullable().default(null),
+      layout: PanelLayout.default({}),
+    }),
+    result: AppWindow,
+  },
+  'window.saveLayout': {
+    params: z.object({
+      id: Id,
+      bounds: Bounds.optional(),
+      projectIds: z.array(Id).optional(),
+      activeProjectId: Id.nullable().optional(),
+      layout: PanelLayout.optional(),
+    }),
+    result: AppWindow,
+  },
+  /** IDX addition: a closed window leaves the restore set. */
+  'window.unregister': { params: ById, result: Ok },
+  'window.list': { params: Empty, result: z.array(AppWindow) },
+} as const satisfies Record<string, MethodSpec>;
+
+export type MethodName = keyof typeof methods;
+/** What callers send (defaults optional). */
+export type MethodParams<M extends MethodName> = z.input<(typeof methods)[M]['params']>;
+/** What handlers receive (defaults applied). */
+export type MethodParamsParsed<M extends MethodName> = z.output<(typeof methods)[M]['params']>;
+export type MethodResult<M extends MethodName> = z.output<(typeof methods)[M]['result']>;
+
+export type TerminalOpenParams = z.output<typeof TerminalOpenParams>;
+export type TerminalOpenParamsInput = z.input<typeof TerminalOpenParams>;
+export type TerminalOpenResult = z.output<typeof TerminalOpenResult>;
+export type FilesTreeParams = z.output<typeof FilesTreeParams>;
+export type FilesTreeResult = z.output<typeof FilesTreeResult>;
+export type FilesReadParams = z.output<typeof FilesReadParams>;
+export type FilesReadResult = z.output<typeof FilesReadResult>;
+export type FilesRevealParams = z.output<typeof FilesRevealParams>;

@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { TerminalDataEvent, TerminalOpenParamsInput, TerminalOpenResult } from '@idx/protocol'
+import type { TerminalOpenParamsInput, TerminalOpenResult } from '@idx/protocol/schemas'
 import { TerminalRegistry, type FitLike, type XtermLike } from './terminal-registry.js'
-import type { TerminalTransport } from './transport.js'
+import type { TerminalStreamEvent, TerminalTransport } from './transport.js'
 
 class FakeTerm implements XtermLike {
   cols = 80; rows = 24; element: HTMLElement | undefined; written: string[] = []; options = {}
@@ -26,7 +26,7 @@ class FakeFit implements FitLike {
 class FakeTransport implements TerminalTransport {
   opens: TerminalOpenParamsInput[] = []; writes: Array<[string, string]> = []; resizes: Array<[string, number, number]> = []
   result: Partial<TerminalOpenResult> = {}; fail = false
-  listeners = new Map<string, (e: TerminalDataEvent) => void>()
+  listeners = new Map<string, (e: TerminalStreamEvent) => void>()
   async open(p: TerminalOpenParamsInput): Promise<TerminalOpenResult> {
     this.opens.push(p)
     if (this.fail) throw new Error('spawn failed')
@@ -35,8 +35,8 @@ class FakeTransport implements TerminalTransport {
   write(id: string, d: string): void { this.writes.push([id, d]) }
   resize(id: string, c: number, r: number): void { this.resizes.push([id, c, r]) }
   close(): void {}
-  onData(id: string, cb: (e: TerminalDataEvent) => void) { this.listeners.set(id, cb); return () => { this.listeners.delete(id) } }
-  emit(e: TerminalDataEvent): void { this.listeners.get(e.terminalId)?.(e) }
+  onEvent(id: string, cb: (e: TerminalStreamEvent) => void) { this.listeners.set(id, cb); return () => { this.listeners.delete(id) } }
+  emit(id: string, e: TerminalStreamEvent): void { this.listeners.get(id)?.(e) }
 }
 
 let transport: FakeTransport; let terms: FakeTerm[]; let fits: FakeFit[]; let reg: TerminalRegistry
@@ -99,9 +99,9 @@ describe('TerminalRegistry', () => {
   it('writes replay then dedupes overlapping live data by offset', async () => {
     transport.result = { replay: 'abc', replayEnd: 3 }
     await reg.attach(box(), params)
-    transport.emit({ terminalId: 't1', offset: 1, data: 'bcde' })
-    transport.emit({ terminalId: 't1', offset: 0, data: 'ab' })
-    transport.emit({ terminalId: 't1', offset: 5, data: 'f' })
+    transport.emit('t1', { type: 'data', offset: 1, data: 'bcde' })
+    transport.emit('t1', { type: 'data', offset: 0, data: 'ab' })
+    transport.emit('t1', { type: 'data', offset: 5, data: 'f' })
     expect(terms[0]?.written).toEqual(['abc', 'de', 'f'])
   })
   it('forwards keystrokes', async () => {
@@ -119,8 +119,66 @@ describe('TerminalRegistry', () => {
   })
   it('prints an exit notice', async () => {
     await reg.attach(box(), params)
-    transport.emit({ terminalId: 't1', exit: { exitCode: 2 } })
+    transport.emit('t1', { type: 'exit', exitCode: 2 })
     expect(terms[0]?.written.at(-1)).toContain('exited with code 2')
+  })
+})
+
+/**
+ * Verifier counter-example (scratchpad/verify-E/multiwin.ts): two windows = two registries on ONE host PTY.
+ * The fake host applies every resize and broadcasts `resized` to every window, as TerminalService does.
+ */
+describe('multi-window PTY size', () => {
+  class Host {
+    cols = 0; rows = 0; log: string[] = []
+    readonly windows = new Set<(e: TerminalStreamEvent) => void>()
+    transport(name: string): TerminalTransport {
+      let mine: ((e: TerminalStreamEvent) => void) | undefined
+      return {
+        open: async (p) => {
+          if (!this.cols) { this.cols = p.cols; this.rows = p.rows }
+          return { terminalId: p.terminalId ?? 't', replay: '', replayEnd: 0, cols: this.cols, rows: this.rows, reattached: this.log.length > 0 }
+        },
+        write: () => {}, close: () => {},
+        resize: (_id, c, r) => {
+          this.cols = c; this.rows = r; this.log.push(`${name}:${c}x${r}`)
+          for (const w of this.windows) w({ type: 'resized', cols: c, rows: r })
+        },
+        onEvent: (_id, cb) => { mine = cb; this.windows.add(cb); return () => { if (mine) this.windows.delete(mine) } },
+      }
+    }
+  }
+  const windowOn = (host: Host, name: string, size: { cols: number; rows: number }) => {
+    const term = new FakeTerm(); const fit = new FakeFit(term); fit.next = size
+    const r = new TerminalRegistry({ transport: host.transport(name), createTerminal: () => ({ term, fit }), loadRenderer: () => ({ release: () => {} }), fontsReady: async () => {} })
+    return { r, term }
+  }
+
+  it('the focused window always owns the PTY size, back and forth', async () => {
+    const host = new Host()
+    const A = windowOn(host, 'A', { cols: 200, rows: 50 })
+    const B = windowOn(host, 'B', { cols: 100, rows: 30 })
+    await A.r.attach(box(), params)
+    await B.r.attach(box(), params)
+    expect([host.cols, host.rows]).toEqual([100, 30]) // B reattached and synced the PTY to its own size
+    A.r.fitAndSync('t1') // A regains focus: its host-known size is 100x30 (from B's broadcast), so it must resize
+    expect([host.cols, host.rows]).toEqual([200, 50])
+    B.r.fitAndSync('t1')
+    expect([host.cols, host.rows]).toEqual([100, 30])
+    A.r.fitAndSync('t1')
+    expect([host.cols, host.rows]).toEqual([200, 50])
+    expect(host.log).toEqual(['B:100x30', 'A:200x50', 'B:100x30', 'A:200x50'])
+    A.r.fitAndSync('t1') // no change anywhere: nothing to tell the PTY
+    expect(host.log).toHaveLength(4)
+  })
+
+  it('a resized broadcast that arrives before the open result never leaves a stale host size', async () => {
+    const host = new Host(); host.cols = 50; host.rows = 10
+    const A = windowOn(host, 'A', { cols: 50, rows: 10 })
+    const t = host.transport('X')
+    t.resize('t1', 70, 20) // some other window resized while A had no listener yet
+    await A.r.attach(box(), params)
+    expect([host.cols, host.rows]).toEqual([50, 10]) // A's open result said 70x20, so A synced its 50x10
   })
 })
 
