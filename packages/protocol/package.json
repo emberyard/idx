@@ -9,7 +9,8 @@
     "./schemas": { "@idx/source": "./src/schemas/index.ts", "types": "./dist/schemas/index.d.ts", "default": "./dist/schemas/index.js" },
     "./rpc": { "@idx/source": "./src/rpc/index.ts", "types": "./dist/rpc/index.d.ts", "default": "./dist/rpc/index.js" },
     "./rpc/server": { "@idx/source": "./src/rpc/server.ts", "types": "./dist/rpc/server.d.ts", "default": "./dist/rpc/server.js" },
-    "./config": { "@idx/source": "./src/config.ts", "types": "./dist/config.d.ts", "default": "./dist/config.js" }
+    "./config": { "@idx/source": "./src/config.ts", "types": "./dist/config.d.ts", "default": "./dist/config.js" },
+    "./config-desktop": { "@idx/source": "./src/config-desktop.ts", "types": "./dist/config-desktop.d.ts", "default": "./dist/config-desktop.js" }
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
