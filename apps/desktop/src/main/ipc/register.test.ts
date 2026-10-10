@@ -1,3 +1,4 @@
+import type { IpcMainEvent, IpcMainInvokeEvent } from 'electron';
 import { describe, expect, it, vi } from 'vitest';
 import { IPC } from '../../shared/ipc';
 import { registerIpc, type IpcDeps, type IpcLike } from './register';
@@ -5,8 +6,9 @@ import { registerIpc, type IpcDeps, type IpcLike } from './register';
 function setup() {
   const handlers = new Map<string, (e: unknown, ...a: unknown[]) => unknown>();
   const ipc: IpcLike = {
-    handle: (c, fn) => { handlers.set(c, fn as never); },
-    on: (c, fn) => { handlers.set(c, fn as never); },
+    // Test-only: plain objects stand in for Electron's event objects.
+    handle: (c, fn) => { handlers.set(c, (e, ...a) => fn(e as IpcMainInvokeEvent, ...a)); },
+    on: (c, fn) => { handlers.set(c, (e, ...a) => fn(e as IpcMainEvent, ...a)); },
   };
   const owners: Record<string, string> = { p1: 'w1', p2: 'w2' };
   const d: IpcDeps = {
@@ -96,8 +98,39 @@ describe('registerIpc', () => {
     expect(d.revealInFinder).toHaveBeenCalledWith('/p/a.ts');
     expect(await call(IPC.openInEditor, ev(), '/p/a.ts', 'vscode')).toBe(true);
     expect(d.openInEditor).toHaveBeenCalledWith('/p/a.ts', 'vscode');
-    expect(() => call(IPC.openInEditor, ev(), '/p', 'emacs')).toThrow(/unknown editor/);
-    expect(() => call(IPC.revealInFinder, ev(), 'relative')).toThrow(/absolute/);
+    expect(() => call(IPC.openInEditor, ev(), '/p', 'emacs')).toThrow(/invalid arguments/);
+    expect(() => call(IPC.revealInFinder, ev(), 'relative')).toThrow(/invalid arguments/);
     expect(() => call(IPC.revealInFinder, ev('https://evil.dev/'), '/p')).toThrow(/untrusted/);
+  });
+  it('rejects malformed renderer arguments before they reach a dependency', () => {
+    const { d, call, ev } = setup();
+    const bad: Array<[string, unknown[]]> = [
+      [IPC.windowUpdate, [{ projectIds: 'p1' }]],
+      [IPC.windowUpdate, [{ activeProjectId: 'p1', evil: true }]],
+      [IPC.windowUpdate, [{ layout: 'x' }]],
+      [IPC.browserSetPanel, ['p1', { x: Number.NaN, y: 0, width: 1, height: 1 }]],
+      [IPC.browserSetPanel, ['p1', { x: 0, y: 0, width: -1, height: 1 }]],
+      [IPC.browserNavigate, ['t1', { toString: 'x' }]],
+      [IPC.openExternal, [42]],
+      [IPC.windowMoveProject, ['p1', '']],
+      [IPC.windowGetState, ['extra']],
+    ];
+    for (const [channel, args] of bad) expect(() => call(channel, ev(), ...args), channel).toThrow(/invalid arguments/);
+    expect(d.windows.update).not.toHaveBeenCalled();
+    expect(d.browser.setPanel).not.toHaveBeenCalled();
+    expect(d.browser.navigate).not.toHaveBeenCalled();
+    expect(d.openExternal).not.toHaveBeenCalled();
+  });
+  it('a malformed drag index is logged, not thrown and not forwarded', () => {
+    const { d, call, ev } = setup();
+    expect(() => call(IPC.dragDrop, ev(), 1.5)).not.toThrow();
+    expect(d.drag.drop).not.toHaveBeenCalled();
+    expect(d.log).toHaveBeenCalledWith('warn', expect.stringContaining('invalid arguments'));
+  });
+  it('bootstrap refuses extra arguments', () => {
+    const { call, ev } = setup();
+    const e = ev();
+    call(IPC.bootstrap, e, 'x');
+    expect(e.returnValue).toBeNull();
   });
 });
