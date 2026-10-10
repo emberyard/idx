@@ -112,3 +112,40 @@ invariant, and not mergeable with main. All fixed in merge commit `dec6cb2`:
   `terminal.close`, `files.tree`, `files.read`, `files.watch`, `files.reveal`. (`profile.list` is A's.)
 - Events (broadcast): `terminal.data`, `terminal.exit`, `terminal.resized`, `terminal.claudeSession`,
   `files.changed`.
+
+---
+
+## Verifier round 2 on 7c6afd0 (fixed in fc477dd; main with builder C merged in bcd987e)
+
+Confirmed by the verifier: protocol, profile store, multi-window resize, wiring and real PTY. Fixed what was refuted:
+
+1. **Host crash on files.watch.** A missing, relative or unreadable root made chokidar watch the parent, and the
+   `ignore` library threw `RangeError ... got ".."` inside chokidar's callback, which killed the host. Now:
+   `FilesWatcher.set` checks the root first (absolute, exists, is a directory, readable) and throws `WatchRootError`,
+   which reaches the client as InvalidParams. `isIgnored` treats `..`, `../x` and absolute paths as ignored instead of
+   throwing. `main.ts` installs last-resort `unhandledRejection`/`uncaughtException` loggers
+   (`src/last-resort.ts`), so the host keeps running if a subsystem bug escapes. These handlers live only in the
+   process entry, never in `startHost` or in tests. The verifier's `watch-crash.mjs` now returns an error in all three
+   modes and the host still answers `host.ping`.
+2. **Path jail.** `ProjectRootGuard` (`apps/host/src/files/project-roots.ts`): a `root` for `files.tree`, `files.read`
+   or `files.watch` must name a registered project's path (lexically or by realpath). `files.reveal` and every read or
+   tree directory must realpath inside a project, so symlinks escaping it are refused. Expected failures come back as
+   InvalidParams. The wire shape is unchanged (still `root`); the project list comes from A's `ProjectService.list()`,
+   so archived projects are excluded.
+3. **profile.list masking.** Every env value is masked: values of 8+ chars show `••••` plus their last 2 chars, shorter
+   ones only `••••`. There is no name heuristic. Tested with DB_PASS, DATABASE_URL, GITHUB_PAT, HTTP_PROXY_AUTH and
+   GOOGLE_APPLICATION_CREDENTIALS_JSON.
+4. **Guard gap.** New `apps/renderer/src/terminal/transport-registry.wire.test.ts` drives the real
+   `createRpcClient` and `createRpcTransport` against a scripted socket: a `terminal.resized` broadcast followed by a
+   focus refit must send `terminal.resize`. It fails when the transport drops the event (checked).
+5. **Close, caps, temp dirs.** `terminal.close` broadcasts `terminal.exit { exitCode: null, closed: true }`; other
+   windows' registries drop the terminal. Size caps raised to 2000 cols / 1000 rows. E's test files remove every temp
+   dir they create (in `afterAll`, because some files share dirs across tests). 1870 leftover E dirs (idx-agy*,
+   idx-env, idx-h, idx-prof, idx-sessions, idx-watch*, idx-ws, …) were deleted; idx-lock, idx-spawn, idx-live and
+   idx-gate belong to other builders and were left alone.
+6. **Merge of main at ebb5c59 (builder C).** Only `pnpm-workspace.yaml` and `pnpm-lock.yaml` conflicted. The workspace
+   file keeps both sides' build-script allowances (`node-pty: true` plus C's `electron-winstaller: false` and its
+   peer rule), and the lockfile was regenerated with `pnpm install`.
+
+Live runs are now per package only (`IDX_LIVE=1 pnpm --filter @idx/host test`): at the root, IDX_LIVE also runs B's
+Claude smoke test, which sends a prompt.
