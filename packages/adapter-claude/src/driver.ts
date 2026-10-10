@@ -2,7 +2,7 @@ import { randomUUID, type UUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import type { SDKMessage, SDKResultMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import { AsyncQueue } from './async-queue.js';
-import type { DriverEvents, InitInfo, Part, PermissionAnswer, SendInput, SessionStatus, StartOptions, StatusEvent } from '@idx/protocol/driver';
+import type { DriverEvents, InitInfo, Part, PermissionAnswer, ResumeOptions, SendInput, SessionStatus, StartOptions, StatusEvent } from '@idx/protocol/driver';
 import { buildUserMessage, type ReadFileFn } from './images.js';
 import { TranscriptMapper } from './mapper.js';
 import { buildQueryOptions } from './options.js';
@@ -83,6 +83,20 @@ export class ClaudeDriver {
     const id = this.#newId();
     await this.#open(opts, { sessionId: id });
     if (this.#providerSessionId === undefined) this.#adoptProviderSessionId(id);
+  }
+
+  async resume(opts: ResumeOptions): Promise<void> {
+    this.#assertState(['new', 'paused'], 'resume');
+    const info = await this.#sessions.getSessionInfo(opts.providerSessionId);
+    if (info === undefined) throw new DriverStartError(`Claude session ${opts.providerSessionId} was not found on this Mac`);
+    if (opts.fork === true) {
+      const id = this.#newId();
+      await this.#open(opts, { resume: opts.providerSessionId, fork: true, sessionId: id });
+      if (this.#providerSessionId === undefined) this.#adoptProviderSessionId(id);
+      return;
+    }
+    await this.#open(opts, { resume: opts.providerSessionId });
+    if (this.#providerSessionId === undefined) this.#adoptProviderSessionId(opts.providerSessionId);
   }
 
   async send(input: SendInput): Promise<{ messageId: string }> {
