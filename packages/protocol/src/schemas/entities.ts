@@ -167,7 +167,8 @@ export type UserInput = z.infer<typeof UserInput>;
 export const FileEntry = z.object({
   name: z.string(),
   path: z.string(),
-  kind: z.enum(['file', 'dir']),
+  /** 'other' = FIFO, socket or device: listed so the tree is honest, never offered for read or watched. */
+  kind: z.enum(['file', 'dir', 'other']),
   size: z.number().int().nonnegative().optional(),
   mtimeMs: z.number().optional(),
 });

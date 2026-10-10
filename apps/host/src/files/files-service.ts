@@ -1,8 +1,13 @@
 import type { Dirent } from 'node:fs'
-import { readdir, readFile, realpath, stat } from 'node:fs/promises'
+import { lstat, readdir, readFile, realpath, stat } from 'node:fs/promises'
 import { join, resolve, sep } from 'node:path'
 import { FILES, type FileEntry, type FilesReadParams, type FilesReadResult, type FilesTreeParams, type FilesTreeResult } from '@idx/protocol'
 import { isIgnored, loadIgnore } from './ignore.js'
+
+/** Read of a directory, FIFO, socket or device. A user error (InvalidParams), never an internal one. */
+export class NotAFileError extends Error {
+  constructor(rel: string) { super(`Not a file: ${rel}`) }
+}
 
 export class PathOutsideRootError extends Error {
   constructor(rel: string) { super(`Path escapes the project root: ${rel}`) }
@@ -46,12 +51,14 @@ export class FilesService {
       const dirents = (await readdir(abs, { withFileTypes: true })).sort(byDirThenName)
       for (const d of dirents) {
         if (entries.length >= this.#treeMax) { truncated = true; return }
+        if (d.isSymbolicLink()) continue // no escape via links
         const isDir = d.isDirectory()
-        if (!isDir && !d.isFile()) continue // symlinks/sockets skipped: no escape via links
         const rel = relDir ? `${relDir}/${d.name}` : d.name
         if (isIgnored(ig, rel, isDir)) continue
-        const st = await stat(join(abs, d.name))
-        entries.push({ path: rel, name: d.name, kind: isDir ? 'dir' : 'file', size: isDir ? 0 : st.size, mtimeMs: st.mtimeMs })
+        // lstat never opens the entry: safe on a FIFO with no writer (open/watch on one blocks forever).
+        const st = await lstat(join(abs, d.name))
+        const kind = st.isDirectory() ? 'dir' : st.isFile() ? 'file' : 'other'
+        entries.push({ path: rel, name: d.name, kind, size: kind === 'file' ? st.size : 0, mtimeMs: st.mtimeMs })
         if (isDir && depth > 1) await walk(rel, depth - 1)
       }
     }
@@ -70,7 +77,7 @@ export class FilesService {
     const real = await realpath(abs)
     if (real !== realRoot && !real.startsWith(realRoot + sep)) throw new PathOutsideRootError(p.path)
     const st = await stat(real)
-    if (!st.isFile()) throw new Error(`Not a file: ${p.path}`)
+    if (!st.isFile()) throw new NotAFileError(p.path) // FIFOs are never opened
     if (st.size > this.readMaxBytes) return { path: p.path, size: st.size, kind: 'too_large' }
     const buf = await readFile(real)
     const binary = looksBinary(buf)

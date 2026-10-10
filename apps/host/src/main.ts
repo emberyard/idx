@@ -1,13 +1,9 @@
-import { ENV_DATA_DIR, ENV_FAKE_DRIVER } from '@idx/protocol/config';
-import type { DriverRegistry } from '@idx/protocol/driver';
-import { FakeDriver } from './sessions/fake-driver.js';
+import { ENV_DATA_DIR } from '@idx/protocol/config';
+import { defaultDrivers } from './drivers.js';
 import { installLastResortHandlers } from './last-resort.js';
 import { startHost } from './start-host.js';
 
-// The Claude adapter registers here once it lands (constructed with claudeDriverConfig()).
-const drivers: DriverRegistry = process.env[ENV_FAKE_DRIVER] === '1'
-  ? { claude: (sessionId) => new FakeDriver(sessionId, { autoReply: true }) }
-  : {};
+const drivers = defaultDrivers();
 const dataDir = process.env[ENV_DATA_DIR];
 installLastResortHandlers(process, (message, extra) => { console.error(`[idx-host] ${message}`, extra ?? ''); });
 

@@ -1,4 +1,4 @@
-import { constants } from 'node:fs'
+import { constants, statSync, type Stats } from 'node:fs'
 import { access, stat } from 'node:fs/promises'
 import { isAbsolute, relative, sep } from 'node:path'
 import { watch, type FSWatcher } from 'chokidar'
@@ -87,9 +87,16 @@ export class FilesWatcher {
     const toRel = (abs: string): string => relative(root, abs).split(sep).join('/')
     const w = watch(root, {
       ignoreInitial: true,
-      ignored: (abs: string, stats?: { isDirectory(): boolean }) => {
+      ignored: (abs: string, stats?: Stats) => {
         const rel = toRel(abs)
-        return rel !== '' && isIgnored(ig, rel, stats?.isDirectory() ?? false)
+        if (rel === '') return false
+        // FIFOs, sockets and devices are never watched: fs.watch on a FIFO with no writer blocks the main thread
+        // forever (Node 22 / macOS). chokidar passes stats for scanned and newly added entries; when it does not,
+        // stat ourselves (stat never opens the entry). A path that cannot be stat'ed is skipped.
+        const st = stats ?? statSync(abs, { throwIfNoEntry: false })
+        if (st === undefined) return true
+        if (!st.isFile() && !st.isDirectory()) return true
+        return isIgnored(ig, rel, st.isDirectory())
       },
     })
     slot.watcher = w

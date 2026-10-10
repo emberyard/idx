@@ -8,7 +8,7 @@ import type { RpcServer } from '@idx/protocol/rpc/server';
 import { nodePtySpawn, type SpawnFn } from '@idx/salvage-pty';
 import type { Log } from './context.js';
 import { invalid } from './errors.js';
-import { FilesService, PathOutsideRootError } from './files/files-service.js';
+import { FilesService, NotAFileError, PathOutsideRootError } from './files/files-service.js';
 import { FilesWatcher, WatchRootError } from './files/files-watcher.js';
 import { ProjectRootGuard } from './files/project-roots.js';
 import { revealPath, type ExecFn } from './files/reveal.js';
@@ -51,9 +51,12 @@ async function asInvalid<T>(fn: () => Promise<T>): Promise<T> {
   try {
     return await fn();
   } catch (err) {
-    if (err instanceof PathOutsideRootError || err instanceof WatchRootError) throw invalid(err.message);
+    if (err instanceof PathOutsideRootError || err instanceof WatchRootError || err instanceof NotAFileError) throw invalid(err.message);
     const code = err instanceof Error ? (err as NodeJS.ErrnoException).code : undefined;
-    if (err instanceof Error && typeof code === 'string' && /^E[A-Z]+$/.test(code)) throw invalid(err.message); // ENOENT, EACCES…
+    // ENOENT, EACCES, EISDIR… and Node's argument errors (e.g. a NUL byte in a path: ERR_INVALID_ARG_VALUE).
+    if (err instanceof Error && typeof code === 'string' && (/^E[A-Z]+$/.test(code) || code.startsWith('ERR_INVALID_ARG'))) {
+      throw invalid(err.message);
+    }
     throw err;
   }
 }
