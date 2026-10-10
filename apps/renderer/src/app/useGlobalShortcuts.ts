@@ -1,10 +1,22 @@
+import { useEffect } from 'react';
 import { useShortcuts } from '../keys/shortcuts';
 import { useActions, useIdxStore } from '../store/context';
-import { stripOrder } from '../store/selectors';
+import { selectActiveSessionId, stripOrder } from '../store/selectors';
+import { useOverlayStore } from '../ui/overlay';
+
+/** Text inputs, selects and contenteditables (incl. the terminal's xterm textarea) keep Esc for themselves. */
+const isEditable = (t: EventTarget | null): boolean =>
+  t instanceof HTMLElement && (t.isContentEditable || t.matches('input, textarea, select'));
 
 export function useGlobalShortcuts() {
   const actions = useActions();
   const store = useIdxStore();
+  /** Interrupts the active session only while its turn runs (a stray key never sends a host call). */
+  const stopTurn = () => {
+    const st = store.getState();
+    const id = selectActiveSessionId(st);
+    if (id && st.sessions[id]?.status === 'working') void actions.interrupt();
+  };
   useShortcuts({
     palette: () => actions.setPaletteOpen(true),
     'attention.next': () => actions.jumpToNextAttention(),
@@ -15,9 +27,21 @@ export function useGlobalShortcuts() {
     'project.open': () => void actions.addFolder(),
     'panel.toggle': () => actions.togglePanel(),
     'sidebar.toggle': () => actions.toggleSidebar(),
+    'turn.stop': stopTurn,
     'project.switch': (i) => {
       const id = stripOrder(store.getState())[i ?? 0];
       if (id) void actions.openProject(id);
     },
+  });
+  // Esc stops the turn from anywhere that does not own Esc itself: not in a text field (the composer
+  // handles its own Esc), not while a dialog/menu is open, not when a surface already consumed it.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || e.metaKey || e.shiftKey || e.altKey || e.ctrlKey) return;
+      if (isEditable(e.target) || useOverlayStore.getState().count > 0) return;
+      stopTurn();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
   });
 }

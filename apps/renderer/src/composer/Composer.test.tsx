@@ -56,6 +56,20 @@ describe('Composer', () => {
     await user.click(screen.getByRole('button', { name: 'Stop' }));
     expect(methods(client.calls)).toEqual(['session.interrupt']);
   });
+  it('Esc in the composer stops the running turn; Esc with the @ menu open only closes the menu', async () => {
+    const { user, client } = renderWithIdx(<Composer />, { state: state('working') });
+    const box = screen.getByRole('textbox', { name: 'Message' });
+    await user.type(box, '@');
+    await user.keyboard('{Escape}');
+    expect(methods(client.calls)).not.toContain('session.interrupt');
+    await user.keyboard('{Escape}');
+    expect(methods(client.calls)).toContain('session.interrupt');
+  });
+  it('the Stop tooltip names both keys', async () => {
+    const { user } = renderWithIdx(<Composer />, { state: state('working') });
+    await user.hover(screen.getByRole('button', { name: 'Stop' }));
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Stop (⌘. or Esc)');
+  });
   it('recalls the previous prompt with ↑', async () => {
     const { user } = renderWithIdx(<Composer />, { state: state('idle') });
     const box = screen.getByRole('textbox', { name: 'Message' });

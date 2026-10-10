@@ -27,6 +27,11 @@ describe('buildAppMenuTemplate', () => {
     expect(sent).toEqual(['toggle-panel']);
     expect(items.find((i) => i.accelerator === 'Cmd+J')?.label).toBe('Toggle Right Panel');
   });
+  it('Chat › Stop Turn ⌘. stops the turn from any focused view', () => {
+    const { sent, run } = setup();
+    run('Cmd+.');
+    expect(sent).toEqual(['stop-turn']);
+  });
   it('New Window and Check for Updates call main', () => {
     const { deps, items, run } = setup();
     run('Cmd+Shift+N');

@@ -84,6 +84,12 @@ export function buildAppMenuTemplate(d: AppMenuDeps): MenuItemConstructorOptions
       ],
     },
     {
+      label: 'Chat',
+      submenu: [
+        sc('turn.stop'),
+      ],
+    },
+    {
       label: 'Go',
       submenu: [
         sc('attention.next'),
