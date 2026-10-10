@@ -38,6 +38,12 @@ describe('registerSubsystemE', () => {
     FakePty.spawned[0]?.emitData('out')
     await vi.waitFor(() => expect(rpc.emitted).toContainEqual(['terminal.data', { terminalId: 't1', offset: 0, data: 'out' }]))
   })
+  it('provides the gemini driver factory for the host DriverRegistry', () => {
+    const rpc = new FakeRpc()
+    sub = registerSubsystemE({ rpc, pauseChatForHandoff: vi.fn(), spawn: FakePty.spawn, profilesPath: profilesPath() })
+    expect(Object.keys(sub.drivers)).toEqual(['gemini'])
+    expect(sub.drivers.gemini?.('s9').kind).toBe('gemini')
+  })
   it('validates params', async () => {
     const rpc = new FakeRpc()
     sub = registerSubsystemE({ rpc, pauseChatForHandoff: vi.fn(), spawn: FakePty.spawn, profilesPath: profilesPath() })

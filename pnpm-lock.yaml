@@ -175,6 +175,9 @@ importers:
 
   apps/host:
     dependencies:
+      '@idx/adapter-gemini':
+        specifier: workspace:*
+        version: link:../../packages/adapter-gemini
       '@idx/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol

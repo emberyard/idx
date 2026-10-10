@@ -7,11 +7,13 @@ import {
   FilesReadParamsSchema, FilesRevealParamsSchema, FilesTreeParamsSchema, FilesWatchParamsSchema,
   TerminalCloseParamsSchema, TerminalOpenParamsSchema, TerminalResizeParamsSchema, TerminalWriteParamsSchema,
 } from '@idx/protocol'
+import type { DriverRegistry } from '@idx/protocol/driver'
 import { FilesService } from './files/files-service.js'
 import { FilesWatcher } from './files/files-watcher.js'
 import { revealPath, type ExecFn } from './files/reveal.js'
 import { ProfileStore } from './profiles/profile-store.js'
 import type { HandoffTarget } from './terminal/launch-plan.js'
+import { createGeminiDriverFactory } from './terminal/gemini-driver-factory.js'
 import { TerminalService } from './terminal/terminal-service.js'
 
 /** Minimal surface of the host RPC server this subsystem needs (adapt A's router to it). */
@@ -26,6 +28,8 @@ export interface SubsystemEContext {
   pauseChatForHandoff(sessionId: string): Promise<HandoffTarget>
   onClaudeSession?: ((terminalId: string, providerSessionId: string) => void) | undefined
   onDimsChanged?: ((terminalId: string, cols: number, rows: number) => void) | undefined
+  /** Maps a session id to its project (Gemini PTYs are tagged with it). */
+  projectIdFor?: ((sessionId: string) => string) | undefined
   profilesPath?: string | undefined
   spawn?: SpawnFn | undefined
   exec?: ExecFn | undefined
@@ -36,6 +40,8 @@ export interface SubsystemE {
   files: FilesService
   watcher: FilesWatcher
   profiles: ProfileStore
+  /** Drivers this subsystem provides; merge into the host DriverRegistry (A owns 'claude'). */
+  drivers: DriverRegistry
   dispose(): Promise<void>
 }
 
@@ -65,6 +71,7 @@ export function registerSubsystemE(ctx: SubsystemEContext): SubsystemE {
 
   return {
     terminals, files, watcher, profiles,
+    drivers: { gemini: createGeminiDriverFactory(terminals, { projectIdFor: ctx.projectIdFor }) },
     async dispose() { terminals.closeAll(); await watcher.closeAll() },
   }
 }
