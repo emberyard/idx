@@ -4,12 +4,12 @@ import { untypedClient } from '../host/client';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProject } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
-import { createDefaultRegistry, TerminalRegistryProvider } from '../terminal';
+import { createLazyRegistry, TerminalRegistryProvider } from '../terminal';
 import { TerminalPanel } from './TerminalPanel';
 
 function setup() {
   const client = createFakeHost();
-  const registry = createDefaultRegistry(untypedClient(client));
+  const registry = createLazyRegistry(untypedClient(client));
   const utils = renderWithIdx(
     <TerminalRegistryProvider registry={registry}><TerminalPanel projectId="p1" /></TerminalRegistryProvider>,
     { client, state: { activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1', path: '/work/idx' }) } } },
