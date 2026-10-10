@@ -1,0 +1,74 @@
+import { readFile } from 'node:fs/promises';
+
+/**
+ * Parsed `<dataRoot>/host.json` written by the host (mode 0600):
+ * `{ pid, port, token, version, protocol, startedAt }`. The token authorises WebSocket clients
+ * and must never be logged.
+ */
+export interface HostLock {
+  pid: number;
+  port: number;
+  token: string;
+  version?: string;
+  protocol?: number;
+}
+
+export function parseHostLock(raw: string): HostLock | null {
+  let data: unknown;
+  try {
+    data = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (typeof data !== 'object' || data === null) return null;
+  const { pid, port, token, version, protocol } = data as Record<string, unknown>;
+  if (typeof pid !== 'number' || !Number.isInteger(pid) || pid <= 0) return null;
+  if (typeof port !== 'number' || !Number.isInteger(port) || port < 1 || port > 65535) return null;
+  if (typeof token !== 'string' || token === '') return null;
+  const lock: HostLock = { pid, port, token };
+  if (typeof version === 'string') lock.version = version;
+  if (typeof protocol === 'number') lock.protocol = protocol;
+  return lock;
+}
+
+export async function readHostLock(
+  path: string,
+  read: (p: string) => Promise<string> = (p) => readFile(p, 'utf8'),
+): Promise<HostLock | null> {
+  try {
+    return parseHostLock(await read(path));
+  } catch {
+    return null;
+  }
+}
+
+export function isPidAlive(
+  pid: number,
+  kill: (pid: number, signal: 0) => void = (p, s) => { process.kill(p, s); },
+): boolean {
+  try {
+    kill(pid, 0);
+    return true;
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === 'EPERM';
+  }
+}
+
+export async function waitForHostLock(o: {
+  read: () => Promise<HostLock | null>;
+  pid: number | undefined;
+  timeoutMs: number;
+  intervalMs: number;
+  sleep: (ms: number) => Promise<void>;
+  now: () => number;
+  /** Abort (e.g. the child exited) to stop polling immediately. */
+  signal?: AbortSignal;
+}): Promise<HostLock | null> {
+  const deadline = o.now() + o.timeoutMs;
+  while (o.now() < deadline && !o.signal?.aborted) {
+    const lock = await o.read();
+    if (lock && (o.pid === undefined || lock.pid === o.pid)) return lock;
+    await o.sleep(o.intervalMs);
+  }
+  return null;
+}

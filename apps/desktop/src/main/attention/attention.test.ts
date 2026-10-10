@@ -1,0 +1,25 @@
+import { describe, expect, it } from 'vitest';
+import type { AttentionItem } from '../host/host-api';
+import { PRODUCT_NAME } from '@idx/protocol/config';
+import { badgeCount, badgeText, newAttention, notificationCopy } from './attention';
+
+const a = (sessionId: string, kind: AttentionItem['kind'], since: number = 1): AttentionItem => ({ sessionId, projectId: 'p1', kind, since });
+
+describe('attention math', () => {
+  it('badge counts distinct sessions that need you (not done)', () => {
+    expect(badgeCount([a('s1', 'permission'), a('s1', 'question'), a('s2', 'error'), a('s3', 'done')])).toBe(2);
+  });
+  it('badge text', () => {
+    expect([0, 5, 99, 150].map(badgeText)).toEqual(['', '5', '99', '99+']);
+  });
+  it('newAttention returns only unseen items', () => {
+    expect(newAttention([a('s1', 'permission')], [a('s1', 'permission'), a('s1', 'permission', 2), a('s2', 'done')]))
+      .toEqual([a('s1', 'permission', 2), a('s2', 'done')]);
+  });
+  it('copy uses the project name and a per-kind body', () => {
+    expect(notificationCopy(a('s1', 'permission'), 'Sandbox 12')).toEqual({ title: 'Sandbox 12', body: 'Needs your permission to continue' });
+    expect(notificationCopy(a('s1', 'question'))).toEqual({ title: PRODUCT_NAME, body: 'Has a question for you' });
+    expect(notificationCopy(a('s1', 'error')).body).toBe('Stopped with an error');
+    expect(notificationCopy(a('s1', 'done')).body).toBe('Finished');
+  });
+});

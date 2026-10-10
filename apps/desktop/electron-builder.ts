@@ -1,0 +1,44 @@
+import type { Configuration } from 'electron-builder';
+// Relative source import: electron-builder loads this file with jiti, before any workspace build.
+import { APP_ID, PRODUCT_NAME } from '../../packages/protocol/src/config.ts';
+
+/**
+ * Packaging config. Product name and app id come from @idx/protocol config (single source).
+ * No signing identity here: CI signs via CSC_LINK / CSC_KEY_PASSWORD (or CSC_NAME); local
+ * `package:dir` disables discovery so it never signs with a keychain identity on a dev Mac.
+ */
+const config: Configuration = {
+  appId: APP_ID,
+  productName: PRODUCT_NAME,
+  directories: { buildResources: 'build', output: 'release' },
+  files: ['out/**', 'package.json'],
+  extraResources: [{ from: '../renderer/dist', to: 'renderer', filter: ['**/*'] }],
+  // The host is spawned as a separate Electron-as-Node process; it and its natives must be real files.
+  asarUnpack: ['node_modules/@idx/host/**', 'node_modules/better-sqlite3/**', 'node_modules/node-pty/**', '**/*.node'],
+  npmRebuild: true,
+  nodeGypRebuild: false,
+  // Never flip the runAsNode fuse: the host relies on ELECTRON_RUN_AS_NODE.
+  // Source repo is private; installed apps read updates from the public releases repo.
+  publish: { provider: 'github', owner: 'emberyard', repo: 'idx-releases', releaseType: 'release' },
+  mac: {
+    category: 'public.app-category.developer-tools',
+    entitlements: 'build/entitlements.mac.plist',
+    entitlementsInherit: 'build/entitlements.mac.plist',
+    notarize: true,
+    hardenedRuntime: true,
+    gatekeeperAssess: false,
+    target: [
+      { target: 'dmg', arch: ['arm64'] },
+      { target: 'zip', arch: ['arm64'] },
+    ],
+  },
+  dmg: {
+    artifactName: '${productName}-${version}-${arch}.${ext}',
+    contents: [
+      { x: 130, y: 220 },
+      { x: 410, y: 220, type: 'link', path: '/Applications' },
+    ],
+  },
+};
+
+export default config;
