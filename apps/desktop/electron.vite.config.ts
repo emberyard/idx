@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { builtinModules } from 'node:module';
 import { resolve } from 'node:path';
 import { defineConfig } from 'electron-vite';
@@ -6,9 +6,6 @@ import { defineConfig } from 'electron-vite';
 const here = import.meta.dirname;
 // Resolve workspace packages (@idx/*) from TypeScript source, like every other package in the repo.
 const conditions = ['@idx/source', 'node', 'import', 'module', 'default'];
-// Until subsystem A's RPC client is merged, build against a typed stand-in (see rpc-fallback.ts).
-const rpcSource = resolve(here, '../../packages/protocol/src/rpc/index.ts');
-const alias = existsSync(rpcSource) ? [] : [{ find: '@idx/protocol/rpc', replacement: resolve(here, 'src/main/host/rpc-fallback.ts') }];
 
 // electron-vite 5 targets Vite ≤ 7 and injects its externals via `rollupOptions`, which Vite 8
 // (rolldown) drops when merging. Declare them explicitly on `rolldownOptions` instead.
@@ -20,7 +17,7 @@ const depExternal = deps.length > 0 ? [...deps, new RegExp(`^(${deps.join('|')})
 
 export default defineConfig({
   main: {
-    resolve: { conditions, alias },
+    resolve: { conditions },
     ssr: { resolve: { conditions } },
     build: {
       externalizeDeps: false,

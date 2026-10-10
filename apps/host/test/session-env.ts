@@ -1,0 +1,43 @@
+import type { DriverRegistry } from '@idx/protocol/driver';
+import { AttentionService } from '../src/attention/attention-service.js';
+import { ProfileService } from '../src/profiles/profile-service.js';
+import { ProjectService } from '../src/projects/project-service.js';
+import { FakeDriver } from '../src/sessions/fake-driver.js';
+import { SessionService } from '../src/sessions/session-service.js';
+import { makeTestEnv, type TestEnv } from './helpers.js';
+
+export interface SessionEnv extends TestEnv {
+  made: FakeDriver[];
+  profiles: ProfileService;
+  projects: ProjectService;
+  attention: AttentionService;
+  sessions: SessionService;
+  projectId: string;
+  lastDriver(): FakeDriver;
+}
+
+export function makeSessionEnv(opts: { autoReply?: boolean; configure?: (d: FakeDriver) => void } = {}): SessionEnv {
+  const env = makeTestEnv();
+  const made: FakeDriver[] = [];
+  const profiles = new ProfileService(env.deps);
+  const projects = new ProjectService(env.deps);
+  const attention = new AttentionService(env.deps);
+  const drivers: DriverRegistry = {
+    claude: (sessionId) => {
+      const d = new FakeDriver(sessionId, { autoReply: opts.autoReply ?? false, now: env.deps.now });
+      opts.configure?.(d);
+      made.push(d);
+      return d;
+    },
+  };
+  const sessions = new SessionService({ ...env.deps, drivers, projects, profiles, attention });
+  const project = projects.create({ path: env.root });
+  return {
+    ...env, made, profiles, projects, attention, sessions, projectId: project.id,
+    lastDriver: () => {
+      const d = made.at(-1);
+      if (!d) throw new Error('no driver created');
+      return d;
+    },
+  };
+}

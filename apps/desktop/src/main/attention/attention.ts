@@ -1,4 +1,4 @@
-import { PRODUCT_NAME } from '@idx/protocol/config-desktop';
+import { PRODUCT_NAME } from '@idx/protocol/config';
 import type { AttentionItem, AttentionKind } from '../host/host-api';
 
 const NEEDS_YOU: ReadonlySet<AttentionKind> = new Set<AttentionKind>(['permission', 'question', 'error']);

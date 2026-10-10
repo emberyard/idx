@@ -1,5 +1,6 @@
 import type { BrowserWindowConstructorOptions } from 'electron';
-import { PRODUCT_NAME, TRAFFIC_LIGHT_POSITION, WINDOW_MIN_SIZE } from '@idx/protocol/config-desktop';
+import { PRODUCT_NAME } from '@idx/protocol/config';
+import { TRAFFIC_LIGHT_POSITION, WINDOW_MIN_SIZE } from '@idx/protocol/config-desktop';
 import { encodeBridgeArgs } from '../../shared/bridge-args';
 import type { Rect } from './bounds';
 

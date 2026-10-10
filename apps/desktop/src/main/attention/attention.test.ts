@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AttentionItem } from '../host/host-api';
-import { PRODUCT_NAME } from '@idx/protocol/config-desktop';
+import { PRODUCT_NAME } from '@idx/protocol/config';
 import { badgeCount, badgeText, newAttention, notificationCopy } from './attention';
 
 const a = (sessionId: string, kind: AttentionItem['kind'], since: number = 1): AttentionItem => ({ sessionId, projectId: 'p1', kind, since });

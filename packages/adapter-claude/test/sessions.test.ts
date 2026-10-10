@@ -1,0 +1,38 @@
+import type { SessionMessage } from '@anthropic-ai/claude-agent-sdk';
+import { describe, expect, it, vi } from 'vitest';
+import { listClaudeSessions, loadClaudeHistory } from '../src/sessions.js';
+import type { SessionStoreFns } from '../src/transport.js';
+
+const row = (type: SessionMessage['type'], uuid: string, message: unknown): SessionMessage =>
+  ({ type, uuid, session_id: 'p1', message, parent_tool_use_id: null, parent_agent_id: null }) as SessionMessage;
+
+describe('sessions', () => {
+  it('lists sessions with title fallback and includeProgrammatic', async () => {
+    const listSessions = vi.fn(async () => [
+      { sessionId: 'a', summary: 'Auto summary', customTitle: 'My title', lastModified: 2, cwd: '/p', gitBranch: 'main', createdAt: 1 },
+      { sessionId: 'b', summary: 'Only summary', lastModified: 1 },
+    ]);
+    const fns = { listSessions, getSessionInfo: vi.fn(), getSessionMessages: vi.fn() } as unknown as SessionStoreFns;
+    expect(await listClaudeSessions({ dir: '/p', limit: 50 }, fns)).toEqual([
+      { providerSessionId: 'a', title: 'My title', lastModified: 2, cwd: '/p', gitBranch: 'main', createdAt: 1, firstPrompt: undefined },
+      { providerSessionId: 'b', title: 'Only summary', lastModified: 1, cwd: undefined, gitBranch: undefined, createdAt: undefined, firstPrompt: undefined },
+    ]);
+    expect(listSessions).toHaveBeenCalledWith({ dir: '/p', limit: 50, includeProgrammatic: true });
+  });
+  it('imports history: merges assistant blocks by message id, maps tool results, records checkpoints', async () => {
+    const rows = [
+      row('user', 'u1', { role: 'user', content: 'fix it' }),
+      row('assistant', 'a1', { id: 'msg_1', content: [{ type: 'text', text: 'Looking.' }] }),
+      row('assistant', 'a2', { id: 'msg_1', content: [{ type: 'tool_use', id: 't1', name: 'Read', input: { file_path: '/p/a' } }] }),
+      row('user', 'u2', { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't1', content: 'data' }] }),
+    ];
+    const fns = { listSessions: vi.fn(), getSessionInfo: vi.fn(), getSessionMessages: vi.fn(async () => rows) } as unknown as SessionStoreFns;
+    const h = await loadClaudeHistory('p1', 'idx-s1', { fns, now: () => 9 });
+    expect(h.messages).toEqual([
+      { id: 'u1', sessionId: 'idx-s1', role: 'user', ts: 9, parts: [{ type: 'text', text: 'fix it' }] },
+      { id: 'msg_1', sessionId: 'idx-s1', role: 'assistant', ts: 9, parts: [{ type: 'text', text: 'Looking.' }, { type: 'tool_use', id: 't1', name: 'Read', input: { file_path: '/p/a' } }] },
+      { id: 'tool:t1', sessionId: 'idx-s1', role: 'tool', ts: 9, parts: [{ type: 'tool_result', id: 't1', output: 'data', isError: false }] },
+    ]);
+    expect(h.checkpoints).toEqual([{ messageId: 'u1', checkpointId: 'u1' }]);
+  });
+});

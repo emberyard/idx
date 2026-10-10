@@ -1,3 +1,4 @@
+import type { EventName, MethodName } from '@idx/protocol/schemas';
 import type { SavedWindow } from '../windows/types';
 import type { HostEndpoint } from './supervisor';
 
@@ -7,8 +8,9 @@ export interface ProjectSummary { id: string; name: string; archived: boolean; p
 
 /** The slice of the protocol RPC client the desktop uses. Adapted from @idx/protocol/rpc in protocol-client.ts. */
 export interface RpcLike {
-  call(method: string, params: unknown): Promise<unknown>;
-  on(event: string, cb: (payload: unknown) => void): () => void;
+  /** Params are validated by the host's zod schema; results are re-validated by the mappers below. */
+  call(method: MethodName, params: unknown): Promise<unknown>;
+  on(event: EventName, cb: (payload: unknown) => void): () => void;
   onClose(cb: () => void): void;
   close(): void;
 }
@@ -149,7 +151,7 @@ export class HostConnection implements HostApi {
     this.reconnectTimer = setTimeout(() => { this.reconnectTimer = null; this.connect(endpoint); }, this.reconnectDelayMs);
   }
 
-  private async call(method: string, params: unknown): Promise<unknown> {
+  private async call(method: MethodName, params: unknown): Promise<unknown> {
     if (!this.client) throw new Error(`host not connected (${method})`);
     return this.client.call(method, params);
   }

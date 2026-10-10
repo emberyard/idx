@@ -1,0 +1,32 @@
+import type { UUID } from 'node:crypto';
+import { readFile as fsReadFile } from 'node:fs/promises';
+import { extname } from 'node:path';
+import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
+
+const MEDIA_TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp' } as const;
+type ImageMediaType = (typeof MEDIA_TYPES)[keyof typeof MEDIA_TYPES];
+
+export class UnsupportedImageError extends Error { name = 'UnsupportedImageError'; }
+export type ReadFileFn = (path: string) => Promise<Buffer>;
+
+export function mediaTypeFor(path: string): ImageMediaType {
+  const ext = extname(path).toLowerCase();
+  const type = (MEDIA_TYPES as Record<string, ImageMediaType | undefined>)[ext];
+  if (type === undefined) throw new UnsupportedImageError(`Unsupported image type "${ext}" for ${path}`);
+  return type;
+}
+
+export async function buildUserMessage(args: {
+  uuid: UUID; text: string; imagePaths: readonly string[]; readFile?: ReadFileFn | undefined;
+}): Promise<SDKUserMessage> {
+  const read: ReadFileFn = args.readFile ?? ((p) => fsReadFile(p));
+  const images = await Promise.all(args.imagePaths.map(async (path) => ({
+    type: 'image' as const,
+    source: { type: 'base64' as const, media_type: mediaTypeFor(path), data: (await read(path)).toString('base64') },
+  })));
+  if (images.length === 0) {
+    return { type: 'user', message: { role: 'user', content: args.text }, parent_tool_use_id: null, uuid: args.uuid };
+  }
+  const textBlocks = args.text.length > 0 ? [{ type: 'text' as const, text: args.text }] : [];
+  return { type: 'user', message: { role: 'user', content: [...textBlocks, ...images] }, parent_tool_use_id: null, uuid: args.uuid };
+}

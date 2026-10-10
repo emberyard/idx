@@ -15,13 +15,7 @@
     ],
     "noEmit": true,
     "declaration": false,
-    "sourceMap": false,
-    "paths": {
-      "@idx/protocol/rpc": [
-        "../../packages/protocol/src/rpc/index.ts",
-        "./src/main/host/rpc-fallback.ts"
-      ]
-    }
+    "sourceMap": false
   },
   "include": [
     "src",

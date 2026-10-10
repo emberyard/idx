@@ -1,0 +1,128 @@
+import type { z } from 'zod';
+import { RPC_TIMEOUT_MS } from '../config.js';
+import { events, type EventName, type EventPayload } from '../schemas/events.js';
+import { methods, type MethodName, type MethodParams, type MethodResult, type MethodSpec } from '../schemas/methods.js';
+import { RpcError, RpcErrorCode, decodeFrame, encodeRequest } from './wire.js';
+
+const OPEN = 1;
+
+export interface WebSocketLike {
+  readonly readyState: number;
+  send(data: string): void;
+  close(code?: number, reason?: string): void;
+  addEventListener(type: 'open' | 'close' | 'error' | 'message', listener: (event: unknown) => void): void;
+}
+
+/** `MessageEvent.data` for both the browser WebSocket and `ws`. */
+const eventData = (event: unknown): unknown =>
+  typeof event === 'object' && event !== null && 'data' in event ? event.data : undefined;
+
+export interface CallOptions { timeoutMs?: number }
+
+export interface RpcClient {
+  readonly ready: Promise<void>;
+  call<M extends MethodName>(method: M, params: MethodParams<M>, options?: CallOptions): Promise<MethodResult<M>>;
+  on<E extends EventName>(event: E, handler: (payload: EventPayload<E>) => void): () => void;
+  onClose(handler: () => void): () => void;
+  close(): void;
+}
+
+interface Pending {
+  method: MethodName;
+  resolve: (value: unknown) => void;
+  reject: (err: RpcError) => void;
+  timer: ReturnType<typeof setTimeout>;
+}
+
+export function createRpcClient(socket: WebSocketLike, options: { timeoutMs?: number } = {}): RpcClient {
+  const defaultTimeout = options.timeoutMs ?? RPC_TIMEOUT_MS;
+  const pending = new Map<number, Pending>();
+  const listeners = new Map<string, Set<(payload: unknown) => void>>();
+  const closeListeners = new Set<() => void>();
+  let nextId = 1;
+  let closed = false;
+
+  const ready = new Promise<void>((resolve, reject) => {
+    if (socket.readyState === OPEN) {
+      resolve();
+      return;
+    }
+    socket.addEventListener('open', () => resolve());
+    socket.addEventListener('close', () => reject(new RpcError(RpcErrorCode.Closed, 'Connection closed before open')));
+  });
+  ready.catch(() => undefined);
+
+  // Required: `ws` throws on an 'error' event with no listener. The 'close' event follows.
+  socket.addEventListener('error', () => undefined);
+
+  socket.addEventListener('message', (event) => {
+    const data = eventData(event);
+    const raw = typeof data === 'string' ? data : String(data);
+    const decoded = decodeFrame(raw);
+    if (!decoded) return;
+    if (decoded.kind === 'notification') {
+      const schema: z.ZodType | undefined = (events as Record<string, z.ZodType>)[decoded.frame.method];
+      const set = listeners.get(decoded.frame.method);
+      if (!schema || !set || set.size === 0) return;
+      const parsed = schema.safeParse(decoded.frame.params);
+      if (!parsed.success) return;
+      for (const handler of [...set]) handler(parsed.data);
+      return;
+    }
+    if (decoded.kind === 'request') return;
+    const id = decoded.frame.id;
+    if (id === null) return;
+    const entry = pending.get(id);
+    if (!entry) return;
+    pending.delete(id);
+    clearTimeout(entry.timer);
+    if (decoded.kind === 'error') {
+      const e = decoded.frame.error;
+      entry.reject(new RpcError(e.code, e.message, e.data));
+      return;
+    }
+    const spec: MethodSpec = methods[entry.method];
+    const parsed = spec.result.safeParse(decoded.frame.result);
+    if (parsed.success) entry.resolve(parsed.data);
+    else entry.reject(new RpcError(RpcErrorCode.InternalError, `Invalid result for ${entry.method}`));
+  });
+
+  socket.addEventListener('close', () => {
+    closed = true;
+    for (const [id, entry] of pending) {
+      clearTimeout(entry.timer);
+      entry.reject(new RpcError(RpcErrorCode.Closed, 'Connection closed'));
+      pending.delete(id);
+    }
+    for (const handler of [...closeListeners]) handler();
+  });
+
+  async function call<M extends MethodName>(method: M, params: MethodParams<M>, callOptions: CallOptions = {}): Promise<MethodResult<M>> {
+    await ready;
+    if (closed) throw new RpcError(RpcErrorCode.Closed, 'Connection closed');
+    const id = nextId++;
+    return new Promise<MethodResult<M>>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        pending.delete(id);
+        reject(new RpcError(RpcErrorCode.Timeout, `${method} timed out`));
+      }, callOptions.timeoutMs ?? defaultTimeout);
+      pending.set(id, { method, resolve: resolve as (value: unknown) => void, reject, timer });
+      socket.send(encodeRequest(id, method, params));
+    });
+  }
+
+  function on<E extends EventName>(event: E, handler: (payload: EventPayload<E>) => void): () => void {
+    const set = listeners.get(event) ?? new Set<(payload: unknown) => void>();
+    listeners.set(event, set);
+    const h = handler as (payload: unknown) => void;
+    set.add(h);
+    return () => { set.delete(h); };
+  }
+
+  function onClose(handler: () => void): () => void {
+    closeListeners.add(handler);
+    return () => { closeListeners.delete(handler); };
+  }
+
+  return { ready, call, on, onClose, close: () => socket.close() };
+}

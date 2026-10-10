@@ -1,5 +1,6 @@
 import { HOST_RPC_TIMEOUT_MS } from '@idx/protocol/config-desktop';
 import { createRpcClient } from '@idx/protocol/rpc';
+import type { MethodName, MethodParams } from '@idx/protocol/schemas';
 import { hostSocketUrl } from './endpoint';
 import type { ClientFactory, RpcLike } from './host-api';
 
@@ -13,7 +14,8 @@ export const protocolClientFactory: ClientFactory = (endpoint): RpcLike => {
   return {
     call: async (method, params) => {
       await client.ready;
-      return client.call(method, params);
+      // The host validates params against its zod schema; host-api.ts builds them per method.
+      return client.call(method, params as MethodParams<MethodName>);
     },
     on: (event, cb) => client.on(event, cb),
     onClose: (cb) => { client.onClose(cb); },

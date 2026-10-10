@@ -1,0 +1,101 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { SessionStore } from '../src/sessions/session-store.js';
+import { makeTestEnv, seedProject, sessionFixture, type TestEnv } from './helpers.js';
+
+let env: TestEnv;
+afterEach(() => env.cleanup());
+
+function setup(): SessionStore {
+  env = makeTestEnv();
+  seedProject(env.deps.db, 'p1');
+  seedProject(env.deps.db, 'p2', '/tmp/p2');
+  return new SessionStore(env.deps.db);
+}
+
+describe('SessionStore sessions', () => {
+  it('round-trips and omits null optionals', () => {
+    const store = setup();
+    store.insertSession(sessionFixture());
+    expect(store.getSession('s1')).toEqual(sessionFixture());
+    store.insertSession(sessionFixture({ id: 's2', providerSessionId: 'prov', model: 'default', permissionMode: 'plan' }));
+    expect(store.getSession('s2')).toMatchObject({ providerSessionId: 'prov', model: 'default', permissionMode: 'plan' });
+  });
+
+  it('patches only given keys and writes NULL for explicit undefined', () => {
+    const store = setup();
+    store.insertSession(sessionFixture({ lastError: 'x', model: 'm' }));
+    const s = store.updateSession('s1', { status: 'error', lastError: undefined, archived: true });
+    expect(s.status).toBe('error');
+    expect(s.archived).toBe(true);
+    expect(s.model).toBe('m');
+    expect('lastError' in s).toBe(false);
+  });
+
+  it('filters, orders and picks recent resumable sessions', () => {
+    const store = setup();
+    store.insertSession(sessionFixture({ id: 'a', lastEventAt: 10, providerSessionId: 'pa' }));
+    store.insertSession(sessionFixture({ id: 'b', lastEventAt: 30, providerSessionId: 'pb', projectId: 'p2' }));
+    store.insertSession(sessionFixture({ id: 'c', lastEventAt: 20 }));
+    store.insertSession(sessionFixture({ id: 'd', lastEventAt: 40, providerSessionId: 'pd', archived: true }));
+    store.insertSession(sessionFixture({ id: 'e', lastEventAt: 50, providerSessionId: 'pe', kind: 'shell' }));
+    expect(store.listSessions({}).map((s) => s.id)).toEqual(['e', 'b', 'c', 'a']);
+    expect(store.listSessions({ projectId: 'p1', includeArchived: true }).map((s) => s.id)).toEqual(['e', 'd', 'c', 'a']);
+    expect(store.recentResumable('claude', 8).map((s) => s.id)).toEqual(['b', 'a']);
+    expect(store.recentResumable('claude', 1).map((s) => s.id)).toEqual(['b']);
+  });
+});
+
+describe('SessionStore messages and permissions', () => {
+  it('upserts messages keeping the first ts and pages newest-first', () => {
+    const store = setup();
+    store.insertSession(sessionFixture());
+    store.upsertMessage({ id: 'm1', sessionId: 's1', role: 'assistant', parts: [{ type: 'text', text: 'he' }], ts: 5 });
+    const m = store.upsertMessage({ id: 'm1', sessionId: 's1', role: 'assistant', parts: [{ type: 'text', text: 'hello' }], ts: 9 });
+    expect(m).toEqual({ id: 'm1', sessionId: 's1', role: 'assistant', parts: [{ type: 'text', text: 'hello' }], ts: 5 });
+    for (let i = 0; i < 5; i++) store.upsertMessage({ id: `n${i}`, sessionId: 's1', role: 'user', parts: [], ts: 10 + i });
+    expect(store.listMessages('s1', { limit: 3 }).map((x) => x.id)).toEqual(['n2', 'n3', 'n4']);
+    expect(store.listMessages('s1', { beforeTs: 12, limit: 10 }).map((x) => x.id)).toEqual(['m1', 'n0', 'n1']);
+  });
+
+  it('copies messages to a fork with new ids', () => {
+    const store = setup();
+    store.insertSession(sessionFixture());
+    store.insertSession(sessionFixture({ id: 's2' }));
+    store.upsertMessage({ id: 'm1', sessionId: 's1', role: 'user', parts: [{ type: 'text', text: 'hi' }], ts: 5 });
+    store.copyMessages('s1', 's2');
+    expect(store.listMessages('s2', { limit: 10 })).toEqual([{ id: 's2:m1', sessionId: 's2', role: 'user', parts: [{ type: 'text', text: 'hi' }], ts: 5 }]);
+  });
+
+  it('tracks pending and resolved permissions', () => {
+    const store = setup();
+    store.insertSession(sessionFixture());
+    store.insertPermission({ id: 'x', sessionId: 's1', tool: 'Bash', input: { cmd: 'ls' }, ts: 1 });
+    store.insertPermission({ id: 'y', sessionId: 's1', tool: 'Edit', input: null, suggestions: ['a'], ts: 2 });
+    expect(store.pendingPermissions('s1').map((p) => p.id)).toEqual(['x', 'y']);
+    expect(store.resolvePermission('x', 'always')).toMatchObject({ id: 'x', resolvedAs: 'always', input: { cmd: 'ls' } });
+    expect(store.pendingPermissions('s1').map((p) => p.id)).toEqual(['y']);
+    expect(store.getPermission('y')).toEqual({ id: 'y', sessionId: 's1', tool: 'Edit', input: null, suggestions: ['a'], ts: 2 });
+  });
+
+  it('attaches a checkpoint to a message and keeps it across upserts; forks do not inherit it', () => {
+    const store = setup();
+    store.insertSession(sessionFixture());
+    store.insertSession(sessionFixture({ id: 's2' }));
+    store.upsertMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [], ts: 5 });
+    expect(store.setCheckpoint('u1', 'cp1')?.checkpointId).toBe('cp1');
+    expect(store.setCheckpoint('missing', 'cp2')).toBeUndefined();
+    expect(store.upsertMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [{ type: 'text', text: 'x' }], ts: 6 }).checkpointId).toBe('cp1');
+    store.copyMessages('s1', 's2');
+    expect('checkpointId' in store.listMessages('s2', { limit: 1 })[0]!).toBe(false);
+  });
+
+  it('round-trips driver permission detail and the cancelled resolution', () => {
+    const store = setup();
+    store.insertSession(sessionFixture());
+    const rich = { id: 'q', sessionId: 's1', tool: 'AskUserQuestion', input: {}, ts: 1, toolUseId: 'tu', title: 'Pick one', allowAlways: false, defaultToNo: false, isQuestion: true };
+    store.insertPermission(rich);
+    expect(store.getPermission('q')).toEqual(rich);
+    expect(store.resolvePermission('q', 'cancelled').resolvedAs).toBe('cancelled');
+  });
+});
+

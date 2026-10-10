@@ -2,6 +2,7 @@ import { BrowserWindow, Menu, app, ipcMain, nativeTheme, screen, shell } from 'e
 import { createWriteStream, mkdirSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
+import { PRODUCT_NAME } from '@idx/protocol/config';
 import * as C from '@idx/protocol/config-desktop';
 import { windowBackground } from '@idx/tokens';
 import { IPC } from '../shared/ipc';
@@ -31,7 +32,7 @@ import { WindowPersister } from './windows/persister';
 import { buildProjectMenu, windowLabel } from './windows/project-menu';
 import { WindowManager } from './windows/window-manager';
 
-app.setName(C.PRODUCT_NAME);
+app.setName(PRODUCT_NAME);
 // Data root is a fixed codename folder (renaming the product never moves data). Dev gets its own
 // folder so it never adopts the installed app's host.
 app.setPath('userData', join(app.getPath('appData'), `${C.DESKTOP_DATA_DIR_NAME}${app.isPackaged ? '' : '-dev'}`));
@@ -213,7 +214,7 @@ async function main(): Promise<void> {
       log: createLogger('ipc'),
     }),
     installMenu: () => Menu.setApplicationMenu(Menu.buildFromTemplate(buildAppMenuTemplate({
-      appName: C.PRODUCT_NAME,
+      appName: PRODUCT_NAME,
       isDev: !app.isPackaged,
       send: (cmd) => { const id = windows.focused(); if (id) windows.send(id, IPC.menuCommand, cmd); },
       newWindow: () => { windows.openNew([]); },

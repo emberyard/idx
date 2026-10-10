@@ -4,12 +4,7 @@
  * Browser-safe: no node built-ins.
  */
 
-// PRODUCT_NAME / APP_ID are defined in config.ts on the A branch with these exact values.
-// Duplicated here only because config.ts does not exist on this branch yet; drop these two at merge.
-/** Front-facing product name. Everything user-visible reads this. */
-export const PRODUCT_NAME = 'IDX';
-/** Bundle id. Not user-visible. */
-export const APP_ID = 'dev.emberyard.idx';
+// PRODUCT_NAME / APP_ID live in config.ts.
 
 /** Data folder under ~/Library/Application Support (= DATA_DIR_NAME in config.ts). Fixed so a rename never moves data. */
 export const DESKTOP_DATA_DIR_NAME = 'IDX';
