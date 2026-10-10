@@ -1,0 +1,37 @@
+export const IPC = {
+  // renderer → main (sendSync, preload bootstrap only)
+  bootstrap: 'idx:bootstrap',
+  // renderer → main (invoke)
+  windowGetState: 'idx:window:get-state',
+  windowUpdate: 'idx:window:update',
+  windowMoveProject: 'idx:window:move-project',
+  windowOpenNew: 'idx:window:open-new',
+  windowProjectMenu: 'idx:window:project-menu',
+  browserOpen: 'idx:browser:open',
+  browserClose: 'idx:browser:close',
+  browserActivate: 'idx:browser:activate',
+  browserList: 'idx:browser:list',
+  browserNavigate: 'idx:browser:navigate',
+  browserBack: 'idx:browser:back',
+  browserForward: 'idx:browser:forward',
+  browserReload: 'idx:browser:reload',
+  browserSetPanel: 'idx:browser:set-panel',
+  openExternal: 'idx:shell:open-external',
+  pickFolder: 'idx:shell:pick-folder',
+  pasteLastScreenshot: 'idx:shell:paste-last-screenshot',
+  updateCheck: 'idx:update:check',
+  updateInstall: 'idx:update:install',
+  updateGetStatus: 'idx:update:get-status',
+  // renderer → main (send)
+  dragStart: 'idx:drag:start',
+  dragDrop: 'idx:drag:drop',
+  dragEnd: 'idx:drag:end',
+  // main → renderer
+  windowState: 'idx:window:state',
+  dragActive: 'idx:drag:active',
+  hostChanged: 'idx:host:changed',
+  menuCommand: 'idx:menu:command',
+  focusSession: 'idx:focus-session',
+  browserTabs: 'idx:browser:tabs',
+  updateStatus: 'idx:update:status',
+} as const;

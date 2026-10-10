@@ -4,3 +4,101 @@ export interface PanelRect { x: number; y: number; width: number; height: number
 export interface WindowState { id: string; projectIds: string[]; activeProjectId: string | null; layout: unknown }
 export interface WindowPatch { projectIds?: string[]; activeProjectId?: string | null; layout?: unknown }
 export type MoveOutcome = { ok: true; windowId: string } | { ok: false; reason: string };
+
+/** Host WebSocket endpoint. `url` already carries the token; never log it or put it in a visible URL. */
+export interface HostInfo { url: string; port: number; token: string }
+
+/** What the preload fetches synchronously from main once, before exposing the bridge. */
+export interface BridgeBootstrap { host: HostInfo; appVersion: string }
+
+export interface BrowserTab {
+  id: string;
+  projectId: string;
+  url: string;
+  title: string;
+  isLoading: boolean;
+  canGoBack: boolean;
+  canGoForward: boolean;
+  active: boolean;
+}
+
+export type ProjectSlot = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+export type MenuCommand =
+  | 'new-session' | 'open-project' | 'settings' | 'close-tab' | 'paste-last-screenshot'
+  | 'command-palette' | 'toggle-sidebar' | 'next-needs-you' | `select-project-${ProjectSlot}`;
+
+export type UpdateStatus =
+  | { phase: 'idle' }
+  | { phase: 'disabled'; reason: 'dev' }
+  | { phase: 'checking' }
+  | { phase: 'available'; version: string }
+  | { phase: 'downloading'; percent: number }
+  | { phase: 'ready'; version: string }
+  | { phase: 'installing'; version: string }
+  | { phase: 'error'; message: string };
+
+/** Exposed by the preload as `window.idx`. Every window gets the same API. */
+export interface IdxBridge {
+  /** Host WebSocket URL (includes the auth token) at window creation. Subscribe to onHost for restarts. */
+  readonly hostUrl: string;
+  readonly hostPort: number;
+  /** Bearer token the host requires (`?token=`). Never log it. */
+  readonly hostToken: string;
+  /** app.getVersion() */
+  readonly appVersion: string;
+  /** Stable id of this window (matches protocol Window.id). */
+  readonly windowId: string;
+  readonly platform: string;
+  /** Fires when the host restarted on a new port/token; reconnect with the new info. */
+  onHost(cb: (host: HostInfo) => void): Unsubscribe;
+  readonly window: {
+    getState(): Promise<WindowState | null>;
+    /** The only way the renderer persists projectIds / activeProjectId / layout. */
+    update(patch: WindowPatch): Promise<void>;
+    /** "Move to window" (menu or programmatic). Use 'new' to tear off into a new window. */
+    moveProject(projectId: string, to: string | 'new'): Promise<MoveOutcome>;
+    openNew(projectIds?: string[]): Promise<string>;
+    /** Pops the native project-tab context menu ("Move to Window ›"). */
+    showProjectMenu(projectId: string): Promise<void>;
+    onState(cb: (state: WindowState) => void): Unsubscribe;
+  };
+  /** Project tab drag-out / drop-in. Main uses the OS cursor position, not DOM coordinates. */
+  readonly drag: {
+    start(projectId: string): void;
+    drop(index: number): void;
+    end(): void;
+    onActive(cb: (active: { projectId: string } | null) => void): Unsubscribe;
+  };
+  /** Per-project browser. setPanel(rect) attaches/resizes; setPanel(null) detaches. */
+  readonly browser: {
+    open(projectId: string, url?: string): Promise<string>;
+    close(tabId: string): Promise<void>;
+    activate(tabId: string): Promise<void>;
+    list(projectId: string): Promise<BrowserTab[]>;
+    navigate(tabId: string, input: string): Promise<void>;
+    back(tabId: string): Promise<void>;
+    forward(tabId: string): Promise<void>;
+    reload(tabId: string): Promise<void>;
+    setPanel(projectId: string, rect: PanelRect | null): Promise<void>;
+    onTabs(cb: (e: { projectId: string; tabs: BrowserTab[] }) => void): Unsubscribe;
+  };
+  readonly shell: {
+    openExternal(url: string): Promise<boolean>;
+    /** Native folder picker on this window; null when cancelled. */
+    pickFolder(): Promise<string | null>;
+    /** Absolute path of the newest screenshot (png/jpg/jpeg/webp, last 24h) in the macOS screenshot folder; null if none. */
+    pasteLastScreenshot(): Promise<string | null>;
+  };
+  readonly update: {
+    check(): Promise<void>;
+    install(): Promise<void>;
+    getStatus(): Promise<UpdateStatus>;
+    onStatus(cb: (s: UpdateStatus) => void): Unsubscribe;
+  };
+  onMenuCommand(cb: (command: MenuCommand) => void): Unsubscribe;
+  onFocusSession(cb: (target: { projectId: string; sessionId: string }) => void): Unsubscribe;
+}
+
+declare global {
+  interface Window { idx: IdxBridge }
+}
