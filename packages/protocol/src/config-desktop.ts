@@ -44,3 +44,6 @@ export const BROWSER_HOME_URL = 'about:blank';
 export const BROWSER_SEARCH_URL = 'https://duckduckgo.com/?q=';
 /** Loopback address the host binds (= HOST_BIND_ADDRESS in config.ts). */
 export const HOST_BIND_ADDRESS_DESKTOP = '127.0.0.1';
+/** ⌘⇧V "paste last screenshot": newest image in the macOS screenshot folder, no older than this. */
+export const SCREENSHOT_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+export const SCREENSHOT_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp'] as const;
