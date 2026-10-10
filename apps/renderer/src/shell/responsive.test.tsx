@@ -145,3 +145,17 @@ describe('chat column: fluid, centred reading width', () => {
     expect(screen.getByRole('form', { name: 'Composer' }).parentElement).toHaveClass('max-w-chat-wide');
   });
 });
+
+describe('top bar: labelled buttons go icon-only when very narrow', () => {
+  it(`below ${LAYOUT.topBarCompactMaxWidth}px "New chat" and "Search" drop their labels, keep their names`, async () => {
+    const { TopBar } = await import('./TopBar');
+    renderWithIdx(<TopBar strip={<div />} />, { state: ready });
+    expect(screen.getByRole('button', { name: 'New chat' })).toHaveTextContent('New chat');
+    ro.resizeAll(LAYOUT.topBarCompactMaxWidth - 1);
+    expect(screen.getByRole('banner')).toHaveAttribute('data-compact', 'true');
+    expect(screen.getByRole('button', { name: 'New chat' })).toHaveTextContent('');
+    expect(screen.getByRole('button', { name: 'Search projects, sessions and commands' })).toHaveTextContent('');
+    ro.resizeAll(LAYOUT.topBarCompactMaxWidth);
+    expect(screen.getByRole('button', { name: 'Search projects, sessions and commands' })).toHaveTextContent('Search');
+  });
+});

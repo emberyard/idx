@@ -6,7 +6,7 @@ import { useAsync } from '../lib/useAsync';
 import { useClient, useIdx } from '../store/context';
 import { selectActiveSessionId } from '../store/selectors';
 import { EMPTY_MESSAGES } from '../store/store';
-import { AsyncBoundary, DropdownMenu, Button, EmptyState, SkeletonList, Tabs } from '../ui';
+import { AsyncBoundary, DropdownMenu, Button, EmptyState, SkeletonList, Tabs, TruncatePath } from '../ui';
 import { type DiffLine, parsePatch, toSplitRows, turnsWithChanges } from './diff';
 
 const tone = { add: 'bg-diff-add-surface border-l-3 border-diff-add', del: 'bg-diff-del-surface border-l-3 border-diff-del', ctx: 'border-l-3 border-transparent' } as const;
@@ -29,7 +29,7 @@ function FileSection({ file, mode }: { file: FileDiffData; mode: 'unified' | 'sp
     <section className="border-b border-border">
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex h-control w-full items-center gap-2 px-3 text-left text-xs">
         <ChevronRight aria-hidden className={cn('size-icon-status', open && 'rotate-90')} />
-        <span className="min-w-0 flex-1 truncate font-mono">{file.path}</span>
+        <TruncatePath path={file.path} className="flex-1 font-mono" />
         {file.kind === undefined || file.kind === 'text' ? (
           <>
             <span className="text-success-foreground tabular-nums">+{file.add}</span>

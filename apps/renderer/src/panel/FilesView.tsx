@@ -7,7 +7,7 @@ import { joinPath } from '../lib/fileUrl';
 import { useNarrowerThan } from '../lib/useElementWidth';
 import { useAsync } from '../lib/useAsync';
 import { useClient, useIdx } from '../store/context';
-import { AsyncBoundary, EmptyState, IconButton, SkeletonList } from '../ui';
+import { AsyncBoundary, EmptyState, IconButton, SkeletonList, TruncatePath } from '../ui';
 import { FilePreview } from './FilePreview';
 import { FileTree } from './FileTree';
 
@@ -56,7 +56,7 @@ export function FilesView({ projectId }: { projectId: string }) {
                 {previewOnly ? (
                   <IconButton label="Back to files" size="xs" variant="ghost-muted" onClick={() => setShowPreview(false)}><ChevronLeft /></IconButton>
                 ) : null}
-                <span className="min-w-0 flex-1 truncate font-mono text-2xs text-muted-foreground">{selected}</span>
+                <TruncatePath path={selected} className="flex-1 font-mono text-2xs text-muted-foreground" />
                 <IconButton label="Reveal in Finder" size="xs" variant="ghost-muted" onClick={() => void preload().revealInFinder(abs)}><FolderOpen /></IconButton>
                 <IconButton label="Open in Cursor" size="xs" variant="ghost-muted" onClick={() => void preload().openInEditor(abs, 'cursor')}><Code /></IconButton>
               </div>

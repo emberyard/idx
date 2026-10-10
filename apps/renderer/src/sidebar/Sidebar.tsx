@@ -5,7 +5,7 @@ import { useNow } from '../lib/useNow';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadSessions } from '../store/hydrate';
 import { groupSessions, projectSessions } from '../store/selectors';
-import { AsyncBoundary, Badge, EmptyState, IconButton, SkeletonList, Tooltip } from '../ui';
+import { AsyncBoundary, Badge, EmptyState, IconButton, SkeletonList, Tooltip, Truncate } from '../ui';
 import { SessionGroup } from './SessionGroup';
 
 export function Sidebar({ rail }: { rail?: ReactNode }) {
@@ -27,7 +27,7 @@ export function Sidebar({ rail }: { rail?: ReactNode }) {
   return (
     <nav aria-label="Sessions" className="surface-grain flex h-full w-full flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground">
       <div className="flex h-control items-center gap-2 px-3 pt-2">
-        <span className="min-w-0 flex-1 truncate text-sm font-medium">{project?.name ?? 'No project'}</span>
+        <Truncate text={project?.name ?? 'No project'} className="flex-1 text-sm font-medium" />
         {project?.kind === 'sandbox' ? (
           <>
             <Badge>Sandbox</Badge>

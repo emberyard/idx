@@ -96,6 +96,19 @@
     opacity: var(--idx-effect-grain-opacity);
   }
 }
+/* A sideways scroller with no visible scrollbar (trackpad / wheel / keyboard still scroll it). */
+@utility scrollbar-none {
+  scrollbar-width: none;
+  &::-webkit-scrollbar { display: none; }
+}
+/* Fades the edge(s) that hide more content; `data-fade` = start | end | both, set from the scroll position. */
+@utility edge-fade {
+  --fade-start: 0%;
+  --fade-end: 0%;
+  &[data-fade=start], &[data-fade=both] { --fade-start: var(--idx-size-strip-fade); }
+  &[data-fade=end], &[data-fade=both] { --fade-end: var(--idx-size-strip-fade); }
+  mask-image: linear-gradient(to right, transparent, black var(--fade-start), black calc(100% - var(--fade-end)), transparent);
+}
 @utility app-drag { -webkit-app-region: drag; }
 @utility app-no-drag { -webkit-app-region: no-drag; }
 @utility stream-in {

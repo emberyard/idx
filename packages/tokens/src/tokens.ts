@@ -160,6 +160,8 @@ export const size = {
   palette: '560px', dialog: '480px', toast: '320px', 'tooltip-max': '280px',
   scrollbar: '6px', 'composer-min': '72px', 'composer-max': '320px', attachment: '44px',
   'empty-tile': '36px', 'palette-top': '64px',
+  /** Project strip: a tab ellipsizes down to this before the strip scrolls; hidden overflow fades out over this width. */
+  'strip-tab-min': '96px', 'strip-fade': '24px',
   /** Composer picker labels never truncate below this: an ellipsis always remains. */
   'picker-label-min': '48px',
   /** Hit area of a drag-to-resize handle (IDX-13); the visible line is a hairline. */
