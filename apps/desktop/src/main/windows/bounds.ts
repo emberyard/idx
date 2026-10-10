@@ -27,6 +27,17 @@ export function centeredBounds(size: Size, area: Rect): Rect {
   };
 }
 
+/**
+ * First-launch / new-window size (IDX-18): `fraction` of the display's work area, centred, never under `min`
+ * (and never over the work area). A 1440×900 screen gets 1152×720; a 3440×1440 one gets 2752×1152.
+ */
+export function defaultWindowBounds(area: Rect, min: Size, fraction: number): Rect {
+  return centeredBounds({
+    width: Math.round(Math.max(min.width, area.width * fraction)),
+    height: Math.round(Math.max(min.height, area.height * fraction)),
+  }, area);
+}
+
 /** Keep a window's title bar grabbable on some display; otherwise recentre it on the primary. */
 export function clampWindowBounds(bounds: Rect, workAreas: readonly Rect[], min: Size, topBarPx: number): Rect {
   const primary = workAreas[0];

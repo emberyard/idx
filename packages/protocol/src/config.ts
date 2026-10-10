@@ -131,9 +131,26 @@ export const LAYOUT = {
   /** Left sidebar width. Default matches the `sidebar` size token (spec §9: 256px). */
   sidebar: { min: 200, max: 420, default: 256 },
   /** Right panel width; max is a fraction of the window width. Default matches the `panel` size token. */
-  rightPanel: { min: 320, maxFraction: 0.6, default: 540 },
+  rightPanel: { min: 320, maxFraction: 0.6, default: 540, defaultFraction: 0.35 },
   /** The chat column never gets narrower than this when the panel or sidebar grows. */
   mainMin: 360,
+  /*
+   * IDX-18: below `sidebar.default + mainMin + rightPanel.min` the three columns cannot all sit side by side; the
+   * sidebar docks only at or above `breakpoints.wide` (tokens), and a right panel that would push the chat column
+   * under `mainMin` floats over the chat instead of squeezing it.
+   */
+  /** IDX-18: a composer slab narrower than this shows the model and profile pickers as icon-only chips (name on hover). */
+  composerCompactMaxWidth: 480,
+  /** IDX-18: a right-panel header narrower than this shows its tabs icon-only (name on hover and to screen readers). */
+  panelTabLabelsMinWidth: 420,
+  /** IDX-18: a Settings page narrower than this stacks each row's control under its label (one column). */
+  settingsSplitMinWidth: 560,
+  /**
+   * IDX-18: window size. The minimum width is a half-screen window on a 1440-wide display and fits the chat column
+   * beside a minimum right panel (`mainMin + rightPanel.min`); the first-launch size is `defaultFraction` of the
+   * display's work area, centred, never under the minimum.
+   */
+  window: { minWidth: 720, minHeight: 480, defaultFraction: 0.8 },
   /** Composer text area max height (drag its top edge); max is a fraction of the viewport height. Default = `composer-max` token. */
   composer: { min: 72, maxFraction: 0.5, default: 320 },
   /** Arrow-key nudge of a focused resize handle. The hit area is the `resize-handle` size token. */

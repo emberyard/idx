@@ -4,7 +4,7 @@
  * Browser-safe: no node built-ins.
  */
 
-import { RENDERER_DEV_PORT } from './config.js';
+import { LAYOUT, RENDERER_DEV_PORT } from './config.js';
 
 // PRODUCT_NAME, APP_ID, DATA_DIR_NAME, ENV_DATA_DIR, HOST_BIND_ADDRESS, hostUrl() and the lockfile path
 // (idxPathsFromRoot) live in config.ts; only desktop-specific values are here.
@@ -22,8 +22,9 @@ export const HOST_RECONNECT_DELAY_MS = 1_000;
 export const HOST_RPC_TIMEOUT_MS = 30_000;
 export const TOP_BAR_HEIGHT_PX = 52;
 export const TRAFFIC_LIGHT_POSITION = { x: 16, y: 19 } as const;
+/** Work area assumed when no display is known; a new window is `LAYOUT.window.defaultFraction` of the real work area. */
 export const WINDOW_DEFAULT_SIZE = { width: 1440, height: 900 } as const;
-export const WINDOW_MIN_SIZE = { width: 720, height: 480 } as const;
+export const WINDOW_MIN_SIZE = { width: LAYOUT.window.minWidth, height: LAYOUT.window.minHeight } as const;
 export const WINDOW_SAVE_DEBOUNCE_MS = 400;
 export const DRAG_DROP_GRACE_MS = 150;
 export const UPDATE_CHECK_DELAY_MS = 5_000;
