@@ -1,4 +1,5 @@
 import type { HostClient } from '../host/rpc';
+import { profileForProject, sortProfiles } from './profiles';
 import { applyProjectChanged, applySessionEvent, applyWindowChanged } from './reduce';
 import { failed, type IdxStore, LOADING, READY } from './store';
 
@@ -45,12 +46,13 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
   ];
   set({ boot: LOADING });
   try {
-    const [projects, windows, attention, profiles] = await Promise.all([
+    const [projects, windows, attention, rawProfiles] = await Promise.all([
       client.call('project.list', {}),
       client.call('window.list', {}),
       client.call('attention.list', {}),
       client.call('profile.list', {}),
     ]);
+    const profiles = sortProfiles(rawProfiles);
     const me = windows.find((w) => w.id === get().windowId);
     const recent = projects.filter((p) => !p.archived).sort((a, b) => b.lastOpenedAt - a.lastOpenedAt);
     const windowProjectIds = me ? [...me.projectIds] : recent[0] ? [recent[0].id] : [];
@@ -61,7 +63,7 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
       windowProjectIds,
       activeProjectId: me?.activeProjectId ?? windowProjectIds[0] ?? null,
       ...(me?.layout?.rightPanel ? { sidebarOpen: me.layout.sidebarOpen, rightPanel: me.layout.rightPanel } : {}),
-      draft: { ...get().draft, profileId: get().draft.profileId ?? profiles[0]?.id ?? null },
+      draft: { ...get().draft, profileId: profileForProject(profiles, me?.activeProjectId ?? windowProjectIds[0] ?? null) },
       connection: 'open',
     });
     await Promise.all(windowProjectIds.map((id) => loadSessions(client, store, id)));
@@ -81,7 +83,7 @@ export async function refresh(client: HostClient, store: IdxStore): Promise<void
       client.call('attention.list', {}),
       client.call('profile.list', {}),
     ]);
-    set({ projects: Object.fromEntries(projects.map((p) => [p.id, p])), attention, profiles });
+    set({ projects: Object.fromEntries(projects.map((p) => [p.id, p])), attention, profiles: sortProfiles(profiles) });
     await Promise.all(get().windowProjectIds.map((id) => loadSessions(client, store, id)));
     const s = get();
     const active = s.activeProjectId ? s.activeSessionByProject[s.activeProjectId] : null;
