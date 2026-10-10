@@ -1,1 +1,6 @@
 export type * from '@idx/protocol/driver';
+export { ClaudeDriver, DriverStartError, DriverStateError, type ClaudeDriverConfig } from './driver.js';
+export { UnsupportedImageError, type ReadFileFn } from './images.js';
+export { UnknownPermissionError } from './permissions.js';
+export { listClaudeSessions, loadClaudeHistory, type ClaudeHistory, type ClaudeSessionSummary } from './sessions.js';
+export type { QueryFn, QueryHandle, SessionStoreFns } from './transport.js';

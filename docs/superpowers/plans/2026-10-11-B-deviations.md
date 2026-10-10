@@ -42,3 +42,17 @@ Plan: `2026-10-11-B-adapter-claude.md`. Each entry: what the plan said, what was
 - **Final upsert on pause/stop/crash.** `ClaudeDriver` calls `TranscriptMapper.flush()` after the pump
   ends in `pause()`, `stop()` and on process exit, so a message that never reached a `result` still gets
   a `partial: false` upsert the host can persist. Extra test in `driver-pause.test.ts`.
+
+## Exports, recorder, smoke test (Task 20)
+
+- `src/index.ts` re-exports the contract with `export type * from '@idx/protocol/driver'` instead of
+  `./contract.js`.
+- The `record` script runs with `--conditions=@idx/source`. Checked only on its no-argument usage path
+  (no API call).
+- `test/live.smoke.test.ts` is committed but was **not run** (it spends the user's quota). It stays gated
+  on `IDX_LIVE=1`.
+
+## Plan text
+
+- The recovered plan keeps the planner's closing "Summary" (it sits before `### Critical Files`). Its
+  item 1 ("couldn't write the plan") and its `src/contract.ts` notes are superseded by this file.
