@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { RpcErrorCode } from '@idx/protocol/rpc';
+import { AppWindow, PanelLayout } from '@idx/protocol/schemas';
 import { WindowService } from '../src/windows/window-service.js';
 import { makeTestEnv, type TestEnv } from './helpers.js';
 
@@ -56,5 +57,19 @@ describe('WindowService', () => {
     windows.unregister('w1');
     const changed = env.events.filter((e) => e.event === 'window.changed').map((e) => (e.payload as { window: { projectIds: string[] } }).window.projectIds);
     expect(changed).toEqual([[], ['p1', 'p2'], ['p1', 'p2']]);
+  });
+
+  it('round-trips dragged sizes (IDX-13) through saveLayout, SQLite and a fresh service (restore)', () => {
+    env = makeTestEnv();
+    const windows = new WindowService(env.deps);
+    windows.register({ id: 'w1', bounds, projectIds: ['p1'], activeProjectId: 'p1', layout: { sidebarWidth: 256 } });
+    const layout = PanelLayout.parse({ sidebarCollapsed: false, rightPanel: 'terminal', rightPanelTab: 'terminal', sidebarWidth: 216, rightPanelWidth: 740, composerMaxHeight: 370 });
+    windows.saveLayout({ id: 'w1', layout });
+    const restored = new WindowService(env.deps).list();
+    expect(restored).toEqual([{ id: 'w1', bounds, projectIds: ['p1'], activeProjectId: 'p1', layout }]);
+    expect(AppWindow.parse(restored[0]).layout).toMatchObject({ sidebarWidth: 216, rightPanelWidth: 740, composerMaxHeight: 370 });
+    // A later save of only other keys replaces the layout object as sent (the renderer always sends the whole layout).
+    windows.saveLayout({ id: 'w1', projectIds: ['p1', 'p2'] });
+    expect(new WindowService(env.deps).list()[0]?.layout).toEqual(layout);
   });
 });

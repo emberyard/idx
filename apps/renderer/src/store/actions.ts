@@ -7,6 +7,7 @@ import { loadMessages, loadSessions } from './hydrate';
 import { modeForProject, rememberMode } from './modes';
 import { profileForProject, rememberProfile } from './profiles';
 import { nextAttention, selectActiveSessionId } from './selectors';
+import type { ResizablePart } from '../shell/layout';
 import type { DiffTarget, IdxStore, SettingsSection, TerminalTab } from './store';
 
 export type SendMode = 'send' | 'queue' | 'redirect';
@@ -29,6 +30,9 @@ export interface Actions {
   togglePanel(): void;
   closePanel(): void;
   toggleSidebar(): void;
+  /** Live size while dragging (`resizing` true) or a one-off change (keyboard nudge, reset). */
+  resize(part: ResizablePart, px: number): void;
+  setResizing(resizing: boolean): void;
   openDiff(target: DiffTarget): void;
   openSettings(section?: SettingsSection): void;
   closeSettings(): void;
@@ -137,11 +141,12 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   const windowState = (s: ReturnType<typeof get>) => ({
     projectIds: s.windowProjectIds,
     activeProjectId: s.activeProjectId,
-    layout: { sidebarOpen: s.sidebarOpen, rightPanel: s.rightPanel },
+    layout: { sidebarOpen: s.sidebarOpen, rightPanel: s.rightPanel, sizes: s.sizes },
   });
   let lastWindow = JSON.stringify(windowState(get()));
   const unsubLayout = store.subscribe((s) => {
     if (s.boot.status !== 'ready') return; // hydrate sets these from the host; don't echo partial state
+    if (s.resizing) return; // a drag writes once, on release
     const state = windowState(s);
     const key = JSON.stringify(state);
     if (key === lastWindow) return;
@@ -210,6 +215,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     togglePanel: () => set((s) => ({ rightPanel: { ...s.rightPanel, open: !s.rightPanel.open } })),
     closePanel: () => set((s) => ({ rightPanel: { ...s.rightPanel, open: false } })),
     toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
+    resize: (part, px) => set((s) => (s.sizes[part] === px ? {} : { sizes: { ...s.sizes, [part]: px } })),
+    setResizing: (resizing) => set({ resizing }),
     openDiff: (target) => set({ diffTarget: target, rightPanel: { open: true, tab: 'diff' } }),
     openSettings: (section) => set((s) => ({ view: 'settings', settingsSection: section ?? s.settingsSection })),
     closeSettings: () => set({ view: 'chat' }),

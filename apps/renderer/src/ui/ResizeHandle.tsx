@@ -1,0 +1,98 @@
+import { LAYOUT } from '#config';
+import { type KeyboardEvent, type PointerEvent, useRef } from 'react';
+import { cn } from '../lib/cn';
+
+export interface ResizeHandleProps {
+  /** `vertical` = a vertical bar between left/right panes (drags along x); `horizontal` = a bar between top/bottom (drags along y). */
+  orientation: 'vertical' | 'horizontal';
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  /** Double-click resets to this. */
+  defaultValue: number;
+  /** +1 when moving right/down grows the value (a left sidebar); -1 when it shrinks it (a right panel, a top edge). */
+  direction: 1 | -1;
+  /** Every change, clamped to [min, max]. */
+  onChange(value: number): void;
+  /** Drag started / ended (callers persist once, on end). */
+  onDragChange?(dragging: boolean): void;
+  className?: string;
+}
+
+const clampTo = (v: number, min: number, max: number) => Math.round(Math.min(max, Math.max(min, v)));
+
+/**
+ * A drag-to-resize separator: hit area = the `resize-handle` size token, a hairline that lights up on hover, drag and
+ * keyboard focus, arrow keys nudge by `LAYOUT.handleNudge`, Home/End jump to the bounds, double-click resets.
+ */
+export function ResizeHandle({ orientation, label, value, min, max, defaultValue, direction, onChange, onDragChange, className }: ResizeHandleProps) {
+  const drag = useRef<{ start: number; value: number; pointerId: number } | null>(null);
+  const vertical = orientation === 'vertical';
+  const pos = (e: PointerEvent) => (vertical ? e.clientX : e.clientY);
+
+  const end = (e: PointerEvent<HTMLDivElement>) => {
+    if (!drag.current || drag.current.pointerId !== e.pointerId) return;
+    drag.current = null;
+    if (e.currentTarget.hasPointerCapture?.(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+    delete document.documentElement.dataset.resizing;
+    onDragChange?.(false);
+  };
+
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    const grow = vertical ? 'ArrowRight' : 'ArrowDown';
+    const shrink = vertical ? 'ArrowLeft' : 'ArrowUp';
+    let next: number | null = null;
+    if (e.key === grow) next = value + LAYOUT.handleNudge * direction;
+    else if (e.key === shrink) next = value - LAYOUT.handleNudge * direction;
+    else if (e.key === 'Home') next = min;
+    else if (e.key === 'End') next = max;
+    if (next === null) return;
+    e.preventDefault();
+    onChange(clampTo(next, min, max));
+  };
+
+  return (
+    <div
+      role="separator"
+      aria-label={label}
+      aria-orientation={orientation}
+      aria-valuenow={clampTo(value, min, max)}
+      aria-valuemin={min}
+      aria-valuemax={max}
+      tabIndex={0}
+      onPointerDown={(e) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        e.currentTarget.setPointerCapture?.(e.pointerId);
+        drag.current = { start: pos(e), value: clampTo(value, min, max), pointerId: e.pointerId };
+        document.documentElement.dataset.resizing = vertical ? 'col' : 'row';
+        onDragChange?.(true);
+      }}
+      onPointerMove={(e) => {
+        const d = drag.current;
+        if (!d || d.pointerId !== e.pointerId) return;
+        onChange(clampTo(d.value + (pos(e) - d.start) * direction, min, max));
+      }}
+      onPointerUp={end}
+      onPointerCancel={end}
+      onLostPointerCapture={end}
+      onDoubleClick={() => onChange(clampTo(defaultValue, min, max))}
+      onKeyDown={onKeyDown}
+      className={cn(
+        'group/resize z-20 flex shrink-0 touch-none select-none items-center justify-center outline-none',
+        vertical ? 'h-full w-resize-handle cursor-col-resize' : 'h-resize-handle w-full cursor-row-resize',
+        className,
+      )}
+    >
+      <span
+        aria-hidden
+        className={cn(
+          'pointer-events-none bg-transparent transition-quick',
+          'group-hover/resize:bg-ring/50 group-active/resize:bg-ring group-focus-visible/resize:bg-ring',
+          vertical ? 'h-full w-hairline group-focus-visible/resize:w-focus-ring' : 'h-hairline w-full group-focus-visible/resize:h-focus-ring',
+        )}
+      />
+    </div>
+  );
+}

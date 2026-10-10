@@ -128,15 +128,17 @@ export const size = {
   /** Separator / outline width, focus ring width and its offset. */
   hairline: '1px', 'focus-ring': '2px', 'focus-offset': '1px',
   topbar: '52px', 'traffic-inset': '80px',
-  sidebar: '256px', 'sidebar-min': '208px', 'session-card': '78px', 'row-slim': '36px',
+  sidebar: '256px', 'sidebar-min': '200px', 'session-card': '78px', 'row-slim': '36px',
   control: '32px', 'control-sm': '28px', 'control-xs': '24px', input: '30px',
   'menu-item': '28px', 'menu-min': '200px', badge: '18px', kbd: '20px',
   icon: '16px', 'icon-sm': '14px', 'icon-status': '12px',
   chat: '736px', 'chat-wide': '1152px', 'bubble-max': '80%', gutter: '20px', 'prose-gap': '0.65rem',
-  panel: '540px', 'panel-min': '380px', 'file-tree': '240px',
+  panel: '540px', 'panel-min': '320px', 'file-tree': '240px',
   palette: '560px', dialog: '480px', toast: '320px', 'tooltip-max': '280px',
   scrollbar: '6px', 'composer-min': '72px', 'composer-max': '320px', attachment: '44px',
   'empty-tile': '36px', 'palette-top': '64px',
+  /** Hit area of a drag-to-resize handle (IDX-13); the visible line is a hairline. */
+  'resize-handle': '6px',
 } as const;
 
 export const breakpoints = { wide: 1000 } as const;

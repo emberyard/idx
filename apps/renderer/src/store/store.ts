@@ -2,6 +2,7 @@ import type { Message, Permission, Profile, Project, Session } from '../host/rpc
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { AttachmentRef, AttentionItem, ConnectionStatus, PanelTab, PermissionMode, TerminalLaunch } from '../host/rpc';
 import { errorMessage } from '../lib/useAsync';
+import { DEFAULT_SIZES, type LayoutSizes } from '../shell/layout';
 
 export interface Load { status: 'idle' | 'loading' | 'ready' | 'error'; error: string | null }
 export const IDLE: Load = { status: 'idle', error: null };
@@ -42,6 +43,10 @@ export interface IdxState {
   draft: Draft;
   sidebarOpen: boolean;
   rightPanel: { open: boolean; tab: PanelTab };
+  /** Dragged sizes (px), persisted per window with the layout. */
+  sizes: LayoutSizes;
+  /** True while a resize handle is being dragged: the window record is written once, on release. */
+  resizing: boolean;
   diffTarget: DiffTarget | null;
   view: View;
   settingsSection: SettingsSection;
@@ -72,6 +77,8 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     draft: { model: null, mode: 'ask', profileId: null },
     sidebarOpen: true,
     rightPanel: { open: false, tab: 'files' },
+    sizes: DEFAULT_SIZES,
+    resizing: false,
     diffTarget: null,
     view: 'chat',
     settingsSection: 'general',
