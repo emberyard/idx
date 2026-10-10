@@ -1,12 +1,7 @@
-import { HOST_BIND_ADDRESS_DESKTOP, HOST_RPC_TIMEOUT_MS } from '@idx/protocol/config-desktop';
+import { HOST_RPC_TIMEOUT_MS } from '@idx/protocol/config-desktop';
 import { createRpcClient } from '@idx/protocol/rpc';
+import { hostSocketUrl } from './endpoint';
 import type { ClientFactory, RpcLike } from './host-api';
-import type { HostEndpoint } from './supervisor';
-
-/** ws URL including the bearer token. Never log the return value. */
-export function hostSocketUrl(e: HostEndpoint): string {
-  return `ws://${HOST_BIND_ADDRESS_DESKTOP}:${e.port}/?token=${encodeURIComponent(e.token)}`;
-}
 
 /**
  * The only file that touches the protocol client's exact surface:
