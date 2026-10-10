@@ -92,6 +92,41 @@ export function claudeClientApp(hostVersion: string): string {
   return `${CLAUDE_CLIENT_APP_PREFIX}/${hostVersion}`;
 }
 
+/**
+ * Model catalogue (IDX-10). No model ids or versions live here: the list always comes from the CLI's
+ * `supportedModels()` and is cached by the host so the picker works before a session starts.
+ */
+export const MODELS = {
+  /** The CLI's alias for "its own default"; passing it means "don't pass --model". */
+  defaultAlias: 'default',
+  /** Host cache of the last list a Claude driver reported, under the data dir. */
+  cacheFile: 'model-cache.json',
+  /** Renderer localStorage key for the model last picked per project. */
+  prefsStorageKey: 'idx.modelByProject',
+  /** Shown when no list has ever been seen. */
+  unknownLabel: 'Model: default',
+} as const;
+
+/**
+ * Attention kinds that mean "waiting on you": the Needs-you rail, ⌘⇧U and the Dock badge count only
+ * these. `done` stays an attention item (it drives the "Finished" notification) but never waits on you.
+ */
+export const URGENT_ATTENTION_KINDS = ['permission', 'question', 'error'] as const;
+
+/** Per-turn diffs (IDX-10): before/after snapshots of the files a turn touched, under `<data>/<dirName>`. */
+export const DIFFS = {
+  dirName: 'turn-snapshots',
+  /** Files larger than this are listed as "too large", never copied. */
+  maxFileBytes: 1024 * 1024,
+  maxFilesPerTurn: 200,
+  /** Oldest turns beyond this are pruned per session. */
+  maxTurnsPerSession: 100,
+  contextLines: 3,
+  /** Bytes scanned for a NUL to call a file binary. */
+  binarySniffBytes: 8192,
+  gitTimeoutMs: 10_000,
+} as const;
+
 /** Renderer behaviour constants (subsystem D). Visual values live in @idx/tokens. */
 export const RENDERER = {
   settleAfterMs: 24 * 60 * 60 * 1000,
@@ -150,3 +185,28 @@ export const GEMINI = {
   /** Deterministic terminal id for a Gemini session's PTY, so any window can reattach to it. */
   terminalIdPrefix: 'gemini-',
 } as const
+
+/**
+ * PTY status markers for the Gemini-family CLIs, as regex sources (compiled case-insensitive).
+ * `needsYou` = waiting for approval, `working` = a turn is running, `idlePrompt` = the input box
+ * is back (empty = rely on quiet time alone). Edit here when a CLI changes its wording.
+ * gemini: strings verified in the @google/gemini-cli 0.62.0 bundle.
+ * agy: strings verified in the agy 1.3.3 binary; the docs (antigravity.google/docs/cli/reference)
+ * only document the y / n approve keys (confirm.yes / confirm.no), not the prompt text.
+ */
+export const GEMINI_STATUS_MARKERS = {
+  gemini: {
+    needsYou: ['Waiting for user confirmation', 'Allow execution', 'Apply this change', 'Do you want to proceed'],
+    working: ['esc to cancel'],
+    idlePrompt: ['Type your message'],
+  },
+  agy: {
+    needsYou: [
+      'Run this command\\?', 'Allow (creation of|access to) this (file|URL)\\?', 'Allow sandbox bypass',
+      'Allow administrator elevation\\?', 'Do you want to proceed\\?', 'Yes, allow (tool call|access|creation)',
+      'Yes, accept this change',
+    ],
+    working: ['esc to cancel', 'esc to interrupt generation', 'Thinking\\.\\.\\.'],
+    idlePrompt: [],
+  },
+} as const satisfies Record<string, { needsYou: readonly string[]; working: readonly string[]; idlePrompt: readonly string[] }>;

@@ -1,5 +1,4 @@
 import { PROTOCOL_VERSION } from '@idx/protocol/config';
-import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import type { RpcServer } from '@idx/protocol/rpc/server';
 import type { AttentionService } from './attention/attention-service.js';
 import type { ProfileService } from './profiles/profile-service.js';
@@ -56,11 +55,8 @@ export function registerCoreHandlers(
   server.handle('session.archive', (p) => s.sessions.archive(p.id));
   server.handle('session.commands', (p) => s.sessions.commands(p.sessionId));
   server.handle('session.models', (p) => s.sessions.models(p.sessionId));
-  // Per-turn diffs need checkpoint-to-checkpoint file snapshots; not built yet. An explicit error
-  // (not an empty list) so the Diff view shows "couldn't load" instead of "no changes".
-  server.handle('session.diff', () => {
-    throw new RpcError(RpcErrorCode.InternalError, 'Per-turn diffs are not available yet');
-  });
+  // Per-turn diffs from host snapshots; a turn without them is NotFound (the UI hides "Open diff").
+  server.handle('session.diff', (p) => s.sessions.diff(p.sessionId, p.messageId));
   server.handle('session.messages', (p) => s.sessions.messages(p.id, { beforeTs: p.beforeTs, limit: p.limit }));
 
   server.handle('attention.list', () => s.attention.list());

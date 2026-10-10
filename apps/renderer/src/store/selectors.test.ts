@@ -19,7 +19,7 @@ it('groups sessions into Needs you / Working / Idle / Settled', () => {
   expect(g.idle.map((s) => s.id)).toEqual(['pin', 'i']);
   expect(g.settled.map((s) => s.id)).toEqual(['old']);
 });
-it('cycles attention: urgent first, oldest first', () => {
+it('cycles only attention that needs you (permission / question / error), oldest first', () => {
   const items = [
     makeAttention({ sessionId: 'done1', kind: 'done', since: 1 }),
     makeAttention({ sessionId: 'q', kind: 'question', since: 5 }),
@@ -27,8 +27,8 @@ it('cycles attention: urgent first, oldest first', () => {
   ];
   expect(nextAttention(items, null)?.sessionId).toBe('p');
   expect(nextAttention(items, 'p')?.sessionId).toBe('q');
-  expect(nextAttention(items, 'q')?.sessionId).toBe('done1');
-  expect(nextAttention(items, 'done1')?.sessionId).toBe('p');
+  expect(nextAttention(items, 'q')?.sessionId).toBe('p');
+  expect(nextAttention([makeAttention({ sessionId: 'done1', kind: 'done', since: 1 })], null)).toBeNull();
   expect(nextAttention([], null)).toBeNull();
 });
 

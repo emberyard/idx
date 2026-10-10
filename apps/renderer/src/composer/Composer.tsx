@@ -117,7 +117,7 @@ export function Composer() {
         onSubmit={onSubmit}
         onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDragging(true); } }}
         onDragLeave={() => setDragging(false)}
-        onDrop={(e) => { e.preventDefault(); setDragging(false); void att.addFiles(Array.from(e.dataTransfer.files)); }}
+        onDrop={(e) => { e.preventDefault(); setDragging(false); void att.addFiles(Array.from(e.dataTransfer.files), 'drop'); }}
         className={cn(
           'composer-surface relative flex flex-col rounded-3xl transition-quick',
           // Visible focus for the slab (the textarea itself has no outline): same ring tokens as buttons.
@@ -143,7 +143,7 @@ export function Composer() {
           ref={box}
           onPaste={(e) => {
             const files = Array.from(e.clipboardData?.files ?? []);
-            if (files.length > 0) { e.preventDefault(); void att.addFiles(files); }
+            if (files.length > 0) { e.preventDefault(); void att.addFiles(files, 'paste'); }
           }}
           aria-label="Message"
           rows={1}
@@ -164,7 +164,7 @@ export function Composer() {
           <Tooltip label="Attach files">
             <IconButton label="Attach files" size="sm" variant="ghost-muted" disabled={pending} onClick={() => fileInput.current?.click()}><Paperclip /></IconButton>
           </Tooltip>
-          <input ref={fileInput} type="file" multiple hidden onChange={(e) => { void att.addFiles(Array.from(e.target.files ?? [])); e.target.value = ''; }} />
+          <input ref={fileInput} type="file" multiple hidden onChange={(e) => { void att.addFiles(Array.from(e.target.files ?? []), 'drop'); e.target.value = ''; }} />
           {working && !text.trim() ? (
             <IconButton label="Stop" shape="round" size="sm" variant="destructive" onClick={() => void actions.interrupt()}><Square /></IconButton>
           ) : (

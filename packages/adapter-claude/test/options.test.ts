@@ -45,4 +45,27 @@ describe('buildQueryOptions', () => {
   it('rejects sessionId + resume without fork (SDK rule)', () => {
     expect(() => buildQueryOptions({ ...base, resume: 's-1', sessionId: 's-2' })).toThrow(/forkSession/);
   });
+  it('registers a PreToolUse hook for file tools that reports the path before the write happens', async () => {
+    const seen: Array<[string, string]> = [];
+    const o = buildQueryOptions({ ...base, onFileWillChange: (path, toolUseId) => { seen.push([path, toolUseId]); } });
+    const matcher = o.hooks?.PreToolUse?.[0];
+    expect(matcher?.matcher?.split('|').sort()).toEqual(['Edit', 'MultiEdit', 'NotebookEdit', 'Write']);
+    const hook = matcher!.hooks[0]!;
+    const signal = new AbortController().signal;
+    const common = { session_id: 'x', transcript_path: '/t', cwd: '/tmp/proj' };
+    expect(await hook({ ...common, hook_event_name: 'PreToolUse', tool_name: 'Edit', tool_input: { file_path: '/tmp/proj/a.ts' }, tool_use_id: 'tu1' }, 'tu1', { signal }))
+      .toEqual({ continue: true });
+    await hook({ ...common, hook_event_name: 'PreToolUse', tool_name: 'NotebookEdit', tool_input: { notebook_path: 'nb.ipynb' }, tool_use_id: 'tu2' }, 'tu2', { signal });
+    await hook({ ...common, hook_event_name: 'PreToolUse', tool_name: 'Write', tool_input: {}, tool_use_id: 'tu3' }, 'tu3', { signal });
+    expect(seen).toEqual([['/tmp/proj/a.ts', 'tu1'], ['/tmp/proj/nb.ipynb', 'tu2']]);
+  });
+  it('a throwing listener never blocks the tool', async () => {
+    const o = buildQueryOptions({ ...base, onFileWillChange: () => { throw new Error('disk full'); } });
+    const hook = o.hooks!.PreToolUse![0]!.hooks[0]!;
+    const input = { session_id: 'x', transcript_path: '/t', cwd: '/tmp/proj', hook_event_name: 'PreToolUse' as const, tool_name: 'Write', tool_input: { file_path: '/a' }, tool_use_id: 't' };
+    expect(await hook(input, 't', { signal: new AbortController().signal })).toEqual({ continue: true });
+  });
+  it('adds no hooks without a listener', () => {
+    expect(buildQueryOptions(base).hooks).toBeUndefined();
+  });
 });

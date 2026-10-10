@@ -24,6 +24,8 @@ export interface IpcDeps {
   openExternal(url: string): Promise<void>;
   pickFolder(windowId: string): Promise<string | null>;
   lastScreenshot(): Promise<string | null>;
+  /** Clipboard image → `<data>/screenshots/<uuid>.png`; null when the clipboard has no image. */
+  saveClipboardImage(): Promise<string | null>;
   revealInFinder(absPath: string): void;
   openInEditor(absPath: string, editor: EditorChoice): Promise<boolean>;
   /** Host endpoint + app version for the preload; null if the host has never been ready. */
@@ -105,6 +107,7 @@ export function registerIpc(ipc: IpcLike, d: IpcDeps): void {
   });
   handle(IPC.pickFolder, (e) => d.pickFolder(who(e)));
   handle(IPC.pasteLastScreenshot, (e) => { who(e); return d.lastScreenshot(); });
+  handle(IPC.saveClipboardImage, (e) => { who(e); return d.saveClipboardImage(); });
   handle(IPC.revealInFinder, (e, [absPath]) => { who(e); d.revealInFinder(absPath); });
   handle(IPC.openInEditor, (e, [absPath, editor]) => { who(e); return d.openInEditor(absPath, editor); });
   handle(IPC.updateCheck, (e) => { who(e); d.updater.check(); });

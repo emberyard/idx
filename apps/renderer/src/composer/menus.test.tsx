@@ -4,6 +4,7 @@ import { createFakeHost } from '../test/fakeHost';
 import { makeProfile, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { Composer } from './Composer';
+import { modelForProject } from './modelPrefs';
 
 const state = (withSession = true) => ({
   activeProjectId: 'p1',
@@ -16,10 +17,30 @@ const state = (withSession = true) => ({
 const host = () => createFakeHost({
   'files.tree': () => [{ name: 'greet.js', path: 'greet.js', kind: 'file' }, { name: 'README.md', path: 'README.md', kind: 'file' }],
   'session.commands': () => [{ name: 'review', description: 'Review changes' }, { name: 'login', description: 'Sign in' }],
-  'session.models': () => [{ value: 'default', displayName: 'Default' }, { value: 'm-large', displayName: 'Large' }],
+  // Synthetic ids: real model names never appear in tests.
+  'session.models': () => [
+    { value: 'default', displayName: 'Default (recommended)', resolvedModel: 'fam-a-5-5', isDefault: true },
+    { value: 'fam-a', displayName: 'Fam A 5.5', resolvedModel: 'fam-a-5-5' },
+    { value: 'fam-a-5-1', displayName: 'Fam A 5.1' },
+    { value: 'fam-b-4-6', displayName: 'Fam B 4.6' },
+  ],
 });
 
 describe('composer menus', () => {
+  it('model picker works before any session: cached list, Default first, choice remembered per project', async () => {
+    const client = host();
+    const { user, store } = renderWithIdx(<Composer />, { client, state: state(false) });
+    await user.click(await screen.findByRole('button', { name: 'Model: Fam A 5.5' }));
+    expect(client.calls.find((c) => c.method === 'session.models')?.params).toEqual({});
+    await user.click(screen.getByRole('menuitemcheckbox', { name: 'Fam B 4.6' }));
+    expect(store.getState().draft.model).toBe('fam-b-4-6');
+    expect(modelForProject('p1')).toBe('fam-b-4-6');
+    expect(screen.getByRole('button', { name: 'Model: Fam B 4.6' })).toBeInTheDocument();
+  });
+  it('model picker says "Model: default" when no list was ever cached', async () => {
+    renderWithIdx(<Composer />, { client: createFakeHost(), state: state(false) });
+    expect(await screen.findByRole('button', { name: 'Model: default' })).toBeInTheDocument();
+  });
   it('@ opens a file listbox; Enter inserts the path', async () => {
     const { user } = renderWithIdx(<Composer />, { client: host(), state: state() });
     const box = screen.getByRole('textbox', { name: 'Message' });
@@ -54,9 +75,12 @@ describe('composer menus', () => {
   it('model and mode pickers call the host; profile picker locks once a session exists', async () => {
     const client = host();
     const { user } = renderWithIdx(<Composer />, { client, state: state() });
-    await user.click(await screen.findByRole('button', { name: /Model: default/ }));
-    await user.click(screen.getByRole('menuitemcheckbox', { name: 'Large' }));
-    expect(client.calls.at(-1)).toEqual({ method: 'session.setModel', params: { sessionId: 's1', model: 'm-large' } });
+    await user.click(await screen.findByRole('button', { name: 'Model: Fam A 5.5' }));
+    expect(screen.getByRole('menuitemcheckbox', { name: /Default.*Recommended · Fam A 5\.5/ })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getAllByRole('menuitemcheckbox').map((e) => e.textContent)).toEqual(['DefaultRecommended · Fam A 5.5', 'Fam A 5.5', 'Fam B 4.6']);
+    await user.click(screen.getByRole('menuitem', { name: 'More models ›' }));
+    await user.click(screen.getByRole('menuitemcheckbox', { name: 'Fam A 5.1' }));
+    expect(client.calls.at(-1)).toEqual({ method: 'session.setModel', params: { sessionId: 's1', model: 'fam-a-5-1' } });
     await user.click(screen.getByRole('button', { name: /Mode: Ask first/ }));
     await user.click(screen.getByRole('menuitemcheckbox', { name: /Plan only/ }));
     expect(client.calls.at(-1)).toEqual({ method: 'session.setMode', params: { sessionId: 's1', mode: 'plan' } });

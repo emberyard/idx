@@ -2,6 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { methods } from '@idx/protocol/schemas';
+import { RpcErrorCode } from '@idx/protocol/rpc';
 import type { RpcServer } from '@idx/protocol/rpc/server';
 import { registerCoreHandlers } from '../src/router.js';
 import { SettingsService } from '../src/settings/settings-service.js';
@@ -29,11 +30,12 @@ describe('registerCoreHandlers', () => {
     expect([...handlers.keys()].sort()).toEqual(expected);
   });
 
-  it('serves the subsystem D additions: empty catalogues without a live session, explicit diff error', async () => {
+  it('serves the subsystem D additions: empty catalogues without a live session, NotFound for a turn without snapshots', async () => {
     const { call } = wire();
     expect(await call('session.commands', { projectId: 'p1' })).toEqual([]);
     expect(await call('session.models', { profileId: 'personal' })).toEqual([]);
-    await expect(call('session.diff', { sessionId: 's1', messageId: 'm1' })).rejects.toThrow('Per-turn diffs are not available yet');
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    await expect(call('session.diff', { sessionId: s.id, messageId: 'turn:none' })).rejects.toMatchObject({ code: RpcErrorCode.NotFound });
   });
 
   it('answers ping and version', async () => {

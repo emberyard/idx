@@ -1,3 +1,4 @@
+import { URGENT_ATTENTION_KINDS } from '#config';
 import type { Project, Session } from '../host/rpc';
 import type { AttentionItem } from '../host/rpc';
 import type { IdxState } from './store';
@@ -18,9 +19,11 @@ export function groupSessions(list: readonly Session[], now: number, settleAfter
   return g;
 }
 
-const URGENT = new Set(['permission', 'question', 'error']);
+const URGENT: ReadonlySet<string> = new Set(URGENT_ATTENTION_KINDS);
+export const isWaitingOnYou = (a: AttentionItem): boolean => URGENT.has(a.kind);
+/** Only permission / question / error wait on you; a finished session never does. Oldest first. */
 export function orderAttention(items: readonly AttentionItem[]): AttentionItem[] {
-  return [...items].sort((a, b) => Number(URGENT.has(b.kind)) - Number(URGENT.has(a.kind)) || a.since - b.since);
+  return items.filter(isWaitingOnYou).sort((a, b) => a.since - b.since);
 }
 export function nextAttention(items: readonly AttentionItem[], currentSessionId: string | null): AttentionItem | null {
   const ordered = orderAttention(items);

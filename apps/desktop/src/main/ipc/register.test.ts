@@ -29,6 +29,7 @@ function setup() {
     openExternal: vi.fn(async () => {}),
     pickFolder: vi.fn(async () => '/Users/r/code'),
     lastScreenshot: vi.fn(async () => '/Users/r/Desktop/Screenshot.png'),
+    saveClipboardImage: vi.fn(async () => '/data/screenshots/u.png'),
     revealInFinder: vi.fn(),
     openInEditor: vi.fn(async () => true),
     bootstrap: vi.fn(() => ({ host: { url: 'ws://127.0.0.1:4100/?token=t', port: 4100, token: 't' }, appVersion: '0.1.0' })),
@@ -132,5 +133,12 @@ describe('registerIpc', () => {
     const e = ev();
     call(IPC.bootstrap, e, 'x');
     expect(e.returnValue).toBeNull();
+  });
+  it('saveClipboardImage: trusted window only, no arguments accepted', async () => {
+    const { call, ev, d } = setup();
+    expect(await call(IPC.saveClipboardImage, ev())).toBe('/data/screenshots/u.png');
+    expect(d.saveClipboardImage).toHaveBeenCalledTimes(1);
+    expect(() => call(IPC.saveClipboardImage, ev('https://evil.dev/'))).toThrow(/untrusted/);
+    expect(() => call(IPC.saveClipboardImage, ev(), '/etc/passwd')).toThrow(/invalid arguments/);
   });
 });

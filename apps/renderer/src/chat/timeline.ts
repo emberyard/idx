@@ -7,7 +7,7 @@ export type TimelineItem =
   | { kind: 'user'; id: string; text: string; images: string[] }
   | { kind: 'work'; id: string; durationMs: number | null; startedAt: number; entries: WorkEntry[]; live: boolean }
   | { kind: 'text'; id: string; text: string; streaming: boolean }
-  | { kind: 'files'; id: string; messageId: string; files: ChangedFile[] };
+  | { kind: 'files'; id: string; messageId: string; files: ChangedFile[]; diff: boolean };
 
 interface Turn { startedAt: number; parts: { part: Part; messageId: string }[] }
 const isWork = (p: Part) => p.type === 'tool_use' || p.type === 'tool_result' || p.type === 'thinking';
@@ -45,7 +45,7 @@ function foldTurn(turn: Turn, live: boolean): TimelineItem[] {
   }
   parts.slice(lastWork + 1).forEach(({ part, messageId }, i) => {
     if (part.type === 'text' && part.text.trim()) items.push({ kind: 'text', id: `${messageId}-${i}`, text: part.text, streaming: false });
-    if (part.type === 'files_changed') items.push({ kind: 'files', id: `${messageId}-files`, messageId, files: part.files });
+    if (part.type === 'files_changed') items.push({ kind: 'files', id: `${messageId}-files`, messageId, files: part.files, diff: part.diff === true });
   });
   const last = items.at(-1);
   if (live && last?.kind === 'text') last.streaming = true;

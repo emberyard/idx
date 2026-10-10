@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   APP_ID, PRODUCT_NAME, EAGER_RESUME_COUNT, HOST_BIND_ADDRESS, HOST_PORT,
-  idxPaths, idxPathsFromRoot, hostUrl,
+  idxPaths, idxPathsFromRoot, hostUrl, URGENT_ATTENTION_KINDS,
 } from '../src/config.js';
+import { AttentionKind } from '../src/schemas/entities.js';
 
 describe('config', () => {
   it('roots all host state under ~/Library/Application Support/IDX', () => {
@@ -51,5 +52,9 @@ describe('claude driver config', () => {
     expect(c.CLAUDE_TERMINAL_ONLY_COMMANDS.some((n) => n.startsWith('/'))).toBe(false);
     expect(c.CLAUDE_PAUSE_GRACE_MS).toBe(5000);
     expect(c.claudeClientApp('0.1.0')).toBe('idx/0.1.0');
+  });
+  it('only permission / question / error wait on you; done never does', () => {
+    for (const k of URGENT_ATTENTION_KINDS) expect(AttentionKind.options).toContain(k);
+    expect(URGENT_ATTENTION_KINDS).not.toContain('done');
   });
 });

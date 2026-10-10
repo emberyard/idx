@@ -8,7 +8,7 @@ import { useOverlayRegistration } from './overlay';
 import { Portal } from './Portal';
 
 export type MenuEntry =
-  | { kind: 'item'; id: string; label: string; description?: string; icon?: LucideIcon; keys?: string; disabled?: boolean; destructive?: boolean; checked?: boolean; onSelect: () => void }
+  | { kind: 'item'; id: string; label: string; description?: string; icon?: LucideIcon; keys?: string; disabled?: boolean; destructive?: boolean; checked?: boolean; /** Leave the menu open (e.g. to switch to a sub-list). */ keepOpen?: boolean; onSelect: () => void }
   | { kind: 'separator'; id: string }
   | { kind: 'label'; id: string; label: string };
 
@@ -43,6 +43,8 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
   const items = entries.filter((e): e is Extract<MenuEntry, { kind: 'item' }> => e.kind === 'item' && !e.disabled);
   const [active, setActive] = useState(0);
   useOverlayRegistration(open);
+  const itemKey = items.map((i) => i.id).join('\n');
+  useEffect(() => { setActive(0); }, [itemKey]);
 
   useEffect(() => {
     if (!open) return;
@@ -64,7 +66,7 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
     else if (e.key === 'ArrowUp') { e.preventDefault(); setActive((i) => (i - 1 + items.length) % Math.max(items.length, 1)); }
     else if (e.key === 'Home') { e.preventDefault(); setActive(0); }
     else if (e.key === 'End') { e.preventDefault(); setActive(items.length - 1); }
-    else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); const it = items[active]; if (it) { close(true); it.onSelect(); } }
+    else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); const it = items[active]; if (it) { if (!it.keepOpen) close(true); it.onSelect(); } }
     else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true); }
     else if (e.key === 'Tab') close(false);
   };
@@ -101,7 +103,7 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
                   aria-disabled={e.disabled || undefined}
                   data-active={idx === active || undefined}
                   onMouseEnter={() => idx >= 0 && setActive(idx)}
-                  onClick={() => { if (!e.disabled) { close(true); e.onSelect(); } }}
+                  onClick={() => { if (!e.disabled) { if (!e.keepOpen) close(true); e.onSelect(); } }}
                   className={cn(
                     'flex min-h-menu-item cursor-default items-center gap-2 rounded-sm px-2 py-1 transition-quick',
                     'data-[active]:bg-hover [&_svg]:size-icon [&_svg]:text-muted-foreground',

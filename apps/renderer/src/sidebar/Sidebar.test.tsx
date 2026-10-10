@@ -43,6 +43,39 @@ describe('Sidebar states', () => {
     expect(store.getState().activeSessionByProject.p1).toBe('a');
     expect(screen.getByRole('button', { name: /Fix login/ })).toHaveAttribute('aria-current', 'true');
   });
+  it('session rows name the model in use from the cached list, never a hardcoded id', () => {
+    const now = Date.now();
+    const sessions = {
+      a: makeSession({ id: 'a', projectId: 'p1', title: 'Uses default', lastEventAt: now }),
+      b: makeSession({ id: 'b', projectId: 'p1', title: 'Picked one', model: 'fam-b', lastEventAt: now }),
+    };
+    const models = [
+      { value: 'default', displayName: 'Default (recommended)', resolvedModel: 'fam-a-5-5', isDefault: true },
+      { value: 'fam-a', displayName: 'Fam A 5.5', resolvedModel: 'fam-a-5-5' },
+      { value: 'fam-b', displayName: 'Fam B 4.6', resolvedModel: 'fam-b-4-6' },
+    ];
+    renderWithIdx(<Sidebar />, { state: { ...base, sessions, models, sessionsLoad: { p1: { status: 'ready', error: null } } } });
+    expect(screen.getByRole('button', { name: /Uses default/ })).toHaveTextContent('Fam A 5.5');
+    expect(screen.getByRole('button', { name: /Picked one/ })).toHaveTextContent('Fam B 4.6');
+  });
+  it('session rows say "Model: default" before any list was cached', () => {
+    const sessions = { a: makeSession({ id: 'a', projectId: 'p1', title: 'Fresh', lastEventAt: Date.now() }) };
+    renderWithIdx(<Sidebar />, { state: { ...base, sessions, sessionsLoad: { p1: { status: 'ready', error: null } } } });
+    expect(screen.getByRole('button', { name: /Fresh/ })).toHaveTextContent('Model: default');
+  });
+  it('a finished session sits in Idle (or Settled) with a subtle "finished" marker, not under Needs you', async () => {
+    const now = Date.now();
+    const sessions = {
+      a: makeSession({ id: 'a', projectId: 'p1', title: 'Recent win', status: 'done', lastEventAt: now }),
+      b: makeSession({ id: 'b', projectId: 'p1', title: 'Old win', status: 'done', lastEventAt: now - 3 * 86_400_000 }),
+    };
+    const { user } = renderWithIdx(<Sidebar />, { state: { ...base, sessions, sessionsLoad: { p1: { status: 'ready', error: null } } } });
+    expect(screen.queryByRole('button', { name: /Needs you/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Idle (1)' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Recent win/ })).toHaveTextContent('finished');
+    await user.click(screen.getByRole('button', { name: 'Settled (1)' }));
+    expect(screen.getByRole('button', { name: /Old win/ })).toHaveTextContent('finished');
+  });
 });
 
 describe('Sidebar sandbox header', () => {

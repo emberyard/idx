@@ -1,5 +1,6 @@
 import type { UpdateStatus } from '../../shared/bridge';
-import type { Log } from '../log';
+import { UPDATE_NO_RELEASE } from '@idx/protocol/config-desktop';
+import type { Level, Log } from '../log';
 
 export type UpdaterEvent = 'checking-for-update' | 'update-available' | 'update-not-available' | 'download-progress' | 'update-downloaded' | 'error';
 
@@ -30,6 +31,21 @@ export function isNetworkError(msg: string): boolean {
   return /net::|ERR_(FAILED|INTERNET_DISCONNECTED|NETWORK_CHANGED|CONNECTION|NAME_NOT_RESOLVED|TIMED_OUT|ADDRESS_UNREACHABLE)|ENOTFOUND|ETIMEDOUT|ECONNRESET|ECONNREFUSED|ECONNABORTED|EAI_AGAIN|EHOSTUNREACH|ENETUNREACH|getaddrinfo|socket hang up|network\s+error/i.test(msg);
 }
 
+/** No release has been published to the update feed yet: expected for a new app, not a failure. */
+export function isNoReleaseError(err: unknown): boolean {
+  const code = typeof err === 'object' && err !== null ? (err as { code?: unknown }).code : undefined;
+  const message = err instanceof Error ? err.message : String(err);
+  return code === UPDATE_NO_RELEASE.code || message.includes(UPDATE_NO_RELEASE.message);
+}
+
+/**
+ * Level for a line from electron-updater's own logger, or null to drop it. Its stack dump of the
+ * no-release error is dropped: the controller logs that state once as INFO.
+ */
+export function updaterLogLevel(level: Level, msg: string): Level | null {
+  return level === 'error' && msg.includes(UPDATE_NO_RELEASE.message) ? null : level;
+}
+
 const versionOf = (info: unknown): string =>
   typeof info === 'object' && info !== null && typeof (info as { version?: unknown }).version === 'string' ? (info as { version: string }).version : 'unknown';
 const percentOf = (p: unknown): number =>
@@ -38,6 +54,7 @@ const percentOf = (p: unknown): number =>
 export class UpdaterController {
   private status: UpdateStatus = { phase: 'idle' };
   private retries = 0;
+  private noReleaseLogged = false;
   private initialized = false;
 
   constructor(private readonly d: UpdaterDeps) {}
@@ -87,12 +104,20 @@ export class UpdaterController {
     try {
       await this.d.updater.checkForUpdates();
     } catch (err) {
-      this.d.log('warn', `checkForUpdates rejected: ${String(err)}`); // the 'error' event drives state
+      // The 'error' event drives state; the no-release case is already logged there as INFO.
+      if (!isNoReleaseError(err)) this.d.log('warn', `checkForUpdates rejected: ${String(err)}`);
     }
   }
 
   private onError(err: unknown): void {
     const message = err instanceof Error ? err.message : String(err);
+    if (isNoReleaseError(err)) {
+      if (!this.noReleaseLogged) this.d.log('info', 'updater: no published release yet; nothing to update to');
+      this.noReleaseLogged = true;
+      this.retries = 0;
+      this.set({ phase: 'idle' });
+      return;
+    }
     this.d.log('error', `updater error: ${message}`);
     const delay = this.d.retryBackoffMs[this.retries];
     if (isNetworkError(message) && delay !== undefined) {

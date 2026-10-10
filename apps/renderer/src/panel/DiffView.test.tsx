@@ -6,11 +6,11 @@ import { renderWithIdx } from '../test/render';
 import { DiffView } from './DiffView';
 
 const patch = '@@ -1,1 +1,1 @@\n-old\n+new\n';
-const base = (withChanges: boolean) => ({
+const base = (withChanges: boolean, diff = true) => ({
   activeProjectId: 'p1',
   activeSessionByProject: { p1: 's1' },
   sessions: { s1: makeSession({ id: 's1', projectId: 'p1' }) },
-  messages: { s1: withChanges ? [makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', parts: [{ type: 'files_changed', files: [{ path: 'greet.js', add: 1, del: 1 }] }] })] : [] },
+  messages: { s1: withChanges ? [makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', parts: [{ type: 'files_changed', files: [{ path: 'greet.js', add: 1, del: 1 }], ...(diff ? { diff: true } : {}) }] })] : [] },
 });
 
 describe('DiffView', () => {
@@ -32,5 +32,20 @@ describe('DiffView', () => {
     expect(screen.getAllByTestId('diff-row').map((r) => r.dataset.kind)).toEqual(['del', 'add']);
     await user.click(screen.getByRole('tab', { name: 'Split' }));
     expect(screen.getAllByTestId('split-row')).toHaveLength(1);
+  });
+  it('turns without host snapshots are not offered (no request, empty state)', () => {
+    const client = createFakeHost();
+    renderWithIdx(<DiffView projectId="p1" />, { client, state: base(true, false) });
+    expect(screen.getByRole('status')).toHaveTextContent('No changes in this session yet');
+    expect(client.calls.some((c) => c.method === 'session.diff')).toBe(false);
+  });
+  it('says binary / too large instead of a patch', async () => {
+    const client = createFakeHost({ 'session.diff': () => [
+      { path: 'logo.png', patch: '', add: 0, del: 0, kind: 'binary' },
+      { path: 'dump.sql', patch: '', add: 0, del: 0, kind: 'too_large' },
+    ] });
+    renderWithIdx(<DiffView projectId="p1" />, { client, state: base(true) });
+    expect(await screen.findByText('Binary file')).toBeInTheDocument();
+    expect(screen.getByText('Too large to diff')).toBeInTheDocument();
   });
 });
