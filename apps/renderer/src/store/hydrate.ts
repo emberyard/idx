@@ -1,11 +1,12 @@
-import type { HostClient } from '../host/rpc';
+import { HISTORY } from '#config';
+import type { HostClient, Message } from '../host/rpc';
 import { DEFAULT_SIZES } from '../shell/layout';
 import { modeForProject } from './modes';
 import { preferredModel } from '../composer/modelPrefs';
 import { profileForProject, sortProfiles } from './profiles';
 import { createSessionEventQueue } from './eventQueue';
 import { applyProjectChanged, applySessionEvents, applyWindowChanged } from './reduce';
-import { failed, type IdxStore, LOADING, READY } from './store';
+import { failed, type History, type IdxStore, LOADING, READY } from './store';
 
 export async function loadSessions(client: HostClient, store: IdxStore, projectId: string): Promise<void> {
   const set = store.setState;
@@ -21,18 +22,57 @@ export async function loadSessions(client: HostClient, store: IdxStore, projectI
   }
 }
 
+/** First (newest) history page: bottom-first, `HISTORY.pageSize` messages plus the unresolved permissions. */
 export async function loadMessages(client: HostClient, store: IdxStore, sessionId: string): Promise<void> {
   const set = store.setState;
   set((s) => ({ messagesLoad: { ...s.messagesLoad, [sessionId]: LOADING } }));
   try {
-    const { messages, pendingPermissions } = await client.call('session.messages', { sessionId });
+    const { messages, pendingPermissions } = await client.call('session.messages', { sessionId, limit: HISTORY.pageSize });
     set((s) => ({
-      messages: { ...s.messages, [sessionId]: messages },
+      messages: { ...s.messages, [sessionId]: mergePage(messages, s.messages[sessionId] ?? []) },
       permissions: { ...s.permissions, [sessionId]: pendingPermissions.filter((p) => !p.resolvedAs) },
       messagesLoad: { ...s.messagesLoad, [sessionId]: READY },
+      history: { ...s.history, [sessionId]: { hasMore: messages.length >= HISTORY.pageSize, loadingOlder: false } },
     }));
   } catch (e) {
     set((s) => ({ messagesLoad: { ...s.messagesLoad, [sessionId]: failed(e) } }));
+  }
+}
+
+/** Page ∪ what live events already put in the store (ids win from the page), in time order. */
+function mergePage(page: readonly Message[], live: readonly Message[]): Message[] {
+  if (live.length === 0) return [...page];
+  const ids = new Set(page.map((m) => m.id));
+  const extra = live.filter((m) => !ids.has(m.id));
+  return extra.length === 0 ? [...page] : [...page, ...extra].sort((a, b) => a.ts - b.ts);
+}
+
+/**
+ * The page before the oldest loaded message, prepended. No-op while one is in flight or once a short page
+ * said there is nothing older, so scroll events can call it freely.
+ */
+export async function loadOlderMessages(client: HostClient, store: IdxStore, sessionId: string): Promise<number> {
+  const s0 = store.getState();
+  const h = s0.history[sessionId];
+  const oldest = s0.messages[sessionId]?.[0];
+  if (!h || !h.hasMore || h.loadingOlder || !oldest) return 0;
+  const setHistory = (next: History) => store.setState((s) => ({ history: { ...s.history, [sessionId]: next } }));
+  setHistory({ hasMore: true, loadingOlder: true });
+  try {
+    const { messages: page } = await client.call('session.messages', { sessionId, beforeTs: oldest.ts, beforeId: oldest.id, limit: HISTORY.pageSize });
+    store.setState((s) => {
+      const current = s.messages[sessionId] ?? [];
+      const have = new Set(current.map((m) => m.id));
+      const older = page.filter((m) => !have.has(m.id));
+      return {
+        messages: { ...s.messages, [sessionId]: [...older, ...current] },
+        history: { ...s.history, [sessionId]: { hasMore: page.length >= HISTORY.pageSize, loadingOlder: false } },
+      };
+    });
+    return page.length;
+  } catch {
+    setHistory({ hasMore: true, loadingOlder: false });
+    return 0;
   }
 }
 

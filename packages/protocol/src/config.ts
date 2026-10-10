@@ -272,3 +272,13 @@ export const PERF = {
   /** Renderer: deltas are applied once per animation frame; this timer flushes them when rAF is throttled (hidden window). */
   deltaFlushFallbackMs: 100,
 } as const;
+
+/** Transcript history (IDX-19): loaded bottom-first, one page at a time, older pages as the reader scrolls up. */
+export const HISTORY = {
+  /** Messages per page; the first page is the newest this many. */
+  pageSize: 60,
+  /** Fetch the previous page when the scroller is within this many px of its top. */
+  loadOlderPx: 600,
+  /** The first page shows a skeleton only if it takes longer than this. */
+  skeletonDelayMs: 150,
+} as const;

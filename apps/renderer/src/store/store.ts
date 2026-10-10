@@ -4,6 +4,10 @@ import type { AttachmentRef, AttentionItem, ConnectionStatus, PanelTab, Permissi
 import { errorMessage } from '../lib/useAsync';
 import { DEFAULT_SIZES, type LayoutSizes } from '../shell/layout';
 
+/** Paged transcript history (bottom-first): whether older pages exist and whether one is loading. */
+export interface History { hasMore: boolean; loadingOlder: boolean }
+export const NO_HISTORY: History = Object.freeze({ hasMore: false, loadingOlder: false });
+
 export interface Load { status: 'idle' | 'loading' | 'ready' | 'error'; error: string | null }
 export const IDLE: Load = { status: 'idle', error: null };
 export const LOADING: Load = { status: 'loading', error: null };
@@ -35,6 +39,7 @@ export interface IdxState {
   activeSessionByProject: Record<string, string | null>;
   messages: Record<string, Message[]>;
   messagesLoad: Record<string, Load>;
+  history: Record<string, History>;
   permissions: Record<string, Permission[]>;
   attention: AttentionItem[];
   profiles: Profile[];
@@ -71,6 +76,7 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     activeSessionByProject: {},
     messages: {},
     messagesLoad: {},
+    history: {},
     permissions: {},
     attention: [],
     profiles: [],

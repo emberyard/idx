@@ -1,5 +1,6 @@
 import { screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { HISTORY } from '#config';
 import { createFakeHost } from '../test/fakeHost';
 import { makeMessage, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
@@ -15,11 +16,13 @@ describe('Transcript', () => {
     renderWithIdx(<Transcript sessionId={null} />, { state: base });
     expect(screen.getByRole('status')).toHaveTextContent('Start a session');
   });
-  it('loads history on mount and shows loading', () => {
+  it('loads the newest page on mount and shows loading only when slow', async () => {
     const client = createFakeHost({ 'session.messages': () => new Promise(() => {}) });
     renderWithIdx(<Transcript sessionId="s1" />, { client, state: base });
-    expect(client.calls[0]).toEqual({ method: 'session.messages', params: { sessionId: 's1' } });
-    expect(screen.getByRole('status', { name: 'Loading transcript' })).toBeInTheDocument();
+    expect(client.calls[0]).toEqual({ method: 'session.messages', params: { sessionId: 's1', limit: HISTORY.pageSize } });
+    // the skeleton appears only once the first page is slow (HISTORY.skeletonDelayMs)
+    expect(screen.queryByRole('status', { name: 'Loading transcript' })).toBeNull();
+    expect(await screen.findByRole('status', { name: 'Loading transcript' })).toBeInTheDocument();
   });
   it('error offers retry', async () => {
     const { user, client } = renderWithIdx(<Transcript sessionId="s1" />, {
