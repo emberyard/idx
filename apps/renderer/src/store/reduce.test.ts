@@ -44,4 +44,10 @@ describe('reducers', () => {
     expect(out.messages?.s1?.map((m) => m.parts)).toEqual([[textPart('hi')], [textPart('Hello')]]);
     expect(applySessionEvents(s, [])).toEqual({});
   });
+  it('appends in time order without reordering equal timestamps', () => {
+    const a = makeMessage({ id: 'a', role: 'assistant', parts: [textPart('1')], ts: 5 });
+    const b = makeMessage({ id: 'b', role: 'assistant', parts: [textPart('2')], ts: 5 });
+    const c = makeMessage({ id: 'c', role: 'user', parts: [textPart('0')], ts: 1 });
+    expect(upsertMessage(upsertMessage(upsertMessage([], a), b), c).map((m) => m.id)).toEqual(['c', 'a', 'b']);
+  });
 });

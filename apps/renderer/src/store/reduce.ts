@@ -2,9 +2,20 @@ import type { Message, Project, Window as IdxWindow } from '../host/rpc';
 import type { SessionEvent } from '../host/rpc';
 import type { IdxState } from './store';
 
+/** Newest messages sit at the end; search from there (streaming updates hit the last one). */
+function indexFromEnd(list: readonly Message[], id: string): number {
+  for (let i = list.length - 1; i >= 0; i--) if (list[i]!.id === id) return i;
+  return -1;
+}
+
 export function upsertMessage(list: readonly Message[], msg: Message): Message[] {
-  const i = list.findIndex((m) => m.id === msg.id);
-  if (i === -1) return [...list, msg].sort((a, b) => a.ts - b.ts);
+  const i = indexFromEnd(list, msg.id);
+  if (i === -1) {
+    const last = list.at(-1);
+    // Appending in time order (the live case) needs no sort.
+    if (!last || last.ts <= msg.ts) return [...list, msg];
+    return [...list, msg].sort((a, b) => a.ts - b.ts);
+  }
   const next = list.slice();
   next[i] = msg;
   return next;
@@ -14,7 +25,7 @@ type Delta = Extract<SessionEvent, { type: 'delta' }>;
 
 /** Streaming append: extend the trailing text/thinking part of the message (or start one). */
 export function applyDelta(list: readonly Message[], ev: Delta): Message[] {
-  const existing = list.find((m) => m.id === ev.messageId);
+  const existing = list[indexFromEnd(list, ev.messageId)];
   const base: Message = existing ?? { id: ev.messageId, sessionId: ev.sessionId, role: 'assistant', parts: [], ts: Date.now() };
   const parts = base.parts.slice();
   const last = parts.at(-1);
