@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import {
-  Attention, Bounds, FileDiff, FileEntry, ModelInfo, SlashCommand, Id, Message, PanelLayout, Permission, PermissionDecision, PermissionMode,
+  Attention, Bounds, HostSettings, FileDiff, FileEntry, ModelInfo, SlashCommand, Id, Message, PanelLayout, Permission, PermissionDecision, PermissionMode,
   Profile, Project, Session, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow,
 } from './entities.js';
 
@@ -60,6 +60,8 @@ export const methods = {
   'project.createSandbox': { params: z.object({ name: z.string().optional() }), result: Project },
   'project.promote': { params: z.object({ id: Id, destDir: z.string().min(1) }), result: Project },
   'project.archive': { params: ById, result: Project },
+  /** IDX addition: rename a project (display name only; the folder is not moved). */
+  'project.rename': { params: z.object({ id: Id, name: z.string().trim().min(1) }), result: Project },
   'project.open': { params: ById, result: Project },
 
   'session.list': {
@@ -76,6 +78,11 @@ export const methods = {
       permissionMode: PermissionMode.optional(),
     }),
     result: Session,
+  },
+  /** IDX addition: a project-less chat = a fresh sandbox plus a Claude session in it, in one call. */
+  'session.quickStart': {
+    params: z.object({ profileId: Id.optional(), model: z.string().min(1).optional(), permissionMode: PermissionMode.optional() }),
+    result: z.object({ project: Project, session: Session }),
   },
   'session.resume': { params: ById, result: Session },
   'session.fork': { params: ById, result: Session },
@@ -145,6 +152,10 @@ export const methods = {
   /** IDX addition: a closed window leaves the restore set. */
   'window.unregister': { params: ById, result: Ok },
   'window.list': { params: Empty, result: z.array(AppWindow) },
+
+  /** IDX additions: host-applied settings (sandbox cleanup). `set` merges a partial update. */
+  'settings.get': { params: Empty, result: HostSettings },
+  'settings.set': { params: HostSettings.partial(), result: HostSettings },
 } as const satisfies Record<string, MethodSpec>;
 
 export type MethodName = keyof typeof methods;

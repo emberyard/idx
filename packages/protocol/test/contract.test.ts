@@ -11,7 +11,8 @@ const SPEC_METHODS = [
   'files.tree', 'files.read', 'files.watch', 'attention.list', 'attention.dismiss',
   'window.register', 'window.saveLayout', 'window.list', 'profile.list', 'host.ping', 'host.version',
 ];
-const ADDED_METHODS = ['session.messages', 'window.unregister', 'files.reveal', 'session.commands', 'session.models', 'session.diff'];
+const ADDED_METHODS = ['session.messages', 'window.unregister', 'files.reveal', 'session.commands', 'session.models', 'session.diff',
+  'session.quickStart', 'project.rename', 'settings.get', 'settings.set'];
 const SPEC_EVENTS = ['session.event', 'terminal.data', 'attention.changed', 'project.changed', 'files.changed'];
 
 describe('rpc contract', () => {
@@ -33,6 +34,16 @@ describe('rpc contract', () => {
     expect(methods['session.send'].params.safeParse({ id: 's1' }).success).toBe(false);
     expect(methods['session.answerPermission'].params.safeParse({ id: 's', permissionId: 'p', decision: 'maybe' }).success).toBe(false);
     expect(methods['session.answerPermission'].params.safeParse({ id: 's', permissionId: 'p', decision: 'cancelled' }).success).toBe(false);
+  });
+
+  it('validates the quick-chat, rename and settings additions', () => {
+    expect(methods['session.quickStart'].params.parse({})).toEqual({});
+    expect(methods['session.quickStart'].params.safeParse({ permissionMode: 'yolo' }).success).toBe(false);
+    expect(methods['project.rename'].params.safeParse({ id: 'p', name: '   ' }).success).toBe(false);
+    expect(methods['project.rename'].params.parse({ id: 'p', name: ' Fix bug ' })).toEqual({ id: 'p', name: 'Fix bug' });
+    expect(methods['settings.set'].params.parse({})).toEqual({});
+    expect(methods['settings.set'].params.safeParse({ sandboxCleanupDays: -1 }).success).toBe(false);
+    expect(methods['settings.get'].result.parse({ sandboxCleanupDays: 14 })).toEqual({ sandboxCleanupDays: 14 });
   });
 
   it('types params and results from the schemas', () => {

@@ -5,6 +5,7 @@ import type { AttentionService } from './attention/attention-service.js';
 import type { ProfileService } from './profiles/profile-service.js';
 import type { ProjectService } from './projects/project-service.js';
 import type { SessionService } from './sessions/session-service.js';
+import type { SettingsService } from './settings/settings-service.js';
 import type { WindowService } from './windows/window-service.js';
 
 export interface HostServices {
@@ -13,6 +14,7 @@ export interface HostServices {
   windows: WindowService;
   attention: AttentionService;
   sessions: SessionService;
+  settings: SettingsService;
 }
 
 const ok = { ok: true as const };
@@ -35,9 +37,11 @@ export function registerCoreHandlers(
   });
   server.handle('project.archive', (p) => s.projects.archive(p.id));
   server.handle('project.open', (p) => s.projects.open(p.id));
+  server.handle('project.rename', (p) => s.projects.rename(p.id, p.name));
 
   server.handle('session.list', (p) => s.sessions.list(p));
   server.handle('session.create', (p) => s.sessions.create(p));
+  server.handle('session.quickStart', (p) => s.sessions.quickStart(p));
   server.handle('session.resume', (p) => s.sessions.resume(p.id));
   server.handle('session.fork', (p) => s.sessions.fork(p.id));
   server.handle('session.send', (p) => s.sessions.send(p.id, p.input));
@@ -72,4 +76,7 @@ export function registerCoreHandlers(
     return ok;
   });
   server.handle('window.list', () => s.windows.list());
+
+  server.handle('settings.get', () => s.settings.get());
+  server.handle('settings.set', (p) => s.settings.set(p));
 }

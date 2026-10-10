@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { SANDBOX_CLEANUP_MAX_DAYS } from '../config.js';
 
 export const Id = z.string().min(1);
 /** Epoch milliseconds. */
@@ -214,3 +215,10 @@ export const FileDiff = z.object({
   del: z.number().int().nonnegative(),
 });
 export type FileDiff = z.infer<typeof FileDiff>;
+
+/** Host-side settings (persisted in the host DB, applied by the host). */
+export const HostSettings = z.object({
+  /** Archive sandboxes idle for this many days when the host starts; 0 = never. */
+  sandboxCleanupDays: z.number().int().min(0).max(SANDBOX_CLEANUP_MAX_DAYS),
+});
+export type HostSettings = z.infer<typeof HostSettings>;

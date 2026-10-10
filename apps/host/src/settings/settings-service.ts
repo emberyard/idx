@@ -1,0 +1,37 @@
+import { SANDBOX_CLEANUP_DEFAULT_DAYS } from '@idx/protocol/config';
+import { HostSettings } from '@idx/protocol/schemas';
+import type { HostDeps } from '../context.js';
+
+const DEFAULTS: HostSettings = { sandboxCleanupDays: SANDBOX_CLEANUP_DEFAULT_DAYS };
+type Key = keyof HostSettings;
+
+/** Host-applied settings, one JSON value per key in the `settings` table; unknown or invalid rows fall back to defaults. */
+export class SettingsService {
+  constructor(private readonly deps: Pick<HostDeps, 'db' | 'log'>) {}
+
+  get(): HostSettings {
+    const rows = this.deps.db.prepare('SELECT key, value FROM settings').all() as Array<{ key: string; value: string }>;
+    const stored: Record<string, unknown> = {};
+    for (const r of rows) {
+      try {
+        stored[r.key] = JSON.parse(r.value) as unknown;
+      } catch {
+        this.deps.log(`ignoring unreadable setting ${r.key}`);
+      }
+    }
+    const out: HostSettings = { ...DEFAULTS };
+    for (const key of Object.keys(DEFAULTS) as Key[]) {
+      const parsed = HostSettings.shape[key].safeParse(stored[key]);
+      if (parsed.success) out[key] = parsed.data;
+    }
+    return out;
+  }
+
+  set(patch: { [K in Key]?: HostSettings[K] | undefined }): HostSettings {
+    const defined = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)) as Partial<HostSettings>;
+    const next = HostSettings.parse({ ...this.get(), ...defined });
+    const upsert = this.deps.db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value');
+    for (const key of Object.keys(defined) as Key[]) upsert.run(key, JSON.stringify(next[key]));
+    return next;
+  }
+}

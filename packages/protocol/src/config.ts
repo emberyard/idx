@@ -23,6 +23,15 @@ export const MESSAGE_PAGE_SIZE = 200;
 export const SANDBOX_SLUG_MAX = 60;
 export const DEFAULT_PROFILE_ID = 'personal';
 export const DEFAULT_SESSION_TITLE = 'New session';
+/** Quick chats (project-less chats) are sandboxes named `<prefix>-<short id>` until the first prompt titles them. */
+export const QUICK_CHAT_NAME_PREFIX = 'chat';
+export const QUICK_CHAT_ID_LENGTH = 6;
+/** Auto-title: the first user message of a default-named sandbox names it, cut to this many characters. */
+export const AUTO_TITLE_MAX_CHARS = 40;
+/** Host setting default: archive sandboxes idle this many days at host start (0 = never). */
+export const SANDBOX_CLEANUP_DEFAULT_DAYS = 14;
+export const SANDBOX_CLEANUP_MAX_DAYS = 3650;
+export const DAY_MS = 24 * 60 * 60 * 1000;
 /** Bytes of entropy in the host's WebSocket token. */
 export const HOST_TOKEN_BYTES = 32;
 

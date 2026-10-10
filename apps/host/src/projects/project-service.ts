@@ -1,19 +1,20 @@
 import { execFile } from 'node:child_process';
 import { existsSync, statSync } from 'node:fs';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, rm } from 'node:fs/promises';
 import { basename, isAbsolute, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
+import { DAY_MS } from '@idx/protocol/config';
 import type { Project, ProjectKind } from '@idx/protocol/schemas';
 import type { HostDeps } from '../context.js';
 import { conflict, invalid, notFound } from '../errors.js';
 import { newId } from '../util/ids.js';
-import { defaultSandboxName, isSandboxPath, moveDir, sandboxSlug, uniqueChildPath } from './sandbox.js';
+import { defaultSandboxName, isSandboxPath, moveDir, sandboxSlug, titleFromPrompt, uniqueChildPath } from './sandbox.js';
 
 const execFileAsync = promisify(execFile);
 
 interface ProjectRow {
   id: string; name: string; path: string; kind: ProjectKind;
-  created_at: number; last_opened_at: number; pinned: number; archived: number;
+  created_at: number; last_opened_at: number; pinned: number; archived: number; auto_named: number;
 }
 
 const toProject = (r: ProjectRow): Project => ({
@@ -69,8 +70,56 @@ export class ProjectService {
     return this.changed(id);
   }
 
-  async createSandbox(params: { name?: string | undefined } = {}): Promise<Project> {
-    const displayName = params.name?.trim() || defaultSandboxName(this.deps.now());
+  /** Display name only; the folder is not moved. A renamed sandbox is never auto-titled again. */
+  rename(id: string, name: string): Project {
+    this.get(id);
+    const trimmed = name.trim();
+    if (!trimmed) throw invalid('Project name must not be empty');
+    this.deps.db.prepare('UPDATE projects SET name = ?, auto_named = 0 WHERE id = ?').run(trimmed, id);
+    return this.changed(id);
+  }
+
+  /**
+   * First prompt of a sandbox that still has its generated name: the prompt names it (once).
+   * Returns the renamed project, or undefined when nothing changed.
+   */
+  autoTitle(id: string, text: string): Project | undefined {
+    const row = this.deps.db.prepare('SELECT kind, auto_named FROM projects WHERE id = ?').get(id) as Pick<ProjectRow, 'kind' | 'auto_named'> | undefined;
+    if (!row || row.kind !== 'sandbox' || row.auto_named !== 1) return undefined;
+    const title = titleFromPrompt(text);
+    if (!title) return undefined;
+    this.deps.db.prepare('UPDATE projects SET name = ?, auto_named = 0 WHERE id = ?').run(title, id);
+    return this.changed(id);
+  }
+
+  /**
+   * Archives (never deletes) sandboxes with no activity for `days` days. Activity = the later of the
+   * project's last open and its newest session event. `days` 0 = never. Returns the archived projects.
+   */
+  archiveIdleSandboxes(days: number): Project[] {
+    if (days <= 0) return [];
+    const cutoff = this.deps.now() - days * DAY_MS;
+    const rows = this.deps.db.prepare(`
+      SELECT p.id FROM projects p
+      WHERE p.kind = 'sandbox' AND p.archived = 0
+        AND MAX(p.last_opened_at, COALESCE((SELECT MAX(s.last_event_at) FROM sessions s WHERE s.project_id = p.id), 0)) < ?`)
+      .all(cutoff) as Array<{ id: string }>;
+    return rows.map((r) => this.archive(r.id));
+  }
+
+  /** Undo of a sandbox created moments ago (quick start rollback): drops the row and its folder. */
+  async discardSandbox(id: string): Promise<void> {
+    const project = this.get(id);
+    if (project.kind !== 'sandbox' || !isSandboxPath(project.path, this.deps.paths.sandboxes)) throw conflict('Only sandboxes can be discarded');
+    this.deps.db.prepare('DELETE FROM projects WHERE id = ?').run(id);
+    await rm(project.path, { recursive: true, force: true });
+  }
+
+  /** `autoNamed` marks a generated name that the first prompt may replace (an omitted name is always generated). */
+  async createSandbox(params: { name?: string | undefined; autoNamed?: boolean | undefined } = {}): Promise<Project> {
+    const given = params.name?.trim();
+    const displayName = given || defaultSandboxName(this.deps.now());
+    const autoNamed = !given || params.autoNamed === true;
     const dir = uniqueChildPath(
       this.deps.paths.sandboxes,
       sandboxSlug(displayName),
@@ -82,7 +131,7 @@ export class ProjectService {
     } catch (err) {
       this.deps.log(`git init failed in ${dir}`, err);
     }
-    return this.insert({ name: displayName, path: dir, kind: 'sandbox' });
+    return this.insert({ name: displayName, path: dir, kind: 'sandbox', autoNamed });
   }
 
   async promote(params: { id: string; destDir: string }): Promise<Project> {
@@ -99,19 +148,20 @@ export class ProjectService {
     if (!statSync(destDir, { throwIfNoEntry: false })?.isDirectory()) {
       throw invalid(`Destination folder does not exist: ${destDir}`);
     }
-    const dest = join(destDir, basename(project.path));
+    // The folder takes the project's current name (a titled chat lands as `fix-login-bug`, not `chat-x7k2`).
+    const dest = join(destDir, sandboxSlug(project.name));
     if (existsSync(dest)) throw conflict(`Already exists: ${dest}`);
     await moveDir(project.path, dest);
-    this.deps.db.prepare("UPDATE projects SET path = ?, kind = 'repo' WHERE id = ?").run(dest, project.id);
+    this.deps.db.prepare("UPDATE projects SET path = ?, kind = 'repo', auto_named = 0 WHERE id = ?").run(dest, project.id);
     return this.changed(project.id);
   }
 
-  protected insert(p: { name: string; path: string; kind: ProjectKind }): Project {
+  protected insert(p: { name: string; path: string; kind: ProjectKind; autoNamed?: boolean }): Project {
     const id = newId();
     const now = this.deps.now();
     this.deps.db
-      .prepare('INSERT INTO projects (id, name, path, kind, created_at, last_opened_at, pinned, archived) VALUES (?, ?, ?, ?, ?, ?, 0, 0)')
-      .run(id, p.name, p.path, p.kind, now, now);
+      .prepare('INSERT INTO projects (id, name, path, kind, created_at, last_opened_at, pinned, archived, auto_named) VALUES (?, ?, ?, ?, ?, ?, 0, 0, ?)')
+      .run(id, p.name, p.path, p.kind, now, now, p.autoNamed ? 1 : 0);
     return this.changed(id);
   }
 
