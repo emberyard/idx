@@ -186,6 +186,9 @@ const ANSI = {
   brightCyan: '#67e8f9', brightWhite: '#fafafa',
 } as const;
 
+/** Terminal selection over the dark code well (both themes). */
+export const TERMINAL_SELECTION = 'rgba(255,255,255,0.18)';
+
 export const terminalFont = { family: font.mono, size: 13, lineHeight: 1.2 } as const;
 
 export function terminalTheme(t: ThemeName) {
@@ -193,7 +196,7 @@ export function terminalTheme(t: ThemeName) {
     background: colors[t].well,
     foreground: colors[t]['well-foreground'],
     cursor: colors[t]['well-foreground'],
-    selectionBackground: 'rgba(255,255,255,0.18)',
+    selectionBackground: TERMINAL_SELECTION,
     ...ANSI,
   };
 }
