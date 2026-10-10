@@ -97,6 +97,8 @@ export const methods = {
   'session.setMode': { params: z.object({ id: Id, mode: PermissionMode }), result: Session },
   'session.rename': { params: z.object({ id: Id, title: z.string().min(1) }), result: Session },
   'session.archive': { params: ById, result: Session },
+  /** IDX addition: pinned sessions float to the top of their sidebar group and never settle. */
+  'session.setPinned': { params: z.object({ id: Id, pinned: z.boolean() }), result: Session },
   /** IDX addition: history page (ascending) + unresolved permissions. */
   'session.messages': {
     params: z.object({ id: Id, beforeTs: Timestamp.optional(), limit: z.number().int().positive().max(1000).optional() }),

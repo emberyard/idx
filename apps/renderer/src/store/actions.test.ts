@@ -245,3 +245,13 @@ describe('session quick actions', () => {
     expect(host.calls).toEqual([{ method: 'session.archive', params: { sessionId: 's1' } }]);
   });
 });
+describe('setPinned', () => {
+  it('flips at once and rolls back when the host refuses', async () => {
+    const { host, store, actions } = setup('idle');
+    host.handlers['session.setPinned'] = () => Promise.reject(new Error('nope'));
+    const p = actions.setPinned('s1', true);
+    expect(store.getState().sessions.s1?.pinned).toBe(true);
+    await p;
+    expect(store.getState().sessions.s1?.pinned).toBe(false);
+  });
+});

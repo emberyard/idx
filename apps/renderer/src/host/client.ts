@@ -81,6 +81,7 @@ const T: Partial<Record<keyof RpcMap, Translator>> = {
   'session.rename': { params: (p: { sessionId: string; title: string }) => ({ id: p.sessionId, title: p.title }) },
   'session.archive': { params: (p: { sessionId: string }) => ({ id: p.sessionId }) },
   'session.fork': { params: (p: { sessionId: string }) => ({ id: p.sessionId }) },
+  'session.setPinned': { params: (p: { sessionId: string; pinned: boolean }) => ({ id: p.sessionId, pinned: p.pinned }) },
   'files.tree': {
     params: (p: { root: string; dir?: string }) => ({ root: p.root, dir: p.dir ?? '', depth: 1 }),
     result: (r: { entries: FileNode[] }) => r.entries,

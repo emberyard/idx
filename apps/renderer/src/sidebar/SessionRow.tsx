@@ -1,6 +1,6 @@
 import { RENDERER } from '#config';
 import type { Session } from '../host/rpc';
-import { Archive, Copy, Ellipsis, GitFork, Pencil, Pin, SquareTerminal } from 'lucide-react';
+import { Archive, Copy, Ellipsis, GitFork, Pencil, Pin, PinOff, SquareTerminal } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { formatAge } from '../lib/format';
@@ -23,6 +23,8 @@ function sessionMenu(session: Session, actions: ReturnType<typeof useActions>, r
   const claude = session.kind === 'claude';
   return [
     { kind: 'item', id: 'rename', label: 'Rename…', icon: Pencil, onSelect: rename },
+    { kind: 'item', id: 'pin', label: session.pinned ? 'Unpin' : 'Pin', icon: session.pinned ? PinOff : Pin,
+      onSelect: () => void actions.setPinned(session.id, !session.pinned) },
     ...(claude ? [{ kind: 'item', id: 'fork', label: 'Fork', icon: GitFork, onSelect: () => void actions.forkSession(session.id) } satisfies MenuEntry] : []),
     { kind: 'separator', id: 'sep-copy' },
     { kind: 'item', id: 'copy-id', label: 'Copy session ID', icon: Copy, onSelect: () => copy(session.id, 'session ID') },

@@ -26,6 +26,8 @@ export interface Actions {
   /** Hides the tab (the folder is kept) with an Undo toast; the active tab moves to a neighbour. */
   archiveProject(projectId: string): Promise<void>;
   renameSession(sessionId: string, title: string): Promise<void>;
+  /** Pinned rows float to the top of their sidebar group and never settle; persisted on the host. */
+  setPinned(sessionId: string, pinned: boolean): Promise<void>;
   /** session.fork, then opens the fork. */
   forkSession(sessionId: string): Promise<Session | null>;
   /**
@@ -283,6 +285,18 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       } catch (e) {
         putSession(before);
         fail("Couldn't rename the session")(e);
+      }
+    },
+    async setPinned(sessionId, pinned) {
+      const before = get().sessions[sessionId];
+      if (!before) return;
+      putSession({ ...before, pinned });
+      try {
+        const s = await client.call('session.setPinned', { sessionId, pinned });
+        if (s) putSession(s);
+      } catch (e) {
+        putSession({ ...(get().sessions[sessionId] ?? before), pinned: before.pinned });
+        fail(pinned ? "Couldn't pin the session" : "Couldn't unpin the session")(e);
       }
     },
     async forkSession(sessionId) {

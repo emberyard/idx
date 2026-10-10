@@ -85,6 +85,7 @@ export interface RpcMap {
   'session.archive': { params: { sessionId: string }; result: Session };
   /** A new session that continues from this one's provider history. */
   'session.fork': { params: { sessionId: string }; result: Session };
+  'session.setPinned': { params: { sessionId: string; pinned: boolean }; result: Session };
   'session.commands': { params: { projectId: string; sessionId?: string }; result: SlashCommand[] };
   'session.models': { params: { profileId?: string; sessionId?: string }; result: ModelInfo[] };
   'session.diff': { params: { sessionId: string; messageId: string }; result: FileDiff[] };

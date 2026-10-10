@@ -34,7 +34,7 @@ describe('sidebar session row menu', () => {
     fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
     const b = names(openVia('right-click', 'Fix login'));
     expect(a).toEqual(b);
-    expect(a).toEqual(['Rename…', 'Fork', 'Copy session ID', 'Copy resume command', 'Open in terminal', 'Archive']);
+    expect(a).toEqual(['Rename…', 'Pin', 'Fork', 'Copy session ID', 'Copy resume command', 'Open in terminal', 'Archive']);
   });
   it('is fully keyboard operable: arrows + Enter pick, Esc closes back to ⋯', async () => {
     const { user, client } = renderWithIdx(<Sidebar />, { state: state() });
@@ -45,7 +45,7 @@ describe('sidebar session row menu', () => {
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('menu')).toBeNull();
     expect(dots).toHaveFocus();
-    await user.keyboard('{Enter}{ArrowDown}{Enter}'); // Fork
+    await user.keyboard('{Enter}{ArrowDown}{ArrowDown}{Enter}'); // Fork
     expect(client.calls).toContainEqual({ method: 'session.fork', params: { sessionId: 'b' } });
   });
   it('Rename… edits the title in place and saves through session.rename', async () => {
@@ -82,5 +82,22 @@ describe('sidebar session row menu', () => {
     openVia('hover', 'Fix login');
     await user.click(screen.getByRole('menuitem', { name: 'Open in terminal' }));
     expect(store.getState().terminals.p1).toEqual([{ id: expect.any(String), launch: { type: 'claude-handoff', sessionId: 'a', remoteControl: false } }]);
+  });
+});
+
+describe('pin', () => {
+  it('Pin floats the row to the top of its group (persisted via session.setPinned); Unpin puts it back', async () => {
+    const { user, client } = renderWithIdx(<Sidebar />, { state: state() });
+    const titles = () => screen.getAllByRole('button').map((b) => b.textContent ?? '').filter((t) => /Fix login|Write docs/.test(t));
+    expect(titles()[0]).toMatch(/^Fix login/);
+    openVia('hover', 'Write docs');
+    await user.click(screen.getByRole('menuitem', { name: 'Pin' }));
+    expect(client.calls).toContainEqual({ method: 'session.setPinned', params: { sessionId: 'b', pinned: true } });
+    expect(titles()[0]).toMatch(/^Write docs/);
+    expect(screen.getByRole('button', { name: /Write docs/ }).querySelector('[aria-label="Pinned"]')).not.toBeNull();
+    openVia('hover', 'Write docs');
+    await user.click(screen.getByRole('menuitem', { name: 'Unpin' }));
+    expect(client.calls).toContainEqual({ method: 'session.setPinned', params: { sessionId: 'b', pinned: false } });
+    expect(titles()[0]).toMatch(/^Fix login/);
   });
 });
