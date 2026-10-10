@@ -1,4 +1,4 @@
-import { PRODUCT_NAME } from '#config';
+import { PRODUCT_NAME, SANDBOX_CLEANUP_MAX_DAYS } from '#config';
 import { SHORTCUTS } from '../keys/shortcuts';
 import { Monitor, Moon, Sun, UserRound } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
@@ -8,7 +8,7 @@ import { useAsync } from '../lib/useAsync';
 import { useClient, useIdx } from '../store/context';
 import { usePrefs } from '../theme/prefs';
 import { type ThemePreference, useTheme } from '../theme/theme';
-import { AsyncBoundary, Badge, Button, EmptyState, Kbd, SkeletonList, Tabs } from '../ui';
+import { AsyncBoundary, Badge, Button, EmptyState, Input, Kbd, SkeletonList, Tabs, toast } from '../ui';
 
 function Row({ label, description, children }: { label: string; description?: string | undefined; children: ReactNode }) {
   return (
@@ -23,6 +23,41 @@ function Row({ label, description, children }: { label: string; description?: st
 }
 const Card = ({ children }: { children: ReactNode }) => <div className="rounded-xl border border-border bg-card">{children}</div>;
 
+/** Host setting: the host archives (never deletes) sandboxes idle this long when it starts. */
+function SandboxCleanup() {
+  const client = useClient();
+  const settings = useAsync(() => client.call('settings.get', {}), []);
+  const [draft, setDraft] = useState<string | null>(null);
+  const saved = settings.data?.sandboxCleanupDays;
+  const value = draft ?? (saved === undefined ? '' : String(saved));
+  const commit = async () => {
+    if (draft === null) return;
+    const days = Number(draft);
+    if (!Number.isInteger(days) || days < 0 || days > SANDBOX_CLEANUP_MAX_DAYS) {
+      toast({ title: `Enter a whole number of days from 0 to ${SANDBOX_CLEANUP_MAX_DAYS}`, tone: 'warning' });
+      setDraft(null);
+      return;
+    }
+    if (days !== saved) {
+      await client.call('settings.set', { sandboxCleanupDays: days }).then(settings.retry, (e: unknown) => {
+        toast({ title: "Setting wasn't saved", description: e instanceof Error ? e.message : String(e), tone: 'error' });
+      });
+    }
+    setDraft(null);
+  };
+  return (
+    <Row label="Sandbox cleanup" description="At startup, archive sandboxes idle for this many days. 0 = never. Folders are kept.">
+      <label className="flex items-center gap-2 text-sm text-muted-foreground">
+        <Input type="number" inputMode="numeric" min={0} max={SANDBOX_CLEANUP_MAX_DAYS} aria-label="Archive sandboxes idle for (days)"
+          className="w-20 text-right tabular-nums" disabled={settings.status !== 'ready'} value={value}
+          onChange={(e) => setDraft(e.target.value)} onBlur={() => void commit()}
+          onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
+        days
+      </label>
+    </Row>
+  );
+}
+
 function General() {
   const prefs = usePrefs();
   return (
@@ -35,6 +70,7 @@ function General() {
         <Tabs label="Chat width" value={prefs.chatWidth} onValueChange={(v) => prefs.update({ chatWidth: v })}
           items={[{ value: 'normal', label: 'Normal' }, { value: 'wide', label: 'Wide' }, { value: 'full', label: 'Full' }]} />
       </Row>
+      <SandboxCleanup />
     </Card>
   );
 }

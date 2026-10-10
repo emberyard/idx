@@ -142,3 +142,29 @@ describe('host end-to-end', () => {
   });
 });
 
+
+describe('IDX-9 quick chats over the wire', () => {
+  it('quick-starts a chat, titles it from the first prompt, and archives idle sandboxes on the next start', async () => {
+    let t = Date.UTC(2026, 9, 1);
+    const made: FakeDriver[] = [];
+    let host = await boot(made, 0, { now: () => t });
+    let c = await connect(host);
+    const changed: Array<EventPayload<'project.changed'>> = [];
+    c.on('project.changed', (p) => { changed.push(p); });
+    const { project, session } = await c.call('session.quickStart', {});
+    expect(project).toMatchObject({ kind: 'sandbox', name: expect.stringMatching(/^chat-/) });
+    await c.call('session.send', { id: session.id, input: { text: 'Plan the launch email' } });
+    await waitFor(() => changed.find((e) => e.project.name === 'Plan the launch email'));
+    expect(await c.call('settings.set', { sandboxCleanupDays: 7 })).toEqual({ sandboxCleanupDays: 7 });
+    c.close();
+    await host.close();
+    hosts.splice(0);
+
+    t += 8 * 24 * 60 * 60 * 1000;
+    host = await boot(made, 0, { now: () => t });
+    c = await connect(host);
+    expect((await c.call('project.list', {})).map((p) => p.id)).not.toContain(project.id);
+    expect((await c.call('project.list', { includeArchived: true })).find((p) => p.id === project.id)).toMatchObject({ archived: true });
+    expect(existsSync(project.path)).toBe(true);
+  });
+});

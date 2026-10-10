@@ -77,3 +77,14 @@ it('applies window.changed for this window: a project moved out disappears from 
   expect(store.getState().windowProjectIds).toEqual(['p1']);
   expect(store.getState().activeProjectId).toBe('p1');
 });
+
+it('drops projects the host no longer lists (archived by sandbox cleanup) from the restored strip', async () => {
+  const host = createFakeHost({
+    'project.list': () => [makeProject({ id: 'p1', kind: 'repo' })],
+    'window.list': () => [{ id: 'w1', bounds: { x: 0, y: 0, width: 1, height: 1 }, projectIds: ['old', 'p1'], activeProjectId: 'old', layout: {} } as never],
+  });
+  const store = createIdxStore('w1');
+  await hydrate(host, store);
+  expect(store.getState().windowProjectIds).toEqual(['p1']);
+  expect(store.getState().activeProjectId).toBe('p1');
+});
