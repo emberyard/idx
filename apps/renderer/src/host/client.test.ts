@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createHostClient, layoutFromWire, layoutToWire } from './client';
-import type { RawRpcClient, WebSocketLike } from './wire';
+import type { RawRpcClient, WebSocketLike } from './client';
 
 function fakeRaw() {
   const listeners = new Map<string, (p: unknown) => void>();

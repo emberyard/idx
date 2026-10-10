@@ -1,0 +1,171 @@
+import type {
+  SDKAssistantMessage, SDKCommandsChangedMessage, SDKMessage, SDKPartialAssistantMessage, SDKResultMessage,
+  SDKSystemMessage, SDKUserMessage, SDKUserMessageReplay, SlashCommand,
+} from '@anthropic-ai/claude-agent-sdk';
+import type { DriverMessage, InitInfo, Part } from '@idx/protocol/driver';
+
+export type MapperEvent =
+  | { kind: 'message'; message: DriverMessage }
+  | { kind: 'delta'; messageId: string; part: 'text' | 'thinking'; text: string }
+  | { kind: 'toolUse'; id: string; name: string; input: unknown }
+  | { kind: 'toolResult'; id: string; isError: boolean; toolUseResult: unknown }
+  | { kind: 'assistantText'; text: string }
+  | { kind: 'assistantError'; code: string }
+  | { kind: 'replay'; uuid: string }
+  | { kind: 'init'; info: InitInfo }
+  | { kind: 'commands'; commands: SlashCommand[] }
+  | { kind: 'result'; result: SDKResultMessage };
+
+export type Obj = Record<string, unknown>;
+export const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null;
+export const isInit = (m: SDKMessage): m is SDKSystemMessage => m.type === 'system' && (m as { subtype?: unknown }).subtype === 'init';
+export const isCommandsChanged = (m: SDKMessage): m is SDKCommandsChangedMessage =>
+  m.type === 'system' && (m as { subtype?: unknown }).subtype === 'commands_changed';
+export const isReplay = (m: SDKMessage): m is SDKUserMessageReplay => m.type === 'user' && (m as { isReplay?: unknown }).isReplay === true;
+
+export function blockToPart(block: unknown): Part | undefined {
+  if (!isObj(block)) return undefined;
+  switch (block.type) {
+    case 'text': return typeof block.text === 'string' ? { type: 'text', text: block.text } : undefined;
+    case 'thinking': return typeof block.thinking === 'string' ? { type: 'thinking', text: block.thinking } : undefined;
+    case 'tool_use':
+      return typeof block.id === 'string' && typeof block.name === 'string'
+        ? { type: 'tool_use', id: block.id, name: block.name, input: block.input }
+        : undefined;
+    default: return undefined;
+  }
+}
+
+export function stringifyToolOutput(content: unknown): string {
+  if (typeof content === 'string') return content;
+  if (!Array.isArray(content)) return '';
+  return content
+    .map((b) => (isObj(b) && b.type === 'text' && typeof b.text === 'string' ? b.text : isObj(b) && b.type === 'image' ? '[image]' : ''))
+    .filter((s) => s.length > 0)
+    .join('\n');
+}
+
+export function toolResultBlocks(content: unknown): Array<{ id: string; output: string; isError: boolean }> {
+  if (!Array.isArray(content)) return [];
+  const out: Array<{ id: string; output: string; isError: boolean }> = [];
+  for (const b of content) {
+    if (isObj(b) && b.type === 'tool_result' && typeof b.tool_use_id === 'string') {
+      out.push({ id: b.tool_use_id, output: stringifyToolOutput(b.content), isError: b.is_error === true });
+    }
+  }
+  return out;
+}
+
+export function userText(content: unknown): string {
+  if (typeof content === 'string') return content;
+  if (!Array.isArray(content)) return '';
+  return content.filter((b): b is Obj => isObj(b) && b.type === 'text' && typeof b.text === 'string').map((b) => String(b.text)).join('\n');
+}
+
+/**
+ * Pure SDKMessage -> MapperEvent translation. Assistant messages arrive one content block at a time and
+ * share `message.id`; they are upserted with `partial: true` while they may still grow, and re-emitted
+ * once with `partial: false` when the next top-level message (or the turn result) closes them.
+ */
+export class TranscriptMapper {
+  readonly #sessionId: string;
+  readonly #now: () => number;
+  #open: DriverMessage | undefined;
+  #streamMessageId: string | undefined;
+
+  constructor(sessionId: string, now: () => number) {
+    this.#sessionId = sessionId;
+    this.#now = now;
+  }
+
+  handle(msg: SDKMessage): MapperEvent[] {
+    if (isInit(msg)) {
+      return [{ kind: 'init', info: {
+        providerSessionId: msg.session_id, model: msg.model, permissionMode: msg.permissionMode,
+        claudeCodeVersion: msg.claude_code_version, slashCommands: msg.slash_commands,
+        terminalSlashCommands: msg.terminal_slash_commands ?? [], capabilities: msg.capabilities ?? [],
+      } }];
+    }
+    if (isCommandsChanged(msg)) return [{ kind: 'commands', commands: msg.commands }];
+    if (isReplay(msg)) return this.#replay(msg);
+    switch (msg.type) {
+      case 'assistant': return this.#assistantMessage(msg);
+      case 'user': return this.#toolResults(msg);
+      case 'stream_event': return this.#stream(msg);
+      case 'result': {
+        const closed = this.flush();
+        this.#streamMessageId = undefined;
+        return [...closed, { kind: 'result', result: msg }];
+      }
+      default: return [];
+    }
+  }
+
+  /** Close the growing assistant message, if any (emits its final, non-partial upsert). */
+  flush(): MapperEvent[] {
+    const open = this.#open;
+    if (open === undefined) return [];
+    this.#open = undefined;
+    return [{ kind: 'message', message: { ...open, partial: false } }];
+  }
+
+  #assistantMessage(msg: SDKAssistantMessage): MapperEvent[] {
+    if (msg.parent_tool_use_id !== null) return [];
+    const id = msg.message.id;
+    const events: MapperEvent[] = this.#open !== undefined && this.#open.id !== id ? this.flush() : [];
+    const extra: MapperEvent[] = [];
+    if (msg.error !== undefined) extra.push({ kind: 'assistantError', code: msg.error });
+    const content: unknown[] = Array.isArray(msg.message.content) ? msg.message.content : [];
+    const added: Part[] = [];
+    for (const block of content) {
+      const part = blockToPart(block);
+      if (part === undefined) continue;
+      added.push(part);
+      if (part.type === 'tool_use') extra.push({ kind: 'toolUse', id: part.id, name: part.name, input: part.input });
+      if (part.type === 'text') extra.push({ kind: 'assistantText', text: part.text });
+    }
+    if (added.length === 0) return [...events, ...extra];
+    const prev: DriverMessage = this.#open ?? { id, sessionId: this.#sessionId, role: 'assistant', parts: [], ts: this.#now() };
+    const next: DriverMessage = { ...prev, parts: [...prev.parts, ...added], partial: true };
+    this.#open = next;
+    return [...events, { kind: 'message', message: next }, ...extra];
+  }
+
+  #replay(msg: SDKUserMessageReplay): MapperEvent[] {
+    if (msg.parent_tool_use_id !== null) return [];
+    if (toolResultBlocks(msg.message.content).length > 0) return [];
+    return [...this.flush(), { kind: 'replay', uuid: msg.uuid }];
+  }
+
+  #toolResults(msg: SDKUserMessage): MapperEvent[] {
+    if (msg.parent_tool_use_id !== null) return [];
+    const blocks = toolResultBlocks(msg.message.content);
+    if (blocks.length === 0) return [];
+    const events: MapperEvent[] = this.flush();
+    for (const b of blocks) {
+      events.push({ kind: 'message', message: {
+        id: `tool:${b.id}`, sessionId: this.#sessionId, role: 'tool', ts: this.#now(),
+        parts: [{ type: 'tool_result', id: b.id, output: b.output, isError: b.isError }],
+      } });
+      events.push({ kind: 'toolResult', id: b.id, isError: b.isError, toolUseResult: blocks.length === 1 ? msg.tool_use_result : undefined });
+    }
+    return events;
+  }
+
+  #stream(msg: SDKPartialAssistantMessage): MapperEvent[] {
+    if (msg.parent_tool_use_id !== null) return [];
+    const ev: unknown = msg.event;
+    if (!isObj(ev)) return [];
+    if (ev.type === 'message_start') {
+      const message = ev.message;
+      if (isObj(message) && typeof message.id === 'string') this.#streamMessageId = message.id;
+      return [];
+    }
+    const delta = ev.delta;
+    const messageId = this.#streamMessageId;
+    if (ev.type !== 'content_block_delta' || !isObj(delta) || messageId === undefined) return [];
+    if (delta.type === 'text_delta' && typeof delta.text === 'string') return [{ kind: 'delta', messageId, part: 'text', text: delta.text }];
+    if (delta.type === 'thinking_delta' && typeof delta.thinking === 'string') return [{ kind: 'delta', messageId, part: 'thinking', text: delta.thinking }];
+    return [];
+  }
+}

@@ -1,0 +1,80 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { AttentionService, attentionKindFor } from '../src/attention/attention-service.js';
+import { makeTestEnv, seedProject, type TestEnv } from './helpers.js';
+
+let env: TestEnv;
+afterEach(() => env?.cleanup());
+
+function seedSession(id: string): void {
+  env.deps.db.prepare(`INSERT INTO sessions (id, project_id, profile_id, kind, title, status, created_at, updated_at, last_event_at)
+    VALUES (?, 'p1', 'personal', 'claude', 't', 'idle', 1, 1, 1)`).run(id);
+}
+
+describe('attentionKindFor', () => {
+  it.each([
+    ['needs_you', true, 'permission'],
+    ['needs_you', false, 'question'],
+    ['done', false, 'done'],
+    ['error', false, 'error'],
+    ['working', false, null],
+    ['idle', true, null],
+  ] as const)('%s (pending=%s) → %s', (status, pending, kind) => {
+    expect(attentionKindFor(status, pending)).toBe(kind);
+  });
+});
+
+describe('AttentionService', () => {
+  it('raises, keeps since while unchanged, switches kind and clears', () => {
+    env = makeTestEnv();
+    seedProject(env.deps.db);
+    seedSession('s1');
+    const attention = new AttentionService(env.deps);
+    attention.sync({ id: 's1', projectId: 'p1', status: 'needs_you' }, true);
+    expect(attention.list()).toEqual([{ sessionId: 's1', projectId: 'p1', kind: 'permission', since: 1000 }]);
+    env.tick(50);
+    attention.sync({ id: 's1', projectId: 'p1', status: 'needs_you' }, true);
+    expect(attention.list()[0]!.since).toBe(1000);
+    attention.sync({ id: 's1', projectId: 'p1', status: 'done' }, false);
+    expect(attention.list()).toEqual([{ sessionId: 's1', projectId: 'p1', kind: 'done', since: 1050 }]);
+    attention.sync({ id: 's1', projectId: 'p1', status: 'working' }, false);
+    expect(attention.list()).toEqual([]);
+    expect(env.eventsOf('attention.changed').map((e) => e.items.length)).toEqual([1, 1, 0]);
+  });
+
+  it('orders oldest first and dismisses', () => {
+    env = makeTestEnv();
+    seedProject(env.deps.db);
+    seedSession('s1');
+    seedSession('s2');
+    const attention = new AttentionService(env.deps);
+    attention.sync({ id: 's2', projectId: 'p1', status: 'error' }, false);
+    env.tick(5);
+    attention.sync({ id: 's1', projectId: 'p1', status: 'done' }, false);
+    expect(attention.list().map((a) => a.sessionId)).toEqual(['s2', 's1']);
+    attention.dismiss('s2');
+    expect(attention.list().map((a) => a.sessionId)).toEqual(['s1']);
+    attention.dismiss('missing');
+    expect(env.eventsOf('attention.changed')).toHaveLength(3);
+  });
+
+  it('prefers the attention kind the driver reports, but never for idle/working', () => {
+    env = makeTestEnv();
+    seedProject(env.deps.db);
+    seedSession('s1');
+    const attention = new AttentionService(env.deps);
+    attention.sync({ id: 's1', projectId: 'p1', status: 'needs_you' }, true, 'question');
+    expect(attention.list()[0]?.kind).toBe('question');
+    attention.sync({ id: 's1', projectId: 'p1', status: 'working' }, false, 'question');
+    expect(attention.list()).toEqual([]);
+  });
+
+  it("treats a reported 'error' attention as needs-you whatever the status", () => {
+    env = makeTestEnv();
+    seedProject(env.deps.db);
+    seedSession('s1');
+    const attention = new AttentionService(env.deps);
+    attention.sync({ id: 's1', projectId: 'p1', status: 'idle' }, false, 'error');
+    expect(attention.list()[0]?.kind).toBe('error');
+  });
+});
+

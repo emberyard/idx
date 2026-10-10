@@ -12,14 +12,19 @@ export function ModelPicker() {
   const actions = useActions();
   const profileId = useIdx((s) => s.draft.profileId);
   const current = useIdx((s) => { const id = selectActiveSessionId(s); return (id ? s.sessions[id]?.model : null) ?? s.draft.model ?? 'default'; });
-  const models = useAsync(() => (profileId ? client.call('session.models', { profileId }) : Promise.resolve([])), [profileId]);
+  const sessionId = useIdx(selectActiveSessionId);
+  // The host asks the live session's driver (`supportedModels()`); before a session runs the list is empty.
+  const models = useAsync(
+    () => (sessionId ? client.call('session.models', { sessionId, ...(profileId ? { profileId } : {}) }) : Promise.resolve([])),
+    [profileId, sessionId],
+  );
   const entries: MenuEntry[] = (models.data ?? []).map((m) => ({
     kind: 'item', id: m.value, label: m.displayName, checked: m.value === current,
     ...(m.description ? { description: m.description } : {}),
     onSelect: () => void actions.setModel(m.value),
   }));
   return (
-    <DropdownMenu label="Model" side="top" entries={entries.length ? entries : [{ kind: 'label', id: 'none', label: models.status === 'error' ? "Models didn't load" : 'Loading models…' }]}
+    <DropdownMenu label="Model" side="top" entries={entries.length ? entries : [{ kind: 'label', id: 'none', label: models.status === 'error' ? "Models didn't load" : models.status === 'ready' ? 'Models appear once the session starts' : 'Loading models…' }]}
       trigger={(p) => <Button {...p} aria-label={`Model: ${current}`} variant="ghost" className={chip}><Cpu />{current}<ChevronDown /></Button>} />
   );
 }

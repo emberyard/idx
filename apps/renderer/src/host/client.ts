@@ -2,8 +2,21 @@ import { RENDERER } from '#config';
 import type {
   EventMap, FileContent, FileNode, HostClient, PanelLayout, PanelTab, RendererLayout, RpcMap, SessionEvent, Window, WireWindow,
 } from './rpc';
-// MERGE: `import { createRpcClient, type WebSocketLike } from '@idx/protocol/rpc';`
-import { createRpcClient, type RawRpcClient, type WebSocketLike } from './wire';
+import { createRpcClient, type WebSocketLike } from '@idx/protocol/rpc';
+
+/**
+ * The protocol client as this adapter drives it: method/event names are strings here because the
+ * renderer's `RpcMap` names are translated (see `T`). A's `createRpcClient` validates every result
+ * and event against its zod maps.
+ */
+export interface RawRpcClient {
+  readonly ready: Promise<void>;
+  call(method: string, params: unknown): Promise<unknown>;
+  on(event: string, handler: (payload: unknown) => void): () => void;
+  onClose(handler: () => void): () => void;
+  close(): void;
+}
+export type { WebSocketLike };
 
 /**
  * The only file that knows the protocol client's shape and the wire param/result shapes.
@@ -83,7 +96,7 @@ export interface HostClientDeps {
 }
 const defaultDeps: HostClientDeps = {
   socket: (url) => new WebSocket(url) as unknown as WebSocketLike,
-  rpc: (s) => createRpcClient(s),
+  rpc: (s) => createRpcClient(s) as unknown as RawRpcClient,
 };
 
 export const hostUrl = (port: number, token: string | null): string =>
