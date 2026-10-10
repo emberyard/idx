@@ -28,7 +28,8 @@ describe('toCss', () => {
     }
     expect(css).toContain('--text-code: 13px;');
     const dark = css.slice(css.indexOf('[data-theme="dark"] {'));
-    expect(dark).toContain('--code-background: var(--idx-well);');
+    expect(dark).toMatch(/--code-background: #[0-9a-f]{6};/);
+    expect(dark).toMatch(/--idx-ansi-bright-blue: #[0-9a-f]{6};/);
   });
   it('is stable', () => {
     expect(css).toMatchSnapshot();

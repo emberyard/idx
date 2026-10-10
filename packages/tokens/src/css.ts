@@ -1,17 +1,20 @@
+import { parseColor, rgbaToHex } from './color.ts';
 import {
   ansi, ANSI_NAMES, ansiVar, breakpoints, colors, TERMINAL_SELECTION, terminalFont, COLOR_ROLES, ease, effect, font, motion, radius, shadow, size, text, themed,
   type ThemeName,
 } from './tokens.ts';
 
 const decl = (name: string, value: string) => `  --${name}: ${value};`;
+const hex = (c: string) => rgbaToHex(parseColor(c));
 
 function themeVars(t: ThemeName): string[] {
   return [
     ...COLOR_ROLES.map((r) => decl(`idx-${r}`, colors[t][r])),
-    ...ANSI_NAMES.map((a) => decl(ansiVar(a).slice(2), ansi[a])),
+    // Hex, not oklch: xterm parses #hex/rgba itself and only falls back to a canvas probe for other syntaxes.
+    ...ANSI_NAMES.map((a) => decl(ansiVar(a).slice(2), hex(ansi[a]))),
     ...Object.entries(shadow[t]).map(([k, v]) => decl(`idx-shadow-${k}`, v)),
     ...Object.entries(themed[t]).map(([k, v]) => decl(`idx-${k}`, v)),
-    ...contractAliases(),
+    ...contractAliases(t),
     `  color-scheme: ${t};`,
   ];
 }
@@ -21,10 +24,10 @@ function themeVars(t: ThemeName): string[] {
  * cross-package consumers. Declared inside every theme block so they re-resolve
  * per theme scope. `--text-code` is a plain px length (parseFloat-friendly).
  */
-function contractAliases(): string[] {
+function contractAliases(t: ThemeName): string[] {
   return [
-    decl('code-background', 'var(--idx-well)'),
-    decl('code-foreground', 'var(--idx-well-foreground)'),
+    decl('code-background', hex(colors[t].well)),
+    decl('code-foreground', hex(colors[t]['well-foreground'])),
     decl('terminal-selection', TERMINAL_SELECTION),
     decl('error', 'var(--idx-error)'),
     decl('success', 'var(--idx-success)'),

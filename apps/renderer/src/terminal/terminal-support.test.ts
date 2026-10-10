@@ -2,7 +2,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fontsReady, resetFontsGateForTests } from './fonts-gate.js'
 import { createRendererLoader, type WebglLike } from './renderer-addon.js'
-import { readTerminalAppearance } from './xterm-appearance.js'
+import { ANSI_NAMES, ansiVar } from '@idx/tokens'
+import { readTerminalAppearance, TERMINAL_TOKEN_VARS } from './xterm-appearance.js'
 
 beforeEach(() => resetFontsGateForTests())
 
@@ -63,5 +64,19 @@ describe('readTerminalAppearance', () => {
     expect(a.theme.green).toBeUndefined()
     expect(a.fontFamily).toBe('ui-monospace, Menlo')
     expect(a.fontSize).toBe(13)
+  })
+  it('reads the full ANSI 16 + cursor + selection from the token palette (IDX-11)', () => {
+    const vars: Record<string, string> = {
+      '--code-background': '#151411', '--code-foreground': '#e6e3dc', '--terminal-selection': 'rgba(255,255,255,0.2)',
+      '--idx-ansi-red': '#e5696e', '--idx-ansi-bright-blue': '#9ab4ff', '--idx-ansi-black': '#33312d', '--error': 'ui-error',
+    }
+    const a = readTerminalAppearance((n) => vars[n] ?? '')
+    expect(a.theme).toMatchObject({ background: '#151411', foreground: '#e6e3dc', cursor: '#e6e3dc',
+      selectionBackground: 'rgba(255,255,255,0.2)', red: '#e5696e', brightBlue: '#9ab4ff', black: '#33312d' })
+    for (const k of ['black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white', 'brightBlack', 'brightRed',
+      'brightGreen', 'brightYellow', 'brightBlue', 'brightMagenta', 'brightCyan', 'brightWhite']) {
+      expect(Object.keys(TERMINAL_TOKEN_VARS), k).toContain(k)
+    }
+    for (const n of ANSI_NAMES) expect(TERMINAL_TOKEN_VARS[n][0], n).toBe(ansiVar(n))
   })
 })
