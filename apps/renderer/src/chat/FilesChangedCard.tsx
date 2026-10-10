@@ -24,7 +24,7 @@ export function FilesChangedCard({ sessionId, messageId, files, diffAvailable }:
   const del = files.reduce((n, f) => n + f.del, 0);
   const row = 'flex h-control-xs w-full items-center gap-2 font-mono text-2xs';
   return (
-    <section aria-label="Changed files" className="my-3 rounded-lg bg-secondary dark:bg-input/20">
+    <section aria-label="Changed files" className="my-3 rounded-lg border border-border bg-card">
       <header className="sticky top-0 flex h-control items-center gap-2 px-3 text-xs font-medium">
         <span>{files.length === 1 ? '1 changed file' : `${files.length} changed files`}</span>
         <Counts add={add} del={del} />

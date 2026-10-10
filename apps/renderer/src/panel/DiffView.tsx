@@ -16,7 +16,7 @@ const tone = { add: 'bg-diff-add-surface border-l-3 border-diff-add', del: 'bg-d
 const num = 'w-10 shrink-0 select-none pr-2 text-right text-well-muted tabular-nums';
 
 function Cell({ line }: { line: DiffLine | null }) {
-  if (!line) return <div className="min-w-0 flex-1 bg-hover" />;
+  if (!line) return <div className="min-w-0 flex-1 bg-well-raised" />;
   return (
     <div className={cn('flex min-w-0 flex-1', tone[line.kind])}>
       <span className={num}>{line.kind === 'add' ? line.newNo : line.oldNo}</span>

@@ -1,5 +1,7 @@
 # Yantra → T3 design language mapping
 
+> Colour values below are historical (pre IDX-11). Current palette and contrast rules: `design-language.md` §0 and `packages/tokens`.
+
 Yantra paths are relative to `desktop/`: `css` = `src/renderer/src/assets/index.css`, `tok` = `src/shared/design/tokens.ts`, `ui/` = `src/renderer/src/components/ui/`. T3 values and citations come from `spec.md` and `t3-tokens.dtcg.json`.
 
 **Strategy.** Keep Yantra's semantic token *names* (`--surface-*`, `--fg-*`, `--border*`, `--primary*`), because about 1,300 lines of primitives plus the Dockview bridge already consume them. Re-point their **values** to T3's achromatic system and add the handful of roles T3 has that Yantra lacks. This makes it a value swap rather than a rename. Then restyle the primitives.
