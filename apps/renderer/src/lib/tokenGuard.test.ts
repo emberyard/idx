@@ -27,6 +27,7 @@ const RULES: [string, RegExp][] = [
   ['gold accent (not part of the IDX palette)', /\b(?:gold|amber)-/],
   ['raw px length (use a size token)', /(?<![\w-])\d+(?:\.\d+)?px\b/],
   ['literal product name (use PRODUCT_NAME)', /\bIDX\b/],
+  ['per-theme colour override (both themes live in @idx/tokens)', /\bdark:(?:bg|text|border|ring|fill|stroke|outline)-/],
   ['inline style size/colour', /style=\{\{[^}]*(?:px|#[0-9a-f]{3})/i],
 ];
 

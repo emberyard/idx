@@ -31,7 +31,7 @@ export function PermissionCard({ permission, active }: { permission: Permission;
   }, [active, permission.id, permission.allowAlways]);
 
   return (
-    <section role="group" aria-label="Permission request" className="my-2 rounded-xl border border-warning/30 bg-warning-surface p-3">
+    <section role="group" aria-label="Permission request" className="my-2 rounded-xl border border-warning-border bg-warning-surface p-3">
       <header className="flex items-center gap-2 text-sm font-medium text-warning-foreground">
         <ShieldAlert aria-hidden className="size-icon" />
         <span>{permission.title ?? `Allow ${permission.displayName ?? permission.tool}?`}</span>
