@@ -1,0 +1,54 @@
+import { expect, it } from 'vitest';
+import { createFakeHost } from '../test/fakeHost';
+import { makeMessage, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';
+import { hydrate, loadMessages } from './hydrate';
+import { makePermission } from '../test/fixtures';
+import { createIdxStore } from './store';
+
+it('hydrates window projects, sessions, attention, profiles and applies events', async () => {
+  const p1 = makeProject({ id: 'p1' });
+  const p2 = makeProject({ id: 'p2' });
+  const host = createFakeHost({
+    'project.list': () => [p1, p2],
+    'window.list': () => [{ id: 'w1', bounds: { x: 0, y: 0, width: 1, height: 1 }, projectIds: ['p2', 'p1'], activeProjectId: 'p2', layout: {} } as never],
+    'session.list': ({ projectId }) => [makeSession({ id: `s-${projectId}`, projectId })],
+    'profile.list': () => [makeProfile()],
+  });
+  const store = createIdxStore('w1');
+  const off = await hydrate(host, store);
+  const s = store.getState();
+  expect(s.boot.status).toBe('ready');
+  expect(s.windowProjectIds).toEqual(['p2', 'p1']);
+  expect(s.activeProjectId).toBe('p2');
+  expect(Object.keys(s.sessions).sort()).toEqual(['s-p1', 's-p2']);
+  expect(s.draft.profileId).toBe('personal');
+  host.emit('session.event', { sessionId: 's-p2', type: 'message', message: makeMessage({ id: 'm', sessionId: 's-p2', role: 'assistant', parts: [textPart('ok')] }) });
+  expect(store.getState().messages['s-p2']).toHaveLength(1);
+  host.emit('attention.changed', { items: [] });
+  host.setStatus('closed');
+  expect(store.getState().connection).toBe('closed');
+  off();
+});
+it('records boot failure', async () => {
+  const host = createFakeHost({ 'project.list': () => { throw new Error('host down'); } });
+  const store = createIdxStore('w1');
+  await hydrate(host, store);
+  expect(store.getState().boot).toEqual({ status: 'error', error: 'host down' });
+});
+
+it('loads history with pending permissions and restores the window layout', async () => {
+  const perm = makePermission({ id: 'pp', sessionId: 's1' });
+  const host = createFakeHost({
+    'session.messages': () => ({ messages: [makeMessage({ id: 'm1', role: 'user', parts: [textPart('hi')] })], pendingPermissions: [perm] }),
+    'project.list': () => [makeProject({ id: 'p1' })],
+    'window.list': () => [{ id: 'w1', bounds: { x: 0, y: 0, width: 1, height: 1 }, projectIds: ['p1'], activeProjectId: 'p1',
+      layout: { sidebarOpen: false, rightPanel: { open: true, tab: 'terminal' } } }],
+  });
+  const store = createIdxStore('w1');
+  await hydrate(host, store);
+  expect(store.getState().sidebarOpen).toBe(false);
+  expect(store.getState().rightPanel).toEqual({ open: true, tab: 'terminal' });
+  await loadMessages(host, store, 's1');
+  expect(store.getState().messages.s1).toHaveLength(1);
+  expect(store.getState().permissions.s1).toEqual([perm]);
+});
