@@ -15,11 +15,13 @@
     ],
     "noEmit": true,
     "declaration": false,
-    "sourceMap": false
+    "sourceMap": false,
+    "allowImportingTsExtensions": true
   },
   "include": [
     "src",
     "electron.vite.config.ts",
-    "vitest.config.ts"
+    "vitest.config.ts",
+    "electron-builder.ts"
   ]
 }
