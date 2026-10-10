@@ -6,10 +6,12 @@ export type WorkEntry = { kind: 'tool'; call: ToolCall } | { kind: 'thinking'; t
 export type TimelineItem =
   | { kind: 'user'; id: string; text: string; images: string[] }
   | { kind: 'work'; id: string; durationMs: number | null; startedAt: number; entries: WorkEntry[]; live: boolean }
-  | { kind: 'text'; id: string; text: string; streaming: boolean }
+  | { kind: 'text'; id: string; text: string; streaming: boolean; answer?: Answer }
   | { kind: 'files'; id: string; messageId: string; files: ChangedFile[]; diff: boolean };
 
-interface Turn { startedAt: number; parts: { part: Part; messageId: string }[] }
+/** Set on the last prose of a finished turn: the whole answer as markdown and the prompt it answers. */
+export interface Answer { markdown: string; promptId: string | null }
+interface Turn { startedAt: number; promptId: string | null; parts: { part: Part; messageId: string }[] }
 const isWork = (p: Part) => p.type === 'tool_use' || p.type === 'tool_result' || p.type === 'thinking';
 const stringify = (v: unknown) => (typeof v === 'string' ? v : JSON.stringify(v, null, 2));
 const isPrompt = (m: Message) => m.role === 'user' && !m.parts.some((p) => p.type === 'tool_result');
@@ -49,6 +51,9 @@ function foldTurn(turn: Turn, live: boolean): TimelineItem[] {
   });
   const last = items.at(-1);
   if (live && last?.kind === 'text') last.streaming = true;
+  const prose = items.filter((i): i is Extract<TimelineItem, { kind: 'text' }> => i.kind === 'text');
+  const final = prose.at(-1);
+  if (!live && final) final.answer = { markdown: prose.map((p) => p.text.trim()).join('\n\n'), promptId: turn.promptId };
   return items;
 }
 
@@ -64,9 +69,9 @@ export function buildTimeline(messages: readonly Message[], working: boolean): T
         text: m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n'),
         images: m.parts.flatMap((p) => (p.type === 'image' ? [p.path] : [])),
       });
-      turn = { startedAt: m.ts, parts: [] };
+      turn = { startedAt: m.ts, promptId: m.id, parts: [] };
     } else {
-      turn ??= { startedAt: m.ts, parts: [] };
+      turn ??= { startedAt: m.ts, promptId: null, parts: [] };
       for (const part of m.parts) turn.parts.push({ part, messageId: m.id });
     }
   }

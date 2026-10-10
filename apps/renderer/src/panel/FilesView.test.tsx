@@ -1,7 +1,7 @@
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { LAYOUT } from '#config';
 import { act, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { installResizeObserver } from '../test/resizeObserver';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProject } from '../test/fixtures';
@@ -9,6 +9,12 @@ import { renderWithIdx } from '../test/render';
 
 vi.mock('shiki', () => ({ createCssVariablesTheme: () => ({}), codeToHtml: async (c: string) => `<pre class="shiki">${c}</pre>` }));
 const { FilesView, previewKind } = await import('./FilesView');
+
+// The markdown preview is a lazy chunk (react-markdown + remark). Its first import in a worker is a
+// cold transform that can take seconds when the machine is busy (e.g. a build running alongside), so
+// warm it once here and give the render itself a generous wait instead of the 1s default.
+const LAZY_RENDER_TIMEOUT_MS = 10_000;
+beforeAll(async () => { await import('../chat/Markdown'); }, 30_000);
 
 const tree = [
   { name: 'src', path: 'src', kind: 'dir' as const, children: [{ name: 'greet.js', path: 'src/greet.js', kind: 'file' as const }] },
@@ -19,6 +25,17 @@ const tree = [
 const state = { projects: { p1: makeProject({ id: 'p1', path: '/work/idx' }) } };
 
 describe('FilesView', () => {
+  it('preview header: labelled icon actions with tooltips, plus Copy path', async () => {
+    const client = createFakeHost({ 'files.tree': () => tree, 'files.read': () => ({ kind: 'text', text: 'x' }) });
+    const { user } = renderWithIdx(<FilesView projectId="p1" />, { client, state });
+    await user.click(await screen.findByRole('treeitem', { name: 'README.md' }));
+    for (const name of ['Reveal in Finder', 'Open in Cursor', 'Copy path']) {
+      act(() => screen.getByRole('button', { name }).focus());
+      expect(screen.getByRole('tooltip')).toHaveTextContent(name);
+    }
+    await user.click(screen.getByRole('button', { name: 'Copy path' }));
+    expect(await navigator.clipboard.readText()).toBe('/work/idx/README.md');
+  });
   it('classifies previews', () => {
     expect(previewKind('a.md')).toBe('markdown');
     expect(previewKind('a.MOV')).toBe('video');
@@ -47,9 +64,9 @@ describe('FilesView', () => {
     const { user } = renderWithIdx(<FilesView projectId="p1" />, { client, state });
     await user.click(await screen.findByRole('treeitem', { name: 'src' }));
     await user.click(screen.getByRole('treeitem', { name: 'greet.js' }));
-    expect(await screen.findByTestId('code-block')).toHaveTextContent('export const hi = 1');
+    expect(await screen.findByTestId('code-block', {}, { timeout: LAZY_RENDER_TIMEOUT_MS })).toHaveTextContent('export const hi = 1');
     await user.click(screen.getByRole('treeitem', { name: 'README.md' }));
-    expect(await screen.findByRole('heading', { name: 'IDX' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'IDX' }, { timeout: LAZY_RENDER_TIMEOUT_MS })).toBeInTheDocument();
     await user.click(screen.getByRole('treeitem', { name: 'shot.png' }));
     expect(screen.getByRole('img', { name: 'shot.png' })).toHaveAttribute('src', 'idx-file://local/work/idx/shot.png');
     await user.click(screen.getByRole('button', { name: 'Reveal in Finder' }));
@@ -60,7 +77,7 @@ describe('FilesView', () => {
     act(() => client.emit('files.changed', { root: '/work/idx', changes: [{ type: 'add', path: 'new.txt' }] }));
     await waitFor(() => expect(client.calls.filter((c) => c.method === 'files.tree').length).toBe(before + 1));
     expect(client.calls).toContainEqual({ method: 'files.watch', params: { root: '/work/idx', on: true } });
-  });
+  }, LAZY_RENDER_TIMEOUT_MS * 3);
   it('loads directory children one level at a time when the host sends a flat listing', async () => {
     const client = createFakeHost({
       'files.tree': ({ dir }) => (dir === 'src'

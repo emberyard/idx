@@ -1,0 +1,48 @@
+import { describe, expect, it, vi } from 'vitest';
+import { createFakeHost } from '../test/fakeHost';
+import { makeMessage, makeSession, textPart } from '../test/fixtures';
+import { createIdxStore } from './store';
+import { createSessionActions, PIN_AVAILABLE, SESSION_ACTIONS } from './sessionActions';
+
+function setup(state = {}) {
+  const host = createFakeHost();
+  const s1 = makeSession({ id: 's1', projectId: 'p1', title: 'Old title' });
+  const store = createIdxStore('w1', { activeProjectId: 'p1', activeSessionByProject: { p1: 's1' }, sessions: { s1 }, ...state });
+  const actions = {
+    renameSession: vi.fn(async () => {}),
+    forkSession: vi.fn(async () => makeSession({ id: 's2', projectId: 'p1' })),
+    archiveSession: vi.fn(),
+    setPinned: vi.fn(async () => {}),
+  };
+  return { host, store, actions, sa: createSessionActions(host, store, actions) };
+}
+
+describe('session actions facade (one implementation each, in actions.ts)', () => {
+  it('exposes stable ids for key bindings', () => {
+    expect(SESSION_ACTIONS.map((a) => a.id)).toContain('session.rename');
+    expect(new Set(SESSION_ACTIONS.map((a) => a.id)).size).toBe(SESSION_ACTIONS.length);
+  });
+  it('rename / fork / archive / pin delegate to the store actions and return the current session', async () => {
+    const { sa, actions } = setup();
+    expect((await sa.renameSession('s1', 'New'))?.id).toBe('s1');
+    expect(actions.renameSession).toHaveBeenCalledWith('s1', 'New');
+    expect((await sa.forkSession('s1'))?.id).toBe('s2');
+    expect(actions.forkSession).toHaveBeenCalledWith('s1');
+    await sa.archiveSession('s1');
+    expect(actions.archiveSession).toHaveBeenCalledWith('s1');
+    await sa.pinSession('s1', true);
+    expect(actions.setPinned).toHaveBeenCalledWith('s1', true);
+  });
+  it('pin is available now that the host persists it', () => {
+    expect(PIN_AVAILABLE).toBe(true);
+  });
+  it('retry: re-sends the prompt text and images as a new turn; never while working', async () => {
+    const prompt = makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart('add farewell'), { type: 'image', path: '/a.png' }] });
+    const { host, store, sa } = setup({ messages: { s1: [prompt] } });
+    expect(await sa.retryPrompt('s1', 'u1')).toBe(true);
+    expect(host.calls.at(-1)).toEqual({ method: 'session.send', params: { sessionId: 's1', text: 'add farewell', attachments: [{ path: '/a.png', kind: 'image' }] } });
+    store.setState((s) => ({ sessions: { ...s.sessions, s1: { ...s.sessions.s1!, status: 'working' } } }));
+    expect(await sa.retryPrompt('s1', 'u1')).toBe(false);
+    expect(await sa.retryPrompt('s1', 'missing')).toBe(false);
+  });
+});

@@ -1,4 +1,5 @@
-import { RENDERER } from '#config';
+import { RENDERER, shortcutInfo } from '#config';
+import { formatShortcut } from '../lib/format';
 import { ArrowUp, Paperclip, Square } from 'lucide-react';
 import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
@@ -19,6 +20,7 @@ import { applyCompletion, detectTrigger, terminalCommand, type Trigger } from '.
 import { HISTORY_IDLE, type HistoryState, historyStep, keyIntent, promptHistory } from './logic';
 
 const QUEUE_HINT = '↵ to queue · ⌘↵ to redirect';
+const STOP_TOOLTIP = `Stop (${shortcutInfo('turn.stop').keys.map(formatShortcut).join(' or ')})`;
 
 /** An empty sandbox is a fresh chat; everywhere else the composer asks for a change. */
 const composerPlaceholder = (emptySandbox: boolean): string =>
@@ -96,6 +98,7 @@ export function Composer() {
       if ((e.key === 'Enter' || e.key === 'Tab') && activeOpt) { e.preventDefault(); const opt = menuOptions.find((o) => o.id === activeOpt); if (opt) complete(trigger.kind === '@' ? `@${opt.id}` : `/${opt.id}`); return; }
       if (e.key === 'Escape') { e.preventDefault(); setTrigger(null); return; }
     }
+    if (e.key === 'Escape' && working && !e.nativeEvent.isComposing) { e.preventDefault(); void actions.interrupt(); return; }
     const el = e.currentTarget;
     const intent = keyIntent(
       { key: e.key, shiftKey: e.shiftKey, metaKey: e.metaKey, isComposing: e.nativeEvent.isComposing },
@@ -174,14 +177,17 @@ export function Composer() {
             <IconButton label="Attach files" size="sm" variant="ghost-muted" disabled={pending} onClick={() => fileInput.current?.click()}><Paperclip /></IconButton>
           </Tooltip>
           <input ref={fileInput} type="file" multiple hidden onChange={(e) => { void att.addFiles(Array.from(e.target.files ?? []), 'drop'); e.target.value = ''; }} />
-          {working && !text.trim() ? (
-            <IconButton label="Stop" shape="round" size="sm" variant="destructive" onClick={() => void actions.interrupt()}><Square /></IconButton>
-          ) : (
-            <IconButton type="submit" label="Send" shape="round" size="sm" variant="primary" disabled={pending || (!text.trim() && attachmentRefs.length === 0)}
-              className={cn(working && 'opacity-90')}>
+          {/* While a turn runs, Stop never hides: typing adds Queue beside it (↵ queues, ⌘↵ redirects). */}
+          {working ? (
+            <Tooltip label={STOP_TOOLTIP}>
+              <IconButton label="Stop" shape="round" size="sm" variant="destructive" onClick={() => void actions.interrupt()}><Square /></IconButton>
+            </Tooltip>
+          ) : null}
+          {!working || text.trim() || attachmentRefs.length > 0 ? (
+            <IconButton type="submit" label={working ? 'Queue' : 'Send'} shape="round" size="sm" variant="primary" disabled={pending || (!text.trim() && attachmentRefs.length === 0)}>
               <ArrowUp />
             </IconButton>
-          )}
+          ) : null}
           </div>
         </div>
       </form>

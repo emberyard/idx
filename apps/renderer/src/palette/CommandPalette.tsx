@@ -1,8 +1,10 @@
-import { RENDERER } from '#config';
+import { RENDERER, type ShortcutId, shortcutInfo } from '#config';
+import { preload } from '../host/preload';
+import { runShortcut } from '../keys/shortcuts';
 import { Search } from 'lucide-react';
 import { type KeyboardEvent, useMemo, useRef, useState } from 'react';
 import { useActions, useIdx, useIdxStore } from '../store/context';
-import { isProjectBusy } from '../store/selectors';
+import { isProjectBusy, selectActiveSessionId } from '../store/selectors';
 import { useTheme } from '../theme/theme';
 import { Dialog, Kbd, Listbox, moveActive, optionDomId } from '../ui';
 import { type PaletteItem, rankPalette } from './palette';
@@ -33,23 +35,38 @@ export function CommandPalette() {
     }));
     const cmd = (id: string, label: string, run: () => void, keys?: string): PaletteItem =>
       ({ id: `cmd:${id}`, group: 'Commands', label, recency: 0, running: false, run, ...(keys ? { keys } : {}) });
+    /** A command that is also a shortcut: its key hint comes from the shared table (config.ts). */
+    const sc = (id: ShortcutId, label: string, run: () => void): PaletteItem => cmd(id, label, run, shortcutInfo(id).keys[0]);
+    const active = st.activeProjectId ? projects[st.activeProjectId] : undefined;
+    const activeSession = selectActiveSessionId(st);
+    const turnRunning = activeSession ? sessions[activeSession]?.status === 'working' : false;
     const commands = [
-      cmd('new-chat', 'New chat', () => void actions.newChat(), 'mod+n'),
-      cmd('new-session', 'New session', () => void actions.newSession(), 'mod+t'),
+      sc('chat.new', 'New chat', () => void actions.newChat()),
+      sc('session.new', 'New session', () => void actions.newSession()),
+      sc('window.new', 'New window', () => void preload().newWindow()),
       cmd('new-sandbox', 'New sandbox project', () => void actions.createSandbox()),
-      cmd('add-folder', 'Add a folder as project', () => void actions.addFolder()),
-      cmd('next-attention', 'Jump to next waiting session', () => actions.jumpToNextAttention(), 'mod+shift+u'),
+      sc('project.open', 'Add a folder as project', () => void actions.addFolder()),
+      sc('attention.next', 'Jump to next waiting session', () => actions.jumpToNextAttention()),
+      sc('sidebar.toggle', 'Toggle sidebar', () => actions.toggleSidebar()),
+      sc('panel.toggle', 'Toggle right panel', () => actions.togglePanel()),
+      sc('composer.focus', 'Focus the message box', () => actions.focusComposer()),
+      sc('composer.pasteScreenshot', 'Attach latest screenshot', () => { runShortcut('composer.pasteScreenshot'); }),
+      sc('session.close', 'Close session view', () => actions.closeSession()),
+      ...(turnRunning ? [sc('turn.stop', 'Stop the running turn', () => void actions.interrupt())] : []),
+      ...(active ? [cmd('reveal-project', 'Reveal project in Finder', () => void preload().revealInFinder(active.path))] : []),
+      ...(active?.kind === 'sandbox' ? [cmd('promote-sandbox', 'Promote sandbox to a folder…', () => void actions.promoteProject(active.id))] : []),
       cmd('files', 'Show files', () => actions.openPanel('files')),
       cmd('browser', 'Show browser', () => actions.openPanel('browser')),
       cmd('diff', 'Show diff', () => actions.openPanel('diff')),
       cmd('terminal', 'New terminal', () => void actions.openTerminal()),
-      cmd('settings', 'Open settings', () => actions.openSettings(), 'mod+,'),
+      sc('settings.open', 'Open settings', () => actions.openSettings()),
       cmd('theme-dark', 'Appearance: dark', () => setTheme('dark')),
       cmd('theme-light', 'Appearance: light', () => setTheme('light')),
       cmd('theme-system', 'Appearance: match system', () => setTheme('system')),
     ];
     return [...projectItems, ...sessionItems, ...commands];
-  }, [projects, sessions, store, actions, setTheme]);
+    // `open`: the active project/session are read from the store each time the palette opens.
+  }, [open, projects, sessions, store, actions, setTheme]);
 
   const results = useMemo(() => rankPalette(items, query, Date.now(), RENDERER.paletteLimit), [items, query]);
   const activeId = results.some((r) => r.id === active) ? active : results[0]?.id ?? null;

@@ -10,6 +10,7 @@ import { EMPTY_MESSAGES, EMPTY_PERMISSIONS } from '../store/store';
 import { PermissionCard } from './PermissionCard';
 import { usePrefs } from '../theme/prefs';
 import { AsyncBoundary, EmptyState, SkeletonList } from '../ui';
+import { AnswerActions } from './AnswerActions';
 import { FilesChangedCard } from './FilesChangedCard';
 import { LazyMarkdown as Markdown } from './LazyMarkdown';
 import { buildTimeline } from './timeline';
@@ -28,6 +29,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
   const width = usePrefs((p) => p.chatWidth);
   const now = useNow(RENDERER.clockTickMs);
   const items = useMemo(() => buildTimeline(messages, working), [messages, working]);
+  const lastAnswerId = useMemo(() => items.findLast((i) => i.kind === 'text' && i.answer)?.id ?? null, [items]);
 
   useEffect(() => {
     if (sessionId && !store.getState().messagesLoad[sessionId]) void loadMessages(client, store, sessionId);
@@ -63,7 +65,12 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
             case 'work':
               return <WorkRow key={item.id} item={item} now={now} />;
             case 'text':
-              return <div key={item.id} data-streaming={item.streaming || undefined} className="stream-in"><Markdown text={item.text} /></div>;
+              return item.answer ? (
+                <div key={item.id} className="group/answer stream-in">
+                  <Markdown text={item.text} />
+                  <AnswerActions sessionId={sessionId} answer={item.answer} latest={item.id === lastAnswerId} />
+                </div>
+              ) : <div key={item.id} data-streaming={item.streaming || undefined} className="stream-in"><Markdown text={item.text} /></div>;
             case 'files':
               return <FilesChangedCard key={item.id} sessionId={sessionId} messageId={item.messageId} files={item.files} diffAvailable={item.diff} />;
           }

@@ -1,13 +1,14 @@
 import { LAYOUT } from '#config';
-import { ChevronLeft, Code, FolderOpen, FolderTree } from 'lucide-react';
+import { ChevronLeft, Code, Copy, FolderOpen, FolderTree } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { preload } from '../host/preload';
+import { copyText } from '../lib/clipboard';
 import { cn } from '../lib/cn';
 import { joinPath } from '../lib/fileUrl';
 import { useNarrowerThan } from '../lib/useElementWidth';
 import { useAsync } from '../lib/useAsync';
 import { useClient, useIdx } from '../store/context';
-import { AsyncBoundary, EmptyState, IconButton, SkeletonList } from '../ui';
+import { AsyncBoundary, EmptyState, IconButton, SkeletonList, Tooltip } from '../ui';
 import { FilePreview } from './FilePreview';
 import { FileTree } from './FileTree';
 
@@ -57,8 +58,15 @@ export function FilesView({ projectId }: { projectId: string }) {
                   <IconButton label="Back to files" size="xs" variant="ghost-muted" onClick={() => setShowPreview(false)}><ChevronLeft /></IconButton>
                 ) : null}
                 <span className="min-w-0 flex-1 truncate font-mono text-2xs text-muted-foreground">{selected}</span>
-                <IconButton label="Reveal in Finder" size="xs" variant="ghost-muted" onClick={() => void preload().revealInFinder(abs)}><FolderOpen /></IconButton>
-                <IconButton label="Open in Cursor" size="xs" variant="ghost-muted" onClick={() => void preload().openInEditor(abs, 'cursor')}><Code /></IconButton>
+                <Tooltip label="Copy path" side="bottom">
+                  <IconButton label="Copy path" size="xs" variant="ghost-muted" onClick={() => void copyText(abs, 'Path')}><Copy /></IconButton>
+                </Tooltip>
+                <Tooltip label="Reveal in Finder" side="bottom">
+                  <IconButton label="Reveal in Finder" size="xs" variant="ghost-muted" onClick={() => void preload().revealInFinder(abs)}><FolderOpen /></IconButton>
+                </Tooltip>
+                <Tooltip label="Open in Cursor" side="bottom">
+                  <IconButton label="Open in Cursor" size="xs" variant="ghost-muted" onClick={() => void preload().openInEditor(abs, 'cursor')}><Code /></IconButton>
+                </Tooltip>
               </div>
               <div className="flex min-h-0 flex-1 flex-col overflow-auto"><FilePreview root={root} path={selected} /></div>
             </>

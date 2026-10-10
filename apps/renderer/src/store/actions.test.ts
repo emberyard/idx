@@ -1,7 +1,8 @@
+import { RENDERER } from '#config';
 import { describe, expect, it, vi } from 'vitest';
 import { createFakeHost } from '../test/fakeHost';
 import { getPreloadMock as pm } from '../test/preloadMock';
-import { makeAttention, makeProject, makeSession } from '../test/fixtures';
+import { makeAttention, makeMessage, makeProject, makeSession, textPart } from '../test/fixtures';
 import { createActions } from './actions';
 import { DEFAULT_SIZES } from '../shell/layout';
 import { createIdxStore } from './store';
@@ -19,6 +20,17 @@ function setup(status: 'idle' | 'working' | null) {
 }
 
 describe('actions', () => {
+  it('⌘W closes the session view: deselects the session and collapses the right panel; in Settings it closes Settings', () => {
+    const { store, actions } = setup('idle');
+    store.setState({ rightPanel: { open: true, tab: 'diff' } });
+    actions.closeSession();
+    expect(store.getState().activeSessionByProject.p1).toBeNull();
+    expect(store.getState().rightPanel).toEqual({ open: false, tab: 'diff' });
+    store.setState({ view: 'settings', activeSessionByProject: { p1: 's1' } });
+    actions.closeSession();
+    expect(store.getState().view).toBe('chat');
+    expect(store.getState().activeSessionByProject.p1).toBe('s1');
+  });
   it('creates a session on first send', async () => {
     const { host, store, actions } = setup(null);
     await actions.send({ text: 'hi', attachments: [], mode: 'send' });
@@ -118,5 +130,154 @@ describe('actions', () => {
     expect(store.getState().rightPanel).toEqual({ open: true, tab: 'terminal' });
     actions.closeTerminal('p1', plain!);
     expect(store.getState().terminals.p1).toHaveLength(1);
+  });
+});
+
+describe('project + session quick actions', () => {
+  it('renameProject updates the strip at once and keeps the host result; a failure restores the old name', async () => {
+    const { host, store, actions } = setup(null);
+    store.setState({ projects: { p1: makeProject({ id: 'p1', name: 'old' }) } });
+    host.handlers['project.rename'] = (p) => makeProject({ id: p.projectId, name: p.name });
+    await actions.renameProject('p1', 'new');
+    expect(host.calls).toEqual([{ method: 'project.rename', params: { projectId: 'p1', name: 'new' } }]);
+    expect(store.getState().projects.p1?.name).toBe('new');
+    host.handlers['project.rename'] = () => Promise.reject(new Error('nope'));
+    await actions.renameProject('p1', 'newer');
+    expect(store.getState().projects.p1?.name).toBe('new');
+  });
+});
+describe('archiveProject', () => {
+  it('a host failure puts the tab back and keeps the window as it was', async () => {
+    const { host, store, actions } = setup(null);
+    store.setState({ projects: { p1: makeProject({ id: 'p1', name: 'one' }) } });
+    host.handlers['project.archive'] = () => Promise.reject(new Error('nope'));
+    await actions.archiveProject('p1');
+    expect(store.getState().projects.p1?.archived).toBe(false);
+    expect(store.getState().activeProjectId).toBe('p1');
+  });
+  it('archiving the last tab leaves no active project', async () => {
+    const { store, actions } = setup(null);
+    store.setState({ projects: { p1: makeProject({ id: 'p1', name: 'one' }) } });
+    await actions.archiveProject('p1');
+    expect(store.getState().activeProjectId).toBeNull();
+  });
+});
+describe('newSession reuses an empty active session (no pile of empty rows)', () => {
+  it('⌘T on a session with no messages keeps it, focuses the composer and creates nothing', async () => {
+    const { host, store, actions } = setup('idle');
+    store.setState({ messages: { s1: [] }, messagesLoad: { s1: { status: 'ready', error: null } } });
+    const s = await actions.newSession();
+    expect(s?.id).toBe('s1');
+    expect(host.calls).toHaveLength(0);
+    expect(store.getState().activeSessionByProject.p1).toBe('s1');
+    expect(store.getState().composerFocus).toBe(1);
+  });
+  it('creates a new one when the active session has messages, or its history is not loaded yet', async () => {
+    const { host, store, actions } = setup('idle');
+    store.setState({ messagesLoad: { s1: { status: 'loading', error: null } } });
+    expect((await actions.newSession())?.id).toBe('new');
+    store.setState({
+      activeSessionByProject: { p1: 's1' },
+      messages: { s1: [makeMessage({ role: 'user', parts: [textPart('hi')], sessionId: 's1' })] },
+      messagesLoad: { s1: { status: 'ready', error: null } },
+    });
+    expect((await actions.newSession())?.id).toBe('new');
+    expect(host.calls.filter((c) => c.method === 'session.create')).toHaveLength(2);
+  });
+});
+describe('dismissAttention', () => {
+  it('drops the item at once; a host failure puts it back', async () => {
+    const { host, store, actions } = setup(null);
+    const a = makeAttention({ sessionId: 's1', projectId: 'p1' });
+    store.setState({ attention: [a] });
+    host.handlers['attention.dismiss'] = () => Promise.reject(new Error('nope'));
+    await actions.dismissAttention('s1');
+    expect(store.getState().attention).toEqual([a]);
+  });
+});
+describe('session quick actions', () => {
+  it('renameSession shows the new title at once; a failure restores it', async () => {
+    const { host, store, actions } = setup('idle');
+    host.handlers['session.rename'] = (p) => makeSession({ id: p.sessionId, projectId: 'p1', title: p.title });
+    await actions.renameSession('s1', 'Fix login');
+    expect(host.calls).toEqual([{ method: 'session.rename', params: { sessionId: 's1', title: 'Fix login' } }]);
+    expect(store.getState().sessions.s1?.title).toBe('Fix login');
+    host.handlers['session.rename'] = () => Promise.reject(new Error('nope'));
+    await actions.renameSession('s1', 'Other');
+    expect(store.getState().sessions.s1?.title).toBe('Fix login');
+  });
+  it('forkSession adds the fork, opens it and loads its copied history (not left blank)', async () => {
+    const { host, store, actions } = setup('idle');
+    host.handlers['session.fork'] = (p) => makeSession({ id: 'f1', projectId: 'p1', title: `${p.sessionId} (fork)` });
+    const copied = makeMessage({ id: 'f1:m1', sessionId: 'f1', role: 'user', parts: [textPart('hi')] });
+    host.handlers['session.messages'] = (p) => ({ messages: p.sessionId === 'f1' ? [copied] : [], pendingPermissions: [] });
+    const f = await actions.forkSession('s1');
+    await vi.waitFor(() => expect(store.getState().messages.f1).toEqual([copied]));
+    expect(store.getState().messagesLoad.f1?.status).toBe('ready');
+    expect(f?.id).toBe('f1');
+    expect(host.calls[0]).toEqual({ method: 'session.fork', params: { sessionId: 's1' } });
+    expect(store.getState().sessions.f1?.title).toBe('s1 (fork)');
+    expect(store.getState().activeSessionByProject.p1).toBe('f1');
+  });
+  it('archiveSession hides the row now, archives on the host only after the Undo window', async () => {
+    vi.useFakeTimers();
+    try {
+      const { host, store, actions } = setup('idle');
+      host.handlers['session.archive'] = (p) => makeSession({ id: p.sessionId, projectId: 'p1', archived: true });
+      actions.archiveSession('s1');
+      expect(store.getState().pendingArchive).toEqual({ s1: true });
+      expect(store.getState().activeSessionByProject.p1).toBeNull();
+      expect(host.calls).toHaveLength(0);
+      await vi.advanceTimersByTimeAsync(RENDERER.toastDurationMs);
+      expect(host.calls).toEqual([{ method: 'session.archive', params: { sessionId: 's1' } }]);
+      expect(store.getState().sessions.s1?.archived).toBe(true);
+      expect(store.getState().pendingArchive).toEqual({});
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it('Undo inside the window keeps the session (nothing reaches the host) and reselects it', async () => {
+    vi.useFakeTimers();
+    try {
+      const { useToasts } = await import('../ui/Toast');
+      const { host, store, actions } = setup('idle');
+      actions.archiveSession('s1');
+      const t = useToasts.getState().items.at(-1);
+      expect(t?.action?.label).toBe('Undo');
+      t?.action?.onClick();
+      await vi.advanceTimersByTimeAsync(RENDERER.toastDurationMs * 2);
+      expect(host.calls.filter((c) => c.method === 'session.archive')).toHaveLength(0);
+      expect(store.getState().pendingArchive).toEqual({});
+      expect(store.getState().activeSessionByProject.p1).toBe('s1');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it('dispose flushes a pending archive instead of dropping it', () => {
+    const { host, actions } = setup('idle');
+    actions.archiveSession('s1');
+    actions.dispose();
+    expect(host.calls).toEqual([{ method: 'session.archive', params: { sessionId: 's1' } }]);
+  });
+});
+describe('setPinned', () => {
+  it('flips at once and rolls back when the host refuses', async () => {
+    const { host, store, actions } = setup('idle');
+    host.handlers['session.setPinned'] = () => Promise.reject(new Error('nope'));
+    const p = actions.setPinned('s1', true);
+    expect(store.getState().sessions.s1?.pinned).toBe(true);
+    await p;
+    expect(store.getState().sessions.s1?.pinned).toBe(false);
+  });
+});
+describe('renameSession input', () => {
+  it('trims; blank or unchanged titles send nothing', async () => {
+    const { host, actions } = setup('idle');
+    host.handlers['session.rename'] = (p) => makeSession({ id: p.sessionId, projectId: 'p1', title: p.title });
+    await actions.renameSession('s1', '   ');
+    await actions.renameSession('s1', ' Add farewell() ');
+    expect(host.calls).toHaveLength(0);
+    await actions.renameSession('s1', '  New  ');
+    expect(host.calls).toEqual([{ method: 'session.rename', params: { sessionId: 's1', title: 'New' } }]);
   });
 });
