@@ -2,25 +2,26 @@
 
 Run after A (protocol + host), D (renderer, tokens) and C are merged.
 
-## Merge fix-ups
-- [ ] Fold `packages/protocol/src/config-desktop.ts` into `config.ts`; delete its `PRODUCT_NAME`/`APP_ID` duplicates; map `DESKTOP_DATA_DIR_NAME`→`DATA_DIR_NAME`, `HOST_DATA_DIR_ENV`→`ENV_DATA_DIR`, `HOST_BIND_ADDRESS_DESKTOP`→`HOST_BIND_ADDRESS`; update `@idx/protocol/config-desktop` imports in `apps/desktop/src/**` to `@idx/protocol/config`.
-- [ ] Delete `apps/desktop/src/main/host/rpc-fallback.ts`, the `paths` entry in `apps/desktop/tsconfig.json`, and the `alias` in `electron.vite.config.ts`. Typecheck `protocol-client.ts` against A's real `createRpcClient`/`WebSocketLike` types (only file to adjust).
-- [ ] Confirm the host reads `IDX_DATA_DIR`, writes `<dataRoot>/host.json` (0600) with `token`, and refuses tokenless sockets.
-- [ ] Add `"@idx/host": "workspace:*"` to `apps/desktop` `dependencies`; `pnpm install`.
+## Merge fix-ups (A + B already merged into build/C at 8d68df6; done: rpc fallback removed, PRODUCT_NAME/APP_ID from config.ts, @idx/host dependency)
+- [ ] Fold the remaining `packages/protocol/src/config-desktop.ts` constants into `config.ts`; switch `@idx/protocol/config-desktop` imports in `apps/desktop/src/**` to `@idx/protocol/config`.
+- [ ] Wire real drivers in `apps/host/src/main.ts` (today: zero drivers unless `IDX_FAKE_DRIVER=1`; the daemon starts cleanly either way).
 - [ ] Replace the `packages/tokens` stub with D's package; keep `windowBackground`.
-- [ ] Renderer imports `type { IdxBridge } from '@idx/desktop/bridge'`, reads `window.idx.hostUrl` / `hostToken`, reconnects on `window.idx.onHost`, calls `browser.setPanel(projectId, null)` before overlays (⌘K, menus).
-- [ ] Renderer Vite dev server on port 5733 (`RENDERER_DEV_URL_DEFAULT`), `build.outDir = dist`, `base: './'`.
+- [ ] Renderer imports `type { IdxBridge } from '@idx/desktop/bridge'`, reads `window.idx.hostUrl` / `hostToken`, reconnects on `window.idx.onHost`, calls `browser.setPanel(projectId, null)` before overlays (⌘K, menus); its CSP allows `idx-file:` for img/media/object.
+- [ ] Renderer Vite dev server on `RENDERER_DEV_PORT` (5733), `build.outDir = dist`, `base: './'`.
 - [ ] Root `pnpm typecheck && pnpm test && pnpm build` green.
 
 ## Packaging dry run (unsigned)
-- [ ] `cd apps/desktop && CSC_IDENTITY_AUTO_DISCOVERY=false pnpm exec electron-builder --mac zip --arm64 --publish never -c.mac.notarize=false -c.mac.identity=null`
+- [ ] `pnpm --filter @idx/desktop package:dir`; `codesign -dv apps/desktop/release/mac-arm64/IDX.app` shows `Signature=adhoc` (verified on build/C, d673a0e+)
 - [ ] `ls release/mac-arm64/IDX.app/Contents/Resources/renderer/index.html`
 - [ ] `ls release/mac-arm64/IDX.app/Contents/Resources/app.asar.unpacked/node_modules/@idx/host/dist/main.js`
 - [ ] `cat release/mac-arm64/IDX.app/Contents/Resources/app-update.yml` shows `owner: emberyard`, `repo: idx-releases`.
-- [ ] If `@idx/host` or a native module is missing (pnpm symlinks), add `node-linker=hoisted` to a root `.npmrc`, reinstall, repeat.
+- [x] `@idx/host` and `better-sqlite3` land in `app.asar.unpacked/node_modules` with pnpm's default linker (verified on build/C); the packaged app boots the host (`IDX_DATA_DIR=/tmp/x …/IDX.app/Contents/MacOS/IDX` → `restored 1 window(s)`, clean shutdown).
+- [ ] Re-check once renderer/dist exists: `Resources/renderer/index.html` present.
 
 ## Smoke test (packaged app; dev uses `~/Library/Application Support/IDX-dev`)
 - [ ] `open apps/desktop/release/mac-arm64/IDX.app`; `~/Library/Application Support/IDX/host.json` exists with mode 0600 and pid/port/token.
+- [ ] Host never starts (e.g. `IDX_HOST_NODE=/nonexistent`): after 20 s a Retry/Quit dialog shows the last host output; Retry restarts immediately; Quit exits with no windows.
+- [ ] Page-initiated `window.open('file:///etc/passwd')` and a remote page navigating to `file:` are refused; typing `java\tscript:alert(1)` in the address bar does nothing.
 - [ ] `kill -9 <pid>`: within ~1 s host.json shows a new pid and port; `logs/main.log` has `host down (exit code=null signal=SIGKILL); restarting in 500ms`; open windows reconnect (renderer got `onHost`).
 - [ ] `logs/main.log` and `logs/host.log` never contain the token (`grep <token> logs/*` → nothing).
 - [ ] Traffic lights inset at (16,19), no title bar; ⌘⇧N opens a second window.
