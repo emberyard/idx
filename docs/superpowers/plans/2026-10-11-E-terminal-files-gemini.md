@@ -4,7 +4,7 @@
 
 **Goal:** Give IDX host-owned PTY terminals (shell, Claude resume/handoff, Gemini) that survive window close, an xterm 6 TerminalView that always keeps the PTY's size in sync, a project files service with watch events, JSON-backed profiles, and a PTY-backed Gemini `SessionDriver`.
 
-**Architecture:** `packages/salvage/pty` (`@idx/pty`) holds the pure, tested behaviour ported from Yantra (`../desktop/src/main/terminal/manager.ts` + `pty-host.ts`): env, scrollback, Claude launch/session-id capture, node-pty wrapper. The host (`apps/host`, a plain Node 22 daemon, so no Electron SIGCHLD isolation process is needed) owns `TerminalService`, `FilesService`/`FilesWatcher`, `ProfileService`, and wires them to JSON-RPC via one `createSubsystemE()` function. `packages/adapter-gemini` implements a `GeminiDriver` that opens its PTY through `TerminalService` and derives status from output heuristics. The renderer keeps one xterm instance per terminal id in a module registry, moves its root element between containers, and routes every `fit()` through one `fitAndSync()` that tells the host the new size.
+**Architecture:** `packages/salvage/pty` (`@idx/salvage-pty`) holds the pure, tested behaviour ported from Yantra (`../desktop/src/main/terminal/manager.ts` + `pty-host.ts`): env, scrollback, Claude launch/session-id capture, node-pty wrapper. The host (`apps/host`, a plain Node 22 daemon, so no Electron SIGCHLD isolation process is needed) owns `TerminalService`, `FilesService`/`FilesWatcher`, `ProfileService`, and wires them to JSON-RPC via one `createSubsystemE()` function. `packages/adapter-gemini` implements a `GeminiDriver` that opens its PTY through `TerminalService` and derives status from output heuristics. The renderer keeps one xterm instance per terminal id in a module registry, moves its root element between containers, and routes every `fit()` through one `fitAndSync()` that tells the host the new size.
 
 **Tech Stack:** Node 22, TypeScript 7.0.2, ESM, pnpm, Vitest 5.0.3, zod 4, node-pty 1.1.0, chokidar 5.0.0, ignore 7.0.12, @xterm/xterm 6.0.0, @xterm/addon-webgl 0.19.0, @xterm/addon-fit 0.11.0, React 19.
 
@@ -81,7 +81,7 @@ These are the only places this plan touches code owned by other subsystems. If t
 packages/protocol/src/config.ts                 (modify/append) TERMINAL, CLAUDE_SESSION_POLL, FILES, PROFILES, GEMINI
 packages/protocol/src/subsystem-e.ts            zod schemas: terminal.*, files.*, profile.list, events
 packages/protocol/src/subsystem-e.test.ts
-packages/salvage/pty/                           @idx/pty
+packages/salvage/pty/                           @idx/salvage-pty
   package.json tsconfig.json tsconfig.build.json vitest.config.ts scripts/fix-spawn-helper.mjs
   src/index.ts
   src/env.ts (+test)            loadEnvFile, buildPtyEnv, resolveCwd
@@ -89,7 +89,7 @@ packages/salvage/pty/                           @idx/pty
   src/claude.ts (+test)         buildClaudeLaunchCommand, buildExecLine
   src/claude-session.ts (+test) findClaudeSession, watchClaudeSessionId
   src/spawn.ts (+test)          PtyLike, SpawnFn, nodePtySpawn, TerminalHandle types
-  src/testing.ts                FakePty (exported as @idx/pty/testing)
+  src/testing.ts                FakePty (exported as @idx/salvage-pty/testing)
 apps/host/src/terminal/launch-plan.ts (+test)   planLaunch (shell / claude / claude-handoff / command)
 apps/host/src/terminal/terminal-service.ts (+test)
 apps/host/src/terminal/live.test.ts             IDX_LIVE=1 only
@@ -364,7 +364,7 @@ git commit -m "feat(protocol): terminal, files and profile schemas + subsystem E
 
 ---
 
-### Task 2: `@idx/pty` scaffold + env and cwd resolution
+### Task 2: `@idx/salvage-pty` scaffold + env and cwd resolution
 
 **Files:**
 - Create: `packages/salvage/pty/package.json`, `tsconfig.json`, `tsconfig.build.json`, `vitest.config.ts`, `scripts/fix-spawn-helper.mjs`, `src/index.ts`, `src/env.ts`
@@ -379,7 +379,7 @@ git commit -m "feat(protocol): terminal, files and profile schemas + subsystem E
 
 ```json
 {
-  "name": "@idx/pty",
+  "name": "@idx/salvage-pty",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -495,7 +495,7 @@ describe('resolveCwd', () => {
 
 - [ ] **Step 3: Run test to verify it fails**
 
-Run: `pnpm --filter @idx/pty exec vitest run src/env.test.ts`
+Run: `pnpm --filter @idx/salvage-pty exec vitest run src/env.test.ts`
 Expected: FAIL, cannot find module `./env.js`.
 
 - [ ] **Step 4: Write minimal implementation**
@@ -556,7 +556,7 @@ export * from './env.js'
 
 - [ ] **Step 5: Run test to verify it passes**
 
-Run: `pnpm --filter @idx/pty exec vitest run src/env.test.ts`
+Run: `pnpm --filter @idx/salvage-pty exec vitest run src/env.test.ts`
 Expected: PASS (7 tests)
 
 - [ ] **Step 6: Commit**
@@ -564,7 +564,7 @@ Expected: PASS (7 tests)
 ```bash
 pnpm typecheck && pnpm test && pnpm build
 git add packages/salvage/pty pnpm-lock.yaml pnpm-workspace.yaml
-git commit -m "feat(pty): scaffold @idx/pty with env layering and cwd fallback"
+git commit -m "feat(pty): scaffold @idx/salvage-pty with env layering and cwd fallback"
 ```
 
 ---
@@ -620,7 +620,7 @@ describe('ScrollbackBuffer', () => {
 
 - [ ] **Step 2: Run test to verify it fails**
 
-Run: `pnpm --filter @idx/pty exec vitest run src/scrollback.test.ts`
+Run: `pnpm --filter @idx/salvage-pty exec vitest run src/scrollback.test.ts`
 Expected: FAIL, cannot find module `./scrollback.js`.
 
 - [ ] **Step 3: Write minimal implementation**
@@ -661,7 +661,7 @@ Add `export * from './scrollback.js'` to `src/index.ts`.
 
 - [ ] **Step 4: Run test to verify it passes**
 
-Run: `pnpm --filter @idx/pty exec vitest run src/scrollback.test.ts`
+Run: `pnpm --filter @idx/salvage-pty exec vitest run src/scrollback.test.ts`
 Expected: PASS (5 tests)
 
 - [ ] **Step 5: Commit**
@@ -717,7 +717,7 @@ describe('buildExecLine', () => {
 
 - [ ] **Step 2: Run test to verify it fails**
 
-Run: `pnpm --filter @idx/pty exec vitest run src/claude.test.ts`
+Run: `pnpm --filter @idx/salvage-pty exec vitest run src/claude.test.ts`
 Expected: FAIL, cannot find module `./claude.js`.
 
 - [ ] **Step 3: Write minimal implementation**
@@ -760,7 +760,7 @@ Add `export * from './claude.js'` to `src/index.ts`.
 
 - [ ] **Step 4: Run test to verify it passes**
 
-Run: `pnpm --filter @idx/pty exec vitest run src/claude.test.ts`
+Run: `pnpm --filter @idx/salvage-pty exec vitest run src/claude.test.ts`
 Expected: PASS (6 tests)
 
 - [ ] **Step 5: Commit**
@@ -848,7 +848,7 @@ describe('watchClaudeSessionId', () => {
 
 - [ ] **Step 2: Run test to verify it fails**
 
-Run: `pnpm --filter @idx/pty exec vitest run src/claude-session.test.ts`
+Run: `pnpm --filter @idx/salvage-pty exec vitest run src/claude-session.test.ts`
 Expected: FAIL, cannot find module `./claude-session.js`.
 
 - [ ] **Step 3: Write minimal implementation**
@@ -916,7 +916,7 @@ Add `export * from './claude-session.js'` to `src/index.ts`.
 
 - [ ] **Step 4: Run test to verify it passes**
 
-Run: `pnpm --filter @idx/pty exec vitest run src/claude-session.test.ts`
+Run: `pnpm --filter @idx/salvage-pty exec vitest run src/claude-session.test.ts`
 Expected: PASS (6 tests)
 
 - [ ] **Step 5: Commit**
@@ -948,7 +948,7 @@ git commit -m "feat(pty): port Claude session-id capture from Yantra"
   const nodePtySpawn: SpawnFn
   interface TerminalHandle { terminalId: string; write(d: string): void; kill(): void;
     onData(cb: (d: string) => void): () => void; onInput(cb: (d: string) => void): () => void; onExit(cb: (e: PtyExit) => void): () => void }
-  // @idx/pty/testing
+  // @idx/salvage-pty/testing
   class FakePty implements PtyLike { static spawned: FakePty[]; static reset(): void; static spawn: SpawnFn; req: SpawnRequest;
     written: string[]; sizes: Array<[number, number]>; killed: boolean; emitData(d: string): void; emitExit(code: number): void }
   ```
@@ -988,7 +988,7 @@ describe('nodePtySpawn (real PTY)', () => {
 
 - [ ] **Step 2: Run test to verify it fails**
 
-Run: `pnpm --filter @idx/pty exec vitest run src/spawn.test.ts`
+Run: `pnpm --filter @idx/salvage-pty exec vitest run src/spawn.test.ts`
 Expected: FAIL, cannot find module `./spawn.js`.
 
 - [ ] **Step 3: Write minimal implementation**
@@ -1065,7 +1065,7 @@ Add `export * from './spawn.js'` to `src/index.ts`.
 
 - [ ] **Step 4: Run test to verify it passes**
 
-Run: `pnpm --filter @idx/pty exec vitest run src/spawn.test.ts`
+Run: `pnpm --filter @idx/salvage-pty exec vitest run src/spawn.test.ts`
 Expected: PASS (3 tests). If it fails with `posix_spawnp failed`, re-run `node packages/salvage/pty/scripts/fix-spawn-helper.mjs`.
 
 - [ ] **Step 5: Commit**
@@ -1081,7 +1081,7 @@ git commit -m "feat(pty): node-pty 1.1 wrapper with real-PTY size tests and Fake
 ### Task 7: Host launch planning (shell / claude / handoff / command)
 
 **Files:**
-- Modify: `apps/host/package.json` (deps: `pnpm --filter @idx/host add @idx/pty@workspace:* @idx/adapter-gemini@workspace:* chokidar@5.0.0 ignore@7.0.12`). Add `@idx/adapter-gemini` in Task 20 if that package does not exist yet. Ensure `apps/host/vitest.config.ts` has `resolve.conditions` and `ssr.resolve.conditions` set to `['@idx/source']`.
+- Modify: `apps/host/package.json` (deps: `pnpm --filter @idx/host add @idx/salvage-pty@workspace:* @idx/adapter-gemini@workspace:* chokidar@5.0.0 ignore@7.0.12`). Add `@idx/adapter-gemini` in Task 20 if that package does not exist yet. Ensure `apps/host/vitest.config.ts` has `resolve.conditions` and `ssr.resolve.conditions` set to `['@idx/source']`.
 - Create: `apps/host/src/terminal/launch-plan.ts`
 - Test: `apps/host/src/terminal/launch-plan.test.ts`
 
@@ -1135,7 +1135,7 @@ Expected: FAIL, cannot find module `./launch-plan.js`.
 
 ```ts
 // apps/host/src/terminal/launch-plan.ts
-import { buildClaudeLaunchCommand, buildExecLine } from '@idx/pty'
+import { buildClaudeLaunchCommand, buildExecLine } from '@idx/salvage-pty'
 import type { TerminalOpenParams } from '@idx/protocol'
 
 export interface HandoffTarget { providerSessionId: string; cwd: string; profileId?: string | undefined }
@@ -1208,7 +1208,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { FakePty } from '@idx/pty/testing'
+import { FakePty } from '@idx/salvage-pty/testing'
 import type { TerminalDataEvent } from '@idx/protocol'
 import { TerminalService, type TerminalServiceDeps } from './terminal-service.js'
 
@@ -1344,7 +1344,7 @@ import { join } from 'node:path'
 import {
   ScrollbackBuffer, buildPtyEnv, loadEnvFile, resolveCwd, watchClaudeSessionId,
   type PtyExit, type PtyLike, type SessionWatch, type SpawnFn, type TerminalHandle,
-} from '@idx/pty'
+} from '@idx/salvage-pty'
 import { CLAUDE_SESSION_POLL, TERMINAL, type TerminalDataEvent, type TerminalOpenParams, type TerminalOpenResult } from '@idx/protocol'
 import { planLaunch, type HandoffTarget, type LaunchPlan } from './launch-plan.js'
 
@@ -2264,7 +2264,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { FakePty } from '@idx/pty/testing'
+import { FakePty } from '@idx/salvage-pty/testing'
 import { createSubsystemE, type RpcRegistrar, type SubsystemE } from './subsystem-e.js'
 
 class FakeRpc implements RpcRegistrar {
@@ -2323,7 +2323,7 @@ Expected: FAIL, cannot find module `./subsystem-e.js`.
 
 ```ts
 // apps/host/src/rpc/subsystem-e.ts
-import { nodePtySpawn, type SpawnFn } from '@idx/pty'
+import { nodePtySpawn, type SpawnFn } from '@idx/salvage-pty'
 import {
   FilesReadParamsSchema, FilesRevealParamsSchema, FilesTreeParamsSchema, FilesWatchParamsSchema,
   TerminalCloseParamsSchema, TerminalOpenParamsSchema, TerminalResizeParamsSchema, TerminalWriteParamsSchema,
@@ -2446,7 +2446,7 @@ git commit -m "feat(host): register terminal, files and profile RPC methods"
     "test": "vitest run",
     "build": "tsc -p tsconfig.build.json"
   },
-  "dependencies": { "@idx/protocol": "workspace:*", "@idx/pty": "workspace:*" },
+  "dependencies": { "@idx/protocol": "workspace:*", "@idx/salvage-pty": "workspace:*" },
   "devDependencies": { "@types/node": "^22", "typescript": "7.0.2", "vitest": "5.0.3" }
 }
 ```
@@ -2962,7 +2962,7 @@ git commit -m "feat(adapter-gemini): capture agy conversation ids from last_conv
 - Test: `packages/adapter-gemini/src/gemini-driver.test.ts`
 
 **Interfaces:**
-- Consumes: `TerminalHandle` (`@idx/pty`, Task 6); backends (Task 15); `resolveGeminiBackend`, `Which`, `loginShellWhich` (Task 16); `GeminiStatusTracker` (Task 17); `readLastConversations`, `watchAgyConversation` (Task 18); `GEMINI`, `TERMINAL` (Task 1).
+- Consumes: `TerminalHandle` (`@idx/salvage-pty`, Task 6); backends (Task 15); `resolveGeminiBackend`, `Which`, `loginShellWhich` (Task 16); `GeminiStatusTracker` (Task 17); `readLastConversations`, `watchAgyConversation` (Task 18); `GEMINI`, `TERMINAL` (Task 1).
 - Produces:
   ```ts
   interface GeminiTerminalRequest { projectId: string; cwd: string; cols: number; rows: number; profileId?: string | undefined; launch: { type: 'command'; file: string; args: string[] } }
@@ -2982,7 +2982,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import type { PtyExit, TerminalHandle } from '@idx/pty'
+import type { PtyExit, TerminalHandle } from '@idx/salvage-pty'
 import { GeminiDriver, type GeminiDriverEvent, type GeminiTerminalRequest, type TerminalOpener } from './gemini-driver.js'
 import { GEMINI } from '@idx/protocol'
 
@@ -3090,7 +3090,7 @@ import { realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { GEMINI, TERMINAL } from '@idx/protocol'
-import type { TerminalHandle } from '@idx/pty'
+import type { TerminalHandle } from '@idx/salvage-pty'
 import { backendById, decodeProviderId, encodeProviderId, type GeminiBackend, type GeminiBackendId } from './backends.js'
 import { GeminiBackendUnavailableError, loginShellWhich, resolveGeminiBackend, type Which } from './resolve-backend.js'
 import { readLastConversations, watchAgyConversation } from './agy-session.js'
@@ -3265,7 +3265,7 @@ git commit -m "feat(adapter-gemini): PTY-backed GeminiDriver with resume and heu
 ```ts
 // apps/host/src/drivers/gemini.test.ts
 import { describe, expect, it } from 'vitest'
-import { FakePty } from '@idx/pty/testing'
+import { FakePty } from '@idx/salvage-pty/testing'
 import { TerminalService } from '../terminal/terminal-service.js'
 import { createGeminiDriver } from './gemini.js'
 
@@ -4257,7 +4257,7 @@ git commit -m "feat(renderer): TerminalView, open-in-terminal handoff, PTY-resiz
 // apps/host/src/terminal/live.test.ts
 import { tmpdir } from 'node:os'
 import { describe, expect, it, vi } from 'vitest'
-import { nodePtySpawn } from '@idx/pty'
+import { nodePtySpawn } from '@idx/salvage-pty'
 import type { TerminalDataEvent } from '@idx/protocol'
 import { TerminalService } from './terminal-service.js'
 
