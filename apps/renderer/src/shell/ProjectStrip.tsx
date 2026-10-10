@@ -1,9 +1,9 @@
-import { AppWindow, ExternalLink, Plus } from 'lucide-react';
-import { type DragEvent, useRef, useState } from 'react';
+import { AppWindow, ExternalLink, Folder, MessageSquare, Plus } from 'lucide-react';
+import { type DragEvent, Fragment, useMemo, useRef, useState } from 'react';
 import { preload } from '../host/preload';
 import { cn } from '../lib/cn';
 import { useActions, useClient, useIdx } from '../store/context';
-import { isProjectBusy } from '../store/selectors';
+import { isProjectBusy, stripProjectIds } from '../store/selectors';
 import { DropdownMenu, IconButton, type MenuEntry, StatusGlyph } from '../ui';
 import { indexFromPointer, PROJECT_MIME } from './drag';
 
@@ -12,7 +12,9 @@ export function ProjectStrip() {
   const projects = useIdx((s) => s.projects);
   const activeId = useIdx((s) => s.activeProjectId);
   const windowId = useIdx((s) => s.windowId);
-  const busy = useIdx((s) => ids.map((id) => isProjectBusy(s, id)).join(','));
+  const { repos, sandboxes } = useMemo(() => stripProjectIds(ids, projects), [ids, projects]);
+  const ordered = useMemo(() => [...repos, ...sandboxes], [repos, sandboxes]);
+  const busy = useIdx((s) => ordered.map((id) => isProjectBusy(s, id)).join(','));
   const actions = useActions();
   const client = useClient();
   const tabs = useRef<Record<string, HTMLElement | null>>({});
@@ -26,8 +28,11 @@ export function ProjectStrip() {
   const onDrop = (e: DragEvent) => {
     if (!e.dataTransfer.types.includes(PROJECT_MIME)) return;
     e.preventDefault();
-    const rects = ids.map((pid) => tabs.current[pid]?.getBoundingClientRect() ?? { left: 0, width: 0 });
-    preload().drag.drop(indexFromPointer(e.clientX, rects));
+    // The pointer lands between visible tabs; main wants an index into the window's own project list.
+    const rects = ordered.map((pid) => tabs.current[pid]?.getBoundingClientRect() ?? { left: 0, width: 0 });
+    const at = indexFromPointer(e.clientX, rects);
+    const target = ordered[at];
+    preload().drag.drop(target === undefined ? ids.length : ids.indexOf(target));
   };
 
   const openMenu = async (projectId: string, el: HTMLElement) => {
@@ -59,13 +64,18 @@ export function ProjectStrip() {
         }}
         onDrop={onDrop}
       >
-        {ids.map((id, i) => {
+        {ordered.map((id, i) => {
           const p = projects[id];
           if (!p) return null;
           const b = busyList[i];
+          const sandbox = p.kind === 'sandbox';
+          const Icon = sandbox ? MessageSquare : Folder;
           return (
+            <Fragment key={id}>
+            {sandbox && i === repos.length && repos.length > 0 ? (
+              <div role="separator" aria-orientation="vertical" aria-label="Chats" className="mx-1 h-icon w-hairline shrink-0 bg-border" />
+            ) : null}
             <button
-              key={id}
               ref={(el) => { tabs.current[id] = el; }}
               type="button"
               role="tab"
@@ -84,10 +94,12 @@ export function ProjectStrip() {
                 id === activeId ? 'bg-hover text-foreground' : 'text-muted-foreground hover:bg-hover hover:text-foreground',
               )}
             >
+              <Icon aria-hidden data-kind={p.kind} className="size-icon-sm shrink-0 text-muted-foreground" />
               <span className="truncate">{p.name}</span>
               {b === 'needs_you' ? <StatusGlyph kind="approval" label="Needs you" /> : null}
               {b === 'working' ? <StatusGlyph kind="working" label="Working" /> : null}
             </button>
+            </Fragment>
           );
         })}
       </div>

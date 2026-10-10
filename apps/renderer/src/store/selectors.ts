@@ -1,4 +1,4 @@
-import type { Session } from '../host/rpc';
+import type { Project, Session } from '../host/rpc';
 import type { AttentionItem } from '../host/rpc';
 import type { IdxState } from './store';
 
@@ -39,3 +39,19 @@ export function isProjectBusy(s: IdxState, projectId: string): 'needs_you' | 'wo
   if (s.attention.some((a) => a.projectId === projectId && URGENT.has(a.kind))) return 'needs_you';
   return Object.values(s.sessions).some((x) => x.projectId === projectId && x.status === 'working') ? 'working' : null;
 }
+
+/**
+ * The window's strip in display order: real projects first, then sandboxes (quick chats), each keeping
+ * the window's order. Unknown and archived projects are hidden. ⌘1–9 follow this order too.
+ */
+export function stripProjectIds(windowProjectIds: readonly string[], projects: Record<string, Project>): { repos: string[]; sandboxes: string[] } {
+  const visible = windowProjectIds.filter((id) => projects[id] && !projects[id].archived);
+  return {
+    repos: visible.filter((id) => projects[id]?.kind !== 'sandbox'),
+    sandboxes: visible.filter((id) => projects[id]?.kind === 'sandbox'),
+  };
+}
+export const stripOrder = (s: Pick<IdxState, 'windowProjectIds' | 'projects'>): string[] => {
+  const { repos, sandboxes } = stripProjectIds(s.windowProjectIds, s.projects);
+  return [...repos, ...sandboxes];
+};

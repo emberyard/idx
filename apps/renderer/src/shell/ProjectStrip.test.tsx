@@ -1,5 +1,5 @@
 import { getPreloadMock as pm } from '../test/preloadMock';
-import { fireEvent, screen } from '@testing-library/react';
+import { createEvent, fireEvent, screen } from '@testing-library/react';
 import { expect, it } from 'vitest';
 import { makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
@@ -40,4 +40,49 @@ it('drop on the strip reports the insertion index to main', () => {
   fireEvent.drop(strip, { dataTransfer: dt, clientX: 5 });
   // jsdom tabs have zero width, so the pointer lands after the last tab.
   expect(pm().drag.drop).toHaveBeenCalledWith(2);
+});
+
+const mixed = {
+  windowProjectIds: ['s1', 'r1', 's2', 'r2', 'gone'],
+  activeProjectId: 'r1',
+  projects: {
+    s1: makeProject({ id: 's1', name: 'chat-one' }),
+    r1: makeProject({ id: 'r1', name: 'idx', kind: 'repo' as const }),
+    s2: makeProject({ id: 's2', name: 'Fix login bug' }),
+    r2: makeProject({ id: 'r2', name: 'site', kind: 'repo' as const }),
+    gone: makeProject({ id: 'gone', name: 'old chat', archived: true }),
+  },
+};
+it('lists real projects first, then a divider, then sandboxes with a chat icon; archived ones are hidden', () => {
+  renderWithIdx(<ProjectStrip />, { state: mixed });
+  const strip = screen.getByRole('tablist', { name: 'Projects' });
+  const order = [...strip.children].map((el) => (el.getAttribute('role') === 'separator' ? '|' : el.textContent));
+  expect(order).toEqual(['idx', 'site', '|', 'chat-one', 'Fix login bug']);
+  expect(screen.queryByRole('tab', { name: /old chat/ })).toBeNull();
+  const kinds = screen.getAllByRole('tab').map((t) => t.querySelector('svg')?.getAttribute('data-kind'));
+  expect(kinds).toEqual(['repo', 'repo', 'sandbox', 'sandbox']);
+});
+it('no divider when the window holds only one kind', () => {
+  renderWithIdx(<ProjectStrip />, { state });
+  expect(screen.queryByRole('separator')).toBeNull();
+});
+it('a drop maps the visual slot back to the window list index', () => {
+  renderWithIdx(<ProjectStrip />, { state: mixed });
+  const tabs = screen.getAllByRole('tab');
+  // Visual order idx, site, chat-one, Fix login bug; give each a 100-wide rect.
+  tabs.forEach((t, i) => { t.getBoundingClientRect = () => ({ left: i * 100, width: 100 }) as DOMRect; });
+  const strip = screen.getByRole('tablist', { name: 'Projects' });
+  const dt = { getData: () => 'p9', types: ['application/x-idx-project'], dropEffect: '' };
+  // jsdom's DragEvent drops clientX from the init dict, so set it on the event itself.
+  const dropAt = (x: number) => {
+    const ev = createEvent.drop(strip, { dataTransfer: dt });
+    Object.defineProperty(ev, 'clientX', { value: x });
+    fireEvent(strip, ev);
+  };
+  dropAt(210); // before chat-one (window index 0)
+  expect(pm().drag.drop).toHaveBeenLastCalledWith(0);
+  dropAt(120); // before site (window index 3)
+  expect(pm().drag.drop).toHaveBeenLastCalledWith(3);
+  dropAt(999); // after the last tab
+  expect(pm().drag.drop).toHaveBeenLastCalledWith(5);
 });

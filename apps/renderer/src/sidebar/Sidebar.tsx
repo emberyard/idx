@@ -1,11 +1,11 @@
 import { RENDERER } from '#config';
-import { MessageSquareDashed, Settings, SquarePen } from 'lucide-react';
+import { FolderInput, MessageSquareDashed, Settings, SquarePen } from 'lucide-react';
 import { type ReactNode, useMemo } from 'react';
 import { useNow } from '../lib/useNow';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadSessions } from '../store/hydrate';
 import { groupSessions, projectSessions } from '../store/selectors';
-import { AsyncBoundary, EmptyState, IconButton, SkeletonList, Tooltip } from '../ui';
+import { AsyncBoundary, Badge, EmptyState, IconButton, SkeletonList, Tooltip } from '../ui';
 import { SessionGroup } from './SessionGroup';
 
 export function Sidebar({ rail }: { rail?: ReactNode }) {
@@ -28,6 +28,16 @@ export function Sidebar({ rail }: { rail?: ReactNode }) {
     <nav aria-label="Sessions" className="surface-grain flex h-full w-full flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground">
       <div className="flex h-control items-center gap-2 px-3 pt-2">
         <span className="min-w-0 flex-1 truncate text-sm font-medium">{project?.name ?? 'No project'}</span>
+        {project?.kind === 'sandbox' ? (
+          <>
+            <Badge>Sandbox</Badge>
+            <Tooltip label="Promote to folder…">
+              <IconButton label="Promote to folder…" size="sm" variant="ghost-muted" onClick={() => void actions.promoteProject(project.id)}>
+                <FolderInput />
+              </IconButton>
+            </Tooltip>
+          </>
+        ) : null}
         <Tooltip label="New session" keys="mod+t">
           <IconButton label="New session" size="sm" variant="ghost-muted" disabled={!projectId} onClick={() => void actions.newSession()}>
             <SquarePen />

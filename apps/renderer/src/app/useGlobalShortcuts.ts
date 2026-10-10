@@ -1,5 +1,6 @@
 import { useShortcuts } from '../keys/shortcuts';
 import { useActions, useIdxStore } from '../store/context';
+import { stripOrder } from '../store/selectors';
 
 export function useGlobalShortcuts() {
   const actions = useActions();
@@ -14,7 +15,7 @@ export function useGlobalShortcuts() {
     'panel.toggle': () => actions.togglePanel(),
     'sidebar.toggle': () => actions.toggleSidebar(),
     'project.switch': (i) => {
-      const id = store.getState().windowProjectIds[i ?? 0];
+      const id = stripOrder(store.getState())[i ?? 0];
       if (id) void actions.openProject(id);
     },
   });
