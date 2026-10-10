@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import Database from 'better-sqlite3';
 import { describe, expect, it } from 'vitest';
 import { EAGER_RESUME_COUNT } from '@idx/protocol/config';
 import { migrate, migrations, openDatabase } from '../src/db/database.js';
@@ -25,6 +26,35 @@ describe('database', () => {
     expect(migrate(db)).toBe(migrations.length);
     db.pragma(`user_version = ${migrations.length + 1}`);
     expect(() => migrate(db)).toThrow(/newer than this build/);
+    db.close();
+  });
+
+  it('v4 widens permission_mode to every IDX mode and keeps v3 rows, children and indexes', () => {
+    const db = new Database(':memory:');
+    db.pragma('foreign_keys = ON');
+    for (let v = 0; v < 3; v++) db.exec(migrations[v]!);
+    db.pragma('user_version = 3');
+    db.exec(`INSERT INTO projects (id, name, path, kind, created_at, last_opened_at) VALUES ('p1', 'n', '/x', 'repo', 1, 1);
+      INSERT INTO sessions (id, project_id, profile_id, kind, title, status, permission_mode, created_at, updated_at, last_event_at)
+        VALUES ('s1', 'p1', 'personal', 'claude', 't', 'idle', 'auto', 1, 1, 1);
+      INSERT INTO messages (id, session_id, role, parts, ts) VALUES ('m1', 's1', 'user', '[]', 1);
+      INSERT INTO attention (session_id, project_id, kind, since) VALUES ('s1', 'p1', 'done', 1);`);
+    expect(() => db.prepare("UPDATE sessions SET permission_mode = 'bypass' WHERE id = 's1'").run()).toThrow(/CHECK/);
+    expect(migrate(db)).toBe(migrations.length);
+    expect(db.prepare("SELECT permission_mode FROM sessions WHERE id = 's1'").get()).toEqual({ permission_mode: 'auto' });
+    expect(db.prepare('SELECT COUNT(*) AS n FROM messages').get()).toEqual({ n: 1 });
+    expect(db.prepare('SELECT COUNT(*) AS n FROM attention').get()).toEqual({ n: 1 });
+    for (const mode of ['ask', 'accept-edits', 'plan', 'auto', 'dont-ask', 'bypass']) {
+      db.prepare('UPDATE sessions SET permission_mode = ? WHERE id = ?').run(mode, 's1');
+    }
+    expect(() => db.prepare("UPDATE sessions SET permission_mode = 'yolo' WHERE id = 's1'").run()).toThrow(/CHECK/);
+    const indexes = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'sessions' AND name NOT LIKE 'sqlite_%' ORDER BY name").all() as Array<{ name: string }>).map((r) => r.name);
+    expect(indexes).toEqual(['sessions_project', 'sessions_recent']);
+    // Foreign keys are back on and still enforced against the rebuilt table.
+    expect(db.pragma('foreign_keys', { simple: true })).toBe(1);
+    expect(() => db.prepare("INSERT INTO messages (id, session_id, role, parts, ts) VALUES ('m2', 'nope', 'user', '[]', 1)").run()).toThrow(/FOREIGN KEY/);
+    db.prepare("DELETE FROM sessions WHERE id = 's1'").run();
+    expect(db.prepare('SELECT COUNT(*) AS n FROM messages').get()).toEqual({ n: 0 });
     db.close();
   });
 

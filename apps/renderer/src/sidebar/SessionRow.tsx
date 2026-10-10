@@ -1,3 +1,4 @@
+import { DEFAULT_PERMISSION_MODE, permissionModeInfo } from '#config';
 import type { Session } from '../host/rpc';
 import { Pin } from 'lucide-react';
 import { cn } from '../lib/cn';
@@ -9,6 +10,7 @@ import { useIdx } from '../store/context';
 
 export function SessionRow({ session, active, slim = false, now, onSelect }: { session: Session; active: boolean; slim?: boolean; now: number; onSelect: () => void }) {
   const g = glyphFor(session.status);
+  const mode = permissionModeInfo(session.permissionMode ?? DEFAULT_PERMISSION_MODE);
   const models = useIdx((s) => s.models);
   const finished = session.status === 'done';
   const modelName = modelLabel(session.model, models);
@@ -37,7 +39,11 @@ export function SessionRow({ session, active, slim = false, now, onSelect }: { s
         <span className="truncate">{session.title}</span>
         {finished ? <span className="shrink-0 text-xs font-normal text-sidebar-muted-foreground/70">finished</span> : null}
       </span>
-      {slim ? null : <span className="truncate text-xs text-sidebar-muted-foreground/80">{session.permissionMode ?? 'ask'} · {session.kind}</span>}
+      {slim ? null : (
+        <span className="truncate text-xs text-sidebar-muted-foreground/80">
+          <span className={cn(mode.dangerous && 'text-error-foreground')}>{mode.word}</span> · {session.kind}
+        </span>
+      )}
     </button>
   );
 }

@@ -72,4 +72,16 @@ describe('session commands', () => {
     expect((await env.sessions.setMode(s.id, 'plan')).permissionMode).toBe('plan');
     expect(env.lastDriver().calls.map((c) => c.method)).toEqual(['start', 'interrupt', 'setModel', 'setMode']);
   });
+
+  it('every new mode reaches the live driver, persists on the row and survives a store reload', async () => {
+    env = makeSessionEnv();
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude', permissionMode: 'accept-edits' });
+    expect(env.lastDriver().started?.mode).toBe('accept-edits');
+    for (const mode of ['bypass', 'dont-ask', 'auto', 'ask'] as const) {
+      expect((await env.sessions.setMode(s.id, mode)).permissionMode).toBe(mode);
+    }
+    expect(env.lastDriver().calls.filter((c) => c.method === 'setMode').map((c) => c.args[0])).toEqual(['bypass', 'dont-ask', 'auto', 'ask']);
+    await env.sessions.setMode(s.id, 'bypass');
+    expect(env.deps.db.prepare('SELECT permission_mode AS m FROM sessions WHERE id = ?').get(s.id)).toEqual({ m: 'bypass' });
+  });
 });

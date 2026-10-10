@@ -11,6 +11,7 @@ import { useShortcuts } from '../keys/shortcuts';
 import { toast } from '../ui';
 import { attachmentFromPath, useAttachments } from './attachments';
 import { AttachmentStrip } from './AttachmentStrip';
+import { useComposerResize } from './ComposerResize';
 import { COMPOSER_MENU_ID, ComposerMenu } from './ComposerMenu';
 import { ModelPicker, ModePicker, ProfilePicker } from './Pickers';
 import { applyCompletion, detectTrigger, terminalCommand, type Trigger } from './trigger';
@@ -42,6 +43,7 @@ export function Composer() {
   const clearAttachments = att.clear;
   const fileInput = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
+  const sizing = useComposerResize();
   useShortcuts({
     'composer.pasteScreenshot': () => {
       void preload().pasteLastScreenshot().then((path) => {
@@ -123,6 +125,7 @@ export function Composer() {
           dragging && 'ring-2 ring-ring/40',
         )}
       >
+        {sizing.edge}
         {trigger && projectId ? (
           <ComposerMenu trigger={trigger} projectId={projectId} sessionId={sessionId} activeId={activeOpt}
             onActiveChange={setActiveOpt} onOptions={onOptions} onSelect={complete} />
@@ -153,7 +156,8 @@ export function Composer() {
           aria-autocomplete="list"
           onKeyDown={onKeyDown}
           placeholder={pending ? 'Answer the request above to continue' : composerPlaceholder(emptySandbox)}
-          className="field-sizing-content max-h-composer-max min-h-composer-min w-full resize-none bg-transparent px-4 pt-3 text-prompt text-foreground outline-none placeholder:text-subtle-foreground disabled:opacity-(--idx-effect-disabled-opacity)"
+          style={sizing.style}
+          className="field-sizing-content min-h-composer-min w-full resize-none bg-transparent px-4 pt-3 text-prompt text-foreground outline-none placeholder:text-subtle-foreground disabled:opacity-(--idx-effect-disabled-opacity)"
         />
         <div className="flex items-center gap-1 px-2.5 pb-2.5">
           <div className="flex min-w-0 items-center gap-1"><ModelPicker /><ModePicker /><ProfilePicker /></div>

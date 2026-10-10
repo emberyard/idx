@@ -384,7 +384,7 @@ exports[`toCss > is stable 1`] = `
   --idx-size-topbar: 52px;
   --idx-size-traffic-inset: 80px;
   --idx-size-sidebar: 256px;
-  --idx-size-sidebar-min: 208px;
+  --idx-size-sidebar-min: 200px;
   --idx-size-session-card: 78px;
   --idx-size-row-slim: 36px;
   --idx-size-control: 32px;
@@ -404,7 +404,7 @@ exports[`toCss > is stable 1`] = `
   --idx-size-gutter: 20px;
   --idx-size-prose-gap: 0.65rem;
   --idx-size-panel: 540px;
-  --idx-size-panel-min: 380px;
+  --idx-size-panel-min: 320px;
   --idx-size-file-tree: 240px;
   --idx-size-palette: 560px;
   --idx-size-dialog: 480px;
@@ -416,6 +416,7 @@ exports[`toCss > is stable 1`] = `
   --idx-size-attachment: 44px;
   --idx-size-empty-tile: 36px;
   --idx-size-palette-top: 64px;
+  --idx-size-resize-handle: 6px;
   --idx-motion-fast: 150ms;
   --idx-motion-base: 200ms;
   --idx-motion-stream-fade: 600ms;
@@ -571,6 +572,7 @@ exports[`toCss > is stable 1`] = `
   --spacing-attachment: var(--idx-size-attachment);
   --spacing-empty-tile: var(--idx-size-empty-tile);
   --spacing-palette-top: var(--idx-size-palette-top);
+  --spacing-resize-handle: var(--idx-size-resize-handle);
   --container-chat: var(--idx-size-chat);
   --container-chat-wide: var(--idx-size-chat-wide);
   --shadow-xs: var(--idx-shadow-xs);

@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
+import { LAYOUT } from '#config';
+import { DEFAULT_SIZES } from '../shell/layout';
 import { createHostClient, layoutFromWire, layoutToWire } from './client';
 import type { RawRpcClient, WebSocketLike } from './client';
 
@@ -53,7 +55,7 @@ describe('createHostClient', () => {
     const { client } = setup();
     expect(await client.call('files.read', { root: '/w/p', path: 'a.png' })).toEqual({ kind: 'binary', mime: 'image/png', size: 1 });
     const [w] = await client.call('window.list', {});
-    expect(w?.layout).toEqual({ sidebarOpen: true, rightPanel: { open: true, tab: 'diff' } });
+    expect(w?.layout).toEqual({ sidebarOpen: true, rightPanel: { open: true, tab: 'diff' }, sizes: { ...DEFAULT_SIZES, sidebar: 300 } });
   });
 
   it('flattens session.event payloads', () => {
@@ -123,7 +125,13 @@ it('speaks the files wire shapes (root/dir/depth, entries, text/too_large)', asy
   expect(await client.call('files.read', { root: '/w/p', path: 'big.log' })).toEqual({ kind: 'too_large', size: 9_000_000 });
 });
 
-it('round-trips the layout', () => {
-  const l = { sidebarOpen: false, rightPanel: { open: false, tab: 'terminal' as const } };
+it('round-trips the layout, sizes included', () => {
+  const l = { sidebarOpen: false, rightPanel: { open: false, tab: 'terminal' as const }, sizes: { sidebar: 300, panel: 700, composer: 200 } };
+  expect(layoutToWire(l)).toEqual({ sidebarCollapsed: true, rightPanel: null, rightPanelTab: 'terminal', sidebarWidth: 300, rightPanelWidth: 700, composerMaxHeight: 200 });
   expect(layoutFromWire(layoutToWire(l))).toEqual(l);
+});
+it('a layout saved before sizes existed restores the defaults; junk sizes are clamped', () => {
+  expect(layoutFromWire({ sidebarCollapsed: false }).sizes).toEqual(DEFAULT_SIZES);
+  expect(layoutFromWire({ sidebarWidth: 5000, rightPanelWidth: 10, composerMaxHeight: -3 }).sizes)
+    .toEqual({ sidebar: LAYOUT.sidebar.max, panel: LAYOUT.rightPanel.min, composer: DEFAULT_SIZES.composer });
 });
