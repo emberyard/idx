@@ -16,3 +16,7 @@ Plan: `2026-10-11-A-protocol-host.md`. Every place the build differs from the pl
 - `Permission` gains optional contract detail: `toolUseId, title, description, displayName, blockedPath, decisionReason, allowAlways, defaultToNo, isQuestion` (the renderer needs these for the card and for question-style prompts).
 - `FileChange` type exported.
 - Test adds a type-level check that contract `Part`/`DriverMessage`/`DriverPermission` fit the zod entities.
+
+## Task 3: RPC/event contract
+- `SessionEvent` gains `{ type: 'delta', messageId, kind: 'text'|'thinking', text }` so the contract's `delta` stream reaches the renderer.
+- `SessionEvent` `status` gains optional `attention` (straight from the contract's `StatusEvent.attention`).
