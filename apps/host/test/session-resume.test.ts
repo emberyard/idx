@@ -156,6 +156,26 @@ describe('eager resume', () => {
     expect(peak).toBe(PERF.eagerResumeConcurrency);
   });
 
+  it('settles sessions left "working" by a previous host (no driver runs them), so no turn shows as live', async () => {
+    env = makeSessionEnv();
+    const a = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    const b = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    env.lastDriver().setStatus({ status: 'working' });
+    env.deps.db.prepare("UPDATE sessions SET status = 'working' WHERE id = ?").run(a.id);
+    await env.sessions.stopAll();
+    expect(env.sessions.settleOrphans()).toEqual([a.id, b.id].sort());
+    expect(env.sessions.get(a.id).status).toBe('idle');
+    expect(env.sessions.get(b.id).status).toBe('idle');
+  });
+
+  it('settleOrphans leaves a session whose driver is running alone', async () => {
+    env = makeSessionEnv();
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    env.lastDriver().setStatus({ status: 'working' });
+    expect(env.sessions.settleOrphans()).toEqual([]);
+    expect(env.sessions.get(s.id).status).toBe('working');
+  });
+
   it('stops live sessions of one project only', async () => {
     env = makeSessionEnv();
     const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });

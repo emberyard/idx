@@ -341,6 +341,17 @@ export class SessionService {
     return out;
   }
 
+  /**
+   * A session stored as `working` with no live driver was cut off by a previous host exit; nothing is
+   * running it, so it would pulse "Working…" forever. Settles those to idle (host start). Returns their ids.
+   */
+  settleOrphans(): string[] {
+    const ids = this.store.listSessions({ includeArchived: true })
+      .filter((s) => s.status === 'working' && !this.live.has(s.id)).map((s) => s.id).sort();
+    for (const id of ids) this.setStatus(id, 'idle');
+    return ids;
+  }
+
   async stopProject(projectId: string): Promise<void> {
     const ids = [...this.live.keys()].filter((id) => this.store.getSession(id)?.projectId === projectId);
     await Promise.all(ids.map((id) => this.stop(id)));
