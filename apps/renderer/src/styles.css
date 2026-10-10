@@ -101,6 +101,12 @@
   animation: idx-rail-in var(--idx-motion-base) var(--ease-drawer);
 }
 @keyframes idx-rail-in { from { opacity: 0; transform: translateY(-25%); } }
+/* The composer docking from the centre of an empty chat to the bottom: the space below it collapses. */
+@utility transition-dock {
+  transition-property: flex-grow;
+  transition-duration: var(--idx-motion-base);
+  transition-timing-function: var(--ease-drawer);
+}
 @utility code-html {
   & pre { background: transparent !important; }
   &[data-line-numbers] code { counter-reset: line; }
