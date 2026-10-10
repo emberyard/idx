@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import {
   Attention, Bounds, FileDiff, FileEntry, ModelInfo, SlashCommand, Id, Message, PanelLayout, Permission, PermissionDecision, PermissionMode,
-  Profile, Project, Session, SessionKind, Timestamp, UserInput, AppWindow,
+  Profile, Project, Session, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow,
 } from './entities.js';
 
 export interface MethodSpec {
@@ -12,8 +12,43 @@ export interface MethodSpec {
 const Empty = z.object({});
 const ById = z.object({ id: Id });
 export const Ok = z.object({ ok: z.literal(true) });
-const Cols = z.number().int().positive();
-const Rows = z.number().int().positive();
+const Cols = z.number().int().min(1).max(2000);
+const Rows = z.number().int().min(1).max(1000);
+
+export const TerminalOpenParams = z.object({
+  /** Reopening a live id reattaches (replay) instead of spawning: PTYs outlive windows. */
+  terminalId: Id.optional(),
+  projectId: Id,
+  cwd: Id,
+  cols: Cols,
+  rows: Rows,
+  profileId: Id.optional(),
+  launch: TerminalLaunch.optional(),
+});
+export const TerminalOpenResult = z.object({
+  terminalId: Id,
+  /** Raw scrollback (ANSI kept) for a reattach; `replayEnd` is its absolute stream offset. */
+  replay: z.string(),
+  replayEnd: z.number().int().nonnegative(),
+  /** The PTY's size as the host knows it. */
+  cols: Cols,
+  rows: Rows,
+  reattached: z.boolean(),
+});
+export const FilesTreeParams = z.object({
+  root: Id, dir: z.string().default(''), depth: z.number().int().min(1).max(8).default(1),
+});
+export const FilesTreeResult = z.object({ root: z.string(), dir: z.string(), entries: z.array(FileEntry), truncated: z.boolean() });
+export const FilesReadParams = z.object({ root: Id, path: Id, as: z.enum(['text', 'base64']).default('text') });
+export const FilesReadResult = z.object({
+  path: z.string(),
+  size: z.number().int().nonnegative(),
+  kind: z.enum(['text', 'binary', 'too_large']),
+  encoding: z.enum(['utf8', 'base64']).optional(),
+  content: z.string().optional(),
+});
+export const FilesWatchParams = z.object({ root: Id, on: z.boolean() });
+export const FilesRevealParams = z.object({ path: Id, app: z.enum(['finder', 'cursor']) });
 
 export const methods = {
   'host.ping': { params: Empty, result: z.object({ pong: z.literal(true), ts: Timestamp }) },
@@ -72,32 +107,17 @@ export const methods = {
   },
   'session.diff': { params: z.object({ sessionId: Id, messageId: Id }), result: z.array(FileDiff) },
 
-  'terminal.open': {
-    params: z.object({
-      projectId: Id,
-      sessionId: Id.optional(),
-      command: z.string().min(1).optional(),
-      args: z.array(z.string()).optional(),
-      cols: Cols,
-      rows: Rows,
-    }),
-    result: z.object({ terminalId: Id }),
-  },
+  'terminal.open': { params: TerminalOpenParams, result: TerminalOpenResult },
   'terminal.write': { params: z.object({ terminalId: Id, data: z.string() }), result: Ok },
   'terminal.resize': { params: z.object({ terminalId: Id, cols: Cols, rows: Rows }), result: Ok },
   'terminal.close': { params: z.object({ terminalId: Id }), result: Ok },
 
-  'files.tree': { params: z.object({ projectId: Id, dir: z.string().optional() }), result: z.array(FileEntry) },
-  'files.read': {
-    params: z.object({ projectId: Id, path: z.string().min(1) }),
-    result: z.object({
-      path: z.string(),
-      encoding: z.enum(['utf8', 'base64']),
-      content: z.string(),
-      size: z.number().int().nonnegative(),
-    }),
-  },
-  'files.watch': { params: z.object({ projectId: Id, watch: z.boolean() }), result: Ok },
+  'files.tree': { params: FilesTreeParams, result: FilesTreeResult },
+  'files.read': { params: FilesReadParams, result: FilesReadResult },
+  /** Refcounted per root; `watching` is whether the root is still watched after this call. */
+  'files.watch': { params: FilesWatchParams, result: z.object({ watching: z.boolean() }) },
+  /** IDX addition: Open in Finder / Cursor (spec §9). */
+  'files.reveal': { params: FilesRevealParams, result: Ok },
 
   'attention.list': { params: Empty, result: z.array(Attention) },
   'attention.dismiss': { params: z.object({ sessionId: Id }), result: Ok },
@@ -133,3 +153,12 @@ export type MethodParams<M extends MethodName> = z.input<(typeof methods)[M]['pa
 /** What handlers receive (defaults applied). */
 export type MethodParamsParsed<M extends MethodName> = z.output<(typeof methods)[M]['params']>;
 export type MethodResult<M extends MethodName> = z.output<(typeof methods)[M]['result']>;
+
+export type TerminalOpenParams = z.output<typeof TerminalOpenParams>;
+export type TerminalOpenParamsInput = z.input<typeof TerminalOpenParams>;
+export type TerminalOpenResult = z.output<typeof TerminalOpenResult>;
+export type FilesTreeParams = z.output<typeof FilesTreeParams>;
+export type FilesTreeResult = z.output<typeof FilesTreeResult>;
+export type FilesReadParams = z.output<typeof FilesReadParams>;
+export type FilesReadResult = z.output<typeof FilesReadResult>;
+export type FilesRevealParams = z.output<typeof FilesRevealParams>;

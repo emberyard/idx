@@ -2,7 +2,7 @@ import { RENDERER } from '#config';
 import { File, Folder, SquareSlash } from 'lucide-react';
 import { useEffect, useMemo } from 'react';
 import { useAsync } from '../lib/useAsync';
-import { useClient } from '../store/context';
+import { useClient, useIdx } from '../store/context';
 import { Listbox, type ListboxOption, SkeletonList } from '../ui';
 import { flattenEntries, rankStrings, type Trigger } from './trigger';
 
@@ -20,11 +20,12 @@ export interface ComposerMenuProps {
 
 export function ComposerMenu({ trigger, projectId, sessionId, activeId, onActiveChange, onOptions, onSelect }: ComposerMenuProps) {
   const client = useClient();
+  const root = useIdx((s) => s.projects[projectId]?.path ?? '');
   // The host lists one directory level; the query's directory part picks the level ("src/co" → src/).
   const dir = trigger.kind === '@' && trigger.query.includes('/') ? trigger.query.slice(0, trigger.query.lastIndexOf('/')) : '';
   const files = useAsync(
-    () => client.call('files.tree', { projectId, ...(dir ? { dir } : {}) }).then(flattenEntries),
-    [projectId, dir],
+    () => (root ? client.call('files.tree', { root, ...(dir ? { dir } : {}) }).then(flattenEntries) : Promise.resolve([])),
+    [root, dir],
   );
   const commands = useAsync(() => client.call('session.commands', { projectId, ...(sessionId ? { sessionId } : {}) }), [projectId, sessionId]);
   const source = trigger.kind === '@' ? files : commands;

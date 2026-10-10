@@ -1,0 +1,51 @@
+import { describe, expect, it } from 'vitest'
+import { agyBackend, backendById, decodeProviderId, encodeProviderId, geminiCliBackend } from './backends.js'
+import { stripAnsi } from './strip-ansi.js'
+
+const U = '81ac8133-50a6-46ee-8cb7-9ee120db94ad'
+
+describe('gemini CLI backend (verified against gemini 0.62.0 --help)', () => {
+  it('starts with a pre-assigned --session-id', () => {
+    expect(geminiCliBackend.launch({ newId: () => U })).toEqual({ file: 'gemini', args: ['--session-id', U], providerSessionId: U })
+  })
+  it('resumes by full UUID', () => {
+    expect(geminiCliBackend.launch({ resumeId: U, newId: () => 'x' })).toEqual({ file: 'gemini', args: ['--resume', U], providerSessionId: U })
+  })
+  it('maps IDX mode to --approval-mode and passes a user-chosen model through', () => {
+    expect(geminiCliBackend.launch({ newId: () => U, mode: 'plan', model: 'm-alias' }).args)
+      .toEqual(['--session-id', U, '--approval-mode', 'plan', '--model', 'm-alias'])
+    expect(geminiCliBackend.launch({ newId: () => U, mode: 'auto' }).args).toEqual(['--session-id', U, '--approval-mode', 'auto_edit'])
+    expect(geminiCliBackend.launch({ newId: () => U, mode: 'ask' }).args).toEqual(['--session-id', U])
+  })
+})
+
+describe('agy backend (antigravity.google/docs/cli/commands/resume, agy 1.3.3 --help)', () => {
+  it('starts bare and needs id capture', () => {
+    expect(agyBackend.launch({ newId: () => U })).toEqual({ file: 'agy', args: [], providerSessionId: undefined })
+    expect(agyBackend.needsIdCapture).toBe(true)
+  })
+  it('resumes with --conversation <id>', () => {
+    expect(agyBackend.launch({ resumeId: U, newId: () => 'x' }).args).toEqual(['--conversation', U])
+  })
+  it('maps IDX mode to --mode', () => {
+    expect(agyBackend.launch({ newId: () => U, mode: 'plan' }).args).toEqual(['--mode', 'plan'])
+    expect(agyBackend.launch({ newId: () => U, mode: 'auto' }).args).toEqual(['--mode', 'accept-edits'])
+  })
+  it('rejects non-UUID resume ids', () => {
+    expect(() => agyBackend.launch({ resumeId: '1; rm', newId: () => 'x' })).toThrow()
+  })
+})
+
+describe('provider id codec', () => {
+  it('round-trips and pins the backend', () => {
+    expect(decodeProviderId(encodeProviderId('agy', U))).toEqual({ backend: 'agy', id: U })
+    expect(backendById('gemini')).toBe(geminiCliBackend)
+    expect(() => decodeProviderId(U)).toThrow()
+  })
+})
+
+describe('stripAnsi', () => {
+  it('removes CSI, OSC and simple escapes', () => {
+    expect(stripAnsi('\x1b[1;32mok\x1b[0m \x1b]0;title\x07done\x1b=')).toBe('ok done')
+  })
+})

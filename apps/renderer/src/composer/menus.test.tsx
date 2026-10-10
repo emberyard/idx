@@ -1,12 +1,13 @@
 import { screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { createFakeHost } from '../test/fakeHost';
-import { makeProfile, makeSession } from '../test/fixtures';
+import { makeProfile, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { Composer } from './Composer';
 
 const state = (withSession = true) => ({
   activeProjectId: 'p1',
+  projects: { p1: makeProject({ id: 'p1', path: '/work/idx' }) },
   activeSessionByProject: { p1: withSession ? 's1' : null },
   sessions: withSession ? { s1: makeSession({ id: 's1', projectId: 'p1', model: 'default' }) } : {},
   profiles: [makeProfile({ id: 'personal', label: 'Personal' }), makeProfile({ id: 'work', label: 'Work' })],

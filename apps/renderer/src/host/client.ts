@@ -2,7 +2,7 @@ import { RENDERER } from '#config';
 import type {
   EventMap, FileContent, FileNode, HostClient, PanelLayout, PanelTab, RendererLayout, RpcMap, SessionEvent, Window, WireWindow,
 } from './rpc';
-import { createRpcClient, type WebSocketLike } from '@idx/protocol/rpc';
+import { createRpcClient, type RpcClient, type WebSocketLike } from '@idx/protocol/rpc';
 
 /**
  * The protocol client as this adapter drives it: method/event names are strings here because the
@@ -41,9 +41,12 @@ const MIME: Record<string, string> = {
 export const mimeFromPath = (path: string): string =>
   MIME[path.slice(path.lastIndexOf('.') + 1).toLowerCase()] ?? 'application/octet-stream';
 
-interface WireFile { path: string; encoding: 'utf8' | 'base64'; content: string; size: number }
-const fileFromWire = (f: WireFile): FileContent =>
-  f.encoding === 'utf8' ? { kind: 'text', text: f.content } : { kind: 'binary', mime: mimeFromPath(f.path), size: f.size };
+interface WireFile { path: string; size: number; kind: 'text' | 'binary' | 'too_large'; encoding?: 'utf8' | 'base64'; content?: string }
+function fileFromWire(f: WireFile): FileContent {
+  if (f.kind === 'too_large') return { kind: 'too_large', size: f.size };
+  if (f.kind === 'text' && f.encoding !== 'base64') return { kind: 'text', text: f.content ?? '' };
+  return { kind: 'binary', mime: mimeFromPath(f.path), size: f.size };
+}
 
 // ---------- method translation ----------
 type Translator = { method?: string; params?: (p: never) => unknown; result?: (r: never) => unknown };
@@ -69,11 +72,11 @@ const T: Partial<Record<keyof RpcMap, Translator>> = {
   'session.setModel': { params: (p: { sessionId: string; model: string }) => ({ id: p.sessionId, model: p.model }), result: ok },
   'session.setMode': { params: (p: { sessionId: string; mode: string }) => ({ id: p.sessionId, mode: p.mode }), result: ok },
   'files.tree': {
-    params: (p: { projectId: string; dir?: string }) => ({ projectId: p.projectId, ...(p.dir ? { dir: p.dir } : {}) }),
-    result: (r: FileNode[]) => r,
+    params: (p: { root: string; dir?: string }) => ({ root: p.root, dir: p.dir ?? '', depth: 1 }),
+    result: (r: { entries: FileNode[] }) => r.entries,
   },
-  'files.read': { result: (r: WireFile) => fileFromWire(r) },
-  'files.watch': { params: (p: { projectId: string }) => ({ projectId: p.projectId, watch: true }), result: ok },
+  'files.read': { params: (p: { root: string; path: string }) => ({ root: p.root, path: p.path, as: 'text' }), result: (r: WireFile) => fileFromWire(r) },
+  'files.watch': { result: ok },
   'window.list': { result: (r: WireWindow[]) => r.map(windowFromWire) },
 };
 
@@ -176,10 +179,13 @@ export function createHostClient(opts: { port: number; token: string | null }, d
   };
 }
 
-/** E's terminal transport takes an untyped `{call, on}`; unknown methods pass through `call` untranslated. */
-export function untypedClient(client: HostClient): { call(method: string, params: unknown): Promise<unknown>; on(event: string, cb: (p: unknown) => void): () => void } {
+/**
+ * The protocol-client view subsystem E's terminal transport needs (`Pick<RpcClient, 'call' | 'on'>`).
+ * Terminal methods/events have no translator here, so they pass through to the wire unchanged.
+ */
+export function untypedClient(client: HostClient): Pick<RpcClient, 'call' | 'on'> {
   return {
-    call: (method, params) => client.call(method as keyof RpcMap, params as never),
-    on: (event, cb) => client.on(event as keyof EventMap, cb as never),
+    call: ((method: string, params: unknown) => client.call(method as keyof RpcMap, params as never)) as RpcClient['call'],
+    on: ((event: string, cb: (p: unknown) => void) => client.on(event as keyof EventMap, cb as never)) as RpcClient['on'],
   };
 }

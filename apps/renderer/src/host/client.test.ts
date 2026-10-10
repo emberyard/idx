@@ -8,7 +8,7 @@ function fakeRaw() {
   const raw: RawRpcClient & { emit(e: string, p: unknown): void; fireClose(): void } = {
     ready: Promise.resolve(),
     call: vi.fn(async (method: string) => (method === 'files.read'
-      ? { path: 'a.png', encoding: 'base64', content: 'AA==', size: 1 }
+      ? { path: 'a.png', kind: 'binary', size: 1 }
       : method === 'window.list'
         ? [{ id: 'w1', bounds: { x: 0, y: 0, width: 1, height: 1 }, projectIds: [], activeProjectId: null, layout: { rightPanel: 'diff', sidebarWidth: 300 } }]
         : [])),
@@ -51,7 +51,7 @@ describe('createHostClient', () => {
 
   it('translates results (files.read, window.list)', async () => {
     const { client } = setup();
-    expect(await client.call('files.read', { projectId: 'p', path: 'a.png' })).toEqual({ kind: 'binary', mime: 'image/png', size: 1 });
+    expect(await client.call('files.read', { root: '/w/p', path: 'a.png' })).toEqual({ kind: 'binary', mime: 'image/png', size: 1 });
     const [w] = await client.call('window.list', {});
     expect(w?.layout).toEqual({ sidebarOpen: true, rightPanel: { open: true, tab: 'diff' } });
   });
@@ -108,6 +108,19 @@ it('drops the underlying RPC listener when the last handler unsubscribes', () =>
   expect(off).toHaveBeenCalledOnce();
   client.on('attention.changed', () => {});
   expect(raw.on).toHaveBeenCalledTimes(2); // re-subscribes after a full drop
+});
+
+it('speaks the files wire shapes (root/dir/depth, entries, text/too_large)', async () => {
+  const { raw, client } = setup();
+  const call = raw.call as ReturnType<typeof vi.fn>;
+  call.mockResolvedValueOnce({ root: '/w/p', dir: 'src', entries: [{ name: 'a.ts', path: 'src/a.ts', kind: 'file' }], truncated: false });
+  expect(await client.call('files.tree', { root: '/w/p', dir: 'src' })).toEqual([{ name: 'a.ts', path: 'src/a.ts', kind: 'file' }]);
+  expect(call).toHaveBeenLastCalledWith('files.tree', { root: '/w/p', dir: 'src', depth: 1 });
+  call.mockResolvedValueOnce({ path: 'a.ts', size: 3, kind: 'text', encoding: 'utf8', content: 'abc' });
+  expect(await client.call('files.read', { root: '/w/p', path: 'a.ts' })).toEqual({ kind: 'text', text: 'abc' });
+  expect(call).toHaveBeenLastCalledWith('files.read', { root: '/w/p', path: 'a.ts', as: 'text' });
+  call.mockResolvedValueOnce({ path: 'big.log', size: 9_000_000, kind: 'too_large' });
+  expect(await client.call('files.read', { root: '/w/p', path: 'big.log' })).toEqual({ kind: 'too_large', size: 9_000_000 });
 });
 
 it('round-trips the layout', () => {

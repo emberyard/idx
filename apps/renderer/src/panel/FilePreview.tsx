@@ -4,7 +4,8 @@ import { LazyMarkdown as Markdown } from '../chat/LazyMarkdown';
 import { fileUrl, joinPath } from '../lib/fileUrl';
 import { useAsync } from '../lib/useAsync';
 import { useClient } from '../store/context';
-import { AsyncBoundary, EmptyState, SkeletonList } from '../ui';
+import { preload } from '../host/preload';
+import { AsyncBoundary, Button, EmptyState, SkeletonList } from '../ui';
 
 export type PreviewKind = 'markdown' | 'image' | 'video' | 'pdf' | 'code';
 export function previewKind(path: string): PreviewKind {
@@ -18,13 +19,13 @@ export function previewKind(path: string): PreviewKind {
 const LANG: Record<string, string> = { js: 'javascript', mjs: 'javascript', cjs: 'javascript', ts: 'typescript', tsx: 'tsx', jsx: 'jsx', json: 'json', css: 'css', html: 'html', py: 'python', sh: 'bash', yml: 'yaml', yaml: 'yaml', toml: 'toml', rs: 'rust', go: 'go', swift: 'swift', sql: 'sql' };
 export const langFor = (path: string): string | undefined => LANG[path.split('.').pop()?.toLowerCase() ?? ''];
 
-export function FilePreview({ projectId, root, path }: { projectId: string; root: string; path: string }) {
+export function FilePreview({ root, path }: { root: string; path: string }) {
   const client = useClient();
   const kind = previewKind(path);
   const abs = joinPath(root, path);
   const text = useAsync(
-    () => (kind === 'markdown' || kind === 'code' ? client.call('files.read', { projectId, path }) : Promise.resolve(null)),
-    [projectId, path, kind],
+    () => (kind === 'markdown' || kind === 'code' ? client.call('files.read', { root, path }) : Promise.resolve(null)),
+    [root, path, kind],
   );
   if (kind === 'image') return <img src={fileUrl(abs)} alt={path.split('/').pop() ?? path} className="m-auto max-h-full max-w-full object-contain p-3" />;
   if (kind === 'video') return <video src={fileUrl(abs)} controls className="m-auto max-h-full max-w-full p-3" />;
@@ -34,7 +35,10 @@ export function FilePreview({ projectId, root, path }: { projectId: string; root
       skeleton={<div className="p-3"><SkeletonList rows={6} rowClassName="h-control-xs" label="Loading file" /></div>}
       empty={<EmptyState compact icon={FileQuestion} title="Nothing to show" />}>
       {text.data?.kind === 'binary' ? (
-        <EmptyState compact icon={FileQuestion} title="No preview for this file type" description={text.data.mime} />
+        <EmptyState compact icon={FileQuestion} title="Binary file" description="No text preview for this file type." />
+      ) : text.data?.kind === 'too_large' ? (
+        <EmptyState compact icon={FileQuestion} title="Too large to preview" description={`${Math.round(text.data.size / 1024)} KB. Open it in your editor instead.`}
+          action={<Button size="xs" variant="outline" onClick={() => void preload().openInEditor(abs, 'cursor')}>Open in editor</Button>} />
       ) : text.data?.kind === 'text' ? (
         kind === 'markdown'
           ? <div className="overflow-y-auto p-4"><Markdown text={text.data.text} /></div>

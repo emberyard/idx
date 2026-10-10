@@ -15,6 +15,7 @@ import { ProfileService } from './profiles/profile-service.js';
 import { ProjectService } from './projects/project-service.js';
 import { registerCoreHandlers } from './router.js';
 import { SessionService } from './sessions/session-service.js';
+import { registerSubsystemE, subsystemEContextFrom, type SubsystemE, type SubsystemEContext } from './subsystem-e.js';
 import { WindowService } from './windows/window-service.js';
 
 import { HOST_VERSION } from './version.js';
@@ -25,6 +26,8 @@ export interface StartHostOptions {
   drivers?: DriverRegistry | undefined;
   eagerResume?: number | undefined;
   register?: ((ctx: HostContext) => void | Promise<void>) | undefined;
+  /** Subsystem E (terminals, files, Gemini driver) is always on; tests may inject a fake PTY spawner. */
+  subsystemE?: Partial<Pick<SubsystemEContext, 'spawn' | 'exec' | 'onClaudeSession'>> | undefined;
   log?: Log | undefined;
   now?: (() => number) | undefined;
 }
@@ -37,6 +40,7 @@ export interface HostContext {
   readonly windows: WindowService;
   readonly attention: AttentionService;
   readonly sessions: SessionService;
+  readonly subsystemE: SubsystemE;
 }
 
 export interface RunningHost {
@@ -81,14 +85,21 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const projects = new ProjectService(deps);
   const windows = new WindowService(deps);
   const attention = new AttentionService(deps);
-  const sessions = new SessionService({ ...deps, drivers: options.drivers ?? {}, projects, profiles, attention });
+  // Mutable on purpose: subsystem E adds its drivers after the services exist (SessionService keeps this reference).
+  const drivers: DriverRegistry = { ...options.drivers };
+  const sessions = new SessionService({ ...deps, drivers, projects, profiles, attention });
   registerCoreHandlers(server, { profiles, projects, windows, attention, sessions }, { version: HOST_VERSION, now });
+  const subsystemE = registerSubsystemE(subsystemEContextFrom({ deps, server, profiles, projects, sessions }, options.subsystemE));
+  for (const [kind, factory] of Object.entries(subsystemE.drivers) as Array<[keyof DriverRegistry, DriverRegistry[keyof DriverRegistry]]>) {
+    if (factory && drivers[kind] === undefined) drivers[kind] = factory; // an explicitly passed driver wins
+  }
 
-  const context: HostContext = { deps, server, profiles, projects, windows, attention, sessions };
+  const context: HostContext = { deps, server, profiles, projects, windows, attention, sessions, subsystemE };
   try {
     await options.register?.(context);
     writeLock(paths.lockfile, { pid: process.pid, port: server.port, token, version: HOST_VERSION, protocol: PROTOCOL_VERSION, startedAt: now() });
   } catch (err) {
+    await subsystemE.dispose();
     await server.close();
     db.close();
     releaseLock(paths.lockfile);
@@ -113,6 +124,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       closed = true;
       await eagerResume;
       await sessions.stopAll();
+      await subsystemE.dispose();
       await server.close();
       releaseLock(paths.lockfile);
       db.close();

@@ -55,9 +55,9 @@ describe('FilesView', () => {
     await user.click(screen.getByRole('button', { name: 'Open in Cursor' }));
     expect(pm().openInEditor).toHaveBeenCalledWith('/work/idx/shot.png', 'cursor');
     const before = client.calls.filter((c) => c.method === 'files.tree').length;
-    act(() => client.emit('files.changed', { projectId: 'p1', paths: ['new.txt'] }));
+    act(() => client.emit('files.changed', { root: '/work/idx', changes: [{ type: 'add', path: 'new.txt' }] }));
     await waitFor(() => expect(client.calls.filter((c) => c.method === 'files.tree').length).toBe(before + 1));
-    expect(client.calls.some((c) => c.method === 'files.watch')).toBe(true);
+    expect(client.calls).toContainEqual({ method: 'files.watch', params: { root: '/work/idx', on: true } });
   });
   it('loads directory children one level at a time when the host sends a flat listing', async () => {
     const client = createFakeHost({
@@ -68,6 +68,21 @@ describe('FilesView', () => {
     const { user } = renderWithIdx(<FilesView projectId="p1" />, { client, state });
     await user.click(await screen.findByRole('treeitem', { name: 'src' }));
     expect(await screen.findByRole('treeitem', { name: 'greet.js' })).toBeInTheDocument();
-    expect(client.calls).toContainEqual({ method: 'files.tree', params: { projectId: 'p1', dir: 'src' } });
+    expect(client.calls).toContainEqual({ method: 'files.tree', params: { root: '/work/idx', dir: 'src' } });
+  });
+  it('binary and too-large files get a clear message (too large offers the editor)', async () => {
+    const client = createFakeHost({
+      'files.tree': () => [{ name: 'a.bin', path: 'a.bin', kind: 'file' as const }, { name: 'big.log', path: 'big.log', kind: 'file' as const }],
+      'files.read': ({ path }) => (path === 'a.bin' ? { kind: 'binary', mime: 'application/octet-stream', size: 4 } : { kind: 'too_large', size: 9_000_000 }),
+    });
+    const { user, unmount } = renderWithIdx(<FilesView projectId="p1" />, { client, state });
+    await user.click(await screen.findByRole('treeitem', { name: 'a.bin' }));
+    expect(await screen.findByText('Binary file')).toBeInTheDocument();
+    await user.click(screen.getByRole('treeitem', { name: 'big.log' }));
+    expect(await screen.findByText('Too large to preview')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Open in editor' }));
+    expect(pm().openInEditor).toHaveBeenCalledWith('/work/idx/big.log', 'cursor');
+    unmount();
+    expect(client.calls).toContainEqual({ method: 'files.watch', params: { root: '/work/idx', on: false } });
   });
 });

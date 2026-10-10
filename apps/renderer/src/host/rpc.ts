@@ -19,7 +19,12 @@ export type WireWindow = Omit<ProtocolWindow, 'layout'> & { layout: PanelLayout 
 export type PanelTab = 'files' | 'browser' | 'diff' | 'terminal';
 export type ConnectionStatus = 'connecting' | 'open' | 'closed';
 export interface FileNode { name: string; path: string; kind: 'file' | 'dir'; size?: number; children?: FileNode[] }
-export type FileContent = { kind: 'text'; text: string } | { kind: 'binary'; mime: string; size: number };
+export type FileContent =
+  | { kind: 'text'; text: string }
+  | { kind: 'binary'; mime: string; size: number }
+  | { kind: 'too_large'; size: number };
+/** One watched-filesystem change, path relative to the watched root. */
+export interface FsChange { type: 'add' | 'change' | 'unlink' | 'addDir' | 'unlinkDir'; path: string }
 export interface AttachmentRef { path: string; kind: 'image' | 'file' }
 export interface RendererLayout { sidebarOpen: boolean; rightPanel: { open: boolean; tab: PanelTab } }
 /** Window as the renderer sees it (layout translated by client.ts). */
@@ -61,9 +66,11 @@ export interface RpcMap {
   'session.models': { params: { profileId?: string; sessionId?: string }; result: ModelInfo[] };
   'session.diff': { params: { sessionId: string; messageId: string }; result: FileDiff[] };
   /** One directory level (`dir` relative to the project root, '' = root). */
-  'files.tree': { params: { projectId: string; dir?: string }; result: FileNode[] };
-  'files.read': { params: { projectId: string; path: string }; result: FileContent };
-  'files.watch': { params: { projectId: string }; result: void };
+  /** `root` is the project's path (from project.list); `dir` is relative to it. One level. */
+  'files.tree': { params: { root: string; dir?: string }; result: FileNode[] };
+  'files.read': { params: { root: string; path: string }; result: FileContent };
+  /** Refcounted per root on the host: `on: false` releases this view's hold. */
+  'files.watch': { params: { root: string; on: boolean }; result: void };
   'attention.list': { params: Empty; result: AttentionItem[] };
   'window.list': { params: Empty; result: Window[] };
   'profile.list': { params: Empty; result: Profile[] };
@@ -79,10 +86,14 @@ export type SessionEvent =
 
 export interface EventMap {
   'session.event': SessionEvent;
-  'terminal.data': { terminalId: string; data: string };
+  'terminal.data': { terminalId: string; offset: number; data: string };
+  'terminal.exit': { terminalId: string; exitCode: number | null; signal?: number; closed?: true };
+  'terminal.resized': { terminalId: string; cols: number; rows: number };
+  'terminal.claudeSession': { terminalId: string; providerSessionId: string };
   'attention.changed': { items: AttentionItem[] };
   'project.changed': { project: Project };
-  'files.changed': { projectId: string; paths: string[] };
+  /** No projectId on the wire: match `root` against the project's path. `error` comes with empty `changes`. */
+  'files.changed': { root: string; changes: FsChange[]; error?: string };
   'window.changed': { window: Window };
 }
 

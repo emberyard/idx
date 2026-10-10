@@ -25,6 +25,8 @@ export const Profile = z.object({
   label: z.string().min(1),
   provider: Provider,
   env: z.record(z.string(), z.string()),
+  /** A model alias the user picked from the provider's runtime list; never seeded (no hardcoded model IDs). */
+  model: z.string().min(1).optional(),
 });
 export type Profile = z.infer<typeof Profile>;
 
@@ -167,8 +169,24 @@ export const FileEntry = z.object({
   path: z.string(),
   kind: z.enum(['file', 'dir']),
   size: z.number().int().nonnegative().optional(),
+  mtimeMs: z.number().optional(),
 });
 export type FileEntry = z.infer<typeof FileEntry>;
+
+/** One watched-filesystem change, path relative to the watched root. */
+export const FsChange = z.object({ type: z.enum(['add', 'change', 'unlink', 'addDir', 'unlinkDir']), path: z.string() });
+export type FsChange = z.infer<typeof FsChange>;
+
+const SafeProviderId = z.string().regex(/^[A-Za-z0-9-]+$/);
+/** What a terminal runs after the login shell starts. */
+export const TerminalLaunch = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('shell') }),
+  z.object({ type: z.literal('claude'), resumeId: SafeProviderId.optional(), remoteControl: z.boolean().optional() }),
+  /** Host pauses the chat driver (one-writer rule), then runs `claude --resume <providerSessionId>`. */
+  z.object({ type: z.literal('claude-handoff'), sessionId: Id, remoteControl: z.boolean().optional() }),
+  z.object({ type: z.literal('command'), file: Id, args: z.array(z.string()) }),
+]);
+export type TerminalLaunch = z.infer<typeof TerminalLaunch>;
 
 /** Contents of <root>/host.json, read by the desktop app to find the host. */
 export const HostLock = z.object({

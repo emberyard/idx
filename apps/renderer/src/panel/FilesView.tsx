@@ -15,12 +15,18 @@ export function FilesView({ projectId }: { projectId: string }) {
   const root = useIdx((s) => s.projects[projectId]?.path ?? '');
   const [version, setVersion] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
-  const tree = useAsync(() => client.call('files.tree', { projectId }), [projectId, version]);
+  const tree = useAsync(() => (root ? client.call('files.tree', { root }) : Promise.resolve([])), [root, version]);
 
+  // The host's watcher is refcounted per root: hold it while this view is mounted.
   useEffect(() => {
-    void client.call('files.watch', { projectId }).catch(() => {});
-    return client.on('files.changed', (e) => { if (e.projectId === projectId) setVersion((v) => v + 1); });
-  }, [client, projectId]);
+    if (!root) return;
+    void client.call('files.watch', { root, on: true }).catch(() => {});
+    const off = client.on('files.changed', (e) => { if (e.root === root && e.changes.length > 0) setVersion((v) => v + 1); });
+    return () => {
+      off();
+      void client.call('files.watch', { root, on: false }).catch(() => {});
+    };
+  }, [client, root]);
 
   const abs = selected ? joinPath(root, selected) : null;
   return (
@@ -33,7 +39,7 @@ export function FilesView({ projectId }: { projectId: string }) {
               <IconButton label="Reveal in Finder" size="xs" variant="ghost-muted" onClick={() => void preload().revealInFinder(abs)}><FolderOpen /></IconButton>
               <IconButton label="Open in Cursor" size="xs" variant="ghost-muted" onClick={() => void preload().openInEditor(abs, 'cursor')}><Code /></IconButton>
             </div>
-            <div className="flex min-h-0 flex-1 flex-col overflow-auto"><FilePreview projectId={projectId} root={root} path={selected} /></div>
+            <div className="flex min-h-0 flex-1 flex-col overflow-auto"><FilePreview root={root} path={selected} /></div>
           </>
         ) : (
           <EmptyState compact icon={FolderTree} title="Pick a file to preview" />
@@ -43,7 +49,7 @@ export function FilesView({ projectId }: { projectId: string }) {
         <AsyncBoundary status={tree.status} error={tree.error} isEmpty={!tree.data || tree.data.length === 0} onRetry={tree.retry} errorTitle="Files didn't load"
           skeleton={<div className="p-2"><SkeletonList rows={8} rowClassName="h-control-xs" label="Loading files" /></div>}
           empty={<EmptyState compact icon={FolderTree} title="This project has no files yet" />}>
-          <FileTree projectId={projectId} version={version} nodes={tree.data ?? []} selected={selected} onSelect={setSelected} />
+          <FileTree root={root} version={version} nodes={tree.data ?? []} selected={selected} onSelect={setSelected} />
         </AsyncBoundary>
       </div>
     </div>

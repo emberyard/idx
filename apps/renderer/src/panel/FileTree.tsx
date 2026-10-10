@@ -6,14 +6,14 @@ import { useAsync } from '../lib/useAsync';
 import { useClient } from '../store/context';
 import { Skeleton } from '../ui';
 
-interface NodeProps { projectId: string; version: number; node: FileNode; depth: number; selected: string | null; onSelect: (p: string) => void }
+interface NodeProps { root: string; version: number; node: FileNode; depth: number; selected: string | null; onSelect: (p: string) => void }
 
 /** Children of an open directory: inline when the host sent them, otherwise one `files.tree` level on demand. */
-function Children({ projectId, version, node, depth, selected, onSelect }: NodeProps) {
+function Children({ root, version, node, depth, selected, onSelect }: NodeProps) {
   const client = useClient();
   const lazy = useAsync(
-    () => (node.children ? Promise.resolve(node.children) : client.call('files.tree', { projectId, dir: node.path })),
-    [projectId, node.path, node.children, version],
+    () => (node.children ? Promise.resolve(node.children) : client.call('files.tree', { root, dir: node.path })),
+    [root, node.path, node.children, version],
   );
   if (!lazy.data) {
     return lazy.status === 'error'
@@ -22,12 +22,12 @@ function Children({ projectId, version, node, depth, selected, onSelect }: NodeP
   }
   return (
     <ul role="group">
-      {lazy.data.map((c) => <Node key={c.path} projectId={projectId} version={version} node={c} depth={depth + 1} selected={selected} onSelect={onSelect} />)}
+      {lazy.data.map((c) => <Node key={c.path} root={root} version={version} node={c} depth={depth + 1} selected={selected} onSelect={onSelect} />)}
     </ul>
   );
 }
 
-function Node({ projectId, version, node, depth, selected, onSelect }: NodeProps) {
+function Node({ root, version, node, depth, selected, onSelect }: NodeProps) {
   const [open, setOpen] = useState(false);
   const isDir = node.kind === 'dir';
   const dim = node.name.startsWith('.');
@@ -50,16 +50,16 @@ function Node({ projectId, version, node, depth, selected, onSelect }: NodeProps
         {isDir ? <Folder aria-hidden className="size-icon-sm text-muted-foreground" /> : <File aria-hidden className="size-icon-sm text-muted-foreground" />}
         <span className="truncate">{node.name}</span>
       </button>
-      {isDir && open ? <Children projectId={projectId} version={version} node={node} depth={depth} selected={selected} onSelect={onSelect} /> : null}
+      {isDir && open ? <Children root={root} version={version} node={node} depth={depth} selected={selected} onSelect={onSelect} /> : null}
     </li>
   );
 }
 
-export interface FileTreeProps { projectId: string; version: number; nodes: FileNode[]; selected: string | null; onSelect: (p: string) => void }
-export function FileTree({ projectId, version, nodes, selected, onSelect }: FileTreeProps) {
+export interface FileTreeProps { root: string; version: number; nodes: FileNode[]; selected: string | null; onSelect: (p: string) => void }
+export function FileTree({ root, version, nodes, selected, onSelect }: FileTreeProps) {
   return (
     <ul role="tree" aria-label="Project files" className="flex flex-col p-1">
-      {nodes.map((n) => <Node key={n.path} projectId={projectId} version={version} node={n} depth={0} selected={selected} onSelect={onSelect} />)}
+      {nodes.map((n) => <Node key={n.path} root={root} version={version} node={n} depth={0} selected={selected} onSelect={onSelect} />)}
     </ul>
   );
 }
