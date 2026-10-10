@@ -34,3 +34,7 @@ Plan: `2026-10-11-D-renderer.md`. Every place the build differs from the plan, a
 - `hydrate` restores `sidebarOpen` / `rightPanel` from this window's saved layout (spec §8 restore).
 - **Terminal tabs are renderer-local** (reconciliation a): `terminals: Record<projectId, TerminalTab[]>` with `TerminalTab {id, launch?}`; `openTerminal(handoffSessionId?)` no longer calls `terminal.open` (E's registry opens the PTY when the view mounts) and sets `launch: {type:'claude-handoff', sessionId, remoteControl:false}` for terminal-only commands. Added `closeTerminal`.
 - Queue / redirect stay renderer-side as planned (queue held in the store and flushed when the turn ends; redirect = interrupt + send). The wire's `delivery` field is supported by the client adapter but not used yet.
+
+## Shell (Tasks 12–14)
+- `useShortcuts` also subscribes to `preload().onMenuCommand` (C's native menu may own accelerators) and maps menu commands to the same handlers (`shortcutForMenuCommand`).
+- **Project drag uses C's main-owned drag protocol**: `dragstart` → `drag.start(projectId)`, drop on any strip → `drag.drop(index)`, `dragend` → `drag.end()` (main tears off into a new window when there was no drop, using the OS cursor). The plan's `classifyDragEnd` stays in `drag.ts` (tested) but is no longer used by the strip. The plan's drop test expected index 0 although jsdom tabs have zero width; corrected to 2.
