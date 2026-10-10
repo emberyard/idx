@@ -4,6 +4,7 @@ import { preload } from '../host/preload';
 import { uid } from '../lib/uid';
 import { toast } from '../ui/Toast';
 import { loadMessages, loadSessions } from './hydrate';
+import { modeForProject, rememberMode } from './modes';
 import { profileForProject, rememberProfile } from './profiles';
 import { nextAttention, selectActiveSessionId } from './selectors';
 import type { DiffTarget, IdxStore, SettingsSection, TerminalTab } from './store';
@@ -56,7 +57,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     set((s) => ({
       activeProjectId: projectId,
       view: 'chat',
-      draft: { ...s.draft, profileId: profileForProject(s.profiles, projectId) ?? s.draft.profileId },
+      draft: { ...s.draft, profileId: profileForProject(s.profiles, projectId) ?? s.draft.profileId, mode: modeForProject(projectId) },
       windowProjectIds: s.windowProjectIds.includes(projectId) ? s.windowProjectIds : [...s.windowProjectIds, projectId],
     }));
     await client.call('project.open', { projectId }).catch(fail("Couldn't open project"));
@@ -76,6 +77,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       });
       set((st) => ({ sessions: { ...st.sessions, [session.id]: session }, messagesLoad: { ...st.messagesLoad, [session.id]: { status: 'ready', error: null } } }));
       rememberProfile(session.projectId, session.profileId);
+      if (session.permissionMode) rememberMode(session.projectId, session.permissionMode);
       selectSession(session.projectId, session.id);
       return session;
     } catch (e) {
@@ -99,6 +101,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         messagesLoad: { ...st.messagesLoad, [session.id]: { status: 'ready', error: null } },
       }));
       rememberProfile(project.id, session.profileId);
+      if (session.permissionMode) rememberMode(project.id, session.permissionMode);
       await openProject(project.id);
       selectSession(project.id, session.id);
       set((st) => ({ composerFocus: st.composerFocus + 1 }));
@@ -194,6 +197,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     },
     async setMode(mode) {
       set((s) => ({ draft: { ...s.draft, mode } }));
+      const projectId = get().activeProjectId;
+      if (projectId) rememberMode(projectId, mode);
       await withSession((sessionId) => client.call('session.setMode', { sessionId, mode }).catch(fail("Couldn't switch mode")))();
     },
     setDraftProfile: (profileId) => {

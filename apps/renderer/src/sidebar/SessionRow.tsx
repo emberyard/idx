@@ -1,3 +1,4 @@
+import { DEFAULT_PERMISSION_MODE, permissionModeInfo } from '#config';
 import type { Session } from '../host/rpc';
 import { Pin } from 'lucide-react';
 import { cn } from '../lib/cn';
@@ -7,6 +8,7 @@ import { glyphFor } from './status';
 
 export function SessionRow({ session, active, slim = false, now, onSelect }: { session: Session; active: boolean; slim?: boolean; now: number; onSelect: () => void }) {
   const g = glyphFor(session.status);
+  const mode = permissionModeInfo(session.permissionMode ?? DEFAULT_PERMISSION_MODE);
   return (
     <button
       type="button"
@@ -31,7 +33,11 @@ export function SessionRow({ session, active, slim = false, now, onSelect }: { s
       <span className={cn('truncate text-sm font-medium', slim ? 'text-sidebar-muted-foreground' : 'text-sidebar-foreground/90')}>
         {session.title}
       </span>
-      {slim ? null : <span className="truncate text-xs text-sidebar-muted-foreground/80">{session.permissionMode ?? 'ask'} · {session.kind}</span>}
+      {slim ? null : (
+        <span className="truncate text-xs text-sidebar-muted-foreground/80">
+          <span className={cn(mode.dangerous && 'text-error-foreground')}>{mode.word}</span> · {session.kind}
+        </span>
+      )}
     </button>
   );
 }

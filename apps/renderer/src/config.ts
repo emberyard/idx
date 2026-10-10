@@ -1,2 +1,5 @@
 /** The renderer's single config entry point (subpath import `#config`); everything comes from @idx/protocol. */
-export { PRODUCT_NAME, APP_ID, RENDERER, DEFAULT_PROFILE_ID, SANDBOX_CLEANUP_MAX_DAYS } from '@idx/protocol/config';
+export {
+  PRODUCT_NAME, APP_ID, RENDERER, DEFAULT_PROFILE_ID, SANDBOX_CLEANUP_MAX_DAYS,
+  PERMISSION_MODES, PERMISSION_MODE_IDS, DEFAULT_PERMISSION_MODE, permissionModeInfo, LAYOUT,
+} from '@idx/protocol/config';
