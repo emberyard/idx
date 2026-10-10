@@ -20,3 +20,12 @@ Plan: `2026-10-11-B-adapter-claude.md`. Each entry: what the plan said, what was
   The plan used ranges.
 - `typecheck` is `tsc -p tsconfig.json` with `noEmit` in the tsconfig (matches `@idx/protocol`).
 - The package exports an `@idx/source` condition too, so the host can consume source without a build.
+
+## Mapper (Tasks 6–7)
+
+- **`partial` on streamed upserts.** Assistant upserts carry `partial: true` while the message can still
+  grow. The mapper tracks the one open assistant message and re-emits it with `partial: false` when the
+  next top-level assistant message id, a tool result, a replay or the turn `result` arrives (also exposed
+  as `TranscriptMapper.flush()`). The plan's Task 6 test expectations gained `partial: true`, plus two new
+  tests for the close-on-next-message and close-on-result paths. The plan kept a `Map` of every assistant
+  message per turn; only the open one is needed.
