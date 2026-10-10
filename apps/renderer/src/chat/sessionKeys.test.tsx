@@ -1,0 +1,48 @@
+import { act, fireEvent, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { makeMessage, makeProject, makeSession, textPart } from '../test/fixtures';
+import { renderWithIdx } from '../test/render';
+
+vi.mock('shiki', () => ({ createCssVariablesTheme: () => ({}), codeToHtml: async (c: string) => `<pre>${c}</pre>` }));
+const { ChatView } = await import('../app/ChatView');
+
+type Handler = (p: Record<string, unknown>) => unknown;
+const s1 = makeSession({ id: 's1', projectId: 'p1', title: 'Greet', providerSessionId: 'prov' });
+const state = {
+  activeProjectId: 'p1', activeSessionByProject: { p1: 's1' },
+  projects: { p1: makeProject({ id: 'p1' }) }, sessions: { s1 },
+  messages: { s1: [
+    makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart('hi')] }),
+    makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', parts: [textPart('Hello **there**.')] }),
+  ] },
+  messagesLoad: { s1: { status: 'ready' as const, error: null } },
+};
+const press = (key: string) => fireEvent.keyDown(window, { key, metaKey: true, shiftKey: true });
+
+describe('session keys from the shortcut table', () => {
+  it('⌘⇧C copies the last answer, ⌘⇧M the transcript', async () => {
+    renderWithIdx(<ChatView />, { state });
+    press('c');
+    await vi.waitFor(async () => expect(await navigator.clipboard.readText()).toBe('Hello **there**.'));
+    press('m');
+    await vi.waitFor(async () => expect(await navigator.clipboard.readText()).toMatch(/^# Greet\n/));
+  });
+  it('⌘⇧E opens the title editor, ⌘⇧D forks', async () => {
+    const { client } = renderWithIdx(<ChatView />, { state });
+    act(() => { press('e'); });
+    expect(screen.getByRole('textbox', { name: 'Session title' })).toBeInTheDocument();
+    (client.handlers as Record<string, Handler>)['session.fork'] = () => ({ ...s1, id: 's2' });
+    await act(async () => { press('d'); });
+    expect(client.calls).toContainEqual({ method: 'session.fork', params: { id: 's1' } });
+  });
+  it('⌘⇧L jumps to the latest message', () => {
+    renderWithIdx(<ChatView />, { state });
+    const el = document.querySelector<HTMLElement>('[data-transcript-scroller]')!;
+    Object.defineProperty(el, 'scrollHeight', { configurable: true, get: () => 3000 });
+    Object.defineProperty(el, 'clientHeight', { configurable: true, get: () => 500 });
+    el.scrollTop = 100;
+    fireEvent.scroll(el);
+    act(() => { press('l'); });
+    expect(el.scrollTop).toBe(3000);
+  });
+});

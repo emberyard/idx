@@ -89,6 +89,13 @@ export function buildAppMenuTemplate(d: AppMenuDeps): MenuItemConstructorOptions
       submenu: [
         sc('composer.focus'),
         sc('turn.stop'),
+        sep,
+        sc('session.rename'),
+        sc('session.fork'),
+        sep,
+        sc('answer.copy'),
+        sc('session.copyTranscript'),
+        sc('transcript.jumpLatest'),
       ],
     },
     {

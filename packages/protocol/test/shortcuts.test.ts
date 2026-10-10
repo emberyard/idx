@@ -41,3 +41,15 @@ describe('SHORTCUTS (IDX-20 single source of truth)', () => {
     expect(shortcutAccelerator('mod+shift+[')).toBe('Cmd+Shift+[');
   });
 });
+
+describe('session and transcript keys (IDX-22)', () => {
+  it('are app keys with Chat menu items', () => {
+    for (const id of ['session.rename', 'session.fork', 'answer.copy', 'session.copyTranscript', 'transcript.jumpLatest'] as const) {
+      const s = shortcutInfo(id);
+      expect(s.scope, id).toBe('app');
+      expect(s.menu, id).toBe('chat');
+      expect(s.command, id).toBeTruthy();
+    }
+    expect(shortcutInfo('answer.copy').keys).toEqual(['mod+shift+c']);
+  });
+});

@@ -71,3 +71,11 @@ describe('buildAppMenuTemplate', () => {
     expect(items.find((i) => i.role === 'pasteAndMatchStyle')?.accelerator).toBe('Cmd+Alt+Shift+V');
   });
 });
+
+describe('Chat menu session actions (IDX-22)', () => {
+  it('Rename, Fork, Copy Last Answer, Copy Transcript and Jump to Latest send their commands', () => {
+    const { sent, run } = setup();
+    for (const a of ['Cmd+Shift+E', 'Cmd+Shift+D', 'Cmd+Shift+C', 'Cmd+Shift+M', 'Cmd+Shift+L']) run(a);
+    expect(sent).toEqual(['rename-session', 'fork-session', 'copy-last-answer', 'copy-transcript', 'jump-to-latest']);
+  });
+});

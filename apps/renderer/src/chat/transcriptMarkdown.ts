@@ -19,3 +19,9 @@ export function transcriptMarkdown(title: string, messages: readonly Message[], 
   }
   return `${blocks.join('\n\n')}\n`;
 }
+
+/** The newest finished answer as markdown, or null while none exists. */
+export function lastAnswerMarkdown(messages: readonly Message[]): string | null {
+  const item = buildTimeline(messages, false).findLast((i) => i.kind === 'text' && i.answer);
+  return item?.kind === 'text' && item.answer ? item.answer.markdown : null;
+}

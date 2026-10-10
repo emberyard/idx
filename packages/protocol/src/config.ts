@@ -322,6 +322,12 @@ export const SHORTCUTS = [
   { id: 'panel.toggle', keys: ['mod+j'], label: 'Toggle right panel', scope: 'app', menu: 'view', menuLabel: 'Toggle Right Panel', command: 'toggle-panel' },
   { id: 'turn.stop', keys: ['mod+.', 'esc'], label: 'Stop the running turn', scope: 'app', menu: 'chat', menuLabel: 'Stop Turn', command: 'stop-turn' },
   { id: 'composer.focus', keys: ['mod+l'], label: 'Focus the message box', scope: 'app', menu: 'chat', menuLabel: 'Focus Message Box', command: 'focus-composer' },
+  // Session and transcript actions (IDX-22). Bound where the chat lives; ⌘⇧C is the audit's "copy last answer".
+  { id: 'session.rename', keys: ['mod+shift+e'], label: 'Rename the session', scope: 'app', menu: 'chat', menuLabel: 'Rename Session…', command: 'rename-session' },
+  { id: 'session.fork', keys: ['mod+shift+d'], label: 'Fork the session', scope: 'app', menu: 'chat', menuLabel: 'Fork Session', command: 'fork-session' },
+  { id: 'answer.copy', keys: ['mod+shift+c'], label: 'Copy the last answer (Markdown)', scope: 'app', menu: 'chat', menuLabel: 'Copy Last Answer', command: 'copy-last-answer' },
+  { id: 'session.copyTranscript', keys: ['mod+shift+m'], label: 'Copy the transcript (Markdown)', scope: 'app', menu: 'chat', menuLabel: 'Copy Transcript', command: 'copy-transcript' },
+  { id: 'transcript.jumpLatest', keys: ['mod+shift+l'], label: 'Jump to the latest message', scope: 'app', menu: 'chat', menuLabel: 'Jump to Latest', command: 'jump-to-latest' },
   { id: 'attention.next', keys: ['mod+shift+u'], label: 'Next session waiting on you', scope: 'app', menu: 'go', menuLabel: 'Next Needs You', command: 'next-needs-you' },
   { id: 'project.prev', keys: ['mod+shift+['], label: 'Previous project tab', scope: 'app', menu: 'go', menuLabel: 'Previous Project', command: 'prev-project' },
   { id: 'project.next', keys: ['mod+shift+]'], label: 'Next project tab', scope: 'app', menu: 'go', menuLabel: 'Next Project', command: 'next-project' },

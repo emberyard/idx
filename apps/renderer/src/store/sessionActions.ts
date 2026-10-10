@@ -16,7 +16,11 @@ import type { IdxStore } from './store';
  * does not name yet, so they go through `untypedClient` (wire names and params, protocol-typed).
  */
 
-/** Stable ids for every session action, for key bindings and the palette (the shortcuts ticket binds them). */
+/**
+ * Stable ids for every session action. Ids that have a key share it with the shortcut table
+ * (`SHORTCUTS` in config: session.rename, session.fork, answer.copy, session.copyTranscript,
+ * transcript.jumpLatest); the rest are menu/palette-only for now.
+ */
 export const SESSION_ACTIONS = [
   { id: 'session.rename', label: 'Rename session' },
   { id: 'session.pin', label: 'Pin session' },
@@ -28,6 +32,7 @@ export const SESSION_ACTIONS = [
   { id: 'answer.copy', label: 'Copy answer as Markdown' },
   { id: 'answer.retry', label: 'Retry the last prompt' },
   { id: 'answer.fork', label: 'Fork from this answer' },
+  { id: 'transcript.jumpLatest', label: 'Jump to the latest message' },
 ] as const;
 export type SessionActionId = (typeof SESSION_ACTIONS)[number]['id'];
 

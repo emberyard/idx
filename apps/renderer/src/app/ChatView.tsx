@@ -1,6 +1,10 @@
 import { FolderPlus, MessageSquarePlus, Rocket } from 'lucide-react';
 import { JumpToLatest, useFollowLatest } from '../chat/JumpToLatest';
 import { SessionHeader } from '../chat/SessionHeader';
+import { lastAnswerMarkdown, transcriptMarkdown } from '../chat/transcriptMarkdown';
+import { useShortcuts } from '../keys/shortcuts';
+import { copyText } from '../lib/clipboard';
+import { useSessionActions } from '../store/sessionActions';
 import { Transcript } from '../chat/Transcript';
 import { Composer } from '../composer/Composer';
 import { cn } from '../lib/cn';
@@ -23,7 +27,21 @@ export function ChatView() {
   const messages = useIdx((s) => (sessionId ? s.messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
   const pending = useIdx((s) => (sessionId ? s.permissions[sessionId] ?? EMPTY_PERMISSIONS : EMPTY_PERMISSIONS));
   const working = useIdx((s) => (sessionId ? s.sessions[sessionId]?.status === 'working' : false));
+  const sessionTitle = useIdx((s) => (sessionId ? s.sessions[sessionId]?.title ?? '' : ''));
   const follow = useFollowLatest(scroller, [messages, pending, empty], sessionId, working);
+  const sa = useSessionActions();
+  // Session keys from the shortcut table (⌘⇧D/C/M/L); rename (⌘⇧E) is bound by the session header.
+  useShortcuts({
+    'session.fork': () => { if (sessionId) void sa.forkSession(sessionId); },
+    'answer.copy': () => {
+      const md = lastAnswerMarkdown(messages);
+      if (md) void copyText(md, 'Answer');
+    },
+    'session.copyTranscript': () => {
+      if (sessionId) void copyText(transcriptMarkdown(sessionTitle || 'Session', messages), 'Transcript');
+    },
+    'transcript.jumpLatest': () => follow.jump(),
+  });
   if (!projectId) {
     return (
       <EmptyState icon={Rocket} title="No projects yet" description="Start a chat in a throwaway sandbox, or add a folder you already work in."
