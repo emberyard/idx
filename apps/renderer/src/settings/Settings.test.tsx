@@ -37,7 +37,7 @@ describe('Settings', () => {
     expect(usePrefs.getState().defaultMode).toBe('accept-edits');
     await user.click(screen.getByRole('button', { name: 'Bypass' }));
     expect(usePrefs.getState().defaultMode).toBe('bypass');
-    expect(screen.getByRole('button', { name: 'Default permission mode: Bypass' })).toHaveClass('text-error-foreground');
+    expect(screen.getByRole('button', { name: 'Default permission mode: Bypass' })).toHaveClass('!text-error-foreground');
   });
   it('sandbox cleanup: shows the host setting and saves a new day count on blur; rejects junk', async () => {
     let days = 14;

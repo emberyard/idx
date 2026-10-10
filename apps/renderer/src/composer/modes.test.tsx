@@ -59,7 +59,7 @@ describe('permission mode picker (IDX-12)', () => {
 
     // The host echoes the new mode; the chip turns to danger styling.
     store.setState((s) => ({ sessions: { ...s.sessions, s1: { ...s.sessions.s1!, permissionMode: 'bypass' } } }));
-    expect(await screen.findByRole('button', { name: 'Mode: Bypass' })).toHaveClass('text-error-foreground');
+    expect(await screen.findByRole('button', { name: 'Mode: Bypass' })).toHaveClass('!text-error-foreground');
     store.setState((s) => ({ sessions: { ...s.sessions, s1: { ...s.sessions.s1!, permissionMode: 'ask' } } }));
     await user.click(await screen.findByRole('button', { name: 'Mode: Ask first' }));
     await user.click(screen.getByRole('menuitemcheckbox', { name: /Bypass/ }));
