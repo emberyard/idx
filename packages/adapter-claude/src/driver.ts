@@ -1,0 +1,203 @@
+import { randomUUID, type UUID } from 'node:crypto';
+import { EventEmitter } from 'node:events';
+import type { SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
+import { AsyncQueue } from './async-queue.js';
+import type { DriverEvents, InitInfo, Part, PermissionAnswer, SendInput, SessionStatus, StartOptions, StatusEvent } from '@idx/protocol/driver';
+import { buildUserMessage, type ReadFileFn } from './images.js';
+import { TranscriptMapper } from './mapper.js';
+import { buildQueryOptions } from './options.js';
+import { PermissionBroker } from './permissions.js';
+import { realQuery, realSessionFns, type QueryFn, type QueryHandle, type SessionStoreFns } from './transport.js';
+
+export interface ClaudeDriverConfig {
+  sessionId: string;
+  claudeExecutable: string;
+  baseEnv: Record<string, string | undefined>;
+  terminalOnlyCommands: readonly string[];
+  pauseGraceMs: number;
+  clientApp?: string | undefined;
+  query?: QueryFn | undefined;
+  sessions?: SessionStoreFns | undefined;
+  newId?: (() => UUID) | undefined;
+  now?: (() => number) | undefined;
+  readFile?: ReadFileFn | undefined;
+}
+
+export class DriverStateError extends Error { name = 'DriverStateError'; }
+export class DriverStartError extends Error { name = 'DriverStartError'; }
+
+type State = 'new' | 'running' | 'paused' | 'stopped' | 'dead';
+interface Live { q: QueryHandle; input: AsyncQueue<SDKUserMessage> }
+const errorMessage = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+
+export class ClaudeDriver {
+  readonly kind = 'claude' as const;
+  readonly sessionId: string;
+  readonly events = new EventEmitter<DriverEvents>();
+  readonly #cfg: ClaudeDriverConfig;
+  readonly #query: QueryFn;
+  readonly #sessions: SessionStoreFns;
+  readonly #newId: () => UUID;
+  readonly #now: () => number;
+  readonly #broker: PermissionBroker;
+  #live: Live | undefined;
+  #pump: Promise<void> = Promise.resolve();
+  #state: State = 'new';
+  #status: StatusEvent = { status: 'idle' };
+  #providerSessionId: string | undefined;
+  #cwd = '';
+  #mapper: TranscriptMapper;
+  #outstanding = 0;
+  #turnStartedAt = 0;
+  #pendingCheckpoints: string[] = [];
+
+  constructor(cfg: ClaudeDriverConfig) {
+    this.#cfg = cfg;
+    this.sessionId = cfg.sessionId;
+    this.#query = cfg.query ?? realQuery;
+    this.#sessions = cfg.sessions ?? realSessionFns;
+    this.#newId = cfg.newId ?? randomUUID;
+    this.#now = cfg.now ?? Date.now;
+    this.#mapper = new TranscriptMapper(cfg.sessionId, this.#now);
+    this.#broker = new PermissionBroker(cfg.sessionId, {
+      onRequest: (p) => {
+        this.events.emit('permission', p);
+        this.#setStatus({ status: 'needs_you', attention: p.isQuestion ? 'question' : 'permission' });
+      },
+      onResolved: (id, resolvedAs) => {
+        this.events.emit('permissionResolved', { id, resolvedAs });
+        if (this.#broker.pendingCount === 0 && this.#outstanding > 0) this.#setStatus({ status: 'working' });
+      },
+    });
+  }
+
+  get status(): SessionStatus { return this.#status.status; }
+  get providerSessionId(): string | undefined { return this.#providerSessionId; }
+
+  async start(opts: StartOptions): Promise<void> {
+    this.#assertState(['new'], 'start');
+    const id = this.#newId();
+    await this.#open(opts, { sessionId: id });
+    if (this.#providerSessionId === undefined) this.#adoptProviderSessionId(id);
+  }
+
+  async send(input: SendInput): Promise<{ messageId: string }> {
+    this.#requireLive('send');
+    const id = this.#newId();
+    const imagePaths = input.imagePaths ?? [];
+    const message = await buildUserMessage({ uuid: id, text: input.text, imagePaths, readFile: this.#cfg.readFile });
+    const live = this.#requireLive('send');
+    const parts: Part[] = [];
+    if (input.text.length > 0) parts.push({ type: 'text', text: input.text });
+    for (const path of imagePaths) parts.push({ type: 'image', path });
+    this.events.emit('message', { id, sessionId: this.sessionId, role: 'user', parts, ts: this.#now() });
+    this.#pendingCheckpoints.push(id);
+    if (this.#outstanding === 0) this.#turnStartedAt = this.#now();
+    this.#outstanding += 1;
+    this.#setStatus({ status: 'working' });
+    live.input.push(message);
+    return { messageId: id };
+  }
+
+  answerPermission(permissionId: string, answer: PermissionAnswer): void {
+    this.#broker.answer(permissionId, answer);
+  }
+
+  async stop(): Promise<void> {
+    const live = this.#live;
+    this.#state = 'stopped';
+    this.#live = undefined;
+    this.#broker.cancelAll('Session stopped');
+    if (live) {
+      live.input.close();
+      live.q.close();
+      await this.#pump;
+    }
+  }
+
+  async #open(opts: StartOptions, ids: { sessionId?: string; resume?: string; fork?: boolean }): Promise<void> {
+    this.#cwd = opts.cwd;
+    this.#providerSessionId = undefined;
+    this.#mapper = new TranscriptMapper(this.sessionId, this.#now);
+    this.#outstanding = 0;
+    this.#pendingCheckpoints = [];
+    const input = new AsyncQueue<SDKUserMessage>();
+    const q = this.#query({ prompt: input, options: buildQueryOptions({
+      cwd: opts.cwd, claudeExecutable: this.#cfg.claudeExecutable, baseEnv: this.#cfg.baseEnv,
+      profileEnv: opts.profileEnv, clientApp: this.#cfg.clientApp, model: opts.model, mode: opts.mode,
+      sessionId: ids.sessionId, resume: ids.resume, fork: ids.fork, canUseTool: this.#broker.canUseTool,
+    }) });
+    const live: Live = { q, input };
+    this.#live = live;
+    this.#state = 'running';
+    this.#pump = this.#runPump(live);
+    try {
+      await q.initializationResult();
+    } catch (err) {
+      this.#state = 'dead';
+      this.#live = undefined;
+      input.close();
+      q.close();
+      await this.#pump;
+      throw new DriverStartError(`Claude failed to start: ${errorMessage(err)}`);
+    }
+  }
+
+  async #runPump(live: Live): Promise<void> {
+    try {
+      for await (const msg of live.q) this.#handle(msg);
+    } catch (err) {
+      this.#onExit(live, errorMessage(err));
+      return;
+    }
+    this.#onExit(live, 'Claude process exited unexpectedly');
+  }
+
+  #handle(msg: SDKMessage): void {
+    for (const ev of this.#mapper.handle(msg)) {
+      switch (ev.kind) {
+        case 'message': this.events.emit('message', ev.message); break;
+        case 'delta': this.events.emit('delta', { messageId: ev.messageId, kind: ev.part, text: ev.text }); break;
+        case 'init': this.#onInit(ev.info); break;
+        default: break;
+      }
+    }
+  }
+
+  #onInit(info: InitInfo): void {
+    this.#adoptProviderSessionId(info.providerSessionId);
+    this.events.emit('init', info);
+  }
+
+  #onExit(live: Live, message: string): void {
+    if (this.#live !== live || this.#state !== 'running') return;
+    this.#state = 'dead';
+    this.#live = undefined;
+    live.input.close();
+    this.#broker.cancelAll('Claude session ended');
+    this.events.emit('failure', { message });
+    this.#setStatus({ status: 'error', attention: 'error', detail: message });
+  }
+
+  #adoptProviderSessionId(id: string): void {
+    if (this.#providerSessionId === id) return;
+    this.#providerSessionId = id;
+    this.events.emit('providerSession', { providerSessionId: id });
+  }
+
+  #setStatus(next: StatusEvent): void {
+    if (next.status === this.#status.status && next.attention === this.#status.attention) return;
+    this.#status = next;
+    this.events.emit('status', next);
+  }
+
+  #assertState(allowed: State[], action: string): void {
+    if (!allowed.includes(this.#state)) throw new DriverStateError(`Cannot ${action}: session is ${this.#state}`);
+  }
+
+  #requireLive(action: string): Live {
+    if (this.#state === 'paused') throw new DriverStateError(`Cannot ${action}: session is paused while a terminal owns it`);
+    if (this.#state !== 'running' || this.#live === undefined) throw new DriverStateError(`Cannot ${action}: session is ${this.#state}`);
+    return this.#live;
+  }
+}
