@@ -1,7 +1,16 @@
 import type { Options, PermissionMode } from '@anthropic-ai/claude-agent-sdk';
 import type { IdxPermissionMode } from '@idx/protocol/driver';
 
-export const toSdkMode = (mode: IdxPermissionMode): PermissionMode => (mode === 'ask' ? 'default' : mode);
+/** IDX mode → SDK 0.3.296 `PermissionMode` (sdk.d.ts: 'default' | 'acceptEdits' | 'bypassPermissions' | 'plan' | 'dontAsk' | 'auto'). */
+const SDK_MODE: Record<IdxPermissionMode, PermissionMode> = {
+  ask: 'default',
+  'accept-edits': 'acceptEdits',
+  plan: 'plan',
+  auto: 'auto',
+  'dont-ask': 'dontAsk',
+  bypass: 'bypassPermissions',
+};
+export const toSdkMode = (mode: IdxPermissionMode): PermissionMode => SDK_MODE[mode];
 
 export function mergeEnv(
   base: Record<string, string | undefined>,
@@ -40,6 +49,10 @@ export function buildQueryOptions(i: BuildOptionsInput): Options {
     enableFileCheckpointing: true,
     extraArgs: { 'replay-user-messages': null },
     permissionMode: toSdkMode(i.mode),
+    // SDK: "Must be set to `true` when using permissionMode: 'bypassPermissions'". It only makes bypass
+    // selectable (CLI: "Enable bypassing all permission checks as an option, without it being enabled by
+    // default"), so a live setMode('bypass') works; the session still starts in `permissionMode`.
+    allowDangerouslySkipPermissions: true,
     canUseTool: i.canUseTool,
     env: mergeEnv(i.baseEnv, i.profileEnv, i.clientApp),
   };

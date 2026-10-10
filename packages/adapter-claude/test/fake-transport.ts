@@ -24,6 +24,8 @@ export class FakeQuery implements QueryHandle {
   readonly inputs: SDKUserMessage[] = [];
   readonly permissionResults: Array<PermissionResult | null> = [];
   readonly calls: Array<{ method: string; args: unknown[] }> = [];
+  /** Each setPermissionMode with the number of user inputs the CLI had consumed at that moment. */
+  readonly modeChanges: Array<{ mode: Parameters<QueryHandle['setPermissionMode']>[0]; inputsBefore: number }> = [];
   readonly options: Options;
   closed = false;
   readonly #fixture: Fixture;
@@ -71,7 +73,11 @@ export class FakeQuery implements QueryHandle {
   }
 
   interrupt(): Promise<undefined> { this.calls.push({ method: 'interrupt', args: [] }); this.#wake(); return Promise.resolve(undefined); }
-  setPermissionMode(...args: Parameters<QueryHandle['setPermissionMode']>): Promise<void> { this.calls.push({ method: 'setPermissionMode', args }); return Promise.resolve(); }
+  setPermissionMode(...args: Parameters<QueryHandle['setPermissionMode']>): Promise<void> {
+    this.calls.push({ method: 'setPermissionMode', args });
+    this.modeChanges.push({ mode: args[0], inputsBefore: this.inputs.length });
+    return Promise.resolve();
+  }
   setModel(...args: Parameters<QueryHandle['setModel']>): Promise<void> { this.calls.push({ method: 'setModel', args }); return Promise.resolve(); }
   supportedModels(): Promise<ModelInfo[]> { return Promise.resolve(this.#fixture.models ?? []); }
   supportedCommands(): Promise<SlashCommand[]> { return Promise.resolve(this.#fixture.commands ?? []); }

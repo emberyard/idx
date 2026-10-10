@@ -1,4 +1,5 @@
-import type { CanUseTool } from '@anthropic-ai/claude-agent-sdk';
+import type { CanUseTool, PermissionMode } from '@anthropic-ai/claude-agent-sdk';
+import { PERMISSION_MODE_IDS } from '@idx/protocol/config';
 import { describe, expect, it } from 'vitest';
 import { buildQueryOptions, toSdkMode } from '../src/options.js';
 
@@ -29,10 +30,21 @@ describe('buildQueryOptions', () => {
     const o = buildQueryOptions({ ...base, baseEnv: { CLAUDE_SECURESTORAGE_CONFIG_DIR: '/a' }, profileEnv: { CLAUDE_SECURESTORAGE_CONFIG_DIR: '/b' } });
     expect(o.env).toEqual({ CLAUDE_SECURESTORAGE_CONFIG_DIR: '/b' });
   });
-  it('maps IDX modes to SDK modes', () => {
+  it('maps every IDX mode to its SDK 0.3.296 PermissionMode', () => {
     expect(toSdkMode('ask')).toBe('default');
+    expect(toSdkMode('accept-edits')).toBe('acceptEdits');
     expect(toSdkMode('plan')).toBe('plan');
     expect(toSdkMode('auto')).toBe('auto');
+    expect(toSdkMode('dont-ask')).toBe('dontAsk');
+    expect(toSdkMode('bypass')).toBe('bypassPermissions');
+  });
+  it('covers exactly the SDK PermissionMode union (no IDX mode left unmapped, no SDK mode unreachable)', () => {
+    const sdk: PermissionMode[] = ['default', 'acceptEdits', 'bypassPermissions', 'plan', 'dontAsk', 'auto'];
+    expect(PERMISSION_MODE_IDS.map(toSdkMode).sort()).toEqual([...sdk].sort());
+  });
+  it('starts in the chosen mode and allows a later switch to bypass (allowDangerouslySkipPermissions)', () => {
+    expect(buildQueryOptions({ ...base, mode: 'bypass' })).toMatchObject({ permissionMode: 'bypassPermissions', allowDangerouslySkipPermissions: true });
+    expect(buildQueryOptions({ ...base, mode: 'dont-ask' })).toMatchObject({ permissionMode: 'dontAsk', allowDangerouslySkipPermissions: true });
   });
   it('omits model for "default" and passes explicit models', () => {
     expect(buildQueryOptions({ ...base, model: 'default' }).model).toBeUndefined();

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FakeTransport, until } from './fake-transport.js';
-import { commandsChanged, emit, init } from './fixtures/builders.js';
+import { commandsChanged, emit, init, result } from './fixtures/builders.js';
 import { makeDriver, startOpts } from './driver-harness.js';
 import type { Fixture } from './fake-transport.js';
 
@@ -25,6 +25,28 @@ describe('ClaudeDriver controls', () => {
       { method: 'setModel', args: ['fixture-alt'] }, { method: 'setModel', args: [undefined] },
       { method: 'setPermissionMode', args: ['plan'] }, { method: 'setPermissionMode', args: ['default'] },
     ]);
+    await driver.stop();
+  });
+  it('a mid-session setMode reaches the SDK before the next turn (setPermissionMode: "for the current session")', async () => {
+    const twoTurns = (): Fixture => ({
+      name: 'two-turns', sdkVersion: '0.3.296',
+      steps: [{ kind: 'awaitInput' }, emit(init()), emit(result()), { kind: 'awaitInput' }, emit(result()), { kind: 'awaitInput' }],
+    });
+    const t = new FakeTransport(twoTurns());
+    const { driver } = makeDriver(t);
+    await driver.start(startOpts);
+    expect(t.last.options).toMatchObject({ permissionMode: 'default', allowDangerouslySkipPermissions: true });
+    await driver.send({ text: 'turn one' });
+    await until(() => t.last.inputs.length === 1, 'turn one consumed');
+    await driver.setMode('bypass');
+    await driver.send({ text: 'turn two' });
+    await until(() => t.last.inputs.length === 2, 'turn two consumed');
+    // Same query (no restart), and the switch landed between turn one and turn two.
+    expect(t.queries).toHaveLength(1);
+    expect(t.last.modeChanges).toEqual([{ mode: 'bypassPermissions', inputsBefore: 1 }]);
+    await driver.setMode('accept-edits');
+    await driver.setMode('dont-ask');
+    expect(t.last.modeChanges.map((c) => c.mode)).toEqual(['bypassPermissions', 'acceptEdits', 'dontAsk']);
     await driver.stop();
   });
   it('supportedModels comes from the SDK (never hardcoded)', async () => {

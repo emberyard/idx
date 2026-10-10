@@ -90,4 +90,34 @@ export const migrations: readonly string[] = [
   UPDATE projects SET auto_named = 1 WHERE kind = 'sandbox' AND name GLOB 'sandbox-[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]-[0-9][0-9][0-9][0-9]*';
   CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
   `,
+  // v4 (IDX-12 permission modes): widen the permission_mode CHECK to every SDK mode. SQLite cannot alter a
+  // CHECK, so the table is rebuilt (sqlite.org/lang_altertable.html "making other kinds of table schema
+  // changes"; `migrate` runs it with foreign keys off and verifies them before commit). Values keep their meaning.
+  `
+  CREATE TABLE sessions_v4 (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL REFERENCES projects(id),
+    profile_id TEXT NOT NULL REFERENCES profiles(id),
+    kind TEXT NOT NULL CHECK (kind IN ('claude','gemini','shell')),
+    title TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('idle','working','needs_you','done','error')),
+    provider_session_id TEXT,
+    model TEXT,
+    permission_mode TEXT CHECK (permission_mode IS NULL OR permission_mode IN ('ask','accept-edits','plan','auto','dont-ask','bypass')),
+    last_error TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    last_event_at INTEGER NOT NULL,
+    pinned INTEGER NOT NULL DEFAULT 0,
+    archived INTEGER NOT NULL DEFAULT 0
+  );
+  INSERT INTO sessions_v4 (id, project_id, profile_id, kind, title, status, provider_session_id, model, permission_mode,
+    last_error, created_at, updated_at, last_event_at, pinned, archived)
+  SELECT id, project_id, profile_id, kind, title, status, provider_session_id, model, permission_mode,
+    last_error, created_at, updated_at, last_event_at, pinned, archived FROM sessions;
+  DROP TABLE sessions;
+  ALTER TABLE sessions_v4 RENAME TO sessions;
+  CREATE INDEX sessions_project ON sessions(project_id, last_event_at DESC);
+  CREATE INDEX sessions_recent ON sessions(kind, archived, last_event_at DESC);
+  `,
 ];
