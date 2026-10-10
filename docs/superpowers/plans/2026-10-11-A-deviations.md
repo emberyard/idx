@@ -79,3 +79,12 @@ Plan: `2026-10-11-A-protocol-host.md`. Every place the build differs from the pl
 - `fork()` also refuses never-prompted sessions (Conflict).
 - `send()` auto-resumes when not live/paused/dead. `interrupt/setModel/setMode` skip a paused or dead driver but still update the row; `answerPermission` needs a usable driver (Conflict otherwise).
 - `SessionStore.hasUserMessage()` added.
+
+## Task 23: startHost / main / exports
+- `HOST_VERSION` lives in `src/version.ts`, is exported from `@idx/host`, and feeds the lockfile and `host.version`.
+- `claudeDriverConfig({ home?, env? })` (new, `src/claude-config.ts`) builds what the Claude driver constructor receives: `{ claudeExecutable, terminalOnlyCommands, pauseGraceMs, clientApp: 'idx/<HOST_VERSION>' }`. `main.ts` leaves the Claude registration to the adapter merge.
+- Token entropy is `HOST_TOKEN_BYTES` from config.
+- Ready line: `{"type":"ready","port":N,"pid":P}`. Lockfile `<dataRoot>/host.json` 0600 `{ pid, port, token, version, protocol, startedAt }`, `IDX_DATA_DIR`, `ws://127.0.0.1:<port>/?token=<token>`, all unchanged from the plan.
+- `@idx/host` re-exports the contract **types** from `@idx/protocol/driver` instead of defining its own; `@idx/host/testing` exports `FakeDriver` (+ `FakeDriverOptions`), no `Emitter`.
+- e2e: the restart test now prompts one session (resumed from its transcript) and leaves one unprompted (started fresh). Two tests were added: `HOST_VERSION` over RPC and in the lockfile, and `claudeDriverConfig`.
+- Smoke test of `dist/main.js` passed: ready line with pid, 0600 lockfile, removed on SIGTERM, data left in place.

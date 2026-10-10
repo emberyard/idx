@@ -1,0 +1,130 @@
+import { existsSync, mkdtempSync, realpathSync, rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { WebSocket } from 'ws';
+import { RpcErrorCode, createRpcClient, type RpcClient } from '@idx/protocol/rpc';
+import type { EventPayload } from '@idx/protocol/schemas';
+import { readFileSync } from 'node:fs';
+import { CLAUDE_PAUSE_GRACE_MS, CLAUDE_TERMINAL_ONLY_COMMANDS, PRODUCT_NAME } from '@idx/protocol/config';
+import { HOST_VERSION, claudeDriverConfig, readLock, startHost, type RunningHost } from '../src/index.js';
+import { FakeDriver } from '../src/testing.js';
+import { waitFor } from './helpers.js';
+
+let dataDir: string;
+const hosts: RunningHost[] = [];
+const clients: RpcClient[] = [];
+
+beforeEach(() => { dataDir = realpathSync(mkdtempSync(join(tmpdir(), 'idx-e2e-'))); });
+afterEach(async () => {
+  for (const c of clients.splice(0)) c.close();
+  for (const h of hosts.splice(0)) await h.close();
+  rmSync(dataDir, { recursive: true, force: true });
+});
+
+async function boot(made: FakeDriver[], eagerResume = 0, extra: Parameters<typeof startHost>[0] = {}): Promise<RunningHost> {
+  const host = await startHost({
+    dataDir, eagerResume, log: () => undefined,
+    drivers: { claude: (sessionId) => { const d = new FakeDriver(sessionId, { autoReply: true }); made.push(d); return d; } },
+    ...extra,
+  });
+  hosts.push(host);
+  return host;
+}
+
+async function connect(host: RunningHost): Promise<RpcClient> {
+  const c = createRpcClient(new WebSocket(host.url));
+  clients.push(c);
+  await c.ready;
+  return c;
+}
+
+describe('host end-to-end', () => {
+  it('publishes a 0600 lockfile and removes it on close', async () => {
+    const host = await boot([]);
+    const lock = readLock(host.paths.lockfile);
+    expect(lock).toMatchObject({ pid: process.pid, port: host.port, token: host.token, protocol: 1 });
+    expect(statSync(host.paths.lockfile).mode & 0o777).toBe(0o600);
+    await host.close();
+    expect(existsSync(host.paths.lockfile)).toBe(false);
+  });
+
+  it('rejects clients with the wrong token', async () => {
+    const host = await boot([]);
+    const bad = createRpcClient(new WebSocket(`ws://127.0.0.1:${host.port}/?token=wrong-token-000000000`));
+    await expect(bad.ready).rejects.toMatchObject({ code: RpcErrorCode.Closed });
+  });
+
+  it('round-trips a chat turn and raises attention for every window', async () => {
+    const host = await boot([]);
+    const a = await connect(host);
+    const b = await connect(host);
+    const statuses: string[] = [];
+    const attention: EventPayload<'attention.changed'>[] = [];
+    a.on('session.event', (p) => { if (p.event.type === 'status') statuses.push(p.event.status); });
+    b.on('attention.changed', (p) => attention.push(p));
+
+    expect((await a.call('host.ping', {})).pong).toBe(true);
+    const project = await a.call('project.createSandbox', { name: 'E2E Demo' });
+    expect(project.kind).toBe('sandbox');
+    expect(project.path.startsWith(host.paths.sandboxes)).toBe(true);
+    const session = await a.call('session.create', { projectId: project.id, kind: 'claude' });
+    await a.call('session.send', { id: session.id, input: { text: 'ready?' } });
+
+    await waitFor(() => (statuses.includes('needs_you') ? true : undefined));
+    expect(statuses).toEqual(['working', 'needs_you']);
+    const items = await waitFor(() => attention.at(-1)?.items);
+    expect(items).toEqual([expect.objectContaining({ sessionId: session.id, kind: 'question' })]);
+    const history = await b.call('session.messages', { id: session.id });
+    expect(history.messages.map((m) => m.role)).toEqual(['user', 'assistant']);
+  });
+
+  it('eagerly resumes recent sessions after a restart', async () => {
+    const first: FakeDriver[] = [];
+    const host1 = await boot(first);
+    const c = await connect(host1);
+    const project = await c.call('project.createSandbox', {});
+    const session = await c.call('session.create', { projectId: project.id, kind: 'claude' });
+    const fresh = await c.call('session.create', { projectId: project.id, kind: 'claude' });
+    await c.call('session.send', { id: session.id, input: { text: 'remember me' } });
+    c.close();
+    await host1.close();
+
+    const second: FakeDriver[] = [];
+    const host2 = await boot(second, 8);
+    await host2.eagerResume;
+    expect(second).toHaveLength(2);
+    const prompted = second.find((d) => d.sessionId === session.id);
+    expect(prompted?.resumedFrom).toEqual({ providerSessionId: `fake-${session.id}`, fork: false });
+    // Never prompted → no transcript yet → started fresh, not resumed.
+    const unprompted = second.find((d) => d.sessionId === fresh.id);
+    expect(unprompted?.calls.map((x) => x.method)).toEqual(['start']);
+  });
+
+  it('reports the host package version over RPC and in the lockfile', async () => {
+    const host = await boot([]);
+    const c = await connect(host);
+    const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string };
+    expect(HOST_VERSION).toBe(pkg.version);
+    expect(await c.call('host.version', {})).toEqual({ version: HOST_VERSION, protocol: 1 });
+    expect(readLock(host.paths.lockfile)?.version).toBe(HOST_VERSION);
+  });
+
+  it('builds the Claude driver config the adapter receives (no defaults baked into the adapter)', () => {
+    const cfg = claudeDriverConfig({ home: '/Users/me', env: {} });
+    expect(cfg).toEqual({
+      claudeExecutable: '/Users/me/.local/bin/claude',
+      terminalOnlyCommands: CLAUDE_TERMINAL_ONLY_COMMANDS,
+      pauseGraceMs: CLAUDE_PAUSE_GRACE_MS,
+      clientApp: `idx/${HOST_VERSION}`,
+    });
+    expect(claudeDriverConfig({ home: '/h', env: { IDX_CLAUDE_PATH: '/opt/c' } }).claudeExecutable).toBe('/opt/c');
+    expect(PRODUCT_NAME).toBe('IDX');
+  });
+
+  it('lets other subsystems register handlers', async () => {
+    const host = await boot([], 0, { register: (ctx) => ctx.server.handle('terminal.open', () => ({ terminalId: 't1' })) });
+    const c = await connect(host);
+    expect(await c.call('terminal.open', { projectId: 'p', cols: 80, rows: 24 })).toEqual({ terminalId: 't1' });
+  });
+});
