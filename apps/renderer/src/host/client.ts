@@ -89,8 +89,13 @@ const defaultDeps: HostClientDeps = {
 export const hostUrl = (port: number, token: string | null): string =>
   `ws://127.0.0.1:${port}/${token ? `?token=${encodeURIComponent(token)}` : ''}`;
 
-export function createHostClient(opts: { port: number; token: string | null }, deps: HostClientDeps = defaultDeps): HostClient {
-  const url = hostUrl(opts.port, opts.token);
+export interface ReconnectingHostClient extends HostClient {
+  /** Point at a new endpoint (host restarted) and reconnect now. */
+  setEndpoint(port: number, token: string | null): void;
+}
+
+export function createHostClient(opts: { port: number; token: string | null }, deps: HostClientDeps = defaultDeps): ReconnectingHostClient {
+  let url = hostUrl(opts.port, opts.token);
   const handlers = new Map<string, Set<(p: unknown) => void>>();
   const statusHandlers = new Set<(s: 'connecting' | 'open' | 'closed') => void>();
   let raw: RawRpcClient;
@@ -140,6 +145,11 @@ export function createHostClient(opts: { port: number; token: string | null }, d
     onStatus(handler) {
       statusHandlers.add(handler);
       return () => { statusHandlers.delete(handler); };
+    },
+    setEndpoint(port, token) {
+      url = hostUrl(port, token);
+      attempt = 0;
+      raw.close();
     },
     close() {
       disposed = true;

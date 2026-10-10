@@ -98,6 +98,8 @@ export interface IdxPreload {
   pathForFile(file: File): string;
   /** Cross-window project drag (main tracks the OS cursor). */
   drag: { start(projectId: string): void; drop(index: number): void; end(): void };
+  /** The host restarted on a new port/token. */
+  onHost(cb: (host: { port: number; token: string }) => void): () => void;
   onMenuCommand(cb: (command: MenuCommand) => void): () => void;
   onFocusSession(cb: (target: { projectId: string; sessionId: string }) => void): () => void;
   browser: {
@@ -171,6 +173,7 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
     // GAP(C): webUtils.getPathForFile is not exposed; dropped files without a path are skipped.
     pathForFile: (file) => (file as File & { path?: string }).path ?? '',
     drag: { start: (id) => b.drag.start(id), drop: (i) => b.drag.drop(i), end: () => b.drag.end() },
+    onHost: (cb) => b.onHost((h) => cb({ port: h.port, token: h.token })),
     onMenuCommand: (cb) => b.onMenuCommand(cb),
     onFocusSession: (cb) => b.onFocusSession(cb),
     browser: {

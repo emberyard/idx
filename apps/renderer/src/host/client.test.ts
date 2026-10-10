@@ -82,6 +82,19 @@ describe('createHostClient', () => {
   });
 });
 
+it('setEndpoint reconnects to the new host url', async () => {
+  vi.useFakeTimers();
+  try {
+    const { socket, raw, client } = setup();
+    raw.close = vi.fn(() => raw.fireClose());
+    client.setEndpoint(4200, 'new');
+    await vi.runOnlyPendingTimersAsync();
+    expect(socket).toHaveBeenLastCalledWith('ws://127.0.0.1:4200/?token=new');
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it('round-trips the layout', () => {
   const l = { sidebarOpen: false, rightPanel: { open: false, tab: 'terminal' as const } };
   expect(layoutFromWire(layoutToWire(l))).toEqual(l);

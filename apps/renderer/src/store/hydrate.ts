@@ -71,3 +71,22 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
   }
   return () => offs.forEach((off) => off());
 }
+
+/** Quiet re-sync after a reconnect: same data as boot, without touching `boot`. Failures are left to the next event. */
+export async function refresh(client: HostClient, store: IdxStore): Promise<void> {
+  const { setState: set, getState: get } = store;
+  try {
+    const [projects, attention, profiles] = await Promise.all([
+      client.call('project.list', {}),
+      client.call('attention.list', {}),
+      client.call('profile.list', {}),
+    ]);
+    set({ projects: Object.fromEntries(projects.map((p) => [p.id, p])), attention, profiles });
+    await Promise.all(get().windowProjectIds.map((id) => loadSessions(client, store, id)));
+    const s = get();
+    const active = s.activeProjectId ? s.activeSessionByProject[s.activeProjectId] : null;
+    if (active) await loadMessages(client, store, active);
+  } catch {
+    // The connection dropped again; the next reconnect retries.
+  }
+}

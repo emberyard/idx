@@ -1,0 +1,20 @@
+import { useShortcuts } from '../keys/shortcuts';
+import { useActions, useIdxStore } from '../store/context';
+
+export function useGlobalShortcuts() {
+  const actions = useActions();
+  const store = useIdxStore();
+  useShortcuts({
+    palette: () => actions.setPaletteOpen(true),
+    'attention.next': () => actions.jumpToNextAttention(),
+    'session.new': () => void actions.newSession(),
+    'session.close': () => actions.closeSession(),
+    'settings.open': () => actions.openSettings(),
+    'panel.toggle': () => actions.togglePanel(),
+    'sidebar.toggle': () => actions.toggleSidebar(),
+    'project.switch': (i) => {
+      const id = store.getState().windowProjectIds[i ?? 0];
+      if (id) void actions.openProject(id);
+    },
+  });
+}

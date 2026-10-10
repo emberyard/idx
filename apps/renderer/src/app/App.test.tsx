@@ -1,8 +1,65 @@
-import { render, screen } from '@testing-library/react';
-import { expect, it } from 'vitest';
-import { App } from './App';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { mockMatchMedia } from '../test/media';
+import { createFakeHost } from '../test/fakeHost';
+import { makeAttention, makeProfile, makeProject, makeSession } from '../test/fixtures';
+import { createIdxStore } from '../store/store';
+import { PRODUCT_NAME } from '#config';
+import { getPreloadMock as pm } from '../test/preloadMock';
 
-it('mounts the renderer root', () => {
-  render(<App />);
-  expect(screen.getByTestId('app-root')).toBeInTheDocument();
+vi.mock('shiki', () => ({ createCssVariablesTheme: () => ({}), codeToHtml: async (c: string) => `<pre>${c}</pre>` }));
+const { App } = await import('./App');
+
+const populated = () => createFakeHost({
+  'project.list': () => [makeProject({ id: 'p1', name: 'idx' }), makeProject({ id: 'p2', name: 'site' })],
+  'window.list': () => [{ id: 'w1', bounds: { x: 0, y: 0, width: 1, height: 1 }, projectIds: ['p1', 'p2'], activeProjectId: 'p1', layout: {} } as never],
+  'session.list': ({ projectId }) => (projectId === 'p2' ? [makeSession({ id: 's2', projectId: 'p2', title: 'Deploy' })] : []),
+  'attention.list': () => [makeAttention({ sessionId: 's2', projectId: 'p2' })],
+  'profile.list': () => [makeProfile()],
+});
+
+describe('App', () => {
+  it('shows boot skeleton, then the shell', async () => {
+    mockMatchMedia(() => true);
+    render(<App client={populated()} store={createIdxStore('w1')} />);
+    expect(screen.getByRole('status', { name: `Starting ${PRODUCT_NAME}` })).toBeInTheDocument();
+    expect(await screen.findByRole('tab', { name: /idx/ })).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Sessions' })).toBeInTheDocument();
+    expect(screen.getByRole('form', { name: 'Composer' })).toBeInTheDocument();
+  });
+  it('boot error offers retry', async () => {
+    let fail = true;
+    const client = createFakeHost({ 'project.list': () => (fail ? Promise.reject(new Error('ECONNREFUSED')) : []) });
+    render(<App client={client} store={createIdxStore('w1')} />);
+    expect(await screen.findByRole('alert')).toHaveTextContent(`Can't reach the ${PRODUCT_NAME} host`);
+    fail = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('No projects yet')).toBeInTheDocument();
+  });
+  it('global shortcuts: ⌘K, ⌘2, ⌘⇧U, ⌘,', async () => {
+    mockMatchMedia(() => true);
+    const store = createIdxStore('w1');
+    render(<App client={populated()} store={store} />);
+    await screen.findByRole('tab', { name: /idx/ });
+    act(() => { fireEvent.keyDown(window, { key: 'k', metaKey: true }); });
+    expect(screen.getByRole('dialog', { name: 'Command palette' })).toBeInTheDocument();
+    act(() => { fireEvent.keyDown(window, { key: 'Escape' }); });
+    await act(async () => { fireEvent.keyDown(window, { key: '2', metaKey: true }); });
+    expect(store.getState().activeProjectId).toBe('p2');
+    await act(async () => { fireEvent.keyDown(window, { key: 'u', metaKey: true, shiftKey: true }); });
+    expect(store.getState().activeSessionByProject.p2).toBe('s2');
+    act(() => { fireEvent.keyDown(window, { key: ',', metaKey: true }); });
+    expect(screen.getByRole('navigation', { name: 'Settings' })).toBeInTheDocument();
+  });
+  it('a notification click focuses that session', async () => {
+    mockMatchMedia(() => true);
+    let focus: (t: { projectId: string; sessionId: string }) => void = () => {};
+    vi.mocked(pm().onFocusSession).mockImplementation((cb) => { focus = cb; return () => {}; });
+    const store = createIdxStore('w1');
+    render(<App client={populated()} store={store} />);
+    await screen.findByRole('tab', { name: /idx/ });
+    await act(async () => { focus({ projectId: 'p2', sessionId: 's2' }); });
+    expect(store.getState().activeProjectId).toBe('p2');
+    expect(store.getState().activeSessionByProject.p2).toBe('s2');
+  });
 });

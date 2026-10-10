@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { createFakeHost } from '../test/fakeHost';
 import { makeMessage, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';
-import { hydrate, loadMessages } from './hydrate';
+import { hydrate, loadMessages, refresh } from './hydrate';
 import { makePermission } from '../test/fixtures';
 import { createIdxStore } from './store';
 
@@ -51,4 +51,12 @@ it('loads history with pending permissions and restores the window layout', asyn
   await loadMessages(host, store, 's1');
   expect(store.getState().messages.s1).toHaveLength(1);
   expect(store.getState().permissions.s1).toEqual([perm]);
+});
+
+it('refresh re-syncs without touching boot', async () => {
+  const host = createFakeHost({ 'attention.list': () => [], 'session.list': () => [makeSession({ id: 'fresh', projectId: 'p1' })] });
+  const store = createIdxStore('w1', { boot: { status: 'ready', error: null }, windowProjectIds: ['p1'] });
+  await refresh(host, store);
+  expect(store.getState().boot.status).toBe('ready');
+  expect(store.getState().sessions.fresh).toBeDefined();
 });
