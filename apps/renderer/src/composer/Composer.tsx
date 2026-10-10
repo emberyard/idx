@@ -111,7 +111,12 @@ export function Composer() {
         onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDragging(true); } }}
         onDragLeave={() => setDragging(false)}
         onDrop={(e) => { e.preventDefault(); setDragging(false); void att.addFiles(Array.from(e.dataTransfer.files)); }}
-        className={cn('composer-surface relative flex flex-col rounded-3xl', dragging && 'ring-2 ring-ring/40')}
+        className={cn(
+          'composer-surface relative flex flex-col rounded-3xl transition-quick',
+          // Visible focus for the slab (the textarea itself has no outline): same ring tokens as buttons.
+          'focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-1 focus-within:ring-offset-background',
+          dragging && 'ring-2 ring-ring/40',
+        )}
       >
         {trigger && projectId ? (
           <ComposerMenu trigger={trigger} projectId={projectId} sessionId={sessionId} activeId={activeOpt}

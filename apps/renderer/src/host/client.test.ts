@@ -106,6 +106,21 @@ it('saveLayout sends the full window state and keeps layout keys the renderer do
   });
 });
 
+it('drops the underlying RPC listener when the last handler unsubscribes', () => {
+  const { raw, client } = setup();
+  const off = vi.fn();
+  (raw.on as ReturnType<typeof vi.fn>).mockReturnValueOnce(off);
+  const a = client.on('attention.changed', () => {});
+  const b = client.on('attention.changed', () => {});
+  expect(raw.on).toHaveBeenCalledTimes(1);
+  a();
+  expect(off).not.toHaveBeenCalled();
+  b();
+  expect(off).toHaveBeenCalledOnce();
+  client.on('attention.changed', () => {});
+  expect(raw.on).toHaveBeenCalledTimes(2); // re-subscribes after a full drop
+});
+
 it('round-trips the layout', () => {
   const l = { sidebarOpen: false, rightPanel: { open: false, tab: 'terminal' as const } };
   expect(layoutFromWire(layoutToWire(l))).toEqual(l);

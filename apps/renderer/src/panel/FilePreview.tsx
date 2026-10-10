@@ -1,6 +1,6 @@
 import { FileQuestion } from 'lucide-react';
 import { CodeBlock } from '../chat/CodeBlock';
-import { Markdown } from '../chat/Markdown';
+import { LazyMarkdown as Markdown } from '../chat/LazyMarkdown';
 import { fileUrl, joinPath } from '../lib/fileUrl';
 import { useAsync } from '../lib/useAsync';
 import { useClient } from '../store/context';

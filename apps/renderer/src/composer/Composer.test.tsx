@@ -52,4 +52,8 @@ describe('Composer', () => {
     expect(box).toBeDisabled();
     expect(box).toHaveAttribute('placeholder', 'Answer the request above to continue');
   });
+  it('the composer slab shows a focus ring while the message box has focus', () => {
+    renderWithIdx(<Composer />, { state: state('idle') });
+    expect(screen.getByRole('form', { name: 'Composer' }).className).toContain('focus-within:ring-ring');
+  });
 });

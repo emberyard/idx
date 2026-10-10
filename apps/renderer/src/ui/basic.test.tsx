@@ -26,6 +26,10 @@ describe('primitives', () => {
     render(<Kbd keys="mod+k" />);
     expect(screen.getByText('⌘K').tagName).toBe('KBD');
   });
+  it('Kbd has an on-primary tone with the primary-foreground ink', () => {
+    render(<Kbd keys="1" tone="on-primary" />);
+    expect(screen.getByText('1').className).toContain('text-primary-foreground');
+  });
   it('Badge tones use surface tokens', () => {
     render(<Badge tone="warning">Waiting</Badge>);
     expect(screen.getByText('Waiting').className).toContain('bg-warning-surface');

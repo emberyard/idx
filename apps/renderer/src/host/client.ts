@@ -125,7 +125,8 @@ export function createHostClient(opts: { port: number; token: string | null }, d
   const handlers = new Map<string, Set<(p: unknown) => void>>();
   const statusHandlers = new Set<(s: 'connecting' | 'open' | 'closed') => void>();
   let raw: RawRpcClient;
-  let unsubs: (() => void)[] = [];
+  /** One underlying RPC listener per event name, dropped when the last renderer handler leaves. */
+  const rawSubs = new Map<string, () => void>();
   let disposed = false;
   let attempt = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -133,18 +134,18 @@ export function createHostClient(opts: { port: number; token: string | null }, d
   const setStatus = (s: 'connecting' | 'open' | 'closed') => statusHandlers.forEach((h) => h(s));
   const subscribe = (event: string) => {
     const translate = EVENT_IN[event];
-    unsubs.push(raw.on(event, (p) => {
+    rawSubs.set(event, raw.on(event, (p) => {
       const payload = translate ? translate(p as never) : p;
       handlers.get(event)?.forEach((h) => h(payload));
     }));
   };
   const connect = () => {
     raw = deps.rpc(deps.socket(url));
-    unsubs = [];
     for (const event of handlers.keys()) subscribe(event);
     raw.ready.then(() => { attempt = 0; setStatus('open'); }, () => undefined);
     raw.onClose(() => {
-      unsubs.forEach((u) => u());
+      rawSubs.forEach((u) => u());
+      rawSubs.clear();
       if (disposed) return;
       setStatus('closed');
       const delay = Math.min(RENDERER.reconnect.maxMs, RENDERER.reconnect.baseMs * 2 ** attempt++);
@@ -166,7 +167,14 @@ export function createHostClient(opts: { port: number; token: string | null }, d
       handlers.set(event, set);
       set.add(handler as (p: unknown) => void);
       if (fresh) subscribe(event);
-      return () => { set.delete(handler as (p: unknown) => void); };
+      return () => {
+        set.delete(handler as (p: unknown) => void);
+        if (set.size === 0 && handlers.get(event) === set) {
+          handlers.delete(event);
+          rawSubs.get(event)?.();
+          rawSubs.delete(event);
+        }
+      };
     },
     onStatus(handler) {
       statusHandlers.add(handler);

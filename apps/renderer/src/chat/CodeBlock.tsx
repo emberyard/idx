@@ -1,16 +1,23 @@
 import { Check, Copy } from 'lucide-react';
-import { codeToHtml, createCssVariablesTheme } from 'shiki';
 import { useEffect, useState } from 'react';
 import { IconButton } from '../ui';
 
-const theme = createCssVariablesTheme({ name: 'idx', variablePrefix: '--shiki-', fontStyle: true });
+/** Shiki is loaded on first use (its own chunk), so the app shell stays small. */
+let highlighter: Promise<(code: string, lang: string) => Promise<string>> | null = null;
+function loadHighlighter() {
+  highlighter ??= import('shiki').then(({ codeToHtml, createCssVariablesTheme }) => {
+    const theme = createCssVariablesTheme({ name: 'idx', variablePrefix: '--shiki-', fontStyle: true });
+    return (code: string, lang: string) => codeToHtml(code, { lang, theme });
+  });
+  return highlighter;
+}
 
 export function CodeBlock({ code, lang, lineNumbers = false }: { code: string; lang?: string | undefined; lineNumbers?: boolean }) {
   const [html, setHtml] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     let live = true;
-    codeToHtml(code, { lang: lang ?? 'text', theme }).then(
+    loadHighlighter().then((highlight) => highlight(code, lang ?? 'text')).then(
       (h) => live && setHtml(h),
       () => live && setHtml(null),
     );

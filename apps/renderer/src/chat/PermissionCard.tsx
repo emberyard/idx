@@ -43,7 +43,7 @@ export function PermissionCard({ permission, active }: { permission: Permission;
         {toolSummary(permission.tool, permission.input)}
       </div>
       <div className="mt-3 flex flex-wrap gap-2">
-        <Button ref={allowRef} size="sm" onClick={() => answer('allow')}>Allow once <Kbd keys="1" /></Button>
+        <Button ref={allowRef} size="sm" onClick={() => answer('allow')}>Allow once <Kbd keys="1" tone="on-primary" /></Button>
         {permission.allowAlways === false ? null : (
           <Button size="sm" variant="outline" onClick={() => answer('always')}>Always allow <Kbd keys="2" /></Button>
         )}

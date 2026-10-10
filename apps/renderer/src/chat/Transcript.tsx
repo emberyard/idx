@@ -11,7 +11,7 @@ import { PermissionCard } from './PermissionCard';
 import { usePrefs } from '../theme/prefs';
 import { AsyncBoundary, EmptyState, SkeletonList } from '../ui';
 import { FilesChangedCard } from './FilesChangedCard';
-import { Markdown } from './Markdown';
+import { LazyMarkdown as Markdown } from './LazyMarkdown';
 import { buildTimeline } from './timeline';
 import { WorkRow } from './WorkRow';
 
