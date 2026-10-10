@@ -1,6 +1,6 @@
 import type { BrowserTab } from '../../shared/bridge';
 import type { Rect, Size } from '../windows/bounds';
-import { hasBlockedScheme, isNavigableInPanel, normalizeAddress, partitionFor } from './url';
+import { hasBlockedScheme, isNavigableInPanel, isPageOpenableUrl, normalizeAddress, partitionFor } from './url';
 import { clampViewRect } from './view-bounds';
 
 export interface ViewHandle {
@@ -49,7 +49,8 @@ export class BrowserManager {
     const id = this.d.newId();
     const view = this.d.createView(partitionFor(projectId), {
       onChange: () => this.emit(projectId),
-      onOpenUrl: (url) => { this.openTab(projectId, url); },
+      // Defence in depth: the native handler already filters, but a page may only ever open http(s) tabs.
+      onOpenUrl: (url) => { if (isPageOpenableUrl(url)) this.openTab(projectId, url); },
     });
     this.tabs.set(id, { id, projectId, view });
     this.order.set(projectId, [...(this.order.get(projectId) ?? []), id]);

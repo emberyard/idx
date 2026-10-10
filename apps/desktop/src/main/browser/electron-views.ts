@@ -1,6 +1,6 @@
 import { WebContentsView, session, type BrowserWindow } from 'electron';
 import type { ViewCallbacks, ViewHandle, ViewHost } from './browser-manager';
-import { isNavigableInPanel } from './url';
+import { isPageNavigationAllowed, isPageOpenableUrl } from './url';
 
 const nativeViews = new WeakMap<ViewHandle, WebContentsView>();
 const hardenedPartitions = new Set<string>();
@@ -26,9 +26,9 @@ export function createElectronView(partition: string, cb: ViewCallbacks): ViewHa
   wc.on('did-start-loading', () => cb.onChange());
   wc.on('did-stop-loading', () => cb.onChange());
   wc.on('did-fail-load', () => cb.onChange());
-  wc.on('will-navigate', (event) => { if (!isNavigableInPanel(event.url)) event.preventDefault(); });
+  wc.on('will-navigate', (event) => { if (!isPageNavigationAllowed(wc.getURL(), event.url)) event.preventDefault(); });
   wc.setWindowOpenHandler(({ url }) => {
-    if (isNavigableInPanel(url)) cb.onOpenUrl(url);
+    if (isPageOpenableUrl(url)) cb.onOpenUrl(url);
     return { action: 'deny' };
   });
   const handle: ViewHandle = {

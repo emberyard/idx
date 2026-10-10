@@ -130,4 +130,15 @@ describe('BrowserManager', () => {
     expect(bm.list('p1').map((t) => t.id)).toEqual(['t1', 't2']);
     expect(bm.projectOf('t2')).toBe('p1');
   });
+
+  it('page popups to file:/javascript: never become tabs; smuggled schemes are refused', () => {
+    const { bm, views } = setup();
+    const t1 = bm.openTab('p1');
+    views[0]!.cb.onOpenUrl('file:///etc/passwd');
+    views[0]!.cb.onOpenUrl('java\tscript:alert(1)');
+    expect(bm.list('p1').map((t) => t.id)).toEqual([t1]);
+    bm.navigate(t1, 'java\nscript:alert(1)');
+    bm.navigate(t1, 'java\tscript:alert(1)');
+    expect(views[0]!.loaded).toEqual(['about:blank']);
+  });
 });
