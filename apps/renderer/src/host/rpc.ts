@@ -18,7 +18,8 @@ export type WireWindow = Omit<ProtocolWindow, 'layout'> & { layout: PanelLayout 
 // ---------- Renderer-facing shapes ----------
 export type PanelTab = 'files' | 'browser' | 'diff' | 'terminal';
 export type ConnectionStatus = 'connecting' | 'open' | 'closed';
-export interface FileNode { name: string; path: string; kind: 'file' | 'dir'; size?: number; children?: FileNode[] }
+/** `other` = socket, FIFO or device: listed, never readable. */
+export interface FileNode { name: string; path: string; kind: 'file' | 'dir' | 'other'; size?: number; children?: FileNode[] }
 export type FileContent =
   | { kind: 'text'; text: string }
   | { kind: 'binary'; mime: string; size: number }

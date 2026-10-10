@@ -1,4 +1,4 @@
-import { ChevronRight, File, Folder } from 'lucide-react';
+import { ChevronRight, File, FileX, Folder } from 'lucide-react';
 import { useState } from 'react';
 import type { FileNode } from '../host/rpc';
 import { cn } from '../lib/cn';
@@ -30,7 +30,9 @@ function Children({ root, version, node, depth, selected, onSelect }: NodeProps)
 function Node({ root, version, node, depth, selected, onSelect }: NodeProps) {
   const [open, setOpen] = useState(false);
   const isDir = node.kind === 'dir';
-  const dim = node.name.startsWith('.');
+  // Sockets, FIFOs, devices: listed so the tree is honest, but they cannot be read or previewed.
+  const special = node.kind === 'other';
+  const dim = node.name.startsWith('.') || special;
   return (
     <li role="none">
       <button
@@ -38,16 +40,19 @@ function Node({ root, version, node, depth, selected, onSelect }: NodeProps) {
         role="treeitem"
         aria-expanded={isDir ? open : undefined}
         aria-selected={node.path === selected}
-        onClick={() => (isDir ? setOpen(!open) : onSelect(node.path))}
+        aria-disabled={special || undefined}
+        title={special ? 'Special file (socket, pipe or device): no preview' : undefined}
+        onClick={() => { if (special) return; if (isDir) setOpen(!open); else onSelect(node.path); }}
         style={{ paddingInlineStart: `calc(var(--idx-size-spacing) * ${2 + depth * 3})` }}
         className={cn(
-          'flex h-control-xs w-full items-center gap-1.5 rounded-sm pr-2 text-left text-xs transition-quick hover:bg-hover',
+          'flex h-control-xs w-full items-center gap-1.5 rounded-sm pr-2 text-left text-xs transition-quick',
+          special ? 'cursor-default' : 'hover:bg-hover',
           node.path === selected && 'bg-hover text-foreground',
           dim && 'text-muted-foreground/60',
         )}
       >
         {isDir ? <ChevronRight aria-hidden className={cn('size-icon-status', open && 'rotate-90')} /> : <span aria-hidden className="size-icon-status" />}
-        {isDir ? <Folder aria-hidden className="size-icon-sm text-muted-foreground" /> : <File aria-hidden className="size-icon-sm text-muted-foreground" />}
+        {isDir ? <Folder aria-hidden className="size-icon-sm text-muted-foreground" /> : special ? <FileX aria-hidden className="size-icon-sm text-muted-foreground" /> : <File aria-hidden className="size-icon-sm text-muted-foreground" />}
         <span className="truncate">{node.name}</span>
       </button>
       {isDir && open ? <Children root={root} version={version} node={node} depth={depth} selected={selected} onSelect={onSelect} /> : null}

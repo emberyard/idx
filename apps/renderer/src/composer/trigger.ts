@@ -28,7 +28,11 @@ export function flattenTree(nodes: readonly FileNode[]): string[] {
 
 /** Every entry (files and dirs) with its kind, depth-first; works for one level or a nested tree. */
 export function flattenEntries(nodes: readonly FileNode[]): { path: string; kind: 'file' | 'dir' }[] {
-  return nodes.flatMap((n) => [{ path: n.path, kind: n.kind }, ...(n.children ? flattenEntries(n.children) : [])]);
+  // Special files (kind 'other') can't be attached or read, so the @ picker leaves them out.
+  return nodes.flatMap((n) => [
+    ...(n.kind === 'other' ? [] : [{ path: n.path, kind: n.kind }]),
+    ...(n.children ? flattenEntries(n.children) : []),
+  ]);
 }
 
 export function rankStrings<T>(items: readonly T[], query: string, limit: number, key: (t: T) => string): T[] {

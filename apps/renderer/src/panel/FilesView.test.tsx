@@ -85,4 +85,13 @@ describe('FilesView', () => {
     unmount();
     expect(client.calls).toContainEqual({ method: 'files.watch', params: { root: '/work/idx', on: false } });
   });
+  it('special files (kind other) are listed but not openable', async () => {
+    const client = createFakeHost({ 'files.tree': () => [{ name: 'dev.sock', path: 'dev.sock', kind: 'other' as const }] });
+    const { user } = renderWithIdx(<FilesView projectId="p1" />, { client, state });
+    const item = await screen.findByRole('treeitem', { name: 'dev.sock' });
+    expect(item).toHaveAttribute('aria-disabled', 'true');
+    await user.click(item);
+    expect(client.calls.some((c) => c.method === 'files.read')).toBe(false);
+    expect(screen.getByText('Pick a file to preview')).toBeInTheDocument();
+  });
 });
