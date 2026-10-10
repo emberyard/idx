@@ -23,7 +23,7 @@ export function registerCoreHandlers(
 ): void {
   server.handle('host.ping', () => ({ pong: true as const, ts: info.now() }));
   server.handle('host.version', () => ({ version: info.version, protocol: PROTOCOL_VERSION }));
-  server.handle('profile.list', () => s.profiles.list());
+  server.handle('profile.list', () => s.profiles.listPublic());
 
   server.handle('project.list', (p) => s.projects.list(p));
   server.handle('project.create', (p) => s.projects.create(p));

@@ -1,0 +1,25 @@
+import { describe, expect, it } from 'vitest'
+import { buildClaudeLaunchCommand, buildExecLine, shellQuote } from './claude.js'
+
+describe('buildClaudeLaunchCommand', () => {
+  it('uses `command claude` so a zsh alias cannot override profile env (Yantra fix)', () => {
+    expect(buildClaudeLaunchCommand()).toBe('command claude')
+  })
+  it('adds --resume <id>', () => {
+    expect(buildClaudeLaunchCommand({ resumeId: '81ac8133-50a6-46ee-8cb7-9ee120db94ad' }))
+      .toBe('command claude --resume 81ac8133-50a6-46ee-8cb7-9ee120db94ad')
+  })
+  it('adds --remote-control when asked', () => {
+    expect(buildClaudeLaunchCommand({ resumeId: 'abc-1', remoteControl: true })).toBe('command claude --resume abc-1 --remote-control')
+  })
+  it('refuses shell-unsafe ids', () => {
+    expect(() => buildClaudeLaunchCommand({ resumeId: 'a; rm -rf ~' })).toThrow(/unsafe/)
+  })
+})
+
+describe('buildExecLine', () => {
+  it('execs through `command` with single-quoted args', () => {
+    expect(buildExecLine('gemini', ['--resume', 'x y'])).toBe("exec command 'gemini' '--resume' 'x y'")
+  })
+  it('escapes single quotes', () => expect(shellQuote("it's")).toBe("'it'\\''s'"))
+})

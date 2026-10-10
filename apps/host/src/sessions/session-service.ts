@@ -1,6 +1,6 @@
 import { DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, MESSAGE_PAGE_SIZE } from '@idx/protocol/config';
 import type {
-  DriverEvents, DriverFactory, DriverMessage, DriverPermission, DriverRegistry, SendInput, SessionDriver, StartOptions,
+  ClaudeSessionDriver, DriverEvents, DriverFactory, DriverMessage, DriverPermission, DriverRegistry, SendInput, SessionDriver, StartOptions,
 } from '@idx/protocol/driver';
 import type {
   AttentionKind, Message, Permission, PermissionDecision, PermissionMode, PermissionResolution, Session, SessionEvent, SessionKind,
@@ -44,6 +44,12 @@ interface StatusDetail {
   attention?: AttentionKind | undefined;
   error?: string | undefined;
 }
+
+/** Where a paused chat session continues in a terminal (`claude --resume <providerSessionId>` in `cwd`). */
+export interface HandoffTarget { providerSessionId: string; cwd: string; profileId?: string | undefined }
+
+const isClaudeDriver = (d: SessionDriver): d is ClaudeSessionDriver =>
+  d.kind === 'claude' && typeof (d as Partial<ClaudeSessionDriver>).pause === 'function';
 
 const errorMessage = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
@@ -192,6 +198,27 @@ export class SessionService {
     if (entry) entry.paused = false;
     const stale = session.status === 'working' || session.status === 'error' || (session.status === 'needs_you' && hadPending);
     return stale ? this.setStatus(id, 'idle') : this.get(id);
+  }
+
+  /**
+   * One-writer rule (spec §6): pauses the chat driver so a terminal can `claude --resume` the same
+   * provider session. A session with no live driver is already safe to hand off. The driver's
+   * `paused` event marks the entry paused; `resume()` later brings the chat back on the same instance.
+   */
+  async pauseForHandoff(id: string): Promise<HandoffTarget> {
+    const session = this.get(id);
+    if (session.kind !== 'claude') throw invalid(`Only Claude sessions can be opened in a terminal (this one is ${session.kind})`);
+    const project = this.deps.projects.get(session.projectId);
+    const entry = this.live.get(id);
+    if (entry && !entry.paused && isClaudeDriver(entry.driver)) {
+      const info = await entry.driver.pause();
+      entry.paused = true;
+      return { providerSessionId: info.providerSessionId, cwd: info.cwd, profileId: session.profileId };
+    }
+    if (entry && !entry.paused) await this.stop(id);
+    const latest = this.get(id);
+    if (!latest.providerSessionId) throw conflict('Session has no provider session to open in a terminal yet');
+    return { providerSessionId: latest.providerSessionId, cwd: project.path, profileId: latest.profileId };
   }
 
   async fork(id: string): Promise<Session> {

@@ -1,0 +1,41 @@
+import type { RpcClient } from '@idx/protocol/rpc'
+import type { TerminalOpenParamsInput, TerminalOpenResult } from '@idx/protocol/schemas'
+
+/** Everything the host tells one terminal's views, in arrival order. */
+export type TerminalStreamEvent =
+  | { type: 'data'; offset: number; data: string }
+  /** `closed`: some window called terminal.close; every view drops the terminal. */
+  | { type: 'exit'; exitCode: number | null; signal?: number | undefined; closed?: boolean | undefined }
+  /** The PTY's size changed (any window may have caused it): the new host-known size. */
+  | { type: 'resized'; cols: number; rows: number }
+
+export interface TerminalTransport {
+  open(p: TerminalOpenParamsInput): Promise<TerminalOpenResult>
+  write(terminalId: string, data: string): void
+  resize(terminalId: string, cols: number, rows: number): void
+  close(terminalId: string): void
+  onEvent(terminalId: string, cb: (e: TerminalStreamEvent) => void): () => void
+}
+
+/** The protocol client (`createRpcClient`), which validates against the same schemas as the host. */
+export type HostClient = Pick<RpcClient, 'call' | 'on'>
+
+export function createRpcTransport(client: HostClient): TerminalTransport {
+  const subs = new Map<string, Set<(e: TerminalStreamEvent) => void>>()
+  const fan = (terminalId: string, e: TerminalStreamEvent): void => { for (const cb of subs.get(terminalId) ?? []) cb(e) }
+  client.on('terminal.data', (p) => fan(p.terminalId, { type: 'data', offset: p.offset, data: p.data }))
+  client.on('terminal.exit', (p) => fan(p.terminalId, { type: 'exit', exitCode: p.exitCode, signal: p.signal, closed: p.closed }))
+  client.on('terminal.resized', (p) => fan(p.terminalId, { type: 'resized', cols: p.cols, rows: p.rows }))
+  const fire = (call: Promise<unknown>): void => { void call.catch(() => {}) }
+  return {
+    open: (p) => client.call('terminal.open', p),
+    write: (terminalId, data) => fire(client.call('terminal.write', { terminalId, data })),
+    resize: (terminalId, cols, rows) => fire(client.call('terminal.resize', { terminalId, cols, rows })),
+    close: (terminalId) => fire(client.call('terminal.close', { terminalId })),
+    onEvent: (terminalId, cb) => {
+      const set = subs.get(terminalId) ?? new Set()
+      set.add(cb); subs.set(terminalId, set)
+      return () => { set.delete(cb) }
+    },
+  }
+}

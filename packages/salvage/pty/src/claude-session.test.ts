@@ -1,0 +1,55 @@
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterAll, describe, expect, it } from 'vitest'
+import { findClaudeSession, watchClaudeSessionId } from './claude-session.js'
+
+/** Every temp dir this file creates is removed after the file's tests (no /tmp leftovers). */
+const tmpDirs: string[] = []
+const mkTmp = (prefix: string): string => { const d = mkdtempSync(join(tmpdir(), prefix)); tmpDirs.push(d); return d }
+afterAll(() => { for (const d of tmpDirs.splice(0)) { try { chmodSync(d, 0o755) } catch { /* gone */ } rmSync(d, { recursive: true, force: true }) } })
+
+const dir = () => mkTmp('idx-sessions-')
+const write = (d: string, name: string, body: object) => writeFileSync(join(d, name), JSON.stringify(body))
+const fast = { initialDelayMs: 0, intervalMs: 5, maxAttempts: 40, startSkewMs: 15_000 }
+
+describe('findClaudeSession', () => {
+  it('matches on cwd and a recent startedAt', async () => {
+    const d = dir()
+    write(d, '1.json', { sessionId: 'old', cwd: '/p', startedAt: 1 })
+    write(d, '2.json', { sessionId: 'other-cwd', cwd: '/q', startedAt: 100_000 })
+    write(d, '3.json', { sessionId: 'hit', cwd: '/p', startedAt: 100_000 })
+    expect(await findClaudeSession({ sessionsDir: d, cwd: '/p', startedAt: 100_000, startSkewMs: 15_000, claimed: new Set() }))
+      .toEqual({ file: '3.json', sessionId: 'hit' })
+  })
+  it('skips claimed files so two tabs in one cwd never swap ids', async () => {
+    const d = dir()
+    write(d, '3.json', { sessionId: 'hit', cwd: '/p', startedAt: 100_000 })
+    expect(await findClaudeSession({ sessionsDir: d, cwd: '/p', startedAt: 100_000, startSkewMs: 15_000, claimed: new Set(['3.json']) })).toBeNull()
+  })
+  it('tolerates a missing dir and half-written json', async () => {
+    const d = dir()
+    writeFileSync(join(d, 'x.json'), '{"sessionId":')
+    expect(await findClaudeSession({ sessionsDir: d, cwd: '/p', startedAt: 0, startSkewMs: 0, claimed: new Set() })).toBeNull()
+    expect(await findClaudeSession({ sessionsDir: join(d, 'nope'), cwd: '/p', startedAt: 0, startSkewMs: 0, claimed: new Set() })).toBeNull()
+  })
+})
+
+describe('watchClaudeSessionId', () => {
+  it('resolves once the session file appears, and claims it', async () => {
+    const d = dir(); const claimed = new Set<string>()
+    const w = watchClaudeSessionId({ sessionsDir: d, cwd: '/p', startedAt: Date.now(), claimed, ...fast })
+    setTimeout(() => write(d, '77.json', { sessionId: 'late', cwd: '/p', startedAt: Date.now() }), 30)
+    expect(await w.result).toBe('late')
+    expect(claimed.has('77.json')).toBe(true)
+  })
+  it('resolves null after maxAttempts', async () => {
+    const w = watchClaudeSessionId({ sessionsDir: dir(), cwd: '/p', startedAt: 0, claimed: new Set(), ...fast, maxAttempts: 2 })
+    expect(await w.result).toBeNull()
+  })
+  it('cancel resolves null', async () => {
+    const w = watchClaudeSessionId({ sessionsDir: dir(), cwd: '/p', startedAt: 0, claimed: new Set(), ...fast, initialDelayMs: 10_000 })
+    w.cancel()
+    expect(await w.result).toBeNull()
+  })
+})

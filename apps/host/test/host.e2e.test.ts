@@ -123,9 +123,9 @@ describe('host end-to-end', () => {
   });
 
   it('lets other subsystems register handlers', async () => {
-    const host = await boot([], 0, { register: (ctx) => ctx.server.handle('terminal.open', () => ({ terminalId: 't1' })) });
+    const host = await boot([], 0, { register: (ctx) => ctx.server.handle('files.reveal', () => ({ ok: true as const })) });
     const c = await connect(host);
-    expect(await c.call('terminal.open', { projectId: 'p', cols: 80, rows: 24 })).toEqual({ terminalId: 't1' });
+    expect(await c.call('files.reveal', { path: '/nowhere', app: 'finder' })).toEqual({ ok: true });
   });
 
   it('refuses a second host on the same data dir in the same process, without touching the first', async () => {

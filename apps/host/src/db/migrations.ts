@@ -78,4 +78,9 @@ export const migrations: readonly string[] = [
     since INTEGER NOT NULL
   );
   `,
+  // v2 (subsystem E): optional per-profile model alias; seed the Gemini profile (agy sign-in, or GEMINI_API_KEY in env).
+  `
+  ALTER TABLE profiles ADD COLUMN model TEXT;
+  INSERT OR IGNORE INTO profiles (id, label, provider, env) VALUES ('gemini', 'Gemini', 'gemini', '{}');
+  `,
 ];

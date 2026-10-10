@@ -15,7 +15,7 @@ describe('database', () => {
     const tables = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all() as Array<{ name: string }>).map((r) => r.name);
     expect(tables).toEqual(expect.arrayContaining(['attention', 'messages', 'permissions', 'profiles', 'projects', 'sessions', 'windows']));
     expect(db.pragma('user_version', { simple: true })).toBe(migrations.length);
-    expect(db.prepare('SELECT id, provider FROM profiles').all()).toEqual([{ id: 'personal', provider: 'claude' }]);
+    expect(db.prepare('SELECT id, provider FROM profiles ORDER BY id').all()).toEqual([{ id: 'gemini', provider: 'gemini' }, { id: 'personal', provider: 'claude' }]);
     expect(db.pragma('foreign_keys', { simple: true })).toBe(1);
     db.close();
   });

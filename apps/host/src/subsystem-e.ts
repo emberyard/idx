@@ -1,0 +1,114 @@
+/**
+ * Subsystem E entry point (terminals, files, Gemini driver). `startHost` calls `registerSubsystemE(subsystemEContextFrom(host))`
+ * so a host started with no flags serves terminal.*, files.* and runs Gemini sessions. `profile.list` stays A's (router).
+ */
+import { DEFAULT_PROFILE_ID } from '@idx/protocol/config';
+import type { DriverRegistry } from '@idx/protocol/driver';
+import type { RpcServer } from '@idx/protocol/rpc/server';
+import { nodePtySpawn, type SpawnFn } from '@idx/salvage-pty';
+import type { Log } from './context.js';
+import { invalid } from './errors.js';
+import { FilesService, NotAFileError, PathOutsideRootError } from './files/files-service.js';
+import { FilesWatcher, WatchRootError } from './files/files-watcher.js';
+import { ProjectRootGuard } from './files/project-roots.js';
+import { revealPath, type ExecFn } from './files/reveal.js';
+import type { HandoffTarget } from './sessions/session-service.js';
+import type { HostContext } from './start-host.js';
+import { createGeminiDriverFactory } from './terminal/gemini-driver-factory.js';
+import { TerminalService } from './terminal/terminal-service.js';
+
+export interface SubsystemEContext {
+  /** A's RPC server: handlers are validated against the protocol schemas; `broadcast` is the event fan-out. */
+  server: Pick<RpcServer, 'handle' | 'broadcast'>;
+  /** Pauses the chat SDK driver (one-writer rule) and returns what the terminal must resume. */
+  pauseChatForHandoff(sessionId: string): Promise<HandoffTarget>;
+  /** Profile env from A's profile store (personal = {}). */
+  profileEnv(profileId: string | undefined): Record<string, string>;
+  /** Model alias of the session's profile, for Gemini launches without an explicit model. */
+  profileModelFor?: ((sessionId: string) => string | undefined) | undefined;
+  projectIdFor?: ((sessionId: string) => string) | undefined;
+  /** Paths of the registered projects: the only roots files.* may touch (path jail). */
+  projectRoots(): readonly string[];
+  onClaudeSession?: ((terminalId: string, providerSessionId: string) => void) | undefined;
+  log?: Log | undefined;
+  spawn?: SpawnFn | undefined;
+  exec?: ExecFn | undefined;
+}
+
+export interface SubsystemE {
+  terminals: TerminalService;
+  files: FilesService;
+  watcher: FilesWatcher;
+  /** Drivers this subsystem provides; startHost merges them into the SessionService registry. */
+  drivers: DriverRegistry;
+  dispose(): Promise<void>;
+}
+
+const ok = { ok: true as const };
+
+/** Expected user errors become InvalidParams; anything else stays an internal error (logged by the server). */
+async function asInvalid<T>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (err) {
+    if (err instanceof PathOutsideRootError || err instanceof WatchRootError || err instanceof NotAFileError) throw invalid(err.message);
+    const code = err instanceof Error ? (err as NodeJS.ErrnoException).code : undefined;
+    // ENOENT, EACCES, EISDIR… and Node's argument errors (e.g. a NUL byte in a path: ERR_INVALID_ARG_VALUE).
+    if (err instanceof Error && typeof code === 'string' && (/^E[A-Z]+$/.test(code) || code.startsWith('ERR_INVALID_ARG'))) {
+      throw invalid(err.message);
+    }
+    throw err;
+  }
+}
+
+export function registerSubsystemE(ctx: SubsystemEContext): SubsystemE {
+  const log: Log = ctx.log ?? (() => undefined);
+  const terminals = new TerminalService({
+    spawn: ctx.spawn ?? nodePtySpawn,
+    emit: (event, payload) => ctx.server.broadcast(event, payload),
+    profileEnv: async (id) => ctx.profileEnv(id),
+    pauseChatForHandoff: (sid) => ctx.pauseChatForHandoff(sid),
+    onClaudeSession: ctx.onClaudeSession,
+  });
+  const files = new FilesService();
+  const watcher = new FilesWatcher((e) => ctx.server.broadcast('files.changed', e), undefined, log);
+
+  // Params arrive already parsed by the server against the one protocol schema; results are validated on the way out.
+  ctx.server.handle('terminal.open', (p) => terminals.open(p));
+  ctx.server.handle('terminal.write', (p) => { terminals.write(p.terminalId, p.data); return ok; });
+  ctx.server.handle('terminal.resize', (p) => { terminals.resize(p.terminalId, p.cols, p.rows); return ok; });
+  ctx.server.handle('terminal.close', (p) => { terminals.close(p.terminalId); return ok; });
+  const guard = new ProjectRootGuard(() => ctx.projectRoots());
+  ctx.server.handle('files.tree', (p) => asInvalid(async () => files.tree({ ...p, root: await guard.root(p.root) })));
+  ctx.server.handle('files.read', (p) => asInvalid(async () => files.read({ ...p, root: await guard.root(p.root) })));
+  ctx.server.handle('files.watch', (p) => asInvalid(async () => watcher.set(await guard.root(p.root), p.on)));
+  ctx.server.handle('files.reveal', (p) => asInvalid(async () => {
+    await revealPath({ ...p, path: await guard.inside(p.path) }, ctx.exec);
+    return ok;
+  }));
+
+  return {
+    terminals, files, watcher,
+    drivers: {
+      gemini: createGeminiDriverFactory(terminals, { projectIdFor: ctx.projectIdFor, profileModelFor: ctx.profileModelFor }),
+    },
+    async dispose() { terminals.closeAll(); await watcher.closeAll(); },
+  };
+}
+
+/** Builds the context from A's running host: rpc server, profile store, session service. */
+export function subsystemEContextFrom(
+  host: Pick<HostContext, 'server' | 'profiles' | 'projects' | 'sessions' | 'deps'>,
+  extra: Partial<Pick<SubsystemEContext, 'spawn' | 'exec' | 'onClaudeSession'>> = {},
+): SubsystemEContext {
+  return {
+    server: host.server,
+    pauseChatForHandoff: (sessionId) => host.sessions.pauseForHandoff(sessionId),
+    profileEnv: (profileId) => ({ ...host.profiles.get(profileId ?? DEFAULT_PROFILE_ID).env }),
+    profileModelFor: (sessionId) => host.profiles.get(host.sessions.get(sessionId).profileId).model,
+    projectIdFor: (sessionId) => host.sessions.get(sessionId).projectId,
+    projectRoots: () => host.projects.list().map((p) => p.path),
+    log: host.deps.log,
+    ...extra,
+  };
+}
