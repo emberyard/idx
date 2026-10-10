@@ -1,4 +1,4 @@
-import { AppWindow, Archive, ExternalLink, Folder, MessageSquare, Pencil, Plus } from 'lucide-react';
+import { AppWindow, Archive, Code, ExternalLink, Folder, FolderInput, FolderOpen, MessageSquare, Pencil, Plus, SquareTerminal } from 'lucide-react';
 import { type DragEvent, Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { preload } from '../host/preload';
 import { cn } from '../lib/cn';
@@ -50,9 +50,20 @@ export function ProjectStrip() {
     const list = await client.call('window.list', {}).catch(() => []);
     setWindows(list.filter((w) => w.id !== windowId).map((w, i) => ({ id: w.id, label: `Window ${i + 2}` })));
   };
+  const menuProject = menuFor ? projects[menuFor] : undefined;
+  const openTerminalIn = async (projectId: string) => {
+    if (activeId !== projectId) await actions.openProject(projectId);
+    await actions.openTerminal();
+  };
   const entries: MenuEntry[] = menuFor
     ? [
         { kind: 'item', id: 'rename', label: 'Rename…', icon: Pencil, onSelect: () => setRenaming(menuFor) },
+        { kind: 'item', id: 'reveal', label: 'Reveal in Finder', icon: FolderOpen, onSelect: () => void preload().revealInFinder(menuProject?.path ?? '') },
+        { kind: 'item', id: 'editor', label: 'Open in editor', icon: Code, onSelect: () => void preload().openInEditor(menuProject?.path ?? '', 'cursor') },
+        { kind: 'item', id: 'terminal', label: 'Open terminal here', icon: SquareTerminal, onSelect: () => void openTerminalIn(menuFor) },
+        ...(menuProject?.kind === 'sandbox'
+          ? [{ kind: 'item', id: 'promote', label: 'Promote to folder…', icon: FolderInput, onSelect: () => void actions.promoteProject(menuFor) } satisfies MenuEntry]
+          : []),
         { kind: 'separator', id: 'sep-move' },
         { kind: 'item', id: 'new', label: 'Move to new window', icon: ExternalLink,
           onSelect: () => void preload().moveProject(menuFor, { kind: 'new-window', screenX: window.screenX + 40, screenY: window.screenY + 40 }) },

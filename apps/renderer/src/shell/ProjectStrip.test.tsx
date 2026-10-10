@@ -127,3 +127,28 @@ it('Archive hides the tab (folder untouched), switches away from it, and Undo br
   expect(client.calls).toContainEqual({ method: 'project.open', params: { projectId: 'p1' } });
   expect(store.getState().activeProjectId).toBe('p1');
 });
+
+it('tab menu: Reveal in Finder, Open in editor and Open terminal here act on that project', async () => {
+  const withPath = { ...state, projects: { ...state.projects, p2: makeProject({ id: 'p2', name: 'sandbox-7', path: '/sb/seven' }) } };
+  const { user, store } = renderWithIdx(<ProjectStrip />, { state: withPath });
+  await menuFor(/sandbox-7/);
+  await user.click(screen.getByRole('menuitem', { name: 'Reveal in Finder' }));
+  expect(pm().revealInFinder).toHaveBeenCalledWith('/sb/seven');
+  await menuFor(/sandbox-7/);
+  await user.click(screen.getByRole('menuitem', { name: 'Open in editor' }));
+  expect(pm().openInEditor).toHaveBeenCalledWith('/sb/seven', 'cursor');
+  await menuFor(/sandbox-7/);
+  await user.click(screen.getByRole('menuitem', { name: 'Open terminal here' }));
+  expect(store.getState().activeProjectId).toBe('p2');
+  expect(store.getState().terminals.p2).toHaveLength(1);
+  expect(store.getState().rightPanel).toEqual({ open: true, tab: 'terminal' });
+});
+it('Promote to folder… is offered for sandboxes only', async () => {
+  const { user } = renderWithIdx(<ProjectStrip />, { state: mixed });
+  await menuFor(/^idx/);
+  expect(screen.queryByRole('menuitem', { name: /Promote/ })).toBeNull();
+  await user.keyboard('{Escape}');
+  await menuFor(/chat-one/);
+  await user.click(screen.getByRole('menuitem', { name: 'Promote to folder…' }));
+  expect(pm().pickFolder).toHaveBeenCalled();
+});
