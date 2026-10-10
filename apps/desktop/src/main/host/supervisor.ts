@@ -53,6 +53,7 @@ export class HostSupervisor {
   private endpoint: HostEndpoint | undefined;
   private readyAt: number | null = null;
   private misses = 0;
+  private pinging = false;
   private pingTimer: ReturnType<typeof setInterval> | null = null;
   private restartTimer: ReturnType<typeof setTimeout> | null = null;
   private stopping = false;
@@ -179,17 +180,31 @@ export class HostSupervisor {
     this.pingTimer = null;
   }
 
+  /**
+   * Watchdog tick. A hung-but-alive host keeps its pid and port, so only an unanswered ping reveals it:
+   * after `pingMaxMisses` consecutive misses it is SIGKILLed and goes through the normal restart/backoff path.
+   */
   private async pingOnce(): Promise<void> {
     const endpoint = this.endpoint;
-    if (endpoint === undefined || this.stopping) return;
-    if (await this.deps.ping(endpoint)) { this.misses = 0; return; }
+    if (endpoint === undefined || this.stopping || this.pinging) return; // never stack pings
+    this.pinging = true;
+    let ok: boolean;
+    try {
+      ok = await this.deps.ping(endpoint);
+    } finally {
+      this.pinging = false;
+    }
+    if (this.endpoint !== endpoint || this.stopping) return; // host changed while we waited
+    if (ok) { this.misses = 0; return; }
     this.misses += 1;
+    this.deps.log('warn', `host missed ping ${this.misses}/${this.opts.pingMaxMisses}`);
     if (this.misses < this.opts.pingMaxMisses) return;
-    this.deps.log('error', `host unresponsive after ${this.misses} pings; recycling`);
+    this.deps.log('error', `host unresponsive after ${this.misses} pings; kill -9 and restart`);
     this.stopPing();
     this.misses = 0;
-    if (this.child) { this.child.kill('SIGKILL'); return; } // onExit restarts
+    if (this.child) { this.child.kill('SIGKILL'); return; } // onExit → scheduleRestart
     if (this.adoptedPid !== null) { this.deps.killPid(this.adoptedPid, 'SIGKILL'); this.adoptedPid = null; }
     this.scheduleRestart('unresponsive adopted host');
   }
+
 }
