@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { PERF } from '@idx/protocol/config';
 import { makeSessionEnv, type SessionEnv } from './session-env.js';
 
 let env: SessionEnv;
@@ -24,10 +25,27 @@ describe('driver events', () => {
     expect(labels()).toEqual(['message', 'message']);
   });
 
-  it('forwards streaming deltas', async () => {
+  it('forwards streaming deltas, coalesced per batch window', async () => {
     const { d } = await started();
     d.events.emit('delta', { messageId: 'm1', kind: 'text', text: 'Hel' });
-    expect(sessionEvents()).toEqual([{ type: 'delta', messageId: 'm1', kind: 'text', text: 'Hel' }]);
+    d.events.emit('delta', { messageId: 'm1', kind: 'text', text: 'lo' });
+    expect(sessionEvents()).toEqual([]);
+    await new Promise((r) => setTimeout(r, PERF.deltaBatchMs * 3));
+    expect(sessionEvents()).toEqual([{ type: 'delta', messageId: 'm1', kind: 'text', text: 'Hello' }]);
+  });
+
+  it('flushes pending deltas before any other event of the session (order holds)', async () => {
+    const { s, d } = await started();
+    d.events.emit('delta', { messageId: 'm1', kind: 'text', text: 'Hel' });
+    d.events.emit('message', { id: 'm1', sessionId: s.id, role: 'assistant', parts: [{ type: 'text', text: 'Hello' }], ts: 1003 });
+    expect(labels()).toEqual(['delta', 'message']);
+  });
+
+  it('flushes pending deltas when the driver stops', async () => {
+    const { s, d } = await started();
+    d.events.emit('delta', { messageId: 'm1', kind: 'text', text: 'tail' });
+    await env.sessions.archive(s.id);
+    expect(labels()[0]).toBe('delta');
   });
 
   it('turns a permission into a row, needs_you and permission attention', async () => {

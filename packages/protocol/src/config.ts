@@ -258,3 +258,14 @@ export const GEMINI_STATUS_MARKERS = {
     idlePrompt: [],
   },
 } as const satisfies Record<string, { needsYou: readonly string[]; working: readonly string[]; idlePrompt: readonly string[] }>;
+
+// ---- Performance budgets (IDX-19). Measured in docs/perf/perf-report.md. ----
+
+export const PERF = {
+  /** Host: streaming text deltas of one message inside this window leave as a single `delta` event (≈ one frame). */
+  deltaBatchMs: 16,
+  /** Host: eager resumes on start run at most this many at a time (each one spawns a CLI process). */
+  eagerResumeConcurrency: 2,
+  /** Renderer: deltas are applied once per animation frame; this timer flushes them when rAF is throttled (hidden window). */
+  deltaFlushFallbackMs: 100,
+} as const;

@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, DIFFS, MESSAGE_PAGE_SIZE, MODELS } from '@idx/protocol/config';
+import { DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF } from '@idx/protocol/config';
 import type {
   ClaudeSessionDriver, DriverEvents, DriverFactory, DriverMessage, DriverPermission, DriverRegistry, SendInput, SessionDriver, StartOptions,
 } from '@idx/protocol/driver';
@@ -14,6 +14,7 @@ import type { ProfileService } from '../profiles/profile-service.js';
 import type { ProjectService } from '../projects/project-service.js';
 import { quickChatName, titleFromPrompt } from '../projects/sandbox.js';
 import { newId } from '../util/ids.js';
+import { DeltaBatcher } from './delta-batcher.js';
 import { ModelCache, toModelInfo } from './model-cache.js';
 import { TurnSnapshots } from './turn-snapshots.js';
 import { SessionStore, type SessionPatch } from './session-store.js';
@@ -40,6 +41,8 @@ type LaunchFrom = { kind: 'start' } | { kind: 'resume'; providerSessionId: strin
 interface LiveDriver {
   driver: SessionDriver;
   detach: () => void;
+  /** Coalesces this driver's streaming deltas (PERF.deltaBatchMs); flushed before any other event of the session. */
+  deltas: DeltaBatcher;
   /** Set by the contract's `paused` event (terminal handoff); cleared by a successful resume. */
   paused: boolean;
 }
@@ -385,7 +388,8 @@ export class SessionService {
   /** Subscribes the host to every contract event of a driver; `detach` removes exactly these listeners. */
   private attach(sessionId: string, driver: SessionDriver): LiveDriver {
     const ev = driver.events;
-    const entry: LiveDriver = { driver, detach: () => undefined, paused: false };
+    const deltas = new DeltaBatcher((d) => this.deps.broadcast('session.event', { sessionId, event: d }), PERF.deltaBatchMs);
+    const entry: LiveDriver = { driver, detach: () => undefined, paused: false, deltas };
     const on = <K extends keyof DriverEvents>(name: K, apply: (...args: DriverEvents[K]) => void): (() => void) => {
       const listener = (...args: DriverEvents[K]): void => this.guard(sessionId, name, () => apply(...args));
       // EventEmitter<T>'s overloads cannot be satisfied through a generic K; the listener type is exact per K.
@@ -394,7 +398,7 @@ export class SessionService {
     };
     const offs = [
       on('message', (m) => this.onMessage(sessionId, m)),
-      on('delta', (d) => this.emit(sessionId, { type: 'delta', messageId: d.messageId, kind: d.kind, text: d.text })),
+      on('delta', (d) => { deltas.push(d); }),
       on('permission', (p) => this.onPermission(sessionId, p)),
       on('permissionResolved', (r) => this.onPermissionResolved(sessionId, r.id, r.resolvedAs)),
       on('status', (st) => { this.setStatus(sessionId, st.status, { attention: st.attention, error: st.detail }); }),
@@ -411,7 +415,7 @@ export class SessionService {
       on('failure', (f) => { this.setStatus(sessionId, 'error', { attention: 'error', error: f.message }); }),
       on('fileWillChange', (e) => { this.snapshots.fileWillChange(sessionId, e.path); }),
     ];
-    entry.detach = () => { for (const off of offs) off(); };
+    entry.detach = () => { for (const off of offs) off(); deltas.flush(); deltas.dispose(); };
     this.live.set(sessionId, entry);
     return entry;
   }
@@ -538,6 +542,7 @@ export class SessionService {
   }
 
   private emit(sessionId: string, event: SessionEvent): void {
+    this.live.get(sessionId)?.deltas.flush();
     this.deps.broadcast('session.event', { sessionId, event });
   }
 }
