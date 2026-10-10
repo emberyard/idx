@@ -58,3 +58,9 @@ Plan: `2026-10-11-A-protocol-host.md`. Every place the build differs from the pl
 - There is no `exit` event. A failure keeps the live entry so `resume()` can retry on the **same instance** (coordinator rule). The plan's "exit drops the live driver" behaviour is gone.
 - Listeners are attached per driver and removed on stop (`detach`); a stopped driver's late events are ignored. `as never` is used at the two `EventEmitter.on/off` calls inside the generic helper because Node's `EventEmitter<T>` listener type is a deferred conditional for a generic key (no `any`).
 - `setStatus` always re-syncs attention (idempotent) so an attention-kind change under the same status (e.g. permission → question) is reflected.
+
+## Task 19: commands
+- `send()` does **not** persist a user message itself: the contract driver emits it from `send()` (id = returned `messageId`) and the host persists it from that event. The host no longer forces `working` on send; the driver's status events drive status.
+- `UserInput` → `SendInput`: `images` → `imagePaths` (omitted when empty), `delivery: 'redirect'` → `redirect: true`.
+- `answerPermission(id, permissionId, decision)` calls `driver.answerPermission(permissionId, { decision })` (contract `PermissionAnswer`), then resolves the row if the driver did not echo `permissionResolved`. The host no longer sets `working` itself; the driver does.
+- Follow-up (not built, RPC unchanged by instruction): question-style permissions (`isQuestion`) will need `answers`/`message` on `session.answerPermission` to be useful.

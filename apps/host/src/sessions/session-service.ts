@@ -1,13 +1,14 @@
 import { DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, MESSAGE_PAGE_SIZE } from '@idx/protocol/config';
 import type {
-  DriverEvents, DriverFactory, DriverMessage, DriverPermission, DriverRegistry, SessionDriver, StartOptions,
+  DriverEvents, DriverFactory, DriverMessage, DriverPermission, DriverRegistry, SendInput, SessionDriver, StartOptions,
 } from '@idx/protocol/driver';
 import type {
-  AttentionKind, Message, Permission, PermissionMode, PermissionResolution, Session, SessionEvent, SessionKind, SessionStatus,
+  AttentionKind, Message, Permission, PermissionDecision, PermissionMode, PermissionResolution, Session, SessionEvent, SessionKind,
+  SessionStatus, UserInput,
 } from '@idx/protocol/schemas';
 import type { AttentionService } from '../attention/attention-service.js';
 import type { HostDeps } from '../context.js';
-import { invalid, notFound } from '../errors.js';
+import { conflict, invalid, notFound } from '../errors.js';
 import type { ProfileService } from '../profiles/profile-service.js';
 import type { ProjectService } from '../projects/project-service.js';
 import { newId } from '../util/ids.js';
@@ -43,6 +44,13 @@ interface StatusDetail {
 }
 
 const errorMessage = (err: unknown): string => (err instanceof Error ? err.message : String(err));
+
+/** Protocol `UserInput` → contract `SendInput`. */
+const toSendInput = (input: UserInput): SendInput => ({
+  text: input.text,
+  ...(input.images === undefined || input.images.length === 0 ? {} : { imagePaths: input.images }),
+  ...(input.delivery === 'redirect' ? { redirect: true } : {}),
+});
 
 export class SessionService {
   private readonly store: SessionStore;
@@ -106,6 +114,62 @@ export class SessionService {
       messages: this.store.listMessages(id, { beforeTs: opts.beforeTs, limit: opts.limit ?? MESSAGE_PAGE_SIZE }),
       pendingPermissions: this.store.pendingPermissions(id),
     };
+  }
+
+  /**
+   * Hands the turn to the driver. The driver emits the user message itself (contract id rule:
+   * user message id = the returned `messageId`), so the host persists it from that event.
+   * A session that is not live is resumed first.
+   */
+  async send(id: string, input: UserInput): Promise<{ messageId: string }> {
+    const session = this.get(id);
+    if (session.archived) throw conflict('Session is archived');
+    if (!this.live.has(id)) {
+      const resumed = await this.resume(id);
+      if (!this.live.has(id)) throw conflict(resumed.lastError ?? 'Session could not be resumed');
+    }
+    const driver = this.requireLive(id);
+    try {
+      return await driver.send(toSendInput(input));
+    } catch (err) {
+      this.setStatus(id, 'error', { error: `Send failed: ${errorMessage(err)}` });
+      throw err;
+    }
+  }
+
+  async interrupt(id: string): Promise<void> {
+    this.get(id);
+    await this.live.get(id)?.driver.interrupt();
+  }
+
+  /** RPC `{ decision }` → contract `PermissionAnswer { decision }`. */
+  async answerPermission(id: string, permissionId: string, decision: PermissionDecision): Promise<Permission> {
+    const permission = this.store.getPermission(permissionId);
+    if (!permission || permission.sessionId !== id) throw notFound('permission', permissionId);
+    if (permission.resolvedAs !== undefined) throw conflict('Permission already answered');
+    const driver = this.requireLive(id);
+    driver.answerPermission(permissionId, { decision });
+    // The driver normally echoes `permissionResolved`; resolve here too in case it does not.
+    const resolved = this.onPermissionResolved(id, permissionId, decision);
+    if (!resolved) throw notFound('permission', permissionId);
+    return resolved;
+  }
+
+  async setModel(id: string, model: string): Promise<Session> {
+    this.get(id);
+    await this.live.get(id)?.driver.setModel(model);
+    return this.update(id, { model });
+  }
+
+  async setMode(id: string, mode: PermissionMode): Promise<Session> {
+    this.get(id);
+    await this.live.get(id)?.driver.setMode(mode);
+    return this.update(id, { permissionMode: mode });
+  }
+
+  /** Temporary; Task 20 replaces this. */
+  async resume(id: string): Promise<Session> {
+    throw conflict(`Resume not implemented for ${id}`);
   }
 
   async stopAll(): Promise<void> {
@@ -217,6 +281,12 @@ export class SessionService {
     } catch (err) {
       this.deps.log(`failed to apply ${event} for session ${sessionId}`, err);
     }
+  }
+
+  private requireLive(id: string): SessionDriver {
+    const entry = this.live.get(id);
+    if (!entry) throw conflict('Session is not running; resume it first');
+    return entry.driver;
   }
 
   private async stop(id: string): Promise<void> {
