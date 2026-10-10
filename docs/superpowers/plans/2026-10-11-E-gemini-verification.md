@@ -21,3 +21,30 @@ Recovered verbatim from the subsystem-E planner (it could not write files). Buil
 | Claude Code 2.1.295 has `--resume <id>`, `--remote-control [name]`, `--session-id <uuid>`; `~/.claude/sessions/<pid>.json` has `sessionId`, `cwd`, `startedAt` (ms), `pid` | `claude --help`, inspected a session file |
 | `~/.gemini/settings.json` currently has `auth.selectedType = "gemini-api-key"` | local file |
 
+
+## Builder observations (2026-10-11, no model prompts sent)
+
+- **Login answer stands:** Google AI Pro/Ultra sign-in → Antigravity CLI `agy`; the `gemini` CLI only for a paid
+  `GEMINI_API_KEY` / Vertex / enterprise. Re-read https://antigravity.google/docs/cli/install/ today: install is
+  `curl -fsSL https://antigravity.google/cli/install.sh | bash`, binary `~/.local/bin/agy`, login = Google account via
+  browser + OS keyring (default), or `GEMINI_API_KEY` with `modelProvider: "gemini"` in
+  `~/.gemini/antigravity-cli/settings.json`.
+- **agy installed** with the official installer (script read first: downloads from Google's Cloud Run updater, verifies
+  SHA-512 from the manifest, copies to `~/.local/bin/agy`, clears quarantine). `agy --version` → **1.3.3**.
+  Side effect: its `agy install` step appended `export PATH="$HOME/.local/bin:$PATH"` to `~/.bashrc`, `~/.zshrc`,
+  `~/.bash_profile`, `~/.profile` and `~/.config/fish/config.fish`.
+- **agy 1.3.3 `--help` (observed):** `--conversation` (resume by id), `-c` / `--continue` (latest), `--model`,
+  `--mode` (`accept-edits`, `plan`), `--remote-control`, `--dangerously-skip-permissions`, `-p/--print`,
+  `--output-format text|json|stream-json`, `--input-format stream-json`; subcommands `models`, `remote-control`, …
+  No flag to pre-assign a conversation id, so IDX captures it from the cache file.
+- **Resume mechanism (https://antigravity.google/docs/cli/commands/resume/):** `agy --conversation <id>`;
+  `~/.gemini/antigravity-cli/cache/last_conversations.json` = `{ "<abs workspace path>": "<uuid>" }`.
+  The cache directory does **not exist yet** on this Mac: it is created by the first interactive `agy` run, which
+  needs a sign-in and a prompt (not done, by instruction). Capture logic is therefore tested against the documented
+  shape only.
+- **gemini 0.62.0 `--help` (observed):** `--session-id <uuid>`, `-r/--resume`, `-m/--model`,
+  `--approval-mode default|auto_edit|yolo|plan`, `--list-sessions`.
+- **Live PTY checks (IDX_LIVE=1):** `stty size` follows open size and resize; `gemini --version` and `agy --version`
+  both run through the PTY exec path and exit 0.
+- **Not verified (needs a signed-in prompt):** agy's TUI "working"/"approval" footer strings (agy uses quiet-time
+  status only), and whether gemini's `@path` accepts backslash-escaped spaces for attached images.
