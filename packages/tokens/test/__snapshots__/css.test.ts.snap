@@ -46,8 +46,8 @@ exports[`toCss > is stable 1`] = `
   --idx-scrollbar-thumb: oklch(0.82 0.01 85);
   --idx-scrollbar-thumb-hover: oklch(0.7 0.01 85);
   --idx-status-working: oklch(0.58 0.12 215);
-  --idx-status-approval: oklch(0.64 0.16 58);
-  --idx-status-input: oklch(0.64 0.16 58);
+  --idx-status-approval: oklch(0.63 0.16 58);
+  --idx-status-input: oklch(0.63 0.16 58);
   --idx-status-plan: oklch(0.55 0.13 305);
   --idx-status-done: oklch(0.6 0.11 152);
   --idx-status-error: oklch(0.57 0.19 18);
@@ -92,6 +92,7 @@ exports[`toCss > is stable 1`] = `
   --idx-shadow-control-highlight: inset 0 1px 0 rgb(255 255 255 / 0.16);
   --idx-glass-blur: 12px;
   --idx-glass-saturate: 1.14;
+  --idx-glass-opacity: 100%;
   --code-background: #22201c;
   --code-foreground: #e7e4df;
   --terminal-selection: rgba(255,255,255,0.2);
@@ -148,14 +149,14 @@ exports[`toCss > is stable 1`] = `
   --idx-info: oklch(0.68 0.11 235);
   --idx-info-foreground: oklch(0.8 0.09 235);
   --idx-info-surface: color-mix(in srgb, var(--idx-info) 12%, transparent);
-  --idx-sidebar: oklch(0.205 0.005 85);
+  --idx-sidebar: oklch(0.19 0.005 85);
   --idx-sidebar-foreground: oklch(0.92 0.008 85);
   --idx-sidebar-muted-foreground: oklch(0.74 0.011 85);
   --idx-sidebar-subtle-foreground: oklch(0.6 0.011 85);
   --idx-sidebar-border: oklch(0.95 0.01 85 / 0.09);
-  --idx-sidebar-row-hover: oklch(0.24 0.005 85);
-  --idx-sidebar-row-active: oklch(0.285 0.005 85);
-  --idx-sidebar-row-selected: oklch(0.26 0.005 85);
+  --idx-sidebar-row-hover: oklch(0.232 0.005 85);
+  --idx-sidebar-row-active: oklch(0.275 0.005 85);
+  --idx-sidebar-row-selected: oklch(0.25 0.005 85);
   --idx-scrollbar-thumb: oklch(1 0 85 / 0.12);
   --idx-scrollbar-thumb-hover: oklch(1 0 85 / 0.2);
   --idx-status-working: oklch(0.78 0.11 205);
@@ -165,7 +166,7 @@ exports[`toCss > is stable 1`] = `
   --idx-status-done: oklch(0.75 0.1 152);
   --idx-status-error: oklch(0.7 0.16 18);
   --idx-status-idle: oklch(0.6 0.01 85);
-  --idx-well: oklch(0.19 0.005 85);
+  --idx-well: oklch(0.18 0.005 85);
   --idx-well-foreground: oklch(0.92 0.008 85);
   --idx-well-muted: oklch(0.72 0.011 85);
   --idx-well-border: oklch(1 0 85 / 0.08);
@@ -205,7 +206,8 @@ exports[`toCss > is stable 1`] = `
   --idx-shadow-control-highlight: inset 0 1px 0 rgb(255 255 255 / 0.1);
   --idx-glass-blur: 16px;
   --idx-glass-saturate: 1.08;
-  --code-background: #151411;
+  --idx-glass-opacity: 90%;
+  --code-background: #13110f;
   --code-foreground: #e7e4df;
   --terminal-selection: rgba(255,255,255,0.2);
   --error: var(--idx-error);
@@ -262,14 +264,14 @@ exports[`toCss > is stable 1`] = `
     --idx-info: oklch(0.68 0.11 235);
     --idx-info-foreground: oklch(0.8 0.09 235);
     --idx-info-surface: color-mix(in srgb, var(--idx-info) 12%, transparent);
-    --idx-sidebar: oklch(0.205 0.005 85);
+    --idx-sidebar: oklch(0.19 0.005 85);
     --idx-sidebar-foreground: oklch(0.92 0.008 85);
     --idx-sidebar-muted-foreground: oklch(0.74 0.011 85);
     --idx-sidebar-subtle-foreground: oklch(0.6 0.011 85);
     --idx-sidebar-border: oklch(0.95 0.01 85 / 0.09);
-    --idx-sidebar-row-hover: oklch(0.24 0.005 85);
-    --idx-sidebar-row-active: oklch(0.285 0.005 85);
-    --idx-sidebar-row-selected: oklch(0.26 0.005 85);
+    --idx-sidebar-row-hover: oklch(0.232 0.005 85);
+    --idx-sidebar-row-active: oklch(0.275 0.005 85);
+    --idx-sidebar-row-selected: oklch(0.25 0.005 85);
     --idx-scrollbar-thumb: oklch(1 0 85 / 0.12);
     --idx-scrollbar-thumb-hover: oklch(1 0 85 / 0.2);
     --idx-status-working: oklch(0.78 0.11 205);
@@ -279,7 +281,7 @@ exports[`toCss > is stable 1`] = `
     --idx-status-done: oklch(0.75 0.1 152);
     --idx-status-error: oklch(0.7 0.16 18);
     --idx-status-idle: oklch(0.6 0.01 85);
-    --idx-well: oklch(0.19 0.005 85);
+    --idx-well: oklch(0.18 0.005 85);
     --idx-well-foreground: oklch(0.92 0.008 85);
     --idx-well-muted: oklch(0.72 0.011 85);
     --idx-well-border: oklch(1 0 85 / 0.08);
@@ -319,7 +321,8 @@ exports[`toCss > is stable 1`] = `
     --idx-shadow-control-highlight: inset 0 1px 0 rgb(255 255 255 / 0.1);
     --idx-glass-blur: 16px;
     --idx-glass-saturate: 1.08;
-    --code-background: #151411;
+    --idx-glass-opacity: 90%;
+    --code-background: #13110f;
     --code-foreground: #e7e4df;
     --terminal-selection: rgba(255,255,255,0.2);
     --error: var(--idx-error);
@@ -418,6 +421,7 @@ exports[`toCss > is stable 1`] = `
   --idx-size-attachment: 44px;
   --idx-size-empty-tile: 36px;
   --idx-size-palette-top: 64px;
+  --idx-size-picker-label-min: 48px;
   --idx-size-resize-handle: 6px;
   --idx-motion-fast: 150ms;
   --idx-motion-base: 200ms;
@@ -429,7 +433,6 @@ exports[`toCss > is stable 1`] = `
   --idx-motion-pulse-steps: 6;
   --idx-motion-skeleton-period: 2400ms;
   --idx-motion-skeleton-steps: 4;
-  --idx-effect-glass-opacity: 80%;
   --idx-effect-grain-opacity: 0.035;
   --idx-effect-grain-size: 256px;
   --idx-effect-disabled-opacity: 0.64;
@@ -576,6 +579,7 @@ exports[`toCss > is stable 1`] = `
   --spacing-attachment: var(--idx-size-attachment);
   --spacing-empty-tile: var(--idx-size-empty-tile);
   --spacing-palette-top: var(--idx-size-palette-top);
+  --spacing-picker-label-min: var(--idx-size-picker-label-min);
   --spacing-resize-handle: var(--idx-size-resize-handle);
   --container-chat: var(--idx-size-chat);
   --container-chat-wide: var(--idx-size-chat-wide);

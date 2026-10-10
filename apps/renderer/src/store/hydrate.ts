@@ -1,6 +1,7 @@
 import type { HostClient } from '../host/rpc';
 import { DEFAULT_SIZES } from '../shell/layout';
 import { modeForProject } from './modes';
+import { preferredModel } from '../composer/modelPrefs';
 import { profileForProject, sortProfiles } from './profiles';
 import { applyProjectChanged, applySessionEvent, applyWindowChanged } from './reduce';
 import { failed, type IdxStore, LOADING, READY } from './store';
@@ -68,7 +69,7 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
       windowProjectIds,
       activeProjectId,
       ...(me?.layout?.rightPanel ? { sidebarOpen: me.layout.sidebarOpen, rightPanel: me.layout.rightPanel, sizes: me.layout.sizes ?? DEFAULT_SIZES } : {}),
-      draft: { ...get().draft, profileId: profileForProject(profiles, activeProjectId), mode: modeForProject(activeProjectId) },
+      draft: { ...get().draft, profileId: profileForProject(profiles, activeProjectId), mode: modeForProject(activeProjectId), model: preferredModel(activeProjectId) },
       connection: 'open',
     });
     await Promise.all(windowProjectIds.map((id) => loadSessions(client, store, id)));

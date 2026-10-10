@@ -13,10 +13,16 @@ import { groupModels, modelLabel } from './models';
 
 const chip = 'h-control-sm gap-1 px-2 text-muted-foreground';
 /**
- * Model and profile names can be long: these chips shrink and ellipsize (full name on hover) before the toolbar
- * overlaps; on a compact slab (`LAYOUT.composerCompactMaxWidth`) they show only their icon.
+ * The chips shrink in a fixed order when the toolbar runs out of room: profile first, then model, then
+ * (after the queue hint has gone, see toolbarFit.ts) mode last. Steep shrink ratios make that sequential;
+ * `!` beats the Button base `shrink-0` (cn does not merge). Labels keep `picker-label-min` (via --picker-min), so an ellipsis stays
+ * (full name in the chip's title); on a compact slab (`LAYOUT.composerCompactMaxWidth`) model and profile show only their icon.
  */
-const shrinkChip = `${chip} min-w-0 shrink!`; // beats the Button base `shrink-0` (cn does not merge)
+const SHRINK = { profile: 'shrink-1000000!', model: 'shrink-1000!', mode: 'shrink!' } as const;
+type PickerRole = keyof typeof SHRINK;
+// `--picker-min` (icon + chevron + min(label, picker-label-min)) is measured and set by toolbarFit.ts.
+const chipFor = (role: PickerRole) => `${chip} ${SHRINK[role]} min-w-(--picker-min)`;
+const ChipLabel = ({ children }: { children: string }) => <span data-picker-label className="truncate">{children}</span>;
 
 const modelItem = (m: ModelInfo, current: string, onSelect: (v: string) => void): MenuEntry => ({
   kind: 'item', id: m.value, label: m.displayName, checked: m.value === current,
@@ -75,8 +81,8 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
       trigger={(p) => {
         const name = label === MODELS.unknownLabel ? label : `Model: ${label}`;
         return (
-          <Button {...p} aria-label={name} title={name} variant="ghost" className={shrinkChip}>
-            <Cpu />{compact ? null : <span className="truncate">{label}</span>}<ChevronDown />
+          <Button {...p} aria-label={name} title={name} variant="ghost" data-picker="model" className={chipFor('model')}>
+            <Cpu />{compact ? null : <ChipLabel>{label}</ChipLabel>}<ChevronDown />
           </Button>
         );
       }} />
@@ -102,8 +108,8 @@ export function ModePicker() {
           kind: 'item', id: m.id, label: m.label, description: m.description, checked: m.id === mode, destructive: m.dangerous, onSelect: () => choose(m.id),
         }))}
         trigger={(p) => (
-          <Button {...p} aria-label={`Mode: ${info.label}`} variant="ghost" className={cn(chip, info.dangerous && '!text-error-foreground [&_svg]:!text-error-foreground')}>
-            {info.dangerous ? <ShieldOff /> : <ShieldCheck />}{info.label}<ChevronDown />
+          <Button {...p} aria-label={`Mode: ${info.label}`} variant="ghost" data-picker="mode" className={cn(chipFor('mode'), info.dangerous && '!text-error-foreground [&_svg]:!text-error-foreground')}>
+            {info.dangerous ? <ShieldOff /> : <ShieldCheck />}<ChipLabel>{info.label}</ChipLabel><ChevronDown />
           </Button>
         )} />
       <BypassConfirm open={confirming} scope="in this project" onCancel={() => setConfirming(false)}
@@ -123,8 +129,8 @@ export function ProfilePicker({ compact = false }: { compact?: boolean } = {}) {
       entries={profiles.map((p) => ({ kind: 'item', id: p.id, label: p.label, description: p.provider, checked: p.id === profileId, onSelect: () => actions.setDraftProfile(p.id) }))}
       trigger={(p) => (
         <Button {...p} disabled={locked} title={locked ? `Profile: ${label} (fixed for this session)` : `Profile: ${label}`}
-          aria-label={`Profile: ${label}`} variant="ghost" className={shrinkChip}>
-          <UserRound />{compact ? null : <span className="truncate">{label}</span>}<ChevronDown />
+          aria-label={`Profile: ${label}`} variant="ghost" data-picker="profile" className={chipFor('profile')}>
+          <UserRound />{compact ? null : <ChipLabel>{label}</ChipLabel>}<ChevronDown />
         </Button>
       )} />
   );

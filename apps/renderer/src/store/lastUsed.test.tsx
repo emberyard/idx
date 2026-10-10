@@ -1,0 +1,98 @@
+import { screen } from '@testing-library/react';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { preferredModel, rememberModel } from '../composer/modelPrefs';
+import { ModelPicker, ModePicker, ProfilePicker } from '../composer/Pickers';
+import { createFakeHost } from '../test/fakeHost';
+import { makeProfile, makeProject, makeSession } from '../test/fixtures';
+import { renderWithIdx } from '../test/render';
+import { sanitizePrefs, usePrefs } from '../theme/prefs';
+import { createActions } from './actions';
+import { modeForProject, rememberMode } from './modes';
+import { profileForProject, rememberProfile } from './profiles';
+import { createIdxStore } from './store';
+
+const personal = makeProfile({ id: 'personal', label: 'Personal', provider: 'claude' });
+const work = makeProfile({ id: 'work', label: 'Work', provider: 'claude' });
+const profiles = [personal, work];
+const models = [
+  { value: 'default', displayName: 'Default (recommended)', resolvedModel: 'fam-a-5-5', isDefault: true },
+  { value: 'fam-a', displayName: 'Fam A 5.5', resolvedModel: 'fam-a-5-5' },
+  { value: 'fam-b', displayName: 'Fam B 4.6', resolvedModel: 'fam-b-4-6' },
+];
+
+beforeEach(() => usePrefs.setState(sanitizePrefs({})));
+
+describe('new-session preselection: project last → global last → default', () => {
+  it('model: CLI default, then the global last, then the project pick', () => {
+    expect(preferredModel('p1')).toBeNull(); // CLI default
+    rememberModel('p2', 'fam-b');
+    expect(preferredModel('p1')).toBe('fam-b'); // last used anywhere
+    rememberModel('p1', 'fam-a');
+    rememberModel('p3', 'fam-b');
+    expect(preferredModel('p1')).toBe('fam-a'); // the project's own pick wins
+    expect(preferredModel(null)).toBe('fam-b');
+  });
+  it('mode: Settings default, then the global last, then the project pick', () => {
+    usePrefs.getState().update({ defaultMode: 'plan' });
+    expect(modeForProject('p1')).toBe('plan');
+    rememberMode('p2', 'accept-edits');
+    expect(modeForProject('p1')).toBe('accept-edits');
+    rememberMode('p1', 'auto');
+    rememberMode('p3', 'dont-ask');
+    expect(modeForProject('p1')).toBe('auto');
+  });
+  it('profile: Settings default, then the global last, then the project pick (only existing ids)', () => {
+    usePrefs.getState().update({ defaultProfileId: 'personal' });
+    expect(profileForProject(profiles, 'p1')).toBe('personal');
+    rememberProfile('p2', 'work');
+    expect(profileForProject(profiles, 'p1')).toBe('work');
+    rememberProfile('p1', 'personal');
+    rememberProfile('p3', 'work');
+    expect(profileForProject(profiles, 'p1')).toBe('personal');
+    expect(profileForProject([personal], 'p4')).toBe('personal'); // a vanished global last falls through
+  });
+  it('a session started with an explicit model/mode/profile updates the global last', async () => {
+    const host = createFakeHost({
+      'project.open': () => makeProject({ id: 'p9' }),
+      'session.create': (p) => makeSession({ id: 'n1', projectId: p.projectId, profileId: p.profileId, ...(p.model ? { model: p.model } : {}), ...(p.permissionMode ? { permissionMode: p.permissionMode } : {}) }),
+    });
+    const store = createIdxStore('w1', {
+      activeProjectId: 'p1', windowProjectIds: ['p1'], profiles,
+      draft: { model: 'fam-b', mode: 'plan', profileId: 'work' }, boot: { status: 'ready', error: null },
+    });
+    const actions = createActions(host, store);
+    await actions.newSession();
+    expect(usePrefs.getState()).toMatchObject({ lastModel: 'fam-b', lastMode: 'plan', lastProfileId: 'work' });
+    await actions.openProject('p9'); // never used: falls back to the global last
+    expect(store.getState().draft).toEqual({ model: 'fam-b', mode: 'plan', profileId: 'work' });
+    actions.dispose();
+  });
+  it('stored prefs: the global-last fields survive a reload and junk is dropped', () => {
+    expect(sanitizePrefs({ lastModel: 'fam-b', lastMode: 'auto', lastProfileId: 'work' })).toMatchObject({ lastModel: 'fam-b', lastMode: 'auto', lastProfileId: 'work' });
+    expect(sanitizePrefs({ lastModel: 7, lastMode: 'yolo', lastProfileId: '' })).toMatchObject({ lastModel: null, lastMode: null, lastProfileId: null });
+  });
+});
+
+describe('the pickers show the preselected choice as checked', () => {
+  const state = (draft: { model: string | null; mode: 'ask' | 'plan'; profileId: string }) => ({
+    activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1' }) }, profiles, models, draft,
+  });
+  it('model', async () => {
+    const { user } = renderWithIdx(<ModelPicker />, { state: state({ model: 'fam-b', mode: 'ask', profileId: 'personal' }) });
+    await user.click(screen.getByRole('button', { name: 'Model: Fam B 4.6' }));
+    expect(screen.getByRole('menuitemcheckbox', { name: /Fam B 4.6/ })).toHaveAttribute('aria-checked', 'true');
+  });
+  it('model falls back to Default when nothing was ever picked', async () => {
+    const { user } = renderWithIdx(<ModelPicker />, { state: state({ model: null, mode: 'ask', profileId: 'personal' }) });
+    await user.click(screen.getByRole('button', { name: /^Model:/ }));
+    expect(screen.getByRole('menuitemcheckbox', { name: /^Default/ })).toHaveAttribute('aria-checked', 'true');
+  });
+  it('mode and profile', async () => {
+    const { user } = renderWithIdx(<><ModePicker /><ProfilePicker /></>, { state: state({ model: null, mode: 'plan', profileId: 'work' }) });
+    await user.click(screen.getByRole('button', { name: 'Mode: Plan only' }));
+    expect(screen.getByRole('menuitemcheckbox', { name: /Plan only/ })).toHaveAttribute('aria-checked', 'true');
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('button', { name: 'Profile: Work' }));
+    expect(screen.getByRole('menuitemcheckbox', { name: /Work/ })).toHaveAttribute('aria-checked', 'true');
+  });
+});

@@ -1,5 +1,6 @@
 import { MODELS } from '#config';
 import { useSyncExternalStore } from 'react';
+import { usePrefs } from '../theme/prefs';
 
 /** Model last picked per project (localStorage; a per-viewer convenience, so failures are ignored). */
 function read(): Record<string, string> {
@@ -24,7 +25,18 @@ const subscribe = (cb: () => void) => {
   return () => { listeners.delete(cb); window.removeEventListener('storage', onStorage); };
 };
 
-export function rememberModel(projectId: string, model: string): void {
+/**
+ * Model preselected for a new session: the project's last pick, else the model last used anywhere,
+ * else `null` (the CLI default).
+ */
+export function preferredModel(projectId: string | null): string | null {
+  return modelForProject(projectId) ?? usePrefs.getState().lastModel;
+}
+
+/** Records a pick (or a session started with an explicit model): globally, and for the project when there is one. */
+export function rememberModel(projectId: string | null, model: string): void {
+  if (usePrefs.getState().lastModel !== model) usePrefs.getState().update({ lastModel: model });
+  if (!projectId) { for (const cb of listeners) cb(); return; }
   try {
     localStorage.setItem(MODELS.prefsStorageKey, JSON.stringify({ ...read(), [projectId]: model }));
   } catch {
@@ -33,7 +45,9 @@ export function rememberModel(projectId: string, model: string): void {
   for (const cb of listeners) cb();
 }
 
-/** The project's picked model, re-rendering when a pick is made here or in another window. */
-export function useProjectModel(projectId: string | null): string | null {
-  return useSyncExternalStore(subscribe, () => modelForProject(projectId));
+/** `preferredModel`, re-rendering when a pick is made here or in another window. */
+export function usePreferredModel(projectId: string | null): string | null {
+  const project = useSyncExternalStore(subscribe, () => modelForProject(projectId));
+  const last = usePrefs((p) => p.lastModel);
+  return project ?? last;
 }

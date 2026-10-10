@@ -27,7 +27,7 @@ const RULES: [string, RegExp][] = [
   ['gold accent (not part of the IDX palette)', /\b(?:gold|amber)-/],
   ['raw px length (use a size token)', /(?<![\w-])\d+(?:\.\d+)?px\b/],
   ['literal product name (use PRODUCT_NAME)', /\bIDX\b/],
-  ['per-theme colour override (both themes live in @idx/tokens)', /\bdark:(?:bg|text|border|ring|fill|stroke|outline)-/],
+  ['per-theme colour override (both themes live in @idx/tokens)', /\bdark:(?:[\w-]+:)*(?:bg|text|border|ring|fill|stroke|outline|shadow|decoration|caret|accent|from|to|via|divide)-/],
   ['inline style size/colour', /style=\{\{[^}]*(?:px|#[0-9a-f]{3})/i],
 ];
 
@@ -47,6 +47,14 @@ describe('token guard', () => {
     const hits = RULES.filter(([, re]) => re.test(scratch)).map(([name]) => name);
     expect(hits).toContain('hex colour');
     expect(RULES.filter(([, re]) => re.test(styles))).toEqual([]);
+  });
+  it('catches per-theme overrides, including stacked variants (scratch copy of a component)', () => {
+    const rule = RULES.find(([n]) => n.startsWith('per-theme'))![1];
+    const src = files['../chat/FilesChangedCard.tsx'] ?? '';
+    expect(rule.test(src)).toBe(false);
+    for (const cls of ['dark:bg-card', 'dark:hover:bg-card', 'dark:placeholder:text-subtle-foreground', 'dark:shadow-menu', 'dark:group-hover:focus-visible:ring-ring']) {
+      expect(rule.test(src.replace('rounded-lg', `rounded-lg ${cls}`)), cls).toBe(true);
+    }
   });
   for (const [path, src] of Object.entries(files)) {
     it(`${path} uses tokens only`, () => {

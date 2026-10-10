@@ -18,3 +18,10 @@ it('renders options with selection state and empty text', async () => {
   rerender(<Listbox id="lb" label="Files" options={[]} activeId={null} onActiveChange={() => {}} onSelect={onSelect} emptyText="No files" />);
   expect(screen.getByText('No files')).toBeInTheDocument();
 });
+it('keeps the label visible when a long description (a project path) shares the row', () => {
+  render(<Listbox id="lb" label="Projects" activeId={null} onActiveChange={() => {}} onSelect={() => {}} emptyText=""
+    options={[{ id: 'p', label: 'website', description: '/a/very/long/path/'.repeat(20) }]} />);
+  // The label never shrinks (capped at 3/5 of the row); the description takes the remaining space and ellipsizes.
+  expect(screen.getByText('website').className).toMatch(/\bshrink-0\b/);
+  expect(screen.getByText(/very\/long/).className).toMatch(/\bflex-1\b.*\btruncate\b/);
+});

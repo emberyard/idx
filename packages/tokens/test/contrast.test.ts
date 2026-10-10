@@ -22,6 +22,16 @@ describe('colour maths', () => {
     expect(resolveToken('dark', 'warning-surface').a).toBeCloseTo(0.09);
     expect(() => paint('dark', ['hover'])).toThrow(/not opaque/);
   });
+  it('quantises paint to 8-bit sRGB like the screen', () => {
+    const c = paint('light', ['sidebar', 'grain']);
+    for (const v of [c.r, c.g, c.b]) expect(Math.abs(v * 255 - Math.round(v * 255))).toBeLessThan(1e-9);
+  });
+  it('models the sidebar grain as measured (darkens light, lightens dark by 1-3 levels)', () => {
+    const d = paint('dark', ['sidebar', 'grain']).r - paint('dark', ['sidebar']).r;
+    const l = paint('light', ['sidebar', 'grain']).r - paint('light', ['sidebar']).r;
+    expect(Math.round(d * 255)).toBeGreaterThanOrEqual(2);
+    expect(Math.round(l * 255)).toBeLessThanOrEqual(-1);
+  });
 });
 
 describe('contrast rules (both themes)', () => {
@@ -31,9 +41,12 @@ describe('contrast rules (both themes)', () => {
   });
   for (const t of ['dark', 'light'] as const) {
     for (const m of measure(t)) {
-      it(`${t}: ${m.pair.name} ≥ ${m.min}`, () => {
-        expect(Number(m.ratio.toFixed(2)), `${t} ${m.pair.name}`).toBeGreaterThanOrEqual(m.min);
-      });
+      // Unrounded ratio of 8-bit-quantised paint (what the screen shows), never a rounded display value.
+      if (m.pair.max !== undefined) {
+        it(`${t}: ${m.pair.name} < ${m.pair.max}`, () => expect(m.ratio, `${t} ${m.pair.name}`).toBeLessThan(m.pair.max!));
+      } else {
+        it(`${t}: ${m.pair.name} ≥ ${m.min}`, () => expect(m.ratio, `${t} ${m.pair.name}`).toBeGreaterThanOrEqual(m.min));
+      }
     }
   }
 });
