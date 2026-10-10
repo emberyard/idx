@@ -47,3 +47,5 @@ export const SCREENSHOT_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 export const SCREENSHOT_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp'] as const;
 /** Pasted clipboard images are written as PNG under `<data dir>/<this>/<uuid>.png` (and previewable). */
 export const CLIPBOARD_IMAGE_DIR = 'screenshots';
+/** electron-updater's "the release feed has no published release yet" error: an expected state, logged as INFO. */
+export const UPDATE_NO_RELEASE = { code: 'ERR_UPDATER_NO_PUBLISHED_VERSIONS', message: 'No published versions' } as const;
