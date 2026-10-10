@@ -90,7 +90,7 @@ export function ModePicker() {
           kind: 'item', id: m.id, label: m.label, description: m.description, checked: m.id === mode, destructive: m.dangerous, onSelect: () => choose(m.id),
         }))}
         trigger={(p) => (
-          <Button {...p} aria-label={`Mode: ${info.label}`} variant="ghost" className={cn(chip, info.dangerous && 'text-error-foreground [&_svg]:text-error-foreground')}>
+          <Button {...p} aria-label={`Mode: ${info.label}`} variant="ghost" className={cn(chip, info.dangerous && '!text-error-foreground [&_svg]:!text-error-foreground')}>
             {info.dangerous ? <ShieldOff /> : <ShieldCheck />}{info.label}<ChevronDown />
           </Button>
         )} />
