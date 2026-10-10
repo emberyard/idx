@@ -1,0 +1,175 @@
+import { z } from 'zod';
+
+export const Id = z.string().min(1);
+/** Epoch milliseconds. */
+export const Timestamp = z.number().int().nonnegative();
+
+export const ProjectKind = z.enum(['repo', 'sandbox']);
+export type ProjectKind = z.infer<typeof ProjectKind>;
+export const Project = z.object({
+  id: Id,
+  name: z.string().min(1),
+  path: z.string().min(1),
+  kind: ProjectKind,
+  createdAt: Timestamp,
+  lastOpenedAt: Timestamp,
+  pinned: z.boolean(),
+  archived: z.boolean(),
+});
+export type Project = z.infer<typeof Project>;
+
+export const Provider = z.enum(['claude', 'gemini']);
+export type Provider = z.infer<typeof Provider>;
+export const Profile = z.object({
+  id: Id,
+  label: z.string().min(1),
+  provider: Provider,
+  env: z.record(z.string(), z.string()),
+});
+export type Profile = z.infer<typeof Profile>;
+
+export const SessionKind = z.enum(['claude', 'gemini', 'shell']);
+export type SessionKind = z.infer<typeof SessionKind>;
+export const SessionStatus = z.enum(['idle', 'working', 'needs_you', 'done', 'error']);
+export type SessionStatus = z.infer<typeof SessionStatus>;
+export const PermissionMode = z.enum(['ask', 'plan', 'auto']);
+export type PermissionMode = z.infer<typeof PermissionMode>;
+export const Session = z.object({
+  id: Id,
+  projectId: Id,
+  profileId: Id,
+  kind: SessionKind,
+  title: z.string(),
+  status: SessionStatus,
+  providerSessionId: z.string().min(1).optional(),
+  model: z.string().min(1).optional(),
+  permissionMode: PermissionMode.optional(),
+  /** IDX extension: reason shown with "Resume failed · Retry". */
+  lastError: z.string().optional(),
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+  lastEventAt: Timestamp,
+  pinned: z.boolean(),
+  archived: z.boolean(),
+});
+export type Session = z.infer<typeof Session>;
+
+export const TextPart = z.object({ type: z.literal('text'), text: z.string() });
+export const ImagePart = z.object({ type: z.literal('image'), path: z.string().min(1) });
+export const ToolUsePart = z.object({ type: z.literal('tool_use'), id: Id, name: z.string().min(1), input: z.unknown() });
+export const ToolResultPart = z.object({ type: z.literal('tool_result'), id: Id, output: z.string(), isError: z.boolean() });
+export const ThinkingPart = z.object({ type: z.literal('thinking'), text: z.string() });
+export const WorkedPart = z.object({
+  type: z.literal('worked'),
+  durationMs: z.number().int().nonnegative(),
+  toolCount: z.number().int().nonnegative(),
+});
+export const FileChange = z.object({
+  path: z.string().min(1),
+  add: z.number().int().nonnegative(),
+  del: z.number().int().nonnegative(),
+});
+export type FileChange = z.infer<typeof FileChange>;
+export const FilesChangedPart = z.object({ type: z.literal('files_changed'), files: z.array(FileChange) });
+export const Part = z.discriminatedUnion('type', [
+  TextPart, ImagePart, ToolUsePart, ToolResultPart, ThinkingPart, WorkedPart, FilesChangedPart,
+]);
+export type Part = z.infer<typeof Part>;
+
+export const Role = z.enum(['user', 'assistant', 'tool', 'system']);
+export type Role = z.infer<typeof Role>;
+export const Message = z.object({
+  id: Id,
+  sessionId: Id,
+  role: Role,
+  parts: z.array(Part),
+  ts: Timestamp,
+  /** File checkpoint attached to a user message (the target for "undo to here"). */
+  checkpointId: z.string().min(1).optional(),
+});
+export type Message = z.infer<typeof Message>;
+
+/** What a user can answer. */
+export const PermissionDecision = z.enum(['allow', 'deny', 'always']);
+export type PermissionDecision = z.infer<typeof PermissionDecision>;
+/** How a permission ended: a decision, or cancelled by the driver (turn interrupted, session ended, resume). */
+export const PermissionResolution = z.enum(['allow', 'deny', 'always', 'cancelled']);
+export type PermissionResolution = z.infer<typeof PermissionResolution>;
+export const Permission = z.object({
+  id: Id,
+  sessionId: Id,
+  tool: z.string().min(1),
+  input: z.unknown(),
+  suggestions: z.array(z.unknown()).optional(),
+  resolvedAs: PermissionResolution.optional(),
+  ts: Timestamp,
+  // Optional detail from the SessionDriver contract, for the permission card.
+  toolUseId: z.string().optional(),
+  title: z.string().optional(),
+  description: z.string().optional(),
+  displayName: z.string().optional(),
+  blockedPath: z.string().optional(),
+  decisionReason: z.string().optional(),
+  allowAlways: z.boolean().optional(),
+  defaultToNo: z.boolean().optional(),
+  isQuestion: z.boolean().optional(),
+});
+export type Permission = z.infer<typeof Permission>;
+
+export const Bounds = z.object({
+  x: z.number().int(),
+  y: z.number().int(),
+  width: z.number().int().positive(),
+  height: z.number().int().positive(),
+});
+export type Bounds = z.infer<typeof Bounds>;
+export const RightPanel = z.enum(['files', 'browser', 'diff', 'terminal']);
+export type RightPanel = z.infer<typeof RightPanel>;
+/** Loose: the renderer may add keys without a protocol change. */
+export const PanelLayout = z.looseObject({
+  sidebarCollapsed: z.boolean().optional(),
+  sidebarWidth: z.number().positive().optional(),
+  rightPanel: RightPanel.nullable().optional(),
+  rightPanelWidth: z.number().positive().optional(),
+  activeSessionByProject: z.record(z.string(), z.string()).optional(),
+});
+export type PanelLayout = z.infer<typeof PanelLayout>;
+export const Window = z.object({
+  id: Id,
+  bounds: Bounds,
+  projectIds: z.array(Id),
+  activeProjectId: Id.nullable(),
+  layout: PanelLayout,
+});
+export type Window = z.infer<typeof Window>;
+
+export const AttentionKind = z.enum(['permission', 'question', 'done', 'error']);
+export type AttentionKind = z.infer<typeof AttentionKind>;
+export const Attention = z.object({ sessionId: Id, projectId: Id, kind: AttentionKind, since: Timestamp });
+export type Attention = z.infer<typeof Attention>;
+
+export const UserInput = z.object({
+  text: z.string(),
+  images: z.array(z.string().min(1)).optional(),
+  delivery: z.enum(['queue', 'redirect']).optional(),
+});
+export type UserInput = z.infer<typeof UserInput>;
+
+export const FileEntry = z.object({
+  name: z.string(),
+  path: z.string(),
+  kind: z.enum(['file', 'dir']),
+  size: z.number().int().nonnegative().optional(),
+});
+export type FileEntry = z.infer<typeof FileEntry>;
+
+/** Contents of <root>/host.json, read by the desktop app to find the host. */
+export const HostLock = z.object({
+  pid: z.number().int().positive(),
+  port: z.number().int().positive(),
+  token: z.string().min(16),
+  version: z.string(),
+  protocol: z.number().int(),
+  startedAt: Timestamp,
+});
+export type HostLock = z.infer<typeof HostLock>;

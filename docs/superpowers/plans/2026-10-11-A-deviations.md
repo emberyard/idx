@@ -8,3 +8,11 @@ Plan: `2026-10-11-A-protocol-host.md`. Every place the build differs from the pl
 - Added `HOST_TOKEN_BYTES = 32` (was a literal in `start-host.ts`).
 - `package.json` keeps the pre-existing `./driver` export; `src/index.ts` keeps `export * from './driver.js'`.
 - `test` script is `vitest run` (was `vitest run --passWithNoTests` in the scaffold).
+
+## Task 2: entities (aligned with the committed `@idx/protocol/driver` contract)
+- `ToolResultPart.output` is `z.string()` (plan: `z.unknown()`), matching the contract's `Part`.
+- `Message.checkpointId?` added: host obligation from plan B ("attach `checkpoint` events to the user message they name").
+- `PermissionResolution = allow | deny | always | cancelled` added; `Permission.resolvedAs` uses it (the contract's `permissionResolved` can be `cancelled`). `PermissionDecision` (what a user answers) stays `allow | deny | always`.
+- `Permission` gains optional contract detail: `toolUseId, title, description, displayName, blockedPath, decisionReason, allowAlways, defaultToNo, isQuestion` (the renderer needs these for the card and for question-style prompts).
+- `FileChange` type exported.
+- Test adds a type-level check that contract `Part`/`DriverMessage`/`DriverPermission` fit the zod entities.
