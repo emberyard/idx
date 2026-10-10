@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { act, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { makeMessage, makePermission, makeProject, makeSession, textPart } from '../test/fixtures';
@@ -71,6 +74,9 @@ describe('Composer', () => {
   });
   it('the composer slab shows a focus ring while the message box has focus', () => {
     renderWithIdx(<Composer />, { state: state('idle') });
-    expect(screen.getByRole('form', { name: 'Composer' }).className).toContain('focus-within:ring-ring');
+    expect(screen.getByRole('form', { name: 'Composer' }).className).toContain('composer-surface');
+    // The slab's hairline turns accent while anything inside has focus (IDX-11: no 2-px halo on every click).
+    const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../styles.css'), 'utf8');
+    expect(css).toMatch(/@utility composer-surface \{[^}]*&:focus-within \{ outline-color: var\(--idx-ring\); \}/);
   });
 });

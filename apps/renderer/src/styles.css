@@ -32,7 +32,8 @@
   ::-webkit-scrollbar { width: var(--idx-size-scrollbar); height: var(--idx-size-scrollbar); }
   ::-webkit-scrollbar-thumb { background: var(--idx-scrollbar-thumb); border-radius: var(--idx-size-scrollbar); }
   ::-webkit-scrollbar-thumb:hover { background: var(--idx-scrollbar-thumb-hover); }
-  :focus-visible { outline: var(--idx-size-focus-ring) solid color-mix(in srgb, var(--idx-ring) 50%, transparent); outline-offset: var(--idx-size-focus-offset); }
+  :focus-visible { outline: var(--idx-size-focus-ring) solid var(--idx-ring); outline-offset: var(--idx-size-focus-offset); }
+  ::selection { background: var(--idx-selection); }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
       animation-duration: 0.01ms !important;
@@ -78,6 +79,8 @@
   backdrop-filter: blur(var(--idx-glass-blur)) saturate(var(--idx-glass-saturate));
   box-shadow: var(--idx-shadow-control-highlight), var(--idx-shadow-composer);
   outline: var(--idx-size-hairline) solid var(--idx-border);
+  /* Focus = the hairline turns accent (the textarea has no outline of its own): visible without a heavy halo. */
+  &:focus-within { outline-color: var(--idx-ring); }
 }
 @utility surface-grain {
   position: relative;
