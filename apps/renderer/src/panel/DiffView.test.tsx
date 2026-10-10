@@ -1,5 +1,7 @@
 import { screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { getPreloadMock as pm } from '../test/preloadMock';
+import { makeProject } from '../test/fixtures';
 import { createFakeHost } from '../test/fakeHost';
 import { makeMessage, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
@@ -51,6 +53,13 @@ describe('DiffView', () => {
     expect(seen).toEqual(['docs/README.md']);
     expect(document.querySelector('[data-diff-path="docs/README.md"]')).toHaveAttribute('data-target', 'true');
     Element.prototype.scrollIntoView = orig;
+  });
+  it('each file header has an Open in editor action (absolute path)', async () => {
+    const client = createFakeHost({ 'session.diff': () => [{ path: 'src/greet.js', patch, add: 1, del: 1 }] });
+    const { user } = renderWithIdx(<DiffView projectId="p1" />, { client, state: { ...base(true), projects: { p1: makeProject({ id: 'p1', path: '/work/site' }) } } });
+    await user.click(await screen.findByRole('button', { name: 'Open src/greet.js in editor' }));
+    expect(pm().openInEditor).toHaveBeenCalledWith('/work/site/src/greet.js', 'cursor');
+    expect(screen.getByRole('button', { name: /src\/greet\.js/, expanded: true })).toBeInTheDocument();
   });
   it('says binary / too large instead of a patch', async () => {
     const client = createFakeHost({ 'session.diff': () => [
