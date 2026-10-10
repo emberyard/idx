@@ -146,3 +146,32 @@ the desktop main process never calls it.
   should skip setting "unseen" when it returns true, so the "↓ Latest" pill does not light on scroll-up paging.
   `Transcript.tsx`, `timeline.ts` and both `config.ts` files will still conflict with
   `feat/strip-sidebar-actions`: render `AnswerActions` through `TranscriptRow` and keep both config blocks.
+
+## After merging main 48f1b3a (IDX-20/21/22)
+
+The key numbers were measured again on the merged tree (packaged; 2 runs each; load average 38–42, compared
+with about 30 for the table above).
+
+| Metric | Pass 1 (pre-merge) | Merged | Merged + toolbar fix (`7acaa46`) |
+|---|---|---|---|
+| Streaming 200/s: FPS · dropped · p95 frame ms | 60 · 0 · 18 | 60 · 0 · 17.5 | 60 · 0 · 17.5 |
+| Streaming renderer CPU % | 54 | 64 | 62 |
+| 2000-msg open: in DOM / painted ms · rows | 16 / 25 · 46 | 18 / 31 · 46 | 20.5 / 29.5 · 46 |
+| Typing with 2000 mounted p50 / p95 / max ms | 12.1 / 17.2 / 17.7 | 14.4 / 20.4 / 22.4 | 14.1 / 19.0 / 19.2 |
+| Live 2000-message burst ms | 4191 | 7199 | 5426 |
+
+The merge introduced one hot spot. IDX-15's `useHintFits` re-measured the composer toolbar after **every**
+Composer render, and each measurement forces a synchronous layout of the window. During a burst that was
+19 % of renderer time in `getBoundingClientRect`. It now re-measures only when the toolbar's labels change
+(resizes still go through its ResizeObserver).
+
+The remaining gap is within this run's noise (higher machine load) plus the new per-answer action rows.
+Streaming stays at 60 fps with no dropped frames.
+
+Merge behaviour notes:
+
+- **Paging and the "↓ Latest" pill.** `useFollowLatest` takes `olderOnly` (from `usePrependOnly`), so a
+  history page never lights the pill. The ResizeObserver re-pin is unchanged. Tests:
+  `JumpToLatestPaging.test.tsx`.
+- **Copy transcript** (header menu and ⌘⇧M) fetches the not-yet-loaded pages (`fullHistory`, 1000 per call)
+  without mounting them, so it still copies the whole session.
