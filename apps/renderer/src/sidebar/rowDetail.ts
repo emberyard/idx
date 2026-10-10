@@ -26,13 +26,12 @@ const DEFAULT_KIND: Session['kind'] = 'claude';
  */
 export function rowDetail(session: Session, ctx: RowDetailContext): RowPart[] {
   const out: RowPart[] = [];
-  if (session.model && session.model !== MODELS.defaultAlias) {
-    const label = modelLabel(session.model, ctx.models);
-    const defaults = [MODELS.defaultAlias, ctx.projectModel, ctx.profileModel]
-      .filter((m): m is string => !!m)
-      .map((m) => modelLabel(m, ctx.models));
-    if (label !== MODELS.unknownLabel && !defaults.includes(label)) out.push({ text: label, danger: false });
-  }
+  // Strict precedence, as session.create resolves it: the project's pick, else the profile's model,
+  // else the CLI default. A session without a model runs the profile's model, else the CLI default.
+  const expected = ctx.projectModel ?? ctx.profileModel ?? MODELS.defaultAlias;
+  const effective = session.model ?? ctx.profileModel ?? MODELS.defaultAlias;
+  const label = modelLabel(effective, ctx.models);
+  if (label !== MODELS.unknownLabel && label !== modelLabel(expected, ctx.models)) out.push({ text: label, danger: false });
   // The mode word only when it is not the default mode ('ask'); words and danger come from config.
   if (session.permissionMode && session.permissionMode !== DEFAULT_PERMISSION_MODE) {
     const mode = permissionModeInfo(session.permissionMode);

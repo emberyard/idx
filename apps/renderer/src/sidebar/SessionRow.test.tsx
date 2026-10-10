@@ -1,5 +1,5 @@
 import { MODELS } from '#config';
-import { screen } from '@testing-library/react';
+import { act, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { rememberModel } from '../composer/modelPrefs';
 import { makeProfile, makeSession } from '../test/fixtures';
@@ -36,6 +36,17 @@ describe('rowDetail (IDX-15): only what is not the default', () => {
   });
   it("the project's remembered model counts as its default", () => {
     expect(rowDetail(makeSession({ model: 'fam-b' }), { ...ctx, projectModel: 'fam-b' })).toEqual([]);
+  });
+  it('strict precedence: project pick, else profile model, else CLI default (not "matches any")', () => {
+    // A project pick makes the CLI default a deviation.
+    expect(rowDetail(makeSession({ model: 'fam-a' }), { ...ctx, projectModel: 'fam-b' })).toEqual(['Fam A 5.5']);
+    expect(rowDetail(makeSession({ model: MODELS.defaultAlias }), { ...ctx, projectModel: 'fam-b' })).toEqual(['Fam A 5.5']);
+    // The profile's model is the default only without a project pick; the pick wins over it.
+    expect(rowDetail(makeSession({ model: 'fam-b' }), { ...ctx, profileModel: 'fam-b' })).toEqual([]);
+    expect(rowDetail(makeSession({ model: 'fam-b' }), { ...ctx, profileModel: 'fam-b', projectModel: 'fam-a' })).toEqual(['Fam B 4.6']);
+    // A session with no model runs the profile's model.
+    expect(rowDetail(makeSession(), { ...ctx, profileModel: 'fam-b' })).toEqual([]);
+    expect(rowDetail(makeSession(), { ...ctx, profileModel: 'fam-b', projectModel: 'fam-a' })).toEqual(['Fam B 4.6']);
   });
   it('with no cached list a picked alias shows as-is; the default says nothing', () => {
     expect(rowDetail(makeSession({ model: 'fam-b' }), { ...ctx, models: [] })).toEqual(['fam-b']);
@@ -79,5 +90,13 @@ describe('SessionRow (IDX-15)', () => {
     rememberModel('p1', 'fam-b');
     const b = row({ model: 'fam-b' });
     expect(b.querySelector('[data-detail]')).toBeNull();
+  });
+  it('re-renders when a new model is picked for the project (no other state change)', () => {
+    const b = row({ model: 'fam-b' });
+    expect(b.querySelector('[data-detail]')).toHaveTextContent('Fam B 4.6');
+    act(() => rememberModel('p1', 'fam-b'));
+    expect(b.querySelector('[data-detail]')).toBeNull();
+    act(() => rememberModel('p1', 'fam-a'));
+    expect(b.querySelector('[data-detail]')).toHaveTextContent('Fam B 4.6');
   });
 });
