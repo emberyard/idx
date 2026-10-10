@@ -1,16 +1,21 @@
-import { mkdtempSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { FilesService, PathOutsideRootError, looksBinary } from './files-service.js'
+
+/** Every temp dir this file creates is removed after the file's tests (no /tmp leftovers). */
+const tmpDirs: string[] = []
+const mkTmp = (prefix: string): string => { const d = mkdtempSync(join(tmpdir(), prefix)); tmpDirs.push(d); return d }
+afterAll(() => { for (const d of tmpDirs.splice(0)) { try { chmodSync(d, 0o755) } catch { /* gone */ } rmSync(d, { recursive: true, force: true }) } })
 
 let root: string
 beforeAll(() => {
-  root = mkdtempSync(join(tmpdir(), 'idx-read-'))
+  root = mkTmp('idx-read-')
   writeFileSync(join(root, 'a.md'), '# hi')
   writeFileSync(join(root, 'img.bin'), Buffer.from([0x89, 0x50, 0x00, 0x47]))
   writeFileSync(join(root, 'big.txt'), 'x'.repeat(50))
-  const outside = mkdtempSync(join(tmpdir(), 'idx-out-'))
+  const outside = mkTmp('idx-out-')
   writeFileSync(join(outside, 'secret'), 's')
   symlinkSync(join(outside, 'secret'), join(root, 'link'))
 })

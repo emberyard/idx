@@ -1,4 +1,4 @@
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -66,6 +66,7 @@ describe('subsystem E through the real host', () => {
   it('serves files.tree / files.read / files.reveal and keeps profile.list as A\'s single redacted list', async () => {
     const c = await boot();
     writeFileSync(join(dataDir, 'a.txt'), 'hi');
+    await c.call('project.create', { path: dataDir });
     const tree = await c.call('files.tree', { root: dataDir });
     expect(tree.entries.map((e) => e.path)).toContain('a.txt');
     expect(await c.call('files.read', { root: dataDir, path: 'a.txt' })).toMatchObject({ kind: 'text', content: 'hi' });
@@ -79,5 +80,57 @@ describe('subsystem E through the real host', () => {
     const s = await c.call('session.create', { projectId: project.id, kind: 'gemini', profileId: 'gemini' });
     expect(s.kind).toBe('gemini');
     expect(s.lastError ?? '').not.toMatch(/No driver registered/);
+  });
+
+});
+
+describe('files.* path jail and hostile roots (verifier round 2)', () => {
+  let outside: string;
+  beforeEach(() => { outside = realpathSync(mkdtempSync(join(tmpdir(), 'idx-outside-'))); writeFileSync(join(outside, 'secret'), 's'); });
+  afterEach(() => { rmSync(outside, { recursive: true, force: true }); });
+
+  const invalidParams = { code: RpcErrorCode.InvalidParams };
+
+  it('only registered project roots are served; paths and symlinks escaping them are refused', async () => {
+    const c = await boot();
+    const proj = join(dataDir, 'proj'); mkdirSync(proj); writeFileSync(join(proj, 'in.txt'), 'in');
+    symlinkSync(join(outside, 'secret'), join(proj, 'link-file'));
+    symlinkSync(outside, join(proj, 'link-dir'));
+    await c.call('project.create', { path: proj });
+    // inside: ok
+    expect((await c.call('files.tree', { root: proj })).entries.map((e) => e.path)).toContain('in.txt');
+    expect(await c.call('files.read', { root: proj, path: 'in.txt' })).toMatchObject({ content: 'in' });
+    expect(await c.call('files.reveal', { path: join(proj, 'in.txt'), app: 'finder' })).toEqual({ ok: true });
+    // outside: not a project root / escapes
+    await expect(c.call('files.tree', { root: outside })).rejects.toMatchObject(invalidParams);
+    await expect(c.call('files.read', { root: outside, path: 'secret' })).rejects.toMatchObject(invalidParams);
+    await expect(c.call('files.watch', { root: outside, on: true })).rejects.toMatchObject(invalidParams);
+    await expect(c.call('files.reveal', { path: join(outside, 'secret'), app: 'finder' })).rejects.toMatchObject(invalidParams);
+    await expect(c.call('files.read', { root: proj, path: '../proj/../../etc/hosts' })).rejects.toMatchObject(invalidParams);
+    // symlinks escaping the project
+    await expect(c.call('files.read', { root: proj, path: 'link-file' })).rejects.toMatchObject(invalidParams);
+    await expect(c.call('files.tree', { root: proj, dir: 'link-dir' })).rejects.toMatchObject(invalidParams);
+    await expect(c.call('files.reveal', { path: join(proj, 'link-file'), app: 'finder' })).rejects.toMatchObject(invalidParams);
+    expect(await c.call('host.ping', {})).toMatchObject({ pong: true });
+  });
+
+  it('files.watch on a missing, relative or unreadable root is an error, and the host keeps running', async () => {
+    const c = await boot();
+    const gone = join(dataDir, 'gone'); mkdirSync(gone);
+    const locked = join(dataDir, 'locked'); mkdirSync(locked);
+    await c.call('project.create', { path: gone });
+    await c.call('project.create', { path: locked });
+    rmSync(gone, { recursive: true });
+    chmodSync(locked, 0o000);
+    try {
+      await expect(c.call('files.watch', { root: gone, on: true })).rejects.toMatchObject(invalidParams); // registered, then deleted
+      await expect(c.call('files.watch', { root: join(dataDir, 'nope'), on: true })).rejects.toMatchObject(invalidParams);
+      await expect(c.call('files.watch', { root: 'relative/dir', on: true })).rejects.toMatchObject(invalidParams);
+      await expect(c.call('files.watch', { root: locked, on: true })).rejects.toMatchObject(invalidParams);
+      await new Promise((r) => setTimeout(r, 300));
+      expect(await c.call('host.ping', {})).toMatchObject({ pong: true });
+    } finally {
+      chmodSync(locked, 0o755);
+    }
   });
 });

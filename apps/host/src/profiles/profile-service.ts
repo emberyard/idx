@@ -12,9 +12,15 @@ const toProfile = (r: ProfileRow): Profile => ({
   ...(r.model === null ? {} : { model: r.model }),
 });
 
-/** Env keys whose values never leave the host (e.g. GEMINI_API_KEY). */
-const SECRET_KEY = /(KEY|TOKEN|SECRET|PASSWORD)/i;
 export const REDACTED = '••••';
+/** Values shorter than this are fully masked: showing their last 2 chars would reveal too much of them. */
+const MIN_HINT_LENGTH = 8;
+
+/**
+ * Every env value is masked for the wire, no name heuristics (DB_PASS, DATABASE_URL, GITHUB_PAT… all leak under an
+ * allow/deny list). Keys stay visible; long values keep their last 2 chars so the user can tell keys apart.
+ */
+export const maskEnvValue = (v: string): string => (v.length >= MIN_HINT_LENGTH ? `${REDACTED}${v.slice(-2)}` : REDACTED);
 
 export class ProfileService {
   constructor(private readonly deps: HostDeps) {}
@@ -23,11 +29,11 @@ export class ProfileService {
     return (this.deps.db.prepare('SELECT * FROM profiles ORDER BY label').all() as ProfileRow[]).map(toProfile);
   }
 
-  /** What `profile.list` sends to windows: secret-looking env values are redacted. */
+  /** What `profile.list` sends to windows: every env value masked. Raw values never leave the host. */
   listPublic(): Profile[] {
     return this.list().map((p) => ({
       ...p,
-      env: Object.fromEntries(Object.entries(p.env).map(([k, v]) => [k, SECRET_KEY.test(k) ? REDACTED : v])),
+      env: Object.fromEntries(Object.entries(p.env).map(([k, v]) => [k, maskEnvValue(v)])),
     }));
   }
 

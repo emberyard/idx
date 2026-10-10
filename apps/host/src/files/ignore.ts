@@ -10,7 +10,16 @@ export async function loadIgnore(root: string): Promise<Ignore> {
   return ig
 }
 
+/**
+ * `ignore` throws a RangeError for anything that is not a clean relative path ('..', '../x', absolute). Such a path is
+ * outside the root by definition (chokidar can report the parent of a missing root), so it is "ignored", never thrown.
+ */
 export function isIgnored(ig: Ignore, rel: string, isDir: boolean): boolean {
   if (rel === '') return false
-  return ig.ignores(isDir ? `${rel}/` : rel)
+  if (rel === '..' || rel.startsWith('../') || rel.startsWith('/')) return true
+  try {
+    return ig.ignores(isDir ? `${rel}/` : rel)
+  } catch {
+    return true
+  }
 }

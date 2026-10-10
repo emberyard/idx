@@ -89,7 +89,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const drivers: DriverRegistry = { ...options.drivers };
   const sessions = new SessionService({ ...deps, drivers, projects, profiles, attention });
   registerCoreHandlers(server, { profiles, projects, windows, attention, sessions }, { version: HOST_VERSION, now });
-  const subsystemE = registerSubsystemE(subsystemEContextFrom({ deps, server, profiles, sessions }, options.subsystemE));
+  const subsystemE = registerSubsystemE(subsystemEContextFrom({ deps, server, profiles, projects, sessions }, options.subsystemE));
   for (const [kind, factory] of Object.entries(subsystemE.drivers) as Array<[keyof DriverRegistry, DriverRegistry[keyof DriverRegistry]]>) {
     if (factory && drivers[kind] === undefined) drivers[kind] = factory; // an explicitly passed driver wins
   }

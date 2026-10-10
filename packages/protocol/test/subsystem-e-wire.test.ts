@@ -53,6 +53,10 @@ describe('subsystem E wire', () => {
     expect(methods['terminal.open'].params.safeParse({ projectId: 'p', cwd: '/', cols: 0, rows: 1 }).success).toBe(false);
     expect(methods['terminal.open'].params.safeParse({ projectId: 'p', cwd: '/', cols: 1, rows: 1, launch: { type: 'claude', resumeId: 'x; rm -rf ~' } }).success).toBe(false);
     expect(events['terminal.data'].safeParse({ terminalId: 't', data: 'x' }).success).toBe(false);
+    expect(methods['terminal.resize'].params.safeParse({ terminalId: 't', cols: 2000, rows: 1000 }).success).toBe(true);
+    expect(methods['terminal.resize'].params.safeParse({ terminalId: 't', cols: 2001, rows: 10 }).success).toBe(false);
+    expect(methods['terminal.resize'].params.safeParse({ terminalId: 't', cols: 10, rows: 1001 }).success).toBe(false);
+    expect(events['terminal.exit'].parse({ terminalId: 't', exitCode: null, closed: true }).closed).toBe(true);
   });
   it('pins subsystem E constants', () => {
     expect(TERMINAL.scrollbackLines).toBe(5000);

@@ -1,9 +1,14 @@
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FakePty } from '@idx/salvage-pty/testing'
 import { TerminalService, type TerminalServiceDeps } from './terminal-service.js'
+
+/** Every temp dir this file creates is removed after the file's tests (no /tmp leftovers). */
+const tmpDirs: string[] = []
+const mkTmp = (prefix: string): string => { const d = mkdtempSync(join(tmpdir(), prefix)); tmpDirs.push(d); return d }
+afterAll(() => { for (const d of tmpDirs.splice(0)) { try { chmodSync(d, 0o755) } catch { /* gone */ } rmSync(d, { recursive: true, force: true }) } })
 
 type Ev = { name: string; payload: Record<string, unknown> }
 let events: Ev[]
@@ -60,12 +65,12 @@ describe('TerminalService', () => {
     expect(of('terminal.resized')).toEqual([{ terminalId: 't1', cols: 100, rows: 30 }, { terminalId: 't1', cols: 100, rows: 30 }])
   })
 
-  it('close kills and a late exit emits nothing', async () => {
+  it('close kills, tells every window it closed, and the late PTY exit emits nothing more', async () => {
     const svc = make(); await svc.open(params)
     const p = last(); svc.close('t1'); p.emitExit(0)
     expect(p.killed).toBe(true)
     expect(svc.has('t1')).toBe(false)
-    expect(of('terminal.exit')).toEqual([])
+    expect(of('terminal.exit')).toEqual([{ terminalId: 't1', exitCode: null, closed: true }])
   })
 
   it('quick death retries once at the last-known size, then reports exit', async () => {
@@ -102,7 +107,7 @@ describe('TerminalService', () => {
   })
 
   it('new claude terminal writes the launch line and captures the session id', async () => {
-    const sessionsDir = mkdtempSync(join(tmpdir(), 'idx-s-'))
+    const sessionsDir = mkTmp('idx-s-')
     const onClaudeSession = vi.fn()
     const svc = make({ sessionsDir, onClaudeSession })
     await svc.open({ ...params, launch: { type: 'claude' } })

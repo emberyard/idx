@@ -117,6 +117,13 @@ describe('TerminalRegistry', () => {
     await reg.attach(box(), params)
     expect(terms).toHaveLength(2)
   })
+  it('drops the terminal when another window closed it', async () => {
+    const a = box()
+    await reg.attach(a, params)
+    transport.emit('t1', { type: 'exit', exitCode: null, closed: true })
+    expect(reg.has('t1')).toBe(false)
+    expect(a.childElementCount).toBe(0)
+  })
   it('prints an exit notice', async () => {
     await reg.attach(box(), params)
     transport.emit('t1', { type: 'exit', exitCode: 2 })

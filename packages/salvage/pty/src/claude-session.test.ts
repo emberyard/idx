@@ -1,10 +1,15 @@
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it } from 'vitest'
 import { findClaudeSession, watchClaudeSessionId } from './claude-session.js'
 
-const dir = () => mkdtempSync(join(tmpdir(), 'idx-sessions-'))
+/** Every temp dir this file creates is removed after the file's tests (no /tmp leftovers). */
+const tmpDirs: string[] = []
+const mkTmp = (prefix: string): string => { const d = mkdtempSync(join(tmpdir(), prefix)); tmpDirs.push(d); return d }
+afterAll(() => { for (const d of tmpDirs.splice(0)) { try { chmodSync(d, 0o755) } catch { /* gone */ } rmSync(d, { recursive: true, force: true }) } })
+
+const dir = () => mkTmp('idx-sessions-')
 const write = (d: string, name: string, body: object) => writeFileSync(join(d, name), JSON.stringify(body))
 const fast = { initialDelayMs: 0, intervalMs: 5, maxAttempts: 40, startSkewMs: 15_000 }
 

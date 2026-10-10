@@ -7,8 +7,10 @@ import type { DriverRegistry } from '@idx/protocol/driver';
 import type { RpcServer } from '@idx/protocol/rpc/server';
 import { nodePtySpawn, type SpawnFn } from '@idx/salvage-pty';
 import type { Log } from './context.js';
-import { FilesService } from './files/files-service.js';
-import { FilesWatcher } from './files/files-watcher.js';
+import { invalid } from './errors.js';
+import { FilesService, PathOutsideRootError } from './files/files-service.js';
+import { FilesWatcher, WatchRootError } from './files/files-watcher.js';
+import { ProjectRootGuard } from './files/project-roots.js';
 import { revealPath, type ExecFn } from './files/reveal.js';
 import type { HandoffTarget } from './sessions/session-service.js';
 import type { HostContext } from './start-host.js';
@@ -25,6 +27,8 @@ export interface SubsystemEContext {
   /** Model alias of the session's profile, for Gemini launches without an explicit model. */
   profileModelFor?: ((sessionId: string) => string | undefined) | undefined;
   projectIdFor?: ((sessionId: string) => string) | undefined;
+  /** Paths of the registered projects: the only roots files.* may touch (path jail). */
+  projectRoots(): readonly string[];
   onClaudeSession?: ((terminalId: string, providerSessionId: string) => void) | undefined;
   log?: Log | undefined;
   spawn?: SpawnFn | undefined;
@@ -41,6 +45,18 @@ export interface SubsystemE {
 }
 
 const ok = { ok: true as const };
+
+/** Expected user errors become InvalidParams; anything else stays an internal error (logged by the server). */
+async function asInvalid<T>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (err) {
+    if (err instanceof PathOutsideRootError || err instanceof WatchRootError) throw invalid(err.message);
+    const code = err instanceof Error ? (err as NodeJS.ErrnoException).code : undefined;
+    if (err instanceof Error && typeof code === 'string' && /^E[A-Z]+$/.test(code)) throw invalid(err.message); // ENOENT, EACCES…
+    throw err;
+  }
+}
 
 export function registerSubsystemE(ctx: SubsystemEContext): SubsystemE {
   const log: Log = ctx.log ?? (() => undefined);
@@ -59,10 +75,14 @@ export function registerSubsystemE(ctx: SubsystemEContext): SubsystemE {
   ctx.server.handle('terminal.write', (p) => { terminals.write(p.terminalId, p.data); return ok; });
   ctx.server.handle('terminal.resize', (p) => { terminals.resize(p.terminalId, p.cols, p.rows); return ok; });
   ctx.server.handle('terminal.close', (p) => { terminals.close(p.terminalId); return ok; });
-  ctx.server.handle('files.tree', (p) => files.tree(p));
-  ctx.server.handle('files.read', (p) => files.read(p));
-  ctx.server.handle('files.watch', (p) => watcher.set(p.root, p.on));
-  ctx.server.handle('files.reveal', async (p) => { await revealPath(p, ctx.exec); return ok; });
+  const guard = new ProjectRootGuard(() => ctx.projectRoots());
+  ctx.server.handle('files.tree', (p) => asInvalid(async () => files.tree({ ...p, root: await guard.root(p.root) })));
+  ctx.server.handle('files.read', (p) => asInvalid(async () => files.read({ ...p, root: await guard.root(p.root) })));
+  ctx.server.handle('files.watch', (p) => asInvalid(async () => watcher.set(await guard.root(p.root), p.on)));
+  ctx.server.handle('files.reveal', (p) => asInvalid(async () => {
+    await revealPath({ ...p, path: await guard.inside(p.path) }, ctx.exec);
+    return ok;
+  }));
 
   return {
     terminals, files, watcher,
@@ -75,7 +95,7 @@ export function registerSubsystemE(ctx: SubsystemEContext): SubsystemE {
 
 /** Builds the context from A's running host: rpc server, profile store, session service. */
 export function subsystemEContextFrom(
-  host: Pick<HostContext, 'server' | 'profiles' | 'sessions' | 'deps'>,
+  host: Pick<HostContext, 'server' | 'profiles' | 'projects' | 'sessions' | 'deps'>,
   extra: Partial<Pick<SubsystemEContext, 'spawn' | 'exec' | 'onClaudeSession'>> = {},
 ): SubsystemEContext {
   return {
@@ -84,6 +104,7 @@ export function subsystemEContextFrom(
     profileEnv: (profileId) => ({ ...host.profiles.get(profileId ?? DEFAULT_PROFILE_ID).env }),
     profileModelFor: (sessionId) => host.profiles.get(host.sessions.get(sessionId).profileId).model,
     projectIdFor: (sessionId) => host.sessions.get(sessionId).projectId,
+    projectRoots: () => host.projects.list().map((p) => p.path),
     log: host.deps.log,
     ...extra,
   };

@@ -133,6 +133,7 @@ export class TerminalRegistry {
     this.fitAndSync(e.id) // sizes xterm from the container; PTY sync deferred until open
     const off = this.#deps.transport.onEvent(e.id, (ev) => {
       if (ev.type === 'resized') { e.hostSize = { cols: ev.cols, rows: ev.rows }; return } // applies even before ready
+      if (ev.type === 'exit' && ev.closed === true) { if (this.#entries.get(e.id) === e) this.#forget(e); return } // closed elsewhere
       if (e.ready) this.#write(e, ev); else e.queued.push(ev)
     })
     e.cleanup.push(off)

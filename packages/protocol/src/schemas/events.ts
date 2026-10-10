@@ -18,7 +18,10 @@ export const events = {
   'session.event': z.object({ sessionId: Id, event: SessionEvent }),
   /** `offset` = absolute stream offset of `data`, so a reattaching window drops what its replay already showed. */
   'terminal.data': z.object({ terminalId: Id, offset: z.number().int().nonnegative(), data: z.string() }),
-  'terminal.exit': z.object({ terminalId: Id, exitCode: z.number().int().nullable(), signal: z.number().int().optional() }),
+  /** `closed` = a client called terminal.close (exitCode null): every other window attached to it drops the view. */
+  'terminal.exit': z.object({
+    terminalId: Id, exitCode: z.number().int().nullable(), signal: z.number().int().optional(), closed: z.literal(true).optional(),
+  }),
   /** IDX addition: the PTY was resized by some client; every window updates its host-known size from this. */
   'terminal.resized': z.object({ terminalId: Id, cols: z.number().int().positive(), rows: z.number().int().positive() }),
   /** IDX addition: a `claude` started in this terminal wrote its session id. */

@@ -21,7 +21,25 @@ describe('ProfileService', () => {
     env.deps.db.prepare("UPDATE profiles SET env = ?, model = 'user-alias' WHERE id = 'gemini'").run(JSON.stringify({ GEMINI_API_KEY: 'sk-1', REGION: 'x' }));
     const profiles = new ProfileService(env.deps);
     expect(profiles.get('gemini')).toMatchObject({ model: 'user-alias', env: { GEMINI_API_KEY: 'sk-1' } });
-    expect(profiles.listPublic().find((p) => p.id === 'gemini')?.env).toEqual({ GEMINI_API_KEY: '••••', REGION: 'x' });
+    expect(profiles.listPublic().find((p) => p.id === 'gemini')?.env).toEqual({ GEMINI_API_KEY: '••••', REGION: '••••' });
+  });
+
+  it('masks every env value, whatever the key is called (verifier leak list)', () => {
+    env = makeTestEnv();
+    const leaked = {
+      DB_PASS: 'hunter2-very-secret',
+      DATABASE_URL: 'postgres://admin:s3cret@db.example:5432/app',
+      GITHUB_PAT: 'ghp_abcdefghijklmnopqrstuvwxyz0123456789',
+      HTTP_PROXY_AUTH: 'user:passw0rd',
+      GOOGLE_APPLICATION_CREDENTIALS_JSON: '{"type":"service_account","private_key":"-----BEGIN"}',
+    };
+    env.deps.db.prepare("UPDATE profiles SET env = ? WHERE id = 'personal'").run(JSON.stringify(leaked));
+    const pub = new ProfileService(env.deps).listPublic().find((p) => p.id === 'personal');
+    expect(Object.keys(pub?.env ?? {}).sort()).toEqual(Object.keys(leaked).sort());
+    for (const [k, v] of Object.entries(leaked)) {
+      expect(pub?.env[k]).toBe(`••••${v.slice(-2)}`);
+      expect(JSON.stringify(pub)).not.toContain(v.slice(0, -2));
+    }
   });
 
   it('parses env JSON and 404s unknown ids', () => {

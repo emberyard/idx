@@ -1,16 +1,22 @@
-import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
 import type { FilesChangedEvent } from '@idx/protocol'
-import { FilesWatcher } from './files-watcher.js'
+import { FilesWatcher, WatchRootError } from './files-watcher.js'
+import { isIgnored, loadIgnore } from './ignore.js'
+
+/** Every temp dir this file creates is removed after the file's tests (no /tmp leftovers). */
+const tmpDirs: string[] = []
+const mkTmp = (prefix: string): string => { const d = mkdtempSync(join(tmpdir(), prefix)); tmpDirs.push(d); return d }
+afterAll(() => { for (const d of tmpDirs.splice(0)) { try { chmodSync(d, 0o755) } catch { /* gone */ } rmSync(d, { recursive: true, force: true }) } })
 
 let w: FilesWatcher | undefined
 afterEach(async () => { await w?.closeAll() })
 
 describe('FilesWatcher', () => {
   it('emits batched relative changes and skips ignored paths', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'idx-watch-')); mkdirSync(join(root, 'node_modules'))
+    const root = mkTmp('idx-watch-'); mkdirSync(join(root, 'node_modules'))
     const events: FilesChangedEvent[] = []
     w = new FilesWatcher((e) => events.push(e), 20)
     expect(await w.set(root, true)).toEqual({ watching: true })
@@ -29,7 +35,7 @@ describe('FilesWatcher', () => {
     expect(events.flatMap((e) => e.changes).some((c) => c.path.startsWith('node_modules'))).toBe(false)
   }, 15_000)
   it('is refcounted per root', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'idx-watch-'))
+    const root = mkTmp('idx-watch-')
     w = new FilesWatcher(() => {}, 20)
     await w.set(root, true); await w.set(root, true)
     expect(await w.set(root, false)).toEqual({ watching: true })
@@ -39,7 +45,7 @@ describe('FilesWatcher', () => {
 
 describe('FilesWatcher errors', () => {
   it('an unreadable subfolder never throws out of the host; watching continues and errors are surfaced', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'idx-watch-eacces-'))
+    const root = mkTmp('idx-watch-eacces-')
     mkdirSync(join(root, 'locked')); writeFileSync(join(root, 'locked', 'f'), 'x'); chmodSync(join(root, 'locked'), 0o000)
     const uncaught: unknown[] = []
     const onUncaught = (e: unknown): void => { uncaught.push(e) }
@@ -63,12 +69,39 @@ describe('FilesWatcher errors', () => {
   }, 15_000)
 
   it('forwards a chokidar error event as files.changed { error }', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'idx-watch-err-'))
+    const root = mkTmp('idx-watch-err-')
     const events: FilesChangedEvent[] = []; const logs: string[] = []
     w = new FilesWatcher((e) => events.push(e), 20, (m) => logs.push(m))
     await w.set(root, true)
     w.injectErrorForTests(root, Object.assign(new Error('EACCES: permission denied, scandir'), { code: 'EACCES' }))
     expect(events).toEqual([{ root, changes: [], error: 'EACCES: permission denied, scandir' }])
     expect(logs).toEqual([`files watcher error under ${root}`])
+  })
+})
+
+describe('FilesWatcher hostile roots (verifier round 2 crash)', () => {
+  it('rejects a missing, relative, non-directory or unreadable root instead of watching its parent', async () => {
+    const base = mkTmp('idx-watch-roots-')
+    const file = join(base, 'f.txt'); writeFileSync(file, 'x')
+    const locked = join(base, 'locked'); mkdirSync(locked); chmodSync(locked, 0o000)
+    w = new FilesWatcher(() => {}, 20)
+    try {
+      await expect(w.set(join(base, 'missing'), true)).rejects.toBeInstanceOf(WatchRootError)
+      await expect(w.set('relative/dir', true)).rejects.toBeInstanceOf(WatchRootError)
+      await expect(w.set(file, true)).rejects.toBeInstanceOf(WatchRootError)
+      await expect(w.set(locked, true)).rejects.toBeInstanceOf(WatchRootError)
+      expect(await w.set(base, true)).toEqual({ watching: true }) // nothing half-registered by the failures
+    } finally {
+      chmodSync(locked, 0o755)
+      rmSync(base, { recursive: true, force: true })
+    }
+  })
+  it('isIgnored treats paths outside the root as ignored instead of throwing', async () => {
+    const ig = await loadIgnore(mkTmp('idx-ign-'))
+    expect(isIgnored(ig, '..', true)).toBe(true)
+    expect(isIgnored(ig, '../x', false)).toBe(true)
+    expect(isIgnored(ig, '/abs', false)).toBe(true)
+    expect(isIgnored(ig, 'src/a.ts', false)).toBe(false)
+    expect(isIgnored(ig, 'node_modules', true)).toBe(true)
   })
 })

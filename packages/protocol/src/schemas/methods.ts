@@ -12,8 +12,8 @@ export interface MethodSpec {
 const Empty = z.object({});
 const ById = z.object({ id: Id });
 export const Ok = z.object({ ok: z.literal(true) });
-const Cols = z.number().int().min(1).max(1000);
-const Rows = z.number().int().min(1).max(500);
+const Cols = z.number().int().min(1).max(2000);
+const Rows = z.number().int().min(1).max(1000);
 
 export const TerminalOpenParams = z.object({
   /** Reopening a live id reattaches (replay) instead of spawning: PTYs outlive windows. */

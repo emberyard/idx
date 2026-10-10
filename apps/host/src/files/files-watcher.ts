@@ -1,10 +1,26 @@
-import { relative, sep } from 'node:path'
+import { constants } from 'node:fs'
+import { access, stat } from 'node:fs/promises'
+import { isAbsolute, relative, sep } from 'node:path'
 import { watch, type FSWatcher } from 'chokidar'
 import { FILES, type FilesChangedEvent, type FsChange } from '@idx/protocol'
 import { isIgnored, loadIgnore } from './ignore.js'
 
 interface Slot { watcher: FSWatcher | null; refs: number; pending: FsChange[]; timer: ReturnType<typeof setTimeout> | null; ready: Promise<void> }
 const EVENTS = ['add', 'change', 'unlink', 'addDir', 'unlinkDir'] as const
+
+export class WatchRootError extends Error {}
+
+async function assertWatchableRoot(root: string): Promise<void> {
+  if (!isAbsolute(root)) throw new WatchRootError(`Watch root must be absolute: ${root}`)
+  let st
+  try { st = await stat(root) } catch (err) {
+    throw new WatchRootError(`Cannot watch ${root}: ${err instanceof Error ? err.message : String(err)}`)
+  }
+  if (!st.isDirectory()) throw new WatchRootError(`Cannot watch ${root}: not a directory`)
+  try { await access(root, constants.R_OK | constants.X_OK) } catch (err) {
+    throw new WatchRootError(`Cannot watch ${root}: ${err instanceof Error ? err.message : String(err)}`)
+  }
+}
 
 /**
  * Refcounted chokidar watcher per project root, debounced into files.changed events.
@@ -28,14 +44,23 @@ export class FilesWatcher {
     this.#log = log
   }
 
+  /** Throws (never crashes the host) when the root is relative, missing, unreadable or not a directory. */
   async set(root: string, on: boolean): Promise<{ watching: boolean }> {
     const cur = this.#slots.get(root)
+    if (on && !cur) await assertWatchableRoot(root)
     if (on) {
-      if (cur) { cur.refs++; await cur.ready; return { watching: true } }
+      const again = this.#slots.get(root) // a concurrent call may have registered it during the stat above
+      if (again) { again.refs++; await again.ready; return { watching: true } }
       const slot: Slot = { watcher: null, refs: 1, pending: [], timer: null, ready: Promise.resolve() }
       this.#slots.set(root, slot) // registered before any await so concurrent calls share it
       slot.ready = this.#start(root, slot)
-      await slot.ready
+      try {
+        await slot.ready
+      } catch (err) {
+        this.#slots.delete(root)
+        await slot.watcher?.close()
+        throw err
+      }
     } else if (cur) {
       cur.refs--
       if (cur.refs <= 0) {

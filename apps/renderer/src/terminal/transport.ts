@@ -4,7 +4,8 @@ import type { TerminalOpenParamsInput, TerminalOpenResult } from '@idx/protocol/
 /** Everything the host tells one terminal's views, in arrival order. */
 export type TerminalStreamEvent =
   | { type: 'data'; offset: number; data: string }
-  | { type: 'exit'; exitCode: number | null; signal?: number | undefined }
+  /** `closed`: some window called terminal.close; every view drops the terminal. */
+  | { type: 'exit'; exitCode: number | null; signal?: number | undefined; closed?: boolean | undefined }
   /** The PTY's size changed (any window may have caused it): the new host-known size. */
   | { type: 'resized'; cols: number; rows: number }
 
@@ -23,7 +24,7 @@ export function createRpcTransport(client: HostClient): TerminalTransport {
   const subs = new Map<string, Set<(e: TerminalStreamEvent) => void>>()
   const fan = (terminalId: string, e: TerminalStreamEvent): void => { for (const cb of subs.get(terminalId) ?? []) cb(e) }
   client.on('terminal.data', (p) => fan(p.terminalId, { type: 'data', offset: p.offset, data: p.data }))
-  client.on('terminal.exit', (p) => fan(p.terminalId, { type: 'exit', exitCode: p.exitCode, signal: p.signal }))
+  client.on('terminal.exit', (p) => fan(p.terminalId, { type: 'exit', exitCode: p.exitCode, signal: p.signal, closed: p.closed }))
   client.on('terminal.resized', (p) => fan(p.terminalId, { type: 'resized', cols: p.cols, rows: p.rows }))
   const fire = (call: Promise<unknown>): void => { void call.catch(() => {}) }
   return {

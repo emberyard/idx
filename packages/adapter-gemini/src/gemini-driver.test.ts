@@ -1,11 +1,16 @@
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { describe, expect, it, vi } from 'vitest'
+import { afterAll, describe, expect, it, vi } from 'vitest'
 import type { PtyExit, TerminalHandle } from '@idx/salvage-pty'
 import type { DriverMessage, SessionDriver, StatusEvent } from '@idx/protocol/driver'
 import { GEMINI } from '@idx/protocol'
 import { GeminiDriver, type GeminiTerminalRequest, type TerminalOpener } from './gemini-driver.js'
+
+/** Every temp dir this file creates is removed after the file's tests (no /tmp leftovers). */
+const tmpDirs: string[] = []
+const mkTmp = (prefix: string): string => { const d = mkdtempSync(join(tmpdir(), prefix)); tmpDirs.push(d); return d }
+afterAll(() => { for (const d of tmpDirs.splice(0)) { try { chmodSync(d, 0o755) } catch { /* gone */ } rmSync(d, { recursive: true, force: true }) } })
 
 const U = '81ac8133-50a6-46ee-8cb7-9ee120db94ad'
 const U2 = 'f9e8d7c6-b5a4-3210-fedc-ba9876543210'
@@ -82,8 +87,8 @@ describe('GeminiDriver (shared SessionDriver contract)', () => {
   })
 
   it('subscription (agy): captures the conversation id for this cwd', async () => {
-    const home = mkdtempSync(join(tmpdir(), 'idx-agy-home-'))
-    const cwd = mkdtempSync(join(tmpdir(), 'idx-agy-cwd-'))
+    const home = mkTmp('idx-agy-home-')
+    const cwd = mkTmp('idx-agy-cwd-')
     const file = join(home, GEMINI.agyLastConversations)
     mkdirSync(dirname(file), { recursive: true })
     const t = new FakeTerminals()

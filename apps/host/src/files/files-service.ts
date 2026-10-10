@@ -56,7 +56,9 @@ export class FilesService {
       }
     }
     const dir = p.dir.replace(/\/+$/, '')
-    resolveInside(p.root, dir)
+    const realRoot = await realpath(p.root)
+    const realDir = await realpath(resolveInside(p.root, dir))
+    if (realDir !== realRoot && !realDir.startsWith(realRoot + sep)) throw new PathOutsideRootError(p.dir) // symlinked dir
     await walk(dir, p.depth)
     return { root: p.root, dir, entries, truncated }
   }

@@ -142,6 +142,8 @@ export class TerminalService {
     this.#pending.delete(id)
     this.#dispose(e)
     e.pty.kill()
+    // Other windows attached to this terminal must drop it; the PTY's own late exit is ignored (#onExit guard).
+    this.#deps.emit('terminal.exit', { terminalId: id, exitCode: null, closed: true })
   }
 
   closeAll(): void { for (const id of [...this.#terms.keys()]) this.close(id) }
