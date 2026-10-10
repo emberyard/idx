@@ -1,11 +1,14 @@
 import { FolderPlus, MessageSquarePlus, Rocket } from 'lucide-react';
+import { JumpToLatest, useFollowLatest } from '../chat/JumpToLatest';
 import { SessionHeader } from '../chat/SessionHeader';
 import { Transcript } from '../chat/Transcript';
 import { Composer } from '../composer/Composer';
 import { cn } from '../lib/cn';
 import { useActions, useIdx } from '../store/context';
 import { selectActiveSessionId } from '../store/selectors';
+import { EMPTY_MESSAGES, EMPTY_PERMISSIONS } from '../store/store';
 import { Button, EmptyState } from '../ui';
+import { useRef } from 'react';
 import { ErrorBoundary } from './ErrorBoundary';
 import { NewChatHero } from './NewChatHero';
 import { useEmptyChat } from './useEmptyChat';
@@ -16,6 +19,11 @@ export function ChatView() {
   const sessionId = useIdx(selectActiveSessionId);
   const empty = useEmptyChat(sessionId);
   const actions = useActions();
+  const scroller = useRef<HTMLDivElement>(null);
+  const messages = useIdx((s) => (sessionId ? s.messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
+  const pending = useIdx((s) => (sessionId ? s.permissions[sessionId] ?? EMPTY_PERMISSIONS : EMPTY_PERMISSIONS));
+  const working = useIdx((s) => (sessionId ? s.sessions[sessionId]?.status === 'working' : false));
+  const follow = useFollowLatest(scroller, [messages, pending, empty], sessionId, working);
   if (!projectId) {
     return (
       <EmptyState icon={Rocket} title="No projects yet" description="Start a chat in a throwaway sandbox, or add a folder you already work in."
@@ -30,8 +38,9 @@ export function ChatView() {
   return (
     <div data-placement={empty ? 'center' : 'dock'} className="flex min-h-0 flex-1 flex-col">
       {empty ? null : <SessionHeader />}
-      <div className={cn('min-h-0 flex-1 basis-0 overflow-y-auto', empty && 'flex flex-col justify-end')}>
+      <div ref={scroller} data-transcript-scroller className={cn('min-h-0 flex-1 basis-0 overflow-y-auto', empty && 'flex flex-col justify-end')}>
         {empty ? <NewChatHero project={project} /> : <ErrorBoundary label="The transcript"><Transcript sessionId={sessionId} /></ErrorBoundary>}
+        {!empty && follow.showJump ? <JumpToLatest onJump={follow.jump} /> : null}
       </div>
       <Composer />
       <div data-testid="chat-below" aria-hidden className={cn('transition-dock basis-0', empty ? 'grow' : 'grow-0')} />

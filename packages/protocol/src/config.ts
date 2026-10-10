@@ -183,6 +183,8 @@ export const RENDERER = {
   toastDurationMs: 5000,
   tooltipDelayMs: 500,
   clockTickMs: 1000,
+  /** The transcript follows new output while scrolled within this distance (px) of the bottom; further up shows "Jump to latest". */
+  followLatestPx: 48,
   historyLimit: 200,
   filePickerLimit: 50,
   paletteLimit: 40,
