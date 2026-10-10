@@ -1,12 +1,16 @@
 import { RENDERER } from '#config';
 import { ArrowUp, Paperclip, Square } from 'lucide-react';
 import { type FormEvent, type KeyboardEvent, useMemo, useRef, useState } from 'react';
-import type { AttachmentRef } from '../host/rpc';
 import { cn } from '../lib/cn';
 import type { SendMode } from '../store/actions';
 import { useActions, useIdx } from '../store/context';
 import { EMPTY_MESSAGES, EMPTY_QUEUE } from '../store/store';
 import { IconButton, Tooltip } from '../ui';
+import { preload } from '../host/preload';
+import { useShortcuts } from '../keys/shortcuts';
+import { toast } from '../ui';
+import { attachmentFromPath, useAttachments } from './attachments';
+import { AttachmentStrip } from './AttachmentStrip';
 import { HISTORY_IDLE, type HistoryState, historyStep, keyIntent, promptHistory } from './logic';
 
 export function Composer() {
@@ -22,9 +26,19 @@ export function Composer() {
   const box = useRef<HTMLTextAreaElement>(null);
   const working = status === 'working';
 
-  // Task 21 replaces these two lines with useAttachments().
-  const attachmentRefs: AttachmentRef[] = [];
-  const clearAttachments = () => {};
+  const att = useAttachments();
+  const attachmentRefs = att.refs;
+  const clearAttachments = att.clear;
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [dragging, setDragging] = useState(false);
+  useShortcuts({
+    'composer.pasteScreenshot': () => {
+      void preload().pasteLastScreenshot().then((path) => {
+        if (path) att.add([attachmentFromPath(path)]);
+        else toast({ title: 'No recent screenshot found', tone: 'warning' });
+      });
+    },
+  });
   // Task 22 replaces this with the menu state.
   const menuOpen = false;
 
@@ -62,7 +76,14 @@ export function Composer() {
 
   return (
     <div className="mx-auto w-full max-w-chat px-gutter pb-4">
-      <form aria-label="Composer" onSubmit={onSubmit} className="composer-surface relative flex flex-col rounded-3xl">
+      <form
+        aria-label="Composer"
+        onSubmit={onSubmit}
+        onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDragging(true); } }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={(e) => { e.preventDefault(); setDragging(false); void att.addFiles(Array.from(e.dataTransfer.files)); }}
+        className={cn('composer-surface relative flex flex-col rounded-3xl', dragging && 'ring-2 ring-ring/40')}
+      >
         {queued.length > 0 ? (
           <ul aria-label="Queued messages" className="flex flex-wrap gap-1 px-3 pt-3">
             {queued.map((q) => (
@@ -72,8 +93,13 @@ export function Composer() {
             ))}
           </ul>
         ) : null}
+        <AttachmentStrip items={att.items} onRemove={att.remove} />
         <textarea
           ref={box}
+          onPaste={(e) => {
+            const files = Array.from(e.clipboardData?.files ?? []);
+            if (files.length > 0) { e.preventDefault(); void att.addFiles(files); }
+          }}
           aria-label="Message"
           rows={1}
           value={text}
@@ -88,8 +114,9 @@ export function Composer() {
           <div className="flex-1" />
           {working ? <span className="text-2xs text-muted-foreground">↵ to queue · ⌘↵ to redirect</span> : null}
           <Tooltip label="Attach files">
-            <IconButton label="Attach files" size="sm" variant="ghost-muted" disabled={pending}><Paperclip /></IconButton>
+            <IconButton label="Attach files" size="sm" variant="ghost-muted" disabled={pending} onClick={() => fileInput.current?.click()}><Paperclip /></IconButton>
           </Tooltip>
+          <input ref={fileInput} type="file" multiple hidden onChange={(e) => { void att.addFiles(Array.from(e.target.files ?? [])); e.target.value = ''; }} />
           {working && !text.trim() ? (
             <IconButton label="Stop" shape="round" size="sm" variant="destructive" onClick={() => void actions.interrupt()}><Square /></IconButton>
           ) : (

@@ -1,0 +1,46 @@
+import { useCallback, useMemo, useState } from 'react';
+import type { IdxPreload } from '../host/preload';
+import { preload } from '../host/preload';
+import type { AttachmentRef } from '../host/rpc';
+import { basename, fileUrl } from '../lib/fileUrl';
+import { uid } from '../lib/uid';
+import { toast } from '../ui/Toast';
+
+export interface Attachment { id: string; path: string; name: string; kind: 'image' | 'file'; previewUrl: string | null }
+
+export const kindFor = (name: string, mime: string): 'image' | 'file' =>
+  mime.startsWith('image/') || /\.(png|jpe?g|gif|webp|heic)$/i.test(name) ? 'image' : 'file';
+
+export function attachmentFromPath(path: string): Attachment {
+  const kind = kindFor(path, '');
+  return { id: uid('att'), path, name: basename(path), kind, previewUrl: kind === 'image' ? fileUrl(path) : null };
+}
+
+export async function attachmentsFromFiles(files: readonly File[], api: Pick<IdxPreload, 'pathForFile' | 'saveClipboardImage'>): Promise<Attachment[]> {
+  const out: Attachment[] = [];
+  for (const file of files) {
+    let path = api.pathForFile(file);
+    if (!path) {
+      if (!file.type.startsWith('image/')) continue;
+      path = await api.saveClipboardImage(await file.arrayBuffer(), file.type);
+    }
+    out.push(attachmentFromPath(path));
+  }
+  return out;
+}
+
+export function useAttachments() {
+  const [items, setItems] = useState<Attachment[]>([]);
+  const add = useCallback((list: Attachment[]) => setItems((cur) => [...cur, ...list.filter((a) => !cur.some((c) => c.path === a.path))]), []);
+  const addFiles = useCallback(async (files: readonly File[]) => {
+    try {
+      add(await attachmentsFromFiles(files, preload()));
+    } catch (e) {
+      toast({ title: "Couldn't attach that", description: e instanceof Error ? e.message : String(e), tone: 'error' });
+    }
+  }, [add]);
+  const remove = useCallback((id: string) => setItems((cur) => cur.filter((a) => a.id !== id)), []);
+  const clear = useCallback(() => setItems([]), []);
+  const refs = useMemo<AttachmentRef[]>(() => items.map((a) => ({ path: a.path, kind: a.kind })), [items]);
+  return { items, add, addFiles, remove, clear, refs };
+}
