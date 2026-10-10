@@ -27,3 +27,8 @@ Plan: `2026-10-11-A-protocol-host.md`. Every place the build differs from the pl
 ## Task 7: public surface
 - Root keeps `export * from './driver.js'` and adds the `driver` namespace. `AttentionKind, FileChange, Part, PermissionResolution, SessionStatus` are declared by both the schemas and the contract (structurally identical); an explicit re-export from the schemas resolves the TS2308 star-export ambiguity (root gets the zod value + type).
 - Browser-safety guard now covers `src/driver.ts` and only rejects *runtime* imports of `node:*`/`ws`; `import type` is erased and allowed (the contract imports `EventEmitter` as a type). The guard regex has its own test.
+
+## Task 8: SQLite
+- `messages.checkpoint_id` column (for `Message.checkpointId`).
+- `permissions.resolved_as` CHECK also allows `'cancelled'`; `permissions.meta` JSON column holds the optional contract detail (title, toolUseId, isQuestion, …).
+- `pnpm approve-builds esbuild better-sqlite3`: better-sqlite3 13.0.3 ships prebuilds and was not pending; esbuild (via tsx) was. Both are recorded under `allowBuilds` in `pnpm-workspace.yaml`.
