@@ -42,3 +42,4 @@ Plan: `2026-10-11-D-renderer.md`. Every place the build differs from the plan, a
 - Composer attachments: the plan's paste test expected alt `p.png` but the default mock saves `/tmp/idx/paste-1.png`; corrected to `paste-1.png`.
 - `@` file picker walks A's one-level `files.tree`: the query's directory part selects the level (`@src/co` lists `src/`), directories complete as `@dir/` without a trailing space and keep the picker open (`flattenEntries`, `applyCompletion`).
 - Terminal-only `/` commands (`RENDERER.terminalOnlyCommands`) open a store terminal tab with the claude-handoff launch instead of calling `terminal.open`; test updated accordingly.
+- Rename fallout in plan tests (`hangar` → `idx` broke fuzzy fixtures): fuzzy test uses `workbench`; palette test queries `idx`.

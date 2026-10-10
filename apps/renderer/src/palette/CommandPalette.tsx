@@ -1,0 +1,83 @@
+import { RENDERER } from '#config';
+import { Search } from 'lucide-react';
+import { type KeyboardEvent, useMemo, useRef, useState } from 'react';
+import { useActions, useIdx, useIdxStore } from '../store/context';
+import { isProjectBusy } from '../store/selectors';
+import { useTheme } from '../theme/theme';
+import { Dialog, Kbd, Listbox, moveActive, optionDomId } from '../ui';
+import { type PaletteItem, rankPalette } from './palette';
+
+const LIST_ID = 'palette-list';
+
+export function CommandPalette() {
+  const open = useIdx((s) => s.paletteOpen);
+  const projects = useIdx((s) => s.projects);
+  const sessions = useIdx((s) => s.sessions);
+  const store = useIdxStore();
+  const actions = useActions();
+  const setTheme = useTheme((t) => t.setPreference);
+  const [query, setQuery] = useState('');
+  const [active, setActive] = useState<string | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+
+  const items = useMemo<PaletteItem[]>(() => {
+    const st = store.getState();
+    const projectItems = Object.values(projects).filter((p) => !p.archived).map((p): PaletteItem => ({
+      id: `project:${p.id}`, group: 'Projects', label: p.name, hint: p.path, recency: p.lastOpenedAt,
+      running: isProjectBusy(st, p.id) !== null, run: () => void actions.openProject(p.id),
+    }));
+    const sessionItems = Object.values(sessions).filter((x) => !x.archived).map((x): PaletteItem => ({
+      id: `session:${x.id}`, group: 'Sessions', label: x.title, hint: projects[x.projectId]?.name ?? '', recency: x.lastEventAt,
+      running: x.status === 'working' || x.status === 'needs_you',
+      run: () => { void actions.openProject(x.projectId); actions.selectSession(x.projectId, x.id); },
+    }));
+    const cmd = (id: string, label: string, run: () => void, keys?: string): PaletteItem =>
+      ({ id: `cmd:${id}`, group: 'Commands', label, recency: 0, running: false, run, ...(keys ? { keys } : {}) });
+    const commands = [
+      cmd('new-session', 'New session', () => void actions.newSession(), 'mod+t'),
+      cmd('new-sandbox', 'New sandbox project', () => void actions.createSandbox()),
+      cmd('add-folder', 'Add a folder as project', () => void actions.addFolder()),
+      cmd('next-attention', 'Jump to next waiting session', () => actions.jumpToNextAttention(), 'mod+shift+u'),
+      cmd('files', 'Show files', () => actions.openPanel('files')),
+      cmd('browser', 'Show browser', () => actions.openPanel('browser')),
+      cmd('diff', 'Show diff', () => actions.openPanel('diff')),
+      cmd('terminal', 'New terminal', () => void actions.openTerminal()),
+      cmd('settings', 'Open settings', () => actions.openSettings(), 'mod+,'),
+      cmd('theme-dark', 'Appearance: dark', () => setTheme('dark')),
+      cmd('theme-light', 'Appearance: light', () => setTheme('light')),
+      cmd('theme-system', 'Appearance: match system', () => setTheme('system')),
+    ];
+    return [...projectItems, ...sessionItems, ...commands];
+  }, [projects, sessions, store, actions, setTheme]);
+
+  const results = useMemo(() => rankPalette(items, query, Date.now(), RENDERER.paletteLimit), [items, query]);
+  const activeId = results.some((r) => r.id === active) ? active : results[0]?.id ?? null;
+
+  const close = () => { actions.setPaletteOpen(false); setQuery(''); setActive(null); };
+  const run = (id: string) => { const it = results.find((r) => r.id === id); close(); it?.run(); };
+  const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setActive(moveActive(results, activeId, e.key === 'ArrowDown' ? 1 : -1)); }
+    else if (e.key === 'Enter' && activeId) { e.preventDefault(); run(activeId); }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && close()} title="Command palette" hideTitle placement="top" className="max-w-palette" initialFocusRef={input}>
+      <div className="flex h-control items-center gap-2 border-b border-border px-4">
+        <Search aria-hidden className="size-icon text-muted-foreground" />
+        <input ref={input} aria-label="Search projects, sessions and commands" placeholder="Search projects, sessions and commands"
+          aria-controls={LIST_ID} aria-activedescendant={activeId ? optionDomId(LIST_ID, activeId) : undefined}
+          value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={onKeyDown}
+          className="h-full flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground/70" />
+      </div>
+      <div className="max-h-composer-max overflow-y-auto">
+        <Listbox id={LIST_ID} label="Results" activeId={activeId} onActiveChange={setActive} onSelect={run} emptyText="No matches"
+          options={results.map((r) => ({ id: r.id, label: r.label, group: r.group, ...(r.hint ? { description: r.hint } : {}), ...(r.keys ? { keys: r.keys } : {}) }))} />
+      </div>
+      <footer className="flex h-control items-center gap-3 border-t border-border px-4 text-xs text-muted-foreground">
+        <span className="flex items-center gap-1"><Kbd keys="up" /><Kbd keys="down" /> Move</span>
+        <span className="flex items-center gap-1"><Kbd keys="enter" /> Open</span>
+        <span className="flex items-center gap-1"><Kbd keys="esc" /> Close</span>
+      </footer>
+    </Dialog>
+  );
+}
