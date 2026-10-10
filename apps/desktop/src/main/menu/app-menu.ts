@@ -1,5 +1,5 @@
 import type { MenuItemConstructorOptions } from 'electron';
-import { type ShortcutId, shortcutAccelerator, shortcutInfo } from '@idx/protocol/config';
+import { projectSlotKeys, type ShortcutId, shortcutAccelerator, shortcutInfo } from '@idx/protocol/config';
 import type { MenuCommand, ProjectSlot } from '../../shared/bridge';
 
 export interface AppMenuDeps {
@@ -107,7 +107,7 @@ export function buildAppMenuTemplate(d: AppMenuDeps): MenuItemConstructorOptions
         sc('project.prev'),
         sc('project.next'),
         sep,
-        ...SLOTS.map((n): MenuItemConstructorOptions => ({ label: `Project ${n}`, accelerator: `Cmd+${n}`, click: () => d.send(`select-project-${n}`) })),
+        ...SLOTS.map((n): MenuItemConstructorOptions => ({ label: `Project ${n}`, accelerator: shortcutAccelerator(projectSlotKeys(n)), click: () => d.send(`select-project-${n}`) })),
       ],
     },
     { role: 'windowMenu' },

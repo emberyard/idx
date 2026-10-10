@@ -369,6 +369,16 @@ export function shortcutInfo(id: ShortcutId): ShortcutInfo {
   return SHORTCUTS.find((s) => s.id === id)!;
 }
 
+/** The primary combo for a shortcut (e.g. tooltips, Kbd hints). Every key literal lives in SHORTCUTS. */
+export function keysFor(id: ShortcutId): string {
+  return shortcutInfo(id).keys[0] ?? '';
+}
+
+/** `project.switch` is one row for ⌘1…⌘9 ("mod+1…9"); this is the combo for slot `n` (1-9). */
+export function projectSlotKeys(n: number): string {
+  return keysFor('project.switch').replace('1…9', String(n));
+}
+
 /** Electron accelerator for a `mod+shift+k` combo (`mod` → Cmd, `alt` → Alt as Electron recommends). */
 export function shortcutAccelerator(keys: string): string {
   const MOD: Record<string, string> = { mod: 'Cmd', shift: 'Shift', alt: 'Alt', ctrl: 'Ctrl' };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SHORTCUTS, shortcutAccelerator, shortcutInfo } from '../src/config.js';
+import { keysFor, projectSlotKeys, SHORTCUTS, shortcutAccelerator, shortcutInfo } from '../src/config.js';
 
 describe('SHORTCUTS (IDX-20 single source of truth)', () => {
   it('ids are unique and every row has keys, a label and a scope', () => {
@@ -31,6 +31,11 @@ describe('SHORTCUTS (IDX-20 single source of truth)', () => {
     expect(shortcutInfo('palette').keys).toEqual(['mod+k']);
     expect(shortcutInfo('composer.pasteScreenshot').keys).toEqual(['mod+shift+v']);
     expect(shortcutInfo('attention.next').keys).toEqual(['mod+shift+u']);
+  });
+  it('keysFor / projectSlotKeys read the table', () => {
+    expect(keysFor('palette')).toBe('mod+k');
+    expect(projectSlotKeys(3)).toBe('mod+3');
+    expect(shortcutAccelerator(projectSlotKeys(9))).toBe('Cmd+9');
   });
   it('converts combos to Electron accelerators', () => {
     expect(shortcutAccelerator('mod+k')).toBe('Cmd+K');

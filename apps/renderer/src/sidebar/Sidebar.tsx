@@ -1,4 +1,4 @@
-import { RENDERER } from '#config';
+import { keysFor, RENDERER } from '#config';
 import { FolderInput, MessageSquareDashed, Settings, SquarePen } from 'lucide-react';
 import { type ReactNode, useMemo } from 'react';
 import { useNow } from '../lib/useNow';
@@ -39,7 +39,7 @@ export function Sidebar({ rail }: { rail?: ReactNode }) {
             </Tooltip>
           </>
         ) : null}
-        <Tooltip label="New session" keys="mod+t">
+        <Tooltip label="New session" keys={keysFor('session.new')}>
           <IconButton label="New session" size="sm" variant="ghost-muted" disabled={!projectId} onClick={() => void actions.newSession()}>
             <SquarePen />
           </IconButton>
@@ -69,7 +69,7 @@ export function Sidebar({ rail }: { rail?: ReactNode }) {
         )}
       </div>
       <footer className="flex h-control items-center px-2 pb-2">
-        <Tooltip label="Settings" keys="mod+,">
+        <Tooltip label="Settings" keys={keysFor('settings.open')}>
           <IconButton label="Settings" size="sm" variant="ghost-muted" onClick={() => actions.openSettings()}><Settings /></IconButton>
         </Tooltip>
       </footer>
