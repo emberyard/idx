@@ -22,7 +22,7 @@ describe('Composer toolbar on a narrow column (IDX-15)', () => {
     ro = installResizeObserver();
     renderWithIdx(<Composer />, { state });
     expect(screen.getByText(/to queue/)).toBeInTheDocument(); // unmeasured = roomy
-    ro.resizeAll(min - 130); // ≈ a 470 chat column
+    ro.resizeAll(430); // the slab in a 470 chat column
     expect(screen.queryByText(/to queue/)).toBeNull();
     ro.resizeAll(min + 1);
     expect(screen.getByText(/to queue/)).toBeInTheDocument();

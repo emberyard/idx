@@ -147,9 +147,9 @@ export const RENDERER = {
    */
   placement: {
     /** Composer narrower than this hides the "↵ to queue · ⌘↵ to redirect" hint so nothing overlaps the pickers. */
-    composerHintMinWidth: 600,
-    /** Files panel narrower than this shows the preview in place of the tree, with a back control. */
-    filesSplitMinWidth: 640,
+    composerHintMinWidth: 720,
+    /** Files panel narrower than this shows the preview in place of the tree, with a back control. Below the default panel width, so the default panel splits. */
+    filesSplitMinWidth: 520,
   },
 } as const;
 
