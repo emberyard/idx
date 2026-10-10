@@ -88,10 +88,21 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     if (this.#providerSessionId === undefined) this.#adoptProviderSessionId(id);
   }
 
+  /**
+   * Allowed from `new`, `paused` and `dead`, so the host's "Resume failed · Retry" can retry on the same
+   * driver after a failed resume/start. Failures emit `status: 'error'` + `attention: 'error'`.
+   *
+   * NOTE: `getSessionInfo()` returns undefined for a session that exists but was never prompted (no
+   * summary yet). Such a session cannot be resumed here: the host must call `start()` for never-prompted
+   * sessions (e.g. only resume ids that have produced at least one `checkpoint` event).
+   */
   async resume(opts: ResumeOptions): Promise<void> {
-    this.#assertState(['new', 'paused'], 'resume');
+    this.#assertState(['new', 'paused', 'dead'], 'resume');
     const info = await this.#sessions.getSessionInfo(opts.providerSessionId);
-    if (info === undefined) throw new DriverStartError(`Claude session ${opts.providerSessionId} was not found on this Mac`);
+    if (info === undefined) {
+      this.#state = 'dead';
+      throw this.#startFailure(`Claude session ${opts.providerSessionId} was not found on this Mac`);
+    }
     if (opts.fork === true) {
       const id = this.#newId();
       await this.#open(opts, { resume: opts.providerSessionId, fork: true, sessionId: id });
@@ -242,8 +253,9 @@ export class ClaudeDriver implements ClaudeSessionDriver {
       input.close();
       q.close();
       await this.#pump;
-      throw new DriverStartError(`Claude failed to start: ${errorMessage(err)}`);
+      throw this.#startFailure(`Claude failed to start: ${errorMessage(err)}`);
     }
+    this.#setStatus({ status: 'idle' });
   }
 
   async #runPump(live: Live): Promise<void> {
@@ -288,6 +300,11 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     }
     this.#releaseTurnWaiters();
     this.#setStatus(outcome);
+  }
+
+  #startFailure(message: string): DriverStartError {
+    this.#setStatus({ status: 'error', attention: 'error', detail: message });
+    return new DriverStartError(message);
   }
 
   #releaseTurnWaiters(): void {

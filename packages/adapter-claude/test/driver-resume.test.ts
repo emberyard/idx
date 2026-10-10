@@ -41,4 +41,21 @@ describe('ClaudeDriver resume/fork', () => {
     expect(t.last.options).toMatchObject({ permissionMode: 'plan', model: 'fixture-alt' });
     await driver.stop();
   });
+  it('retries on the same driver after a failed resume (dead -> resume allowed), surfacing error status', async () => {
+    const t = new FakeTransport({ ...idleOnly(), initError: 'boom' }, idleOnly());
+    const { driver, seen } = makeDriver(t, { sessions: fakeSessions(known) });
+    await expect(driver.resume({ ...startOpts, providerSessionId: existing })).rejects.toThrow(DriverStartError);
+    expect(driver.status).toBe('error');
+    expect(seen.statuses.at(-1)).toMatchObject({ status: 'error', attention: 'error' });
+    await driver.resume({ ...startOpts, providerSessionId: existing });
+    expect(driver.status).toBe('idle');
+    expect(t.queries).toHaveLength(2);
+    await driver.stop();
+  });
+  it('unknown session marks the driver error/error (rail treats it as needs-you)', async () => {
+    const t = new FakeTransport(idleOnly());
+    const { driver, seen } = makeDriver(t, { sessions: fakeSessions([]) });
+    await expect(driver.resume({ ...startOpts, providerSessionId: existing })).rejects.toThrow(DriverStartError);
+    expect(seen.statuses.at(-1)).toMatchObject({ status: 'error', attention: 'error' });
+  });
 });

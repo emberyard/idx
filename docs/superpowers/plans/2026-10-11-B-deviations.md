@@ -56,3 +56,17 @@ Plan: `2026-10-11-B-adapter-claude.md`. Each entry: what the plan said, what was
 
 - The recovered plan keeps the planner's closing "Summary" (it sits before `### Critical Files`). Its
   item 1 ("couldn't write the plan") and its `src/contract.ts` notes are superseded by this file.
+
+## Coordinator refinements (planner's revised pass)
+
+- **Retry after a failed resume.** `resume()` is allowed from `new`, `paused` and `dead`. A failed
+  start/resume (init error, or unknown session) leaves the driver `dead` and emits
+  `status: 'error', attention: 'error'` (with `detail`), so the rail treats it as needs-you. A later
+  successful resume on the same driver sets `idle`. Tests in `driver-resume.test.ts`.
+- **Never-prompted sessions.** `getSessionInfo()` returns `undefined` for a session that exists but was
+  never prompted (no summary yet), so `resume()` rejects it with `DriverStartError`. The host must call
+  `start()` for never-prompted sessions, and should only resume ids that produced a `checkpoint` event.
+  (Also written as a comment on `ClaudeDriver.resume`.)
+- **Config.** `claudeExecutable`, `terminalOnlyCommands`, `pauseGraceMs` and `clientApp` are read only
+  from `ClaudeDriverConfig`; the adapter bakes in no defaults (`clientApp` omitted = env var not set).
+  The host wires them from `@idx/protocol` config.
