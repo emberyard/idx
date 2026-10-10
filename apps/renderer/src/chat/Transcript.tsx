@@ -6,7 +6,8 @@ import { cn } from '../lib/cn';
 import { useNow } from '../lib/useNow';
 import { useClient, useIdx, useIdxStore } from '../store/context';
 import { loadMessages } from '../store/hydrate';
-import { EMPTY_MESSAGES } from '../store/store';
+import { EMPTY_MESSAGES, EMPTY_PERMISSIONS } from '../store/store';
+import { PermissionCard } from './PermissionCard';
 import { usePrefs } from '../theme/prefs';
 import { AsyncBoundary, EmptyState, SkeletonList } from '../ui';
 import { FilesChangedCard } from './FilesChangedCard';
@@ -22,6 +23,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
   const project = useIdx((s) => (s.activeProjectId ? s.projects[s.activeProjectId] : undefined));
   const messages = useIdx((s) => (sessionId ? s.messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
   const load = useIdx((s) => (sessionId ? s.messagesLoad[sessionId] : undefined));
+  const pending = useIdx((s) => (sessionId ? s.permissions[sessionId] ?? EMPTY_PERMISSIONS : EMPTY_PERMISSIONS));
   const working = useIdx((s) => (sessionId ? s.sessions[sessionId]?.status === 'working' : false));
   const width = usePrefs((p) => p.chatWidth);
   const now = useNow(RENDERER.clockTickMs);
@@ -38,7 +40,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
     <AsyncBoundary
       status={load?.status ?? 'idle'}
       error={load?.error}
-      isEmpty={messages.length === 0}
+      isEmpty={messages.length === 0 && pending.length === 0}
       onRetry={() => void loadMessages(client, store, sessionId)}
       errorTitle="This session didn't load"
       compact={false}
@@ -66,6 +68,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
               return <FilesChangedCard key={item.id} sessionId={sessionId} messageId={item.messageId} files={item.files} />;
           }
         })}
+        {pending.map((p, i) => <PermissionCard key={p.id} permission={p} active={i === 0} />)}
       </div>
     </AsyncBoundary>
   );
