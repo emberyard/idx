@@ -1,0 +1,56 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { RpcErrorCode } from '@idx/protocol/rpc';
+import { makeSessionEnv, type SessionEnv } from './session-env.js';
+
+let env: SessionEnv;
+afterEach(async () => { await env.sessions.stopAll(); env.cleanup(); });
+
+describe('SessionService core', () => {
+  it('creates a session, starts its driver in the project cwd with the profile env', async () => {
+    env = makeSessionEnv();
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude', model: 'default' });
+    expect(s).toMatchObject({ projectId: env.projectId, profileId: 'personal', kind: 'claude', title: 'New session', status: 'idle', permissionMode: 'ask', model: 'default', providerSessionId: `fake-${s.id}` });
+    expect(env.lastDriver().sessionId).toBe(s.id);
+    expect(env.lastDriver().started).toEqual({ cwd: env.root, mode: 'ask', model: 'default', profileEnv: {} });
+    expect(env.sessions.isLive(s.id)).toBe(true);
+    expect(env.eventsOf('session.event').every((e) => e.sessionId === s.id && e.event.type === 'session')).toBe(true);
+  });
+
+  it('omits the model when none was chosen (the SDK default applies)', async () => {
+    env = makeSessionEnv();
+    await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    expect(env.lastDriver().started).toEqual({ cwd: env.root, mode: 'ask', profileEnv: {} });
+  });
+
+  it('refuses kinds without a registered driver and inserts nothing', async () => {
+    env = makeSessionEnv();
+    await expect(env.sessions.create({ projectId: env.projectId, kind: 'gemini' })).rejects.toMatchObject({ code: RpcErrorCode.InvalidParams });
+    expect(env.sessions.list()).toEqual([]);
+  });
+
+  it('marks the session errored when the driver fails to start', async () => {
+    env = makeSessionEnv({ configure: (d) => { d.failStart = new Error('cli missing'); } });
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    expect(s).toMatchObject({ status: 'error', lastError: 'Start failed: cli missing' });
+    expect(env.sessions.isLive(s.id)).toBe(false);
+    expect(env.attention.list()).toEqual([expect.objectContaining({ sessionId: s.id, kind: 'error' })]);
+  });
+
+  it('renames, archives (stopping the driver) and lists', async () => {
+    env = makeSessionEnv();
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    expect(env.sessions.rename(s.id, '  Fix login  ').title).toBe('Fix login');
+    const archived = await env.sessions.archive(s.id);
+    expect(archived).toMatchObject({ archived: true, status: 'idle' });
+    expect(env.lastDriver().calls.at(-1)?.method).toBe('stop');
+    expect(env.sessions.list()).toEqual([]);
+    expect(env.sessions.list({ includeArchived: true })).toHaveLength(1);
+  });
+
+  it('returns history and pending permissions; 404s unknown sessions', async () => {
+    env = makeSessionEnv();
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    expect(env.sessions.messages(s.id)).toEqual({ messages: [], pendingPermissions: [] });
+    expect(() => env.sessions.get('nope')).toThrow(expect.objectContaining({ code: RpcErrorCode.NotFound }));
+  });
+});
