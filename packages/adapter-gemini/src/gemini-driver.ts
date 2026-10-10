@@ -9,7 +9,7 @@ import type {
   SessionDriver, SessionStatus, StartOptions,
 } from '@idx/protocol/driver'
 import type { TerminalHandle } from '@idx/salvage-pty'
-import { backendById, decodeProviderId, encodeProviderId, type GeminiBackend, type GeminiBackendId } from './backends.js'
+import { backendById, decodeProviderId, encodeProviderId, modeFallbackDetail, type GeminiBackend, type GeminiBackendId } from './backends.js'
 import { GeminiBackendUnavailableError, loginShellWhich, resolveGeminiBackend, type Which } from './resolve-backend.js'
 import { readLastConversations, watchAgyConversation } from './agy-session.js'
 import { GeminiStatusTracker } from './status.js'
@@ -170,6 +170,10 @@ export class GeminiDriver implements GeminiSessionDriver {
       this.#capture = w
       void w.result.then((id) => { if (id !== null) this.#setProvider('agy', id) })
     }
+
+    // The CLI may lack the chosen mode: say which safer mode it runs in instead (status detail).
+    const fallback = modeFallbackDetail(backend.id, this.#mode)
+    if (fallback !== undefined) this.events.emit('status', { status: this.#status, detail: fallback })
 
     h.onData((d) => this.#apply(tracker.onOutput(d, now())))
     h.onInput((d) => this.#apply(tracker.onInput(d)))

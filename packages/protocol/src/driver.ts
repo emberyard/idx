@@ -4,11 +4,16 @@
  * 0.3.296 types; see docs/superpowers/plans/2026-10-11-B-adapter-claude.md for the rationale.
  */
 import type { EventEmitter } from 'node:events';
+import type { PermissionModeId } from './config.js';
 
 export type SessionStatus = 'idle' | 'working' | 'needs_you' | 'done' | 'error';
 export type AttentionKind = 'permission' | 'question' | 'done' | 'error';
-/** IDX's three modes → SDK 'default' | 'plan' | 'auto'. */
-export type IdxPermissionMode = 'ask' | 'plan' | 'auto';
+/**
+ * IDX permission modes, one per SDK 0.3.296 `PermissionMode`:
+ * ask→default, accept-edits→acceptEdits, plan→plan, auto→auto, dont-ask→dontAsk, bypass→bypassPermissions.
+ * Order and labels live in config (`PERMISSION_MODES`).
+ */
+export type IdxPermissionMode = PermissionModeId;
 
 export interface FileChange { path: string; add: number; del: number }
 

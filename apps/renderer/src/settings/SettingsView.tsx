@@ -1,6 +1,7 @@
-import { PRODUCT_NAME, SANDBOX_CLEANUP_MAX_DAYS } from '#config';
+import { PERMISSION_MODES, PRODUCT_NAME, SANDBOX_CLEANUP_MAX_DAYS, permissionModeInfo } from '#config';
+import { BypassConfirm } from '../composer/BypassConfirm';
 import { SHORTCUTS } from '../keys/shortcuts';
-import { Monitor, Moon, Sun, UserRound } from 'lucide-react';
+import { ChevronDown, Monitor, Moon, Sun, UserRound } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 import { preload, type UpdateStatus } from '../host/preload';
 import { cn } from '../lib/cn';
@@ -8,7 +9,7 @@ import { useAsync } from '../lib/useAsync';
 import { useClient, useIdx } from '../store/context';
 import { usePrefs } from '../theme/prefs';
 import { type ThemePreference, useTheme } from '../theme/theme';
-import { AsyncBoundary, Badge, Button, EmptyState, Input, Kbd, SkeletonList, Tabs, toast } from '../ui';
+import { AsyncBoundary, Badge, Button, DropdownMenu, EmptyState, Input, Kbd, SkeletonList, Tabs, toast } from '../ui';
 
 function Row({ label, description, children }: { label: string; description?: string | undefined; children: ReactNode }) {
   return (
@@ -58,14 +59,33 @@ function SandboxCleanup() {
   );
 }
 
+/** Every SDK mode; projects remember their own last mode, this is the fallback. Bypass confirms first. */
+function DefaultMode() {
+  const prefs = usePrefs();
+  const [confirming, setConfirming] = useState(false);
+  const current = permissionModeInfo(prefs.defaultMode);
+  return (
+    <Row label="Default permission mode" description="Used for new sessions in projects without a mode of their own.">
+      <DropdownMenu label="Default permission mode" align="end"
+        entries={PERMISSION_MODES.map((m) => ({
+          kind: 'item', id: m.id, label: m.label, description: m.description, checked: m.id === prefs.defaultMode, destructive: m.dangerous,
+          onSelect: () => { if (m.dangerous && m.id !== prefs.defaultMode) setConfirming(true); else prefs.update({ defaultMode: m.id }); },
+        }))}
+        trigger={(p) => (
+          <Button {...p} variant="outline" size="sm" aria-label={`Default permission mode: ${current.label}`}
+            className={cn(current.dangerous && '!text-error-foreground')}>{current.label}<ChevronDown /></Button>
+        )} />
+      <BypassConfirm open={confirming} scope="by default" onCancel={() => setConfirming(false)}
+        onConfirm={() => { setConfirming(false); prefs.update({ defaultMode: 'bypass' }); }} />
+    </Row>
+  );
+}
+
 function General() {
   const prefs = usePrefs();
   return (
     <Card>
-      <Row label="Default permission mode" description="Used for new sessions.">
-        <Tabs label="Default permission mode" value={prefs.defaultMode} onValueChange={(v) => prefs.update({ defaultMode: v })}
-          items={[{ value: 'ask', label: 'Ask first' }, { value: 'plan', label: 'Plan only' }, { value: 'auto', label: 'Auto-approve' }]} />
-      </Row>
+      <DefaultMode />
       <Row label="Chat width" description="How wide the transcript can grow.">
         <Tabs label="Chat width" value={prefs.chatWidth} onValueChange={(v) => prefs.update({ chatWidth: v })}
           items={[{ value: 'normal', label: 'Normal' }, { value: 'wide', label: 'Wide' }, { value: 'full', label: 'Full' }]} />

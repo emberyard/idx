@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { agyBackend, backendById, decodeProviderId, encodeProviderId, geminiCliBackend } from './backends.js'
+import type { IdxPermissionMode } from '@idx/protocol/driver'
+import { agyBackend, backendById, decodeProviderId, encodeProviderId, geminiCliBackend, modeFallbackDetail } from './backends.js'
 import { stripAnsi } from './strip-ansi.js'
 
 const U = '81ac8133-50a6-46ee-8cb7-9ee120db94ad'
@@ -17,6 +18,16 @@ describe('gemini CLI backend (verified against gemini 0.62.0 --help)', () => {
     expect(geminiCliBackend.launch({ newId: () => U, mode: 'auto' }).args).toEqual(['--session-id', U, '--approval-mode', 'auto_edit'])
     expect(geminiCliBackend.launch({ newId: () => U, mode: 'ask' }).args).toEqual(['--session-id', U])
   })
+  it('maps every IDX mode; unsupported ones fall back to a safer mode with a detail', () => {
+    const args = (mode: IdxPermissionMode) => geminiCliBackend.launch({ newId: () => U, mode }).args.slice(2)
+    expect(args('accept-edits')).toEqual(['--approval-mode', 'auto_edit'])
+    expect(args('bypass')).toEqual(['--approval-mode', 'yolo'])
+    expect(args('dont-ask')).toEqual([])
+    expect(modeFallbackDetail('gemini', 'dont-ask')).toMatch(/no deny-unless-allowed mode; using default/)
+    expect(modeFallbackDetail('gemini', 'auto')).toMatch(/no classifier mode; using auto_edit/)
+    for (const m of ['ask', 'accept-edits', 'plan', 'bypass'] as const) expect(modeFallbackDetail('gemini', m)).toBeUndefined()
+    expect(modeFallbackDetail('gemini', undefined)).toBeUndefined()
+  })
 })
 
 describe('agy backend (antigravity.google/docs/cli/commands/resume, agy 1.3.3 --help)', () => {
@@ -30,6 +41,11 @@ describe('agy backend (antigravity.google/docs/cli/commands/resume, agy 1.3.3 --
   it('maps IDX mode to --mode', () => {
     expect(agyBackend.launch({ newId: () => U, mode: 'plan' }).args).toEqual(['--mode', 'plan'])
     expect(agyBackend.launch({ newId: () => U, mode: 'auto' }).args).toEqual(['--mode', 'accept-edits'])
+    expect(agyBackend.launch({ newId: () => U, mode: 'accept-edits' }).args).toEqual(['--mode', 'accept-edits'])
+    expect(agyBackend.launch({ newId: () => U, mode: 'bypass' }).args).toEqual(['--dangerously-skip-permissions'])
+    expect(agyBackend.launch({ newId: () => U, mode: 'dont-ask' }).args).toEqual([])
+    expect(modeFallbackDetail('agy', 'dont-ask')).toMatch(/agy has no deny-unless-allowed mode/)
+    expect(modeFallbackDetail('agy', 'bypass')).toBeUndefined()
   })
   it('rejects non-UUID resume ids', () => {
     expect(() => agyBackend.launch({ resumeId: '1; rm', newId: () => 'x' })).toThrow()

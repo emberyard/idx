@@ -16,3 +16,4 @@ export * from './Tooltip';
 export * from './DropdownMenu';
 export * from './Listbox';
 export * from './Tabs';
+export * from './ResizeHandle';

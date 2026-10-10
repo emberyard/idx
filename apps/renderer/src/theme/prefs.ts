@@ -1,4 +1,4 @@
-import { RENDERER } from '#config';
+import { DEFAULT_PERMISSION_MODE, PERMISSION_MODE_IDS, RENDERER } from '#config';
 import { create } from 'zustand';
 import type { PermissionMode } from '../host/rpc';
 
@@ -9,12 +9,41 @@ export interface Prefs {
   chatWidth: ChatWidth;
   /** Last profile used for a new session, per project id. */
   profileByProject: Record<string, string>;
+  /** Last permission mode chosen, per project id. */
+  modeByProject: Record<string, PermissionMode>;
+  /** Projects where the user already confirmed Bypass once (confirm once per project). */
+  bypassConfirmed: Record<string, true>;
 }
-export const DEFAULT_PREFS: Prefs = { defaultMode: 'ask', defaultProfileId: null, chatWidth: 'normal', profileByProject: {} };
+export const DEFAULT_PREFS: Prefs = {
+  defaultMode: DEFAULT_PERMISSION_MODE, defaultProfileId: null, chatWidth: 'normal', profileByProject: {}, modeByProject: {}, bypassConfirmed: {},
+};
+
+const MODES: ReadonlySet<string> = new Set(PERMISSION_MODE_IDS);
+const isMode = (v: unknown): v is PermissionMode => typeof v === 'string' && MODES.has(v);
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/**
+ * Stored prefs are untrusted (older builds, hand edits): unknown permission modes drop back to the default
+ * instead of reaching the host. Existing values ('ask' | 'plan' | 'auto') keep their meaning.
+ */
+export function sanitizePrefs(raw: unknown): Prefs {
+  const r = isRecord(raw) ? raw : {};
+  const modes = isRecord(r.modeByProject) ? Object.entries(r.modeByProject).filter((e): e is [string, PermissionMode] => isMode(e[1])) : [];
+  const bc = isRecord(r.bypassConfirmed) ? r.bypassConfirmed : {};
+  const confirmed = Object.keys(bc).filter((k) => bc[k] === true);
+  return {
+    ...DEFAULT_PREFS,
+    ...(r as Partial<Prefs>),
+    defaultMode: isMode(r.defaultMode) ? r.defaultMode : DEFAULT_PREFS.defaultMode,
+    profileByProject: isRecord(r.profileByProject) ? (r.profileByProject as Record<string, string>) : {},
+    modeByProject: Object.fromEntries(modes),
+    bypassConfirmed: Object.fromEntries(confirmed.map((k) => [k, true as const])),
+  };
+}
 
 function load(): Prefs {
   try {
-    return { ...DEFAULT_PREFS, ...(JSON.parse(localStorage.getItem(RENDERER.storage.prefs) ?? '{}') as Partial<Prefs>) };
+    return sanitizePrefs(JSON.parse(localStorage.getItem(RENDERER.storage.prefs) ?? '{}'));
   } catch {
     return DEFAULT_PREFS;
   }
@@ -23,8 +52,8 @@ function load(): Prefs {
 export const usePrefs = create<Prefs & { update(p: Partial<Prefs>): void }>((set, get) => ({
   ...load(),
   update(p) {
-    const { defaultMode, defaultProfileId, chatWidth, profileByProject } = { ...get(), ...p };
-    const next: Prefs = { defaultMode, defaultProfileId, chatWidth, profileByProject };
+    const { defaultMode, defaultProfileId, chatWidth, profileByProject, modeByProject, bypassConfirmed } = { ...get(), ...p };
+    const next: Prefs = { defaultMode, defaultProfileId, chatWidth, profileByProject, modeByProject, bypassConfirmed };
     localStorage.setItem(RENDERER.storage.prefs, JSON.stringify(next));
     set(next);
   },

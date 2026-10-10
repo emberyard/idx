@@ -4,9 +4,11 @@ import { preload } from '../host/preload';
 import { uid } from '../lib/uid';
 import { toast } from '../ui/Toast';
 import { loadMessages, loadSessions } from './hydrate';
+import { modeForProject, rememberMode } from './modes';
 import { profileForProject, rememberProfile } from './profiles';
 import { modelForProject, rememberModel } from '../composer/modelPrefs';
 import { nextAttention, selectActiveSessionId } from './selectors';
+import type { ResizablePart } from '../shell/layout';
 import type { DiffTarget, IdxStore, SettingsSection, TerminalTab } from './store';
 
 export type SendMode = 'send' | 'queue' | 'redirect';
@@ -29,6 +31,9 @@ export interface Actions {
   togglePanel(): void;
   closePanel(): void;
   toggleSidebar(): void;
+  /** Live size while dragging (`resizing` true) or a one-off change (keyboard nudge, reset). */
+  resize(part: ResizablePart, px: number): void;
+  setResizing(resizing: boolean): void;
   openDiff(target: DiffTarget): void;
   openSettings(section?: SettingsSection): void;
   closeSettings(): void;
@@ -57,7 +62,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     set((s) => ({
       activeProjectId: projectId,
       view: 'chat',
-      draft: { ...s.draft, profileId: profileForProject(s.profiles, projectId) ?? s.draft.profileId, model: modelForProject(projectId) },
+      draft: { ...s.draft, profileId: profileForProject(s.profiles, projectId) ?? s.draft.profileId, model: modelForProject(projectId), mode: modeForProject(projectId) },
       windowProjectIds: s.windowProjectIds.includes(projectId) ? s.windowProjectIds : [...s.windowProjectIds, projectId],
     }));
     await client.call('project.open', { projectId }).catch(fail("Couldn't open project"));
@@ -77,6 +82,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       });
       set((st) => ({ sessions: { ...st.sessions, [session.id]: session }, messagesLoad: { ...st.messagesLoad, [session.id]: { status: 'ready', error: null } } }));
       rememberProfile(session.projectId, session.profileId);
+      if (session.permissionMode) rememberMode(session.projectId, session.permissionMode);
       selectSession(session.projectId, session.id);
       return session;
     } catch (e) {
@@ -100,6 +106,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         messagesLoad: { ...st.messagesLoad, [session.id]: { status: 'ready', error: null } },
       }));
       rememberProfile(project.id, session.profileId);
+      if (session.permissionMode) rememberMode(project.id, session.permissionMode);
       await openProject(project.id);
       selectSession(project.id, session.id);
       set((st) => ({ composerFocus: st.composerFocus + 1 }));
@@ -135,11 +142,12 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   const windowState = (s: ReturnType<typeof get>) => ({
     projectIds: s.windowProjectIds,
     activeProjectId: s.activeProjectId,
-    layout: { sidebarOpen: s.sidebarOpen, rightPanel: s.rightPanel },
+    layout: { sidebarOpen: s.sidebarOpen, rightPanel: s.rightPanel, sizes: s.sizes },
   });
   let lastWindow = JSON.stringify(windowState(get()));
   const unsubLayout = store.subscribe((s) => {
     if (s.boot.status !== 'ready') return; // hydrate sets these from the host; don't echo partial state
+    if (s.resizing) return; // a drag writes once, on release
     const state = windowState(s);
     const key = JSON.stringify(state);
     if (key === lastWindow) return;
@@ -197,6 +205,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     },
     async setMode(mode) {
       set((s) => ({ draft: { ...s.draft, mode } }));
+      const projectId = get().activeProjectId;
+      if (projectId) rememberMode(projectId, mode);
       await withSession((sessionId) => client.call('session.setMode', { sessionId, mode }).catch(fail("Couldn't switch mode")))();
     },
     setDraftProfile: (profileId) => {
@@ -208,6 +218,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     togglePanel: () => set((s) => ({ rightPanel: { ...s.rightPanel, open: !s.rightPanel.open } })),
     closePanel: () => set((s) => ({ rightPanel: { ...s.rightPanel, open: false } })),
     toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
+    resize: (part, px) => set((s) => (s.sizes[part] === px ? {} : { sizes: { ...s.sizes, [part]: px } })),
+    setResizing: (resizing) => set({ resizing }),
     openDiff: (target) => set({ diffTarget: target, rightPanel: { open: true, tab: 'diff' } }),
     openSettings: (section) => set((s) => ({ view: 'settings', settingsSection: section ?? s.settingsSection })),
     closeSettings: () => set({ view: 'chat' }),

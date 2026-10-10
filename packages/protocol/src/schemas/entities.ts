@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { SANDBOX_CLEANUP_MAX_DAYS } from '../config.js';
+import { PERMISSION_MODE_IDS, SANDBOX_CLEANUP_MAX_DAYS } from '../config.js';
 
 export const Id = z.string().min(1);
 /** Epoch milliseconds. */
@@ -35,7 +35,7 @@ export const SessionKind = z.enum(['claude', 'gemini', 'shell']);
 export type SessionKind = z.infer<typeof SessionKind>;
 export const SessionStatus = z.enum(['idle', 'working', 'needs_you', 'done', 'error']);
 export type SessionStatus = z.infer<typeof SessionStatus>;
-export const PermissionMode = z.enum(['ask', 'plan', 'auto']);
+export const PermissionMode = z.enum(PERMISSION_MODE_IDS);
 export type PermissionMode = z.infer<typeof PermissionMode>;
 export const Session = z.object({
   id: Id,
@@ -136,9 +136,12 @@ export type RightPanel = z.infer<typeof RightPanel>;
 /** Loose: the renderer may add keys without a protocol change. */
 export const PanelLayout = z.looseObject({
   sidebarCollapsed: z.boolean().optional(),
+  /** IDX-13 sizes (px), per window, restored on launch. Clamped by the renderer to config `LAYOUT`. */
   sidebarWidth: z.number().positive().optional(),
   rightPanel: RightPanel.nullable().optional(),
   rightPanelWidth: z.number().positive().optional(),
+  /** IDX-13: the composer text area's max height (px), dragged by its top edge. Clamped by the renderer (config LAYOUT). */
+  composerMaxHeight: z.number().positive().optional(),
   activeSessionByProject: z.record(z.string(), z.string()).optional(),
 });
 export type PanelLayout = z.infer<typeof PanelLayout>;

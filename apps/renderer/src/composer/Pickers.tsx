@@ -1,11 +1,14 @@
-import { MODELS } from '#config';
-import { ChevronDown, Cpu, ShieldCheck, UserRound } from 'lucide-react';
+import { MODELS, PERMISSION_MODES, permissionModeInfo } from '#config';
+import { ChevronDown, Cpu, ShieldCheck, ShieldOff, UserRound } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { ModelInfo, PermissionMode } from '../host/rpc';
+import { cn } from '../lib/cn';
 import { useAsync } from '../lib/useAsync';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
+import { bypassConfirmed, confirmBypass } from '../store/modes';
 import { selectActiveSessionId } from '../store/selectors';
 import { Button, DropdownMenu, type MenuEntry } from '../ui';
+import { BypassConfirm } from './BypassConfirm';
 import { groupModels, modelLabel } from './models';
 
 const chip = 'h-control-sm gap-1 px-2 text-muted-foreground';
@@ -68,20 +71,32 @@ export function ModelPicker() {
   );
 }
 
-const MODES: { value: PermissionMode; label: string; description: string }[] = [
-  { value: 'ask', label: 'Ask first', description: 'Approve each tool call' },
-  { value: 'plan', label: 'Plan only', description: 'Read and plan, no edits' },
-  { value: 'auto', label: 'Auto-approve', description: 'Run tools without asking' },
-];
-
+/** Order, labels and one-line descriptions come from config (sourced from the SDK's PermissionMode docs). */
 export function ModePicker() {
   const actions = useActions();
+  const projectId = useIdx((s) => s.activeProjectId);
   const mode = useIdx((s) => { const id = selectActiveSessionId(s); return (id ? s.sessions[id]?.permissionMode : null) ?? s.draft.mode; });
-  const label = MODES.find((m) => m.value === mode)?.label ?? mode;
+  const [confirming, setConfirming] = useState(false);
+  const info = permissionModeInfo(mode);
+  // Bypass has no keyboard shortcut and asks once per project before it applies.
+  const choose = (next: PermissionMode) => {
+    if (next === 'bypass' && next !== mode && !bypassConfirmed(projectId)) { setConfirming(true); return; }
+    void actions.setMode(next);
+  };
   return (
-    <DropdownMenu label="Permission mode" side="top"
-      entries={MODES.map((m) => ({ kind: 'item', id: m.value, label: m.label, description: m.description, checked: m.value === mode, onSelect: () => void actions.setMode(m.value) }))}
-      trigger={(p) => <Button {...p} aria-label={`Mode: ${label}`} variant="ghost" className={chip}><ShieldCheck />{label}<ChevronDown /></Button>} />
+    <>
+      <DropdownMenu label="Permission mode" side="top"
+        entries={PERMISSION_MODES.map((m) => ({
+          kind: 'item', id: m.id, label: m.label, description: m.description, checked: m.id === mode, destructive: m.dangerous, onSelect: () => choose(m.id),
+        }))}
+        trigger={(p) => (
+          <Button {...p} aria-label={`Mode: ${info.label}`} variant="ghost" className={cn(chip, info.dangerous && '!text-error-foreground [&_svg]:!text-error-foreground')}>
+            {info.dangerous ? <ShieldOff /> : <ShieldCheck />}{info.label}<ChevronDown />
+          </Button>
+        )} />
+      <BypassConfirm open={confirming} scope="in this project" onCancel={() => setConfirming(false)}
+        onConfirm={() => { setConfirming(false); if (projectId) confirmBypass(projectId); void actions.setMode('bypass'); }} />
+    </>
   );
 }
 
