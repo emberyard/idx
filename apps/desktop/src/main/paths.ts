@@ -10,7 +10,8 @@ export interface HostCommand {
 
 /**
  * Host contract: entry `@idx/host/dist/main.js` (a dependency of the desktop, so it sits under
- * node_modules in dev and in `app.asar.unpacked` when packaged), data root via ENV_DATA_DIR, ephemeral port.
+ * node_modules in dev and in `Resources/app` when packaged; asar is off, the `app.asar` mapping only covers
+ * an older asar build), data root via ENV_DATA_DIR, ephemeral port.
  * Runs under this Electron binary as Node (no reliance on a system `node`), unless ENV_HOST_NODE names one.
  */
 export function resolveHostCommand(o: {
