@@ -524,22 +524,22 @@ const decl = (name: string, value: string) => `  --${name}: ${value};`;
 
 function themeVars(t: ThemeName): string[] {
   return [
-    ...COLOR_ROLES.map((r) => decl(`hg-${r}`, colors[t][r])),
-    ...Object.entries(shadow[t]).map(([k, v]) => decl(`hg-shadow-${k}`, v)),
-    ...Object.entries(themed[t]).map(([k, v]) => decl(`hg-${k}`, v)),
+    ...COLOR_ROLES.map((r) => decl(`idx-${r}`, colors[t][r])),
+    ...Object.entries(shadow[t]).map(([k, v]) => decl(`idx-shadow-${k}`, v)),
+    ...Object.entries(themed[t]).map(([k, v]) => decl(`idx-${k}`, v)),
     `  color-scheme: ${t};`,
   ];
 }
 
 function sharedVars(): string[] {
   return [
-    decl('hg-font-sans', font.sans),
-    decl('hg-font-mono', font.mono),
-    ...Object.entries(text).flatMap(([k, [fs, lh]]) => [decl(`hg-text-${k}`, fs), decl(`hg-leading-${k}`, lh)]),
-    ...Object.entries(radius).map(([k, v]) => decl(`hg-radius-${k}`, v)),
-    ...Object.entries(size).map(([k, v]) => decl(`hg-size-${k}`, v)),
-    ...Object.entries(motion).map(([k, v]) => decl(`hg-motion-${k}`, v)),
-    ...Object.entries(effect).map(([k, v]) => decl(`hg-effect-${k}`, v)),
+    decl('idx-font-sans', font.sans),
+    decl('idx-font-mono', font.mono),
+    ...Object.entries(text).flatMap(([k, [fs, lh]]) => [decl(`idx-text-${k}`, fs), decl(`idx-leading-${k}`, lh)]),
+    ...Object.entries(radius).map(([k, v]) => decl(`idx-radius-${k}`, v)),
+    ...Object.entries(size).map(([k, v]) => decl(`idx-size-${k}`, v)),
+    ...Object.entries(motion).map(([k, v]) => decl(`idx-motion-${k}`, v)),
+    ...Object.entries(effect).map(([k, v]) => decl(`idx-effect-${k}`, v)),
   ];
 }
 
@@ -750,12 +750,12 @@ export default defineConfig({
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 @theme {
-  --animate-skeleton: hg-skeleton var(--idx-motion-skeleton-period) steps(var(--idx-motion-skeleton-steps), jump-none) infinite;
-  --animate-pulse-status: hg-pulse var(--idx-motion-pulse-period) steps(var(--idx-motion-pulse-steps), jump-none) infinite;
-  --animate-popup-in: hg-popup-in var(--idx-motion-base) var(--ease-standard);
-  @keyframes hg-skeleton { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
-  @keyframes hg-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
-  @keyframes hg-popup-in { from { opacity: 0; transform: scale(var(--idx-motion-popup-scale)); } }
+  --animate-skeleton: idx-skeleton var(--idx-motion-skeleton-period) steps(var(--idx-motion-skeleton-steps), jump-none) infinite;
+  --animate-pulse-status: idx-pulse var(--idx-motion-pulse-period) steps(var(--idx-motion-pulse-steps), jump-none) infinite;
+  --animate-popup-in: idx-popup-in var(--idx-motion-base) var(--ease-standard);
+  @keyframes idx-skeleton { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+  @keyframes idx-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+  @keyframes idx-popup-in { from { opacity: 0; transform: scale(var(--idx-motion-popup-scale)); } }
 }
 
 @layer base {
