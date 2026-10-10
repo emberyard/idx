@@ -43,3 +43,4 @@ Plan: `2026-10-11-D-renderer.md`. Every place the build differs from the plan, a
 - `@` file picker walks A's one-level `files.tree`: the query's directory part selects the level (`@src/co` lists `src/`), directories complete as `@dir/` without a trailing space and keep the picker open (`flattenEntries`, `applyCompletion`).
 - Terminal-only `/` commands (`RENDERER.terminalOnlyCommands`) open a store terminal tab with the claude-handoff launch instead of calling `terminal.open`; test updated accordingly.
 - Rename fallout in plan tests (`hangar` → `idx` broke fuzzy fixtures): fuzzy test uses `workbench`; palette test queries `idx`.
+- Browser: the adapter's `show` no longer auto-opens a tab (the view's empty state invites an address); `NativeViewHost` no longer double-hides when an overlay opens (cleanup already hides).

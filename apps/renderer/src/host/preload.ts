@@ -150,11 +150,8 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
     if (id) void fn(id);
   };
   const show = (projectId: string, bounds: Bounds) => {
-    void b.browser.setPanel(projectId, bounds).then(async () => {
-      const tabs = await b.browser.list(projectId);
-      tabsByProject.set(projectId, tabs);
-      if (tabs.length === 0) await b.browser.open(projectId);
-    });
+    void b.browser.setPanel(projectId, bounds);
+    void b.browser.list(projectId).then((tabs) => tabsByProject.set(projectId, tabs));
   };
   return {
     windowId: b.windowId,
