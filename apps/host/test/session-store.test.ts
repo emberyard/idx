@@ -57,6 +57,28 @@ describe('SessionStore messages and permissions', () => {
     expect(store.listMessages('s1', { beforeTs: 12, limit: 10 }).map((x) => x.id)).toEqual(['m1', 'n0', 'n1']);
   });
 
+  it('pages bottom-first in exact pages with a (ts, insertion order) cursor; equal timestamps never skip or repeat', () => {
+    const store = setup();
+    store.insertSession(sessionFixture());
+    // 7 messages, ts collide across page boundaries: [1,2,2,2,2,3,4]
+    const ts = [1, 2, 2, 2, 2, 3, 4];
+    ts.forEach((t, i) => store.upsertMessage({ id: `x${i}`, sessionId: 's1', role: 'user', parts: [], ts: t }));
+    const page1 = store.listMessages('s1', { limit: 3 });
+    expect(page1.map((x) => x.id)).toEqual(['x4', 'x5', 'x6']);
+    const page2 = store.listMessages('s1', { beforeTs: page1[0]!.ts, beforeId: page1[0]!.id, limit: 3 });
+    expect(page2.map((x) => x.id)).toEqual(['x1', 'x2', 'x3']);
+    const page3 = store.listMessages('s1', { beforeTs: page2[0]!.ts, beforeId: page2[0]!.id, limit: 3 });
+    expect(page3.map((x) => x.id)).toEqual(['x0']);
+    expect([...page3, ...page2, ...page1].map((x) => x.id)).toEqual(ts.map((_, i) => `x${i}`));
+  });
+
+  it('a cursor id from another session (or unknown) falls back to ts only', () => {
+    const store = setup();
+    store.insertSession(sessionFixture());
+    [1, 2, 3].forEach((t, i) => store.upsertMessage({ id: `y${i}`, sessionId: 's1', role: 'user', parts: [], ts: t }));
+    expect(store.listMessages('s1', { beforeTs: 3, beforeId: 'nope', limit: 10 }).map((x) => x.id)).toEqual(['y0', 'y1']);
+  });
+
   it('copies messages to a fork with new ids', () => {
     const store = setup();
     store.insertSession(sessionFixture());

@@ -57,7 +57,7 @@ export function registerCoreHandlers(
   server.handle('session.models', (p) => s.sessions.models(p.sessionId));
   // Per-turn diffs from host snapshots; a turn without them is NotFound (the UI hides "Open diff").
   server.handle('session.diff', (p) => s.sessions.diff(p.sessionId, p.messageId));
-  server.handle('session.messages', (p) => s.sessions.messages(p.id, { beforeTs: p.beforeTs, limit: p.limit }));
+  server.handle('session.messages', (p) => s.sessions.messages(p.id, { beforeTs: p.beforeTs, beforeId: p.beforeId, limit: p.limit }));
 
   server.handle('attention.list', () => s.attention.list());
   server.handle('attention.dismiss', (p) => {

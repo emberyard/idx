@@ -47,6 +47,17 @@ describe('SessionService core', () => {
     expect(env.sessions.list({ includeArchived: true })).toHaveLength(1);
   });
 
+  it('serves history pages through the (beforeTs, beforeId) cursor', async () => {
+    env = makeSessionEnv();
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    const d = env.lastDriver();
+    for (let i = 0; i < 5; i++) d.events.emit('message', { id: `h${i}`, sessionId: s.id, role: 'assistant', parts: [], ts: 7 });
+    const first = env.sessions.messages(s.id, { limit: 2 }).messages;
+    expect(first.map((m) => m.id)).toEqual(['h3', 'h4']);
+    const older = env.sessions.messages(s.id, { beforeTs: 7, beforeId: 'h3', limit: 2 }).messages;
+    expect(older.map((m) => m.id)).toEqual(['h1', 'h2']);
+  });
+
   it('returns history and pending permissions; 404s unknown sessions', async () => {
     env = makeSessionEnv();
     const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });

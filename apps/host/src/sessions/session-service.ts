@@ -149,10 +149,10 @@ export class SessionService {
     return this.update(id, { archived: true });
   }
 
-  messages(id: string, opts: { beforeTs?: number | undefined; limit?: number | undefined } = {}): { messages: Message[]; pendingPermissions: Permission[] } {
+  messages(id: string, opts: { beforeTs?: number | undefined; beforeId?: string | undefined; limit?: number | undefined } = {}): { messages: Message[]; pendingPermissions: Permission[] } {
     this.get(id);
     return {
-      messages: this.store.listMessages(id, { beforeTs: opts.beforeTs, limit: opts.limit ?? MESSAGE_PAGE_SIZE }),
+      messages: this.store.listMessages(id, { beforeTs: opts.beforeTs, beforeId: opts.beforeId, limit: opts.limit ?? MESSAGE_PAGE_SIZE }),
       pendingPermissions: this.store.pendingPermissions(id),
     };
   }

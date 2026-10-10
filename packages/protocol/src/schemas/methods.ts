@@ -97,9 +97,9 @@ export const methods = {
   'session.setMode': { params: z.object({ id: Id, mode: PermissionMode }), result: Session },
   'session.rename': { params: z.object({ id: Id, title: z.string().min(1) }), result: Session },
   'session.archive': { params: ById, result: Session },
-  /** IDX addition: history page (ascending) + unresolved permissions. */
+  /** IDX addition: history page (ascending) + unresolved permissions. Cursor = oldest loaded (beforeTs, beforeId). */
   'session.messages': {
-    params: z.object({ id: Id, beforeTs: Timestamp.optional(), limit: z.number().int().positive().max(1000).optional() }),
+    params: z.object({ id: Id, beforeTs: Timestamp.optional(), beforeId: Id.optional(), limit: z.number().int().positive().max(1000).optional() }),
     result: z.object({ messages: z.array(Message), pendingPermissions: z.array(Permission) }),
   },
 
