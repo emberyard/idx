@@ -21,6 +21,12 @@ describe('buildAppMenuTemplate', () => {
     for (const a of ['Cmd+N', 'Cmd+T', 'Cmd+O', 'Cmd+W', 'Cmd+,', 'Cmd+K', 'Cmd+B', 'Cmd+Shift+U', 'Cmd+Shift+V', 'Cmd+3']) run(a);
     expect(sent).toEqual(['new-chat', 'new-session', 'open-project', 'close-tab', 'settings', 'command-palette', 'toggle-sidebar', 'next-needs-you', 'paste-last-screenshot', 'select-project-3']);
   });
+  it('⌘J toggles the right panel from the View menu, so it works while the Browser view has focus', () => {
+    const { sent, items, run } = setup();
+    run('Cmd+J');
+    expect(sent).toEqual(['toggle-panel']);
+    expect(items.find((i) => i.accelerator === 'Cmd+J')?.label).toBe('Toggle Right Panel');
+  });
   it('New Window and Check for Updates call main', () => {
     const { deps, items, run } = setup();
     run('Cmd+Shift+N');

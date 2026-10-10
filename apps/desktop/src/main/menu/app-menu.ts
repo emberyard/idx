@@ -73,6 +73,7 @@ export function buildAppMenuTemplate(d: AppMenuDeps): MenuItemConstructorOptions
       submenu: [
         sc('palette'),
         sc('sidebar.toggle'),
+        sc('panel.toggle'),
         sep,
         { role: 'resetZoom' },
         { role: 'zoomIn' },

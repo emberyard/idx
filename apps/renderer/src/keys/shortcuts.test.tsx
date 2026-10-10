@@ -67,3 +67,7 @@ it('routes native menu commands to the same handlers', () => {
   expect(sw).toHaveBeenCalledWith(2);
   expect(shortcutForMenuCommand('open-project')).toEqual({ id: 'project.open' });
 });
+
+it('the View menu ⌘J item reaches the panel handler', () => {
+  expect(shortcutForMenuCommand('toggle-panel')).toEqual({ id: 'panel.toggle' });
+});
