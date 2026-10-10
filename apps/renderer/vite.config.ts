@@ -2,9 +2,10 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { defaultClientConditions } from 'vite';
 import { defineConfig } from 'vitest/config';
+import { RENDERER_DEV_PORT } from '../../packages/protocol/src/config.ts';
 
-// Dev port is provided by the desktop app; the default only applies to standalone `pnpm dev`.
-const port = Number(process.env.IDX_RENDERER_PORT ?? 5174);
+// The desktop's dev default (IDX_RENDERER_URL overrides it there) is RENDERER_DEV_PORT.
+const port = Number(process.env.IDX_RENDERER_PORT ?? RENDERER_DEV_PORT);
 
 export default defineConfig({
   base: './',

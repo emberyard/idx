@@ -78,3 +78,31 @@ Headless Chrome screenshots of a scratch FakeHost page (not committed) vs galler
 - `src/host/rpc.ts` no longer mirrors entities: it re-exports them from `@idx/protocol/schemas`. Only `PanelLayout` (+ `rightPanelTab`) and `WireWindow` remain as thin extensions of A's types. `AttentionItem = Attention`.
 - The model picker asks only when a session is active (`{sessionId, profileId?}`) and says "Models appear once the session starts" otherwise, because the host's catalogue comes from the live driver. Two Composer tests now ignore that `session.models` call.
 - Still open: per-turn diff in the host, a pre-session model catalogue (the host could probe the SDK without a session), the bridge gaps for C, and E's real terminal files replacing the stubs.
+
+## Verifier fixes (after 297fe57) + merge with main (C @ ebb5c59)
+1. **Restore (spec §8).**
+   - The renderer calls `project.open` with A's `{id}` shape (no `windowId`).
+   - **Window state goes through the bridge, not a direct host call.** Every change to the strip, the active project or the layout calls `preload().persistWindow({projectIds, activeProjectId, layout})`, which maps to C's `window.update(patch)` with the layout in wire form. C's main owns the window records: it registered the window under the bridge's `windowId`, moves a project that is open in another window, and persists the record to the host with `window.saveLayout` (debounced, disarmed until restore finishes).
+   - Writing to the host directly from the renderer would have raced main's own persister, which would overwrite the renderer's projectIds with its stale model. C's bridge doc already names `window.update` as "the only way the renderer persists projectIds / activeProjectId / layout". The renderer no longer calls `window.saveLayout` at all (the entry was removed from `RpcMap`).
+   - A's `window.saveLayout` schema already accepted `projectIds` / `activeProjectId`, and the host already wrote them.
+   - **The host now broadcasts `window.changed {window}` after every register/saveLayout/unregister write.** Unregister sends the last record.
+   - The renderer applies both `window.changed` (hydrate listener; ignores other windows) and the bridge's `window.onState` (`useDesktopSignals`). A project moved out disappears from the source window, and both windows stay in sync.
+   - No echo: the renderer only persists after boot and only on a real change.
+   - Tests: host `window-service` (saveLayout with projectIds → `list()` returns them; `window.changed` on register, save and unregister); renderer `actions` (open project → `persistWindow` with the strip; nothing persisted while booting); `hydrate` (a project moved out disappears; other windows' events are ignored); `preload` (`persistWindow` → `window.update` with the wire layout).
+2. **Product name and guard.**
+   - `index.html` has an empty `<title>`; `main.tsx` sets `document.title = PRODUCT_NAME`.
+   - The token guard now scans `.ts`, `.css` and `index.html`, not only `.tsx`. New rules: raw `Npx` lengths and a literal `IDX`.
+   - New size tokens `hairline` (1px), `focus-ring` (2px) and `focus-offset` (1px) replace the raw px in `styles.css`.
+3. **Focus and contrast.**
+   - The composer slab gets a `focus-within` ring with the same tokens as buttons (`ring-2 ring-ring ring-offset-1 ring-offset-background`).
+   - `Kbd` gains `tone="on-primary"` (`bg-primary-foreground/20 text-primary-foreground`), used for the "1" hint on **Allow once**.
+4. **Small fixes.**
+   - `createHostClient.on()` drops the underlying RPC listener when the last handler for that event unsubscribes, and re-subscribes on the next `on()`.
+   - `preload.ts` imports `IdxBridge` and friends from `@idx/desktop/bridge` (`@idx/desktop` is a renderer devDependency, types only); the mirror is gone.
+   - Shiki loads on first code block and the markdown pipeline is `React.lazy` (`LazyMarkdown`, plain-text fallback). **Main chunk: 598 kB → 441 kB.** Vite still warns about shiki's own lazy language chunks (wasm, cpp, emacs-lisp > 500 kB). Those load only when that language is shown.
+5. **Merge with C.**
+   - D's `@idx/tokens` replaces C's placeholder. `windowBackground` is now exported, derived from the page background tokens, so the window doesn't flash on open (light changes from C's `#fafafa` to `#fcfcfc`).
+   - The tokens package also exports the `@idx/source` condition.
+   - The renderer's Vite dev port defaults to `RENDERER_DEV_PORT` (desktop's dev URL); `IDX_RENDERER_PORT` overrides it.
+   - C's `electron-builder` takes `../renderer/dist`, which `pnpm build` produces (`base: './'`, so it loads from `file://`).
+6. **Ahead of E's merge.** The files translators in `client.ts` (`files.tree {dir}`, `files.read` encoding, `files.watch {watch:true}`) are the only shape assumptions left there. Terminal RPC is not in `client.ts` at all (E's transport). Expect to touch only the `files.*` entries in `T` and `FileNode`/`FileContent` in `rpc.ts`.

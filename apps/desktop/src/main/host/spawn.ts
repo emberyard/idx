@@ -1,0 +1,49 @@
+import { spawn } from 'node:child_process';
+import { createWriteStream, mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
+import type { HostCommand } from '../paths';
+import type { ChildLike } from './supervisor';
+
+/** Keeps the last N lines written to it (for the "host failed to start" dialog). */
+export class LineTail {
+  private lines: string[] = [];
+  private partial = '';
+  constructor(private readonly max: number) {}
+  push(chunk: string): void {
+    const parts = (this.partial + chunk).split(/\r?\n/);
+    this.partial = parts.pop() ?? '';
+    this.lines.push(...parts.filter((l) => l.trim() !== ''));
+    if (this.lines.length > this.max) this.lines = this.lines.slice(-this.max);
+  }
+  get(): string[] {
+    return this.partial.trim() === '' ? [...this.lines] : [...this.lines, this.partial].slice(-this.max);
+  }
+}
+
+export interface HostSpawner {
+  spawn(cmd: HostCommand): ChildLike;
+  /** Last output lines of the most recent child (the host never prints its token). */
+  tail(): string[];
+}
+
+/** Spawns the host with stdout/stderr appended to a log file. Spawn errors surface as the child's 'error'. */
+export function createHostSpawner(logPath: string, tailLines: number): HostSpawner {
+  mkdirSync(dirname(logPath), { recursive: true });
+  const out = createWriteStream(logPath, { flags: 'a' });
+  let tail = new LineTail(tailLines);
+  return {
+    spawn(cmd) {
+      tail = new LineTail(tailLines);
+      const current = tail;
+      const child = spawn(cmd.command, cmd.args, { env: { ...process.env, ...cmd.env }, stdio: ['ignore', 'pipe', 'pipe'] });
+      // Always listen: an unhandled 'error' (ENOENT/EACCES) would crash the main process.
+      child.on('error', (err) => { current.push(`spawn error: ${err.message}\n`); });
+      for (const stream of [child.stdout, child.stderr]) {
+        stream?.on('data', (b: Buffer) => { current.push(b.toString('utf8')); });
+        stream?.pipe(out, { end: false });
+      }
+      return child;
+    },
+    tail: () => tail.get(),
+  };
+}

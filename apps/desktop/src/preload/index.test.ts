@@ -1,0 +1,87 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { IdxBridge } from '../shared/bridge';
+import { IPC } from '../shared/ipc';
+
+const BOOT = { host: { url: 'ws://127.0.0.1:4100/?token=t0k', port: 4100, token: 't0k' }, appVersion: '0.1.0' };
+
+const m = vi.hoisted(() => ({
+  exposed: {} as Record<string, unknown>,
+  invoke: vi.fn(async (..._a: unknown[]) => undefined),
+  send: vi.fn(),
+  sendSync: vi.fn((..._a: unknown[]): unknown => null),
+  on: vi.fn(),
+  removeListener: vi.fn(),
+}));
+
+vi.mock('electron', () => ({
+  contextBridge: { exposeInMainWorld: (k: string, v: unknown) => { m.exposed[k] = v; } },
+  ipcRenderer: { invoke: m.invoke, send: m.send, sendSync: m.sendSync, on: m.on, removeListener: m.removeListener },
+}));
+
+const baseArgv = [...process.argv];
+
+beforeEach(() => {
+  vi.resetModules();
+  for (const k of Object.keys(m.exposed)) delete m.exposed[k];
+  process.argv = [...baseArgv, '--idx-window-id=w1'];
+  m.sendSync.mockImplementation(() => BOOT);
+});
+afterEach(() => { process.argv = baseArgv; vi.clearAllMocks(); });
+
+const load = async (): Promise<IdxBridge> => { await import('./index'); return m.exposed['idx'] as IdxBridge; };
+
+describe('preload', () => {
+  it('exposes host info and version from the sync bootstrap, window id from argv', async () => {
+    const b = await load();
+    expect(m.sendSync).toHaveBeenCalledWith(IPC.bootstrap);
+    expect([b.hostUrl, b.hostPort, b.hostToken, b.appVersion, b.windowId]).toEqual([BOOT.host.url, 4100, 't0k', '0.1.0', 'w1']);
+  });
+
+  it('maps API calls onto IPC channels', async () => {
+    const b = await load();
+    await b.window.moveProject('p1', 'new');
+    await b.browser.setPanel('p1', { x: 1, y: 2, width: 3, height: 4 });
+    await b.shell.openExternal('https://a.dev');
+    await b.shell.pickFolder();
+    await b.shell.pasteLastScreenshot();
+    await b.shell.revealInFinder('/p/a.ts');
+    await b.shell.openInEditor('/p/a.ts', 'cursor');
+    await b.update.install();
+    b.drag.start('p1');
+    b.drag.end();
+    expect(m.invoke.mock.calls).toEqual([
+      [IPC.windowMoveProject, 'p1', 'new'],
+      [IPC.browserSetPanel, 'p1', { x: 1, y: 2, width: 3, height: 4 }],
+      [IPC.openExternal, 'https://a.dev'],
+      [IPC.pickFolder],
+      [IPC.pasteLastScreenshot],
+      [IPC.revealInFinder, '/p/a.ts'],
+      [IPC.openInEditor, '/p/a.ts', 'cursor'],
+      [IPC.updateInstall],
+    ]);
+    expect(m.send.mock.calls).toEqual([[IPC.dragStart, 'p1'], [IPC.dragEnd]]);
+    expect(b.shell.previewUrl('/p/a b.png')).toBe('idx-file://local/p/a%20b.png');
+  });
+
+  it('subscriptions strip the event and can unsubscribe', async () => {
+    const b = await load();
+    const cb = vi.fn();
+    const off = b.onHost(cb);
+    const [channel, listener] = m.on.mock.calls[0] as [string, (e: unknown, p: unknown) => void];
+    expect(channel).toBe(IPC.hostChanged);
+    listener({ sender: 'x' }, { url: 'u', port: 4200, token: 'n' });
+    expect(cb).toHaveBeenCalledWith({ url: 'u', port: 4200, token: 'n' });
+    off();
+    expect(m.removeListener).toHaveBeenCalledWith(IPC.hostChanged, listener);
+  });
+
+  it('refuses to load without a window id', async () => {
+    process.argv = [...baseArgv];
+    await expect(import('./index')).rejects.toThrow(/missing --idx-window-id/);
+  });
+
+  it('refuses to load when main denies the bootstrap', async () => {
+    m.sendSync.mockImplementation(() => null);
+    await expect(import('./index')).rejects.toThrow(/bootstrap/);
+  });
+});

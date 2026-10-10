@@ -13,6 +13,8 @@ export function createPreloadMock(): IdxPreload {
     saveClipboardImage: vi.fn(async () => '/tmp/idx/paste-1.png'),
     pathForFile: vi.fn(() => ''),
     drag: { start: vi.fn(), drop: vi.fn(), end: vi.fn() },
+    persistWindow: vi.fn(async () => {}),
+    onWindowState: vi.fn(() => () => {}),
     onHost: vi.fn(() => () => {}),
     onMenuCommand: vi.fn(() => () => {}),
     onFocusSession: vi.fn(() => () => {}),

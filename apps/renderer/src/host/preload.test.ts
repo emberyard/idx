@@ -7,7 +7,7 @@ function bridge() {
   const b = {
     hostUrl: 'ws://x', hostPort: 1, hostToken: 't', appVersion: '1', windowId: 'w1', platform: 'darwin',
     onHost: vi.fn(),
-    window: { moveProject: vi.fn(async () => ({ ok: true, windowId: 'w2' })), showProjectMenu: vi.fn() },
+    window: { moveProject: vi.fn(async () => ({ ok: true, windowId: 'w2' })), showProjectMenu: vi.fn(), update: vi.fn(async () => {}), onState: vi.fn(() => () => {}) },
     drag: { start: vi.fn(), drop: vi.fn(), end: vi.fn(), onActive: vi.fn() },
     browser: {
       open: vi.fn(async () => 'tab9'), close: vi.fn(), activate: vi.fn(), list: vi.fn(async () => []),
@@ -44,4 +44,13 @@ it('maps project moves, browser calls and update status onto the bridge', async 
   p.update.onStatus(seen);
   upd({ phase: 'ready', version: '2.0.0' });
   expect(seen).toHaveBeenCalledWith({ state: 'ready', version: '2.0.0' });
+});
+
+it('persists window state through main (wire layout) with the bridge window id', async () => {
+  const { b } = bridge();
+  const p = adaptBridge(b as unknown as IdxBridge);
+  await p.persistWindow({ projectIds: ['p1', 'p2'], activeProjectId: 'p2', layout: { sidebarOpen: false, rightPanel: { open: true, tab: 'diff' } } });
+  expect(b.window.update).toHaveBeenCalledWith({
+    projectIds: ['p1', 'p2'], activeProjectId: 'p2', layout: { sidebarCollapsed: true, rightPanel: 'diff', rightPanelTab: 'diff' },
+  });
 });

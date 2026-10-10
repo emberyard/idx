@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createFakeHost } from '../test/fakeHost';
+import { getPreloadMock as pm } from '../test/preloadMock';
 import { makeAttention, makeSession } from '../test/fixtures';
 import { createActions } from './actions';
 import { createIdxStore } from './store';
@@ -47,27 +48,27 @@ describe('actions', () => {
     actions.jumpToNextAttention();
     expect(store.getState().activeSessionByProject.p1).toBe('s9');
   });
-  it('persists layout when panels toggle', async () => {
-    const { host, actions } = setup('idle');
+  it('persists the window state through the bridge when panels toggle', async () => {
+    const { actions } = setup('idle');
     actions.openPanel('diff');
-    await Promise.resolve();
-    expect(host.calls.at(-1)).toEqual({ method: 'window.saveLayout', params: {
-      windowId: 'w1', projectIds: ['p1'], activeProjectId: 'p1', layout: { sidebarOpen: true, rightPanel: { open: true, tab: 'diff' } },
-    } });
+    expect(pm().persistWindow).toHaveBeenLastCalledWith({
+      projectIds: ['p1'], activeProjectId: 'p1', layout: { sidebarOpen: true, rightPanel: { open: true, tab: 'diff' } },
+    });
   });
   it('opening a project persists the full window state (strip + active project) for restore', async () => {
     const { host, actions } = setup('idle');
     await actions.openProject('p2');
     expect(host.calls).toContainEqual({ method: 'project.open', params: { projectId: 'p2' } });
-    expect(host.calls).toContainEqual({ method: 'window.saveLayout', params: {
-      windowId: 'w1', projectIds: ['p1', 'p2'], activeProjectId: 'p2', layout: { sidebarOpen: true, rightPanel: { open: false, tab: 'files' } },
-    } });
+    expect(pm().persistWindow).toHaveBeenCalledWith({
+      projectIds: ['p1', 'p2'], activeProjectId: 'p2', layout: { sidebarOpen: true, rightPanel: { open: false, tab: 'files' } },
+    });
   });
   it('does not echo window state while booting', () => {
     const store = createIdxStore('w1');
     const host = createFakeHost();
     createActions(host, store);
     store.setState({ windowProjectIds: ['p9'], activeProjectId: 'p9' });
+    expect(pm().persistWindow).not.toHaveBeenCalled();
     expect(host.calls).toHaveLength(0);
   });
   it('opens terminal tabs locally, with a claude handoff launch when given a session', async () => {

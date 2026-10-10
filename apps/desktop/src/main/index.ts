@@ -1,0 +1,237 @@
+import { BrowserWindow, Menu, app, dialog, ipcMain, nativeTheme, screen, shell } from 'electron';
+import { createWriteStream, mkdirSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { join } from 'node:path';
+import { PRODUCT_NAME, idxPathsFromRoot } from '@idx/protocol/config';
+import * as C from '@idx/protocol/config-desktop';
+import { windowBackground } from '@idx/tokens';
+import { IPC } from '../shared/ipc';
+import { setDockBadge, showNotification } from './attention/electron';
+import { AttentionNotifier } from './attention/notifier';
+import { BrowserManager } from './browser/browser-manager';
+import { createElectronView, windowViewHost } from './browser/electron-views';
+import { toHostInfo } from './host/endpoint';
+import { HostConnection, pingHost } from './host/host-api';
+import { isPidAlive, readHostLock, waitForHostLock } from './host/lockfile';
+import { protocolClientFactory } from './host/protocol-client';
+import { createHostSpawner } from './host/spawn';
+import { HostSupervisor } from './host/supervisor';
+import { registerIpc } from './ipc/register';
+import { isTrustedRendererUrl } from './ipc/trusted';
+import { createLogger, setLogSink } from './log';
+import { buildAppMenuTemplate } from './menu/app-menu';
+import { resolveDataDir, resolveHostCommand, resolveRendererEntry } from './paths';
+import { installFileProtocol, realRoots, registerFileSchemePrivileged } from './files/electron';
+import { lastScreenshotPath, openPathInEditor, pickFolder, revealInFinder, screenshotFolder } from './shell/electron';
+import { createShutdown, startApp } from './startup';
+import { electronUpdaterLike, resetNetwork } from './updater/electron';
+import { UpdaterController } from './updater/updater';
+import { DragCoordinator } from './windows/drag';
+import { createElectronWindowFactory } from './windows/electron-window';
+import { WindowPersister } from './windows/persister';
+import { buildProjectMenu, windowLabel } from './windows/project-menu';
+import { WindowManager } from './windows/window-manager';
+
+app.setName(PRODUCT_NAME);
+// Data root is a fixed codename folder (renaming the product never moves data). Dev gets its own
+// folder so it never adopts the installed app's host. IDX_DATA_DIR overrides both (dev/test).
+app.setPath('userData', resolveDataDir({ appData: app.getPath('appData'), isPackaged: app.isPackaged, env: process.env }));
+
+registerFileSchemePrivileged(); // before ready
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  void main();
+}
+
+async function main(): Promise<void> {
+  await app.whenReady();
+  const userData = app.getPath('userData');
+  mkdirSync(join(userData, 'logs'), { recursive: true });
+  const logFile = createWriteStream(join(userData, 'logs', 'main.log'), { flags: 'a' });
+  setLogSink((line) => { logFile.write(`${line}\n`); });
+  const log = createLogger('main');
+
+  const lockPath = idxPathsFromRoot(userData).lockfile;
+  const hostSpawner = createHostSpawner(join(userData, 'logs', 'host.log'), C.HOST_OUTPUT_TAIL_LINES);
+  const renderer = resolveRendererEntry({ isPackaged: app.isPackaged, env: process.env, resourcesPath: process.resourcesPath, devDefaultUrl: C.RENDERER_DEV_URL_DEFAULT });
+
+  const host = new HostConnection(protocolClientFactory, C.HOST_RECONNECT_DELAY_MS);
+  const supervisor = new HostSupervisor(
+    {
+      command: () => resolveHostCommand({ execPath: process.execPath, appPath: app.getAppPath(), dataDir: userData, env: process.env }),
+      spawn: (cmd) => hostSpawner.spawn(cmd),
+      readLock: () => readHostLock(lockPath),
+      waitForLock: (pid, signal) => waitForHostLock({
+        read: () => readHostLock(lockPath), pid, signal, timeoutMs: C.HOST_START_TIMEOUT_MS, intervalMs: C.HOST_LOCK_POLL_MS,
+        sleep: (ms) => new Promise<void>((r) => { setTimeout(r, ms); }), now: Date.now,
+      }),
+      isPidAlive: (pid) => isPidAlive(pid),
+      killPid: (pid, signal) => { try { process.kill(pid, signal); } catch { /* already gone */ } },
+      ping: (endpoint) => pingHost(endpoint, C.HOST_PING_TIMEOUT_MS, protocolClientFactory),
+      now: Date.now,
+      log: createLogger('host'),
+    },
+    {
+      baseMs: C.HOST_RESTART_BASE_MS, maxMs: C.HOST_RESTART_MAX_MS, stableResetMs: C.HOST_STABLE_RESET_MS,
+      pingIntervalMs: C.HOST_PING_INTERVAL_MS, pingMaxMisses: C.HOST_PING_MAX_MISSES, stopGraceMs: C.HOST_STOP_GRACE_MS,
+    },
+  );
+
+  const persister = new WindowPersister((w) => host.windowSaveLayout(w), C.WINDOW_SAVE_DEBOUNCE_MS, createLogger('persist'));
+  const factory = createElectronWindowFactory({
+    preloadPath: join(import.meta.dirname, '../preload/index.cjs'),
+    renderer,
+    background: () => (nativeTheme.shouldUseDarkColors ? windowBackground.dark : windowBackground.light),
+  });
+  const windows = new WindowManager({ factory, host, persister, newId: randomUUID, log: createLogger('windows') });
+
+  const browser = new BrowserManager({
+    createView: createElectronView,
+    hostFor: (id) => { const w = factory.browserWindow(id); return w ? windowViewHost(w) : undefined; },
+    emitTabs: (projectId, tabs) => { const wid = windows.windowOf(projectId); if (wid) windows.send(wid, IPC.browserTabs, { projectId, tabs }); },
+    newId: randomUUID,
+    searchUrl: C.BROWSER_SEARCH_URL,
+    homeUrl: C.BROWSER_HOME_URL,
+    topInset: C.TOP_BAR_HEIGHT_PX,
+  });
+  windows.onEvent((e) => {
+    if (e.type === 'resized') browser.onWindowResized(e.windowId);
+    else if (e.type === 'closed') browser.onWindowClosed(e.windowId);
+    else browser.onProjectMoved(e.projectId);
+  });
+
+  const drag = new DragCoordinator({
+    move: (projectId, to, opts) => { windows.moveProject(projectId, to, opts); },
+    windowAt: (p) => windows.windowAt(p),
+    cursor: () => screen.getCursorScreenPoint(),
+    broadcast: (active) => windows.broadcast(IPC.dragActive, active),
+    graceMs: C.DRAG_DROP_GRACE_MS,
+  });
+
+  const projectNames = new Map<string, string>();
+  // idx-file:// allowlist: project roots (from the host) + the screenshot folder, realpath'd and cached.
+  let previewRoots: string[] = [];
+  const refreshNames = async (): Promise<void> => {
+    try {
+      const projects = await host.projectList();
+      for (const p of projects) projectNames.set(p.id, p.name);
+      const paths = projects.flatMap((p) => (!p.archived && p.path !== undefined ? [p.path] : []));
+      previewRoots = await realRoots([...paths, await screenshotFolder()]);
+    } catch (err) { log('warn', `project.list failed: ${String(err)}`); }
+  };
+  installFileProtocol(async () => previewRoots);
+  host.onEvent('project.changed', () => { void refreshNames(); });
+
+  const focusSession = (projectId: string, sessionId: string): void => {
+    let wid = windows.focusProject(projectId);
+    if (wid === undefined) {
+      const target = windows.focused() ?? windows.first();
+      const state = target === undefined ? undefined : windows.getState(target);
+      if (target !== undefined && state) {
+        windows.update(target, { projectIds: [...state.projectIds, projectId], activeProjectId: projectId });
+        windows.focus(target);
+        wid = target;
+      } else {
+        wid = windows.openNew([projectId]);
+      }
+    }
+    windows.send(wid, IPC.focusSession, { projectId, sessionId });
+  };
+
+  const attention = new AttentionNotifier({
+    list: () => host.attentionList(),
+    setBadge: setDockBadge,
+    notify: showNotification,
+    appFocused: () => windows.anyFocused(),
+    projectName: (id) => projectNames.get(id),
+    focusSession,
+    log: createLogger('attention'),
+  });
+
+  const shutdown = createShutdown({ windows, persister, supervisor, host });
+  const updater = new UpdaterController({
+    updater: electronUpdaterLike(createLogger('updater')),
+    isDev: !app.isPackaged,
+    emit: (s) => windows.broadcast(IPC.updateStatus, s),
+    resetNetwork,
+    prepareForQuit: () => shutdown.run(),
+    log: createLogger('updater'),
+    checkDelayMs: C.UPDATE_CHECK_DELAY_MS,
+    periodicMs: C.UPDATE_PERIODIC_CHECK_MS,
+    installDelayMs: C.UPDATE_INSTALL_DELAY_MS,
+    retryBackoffMs: C.UPDATE_RETRY_BACKOFF_MS,
+  });
+
+  const showProjectMenu = (windowId: string, projectId: string): void => {
+    const all = windows.list();
+    const win = factory.browserWindow(windowId);
+    if (!win) return;
+    const template = buildProjectMenu({
+      currentWindowId: windowId,
+      windows: all.map((w, i) => ({ id: w.id, label: windowLabel(i, w.projectIds.map((p) => projectNames.get(p) ?? p)) })),
+      projectCountInCurrent: all.find((w) => w.id === windowId)?.projectIds.length ?? 0,
+      move: (to) => { windows.moveProject(projectId, to); },
+    });
+    Menu.buildFromTemplate(template).popup({ window: win });
+  };
+
+  app.on('before-quit', (event) => {
+    if (shutdown.done) return;
+    event.preventDefault();
+    void shutdown.run().finally(() => { app.quit(); });
+  });
+  app.on('window-all-closed', () => { /* macOS: stay alive; the host keeps sessions running */ });
+  app.on('activate', () => { if (windows.count() === 0) windows.openNew([]); });
+  app.on('second-instance', () => { const id = windows.focused() ?? windows.first(); if (id) windows.focus(id); });
+
+  const hostStartFailed = async (): Promise<'retry' | 'quit'> => {
+    const output = hostSpawner.tail();
+    const { response } = await dialog.showMessageBox({
+      type: 'error',
+      title: PRODUCT_NAME,
+      message: `${PRODUCT_NAME} could not start its background service.`,
+      detail: output.length > 0 ? `Last output:\n${output.join('\n')}` : 'The service produced no output. See logs/host.log in the data folder.',
+      buttons: ['Retry', 'Quit'],
+      defaultId: 0,
+      cancelId: 1,
+    });
+    return response === 0 ? 'retry' : 'quit';
+  };
+
+  const started = await startApp({
+    supervisor,
+    firstReadyTimeoutMs: C.HOST_FIRST_READY_TIMEOUT_MS,
+    hostStartFailed,
+    host,
+    windows,
+    attention,
+    updater,
+    log,
+    registerIpc: () => registerIpc(ipcMain, {
+      windows, drag, browser, updater, showProjectMenu,
+      openExternal: (url) => shell.openExternal(url),
+      pickFolder: (windowId) => pickFolder(factory.browserWindow(windowId)),
+      lastScreenshot: lastScreenshotPath,
+      revealInFinder,
+      openInEditor: openPathInEditor,
+      bootstrap: () => {
+        const ep = supervisor.currentEndpoint;
+        return ep ? { host: toHostInfo(ep), appVersion: app.getVersion() } : null;
+      },
+      isTrusted: (url) => isTrustedRendererUrl(url, renderer),
+      resolveWindowId: (sender) => { const w = BrowserWindow.fromWebContents(sender); return w ? windows.findByNativeId(w.id) : undefined; },
+      log: createLogger('ipc'),
+    }),
+    installMenu: () => Menu.setApplicationMenu(Menu.buildFromTemplate(buildAppMenuTemplate({
+      appName: PRODUCT_NAME,
+      isDev: !app.isPackaged,
+      send: (cmd) => { const id = windows.focused(); if (id) windows.send(id, IPC.menuCommand, cmd); },
+      newWindow: () => { windows.openNew([]); },
+      checkForUpdates: () => updater.check(),
+    }))),
+  });
+  if (!started) { app.quit(); return; }
+  await refreshNames();
+}

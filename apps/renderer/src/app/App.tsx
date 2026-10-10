@@ -18,7 +18,7 @@ import { TopBar } from '../shell/TopBar';
 import { NeedsYouRail } from '../sidebar/NeedsYouRail';
 import { Sidebar } from '../sidebar/Sidebar';
 import { IdxProvider, useActions, useClient, useIdx, useIdxStore } from '../store/context';
-import { hydrate, refresh } from '../store/hydrate';
+import { hydrate, loadSessions, refresh } from '../store/hydrate';
 import { createDefaultRegistry, TerminalRegistryProvider } from '../terminal';
 import { createIdxStore, type IdxStore } from '../store/store';
 import { usePrefs } from '../theme/prefs';
@@ -53,14 +53,21 @@ function useHydration() {
 /** Desktop → renderer signals that are not keyboard shortcuts (notification clicks, File menu). */
 function useDesktopSignals() {
   const actions = useActions();
+  const client = useClient();
+  const store = useIdxStore();
   useEffect(() => {
     const offFocus = preload().onFocusSession(({ projectId, sessionId }) => {
       void actions.openProject(projectId);
       actions.selectSession(projectId, sessionId);
     });
     const offMenu = preload().onMenuCommand((c) => { if (c === 'open-project') void actions.addFolder(); });
-    return () => { offFocus(); offMenu(); };
-  }, [actions]);
+    // Main moved a project in/out of this window (drag, "Move to window") or restored it.
+    const offWindow = preload().onWindowState((w) => {
+      store.setState({ windowProjectIds: w.projectIds, activeProjectId: w.activeProjectId ?? w.projectIds[0] ?? null });
+      for (const id of w.projectIds) if (!store.getState().sessionsLoad[id]) void loadSessions(client, store, id);
+    });
+    return () => { offFocus(); offMenu(); offWindow(); };
+  }, [actions, client, store]);
 }
 
 function Root() {

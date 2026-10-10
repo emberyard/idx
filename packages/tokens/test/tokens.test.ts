@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { inGamut, oklchToSrgb, toHex } from '../src/color.ts';
-import { ACCENT, COLOR_ROLES, colors, radius, size, text } from '../src/tokens.ts';
+import { ACCENT, COLOR_ROLES, colors, radius, size, text, windowBackground } from '../src/tokens.ts';
 
 describe('colour conversion', () => {
   it('reproduces the reference primary hex (validates the math)', () => {
@@ -63,5 +63,11 @@ describe('scales', () => {
     expect(size.sidebar).toBe('256px');
     expect(radius['3xl']).toBe('22px');
     expect(radius['2xl']).toBe('18px');
+  });
+});
+
+describe('desktop contract', () => {
+  it('exports windowBackground matching the page background (no flash on window open)', () => {
+    expect(windowBackground).toEqual({ dark: colors.dark.background, light: colors.light.background });
   });
 });

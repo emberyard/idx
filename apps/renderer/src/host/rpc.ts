@@ -66,11 +66,6 @@ export interface RpcMap {
   'files.watch': { params: { projectId: string }; result: void };
   'attention.list': { params: Empty; result: AttentionItem[] };
   'window.list': { params: Empty; result: Window[] };
-  /** Persists this window's full state (spec §8 restore): strip, active project and layout. */
-  'window.saveLayout': {
-    params: { windowId: string; projectIds: string[]; activeProjectId: string | null; layout: RendererLayout };
-    result: void;
-  };
   'profile.list': { params: Empty; result: Profile[] };
   'host.version': { params: Empty; result: { version: string } };
 }

@@ -95,17 +95,6 @@ it('setEndpoint reconnects to the new host url', async () => {
   }
 });
 
-it('saveLayout sends the full window state and keeps layout keys the renderer does not own', async () => {
-  const { raw, client } = setup();
-  await client.call('window.list', {}); // caches w1's wire layout { rightPanel: 'diff' }
-  (raw.call as ReturnType<typeof vi.fn>).mockClear();
-  await client.call('window.saveLayout', { windowId: 'w1', projectIds: ['p1'], activeProjectId: 'p1', layout: { sidebarOpen: false, rightPanel: { open: false, tab: 'files' } } });
-  expect(raw.call).toHaveBeenCalledWith('window.saveLayout', {
-    id: 'w1', projectIds: ['p1'], activeProjectId: 'p1',
-    layout: { sidebarWidth: 300, sidebarCollapsed: true, rightPanel: null, rightPanelTab: 'files' },
-  });
-});
-
 it('drops the underlying RPC listener when the last handler unsubscribes', () => {
   const { raw, client } = setup();
   const off = vi.fn();

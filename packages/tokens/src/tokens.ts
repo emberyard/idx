@@ -93,6 +93,12 @@ export const colors: Record<ThemeName, Record<ColorRole, string>> = {
   },
 };
 
+/** Native window background (desktop main, before the renderer paints): same as the page background. */
+export const windowBackground: { dark: string; light: string } = {
+  dark: colors.dark.background,
+  light: colors.light.background,
+};
+
 export const font = {
   sans: '-apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif',
   mono: 'ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace',

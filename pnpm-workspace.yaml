@@ -4,4 +4,8 @@ packages:
   - packages/salvage/*
 allowBuilds:
   better-sqlite3: true
+  electron-winstaller: false
   esbuild: true
+peerDependencyRules:
+  allowedVersions:
+    electron-vite>vite: '8'

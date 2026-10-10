@@ -3,72 +3,14 @@
  * Components only ever see `IdxPreload` (via `preload()`); the bridge's real shape lives here.
  */
 
-// ---------- Bridge mirror ----------
-// MERGE: replace this block with `import type { IdxBridge, BrowserTab as BridgeTab, UpdateStatus as BridgeUpdate,
-//   HostInfo } from '@idx/desktop/bridge';` (subsystem C). Mirrored so this worktree compiles alone.
-type Unsubscribe = () => void;
-interface HostInfo { url: string; port: number; token: string }
-interface BridgeTab {
-  id: string; projectId: string; url: string; title: string;
-  isLoading: boolean; canGoBack: boolean; canGoForward: boolean; active: boolean;
-}
-type BridgeUpdate =
-  | { phase: 'idle' } | { phase: 'disabled'; reason: 'dev' } | { phase: 'checking' }
-  | { phase: 'available'; version: string } | { phase: 'downloading'; percent: number }
-  | { phase: 'ready'; version: string } | { phase: 'installing'; version: string }
-  | { phase: 'error'; message: string };
-type MoveOutcome = { ok: true; windowId: string } | { ok: false; reason: string };
-export type MenuCommand =
-  | 'new-session' | 'open-project' | 'settings' | 'close-tab' | 'paste-last-screenshot'
-  | 'command-palette' | 'toggle-sidebar' | 'next-needs-you'
-  | 'select-project-1' | 'select-project-2' | 'select-project-3' | 'select-project-4' | 'select-project-5'
-  | 'select-project-6' | 'select-project-7' | 'select-project-8' | 'select-project-9';
-export interface IdxBridge {
-  readonly hostUrl: string;
-  readonly hostPort: number;
-  readonly hostToken: string;
-  readonly appVersion: string;
-  readonly windowId: string;
-  readonly platform: string;
-  onHost(cb: (host: HostInfo) => void): Unsubscribe;
-  readonly window: {
-    moveProject(projectId: string, to: string | 'new'): Promise<MoveOutcome>;
-    showProjectMenu(projectId: string): Promise<void>;
-  };
-  readonly drag: {
-    start(projectId: string): void;
-    drop(index: number): void;
-    end(): void;
-    onActive(cb: (active: { projectId: string } | null) => void): Unsubscribe;
-  };
-  readonly browser: {
-    open(projectId: string, url?: string): Promise<string>;
-    close(tabId: string): Promise<void>;
-    activate(tabId: string): Promise<void>;
-    list(projectId: string): Promise<BridgeTab[]>;
-    navigate(tabId: string, input: string): Promise<void>;
-    back(tabId: string): Promise<void>;
-    forward(tabId: string): Promise<void>;
-    reload(tabId: string): Promise<void>;
-    setPanel(projectId: string, rect: { x: number; y: number; width: number; height: number } | null): Promise<void>;
-    onTabs(cb: (e: { projectId: string; tabs: BridgeTab[] }) => void): Unsubscribe;
-  };
-  readonly shell: {
-    openExternal(url: string): Promise<boolean>;
-    pickFolder(): Promise<string | null>;
-    pasteLastScreenshot(): Promise<string | null>;
-    revealInFinder(absPath: string): Promise<void>;
-    openInEditor(absPath: string, editor: 'cursor' | 'vscode' | 'default'): Promise<boolean>;
-    previewUrl(absPath: string): string;
-  };
-  readonly update: {
-    check(): Promise<void>;
-    install(): Promise<void>;
-    onStatus(cb: (s: BridgeUpdate) => void): Unsubscribe;
-  };
-  onMenuCommand(cb: (command: MenuCommand) => void): Unsubscribe;
-  onFocusSession(cb: (target: { projectId: string; sessionId: string }) => void): Unsubscribe;
-}
+// ---------- Bridge (subsystem C) ----------
+import type {
+  BrowserTab as BridgeTab, IdxBridge, MenuCommand, UpdateStatus as BridgeUpdate, WindowState,
+} from '@idx/desktop/bridge';
+import { layoutFromWire, layoutToWire } from './client';
+import type { PanelLayout, RendererLayout } from './rpc';
+
+export type { IdxBridge, MenuCommand };
 
 // ---------- Renderer-facing contract ----------
 export interface Bounds { x: number; y: number; width: number; height: number }
@@ -82,6 +24,14 @@ export type UpdateStatus =
   | { state: 'available' | 'downloading'; version: string }
   | { state: 'ready'; version: string }
   | { state: 'error'; message: string };
+
+export interface WindowSnapshot { projectIds: string[]; activeProjectId: string | null; layout: RendererLayout }
+
+const snapshotFromBridge = (w: WindowState): WindowSnapshot => ({
+  projectIds: [...w.projectIds],
+  activeProjectId: w.activeProjectId,
+  layout: layoutFromWire((w.layout ?? {}) as PanelLayout),
+});
 
 export interface IdxPreload {
   windowId: string;
@@ -98,6 +48,13 @@ export interface IdxPreload {
   pathForFile(file: File): string;
   /** Cross-window project drag (main tracks the OS cursor). */
   drag: { start(projectId: string): void; drop(index: number): void; end(): void };
+  /**
+   * This window's state (strip, active project, layout). Main owns window records and persists
+   * them to the host (`window.saveLayout`); it also resolves a project that is open elsewhere.
+   */
+  persistWindow(state: WindowSnapshot): Promise<void>;
+  /** Main pushed new state for this window (a project moved in/out, restore). */
+  onWindowState(cb: (state: WindowSnapshot) => void): () => void;
   /** The host restarted on a new port/token. */
   onHost(cb: (host: { port: number; token: string }) => void): () => void;
   onMenuCommand(cb: (command: MenuCommand) => void): () => void;
@@ -173,6 +130,8 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
     // GAP(C): webUtils.getPathForFile is not exposed; dropped files without a path are skipped.
     pathForFile: (file) => (file as File & { path?: string }).path ?? '',
     drag: { start: (id) => b.drag.start(id), drop: (i) => b.drag.drop(i), end: () => b.drag.end() },
+    persistWindow: (w) => b.window.update({ projectIds: w.projectIds, activeProjectId: w.activeProjectId, layout: layoutToWire(w.layout) }),
+    onWindowState: (cb) => b.window.onState((w) => cb(snapshotFromBridge(w))),
     onHost: (cb) => b.onHost((h) => cb({ port: h.port, token: h.token })),
     onMenuCommand: (cb) => b.onMenuCommand(cb),
     onFocusSession: (cb) => b.onFocusSession(cb),
@@ -208,7 +167,7 @@ let override: IdxPreload | null = null;
 
 export function preload(): IdxPreload {
   if (override) return override;
-  adapted ??= adaptBridge((window as unknown as { idx: IdxBridge }).idx);
+  adapted ??= adaptBridge(window.idx);
   return adapted;
 }
 

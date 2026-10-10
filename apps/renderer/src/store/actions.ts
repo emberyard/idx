@@ -96,8 +96,9 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   });
   for (const [id, sess] of Object.entries(get().sessions)) prevStatus.set(id, sess.status);
 
-  // Spec §8: the host's window record (strip, active project, layout) is what restore uses, so any
-  // change to it is persisted. The windowId is the bridge's (main registered the window with it).
+  // Spec §8: the window record (strip, active project, layout) is what restore uses, so every change
+  // is persisted. It goes through the bridge: main owns window records (it registered this window
+  // under the bridge's windowId), resolves cross-window moves, and writes them to the host.
   const windowState = (s: ReturnType<typeof get>) => ({
     projectIds: s.windowProjectIds,
     activeProjectId: s.activeProjectId,
@@ -110,7 +111,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     const key = JSON.stringify(state);
     if (key === lastWindow) return;
     lastWindow = key;
-    void client.call('window.saveLayout', { windowId: s.windowId, ...state }).catch(() => {});
+    void preload().persistWindow(state).catch(() => {});
   });
 
   const withSession = (fn: (id: string) => Promise<unknown>) => async () => {

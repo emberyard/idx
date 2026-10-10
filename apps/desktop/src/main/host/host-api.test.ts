@@ -1,0 +1,115 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { HostConnection, pingHost, type RpcLike } from './host-api';
+
+type FakeClient = RpcLike & { calls: Array<[string, unknown]>; emit(e: string): void; drop(): void; closed: boolean };
+
+function fakeClient(responses: Record<string, unknown>): FakeClient {
+  const handlers = new Map<string, (p: unknown) => void>();
+  const closeHandlers: Array<() => void> = [];
+  const client: FakeClient = {
+    calls: [],
+    closed: false,
+    async call(method, params) { client.calls.push([method, params]); return responses[method]; },
+    on(event, cb) { handlers.set(event, cb); return () => handlers.delete(event); },
+    onClose(cb) { closeHandlers.push(cb); },
+    close() { client.closed = true; for (const h of closeHandlers) h(); },
+    emit(e) { handlers.get(e)?.(undefined); },
+    drop() { for (const h of closeHandlers) h(); },
+  };
+  return client;
+}
+
+const EP = { port: 4100, token: 'secret' };
+const rawWindow = { id: 'w1', bounds: { x: 1, y: 2, width: 800, height: 600 }, projectIds: ['p1'], activeProjectId: 'p1', layout: { a: 1 } };
+
+beforeEach(() => { vi.useFakeTimers(); });
+afterEach(() => { vi.useRealTimers(); });
+
+describe('HostConnection', () => {
+  it('maps window.list and drops malformed rows', async () => {
+    const c = fakeClient({ 'window.list': [rawWindow, { id: 3 }] });
+    const host = new HostConnection(() => c, 1000);
+    host.connect(EP);
+    expect(await host.windowList()).toEqual([rawWindow]);
+    expect(c.calls).toEqual([['window.list', {}]]);
+  });
+
+  it('register / saveLayout send the flat Window shape with an object layout', async () => {
+    const c = fakeClient({});
+    const host = new HostConnection(() => c, 1000);
+    host.connect(EP);
+    await host.windowRegister({ ...rawWindow, layout: null });
+    await host.windowSaveLayout({ ...rawWindow, activeProjectId: null });
+    await host.windowUnregister('w1');
+    expect(c.calls).toEqual([
+      ['window.register', { ...rawWindow, layout: {} }],
+      ['window.saveLayout', { ...rawWindow, activeProjectId: null }],
+      ['window.unregister', { id: 'w1' }],
+    ]);
+  });
+
+  it('maps attention.list and project.list', async () => {
+    const c = fakeClient({
+      'attention.list': [{ sessionId: 's1', projectId: 'p1', kind: 'permission', since: 5 }, { kind: 'bogus' }],
+      'project.list': [{ id: 'p1', name: 'One', archived: false, path: '/code/one' }, { id: 'p2', name: 'Two' }],
+    });
+    const host = new HostConnection(() => c, 1000);
+    host.connect(EP);
+    expect(await host.attentionList()).toEqual([{ sessionId: 's1', projectId: 'p1', kind: 'permission', since: 5 }]);
+    expect(await host.projectList()).toEqual([{ id: 'p1', name: 'One', archived: false, path: '/code/one' }, { id: 'p2', name: 'Two', archived: false }]);
+  });
+
+  it('reconnect closes the old client and resyncs subscribers', () => {
+    const clients = [fakeClient({}), fakeClient({})];
+    const eps: unknown[] = [];
+    const host = new HostConnection((ep) => { eps.push(ep); return clients[eps.length - 1]!; }, 1000);
+    const cb = vi.fn();
+    host.onEvent('attention.changed', cb);
+    host.connect(EP);
+    host.connect({ port: 4200, token: 'next' });
+    expect(clients[0]!.closed).toBe(true);
+    expect(eps).toEqual([EP, { port: 4200, token: 'next' }]);
+    expect(cb).toHaveBeenCalledTimes(2); // resync fire on each connect
+    clients[1]!.emit('attention.changed');
+    expect(cb).toHaveBeenCalledTimes(3);
+  });
+
+  it('reconnects to the same endpoint after an unexpected socket close', async () => {
+    const clients = [fakeClient({}), fakeClient({})];
+    let n = 0;
+    const host = new HostConnection(() => clients[n++]!, 1000);
+    host.connect(EP);
+    clients[0]!.drop();
+    await vi.advanceTimersByTimeAsync(999);
+    expect(n).toBe(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(n).toBe(2);
+  });
+
+  it('does not reconnect after close()', async () => {
+    let n = 0;
+    const host = new HostConnection(() => { n += 1; return fakeClient({}); }, 1000);
+    host.connect(EP);
+    host.close();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(n).toBe(1);
+  });
+
+  it('throws when called before connect', async () => {
+    await expect(new HostConnection(() => fakeClient({}), 1000).windowList()).rejects.toThrow(/not connected/);
+  });
+});
+
+describe('pingHost', () => {
+  it('true on reply, false on rejection or timeout, always closes', async () => {
+    const ok = fakeClient({ 'host.ping': { pong: true, ts: 1 } });
+    expect(await pingHost(EP, 100, () => ok)).toBe(true);
+    expect(ok.closed).toBe(true);
+    const bad: RpcLike = { call: async () => { throw new Error('ECONNREFUSED'); }, on: () => () => {}, onClose: () => {}, close: () => {} };
+    expect(await pingHost(EP, 100, () => bad)).toBe(false);
+    const hang: RpcLike = { call: () => new Promise(() => {}), on: () => () => {}, onClose: () => {}, close: () => {} };
+    const p = pingHost(EP, 100, () => hang);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(await p).toBe(false);
+  });
+});
