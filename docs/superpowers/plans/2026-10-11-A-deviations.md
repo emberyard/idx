@@ -35,3 +35,8 @@ Plan: `2026-10-11-A-protocol-host.md`. Every place the build differs from the pl
 
 ## Task 14: attention
 - `AttentionService.sync(session, hasPending, reported?)`: the third argument is the contract's `StatusEvent.attention` and wins over the derived kind (plan B: "derive Attention from `StatusEvent.attention`"). idle/working always clear. Extra test added.
+
+## Task 15: driver contract (binding reconciliation)
+- **No `apps/host/src/sessions/driver.ts`, no host `DriverEvent`.** The host imports `SessionDriver`, `DriverRegistry`, `DriverFactory`, `DriverEvents`, `StartOptions`, `ResumeOptions`, `SendInput`, `PermissionAnswer`, … from `@idx/protocol/driver` (the committed plan-B contract).
+- **No `Emitter` util.** The contract uses `node:events` `EventEmitter<DriverEvents>`; `@idx/host/testing` exports only `FakeDriver`.
+- `FakeDriver(sessionId, { kind?, autoReply?, now? })` implements the contract (`DriverFactory = (sessionId) => SessionDriver`). Like the real driver it emits the **user message itself** from `send()` and returns `{ messageId }`, de-duplicates status events, and reports failures via `failure`. Test controls: `requestPermission()`, `crash()`, `setStatus()`, `failStart`, `failResume`, `calls`, `started`, `resumedFrom`.
