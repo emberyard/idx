@@ -20,3 +20,6 @@ Plan: `2026-10-11-A-protocol-host.md`. Every place the build differs from the pl
 ## Task 3: RPC/event contract
 - `SessionEvent` gains `{ type: 'delta', messageId, kind: 'text'|'thinking', text }` so the contract's `delta` stream reaches the renderer.
 - `SessionEvent` `status` gains optional `attention` (straight from the contract's `StatusEvent.attention`).
+
+## Task 6: RPC client
+- `WebSocketLike.addEventListener` listener takes `(event: unknown)` (plan: `(event: { data?: unknown })`). TS 7 rejects the plan's all-optional "weak type" against `ws`'s `CloseEvent`, so `ws.WebSocket` did not satisfy `WebSocketLike`. `data` is read through a small type guard (`eventData`). Behaviour unchanged.
