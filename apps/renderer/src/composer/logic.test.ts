@@ -1,0 +1,32 @@
+import { expect, it } from 'vitest';
+import { makeMessage, textPart } from '../test/fixtures';
+import { HISTORY_IDLE, historyStep, keyIntent, promptHistory } from './logic';
+
+const k = (key: string, o: Partial<{ shiftKey: boolean; metaKey: boolean; isComposing: boolean }> = {}) => ({ key, shiftKey: false, metaKey: false, isComposing: false, ...o });
+const ctx = (o: Partial<Parameters<typeof keyIntent>[1]> = {}) => ({ working: false, menuOpen: false, caretAtStart: false, caretAtEnd: true, empty: false, browsingHistory: false, ...o });
+
+it('maps Enter by turn state', () => {
+  expect(keyIntent(k('Enter'), ctx())).toBe('send');
+  expect(keyIntent(k('Enter', { shiftKey: true }), ctx())).toBe('none');
+  expect(keyIntent(k('Enter'), ctx({ working: true }))).toBe('queue');
+  expect(keyIntent(k('Enter', { metaKey: true }), ctx({ working: true }))).toBe('redirect');
+  expect(keyIntent(k('Enter', { isComposing: true }), ctx())).toBe('none');
+  expect(keyIntent(k('Enter'), ctx({ menuOpen: true }))).toBe('none');
+});
+it('walks prompt history with ↑/↓', () => {
+  expect(keyIntent(k('ArrowUp'), ctx({ empty: true, caretAtStart: true }))).toBe('history-prev');
+  expect(keyIntent(k('ArrowUp'), ctx({ caretAtStart: true }))).toBe('none');
+  const prompts = ['one', 'two'];
+  let r = historyStep(HISTORY_IDLE, 'prev', prompts, 'draft');
+  expect(r.text).toBe('two');
+  r = historyStep(r.state, 'prev', prompts, r.text);
+  expect(r.text).toBe('one');
+  r = historyStep(r.state, 'next', prompts, r.text);
+  expect(r.text).toBe('two');
+  r = historyStep(r.state, 'next', prompts, r.text);
+  expect(r).toEqual({ state: HISTORY_IDLE, text: 'draft' });
+});
+it('derives history from user messages', () => {
+  const msgs = [makeMessage({ role: 'user', parts: [textPart('a')] }), makeMessage({ role: 'assistant', parts: [textPart('x')] }), makeMessage({ role: 'user', parts: [textPart('b')] })];
+  expect(promptHistory(msgs, 10)).toEqual(['a', 'b']);
+});
