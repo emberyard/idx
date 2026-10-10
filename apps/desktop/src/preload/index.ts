@@ -1,0 +1,72 @@
+import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
+import { parseBridgeArgs } from '../shared/bridge-args';
+import type {
+  BridgeBootstrap, BrowserTab, HostInfo, IdxBridge, MenuCommand, MoveOutcome, PanelRect, Unsubscribe, UpdateStatus, WindowPatch, WindowState,
+} from '../shared/bridge';
+import { IPC } from '../shared/ipc';
+
+const args = parseBridgeArgs(process.argv);
+if (!args) throw new Error('idx preload: missing --idx-window-id');
+
+// Host port/token come over IPC (never argv or a URL query of the page). One sync call at load.
+const boot = ipcRenderer.sendSync(IPC.bootstrap) as BridgeBootstrap | null;
+if (!boot) throw new Error('idx preload: bootstrap refused or host not ready');
+
+function subscribe<T>(channel: string, cb: (payload: T) => void): Unsubscribe {
+  const listener = (_e: IpcRendererEvent, payload: T): void => cb(payload);
+  ipcRenderer.on(channel, listener);
+  return () => { ipcRenderer.removeListener(channel, listener); };
+}
+
+const invoke = <T>(channel: string, ...a: unknown[]): Promise<T> => ipcRenderer.invoke(channel, ...a) as Promise<T>;
+
+const bridge: IdxBridge = {
+  hostUrl: boot.host.url,
+  hostPort: boot.host.port,
+  hostToken: boot.host.token,
+  appVersion: boot.appVersion,
+  windowId: args.windowId,
+  platform: process.platform,
+  onHost: (cb) => subscribe<HostInfo>(IPC.hostChanged, cb),
+  window: {
+    getState: () => invoke<WindowState | null>(IPC.windowGetState),
+    update: (patch: WindowPatch) => invoke<void>(IPC.windowUpdate, patch),
+    moveProject: (projectId, to) => invoke<MoveOutcome>(IPC.windowMoveProject, projectId, to),
+    openNew: (projectIds = []) => invoke<string>(IPC.windowOpenNew, projectIds),
+    showProjectMenu: (projectId) => invoke<void>(IPC.windowProjectMenu, projectId),
+    onState: (cb) => subscribe<WindowState>(IPC.windowState, cb),
+  },
+  drag: {
+    start: (projectId) => { ipcRenderer.send(IPC.dragStart, projectId); },
+    drop: (index) => { ipcRenderer.send(IPC.dragDrop, index); },
+    end: () => { ipcRenderer.send(IPC.dragEnd); },
+    onActive: (cb) => subscribe<{ projectId: string } | null>(IPC.dragActive, cb),
+  },
+  browser: {
+    open: (projectId, url) => invoke<string>(IPC.browserOpen, projectId, url),
+    close: (tabId) => invoke<void>(IPC.browserClose, tabId),
+    activate: (tabId) => invoke<void>(IPC.browserActivate, tabId),
+    list: (projectId) => invoke<BrowserTab[]>(IPC.browserList, projectId),
+    navigate: (tabId, input) => invoke<void>(IPC.browserNavigate, tabId, input),
+    back: (tabId) => invoke<void>(IPC.browserBack, tabId),
+    forward: (tabId) => invoke<void>(IPC.browserForward, tabId),
+    reload: (tabId) => invoke<void>(IPC.browserReload, tabId),
+    setPanel: (projectId, rect: PanelRect | null) => invoke<void>(IPC.browserSetPanel, projectId, rect),
+    onTabs: (cb) => subscribe<{ projectId: string; tabs: BrowserTab[] }>(IPC.browserTabs, cb),
+  },
+  shell: {
+    openExternal: (url) => invoke<boolean>(IPC.openExternal, url),
+    pickFolder: () => invoke<string | null>(IPC.pickFolder),
+    pasteLastScreenshot: () => invoke<string | null>(IPC.pasteLastScreenshot),
+  },
+  update: {
+    check: () => invoke<void>(IPC.updateCheck),
+    install: () => invoke<void>(IPC.updateInstall),
+    getStatus: () => invoke<UpdateStatus>(IPC.updateGetStatus),
+    onStatus: (cb) => subscribe<UpdateStatus>(IPC.updateStatus, cb),
+  },
+  onMenuCommand: (cb) => subscribe<MenuCommand>(IPC.menuCommand, cb),
+  onFocusSession: (cb) => subscribe<{ projectId: string; sessionId: string }>(IPC.focusSession, cb),
+};
+
+contextBridge.exposeInMainWorld('idx', bridge);
