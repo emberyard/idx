@@ -45,3 +45,9 @@ Plan: `2026-10-11-A-protocol-host.md`. Every place the build differs from the pl
 - `setCheckpoint(messageId, checkpointId)` added; `upsertMessage` keeps an existing checkpoint; `copyMessages` does not copy checkpoints (they belong to the source provider session).
 - `insertPermission`/`getPermission` round-trip the contract detail via `permissions.meta`.
 - `resolvePermission(id, resolution: PermissionResolution)` (accepts `cancelled`).
+
+## Coordinator additions (binding, from plan B's contract)
+- `config.ts`: `CLAUDE_EXECUTABLE_HOME_RELATIVE = '.local/bin/claude'`, `ENV_CLAUDE_PATH = 'IDX_CLAUDE_PATH'`, `claudeExecutable(home, env)`, `CLAUDE_TERMINAL_ONLY_COMMANDS` (19 names, no slash), `CLAUDE_PAUSE_GRACE_MS = 5000`, `claudeClientApp(version)` → `idx/<version>`. `config.ts` must stay browser-safe, so `~` expansion is a pure helper; the host calls `claudeExecutable(os.homedir(), process.env)` and `claudeClientApp(<host package version>)` (see `claudeDriverConfig()` in the host, Task 23).
+- Attention: a status event with `attention: 'error'` always raises an `error` attention item (needs-you), whatever the status.
+- SessionService (Tasks 17–20): a session whose driver is dead (status `error`) or paused is resumed again on the **same driver instance**; a Claude session that was never prompted (no user message) is `start()`ed fresh on resume/restart instead of `resume()`d (it has no transcript summary yet).
+- Lockfile/ready-line/`IDX_DATA_DIR`/ws-URL contract kept exactly as planned (builder C codes against it).

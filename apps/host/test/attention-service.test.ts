@@ -67,4 +67,14 @@ describe('AttentionService', () => {
     attention.sync({ id: 's1', projectId: 'p1', status: 'working' }, false, 'question');
     expect(attention.list()).toEqual([]);
   });
+
+  it("treats a reported 'error' attention as needs-you whatever the status", () => {
+    env = makeTestEnv();
+    seedProject(env.deps.db);
+    seedSession('s1');
+    const attention = new AttentionService(env.deps);
+    attention.sync({ id: 's1', projectId: 'p1', status: 'idle' }, false, 'error');
+    expect(attention.list()[0]?.kind).toBe('error');
+  });
 });
+

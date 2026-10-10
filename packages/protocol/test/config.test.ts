@@ -32,3 +32,24 @@ describe('config', () => {
     expect(hostUrl(4100, 'a b')).toBe('ws://127.0.0.1:4100/?token=a%20b');
   });
 });
+
+describe('claude driver config', () => {
+  it('defaults the executable to ~/.local/bin/claude, overridable by IDX_CLAUDE_PATH', async () => {
+    const c = await import('../src/config.js');
+    expect(c.ENV_CLAUDE_PATH).toBe('IDX_CLAUDE_PATH');
+    expect(c.claudeExecutable('/Users/me', {})).toBe('/Users/me/.local/bin/claude');
+    expect(c.claudeExecutable('/Users/me', { IDX_CLAUDE_PATH: '/opt/claude' })).toBe('/opt/claude');
+    expect(c.claudeExecutable('/Users/me', { IDX_CLAUDE_PATH: '' })).toBe('/Users/me/.local/bin/claude');
+  });
+
+  it('lists terminal-only commands without slashes, a pause grace and a client app tag', async () => {
+    const c = await import('../src/config.js');
+    expect(c.CLAUDE_TERMINAL_ONLY_COMMANDS).toEqual([
+      'login', 'logout', 'plugin', 'hooks', 'memory', 'voice', 'vim', 'theme', 'statusline', 'terminal-setup', 'ide',
+      'btw', 'add-dir', 'release-notes', 'bug', 'help', 'upgrade', 'privacy-settings', 'install-github-app',
+    ]);
+    expect(c.CLAUDE_TERMINAL_ONLY_COMMANDS.some((n) => n.startsWith('/'))).toBe(false);
+    expect(c.CLAUDE_PAUSE_GRACE_MS).toBe(5000);
+    expect(c.claudeClientApp('0.1.0')).toBe('idx/0.1.0');
+  });
+});

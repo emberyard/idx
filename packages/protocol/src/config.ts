@@ -57,3 +57,28 @@ export function idxPaths(home: string): IdxPaths {
 export function hostUrl(port: number, token: string): string {
   return `ws://${HOST_BIND_ADDRESS}:${port}/?token=${encodeURIComponent(token)}`;
 }
+
+// ---- Claude driver (plan B: the host passes these into the adapter; the adapter bakes in no defaults) ----
+
+/** Default `claude` location, relative to the user's home. Expanded at runtime by `claudeExecutable()`. */
+export const CLAUDE_EXECUTABLE_HOME_RELATIVE = '.local/bin/claude';
+export const ENV_CLAUDE_PATH = 'IDX_CLAUDE_PATH';
+/** Slash commands (no leading slash) that only work in the terminal UI; they trigger the pause → terminal handoff. */
+export const CLAUDE_TERMINAL_ONLY_COMMANDS: readonly string[] = [
+  'login', 'logout', 'plugin', 'hooks', 'memory', 'voice', 'vim', 'theme', 'statusline', 'terminal-setup', 'ide',
+  'btw', 'add-dir', 'release-notes', 'bug', 'help', 'upgrade', 'privacy-settings', 'install-github-app',
+];
+/** How long `pause()` waits for a running turn to finish before closing the query. */
+export const CLAUDE_PAUSE_GRACE_MS = 5000;
+const CLAUDE_CLIENT_APP_PREFIX = 'idx';
+
+/** Path of the `claude` CLI: `$IDX_CLAUDE_PATH` when set, else `<home>/.local/bin/claude`. Pure (browser-safe). */
+export function claudeExecutable(home: string, env: Readonly<Record<string, string | undefined>>): string {
+  const override = env[ENV_CLAUDE_PATH];
+  return override ? override : joinPath(home, CLAUDE_EXECUTABLE_HOME_RELATIVE);
+}
+
+/** SDK `clientApp` tag, `idx/<host version>`. */
+export function claudeClientApp(hostVersion: string): string {
+  return `${CLAUDE_CLIENT_APP_PREFIX}/${hostVersion}`;
+}

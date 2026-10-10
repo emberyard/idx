@@ -28,7 +28,7 @@ export class AttentionService {
   /**
    * Re-derive the attention item for a session. `reported` is the kind the driver attached to its
    * status event (contract `StatusEvent.attention`); it wins over the derived kind, except that
-   * idle/working never hold attention.
+   * idle/working never hold attention — unless the driver reports `error`, which always does.
    */
   sync(
     session: Pick<Session, 'id' | 'projectId' | 'status'>,
@@ -36,7 +36,8 @@ export class AttentionService {
     reported?: AttentionKind | undefined,
   ): void {
     const derived = attentionKindFor(session.status, hasPendingPermission);
-    const kind = derived === null ? null : (reported ?? derived);
+    // A driver-reported error always needs the user, even on an otherwise idle session.
+    const kind = reported === 'error' ? 'error' : derived === null ? null : (reported ?? derived);
     const current = this.deps.db.prepare('SELECT * FROM attention WHERE session_id = ?').get(session.id) as AttentionRow | undefined;
     if (kind === null) {
       if (current) this.remove(session.id);
