@@ -12,7 +12,7 @@ import { RENDERER_DEV_PORT } from './config.js';
 export const HOST_START_TIMEOUT_MS = 15_000;
 export const HOST_LOCK_POLL_MS = 100;
 export const HOST_PING_INTERVAL_MS = 5_000;
-export const HOST_PING_TIMEOUT_MS = 2_000;
+export const HOST_PING_TIMEOUT_MS = 3_000;
 export const HOST_PING_MAX_MISSES = 3;
 export const HOST_RESTART_BASE_MS = 500;
 export const HOST_RESTART_MAX_MS = 30_000;

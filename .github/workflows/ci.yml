@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      # Version comes from the root package.json "packageManager" (pnpm@12.x), matching the lockfile.
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      # Native deps (better-sqlite3 now, node-pty later) fall back to node-gyp when no prebuild matches;
+      # ubuntu-latest already ships python3, make and g++. Electron's binary is fetched lazily, never here.
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      # Desktop tests mock or type-import electron only; nothing opens a display, so no xvfb.
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Test
+        run: pnpm test
+
+      - name: Build
+        run: pnpm build
