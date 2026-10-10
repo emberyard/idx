@@ -12,12 +12,12 @@ pnpm workspace (`apps/*`, `packages/*`, `packages/salvage/*`). Not every package
 |---|---|
 | `apps/host` | Long-lived Node daemon: projects, sessions, windows, attention, SQLite; JSON-RPC over a local WebSocket. |
 | `apps/desktop` | Electron main + preload: supervises the host, windows/restore, browser views, menus, updater, packaging. |
-| `apps/renderer` | React UI loaded by every window (subsystem D; not merged yet). |
+| `apps/renderer` | React UI loaded by every window (subsystem D). |
 | `packages/protocol` | zod schemas, RPC methods/events, RPC client/server, and all config constants (`config.ts`). |
 | `packages/adapter-claude` | Claude Code driver via the Agent SDK, using the installed `claude` CLI. |
-| `packages/adapter-gemini` | Gemini driver, PTY-backed (subsystem E; not merged yet). |
+| `packages/adapter-gemini` | Gemini driver, PTY-backed (subsystem E). |
 | `packages/tokens` | Design tokens (currently a stub exporting `windowBackground`; D replaces it). |
-| `packages/salvage/pty` | PTY manager ported from Yantra (subsystem E; not merged yet). |
+| `packages/salvage/pty` | PTY manager ported from Yantra (subsystem E). |
 
 ## Prerequisites
 
