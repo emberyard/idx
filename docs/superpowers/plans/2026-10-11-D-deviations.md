@@ -61,3 +61,11 @@ Plan: `2026-10-11-D-renderer.md`. Every place the build differs from the plan, a
 - The app root mounts E's `TerminalRegistryProvider` with `createDefaultRegistry(untypedClient(client))`.
 - Added: `useDesktopSignals` (notification click → `onFocusSession` focuses the session; File › Open project menu → `addFolder`), `preload().onHost` → `client.setEndpoint(port, token)` (host restarted on a new port/token), and a quiet `refresh()` re-sync after any reconnect (no boot skeleton).
 - xterm module mocks dropped from the App test (D no longer imports xterm).
+
+## Visual fidelity pass (after Task 29)
+Headless Chrome screenshots of a scratch FakeHost page (not committed) vs gallery 24 dark/light:
+- **Shell restructured:** the sidebar now runs the full window height with its own 52px drag strip under the traffic lights; the top bar sits over the main column only and has no bottom hairline (as in the reference). The top bar reserves the traffic-light inset only when the sidebar is hidden.
+- Transcript block gap 8px → 20px (reference rhythm between bubble, "Worked for" row and prose).
+- `composer-min` token 56px → 72px (reference composer is a taller slab).
+- `index.html` CSP `connect-src` also allows `ws://localhost:*` so Vite HMR works in dev.
+- Checked and matching: 52px bar, 256px sidebar (pure black in dark, zinc-50 in light), 18px user bubble, no assistant bubble, hairline under "Worked for", 22px glass composer with round indigo send, code wells dark in both themes, changed-files card with +/− in success/error tones.

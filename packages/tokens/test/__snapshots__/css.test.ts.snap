@@ -339,7 +339,7 @@ exports[`toCss > is stable 1`] = `
   --idx-size-toast: 320px;
   --idx-size-tooltip-max: 280px;
   --idx-size-scrollbar: 6px;
-  --idx-size-composer-min: 56px;
+  --idx-size-composer-min: 72px;
   --idx-size-composer-max: 320px;
   --idx-size-attachment: 44px;
   --idx-size-empty-tile: 36px;

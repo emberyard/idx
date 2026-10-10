@@ -1,15 +1,18 @@
+import { cn } from '../lib/cn';
 import { PanelLeft, PanelRight, Search } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { useActions } from '../store/context';
+import { useActions, useIdx } from '../store/context';
 import { IconButton, Kbd, Tooltip } from '../ui';
 import { useShell } from './AppShell';
 
 export function TopBar({ strip }: { strip: ReactNode }) {
   const actions = useActions();
   const { wide, overlayOpen, setOverlayOpen } = useShell();
+  const sidebarShown = useIdx((s) => wide && s.sidebarOpen);
   return (
-    <header role="banner" className="app-drag flex h-topbar shrink-0 items-center gap-2 border-b border-border bg-background pr-3">
-      <div aria-hidden className="w-traffic-inset shrink-0" />
+    <header role="banner" className={cn('app-drag flex h-topbar shrink-0 items-center gap-2 bg-background pr-3', sidebarShown && 'pl-2')}>
+      {/* Traffic lights live over the sidebar; reserve their inset only when the sidebar is hidden. */}
+      {sidebarShown ? null : <div aria-hidden className="w-traffic-inset shrink-0" />}
       <Tooltip label="Toggle sidebar" keys="mod+b">
         <IconButton label="Toggle sidebar" size="sm" variant="ghost-muted" className="app-no-drag"
           onClick={() => (wide ? actions.toggleSidebar() : setOverlayOpen(!overlayOpen))}>

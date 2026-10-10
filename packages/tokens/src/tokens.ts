@@ -127,7 +127,7 @@ export const size = {
   chat: '736px', 'chat-wide': '1152px', 'bubble-max': '80%', gutter: '20px', 'prose-gap': '0.65rem',
   panel: '540px', 'panel-min': '380px', 'file-tree': '240px',
   palette: '560px', dialog: '480px', toast: '320px', 'tooltip-max': '280px',
-  scrollbar: '6px', 'composer-min': '56px', 'composer-max': '320px', attachment: '44px',
+  scrollbar: '6px', 'composer-min': '72px', 'composer-max': '320px', attachment: '44px',
   'empty-tile': '36px', 'palette-top': '64px',
 } as const;
 

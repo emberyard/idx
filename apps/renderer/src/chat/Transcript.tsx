@@ -47,7 +47,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
       skeleton={<div className="mx-auto w-full max-w-chat px-gutter py-6"><SkeletonList rows={3} rowClassName="h-control" label="Loading transcript" /></div>}
       empty={<EmptyState icon={MessageSquareDashed} title="No messages yet" description="Your first prompt starts the conversation." />}
     >
-      <div role="log" aria-label="Transcript" aria-live="polite" className={cn('mx-auto flex w-full flex-col gap-2 px-gutter py-6', WIDTH[width])}>
+      <div role="log" aria-label="Transcript" aria-live="polite" className={cn('mx-auto flex w-full flex-col gap-5 px-gutter py-6', WIDTH[width])}>
         <h2 className="sr-only">Transcript</h2>
         {items.map((item) => {
           switch (item.kind) {
