@@ -1,8 +1,10 @@
-import { RENDERER, shortcutInfo } from '#config';
+import { LAYOUT, RENDERER, shortcutInfo } from '#config';
 import { formatShortcut } from '../lib/format';
 import { ArrowUp, Paperclip, Square } from 'lucide-react';
 import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
+import { useNarrowerThan } from '../lib/useElementWidth';
+import { useReadingWidth } from '../lib/readingWidth';
 import type { SendMode } from '../store/actions';
 import { useActions, useIdx } from '../store/context';
 import { EMPTY_MESSAGES, EMPTY_QUEUE } from '../store/store';
@@ -43,6 +45,8 @@ export function Composer() {
   const working = status === 'working';
   const toolbar = useRef<HTMLDivElement>(null);
   const hintFits = useHintFits(toolbar);
+  const compact = useNarrowerThan(toolbar, LAYOUT.composerCompactMaxWidth);
+  const readingWidth = useReadingWidth();
   useEffect(() => { if (focusNonce > 0) box.current?.focus(); }, [focusNonce]);
 
   const att = useAttachments();
@@ -121,7 +125,7 @@ export function Composer() {
   };
 
   return (
-    <div className="mx-auto w-full max-w-chat px-gutter pb-4">
+    <div className={cn('mx-auto w-full px-gutter pb-4', readingWidth)}>
       <form
         aria-label="Composer"
         onSubmit={onSubmit}
@@ -168,8 +172,8 @@ export function Composer() {
           className="field-sizing-content min-h-composer-min w-full resize-none bg-transparent px-4 pt-3 text-prompt text-foreground outline-none placeholder:text-subtle-foreground disabled:opacity-(--idx-effect-disabled-opacity)"
         />
         {/* Room runs out in this order: profile label, model label, the queue hint, mode label (see toolbarFit.ts). */}
-        <div ref={toolbar} role="group" aria-label="Message options" className="relative flex flex-wrap items-center gap-1 px-2.5 pb-2.5">
-          <div role="group" aria-label="Session settings" data-pickers className="flex min-w-(--pickers-min) flex-1 items-center gap-1"><ModelPicker /><ModePicker /><ProfilePicker /></div>
+        <div ref={toolbar} role="group" aria-label="Message options" data-compact={compact || undefined} className="relative flex flex-wrap items-center gap-1 px-2.5 pb-2.5">
+          <div role="group" aria-label="Session settings" data-pickers className="flex min-w-(--pickers-min) flex-1 items-center gap-1"><ModelPicker compact={compact} /><ModePicker /><ProfilePicker compact={compact} /></div>
           {working && hintFits ? <span className="shrink-0 whitespace-nowrap text-2xs text-muted-foreground">{QUEUE_HINT}</span> : null}
           {working ? <span data-hint-probe data-text={QUEUE_HINT} aria-hidden className="pointer-events-none invisible absolute whitespace-nowrap text-2xs before:content-[attr(data-text)]" /> : null}
           <div data-actions className="ml-auto flex shrink-0 items-center gap-1">

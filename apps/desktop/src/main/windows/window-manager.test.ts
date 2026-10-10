@@ -72,7 +72,8 @@ describe('WindowManager.restore', () => {
   it('opens one fresh centred window when nothing restores', async () => {
     const { wm, calls, created } = setup([], []);
     expect(await wm.restore()).toEqual({ opened: 1, skipped: 0 });
-    expect(created[0]!.bounds).toEqual({ x: 144, y: 121, width: 1440, height: 900 });
+    // IDX-18: 80% of the 1728×1092 work area, centred.
+    expect(created[0]!.bounds).toEqual({ x: 173, y: 134, width: 1382, height: 874 });
     expect(calls).toContain('register:new-1');
   });
 

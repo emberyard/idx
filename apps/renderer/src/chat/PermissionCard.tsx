@@ -43,7 +43,8 @@ export function PermissionCard({ permission, active }: { permission: Permission;
       {permission.description || permission.decisionReason ? (
         <p className="mt-1 text-sm text-muted-foreground">{permission.description ?? permission.decisionReason}</p>
       ) : null}
-      <div className="mt-2 truncate rounded-md bg-well px-3 py-2 font-mono text-code text-well-foreground">
+      {/* The whole command is what is being approved: it wraps (never truncates) at any width; very long input scrolls. */}
+      <div data-command className="mt-2 max-h-composer-max overflow-y-auto whitespace-pre-wrap wrap-anywhere rounded-md bg-well px-3 py-2 font-mono text-code text-well-foreground">
         {toolSummary(permission.tool, permission.input)}
       </div>
       <div className="mt-3 flex flex-wrap gap-2">

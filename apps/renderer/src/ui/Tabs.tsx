@@ -10,9 +10,11 @@ export interface TabsProps<V extends string> {
   onValueChange: (v: V) => void;
   variant?: 'segmented' | 'underline';
   idBase?: string;
+  /** Show only each tab's icon; its label becomes the accessible name and the hover title (a narrow header). */
+  iconOnly?: boolean;
 }
 
-export function Tabs<V extends string>({ label, items, value, onValueChange, variant = 'segmented', idBase }: TabsProps<V>) {
+export function Tabs<V extends string>({ label, items, value, onValueChange, variant = 'segmented', idBase, iconOnly = false }: TabsProps<V>) {
   const refs = useRef<Record<string, HTMLButtonElement | null>>({});
   const onKeyDown = (e: KeyboardEvent) => {
     const i = items.findIndex((t) => t.value === value);
@@ -26,7 +28,7 @@ export function Tabs<V extends string>({ label, items, value, onValueChange, var
   };
   return (
     <div role="tablist" aria-label={label} onKeyDown={onKeyDown}
-      className={variant === 'segmented' ? 'inline-flex items-center gap-0.5 rounded-lg bg-input/40 p-0.5' : 'flex items-center gap-1'}>
+      className={variant === 'segmented' ? 'inline-flex items-center gap-0.5 rounded-lg bg-input/40 p-0.5' : 'flex min-w-0 items-center gap-1 overflow-x-auto'}>
       {items.map((t) => {
         const selected = t.value === value;
         const Icon = t.icon;
@@ -39,17 +41,19 @@ export function Tabs<V extends string>({ label, items, value, onValueChange, var
             id={idBase ? `${idBase}-tab-${t.value}` : undefined}
             aria-controls={idBase ? `${idBase}-panel-${t.value}` : undefined}
             aria-selected={selected}
+            aria-label={iconOnly && Icon ? t.label : undefined}
+            title={iconOnly && Icon ? t.label : undefined}
             tabIndex={selected ? 0 : -1}
             onClick={() => onValueChange(t.value)}
             className={cn(
-              'inline-flex items-center gap-1.5 font-medium transition-quick focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-icon-sm',
+              'inline-flex shrink-0 items-center gap-1.5 font-medium transition-quick focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-icon-sm',
               variant === 'segmented'
                 ? cn('h-control-xs rounded-md px-2.5 text-xs', selected ? 'bg-popover text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground')
                 : cn('h-control-sm rounded-control px-2.5 text-sm', selected ? 'bg-hover text-foreground' : 'text-muted-foreground hover:text-foreground'),
             )}
           >
             {Icon ? <Icon aria-hidden /> : null}
-            {t.label}
+            {iconOnly && Icon ? null : t.label}
           </button>
         );
       })}

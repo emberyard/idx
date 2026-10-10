@@ -1,9 +1,10 @@
+import { LAYOUT } from '@idx/protocol/config';
 import { TOP_BAR_HEIGHT_PX, WINDOW_DEFAULT_SIZE, WINDOW_MIN_SIZE } from '@idx/protocol/config-desktop';
 import type { MoveOutcome, Point, WindowPatch, WindowState } from '../../shared/bridge';
 import { IPC } from '../../shared/ipc';
 import type { HostApi } from '../host/host-api';
 import type { Log } from '../log';
-import { centeredBounds, clampWindowBounds, contains, type Rect } from './bounds';
+import { clampWindowBounds, contains, defaultWindowBounds, type Rect } from './bounds';
 import type { WindowPersister } from './persister';
 import { planRestore } from './restore-planner';
 import type { SavedWindow } from './types';
@@ -189,7 +190,7 @@ export class WindowManager {
     const areas = this.d.factory.workAreas();
     const b = bounds
       ? clampWindowBounds(bounds, areas, WINDOW_MIN_SIZE, TOP_BAR_HEIGHT_PX)
-      : centeredBounds(WINDOW_DEFAULT_SIZE, areas[0] ?? FALLBACK_AREA);
+      : defaultWindowBounds(areas[0] ?? FALLBACK_AREA, WINDOW_MIN_SIZE, LAYOUT.window.defaultFraction);
     return { id: this.d.newId(), bounds: b, projectIds: [...projectIds], activeProjectId: projectIds[0] ?? null, layout: null };
   }
 

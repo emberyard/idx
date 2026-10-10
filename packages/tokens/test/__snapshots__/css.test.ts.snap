@@ -402,6 +402,8 @@ exports[`toCss > is stable 1`] = `
   --idx-size-icon-sm: 14px;
   --idx-size-icon-status: 12px;
   --idx-size-chat: 736px;
+  --idx-size-chat-share: 62cqw;
+  --idx-size-chat-max: 960px;
   --idx-size-chat-wide: 1152px;
   --idx-size-bubble-max: 80%;
   --idx-size-gutter: 20px;
@@ -419,6 +421,8 @@ exports[`toCss > is stable 1`] = `
   --idx-size-attachment: 44px;
   --idx-size-empty-tile: 36px;
   --idx-size-palette-top: 64px;
+  --idx-size-strip-tab-min: 96px;
+  --idx-size-strip-fade: 24px;
   --idx-size-picker-label-min: 48px;
   --idx-size-resize-handle: 6px;
   --idx-motion-fast: 150ms;
@@ -558,6 +562,8 @@ exports[`toCss > is stable 1`] = `
   --spacing-icon-sm: var(--idx-size-icon-sm);
   --spacing-icon-status: var(--idx-size-icon-status);
   --spacing-chat: var(--idx-size-chat);
+  --spacing-chat-share: var(--idx-size-chat-share);
+  --spacing-chat-max: var(--idx-size-chat-max);
   --spacing-chat-wide: var(--idx-size-chat-wide);
   --spacing-bubble-max: var(--idx-size-bubble-max);
   --spacing-gutter: var(--idx-size-gutter);
@@ -575,10 +581,13 @@ exports[`toCss > is stable 1`] = `
   --spacing-attachment: var(--idx-size-attachment);
   --spacing-empty-tile: var(--idx-size-empty-tile);
   --spacing-palette-top: var(--idx-size-palette-top);
+  --spacing-strip-tab-min: var(--idx-size-strip-tab-min);
+  --spacing-strip-fade: var(--idx-size-strip-fade);
   --spacing-picker-label-min: var(--idx-size-picker-label-min);
   --spacing-resize-handle: var(--idx-size-resize-handle);
   --container-chat: var(--idx-size-chat);
   --container-chat-wide: var(--idx-size-chat-wide);
+  --container-chat-fluid: clamp(var(--idx-size-chat), var(--idx-size-chat-share), var(--idx-size-chat-max));
   --shadow-xs: var(--idx-shadow-xs);
   --shadow-composer: var(--idx-shadow-composer);
   --shadow-menu: var(--idx-shadow-menu);

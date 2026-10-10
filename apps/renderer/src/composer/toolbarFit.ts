@@ -72,6 +72,10 @@ const labelMin = (): number => px(getComputedStyle(document.documentElement).get
 export function measureToolbar(el: HTMLElement): ToolbarBox {
   const cs = getComputedStyle(el);
   const min = labelMin();
+  // Measure free of the previous pass's pins: a chip held at a stale `--picker-min` (its label just changed or
+  // went icon-only) would otherwise report that min as chrome and keep it forever.
+  el.querySelectorAll<HTMLElement>('[data-picker]').forEach((c) => c.style.removeProperty('--picker-min'));
+  el.querySelector<HTMLElement>('[data-pickers]')?.style.removeProperty('--pickers-min');
   const pickers = Array.from(el.querySelectorAll<HTMLElement>('[data-picker]')).map((chip): PickerBox => {
     const label = chip.querySelector<HTMLElement>('[data-picker-label]');
     const box: PickerBox = {

@@ -49,7 +49,8 @@ describe('DiffView', () => {
       { path: 'greet.js', patch, add: 1, del: 1 }, { path: 'docs/README.md', patch, add: 1, del: 1 },
     ] });
     renderWithIdx(<DiffView projectId="p1" />, { client, state: { ...base(true), diffTarget: { sessionId: 's1', messageId: 'a1', path: 'docs/README.md' } } });
-    await screen.findByText('docs/README.md');
+    // The header shows the path as folder + file name spans (TruncatePath), so match the whole path element.
+    await screen.findByText((_, el) => el?.hasAttribute('data-path') === true && el.textContent === 'docs/README.md');
     expect(seen).toEqual(['docs/README.md']);
     expect(document.querySelector('[data-diff-path="docs/README.md"]')).toHaveAttribute('data-target', 'true');
     Element.prototype.scrollIntoView = orig;

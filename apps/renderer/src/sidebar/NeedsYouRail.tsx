@@ -6,7 +6,7 @@ import { formatAge } from '../lib/format';
 import { useNow } from '../lib/useNow';
 import { useActions, useIdx } from '../store/context';
 import { orderAttention } from '../store/selectors';
-import { Badge, type GlyphKind, IconButton, StatusGlyph } from '../ui';
+import { Badge, type GlyphKind, IconButton, StatusGlyph, Truncate } from '../ui';
 
 /** The rail holds only what waits on you; finished sessions live in the sidebar's Idle / Settled groups. */
 const GLYPH: Record<Exclude<AttentionItem['kind'], 'done'>, { kind: GlyphKind; label: string; fallback: string }> = {
@@ -41,10 +41,11 @@ export function NeedsYouRail() {
           <div key={`${a.sessionId}-${a.kind}`} className="group flex h-row-slim items-center rounded-md transition-quick hover:bg-sidebar-row-hover">
             <button type="button" onClick={() => void open(a)} className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left">
               <StatusGlyph kind={g.kind} label={g.label} />
-              <span className="min-w-0 flex-1 truncate text-sm text-sidebar-foreground">
+              <Truncate text={`${a.summary ?? sessions[a.sessionId]?.title ?? g.fallback} · ${projects[a.projectId]?.name ?? 'project'}`}
+                className="flex-1 text-sm text-sidebar-foreground">
                 {a.summary ?? sessions[a.sessionId]?.title ?? g.fallback}
                 <span className="text-sidebar-muted-foreground"> · {projects[a.projectId]?.name ?? 'project'}</span>
-              </span>
+              </Truncate>
               <span className="text-xs tabular-nums text-sidebar-muted-foreground">{formatAge(now - a.since)}</span>
             </button>
             {/* Hover reveal is opacity-only (design language §8); keyboard focus reveals it too. */}

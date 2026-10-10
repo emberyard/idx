@@ -11,7 +11,7 @@ import { selectActiveSessionId } from '../store/selectors';
 import { PIN_AVAILABLE, useSessionActions } from '../store/sessionActions';
 import { EMPTY_MESSAGES } from '../store/store';
 import { usePrefs } from '../theme/prefs';
-import { Button, DropdownMenu, IconButton, type MenuEntry, Tooltip } from '../ui';
+import { Button, DropdownMenu, IconButton, type MenuEntry, Tooltip, Truncate } from '../ui';
 import { transcriptMarkdown } from './transcriptMarkdown';
 
 const chip = 'inline-flex h-control-xs min-w-0 shrink items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground [&_svg]:size-icon-sm [&_svg]:shrink-0';
@@ -80,15 +80,16 @@ export function SessionHeader() {
   return (
     <header aria-label="Session" className="flex h-row-slim shrink-0 items-center gap-2 border-b border-border px-3">
       <div ref={menuAnchor} className="flex min-w-0 flex-1 items-center gap-1 text-sm">
-        {project ? <span className="max-w-1/3 shrink-0 truncate text-muted-foreground">{project.name}</span> : null}
+        {project ? <Truncate text={project.name} className="max-w-1/3 shrink-0 text-muted-foreground" /> : null}
         {project ? <span aria-hidden className="text-muted-foreground">/</span> : null}
         {editing ? (
           <TitleEditor initial={title} onDone={(next) => { setEditing(false); if (next !== null) void sa.renameSession(sessionId, next); }} />
         ) : (
-          <Tooltip label="Rename" side="bottom">
+          <Tooltip label="Rename" side="bottom" className="min-w-0">
+            {/* A long title ellipsizes (full text on hover) so the menu chevron and chips stay on screen. */}
             <button type="button" aria-label={`Rename session: ${title}`} onClick={() => setEditing(true)}
-              className="min-w-0 truncate rounded-md px-1 font-medium text-foreground/90 transition-quick hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-              {title}
+              className="inline-flex h-control-xs min-w-0 items-center rounded-md px-1 font-medium text-foreground/90 transition-quick hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              <Truncate text={title} />
             </button>
           </Tooltip>
         )}
@@ -98,7 +99,7 @@ export function SessionHeader() {
           </IconButton>
         )}
       </div>
-      <span className={chip} title="Model (change it in the composer)"><Cpu aria-hidden /><span className="truncate">{model}</span></span>
+      <span className={chip} title={`Model: ${model} (change it in the composer)`}><Cpu aria-hidden /><span className="truncate">{model}</span></span>
       <span className={cn(chip, mode.dangerous && 'text-error-foreground')} title="Permission mode (change it in the composer)">
         {mode.dangerous ? <ShieldOff aria-hidden /> : <ShieldCheck aria-hidden />}<span className="truncate">{mode.label}</span>
       </span>

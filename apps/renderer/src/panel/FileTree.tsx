@@ -4,7 +4,7 @@ import type { FileNode } from '../host/rpc';
 import { cn } from '../lib/cn';
 import { useAsync } from '../lib/useAsync';
 import { useClient } from '../store/context';
-import { Skeleton } from '../ui';
+import { Skeleton, Truncate } from '../ui';
 
 interface NodeProps { root: string; version: number; node: FileNode; depth: number; selected: string | null; onSelect: (p: string) => void }
 
@@ -53,7 +53,7 @@ function Node({ root, version, node, depth, selected, onSelect }: NodeProps) {
       >
         {isDir ? <ChevronRight aria-hidden className={cn('size-icon-status', open && 'rotate-90')} /> : <span aria-hidden className="size-icon-status" />}
         {isDir ? <Folder aria-hidden className="size-icon-sm text-muted-foreground" /> : special ? <FileX aria-hidden className="size-icon-sm text-muted-foreground" /> : <File aria-hidden className="size-icon-sm text-muted-foreground" />}
-        <span className="truncate">{node.name}</span>
+        <Truncate text={node.name} />
       </button>
       {isDir && open ? <Children root={root} version={version} node={node} depth={depth} selected={selected} onSelect={onSelect} /> : null}
     </li>

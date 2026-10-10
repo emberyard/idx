@@ -1,10 +1,12 @@
+import { cn } from '../lib/cn';
 import { RENDERER } from '#config';
 import { cloneElement, type ReactElement, useEffect, useId, useRef, useState } from 'react';
 import { useFloating } from './floating';
 import { Kbd } from './Kbd';
 import { Portal } from './Portal';
 
-export function Tooltip({ label, keys, side = 'top', children }: { label: string; keys?: string; side?: 'top' | 'bottom'; children: ReactElement<Record<string, unknown>> }) {
+/** `className` styles the anchor wrapper, e.g. `min-w-0` so a truncating trigger can shrink inside a flex row. */
+export function Tooltip({ label, keys, side = 'top', className, children }: { label: string; keys?: string; side?: 'top' | 'bottom'; className?: string; children: ReactElement<Record<string, unknown>> }) {
   const [open, setOpen] = useState(false);
   const timer = useRef<number | undefined>(undefined);
   const anchor = useRef<HTMLSpanElement>(null);
@@ -28,7 +30,7 @@ export function Tooltip({ label, keys, side = 'top', children }: { label: string
     setOpen(false);
   };
   return (
-    <span ref={anchor} className="inline-flex" onPointerEnter={() => show(true)} onPointerLeave={hide} onFocus={() => show(false)} onBlur={hide}>
+    <span ref={anchor} className={cn('inline-flex', className)} onPointerEnter={() => show(true)} onPointerLeave={hide} onFocus={() => show(false)} onBlur={hide}>
       {cloneElement(children, { 'aria-describedby': open ? id : undefined })}
       {open ? (
         <Portal>

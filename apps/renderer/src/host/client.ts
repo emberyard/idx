@@ -28,7 +28,8 @@ export type { WebSocketLike };
 export function layoutToWire(l: RendererLayout): PanelLayout {
   return {
     sidebarCollapsed: !l.sidebarOpen, rightPanel: l.rightPanel.open ? l.rightPanel.tab : null, rightPanelTab: l.rightPanel.tab,
-    ...(l.sizes ? { sidebarWidth: l.sizes.sidebar, rightPanelWidth: l.sizes.panel, composerMaxHeight: l.sizes.composer } : {}),
+    ...(l.sizes ? { sidebarWidth: l.sizes.sidebar, composerMaxHeight: l.sizes.composer } : {}),
+    ...(l.sizes?.panel != null ? { rightPanelWidth: l.sizes.panel } : {}),
   };
 }
 export function layoutFromWire(w: PanelLayout | undefined): RendererLayout {

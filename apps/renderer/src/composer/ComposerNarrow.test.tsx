@@ -72,3 +72,17 @@ describe('shrinkWeights: only the chips that must give way shrink', () => {
   it('profile at its min and still short: model joins, mode keeps its label', () => expect(shrinkWeights(ps, 350, 4)).toEqual([1_000, 0, 1_000_000]));
   it('model at its min too: mode shrinks last', () => expect(shrinkWeights(ps, 290, 4)).toEqual([1_000, 1, 1_000_000]));
 });
+
+describe('measureToolbar (responsive matrix regression)', () => {
+  it('re-measures a chip free of its previous pin: an icon-only chip drops a stale label-sized min', async () => {
+    const { measureToolbar } = await import('./toolbarFit');
+    const bar = document.createElement('div');
+    bar.innerHTML = '<div data-pickers><button data-picker="model"></button></div><div data-actions></div>';
+    const chip = bar.querySelector<HTMLElement>('[data-picker]')!;
+    chip.style.setProperty('--picker-min', '116px'); // pinned while it still had a label
+    // A pinned chip renders at its min; unpinned, the icon-only chip is 60 wide.
+    chip.getBoundingClientRect = () => ({ width: chip.style.getPropertyValue('--picker-min') ? 116 : 60 }) as DOMRect;
+    measureToolbar(bar);
+    expect(chip.style.getPropertyValue('--picker-min')).toBe('60px');
+  });
+});
