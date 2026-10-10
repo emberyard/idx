@@ -185,3 +185,28 @@ export const GEMINI = {
   /** Deterministic terminal id for a Gemini session's PTY, so any window can reattach to it. */
   terminalIdPrefix: 'gemini-',
 } as const
+
+/**
+ * PTY status markers for the Gemini-family CLIs, as regex sources (compiled case-insensitive).
+ * `needsYou` = waiting for approval, `working` = a turn is running, `idlePrompt` = the input box
+ * is back (empty = rely on quiet time alone). Edit here when a CLI changes its wording.
+ * gemini: strings verified in the @google/gemini-cli 0.62.0 bundle.
+ * agy: strings verified in the agy 1.3.3 binary; the docs (antigravity.google/docs/cli/reference)
+ * only document the y / n approve keys (confirm.yes / confirm.no), not the prompt text.
+ */
+export const GEMINI_STATUS_MARKERS = {
+  gemini: {
+    needsYou: ['Waiting for user confirmation', 'Allow execution', 'Apply this change', 'Do you want to proceed'],
+    working: ['esc to cancel'],
+    idlePrompt: ['Type your message'],
+  },
+  agy: {
+    needsYou: [
+      'Run this command\\?', 'Allow (creation of|access to) this (file|URL)\\?', 'Allow sandbox bypass',
+      'Allow administrator elevation\\?', 'Do you want to proceed\\?', 'Yes, allow (tool call|access|creation)',
+      'Yes, accept this change',
+    ],
+    working: ['esc to cancel', 'esc to interrupt generation', 'Thinking\\.\\.\\.'],
+    idlePrompt: [],
+  },
+} as const satisfies Record<string, { needsYou: readonly string[]; working: readonly string[]; idlePrompt: readonly string[] }>;
