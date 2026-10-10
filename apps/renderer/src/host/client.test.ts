@@ -10,7 +10,7 @@ function fakeRaw() {
     call: vi.fn(async (method: string) => (method === 'files.read'
       ? { path: 'a.png', encoding: 'base64', content: 'AA==', size: 1 }
       : method === 'window.list'
-        ? [{ id: 'w1', bounds: { x: 0, y: 0, width: 1, height: 1 }, projectIds: [], activeProjectId: null, layout: { rightPanel: 'diff' } }]
+        ? [{ id: 'w1', bounds: { x: 0, y: 0, width: 1, height: 1 }, projectIds: [], activeProjectId: null, layout: { rightPanel: 'diff', sidebarWidth: 300 } }]
         : [])),
     on: vi.fn((e: string, h: (p: unknown) => void) => { listeners.set(e, h); return () => listeners.delete(e); }),
     onClose: (h) => { onClose = h; return () => {}; },
@@ -93,6 +93,17 @@ it('setEndpoint reconnects to the new host url', async () => {
   } finally {
     vi.useRealTimers();
   }
+});
+
+it('saveLayout sends the full window state and keeps layout keys the renderer does not own', async () => {
+  const { raw, client } = setup();
+  await client.call('window.list', {}); // caches w1's wire layout { rightPanel: 'diff' }
+  (raw.call as ReturnType<typeof vi.fn>).mockClear();
+  await client.call('window.saveLayout', { windowId: 'w1', projectIds: ['p1'], activeProjectId: 'p1', layout: { sidebarOpen: false, rightPanel: { open: false, tab: 'files' } } });
+  expect(raw.call).toHaveBeenCalledWith('window.saveLayout', {
+    id: 'w1', projectIds: ['p1'], activeProjectId: 'p1',
+    layout: { sidebarWidth: 300, sidebarCollapsed: true, rightPanel: null, rightPanelTab: 'files' },
+  });
 });
 
 it('round-trips the layout', () => {

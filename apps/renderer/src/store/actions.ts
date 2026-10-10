@@ -53,7 +53,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       view: 'chat',
       windowProjectIds: s.windowProjectIds.includes(projectId) ? s.windowProjectIds : [...s.windowProjectIds, projectId],
     }));
-    await client.call('project.open', { projectId, windowId: get().windowId }).catch(fail("Couldn't open project"));
+    await client.call('project.open', { projectId }).catch(fail("Couldn't open project"));
     if (!get().sessionsLoad[projectId]) await loadSessions(client, store, projectId);
   };
 
@@ -96,15 +96,22 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   });
   for (const [id, sess] of Object.entries(get().sessions)) prevStatus.set(id, sess.status);
 
-  let lastLayout = '';
-  const unsubLayout = store.subscribe((s) => {
-    const layout = { sidebarOpen: s.sidebarOpen, rightPanel: s.rightPanel };
-    const key = JSON.stringify(layout);
-    if (key === lastLayout) return;
-    lastLayout = key;
-    void client.call('window.saveLayout', { windowId: s.windowId, layout }).catch(() => {});
+  // Spec §8: the host's window record (strip, active project, layout) is what restore uses, so any
+  // change to it is persisted. The windowId is the bridge's (main registered the window with it).
+  const windowState = (s: ReturnType<typeof get>) => ({
+    projectIds: s.windowProjectIds,
+    activeProjectId: s.activeProjectId,
+    layout: { sidebarOpen: s.sidebarOpen, rightPanel: s.rightPanel },
   });
-  lastLayout = JSON.stringify({ sidebarOpen: get().sidebarOpen, rightPanel: get().rightPanel });
+  let lastWindow = JSON.stringify(windowState(get()));
+  const unsubLayout = store.subscribe((s) => {
+    if (s.boot.status !== 'ready') return; // hydrate sets these from the host; don't echo partial state
+    const state = windowState(s);
+    const key = JSON.stringify(state);
+    if (key === lastWindow) return;
+    lastWindow = key;
+    void client.call('window.saveLayout', { windowId: s.windowId, ...state }).catch(() => {});
+  });
 
   const withSession = (fn: (id: string) => Promise<unknown>) => async () => {
     const id = selectActiveSessionId(get());

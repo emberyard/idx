@@ -10,6 +10,7 @@ function setup(status: 'idle' | 'working' | null) {
     activeProjectId: 'p1', windowProjectIds: ['p1'], sessions,
     activeSessionByProject: { p1: status ? 's1' : null },
     draft: { model: null, mode: 'ask', profileId: 'personal' },
+    boot: { status: 'ready', error: null },
   });
   const host = createFakeHost({ 'session.create': (p) => makeSession({ id: 'new', projectId: p.projectId }) });
   return { store, host, actions: createActions(host, store) };
@@ -50,7 +51,24 @@ describe('actions', () => {
     const { host, actions } = setup('idle');
     actions.openPanel('diff');
     await Promise.resolve();
-    expect(host.calls.at(-1)).toEqual({ method: 'window.saveLayout', params: { windowId: 'w1', layout: { sidebarOpen: true, rightPanel: { open: true, tab: 'diff' } } } });
+    expect(host.calls.at(-1)).toEqual({ method: 'window.saveLayout', params: {
+      windowId: 'w1', projectIds: ['p1'], activeProjectId: 'p1', layout: { sidebarOpen: true, rightPanel: { open: true, tab: 'diff' } },
+    } });
+  });
+  it('opening a project persists the full window state (strip + active project) for restore', async () => {
+    const { host, actions } = setup('idle');
+    await actions.openProject('p2');
+    expect(host.calls).toContainEqual({ method: 'project.open', params: { projectId: 'p2' } });
+    expect(host.calls).toContainEqual({ method: 'window.saveLayout', params: {
+      windowId: 'w1', projectIds: ['p1', 'p2'], activeProjectId: 'p2', layout: { sidebarOpen: true, rightPanel: { open: false, tab: 'files' } },
+    } });
+  });
+  it('does not echo window state while booting', () => {
+    const store = createIdxStore('w1');
+    const host = createFakeHost();
+    createActions(host, store);
+    store.setState({ windowProjectIds: ['p9'], activeProjectId: 'p9' });
+    expect(host.calls).toHaveLength(0);
   });
   it('opens terminal tabs locally, with a claude handoff launch when given a session', async () => {
     const { host, store, actions } = setup('idle');

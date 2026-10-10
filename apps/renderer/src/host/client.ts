@@ -31,7 +31,15 @@ export function layoutFromWire(w: PanelLayout | undefined): RendererLayout {
   const tab: PanelTab = w?.rightPanel ?? w?.rightPanelTab ?? 'files';
   return { sidebarOpen: !(w?.sidebarCollapsed ?? false), rightPanel: { open: w?.rightPanel != null, tab } };
 }
-const windowFromWire = (w: WireWindow): Window => ({ ...w, layout: layoutFromWire(w.layout) });
+/**
+ * Last wire layout seen per window. The host replaces `layout` wholesale on save, so the renderer's
+ * keys are merged over whatever else is stored there (e.g. keys the desktop writes).
+ */
+const wireLayouts = new Map<string, PanelLayout>();
+const windowFromWire = (w: WireWindow): Window => {
+  wireLayouts.set(w.id, w.layout ?? {});
+  return { ...w, layout: layoutFromWire(w.layout) };
+};
 
 // ---------- files ----------
 const MIME: Record<string, string> = {
@@ -76,7 +84,12 @@ const T: Partial<Record<keyof RpcMap, Translator>> = {
   'files.watch': { params: (p: { projectId: string }) => ({ projectId: p.projectId, watch: true }), result: ok },
   'window.list': { result: (r: WireWindow[]) => r.map(windowFromWire) },
   'window.saveLayout': {
-    params: (p: { windowId: string; layout: RendererLayout }) => ({ id: p.windowId, layout: layoutToWire(p.layout) }),
+    params: (p: RpcMap['window.saveLayout']['params']) => ({
+      id: p.windowId,
+      projectIds: p.projectIds,
+      activeProjectId: p.activeProjectId,
+      layout: { ...wireLayouts.get(p.windowId), ...layoutToWire(p.layout) },
+    }),
     result: ok,
   },
 };

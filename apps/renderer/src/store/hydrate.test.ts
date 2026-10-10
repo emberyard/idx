@@ -60,3 +60,20 @@ it('refresh re-syncs without touching boot', async () => {
   expect(store.getState().boot.status).toBe('ready');
   expect(store.getState().sessions.fresh).toBeDefined();
 });
+
+it('applies window.changed for this window: a project moved out disappears from the strip', async () => {
+  const host = createFakeHost({
+    'project.list': () => [makeProject({ id: 'p1' }), makeProject({ id: 'p2' })],
+    'window.list': () => [{ id: 'w1', bounds: { x: 0, y: 0, width: 1, height: 1 }, projectIds: ['p1', 'p2'], activeProjectId: 'p2',
+      layout: { sidebarOpen: true, rightPanel: { open: false, tab: 'files' } } }],
+  });
+  const store = createIdxStore('w1');
+  await hydrate(host, store);
+  const win = (projectIds: string[], id = 'w1') => ({ window: { id, bounds: { x: 0, y: 0, width: 1, height: 1 }, projectIds,
+    activeProjectId: projectIds[0] ?? null, layout: { sidebarOpen: true, rightPanel: { open: false, tab: 'files' as const } } } });
+  host.emit('window.changed', win(['p9'], 'w2'));
+  expect(store.getState().windowProjectIds).toEqual(['p1', 'p2']);
+  host.emit('window.changed', win(['p1']));
+  expect(store.getState().windowProjectIds).toEqual(['p1']);
+  expect(store.getState().activeProjectId).toBe('p1');
+});

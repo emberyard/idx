@@ -39,7 +39,7 @@ export interface RpcMap {
   'project.list': { params: Empty; result: Project[] };
   'project.create': { params: { path: string }; result: Project };
   'project.createSandbox': { params: Empty; result: Project };
-  'project.open': { params: { projectId: string; windowId: string }; result: Project };
+  'project.open': { params: { projectId: string }; result: Project };
   'session.list': { params: { projectId: string }; result: Session[] };
   'session.messages': { params: { sessionId: string }; result: { messages: Message[]; pendingPermissions: Permission[] } };
   'session.create': {
@@ -66,7 +66,11 @@ export interface RpcMap {
   'files.watch': { params: { projectId: string }; result: void };
   'attention.list': { params: Empty; result: AttentionItem[] };
   'window.list': { params: Empty; result: Window[] };
-  'window.saveLayout': { params: { windowId: string; layout: RendererLayout }; result: void };
+  /** Persists this window's full state (spec §8 restore): strip, active project and layout. */
+  'window.saveLayout': {
+    params: { windowId: string; projectIds: string[]; activeProjectId: string | null; layout: RendererLayout };
+    result: void;
+  };
   'profile.list': { params: Empty; result: Profile[] };
   'host.version': { params: Empty; result: { version: string } };
 }
