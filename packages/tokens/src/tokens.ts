@@ -1,26 +1,35 @@
+import { parseColor, rgbaToHex } from './color.ts';
+
 export type ThemeName = 'light' | 'dark';
 
-/** IDX accent: indigo hue at the reference primary's lightness/chroma (spec §10). */
+/**
+ * IDX accent: indigo (hue 277). Chroma is held at 0.16 so it reads as a calm ink rather than an
+ * electric blue on the warm dark surfaces; lightness is tuned so white text on it clears 4.5:1.
+ */
 export const ACCENT = {
   hue: 277,
-  light: { l: 0.488, c: 0.217, hex: '#4a42d6' },
-  dark: { l: 0.571, c: 0.21, hex: '#5f60ef' },
+  light: { l: 0.5, c: 0.17, hex: '#4f52c1' },
+  dark: { l: 0.57, c: 0.16, hex: '#626ad3' },
 } as const;
 
-const oklch = (l: number, c: number, h: number) => `oklch(${l} ${c} ${h})`;
+const oklch = (l: number, c: number, h: number, a?: number) => `oklch(${l} ${c} ${h}${a === undefined ? '' : ` / ${a}`})`;
 const tint = (role: string, pct: number) => `color-mix(in srgb, var(--idx-${role}) ${pct}%, transparent)`;
+
+/** Warm neutral (Proposal A): hue 85, a hair of chroma so greys read as paper/charcoal, not blue-black. */
+const NH = 85;
+const n = (l: number, c = 0.005, a?: number) => oklch(l, c, NH, a);
 
 export const COLOR_ROLES = [
   'background', 'foreground', 'foreground-strong', 'card', 'popover',
-  'primary', 'primary-foreground', 'secondary', 'muted', 'muted-foreground',
-  'hover', 'message', 'border', 'input', 'ring',
+  'primary', 'primary-foreground', 'primary-hover', 'secondary', 'muted', 'muted-foreground', 'subtle-foreground',
+  'hover', 'message', 'border', 'input', 'ring', 'selection',
   'error', 'error-foreground', 'error-surface', 'success', 'success-foreground', 'success-surface',
-  'warning', 'warning-foreground', 'warning-surface', 'info', 'info-foreground', 'info-surface',
-  'sidebar', 'sidebar-foreground', 'sidebar-muted-foreground', 'sidebar-border',
+  'warning', 'warning-foreground', 'warning-surface', 'warning-border', 'info', 'info-foreground', 'info-surface',
+  'sidebar', 'sidebar-foreground', 'sidebar-muted-foreground', 'sidebar-subtle-foreground', 'sidebar-border',
   'sidebar-row-hover', 'sidebar-row-active', 'sidebar-row-selected',
   'scrollbar-thumb', 'scrollbar-thumb-hover',
-  'status-working', 'status-approval', 'status-input', 'status-plan', 'status-done', 'status-error',
-  'well', 'well-foreground', 'well-muted', 'well-border',
+  'status-working', 'status-approval', 'status-input', 'status-plan', 'status-done', 'status-error', 'status-idle',
+  'well', 'well-foreground', 'well-muted', 'well-border', 'well-raised',
   'diff-add', 'diff-add-surface', 'diff-del', 'diff-del-surface',
   'syntax-keyword', 'syntax-string', 'syntax-comment', 'syntax-function', 'syntax-constant',
   'syntax-parameter', 'syntax-punctuation',
@@ -28,75 +37,85 @@ export const COLOR_ROLES = [
 ] as const;
 export type ColorRole = (typeof COLOR_ROLES)[number];
 
-/** Syntax palette: code wells are dark in both themes, so one palette serves both. */
-const syntax = {
-  'syntax-keyword': '#c4b5fd',
-  'syntax-string': '#86efac',
-  'syntax-comment': '#71717b',
-  'syntax-function': '#93c5fd',
-  'syntax-constant': '#fcd34d',
-  'syntax-parameter': '#fda4af',
-  'syntax-punctuation': '#a1a1aa',
+/**
+ * Everything that paints on the code well (syntax, diff rows). Wells are dark in BOTH themes,
+ * so one set serves both and is measured against both wells.
+ */
+const onWell = {
+  'well-foreground': n(0.92, 0.008), 'well-muted': n(0.72, 0.011),
+  'well-border': n(1, 0, 0.08), 'well-raised': n(1, 0, 0.045),
+  'diff-add': oklch(0.74, 0.14, 152), 'diff-add-surface': tint('diff-add', 15),
+  'diff-del': oklch(0.7, 0.16, 18), 'diff-del-surface': tint('diff-del', 15),
+  'syntax-keyword': oklch(0.8, 0.1, 295),
+  'syntax-string': oklch(0.83, 0.11, 150),
+  'syntax-comment': n(0.68, 0.012),
+  'syntax-function': oklch(0.82, 0.09, 240),
+  'syntax-constant': oklch(0.83, 0.1, 55),
+  'syntax-parameter': oklch(0.8, 0.09, 15),
+  'syntax-punctuation': n(0.76, 0.008),
 } as const;
 
 export const colors: Record<ThemeName, Record<ColorRole, string>> = {
   light: {
-    background: '#fcfcfc', foreground: '#27272a', 'foreground-strong': '#18181b',
-    card: '#ffffff', popover: '#ffffff',
+    /* Ivory paper. Deep enough (L .972) that a white card still steps ≥1.08:1 off it. */
+    background: n(0.972, 0.007), foreground: n(0.27, 0.0075), 'foreground-strong': n(0.2, 0.0075),
+    card: n(1, 0), popover: n(1, 0),
     primary: oklch(ACCENT.light.l, ACCENT.light.c, ACCENT.hue), 'primary-foreground': '#ffffff',
-    secondary: '#fafafa', muted: '#fafafa', 'muted-foreground': '#71717b',
-    hover: '#f4f4f5', message: '#f4f4f5', border: '#e4e4e7', input: '#d4d4d8',
-    ring: oklch(ACCENT.light.l, ACCENT.light.c, ACCENT.hue),
-    error: '#fb2c36', 'error-foreground': '#c10007', 'error-surface': tint('error', 8),
-    success: '#00bc7d', 'success-foreground': '#007a55', 'success-surface': tint('success', 8),
-    warning: '#fe9a00', 'warning-foreground': '#bb4d00', 'warning-surface': tint('warning', 8),
-    info: '#2b7fff', 'info-foreground': '#1447e6', 'info-surface': tint('info', 8),
-    sidebar: '#fafafa', 'sidebar-foreground': '#27272a', 'sidebar-muted-foreground': '#71717b',
-    'sidebar-border': '#e4e4e7', 'sidebar-row-hover': '#fcfcfc', 'sidebar-row-active': '#ffffff',
-    'sidebar-row-selected': '#ffffff',
-    'scrollbar-thumb': '#d9d9d9', 'scrollbar-thumb-hover': '#bfbfbf',
-    'status-working': '#0084d1', 'status-approval': '#e17100', 'status-input': '#4f39f6',
-    'status-plan': '#7f22fe', 'status-done': '#009966', 'status-error': '#e7000b',
-    well: '#18181b', 'well-foreground': '#e4e4e7', 'well-muted': '#a1a1aa', 'well-border': '#27272a',
-    'diff-add': '#00bc7d', 'diff-add-surface': tint('diff-add', 10),
-    'diff-del': '#fb2c36', 'diff-del-surface': tint('diff-del', 10),
-    ...syntax,
-    backdrop: 'color-mix(in srgb, var(--idx-background) 60%, transparent)',
+    'primary-hover': oklch(0.46, 0.17, ACCENT.hue),
+    secondary: n(0.3, 0.02, 0.045), muted: n(0.3, 0.02, 0.06), 'muted-foreground': n(0.5, 0.012), 'subtle-foreground': n(0.58, 0.012),
+    hover: n(0.3, 0.02, 0.065), message: n(0.935, 0.011),
+    border: n(0.87, 0.012), input: n(0.82, 0.013),
+    ring: oklch(ACCENT.light.l, ACCENT.light.c, ACCENT.hue), selection: oklch(0.5, 0.17, ACCENT.hue, 0.2),
+    error: oklch(0.55, 0.2, 22), 'error-foreground': oklch(0.5, 0.19, 22), 'error-surface': tint('error', 8),
+    success: oklch(0.6, 0.14, 152), 'success-foreground': oklch(0.47, 0.12, 152), 'success-surface': tint('success', 9),
+    warning: oklch(0.72, 0.15, 62), 'warning-foreground': oklch(0.48, 0.12, 55), 'warning-surface': tint('warning', 10),
+    'warning-border': tint('warning', 55),
+    info: oklch(0.58, 0.14, 240), 'info-foreground': oklch(0.48, 0.14, 245), 'info-surface': tint('info', 8),
+    sidebar: n(0.946, 0.01), 'sidebar-foreground': n(0.27, 0.0075), 'sidebar-muted-foreground': n(0.44, 0.012), 'sidebar-subtle-foreground': n(0.55, 0.012),
+    'sidebar-border': n(0.87, 0.012), 'sidebar-row-hover': n(0.3, 0.02, 0.06), 'sidebar-row-active': n(1, 0),
+    'sidebar-row-selected': n(0.985, 0.004),
+    'scrollbar-thumb': n(0.82, 0.01), 'scrollbar-thumb-hover': n(0.7, 0.01),
+    'status-working': oklch(0.58, 0.12, 215), 'status-approval': oklch(0.63, 0.16, 58),
+    'status-input': oklch(0.63, 0.16, 58), 'status-plan': oklch(0.55, 0.13, 305),
+    'status-done': oklch(0.6, 0.11, 152), 'status-error': oklch(0.57, 0.19, 18), 'status-idle': n(0.66, 0.01),
+    /* Code well stays dark in light mode. */
+    well: n(0.245, 0.0075),
+    ...onWell,
+    backdrop: n(0.3, 0.02, 0.16),
   },
   dark: {
-    background: '#0a0a0a', foreground: '#f5f5f5', 'foreground-strong': '#fafafa',
-    card: '#111111', popover: '#111111',
+    /* Warm charcoal, stepped: well < sidebar < background < card < popover < message. */
+    background: n(0.245), foreground: n(0.93, 0.008), 'foreground-strong': n(0.975, 0.006),
+    card: n(0.28), popover: n(0.305),
     primary: oklch(ACCENT.dark.l, ACCENT.dark.c, ACCENT.hue), 'primary-foreground': '#ffffff',
-    secondary: 'rgba(255,255,255,0.03)', muted: 'rgba(255,255,255,0.03)', 'muted-foreground': '#818181',
-    hover: 'rgba(255,255,255,0.04)',
-    /* measured from gallery 24 (bubble reads ≈7% over #0a0a0a) */
-    message: 'rgba(255,255,255,0.07)',
-    border: 'rgba(255,255,255,0.06)', input: 'rgba(255,255,255,0.08)',
-    ring: oklch(ACCENT.dark.l, ACCENT.dark.c, ACCENT.hue),
-    error: '#fb4149', 'error-foreground': '#ff6467', 'error-surface': tint('error', 16),
-    success: '#00bc7d', 'success-foreground': '#00d492', 'success-surface': tint('success', 16),
-    warning: '#fe9a00', 'warning-foreground': '#ffb900', 'warning-surface': tint('warning', 16),
-    info: '#2b7fff', 'info-foreground': '#51a2ff', 'info-surface': tint('info', 16),
-    sidebar: '#000000', 'sidebar-foreground': '#f1f3f7', 'sidebar-muted-foreground': '#a3a3a3',
-    'sidebar-border': 'rgba(255,255,255,0.08)', 'sidebar-row-hover': 'rgba(241,243,247,0.08)',
-    'sidebar-row-active': 'rgba(241,243,247,0.11)', 'sidebar-row-selected': 'rgba(241,243,247,0.07)',
-    'scrollbar-thumb': 'rgba(255,255,255,0.08)', 'scrollbar-thumb-hover': 'rgba(255,255,255,0.12)',
-    'status-working': 'rgba(116,212,255,0.8)', 'status-approval': 'rgba(255,210,48,0.9)',
-    'status-input': 'rgba(163,179,255,0.9)', 'status-plan': 'rgba(196,180,255,0.9)',
-    'status-done': 'rgba(94,233,181,0.9)', 'status-error': 'rgba(255,100,103,0.9)',
-    well: '#111111', 'well-foreground': '#e4e4e7', 'well-muted': '#a1a1aa',
-    'well-border': 'rgba(255,255,255,0.06)',
-    'diff-add': '#00bc7d', 'diff-add-surface': tint('diff-add', 14),
-    'diff-del': '#fb4149', 'diff-del-surface': tint('diff-del', 14),
-    ...syntax,
-    backdrop: 'color-mix(in srgb, var(--idx-background) 60%, transparent)',
+    'primary-hover': oklch(0.5, 0.16, ACCENT.hue),
+    secondary: n(0.95, 0.01, 0.05), muted: n(0.95, 0.01, 0.07), 'muted-foreground': n(0.75, 0.011), 'subtle-foreground': n(0.63, 0.011),
+    hover: n(0.95, 0.01, 0.07), message: n(0.33, 0.0065),
+    border: n(0.95, 0.01, 0.11), input: n(0.95, 0.01, 0.16),
+    ring: oklch(0.7, 0.14, ACCENT.hue), selection: oklch(0.6, 0.16, ACCENT.hue, 0.35),
+    error: oklch(0.56, 0.19, 22), 'error-foreground': oklch(0.78, 0.12, 18), 'error-surface': tint('error', 14),
+    success: oklch(0.7, 0.13, 152), 'success-foreground': oklch(0.8, 0.12, 152), 'success-surface': tint('success', 12),
+    warning: oklch(0.76, 0.13, 65), 'warning-foreground': oklch(0.85, 0.1, 70), 'warning-surface': tint('warning', 9),
+    'warning-border': tint('warning', 32),
+    info: oklch(0.68, 0.11, 235), 'info-foreground': oklch(0.8, 0.09, 235), 'info-surface': tint('info', 12),
+    sidebar: n(0.19), 'sidebar-foreground': n(0.92, 0.008), 'sidebar-muted-foreground': n(0.74, 0.011), 'sidebar-subtle-foreground': n(0.6, 0.011),
+    'sidebar-border': n(0.95, 0.01, 0.09),
+    'sidebar-row-hover': n(0.232), 'sidebar-row-active': n(0.275), 'sidebar-row-selected': n(0.25),
+    'scrollbar-thumb': n(1, 0, 0.12), 'scrollbar-thumb-hover': n(1, 0, 0.2),
+    'status-working': oklch(0.78, 0.11, 205), 'status-approval': oklch(0.8, 0.14, 68),
+    'status-input': oklch(0.8, 0.14, 68), 'status-plan': oklch(0.76, 0.1, 305),
+    'status-done': oklch(0.75, 0.1, 152), 'status-error': oklch(0.7, 0.16, 18), 'status-idle': n(0.6, 0.01),
+    well: n(0.18),
+    ...onWell,
+    /* Dims (not just blurs) what is behind a dialog, so the palette lifts off a mid-dark window. */
+    backdrop: n(0.13, 0.005, 0.55),
   },
 };
 
-/** Native window background (desktop main, before the renderer paints): same as the page background. */
+/** Native window background (desktop main, before the renderer paints): the page background as hex (Electron). */
 export const windowBackground: { dark: string; light: string } = {
-  dark: colors.dark.background,
-  light: colors.light.background,
+  dark: rgbaToHex(parseColor(colors.dark.background)),
+  light: rgbaToHex(parseColor(colors.light.background)),
 };
 
 export const font = {
@@ -137,6 +156,8 @@ export const size = {
   palette: '560px', dialog: '480px', toast: '320px', 'tooltip-max': '280px',
   scrollbar: '6px', 'composer-min': '72px', 'composer-max': '320px', attachment: '44px',
   'empty-tile': '36px', 'palette-top': '64px',
+  /** Composer picker labels never truncate below this: an ellipsis always remains. */
+  'picker-label-min': '48px',
   /** Hit area of a drag-to-resize handle (IDX-13); the visible line is a hairline. */
   'resize-handle': '6px',
 } as const;
@@ -158,7 +179,6 @@ export const ease = {
 } as const;
 
 export const effect = {
-  'glass-opacity': '80%',
   'grain-opacity': '0.035',
   'grain-size': '256px',
   'disabled-opacity': '0.64',
@@ -167,37 +187,60 @@ export const effect = {
     `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='256' height='256'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")`,
 } as const;
 
-export const themed: Record<ThemeName, Record<'glass-blur' | 'glass-saturate', string>> = {
-  light: { 'glass-blur': '12px', 'glass-saturate': '1.14' },
-  dark: { 'glass-blur': '16px', 'glass-saturate': '1.08' },
+/**
+ * Floating surfaces (menus, ⌘K, toasts, composer). Light is opaque: at 80% a dark code well scrolling
+ * underneath showed through as a 1.31:1 seam. Dark keeps a little glass (seam < 1.05:1, tested).
+ */
+export const themed: Record<ThemeName, Record<'glass-blur' | 'glass-saturate' | 'glass-opacity', string>> = {
+  light: { 'glass-blur': '12px', 'glass-saturate': '1.14', 'glass-opacity': '100%' },
+  dark: { 'glass-blur': '16px', 'glass-saturate': '1.08', 'glass-opacity': '90%' },
 };
+
+/**
+ * What the \`surface-grain\` tile (fractal noise at grain-opacity) adds to a surface, measured from sRGB
+ * screenshots of the sidebar in both themes: ≈ grey 185 at 1.76%. Contrast pairs paint it on grained surfaces.
+ */
+export const GRAIN_EFFECTIVE = 'rgb(185 185 185 / 0.0176)';
 
 export const shadow: Record<ThemeName, Record<'xs' | 'composer' | 'menu' | 'dialog' | 'control-highlight', string>> = {
   light: {
-    xs: '0 1px 2px rgb(0 0 0 / 0.05)',
-    composer: '0 12px 28px -18px rgb(0 0 0 / 0.4)',
-    menu: '0 16px 40px -18px rgb(0 0 0 / 0.55)',
-    dialog: '0 24px 64px -24px rgb(0 0 0 / 0.65)',
+    xs: '0 1px 2px rgb(40 30 10 / 0.05)',
+    composer: '0 4px 20px -4px rgb(40 30 10 / 0.1)',
+    menu: '0 8px 24px rgb(40 30 10 / 0.12), 0 2px 6px rgb(40 30 10 / 0.08)',
+    dialog: '0 24px 64px -24px rgb(40 30 10 / 0.35)',
     'control-highlight': 'inset 0 1px 0 rgb(255 255 255 / 0.16)',
   },
   dark: {
-    xs: 'none',
-    composer: 'none',
-    menu: '0 18px 44px -18px rgb(0 0 0 / 0.8)',
-    dialog: 'inset 0 1px 0 rgb(255 255 255 / 0.04), 0 24px 72px -20px rgb(0 0 0 / 0.9)',
-    'control-highlight': 'inset 0 1px 0 rgb(255 255 255 / 0.16)',
+    xs: '0 1px 2px rgb(0 0 0 / 0.25)',
+    composer: '0 8px 28px -8px rgb(0 0 0 / 0.45)',
+    menu: '0 8px 24px rgb(0 0 0 / 0.32), 0 2px 6px rgb(0 0 0 / 0.2)',
+    dialog: 'inset 0 1px 0 rgb(255 255 255 / 0.05), 0 24px 72px -20px rgb(0 0 0 / 0.7)',
+    'control-highlight': 'inset 0 1px 0 rgb(255 255 255 / 0.1)',
   },
 };
 
-const ANSI = {
-  black: '#18181b', red: '#f87171', green: '#4ade80', yellow: '#facc15', blue: '#60a5fa',
-  magenta: '#c084fc', cyan: '#22d3ee', white: '#e4e4e7', brightBlack: '#71717b', brightRed: '#fca5a5',
-  brightGreen: '#86efac', brightYellow: '#fde047', brightBlue: '#93c5fd', brightMagenta: '#d8b4fe',
-  brightCyan: '#67e8f9', brightWhite: '#fafafa',
-} as const;
+/**
+ * Terminal ANSI 16, painted on the dark code well in both themes (so one palette serves both).
+ * Hues follow the status language: red = rose, yellow is a clean lemon (not gold), blue/cyan sit
+ * away from the indigo accent. Every non-black entry clears 4.5:1 on both wells (brightBlack 3:1).
+ */
+export const ANSI_NAMES = [
+  'black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white',
+  'brightBlack', 'brightRed', 'brightGreen', 'brightYellow', 'brightBlue', 'brightMagenta', 'brightCyan', 'brightWhite',
+] as const;
+export type AnsiName = (typeof ANSI_NAMES)[number];
+export const ansi: Record<AnsiName, string> = {
+  black: n(0.34, 0.008), red: oklch(0.71, 0.16, 20), green: oklch(0.77, 0.14, 150), yellow: oklch(0.87, 0.13, 105),
+  blue: oklch(0.73, 0.12, 250), magenta: oklch(0.74, 0.13, 325), cyan: oklch(0.79, 0.1, 205), white: n(0.88, 0.008),
+  brightBlack: n(0.6, 0.01), brightRed: oklch(0.79, 0.13, 20), brightGreen: oklch(0.85, 0.13, 150),
+  brightYellow: oklch(0.93, 0.12, 105), brightBlue: oklch(0.81, 0.1, 250), brightMagenta: oklch(0.82, 0.11, 325),
+  brightCyan: oklch(0.87, 0.09, 205), brightWhite: n(0.97, 0.005),
+};
+/** CSS custom-property name of an ANSI entry: `brightBlue` → `--idx-ansi-bright-blue`. */
+export const ansiVar = (name: AnsiName) => `--idx-ansi-${name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`;
 
 /** Terminal selection over the dark code well (both themes). */
-export const TERMINAL_SELECTION = 'rgba(255,255,255,0.18)';
+export const TERMINAL_SELECTION = 'rgba(255,255,255,0.2)';
 
 export const terminalFont = { family: font.mono, size: 13, lineHeight: 1.2 } as const;
 
@@ -207,6 +250,6 @@ export function terminalTheme(t: ThemeName) {
     foreground: colors[t]['well-foreground'],
     cursor: colors[t]['well-foreground'],
     selectionBackground: TERMINAL_SELECTION,
-    ...ANSI,
+    ...ansi,
   };
 }

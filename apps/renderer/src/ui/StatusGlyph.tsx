@@ -7,7 +7,7 @@ const cls: Record<GlyphKind, string> = {
   plan: 'bg-status-plan',
   done: 'bg-status-done',
   error: 'bg-status-error',
-  idle: 'bg-muted-foreground/40',
+  idle: 'bg-status-idle',
 };
 export function StatusGlyph({ kind, label }: { kind: GlyphKind; label: string }) {
   return <span role="img" aria-label={label} className={cn('inline-block size-2 shrink-0 rounded-full', cls[kind])} />;

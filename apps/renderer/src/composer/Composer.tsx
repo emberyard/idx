@@ -14,8 +14,11 @@ import { AttachmentStrip } from './AttachmentStrip';
 import { useComposerResize } from './ComposerResize';
 import { COMPOSER_MENU_ID, ComposerMenu } from './ComposerMenu';
 import { ModelPicker, ModePicker, ProfilePicker } from './Pickers';
+import { useHintFits } from './toolbarFit';
 import { applyCompletion, detectTrigger, terminalCommand, type Trigger } from './trigger';
 import { HISTORY_IDLE, type HistoryState, historyStep, keyIntent, promptHistory } from './logic';
+
+const QUEUE_HINT = '↵ to queue · ⌘↵ to redirect';
 
 /** An empty sandbox is a fresh chat; everywhere else the composer asks for a change. */
 const composerPlaceholder = (emptySandbox: boolean): string =>
@@ -36,6 +39,8 @@ export function Composer() {
   const [hist, setHist] = useState<HistoryState>(HISTORY_IDLE);
   const box = useRef<HTMLTextAreaElement>(null);
   const working = status === 'working';
+  const toolbar = useRef<HTMLDivElement>(null);
+  const hintFits = useHintFits(toolbar);
   useEffect(() => { if (focusNonce > 0) box.current?.focus(); }, [focusNonce]);
 
   const att = useAttachments();
@@ -122,8 +127,6 @@ export function Composer() {
         onDrop={(e) => { e.preventDefault(); setDragging(false); void att.addFiles(Array.from(e.dataTransfer.files), 'drop'); }}
         className={cn(
           'composer-surface relative flex flex-col rounded-3xl transition-quick',
-          // Visible focus for the slab (the textarea itself has no outline): same ring tokens as buttons.
-          'focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-1 focus-within:ring-offset-background',
           dragging && 'ring-2 ring-ring/40',
         )}
       >
@@ -159,12 +162,14 @@ export function Composer() {
           onKeyDown={onKeyDown}
           placeholder={pending ? 'Answer the request above to continue' : composerPlaceholder(emptySandbox)}
           style={sizing.style}
-          className="field-sizing-content min-h-composer-min w-full resize-none bg-transparent px-4 pt-3 text-prompt text-foreground outline-none placeholder:text-muted-foreground/70 disabled:opacity-(--idx-effect-disabled-opacity)"
+          className="field-sizing-content min-h-composer-min w-full resize-none bg-transparent px-4 pt-3 text-prompt text-foreground outline-none placeholder:text-subtle-foreground disabled:opacity-(--idx-effect-disabled-opacity)"
         />
-        <div className="flex items-center gap-1 px-2.5 pb-2.5">
-          <div className="flex min-w-0 items-center gap-1"><ModelPicker /><ModePicker /><ProfilePicker /></div>
-          <div className="flex-1" />
-          {working ? <span className="text-2xs text-muted-foreground">↵ to queue · ⌘↵ to redirect</span> : null}
+        {/* Room runs out in this order: profile label, model label, the queue hint, mode label (see toolbarFit.ts). */}
+        <div ref={toolbar} role="group" aria-label="Message options" className="relative flex flex-wrap items-center gap-1 px-2.5 pb-2.5">
+          <div role="group" aria-label="Session settings" data-pickers className="flex min-w-(--pickers-min) flex-1 items-center gap-1"><ModelPicker /><ModePicker /><ProfilePicker /></div>
+          {working && hintFits ? <span className="shrink-0 whitespace-nowrap text-2xs text-muted-foreground">{QUEUE_HINT}</span> : null}
+          {working ? <span data-hint-probe data-text={QUEUE_HINT} aria-hidden className="pointer-events-none invisible absolute whitespace-nowrap text-2xs before:content-[attr(data-text)]" /> : null}
+          <div data-actions className="ml-auto flex shrink-0 items-center gap-1">
           <Tooltip label="Attach files">
             <IconButton label="Attach files" size="sm" variant="ghost-muted" disabled={pending} onClick={() => fileInput.current?.click()}><Paperclip /></IconButton>
           </Tooltip>
@@ -177,6 +182,7 @@ export function Composer() {
               <ArrowUp />
             </IconButton>
           )}
+          </div>
         </div>
       </form>
     </div>

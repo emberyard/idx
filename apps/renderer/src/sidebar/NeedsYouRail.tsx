@@ -25,31 +25,29 @@ export function NeedsYouRail() {
     await actions.openProject(a.projectId);
     actions.selectSession(a.projectId, a.sessionId);
   };
+  // Nothing waiting = nothing rendered; the rail animates in (token motion) when the first item arrives.
+  if (items.length === 0) return null;
   return (
-    <section aria-label="Waiting on you" className="mx-2 mt-2 flex flex-col gap-0.5 border-b border-sidebar-border pb-2">
-      <div className="flex h-control-sm items-center gap-2 px-2 text-xs font-medium text-sidebar-muted-foreground/60">
+    <section aria-label="Waiting on you" className="rail-in mx-2 mt-2 flex flex-col gap-0.5 border-b border-sidebar-border pb-2">
+      <div className="flex h-control-sm items-center gap-2 px-2 text-xs font-medium text-sidebar-subtle-foreground">
         <span className="flex-1">Waiting on you</span>
-        {items.length > 0 ? <Badge tone="warning">{items.length}</Badge> : null}
+        <Badge tone="warning">{items.length}</Badge>
       </div>
-      {items.length === 0 ? (
-        <p className="px-2 pb-1 text-xs text-sidebar-muted-foreground/70">Nothing is waiting on you</p>
-      ) : (
-        items.map((a) => {
-          if (a.kind === 'done') return null;
-          const g = GLYPH[a.kind];
-          return (
-            <button key={`${a.sessionId}-${a.kind}`} type="button" onClick={() => void open(a)}
-              className="flex h-row-slim items-center gap-2 rounded-md px-2 text-left transition-quick hover:bg-sidebar-row-hover">
-              <StatusGlyph kind={g.kind} label={g.label} />
-              <span className="min-w-0 flex-1 truncate text-sm text-sidebar-foreground/90">
-                {a.summary ?? sessions[a.sessionId]?.title ?? g.fallback}
-                <span className="text-sidebar-muted-foreground"> · {projects[a.projectId]?.name ?? 'project'}</span>
-              </span>
-              <span className="text-xs tabular-nums text-sidebar-muted-foreground">{formatAge(now - a.since)}</span>
-            </button>
-          );
-        })
-      )}
+      {items.map((a) => {
+        if (a.kind === 'done') return null;
+        const g = GLYPH[a.kind];
+        return (
+          <button key={`${a.sessionId}-${a.kind}`} type="button" onClick={() => void open(a)}
+            className="flex h-row-slim items-center gap-2 rounded-md px-2 text-left transition-quick hover:bg-sidebar-row-hover">
+            <StatusGlyph kind={g.kind} label={g.label} />
+            <span className="min-w-0 flex-1 truncate text-sm text-sidebar-foreground">
+              {a.summary ?? sessions[a.sessionId]?.title ?? g.fallback}
+              <span className="text-sidebar-muted-foreground"> · {projects[a.projectId]?.name ?? 'project'}</span>
+            </span>
+            <span className="text-xs tabular-nums text-sidebar-muted-foreground">{formatAge(now - a.since)}</span>
+          </button>
+        );
+      })}
     </section>
   );
 }

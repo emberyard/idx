@@ -1,0 +1,71 @@
+import { act, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { makeMessage, makeProject, makeSession, textPart } from '../test/fixtures';
+import { renderWithIdx } from '../test/render';
+
+vi.mock('shiki', () => ({ createCssVariablesTheme: () => ({}), codeToHtml: async (c: string) => `<pre>${c}</pre>` }));
+const { ChatView } = await import('./ChatView');
+
+const ready = { status: 'ready' as const, error: null };
+const state = (kind: 'repo' | 'sandbox', withMessages = false) => ({
+  activeProjectId: 'p1',
+  projects: { p1: makeProject({ id: 'p1', name: 'site', kind }) },
+  activeSessionByProject: { p1: 's1' },
+  sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'idle' }) },
+  messages: { s1: withMessages ? [makeMessage({ sessionId: 's1', role: 'user', parts: [textPart('hello')] })] : [] },
+  messagesLoad: { s1: ready },
+});
+const placement = () => document.querySelector('[data-placement]')?.getAttribute('data-placement');
+
+describe('new-chat placement (IDX-15)', () => {
+  it('an empty session centres the composer under "Start a chat in <project>"', () => {
+    renderWithIdx(<ChatView />, { state: state('repo') });
+    expect(placement()).toBe('center');
+    expect(screen.getByRole('heading', { name: 'Start a chat in site' })).toBeInTheDocument();
+    expect(screen.getByRole('form', { name: 'Composer' })).toBeInTheDocument();
+    expect(screen.queryByRole('log', { name: 'Transcript' })).toBeNull();
+    // Equal grow above and below the composer: centred, not docked.
+    expect(screen.getByTestId('chat-below')).toHaveClass('grow');
+  });
+
+  it('a sandbox uses the throwaway-chat copy, not its generated folder name', () => {
+    renderWithIdx(<ChatView />, { state: state('sandbox') });
+    expect(screen.getByRole('heading', { name: 'Start a chat' })).toBeInTheDocument();
+    expect(screen.getByText(/throwaway sandbox/i)).toBeInTheDocument();
+    expect(screen.queryByText(/site/)).toBeNull();
+  });
+
+  it('no session yet is the same centred state', () => {
+    renderWithIdx(<ChatView />, { state: { ...state('repo'), activeSessionByProject: {} } });
+    expect(placement()).toBe('center');
+    expect(screen.getByRole('heading', { name: 'Start a chat in site' })).toBeInTheDocument();
+  });
+
+  it('a session with messages docks the composer at the bottom', () => {
+    renderWithIdx(<ChatView />, { state: state('repo', true) });
+    expect(placement()).toBe('dock');
+    expect(screen.queryByRole('heading', { name: /Start a chat/ })).toBeNull();
+    expect(screen.getByRole('log', { name: 'Transcript' })).toBeInTheDocument();
+    expect(screen.getByTestId('chat-below')).toHaveClass('grow-0');
+    expect(screen.getByTestId('chat-below')).toHaveClass('transition-dock');
+  });
+
+  it('the first message docks it: same composer element, draft and pickers kept', async () => {
+    const { user, store } = renderWithIdx(<ChatView />, { state: state('repo') });
+    const box = screen.getByRole('textbox', { name: 'Message' });
+    await user.type(box, 'draft');
+    const pickers = screen.getByRole('group', { name: 'Session settings' });
+    act(() => store.setState((s) => ({ sessions: { ...s.sessions, s1: { ...s.sessions.s1!, status: 'working' } } })));
+    expect(placement()).toBe('dock');
+    expect(screen.getByRole('textbox', { name: 'Message' })).toBe(box);
+    expect(box).toHaveValue('draft');
+    expect(screen.getByRole('group', { name: 'Session settings' })).toBe(pickers);
+    expect(screen.getByRole('button', { name: 'Attach files' })).toBeInTheDocument();
+  });
+
+  it('while the transcript is still loading it is not mistaken for an empty chat', () => {
+    renderWithIdx(<ChatView />, { state: { ...state('repo'), messages: {}, messagesLoad: { s1: { status: 'loading', error: null } } } });
+    expect(placement()).toBe('dock');
+    expect(screen.getByRole('status', { name: 'Loading transcript' })).toBeInTheDocument();
+  });
+});

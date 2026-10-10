@@ -13,9 +13,17 @@ export interface Prefs {
   modeByProject: Record<string, PermissionMode>;
   /** Projects where the user already confirmed Bypass once (confirm once per project). */
   bypassConfirmed: Record<string, true>;
+  /**
+   * Globally last-used choices (any project): the fallback for a project with no pick of its own.
+   * Updated whenever one is picked or a session starts with it. `null` = never used.
+   */
+  lastModel: string | null;
+  lastMode: PermissionMode | null;
+  lastProfileId: string | null;
 }
 export const DEFAULT_PREFS: Prefs = {
   defaultMode: DEFAULT_PERMISSION_MODE, defaultProfileId: null, chatWidth: 'normal', profileByProject: {}, modeByProject: {}, bypassConfirmed: {},
+  lastModel: null, lastMode: null, lastProfileId: null,
 };
 
 const MODES: ReadonlySet<string> = new Set(PERMISSION_MODE_IDS);
@@ -38,6 +46,9 @@ export function sanitizePrefs(raw: unknown): Prefs {
     profileByProject: isRecord(r.profileByProject) ? (r.profileByProject as Record<string, string>) : {},
     modeByProject: Object.fromEntries(modes),
     bypassConfirmed: Object.fromEntries(confirmed.map((k) => [k, true as const])),
+    lastModel: typeof r.lastModel === 'string' && r.lastModel.length > 0 ? r.lastModel : null,
+    lastMode: isMode(r.lastMode) ? r.lastMode : null,
+    lastProfileId: typeof r.lastProfileId === 'string' && r.lastProfileId.length > 0 ? r.lastProfileId : null,
   };
 }
 
@@ -52,8 +63,8 @@ function load(): Prefs {
 export const usePrefs = create<Prefs & { update(p: Partial<Prefs>): void }>((set, get) => ({
   ...load(),
   update(p) {
-    const { defaultMode, defaultProfileId, chatWidth, profileByProject, modeByProject, bypassConfirmed } = { ...get(), ...p };
-    const next: Prefs = { defaultMode, defaultProfileId, chatWidth, profileByProject, modeByProject, bypassConfirmed };
+    const { defaultMode, defaultProfileId, chatWidth, profileByProject, modeByProject, bypassConfirmed, lastModel, lastMode, lastProfileId } = { ...get(), ...p };
+    const next: Prefs = { defaultMode, defaultProfileId, chatWidth, profileByProject, modeByProject, bypassConfirmed, lastModel, lastMode, lastProfileId };
     localStorage.setItem(RENDERER.storage.prefs, JSON.stringify(next));
     set(next);
   },

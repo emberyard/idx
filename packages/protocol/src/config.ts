@@ -138,6 +138,8 @@ export const LAYOUT = {
   composer: { min: 72, maxFraction: 0.5, default: 320 },
   /** Arrow-key nudge of a focused resize handle. The hit area is the `resize-handle` size token. */
   handleNudge: 16,
+  /** IDX-15: a Files panel narrower than this shows the preview in place of the tree, with a back control (below the default panel width, so the default splits). */
+  filesSplitMinWidth: 520,
 } as const;
 
 /**
@@ -189,6 +191,7 @@ export const RENDERER = {
   fileUrlScheme: 'idx-file',
   storage: { theme: 'idx.theme', prefs: 'idx.prefs' },
   reconnect: { baseMs: 500, maxMs: 5000 },
+
 } as const;
 
 // ---- Subsystem E: terminals, Claude session capture, files, Gemini ----

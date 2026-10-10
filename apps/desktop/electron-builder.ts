@@ -24,6 +24,8 @@ const config: Configuration = {
   publish: { provider: 'github', owner: 'emberyard', repo: 'idx-releases', releaseType: 'release' },
   mac: {
     category: 'public.app-category.developer-tools',
+    // AI-generated icon (IDX-16); placeholder = candidate A until Rahul picks from the contact sheet.
+    icon: 'build/icon.icns',
     entitlements: 'build/entitlements.mac.plist',
     entitlementsInherit: 'build/entitlements.mac.plist',
     notarize: true,
