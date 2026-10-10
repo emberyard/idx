@@ -1,4 +1,4 @@
-import { MODELS } from '#config';
+import { DEFAULT_PERMISSION_MODE, MODELS, permissionModeInfo } from '#config';
 import type { ModelInfo, Session } from '../host/rpc';
 import { modelLabel } from '../composer/models';
 
@@ -11,8 +11,12 @@ export interface RowDetailContext {
   profileModel: string | null;
 }
 
-/** The permission mode every session starts in; only other modes earn a word on the row. */
-const DEFAULT_MODE = 'ask';
+export interface RowPart {
+  text: string;
+  /** Danger styling (a mode that runs tools without approval). */
+  danger: boolean;
+}
+
 /** The provider most sessions run; only others are named. */
 const DEFAULT_KIND: Session['kind'] = 'claude';
 
@@ -20,16 +24,20 @@ const DEFAULT_KIND: Session['kind'] = 'claude';
  * The second line of a sidebar row: only what differs from the defaults, in the order
  * model · mode · provider. Empty = the row is a single line.
  */
-export function rowDetail(session: Session, ctx: RowDetailContext): string[] {
-  const out: string[] = [];
+export function rowDetail(session: Session, ctx: RowDetailContext): RowPart[] {
+  const out: RowPart[] = [];
   if (session.model && session.model !== MODELS.defaultAlias) {
     const label = modelLabel(session.model, ctx.models);
     const defaults = [MODELS.defaultAlias, ctx.projectModel, ctx.profileModel]
       .filter((m): m is string => !!m)
       .map((m) => modelLabel(m, ctx.models));
-    if (label !== MODELS.unknownLabel && !defaults.includes(label)) out.push(label);
+    if (label !== MODELS.unknownLabel && !defaults.includes(label)) out.push({ text: label, danger: false });
   }
-  if (session.permissionMode && session.permissionMode !== DEFAULT_MODE) out.push(session.permissionMode);
-  if (session.kind !== DEFAULT_KIND) out.push(session.kind);
+  // The mode word only when it is not the default mode ('ask'); words and danger come from config.
+  if (session.permissionMode && session.permissionMode !== DEFAULT_PERMISSION_MODE) {
+    const mode = permissionModeInfo(session.permissionMode);
+    out.push({ text: mode.word, danger: mode.dangerous });
+  }
+  if (session.kind !== DEFAULT_KIND) out.push({ text: session.kind, danger: false });
   return out;
 }

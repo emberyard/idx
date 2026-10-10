@@ -88,3 +88,16 @@ it('drops projects the host no longer lists (archived by sandbox cleanup) from t
   expect(store.getState().windowProjectIds).toEqual(['p1']);
   expect(store.getState().activeProjectId).toBe('p1');
 });
+
+it('restores dragged sizes from the saved window layout (clamped)', async () => {
+  const host = createFakeHost({
+    'project.list': () => [makeProject({ id: 'p1' })],
+    'window.list': () => [{ id: 'w1', bounds: { x: 0, y: 0, width: 1, height: 1 }, projectIds: ['p1'], activeProjectId: 'p1',
+      layout: { sidebarOpen: true, rightPanel: { open: true, tab: 'files' }, sizes: { sidebar: 220, panel: 700, composer: 150 } } } as never],
+    'session.list': () => [],
+    'profile.list': () => [makeProfile()],
+  });
+  const store = createIdxStore('w1');
+  await hydrate(host, store);
+  expect(store.getState().sizes).toEqual({ sidebar: 220, panel: 700, composer: 150 });
+});

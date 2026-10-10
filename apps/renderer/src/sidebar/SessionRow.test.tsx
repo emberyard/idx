@@ -4,7 +4,9 @@ import { describe, expect, it } from 'vitest';
 import { rememberModel } from '../composer/modelPrefs';
 import { makeProfile, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
-import { rowDetail } from './rowDetail';
+import { rowDetail as rowParts } from './rowDetail';
+
+const rowDetail = (...a: Parameters<typeof rowParts>) => rowParts(...a).map((p) => p.text);
 import { SessionRow } from './SessionRow';
 
 // Runtime-shaped list (as the CLI reports it); nothing here is a real model id.
@@ -39,10 +41,11 @@ describe('rowDetail (IDX-15): only what is not the default', () => {
     expect(rowDetail(makeSession({ model: 'fam-b' }), { ...ctx, models: [] })).toEqual(['fam-b']);
     expect(rowDetail(makeSession(), { ...ctx, models: [] })).toEqual([]);
   });
-  it("the mode word shows only when it is not 'ask'", () => {
+  it("the mode word shows only when it is not 'ask'; words come from config", () => {
     expect(rowDetail(makeSession({ permissionMode: 'ask' }), ctx)).toEqual([]);
     expect(rowDetail(makeSession({ permissionMode: 'plan' }), ctx)).toEqual(['plan']);
-    expect(rowDetail(makeSession({ permissionMode: 'auto' }), ctx)).toEqual(['auto']);
+    expect(rowDetail(makeSession({ permissionMode: 'accept-edits' }), ctx)).toEqual(['accept edits']);
+    expect(rowParts(makeSession({ permissionMode: 'bypass' }), ctx)).toEqual([{ text: 'bypass', danger: true }]);
   });
   it("never 'claude'; 'gemini' (or 'shell') when it is not Claude", () => {
     expect(rowDetail(makeSession({ kind: 'claude' }), ctx)).toEqual([]);
@@ -55,6 +58,11 @@ describe('rowDetail (IDX-15): only what is not the default', () => {
 });
 
 describe('SessionRow (IDX-15)', () => {
+  it('a dangerous mode word is in the danger colour; the default mode says nothing', () => {
+    const b = row({ permissionMode: 'bypass' });
+    expect(b.querySelector('[data-detail]')).toHaveTextContent('bypass');
+    expect(screen.getByText('bypass')).toHaveClass('text-error-foreground');
+  });
   it('a default session is one line: status dot, title, relative time; no second line', () => {
     const b = row({});
     expect(screen.getByRole('img', { name: 'Idle' })).toBeInTheDocument();

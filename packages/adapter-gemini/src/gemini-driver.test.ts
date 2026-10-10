@@ -62,6 +62,23 @@ describe('GeminiDriver (shared SessionDriver contract)', () => {
     await d.stop()
   })
 
+  it('a mode the CLI lacks launches the nearest safer mode and says so in a status detail', async () => {
+    const t = new FakeTerminals()
+    const d = new GeminiDriver('s1', { terminals: t, which: which('gemini'), newId: () => U, tickMs: 5 })
+    const r = record(d)
+    await d.start({ ...start, mode: 'dont-ask' })
+    expect(t.reqs[0]?.req.launch.args).toEqual(['--session-id', U])
+    expect(r.statuses[0]).toEqual({ status: 'idle', detail: expect.stringMatching(/no deny-unless-allowed mode/) })
+    await d.stop()
+    const t2 = new FakeTerminals()
+    const d2 = new GeminiDriver('s2', { terminals: t2, which: which('gemini'), newId: () => U, tickMs: 5 })
+    const r2 = record(d2)
+    await d2.start({ ...start, mode: 'bypass' })
+    expect(t2.reqs[0]?.req.launch.args).toEqual(['--session-id', U, '--approval-mode', 'yolo'])
+    expect(r2.statuses.some((s) => s.detail !== undefined)).toBe(false)
+    await d2.stop()
+  })
+
   it('resume pins the original backend even without a key', async () => {
     const t = new FakeTerminals()
     const d = new GeminiDriver('s1', { terminals: t, which: which('gemini', 'agy'), tickMs: 5 })

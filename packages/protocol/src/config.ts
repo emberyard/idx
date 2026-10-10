@@ -92,6 +92,58 @@ export function claudeClientApp(hostVersion: string): string {
   return `${CLAUDE_CLIENT_APP_PREFIX}/${hostVersion}`;
 }
 
+// ---- Permission modes (IDX-12) ----
+
+/** Every IDX permission mode, wire values. Persisted in SQLite (`sessions.permission_mode`) and renderer prefs. */
+export const PERMISSION_MODE_IDS = ['ask', 'accept-edits', 'plan', 'auto', 'dont-ask', 'bypass'] as const;
+export type PermissionModeId = (typeof PERMISSION_MODE_IDS)[number];
+export const DEFAULT_PERMISSION_MODE: PermissionModeId = 'ask';
+
+export interface PermissionModeInfo {
+  readonly id: PermissionModeId;
+  /** Picker / Settings label. */
+  readonly label: string;
+  /** The word on a sidebar session row. */
+  readonly word: string;
+  /** One line, from the Agent SDK 0.3.296 `PermissionMode` docs (sdk.d.ts `Options.permissionMode`). */
+  readonly description: string;
+  /** Runs tools without any approval: danger styling and a confirm-once-per-project dialog. */
+  readonly dangerous: boolean;
+}
+
+/** Picker order (Rahul, IDX-12): Ask first, Accept edits, Auto, Don't ask, Plan only, Bypass. */
+export const PERMISSION_MODES: readonly PermissionModeInfo[] = [
+  { id: 'ask', label: 'Ask first', word: 'ask', description: 'Prompts before dangerous operations', dangerous: false },
+  { id: 'accept-edits', label: 'Accept edits', word: 'accept edits', description: 'Auto-accepts file edits; asks for the rest', dangerous: false },
+  { id: 'auto', label: 'Auto', word: 'auto', description: 'A classifier approves or denies each call; asks when unsure', dangerous: false },
+  { id: 'dont-ask', label: "Don't ask", word: "don't ask", description: 'Never prompts; denies anything not pre-approved', dangerous: false },
+  { id: 'plan', label: 'Plan only', word: 'plan', description: 'Plans without executing tools', dangerous: false },
+  { id: 'bypass', label: 'Bypass', word: 'bypass', description: 'Bypasses all permission checks', dangerous: true },
+];
+
+export function permissionModeInfo(id: PermissionModeId): PermissionModeInfo {
+  return PERMISSION_MODES.find((m) => m.id === id) ?? PERMISSION_MODES[0]!;
+}
+
+// ---- Layout sizes (IDX-13). Pixel values; components read these, never literals. ----
+
+export const LAYOUT = {
+  /** Left sidebar width. Default matches the `sidebar` size token (spec §9: 256px). */
+  sidebar: { min: 200, max: 420, default: 256 },
+  /** Right panel width; max is a fraction of the window width. Default matches the `panel` size token. */
+  rightPanel: { min: 320, maxFraction: 0.6, default: 540 },
+  /** The chat column never gets narrower than this when the panel or sidebar grows. */
+  mainMin: 360,
+  /** Composer text area max height (drag its top edge); max is a fraction of the viewport height. Default = `composer-max` token. */
+  composer: { min: 72, maxFraction: 0.5, default: 320 },
+  /** Arrow-key nudge of a focused resize handle. The hit area is the `resize-handle` size token. */
+  handleNudge: 16,
+  /** IDX-15: a composer slab narrower than this hides the "↵ to queue · ⌘↵ to redirect" hint before any picker label truncates. */
+  composerHintMinWidth: 720,
+  /** IDX-15: a Files panel narrower than this shows the preview in place of the tree, with a back control (below the default panel width, so the default splits). */
+  filesSplitMinWidth: 520,
+} as const;
+
 /**
  * Model catalogue (IDX-10). No model ids or versions live here: the list always comes from the CLI's
  * `supportedModels()` and is cached by the host so the picker works before a session starts.
@@ -141,16 +193,7 @@ export const RENDERER = {
   fileUrlScheme: 'idx-file',
   storage: { theme: 'idx.theme', prefs: 'idx.prefs' },
   reconnect: { baseMs: 500, maxMs: 5000 },
-  /**
-   * Placement thresholds (IDX-15), in px of the measured element. Kept here, not in LAYOUT, so they
-   * merge cleanly next to the IDX-13 sizes; fold into LAYOUT once both land.
-   */
-  placement: {
-    /** Composer narrower than this hides the "↵ to queue · ⌘↵ to redirect" hint so nothing overlaps the pickers. */
-    composerHintMinWidth: 720,
-    /** Files panel narrower than this shows the preview in place of the tree, with a back control. Below the default panel width, so the default panel splits. */
-    filesSplitMinWidth: 520,
-  },
+
 } as const;
 
 // ---- Subsystem E: terminals, Claude session capture, files, Gemini ----

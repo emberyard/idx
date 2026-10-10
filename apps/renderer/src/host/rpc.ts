@@ -27,7 +27,12 @@ export type FileContent =
 /** One watched-filesystem change, path relative to the watched root. */
 export interface FsChange { type: 'add' | 'change' | 'unlink' | 'addDir' | 'unlinkDir'; path: string }
 export interface AttachmentRef { path: string; kind: 'image' | 'file' }
-export interface RendererLayout { sidebarOpen: boolean; rightPanel: { open: boolean; tab: PanelTab } }
+/** `sizes` (px) are optional so callers that only toggle panels need not know them; the wire omits absent sizes. */
+export interface RendererLayout {
+  sidebarOpen: boolean;
+  rightPanel: { open: boolean; tab: PanelTab };
+  sizes?: { sidebar: number; panel: number; composer: number };
+}
 /** Window as the renderer sees it (layout translated by client.ts). */
 export type Window = Omit<WireWindow, 'layout'> & { layout: RendererLayout };
 /** Attention carries an optional one-line `summary` for the rail. */

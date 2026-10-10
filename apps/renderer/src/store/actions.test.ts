@@ -3,6 +3,7 @@ import { createFakeHost } from '../test/fakeHost';
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { makeAttention, makeProject, makeSession } from '../test/fixtures';
 import { createActions } from './actions';
+import { DEFAULT_SIZES } from '../shell/layout';
 import { createIdxStore } from './store';
 
 function setup(status: 'idle' | 'working' | null) {
@@ -86,7 +87,7 @@ describe('actions', () => {
     const { actions } = setup('idle');
     actions.openPanel('diff');
     expect(pm().persistWindow).toHaveBeenLastCalledWith({
-      projectIds: ['p1'], activeProjectId: 'p1', layout: { sidebarOpen: true, rightPanel: { open: true, tab: 'diff' } },
+      projectIds: ['p1'], activeProjectId: 'p1', layout: { sidebarOpen: true, rightPanel: { open: true, tab: 'diff' }, sizes: DEFAULT_SIZES },
     });
   });
   it('opening a project persists the full window state (strip + active project) for restore', async () => {
@@ -94,7 +95,7 @@ describe('actions', () => {
     await actions.openProject('p2');
     expect(host.calls).toContainEqual({ method: 'project.open', params: { projectId: 'p2' } });
     expect(pm().persistWindow).toHaveBeenCalledWith({
-      projectIds: ['p1', 'p2'], activeProjectId: 'p2', layout: { sidebarOpen: true, rightPanel: { open: false, tab: 'files' } },
+      projectIds: ['p1', 'p2'], activeProjectId: 'p2', layout: { sidebarOpen: true, rightPanel: { open: false, tab: 'files' }, sizes: DEFAULT_SIZES },
     });
   });
   it('does not echo window state while booting', () => {

@@ -1,4 +1,4 @@
-import { RENDERER } from '#config';
+import { LAYOUT, RENDERER } from '#config';
 import { ArrowUp, Paperclip, Square } from 'lucide-react';
 import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
@@ -12,6 +12,7 @@ import { useShortcuts } from '../keys/shortcuts';
 import { toast } from '../ui';
 import { attachmentFromPath, useAttachments } from './attachments';
 import { AttachmentStrip } from './AttachmentStrip';
+import { useComposerResize } from './ComposerResize';
 import { COMPOSER_MENU_ID, ComposerMenu } from './ComposerMenu';
 import { ModelPicker, ModePicker, ProfilePicker } from './Pickers';
 import { applyCompletion, detectTrigger, terminalCommand, type Trigger } from './trigger';
@@ -37,7 +38,7 @@ export function Composer() {
   const box = useRef<HTMLTextAreaElement>(null);
   const working = status === 'working';
   const slab = useRef<HTMLFormElement>(null);
-  const narrow = useNarrowerThan(slab, RENDERER.placement.composerHintMinWidth);
+  const narrow = useNarrowerThan(slab, LAYOUT.composerHintMinWidth);
   useEffect(() => { if (focusNonce > 0) box.current?.focus(); }, [focusNonce]);
 
   const att = useAttachments();
@@ -45,6 +46,7 @@ export function Composer() {
   const clearAttachments = att.clear;
   const fileInput = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
+  const sizing = useComposerResize();
   useShortcuts({
     'composer.pasteScreenshot': () => {
       void preload().pasteLastScreenshot().then((path) => {
@@ -129,6 +131,7 @@ export function Composer() {
           dragging && 'ring-2 ring-ring/40',
         )}
       >
+        {sizing.edge}
         {trigger && projectId ? (
           <ComposerMenu trigger={trigger} projectId={projectId} sessionId={sessionId} activeId={activeOpt}
             onActiveChange={setActiveOpt} onOptions={onOptions} onSelect={complete} />
@@ -159,7 +162,8 @@ export function Composer() {
           aria-autocomplete="list"
           onKeyDown={onKeyDown}
           placeholder={pending ? 'Answer the request above to continue' : composerPlaceholder(emptySandbox)}
-          className="field-sizing-content max-h-composer-max min-h-composer-min w-full resize-none bg-transparent px-4 pt-3 text-prompt text-foreground outline-none placeholder:text-muted-foreground/70 disabled:opacity-(--idx-effect-disabled-opacity)"
+          style={sizing.style}
+          className="field-sizing-content min-h-composer-min w-full resize-none bg-transparent px-4 pt-3 text-prompt text-foreground outline-none placeholder:text-muted-foreground/70 disabled:opacity-(--idx-effect-disabled-opacity)"
         />
         {/* Pickers shrink (labels truncate) before anything overlaps; the hint drops out on a narrow slab. */}
         <div role="group" aria-label="Message options" className="flex flex-wrap items-center gap-1 px-2.5 pb-2.5">

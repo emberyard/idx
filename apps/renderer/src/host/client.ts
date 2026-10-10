@@ -3,6 +3,7 @@ import type {
   EventMap, FileContent, FileNode, HostClient, PanelLayout, PanelTab, RendererLayout, RpcMap, SessionEvent, Window, WireWindow,
 } from './rpc';
 import { createRpcClient, type RpcClient, type WebSocketLike } from '@idx/protocol/rpc';
+import { sizesFromSaved } from '../shell/layout';
 
 /**
  * The protocol client as this adapter drives it: method/event names are strings here because the
@@ -25,11 +26,14 @@ export type { WebSocketLike };
 
 // ---------- layout ----------
 export function layoutToWire(l: RendererLayout): PanelLayout {
-  return { sidebarCollapsed: !l.sidebarOpen, rightPanel: l.rightPanel.open ? l.rightPanel.tab : null, rightPanelTab: l.rightPanel.tab };
+  return {
+    sidebarCollapsed: !l.sidebarOpen, rightPanel: l.rightPanel.open ? l.rightPanel.tab : null, rightPanelTab: l.rightPanel.tab,
+    ...(l.sizes ? { sidebarWidth: l.sizes.sidebar, rightPanelWidth: l.sizes.panel, composerMaxHeight: l.sizes.composer } : {}),
+  };
 }
 export function layoutFromWire(w: PanelLayout | undefined): RendererLayout {
   const tab: PanelTab = w?.rightPanel ?? w?.rightPanelTab ?? 'files';
-  return { sidebarOpen: !(w?.sidebarCollapsed ?? false), rightPanel: { open: w?.rightPanel != null, tab } };
+  return { sidebarOpen: !(w?.sidebarCollapsed ?? false), rightPanel: { open: w?.rightPanel != null, tab }, sizes: sizesFromSaved(w ?? {}) };
 }
 const windowFromWire = (w: WireWindow): Window => ({ ...w, layout: layoutFromWire(w.layout) });
 

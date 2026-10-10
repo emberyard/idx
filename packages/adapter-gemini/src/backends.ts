@@ -35,13 +35,44 @@ export const AGY_PATTERNS: StatusPatterns = compilePatterns(GEMINI_STATUS_MARKER
 /** Quiet-timer heuristics only (no markers). */
 export const GENERIC_PATTERNS: StatusPatterns = { needsYou: [], working: [], idlePrompt: [] }
 
-/** gemini 0.62.0 --help: --approval-mode default|auto_edit|yolo|plan. */
-const GEMINI_MODE: Record<IdxPermissionMode, string[]> = { ask: [], plan: ['--approval-mode', 'plan'], auto: ['--approval-mode', 'auto_edit'] }
-/** agy 1.3.3 --help: --mode accept-edits|plan. */
-const AGY_MODE: Record<IdxPermissionMode, string[]> = { ask: [], plan: ['--mode', 'plan'], auto: ['--mode', 'accept-edits'] }
+/**
+ * How an IDX mode launches a CLI. `detail` is set when the CLI has no equivalent and IDX fell back to the
+ * nearest SAFER mode (never a more permissive one); the driver reports it as a status detail.
+ */
+export interface ModeLaunch { args: string[]; detail?: string | undefined }
 
-const tail = (map: Record<IdxPermissionMode, string[]>, o: GeminiLaunchOptions): string[] => [
-  ...(o.mode !== undefined ? map[o.mode] : []),
+/**
+ * gemini 0.62.0 --help: `--approval-mode default (prompt for approval) | auto_edit (auto-approve edit tools) |
+ * yolo (auto-approve all tools) | plan (read-only mode)`.
+ */
+export const GEMINI_MODE: Record<IdxPermissionMode, ModeLaunch> = {
+  ask: { args: [] },
+  'accept-edits': { args: ['--approval-mode', 'auto_edit'] },
+  plan: { args: ['--approval-mode', 'plan'] },
+  auto: { args: ['--approval-mode', 'auto_edit'], detail: 'Gemini has no classifier mode; using auto_edit (edits auto-approved, other tools ask).' },
+  'dont-ask': { args: [], detail: "Gemini has no deny-unless-allowed mode; using default (asks before tools)." },
+  bypass: { args: ['--approval-mode', 'yolo'] },
+}
+/**
+ * agy 1.3.3 --help: `--mode accept-edits|plan`; `--dangerously-skip-permissions` "Auto-approve all tool
+ * permission requests without prompting".
+ */
+export const AGY_MODE: Record<IdxPermissionMode, ModeLaunch> = {
+  ask: { args: [] },
+  'accept-edits': { args: ['--mode', 'accept-edits'] },
+  plan: { args: ['--mode', 'plan'] },
+  auto: { args: ['--mode', 'accept-edits'], detail: 'agy has no classifier mode; using accept-edits (edits auto-approved, other tools ask).' },
+  'dont-ask': { args: [], detail: "agy has no deny-unless-allowed mode; using its default (asks before tools)." },
+  bypass: { args: ['--dangerously-skip-permissions'] },
+}
+
+/** The fallback note for `mode` on `backend`, or undefined when the CLI supports the mode as-is. */
+export function modeFallbackDetail(backend: GeminiBackendId, mode: IdxPermissionMode | undefined): string | undefined {
+  return mode === undefined ? undefined : (backend === 'agy' ? AGY_MODE : GEMINI_MODE)[mode].detail
+}
+
+const tail = (map: Record<IdxPermissionMode, ModeLaunch>, o: GeminiLaunchOptions): string[] => [
+  ...(o.mode !== undefined ? map[o.mode].args : []),
   ...(o.model !== undefined ? ['--model', o.model] : []),
 ]
 

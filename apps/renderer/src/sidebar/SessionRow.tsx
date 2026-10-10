@@ -38,7 +38,13 @@ export function SessionRow({ session, active, slim = false, now, onSelect }: { s
           {formatAge(now - session.lastEventAt)}
         </span>
       </span>
-      {detail.length > 0 ? <span data-detail className="truncate pl-3.5 text-xs text-sidebar-muted-foreground/80">{detail.join(' · ')}</span> : null}
+      {detail.length > 0 ? (
+        <span data-detail className="truncate pl-3.5 text-xs text-sidebar-muted-foreground/80">
+          {detail.map((d, i) => (
+            <span key={d.text}>{i > 0 ? ' · ' : null}<span className={cn(d.danger && 'text-error-foreground')}>{d.text}</span></span>
+          ))}
+        </span>
+      ) : null}
     </button>
   );
 }

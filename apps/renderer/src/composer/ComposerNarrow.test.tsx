@@ -1,4 +1,4 @@
-import { RENDERER } from '#config';
+import { LAYOUT } from '#config';
 import { screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { makeProfile, makeSession } from '../test/fixtures';
@@ -6,7 +6,7 @@ import { renderWithIdx } from '../test/render';
 import { installResizeObserver } from '../test/resizeObserver';
 import { Composer } from './Composer';
 
-const min = RENDERER.placement.composerHintMinWidth;
+const min = LAYOUT.composerHintMinWidth;
 const state = {
   activeProjectId: 'p1',
   activeSessionByProject: { p1: 's1' },

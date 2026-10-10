@@ -26,6 +26,19 @@ describe('Settings', () => {
     await user.click(screen.getByRole('tab', { name: 'Wide' }));
     expect(usePrefs.getState().chatWidth).toBe('wide');
   });
+  it('default permission mode offers every mode; Bypass confirms first', async () => {
+    const { user } = renderWithIdx(ui, { state: { view: 'settings' } });
+    await user.click(screen.getByRole('button', { name: 'Default permission mode: Ask first' }));
+    expect(screen.getAllByRole('menuitemcheckbox')).toHaveLength(6);
+    await user.click(screen.getByRole('menuitemcheckbox', { name: /Accept edits/ }));
+    expect(usePrefs.getState().defaultMode).toBe('accept-edits');
+    await user.click(screen.getByRole('button', { name: 'Default permission mode: Accept edits' }));
+    await user.click(screen.getByRole('menuitemcheckbox', { name: /Bypass/ }));
+    expect(usePrefs.getState().defaultMode).toBe('accept-edits');
+    await user.click(screen.getByRole('button', { name: 'Bypass' }));
+    expect(usePrefs.getState().defaultMode).toBe('bypass');
+    expect(screen.getByRole('button', { name: 'Default permission mode: Bypass' })).toHaveClass('!text-error-foreground');
+  });
   it('sandbox cleanup: shows the host setting and saves a new day count on blur; rejects junk', async () => {
     let days = 14;
     const client = createFakeHost({ 'settings.get': () => ({ sandboxCleanupDays: days }), 'settings.set': (p) => { days = p.sandboxCleanupDays ?? days; return { sandboxCleanupDays: days }; } });

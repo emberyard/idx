@@ -1,5 +1,6 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
-import type { Project } from '../src/schemas/entities.js';
+import { PERMISSION_MODE_IDS, PERMISSION_MODES } from '../src/config.js';
+import { PanelLayout, PermissionMode, type Project } from '../src/schemas/entities.js';
 import { methods, type MethodParams, type MethodResult } from '../src/schemas/methods.js';
 import { SessionEvent, events } from '../src/schemas/events.js';
 
@@ -44,6 +45,27 @@ describe('rpc contract', () => {
     expect(methods['settings.set'].params.parse({})).toEqual({});
     expect(methods['settings.set'].params.safeParse({ sandboxCleanupDays: -1 }).success).toBe(false);
     expect(methods['settings.get'].result.parse({ sandboxCleanupDays: 14 })).toEqual({ sandboxCleanupDays: 14 });
+  });
+
+  it('accepts every IDX-12 permission mode on create, quickStart and setMode; rejects unknown ones', () => {
+    for (const mode of PERMISSION_MODE_IDS) {
+      expect(methods['session.setMode'].params.parse({ id: 's', mode })).toEqual({ id: 's', mode });
+      expect(methods['session.quickStart'].params.parse({ permissionMode: mode })).toEqual({ permissionMode: mode });
+    }
+    expect(PermissionMode.options).toEqual(['ask', 'accept-edits', 'plan', 'auto', 'dont-ask', 'bypass']);
+    expect(methods['session.setMode'].params.safeParse({ id: 's', mode: 'bypassPermissions' }).success).toBe(false);
+    expect(PERMISSION_MODES.map((m) => m.label)).toEqual(['Ask first', 'Accept edits', 'Auto', "Don't ask", 'Plan only', 'Bypass']);
+    expect(PERMISSION_MODES.filter((m) => m.dangerous).map((m) => m.id)).toEqual(['bypass']);
+    expect([...PERMISSION_MODES.map((m) => m.id)].sort()).toEqual([...PERMISSION_MODE_IDS].sort());
+  });
+
+  it('PanelLayout carries IDX-13 sizes and stays loose', () => {
+    const layout = { sidebarWidth: 240, rightPanelWidth: 600, composerMaxHeight: 200, sidebarCollapsed: false, extra: 1 };
+    expect(PanelLayout.parse(layout)).toEqual(layout);
+    expect(PanelLayout.safeParse({ composerMaxHeight: 0 }).success).toBe(false);
+    expect(PanelLayout.safeParse({ sidebarWidth: -5 }).success).toBe(false);
+    const save = { id: 'w', bounds: { x: 0, y: 0, width: 800, height: 600 }, projectIds: [], activeProjectId: null, layout };
+    expect(methods['window.saveLayout'].params.parse(save).layout).toEqual(layout);
   });
 
   it('types params and results from the schemas', () => {

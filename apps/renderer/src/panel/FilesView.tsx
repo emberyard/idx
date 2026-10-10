@@ -1,4 +1,4 @@
-import { RENDERER } from '#config';
+import { LAYOUT } from '#config';
 import { ChevronLeft, Code, FolderOpen, FolderTree } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { preload } from '../host/preload';
@@ -34,7 +34,7 @@ export function FilesView({ projectId }: { projectId: string }) {
   const abs = selected ? joinPath(root, selected) : null;
   const frame = useRef<HTMLDivElement>(null);
   // Wide: tree left, preview right. Narrow: the tree fills the panel; a picked file replaces it, with a way back.
-  const narrow = useNarrowerThan(frame, RENDERER.placement.filesSplitMinWidth);
+  const narrow = useNarrowerThan(frame, LAYOUT.filesSplitMinWidth);
   const [showPreview, setShowPreview] = useState(false);
   const pick = (path: string) => { setSelected(path); setShowPreview(true); };
   const previewOnly = narrow && showPreview && selected !== null;

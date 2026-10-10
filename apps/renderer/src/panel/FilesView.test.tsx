@@ -1,5 +1,5 @@
 import { getPreloadMock as pm } from '../test/preloadMock';
-import { RENDERER } from '#config';
+import { LAYOUT } from '#config';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { installResizeObserver } from '../test/resizeObserver';
@@ -119,7 +119,7 @@ describe('FilesView placement (IDX-15)', () => {
     ro = installResizeObserver();
     const { user } = renderWithIdx(<FilesView projectId="p1" />, { client: client(), state });
     await screen.findByRole('tree', { name: 'Project files' });
-    ro.resizeAll(RENDERER.placement.filesSplitMinWidth - 100);
+    ro.resizeAll(LAYOUT.filesSplitMinWidth - 100);
     expect(screen.queryByRole('region', { name: 'Preview' })).toBeNull();
     await user.click(screen.getByRole('treeitem', { name: 'README.md' }));
     expect(screen.getByRole('region', { name: 'Preview' })).toBeInTheDocument();
@@ -134,7 +134,7 @@ describe('FilesView placement (IDX-15)', () => {
     ro = installResizeObserver();
     const { user } = renderWithIdx(<FilesView projectId="p1" />, { client: client(), state });
     await screen.findByRole('tree', { name: 'Project files' });
-    ro.resizeAll(RENDERER.placement.filesSplitMinWidth + 100);
+    ro.resizeAll(LAYOUT.filesSplitMinWidth + 100);
     await user.click(screen.getByRole('treeitem', { name: 'README.md' }));
     expect(screen.getByRole('tree', { name: 'Project files' })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Preview' })).toBeInTheDocument();
