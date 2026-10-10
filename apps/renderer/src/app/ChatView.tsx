@@ -1,4 +1,4 @@
-import { FolderPlus, Rocket } from 'lucide-react';
+import { FolderPlus, MessageSquarePlus, Rocket } from 'lucide-react';
 import { Transcript } from '../chat/Transcript';
 import { Composer } from '../composer/Composer';
 import { useActions, useIdx } from '../store/context';
@@ -12,9 +12,9 @@ export function ChatView() {
   const actions = useActions();
   if (!projectId) {
     return (
-      <EmptyState icon={Rocket} title="No projects yet" description="Start a throwaway sandbox or add a folder you already work in."
+      <EmptyState icon={Rocket} title="No projects yet" description="Start a chat in a throwaway sandbox, or add a folder you already work in."
         action={<div className="flex gap-2">
-          <Button onClick={() => void actions.createSandbox()}>New sandbox</Button>
+          <Button onClick={() => void actions.newChat()}><MessageSquarePlus />New chat</Button>
           <Button variant="outline" onClick={() => void actions.addFolder()}><FolderPlus />Add folder</Button>
         </div>} />
     );

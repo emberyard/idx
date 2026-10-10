@@ -83,4 +83,11 @@ export const migrations: readonly string[] = [
   ALTER TABLE profiles ADD COLUMN model TEXT;
   INSERT OR IGNORE INTO profiles (id, label, provider, env) VALUES ('gemini', 'Gemini', 'gemini', '{}');
   `,
+  // v3 (IDX-9 quick chats): sandboxes still carrying a generated name get titled by their first prompt;
+  // host-applied settings (sandbox cleanup) live in a key/value table.
+  `
+  ALTER TABLE projects ADD COLUMN auto_named INTEGER NOT NULL DEFAULT 0;
+  UPDATE projects SET auto_named = 1 WHERE kind = 'sandbox' AND name GLOB 'sandbox-[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]-[0-9][0-9][0-9][0-9]*';
+  CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+  `,
 ];

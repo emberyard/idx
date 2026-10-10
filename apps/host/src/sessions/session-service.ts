@@ -3,7 +3,7 @@ import type {
   ClaudeSessionDriver, DriverEvents, DriverFactory, DriverMessage, DriverPermission, DriverRegistry, SendInput, SessionDriver, StartOptions,
 } from '@idx/protocol/driver';
 import type {
-  AttentionKind, Message, Permission, PermissionDecision, PermissionMode, PermissionResolution, Session, SessionEvent, SessionKind,
+  AttentionKind, Message, Permission, Project, PermissionDecision, PermissionMode, PermissionResolution, Session, SessionEvent, SessionKind,
   SessionStatus, UserInput,
 } from '@idx/protocol/schemas';
 import type { AttentionService } from '../attention/attention-service.js';
@@ -11,6 +11,7 @@ import type { HostDeps } from '../context.js';
 import { conflict, invalid, notFound } from '../errors.js';
 import type { ProfileService } from '../profiles/profile-service.js';
 import type { ProjectService } from '../projects/project-service.js';
+import { quickChatName, titleFromPrompt } from '../projects/sandbox.js';
 import { newId } from '../util/ids.js';
 import { SessionStore, type SessionPatch } from './session-store.js';
 
@@ -108,6 +109,24 @@ export class SessionService {
     return this.get(session.id);
   }
 
+  /**
+   * A project-less chat: a fresh sandbox (generated `chat-<id>` name, titled later by the first prompt)
+   * plus a Claude session in it. Params are validated before anything is created; if the session cannot
+   * be recorded, the sandbox is discarded so a failed call leaves nothing behind.
+   */
+  async quickStart(input: Omit<CreateSessionInput, 'projectId' | 'kind' | 'title'> = {}): Promise<{ project: Project; session: Session }> {
+    this.factoryFor('claude');
+    this.deps.profiles.get(input.profileId ?? DEFAULT_PROFILE_ID);
+    const project = await this.deps.projects.createSandbox({ name: quickChatName(), autoNamed: true });
+    try {
+      const session = await this.create({ ...input, projectId: project.id, kind: 'claude' });
+      return { project: this.deps.projects.get(project.id), session };
+    } catch (err) {
+      await this.deps.projects.discardSandbox(project.id).catch((e: unknown) => this.deps.log(`quick start rollback failed for ${project.id}`, e));
+      throw err;
+    }
+  }
+
   rename(id: string, title: string): Session {
     this.get(id);
     return this.update(id, { title: title.trim() });
@@ -141,8 +160,11 @@ export class SessionService {
       if (this.needsLaunch(id)) throw conflict(resumed.lastError ?? 'Session could not be resumed');
     }
     const driver = this.requireLive(id);
+    const first = !this.store.hasUserMessage(id);
     try {
-      return await driver.send(toSendInput(input));
+      const sent = await driver.send(toSendInput(input));
+      if (first) this.titleFromFirstPrompt(id, input.text);
+      return sent;
     } catch (err) {
       this.setStatus(id, 'error', { error: `Send failed: ${errorMessage(err)}` });
       throw err;
@@ -282,6 +304,16 @@ export class SessionService {
   }
 
   // ---- internals ----
+
+  /** First prompt: names a default-named sandbox (every window sees it via project.changed) and an untitled session. */
+  private titleFromFirstPrompt(id: string, text: string): void {
+    this.guard(id, 'auto-title', () => {
+      const session = this.get(id);
+      this.deps.projects.autoTitle(session.projectId, text);
+      const title = titleFromPrompt(text);
+      if (title && session.title === DEFAULT_SESSION_TITLE) this.update(id, { title });
+    });
+  }
 
   private factoryFor(kind: SessionKind): DriverFactory {
     const factory = this.deps.drivers[kind];

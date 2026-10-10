@@ -13,6 +13,10 @@ export interface Actions {
   openProject(projectId: string): Promise<void>;
   selectSession(projectId: string, sessionId: string | null): void;
   newSession(): Promise<Session | null>;
+  /** A project-less chat: new sandbox + session (one host call), opened here with the composer focused. */
+  newChat(): Promise<Session | null>;
+  /** Moves a sandbox into a folder the user picks and makes it a regular project. */
+  promoteProject(projectId: string): Promise<void>;
   closeSession(): void;
   send(input: { text: string; attachments: AttachmentRef[]; mode: SendMode }): Promise<void>;
   interrupt(): Promise<void>;
@@ -80,6 +84,31 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     }
   };
 
+  const newChat = async (): Promise<Session | null> => {
+    const { draft } = get();
+    try {
+      const { project, session } = await client.call('session.quickStart', {
+        permissionMode: draft.mode,
+        ...(draft.profileId ? { profileId: draft.profileId } : {}),
+        ...(draft.model ? { model: draft.model } : {}),
+      });
+      set((st) => ({
+        projects: { ...st.projects, [project.id]: project },
+        sessions: { ...st.sessions, [session.id]: session },
+        sessionsLoad: { ...st.sessionsLoad, [project.id]: { status: 'ready', error: null } },
+        messagesLoad: { ...st.messagesLoad, [session.id]: { status: 'ready', error: null } },
+      }));
+      rememberProfile(project.id, session.profileId);
+      await openProject(project.id);
+      selectSession(project.id, session.id);
+      set((st) => ({ composerFocus: st.composerFocus + 1 }));
+      return session;
+    } catch (e) {
+      fail("Couldn't start a chat")(e);
+      return null;
+    }
+  };
+
   const sendNow = (sessionId: string, text: string, attachments: AttachmentRef[]) =>
     client.call('session.send', { sessionId, text, attachments }).catch(fail("Message wasn't sent"));
 
@@ -126,6 +155,16 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     openProject,
     selectSession,
     newSession,
+    newChat,
+    async promoteProject(projectId) {
+      const destDir = await preload().pickFolder();
+      if (!destDir) return;
+      const p = await client.call('project.promote', { projectId, destDir }).catch(fail("Couldn't move the sandbox"));
+      if (p) {
+        set((s) => ({ projects: { ...s.projects, [p.id]: p } }));
+        toast({ title: `Moved to ${p.path}` });
+      }
+    },
     closeSession: () => {
       const p = get().activeProjectId;
       if (p) selectSession(p, null);

@@ -1,8 +1,8 @@
 import { cn } from '../lib/cn';
-import { PanelLeft, PanelRight, Search } from 'lucide-react';
+import { MessageSquarePlus, PanelLeft, PanelRight, Search } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useActions, useIdx } from '../store/context';
-import { IconButton, Kbd, Tooltip } from '../ui';
+import { Button, IconButton, Kbd, Tooltip } from '../ui';
 import { useShell } from './AppShell';
 
 export function TopBar({ strip }: { strip: ReactNode }) {
@@ -18,6 +18,12 @@ export function TopBar({ strip }: { strip: ReactNode }) {
           onClick={() => (wide ? actions.toggleSidebar() : setOverlayOpen(!overlayOpen))}>
           <PanelLeft />
         </IconButton>
+      </Tooltip>
+      {/* The first-class path: a project-less chat (a sandbox made on the fly). */}
+      <Tooltip label="New chat" keys="mod+n">
+        <Button size="sm" variant="ghost" className="app-no-drag" onClick={() => void actions.newChat()}>
+          <MessageSquarePlus aria-hidden />New chat
+        </Button>
       </Tooltip>
       <div className="min-w-0 flex-1">{strip}</div>
       <button type="button" aria-label="Search projects, sessions and commands" onClick={() => actions.setPaletteOpen(true)}

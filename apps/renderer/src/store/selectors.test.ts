@@ -1,6 +1,6 @@
-import { expect, it } from 'vitest';
-import { makeAttention, makeSession, T0 } from '../test/fixtures';
-import { groupSessions, nextAttention } from './selectors';
+import { describe, expect, it } from 'vitest';
+import { makeAttention, makeProject, makeSession, T0 } from '../test/fixtures';
+import { groupSessions, nextAttention, stripOrder } from './selectors';
 
 const DAY = 86_400_000;
 it('groups sessions into Needs you / Working / Idle / Settled', () => {
@@ -30,4 +30,14 @@ it('cycles attention: urgent first, oldest first', () => {
   expect(nextAttention(items, 'q')?.sessionId).toBe('done1');
   expect(nextAttention(items, 'done1')?.sessionId).toBe('p');
   expect(nextAttention([], null)).toBeNull();
+});
+
+describe('stripOrder', () => {
+  it('real projects first, then sandboxes, each in window order; unknown/archived dropped', () => {
+    const projects = {
+      a: makeProject({ id: 'a' }), b: makeProject({ id: 'b', kind: 'repo' }), c: makeProject({ id: 'c', archived: true }),
+      d: makeProject({ id: 'd', kind: 'repo' }),
+    };
+    expect(stripOrder({ windowProjectIds: ['a', 'b', 'c', 'x', 'd'], projects })).toEqual(['b', 'd', 'a']);
+  });
 });

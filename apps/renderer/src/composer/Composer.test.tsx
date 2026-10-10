@@ -1,6 +1,6 @@
-import { screen } from '@testing-library/react';
+import { act, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { makeMessage, makePermission, makeSession, textPart } from '../test/fixtures';
+import { makeMessage, makePermission, makeProject, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { Composer } from './Composer';
 
@@ -15,6 +15,23 @@ const state = (status: 'idle' | 'working', extra = {}) => ({
 const methods = (calls: { method: string }[]) => calls.map((c) => c.method).filter((m) => m !== 'session.models');
 
 describe('Composer', () => {
+  it('an empty sandbox reads as a fresh chat; anything else asks for a change', () => {
+    const sandbox = { projects: { p1: makeProject({ id: 'p1', kind: 'sandbox' }) }, messages: { s1: [] } };
+    const { unmount } = renderWithIdx(<Composer />, { state: state('idle', sandbox) });
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveAttribute('placeholder', 'Start a chat · @ for files · / for commands');
+    unmount();
+    const repo = { projects: { p1: makeProject({ id: 'p1', kind: 'repo' }) }, messages: { s1: [] } };
+    renderWithIdx(<Composer />, { state: state('idle', repo) });
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveAttribute('placeholder', 'Describe the change · @ for files · / for commands');
+  });
+  it('sandbox with history keeps the normal placeholder; a focus request focuses the box', async () => {
+    const { store } = renderWithIdx(<Composer />, { state: state('idle', { projects: { p1: makeProject({ id: 'p1', kind: 'sandbox' }) } }) });
+    const box = screen.getByRole('textbox', { name: 'Message' });
+    expect(box).toHaveAttribute('placeholder', 'Describe the change · @ for files · / for commands');
+    expect(box).not.toHaveFocus();
+    act(() => store.setState({ composerFocus: 1 }));
+    expect(box).toHaveFocus();
+  });
   it('sends on Enter, newline on Shift+Enter, and clears', async () => {
     const { user, client } = renderWithIdx(<Composer />, { state: state('idle') });
     const box = screen.getByRole('textbox', { name: 'Message' });

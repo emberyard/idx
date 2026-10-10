@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createFakeHost } from '../test/fakeHost';
 import { getPreloadMock as pm } from '../test/preloadMock';
-import { makeAttention, makeSession } from '../test/fixtures';
+import { makeAttention, makeProject, makeSession } from '../test/fixtures';
 import { createActions } from './actions';
 import { createIdxStore } from './store';
 
@@ -39,6 +39,40 @@ describe('actions', () => {
     const { host, actions } = setup('working');
     await actions.send({ text: 'stop that', attachments: [], mode: 'redirect' });
     expect(host.calls.map((c) => c.method)).toEqual(['session.interrupt', 'session.send']);
+  });
+  it('newChat quick-starts a sandbox chat, opens it here, selects the session and asks for composer focus', async () => {
+    const { host, store, actions } = setup(null);
+    host.handlers['session.quickStart'] = () => ({
+      project: makeProject({ id: 'chat1', name: 'chat-abc234' }),
+      session: makeSession({ id: 'sq', projectId: 'chat1' }),
+    });
+    const s = await actions.newChat();
+    expect(s?.id).toBe('sq');
+    expect(host.calls.map((c) => c.method)).toEqual(['session.quickStart', 'project.open']); // sessions already known: no session.list
+    expect(host.calls[0]!.params).toEqual({ permissionMode: 'ask', profileId: 'personal' });
+    const st = store.getState();
+    expect(st.windowProjectIds).toEqual(['p1', 'chat1']);
+    expect(st.activeProjectId).toBe('chat1');
+    expect(st.activeSessionByProject.chat1).toBe('sq');
+    expect(st.projects.chat1?.kind).toBe('sandbox');
+    expect(st.composerFocus).toBe(1);
+  });
+  it('newChat failure leaves the window as it was', async () => {
+    const { host, store, actions } = setup(null);
+    host.handlers['session.quickStart'] = () => Promise.reject(new Error('disk full'));
+    expect(await actions.newChat()).toBeNull();
+    expect(store.getState().activeProjectId).toBe('p1');
+    expect(store.getState().composerFocus).toBe(0);
+  });
+  it('promoteProject moves a sandbox to the picked folder; cancelling the picker does nothing', async () => {
+    const { host, store, actions } = setup(null);
+    await actions.promoteProject('p1');
+    expect(host.calls).toHaveLength(0);
+    vi.mocked(pm().pickFolder).mockResolvedValueOnce('/Users/me/Code');
+    host.handlers['project.promote'] = (p) => makeProject({ id: p.projectId, kind: 'repo', path: `${p.destDir}/notes` });
+    await actions.promoteProject('p1');
+    expect(host.calls[0]).toEqual({ method: 'project.promote', params: { projectId: 'p1', destDir: '/Users/me/Code' } });
+    expect(store.getState().projects.p1?.kind).toBe('repo');
   });
   it('answers permissions and jumps to the next attention item', async () => {
     const { host, store, actions } = setup('idle');

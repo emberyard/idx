@@ -1,5 +1,5 @@
 import { getPreloadMock as pm } from '../test/preloadMock';
-import { act, screen } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { UpdateStatus } from '../host/preload';
 import { createFakeHost } from '../test/fakeHost';
@@ -25,6 +25,23 @@ describe('Settings', () => {
     const { user } = renderWithIdx(ui, { state: { view: 'settings' } });
     await user.click(screen.getByRole('tab', { name: 'Wide' }));
     expect(usePrefs.getState().chatWidth).toBe('wide');
+  });
+  it('sandbox cleanup: shows the host setting and saves a new day count on blur; rejects junk', async () => {
+    let days = 14;
+    const client = createFakeHost({ 'settings.get': () => ({ sandboxCleanupDays: days }), 'settings.set': (p) => { days = p.sandboxCleanupDays ?? days; return { sandboxCleanupDays: days }; } });
+    const { user } = renderWithIdx(ui, { client, state: { view: 'settings' } });
+    expect(screen.getByText('Sandbox cleanup')).toBeInTheDocument();
+    const input = screen.getByRole('spinbutton', { name: 'Archive sandboxes idle for (days)' });
+    await waitFor(() => expect(input).toHaveValue(14));
+    await user.clear(input);
+    await user.type(input, '0{Enter}');
+    expect(client.calls.find((c) => c.method === 'settings.set')?.params).toEqual({ sandboxCleanupDays: 0 });
+    await waitFor(() => expect(input).toHaveValue(0));
+    await user.clear(input);
+    await user.type(input, '1.5');
+    await user.tab();
+    expect(client.calls.filter((c) => c.method === 'settings.set')).toHaveLength(1);
+    await waitFor(() => expect(input).toHaveValue(0));
   });
   it('appearance radio sets the theme', async () => {
     const { user } = renderWithIdx(ui, { state: { view: 'settings', settingsSection: 'appearance' } });

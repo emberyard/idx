@@ -55,15 +55,18 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
     const profiles = sortProfiles(rawProfiles);
     const me = windows.find((w) => w.id === get().windowId);
     const recent = projects.filter((p) => !p.archived).sort((a, b) => b.lastOpenedAt - a.lastOpenedAt);
-    const windowProjectIds = me ? [...me.projectIds] : recent[0] ? [recent[0].id] : [];
+    // project.list omits archived projects (e.g. sandboxes the host's idle cleanup archived): drop them from the strip.
+    const known = new Set(projects.map((p) => p.id));
+    const windowProjectIds = me ? me.projectIds.filter((id) => known.has(id)) : recent[0] ? [recent[0].id] : [];
+    const activeProjectId = me?.activeProjectId && known.has(me.activeProjectId) ? me.activeProjectId : windowProjectIds[0] ?? null;
     set({
       projects: Object.fromEntries(projects.map((p) => [p.id, p])),
       attention,
       profiles,
       windowProjectIds,
-      activeProjectId: me?.activeProjectId ?? windowProjectIds[0] ?? null,
+      activeProjectId,
       ...(me?.layout?.rightPanel ? { sidebarOpen: me.layout.sidebarOpen, rightPanel: me.layout.rightPanel } : {}),
-      draft: { ...get().draft, profileId: profileForProject(profiles, me?.activeProjectId ?? windowProjectIds[0] ?? null) },
+      draft: { ...get().draft, profileId: profileForProject(profiles, activeProjectId) },
       connection: 'open',
     });
     await Promise.all(windowProjectIds.map((id) => loadSessions(client, store, id)));

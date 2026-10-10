@@ -15,6 +15,7 @@ import { ProfileService } from './profiles/profile-service.js';
 import { ProjectService } from './projects/project-service.js';
 import { registerCoreHandlers } from './router.js';
 import { SessionService } from './sessions/session-service.js';
+import { SettingsService } from './settings/settings-service.js';
 import { registerSubsystemE, subsystemEContextFrom, type SubsystemE, type SubsystemEContext } from './subsystem-e.js';
 import { WindowService } from './windows/window-service.js';
 
@@ -40,6 +41,7 @@ export interface HostContext {
   readonly windows: WindowService;
   readonly attention: AttentionService;
   readonly sessions: SessionService;
+  readonly settings: SettingsService;
   readonly subsystemE: SubsystemE;
 }
 
@@ -51,6 +53,16 @@ export interface RunningHost {
   readonly context: HostContext;
   readonly eagerResume: Promise<void>;
   close(): Promise<void>;
+}
+
+/** Startup sweep: archive (never delete) sandboxes idle longer than the user's setting. Never blocks startup. */
+export function applySandboxCleanup(projects: ProjectService, settings: SettingsService, log: Log): void {
+  try {
+    const archived = projects.archiveIdleSandboxes(settings.get().sandboxCleanupDays);
+    if (archived.length > 0) log(`archived ${archived.length} idle sandbox(es): ${archived.map((p) => p.name).join(', ')}`);
+  } catch (err) {
+    log('sandbox cleanup failed', err);
+  }
 }
 
 export async function startHost(options: StartHostOptions = {}): Promise<RunningHost> {
@@ -88,13 +100,15 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   // Mutable on purpose: subsystem E adds its drivers after the services exist (SessionService keeps this reference).
   const drivers: DriverRegistry = { ...options.drivers };
   const sessions = new SessionService({ ...deps, drivers, projects, profiles, attention });
-  registerCoreHandlers(server, { profiles, projects, windows, attention, sessions }, { version: HOST_VERSION, now });
+  const settings = new SettingsService(deps);
+  applySandboxCleanup(projects, settings, log);
+  registerCoreHandlers(server, { profiles, projects, windows, attention, sessions, settings }, { version: HOST_VERSION, now });
   const subsystemE = registerSubsystemE(subsystemEContextFrom({ deps, server, profiles, projects, sessions }, options.subsystemE));
   for (const [kind, factory] of Object.entries(subsystemE.drivers) as Array<[keyof DriverRegistry, DriverRegistry[keyof DriverRegistry]]>) {
     if (factory && drivers[kind] === undefined) drivers[kind] = factory; // an explicitly passed driver wins
   }
 
-  const context: HostContext = { deps, server, profiles, projects, windows, attention, sessions, subsystemE };
+  const context: HostContext = { deps, server, profiles, projects, windows, attention, sessions, settings, subsystemE };
   try {
     await options.register?.(context);
     writeLock(paths.lockfile, { pid: process.pid, port: server.port, token, version: HOST_VERSION, protocol: PROTOCOL_VERSION, startedAt: now() });

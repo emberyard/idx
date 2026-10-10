@@ -1,5 +1,6 @@
 import { screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { getPreloadMock as pm } from '../test/preloadMock';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
@@ -41,5 +42,25 @@ describe('Sidebar states', () => {
     await user.click(screen.getByRole('button', { name: /Fix login/ }));
     expect(store.getState().activeSessionByProject.p1).toBe('a');
     expect(screen.getByRole('button', { name: /Fix login/ })).toHaveAttribute('aria-current', 'true');
+  });
+});
+
+describe('Sidebar sandbox header', () => {
+  it('a sandbox shows a Sandbox badge and Promote to folder… (folder picked via the bridge)', async () => {
+    vi.mocked(pm().pickFolder).mockResolvedValueOnce('/Users/me/Code');
+    const client = createFakeHost({ 'project.promote': (p) => makeProject({ id: p.projectId, name: 'notes', kind: 'repo', path: '/Users/me/Code/notes' }) });
+    const { user, store } = renderWithIdx(<Sidebar />, { client, state: { ...base, sessionsLoad: { p1: { status: 'ready', error: null } } } });
+    expect(screen.getByText('Sandbox')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Promote to folder…' }));
+    expect(pm().pickFolder).toHaveBeenCalled();
+    expect(client.calls.find((c) => c.method === 'project.promote')?.params).toEqual({ projectId: 'p1', destDir: '/Users/me/Code' });
+    expect(store.getState().projects.p1?.kind).toBe('repo');
+    expect(screen.queryByText('Sandbox')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Promote to folder…' })).toBeNull();
+  });
+  it('a real project has neither', () => {
+    renderWithIdx(<Sidebar />, { state: { ...base, projects: { p1: makeProject({ id: 'p1', name: 'idx', kind: 'repo' }) } } });
+    expect(screen.queryByText('Sandbox')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Promote to folder…' })).toBeNull();
   });
 });

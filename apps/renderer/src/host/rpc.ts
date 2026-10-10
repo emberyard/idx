@@ -7,9 +7,9 @@ import type { PanelLayout as WirePanelLayout, AppWindow as ProtocolWindow } from
 
 export type {
   Attention, Bounds, FileChange, FileDiff, Message, ModelInfo, Part, Permission, PermissionDecision, PermissionMode,
-  Profile, Project, Session, SessionStatus, SlashCommand,
+  HostSettings, Profile, Project, Session, SessionStatus, SlashCommand,
 } from '@idx/protocol/schemas';
-import type { Attention, FileDiff, Message, ModelInfo, Permission, PermissionDecision, PermissionMode, Profile, Project, Session, SlashCommand } from '@idx/protocol/schemas';
+import type { Attention, FileDiff, HostSettings, Message, ModelInfo, Permission, PermissionDecision, PermissionMode, Profile, Project, Session, SlashCommand } from '@idx/protocol/schemas';
 
 /** Wire layout (A's loose object) plus the renderer's remembered panel tab. */
 export type PanelLayout = WirePanelLayout & { rightPanelTab?: PanelTab };
@@ -46,6 +46,16 @@ export interface RpcMap {
   'project.create': { params: { path: string }; result: Project };
   'project.createSandbox': { params: Empty; result: Project };
   'project.open': { params: { projectId: string }; result: Project };
+  'project.rename': { params: { projectId: string; name: string }; result: Project };
+  /** Moves a sandbox into `destDir` (a folder the user picked) and makes it a regular project. */
+  'project.promote': { params: { projectId: string; destDir: string }; result: Project };
+  /** A project-less chat: new sandbox + Claude session, in one host call. */
+  'session.quickStart': {
+    params: { profileId?: string; permissionMode: PermissionMode; model?: string };
+    result: { project: Project; session: Session };
+  };
+  'settings.get': { params: Empty; result: HostSettings };
+  'settings.set': { params: Partial<HostSettings>; result: HostSettings };
   'session.list': { params: { projectId: string }; result: Session[] };
   'session.messages': { params: { sessionId: string }; result: { messages: Message[]; pendingPermissions: Permission[] } };
   'session.create': {

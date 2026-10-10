@@ -21,7 +21,24 @@ it('maps ⌘1–9 to indices', () => {
 });
 it('declares the spec keyboard map', () => {
   const byId = Object.fromEntries(SHORTCUTS.map((s) => [s.id, s.keys]));
-  expect(byId).toMatchObject({ palette: 'mod+k', 'attention.next': 'mod+shift+u', 'session.new': 'mod+t', 'session.close': 'mod+w', 'settings.open': 'mod+,', 'composer.pasteScreenshot': 'mod+shift+v' });
+  expect(byId).toMatchObject({ 'chat.new': 'mod+n', palette: 'mod+k', 'attention.next': 'mod+shift+u', 'session.new': 'mod+t', 'session.close': 'mod+w', 'settings.open': 'mod+,', 'composer.pasteScreenshot': 'mod+shift+v' });
+});
+it('⌘N fires New chat (keyboard and the native File › New Chat menu item); ⌘T stays New session', () => {
+  let fire: (c: MenuCommand) => void = () => {};
+  vi.mocked(pm().onMenuCommand).mockImplementation((cb) => { fire = cb; return () => {}; });
+  const chat = vi.fn();
+  const session = vi.fn();
+  function H() { useShortcuts({ 'chat.new': chat, 'session.new': session }); return null; }
+  render(<H />);
+  fireEvent.keyDown(window, { key: 'n', metaKey: true });
+  fireEvent.keyDown(window, { key: 'N', metaKey: true, shiftKey: true });
+  expect(chat).toHaveBeenCalledOnce();
+  fire('new-chat');
+  expect(chat).toHaveBeenCalledTimes(2);
+  fireEvent.keyDown(window, { key: 't', metaKey: true });
+  fire('new-session');
+  expect(session).toHaveBeenCalledTimes(2);
+  expect(shortcutForMenuCommand('new-chat')).toEqual({ id: 'chat.new' });
 });
 it('dispatches handlers from window keydown', () => {
   const palette = vi.fn();
