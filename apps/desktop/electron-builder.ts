@@ -13,8 +13,10 @@ const config: Configuration = {
   directories: { buildResources: 'build', output: 'release' },
   files: ['out/**', 'package.json'],
   extraResources: [{ from: '../renderer/dist', to: 'renderer', filter: ['**/*'] }],
-  // The host is spawned as a separate Electron-as-Node process; it and its natives must be real files.
-  asarUnpack: ['node_modules/@idx/host/**', 'node_modules/better-sqlite3/**', 'node_modules/node-pty/**', '**/*.node'],
+  // The host is spawned as a separate Electron-as-Node process and loads ESM with plain Node resolution,
+  // which cannot read inside app.asar. Everything it may import must be a real file, so the whole
+  // node_modules tree is unpacked (the adapters, protocol, ws, zod, natives, ...).
+  asarUnpack: ['node_modules/**', '**/*.node'],
   npmRebuild: true,
   nodeGypRebuild: false,
   // Never flip the runAsNode fuse: the host relies on ELECTRON_RUN_AS_NODE.
