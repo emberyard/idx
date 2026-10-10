@@ -160,3 +160,15 @@ describe('paused or dead drivers', () => {
     expect(d.calls.map((c) => c.method)).toEqual(['start']);
   });
 });
+
+describe('archived sessions', () => {
+  it('refuses to resume an archived session (Conflict) and launches nothing', async () => {
+    env = makeSessionEnv();
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    await env.sessions.archive(s.id);
+    const before = env.made.length;
+    await expect(env.sessions.resume(s.id)).rejects.toMatchObject({ code: RpcErrorCode.Conflict });
+    expect(env.made.length).toBe(before);
+    expect(env.sessions.isLive(s.id)).toBe(false);
+  });
+});

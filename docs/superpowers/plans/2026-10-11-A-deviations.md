@@ -88,3 +88,7 @@ Plan: `2026-10-11-A-protocol-host.md`. Every place the build differs from the pl
 - `@idx/host` re-exports the contract **types** from `@idx/protocol/driver` instead of defining its own; `@idx/host/testing` exports `FakeDriver` (+ `FakeDriverOptions`), no `Emitter`.
 - e2e: the restart test now prompts one session (resumed from its transcript) and leaves one unprompted (started fresh). Two tests were added: `HOST_VERSION` over RPC and in the lockfile, and `claudeDriverConfig`.
 - Smoke test of `dist/main.js` passed: ready line with pid, 0600 lockfile, removed on SIGTERM, data left in place.
+
+## Verifier fixes
+- Lockfile: a same-pid lock no longer counts as stale by default. An in-process registry (`held`: lockfile path → token written, or a reservation) means any lock this process holds is live. `startHost` calls `reserveLock()` before opening the DB, so a second `startHost` on the same data dir in one process throws `HostAlreadyRunningError` and leaves host.json untouched. `releaseLock` removes host.json only if it still holds the exact token we wrote. Every startup failure path releases the reservation. `HostAlreadyRunningError.lock` is `HostLock | null`; null means reserved but not yet written.
+- `session.resume` on an archived session throws Conflict (-32005), matching `session.send`, and launches no driver.

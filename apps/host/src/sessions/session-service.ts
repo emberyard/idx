@@ -177,6 +177,7 @@ export class SessionService {
    */
   async resume(id: string): Promise<Session> {
     const session = this.get(id);
+    if (session.archived) throw conflict('Session is archived');
     if (!this.needsLaunch(id)) return session;
     const hadPending = this.expirePendingPermissions(id);
     const from: LaunchFrom = session.providerSessionId && this.store.hasUserMessage(id)

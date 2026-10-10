@@ -7,7 +7,7 @@ import { RpcErrorCode, createRpcClient, type RpcClient } from '@idx/protocol/rpc
 import type { EventPayload } from '@idx/protocol/schemas';
 import { readFileSync } from 'node:fs';
 import { CLAUDE_PAUSE_GRACE_MS, CLAUDE_TERMINAL_ONLY_COMMANDS, PRODUCT_NAME } from '@idx/protocol/config';
-import { HOST_VERSION, claudeDriverConfig, readLock, startHost, type RunningHost } from '../src/index.js';
+import { HOST_VERSION, HostAlreadyRunningError, claudeDriverConfig, readLock, startHost, type RunningHost } from '../src/index.js';
 import { FakeDriver } from '../src/testing.js';
 import { waitFor } from './helpers.js';
 
@@ -127,4 +127,18 @@ describe('host end-to-end', () => {
     const c = await connect(host);
     expect(await c.call('terminal.open', { projectId: 'p', cols: 80, rows: 24 })).toEqual({ terminalId: 't1' });
   });
+
+  it('refuses a second host on the same data dir in the same process, without touching the first', async () => {
+    const first = await boot([]);
+    const before = readFileSync(first.paths.lockfile, 'utf8');
+    await expect(startHost({ dataDir, eagerResume: 0, log: () => undefined })).rejects.toBeInstanceOf(HostAlreadyRunningError);
+    expect(readFileSync(first.paths.lockfile, 'utf8')).toBe(before);
+    const c = await connect(first);
+    expect((await c.call('host.ping', {})).pong).toBe(true);
+    await first.close();
+    expect(existsSync(first.paths.lockfile)).toBe(false);
+    const again = await boot([]);
+    expect(readLock(again.paths.lockfile)?.token).toBe(again.token);
+  });
 });
+

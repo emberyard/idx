@@ -10,7 +10,7 @@ import { startRpcServer, type RpcServer } from '@idx/protocol/rpc/server';
 import { AttentionService } from './attention/attention-service.js';
 import type { HostDeps, Log } from './context.js';
 import { openDatabase } from './db/database.js';
-import { assertNoLiveHost, releaseLock, writeLock } from './lockfile.js';
+import { releaseLock, reserveLock, writeLock } from './lockfile.js';
 import { ProfileService } from './profiles/profile-service.js';
 import { ProjectService } from './projects/project-service.js';
 import { registerCoreHandlers } from './router.js';
@@ -54,14 +54,27 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const now = options.now ?? Date.now;
   const log: Log = options.log ?? ((message, extra) => { console.error(`[idx-host] ${message}`, extra ?? ''); });
   for (const dir of [paths.root, paths.sandboxes, paths.logs]) mkdirSync(dir, { recursive: true });
-  assertNoLiveHost(paths.lockfile);
+  reserveLock(paths.lockfile);
 
-  const db = openDatabase(paths.db);
+  let db: ReturnType<typeof openDatabase>;
+  let server: RpcServer;
   const token = randomBytes(HOST_TOKEN_BYTES).toString('hex');
-  const server = await startRpcServer({
-    host: HOST_BIND_ADDRESS, port: options.port ?? HOST_PORT, token,
-    onError: (err) => log('rpc handler failed', err),
-  }).catch((err: unknown) => { db.close(); throw err; });
+  try {
+    db = openDatabase(paths.db);
+  } catch (err) {
+    releaseLock(paths.lockfile);
+    throw err;
+  }
+  try {
+    server = await startRpcServer({
+      host: HOST_BIND_ADDRESS, port: options.port ?? HOST_PORT, token,
+      onError: (err) => log('rpc handler failed', err),
+    });
+  } catch (err) {
+    db.close();
+    releaseLock(paths.lockfile);
+    throw err;
+  }
 
   const deps: HostDeps = { db, paths, now, log, broadcast: (event, payload) => server.broadcast(event, payload) };
   const profiles = new ProfileService(deps);
@@ -78,6 +91,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   } catch (err) {
     await server.close();
     db.close();
+    releaseLock(paths.lockfile);
     throw err;
   }
 
