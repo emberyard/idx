@@ -1,11 +1,11 @@
 import { randomUUID, type UUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
-import type { SDKMessage, SDKResultMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
+import type { ModelInfo, SDKMessage, SDKResultMessage, SDKUserMessage, SlashCommand } from '@anthropic-ai/claude-agent-sdk';
 import { AsyncQueue } from './async-queue.js';
-import type { DriverEvents, InitInfo, Part, PermissionAnswer, ResumeOptions, SendInput, SessionStatus, StartOptions, StatusEvent } from '@idx/protocol/driver';
+import type { CommandInfo, DriverEvents, IdxPermissionMode, InitInfo, ModelOption, Part, PermissionAnswer, ResumeOptions, SendInput, SessionStatus, StartOptions, StatusEvent } from '@idx/protocol/driver';
 import { buildUserMessage, type ReadFileFn } from './images.js';
 import { TranscriptMapper } from './mapper.js';
-import { buildQueryOptions } from './options.js';
+import { buildQueryOptions, toSdkMode } from './options.js';
 import { PermissionBroker } from './permissions.js';
 import { TurnTracker } from './turn.js';
 import { realQuery, realSessionFns, type QueryFn, type QueryHandle, type SessionStoreFns } from './transport.js';
@@ -54,6 +54,9 @@ export class ClaudeDriver {
   #turn = new TurnTracker();
   #interrupted = false;
   #turnWaiters: Array<() => void> = [];
+  #models: ModelInfo[] = [];
+  #commands: SlashCommand[] = [];
+  #terminalFromInit: string[] = [];
 
   constructor(cfg: ClaudeDriverConfig) {
     this.#cfg = cfg;
@@ -126,6 +129,29 @@ export class ClaudeDriver {
     await live.q.interrupt();
   }
 
+  async setModel(model: string | undefined): Promise<void> {
+    await this.#requireLive('set model').q.setModel(model);
+  }
+
+  async setMode(mode: IdxPermissionMode): Promise<void> {
+    await this.#requireLive('set mode').q.setPermissionMode(toSdkMode(mode));
+  }
+
+  async supportedModels(): Promise<ModelOption[]> {
+    if (this.#live) this.#models = await this.#live.q.supportedModels();
+    return this.#models.map((m) => ({ value: m.value, displayName: m.displayName, description: m.description, supportsAutoMode: m.supportsAutoMode === true }));
+  }
+
+  async supportedCommands(): Promise<CommandInfo[]> {
+    if (this.#live) this.#commands = await this.#live.q.supportedCommands();
+    return this.#commandInfos(this.#commands);
+  }
+
+  #commandInfos(commands: SlashCommand[]): CommandInfo[] {
+    const terminal = new Set([...this.#cfg.terminalOnlyCommands, ...this.#terminalFromInit].map((n) => n.replace(/^\//, '')));
+    return commands.map((c) => ({ name: c.name, description: c.description, argumentHint: c.argumentHint, terminalOnly: terminal.has(c.name) }));
+  }
+
   answerPermission(permissionId: string, answer: PermissionAnswer): void {
     this.#broker.answer(permissionId, answer);
   }
@@ -162,7 +188,9 @@ export class ClaudeDriver {
     this.#state = 'running';
     this.#pump = this.#runPump(live);
     try {
-      await q.initializationResult();
+      const init = await q.initializationResult();
+      this.#models = init.models;
+      this.#commands = init.commands;
     } catch (err) {
       this.#state = 'dead';
       this.#live = undefined;
@@ -192,6 +220,7 @@ export class ClaudeDriver {
         case 'init': this.#onInit(ev.info); break;
         case 'assistantError': this.events.emit('failure', { message: `Claude reported ${ev.code}`, code: ev.code }); break;
         case 'result': this.#onResult(ev.result); break;
+        case 'commands': this.#commands = ev.commands; this.events.emit('commands', this.#commandInfos(ev.commands)); break;
         default: break;
       }
     }
@@ -220,6 +249,7 @@ export class ClaudeDriver {
   }
 
   #onInit(info: InitInfo): void {
+    this.#terminalFromInit = info.terminalSlashCommands;
     this.#adoptProviderSessionId(info.providerSessionId);
     this.events.emit('init', info);
   }
