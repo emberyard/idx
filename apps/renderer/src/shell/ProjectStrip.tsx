@@ -2,6 +2,7 @@ import { AppWindow, Archive, Code, ExternalLink, Folder, FolderInput, FolderOpen
 import { type DragEvent, Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { preload } from '../host/preload';
 import { cn } from '../lib/cn';
+import { isContextMenuKey } from '../lib/dom';
 import { useActions, useClient, useIdx } from '../store/context';
 import { isProjectBusy, stripProjectIds } from '../store/selectors';
 import { DropdownMenu, IconButton, type MenuEntry, StatusGlyph } from '../ui';
@@ -121,6 +122,7 @@ export function ProjectStrip() {
               draggable
               onClick={() => void actions.openProject(id)}
               onContextMenu={(e) => { e.preventDefault(); void openMenu(id, e.currentTarget); }}
+              onKeyDown={(e) => { if (isContextMenuKey(e)) { e.preventDefault(); void openMenu(id, e.currentTarget); } }}
               onDragStart={(e) => {
                 e.dataTransfer.setData(PROJECT_MIME, id);
                 e.dataTransfer.effectAllowed = 'move';

@@ -3,6 +3,7 @@ import type { Session } from '../host/rpc';
 import { Archive, Copy, Ellipsis, GitFork, Pencil, Pin, PinOff, SquareTerminal } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
+import { isContextMenuKey } from '../lib/dom';
 import { formatAge } from '../lib/format';
 import { DropdownMenu, IconButton, type MenuEntry, StatusGlyph, toast } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
@@ -76,6 +77,7 @@ export function SessionRow({ session, active, slim = false, now, onSelect }: { s
         aria-current={active || undefined}
         onClick={onSelect}
         onContextMenu={(e) => { e.preventDefault(); setMenuOpen(true); }}
+        onKeyDown={(e) => { if (isContextMenuKey(e)) { e.preventDefault(); setMenuOpen(true); } }}
         className={cn(
           'flex min-h-row-slim w-full flex-col justify-center gap-0.5 rounded-md px-2.5 py-1.5 text-left transition-quick',
           active ? 'bg-sidebar-row-active' : 'hover:bg-sidebar-row-hover',

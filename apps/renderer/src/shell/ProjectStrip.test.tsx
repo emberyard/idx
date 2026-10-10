@@ -164,3 +164,20 @@ it('Move to … names other windows after their projects, not "Window 2"', async
   await menuFor(/sandbox-7/);
   expect(await screen.findByRole('menuitem', { name: 'Move to Window 3' })).toBeInTheDocument();
 });
+
+it('the tab menu is keyboard-operable: Shift+F10 / the Menu key open it, arrows + Enter pick, Esc returns to the tab', async () => {
+  const withPath = { ...state, projects: { ...state.projects, p2: makeProject({ id: 'p2', name: 'sandbox-7', path: '/sb/seven' }) } };
+  const { user } = renderWithIdx(<ProjectStrip />, { state: withPath });
+  const tab = screen.getByRole('tab', { name: /sandbox-7/ });
+  tab.focus();
+  await user.keyboard('{Shift>}{F10}{/Shift}');
+  const menu = await screen.findByRole('menu', { name: 'Project tab' });
+  expect(menu).toHaveFocus();
+  await user.keyboard('{Escape}');
+  expect(screen.queryByRole('menu')).toBeNull();
+  expect(tab).toHaveFocus();
+  fireEvent.keyDown(tab, { key: 'ContextMenu' });
+  await screen.findByRole('menu', { name: 'Project tab' });
+  await user.keyboard('{ArrowDown}{Enter}'); // Reveal in Finder
+  expect(pm().revealInFinder).toHaveBeenCalledWith('/sb/seven');
+});

@@ -101,3 +101,9 @@ describe('pin', () => {
     expect(titles()[0]).toMatch(/^Fix login/);
   });
 });
+it('Shift+F10 on a focused row opens its menu', async () => {
+  const { user } = renderWithIdx(<Sidebar />, { state: state() });
+  screen.getByRole('button', { name: /Write docs/ }).focus();
+  await user.keyboard('{Shift>}{F10}{/Shift}');
+  expect(screen.getByRole('menu', { name: 'Session actions' })).toHaveFocus();
+});
