@@ -65,7 +65,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
             case 'text':
               return <div key={item.id} data-streaming={item.streaming || undefined} className="stream-in"><Markdown text={item.text} /></div>;
             case 'files':
-              return <FilesChangedCard key={item.id} sessionId={sessionId} messageId={item.messageId} files={item.files} />;
+              return <FilesChangedCard key={item.id} sessionId={sessionId} messageId={item.messageId} files={item.files} diffAvailable={item.diff} />;
           }
         })}
         {pending.map((p, i) => <PermissionCard key={p.id} permission={p} active={i === 0} />)}

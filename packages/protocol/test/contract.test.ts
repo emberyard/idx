@@ -65,4 +65,12 @@ describe('rpc contract', () => {
     expect(r.safeParse([{ value: '', displayName: 'x' }]).success).toBe(false);
     expect(methods['session.models'].params.parse({})).toEqual({});
   });
+  it('session.diff: unified patches per file, binary / too_large without a patch; files_changed carries the diff flag', () => {
+    const r = methods['session.diff'].result;
+    expect(r.parse([{ path: 'a.ts', patch: '@@ -1 +1 @@\n-a\n+b\n', add: 1, del: 1 }, { path: 'b.png', patch: '', add: 0, del: 0, kind: 'binary' }])).toHaveLength(2);
+    expect(r.safeParse([{ path: 'a', patch: '', add: 0, del: 0, kind: 'huge' }]).success).toBe(false);
+    expect(methods['session.diff'].params.safeParse({ sessionId: 's1' }).success).toBe(false);
+    const msg = methods['session.messages'].result.parse({ messages: [{ id: 'turn:r', sessionId: 's', role: 'system', ts: 1, parts: [{ type: 'files_changed', files: [], diff: true }] }], pendingPermissions: [] });
+    expect(msg.messages[0]?.parts[0]).toEqual({ type: 'files_changed', files: [], diff: true });
+  });
 });

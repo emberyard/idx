@@ -45,4 +45,15 @@ describe('ClaudeDriver controls', () => {
     expect((await driver.supportedCommands()).map((c) => [c.name, c.terminalOnly])).toEqual([['compact', false], ['login', true], ['statusline', true]]);
     await driver.stop();
   });
+  it('emits fileWillChange from the PreToolUse hook, before the tool runs', async () => {
+    const t = new FakeTransport(controls());
+    const { driver } = makeDriver(t);
+    await driver.start(startOpts);
+    const seen: unknown[] = [];
+    driver.events.on('fileWillChange', (e) => seen.push(e));
+    const hook = t.last.options.hooks?.PreToolUse?.[0]?.hooks[0];
+    await hook?.({ session_id: 'x', transcript_path: '/t', cwd: '/w', hook_event_name: 'PreToolUse', tool_name: 'Write', tool_input: { file_path: '/w/a.md' }, tool_use_id: 'tu9' }, 'tu9', { signal: new AbortController().signal });
+    expect(seen).toEqual([{ path: '/w/a.md', toolUseId: 'tu9' }]);
+    await driver.stop();
+  });
 });

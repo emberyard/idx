@@ -44,8 +44,9 @@ export function toSplitRows(h: Hunk): SplitRow[] {
   return rows;
 }
 
+/** Turns the host can diff (it marks their files-changed part `diff: true`). */
 export function turnsWithChanges(messages: readonly Message[]): { messageId: string; files: number }[] {
   return messages.flatMap((m) =>
-    m.parts.flatMap((p) => (p.type === 'files_changed' ? [{ messageId: m.id, files: p.files.length }] : [])),
+    m.parts.flatMap((p) => (p.type === 'files_changed' && p.diff === true ? [{ messageId: m.id, files: p.files.length }] : [])),
   );
 }

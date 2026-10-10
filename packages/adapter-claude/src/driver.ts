@@ -241,6 +241,7 @@ export class ClaudeDriver implements ClaudeSessionDriver {
       cwd: opts.cwd, claudeExecutable: this.#cfg.claudeExecutable, baseEnv: this.#cfg.baseEnv,
       profileEnv: opts.profileEnv, clientApp: this.#cfg.clientApp, model: opts.model, mode: opts.mode,
       sessionId: ids.sessionId, resume: ids.resume, fork: ids.fork, canUseTool: this.#broker.canUseTool,
+      onFileWillChange: (path, toolUseId) => { this.events.emit('fileWillChange', { path, toolUseId }); },
     }) });
     const live: Live = { q, input };
     this.#live = live;

@@ -73,7 +73,12 @@ export const FileChange = z.object({
   del: z.number().int().nonnegative(),
 });
 export type FileChange = z.infer<typeof FileChange>;
-export const FilesChangedPart = z.object({ type: z.literal('files_changed'), files: z.array(FileChange) });
+export const FilesChangedPart = z.object({
+  type: z.literal('files_changed'),
+  files: z.array(FileChange),
+  /** Set by the host when it holds before/after snapshots for the turn; "Open diff" shows only then. */
+  diff: z.boolean().optional(),
+});
 export const Part = z.discriminatedUnion('type', [
   TextPart, ImagePart, ToolUsePart, ToolResultPart, ThinkingPart, WorkedPart, FilesChangedPart,
 ]);
@@ -219,6 +224,8 @@ export type ModelInfo = z.infer<typeof ModelInfo>;
 export const FileDiff = z.object({
   path: z.string().min(1),
   patch: z.string(),
+  /** `binary` / `too_large`: no patch, the view says so. Absent = text. */
+  kind: z.enum(['text', 'binary', 'too_large']).optional(),
   add: z.number().int().nonnegative(),
   del: z.number().int().nonnegative(),
 });

@@ -113,6 +113,20 @@ export const MODELS = {
  */
 export const URGENT_ATTENTION_KINDS = ['permission', 'question', 'error'] as const;
 
+/** Per-turn diffs (IDX-10): before/after snapshots of the files a turn touched, under `<data>/<dirName>`. */
+export const DIFFS = {
+  dirName: 'turn-snapshots',
+  /** Files larger than this are listed as "too large", never copied. */
+  maxFileBytes: 1024 * 1024,
+  maxFilesPerTurn: 200,
+  /** Oldest turns beyond this are pruned per session. */
+  maxTurnsPerSession: 100,
+  contextLines: 3,
+  /** Bytes scanned for a NUL to call a file binary. */
+  binarySniffBytes: 8192,
+  gitTimeoutMs: 10_000,
+} as const;
+
 /** Renderer behaviour constants (subsystem D). Visual values live in @idx/tokens. */
 export const RENDERER = {
   settleAfterMs: 24 * 60 * 60 * 1000,

@@ -37,7 +37,7 @@ describe('Transcript', () => {
     const messages = [
       makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart('add farewell')], ts: 1 }),
       makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', parts: [{ type: 'tool_use', id: 't', name: 'Edit', input: { file_path: 'greet.js' } }], ts: 2 }),
-      makeMessage({ id: 'a2', sessionId: 's1', role: 'assistant', parts: [textPart('Added it.'), { type: 'worked', durationMs: 11_000, toolCount: 1 }, { type: 'files_changed', files: [{ path: 'greet.js', add: 4, del: 0 }] }], ts: 3 }),
+      makeMessage({ id: 'a2', sessionId: 's1', role: 'assistant', parts: [textPart('Added it.'), { type: 'worked', durationMs: 11_000, toolCount: 1 }, { type: 'files_changed', files: [{ path: 'greet.js', add: 4, del: 0 }], diff: true }], ts: 3 }),
     ];
     const { user, store } = renderWithIdx(<Transcript sessionId="s1" />, {
       state: { ...base, messages: { s1: messages }, messagesLoad: { s1: { status: 'ready', error: null } } },
@@ -54,5 +54,13 @@ describe('Transcript', () => {
     await user.click(screen.getByRole('button', { name: 'Open diff' }));
     expect(store.getState().diffTarget).toEqual({ sessionId: 's1', messageId: 'a2' });
     expect(store.getState().rightPanel).toEqual({ open: true, tab: 'diff' });
+  });
+  it('hides Open diff when the host holds no snapshots for that turn', () => {
+    const messages = [
+      makeMessage({ id: 'a2', sessionId: 's1', role: 'assistant', parts: [{ type: 'worked', durationMs: 1000, toolCount: 1 }, { type: 'files_changed', files: [{ path: 'greet.js', add: 4, del: 0 }] }], ts: 3 }),
+    ];
+    renderWithIdx(<Transcript sessionId="s1" />, { state: { ...base, messages: { s1: messages }, messagesLoad: { s1: { status: 'ready', error: null } } } });
+    expect(screen.getByText('1 changed file')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Open diff' })).toBeNull();
   });
 });
