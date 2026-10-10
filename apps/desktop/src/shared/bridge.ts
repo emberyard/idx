@@ -26,7 +26,7 @@ export type EditorChoice = 'cursor' | 'vscode' | 'default';
 
 export type ProjectSlot = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
 export type MenuCommand =
-  | 'new-session' | 'open-project' | 'settings' | 'close-tab' | 'paste-last-screenshot'
+  | 'new-chat' | 'new-session' | 'open-project' | 'settings' | 'close-tab' | 'paste-last-screenshot'
   | 'command-palette' | 'toggle-sidebar' | 'next-needs-you' | `select-project-${ProjectSlot}`;
 
 export type UpdateStatus =

@@ -36,7 +36,8 @@ export function buildAppMenuTemplate(d: AppMenuDeps): MenuItemConstructorOptions
     {
       label: 'File',
       submenu: [
-        cmd('New Session', 'Cmd+N', 'new-session'),
+        cmd('New Chat', 'Cmd+N', 'new-chat'),
+        cmd('New Session', 'Cmd+T', 'new-session'),
         { label: 'New Window', accelerator: 'Cmd+Shift+N', click: () => d.newWindow() },
         cmd('Open Project…', 'Cmd+O', 'open-project'),
         sep,

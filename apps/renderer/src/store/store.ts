@@ -46,6 +46,8 @@ export interface IdxState {
   view: View;
   settingsSection: SettingsSection;
   paletteOpen: boolean;
+  /** Bumped to ask the composer to take focus (e.g. after "New chat"). */
+  composerFocus: number;
 }
 export type IdxStore = StoreApi<IdxState>;
 
@@ -74,6 +76,7 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     view: 'chat',
     settingsSection: 'general',
     paletteOpen: false,
+    composerFocus: 0,
     ...init,
   }));
 }

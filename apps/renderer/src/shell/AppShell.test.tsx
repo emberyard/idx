@@ -35,3 +35,9 @@ it('collapses the sidebar below 1000px and shows it as an overlay on toggle', as
   await user.click(screen.getByRole('button', { name: 'Toggle sidebar' }));
   expect(screen.getByRole('navigation', { name: 'Sessions' })).toBeInTheDocument();
 });
+it('the top bar has a New chat button that quick-starts a chat', async () => {
+  mockMatchMedia(() => true);
+  const { user, client } = renderWithIdx(ui);
+  await user.click(screen.getByRole('button', { name: 'New chat' }));
+  expect(client.calls.map((c) => c.method)).toContain('session.quickStart');
+});

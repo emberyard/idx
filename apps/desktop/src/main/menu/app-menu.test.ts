@@ -17,8 +17,8 @@ function setup(isDev = false) {
 describe('buildAppMenuTemplate', () => {
   it('routes shortcuts to renderer commands', () => {
     const { sent, run } = setup();
-    for (const a of ['Cmd+N', 'Cmd+O', 'Cmd+W', 'Cmd+,', 'Cmd+K', 'Cmd+B', 'Cmd+Shift+U', 'Cmd+Shift+V', 'Cmd+3']) run(a);
-    expect(sent).toEqual(['new-session', 'open-project', 'close-tab', 'settings', 'command-palette', 'toggle-sidebar', 'next-needs-you', 'paste-last-screenshot', 'select-project-3']);
+    for (const a of ['Cmd+N', 'Cmd+T', 'Cmd+O', 'Cmd+W', 'Cmd+,', 'Cmd+K', 'Cmd+B', 'Cmd+Shift+U', 'Cmd+Shift+V', 'Cmd+3']) run(a);
+    expect(sent).toEqual(['new-chat', 'new-session', 'open-project', 'close-tab', 'settings', 'command-palette', 'toggle-sidebar', 'next-needs-you', 'paste-last-screenshot', 'select-project-3']);
   });
   it('New Window and Check for Updates call main', () => {
     const { deps, items, run } = setup();

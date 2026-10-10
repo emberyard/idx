@@ -1,6 +1,6 @@
 import { RENDERER } from '#config';
 import { ArrowUp, Paperclip, Square } from 'lucide-react';
-import { type FormEvent, type KeyboardEvent, useCallback, useMemo, useRef, useState } from 'react';
+import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import type { SendMode } from '../store/actions';
 import { useActions, useIdx } from '../store/context';
@@ -16,6 +16,10 @@ import { ModelPicker, ModePicker, ProfilePicker } from './Pickers';
 import { applyCompletion, detectTrigger, terminalCommand, type Trigger } from './trigger';
 import { HISTORY_IDLE, type HistoryState, historyStep, keyIntent, promptHistory } from './logic';
 
+/** An empty sandbox is a fresh chat; everywhere else the composer asks for a change. */
+const composerPlaceholder = (emptySandbox: boolean): string =>
+  emptySandbox ? 'Start a chat · @ for files · / for commands' : 'Describe the change · @ for files · / for commands';
+
 export function Composer() {
   const actions = useActions();
   const projectId = useIdx((s) => s.activeProjectId);
@@ -25,10 +29,13 @@ export function Composer() {
   const queued = useIdx((s) => (sessionId ? s.queued[sessionId] ?? EMPTY_QUEUE : EMPTY_QUEUE));
   const messages = useIdx((s) => (sessionId ? s.messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
   const prompts = useMemo(() => promptHistory(messages, RENDERER.historyLimit), [messages]);
+  const emptySandbox = useIdx((s) => (s.activeProjectId ? s.projects[s.activeProjectId]?.kind === 'sandbox' : false)) && messages.length === 0;
+  const focusNonce = useIdx((s) => s.composerFocus);
   const [text, setText] = useState('');
   const [hist, setHist] = useState<HistoryState>(HISTORY_IDLE);
   const box = useRef<HTMLTextAreaElement>(null);
   const working = status === 'working';
+  useEffect(() => { if (focusNonce > 0) box.current?.focus(); }, [focusNonce]);
 
   const att = useAttachments();
   const attachmentRefs = att.refs;
@@ -147,7 +154,7 @@ export function Composer() {
           aria-activedescendant={menuOpen && activeOpt ? optionDomId(COMPOSER_MENU_ID, activeOpt) : undefined}
           aria-autocomplete="list"
           onKeyDown={onKeyDown}
-          placeholder={pending ? 'Answer the request above to continue' : 'Describe the change · @ for files · / for commands'}
+          placeholder={pending ? 'Answer the request above to continue' : composerPlaceholder(emptySandbox)}
           className="field-sizing-content max-h-composer-max min-h-composer-min w-full resize-none bg-transparent px-4 pt-3 text-prompt text-foreground outline-none placeholder:text-muted-foreground/70 disabled:opacity-(--idx-effect-disabled-opacity)"
         />
         <div className="flex items-center gap-1 px-2.5 pb-2.5">

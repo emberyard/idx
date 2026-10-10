@@ -51,6 +51,25 @@ describe('App', () => {
     act(() => { fireEvent.keyDown(window, { key: ',', metaKey: true }); });
     expect(screen.getByRole('navigation', { name: 'Settings' })).toBeInTheDocument();
   });
+  it('⌘N starts a quick chat: sandbox opened in this window, session selected, composer focused', async () => {
+    mockMatchMedia(() => true);
+    const client = populated();
+    client.handlers['session.quickStart'] = () => ({
+      project: makeProject({ id: 'chat1', name: 'chat-k3x9q2' }),
+      session: makeSession({ id: 'sq', projectId: 'chat1', title: 'New session' }),
+    });
+    const store = createIdxStore('w1');
+    render(<App client={client} store={store} />);
+    await screen.findByRole('tab', { name: /idx/ });
+    await act(async () => { fireEvent.keyDown(window, { key: 'n', metaKey: true }); });
+    expect(client.calls.find((c) => c.method === 'session.quickStart')?.params).toMatchObject({ permissionMode: 'ask' });
+    expect(store.getState().activeProjectId).toBe('chat1');
+    expect(store.getState().activeSessionByProject.chat1).toBe('sq');
+    expect(screen.getByRole('tab', { name: /chat-k3x9q2/ })).toHaveAttribute('aria-selected', 'true');
+    const box = screen.getByRole('textbox', { name: 'Message' });
+    expect(box).toHaveFocus();
+    expect(box).toHaveAttribute('placeholder', 'Start a chat · @ for files · / for commands');
+  });
   it('a notification click focuses that session', async () => {
     mockMatchMedia(() => true);
     let focus: (t: { projectId: string; sessionId: string }) => void = () => {};

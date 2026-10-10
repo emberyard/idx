@@ -2,13 +2,14 @@ import { useEffect, useRef } from 'react';
 import { type MenuCommand, preload } from '../host/preload';
 
 export type ShortcutId =
-  | 'palette' | 'attention.next' | 'session.new' | 'session.close' | 'settings.open'
+  | 'palette' | 'attention.next' | 'chat.new' | 'session.new' | 'session.close' | 'settings.open'
   | 'project.switch' | 'composer.pasteScreenshot' | 'panel.toggle' | 'sidebar.toggle';
 export interface ShortcutDef { id: ShortcutId; keys: string; label: string }
 
 export const SHORTCUTS: readonly ShortcutDef[] = [
   { id: 'palette', keys: 'mod+k', label: 'Command palette' },
   { id: 'attention.next', keys: 'mod+shift+u', label: 'Next session waiting on you' },
+  { id: 'chat.new', keys: 'mod+n', label: 'New chat' },
   { id: 'session.new', keys: 'mod+t', label: 'New session' },
   { id: 'session.close', keys: 'mod+w', label: 'Close session view' },
   { id: 'settings.open', keys: 'mod+,', label: 'Settings' },
@@ -23,7 +24,7 @@ export function shortcutForMenuCommand(c: MenuCommand): { id: ShortcutId; index?
   const slot = /^select-project-([1-9])$/.exec(c);
   if (slot) return { id: 'project.switch', index: Number(slot[1]) - 1 };
   const map: Partial<Record<MenuCommand, ShortcutId>> = {
-    'command-palette': 'palette', 'next-needs-you': 'attention.next', 'new-session': 'session.new',
+    'command-palette': 'palette', 'next-needs-you': 'attention.next', 'new-chat': 'chat.new', 'new-session': 'session.new',
     'close-tab': 'session.close', settings: 'settings.open', 'paste-last-screenshot': 'composer.pasteScreenshot',
     'toggle-sidebar': 'sidebar.toggle',
   };

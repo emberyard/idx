@@ -34,6 +34,7 @@ export function CommandPalette() {
     const cmd = (id: string, label: string, run: () => void, keys?: string): PaletteItem =>
       ({ id: `cmd:${id}`, group: 'Commands', label, recency: 0, running: false, run, ...(keys ? { keys } : {}) });
     const commands = [
+      cmd('new-chat', 'New chat', () => void actions.newChat(), 'mod+n'),
       cmd('new-session', 'New session', () => void actions.newSession(), 'mod+t'),
       cmd('new-sandbox', 'New sandbox project', () => void actions.createSandbox()),
       cmd('add-folder', 'Add a folder as project', () => void actions.addFolder()),

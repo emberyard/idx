@@ -7,6 +7,7 @@ export function useGlobalShortcuts() {
   useShortcuts({
     palette: () => actions.setPaletteOpen(true),
     'attention.next': () => actions.jumpToNextAttention(),
+    'chat.new': () => void actions.newChat(),
     'session.new': () => void actions.newSession(),
     'session.close': () => actions.closeSession(),
     'settings.open': () => actions.openSettings(),
