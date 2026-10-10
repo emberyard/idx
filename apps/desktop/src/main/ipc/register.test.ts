@@ -27,6 +27,8 @@ function setup() {
     openExternal: vi.fn(async () => {}),
     pickFolder: vi.fn(async () => '/Users/r/code'),
     lastScreenshot: vi.fn(async () => '/Users/r/Desktop/Screenshot.png'),
+    revealInFinder: vi.fn(),
+    openInEditor: vi.fn(async () => true),
     bootstrap: vi.fn(() => ({ host: { url: 'ws://127.0.0.1:4100/?token=t', port: 4100, token: 't' }, appVersion: '0.1.0' })),
     isTrusted: (url) => url.startsWith('http://localhost:5173'),
     resolveWindowId: () => 'w1',
@@ -87,5 +89,15 @@ describe('registerIpc', () => {
     expect(d.pickFolder).toHaveBeenCalledWith('w1');
     expect(await call(IPC.pasteLastScreenshot, ev())).toBe('/Users/r/Desktop/Screenshot.png');
     expect(() => call(IPC.pasteLastScreenshot, ev('https://evil.dev/'))).toThrow(/untrusted/);
+  });
+  it('reveal / open-in-editor validate path and editor', async () => {
+    const { d, call, ev } = setup();
+    call(IPC.revealInFinder, ev(), '/p/a.ts');
+    expect(d.revealInFinder).toHaveBeenCalledWith('/p/a.ts');
+    expect(await call(IPC.openInEditor, ev(), '/p/a.ts', 'vscode')).toBe(true);
+    expect(d.openInEditor).toHaveBeenCalledWith('/p/a.ts', 'vscode');
+    expect(() => call(IPC.openInEditor, ev(), '/p', 'emacs')).toThrow(/unknown editor/);
+    expect(() => call(IPC.revealInFinder, ev(), 'relative')).toThrow(/absolute/);
+    expect(() => call(IPC.revealInFinder, ev('https://evil.dev/'), '/p')).toThrow(/untrusted/);
   });
 });

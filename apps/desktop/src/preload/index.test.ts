@@ -44,6 +44,8 @@ describe('preload', () => {
     await b.shell.openExternal('https://a.dev');
     await b.shell.pickFolder();
     await b.shell.pasteLastScreenshot();
+    await b.shell.revealInFinder('/p/a.ts');
+    await b.shell.openInEditor('/p/a.ts', 'cursor');
     await b.update.install();
     b.drag.start('p1');
     b.drag.end();
@@ -53,9 +55,12 @@ describe('preload', () => {
       [IPC.openExternal, 'https://a.dev'],
       [IPC.pickFolder],
       [IPC.pasteLastScreenshot],
+      [IPC.revealInFinder, '/p/a.ts'],
+      [IPC.openInEditor, '/p/a.ts', 'cursor'],
       [IPC.updateInstall],
     ]);
     expect(m.send.mock.calls).toEqual([[IPC.dragStart, 'p1'], [IPC.dragEnd]]);
+    expect(b.shell.previewUrl('/p/a b.png')).toBe('idx-file://local/p/a%20b.png');
   });
 
   it('subscriptions strip the event and can unsubscribe', async () => {

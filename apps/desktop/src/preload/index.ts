@@ -3,6 +3,7 @@ import { parseBridgeArgs } from '../shared/bridge-args';
 import type {
   BridgeBootstrap, BrowserTab, HostInfo, IdxBridge, MenuCommand, MoveOutcome, PanelRect, Unsubscribe, UpdateStatus, WindowPatch, WindowState,
 } from '../shared/bridge';
+import { toIdxFileUrl } from '../shared/file-url';
 import { IPC } from '../shared/ipc';
 
 const args = parseBridgeArgs(process.argv);
@@ -58,6 +59,9 @@ const bridge: IdxBridge = {
     openExternal: (url) => invoke<boolean>(IPC.openExternal, url),
     pickFolder: () => invoke<string | null>(IPC.pickFolder),
     pasteLastScreenshot: () => invoke<string | null>(IPC.pasteLastScreenshot),
+    revealInFinder: (absPath) => invoke<void>(IPC.revealInFinder, absPath),
+    openInEditor: (absPath, editor) => invoke<boolean>(IPC.openInEditor, absPath, editor),
+    previewUrl: (absPath) => toIdxFileUrl(absPath),
   },
   update: {
     check: () => invoke<void>(IPC.updateCheck),

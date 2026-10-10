@@ -29,6 +29,8 @@ Run after A (protocol + host), D (renderer, tokens) and C are merged.
 - [ ] Archive a project, quit, relaunch: `restore: skipped window … all projects missing: …`.
 - [ ] Browser panel loads `localhost:5733` inside the panel, never over the 52 px bar; follows window resize.
 - [ ] ⌘⇧V → `window.idx.shell.pasteLastScreenshot()` returns the newest screenshot path; "Open project" → `pickFolder()` shows the folder sheet on that window.
+- [ ] Files panel: `<img src={idx.shell.previewUrl(path)}>` renders a project image; a `.mp4` seeks (206 responses); a path outside every project root / screenshot folder → 403; a symlink inside a project pointing outside → 403.
+- [ ] Reveal in Finder selects the file; Open in Cursor / VS Code opens it (try both with and without the CLI installed).
 - [ ] Dock badge counts sessions needing you; a notification click focuses the right window/project/session.
 - [ ] Update path (only on a real tagged release): status reaches `ready`; Install shows `installing`, then relaunches via `quitAndInstall(true, true)`; `autoInstallOnAppQuit` stays false.
 

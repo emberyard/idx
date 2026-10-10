@@ -19,6 +19,8 @@ export const IPC = {
   openExternal: 'idx:shell:open-external',
   pickFolder: 'idx:shell:pick-folder',
   pasteLastScreenshot: 'idx:shell:paste-last-screenshot',
+  revealInFinder: 'idx:shell:reveal-in-finder',
+  openInEditor: 'idx:shell:open-in-editor',
   updateCheck: 'idx:update:check',
   updateInstall: 'idx:update:install',
   updateGetStatus: 'idx:update:get-status',

@@ -3,7 +3,7 @@ import type { HostEndpoint } from './supervisor';
 
 export type AttentionKind = 'permission' | 'question' | 'done' | 'error';
 export interface AttentionItem { sessionId: string; projectId: string; kind: AttentionKind; since: string | number }
-export interface ProjectSummary { id: string; name: string; archived: boolean }
+export interface ProjectSummary { id: string; name: string; archived: boolean; path?: string }
 
 /** The slice of the protocol RPC client the desktop uses. Adapted from @idx/protocol/rpc in protocol-client.ts. */
 export interface RpcLike {
@@ -75,9 +75,11 @@ function toAttention(raw: unknown): AttentionItem | null {
 
 function toProject(raw: unknown): ProjectSummary | null {
   if (!isObj(raw)) return null;
-  const { id, name, archived } = raw;
+  const { id, name, archived, path } = raw;
   if (typeof id !== 'string' || typeof name !== 'string') return null;
-  return { id, name, archived: archived === true };
+  const p: ProjectSummary = { id, name, archived: archived === true };
+  if (typeof path === 'string' && path !== '') p.path = path;
+  return p;
 }
 
 const notNull = <T>(v: T | null): v is T => v !== null;

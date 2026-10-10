@@ -51,12 +51,12 @@ describe('HostConnection', () => {
   it('maps attention.list and project.list', async () => {
     const c = fakeClient({
       'attention.list': [{ sessionId: 's1', projectId: 'p1', kind: 'permission', since: 5 }, { kind: 'bogus' }],
-      'project.list': [{ id: 'p1', name: 'One', archived: false }, { id: 'p2', name: 'Two' }],
+      'project.list': [{ id: 'p1', name: 'One', archived: false, path: '/code/one' }, { id: 'p2', name: 'Two' }],
     });
     const host = new HostConnection(() => c, 1000);
     host.connect(EP);
     expect(await host.attentionList()).toEqual([{ sessionId: 's1', projectId: 'p1', kind: 'permission', since: 5 }]);
-    expect(await host.projectList()).toEqual([{ id: 'p1', name: 'One', archived: false }, { id: 'p2', name: 'Two', archived: false }]);
+    expect(await host.projectList()).toEqual([{ id: 'p1', name: 'One', archived: false, path: '/code/one' }, { id: 'p2', name: 'Two', archived: false }]);
   });
 
   it('reconnect closes the old client and resyncs subscribers', () => {

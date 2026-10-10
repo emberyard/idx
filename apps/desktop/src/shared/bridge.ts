@@ -22,6 +22,8 @@ export interface BrowserTab {
   active: boolean;
 }
 
+export type EditorChoice = 'cursor' | 'vscode' | 'default';
+
 export type ProjectSlot = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
 export type MenuCommand =
   | 'new-session' | 'open-project' | 'settings' | 'close-tab' | 'paste-last-screenshot'
@@ -88,6 +90,15 @@ export interface IdxBridge {
     pickFolder(): Promise<string | null>;
     /** Absolute path of the newest screenshot (png/jpg/jpeg/webp, last 24h) in the macOS screenshot folder; null if none. */
     pasteLastScreenshot(): Promise<string | null>;
+    /** Reveal a file/folder in Finder. */
+    revealInFinder(absPath: string): Promise<void>;
+    /** Open in Cursor / VS Code (CLI if on PATH, else `open -a`) or the OS default; false if nothing worked. */
+    openInEditor(absPath: string, editor: EditorChoice): Promise<boolean>;
+    /**
+     * `idx-file://local/<path>` URL for <img>/<video>/<embed> previews (sync, no IPC). Main serves it read-only,
+     * only inside a registered project root or the screenshot folder (403 otherwise), with Range support.
+     */
+    previewUrl(absPath: string): string;
   };
   readonly update: {
     check(): Promise<void>;

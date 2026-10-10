@@ -20,7 +20,8 @@ import { isTrustedRendererUrl } from './ipc/trusted';
 import { createLogger, setLogSink } from './log';
 import { buildAppMenuTemplate } from './menu/app-menu';
 import { resolveHostCommand, resolveRendererEntry } from './paths';
-import { lastScreenshotPath, pickFolder } from './shell/electron';
+import { installFileProtocol, realRoots, registerFileSchemePrivileged } from './files/electron';
+import { lastScreenshotPath, openPathInEditor, pickFolder, revealInFinder, screenshotFolder } from './shell/electron';
 import { createShutdown, startApp } from './startup';
 import { electronUpdaterLike, resetNetwork } from './updater/electron';
 import { UpdaterController } from './updater/updater';
@@ -34,6 +35,8 @@ app.setName(C.PRODUCT_NAME);
 // Data root is a fixed codename folder (renaming the product never moves data). Dev gets its own
 // folder so it never adopts the installed app's host.
 app.setPath('userData', join(app.getPath('appData'), `${C.DESKTOP_DATA_DIR_NAME}${app.isPackaged ? '' : '-dev'}`));
+
+registerFileSchemePrivileged(); // before ready
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -112,9 +115,17 @@ async function main(): Promise<void> {
   });
 
   const projectNames = new Map<string, string>();
+  // idx-file:// allowlist: project roots (from the host) + the screenshot folder, realpath'd and cached.
+  let previewRoots: string[] = [];
   const refreshNames = async (): Promise<void> => {
-    try { for (const p of await host.projectList()) projectNames.set(p.id, p.name); } catch (err) { log('warn', `project.list failed: ${String(err)}`); }
+    try {
+      const projects = await host.projectList();
+      for (const p of projects) projectNames.set(p.id, p.name);
+      const paths = projects.flatMap((p) => (!p.archived && p.path !== undefined ? [p.path] : []));
+      previewRoots = await realRoots([...paths, await screenshotFolder()]);
+    } catch (err) { log('warn', `project.list failed: ${String(err)}`); }
   };
+  installFileProtocol(async () => previewRoots);
   host.onEvent('project.changed', () => { void refreshNames(); });
 
   const focusSession = (projectId: string, sessionId: string): void => {
@@ -191,6 +202,8 @@ async function main(): Promise<void> {
       openExternal: (url) => shell.openExternal(url),
       pickFolder: (windowId) => pickFolder(factory.browserWindow(windowId)),
       lastScreenshot: lastScreenshotPath,
+      revealInFinder,
+      openInEditor: openPathInEditor,
       bootstrap: () => {
         const ep = supervisor.currentEndpoint;
         return ep ? { host: toHostInfo(ep), appVersion: app.getVersion() } : null;

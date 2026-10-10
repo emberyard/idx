@@ -1,5 +1,5 @@
 import type { IpcMainEvent, IpcMainInvokeEvent, WebContents } from 'electron';
-import type { BridgeBootstrap, PanelRect, WindowPatch } from '../../shared/bridge';
+import type { BridgeBootstrap, EditorChoice, PanelRect, WindowPatch } from '../../shared/bridge';
 import { IPC } from '../../shared/ipc';
 import type { BrowserManager } from '../browser/browser-manager';
 import { isSafeExternalUrl } from '../browser/url';
@@ -25,12 +25,19 @@ export interface IpcDeps {
   openExternal(url: string): Promise<void>;
   pickFolder(windowId: string): Promise<string | null>;
   lastScreenshot(): Promise<string | null>;
+  revealInFinder(absPath: string): void;
+  openInEditor(absPath: string, editor: EditorChoice): Promise<boolean>;
   /** Host endpoint + app version for the preload; null if the host has never been ready. */
   bootstrap(): BridgeBootstrap | null;
   isTrusted(url: string): boolean;
   resolveWindowId(sender: WebContents): string | undefined;
   log: Log;
 }
+
+const absolutePath = (v: unknown): string => {
+  if (typeof v !== 'string' || !v.startsWith('/') || v.includes('\0')) throw new Error('expected an absolute path');
+  return v;
+};
 
 type SenderEvent = { sender: WebContents; senderFrame: { url: string } | null; returnValue?: unknown };
 
@@ -101,6 +108,12 @@ export function registerIpc(ipc: IpcLike, d: IpcDeps): void {
   });
   handle(IPC.pickFolder, (e) => d.pickFolder(who(e)));
   handle(IPC.pasteLastScreenshot, (e) => { who(e); return d.lastScreenshot(); });
+  handle(IPC.revealInFinder, (e, absPath: unknown) => { who(e); d.revealInFinder(absolutePath(absPath)); });
+  handle(IPC.openInEditor, (e, absPath: unknown, editor: unknown) => {
+    who(e);
+    if (editor !== 'cursor' && editor !== 'vscode' && editor !== 'default') throw new Error(`unknown editor ${String(editor)}`);
+    return d.openInEditor(absolutePath(absPath), editor);
+  });
   handle(IPC.updateCheck, (e) => { who(e); d.updater.check(); });
   handle(IPC.updateInstall, (e) => { who(e); return d.updater.install(); });
   handle(IPC.updateGetStatus, (e) => { who(e); return d.updater.getStatus(); });
