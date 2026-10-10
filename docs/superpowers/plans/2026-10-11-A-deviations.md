@@ -23,3 +23,7 @@ Plan: `2026-10-11-A-protocol-host.md`. Every place the build differs from the pl
 
 ## Task 6: RPC client
 - `WebSocketLike.addEventListener` listener takes `(event: unknown)` (plan: `(event: { data?: unknown })`). TS 7 rejects the plan's all-optional "weak type" against `ws`'s `CloseEvent`, so `ws.WebSocket` did not satisfy `WebSocketLike`. `data` is read through a small type guard (`eventData`). Behaviour unchanged.
+
+## Task 7: public surface
+- Root keeps `export * from './driver.js'` and adds the `driver` namespace. `AttentionKind, FileChange, Part, PermissionResolution, SessionStatus` are declared by both the schemas and the contract (structurally identical); an explicit re-export from the schemas resolves the TS2308 star-export ambiguity (root gets the zod value + type).
+- Browser-safety guard now covers `src/driver.ts` and only rejects *runtime* imports of `node:*`/`ws`; `import type` is erased and allowed (the contract imports `EventEmitter` as a type). The guard regex has its own test.
