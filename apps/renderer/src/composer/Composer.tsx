@@ -179,16 +179,17 @@ export function Composer() {
             <IconButton label="Attach files" size="sm" variant="ghost-muted" disabled={pending} onClick={() => fileInput.current?.click()}><Paperclip /></IconButton>
           </Tooltip>
           <input ref={fileInput} type="file" multiple hidden onChange={(e) => { void att.addFiles(Array.from(e.target.files ?? []), 'drop'); e.target.value = ''; }} />
-          {working && !text.trim() ? (
+          {/* While a turn runs, Stop never hides: typing adds Queue beside it (↵ queues, ⌘↵ redirects). */}
+          {working ? (
             <Tooltip label={STOP_TOOLTIP}>
               <IconButton label="Stop" shape="round" size="sm" variant="destructive" onClick={() => void actions.interrupt()}><Square /></IconButton>
             </Tooltip>
-          ) : (
-            <IconButton type="submit" label="Send" shape="round" size="sm" variant="primary" disabled={pending || (!text.trim() && attachmentRefs.length === 0)}
-              className={cn(working && 'opacity-90')}>
+          ) : null}
+          {!working || text.trim() || attachmentRefs.length > 0 ? (
+            <IconButton type="submit" label={working ? 'Queue' : 'Send'} shape="round" size="sm" variant="primary" disabled={pending || (!text.trim() && attachmentRefs.length === 0)}>
               <ArrowUp />
             </IconButton>
-          )}
+          ) : null}
           </div>
         </div>
       </form>

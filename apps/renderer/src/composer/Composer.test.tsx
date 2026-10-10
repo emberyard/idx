@@ -70,6 +70,15 @@ describe('Composer', () => {
     await user.hover(screen.getByRole('button', { name: 'Stop' }));
     expect(await screen.findByRole('tooltip')).toHaveTextContent('Stop (⌘. or Esc)');
   });
+  it('Stop stays visible while you type during a turn, beside a Queue button', async () => {
+    const { user, store, client } = renderWithIdx(<Composer />, { state: state('working') });
+    await user.type(screen.getByRole('textbox', { name: 'Message' }), 'next');
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Queue' }));
+    expect(store.getState().queued.s1?.[0]?.text).toBe('next');
+    await user.click(screen.getByRole('button', { name: 'Stop' }));
+    expect(methods(client.calls)).toEqual(['session.interrupt']);
+  });
   it('recalls the previous prompt with ↑', async () => {
     const { user } = renderWithIdx(<Composer />, { state: state('idle') });
     const box = screen.getByRole('textbox', { name: 'Message' });
