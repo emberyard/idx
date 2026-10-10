@@ -2,7 +2,8 @@ import type { HostClient } from '../host/rpc';
 import { DEFAULT_SIZES } from '../shell/layout';
 import { modeForProject } from './modes';
 import { profileForProject, sortProfiles } from './profiles';
-import { applyProjectChanged, applySessionEvent, applyWindowChanged } from './reduce';
+import { createSessionEventQueue } from './eventQueue';
+import { applyProjectChanged, applySessionEvents, applyWindowChanged } from './reduce';
 import { failed, type IdxStore, LOADING, READY } from './store';
 
 export async function loadSessions(client: HostClient, store: IdxStore, projectId: string): Promise<void> {
@@ -36,9 +37,12 @@ export async function loadMessages(client: HostClient, store: IdxStore, sessionI
 
 export async function hydrate(client: HostClient, store: IdxStore): Promise<() => void> {
   const { setState: set, getState: get } = store;
+  // Streaming deltas are applied once per frame; every other event applies at once, in order.
+  const events = createSessionEventQueue((batch) => set(applySessionEvents(get(), batch)));
   const offs = [
+    () => events.dispose(),
     client.onStatus((connection) => set({ connection })),
-    client.on('session.event', (ev) => set(applySessionEvent(get(), ev))),
+    client.on('session.event', (ev) => events.push(ev)),
     client.on('attention.changed', ({ items }) => set({ attention: items })),
     client.on('project.changed', ({ project }) => set(applyProjectChanged(get(), project))),
     client.on('window.changed', ({ window }) => {

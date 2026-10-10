@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { PERF } from '#config';
 import { createFakeHost } from '../test/fakeHost';
 import { makeMessage, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';
 import { hydrate, loadMessages, refresh } from './hydrate';
@@ -100,4 +101,19 @@ it('restores dragged sizes from the saved window layout (clamped)', async () => 
   const store = createIdxStore('w1');
   await hydrate(host, store);
   expect(store.getState().sizes).toEqual({ sidebar: 220, panel: 700, composer: 150 });
+});
+
+it('applies streaming deltas in one batch per frame, never ahead of a later event', async () => {
+  const host = createFakeHost({ 'project.list': () => [makeProject({ id: 'p1' })] });
+  const store = createIdxStore('w1');
+  const off = await hydrate(host, store);
+  host.emit('session.event', { sessionId: 's1', type: 'delta', messageId: 'a', kind: 'text', text: 'Hel' });
+  host.emit('session.event', { sessionId: 's1', type: 'delta', messageId: 'a', kind: 'text', text: 'lo' });
+  expect(store.getState().messages.s1).toBeUndefined();
+  await new Promise((r) => setTimeout(r, PERF.deltaFlushFallbackMs + 20));
+  expect(store.getState().messages.s1?.[0]?.parts).toEqual([textPart('Hello')]);
+  host.emit('session.event', { sessionId: 's1', type: 'delta', messageId: 'a', kind: 'text', text: '!' });
+  host.emit('session.event', { sessionId: 's1', type: 'message', message: makeMessage({ id: 'a', sessionId: 's1', role: 'assistant', parts: [textPart('Hello!')] }) });
+  expect(store.getState().messages.s1?.[0]?.parts).toEqual([textPart('Hello!')]);
+  off();
 });

@@ -42,6 +42,13 @@ export function applySessionEvent(s: IdxState, ev: SessionEvent): Partial<IdxSta
   }
 }
 
+/** Applies a batch in order; one store update for the lot. */
+export function applySessionEvents(s: IdxState, events: readonly SessionEvent[]): Partial<IdxState> {
+  let next = s;
+  for (const ev of events) next = { ...next, ...applySessionEvent(next, ev) };
+  return next === s ? {} : { messages: next.messages, permissions: next.permissions, sessions: next.sessions };
+}
+
 export const applyProjectChanged = (s: IdxState, project: Project): Partial<IdxState> => ({
   projects: { ...s.projects, [project.id]: project },
 });
