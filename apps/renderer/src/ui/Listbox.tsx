@@ -1,0 +1,56 @@
+import type { ReactNode } from 'react';
+import { cn } from '../lib/cn';
+import { Kbd } from './Kbd';
+
+export interface ListboxOption { id: string; label: string; description?: string; icon?: ReactNode; keys?: string; group?: string }
+
+export function moveActive(options: readonly ListboxOption[], activeId: string | null, delta: number): string | null {
+  if (options.length === 0) return null;
+  const i = options.findIndex((o) => o.id === activeId);
+  const next = i === -1 ? (delta > 0 ? 0 : options.length - 1) : (i + delta + options.length) % options.length;
+  return options[next]?.id ?? null;
+}
+export const optionDomId = (listId: string, optionId: string) => `${listId}-opt-${optionId}`;
+
+export interface ListboxProps {
+  id: string;
+  label: string;
+  options: readonly ListboxOption[];
+  activeId: string | null;
+  onActiveChange: (id: string) => void;
+  onSelect: (id: string) => void;
+  emptyText: string;
+  className?: string;
+}
+
+/** Focus stays in the owning input (aria-activedescendant); this only renders + handles pointer. */
+export function Listbox({ id, label, options, activeId, onActiveChange, onSelect, emptyText, className }: ListboxProps) {
+  if (options.length === 0) return <p role="status" className="px-3 py-4 text-center text-sm text-muted-foreground">{emptyText}</p>;
+  const groups = [...new Set(options.map((o) => o.group ?? ''))];
+  return (
+    <div id={id} role="listbox" aria-label={label} className={cn('flex flex-col p-1', className)}>
+      {groups.map((g) => (
+        <div key={g || 'default'} role="group" aria-label={g || label}>
+          {g ? <div className="px-2 pb-1 pt-2 text-xs font-medium text-muted-foreground/70">{g}</div> : null}
+          {options.filter((o) => (o.group ?? '') === g).map((o) => (
+            <div
+              key={o.id}
+              id={optionDomId(id, o.id)}
+              role="option"
+              aria-selected={o.id === activeId}
+              onMouseMove={() => o.id !== activeId && onActiveChange(o.id)}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => onSelect(o.id)}
+              className="flex min-h-menu-item cursor-default items-center gap-2 rounded-sm px-2 py-1 text-sm aria-selected:bg-hover [&_svg]:size-icon [&_svg]:text-muted-foreground"
+            >
+              {o.icon}
+              <span className="min-w-0 flex-1 truncate">{o.label}</span>
+              {o.description ? <span className="truncate text-xs text-muted-foreground">{o.description}</span> : null}
+              {o.keys ? <Kbd keys={o.keys} /> : null}
+            </div>
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}
