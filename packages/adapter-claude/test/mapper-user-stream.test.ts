@@ -1,0 +1,39 @@
+import { describe, expect, it } from 'vitest';
+import { TranscriptMapper } from '../src/mapper.js';
+import { assistant, replay, streamText, streamThinking, toolResult } from './fixtures/builders.js';
+
+const mk = () => new TranscriptMapper('idx-s1', () => 7);
+
+describe('TranscriptMapper — user + stream', () => {
+  it('maps tool_result user messages to tool messages plus toolResult with tool_use_result', () => {
+    const patch = { structuredPatch: [] };
+    const evs = mk().handle(toolResult('toolu_1', 'ok', { toolUseResult: patch }));
+    expect(evs).toEqual([
+      { kind: 'message', message: { id: 'tool:toolu_1', sessionId: 'idx-s1', role: 'tool', ts: 7, parts: [{ type: 'tool_result', id: 'toolu_1', output: 'ok', isError: false }] } },
+      { kind: 'toolResult', id: 'toolu_1', isError: false, toolUseResult: patch },
+    ]);
+  });
+  it('flags errored tool results', () => {
+    expect(mk().handle(toolResult('toolu_2', 'nope', { isError: true }))).toContainEqual({ kind: 'toolResult', id: 'toolu_2', isError: true, toolUseResult: undefined });
+  });
+  it('turns replayed prompts into checkpoint replays', () => {
+    const r = replay('hi');
+    expect(mk().handle(r)).toEqual([{ kind: 'replay', uuid: r.uuid }]);
+  });
+  it('emits text and thinking deltas keyed by the streaming message id', () => {
+    const m = mk();
+    expect(streamText('msg_1', 'Hel').flatMap((e) => m.handle(e))).toEqual([{ kind: 'delta', messageId: 'msg_1', part: 'text', text: 'Hel' }]);
+    expect(streamThinking('msg_2', 'pondering').flatMap((e) => m.handle(e))).toEqual([{ kind: 'delta', messageId: 'msg_2', part: 'thinking', text: 'pondering' }]);
+  });
+  it('ignores subagent tool results', () => {
+    expect(mk().handle({ ...toolResult('toolu_3', 'x'), parent_tool_use_id: 'toolu_parent' })).toEqual([]);
+    expect(mk().handle(assistant('m', { type: 'text', text: 'x' }, { parent_tool_use_id: 'p' }))).toEqual([]);
+  });
+  it('closes the open assistant message before its tool result', () => {
+    const m = mk();
+    m.handle(assistant('msg_t', { type: 'tool_use', id: 'toolu_9', name: 'Read', input: {} }));
+    const evs = m.handle(toolResult('toolu_9', 'contents'));
+    expect(evs[0]).toMatchObject({ kind: 'message', message: { id: 'msg_t', partial: false } });
+    expect(evs[1]).toMatchObject({ kind: 'message', message: { id: 'tool:toolu_9', role: 'tool' } });
+  });
+});
