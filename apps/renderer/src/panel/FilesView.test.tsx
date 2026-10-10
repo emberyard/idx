@@ -1,6 +1,8 @@
 import { getPreloadMock as pm } from '../test/preloadMock';
-import { act, screen, waitFor } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { RENDERER } from '#config';
+import { act, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { installResizeObserver } from '../test/resizeObserver';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProject } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
@@ -93,5 +95,49 @@ describe('FilesView', () => {
     await user.click(item);
     expect(client.calls.some((c) => c.method === 'files.read')).toBe(false);
     expect(screen.getByText('Pick a file to preview')).toBeInTheDocument();
+  });
+});
+
+describe('FilesView placement (IDX-15)', () => {
+  const client = () => createFakeHost({ 'files.tree': () => tree, 'files.read': () => ({ kind: 'text', text: 'export const hi = 1' }) });
+  let ro: ReturnType<typeof installResizeObserver>;
+  afterEach(() => ro.restore());
+
+  it('tree first on the left; the preview pane holds one muted line until a file is picked', async () => {
+    ro = installResizeObserver();
+    renderWithIdx(<FilesView projectId="p1" />, { client: client(), state });
+    const treeEl = await screen.findByRole('tree', { name: 'Project files' });
+    const preview = screen.getByRole('region', { name: 'Preview' });
+    expect(treeEl.compareDocumentPosition(preview) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const hint = within(preview).getByText('Pick a file to preview');
+    expect(hint.tagName).toBe('P');
+    expect(hint).toHaveClass('text-muted-foreground');
+    expect(within(preview).queryByRole('status')).toBeNull(); // no big EmptyState block
+  });
+
+  it('narrow panel: the tree fills it; picking a file replaces the tree with the preview and a back control', async () => {
+    ro = installResizeObserver();
+    const { user } = renderWithIdx(<FilesView projectId="p1" />, { client: client(), state });
+    await screen.findByRole('tree', { name: 'Project files' });
+    ro.resizeAll(RENDERER.placement.filesSplitMinWidth - 100);
+    expect(screen.queryByRole('region', { name: 'Preview' })).toBeNull();
+    await user.click(screen.getByRole('treeitem', { name: 'README.md' }));
+    expect(screen.getByRole('region', { name: 'Preview' })).toBeInTheDocument();
+    expect(screen.queryByRole('tree', { name: 'Project files' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Back to files' }));
+    expect(screen.getByRole('tree', { name: 'Project files' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Preview' })).toBeNull();
+    expect(screen.getByRole('treeitem', { name: 'README.md' })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('wide panel shows tree and preview side by side with no back control', async () => {
+    ro = installResizeObserver();
+    const { user } = renderWithIdx(<FilesView projectId="p1" />, { client: client(), state });
+    await screen.findByRole('tree', { name: 'Project files' });
+    ro.resizeAll(RENDERER.placement.filesSplitMinWidth + 100);
+    await user.click(screen.getByRole('treeitem', { name: 'README.md' }));
+    expect(screen.getByRole('tree', { name: 'Project files' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Preview' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Back to files' })).toBeNull();
   });
 });
