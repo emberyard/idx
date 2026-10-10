@@ -1,6 +1,22 @@
 import type { CanUseTool, PermissionResult, PermissionUpdate } from '@anthropic-ai/claude-agent-sdk';
 import type { DriverPermission, PermissionAnswer, PermissionResolution } from '@idx/protocol/driver';
 
+export function alwaysRules(suggestions: PermissionUpdate[]): PermissionUpdate[] | undefined {
+  if (suggestions.length === 0) return undefined;
+  const local = suggestions.filter((s) => s.destination === 'localSettings');
+  if (local.length > 0) return local;
+  return suggestions.map((s): PermissionUpdate => (s.type === 'addRules' ? { ...s, destination: 'localSettings' } : s));
+}
+
+/** sdk-tools.d.ts types AskUserQuestion answers as strings; the docs join multi-select labels with ", ". */
+export function normalizeAnswers(answers: Record<string, string | string[]> | undefined): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [question, value] of Object.entries(answers ?? {})) out[question] = Array.isArray(value) ? value.join(', ') : value;
+  return out;
+}
+
+const rememberKey = (tool: string, input: Record<string, unknown>): string => `${tool}\u0000${JSON.stringify(input)}`;
+
 export class UnknownPermissionError extends Error { name = 'UnknownPermissionError'; }
 
 export interface BrokerHooks {
@@ -20,6 +36,7 @@ export class PermissionBroker {
   readonly #hooks: BrokerHooks;
   readonly #pending = new Map<string, Pending>();
   readonly #inflight = new Map<string, Promise<PermissionResult>>();
+  readonly #remembered = new Set<string>();
 
   constructor(sessionId: string, hooks: BrokerHooks) {
     this.#sessionId = sessionId;
@@ -29,6 +46,7 @@ export class PermissionBroker {
   get pendingCount(): number { return this.#pending.size; }
 
   readonly canUseTool: CanUseTool = (toolName, input, options) => {
+    if (this.#remembered.has(rememberKey(toolName, input))) return Promise.resolve({ behavior: 'allow', updatedInput: input });
     const existing = this.#inflight.get(options.requestId);
     if (existing) return existing;
     const promise = new Promise<PermissionResult>((resolve) => {
@@ -75,10 +93,21 @@ export class PermissionBroker {
     switch (answer.decision) {
       case 'deny':
         return { result: { behavior: 'deny', message: answer.message ?? 'The user denied this action.' }, resolvedAs: 'deny' };
-      case 'allow':
-        return { result: { behavior: 'allow', updatedInput: answer.updatedInput ?? entry.input }, resolvedAs: 'allow' };
-      case 'always':
-        return { result: { behavior: 'allow', updatedInput: entry.input }, resolvedAs: 'allow' };
+      case 'allow': {
+        const updatedInput = entry.permission.isQuestion
+          ? { ...entry.input, answers: normalizeAnswers(answer.answers), ...(answer.response !== undefined ? { response: answer.response } : {}) }
+          : (answer.updatedInput ?? entry.input);
+        return { result: { behavior: 'allow', updatedInput }, resolvedAs: 'allow' };
+      }
+      case 'always': {
+        if (!entry.permission.allowAlways) return { result: { behavior: 'allow', updatedInput: entry.input }, resolvedAs: 'allow' };
+        const rules = alwaysRules(entry.suggestions);
+        if (rules === undefined) {
+          this.#remembered.add(rememberKey(entry.permission.tool, entry.input));
+          return { result: { behavior: 'allow', updatedInput: entry.input }, resolvedAs: 'always' };
+        }
+        return { result: { behavior: 'allow', updatedInput: entry.input, updatedPermissions: rules }, resolvedAs: 'always' };
+      }
     }
   }
 }

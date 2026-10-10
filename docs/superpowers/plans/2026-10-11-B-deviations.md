@@ -29,3 +29,10 @@ Plan: `2026-10-11-B-adapter-claude.md`. Each entry: what the plan said, what was
   as `TranscriptMapper.flush()`). The plan's Task 6 test expectations gained `partial: true`, plus two new
   tests for the close-on-next-message and close-on-result paths. The plan kept a `Map` of every assistant
   message per turn; only the open one is needed.
+
+## Permissions (Tasks 10–11)
+
+- **AskUserQuestion answers.** `sdk-tools.d.ts` (0.3.296) types `AskUserQuestionInput.answers` as
+  `{ [question]: string }`; the docs allow arrays or `", "`-joined labels. `normalizeAnswers()` joins
+  `string[]` answers with `", "` so the value satisfies both. `response` is kept (documented as the
+  free-form dismiss reply). Extra test added.
