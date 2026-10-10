@@ -10,9 +10,9 @@ import { usePrefs } from '../theme/prefs';
 import { type ThemePreference, useTheme } from '../theme/theme';
 import { AsyncBoundary, Badge, Button, DropdownMenu, EmptyState, Input, Kbd, SkeletonList, Tabs, toast } from '../ui';
 
-function Row({ label, description, children }: { label: string; description?: string | undefined; children: ReactNode }) {
+function Row({ label, description, compact = false, children }: { label: string; description?: string | undefined; compact?: boolean; children: ReactNode }) {
   return (
-    <div className="flex min-h-session-card items-center gap-4 border-b border-border px-4 py-3 last:border-b-0">
+    <div className={cn('flex items-center gap-4 border-b border-border px-4 last:border-b-0', compact ? 'min-h-row-slim py-1.5' : 'min-h-session-card py-3')}>
       <div className="min-w-0 flex-1">
         <p className="text-sm font-medium">{label}</p>
         {description ? <p className="text-xs text-muted-foreground">{description}</p> : null}
@@ -159,7 +159,7 @@ function Shortcuts() {
           <h2 className="text-sm font-medium text-muted-foreground">{SHORTCUT_SCOPE_LABELS[scope]}</h2>
           <Card>
             {SHORTCUTS.filter((s) => s.scope === scope).map((s) => (
-              <Row key={s.id} label={s.label}>
+              <Row key={s.id} label={s.label} compact>
                 <div role="group" aria-label={s.label} className="flex shrink-0 items-center gap-1">
                   {s.keys.map((k) => <Kbd key={k} keys={k} />)}
                 </div>

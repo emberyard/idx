@@ -29,6 +29,10 @@ describe('Settings', () => {
     for (const s of SHORTCUTS) expect(screen.getByRole('group', { name: s.label })).toBeInTheDocument();
     for (const l of ['Redirect: stop the turn and send now', 'New line', 'Previous / next prompt', 'Allow once', 'Stop the running turn']) expect(screen.getByText(l)).toBeInTheDocument();
     expect(screen.getByRole('group', { name: 'Stop the running turn' })).toHaveTextContent('⌘.Esc');
+    // Compact rows (one line each, ~36px) instead of the 78px settings card rows.
+    const row = screen.getByRole('group', { name: 'Stop the running turn' }).parentElement!;
+    expect(row).toHaveClass('min-h-row-slim');
+    expect(row).not.toHaveClass('min-h-session-card');
   });
   it('general prefs persist', async () => {
     const { user } = renderWithIdx(ui, { state: { view: 'settings' } });
