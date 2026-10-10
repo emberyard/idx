@@ -32,6 +32,19 @@ function contractAliases(): string[] {
     decl('font-mono', 'var(--idx-font-mono)'),
     decl('text-code', `${terminalFont.size}px`),
     decl('control-radius', 'var(--idx-radius-control)'),
+    // Names subsystem E's terminal components use in arbitrary-value classes.
+    decl('background', 'var(--idx-background)'),
+    decl('foreground', 'var(--idx-foreground)'),
+    decl('muted-foreground', 'var(--idx-muted-foreground)'),
+    decl('border', 'var(--idx-border)'),
+    decl('accent', 'var(--idx-hover)'),
+    decl('space-2', 'calc(var(--idx-size-spacing) * 2)'),
+    decl('control-height', 'var(--idx-size-control)'),
+    decl('control-padding-x', 'calc(var(--idx-size-spacing) * 3)'),
+    decl('icon-size', 'var(--idx-size-icon)'),
+    decl('disabled-opacity', 'var(--idx-effect-disabled-opacity)'),
+    decl('text-xs', 'var(--idx-text-xs)'),
+    decl('text-sm', 'var(--idx-text-sm)'),
   ];
 }
 

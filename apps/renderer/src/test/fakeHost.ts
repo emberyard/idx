@@ -14,7 +14,6 @@ const DEFAULTS: Partial<Record<keyof RpcMap, unknown>> = {
   'project.list': [], 'session.list': [], 'session.messages': { messages: [], pendingPermissions: [] }, 'session.commands': [],
   'session.models': [], 'session.diff': [], 'files.tree': [], 'attention.list': [],
   'window.list': [], 'profile.list': [], 'host.version': { version: '0.0.0-test' },
-  'terminal.open': { terminalId: 't1' },
 };
 
 export function createFakeHost(handlers: Handlers = {}): FakeHost {

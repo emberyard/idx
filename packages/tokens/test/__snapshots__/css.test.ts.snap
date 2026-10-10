@@ -79,6 +79,18 @@ exports[`toCss > is stable 1`] = `
   --font-mono: var(--idx-font-mono);
   --text-code: 13px;
   --control-radius: var(--idx-radius-control);
+  --background: var(--idx-background);
+  --foreground: var(--idx-foreground);
+  --muted-foreground: var(--idx-muted-foreground);
+  --border: var(--idx-border);
+  --accent: var(--idx-hover);
+  --space-2: calc(var(--idx-size-spacing) * 2);
+  --control-height: var(--idx-size-control);
+  --control-padding-x: calc(var(--idx-size-spacing) * 3);
+  --icon-size: var(--idx-size-icon);
+  --disabled-opacity: var(--idx-effect-disabled-opacity);
+  --text-xs: var(--idx-text-xs);
+  --text-sm: var(--idx-text-sm);
   color-scheme: light;
 }
 [data-theme="dark"] {
@@ -157,6 +169,18 @@ exports[`toCss > is stable 1`] = `
   --font-mono: var(--idx-font-mono);
   --text-code: 13px;
   --control-radius: var(--idx-radius-control);
+  --background: var(--idx-background);
+  --foreground: var(--idx-foreground);
+  --muted-foreground: var(--idx-muted-foreground);
+  --border: var(--idx-border);
+  --accent: var(--idx-hover);
+  --space-2: calc(var(--idx-size-spacing) * 2);
+  --control-height: var(--idx-size-control);
+  --control-padding-x: calc(var(--idx-size-spacing) * 3);
+  --icon-size: var(--idx-size-icon);
+  --disabled-opacity: var(--idx-effect-disabled-opacity);
+  --text-xs: var(--idx-text-xs);
+  --text-sm: var(--idx-text-sm);
   color-scheme: dark;
 }
 @media (prefers-color-scheme: dark) {
@@ -236,6 +260,18 @@ exports[`toCss > is stable 1`] = `
     --font-mono: var(--idx-font-mono);
     --text-code: 13px;
     --control-radius: var(--idx-radius-control);
+    --background: var(--idx-background);
+    --foreground: var(--idx-foreground);
+    --muted-foreground: var(--idx-muted-foreground);
+    --border: var(--idx-border);
+    --accent: var(--idx-hover);
+    --space-2: calc(var(--idx-size-spacing) * 2);
+    --control-height: var(--idx-size-control);
+    --control-padding-x: calc(var(--idx-size-spacing) * 3);
+    --icon-size: var(--idx-size-icon);
+    --disabled-opacity: var(--idx-effect-disabled-opacity);
+    --text-xs: var(--idx-text-xs);
+    --text-sm: var(--idx-text-sm);
     color-scheme: dark;
   }
 }

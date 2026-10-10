@@ -1,0 +1,43 @@
+import { act, screen, waitFor } from '@testing-library/react';
+import { expect, it } from 'vitest';
+import { untypedClient } from '../host/client';
+import { createFakeHost } from '../test/fakeHost';
+import { makeProject } from '../test/fixtures';
+import { renderWithIdx } from '../test/render';
+import { createDefaultRegistry, TerminalRegistryProvider } from '../terminal';
+import { TerminalPanel } from './TerminalPanel';
+
+function setup() {
+  const client = createFakeHost();
+  const registry = createDefaultRegistry(untypedClient(client));
+  const utils = renderWithIdx(
+    <TerminalRegistryProvider registry={registry}><TerminalPanel projectId="p1" /></TerminalRegistryProvider>,
+    { client, state: { activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1', path: '/work/idx' }) } } },
+  );
+  return utils;
+}
+
+it('empty → new terminal opens one tab through the terminal registry (cwd = project root)', async () => {
+  const { user, client, store } = setup();
+  expect(screen.getByRole('status')).toHaveTextContent('No terminal yet');
+  await user.click(screen.getByRole('button', { name: 'New terminal' }));
+  const [tab] = store.getState().terminals.p1 ?? [];
+  expect(screen.getByRole('tab', { name: 'Shell 1' })).toHaveAttribute('aria-selected', 'true');
+  await waitFor(() => expect(client.calls.map((c) => c.method as string)).toContain('terminal.open'));
+  expect(client.calls.find((c) => (c.method as string) === 'terminal.open')?.params).toEqual({
+    projectId: 'p1', cwd: '/work/idx', cols: 80, rows: 24, terminalId: tab?.id,
+  });
+});
+
+it('hands a session to the CLI, keeps tabs mounted and closes them', async () => {
+  const { user, client, store } = setup();
+  await user.click(screen.getByRole('button', { name: 'New terminal' }));
+  await act(async () => {
+    store.setState((s) => ({ terminals: { p1: [...(s.terminals.p1 ?? []), { id: 'h1', launch: { type: 'claude-handoff', sessionId: 's1', remoteControl: false } }] } }));
+  });
+  expect(screen.getByRole('tab', { name: 'Session 2' })).toHaveAttribute('aria-selected', 'true');
+  expect(screen.getAllByTestId('terminal-view')).toHaveLength(2);
+  await waitFor(() => expect(client.calls.some((c) => (c.params as { launch?: unknown }).launch !== undefined)).toBe(true));
+  await user.click(screen.getByRole('button', { name: 'Close Session 2' }));
+  expect(store.getState().terminals.p1).toHaveLength(1);
+});

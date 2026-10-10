@@ -22,7 +22,8 @@ describe('toCss', () => {
   });
   it('exposes the unprefixed contract variables the terminal subsystem reads', () => {
     for (const name of ['code-background', 'code-foreground', 'terminal-selection', 'error', 'success',
-      'warning', 'info', 'font-mono', 'text-code', 'control-radius']) {
+      'warning', 'info', 'font-mono', 'text-code', 'control-radius', 'background', 'foreground', 'muted-foreground',
+      'border', 'accent', 'space-2', 'control-height', 'control-padding-x', 'icon-size', 'disabled-opacity', 'text-xs', 'text-sm']) {
       expect(css, name).toMatch(new RegExp(`\\n  --${name}: `));
     }
     expect(css).toContain('--text-code: 13px;');

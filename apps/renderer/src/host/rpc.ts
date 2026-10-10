@@ -68,7 +68,11 @@ export type Window = Omit<WireWindow, 'layout'> & { layout: RendererLayout };
 /** GAP (subsystem-d): host may add a one-line summary. */
 export type AttentionItem = Attention & { summary?: string };
 export type SendDelivery = 'queue' | 'redirect';
-/** Subsystem E's terminal launch spec (claude handoff for terminal-only commands). */
+/**
+ * Subsystem E's terminal launch spec (claude handoff for terminal-only commands). Terminal RPC
+ * itself is E's: it goes through `src/terminal` (E's transport), never through this map, so the
+ * renderer has exactly one place that can resize a PTY (E's source-level invariant test).
+ */
 export type TerminalLaunch = { type: 'claude-handoff'; sessionId: string; remoteControl: boolean };
 type Empty = Record<string, never>;
 
@@ -97,13 +101,6 @@ export interface RpcMap {
   'session.commands': { params: { projectId: string; sessionId?: string }; result: SlashCommand[] };
   'session.models': { params: { profileId: string }; result: ModelInfo[] };
   'session.diff': { params: { sessionId: string; messageId: string }; result: FileDiff[] };
-  'terminal.open': {
-    params: { projectId: string; cols: number; rows: number; sessionId?: string; launch?: TerminalLaunch };
-    result: { terminalId: string };
-  };
-  'terminal.write': { params: { terminalId: string; data: string }; result: void };
-  'terminal.resize': { params: { terminalId: string; cols: number; rows: number }; result: void };
-  'terminal.close': { params: { terminalId: string }; result: void };
   /** One directory level (`dir` relative to the project root, '' = root). */
   'files.tree': { params: { projectId: string; dir?: string }; result: FileNode[] };
   'files.read': { params: { projectId: string; path: string }; result: FileContent };

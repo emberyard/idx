@@ -1,6 +1,6 @@
 import { RENDERER } from '#config';
 import type {
-  FileContent, FileNode, HostClient, PanelLayout, PanelTab, RendererLayout, RpcMap, SessionEvent, Window, WireWindow,
+  EventMap, FileContent, FileNode, HostClient, PanelLayout, PanelTab, RendererLayout, RpcMap, SessionEvent, Window, WireWindow,
 } from './rpc';
 // MERGE: `import { createRpcClient, type WebSocketLike } from '@idx/protocol/rpc';`
 import { createRpcClient, type RawRpcClient, type WebSocketLike } from './wire';
@@ -55,9 +55,6 @@ const T: Partial<Record<keyof RpcMap, Translator>> = {
   },
   'session.setModel': { params: (p: { sessionId: string; model: string }) => ({ id: p.sessionId, model: p.model }), result: ok },
   'session.setMode': { params: (p: { sessionId: string; mode: string }) => ({ id: p.sessionId, mode: p.mode }), result: ok },
-  'terminal.write': { result: ok },
-  'terminal.resize': { result: ok },
-  'terminal.close': { result: ok },
   'files.tree': {
     params: (p: { projectId: string; dir?: string }) => ({ projectId: p.projectId, ...(p.dir ? { dir: p.dir } : {}) }),
     result: (r: FileNode[]) => r,
@@ -149,5 +146,13 @@ export function createHostClient(opts: { port: number; token: string | null }, d
       clearTimeout(timer);
       raw.close();
     },
+  };
+}
+
+/** E's terminal transport takes an untyped `{call, on}`; unknown methods pass through `call` untranslated. */
+export function untypedClient(client: HostClient): { call(method: string, params: unknown): Promise<unknown>; on(event: string, cb: (p: unknown) => void): () => void } {
+  return {
+    call: (method, params) => client.call(method as keyof RpcMap, params as never),
+    on: (event, cb) => client.on(event as keyof EventMap, cb as never),
   };
 }
