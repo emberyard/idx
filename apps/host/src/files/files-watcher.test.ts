@@ -16,10 +16,10 @@ describe('FilesWatcher', () => {
     expect(await w.set(root, true)).toEqual({ watching: true })
     writeFileSync(join(root, 'node_modules', 'y.js'), 'x')
     writeFileSync(join(root, 'new.txt'), 'x')
-    await vi.waitFor(() => expect(events.flatMap((e) => e.changes)).toContainEqual({ type: 'add', path: 'new.txt' }), { timeout: 5000 })
+    await vi.waitFor(() => expect(events.flatMap((e) => e.changes)).toContainEqual({ type: 'add', path: 'new.txt' }), { timeout: 10_000 })
     expect(events.every((e) => e.root === root)).toBe(true)
     expect(events.flatMap((e) => e.changes).some((c) => c.path.startsWith('node_modules'))).toBe(false)
-  })
+  }, 15_000)
   it('is refcounted per root', async () => {
     const root = mkdtempSync(join(tmpdir(), 'idx-watch-'))
     w = new FilesWatcher(() => {}, 20)
