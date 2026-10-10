@@ -5,7 +5,7 @@ import { cn } from '../lib/cn';
 import { formatAge } from '../lib/format';
 import { StatusGlyph } from '../ui';
 import { glyphFor } from './status';
-import { useProjectModel } from '../composer/modelPrefs';
+import { usePreferredModel } from '../composer/modelPrefs';
 import { rowDetail } from './rowDetail';
 import { useIdx } from '../store/context';
 
@@ -15,7 +15,7 @@ export function SessionRow({ session, active, slim = false, now, onSelect }: { s
   const models = useIdx((s) => s.models);
   const profileModel = useIdx((s) => s.profiles.find((p) => p.id === session.profileId)?.model ?? null);
   const finished = session.status === 'done';
-  const projectModel = useProjectModel(session.projectId);
+  const projectModel = usePreferredModel(session.projectId);
   const detail = useMemo(
     () => (slim ? [] : rowDetail(session, { models, projectModel, profileModel })),
     [slim, session, models, projectModel, profileModel],

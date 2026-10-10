@@ -5,7 +5,7 @@ import { modelLabel } from '../composer/models';
 export interface RowDetailContext {
   /** The host's cached model list (runtime, never hardcoded). */
   models: readonly ModelInfo[];
-  /** The model last picked in this project (renderer prefs), if any. */
+  /** The model a new session here would preselect (project pick, else last used anywhere), if any. */
   projectModel: string | null;
   /** The session profile's own model, if it sets one. */
   profileModel: string | null;
@@ -26,8 +26,8 @@ const DEFAULT_KIND: Session['kind'] = 'claude';
  */
 export function rowDetail(session: Session, ctx: RowDetailContext): RowPart[] {
   const out: RowPart[] = [];
-  // Strict precedence, as session.create resolves it: the project's pick, else the profile's model,
-  // else the CLI default. A session without a model runs the profile's model, else the CLI default.
+  // Strict precedence, as a new session resolves it: the preselected model (project pick, else last used
+  // anywhere), else the profile's model, else the CLI default. A session without a model runs the profile's model, else the CLI default.
   const expected = ctx.projectModel ?? ctx.profileModel ?? MODELS.defaultAlias;
   const effective = session.model ?? ctx.profileModel ?? MODELS.defaultAlias;
   const label = modelLabel(effective, ctx.models);

@@ -9,14 +9,15 @@ export function sortProfiles(list: readonly Profile[]): Profile[] {
 }
 
 /**
- * Profile for a new session in a project: the last one used there, else the Settings default,
- * else `personal`, else the first Claude profile, else the first profile. Only ids that still exist.
+ * Profile for a new session in a project: the last one used there, else the last one used anywhere, else the
+ * Settings default, else `personal`, else the first Claude profile, else the first profile. Only ids that still exist.
  */
 export function profileForProject(profiles: readonly Profile[], projectId: string | null): string | null {
   const ids = new Set(profiles.map((p) => p.id));
   const prefs = usePrefs.getState();
   const candidates = [
     projectId ? prefs.profileByProject[projectId] : undefined,
+    prefs.lastProfileId ?? undefined,
     prefs.defaultProfileId ?? undefined,
     DEFAULT_PROFILE_ID,
     profiles.find((p) => p.provider === 'claude')?.id,
@@ -25,8 +26,8 @@ export function profileForProject(profiles: readonly Profile[], projectId: strin
   return candidates.find((id): id is string => id !== undefined && ids.has(id)) ?? null;
 }
 
-export function rememberProfile(projectId: string, profileId: string): void {
+export function rememberProfile(projectId: string | null, profileId: string): void {
   const prefs = usePrefs.getState();
-  if (prefs.profileByProject[projectId] === profileId) return;
-  prefs.update({ profileByProject: { ...prefs.profileByProject, [projectId]: profileId } });
+  if ((!projectId || prefs.profileByProject[projectId] === profileId) && prefs.lastProfileId === profileId) return;
+  prefs.update({ ...(projectId ? { profileByProject: { ...prefs.profileByProject, [projectId]: profileId } } : {}), lastProfileId: profileId });
 }
