@@ -40,3 +40,8 @@ Plan: `2026-10-11-A-protocol-host.md`. Every place the build differs from the pl
 - **No `apps/host/src/sessions/driver.ts`, no host `DriverEvent`.** The host imports `SessionDriver`, `DriverRegistry`, `DriverFactory`, `DriverEvents`, `StartOptions`, `ResumeOptions`, `SendInput`, `PermissionAnswer`, … from `@idx/protocol/driver` (the committed plan-B contract).
 - **No `Emitter` util.** The contract uses `node:events` `EventEmitter<DriverEvents>`; `@idx/host/testing` exports only `FakeDriver`.
 - `FakeDriver(sessionId, { kind?, autoReply?, now? })` implements the contract (`DriverFactory = (sessionId) => SessionDriver`). Like the real driver it emits the **user message itself** from `send()` and returns `{ messageId }`, de-duplicates status events, and reports failures via `failure`. Test controls: `requestPermission()`, `crash()`, `setStatus()`, `failStart`, `failResume`, `calls`, `started`, `resumedFrom`.
+
+## Task 16: SessionStore
+- `setCheckpoint(messageId, checkpointId)` added; `upsertMessage` keeps an existing checkpoint; `copyMessages` does not copy checkpoints (they belong to the source provider session).
+- `insertPermission`/`getPermission` round-trip the contract detail via `permissions.meta`.
+- `resolvePermission(id, resolution: PermissionResolution)` (accepts `cancelled`).

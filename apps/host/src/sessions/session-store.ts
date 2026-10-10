@@ -1,0 +1,166 @@
+import type {
+  Message, Part, Permission, PermissionMode, PermissionResolution, Role, Session, SessionKind, SessionStatus,
+} from '@idx/protocol/schemas';
+import type { Db } from '../db/database.js';
+
+interface SessionRow {
+  id: string; project_id: string; profile_id: string; kind: SessionKind; title: string; status: SessionStatus;
+  provider_session_id: string | null; model: string | null; permission_mode: PermissionMode | null; last_error: string | null;
+  created_at: number; updated_at: number; last_event_at: number; pinned: number; archived: number;
+}
+interface MessageRow { id: string; session_id: string; role: Role; parts: string; ts: number; checkpoint_id: string | null }
+interface PermissionRow {
+  id: string; session_id: string; tool: string; input: string; suggestions: string | null;
+  resolved_as: PermissionResolution | null; ts: number; meta: string | null;
+}
+
+/** Optional driver-contract detail stored in `permissions.meta`. */
+const PERMISSION_META_KEYS = [
+  'toolUseId', 'title', 'description', 'displayName', 'blockedPath', 'decisionReason', 'allowAlways', 'defaultToNo', 'isQuestion',
+] as const satisfies ReadonlyArray<keyof Permission>;
+type PermissionMeta = Partial<Pick<Permission, (typeof PERMISSION_META_KEYS)[number]>>;
+
+function permissionMeta(p: Permission): PermissionMeta | null {
+  const meta: Record<string, unknown> = {};
+  for (const key of PERMISSION_META_KEYS) if (p[key] !== undefined) meta[key] = p[key];
+  return Object.keys(meta).length > 0 ? (meta as PermissionMeta) : null;
+}
+
+const COLUMNS = {
+  title: 'title', status: 'status', providerSessionId: 'provider_session_id', model: 'model',
+  permissionMode: 'permission_mode', lastError: 'last_error', updatedAt: 'updated_at', lastEventAt: 'last_event_at',
+  pinned: 'pinned', archived: 'archived', profileId: 'profile_id',
+} as const;
+
+export type SessionPatch = { [K in keyof typeof COLUMNS]?: Session[K] | undefined };
+
+const toSqlValue = (v: unknown): string | number | null =>
+  v === undefined || v === null ? null : typeof v === 'boolean' ? (v ? 1 : 0) : (v as string | number);
+
+function toSession(r: SessionRow): Session {
+  return {
+    id: r.id, projectId: r.project_id, profileId: r.profile_id, kind: r.kind, title: r.title, status: r.status,
+    ...(r.provider_session_id === null ? {} : { providerSessionId: r.provider_session_id }),
+    ...(r.model === null ? {} : { model: r.model }),
+    ...(r.permission_mode === null ? {} : { permissionMode: r.permission_mode }),
+    ...(r.last_error === null ? {} : { lastError: r.last_error }),
+    createdAt: r.created_at, updatedAt: r.updated_at, lastEventAt: r.last_event_at,
+    pinned: r.pinned === 1, archived: r.archived === 1,
+  };
+}
+
+const toMessage = (r: MessageRow): Message => ({
+  id: r.id, sessionId: r.session_id, role: r.role, parts: JSON.parse(r.parts) as Part[], ts: r.ts,
+  ...(r.checkpoint_id === null ? {} : { checkpointId: r.checkpoint_id }),
+});
+
+function toPermission(r: PermissionRow): Permission {
+  return {
+    id: r.id, sessionId: r.session_id, tool: r.tool, input: JSON.parse(r.input) as unknown,
+    ...(r.suggestions === null ? {} : { suggestions: JSON.parse(r.suggestions) as unknown[] }),
+    ...(r.resolved_as === null ? {} : { resolvedAs: r.resolved_as }),
+    ts: r.ts,
+    ...(r.meta === null ? {} : (JSON.parse(r.meta) as PermissionMeta)),
+  };
+}
+
+export class SessionStore {
+  constructor(private readonly db: Db) {}
+
+  insertSession(s: Session): void {
+    this.db.prepare(`INSERT INTO sessions (id, project_id, profile_id, kind, title, status, provider_session_id, model,
+      permission_mode, last_error, created_at, updated_at, last_event_at, pinned, archived)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+      s.id, s.projectId, s.profileId, s.kind, s.title, s.status, s.providerSessionId ?? null, s.model ?? null,
+      s.permissionMode ?? null, s.lastError ?? null, s.createdAt, s.updatedAt, s.lastEventAt, s.pinned ? 1 : 0, s.archived ? 1 : 0,
+    );
+  }
+
+  getSession(id: string): Session | undefined {
+    const row = this.db.prepare('SELECT * FROM sessions WHERE id = ?').get(id) as SessionRow | undefined;
+    return row ? toSession(row) : undefined;
+  }
+
+  listSessions(opts: { projectId?: string | undefined; includeArchived?: boolean | undefined }): Session[] {
+    const where: string[] = [];
+    const args: string[] = [];
+    if (opts.projectId !== undefined) { where.push('project_id = ?'); args.push(opts.projectId); }
+    if (!opts.includeArchived) where.push('archived = 0');
+    const clause = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
+    return (this.db.prepare(`SELECT * FROM sessions ${clause} ORDER BY last_event_at DESC, rowid DESC`).all(...args) as SessionRow[]).map(toSession);
+  }
+
+  updateSession(id: string, patch: SessionPatch): Session {
+    const entries = Object.entries(patch).filter(([k]) => k in COLUMNS) as Array<[keyof typeof COLUMNS, unknown]>;
+    if (entries.length > 0) {
+      const sets = entries.map(([k]) => `${COLUMNS[k]} = ?`).join(', ');
+      this.db.prepare(`UPDATE sessions SET ${sets} WHERE id = ?`).run(...entries.map(([, v]) => toSqlValue(v)), id);
+    }
+    const s = this.getSession(id);
+    if (!s) throw new Error(`Unknown session ${id}`);
+    return s;
+  }
+
+  recentResumable(kind: SessionKind, limit: number): Session[] {
+    return (this.db.prepare(`SELECT * FROM sessions WHERE kind = ? AND archived = 0 AND provider_session_id IS NOT NULL
+      ORDER BY last_event_at DESC, rowid DESC LIMIT ?`).all(kind, limit) as SessionRow[]).map(toSession);
+  }
+
+  upsertMessage(m: Message): Message {
+    this.db.prepare(`INSERT INTO messages (id, session_id, role, parts, ts, checkpoint_id) VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET role = excluded.role, parts = excluded.parts,
+        checkpoint_id = COALESCE(excluded.checkpoint_id, messages.checkpoint_id)
+      WHERE messages.session_id = excluded.session_id`)
+      .run(m.id, m.sessionId, m.role, JSON.stringify(m.parts), m.ts, m.checkpointId ?? null);
+    const row = this.db.prepare('SELECT * FROM messages WHERE id = ?').get(m.id) as MessageRow | undefined;
+    if (!row || row.session_id !== m.sessionId) throw new Error(`Message id collision: ${m.id}`);
+    return toMessage(row);
+  }
+
+  listMessages(sessionId: string, opts: { beforeTs?: number | undefined; limit: number }): Message[] {
+    const rows = this.db.prepare(`SELECT id, session_id, role, parts, ts, checkpoint_id FROM (
+        SELECT id, session_id, role, parts, ts, checkpoint_id, rowid AS seq FROM messages
+        WHERE session_id = ? AND ts < ? ORDER BY ts DESC, seq DESC LIMIT ?
+      ) ORDER BY ts ASC, seq ASC`).all(sessionId, opts.beforeTs ?? Number.MAX_SAFE_INTEGER, opts.limit) as MessageRow[];
+    return rows.map(toMessage);
+  }
+
+  /** Attaches a rewind checkpoint to a message; undefined when the message is unknown. */
+  setCheckpoint(messageId: string, checkpointId: string): Message | undefined {
+    this.db.prepare('UPDATE messages SET checkpoint_id = ? WHERE id = ?').run(checkpointId, messageId);
+    const row = this.db.prepare('SELECT * FROM messages WHERE id = ?').get(messageId) as MessageRow | undefined;
+    return row ? toMessage(row) : undefined;
+  }
+
+  /** Copies history into a fork with ids `${to}:${old}`. Checkpoints belong to the source and are not copied. */
+  copyMessages(fromSessionId: string, toSessionId: string): void {
+    this.db.prepare(`INSERT INTO messages (id, session_id, role, parts, ts)
+      SELECT ? || ':' || id, ?, role, parts, ts FROM messages WHERE session_id = ? ORDER BY ts, rowid`)
+      .run(toSessionId, toSessionId, fromSessionId);
+  }
+
+  insertPermission(p: Permission): void {
+    const meta = permissionMeta(p);
+    this.db.prepare('INSERT INTO permissions (id, session_id, tool, input, suggestions, resolved_as, ts, meta) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(
+        p.id, p.sessionId, p.tool, JSON.stringify(p.input ?? null), p.suggestions === undefined ? null : JSON.stringify(p.suggestions),
+        p.resolvedAs ?? null, p.ts, meta === null ? null : JSON.stringify(meta),
+      );
+  }
+
+  getPermission(id: string): Permission | undefined {
+    const row = this.db.prepare('SELECT * FROM permissions WHERE id = ?').get(id) as PermissionRow | undefined;
+    return row ? toPermission(row) : undefined;
+  }
+
+  resolvePermission(id: string, resolution: PermissionResolution): Permission {
+    this.db.prepare('UPDATE permissions SET resolved_as = ? WHERE id = ?').run(resolution, id);
+    const p = this.getPermission(id);
+    if (!p) throw new Error(`Unknown permission ${id}`);
+    return p;
+  }
+
+  pendingPermissions(sessionId: string): Permission[] {
+    return (this.db.prepare('SELECT * FROM permissions WHERE session_id = ? AND resolved_as IS NULL ORDER BY ts, rowid').all(sessionId) as PermissionRow[]).map(toPermission);
+  }
+}
