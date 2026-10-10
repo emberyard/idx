@@ -309,6 +309,9 @@ exports[`toCss > is stable 1`] = `
   --idx-radius-3xl: 22px;
   --idx-radius-code: 12px;
   --idx-size-spacing: 4px;
+  --idx-size-hairline: 1px;
+  --idx-size-focus-ring: 2px;
+  --idx-size-focus-offset: 1px;
   --idx-size-topbar: 52px;
   --idx-size-traffic-inset: 80px;
   --idx-size-sidebar: 256px;
@@ -454,6 +457,9 @@ exports[`toCss > is stable 1`] = `
   --radius-3xl: var(--idx-radius-3xl);
   --radius-code: var(--idx-radius-code);
   --spacing: var(--idx-size-spacing);
+  --spacing-hairline: var(--idx-size-hairline);
+  --spacing-focus-ring: var(--idx-size-focus-ring);
+  --spacing-focus-offset: var(--idx-size-focus-offset);
   --spacing-topbar: var(--idx-size-topbar);
   --spacing-traffic-inset: var(--idx-size-traffic-inset);
   --spacing-sidebar: var(--idx-size-sidebar);

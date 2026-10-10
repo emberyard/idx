@@ -119,6 +119,8 @@ export const radius = {
 
 export const size = {
   spacing: '4px',
+  /** Separator / outline width, focus ring width and its offset. */
+  hairline: '1px', 'focus-ring': '2px', 'focus-offset': '1px',
   topbar: '52px', 'traffic-inset': '80px',
   sidebar: '256px', 'sidebar-min': '208px', 'session-card': '78px', 'row-slim': '36px',
   control: '32px', 'control-sm': '28px', 'control-xs': '24px', input: '30px',

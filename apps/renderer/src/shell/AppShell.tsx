@@ -14,7 +14,7 @@ export function AppShell({ topBar, sidebar, main, panel }: { topBar: ReactNode; 
   const [overlayOpen, setOverlayOpen] = useState(false);
   return (
     <ShellContext.Provider value={{ wide, overlayOpen, setOverlayOpen }}>
-      {/* The sidebar runs the full window height (its top 52px is the traffic-light drag strip);
+      {/* The sidebar runs the full window height (its top bar-height strip is the traffic-light drag area);
           the top bar sits over the main column only. */}
       <div className="relative flex h-full bg-background text-foreground">
         {wide && sidebarOpen ? (
