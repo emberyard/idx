@@ -1,0 +1,93 @@
+import { z } from 'zod';
+
+export const JSONRPC = '2.0' as const;
+
+export const RpcErrorCode = {
+  ParseError: -32700,
+  InvalidRequest: -32600,
+  MethodNotFound: -32601,
+  InvalidParams: -32602,
+  InternalError: -32603,
+  NotFound: -32004,
+  Conflict: -32005,
+  Timeout: -32010,
+  Closed: -32011,
+} as const;
+
+export class RpcError extends Error {
+  readonly code: number;
+  readonly data: unknown;
+  constructor(code: number, message: string, data?: unknown) {
+    super(message);
+    this.name = 'RpcError';
+    this.code = code;
+    this.data = data;
+  }
+}
+
+const RequestFrame = z.object({ jsonrpc: z.literal(JSONRPC), id: z.number().int(), method: z.string().min(1), params: z.unknown() });
+const NotificationFrame = z.object({ jsonrpc: z.literal(JSONRPC), method: z.string().min(1), params: z.unknown() });
+const ErrorFrame = z.object({
+  jsonrpc: z.literal(JSONRPC),
+  id: z.number().int().nullable(),
+  error: z.object({ code: z.number().int(), message: z.string(), data: z.unknown().optional() }),
+});
+const ResultFrame = z.object({ jsonrpc: z.literal(JSONRPC), id: z.number().int(), result: z.unknown() });
+
+export type RequestFrame = z.infer<typeof RequestFrame>;
+export type NotificationFrame = z.infer<typeof NotificationFrame>;
+export type ErrorFrame = z.infer<typeof ErrorFrame>;
+export type ResultFrame = z.infer<typeof ResultFrame>;
+
+export type DecodedFrame =
+  | { kind: 'request'; frame: RequestFrame }
+  | { kind: 'notification'; frame: NotificationFrame }
+  | { kind: 'result'; frame: ResultFrame }
+  | { kind: 'error'; frame: ErrorFrame };
+
+export function decodeFrame(raw: string): DecodedFrame | null {
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (typeof value !== 'object' || value === null) return null;
+  if ('method' in value) {
+    if ('id' in value) {
+      const r = RequestFrame.safeParse(value);
+      return r.success ? { kind: 'request', frame: r.data } : null;
+    }
+    const n = NotificationFrame.safeParse(value);
+    return n.success ? { kind: 'notification', frame: n.data } : null;
+  }
+  if ('error' in value) {
+    const e = ErrorFrame.safeParse(value);
+    return e.success ? { kind: 'error', frame: e.data } : null;
+  }
+  if ('result' in value) {
+    const s = ResultFrame.safeParse(value);
+    return s.success ? { kind: 'result', frame: s.data } : null;
+  }
+  return null;
+}
+
+export const encodeRequest = (id: number, method: string, params: unknown): string =>
+  JSON.stringify({ jsonrpc: JSONRPC, id, method, params });
+
+export const encodeResult = (id: number, result: unknown): string => JSON.stringify({ jsonrpc: JSONRPC, id, result });
+
+export const encodeError = (id: number | null, err: RpcError): string =>
+  JSON.stringify({
+    jsonrpc: JSONRPC,
+    id,
+    error: { code: err.code, message: err.message, ...(err.data === undefined ? {} : { data: err.data }) },
+  });
+
+export const encodeNotification = (method: string, params: unknown): string =>
+  JSON.stringify({ jsonrpc: JSONRPC, method, params });
+
+export function toRpcError(err: unknown): RpcError {
+  if (err instanceof RpcError) return err;
+  return new RpcError(RpcErrorCode.InternalError, err instanceof Error ? err.message : String(err));
+}

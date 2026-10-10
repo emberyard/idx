@@ -1,0 +1,71 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { WebSocket } from 'ws';
+import { RpcError, RpcErrorCode } from '../src/rpc/wire.js';
+import { startRpcServer, type RpcServer } from '../src/rpc/server.js';
+
+const TOKEN = 'test-token-0123456789';
+let server: RpcServer | undefined;
+afterEach(async () => { await server?.close(); server = undefined; });
+
+async function rawClient(port: number, token = TOKEN) {
+  const ws = new WebSocket(`ws://127.0.0.1:${port}/?token=${token}`);
+  const queue: unknown[] = [];
+  const waiters: Array<(v: unknown) => void> = [];
+  ws.on('message', (d) => {
+    const v: unknown = JSON.parse(String(d));
+    const w = waiters.shift();
+    if (w) w(v); else queue.push(v);
+  });
+  await new Promise<void>((resolve, reject) => { ws.once('open', () => resolve()); ws.once('error', reject); });
+  const next = (): Promise<unknown> => (queue.length > 0 ? Promise.resolve(queue.shift()) : new Promise((r) => waiters.push(r)));
+  return { ws, next };
+}
+
+describe('rpc server', () => {
+  it('refuses connections without the token', async () => {
+    server = await startRpcServer({ host: '127.0.0.1', port: 0, token: TOKEN });
+    await expect(rawClient(server.port, 'wrong-token-000000000')).rejects.toThrow(/401/);
+  });
+
+  it('dispatches a registered handler with parsed params', async () => {
+    server = await startRpcServer({ host: '127.0.0.1', port: 0, token: TOKEN });
+    server.handle('host.ping', () => ({ pong: true as const, ts: 7 }));
+    const c = await rawClient(server.port);
+    c.ws.send(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'host.ping', params: {} }));
+    expect(await c.next()).toEqual({ jsonrpc: '2.0', id: 1, result: { pong: true, ts: 7 } });
+    c.ws.close();
+  });
+
+  it('returns MethodNotFound, InvalidParams, passthrough and InternalError codes', async () => {
+    const onError = vi.fn();
+    server = await startRpcServer({ host: '127.0.0.1', port: 0, token: TOKEN, onError });
+    server.handle('project.open', () => { throw new RpcError(RpcErrorCode.NotFound, 'Unknown project: x'); });
+    server.handle('project.archive', () => { throw new Error('disk on fire'); });
+    const c = await rawClient(server.port);
+    c.ws.send(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'terminal.open', params: { projectId: 'p', cols: 1, rows: 1 } }));
+    expect(await c.next()).toMatchObject({ id: 1, error: { code: RpcErrorCode.MethodNotFound } });
+    c.ws.send(JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'project.open', params: {} }));
+    expect(await c.next()).toMatchObject({ id: 2, error: { code: RpcErrorCode.InvalidParams } });
+    c.ws.send(JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'project.open', params: { id: 'x' } }));
+    expect(await c.next()).toMatchObject({ id: 3, error: { code: RpcErrorCode.NotFound, message: 'Unknown project: x' } });
+    c.ws.send(JSON.stringify({ jsonrpc: '2.0', id: 4, method: 'project.archive', params: { id: 'x' } }));
+    expect(await c.next()).toMatchObject({ id: 4, error: { code: RpcErrorCode.InternalError, message: 'disk on fire' } });
+    expect(onError).toHaveBeenCalledTimes(1);
+    c.ws.send('garbage');
+    expect(await c.next()).toMatchObject({ id: null, error: { code: RpcErrorCode.InvalidRequest } });
+    c.ws.close();
+  });
+
+  it('broadcasts validated events to every client', async () => {
+    server = await startRpcServer({ host: '127.0.0.1', port: 0, token: TOKEN });
+    const a = await rawClient(server.port);
+    const b = await rawClient(server.port);
+    expect(server.clientCount()).toBe(2);
+    server.broadcast('attention.changed', { items: [] });
+    const frame = { jsonrpc: '2.0', method: 'attention.changed', params: { items: [] } };
+    expect(await a.next()).toEqual(frame);
+    expect(await b.next()).toEqual(frame);
+    expect(() => server!.broadcast('project.changed', { project: {} } as never)).toThrow();
+    a.ws.close(); b.ws.close();
+  });
+});
