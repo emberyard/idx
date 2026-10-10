@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import type {
-  DriverEvents, DriverPermission, IdxPermissionMode, Part, PermissionAnswer, ResumeOptions, SendInput, SessionDriver,
+  CommandInfo, DriverEvents, DriverPermission, IdxPermissionMode, ModelOption, Part, PermissionAnswer, ResumeOptions, SendInput, SessionDriver,
   SessionStatus, StartOptions, StatusEvent,
 } from '@idx/protocol/driver';
 
@@ -27,6 +27,9 @@ export class FakeDriver implements SessionDriver {
   failStart: Error | null = null;
   failResume: Error | null = null;
   autoReply: boolean;
+  /** What `supportedModels()` reports (tests set synthetic ids; never real model names). */
+  models: ModelOption[] = [];
+  commands: CommandInfo[] = [];
   private readonly now: () => number;
   private readonly pending = new Set<string>();
   private current: StatusEvent = { status: 'idle' };
@@ -97,6 +100,8 @@ export class FakeDriver implements SessionDriver {
   async setModel(model: string | undefined): Promise<void> { this.record('setModel', model); }
   async setMode(mode: IdxPermissionMode): Promise<void> { this.record('setMode', mode); }
   async stop(): Promise<void> { this.record('stop'); }
+  async supportedModels(): Promise<ModelOption[]> { return this.models; }
+  async supportedCommands(): Promise<CommandInfo[]> { return this.commands; }
 
   // ---- test controls ----
 

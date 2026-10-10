@@ -92,6 +92,21 @@ export function claudeClientApp(hostVersion: string): string {
   return `${CLAUDE_CLIENT_APP_PREFIX}/${hostVersion}`;
 }
 
+/**
+ * Model catalogue (IDX-10). No model ids or versions live here: the list always comes from the CLI's
+ * `supportedModels()` and is cached by the host so the picker works before a session starts.
+ */
+export const MODELS = {
+  /** The CLI's alias for "its own default"; passing it means "don't pass --model". */
+  defaultAlias: 'default',
+  /** Host cache of the last list a Claude driver reported, under the data dir. */
+  cacheFile: 'model-cache.json',
+  /** Renderer localStorage key for the model last picked per project. */
+  prefsStorageKey: 'idx.modelByProject',
+  /** Shown when no list has ever been seen. */
+  unknownLabel: 'Model: default',
+} as const;
+
 /** Renderer behaviour constants (subsystem D). Visual values live in @idx/tokens. */
 export const RENDERER = {
   settleAfterMs: 24 * 60 * 60 * 1000,

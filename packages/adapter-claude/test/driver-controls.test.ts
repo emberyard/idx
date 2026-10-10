@@ -6,7 +6,7 @@ import type { Fixture } from './fake-transport.js';
 
 const controls = (): Fixture => ({
   name: 'controls', sdkVersion: '0.3.296',
-  models: [{ value: 'default', displayName: 'Default', description: 'Recommended', supportsAutoMode: true }, { value: 'fixture-alt', displayName: 'Alt', description: 'Alt' }],
+  models: [{ value: 'default', displayName: 'Default', description: 'Recommended', supportsAutoMode: true }, { value: 'fixture-alt', displayName: 'Alt', description: 'Alt', resolvedModel: 'fixture-alt-9-9' }],
   commands: [{ name: 'compact', description: 'Compact', argumentHint: '' }, { name: 'login', description: 'Log in', argumentHint: '' }, { name: 'statusline', description: 'Status line', argumentHint: '' }],
   steps: [{ kind: 'awaitInput' }, emit(init({ terminal_slash_commands: ['statusline'] })),
     emit(commandsChanged([{ name: 'review', description: 'Review', argumentHint: '<pr>' }])), { kind: 'awaitInput' }],
@@ -32,7 +32,7 @@ describe('ClaudeDriver controls', () => {
     await driver.start(startOpts);
     expect(await driver.supportedModels()).toEqual([
       { value: 'default', displayName: 'Default', description: 'Recommended', supportsAutoMode: true },
-      { value: 'fixture-alt', displayName: 'Alt', description: 'Alt', supportsAutoMode: false },
+      { value: 'fixture-alt', displayName: 'Alt', description: 'Alt', supportsAutoMode: false, resolvedModel: 'fixture-alt-9-9' },
     ]);
     await driver.stop();
   });

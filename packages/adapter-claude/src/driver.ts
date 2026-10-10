@@ -150,7 +150,10 @@ export class ClaudeDriver implements ClaudeSessionDriver {
 
   async supportedModels(): Promise<ModelOption[]> {
     if (this.#live) this.#models = await this.#live.q.supportedModels();
-    return this.#models.map((m) => ({ value: m.value, displayName: m.displayName, description: m.description, supportsAutoMode: m.supportsAutoMode === true }));
+    return this.#models.map((m) => ({
+      value: m.value, displayName: m.displayName, description: m.description, supportsAutoMode: m.supportsAutoMode === true,
+      ...(m.resolvedModel === undefined ? {} : { resolvedModel: m.resolvedModel }),
+    }));
   }
 
   async supportedCommands(): Promise<CommandInfo[]> {

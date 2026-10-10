@@ -1,31 +1,70 @@
+import { MODELS } from '#config';
 import { ChevronDown, Cpu, ShieldCheck, UserRound } from 'lucide-react';
-import type { PermissionMode } from '../host/rpc';
+import { useMemo, useState } from 'react';
+import type { ModelInfo, PermissionMode } from '../host/rpc';
 import { useAsync } from '../lib/useAsync';
-import { useActions, useClient, useIdx } from '../store/context';
+import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { selectActiveSessionId } from '../store/selectors';
 import { Button, DropdownMenu, type MenuEntry } from '../ui';
+import { groupModels, modelLabel } from './models';
 
 const chip = 'h-control-sm gap-1 px-2 text-muted-foreground';
 
+const modelItem = (m: ModelInfo, current: string, onSelect: (v: string) => void): MenuEntry => ({
+  kind: 'item', id: m.value, label: m.displayName, checked: m.value === current,
+  ...(m.description ? { description: m.description } : {}),
+  onSelect: () => onSelect(m.value),
+});
+
+/**
+ * Model picker: Default (Recommended), then the newest model of each family, then
+ * "More models ›" with everything else. All from the host's list (live session, else its cache);
+ * nothing about models is written in the renderer.
+ */
 export function ModelPicker() {
   const client = useClient();
   const actions = useActions();
-  const profileId = useIdx((s) => s.draft.profileId);
-  const current = useIdx((s) => { const id = selectActiveSessionId(s); return (id ? s.sessions[id]?.model : null) ?? s.draft.model ?? 'default'; });
+  const store = useIdxStore();
   const sessionId = useIdx(selectActiveSessionId);
-  // The host asks the live session's driver (`supportedModels()`); before a session runs the list is empty.
-  const models = useAsync(
-    () => (sessionId ? client.call('session.models', { sessionId, ...(profileId ? { profileId } : {}) }) : Promise.resolve([])),
-    [profileId, sessionId],
-  );
-  const entries: MenuEntry[] = (models.data ?? []).map((m) => ({
-    kind: 'item', id: m.value, label: m.displayName, checked: m.value === current,
-    ...(m.description ? { description: m.description } : {}),
-    onSelect: () => void actions.setModel(m.value),
-  }));
+  const current = useIdx((s) => { const id = selectActiveSessionId(s); return (id ? s.sessions[id]?.model : null) ?? s.draft.model ?? MODELS.defaultAlias; });
+  const models = useIdx((s) => s.models);
+  const [view, setView] = useState<'main' | 'more'>('main');
+  const load = useAsync(async () => {
+    const list = await client.call('session.models', sessionId ? { sessionId } : {});
+    if (list.length > 0) store.setState({ models: list });
+    return list;
+  }, [sessionId]);
+  const groups = useMemo(() => groupModels(models), [models]);
+  const pick = (value: string) => { setView('main'); void actions.setModel(value); };
+  const label = modelLabel(current, models);
+  const isDefault = current === MODELS.defaultAlias || current === groups.default?.value;
+  const defaultName = groups.default ? modelLabel(MODELS.defaultAlias, models) : null;
+
+  const main: MenuEntry[] = [
+    {
+      kind: 'item', id: MODELS.defaultAlias, label: 'Default', checked: isDefault,
+      description: defaultName ? `Recommended · ${defaultName}` : 'Recommended',
+      onSelect: () => pick(groups.default?.value ?? MODELS.defaultAlias),
+    },
+  ];
+  if (groups.latest.length > 0) main.push({ kind: 'separator', id: 'sep-latest' }, ...groups.latest.map((m) => modelItem(m, current, pick)));
+  if (Object.keys(groups.more).length > 0) {
+    main.push({ kind: 'separator', id: 'sep-more' }, { kind: 'item', id: 'more', label: 'More models ›', keepOpen: true, onSelect: () => setView('more') });
+  }
+  if (models.length === 0) {
+    main.push({ kind: 'label', id: 'none', label: load.status === 'error' ? "Models didn't load" : load.status === 'ready' ? 'Other models appear once a session starts' : 'Loading models…' });
+  }
+  const more: MenuEntry[] = [
+    { kind: 'item', id: 'back', label: '‹ Back', keepOpen: true, onSelect: () => setView('main') },
+    ...Object.entries(groups.more).flatMap(([family, list]): MenuEntry[] => [
+      { kind: 'label', id: `fam-${family}`, label: family },
+      ...list.map((m) => modelItem(m, current, pick)),
+    ]),
+  ];
   return (
-    <DropdownMenu label="Model" side="top" entries={entries.length ? entries : [{ kind: 'label', id: 'none', label: models.status === 'error' ? "Models didn't load" : models.status === 'ready' ? 'Models appear once the session starts' : 'Loading models…' }]}
-      trigger={(p) => <Button {...p} aria-label={`Model: ${current}`} variant="ghost" className={chip}><Cpu />{current}<ChevronDown /></Button>} />
+    <DropdownMenu label="Model" side="top" entries={view === 'more' ? more : main}
+      onOpenChange={(o) => { if (!o) setView('main'); }}
+      trigger={(p) => <Button {...p} aria-label={label === MODELS.unknownLabel ? label : `Model: ${label}`} variant="ghost" className={chip}><Cpu />{label}<ChevronDown /></Button>} />
   );
 }
 

@@ -4,9 +4,13 @@ import { cn } from '../lib/cn';
 import { formatAge } from '../lib/format';
 import { StatusGlyph } from '../ui';
 import { glyphFor } from './status';
+import { modelLabel } from '../composer/models';
+import { useIdx } from '../store/context';
 
 export function SessionRow({ session, active, slim = false, now, onSelect }: { session: Session; active: boolean; slim?: boolean; now: number; onSelect: () => void }) {
   const g = glyphFor(session.status);
+  const models = useIdx((s) => s.models);
+  const modelName = modelLabel(session.model, models);
   return (
     <button
       type="button"
@@ -21,7 +25,7 @@ export function SessionRow({ session, active, slim = false, now, onSelect }: { s
       {slim ? null : (
         <span className="flex items-center gap-1.5 text-xs text-sidebar-muted-foreground">
           <StatusGlyph kind={g.kind} label={g.label} />
-          <span className="truncate">{session.model ?? 'default model'}</span>
+          <span className="truncate">{modelName}</span>
           <span className="ml-auto flex items-center gap-1 tabular-nums">
             {session.pinned ? <Pin aria-label="Pinned" className="size-icon-status" /> : null}
             {formatAge(now - session.lastEventAt)}

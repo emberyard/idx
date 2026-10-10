@@ -76,7 +76,14 @@ export interface InitInfo {
   terminalSlashCommands: string[];
   capabilities: string[];
 }
-export interface ModelOption { value: string; displayName: string; description: string; supportsAutoMode: boolean }
+export interface ModelOption {
+  value: string;
+  displayName: string;
+  description: string;
+  supportsAutoMode: boolean;
+  /** Canonical id the alias resolves to, when the CLI reports it. */
+  resolvedModel?: string | undefined;
+}
 export interface CommandInfo { name: string; description: string; argumentHint: string; terminalOnly: boolean }
 export interface HandoffInfo { providerSessionId: string; command: string; args: string[]; cwd: string }
 export interface RewindOutcome {

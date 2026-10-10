@@ -58,4 +58,11 @@ describe('rpc contract', () => {
     expect(SessionEvent.parse(delta)).toEqual(delta);
     expect(SessionEvent.safeParse({ type: 'nope' }).success).toBe(false);
   });
+  it('session.models: catalogue rows carry the resolved id and the default marker (all optional)', () => {
+    const r = methods['session.models'].result;
+    expect(r.parse([{ value: 'default', displayName: 'Default', resolvedModel: 'fam-a-5-5', isDefault: true }, { value: 'fam-b', displayName: 'Fam B' }]))
+      .toEqual([{ value: 'default', displayName: 'Default', resolvedModel: 'fam-a-5-5', isDefault: true }, { value: 'fam-b', displayName: 'Fam B' }]);
+    expect(r.safeParse([{ value: '', displayName: 'x' }]).success).toBe(false);
+    expect(methods['session.models'].params.parse({})).toEqual({});
+  });
 });

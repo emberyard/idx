@@ -1,9 +1,10 @@
-import { DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, MESSAGE_PAGE_SIZE } from '@idx/protocol/config';
+import { join } from 'node:path';
+import { DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, MESSAGE_PAGE_SIZE, MODELS } from '@idx/protocol/config';
 import type {
   ClaudeSessionDriver, DriverEvents, DriverFactory, DriverMessage, DriverPermission, DriverRegistry, SendInput, SessionDriver, StartOptions,
 } from '@idx/protocol/driver';
 import type {
-  AttentionKind, Message, Permission, Project, PermissionDecision, PermissionMode, PermissionResolution, Session, SessionEvent, SessionKind,
+  AttentionKind, Message, ModelInfo, Permission, Project, PermissionDecision, PermissionMode, PermissionResolution, Session, SessionEvent, SessionKind,
   SessionStatus, UserInput,
 } from '@idx/protocol/schemas';
 import type { AttentionService } from '../attention/attention-service.js';
@@ -13,6 +14,7 @@ import type { ProfileService } from '../profiles/profile-service.js';
 import type { ProjectService } from '../projects/project-service.js';
 import { quickChatName, titleFromPrompt } from '../projects/sandbox.js';
 import { newId } from '../util/ids.js';
+import { ModelCache, toModelInfo } from './model-cache.js';
 import { SessionStore, type SessionPatch } from './session-store.js';
 
 export interface SessionServiceDeps extends HostDeps {
@@ -68,9 +70,11 @@ const isClaude = (d: SessionDriver): d is ClaudeSessionDriver =>
 export class SessionService {
   private readonly store: SessionStore;
   private readonly live = new Map<string, LiveDriver>();
+  private readonly modelCache: ModelCache;
 
   constructor(private readonly deps: SessionServiceDeps) {
     this.store = new SessionStore(deps.db);
+    this.modelCache = new ModelCache(join(deps.paths.root, MODELS.cacheFile), deps.now);
   }
 
   list(opts: { projectId?: string | undefined; includeArchived?: boolean | undefined } = {}): Session[] {
@@ -204,13 +208,30 @@ export class SessionService {
     return list.map((c) => ({ name: c.name, description: c.description, ...(c.argumentHint ? { argumentHint: c.argumentHint } : {}) }));
   }
 
-  /** Model picker (subsystem D): the live driver's `supportedModels()`; empty until the session runs. */
-  async models(id: string | undefined): Promise<{ value: string; displayName: string; description?: string }[]> {
-    if (!id) return [];
-    this.get(id);
-    const driver = this.usableDriver(id);
-    const list = driver && isClaude(driver) ? await driver.supportedModels() : [];
-    return list.map((m) => ({ value: m.value, displayName: m.displayName, ...(m.description ? { description: m.description } : {}) }));
+  /**
+   * Model picker + sidebar names: the live driver's `supportedModels()` when the session runs (and the
+   * cache is refreshed from it); otherwise the last list any Claude driver reported (IDX-10).
+   */
+  async models(id: string | undefined): Promise<ModelInfo[]> {
+    if (id) {
+      this.get(id);
+      const driver = this.usableDriver(id);
+      if (driver && isClaude(driver)) {
+        const live = (await driver.supportedModels()).map(toModelInfo);
+        this.modelCache.write(live);
+        if (live.length > 0) return live;
+      }
+    }
+    return this.modelCache.read();
+  }
+
+  /** Fire-and-forget after a successful launch: remember the CLI's list for the next cold start. */
+  private captureModels(driver: SessionDriver): void {
+    if (!isClaude(driver)) return;
+    driver.supportedModels().then(
+      (list) => this.modelCache.write(list.map(toModelInfo)),
+      (err: unknown) => this.deps.log('model list capture failed', err),
+    );
   }
 
   async setMode(id: string, mode: PermissionMode): Promise<Session> {
@@ -340,6 +361,7 @@ export class SessionService {
     try {
       if (from.kind === 'resume') await entry.driver.resume({ ...opts, providerSessionId: from.providerSessionId, fork: from.fork });
       else await entry.driver.start(opts);
+      this.captureModels(entry.driver);
     } catch (err) {
       if (!existing) {
         entry.detach();

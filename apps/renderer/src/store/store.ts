@@ -1,4 +1,4 @@
-import type { Message, Permission, Profile, Project, Session } from '../host/rpc';
+import type { Message, ModelInfo, Permission, Profile, Project, Session } from '../host/rpc';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { AttachmentRef, AttentionItem, ConnectionStatus, PanelTab, PermissionMode, TerminalLaunch } from '../host/rpc';
 import { errorMessage } from '../lib/useAsync';
@@ -37,6 +37,8 @@ export interface IdxState {
   permissions: Record<string, Permission[]>;
   attention: AttentionItem[];
   profiles: Profile[];
+  /** Last model list the host served (live session or its cache); names models in the picker and sidebar. */
+  models: ModelInfo[];
   queued: Record<string, QueuedPrompt[]>;
   terminals: Record<string, TerminalTab[]>;
   draft: Draft;
@@ -67,6 +69,7 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     permissions: {},
     attention: [],
     profiles: [],
+    models: [],
     queued: {},
     terminals: {},
     draft: { model: null, mode: 'ask', profileId: null },
