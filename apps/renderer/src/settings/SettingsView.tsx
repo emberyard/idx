@@ -1,6 +1,5 @@
-import { PERMISSION_MODES, PRODUCT_NAME, SANDBOX_CLEANUP_MAX_DAYS, permissionModeInfo } from '#config';
+import { PERMISSION_MODES, PRODUCT_NAME, SANDBOX_CLEANUP_MAX_DAYS, SHORTCUTS, SHORTCUT_SCOPE_LABELS, type ShortcutScope, permissionModeInfo } from '#config';
 import { BypassConfirm } from '../composer/BypassConfirm';
-import { SHORTCUTS } from '../keys/shortcuts';
 import { ChevronDown, Monitor, Moon, Sun, UserRound } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 import { preload, type UpdateStatus } from '../host/preload';
@@ -150,11 +149,26 @@ function Profiles() {
   );
 }
 
+/** Every key in the app, from the one table in config.ts (the menu and the key handlers read the same rows). */
 function Shortcuts() {
+  const scopes = Object.keys(SHORTCUT_SCOPE_LABELS) as ShortcutScope[];
   return (
-    <Card>
-      {SHORTCUTS.map((s) => <Row key={s.id} label={s.label}><Kbd keys={s.keys} /></Row>)}
-    </Card>
+    <div className="flex flex-col gap-6">
+      {scopes.map((scope) => (
+        <section key={scope} className="flex flex-col gap-2">
+          <h2 className="text-sm font-medium text-muted-foreground">{SHORTCUT_SCOPE_LABELS[scope]}</h2>
+          <Card>
+            {SHORTCUTS.filter((s) => s.scope === scope).map((s) => (
+              <Row key={s.id} label={s.label}>
+                <div role="group" aria-label={s.label} className="flex shrink-0 items-center gap-1">
+                  {s.keys.map((k) => <Kbd key={k} keys={k} />)}
+                </div>
+              </Row>
+            ))}
+          </Card>
+        </section>
+      ))}
+    </div>
   );
 }
 

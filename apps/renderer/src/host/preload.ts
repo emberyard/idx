@@ -39,6 +39,8 @@ export interface IdxPreload {
   hostToken: string | null;
   appVersion: string;
   moveProject(projectId: string, target: MoveTarget): Promise<void>;
+  /** Opens an empty new window (File › New Window ⌘⇧N). */
+  newWindow(): Promise<void>;
   openExternal(url: string): Promise<void>;
   revealInFinder(absPath: string): Promise<void>;
   openInEditor(absPath: string, editor: 'cursor'): Promise<void>;
@@ -122,6 +124,7 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
     async moveProject(projectId, target) {
       await b.window.moveProject(projectId, target.kind === 'new-window' ? 'new' : target.windowId);
     },
+    async newWindow() { await b.window.openNew(); },
     async openExternal(url) { await b.shell.openExternal(url); },
     revealInFinder: (abs) => b.shell.revealInFinder(abs),
     async openInEditor(abs, editor) { await b.shell.openInEditor(abs, editor); },

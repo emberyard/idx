@@ -50,7 +50,7 @@ function useHydration() {
   return () => setNonce((n) => n + 1);
 }
 
-/** Desktop → renderer signals that are not keyboard shortcuts (notification clicks, File menu). */
+/** Desktop → renderer signals that are not keyboard shortcuts (notification clicks, window moves). */
 function useDesktopSignals() {
   const actions = useActions();
   const client = useClient();
@@ -60,13 +60,12 @@ function useDesktopSignals() {
       void actions.openProject(projectId);
       actions.selectSession(projectId, sessionId);
     });
-    const offMenu = preload().onMenuCommand((c) => { if (c === 'open-project') void actions.addFolder(); });
     // Main moved a project in/out of this window (drag, "Move to window") or restored it.
     const offWindow = preload().onWindowState((w) => {
       store.setState({ windowProjectIds: w.projectIds, activeProjectId: w.activeProjectId ?? w.projectIds[0] ?? null });
       for (const id of w.projectIds) if (!store.getState().sessionsLoad[id]) void loadSessions(client, store, id);
     });
-    return () => { offFocus(); offMenu(); offWindow(); };
+    return () => { offFocus(); offWindow(); };
   }, [actions, client, store]);
 }
 

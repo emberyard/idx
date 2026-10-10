@@ -1,38 +1,25 @@
 import { useEffect, useRef } from 'react';
+import { SHORTCUTS, type ShortcutId } from '#config';
 import { type MenuCommand, preload } from '../host/preload';
 
-export type ShortcutId =
-  | 'palette' | 'attention.next' | 'chat.new' | 'session.new' | 'session.close' | 'settings.open'
-  | 'project.switch' | 'composer.pasteScreenshot' | 'panel.toggle' | 'sidebar.toggle';
-export interface ShortcutDef { id: ShortcutId; keys: string; label: string }
+export { SHORTCUTS };
+export type { ShortcutId };
 
-export const SHORTCUTS: readonly ShortcutDef[] = [
-  { id: 'palette', keys: 'mod+k', label: 'Command palette' },
-  { id: 'attention.next', keys: 'mod+shift+u', label: 'Next session waiting on you' },
-  { id: 'chat.new', keys: 'mod+n', label: 'New chat' },
-  { id: 'session.new', keys: 'mod+t', label: 'New session' },
-  { id: 'session.close', keys: 'mod+w', label: 'Close session view' },
-  { id: 'settings.open', keys: 'mod+,', label: 'Settings' },
-  { id: 'project.switch', keys: 'mod+1…9', label: 'Switch to project 1–9' },
-  { id: 'composer.pasteScreenshot', keys: 'mod+shift+v', label: 'Attach latest screenshot' },
-  { id: 'panel.toggle', keys: 'mod+j', label: 'Toggle right panel' },
-  { id: 'sidebar.toggle', keys: 'mod+b', label: 'Toggle sidebar' },
-];
-
-/** Native menu commands (the desktop menu may own the accelerator) mapped onto the same handlers. */
+/** Native menu commands (the desktop menu owns the accelerator) mapped onto the same handlers, from the shared table. */
 export function shortcutForMenuCommand(c: MenuCommand): { id: ShortcutId; index?: number } | null {
   const slot = /^select-project-([1-9])$/.exec(c);
   if (slot) return { id: 'project.switch', index: Number(slot[1]) - 1 };
-  const map: Partial<Record<MenuCommand, ShortcutId>> = {
-    'command-palette': 'palette', 'next-needs-you': 'attention.next', 'new-chat': 'chat.new', 'new-session': 'session.new',
-    'close-tab': 'session.close', settings: 'settings.open', 'paste-last-screenshot': 'composer.pasteScreenshot',
-    'toggle-sidebar': 'sidebar.toggle',
-  };
-  const id = map[c];
-  return id ? { id } : null;
+  const hit = SHORTCUTS.find((s) => 'command' in s && s.command === c);
+  return hit ? { id: hit.id } : null;
 }
 
-type KeyLike = Pick<KeyboardEvent, 'key' | 'metaKey' | 'shiftKey' | 'altKey' | 'ctrlKey'>;
+/** Keys the window-level handler dispatches: app-scope chords. Bare keys (Esc, 1/2/3, ↵) belong to their surface. */
+const isChord = (keys: string): boolean => /(^|\+)(mod|ctrl)\+/.test(keys);
+
+type KeyLike = Pick<KeyboardEvent, 'key' | 'metaKey' | 'shiftKey' | 'altKey' | 'ctrlKey'> & { code?: string };
+
+/** Keys whose `key` changes under Shift (⌘⇧[ reports `{` on US layouts); matched by physical `code` too. */
+const CODE_FOR: Record<string, string> = { '[': 'BracketLeft', ']': 'BracketRight' };
 
 export function matchShortcut(e: KeyLike, keys: string): boolean {
   const parts = keys.split('+');
@@ -41,7 +28,7 @@ export function matchShortcut(e: KeyLike, keys: string): boolean {
   return (
     e.metaKey === mods.has('mod') && e.shiftKey === mods.has('shift') &&
     e.altKey === mods.has('alt') && e.ctrlKey === mods.has('ctrl') &&
-    e.key.toLowerCase() === key.toLowerCase()
+    (e.key.toLowerCase() === key.toLowerCase() || (CODE_FOR[key] !== undefined && e.code === CODE_FOR[key]))
   );
 }
 
@@ -50,10 +37,27 @@ export function matchProjectDigit(e: KeyLike): number | null {
   return /^[1-9]$/.test(e.key) ? Number(e.key) - 1 : null;
 }
 
-export function useShortcuts(handlers: Partial<Record<ShortcutId, (index?: number) => void>>): void {
+type Handlers = Partial<Record<ShortcutId, (index?: number) => void>>;
+/** Mounted `useShortcuts` handler sets, newest last, so ⌘K can run a key's handler without a key press. */
+const mounted: { current: Handlers }[] = [];
+
+/**
+ * Runs the handler bound to `id` by the most recently mounted `useShortcuts` (e.g. the composer's
+ * ⌘⇧V, whose attachments live in the composer). Returns false when nothing handles it.
+ */
+export function runShortcut(id: ShortcutId, index?: number): boolean {
+  for (let i = mounted.length - 1; i >= 0; i--) {
+    const fn = mounted[i]?.current[id];
+    if (fn) { fn(index); return true; }
+  }
+  return false;
+}
+
+export function useShortcuts(handlers: Handlers): void {
   const ref = useRef(handlers);
   ref.current = handlers;
   useEffect(() => {
+    mounted.push(ref);
     const onKey = (e: KeyboardEvent) => {
       const h = ref.current;
       const digit = matchProjectDigit(e);
@@ -64,7 +68,8 @@ export function useShortcuts(handlers: Partial<Record<ShortcutId, (index?: numbe
       }
       for (const s of SHORTCUTS) {
         const fn = h[s.id];
-        if (fn && s.id !== 'project.switch' && matchShortcut(e, s.keys)) {
+        if (!fn || s.scope !== 'app' || s.id === 'project.switch') continue;
+        if (s.keys.some((k) => isChord(k) && matchShortcut(e, k))) {
           e.preventDefault();
           fn();
           return;
@@ -79,6 +84,8 @@ export function useShortcuts(handlers: Partial<Record<ShortcutId, (index?: numbe
     return () => {
       window.removeEventListener('keydown', onKey, true);
       offMenu();
+      const at = mounted.indexOf(ref);
+      if (at >= 0) mounted.splice(at, 1);
     };
   }, []);
 }
