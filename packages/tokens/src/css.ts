@@ -1,5 +1,5 @@
 import {
-  breakpoints, colors, TERMINAL_SELECTION, terminalFont, COLOR_ROLES, ease, effect, font, motion, radius, shadow, size, text, themed,
+  ansi, ANSI_NAMES, ansiVar, breakpoints, colors, TERMINAL_SELECTION, terminalFont, COLOR_ROLES, ease, effect, font, motion, radius, shadow, size, text, themed,
   type ThemeName,
 } from './tokens.ts';
 
@@ -8,6 +8,7 @@ const decl = (name: string, value: string) => `  --${name}: ${value};`;
 function themeVars(t: ThemeName): string[] {
   return [
     ...COLOR_ROLES.map((r) => decl(`idx-${r}`, colors[t][r])),
+    ...ANSI_NAMES.map((a) => decl(ansiVar(a).slice(2), ansi[a])),
     ...Object.entries(shadow[t]).map(([k, v]) => decl(`idx-shadow-${k}`, v)),
     ...Object.entries(themed[t]).map(([k, v]) => decl(`idx-${k}`, v)),
     ...contractAliases(),

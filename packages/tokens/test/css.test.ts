@@ -10,7 +10,7 @@ describe('toCss', () => {
   });
   it('puts the dark accent in the dark block', () => {
     const dark = css.slice(css.indexOf('[data-theme="dark"] {'));
-    expect(dark).toContain('--idx-primary: oklch(0.571 0.21 277);');
+    expect(dark).toContain('--idx-primary: oklch(0.57 0.16 277);');
   });
   it('resets the Tailwind palette and maps semantic roles', () => {
     expect(css).toContain('--color-*: initial;');
