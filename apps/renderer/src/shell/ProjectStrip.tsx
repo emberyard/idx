@@ -1,10 +1,11 @@
-import { AppWindow, ExternalLink, Folder, MessageSquare, Plus } from 'lucide-react';
-import { type DragEvent, Fragment, useMemo, useRef, useState } from 'react';
+import { AppWindow, ExternalLink, Folder, MessageSquare, Pencil, Plus } from 'lucide-react';
+import { type DragEvent, Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { preload } from '../host/preload';
 import { cn } from '../lib/cn';
 import { useActions, useClient, useIdx } from '../store/context';
 import { isProjectBusy, stripProjectIds } from '../store/selectors';
 import { DropdownMenu, IconButton, type MenuEntry, StatusGlyph } from '../ui';
+import { InlineEdit } from '../ui/InlineEdit';
 import { indexFromPointer, PROJECT_MIME } from './drag';
 
 export function ProjectStrip() {
@@ -21,6 +22,14 @@ export function ProjectStrip() {
   const menuAnchor = useRef<HTMLElement | null>(null);
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [windows, setWindows] = useState<{ id: string; label: string }[]>([]);
+  const [renaming, setRenaming] = useState<string | null>(null);
+  // After an inline rename the tab takes focus back (keyboard users stay on the strip).
+  const refocus = useRef<string | null>(null);
+  useEffect(() => {
+    if (renaming || !refocus.current) return;
+    tabs.current[refocus.current]?.focus();
+    refocus.current = null;
+  }, [renaming]);
   const busyList = busy.split(',');
 
   // Cross-window drag is owned by main (it tracks the OS cursor): start → drop(index) on any
@@ -43,6 +52,8 @@ export function ProjectStrip() {
   };
   const entries: MenuEntry[] = menuFor
     ? [
+        { kind: 'item', id: 'rename', label: 'Rename…', icon: Pencil, onSelect: () => setRenaming(menuFor) },
+        { kind: 'separator', id: 'sep-move' },
         { kind: 'item', id: 'new', label: 'Move to new window', icon: ExternalLink,
           onSelect: () => void preload().moveProject(menuFor, { kind: 'new-window', screenX: window.screenX + 40, screenY: window.screenY + 40 }) },
         ...windows.map((w): MenuEntry => ({ kind: 'item', id: w.id, label: `Move to ${w.label}`, icon: AppWindow,
@@ -75,6 +86,18 @@ export function ProjectStrip() {
             {sandbox && i === repos.length && repos.length > 0 ? (
               <div role="separator" aria-orientation="vertical" aria-label="Chats" className="mx-1 h-icon w-hairline shrink-0 bg-border" />
             ) : null}
+            {renaming === id ? (
+              <InlineEdit
+                value={p.name}
+                label="Rename project"
+                className="w-menu-min"
+                onDone={(name) => {
+                  refocus.current = id;
+                  setRenaming(null);
+                  if (name) void actions.renameProject(id, name);
+                }}
+              />
+            ) : (
             <button
               ref={(el) => { tabs.current[id] = el; }}
               type="button"
@@ -99,6 +122,7 @@ export function ProjectStrip() {
               {b === 'needs_you' ? <StatusGlyph kind="approval" label="Needs you" /> : null}
               {b === 'working' ? <StatusGlyph kind="working" label="Working" /> : null}
             </button>
+            )}
             </Fragment>
           );
         })}

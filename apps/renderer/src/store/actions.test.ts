@@ -120,3 +120,17 @@ describe('actions', () => {
     expect(store.getState().terminals.p1).toHaveLength(1);
   });
 });
+
+describe('project + session quick actions', () => {
+  it('renameProject updates the strip at once and keeps the host result; a failure restores the old name', async () => {
+    const { host, store, actions } = setup(null);
+    store.setState({ projects: { p1: makeProject({ id: 'p1', name: 'old' }) } });
+    host.handlers['project.rename'] = (p) => makeProject({ id: p.projectId, name: p.name });
+    await actions.renameProject('p1', 'new');
+    expect(host.calls).toEqual([{ method: 'project.rename', params: { projectId: 'p1', name: 'new' } }]);
+    expect(store.getState().projects.p1?.name).toBe('new');
+    host.handlers['project.rename'] = () => Promise.reject(new Error('nope'));
+    await actions.renameProject('p1', 'newer');
+    expect(store.getState().projects.p1?.name).toBe('new');
+  });
+});

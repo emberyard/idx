@@ -86,3 +86,27 @@ it('a drop maps the visual slot back to the window list index', () => {
   dropAt(999); // after the last tab
   expect(pm().drag.drop).toHaveBeenLastCalledWith(5);
 });
+
+const menuFor = async (name: RegExp) => {
+  fireEvent.contextMenu(screen.getByRole('tab', { name }));
+  return screen.findByRole('menu', { name: 'Project tab' });
+};
+it('right-click → Rename… edits the name in place; Enter saves through project.rename', async () => {
+  const { user, client, store } = renderWithIdx(<ProjectStrip />, { state });
+  await menuFor(/sandbox-7/);
+  await user.click(screen.getByRole('menuitem', { name: 'Rename…' }));
+  const box = screen.getByRole('textbox', { name: 'Rename project' });
+  expect(box).toHaveValue('sandbox-7');
+  await user.keyboard('Landing page{Enter}');
+  expect(client.calls).toContainEqual({ method: 'project.rename', params: { projectId: 'p2', name: 'Landing page' } });
+  expect(store.getState().projects.p2?.name).toBe('Landing page');
+  expect(screen.getByRole('tab', { name: /Landing page/ })).toHaveFocus();
+});
+it('Esc while renaming keeps the old name and sends nothing', async () => {
+  const { user, client } = renderWithIdx(<ProjectStrip />, { state });
+  await menuFor(/idx/);
+  await user.keyboard('{Enter}'); // first item is Rename…
+  await user.keyboard('zzz{Escape}');
+  expect(screen.getByRole('tab', { name: /idx/ })).toBeInTheDocument();
+  expect(client.calls.some((c) => c.method === 'project.rename')).toBe(false);
+});

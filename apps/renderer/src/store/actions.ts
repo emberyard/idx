@@ -1,4 +1,4 @@
-import type { Session } from '../host/rpc';
+import type { Project, Session } from '../host/rpc';
 import type { AttachmentRef, HostClient, PanelTab, PermissionDecision, PermissionMode } from '../host/rpc';
 import { preload } from '../host/preload';
 import { uid } from '../lib/uid';
@@ -20,6 +20,8 @@ export interface Actions {
   newChat(): Promise<Session | null>;
   /** Moves a sandbox into a folder the user picks and makes it a regular project. */
   promoteProject(projectId: string): Promise<void>;
+  /** Display name only (the folder is not moved); shown at once, restored if the host refuses. */
+  renameProject(projectId: string, name: string): Promise<void>;
   closeSession(): void;
   send(input: { text: string; attachments: AttachmentRef[]; mode: SendMode }): Promise<void>;
   interrupt(): Promise<void>;
@@ -174,6 +176,19 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       if (p) {
         set((s) => ({ projects: { ...s.projects, [p.id]: p } }));
         toast({ title: `Moved to ${p.path}` });
+      }
+    },
+    async renameProject(projectId, name) {
+      const before = get().projects[projectId];
+      if (!before) return;
+      const put = (p: Project) => set((s) => ({ projects: { ...s.projects, [p.id]: p } }));
+      put({ ...before, name });
+      try {
+        const p = await client.call('project.rename', { projectId, name });
+        if (p) put(p);
+      } catch (e) {
+        put(before);
+        fail("Couldn't rename the project")(e);
       }
     },
     closeSession: () => {
