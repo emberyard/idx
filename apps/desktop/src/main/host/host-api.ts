@@ -1,0 +1,178 @@
+import type { SavedWindow } from '../windows/types';
+import type { HostEndpoint } from './supervisor';
+
+export type AttentionKind = 'permission' | 'question' | 'done' | 'error';
+export interface AttentionItem { sessionId: string; projectId: string; kind: AttentionKind; since: string | number }
+export interface ProjectSummary { id: string; name: string; archived: boolean }
+
+/** The slice of the protocol RPC client the desktop uses. Adapted from @idx/protocol/rpc in protocol-client.ts. */
+export interface RpcLike {
+  call(method: string, params: unknown): Promise<unknown>;
+  on(event: string, cb: (payload: unknown) => void): () => void;
+  onClose(cb: () => void): void;
+  close(): void;
+}
+export type ClientFactory = (endpoint: HostEndpoint) => RpcLike;
+
+export const HOST_EVENTS = ['attention.changed', 'project.changed'] as const;
+export type HostEvent = (typeof HOST_EVENTS)[number];
+
+export interface HostApi {
+  connect(endpoint: HostEndpoint): void;
+  close(): void;
+  windowList(): Promise<SavedWindow[]>;
+  windowRegister(w: SavedWindow): Promise<void>;
+  windowSaveLayout(w: SavedWindow): Promise<void>;
+  windowUnregister(id: string): Promise<void>;
+  attentionList(): Promise<AttentionItem[]>;
+  projectList(): Promise<ProjectSummary[]>;
+  onEvent(event: HostEvent, cb: () => void): () => void;
+}
+
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const isStringArray = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
+const isRect = (v: unknown): v is SavedWindow['bounds'] =>
+  isObj(v) && ['x', 'y', 'width', 'height'].every((k) => Number.isFinite(v[k]));
+const KINDS: ReadonlySet<string> = new Set(['permission', 'question', 'done', 'error']);
+
+function listFrom(raw: unknown, key: string): unknown[] {
+  if (Array.isArray(raw)) return raw;
+  if (isObj(raw) && Array.isArray(raw[key])) return raw[key] as unknown[];
+  return [];
+}
+
+export function toSavedWindow(raw: unknown): SavedWindow | null {
+  if (!isObj(raw)) return null;
+  const { id, bounds, projectIds, activeProjectId, layout } = raw;
+  if (typeof id !== 'string' || !isRect(bounds) || !isStringArray(projectIds)) return null;
+  return {
+    id,
+    bounds: { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height },
+    projectIds: [...projectIds],
+    activeProjectId: typeof activeProjectId === 'string' ? activeProjectId : null,
+    layout: layout ?? null,
+  };
+}
+
+/** Wire shape of protocol `Window` (layout must be an object). */
+function toWire(w: SavedWindow): Record<string, unknown> {
+  return {
+    id: w.id,
+    bounds: { ...w.bounds },
+    projectIds: [...w.projectIds],
+    activeProjectId: w.activeProjectId,
+    layout: isObj(w.layout) ? w.layout : {},
+  };
+}
+
+function toAttention(raw: unknown): AttentionItem | null {
+  if (!isObj(raw)) return null;
+  const { sessionId, projectId, kind, since } = raw;
+  if (typeof sessionId !== 'string' || typeof projectId !== 'string' || typeof kind !== 'string' || !KINDS.has(kind)) return null;
+  if (typeof since !== 'string' && typeof since !== 'number') return null;
+  return { sessionId, projectId, kind: kind as AttentionKind, since };
+}
+
+function toProject(raw: unknown): ProjectSummary | null {
+  if (!isObj(raw)) return null;
+  const { id, name, archived } = raw;
+  if (typeof id !== 'string' || typeof name !== 'string') return null;
+  return { id, name, archived: archived === true };
+}
+
+const notNull = <T>(v: T | null): v is T => v !== null;
+
+export class HostConnection implements HostApi {
+  private client: RpcLike | null = null;
+  private endpoint: HostEndpoint | null = null;
+  private unsubs: Array<() => void> = [];
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly listeners = new Map<HostEvent, Set<() => void>>();
+
+  constructor(private readonly factory: ClientFactory, private readonly reconnectDelayMs: number) {}
+
+  connect(endpoint: HostEndpoint): void {
+    this.close();
+    this.endpoint = { ...endpoint };
+    const client = this.factory(endpoint);
+    this.client = client;
+    this.unsubs = HOST_EVENTS.map((ev) => client.on(ev, () => this.fire(ev)));
+    client.onClose(() => this.onClientClosed(client));
+    for (const ev of HOST_EVENTS) this.fire(ev); // consumers resync after (re)connect
+  }
+
+  close(): void {
+    if (this.reconnectTimer) { clearTimeout(this.reconnectTimer); this.reconnectTimer = null; }
+    for (const u of this.unsubs) u();
+    this.unsubs = [];
+    const client = this.client;
+    this.client = null; // cleared first so onClientClosed ignores our own close
+    this.endpoint = null;
+    client?.close();
+  }
+
+  onEvent(event: HostEvent, cb: () => void): () => void {
+    const set = this.listeners.get(event) ?? new Set<() => void>();
+    set.add(cb);
+    this.listeners.set(event, set);
+    return () => { set.delete(cb); };
+  }
+
+  async windowList(): Promise<SavedWindow[]> {
+    return listFrom(await this.call('window.list', {}), 'windows').map(toSavedWindow).filter(notNull);
+  }
+  async windowRegister(w: SavedWindow): Promise<void> {
+    await this.call('window.register', toWire(w));
+  }
+  async windowSaveLayout(w: SavedWindow): Promise<void> {
+    await this.call('window.saveLayout', toWire(w));
+  }
+  async windowUnregister(id: string): Promise<void> {
+    await this.call('window.unregister', { id });
+  }
+  async attentionList(): Promise<AttentionItem[]> {
+    return listFrom(await this.call('attention.list', {}), 'items').map(toAttention).filter(notNull);
+  }
+  async projectList(): Promise<ProjectSummary[]> {
+    return listFrom(await this.call('project.list', {}), 'projects').map(toProject).filter(notNull);
+  }
+
+  private onClientClosed(client: RpcLike): void {
+    if (this.client !== client || this.endpoint === null) return; // replaced or closed on purpose
+    const endpoint = this.endpoint;
+    for (const u of this.unsubs) u();
+    this.unsubs = [];
+    this.client = null;
+    // The supervisor handles a dead host (new endpoint → connect()); this covers a dropped socket.
+    this.reconnectTimer = setTimeout(() => { this.reconnectTimer = null; this.connect(endpoint); }, this.reconnectDelayMs);
+  }
+
+  private async call(method: string, params: unknown): Promise<unknown> {
+    if (!this.client) throw new Error(`host not connected (${method})`);
+    return this.client.call(method, params);
+  }
+
+  private fire(event: HostEvent): void {
+    for (const cb of this.listeners.get(event) ?? []) {
+      try { cb(); } catch { /* a listener must not break the others */ }
+    }
+  }
+}
+
+export async function pingHost(endpoint: HostEndpoint, timeoutMs: number, factory: ClientFactory): Promise<boolean> {
+  let client: RpcLike | null = null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    client = factory(endpoint);
+    await Promise.race([
+      client.call('host.ping', {}),
+      new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('ping timeout')), timeoutMs); }),
+    ]);
+    return true;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+    client?.close();
+  }
+}

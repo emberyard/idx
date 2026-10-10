@@ -3,12 +3,29 @@
   "compilerOptions": {
     "module": "ESNext",
     "moduleResolution": "Bundler",
-    "lib": ["ES2023", "DOM"],
-    "types": ["node"],
-    "customConditions": ["@idx/source"],
+    "lib": [
+      "ES2023",
+      "DOM"
+    ],
+    "types": [
+      "node"
+    ],
+    "customConditions": [
+      "@idx/source"
+    ],
     "noEmit": true,
     "declaration": false,
-    "sourceMap": false
+    "sourceMap": false,
+    "paths": {
+      "@idx/protocol/rpc": [
+        "../../packages/protocol/src/rpc/index.ts",
+        "./src/main/host/rpc-fallback.ts"
+      ]
+    }
   },
-  "include": ["src", "electron.vite.config.ts", "vitest.config.ts"]
+  "include": [
+    "src",
+    "electron.vite.config.ts",
+    "vitest.config.ts"
+  ]
 }

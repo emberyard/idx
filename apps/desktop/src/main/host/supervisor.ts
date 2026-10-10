@@ -10,7 +10,7 @@ export interface HostEndpoint {
 }
 
 export interface ChildLike {
-  readonly pid: number | undefined;
+  readonly pid?: number | undefined;
   kill(signal?: NodeJS.Signals): boolean;
   once(event: 'exit', cb: (code: number | null, signal: NodeJS.Signals | null) => void): unknown;
 }

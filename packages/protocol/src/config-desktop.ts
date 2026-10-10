@@ -42,3 +42,5 @@ export const UPDATE_RETRY_BACKOFF_MS = [2_000, 8_000, 20_000] as const;
 export const RENDERER_DEV_URL_DEFAULT = 'http://localhost:5733';
 export const BROWSER_HOME_URL = 'about:blank';
 export const BROWSER_SEARCH_URL = 'https://duckduckgo.com/?q=';
+/** Loopback address the host binds (= HOST_BIND_ADDRESS in config.ts). */
+export const HOST_BIND_ADDRESS_DESKTOP = '127.0.0.1';
