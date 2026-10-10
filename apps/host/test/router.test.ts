@@ -28,6 +28,13 @@ describe('registerCoreHandlers', () => {
     expect([...handlers.keys()].sort()).toEqual(expected);
   });
 
+  it('serves the subsystem D additions: empty catalogues without a live session, explicit diff error', async () => {
+    const { call } = wire();
+    expect(await call('session.commands', { projectId: 'p1' })).toEqual([]);
+    expect(await call('session.models', { profileId: 'personal' })).toEqual([]);
+    await expect(call('session.diff', { sessionId: 's1', messageId: 'm1' })).rejects.toThrow('Per-turn diffs are not available yet');
+  });
+
   it('answers ping and version', async () => {
     const { call } = wire();
     expect(await call('host.ping', {})).toEqual({ pong: true, ts: 1000 });

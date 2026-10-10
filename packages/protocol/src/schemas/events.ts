@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { Attention, AttentionKind, FsChange, Id, Message, Permission, Project, Session, SessionStatus } from './entities.js';
+import { Attention, AttentionKind, AppWindow, FsChange, Id, Message, Permission, Project, Session, SessionStatus } from './entities.js';
 
 /**
  * Payload of `session.event`. `message` is an upsert keyed by message id (streaming re-sends);
@@ -30,6 +30,8 @@ export const events = {
   'project.changed': z.object({ project: Project }),
   /** `error` is set (with empty `changes`) when the watcher reports a problem, e.g. EACCES on a subfolder. */
   'files.changed': z.object({ root: z.string(), changes: z.array(FsChange), error: z.string().optional() }),
+  /** IDX addition (subsystem D): a window's projects or layout changed. */
+  'window.changed': z.object({ window: AppWindow }),
 } as const satisfies Record<string, z.ZodType>;
 
 export type EventName = keyof typeof events;

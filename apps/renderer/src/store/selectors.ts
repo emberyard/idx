@@ -1,0 +1,41 @@
+import type { Session } from '../host/rpc';
+import type { AttentionItem } from '../host/rpc';
+import type { IdxState } from './store';
+
+export interface SessionGroups { needsYou: Session[]; working: Session[]; idle: Session[]; settled: Session[] }
+
+export function groupSessions(list: readonly Session[], now: number, settleAfterMs: number): SessionGroups {
+  const g: SessionGroups = { needsYou: [], working: [], idle: [], settled: [] };
+  for (const s of list) {
+    if (s.archived) continue;
+    if (s.status === 'needs_you' || s.status === 'error') g.needsYou.push(s);
+    else if (s.status === 'working') g.working.push(s);
+    else if (s.pinned || now - s.lastEventAt < settleAfterMs) g.idle.push(s);
+    else g.settled.push(s);
+  }
+  const order = (a: Session, b: Session) => Number(b.pinned) - Number(a.pinned) || b.lastEventAt - a.lastEventAt;
+  for (const k of Object.keys(g) as (keyof SessionGroups)[]) g[k].sort(order);
+  return g;
+}
+
+const URGENT = new Set(['permission', 'question', 'error']);
+export function orderAttention(items: readonly AttentionItem[]): AttentionItem[] {
+  return [...items].sort((a, b) => Number(URGENT.has(b.kind)) - Number(URGENT.has(a.kind)) || a.since - b.since);
+}
+export function nextAttention(items: readonly AttentionItem[], currentSessionId: string | null): AttentionItem | null {
+  const ordered = orderAttention(items);
+  if (ordered.length === 0) return null;
+  const i = ordered.findIndex((a) => a.sessionId === currentSessionId);
+  return ordered[(i + 1) % ordered.length] ?? null;
+}
+
+export const selectActiveSessionId = (s: IdxState): string | null =>
+  s.activeProjectId ? s.activeSessionByProject[s.activeProjectId] ?? null : null;
+
+export const projectSessions = (sessions: Record<string, Session>, projectId: string): Session[] =>
+  Object.values(sessions).filter((x) => x.projectId === projectId);
+
+export function isProjectBusy(s: IdxState, projectId: string): 'needs_you' | 'working' | null {
+  if (s.attention.some((a) => a.projectId === projectId && URGENT.has(a.kind))) return 'needs_you';
+  return Object.values(s.sessions).some((x) => x.projectId === projectId && x.status === 'working') ? 'working' : null;
+}

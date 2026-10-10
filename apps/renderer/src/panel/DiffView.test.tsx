@@ -1,0 +1,36 @@
+import { screen } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { createFakeHost } from '../test/fakeHost';
+import { makeMessage, makeSession } from '../test/fixtures';
+import { renderWithIdx } from '../test/render';
+import { DiffView } from './DiffView';
+
+const patch = '@@ -1,1 +1,1 @@\n-old\n+new\n';
+const base = (withChanges: boolean) => ({
+  activeProjectId: 'p1',
+  activeSessionByProject: { p1: 's1' },
+  sessions: { s1: makeSession({ id: 's1', projectId: 'p1' }) },
+  messages: { s1: withChanges ? [makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', parts: [{ type: 'files_changed', files: [{ path: 'greet.js', add: 1, del: 1 }] }] })] : [] },
+});
+
+describe('DiffView', () => {
+  it('empty when the session has no changes', () => {
+    renderWithIdx(<DiffView projectId="p1" />, { state: base(false) });
+    expect(screen.getByRole('status')).toHaveTextContent('No changes in this session yet');
+  });
+  it('error with retry', async () => {
+    const client = createFakeHost({ 'session.diff': () => Promise.reject(new Error('not a git repo')) });
+    renderWithIdx(<DiffView projectId="p1" />, { client, state: base(true) });
+    expect(await screen.findByRole('alert')).toHaveTextContent('not a git repo');
+  });
+  it('unified then split for the latest turn', async () => {
+    const client = createFakeHost({ 'session.diff': () => [{ path: 'greet.js', patch, add: 1, del: 1 }] });
+    const { user } = renderWithIdx(<DiffView projectId="p1" />, { client, state: base(true) });
+    expect(screen.getByRole('status', { name: 'Loading diff' })).toBeInTheDocument();
+    expect(await screen.findByText('greet.js')).toBeInTheDocument();
+    expect(client.calls[0]).toEqual({ method: 'session.diff', params: { sessionId: 's1', messageId: 'a1' } });
+    expect(screen.getAllByTestId('diff-row').map((r) => r.dataset.kind)).toEqual(['del', 'add']);
+    await user.click(screen.getByRole('tab', { name: 'Split' }));
+    expect(screen.getAllByTestId('split-row')).toHaveLength(1);
+  });
+});

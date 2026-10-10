@@ -147,7 +147,14 @@ export type AppWindow = z.infer<typeof AppWindow>;
 
 export const AttentionKind = z.enum(['permission', 'question', 'done', 'error']);
 export type AttentionKind = z.infer<typeof AttentionKind>;
-export const Attention = z.object({ sessionId: Id, projectId: Id, kind: AttentionKind, since: Timestamp });
+export const Attention = z.object({
+  sessionId: Id,
+  projectId: Id,
+  kind: AttentionKind,
+  since: Timestamp,
+  /** Optional one-line summary for the needs-you rail (subsystem D). */
+  summary: z.string().optional(),
+});
 export type Attention = z.infer<typeof Attention>;
 
 export const UserInput = z.object({
@@ -192,3 +199,18 @@ export const HostLock = z.object({
   startedAt: Timestamp,
 });
 export type HostLock = z.infer<typeof HostLock>;
+
+/** `/` menu entry, fed by the SDK's `supportedCommands()` (subsystem D). */
+export const SlashCommand = z.object({ name: z.string().min(1), description: z.string(), argumentHint: z.string().optional() });
+export type SlashCommand = z.infer<typeof SlashCommand>;
+/** Model picker entry, fed by the SDK's `supportedModels()`; never hardcoded (subsystem D). */
+export const ModelInfo = z.object({ value: z.string().min(1), displayName: z.string(), description: z.string().optional() });
+export type ModelInfo = z.infer<typeof ModelInfo>;
+/** One file's unified patch for a single assistant turn (subsystem D). */
+export const FileDiff = z.object({
+  path: z.string().min(1),
+  patch: z.string(),
+  add: z.number().int().nonnegative(),
+  del: z.number().int().nonnegative(),
+});
+export type FileDiff = z.infer<typeof FileDiff>;

@@ -1,0 +1,29 @@
+import { FileDiff, FolderTree, Globe, SquareTerminal, X } from 'lucide-react';
+import type { ReactNode } from 'react';
+import type { PanelTab } from '../host/rpc';
+import { useActions, useIdx } from '../store/context';
+import { IconButton, Tabs } from '../ui';
+
+const TABS = [
+  { value: 'files', label: 'Files', icon: FolderTree },
+  { value: 'browser', label: 'Browser', icon: Globe },
+  { value: 'diff', label: 'Diff', icon: FileDiff },
+  { value: 'terminal', label: 'Terminal', icon: SquareTerminal },
+] as const;
+
+export function RightPanel({ views }: { views: Record<PanelTab, ReactNode> }) {
+  const tab = useIdx((s) => s.rightPanel.tab);
+  const actions = useActions();
+  return (
+    <>
+      <div className="flex h-topbar shrink-0 items-center gap-2 border-b border-border px-2">
+        <Tabs label="Panel" variant="underline" idBase="panel" items={TABS} value={tab} onValueChange={(t) => actions.openPanel(t)} />
+        <div className="flex-1" />
+        <IconButton label="Close panel" size="sm" variant="ghost-muted" onClick={() => actions.closePanel()}><X /></IconButton>
+      </div>
+      <div role="tabpanel" id={`panel-panel-${tab}`} aria-labelledby={`panel-tab-${tab}`} className="flex min-h-0 flex-1 flex-col">
+        {views[tab]}
+      </div>
+    </>
+  );
+}

@@ -1,0 +1,106 @@
+/**
+ * The renderer's view of the host. One of exactly two files that know the protocol's shapes
+ * (the other is `client.ts`, which translates between this map and the wire).
+ * Entity types come straight from the protocol's zod schemas.
+ */
+import type { PanelLayout as WirePanelLayout, AppWindow as ProtocolWindow } from '@idx/protocol/schemas';
+
+export type {
+  Attention, Bounds, FileChange, FileDiff, Message, ModelInfo, Part, Permission, PermissionDecision, PermissionMode,
+  Profile, Project, Session, SessionStatus, SlashCommand,
+} from '@idx/protocol/schemas';
+import type { Attention, FileDiff, Message, ModelInfo, Permission, PermissionDecision, PermissionMode, Profile, Project, Session, SlashCommand } from '@idx/protocol/schemas';
+
+/** Wire layout (A's loose object) plus the renderer's remembered panel tab. */
+export type PanelLayout = WirePanelLayout & { rightPanelTab?: PanelTab };
+export type WireWindow = Omit<ProtocolWindow, 'layout'> & { layout: PanelLayout };
+
+// ---------- Renderer-facing shapes ----------
+export type PanelTab = 'files' | 'browser' | 'diff' | 'terminal';
+export type ConnectionStatus = 'connecting' | 'open' | 'closed';
+/** `other` = socket, FIFO or device: listed, never readable. */
+export interface FileNode { name: string; path: string; kind: 'file' | 'dir' | 'other'; size?: number; children?: FileNode[] }
+export type FileContent =
+  | { kind: 'text'; text: string }
+  | { kind: 'binary'; mime: string; size: number }
+  | { kind: 'too_large'; size: number };
+/** One watched-filesystem change, path relative to the watched root. */
+export interface FsChange { type: 'add' | 'change' | 'unlink' | 'addDir' | 'unlinkDir'; path: string }
+export interface AttachmentRef { path: string; kind: 'image' | 'file' }
+export interface RendererLayout { sidebarOpen: boolean; rightPanel: { open: boolean; tab: PanelTab } }
+/** Window as the renderer sees it (layout translated by client.ts). */
+export type Window = Omit<WireWindow, 'layout'> & { layout: RendererLayout };
+/** Attention carries an optional one-line `summary` for the rail. */
+export type AttentionItem = Attention;
+export type SendDelivery = 'queue' | 'redirect';
+/**
+ * Subsystem E's terminal launch spec (claude handoff for terminal-only commands). Terminal RPC
+ * itself is E's: it goes through `src/terminal` (E's transport), never through this map, so the
+ * renderer has exactly one place that can resize a PTY (E's source-level invariant test).
+ */
+export type TerminalLaunch = { type: 'claude-handoff'; sessionId: string; remoteControl: boolean };
+type Empty = Record<string, never>;
+
+export interface RpcMap {
+  'project.list': { params: Empty; result: Project[] };
+  'project.create': { params: { path: string }; result: Project };
+  'project.createSandbox': { params: Empty; result: Project };
+  'project.open': { params: { projectId: string }; result: Project };
+  'session.list': { params: { projectId: string }; result: Session[] };
+  'session.messages': { params: { sessionId: string }; result: { messages: Message[]; pendingPermissions: Permission[] } };
+  'session.create': {
+    params: { projectId: string; profileId: string; kind: 'claude'; permissionMode: PermissionMode; model?: string };
+    result: Session;
+  };
+  'session.send': {
+    params: { sessionId: string; text: string; attachments: AttachmentRef[]; delivery?: SendDelivery };
+    result: void;
+  };
+  'session.interrupt': { params: { sessionId: string }; result: void };
+  'session.answerPermission': {
+    params: { sessionId: string; permissionId: string; decision: PermissionDecision };
+    result: void;
+  };
+  'session.setModel': { params: { sessionId: string; model: string }; result: void };
+  'session.setMode': { params: { sessionId: string; mode: PermissionMode }; result: void };
+  'session.commands': { params: { projectId: string; sessionId?: string }; result: SlashCommand[] };
+  'session.models': { params: { profileId?: string; sessionId?: string }; result: ModelInfo[] };
+  'session.diff': { params: { sessionId: string; messageId: string }; result: FileDiff[] };
+  /** One directory level (`dir` relative to the project root, '' = root). */
+  /** `root` is the project's path (from project.list); `dir` is relative to it. One level. */
+  'files.tree': { params: { root: string; dir?: string }; result: FileNode[] };
+  'files.read': { params: { root: string; path: string }; result: FileContent };
+  /** Refcounted per root on the host: `on: false` releases this view's hold. */
+  'files.watch': { params: { root: string; on: boolean }; result: void };
+  'attention.list': { params: Empty; result: AttentionItem[] };
+  'window.list': { params: Empty; result: Window[] };
+  'profile.list': { params: Empty; result: Profile[] };
+  'host.version': { params: Empty; result: { version: string } };
+}
+
+export type SessionEvent =
+  | { sessionId: string; type: 'message'; message: Message }
+  | { sessionId: string; type: 'delta'; messageId: string; kind: 'text' | 'thinking'; text: string }
+  | { sessionId: string; type: 'permission'; permission: Permission }
+  | { sessionId: string; type: 'status'; status: Session['status'] }
+  | { sessionId: string; type: 'session'; session: Session };
+
+export interface EventMap {
+  'session.event': SessionEvent;
+  'terminal.data': { terminalId: string; offset: number; data: string };
+  'terminal.exit': { terminalId: string; exitCode: number | null; signal?: number; closed?: true };
+  'terminal.resized': { terminalId: string; cols: number; rows: number };
+  'terminal.claudeSession': { terminalId: string; providerSessionId: string };
+  'attention.changed': { items: AttentionItem[] };
+  'project.changed': { project: Project };
+  /** No projectId on the wire: match `root` against the project's path. `error` comes with empty `changes`. */
+  'files.changed': { root: string; changes: FsChange[]; error?: string };
+  'window.changed': { window: Window };
+}
+
+export interface HostClient {
+  call<M extends keyof RpcMap>(method: M, params: RpcMap[M]['params']): Promise<RpcMap[M]['result']>;
+  on<E extends keyof EventMap>(event: E, handler: (payload: EventMap[E]) => void): () => void;
+  onStatus(handler: (s: ConnectionStatus) => void): () => void;
+  close(): void;
+}

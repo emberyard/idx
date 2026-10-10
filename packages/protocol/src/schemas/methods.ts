@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import {
-  Attention, Bounds, FileEntry, Id, Message, PanelLayout, Permission, PermissionDecision, PermissionMode,
+  Attention, Bounds, FileDiff, FileEntry, ModelInfo, SlashCommand, Id, Message, PanelLayout, Permission, PermissionDecision, PermissionMode,
   Profile, Project, Session, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow,
 } from './entities.js';
 
@@ -95,6 +95,17 @@ export const methods = {
     params: z.object({ id: Id, beforeTs: Timestamp.optional(), limit: z.number().int().positive().max(1000).optional() }),
     result: z.object({ messages: z.array(Message), pendingPermissions: z.array(Permission) }),
   },
+
+  /** IDX additions (subsystem D): `/` menu, model picker, per-turn diff. */
+  'session.commands': {
+    params: z.object({ projectId: Id, sessionId: Id.optional() }),
+    result: z.array(SlashCommand),
+  },
+  'session.models': {
+    params: z.object({ profileId: Id.optional(), sessionId: Id.optional() }),
+    result: z.array(ModelInfo),
+  },
+  'session.diff': { params: z.object({ sessionId: Id, messageId: Id }), result: z.array(FileDiff) },
 
   'terminal.open': { params: TerminalOpenParams, result: TerminalOpenResult },
   'terminal.write': { params: z.object({ terminalId: Id, data: z.string() }), result: Ok },

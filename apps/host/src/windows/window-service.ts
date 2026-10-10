@@ -70,7 +70,10 @@ export class WindowService {
   }
 
   unregister(id: string): void {
+    const row = this.deps.db.prepare('SELECT * FROM windows WHERE id = ?').get(id) as WindowRow | undefined;
     this.deps.db.prepare('DELETE FROM windows WHERE id = ?').run(id);
+    // Tell other windows (spec §8); the payload is the last known record of the closed window.
+    if (row) this.deps.broadcast('window.changed', { window: toWindow(row) });
   }
 
   private save(w: AppWindow): AppWindow {
@@ -79,6 +82,8 @@ export class WindowService {
         ON CONFLICT(id) DO UPDATE SET bounds = excluded.bounds, project_ids = excluded.project_ids,
         active_project_id = excluded.active_project_id, layout = excluded.layout, updated_at = excluded.updated_at`)
       .run(w.id, JSON.stringify(w.bounds), JSON.stringify(w.projectIds), w.activeProjectId, JSON.stringify(w.layout), this.deps.now());
+    // Every window write is broadcast so all windows (and the source of a moved project) stay in sync.
+    this.deps.broadcast('window.changed', { window: w });
     return w;
   }
 }

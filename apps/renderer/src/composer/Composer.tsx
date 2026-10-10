@@ -1,0 +1,173 @@
+import { RENDERER } from '#config';
+import { ArrowUp, Paperclip, Square } from 'lucide-react';
+import { type FormEvent, type KeyboardEvent, useCallback, useMemo, useRef, useState } from 'react';
+import { cn } from '../lib/cn';
+import type { SendMode } from '../store/actions';
+import { useActions, useIdx } from '../store/context';
+import { EMPTY_MESSAGES, EMPTY_QUEUE } from '../store/store';
+import { IconButton, type ListboxOption, moveActive, optionDomId, Tooltip } from '../ui';
+import { preload } from '../host/preload';
+import { useShortcuts } from '../keys/shortcuts';
+import { toast } from '../ui';
+import { attachmentFromPath, useAttachments } from './attachments';
+import { AttachmentStrip } from './AttachmentStrip';
+import { COMPOSER_MENU_ID, ComposerMenu } from './ComposerMenu';
+import { ModelPicker, ModePicker, ProfilePicker } from './Pickers';
+import { applyCompletion, detectTrigger, terminalCommand, type Trigger } from './trigger';
+import { HISTORY_IDLE, type HistoryState, historyStep, keyIntent, promptHistory } from './logic';
+
+export function Composer() {
+  const actions = useActions();
+  const projectId = useIdx((s) => s.activeProjectId);
+  const sessionId = useIdx((s) => (s.activeProjectId ? s.activeSessionByProject[s.activeProjectId] ?? null : null));
+  const status = useIdx((s) => (sessionId ? s.sessions[sessionId]?.status : undefined));
+  const pending = useIdx((s) => (sessionId ? (s.permissions[sessionId]?.length ?? 0) > 0 : false));
+  const queued = useIdx((s) => (sessionId ? s.queued[sessionId] ?? EMPTY_QUEUE : EMPTY_QUEUE));
+  const messages = useIdx((s) => (sessionId ? s.messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
+  const prompts = useMemo(() => promptHistory(messages, RENDERER.historyLimit), [messages]);
+  const [text, setText] = useState('');
+  const [hist, setHist] = useState<HistoryState>(HISTORY_IDLE);
+  const box = useRef<HTMLTextAreaElement>(null);
+  const working = status === 'working';
+
+  const att = useAttachments();
+  const attachmentRefs = att.refs;
+  const clearAttachments = att.clear;
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [dragging, setDragging] = useState(false);
+  useShortcuts({
+    'composer.pasteScreenshot': () => {
+      void preload().pasteLastScreenshot().then((path) => {
+        if (path) att.add([attachmentFromPath(path)]);
+        else toast({ title: 'No recent screenshot found', tone: 'warning' });
+      });
+    },
+  });
+  const [trigger, setTrigger] = useState<Trigger | null>(null);
+  const [menuOptions, setMenuOptions] = useState<ListboxOption[]>([]);
+  const [activeOpt, setActiveOpt] = useState<string | null>(null);
+  const menuOpen = trigger !== null;
+  const onOptions = useCallback((opts: ListboxOption[]) => {
+    setMenuOptions(opts);
+    setActiveOpt((cur) => (opts.some((o) => o.id === cur) ? cur : opts[0]?.id ?? null));
+  }, []);
+  const complete = (insert: string) => {
+    if (!trigger) return;
+    const r = applyCompletion(text, trigger, insert);
+    setText(r.text);
+    setTrigger(insert.endsWith('/') ? detectTrigger(r.text, r.caret) : null);
+    requestAnimationFrame(() => box.current?.setSelectionRange(r.caret, r.caret));
+  };
+
+  const submit = async (mode: SendMode) => {
+    const body = text.trim();
+    if (!body && attachmentRefs.length === 0) return;
+    const termCmd = terminalCommand(body);
+    if (termCmd) {
+      setText('');
+      await actions.openTerminal(sessionId ?? undefined);
+      toast({ title: `/${termCmd} opened in a terminal` });
+      return;
+    }
+    setText('');
+    setHist(HISTORY_IDLE);
+    const attachments = attachmentRefs;
+    clearAttachments();
+    await actions.send({ text: body, attachments, mode });
+  };
+
+  const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (trigger) {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setActiveOpt(moveActive(menuOptions, activeOpt, e.key === 'ArrowDown' ? 1 : -1)); return; }
+      if ((e.key === 'Enter' || e.key === 'Tab') && activeOpt) { e.preventDefault(); const opt = menuOptions.find((o) => o.id === activeOpt); if (opt) complete(trigger.kind === '@' ? `@${opt.id}` : `/${opt.id}`); return; }
+      if (e.key === 'Escape') { e.preventDefault(); setTrigger(null); return; }
+    }
+    const el = e.currentTarget;
+    const intent = keyIntent(
+      { key: e.key, shiftKey: e.shiftKey, metaKey: e.metaKey, isComposing: e.nativeEvent.isComposing },
+      { working, menuOpen, caretAtStart: el.selectionStart === 0 && el.selectionEnd === 0, caretAtEnd: el.selectionStart === el.value.length, empty: text.length === 0, browsingHistory: hist.index !== null },
+    );
+    if (intent === 'none') return;
+    e.preventDefault();
+    if (intent === 'history-prev' || intent === 'history-next') {
+      const r = historyStep(hist, intent === 'history-prev' ? 'prev' : 'next', prompts, text);
+      setHist(r.state);
+      setText(r.text);
+      return;
+    }
+    void submit(intent);
+  };
+
+  const onSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    void submit(working ? 'queue' : 'send');
+  };
+
+  return (
+    <div className="mx-auto w-full max-w-chat px-gutter pb-4">
+      <form
+        aria-label="Composer"
+        onSubmit={onSubmit}
+        onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDragging(true); } }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={(e) => { e.preventDefault(); setDragging(false); void att.addFiles(Array.from(e.dataTransfer.files)); }}
+        className={cn(
+          'composer-surface relative flex flex-col rounded-3xl transition-quick',
+          // Visible focus for the slab (the textarea itself has no outline): same ring tokens as buttons.
+          'focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-1 focus-within:ring-offset-background',
+          dragging && 'ring-2 ring-ring/40',
+        )}
+      >
+        {trigger && projectId ? (
+          <ComposerMenu trigger={trigger} projectId={projectId} sessionId={sessionId} activeId={activeOpt}
+            onActiveChange={setActiveOpt} onOptions={onOptions} onSelect={complete} />
+        ) : null}
+        {queued.length > 0 ? (
+          <ul aria-label="Queued messages" className="flex flex-wrap gap-1 px-3 pt-3">
+            {queued.map((q) => (
+              <li key={q.id} className="max-w-full truncate rounded-md bg-hover px-2 py-0.5 text-xs text-muted-foreground">
+                <span className="sr-only">Queued: </span>{q.text}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        <AttachmentStrip items={att.items} onRemove={att.remove} />
+        <textarea
+          ref={box}
+          onPaste={(e) => {
+            const files = Array.from(e.clipboardData?.files ?? []);
+            if (files.length > 0) { e.preventDefault(); void att.addFiles(files); }
+          }}
+          aria-label="Message"
+          rows={1}
+          value={text}
+          disabled={pending}
+          onChange={(e) => { setText(e.target.value); setTrigger(detectTrigger(e.target.value, e.target.selectionStart)); if (hist.index !== null) setHist(HISTORY_IDLE); }}
+          aria-controls={menuOpen ? COMPOSER_MENU_ID : undefined}
+          aria-activedescendant={menuOpen && activeOpt ? optionDomId(COMPOSER_MENU_ID, activeOpt) : undefined}
+          aria-autocomplete="list"
+          onKeyDown={onKeyDown}
+          placeholder={pending ? 'Answer the request above to continue' : 'Describe the change · @ for files · / for commands'}
+          className="field-sizing-content max-h-composer-max min-h-composer-min w-full resize-none bg-transparent px-4 pt-3 text-prompt text-foreground outline-none placeholder:text-muted-foreground/70 disabled:opacity-(--idx-effect-disabled-opacity)"
+        />
+        <div className="flex items-center gap-1 px-2.5 pb-2.5">
+          <div className="flex min-w-0 items-center gap-1"><ModelPicker /><ModePicker /><ProfilePicker /></div>
+          <div className="flex-1" />
+          {working ? <span className="text-2xs text-muted-foreground">↵ to queue · ⌘↵ to redirect</span> : null}
+          <Tooltip label="Attach files">
+            <IconButton label="Attach files" size="sm" variant="ghost-muted" disabled={pending} onClick={() => fileInput.current?.click()}><Paperclip /></IconButton>
+          </Tooltip>
+          <input ref={fileInput} type="file" multiple hidden onChange={(e) => { void att.addFiles(Array.from(e.target.files ?? [])); e.target.value = ''; }} />
+          {working && !text.trim() ? (
+            <IconButton label="Stop" shape="round" size="sm" variant="destructive" onClick={() => void actions.interrupt()}><Square /></IconButton>
+          ) : (
+            <IconButton type="submit" label="Send" shape="round" size="sm" variant="primary" disabled={pending || (!text.trim() && attachmentRefs.length === 0)}
+              className={cn(working && 'opacity-90')}>
+              <ArrowUp />
+            </IconButton>
+          )}
+        </div>
+      </form>
+    </div>
+  );
+}

@@ -46,4 +46,15 @@ describe('WindowService', () => {
     expect(windows.list()).toEqual([]);
     expect(() => windows.saveLayout({ id: 'w1' })).toThrow(expect.objectContaining({ code: RpcErrorCode.NotFound }));
   });
+
+  it('persists projectIds/activeProjectId from saveLayout and broadcasts window.changed on every write', () => {
+    env = makeTestEnv();
+    const windows = new WindowService(env.deps);
+    windows.register({ id: 'w1', bounds, projectIds: [], activeProjectId: null, layout: {} });
+    windows.saveLayout({ id: 'w1', projectIds: ['p1', 'p2'], activeProjectId: 'p2', layout: { sidebarCollapsed: true } });
+    expect(windows.list()).toEqual([{ id: 'w1', bounds, projectIds: ['p1', 'p2'], activeProjectId: 'p2', layout: { sidebarCollapsed: true } }]);
+    windows.unregister('w1');
+    const changed = env.events.filter((e) => e.event === 'window.changed').map((e) => (e.payload as { window: { projectIds: string[] } }).window.projectIds);
+    expect(changed).toEqual([[], ['p1', 'p2'], ['p1', 'p2']]);
+  });
 });

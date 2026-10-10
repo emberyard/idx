@@ -1,0 +1,52 @@
+import type { Message, Project, Window as IdxWindow } from '../host/rpc';
+import type { SessionEvent } from '../host/rpc';
+import type { IdxState } from './store';
+
+export function upsertMessage(list: readonly Message[], msg: Message): Message[] {
+  const i = list.findIndex((m) => m.id === msg.id);
+  if (i === -1) return [...list, msg].sort((a, b) => a.ts - b.ts);
+  const next = list.slice();
+  next[i] = msg;
+  return next;
+}
+
+type Delta = Extract<SessionEvent, { type: 'delta' }>;
+
+/** Streaming append: extend the trailing text/thinking part of the message (or start one). */
+export function applyDelta(list: readonly Message[], ev: Delta): Message[] {
+  const existing = list.find((m) => m.id === ev.messageId);
+  const base: Message = existing ?? { id: ev.messageId, sessionId: ev.sessionId, role: 'assistant', parts: [], ts: Date.now() };
+  const parts = base.parts.slice();
+  const last = parts.at(-1);
+  if (last && last.type === ev.kind) parts[parts.length - 1] = { ...last, text: last.text + ev.text };
+  else parts.push({ type: ev.kind, text: ev.text });
+  return upsertMessage(list, { ...base, parts });
+}
+
+export function applySessionEvent(s: IdxState, ev: SessionEvent): Partial<IdxState> {
+  switch (ev.type) {
+    case 'message':
+      return { messages: { ...s.messages, [ev.sessionId]: upsertMessage(s.messages[ev.sessionId] ?? [], ev.message) } };
+    case 'delta':
+      return { messages: { ...s.messages, [ev.sessionId]: applyDelta(s.messages[ev.sessionId] ?? [], ev) } };
+    case 'permission': {
+      const others = (s.permissions[ev.sessionId] ?? []).filter((p) => p.id !== ev.permission.id);
+      return { permissions: { ...s.permissions, [ev.sessionId]: ev.permission.resolvedAs ? others : [...others, ev.permission] } };
+    }
+    case 'status': {
+      const sess = s.sessions[ev.sessionId];
+      return sess ? { sessions: { ...s.sessions, [ev.sessionId]: { ...sess, status: ev.status } } } : {};
+    }
+    case 'session':
+      return { sessions: { ...s.sessions, [ev.session.id]: ev.session } };
+  }
+}
+
+export const applyProjectChanged = (s: IdxState, project: Project): Partial<IdxState> => ({
+  projects: { ...s.projects, [project.id]: project },
+});
+
+export function applyWindowChanged(s: IdxState, w: IdxWindow): Partial<IdxState> {
+  if (w.id !== s.windowId) return {};
+  return { windowProjectIds: [...w.projectIds], activeProjectId: w.activeProjectId ?? w.projectIds[0] ?? null };
+}

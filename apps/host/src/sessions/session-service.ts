@@ -60,6 +60,10 @@ const toSendInput = (input: UserInput): SendInput => ({
   ...(input.delivery === 'redirect' ? { redirect: true } : {}),
 });
 
+/** Only Claude drivers expose the SDK's command/model catalogues. */
+const isClaude = (d: SessionDriver): d is ClaudeSessionDriver =>
+  d.kind === 'claude' && typeof (d as Partial<ClaudeSessionDriver>).supportedModels === 'function';
+
 export class SessionService {
   private readonly store: SessionStore;
   private readonly live = new Map<string, LiveDriver>();
@@ -167,6 +171,24 @@ export class SessionService {
     this.get(id);
     await this.usableDriver(id)?.setModel(model);
     return this.update(id, { model });
+  }
+
+  /** `/` menu (subsystem D): the live driver's `supportedCommands()`; empty until the session runs. */
+  async commands(id: string | undefined): Promise<{ name: string; description: string; argumentHint?: string }[]> {
+    if (!id) return [];
+    this.get(id);
+    const driver = this.usableDriver(id);
+    const list = driver && isClaude(driver) ? await driver.supportedCommands() : [];
+    return list.map((c) => ({ name: c.name, description: c.description, ...(c.argumentHint ? { argumentHint: c.argumentHint } : {}) }));
+  }
+
+  /** Model picker (subsystem D): the live driver's `supportedModels()`; empty until the session runs. */
+  async models(id: string | undefined): Promise<{ value: string; displayName: string; description?: string }[]> {
+    if (!id) return [];
+    this.get(id);
+    const driver = this.usableDriver(id);
+    const list = driver && isClaude(driver) ? await driver.supportedModels() : [];
+    return list.map((m) => ({ value: m.value, displayName: m.displayName, ...(m.description ? { description: m.description } : {}) }));
   }
 
   async setMode(id: string, mode: PermissionMode): Promise<Session> {

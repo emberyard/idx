@@ -1,0 +1,32 @@
+import { ArrowLeft, Info, Keyboard, Palette, SlidersHorizontal, UserRound } from 'lucide-react';
+import { cn } from '../lib/cn';
+import { useActions, useIdx } from '../store/context';
+import type { SettingsSection } from '../store/store';
+
+export const SECTIONS: { id: SettingsSection; label: string; icon: typeof Info }[] = [
+  { id: 'general', label: 'General', icon: SlidersHorizontal },
+  { id: 'appearance', label: 'Appearance', icon: Palette },
+  { id: 'profiles', label: 'Profiles', icon: UserRound },
+  { id: 'shortcuts', label: 'Shortcuts', icon: Keyboard },
+  { id: 'about', label: 'About', icon: Info },
+];
+
+export function SettingsNav() {
+  const current = useIdx((s) => s.settingsSection);
+  const actions = useActions();
+  return (
+    <nav aria-label="Settings" className="surface-grain flex h-full w-full flex-col gap-0.5 border-r border-sidebar-border bg-sidebar p-2 text-sidebar-foreground">
+      {SECTIONS.map((s) => (
+        <button key={s.id} type="button" aria-current={s.id === current || undefined} onClick={() => actions.openSettings(s.id)}
+          className={cn('flex h-control items-center gap-2 rounded-md px-2 text-sm transition-quick [&_svg]:size-icon [&_svg]:text-sidebar-muted-foreground',
+            s.id === current ? 'bg-sidebar-row-active' : 'hover:bg-sidebar-row-hover')}>
+          <s.icon aria-hidden />{s.label}
+        </button>
+      ))}
+      <div className="flex-1" />
+      <button type="button" onClick={() => actions.closeSettings()} className="flex h-control items-center gap-2 rounded-md px-2 text-sm hover:bg-sidebar-row-hover">
+        <ArrowLeft aria-hidden className="size-icon" />Back to sessions
+      </button>
+    </nav>
+  );
+}

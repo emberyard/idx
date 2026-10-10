@@ -1,0 +1,177 @@
+/**
+ * The single adapter between the renderer and the Electron preload bridge (`window.idx`).
+ * Components only ever see `IdxPreload` (via `preload()`); the bridge's real shape lives here.
+ */
+
+// ---------- Bridge (subsystem C) ----------
+import type {
+  BrowserTab as BridgeTab, IdxBridge, MenuCommand, UpdateStatus as BridgeUpdate, WindowState,
+} from '@idx/desktop/bridge';
+import { layoutFromWire, layoutToWire } from './client';
+import type { PanelLayout, RendererLayout } from './rpc';
+
+export type { IdxBridge, MenuCommand };
+
+// ---------- Renderer-facing contract ----------
+export interface Bounds { x: number; y: number; width: number; height: number }
+export type MoveTarget =
+  | { kind: 'new-window'; screenX: number; screenY: number }
+  | { kind: 'window'; windowId: string; index: number };
+export interface BrowserTab { id: string; url: string; title: string; active: boolean }
+export interface BrowserState { tabs: BrowserTab[]; canGoBack: boolean; canGoForward: boolean; loading: boolean }
+export type UpdateStatus =
+  | { state: 'idle' | 'checking' | 'none' }
+  | { state: 'available' | 'downloading'; version: string }
+  | { state: 'ready'; version: string }
+  | { state: 'error'; message: string };
+
+export interface WindowSnapshot { projectIds: string[]; activeProjectId: string | null; layout: RendererLayout }
+
+const snapshotFromBridge = (w: WindowState): WindowSnapshot => ({
+  projectIds: [...w.projectIds],
+  activeProjectId: w.activeProjectId,
+  layout: layoutFromWire((w.layout ?? {}) as PanelLayout),
+});
+
+export interface IdxPreload {
+  windowId: string;
+  hostPort: number;
+  hostToken: string | null;
+  appVersion: string;
+  moveProject(projectId: string, target: MoveTarget): Promise<void>;
+  openExternal(url: string): Promise<void>;
+  revealInFinder(absPath: string): Promise<void>;
+  openInEditor(absPath: string, editor: 'cursor'): Promise<void>;
+  pickFolder(): Promise<string | null>;
+  pasteLastScreenshot(): Promise<string | null>;
+  saveClipboardImage(data: ArrayBuffer, mime: string): Promise<string>;
+  pathForFile(file: File): string;
+  /** Cross-window project drag (main tracks the OS cursor). */
+  drag: { start(projectId: string): void; drop(index: number): void; end(): void };
+  /**
+   * This window's state (strip, active project, layout). Main owns window records and persists
+   * them to the host (`window.saveLayout`); it also resolves a project that is open elsewhere.
+   */
+  persistWindow(state: WindowSnapshot): Promise<void>;
+  /** Main pushed new state for this window (a project moved in/out, restore). */
+  onWindowState(cb: (state: WindowSnapshot) => void): () => void;
+  /** The host restarted on a new port/token. */
+  onHost(cb: (host: { port: number; token: string }) => void): () => void;
+  onMenuCommand(cb: (command: MenuCommand) => void): () => void;
+  onFocusSession(cb: (target: { projectId: string; sessionId: string }) => void): () => void;
+  browser: {
+    show(projectId: string, bounds: Bounds): void;
+    setBounds(projectId: string, bounds: Bounds): void;
+    hide(projectId: string): void;
+    navigate(projectId: string, url: string): void;
+    back(projectId: string): void;
+    forward(projectId: string): void;
+    reload(projectId: string): void;
+    newTab(projectId: string, url?: string): void;
+    selectTab(projectId: string, tabId: string): void;
+    closeTab(projectId: string, tabId: string): void;
+    onState(projectId: string, cb: (s: BrowserState) => void): () => void;
+  };
+  update: {
+    check(): Promise<void>;
+    install(): void;
+    onStatus(cb: (s: UpdateStatus) => void): () => void;
+  };
+}
+
+export function updateFromBridge(s: BridgeUpdate): UpdateStatus {
+  switch (s.phase) {
+    case 'idle': case 'disabled': return { state: 'idle' };
+    case 'checking': return { state: 'checking' };
+    case 'available': return { state: 'available', version: s.version };
+    case 'downloading': return { state: 'downloading', version: '' };
+    case 'ready': case 'installing': return { state: 'ready', version: s.version };
+    case 'error': return { state: 'error', message: s.message };
+  }
+}
+
+const toState = (tabs: BridgeTab[]): BrowserState => {
+  const active = tabs.find((t) => t.active);
+  return {
+    tabs: tabs.map(({ id, url, title, active: a }) => ({ id, url, title, active: a })),
+    canGoBack: active?.canGoBack ?? false,
+    canGoForward: active?.canGoForward ?? false,
+    loading: active?.isLoading ?? false,
+  };
+};
+
+export function adaptBridge(b: IdxBridge): IdxPreload {
+  const tabsByProject = new Map<string, BridgeTab[]>();
+  b.browser.onTabs((e) => tabsByProject.set(e.projectId, e.tabs));
+  const activeTab = (projectId: string) => tabsByProject.get(projectId)?.find((t) => t.active)?.id;
+  const onActive = (projectId: string, fn: (tabId: string) => Promise<void>) => {
+    const id = activeTab(projectId);
+    if (id) void fn(id);
+  };
+  const show = (projectId: string, bounds: Bounds) => {
+    void b.browser.setPanel(projectId, bounds);
+    void b.browser.list(projectId).then((tabs) => tabsByProject.set(projectId, tabs));
+  };
+  return {
+    windowId: b.windowId,
+    hostPort: b.hostPort,
+    hostToken: b.hostToken,
+    appVersion: b.appVersion,
+    async moveProject(projectId, target) {
+      await b.window.moveProject(projectId, target.kind === 'new-window' ? 'new' : target.windowId);
+    },
+    async openExternal(url) { await b.shell.openExternal(url); },
+    revealInFinder: (abs) => b.shell.revealInFinder(abs),
+    async openInEditor(abs, editor) { await b.shell.openInEditor(abs, editor); },
+    pickFolder: () => b.shell.pickFolder(),
+    pasteLastScreenshot: () => b.shell.pasteLastScreenshot(),
+    // GAP(C): no clipboard-image save on the bridge yet; callers treat a rejection as "not supported".
+    saveClipboardImage: () => Promise.reject(new Error('Pasting images from the clipboard is not available yet')),
+    // GAP(C): webUtils.getPathForFile is not exposed; dropped files without a path are skipped.
+    pathForFile: (file) => (file as File & { path?: string }).path ?? '',
+    drag: { start: (id) => b.drag.start(id), drop: (i) => b.drag.drop(i), end: () => b.drag.end() },
+    persistWindow: (w) => b.window.update({ projectIds: w.projectIds, activeProjectId: w.activeProjectId, layout: layoutToWire(w.layout) }),
+    onWindowState: (cb) => b.window.onState((w) => cb(snapshotFromBridge(w))),
+    onHost: (cb) => b.onHost((h) => cb({ port: h.port, token: h.token })),
+    onMenuCommand: (cb) => b.onMenuCommand(cb),
+    onFocusSession: (cb) => b.onFocusSession(cb),
+    browser: {
+      show,
+      setBounds: (projectId, bounds) => void b.browser.setPanel(projectId, bounds),
+      hide: (projectId) => void b.browser.setPanel(projectId, null),
+      navigate: (projectId, url) => {
+        const id = activeTab(projectId);
+        void (id ? b.browser.navigate(id, url) : b.browser.open(projectId, url));
+      },
+      back: (p) => onActive(p, b.browser.back),
+      forward: (p) => onActive(p, b.browser.forward),
+      reload: (p) => onActive(p, b.browser.reload),
+      newTab: (projectId, url) => void b.browser.open(projectId, url),
+      selectTab: (_p, tabId) => void b.browser.activate(tabId),
+      closeTab: (_p, tabId) => void b.browser.close(tabId),
+      onState: (projectId, cb) => {
+        void b.browser.list(projectId).then((tabs) => { tabsByProject.set(projectId, tabs); cb(toState(tabs)); });
+        return b.browser.onTabs((e) => { if (e.projectId === projectId) cb(toState(e.tabs)); });
+      },
+    },
+    update: {
+      check: () => b.update.check(),
+      install: () => void b.update.install(),
+      onStatus: (cb) => b.update.onStatus((s) => cb(updateFromBridge(s))),
+    },
+  };
+}
+
+let adapted: IdxPreload | null = null;
+let override: IdxPreload | null = null;
+
+export function preload(): IdxPreload {
+  if (override) return override;
+  adapted ??= adaptBridge(window.idx);
+  return adapted;
+}
+
+/** Tests install a mock adapter (see src/test/preloadMock.ts). */
+export function setPreloadForTests(p: IdxPreload | null): void {
+  override = p;
+}

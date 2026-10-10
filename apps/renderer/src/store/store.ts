@@ -1,0 +1,79 @@
+import type { Message, Permission, Profile, Project, Session } from '../host/rpc';
+import { createStore, type StoreApi } from 'zustand/vanilla';
+import type { AttachmentRef, AttentionItem, ConnectionStatus, PanelTab, PermissionMode, TerminalLaunch } from '../host/rpc';
+import { errorMessage } from '../lib/useAsync';
+
+export interface Load { status: 'idle' | 'loading' | 'ready' | 'error'; error: string | null }
+export const IDLE: Load = { status: 'idle', error: null };
+export const LOADING: Load = { status: 'loading', error: null };
+export const READY: Load = { status: 'ready', error: null };
+export const failed = (e: unknown): Load => ({ status: 'error', error: errorMessage(e) });
+
+export type View = 'chat' | 'settings';
+export type SettingsSection = 'general' | 'appearance' | 'profiles' | 'shortcuts' | 'about';
+export interface QueuedPrompt { id: string; text: string; attachments: AttachmentRef[] }
+export interface DiffTarget { sessionId: string; messageId: string }
+/** A terminal tab. The id is renderer-generated; subsystem E's registry owns the PTY behind it. */
+export interface TerminalTab { id: string; launch?: TerminalLaunch }
+export interface Draft { model: string | null; mode: PermissionMode; profileId: string | null }
+
+export const EMPTY_MESSAGES: readonly Message[] = Object.freeze([]);
+export const EMPTY_QUEUE: readonly QueuedPrompt[] = Object.freeze([]);
+export const EMPTY_TERMINALS: readonly TerminalTab[] = Object.freeze([]);
+export const EMPTY_PERMISSIONS: readonly Permission[] = Object.freeze([]);
+
+export interface IdxState {
+  windowId: string;
+  connection: ConnectionStatus;
+  boot: Load;
+  windowProjectIds: string[];
+  activeProjectId: string | null;
+  projects: Record<string, Project>;
+  sessions: Record<string, Session>;
+  sessionsLoad: Record<string, Load>;
+  activeSessionByProject: Record<string, string | null>;
+  messages: Record<string, Message[]>;
+  messagesLoad: Record<string, Load>;
+  permissions: Record<string, Permission[]>;
+  attention: AttentionItem[];
+  profiles: Profile[];
+  queued: Record<string, QueuedPrompt[]>;
+  terminals: Record<string, TerminalTab[]>;
+  draft: Draft;
+  sidebarOpen: boolean;
+  rightPanel: { open: boolean; tab: PanelTab };
+  diffTarget: DiffTarget | null;
+  view: View;
+  settingsSection: SettingsSection;
+  paletteOpen: boolean;
+}
+export type IdxStore = StoreApi<IdxState>;
+
+export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): IdxStore {
+  return createStore<IdxState>(() => ({
+    windowId,
+    connection: 'connecting',
+    boot: IDLE,
+    windowProjectIds: [],
+    activeProjectId: null,
+    projects: {},
+    sessions: {},
+    sessionsLoad: {},
+    activeSessionByProject: {},
+    messages: {},
+    messagesLoad: {},
+    permissions: {},
+    attention: [],
+    profiles: [],
+    queued: {},
+    terminals: {},
+    draft: { model: null, mode: 'ask', profileId: null },
+    sidebarOpen: true,
+    rightPanel: { open: false, tab: 'files' },
+    diffTarget: null,
+    view: 'chat',
+    settingsSection: 'general',
+    paletteOpen: false,
+    ...init,
+  }));
+}

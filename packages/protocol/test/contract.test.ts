@@ -11,7 +11,7 @@ const SPEC_METHODS = [
   'files.tree', 'files.read', 'files.watch', 'attention.list', 'attention.dismiss',
   'window.register', 'window.saveLayout', 'window.list', 'profile.list', 'host.ping', 'host.version',
 ];
-const ADDED_METHODS = ['session.messages', 'window.unregister', 'files.reveal'];
+const ADDED_METHODS = ['session.messages', 'window.unregister', 'files.reveal', 'session.commands', 'session.models', 'session.diff'];
 const SPEC_EVENTS = ['session.event', 'terminal.data', 'attention.changed', 'project.changed', 'files.changed'];
 
 describe('rpc contract', () => {

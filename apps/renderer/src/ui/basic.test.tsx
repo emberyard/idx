@@ -1,0 +1,67 @@
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { Folder, Plus } from 'lucide-react';
+import { describe, expect, it, vi } from 'vitest';
+import { AsyncBoundary, Badge, Button, EmptyState, IconButton, Input, Kbd, Skeleton, StatusGlyph } from './index';
+
+describe('primitives', () => {
+  it('Button is a button with variant classes and disabled state', async () => {
+    const onClick = vi.fn();
+    render(<Button onClick={onClick}>Start</Button>);
+    const b = screen.getByRole('button', { name: 'Start' });
+    expect(b.className).toContain('bg-primary');
+    expect(b.className).toContain('h-control');
+    await userEvent.click(b);
+    expect(onClick).toHaveBeenCalledOnce();
+  });
+  it('IconButton requires an accessible label', () => {
+    render(<IconButton label="New session"><Plus /></IconButton>);
+    expect(screen.getByRole('button', { name: 'New session' })).toBeInTheDocument();
+  });
+  it('Input is a textbox', () => {
+    render(<Input aria-label="Address" />);
+    expect(screen.getByRole('textbox', { name: 'Address' }).className).toContain('h-input');
+  });
+  it('Kbd formats shortcuts', () => {
+    render(<Kbd keys="mod+k" />);
+    expect(screen.getByText('⌘K').tagName).toBe('KBD');
+  });
+  it('Kbd has an on-primary tone with the primary-foreground ink', () => {
+    render(<Kbd keys="1" tone="on-primary" />);
+    expect(screen.getByText('1').className).toContain('text-primary-foreground');
+  });
+  it('Badge tones use surface tokens', () => {
+    render(<Badge tone="warning">Waiting</Badge>);
+    expect(screen.getByText('Waiting').className).toContain('bg-warning-surface');
+  });
+  it('Skeleton is decorative and uses the stepped pulse', () => {
+    const { container } = render(<Skeleton className="h-4" />);
+    const el = container.firstElementChild!;
+    expect(el).toHaveAttribute('aria-hidden', 'true');
+    expect(el.className).toContain('animate-skeleton');
+  });
+  it('EmptyState announces as status, error tone as alert', () => {
+    const { rerender } = render(<EmptyState icon={Folder} title="Nothing here" />);
+    expect(screen.getByRole('status')).toHaveTextContent('Nothing here');
+    rerender(<EmptyState icon={Folder} title="Failed" tone="error" />);
+    expect(screen.getByRole('alert')).toHaveTextContent('Failed');
+  });
+  it('StatusGlyph is labelled', () => {
+    render(<StatusGlyph kind="working" label="Working" />);
+    expect(screen.getByRole('img', { name: 'Working' }).className).toContain('animate-pulse-status');
+  });
+  it('AsyncBoundary covers loading, error, empty, populated', async () => {
+    const retry = vi.fn();
+    const props = { skeleton: <div>skel</div>, empty: <div>empty</div>, onRetry: retry };
+    const { rerender } = render(<AsyncBoundary status="loading" isEmpty {...props}>rows</AsyncBoundary>);
+    expect(screen.getByText('skel')).toBeInTheDocument();
+    rerender(<AsyncBoundary status="error" error="boom" isEmpty {...props}>rows</AsyncBoundary>);
+    expect(screen.getByRole('alert')).toHaveTextContent('boom');
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(retry).toHaveBeenCalled();
+    rerender(<AsyncBoundary status="ready" isEmpty {...props}>rows</AsyncBoundary>);
+    expect(screen.getByText('empty')).toBeInTheDocument();
+    rerender(<AsyncBoundary status="ready" isEmpty={false} {...props}>rows</AsyncBoundary>);
+    expect(screen.getByText('rows')).toBeInTheDocument();
+  });
+});

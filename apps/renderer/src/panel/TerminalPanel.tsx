@@ -1,0 +1,54 @@
+import { Plus, SquareTerminal, X } from 'lucide-react';
+import { type ComponentProps, useState } from 'react';
+import { RENDERER } from '#config';
+import { cn } from '../lib/cn';
+import { useActions, useIdx } from '../store/context';
+import { EMPTY_TERMINALS, type TerminalTab } from '../store/store';
+import { TerminalView } from '../terminal';
+import { Button, EmptyState, IconButton } from '../ui';
+
+type OpenSpec = ComponentProps<typeof TerminalView>['open'];
+
+const tabLabel = (t: TerminalTab, i: number) => (t.launch?.type === 'claude-handoff' ? `Session ${i + 1}` : `Shell ${i + 1}`);
+
+/**
+ * Thin tabs wrapper over subsystem E's `TerminalView` (E owns xterm, fitting and PTY size).
+ * Every tab stays mounted so its xterm survives tab switches; only the current one is visible.
+ */
+export function TerminalPanel({ projectId }: { projectId: string }) {
+  const tabs = useIdx((s) => s.terminals[projectId] ?? EMPTY_TERMINALS);
+  const cwd = useIdx((s) => s.projects[projectId]?.path ?? '');
+  const actions = useActions();
+  const [active, setActive] = useState<string | null>(null);
+  const current = tabs.some((t) => t.id === active) ? active : tabs.at(-1)?.id ?? null;
+
+  if (tabs.length === 0 || !current) {
+    return (
+      <EmptyState icon={SquareTerminal} title="No terminal yet" description="Opens in the project folder."
+        action={<Button size="sm" onClick={() => void actions.openTerminal()}>New terminal</Button>} />
+    );
+  }
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div role="tablist" aria-label="Terminals" className="flex items-center gap-1 overflow-x-auto px-2 py-1">
+        {tabs.map((t, i) => (
+          <div key={t.id} className={cn('flex h-control-xs items-center rounded-md text-xs', t.id === current ? 'bg-hover text-foreground' : 'text-muted-foreground')}>
+            <button type="button" role="tab" aria-selected={t.id === current} onClick={() => setActive(t.id)} className="px-2">{tabLabel(t, i)}</button>
+            <IconButton label={`Close ${tabLabel(t, i)}`} size="xs" variant="ghost-muted" onClick={() => actions.closeTerminal(projectId, t.id)}><X /></IconButton>
+          </div>
+        ))}
+        <IconButton label="New terminal tab" size="xs" variant="ghost-muted" onClick={() => void actions.openTerminal()}><Plus /></IconButton>
+      </div>
+      <div className="relative min-h-0 flex-1">
+        {tabs.map((t) => {
+          const open: OpenSpec = { projectId, cwd, ...RENDERER.terminalInitial, ...(t.launch ? { launch: t.launch } : {}) };
+          return (
+            <div key={t.id} role="tabpanel" hidden={t.id !== current} className="absolute inset-0 bg-well p-2">
+              <TerminalView terminalId={t.id} open={open} visible={t.id === current} />
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
