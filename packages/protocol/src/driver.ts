@@ -1,0 +1,140 @@
+/**
+ * The single SessionDriver contract shared by the host (consumer) and every adapter (implementer).
+ * Lives in @idx/protocol so neither side depends on the other. Derived from the Claude Agent SDK
+ * 0.3.296 types; see docs/superpowers/plans/2026-10-11-B-adapter-claude.md for the rationale.
+ */
+import type { EventEmitter } from 'node:events';
+
+export type SessionStatus = 'idle' | 'working' | 'needs_you' | 'done' | 'error';
+export type AttentionKind = 'permission' | 'question' | 'done' | 'error';
+/** IDX's three modes → SDK 'default' | 'plan' | 'auto'. */
+export type IdxPermissionMode = 'ask' | 'plan' | 'auto';
+
+export interface FileChange { path: string; add: number; del: number }
+
+export type Part =
+  | { type: 'text'; text: string }
+  | { type: 'image'; path: string }
+  | { type: 'tool_use'; id: string; name: string; input: unknown }
+  | { type: 'tool_result'; id: string; output: string; isError: boolean }
+  | { type: 'thinking'; text: string }
+  | { type: 'worked'; durationMs: number; toolCount: number }
+  | { type: 'files_changed'; files: FileChange[] };
+
+/**
+ * id rules: user = IDX uuid (also the SDKUserMessage.uuid); assistant = Anthropic message.id;
+ * tool = `tool:<tool_use_id>`; turn summary (worked/files_changed) = `turn:<result.uuid>`, role 'system'.
+ * 'message' events are UPSERTS by id (assistant messages grow block by block).
+ */
+export interface DriverMessage {
+  id: string;
+  sessionId: string;
+  role: 'user' | 'assistant' | 'tool' | 'system';
+  parts: Part[];
+  ts: number;
+  /** True while a streamed message is still growing; the host broadcasts but does not persist partials. */
+  partial?: boolean | undefined;
+}
+
+export type PermissionResolution = 'allow' | 'deny' | 'always' | 'cancelled';
+
+export interface DriverPermission {
+  id: string;
+  sessionId: string;
+  tool: string;
+  input: Record<string, unknown>;
+  suggestions: unknown[];
+  toolUseId: string;
+  title?: string | undefined;
+  description?: string | undefined;
+  displayName?: string | undefined;
+  blockedPath?: string | undefined;
+  decisionReason?: string | undefined;
+  allowAlways: boolean;
+  defaultToNo: boolean;
+  isQuestion: boolean;
+}
+
+export type PermissionAnswer =
+  | {
+      decision: 'allow';
+      updatedInput?: Record<string, unknown> | undefined;
+      answers?: Record<string, string | string[]> | undefined;
+      response?: string | undefined;
+    }
+  | { decision: 'always' }
+  | { decision: 'deny'; message?: string | undefined };
+
+export interface StatusEvent { status: SessionStatus; attention?: AttentionKind | undefined; detail?: string | undefined }
+export interface DeltaEvent { messageId: string; kind: 'text' | 'thinking'; text: string }
+export interface InitInfo {
+  providerSessionId: string;
+  model: string;
+  permissionMode: string;
+  claudeCodeVersion: string;
+  slashCommands: string[];
+  terminalSlashCommands: string[];
+  capabilities: string[];
+}
+export interface ModelOption { value: string; displayName: string; description: string; supportsAutoMode: boolean }
+export interface CommandInfo { name: string; description: string; argumentHint: string; terminalOnly: boolean }
+export interface HandoffInfo { providerSessionId: string; command: string; args: string[]; cwd: string }
+export interface RewindOutcome {
+  canRewind: boolean;
+  error?: string | undefined;
+  filesChanged: string[];
+  insertions: number;
+  deletions: number;
+}
+
+/** Never emit an event named `error` (Node throws without a listener); failures use `failure`. */
+export type DriverEvents = {
+  message: [DriverMessage];
+  delta: [DeltaEvent];
+  permission: [DriverPermission];
+  permissionResolved: [{ id: string; resolvedAs: PermissionResolution }];
+  status: [StatusEvent];
+  providerSession: [{ providerSessionId: string }];
+  init: [InitInfo];
+  commands: [CommandInfo[]];
+  checkpoint: [{ messageId: string; checkpointId: string }];
+  paused: [HandoffInfo];
+  failure: [{ message: string; code?: string | undefined }];
+};
+
+export interface StartOptions {
+  cwd: string;
+  mode: IdxPermissionMode;
+  model?: string | undefined;
+  profileEnv: Record<string, string>;
+}
+export interface ResumeOptions extends StartOptions { providerSessionId: string; fork?: boolean | undefined }
+export interface SendInput { text: string; imagePaths?: string[] | undefined; redirect?: boolean | undefined }
+
+export interface SessionDriver {
+  readonly kind: 'claude' | 'gemini' | 'shell';
+  readonly sessionId: string;
+  readonly events: EventEmitter<DriverEvents>;
+  readonly status: SessionStatus;
+  readonly providerSessionId: string | undefined;
+  start(opts: StartOptions): Promise<void>;
+  resume(opts: ResumeOptions): Promise<void>;
+  send(input: SendInput): Promise<{ messageId: string }>;
+  interrupt(): Promise<void>;
+  answerPermission(permissionId: string, answer: PermissionAnswer): void;
+  setModel(model: string | undefined): Promise<void>;
+  setMode(mode: IdxPermissionMode): Promise<void>;
+  stop(): Promise<void>;
+}
+
+export interface ClaudeSessionDriver extends SessionDriver {
+  readonly kind: 'claude';
+  pause(): Promise<HandoffInfo>;
+  rewindFiles(checkpointId: string, opts?: { dryRun?: boolean | undefined }): Promise<RewindOutcome>;
+  supportedModels(): Promise<ModelOption[]>;
+  supportedCommands(): Promise<CommandInfo[]>;
+}
+
+/** How the host instantiates drivers; adapters are registered by kind. */
+export type DriverFactory = (sessionId: string) => SessionDriver;
+export type DriverRegistry = Partial<Record<SessionDriver['kind'], DriverFactory>>;
