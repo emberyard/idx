@@ -13,13 +13,16 @@ export interface ChildLike {
   readonly pid?: number | undefined;
   kill(signal?: NodeJS.Signals): boolean;
   once(event: 'exit', cb: (code: number | null, signal: NodeJS.Signals | null) => void): unknown;
+  /** Spawn failure (ENOENT, EACCES…). Node may emit this without a following 'exit'. */
+  once(event: 'error', cb: (err: Error) => void): unknown;
 }
 
 export interface SupervisorDeps {
   command(): HostCommand;
   spawn(cmd: HostCommand): ChildLike;
   readLock(): Promise<HostLock | null>;
-  waitForLock(pid: number | undefined): Promise<HostLock | null>;
+  /** Must resolve (null) promptly once `signal` aborts: the child died, stop polling. */
+  waitForLock(pid: number | undefined, signal: AbortSignal): Promise<HostLock | null>;
   isPidAlive(pid: number): boolean;
   killPid(pid: number, signal: NodeJS.Signals): void;
   ping(endpoint: HostEndpoint): Promise<boolean>;
@@ -53,6 +56,7 @@ export class HostSupervisor {
   private pingTimer: ReturnType<typeof setInterval> | null = null;
   private restartTimer: ReturnType<typeof setTimeout> | null = null;
   private stopping = false;
+  private lockPoll: AbortController | null = null;
   private readonly readyListeners = new Set<(endpoint: HostEndpoint) => void>();
   private resolveFirst: ((endpoint: HostEndpoint) => void) | null = null;
   private readonly firstReady: Promise<HostEndpoint>;
@@ -72,6 +76,19 @@ export class HostSupervisor {
     return () => { this.readyListeners.delete(cb); };
   }
 
+  /** Resolves on the first ready host (adopted or spawned). */
+  ready(): Promise<HostEndpoint> {
+    return this.firstReady;
+  }
+
+  /** User asked to retry: skip the pending backoff and spawn now with a fresh backoff. */
+  retryNow(): void {
+    if (this.stopping || this.child || this.adoptedPid !== null) return;
+    if (this.restartTimer) { clearTimeout(this.restartTimer); this.restartTimer = null; }
+    this.backoff.reset();
+    void this.spawnOnce();
+  }
+
   async start(): Promise<HostEndpoint> {
     const lock = await this.deps.readLock();
     if (lock && this.deps.isPidAlive(lock.pid) && (await this.deps.ping(endpointOf(lock)))) {
@@ -87,6 +104,7 @@ export class HostSupervisor {
   async stop(): Promise<void> {
     this.stopping = true;
     this.stopPing();
+    this.lockPoll?.abort();
     if (this.restartTimer) { clearTimeout(this.restartTimer); this.restartTimer = null; }
     if (this.adoptedPid !== null) { this.deps.killPid(this.adoptedPid, 'SIGTERM'); this.adoptedPid = null; }
     const child = this.child;
@@ -102,10 +120,20 @@ export class HostSupervisor {
   private async spawnOnce(): Promise<void> {
     this.restartTimer = null;
     if (this.stopping) return;
-    const child = this.deps.spawn(this.deps.command());
+    const poll = new AbortController();
+    this.lockPoll = poll;
+    let child: ChildLike;
+    try {
+      child = this.deps.spawn(this.deps.command());
+    } catch (err) {
+      this.deps.log('error', `host spawn threw: ${String(err)}`);
+      this.scheduleRestart('spawn threw');
+      return;
+    }
     this.child = child;
-    child.once('exit', (code, signal) => this.onExit(child, code, signal));
-    const lock = await this.deps.waitForLock(child.pid);
+    child.once('exit', (code, signal) => { poll.abort(); this.onExit(child, `exit code=${String(code)} signal=${String(signal)}`); });
+    child.once('error', (err) => { poll.abort(); this.onExit(child, `spawn error: ${err.message}`); });
+    const lock = await this.deps.waitForLock(child.pid, poll.signal);
     if (this.child !== child || this.stopping) return;
     if (!lock) {
       this.deps.log('error', `host pid=${child.pid ?? '?'} wrote no lockfile in time; killing`);
@@ -115,12 +143,12 @@ export class HostSupervisor {
     this.markReady(endpointOf(lock));
   }
 
-  private onExit(child: ChildLike, code: number | null, signal: NodeJS.Signals | null): void {
-    if (this.child !== child) return;
+  private onExit(child: ChildLike, reason: string): void {
+    if (this.child !== child) return; // already handled ('error' and 'exit' can both fire)
     this.child = null;
     this.stopPing();
     if (this.stopping) return;
-    this.scheduleRestart(`exit code=${String(code)} signal=${String(signal)}`);
+    this.scheduleRestart(reason);
   }
 
   private scheduleRestart(reason: string): void {

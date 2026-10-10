@@ -99,8 +99,6 @@ const deny = (status: number): FilePlan => ({ status, headers: { ...BASE_HEADERS
 export async function planFileResponse(d: FilePlanDeps): Promise<FilePlan> {
   const requested = parseIdxFileUrl(d.url);
   if (requested === null) return deny(403);
-  const type = contentTypeFor(requested);
-  if (type === null) return deny(403);
   let real: string;
   try {
     real = await d.realpath(requested); // resolves symlinks so a link cannot escape a root
@@ -108,6 +106,9 @@ export async function planFileResponse(d: FilePlanDeps): Promise<FilePlan> {
     return deny(404);
   }
   if (!isInsideRoots(real, await d.roots())) return deny(403);
+  // Type comes from the file actually served: a `.png` symlink to an `.html` file must not pass.
+  const type = contentTypeFor(real);
+  if (type === null) return deny(403);
   const st = await d.stat(real);
   if (!st.isFile) return deny(403); // no directory listing
   const range = parseRange(d.rangeHeader, st.size);

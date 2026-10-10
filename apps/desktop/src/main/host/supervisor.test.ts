@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HostSupervisor, type ChildLike, type SupervisorDeps } from './supervisor';
 
-type FakeChild = ChildLike & { signals: string[]; crash(code: number): void };
+type FakeChild = ChildLike & { signals: string[]; crash(code: number): void; fail(err: Error): void };
 
 function fakeChild(pid: number): FakeChild {
   const ee = new EventEmitter();
@@ -17,6 +17,7 @@ function fakeChild(pid: number): FakeChild {
     },
     once(event, cb) { ee.once(event, cb); return child; },
     crash(code) { ee.emit('exit', code, null); },
+    fail(err) { ee.emit('error', err); },
   };
   return child;
 }
@@ -122,5 +123,46 @@ describe('HostSupervisor', () => {
     expect(children[0]!.signals).toContain('SIGKILL');
     await vi.advanceTimersByTimeAsync(500);
     expect(children).toHaveLength(2);
+  });
+
+  it('a spawn error (no exit event) restarts with backoff and does not double-schedule', async () => {
+    const { sup, children } = setup();
+    await sup.start();
+    children[0]!.fail(new Error('spawn ENOENT'));
+    children[0]!.crash(1); // late exit after error must be ignored
+    await vi.advanceTimersByTimeAsync(500);
+    expect(children).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(children).toHaveLength(2);
+  });
+
+  it('aborts the lockfile poll when the child dies before writing it', async () => {
+    const signals: AbortSignal[] = [];
+    const { sup, children } = setup({
+      waitForLock: (_pid, signal) => {
+        signals.push(signal);
+        return new Promise((resolve) => { signal.addEventListener('abort', () => resolve(null)); });
+      },
+    });
+    void sup.start();
+    await vi.advanceTimersByTimeAsync(0);
+    children[0]!.crash(1);
+    expect(signals[0]!.aborted).toBe(true);
+  });
+
+  it('ready() resolves with the first endpoint; retryNow() skips the backoff wait', async () => {
+    let fail = true;
+    const { sup, children } = setup({
+      waitForLock: async (pid) => (fail || pid === undefined ? null : { pid, port: 4000 + pid, token: 't' }),
+    });
+    void sup.start();
+    await vi.advanceTimersByTimeAsync(0); // no lock → SIGKILL → restart scheduled in 500ms
+    fail = false;
+    await vi.advanceTimersByTimeAsync(0);
+    expect(children).toHaveLength(1);
+    sup.retryNow();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(children).toHaveLength(2);
+    await expect(sup.ready()).resolves.toEqual({ port: 4101, token: 't' });
   });
 });

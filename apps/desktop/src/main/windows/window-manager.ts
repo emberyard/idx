@@ -35,7 +35,7 @@ export type WindowEvent =
 
 export interface WindowManagerDeps {
   factory: WindowFactory;
-  host: Pick<HostApi, 'windowList' | 'projectList' | 'windowRegister'>;
+  host: Pick<HostApi, 'windowList' | 'projectList' | 'windowRegister' | 'windowUnregister'>;
   persister: WindowPersister;
   newId: () => string;
   log: Log;
@@ -74,6 +74,7 @@ export class WindowManager {
     if (plan.open.length === 0) this.createFrom(this.freshRecord([]));
     this.d.persister.arm();
     await Promise.all(this.model.all().map((w) => this.register(w)));
+    await this.pruneClosed(saved);
     return { opened: this.handles.size, skipped: plan.skipped.length };
   }
 
@@ -226,6 +227,18 @@ export class WindowManager {
 
   private schedule(windowId: string): void {
     this.d.persister.schedule(windowId, () => this.model.get(windowId));
+  }
+
+  /** User-closed windows (projectIds: []) were just skipped by restore; drop their records so they don't pile up. */
+  private async pruneClosed(saved: readonly SavedWindow[]): Promise<void> {
+    const closed = saved.filter((w) => w.projectIds.length === 0 && !this.handles.has(w.id));
+    await Promise.all(closed.map(async (w) => {
+      try {
+        await this.d.host.windowUnregister(w.id);
+      } catch (err) {
+        this.d.log('warn', `window.unregister failed for ${w.id}: ${String(err)}`);
+      }
+    }));
   }
 
   private async register(w: SavedWindow): Promise<void> {

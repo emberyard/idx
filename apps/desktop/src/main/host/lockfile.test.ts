@@ -54,4 +54,16 @@ describe('waitForHostLock', () => {
     });
     expect(got).toBeNull();
   });
+  it('stops polling as soon as the signal aborts', async () => {
+    let t = 0;
+    let reads = 0;
+    const ac = new AbortController();
+    const got = await waitForHostLock({
+      read: async () => { reads += 1; if (reads === 2) ac.abort(); return null; },
+      pid: 99, timeoutMs: 15_000, intervalMs: 100, signal: ac.signal,
+      sleep: async (ms) => { t += ms; }, now: () => t,
+    });
+    expect(got).toBeNull();
+    expect(reads).toBe(2);
+  });
 });

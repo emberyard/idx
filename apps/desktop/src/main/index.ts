@@ -1,8 +1,8 @@
-import { BrowserWindow, Menu, app, ipcMain, nativeTheme, screen, shell } from 'electron';
+import { BrowserWindow, Menu, app, dialog, ipcMain, nativeTheme, screen, shell } from 'electron';
 import { createWriteStream, mkdirSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
-import { PRODUCT_NAME } from '@idx/protocol/config';
+import { PRODUCT_NAME, idxPathsFromRoot } from '@idx/protocol/config';
 import * as C from '@idx/protocol/config-desktop';
 import { windowBackground } from '@idx/tokens';
 import { IPC } from '../shared/ipc';
@@ -20,7 +20,7 @@ import { registerIpc } from './ipc/register';
 import { isTrustedRendererUrl } from './ipc/trusted';
 import { createLogger, setLogSink } from './log';
 import { buildAppMenuTemplate } from './menu/app-menu';
-import { resolveHostCommand, resolveRendererEntry } from './paths';
+import { resolveDataDir, resolveHostCommand, resolveRendererEntry } from './paths';
 import { installFileProtocol, realRoots, registerFileSchemePrivileged } from './files/electron';
 import { lastScreenshotPath, openPathInEditor, pickFolder, revealInFinder, screenshotFolder } from './shell/electron';
 import { createShutdown, startApp } from './startup';
@@ -34,8 +34,8 @@ import { WindowManager } from './windows/window-manager';
 
 app.setName(PRODUCT_NAME);
 // Data root is a fixed codename folder (renaming the product never moves data). Dev gets its own
-// folder so it never adopts the installed app's host.
-app.setPath('userData', join(app.getPath('appData'), `${C.DESKTOP_DATA_DIR_NAME}${app.isPackaged ? '' : '-dev'}`));
+// folder so it never adopts the installed app's host. IDX_DATA_DIR overrides both (dev/test).
+app.setPath('userData', resolveDataDir({ appData: app.getPath('appData'), isPackaged: app.isPackaged, env: process.env }));
 
 registerFileSchemePrivileged(); // before ready
 
@@ -53,23 +53,18 @@ async function main(): Promise<void> {
   setLogSink((line) => { logFile.write(`${line}\n`); });
   const log = createLogger('main');
 
-  const lockPath = join(userData, C.HOST_LOCKFILE_NAME);
+  const lockPath = idxPathsFromRoot(userData).lockfile;
+  const hostSpawner = createHostSpawner(join(userData, 'logs', 'host.log'), C.HOST_OUTPUT_TAIL_LINES);
   const renderer = resolveRendererEntry({ isPackaged: app.isPackaged, env: process.env, resourcesPath: process.resourcesPath, devDefaultUrl: C.RENDERER_DEV_URL_DEFAULT });
 
   const host = new HostConnection(protocolClientFactory, C.HOST_RECONNECT_DELAY_MS);
   const supervisor = new HostSupervisor(
     {
-      command: () => resolveHostCommand({
-        isPackaged: app.isPackaged,
-        execPath: process.execPath,
-        appPath: app.getAppPath(),
-        devHostEntry: join(import.meta.dirname, '../../../host/dist/main.js'),
-        dataDir: userData,
-      }),
-      spawn: createHostSpawner(join(userData, 'logs', 'host.log')),
+      command: () => resolveHostCommand({ execPath: process.execPath, appPath: app.getAppPath(), dataDir: userData, env: process.env }),
+      spawn: (cmd) => hostSpawner.spawn(cmd),
       readLock: () => readHostLock(lockPath),
-      waitForLock: (pid) => waitForHostLock({
-        read: () => readHostLock(lockPath), pid, timeoutMs: C.HOST_START_TIMEOUT_MS, intervalMs: C.HOST_LOCK_POLL_MS,
+      waitForLock: (pid, signal) => waitForHostLock({
+        read: () => readHostLock(lockPath), pid, signal, timeoutMs: C.HOST_START_TIMEOUT_MS, intervalMs: C.HOST_LOCK_POLL_MS,
         sleep: (ms) => new Promise<void>((r) => { setTimeout(r, ms); }), now: Date.now,
       }),
       isPidAlive: (pid) => isPidAlive(pid),
@@ -191,8 +186,24 @@ async function main(): Promise<void> {
   app.on('activate', () => { if (windows.count() === 0) windows.openNew([]); });
   app.on('second-instance', () => { const id = windows.focused() ?? windows.first(); if (id) windows.focus(id); });
 
-  await startApp({
+  const hostStartFailed = async (): Promise<'retry' | 'quit'> => {
+    const output = hostSpawner.tail();
+    const { response } = await dialog.showMessageBox({
+      type: 'error',
+      title: PRODUCT_NAME,
+      message: `${PRODUCT_NAME} could not start its background service.`,
+      detail: output.length > 0 ? `Last output:\n${output.join('\n')}` : 'The service produced no output. See logs/host.log in the data folder.',
+      buttons: ['Retry', 'Quit'],
+      defaultId: 0,
+      cancelId: 1,
+    });
+    return response === 0 ? 'retry' : 'quit';
+  };
+
+  const started = await startApp({
     supervisor,
+    firstReadyTimeoutMs: C.HOST_FIRST_READY_TIMEOUT_MS,
+    hostStartFailed,
     host,
     windows,
     attention,
@@ -221,5 +232,6 @@ async function main(): Promise<void> {
       checkForUpdates: () => updater.check(),
     }))),
   });
+  if (!started) { app.quit(); return; }
   await refreshNames();
 }

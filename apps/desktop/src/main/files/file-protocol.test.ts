@@ -64,11 +64,14 @@ describe('planFileResponse', () => {
     '/root/dir.png': { isFile: false, size: 0 },
     '/root/link.png': { isFile: true, size: 10 },
     '/etc/secret.png': { isFile: true, size: 10 },
+    '/root/page.html': { isFile: true, size: 10 },
   };
   const deps = {
     roots: async () => ['/root'],
     realpath: async (p: string) => {
       if (p === '/root/link.png') return '/etc/secret.png'; // symlink escaping the root
+      if (p === '/root/disguised.png') return '/root/page.html'; // in-root link to active content
+      if (p === '/root/clip') return '/root/a.mp4'; // extensionless link to a video
       if (!(p in files)) throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
       return p;
     },
@@ -95,5 +98,10 @@ describe('planFileResponse', () => {
   });
   it('404 for a missing file', async () => {
     expect((await plan(toIdxFileUrl('/root/gone.png'))).status).toBe(404);
+  });
+
+  it('content type follows the resolved file, not the requested name', async () => {
+    expect((await plan(toIdxFileUrl('/root/disguised.png'))).status).toBe(403);
+    expect(await plan(toIdxFileUrl('/root/clip'))).toMatchObject({ status: 200, path: '/root/a.mp4', headers: { 'Content-Type': 'video/mp4' } });
   });
 });

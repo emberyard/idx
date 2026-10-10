@@ -4,14 +4,11 @@
  * Browser-safe: no node built-ins.
  */
 
-// PRODUCT_NAME / APP_ID live in config.ts.
+import { RENDERER_DEV_PORT } from './config.js';
 
-/** Data folder under ~/Library/Application Support (= DATA_DIR_NAME in config.ts). Fixed so a rename never moves data. */
-export const DESKTOP_DATA_DIR_NAME = 'IDX';
-/** Lockfile the host writes in its data root (= idxPathsFromRoot().lockfile basename). */
-export const HOST_LOCKFILE_NAME = 'host.json';
-/** Env var the host reads for its data root (= ENV_DATA_DIR in config.ts). */
-export const HOST_DATA_DIR_ENV = 'IDX_DATA_DIR';
+// PRODUCT_NAME, APP_ID, DATA_DIR_NAME, ENV_DATA_DIR, HOST_BIND_ADDRESS, hostUrl() and the lockfile path
+// (idxPathsFromRoot) live in config.ts; only desktop-specific values are here.
+
 export const HOST_START_TIMEOUT_MS = 15_000;
 export const HOST_LOCK_POLL_MS = 100;
 export const HOST_PING_INTERVAL_MS = 5_000;
@@ -33,12 +30,18 @@ export const UPDATE_CHECK_DELAY_MS = 5_000;
 export const UPDATE_PERIODIC_CHECK_MS = 4 * 60 * 60 * 1000;
 export const UPDATE_INSTALL_DELAY_MS = 3_000;
 export const UPDATE_RETRY_BACKOFF_MS = [2_000, 8_000, 20_000] as const;
-/** Renderer Vite dev server (port = RENDERER_DEV_PORT in config.ts). */
-export const RENDERER_DEV_URL_DEFAULT = 'http://localhost:5733';
+/** Renderer Vite dev server. */
+export const RENDERER_DEV_URL_DEFAULT = `http://localhost:${RENDERER_DEV_PORT}`;
+/** Dev override for the renderer URL. */
+export const ENV_RENDERER_URL = 'IDX_RENDERER_URL';
+/** Dev/test override: run the host with this Node binary instead of Electron-as-Node. */
+export const ENV_HOST_NODE = 'IDX_HOST_NODE';
+/** startApp shows the "host failed to start" dialog after this long without a ready host. */
+export const HOST_FIRST_READY_TIMEOUT_MS = 20_000;
+/** Last host stderr/stdout lines kept for that dialog. */
+export const HOST_OUTPUT_TAIL_LINES = 20;
 export const BROWSER_HOME_URL = 'about:blank';
 export const BROWSER_SEARCH_URL = 'https://duckduckgo.com/?q=';
-/** Loopback address the host binds (= HOST_BIND_ADDRESS in config.ts). */
-export const HOST_BIND_ADDRESS_DESKTOP = '127.0.0.1';
 /** ⌘⇧V "paste last screenshot": newest image in the macOS screenshot folder, no older than this. */
 export const SCREENSHOT_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 export const SCREENSHOT_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp'] as const;

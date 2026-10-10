@@ -37,6 +37,7 @@ function setup(saved: SavedWindow[], projects: ProjectSummary[]) {
     windowList: vi.fn(async () => { calls.push('list'); return saved; }),
     projectList: vi.fn(async () => { calls.push('projects'); return projects; }),
     windowRegister: vi.fn(async (w: SavedWindow) => { calls.push(`register:${w.id}`); }),
+    windowUnregister: vi.fn(async (id: string) => { calls.push(`unregister:${id}`); }),
   };
   const persister = new WindowPersister(async (w) => { calls.push(`save:${w.id}:${w.projectIds.join(',')}`); }, 0, () => {});
   const created: FakeHandle[] = [];
@@ -172,5 +173,8 @@ describe('WindowManager close → restore round trip', () => {
     const second = setup([...saved.values()], [proj('p1'), proj('p2')]);
     expect(await second.wm.restore()).toEqual({ opened: 1, skipped: 1 });
     expect(second.created.map((h) => h.windowId)).toEqual(['w2']);
+    // …and the closed record is pruned after restore, so empties never accumulate.
+    expect(second.calls).toContain('unregister:w1');
+    expect(second.calls.filter((c) => c.startsWith('unregister:'))).toEqual(['unregister:w1']);
   });
 });

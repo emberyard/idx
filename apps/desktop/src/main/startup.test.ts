@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { IPC } from '../shared/ipc';
 import { createShutdown, startApp, type StartupDeps } from './startup';
 
@@ -11,7 +11,11 @@ function setup() {
     supervisor: {
       start: async () => { order.push('supervisor.start'); return { port: 4100, token: 'a' }; },
       onReady: (cb) => { restart = cb; return () => {}; },
+      ready: async () => ({ port: 4100, token: 'a' }),
+      retryNow: () => { order.push('retryNow'); },
     },
+    firstReadyTimeoutMs: 20_000,
+    hostStartFailed: async () => { order.push('failed'); return 'quit' as const; },
     host: {
       connect: (ep) => { order.push(`connect:${ep.port}`); },
       onEvent: (ev) => { order.push(`sub:${ev}`); return () => {}; },
@@ -39,6 +43,35 @@ describe('startApp', () => {
     order.length = 0;
     restart(4200);
     expect(order).toEqual(['connect:4200', `broadcast:${IPC.hostChanged}:${JSON.stringify({ url: 'ws://127.0.0.1:4200/?token=b', port: 4200, token: 'b' })}`]);
+  });
+});
+
+describe('startApp when the host never becomes ready', () => {
+  afterEach(() => { vi.useRealTimers(); });
+  const never = (): Promise<{ port: number; token: string }> => new Promise(() => {});
+
+  it('times out, asks the user, and Quit stops before restoring any window', async () => {
+    vi.useFakeTimers();
+    const { d, order } = setup();
+    d.supervisor.start = async () => { order.push('supervisor.start'); return never(); };
+    const p = startApp(d);
+    await vi.advanceTimersByTimeAsync(19_999);
+    expect(order).not.toContain('failed');
+    await vi.advanceTimersByTimeAsync(1);
+    await expect(p).resolves.toBe(false);
+    expect(order).toEqual(['ipc', 'menu', 'supervisor.start', 'failed']);
+  });
+
+  it('Retry restarts the host now and continues startup once it is ready', async () => {
+    vi.useFakeTimers();
+    const { d, order } = setup();
+    d.supervisor.start = async () => { order.push('supervisor.start'); return never(); };
+    d.hostStartFailed = async () => { order.push('failed'); return 'retry'; };
+    d.supervisor.ready = async () => ({ port: 4300, token: 'r' });
+    const p = startApp(d);
+    await vi.advanceTimersByTimeAsync(20_000);
+    await expect(p).resolves.toBe(true);
+    expect(order).toEqual(['ipc', 'menu', 'supervisor.start', 'failed', 'retryNow', 'connect:4300', 'sub:attention.changed', 'restore', 'attention', 'updater']);
   });
 });
 

@@ -61,9 +61,11 @@ export async function waitForHostLock(o: {
   intervalMs: number;
   sleep: (ms: number) => Promise<void>;
   now: () => number;
+  /** Abort (e.g. the child exited) to stop polling immediately. */
+  signal?: AbortSignal;
 }): Promise<HostLock | null> {
   const deadline = o.now() + o.timeoutMs;
-  while (o.now() < deadline) {
+  while (o.now() < deadline && !o.signal?.aborted) {
     const lock = await o.read();
     if (lock && (o.pid === undefined || lock.pid === o.pid)) return lock;
     await o.sleep(o.intervalMs);
