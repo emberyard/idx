@@ -1,12 +1,13 @@
 import { randomUUID, type UUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
-import type { SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
+import type { SDKMessage, SDKResultMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import { AsyncQueue } from './async-queue.js';
 import type { DriverEvents, InitInfo, Part, PermissionAnswer, SendInput, SessionStatus, StartOptions, StatusEvent } from '@idx/protocol/driver';
 import { buildUserMessage, type ReadFileFn } from './images.js';
 import { TranscriptMapper } from './mapper.js';
 import { buildQueryOptions } from './options.js';
 import { PermissionBroker } from './permissions.js';
+import { TurnTracker } from './turn.js';
 import { realQuery, realSessionFns, type QueryFn, type QueryHandle, type SessionStoreFns } from './transport.js';
 
 export interface ClaudeDriverConfig {
@@ -50,6 +51,9 @@ export class ClaudeDriver {
   #outstanding = 0;
   #turnStartedAt = 0;
   #pendingCheckpoints: string[] = [];
+  #turn = new TurnTracker();
+  #interrupted = false;
+  #turnWaiters: Array<() => void> = [];
 
   constructor(cfg: ClaudeDriverConfig) {
     this.#cfg = cfg;
@@ -108,6 +112,7 @@ export class ClaudeDriver {
     this.#state = 'stopped';
     this.#live = undefined;
     this.#broker.cancelAll('Session stopped');
+    this.#releaseTurnWaiters();
     if (live) {
       live.input.close();
       live.q.close();
@@ -120,6 +125,8 @@ export class ClaudeDriver {
     this.#providerSessionId = undefined;
     this.#mapper = new TranscriptMapper(this.sessionId, this.#now);
     this.#outstanding = 0;
+    this.#turn = new TurnTracker();
+    this.#interrupted = false;
     this.#pendingCheckpoints = [];
     const input = new AsyncQueue<SDKUserMessage>();
     const q = this.#query({ prompt: input, options: buildQueryOptions({
@@ -155,13 +162,38 @@ export class ClaudeDriver {
 
   #handle(msg: SDKMessage): void {
     for (const ev of this.#mapper.handle(msg)) {
+      this.#turn.observe(ev);
       switch (ev.kind) {
         case 'message': this.events.emit('message', ev.message); break;
         case 'delta': this.events.emit('delta', { messageId: ev.messageId, kind: ev.part, text: ev.text }); break;
         case 'init': this.#onInit(ev.info); break;
+        case 'assistantError': this.events.emit('failure', { message: `Claude reported ${ev.code}`, code: ev.code }); break;
+        case 'result': this.#onResult(ev.result); break;
         default: break;
       }
     }
+  }
+
+  #onResult(result: SDKResultMessage): void {
+    const now = this.#now();
+    const { summary, outcome } = this.#turn.finish(result, {
+      interrupted: this.#interrupted, durationMs: now - this.#turnStartedAt,
+      summaryId: `turn:${result.uuid}`, sessionId: this.sessionId, now,
+    });
+    if (summary) this.events.emit('message', summary);
+    this.#outstanding = Math.max(0, this.#outstanding - 1);
+    this.#interrupted = false;
+    if (this.#outstanding > 0) {
+      this.#turnStartedAt = now;
+      this.#setStatus({ status: 'working' });
+      return;
+    }
+    this.#releaseTurnWaiters();
+    this.#setStatus(outcome);
+  }
+
+  #releaseTurnWaiters(): void {
+    for (const waiter of this.#turnWaiters.splice(0)) waiter();
   }
 
   #onInit(info: InitInfo): void {
@@ -175,6 +207,7 @@ export class ClaudeDriver {
     this.#live = undefined;
     live.input.close();
     this.#broker.cancelAll('Claude session ended');
+    this.#releaseTurnWaiters();
     this.events.emit('failure', { message });
     this.#setStatus({ status: 'error', attention: 'error', detail: message });
   }
