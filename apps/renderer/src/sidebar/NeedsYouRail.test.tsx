@@ -23,6 +23,7 @@ it('lists attention across projects, urgent first, and jumps on click', async ()
     },
   });
   const rows = screen.getAllByRole('button');
+  expect(rows).toHaveLength(1);
   expect(rows[0]).toHaveTextContent('Run pnpm deploy?');
   expect(rows[0]).toHaveTextContent('site');
   expect(rows[0]).toHaveTextContent('5m');
@@ -31,4 +32,19 @@ it('lists attention across projects, urgent first, and jumps on click', async ()
   expect(store.getState().activeProjectId).toBe('p2');
   expect(store.getState().activeSessionByProject.p2).toBe('s2');
   expect(client.calls.some((c) => c.method === 'project.open')).toBe(true);
+});
+
+it('holds only permission / question / error: a finished session is not waiting on you', () => {
+  const now = Date.now();
+  renderWithIdx(<NeedsYouRail />, {
+    state: {
+      projects: { p1: makeProject({ id: 'p1', name: 'idx' }) },
+      sessions: { s1: makeSession({ id: 's1', projectId: 'p1', title: 'Shipped it', status: 'done' }) },
+      attention: [makeAttention({ sessionId: 's1', projectId: 'p1', kind: 'done', since: now })],
+    },
+  });
+  const rail = screen.getByRole('region', { name: 'Waiting on you' });
+  expect(rail).toHaveTextContent('Nothing is waiting on you');
+  expect(rail).not.toHaveTextContent('Shipped it');
+  expect(screen.queryByRole('button')).toBeNull();
 });

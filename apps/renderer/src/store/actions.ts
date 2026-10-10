@@ -6,6 +6,7 @@ import { toast } from '../ui/Toast';
 import { loadMessages, loadSessions } from './hydrate';
 import { modeForProject, rememberMode } from './modes';
 import { profileForProject, rememberProfile } from './profiles';
+import { modelForProject, rememberModel } from '../composer/modelPrefs';
 import { nextAttention, selectActiveSessionId } from './selectors';
 import type { ResizablePart } from '../shell/layout';
 import type { DiffTarget, IdxStore, SettingsSection, TerminalTab } from './store';
@@ -61,7 +62,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     set((s) => ({
       activeProjectId: projectId,
       view: 'chat',
-      draft: { ...s.draft, profileId: profileForProject(s.profiles, projectId) ?? s.draft.profileId, mode: modeForProject(projectId) },
+      draft: { ...s.draft, profileId: profileForProject(s.profiles, projectId) ?? s.draft.profileId, model: modelForProject(projectId), mode: modeForProject(projectId) },
       windowProjectIds: s.windowProjectIds.includes(projectId) ? s.windowProjectIds : [...s.windowProjectIds, projectId],
     }));
     await client.call('project.open', { projectId }).catch(fail("Couldn't open project"));
@@ -198,6 +199,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       client.call('session.answerPermission', { sessionId, permissionId, decision }).catch(fail("Answer wasn't delivered")),
     async setModel(model) {
       set((s) => ({ draft: { ...s.draft, model } }));
+      const projectId = get().activeProjectId;
+      if (projectId) rememberModel(projectId, model);
       await withSession((sessionId) => client.call('session.setModel', { sessionId, model }).catch(fail("Couldn't switch model")))();
     },
     async setMode(mode) {

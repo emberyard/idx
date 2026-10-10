@@ -7,11 +7,11 @@ import { useActions, useIdx } from '../store/context';
 import { orderAttention } from '../store/selectors';
 import { Badge, type GlyphKind, StatusGlyph } from '../ui';
 
-const GLYPH: Record<AttentionItem['kind'], { kind: GlyphKind; label: string; fallback: string }> = {
+/** The rail holds only what waits on you; finished sessions live in the sidebar's Idle / Settled groups. */
+const GLYPH: Record<Exclude<AttentionItem['kind'], 'done'>, { kind: GlyphKind; label: string; fallback: string }> = {
   permission: { kind: 'approval', label: 'Permission request', fallback: 'Waiting for permission' },
   question: { kind: 'input', label: 'Question', fallback: 'Asked you a question' },
   error: { kind: 'error', label: 'Error', fallback: 'Stopped with an error' },
-  done: { kind: 'done', label: 'Finished', fallback: 'Finished' },
 };
 
 export function NeedsYouRail() {
@@ -35,6 +35,7 @@ export function NeedsYouRail() {
         <p className="px-2 pb-1 text-xs text-sidebar-muted-foreground/70">Nothing is waiting on you</p>
       ) : (
         items.map((a) => {
+          if (a.kind === 'done') return null;
           const g = GLYPH[a.kind];
           return (
             <button key={`${a.sessionId}-${a.kind}`} type="button" onClick={() => void open(a)}

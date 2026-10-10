@@ -30,10 +30,16 @@ function FileSection({ file, mode }: { file: FileDiffData; mode: 'unified' | 'sp
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex h-control w-full items-center gap-2 px-3 text-left text-xs">
         <ChevronRight aria-hidden className={cn('size-icon-status', open && 'rotate-90')} />
         <span className="min-w-0 flex-1 truncate font-mono">{file.path}</span>
-        <span className="text-success-foreground tabular-nums">+{file.add}</span>
-        <span className="text-error-foreground tabular-nums">−{file.del}</span>
+        {file.kind === undefined || file.kind === 'text' ? (
+          <>
+            <span className="text-success-foreground tabular-nums">+{file.add}</span>
+            <span className="text-error-foreground tabular-nums">−{file.del}</span>
+          </>
+        ) : null}
       </button>
-      {open ? (
+      {open && file.kind !== undefined && file.kind !== 'text' ? (
+        <p className="px-3 pb-2 text-xs text-muted-foreground">{file.kind === 'binary' ? 'Binary file' : 'Too large to diff'}</p>
+      ) : open ? (
         <div className="overflow-x-auto bg-well font-mono text-code-inline text-well-foreground">
           {hunks.map((h) => (
             <div key={h.header}>

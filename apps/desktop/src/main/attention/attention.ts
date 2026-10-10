@@ -1,7 +1,7 @@
-import { PRODUCT_NAME } from '@idx/protocol/config';
+import { PRODUCT_NAME, URGENT_ATTENTION_KINDS } from '@idx/protocol/config';
 import type { AttentionItem, AttentionKind } from '../host/host-api';
 
-const NEEDS_YOU: ReadonlySet<AttentionKind> = new Set<AttentionKind>(['permission', 'question', 'error']);
+const NEEDS_YOU: ReadonlySet<AttentionKind> = new Set<AttentionKind>(URGENT_ATTENTION_KINDS);
 const BADGE_MAX = 99;
 
 export function badgeCount(items: readonly AttentionItem[]): number {

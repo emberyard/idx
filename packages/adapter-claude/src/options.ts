@@ -1,5 +1,8 @@
-import type { Options, PermissionMode } from '@anthropic-ai/claude-agent-sdk';
+import { isAbsolute, resolve } from 'node:path';
+import type { HookCallback, Options, PermissionMode } from '@anthropic-ai/claude-agent-sdk';
 import type { IdxPermissionMode } from '@idx/protocol/driver';
+import { FILE_TOOLS } from './files-changed.js';
+import { isObj } from './mapper.js';
 
 /** IDX mode → SDK 0.3.296 `PermissionMode` (sdk.d.ts: 'default' | 'acceptEdits' | 'bypassPermissions' | 'plan' | 'dontAsk' | 'auto'). */
 const SDK_MODE: Record<IdxPermissionMode, PermissionMode> = {
@@ -34,6 +37,29 @@ export interface BuildOptionsInput {
   resume?: string | undefined;
   fork?: boolean | undefined;
   canUseTool: NonNullable<Options['canUseTool']>;
+  /** Called synchronously before a file tool writes, so the host can snapshot the old content. */
+  onFileWillChange?: ((path: string, toolUseId: string) => void) | undefined;
+}
+
+/**
+ * PreToolUse hook for the file tools. The CLI waits for the hook, so a synchronous listener runs
+ * strictly before the write. It never decides anything: it always continues, even if the listener throws.
+ */
+export function fileWillChangeHook(cwd: string, listener: (path: string, toolUseId: string) => void): HookCallback {
+  return async (input, toolUseId) => {
+    if (input.hook_event_name === 'PreToolUse') {
+      const inp = isObj(input.tool_input) ? input.tool_input : {};
+      const raw = typeof inp.file_path === 'string' ? inp.file_path : typeof inp.notebook_path === 'string' ? inp.notebook_path : undefined;
+      if (raw !== undefined) {
+        try {
+          listener(isAbsolute(raw) ? raw : resolve(input.cwd || cwd, raw), input.tool_use_id ?? toolUseId ?? '');
+        } catch {
+          // a failed snapshot only costs the diff view; the tool must still run
+        }
+      }
+    }
+    return { continue: true };
+  };
 }
 
 export function buildQueryOptions(i: BuildOptionsInput): Options {
@@ -56,6 +82,9 @@ export function buildQueryOptions(i: BuildOptionsInput): Options {
     canUseTool: i.canUseTool,
     env: mergeEnv(i.baseEnv, i.profileEnv, i.clientApp),
   };
+  if (i.onFileWillChange !== undefined) {
+    options.hooks = { PreToolUse: [{ matcher: [...FILE_TOOLS].join('|'), hooks: [fileWillChangeHook(i.cwd, i.onFileWillChange)] }] };
+  }
   if (i.model !== undefined && i.model !== 'default') options.model = i.model;
   if (i.resume !== undefined) options.resume = i.resume;
   if (i.fork === true) options.forkSession = true;

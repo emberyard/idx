@@ -73,7 +73,12 @@ export const FileChange = z.object({
   del: z.number().int().nonnegative(),
 });
 export type FileChange = z.infer<typeof FileChange>;
-export const FilesChangedPart = z.object({ type: z.literal('files_changed'), files: z.array(FileChange) });
+export const FilesChangedPart = z.object({
+  type: z.literal('files_changed'),
+  files: z.array(FileChange),
+  /** Set by the host when it holds before/after snapshots for the turn; "Open diff" shows only then. */
+  diff: z.boolean().optional(),
+});
 export const Part = z.discriminatedUnion('type', [
   TextPart, ImagePart, ToolUsePart, ToolResultPart, ThinkingPart, WorkedPart, FilesChangedPart,
 ]);
@@ -208,12 +213,22 @@ export type HostLock = z.infer<typeof HostLock>;
 export const SlashCommand = z.object({ name: z.string().min(1), description: z.string(), argumentHint: z.string().optional() });
 export type SlashCommand = z.infer<typeof SlashCommand>;
 /** Model picker entry, fed by the SDK's `supportedModels()`; never hardcoded (subsystem D). */
-export const ModelInfo = z.object({ value: z.string().min(1), displayName: z.string(), description: z.string().optional() });
+export const ModelInfo = z.object({
+  value: z.string().min(1),
+  displayName: z.string(),
+  description: z.string().optional(),
+  /** Canonical model id the alias resolves to, as reported by the CLI (never typed by IDX). */
+  resolvedModel: z.string().min(1).optional(),
+  /** The CLI's own default row (`value === MODELS.defaultAlias`). */
+  isDefault: z.boolean().optional(),
+});
 export type ModelInfo = z.infer<typeof ModelInfo>;
 /** One file's unified patch for a single assistant turn (subsystem D). */
 export const FileDiff = z.object({
   path: z.string().min(1),
   patch: z.string(),
+  /** `binary` / `too_large`: no patch, the view says so. Absent = text. */
+  kind: z.enum(['text', 'binary', 'too_large']).optional(),
   add: z.number().int().nonnegative(),
   del: z.number().int().nonnegative(),
 });

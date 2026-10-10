@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { UpdateStatus } from '../../shared/bridge';
-import { UpdaterController, isNetworkError, type UpdaterLike } from './updater';
+import { UpdaterController, isNetworkError, isNoReleaseError, updaterLogLevel, type UpdaterLike } from './updater';
 
 class FakeUpdater extends EventEmitter implements UpdaterLike {
   autoDownload = false;
@@ -20,7 +20,7 @@ function setup(isDev = false) {
     emit: (s: UpdateStatus) => { statuses.push(s); },
     resetNetwork: vi.fn(async () => {}),
     prepareForQuit: vi.fn(async () => { order.push('prepare'); }),
-    log: () => {},
+    log: vi.fn((_level: 'info' | 'warn' | 'error', _msg: string) => {}),
     checkDelayMs: 5000, periodicMs: 4 * 3600_000, installDelayMs: 3000, retryBackoffMs: [2000, 8000, 20000],
   };
   u.quitAndInstall.mockImplementation(() => { order.push('quitAndInstall'); });
@@ -104,5 +104,38 @@ describe('UpdaterController', () => {
   it('classifies network errors', () => {
     expect(['net::ERR_INTERNET_DISCONNECTED', 'getaddrinfo ENOTFOUND github.com', 'socket hang up'].every(isNetworkError)).toBe(true);
     expect(isNetworkError('SIGTRAP')).toBe(false);
+  });
+  it('"no published release" is one INFO line, never an ERROR, never in the UI', async () => {
+    const { c, u, statuses, deps } = setup();
+    c.start();
+    const noRelease = Object.assign(new Error('No published versions on GitHub'), { code: 'ERR_UPDATER_NO_PUBLISHED_VERSIONS' });
+    u.checkForUpdates.mockRejectedValue(noRelease);
+    u.emit('checking-for-update');
+    u.emit('error', noRelease);
+    c.check();
+    await vi.advanceTimersByTimeAsync(0);
+    u.emit('error', noRelease);
+    const levels = deps.log.mock.calls.map(([level]) => level);
+    expect(levels).toEqual(['info']);
+    expect(deps.log.mock.calls[0]?.[1]).toMatch(/no published release/i);
+    expect(statuses.some((st) => st.phase === 'error')).toBe(false);
+    expect(statuses.at(-1)).toEqual({ phase: 'idle' });
+    expect(deps.resetNetwork).not.toHaveBeenCalled();
+  });
+
+  it('real errors stay ERROR', () => {
+    const { c, u, deps } = setup();
+    c.start();
+    u.emit('error', new Error('Code signature did not pass validation'));
+    expect(deps.log).toHaveBeenCalledWith('error', expect.stringContaining('Code signature'));
+  });
+
+  it('recognises the no-release error by code or message, and quiets electron-updater\'s own stack dump of it', () => {
+    expect(isNoReleaseError(Object.assign(new Error('x'), { code: 'ERR_UPDATER_NO_PUBLISHED_VERSIONS' }))).toBe(true);
+    expect(isNoReleaseError(new Error('No published versions on GitHub'))).toBe(true);
+    expect(isNoReleaseError(new Error('net::ERR_FAILED'))).toBe(false);
+    expect(updaterLogLevel('error', 'Error: Error: No published versions on GitHub\n    at GitHubProvider.getLatestVersion')).toBeNull();
+    expect(updaterLogLevel('error', 'Error: Code signature did not pass validation')).toBe('error');
+    expect(updaterLogLevel('info', 'Checking for update')).toBe('info');
   });
 });

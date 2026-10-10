@@ -44,7 +44,9 @@ export interface IdxPreload {
   openInEditor(absPath: string, editor: 'cursor'): Promise<void>;
   pickFolder(): Promise<string | null>;
   pasteLastScreenshot(): Promise<string | null>;
-  saveClipboardImage(data: ArrayBuffer, mime: string): Promise<string>;
+  /** Main writes the system clipboard image to `<data>/screenshots/<uuid>.png`; null when there is none. */
+  saveClipboardImage(): Promise<string | null>;
+  /** On-disk path of a dropped/picked file; '' when it has none (e.g. dragged out of a web page). */
   pathForFile(file: File): string;
   /** Cross-window project drag (main tracks the OS cursor). */
   drag: { start(projectId: string): void; drop(index: number): void; end(): void };
@@ -125,10 +127,8 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
     async openInEditor(abs, editor) { await b.shell.openInEditor(abs, editor); },
     pickFolder: () => b.shell.pickFolder(),
     pasteLastScreenshot: () => b.shell.pasteLastScreenshot(),
-    // GAP(C): no clipboard-image save on the bridge yet; callers treat a rejection as "not supported".
-    saveClipboardImage: () => Promise.reject(new Error('Pasting images from the clipboard is not available yet')),
-    // GAP(C): webUtils.getPathForFile is not exposed; dropped files without a path are skipped.
-    pathForFile: (file) => (file as File & { path?: string }).path ?? '',
+    saveClipboardImage: () => b.shell.saveClipboardImage(),
+    pathForFile: (file) => b.shell.pathForFile(file),
     drag: { start: (id) => b.drag.start(id), drop: (i) => b.drag.drop(i), end: () => b.drag.end() },
     persistWindow: (w) => b.window.update({ projectIds: w.projectIds, activeProjectId: w.activeProjectId, layout: layoutToWire(w.layout) }),
     onWindowState: (cb) => b.window.onState((w) => cb(snapshotFromBridge(w))),

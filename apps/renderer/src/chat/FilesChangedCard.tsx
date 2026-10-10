@@ -3,7 +3,8 @@ import { useActions } from '../store/context';
 import { Button } from '../ui';
 import type { ChangedFile } from './timeline';
 
-export function FilesChangedCard({ sessionId, messageId, files }: { sessionId: string; messageId: string; files: ChangedFile[] }) {
+/** "Open diff" shows only when the host holds snapshots for the turn (`diffAvailable`); otherwise there is nothing to open. */
+export function FilesChangedCard({ sessionId, messageId, files, diffAvailable }: { sessionId: string; messageId: string; files: ChangedFile[]; diffAvailable: boolean }) {
   const actions = useActions();
   const add = files.reduce((n, f) => n + f.add, 0);
   const del = files.reduce((n, f) => n + f.del, 0);
@@ -13,9 +14,11 @@ export function FilesChangedCard({ sessionId, messageId, files }: { sessionId: s
         <span>{files.length === 1 ? '1 changed file' : `${files.length} changed files`}</span>
         <span className="text-success-foreground tabular-nums">+{add}</span>
         <span className="text-error-foreground tabular-nums">−{del}</span>
-        <Button size="xs" variant="outline" className="ml-auto" onClick={() => actions.openDiff({ sessionId, messageId })}>
-          <FileDiff /> Open diff
-        </Button>
+        {diffAvailable ? (
+          <Button size="xs" variant="outline" className="ml-auto" onClick={() => actions.openDiff({ sessionId, messageId })}>
+            <FileDiff /> Open diff
+          </Button>
+        ) : null}
       </header>
       <ul className="px-3 pb-2">
         {files.map((f) => (

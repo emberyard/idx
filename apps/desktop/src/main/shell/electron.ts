@@ -4,11 +4,14 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { accessSync, constants as fsConstants } from 'node:fs';
-import { dialog, shell, type BrowserWindow } from 'electron';
+import { randomUUID } from 'node:crypto';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { clipboard, dialog, nativeImage, shell, type BrowserWindow } from 'electron';
 import type { EditorChoice } from '../../shared/bridge';
 import { findOnPath, openInEditor } from './editor';
 import { SCREENSHOT_MAX_AGE_MS } from '@idx/protocol/config-desktop';
 import { findLastScreenshot, parseScreencaptureLocation, type DirEntry } from './screenshots';
+import { pickImageType, saveClipboardImage } from './clipboard-image';
 
 const run = promisify(execFile);
 
@@ -70,5 +73,31 @@ export function openPathInEditor(absPath: string, editor: EditorChoice): Promise
       try { await run(command, args, { timeout: 10_000 }); return true; } catch { return false; }
     },
     openPath: async (p) => (await shell.openPath(p)) === '',
+  });
+}
+
+/** Electron 44 clipboard: async `read()` → ClipboardItem; non-PNG images go through nativeImage to PNG. */
+async function readClipboardPng(): Promise<Buffer | null> {
+  for (const item of await clipboard.read()) {
+    const type = pickImageType(item.types);
+    if (type === null) continue;
+    const blob = await item.getType(type);
+    if (!(blob instanceof Blob)) continue;
+    const bytes = Buffer.from(await blob.arrayBuffer());
+    if (type === 'image/png') return bytes;
+    const img = nativeImage.createFromBuffer(bytes);
+    return img.isEmpty() ? null : img.toPNG();
+  }
+  return null;
+}
+
+/** Clipboard image (nativeImage) → `<dir>/<uuid>.png`; null when the clipboard holds no image. */
+export function saveClipboardImageTo(dir: string): Promise<string | null> {
+  return saveClipboardImage({
+    readPng: readClipboardPng,
+    dir,
+    newId: randomUUID,
+    mkdir: async (d) => { await mkdir(d, { recursive: true }); },
+    writeFile: (path, data) => writeFile(path, data),
   });
 }

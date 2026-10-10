@@ -1,9 +1,10 @@
-import { DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, MESSAGE_PAGE_SIZE } from '@idx/protocol/config';
+import { join } from 'node:path';
+import { DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, DIFFS, MESSAGE_PAGE_SIZE, MODELS } from '@idx/protocol/config';
 import type {
   ClaudeSessionDriver, DriverEvents, DriverFactory, DriverMessage, DriverPermission, DriverRegistry, SendInput, SessionDriver, StartOptions,
 } from '@idx/protocol/driver';
 import type {
-  AttentionKind, Message, Permission, Project, PermissionDecision, PermissionMode, PermissionResolution, Session, SessionEvent, SessionKind,
+  AttentionKind, FileDiff, Message, ModelInfo, Permission, Project, PermissionDecision, PermissionMode, PermissionResolution, Session, SessionEvent, SessionKind,
   SessionStatus, UserInput,
 } from '@idx/protocol/schemas';
 import type { AttentionService } from '../attention/attention-service.js';
@@ -13,6 +14,8 @@ import type { ProfileService } from '../profiles/profile-service.js';
 import type { ProjectService } from '../projects/project-service.js';
 import { quickChatName, titleFromPrompt } from '../projects/sandbox.js';
 import { newId } from '../util/ids.js';
+import { ModelCache, toModelInfo } from './model-cache.js';
+import { TurnSnapshots } from './turn-snapshots.js';
 import { SessionStore, type SessionPatch } from './session-store.js';
 
 export interface SessionServiceDeps extends HostDeps {
@@ -68,9 +71,13 @@ const isClaude = (d: SessionDriver): d is ClaudeSessionDriver =>
 export class SessionService {
   private readonly store: SessionStore;
   private readonly live = new Map<string, LiveDriver>();
+  private readonly modelCache: ModelCache;
+  readonly snapshots: TurnSnapshots;
 
   constructor(private readonly deps: SessionServiceDeps) {
     this.store = new SessionStore(deps.db);
+    this.modelCache = new ModelCache(join(deps.paths.root, MODELS.cacheFile), deps.now);
+    this.snapshots = new TurnSnapshots(join(deps.paths.root, DIFFS.dirName), deps.log);
   }
 
   list(opts: { projectId?: string | undefined; includeArchived?: boolean | undefined } = {}): Session[] {
@@ -204,13 +211,38 @@ export class SessionService {
     return list.map((c) => ({ name: c.name, description: c.description, ...(c.argumentHint ? { argumentHint: c.argumentHint } : {}) }));
   }
 
-  /** Model picker (subsystem D): the live driver's `supportedModels()`; empty until the session runs. */
-  async models(id: string | undefined): Promise<{ value: string; displayName: string; description?: string }[]> {
-    if (!id) return [];
-    this.get(id);
-    const driver = this.usableDriver(id);
-    const list = driver && isClaude(driver) ? await driver.supportedModels() : [];
-    return list.map((m) => ({ value: m.value, displayName: m.displayName, ...(m.description ? { description: m.description } : {}) }));
+  /**
+   * Model picker + sidebar names: the live driver's `supportedModels()` when the session runs (and the
+   * cache is refreshed from it); otherwise the last list any Claude driver reported (IDX-10).
+   */
+  async models(id: string | undefined): Promise<ModelInfo[]> {
+    if (id) {
+      this.get(id);
+      const driver = this.usableDriver(id);
+      if (driver && isClaude(driver)) {
+        const live = (await driver.supportedModels()).map(toModelInfo);
+        this.modelCache.write(live);
+        if (live.length > 0) return live;
+      }
+    }
+    return this.modelCache.read();
+  }
+
+  /** Per-turn unified diffs; `messageId` is the turn summary carrying `files_changed`. */
+  async diff(sessionId: string, messageId: string): Promise<FileDiff[]> {
+    const session = this.get(sessionId);
+    const diffs = await this.snapshots.diff(sessionId, messageId, this.deps.projects.get(session.projectId).path);
+    if (diffs === null) throw notFound('diff', messageId);
+    return diffs;
+  }
+
+  /** Fire-and-forget after a successful launch: remember the CLI's list for the next cold start. */
+  private captureModels(driver: SessionDriver): void {
+    if (!isClaude(driver)) return;
+    driver.supportedModels().then(
+      (list) => this.modelCache.write(list.map(toModelInfo)),
+      (err: unknown) => this.deps.log('model list capture failed', err),
+    );
   }
 
   async setMode(id: string, mode: PermissionMode): Promise<Session> {
@@ -340,6 +372,7 @@ export class SessionService {
     try {
       if (from.kind === 'resume') await entry.driver.resume({ ...opts, providerSessionId: from.providerSessionId, fork: from.fork });
       else await entry.driver.start(opts);
+      this.captureModels(entry.driver);
     } catch (err) {
       if (!existing) {
         entry.detach();
@@ -376,6 +409,7 @@ export class SessionService {
         this.setStatus(sessionId, 'idle');
       }),
       on('failure', (f) => { this.setStatus(sessionId, 'error', { attention: 'error', error: f.message }); }),
+      on('fileWillChange', (e) => { this.snapshots.fileWillChange(sessionId, e.path); }),
     ];
     entry.detach = () => { for (const off of offs) off(); };
     this.live.set(sessionId, entry);
@@ -388,6 +422,27 @@ export class SessionService {
     const out = m.partial ? message : this.store.upsertMessage(message);
     this.store.updateSession(sessionId, { lastEventAt: this.deps.now() });
     this.emit(sessionId, { type: 'message', message: out });
+    if (!m.partial) this.trackTurn(sessionId, out);
+  }
+
+  /**
+   * Per-turn snapshots: a user message opens a turn; the summary's `files_changed` closes it. Once the
+   * snapshots are stored the summary is re-emitted with `diff: true` so the UI offers "Open diff".
+   */
+  private trackTurn(sessionId: string, message: Message): void {
+    if (message.role === 'user') {
+      const session = this.store.getSession(sessionId);
+      if (session) this.snapshots.beginTurn(sessionId, this.deps.projects.get(session.projectId).path);
+      return;
+    }
+    const part = message.parts.find((p) => p.type === 'files_changed');
+    if (!part || part.type !== 'files_changed' || part.diff === true) return;
+    void this.snapshots.finishTurn(sessionId, message.id, part.files.map((f) => f.path)).then((ok) => {
+      if (!ok) return;
+      const parts = message.parts.map((p) => (p.type === 'files_changed' ? { ...p, diff: true } : p));
+      const updated = this.store.upsertMessage({ ...message, parts });
+      this.emit(sessionId, { type: 'message', message: updated });
+    }).catch((err: unknown) => this.deps.log(`turn diff for ${sessionId} failed`, err));
   }
 
   private onPermission(sessionId: string, p: DriverPermission): void {

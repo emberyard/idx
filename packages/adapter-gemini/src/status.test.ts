@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { GEMINI_CLI_PATTERNS, GENERIC_PATTERNS } from './backends.js'
+import { GEMINI_STATUS_MARKERS } from '@idx/protocol/config'
+import { AGY_PATTERNS, agyBackend, compilePatterns, GEMINI_CLI_PATTERNS, GENERIC_PATTERNS, geminiCliBackend } from './backends.js'
 import { GeminiStatusTracker } from './status.js'
 
 const g = () => new GeminiStatusTracker(GEMINI_CLI_PATTERNS, 1500, 2048)
@@ -38,5 +39,46 @@ describe('GeminiStatusTracker (generic / agy)', () => {
     t.onInput('\r'); t.onOutput('streaming', 100)
     expect(t.tick(1000)).toBeNull()
     expect(t.tick(1700)).toBe('done')
+  })
+})
+
+describe('GeminiStatusTracker (agy patterns, strings from the agy 1.3.3 binary)', () => {
+  const a = () => new GeminiStatusTracker(AGY_PATTERNS, 1500, 2048)
+  it('the spinner line marks working; quiet time ends the turn as done', () => {
+    const t = a()
+    t.onInput('\r')
+    expect(t.onOutput('\x1b[36m⠙\x1b[0m Thinking... (esc to cancel)', 100)).toBeNull()
+    expect(t.tick(1000)).toBeNull()
+    t.onOutput('Here is the plan.', 1200)
+    expect(t.tick(2800)).toBe('done')
+  })
+  it('a spinner seen before Enter (e.g. a scheduled run) still flips to working', () => {
+    const t = a()
+    expect(t.onOutput('Press esc to interrupt generation.', 5)).toBe('working')
+  })
+  it.each([
+    'Run this command?\n  ls -la\n> Yes, allow tool call\n  No, cancel',
+    'Allow creation of this file?\n src/a.ts\n Yes, allow creation\n No, deny creation',
+    'Allow access to this URL?\nReason: outside workspace',
+    'Do you want to proceed?\n Yes, accept this change\n No, reject this change',
+    'Allow sandbox bypass for command execution?',
+  ])('approval prompt is needs_you: %s', (screen) => {
+    const t = a(); t.onInput('\r')
+    expect(t.onOutput(`\x1b[1m${screen}\x1b[0m`, 10)).toBe('needs_you')
+    expect(t.tick(99_999)).toBeNull()
+    expect(t.onInput('y')).toBe('working')
+  })
+  it('ordinary output is not mistaken for a prompt', () => {
+    const t = a(); t.onInput('\r')
+    expect(t.onOutput('I ran the tests; all 12 passed.', 10)).toBeNull()
+  })
+})
+
+describe('status markers come from config', () => {
+  it('backends compile the config lists (case-insensitive) and agy no longer runs on quiet time alone', () => {
+    expect(geminiCliBackend.prompts.needsYou.map((r) => r.source)).toEqual([...GEMINI_STATUS_MARKERS.gemini.needsYou])
+    expect(agyBackend.prompts.working.map((r) => r.source)).toEqual([...GEMINI_STATUS_MARKERS.agy.working])
+    expect(agyBackend.prompts.needsYou.length).toBeGreaterThan(0)
+    expect(compilePatterns({ needsYou: ['a\\?'], working: [], idlePrompt: [] }).needsYou[0]?.test('A?')).toBe(true)
   })
 })

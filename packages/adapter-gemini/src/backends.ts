@@ -1,3 +1,4 @@
+import { GEMINI_STATUS_MARKERS } from '@idx/protocol/config'
 import type { IdxPermissionMode } from '@idx/protocol/driver'
 
 export type GeminiBackendId = 'agy' | 'gemini'
@@ -21,13 +22,17 @@ export interface GeminiBackend {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 function assertUuid(id: string): void { if (!UUID.test(id)) throw new Error(`Not a UUID: ${id}`) }
 
-/** Strings verified present in the gemini 0.62.0 bundle (2026-10-11). */
-export const GEMINI_CLI_PATTERNS: StatusPatterns = {
-  needsYou: [/Waiting for user confirmation/i, /Allow execution/i, /Apply this change/i, /Do you want to proceed/i],
-  working: [/esc to cancel/i],
-  idlePrompt: [/Type your message/i],
+export interface StatusMarkerSources { needsYou: readonly string[]; working: readonly string[]; idlePrompt: readonly string[] }
+const compile = (list: readonly string[]): RegExp[] => list.map((src) => new RegExp(src, 'i'))
+/** Config regex sources → case-insensitive patterns. */
+export function compilePatterns(m: StatusMarkerSources): StatusPatterns {
+  return { needsYou: compile(m.needsYou), working: compile(m.working), idlePrompt: compile(m.idlePrompt) }
 }
-/** agy's TUI strings are not verified (no prompt was sent): quiet-timer heuristics only. */
+
+/** From `GEMINI_STATUS_MARKERS` in config (strings verified in each CLI's shipped build). */
+export const GEMINI_CLI_PATTERNS: StatusPatterns = compilePatterns(GEMINI_STATUS_MARKERS.gemini)
+export const AGY_PATTERNS: StatusPatterns = compilePatterns(GEMINI_STATUS_MARKERS.agy)
+/** Quiet-timer heuristics only (no markers). */
 export const GENERIC_PATTERNS: StatusPatterns = { needsYou: [], working: [], idlePrompt: [] }
 
 /**
@@ -85,7 +90,7 @@ export const geminiCliBackend: GeminiBackend = {
 }
 
 export const agyBackend: GeminiBackend = {
-  id: 'agy', bin: 'agy', needsIdCapture: true, prompts: GENERIC_PATTERNS,
+  id: 'agy', bin: 'agy', needsIdCapture: true, prompts: AGY_PATTERNS,
   launch(o) {
     if (o.resumeId !== undefined) {
       assertUuid(o.resumeId)

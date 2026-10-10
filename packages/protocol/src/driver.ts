@@ -24,7 +24,8 @@ export type Part =
   | { type: 'tool_result'; id: string; output: string; isError: boolean }
   | { type: 'thinking'; text: string }
   | { type: 'worked'; durationMs: number; toolCount: number }
-  | { type: 'files_changed'; files: FileChange[] };
+  /** `diff` is set by the host once it holds before/after snapshots for this turn. */
+  | { type: 'files_changed'; files: FileChange[]; diff?: boolean | undefined };
 
 /**
  * id rules: user = IDX uuid (also the SDKUserMessage.uuid); assistant = Anthropic message.id;
@@ -81,7 +82,14 @@ export interface InitInfo {
   terminalSlashCommands: string[];
   capabilities: string[];
 }
-export interface ModelOption { value: string; displayName: string; description: string; supportsAutoMode: boolean }
+export interface ModelOption {
+  value: string;
+  displayName: string;
+  description: string;
+  supportsAutoMode: boolean;
+  /** Canonical id the alias resolves to, when the CLI reports it. */
+  resolvedModel?: string | undefined;
+}
 export interface CommandInfo { name: string; description: string; argumentHint: string; terminalOnly: boolean }
 export interface HandoffInfo { providerSessionId: string; command: string; args: string[]; cwd: string }
 export interface RewindOutcome {
@@ -105,6 +113,11 @@ export type DriverEvents = {
   checkpoint: [{ messageId: string; checkpointId: string }];
   paused: [HandoffInfo];
   failure: [{ message: string; code?: string | undefined }];
+  /**
+   * Emitted synchronously before a file tool writes `path` (absolute). Listeners must finish their
+   * work (e.g. snapshot the old content) before returning. Optional: drivers without hooks never emit it.
+   */
+  fileWillChange: [{ path: string; toolUseId: string }];
 };
 
 export interface StartOptions {

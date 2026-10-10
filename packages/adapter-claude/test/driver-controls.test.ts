@@ -6,7 +6,7 @@ import type { Fixture } from './fake-transport.js';
 
 const controls = (): Fixture => ({
   name: 'controls', sdkVersion: '0.3.296',
-  models: [{ value: 'default', displayName: 'Default', description: 'Recommended', supportsAutoMode: true }, { value: 'fixture-alt', displayName: 'Alt', description: 'Alt' }],
+  models: [{ value: 'default', displayName: 'Default', description: 'Recommended', supportsAutoMode: true }, { value: 'fixture-alt', displayName: 'Alt', description: 'Alt', resolvedModel: 'fixture-alt-9-9' }],
   commands: [{ name: 'compact', description: 'Compact', argumentHint: '' }, { name: 'login', description: 'Log in', argumentHint: '' }, { name: 'statusline', description: 'Status line', argumentHint: '' }],
   steps: [{ kind: 'awaitInput' }, emit(init({ terminal_slash_commands: ['statusline'] })),
     emit(commandsChanged([{ name: 'review', description: 'Review', argumentHint: '<pr>' }])), { kind: 'awaitInput' }],
@@ -54,7 +54,7 @@ describe('ClaudeDriver controls', () => {
     await driver.start(startOpts);
     expect(await driver.supportedModels()).toEqual([
       { value: 'default', displayName: 'Default', description: 'Recommended', supportsAutoMode: true },
-      { value: 'fixture-alt', displayName: 'Alt', description: 'Alt', supportsAutoMode: false },
+      { value: 'fixture-alt', displayName: 'Alt', description: 'Alt', supportsAutoMode: false, resolvedModel: 'fixture-alt-9-9' },
     ]);
     await driver.stop();
   });
@@ -65,6 +65,17 @@ describe('ClaudeDriver controls', () => {
     await until(() => seen.commands.length === 1, 'commands_changed');
     expect(seen.commands[0]).toEqual([{ name: 'review', description: 'Review', argumentHint: '<pr>', terminalOnly: false }]);
     expect((await driver.supportedCommands()).map((c) => [c.name, c.terminalOnly])).toEqual([['compact', false], ['login', true], ['statusline', true]]);
+    await driver.stop();
+  });
+  it('emits fileWillChange from the PreToolUse hook, before the tool runs', async () => {
+    const t = new FakeTransport(controls());
+    const { driver } = makeDriver(t);
+    await driver.start(startOpts);
+    const seen: unknown[] = [];
+    driver.events.on('fileWillChange', (e) => seen.push(e));
+    const hook = t.last.options.hooks?.PreToolUse?.[0]?.hooks[0];
+    await hook?.({ session_id: 'x', transcript_path: '/t', cwd: '/w', hook_event_name: 'PreToolUse', tool_name: 'Write', tool_input: { file_path: '/w/a.md' }, tool_use_id: 'tu9' }, 'tu9', { signal: new AbortController().signal });
+    expect(seen).toEqual([{ path: '/w/a.md', toolUseId: 'tu9' }]);
     await driver.stop();
   });
 });

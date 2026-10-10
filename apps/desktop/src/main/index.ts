@@ -22,7 +22,7 @@ import { createLogger, setLogSink } from './log';
 import { buildAppMenuTemplate } from './menu/app-menu';
 import { resolveDataDir, resolveHostCommand, resolveRendererEntry } from './paths';
 import { installFileProtocol, realRoots, registerFileSchemePrivileged } from './files/electron';
-import { lastScreenshotPath, openPathInEditor, pickFolder, revealInFinder, screenshotFolder } from './shell/electron';
+import { lastScreenshotPath, openPathInEditor, pickFolder, revealInFinder, saveClipboardImageTo, screenshotFolder } from './shell/electron';
 import { createShutdown, startApp } from './startup';
 import { electronUpdaterLike, resetNetwork } from './updater/electron';
 import { UpdaterController } from './updater/updater';
@@ -49,6 +49,8 @@ async function main(): Promise<void> {
   await app.whenReady();
   const userData = app.getPath('userData');
   mkdirSync(join(userData, 'logs'), { recursive: true });
+  const clipboardImageDir = join(userData, C.CLIPBOARD_IMAGE_DIR);
+  mkdirSync(clipboardImageDir, { recursive: true });
   const logFile = createWriteStream(join(userData, 'logs', 'main.log'), { flags: 'a' });
   setLogSink((line) => { logFile.write(`${line}\n`); });
   const log = createLogger('main');
@@ -118,7 +120,7 @@ async function main(): Promise<void> {
       const projects = await host.projectList();
       for (const p of projects) projectNames.set(p.id, p.name);
       const paths = projects.flatMap((p) => (!p.archived && p.path !== undefined ? [p.path] : []));
-      previewRoots = await realRoots([...paths, await screenshotFolder()]);
+      previewRoots = await realRoots([...paths, await screenshotFolder(), clipboardImageDir]);
     } catch (err) { log('warn', `project.list failed: ${String(err)}`); }
   };
   installFileProtocol(async () => previewRoots);
@@ -214,6 +216,7 @@ async function main(): Promise<void> {
       openExternal: (url) => shell.openExternal(url),
       pickFolder: (windowId) => pickFolder(factory.browserWindow(windowId)),
       lastScreenshot: lastScreenshotPath,
+      saveClipboardImage: () => saveClipboardImageTo(clipboardImageDir),
       revealInFinder,
       openInEditor: openPathInEditor,
       bootstrap: () => {
