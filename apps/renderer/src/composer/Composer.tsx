@@ -1,8 +1,7 @@
-import { LAYOUT, RENDERER } from '#config';
+import { RENDERER } from '#config';
 import { ArrowUp, Paperclip, Square } from 'lucide-react';
 import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
-import { useNarrowerThan } from '../lib/useElementWidth';
 import type { SendMode } from '../store/actions';
 import { useActions, useIdx } from '../store/context';
 import { EMPTY_MESSAGES, EMPTY_QUEUE } from '../store/store';
@@ -15,8 +14,11 @@ import { AttachmentStrip } from './AttachmentStrip';
 import { useComposerResize } from './ComposerResize';
 import { COMPOSER_MENU_ID, ComposerMenu } from './ComposerMenu';
 import { ModelPicker, ModePicker, ProfilePicker } from './Pickers';
+import { useHintFits } from './toolbarFit';
 import { applyCompletion, detectTrigger, terminalCommand, type Trigger } from './trigger';
 import { HISTORY_IDLE, type HistoryState, historyStep, keyIntent, promptHistory } from './logic';
+
+const QUEUE_HINT = '↵ to queue · ⌘↵ to redirect';
 
 /** An empty sandbox is a fresh chat; everywhere else the composer asks for a change. */
 const composerPlaceholder = (emptySandbox: boolean): string =>
@@ -37,8 +39,8 @@ export function Composer() {
   const [hist, setHist] = useState<HistoryState>(HISTORY_IDLE);
   const box = useRef<HTMLTextAreaElement>(null);
   const working = status === 'working';
-  const slab = useRef<HTMLFormElement>(null);
-  const narrow = useNarrowerThan(slab, LAYOUT.composerHintMinWidth);
+  const toolbar = useRef<HTMLDivElement>(null);
+  const hintFits = useHintFits(toolbar);
   useEffect(() => { if (focusNonce > 0) box.current?.focus(); }, [focusNonce]);
 
   const att = useAttachments();
@@ -118,7 +120,6 @@ export function Composer() {
   return (
     <div className="mx-auto w-full max-w-chat px-gutter pb-4">
       <form
-        ref={slab}
         aria-label="Composer"
         onSubmit={onSubmit}
         onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDragging(true); } }}
@@ -165,11 +166,12 @@ export function Composer() {
           style={sizing.style}
           className="field-sizing-content min-h-composer-min w-full resize-none bg-transparent px-4 pt-3 text-prompt text-foreground outline-none placeholder:text-muted-foreground/70 disabled:opacity-(--idx-effect-disabled-opacity)"
         />
-        {/* Pickers shrink (labels truncate) before anything overlaps; the hint drops out on a narrow slab. */}
-        <div role="group" aria-label="Message options" className="flex flex-wrap items-center gap-1 px-2.5 pb-2.5">
-          <div role="group" aria-label="Session settings" className="flex min-w-0 flex-1 items-center gap-1"><ModelPicker /><ModePicker /><ProfilePicker /></div>
-          <div className="ml-auto flex shrink-0 items-center gap-1">
-          {working && !narrow ? <span className="whitespace-nowrap text-2xs text-muted-foreground">↵ to queue · ⌘↵ to redirect</span> : null}
+        {/* Room runs out in this order: profile label, model label, the queue hint, mode label (see toolbarFit.ts). */}
+        <div ref={toolbar} role="group" aria-label="Message options" className="relative flex flex-wrap items-center gap-1 px-2.5 pb-2.5">
+          <div role="group" aria-label="Session settings" data-pickers className="flex min-w-(--pickers-min) flex-1 items-center gap-1"><ModelPicker /><ModePicker /><ProfilePicker /></div>
+          {working && hintFits ? <span className="shrink-0 whitespace-nowrap text-2xs text-muted-foreground">{QUEUE_HINT}</span> : null}
+          {working ? <span data-hint-probe data-text={QUEUE_HINT} aria-hidden className="pointer-events-none invisible absolute whitespace-nowrap text-2xs before:content-[attr(data-text)]" /> : null}
+          <div data-actions className="ml-auto flex shrink-0 items-center gap-1">
           <Tooltip label="Attach files">
             <IconButton label="Attach files" size="sm" variant="ghost-muted" disabled={pending} onClick={() => fileInput.current?.click()}><Paperclip /></IconButton>
           </Tooltip>
