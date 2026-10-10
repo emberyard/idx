@@ -12,6 +12,16 @@ import { BypassConfirm } from './BypassConfirm';
 import { groupModels, modelLabel } from './models';
 
 const chip = 'h-control-sm gap-1 px-2 text-muted-foreground';
+/**
+ * The chips shrink in a fixed order when the toolbar runs out of room: profile first, then model, then
+ * (after the queue hint has gone, see toolbarFit.ts) mode last. Steep shrink ratios make that sequential;
+ * `!` beats the Button base `shrink-0` (cn does not merge). Labels keep `picker-label-min` (via --picker-min), so an ellipsis stays.
+ */
+const SHRINK = { profile: 'shrink-1000000!', model: 'shrink-1000!', mode: 'shrink!' } as const;
+type PickerRole = keyof typeof SHRINK;
+// `--picker-min` (icon + chevron + min(label, picker-label-min)) is measured and set by toolbarFit.ts.
+const chipFor = (role: PickerRole) => `${chip} ${SHRINK[role]} min-w-(--picker-min)`;
+const ChipLabel = ({ children }: { children: string }) => <span data-picker-label className="truncate">{children}</span>;
 
 const modelItem = (m: ModelInfo, current: string, onSelect: (v: string) => void): MenuEntry => ({
   kind: 'item', id: m.value, label: m.displayName, checked: m.value === current,
@@ -67,7 +77,7 @@ export function ModelPicker() {
   return (
     <DropdownMenu label="Model" side="top" entries={view === 'more' ? more : main}
       onOpenChange={(o) => { if (!o) setView('main'); }}
-      trigger={(p) => <Button {...p} aria-label={label === MODELS.unknownLabel ? label : `Model: ${label}`} variant="ghost" className={chip}><Cpu />{label}<ChevronDown /></Button>} />
+      trigger={(p) => <Button {...p} aria-label={label === MODELS.unknownLabel ? label : `Model: ${label}`} variant="ghost" data-picker="model" className={chipFor('model')}><Cpu /><ChipLabel>{label}</ChipLabel><ChevronDown /></Button>} />
   );
 }
 
@@ -90,8 +100,8 @@ export function ModePicker() {
           kind: 'item', id: m.id, label: m.label, description: m.description, checked: m.id === mode, destructive: m.dangerous, onSelect: () => choose(m.id),
         }))}
         trigger={(p) => (
-          <Button {...p} aria-label={`Mode: ${info.label}`} variant="ghost" className={cn(chip, info.dangerous && '!text-error-foreground [&_svg]:!text-error-foreground')}>
-            {info.dangerous ? <ShieldOff /> : <ShieldCheck />}{info.label}<ChevronDown />
+          <Button {...p} aria-label={`Mode: ${info.label}`} variant="ghost" data-picker="mode" className={cn(chipFor('mode'), info.dangerous && '!text-error-foreground [&_svg]:!text-error-foreground')}>
+            {info.dangerous ? <ShieldOff /> : <ShieldCheck />}<ChipLabel>{info.label}</ChipLabel><ChevronDown />
           </Button>
         )} />
       <BypassConfirm open={confirming} scope="in this project" onCancel={() => setConfirming(false)}
@@ -111,7 +121,7 @@ export function ProfilePicker() {
       entries={profiles.map((p) => ({ kind: 'item', id: p.id, label: p.label, description: p.provider, checked: p.id === profileId, onSelect: () => actions.setDraftProfile(p.id) }))}
       trigger={(p) => (
         <Button {...p} disabled={locked} title={locked ? 'Profile is fixed for this session' : undefined}
-          aria-label={`Profile: ${label}`} variant="ghost" className={chip}><UserRound />{label}<ChevronDown /></Button>
+          aria-label={`Profile: ${label}`} variant="ghost" data-picker="profile" className={chipFor('profile')}><UserRound /><ChipLabel>{label}</ChipLabel><ChevronDown /></Button>
       )} />
   );
 }
