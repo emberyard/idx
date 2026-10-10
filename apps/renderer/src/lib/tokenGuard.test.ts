@@ -1,11 +1,21 @@
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { dirname, join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 // Every renderer source the user can see: components, logic, styles and the HTML shell.
+// CSS is read from disk: with Vitest's `css: false`, `?raw` CSS imports come back as "".
+const SRC = join(dirname(fileURLToPath(import.meta.url)), '..');
+const cssFiles = (dir: string): string[] => readdirSync(dir).flatMap((n) => {
+  const p = join(dir, n);
+  return statSync(p).isDirectory() ? cssFiles(p) : n.endsWith('.css') ? [p] : [];
+});
 const files = {
-  ...import.meta.glob(['../**/*.{ts,tsx,css}', '!../**/*.test.{ts,tsx}', '!../test/**'], {
+  ...import.meta.glob(['../**/*.{ts,tsx}', '!../**/*.test.{ts,tsx}', '!../test/**'], {
     query: '?raw', import: 'default', eager: true,
   }),
   ...import.meta.glob('../../index.html', { query: '?raw', import: 'default', eager: true }),
+  ...Object.fromEntries(cssFiles(SRC).map((p) => [`../${relative(SRC, p)}`, readFileSync(p, 'utf8')])),
 } as Record<string, string>;
 
 const RULES: [string, RegExp][] = [
@@ -27,6 +37,15 @@ describe('token guard', () => {
     expect(paths.some((p) => p.endsWith('.ts'))).toBe(true);
     expect(paths.some((p) => p.endsWith('styles.css'))).toBe(true);
     expect(paths.some((p) => p.endsWith('index.html'))).toBe(true);
+    for (const [path, src] of Object.entries(files)) expect(src.length, `${path} read as empty`).toBeGreaterThan(0);
+  });
+  it('catches a literal colour in CSS (scratch copy of styles.css)', () => {
+    const styles = files['../styles.css'] ?? '';
+    expect(styles).toContain('@utility');
+    const scratch = `${styles}\n.scratch { color: #ff0000; }\n`;
+    const hits = RULES.filter(([, re]) => re.test(scratch)).map(([name]) => name);
+    expect(hits).toContain('hex colour');
+    expect(RULES.filter(([, re]) => re.test(styles))).toEqual([]);
   });
   for (const [path, src] of Object.entries(files)) {
     it(`${path} uses tokens only`, () => {
