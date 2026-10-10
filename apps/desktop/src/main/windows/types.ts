@@ -1,6 +1,8 @@
+import type { Rect } from './bounds';
+
 export interface SavedWindow {
   id: string;
-  bounds: { x: number; y: number; width: number; height: number };
+  bounds: Rect;
   projectIds: string[];
   activeProjectId: string | null;
   layout: unknown;
