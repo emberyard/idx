@@ -21,7 +21,7 @@ export function useComposerResize() {
       value={maxHeight} min={bounds.min} max={bounds.max} defaultValue={DEFAULT_SIZES.composer}
       onChange={(v) => actions.resize('composer', v)}
       onDragChange={(d) => { setDragging(d); actions.setResizing(d); }}
-      className="absolute inset-x-6 top-0 -translate-y-1/2" />
+      stretch={false} className="absolute inset-x-6 top-0 -translate-y-1/2" />
   );
   return { style, edge };
 }

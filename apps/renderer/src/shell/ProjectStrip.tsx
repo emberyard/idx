@@ -90,12 +90,13 @@ export function ProjectStrip() {
               }}
               onDragEnd={() => preload().drag.end()}
               className={cn(
-                'inline-flex h-control-sm max-w-sidebar items-center gap-1.5 rounded-control px-2.5 text-sm font-medium transition-quick',
+                // shrink-0: an overflowing strip scrolls sideways; tabs never squeeze into clipped stubs.
+                'inline-flex h-control-sm max-w-sidebar shrink-0 items-center gap-1.5 rounded-control px-2.5 text-sm font-medium transition-quick',
                 id === activeId ? 'bg-hover text-foreground' : 'text-muted-foreground hover:bg-hover hover:text-foreground',
               )}
             >
               <Icon aria-hidden data-kind={p.kind} className="size-icon-sm shrink-0 text-muted-foreground" />
-              <span className="truncate">{p.name}</span>
+              <span title={p.name} className="truncate">{p.name}</span>
               {b === 'needs_you' ? <StatusGlyph kind="approval" label="Needs you" /> : null}
               {b === 'working' ? <StatusGlyph kind="working" label="Working" /> : null}
             </button>

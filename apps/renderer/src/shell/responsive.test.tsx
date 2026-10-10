@@ -1,0 +1,147 @@
+import { LAYOUT } from '#config';
+import { act, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { ChatView } from '../app/ChatView';
+import { Composer } from '../composer/Composer';
+import { RightPanel } from '../panel/RightPanel';
+import { SettingsView } from '../settings/SettingsView';
+import { makeProfile, makeSession } from '../test/fixtures';
+import { mockMatchMedia } from '../test/media';
+import { renderWithIdx } from '../test/render';
+import { installResizeObserver } from '../test/resizeObserver';
+import { usePrefs } from '../theme/prefs';
+import { AppShell } from './AppShell';
+import { defaultPanelWidth } from './layout';
+
+/**
+ * One test per breakpoint class (responsive size matrix): each layout decision is driven by a measured width
+ * (ResizeObserver, faked here) or the window width, and flips exactly at its configured LAYOUT threshold.
+ */
+const setWindow = (width: number, height = 900) => {
+  Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });
+  Object.defineProperty(window, 'innerHeight', { configurable: true, value: height });
+  act(() => { window.dispatchEvent(new Event('resize')); });
+};
+const ready = { boot: { status: 'ready' as const, error: null }, windowProjectIds: ['p1'], activeProjectId: 'p1' };
+const chat = {
+  activeProjectId: 'p1',
+  activeSessionByProject: { p1: 's1' },
+  sessions: { s1: makeSession({ id: 's1', projectId: 'p1' }) },
+  profiles: [makeProfile({ id: 'personal', label: 'Personal' })],
+};
+
+let ro: ReturnType<typeof installResizeObserver>;
+beforeEach(() => { ro = installResizeObserver(); });
+afterEach(() => ro.restore());
+
+describe('shell: panel docks or floats by window width', () => {
+  const shell = <AppShell topBar={<div>top</div>} sidebar={<nav aria-label="Sessions">side</nav>} main={<div>chat</div>} panel={<div>panel</div>} />;
+  const panelOpen = { ...ready, rightPanel: { open: true, tab: 'files' as const } };
+
+  it('wide window: docked sidebar, panel docked at 35% of the window', () => {
+    mockMatchMedia(() => true);
+    setWindow(1440);
+    renderWithIdx(shell, { state: panelOpen });
+    const aside = screen.getByRole('complementary', { name: 'Panel' });
+    expect(aside).toHaveAttribute('data-placement', 'dock');
+    expect(aside).toHaveStyle({ width: `${defaultPanelWidth(1440, LAYOUT.sidebar.default)}px` });
+    expect(screen.getByRole('separator', { name: 'Resize panel' })).toBeInTheDocument();
+  });
+
+  it('half-screen window: sidebar collapsed, panel still docks while chat + panel fit their minimums', () => {
+    mockMatchMedia(() => false);
+    setWindow(LAYOUT.mainMin + LAYOUT.rightPanel.min);
+    renderWithIdx(shell, { state: panelOpen });
+    expect(screen.queryByTestId('sidebar-column')).toBeNull();
+    expect(screen.getByRole('complementary', { name: 'Panel' })).toHaveAttribute('data-placement', 'dock');
+  });
+
+  it('narrower than chat + panel minimums: the panel floats over the chat (never squeezes it), no resize handle', () => {
+    mockMatchMedia(() => false);
+    setWindow(LAYOUT.mainMin + LAYOUT.rightPanel.min - 1);
+    renderWithIdx(shell, { state: panelOpen });
+    const aside = screen.getByRole('complementary', { name: 'Panel' });
+    expect(aside).toHaveAttribute('data-placement', 'overlay');
+    expect(aside).toHaveClass('absolute');
+    expect(Number.parseFloat(aside.style.width)).toBeGreaterThanOrEqual(LAYOUT.rightPanel.min);
+    expect(screen.queryByRole('separator', { name: 'Resize panel' })).toBeNull();
+  });
+
+  it('a dragged width is kept; the window-scaled default applies only to an undragged panel', () => {
+    mockMatchMedia(() => true);
+    setWindow(2560);
+    renderWithIdx(shell, { state: { ...panelOpen, sizes: { sidebar: 256, panel: 700, composer: 320 } } });
+    expect(screen.getByRole('complementary', { name: 'Panel' })).toHaveStyle({ width: '700px' });
+  });
+});
+
+describe('composer: pickers go icon-only on a compact slab', () => {
+  it(`below ${LAYOUT.composerCompactMaxWidth}px the model and profile chips show only icons (names stay accessible)`, () => {
+    renderWithIdx(<Composer />, { state: chat });
+    const toolbar = screen.getByRole('group', { name: 'Message options' });
+    ro.resizeAll(LAYOUT.composerCompactMaxWidth - 1);
+    expect(toolbar).toHaveAttribute('data-compact', 'true');
+    const model = screen.getByRole('button', { name: /^Model:/ });
+    const profile = screen.getByRole('button', { name: 'Profile: Personal' });
+    expect(model.querySelector('.truncate')).toBeNull();
+    expect(profile).not.toHaveTextContent('Personal');
+    expect(profile.getAttribute('title')).toMatch(/^Profile: Personal/); // the full name on hover
+    // The mode chip keeps its label: it is the safety-relevant one.
+    expect(screen.getByRole('button', { name: /^Mode:/ })).toHaveTextContent(/\w/);
+  });
+  it('at the threshold and above, labels are back', () => {
+    renderWithIdx(<Composer />, { state: chat });
+    ro.resizeAll(LAYOUT.composerCompactMaxWidth);
+    expect(screen.getByRole('group', { name: 'Message options' })).not.toHaveAttribute('data-compact');
+    expect(screen.getByRole('button', { name: 'Profile: Personal' })).toHaveTextContent('Personal');
+  });
+});
+
+describe('right panel: tab labels collapse to icons on a narrow panel', () => {
+  const views = { files: <div>files</div>, browser: <div>browser</div>, diff: <div>diff</div>, terminal: <div>terminal</div> };
+  const state = { ...ready, rightPanel: { open: true, tab: 'files' as const } };
+  it(`below ${LAYOUT.panelTabLabelsMinWidth}px: icon-only tabs named by aria-label and title`, () => {
+    renderWithIdx(<RightPanel views={views} />, { state });
+    ro.resizeAll(LAYOUT.panelTabLabelsMinWidth - 1);
+    const tabs = within(screen.getByRole('tablist', { name: 'Panel' })).getAllByRole('tab');
+    expect(tabs.map((t) => t.getAttribute('aria-label'))).toEqual(['Files', 'Browser', 'Diff', 'Terminal']);
+    for (const t of tabs) { expect(t).toHaveTextContent(''); expect(t).toHaveAttribute('title'); }
+  });
+  it('roomy panel: text labels', () => {
+    renderWithIdx(<RightPanel views={views} />, { state });
+    ro.resizeAll(LAYOUT.panelTabLabelsMinWidth);
+    expect(screen.getByRole('tab', { name: 'Terminal' })).toHaveTextContent('Terminal');
+    expect(screen.getByRole('tab', { name: 'Terminal' })).not.toHaveAttribute('title');
+  });
+});
+
+describe('settings: two columns when roomy, one when narrow', () => {
+  it(`below ${LAYOUT.settingsSplitMinWidth}px each control stacks under its label`, () => {
+    const { container } = renderWithIdx(<SettingsView />, { state: { view: 'settings' } });
+    ro.resizeAll(LAYOUT.settingsSplitMinWidth - 1);
+    expect(container.querySelector('[data-settings-layout]')).toHaveAttribute('data-settings-layout', 'stack');
+    const rows = container.querySelectorAll('[data-row-layout]');
+    expect(rows.length).toBeGreaterThan(0);
+    for (const r of rows) { expect(r).toHaveAttribute('data-row-layout', 'stack'); expect(r).toHaveClass('flex-col'); }
+  });
+  it('roomy page: label and control side by side', () => {
+    const { container } = renderWithIdx(<SettingsView />, { state: { view: 'settings' } });
+    ro.resizeAll(LAYOUT.settingsSplitMinWidth);
+    for (const r of container.querySelectorAll('[data-row-layout]')) { expect(r).toHaveAttribute('data-row-layout', 'split'); expect(r).not.toHaveClass('flex-col'); }
+  });
+});
+
+describe('chat column: fluid, centred reading width', () => {
+  afterEach(() => usePrefs.getState().update({ chatWidth: 'normal' }));
+  it('the chat column is the size container; composer uses the fluid reading width, centred', () => {
+    const { container } = renderWithIdx(<ChatView />, { state: chat });
+    expect(container.querySelector('[data-placement]')).toHaveClass('@container');
+    const slab = screen.getByRole('form', { name: 'Composer' }).parentElement!;
+    expect(slab).toHaveClass('max-w-chat-fluid', 'mx-auto', 'w-full');
+  });
+  it('the "Wide" and "Full" prefs still override it', () => {
+    usePrefs.getState().update({ chatWidth: 'wide' });
+    renderWithIdx(<Composer />, { state: chat });
+    expect(screen.getByRole('form', { name: 'Composer' }).parentElement).toHaveClass('max-w-chat-wide');
+  });
+});

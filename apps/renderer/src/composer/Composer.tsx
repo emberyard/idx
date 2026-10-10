@@ -3,6 +3,7 @@ import { ArrowUp, Paperclip, Square } from 'lucide-react';
 import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { useNarrowerThan } from '../lib/useElementWidth';
+import { useReadingWidth } from '../lib/readingWidth';
 import type { SendMode } from '../store/actions';
 import { useActions, useIdx } from '../store/context';
 import { EMPTY_MESSAGES, EMPTY_QUEUE } from '../store/store';
@@ -39,6 +40,8 @@ export function Composer() {
   const working = status === 'working';
   const slab = useRef<HTMLFormElement>(null);
   const narrow = useNarrowerThan(slab, LAYOUT.composerHintMinWidth);
+  const compact = useNarrowerThan(slab, LAYOUT.composerCompactMaxWidth);
+  const readingWidth = useReadingWidth();
   useEffect(() => { if (focusNonce > 0) box.current?.focus(); }, [focusNonce]);
 
   const att = useAttachments();
@@ -116,7 +119,7 @@ export function Composer() {
   };
 
   return (
-    <div className="mx-auto w-full max-w-chat px-gutter pb-4">
+    <div className={cn('mx-auto w-full px-gutter pb-4', readingWidth)}>
       <form
         ref={slab}
         aria-label="Composer"
@@ -164,8 +167,10 @@ export function Composer() {
           className="field-sizing-content min-h-composer-min w-full resize-none bg-transparent px-4 pt-3 text-prompt text-foreground outline-none placeholder:text-subtle-foreground disabled:opacity-(--idx-effect-disabled-opacity)"
         />
         {/* Pickers shrink (labels truncate) before anything overlaps; the hint drops out on a narrow slab. */}
-        <div role="group" aria-label="Message options" className="flex flex-wrap items-center gap-1 px-2.5 pb-2.5">
-          <div role="group" aria-label="Session settings" className="flex min-w-0 flex-1 items-center gap-1"><ModelPicker /><ModePicker /><ProfilePicker /></div>
+        <div role="group" aria-label="Message options" data-compact={compact || undefined} className="flex flex-wrap items-center gap-1 px-2.5 pb-2.5">
+          <div role="group" aria-label="Session settings" className="flex min-w-0 flex-1 items-center gap-1">
+            <ModelPicker compact={compact} /><ModePicker /><ProfilePicker compact={compact} />
+          </div>
           <div className="ml-auto flex shrink-0 items-center gap-1">
           {working && !narrow ? <span className="whitespace-nowrap text-2xs text-muted-foreground">↵ to queue · ⌘↵ to redirect</span> : null}
           <Tooltip label="Attach files">

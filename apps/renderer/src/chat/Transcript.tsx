@@ -8,14 +8,13 @@ import { useClient, useIdx, useIdxStore } from '../store/context';
 import { loadMessages } from '../store/hydrate';
 import { EMPTY_MESSAGES, EMPTY_PERMISSIONS } from '../store/store';
 import { PermissionCard } from './PermissionCard';
-import { usePrefs } from '../theme/prefs';
+import { useReadingWidth } from '../lib/readingWidth';
 import { AsyncBoundary, EmptyState, SkeletonList } from '../ui';
 import { FilesChangedCard } from './FilesChangedCard';
 import { LazyMarkdown as Markdown } from './LazyMarkdown';
 import { buildTimeline } from './timeline';
 import { WorkRow } from './WorkRow';
 
-const WIDTH = { normal: 'max-w-chat', wide: 'max-w-chat-wide', full: 'max-w-none' } as const;
 
 export function Transcript({ sessionId }: { sessionId: string | null }) {
   const client = useClient();
@@ -25,7 +24,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
   const load = useIdx((s) => (sessionId ? s.messagesLoad[sessionId] : undefined));
   const pending = useIdx((s) => (sessionId ? s.permissions[sessionId] ?? EMPTY_PERMISSIONS : EMPTY_PERMISSIONS));
   const working = useIdx((s) => (sessionId ? s.sessions[sessionId]?.status === 'working' : false));
-  const width = usePrefs((p) => p.chatWidth);
+  const width = useReadingWidth();
   const now = useNow(RENDERER.clockTickMs);
   const items = useMemo(() => buildTimeline(messages, working), [messages, working]);
 
@@ -44,10 +43,10 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
       onRetry={() => void loadMessages(client, store, sessionId)}
       errorTitle="This session didn't load"
       compact={false}
-      skeleton={<div className="mx-auto w-full max-w-chat px-gutter py-6"><SkeletonList rows={3} rowClassName="h-control" label="Loading transcript" /></div>}
+      skeleton={<div className={cn('mx-auto w-full px-gutter py-6', width)}><SkeletonList rows={3} rowClassName="h-control" label="Loading transcript" /></div>}
       empty={<EmptyState icon={MessageSquareDashed} title="No messages yet" description="Your first prompt starts the conversation." />}
     >
-      <div role="log" aria-label="Transcript" aria-live="polite" className={cn('mx-auto flex w-full flex-col gap-5 px-gutter py-6', WIDTH[width])}>
+      <div role="log" aria-label="Transcript" aria-live="polite" className={cn('mx-auto flex w-full flex-col gap-5 px-gutter py-6', width)}>
         <h2 className="sr-only">Transcript</h2>
         {items.map((item) => {
           switch (item.kind) {

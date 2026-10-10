@@ -1,7 +1,7 @@
 import { LAYOUT } from '#config';
 import { size } from '@idx/tokens';
 import { describe, expect, it } from 'vitest';
-import { composerBounds, DEFAULT_SIZES, panelBounds, sidebarBounds, sizesFromSaved } from './layout';
+import { composerBounds, DEFAULT_SIZES, defaultPanelWidth, overlayPanelWidth, panelBounds, panelPlacement, sidebarBounds, sizesFromSaved } from './layout';
 
 const px = (v: string) => Number.parseInt(v, 10);
 
@@ -14,7 +14,8 @@ describe('layout bounds (config LAYOUT)', () => {
     expect(LAYOUT.rightPanel.min).toBe(px(size['panel-min']));
     expect(LAYOUT.composer.default).toBe(px(size['composer-max']));
     expect(LAYOUT.composer.min).toBe(px(size['composer-min']));
-    expect(DEFAULT_SIZES).toEqual({ sidebar: 256, panel: 540, composer: 320 });
+    // The panel has no fixed default: an undragged panel scales with the window (defaultPanelWidth).
+    expect(DEFAULT_SIZES).toEqual({ sidebar: 256, panel: null, composer: 320 });
   });
   it('sidebar 200–420; panel ≤ 60% of the window and leaves the chat column its minimum', () => {
     expect(sidebarBounds()).toEqual({ min: 200, max: 420 });
@@ -28,6 +29,30 @@ describe('layout bounds (config LAYOUT)', () => {
   });
   it('saved sizes are validated', () => {
     expect(sizesFromSaved({})).toEqual(DEFAULT_SIZES);
+    expect(sizesFromSaved({ rightPanelWidth: 0 }).panel).toBeNull();
     expect(sizesFromSaved({ sidebarWidth: Number.NaN, rightPanelWidth: 900.4, composerMaxHeight: 40 })).toEqual({ sidebar: 256, panel: 900, composer: 72 });
+  });
+});
+
+describe('responsive panel', () => {
+  it('an undragged panel is 35% of the window, within its bounds', () => {
+    expect(defaultPanelWidth(1440, 256)).toBe(Math.round(1440 * LAYOUT.rightPanel.defaultFraction));
+    expect(defaultPanelWidth(3440, 256)).toBe(1204);
+    expect(defaultPanelWidth(1280, 256)).toBe(448);
+    expect(defaultPanelWidth(900, 0)).toBe(LAYOUT.rightPanel.min); // 315 → the minimum
+    expect(defaultPanelWidth(940, 256)).toBe(940 - 256 - LAYOUT.mainMin); // capped so the chat keeps mainMin
+  });
+  it('docks while chat + panel fit at their minimums, floats over the chat below that', () => {
+    const fit = LAYOUT.mainMin + LAYOUT.rightPanel.min;
+    expect(panelPlacement(fit, 0)).toBe('dock');
+    expect(panelPlacement(fit - 1, 0)).toBe('overlay');
+    expect(panelPlacement(1000, 256)).toBe('dock');
+    expect(panelPlacement(626, 0)).toBe('overlay'); // a 720 window at 115% zoom
+  });
+  it('a floating panel keeps its width, never under its minimum nor wider than the window', () => {
+    expect(overlayPanelWidth(540, 626)).toBe(540);
+    expect(overlayPanelWidth(900, 626)).toBe(626);
+    expect(overlayPanelWidth(200, 626)).toBe(LAYOUT.rightPanel.min);
+    expect(overlayPanelWidth(540, 300)).toBe(300);
   });
 });

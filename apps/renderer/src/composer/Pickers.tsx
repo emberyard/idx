@@ -12,7 +12,10 @@ import { BypassConfirm } from './BypassConfirm';
 import { groupModels, modelLabel } from './models';
 
 const chip = 'h-control-sm gap-1 px-2 text-muted-foreground';
-/** Model and profile names can be long: these chips shrink and ellipsize before the toolbar overlaps. */
+/**
+ * Model and profile names can be long: these chips shrink and ellipsize (full name on hover) before the toolbar
+ * overlaps; on a compact slab (`LAYOUT.composerCompactMaxWidth`) they show only their icon.
+ */
 const shrinkChip = `${chip} min-w-0 shrink!`; // beats the Button base `shrink-0` (cn does not merge)
 
 const modelItem = (m: ModelInfo, current: string, onSelect: (v: string) => void): MenuEntry => ({
@@ -26,7 +29,7 @@ const modelItem = (m: ModelInfo, current: string, onSelect: (v: string) => void)
  * "More models ›" with everything else. All from the host's list (live session, else its cache);
  * nothing about models is written in the renderer.
  */
-export function ModelPicker() {
+export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
   const client = useClient();
   const actions = useActions();
   const store = useIdxStore();
@@ -69,7 +72,14 @@ export function ModelPicker() {
   return (
     <DropdownMenu label="Model" side="top" entries={view === 'more' ? more : main}
       onOpenChange={(o) => { if (!o) setView('main'); }}
-      trigger={(p) => <Button {...p} aria-label={label === MODELS.unknownLabel ? label : `Model: ${label}`} variant="ghost" className={shrinkChip}><Cpu /><span className="truncate">{label}</span><ChevronDown /></Button>} />
+      trigger={(p) => {
+        const name = label === MODELS.unknownLabel ? label : `Model: ${label}`;
+        return (
+          <Button {...p} aria-label={name} title={name} variant="ghost" className={shrinkChip}>
+            <Cpu />{compact ? null : <span className="truncate">{label}</span>}<ChevronDown />
+          </Button>
+        );
+      }} />
   );
 }
 
@@ -102,7 +112,7 @@ export function ModePicker() {
   );
 }
 
-export function ProfilePicker() {
+export function ProfilePicker({ compact = false }: { compact?: boolean } = {}) {
   const actions = useActions();
   const profiles = useIdx((s) => s.profiles);
   const locked = useIdx((s) => selectActiveSessionId(s) !== null);
@@ -112,8 +122,10 @@ export function ProfilePicker() {
     <DropdownMenu label="Profile" side="top"
       entries={profiles.map((p) => ({ kind: 'item', id: p.id, label: p.label, description: p.provider, checked: p.id === profileId, onSelect: () => actions.setDraftProfile(p.id) }))}
       trigger={(p) => (
-        <Button {...p} disabled={locked} title={locked ? 'Profile is fixed for this session' : undefined}
-          aria-label={`Profile: ${label}`} variant="ghost" className={shrinkChip}><UserRound /><span className="truncate">{label}</span><ChevronDown /></Button>
+        <Button {...p} disabled={locked} title={locked ? `Profile: ${label} (fixed for this session)` : `Profile: ${label}`}
+          aria-label={`Profile: ${label}`} variant="ghost" className={shrinkChip}>
+          <UserRound />{compact ? null : <span className="truncate">{label}</span>}<ChevronDown />
+        </Button>
       )} />
   );
 }

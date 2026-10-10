@@ -1,8 +1,10 @@
-import { PERMISSION_MODES, PRODUCT_NAME, SANDBOX_CLEANUP_MAX_DAYS, permissionModeInfo } from '#config';
+import { LAYOUT, PERMISSION_MODES, PRODUCT_NAME, SANDBOX_CLEANUP_MAX_DAYS, permissionModeInfo } from '#config';
 import { BypassConfirm } from '../composer/BypassConfirm';
 import { SHORTCUTS } from '../keys/shortcuts';
 import { ChevronDown, Monitor, Moon, Sun, UserRound } from 'lucide-react';
-import { type ReactNode, useEffect, useState } from 'react';
+import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
+import { useNarrowerThan } from '../lib/useElementWidth';
+import { useReadingWidth } from '../lib/readingWidth';
 import { preload, type UpdateStatus } from '../host/preload';
 import { cn } from '../lib/cn';
 import { useAsync } from '../lib/useAsync';
@@ -11,10 +13,16 @@ import { usePrefs } from '../theme/prefs';
 import { type ThemePreference, useTheme } from '../theme/theme';
 import { AsyncBoundary, Badge, Button, DropdownMenu, EmptyState, Input, Kbd, SkeletonList, Tabs, toast } from '../ui';
 
+/** true when the page is narrower than `LAYOUT.settingsSplitMinWidth` — rows stack (one column). */
+const StackContext = createContext(false);
+
+/** Two columns (label · control) on a roomy page; one column (control under its label) on a narrow one. */
 function Row({ label, description, children }: { label: string; description?: string | undefined; children: ReactNode }) {
+  const stack = useContext(StackContext);
   return (
-    <div className="flex min-h-session-card items-center gap-4 border-b border-border px-4 py-3 last:border-b-0">
-      <div className="min-w-0 flex-1">
+    <div data-row-layout={stack ? 'stack' : 'split'}
+      className={cn('flex min-h-session-card gap-4 border-b border-border px-4 py-3 last:border-b-0', stack ? 'flex-col items-start gap-2' : 'items-center')}>
+      <div className={cn('min-w-0', stack ? 'w-full' : 'flex-1')}>
         <p className="text-sm font-medium">{label}</p>
         {description ? <p className="text-xs text-muted-foreground">{description}</p> : null}
       </div>
@@ -181,11 +189,14 @@ const BODY = { general: General, appearance: Appearance, profiles: Profiles, sho
 export function SettingsView() {
   const section = useIdx((s) => s.settingsSection);
   const Body = BODY[section];
+  const page = useRef<HTMLDivElement>(null);
+  const stack = useNarrowerThan(page, LAYOUT.settingsSplitMinWidth);
+  const width = useReadingWidth();
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto flex w-full max-w-chat flex-col gap-4 px-gutter py-8">
+    <div className="@container min-h-0 flex-1 overflow-y-auto">
+      <div ref={page} data-settings-layout={stack ? 'stack' : 'split'} className={cn('mx-auto flex w-full flex-col gap-4 px-gutter py-8', width)}>
         <h1 className="text-xl font-semibold">{TITLES[section]}</h1>
-        <Body />
+        <StackContext.Provider value={stack}><Body /></StackContext.Provider>
       </div>
     </div>
   );

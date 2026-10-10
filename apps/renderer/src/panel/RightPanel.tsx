@@ -1,5 +1,7 @@
 import { FileDiff, FolderTree, Globe, SquareTerminal, X } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { LAYOUT } from '#config';
+import { type ReactNode, useRef } from 'react';
+import { useNarrowerThan } from '../lib/useElementWidth';
 import type { PanelTab } from '../host/rpc';
 import { useActions, useIdx } from '../store/context';
 import { IconButton, Tabs } from '../ui';
@@ -14,10 +16,13 @@ const TABS = [
 export function RightPanel({ views }: { views: Record<PanelTab, ReactNode> }) {
   const tab = useIdx((s) => s.rightPanel.tab);
   const actions = useActions();
+  const header = useRef<HTMLDivElement>(null);
+  // a narrow panel shows icon-only tabs instead of clipping the last label off its edge.
+  const iconOnly = useNarrowerThan(header, LAYOUT.panelTabLabelsMinWidth);
   return (
     <>
-      <div className="flex h-topbar shrink-0 items-center gap-2 border-b border-border px-2">
-        <Tabs label="Panel" variant="underline" idBase="panel" items={TABS} value={tab} onValueChange={(t) => actions.openPanel(t)} />
+      <div ref={header} data-icon-tabs={iconOnly || undefined} className="flex h-topbar shrink-0 items-center gap-2 border-b border-border px-2">
+        <Tabs label="Panel" variant="underline" idBase="panel" items={TABS} value={tab} iconOnly={iconOnly} onValueChange={(t) => actions.openPanel(t)} />
         <div className="flex-1" />
         <IconButton label="Close panel" size="sm" variant="ghost-muted" onClick={() => actions.closePanel()}><X /></IconButton>
       </div>

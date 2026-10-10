@@ -13,7 +13,7 @@ import { mockMatchMedia } from '../test/media';
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { renderWithIdx } from '../test/render';
 import { AppShell } from './AppShell';
-import { DEFAULT_SIZES } from './layout';
+import { DEFAULT_SIZES, defaultPanelWidth } from './layout';
 
 const ready = { boot: { status: 'ready' as const, error: null }, windowProjectIds: ['p1'], activeProjectId: 'p1' };
 const shell = (panel = <div>panel</div>) => <AppShell topBar={<div>top</div>} sidebar={<nav aria-label="Sessions">side</nav>} main={<div>chat</div>} panel={panel} />;
@@ -58,13 +58,14 @@ describe('resizable shell', () => {
     const { store } = renderWithIdx(shell(), { state: { ...ready, rightPanel: { open: true, tab: 'files' } } });
     const h = screen.getByRole('separator', { name: 'Resize panel' });
     drag(h, 'x', 1000, 800);
-    expect(store.getState().sizes.panel).toBe(DEFAULT_SIZES.panel + 200);
-    expect(screen.getByRole('complementary', { name: 'Panel' })).toHaveStyle({ width: '740px' });
+    const start = defaultPanelWidth(1600, LAYOUT.sidebar.default); // undragged: 35% of the window
+    expect(store.getState().sizes.panel).toBe(start + 200);
+    expect(screen.getByRole('complementary', { name: 'Panel' })).toHaveStyle({ width: `${start + 200}px` });
     drag(h, 'x', 800, 0);
     expect(store.getState().sizes.panel).toBe(1600 * LAYOUT.rightPanel.maxFraction);
     expect(h).toHaveAttribute('aria-valuemax', '960');
     fireEvent.doubleClick(h);
-    expect(store.getState().sizes.panel).toBe(LAYOUT.rightPanel.default);
+    expect(store.getState().sizes.panel).toBe(start);
   });
 
   it('collapse rule: under the wide breakpoint (or sidebar closed) the sidebar handle is gone', () => {
@@ -142,7 +143,8 @@ describe('panel resize → terminal', () => {
       onEvent: () => () => {},
     };
     const registry = new TerminalRegistry({ transport, createTerminal: () => ({ term, fit }), loadRenderer: () => ({ release: () => {} }), fontsReady: async () => {} });
-    const store = createIdxStore('w1', { ...ready, rightPanel: { open: true, tab: 'terminal' } });
+    // A stored (dragged) 540px panel: the 9px-per-column stand-in then opens at exactly 80 columns.
+    const store = createIdxStore('w1', { ...ready, rightPanel: { open: true, tab: 'terminal' }, sizes: { ...DEFAULT_SIZES, panel: 540 } });
     render(
       <IdxProvider store={store} client={createFakeHost()}>
         <TerminalRegistryProvider registry={registry}>

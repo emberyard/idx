@@ -18,6 +18,8 @@ export interface ResizeHandleProps {
   /** Drag started / ended (callers persist once, on end). */
   onDragChange?(dragging: boolean): void;
   className?: string;
+  /** Fill the cross axis (`w-full` / `h-full`). Pass false when `className` positions it with insets (an inset handle plus `w-full` overran its box). */
+  stretch?: boolean;
 }
 
 const clampTo = (v: number, min: number, max: number) => Math.round(Math.min(max, Math.max(min, v)));
@@ -26,7 +28,7 @@ const clampTo = (v: number, min: number, max: number) => Math.round(Math.min(max
  * A drag-to-resize separator: hit area = the `resize-handle` size token, a hairline that lights up on hover, drag and
  * keyboard focus, arrow keys nudge by `LAYOUT.handleNudge`, Home/End jump to the bounds, double-click resets.
  */
-export function ResizeHandle({ orientation, label, value, min, max, defaultValue, direction, onChange, onDragChange, className }: ResizeHandleProps) {
+export function ResizeHandle({ orientation, label, value, min, max, defaultValue, direction, onChange, onDragChange, className, stretch = true }: ResizeHandleProps) {
   const drag = useRef<{ start: number; value: number; pointerId: number } | null>(null);
   const vertical = orientation === 'vertical';
   const pos = (e: PointerEvent) => (vertical ? e.clientX : e.clientY);
@@ -81,7 +83,7 @@ export function ResizeHandle({ orientation, label, value, min, max, defaultValue
       onKeyDown={onKeyDown}
       className={cn(
         'group/resize z-20 flex shrink-0 touch-none select-none items-center justify-center outline-none',
-        vertical ? 'h-full w-resize-handle cursor-col-resize' : 'h-resize-handle w-full cursor-row-resize',
+        vertical ? cn('w-resize-handle cursor-col-resize', stretch && 'h-full') : cn('h-resize-handle cursor-row-resize', stretch && 'w-full'),
         className,
       )}
     >
