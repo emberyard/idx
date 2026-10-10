@@ -1,0 +1,68 @@
+import { describe, expect, it } from 'vitest';
+import { createFakeHost } from '../test/fakeHost';
+import { makeAttention, makeSession } from '../test/fixtures';
+import { createActions } from './actions';
+import { createIdxStore } from './store';
+
+function setup(status: 'idle' | 'working' | null) {
+  const sessions = status ? { s1: makeSession({ id: 's1', projectId: 'p1', status }) } : {};
+  const store = createIdxStore('w1', {
+    activeProjectId: 'p1', windowProjectIds: ['p1'], sessions,
+    activeSessionByProject: { p1: status ? 's1' : null },
+    draft: { model: null, mode: 'ask', profileId: 'personal' },
+  });
+  const host = createFakeHost({ 'session.create': (p) => makeSession({ id: 'new', projectId: p.projectId }) });
+  return { store, host, actions: createActions(host, store) };
+}
+
+describe('actions', () => {
+  it('creates a session on first send', async () => {
+    const { host, store, actions } = setup(null);
+    await actions.send({ text: 'hi', attachments: [], mode: 'send' });
+    expect(host.calls.map((c) => c.method)).toEqual(['session.create', 'session.send']);
+    expect(host.calls[0]!.params).toMatchObject({ projectId: 'p1', profileId: 'personal', kind: 'claude', permissionMode: 'ask' });
+    expect(store.getState().activeSessionByProject.p1).toBe('new');
+  });
+  it('queues while working and flushes when the turn ends', async () => {
+    const { host, store, actions } = setup('working');
+    await actions.send({ text: 'next', attachments: [], mode: 'queue' });
+    expect(store.getState().queued.s1).toHaveLength(1);
+    expect(host.calls).toHaveLength(0);
+    store.setState((s) => ({ sessions: { ...s.sessions, s1: { ...s.sessions.s1!, status: 'idle' } } }));
+    await Promise.resolve();
+    expect(host.calls.map((c) => c.method)).toEqual(['session.send']);
+    expect(store.getState().queued.s1).toHaveLength(0);
+  });
+  it('redirect interrupts then sends', async () => {
+    const { host, actions } = setup('working');
+    await actions.send({ text: 'stop that', attachments: [], mode: 'redirect' });
+    expect(host.calls.map((c) => c.method)).toEqual(['session.interrupt', 'session.send']);
+  });
+  it('answers permissions and jumps to the next attention item', async () => {
+    const { host, store, actions } = setup('idle');
+    await actions.answerPermission('s1', 'perm1', 'always');
+    expect(host.calls[0]).toEqual({ method: 'session.answerPermission', params: { sessionId: 's1', permissionId: 'perm1', decision: 'always' } });
+    store.setState({ attention: [makeAttention({ sessionId: 's9', projectId: 'p1' })] });
+    actions.jumpToNextAttention();
+    expect(store.getState().activeSessionByProject.p1).toBe('s9');
+  });
+  it('persists layout when panels toggle', async () => {
+    const { host, actions } = setup('idle');
+    actions.openPanel('diff');
+    await Promise.resolve();
+    expect(host.calls.at(-1)).toEqual({ method: 'window.saveLayout', params: { windowId: 'w1', layout: { sidebarOpen: true, rightPanel: { open: true, tab: 'diff' } } } });
+  });
+  it('opens terminal tabs locally, with a claude handoff launch when given a session', async () => {
+    const { host, store, actions } = setup('idle');
+    const plain = await actions.openTerminal();
+    const handoff = await actions.openTerminal('s1');
+    expect(host.calls.filter((c) => c.method.startsWith('terminal.'))).toHaveLength(0);
+    expect(store.getState().terminals.p1).toEqual([
+      { id: plain },
+      { id: handoff, launch: { type: 'claude-handoff', sessionId: 's1', remoteControl: false } },
+    ]);
+    expect(store.getState().rightPanel).toEqual({ open: true, tab: 'terminal' });
+    actions.closeTerminal('p1', plain!);
+    expect(store.getState().terminals.p1).toHaveLength(1);
+  });
+});

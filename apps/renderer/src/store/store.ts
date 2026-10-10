@@ -1,6 +1,6 @@
 import type { Message, Permission, Profile, Project, Session } from '../host/rpc';
 import { createStore, type StoreApi } from 'zustand/vanilla';
-import type { AttachmentRef, AttentionItem, ConnectionStatus, PanelTab, PermissionMode } from '../host/rpc';
+import type { AttachmentRef, AttentionItem, ConnectionStatus, PanelTab, PermissionMode, TerminalLaunch } from '../host/rpc';
 import { errorMessage } from '../lib/useAsync';
 
 export interface Load { status: 'idle' | 'loading' | 'ready' | 'error'; error: string | null }
@@ -13,10 +13,13 @@ export type View = 'chat' | 'settings';
 export type SettingsSection = 'general' | 'appearance' | 'profiles' | 'shortcuts' | 'about';
 export interface QueuedPrompt { id: string; text: string; attachments: AttachmentRef[] }
 export interface DiffTarget { sessionId: string; messageId: string }
+/** A terminal tab. The id is renderer-generated; subsystem E's registry owns the PTY behind it. */
+export interface TerminalTab { id: string; launch?: TerminalLaunch }
 export interface Draft { model: string | null; mode: PermissionMode; profileId: string | null }
 
 export const EMPTY_MESSAGES: readonly Message[] = Object.freeze([]);
 export const EMPTY_QUEUE: readonly QueuedPrompt[] = Object.freeze([]);
+export const EMPTY_TERMINALS: readonly TerminalTab[] = Object.freeze([]);
 export const EMPTY_PERMISSIONS: readonly Permission[] = Object.freeze([]);
 
 export interface IdxState {
@@ -35,7 +38,7 @@ export interface IdxState {
   attention: AttentionItem[];
   profiles: Profile[];
   queued: Record<string, QueuedPrompt[]>;
-  terminals: Record<string, string[]>;
+  terminals: Record<string, TerminalTab[]>;
   draft: Draft;
   sidebarOpen: boolean;
   rightPanel: { open: boolean; tab: PanelTab };

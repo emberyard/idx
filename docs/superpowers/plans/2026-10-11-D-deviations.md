@@ -27,3 +27,10 @@ Plan: `2026-10-11-D-renderer.md`. Every place the build differs from the plan, a
 - **Preload: `src/host/preload.ts` adapts C's `IdxBridge` to the plan's `IdxPreload`** (mirror of `@idx/desktop/bridge` types inline; no `declare global`, to avoid clashing with C's declaration at merge). Mappings: `moveProject` → `window.moveProject(id, 'new'|windowId)`; per-project browser calls → C's tab-id API (active tab tracked from `onTabs`/`list`; `show/setBounds/hide` → `setPanel`); `update` `{phase}` → `{state}`; added `drag.{start,drop,end}`, `onMenuCommand`, `onFocusSession`.
 - **Bridge gaps for subsystem C** (adapter fallbacks in place): no `revealInFinder` (opens the parent folder via `openExternal(file://…)`), no `openInEditor` (uses the `cursor://file/<path>` deep link), no `saveClipboardImage` (rejects → pasted clipboard *images* show an error toast; ⌘⇧V screenshot path still works), no `webUtils.getPathForFile` (`pathForFile` falls back to `File.path`, else dropped files are skipped).
 - Tests install the adapter mock through `setPreloadForTests` (`installPreloadMock()` in setup). The plan's `window.idx.*` assertions become `pm().*` (`getPreloadMock`).
+
+## Store / actions (Tasks 10–11)
+- `applySessionEvent` handles A's `delta` events (`applyDelta`: append to the trailing text/thinking part, creating an assistant message if the id is new).
+- `loadMessages` stores `pendingPermissions` (unresolved) next to the history.
+- `hydrate` restores `sidebarOpen` / `rightPanel` from this window's saved layout (spec §8 restore).
+- **Terminal tabs are renderer-local** (reconciliation a): `terminals: Record<projectId, TerminalTab[]>` with `TerminalTab {id, launch?}`; `openTerminal(handoffSessionId?)` no longer calls `terminal.open` (E's registry opens the PTY when the view mounts) and sets `launch: {type:'claude-handoff', sessionId, remoteControl:false}` for terminal-only commands. Added `closeTerminal`.
+- Queue / redirect stay renderer-side as planned (queue held in the store and flushed when the turn ends; redirect = interrupt + send). The wire's `delivery` field is supported by the client adapter but not used yet.

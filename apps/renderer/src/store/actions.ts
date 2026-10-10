@@ -1,0 +1,201 @@
+import type { Session } from '../host/rpc';
+import type { AttachmentRef, HostClient, PanelTab, PermissionDecision, PermissionMode } from '../host/rpc';
+import { preload } from '../host/preload';
+import { uid } from '../lib/uid';
+import { toast } from '../ui/Toast';
+import { loadMessages, loadSessions } from './hydrate';
+import { nextAttention, selectActiveSessionId } from './selectors';
+import type { DiffTarget, IdxStore, SettingsSection, TerminalTab } from './store';
+
+export type SendMode = 'send' | 'queue' | 'redirect';
+export interface Actions {
+  openProject(projectId: string): Promise<void>;
+  selectSession(projectId: string, sessionId: string | null): void;
+  newSession(): Promise<Session | null>;
+  closeSession(): void;
+  send(input: { text: string; attachments: AttachmentRef[]; mode: SendMode }): Promise<void>;
+  interrupt(): Promise<void>;
+  answerPermission(sessionId: string, permissionId: string, decision: PermissionDecision): Promise<void>;
+  setModel(model: string): Promise<void>;
+  setMode(mode: PermissionMode): Promise<void>;
+  setDraftProfile(profileId: string): void;
+  openPanel(tab: PanelTab): void;
+  togglePanel(): void;
+  closePanel(): void;
+  toggleSidebar(): void;
+  openDiff(target: DiffTarget): void;
+  openSettings(section?: SettingsSection): void;
+  closeSettings(): void;
+  setPaletteOpen(open: boolean): void;
+  createSandbox(): Promise<void>;
+  addFolder(): Promise<void>;
+  /** Opens a terminal tab; with a session id it hands that Claude session to the CLI (terminal-only commands). */
+  openTerminal(handoffSessionId?: string): Promise<string | null>;
+  closeTerminal(projectId: string, terminalId: string): void;
+  jumpToNextAttention(): void;
+  dispose(): void;
+}
+
+export function createActions(client: HostClient, store: IdxStore): Actions {
+  const { getState: get, setState: set } = store;
+  const fail = (title: string) => (e: unknown) => {
+    toast({ title, description: e instanceof Error ? e.message : String(e), tone: 'error' });
+  };
+
+  const selectSession = (projectId: string, sessionId: string | null) => {
+    set((s) => ({ activeSessionByProject: { ...s.activeSessionByProject, [projectId]: sessionId }, view: 'chat' }));
+    if (sessionId && !get().messagesLoad[sessionId]) void loadMessages(client, store, sessionId);
+  };
+
+  const openProject = async (projectId: string) => {
+    set((s) => ({
+      activeProjectId: projectId,
+      view: 'chat',
+      windowProjectIds: s.windowProjectIds.includes(projectId) ? s.windowProjectIds : [...s.windowProjectIds, projectId],
+    }));
+    await client.call('project.open', { projectId, windowId: get().windowId }).catch(fail("Couldn't open project"));
+    if (!get().sessionsLoad[projectId]) await loadSessions(client, store, projectId);
+  };
+
+  const newSession = async (): Promise<Session | null> => {
+    const s = get();
+    if (!s.activeProjectId || !s.draft.profileId) return null;
+    try {
+      const session = await client.call('session.create', {
+        projectId: s.activeProjectId,
+        profileId: s.draft.profileId,
+        kind: 'claude',
+        permissionMode: s.draft.mode,
+        ...(s.draft.model ? { model: s.draft.model } : {}),
+      });
+      set((st) => ({ sessions: { ...st.sessions, [session.id]: session }, messagesLoad: { ...st.messagesLoad, [session.id]: { status: 'ready', error: null } } }));
+      selectSession(session.projectId, session.id);
+      return session;
+    } catch (e) {
+      fail("Couldn't start a session")(e);
+      return null;
+    }
+  };
+
+  const sendNow = (sessionId: string, text: string, attachments: AttachmentRef[]) =>
+    client.call('session.send', { sessionId, text, attachments }).catch(fail("Message wasn't sent"));
+
+  // Flush queued prompts when a session leaves `working` (but not into needs_you).
+  const prevStatus = new Map<string, Session['status']>();
+  const unsub = store.subscribe((s) => {
+    for (const [id, sess] of Object.entries(s.sessions)) {
+      const before = prevStatus.get(id);
+      prevStatus.set(id, sess.status);
+      const queue = s.queued[id];
+      if (before === 'working' && (sess.status === 'idle' || sess.status === 'done') && queue && queue.length > 0) {
+        const [head, ...rest] = queue;
+        set((st) => ({ queued: { ...st.queued, [id]: rest } }));
+        if (head) void sendNow(id, head.text, head.attachments);
+      }
+    }
+  });
+  for (const [id, sess] of Object.entries(get().sessions)) prevStatus.set(id, sess.status);
+
+  let lastLayout = '';
+  const unsubLayout = store.subscribe((s) => {
+    const layout = { sidebarOpen: s.sidebarOpen, rightPanel: s.rightPanel };
+    const key = JSON.stringify(layout);
+    if (key === lastLayout) return;
+    lastLayout = key;
+    void client.call('window.saveLayout', { windowId: s.windowId, layout }).catch(() => {});
+  });
+  lastLayout = JSON.stringify({ sidebarOpen: get().sidebarOpen, rightPanel: get().rightPanel });
+
+  const withSession = (fn: (id: string) => Promise<unknown>) => async () => {
+    const id = selectActiveSessionId(get());
+    if (id) await fn(id);
+  };
+
+  return {
+    openProject,
+    selectSession,
+    newSession,
+    closeSession: () => {
+      const p = get().activeProjectId;
+      if (p) selectSession(p, null);
+    },
+    async send({ text, attachments, mode }) {
+      let sessionId = selectActiveSessionId(get());
+      if (!sessionId) {
+        const created = await newSession();
+        if (!created) return;
+        sessionId = created.id;
+      }
+      const working = get().sessions[sessionId]?.status === 'working';
+      if (working && mode === 'queue') {
+        const id = sessionId;
+        set((s) => ({ queued: { ...s.queued, [id]: [...(s.queued[id] ?? []), { id: uid('q'), text, attachments }] } }));
+        return;
+      }
+      if (working && mode === 'redirect') await client.call('session.interrupt', { sessionId }).catch(fail("Couldn't interrupt"));
+      await sendNow(sessionId, text, attachments);
+    },
+    interrupt: withSession((sessionId) => client.call('session.interrupt', { sessionId }).catch(fail("Couldn't stop"))),
+    answerPermission: (sessionId, permissionId, decision) =>
+      client.call('session.answerPermission', { sessionId, permissionId, decision }).catch(fail("Answer wasn't delivered")),
+    async setModel(model) {
+      set((s) => ({ draft: { ...s.draft, model } }));
+      await withSession((sessionId) => client.call('session.setModel', { sessionId, model }).catch(fail("Couldn't switch model")))();
+    },
+    async setMode(mode) {
+      set((s) => ({ draft: { ...s.draft, mode } }));
+      await withSession((sessionId) => client.call('session.setMode', { sessionId, mode }).catch(fail("Couldn't switch mode")))();
+    },
+    setDraftProfile: (profileId) => set((s) => ({ draft: { ...s.draft, profileId } })),
+    openPanel: (tab) => set({ rightPanel: { open: true, tab } }),
+    togglePanel: () => set((s) => ({ rightPanel: { ...s.rightPanel, open: !s.rightPanel.open } })),
+    closePanel: () => set((s) => ({ rightPanel: { ...s.rightPanel, open: false } })),
+    toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
+    openDiff: (target) => set({ diffTarget: target, rightPanel: { open: true, tab: 'diff' } }),
+    openSettings: (section) => set((s) => ({ view: 'settings', settingsSection: section ?? s.settingsSection })),
+    closeSettings: () => set({ view: 'chat' }),
+    setPaletteOpen: (paletteOpen) => set({ paletteOpen }),
+    async createSandbox() {
+      const p = await client.call('project.createSandbox', {}).catch(fail("Couldn't create sandbox"));
+      if (p) {
+        set((s) => ({ projects: { ...s.projects, [p.id]: p } }));
+        await openProject(p.id);
+      }
+    },
+    async addFolder() {
+      const path = await preload().pickFolder();
+      if (!path) return;
+      const p = await client.call('project.create', { path }).catch(fail("Couldn't add folder"));
+      if (p) {
+        set((s) => ({ projects: { ...s.projects, [p.id]: p } }));
+        await openProject(p.id);
+      }
+    },
+    async openTerminal(handoffSessionId) {
+      const projectId = get().activeProjectId;
+      if (!projectId) return null;
+      const tab: TerminalTab = {
+        id: uid('term'),
+        ...(handoffSessionId ? { launch: { type: 'claude-handoff', sessionId: handoffSessionId, remoteControl: false } } : {}),
+      };
+      set((s) => ({
+        terminals: { ...s.terminals, [projectId]: [...(s.terminals[projectId] ?? []), tab] },
+        rightPanel: { open: true, tab: 'terminal' },
+      }));
+      return tab.id;
+    },
+    closeTerminal(projectId, terminalId) {
+      set((s) => ({ terminals: { ...s.terminals, [projectId]: (s.terminals[projectId] ?? []).filter((t) => t.id !== terminalId) } }));
+    },
+    jumpToNextAttention() {
+      const next = nextAttention(get().attention, selectActiveSessionId(get()));
+      if (!next) return;
+      if (get().activeProjectId !== next.projectId) void openProject(next.projectId);
+      selectSession(next.projectId, next.sessionId);
+    },
+    dispose() {
+      unsub();
+      unsubLayout();
+    },
+  };
+}
