@@ -206,10 +206,14 @@ describe('session quick actions', () => {
     await actions.renameSession('s1', 'Other');
     expect(store.getState().sessions.s1?.title).toBe('Fix login');
   });
-  it('forkSession adds the fork and opens it', async () => {
+  it('forkSession adds the fork, opens it and loads its copied history (not left blank)', async () => {
     const { host, store, actions } = setup('idle');
     host.handlers['session.fork'] = (p) => makeSession({ id: 'f1', projectId: 'p1', title: `${p.sessionId} (fork)` });
+    const copied = makeMessage({ id: 'f1:m1', sessionId: 'f1', role: 'user', parts: [textPart('hi')] });
+    host.handlers['session.messages'] = (p) => ({ messages: p.sessionId === 'f1' ? [copied] : [], pendingPermissions: [] });
     const f = await actions.forkSession('s1');
+    await vi.waitFor(() => expect(store.getState().messages.f1).toEqual([copied]));
+    expect(store.getState().messagesLoad.f1?.status).toBe('ready');
     expect(f?.id).toBe('f1');
     expect(host.calls[0]).toEqual({ method: 'session.fork', params: { sessionId: 's1' } });
     expect(store.getState().sessions.f1?.title).toBe('s1 (fork)');

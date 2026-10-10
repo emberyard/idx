@@ -38,7 +38,7 @@ describe('sidebar session row menu', () => {
   });
   it('is fully keyboard operable: arrows + Enter pick, Esc closes back to ⋯', async () => {
     const { user, client } = renderWithIdx(<Sidebar />, { state: state() });
-    const dots = within(screen.getByRole('button', { name: /Write docs/ }).parentElement!).getByRole('button', { name: 'Session actions' });
+    const dots = within(screen.getByRole('button', { name: /Fix login/ }).parentElement!).getByRole('button', { name: 'Session actions' });
     dots.focus();
     await user.keyboard('{Enter}');
     expect(screen.getByRole('menu', { name: 'Session actions' })).toHaveFocus();
@@ -46,7 +46,7 @@ describe('sidebar session row menu', () => {
     expect(screen.queryByRole('menu')).toBeNull();
     expect(dots).toHaveFocus();
     await user.keyboard('{Enter}{ArrowDown}{ArrowDown}{Enter}'); // Fork
-    expect(client.calls).toContainEqual({ method: 'session.fork', params: { sessionId: 'b' } });
+    expect(client.calls).toContainEqual({ method: 'session.fork', params: { sessionId: 'a' } });
   });
   it('Rename… edits the title in place and saves through session.rename', async () => {
     const { user, client, store } = renderWithIdx(<Sidebar />, { state: state() });
@@ -76,6 +76,7 @@ describe('sidebar session row menu', () => {
     expect(await navigator.clipboard.readText()).toBe('claude --resume prov-123');
     openVia('hover', 'Write docs');
     expect(screen.queryByRole('menuitem', { name: 'Copy resume command' })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: 'Fork' })).toBeNull(); // nothing to fork yet
   });
   it('Open in terminal hands the session to the CLI in a terminal tab', async () => {
     const { user, store } = renderWithIdx(<Sidebar />, { state: state() });

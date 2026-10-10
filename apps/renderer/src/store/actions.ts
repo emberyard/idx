@@ -309,7 +309,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       try {
         const f = await client.call('session.fork', { sessionId });
         putSession(f);
-        set((s) => ({ messagesLoad: { ...s.messagesLoad, [f.id]: { status: 'idle', error: null } } }));
+        // No load state for the fork: selectSession then loads its copied history the normal way.
         selectSession(f.projectId, f.id);
         toast({ title: `Forked into “${f.title}”`, tone: 'success' });
         return f;
