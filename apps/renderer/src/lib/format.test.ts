@@ -18,3 +18,8 @@ it('renders mac shortcut glyphs', () => {
   expect(formatShortcut('mod+1…9')).toBe('⌘1…9');
   expect(formatShortcut('1')).toBe('1');
 });
+
+it('encodes preview urls per path segment', async () => {
+  const { fileUrl } = await import('./fileUrl');
+  expect(fileUrl('/Users/r/a b#1.png')).toBe('idx-file://local/Users/r/a%20b%231.png');
+});

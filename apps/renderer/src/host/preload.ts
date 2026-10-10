@@ -57,6 +57,9 @@ export interface IdxBridge {
     openExternal(url: string): Promise<boolean>;
     pickFolder(): Promise<string | null>;
     pasteLastScreenshot(): Promise<string | null>;
+    revealInFinder(absPath: string): Promise<void>;
+    openInEditor(absPath: string, editor: 'cursor' | 'vscode' | 'default'): Promise<boolean>;
+    previewUrl(absPath: string): string;
   };
   readonly update: {
     check(): Promise<void>;
@@ -138,9 +141,6 @@ const toState = (tabs: BridgeTab[]): BrowserState => {
   };
 };
 
-/** Encode an absolute path as a file:// URL (Finder reveal / editor deep links). */
-const fileHref = (abs: string) => `file://${abs.split('/').map(encodeURIComponent).join('/')}`;
-
 export function adaptBridge(b: IdxBridge): IdxPreload {
   const tabsByProject = new Map<string, BridgeTab[]>();
   b.browser.onTabs((e) => tabsByProject.set(e.projectId, e.tabs));
@@ -162,10 +162,8 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
       await b.window.moveProject(projectId, target.kind === 'new-window' ? 'new' : target.windowId);
     },
     async openExternal(url) { await b.shell.openExternal(url); },
-    // GAP(C): no reveal API on the bridge; opening the parent folder is the closest equivalent.
-    async revealInFinder(abs) { await b.shell.openExternal(fileHref(abs.slice(0, abs.lastIndexOf('/')) || '/')); },
-    // GAP(C): no editor API; Cursor registers the `cursor://file/<path>` deep link.
-    async openInEditor(abs) { await b.shell.openExternal(`cursor://file${abs.split('/').map(encodeURIComponent).join('/')}`); },
+    revealInFinder: (abs) => b.shell.revealInFinder(abs),
+    async openInEditor(abs, editor) { await b.shell.openInEditor(abs, editor); },
     pickFolder: () => b.shell.pickFolder(),
     pasteLastScreenshot: () => b.shell.pasteLastScreenshot(),
     // GAP(C): no clipboard-image save on the bridge yet; callers treat a rejection as "not supported".

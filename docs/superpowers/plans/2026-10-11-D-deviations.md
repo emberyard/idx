@@ -44,3 +44,6 @@ Plan: `2026-10-11-D-renderer.md`. Every place the build differs from the plan, a
 - Terminal-only `/` commands (`RENDERER.terminalOnlyCommands`) open a store terminal tab with the claude-handoff launch instead of calling `terminal.open`; test updated accordingly.
 - Rename fallout in plan tests (`hangar` → `idx` broke fuzzy fixtures): fuzzy test uses `workbench`; palette test queries `idx`.
 - Browser: the adapter's `show` no longer auto-opens a tab (the view's empty state invites an address); `NativeViewHost` no longer double-hides when an overlay opens (cleanup already hides).
+- C's bridge gained `shell.revealInFinder`, `shell.openInEditor(abs, 'cursor'|'vscode'|'default')` and `shell.previewUrl` mid-build; the adapter now uses the first two directly (gaps closed). Still missing on the bridge: `saveClipboardImage`, `pathForFile`.
+- Files tree loads directories lazily (one `files.tree {dir}` level per expand, refreshed on `files.changed`), and still renders inline `children` if a host sends a nested tree.
+- `fileUrl` encodes per path segment (`encodeURIComponent`), matching C's `idx-file` handler, instead of `encodeURI` (which left `#`/`?` unescaped).
