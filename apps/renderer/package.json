@@ -12,7 +12,7 @@
   "dependencies": {
     "@idx/protocol": "workspace:*",
     "@idx/tokens": "workspace:*",
-    "lucide-react": "^1.55.0",
+    "lucide-react": "1.54.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "react-markdown": "^10.1.0",
