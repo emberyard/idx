@@ -19,6 +19,17 @@ const tree = [
 const state = { projects: { p1: makeProject({ id: 'p1', path: '/work/idx' }) } };
 
 describe('FilesView', () => {
+  it('preview header: labelled icon actions with tooltips, plus Copy path', async () => {
+    const client = createFakeHost({ 'files.tree': () => tree, 'files.read': () => ({ kind: 'text', text: 'x' }) });
+    const { user } = renderWithIdx(<FilesView projectId="p1" />, { client, state });
+    await user.click(await screen.findByRole('treeitem', { name: 'README.md' }));
+    for (const name of ['Reveal in Finder', 'Open in Cursor', 'Copy path']) {
+      act(() => screen.getByRole('button', { name }).focus());
+      expect(screen.getByRole('tooltip')).toHaveTextContent(name);
+    }
+    await user.click(screen.getByRole('button', { name: 'Copy path' }));
+    expect(await navigator.clipboard.readText()).toBe('/work/idx/README.md');
+  });
   it('classifies previews', () => {
     expect(previewKind('a.md')).toBe('markdown');
     expect(previewKind('a.MOV')).toBe('video');
