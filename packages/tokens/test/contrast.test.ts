@@ -1,0 +1,67 @@
+import { describe, expect, it } from 'vitest';
+import { contrast, over, parseColor } from '../src/color.ts';
+import { MIN, measure, PAIRS, paint, resolveToken } from '../src/contrast.ts';
+import { ANSI_NAMES, ansiVar, COLOR_ROLES, colors } from '../src/tokens.ts';
+import { toCss } from '../src/css.ts';
+
+describe('colour maths', () => {
+  it('matches the WCAG reference ratios', () => {
+    expect(contrast(parseColor('#000'), parseColor('#fff'))).toBeCloseTo(21, 5);
+    expect(contrast(parseColor('#777777'), parseColor('#ffffff'))).toBeCloseTo(4.48, 2);
+  });
+  it('parses hex, rgba (both forms) and oklch with alpha', () => {
+    expect(parseColor('rgba(255,255,255,0.5)').a).toBe(0.5);
+    expect(parseColor('rgb(40 30 10 / 0.05)').a).toBeCloseTo(0.05);
+    expect(parseColor('oklch(1 0 0 / 0.1)').a).toBeCloseTo(0.1);
+    expect(parseColor('#ffffff80').a).toBeCloseTo(0.5, 2);
+  });
+  it('composites white at 50% over black to mid-grey', () => {
+    expect(over({ r: 1, g: 1, b: 1, a: 0.5 }, { r: 0, g: 0, b: 0, a: 1 }).r).toBeCloseTo(0.5);
+  });
+  it('resolves color-mix tints through the token they reference', () => {
+    expect(resolveToken('dark', 'warning-surface').a).toBeCloseTo(0.09);
+    expect(() => paint('dark', ['hover'])).toThrow(/not opaque/);
+  });
+  it('quantises paint to 8-bit sRGB like the screen', () => {
+    const c = paint('light', ['sidebar', 'grain']);
+    for (const v of [c.r, c.g, c.b]) expect(Math.abs(v * 255 - Math.round(v * 255))).toBeLessThan(1e-9);
+  });
+  it('models the sidebar grain as measured (darkens light, lightens dark by 1-3 levels)', () => {
+    const d = paint('dark', ['sidebar', 'grain']).r - paint('dark', ['sidebar']).r;
+    const l = paint('light', ['sidebar', 'grain']).r - paint('light', ['sidebar']).r;
+    expect(Math.round(d * 255)).toBeGreaterThanOrEqual(2);
+    expect(Math.round(l * 255)).toBeLessThanOrEqual(-1);
+  });
+});
+
+describe('contrast rules (both themes)', () => {
+  it('declares the surface map with the agreed minimums', () => {
+    expect(MIN).toEqual({ text: 4.5, secondary: 3, ui: 3, step: 1.08 });
+    expect(PAIRS.length).toBeGreaterThan(80);
+  });
+  for (const t of ['dark', 'light'] as const) {
+    for (const m of measure(t)) {
+      // Unrounded ratio of 8-bit-quantised paint (what the screen shows), never a rounded display value.
+      if (m.pair.max !== undefined) {
+        it(`${t}: ${m.pair.name} < ${m.pair.max}`, () => expect(m.ratio, `${t} ${m.pair.name}`).toBeLessThan(m.pair.max!));
+      } else {
+        it(`${t}: ${m.pair.name} ≥ ${m.min}`, () => expect(m.ratio, `${t} ${m.pair.name}`).toBeGreaterThanOrEqual(m.min));
+      }
+    }
+  }
+});
+
+describe('every token exists in both themes', () => {
+  const css = toCss();
+  const block = (sel: string) => css.slice(css.indexOf(sel), css.indexOf('}', css.indexOf(sel)));
+  for (const sel of [':root,\n[data-theme="light"] {', '[data-theme="dark"] {', ':root:not([data-theme]) {']) {
+    it(`${sel.split('\n').at(-1)} declares every colour role and ANSI entry`, () => {
+      const b = block(sel);
+      for (const r of COLOR_ROLES) expect(b, r).toContain(`--idx-${r}: `);
+      for (const a of ANSI_NAMES) expect(b, a).toContain(`${ansiVar(a)}: `);
+    });
+  }
+  it('has identical role sets in the light and dark tables', () => {
+    expect(Object.keys(colors.light).sort()).toEqual(Object.keys(colors.dark).sort());
+  });
+});

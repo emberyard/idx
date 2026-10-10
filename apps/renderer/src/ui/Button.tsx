@@ -10,7 +10,7 @@ const base =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background ' +
   '[&_svg]:size-icon [&_svg]:shrink-0';
 const variants: Record<ButtonVariant, string> = {
-  primary: 'bg-primary text-primary-foreground shadow-control-highlight hover:bg-primary/90',
+  primary: 'bg-primary text-primary-foreground shadow-control-highlight hover:bg-primary-hover',
   outline: 'border border-input bg-popover text-foreground hover:bg-hover [&_svg]:text-muted-foreground',
   ghost: 'text-foreground hover:bg-hover [&_svg]:text-muted-foreground',
   'ghost-muted': 'text-muted-foreground hover:bg-hover hover:text-foreground',

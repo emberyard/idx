@@ -32,15 +32,15 @@ export function SessionRow({ session, active, slim = false, now, onSelect }: { s
     >
       <span className="flex min-w-0 items-center gap-1.5">
         <StatusGlyph kind={g.kind} label={g.label} />
-        <span className={cn('min-w-0 truncate text-sm font-medium', slim ? 'text-sidebar-muted-foreground' : 'text-sidebar-foreground/90')}>{session.title}</span>
-        {finished ? <span className="shrink-0 text-xs text-sidebar-muted-foreground/70">finished</span> : null}
+        <span className={cn('min-w-0 truncate text-sm font-medium', slim ? 'text-sidebar-muted-foreground' : 'text-sidebar-foreground')}>{session.title}</span>
+        {finished ? <span className="shrink-0 text-xs text-sidebar-subtle-foreground">finished</span> : null}
         <span className="ml-auto flex shrink-0 items-center gap-1 text-xs tabular-nums text-sidebar-muted-foreground">
           {session.pinned ? <Pin aria-label="Pinned" className="size-icon-status" /> : null}
           {formatAge(now - session.lastEventAt)}
         </span>
       </span>
       {detail.length > 0 ? (
-        <span data-detail className="truncate pl-3.5 text-xs text-sidebar-muted-foreground/80">
+        <span data-detail className="truncate pl-3.5 text-xs text-sidebar-muted-foreground">
           {detail.map((d, i) => (
             <span key={d.text}>{i > 0 ? ' · ' : null}<span className={cn(d.danger && 'text-error-foreground')}>{d.text}</span></span>
           ))}

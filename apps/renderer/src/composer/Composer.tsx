@@ -127,8 +127,6 @@ export function Composer() {
         onDrop={(e) => { e.preventDefault(); setDragging(false); void att.addFiles(Array.from(e.dataTransfer.files), 'drop'); }}
         className={cn(
           'composer-surface relative flex flex-col rounded-3xl transition-quick',
-          // Visible focus for the slab (the textarea itself has no outline): same ring tokens as buttons.
-          'focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-1 focus-within:ring-offset-background',
           dragging && 'ring-2 ring-ring/40',
         )}
       >
@@ -164,7 +162,7 @@ export function Composer() {
           onKeyDown={onKeyDown}
           placeholder={pending ? 'Answer the request above to continue' : composerPlaceholder(emptySandbox)}
           style={sizing.style}
-          className="field-sizing-content min-h-composer-min w-full resize-none bg-transparent px-4 pt-3 text-prompt text-foreground outline-none placeholder:text-muted-foreground/70 disabled:opacity-(--idx-effect-disabled-opacity)"
+          className="field-sizing-content min-h-composer-min w-full resize-none bg-transparent px-4 pt-3 text-prompt text-foreground outline-none placeholder:text-subtle-foreground disabled:opacity-(--idx-effect-disabled-opacity)"
         />
         {/* Room runs out in this order: profile label, model label, the queue hint, mode label (see toolbarFit.ts). */}
         <div ref={toolbar} role="group" aria-label="Message options" className="relative flex flex-wrap items-center gap-1 px-2.5 pb-2.5">

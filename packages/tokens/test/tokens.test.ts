@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { inGamut, oklchToSrgb, toHex } from '../src/color.ts';
+import { contrast, inGamut, oklchToSrgb, parseColor, toHex } from '../src/color.ts';
 import { ACCENT, COLOR_ROLES, colors, radius, size, text, windowBackground } from '../src/tokens.ts';
 
 describe('colour conversion', () => {
@@ -10,10 +10,10 @@ describe('colour conversion', () => {
 });
 
 describe('accent', () => {
-  it('is indigo at the reference lightness/chroma', () => {
+  it('is indigo, toned down (chroma 0.16 dark / 0.17 light)', () => {
     expect(ACCENT.hue).toBe(277);
-    expect(colors.light.primary).toBe('oklch(0.488 0.217 277)');
-    expect(colors.dark.primary).toBe('oklch(0.571 0.21 277)');
+    expect(colors.light.primary).toBe(`oklch(${ACCENT.light.l} ${ACCENT.light.c} 277)`);
+    expect(colors.dark.primary).toBe(`oklch(${ACCENT.dark.l} ${ACCENT.dark.c} 277)`);
   });
   it('is inside sRGB and matches the documented hex', () => {
     const l = oklchToSrgb(ACCENT.light.l, ACCENT.light.c, ACCENT.hue);
@@ -29,26 +29,32 @@ describe('accent', () => {
 });
 
 describe('themes', () => {
-  it('defines every role in both themes', () => {
-    for (const role of COLOR_ROLES) {
-      expect(colors.light[role], `light.${role}`).toBeTruthy();
-      expect(colors.dark[role], `dark.${role}`).toBeTruthy();
+  it('defines every role in both themes, and nothing else', () => {
+    for (const t of ['light', 'dark'] as const) {
+      expect(Object.keys(colors[t]).sort(), t).toEqual([...COLOR_ROLES].sort());
+      for (const role of COLOR_ROLES) expect(colors[t][role], `${t}.${role}`).toBeTruthy();
     }
   });
-  it('dark is #0a0a0a with white-alpha layers and a pure-black sidebar', () => {
-    expect(colors.dark.background).toBe('#0a0a0a');
-    expect(colors.dark.sidebar).toBe('#000000');
-    expect(colors.dark.border).toBe('rgba(255,255,255,0.06)');
-    expect(colors.dark.hover).toMatch(/^rgba\(255,255,255,/);
+  it('dark is warm charcoal, stepped: well < sidebar < background < card < popover < message', () => {
+    const L = (role: keyof typeof colors.dark) => Number(/^oklch\(([\d.]+)/.exec(colors.dark[role])![1]);
+    const ladder = (['well', 'sidebar', 'background', 'card', 'popover', 'message'] as const).map(L);
+    expect(ladder).toEqual([...ladder].sort((a, b) => a - b));
+    expect(colors.dark.background).toMatch(/ 85\)$/);
   });
-  it('light is neutral zinc', () => {
-    expect(colors.light.background).toBe('#fcfcfc');
-    expect(colors.light.foreground).toBe('#27272a');
+  it('light is ivory (warm hue 85), not neutral zinc', () => {
+    expect(colors.light.background).toMatch(/^oklch\(0\.9\d+ 0\.00\d+ 85\)$/);
   });
   it('code wells are dark in both themes', () => {
     for (const t of ['light', 'dark'] as const) {
-      const [r, g, b] = [1, 3, 5].map((i) => parseInt(colors[t].well.slice(i, i + 2), 16));
-      expect((r! + g! + b!) / 3).toBeLessThan(40);
+      expect(contrast(parseColor(colors[t].well), parseColor('#000000')), t).toBeLessThan(1.6);
+    }
+  });
+  it('has no gold anywhere (hues 80–100 only for near-neutrals)', () => {
+    for (const t of ['light', 'dark'] as const) {
+      for (const [role, v] of Object.entries(colors[t])) {
+        const m = /^oklch\(([\d.]+) ([\d.]+) ([\d.]+)/.exec(v);
+        if (m && Number(m[3]) >= 80 && Number(m[3]) <= 100) expect(Number(m[2]), `${t}.${role} ${v}`).toBeLessThan(0.03);
+      }
     }
   });
 });
@@ -68,6 +74,9 @@ describe('scales', () => {
 
 describe('desktop contract', () => {
   it('exports windowBackground matching the page background (no flash on window open)', () => {
-    expect(windowBackground).toEqual({ dark: colors.dark.background, light: colors.light.background });
+    for (const t of ['light', 'dark'] as const) {
+      expect(windowBackground[t], t).toMatch(/^#[0-9a-f]{6}$/);
+      expect(windowBackground[t]).toBe(toHex(Object.values(parseColor(colors[t].background)).slice(0, 3)));
+    }
   });
 });
