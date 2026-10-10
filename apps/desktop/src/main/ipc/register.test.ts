@@ -1,0 +1,91 @@
+import { describe, expect, it, vi } from 'vitest';
+import { IPC } from '../../shared/ipc';
+import { registerIpc, type IpcDeps, type IpcLike } from './register';
+
+function setup() {
+  const handlers = new Map<string, (e: unknown, ...a: unknown[]) => unknown>();
+  const ipc: IpcLike = {
+    handle: (c, fn) => { handlers.set(c, fn as never); },
+    on: (c, fn) => { handlers.set(c, fn as never); },
+  };
+  const owners: Record<string, string> = { p1: 'w1', p2: 'w2' };
+  const d: IpcDeps = {
+    windows: {
+      getState: vi.fn(() => undefined),
+      update: vi.fn(),
+      moveProject: vi.fn(() => ({ ok: true as const, windowId: 'w2' })),
+      openNew: vi.fn(() => 'w9'),
+      windowOf: (p: string) => owners[p],
+    },
+    drag: { start: vi.fn(), drop: vi.fn(), end: vi.fn() },
+    browser: {
+      openTab: vi.fn(() => 't1'), closeTab: vi.fn(), activate: vi.fn(), list: vi.fn(() => []), navigate: vi.fn(),
+      back: vi.fn(), forward: vi.fn(), reload: vi.fn(), setPanel: vi.fn(), projectOf: (t: string) => (t === 't2' ? 'p2' : 'p1'),
+    },
+    updater: { check: vi.fn(), install: vi.fn(async () => {}), getStatus: vi.fn(() => ({ phase: 'idle' as const })) },
+    showProjectMenu: vi.fn(),
+    openExternal: vi.fn(async () => {}),
+    pickFolder: vi.fn(async () => '/Users/r/code'),
+    lastScreenshot: vi.fn(async () => '/Users/r/Desktop/Screenshot.png'),
+    bootstrap: vi.fn(() => ({ host: { url: 'ws://127.0.0.1:4100/?token=t', port: 4100, token: 't' }, appVersion: '0.1.0' })),
+    isTrusted: (url) => url.startsWith('http://localhost:5173'),
+    resolveWindowId: () => 'w1',
+    log: vi.fn(),
+  };
+  registerIpc(ipc, d);
+  const ev = (url = 'http://localhost:5173/'): { sender: object; senderFrame: { url: string }; returnValue?: unknown } => ({ sender: {}, senderFrame: { url } });
+  const call = (channel: string, e: unknown, ...args: unknown[]) => handlers.get(channel)!(e, ...args);
+  return { d, call, ev };
+}
+
+describe('registerIpc', () => {
+  it('rejects untrusted senders', () => {
+    const { call, ev } = setup();
+    expect(() => call(IPC.windowGetState, ev('https://evil.dev/'))).toThrow(/untrusted/);
+  });
+  it('routes window calls with the sender window id', () => {
+    const { d, call, ev } = setup();
+    call(IPC.windowUpdate, ev(), { activeProjectId: 'p1' });
+    expect(d.windows.update).toHaveBeenCalledWith('w1', { activeProjectId: 'p1' });
+    expect(call(IPC.windowMoveProject, ev(), 'p1', 'new')).toEqual({ ok: true, windowId: 'w2' });
+    expect(d.windows.moveProject).toHaveBeenCalledWith('p1', 'new');
+    call(IPC.windowProjectMenu, ev(), 'p1');
+    expect(d.showProjectMenu).toHaveBeenCalledWith('w1', 'p1');
+  });
+  it('drag sends never throw into the main process', () => {
+    const { d, call, ev } = setup();
+    call(IPC.dragStart, ev(), 'p1');
+    expect(d.drag.start).toHaveBeenCalledWith('w1', 'p1');
+    expect(() => call(IPC.dragEnd, ev('https://evil.dev/'))).not.toThrow();
+    expect(d.log).toHaveBeenCalledWith('warn', expect.stringContaining('untrusted'));
+  });
+  it('browser calls must target a project in the sender window', () => {
+    const { d, call, ev } = setup();
+    call(IPC.browserSetPanel, ev(), 'p1', { x: 0, y: 0, width: 10, height: 10 });
+    expect(d.browser.setPanel).toHaveBeenCalledWith('w1', 'p1', { x: 0, y: 0, width: 10, height: 10 });
+    expect(() => call(IPC.browserSetPanel, ev(), 'p2', null)).toThrow(/not in this window/);
+    expect(() => call(IPC.browserNavigate, ev(), 't2', 'x.dev')).toThrow(/not in this window/);
+  });
+  it('openExternal only allows safe schemes', async () => {
+    const { d, call, ev } = setup();
+    expect(await call(IPC.openExternal, ev(), 'javascript:alert(1)')).toBe(false);
+    expect(await call(IPC.openExternal, ev(), 'https://emberyard.dev')).toBe(true);
+    expect(d.openExternal).toHaveBeenCalledWith('https://emberyard.dev');
+  });
+  it('bootstrap (sync) returns host info to trusted senders and null otherwise', () => {
+    const { call, ev } = setup();
+    const ok = ev();
+    call(IPC.bootstrap, ok);
+    expect(ok.returnValue).toEqual({ host: { url: 'ws://127.0.0.1:4100/?token=t', port: 4100, token: 't' }, appVersion: '0.1.0' });
+    const bad = ev('https://evil.dev/');
+    call(IPC.bootstrap, bad);
+    expect(bad.returnValue).toBeNull();
+  });
+  it('pickFolder runs on the sender window; pasteLastScreenshot returns a path', async () => {
+    const { d, call, ev } = setup();
+    expect(await call(IPC.pickFolder, ev())).toBe('/Users/r/code');
+    expect(d.pickFolder).toHaveBeenCalledWith('w1');
+    expect(await call(IPC.pasteLastScreenshot, ev())).toBe('/Users/r/Desktop/Screenshot.png');
+    expect(() => call(IPC.pasteLastScreenshot, ev('https://evil.dev/'))).toThrow(/untrusted/);
+  });
+});
