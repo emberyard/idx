@@ -36,6 +36,8 @@ type LaunchFrom = { kind: 'start' } | { kind: 'resume'; providerSessionId: strin
 interface LiveDriver {
   driver: SessionDriver;
   detach: () => void;
+  /** Set by the contract's `paused` event (terminal handoff); cleared by a successful resume. */
+  paused: boolean;
 }
 
 interface StatusDetail {
@@ -124,9 +126,9 @@ export class SessionService {
   async send(id: string, input: UserInput): Promise<{ messageId: string }> {
     const session = this.get(id);
     if (session.archived) throw conflict('Session is archived');
-    if (!this.live.has(id)) {
+    if (this.needsLaunch(id)) {
       const resumed = await this.resume(id);
-      if (!this.live.has(id)) throw conflict(resumed.lastError ?? 'Session could not be resumed');
+      if (this.needsLaunch(id)) throw conflict(resumed.lastError ?? 'Session could not be resumed');
     }
     const driver = this.requireLive(id);
     try {
@@ -139,7 +141,7 @@ export class SessionService {
 
   async interrupt(id: string): Promise<void> {
     this.get(id);
-    await this.live.get(id)?.driver.interrupt();
+    await this.usableDriver(id)?.interrupt();
   }
 
   /** RPC `{ decision }` → contract `PermissionAnswer { decision }`. */
@@ -157,19 +159,72 @@ export class SessionService {
 
   async setModel(id: string, model: string): Promise<Session> {
     this.get(id);
-    await this.live.get(id)?.driver.setModel(model);
+    await this.usableDriver(id)?.setModel(model);
     return this.update(id, { model });
   }
 
   async setMode(id: string, mode: PermissionMode): Promise<Session> {
     this.get(id);
-    await this.live.get(id)?.driver.setMode(mode);
+    await this.usableDriver(id)?.setMode(mode);
     return this.update(id, { permissionMode: mode });
   }
 
-  /** Temporary; Task 20 replaces this. */
+  /**
+   * Brings a session's driver back. No-op when it is live and healthy. A dead (status `error`) or
+   * paused driver is resumed on the same instance. A session that was never prompted has no
+   * transcript yet, so it is started fresh. Failure never throws: the session shows
+   * "Resume failed" (status `error`) instead of silently becoming something else.
+   */
   async resume(id: string): Promise<Session> {
-    throw conflict(`Resume not implemented for ${id}`);
+    const session = this.get(id);
+    if (!this.needsLaunch(id)) return session;
+    const hadPending = this.expirePendingPermissions(id);
+    const from: LaunchFrom = session.providerSessionId && this.store.hasUserMessage(id)
+      ? { kind: 'resume', providerSessionId: session.providerSessionId, fork: false }
+      : { kind: 'start' };
+    try {
+      await this.launch(session, from);
+    } catch (err) {
+      return this.setStatus(id, 'error', { error: `Resume failed: ${errorMessage(err)}` });
+    }
+    const entry = this.live.get(id);
+    if (entry) entry.paused = false;
+    const stale = session.status === 'working' || session.status === 'error' || (session.status === 'needs_you' && hadPending);
+    return stale ? this.setStatus(id, 'idle') : this.get(id);
+  }
+
+  async fork(id: string): Promise<Session> {
+    const source = this.get(id);
+    if (!source.providerSessionId || !this.store.hasUserMessage(id)) throw conflict('Session has no provider history to fork yet');
+    this.factoryFor(source.kind);
+    const now = this.deps.now();
+    const session: Session = {
+      id: newId(), projectId: source.projectId, profileId: source.profileId, kind: source.kind,
+      title: `${source.title} (fork)`, status: 'idle',
+      ...(source.model === undefined ? {} : { model: source.model }),
+      ...(source.permissionMode === undefined ? {} : { permissionMode: source.permissionMode }),
+      createdAt: now, updatedAt: now, lastEventAt: now, pinned: false, archived: false,
+    };
+    this.store.insertSession(session);
+    this.store.copyMessages(source.id, session.id);
+    this.emit(session.id, { type: 'session', session: this.get(session.id) });
+    try {
+      await this.launch(session, { kind: 'resume', providerSessionId: source.providerSessionId, fork: true });
+    } catch (err) {
+      return this.setStatus(session.id, 'error', { error: `Fork failed: ${errorMessage(err)}` });
+    }
+    return this.get(session.id);
+  }
+
+  /** Spec §8: on host start the N most recent Claude sessions resume eagerly. */
+  async resumeRecent(count: number): Promise<Session[]> {
+    const candidates = this.store.recentResumable('claude', count);
+    return Promise.all(candidates.map((s) => this.resume(s.id)));
+  }
+
+  async stopProject(projectId: string): Promise<void> {
+    const ids = [...this.live.keys()].filter((id) => this.store.getSession(id)?.projectId === projectId);
+    await Promise.all(ids.map((id) => this.stop(id)));
   }
 
   async stopAll(): Promise<void> {
@@ -215,6 +270,7 @@ export class SessionService {
   /** Subscribes the host to every contract event of a driver; `detach` removes exactly these listeners. */
   private attach(sessionId: string, driver: SessionDriver): LiveDriver {
     const ev = driver.events;
+    const entry: LiveDriver = { driver, detach: () => undefined, paused: false };
     const on = <K extends keyof DriverEvents>(name: K, apply: (...args: DriverEvents[K]) => void): (() => void) => {
       const listener = (...args: DriverEvents[K]): void => this.guard(sessionId, name, () => apply(...args));
       // EventEmitter<T>'s overloads cannot be satisfied through a generic K; the listener type is exact per K.
@@ -233,10 +289,13 @@ export class SessionService {
         const message = this.store.setCheckpoint(c.messageId, c.checkpointId);
         if (message?.sessionId === sessionId) this.emit(sessionId, { type: 'message', message });
       }),
-      on('paused', () => { this.setStatus(sessionId, 'idle'); }),
+      on('paused', () => {
+        entry.paused = true;
+        this.setStatus(sessionId, 'idle');
+      }),
       on('failure', (f) => { this.setStatus(sessionId, 'error', { attention: 'error', error: f.message }); }),
     ];
-    const entry: LiveDriver = { driver, detach: () => { for (const off of offs) off(); } };
+    entry.detach = () => { for (const off of offs) off(); };
     this.live.set(sessionId, entry);
     return entry;
   }
@@ -283,10 +342,28 @@ export class SessionService {
     }
   }
 
-  private requireLive(id: string): SessionDriver {
+  /** Not live, paused for a terminal, or dead (the contract driver reports `error` once its process is gone). */
+  private needsLaunch(id: string): boolean {
     const entry = this.live.get(id);
-    if (!entry) throw conflict('Session is not running; resume it first');
-    return entry.driver;
+    return !entry || entry.paused || entry.driver.status === 'error';
+  }
+
+  /** Resolves every still-pending permission as `deny` (they died with the old process). Returns whether any existed. */
+  private expirePendingPermissions(id: string): boolean {
+    const pending = this.store.pendingPermissions(id);
+    for (const p of pending) this.emit(id, { type: 'permission', permission: this.store.resolvePermission(p.id, 'deny') });
+    return pending.length > 0;
+  }
+
+  /** The live driver when it can take commands (not paused, not dead). */
+  private usableDriver(id: string): SessionDriver | undefined {
+    return this.needsLaunch(id) ? undefined : this.live.get(id)?.driver;
+  }
+
+  private requireLive(id: string): SessionDriver {
+    const driver = this.usableDriver(id);
+    if (!driver) throw conflict('Session is not running; resume it first');
+    return driver;
   }
 
   private async stop(id: string): Promise<void> {

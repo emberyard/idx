@@ -1,0 +1,162 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { RpcErrorCode } from '@idx/protocol/rpc';
+import { EAGER_RESUME_COUNT } from '@idx/protocol/config';
+import { makeSessionEnv, type SessionEnv } from './session-env.js';
+
+let env: SessionEnv;
+afterEach(async () => { await env.sessions.stopAll(); env.cleanup(); });
+
+/** Creates a session that has been prompted once (so it has a provider transcript). */
+async function prompted(title?: string) {
+  const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude', ...(title ? { title } : {}) });
+  await env.sessions.send(s.id, { text: 'hello' });
+  return s;
+}
+
+describe('resume', () => {
+  it('resumes a prompted session from its provider id and expires stale permissions as deny', async () => {
+    env = makeSessionEnv();
+    const s = await prompted();
+    env.lastDriver().requestPermission({ id: 'p', tool: 'Bash' });
+    await env.sessions.stopAll();
+    const r = await env.sessions.resume(s.id);
+    expect(env.lastDriver().resumedFrom).toEqual({ providerSessionId: `fake-${s.id}`, fork: false });
+    expect(r.status).toBe('idle');
+    expect(env.sessions.messages(s.id).pendingPermissions).toEqual([]);
+    const expired = env.eventsOf('session.event').map((e) => e.event).filter((e) => e.type === 'permission').at(-1);
+    expect(expired).toMatchObject({ permission: { id: 'p', resolvedAs: 'deny' } });
+    expect(env.attention.list()).toEqual([]);
+    expect(await env.sessions.resume(s.id)).toEqual(r);
+    expect(env.made).toHaveLength(2);
+  });
+
+  it('starts a never-prompted session fresh instead of resuming it (no transcript yet)', async () => {
+    env = makeSessionEnv();
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    await env.sessions.stopAll();
+    await env.sessions.resume(s.id);
+    const d = env.lastDriver();
+    expect(d.calls.map((c) => c.method)).toEqual(['start']);
+    expect(d.resumedFrom).toBeNull();
+    expect(env.sessions.isLive(s.id)).toBe(true);
+  });
+
+  it('retries a dead driver on the same instance', async () => {
+    env = makeSessionEnv();
+    const s = await prompted();
+    const d = env.lastDriver();
+    d.crash('Claude process exited unexpectedly');
+    const r = await env.sessions.resume(s.id);
+    expect(env.made).toHaveLength(1);
+    expect(d.calls.at(-1)?.method).toBe('resume');
+    expect(r.status).toBe('idle');
+    expect('lastError' in r).toBe(false);
+  });
+
+  it('resumes a paused driver (terminal handoff over) on the same instance; send does it automatically', async () => {
+    env = makeSessionEnv({ autoReply: true });
+    const s = await prompted();
+    const d = env.lastDriver();
+    d.events.emit('paused', { providerSessionId: `fake-${s.id}`, command: 'claude', args: [], cwd: env.root });
+    await env.sessions.send(s.id, { text: 'back from terminal' });
+    expect(env.made).toHaveLength(1);
+    expect(d.calls.map((c) => c.method)).toEqual(['start', 'send', 'resume', 'send']);
+  });
+
+  it('keeps a waiting question across resume', async () => {
+    env = makeSessionEnv();
+    const s = await prompted();
+    env.lastDriver().setStatus({ status: 'needs_you', attention: 'question' });
+    await env.sessions.stopAll();
+    expect((await env.sessions.resume(s.id)).status).toBe('needs_you');
+  });
+
+  it('shows "Resume failed" instead of silently falling back, and retries', async () => {
+    let fail = false;
+    env = makeSessionEnv({ configure: (d) => { if (fail) d.failResume = new Error('no transcript'); } });
+    const s = await prompted();
+    await env.sessions.stopAll();
+    fail = true;
+    const failed = await env.sessions.resume(s.id);
+    expect(failed).toMatchObject({ status: 'error', lastError: 'Resume failed: no transcript' });
+    expect(env.sessions.isLive(s.id)).toBe(false);
+    expect(env.attention.list()[0]?.kind).toBe('error');
+    await expect(env.sessions.send(s.id, { text: 'x' })).rejects.toMatchObject({ code: RpcErrorCode.Conflict });
+    fail = false;
+    const ok = await env.sessions.resume(s.id);
+    expect(ok.status).toBe('idle');
+    expect('lastError' in ok).toBe(false);
+  });
+
+  it('send auto-resumes a session that is not live', async () => {
+    env = makeSessionEnv({ autoReply: true });
+    const s = await prompted();
+    await env.sessions.stopAll();
+    await env.sessions.send(s.id, { text: 'back' });
+    expect(env.lastDriver().resumedFrom?.fork).toBe(false);
+    expect(env.sessions.get(s.id).status).toBe('done');
+  });
+});
+
+describe('fork', () => {
+  it('creates a sibling session with copied history resumed with fork:true', async () => {
+    env = makeSessionEnv();
+    const src = await prompted('Auth');
+    const f = await env.sessions.fork(src.id);
+    expect(f).toMatchObject({ title: 'Auth (fork)', projectId: env.projectId, providerSessionId: `fake-fork-${f.id}` });
+    expect(env.lastDriver().resumedFrom).toEqual({ providerSessionId: `fake-${src.id}`, fork: true });
+    expect(env.sessions.messages(f.id).messages.map((m) => m.parts)).toEqual([[{ type: 'text', text: 'hello' }]]);
+  });
+
+  it('refuses to fork a session with no provider history', async () => {
+    env = makeSessionEnv({ configure: (d) => { d.failStart = new Error('x'); } });
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    await expect(env.sessions.fork(s.id)).rejects.toMatchObject({ code: RpcErrorCode.Conflict });
+  });
+
+  it('refuses to fork a session that was never prompted', async () => {
+    env = makeSessionEnv();
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    await expect(env.sessions.fork(s.id)).rejects.toMatchObject({ code: RpcErrorCode.Conflict });
+  });
+});
+
+describe('eager resume', () => {
+  it(`resumes only the ${EAGER_RESUME_COUNT} most recent non-archived claude sessions`, async () => {
+    env = makeSessionEnv();
+    const ids: string[] = [];
+    for (let i = 0; i < 10; i++) {
+      env.tick(10);
+      ids.push((await env.sessions.create({ projectId: env.projectId, kind: 'claude' })).id);
+    }
+    await env.sessions.archive(ids[9]!);
+    await env.sessions.stopAll();
+    const before = env.made.length;
+    const resumed = await env.sessions.resumeRecent(EAGER_RESUME_COUNT);
+    expect(resumed.map((s) => s.id)).toEqual(ids.slice(1, 9).reverse());
+    expect(env.made.length - before).toBe(8);
+  });
+
+  it('stops live sessions of one project only', async () => {
+    env = makeSessionEnv();
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    await env.sessions.stopProject('other');
+    expect(env.sessions.isLive(s.id)).toBe(true);
+    await env.sessions.stopProject(env.projectId);
+    expect(env.sessions.isLive(s.id)).toBe(false);
+  });
+});
+
+describe('paused or dead drivers', () => {
+  it('records model/mode on the row without calling a paused driver; answering needs a usable driver', async () => {
+    env = makeSessionEnv();
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    const d = env.lastDriver();
+    d.requestPermission({ id: 'p', tool: 'Bash' });
+    d.events.emit('paused', { providerSessionId: `fake-${s.id}`, command: 'claude', args: [], cwd: env.root });
+    await env.sessions.interrupt(s.id);
+    expect((await env.sessions.setModel(s.id, 'm')).model).toBe('m');
+    await expect(env.sessions.answerPermission(s.id, 'p', 'allow')).rejects.toMatchObject({ code: RpcErrorCode.Conflict });
+    expect(d.calls.map((c) => c.method)).toEqual(['start']);
+  });
+});

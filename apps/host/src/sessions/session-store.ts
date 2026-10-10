@@ -125,6 +125,11 @@ export class SessionStore {
     return rows.map(toMessage);
   }
 
+  /** True once the session has been prompted (the provider then has a transcript to resume). */
+  hasUserMessage(sessionId: string): boolean {
+    return this.db.prepare("SELECT 1 FROM messages WHERE session_id = ? AND role = 'user' LIMIT 1").get(sessionId) !== undefined;
+  }
+
   /** Attaches a rewind checkpoint to a message; undefined when the message is unknown. */
   setCheckpoint(messageId: string, checkpointId: string): Message | undefined {
     this.db.prepare('UPDATE messages SET checkpoint_id = ? WHERE id = ?').run(checkpointId, messageId);

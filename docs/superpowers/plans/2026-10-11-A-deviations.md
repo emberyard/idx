@@ -71,3 +71,11 @@ Plan: `2026-10-11-A-protocol-host.md`. Every place the build differs from the pl
 - Ready line includes pid: `{"type":"ready","port":N,"pid":P}` (Task 23). Token never printed.
 - `HOST_VERSION` exported from `@idx/host` (read from `apps/host/package.json`), used in the lockfile and `host.version` (Task 23).
 - `resume()` expires still-pending permissions as **`deny`** (broadcast), per the coordinator rather than `cancelled`; stale `working`/`error`/needs_you(permission) → `idle`; needs_you(question) and `done` are kept (Task 20).
+
+## Task 20: resume / fork / eager resume
+- `resume()` re-launches when the session is not live, **paused** (contract `paused`), or **dead** (live driver reports status `error`). Paused/dead drivers are resumed on the **same instance**.
+- A never-prompted session (no user message) is `start()`ed fresh instead of `resume()`d (no transcript summary yet). That covers eager resume on host restart too.
+- Still-pending permissions are expired as `deny` and broadcast **before** relaunching.
+- `fork()` also refuses never-prompted sessions (Conflict).
+- `send()` auto-resumes when not live/paused/dead. `interrupt/setModel/setMode` skip a paused or dead driver but still update the row; `answerPermission` needs a usable driver (Conflict otherwise).
+- `SessionStore.hasUserMessage()` added.
