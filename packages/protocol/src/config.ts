@@ -279,6 +279,14 @@ export function editorLabel(choice: EditorChoice): string {
  * under consumer plans. So the API key is the primary, default path (setting it switches the driver to `gemini`);
  * the `agy` login still works but is labelled and listed second.
  */
+/** Files panel (audit Next): the filter box lists the whole project once (host caps at FILES.treeMaxEntries). */
+export const FILES_PANEL = {
+  /** `files.tree` depth for the filter's one-shot listing (the host's max). */
+  filterDepth: 8,
+  /** Matches shown; the rest are a narrower query away. */
+  filterMaxResults: 200,
+} as const;
+
 export const GEMINI_SIGN_IN = {
   envKey: 'GEMINI_API_KEY',
   defaultMethod: 'api-key',

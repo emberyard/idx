@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { act, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProfile, makeProject, makeSession } from '../test/fixtures';
@@ -97,5 +97,16 @@ describe('composer menus', () => {
     expect(profile).toBeEnabled();
     expect(profile).toHaveTextContent('Personal');
     expect(profile).not.toHaveAttribute('data-collapsed');
+  });
+});
+
+describe('Mention in chat (Files ▸ context menu)', () => {
+  it('appends the mention to the draft once, with spacing, and clears the request', async () => {
+    const { store, user } = renderWithIdx(<Composer />, { client: host(), state: state() });
+    const box = screen.getByRole('textbox', { name: /message/i });
+    await user.type(box, 'look at');
+    act(() => store.setState({ composerInsert: { text: '@src/a.ts', nonce: 1 } }));
+    expect(box).toHaveValue('look at @src/a.ts ');
+    expect(store.getState().composerInsert).toBeNull();
   });
 });

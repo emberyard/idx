@@ -61,6 +61,8 @@ export interface IdxState {
   paletteOpen: boolean;
   /** Bumped to ask the composer to take focus (e.g. after "New chat"). */
   composerFocus: number;
+  /** Text to append to the composer (e.g. Files ▸ Mention in chat); `nonce` makes a repeat count. */
+  composerInsert: { text: string; nonce: number } | null;
   /** Sessions archived in the UI whose host call waits out the Undo window; hidden from the sidebar. */
   pendingArchive: Record<string, true>;
   /** Prompts on their way to the host, per session: a chat with one in flight is no longer empty (the composer docks). */
@@ -103,6 +105,7 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     settingsSection: 'general',
     paletteOpen: false,
     composerFocus: 0,
+    composerInsert: null,
     pendingArchive: {},
     sending: {},
     recentLoad: IDLE,

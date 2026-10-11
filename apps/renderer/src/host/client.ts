@@ -94,7 +94,7 @@ const T: Partial<Record<keyof RpcMap, Translator>> = {
   'session.fork': { params: (p: { sessionId: string }) => ({ id: p.sessionId }) },
   'session.setPinned': { params: (p: { sessionId: string; pinned: boolean }) => ({ id: p.sessionId, pinned: p.pinned }) },
   'files.tree': {
-    params: (p: { root: string; dir?: string }) => ({ root: p.root, dir: p.dir ?? '', depth: 1 }),
+    params: (p: { root: string; dir?: string; depth?: number }) => ({ root: p.root, dir: p.dir ?? '', depth: p.depth ?? 1 }),
     result: (r: { entries: FileNode[] }) => r.entries,
   },
   'files.read': { params: (p: { root: string; path: string }) => ({ root: p.root, path: p.path, as: 'text' }), result: (r: WireFile) => fileFromWire(r) },

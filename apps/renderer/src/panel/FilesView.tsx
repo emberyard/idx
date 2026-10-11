@@ -1,6 +1,6 @@
-import { LAYOUT } from '#config';
-import { ChevronLeft, Code, Copy, FolderOpen, FolderTree } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { FILES_PANEL, LAYOUT } from '#config';
+import { AtSign, ChevronLeft, Code, Copy, File, FolderOpen, FolderTree, Search } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { preload } from '../host/preload';
 import { copyText } from '../lib/clipboard';
 import { cn } from '../lib/cn';
@@ -8,10 +8,12 @@ import { useEditor } from '../lib/editor';
 import { joinPath } from '../lib/fileUrl';
 import { useNarrowerThan } from '../lib/useElementWidth';
 import { useAsync } from '../lib/useAsync';
-import { useClient, useIdx } from '../store/context';
-import { AsyncBoundary, EmptyState, IconButton, SkeletonList, Tooltip, TruncatePath } from '../ui';
+import { isContextMenuKey } from '../lib/dom';
+import { fuzzyScore } from '../lib/fuzzy';
+import { useActions, useClient, useIdx } from '../store/context';
+import { AsyncBoundary, DropdownMenu, EmptyState, IconButton, Input, SkeletonList, Tooltip, TruncatePath } from '../ui';
 import { FilePreview } from './FilePreview';
-import { FileTree } from './FileTree';
+import { FileTree, type RowMenu } from './FileTree';
 
 export { previewKind } from './FilePreview';
 
@@ -34,6 +36,30 @@ export function FilesView({ projectId }: { projectId: string }) {
     };
   }, [client, root]);
 
+  // Filter: one deep listing per root/version while a query is typed; fuzzy-ranked, files only.
+  const [query, setQuery] = useState('');
+  const filtering = query.trim().length > 0;
+  const all = useAsync(
+    () => (root && filtering ? client.call('files.tree', { root, depth: FILES_PANEL.filterDepth }) : Promise.resolve(null)),
+    [root, version, filtering],
+  );
+  const matches = useMemo(() => {
+    if (!filtering || !all.data) return [];
+    return all.data
+      .filter((n) => n.kind === 'file')
+      .flatMap((n) => { const s = fuzzyScore(query.trim(), n.path); return s === null ? [] : [{ path: n.path, s }]; })
+      .sort((a, b) => b.s - a.s || a.path.length - b.path.length)
+      .slice(0, FILES_PANEL.filterMaxResults)
+      .map((m) => m.path);
+  }, [all.data, filtering, query]);
+
+  // Row menu (tree rows and filter results): Reveal, Copy path, Mention in chat, Open in <editor>.
+  const actions = useActions();
+  const [menuPath, setMenuPath] = useState<string | null>(null);
+  const menuAnchor = useRef<HTMLElement | null>(null);
+  const openMenu: RowMenu = (path, el) => { menuAnchor.current = el; setMenuPath(path); };
+  const menuAbs = menuPath ? joinPath(root, menuPath) : '';
+
   const abs = selected ? joinPath(root, selected) : null;
   const frame = useRef<HTMLDivElement>(null);
   // Wide: tree left, preview right. Narrow: the tree fills the panel; a picked file replaces it, with a way back.
@@ -44,12 +70,46 @@ export function FilesView({ projectId }: { projectId: string }) {
   const treeOnly = narrow && !previewOnly;
   return (
     <div ref={frame} className="flex min-h-0 flex-1">
-      <div hidden={previewOnly} className={cn('overflow-y-auto', treeOnly ? 'min-w-0 flex-1' : 'w-file-tree shrink-0 border-r border-border')}>
+      <div hidden={previewOnly} className={cn('flex flex-col', treeOnly ? 'min-w-0 flex-1' : 'w-file-tree shrink-0 border-r border-border')}>
+        <div className="relative shrink-0 p-1">
+          <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-icon-sm -translate-y-1/2 text-muted-foreground" />
+          <Input type="search" aria-label="Filter files" placeholder="Filter files" value={query} className="h-control-sm pl-7 text-xs"
+            onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape' && query) { e.preventDefault(); e.stopPropagation(); setQuery(''); } }} />
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto">
+        {filtering ? (
+          <AsyncBoundary status={all.status} error={all.error} isEmpty={matches.length === 0} onRetry={all.retry} errorTitle="Files didn't load"
+            skeleton={<div className="p-2"><SkeletonList rows={4} rowClassName="h-control-xs" label="Searching files" /></div>}
+            empty={<p className="p-3 text-xs text-muted-foreground">No files match “{query.trim()}”</p>}>
+            <ul aria-label="Matching files" className="flex flex-col p-1">
+              {matches.map((path) => (
+                <li key={path}>
+                  <button type="button" aria-label={path} aria-current={path === selected || undefined} onClick={() => pick(path)}
+                    onContextMenu={(e) => { e.preventDefault(); openMenu(path, e.currentTarget); }}
+                    onKeyDown={(e) => { if (isContextMenuKey(e)) { e.preventDefault(); openMenu(path, e.currentTarget); } }}
+                    className={cn('flex h-control-xs w-full items-center gap-1.5 rounded-sm px-2 text-left text-xs transition-quick hover:bg-hover', path === selected && 'bg-hover text-foreground')}>
+                    <File aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
+                    <TruncatePath path={path} className="flex-1" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </AsyncBoundary>
+        ) : (
         <AsyncBoundary status={tree.status} error={tree.error} isEmpty={!tree.data || tree.data.length === 0} onRetry={tree.retry} errorTitle="Files didn't load"
           skeleton={<div className="p-2"><SkeletonList rows={8} rowClassName="h-control-xs" label="Loading files" /></div>}
           empty={<EmptyState compact icon={FolderTree} title="This project has no files yet" />}>
-          <FileTree root={root} version={version} nodes={tree.data ?? []} selected={selected} onSelect={pick} />
+          <FileTree root={root} version={version} nodes={tree.data ?? []} selected={selected} onSelect={pick} onMenu={openMenu} />
         </AsyncBoundary>
+        )}
+        </div>
+        <DropdownMenu label="File" anchorRef={menuAnchor} open={menuPath !== null} onOpenChange={(o) => { if (!o) setMenuPath(null); }}
+          entries={menuPath ? [
+            { kind: 'item', id: 'reveal', label: 'Reveal in Finder', icon: FolderOpen, onSelect: () => void preload().revealInFinder(menuAbs) },
+            { kind: 'item', id: 'copy', label: 'Copy path', icon: Copy, onSelect: () => void copyText(menuAbs, 'Path') },
+            { kind: 'item', id: 'mention', label: 'Mention in chat', icon: AtSign, onSelect: () => actions.mentionInComposer(`@${menuPath}`) },
+            { kind: 'item', id: 'editor', label: `Open in ${editor.label}`, icon: Code, onSelect: () => editor.open(menuAbs) },
+          ] : []} />
       </div>
       {treeOnly ? null : (
         <section aria-label="Preview" className="flex min-w-0 flex-1 flex-col">

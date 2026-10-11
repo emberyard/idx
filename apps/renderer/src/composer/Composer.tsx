@@ -6,7 +6,7 @@ import { cn } from '../lib/cn';
 import { useNarrowerThan } from '../lib/useElementWidth';
 import { useReadingWidth } from '../lib/readingWidth';
 import type { SendMode } from '../store/actions';
-import { useActions, useIdx } from '../store/context';
+import { useActions, useIdx, useIdxStore } from '../store/context';
 import { EMPTY_MESSAGES, EMPTY_QUEUE } from '../store/store';
 import { IconButton, type ListboxOption, moveActive, optionDomId, Tooltip } from '../ui';
 import { preload } from '../host/preload';
@@ -52,6 +52,14 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   const compact = useNarrowerThan(toolbar, LAYOUT.composerCompactMaxWidth);
   const readingWidth = useReadingWidth();
   useEffect(() => { if (focusNonce > 0) box.current?.focus(); }, [focusNonce]);
+  // Files ▸ Mention in chat: append once, then clear so a remounted composer never re-applies it.
+  const insert = useIdx((s) => s.composerInsert);
+  const idxStore = useIdxStore();
+  useEffect(() => {
+    if (!insert) return;
+    setText((t) => `${t}${t && !/\s$/.test(t) ? ' ' : ''}${insert.text} `);
+    idxStore.setState({ composerInsert: null });
+  }, [insert, idxStore]);
 
   const att = useAttachments();
   const attachmentRefs = att.refs;

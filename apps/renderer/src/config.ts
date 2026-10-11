@@ -2,6 +2,6 @@
 export {
   PRODUCT_NAME, APP_ID, RENDERER, DEFAULT_PROFILE_ID, SANDBOX_CLEANUP_MAX_DAYS, MODELS, URGENT_ATTENTION_KINDS,
   PERMISSION_MODES, PERMISSION_MODE_IDS, DEFAULT_PERMISSION_MODE, permissionModeInfo, LAYOUT, PERF, HISTORY,
-  SHORTCUTS, SHORTCUT_SCOPE_LABELS, shortcutInfo, keysFor, EDITORS, EDITOR_IDS, SYSTEM_EDITOR_LABEL, editorLabel, GEMINI_SIGN_IN,
+  SHORTCUTS, SHORTCUT_SCOPE_LABELS, shortcutInfo, keysFor, EDITORS, EDITOR_IDS, SYSTEM_EDITOR_LABEL, editorLabel, GEMINI_SIGN_IN, FILES_PANEL,
 } from '@idx/protocol/config';
 export type { ShortcutId, ShortcutInfo, ShortcutScope, EditorChoice, EditorId, GeminiSignIn } from '@idx/protocol/config';

@@ -99,7 +99,8 @@ export interface RpcMap {
   'session.diff': { params: { sessionId: string; messageId: string }; result: FileDiff[] };
   /** One directory level (`dir` relative to the project root, '' = root). */
   /** `root` is the project's path (from project.list); `dir` is relative to it. One level. */
-  'files.tree': { params: { root: string; dir?: string }; result: FileNode[] };
+  /** `depth` > 1 (the Files filter) returns every entry that deep as one flat list, paths relative to the root. */
+  'files.tree': { params: { root: string; dir?: string; depth?: number }; result: FileNode[] };
   'files.read': { params: { root: string; path: string }; result: FileContent };
   /** Refcounted per root on the host: `on: false` releases this view's hold. */
   'files.watch': { params: { root: string; on: boolean }; result: void };
