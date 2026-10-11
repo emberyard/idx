@@ -22,8 +22,8 @@ export interface SubsystemEContext {
   server: Pick<RpcServer, 'handle' | 'broadcast'>;
   /** Pauses the chat SDK driver (one-writer rule) and returns what the terminal must resume. */
   pauseChatForHandoff(sessionId: string): Promise<HandoffTarget>;
-  /** Profile env from A's profile store (personal = {}). */
-  profileEnv(profileId: string | undefined): Record<string, string>;
+  /** Plaintext profile env from A's profile store (personal = {}); decrypts saved secrets (IDX-34). */
+  profileEnv(profileId: string | undefined): Promise<Record<string, string>>;
   /** Model alias of the session's profile, for Gemini launches without an explicit model. */
   profileModelFor?: ((sessionId: string) => string | undefined) | undefined;
   projectIdFor?: ((sessionId: string) => string) | undefined;
@@ -66,7 +66,7 @@ export function registerSubsystemE(ctx: SubsystemEContext): SubsystemE {
   const terminals = new TerminalService({
     spawn: ctx.spawn ?? nodePtySpawn,
     emit: (event, payload) => ctx.server.broadcast(event, payload),
-    profileEnv: async (id) => ctx.profileEnv(id),
+    profileEnv: (id) => ctx.profileEnv(id),
     pauseChatForHandoff: (sid) => ctx.pauseChatForHandoff(sid),
     onClaudeSession: ctx.onClaudeSession,
   });
@@ -104,7 +104,7 @@ export function subsystemEContextFrom(
   return {
     server: host.server,
     pauseChatForHandoff: (sessionId) => host.sessions.pauseForHandoff(sessionId),
-    profileEnv: (profileId) => ({ ...host.profiles.get(profileId ?? DEFAULT_PROFILE_ID).env }),
+    profileEnv: (profileId) => host.profiles.resolveEnv(profileId ?? DEFAULT_PROFILE_ID),
     profileModelFor: (sessionId) => host.profiles.get(host.sessions.get(sessionId).profileId).model,
     projectIdFor: (sessionId) => host.sessions.get(sessionId).projectId,
     projectRoots: () => host.projects.list().map((p) => p.path),

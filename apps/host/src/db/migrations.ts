@@ -120,4 +120,18 @@ export const migrations: readonly string[] = [
   CREATE INDEX sessions_project ON sessions(project_id, last_event_at DESC);
   CREATE INDEX sessions_recent ON sessions(kind, archived, last_event_at DESC);
   `,
+  // v5 (IDX-34): profile env values move out of profiles.env into AES-256-GCM ciphertext. The rows are written by
+  // the host once the desktop hands it the keychain-protected key (SQL cannot encrypt); `hint` is the masked copy the
+  // wire already shows. `secret_meta.check` proves a later key is the same one before it is used.
+  `
+  CREATE TABLE secrets (
+    id TEXT PRIMARY KEY,
+    iv BLOB NOT NULL,
+    tag BLOB NOT NULL,
+    ciphertext BLOB NOT NULL,
+    hint TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+  CREATE TABLE secret_meta (key TEXT PRIMARY KEY, value BLOB NOT NULL);
+  `,
 ];

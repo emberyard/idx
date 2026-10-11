@@ -426,14 +426,15 @@ export class SessionService {
     const existing = this.live.get(session.id);
     const entry = existing ?? this.attach(session.id, this.factoryFor(session.kind)(session.id));
     const project = this.deps.projects.get(session.projectId);
-    const profile = this.deps.profiles.get(session.profileId);
     const opts: StartOptions = {
       cwd: project.path,
       mode: session.permissionMode ?? 'ask',
       ...(session.model === undefined ? {} : { model: session.model }),
-      profileEnv: { ...profile.env },
+      profileEnv: {},
     };
     try {
+      // Decrypted only here, for the spawn (IDX-34); a locked or unavailable secret store fails the launch.
+      opts.profileEnv = await this.deps.profiles.resolveEnv(session.profileId);
       if (from.kind === 'resume') await entry.driver.resume({ ...opts, providerSessionId: from.providerSessionId, fork: from.fork });
       else await entry.driver.start(opts);
       this.captureModels(entry.driver);

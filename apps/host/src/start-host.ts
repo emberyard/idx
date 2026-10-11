@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import {
-  EAGER_RESUME_COUNT, HOST_BIND_ADDRESS, HOST_PORT, HOST_TOKEN_BYTES, PROTOCOL_VERSION,
+  EAGER_RESUME_COUNT, ENV_INSECURE_SECRETS, HOST_BIND_ADDRESS, HOST_PORT, HOST_TOKEN_BYTES, PROTOCOL_VERSION,
   idxPaths, idxPathsFromRoot, hostUrl, type IdxPaths,
 } from '@idx/protocol/config';
 import type { DriverRegistry } from '@idx/protocol/driver';
@@ -13,6 +13,8 @@ import { openDatabase } from './db/database.js';
 import { releaseLock, reserveLock, writeLock } from './lockfile.js';
 import { ProfileService } from './profiles/profile-service.js';
 import { ProjectService } from './projects/project-service.js';
+import { loadInsecureKey } from './secrets/insecure-key.js';
+import { SecretStore } from './secrets/secret-store.js';
 import { registerCoreHandlers } from './router.js';
 import { SessionService } from './sessions/session-service.js';
 import { SettingsService } from './settings/settings-service.js';
@@ -31,6 +33,11 @@ export interface StartHostOptions {
   subsystemE?: Partial<Pick<SubsystemEContext, 'spawn' | 'exec' | 'onClaudeSession'>> | undefined;
   log?: Log | undefined;
   now?: (() => number) | undefined;
+  /**
+   * Tests/CLI without the desktop: unlock the secret store with a key file next to idx.db instead of waiting for the
+   * desktop's keychain key (IDX-34). Defaults to `IDX_INSECURE_SECRETS=1`; the app never sets it.
+   */
+  insecureSecrets?: boolean | undefined;
 }
 
 export interface HostContext {
@@ -42,6 +49,7 @@ export interface HostContext {
   readonly attention: AttentionService;
   readonly sessions: SessionService;
   readonly settings: SettingsService;
+  readonly secrets: SecretStore;
   readonly subsystemE: SubsystemE;
 }
 
@@ -93,7 +101,16 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   }
 
   const deps: HostDeps = { db, paths, now, log, broadcast: (event, payload) => server.broadcast(event, payload) };
-  const profiles = new ProfileService(deps);
+  const secrets = new SecretStore(deps);
+  const profiles = new ProfileService(deps, secrets);
+  secrets.onUnlock(() => {
+    const moved = profiles.encryptPlaintext();
+    if (moved > 0) log(`moved ${moved} plaintext profile value(s) into the encrypted secret store`);
+  });
+  if (options.insecureSecrets ?? process.env[ENV_INSECURE_SECRETS] === '1') {
+    log(`${ENV_INSECURE_SECRETS}: profile secrets use a key file next to the database, not the keychain`);
+    secrets.provide({ key: loadInsecureKey(paths.root), state: 'insecure' });
+  }
   const projects = new ProjectService(deps);
   const windows = new WindowService(deps);
   const attention = new AttentionService(deps);
@@ -102,13 +119,13 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const sessions = new SessionService({ ...deps, drivers, projects, profiles, attention });
   const settings = new SettingsService(deps);
   applySandboxCleanup(projects, settings, log);
-  registerCoreHandlers(server, { profiles, projects, windows, attention, sessions, settings }, { version: HOST_VERSION, now });
+  registerCoreHandlers(server, { profiles, projects, windows, attention, sessions, settings, secrets }, { version: HOST_VERSION, now });
   const subsystemE = registerSubsystemE(subsystemEContextFrom({ deps, server, profiles, projects, sessions }, options.subsystemE));
   for (const [kind, factory] of Object.entries(subsystemE.drivers) as Array<[keyof DriverRegistry, DriverRegistry[keyof DriverRegistry]]>) {
     if (factory && drivers[kind] === undefined) drivers[kind] = factory; // an explicitly passed driver wins
   }
 
-  const context: HostContext = { deps, server, profiles, projects, windows, attention, sessions, settings, subsystemE };
+  const context: HostContext = { deps, server, profiles, projects, windows, attention, sessions, settings, secrets, subsystemE };
   try {
     await options.register?.(context);
     writeLock(paths.lockfile, { pid: process.pid, port: server.port, token, version: HOST_VERSION, protocol: PROTOCOL_VERSION, startedAt: now() });

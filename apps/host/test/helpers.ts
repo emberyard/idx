@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -5,6 +6,7 @@ import { idxPathsFromRoot } from '@idx/protocol/config';
 import type { EventName, EventPayload, Session } from '@idx/protocol/schemas';
 import type { HostDeps } from '../src/context.js';
 import { openDatabase, type Db } from '../src/db/database.js';
+import { SecretStore } from '../src/secrets/secret-store.js';
 
 export interface TestEnv {
   deps: HostDeps;
@@ -58,4 +60,11 @@ export async function waitFor<T>(fn: () => T | undefined, timeoutMs = 2000): Pro
     if (Date.now() - start > timeoutMs) throw new Error('waitFor timed out');
     await new Promise((r) => setTimeout(r, 10));
   }
+}
+
+/** A secret store unlocked with a random key, as if the desktop had provided one from the keychain. */
+export function unlockedSecrets(deps: HostDeps, key: Buffer = randomBytes(32)): SecretStore {
+  const secrets = new SecretStore(deps);
+  secrets.provide({ key, state: 'keychain' });
+  return secrets;
 }
