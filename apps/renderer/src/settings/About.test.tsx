@@ -24,11 +24,15 @@ describe('Settings ▸ About (IDX-33)', () => {
     expect(screen.getByText(ABOUT.independence)).toBeInTheDocument();
     expect(ABOUT.independence).toContain('not affiliated with, endorsed by, or sponsored by Anthropic or Google');
   });
-  it('opens the site and the issue tracker', async () => {
+  it('opens the site, terms, privacy and the issue tracker', async () => {
     const { user } = renderWithIdx(ui, about);
     await user.click(screen.getByRole('button', { name: 'Open website' }));
+    await user.click(screen.getByRole('button', { name: 'Open terms of use' }));
+    await user.click(screen.getByRole('button', { name: 'Open privacy policy' }));
     await user.click(screen.getByRole('button', { name: 'Report an issue' }));
-    expect(vi.mocked(pm().openExternal).mock.calls).toEqual([[ABOUT.siteUrl], [ABOUT.issuesUrl]]);
+    expect(vi.mocked(pm().openExternal).mock.calls).toEqual([[ABOUT.siteUrl], [ABOUT.termsUrl], [ABOUT.privacyUrl], [ABOUT.issuesUrl]]);
+    expect(ABOUT.termsUrl).toBe('https://emberyard.github.io/idx-site/legal/terms/');
+    expect(ABOUT.privacyUrl).toBe('https://emberyard.github.io/idx-site/legal/privacy/');
   });
   it('opens the Chromium / Node.js notices, and says so when the build has none', async () => {
     const { user } = renderWithIdx(ui, about);

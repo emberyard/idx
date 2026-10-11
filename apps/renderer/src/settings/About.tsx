@@ -58,6 +58,12 @@ export function About() {
         <Row label="Website" compact>
           <Button size="sm" variant="outline" aria-label="Open website" onClick={() => open(ABOUT.siteUrl)}>Open<ExternalLink aria-hidden /></Button>
         </Row>
+        <Row label="Terms of use" compact>
+          <Button size="sm" variant="outline" aria-label="Open terms of use" onClick={() => open(ABOUT.termsUrl)}>Open<ExternalLink aria-hidden /></Button>
+        </Row>
+        <Row label="Privacy" compact>
+          <Button size="sm" variant="outline" aria-label="Open privacy policy" onClick={() => open(ABOUT.privacyUrl)}>Open<ExternalLink aria-hidden /></Button>
+        </Row>
         <Row label="Feedback and bugs" compact>
           <Button size="sm" variant="outline" aria-label="Report an issue" onClick={() => open(ABOUT.issuesUrl)}>Report an issue<ExternalLink aria-hidden /></Button>
         </Row>
