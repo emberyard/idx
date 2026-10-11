@@ -1,3 +1,4 @@
+import { MAX_TCP_PORT } from '@idx/protocol/config';
 import { readFile } from 'node:fs/promises';
 
 /**
@@ -23,7 +24,7 @@ export function parseHostLock(raw: string): HostLock | null {
   if (typeof data !== 'object' || data === null) return null;
   const { pid, port, token, version, protocol } = data as Record<string, unknown>;
   if (typeof pid !== 'number' || !Number.isInteger(pid) || pid <= 0) return null;
-  if (typeof port !== 'number' || !Number.isInteger(port) || port < 1 || port > 65535) return null;
+  if (typeof port !== 'number' || !Number.isInteger(port) || port < 1 || port > MAX_TCP_PORT) return null;
   if (typeof token !== 'string' || token === '') return null;
   const lock: HostLock = { pid, port, token };
   if (typeof version === 'string') lock.version = version;

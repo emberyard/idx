@@ -1,2 +1,4 @@
+import { RENDERER } from '#config';
+
 let n = 0;
-export const uid = (prefix: string): string => `${prefix}-${Date.now().toString(36)}-${(++n).toString(36)}`;
+export const uid = (prefix: string): string => `${prefix}-${Date.now().toString(RENDERER.localIdRadix)}-${(++n).toString(RENDERER.localIdRadix)}`;

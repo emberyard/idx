@@ -31,7 +31,26 @@ export const AUTO_TITLE_MAX_CHARS = 40;
 /** Host setting default: archive sandboxes idle this many days at host start (0 = never). */
 export const SANDBOX_CLEANUP_DEFAULT_DAYS = 14;
 export const SANDBOX_CLEANUP_MAX_DAYS = 3650;
-export const DAY_MS = 24 * 60 * 60 * 1000;
+/**
+ * Unit conversions (IDX-35 constants lint): the only place 1000, 60, 24 and 1024 are spelled. Sizes, durations and
+ * limits below are written in these units where it reads better.
+ */
+export const UNITS = {
+  secondMs: 1000,
+  secondsPerMinute: 60,
+  minutesPerHour: 60,
+  hoursPerDay: 24,
+  minuteMs: 60_000,
+  /** Bytes in a KB as Finder shows file sizes in previews (binary). */
+  kb: 1024,
+  thousand: 1000,
+  million: 1_000_000,
+} as const;
+export const DAY_MS = UNITS.hoursPerDay * UNITS.minutesPerHour * UNITS.minuteMs;
+/** Highest TCP port; a host lockfile naming a port above it is corrupt. */
+export const MAX_TCP_PORT = 65_535;
+/** The host lockfile (it carries the WebSocket token) is readable by the user only. */
+export const HOST_LOCKFILE_MODE = 0o600;
 /** Bytes of entropy in the host's WebSocket token. */
 export const HOST_TOKEN_BYTES = 32;
 
@@ -194,6 +213,10 @@ export const DIFFS = {
   /** Bytes scanned for a NUL to call a file binary. */
   binarySniffBytes: 8192,
   gitTimeoutMs: 10_000,
+  /** Output caps for the git probes: a one-line answer (rev-parse), `cat-file -e`, and `status --porcelain` of a large repo. */
+  gitLineMaxBytes: 64 * 1024,
+  gitProbeMaxBytes: 1024,
+  gitStatusMaxBytes: 64 * 1024 * 1024,
 } as const;
 
 /** Renderer behaviour constants (subsystem D). Visual values live in @idx/tokens. */
@@ -220,6 +243,20 @@ export const RENDERER = {
   resumeCommand: 'claude --resume',
   /** Home (IDX-25): how many recent chats (sessions across every project and sandbox) and folders it lists. */
   home: { recentLimit: 12, projectLimit: 6 },
+  /** A tool call's one-line summary (raw input JSON when the tool has no known field) is cut to this many characters. */
+  toolSummaryMaxChars: 160,
+  /** A project dragged out from the strip menu opens its new window this far (px) down and right of this one. */
+  newWindowOffsetPx: 40,
+  /** Costs above zero but under this show as "<$0.01" (they would round to $0.00). */
+  costShownMinUsd: 0.005,
+  /** Fuzzy match weights (⌘K, @ files): a match at the start, after a separator, right after the previous match; minus this per skipped character. */
+  fuzzy: { prefixBonus: 10, wordStartBonus: 8, consecutiveBonus: 5, gapPenalty: 0.1 },
+  /** ⌘K ranks recent items up by at most this many points, one point less per day of age. */
+  paletteRecencyMaxBoost: 5,
+  /** Composer toolbar: flex-shrink weights that make the chips give way one at a time (profile, model, mode). */
+  toolbarShrinkSteps: [1_000_000, 1_000, 1],
+  /** Radix of the renderer's local ids (`<prefix>-<time>-<n>`). */
+  localIdRadix: 36,
 } as const;
 
 // ---- Subsystem E: terminals, Claude session capture, files, Gemini ----

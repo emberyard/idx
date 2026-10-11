@@ -1,3 +1,4 @@
+import { HTTP_STATUS } from '@idx/protocol/config-desktop';
 import { createReadStream } from 'node:fs';
 import { realpath, stat } from 'node:fs/promises';
 import { Readable } from 'node:stream';
@@ -15,7 +16,7 @@ export function registerFileSchemePrivileged(): void {
 /** After ready: serve `idx-file://local/<abs path>` read-only from the allowlisted roots. */
 export function installFileProtocol(roots: () => Promise<string[]>): void {
   protocol.handle(FILE_SCHEME, async (request) => {
-    if (request.method !== 'GET' && request.method !== 'HEAD') return new Response(null, { status: 405 });
+    if (request.method !== 'GET' && request.method !== 'HEAD') return new Response(null, { status: HTTP_STATUS.methodNotAllowed });
     const plan = await planFileResponse({
       url: request.url,
       rangeHeader: request.headers.get('range'),

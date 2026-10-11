@@ -1,8 +1,8 @@
 import { ATTENTION, PRODUCT_NAME, URGENT_ATTENTION_KINDS } from '@idx/protocol/config';
+import { DOCK_BADGE_MAX } from '@idx/protocol/config-desktop';
 import type { AttentionItem, AttentionKind } from '../host/host-api';
 
 const NEEDS_YOU: ReadonlySet<AttentionKind> = new Set<AttentionKind>(URGENT_ATTENTION_KINDS);
-const BADGE_MAX = 99;
 
 export function badgeCount(items: readonly AttentionItem[]): number {
   return new Set(items.filter((i) => NEEDS_YOU.has(i.kind)).map((i) => i.sessionId)).size;
@@ -10,7 +10,7 @@ export function badgeCount(items: readonly AttentionItem[]): number {
 
 export function badgeText(n: number): string {
   if (n <= 0) return '';
-  return n > BADGE_MAX ? `${BADGE_MAX}+` : String(n);
+  return n > DOCK_BADGE_MAX ? `${DOCK_BADGE_MAX}+` : String(n);
 }
 
 const key = (i: AttentionItem): string => `${i.sessionId}|${i.kind}|${String(i.since)}`;

@@ -1,18 +1,19 @@
 import { z } from 'zod';
 import { Id, PanelLayout } from '@idx/protocol/schemas';
 import { EDITOR_IDS } from '@idx/protocol/config';
+import { IPC_LIMITS } from '@idx/protocol/config-desktop';
 import { IPC } from '../../shared/ipc';
 
-const MAX_URL = 8_192;
-const MAX_PATH = 4_096;
+const MAX_URL = IPC_LIMITS.urlChars;
+const MAX_PATH = IPC_LIMITS.pathChars;
 
-const ProjectId = Id.max(256);
-const TabId = Id.max(256);
+const ProjectId = Id.max(IPC_LIMITS.idChars);
+const TabId = Id.max(IPC_LIMITS.idChars);
 const Url = z.string().max(MAX_URL);
 const AbsPath = z.string().min(2).max(MAX_PATH).startsWith('/').refine((p) => !p.includes('\0'), 'NUL in path');
 
 export const WindowPatchSchema = z.strictObject({
-  projectIds: z.array(ProjectId).max(500).optional(),
+  projectIds: z.array(ProjectId).max(IPC_LIMITS.projectsPerWindow).optional(),
   activeProjectId: ProjectId.nullable().optional(),
   layout: PanelLayout.optional(),
 });
@@ -35,11 +36,11 @@ export const IPC_ARGS = {
   [IPC.bootstrap]: z.tuple([]),
   [IPC.windowGetState]: z.tuple([]),
   [IPC.windowUpdate]: z.tuple([WindowPatchSchema]),
-  [IPC.windowMoveProject]: z.tuple([ProjectId, z.union([z.literal('new'), Id.max(256)])]),
-  [IPC.windowOpenNew]: z.tuple([z.array(ProjectId).max(500).optional()]),
+  [IPC.windowMoveProject]: z.tuple([ProjectId, z.union([z.literal('new'), Id.max(IPC_LIMITS.idChars)])]),
+  [IPC.windowOpenNew]: z.tuple([z.array(ProjectId).max(IPC_LIMITS.projectsPerWindow).optional()]),
   [IPC.windowProjectMenu]: z.tuple([ProjectId]),
   [IPC.dragStart]: z.tuple([ProjectId]),
-  [IPC.dragDrop]: z.tuple([z.number().int().nonnegative().max(10_000)]),
+  [IPC.dragDrop]: z.tuple([z.number().int().nonnegative().max(IPC_LIMITS.dropIndexMax)]),
   [IPC.dragEnd]: z.tuple([]),
   [IPC.browserOpen]: z.tuple([ProjectId, Url.optional()]),
   [IPC.browserList]: z.tuple([ProjectId]),

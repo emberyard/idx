@@ -1,3 +1,4 @@
+import { DAY_MS, RENDERER } from '#config';
 import { fuzzyScore } from '../lib/fuzzy';
 
 export interface PaletteItem {
@@ -11,7 +12,7 @@ export interface PaletteItem {
   run: () => void;
 }
 const GROUP_ORDER = { Projects: 0, Sessions: 1, Commands: 2 } as const;
-const recencyBoost = (recency: number, now: number) => (recency > 0 ? Math.max(0, 5 - (now - recency) / 86_400_000) : 0);
+const recencyBoost = (recency: number, now: number) => (recency > 0 ? Math.max(0, RENDERER.paletteRecencyMaxBoost - (now - recency) / DAY_MS) : 0);
 
 export function rankPalette(items: readonly PaletteItem[], query: string, now: number, limit: number): PaletteItem[] {
   if (!query.trim()) {

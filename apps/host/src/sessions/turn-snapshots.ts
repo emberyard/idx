@@ -204,11 +204,11 @@ export class TurnSnapshots {
 
   private async probeGit(cwd: string): Promise<GitState | null> {
     try {
-      const top = await run(['rev-parse', '--show-toplevel'], cwd, 1 << 16);
+      const top = await run(['rev-parse', '--show-toplevel'], cwd, DIFFS.gitLineMaxBytes);
       if (top.code !== 0) return null;
       const topDir = canonical(top.stdout.toString('utf8').trim());
-      const head = (await run(['rev-parse', '--verify', '-q', 'HEAD'], topDir, 1 << 16)).code === 0;
-      const status = await run(['status', '--porcelain=v1', '-z', '--untracked-files=all'], topDir, 64 << 20);
+      const head = (await run(['rev-parse', '--verify', '-q', 'HEAD'], topDir, DIFFS.gitLineMaxBytes)).code === 0;
+      const status = await run(['status', '--porcelain=v1', '-z', '--untracked-files=all'], topDir, DIFFS.gitStatusMaxBytes);
       if (status.code !== 0) return null;
       const dirty = new Set<string>();
       const entries = status.stdout.toString('utf8').split('\0');
@@ -231,7 +231,7 @@ export class TurnSnapshots {
     const shown = await run(['show', `HEAD:${rel.split(sep).join('/')}`], git.top, DIFFS.maxFileBytes + 1);
     if (shown.code !== 0) {
       // Clean and not in HEAD: the file did not exist before the turn. A too-big blob also fails here.
-      const exists = await run(['cat-file', '-e', `HEAD:${rel.split(sep).join('/')}`], git.top, 1 << 10);
+      const exists = await run(['cat-file', '-e', `HEAD:${rel.split(sep).join('/')}`], git.top, DIFFS.gitProbeMaxBytes);
       return exists.code === 0 ? { kind: 'too_large' } : { kind: 'absent' };
     }
     mkdirSync(p.dir, { recursive: true });

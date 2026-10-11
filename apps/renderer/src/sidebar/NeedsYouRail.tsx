@@ -20,7 +20,7 @@ export function NeedsYouRail() {
   const projects = useIdx((s) => s.projects);
   const sessions = useIdx((s) => s.sessions);
   const actions = useActions();
-  const now = useNow(RENDERER.clockTickMs * 30);
+  const now = useNow(RENDERER.ageTickMs);
   const items = useMemo(() => orderAttention(attention), [attention]);
   const open = async (a: AttentionItem) => {
     await actions.openProject(a.projectId);
