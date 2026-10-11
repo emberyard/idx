@@ -1,8 +1,8 @@
 import { BrowserWindow, Menu, app, dialog, ipcMain, nativeTheme, safeStorage, screen, shell } from 'electron';
-import { createWriteStream, mkdirSync } from 'node:fs';
+import { createWriteStream, mkdirSync, readFileSync } from 'node:fs';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { join } from 'node:path';
-import { ENV_SECRETS_PROVIDER_STDIN, PRODUCT_NAME, SECRETS, idxPathsFromRoot } from '@idx/protocol/config';
+import { ENV_SECRETS_PROVIDER_STDIN, SECRETS, appIdentity, idxPathsFromRoot, runtimeFlavor } from '@idx/protocol/config';
 import * as C from '@idx/protocol/config-desktop';
 import { windowBackground } from '@idx/tokens';
 import { IPC } from '../shared/ipc';
@@ -21,7 +21,7 @@ import { registerIpc } from './ipc/register';
 import { isTrustedRendererUrl } from './ipc/trusted';
 import { createLogger, setLogSink } from './log';
 import { buildAppMenuTemplate } from './menu/app-menu';
-import { resolveDataDir, resolveHostCommand, resolveRendererEntry } from './paths';
+import { readBundleId, resolveDataDir, resolveHostCommand, resolveRendererEntry } from './paths';
 import { installFileProtocol, realRoots, registerFileSchemePrivileged } from './files/electron';
 import { lastScreenshotPath, listInstalledEditors, openPathInEditor, openRuntimeLicences, pickFolder, revealInFinder, saveClipboardImageTo, screenshotFolder } from './shell/electron';
 import { keyFileIo } from './secrets/key-file';
@@ -37,10 +37,15 @@ import { readWindowHint, writeWindowHint } from './windows/window-hint';
 import { buildProjectMenu, windowLabel } from './windows/project-menu';
 import { WindowManager } from './windows/window-manager';
 
+// IDX-41: dev builds (electron-vite dev, the package:dir "IDX Dev" app) are their own identity: name (so the Keychain
+// item is "IDX Dev Safe Storage"), data folder (so they never adopt the installed app's host or single-instance lock)
+// and Dock icon. A packaged app's flavour is read from its own bundle id, so it always matches what was packaged.
+const FLAVOR = runtimeFlavor({ isPackaged: app.isPackaged, bundleId: app.isPackaged ? readBundleId(process.execPath, (p) => readFileSync(p, 'utf8')) : undefined });
+const IDENTITY = appIdentity(FLAVOR);
+const PRODUCT_NAME = IDENTITY.productName;
 app.setName(PRODUCT_NAME);
-// Data root is a fixed codename folder (renaming the product never moves data). Dev gets its own
-// folder so it never adopts the installed app's host. IDX_DATA_DIR overrides both (dev/test).
-app.setPath('userData', resolveDataDir({ appData: app.getPath('appData'), isPackaged: app.isPackaged, env: process.env }));
+// Data root is a fixed codename folder (renaming the product never moves data). IDX_DATA_DIR overrides it (dev/test).
+app.setPath('userData', resolveDataDir({ appData: app.getPath('appData'), flavor: FLAVOR, env: process.env }));
 
 registerFileSchemePrivileged(); // before ready
 
@@ -52,6 +57,8 @@ if (!app.requestSingleInstanceLock()) {
 
 async function main(): Promise<void> {
   await app.whenReady();
+  // Under electron-vite dev the bundle is Electron.app; show the DEV-badged icon in the Dock instead of Electron's.
+  if (!app.isPackaged) app.dock?.setIcon(join(app.getAppPath(), C.APP_ICON.dev.dockPng));
   const userData = app.getPath('userData');
   mkdirSync(join(userData, 'logs'), { recursive: true });
   const clipboardImageDir = join(userData, C.CLIPBOARD_IMAGE_DIR);
@@ -188,7 +195,8 @@ async function main(): Promise<void> {
   const shutdown = createShutdown({ windows, persister, supervisor, host, saveHint });
   const updater = new UpdaterController({
     updater: electronUpdaterLike(createLogger('updater')),
-    isDev: !app.isPackaged,
+    // A dev build must never auto-update: the feed is prod's, and installing it would swap IDX Dev for IDX.
+    isDev: FLAVOR === 'dev',
     emit: (s) => windows.broadcast(IPC.updateStatus, s),
     resetNetwork,
     prepareForQuit: () => shutdown.run(),

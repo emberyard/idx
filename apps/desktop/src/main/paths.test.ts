@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { resolveDataDir, resolveHostCommand, resolveRendererEntry } from './paths';
+import { readBundleId, resolveDataDir, resolveHostCommand, resolveRendererEntry } from './paths';
 
 describe('resolveHostCommand', () => {
   it('packaged: unpacked host under Electron-as-Node', () => {
@@ -29,9 +29,9 @@ describe('resolveHostCommand', () => {
 
 describe('resolveDataDir', () => {
   it('IDX / IDX-dev under appData; IDX_DATA_DIR wins unchanged', () => {
-    expect(resolveDataDir({ appData: '/AS', isPackaged: true, env: {} })).toBe('/AS/IDX');
-    expect(resolveDataDir({ appData: '/AS', isPackaged: false, env: {} })).toBe('/AS/IDX-dev');
-    expect(resolveDataDir({ appData: '/AS', isPackaged: true, env: { IDX_DATA_DIR: '/tmp/x' } })).toBe('/tmp/x');
+    expect(resolveDataDir({ appData: '/AS', flavor: 'prod', env: {} })).toBe('/AS/IDX');
+    expect(resolveDataDir({ appData: '/AS', flavor: 'dev', env: {} })).toBe('/AS/IDX-dev');
+    expect(resolveDataDir({ appData: '/AS', flavor: 'prod', env: { IDX_DATA_DIR: '/tmp/x' } })).toBe('/tmp/x');
   });
 });
 
@@ -45,5 +45,19 @@ describe('resolveRendererEntry', () => {
       .toEqual({ kind: 'url', url: 'http://localhost:6000' });
     expect(resolveRendererEntry({ isPackaged: false, env: {}, resourcesPath: '/R', devDefaultUrl: 'http://localhost:5733' }))
       .toEqual({ kind: 'url', url: 'http://localhost:5733' });
+  });
+});
+
+describe('readBundleId (IDX-41)', () => {
+  const plist = (id: string): string => `<plist><dict><key>CFBundleExecutable</key><string>IDX</string><key>CFBundleIdentifier</key>\n\t<string>${id}</string></dict></plist>`;
+  it('reads CFBundleIdentifier from Contents/Info.plist next to the executable', () => {
+    let asked = '';
+    const id = readBundleId('/Applications/IDX Dev.app/Contents/MacOS/IDX Dev', (p) => { asked = p; return plist('dev.emberyard.idx.dev'); });
+    expect(asked).toBe('/Applications/IDX Dev.app/Contents/Info.plist');
+    expect(id).toBe('dev.emberyard.idx.dev');
+  });
+  it('is undefined when the plist is unreadable or has no id', () => {
+    expect(readBundleId('/x/MacOS/y', () => { throw new Error('ENOENT'); })).toBeUndefined();
+    expect(readBundleId('/x/MacOS/y', () => '<plist/>')).toBeUndefined();
   });
 });

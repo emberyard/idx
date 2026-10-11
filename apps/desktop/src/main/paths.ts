@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { DATA_DIR_NAME, ENV_DATA_DIR } from '@idx/protocol/config';
+import { type BuildFlavor, ENV_DATA_DIR, appIdentity } from '@idx/protocol/config';
 import { ENV_HOST_NODE, ENV_RENDERER_URL } from '@idx/protocol/config-desktop';
 
 export interface HostCommand {
@@ -30,11 +30,24 @@ export function resolveHostCommand(o: {
   return { command: o.execPath, args: [entry], env: { ELECTRON_RUN_AS_NODE: '1', ...env } };
 }
 
-/** userData = host data root. ENV_DATA_DIR wins (dev/test); else `<appData>/IDX`, or `IDX-dev` unpackaged. */
-export function resolveDataDir(o: { appData: string; isPackaged: boolean; env: Record<string, string | undefined> }): string {
+/**
+ * userData = host data root. ENV_DATA_DIR wins (dev/test); else `<appData>/IDX` for prod, `IDX-dev` for any dev
+ * flavour (electron-vite dev and the package:dir "IDX Dev" app), so a dev build never shares data with prod (IDX-41).
+ */
+export function resolveDataDir(o: { appData: string; flavor: BuildFlavor; env: Record<string, string | undefined> }): string {
   const override = o.env[ENV_DATA_DIR];
   if (override) return override;
-  return join(o.appData, `${DATA_DIR_NAME}${o.isPackaged ? '' : '-dev'}`);
+  return join(o.appData, appIdentity(o.flavor).dataDirName);
+}
+
+/** CFBundleIdentifier of the running .app (execPath = `<App>.app/Contents/MacOS/<exe>`), or undefined if unreadable. */
+export function readBundleId(execPath: string, readFile: (p: string) => string): string | undefined {
+  try {
+    const plist = readFile(join(execPath, '..', '..', 'Info.plist'));
+    return /<key>CFBundleIdentifier<\/key>\s*<string>([^<]+)<\/string>/.exec(plist)?.[1];
+  } catch {
+    return undefined;
+  }
 }
 
 export type RendererEntry = { kind: 'url'; url: string } | { kind: 'file'; path: string };
