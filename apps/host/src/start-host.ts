@@ -38,6 +38,8 @@ export interface StartHostOptions {
    * desktop's keychain key (IDX-34). Defaults to `IDX_INSECURE_SECRETS=1`; the app never sets it.
    */
   insecureSecrets?: boolean | undefined;
+  /** IDX_SECRETS_PROVIDER_TOKEN from the spawning desktop (main.ts reads it and removes it from the env). */
+  secretsProviderToken?: string | undefined;
 }
 
 export interface HostContext {
@@ -101,16 +103,21 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   }
 
   const deps: HostDeps = { db, paths, now, log, broadcast: (event, payload) => server.broadcast(event, payload) };
-  const secrets = new SecretStore(deps);
+  const insecure = options.insecureSecrets ?? process.env[ENV_INSECURE_SECRETS] === '1';
+  if (insecure) log(`${ENV_INSECURE_SECRETS}: profile secrets use a key file next to the database, not the keychain`);
+  let profilesRef: ProfileService | null = null;
+  const secrets = new SecretStore(deps, {
+    providerToken: options.secretsProviderToken,
+    insecureKey: insecure ? loadInsecureKey(paths.root) : undefined,
+    hasPlaintext: () => profilesRef?.hasPlaintext() ?? false,
+  });
   const profiles = new ProfileService(deps, secrets);
+  profilesRef = profiles;
   secrets.onUnlock(() => {
     const moved = profiles.encryptPlaintext();
     if (moved > 0) log(`moved ${moved} plaintext profile value(s) into the encrypted secret store`);
   });
-  if (options.insecureSecrets ?? process.env[ENV_INSECURE_SECRETS] === '1') {
-    log(`${ENV_INSECURE_SECRETS}: profile secrets use a key file next to the database, not the keychain`);
-    secrets.provide({ key: loadInsecureKey(paths.root), state: 'insecure' });
-  }
+  secrets.unlockInsecure();
   const projects = new ProjectService(deps);
   const windows = new WindowService(deps);
   const attention = new AttentionService(deps);

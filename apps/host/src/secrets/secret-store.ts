@@ -1,32 +1,37 @@
 import { createCipheriv, createDecipheriv, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { SECRETS } from '@idx/protocol/config';
+import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import type { SecretsStatus } from '@idx/protocol/schemas';
 import type { HostDeps } from '../context.js';
 import { conflict } from '../errors.js';
 
-const ALGO = 'aes-256-gcm';
-/** Encrypted under the data key into `secret_meta.check`: a later key must decrypt it to be accepted. */
-const CHECK_PLAINTEXT = 'idx-secrets-v1';
-const CHECK_KEY = 'check';
-
 interface Sealed { iv: Buffer; tag: Buffer; ciphertext: Buffer }
 interface SecretRow extends Sealed { id: string; hint: string }
 
-/** What a `secrets.provide` carries once decoded: the unwrapped key (and which store protects it), or why there is none. */
+/** What a provider hands over once decoded: the unwrapped key (`fresh` = just generated), or why there is none. */
 export type SecretsProvision =
-  | { key: Buffer; state: 'keychain' | 'insecure' }
+  | { key: Buffer; state: 'keychain' | 'insecure'; fresh?: boolean | undefined }
   | { unavailable: string };
+
+export interface SecretStoreOptions {
+  /** The IDX_SECRETS_PROVIDER_TOKEN this host was spawned with. Without one, nobody can provide or reset over the wire. */
+  providerToken?: string | undefined;
+  /** IDX_INSECURE_SECRETS=1: the store unlocks itself with this key (again after a reset). */
+  insecureKey?: Buffer | undefined;
+  /** Whether any profile still holds a pre-IDX-34 plaintext value (so the key is needed to migrate it). */
+  hasPlaintext?: (() => boolean) | undefined;
+}
 
 const seal = (key: Buffer, plaintext: string, aad: string): Sealed => {
   const iv = randomBytes(SECRETS.ivBytes);
-  const c = createCipheriv(ALGO, key, iv);
+  const c = createCipheriv(SECRETS.algorithm, key, iv);
   c.setAAD(Buffer.from(aad, 'utf8'));
   const ciphertext = Buffer.concat([c.update(plaintext, 'utf8'), c.final()]);
   return { iv, tag: c.getAuthTag(), ciphertext };
 };
 
 const open = (key: Buffer, s: Sealed, aad: string): string => {
-  const d = createDecipheriv(ALGO, key, s.iv);
+  const d = createDecipheriv(SECRETS.algorithm, key, s.iv);
   d.setAAD(Buffer.from(aad, 'utf8'));
   d.setAuthTag(s.tag);
   return Buffer.concat([d.update(s.ciphertext), d.final()]).toString('utf8');
@@ -39,74 +44,130 @@ const unpackCheck = (b: Buffer): Sealed => ({
   ciphertext: b.subarray(SECRETS.ivBytes + SECRETS.tagBytes),
 });
 
+const sameBytes = (a: Buffer, b: Buffer): boolean => a.length === b.length && timingSafeEqual(a, b);
+const forbidden = (): RpcError => new RpcError(RpcErrorCode.Forbidden, SECRETS.copy.noProvider);
+
+interface Waiter { resolve(): void; reject(err: Error): void }
+
 /**
  * Profile secrets (IDX-34). Values are AES-256-GCM sealed (row id as AAD, so a ciphertext cannot be moved to another
  * ref) into the `secrets` table. The data key is held in memory only: the host runs as plain Node and cannot reach the
- * keychain, so the desktop unwraps it with safeStorage and provides it (`secrets.provide`). Until then the store is
- * `locked`; with no secure store it is `unavailable` and refuses to save (fail closed, never plaintext).
+ * keychain, so desktop main unwraps it with safeStorage and provides it, and only when asked (`keyRequested`): a host
+ * whose profiles hold no secrets never makes the desktop touch the Keychain. Until then the store is `locked`; with no
+ * usable store it is `unavailable` and refuses to save (fail closed, never plaintext). Only the holder of the provider
+ * token (the desktop that spawned this host) may provide or reset.
  */
 export class SecretStore {
   #key: Buffer | null = null;
-  #status: SecretsStatus = { state: 'locked', message: SECRETS.copy.locked };
-  readonly #waiters = new Set<() => void>();
+  #unavailable: string | null = null;
+  readonly #waiters = new Set<Waiter>();
   readonly #unlockHooks: Array<() => void> = [];
+  readonly #providerToken: Buffer | null;
 
-  constructor(private readonly deps: Pick<HostDeps, 'db' | 'now' | 'log' | 'broadcast'>) {}
+  constructor(private readonly deps: Pick<HostDeps, 'db' | 'now' | 'log' | 'broadcast'>, private readonly opts: SecretStoreOptions = {}) {
+    this.#providerToken = opts.providerToken ? Buffer.from(opts.providerToken, 'utf8') : null;
+  }
+
+  /** IDX_INSECURE_SECRETS=1: unlock with the test key. Call after `onUnlock` hooks are registered. */
+  unlockInsecure(): void {
+    if (this.opts.insecureKey) this.provide({ key: this.opts.insecureKey, state: 'insecure' });
+  }
 
   status(): SecretsStatus {
-    return { ...this.#status };
+    const sealed = this.#checkRow() !== undefined;
+    const base = { sealed, keyRequested: this.#key === null && this.#unavailable === null && this.#keyNeeded() };
+    if (this.#key !== null) return this.opts.insecureKey ? { state: 'insecure', message: SECRETS.copy.insecure, ...base } : { state: 'keychain', ...base };
+    if (this.#unavailable !== null) return { state: 'unavailable', message: this.#unavailable, ...base };
+    return { state: 'locked', message: SECRETS.copy.locked, ...base };
   }
 
   get unlocked(): boolean {
     return this.#key !== null;
   }
 
-  /** Runs after the first successful unlock (the plaintext migration hangs here). */
+  /** Runs after each successful unlock (the plaintext migration hangs here). */
   onUnlock(hook: () => void): void {
     this.#unlockHooks.push(hook);
+  }
+
+  /** Throws unless `token` is this host's provider token. */
+  authorize(token: string): void {
+    const given = Buffer.from(token, 'utf8');
+    if (this.#providerToken === null || !sameBytes(this.#providerToken, given)) throw forbidden();
   }
 
   provide(p: SecretsProvision): SecretsStatus {
     if ('unavailable' in p) {
       // An unlocked store stays unlocked: a later "unavailable" (e.g. a second app instance) changes nothing.
-      if (this.#key === null) this.#set({ state: 'unavailable', message: `${SECRETS.copy.unavailable} ${p.unavailable}` });
+      if (this.#key === null) this.#fail(p.unavailable);
       return this.status();
     }
     if (p.key.length !== SECRETS.keyBytes) throw conflict(`A secrets key is ${SECRETS.keyBytes} bytes`);
     if (this.#key !== null) {
-      if (this.#key.length === p.key.length && timingSafeEqual(this.#key, p.key)) return this.status();
-      // Insecure test mode already owns the store; a keychain key from a desktop is not an error there.
-      if (this.#status.state === 'insecure') return this.status();
+      if (sameBytes(this.#key, p.key)) return this.status(); // reconnect: same key again
+      if (this.opts.insecureKey) return this.status(); // test mode owns the store
       throw conflict(SECRETS.copy.mismatch);
     }
-    const row = this.deps.db.prepare('SELECT value FROM secret_meta WHERE key = ?').get(CHECK_KEY) as { value: Buffer } | undefined;
-    if (row) {
-      try {
-        if (open(p.key, unpackCheck(row.value), CHECK_KEY) !== CHECK_PLAINTEXT) throw new Error('check mismatch');
-      } catch {
-        this.#set({ state: 'unavailable', message: SECRETS.copy.mismatch });
-        throw conflict(SECRETS.copy.mismatch);
-      }
+    const check = this.#checkRow();
+    if (check) {
+      // Sealed keys exist: a just-generated key cannot be theirs (the key file was lost or replaced). Never adopt it.
+      if (p.fresh === true) { this.#fail(SECRETS.copy.reasonKeyFileMissing); throw conflict(SECRETS.copy.reasonKeyFileMissing); }
+      let ok = false;
+      try { ok = open(p.key, unpackCheck(check.value), SECRETS.checkKey) === SECRETS.checkPlaintext; } catch { ok = false; }
+      if (!ok) { this.#fail(SECRETS.copy.mismatch); throw conflict(SECRETS.copy.mismatch); }
     } else {
-      this.deps.db.prepare('INSERT INTO secret_meta (key, value) VALUES (?, ?)').run(CHECK_KEY, packCheck(seal(p.key, CHECK_PLAINTEXT, CHECK_KEY)));
+      this.deps.db.prepare('INSERT INTO secret_meta (key, value) VALUES (?, ?)')
+        .run(SECRETS.checkKey, packCheck(seal(p.key, SECRETS.checkPlaintext, SECRETS.checkKey)));
     }
     this.#key = Buffer.from(p.key);
-    this.#set(p.state === 'keychain' ? { state: 'keychain' } : { state: 'insecure', message: SECRETS.copy.insecure });
+    this.#unavailable = null;
     for (const hook of this.#unlockHooks) {
       try { hook(); } catch (err) { this.deps.log('secrets unlock hook failed', err); }
     }
-    for (const w of [...this.#waiters]) w();
+    this.#broadcast();
+    for (const w of [...this.#waiters]) w.resolve();
     return this.status();
   }
 
-  /** Resolves once unlocked; rejects with the user-facing reason when unavailable or after `timeoutMs`. */
+  /**
+   * Settings ▸ Reset saved keys…: deletes every sealed value, the key check and every profile env ref, and forgets
+   * the key. The next save asks the desktop for a (new) key. Pre-IDX-34 plaintext values are left for the migration.
+   */
+  reset(): SecretsStatus {
+    this.deps.db.transaction(() => {
+      for (const r of this.deps.db.prepare('SELECT id, env FROM profiles').all() as Array<{ id: string; env: string }>) {
+        const env = JSON.parse(r.env) as Record<string, unknown>;
+        const kept = Object.fromEntries(Object.entries(env).filter(([, v]) => typeof v === 'string'));
+        if (Object.keys(kept).length !== Object.keys(env).length) {
+          this.deps.db.prepare('UPDATE profiles SET env = ? WHERE id = ?').run(JSON.stringify(kept), r.id);
+        }
+      }
+      this.deps.db.prepare('DELETE FROM secrets').run();
+      this.deps.db.prepare('DELETE FROM secret_meta WHERE key = ?').run(SECRETS.checkKey);
+    })();
+    this.deps.db.pragma('wal_checkpoint(TRUNCATE)');
+    this.#key = null;
+    this.#unavailable = null;
+    if (this.opts.insecureKey) { this.unlockInsecure(); return this.status(); }
+    this.#broadcast();
+    return this.status();
+  }
+
+  /**
+   * Resolves once unlocked. Until then the status says `keyRequested` (and is broadcast), which is the desktop's cue
+   * to open the Keychain. Rejects with the user-facing reason when unavailable or after `timeoutMs`.
+   */
   whenUnlocked(timeoutMs: number): Promise<void> {
     if (this.#key !== null) return Promise.resolve();
-    if (this.#status.state === 'unavailable') return Promise.reject(conflict(this.#status.message ?? SECRETS.copy.unavailable));
+    if (this.#unavailable !== null) return Promise.reject(conflict(this.#unavailable));
     return new Promise<void>((resolve, reject) => {
-      const done = (): void => { clearTimeout(timer); this.#waiters.delete(done); resolve(); };
-      const timer = setTimeout(() => { this.#waiters.delete(done); reject(conflict(this.#status.message ?? SECRETS.copy.locked)); }, timeoutMs);
-      this.#waiters.add(done);
+      const w: Waiter = {
+        resolve: () => { clearTimeout(timer); this.#waiters.delete(w); resolve(); },
+        reject: (err) => { clearTimeout(timer); this.#waiters.delete(w); reject(err); },
+      };
+      const timer = setTimeout(() => { w.reject(conflict(SECRETS.copy.locked)); this.#broadcast(); }, timeoutMs);
+      this.#waiters.add(w);
+      this.#broadcast(); // keyRequested flips to true
     });
   }
 
@@ -136,13 +197,27 @@ export class SecretStore {
     this.deps.db.prepare('DELETE FROM secrets WHERE id = ?').run(ref);
   }
 
+  /** Someone is waiting for the key, or plaintext is waiting to be migrated. */
+  #keyNeeded(): boolean {
+    return this.#waiters.size > 0 || (this.opts.hasPlaintext?.() ?? false);
+  }
+
+  #checkRow(): { value: Buffer } | undefined {
+    return this.deps.db.prepare('SELECT value FROM secret_meta WHERE key = ?').get(SECRETS.checkKey) as { value: Buffer } | undefined;
+  }
+
   #requireKey(): Buffer {
-    if (this.#key === null) throw conflict(this.#status.message ?? SECRETS.copy.locked);
+    if (this.#key === null) throw conflict(this.#unavailable ?? SECRETS.copy.locked);
     return this.#key;
   }
 
-  #set(s: SecretsStatus): void {
-    this.#status = s;
+  #fail(message: string): void {
+    this.#unavailable = message;
+    this.#broadcast();
+    for (const w of [...this.#waiters]) w.reject(conflict(message));
+  }
+
+  #broadcast(): void {
     this.deps.broadcast('secrets.changed', this.status());
   }
 }

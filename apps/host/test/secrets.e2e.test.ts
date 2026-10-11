@@ -19,6 +19,9 @@ import { waitFor } from './helpers.js';
  */
 const PLAINTEXT = 'AIza-e2e-legacy-plaintext-key-4242';
 const NEW_KEY = 'AIza-e2e-set-from-settings-7777';
+/** What desktop main passes in IDX_SECRETS_PROVIDER_TOKEN; windows never get it. */
+const PROVIDER = randomBytes(32).toString('hex');
+const newKey = (): string => randomBytes(SECRETS.keyBytes).toString('base64');
 
 let dataDir: string;
 const hosts: RunningHost[] = [];
@@ -43,7 +46,7 @@ function seedPreviousVersionDb(): void {
 const made: FakeDriver[] = [];
 async function boot(): Promise<RunningHost> {
   const host = await startHost({
-    dataDir, eagerResume: 0, log: () => undefined, insecureSecrets: false,
+    dataDir, eagerResume: 0, log: () => undefined, insecureSecrets: false, secretsProviderToken: PROVIDER,
     drivers: {
       claude: (id) => { const d = new FakeDriver(id, { autoReply: true }); made.push(d); return d; },
       gemini: (id) => { const d = new FakeDriver(id, { kind: 'gemini', autoReply: true }); made.push(d); return d; },
@@ -64,73 +67,141 @@ const dbBytes = (): string => {
   return [file, `${file}-wal`, `${file}-shm`].filter(existsSync).map((f) => readFileSync(f).toString('latin1')).join('');
 };
 
+type Status = { state: string; message?: string; sealed: boolean; keyRequested: boolean };
+/** Collects `secrets.changed` on a client and resolves when one matches. */
+function watch(c: RpcClient): { next(pred: (s: Status) => boolean): Promise<Status> } {
+  const seen: Status[] = [];
+  c.on('secrets.changed', (s) => { seen.push(s as Status); });
+  return { next: (pred) => waitFor(() => seen.find(pred), 5_000) };
+}
+
 describe('secrets end-to-end (IDX-34)', () => {
-  it('locked host → fake provider unlocks → plaintext migrated out of the file → spawn gets the key → relaunch', async () => {
+  it('lazy unlock, provider-token gate, plaintext migration, spawn env, relaunch', async () => {
     seedPreviousVersionDb();
     expect(dbBytes()).toContain(PLAINTEXT);
-    const key = randomBytes(SECRETS.keyBytes).toString('base64');
+    const key = newKey();
 
     const host = await boot();
     const ui = await connect(host);
-    expect(await ui.call('secrets.status', {})).toEqual({ state: 'locked', message: SECRETS.copy.locked });
-    // Locked: a new key is refused (fail closed), the list is masked.
-    await expect(ui.call('profile.setEnv', { id: 'gemini', name: 'GEMINI_API_KEY', value: NEW_KEY })).rejects.toMatchObject({ code: RpcErrorCode.Conflict });
+    // Plaintext waiting to be migrated: the host asks for the key (the desktop opens the Keychain for this, correctly).
+    expect(await ui.call('secrets.status', {})).toEqual({ state: 'locked', message: SECRETS.copy.locked, sealed: false, keyRequested: true });
     expect((await ui.call('profile.list', {})).find((p) => p.id === 'gemini')?.env).toEqual({ GEMINI_API_KEY: '••••42' });
 
-    const changed: unknown[] = [];
-    ui.on('secrets.changed', (s) => { changed.push(s); });
+    // A window holds the host token but not the provider token: it can neither install a key nor reset.
+    await expect(ui.call('secrets.provide', { providerToken: 'x', key })).rejects.toMatchObject({ code: RpcErrorCode.Forbidden });
+    await expect(ui.call('secrets.provide', { providerToken: randomBytes(32).toString('hex'), key })).rejects.toMatchObject({ code: RpcErrorCode.Forbidden });
+    await expect(ui.call('secrets.reset', { providerToken: 'x' })).rejects.toMatchObject({ code: RpcErrorCode.Forbidden });
+    expect((await ui.call('secrets.status', {})).state).toBe('locked');
+
     const provider = await connect(host);
-    expect(await provider.call('secrets.provide', { key })).toEqual({ state: 'keychain' });
-    await waitFor(() => (changed.length > 0 ? true : undefined));
-    expect(changed).toEqual([{ state: 'keychain' }]);
+    expect(await provider.call('secrets.provide', { providerToken: PROVIDER, key, fresh: true })).toEqual({ state: 'keychain', sealed: true, keyRequested: false });
 
     // Migration ran on unlock: no plaintext in any row, nor anywhere in the database files.
     expect(dbBytes()).not.toContain(PLAINTEXT);
     expect(dbBytes()).not.toContain(PLAINTEXT.slice(0, 20));
 
-    // Settings saves a new key: sealed on the way in.
     expect((await ui.call('profile.setEnv', { id: 'gemini', name: 'GEMINI_API_KEY', value: NEW_KEY })).env).toEqual({ GEMINI_API_KEY: '••••77' });
     expect(dbBytes()).not.toContain(NEW_KEY);
 
-    // A Gemini session's driver receives the plaintext env.
     const project = await ui.call('project.create', { path: dataDir });
     const gem = await ui.call('session.create', { projectId: project.id, kind: 'gemini', profileId: 'gemini' });
     expect(gem.status).not.toBe('error');
     expect(made.at(-1)?.started?.profileEnv).toEqual({ GEMINI_API_KEY: NEW_KEY });
 
-    // Relaunch: a fresh host is locked again until the same key comes back; then the spawn works as before.
+    // Relaunch: locked, and NOT asking for the key until something needs it (no Keychain access at launch).
     await host.close();
     hosts.splice(0);
     const again = await boot();
     const ui2 = await connect(again);
-    expect((await ui2.call('secrets.status', {})).state).toBe('locked');
+    const w = watch(ui2);
+    expect(await ui2.call('secrets.status', {})).toEqual({ state: 'locked', message: SECRETS.copy.locked, sealed: true, keyRequested: false });
     const pending = ui2.call('session.create', { projectId: project.id, kind: 'claude', profileId: 'personal' });
+    await w.next((s) => s.keyRequested);
     const provider2 = await connect(again);
-    await new Promise((r) => setTimeout(r, 50));
-    await provider2.call('secrets.provide', { key });
+    await provider2.call('secrets.provide', { providerToken: PROVIDER, key });
     const claude = await pending;
     expect(claude.status).not.toBe('error');
     expect(made.at(-1)?.started?.profileEnv).toEqual({ GEMINI_API_KEY: PLAINTEXT });
-
-    // A different key is refused and changes nothing.
-    await expect(provider2.call('secrets.provide', { key: randomBytes(SECRETS.keyBytes).toString('base64') })).rejects.toMatchObject({ code: RpcErrorCode.Conflict });
+    await expect(provider2.call('secrets.provide', { providerToken: PROVIDER, key: newKey() })).rejects.toMatchObject({ code: RpcErrorCode.Conflict });
     expect((await ui2.call('secrets.status', {})).state).toBe('keychain');
+  });
+
+  it('secrets.key deleted: the fresh key is refused with the reset instruction; Reset saved keys ends in a working state', async () => {
+    const key = newKey();
+    let host = await boot();
+    let p = await connect(host);
+    await p.call('secrets.provide', { providerToken: PROVIDER, key, fresh: true });
+    const ui0 = await connect(host);
+    await ui0.call('profile.setEnv', { id: 'gemini', name: 'GEMINI_API_KEY', value: 'AIza-before-loss-0001' });
+    await host.close();
+    hosts.splice(0);
+
+    // The user deleted secrets.key; main generates a new key (fresh) and offers it. The host must not adopt it.
+    host = await boot();
+    p = await connect(host);
+    const ui = await connect(host);
+    await expect(p.call('secrets.provide', { providerToken: PROVIDER, key: newKey(), fresh: true })).rejects.toMatchObject({ message: SECRETS.copy.reasonKeyFileMissing });
+    const status = await ui.call('secrets.status', {});
+    expect(status).toMatchObject({ state: 'unavailable', sealed: true });
+    expect(status.message).toContain(SECRETS.copy.resetLabel);
+    await expect(ui.call('profile.setEnv', { id: 'gemini', name: 'GEMINI_API_KEY', value: NEW_KEY })).rejects.toMatchObject({ code: RpcErrorCode.Conflict });
+
+    // Settings ▸ Reset saved keys… → main → secrets.reset (provider token) → everything sealed is gone.
+    expect(await p.call('secrets.reset', { providerToken: PROVIDER })).toEqual({ state: 'locked', message: SECRETS.copy.locked, sealed: false, keyRequested: false });
+    expect((await ui.call('profile.list', {})).find((x) => x.id === 'gemini')?.env).toEqual({});
+
+    // Saving again asks for a key; main provides a new one; the save and a spawn work.
+    const w = watch(ui);
+    const saving = ui.call('profile.setEnv', { id: 'gemini', name: 'GEMINI_API_KEY', value: NEW_KEY });
+    await w.next((s) => s.keyRequested);
+    await p.call('secrets.provide', { providerToken: PROVIDER, key: newKey(), fresh: true });
+    expect((await saving).env).toEqual({ GEMINI_API_KEY: '••••77' });
+    const project = await ui.call('project.create', { path: dataDir });
+    await ui.call('session.create', { projectId: project.id, kind: 'gemini', profileId: 'gemini' });
+    expect(made.at(-1)?.started?.profileEnv).toEqual({ GEMINI_API_KEY: NEW_KEY });
+  });
+
+  it('copied data folder (the Keychain cannot open secrets.key): unavailable with the reset instruction, then reset works', async () => {
+    const host0 = await boot();
+    const p0 = await connect(host0);
+    await p0.call('secrets.provide', { providerToken: PROVIDER, key: newKey(), fresh: true });
+    await (await connect(host0)).call('profile.setEnv', { id: 'gemini', name: 'GEMINI_API_KEY', value: 'AIza-other-mac-00001' });
+    await host0.close();
+    hosts.splice(0);
+
+    const host = await boot();
+    const p = await connect(host);
+    const ui = await connect(host);
+    const status = await p.call('secrets.provide', { providerToken: PROVIDER, unavailable: SECRETS.copy.reasonUnreadable });
+    expect(status).toMatchObject({ state: 'unavailable', message: SECRETS.copy.reasonUnreadable, sealed: true });
+    expect(SECRETS.copy.reasonUnreadable).toContain(SECRETS.copy.resetLabel);
+    await p.call('secrets.reset', { providerToken: PROVIDER });
+    const saving = ui.call('profile.setEnv', { id: 'gemini', name: 'GEMINI_API_KEY', value: NEW_KEY });
+    await p.call('secrets.provide', { providerToken: PROVIDER, key: newKey(), fresh: true });
+    expect((await saving).env).toEqual({ GEMINI_API_KEY: '••••77' });
   });
 
   it('a provider that reports no secure store makes the host refuse to save, with the reason', async () => {
     const host = await boot();
     const c = await connect(host);
-    const status = await c.call('secrets.provide', { unavailable: 'safeStorage is using the basic_text backend.' });
-    expect(status).toEqual({ state: 'unavailable', message: `${SECRETS.copy.unavailable} safeStorage is using the basic_text backend.` });
+    const status = await c.call('secrets.provide', { providerToken: PROVIDER, unavailable: SECRETS.copy.reasonBasicText });
+    expect(status).toEqual({ state: 'unavailable', message: SECRETS.copy.reasonBasicText, sealed: false, keyRequested: false });
     await expect(c.call('profile.setEnv', { id: 'gemini', name: 'GEMINI_API_KEY', value: NEW_KEY })).rejects.toMatchObject({ code: RpcErrorCode.Conflict });
     expect(dbBytes()).not.toContain(NEW_KEY);
+  });
+
+  it('a host started without a provider token refuses every provide (CLI host)', async () => {
+    const host = await startHost({ dataDir, eagerResume: 0, log: () => undefined, insecureSecrets: false });
+    hosts.push(host);
+    const c = await connect(host);
+    await expect(c.call('secrets.provide', { providerToken: PROVIDER, key: newKey() })).rejects.toMatchObject({ code: RpcErrorCode.Forbidden });
   });
 
   it('IDX_INSECURE_SECRETS mode unlocks without a desktop (tests/CLI) and says so', async () => {
     const host = await startHost({ dataDir, eagerResume: 0, log: () => undefined, insecureSecrets: true });
     hosts.push(host);
     const c = await connect(host);
-    expect(await c.call('secrets.status', {})).toEqual({ state: 'insecure', message: SECRETS.copy.insecure });
+    expect(await c.call('secrets.status', {})).toMatchObject({ state: 'insecure', message: SECRETS.copy.insecure });
     await c.call('profile.setEnv', { id: 'gemini', name: 'GEMINI_API_KEY', value: NEW_KEY });
     expect(dbBytes()).not.toContain(NEW_KEY);
     expect(existsSync(join(dataDir, SECRETS.insecureKeyFile))).toBe(true);

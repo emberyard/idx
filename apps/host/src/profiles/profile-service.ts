@@ -53,8 +53,14 @@ export class ProfileService {
     return Object.fromEntries(Object.entries(env).map(([k, v]) => [k, isRef(v) ? this.secrets.read(v.ref) : v]));
   }
 
-  /** Sets one env var (null clears it) and returns the masked copy for the wire. Refuses when the store is not unlocked. */
-  setEnv(id: string, name: string, value: string | null): Profile {
+  /**
+   * Sets one env var (null clears it) and returns the masked copy for the wire. A value is sealed first: when the key
+   * is not loaded yet this asks the desktop for it (the first Keychain access) and waits; with no usable store it
+   * refuses. Clearing never needs the key.
+   */
+  async setEnv(id: string, name: string, value: string | null): Promise<Profile> {
+    this.row(id); // 404 before anything else
+    if (value !== null) await this.secrets.whenUnlocked(SECRETS.saveWaitMs);
     this.deps.db.transaction(() => {
       const env = parseEnv(this.row(id).env);
       const previous = env[name];
@@ -64,6 +70,12 @@ export class ProfileService {
       if (previous !== undefined && isRef(previous)) this.secrets.remove(previous.ref);
     })();
     return this.get(id);
+  }
+
+  /** Whether any profile still holds a pre-IDX-34 plaintext value (the key is needed to migrate it). */
+  hasPlaintext(): boolean {
+    return (this.deps.db.prepare('SELECT env FROM profiles').all() as Array<{ env: string }>)
+      .some((r) => Object.values(parseEnv(r.env)).some((v) => !isRef(v)));
   }
 
   /**

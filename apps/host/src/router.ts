@@ -30,8 +30,14 @@ export function registerCoreHandlers(
   server.handle('profile.list', () => s.profiles.listPublic());
   server.handle('profile.setEnv', (p) => s.profiles.setEnv(p.id, p.name, p.value));
   server.handle('secrets.status', () => s.secrets.status());
-  server.handle('secrets.provide', (p) =>
-    s.secrets.provide('key' in p ? { key: Buffer.from(p.key, 'base64'), state: 'keychain' } : { unavailable: p.unavailable }));
+  server.handle('secrets.provide', (p) => {
+    s.secrets.authorize(p.providerToken);
+    return s.secrets.provide('key' in p ? { key: Buffer.from(p.key, 'base64'), state: 'keychain', fresh: p.fresh } : { unavailable: p.unavailable });
+  });
+  server.handle('secrets.reset', (p) => {
+    s.secrets.authorize(p.providerToken);
+    return s.secrets.reset();
+  });
 
   server.handle('project.list', (p) => s.projects.list(p));
   server.handle('project.create', (p) => s.projects.create(p));
