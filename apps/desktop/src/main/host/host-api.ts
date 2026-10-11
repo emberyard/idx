@@ -1,3 +1,4 @@
+import { DEFAULT_SESSION_TITLE } from '@idx/protocol/config';
 import { SecretsStatus, type EventName, type MethodName } from '@idx/protocol/schemas';
 import type { SecretsHost } from '../secrets/secret-key';
 import type { SavedWindow } from '../windows/types';
@@ -32,6 +33,8 @@ export interface HostApi {
   projectList(): Promise<ProjectSummary[]>;
   /** Live sessions' titles by id, every project (Dock rows). */
   sessionTitles(): Promise<Record<string, string>>;
+  /** IDX-41: titles of chats mid-turn (status working), for the quit guard. */
+  workingSessionTitles(): Promise<string[]>;
   /** The session's oldest unresolved permission (notification Allow once), or null. */
   pendingPermission(sessionId: string): Promise<PendingPermission | null>;
   /** Answers exactly that permission with "allow"; false when the host refuses. */
@@ -184,6 +187,10 @@ export class HostConnection implements HostApi {
   async sessionTitles(): Promise<Record<string, string>> {
     const rows = listFrom(await this.call('session.list', {}), 'sessions');
     return Object.fromEntries(rows.flatMap((r) => (isObj(r) && typeof r['id'] === 'string' && typeof r['title'] === 'string' ? [[r['id'], r['title']]] : [])));
+  }
+  async workingSessionTitles(): Promise<string[]> {
+    const rows = listFrom(await this.call('session.list', {}), 'sessions');
+    return rows.flatMap((r) => (isObj(r) && r['status'] === 'working' && r['archived'] !== true ? [typeof r['title'] === 'string' && r['title'] ? r['title'] : DEFAULT_SESSION_TITLE] : []));
   }
   async pendingPermission(sessionId: string): Promise<PendingPermission | null> {
     const r = await this.call('session.messages', { id: sessionId, limit: 1 });

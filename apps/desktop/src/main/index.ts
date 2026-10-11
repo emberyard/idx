@@ -28,6 +28,7 @@ import { lastScreenshotPath, listInstalledEditors, openPathInEditor, openRuntime
 import { keyFileIo } from './secrets/key-file';
 import { issueProviderToken, readProviderToken } from './secrets/provider-token';
 import { SecretsProvider, auditedSafeStorage } from './secrets/secret-key';
+import { mayQuit } from './quit-guard';
 import { createShutdown, startApp } from './startup';
 import { electronUpdaterLike, resetNetwork } from './updater/electron';
 import { UpdaterController, type UpdateNotice } from './updater/updater';
@@ -242,9 +243,29 @@ async function main(): Promise<void> {
     Menu.buildFromTemplate(template).popup({ window: win });
   };
 
+  // IDX-41: ⌘Q with chats mid-turn asks first (quitting stops the host). An update install has already run the
+  // shutdown (shutdown.done), so it never asks.
+  let quitConfirmed = false;
+  let quitAsking = false;
   app.on('before-quit', (event) => {
     if (shutdown.done) return;
     event.preventDefault();
+    if (quitAsking) return;
+    if (!quitConfirmed) {
+      quitAsking = true;
+      void mayQuit({
+        working: () => host.workingSessionTitles(),
+        ask: async (message, detail) => {
+          const Q = C.QUIT_GUARD;
+          const { response } = await dialog.showMessageBox({ type: 'warning', message, detail, buttons: [Q.quitButton, Q.cancelButton], defaultId: 1, cancelId: 1 });
+          return response === 0;
+        },
+      }).then((ok) => {
+        quitAsking = false;
+        if (ok) { quitConfirmed = true; app.quit(); }
+      });
+      return;
+    }
     void shutdown.run().finally(() => { app.quit(); });
   });
   app.on('window-all-closed', () => { /* macOS: stay alive; the host keeps sessions running */ });

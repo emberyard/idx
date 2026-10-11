@@ -116,3 +116,15 @@ export const HELP_MENU = {
   releaseNotesUrl: 'https://github.com/emberyard/idx-releases/releases',
   reportIssue: 'Report an Issue…',
 } as const;
+
+/** IDX-41: ⌘Q while chats are mid-turn asks first (quitting stops the host, which ends those turns). */
+export const QUIT_GUARD = {
+  /** How long quit waits for the host to say which chats are working; no answer = quit without asking. */
+  checkTimeoutMs: 1_500,
+  /** Titles listed in the dialog; the rest are counted. */
+  maxListed: 5,
+  message: (n: number) => (n === 1 ? 'A chat is still working.' : `${n} chats are still working.`),
+  detail: 'Quitting stops them mid-turn. You can pick them up again after reopening.',
+  quitButton: 'Quit Anyway',
+  cancelButton: 'Cancel',
+} as const;
