@@ -61,34 +61,59 @@ export const ENV_FAKE_DRIVER = 'IDX_FAKE_DRIVER';
  * (`SECRETS.insecureKeyFile`), i.e. NOT protected by the OS keychain. The app never sets it.
  */
 export const ENV_INSECURE_SECRETS = 'IDX_INSECURE_SECRETS';
+/**
+ * IDX-34: a random one-time secret desktop main passes to the host it spawns. `secrets.provide` / `secrets.reset` must
+ * carry it, so a window (which also holds the host token) can never install or wipe the secrets key. The host removes
+ * it from its own env at startup so no spawned CLI inherits it; it is never written to host.json or a log.
+ */
+export const ENV_SECRETS_PROVIDER_TOKEN = 'IDX_SECRETS_PROVIDER_TOKEN';
 
 /**
  * Profile secrets (IDX-34). Env values are AES-256-GCM ciphertext in idx.db's `secrets` table; the 32-byte data key
- * lives only in the host's memory. The desktop main process keeps it wrapped by Electron safeStorage (macOS: a key in
- * the login Keychain) in `keyFile` and hands it to the host over the token-protected loopback socket on every connect.
+ * lives only in the host's memory. Desktop main keeps it wrapped by Electron safeStorage (macOS: a key in the login
+ * Keychain) in `keyFile` and hands it over only when the host asks (a saved key is needed, or one is being saved), so a
+ * data folder with no secrets never touches the Keychain.
  */
 export const SECRETS = {
+  algorithm: 'aes-256-gcm',
   keyBytes: 32,
   ivBytes: 12,
   /** AES-GCM authentication tag length. */
   tagBytes: 16,
+  /** `secret_meta` row whose value (sealed `checkPlaintext`, AAD = the row key) proves a later key is the same key. */
+  checkKey: 'check',
+  checkPlaintext: 'idx-secrets-v1',
   /** The wrapped data key (safeStorage ciphertext), in the data root next to idx.db. Owner-only. */
   keyFile: 'secrets.key',
+  /**
+   * The current host's provider token, owner-only, so a desktop that adopts a running host (after a crash) can still
+   * provide. Rewritten at every host spawn. Not host.json: windows get that file's token, never this one.
+   */
+  providerTokenFile: 'secrets.provider',
+  providerTokenBytes: 32,
   /** IDX_INSECURE_SECRETS=1 only: the raw data key, in the data root. */
   insecureKeyFile: 'secrets.insecure.key',
   fileMode: 0o600,
   /** A session start waits this long for the desktop to unlock the store before failing with `copy.locked`. */
   unlockWaitMs: 15_000,
+  /** Saving a key waits this long: the first save may show a Keychain prompt the user has to answer. */
+  saveWaitMs: 120_000,
   copy: {
     keychain: 'Stored in your Keychain',
     insecure: 'Stored with a test key next to the database (IDX_INSECURE_SECRETS=1), not in your Keychain.',
     locked: 'Saved keys are locked until the IDX app connects. Open IDX and try again.',
-    unavailable: 'IDX cannot reach a secure key store on this computer, so it will not save keys.',
-    /** Reasons desktop main sends with `secrets.provide { unavailable }`; appended to `unavailable`. */
-    reasonNoEncryption: 'The system keychain is not available to IDX.',
-    reasonBasicText: 'There is no system secret service; Electron would fall back to a hard-coded password.',
-    reasonUnreadable: "IDX's key could not be read from the Keychain (access was denied, or the Keychain item was removed).",
-    mismatch: "The key in your Keychain doesn't open the keys IDX saved earlier. Remove secrets.key from the IDX data folder and enter your keys again.",
+    /** Full sentences desktop main sends with `secrets.provide { unavailable }`; shown as is. */
+    reasonNoEncryption: 'IDX cannot reach the system keychain on this computer, so it will not save keys.',
+    reasonBasicText: 'There is no system secret service on this computer (Electron would fall back to a hard-coded password), so IDX will not save keys.',
+    reasonUnreadable: "IDX's key could not be read from the Keychain (access was denied, or this data folder came from another Mac or user). Use Reset saved keys… below to start over.",
+    reasonKeyFileMissing: "IDX's key file (secrets.key) is missing, so the keys saved earlier cannot be opened. Use Reset saved keys… below to start over.",
+    mismatch: "The key in your Keychain doesn't open the keys IDX saved earlier. Use Reset saved keys… below to start over.",
+    noProvider: 'Only the IDX app can unlock or reset saved keys.',
+    resetLabel: 'Reset saved keys…',
+    resetTitle: 'Reset saved keys?',
+    resetBody: 'This deletes every saved key (for example GEMINI_API_KEY) from every profile and starts a new key store. You will need to enter the keys again.',
+    resetConfirm: 'Reset saved keys',
+    resetDone: 'Saved keys were reset',
   },
 } as const;
 

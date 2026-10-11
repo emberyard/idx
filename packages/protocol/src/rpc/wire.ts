@@ -8,6 +8,8 @@ export const RpcErrorCode = {
   MethodNotFound: -32601,
   InvalidParams: -32602,
   InternalError: -32603,
+  /** The caller may not do this (e.g. a window calling a desktop-main-only method). */
+  Forbidden: -32003,
   NotFound: -32004,
   Conflict: -32005,
   Timeout: -32010,

@@ -260,13 +260,19 @@ export const FileDiff = z.object({
 export type FileDiff = z.infer<typeof FileDiff>;
 
 /**
- * Where profile secrets live right now (IDX-34). `keychain` = encrypted with a key the OS keychain protects;
- * `locked` = no key yet (the desktop has not connected); `unavailable` = no secure store, saving is refused;
- * `insecure` = IDX_INSECURE_SECRETS=1 test key. `message` is user-facing copy for every state but `keychain`.
+ * Where profile secrets live right now (IDX-34). `keychain` = unlocked with a key the OS keychain protects;
+ * `locked` = the key is not loaded yet (it is loaded lazily, when a saved key is needed or one is saved);
+ * `unavailable` = no usable store, saving is refused (`message` says why and what to do); `insecure` =
+ * IDX_INSECURE_SECRETS=1 test key. `sealed` = encrypted keys exist; `keyRequested` = the host is waiting for the key.
  */
 export const SecretsState = z.enum(['keychain', 'locked', 'unavailable', 'insecure']);
 export type SecretsState = z.infer<typeof SecretsState>;
-export const SecretsStatus = z.object({ state: SecretsState, message: z.string().optional() });
+export const SecretsStatus = z.object({
+  state: SecretsState,
+  message: z.string().optional(),
+  sealed: z.boolean(),
+  keyRequested: z.boolean(),
+});
 export type SecretsStatus = z.infer<typeof SecretsStatus>;
 
 /** Host-side settings (persisted in the host DB, applied by the host). */
