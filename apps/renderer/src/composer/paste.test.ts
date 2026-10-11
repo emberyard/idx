@@ -8,6 +8,8 @@ describe('classifyPaste', () => {
     expect(classifyPaste('word '.repeat(COMPOSER.pasteInlineMaxChars / 5 - 1))).toEqual({ kind: 'inline' });
     expect(classifyPaste('x'.repeat(COMPOSER.pasteInlineMaxChars + 1))).toEqual({ kind: 'text' });
     expect(classifyPaste('a\n'.repeat(COMPOSER.pasteInlineMaxLines + 1))).toEqual({ kind: 'text' });
+    // A trailing newline (terminal / editor copies) is not an extra line.
+    expect(classifyPaste('a\n'.repeat(COMPOSER.pasteInlineMaxLines))).toEqual({ kind: 'inline' });
   });
   it('absolute paths, quoted paths, Terminal-escaped spaces and file URLs are paths', () => {
     expect(pastedPaths('/Users/r/a.png')).toEqual(['/Users/r/a.png']);

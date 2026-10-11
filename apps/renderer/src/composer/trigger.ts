@@ -19,7 +19,10 @@ export function detectTrigger(text: string, caret: number): Trigger | null {
 export function applyCompletion(text: string, t: Trigger, insert: string): { text: string; caret: number } {
   // A directory (`@src/`) keeps the picker going one level down: no trailing space.
   if (insert.endsWith('/')) return { text: `${text.slice(0, t.start)}${insert}${text.slice(t.end)}`, caret: t.start + insert.length };
-  return { text: `${text.slice(0, t.start)}${insert} ${text.slice(t.end)}`, caret: t.start + insert.length + 1 };
+  // Mid-text (the next character is already whitespace): no second space.
+  const after = text.slice(t.end);
+  const space = /^\s/.test(after) ? '' : ' ';
+  return { text: `${text.slice(0, t.start)}${insert}${space}${after}`, caret: t.start + insert.length + space.length };
 }
 
 export function flattenTree(nodes: readonly FileNode[]): string[] {

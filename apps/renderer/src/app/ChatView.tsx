@@ -20,7 +20,6 @@ import { ErrorBoundary } from './ErrorBoundary';
 import { NewChatHero } from './NewChatHero';
 import { preload } from '../host/preload';
 import { pathsFromFiles } from '../composer/attachments';
-import { toast } from '../ui';
 import { useEmptyChat } from './useEmptyChat';
 
 export function ChatView() {
@@ -73,8 +72,7 @@ export function ChatView() {
     e.preventDefault();
     setDragDepth(0);
     void pathsFromFiles(Array.from(e.dataTransfer.files), preload(), 'drop').then(({ paths, skipped }) => {
-      if (paths.length > 0) actions.attachToComposer(paths);
-      if (skipped > 0) toast({ title: `Couldn't attach ${skipped} item${skipped === 1 ? '' : 's'}`, description: 'Only files on disk can be attached (drag from Finder).', tone: 'warning' });
+      if (paths.length > 0 || skipped > 0) actions.attachToComposer(paths, skipped);
     });
   };
   // One tree for Home, an empty chat and a chat, so the Composer keeps its draft, attachments and focus when

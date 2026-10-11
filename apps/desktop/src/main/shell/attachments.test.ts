@@ -35,6 +35,11 @@ describe('prepareAttachment (IDX-45)', () => {
     expect(big.reencode).toHaveBeenCalledWith('/s/shot.png', COMPOSER.imageMaxLongEdgePx, '/data/screenshots/n1.png');
     const heic = deps();
     expect(await prepareAttachment('/p/IMG_1.HEIC', heic)).toMatchObject({ ok: true, sendPath: '/data/screenshots/n1.png' });
+    // Small but unsupported, or heavy but within the edge: re-encoded without scaling (never upscaled).
+    expect(heic.reencode).toHaveBeenCalledWith('/p/IMG_1.HEIC', null, '/data/screenshots/n1.png');
+    const heavy = deps({ stat: async () => ({ isDirectory: false, size: COMPOSER.imageMaxBytes + 1 }), imageSize: async () => ({ width: 2000, height: 1000 }) });
+    await prepareAttachment('/p/photo.png', heavy);
+    expect(heavy.reencode).toHaveBeenCalledWith('/p/photo.png', null, '/data/screenshots/n1.png');
   });
   it('an image macOS cannot decode is refused (never sent to fail later)', async () => {
     expect(await prepareAttachment('/p/x.png', deps({ imageSize: async () => null }))).toMatchObject({ ok: false, reason: 'unreadable-image' });

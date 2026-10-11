@@ -3,7 +3,8 @@ import { COMPOSER } from '#config';
 /** Smart paste: what a plain-text paste becomes. */
 export type PasteKind = { kind: 'inline' } | { kind: 'text' } | { kind: 'paths'; paths: string[] };
 
-const lineCount = (text: string): number => text.split('\n').length;
+/** Lines as an editor counts them: a single trailing newline does not start a new line. */
+const lineCount = (text: string): number => text.replace(/\r?\n$/, '').split('\n').length;
 
 /** `file:///Users/a%20b/x.png` → `/Users/a b/x.png`; `~/x` stays for the caller to reject (no home in the renderer). */
 function asAbsolutePath(line: string): string | null {

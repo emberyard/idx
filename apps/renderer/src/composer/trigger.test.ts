@@ -8,7 +8,8 @@ it('detects @ anywhere after whitespace and / only at the start', () => {
   expect(detectTrigger('mail@x', 6)).toBeNull();
 });
 it('applies completions with a trailing space', () => {
-  expect(applyCompletion('fix @gre now', { kind: '@', query: 'gre', start: 4, end: 8 }, '@greet.js')).toEqual({ text: 'fix @greet.js  now', caret: 14 });
+  expect(applyCompletion('fix @gre now', { kind: '@', query: 'gre', start: 4, end: 8 }, '@greet.js')).toEqual({ text: 'fix @greet.js now', caret: 13 });
+  expect(applyCompletion('fix @gre', { kind: '@', query: 'gre', start: 4, end: 8 }, '@greet.js')).toEqual({ text: 'fix @greet.js ', caret: 14 });
 });
 it('flattens trees and spots terminal-only commands', () => {
   expect(flattenTree([{ name: 'src', path: 'src', kind: 'dir', children: [{ name: 'a.ts', path: 'src/a.ts', kind: 'file' }] }])).toEqual(['src', 'src/a.ts']);

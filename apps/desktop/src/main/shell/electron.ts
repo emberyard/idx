@@ -135,9 +135,11 @@ async function imageSize(path: string): Promise<ImageInfo | null> {
 }
 
 /** Re-encode with `sips` (scaled to `maxEdge`) as PNG; a PNG still over the byte limit becomes a JPEG. */
-async function reencode(path: string, maxEdge: number, outPng: string): Promise<string | null> {
+async function reencode(path: string, maxEdge: number | null, outPng: string): Promise<string | null> {
   await mkdir(join(outPng, '..'), { recursive: true });
-  await run('sips', ['-Z', String(maxEdge), '-s', 'format', 'png', path, '--out', outPng], { timeout: SHELL_TIMEOUT_MS.sips });
+  // `sips -Z` scales up as well as down: only pass it when the image is over the edge limit.
+  const scale = maxEdge === null ? [] : ['-Z', String(maxEdge)];
+  await run('sips', [...scale, '-s', 'format', 'png', path, '--out', outPng], { timeout: SHELL_TIMEOUT_MS.sips });
   if ((await stat(outPng)).size <= COMPOSER.imageMaxBytes) return outPng;
   const outJpg = outPng.replace(/\.png$/, '.jpg');
   await run('sips', ['-s', 'format', 'jpeg', '-s', 'formatOptions', String(IMAGE_JPEG_QUALITY), outPng, '--out', outJpg], { timeout: SHELL_TIMEOUT_MS.sips });

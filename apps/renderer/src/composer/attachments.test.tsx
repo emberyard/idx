@@ -139,4 +139,30 @@ describe('smart paste', () => {
     await waitFor(() => expect(box).toHaveValue('/usr/bin/nothing-here'));
     expect(screen.queryByRole('list', { name: 'Attachments' })).toBeNull();
   });
+  it('a rich copy (text + a rendered image, e.g. spreadsheet cells) pastes the text, not the picture', async () => {
+    renderWithIdx(<Composer />, { state });
+    const box = screen.getByRole('textbox', { name: 'Message' });
+    const notPrevented = fireEvent.paste(box, { clipboardData: { files: [png()], types: ['text/plain', 'Files'], getData: (t: string) => (t === 'text/plain' ? 'name\tqty\napples\t3' : '') } });
+    expect(notPrevented).toBe(true);
+    expect(pm().saveClipboardImage).not.toHaveBeenCalled();
+    expect(screen.queryByRole('list', { name: 'Attachments' })).toBeNull();
+  });
+  it('a pasted /command opens the / menu like typing it', async () => {
+    vi.mocked(pm().prepareAttachments).mockResolvedValueOnce([{ path: '/rev', ok: false, reason: 'missing' }]);
+    renderWithIdx(<Composer />, { state });
+    const box = screen.getByRole('textbox', { name: 'Message' });
+    fireEvent.paste(box, textPaste('/rev'));
+    await waitFor(() => expect(box).toHaveValue('/rev'));
+    // The / menu is open (no matches here: the fake host has no commands).
+    expect(await screen.findByText('No matching commands')).toBeInTheDocument();
+  });
+  it(`dropping more than ${COMPOSER.maxAttachments} files says how many were left out`, async () => {
+    vi.mocked(pm().pathForFile).mockImplementation((f: File) => `/Users/r/${f.name}`);
+    renderWithIdx(<><Composer /><ToastViewport /></>, { state });
+    const files = Array.from({ length: COMPOSER.maxAttachments + 5 }, (_, i) => new File(['x'], `f${i}.md`));
+    fireEvent.drop(screen.getByRole('form', { name: 'Composer' }), { dataTransfer: { files, types: ['Files'] } });
+    expect(await screen.findByText(`Up to ${COMPOSER.maxAttachments} attachments per message`)).toBeInTheDocument();
+    expect(screen.getByText('5 not added.')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getAllByRole('button', { name: /^Remove f/ })).toHaveLength(COMPOSER.maxAttachments));
+  });
 });

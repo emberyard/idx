@@ -90,11 +90,15 @@ export function useAttachments() {
   }, []);
 
   /** Every path goes through main first: missing / too large are refused, images Claude would refuse are re-encoded. */
-  const addPaths = useCallback(async (paths: readonly string[], skipped = 0): Promise<number> => {
+  const addPaths = useCallback(async (input: readonly string[], skipped = 0): Promise<number> => {
+    let paths = input;
     let added = 0;
     const refused: string[] = [];
+    const room = Math.max(0, COMPOSER.maxAttachments - itemsRef.current.length);
+    if (paths.length > room) toast({ title: `Up to ${COMPOSER.maxAttachments} attachments per message`, description: `${paths.length - room} not added.`, tone: 'warning' });
+    paths = paths.slice(0, room);
     if (paths.length > 0) {
-      const results = await preload().prepareAttachments(paths.slice(0, COMPOSER.maxAttachments));
+      const results = await preload().prepareAttachments(paths);
       const r = fromPrepared(results);
       add(r.ok);
       added = r.ok.length;

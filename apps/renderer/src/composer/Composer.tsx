@@ -72,7 +72,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   useEffect(() => {
     if (!attach) return;
     idxStore.setState({ composerAttach: null });
-    if (attach.paths.length > 0) void addPaths(attach.paths);
+    if (attach.paths.length > 0 || attach.skipped) void addPaths(attach.paths, attach.skipped ?? 0);
   }, [attach, addPaths, idxStore]);
   const clearAttachments = att.clear;
   const fileInput = useRef<HTMLInputElement>(null);
@@ -130,6 +130,8 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
     if (menuOpen && trigger) {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setActiveOpt(moveActive(menuOptions, activeOpt, e.key === 'ArrowDown' ? 1 : -1)); return; }
       if ((e.key === 'Enter' || e.key === 'Tab') && activeOpt) { e.preventDefault(); const opt = menuOptions.find((o) => o.id === activeOpt); if (opt) complete(trigger.kind === '@' ? `@${opt.id}` : `/${opt.id}`); return; }
+      // Nothing to pick ("No matching …"): the menu closes and Enter does what it does without one (send).
+      if (e.key === 'Enter' && !activeOpt) setTrigger(null);
       if (e.key === 'Escape') { e.preventDefault(); setTrigger(null); return; }
     }
     if (e.key === 'Escape' && working && !e.nativeEvent.isComposing) { e.preventDefault(); void actions.interrupt(); return; }
@@ -140,7 +142,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
     }
     const intent = keyIntent(
       { key: e.key, shiftKey: e.shiftKey, metaKey: e.metaKey, isComposing: e.nativeEvent.isComposing },
-      { working, menuOpen, caretAtStart: el.selectionStart === 0 && el.selectionEnd === 0, caretAtEnd: el.selectionStart === el.value.length, empty: text.length === 0, browsingHistory: hist.index !== null },
+      { working, menuOpen: menuOpen && !(e.key === 'Enter' && !activeOpt), caretAtStart: el.selectionStart === 0 && el.selectionEnd === 0, caretAtEnd: el.selectionStart === el.value.length, empty: text.length === 0, browsingHistory: hist.index !== null },
     );
     if (intent === 'none') return;
     e.preventDefault();
@@ -163,8 +165,10 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
       <form
         aria-label="Composer"
         onSubmit={onSubmit}
+        // Enter/leave stop here so the chat column's zone steps aside while the pointer is over the slab.
+        onDragEnter={(e) => { if (e.dataTransfer.types.includes('Files')) e.stopPropagation(); }}
         onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = 'copy'; setDragging(true); } }}
-        onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false); }}
+        onDragLeave={(e) => { if (e.dataTransfer.types.includes('Files')) e.stopPropagation(); if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false); }}
         onDrop={(e) => {
           if (!e.dataTransfer.types.includes('Files')) return;
           e.preventDefault(); e.stopPropagation(); setDragging(false);
@@ -203,8 +207,11 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
           ref={box}
           onPaste={(e) => {
             const files = Array.from(e.clipboardData?.files ?? []);
-            if (files.length > 0) { e.preventDefault(); void att.addFiles(files, 'paste'); return; }
-            const pasted = e.clipboardData?.getData('text/plain') ?? '';
+            const pasted = e.clipboardData?.getData?.('text/plain') ?? '';
+            // Spreadsheet / rich copies carry text plus a rendered image of it: the text is the content. Files
+            // with a path (Finder) or a bare image (screenshot) attach.
+            const onDisk = files.some((f) => preload().pathForFile(f) !== '');
+            if (files.length > 0 && (onDisk || !pasted)) { e.preventDefault(); void att.addFiles(files, 'paste'); return; }
             if (!pasted) return;
             const kind = classifyPaste(pasted);
             if (kind.kind === 'inline') return; // the textarea keeps it as typed text, whitespace and all
@@ -214,6 +221,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
             const inline = () => {
               const r = spliceText(el.value, sel.start, sel.end, pasted);
               setText(r.text);
+              setTrigger(detectTrigger(r.text, r.caret)); // a pasted `/rev` opens the menu like typing it
               requestAnimationFrame(() => box.current?.setSelectionRange(r.caret, r.caret));
             };
             if (kind.kind === 'text') { att.addText(pasted); return; }

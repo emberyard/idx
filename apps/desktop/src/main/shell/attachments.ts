@@ -16,8 +16,8 @@ export interface PrepareDeps {
   stat(path: string): Promise<{ isDirectory: boolean; size: number } | null>;
   /** Decoded size of an image, or null when macOS cannot decode it. */
   imageSize(path: string): Promise<ImageInfo | null>;
-  /** Writes a re-encoded copy whose long edge is at most `maxEdge`; returns its path (null on failure). */
-  reencode(path: string, maxEdge: number, outPath: string): Promise<string | null>;
+  /** Writes a re-encoded copy, scaled down to `maxEdge` when given (never up); returns its path (null on failure). */
+  reencode(path: string, maxEdge: number | null, outPath: string): Promise<string | null>;
   outDir: string;
   newId(): string;
 }
@@ -47,7 +47,8 @@ export async function prepareAttachment(path: string, d: PrepareDeps): Promise<P
   const info = await d.imageSize(path).catch(() => null);
   if (!info) return { path, ok: false, reason: isIn(COMPOSER.imageExtensions, ext(path)) ? 'unreadable-image' : 'unsupported-image' };
   if (imagePlan(ext(path), st.size, info) === 'as-is') return { path, ok: true, kind: 'image', sendPath: path, size: st.size };
-  const out = await d.reencode(path, COMPOSER.imageMaxLongEdgePx, join(d.outDir, `${d.newId()}.png`)).catch(() => null);
+  const scale = Math.max(info.width, info.height) > COMPOSER.imageMaxLongEdgePx ? COMPOSER.imageMaxLongEdgePx : null;
+  const out = await d.reencode(path, scale, join(d.outDir, `${d.newId()}.png`)).catch(() => null);
   if (!out) return { path, ok: false, reason: 'unsupported-image' };
   const outSt = await d.stat(out).catch(() => null);
   return { path, ok: true, kind: 'image', sendPath: out, size: outSt?.size ?? 0 };

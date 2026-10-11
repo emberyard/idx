@@ -164,6 +164,28 @@ describe('slash and @ menus (composer input)', () => {
   });
 });
 
+describe('menu edge cases (verifier findings)', () => {
+  it('Enter with no match closes the menu and sends (one Enter, no stray newline)', async () => {
+    const client = host();
+    const { user } = renderWithIdx(<Composer />, { client, state: state() });
+    const box = screen.getByRole('textbox', { name: 'Message' });
+    await user.type(box, 'thanks @bob');
+    await screen.findByText('No matching files');
+    await user.keyboard('{Enter}');
+    expect(client.calls.at(-1)).toEqual({ method: 'session.send', params: { sessionId: 's1', text: 'thanks @bob', attachments: [] } });
+  });
+  it('a mid-text @ completion does not double the space', async () => {
+    const { user } = renderWithIdx(<Composer />, { client: host(), state: state() });
+    const box = screen.getByRole('textbox', { name: 'Message' }) as HTMLTextAreaElement;
+    await user.type(box, 'see  please');
+    box.setSelectionRange(4, 4);
+    await user.type(box, '@butn', { initialSelectionStart: 4, initialSelectionEnd: 4 });
+    await screen.findByRole('option', { name: 'src/components/Button.tsx' });
+    await user.keyboard('{Enter}');
+    expect(box).toHaveValue('see @src/components/Button.tsx please');
+  });
+});
+
 describe('Mention in chat (Files ▸ context menu)', () => {
   it('appends the mention to the draft once, with spacing, and clears the request', async () => {
     const { store, user } = renderWithIdx(<Composer />, { client: host(), state: state() });
