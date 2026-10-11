@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { makeProject } from '../test/fixtures';
@@ -51,7 +51,8 @@ describe('DiffView', () => {
     renderWithIdx(<DiffView projectId="p1" />, { client, state: { ...base(true), diffTarget: { sessionId: 's1', messageId: 'a1', path: 'docs/README.md' } } });
     // The header shows the path as folder + file name spans (TruncatePath), so match the whole path element.
     await screen.findByText((_, el) => el?.hasAttribute('data-path') === true && el.textContent === 'docs/README.md');
-    expect(seen).toEqual(['docs/README.md']);
+    // The scroll runs in an effect after the paint that the text match resolves on, so wait for it.
+    await waitFor(() => expect(seen).toEqual(['docs/README.md']));
     expect(document.querySelector('[data-diff-path="docs/README.md"]')).toHaveAttribute('data-target', 'true');
     Element.prototype.scrollIntoView = orig;
   });
