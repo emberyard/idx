@@ -41,7 +41,7 @@ describe('Always use Bypass (IDX-26)', () => {
     expect(modeForProject('p1')).toBe('accept-edits'); // switching it off returns to the memory from before
   });
 
-  it('every new session starts in Bypass: ⌘T after switching one session to Ask, New chat, and opening a project', async () => {
+  it('every new session starts in Bypass: ⌘T after switching one session to Ask, New chat, opening a project, Home', async () => {
     usePrefs.getState().update({ alwaysBypass: true, modeByProject: { p1: 'plan' } });
     const client = createFakeHost({
       'session.create': (p) => makeSession({ id: 's2', projectId: p.projectId, permissionMode: p.permissionMode }),
@@ -58,6 +58,8 @@ describe('Always use Bypass (IDX-26)', () => {
     await actions.newChat();
     expect(client.calls.find((c) => c.method === 'session.quickStart')?.params).toMatchObject({ permissionMode: 'bypass' });
     await actions.openProject('p1');
+    expect(store.getState().draft.mode).toBe('bypass');
+    actions.goHome();
     expect(store.getState().draft.mode).toBe('bypass');
     expect(usePrefs.getState().modeByProject).toEqual({ p1: 'plan' });
     actions.dispose();
