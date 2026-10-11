@@ -13,7 +13,8 @@
    "version": "0.3.296",
    "license": "Proprietary",
    "repository": "",
-   "licenseText": "© Anthropic PBC. All rights reserved. Use is subject to the Legal Agreements outlined here: https://code.claude.com/docs/en/legal-and-compliance."
+   "licenseText": "© Anthropic PBC. All rights reserved. Use is subject to the Legal Agreements outlined here: https://code.claude.com/docs/en/legal-and-compliance.",
+   "platform": "darwin-arm64"
   },
   {
    "name": "@anthropic-ai/sdk",

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { collectNotices, licenseOf, normaliseRepository, resolvePackageDir, serialiseNotices, type NoticesFile } from './collect';
+import { collectNotices, licenseOf, normaliseRepository, portableNotices, resolvePackageDir, serialiseNotices, type NoticesFile } from './collect';
 import { NOTICES_EXTRA, NOTICES_ROOTS } from './roots';
 
 const desktop = join(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -18,8 +18,13 @@ describe('third-party notices (IDX-33)', () => {
     }
   });
   it('matches the installed production tree (run `pnpm build` or `pnpm --filter @idx/desktop notices` after a dependency change)', () => {
-    const fresh = serialiseNotices(collectNotices({ roots: NOTICES_ROOTS.map((r) => join(desktop, r)), extra: [...NOTICES_EXTRA] }));
-    expect(fresh).toBe(serialiseNotices(committed));
+    const fresh = collectNotices({ roots: NOTICES_ROOTS.map((r) => join(desktop, r)), extra: [...NOTICES_EXTRA] });
+    expect(serialiseNotices(portableNotices(fresh))).toBe(serialiseNotices(portableNotices(committed)));
+  });
+  it('ships the macOS arm64 native packages and no other platform\'s', () => {
+    const platforms = committed.packages.filter((p) => p.platform).map((p) => `${p.name} ${p.platform}`);
+    expect(platforms).toContain('@anthropic-ai/claude-agent-sdk-darwin-arm64 darwin-arm64');
+    expect(platforms.filter((p) => !p.endsWith(' darwin-arm64'))).toEqual([]);
   });
   it('carries the Claude Agent SDK notice verbatim from its package and marks it proprietary', () => {
     const sdkDir = resolvePackageDir(join(desktop, '../../packages/adapter-claude'), '@anthropic-ai/claude-agent-sdk');
