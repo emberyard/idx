@@ -19,7 +19,7 @@ function bridge() {
       openExternal: vi.fn(async () => true), pickFolder: vi.fn(), pasteLastScreenshot: vi.fn(),
       saveClipboardImage: vi.fn(async () => '/data/screenshots/u.png'), pathForFile: vi.fn(() => '/Users/r/a.png'),
     },
-    update: { check: vi.fn(), install: vi.fn(async () => {}), onStatus: vi.fn((cb) => { updCb = cb; return () => {}; }) },
+    update: { check: vi.fn(), install: vi.fn(async () => {}), getStatus: vi.fn(async (): Promise<unknown> => ({ phase: 'idle' })), onStatus: vi.fn((cb) => { updCb = cb; return () => {}; }) },
     onMenuCommand: vi.fn(), onFocusSession: vi.fn(),
   };
   return { b, tabs: (e: { projectId: string; tabs: unknown[] }) => tabsCb(e), upd: (s: unknown) => updCb(s) };
@@ -47,6 +47,11 @@ it('maps project moves, browser calls and update status onto the bridge', async 
   p.update.onStatus(seen);
   upd({ phase: 'ready', version: '2.0.0' });
   expect(seen).toHaveBeenCalledWith({ state: 'ready', version: '2.0.0' });
+  // IDX-41: "nothing newer" reaches the UI as "You're up to date.", and the current status can be read on demand.
+  upd({ phase: 'current' });
+  expect(seen).toHaveBeenLastCalledWith({ state: 'none' });
+  b.update.getStatus.mockResolvedValue({ phase: 'ready', version: '2.0.0' });
+  await expect(p.update.getStatus()).resolves.toEqual({ state: 'ready', version: '2.0.0' });
 });
 
 it('persists window state through main (wire layout) with the bridge window id', async () => {

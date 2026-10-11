@@ -13,7 +13,20 @@ export interface UpdaterLike {
   quitAndInstall(isSilent?: boolean, isForceRunAfter?: boolean): void;
 }
 
+/**
+ * IDX-41: what the user should be told outside Settings. A check started from the menu answers either way (like any
+ * Mac app's "Check for Updates…"); a downloaded update is announced once per version, whoever started the check.
+ */
+export type UpdateNotice =
+  | { kind: 'current' }
+  | { kind: 'disabled' }
+  | { kind: 'downloading'; version: string }
+  | { kind: 'failed'; message: string }
+  | { kind: 'ready'; version: string };
+
 export interface UpdaterDeps {
+  /** IDX-41: surfaces an UpdateNotice (dialog / notification). Optional so tests can leave it out. */
+  notify?: (n: UpdateNotice) => void;
   updater: UpdaterLike;
   isDev: boolean;
   emit(s: UpdateStatus): void;
@@ -56,6 +69,9 @@ export class UpdaterController {
   private retries = 0;
   private noReleaseLogged = false;
   private initialized = false;
+  /** A check the user asked for (menu / About) is in flight: it ends with a notice either way. */
+  private manual = false;
+  private announced: string | undefined;
 
   constructor(private readonly d: UpdaterDeps) {}
 
@@ -64,15 +80,28 @@ export class UpdaterController {
   start(): void {
     if (this.d.isDev) { this.set({ phase: 'disabled', reason: 'dev' }); return; }
     this.init();
-    setTimeout(() => this.check(), this.d.checkDelayMs);
-    setInterval(() => this.check(), this.d.periodicMs);
+    setTimeout(() => this.background(), this.d.checkDelayMs);
+    setInterval(() => this.background(), this.d.periodicMs);
   }
 
-  check(): void {
-    if (this.d.isDev) { this.set({ phase: 'disabled', reason: 'dev' }); return; }
+  check(opts: { manual?: boolean } = {}): void {
+    if (this.d.isDev) {
+      this.set({ phase: 'disabled', reason: 'dev' });
+      if (opts.manual) this.d.notify?.({ kind: 'disabled' }); // the menu item must never do nothing
+      return;
+    }
+    // Already downloaded: asking again just repeats "ready" (re-checking would announce "downloading" and then nothing).
+    if (opts.manual && this.status.phase === 'ready') { this.d.notify?.({ kind: 'ready', version: this.status.version }); return; }
     this.init();
+    if (opts.manual) this.manual = true;
     this.retries = 0;
     void this.run();
+  }
+
+  /** A scheduled check. A manual flag left by a check that never reported back must not make this one speak. */
+  private background(): void {
+    if (this.status.phase !== 'checking') this.manual = false;
+    this.check();
   }
 
   async install(): Promise<void> {
@@ -93,10 +122,21 @@ export class UpdaterController {
     u.autoInstallOnAppQuit = false; // Yantra v0.27.4: both install paths racing → SIGTRAP
     u.allowDowngrade = false;
     u.on('checking-for-update', () => this.set({ phase: 'checking' }));
-    u.on('update-available', (info) => this.set({ phase: 'available', version: versionOf(info) }));
-    u.on('update-not-available', () => { this.retries = 0; this.set({ phase: 'idle' }); });
+    u.on('update-available', (info) => {
+      const version = versionOf(info);
+      this.set({ phase: 'available', version });
+      // A menu check hears "downloading" now and "ready" when it lands; it is not answered twice.
+      if (this.manual) { this.manual = false; this.d.notify?.({ kind: 'downloading', version }); }
+    });
+    u.on('update-not-available', () => { this.retries = 0; this.set({ phase: 'current' }); this.answerManual({ kind: 'current' }); });
     u.on('download-progress', (p) => this.set({ phase: 'downloading', percent: Math.round(percentOf(p)) }));
-    u.on('update-downloaded', (info) => { this.retries = 0; this.set({ phase: 'ready', version: versionOf(info) }); });
+    u.on('update-downloaded', (info) => {
+      this.retries = 0;
+      const version = versionOf(info);
+      this.set({ phase: 'ready', version });
+      this.manual = false;
+      if (this.announced !== version) { this.announced = version; this.d.notify?.({ kind: 'ready', version }); }
+    });
     u.on('error', (err) => this.onError(err));
   }
 
@@ -115,7 +155,8 @@ export class UpdaterController {
       if (!this.noReleaseLogged) this.d.log('info', 'updater: no published release yet; nothing to update to');
       this.noReleaseLogged = true;
       this.retries = 0;
-      this.set({ phase: 'idle' });
+      this.set({ phase: 'current' });
+      this.answerManual({ kind: 'current' });
       return;
     }
     this.d.log('error', `updater error: ${message}`);
@@ -127,6 +168,14 @@ export class UpdaterController {
     }
     this.retries = 0;
     this.set({ phase: 'error', message });
+    this.answerManual({ kind: 'failed', message });
+  }
+
+  /** Tell the user how a check they asked for ended (background checks stay quiet). */
+  private answerManual(n: UpdateNotice): void {
+    if (!this.manual) return;
+    this.manual = false;
+    this.d.notify?.(n);
   }
 
   private set(s: UpdateStatus): void {

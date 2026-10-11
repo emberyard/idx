@@ -113,10 +113,23 @@ export class WindowManager {
       if (owner) this.d.log('info', `openNew: ${p} already open in ${owner}; not duplicated`);
       return owner === undefined;
     });
-    const record = this.freshRecord(free, bounds);
+    const record = this.freshRecord(free, bounds ?? this.cascadeBounds());
     this.createFrom(record);
     void this.register(record);
     return record.id;
+  }
+
+  /**
+   * IDX-41: a new window (⌘⇧N, Dock ▸ New Window) steps down-right from the frontmost one, on its display, like
+   * every Mac app. It used to open at the default centred spot, exactly on top of the first window, as if nothing
+   * had happened.
+   */
+  private cascadeBounds(): Rect | undefined {
+    const live = [...this.handles.values()].filter((h) => !h.isDestroyed());
+    const ref = live.find((h) => h.isFocused()) ?? live.at(-1);
+    if (!ref) return undefined;
+    const b = ref.getBounds();
+    return { ...b, x: b.x + CASCADE_PX, y: b.y + CASCADE_PX };
   }
 
   moveProject(projectId: string, to: string | 'new', opts: { at?: Point; index?: number } = {}): MoveOutcome {

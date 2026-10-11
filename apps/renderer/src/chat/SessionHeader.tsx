@@ -77,6 +77,8 @@ export function SessionHeader() {
   const model = modelLabel(session.model ?? MODELS.defaultAlias, models);
   const started = session.providerSessionId !== undefined;
   const title = session.title || 'New session';
+  // A quick chat's sandbox is named after its first prompt, i.e. the chat title: "x / x" says nothing twice.
+  const place = project && !(project.kind === 'sandbox' && project.name === title) ? project : undefined;
   // The view holds only the loaded pages; the copy fetches the rest so it is still the whole transcript.
   const copyTranscript = () => {
     void fullHistory(client, store, sessionId).then((messages) => copyText(transcriptMarkdown(title, messages), 'Transcript'));
@@ -95,8 +97,8 @@ export function SessionHeader() {
   return (
     <header aria-label="Session" className="flex h-row-slim shrink-0 items-center gap-2 border-b border-border px-3">
       <div ref={menuAnchor} className="flex min-w-0 flex-1 items-center gap-1 text-sm">
-        {project ? <Truncate text={project.name} className="max-w-1/3 shrink-0 text-muted-foreground" /> : null}
-        {project ? <span aria-hidden className="text-muted-foreground">/</span> : null}
+        {place ? <Truncate text={place.name} className="max-w-1/3 shrink-0 text-muted-foreground" /> : null}
+        {place ? <span aria-hidden className="text-muted-foreground">/</span> : null}
         {editing ? (
           <TitleEditor initial={title} onDone={(next) => { setEditing(false); if (next !== null) void sa.renameSession(sessionId, next); }} />
         ) : (

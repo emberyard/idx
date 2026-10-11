@@ -68,3 +68,67 @@ export const SCREENSHOT_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp'] as const;
 export const CLIPBOARD_IMAGE_DIR = 'screenshots';
 /** electron-updater's "the release feed has no published release yet" error: an expected state, logged as INFO. */
 export const UPDATE_NO_RELEASE = { code: 'ERR_UPDATER_NO_PUBLISHED_VERSIONS', message: 'No published versions' } as const;
+
+/**
+ * IDX-41: app icon per build flavour, relative to apps/desktop. Prod is the IDX-16 Icon Composer bundle; dev is the
+ * same glyph with an amber DEV badge (`devDockPng` is set as the Dock icon at run time under electron-vite dev, where
+ * the bundle is Electron.app's).
+ */
+export const APP_ICON = {
+  prod: { bundle: 'build/icon.icon', icns: 'build/icon.icns' },
+  dev: { bundle: 'build/icon-dev.icon', icns: 'build/icon-dev.icns', dockPng: 'build/icon-dev.png' },
+} as const;
+
+/**
+ * IDX-41: Info.plist strings macOS shows the user. Electron's defaults ("This app needs access to the camera",
+ * "Copyright © 2026 IDX") read as unfinished; IDX only touches camera/mic/Bluetooth when a page in its built-in
+ * browser asks.
+ */
+export const MAC_BUNDLE_INFO = {
+  copyright: 'Copyright © 2026 emberyard',
+  usage: {
+    NSCameraUsageDescription: 'A web page open in the built-in browser wants to use the camera.',
+    NSMicrophoneUsageDescription: 'A web page open in the built-in browser wants to use the microphone.',
+    NSAudioCaptureUsageDescription: 'A web page open in the built-in browser wants to capture audio.',
+    NSBluetoothAlwaysUsageDescription: 'A web page open in the built-in browser wants to connect to a Bluetooth device.',
+    NSBluetoothPeripheralUsageDescription: 'A web page open in the built-in browser wants to connect to a Bluetooth device.',
+  },
+} as const;
+
+/** IDX-41: how update checks answer outside Settings (`name` = the running product name, `v` = a version). */
+export const UPDATE_NOTICE = {
+  currentTitle: "You're up to date",
+  currentBody: (name: string, v: string) => `${name} ${v} is the newest version available.`,
+  downloadingTitle: (name: string, v: string) => `${name} ${v} is available`,
+  downloadingBody: "It's downloading now. You'll be asked to restart when it's ready.",
+  failedTitle: "Couldn't check for updates",
+  disabledTitle: (name: string) => `${name} doesn't update itself`,
+  disabledBody: 'This is a development build. Rebuild it from source to get changes.',
+  readyTitle: (name: string, v: string) => `${name} ${v} is ready`,
+  readyBody: (name: string) => `Restart ${name} to finish updating.`,
+  restartButton: 'Restart to Update',
+  okButton: 'OK',
+} as const;
+
+/** IDX-41: menu commands that reach a window before its renderer subscribes are held (bounded), not dropped. */
+export const MENU_COMMAND_QUEUE_MAX = 8;
+
+/** IDX-41: the Help menu every Mac app has (macOS adds its own search field to it). `name` = the running product name. */
+export const HELP_MENU = {
+  website: (name: string) => `${name} Website`,
+  releaseNotes: 'Release Notes',
+  releaseNotesUrl: 'https://github.com/emberyard/idx-releases/releases',
+  reportIssue: 'Report an Issue…',
+} as const;
+
+/** IDX-41: ⌘Q while chats are mid-turn asks first (quitting stops the host, which ends those turns). */
+export const QUIT_GUARD = {
+  /** How long quit waits for the host to say which chats are working; no answer = quit without asking. */
+  checkTimeoutMs: 1_500,
+  /** Titles listed in the dialog; the rest are counted. */
+  maxListed: 5,
+  message: (n: number) => (n === 1 ? 'A chat is still working.' : `${n} chats are still working.`),
+  detail: 'Quitting stops them mid-turn. You can pick them up again after reopening.',
+  quitButton: 'Quit Anyway',
+  cancelButton: 'Cancel',
+} as const;

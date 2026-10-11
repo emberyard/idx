@@ -1,8 +1,8 @@
 import { BrowserWindow, Menu, app, dialog, ipcMain, nativeTheme, safeStorage, screen, shell } from 'electron';
-import { createWriteStream, mkdirSync } from 'node:fs';
+import { createWriteStream, mkdirSync, readFileSync } from 'node:fs';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { join } from 'node:path';
-import { ENV_SECRETS_PROVIDER_STDIN, PRODUCT_NAME, SECRETS, idxPathsFromRoot } from '@idx/protocol/config';
+import { ENV_SECRETS_PROVIDER_STDIN, SECRETS, appIdentity, idxPathsFromRoot, runtimeFlavor } from '@idx/protocol/config';
 import * as C from '@idx/protocol/config-desktop';
 import { windowBackground } from '@idx/tokens';
 import { IPC } from '../shared/ipc';
@@ -21,15 +21,17 @@ import { registerIpc } from './ipc/register';
 import { isTrustedRendererUrl } from './ipc/trusted';
 import { createLogger, setLogSink } from './log';
 import { buildAppMenuTemplate } from './menu/app-menu';
-import { resolveDataDir, resolveHostCommand, resolveRendererEntry } from './paths';
+import { routeMenuCommand } from './menu/route-command';
+import { readBundleId, resolveDataDir, resolveHostCommand, resolveRendererEntry } from './paths';
 import { installFileProtocol, realRoots, registerFileSchemePrivileged } from './files/electron';
 import { lastScreenshotPath, listInstalledEditors, openPathInEditor, openRuntimeLicences, pickFolder, revealInFinder, saveClipboardImageTo, screenshotFolder, prepareAttachmentsIn } from './shell/electron';
 import { keyFileIo } from './secrets/key-file';
 import { issueProviderToken, readProviderToken } from './secrets/provider-token';
 import { SecretsProvider, auditedSafeStorage } from './secrets/secret-key';
+import { mayQuit } from './quit-guard';
 import { createShutdown, startApp } from './startup';
 import { electronUpdaterLike, resetNetwork } from './updater/electron';
-import { UpdaterController } from './updater/updater';
+import { UpdaterController, type UpdateNotice } from './updater/updater';
 import { DragCoordinator } from './windows/drag';
 import { createElectronWindowFactory } from './windows/electron-window';
 import { WindowPersister } from './windows/persister';
@@ -37,10 +39,15 @@ import { readWindowHint, writeWindowHint } from './windows/window-hint';
 import { buildProjectMenu, windowLabel } from './windows/project-menu';
 import { WindowManager } from './windows/window-manager';
 
+// IDX-41: dev builds (electron-vite dev, the package:dir "IDX Dev" app) are their own identity: name (so the Keychain
+// item is "IDX Dev Safe Storage"), data folder (so they never adopt the installed app's host or single-instance lock)
+// and Dock icon. A packaged app's flavour is read from its own bundle id, so it always matches what was packaged.
+const FLAVOR = runtimeFlavor({ isPackaged: app.isPackaged, bundleId: app.isPackaged ? readBundleId(process.execPath, (p) => readFileSync(p, 'utf8')) : undefined });
+const IDENTITY = appIdentity(FLAVOR);
+const PRODUCT_NAME = IDENTITY.productName;
 app.setName(PRODUCT_NAME);
-// Data root is a fixed codename folder (renaming the product never moves data). Dev gets its own
-// folder so it never adopts the installed app's host. IDX_DATA_DIR overrides both (dev/test).
-app.setPath('userData', resolveDataDir({ appData: app.getPath('appData'), isPackaged: app.isPackaged, env: process.env }));
+// Data root is a fixed codename folder (renaming the product never moves data). IDX_DATA_DIR overrides it (dev/test).
+app.setPath('userData', resolveDataDir({ appData: app.getPath('appData'), flavor: FLAVOR, env: process.env }));
 
 registerFileSchemePrivileged(); // before ready
 
@@ -52,6 +59,8 @@ if (!app.requestSingleInstanceLock()) {
 
 async function main(): Promise<void> {
   await app.whenReady();
+  // Under electron-vite dev the bundle is Electron.app; show the DEV-badged icon in the Dock instead of Electron's.
+  if (!app.isPackaged) app.dock?.setIcon(join(app.getAppPath(), C.APP_ICON.dev.dockPng));
   const userData = app.getPath('userData');
   mkdirSync(join(userData, 'logs'), { recursive: true });
   const clipboardImageDir = join(userData, C.CLIPBOARD_IMAGE_DIR);
@@ -186,9 +195,29 @@ async function main(): Promise<void> {
   const saveHint = (): void => { const h = windows.hint(); if (h) writeWindowHint(hintFile, h); };
   let windowsReady = false;
   const shutdown = createShutdown({ windows, persister, supervisor, host, saveHint });
+  // IDX-41: "Check for Updates…" answers like a Mac app; a downloaded update asks for a restart (it used to show
+  // only inside Settings ▸ About, so a ready update went unnoticed).
+  const N = C.UPDATE_NOTICE;
+  const notifyUpdate = (n: UpdateNotice): void => {
+    if (n.kind === 'ready') {
+      const restart = { label: N.restartButton, run: () => updater.install() };
+      showNotification({ title: N.readyTitle(PRODUCT_NAME, n.version), body: N.readyBody(PRODUCT_NAME) }, () => { void restart.run(); }, [restart]);
+      return;
+    }
+    if (n.kind === 'downloading') {
+      showNotification({ title: N.downloadingTitle(PRODUCT_NAME, n.version), body: N.downloadingBody }, () => {});
+      return;
+    }
+    const copy = n.kind === 'failed' ? { message: N.failedTitle, detail: n.message }
+      : n.kind === 'disabled' ? { message: N.disabledTitle(PRODUCT_NAME), detail: N.disabledBody }
+        : { message: N.currentTitle, detail: N.currentBody(PRODUCT_NAME, app.getVersion()) };
+    void dialog.showMessageBox({ type: n.kind === 'failed' ? 'warning' : 'info', ...copy, buttons: [N.okButton] });
+  };
   const updater = new UpdaterController({
+    notify: notifyUpdate,
     updater: electronUpdaterLike(createLogger('updater')),
-    isDev: !app.isPackaged,
+    // A dev build must never auto-update: the feed is prod's, and installing it would swap IDX Dev for IDX.
+    isDev: FLAVOR === 'dev',
     emit: (s) => windows.broadcast(IPC.updateStatus, s),
     resetNetwork,
     prepareForQuit: () => shutdown.run(),
@@ -212,14 +241,35 @@ async function main(): Promise<void> {
     Menu.buildFromTemplate(template).popup({ window: win });
   };
 
+  // IDX-41: ⌘Q with chats mid-turn asks first (quitting stops the host). An update install has already run the
+  // shutdown (shutdown.done), so it never asks.
+  let quitConfirmed = false;
+  let quitAsking = false;
   app.on('before-quit', (event) => {
     if (shutdown.done) return;
     event.preventDefault();
+    if (quitAsking) return;
+    if (!quitConfirmed) {
+      quitAsking = true;
+      void mayQuit({
+        working: () => host.workingSessionTitles(),
+        ask: async (message, detail) => {
+          const Q = C.QUIT_GUARD;
+          const { response } = await dialog.showMessageBox({ type: 'warning', message, detail, buttons: [Q.quitButton, Q.cancelButton], defaultId: 1, cancelId: 1 });
+          return response === 0;
+        },
+      }).then((ok) => {
+        quitAsking = false;
+        if (ok) { quitConfirmed = true; app.quit(); }
+      });
+      return;
+    }
     void shutdown.run().finally(() => { app.quit(); });
   });
   app.on('window-all-closed', () => { /* macOS: stay alive; the host keeps sessions running */ });
   app.on('activate', () => { if (windows.count() === 0) windows.openNew([]); });
-  app.on('second-instance', () => { const id = windows.focused() ?? windows.first(); if (id) windows.focus(id); });
+  // IDX-41: relaunching from Finder/Spotlight/Dock with every window closed opens one (it used to do nothing).
+  app.on('second-instance', () => { const id = windows.focused() ?? windows.first(); if (id) windows.focus(id); else windows.openNew([]); });
 
   const hostStartFailed = async (): Promise<'retry' | 'quit'> => {
     const output = hostSpawner.tail();
@@ -271,9 +321,17 @@ async function main(): Promise<void> {
     installMenu: () => Menu.setApplicationMenu(Menu.buildFromTemplate(buildAppMenuTemplate({
       appName: PRODUCT_NAME,
       isDev: !app.isPackaged,
-      send: (cmd) => { const id = windows.focused(); if (id) windows.send(id, IPC.menuCommand, cmd); },
+      send: (cmd) => routeMenuCommand(cmd, {
+        focused: () => windows.focused(),
+        first: () => windows.first(),
+        focus: (id) => windows.focus(id),
+        openNew: () => windows.openNew([]),
+        whenLoaded: (id, run) => { factory.browserWindow(id)?.webContents.once('did-finish-load', run); },
+        send: (id, c) => windows.send(id, IPC.menuCommand, c),
+      }),
       newWindow: () => { windows.openNew([]); },
-      checkForUpdates: () => updater.check(),
+      checkForUpdates: () => updater.check({ manual: true }),
+      openExternal: (url) => { void shell.openExternal(url); },
     }))),
   });
   if (!started) { app.quit(); return; }

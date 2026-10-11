@@ -38,6 +38,16 @@ describe('SessionHeader', () => {
     expect(within(header).getByText('Plan only')).toBeInTheDocument();
     expect(within(header).queryByRole('button', { name: /Model|Mode/ })).toBeNull();
   });
+  it('a quick chat whose sandbox is named after it shows the title once, not "x / x"', () => {
+    const box = makeProject({ id: 'p1', name: 'Add farewell', kind: 'sandbox', path: '/s/add-farewell' });
+    renderWithIdx(<SessionHeader />, { state: { ...state, projects: { p1: box } } });
+    const header = screen.getByRole('banner', { name: 'Session' });
+    expect(within(header).queryByText('/')).toBeNull();
+    const repo = makeProject({ id: 'p1', name: 'Add farewell', kind: 'repo', path: '/r/add-farewell' });
+    renderWithIdx(<SessionHeader />, { state: { ...state, projects: { p1: repo } } });
+    expect(screen.getAllByRole('banner', { name: 'Session' })[1]).toHaveTextContent(/Add farewell\s*\/\s*Add farewell/);
+  });
+
   it('a dangerous mode chip is only the error colour (the grey class is merged away)', () => {
     renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: { ...s1, permissionMode: 'bypass' as const } } } });
     const chip = screen.getByTitle(/Permission mode/);

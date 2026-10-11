@@ -5,6 +5,8 @@ import type {
   BridgeBootstrap, BrowserTab, EditorId, HostInfo, IdxBridge, MenuCommand, MoveOutcome, PanelRect, Unsubscribe, UpdateStatus, WindowPatch, WindowState,
 } from '../shared/bridge';
 import { toIdxFileUrl } from '../shared/file-url';
+import { heldChannel } from '../shared/held-channel';
+import { MENU_COMMAND_QUEUE_MAX } from '@idx/protocol/config-desktop';
 import { IPC } from '../shared/ipc';
 
 const args = parseBridgeArgs(process.argv);
@@ -19,6 +21,12 @@ function subscribe<T>(channel: string, cb: (payload: T) => void): Unsubscribe {
   ipcRenderer.on(channel, listener);
   return () => { ipcRenderer.removeListener(channel, listener); };
 }
+
+// IDX-41: listen from preload time and hold menu commands until the app subscribes: a window the menu itself opened
+// (none was open) gets the command instead of losing it.
+const menuCommands = heldChannel<MenuCommand>((deliver) => {
+  ipcRenderer.on(IPC.menuCommand, (_e: IpcRendererEvent, cmd: MenuCommand) => deliver(cmd));
+}, MENU_COMMAND_QUEUE_MAX);
 
 const invoke = <T>(channel: string, ...a: unknown[]): Promise<T> => ipcRenderer.invoke(channel, ...a) as Promise<T>;
 
@@ -82,7 +90,7 @@ const bridge: IdxBridge = {
     getStatus: () => invoke<UpdateStatus>(IPC.updateGetStatus),
     onStatus: (cb) => subscribe<UpdateStatus>(IPC.updateStatus, cb),
   },
-  onMenuCommand: (cb) => subscribe<MenuCommand>(IPC.menuCommand, cb),
+  onMenuCommand: (cb) => menuCommands.subscribe(cb),
   onFocusSession: (cb) => subscribe<{ projectId: string; sessionId: string }>(IPC.focusSession, cb),
 };
 

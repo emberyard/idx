@@ -86,3 +86,19 @@ describe('Settings ▸ About (IDX-33)', () => {
     expect(store.getState().settingsSection).toBe('about');
   });
 });
+
+describe('Settings ▸ About updates (IDX-41)', () => {
+  it('opening About after an update downloaded offers "Restart to update" straight away', async () => {
+    vi.mocked(pm().update.getStatus).mockResolvedValue({ state: 'ready', version: '0.2.0' });
+    renderWithIdx(ui, about);
+    expect(await screen.findByRole('button', { name: 'Restart to update' })).toBeInTheDocument();
+    expect(screen.getByText('Version 0.2.0 is ready.')).toBeInTheDocument();
+  });
+  it('says "You\'re up to date." after a check finds nothing', async () => {
+    let push: (s: { state: 'none' }) => void = () => {};
+    vi.mocked(pm().update.onStatus).mockImplementation((cb) => { push = cb; return () => {}; });
+    renderWithIdx(ui, about);
+    act(() => { push({ state: 'none' }); });
+    expect(await screen.findByText("You're up to date.")).toBeInTheDocument();
+  });
+});

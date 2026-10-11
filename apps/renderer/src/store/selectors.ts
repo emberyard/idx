@@ -96,3 +96,18 @@ export function homeProjects(projects: Record<string, Project>, limit: number): 
     .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.lastOpenedAt - a.lastOpenedAt)
     .slice(0, limit);
 }
+
+/**
+ * Native window title: what the Window menu, ⌘` and Mission Control show, so several windows can be told
+ * apart. "<chat> — <project>" for a repo, the chat alone for a sandbox, the project alone before a chat is open, and
+ * the product name when nothing is.
+ */
+export function windowTitle(s: Pick<IdxState, 'activeProjectId' | 'activeSessionByProject' | 'projects' | 'sessions'>, productName: string): string {
+  const project = s.activeProjectId ? s.projects[s.activeProjectId] : undefined;
+  if (!project) return productName;
+  const sessionId = s.activeSessionByProject[project.id];
+  const session = sessionId ? s.sessions[sessionId] : undefined;
+  const chat = session?.title.trim();
+  if (project.kind === 'sandbox') return chat || productName;
+  return chat ? `${chat} — ${project.name}` : project.name;
+}

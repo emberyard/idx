@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  APP_ID, PRODUCT_NAME, EAGER_RESUME_COUNT, HOST_BIND_ADDRESS, HOST_PORT,
+  APP_ID, DATA_DIR_NAME, PRODUCT_NAME, EAGER_RESUME_COUNT, appIdentity, runtimeFlavor, HOST_BIND_ADDRESS, HOST_PORT,
   idxPaths, idxPathsFromRoot, hostUrl, URGENT_ATTENTION_KINDS,
 } from '../src/config.js';
 import { AttentionKind } from '../src/schemas/entities.js';
@@ -56,5 +56,23 @@ describe('claude driver config', () => {
   it('only permission / question / error wait on you; done never does', () => {
     for (const k of URGENT_ATTENTION_KINDS) expect(AttentionKind.options).toContain(k);
     expect(URGENT_ATTENTION_KINDS).not.toContain('done');
+  });
+});
+
+describe('app identity per build flavour (IDX-41)', () => {
+  it('prod is exactly the product name, app id and data folder', () => {
+    expect(appIdentity('prod')).toEqual({ flavor: 'prod', productName: PRODUCT_NAME, appId: APP_ID, dataDirName: DATA_DIR_NAME });
+  });
+  it('dev is a separate identity: "<name> Dev", <id>.dev, <data>-dev', () => {
+    const dev = appIdentity('dev');
+    expect(dev).toEqual({ flavor: 'dev', productName: `${PRODUCT_NAME} Dev`, appId: `${APP_ID}.dev`, dataDirName: `${DATA_DIR_NAME}-dev` });
+    expect(dev.appId).not.toBe(APP_ID);
+    expect(dev.dataDirName).not.toBe(DATA_DIR_NAME);
+  });
+  it('runtime flavour: unpackaged is dev; packaged follows the bundle id; unknown bundle is prod', () => {
+    expect(runtimeFlavor({ isPackaged: false, bundleId: undefined })).toBe('dev');
+    expect(runtimeFlavor({ isPackaged: true, bundleId: APP_ID })).toBe('prod');
+    expect(runtimeFlavor({ isPackaged: true, bundleId: `${APP_ID}.dev` })).toBe('dev');
+    expect(runtimeFlavor({ isPackaged: true, bundleId: undefined })).toBe('prod');
   });
 });

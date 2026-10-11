@@ -9,6 +9,37 @@ export const PRODUCT_NAME = 'IDX';
 export const APP_ID = 'dev.emberyard.idx';
 /** Data folder name under ~/Library/Application Support. Fixed codename so renaming the product never moves data. */
 export const DATA_DIR_NAME = 'IDX';
+
+/**
+ * Build flavour (IDX-41). Dev builds (`electron-vite dev`, the unsigned `package:dir` build) are a separate app
+ * identity so they can never be mistaken for, or share data / the single-instance lock / Keychain entries with, the
+ * signed app: "IDX Dev", `<APP_ID>.dev`, `<DATA_DIR_NAME>-dev`, and a DEV-badged icon. Prod stays exactly
+ * PRODUCT_NAME / APP_ID / DATA_DIR_NAME.
+ */
+export type BuildFlavor = 'prod' | 'dev';
+/** Set by the package scripts (`dev` for package:dir, `prod` for package:release). Anything but `dev` is prod. */
+export const ENV_BUILD_FLAVOR = 'IDX_BUILD_FLAVOR';
+export const DEV_IDENTITY_SUFFIX = { productName: ' Dev', appId: '.dev', dataDirName: '-dev' } as const;
+export interface AppIdentity { flavor: BuildFlavor; productName: string; appId: string; dataDirName: string }
+export function appIdentity(flavor: BuildFlavor): AppIdentity {
+  if (flavor !== 'dev') return { flavor: 'prod', productName: PRODUCT_NAME, appId: APP_ID, dataDirName: DATA_DIR_NAME };
+  return {
+    flavor: 'dev',
+    productName: `${PRODUCT_NAME}${DEV_IDENTITY_SUFFIX.productName}`,
+    appId: `${APP_ID}${DEV_IDENTITY_SUFFIX.appId}`,
+    dataDirName: `${DATA_DIR_NAME}${DEV_IDENTITY_SUFFIX.dataDirName}`,
+  };
+}
+/** Package time: the flavour the build scripts asked for. Only an exact `dev` makes a dev build. */
+export function buildFlavorFromEnv(env: Record<string, string | undefined>): BuildFlavor {
+  return env[ENV_BUILD_FLAVOR] === 'dev' ? 'dev' : 'prod';
+}
+/** Run time: unpackaged (electron-vite dev) is dev; a packaged app is whatever its bundle id says. */
+export function runtimeFlavor(o: { isPackaged: boolean; bundleId: string | undefined }): BuildFlavor {
+  if (!o.isPackaged) return 'dev';
+  return o.bundleId === appIdentity('dev').appId ? 'dev' : 'prod';
+}
+
 export const PROTOCOL_VERSION = 1;
 
 export const HOST_BIND_ADDRESS = '127.0.0.1';

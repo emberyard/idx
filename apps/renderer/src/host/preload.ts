@@ -92,6 +92,8 @@ export interface IdxPreload {
   update: {
     check(): Promise<void>;
     install(): void;
+    /** the status right now (a window opened after the download must still offer "Restart to update"). */
+    getStatus(): Promise<UpdateStatus>;
     onStatus(cb: (s: UpdateStatus) => void): () => void;
   };
 }
@@ -100,6 +102,7 @@ export function updateFromBridge(s: BridgeUpdate): UpdateStatus {
   switch (s.phase) {
     case 'idle': case 'disabled': return { state: 'idle' };
     case 'checking': return { state: 'checking' };
+    case 'current': return { state: 'none' };
     case 'available': return { state: 'available', version: s.version };
     case 'downloading': return { state: 'downloading', version: '' };
     case 'ready': case 'installing': return { state: 'ready', version: s.version };
@@ -179,6 +182,7 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
     update: {
       check: () => b.update.check(),
       install: () => void b.update.install(),
+      getStatus: async () => updateFromBridge(await b.update.getStatus()),
       onStatus: (cb) => b.update.onStatus((s) => cb(updateFromBridge(s))),
     },
   };

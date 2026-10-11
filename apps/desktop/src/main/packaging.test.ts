@@ -32,3 +32,21 @@ describe('packaging: runtime licences (IDX-33)', () => {
     expect(config.afterPack).toBe(copyRuntimeLicences);
   });
 });
+
+describe('packaging: Info.plist strings the user sees (IDX-41)', () => {
+  it('replaces Electron\'s generic permission prompts and the "Copyright © IDX" placeholder', () => {
+    const info = config.mac?.extendInfo as Record<string, string>;
+    for (const key of ['NSCameraUsageDescription', 'NSMicrophoneUsageDescription', 'NSAudioCaptureUsageDescription', 'NSBluetoothAlwaysUsageDescription', 'NSBluetoothPeripheralUsageDescription']) {
+      expect(info[key]).toMatch(/built-in browser/);
+      expect(info[key]).not.toMatch(/^This app needs access/);
+    }
+    expect(config.copyright).toMatch(/emberyard/);
+  });
+});
+
+describe('packaging: DMG (IDX-41)', () => {
+  it('mounts as the product name and keeps the drag-to-Applications link', () => {
+    expect(config.dmg?.title).toBe('${productName}');
+    expect(config.dmg?.contents).toContainEqual(expect.objectContaining({ type: 'link', path: '/Applications' }));
+  });
+});
