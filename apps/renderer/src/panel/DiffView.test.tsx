@@ -79,6 +79,7 @@ describe('DiffView', () => {
     await user.click(await screen.findByRole('button', { name: 'Revert greet.js' }));
     const dialog = screen.getByRole('dialog', { name: 'Revert this file?' });
     expect(dialog).toHaveTextContent('greet.js goes back to how it was before this turn.');
+    expect(dialog).toHaveTextContent('If the file changed since this turn, nothing is touched.');
     expect(client.calls.some((c) => c.method === 'session.revert')).toBe(false);
     await user.click(screen.getByRole('button', { name: 'Revert' }));
     expect(client.calls.find((c) => c.method === 'session.revert')?.params).toEqual({ sessionId: 's1', messageId: 'a1', path: 'greet.js' });
@@ -93,7 +94,7 @@ describe('DiffView', () => {
     });
     const { user } = renderWithIdx(<DiffView projectId="p1" />, { client, state: base(true) });
     await user.click(await screen.findByRole('button', { name: 'Revert change 2 in greet.js' }));
-    expect(screen.getByRole('dialog', { name: 'Revert this change?' })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Revert this change?' })).toHaveTextContent('If the file changed since this turn (other than changes reverted here), nothing is touched.');
     await user.click(screen.getByRole('button', { name: 'Revert' }));
     expect(client.calls.find((c) => c.method === 'session.revert')?.params).toEqual({ sessionId: 's1', messageId: 'a1', path: 'greet.js', hunk: 1 });
     expect(await screen.findByRole('button', { name: 'Change 2 in greet.js reverted' })).toBeDisabled();

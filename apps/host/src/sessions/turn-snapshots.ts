@@ -109,25 +109,45 @@ export function parseHunks(patch: string): PatchHunk[] {
   return out;
 }
 
-/** `text` with one hunk reversed, or null when the hunk's new lines are not found exactly once where expected. */
-export function reverseHunk(text: string, h: PatchHunk): string | null {
-  if (h.newLines.length === 0) return null;
-  const eol = text.endsWith('\n');
-  const lines = (eol ? text.slice(0, -1) : text).split('\n');
-  const matchesAt = (i: number) => h.newLines.every((l, k) => lines[i + k] === l);
-  let at = h.newStart - 1;
-  if (!matchesAt(at)) {
-    const hits = [];
-    for (let i = 0; i + h.newLines.length <= lines.length; i++) if (matchesAt(i)) hits.push(i);
-    if (hits.length !== 1) return null;
-    at = hits[0]!;
+/** Lines with their terminators ("a\nb" → ["a\n", "b"]), so a missing final newline compares exactly. */
+const chunks = (text: string): string[] => text.match(/[^\n]*\n|[^\n]+$/g) ?? [];
+const sideChunks = (lines: readonly string[], noEol: boolean): string[] => lines.map((l, i) => (i === lines.length - 1 && noEol ? l : `${l}\n`));
+const sameAt = (xs: readonly string[], at: number, ys: readonly string[]): boolean => ys.every((y, k) => xs[at + k] === y);
+
+/**
+ * `current` with hunk `index` of the turn reversed, or null. Never relocates: the file is walked against the turn's
+ * after-snapshot (`after`). Every line outside the turn's hunks must still be exactly the after-state; every other
+ * hunk must be either intact (after) or already reversed (before); the target hunk must be intact at its recorded
+ * place. Anything else means the file changed since that turn and nothing is written.
+ */
+export function revertHunk(current: string, after: string, hunks: readonly PatchHunk[], index: number): string | null {
+  if (!hunks[index]) return null;
+  const a = chunks(after);
+  const c = chunks(current);
+  const out: string[] = [];
+  let ai = 0;
+  let ci = 0;
+  for (let h = 0; h < hunks.length; h++) {
+    const hk = hunks[h]!;
+    const start = hk.newLines.length === 0 ? hk.newStart : hk.newStart - 1;
+    if (start < ai) return null;
+    const same = a.slice(ai, start);
+    if (!sameAt(c, ci, same)) return null;
+    out.push(...same);
+    ci += same.length;
+    ai = start;
+    const next = sideChunks(hk.newLines, hk.newNoEol);
+    const prev = sideChunks(hk.oldLines, hk.oldNoEol);
+    if (!sameAt(a, ai, next)) return null; // the patch does not describe this snapshot
+    if (sameAt(c, ci, next)) { out.push(...(h === index ? prev : next)); ci += next.length; }
+    else if (h !== index && sameAt(c, ci, prev)) { out.push(...prev); ci += prev.length; }
+    else return null;
+    ai += next.length;
   }
-  // The new side ended without a newline only if the hunk reaches the end of the file; the file must agree.
-  const touchesEnd = at + h.newLines.length === lines.length;
-  if (h.newNoEol && (!touchesEnd || eol)) return null;
-  lines.splice(at, h.newLines.length, ...h.oldLines);
-  const endsWithNewline = touchesEnd ? !h.oldNoEol : eol;
-  return lines.join('\n') + (endsWithNewline ? '\n' : '');
+  const tail = a.slice(ai);
+  if (c.length - ci !== tail.length || !sameAt(c, ci, tail)) return null;
+  out.push(...tail);
+  return out.join('');
 }
 
 export class TurnSnapshots {
@@ -222,9 +242,9 @@ export class TurnSnapshots {
 
   /**
    * Revert (audit Later). Whole file: back to its pre-turn content (deleted again if the turn created it), only
-   * while the file is still exactly what the turn left. One hunk (index into this turn's patch): its new lines are
-   * swapped back for the old ones, only where the current file still holds them (at the hunk's line, or at one
-   * unique other place if lines moved). Anything else is `changed`: the user's later edits are never overwritten.
+   * while the file is still exactly what the turn left. One hunk (index into this turn's patch): swapped back only
+   * while the rest of the file is still the turn's after-state (hunks already reverted aside) and the hunk sits
+   * intact at its recorded place; it is never relocated (see revertHunk). Anything else is `changed`: the user's later edits are never overwritten.
    */
   async revert(sessionId: string, messageId: string, cwd: string, path: string, hunk?: number): Promise<RevertOutcome> {
     const dir = join(this.sessionDir(sessionId), safeName(messageId));
@@ -252,9 +272,9 @@ export class TurnSnapshots {
     }
     if (f.before.kind !== 'file' || f.after.kind !== 'file' || current === null) return { ok: false, reason: current === null ? 'changed' : 'unsupported' };
     const { patch } = await this.unified(path, join(dir, f.before.blob), join(dir, f.after.blob));
-    const h = parseHunks(patch)[hunk];
-    if (!h) return { ok: false, reason: 'not_found' };
-    const next = reverseHunk(current.toString('utf8'), h);
+    const hunks = parseHunks(patch);
+    if (!hunks[hunk]) return { ok: false, reason: 'not_found' };
+    const next = revertHunk(current.toString('utf8'), readFileSync(join(dir, f.after.blob), 'utf8'), hunks, hunk);
     if (next === null) return { ok: false, reason: 'changed' };
     writeFileSync(f.path, next);
     return { ok: true, reverted: 'hunk' };

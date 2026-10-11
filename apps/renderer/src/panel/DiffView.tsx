@@ -163,7 +163,7 @@ export function DiffView({ projectId }: { projectId: string }) {
       <Dialog open={asking !== null} onOpenChange={(o) => { if (!o) setAsking(null); }} title={asking?.hunk === undefined ? 'Revert this file?' : 'Revert this change?'} initialFocusRef={cancelRef}>
         <div className="flex flex-col gap-1 px-4 pt-1 text-sm text-muted-foreground">
           <p>{asking?.hunk === undefined ? `${asking?.path ?? ''} goes back to how it was before this turn.` : `Change ${(asking.hunk) + 1} in ${asking.path} goes back to how it was before this turn.`}</p>
-          <p>If the file changed since, nothing is touched.</p>
+          <p>{asking?.hunk === undefined ? 'If the file changed since this turn, nothing is touched.' : 'If the file changed since this turn (other than changes reverted here), nothing is touched.'}</p>
         </div>
         <div className="flex justify-end gap-2 p-4">
           <Button ref={cancelRef} variant="outline" onClick={() => setAsking(null)}>Cancel</Button>

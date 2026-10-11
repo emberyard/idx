@@ -138,20 +138,43 @@ describe('TurnSnapshots revert (audit Later)', () => {
     expect(await snaps.revert('s1', 'turn:none', work, 'a.txt')).toEqual({ ok: false, reason: 'not_found' });
   });
 
-  it('reverts one hunk at a time, even after other hunks or unrelated lines moved', async () => {
+  it('reverts one hunk at a time, in any order; a hunk already reverted no longer applies', async () => {
     writeFileSync(join(work, 'big.txt'), lines(40));
     await turn({ 'big.txt': lines(40, { 5: 'FIVE', 30: 'THIRTY' }) });
     const diff = (await snaps.diff('s1', 'turn:r1', work))![0]!;
     expect(diff.patch.match(/^@@/gm)).toHaveLength(2);
-    // Someone added a line at the top since: hunk 2 moved down by one; it still applies (unique match).
-    writeFileSync(join(work, 'big.txt'), `new top\n${lines(40, { 5: 'FIVE', 30: 'THIRTY' })}`);
     expect(await snaps.revert('s1', 'turn:r1', work, 'big.txt', 1)).toEqual({ ok: true, reverted: 'hunk' });
-    expect(read('big.txt')).toBe(`new top\n${lines(40, { 5: 'FIVE' })}`);
+    expect(read('big.txt')).toBe(lines(40, { 5: 'FIVE' }));
     expect(await snaps.revert('s1', 'turn:r1', work, 'big.txt', 0)).toEqual({ ok: true, reverted: 'hunk' });
-    expect(read('big.txt')).toBe(`new top\n${lines(40)}`);
-    // Already reverted: the hunk's new lines are gone, so it no longer applies.
+    expect(read('big.txt')).toBe(lines(40));
     expect(await snaps.revert('s1', 'turn:r1', work, 'big.txt', 0)).toEqual({ ok: false, reason: 'changed' });
     expect(await snaps.revert('s1', 'turn:r1', work, 'big.txt', 7)).toEqual({ ok: false, reason: 'not_found' });
+  });
+
+  it('never relocates a hunk: any edit outside the reverted hunks since the turn refuses, and nothing is written', async () => {
+    writeFileSync(join(work, 'big.txt'), lines(40));
+    await turn({ 'big.txt': lines(40, { 5: 'FIVE', 30: 'THIRTY' }) });
+    const moved = `new top\n${lines(40, { 5: 'FIVE', 30: 'THIRTY' })}`;
+    writeFileSync(join(work, 'big.txt'), moved);
+    expect(await snaps.revert('s1', 'turn:r1', work, 'big.txt', 1)).toEqual({ ok: false, reason: 'changed' });
+    expect(read('big.txt')).toBe(moved);
+  });
+
+  it('verifier repro: two identical blocks, the turn changed A, the user then edited A and made B look like the turn\'s A → refuses', async () => {
+    const block = (y: string) => ['x', y, 'z'];
+    const file = (a: string, b: string) => [...block(a), ...Array.from({ length: 12 }, (_, i) => `gap ${i}`), ...block(b)].join('\n') + '\n';
+    writeFileSync(join(work, 'twin.txt'), file('y', 'y'));
+    await turn({ 'twin.txt': file('Y', 'y') });
+    // Later, by hand: A changed again, and B now holds exactly the turn's new lines for A.
+    writeFileSync(join(work, 'twin.txt'), file('30', 'Y'));
+    expect(await snaps.revert('s1', 'turn:r1', work, 'twin.txt', 0)).toEqual({ ok: false, reason: 'changed' });
+    expect(read('twin.txt')).toBe(file('30', 'Y'));
+    // The same edit to B alone (A intact) is outside the hunk: still refused.
+    writeFileSync(join(work, 'twin.txt'), file('Y', '20'));
+    expect(await snaps.revert('s1', 'turn:r1', work, 'twin.txt', 0)).toEqual({ ok: false, reason: 'changed' });
+    writeFileSync(join(work, 'twin.txt'), file('Y', 'y'));
+    expect(await snaps.revert('s1', 'turn:r1', work, 'twin.txt', 0)).toEqual({ ok: true, reverted: 'hunk' });
+    expect(read('twin.txt')).toBe(file('y', 'y'));
   });
 
   it('keeps a missing final newline right when a hunk touches the end of the file', async () => {
