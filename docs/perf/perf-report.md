@@ -175,3 +175,34 @@ Merge behaviour notes:
   `JumpToLatestPaging.test.tsx`.
 - **Copy transcript** (header menu and ⌘⇧M) fetches the not-yet-loaded pages (`fullHistory`, 1000 per call)
   without mounting them, so it still copies the whole session.
+
+## Verifier follow-up on a49f6b5 (forced layouts, long streams)
+
+| Check (packaged app, `IDX_FAKE_DRIVER`) | Verifier on a49f6b5 | After `3faf92f`…`2f757ca` |
+|---|---|---|
+| Layouts during a 200-message live burst (`Performance.getMetrics` LayoutCount, send → last message on screen) | 232 (204 forced by `Truncate`) | **67**: 34 frames, ~2 per frame, 0 from `Truncate` |
+| …including the next 1.5 s of settling | — | 93 |
+| Script time during the burst | — | 247 → 89 ms |
+| 200 deltas/s × 60 s in a 2000-msg session: JS ms per second | 102 → 687 (growing) | first 10 s median 47.5, last 10 s median 57.5, max 65: **flat** |
+| …dropped frames · rAF fps · worst frame | 2.5 % after ~20 s | **0 %** · **60** · 34 ms |
+| …end marker on screen after the last delta | — | **70 ms** |
+
+What changed:
+
+- **`Truncate`.** It measures when its text or classes change, and from one shared ResizeObserver whose
+  entries arrive once per frame after layout. It is memoised. `SessionHeader` selects only the fields it shows.
+- **Bursts.** `useFollowLatest` pins once per animation frame instead of once per commit. Message events join
+  deltas in the per-frame queue; other events still apply at once, in order.
+- **Streaming markdown.** Finished blocks (split at blank lines outside fences) are parsed once, and only the
+  tail re-renders. An open fence shows as plain code. The whole reply renders once when the turn ends.
+- **Host coalescing.** Deltas now merge per message within the 16 ms window, even when messages interleave.
+
+The layout floor is about two layouts per frame that has a commit: the frame's own layout after the
+pin-to-bottom, plus one for the sticky elements after the scroll. That makes the count a function of how many
+frames a burst spans (34 here, at the perf host's delivery rate), no longer of how many messages it has.
+
+**Truncate stress check.** The IDX-18 stress matrix (`verify-L/story`, MODE=stress, 176 shots) was run on this
+tree and on main `c6abe9a` as a control. It found 0 "ellipsis without title" defects, and both trees produced
+exactly the same 796 defects (0 only on this branch). On both trees today 792 of those are topbar
+project-tab overlaps, so the harness or this run differs from the verifier's earlier clean run, and it is
+not caused by this branch.
