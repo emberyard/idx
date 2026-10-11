@@ -1,8 +1,9 @@
-import { BrowserWindow, Menu, app, dialog, ipcMain, nativeTheme, safeStorage, screen, shell } from 'electron';
+import { BrowserWindow, Menu, app, dialog, ipcMain, nativeTheme, powerMonitor, safeStorage, screen, shell } from 'electron';
 import { createWriteStream, mkdirSync, readFileSync } from 'node:fs';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { join } from 'node:path';
-import { ENV_SECRETS_PROVIDER_STDIN, SECRETS, appIdentity, idxPathsFromRoot, runtimeFlavor } from '@idx/protocol/config';
+import { ENV_SECRETS_PROVIDER_STDIN, SECRETS, idxPathsFromRoot } from '@idx/protocol/config';
+import { runtimeIdentity } from './identity';
 import * as C from '@idx/protocol/config-desktop';
 import { windowBackground } from '@idx/tokens';
 import { IPC } from '../shared/ipc';
@@ -29,6 +30,7 @@ import { keyFileIo } from './secrets/key-file';
 import { issueProviderToken, readProviderToken } from './secrets/provider-token';
 import { SecretsProvider, auditedSafeStorage } from './secrets/secret-key';
 import { mayQuit } from './quit-guard';
+import { wireSleepWake } from './power/sleep-wake';
 import { createShutdown, startApp } from './startup';
 import { electronUpdaterLike, resetNetwork } from './updater/electron';
 import { UpdaterController, type UpdateNotice } from './updater/updater';
@@ -42,10 +44,11 @@ import { WindowManager } from './windows/window-manager';
 // IDX-41: dev builds (electron-vite dev, the package:dir "IDX Dev" app) are their own identity: name (so the Keychain
 // item is "IDX Dev Safe Storage"), data folder (so they never adopt the installed app's host or single-instance lock)
 // and Dock icon. A packaged app's flavour is read from its own bundle id, so it always matches what was packaged.
-const FLAVOR = runtimeFlavor({ isPackaged: app.isPackaged, bundleId: app.isPackaged ? readBundleId(process.execPath, (p) => readFileSync(p, 'utf8')) : undefined });
-const IDENTITY = appIdentity(FLAVOR);
+// IDX-52: name, titles, notification fallback and Dock icon all come from runtimeIdentity(); prod is exactly "IDX".
+const IDENTITY = runtimeIdentity({ isPackaged: app.isPackaged, bundleId: app.isPackaged ? readBundleId(process.execPath, (p) => readFileSync(p, 'utf8')) : undefined });
+const FLAVOR = IDENTITY.flavor;
 const PRODUCT_NAME = IDENTITY.productName;
-app.setName(PRODUCT_NAME);
+app.setName(PRODUCT_NAME); // first thing: before ready, so the menu, About and Keychain item use it
 // Data root is a fixed codename folder (renaming the product never moves data). IDX_DATA_DIR overrides it (dev/test).
 app.setPath('userData', resolveDataDir({ appData: app.getPath('appData'), flavor: FLAVOR, env: process.env }));
 
@@ -59,8 +62,9 @@ if (!app.requestSingleInstanceLock()) {
 
 async function main(): Promise<void> {
   await app.whenReady();
-  // Under electron-vite dev the bundle is Electron.app; show the DEV-badged icon in the Dock instead of Electron's.
-  if (!app.isPackaged) app.dock?.setIcon(join(app.getAppPath(), C.APP_ICON.dev.dockPng));
+  // Under electron-vite dev the bundle is a renamed copy of Electron.app (scripts/dev-app.ts); the DEV icon is set
+  // here too so a plain `electron .` run (no copy) never shows Electron's.
+  if (IDENTITY.dockIcon !== undefined) app.dock?.setIcon(join(app.getAppPath(), IDENTITY.dockIcon));
   const userData = app.getPath('userData');
   mkdirSync(join(userData, 'logs'), { recursive: true });
   const clipboardImageDir = join(userData, C.CLIPBOARD_IMAGE_DIR);
@@ -97,8 +101,21 @@ async function main(): Promise<void> {
     {
       baseMs: C.HOST_RESTART_BASE_MS, maxMs: C.HOST_RESTART_MAX_MS, stableResetMs: C.HOST_STABLE_RESET_MS,
       pingIntervalMs: C.HOST_PING_INTERVAL_MS, pingMaxMisses: C.HOST_PING_MAX_MISSES, stopGraceMs: C.HOST_STOP_GRACE_MS,
+      resumeGraceMs: C.HOST_RESUME_GRACE_MS, clockJumpMs: C.HOST_CLOCK_JUMP_MS, suspendMaxAwakeMs: C.HOST_SUSPEND_MAX_AWAKE_MS,
     },
   );
+
+  // IDX-49: a Mac sleep pauses the host watchdog (and re-checks the socket on wake); it never restarts the host.
+  wireSleepWake({ power: powerMonitor, supervisor, host, socketCheckMs: C.HOST_RESUME_SOCKET_CHECK_MS, log: createLogger('power') });
+  // Live test hook (dev builds only, opt-in by env): lets a scratch instance fire the real powerMonitor events.
+  if (FLAVOR === 'dev' && process.env[C.ENV_TEST_POWER_HOOK] === '1') {
+    (globalThis as { __idxPower?: unknown }).__idxPower = {
+      suspend: () => powerMonitor.emit('suspend'),
+      resume: () => powerMonitor.emit('resume'),
+      paused: () => supervisor.watchdogPaused,
+      hostPid: () => supervisor.currentPid,
+    };
+  }
 
   // IDX-34: the host cannot reach the Keychain; main unwraps the secrets key with safeStorage and hands it over, but
   // only when the host asks (keyRequested), so a data folder without saved keys never touches the Keychain.
@@ -121,6 +138,7 @@ async function main(): Promise<void> {
     preloadPath: join(import.meta.dirname, '../preload/index.cjs'),
     renderer,
     background: () => (nativeTheme.shouldUseDarkColors ? windowBackground.dark : windowBackground.light),
+    title: IDENTITY.windowTitle,
   });
   const windows = new WindowManager({ factory, host, persister, newId: randomUUID, log: createLogger('windows') });
 
@@ -188,7 +206,18 @@ async function main(): Promise<void> {
     appFocused: () => windows.anyFocused(),
     projectName: (id) => projectNames.get(id),
     focusSession,
+    appName: IDENTITY.notificationTitle,
     log: createLogger('attention'),
+  });
+
+  // IDX-41/48: one running-chats guard for ⌘Q and for "Restart to Update" (both stop the host mid-turn).
+  const confirmStopChats = (confirmButton: string, detail?: string): Promise<boolean> => mayQuit({
+    working: () => host.workingSessionTitles(),
+    ...(detail === undefined ? {} : { detail }),
+    ask: async (message, text) => {
+      const { response } = await dialog.showMessageBox({ type: 'warning', message, detail: text, buttons: [confirmButton, C.QUIT_GUARD.cancelButton], defaultId: 1, cancelId: 1 });
+      return response === 0;
+    },
   });
 
   const hintFile = join(userData, C.WINDOW_HINT_FILE);
@@ -220,6 +249,7 @@ async function main(): Promise<void> {
     isDev: FLAVOR === 'dev',
     emit: (s) => windows.broadcast(IPC.updateStatus, s),
     resetNetwork,
+    confirmRestart: () => confirmStopChats(C.UPDATE_RESTART_GUARD.confirmButton, C.UPDATE_RESTART_GUARD.detail),
     prepareForQuit: () => shutdown.run(),
     log: createLogger('updater'),
     checkDelayMs: C.UPDATE_CHECK_DELAY_MS,
@@ -251,14 +281,7 @@ async function main(): Promise<void> {
     if (quitAsking) return;
     if (!quitConfirmed) {
       quitAsking = true;
-      void mayQuit({
-        working: () => host.workingSessionTitles(),
-        ask: async (message, detail) => {
-          const Q = C.QUIT_GUARD;
-          const { response } = await dialog.showMessageBox({ type: 'warning', message, detail, buttons: [Q.quitButton, Q.cancelButton], defaultId: 1, cancelId: 1 });
-          return response === 0;
-        },
-      }).then((ok) => {
+      void confirmStopChats(C.QUIT_GUARD.quitButton).then((ok) => {
         quitAsking = false;
         if (ok) { quitConfirmed = true; app.quit(); }
       });
@@ -312,7 +335,7 @@ async function main(): Promise<void> {
       // Endpoint only once windows are restored: an early window must not hydrate before its record exists.
       bootstrap: () => {
         const ep = supervisor.currentEndpoint;
-        return { host: windowsReady && ep ? toHostInfo(ep) : null, appVersion: app.getVersion() };
+        return { host: windowsReady && ep ? toHostInfo(ep) : null, appVersion: app.getVersion(), productName: PRODUCT_NAME };
       },
       isTrusted: (url) => isTrustedRendererUrl(url, renderer),
       resolveWindowId: (sender) => { const w = BrowserWindow.fromWebContents(sender); return w ? windows.findByNativeId(w.id) : undefined; },

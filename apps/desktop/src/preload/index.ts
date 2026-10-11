@@ -36,6 +36,7 @@ const bridge: IdxBridge = {
   hostPort: boot.host?.port ?? 0,
   hostToken: boot.host?.token ?? '',
   appVersion: boot.appVersion,
+  productName: boot.productName,
   windowId: args.windowId,
   platform: process.platform,
   onHost: (cb) => subscribe<HostInfo>(IPC.hostChanged, cb),

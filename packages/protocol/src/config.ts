@@ -40,6 +40,33 @@ export function runtimeFlavor(o: { isPackaged: boolean; bundleId: string | undef
   return o.bundleId === appIdentity('dev').appId ? 'dev' : 'prod';
 }
 
+/**
+ * IDX-41: app icon per build flavour, relative to apps/desktop. Prod is the IDX-16 Icon Composer bundle; dev is the
+ * same glyph with an amber DEV badge (`devDockPng` is set as the Dock icon at run time under electron-vite dev, where
+ * the bundle is Electron.app's).
+ */
+export const APP_ICON = {
+  prod: { bundle: 'build/icon.icon', icns: 'build/icon.icns' },
+  dev: { bundle: 'build/icon-dev.icon', icns: 'build/icon-dev.icns', dockPng: 'build/icon-dev.png' },
+} as const;
+
+/**
+ * IDX-52: `electron-vite dev` runs a private copy of Electron.app renamed to "IDX Dev" (name, DEV icon, own bundle
+ * id), so ⌘Tab, the menu bar, the Dock and Activity Monitor never say "Electron". Made by scripts/dev-app.ts
+ * (predev; idempotent; writes only under apps/desktop/node_modules). The executable stays `Electron`, which keeps
+ * `app.isPackaged` false (Electron derives it from the executable name) and the helper apps findable.
+ */
+export const DEV_ELECTRON_APP = {
+  /** Relative to apps/desktop. Inside node_modules: never committed, removed with a clean install. */
+  dir: 'node_modules/.idx-dev',
+  /** Copied into the bundle's Resources and named by CFBundleIconFile. */
+  iconFile: 'idx-dev.icns',
+  /** Appended to the dev identity's app id: unlike any packaged build (prod or `package:dir` IDX Dev). */
+  bundleIdSuffix: '.electron-vite',
+  /** Records what the copy was made from; a match skips the work. */
+  stampFile: 'idx-dev-stamp.json',
+} as const;
+
 export const PROTOCOL_VERSION = 1;
 
 export const HOST_BIND_ADDRESS = '127.0.0.1';
@@ -361,6 +388,17 @@ export const DIFFS = {
 } as const;
 
 /** Renderer behaviour constants (subsystem D). Visual values live in @idx/tokens. */
+/**
+ * IDX-48: a downloaded update shows a calm pill in every window's top bar (not only Settings ▸ About). Dismissing it
+ * hides it for that version only; a newer download shows it again.
+ */
+export const UPDATE_PILL = {
+  label: (version: string) => `Restart to update to ${version}`,
+  restart: 'Restart',
+  restarting: 'Restarting…',
+  dismiss: 'Not now',
+} as const;
+
 export const RENDERER = {
   settleAfterMs: 24 * 60 * 60 * 1000,
   toastDurationMs: 5000,
@@ -376,8 +414,12 @@ export const RENDERER = {
   terminalInitial: { cols: 80, rows: 24 },
   terminalOnlyCommands: ['login', 'logout', 'plugin', 'hooks', 'memory', 'voice', 'vim', 'theme', 'config', 'doctor'],
   fileUrlScheme: 'idx-file',
-  storage: { theme: 'idx.theme', prefs: 'idx.prefs' },
-  reconnect: { baseMs: 500, maxMs: 5000 },
+  storage: { theme: 'idx.theme', prefs: 'idx.prefs', updateDismissed: 'idx.update.dismissed' },
+  /**
+   * `quietMs` (IDX-49): a dropped host socket (e.g. after the Mac wakes) reconnects silently; "Reconnecting to the
+   * host…" shows only when it is still down after this long.
+   */
+  reconnect: { baseMs: 500, maxMs: 5000, quietMs: 4000 },
   /** "Move to <window>" names a window after this many of its projects, then "+N". */
   windowLabelNames: 2,
   /** "Copy resume command" on a Claude session: this, a space, then its provider session id. */

@@ -5,7 +5,7 @@ import { setPreloadForTests, type IdxPreload } from '../host/preload';
 
 export function createPreloadMock(): IdxPreload {
   return {
-    windowId: 'w1', hostReady: true, hostPort: 4100, hostToken: null, appVersion: '0.1.0-test',
+    windowId: 'w1', hostReady: true, hostPort: 4100, hostToken: null, appVersion: '0.1.0-test', productName: 'IDX',
     moveProject: vi.fn(async () => {}),
     newWindow: vi.fn(async () => {}),
     openExternal: vi.fn(async () => {}),
@@ -34,7 +34,7 @@ export function createPreloadMock(): IdxPreload {
       onState: vi.fn(() => () => {}),
       capture: vi.fn(async (): Promise<string | null> => null),
     },
-    update: { check: vi.fn(async () => {}), install: vi.fn(), getStatus: vi.fn(async () => ({ state: 'idle' as const })), onStatus: vi.fn(() => () => {}) },
+    update: { check: vi.fn(async () => {}), install: vi.fn(async () => {}), getStatus: vi.fn(async () => ({ state: 'idle' as const })), onStatus: vi.fn(() => () => {}) },
   };
 }
 

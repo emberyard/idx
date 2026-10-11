@@ -217,6 +217,31 @@ export class HostConnection implements HostApi {
     this.reconnectTimer = setTimeout(() => { this.reconnectTimer = null; this.connect(endpoint); }, this.reconnectDelayMs);
   }
 
+  /**
+   * IDX-49: after the Mac wakes, check this socket with one ping. A socket that no longer answers is replaced with a
+   * fresh one to the same host (quietly: no host restart, running chats untouched). Resolves true when the old socket
+   * was fine. A dropped socket already reconnects on its own (onClientClosed); this catches one that stayed open but dead.
+   */
+  async revalidate(timeoutMs: number): Promise<boolean> {
+    const client = this.client;
+    const endpoint = this.endpoint;
+    if (!client || !endpoint) return true; // closed on purpose, or already reconnecting
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([
+        client.call('host.ping', {}),
+        new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('ping timeout')), timeoutMs); }),
+      ]);
+      return true;
+    } catch {
+      if (this.client !== client) return false; // replaced meanwhile
+      this.connect(endpoint);
+      return false;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   private async call(method: MethodName, params: unknown): Promise<unknown> {
     if (!this.client) throw new Error(`host not connected (${method})`);
     return this.client.call(method, params);

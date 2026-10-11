@@ -38,7 +38,7 @@ function setup() {
     openRuntimeLicences: vi.fn(async () => true),
     resetSavedKeys: vi.fn(async () => ({ ok: true as const })),
     captureTab: vi.fn(async () => '/data/screenshots/page.png'),
-    bootstrap: vi.fn(() => ({ host: { url: 'ws://127.0.0.1:4100/?token=t', port: 4100, token: 't' }, appVersion: '0.1.0' })),
+    bootstrap: vi.fn(() => ({ host: { url: 'ws://127.0.0.1:4100/?token=t', port: 4100, token: 't' }, appVersion: '0.1.0', productName: 'IDX' })),
     isTrusted: (url) => url.startsWith('http://localhost:5173'),
     resolveWindowId: () => 'w1',
     log: vi.fn(),
@@ -87,7 +87,7 @@ describe('registerIpc', () => {
     const { call, ev } = setup();
     const ok = ev();
     call(IPC.bootstrap, ok);
-    expect(ok.returnValue).toEqual({ host: { url: 'ws://127.0.0.1:4100/?token=t', port: 4100, token: 't' }, appVersion: '0.1.0' });
+    expect(ok.returnValue).toEqual({ host: { url: 'ws://127.0.0.1:4100/?token=t', port: 4100, token: 't' }, appVersion: '0.1.0', productName: 'IDX' });
     const bad = ev('https://evil.dev/');
     call(IPC.bootstrap, bad);
     expect(bad.returnValue).toBeNull();

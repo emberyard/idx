@@ -9,11 +9,13 @@ export function createElectronWindowFactory(o: {
   preloadPath: string;
   renderer: RendererEntry;
   background: () => string;
+  /** IDX-52: native title before the page sets its own. */
+  title?: string;
 }): WindowFactory & { browserWindow(windowId: string): BrowserWindow | undefined } {
   const wins = new Map<string, BrowserWindow>();
   return {
     create(windowId, bounds) {
-      const win = new BrowserWindow(buildWindowOptions({ bounds, preloadPath: o.preloadPath, windowId, backgroundColor: o.background() }));
+      const win = new BrowserWindow(buildWindowOptions({ bounds, preloadPath: o.preloadPath, windowId, backgroundColor: o.background(), ...(o.title === undefined ? {} : { title: o.title }) }));
       wins.set(windowId, win);
       win.on('closed', () => { wins.delete(windowId); });
       const wc = win.webContents;
