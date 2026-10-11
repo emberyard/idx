@@ -29,8 +29,9 @@ const config: Configuration = {
   publish: { provider: 'github', owner: 'emberyard', repo: 'idx-releases', releaseType: 'release' },
   mac: {
     category: 'public.app-category.developer-tools',
-    // AI-generated icon (IDX-16); placeholder = candidate A until Rahul picks from the contact sheet.
-    icon: 'build/icon.icns',
+    // IDX-16 icon (candidate C) as an Icon Composer bundle: macOS 26+ gets a native Assets.car (no grey
+    // legacy frame), older macOS gets the icon.icns electron-builder generates from the same bundle.
+    icon: 'build/icon.icon',
     entitlements: 'build/entitlements.mac.plist',
     entitlementsInherit: 'build/entitlements.mac.plist',
     notarize: true,
