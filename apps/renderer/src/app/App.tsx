@@ -28,6 +28,7 @@ import { Button, EmptyState, Skeleton, ToastViewport } from '../ui';
 import { ChatView } from './ChatView';
 import { ErrorBoundary } from './ErrorBoundary';
 import { useGlobalShortcuts } from './useGlobalShortcuts';
+import { runShortcut, shortcutForKey, shortcutForMenuCommand, type ShortcutId } from '../keys/shortcuts';
 
 function useHydration() {
   const client = useClient();
@@ -71,11 +72,19 @@ function useDesktopSignals() {
   }, [actions, client, store]);
 }
 
-function Root() {
+/** A key or menu command pressed while the window was still "Starting…". */
+type Queued = { id: ShortcutId; index?: number };
+
+function Root({ queued }: { queued?: Queued[] | undefined }) {
   const retry = useHydration();
   useGlobalShortcuts();
   useDesktopSignals();
   const boot = useIdx((s) => s.boot);
+  // Replay what was pressed during "Starting…" (e.g. ⌘⇧H), in order, once the window has hydrated.
+  useEffect(() => {
+    if (boot.status !== 'ready' || !queued || queued.length === 0) return;
+    for (const q of queued.splice(0)) runShortcut(q.id, q.index);
+  }, [boot.status, queued]);
   const connection = useIdx((s) => s.connection);
   const view = useIdx((s) => s.view);
   const projectId = useIdx((s) => s.activeProjectId);
@@ -136,7 +145,19 @@ const defaultConnect: Connect = (ep) => createHostClient(ep);
  * The first window opens while the host boots. Until the endpoint arrives it shows a token-styled
  * "Starting…" frame (same shape as the boot skeleton, draggable top bar); then it connects and hydrates.
  */
-function Starting() {
+function Starting({ queue }: { queue: Queued[] }) {
+  // Nothing is mounted to handle keys or menu commands yet: queue app shortcuts instead of dropping them.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const hit = shortcutForKey(e);
+      if (!hit) return;
+      e.preventDefault();
+      queue.push(hit);
+    };
+    window.addEventListener('keydown', onKey, true);
+    const offMenu = preload().onMenuCommand((c) => { const hit = shortcutForMenuCommand(c); if (hit) queue.push(hit); });
+    return () => { window.removeEventListener('keydown', onKey, true); offMenu(); };
+  }, [queue]);
   return (
     <div role="status" aria-label={`Starting ${PRODUCT_NAME}`} className="flex h-full flex-col bg-background">
       <div className="app-drag h-topbar border-b border-border" />
@@ -150,7 +171,7 @@ function Starting() {
   );
 }
 
-function Connected({ endpoint, connect, store: injectedStore }: { endpoint: Endpoint; connect: Connect; store?: IdxStore | undefined }) {
+function Connected({ endpoint, connect, store: injectedStore, queued }: { endpoint: Endpoint; connect: Connect; store?: IdxStore | undefined; queued: Queued[] }) {
   const [client] = useState<HostClient>(() => {
     const c = connect(endpoint);
     let last = endpoint;
@@ -162,10 +183,10 @@ function Connected({ endpoint, connect, store: injectedStore }: { endpoint: Endp
     });
     return c;
   });
-  return <Wired client={client} store={injectedStore} />;
+  return <Wired client={client} store={injectedStore} queued={queued} />;
 }
 
-function Wired({ client, store: injectedStore }: { client: HostClient; store?: IdxStore | undefined }) {
+function Wired({ client, store: injectedStore, queued }: { client: HostClient; store?: IdxStore | undefined; queued?: Queued[] | undefined }) {
   const [terminals] = useState(() => createLazyRegistry(untypedClient(client)));
   const [store] = useState(() => injectedStore ?? createIdxStore(preload().windowId, {
     draft: { model: null, mode: modeForProject(null), profileId: usePrefs.getState().defaultProfileId },
@@ -174,7 +195,7 @@ function Wired({ client, store: injectedStore }: { client: HostClient; store?: I
     <IdxProvider store={store} client={client}>
       <TerminalRegistryProvider registry={terminals}>
         <div data-testid="app-root" className="h-full">
-          <Root />
+          <Root queued={queued} />
         </div>
       </TerminalRegistryProvider>
     </IdxProvider>
@@ -182,6 +203,7 @@ function Wired({ client, store: injectedStore }: { client: HostClient; store?: I
 }
 
 export function App({ client, store, connect = defaultConnect }: { client?: HostClient; store?: IdxStore; connect?: Connect } = {}) {
+  const [queued] = useState<Queued[]>(() => []);
   const [endpoint, setEndpoint] = useState<Endpoint | null>(() =>
     client || preload().hostReady === false ? null : { port: preload().hostPort, token: preload().hostToken });
   useEffect(() => {
@@ -189,6 +211,6 @@ export function App({ client, store, connect = defaultConnect }: { client?: Host
     return preload().onHost((h) => setEndpoint({ port: h.port, token: h.token }));
   }, [client, endpoint]);
   if (client) return <Wired client={client} store={store} />;
-  if (!endpoint) return <Starting />;
-  return <Connected endpoint={endpoint} connect={connect} store={store} />;
+  if (!endpoint) return <Starting queue={queued} />;
+  return <Connected endpoint={endpoint} connect={connect} store={store} queued={queued} />;
 }

@@ -149,6 +149,7 @@ async function main(): Promise<void> {
     setBadge: setDockBadge,
     setDock: (entries) => setDockMenu(entries, { focus: focusSession, newWindow: () => { windows.openNew([]); }, heading: DOCK_MENU.heading, newWindowLabel: DOCK_MENU.newWindow }),
     notify: showNotification,
+    sessionTitles: () => host.sessionTitles(),
     pendingPermission: (sessionId) => host.pendingPermission(sessionId),
     allowOnce: (sessionId, permissionId) => host.allowOnce(sessionId, permissionId),
     appFocused: () => windows.anyFocused(),

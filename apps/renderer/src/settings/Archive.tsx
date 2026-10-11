@@ -31,7 +31,7 @@ const rowClass = 'flex min-h-row-slim items-center gap-3 border-b border-border 
 export function ArchiveSettings() {
   const client = useClient();
   const store = useIdxStore();
-  const now = useNow(RENDERER.clockTickMs * 30);
+  const now = useNow(RENDERER.ageTickMs);
   const data = useAsync(() => loadArchived(client), []);
   const [restored, setRestored] = useState<ReadonlySet<string>>(new Set());
   const projects = (data.data?.projects ?? []).filter((p) => !restored.has(p.id));

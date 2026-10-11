@@ -14,6 +14,8 @@ export interface NotifierDeps {
   appFocused(): boolean;
   projectName(projectId: string): string | undefined;
   focusSession(projectId: string, sessionId: string): void;
+  /** Titles of live sessions by id (for Dock rows); empty on failure. */
+  sessionTitles(): Promise<Record<string, string>>;
   /** The session's oldest unresolved permission, or null. */
   pendingPermission(sessionId: string): Promise<PendingPermission | null>;
   /** Answers exactly that permission with "allow"; false when the host refused (already answered, gone). */
@@ -45,7 +47,9 @@ export class AttentionNotifier {
       return;
     }
     this.d.setBadge(badgeText(badgeCount(items)));
-    this.d.setDock(dockEntries(items, (id) => this.d.projectName(id)));
+    const waiting = dockEntries(items, (id) => this.d.projectName(id));
+    const titles = waiting.length > 0 ? await this.d.sessionTitles().catch(() => ({} as Record<string, string>)) : {};
+    this.d.setDock(dockEntries(items, (id) => this.d.projectName(id), (id) => titles[id]));
     const fresh = this.last === null ? [] : newAttention(this.last, items); // never spam pre-existing items at launch
     this.last = items;
     if (this.d.appFocused()) return;

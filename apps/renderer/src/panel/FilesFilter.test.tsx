@@ -21,8 +21,9 @@ const deep = [
   { name: 'sock', path: 'src/sock', kind: 'other' as const },
 ];
 const state = { projects: { p1: makeProject({ id: 'p1', path: '/work/idx' }) } };
-const host = () => createFakeHost({
-  'files.tree': (p) => ((p as { depth?: number }).depth ? deep : top),
+const host = (truncated = false) => createFakeHost({
+  'files.tree': () => top,
+  'files.scan': () => ({ entries: deep, truncated }),
   'files.read': () => ({ kind: 'text', text: 'x' }),
 });
 
@@ -35,7 +36,8 @@ describe('Files panel: filter box (audit Next)', () => {
     await user.type(box, 'greet');
     const results = await screen.findByRole('list', { name: 'Matching files' });
     expect(within(results).getAllByRole('button').map((b) => b.textContent)).toEqual(['src/greet.js', 'src/util/greeting.test.ts']);
-    expect(client.calls.filter((c) => c.method === 'files.tree').at(-1)?.params).toEqual({ root: '/work/idx', depth: FILES_PANEL.filterDepth });
+    expect(client.calls.filter((c) => c.method === 'files.scan').at(-1)?.params).toEqual({ root: '/work/idx', depth: FILES_PANEL.filterDepth });
+    expect(screen.queryByRole('note')).toBeNull();
     expect(screen.queryByRole('tree')).toBeNull();
     await user.click(within(results).getByRole('button', { name: 'src/greet.js' }));
     expect(await screen.findByRole('region', { name: 'Preview' })).toHaveTextContent('src/greet.js');
@@ -44,6 +46,19 @@ describe('Files panel: filter box (audit Next)', () => {
     expect(screen.getByRole('tree')).toBeInTheDocument();
   });
 
+  it('a capped listing says so above the results instead of a silent "No files match"', async () => {
+    const { user } = renderWithIdx(<FilesView projectId="p1" />, { client: host(true), state });
+    await user.type(await screen.findByRole('searchbox', { name: 'Filter files' }), 'zzz');
+    expect(await screen.findByRole('note')).toHaveTextContent(FILES_PANEL.filterCappedNotice);
+    expect(screen.getByText('No files match “zzz”')).toBeInTheDocument();
+  });
+  it('folders at the depth limit also count as capped', async () => {
+    const deepDir = { name: 'x', path: Array.from({ length: FILES_PANEL.filterDepth }, (_, i) => `d${i}`).join('/'), kind: 'dir' as const };
+    const client = createFakeHost({ 'files.tree': () => top, 'files.scan': () => ({ entries: [...deep, deepDir], truncated: false }) });
+    const { user } = renderWithIdx(<FilesView projectId="p1" />, { client, state });
+    await user.type(await screen.findByRole('searchbox', { name: 'Filter files' }), 'greet');
+    expect(await screen.findByRole('note')).toBeInTheDocument();
+  });
   it('no match says so', async () => {
     const { user } = renderWithIdx(<FilesView projectId="p1" />, { client: host(), state });
     await user.type(await screen.findByRole('searchbox', { name: 'Filter files' }), 'zzz');

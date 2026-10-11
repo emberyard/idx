@@ -53,3 +53,22 @@ describe('usage on the Worked row and the session total (audit Next)', () => {
     expect(screen.queryByTestId('session-usage')).toBeNull();
   });
 });
+
+describe('usage on text-only turns (no Worked row)', () => {
+  it('the answer carries the turn usage and its action row shows it; turns with a work row do not repeat it', async () => {
+    const { AnswerActions } = await import('./AnswerActions');
+    const textOnly: Message[] = [
+      makeMessage({ id: 'u9', sessionId: 's1', role: 'user', parts: [textPart('hi')], ts: 1 }),
+      makeMessage({ id: 'a9', sessionId: 's1', role: 'assistant', parts: [textPart('hello')], ts: 2 }),
+      makeMessage({ id: 'turn:9', sessionId: 's1', role: 'system', parts: [usage({ durationMs: 3000, costUsd: 0.01 })], ts: 3 }),
+    ];
+    const items = buildTimeline(textOnly, false);
+    expect(items.some((i) => i.kind === 'work')).toBe(false);
+    const answer = items.find((i) => i.kind === 'text' && i.answer)?.kind === 'text' ? (items.find((i) => i.kind === 'text' && i.answer) as Extract<typeof items[number], { kind: 'text' }>).answer : undefined;
+    expect(answer?.usage).toMatchObject({ costUsd: 0.01 });
+    renderWithIdx(<AnswerActions sessionId="s1" answer={answer!} latest />, { state: { sessions: { s1: makeSession({ id: 's1' }) } } });
+    expect(screen.getByTestId('answer-usage')).toHaveTextContent('7k in · 300 out · 3s · ≈ $0.01');
+    const withWork = buildTimeline(turn(1, usage()), false).find((i) => i.kind === 'text' && i.answer);
+    expect(withWork?.kind === 'text' ? withWork.answer?.usage : 'x').toBeUndefined();
+  });
+});

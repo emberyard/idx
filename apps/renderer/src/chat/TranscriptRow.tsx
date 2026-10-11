@@ -61,7 +61,7 @@ export function sameRow(a: TimelineItem, b: TimelineItem): boolean {
   if (a === b) return true;
   if (a.kind === 'text' && b.kind === 'text') {
     return a.id === b.id && a.text === b.text && a.streaming === b.streaming
-      && a.answer?.markdown === b.answer?.markdown && a.answer?.promptId === b.answer?.promptId;
+      && a.answer?.markdown === b.answer?.markdown && a.answer?.promptId === b.answer?.promptId && a.answer?.usage === b.answer?.usage;
   }
   if (a.kind === 'user' && b.kind === 'user') return a.id === b.id && a.text === b.text && a.images.join('\n') === b.images.join('\n');
   return false;

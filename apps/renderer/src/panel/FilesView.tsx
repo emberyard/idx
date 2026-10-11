@@ -40,18 +40,22 @@ export function FilesView({ projectId }: { projectId: string }) {
   const [query, setQuery] = useState('');
   const filtering = query.trim().length > 0;
   const all = useAsync(
-    () => (root && filtering ? client.call('files.tree', { root, depth: FILES_PANEL.filterDepth }) : Promise.resolve(null)),
+    () => (root && filtering ? client.call('files.scan', { root, depth: FILES_PANEL.filterDepth }) : Promise.resolve(null)),
     [root, version, filtering],
   );
   const matches = useMemo(() => {
     if (!filtering || !all.data) return [];
-    return all.data
+    return all.data.entries
       .filter((n) => n.kind === 'file')
       .flatMap((n) => { const s = fuzzyScore(query.trim(), n.path); return s === null ? [] : [{ path: n.path, s }]; })
       .sort((a, b) => b.s - a.s || a.path.length - b.path.length)
       .slice(0, FILES_PANEL.filterMaxResults)
       .map((m) => m.path);
   }, [all.data, filtering, query]);
+
+  // The listing stopped short: the host's entry cap, or folders at the depth limit (their contents were not listed).
+  const capped = all.data !== null && all.data !== undefined && (all.data.truncated
+    || all.data.entries.some((n) => n.kind === 'dir' && n.path.split('/').length >= FILES_PANEL.filterDepth));
 
   // Row menu (tree rows and filter results): Reveal, Copy path, Mention in chat, Open in <editor>.
   const actions = useActions();
@@ -77,6 +81,7 @@ export function FilesView({ projectId }: { projectId: string }) {
             onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape' && query) { e.preventDefault(); e.stopPropagation(); setQuery(''); } }} />
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto">
+        {filtering && capped ? <p role="note" className="px-3 py-1 text-2xs text-warning-foreground">{FILES_PANEL.filterCappedNotice}</p> : null}
         {filtering ? (
           <AsyncBoundary status={all.status} error={all.error} isEmpty={matches.length === 0} onRetry={all.retry} errorTitle="Files didn't load"
             skeleton={<div className="p-2"><SkeletonList rows={4} rowClassName="h-control-xs" label="Searching files" /></div>}

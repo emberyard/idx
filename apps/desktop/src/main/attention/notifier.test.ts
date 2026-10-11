@@ -10,6 +10,7 @@ function setup(lists: AttentionItem[][], focused = false) {
     list: vi.fn(async () => lists.shift() ?? []),
     setBadge: vi.fn(),
     setDock: vi.fn(),
+    sessionTitles: vi.fn(async () => ({})),
     pendingPermission: vi.fn(async () => null),
     allowOnce: vi.fn(async () => true),
     notify: vi.fn((_copy, onClick) => { clicks.push(onClick); }),

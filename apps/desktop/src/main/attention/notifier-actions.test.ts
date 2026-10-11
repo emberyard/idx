@@ -10,6 +10,7 @@ function setup(lists: AttentionItem[][], pending: { id: string; tool: string; in
     list: vi.fn(async () => lists.shift() ?? []),
     setBadge: vi.fn(),
     setDock: vi.fn(),
+    sessionTitles: vi.fn(async () => ({ s1: 'Fix login' })),
     notify: vi.fn((copy, _onClick, actions) => { shown.push({ copy, actions }); }),
     appFocused: () => false,
     projectName: () => 'idx',
@@ -52,6 +53,6 @@ describe('notification actions (IDX-30)', () => {
   it('every refresh updates the Dock menu with what waits on you (even while focused)', async () => {
     const { n, deps } = setup([[a('s1')]]);
     await n.refresh();
-    expect(deps.setDock).toHaveBeenCalledWith([{ sessionId: 's1', projectId: 'p1', label: 'idx — needs your permission' }]);
+    expect(deps.setDock).toHaveBeenCalledWith([{ sessionId: 's1', projectId: 'p1', label: 'idx — Fix login' }]);
   });
 });

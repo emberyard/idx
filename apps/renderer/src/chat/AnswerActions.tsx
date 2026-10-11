@@ -5,6 +5,7 @@ import { useIdx } from '../store/context';
 import { useSessionActions } from '../store/sessionActions';
 import { IconButton, Tooltip } from '../ui';
 import type { Answer } from './timeline';
+import { usageLine } from './usage';
 
 /**
  * The row under a finished answer: Copy (markdown), Retry (sends the prompt again as a new turn) and
@@ -43,6 +44,10 @@ export function AnswerActions({ sessionId, answer, latest }: { sessionId: string
           <GitFork />
         </IconButton>
       </Tooltip>
+      {/* Text-only turns have no "Worked for…" row, so their usage sits here, quiet, with the other answer actions. */}
+      {answer.usage ? (
+        <span data-testid="answer-usage" className="ml-1 text-xs tabular-nums text-muted-foreground">{usageLine(answer.usage)}</span>
+      ) : null}
     </div>
   );
 }

@@ -36,3 +36,23 @@ describe('window opens while the host boots (IDX-30)', () => {
     expect(connect).toHaveBeenCalledWith({ port: 4100, token: 't' });
   });
 });
+
+describe('keys pressed while Starting… are queued, not dropped', () => {
+  it('⌘⇧H during Starting goes Home once the window has hydrated', async () => {
+    const { createIdxStore } = await import('../store/store');
+    const { HOME_TITLE } = await import('../home/HomeHero');
+    mockMatchMedia(() => true);
+    let wake: ((h: { port: number; token: string }) => void) | undefined;
+    Object.assign(pm(), { hostReady: false, hostPort: 0, hostToken: '' });
+    vi.mocked(pm().onHost).mockImplementation((cb) => { wake = cb; return () => { wake = undefined; }; });
+    const host = createFakeHost({ 'project.list': () => [makeProject({ id: 'p1', name: 'idx' })],
+      'window.list': () => [{ id: 'w1', bounds: { x: 0, y: 0, width: 1, height: 1 }, projectIds: ['p1'], activeProjectId: 'p1', layout: {} } as never] });
+    const store = createIdxStore('w1');
+    render(<App connect={() => host} store={store} />);
+    act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'h', metaKey: true, shiftKey: true, bubbles: true })); });
+    act(() => wake?.({ port: 4100, token: 'tok' }));
+    expect(await screen.findByRole('heading', { name: HOME_TITLE })).toBeInTheDocument();
+    expect(store.getState().activeProjectId).toBeNull();
+    expect(screen.getAllByRole('tab', { name: /idx/ })).toHaveLength(1);
+  });
+});

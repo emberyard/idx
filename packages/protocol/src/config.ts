@@ -202,6 +202,8 @@ export const RENDERER = {
   toastDurationMs: 5000,
   tooltipDelayMs: 500,
   clockTickMs: 1000,
+  /** Refresh of relative ages ("3h", "6d") in lists such as Settings ▸ Archive. */
+  ageTickMs: 30_000,
   /** The transcript follows new output while scrolled within this distance (px) of the bottom; further up shows "Jump to latest". */
   followLatestPx: 48,
   historyLimit: 200,
@@ -285,6 +287,14 @@ export const FILES_PANEL = {
   filterDepth: 8,
   /** Matches shown; the rest are a narrower query away. */
   filterMaxResults: 200,
+  /** Shown above the matches when the listing stopped at the host's entry cap (FILES.treeMaxEntries) or at filterDepth. */
+  filterCappedNotice: 'Searched part of this project only (too many files or folders too deep). Narrow the query or browse the tree.',
+} as const;
+
+/** Desktop attention (notifications, Dock). */
+export const ATTENTION = {
+  /** A permission notification's "Tool: command" line is cut to this many characters. */
+  permissionLineMax: 120,
 } as const;
 
 export const GEMINI_SIGN_IN = {

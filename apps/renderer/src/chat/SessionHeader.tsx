@@ -116,7 +116,7 @@ export function SessionHeader() {
       </div>
       {usage ? (
         <span data-testid="session-usage" className={cn(chip, 'tabular-nums')}
-          title={`Session so far: ${formatTokens(usage.totalTokens)} tokens, ≈ ${formatUsd(usage.totalCostUsd)} (the CLI's API-equivalent estimate, not a bill). Hover Worked for… on a turn for its share.`}>
+          title={`Session so far: ${formatTokens(usage.totalTokens)} tokens, ≈ ${formatUsd(usage.totalCostUsd)} (the CLI's API-equivalent estimate, not a bill). Each turn shows its share on hover: on Worked for…, or under a text-only answer.`}>
           {`≈ ${formatUsd(usage.totalCostUsd)} · ${formatTokens(usage.totalTokens)} tokens`}
         </span>
       ) : null}

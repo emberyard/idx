@@ -118,6 +118,9 @@ it('speaks the files wire shapes (root/dir/depth, entries, text/too_large)', asy
   call.mockResolvedValueOnce({ root: '/w/p', dir: 'src', entries: [{ name: 'a.ts', path: 'src/a.ts', kind: 'file' }], truncated: false });
   expect(await client.call('files.tree', { root: '/w/p', dir: 'src' })).toEqual([{ name: 'a.ts', path: 'src/a.ts', kind: 'file' }]);
   expect(call).toHaveBeenLastCalledWith('files.tree', { root: '/w/p', dir: 'src', depth: 1 });
+  call.mockResolvedValueOnce({ root: '/w/p', dir: '', entries: [], truncated: true });
+  expect(await client.call('files.scan', { root: '/w/p', depth: 8 })).toEqual({ entries: [], truncated: true });
+  expect(call).toHaveBeenLastCalledWith('files.tree', { root: '/w/p', dir: '', depth: 8 });
   call.mockResolvedValueOnce({ path: 'a.ts', size: 3, kind: 'text', encoding: 'utf8', content: 'abc' });
   expect(await client.call('files.read', { root: '/w/p', path: 'a.ts' })).toEqual({ kind: 'text', text: 'abc' });
   expect(call).toHaveBeenLastCalledWith('files.read', { root: '/w/p', path: 'a.ts', as: 'text' });

@@ -33,6 +33,12 @@ describe('permission line, dock entries (IDX-30)', () => {
     expect(permissionLine({ tool: 'Bash', input: { command: 'x'.repeat(300) } }).length).toBeLessThanOrEqual(120);
     expect(notificationCopy(a('s1', 'permission'), 'One', 'Bash: pnpm test')).toEqual({ title: 'One', body: 'Needs your permission: Bash: pnpm test' });
   });
+  it('Dock rows read "<project> — <session title>", so two waiting sessions of one project differ', async () => {
+    const { dockEntries } = await import('./attention');
+    const titles: Record<string, string> = { s1: 'Fix login', s2: 'Draft README' };
+    expect(dockEntries([a('s1', 'permission', 1), a('s2', 'question', 2)], () => 'idx', (id) => titles[id]).map((e) => e.label))
+      .toEqual(['idx — Fix login', 'idx — Draft README']);
+  });
   it('the Dock lists sessions waiting on you, oldest first, one row each, named by project', async () => {
     const { dockEntries } = await import('./attention');
     const items = [a('s2', 'question', 5), a('s1', 'permission', 1), a('s1', 'question', 2), a('s3', 'done', 0)];

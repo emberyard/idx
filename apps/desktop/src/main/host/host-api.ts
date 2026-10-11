@@ -29,6 +29,8 @@ export interface HostApi {
   windowUnregister(id: string): Promise<void>;
   attentionList(): Promise<AttentionItem[]>;
   projectList(): Promise<ProjectSummary[]>;
+  /** Live sessions' titles by id, every project (Dock rows). */
+  sessionTitles(): Promise<Record<string, string>>;
   /** The session's oldest unresolved permission (notification Allow once), or null. */
   pendingPermission(sessionId: string): Promise<PendingPermission | null>;
   /** Answers exactly that permission with "allow"; false when the host refuses. */
@@ -146,6 +148,10 @@ export class HostConnection implements HostApi {
     return listFrom(await this.call('project.list', {}), 'projects').map(toProject).filter(notNull);
   }
 
+  async sessionTitles(): Promise<Record<string, string>> {
+    const rows = listFrom(await this.call('session.list', {}), 'sessions');
+    return Object.fromEntries(rows.flatMap((r) => (isObj(r) && typeof r['id'] === 'string' && typeof r['title'] === 'string' ? [[r['id'], r['title']]] : [])));
+  }
   async pendingPermission(sessionId: string): Promise<PendingPermission | null> {
     const r = await this.call('session.messages', { id: sessionId, limit: 1 });
     const first = isObj(r) && Array.isArray(r['pendingPermissions']) ? (r['pendingPermissions'] as unknown[])[0] : undefined;

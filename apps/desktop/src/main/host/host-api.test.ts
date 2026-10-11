@@ -72,6 +72,9 @@ describe('HostConnection', () => {
       ['session.messages', { id: 's1', limit: 1 }],
       ['session.answerPermission', { id: 's1', permissionId: 'perm1', decision: 'allow' }],
     ]);
+    const titled = new HostConnection(() => fakeClient({ 'session.list': [{ id: 's1', title: 'Fix login' }, { id: 7 }] }), 1000);
+    titled.connect(EP);
+    expect(await titled.sessionTitles()).toEqual({ s1: 'Fix login' });
     const none = new HostConnection(() => fakeClient({ 'session.messages': { messages: [], pendingPermissions: [] } }), 1000);
     none.connect(EP);
     expect(await none.pendingPermission('s1')).toBeNull();

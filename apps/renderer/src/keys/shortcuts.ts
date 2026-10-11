@@ -23,6 +23,14 @@ const CODE_FOR: Record<string, string> = { '[': 'BracketLeft', ']': 'BracketRigh
 /** Table key names whose DOM `key` differs. */
 const DOM_KEY: Record<string, string> = { up: 'arrowup', down: 'arrowdown' };
 
+/** The app-scope shortcut a key event means (⌘1–9 included), or null. Used where no handlers are mounted yet. */
+export function shortcutForKey(e: KeyLike): { id: ShortcutId; index?: number } | null {
+  const digit = matchProjectDigit(e);
+  if (digit !== null) return { id: 'project.switch', index: digit };
+  const hit = SHORTCUTS.find((s) => s.scope === 'app' && s.id !== 'project.switch' && s.keys.some((k) => isChord(k) && matchShortcut(e, k)));
+  return hit ? { id: hit.id } : null;
+}
+
 export function matchShortcut(e: KeyLike, keys: string): boolean {
   const parts = keys.split('+');
   const key = parts.at(-1) ?? '';
