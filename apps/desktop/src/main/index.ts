@@ -311,6 +311,7 @@ async function main(): Promise<void> {
       }),
       newWindow: () => { windows.openNew([]); },
       checkForUpdates: () => updater.check({ manual: true }),
+      openExternal: (url) => { void shell.openExternal(url); },
     }))),
   });
   if (!started) { app.quit(); return; }

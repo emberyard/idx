@@ -1,4 +1,5 @@
 import type { MenuItemConstructorOptions } from 'electron';
+import { HELP_MENU } from '@idx/protocol/config-desktop';
 import { ABOUT, projectSlotKeys, type ShortcutId, shortcutAccelerator, shortcutInfo } from '@idx/protocol/config';
 import type { MenuCommand, ProjectSlot } from '../../shared/bridge';
 
@@ -8,6 +9,7 @@ export interface AppMenuDeps {
   send(cmd: MenuCommand): void;
   newWindow(): void;
   checkForUpdates(): void;
+  openExternal(url: string): void;
 }
 
 const SLOTS: readonly ProjectSlot[] = [1, 2, 3, 4, 5, 6, 7, 8, 9];
@@ -117,5 +119,14 @@ export function buildAppMenuTemplate(d: AppMenuDeps): MenuItemConstructorOptions
       ],
     },
     { role: 'windowMenu' },
+    {
+      role: 'help',
+      submenu: [
+        { label: HELP_MENU.website(d.appName), click: () => d.openExternal(ABOUT.siteUrl) },
+        { label: HELP_MENU.releaseNotes, click: () => d.openExternal(HELP_MENU.releaseNotesUrl) },
+        sep,
+        { label: HELP_MENU.reportIssue, click: () => d.openExternal(ABOUT.issuesUrl) },
+      ],
+    },
   ];
 }

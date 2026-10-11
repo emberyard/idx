@@ -108,3 +108,11 @@ export const UPDATE_NOTICE = {
 
 /** IDX-41: menu commands that reach a window before its renderer subscribes are held (bounded), not dropped. */
 export const MENU_COMMAND_QUEUE_MAX = 8;
+
+/** IDX-41: the Help menu every Mac app has (macOS adds its own search field to it). `name` = the running product name. */
+export const HELP_MENU = {
+  website: (name: string) => `${name} Website`,
+  releaseNotes: 'Release Notes',
+  releaseNotesUrl: 'https://github.com/emberyard/idx-releases/releases',
+  reportIssue: 'Report an Issue…',
+} as const;

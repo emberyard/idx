@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { WINDOW_CASCADE_PX } from '@idx/protocol/config-desktop';
 import { IPC } from '../../shared/ipc';
 import type { ProjectSummary } from '../host/host-api';
 import type { Rect } from './bounds';
@@ -232,5 +233,23 @@ describe('WindowManager.openEarly (IDX-30: the window opens while the host boots
     const b = s.created[0]!.bounds;
     expect(b.x).toBeLessThan(AREA.x + AREA.width);
     expect(b.y).toBeLessThan(AREA.y + AREA.height);
+  });
+});
+
+describe('WindowManager.openNew placement (IDX-41)', () => {
+  it('the first window opens at the default spot; the next steps down-right from the focused one', async () => {
+    const { wm, handle } = setup([], []);
+    const a = wm.openNew([]);
+    const first = handle(a).getBounds();
+    handle(a).setBounds({ ...first, x: 100, y: 200 });
+    handle(a).focus();
+    const b = wm.openNew([]);
+    expect(handle(b).getBounds()).toMatchObject({ x: 100 + WINDOW_CASCADE_PX, y: 200 + WINDOW_CASCADE_PX, width: first.width, height: first.height });
+  });
+  it('with nothing focused it cascades from the last window, and never lands exactly on top of it', () => {
+    const { wm, handle } = setup([], []);
+    const a = wm.openNew([]);
+    const b = wm.openNew([]);
+    expect(handle(b).getBounds()).not.toEqual(handle(a).getBounds());
   });
 });

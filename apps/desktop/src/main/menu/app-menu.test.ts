@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { MenuItemConstructorOptions } from 'electron';
 import type { MenuCommand } from '../../shared/bridge';
-import { SHORTCUTS, shortcutAccelerator } from '@idx/protocol/config';
+import { ABOUT, SHORTCUTS, shortcutAccelerator } from '@idx/protocol/config';
+import { HELP_MENU } from '@idx/protocol/config-desktop';
 import { buildAppMenuTemplate } from './app-menu';
 
 const flat = (items: MenuItemConstructorOptions[]): MenuItemConstructorOptions[] =>
@@ -9,7 +10,7 @@ const flat = (items: MenuItemConstructorOptions[]): MenuItemConstructorOptions[]
 
 function setup(isDev = false) {
   const sent: MenuCommand[] = [];
-  const deps = { appName: 'IDX', isDev, send: (c: MenuCommand) => { sent.push(c); }, newWindow: vi.fn(), checkForUpdates: vi.fn() };
+  const deps = { appName: 'IDX', isDev, send: (c: MenuCommand) => { sent.push(c); }, newWindow: vi.fn(), checkForUpdates: vi.fn(), openExternal: vi.fn() };
   const items = flat(buildAppMenuTemplate(deps));
   const run = (accel: string): void => { (items.find((i) => i.accelerator === accel)?.click as (() => void) | undefined)?.(); };
   return { sent, deps, items, run };
@@ -93,5 +94,18 @@ describe('Chat menu session actions (IDX-22)', () => {
     const { sent, run } = setup();
     for (const a of ['Cmd+Shift+E', 'Cmd+Shift+D', 'Cmd+Shift+Backspace', 'Cmd+Shift+C', 'Cmd+Shift+M', 'Cmd+Shift+L']) run(a);
     expect(sent).toEqual(['rename-session', 'fork-session', 'archive-session', 'copy-last-answer', 'copy-transcript', 'jump-to-latest']);
+  });
+});
+
+describe('Help menu (IDX-41)', () => {
+  it('exists, last, and opens the website, release notes and the issue tracker', () => {
+    const { deps } = setup();
+    const top = buildAppMenuTemplate(deps);
+    const help = top.at(-1);
+    expect(help?.role).toBe('help');
+    const items = (help?.submenu as MenuItemConstructorOptions[]).filter((i) => i.type !== 'separator');
+    expect(items.map((i) => i.label)).toEqual(['IDX Website', 'Release Notes', 'Report an Issue…']);
+    for (const i of items) (i.click as () => void)();
+    expect(deps.openExternal.mock.calls.map(([u]) => u)).toEqual([ABOUT.siteUrl, HELP_MENU.releaseNotesUrl, ABOUT.issuesUrl]);
   });
 });
