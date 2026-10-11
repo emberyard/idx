@@ -27,6 +27,7 @@ import { usePrefs } from '../theme/prefs';
 import { Button, EmptyState, Skeleton, ToastViewport } from '../ui';
 import { ChatView } from './ChatView';
 import { ErrorBoundary } from './ErrorBoundary';
+import { useDevServerWatch } from '../panel/devServer';
 import { useGlobalShortcuts } from './useGlobalShortcuts';
 import { runShortcut, shortcutForKey, shortcutForMenuCommand, type ShortcutId } from '../keys/shortcuts';
 
@@ -78,6 +79,7 @@ type Queued = { id: ShortcutId; index?: number };
 function Root({ queued }: { queued?: Queued[] | undefined }) {
   const retry = useHydration();
   useGlobalShortcuts();
+  useDevServerWatch();
   useDesktopSignals();
   const boot = useIdx((s) => s.boot);
   // Replay what was pressed during "Starting…" (e.g. ⌘⇧H), in order, once the window has hydrated.

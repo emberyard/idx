@@ -43,6 +43,11 @@ export interface Actions {
   focusComposer(): void;
   /** Appends `text` (e.g. `@src/a.ts`) to the composer and focuses it. */
   mentionInComposer(text: string): void;
+  /** Adds files to the composer's attachments (Browser ▸ Attach page screenshot) and focuses it. */
+  attachToComposer(paths: string[]): void;
+  /** A dev server printed this URL in one of the project's terminals; a new URL un-dismisses. */
+  noteDevServer(projectId: string, url: string): void;
+  dismissDevServer(projectId: string): void;
   /**
    * Home (⌘⇧H): no project in front. The strip keeps its tabs; the draft takes the last-used model, mode
    * and profile (no project to remember them for); the composer takes focus.
@@ -402,6 +407,14 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       set((s) => (s.rightPanel.open ? { rightPanel: { ...s.rightPanel, open: false } } : {}));
     },
     focusComposer: () => set((s) => ({ view: 'chat', composerFocus: s.composerFocus + 1 })),
+    attachToComposer: (paths) => set((s) => ({
+      view: 'chat', composerFocus: s.composerFocus + 1, composerAttach: { paths, nonce: (s.composerAttach?.nonce ?? 0) + 1 },
+    })),
+    noteDevServer: (projectId, url) => set((s) => (s.devServers[projectId]?.url === url ? {} : { devServers: { ...s.devServers, [projectId]: { url, dismissed: false } } })),
+    dismissDevServer: (projectId) => set((s) => {
+      const cur = s.devServers[projectId];
+      return cur ? { devServers: { ...s.devServers, [projectId]: { ...cur, dismissed: true } } } : {};
+    }),
     mentionInComposer: (text) => set((s) => ({
       view: 'chat', composerFocus: s.composerFocus + 1, composerInsert: { text, nonce: (s.composerInsert?.nonce ?? 0) + 1 },
     })),

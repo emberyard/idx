@@ -51,6 +51,7 @@ export const IPC_ARGS = {
   [IPC.browserBack]: z.tuple([TabId]),
   [IPC.browserForward]: z.tuple([TabId]),
   [IPC.browserReload]: z.tuple([TabId]),
+  [IPC.browserCapture]: z.tuple([TabId]),
   [IPC.openExternal]: z.tuple([Url]),
   [IPC.pickFolder]: z.tuple([]),
   [IPC.pasteLastScreenshot]: z.tuple([]),

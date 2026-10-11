@@ -1,8 +1,9 @@
-import { ArrowLeft, ArrowRight, ExternalLink, Globe, Plus, RotateCw, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Camera, ExternalLink, Globe, Plus, RotateCw, Server, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { type BrowserState, preload } from '../host/preload';
 import { cn } from '../lib/cn';
-import { EmptyState, IconButton, Input } from '../ui';
+import { useActions, useIdx } from '../store/context';
+import { Button, EmptyState, IconButton, Input, toast } from '../ui';
 import { NativeViewHost } from './NativeViewHost';
 
 export function normalizeUrl(input: string): string {
@@ -20,6 +21,14 @@ export function BrowserView({ projectId }: { projectId: string }) {
   const [address, setAddress] = useState('');
   useEffect(() => api.onState(projectId, setState), [api, projectId]);
   useEffect(() => setAddress(active?.url ?? ''), [active?.url]);
+  const actions = useActions();
+  const dev = useIdx((s) => s.devServers[projectId]);
+  const showDev = dev && !dev.dismissed && !state.tabs.some((t) => t.url.startsWith(dev.url)) ? dev.url : null;
+  const attachScreenshot = async () => {
+    const path = await api.capture(projectId);
+    if (path) actions.attachToComposer([path]);
+    else toast({ title: "Couldn't capture the page", tone: 'warning' });
+  };
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div role="tablist" aria-label="Browser tabs" className="flex items-center gap-1 overflow-x-auto px-2 pt-2">
@@ -36,8 +45,17 @@ export function BrowserView({ projectId }: { projectId: string }) {
         <IconButton label="Forward" size="sm" variant="ghost-muted" disabled={!state.canGoForward} onClick={() => api.forward(projectId)}><ArrowRight /></IconButton>
         <IconButton label="Reload" size="sm" variant="ghost-muted" onClick={() => api.reload(projectId)}><RotateCw className={cn(state.loading && 'animate-pulse-status')} /></IconButton>
         <Input aria-label="Address" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="localhost:3000" />
+        <IconButton label="Attach page screenshot to chat" size="sm" variant="ghost-muted" disabled={!active} onClick={() => void attachScreenshot()}><Camera /></IconButton>
         <IconButton label="Open in default browser" size="sm" variant="ghost-muted" disabled={!active} onClick={() => active && void preload().openExternal(active.url)}><ExternalLink /></IconButton>
       </form>
+      {showDev ? (
+        <div role="status" aria-label="Dev server" className="mx-2 mb-2 flex items-center gap-2 rounded-lg border border-border bg-card px-2 py-1 text-xs">
+          <Server aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
+          <span className="min-w-0 flex-1 truncate">Dev server in the terminal: <span className="font-mono">{showDev.replace(/^https?:\/\//, '')}</span></span>
+          <Button size="xs" variant="outline" aria-label={`Open ${showDev}`} onClick={() => api.newTab(projectId, showDev)}>Open</Button>
+          <IconButton label="Dismiss dev server" size="xs" variant="ghost-muted" onClick={() => actions.dismissDevServer(projectId)}><X /></IconButton>
+        </div>
+      ) : null}
       {/* The native view's box always fills the rest of the panel; with no page the empty state sits centred on it. */}
       <div data-testid="browser-body" className="relative flex min-h-0 flex-1 flex-col">
         <NativeViewHost projectId={projectId} />

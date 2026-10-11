@@ -17,6 +17,8 @@ class FakeView implements ViewHandle {
   goForward(): void {}
   reload(): void {}
   setBounds(r: Rect): void { this.bounds = r; }
+  png: Buffer | Error = Buffer.from('png');
+  capture(): Promise<Buffer> { return this.png instanceof Error ? Promise.reject(this.png) : Promise.resolve(this.png); }
   destroy(): void { this.destroyed = true; }
 }
 
@@ -140,5 +142,16 @@ describe('BrowserManager', () => {
     bm.navigate(t1, 'java\nscript:alert(1)');
     bm.navigate(t1, 'java\tscript:alert(1)');
     expect(views[0]!.loaded).toEqual(['about:blank']);
+  });
+});
+
+describe('capture (attach page screenshot, audit Later)', () => {
+  it('returns the tab\'s PNG; null for an unknown tab or a failed capture', async () => {
+    const { bm, views } = setup();
+    const id = bm.openTab('p1', 'localhost:3000');
+    expect(await bm.capture(id)).toEqual(Buffer.from('png'));
+    views[0]!.png = new Error('gone');
+    expect(await bm.capture(id)).toBeNull();
+    expect(await bm.capture('nope')).toBeNull();
   });
 });

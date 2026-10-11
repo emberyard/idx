@@ -87,6 +87,8 @@ export interface IdxBridge {
     forward(tabId: string): Promise<void>;
     reload(tabId: string): Promise<void>;
     setPanel(projectId: string, rect: PanelRect | null): Promise<void>;
+    /** Saves a PNG of the tab under `<data dir>/screenshots/` (previewable, attachable); null when it failed. */
+    capture(tabId: string): Promise<string | null>;
     onTabs(cb: (e: { projectId: string; tabs: BrowserTab[] }) => void): Unsubscribe;
   };
   readonly shell: {

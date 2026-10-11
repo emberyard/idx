@@ -105,9 +105,9 @@ async function readClipboardPng(): Promise<Buffer | null> {
 }
 
 /** Clipboard image (nativeImage) → `<dir>/<uuid>.png`; null when the clipboard holds no image. */
-export function saveClipboardImageTo(dir: string): Promise<string | null> {
+export function saveClipboardImageTo(dir: string, readPng: () => Promise<Buffer | null> = readClipboardPng): Promise<string | null> {
   return saveClipboardImage({
-    readPng: readClipboardPng,
+    readPng,
     dir,
     newId: randomUUID,
     mkdir: async (d) => { await mkdir(d, { recursive: true }); },

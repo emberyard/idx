@@ -54,6 +54,7 @@ const bridge: IdxBridge = {
     forward: (tabId) => invoke<void>(IPC.browserForward, tabId),
     reload: (tabId) => invoke<void>(IPC.browserReload, tabId),
     setPanel: (projectId, rect: PanelRect | null) => invoke<void>(IPC.browserSetPanel, projectId, rect),
+    capture: (tabId) => invoke<string | null>(IPC.browserCapture, tabId),
     onTabs: (cb) => subscribe<{ projectId: string; tabs: BrowserTab[] }>(IPC.browserTabs, cb),
   },
   shell: {

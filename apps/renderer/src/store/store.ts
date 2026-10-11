@@ -63,6 +63,10 @@ export interface IdxState {
   composerFocus: number;
   /** Text to append to the composer (e.g. Files ▸ Mention in chat); `nonce` makes a repeat count. */
   composerInsert: { text: string; nonce: number } | null;
+  /** Files to attach in the composer (e.g. Browser ▸ Attach page screenshot); consumed once. */
+  composerAttach: { paths: string[]; nonce: number } | null;
+  /** Dev-server URL last printed in each project's terminals (audit Later); `dismissed` until a different URL shows up. */
+  devServers: Record<string, { url: string; dismissed: boolean }>;
   /** Sessions archived in the UI whose host call waits out the Undo window; hidden from the sidebar. */
   pendingArchive: Record<string, true>;
   /** Prompts on their way to the host, per session: a chat with one in flight is no longer empty (the composer docks). */
@@ -108,6 +112,8 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     paletteOpen: false,
     composerFocus: 0,
     composerInsert: null,
+    composerAttach: null,
+    devServers: {},
     pendingArchive: {},
     sending: {},
     startingChat: false,

@@ -232,6 +232,7 @@ async function main(): Promise<void> {
       openInEditor: openPathInEditor,
       listEditors: listInstalledEditors,
       openRuntimeLicences,
+      captureTab: (tabId) => saveClipboardImageTo(clipboardImageDir, () => browser.capture(tabId)),
       // Endpoint only once windows are restored: an early window must not hydrate before its record exists.
       bootstrap: () => {
         const ep = supervisor.currentEndpoint;

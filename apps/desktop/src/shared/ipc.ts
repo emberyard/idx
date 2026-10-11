@@ -16,6 +16,7 @@ export const IPC = {
   browserForward: 'idx:browser:forward',
   browserReload: 'idx:browser:reload',
   browserSetPanel: 'idx:browser:set-panel',
+  browserCapture: 'idx:browser:capture',
   openExternal: 'idx:shell:open-external',
   pickFolder: 'idx:shell:pick-folder',
   pasteLastScreenshot: 'idx:shell:paste-last-screenshot',

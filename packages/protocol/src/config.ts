@@ -255,6 +255,8 @@ export const RENDERER = {
   paletteRecencyMaxBoost: 5,
   /** Composer toolbar: flex-shrink weights that make the chips give way one at a time (profile, model, mode). */
   toolbarShrinkSteps: [1_000_000, 1_000, 1],
+  /** Dev-server autodetect (audit Later): terminal output kept per terminal so a URL split across chunks is still found. */
+  devServerTailChars: 512,
   /** Radix of the renderer's local ids (`<prefix>-<time>-<n>`). */
   localIdRadix: 36,
 } as const;

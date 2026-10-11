@@ -35,6 +35,7 @@ function setup() {
     openInEditor: vi.fn(async () => true),
     listEditors: vi.fn(async (): Promise<EditorId[]> => ['cursor', 'zed']),
     openRuntimeLicences: vi.fn(async () => true),
+    captureTab: vi.fn(async () => '/data/screenshots/page.png'),
     bootstrap: vi.fn(() => ({ host: { url: 'ws://127.0.0.1:4100/?token=t', port: 4100, token: 't' }, appVersion: '0.1.0' })),
     isTrusted: (url) => url.startsWith('http://localhost:5173'),
     resolveWindowId: () => 'w1',
@@ -107,6 +108,10 @@ describe('registerIpc', () => {
     expect(await call(IPC.listEditors, ev())).toEqual(['cursor', 'zed']);
     expect(() => call(IPC.listEditors, ev(), 'x')).toThrow(/invalid arguments/);
     expect(await call(IPC.openRuntimeLicences, ev())).toBe(true);
+    // Browser capture: only a tab of a project in this window.
+    expect(await call(IPC.browserCapture, ev(), 't1')).toBe('/data/screenshots/page.png');
+    expect(d.captureTab).toHaveBeenCalledWith('t1');
+    expect(() => call(IPC.browserCapture, ev(), 't2')).toThrow(/not in this window/);
     expect(() => call(IPC.openRuntimeLicences, ev('https://evil.dev/'))).toThrow(/untrusted/);
     expect(() => call(IPC.revealInFinder, ev(), 'relative')).toThrow(/invalid arguments/);
     expect(() => call(IPC.revealInFinder, ev('https://evil.dev/'), '/p')).toThrow(/untrusted/);

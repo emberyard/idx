@@ -82,6 +82,8 @@ export interface IdxPreload {
     selectTab(projectId: string, tabId: string): void;
     closeTab(projectId: string, tabId: string): void;
     onState(projectId: string, cb: (s: BrowserState) => void): () => void;
+    /** PNG of the active tab saved under the screenshots folder (attachable); null when there is no page or it failed. */
+    capture(projectId: string): Promise<string | null>;
   };
   update: {
     check(): Promise<void>;
@@ -162,6 +164,7 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
       newTab: (projectId, url) => void b.browser.open(projectId, url),
       selectTab: (_p, tabId) => void b.browser.activate(tabId),
       closeTab: (_p, tabId) => void b.browser.close(tabId),
+      capture: async (projectId) => { const id = activeTab(projectId); return id ? b.browser.capture(id) : null; },
       onState: (projectId, cb) => {
         void b.browser.list(projectId).then((tabs) => { tabsByProject.set(projectId, tabs); cb(toState(tabs)); });
         return b.browser.onTabs((e) => { if (e.projectId === projectId) cb(toState(e.tabs)); });

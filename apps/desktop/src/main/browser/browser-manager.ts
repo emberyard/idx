@@ -14,6 +14,8 @@ export interface ViewHandle {
   goForward(): void;
   reload(): void;
   setBounds(r: Rect): void;
+  /** PNG of what the page shows now. */
+  capture(): Promise<Buffer>;
   destroy(): void;
 }
 export interface ViewCallbacks { onChange(): void; onOpenUrl(url: string): void }
@@ -109,6 +111,12 @@ export class BrowserManager {
   back(tabId: string): void { const v = this.tabs.get(tabId)?.view; if (v?.canGoBack()) v.goBack(); }
   forward(tabId: string): void { const v = this.tabs.get(tabId)?.view; if (v?.canGoForward()) v.goForward(); }
   reload(tabId: string): void { this.tabs.get(tabId)?.view.reload(); }
+  /** "Attach page screenshot to chat" (audit Later): PNG of the tab; null for an unknown tab or a failed capture. */
+  async capture(tabId: string): Promise<Buffer | null> {
+    const v = this.tabs.get(tabId)?.view;
+    if (!v) return null;
+    try { return await v.capture(); } catch { return null; }
+  }
 
   setPanel(windowId: string, projectId: string, rect: Rect | null): void {
     if (rect === null) {
