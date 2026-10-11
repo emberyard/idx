@@ -64,6 +64,13 @@ describe('rpc contract', () => {
     expect(p.safeParse({ id: 'gemini', name: 'GEMINI_API_KEY', value: '  ' }).success).toBe(false);
   });
 
+  it('IDX-30: a turn summary may carry a usage part; negative numbers are rejected', () => {
+    const u = { type: 'usage', inputTokens: 7000, outputTokens: 300, durationMs: 43000, costUsd: 0.05, totalCostUsd: 0.08, totalTokens: 15700 };
+    const msg = methods['session.messages'].result.parse({ messages: [{ id: 'turn:r', sessionId: 's', role: 'system', ts: 1, parts: [u] }], pendingPermissions: [] });
+    expect(msg.messages[0]?.parts[0]).toEqual(u);
+    expect(methods['session.messages'].result.safeParse({ messages: [{ id: 't', sessionId: 's', role: 'system', ts: 1, parts: [{ ...u, costUsd: -1 }] }], pendingPermissions: [] }).success).toBe(false);
+  });
+
   it('accepts every IDX-12 permission mode on create, quickStart and setMode; rejects unknown ones', () => {
     for (const mode of PERMISSION_MODE_IDS) {
       expect(methods['session.setMode'].params.parse({ id: 's', mode })).toEqual({ id: 's', mode });

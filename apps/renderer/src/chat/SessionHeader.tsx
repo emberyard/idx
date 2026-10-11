@@ -16,6 +16,9 @@ import { PIN_AVAILABLE, useSessionActions } from '../store/sessionActions';
 import { usePrefs } from '../theme/prefs';
 import { Button, DropdownMenu, IconButton, type MenuEntry, Tooltip, Truncate } from '../ui';
 import { transcriptMarkdown } from './transcriptMarkdown';
+import { latestUsage } from './usage';
+import { formatTokens, formatUsd } from '../lib/format';
+import { EMPTY_MESSAGES } from '../store/store';
 
 const chip = 'inline-flex h-control-xs min-w-0 shrink items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground [&_svg]:size-icon-sm [&_svg]:shrink-0';
 
@@ -58,6 +61,7 @@ export function SessionHeader() {
   const session = useIdx(useShallow((s: IdxState) => headerFields(sessionId ? s.sessions[sessionId] : undefined)));
   const project = useIdx((s) => (session ? s.projects[session.projectId] : undefined));
   const models = useIdx((s) => s.models);
+  const usage = useIdx((s) => latestUsage(sessionId ? s.messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
   const store = useIdxStore();
   const client = useClient();
   const actions = useActions();
@@ -110,6 +114,12 @@ export function SessionHeader() {
           </IconButton>
         )}
       </div>
+      {usage ? (
+        <span data-testid="session-usage" className={cn(chip, 'tabular-nums')}
+          title={`Session so far: ${formatTokens(usage.totalTokens)} tokens, ≈ ${formatUsd(usage.totalCostUsd)} (the CLI's API-equivalent estimate, not a bill). Hover Worked for… on a turn for its share.`}>
+          {`≈ ${formatUsd(usage.totalCostUsd)} · ${formatTokens(usage.totalTokens)} tokens`}
+        </span>
+      ) : null}
       <span className={chip} title={`Model: ${model} (change it in the composer)`}><Cpu aria-hidden /><span className="truncate">{model}</span></span>
       <span className={cn(chip, mode.dangerous && 'text-error-foreground')} title="Permission mode (change it in the composer)">
         {mode.dangerous ? <ShieldOff aria-hidden /> : <ShieldCheck aria-hidden />}<span className="truncate">{mode.label}</span>

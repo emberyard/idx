@@ -24,6 +24,8 @@ export type Part =
   | { type: 'tool_result'; id: string; output: string; isError: boolean }
   | { type: 'thinking'; text: string }
   | { type: 'worked'; durationMs: number; toolCount: number }
+  /** IDX-30: tokens, time and cost of the turn (see schemas UsagePart). */
+  | { type: 'usage'; inputTokens: number; outputTokens: number; durationMs: number; costUsd: number; totalCostUsd: number; totalTokens: number }
   /** `diff` is set by the host once it holds before/after snapshots for this turn. */
   | { type: 'files_changed'; files: FileChange[]; diff?: boolean | undefined };
 

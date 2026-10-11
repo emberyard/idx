@@ -47,4 +47,15 @@ describe('turn', () => {
     t.observe({ kind: 'assistantText', text: 'Fixed it.' });
     expect(t.finish(result(), ctx).outcome.status).toBe('done');
   });
+  it('IDX-30: carries the turn\'s tokens, time and cost (turn = delta of the CLI\'s running total) in a usage part', () => {
+    const t = new TurnTracker();
+    const usage = { input_tokens: 1200, output_tokens: 300, cache_read_input_tokens: 5000, cache_creation_input_tokens: 800 } as never;
+    const model = (inT: number, outT: number) => ({ m: { inputTokens: inT, outputTokens: outT, cacheReadInputTokens: 0, cacheCreationInputTokens: 0, webSearchRequests: 0, costUSD: 0, contextWindow: 1, maxOutputTokens: 1 } });
+    const first = t.finish(result({ usage, total_cost_usd: 0.05, modelUsage: model(7000, 300) }), ctx).summary;
+    expect(first?.parts).toEqual([{ type: 'usage', inputTokens: 7000, outputTokens: 300, durationMs: 192_000, costUsd: 0.05, totalCostUsd: 0.05, totalTokens: 7300 }]);
+    const second = t.finish(result({ usage, total_cost_usd: 0.08, modelUsage: model(15000, 700) }), ctx).summary;
+    expect(second?.parts[0]).toMatchObject({ type: 'usage', costUsd: 0.03, totalCostUsd: 0.08, totalTokens: 15700 });
+    // A result without usage numbers (crash/startup error) adds nothing.
+    expect(t.finish(result(), ctx).summary).toBeUndefined();
+  });
 });

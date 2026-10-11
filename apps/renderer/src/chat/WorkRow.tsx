@@ -4,6 +4,7 @@ import { cn } from '../lib/cn';
 import { formatDuration } from '../lib/format';
 import type { TimelineItem, WorkEntry } from './timeline';
 import { toolIcon, toolSummary } from './tools';
+import { usageLine } from './usage';
 
 function Entry({ entry }: { entry: WorkEntry }) {
   const [open, setOpen] = useState(false);
@@ -51,6 +52,7 @@ export function WorkRow({ item, now }: { item: Extract<TimelineItem, { kind: 'wo
   return (
     <div className="border-b border-border/60">
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} disabled={item.entries.length === 0}
+        title={item.usage && !item.live ? usageLine(item.usage) : undefined}
         className="flex h-control-sm w-full min-w-0 items-center gap-1 text-sm text-muted-foreground transition-quick hover:text-foreground">
         <span className={cn('shrink-0', item.live && 'animate-pulse-status')}>{label}</span>
         {item.live ? <LiveStep entries={item.entries} /> : null}

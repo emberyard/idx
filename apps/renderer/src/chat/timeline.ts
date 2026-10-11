@@ -1,3 +1,4 @@
+import type { Usage } from './usage';
 import type { Message, Part } from '../host/rpc';
 
 export interface ChangedFile { path: string; add: number; del: number }
@@ -5,7 +6,7 @@ export interface ToolCall { id: string; name: string; input: unknown; output: st
 export type WorkEntry = { kind: 'tool'; call: ToolCall } | { kind: 'thinking'; text: string } | { kind: 'note'; text: string };
 export type TimelineItem =
   | { kind: 'user'; id: string; text: string; images: string[] }
-  | { kind: 'work'; id: string; durationMs: number | null; startedAt: number; entries: WorkEntry[]; live: boolean }
+  | { kind: 'work'; id: string; durationMs: number | null; startedAt: number; entries: WorkEntry[]; live: boolean; usage?: Usage }
   | { kind: 'text'; id: string; text: string; streaming: boolean; answer?: Answer }
   | { kind: 'files'; id: string; messageId: string; files: ChangedFile[]; diff: boolean };
 
@@ -36,6 +37,7 @@ function foldTurn(turn: Turn, live: boolean): TimelineItem[] {
       else if (part.type === 'text' && part.text.trim()) entries.push({ kind: 'note', text: part.text });
     }
     const worked = parts.find((p) => p.part.type === 'worked')?.part;
+    const usage = parts.find((p) => p.part.type === 'usage')?.part;
     items.push({
       kind: 'work',
       id: `work-${parts[0]?.messageId ?? turn.startedAt}`,
@@ -43,6 +45,7 @@ function foldTurn(turn: Turn, live: boolean): TimelineItem[] {
       startedAt: turn.startedAt,
       entries,
       live,
+      ...(usage?.type === 'usage' ? { usage } : {}),
     });
   }
   parts.slice(lastWork + 1).forEach(({ part, messageId }, i) => {
