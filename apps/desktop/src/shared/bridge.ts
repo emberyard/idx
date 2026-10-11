@@ -9,8 +9,11 @@ export type MoveOutcome = { ok: true; windowId: string } | { ok: false; reason: 
 /** Host WebSocket endpoint. `url` already carries the token; never log it or put it in a visible URL. */
 export interface HostInfo { url: string; port: number; token: string }
 
-/** What the preload fetches synchronously from main once, before exposing the bridge. */
-export interface BridgeBootstrap { host: HostInfo; appVersion: string }
+/**
+ * What the preload fetches synchronously from main once, before exposing the bridge. `host` is null while the
+ * host is still booting (IDX-30: the first window opens early); the endpoint then arrives via `onHost`.
+ */
+export interface BridgeBootstrap { host: HostInfo | null; appVersion: string }
 
 export interface BrowserTab {
   id: string;
@@ -41,7 +44,9 @@ export type UpdateStatus =
 
 /** Exposed by the preload as `window.idx`. Every window gets the same API. */
 export interface IdxBridge {
-  /** Host WebSocket URL (includes the auth token) at window creation. Subscribe to onHost for restarts. */
+  /** False when the window opened before the host was ready: connect on the first `onHost` instead. */
+  readonly hostReady: boolean;
+  /** Host WebSocket URL (includes the auth token) at window creation ('' until ready). Subscribe to onHost for restarts. */
   readonly hostUrl: string;
   readonly hostPort: number;
   /** Bearer token the host requires (`?token=`). Never log it. */

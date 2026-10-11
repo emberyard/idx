@@ -5,13 +5,17 @@ import type { HostApi } from './host/host-api';
 import type { HostEndpoint, HostSupervisor } from './host/supervisor';
 import type { Log } from './log';
 import type { UpdaterController } from './updater/updater';
-import type { WindowManager } from './windows/window-manager';
+import type { WindowHint, WindowManager } from './windows/window-manager';
 import type { WindowPersister } from './windows/persister';
 
 export interface StartupDeps {
   supervisor: Pick<HostSupervisor, 'start' | 'onReady' | 'ready' | 'retryNow'>;
   host: Pick<HostApi, 'connect' | 'onEvent'>;
-  windows: Pick<WindowManager, 'restore' | 'broadcast'>;
+  windows: Pick<WindowManager, 'restore' | 'broadcast' | 'openEarly' | 'send' | 'hint'>;
+  /** Last launch's first window (id + bounds), so the early window opens where it was. */
+  windowHint: { read(): WindowHint | null; write(hint: WindowHint): void };
+  /** From here on the preload bootstrap hands out the host endpoint (windows are restored and registered). */
+  markWindowsReady(): void;
   attention: Pick<AttentionNotifier, 'refresh'>;
   updater: Pick<UpdaterController, 'start'>;
   installMenu(): void;
@@ -47,6 +51,8 @@ async function firstEndpoint(d: StartupDeps): Promise<HostEndpoint | null> {
 export async function startApp(d: StartupDeps): Promise<boolean> {
   d.registerIpc(); // handlers exist before any renderer can invoke (Yantra known-bug: restore raced IPC)
   d.installMenu();
+  // IDX-30: paint the first window while the host boots (it shows "Starting…" and hydrates on hostChanged).
+  const early = d.windows.openEarly(d.windowHint.read());
   const endpoint = await firstEndpoint(d);
   if (endpoint === null) return false;
   d.host.connect(endpoint);
@@ -57,12 +63,19 @@ export async function startApp(d: StartupDeps): Promise<boolean> {
   d.host.onEvent('attention.changed', () => { void d.attention.refresh(); });
   const r = await d.windows.restore();
   d.log('info', `restored ${r.opened} window(s), skipped ${r.skipped}`);
+  d.markWindowsReady();
+  // The early window's preload ran before the host was ready; this hands it the endpoint (others got it at bootstrap).
+  d.windows.send(early, IPC.hostChanged, toHostInfo(endpoint));
+  const hint = d.windows.hint();
+  if (hint) d.windowHint.write(hint);
   await d.attention.refresh();
   d.updater.start();
   return true;
 }
 
 export interface ShutdownDeps {
+  /** Records the first window's id + bounds for the next launch's early window. */
+  saveHint(): void;
   windows: Pick<WindowManager, 'setQuitting'>;
   persister: Pick<WindowPersister, 'flush'>;
   supervisor: Pick<HostSupervisor, 'stop'>;
@@ -75,6 +88,7 @@ export function createShutdown(d: ShutdownDeps): { run(): Promise<void>; readonl
   return {
     run() {
       running ??= (async () => {
+        d.saveHint();
         d.windows.setQuitting();
         await d.persister.flush();
         await d.supervisor.stop();

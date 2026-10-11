@@ -35,6 +35,8 @@ const snapshotFromBridge = (w: WindowState): WindowSnapshot => ({
 
 export interface IdxPreload {
   windowId: string;
+  /** False when this window opened before the host was ready: wait for `onHost`. */
+  hostReady: boolean;
   hostPort: number;
   hostToken: string | null;
   appVersion: string;
@@ -118,6 +120,7 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
   };
   return {
     windowId: b.windowId,
+    hostReady: b.hostReady,
     hostPort: b.hostPort,
     hostToken: b.hostToken,
     appVersion: b.appVersion,

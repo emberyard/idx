@@ -28,8 +28,8 @@ export interface IpcDeps {
   saveClipboardImage(): Promise<string | null>;
   revealInFinder(absPath: string): void;
   openInEditor(absPath: string, editor: EditorChoice): Promise<boolean>;
-  /** Host endpoint + app version for the preload; null if the host has never been ready. */
-  bootstrap(): BridgeBootstrap | null;
+  /** Host endpoint (null while booting) + app version for the preload; a refused sender gets null. */
+  bootstrap(): BridgeBootstrap;
   isTrusted(url: string): boolean;
   resolveWindowId(sender: WebContents): string | undefined;
   log: Log;

@@ -1,7 +1,7 @@
 import { PRODUCT_NAME } from '#config';
 import { PlugZap } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { createHostClient, untypedClient } from '../host/client';
+import { createHostClient, type ReconnectingHostClient, untypedClient } from '../host/client';
 import { preload } from '../host/preload';
 import type { HostClient } from '../host/rpc';
 import { CommandPalette } from '../palette/CommandPalette';
@@ -127,13 +127,45 @@ function Root() {
   );
 }
 
-export function App({ client: injected, store: injectedStore }: { client?: HostClient; store?: IdxStore } = {}) {
+type Endpoint = { port: number; token: string | null };
+/** A host client that may follow a restarted host (the real one does; test fakes need not). */
+type Connect = (ep: Endpoint) => HostClient & Partial<Pick<ReconnectingHostClient, 'setEndpoint'>>;
+const defaultConnect: Connect = (ep) => createHostClient(ep);
+
+/**
+ * The first window opens while the host boots. Until the endpoint arrives it shows a token-styled
+ * "Starting…" frame (same shape as the boot skeleton, draggable top bar); then it connects and hydrates.
+ */
+function Starting() {
+  return (
+    <div role="status" aria-label={`Starting ${PRODUCT_NAME}`} className="flex h-full flex-col bg-background">
+      <div className="app-drag h-topbar border-b border-border" />
+      <div className="flex flex-1">
+        <div className="w-sidebar bg-sidebar p-2"><Skeleton className="h-session-card w-full rounded-md" /></div>
+        <div className="flex flex-1 items-center justify-center">
+          <p className="animate-pulse-status text-sm text-muted-foreground">Starting {PRODUCT_NAME}…</p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Connected({ endpoint, connect, store: injectedStore }: { endpoint: Endpoint; connect: Connect; store?: IdxStore | undefined }) {
   const [client] = useState<HostClient>(() => {
-    if (injected) return injected;
-    const c = createHostClient({ port: preload().hostPort, token: preload().hostToken });
-    preload().onHost((h) => c.setEndpoint(h.port, h.token));
+    const c = connect(endpoint);
+    let last = endpoint;
+    // A host restart moves the endpoint; the wake-up for an early window repeats the current one (ignored).
+    preload().onHost((h) => {
+      if (h.port === last.port && h.token === last.token) return;
+      last = h;
+      c.setEndpoint?.(h.port, h.token);
+    });
     return c;
   });
+  return <Wired client={client} store={injectedStore} />;
+}
+
+function Wired({ client, store: injectedStore }: { client: HostClient; store?: IdxStore | undefined }) {
   const [terminals] = useState(() => createLazyRegistry(untypedClient(client)));
   const [store] = useState(() => injectedStore ?? createIdxStore(preload().windowId, {
     draft: { model: null, mode: modeForProject(null), profileId: usePrefs.getState().defaultProfileId },
@@ -147,4 +179,16 @@ export function App({ client: injected, store: injectedStore }: { client?: HostC
       </TerminalRegistryProvider>
     </IdxProvider>
   );
+}
+
+export function App({ client, store, connect = defaultConnect }: { client?: HostClient; store?: IdxStore; connect?: Connect } = {}) {
+  const [endpoint, setEndpoint] = useState<Endpoint | null>(() =>
+    client || preload().hostReady === false ? null : { port: preload().hostPort, token: preload().hostToken });
+  useEffect(() => {
+    if (client || endpoint) return undefined;
+    return preload().onHost((h) => setEndpoint({ port: h.port, token: h.token }));
+  }, [client, endpoint]);
+  if (client) return <Wired client={client} store={store} />;
+  if (!endpoint) return <Starting />;
+  return <Connected endpoint={endpoint} connect={connect} store={store} />;
 }

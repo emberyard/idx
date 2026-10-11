@@ -11,7 +11,7 @@ if (!args) throw new Error('idx preload: missing --idx-window-id');
 
 // Host port/token come over IPC (never argv or a URL query of the page). One sync call at load.
 const boot = ipcRenderer.sendSync(IPC.bootstrap) as BridgeBootstrap | null;
-if (!boot) throw new Error('idx preload: bootstrap refused or host not ready');
+if (!boot) throw new Error('idx preload: bootstrap refused');
 
 function subscribe<T>(channel: string, cb: (payload: T) => void): Unsubscribe {
   const listener = (_e: IpcRendererEvent, payload: T): void => cb(payload);
@@ -22,9 +22,10 @@ function subscribe<T>(channel: string, cb: (payload: T) => void): Unsubscribe {
 const invoke = <T>(channel: string, ...a: unknown[]): Promise<T> => ipcRenderer.invoke(channel, ...a) as Promise<T>;
 
 const bridge: IdxBridge = {
-  hostUrl: boot.host.url,
-  hostPort: boot.host.port,
-  hostToken: boot.host.token,
+  hostReady: boot.host !== null,
+  hostUrl: boot.host?.url ?? '',
+  hostPort: boot.host?.port ?? 0,
+  hostToken: boot.host?.token ?? '',
   appVersion: boot.appVersion,
   windowId: args.windowId,
   platform: process.platform,

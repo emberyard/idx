@@ -1,0 +1,38 @@
+import { act, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { PRODUCT_NAME } from '#config';
+import { createFakeHost } from '../test/fakeHost';
+import { makeProject } from '../test/fixtures';
+import { mockMatchMedia } from '../test/media';
+import { getPreloadMock as pm } from '../test/preloadMock';
+
+vi.mock('shiki', () => ({ createCssVariablesTheme: () => ({}), codeToHtml: async (c: string) => `<pre>${c}</pre>` }));
+const { App } = await import('./App');
+
+describe('window opens while the host boots (IDX-30)', () => {
+  it('shows the Starting state without connecting, then connects on the first onHost and hydrates', async () => {
+    mockMatchMedia(() => true);
+    let wake: ((h: { port: number; token: string }) => void) | undefined;
+    Object.assign(pm(), { hostReady: false, hostPort: 0, hostToken: '' });
+    vi.mocked(pm().onHost).mockImplementation((cb) => { wake = cb; return () => { wake = undefined; }; });
+    const host = createFakeHost({ 'project.list': () => [makeProject({ id: 'p1', name: 'idx' })],
+      'window.list': () => [{ id: 'w1', bounds: { x: 0, y: 0, width: 1, height: 1 }, projectIds: ['p1'], activeProjectId: 'p1', layout: {} } as never] });
+    const connect = vi.fn(() => host);
+    render(<App connect={connect} />);
+    const starting = screen.getByRole('status', { name: `Starting ${PRODUCT_NAME}` });
+    expect(starting).toHaveTextContent(`Starting ${PRODUCT_NAME}…`);
+    expect(starting.querySelector('.app-drag')).not.toBeNull();
+    expect(connect).not.toHaveBeenCalled();
+    act(() => wake?.({ port: 4100, token: 'tok' }));
+    expect(connect).toHaveBeenCalledWith({ port: 4100, token: 'tok' });
+    expect(await screen.findByRole('tab', { name: /idx/ })).toBeInTheDocument();
+    expect(connect).toHaveBeenCalledTimes(1);
+  });
+
+  it('a window whose host is already up connects at once with the bootstrap endpoint', () => {
+    Object.assign(pm(), { hostReady: true, hostPort: 4100, hostToken: 't' });
+    const connect = vi.fn(() => createFakeHost());
+    render(<App connect={connect} />);
+    expect(connect).toHaveBeenCalledWith({ port: 4100, token: 't' });
+  });
+});

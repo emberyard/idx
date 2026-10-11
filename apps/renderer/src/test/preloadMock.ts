@@ -3,7 +3,7 @@ import { setPreloadForTests, type IdxPreload } from '../host/preload';
 
 export function createPreloadMock(): IdxPreload {
   return {
-    windowId: 'w1', hostPort: 4100, hostToken: null, appVersion: '0.1.0-test',
+    windowId: 'w1', hostReady: true, hostPort: 4100, hostToken: null, appVersion: '0.1.0-test',
     moveProject: vi.fn(async () => {}),
     newWindow: vi.fn(async () => {}),
     openExternal: vi.fn(async () => {}),
