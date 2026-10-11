@@ -110,3 +110,19 @@ describe('IDX-47: Home pre-flight', () => {
     expect(await screen.findByTestId('claude-preflight')).toHaveTextContent('Claude Code 2.1.295 · signed in');
   });
 });
+
+describe('IDX-46: the kept prompt survives Settings and back', () => {
+  it('Set path in Settings → back to Home: the prompt is still in the composer', async () => {
+    const { createFakeHost } = await import('../test/fakeHost');
+    const { AppShellForDraft } = await import('../test/draftHarness');
+    const client = createFakeHost({ 'claude.check': () => missing, 'session.quickStart': () => Promise.reject(notFound()) });
+    const { user, store } = renderWithIdx(<AppShellForDraft />, { client });
+    await user.type(box(), 'remember me{Enter}');
+    await waitFor(() => expect(box().value).toBe('remember me'));
+    await user.click(within(await screen.findByRole('alert')).getByRole('button', { name: 'Set path in Settings' }));
+    expect(screen.queryByRole('textbox', { name: 'Message' })).toBeNull();
+    act(() => { store.setState({ view: 'chat' }); });
+    expect(box().value).toBe('remember me');
+    expect(store.getState().composerDrafts).toEqual({});
+  });
+});

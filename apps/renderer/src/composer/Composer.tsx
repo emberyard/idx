@@ -47,7 +47,22 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   const emptySandbox = useIdx((s) => (s.activeProjectId ? s.projects[s.activeProjectId]?.kind === 'sandbox' : true)) && messages.length === 0;
   const focusNonce = useIdx((s) => s.composerFocus);
   const startingChat = useIdx((s) => s.startingChat);
-  const [text, setText] = useState('');
+  const idxStoreForDraft = useIdxStore();
+  const draftKey = useRef(projectId ?? '');
+  draftKey.current = projectId ?? '';
+  const [text, setText] = useState(() => idxStoreForDraft.getState().composerDrafts[projectId ?? ''] ?? '');
+  const textRef = useRef(text);
+  textRef.current = text;
+  // Unsent text survives the composer going away (e.g. Settings and back): saved on unmount, taken on the next mount.
+  useEffect(() => {
+    const take = (d: Record<string, string>, key: string) => { const { [key]: _taken, ...rest } = d; return rest; };
+    idxStoreForDraft.setState((s) => ({ composerDrafts: take(s.composerDrafts, draftKey.current) }));
+    return () => {
+      const key = draftKey.current;
+      const value = textRef.current;
+      idxStoreForDraft.setState((s) => ({ composerDrafts: value.trim() ? { ...take(s.composerDrafts, key), [key]: value } : take(s.composerDrafts, key) }));
+    };
+  }, [idxStoreForDraft]);
   /** ticket 46: the last prompt could not start because Claude Code is missing; it is back in the box. */
   const [cliMissing, setCliMissing] = useState(false);
   const [hist, setHist] = useState<HistoryState>(HISTORY_IDLE);
