@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { HOST_CLOCK_JUMP_MS, HOST_PING_INTERVAL_MS, HOST_PING_MAX_MISSES, HOST_PING_TIMEOUT_MS, HOST_RESUME_GRACE_MS } from '@idx/protocol/config-desktop';
+import { HOST_CLOCK_JUMP_MS, HOST_PING_INTERVAL_MS, HOST_PING_MAX_MISSES, HOST_PING_TIMEOUT_MS, HOST_RESUME_GRACE_MS, HOST_SUSPEND_MAX_AWAKE_MS } from '@idx/protocol/config-desktop';
 import { wireSleepWake } from '../power/sleep-wake';
 import { HostConnection, pingHost, type RpcLike } from './host-api';
 import { HostSupervisor, type ChildLike } from './supervisor';
@@ -28,7 +28,7 @@ function fakeChild(pid: number): FakeChild {
   return child;
 }
 
-function setup(opts: { lockDelayMs?: number } = {}) {
+function setup(opts: { lockDelayMs?: number; baseMs?: number } = {}) {
   const children: FakeChild[] = [];
   const logs: string[] = [];
   // `answering` false = the host is suspended/frozen: calls never resolve (only the ping timeout ends them).
@@ -59,8 +59,8 @@ function setup(opts: { lockDelayMs?: number } = {}) {
       log: (_level, msg) => { logs.push(msg); },
     },
     {
-      baseMs: 500, maxMs: 30_000, stableResetMs: 60_000, pingIntervalMs: HOST_PING_INTERVAL_MS, pingMaxMisses: HOST_PING_MAX_MISSES,
-      stopGraceMs: 5_000, resumeGraceMs: HOST_RESUME_GRACE_MS, clockJumpMs: HOST_CLOCK_JUMP_MS,
+      baseMs: opts.baseMs ?? 500, maxMs: 120_000, stableResetMs: 60_000, pingIntervalMs: HOST_PING_INTERVAL_MS, pingMaxMisses: HOST_PING_MAX_MISSES,
+      stopGraceMs: 5_000, resumeGraceMs: HOST_RESUME_GRACE_MS, clockJumpMs: HOST_CLOCK_JUMP_MS, suspendMaxAwakeMs: HOST_SUSPEND_MAX_AWAKE_MS,
     },
   );
   return { sup, children, logs, state };
@@ -92,7 +92,8 @@ describe('host watchdog across sleep (IDX-49)', () => {
 
     sup.suspend();
     state.answering = false; // suspended with the Mac
-    await vi.advanceTimersByTimeAsync(10 * MIN); // even if timers ran while "asleep", nothing pings
+    await vi.advanceTimersByTimeAsync(20_000); // the few seconds before the Mac actually sleeps: nothing pings
+    await sleepFor(10 * MIN);
     expect(state.pings).toBe(2);
     expect(sup.watchdogPaused).toBe(true);
 
@@ -200,6 +201,68 @@ describe('host watchdog across sleep (IDX-49)', () => {
     await vi.advanceTimersByTimeAsync(HOST_RESUME_GRACE_MS * 2);
     expect(state.pings).toBe(at);
     expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe('sleep edge cases found by verify-refute (IDX-49)', () => {
+  it('a missed resume event: a late tick after the sleep resumes the watchdog anyway', async () => {
+    const { sup, children, logs, state } = setup();
+    await sup.start();
+    sup.suspend();
+    await sleepFor(30 * MIN);
+    await vi.advanceTimersByTimeAsync(HOST_PING_INTERVAL_MS); // first timer after wake, 30 min late
+    expect(logs.some((l) => /woke without a resume event/.test(l))).toBe(true);
+    await vi.advanceTimersByTimeAsync(HOST_RESUME_GRACE_MS + HOST_PING_INTERVAL_MS);
+    expect(state.pings).toBeGreaterThan(0);
+    expect(children[0]!.signals).toEqual([]);
+  });
+
+  it('a missed resume event with no sleep at all: on-time ticks resume the watchdog after a while', async () => {
+    const { sup, logs } = setup();
+    await sup.start();
+    sup.suspend();
+    await vi.advanceTimersByTimeAsync(HOST_SUSPEND_MAX_AWAKE_MS);
+    expect(logs.some((l) => /no resume event; assuming awake/.test(l))).toBe(true);
+    await vi.advanceTimersByTimeAsync(HOST_RESUME_GRACE_MS);
+    expect(sup.watchdogPaused).toBe(false);
+  });
+
+  it('a host that crashes inside the wake grace is respawned once, not twice (restart still pending when the grace ends)', async () => {
+    const { sup, children, state } = setup({ baseMs: 60_000 }); // a crash-looping host's long backoff
+    await sup.start();
+    sup.suspend();
+    sup.resume();
+    await vi.advanceTimersByTimeAsync(10_000);
+    state.answering = false; // its port is gone
+    children[0]!.kill('SIGSEGV'); // crash 10 s into the grace; restart due in 60 s, after the grace
+    await vi.advanceTimersByTimeAsync(60_000 + 1_000);
+    state.answering = true;
+    await vi.advanceTimersByTimeAsync(3 * MIN); // long enough for any second, stale restart to fire
+    expect(children).toHaveLength(2);
+    expect(children[1]!.signals).toEqual([]);
+  });
+
+  it('a sleep while the host is starting (lockfile wait spans it) does not kill the starting host', async () => {
+    const children: FakeChild[] = [];
+    const logs: string[] = [];
+    let call = 0;
+    const sup = new HostSupervisor({
+      command: () => ({ command: 'electron', args: ['host.js'], env: {} }),
+      spawn: () => { const c = fakeChild(200 + children.length); children.push(c); return c; },
+      readLock: async () => null,
+      // first wait "times out" because the wall clock jumped across the sleep; the second finds the lock
+      waitForLock: async (pid) => { call += 1; await new Promise((r) => { setTimeout(r, 1_000); }); return call === 1 ? null : { pid: pid ?? 0, port: 4200, token: 't' }; },
+      isPidAlive: () => false, killPid: vi.fn(), ping: async () => true, now: () => Date.now(), log: (_l, m) => { logs.push(m); },
+    }, { baseMs: 500, maxMs: 30_000, stableResetMs: 60_000, pingIntervalMs: 5_000, pingMaxMisses: 3, stopGraceMs: 5_000, resumeGraceMs: 30_000, clockJumpMs: 30_000, suspendMaxAwakeMs: 120_000 });
+    const started = sup.start();
+    await vi.advanceTimersByTimeAsync(500); // spawned, waiting for its lockfile
+    sup.suspend();
+    sup.resume();
+    await vi.advanceTimersByTimeAsync(2_000);
+    await expect(started).resolves.toEqual({ port: 4200, token: 't' });
+    expect(children).toHaveLength(1);
+    expect(children[0]!.signals).toEqual([]);
+    expect(logs.some((l) => /spanned a sleep/.test(l))).toBe(true);
   });
 });
 

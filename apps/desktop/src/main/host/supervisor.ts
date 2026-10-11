@@ -41,6 +41,8 @@ export interface SupervisorOptions {
   resumeGraceMs: number;
   /** IDX-49: a watchdog tick this late means the process was suspended: treated as a wake. */
   clockJumpMs: number;
+  /** IDX-49: "asleep" yet timers ran on time this long = the 'resume' event was missed: resume anyway. */
+  suspendMaxAwakeMs: number;
 }
 
 const endpointOf = (lock: HostLock): HostEndpoint => ({ port: lock.port, token: lock.token });
@@ -66,6 +68,8 @@ export class HostSupervisor {
   /** Bumped on suspend/resume: a ping that was in flight across a sleep is ignored, whatever it returns. */
   private pingEpoch = 0;
   private lastTickAt = 0;
+  /** IDX-49: runs only while asleep, to recover from a missing 'resume' event. */
+  private sleepSentinel: ReturnType<typeof setInterval> | null = null;
   private restartTimer: ReturnType<typeof setTimeout> | null = null;
   private stopping = false;
   private lockPoll: AbortController | null = null;
@@ -142,6 +146,20 @@ export class HostSupervisor {
     this.misses = 0;
     this.stopPing();
     this.clearGrace();
+    // Failsafe for a 'resume' that never arrives: while really asleep no timer runs, so a tick that arrives late means
+    // we woke, and on-time ticks for `suspendMaxAwakeMs` mean we are awake and missed the event. Either → resume().
+    let last = this.deps.now();
+    let awakeMs = 0;
+    this.sleepSentinel = setInterval(() => {
+      const now = this.deps.now();
+      const late = now - last - this.opts.pingIntervalMs;
+      last = now;
+      awakeMs = late >= this.opts.clockJumpMs ? Number.POSITIVE_INFINITY : awakeMs + this.opts.pingIntervalMs;
+      if (awakeMs >= this.opts.suspendMaxAwakeMs) {
+        this.deps.log('info', late >= this.opts.clockJumpMs ? 'woke without a resume event (late tick)' : 'no resume event; assuming awake');
+        this.resume();
+      }
+    }, this.opts.pingIntervalMs);
   }
 
   /**
@@ -158,7 +176,8 @@ export class HostSupervisor {
     this.clearGrace();
     this.graceTimer = setTimeout(() => {
       this.graceTimer = null;
-      if (this.endpoint !== undefined && !this.stopping && !this.asleep) this.startPing();
+      // only a host that is actually up (spawned or adopted) is watched; a pending restart owns the rest
+      if (this.endpoint !== undefined && !this.stopping && !this.asleep && (this.child !== null || this.adoptedPid !== null) && this.restartTimer === null) this.startPing();
     }, this.opts.resumeGraceMs);
   }
 
@@ -175,6 +194,8 @@ export class HostSupervisor {
   private clearGrace(): void {
     if (this.graceTimer) clearTimeout(this.graceTimer);
     this.graceTimer = null;
+    if (this.sleepSentinel) clearInterval(this.sleepSentinel);
+    this.sleepSentinel = null;
   }
 
   private async spawnOnce(): Promise<void> {
@@ -193,7 +214,14 @@ export class HostSupervisor {
     this.child = child;
     child.once('exit', (code, signal) => { poll.abort(); this.onExit(child, `exit code=${String(code)} signal=${String(signal)}`); });
     child.once('error', (err) => { poll.abort(); this.onExit(child, `spawn error: ${err.message}`); });
-    const lock = await this.deps.waitForLock(child.pid, poll.signal);
+    let epoch = this.pingEpoch;
+    let lock = await this.deps.waitForLock(child.pid, poll.signal);
+    // IDX-49: the start deadline is wall-clock; a sleep (or wake) during it is not a failed start. Wait again.
+    while (!lock && this.child === child && !this.stopping && (epoch !== this.pingEpoch || this.asleep)) {
+      this.deps.log('info', `host pid=${child.pid ?? '?'} start spanned a sleep; waiting for its lockfile again`);
+      epoch = this.pingEpoch;
+      lock = await this.deps.waitForLock(child.pid, poll.signal);
+    }
     if (this.child !== child || this.stopping) return;
     if (!lock) {
       this.deps.log('error', `host pid=${child.pid ?? '?'} wrote no lockfile in time; killing`);
@@ -216,6 +244,7 @@ export class HostSupervisor {
     this.readyAt = null;
     const delay = this.backoff.next();
     this.deps.log('warn', `host down (${reason}); restarting in ${delay}ms`);
+    if (this.restartTimer) clearTimeout(this.restartTimer); // never two pending spawns
     this.restartTimer = setTimeout(() => { void this.spawnOnce(); }, delay);
   }
 

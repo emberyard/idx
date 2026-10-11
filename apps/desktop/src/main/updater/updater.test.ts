@@ -263,3 +263,17 @@ describe('UpdaterController restart guard (IDX-48)', () => {
     expect(u.quitAndInstall).not.toHaveBeenCalled();
   });
 });
+
+describe('UpdaterController install failure (IDX-48, verify-refute)', () => {
+  it('a failing shutdown puts the update back to ready (the Restart button keeps working)', async () => {
+    const { c, u, deps } = setup();
+    deps.prepareForQuit.mockRejectedValueOnce(new Error('flush failed'));
+    c.check();
+    u.emit('update-downloaded', { version: '0.2.0' });
+    const p = c.install();
+    await vi.advanceTimersByTimeAsync(3000);
+    await p;
+    expect(c.getStatus()).toEqual({ phase: 'ready', version: '0.2.0' });
+    expect(u.quitAndInstall).not.toHaveBeenCalled();
+  });
+});

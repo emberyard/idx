@@ -122,10 +122,16 @@ export class UpdaterController {
     }
     const version = this.status.version;
     this.set({ phase: 'installing', version });
-    await new Promise<void>((resolve) => { setTimeout(resolve, this.d.installDelayMs); }); // let the UI show "Installing…"
-    await this.d.prepareForQuit();
-    // silent=true: our own UI, avoids a squirrel.mac race; forceRunAfter=true: relaunch.
-    this.d.updater.quitAndInstall(true, true);
+    try {
+      await new Promise<void>((resolve) => { setTimeout(resolve, this.d.installDelayMs); }); // let the UI show "Installing…"
+      await this.d.prepareForQuit();
+      // silent=true: our own UI, avoids a squirrel.mac race; forceRunAfter=true: relaunch.
+      this.d.updater.quitAndInstall(true, true);
+    } catch (err) {
+      // never leave a "Restart" button that does nothing: back to ready, so it can be tried again
+      this.d.log('error', `update install failed: ${String(err)}`);
+      this.set({ phase: 'ready', version });
+    }
   }
 
   private init(): void {

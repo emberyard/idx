@@ -101,7 +101,7 @@ async function main(): Promise<void> {
     {
       baseMs: C.HOST_RESTART_BASE_MS, maxMs: C.HOST_RESTART_MAX_MS, stableResetMs: C.HOST_STABLE_RESET_MS,
       pingIntervalMs: C.HOST_PING_INTERVAL_MS, pingMaxMisses: C.HOST_PING_MAX_MISSES, stopGraceMs: C.HOST_STOP_GRACE_MS,
-      resumeGraceMs: C.HOST_RESUME_GRACE_MS, clockJumpMs: C.HOST_CLOCK_JUMP_MS,
+      resumeGraceMs: C.HOST_RESUME_GRACE_MS, clockJumpMs: C.HOST_CLOCK_JUMP_MS, suspendMaxAwakeMs: C.HOST_SUSPEND_MAX_AWAKE_MS,
     },
   );
 

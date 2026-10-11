@@ -2,6 +2,7 @@ import { RENDERER, UPDATE_PILL } from '#config';
 import { RotateCw, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { preload, type UpdateStatus } from '../host/preload';
+import { cn } from '../lib/cn';
 import { Button, IconButton } from '../ui';
 
 const KEY = RENDERER.storage.updateDismissed;
@@ -26,7 +27,7 @@ export function useUpdateStatus(): UpdateStatus {
  * colour alarm, no motion. "Not now" hides it for that version (in every window); a newer download shows it again.
  * Restart goes through main, which asks first when chats are running (the ⌘Q guard).
  */
-export function UpdatePill() {
+export function UpdatePill({ compact = false }: { compact?: boolean }) {
   const status = useUpdateStatus();
   const [dismissed, setDismissed] = useState<string | null>(readDismissed);
   const [busy, setBusy] = useState(false);
@@ -48,8 +49,9 @@ export function UpdatePill() {
   };
   return (
     <div role="status" aria-label={UPDATE_PILL.label(version)}
-      className="app-no-drag inline-flex h-control-sm shrink-0 items-center gap-1 rounded-full border border-border bg-popover pl-3 pr-1 text-sm text-muted-foreground">
-      <span className="truncate">{UPDATE_PILL.label(version)}</span>
+      title={compact ? UPDATE_PILL.label(version) : undefined}
+      className={cn('app-no-drag inline-flex h-control-sm shrink-0 items-center gap-1 rounded-full border border-border bg-popover pr-1 text-sm text-muted-foreground', compact ? 'pl-1' : 'pl-3')}>
+      {compact ? null : <span className="truncate">{UPDATE_PILL.label(version)}</span>}
       <Button size="xs" variant="secondary" className="rounded-full" disabled={busy} onClick={() => void restart()}>
         <RotateCw aria-hidden />{busy ? UPDATE_PILL.restarting : UPDATE_PILL.restart}
       </Button>

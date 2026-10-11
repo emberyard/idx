@@ -32,8 +32,8 @@ export function TopBar({ strip }: { strip: ReactNode }) {
         </Button>
       </Tooltip>
       <div className="min-w-0 flex-1">{strip}</div>
-      {/* Update pill: hidden in a very narrow bar (Settings ▸ About and the notification still offer it). */}
-      {compact ? null : <UpdatePill />}
+      {/* Update pill: in a very narrow bar only its buttons show (the label stays as its accessible name). */}
+      <UpdatePill compact={compact} />
       <button type="button" aria-label="Search projects, sessions and commands" onClick={() => actions.setPaletteOpen(true)}
         title={compact ? 'Search (⌘K)' : undefined}
         className="app-no-drag inline-flex h-control-sm shrink-0 items-center gap-2 rounded-control border border-border px-2.5 text-sm text-muted-foreground transition-quick hover:bg-hover">

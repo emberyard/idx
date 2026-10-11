@@ -30,6 +30,11 @@ export const HOST_RESUME_GRACE_MS = 30_000;
  * report, e.g. a dark wake): treated as a wake, never as missed pings.
  */
 export const HOST_CLOCK_JUMP_MS = 30_000;
+/**
+ * IDX-49: after 'suspend', on-time timer ticks for this long mean the Mac is awake and the 'resume' event was missed
+ * (the system can also take a few seconds to actually sleep after 'suspend'): the watchdog resumes anyway.
+ */
+export const HOST_SUSPEND_MAX_AWAKE_MS = 120_000;
 /** IDX-49: dev builds only — `1` exposes powerMonitor suspend/resume to the main-process inspector for a live check. */
 export const ENV_TEST_POWER_HOOK = 'IDX_TEST_POWER_HOOK';
 /** IDX-49: after wake main checks its own host socket with one ping this long; no answer = reconnect it (quietly). */

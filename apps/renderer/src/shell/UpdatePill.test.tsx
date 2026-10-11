@@ -69,4 +69,13 @@ describe('UpdatePill (IDX-48)', () => {
     act(() => { window.dispatchEvent(new StorageEvent('storage', { key: RENDERER.storage.updateDismissed, newValue: '0.2.0' })); });
     expect(screen.queryByRole('status')).toBeNull();
   });
+
+  it('a very narrow window keeps the pill (buttons only, label as its name)', async () => {
+    withStatus({ state: 'ready', version: '0.2.0' });
+    render(<UpdatePill compact />);
+    const pill = await screen.findByRole('status', { name: UPDATE_PILL.label('0.2.0') });
+    expect(pill.textContent).not.toContain('Restart to update');
+    expect(screen.getByRole('button', { name: UPDATE_PILL.restart })).toBeTruthy();
+    expect(screen.getByRole('button', { name: UPDATE_PILL.dismiss })).toBeTruthy();
+  });
 });
