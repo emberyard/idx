@@ -1,3 +1,4 @@
+import type { EditorId } from '#config';
 import { vi } from 'vitest';
 import { setPreloadForTests, type IdxPreload } from '../host/preload';
 
@@ -9,6 +10,7 @@ export function createPreloadMock(): IdxPreload {
     openExternal: vi.fn(async () => {}),
     revealInFinder: vi.fn(async () => {}),
     openInEditor: vi.fn(async () => {}),
+    listEditors: vi.fn(async (): Promise<EditorId[]> => ['cursor']),
     pickFolder: vi.fn(async () => null),
     pasteLastScreenshot: vi.fn(async () => null),
     saveClipboardImage: vi.fn(async () => '/tmp/idx/paste-1.png'),

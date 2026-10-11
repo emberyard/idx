@@ -1,4 +1,4 @@
-import { LAYOUT, PERMISSION_MODES, PRODUCT_NAME, SANDBOX_CLEANUP_MAX_DAYS, SHORTCUTS, SHORTCUT_SCOPE_LABELS, type ShortcutScope, permissionModeInfo } from '#config';
+import { type EditorChoice, LAYOUT, PERMISSION_MODES, editorLabel, PRODUCT_NAME, SANDBOX_CLEANUP_MAX_DAYS, SHORTCUTS, SHORTCUT_SCOPE_LABELS, type ShortcutScope, permissionModeInfo } from '#config';
 import { BypassConfirm } from '../composer/BypassConfirm';
 import { ArchiveSettings } from './Archive';
 import { Card, Row, StackContext } from './parts';
@@ -8,6 +8,7 @@ import { useNarrowerThan } from '../lib/useElementWidth';
 import { useReadingWidth } from '../lib/readingWidth';
 import { preload, type UpdateStatus } from '../host/preload';
 import { cn } from '../lib/cn';
+import { useEditor, useInstalledEditors } from '../lib/editor';
 import { useAsync } from '../lib/useAsync';
 import { useClient, useIdx, useIdxStore } from '../store/context';
 import { modeForProject } from '../store/modes';
@@ -47,6 +48,21 @@ function SandboxCleanup() {
           onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
         days
       </label>
+    </Row>
+  );
+}
+
+/** "Open in…" everywhere (files, diff, strip): the editors found on this Mac plus the macOS default app (audit D4). */
+function DefaultEditor() {
+  const prefs = usePrefs();
+  const editor = useEditor();
+  const installed = useInstalledEditors((s) => s.list);
+  const choices: EditorChoice[] = [...(installed ?? []), 'default'];
+  return (
+    <Row label="Open files in" description={installed && installed.length === 0 ? 'No supported editor found; files open in their default app.' : 'Used by every Open in… button.'}>
+      <DropdownMenu label="Open files in" align="end"
+        entries={choices.map((c) => ({ kind: 'item', id: c, label: editorLabel(c), checked: c === editor.choice, onSelect: () => prefs.update({ editor: c }) }))}
+        trigger={(p) => <Button {...p} variant="outline" size="sm" aria-label={`Open files in: ${editor.label}`}>{editor.label}<ChevronDown /></Button>} />
     </Row>
   );
 }
@@ -132,6 +148,7 @@ function General() {
         <Tabs label="Session header" value={prefs.sessionHeader ? 'show' : 'hide'} onValueChange={(v) => prefs.update({ sessionHeader: v === 'show' })}
           items={[{ value: 'show', label: 'Show' }, { value: 'hide', label: 'Hide' }]} />
       </Row>
+      <DefaultEditor />
       <SandboxCleanup />
     </Card>
   );

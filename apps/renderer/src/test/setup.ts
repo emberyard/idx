@@ -3,6 +3,7 @@ import { cleanup } from '@testing-library/react';
 import { afterEach, beforeEach } from 'vitest';
 import { installPreloadMock } from './preloadMock';
 import { DEFAULT_PREFS, usePrefs } from '../theme/prefs';
+import { useInstalledEditors } from '../lib/editor';
 
 class RO {
   observe() {}
@@ -24,5 +25,6 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   usePrefs.setState(DEFAULT_PREFS);
+  useInstalledEditors.setState({ list: null, loading: false });
   document.documentElement.removeAttribute('data-theme');
 });

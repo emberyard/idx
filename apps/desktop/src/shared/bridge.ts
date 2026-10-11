@@ -1,4 +1,5 @@
-import type { ShortcutMenuCommand } from '@idx/protocol/config';
+import type { EditorChoice, EditorId, ShortcutMenuCommand } from '@idx/protocol/config';
+export type { EditorChoice, EditorId };
 export type Unsubscribe = () => void;
 export interface Point { x: number; y: number }
 export interface PanelRect { x: number; y: number; width: number; height: number }
@@ -26,7 +27,6 @@ export interface BrowserTab {
   active: boolean;
 }
 
-export type EditorChoice = 'cursor' | 'vscode' | 'default';
 
 export type ProjectSlot = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
 /** Native menu → renderer commands: one per `SHORTCUTS` row with a `command` (config.ts), plus the project slots. */
@@ -101,8 +101,10 @@ export interface IdxBridge {
     pathForFile(file: File): string;
     /** Reveal a file/folder in Finder. */
     revealInFinder(absPath: string): Promise<void>;
-    /** Open in Cursor / VS Code (CLI if on PATH, else `open -a`) or the OS default; false if nothing worked. */
+    /** Open in one of EDITORS (CLI if on PATH, else `open -a`) or the OS default; false if nothing worked. */
     openInEditor(absPath: string, editor: EditorChoice): Promise<boolean>;
+    /** Installed editors (EDITORS order), detected once per launch. */
+    listEditors(): Promise<EditorId[]>;
     /**
      * `idx-file://local/<path>` URL for <img>/<video>/<embed> previews (sync, no IPC). Main serves it read-only,
      * only inside a registered project root or the screenshot folder (403 otherwise), with Range support.

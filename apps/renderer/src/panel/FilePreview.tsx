@@ -4,7 +4,7 @@ import { LazyMarkdown as Markdown } from '../chat/LazyMarkdown';
 import { fileUrl, joinPath } from '../lib/fileUrl';
 import { useAsync } from '../lib/useAsync';
 import { useClient } from '../store/context';
-import { preload } from '../host/preload';
+import { useEditor } from '../lib/editor';
 import { AsyncBoundary, Button, EmptyState, SkeletonList } from '../ui';
 
 export type PreviewKind = 'markdown' | 'image' | 'video' | 'pdf' | 'code';
@@ -21,6 +21,7 @@ export const langFor = (path: string): string | undefined => LANG[path.split('.'
 
 export function FilePreview({ root, path }: { root: string; path: string }) {
   const client = useClient();
+  const editor = useEditor();
   const kind = previewKind(path);
   const abs = joinPath(root, path);
   const text = useAsync(
@@ -38,7 +39,7 @@ export function FilePreview({ root, path }: { root: string; path: string }) {
         <EmptyState compact icon={FileQuestion} title="Binary file" description="No text preview for this file type." />
       ) : text.data?.kind === 'too_large' ? (
         <EmptyState compact icon={FileQuestion} title="Too large to preview" description={`${Math.round(text.data.size / 1024)} KB. Open it in your editor instead.`}
-          action={<Button size="xs" variant="outline" onClick={() => void preload().openInEditor(abs, 'cursor')}>Open in editor</Button>} />
+          action={<Button size="xs" variant="outline" onClick={() => editor.open(abs)}>Open in {editor.label}</Button>} />
       ) : text.data?.kind === 'text' ? (
         kind === 'markdown'
           ? <div className="overflow-y-auto p-4"><Markdown text={text.data.text} /></div>

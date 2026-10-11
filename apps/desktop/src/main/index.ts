@@ -22,7 +22,7 @@ import { createLogger, setLogSink } from './log';
 import { buildAppMenuTemplate } from './menu/app-menu';
 import { resolveDataDir, resolveHostCommand, resolveRendererEntry } from './paths';
 import { installFileProtocol, realRoots, registerFileSchemePrivileged } from './files/electron';
-import { lastScreenshotPath, openPathInEditor, pickFolder, revealInFinder, saveClipboardImageTo, screenshotFolder } from './shell/electron';
+import { lastScreenshotPath, listInstalledEditors, openPathInEditor, pickFolder, revealInFinder, saveClipboardImageTo, screenshotFolder } from './shell/electron';
 import { createShutdown, startApp } from './startup';
 import { electronUpdaterLike, resetNetwork } from './updater/electron';
 import { UpdaterController } from './updater/updater';
@@ -225,6 +225,7 @@ async function main(): Promise<void> {
       saveClipboardImage: () => saveClipboardImageTo(clipboardImageDir),
       revealInFinder,
       openInEditor: openPathInEditor,
+      listEditors: listInstalledEditors,
       // Endpoint only once windows are restored: an early window must not hydrate before its record exists.
       bootstrap: () => {
         const ep = supervisor.currentEndpoint;

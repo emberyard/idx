@@ -161,7 +161,7 @@ it('tab menu: Reveal in Finder, Open in editor and Open terminal here act on tha
   await user.click(screen.getByRole('menuitem', { name: 'Reveal in Finder' }));
   expect(pm().revealInFinder).toHaveBeenCalledWith('/sb/seven');
   await menuFor(/sandbox-7/);
-  await user.click(screen.getByRole('menuitem', { name: 'Open in editor' }));
+  await user.click(await screen.findByRole('menuitem', { name: 'Open in Cursor' }));
   expect(pm().openInEditor).toHaveBeenCalledWith('/sb/seven', 'cursor');
   await menuFor(/sandbox-7/);
   await user.click(screen.getByRole('menuitem', { name: 'Open terminal here' }));

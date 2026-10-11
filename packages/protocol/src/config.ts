@@ -252,6 +252,27 @@ export const FILES = {
   defaultIgnores: ['.git', 'node_modules', 'dist', 'out', 'build', '.next', '.turbo', 'coverage', '.cache', '.DS_Store'],
 } as const
 
+/**
+ * "Open in…" editors (audit D4). The desktop shell lists the ones installed (Spotlight by bundle id, else
+ * /Applications/<app>.app) and Settings ▸ General picks the default; the first installed one wins until then.
+ * `cli` is tried first when on PATH, then `open -a <app>`.
+ */
+export const EDITORS = [
+  { id: 'cursor', label: 'Cursor', app: 'Cursor', bundleId: 'com.todesktop.230313mzl4w4u92', cli: 'cursor' },
+  { id: 'vscode', label: 'VS Code', app: 'Visual Studio Code', bundleId: 'com.microsoft.VSCode', cli: 'code' },
+  { id: 'zed', label: 'Zed', app: 'Zed', bundleId: 'dev.zed.Zed', cli: 'zed' },
+  { id: 'sublime', label: 'Sublime Text', app: 'Sublime Text', bundleId: 'com.sublimetext.4', cli: 'subl' },
+  { id: 'xcode', label: 'Xcode', app: 'Xcode', bundleId: 'com.apple.dt.Xcode', cli: 'xed' },
+] as const;
+export type EditorId = (typeof EDITORS)[number]['id'];
+export const EDITOR_IDS = EDITORS.map((e) => e.id) as [EditorId, ...EditorId[]];
+/** An editor choice: one of EDITORS, or the file type's macOS default app. */
+export type EditorChoice = EditorId | 'default';
+export const SYSTEM_EDITOR_LABEL = 'System default';
+export function editorLabel(choice: EditorChoice): string {
+  return choice === 'default' ? SYSTEM_EDITOR_LABEL : EDITORS.find((e) => e.id === choice)?.label ?? SYSTEM_EDITOR_LABEL;
+}
+
 export const GEMINI = {
   idleMs: 1500,
   tickMs: 250,

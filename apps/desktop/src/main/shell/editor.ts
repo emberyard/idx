@@ -1,12 +1,23 @@
 import { isAbsolute, join } from 'node:path';
+import { EDITORS, type EditorChoice, type EditorId } from '@idx/protocol/config';
 
-export type Editor = 'cursor' | 'vscode' | 'default';
+export type Editor = EditorChoice;
 export type EditorAttempt = { kind: 'exec'; command: string; args: string[] } | { kind: 'openPath' };
 
-const EDITORS: Record<Exclude<Editor, 'default'>, { cli: string; app: string }> = {
-  cursor: { cli: 'cursor', app: 'Cursor' },
-  vscode: { cli: 'code', app: 'Visual Studio Code' },
-};
+export interface DetectDeps {
+  /** Paths Spotlight knows for a bundle id (`mdfind kMDItemCFBundleIdentifier == …`). */
+  mdfind(bundleId: string): Promise<string[]>;
+  exists(path: string): boolean;
+}
+
+/** Installed editors, in EDITORS order. Spotlight by bundle id first (any folder), else /Applications/<app>.app. */
+export async function detectEditors(d: DetectDeps): Promise<EditorId[]> {
+  const hits = await Promise.all(EDITORS.map(async (e) => {
+    const spotlight = await d.mdfind(e.bundleId).catch(() => [] as string[]);
+    return spotlight.length > 0 || d.exists(`/Applications/${e.app}.app`);
+  }));
+  return EDITORS.filter((_, i) => hits[i]).map((e) => e.id);
+}
 
 /** Apps launched from Finder get a minimal PATH; also look where editor CLIs usually live. */
 const EXTRA_BINS = ['/usr/local/bin', '/opt/homebrew/bin'];
@@ -22,7 +33,8 @@ export function findOnPath(name: string, pathEnv: string, home: string, isExecut
 
 export function editorAttempts(editor: Editor, path: string, find: (name: string) => string | null): EditorAttempt[] {
   if (editor === 'default') return [{ kind: 'openPath' }];
-  const e = EDITORS[editor];
+  const e = EDITORS.find((x) => x.id === editor);
+  if (!e) return [{ kind: 'openPath' }];
   const cli = find(e.cli);
   return [
     ...(cli ? [{ kind: 'exec' as const, command: cli, args: [path] }] : []),

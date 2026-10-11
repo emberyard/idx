@@ -1,4 +1,4 @@
-import { DEFAULT_PERMISSION_MODE, PERMISSION_MODE_IDS, RENDERER } from '#config';
+import { DEFAULT_PERMISSION_MODE, EDITOR_IDS, type EditorChoice, PERMISSION_MODE_IDS, RENDERER } from '#config';
 import { create } from 'zustand';
 import type { PermissionMode } from '../host/rpc';
 
@@ -29,14 +29,18 @@ export interface Prefs {
   lastModel: string | null;
   lastMode: PermissionMode | null;
   lastProfileId: string | null;
+  /** "Open in…" editor (Settings ▸ General). null = the first installed one. */
+  editor: EditorChoice | null;
 }
 export const DEFAULT_PREFS: Prefs = {
   defaultMode: DEFAULT_PERMISSION_MODE, defaultProfileId: null, chatWidth: 'normal', sessionHeader: true, profileByProject: {}, modeByProject: {}, bypassConfirmed: {}, alwaysBypass: false, alwaysBypassIntroduced: false,
-  lastModel: null, lastMode: null, lastProfileId: null,
+  lastModel: null, lastMode: null, lastProfileId: null, editor: null,
 };
 
 const MODES: ReadonlySet<string> = new Set(PERMISSION_MODE_IDS);
 const isMode = (v: unknown): v is PermissionMode => typeof v === 'string' && MODES.has(v);
+const EDITOR_CHOICES: ReadonlySet<string> = new Set([...EDITOR_IDS, 'default']);
+const isEditor = (v: unknown): v is EditorChoice => typeof v === 'string' && EDITOR_CHOICES.has(v);
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /**
@@ -61,6 +65,7 @@ export function sanitizePrefs(raw: unknown): Prefs {
     lastModel: typeof r.lastModel === 'string' && r.lastModel.length > 0 ? r.lastModel : null,
     lastMode: isMode(r.lastMode) ? r.lastMode : null,
     lastProfileId: typeof r.lastProfileId === 'string' && r.lastProfileId.length > 0 ? r.lastProfileId : null,
+    editor: isEditor(r.editor) ? r.editor : null,
   };
 }
 
@@ -77,11 +82,11 @@ export const usePrefs = create<Prefs & { update(p: Partial<Prefs>): void }>((set
   update(p) {
     const {
       defaultMode, defaultProfileId, chatWidth, sessionHeader, profileByProject, modeByProject, bypassConfirmed, alwaysBypass, alwaysBypassIntroduced,
-      lastModel, lastMode, lastProfileId,
+      lastModel, lastMode, lastProfileId, editor,
     } = { ...get(), ...p };
     const next: Prefs = {
       defaultMode, defaultProfileId, chatWidth, sessionHeader, profileByProject, modeByProject, bypassConfirmed, alwaysBypass, alwaysBypassIntroduced,
-      lastModel, lastMode, lastProfileId,
+      lastModel, lastMode, lastProfileId, editor,
     };
     localStorage.setItem(RENDERER.storage.prefs, JSON.stringify(next));
     set(next);

@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron';
 import { parseBridgeArgs } from '../shared/bridge-args';
 import type {
-  BridgeBootstrap, BrowserTab, HostInfo, IdxBridge, MenuCommand, MoveOutcome, PanelRect, Unsubscribe, UpdateStatus, WindowPatch, WindowState,
+  BridgeBootstrap, BrowserTab, EditorId, HostInfo, IdxBridge, MenuCommand, MoveOutcome, PanelRect, Unsubscribe, UpdateStatus, WindowPatch, WindowState,
 } from '../shared/bridge';
 import { toIdxFileUrl } from '../shared/file-url';
 import { IPC } from '../shared/ipc';
@@ -66,6 +66,7 @@ const bridge: IdxBridge = {
     },
     revealInFinder: (absPath) => invoke<void>(IPC.revealInFinder, absPath),
     openInEditor: (absPath, editor) => invoke<boolean>(IPC.openInEditor, absPath, editor),
+    listEditors: () => invoke<EditorId[]>(IPC.listEditors),
     previewUrl: (absPath) => toIdxFileUrl(absPath),
   },
   update: {

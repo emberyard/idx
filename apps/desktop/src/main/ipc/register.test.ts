@@ -1,3 +1,4 @@
+import type { EditorId } from '@idx/protocol/config';
 import type { IpcMainEvent, IpcMainInvokeEvent } from 'electron';
 import { describe, expect, it, vi } from 'vitest';
 import { IPC } from '../../shared/ipc';
@@ -32,6 +33,7 @@ function setup() {
     saveClipboardImage: vi.fn(async () => '/data/screenshots/u.png'),
     revealInFinder: vi.fn(),
     openInEditor: vi.fn(async () => true),
+    listEditors: vi.fn(async (): Promise<EditorId[]> => ['cursor', 'zed']),
     bootstrap: vi.fn(() => ({ host: { url: 'ws://127.0.0.1:4100/?token=t', port: 4100, token: 't' }, appVersion: '0.1.0' })),
     isTrusted: (url) => url.startsWith('http://localhost:5173'),
     resolveWindowId: () => 'w1',
@@ -100,6 +102,9 @@ describe('registerIpc', () => {
     expect(await call(IPC.openInEditor, ev(), '/p/a.ts', 'vscode')).toBe(true);
     expect(d.openInEditor).toHaveBeenCalledWith('/p/a.ts', 'vscode');
     expect(() => call(IPC.openInEditor, ev(), '/p', 'emacs')).toThrow(/invalid arguments/);
+    expect(await call(IPC.openInEditor, ev(), '/p', 'zed')).toBe(true);
+    expect(await call(IPC.listEditors, ev())).toEqual(['cursor', 'zed']);
+    expect(() => call(IPC.listEditors, ev(), 'x')).toThrow(/invalid arguments/);
     expect(() => call(IPC.revealInFinder, ev(), 'relative')).toThrow(/invalid arguments/);
     expect(() => call(IPC.revealInFinder, ev('https://evil.dev/'), '/p')).toThrow(/untrusted/);
   });

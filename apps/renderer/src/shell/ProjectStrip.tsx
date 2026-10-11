@@ -2,6 +2,7 @@ import { AppWindow, Archive, Code, ExternalLink, Folder, FolderInput, FolderOpen
 import { type DragEvent, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type WheelEvent } from 'react';
 import { preload } from '../host/preload';
 import { cn } from '../lib/cn';
+import { useEditor } from '../lib/editor';
 import { isContextMenuKey } from '../lib/dom';
 import { useActions, useClient, useIdx } from '../store/context';
 import { isProjectBusy, stripProjectIds } from '../store/selectors';
@@ -19,6 +20,7 @@ export function ProjectStrip() {
   const ordered = useMemo(() => [...repos, ...sandboxes], [repos, sandboxes]);
   const busy = useIdx((s) => ordered.map((id) => isProjectBusy(s, id)).join(','));
   const actions = useActions();
+  const editor = useEditor();
   const client = useClient();
   const tabs = useRef<Record<string, HTMLElement | null>>({});
   const menuAnchor = useRef<HTMLElement | null>(null);
@@ -98,7 +100,7 @@ export function ProjectStrip() {
     ? [
         { kind: 'item', id: 'rename', label: 'Rename…', icon: Pencil, onSelect: () => setRenaming(menuFor) },
         { kind: 'item', id: 'reveal', label: 'Reveal in Finder', icon: FolderOpen, onSelect: () => void preload().revealInFinder(menuProject?.path ?? '') },
-        { kind: 'item', id: 'editor', label: 'Open in editor', icon: Code, onSelect: () => void preload().openInEditor(menuProject?.path ?? '', 'cursor') },
+        { kind: 'item', id: 'editor', label: `Open in ${editor.label}`, icon: Code, onSelect: () => editor.open(menuProject?.path ?? '') },
         { kind: 'item', id: 'terminal', label: 'Open terminal here', icon: SquareTerminal, onSelect: () => void openTerminalIn(menuFor) },
         ...(menuProject?.kind === 'sandbox'
           ? [{ kind: 'item', id: 'promote', label: 'Promote to folder…', icon: FolderInput, onSelect: () => void actions.promoteProject(menuFor) } satisfies MenuEntry]

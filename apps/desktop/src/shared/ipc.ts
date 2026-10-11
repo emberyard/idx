@@ -22,6 +22,7 @@ export const IPC = {
   saveClipboardImage: 'idx:shell:save-clipboard-image',
   revealInFinder: 'idx:shell:reveal-in-finder',
   openInEditor: 'idx:shell:open-in-editor',
+  listEditors: 'idx:shell:list-editors',
   updateCheck: 'idx:update:check',
   updateInstall: 'idx:update:install',
   updateGetStatus: 'idx:update:get-status',

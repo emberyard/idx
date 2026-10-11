@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { preload } from '../host/preload';
 import { copyText } from '../lib/clipboard';
 import { cn } from '../lib/cn';
+import { useEditor } from '../lib/editor';
 import { joinPath } from '../lib/fileUrl';
 import { useNarrowerThan } from '../lib/useElementWidth';
 import { useAsync } from '../lib/useAsync';
@@ -15,6 +16,7 @@ import { FileTree } from './FileTree';
 export { previewKind } from './FilePreview';
 
 export function FilesView({ projectId }: { projectId: string }) {
+  const editor = useEditor();
   const client = useClient();
   const root = useIdx((s) => s.projects[projectId]?.path ?? '');
   const [version, setVersion] = useState(0);
@@ -64,8 +66,8 @@ export function FilesView({ projectId }: { projectId: string }) {
                 <Tooltip label="Reveal in Finder" side="bottom">
                   <IconButton label="Reveal in Finder" size="xs" variant="ghost-muted" onClick={() => void preload().revealInFinder(abs)}><FolderOpen /></IconButton>
                 </Tooltip>
-                <Tooltip label="Open in Cursor" side="bottom">
-                  <IconButton label="Open in Cursor" size="xs" variant="ghost-muted" onClick={() => void preload().openInEditor(abs, 'cursor')}><Code /></IconButton>
+                <Tooltip label={`Open in ${editor.label}`} side="bottom">
+                  <IconButton label={`Open in ${editor.label}`} size="xs" variant="ghost-muted" onClick={() => editor.open(abs)}><Code /></IconButton>
                 </Tooltip>
               </div>
               <div className="flex min-h-0 flex-1 flex-col overflow-auto"><FilePreview root={root} path={selected} /></div>
