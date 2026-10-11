@@ -1,11 +1,12 @@
 import { GEMINI_SIGN_IN, SECRETS, type GeminiSignIn as Method } from '#config';
 import { KeyRound } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { preload } from '../host/preload';
 import type { Profile, SecretsStatus } from '../host/rpc';
 import { cn } from '../lib/cn';
 import { useClient } from '../store/context';
 import { usePrefs } from '../theme/prefs';
-import { Button, Input, toast } from '../ui';
+import { Button, Dialog, Input, toast } from '../ui';
 
 /** Where saved keys live, kept live from `secrets.changed`; null until the host answers. */
 export function useSecretsStatus(): SecretsStatus | null {
@@ -20,10 +21,13 @@ export function useSecretsStatus(): SecretsStatus | null {
   return status;
 }
 
+/** Saving is possible (the key may still have to be loaded from the Keychain on the first save). */
+const canSaveIn = (s: SecretsStatus | null): boolean => s !== null && s.state !== 'unavailable';
+
 /** The line under the key field: where the key is kept, or why it cannot be saved. */
 function SecretsNote({ status }: { status: SecretsStatus | null }) {
   if (status === null) return null;
-  if (status.state === 'keychain') {
+  if (status.state === 'keychain' || status.state === 'locked') {
     return (
       <p className="flex items-center gap-1 text-xs text-muted-foreground">
         <KeyRound aria-hidden className="size-icon-status" />{SECRETS.copy.keychain}
@@ -31,6 +35,34 @@ function SecretsNote({ status }: { status: SecretsStatus | null }) {
     );
   }
   return <p role={status.state === 'insecure' ? undefined : 'alert'} className={cn('text-xs', status.state === 'insecure' ? 'text-warning-foreground' : 'text-error-foreground')}>{status.message}</p>;
+}
+
+/**
+ * Settings ▸ Profiles ▸ Reset saved keys…: the way out of a lost or foreign Keychain key. Main (which alone holds the
+ * provider token) wipes every saved key on the host and deletes the wrapped key file; the next save makes a new key.
+ */
+export function ResetSavedKeys({ onReset }: { onReset(): void }) {
+  const status = useSecretsStatus();
+  const [open, setOpen] = useState(false);
+  const cancel = useRef<HTMLButtonElement>(null);
+  if (status === null || (!status.sealed && status.state !== 'unavailable')) return null;
+  const confirm = async () => {
+    setOpen(false);
+    const r = await preload().resetSavedKeys().catch((e: unknown) => ({ ok: false as const, message: e instanceof Error ? e.message : String(e) }));
+    if (r.ok) { toast({ title: SECRETS.copy.resetDone }); onReset(); }
+    else toast({ title: "Saved keys weren't reset", description: r.message, tone: 'error' });
+  };
+  return (
+    <div className="flex justify-end px-4 py-3">
+      <Button size="sm" variant="outline" onClick={() => setOpen(true)}>{SECRETS.copy.resetLabel}</Button>
+      <Dialog open={open} onOpenChange={setOpen} title={SECRETS.copy.resetTitle} description={SECRETS.copy.resetBody} initialFocusRef={cancel}>
+        <div className="flex justify-end gap-2 p-4">
+          <Button ref={cancel} variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
+          <Button variant="destructive" onClick={() => void confirm()}>{SECRETS.copy.resetConfirm}</Button>
+        </div>
+      </Dialog>
+    </div>
+  );
 }
 
 /** The API key is the default; the Antigravity login only once the user picks it for this profile. */
@@ -49,8 +81,8 @@ export function GeminiSignInPicker({ profile, onSaved }: { profile: Profile; onS
   const saved = profile.env[GEMINI_SIGN_IN.envKey];
   const [draft, setDraft] = useState('');
   const secrets = useSecretsStatus();
-  // Fail closed: with no secure store (or before the app unlocks the host) a key cannot be saved.
-  const canSave = secrets !== null && (secrets.state === 'keychain' || secrets.state === 'insecure');
+  // Fail closed: with no usable store a key cannot be saved (the reason and Reset saved keys… are shown).
+  const canSave = canSaveIn(secrets);
   const pick = (m: Method) => prefs.update({ geminiSignIn: { ...prefs.geminiSignIn, [profile.id]: m } });
   const setKey = (value: string | null) =>
     client.call('profile.setEnv', { profileId: profile.id, name: GEMINI_SIGN_IN.envKey, value }).then((p) => {

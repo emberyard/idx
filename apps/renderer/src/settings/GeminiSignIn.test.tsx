@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { GEMINI_SIGN_IN, SECRETS } from '#config';
+import { getPreloadMock as pm } from '../test/preloadMock';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProfile } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
@@ -11,7 +12,8 @@ import { SettingsView } from './SettingsView';
 const API = 'Gemini API key (recommended by Google)';
 const AGY = 'Antigravity login — not supported by Google for third-party apps under consumer plans';
 
-function host(env: Record<string, string> = {}, secrets: { state: 'keychain' | 'locked' | 'unavailable' | 'insecure'; message?: string } = { state: 'keychain' }) {
+type Status = { state: 'keychain' | 'locked' | 'unavailable' | 'insecure'; message?: string; sealed: boolean; keyRequested: boolean };
+function host(env: Record<string, string> = {}, secrets: Status = { state: 'keychain', sealed: false, keyRequested: false }) {
   let gemini = makeProfile({ id: 'gemini', label: 'Gemini', provider: 'gemini', env });
   return createFakeHost({
     'profile.list': () => [makeProfile(), gemini],
@@ -63,25 +65,49 @@ describe('Settings ▸ Profiles ▸ Gemini sign-in (terms pass, Confluence 22472
     await waitFor(() => expect(screen.queryByText(/Remove it to use the Antigravity login/)).toBeNull());
   });
 
-  it('IDX-34: says "Stored in your Keychain" under the key field', async () => {
-    open();
+  it('IDX-34: says "Stored in your Keychain" under the key field, also before the key is loaded (lazy)', async () => {
+    open(host({}, { state: 'locked', message: SECRETS.copy.locked, sealed: true, keyRequested: false }));
     const field = await screen.findByLabelText('Gemini API key');
     expect(await screen.findByText(SECRETS.copy.keychain)).toBeInTheDocument();
     expect(field).toBeEnabled();
   });
 
-  it('IDX-34: with no secure store the key cannot be saved and the reason is shown (fail closed)', async () => {
-    const message = `${SECRETS.copy.unavailable} ${SECRETS.copy.reasonBasicText}`;
-    const client = host({}, { state: 'unavailable', message });
+  it('IDX-34: with no usable store the key cannot be saved and the reason is shown (fail closed)', async () => {
+    const client = host({}, { state: 'unavailable', message: SECRETS.copy.reasonBasicText, sealed: false, keyRequested: false });
     const { user } = open(client);
-    expect(await screen.findByRole('alert')).toHaveTextContent(message);
+    expect(await screen.findByRole('alert')).toHaveTextContent(SECRETS.copy.reasonBasicText);
     expect(screen.getByLabelText('Gemini API key')).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
     expect(screen.queryByText(SECRETS.copy.keychain)).toBeNull();
-    // The app unlocks the host later: the field comes alive without a reload.
-    client.emit('secrets.changed', { state: 'keychain' });
+    client.emit('secrets.changed', { state: 'keychain', sealed: false, keyRequested: false });
     expect(await screen.findByText(SECRETS.copy.keychain)).toBeInTheDocument();
     await user.type(screen.getByLabelText('Gemini API key'), 'AIza-later-000001');
     expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+  });
+
+  it('IDX-34: a lost Keychain key shows the reason and Reset saved keys…; confirming resets through main', async () => {
+    const client = host({ GEMINI_API_KEY: '••••ab' }, { state: 'unavailable', message: SECRETS.copy.reasonKeyFileMissing, sealed: true, keyRequested: false });
+    const { user } = open(client);
+    expect(await screen.findByRole('alert')).toHaveTextContent(SECRETS.copy.resetLabel);
+    await user.click(screen.getByRole('button', { name: SECRETS.copy.resetLabel }));
+    const dialog = await screen.findByRole('dialog', { name: SECRETS.copy.resetTitle });
+    expect(dialog).toHaveTextContent(SECRETS.copy.resetBody);
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(pm().resetSavedKeys).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: SECRETS.copy.resetLabel }));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: SECRETS.copy.resetConfirm }));
+    expect(pm().resetSavedKeys).toHaveBeenCalledOnce();
+    // The profile list reloads (the key refs are gone on the host).
+    await waitFor(() => expect(client.calls.filter((c) => c.method === 'profile.list').length).toBeGreaterThan(1));
+    // The host broadcasts the wiped store: the button goes, saving is possible again.
+    client.emit('secrets.changed', { state: 'locked', message: SECRETS.copy.locked, sealed: false, keyRequested: false });
+    await waitFor(() => expect(screen.queryByRole('button', { name: SECRETS.copy.resetLabel })).toBeNull());
+    expect(screen.getByLabelText('Gemini API key')).toBeEnabled();
+  });
+
+  it('IDX-34: no Reset button when nothing is saved and the store is fine', async () => {
+    open();
+    await screen.findByText(SECRETS.copy.keychain);
+    expect(screen.queryByRole('button', { name: SECRETS.copy.resetLabel })).toBeNull();
   });
 });
