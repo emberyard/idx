@@ -6,7 +6,7 @@ import type {
 import type {
   AttentionKind, FileDiff, Message, ModelInfo, Permission, Project, PermissionDecision, PermissionMode, PermissionResolution, Session, SessionEvent, SessionKind,
   SessionStatus, UserInput,
-  SessionSearchHit,
+  SessionSearchHit, McpServer,
 } from '@idx/protocol/schemas';
 import type { AttentionService } from '../attention/attention-service.js';
 import type { HostDeps } from '../context.js';
@@ -160,6 +160,16 @@ export class SessionService {
     const session = this.get(id);
     if (this.deps.projects.get(session.projectId).archived) this.deps.projects.unarchive(session.projectId);
     return session.archived ? this.update(id, { archived: false }) : session;
+  }
+
+  /** Settings ▸ Connections (audit Later): MCP servers of `id` when it runs, else of the most recent running Claude session. */
+  async mcpStatus(id: string | undefined): Promise<{ sessionId: string | null; servers: McpServer[] }> {
+    const candidates = [...(id ? [id] : []), ...this.store.listSessions({}).map((s) => s.id).filter((s) => s !== id)];
+    for (const sid of candidates) {
+      const driver = this.usableDriver(sid);
+      if (driver && isClaude(driver)) return { sessionId: sid, servers: await driver.mcpServers() };
+    }
+    return { sessionId: null, servers: [] };
   }
 
   /** Full-text search over message text (⌘K, audit Later). */

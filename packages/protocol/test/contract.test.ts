@@ -14,7 +14,7 @@ const SPEC_METHODS = [
 ];
 const ADDED_METHODS = ['session.messages', 'window.unregister', 'files.reveal', 'session.commands', 'session.models', 'session.diff',
   'session.quickStart', 'project.rename', 'settings.get', 'settings.set', 'session.setPinned',
-  'session.unarchive', 'project.unarchive', 'profile.setEnv', 'session.search', 'session.revert'];
+  'session.unarchive', 'project.unarchive', 'profile.setEnv', 'session.search', 'session.revert', 'mcp.status'];
 const SPEC_EVENTS = ['session.event', 'terminal.data', 'attention.changed', 'project.changed', 'files.changed'];
 
 describe('rpc contract', () => {
@@ -49,6 +49,14 @@ describe('rpc contract', () => {
     expect(p.safeParse({ sessionId: 's', messageId: 'turn:1', path: 'a.ts', hunk: -1 }).success).toBe(false);
     expect(p.safeParse({ sessionId: 's', messageId: 'turn:1', path: '' }).success).toBe(false);
     expect(methods['session.revert'].result.safeParse({ path: 'a.ts', reverted: 'line' }).success).toBe(false);
+  });
+
+  it('mcp.status: servers of a running Claude session, or none', () => {
+    const r = methods['mcp.status'].result;
+    expect(r.parse({ sessionId: null, servers: [] })).toEqual({ sessionId: null, servers: [] });
+    const gh = { name: 'github', status: 'connected', scope: 'user', toolCount: 3 };
+    expect(r.parse({ sessionId: 's', servers: [gh] }).servers).toEqual([gh]);
+    expect(r.safeParse({ sessionId: 's', servers: [{ ...gh, toolCount: -1 }] }).success).toBe(false);
   });
 
   it('rejects malformed params', () => {

@@ -9,8 +9,8 @@ export type {
   Attention, Bounds, FileChange, FileDiff, Message, ModelInfo, Part, Permission, PermissionDecision, PermissionMode,
   HostSettings, Profile, Project, Session, SessionStatus, SlashCommand,
 } from '@idx/protocol/schemas';
-import type { Attention, FileDiff, HostSettings, Message, ModelInfo, Permission, PermissionDecision, PermissionMode, Profile, Project, Session, SessionSearchHit, SlashCommand } from '@idx/protocol/schemas';
-export type { SessionSearchHit };
+import type { Attention, FileDiff, HostSettings, McpServer, Message, ModelInfo, Permission, PermissionDecision, PermissionMode, Profile, Project, Session, SessionSearchHit, SlashCommand } from '@idx/protocol/schemas';
+export type { McpServer, SessionSearchHit };
 
 /** Wire layout (A's loose object) plus the renderer's remembered panel tab. */
 export type PanelLayout = WirePanelLayout & { rightPanelTab?: PanelTab };
@@ -100,6 +100,8 @@ export interface RpcMap {
   'session.diff': { params: { sessionId: string; messageId: string }; result: FileDiff[] };
   /** Revert one file of a turn (or one hunk of it, by index) to its pre-turn content. */
   'session.revert': { params: { sessionId: string; messageId: string; path: string; hunk?: number }; result: { path: string; reverted: 'file' | 'hunk' } };
+  /** MCP servers of a running Claude session (this one if it runs); sessionId null = none runs. */
+  'mcp.status': { params: { sessionId?: string }; result: { sessionId: string | null; servers: McpServer[] } };
   /** Full-text search over message text in listed sessions (⌘K). */
   'session.search': { params: { query: string; limit?: number }; result: SessionSearchHit[] };
   /** One directory level (`dir` relative to the project root, '' = root). */

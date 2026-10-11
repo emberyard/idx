@@ -2,7 +2,7 @@ import { getSessionInfo, getSessionMessages, listSessions, query as sdkQuery } f
 import type { Options, Query, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 
 export type QueryHandle = AsyncIterable<SDKMessage> &
-  Pick<Query, 'interrupt' | 'setPermissionMode' | 'setModel' | 'supportedModels' | 'supportedCommands' | 'rewindFiles' | 'initializationResult' | 'close'>;
+  Pick<Query, 'interrupt' | 'setPermissionMode' | 'setModel' | 'supportedModels' | 'supportedCommands' | 'mcpServerStatus' | 'rewindFiles' | 'initializationResult' | 'close'>;
 
 export type QueryFn = (params: { prompt: AsyncIterable<SDKUserMessage>; options: Options }) => QueryHandle;
 

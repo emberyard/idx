@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { SEARCH } from '../config.js';
 import {
-  Attention, Bounds, HostSettings, FileDiff, FileEntry, ModelInfo, SlashCommand, Id, Message, PanelLayout, Permission, PermissionDecision, PermissionMode,
+  Attention, Bounds, McpServer, HostSettings, FileDiff, FileEntry, ModelInfo, SlashCommand, Id, Message, PanelLayout, Permission, PermissionDecision, PermissionMode,
   Profile, Project, Role, Session, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow,
 } from './entities.js';
 
@@ -146,6 +146,14 @@ export const methods = {
   'session.revert': {
     params: z.object({ sessionId: Id, messageId: Id, path: z.string().min(1), hunk: z.number().int().nonnegative().optional() }),
     result: z.object({ path: z.string(), reverted: z.enum(['file', 'hunk']) }),
+  },
+  /**
+   * IDX addition (audit Later): MCP servers as a running Claude session sees them (they come from the user's Claude
+   * Code config). The given session when it runs, else any running Claude session; `sessionId` null = none runs.
+   */
+  'mcp.status': {
+    params: z.object({ sessionId: Id.optional() }),
+    result: z.object({ sessionId: Id.nullable(), servers: z.array(McpServer) }),
   },
   /** IDX addition (audit Later): full-text search over message text in sessions that are not archived. */
   'session.search': {

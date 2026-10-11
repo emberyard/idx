@@ -30,6 +30,17 @@ describe('registerCoreHandlers', () => {
     expect([...handlers.keys()].sort()).toEqual(expected);
   });
 
+  it('mcp.status reports the MCP servers of a running Claude session, or none (audit Later)', async () => {
+    const { call } = wire();
+    expect(await call('mcp.status', {})).toEqual({ sessionId: null, servers: [] });
+    const a = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    await env.sessions.send(a.id, { text: 'hi' });
+    const d = env.lastDriver() as unknown as { mcp: unknown[] };
+    d.mcp = [{ name: 'github', status: 'connected', scope: 'user', toolCount: 4 }];
+    expect(await call('mcp.status', {})).toEqual({ sessionId: a.id, servers: [{ name: 'github', status: 'connected', scope: 'user', toolCount: 4 }] });
+    expect(await call('mcp.status', { sessionId: 'not-running' })).toMatchObject({ sessionId: a.id });
+  });
+
   it('session.search finds message text across sessions (audit Later)', async () => {
     const { call } = wire();
     const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });

@@ -544,6 +544,11 @@ export const PERF = {
   deltaFlushFallbackMs: 100,
 } as const;
 
+/** Settings ▸ Connections (audit Later): words for the MCP statuses the Claude CLI reports; unknown ones show as-is. */
+export const MCP = {
+  statusLabels: { connected: 'Connected', failed: 'Failed', 'needs-auth': 'Needs sign-in', pending: 'Starting', disabled: 'Disabled' } as Readonly<Record<string, string>>,
+} as const;
+
 /**
  * Full-text session search (IDX-35, audit Later): ⌘K matches message text across every listed session, not only titles.
  * The host matches user and assistant text parts (case-insensitive substring), newest first, one hit per message.

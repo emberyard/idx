@@ -58,6 +58,24 @@ describe('ClaudeDriver controls', () => {
     ]);
     await driver.stop();
   });
+  it('mcpServers maps the SDK status (Settings ▸ Connections) and keeps the last list once stopped', async () => {
+    const fx = { ...controls(), mcp: [
+      { name: 'github', status: 'connected' as const, scope: 'user', serverInfo: { name: 'gh', version: '1.2.0' }, tools: [{ name: 'a' }, { name: 'b' }] },
+      { name: 'figma', status: 'failed' as const, source: 'plugin', error: 'spawn ENOENT' },
+      { name: 'linear', status: 'needs-auth' as const },
+    ] };
+    const { driver } = makeDriver(new FakeTransport(fx));
+    expect(await driver.mcpServers()).toEqual([]);
+    await driver.start(startOpts);
+    const want = [
+      { name: 'github', status: 'connected', scope: 'user', toolCount: 2, serverVersion: '1.2.0' },
+      { name: 'figma', status: 'failed', scope: 'plugin', toolCount: 0, error: 'spawn ENOENT' },
+      { name: 'linear', status: 'needs-auth', toolCount: 0 },
+    ];
+    expect(await driver.mcpServers()).toEqual(want);
+    await driver.stop();
+    expect(await driver.mcpServers()).toEqual(want);
+  });
   it('supportedCommands marks terminal-only commands from config and init', async () => {
     const { driver, seen } = makeDriver(new FakeTransport(controls()));
     await driver.start(startOpts);
