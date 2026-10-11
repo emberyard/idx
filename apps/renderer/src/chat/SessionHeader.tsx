@@ -6,7 +6,10 @@ import { preload } from '../host/preload';
 import { useShortcuts } from '../keys/shortcuts';
 import { copyText } from '../lib/clipboard';
 import { cn } from '../lib/cn';
+import { useShallow } from 'zustand/react/shallow';
+import type { Session } from '../host/rpc';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
+import type { IdxState } from '../store/store';
 import { fullHistory } from '../store/hydrate';
 import { selectActiveSessionId } from '../store/selectors';
 import { PIN_AVAILABLE, useSessionActions } from '../store/sessionActions';
@@ -42,10 +45,17 @@ function TitleEditor({ initial, onDone }: { initial: string; onDone: (title: str
  * project / title (click to rename), read-only model and mode chips mirroring the composer's
  * pickers, and the session menu (⋯, also on the title's chevron).
  */
+type HeaderFields = Pick<Session, 'projectId' | 'title' | 'model' | 'permissionMode' | 'providerSessionId' | 'pinned'>;
+function headerFields(s: Session | undefined): HeaderFields | undefined {
+  return s && { projectId: s.projectId, title: s.title, model: s.model, permissionMode: s.permissionMode, providerSessionId: s.providerSessionId, pinned: s.pinned };
+}
+
 export function SessionHeader() {
   const enabled = usePrefs((p) => p.sessionHeader);
   const sessionId = useIdx(selectActiveSessionId);
-  const session = useIdx((s) => (sessionId ? s.sessions[sessionId] : undefined));
+  // Only the fields this row shows: a session's lastEventAt/updatedAt change on every message, and a
+  // re-render per message would re-measure the truncated title (a forced layout) for nothing.
+  const session = useIdx(useShallow((s: IdxState) => headerFields(sessionId ? s.sessions[sessionId] : undefined)));
   const project = useIdx((s) => (session ? s.projects[session.projectId] : undefined));
   const models = useIdx((s) => s.models);
   const store = useIdxStore();

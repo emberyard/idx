@@ -1,5 +1,5 @@
 import { render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { installResizeObserver } from '../test/resizeObserver';
 import { splitPath, Truncate, TruncatePath } from './Truncate';
 
@@ -39,6 +39,27 @@ describe('Truncate', () => {
     fakeWidths(dir!, 160, 40);
     ro.resizeAll(40);
     expect(container.querySelector('[data-path]')).toHaveAttribute('title', 'src/some/deep/folder/long-file-name.ts');
+  });
+
+  it('measures only when its text changes or its box resizes, never on an unrelated parent re-render', () => {
+    ro = installResizeObserver();
+    const reads = vi.fn(() => 100);
+    const proto = HTMLElement.prototype;
+    const prev = Object.getOwnPropertyDescriptor(proto, 'scrollWidth');
+    Object.defineProperty(proto, 'scrollWidth', { configurable: true, get: reads });
+    try {
+      const Parent = ({ tick, text }: { tick: number; text: string }) => <div data-tick={tick}><Truncate text={text} /></div>;
+      const { rerender } = render(<Parent tick={0} text="title" />);
+      const base = reads.mock.calls.length;
+      for (let i = 1; i <= 50; i++) rerender(<Parent tick={i} text="title" />); // e.g. a message per render
+      expect(reads.mock.calls.length).toBe(base);
+      rerender(<Parent tick={51} text="renamed" />);
+      expect(reads.mock.calls.length).toBe(base + 1);
+      ro.resizeAll(80);
+      expect(reads.mock.calls.length).toBe(base + 2);
+    } finally {
+      if (prev) Object.defineProperty(proto, 'scrollWidth', prev); else delete (proto as { scrollWidth?: number }).scrollWidth;
+    }
   });
 
   it('splitPath', () => {
