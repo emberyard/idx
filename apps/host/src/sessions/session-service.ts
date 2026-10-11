@@ -1,11 +1,12 @@
 import { join } from 'node:path';
-import { DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF } from '@idx/protocol/config';
+import { DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, SEARCH } from '@idx/protocol/config';
 import type {
   ClaudeSessionDriver, DriverEvents, DriverFactory, DriverMessage, DriverPermission, DriverRegistry, SendInput, SessionDriver, StartOptions,
 } from '@idx/protocol/driver';
 import type {
   AttentionKind, FileDiff, Message, ModelInfo, Permission, Project, PermissionDecision, PermissionMode, PermissionResolution, Session, SessionEvent, SessionKind,
   SessionStatus, UserInput,
+  SessionSearchHit,
 } from '@idx/protocol/schemas';
 import type { AttentionService } from '../attention/attention-service.js';
 import type { HostDeps } from '../context.js';
@@ -159,6 +160,11 @@ export class SessionService {
     const session = this.get(id);
     if (this.deps.projects.get(session.projectId).archived) this.deps.projects.unarchive(session.projectId);
     return session.archived ? this.update(id, { archived: false }) : session;
+  }
+
+  /** Full-text search over message text (⌘K, audit Later). */
+  search(query: string, limit?: number): SessionSearchHit[] {
+    return this.store.searchMessages(query, { limit: limit ?? SEARCH.defaultLimit, radius: SEARCH.snippetRadiusChars });
   }
 
   messages(id: string, opts: { beforeTs?: number | undefined; beforeId?: string | undefined; limit?: number | undefined } = {}): { messages: Message[]; pendingPermissions: Permission[] } {

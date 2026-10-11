@@ -9,7 +9,8 @@ export type {
   Attention, Bounds, FileChange, FileDiff, Message, ModelInfo, Part, Permission, PermissionDecision, PermissionMode,
   HostSettings, Profile, Project, Session, SessionStatus, SlashCommand,
 } from '@idx/protocol/schemas';
-import type { Attention, FileDiff, HostSettings, Message, ModelInfo, Permission, PermissionDecision, PermissionMode, Profile, Project, Session, SlashCommand } from '@idx/protocol/schemas';
+import type { Attention, FileDiff, HostSettings, Message, ModelInfo, Permission, PermissionDecision, PermissionMode, Profile, Project, Session, SessionSearchHit, SlashCommand } from '@idx/protocol/schemas';
+export type { SessionSearchHit };
 
 /** Wire layout (A's loose object) plus the renderer's remembered panel tab. */
 export type PanelLayout = WirePanelLayout & { rightPanelTab?: PanelTab };
@@ -97,6 +98,8 @@ export interface RpcMap {
   'session.commands': { params: { projectId: string; sessionId?: string }; result: SlashCommand[] };
   'session.models': { params: { profileId?: string; sessionId?: string }; result: ModelInfo[] };
   'session.diff': { params: { sessionId: string; messageId: string }; result: FileDiff[] };
+  /** Full-text search over message text in listed sessions (⌘K). */
+  'session.search': { params: { query: string; limit?: number }; result: SessionSearchHit[] };
   /** One directory level (`dir` relative to the project root, '' = root). */
   /** `root` is the project's path (from project.list); `dir` is relative to it. One level. */
   /** `depth` > 1 (the Files filter) returns every entry that deep as one flat list, paths relative to the root. */

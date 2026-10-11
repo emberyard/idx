@@ -542,6 +542,21 @@ export const PERF = {
   deltaFlushFallbackMs: 100,
 } as const;
 
+/**
+ * Full-text session search (IDX-35, audit Later): ⌘K matches message text across every listed session, not only titles.
+ * The host matches user and assistant text parts (case-insensitive substring), newest first, one hit per message.
+ */
+export const SEARCH = {
+  minQueryChars: 2,
+  maxQueryChars: 200,
+  defaultLimit: 20,
+  maxLimit: 100,
+  /** Characters of context kept on each side of the match in a hit's snippet. */
+  snippetRadiusChars: 48,
+  /** ⌘K waits this long after the last keystroke before asking the host. */
+  debounceMs: 150,
+} as const;
+
 /** Transcript history (IDX-19): loaded bottom-first, one page at a time, older pages as the reader scrolls up. */
 export const HISTORY = {
   /** Messages per page; the first page is the newest this many. */

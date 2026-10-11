@@ -1,8 +1,23 @@
 import { z } from 'zod';
+import { SEARCH } from '../config.js';
 import {
   Attention, Bounds, HostSettings, FileDiff, FileEntry, ModelInfo, SlashCommand, Id, Message, PanelLayout, Permission, PermissionDecision, PermissionMode,
-  Profile, Project, Session, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow,
+  Profile, Project, Role, Session, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow,
 } from './entities.js';
+
+/** One `session.search` hit: a message whose text matched, with a one-line snippet around the first match. */
+export const SessionSearchHit = z.object({
+  sessionId: Id,
+  projectId: Id,
+  messageId: Id,
+  role: Role,
+  ts: Timestamp,
+  snippet: z.string(),
+  /** Where the match sits inside `snippet` (for highlighting). */
+  matchStart: z.number().int().nonnegative(),
+  matchLength: z.number().int().positive(),
+});
+export type SessionSearchHit = z.output<typeof SessionSearchHit>;
 
 export interface MethodSpec {
   readonly params: z.ZodType;
@@ -124,6 +139,14 @@ export const methods = {
     result: z.array(ModelInfo),
   },
   'session.diff': { params: z.object({ sessionId: Id, messageId: Id }), result: z.array(FileDiff) },
+  /** IDX addition (audit Later): full-text search over message text in sessions that are not archived. */
+  'session.search': {
+    params: z.object({
+      query: z.string().trim().min(SEARCH.minQueryChars).max(SEARCH.maxQueryChars),
+      limit: z.number().int().positive().max(SEARCH.maxLimit).optional(),
+    }),
+    result: z.array(SessionSearchHit),
+  },
 
   'terminal.open': { params: TerminalOpenParams, result: TerminalOpenResult },
   'terminal.write': { params: z.object({ terminalId: Id, data: z.string() }), result: Ok },

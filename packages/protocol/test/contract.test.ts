@@ -14,7 +14,7 @@ const SPEC_METHODS = [
 ];
 const ADDED_METHODS = ['session.messages', 'window.unregister', 'files.reveal', 'session.commands', 'session.models', 'session.diff',
   'session.quickStart', 'project.rename', 'settings.get', 'settings.set', 'session.setPinned',
-  'session.unarchive', 'project.unarchive', 'profile.setEnv'];
+  'session.unarchive', 'project.unarchive', 'profile.setEnv', 'session.search'];
 const SPEC_EVENTS = ['session.event', 'terminal.data', 'attention.changed', 'project.changed', 'files.changed'];
 
 describe('rpc contract', () => {
@@ -30,6 +30,17 @@ describe('rpc contract', () => {
   it('applies defaults when registering a window', () => {
     const parsed = methods['window.register'].params.parse({ bounds: { x: 0, y: 0, width: 800, height: 600 } });
     expect(parsed).toEqual({ bounds: { x: 0, y: 0, width: 800, height: 600 }, projectIds: [], activeProjectId: null, layout: {} });
+  });
+
+  it('session.search: trimmed query of 2–200 characters, bounded limit, hits with a match range', () => {
+    const p = methods['session.search'].params;
+    expect(p.parse({ query: '  retry  ' })).toEqual({ query: 'retry' });
+    expect(p.safeParse({ query: ' a ' }).success).toBe(false);
+    expect(p.safeParse({ query: 'x'.repeat(201) }).success).toBe(false);
+    expect(p.safeParse({ query: 'ok', limit: 101 }).success).toBe(false);
+    const hit = { sessionId: 's', projectId: 'p', messageId: 'm', role: 'assistant', ts: 1, snippet: '…a retry b…', matchStart: 3, matchLength: 5 };
+    expect(methods['session.search'].result.parse([hit])).toEqual([hit]);
+    expect(methods['session.search'].result.safeParse([{ ...hit, matchLength: 0 }]).success).toBe(false);
   });
 
   it('rejects malformed params', () => {

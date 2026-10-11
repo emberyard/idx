@@ -121,3 +121,36 @@ describe('SessionStore messages and permissions', () => {
   });
 });
 
+
+describe('SessionStore full-text search (audit Later)', () => {
+  const text = (t: string) => ({ type: 'text' as const, text: t });
+  it('matches user and assistant text case-insensitively, newest first, one hit per message, with a snippet', () => {
+    const store = setup();
+    store.insertSession(sessionFixture({ id: 'a' }));
+    store.insertSession(sessionFixture({ id: 'b', projectId: 'p2' }));
+    store.upsertMessage({ id: 'm1', sessionId: 'a', role: 'user', parts: [text('Please add RETRY logic to the uploader')], ts: 10 });
+    store.upsertMessage({ id: 'm2', sessionId: 'b', role: 'assistant', parts: [text('Done. '), text(`${'x'.repeat(80)} retry with backoff ${'y'.repeat(80)}`)], ts: 20 });
+    store.upsertMessage({ id: 'm3', sessionId: 'a', role: 'assistant', parts: [{ type: 'thinking', text: 'retry in thinking only' }, { type: 'tool_use', id: 't', name: 'Bash', input: { command: 'retry' } }], ts: 30 });
+    store.upsertMessage({ id: 'm4', sessionId: 'a', role: 'system', parts: [text('retry from system')], ts: 40 });
+    const hits = store.searchMessages('retry', { limit: 10, radius: 10 });
+    expect(hits.map((h) => h.messageId)).toEqual(['m2', 'm1']);
+    expect(hits[0]).toMatchObject({ sessionId: 'b', projectId: 'p2', role: 'assistant', ts: 20 });
+    const h = hits[0]!;
+    expect(h.snippet).toBe('…xxxxxxxxx retry with back…');
+    expect(h.snippet.slice(h.matchStart, h.matchStart + h.matchLength)).toBe('retry');
+    expect(hits[1]!.snippet.slice(hits[1]!.matchStart, hits[1]!.matchStart + hits[1]!.matchLength)).toBe('RETRY');
+    expect(store.searchMessages('retry', { limit: 1, radius: 10 }).map((x) => x.messageId)).toEqual(['m2']);
+  });
+  it('skips archived sessions and sessions of archived projects; LIKE wildcards are literal', () => {
+    const store = setup();
+    store.insertSession(sessionFixture({ id: 'a' }));
+    store.insertSession(sessionFixture({ id: 'b', archived: true }));
+    store.insertSession(sessionFixture({ id: 'c', projectId: 'p2' }));
+    store.upsertMessage({ id: 'm1', sessionId: 'a', role: 'user', parts: [text('100% done_now')], ts: 1 });
+    store.upsertMessage({ id: 'm2', sessionId: 'b', role: 'user', parts: [text('100% done_now')], ts: 2 });
+    store.upsertMessage({ id: 'm3', sessionId: 'c', role: 'user', parts: [text('100% done_now')], ts: 3 });
+    store.upsertMessage({ id: 'm4', sessionId: 'a', role: 'user', parts: [text('1000 doneXnow')], ts: 4 });
+    env.deps.db.prepare('UPDATE projects SET archived = 1 WHERE id = ?').run('p2');
+    expect(store.searchMessages('0% done_', { limit: 10, radius: 10 }).map((x) => x.messageId)).toEqual(['m1']);
+  });
+});
