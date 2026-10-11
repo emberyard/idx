@@ -200,6 +200,53 @@ export function claudeExecutable(home: string, env: Readonly<Record<string, stri
   return override ? override : joinPath(home, CLAUDE_EXECUTABLE_HOME_RELATIVE);
 }
 
+/**
+ * IDX-46/47: where and how the host finds the `claude` CLI, and how it checks it before the first chat.
+ * Resolution order: Settings ▸ Claude Code path, then `$IDX_CLAUDE_PATH`, then the user's login-shell PATH (a GUI
+ * app does not inherit it), then `candidateDirs` (and every `nvmVersionsDir/<version>/bin`, newest first).
+ * CLI facts verified 2026-10-11 against Claude Code 2.1.295 (`claude --help`, `claude auth status --help`,
+ * `claude auth login --help`) and code.claude.com/docs/en/setup.
+ */
+export const CLAUDE_CLI = {
+  binaryName: 'claude',
+  /** Searched after the setting, the env override and the login shell. `~/` is the user's home. */
+  candidateDirs: [
+    '~/.local/bin', // native installer (manages ~/.local/bin/claude)
+    '~/.claude/local', // older local installs
+    '/opt/homebrew/bin', // Homebrew (Apple silicon), incl. `brew install --cask claude-code`
+    '/usr/local/bin', // Homebrew (Intel) and system npm
+    '~/.npm-global/bin', // npm global with a per-user prefix
+    '~/.volta/bin',
+    '~/.bun/bin',
+  ] as readonly string[],
+  /** `$NPM_CONFIG_PREFIX/bin` is searched too when that variable is set. */
+  npmPrefixEnv: 'NPM_CONFIG_PREFIX',
+  /** nvm keeps one `bin` per Node version under here; each is searched, newest version first. */
+  nvmVersionsDir: '~/.nvm/versions/node',
+  /** The login shell when `$SHELL` is unset. */
+  fallbackShell: '/bin/zsh',
+  /** A slow or hanging shell rc (prompts, network) must not hold the first chat hostage. */
+  loginShellTimeoutMs: 5000,
+  /** `claude --version` → "2.1.295 (Claude Code)". */
+  versionArgs: ['--version'] as readonly string[],
+  versionTimeoutMs: 8000,
+  /** `claude auth status --json` → `{ loggedIn, authMethod, … }`; exits 1 when signed out. */
+  authStatusArgs: ['auth', 'status', '--json'] as readonly string[],
+  authTimeoutMs: 8000,
+  /** Run in the built-in terminal by Home's "Sign in" (opens the browser sign-in). */
+  loginArgs: ['auth', 'login'] as readonly string[],
+  installDocsUrl: 'https://code.claude.com/docs/en/setup',
+  /** Shown inline in the composer and on Home when no usable `claude` was found. */
+  notFoundMessage: 'Claude Code not found — install it or set its path in Settings',
+  /** Max length of the Settings path field. */
+  pathMaxLength: 4096,
+} as const;
+
+/** Expands a leading `~/` of a `CLAUDE_CLI` path against `home`. Pure (browser-safe). */
+export function expandHome(path: string, home: string): string {
+  return path === '~' ? home : path.startsWith('~/') ? joinPath(home, path.slice(2)) : path;
+}
+
 /** SDK `clientApp` tag, `idx/<host version>`. */
 export function claudeClientApp(hostVersion: string): string {
   return `${CLAUDE_CLIENT_APP_PREFIX}/${hostVersion}`;

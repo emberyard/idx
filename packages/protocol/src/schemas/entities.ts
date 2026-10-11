@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { PERMISSION_MODE_IDS, SANDBOX_CLEANUP_MAX_DAYS } from '../config.js';
+import { CLAUDE_CLI, PERMISSION_MODE_IDS, SANDBOX_CLEANUP_MAX_DAYS } from '../config.js';
 
 export const Id = z.string().min(1);
 /** Epoch milliseconds. */
@@ -283,5 +283,30 @@ export type SecretsStatus = z.infer<typeof SecretsStatus>;
 export const HostSettings = z.object({
   /** Archive sandboxes idle for this many days when the host starts; 0 = never. */
   sandboxCleanupDays: z.number().int().min(0).max(SANDBOX_CLEANUP_MAX_DAYS),
+  /** IDX-46/47: an explicit `claude` path (Settings ▸ Claude Code). Empty or absent = find it automatically. */
+  claudePath: z.string().max(CLAUDE_CLI.pathMaxLength).optional(),
 });
 export type HostSettings = z.infer<typeof HostSettings>;
+
+/** Where the `claude` CLI was found (IDX-46 resolution order). */
+export const ClaudeCliSource = z.enum(['setting', 'env', 'login-shell', 'common']);
+export type ClaudeCliSource = z.infer<typeof ClaudeCliSource>;
+
+/** IDX-47 pre-flight: is Claude Code installed, which version, and is it signed in. */
+export const ClaudeCheck = z.object({
+  found: z.boolean(),
+  path: z.string().optional(),
+  source: ClaudeCliSource.optional(),
+  /** `claude --version`, e.g. "2.1.295". */
+  version: z.string().optional(),
+  /** From `claude auth status --json`; null when it could not be determined. */
+  signedIn: z.boolean().nullable(),
+  authMethod: z.string().optional(),
+  /** The Settings / env path that was set but is not an executable (another source was used, or none). */
+  ignoredPath: z.string().optional(),
+  /** Every location looked at, in order (for "where did you look?"). */
+  tried: z.array(z.string()),
+  /** Why the binary was unusable or the check failed, in words. */
+  error: z.string().optional(),
+});
+export type ClaudeCheck = z.infer<typeof ClaudeCheck>;

@@ -2,6 +2,7 @@ import { type EditorChoice, LAYOUT, PERMISSION_MODES, editorLabel, PRODUCT_NAME,
 import { BypassConfirm } from '../composer/BypassConfirm';
 import { About, Notices } from './About';
 import { ArchiveSettings } from './Archive';
+import { ClaudeCodePath } from './ClaudeCodePath';
 import { Connections } from './Connections';
 import { Card, Row, StackContext } from './parts';
 import { GeminiSignInPicker, ResetSavedKeys } from './GeminiSignIn';
@@ -151,6 +152,7 @@ function General() {
         <Tabs label="Session header" value={prefs.sessionHeader ? 'show' : 'hide'} onValueChange={(v) => prefs.update({ sessionHeader: v === 'show' })}
           items={[{ value: 'show', label: 'Show' }, { value: 'hide', label: 'Hide' }]} />
       </Row>
+      <ClaudeCodePath />
       <DefaultEditor />
       <SandboxCleanup />
     </Card>

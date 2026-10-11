@@ -155,7 +155,7 @@ describe('IDX-9 quick chats over the wire', () => {
     expect(project).toMatchObject({ kind: 'sandbox', name: expect.stringMatching(/^chat-/) });
     await c.call('session.send', { id: session.id, input: { text: 'Plan the launch email' } });
     await waitFor(() => changed.find((e) => e.project.name === 'Plan the launch email'));
-    expect(await c.call('settings.set', { sandboxCleanupDays: 7 })).toEqual({ sandboxCleanupDays: 7 });
+    expect(await c.call('settings.set', { sandboxCleanupDays: 7 })).toEqual({ sandboxCleanupDays: 7, claudePath: '' });
     c.close();
     await host.close();
     hosts.splice(0);

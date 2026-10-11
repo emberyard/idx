@@ -429,6 +429,7 @@ exports[`toCss > is stable 1`] = `
   --idx-size-empty-tile: 36px;
   --idx-size-palette-top: 64px;
   --idx-size-licence-text-max: 320px;
+  --idx-size-settings-field: 420px;
   --idx-size-strip-tab-min: 96px;
   --idx-size-strip-fade: 24px;
   --idx-size-picker-label-min: 48px;
@@ -597,6 +598,7 @@ exports[`toCss > is stable 1`] = `
   --spacing-empty-tile: var(--idx-size-empty-tile);
   --spacing-palette-top: var(--idx-size-palette-top);
   --spacing-licence-text-max: var(--idx-size-licence-text-max);
+  --spacing-settings-field: var(--idx-size-settings-field);
   --spacing-strip-tab-min: var(--idx-size-strip-tab-min);
   --spacing-strip-fade: var(--idx-size-strip-fade);
   --spacing-picker-label-min: var(--idx-size-picker-label-min);

@@ -14,7 +14,7 @@ type OpenSpec = ComponentProps<typeof TerminalView>['open'];
 export function terminalLabels(tabs: readonly TerminalTab[], cwd: string): string[] {
   const seen = new Map<string, number>();
   return tabs.map((t) => {
-    const name = t.launch?.type === 'claude-handoff' ? 'Claude' : basename(cwd) || 'Shell';
+    const name = t.launch?.type === 'claude-handoff' || t.launch?.type === 'command' ? 'Claude' : basename(cwd) || 'Shell';
     const n = (seen.get(name) ?? 0) + 1;
     seen.set(name, n);
     return n === 1 ? name : `${name} ${n}`;

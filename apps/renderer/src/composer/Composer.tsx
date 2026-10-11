@@ -6,6 +6,7 @@ import { cn } from '../lib/cn';
 import { useNarrowerThan } from '../lib/useElementWidth';
 import { useReadingWidth } from '../lib/readingWidth';
 import type { SendMode } from '../store/actions';
+import { ClaudeSetupNotice } from '../claude/ClaudeSetupNotice';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { EMPTY_MESSAGES, EMPTY_QUEUE } from '../store/store';
 import { IconButton, type ListboxOption, moveActive, optionDomId, Tooltip } from '../ui';
@@ -47,6 +48,8 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   const focusNonce = useIdx((s) => s.composerFocus);
   const startingChat = useIdx((s) => s.startingChat);
   const [text, setText] = useState('');
+  /** ticket 46: the last prompt could not start because Claude Code is missing; it is back in the box. */
+  const [cliMissing, setCliMissing] = useState(false);
   const [hist, setHist] = useState<HistoryState>(HISTORY_IDLE);
   const box = useRef<HTMLTextAreaElement>(null);
   const working = status === 'working';
@@ -122,8 +125,15 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
     setHist(HISTORY_IDLE);
     const attachments = attachmentRefs;
     const message = att.compose(body);
+    const snapshot = att.items;
     clearAttachments();
-    await actions.send({ text: message, attachments, mode });
+    const result = await actions.send({ text: message, attachments, mode });
+    setCliMissing(!result.sent && result.cliMissing);
+    if (!result.sent && result.cliMissing) idxStore.setState((s) => ({ claudeCheckNonce: s.claudeCheckNonce + 1 }));
+    if (result.sent) return;
+    // ticket 46: a prompt that did not leave is never lost: text and attachments go back (anything typed since stays after it).
+    setText((now) => (now.trim() ? `${body}\n${now}` : body));
+    att.add(snapshot);
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -162,6 +172,10 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
 
   return (
     <div className={cn('mx-auto w-full px-gutter pb-4', readingWidth)}>
+      {/* On Home the pre-flight above shows the same notice (re-checked), so it is not repeated here. */}
+      {cliMissing && projectId ? (
+        <ClaudeSetupNotice kind="missing" className="mb-2" onRetry={() => { setCliMissing(false); void submit('send'); }} />
+      ) : null}
       <form
         aria-label="Composer"
         onSubmit={onSubmit}

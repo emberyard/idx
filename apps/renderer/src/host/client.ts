@@ -2,7 +2,11 @@ import { RENDERER } from '#config';
 import type {
   EventMap, FileContent, FileNode, HostClient, PanelLayout, PanelTab, RendererLayout, RpcMap, SessionEvent, Window, WireWindow,
 } from './rpc';
-import { createRpcClient, type RpcClient, type WebSocketLike } from '@idx/protocol/rpc';
+import { createRpcClient, RpcErrorCode, type RpcClient, type WebSocketLike } from '@idx/protocol/rpc';
+
+/** ticket 46: the host found no usable `claude` CLI (start, quick start or send). The UI offers install / set path. */
+export const isClaudeNotFound = (e: unknown): boolean =>
+  typeof e === 'object' && e !== null && (e as { code?: unknown }).code === RpcErrorCode.ClaudeNotFound;
 import { sizesFromSaved } from '../shell/layout';
 
 /**

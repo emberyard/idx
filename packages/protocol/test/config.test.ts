@@ -43,6 +43,17 @@ describe('claude driver config', () => {
     expect(c.claudeExecutable('/Users/me', { IDX_CLAUDE_PATH: '' })).toBe('/Users/me/.local/bin/claude');
   });
 
+  it('IDX-46: CLAUDE_CLI lists the install locations, bounded timeouts and the verified CLI args', async () => {
+    const c = await import('../src/config.js');
+    expect(c.CLAUDE_CLI.candidateDirs).toEqual(expect.arrayContaining(['~/.local/bin', '~/.claude/local', '/opt/homebrew/bin', '/usr/local/bin']));
+    expect(c.CLAUDE_CLI.loginShellTimeoutMs).toBeGreaterThan(0);
+    expect(c.CLAUDE_CLI.authStatusArgs).toEqual(['auth', 'status', '--json']);
+    expect(c.CLAUDE_CLI.loginArgs).toEqual(['auth', 'login']);
+    expect(c.CLAUDE_CLI.notFoundMessage).toBe('Claude Code not found — install it or set its path in Settings');
+    expect(c.expandHome('~/.local/bin', '/Users/me')).toBe('/Users/me/.local/bin');
+    expect(c.expandHome('/opt/x', '/Users/me')).toBe('/opt/x');
+  });
+
   it('lists terminal-only commands without slashes, a pause grace and a client app tag', async () => {
     const c = await import('../src/config.js');
     expect(c.CLAUDE_TERMINAL_ONLY_COMMANDS).toEqual([

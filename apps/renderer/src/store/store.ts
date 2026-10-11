@@ -63,6 +63,8 @@ export interface IdxState {
   paletteOpen: boolean;
   /** Bumped to ask the composer to take focus (e.g. after "New chat"). */
   composerFocus: number;
+  /** ticket 47: bumped to make Home's Claude Code pre-flight check again (a send just found it missing). */
+  claudeCheckNonce: number;
   /** Text to append to the composer (e.g. Files ▸ Mention in chat); `nonce` makes a repeat count. */
   composerInsert: { text: string; nonce: number } | null;
   /** Files to attach in the composer (e.g. Browser ▸ Attach page screenshot); consumed once. */
@@ -117,6 +119,7 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     settingsSection: 'general',
     paletteOpen: false,
     composerFocus: 0,
+    claudeCheckNonce: 0,
     composerInsert: null,
     composerAttach: null,
     transcriptTarget: null,
