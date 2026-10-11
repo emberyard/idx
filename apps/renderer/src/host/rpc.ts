@@ -95,6 +95,8 @@ export interface RpcMap {
   'session.rename': { params: { sessionId: string; title: string }; result: Session };
   /** Stops the driver and hides the session (history is kept). */
   'session.archive': { params: { sessionId: string }; result: Session };
+  /** Brings a stopped session back (ticket 46: "Try again" after Claude Code was installed or its path set). */
+  'session.resume': { params: { sessionId: string }; result: Session };
   /** Settings ▸ Archive ▸ Restore: back in the sidebar (not live); its archived project comes back too. */
   'session.unarchive': { params: { sessionId: string }; result: Session };
   /** A new session that continues from this one's provider history. */

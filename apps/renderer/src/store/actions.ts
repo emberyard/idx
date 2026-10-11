@@ -2,7 +2,7 @@ import { CLAUDE_CLI, RENDERER } from '#config';
 import type { Project, Session } from '../host/rpc';
 import type { AttachmentRef, HostClient, PanelTab, PermissionDecision, PermissionMode } from '../host/rpc';
 import { preload } from '../host/preload';
-import { isClaudeNotFound } from '../host/client';
+import { claudeNotFoundDetail, isClaudeNotFound } from '../host/client';
 import { uid } from '../lib/uid';
 import { toast } from '../ui/Toast';
 import { loadMessages, loadSessions, loadUntilMessage } from './hydrate';
@@ -91,6 +91,8 @@ export interface Actions {
   jumpToNextAttention(): void;
   /** Clears a session's Needs-you item (it stays in the sidebar); restored if the host refuses. */
   dismissAttention(sessionId: string): Promise<void>;
+  /** ticket 46: restart the session in front (Try again after fixing Claude Code); a missing CLI shows the notice again. */
+  retrySession(): Promise<void>;
   dispose(): void;
 }
 
@@ -101,10 +103,18 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   };
   /** Why the last newSession / newChat / sendNow failed (read by `send` to tell the composer). */
   let lastFailure: unknown = null;
-  /** A missing Claude Code is shown inline by the composer (with the fix), not as a toast. */
+  /** Inside `send` the composer shows a missing Claude Code itself; elsewhere (⌘T) a toast points at it too. */
+  let inSend = 0;
+  /**
+   * A missing Claude Code is shown inline above the composer of the place it happened (with the fix), and Home's
+   * pre-flight re-checks. Any other failure is a toast.
+   */
   const failSend = (title: string) => (e: unknown) => {
     lastFailure = e;
-    if (!isClaudeNotFound(e)) fail(title)(e);
+    if (!isClaudeNotFound(e)) { fail(title)(e); return; }
+    const detail = claudeNotFoundDetail(e);
+    set((s) => ({ claudeNotice: { key: s.activeProjectId ?? '', ...(detail ? { detail } : {}) }, claudeCheckNonce: s.claudeCheckNonce + 1 }));
+    if (inSend === 0) toast({ title: CLAUDE_CLI.notFoundMessage, ...(detail ? { description: detail } : {}), tone: 'warning' });
   };
   const notSent = (): SendResult => ({
     sent: false, cliMissing: isClaudeNotFound(lastFailure),
@@ -210,6 +220,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     bumpSending(sessionId, 1);
     try {
       await client.call('session.send', { sessionId, text, attachments });
+      if (get().claudeNotice) set({ claudeNotice: null });
       return true;
     } catch (e) {
       failSend("Message wasn't sent")(e);
@@ -217,6 +228,25 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     } finally {
       bumpSending(sessionId, -1);
     }
+  };
+
+  const sendInner = async (text: string, attachments: AttachmentRef[], mode: SendMode): Promise<SendResult> => {
+    let sessionId = selectActiveSessionId(get());
+    if (!sessionId) {
+      // On Home (no project in front) the first message starts a sandbox chat; in a project, a session.
+      const created = get().activeProjectId ? await newSession() : await newChat();
+      if (!created) return notSent();
+      sessionId = created.id;
+    }
+
+    const working = get().sessions[sessionId]?.status === 'working';
+    if (working && mode === 'queue') {
+      const id = sessionId;
+      set((s) => ({ queued: { ...s.queued, [id]: [...(s.queued[id] ?? []), { id: uid('q'), text, attachments }] } }));
+      return { sent: true };
+    }
+    if (working && mode === 'redirect') await client.call('session.interrupt', { sessionId }).catch(fail("Couldn't interrupt"));
+    return (await sendNow(sessionId, text, attachments)) ? { sent: true } : notSent();
   };
 
   // Flush queued prompts when a session leaves `working` (but not into needs_you).
@@ -454,21 +484,12 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       // A New chat is opening: the session in front is about to change, so nothing is sent to it (the composer keeps the text).
       if (get().startingChat) return { sent: false, cliMissing: false };
       lastFailure = null;
-      let sessionId = selectActiveSessionId(get());
-      if (!sessionId) {
-        // On Home (no project in front) the first message starts a sandbox chat; in a project, a session.
-        const created = get().activeProjectId ? await newSession() : await newChat();
-        if (!created) return notSent();
-        sessionId = created.id;
+      inSend += 1;
+      try {
+        return await sendInner(text, attachments, mode);
+      } finally {
+        inSend -= 1;
       }
-      const working = get().sessions[sessionId]?.status === 'working';
-      if (working && mode === 'queue') {
-        const id = sessionId;
-        set((s) => ({ queued: { ...s.queued, [id]: [...(s.queued[id] ?? []), { id: uid('q'), text, attachments }] } }));
-        return { sent: true };
-      }
-      if (working && mode === 'redirect') await client.call('session.interrupt', { sessionId }).catch(fail("Couldn't interrupt"));
-      return (await sendNow(sessionId, text, attachments)) ? { sent: true } : notSent();
     },
     interrupt: withSession((sessionId) => client.call('session.interrupt', { sessionId }).catch(fail("Couldn't stop"))),
     answerPermission: (sessionId, permissionId, decision) =>
@@ -533,6 +554,17 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         rightPanel: { open: true, tab: 'terminal' },
       }));
       return tab.id;
+    },
+    async retrySession() {
+      set({ claudeNotice: null });
+      const sessionId = selectActiveSessionId(get());
+      if (!sessionId) return;
+      try {
+        const session = await client.call('session.resume', { sessionId });
+        set((s) => ({ sessions: { ...s.sessions, [session.id]: session } }));
+      } catch (e) {
+        failSend("Couldn't restart the session")(e);
+      }
     },
     async signInToClaude(claudePath) {
       let projectId = get().activeProjectId;

@@ -7,6 +7,15 @@ import { cn } from '../lib/cn';
 import { useActions } from '../store/context';
 import { Button } from '../ui';
 
+/** Why a check failed beyond "not found": a skipped Settings / env path, or a binary that is not Claude Code. */
+export function checkProblem(c: ClaudeCheck | null | undefined): string | undefined {
+  if (!c || c.found) return undefined;
+  const parts: string[] = [];
+  if (c.ignoredPath && c.ignoredPath !== c.path) parts.push(`${c.ignoredPath} is set as the path but is not an executable, so it was skipped.`);
+  if (c.path && c.error) parts.push(c.error);
+  return parts.length > 0 ? parts.join(' ') : undefined;
+}
+
 /**
  * ticket 46/47: "Claude Code isn't usable yet" with the one-click fixes, inline (composer, Home), never a toast.
  * `missing`: install it, or point Settings at it. `signed-out`: sign in from the built-in terminal.
@@ -21,7 +30,7 @@ export function ClaudeSetupNotice({ kind, check, onRetry, retryLabel = 'Try agai
 }) {
   const actions = useActions();
   const title = kind === 'missing' ? CLAUDE_CLI.notFoundMessage : 'Claude Code is not signed in — sign in to start chatting';
-  const why = kind === 'missing' && check?.found === false && check.path ? check.error : undefined;
+  const why = kind === 'missing' ? checkProblem(check) : undefined;
   return (
     <div role="alert" data-testid="claude-setup-notice" data-kind={kind}
       className={cn('flex flex-col gap-2 rounded-xl border border-warning-border bg-warning-surface px-3 py-2.5 text-sm', className)}>

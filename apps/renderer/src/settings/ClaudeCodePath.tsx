@@ -6,6 +6,7 @@ import { useClient } from '../store/context';
 import { useAsync } from '../lib/useAsync';
 import { Button, Input, toast } from '../ui';
 import { Row } from './parts';
+import { checkProblem } from '../claude/ClaudeSetupNotice';
 
 const SOURCE: Record<NonNullable<ClaudeCheck['source']>, string> = {
   setting: 'this setting', env: 'IDX_CLAUDE_PATH', 'login-shell': 'your shell PATH', common: 'a standard install location',
@@ -13,7 +14,7 @@ const SOURCE: Record<NonNullable<ClaudeCheck['source']>, string> = {
 
 /** One line under the field: what will run, or why it can't. */
 export function claudeStatusLine(c: ClaudeCheck): string {
-  if (!c.found) return c.path && c.error ? c.error : `${CLAUDE_CLI.notFoundMessage}.`;
+  if (!c.found) return checkProblem(c) ?? `${CLAUDE_CLI.notFoundMessage}.`;
   const who = `Claude Code ${c.version ?? ''} at ${c.path ?? ''} (from ${c.source ? SOURCE[c.source] : 'auto-detect'})`;
   const auth = c.signedIn === true ? ' · signed in' : c.signedIn === false ? ' · not signed in' : '';
   const ignored = c.ignoredPath ? ` — ${c.ignoredPath} is not an executable, so it was skipped.` : '';

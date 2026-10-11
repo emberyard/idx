@@ -124,7 +124,7 @@ describe('ClaudeCliService (IDX-46/47)', () => {
     const files: string[] = [];
     let setting = '';
     const m = io(files, '');
-    const svc = new ClaudeCliService({ setting: () => setting, home: HOME, env: {}, io: m });
+    const svc = new ClaudeCliService({ setting: () => setting, home: HOME, env: {}, io: m, run: run({ '--version': { code: 0, stdout: '2.1.295 (Claude Code)' } }) });
     await expect(svc.ensure()).rejects.toMatchObject({ code: RpcErrorCode.ClaudeNotFound, message: CLAUDE_CLI.notFoundMessage, data: { found: false } });
     files.push('/Users/me/.local/bin/claude');
     expect(await svc.ensure()).toBe('/Users/me/.local/bin/claude'); // installed meanwhile: found on retry
@@ -135,6 +135,27 @@ describe('ClaudeCliService (IDX-46/47)', () => {
     setting = '/custom/claude';
     expect(await svc.ensure()).toBe('/custom/claude');
     expect(svc.currentPath()).toBe('/custom/claude');
+  });
+
+  it('ensure re-checks a cached path: a deleted CLI is not trusted (verifier defect 1)', async () => {
+    const files = ['/a/claude'];
+    const svc = new ClaudeCliService({ setting: () => '/a/claude', home: HOME, env: {}, io: io(files, ''), run: run({ '--version': { code: 0, stdout: '2.1.295' } }) });
+    expect(await svc.ensure()).toBe('/a/claude');
+    files.length = 0;
+    await expect(svc.ensure()).rejects.toMatchObject({ code: RpcErrorCode.ClaudeNotFound, data: { found: false, ignoredPath: '/a/claude' } });
+    files.push('/Users/me/.local/bin/claude');
+    expect(await svc.ensure()).toBe('/Users/me/.local/bin/claude');
+  });
+
+  it('ensure runs a new path once: an executable that is not Claude Code is ClaudeNotFound with the reason (verifier defect 2)', async () => {
+    const r = run({ '--version': { code: 1, stdout: '' } });
+    const svc = new ClaudeCliService({ setting: () => '/usr/bin/false', home: HOME, env: {}, io: io(['/usr/bin/false'], ''), run: r });
+    await expect(svc.ensure()).rejects.toMatchObject({ code: RpcErrorCode.ClaudeNotFound, data: { path: '/usr/bin/false', error: expect.stringMatching(/not a working Claude Code.*exit 1/) } });
+    const ok = run({ '--version': { code: 0, stdout: '2.1.295' } });
+    const good = new ClaudeCliService({ setting: () => '/c', home: HOME, env: {}, io: io(['/c'], ''), run: ok });
+    await good.ensure();
+    await good.ensure();
+    expect(ok).toHaveBeenCalledTimes(1); // verified once per path
   });
 
   it('check with ignoreSetting = Settings ▸ Detect', async () => {

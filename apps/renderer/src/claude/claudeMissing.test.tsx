@@ -126,3 +126,53 @@ describe('IDX-46: the kept prompt survives Settings and back', () => {
     expect(store.getState().composerDrafts).toEqual({});
   });
 });
+
+describe('verifier regressions', () => {
+  it('defect 5: the composer unmounts while the send is in flight → the prompt is parked and back on return, notice included', async () => {
+    const { createFakeHost } = await import('../test/fakeHost');
+    const { AppShellForDraft } = await import('../test/draftHarness');
+    let reject: (e: unknown) => void = () => {};
+    const client = createFakeHost({ 'session.create': () => new Promise((_r, j) => { reject = j; }) });
+    const { user, store } = renderWithIdx(<AppShellForDraft />, { client, state: inProject });
+    await user.type(box(), 'slow lookup{Enter}');
+    act(() => { store.setState({ view: 'settings' }); });
+    await act(async () => { reject(notFound()); });
+    expect(store.getState().composerDrafts).toEqual({ p1: 'slow lookup' });
+    act(() => { store.setState({ view: 'chat' }); });
+    expect(box().value).toBe('slow lookup');
+    expect(screen.getByRole('alert')).toHaveTextContent(CLAUDE_CLI.notFoundMessage);
+  });
+
+  it('defect 3: ⌘T / New session with Claude Code missing says so (toast + the notice on that composer)', async () => {
+    const { createActions } = await import('../store/actions');
+    const { createFakeHost } = await import('../test/fakeHost');
+    const { createIdxStore } = await import('../store/store');
+    const toastSpy = await import('../ui/Toast');
+    const spy = vi.spyOn(toastSpy, 'toast');
+    const client = createFakeHost({ 'session.create': () => Promise.reject(notFound()) });
+    const store = createIdxStore('w1', inProject);
+    const actions = createActions(client, store);
+    await actions.newSession();
+    expect(store.getState().claudeNotice).toEqual({ key: 'p1' });
+    expect(spy.mock.calls.some(([t]) => t.title === CLAUDE_CLI.notFoundMessage)).toBe(true);
+    actions.dispose();
+  });
+
+  it('a stopped session shows its reason instead of hiding it in the database', async () => {
+    renderWithIdx(<ChatView />, { state: {
+      ...inProject, activeSessionByProject: { p1: 's1' },
+      sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'error', lastError: 'Start failed: boom' }) },
+      messagesLoad: { s1: { status: 'ready', error: null } },
+    } });
+    expect(await screen.findByTestId('session-stopped')).toHaveTextContent('This session stopped: Start failed: boom');
+  });
+
+  it('a session stopped because Claude Code is missing shows the setup notice', async () => {
+    renderWithIdx(<ChatView />, { state: {
+      ...inProject, activeSessionByProject: { p1: 's1' },
+      sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'error', lastError: CLAUDE_CLI.notFoundMessage }) },
+      messagesLoad: { s1: { status: 'ready', error: null } },
+    } });
+    expect(await screen.findByRole('alert')).toHaveTextContent(CLAUDE_CLI.notFoundMessage);
+  });
+});

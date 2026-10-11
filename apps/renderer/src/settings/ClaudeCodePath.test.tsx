@@ -41,12 +41,19 @@ describe('Settings ▸ Claude Code path (IDX-47)', () => {
     await waitFor(() => expect(saved).toBe('/nope/claude'));
     const status = await screen.findByTestId('claude-path-status');
     await waitFor(() => expect(status).toHaveAttribute('data-found', 'false'));
-    expect(status).toHaveTextContent('Claude Code not found');
+    expect(status).toHaveTextContent('/nope/claude is set as the path but is not an executable, so it was skipped.');
   });
 
   it('status line wording', () => {
     expect(claudeStatusLine({ found: true, path: '/c', source: 'common', version: '1.0.0', signedIn: false, tried: [], ignoredPath: '/bad' }))
       .toBe('Claude Code 1.0.0 at /c (from a standard install location) · not signed in — /bad is not an executable, so it was skipped.');
     expect(claudeStatusLine({ found: false, path: '/bin/false', signedIn: null, tried: [], error: '/bin/false is not a working Claude Code' })).toBe('/bin/false is not a working Claude Code');
+  });
+});
+
+describe('verifier defect 4: a skipped path is named even when nothing is found', () => {
+  it('status line', () => {
+    expect(claudeStatusLine({ found: false, signedIn: null, tried: ['/nope/claude'], ignoredPath: '/nope/claude', error: 'Claude Code not found — install it or set its path in Settings' }))
+      .toBe('/nope/claude is set as the path but is not an executable, so it was skipped.');
   });
 });

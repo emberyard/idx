@@ -59,6 +59,30 @@ describe('Claude Code missing (IDX-46)', () => {
     expect((await env.sessions.resume(s.id)).lastError).toBe('Start failed: boom');
   });
 
+  it('host start with no Claude Code: eager resume leaves sessions as they were, not errored (verifier defect 6)', async () => {
+    const c = cli('/a/claude');
+    env = makeSessionEnv({ claudeCli: c, autoReply: true });
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    await env.sessions.send(s.id, { text: 'hi' });
+    await env.sessions.stopAll();
+    c.path = null;
+    const [r] = await env.sessions.resumeRecent(5);
+    expect(r?.status).not.toBe('error');
+    expect(env.attention.list().filter((a) => a.kind === 'error')).toEqual([]);
+    // An explicit send still says exactly what is wrong.
+    await expect(env.sessions.send(s.id, { text: 'again' })).rejects.toMatchObject({ code: RpcErrorCode.ClaudeNotFound });
+  });
+
+  it("the SDK's own missing-binary error becomes ClaudeNotFound", async () => {
+    let fail = false;
+    env = makeSessionEnv({ claudeCli: cli('/a/claude'), configure: (d) => { if (fail) d.failStart = new Error('Claude Code native binary not found at /a/claude. Please ensure Claude Code is installed via native installer or specify a valid path with options.pathToClaudeCodeExecutable.'); } });
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    await env.sessions.stopAll();
+    fail = true;
+    await expect(env.sessions.send(s.id, { text: 'x' })).rejects.toMatchObject({ code: RpcErrorCode.ClaudeNotFound });
+    expect(env.sessions.get(s.id).lastError).toBe(CLAUDE_CLI.notFoundMessage);
+  });
+
   it('a CLI that moved replaces the dead driver so the new path is spawned', async () => {
     const c = cli('/a/claude');
     env = makeSessionEnv({ claudeCli: c, autoReply: true });

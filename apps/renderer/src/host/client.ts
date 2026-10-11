@@ -7,6 +7,15 @@ import { createRpcClient, RpcErrorCode, type RpcClient, type WebSocketLike } fro
 /** ticket 46: the host found no usable `claude` CLI (start, quick start or send). The UI offers install / set path. */
 export const isClaudeNotFound = (e: unknown): boolean =>
   typeof e === 'object' && e !== null && (e as { code?: unknown }).code === RpcErrorCode.ClaudeNotFound;
+
+/** The specific reason behind a ClaudeNotFound (a skipped Settings path, a binary that is not Claude Code), if any. */
+export function claudeNotFoundDetail(e: unknown): string | undefined {
+  const data = (e as { data?: { error?: unknown; ignoredPath?: unknown; path?: unknown } } | null)?.data;
+  const parts: string[] = [];
+  if (typeof data?.ignoredPath === 'string') parts.push(`${data.ignoredPath} is set as the path but is not an executable, so it was skipped.`);
+  if (typeof data?.error === 'string' && typeof data.path === 'string') parts.push(data.error);
+  return parts.length > 0 ? parts.join(' ') : undefined;
+}
 import { sizesFromSaved } from '../shell/layout';
 
 /**
@@ -94,6 +103,7 @@ const T: Partial<Record<keyof RpcMap, Translator>> = {
   'session.setMode': { params: (p: { sessionId: string; mode: string }) => ({ id: p.sessionId, mode: p.mode }), result: ok },
   'session.rename': { params: (p: { sessionId: string; title: string }) => ({ id: p.sessionId, title: p.title }) },
   'session.archive': { params: (p: { sessionId: string }) => ({ id: p.sessionId }) },
+  'session.resume': { params: (p: { sessionId: string }) => ({ id: p.sessionId }) },
   'session.unarchive': { params: (p: { sessionId: string }) => ({ id: p.sessionId }) },
   'session.fork': { params: (p: { sessionId: string }) => ({ id: p.sessionId }) },
   'session.setPinned': { params: (p: { sessionId: string; pinned: boolean }) => ({ id: p.sessionId, pinned: p.pinned }) },

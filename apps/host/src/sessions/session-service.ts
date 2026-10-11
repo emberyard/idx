@@ -9,7 +9,7 @@ import type {
   SessionSearchHit, McpServer,
 } from '@idx/protocol/schemas';
 import type { AttentionService } from '../attention/attention-service.js';
-import { isClaudeNotFound, type ClaudeCliService } from '../claude/cli-service.js';
+import { claudeNotFoundError, isClaudeNotFound, type ClaudeCliService } from '../claude/cli-service.js';
 import type { HostDeps } from '../context.js';
 import { conflict, invalid, notFound } from '../errors.js';
 import type { ProfileService } from '../profiles/profile-service.js';
@@ -74,6 +74,8 @@ const isClaudeDriver = (d: SessionDriver): d is ClaudeSessionDriver =>
 
 const errorMessage = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 /** `lastError` for a failed launch. A missing CLI reads the same everywhere, with no misleading "Resume failed". */
+/** The SDK's own "no such binary" failures, raised if the CLI vanishes between the check and the spawn. */
+const SDK_MISSING_BINARY = /native binary not found|pathToClaudeCodeExecutable|spawn .*ENOENT|ENOENT.*claude/i;
 const launchError = (verb: string, err: unknown): string => (isClaudeNotFound(err) ? CLAUDE_CLI.notFoundMessage : `${verb} failed: ${errorMessage(err)}`);
 
 /** Protocol `UserInput` → contract `SendInput`. */
@@ -335,7 +337,7 @@ export class SessionService {
    * transcript yet, so it is started fresh. Failure never throws: the session shows
    * "Resume failed" (status `error`) instead of silently becoming something else.
    */
-  async resume(id: string): Promise<Session> {
+  async resume(id: string, opts: { quietIfCliMissing?: boolean } = {}): Promise<Session> {
     const session = this.get(id);
     if (session.archived) throw conflict('Session is archived');
     if (!this.needsLaunch(id)) return session;
@@ -346,6 +348,8 @@ export class SessionService {
     try {
       await this.launch(session, from);
     } catch (err) {
+      // Host start with no Claude Code: the session never ran, so it is not an error to flag on every row (IDX-46).
+      if (opts.quietIfCliMissing && isClaudeNotFound(err)) return session.status === 'working' ? this.setStatus(id, 'idle') : this.get(id);
       // A never-prompted session is started, not resumed: say so (IDX-46).
       return this.setStatus(id, 'error', { error: launchError(from.kind === 'start' ? 'Start' : 'Resume', err) });
     }
@@ -410,7 +414,7 @@ export class SessionService {
     const worker = async (): Promise<void> => {
       while (next < candidates.length) {
         const i = next++;
-        out[i] = await this.resume(candidates[i]!.id);
+        out[i] = await this.resume(candidates[i]!.id, { quietIfCliMissing: true });
       }
     };
     await Promise.all(Array.from({ length: Math.max(1, Math.min(concurrency, candidates.length)) }, worker));
@@ -469,8 +473,11 @@ export class SessionService {
       await this.launchOnce(session, from);
       this.launchErrors.delete(session.id);
     } catch (err) {
-      this.launchErrors.set(session.id, err);
-      throw err;
+      const cause = this.deps.claudeCli && session.kind === 'claude' && !isClaudeNotFound(err) && SDK_MISSING_BINARY.test(errorMessage(err))
+        ? claudeNotFoundError({ found: false, signedIn: null, tried: [], error: errorMessage(err) })
+        : err;
+      this.launchErrors.set(session.id, cause);
+      throw cause;
     }
   }
 

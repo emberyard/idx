@@ -38,6 +38,12 @@ export function claudeNotFoundError(check: ClaudeCheck): RpcError {
 }
 export const isClaudeNotFound = (err: unknown): err is RpcError => err instanceof RpcError && err.code === RpcErrorCode.ClaudeNotFound;
 
+const notWorking = (path: string, ver: RunResult): string => {
+  const why = ver.timedOut ? `\`claude --version\` timed out after ${CLAUDE_CLI.versionTimeoutMs} ms`
+    : `\`claude --version\` failed${ver.error ? `: ${ver.error}` : ver.code !== null ? ` (exit ${ver.code})` : ''}`;
+  return `${path} is not a working Claude Code (${why})`;
+};
+
 /** "2.1.295 (Claude Code)" → "2.1.295". */
 export const parseVersion = (stdout: string): string | undefined => /\d+\.\d+\.\d+[\w.-]*/.exec(stdout)?.[0];
 
@@ -49,6 +55,8 @@ export const parseVersion = (stdout: string): string | undefined => /\d+\.\d+\.\
 export class ClaudeCliService {
   private cached: { key: string; resolution: Promise<Resolution> } | null = null;
   private lastFound: string | null = null;
+  /** Paths whose `--version` answered like Claude Code. */
+  private readonly verified = new Set<string>();
   private readonly env: Readonly<Record<string, string | undefined>>;
   private readonly home: string;
   private readonly io: ResolverIo;
@@ -87,10 +95,29 @@ export class ClaudeCliService {
     return this.cached.resolution;
   }
 
-  /** Throws `ClaudeNotFound` when no usable `claude` exists; returns its path otherwise. */
+  /**
+   * Throws `ClaudeNotFound` when no usable `claude` exists; returns its path otherwise. A cached path is re-checked on
+   * every call (it may have been deleted or moved), and a path is run once (`--version`) before it is trusted, so an
+   * executable that is not Claude Code is reported the same way, with the reason.
+   */
   async ensure(): Promise<string> {
-    const r = await this.resolve();
+    let r = await this.resolve();
+    if (r.found && !(await this.io.isExecutable(r.path))) {
+      this.verified.delete(r.path);
+      r = await this.resolve({ fresh: true });
+    }
     if (!r.found) throw claudeNotFoundError(this.notFound(r));
+    if (!this.verified.has(r.path)) {
+      const ver = await this.run(r.path, CLAUDE_CLI.versionArgs, CLAUDE_CLI.versionTimeoutMs);
+      if (ver.code !== 0 || !parseVersion(ver.stdout)) {
+        this.invalidate();
+        throw claudeNotFoundError({
+          found: false, path: r.path, signedIn: null, tried: r.tried, error: notWorking(r.path, ver),
+          ...(r.ignoredPath ? { ignoredPath: r.ignoredPath } : {}),
+        });
+      }
+      this.verified.add(r.path);
+    }
     this.lastFound = r.path;
     return r.path;
   }
@@ -103,10 +130,12 @@ export class ClaudeCliService {
     const ver = await this.run(r.path, CLAUDE_CLI.versionArgs, CLAUDE_CLI.versionTimeoutMs);
     const version = ver.code === 0 ? parseVersion(ver.stdout) : undefined;
     if (!version) {
-      const why = ver.timedOut ? `\`claude --version\` timed out after ${CLAUDE_CLI.versionTimeoutMs} ms` : `\`claude --version\` failed${ver.error ? `: ${ver.error}` : ver.code !== null ? ` (exit ${ver.code})` : ''}`;
-      this.deps.log?.(`claude check: ${r.path}: ${why}`);
-      return { ...base, found: false, signedIn: null, error: `${r.path} is not a working Claude Code (${why})` };
+      this.verified.delete(r.path);
+      const error = notWorking(r.path, ver);
+      this.deps.log?.(`claude check: ${error}`);
+      return { ...base, found: false, signedIn: null, error };
     }
+    this.verified.add(r.path);
     const auth = await this.run(r.path, CLAUDE_CLI.authStatusArgs, CLAUDE_CLI.authTimeoutMs);
     let signedIn: boolean | null = null;
     let authMethod: string | undefined;
