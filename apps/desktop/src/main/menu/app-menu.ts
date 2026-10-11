@@ -75,6 +75,7 @@ export function buildAppMenuTemplate(d: AppMenuDeps): MenuItemConstructorOptions
         sc('palette'),
         sc('sidebar.toggle'),
         sc('panel.toggle'),
+        sc('panel.maximize'),
         sep,
         // Role defaults, pinned from the table so Settings ▸ Shortcuts can't drift from the menu.
         { role: 'resetZoom', accelerator: accel('view.zoomReset') },

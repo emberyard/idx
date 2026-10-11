@@ -51,6 +51,7 @@ export function useGlobalShortcuts() {
     'settings.open': () => actions.openSettings(),
     'project.open': () => void actions.addFolder(),
     'panel.toggle': () => actions.togglePanel(),
+    'panel.maximize': () => actions.toggleMaximizePanel(),
     'sidebar.toggle': () => actions.toggleSidebar(),
     'turn.stop': stopTurn,
     'composer.focus': () => actions.focusComposer(),

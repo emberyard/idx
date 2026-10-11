@@ -13,3 +13,12 @@ it('switches tabs and closes', async () => {
   await user.click(screen.getByRole('button', { name: 'Close panel' }));
   expect(store.getState().rightPanel.open).toBe(false);
 });
+
+it('the header button maximizes and restores the panel (audit Later)', async () => {
+  const views = { files: <p>files view</p>, browser: <p>browser view</p>, diff: <p>diff view</p>, terminal: <p>terminal view</p> };
+  const { user, store } = renderWithIdx(<RightPanel views={views} />, { state: { rightPanel: { open: true, tab: 'files' } } });
+  await user.click(screen.getByRole('button', { name: 'Maximize panel' }));
+  expect(store.getState().panelMaximized).toBe(true);
+  await user.click(screen.getByRole('button', { name: 'Restore panel' }));
+  expect(store.getState().panelMaximized).toBe(false);
+});

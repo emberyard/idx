@@ -460,6 +460,8 @@ export const SHORTCUTS = [
   { id: 'edit.pasteMatchStyle', keys: ['mod+alt+shift+v'], label: 'Paste and match style', scope: 'app', menu: 'edit' },
   { id: 'sidebar.toggle', keys: ['mod+b'], label: 'Toggle sidebar', scope: 'app', menu: 'view', menuLabel: 'Toggle Sidebar', command: 'toggle-sidebar' },
   { id: 'panel.toggle', keys: ['mod+j'], label: 'Toggle right panel', scope: 'app', menu: 'view', menuLabel: 'Toggle Right Panel', command: 'toggle-panel' },
+  // Audit Later: the panel takes the chat column's width (the chat stays mounted); again restores. Opens a closed panel.
+  { id: 'panel.maximize', keys: ['mod+shift+j'], label: 'Maximize or restore the right panel', scope: 'app', menu: 'view', menuLabel: 'Maximize Right Panel', command: 'maximize-panel' },
   { id: 'turn.stop', keys: ['mod+.', 'esc'], label: 'Stop the running turn', scope: 'app', menu: 'chat', menuLabel: 'Stop Turn', command: 'stop-turn' },
   { id: 'composer.focus', keys: ['mod+l'], label: 'Focus the message box', scope: 'app', menu: 'chat', menuLabel: 'Focus Message Box', command: 'focus-composer' },
   // Session and transcript actions (IDX-22). Bound where the chat lives; ⌘⇧C is the audit's "copy last answer".

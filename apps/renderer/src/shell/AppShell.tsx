@@ -15,6 +15,7 @@ export function AppShell({ topBar, sidebar, main, panel }: { topBar: ReactNode; 
   const wide = useMediaQuery(`(min-width: ${breakpoints.wide}px)`);
   const sidebarOpen = useIdx((s) => s.sidebarOpen);
   const panelOpen = useIdx((s) => s.rightPanel.open);
+  const maximized = useIdx((s) => s.panelMaximized && s.rightPanel.open);
   const sizes = useIdx((s) => s.sizes);
   const actions = useActions();
   const { width: windowWidth } = useWindowSize();
@@ -50,12 +51,13 @@ export function AppShell({ topBar, sidebar, main, panel }: { topBar: ReactNode; 
             {!wide && overlayOpen ? (
               <div className="absolute inset-y-0 left-0 z-40 flex w-sidebar shadow-menu">{sidebar}</div>
             ) : null}
-            <main className="flex min-w-0 flex-1 flex-col">{main}</main>
+            {/* Maximized panel: the chat stays mounted (scroll position, draft) but hidden. */}
+            <main hidden={maximized && panel ? true : undefined} className="flex min-w-0 flex-1 flex-col">{main}</main>
             {panelOpen && panel ? (
-              <aside aria-label="Panel" data-placement={placement} style={{ width: panelWidth }}
-                className={cn('flex shrink-0 flex-col border-l border-border bg-background',
-                  placement === 'dock' ? 'relative' : 'absolute inset-y-0 right-0 z-30 shadow-menu')}>
-                {placement === 'dock' ? (
+              <aside aria-label="Panel" data-placement={placement} data-maximized={maximized} style={maximized ? undefined : { width: panelWidth }}
+                className={cn('flex flex-col border-border bg-background', maximized ? 'relative flex-1' : 'shrink-0 border-l',
+                  !maximized && (placement === 'dock' ? 'relative' : 'absolute inset-y-0 right-0 z-30 shadow-menu'))}>
+                {placement === 'dock' && !maximized ? (
                   <ResizeHandle orientation="vertical" label="Resize panel" direction={-1}
                     value={panelWidth} min={pb.min} max={pb.max} defaultValue={panelDefault}
                     onChange={(v) => actions.resize('panel', v)} onDragChange={actions.setResizing}

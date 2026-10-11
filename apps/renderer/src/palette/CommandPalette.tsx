@@ -53,6 +53,7 @@ export function CommandPalette() {
       sc('attention.next', 'Jump to next waiting session', () => actions.jumpToNextAttention()),
       sc('sidebar.toggle', 'Toggle sidebar', () => actions.toggleSidebar()),
       sc('panel.toggle', 'Toggle right panel', () => actions.togglePanel()),
+      sc('panel.maximize', 'Maximize or restore the right panel', () => actions.toggleMaximizePanel()),
       sc('composer.focus', 'Focus the message box', () => actions.focusComposer()),
       sc('composer.pasteScreenshot', 'Attach latest screenshot', () => { runShortcut('composer.pasteScreenshot'); }),
       sc('session.close', 'Close session view', () => actions.closeSession()),

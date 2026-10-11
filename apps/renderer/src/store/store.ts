@@ -51,6 +51,8 @@ export interface IdxState {
   draft: Draft;
   sidebarOpen: boolean;
   rightPanel: { open: boolean; tab: PanelTab };
+  /** The right panel fills the main column (the chat stays mounted, hidden). Not persisted; closing the panel clears it. */
+  panelMaximized: boolean;
   /** Dragged sizes (px), persisted per window with the layout. */
   sizes: LayoutSizes;
   /** True while a resize handle is being dragged: the window record is written once, on release. */
@@ -104,6 +106,7 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     draft: { model: null, mode: 'ask', profileId: null },
     sidebarOpen: true,
     rightPanel: { open: false, tab: 'files' },
+    panelMaximized: false,
     sizes: DEFAULT_SIZES,
     resizing: false,
     diffTarget: null,

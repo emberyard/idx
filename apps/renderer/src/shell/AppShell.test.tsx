@@ -41,3 +41,31 @@ it('the top bar has a New chat button that quick-starts a chat', async () => {
   await user.click(screen.getByRole('button', { name: 'New chat' }));
   expect(client.calls.map((c) => c.method)).toContain('session.quickStart');
 });
+
+it('maximizes the right panel over the chat column and restores it (audit Later)', async () => {
+  mockMatchMedia(() => true);
+  const { user, store, client } = renderWithIdx(ui, { state: { rightPanel: { open: true, tab: 'files' } } });
+  const panel = () => screen.getByRole('complementary', { name: 'Panel' });
+  expect(panel()).toHaveAttribute('data-maximized', 'false');
+  // The panel header lives in RightPanel; drive the action its button and ⌘⇧J use.
+  const { act } = await import('@testing-library/react');
+  const { createActions } = await import('../store/actions');
+  const actions = createActions(client, store);
+  act(() => actions.toggleMaximizePanel());
+  expect(panel()).toHaveAttribute('data-maximized', 'true');
+  expect(panel().style.width).toBe('');
+  expect(panel()).toHaveClass('flex-1');
+  // The chat stays mounted (scroll, drafts) but hidden.
+  expect(screen.getByRole('main', { hidden: true })).toHaveAttribute('hidden');
+  expect(screen.queryByRole('separator', { name: 'Resize panel' })).toBeNull();
+  act(() => actions.toggleMaximizePanel());
+  expect(panel()).toHaveAttribute('data-maximized', 'false');
+  expect(screen.getByRole('main')).not.toHaveAttribute('hidden');
+  // Closing the panel drops the maximized state; ⌘⇧J on a closed panel opens it maximized.
+  act(() => actions.toggleMaximizePanel());
+  await user.click(screen.getByRole('button', { name: 'Toggle right panel' }));
+  expect(store.getState().panelMaximized).toBe(false);
+  act(() => actions.toggleMaximizePanel());
+  expect(store.getState().rightPanel.open).toBe(true);
+  expect(panel()).toHaveAttribute('data-maximized', 'true');
+});

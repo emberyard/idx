@@ -62,6 +62,8 @@ export interface Actions {
   openPanel(tab: PanelTab): void;
   togglePanel(): void;
   closePanel(): void;
+  /** Maximize / restore the right panel; a closed panel opens maximized. */
+  toggleMaximizePanel(): void;
   toggleSidebar(): void;
   /** Live size while dragging (`resizing` true) or a one-off change (keyboard nudge, reset). */
   resize(part: ResizablePart, px: number): void;
@@ -461,8 +463,11 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       rememberProfile(projectId, profileId);
     },
     openPanel: (tab) => set({ rightPanel: { open: true, tab } }),
-    togglePanel: () => set((s) => ({ rightPanel: { ...s.rightPanel, open: !s.rightPanel.open } })),
-    closePanel: () => set((s) => ({ rightPanel: { ...s.rightPanel, open: false } })),
+    togglePanel: () => set((s) => ({ rightPanel: { ...s.rightPanel, open: !s.rightPanel.open }, ...(s.rightPanel.open ? { panelMaximized: false } : {}) })),
+    closePanel: () => set((s) => ({ rightPanel: { ...s.rightPanel, open: false }, panelMaximized: false })),
+    toggleMaximizePanel: () => set((s) => (s.rightPanel.open
+      ? { panelMaximized: !s.panelMaximized }
+      : { rightPanel: { ...s.rightPanel, open: true }, panelMaximized: true })),
     toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
     resize: (part, px) => set((s) => (s.sizes[part] === px ? {} : { sizes: { ...s.sizes, [part]: px } })),
     setResizing: (resizing) => set({ resizing }),
