@@ -35,7 +35,8 @@ export function planRestore(
     if (missing.length > 0) plan.notes.push(`window ${w.id}: dropped missing projects ${missing.join(', ')}`);
     if (dupes.length > 0) plan.notes.push(`window ${w.id}: dropped projects already restored elsewhere ${dupes.join(', ')}`);
     for (const p of kept) claimed.add(p);
-    const active = w.activeProjectId !== null && kept.includes(w.activeProjectId) ? w.activeProjectId : (kept[0] ?? null);
+    // null = the window was on Home (IDX-25): it restores to Home with its tabs. A missing active id falls back.
+    const active = w.activeProjectId === null || kept.includes(w.activeProjectId) ? w.activeProjectId : (kept[0] ?? null);
     plan.open.push({
       ...w,
       projectIds: kept,

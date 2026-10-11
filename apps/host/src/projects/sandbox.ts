@@ -14,12 +14,6 @@ export function sandboxSlug(name: string): string {
   return slug || 'sandbox';
 }
 
-export function defaultSandboxName(ts: number): string {
-  const d = new Date(ts);
-  const p = (n: number): string => String(n).padStart(2, '0');
-  return `sandbox-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`;
-}
-
 const ID_ALPHABET = 'abcdefghijkmnpqrstuvwxyz23456789';
 
 /** `chat-<short id>`: the generated name of a quick chat until its first prompt titles it. */

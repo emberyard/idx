@@ -22,6 +22,18 @@ export async function loadSessions(client: HostClient, store: IdxStore, projectI
   }
 }
 
+/** Every project's sessions, for Home's recents; merged into the store like a per-project list. */
+export async function loadAllSessions(client: HostClient, store: IdxStore): Promise<void> {
+  const set = store.setState;
+  set((s) => ({ recentLoad: s.recentLoad.status === 'ready' ? s.recentLoad : LOADING }));
+  try {
+    const list = await client.call('session.list', {});
+    set((s) => ({ sessions: { ...s.sessions, ...Object.fromEntries(list.map((x) => [x.id, x])) }, recentLoad: READY }));
+  } catch (e) {
+    set({ recentLoad: failed(e) });
+  }
+}
+
 /** First (newest) history page: bottom-first, `HISTORY.pageSize` messages plus the unresolved permissions. */
 export async function loadMessages(client: HostClient, store: IdxStore, sessionId: string): Promise<void> {
   const set = store.setState;
@@ -122,11 +134,12 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
     ]);
     const profiles = sortProfiles(rawProfiles);
     const me = windows.find((w) => w.id === get().windowId);
-    const recent = projects.filter((p) => !p.archived).sort((a, b) => b.lastOpenedAt - a.lastOpenedAt);
     // project.list omits archived projects (e.g. sandboxes the host's idle cleanup archived): drop them from the strip.
     const known = new Set(projects.map((p) => p.id));
-    const windowProjectIds = me ? me.projectIds.filter((id) => known.has(id)) : recent[0] ? [recent[0].id] : [];
-    const activeProjectId = me?.activeProjectId && known.has(me.activeProjectId) ? me.activeProjectId : windowProjectIds[0] ?? null;
+    // A window with projects restores them; one with none (or a fresh launch with nothing to restore) opens on Home.
+    const windowProjectIds = me ? me.projectIds.filter((id) => known.has(id)) : [];
+    // null on a window with projects = it was on Home: it restores to Home with its tabs.
+    const activeProjectId = !me || me.activeProjectId === null ? null : windowProjectIds.includes(me.activeProjectId) ? me.activeProjectId : windowProjectIds[0] ?? null;
     set({
       projects: Object.fromEntries(projects.map((p) => [p.id, p])),
       attention,

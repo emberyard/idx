@@ -12,7 +12,7 @@ it('hydrates window projects, sessions, attention, profiles and applies events',
   const host = createFakeHost({
     'project.list': () => [p1, p2],
     'window.list': () => [{ id: 'w1', bounds: { x: 0, y: 0, width: 1, height: 1 }, projectIds: ['p2', 'p1'], activeProjectId: 'p2', layout: {} } as never],
-    'session.list': ({ projectId }) => [makeSession({ id: `s-${projectId}`, projectId })],
+    'session.list': ({ projectId = '' }) => [makeSession({ id: `s-${projectId}`, projectId })],
     'profile.list': () => [makeProfile()],
   });
   const store = createIdxStore('w1');

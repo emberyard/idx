@@ -58,3 +58,35 @@ export const stripOrder = (s: Pick<IdxState, 'windowProjectIds' | 'projects'>): 
   const { repos, sandboxes } = stripProjectIds(s.windowProjectIds, s.projects);
   return [...repos, ...sandboxes];
 };
+
+/**
+ * Home's "Recent": sessions from every project and sandbox merged, newest activity first. Archived sessions,
+ * sessions mid-Undo, shells and sessions whose project is archived or unknown are left out.
+ */
+/**
+ * A session that may be listed outside its own sidebar (Home, ⌘K): not archived, not mid-Undo, not a shell,
+ * and its project is known and not archived. Opening one must never un-archive a project as a side effect.
+ */
+export function isListedSession(x: Session, projects: Record<string, Project>, pendingArchive: Record<string, true>): boolean {
+  const p = projects[x.projectId];
+  return !x.archived && !pendingArchive[x.id] && x.kind !== 'shell' && p !== undefined && !p.archived;
+}
+
+/** A sandbox's folder name and path are generated: lists show "Sandbox" instead. */
+export const SANDBOX_PLACE = 'Sandbox';
+export const placeOf = (p: Project | undefined): string => (p?.kind === 'sandbox' ? SANDBOX_PLACE : p?.name ?? '');
+
+export function homeRecents(s: Pick<IdxState, 'sessions' | 'projects' | 'pendingArchive'>, limit: number): Session[] {
+  return Object.values(s.sessions)
+    .filter((x) => isListedSession(x, s.projects, s.pendingArchive))
+    .sort((a, b) => b.lastEventAt - a.lastEventAt)
+    .slice(0, limit);
+}
+
+/** Home's "Projects": folders (not sandboxes), pinned first, then most recently opened. */
+export function homeProjects(projects: Record<string, Project>, limit: number): Project[] {
+  return Object.values(projects)
+    .filter((p) => p.kind !== 'sandbox' && !p.archived)
+    .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.lastOpenedAt - a.lastOpenedAt)
+    .slice(0, limit);
+}

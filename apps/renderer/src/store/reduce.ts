@@ -64,7 +64,13 @@ export const applyProjectChanged = (s: IdxState, project: Project): Partial<IdxS
   projects: { ...s.projects, [project.id]: project },
 });
 
+/** The window's front project as the host/main sent it: null is Home, kept as-is; a stale id falls back. */
+export function activeFrom(w: { projectIds: readonly string[]; activeProjectId: string | null }): string | null {
+  if (w.activeProjectId === null) return null;
+  return w.projectIds.includes(w.activeProjectId) ? w.activeProjectId : w.projectIds[0] ?? null;
+}
+
 export function applyWindowChanged(s: IdxState, w: IdxWindow): Partial<IdxState> {
   if (w.id !== s.windowId) return {};
-  return { windowProjectIds: [...w.projectIds], activeProjectId: w.activeProjectId ?? w.projectIds[0] ?? null };
+  return { windowProjectIds: [...w.projectIds], activeProjectId: activeFrom(w) };
 }

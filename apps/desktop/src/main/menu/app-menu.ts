@@ -102,6 +102,7 @@ export function buildAppMenuTemplate(d: AppMenuDeps): MenuItemConstructorOptions
     {
       label: 'Go',
       submenu: [
+        sc('home.go'),
         sc('attention.next'),
         sep,
         sc('project.prev'),

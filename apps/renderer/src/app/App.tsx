@@ -19,6 +19,7 @@ import { NeedsYouRail } from '../sidebar/NeedsYouRail';
 import { Sidebar } from '../sidebar/Sidebar';
 import { IdxProvider, useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { hydrate, loadSessions, refresh } from '../store/hydrate';
+import { activeFrom } from '../store/reduce';
 import { createLazyRegistry, TerminalRegistryProvider } from '../terminal';
 import { createIdxStore, type IdxStore } from '../store/store';
 import { usePrefs } from '../theme/prefs';
@@ -62,7 +63,7 @@ function useDesktopSignals() {
     });
     // Main moved a project in/out of this window (drag, "Move to window") or restored it.
     const offWindow = preload().onWindowState((w) => {
-      store.setState({ windowProjectIds: w.projectIds, activeProjectId: w.activeProjectId ?? w.projectIds[0] ?? null });
+      store.setState({ windowProjectIds: w.projectIds, activeProjectId: activeFrom(w) });
       for (const id of w.projectIds) if (!store.getState().sessionsLoad[id]) void loadSessions(client, store, id);
     });
     return () => { offFocus(); offWindow(); };
