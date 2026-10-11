@@ -48,6 +48,7 @@ describe('Settings', () => {
   });
   it('default permission mode offers every mode; Bypass confirms first', async () => {
     const { user } = renderWithIdx(ui, { state: { view: 'settings' } });
+    await user.click(screen.getByRole('button', { name: 'Permissions' }));
     await user.click(screen.getByRole('button', { name: 'Default permission mode: Ask first' }));
     expect(screen.getAllByRole('menuitemcheckbox')).toHaveLength(6);
     await user.click(screen.getByRole('menuitemcheckbox', { name: /Accept edits/ }));

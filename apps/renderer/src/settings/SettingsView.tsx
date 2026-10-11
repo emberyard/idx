@@ -7,10 +7,11 @@ import { useReadingWidth } from '../lib/readingWidth';
 import { preload, type UpdateStatus } from '../host/preload';
 import { cn } from '../lib/cn';
 import { useAsync } from '../lib/useAsync';
-import { useClient, useIdx } from '../store/context';
+import { useClient, useIdx, useIdxStore } from '../store/context';
+import { modeForProject } from '../store/modes';
 import { usePrefs } from '../theme/prefs';
 import { type ThemePreference, useTheme } from '../theme/theme';
-import { AsyncBoundary, Badge, Button, DropdownMenu, EmptyState, Input, Kbd, SkeletonList, Tabs, toast } from '../ui';
+import { AsyncBoundary, Badge, Button, Dialog, DropdownMenu, EmptyState, Input, Kbd, SkeletonList, Tabs, toast } from '../ui';
 
 /** true when the page is narrower than `LAYOUT.settingsSplitMinWidth` — rows stack (one column). */
 const StackContext = createContext(false);
@@ -73,11 +74,12 @@ function DefaultMode() {
   const [confirming, setConfirming] = useState(false);
   const current = permissionModeInfo(prefs.defaultMode);
   return (
-    <Row label="Default permission mode" description="Used for new sessions in projects without a mode of their own.">
+    <Row label="Default permission mode"
+      description={prefs.alwaysBypass ? 'Not used while Always use Bypass is on.' : 'Used for new sessions in projects without a mode of their own.'}>
       <DropdownMenu label="Default permission mode" align="end"
         entries={PERMISSION_MODES.map((m) => ({
           kind: 'item', id: m.id, label: m.label, description: m.description, checked: m.id === prefs.defaultMode, destructive: m.dangerous,
-          onSelect: () => { if (m.dangerous && m.id !== prefs.defaultMode) setConfirming(true); else prefs.update({ defaultMode: m.id }); },
+          onSelect: () => { if (m.dangerous && m.id !== prefs.defaultMode && !prefs.alwaysBypass) setConfirming(true); else prefs.update({ defaultMode: m.id }); },
         }))}
         trigger={(p) => (
           <Button {...p} variant="outline" size="sm" aria-label={`Default permission mode: ${current.label}`}
@@ -89,11 +91,56 @@ function DefaultMode() {
   );
 }
 
+/**
+ * Always use Bypass: every new session (New chat, ⌘T, Home, quick start) starts in Bypass and the confirm is
+ * skipped; the composer chip still switches one session. The first switch-on explains it once.
+ */
+function AlwaysBypass() {
+  const prefs = usePrefs();
+  const store = useIdxStore();
+  const [introducing, setIntroducing] = useState(false);
+  const cancel = useRef<HTMLButtonElement>(null);
+  const enable = () => {
+    prefs.update({ alwaysBypass: true, alwaysBypassIntroduced: true });
+    // A blank composer picks it up at once; a running session keeps its own mode.
+    store.setState((s) => ({ draft: { ...s.draft, mode: 'bypass' } }));
+  };
+  const set = (on: boolean) => {
+    if (!on) { prefs.update({ alwaysBypass: false }); store.setState((s) => ({ draft: { ...s.draft, mode: modeForProject(s.activeProjectId) } })); return; }
+    if (prefs.alwaysBypass) return;
+    if (prefs.alwaysBypassIntroduced) enable(); else setIntroducing(true);
+  };
+  return (
+    <Row label="Always use Bypass" description="Every new session starts in Bypass, without asking. Switch a single session from the composer.">
+      <Tabs label="Always use Bypass" value={prefs.alwaysBypass ? 'on' : 'off'} onValueChange={(v) => set(v === 'on')}
+        items={[{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }]} />
+      <Dialog open={introducing} onOpenChange={(o) => { if (!o) setIntroducing(false); }} title="Always use Bypass?" initialFocusRef={cancel}>
+        <div className="flex flex-col gap-1 px-4 pt-1 text-sm text-muted-foreground">
+          <p>Runs every tool without asking, in every new session.</p>
+          <p>Use it only in folders you trust.</p>
+        </div>
+        <div className="flex justify-end gap-2 p-4">
+          <Button ref={cancel} variant="outline" onClick={() => setIntroducing(false)}>Cancel</Button>
+          <Button variant="destructive" onClick={() => { setIntroducing(false); enable(); }}>Enable</Button>
+        </div>
+      </Dialog>
+    </Row>
+  );
+}
+
+function Permissions() {
+  return (
+    <Card>
+      <DefaultMode />
+      <AlwaysBypass />
+    </Card>
+  );
+}
+
 function General() {
   const prefs = usePrefs();
   return (
     <Card>
-      <DefaultMode />
       <Row label="Chat width" description="How wide the transcript can grow.">
         <Tabs label="Chat width" value={prefs.chatWidth} onValueChange={(v) => prefs.update({ chatWidth: v })}
           items={[{ value: 'normal', label: 'Normal' }, { value: 'wide', label: 'Wide' }, { value: 'full', label: 'Full' }]} />
@@ -202,8 +249,8 @@ function About() {
   );
 }
 
-const TITLES = { general: 'General', appearance: 'Appearance', profiles: 'Profiles', shortcuts: 'Shortcuts', about: 'About' } as const;
-const BODY = { general: General, appearance: Appearance, profiles: Profiles, shortcuts: Shortcuts, about: About } as const;
+const TITLES = { general: 'General', permissions: 'Permissions', appearance: 'Appearance', profiles: 'Profiles', shortcuts: 'Shortcuts', about: 'About' } as const;
+const BODY = { general: General, permissions: Permissions, appearance: Appearance, profiles: Profiles, shortcuts: Shortcuts, about: About } as const;
 
 export function SettingsView() {
   const section = useIdx((s) => s.settingsSection);
