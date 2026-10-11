@@ -324,6 +324,44 @@ export const RENDERER = {
   localIdRadix: 36,
 } as const;
 
+/**
+ * IDX-45 composer input: smart paste, attachments, `/` and `@` menus. Image limits follow Anthropic's vision docs
+ * (platform.claude.com/docs/en/build-with-claude/vision, read 2026-10-11): 10 MB base64 per image on the API, 8000 px
+ * max, the newest models see at most a 2576 px long edge, and only PNG / JPEG / GIF / WebP are accepted.
+ */
+export const COMPOSER = {
+  /**
+   * A paste over either limit becomes a "Pasted text" chip (sent as a fenced block) instead of inline text. Lines
+   * decide for code and logs; the character limit is high because Wispr Flow dictation arrives as one long pasted
+   * paragraph that belongs inline.
+   */
+  pasteInlineMaxChars: 5000,
+  pasteInlineMaxLines: 12,
+  /** Characters of the first line a collapsed pasted-text chip shows. */
+  pastePreviewChars: 60,
+  /** A pasted block of at most this many lines that are all absolute paths becomes file attachments. */
+  pastePathsMaxLines: 20,
+  /** Attachments per message (images + files + pasted text). */
+  maxAttachments: 20,
+  /** Any attached file larger than this is refused (the CLI reads non-image files itself; this guards mistakes). */
+  maxFileBytes: 50 * 1024 * 1024,
+  /** Images Claude accepts as they are; anything else (HEIC, TIFF, BMP…) is converted to PNG by the desktop first. */
+  imageExtensions: ['png', 'jpg', 'jpeg', 'gif', 'webp'],
+  /** Images the desktop can convert (macOS decoders) before sending. */
+  convertibleImageExtensions: ['heic', 'heif', 'tif', 'tiff', 'bmp', 'avif'],
+  /** Longer edges are scaled down to this before sending (the model would downscale anyway; this keeps payloads small). */
+  imageMaxLongEdgePx: 2576,
+  /** Raw bytes above this are re-encoded/scaled even when the edge fits (10 MB base64 ≈ 7.5 MB raw; keep headroom). */
+  imageMaxBytes: 5 * 1024 * 1024,
+  /** `@` menu: one-shot project listing depth (the host's max) and how many matches show. */
+  mentionDepth: 8,
+  mentionLimit: 50,
+  /** `/` menu: how many commands show. */
+  commandLimit: 80,
+  /** Host cache of the last `/` command list per project (and the last one seen anywhere), under the data dir. */
+  commandCacheFile: 'command-cache.json',
+} as const;
+
 // ---- Subsystem E: terminals, Claude session capture, files, Gemini ----
 
 export const TERMINAL = {

@@ -31,6 +31,7 @@ function setup() {
     pickFolder: vi.fn(async () => '/Users/r/code'),
     lastScreenshot: vi.fn(async () => '/Users/r/Desktop/Screenshot.png'),
     saveClipboardImage: vi.fn(async () => '/data/screenshots/u.png'),
+    prepareAttachments: vi.fn(async (paths: readonly string[]) => paths.map((p) => ({ path: p, ok: true as const, kind: 'file' as const, sendPath: p, size: 1 }))),
     revealInFinder: vi.fn(),
     openInEditor: vi.fn(async () => true),
     listEditors: vi.fn(async (): Promise<EditorId[]> => ['cursor', 'zed']),
@@ -159,5 +160,14 @@ describe('registerIpc', () => {
     expect(d.saveClipboardImage).toHaveBeenCalledTimes(1);
     expect(() => call(IPC.saveClipboardImage, ev('https://evil.dev/'))).toThrow(/untrusted/);
     expect(() => call(IPC.saveClipboardImage, ev(), '/etc/passwd')).toThrow(/invalid arguments/);
+  });
+  it('prepareAttachments (IDX-45): trusted window only; absolute paths, at least one, capped', async () => {
+    const { call, ev, d } = setup();
+    expect(await call(IPC.prepareAttachments, ev(), ['/a/b.txt'])).toEqual([{ path: '/a/b.txt', ok: true, kind: 'file', sendPath: '/a/b.txt', size: 1 }]);
+    expect(d.prepareAttachments).toHaveBeenCalledWith(['/a/b.txt']);
+    expect(() => call(IPC.prepareAttachments, ev('https://evil.dev/'), ['/a'])).toThrow(/untrusted/);
+    expect(() => call(IPC.prepareAttachments, ev(), ['relative.txt'])).toThrow(/invalid arguments/);
+    expect(() => call(IPC.prepareAttachments, ev(), [])).toThrow(/invalid arguments/);
+    expect(() => call(IPC.prepareAttachments, ev(), Array.from({ length: 999 }, (_, i) => `/f${i}`))).toThrow(/invalid arguments/);
   });
 });

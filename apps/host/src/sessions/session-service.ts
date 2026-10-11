@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, SEARCH } from '@idx/protocol/config';
+import { DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, COMPOSER, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, SEARCH } from '@idx/protocol/config';
 import type {
   ClaudeSessionDriver, DriverEvents, DriverFactory, DriverMessage, DriverPermission, DriverRegistry, SendInput, SessionDriver, StartOptions,
 } from '@idx/protocol/driver';
@@ -17,6 +17,14 @@ import { quickChatName, titleFromPrompt } from '../projects/sandbox.js';
 import { newId } from '../util/ids.js';
 import { DeltaBatcher } from './delta-batcher.js';
 import { ModelCache, toModelInfo } from './model-cache.js';
+import { CommandCache } from './command-cache.js';
+import type { SlashCommand } from '@idx/protocol/schemas';
+import type { CommandInfo } from '@idx/protocol/driver';
+
+/** Driver `CommandInfo` → protocol `SlashCommand` (empty hints dropped; the terminal-only flag kept for the menu). */
+const toSlashCommands = (list: readonly CommandInfo[]): SlashCommand[] => list.map((c) => ({
+  name: c.name, description: c.description, ...(c.argumentHint ? { argumentHint: c.argumentHint } : {}), ...(c.terminalOnly ? { terminalOnly: true } : {}),
+}));
 import { TurnSnapshots } from './turn-snapshots.js';
 import { SessionStore, type SessionPatch } from './session-store.js';
 
@@ -76,11 +84,13 @@ export class SessionService {
   private readonly store: SessionStore;
   private readonly live = new Map<string, LiveDriver>();
   private readonly modelCache: ModelCache;
+  private readonly commandCache: CommandCache;
   readonly snapshots: TurnSnapshots;
 
   constructor(private readonly deps: SessionServiceDeps) {
     this.store = new SessionStore(deps.db);
     this.modelCache = new ModelCache(join(deps.paths.root, MODELS.cacheFile), deps.now);
+    this.commandCache = new CommandCache(join(deps.paths.root, COMPOSER.commandCacheFile));
     this.snapshots = new TurnSnapshots(join(deps.paths.root, DIFFS.dirName), deps.log);
   }
 
@@ -233,13 +243,20 @@ export class SessionService {
     return this.update(id, { model });
   }
 
-  /** `/` menu (subsystem D): the live driver's `supportedCommands()`; empty until the session runs. */
-  async commands(id: string | undefined): Promise<{ name: string; description: string; argumentHint?: string }[]> {
-    if (!id) return [];
-    this.get(id);
-    const driver = this.usableDriver(id);
-    const list = driver && isClaude(driver) ? await driver.supportedCommands() : [];
-    return list.map((c) => ({ name: c.name, description: c.description, ...(c.argumentHint ? { argumentHint: c.argumentHint } : {}) }));
+  /**
+   * `/` menu (subsystem D, IDX-45): the live driver's `supportedCommands()`; while the session is not running (or
+   * there is none yet) the last list this project's sessions reported, else the last list seen anywhere.
+   */
+  async commands(projectId: string | undefined, id: string | undefined): Promise<SlashCommand[]> {
+    const session = id ? this.get(id) : undefined;
+    const project = session?.projectId ?? projectId;
+    const driver = id ? this.usableDriver(id) : undefined;
+    if (driver && isClaude(driver) && project) {
+      const live = toSlashCommands(await driver.supportedCommands());
+      this.commandCache.write(project, live);
+      if (live.length > 0) return live;
+    }
+    return this.commandCache.read(project);
   }
 
   /**
@@ -278,11 +295,15 @@ export class SessionService {
   }
 
   /** Fire-and-forget after a successful launch: remember the CLI's list for the next cold start. */
-  private captureModels(driver: SessionDriver): void {
+  private captureModels(driver: SessionDriver, projectId: string): void {
     if (!isClaude(driver)) return;
     driver.supportedModels().then(
       (list) => this.modelCache.write(list.map(toModelInfo)),
       (err: unknown) => this.deps.log('model list capture failed', err),
+    );
+    driver.supportedCommands().then(
+      (list) => this.commandCache.write(projectId, toSlashCommands(list)),
+      (err: unknown) => this.deps.log('command list capture failed', err),
     );
   }
 
@@ -437,7 +458,7 @@ export class SessionService {
       opts.profileEnv = await this.deps.profiles.resolveEnv(session.profileId);
       if (from.kind === 'resume') await entry.driver.resume({ ...opts, providerSessionId: from.providerSessionId, fork: from.fork });
       else await entry.driver.start(opts);
-      this.captureModels(entry.driver);
+      this.captureModels(entry.driver, session.projectId);
     } catch (err) {
       if (!existing) {
         entry.detach();
