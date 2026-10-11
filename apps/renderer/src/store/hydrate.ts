@@ -134,10 +134,10 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
     ]);
     const profiles = sortProfiles(rawProfiles);
     const me = windows.find((w) => w.id === get().windowId);
-    const recent = projects.filter((p) => !p.archived).sort((a, b) => b.lastOpenedAt - a.lastOpenedAt);
     // project.list omits archived projects (e.g. sandboxes the host's idle cleanup archived): drop them from the strip.
     const known = new Set(projects.map((p) => p.id));
-    const windowProjectIds = me ? me.projectIds.filter((id) => known.has(id)) : recent[0] ? [recent[0].id] : [];
+    // A window with projects restores them; one with none (or a fresh launch with nothing to restore) opens on Home.
+    const windowProjectIds = me ? me.projectIds.filter((id) => known.has(id)) : [];
     const activeProjectId = me?.activeProjectId && known.has(me.activeProjectId) ? me.activeProjectId : windowProjectIds[0] ?? null;
     set({
       projects: Object.fromEntries(projects.map((p) => [p.id, p])),

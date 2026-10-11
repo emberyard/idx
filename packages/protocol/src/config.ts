@@ -334,8 +334,9 @@ export const SHORTCUTS = [
   { id: 'project.open', keys: ['mod+o'], label: 'Open project folder', scope: 'app', menu: 'file', menuLabel: 'Open Project…', command: 'open-project' },
   /**
    * ⌘W (decision D3 pending): closes the session VIEW, never data. Deselects the session and collapses
-   * the right panel (back to the project's empty composer); in Settings it closes Settings. Nothing is
-   * archived or deleted, so it is safe to press by habit. Labelled for exactly that until D3 lands.
+   * the right panel (back to the project's empty composer); in Settings it closes Settings. On the only
+   * tab with nothing left to close it goes Home (IDX-25; the tab stays in the strip). Nothing is archived
+   * or deleted, so it is safe to press by habit. Labelled for exactly that until D3 lands.
    */
   { id: 'session.close', keys: ['mod+w'], label: 'Close session view', scope: 'app', menu: 'file', menuLabel: 'Close Session View', command: 'close-session-view' },
   { id: 'window.close', keys: ['mod+shift+w'], label: 'Close window', scope: 'app', menu: 'file' },

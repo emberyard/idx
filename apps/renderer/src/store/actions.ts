@@ -233,6 +233,13 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     }
   };
 
+  const goHome = () => set((s) => ({
+    activeProjectId: null,
+    view: 'chat',
+    composerFocus: s.composerFocus + 1,
+    draft: { profileId: profileForProject(s.profiles, null) ?? s.draft.profileId, model: preferredModel(null), mode: modeForProject(null) },
+  }));
+
   const withSession = (fn: (id: string) => Promise<unknown>) => async () => {
     const id = selectActiveSessionId(get());
     if (id) await fn(id);
@@ -364,16 +371,14 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     closeSession: () => {
       if (get().view === 'settings') { set({ view: 'chat' }); return; }
       const p = get().activeProjectId;
+      const st = get();
+      // Nothing left to close on the only tab (no session, panel shut): ⌘W goes Home. The tab stays in the strip.
+      if (p && !selectActiveSessionId(st) && !st.rightPanel.open && stripOrder(st).length <= 1) { goHome(); return; }
       if (p) selectSession(p, null);
       set((s) => (s.rightPanel.open ? { rightPanel: { ...s.rightPanel, open: false } } : {}));
     },
     focusComposer: () => set((s) => ({ view: 'chat', composerFocus: s.composerFocus + 1 })),
-    goHome: () => set((s) => ({
-      activeProjectId: null,
-      view: 'chat',
-      composerFocus: s.composerFocus + 1,
-      draft: { profileId: profileForProject(s.profiles, null) ?? s.draft.profileId, model: preferredModel(null), mode: modeForProject(null) },
-    })),
+    goHome,
     async send({ text, attachments, mode }) {
       let sessionId = selectActiveSessionId(get());
       if (!sessionId) {
