@@ -36,7 +36,7 @@ export function WorkRow({ item, now }: { item: Extract<TimelineItem, { kind: 'wo
   return (
     <div className="border-b border-border/60">
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} disabled={item.entries.length === 0}
-        className="flex h-control w-full items-center gap-1 text-sm text-muted-foreground transition-quick hover:text-foreground">
+        className="flex h-control-sm w-full items-center gap-1 text-sm text-muted-foreground transition-quick hover:text-foreground">
         <span className={cn(item.live && 'animate-pulse-status')}>{label}</span>
         {item.entries.length > 0 ? <ChevronRight aria-hidden className={cn('size-icon-sm transition-quick', open && 'rotate-90')} /> : null}
       </button>

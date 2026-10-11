@@ -1,0 +1,119 @@
+import { act, screen, within } from '@testing-library/react';
+import { size } from '@idx/tokens';
+import { describe, expect, it } from 'vitest';
+import type { Message } from '../host/rpc';
+import { applySessionEvent } from '../store/reduce';
+import { makeMessage, makePermission, makeSession, textPart } from '../test/fixtures';
+import { renderWithIdx } from '../test/render';
+import { CodeBlock } from './CodeBlock';
+import { Transcript } from './Transcript';
+
+const chat = (messages: Message[], status: 'idle' | 'working' = 'idle', permissions = [] as ReturnType<typeof makePermission>[]) => ({
+  state: {
+    activeProjectId: 'p1',
+    sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status, providerSessionId: 'prov' }) },
+    messages: { s1: messages }, messagesLoad: { s1: { status: 'ready' as const, error: null } },
+    permissions: { s1: permissions },
+  },
+});
+const log = () => screen.getByRole('log', { name: 'Transcript' });
+
+describe('transcript rhythm (IDX-27)', () => {
+  it('every rhythm class used here maps to a size token (`gap-transcript` needs a `transcript` key, not `transcript-gap`)', () => {
+    for (const k of ['transcript', 'block-gap', 'bubble-max', 'attachment', 'attachment-name-max', 'lightbox-w', 'lightbox-h', 'control-sm']) {
+      expect(size, k).toHaveProperty([k]);
+    }
+  });
+  it('a finished answer is never faded: no stream-in, no pending marker, opacity untouched — even when it arrives whole after send', () => {
+    const { store } = renderWithIdx(<Transcript sessionId="s1" />, chat([]));
+    // The fake driver's sequence: prompt, working, the whole reply at once, done.
+    act(() => {
+      let s = store.getState();
+      s = { ...s, ...applySessionEvent(s, { sessionId: 's1', type: 'message', message: makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart('hi')], ts: 1 }) }) };
+      s = { ...s, ...applySessionEvent(s, { sessionId: 's1', type: 'status', status: 'working' }) };
+      s = { ...s, ...applySessionEvent(s, { sessionId: 's1', type: 'message', message: makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', parts: [textPart('echo: hi')], ts: 2 }) }) };
+      s = { ...s, ...applySessionEvent(s, { sessionId: 's1', type: 'status', status: 'done' }) };
+      store.setState(s);
+    });
+    const answer = log().querySelector('[data-answer]') as HTMLElement;
+    expect(answer).not.toBeNull();
+    expect(answer).toHaveTextContent('echo: hi');
+    expect(answer.className).not.toMatch(/stream-in|opacity|pending|partial/);
+    expect(answer.style.opacity).toBe('');
+    expect(answer.querySelector('[data-streaming], .stream-in')).toBeNull();
+    expect(log().querySelectorAll('.stream-in')).toHaveLength(0);
+    expect(within(answer).getByRole('group', { name: 'Answer actions' })).toHaveAttribute('data-latest', 'true');
+  });
+
+  it('only a reply that is still streaming fades in; it loses the fade when the turn ends', () => {
+    const msgs = [
+      makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart('go')], ts: 1 }),
+      makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', parts: [textPart('Working on it')], ts: 2 }),
+    ];
+    const { store } = renderWithIdx(<Transcript sessionId="s1" />, chat(msgs, 'working'));
+    const live = log().querySelector('[data-streaming]');
+    expect(live).toHaveClass('stream-in');
+    act(() => { store.setState((s) => ({ sessions: { ...s.sessions, s1: { ...s.sessions.s1!, status: 'done' } } })); });
+    expect(log().querySelectorAll('.stream-in')).toHaveLength(0);
+  });
+
+  it('user bubble: prose-sized text, capped width, attachments as thumbnail chips (never the full image) that open a preview', async () => {
+    const msgs = [makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart('look'), { type: 'image', path: '/Users/r/Shots/a b.png' }], ts: 1 })];
+    const { user } = renderWithIdx(<Transcript sessionId="s1" />, chat(msgs));
+    const bubble = log().querySelector('[data-bubble]') as HTMLElement;
+    expect(bubble).toHaveClass('max-w-bubble-max', 'rounded-2xl', 'text-prose');
+    const chips = within(bubble).getByRole('list', { name: 'Attached images' });
+    const thumb = chips.querySelector('img') as HTMLImageElement;
+    expect(thumb).toHaveClass('size-attachment', 'object-cover');
+    expect(thumb.getAttribute('src')).toBe('idx-file://local/Users/r/Shots/a%20b.png');
+    expect(within(chips).getByText('a b.png')).toBeInTheDocument();
+    expect(bubble.querySelectorAll('img')).toHaveLength(1);
+    await user.click(within(chips).getByRole('button', { name: 'Preview a b.png' }));
+    const preview = screen.getByRole('dialog', { name: 'a b.png' });
+    expect(within(preview).getByRole('img', { name: 'a b.png' })).toHaveClass('max-h-lightbox-h', 'object-contain');
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('answer actions: 28px targets at the prose edge; older answers lay the row over the gap (no space taken), the latest keeps it in flow', () => {
+    const msgs = [
+      makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart('one')], ts: 1 }),
+      makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', parts: [textPart('first answer')], ts: 2 }),
+      makeMessage({ id: 'u2', sessionId: 's1', role: 'user', parts: [textPart('two')], ts: 3 }),
+      makeMessage({ id: 'a2', sessionId: 's1', role: 'assistant', parts: [textPart('second answer')], ts: 4 }),
+    ];
+    renderWithIdx(<Transcript sessionId="s1" />, chat(msgs));
+    const [older, latest] = screen.getAllByRole('group', { name: 'Answer actions' });
+    expect(older).toHaveClass('absolute', 'top-full', 'opacity-0', '-ml-1.5');
+    expect(latest).not.toHaveClass('absolute');
+    expect(latest).not.toHaveClass('opacity-0');
+    for (const b of within(latest!).getAllByRole('button')) expect(b).toHaveClass('size-control-sm');
+    expect(log()).toHaveClass('gap-transcript');
+  });
+
+  it('changed-files and permission cards share the transcript card shape; neither adds its own margin', () => {
+    const msgs = [
+      makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart('edit')], ts: 1 }),
+      makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', parts: [textPart('done')], ts: 2 }),
+      makeMessage({ id: 't1', sessionId: 's1', role: 'system', parts: [{ type: 'files_changed', files: [{ path: '/p/a.ts', add: 1, del: 0 }] }], ts: 3 }),
+    ];
+    renderWithIdx(<Transcript sessionId="s1" />, chat(msgs, 'idle', [makePermission({ sessionId: 's1' })]));
+    const files = screen.getByRole('region', { name: 'Changed files' });
+    const perm = screen.getByRole('group', { name: 'Permission request' });
+    for (const card of [files, perm]) {
+      expect(card).toHaveClass('transcript-card');
+      expect(card.className).not.toMatch(/\bmy-\d|\brounded-(lg|xl)\b/);
+    }
+  });
+
+  it('code blocks: a header strip (language + copy) and a block marker for the prose block gap', () => {
+    renderWithIdx(<CodeBlock code={'a\nb'} lang="ts" />);
+    const block = screen.getByTestId('code-block');
+    expect(block).toHaveAttribute('data-block');
+    expect(block.className).not.toMatch(/\bmy-\d/);
+    const header = block.querySelector('[data-code-header]') as HTMLElement;
+    expect(header).toHaveClass('bg-well-raised', 'border-b');
+    expect(header).toHaveTextContent('ts');
+    expect(within(header).getByRole('button', { name: 'Copy code' })).toHaveClass('text-well-muted');
+  });
+});

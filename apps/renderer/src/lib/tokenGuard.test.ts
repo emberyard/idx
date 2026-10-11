@@ -53,7 +53,7 @@ describe('token guard', () => {
     const src = files['../chat/FilesChangedCard.tsx'] ?? '';
     expect(rule.test(src)).toBe(false);
     for (const cls of ['dark:bg-card', 'dark:hover:bg-card', 'dark:placeholder:text-subtle-foreground', 'dark:shadow-menu', 'dark:group-hover:focus-visible:ring-ring']) {
-      expect(rule.test(src.replace('rounded-lg', `rounded-lg ${cls}`)), cls).toBe(true);
+      expect(rule.test(src.replace('transcript-card', `transcript-card ${cls}`)), cls).toBe(true);
     }
   });
   for (const [path, src] of Object.entries(files)) {

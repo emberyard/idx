@@ -155,7 +155,14 @@ export const size = {
    * Reading width (IDX-18). `chat` is the floor; in a wide chat column the transcript and composer grow to
    * `chat-share` of the column (a container-query width) up to `chat-max`, centred. `chat-wide` is the opt-in pref.
    */
-  chat: '736px', 'chat-share': '62cqw', 'chat-max': '960px', 'chat-wide': '1152px', 'bubble-max': '80%', gutter: '20px', 'prose-gap': '0.65rem',
+  chat: '736px', 'chat-share': '62cqw', 'chat-max': '960px', 'chat-wide': '1152px', gutter: '20px', 'prose-gap': '0.65rem',
+  /**
+   * Transcript rhythm (IDX-27): `transcript` is the one gap between rows (turns, work folds, cards); `block-gap` above and below code
+   * blocks and cards inside an answer; the user bubble tops out at `bubble-max` of the reading width; attachments in
+   * a bubble are `attachment` thumbnails with the name capped at `attachment-name-max`; the preview fits `lightbox-*`.
+   */
+  transcript: '24px', 'block-gap': '16px', 'bubble-max': '70%', 'attachment-name-max': '160px',
+  'lightbox-w': '90vw', 'lightbox-h': '80vh',
   panel: '540px', 'panel-min': '320px', 'file-tree': '240px',
   palette: '560px', dialog: '480px', toast: '320px', 'tooltip-max': '280px',
   scrollbar: '6px', 'composer-min': '72px', 'composer-max': '320px', attachment: '44px',

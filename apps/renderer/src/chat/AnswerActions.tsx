@@ -8,8 +8,8 @@ import type { Answer } from './timeline';
 
 /**
  * The row under a finished answer: Copy (markdown), Retry (sends the prompt again as a new turn) and
- * Fork (the whole session: the host cannot fork at a message yet). Hidden until hover or focus, except
- * on the latest answer; every button is in the tab order, so focus reveals the row.
+ * Fork (the whole session: the host cannot fork at a message yet). Targets are `control-sm`, aligned to the prose edge.
+ * Hidden until hover or focus, except on the latest answer; every button is in the tab order, so focus reveals the row.
  */
 export function AnswerActions({ sessionId, answer, latest }: { sessionId: string; answer: Answer; latest: boolean }) {
   const sa = useSessionActions();
@@ -21,22 +21,25 @@ export function AnswerActions({ sessionId, answer, latest }: { sessionId: string
   };
   return (
     <div role="group" aria-label="Answer actions"
-      className={cn('-ml-1.5 mt-1 flex items-center gap-0.5 transition-quick', !latest && 'opacity-0 group-hover/answer:opacity-100 focus-within:opacity-100')}>
+      data-latest={latest || undefined}
+      className={cn('-ml-1.5 flex items-center gap-0.5 transition-quick',
+        // Latest: in the flow under the prose. Older: laid over the row gap below, so hidden rows take no space.
+        latest ? 'mt-1' : 'absolute left-0 top-full z-10 opacity-0 group-hover/answer:opacity-100 focus-within:opacity-100')}>
       <Tooltip label={copied ? 'Copied' : 'Copy as Markdown'}>
-        <IconButton label="Copy answer" size="xs" variant="ghost-muted" onClick={copy} onBlur={() => setCopied(false)}>
+        <IconButton label="Copy answer" size="sm" variant="ghost-muted" onClick={copy} onBlur={() => setCopied(false)}>
           {copied ? <Check /> : <Copy />}
         </IconButton>
       </Tooltip>
       {answer.promptId ? (
         <Tooltip label={working ? 'Wait for the current turn' : 'Send this prompt again'}>
-          <IconButton label="Retry" size="xs" variant="ghost-muted" disabled={working}
+          <IconButton label="Retry" size="sm" variant="ghost-muted" disabled={working}
             onClick={() => { if (answer.promptId) void sa.retryPrompt(sessionId, answer.promptId); }}>
             <RotateCcw />
           </IconButton>
         </Tooltip>
       ) : null}
       <Tooltip label={canFork ? 'Fork the whole session into a new one' : 'Nothing to fork yet'}>
-        <IconButton label="Fork session" size="xs" variant="ghost-muted" disabled={!canFork} onClick={() => void sa.forkSession(sessionId)}>
+        <IconButton label="Fork session" size="sm" variant="ghost-muted" disabled={!canFork} onClick={() => void sa.forkSession(sessionId)}>
           <GitFork />
         </IconButton>
       </Tooltip>

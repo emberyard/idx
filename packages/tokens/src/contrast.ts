@@ -162,6 +162,8 @@ export const PAIRS: readonly Pair[] = [
   S('code well vs card', ['well'], ['card']),
   T('code text', 'well-foreground', ['well']),
   T('code muted (line numbers, lang)', 'well-muted', ['well']),
+  T('code block header (lang, copy glyph) on its strip', 'well-muted', ['well', 'well-raised']),
+  T('code block copy glyph, hovered', 'well-foreground', ['well', 'well-border'], 'ui'),
   ...(['syntax-keyword', 'syntax-string', 'syntax-comment', 'syntax-function', 'syntax-constant', 'syntax-parameter', 'syntax-punctuation'] as const)
     .map((s) => T(`${s} on well`, s, ['well'])),
   T('diff added text', 'well-foreground', ['well', 'diff-add-surface']),

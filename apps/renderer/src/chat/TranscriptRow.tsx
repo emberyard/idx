@@ -1,8 +1,9 @@
 import { RENDERER } from '#config';
 import { memo } from 'react';
-import { fileUrl } from '../lib/fileUrl';
+import { cn } from '../lib/cn';
 import { useNow } from '../lib/useNow';
 import { AnswerActions } from './AnswerActions';
+import { BubbleAttachments } from './BubbleAttachments';
 import { FilesChangedCard } from './FilesChangedCard';
 import { LazyMarkdown as Markdown } from './LazyMarkdown';
 import { StreamingMarkdown } from './StreamingMarkdown';
@@ -29,22 +30,24 @@ function Row({ item, sessionId, latest }: RowProps) {
     case 'user':
       return (
         <div className="flex justify-end">
-          <div data-bubble className="flex max-w-bubble-max flex-col gap-2 rounded-2xl bg-message p-3 text-sm">
-            {item.images.map((p) => <img key={p} src={fileUrl(p)} alt="Attached screenshot" className="max-h-composer-max rounded-lg" />)}
-            <p className="whitespace-pre-wrap">{item.text}</p>
+          <div data-bubble className="flex min-w-0 max-w-bubble-max flex-col gap-2 rounded-2xl bg-message px-3.5 py-2.5 text-prose">
+            <BubbleAttachments paths={item.images} />
+            {item.text ? <p className="whitespace-pre-wrap wrap-anywhere">{item.text}</p> : null}
           </div>
         </div>
       );
     case 'work':
       return item.live ? <LiveWorkRow item={item} /> : <WorkRow item={item} now={0} />;
     case 'text':
+      // Only a reply that is streaming fades in. A row that mounts finished (a whole answer arriving at once,
+      // history, switching sessions) renders at full opacity: `stream-in` starts from 0 on every mount.
       return item.answer ? (
-        <div className="group/answer stream-in">
+        <div data-answer className="group/answer relative">
           <Markdown text={item.text} />
           <AnswerActions sessionId={sessionId} answer={item.answer} latest={latest} />
         </div>
       ) : (
-        <div data-streaming={item.streaming || undefined} className="stream-in">
+        <div data-streaming={item.streaming || undefined} className={cn(item.streaming && 'stream-in')}>
           {item.streaming ? <StreamingMarkdown text={item.text} /> : <Markdown text={item.text} />}
         </div>
       );

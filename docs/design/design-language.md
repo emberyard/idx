@@ -17,6 +17,12 @@ Source of truth: `packages/tokens/src/tokens.ts` (OKLCH). Rules are enforced by 
 - **Elevation.** Warm, short shadows (Proposal A); the dialog backdrop dims (`n(.13)` at 55% dark, warm ink 16% light) so the palette lifts ≥1.39:1.
 - **Minimums.** Body text 4.5, secondary/large 3, UI glyphs + focus 3, adjacent layers 1.08, borders 1.2.
 
+## Transcript rhythm (IDX-27)
+- **Rows.** One gap between every transcript row, `transcript` 24px (`gap-transcript`) (turns, "Worked for" folds, cards), and the log opens 24px under the session header. Inside an answer, paragraphs use `prose-gap` (0.65rem) and code blocks/cards (`data-block`) use `block-gap` 16px above and below.
+- **User bubble.** Right-aligned, `max-w-bubble-max` 70% of the reading width, radius 2xl (18px), padding 14/10, and `text-prose` (14/22.75) like the answer. Images are a chip row with a 44px (`attachment`) square thumbnail and the name capped at 160px. A chip opens a preview (`lightbox-w` 90vw × `lightbox-h` 80vh) over `idx-file://`. The full-size image is never shown inline.
+- **Answer.** Flush-left prose at the reading measure with no bubble. Copy/Retry/Fork are 28px (`control-sm`) ghost-muted buttons, nudged −6px so the glyphs line up with the prose edge. The latest answer keeps them in flow. Older answers lay them over the row gap, opacity 0 until hover or focus, so hidden rows take no height. Only a reply that is still streaming fades in (`stream-in`, 600ms). Rows that mount finished render at opacity 1.
+- **Work and code.** "Worked for …" is a 28px `text-sm` muted fold with a 60% hairline, subordinate to the prose. Code blocks are a dark well (radius 12) with a 28px header strip (`well-raised`, hairline below, mono 11px language + copy in `well-muted`) and 12px padding.
+- **Cards.** Changed files and permission requests share `transcript-card` (radius xl 14, hairline border, clipped) and carry no margin of their own (the row gap spaces them). Colours: card/border for files, `warning-surface`/`warning-border` for permissions.
 
 ## 1. Colour system
 The palette is shadcn-style semantic roles on Tailwind zinc/neutral (`components.json`: `baseColor: zinc`, style `base-mira`, Base UI primitives). There is one chromatic accent.
@@ -77,7 +83,7 @@ Separation comes from **1px hairlines in alpha**, not shadows. Dark borders are 
 - Press feedback: `active:scale-[0.97]` (`ui/button.tsx:11`). Popups enter from `scale-98` (tooltip).
 - Drawer curve `cubic-bezier(.32,.72,0,1)` (css:190). Panel animation is **0ms by default** and the user can set up to 400 (`settings.ts:110-121`).
 - **Duty-cycled indicators.** Skeleton is 2.4s and status pulse 2s, both stepped with `steps(n)` so they repaint rarely (css:216-331). The "live tool shine" is a 2.2s text sweep (css:521-548).
-- Streaming blocks fade in over 600ms via `@starting-style` (css:2012-2021).
+- Streaming blocks fade in over 600ms via `@starting-style` (css:2012-2021). IDX applies this only to a reply that is still streaming (see Transcript rhythm).
 - Everything is gated on `prefers-reduced-motion`, and transitions are killed during theme swaps (css:1073-1079).
 
 ## 8. Component anatomy
