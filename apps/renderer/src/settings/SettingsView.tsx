@@ -2,6 +2,7 @@ import { type EditorChoice, LAYOUT, PERMISSION_MODES, editorLabel, PRODUCT_NAME,
 import { BypassConfirm } from '../composer/BypassConfirm';
 import { ArchiveSettings } from './Archive';
 import { Card, Row, StackContext } from './parts';
+import { GeminiSignInPicker } from './GeminiSignIn';
 import { ChevronDown, Monitor, Moon, Sun, UserRound } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useNarrowerThan } from '../lib/useElementWidth';
@@ -193,12 +194,15 @@ function Profiles() {
       empty={<EmptyState compact icon={UserRound} title="No profiles configured" description="The personal profile uses your normal login." />}>
       <Card>
         {(profiles.data ?? []).map((p) => (
-          <Row key={p.id} label={p.label} description={Object.keys(p.env).length ? undefined : 'No extra environment'}>
-            <div className="flex flex-col items-end gap-1">
-              <Badge>{p.provider}</Badge>
-              {Object.keys(p.env).map((k) => <code key={k} className="font-mono text-2xs text-muted-foreground">{`${k}=••••`}</code>)}
-            </div>
-          </Row>
+          <div key={p.id}>
+            <Row label={p.label} description={Object.keys(p.env).length ? undefined : 'No extra environment'}>
+              <div className="flex flex-col items-end gap-1">
+                <Badge>{p.provider}</Badge>
+                {Object.keys(p.env).map((k) => <code key={k} className="font-mono text-2xs text-muted-foreground">{`${k}=••••`}</code>)}
+              </div>
+            </Row>
+            {p.provider === 'gemini' ? <div className="border-b border-border px-4 pb-3 last:border-b-0"><GeminiSignInPicker profile={p} onSaved={profiles.retry} /></div> : null}
+          </div>
         ))}
       </Card>
     </AsyncBoundary>

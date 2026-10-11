@@ -54,6 +54,11 @@ export const methods = {
   'host.ping': { params: Empty, result: z.object({ pong: z.literal(true), ts: Timestamp }) },
   'host.version': { params: Empty, result: z.object({ version: z.string(), protocol: z.number().int() }) },
   'profile.list': { params: Empty, result: z.array(Profile) },
+  /** IDX addition: set (or clear with null) one env var on a profile, e.g. GEMINI_API_KEY. Returns the masked profile. */
+  'profile.setEnv': {
+    params: z.object({ id: Id, name: z.string().regex(/^[A-Z][A-Z0-9_]*$/), value: z.string().trim().min(1).nullable() }),
+    result: Profile,
+  },
 
   'project.list': { params: z.object({ includeArchived: z.boolean().optional() }), result: z.array(Project) },
   'project.create': { params: z.object({ path: z.string().min(1), name: z.string().min(1).optional() }), result: Project },

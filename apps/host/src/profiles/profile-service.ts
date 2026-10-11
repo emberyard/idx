@@ -37,6 +37,16 @@ export class ProfileService {
     }));
   }
 
+  /** Sets one env var (null clears it) and returns the masked copy for the wire. */
+  setEnv(id: string, name: string, value: string | null): Profile {
+    const env = { ...this.get(id).env };
+    if (value === null) delete env[name];
+    else env[name] = value;
+    this.deps.db.prepare('UPDATE profiles SET env = ? WHERE id = ?').run(JSON.stringify(env), id);
+    const p = this.get(id);
+    return { ...p, env: Object.fromEntries(Object.entries(p.env).map(([k, v]) => [k, maskEnvValue(v)])) };
+  }
+
   get(id: string): Profile {
     const row = this.deps.db.prepare('SELECT * FROM profiles WHERE id = ?').get(id) as ProfileRow | undefined;
     if (!row) throw notFound('profile', id);

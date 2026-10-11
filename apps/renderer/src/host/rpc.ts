@@ -107,6 +107,8 @@ export interface RpcMap {
   'attention.dismiss': { params: { sessionId: string }; result: void };
   'window.list': { params: Empty; result: Window[] };
   'profile.list': { params: Empty; result: Profile[] };
+  /** Sets (null clears) one env var; returns the profile with every value masked. */
+  'profile.setEnv': { params: { profileId: string; name: string; value: string | null }; result: Profile };
   'host.version': { params: Empty; result: { version: string } };
 }
 

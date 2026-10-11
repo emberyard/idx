@@ -14,7 +14,7 @@ const SPEC_METHODS = [
 ];
 const ADDED_METHODS = ['session.messages', 'window.unregister', 'files.reveal', 'session.commands', 'session.models', 'session.diff',
   'session.quickStart', 'project.rename', 'settings.get', 'settings.set', 'session.setPinned',
-  'session.unarchive', 'project.unarchive'];
+  'session.unarchive', 'project.unarchive', 'profile.setEnv'];
 const SPEC_EVENTS = ['session.event', 'terminal.data', 'attention.changed', 'project.changed', 'files.changed'];
 
 describe('rpc contract', () => {
@@ -53,6 +53,15 @@ describe('rpc contract', () => {
     expect(methods['session.unarchive'].params.safeParse({}).success).toBe(false);
     expect(methods['project.unarchive'].params.safeParse({ id: '' }).success).toBe(false);
     expect(methods['session.list'].params.parse({ includeArchived: true })).toEqual({ includeArchived: true });
+  });
+
+  it('profile.setEnv: env-style names only, a value or null to clear', () => {
+    const p = methods['profile.setEnv'].params;
+    expect(p.parse({ id: 'gemini', name: 'GEMINI_API_KEY', value: ' k ' })).toEqual({ id: 'gemini', name: 'GEMINI_API_KEY', value: 'k' });
+    expect(p.parse({ id: 'gemini', name: 'GEMINI_API_KEY', value: null })).toMatchObject({ value: null });
+    expect(p.safeParse({ id: 'gemini', name: 'lower', value: 'x' }).success).toBe(false);
+    expect(p.safeParse({ id: 'gemini', name: 'A=B', value: 'x' }).success).toBe(false);
+    expect(p.safeParse({ id: 'gemini', name: 'GEMINI_API_KEY', value: '  ' }).success).toBe(false);
   });
 
   it('accepts every IDX-12 permission mode on create, quickStart and setMode; rejects unknown ones', () => {

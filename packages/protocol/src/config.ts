@@ -273,6 +273,22 @@ export function editorLabel(choice: EditorChoice): string {
   return choice === 'default' ? SYSTEM_EDITOR_LABEL : EDITORS.find((e) => e.id === choice)?.label ?? SYSTEM_EDITOR_LABEL;
 }
 
+/**
+ * How a Gemini profile signs in (Settings ▸ Profiles). Google's terms pass (Confluence 224723366): the Gemini CLI
+ * is API-key only for individuals, and the Antigravity FAQ says wrapping `agy` in third-party apps is not supported
+ * under consumer plans. So the API key is the primary, default path (setting it switches the driver to `gemini`);
+ * the `agy` login still works but is labelled and listed second.
+ */
+export const GEMINI_SIGN_IN = {
+  envKey: 'GEMINI_API_KEY',
+  defaultMethod: 'api-key',
+  methods: [
+    { id: 'api-key', label: 'Gemini API key (recommended by Google)', description: 'Runs the gemini CLI with your own key from Google AI Studio.' },
+    { id: 'agy', label: 'Antigravity login — not supported by Google for third-party apps under consumer plans', description: 'Uses the agy sign-in on this Mac. It keeps working here, but Google does not support it for third-party apps on consumer plans.' },
+  ],
+} as const;
+export type GeminiSignIn = (typeof GEMINI_SIGN_IN.methods)[number]['id'];
+
 export const GEMINI = {
   idleMs: 1500,
   tickMs: 250,
