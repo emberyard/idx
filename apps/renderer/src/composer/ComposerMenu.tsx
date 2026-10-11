@@ -1,49 +1,72 @@
-import { RENDERER } from '#config';
-import { File, Folder, SquareSlash } from 'lucide-react';
+import { COMPOSER } from '#config';
+import { File, Folder, SquareSlash, SquareTerminal } from 'lucide-react';
 import { useEffect, useMemo } from 'react';
+import type { SlashCommand } from '../host/rpc';
 import { useAsync } from '../lib/useAsync';
 import { useClient, useIdx } from '../store/context';
 import { Listbox, type ListboxOption, SkeletonList } from '../ui';
-import { flattenEntries, rankStrings, type Trigger } from './trigger';
+import { flattenEntries, isTerminalOnly, rankCommands, rankPaths, type Trigger } from './trigger';
 
 export const COMPOSER_MENU_ID = 'composer-menu';
 
 export interface ComposerMenuProps {
   trigger: Trigger;
-  projectId: string;
+  /** Null on Home: `/` still lists the last commands seen; `@` has no folder to list. */
+  projectId: string | null;
   sessionId: string | null;
   activeId: string | null;
   onActiveChange: (id: string) => void;
   onOptions: (options: ListboxOption[]) => void;
   onSelect: (insert: string) => void;
+  /** The `/` commands the host marked terminal-only (sending one opens a terminal). */
+  onCommands?: (commands: readonly SlashCommand[]) => void;
 }
 
-export function ComposerMenu({ trigger, projectId, sessionId, activeId, onActiveChange, onOptions, onSelect }: ComposerMenuProps) {
+/**
+ * `/` and `@` menus. `@` lists the whole project once per opening (host-capped) and ranks full paths, so
+ * `@butn` finds `src/components/Button.tsx`; `/` shows the session's real Claude Code commands and skills.
+ * Positioned above the slab (absolute): opening it never moves the layout.
+ */
+export function ComposerMenu({ trigger, projectId, sessionId, activeId, onActiveChange, onOptions, onSelect, onCommands }: ComposerMenuProps) {
   const client = useClient();
-  const root = useIdx((s) => s.projects[projectId]?.path ?? '');
-  // The host lists one directory level; the query's directory part picks the level ("src/co" → src/).
-  const dir = trigger.kind === '@' && trigger.query.includes('/') ? trigger.query.slice(0, trigger.query.lastIndexOf('/')) : '';
+  const root = useIdx((s) => (projectId ? s.projects[projectId]?.path ?? '' : ''));
+  const isAt = trigger.kind === '@';
   const files = useAsync(
-    () => (root ? client.call('files.tree', { root, ...(dir ? { dir } : {}) }).then(flattenEntries) : Promise.resolve([])),
-    [root, dir],
+    () => (isAt && root ? client.call('files.scan', { root, depth: COMPOSER.mentionDepth }).then((r) => flattenEntries(r.entries)) : Promise.resolve([])),
+    [isAt, root],
   );
-  const commands = useAsync(() => client.call('session.commands', { projectId, ...(sessionId ? { sessionId } : {}) }), [projectId, sessionId]);
-  const source = trigger.kind === '@' ? files : commands;
+  const commands = useAsync(
+    () => (isAt ? Promise.resolve([]) : client.call('session.commands', { ...(projectId ? { projectId } : {}), ...(sessionId ? { sessionId } : {}) })),
+    [isAt, projectId, sessionId],
+  );
+  useEffect(() => { if (commands.data) onCommands?.(commands.data); }, [commands.data, onCommands]);
+  const source = isAt ? files : commands;
 
   const options = useMemo<ListboxOption[]>(() => {
-    if (trigger.kind === '@') {
-      return rankStrings(files.data ?? [], trigger.query, RENDERER.filePickerLimit, (e) => e.path).map((e) => ({
+    if (isAt) {
+      return rankPaths(files.data ?? [], trigger.query, COMPOSER.mentionLimit, (e) => e.path).map((e) => ({
         id: e.kind === 'dir' ? `${e.path}/` : e.path,
         label: e.kind === 'dir' ? `${e.path}/` : e.path,
         icon: e.kind === 'dir' ? <Folder aria-hidden /> : <File aria-hidden />,
       }));
     }
-    return rankStrings(commands.data ?? [], trigger.query, RENDERER.filePickerLimit, (c) => c.name).map((c) => ({
-      id: c.name, label: `/${c.name}`, description: c.description, icon: <SquareSlash aria-hidden />,
-    }));
-  }, [trigger, files.data, commands.data]);
+    return rankCommands(commands.data ?? [], trigger.query, COMPOSER.commandLimit).map((c) => {
+      const terminal = isTerminalOnly(c);
+      const hint = c.argumentHint ? ` ${c.argumentHint}` : '';
+      return {
+        id: c.name,
+        label: `/${c.name}${hint}`,
+        description: terminal ? `${c.description ? `${c.description} · ` : ''}opens a terminal` : c.description,
+        icon: terminal ? <SquareTerminal aria-hidden /> : <SquareSlash aria-hidden />,
+      };
+    });
+  }, [isAt, trigger.query, files.data, commands.data]);
 
   useEffect(() => onOptions(options), [options, onOptions]);
+
+  const emptyText = isAt
+    ? (root ? 'No matching files' : 'Open a folder to mention its files')
+    : (commands.data?.length === 0 && !trigger.query ? 'Commands appear once a chat has started' : 'No matching commands');
 
   return (
     <div className="glass absolute inset-x-0 bottom-full z-30 mb-2 max-h-composer-max overflow-y-auto rounded-xl border border-border shadow-menu">
@@ -56,12 +79,12 @@ export function ComposerMenu({ trigger, projectId, sessionId, activeId, onActive
       ) : (
         <Listbox
           id={COMPOSER_MENU_ID}
-          label={trigger.kind === '@' ? 'Files' : 'Commands'}
+          label={isAt ? 'Files' : 'Commands'}
           options={options}
           activeId={activeId}
           onActiveChange={onActiveChange}
-          onSelect={(id) => onSelect(trigger.kind === '@' ? `@${id}` : `/${id}`)}
-          emptyText={trigger.kind === '@' ? 'No matching files' : 'No matching commands'}
+          onSelect={(id) => onSelect(isAt ? `@${id}` : `/${id}`)}
+          emptyText={emptyText}
         />
       )}
     </div>

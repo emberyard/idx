@@ -46,7 +46,7 @@ export interface Actions {
   /** Appends `text` (e.g. `@src/a.ts`) to the composer and focuses it. */
   mentionInComposer(text: string): void;
   /** Adds files to the composer's attachments (Browser ▸ Attach page screenshot) and focuses it. */
-  attachToComposer(paths: string[]): void;
+  attachToComposer(paths: string[], skipped?: number): void;
   /** A dev server printed this URL in one of the project's terminals; a new URL un-dismisses. */
   noteDevServer(projectId: string, url: string): void;
   dismissDevServer(projectId: string): void;
@@ -418,8 +418,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         set((s) => ({ transcriptTarget: { sessionId, messageId, nonce: (s.transcriptTarget?.nonce ?? 0) + 1 } }));
       }
     },
-    attachToComposer: (paths) => set((s) => ({
-      view: 'chat', composerFocus: s.composerFocus + 1, composerAttach: { paths, nonce: (s.composerAttach?.nonce ?? 0) + 1 },
+    attachToComposer: (paths, skipped = 0) => set((s) => ({
+      view: 'chat', composerFocus: s.composerFocus + 1, composerAttach: { paths, ...(skipped ? { skipped } : {}), nonce: (s.composerAttach?.nonce ?? 0) + 1 },
     })),
     noteDevServer: (projectId, url) => set((s) => (s.devServers[projectId]?.url === url ? {} : { devServers: { ...s.devServers, [projectId]: { url, dismissed: false } } })),
     dismissDevServer: (projectId) => set((s) => {

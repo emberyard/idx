@@ -8,6 +8,7 @@ import type { UpdaterController } from '../updater/updater';
 import type { DragCoordinator } from '../windows/drag';
 import type { WindowManager } from '../windows/window-manager';
 import { parseArgs, type IpcArgs, type IpcChannel } from './schemas';
+import type { PreparedAttachment } from '../shell/attachments';
 
 /** The slice of `ipcMain` used here. Arguments arrive as `unknown` and are parsed per channel (schemas.ts). */
 export interface IpcLike {
@@ -26,6 +27,8 @@ export interface IpcDeps {
   lastScreenshot(): Promise<string | null>;
   /** Clipboard image → `<data>/screenshots/<uuid>.png`; null when the clipboard has no image. */
   saveClipboardImage(): Promise<string | null>;
+  /** IDX-45: validate attachment paths; images Claude would refuse come back as a re-encoded copy. */
+  prepareAttachments(paths: readonly string[]): Promise<PreparedAttachment[]>;
   revealInFinder(absPath: string): void;
   openInEditor(absPath: string, editor: EditorChoice): Promise<boolean>;
   listEditors(): Promise<EditorId[]>;
@@ -115,6 +118,7 @@ export function registerIpc(ipc: IpcLike, d: IpcDeps): void {
   handle(IPC.pickFolder, (e) => d.pickFolder(who(e)));
   handle(IPC.pasteLastScreenshot, (e) => { who(e); return d.lastScreenshot(); });
   handle(IPC.saveClipboardImage, (e) => { who(e); return d.saveClipboardImage(); });
+  handle(IPC.prepareAttachments, (e, [paths]) => { who(e); return d.prepareAttachments(paths); });
   handle(IPC.revealInFinder, (e, [absPath]) => { who(e); d.revealInFinder(absPath); });
   handle(IPC.openInEditor, (e, [absPath, editor]) => { who(e); return d.openInEditor(absPath, editor); });
   handle(IPC.listEditors, (e) => { who(e); return d.listEditors(); });

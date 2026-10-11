@@ -1,12 +1,12 @@
 import { RENDERER } from '#config';
-import type { FileNode } from '../host/rpc';
+import type { FileNode, SlashCommand } from '../host/rpc';
 import { fuzzyScore } from '../lib/fuzzy';
 
 export interface Trigger { kind: '@' | '/'; query: string; start: number; end: number }
 
 export function detectTrigger(text: string, caret: number): Trigger | null {
   const before = text.slice(0, caret);
-  const slash = /^\/([\w:-]*)$/.exec(before);
+  const slash = /^\/([\w:.-]*)$/.exec(before);
   if (slash) return { kind: '/', query: slash[1] ?? '', start: 0, end: caret };
   const at = /(?:^|\s)@([^\s@]*)$/.exec(before);
   if (at) {
@@ -19,7 +19,10 @@ export function detectTrigger(text: string, caret: number): Trigger | null {
 export function applyCompletion(text: string, t: Trigger, insert: string): { text: string; caret: number } {
   // A directory (`@src/`) keeps the picker going one level down: no trailing space.
   if (insert.endsWith('/')) return { text: `${text.slice(0, t.start)}${insert}${text.slice(t.end)}`, caret: t.start + insert.length };
-  return { text: `${text.slice(0, t.start)}${insert} ${text.slice(t.end)}`, caret: t.start + insert.length + 1 };
+  // Mid-text (the next character is already whitespace): no second space.
+  const after = text.slice(t.end);
+  const space = /^\s/.test(after) ? '' : ' ';
+  return { text: `${text.slice(0, t.start)}${insert}${space}${after}`, caret: t.start + insert.length + space.length };
 }
 
 export function flattenTree(nodes: readonly FileNode[]): string[] {
@@ -44,8 +47,47 @@ export function rankStrings<T>(items: readonly T[], query: string, limit: number
     .map((x) => x.item);
 }
 
-export function terminalCommand(text: string): string | null {
-  const m = /^\/([\w:-]+)\s*$/.exec(text.trim());
+/** Terminal-only: flagged by the host (the CLI's own list) or in the config list (login, plugin, hooks, …). */
+export const isTerminalOnly = (c: Pick<SlashCommand, 'name' | 'terminalOnly'>): boolean =>
+  c.terminalOnly === true || (RENDERER.terminalOnlyCommands as readonly string[]).includes(c.name);
+
+/** `/name` alone is a terminal-only command → its name (sending it opens a terminal instead). */
+export function terminalCommand(text: string, flagged: ReadonlySet<string> = new Set()): string | null {
+  const m = /^\/([\w:.-]+)\s*$/.exec(text.trim());
   const name = m?.[1];
-  return name && (RENDERER.terminalOnlyCommands as readonly string[]).includes(name) ? name : null;
+  return name && (flagged.has(name) || isTerminalOnly({ name })) ? name : null;
+}
+
+/** `/` menu ranking: fuzzy on the name; a query found only in the description ranks after every name match. */
+export function rankCommands(commands: readonly SlashCommand[], query: string, limit: number): SlashCommand[] {
+  const q = query.toLowerCase();
+  const seen = new Set<string>();
+  return commands
+    .filter((c) => (seen.has(c.name) ? false : (seen.add(c.name), true)))
+    .map((c, i) => {
+      const name = fuzzyScore(query, c.name);
+      const score = name ?? (q && c.description.toLowerCase().includes(q) ? -1 : null);
+      return { c, i, score };
+    })
+    .filter((x): x is { c: SlashCommand; i: number; score: number } => x.score !== null)
+    .sort((a, b) => b.score - a.score || a.i - b.i)
+    .slice(0, limit)
+    .map((x) => x.c);
+}
+
+/** `@` ranking: the better of the full path and the file name, so `@button` finds `src/ui/Button.tsx` first. */
+export function rankPaths<T>(items: readonly T[], query: string, limit: number, key: (t: T) => string): T[] {
+  return items
+    .map((item) => {
+      const p = key(item);
+      const base = p.slice(p.lastIndexOf('/', p.length - 2) + 1);
+      const a = fuzzyScore(query, p);
+      const b = fuzzyScore(query, base);
+      const score = a === null ? b : b === null ? a : Math.max(a, b);
+      return { item, score, len: p.length };
+    })
+    .filter((x): x is { item: T; score: number; len: number } => x.score !== null)
+    .sort((x, y) => y.score - x.score || x.len - y.len)
+    .slice(0, limit)
+    .map((x) => x.item);
 }

@@ -1,6 +1,10 @@
 import type { ABOUT, EditorChoice, EditorId, ShortcutMenuCommand } from '@idx/protocol/config';
 export type { EditorChoice, EditorId };
 export type Unsubscribe = () => void;
+/** IDX-45 `shell.prepareAttachments` result per path (`sendPath` differs from `path` when an image was re-encoded). */
+export type PreparedAttachment =
+  | { path: string; ok: true; kind: 'image' | 'file' | 'dir'; sendPath: string; size: number }
+  | { path: string; ok: false; reason: 'missing' | 'too-large' | 'unsupported-image' | 'unreadable-image' };
 export interface Point { x: number; y: number }
 export interface PanelRect { x: number; y: number; width: number; height: number }
 export interface WindowState { id: string; projectIds: string[]; activeProjectId: string | null; layout: unknown }
@@ -99,6 +103,8 @@ export interface IdxBridge {
     pasteLastScreenshot(): Promise<string | null>;
     /** Writes the clipboard image as `<data dir>/screenshots/<uuid>.png`; null when the clipboard has no image. */
     saveClipboardImage(): Promise<string | null>;
+    /** IDX-45: checks paths before attaching; images Claude would refuse come back as a re-encoded copy (`sendPath`). */
+    prepareAttachments(paths: string[]): Promise<PreparedAttachment[]>;
     /** Absolute path of a dropped/picked `File` (Electron `webUtils.getPathForFile`); '' when it has none. */
     pathForFile(file: File): string;
     /** Reveal a file/folder in Finder. */

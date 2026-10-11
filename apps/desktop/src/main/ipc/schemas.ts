@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { Id, PanelLayout } from '@idx/protocol/schemas';
-import { EDITOR_IDS } from '@idx/protocol/config';
+import { COMPOSER, EDITOR_IDS } from '@idx/protocol/config';
 import { IPC_LIMITS } from '@idx/protocol/config-desktop';
 import { IPC } from '../../shared/ipc';
 
@@ -56,6 +56,7 @@ export const IPC_ARGS = {
   [IPC.pickFolder]: z.tuple([]),
   [IPC.pasteLastScreenshot]: z.tuple([]),
   [IPC.saveClipboardImage]: z.tuple([]),
+  [IPC.prepareAttachments]: z.tuple([z.array(AbsPath).min(1).max(COMPOSER.maxAttachments)]),
   [IPC.revealInFinder]: z.tuple([AbsPath]),
   [IPC.openInEditor]: z.tuple([AbsPath, EditorSchema]),
   [IPC.listEditors]: z.tuple([]),

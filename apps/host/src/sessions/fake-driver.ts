@@ -12,6 +12,14 @@ export interface FakeDriverOptions {
   now?: (() => number) | undefined;
 }
 
+/** `IDX_FAKE_DRIVER=1` dev runs: a small synthetic `/` menu so the composer can be exercised without the CLI. */
+export const FAKE_DEV_COMMANDS: CommandInfo[] = [
+  { name: 'review', description: 'Review the current changes', argumentHint: '[focus]', terminalOnly: false },
+  { name: 'compact', description: 'Summarise the conversation to free context', argumentHint: '', terminalOnly: false },
+  { name: 'init', description: 'Write a CLAUDE.md for this folder', argumentHint: '', terminalOnly: false },
+  { name: 'login', description: 'Sign in to your account', argumentHint: '', terminalOnly: true },
+];
+
 /**
  * Deterministic in-process implementation of the `@idx/protocol/driver` contract, for tests and
  * `IDX_FAKE_DRIVER=1` dev runs. Mirrors the real Claude driver's observable behaviour: `send` emits
