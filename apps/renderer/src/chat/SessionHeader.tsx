@@ -1,8 +1,7 @@
 import { MODELS, permissionModeInfo } from '#config';
-import { Archive, ChevronDown, Copy, Cpu, Ellipsis, FolderOpen, GitFork, Pencil, Pin, PinOff, ShieldCheck, ShieldOff, SquareTerminal } from 'lucide-react';
+import { Archive, ChevronDown, Copy, Cpu, Ellipsis, GitFork, Pencil, Pin, PinOff, ShieldCheck, ShieldOff, SquareTerminal } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { modelLabel } from '../composer/models';
-import { preload } from '../host/preload';
 import { useShortcuts } from '../keys/shortcuts';
 import { copyText } from '../lib/clipboard';
 import { cn } from '../lib/cn';
@@ -14,6 +13,7 @@ import { fullHistory } from '../store/hydrate';
 import { selectActiveSessionId } from '../store/selectors';
 import { PIN_AVAILABLE, useSessionActions } from '../store/sessionActions';
 import { usePrefs } from '../theme/prefs';
+import { useOpenInEntries } from '../lib/editor';
 import { Button, DropdownMenu, IconButton, type MenuEntry, Tooltip, Truncate } from '../ui';
 import { transcriptMarkdown } from './transcriptMarkdown';
 import { latestUsage } from './usage';
@@ -66,6 +66,7 @@ export function SessionHeader() {
   const client = useClient();
   const actions = useActions();
   const sa = useSessionActions();
+  const openIn = useOpenInEntries();
   const [editing, setEditing] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuAnchor = useRef<HTMLDivElement>(null);
@@ -91,7 +92,8 @@ export function SessionHeader() {
     { kind: 'separator', id: 'sep-1' },
     { kind: 'item', id: 'copy', label: 'Copy transcript (Markdown)', icon: Copy, onSelect: copyTranscript },
     { kind: 'item', id: 'terminal', label: 'Open in terminal', icon: SquareTerminal, disabled: !started, ...(started ? {} : { description: 'After the first reply' }), onSelect: () => void actions.openTerminal(sessionId) },
-    { kind: 'item', id: 'reveal', label: 'Reveal in Finder', icon: FolderOpen, disabled: !project, onSelect: () => { if (project) void preload().revealInFinder(project.path); } },
+    // Decision D4: the session's folder in any installed editor, config order; Finder is Reveal in Finder.
+    ...(project ? [{ kind: 'separator', id: 'sep-open-in' } satisfies MenuEntry, ...openIn(project.path)] : []),
   ];
 
   return (

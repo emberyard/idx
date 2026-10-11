@@ -5,6 +5,7 @@ import { createFakeHost } from '../test/fakeHost';
 import { makeProject } from '../test/fixtures';
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { renderWithIdx } from '../test/render';
+import { useInstalledEditors } from '../lib/editor';
 
 vi.mock('shiki', () => ({ createCssVariablesTheme: () => ({}), codeToHtml: async (c: string) => `<pre>${c}</pre>` }));
 const { FilesView } = await import('./FilesView');
@@ -67,23 +68,36 @@ describe('Files panel: filter box (audit Next)', () => {
 });
 
 describe('Files panel: row context menu (audit Next)', () => {
-  it('right-click a file: Reveal in Finder, Copy path, Mention in chat, Open in <editor>', async () => {
+  it('right-click a file: Open (default editor), Copy path, Mention in chat, then the Open in group (D4)', async () => {
     const { user, store } = renderWithIdx(<FilesView projectId="p1" />, { client: host(), state });
     const row = await screen.findByRole('treeitem', { name: 'README.md' });
     fireEvent.contextMenu(row);
     const menu = await screen.findByRole('menu', { name: 'File' });
-    expect(within(menu).getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Reveal in Finder', 'Copy path', 'Mention in chat', 'Open in Cursor']);
+    expect(within(menu).getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['OpenCursor', 'Copy path', 'Mention in chat', 'CursorDefault', 'Finder']);
     await user.click(within(menu).getByRole('menuitem', { name: 'Mention in chat' }));
     expect(store.getState().composerInsert).toMatchObject({ text: '@README.md' });
     fireEvent.contextMenu(row);
     await user.click(await screen.findByRole('menuitem', { name: 'Copy path' }));
     await waitFor(async () => expect(await navigator.clipboard.readText()).toBe('/work/idx/README.md'));
     fireEvent.contextMenu(row);
-    await user.click(await screen.findByRole('menuitem', { name: 'Reveal in Finder' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Finder' }));
     expect(pm().revealInFinder).toHaveBeenCalledWith('/work/idx/README.md');
     fireEvent.contextMenu(row);
-    await user.click(await screen.findByRole('menuitem', { name: 'Open in Cursor' }));
+    await user.click(await screen.findByRole('menuitem', { name: /^Open/ }));
     expect(pm().openInEditor).toHaveBeenCalledWith('/work/idx/README.md', 'cursor');
+  });
+
+  it('D4: the Open in group lists every installed editor in Rahul\'s order, Cursor marked Default; each opens there', async () => {
+    useInstalledEditors.setState({ list: ['sublime', 'xcode', 'zed', 'vscode', 'cursor'], loading: false });
+    const { user } = renderWithIdx(<FilesView projectId="p1" />, { client: host(), state });
+    const row = await screen.findByRole('treeitem', { name: 'README.md' });
+    fireEvent.contextMenu(row);
+    const menu = await screen.findByRole('menu', { name: 'File' });
+    expect(within(menu).getByText('Open in')).toBeInTheDocument();
+    expect(within(menu).getAllByRole('menuitem').slice(3).map((m) => m.textContent)).toEqual(['CursorDefault', 'Finder', 'VS Code', 'Zed', 'Xcode']);
+    await user.click(within(menu).getByRole('menuitem', { name: 'Zed' }));
+    expect(pm().openInEditor).toHaveBeenCalledWith('/work/idx/README.md', 'zed');
+    useInstalledEditors.setState({ list: null, loading: false });
   });
 
   it('works on filter results too, and the keyboard menu key opens it', async () => {

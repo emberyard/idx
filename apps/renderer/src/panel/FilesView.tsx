@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { preload } from '../host/preload';
 import { copyText } from '../lib/clipboard';
 import { cn } from '../lib/cn';
-import { useEditor } from '../lib/editor';
+import { useEditor, useOpenInEntries } from '../lib/editor';
 import { joinPath } from '../lib/fileUrl';
 import { useNarrowerThan } from '../lib/useElementWidth';
 import { useAsync } from '../lib/useAsync';
@@ -19,6 +19,7 @@ export { previewKind } from './FilePreview';
 
 export function FilesView({ projectId }: { projectId: string }) {
   const editor = useEditor();
+  const openIn = useOpenInEntries();
   const client = useClient();
   const root = useIdx((s) => s.projects[projectId]?.path ?? '');
   const [version, setVersion] = useState(0);
@@ -110,10 +111,12 @@ export function FilesView({ projectId }: { projectId: string }) {
         </div>
         <DropdownMenu label="File" anchorRef={menuAnchor} open={menuPath !== null} onOpenChange={(o) => { if (!o) setMenuPath(null); }}
           entries={menuPath ? [
-            { kind: 'item', id: 'reveal', label: 'Reveal in Finder', icon: FolderOpen, onSelect: () => void preload().revealInFinder(menuAbs) },
+            { kind: 'item', id: 'editor', label: 'Open', description: editor.label, icon: Code, onSelect: () => editor.open(menuAbs) },
             { kind: 'item', id: 'copy', label: 'Copy path', icon: Copy, onSelect: () => void copyText(menuAbs, 'Path') },
             { kind: 'item', id: 'mention', label: 'Mention in chat', icon: AtSign, onSelect: () => actions.mentionInComposer(`@${menuPath}`) },
-            { kind: 'item', id: 'editor', label: `Open in ${editor.label}`, icon: Code, onSelect: () => editor.open(menuAbs) },
+            { kind: 'separator', id: 'sep-open-in' },
+            // Decision D4: every installed editor in config order (Cursor, Finder, VS Code, Zed, Xcode).
+            ...openIn(menuAbs),
           ] : []} />
       </div>
       {treeOnly ? null : (

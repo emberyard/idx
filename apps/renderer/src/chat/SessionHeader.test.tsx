@@ -71,7 +71,7 @@ describe('SessionHeader', () => {
     const { user, client } = setup();
     const menu = await openMenu(user);
     expect(within(menu).getAllByRole('menuitem').map((m) => m.textContent?.split(/(?<=[a-z])(?=[A-Z])/)[0])).toEqual([
-      'Rename', 'Pin', 'Fork', 'Archive', 'Copy transcript (Markdown)', 'Open in terminal', 'Reveal in Finder',
+      'Rename', 'Pin', 'Fork', 'Archive', 'Copy transcript (Markdown)', 'Open in terminal', 'Cursor', 'Finder',
     ]);
     const pin = within(menu).getByRole('menuitem', { name: /Pin/ });
     expect(pin).not.toHaveAttribute('aria-disabled');
@@ -85,7 +85,7 @@ describe('SessionHeader', () => {
     on('session.archive', () => ({ ...s1, archived: true }));
     await user.click(within(await openMenu(user)).getByRole('menuitem', { name: /Copy transcript/ }));
     expect(await navigator.clipboard.readText()).toBe('# Add farewell\n\n## You\n\nhi\n\n## Claude\n\nHello.\n');
-    await user.click(within(await openMenu(user)).getByRole('menuitem', { name: /Reveal in Finder/ }));
+    await user.click(within(await openMenu(user)).getByRole('menuitem', { name: /^Finder/ }));
     expect(pm().revealInFinder).toHaveBeenCalledWith('/Users/r/site');
     await user.click(within(await openMenu(user)).getByRole('menuitem', { name: /Open in terminal/ }));
     expect(store.getState().terminals.p1?.[0]?.launch).toEqual({ type: 'claude-handoff', sessionId: 's1', remoteControl: false });

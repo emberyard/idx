@@ -532,6 +532,19 @@ export const EDITOR_IDS = EDITORS.map((e) => e.id) as [EditorId, ...EditorId[]];
 /** An editor choice: one of EDITORS, or the file type's macOS default app. */
 export type EditorChoice = EditorId | 'default';
 export const SYSTEM_EDITOR_LABEL = 'System default';
+/**
+ * Decision D4 (IDX-37, Rahul 2026-10-12): the "Open in…" group on the file and session menus, in this order. Only
+ * installed editors show; `finder` is Reveal in Finder (always there). Detected editors missing from this list
+ * (e.g. Sublime Text) stay in the Settings picker but not in the menus. `defaultEditor` is the plain "Open" until
+ * Settings ▸ General picks another; when it is not installed the first installed editor in `menuOrder` wins.
+ */
+export const OPEN_IN = {
+  menuOrder: ['cursor', 'finder', 'vscode', 'zed', 'xcode'] as const satisfies readonly (EditorId | 'finder')[],
+  defaultEditor: 'cursor' as EditorId,
+  finderLabel: 'Finder',
+  groupLabel: 'Open in',
+} as const;
+export type OpenInTarget = (typeof OPEN_IN.menuOrder)[number];
 export function editorLabel(choice: EditorChoice): string {
   return choice === 'default' ? SYSTEM_EDITOR_LABEL : EDITORS.find((e) => e.id === choice)?.label ?? SYSTEM_EDITOR_LABEL;
 }
