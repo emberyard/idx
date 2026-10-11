@@ -33,6 +33,8 @@ export function migrate(db: Db): number {
 export function openDatabase(file: string): Db {
   const db = new Database(file);
   db.pragma('journal_mode = WAL');
+  // Freed pages are zeroed, so a replaced or migrated secret leaves no plaintext behind in the file (IDX-34).
+  db.pragma('secure_delete = ON');
   db.pragma('foreign_keys = ON');
   db.pragma('busy_timeout = 5000');
   migrate(db);

@@ -60,6 +60,7 @@ export const IPC_ARGS = {
   [IPC.openInEditor]: z.tuple([AbsPath, EditorSchema]),
   [IPC.listEditors]: z.tuple([]),
   [IPC.openRuntimeLicences]: z.tuple([]),
+  [IPC.secretsReset]: z.tuple([]),
   [IPC.updateCheck]: z.tuple([]),
   [IPC.updateInstall]: z.tuple([]),
   [IPC.updateGetStatus]: z.tuple([]),

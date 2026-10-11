@@ -14,7 +14,8 @@ const SPEC_METHODS = [
 ];
 const ADDED_METHODS = ['session.messages', 'window.unregister', 'files.reveal', 'session.commands', 'session.models', 'session.diff',
   'session.quickStart', 'project.rename', 'settings.get', 'settings.set', 'session.setPinned',
-  'session.unarchive', 'project.unarchive', 'profile.setEnv', 'session.search', 'session.revert', 'mcp.status'];
+  'session.unarchive', 'project.unarchive', 'profile.setEnv', 'session.search', 'session.revert', 'mcp.status',
+  'secrets.status', 'secrets.provide', 'secrets.reset'];
 const SPEC_EVENTS = ['session.event', 'terminal.data', 'attention.changed', 'project.changed', 'files.changed'];
 
 describe('rpc contract', () => {
@@ -73,6 +74,24 @@ describe('rpc contract', () => {
     expect(methods['settings.set'].params.parse({})).toEqual({});
     expect(methods['settings.set'].params.safeParse({ sandboxCleanupDays: -1 }).success).toBe(false);
     expect(methods['settings.get'].result.parse({ sandboxCleanupDays: 14 })).toEqual({ sandboxCleanupDays: 14 });
+  });
+
+  it('validates the IDX-34 secrets methods and event', () => {
+    const key = Buffer.alloc(32, 9).toString('base64');
+    const providerToken = 'p'.repeat(64);
+    expect(methods['secrets.provide'].params.parse({ providerToken, key })).toEqual({ providerToken, key });
+    expect(methods['secrets.provide'].params.parse({ providerToken, key, fresh: true })).toEqual({ providerToken, key, fresh: true });
+    expect(methods['secrets.provide'].params.parse({ providerToken, unavailable: 'why' })).toEqual({ providerToken, unavailable: 'why' });
+    expect(methods['secrets.provide'].params.safeParse({ key }).success).toBe(false); // no provider token
+    expect(methods['secrets.provide'].params.safeParse({ providerToken, key: 'not base64!' }).success).toBe(false);
+    expect(methods['secrets.provide'].params.safeParse({ providerToken }).success).toBe(false);
+    expect(methods['secrets.reset'].params.parse({ providerToken })).toEqual({ providerToken });
+    expect(methods['secrets.reset'].params.safeParse({}).success).toBe(false);
+    const status = { state: 'keychain', sealed: true, keyRequested: false };
+    expect(methods['secrets.status'].result.parse(status)).toEqual(status);
+    expect(methods['secrets.reset'].result.parse(status)).toEqual(status);
+    expect(methods['secrets.status'].result.safeParse({ ...status, state: 'plaintext' }).success).toBe(false);
+    expect(events['secrets.changed'].parse({ state: 'locked', message: 'm', sealed: false, keyRequested: true })).toEqual({ state: 'locked', message: 'm', sealed: false, keyRequested: true });
   });
 
   it('validates the IDX-30 restore methods (Settings ▸ Archive)', () => {

@@ -51,6 +51,8 @@ export interface IdxPreload {
   listEditors(): Promise<EditorId[]>;
   /** Electron's Chromium + Node.js notices in the default app; false when this build has none. */
   openRuntimeLicences(): Promise<boolean>;
+  /** Settings ▸ Reset saved keys… (through main, which alone may reset the host's secret store). */
+  resetSavedKeys(): Promise<{ ok: true } | { ok: false; message: string }>;
   pickFolder(): Promise<string | null>;
   pasteLastScreenshot(): Promise<string | null>;
   /** Main writes the system clipboard image to `<data>/screenshots/<uuid>.png`; null when there is none. */
@@ -140,6 +142,7 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
     async openInEditor(abs, editor) { await b.shell.openInEditor(abs, editor); },
     listEditors: () => b.shell.listEditors(),
     openRuntimeLicences: () => b.shell.openRuntimeLicences(),
+    resetSavedKeys: () => b.secrets.reset(),
     pickFolder: () => b.shell.pickFolder(),
     pasteLastScreenshot: () => b.shell.pasteLastScreenshot(),
     saveClipboardImage: () => b.shell.saveClipboardImage(),

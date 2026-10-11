@@ -6,7 +6,7 @@ import { ProfileService } from '../src/profiles/profile-service.js';
 import { ProjectService } from '../src/projects/project-service.js';
 import { FakeDriver } from '../src/sessions/fake-driver.js';
 import { SessionService } from '../src/sessions/session-service.js';
-import { makeTestEnv, type TestEnv } from './helpers.js';
+import { makeTestEnv, unlockedSecrets, type TestEnv } from './helpers.js';
 
 /** FakeDriver plus the ClaudeSessionDriver `pause()` used by the terminal handoff. */
 class PausableFake extends FakeDriver {
@@ -26,7 +26,7 @@ afterEach(async () => { await sessions.stopAll(); env.cleanup(); });
 function setup(): { made: PausableFake[]; projectId: string } {
   env = makeTestEnv();
   const made: PausableFake[] = [];
-  const profiles = new ProfileService(env.deps);
+  const profiles = new ProfileService(env.deps, unlockedSecrets(env.deps));
   const projects = new ProjectService(env.deps);
   const attention = new AttentionService(env.deps);
   sessions = new SessionService({

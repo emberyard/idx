@@ -3,6 +3,7 @@ import type { RpcServer } from '@idx/protocol/rpc/server';
 import type { AttentionService } from './attention/attention-service.js';
 import type { ProfileService } from './profiles/profile-service.js';
 import type { ProjectService } from './projects/project-service.js';
+import type { SecretStore } from './secrets/secret-store.js';
 import type { SessionService } from './sessions/session-service.js';
 import type { SettingsService } from './settings/settings-service.js';
 import type { WindowService } from './windows/window-service.js';
@@ -14,6 +15,7 @@ export interface HostServices {
   attention: AttentionService;
   sessions: SessionService;
   settings: SettingsService;
+  secrets: SecretStore;
 }
 
 const ok = { ok: true as const };
@@ -27,6 +29,15 @@ export function registerCoreHandlers(
   server.handle('host.version', () => ({ version: info.version, protocol: PROTOCOL_VERSION }));
   server.handle('profile.list', () => s.profiles.listPublic());
   server.handle('profile.setEnv', (p) => s.profiles.setEnv(p.id, p.name, p.value));
+  server.handle('secrets.status', () => s.secrets.status());
+  server.handle('secrets.provide', (p) => {
+    s.secrets.authorize(p.providerToken);
+    return s.secrets.provide('key' in p ? { key: Buffer.from(p.key, 'base64'), state: 'keychain', fresh: p.fresh } : { unavailable: p.unavailable });
+  });
+  server.handle('secrets.reset', (p) => {
+    s.secrets.authorize(p.providerToken);
+    return s.secrets.reset();
+  });
 
   server.handle('project.list', (p) => s.projects.list(p));
   server.handle('project.create', (p) => s.projects.create(p));

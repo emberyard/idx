@@ -18,7 +18,7 @@ function wire() {
   env = makeSessionEnv();
   const handlers = new Map<string, AnyHandler>();
   const server = { handle: (m: string, h: AnyHandler) => { handlers.set(m, h); } } as unknown as Pick<RpcServer, 'handle'>;
-  registerCoreHandlers(server, { ...env, windows: new WindowService(env.deps), settings: new SettingsService(env.deps) }, { version: '0.0.0-test', now: env.deps.now });
+  registerCoreHandlers(server, { ...env, secrets: env.secrets, windows: new WindowService(env.deps), settings: new SettingsService(env.deps) }, { version: '0.0.0-test', now: env.deps.now });
   const call = async (m: string, p: unknown) => handlers.get(m)!(methods[m as keyof typeof methods].params.parse(p), { clientId: 1 });
   return { handlers, call };
 }

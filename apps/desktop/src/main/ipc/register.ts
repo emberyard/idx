@@ -32,6 +32,8 @@ export interface IpcDeps {
   /** Browser tab → PNG under the screenshots folder; null when the capture failed. */
   captureTab(tabId: string): Promise<string | null>;
   openRuntimeLicences(): Promise<boolean>;
+  /** IDX-34 Settings ▸ Reset saved keys… (main holds the provider token, windows never do). */
+  resetSavedKeys(): Promise<{ ok: true } | { ok: false; message: string }>;
   /** Host endpoint (null while booting) + app version for the preload; a refused sender gets null. */
   bootstrap(): BridgeBootstrap;
   isTrusted(url: string): boolean;
@@ -117,6 +119,7 @@ export function registerIpc(ipc: IpcLike, d: IpcDeps): void {
   handle(IPC.openInEditor, (e, [absPath, editor]) => { who(e); return d.openInEditor(absPath, editor); });
   handle(IPC.listEditors, (e) => { who(e); return d.listEditors(); });
   handle(IPC.openRuntimeLicences, (e) => { who(e); return d.openRuntimeLicences(); });
+  handle(IPC.secretsReset, (e) => { who(e); return d.resetSavedKeys(); });
   handle(IPC.updateCheck, (e) => { who(e); d.updater.check(); });
   handle(IPC.updateInstall, (e) => { who(e); return d.updater.install(); });
   handle(IPC.updateGetStatus, (e) => { who(e); return d.updater.getStatus(); });

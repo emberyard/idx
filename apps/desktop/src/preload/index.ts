@@ -71,6 +71,9 @@ const bridge: IdxBridge = {
     openRuntimeLicences: () => invoke<boolean>(IPC.openRuntimeLicences),
     previewUrl: (absPath) => toIdxFileUrl(absPath),
   },
+  secrets: {
+    reset: () => invoke<{ ok: true } | { ok: false; message: string }>(IPC.secretsReset),
+  },
   update: {
     check: () => invoke<void>(IPC.updateCheck),
     install: () => invoke<void>(IPC.updateInstall),

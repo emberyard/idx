@@ -56,6 +56,69 @@ export const HOST_TOKEN_BYTES = 32;
 
 export const ENV_DATA_DIR = 'IDX_DATA_DIR';
 export const ENV_FAKE_DRIVER = 'IDX_FAKE_DRIVER';
+/**
+ * Tests/CI only (IDX-34): `1` lets a host without the desktop keep profile secrets under a key file next to idx.db
+ * (`SECRETS.insecureKeyFile`), i.e. NOT protected by the OS keychain. The app never sets it.
+ */
+export const ENV_INSECURE_SECRETS = 'IDX_INSECURE_SECRETS';
+/**
+ * IDX-34: `1` tells the host that desktop main writes the provider token (a random one-time secret per spawn) as the
+ * first line of its stdin. `secrets.provide` / `secrets.reset` must carry that token, so a window (which also holds the
+ * host token) can never install or wipe the secrets key. The token itself is never in any env (`ps eww` shows a
+ * process's launch environment), host.json or a log; only this flag is.
+ */
+export const ENV_SECRETS_PROVIDER_STDIN = 'IDX_SECRETS_PROVIDER_STDIN';
+
+/**
+ * Profile secrets (IDX-34). Env values are AES-256-GCM ciphertext in idx.db's `secrets` table; the 32-byte data key
+ * lives only in the host's memory. Desktop main keeps it wrapped by Electron safeStorage (macOS: a key in the login
+ * Keychain) in `keyFile` and hands it over only when the host asks (a saved key is needed, or one is being saved), so a
+ * data folder with no secrets never touches the Keychain.
+ */
+export const SECRETS = {
+  algorithm: 'aes-256-gcm',
+  keyBytes: 32,
+  ivBytes: 12,
+  /** AES-GCM authentication tag length. */
+  tagBytes: 16,
+  /** `secret_meta` row whose value (sealed `checkPlaintext`, AAD = the row key) proves a later key is the same key. */
+  checkKey: 'check',
+  checkPlaintext: 'idx-secrets-v1',
+  /** The wrapped data key (safeStorage ciphertext), in the data root next to idx.db. Owner-only. */
+  keyFile: 'secrets.key',
+  /**
+   * The current host's provider token, owner-only, so a desktop that adopts a running host (after a crash) can still
+   * provide. Rewritten at every host spawn. Not host.json: windows get that file's token, never this one.
+   */
+  providerTokenFile: 'secrets.provider',
+  providerTokenBytes: 32,
+  /** The host gives up reading the token from stdin after this long (it then runs with no provider). */
+  providerStdinTimeoutMs: 5_000,
+  /** IDX_INSECURE_SECRETS=1 only: the raw data key, in the data root. */
+  insecureKeyFile: 'secrets.insecure.key',
+  fileMode: 0o600,
+  /** A session start waits this long for the desktop to unlock the store before failing with `copy.locked`. */
+  unlockWaitMs: 15_000,
+  /** Saving a key waits this long: the first save may show a Keychain prompt the user has to answer. */
+  saveWaitMs: 120_000,
+  copy: {
+    keychain: 'Stored in your Keychain',
+    insecure: 'Stored with a test key next to the database (IDX_INSECURE_SECRETS=1), not in your Keychain.',
+    locked: 'Saved keys are locked until the IDX app connects. Open IDX and try again.',
+    /** Full sentences desktop main sends with `secrets.provide { unavailable }`; shown as is. */
+    reasonNoEncryption: 'IDX cannot reach the system keychain on this computer, so it will not save keys.',
+    reasonBasicText: 'There is no system secret service on this computer (Electron would fall back to a hard-coded password), so IDX will not save keys.',
+    reasonUnreadable: "IDX's key could not be read from the Keychain (access was denied, or this data folder came from another Mac or user). Use Reset saved keys… below to start over.",
+    reasonKeyFileMissing: "IDX's key file (secrets.key) is missing, so the keys saved earlier cannot be opened. Use Reset saved keys… below to start over.",
+    mismatch: "The key in your Keychain doesn't open the keys IDX saved earlier. Use Reset saved keys… below to start over.",
+    noProvider: 'Only the IDX app can unlock or reset saved keys.',
+    resetLabel: 'Reset saved keys…',
+    resetTitle: 'Reset saved keys?',
+    resetBody: 'This deletes every saved key (for example GEMINI_API_KEY) from every profile and starts a new key store. You will need to enter the keys again.',
+    resetConfirm: 'Reset saved keys',
+    resetDone: 'Saved keys were reset',
+  },
+} as const;
 
 export interface IdxPaths {
   readonly root: string;

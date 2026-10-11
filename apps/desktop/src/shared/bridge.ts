@@ -115,6 +115,10 @@ export interface IdxBridge {
      */
     previewUrl(absPath: string): string;
   };
+  readonly secrets: {
+    /** Settings ▸ Reset saved keys…: main wipes every saved key on the host and deletes the wrapped key file. */
+    reset(): Promise<{ ok: true } | { ok: false; message: string }>;
+  };
   readonly update: {
     check(): Promise<void>;
     install(): Promise<void>;

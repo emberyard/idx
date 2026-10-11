@@ -1,30 +1,38 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { RpcErrorCode } from '@idx/protocol/rpc';
+import { SECRETS } from '@idx/protocol/config';
 import { ProfileService } from '../src/profiles/profile-service.js';
-import { makeTestEnv, type TestEnv } from './helpers.js';
+import { SecretStore } from '../src/secrets/secret-store.js';
+import { makeTestEnv, unlockedSecrets, type TestEnv } from './helpers.js';
 
 let env: TestEnv;
 afterEach(() => env.cleanup());
 
+const rawEnv = (id: string): Record<string, unknown> =>
+  JSON.parse((env.deps.db.prepare('SELECT env FROM profiles WHERE id = ?').get(id) as { env: string }).env) as Record<string, unknown>;
+
 describe('ProfileService', () => {
   it('seeds exactly personal (Claude) and gemini, both with an empty env and no model', () => {
     env = makeTestEnv();
-    const profiles = new ProfileService(env.deps);
+    const profiles = new ProfileService(env.deps, unlockedSecrets(env.deps));
     expect(profiles.list()).toEqual([
       { id: 'gemini', label: 'Gemini', provider: 'gemini', env: {} },
       { id: 'personal', label: 'Personal', provider: 'claude', env: {} },
     ]);
   });
 
-  it('carries an optional model alias and redacts secret env values for the wire', () => {
+  it('carries an optional model alias; get/list never return a raw value, resolveEnv does', async () => {
     env = makeTestEnv();
-    env.deps.db.prepare("UPDATE profiles SET env = ?, model = 'user-alias' WHERE id = 'gemini'").run(JSON.stringify({ GEMINI_API_KEY: 'sk-1', REGION: 'x' }));
-    const profiles = new ProfileService(env.deps);
-    expect(profiles.get('gemini')).toMatchObject({ model: 'user-alias', env: { GEMINI_API_KEY: 'sk-1' } });
+    const profiles = new ProfileService(env.deps, unlockedSecrets(env.deps));
+    env.deps.db.prepare("UPDATE profiles SET model = 'user-alias' WHERE id = 'gemini'").run();
+    await profiles.setEnv('gemini', 'GEMINI_API_KEY', 'sk-1');
+    await profiles.setEnv('gemini', 'REGION', 'x');
+    expect(profiles.get('gemini')).toEqual({ id: 'gemini', label: 'Gemini', provider: 'gemini', model: 'user-alias', env: { GEMINI_API_KEY: '••••', REGION: '••••' } });
     expect(profiles.listPublic().find((p) => p.id === 'gemini')?.env).toEqual({ GEMINI_API_KEY: '••••', REGION: '••••' });
+    expect(await profiles.resolveEnv('gemini')).toEqual({ GEMINI_API_KEY: 'sk-1', REGION: 'x' });
   });
 
-  it('masks every env value, whatever the key is called (verifier leak list)', () => {
+  it('masks every env value, whatever the key is called (verifier leak list)', async () => {
     env = makeTestEnv();
     const leaked = {
       DB_PASS: 'hunter2-very-secret',
@@ -33,8 +41,9 @@ describe('ProfileService', () => {
       HTTP_PROXY_AUTH: 'user:passw0rd',
       GOOGLE_APPLICATION_CREDENTIALS_JSON: '{"type":"service_account","private_key":"-----BEGIN"}',
     };
-    env.deps.db.prepare("UPDATE profiles SET env = ? WHERE id = 'personal'").run(JSON.stringify(leaked));
-    const pub = new ProfileService(env.deps).listPublic().find((p) => p.id === 'personal');
+    const profiles = new ProfileService(env.deps, unlockedSecrets(env.deps));
+    for (const [k, v] of Object.entries(leaked)) await profiles.setEnv('personal', k, v);
+    const pub = profiles.listPublic().find((p) => p.id === 'personal');
     expect(Object.keys(pub?.env ?? {}).sort()).toEqual(Object.keys(leaked).sort());
     for (const [k, v] of Object.entries(leaked)) {
       expect(pub?.env[k]).toBe(`••••${v.slice(-2)}`);
@@ -42,27 +51,93 @@ describe('ProfileService', () => {
     }
   });
 
-  it('parses env JSON and 404s unknown ids', () => {
+  it('404s unknown ids', async () => {
     env = makeTestEnv();
-    env.deps.db.prepare("INSERT INTO profiles (id, label, provider, env) VALUES ('bedrock', 'Bedrock', 'claude', ?)").run(JSON.stringify({ CLAUDE_CODE_USE_BEDROCK: '1' }));
-    const profiles = new ProfileService(env.deps);
-    expect(profiles.get('bedrock').env).toEqual({ CLAUDE_CODE_USE_BEDROCK: '1' });
+    const profiles = new ProfileService(env.deps, unlockedSecrets(env.deps));
     expect(() => profiles.get('nope')).toThrow(expect.objectContaining({ code: RpcErrorCode.NotFound }));
+    await expect(profiles.resolveEnv('nope')).rejects.toMatchObject({ code: RpcErrorCode.NotFound });
   });
 });
 
-describe('ProfileService.setEnv (IDX-30: Gemini API key from Settings ▸ Profiles)', () => {
-  it('sets and clears one env var; the wire copy stays masked', () => {
+describe('ProfileService.setEnv (IDX-30 + IDX-34: the key is sealed, never stored as plaintext)', () => {
+  it('sets and clears one env var; the row holds only a ref, the wire copy stays masked', async () => {
     env = makeTestEnv();
-    const profiles = new ProfileService(env.deps);
-    const pub = profiles.setEnv('gemini', 'GEMINI_API_KEY', 'AIza-test-key-123456');
+    const profiles = new ProfileService(env.deps, unlockedSecrets(env.deps));
+    const pub = await profiles.setEnv('gemini', 'GEMINI_API_KEY', 'AIza-test-key-123456');
     expect(pub.env).toEqual({ GEMINI_API_KEY: '••••56' });
-    expect(profiles.get('gemini').env).toEqual({ GEMINI_API_KEY: 'AIza-test-key-123456' });
-    expect(profiles.setEnv('gemini', 'GEMINI_API_KEY', null).env).toEqual({});
-    expect(profiles.get('gemini').env).toEqual({});
+    expect(rawEnv('gemini')).toEqual({ GEMINI_API_KEY: { kind: 'secret', ref: expect.any(String) } });
+    expect(await profiles.resolveEnv('gemini')).toEqual({ GEMINI_API_KEY: 'AIza-test-key-123456' });
+    const dump = JSON.stringify(env.deps.db.prepare('SELECT * FROM secrets').all()) + JSON.stringify(env.deps.db.prepare('SELECT * FROM profiles').all());
+    expect(dump).not.toContain('AIza-test-key');
+    expect((await profiles.setEnv('gemini', 'GEMINI_API_KEY', null)).env).toEqual({});
+    expect(await profiles.resolveEnv('gemini')).toEqual({});
+    expect(env.deps.db.prepare('SELECT COUNT(*) AS n FROM secrets').get()).toEqual({ n: 0 });
   });
-  it('unknown profile is NotFound', () => {
+
+  it('replacing a key drops the old ciphertext row', async () => {
     env = makeTestEnv();
-    expect(() => new ProfileService(env.deps).setEnv('nope', 'X', 'y')).toThrow(expect.objectContaining({ code: RpcErrorCode.NotFound }));
+    const profiles = new ProfileService(env.deps, unlockedSecrets(env.deps));
+    await profiles.setEnv('gemini', 'GEMINI_API_KEY', 'first-key-000001');
+    await profiles.setEnv('gemini', 'GEMINI_API_KEY', 'second-key-00002');
+    expect(env.deps.db.prepare('SELECT COUNT(*) AS n FROM secrets').get()).toEqual({ n: 1 });
+    expect(profiles.get('gemini').env).toEqual({ GEMINI_API_KEY: '••••02' });
+  });
+
+  it('unknown profile is NotFound', async () => {
+    env = makeTestEnv();
+    await expect(new ProfileService(env.deps, unlockedSecrets(env.deps)).setEnv('nope', 'X', 'y')).rejects.toMatchObject({ code: RpcErrorCode.NotFound });
+  });
+
+  it('saving while locked asks for the key (keyRequested) and waits; a provided key completes the save', async () => {
+    env = makeTestEnv();
+    const secrets = new SecretStore(env.deps);
+    const profiles = new ProfileService(env.deps, secrets);
+    expect(secrets.status()).toMatchObject({ state: 'locked', keyRequested: false, sealed: false });
+    const saving = profiles.setEnv('gemini', 'GEMINI_API_KEY', 'AIza-waits-for-key-11');
+    await Promise.resolve();
+    expect(secrets.status()).toMatchObject({ state: 'locked', keyRequested: true });
+    expect(env.eventsOf('secrets.changed').at(-1)).toMatchObject({ keyRequested: true });
+    secrets.provide({ key: Buffer.alloc(32, 3), state: 'keychain', fresh: true });
+    expect((await saving).env).toEqual({ GEMINI_API_KEY: '••••11' });
+    expect(secrets.status()).toMatchObject({ state: 'keychain', sealed: true, keyRequested: false });
+  });
+
+  it('fails closed when the store is unavailable: refuses to save, nothing is written', async () => {
+    env = makeTestEnv();
+    const secrets = new SecretStore(env.deps);
+    const profiles = new ProfileService(env.deps, secrets);
+    const saving = profiles.setEnv('gemini', 'GEMINI_API_KEY', 'AIza-locked-1234');
+    secrets.provide({ unavailable: SECRETS.copy.reasonBasicText });
+    await expect(saving).rejects.toMatchObject({ code: RpcErrorCode.Conflict, message: SECRETS.copy.reasonBasicText });
+    expect(secrets.status()).toMatchObject({ state: 'unavailable', message: SECRETS.copy.reasonBasicText });
+    await expect(profiles.setEnv('gemini', 'GEMINI_API_KEY', 'AIza-locked-1234')).rejects.toMatchObject({ code: RpcErrorCode.Conflict });
+    expect(rawEnv('gemini')).toEqual({});
+    expect(env.deps.db.prepare('SELECT COUNT(*) AS n FROM secrets').get()).toEqual({ n: 0 });
+  });
+});
+
+describe('ProfileService.encryptPlaintext (IDX-34 migration of pre-IDX-34 rows)', () => {
+  it('seals every plaintext value, overwrites the row, and keeps the env usable', async () => {
+    env = makeTestEnv();
+    env.deps.db.prepare("UPDATE profiles SET env = ? WHERE id = 'gemini'").run(JSON.stringify({ GEMINI_API_KEY: 'AIza-legacy-plain-99' }));
+    env.deps.db.prepare("INSERT INTO profiles (id, label, provider, env) VALUES ('bedrock', 'Bedrock', 'claude', ?)").run(JSON.stringify({ CLAUDE_CODE_USE_BEDROCK: '1' }));
+    const ref: { p?: ProfileService } = {};
+    const secrets = new SecretStore(env.deps, { hasPlaintext: () => ref.p?.hasPlaintext() ?? false });
+    const profiles = new ProfileService(env.deps, secrets);
+    ref.p = profiles;
+    // Plaintext waiting to be migrated is what makes the desktop open the Keychain.
+    expect(secrets.status()).toMatchObject({ state: 'locked', keyRequested: true, sealed: false });
+    // Before unlock: legacy plaintext still masks on the wire and still resolves (it was never encrypted).
+    expect(profiles.get('gemini').env).toEqual({ GEMINI_API_KEY: '••••99' });
+    expect(await profiles.resolveEnv('bedrock')).toEqual({ CLAUDE_CODE_USE_BEDROCK: '1' });
+    secrets.onUnlock(() => profiles.encryptPlaintext());
+    secrets.provide({ key: Buffer.alloc(32, 7), state: 'keychain' });
+    expect(rawEnv('gemini')).toEqual({ GEMINI_API_KEY: { kind: 'secret', ref: expect.any(String) } });
+    expect(rawEnv('bedrock')).toEqual({ CLAUDE_CODE_USE_BEDROCK: { kind: 'secret', ref: expect.any(String) } });
+    expect(JSON.stringify(env.deps.db.prepare('SELECT env FROM profiles').all())).not.toContain('AIza-legacy');
+    expect(await profiles.resolveEnv('gemini')).toEqual({ GEMINI_API_KEY: 'AIza-legacy-plain-99' });
+    expect(profiles.get('gemini').env).toEqual({ GEMINI_API_KEY: '••••99' });
+    expect(profiles.encryptPlaintext()).toBe(0); // idempotent
+    expect(secrets.status()).toMatchObject({ keyRequested: false, sealed: true });
   });
 });

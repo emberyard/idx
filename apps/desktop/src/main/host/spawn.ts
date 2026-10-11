@@ -35,7 +35,11 @@ export function createHostSpawner(logPath: string, tailLines: number): HostSpawn
     spawn(cmd) {
       tail = new LineTail(tailLines);
       const current = tail;
-      const child = spawn(cmd.command, cmd.args, { env: { ...process.env, ...cmd.env }, stdio: ['ignore', 'pipe', 'pipe'] });
+      const child = spawn(cmd.command, cmd.args, { env: { ...process.env, ...cmd.env }, stdio: [cmd.stdin === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'] });
+      if (cmd.stdin !== undefined) {
+        child.stdin?.on('error', () => { /* the child died first: its exit is handled by the supervisor */ });
+        child.stdin?.end(cmd.stdin);
+      }
       // Always listen: an unhandled 'error' (ENOENT/EACCES) would crash the main process.
       child.on('error', (err) => { current.push(`spawn error: ${err.message}\n`); });
       for (const stream of [child.stdout, child.stderr]) {

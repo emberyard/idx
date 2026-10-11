@@ -25,6 +25,7 @@ export const IPC = {
   openInEditor: 'idx:shell:open-in-editor',
   listEditors: 'idx:shell:list-editors',
   openRuntimeLicences: 'idx:shell:open-runtime-licences',
+  secretsReset: 'idx:secrets:reset',
   updateCheck: 'idx:update:check',
   updateInstall: 'idx:update:install',
   updateGetStatus: 'idx:update:get-status',

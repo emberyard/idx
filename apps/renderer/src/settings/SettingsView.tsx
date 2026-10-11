@@ -4,7 +4,7 @@ import { About, Notices } from './About';
 import { ArchiveSettings } from './Archive';
 import { Connections } from './Connections';
 import { Card, Row, StackContext } from './parts';
-import { GeminiSignInPicker } from './GeminiSignIn';
+import { GeminiSignInPicker, ResetSavedKeys } from './GeminiSignIn';
 import { ChevronDown, Monitor, Moon, Sun, UserRound } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useNarrowerThan } from '../lib/useElementWidth';
@@ -206,6 +206,7 @@ function Profiles() {
             {p.provider === 'gemini' ? <div className="border-b border-border px-4 pb-3 last:border-b-0"><GeminiSignInPicker profile={p} onSaved={profiles.retry} /></div> : null}
           </div>
         ))}
+        <ResetSavedKeys onReset={profiles.retry} />
       </Card>
     </AsyncBoundary>
   );

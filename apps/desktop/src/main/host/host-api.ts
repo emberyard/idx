@@ -1,4 +1,5 @@
-import type { EventName, MethodName } from '@idx/protocol/schemas';
+import { SecretsStatus, type EventName, type MethodName } from '@idx/protocol/schemas';
+import type { SecretsHost } from '../secrets/secret-key';
 import type { SavedWindow } from '../windows/types';
 import type { HostEndpoint } from './supervisor';
 
@@ -36,6 +37,11 @@ export interface HostApi {
   /** Answers exactly that permission with "allow"; false when the host refuses. */
   allowOnce(sessionId: string, permissionId: string): Promise<boolean>;
   onEvent(event: HostEvent, cb: () => void): () => void;
+  /** Runs after every (re)connect, e.g. to hand a restarted host the secrets key again (IDX-34). */
+  onConnected(cb: () => void): () => void;
+  /** IDX-34: the host's secrets calls (provide/reset carry the provider token) and its `secrets.changed` event. */
+  readonly secrets: SecretsHost;
+  onSecretsChanged(cb: (s: SecretsStatus) => void): () => void;
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -99,6 +105,13 @@ export class HostConnection implements HostApi {
   private unsubs: Array<() => void> = [];
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly listeners = new Map<HostEvent, Set<() => void>>();
+  private readonly connectedListeners = new Set<() => void>();
+  private readonly secretsListeners = new Set<(s: SecretsStatus) => void>();
+  readonly secrets: SecretsHost = {
+    status: async () => SecretsStatus.parse(await this.call('secrets.status', {})),
+    provide: async (p) => SecretsStatus.parse(await this.call('secrets.provide', p)),
+    reset: async (providerToken) => SecretsStatus.parse(await this.call('secrets.reset', { providerToken })),
+  };
 
   constructor(private readonly factory: ClientFactory, private readonly reconnectDelayMs: number) {}
 
@@ -108,8 +121,28 @@ export class HostConnection implements HostApi {
     const client = this.factory(endpoint);
     this.client = client;
     this.unsubs = HOST_EVENTS.map((ev) => client.on(ev, () => this.fire(ev)));
+    this.unsubs.push(client.on('secrets.changed', (raw) => {
+      const parsed = SecretsStatus.safeParse(raw);
+      if (!parsed.success) return;
+      for (const cb of this.secretsListeners) {
+        try { cb(parsed.data); } catch { /* a listener must not break the others */ }
+      }
+    }));
     client.onClose(() => this.onClientClosed(client));
     for (const ev of HOST_EVENTS) this.fire(ev); // consumers resync after (re)connect
+    for (const cb of this.connectedListeners) {
+      try { cb(); } catch { /* a listener must not break the others */ }
+    }
+  }
+
+  onConnected(cb: () => void): () => void {
+    this.connectedListeners.add(cb);
+    return () => { this.connectedListeners.delete(cb); };
+  }
+
+  onSecretsChanged(cb: (s: SecretsStatus) => void): () => void {
+    this.secretsListeners.add(cb);
+    return () => { this.secretsListeners.delete(cb); };
   }
 
   close(): void {
