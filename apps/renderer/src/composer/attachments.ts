@@ -16,6 +16,7 @@ export type Attachment =
 export type PathAttachment = Extract<Attachment, { path: string }>;
 export type TextAttachment = Extract<Attachment, { kind: 'text' }>;
 
+const CLIPBOARD_NAME = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.png$/i;
 const IMAGE_EXT = new RegExp(`\\.(${[...COMPOSER.imageExtensions, ...COMPOSER.convertibleImageExtensions].join('|')})$`, 'i');
 
 export const kindFor = (name: string, mime: string): 'image' | 'file' =>
@@ -67,7 +68,8 @@ export function fromPrepared(results: readonly PreparedAttachment[]): { ok: Path
   const ok: PathAttachment[] = [];
   const refused: string[] = [];
   for (const r of results) {
-    if (r.ok) ok.push({ ...attachmentFromPath(r.sendPath, r.kind), name: basename(r.path) });
+    // Clipboard images are saved as `<uuid>.png`: show them as what they are.
+    if (r.ok) ok.push({ ...attachmentFromPath(r.sendPath, r.kind), name: CLIPBOARD_NAME.test(basename(r.path)) ? 'Pasted image' : basename(r.path) });
     else refused.push(`${basename(r.path)}: ${REASONS[r.reason]}`);
   }
   return { ok, refused };

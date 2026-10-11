@@ -35,3 +35,18 @@ it('files dragged over the chat area show a drop zone; dropping attaches them to
   await waitFor(() => expect(screen.getByRole('img', { name: 'a.png' })).toBeInTheDocument());
   expect(screen.getByText('b.md')).toBeInTheDocument();
 });
+
+it('a drop on the composer slab (which handles it itself) still clears the chat drop zone', async () => {
+  const { fireEvent } = await import('@testing-library/react');
+  renderWithIdx(<ChatView />, { state: {
+    activeProjectId: 'p1', activeSessionByProject: { p1: 's1' },
+    projects: { p1: makeProject({ id: 'p1', name: 'site' }) }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', title: 'T' }) },
+    messages: { s1: [makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart('hi')] })] }, messagesLoad: { s1: { status: 'ready', error: null } },
+  } });
+  const form = screen.getByRole('form', { name: 'Composer' });
+  const dt = { types: ['Files'], files: [new File(['x'], 'c.md')], dropEffect: 'none' };
+  fireEvent.dragEnter(form, { dataTransfer: dt });
+  expect(screen.getByTestId('chat-drop-zone')).toBeInTheDocument();
+  fireEvent.drop(form, { dataTransfer: dt });
+  expect(screen.queryByTestId('chat-drop-zone')).toBeNull();
+});

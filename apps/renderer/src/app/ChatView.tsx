@@ -86,7 +86,9 @@ export function ChatView() {
       onDragEnter={(e) => { if (hasFiles(e)) setDragDepth((d) => d + 1); }}
       onDragLeave={(e) => { if (hasFiles(e)) setDragDepth((d) => Math.max(0, d - 1)); }}
       onDragOver={(e) => { if (hasFiles(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } }}
-      onDrop={onDrop}>
+      onDrop={onDrop}
+      // The composer slab handles its own drops (and stops them); capture still clears this zone.
+      onDropCapture={() => setDragDepth(0)} onDragEndCapture={() => setDragDepth(0)}>
       {dragDepth > 0 ? (
         <div data-testid="chat-drop-zone" aria-hidden className="pointer-events-none absolute inset-2 z-40 flex items-center justify-center rounded-3xl border-2 border-dashed border-ring/60 bg-background/70 text-sm font-medium text-foreground">
           Drop files or images to attach
