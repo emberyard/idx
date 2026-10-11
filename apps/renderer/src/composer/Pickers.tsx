@@ -129,8 +129,9 @@ export function ProfilePicker({ compact = false }: { compact?: boolean } = {}) {
       entries={profiles.map((p) => ({ kind: 'item', id: p.id, label: p.label, description: p.provider, checked: p.id === profileId, onSelect: () => actions.setDraftProfile(p.id) }))}
       trigger={(p) => (
         <Button {...p} disabled={locked} title={locked ? `Profile: ${label} (fixed for this session)` : `Profile: ${label}`}
-          aria-label={`Profile: ${label}`} variant="ghost" data-picker="profile" className={chipFor('profile')}>
-          <UserRound />{compact ? null : <ChipLabel>{label}</ChipLabel>}<ChevronDown />
+          aria-label={`Profile: ${label}`} variant="ghost" data-picker="profile" data-collapsed={locked || undefined} className={chipFor('profile')}>
+          {/* Fixed once the session exists: just the icon (the name stays in aria-label and the tooltip title). */}
+          <UserRound />{compact || locked ? null : <ChipLabel>{label}</ChipLabel>}{locked ? null : <ChevronDown />}
         </Button>
       )} />
   );

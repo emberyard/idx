@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { cleanup, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { makeProfile, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
@@ -49,9 +49,14 @@ describe('Composer toolbar structure', () => {
       const c = toolbar.querySelector(`[data-picker="${role}"]`);
       expect(c).toHaveClass(cls);
       expect(c).toHaveClass('min-w-(--picker-min)');
-      expect(c?.querySelector('[data-picker-label]')).toHaveClass('truncate');
+      // The profile chip is icon-only once the session exists (its label is checked on a draft below).
+      if (role !== 'profile') expect(c?.querySelector('[data-picker-label]')).toHaveClass('truncate');
     }
-    expect(screen.getByRole('button', { name: /^Profile:/ }).querySelector('[data-picker-label]')).toHaveTextContent('A very long personal profile label');
+    cleanup();
+    renderWithIdx(<Composer />, { state: { ...state, activeSessionByProject: {}, draft: { model: null, mode: 'ask' as const, profileId: 'personal' } } });
+    const label = screen.getByRole('button', { name: /^Profile:/ }).querySelector('[data-picker-label]');
+    expect(label).toHaveClass('truncate');
+    expect(label).toHaveTextContent('A very long personal profile label');
   });
   it('a running turn shows the hint (jsdom has no layout, so it counts as roomy) plus an invisible, text-free measuring probe', () => {
     renderWithIdx(<Composer />, { state });
