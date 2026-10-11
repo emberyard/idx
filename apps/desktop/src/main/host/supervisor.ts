@@ -37,6 +37,10 @@ export interface SupervisorOptions {
   pingIntervalMs: number;
   pingMaxMisses: number;
   stopGraceMs: number;
+  /** IDX-49: after the Mac wakes, the watchdog waits this long before pinging again. */
+  resumeGraceMs: number;
+  /** IDX-49: a watchdog tick this late means the process was suspended: treated as a wake. */
+  clockJumpMs: number;
 }
 
 const endpointOf = (lock: HostLock): HostEndpoint => ({ port: lock.port, token: lock.token });
@@ -55,6 +59,13 @@ export class HostSupervisor {
   private misses = 0;
   private pinging = false;
   private pingTimer: ReturnType<typeof setInterval> | null = null;
+  /** IDX-49: the Mac is asleep (powerMonitor 'suspend'): no pings, nothing counts as a miss. */
+  private asleep = false;
+  /** IDX-49: waiting out the post-wake grace before the watchdog resumes. */
+  private graceTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Bumped on suspend/resume: a ping that was in flight across a sleep is ignored, whatever it returns. */
+  private pingEpoch = 0;
+  private lastTickAt = 0;
   private restartTimer: ReturnType<typeof setTimeout> | null = null;
   private stopping = false;
   private lockPoll: AbortController | null = null;
@@ -105,6 +116,7 @@ export class HostSupervisor {
   async stop(): Promise<void> {
     this.stopping = true;
     this.stopPing();
+    this.clearGrace();
     this.lockPoll?.abort();
     if (this.restartTimer) { clearTimeout(this.restartTimer); this.restartTimer = null; }
     if (this.adoptedPid !== null) { this.deps.killPid(this.adoptedPid, 'SIGTERM'); this.adoptedPid = null; }
@@ -116,6 +128,53 @@ export class HostSupervisor {
       child.kill('SIGTERM');
     });
     this.child = null;
+  }
+
+  /**
+   * IDX-49: the Mac is going to sleep. The host is suspended with everything else, so its silence means nothing: the
+   * watchdog stops, in-flight pings are disregarded and the miss count is cleared. The host itself is left alone.
+   */
+  suspend(): void {
+    if (this.stopping) return;
+    if (!this.asleep) this.deps.log('info', 'system suspending; host watchdog paused');
+    this.asleep = true;
+    this.pingEpoch += 1;
+    this.misses = 0;
+    this.stopPing();
+    this.clearGrace();
+  }
+
+  /**
+   * IDX-49: the Mac woke. The watchdog restarts only after `resumeGraceMs`, from zero misses, so a host (and socket)
+   * still waking up is never taken for a hung one. Safe to call without a preceding suspend.
+   */
+  resume(): void {
+    if (this.stopping) return;
+    this.deps.log('info', `system resumed; host watchdog resumes in ${this.opts.resumeGraceMs}ms`);
+    this.asleep = false;
+    this.pingEpoch += 1;
+    this.misses = 0;
+    this.stopPing();
+    this.clearGrace();
+    this.graceTimer = setTimeout(() => {
+      this.graceTimer = null;
+      if (this.endpoint !== undefined && !this.stopping && !this.asleep) this.startPing();
+    }, this.opts.resumeGraceMs);
+  }
+
+  /** Pid of the host being supervised (spawned or adopted); diagnostics only. */
+  get currentPid(): number | undefined {
+    return this.child?.pid ?? this.adoptedPid ?? undefined;
+  }
+
+  /** True while asleep or in the post-wake grace (tests, diagnostics). */
+  get watchdogPaused(): boolean {
+    return this.asleep || this.graceTimer !== null;
+  }
+
+  private clearGrace(): void {
+    if (this.graceTimer) clearTimeout(this.graceTimer);
+    this.graceTimer = null;
   }
 
   private async spawnOnce(): Promise<void> {
@@ -172,7 +231,23 @@ export class HostSupervisor {
 
   private startPing(): void {
     this.stopPing();
-    this.pingTimer = setInterval(() => { void this.pingOnce(); }, this.opts.pingIntervalMs);
+    // Asleep or in the wake grace: the grace timer starts pinging (a host that became ready meanwhile included).
+    if (this.asleep || this.graceTimer !== null) return;
+    this.lastTickAt = this.deps.now();
+    this.pingTimer = setInterval(() => { this.tick(); }, this.opts.pingIntervalMs);
+  }
+
+  private tick(): void {
+    const now = this.deps.now();
+    const late = now - this.lastTickAt - this.opts.pingIntervalMs;
+    this.lastTickAt = now;
+    if (late >= this.opts.clockJumpMs) {
+      // The process was frozen (a sleep powerMonitor did not report): a wake, not a hang.
+      this.deps.log('info', `watchdog tick ${late}ms late; treating as a wake`);
+      this.resume();
+      return;
+    }
+    void this.pingOnce();
   }
 
   private stopPing(): void {
@@ -186,7 +261,8 @@ export class HostSupervisor {
    */
   private async pingOnce(): Promise<void> {
     const endpoint = this.endpoint;
-    if (endpoint === undefined || this.stopping || this.pinging) return; // never stack pings
+    if (endpoint === undefined || this.stopping || this.pinging || this.asleep) return; // never stack pings
+    const epoch = this.pingEpoch;
     this.pinging = true;
     let ok: boolean;
     try {
@@ -195,6 +271,7 @@ export class HostSupervisor {
       this.pinging = false;
     }
     if (this.endpoint !== endpoint || this.stopping) return; // host changed while we waited
+    if (epoch !== this.pingEpoch || this.asleep) return; // IDX-49: the Mac slept (or woke) mid-ping: it proves nothing
     if (ok) { this.misses = 0; return; }
     this.misses += 1;
     this.deps.log('warn', `host missed ping ${this.misses}/${this.opts.pingMaxMisses}`);

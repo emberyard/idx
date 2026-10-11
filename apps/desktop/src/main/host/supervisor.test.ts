@@ -39,7 +39,7 @@ function setup(overrides: Partial<SupervisorDeps> = {}) {
     log: () => {},
     ...overrides,
   };
-  const sup = new HostSupervisor(deps, { baseMs: 500, maxMs: 30_000, stableResetMs: 60_000, pingIntervalMs: 5_000, pingMaxMisses: 3, stopGraceMs: 5_000 });
+  const sup = new HostSupervisor(deps, { baseMs: 500, maxMs: 30_000, stableResetMs: 60_000, pingIntervalMs: 5_000, pingMaxMisses: 3, stopGraceMs: 5_000, resumeGraceMs: 30_000, clockJumpMs: 30_000 });
   return { sup, deps, children, command, tick: (ms: number) => { clock += ms; } };
 }
 

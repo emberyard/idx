@@ -28,8 +28,8 @@ const BODY: Record<AttentionKind, string> = {
 };
 
 /** `detail` (a permission's tool + command) replaces the generic body, so Allow once is never blind. */
-export function notificationCopy(item: AttentionItem, projectName?: string, detail?: string): { title: string; body: string } {
-  return { title: projectName ?? PRODUCT_NAME, body: detail ? `Needs your permission: ${detail}` : BODY[item.kind] };
+export function notificationCopy(item: AttentionItem, projectName?: string, detail?: string, appName: string = PRODUCT_NAME): { title: string; body: string } {
+  return { title: projectName ?? appName, body: detail ? `Needs your permission: ${detail}` : BODY[item.kind] };
 }
 
 const LINE_MAX = ATTENTION.permissionLineMax;
@@ -49,12 +49,12 @@ export interface DockEntry { sessionId: string; projectId: string; label: string
  * Dock menu rows: each session waiting on you once, oldest first, as "<project> — <session title>" so two waiting
  * sessions of one project are told apart. Without a known title the reason stands in.
  */
-export function dockEntries(items: readonly AttentionItem[], projectName: (id: string) => string | undefined, sessionTitle: (id: string) => string | undefined = () => undefined): DockEntry[] {
+export function dockEntries(items: readonly AttentionItem[], projectName: (id: string) => string | undefined, sessionTitle: (id: string) => string | undefined = () => undefined, appName: string = PRODUCT_NAME): DockEntry[] {
   const seen = new Set<string>();
   return [...items].filter((i) => NEEDS_YOU.has(i.kind)).sort((x, y) => Number(x.since) - Number(y.since)).flatMap((i) => {
     if (seen.has(i.sessionId)) return [];
     seen.add(i.sessionId);
-    return [{ sessionId: i.sessionId, projectId: i.projectId, label: `${projectName(i.projectId) ?? PRODUCT_NAME} — ${sessionTitle(i.sessionId)?.trim() || DOCK_KIND[i.kind]}` }];
+    return [{ sessionId: i.sessionId, projectId: i.projectId, label: `${projectName(i.projectId) ?? appName} — ${sessionTitle(i.sessionId)?.trim() || DOCK_KIND[i.kind]}` }];
   });
 }
 

@@ -215,3 +215,51 @@ describe('UpdaterController notices, verify-refute follow-ups (IDX-41)', () => {
     expect(deps.notify).not.toHaveBeenCalled();
   });
 });
+
+describe('UpdaterController restart guard (IDX-48)', () => {
+  async function ready(confirmRestart: () => Promise<boolean>) {
+    const s = setup();
+    const c = new UpdaterController({ ...s.deps, confirmRestart });
+    c.check();
+    s.u.emit('update-downloaded', { version: '0.2.0' });
+    return { ...s, c };
+  }
+
+  it('declined (chats running): nothing is stopped, the update stays ready', async () => {
+    const confirm = vi.fn(async () => false);
+    const { c, u, deps } = await ready(confirm);
+    await c.install();
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(deps.prepareForQuit).not.toHaveBeenCalled();
+    expect(u.quitAndInstall).not.toHaveBeenCalled();
+    expect(c.getStatus()).toEqual({ phase: 'ready', version: '0.2.0' });
+  });
+
+  it('confirmed: asks first, then shuts down and installs', async () => {
+    const order: string[] = [];
+    const { c, u, deps } = await ready(async () => { order.push('confirm'); return true; });
+    deps.prepareForQuit.mockImplementation(async () => { order.push('prepare'); });
+    u.quitAndInstall.mockImplementation(() => { order.push('quitAndInstall'); });
+    const p = c.install();
+    await vi.advanceTimersByTimeAsync(3000);
+    await p;
+    expect(order).toEqual(['confirm', 'prepare', 'quitAndInstall']);
+  });
+
+  it('a second click while the dialog is up does not ask twice', async () => {
+    let answer: (ok: boolean) => void = () => {};
+    const confirm = vi.fn(() => new Promise<boolean>((r) => { answer = r; }));
+    const { c } = await ready(confirm);
+    const first = c.install();
+    await c.install();
+    expect(confirm).toHaveBeenCalledOnce();
+    answer(false);
+    await first;
+  });
+
+  it('a failing confirmation never restarts', async () => {
+    const { c, u } = await ready(async () => { throw new Error('dialog failed'); });
+    await c.install();
+    expect(u.quitAndInstall).not.toHaveBeenCalled();
+  });
+});

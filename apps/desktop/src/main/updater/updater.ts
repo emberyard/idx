@@ -31,6 +31,11 @@ export interface UpdaterDeps {
   isDev: boolean;
   emit(s: UpdateStatus): void;
   resetNetwork(): Promise<void>;
+  /**
+   * IDX-48: asked before every install (window pill, notification, Settings): false keeps the update ready and
+   * changes nothing. Main answers through the ⌘Q running-chats guard.
+   */
+  confirmRestart?: () => Promise<boolean>;
   /** Flush window state and stop the host before squirrel swaps the bundle. */
   prepareForQuit(): Promise<void>;
   log: Log;
@@ -72,6 +77,8 @@ export class UpdaterController {
   /** A check the user asked for (menu / About) is in flight: it ends with a notice either way. */
   private manual = false;
   private announced: string | undefined;
+  /** A restart confirmation is on screen: further clicks wait for it. */
+  private confirming = false;
 
   constructor(private readonly d: UpdaterDeps) {}
 
@@ -105,7 +112,14 @@ export class UpdaterController {
   }
 
   async install(): Promise<void> {
-    if (this.status.phase !== 'ready') return;
+    if (this.status.phase !== 'ready' || this.confirming) return;
+    if (this.d.confirmRestart) {
+      this.confirming = true;
+      let ok = false;
+      try { ok = await this.d.confirmRestart(); } catch (err) { this.d.log('warn', `restart confirmation failed: ${String(err)}`); } finally { this.confirming = false; }
+      if (!ok) { this.d.log('info', 'update restart declined (chats running)'); return; }
+      if (this.status.phase !== 'ready') return; // something else moved on while the dialog was up
+    }
     const version = this.status.version;
     this.set({ phase: 'installing', version });
     await new Promise<void>((resolve) => { setTimeout(resolve, this.d.installDelayMs); }); // let the UI show "Installing…"

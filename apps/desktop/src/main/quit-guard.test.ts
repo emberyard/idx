@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { UPDATE_RESTART_GUARD } from '@idx/protocol/config-desktop';
 import { mayQuit } from './quit-guard';
 
 describe('mayQuit (IDX-41)', () => {
@@ -31,5 +32,17 @@ describe('mayQuit (IDX-41)', () => {
     expect(await mayQuit({ working: async () => { throw new Error('closed'); }, ask })).toBe(true);
     expect(await mayQuit({ working: () => new Promise(() => {}), ask, timeoutMs: 10 })).toBe(true);
     expect(ask).not.toHaveBeenCalled();
+  });
+});
+
+describe('mayQuit before "Restart to Update" (IDX-48)', () => {
+  it('reuses the same guard with restart wording', async () => {
+    const ask = vi.fn(async () => true);
+    await mayQuit({ working: async () => ['Fix login'], ask, detail: UPDATE_RESTART_GUARD.detail });
+    const [message, detail] = ask.mock.calls[0] as unknown as [string, string];
+    expect(message).toBe('A chat is still working.');
+    expect(detail).toContain('• Fix login');
+    expect(detail).toContain(UPDATE_RESTART_GUARD.detail);
+    expect(detail).not.toContain('Quitting');
   });
 });

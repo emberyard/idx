@@ -20,6 +20,20 @@ export const HOST_STABLE_RESET_MS = 60_000;
 export const HOST_STOP_GRACE_MS = 5_000;
 export const HOST_RECONNECT_DELAY_MS = 1_000;
 export const HOST_RPC_TIMEOUT_MS = 30_000;
+/**
+ * IDX-49: the Mac sleeping must never look like a hung host. While asleep the ping watchdog is paused; after wake it
+ * waits this long (the host process, the network stack and the loopback socket all wake up too) before it pings again.
+ */
+export const HOST_RESUME_GRACE_MS = 30_000;
+/**
+ * IDX-49: a watchdog tick this much later than scheduled means the process was suspended (a sleep powerMonitor did not
+ * report, e.g. a dark wake): treated as a wake, never as missed pings.
+ */
+export const HOST_CLOCK_JUMP_MS = 30_000;
+/** IDX-49: dev builds only — `1` exposes powerMonitor suspend/resume to the main-process inspector for a live check. */
+export const ENV_TEST_POWER_HOOK = 'IDX_TEST_POWER_HOOK';
+/** IDX-49: after wake main checks its own host socket with one ping this long; no answer = reconnect it (quietly). */
+export const HOST_RESUME_SOCKET_CHECK_MS = 5_000;
 export const TOP_BAR_HEIGHT_PX = 52;
 export const TRAFFIC_LIGHT_POSITION = { x: 16, y: 19 } as const;
 /** Work area assumed when no display is known; a new window is `LAYOUT.window.defaultFraction` of the real work area. */
@@ -69,15 +83,8 @@ export const CLIPBOARD_IMAGE_DIR = 'screenshots';
 /** electron-updater's "the release feed has no published release yet" error: an expected state, logged as INFO. */
 export const UPDATE_NO_RELEASE = { code: 'ERR_UPDATER_NO_PUBLISHED_VERSIONS', message: 'No published versions' } as const;
 
-/**
- * IDX-41: app icon per build flavour, relative to apps/desktop. Prod is the IDX-16 Icon Composer bundle; dev is the
- * same glyph with an amber DEV badge (`devDockPng` is set as the Dock icon at run time under electron-vite dev, where
- * the bundle is Electron.app's).
- */
-export const APP_ICON = {
-  prod: { bundle: 'build/icon.icon', icns: 'build/icon.icns' },
-  dev: { bundle: 'build/icon-dev.icon', icns: 'build/icon-dev.icns', dockPng: 'build/icon-dev.png' },
-} as const;
+// APP_ICON and DEV_ELECTRON_APP live in config.ts (scripts run by plain Node import them); re-exported here.
+export { APP_ICON, DEV_ELECTRON_APP } from './config.js';
 
 /**
  * IDX-41: Info.plist strings macOS shows the user. Electron's defaults ("This app needs access to the camera",
@@ -108,6 +115,15 @@ export const UPDATE_NOTICE = {
   readyBody: (name: string) => `Restart ${name} to finish updating.`,
   restartButton: 'Restart to Update',
   okButton: 'OK',
+} as const;
+
+/**
+ * IDX-48: "Restart to Update" (window pill, notification, Settings) with chats mid-turn asks first, through the same
+ * guard as ⌘Q (quit-guard.ts); only the wording differs.
+ */
+export const UPDATE_RESTART_GUARD = {
+  detail: 'Restarting to update stops them mid-turn. You can pick them up again after the restart.',
+  confirmButton: 'Restart Anyway',
 } as const;
 
 /** IDX-41: menu commands that reach a window before its renderer subscribes are held (bounded), not dropped. */

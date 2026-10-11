@@ -1,4 +1,5 @@
-import { CLAUDE_CLI, PRODUCT_NAME } from '#config';
+import { CLAUDE_CLI } from '#config';
+import { productName } from '../lib/productName';
 import { useState } from 'react';
 import type { ClaudeCheck } from '../host/rpc';
 import { errorMessage } from '../lib/useAsync';
@@ -58,7 +59,7 @@ export function ClaudeCodePath() {
   };
   const c = check.data;
   return (
-    <Row label="Claude Code" description={`The claude command ${PRODUCT_NAME} runs. Leave empty to find it automatically.`}>
+    <Row label="Claude Code" description={`The claude command ${productName()} runs. Leave empty to find it automatically.`}>
       <div className="flex w-full max-w-settings-field flex-col items-end gap-1">
         <div className="flex w-full items-center gap-2">
           <Input aria-label="Claude Code path" placeholder="Automatic" spellCheck={false} maxLength={CLAUDE_CLI.pathMaxLength}

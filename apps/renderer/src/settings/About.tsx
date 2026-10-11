@@ -1,11 +1,13 @@
-import { ABOUT, PRODUCT_NAME } from '#config';
+import { ABOUT } from '#config';
+import { productName } from '../lib/productName';
 import { ArrowLeft, ExternalLink, PackageOpen } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
-import { preload, type UpdateStatus } from '../host/preload';
+import { useMemo, useState } from 'react';
+import { preload } from '../host/preload';
 import { useAsync } from '../lib/useAsync';
 import { useActions, useClient } from '../store/context';
 import { AsyncBoundary, Badge, Button, EmptyState, IconButton, Input, SkeletonList, toast } from '../ui';
 import { Card, Row } from './parts';
+import { useUpdateStatus } from '../shell/UpdatePill';
 
 /** Set by the renderer build from `git rev-parse --short HEAD` (vite.config.ts); empty in a tree without git. */
 const BUILD_COMMIT: string = import.meta.env.VITE_BUILD_COMMIT ?? '';
@@ -25,19 +27,13 @@ export function About() {
   const client = useClient();
   const actions = useActions();
   const host = useAsync(() => client.call('host.version', {}), []);
-  const [status, setStatus] = useState<UpdateStatus>({ state: 'idle' });
-  useEffect(() => {
-    // start from the real status (e.g. an update already downloaded), then follow live changes.
-    let live = false;
-    const off = preload().update.onStatus((s) => { live = true; setStatus(s); });
-    void preload().update.getStatus().then((s) => { if (!live) setStatus(s); }).catch(() => {});
-    return off;
-  }, []);
+  // the real status first (e.g. an update already downloaded), then live changes.
+  const status = useUpdateStatus();
   const open = (url: string) => void preload().openExternal(url);
   return (
     <div className="flex flex-col gap-4">
       <Card>
-        <Row label={PRODUCT_NAME} description={BUILD_COMMIT ? undefined : ABOUT.devBuildLabel}>
+        <Row label={productName()} description={BUILD_COMMIT ? undefined : ABOUT.devBuildLabel}>
           <div className="flex flex-col items-end">
             <span className="text-sm tabular-nums">{preload().appVersion}</span>
             <span data-testid="build-id" className="font-mono text-2xs text-muted-foreground">{BUILD_COMMIT ? `${ABOUT.buildLabel} ${BUILD_COMMIT}` : ABOUT.devBuildLabel}</span>
@@ -49,7 +45,7 @@ export function About() {
           status.state === 'available' || status.state === 'downloading' ? `Downloading ${status.version || 'update'}…` :
           status.state === 'error' ? status.message : status.state === 'none' ? "You're up to date." : undefined}>
           {status.state === 'ready'
-            ? <Button size="sm" onClick={() => preload().update.install()}>Restart to update</Button>
+            ? <Button size="sm" onClick={() => void preload().update.install()}>Restart to update</Button>
             : <Button size="sm" variant="outline" disabled={status.state === 'checking'} onClick={() => void preload().update.check()}>Check for updates</Button>}
         </Row>
       </Card>
@@ -125,7 +121,7 @@ export function Notices() {
       <div>
         <Button size="sm" variant="ghost" aria-label="Back to About" onClick={() => actions.openSettings('about')}><ArrowLeft aria-hidden />About</Button>
       </div>
-      <p className="text-sm text-muted-foreground">{PRODUCT_NAME} includes these packages. Each is used under the licence shown; expand a row for its notice.</p>
+      <p className="text-sm text-muted-foreground">{productName()} includes these packages. Each is used under the licence shown; expand a row for its notice.</p>
       <div className="flex items-center gap-3">
         <Input type="search" aria-label="Filter notices" placeholder="Filter by package or licence" value={query} onChange={(e) => setQuery(e.target.value)} />
         <span className="shrink-0 text-xs tabular-nums text-muted-foreground">

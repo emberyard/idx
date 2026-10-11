@@ -1,0 +1,72 @@
+import { act, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
+import { RENDERER, UPDATE_PILL } from '#config';
+import type { UpdateStatus } from '../host/preload';
+import { getPreloadMock as preloadMock } from '../test/preloadMock';
+import { UpdatePill } from './UpdatePill';
+
+/** Drives the preload mock's update status like main does (initial getStatus, then onStatus pushes). */
+function withStatus(initial: UpdateStatus) {
+  const p = preloadMock();
+  let push: (s: UpdateStatus) => void = () => {};
+  vi.mocked(p.update.getStatus).mockResolvedValue(initial);
+  vi.mocked(p.update.onStatus).mockImplementation((cb) => { push = cb; return () => {}; });
+  return { p, push: (s: UpdateStatus) => act(() => { push(s); }) };
+}
+
+describe('UpdatePill (IDX-48)', () => {
+  it('shows nothing until an update is downloaded, then "Restart to update to vX"', async () => {
+    const { push } = withStatus({ state: 'idle' });
+    render(<UpdatePill />);
+    await act(async () => {});
+    expect(screen.queryByRole('status')).toBeNull();
+    push({ state: 'downloading', version: '' });
+    expect(screen.queryByRole('status')).toBeNull();
+    push({ state: 'ready', version: '0.2.0' });
+    expect(screen.getByRole('status', { name: UPDATE_PILL.label('0.2.0') })).toBeTruthy();
+    expect(screen.getByText('Restart to update to 0.2.0')).toBeTruthy();
+  });
+
+  it('a window opened after the download still offers it (initial status)', async () => {
+    withStatus({ state: 'ready', version: '0.2.0' });
+    render(<UpdatePill />);
+    expect(await screen.findByRole('status', { name: UPDATE_PILL.label('0.2.0') })).toBeTruthy();
+  });
+
+  it('Restart asks main to install; a declined restart (chats running) offers it again', async () => {
+    const { p } = withStatus({ state: 'ready', version: '0.2.0' });
+    let decline: () => void = () => {};
+    vi.mocked(p.update.install).mockImplementation(() => new Promise<void>((r) => { decline = r; }));
+    render(<UpdatePill />);
+    const btn = await screen.findByRole('button', { name: UPDATE_PILL.restart });
+    await userEvent.click(btn);
+    expect(p.update.install).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: UPDATE_PILL.restarting })).toHaveProperty('disabled', true);
+    await act(async () => { decline(); });
+    expect(screen.getByRole('button', { name: UPDATE_PILL.restart })).toHaveProperty('disabled', false);
+  });
+
+  it('dismissal is remembered per version: same version stays hidden, a newer one shows again', async () => {
+    const { push } = withStatus({ state: 'ready', version: '0.2.0' });
+    const first = render(<UpdatePill />);
+    await userEvent.click(await screen.findByRole('button', { name: UPDATE_PILL.dismiss }));
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(localStorage.getItem(RENDERER.storage.updateDismissed)).toBe('0.2.0');
+    first.unmount();
+
+    render(<UpdatePill />); // a reload / another window
+    await act(async () => {});
+    expect(screen.queryByRole('status')).toBeNull();
+    push({ state: 'ready', version: '0.3.0' });
+    expect(screen.getByRole('status', { name: UPDATE_PILL.label('0.3.0') })).toBeTruthy();
+  });
+
+  it('a dismissal in another window hides it here too', async () => {
+    withStatus({ state: 'ready', version: '0.2.0' });
+    render(<UpdatePill />);
+    await screen.findByRole('status');
+    act(() => { window.dispatchEvent(new StorageEvent('storage', { key: RENDERER.storage.updateDismissed, newValue: '0.2.0' })); });
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+});

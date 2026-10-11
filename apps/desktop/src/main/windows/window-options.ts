@@ -9,13 +9,15 @@ export function buildWindowOptions(o: {
   preloadPath: string;
   windowId: string;
   backgroundColor: string;
+  /** IDX-52: the running identity's name ("IDX", or "IDX Dev" for dev builds). */
+  title?: string;
 }): BrowserWindowConstructorOptions {
   return {
     ...o.bounds,
     minWidth: WINDOW_MIN_SIZE.width,
     minHeight: WINDOW_MIN_SIZE.height,
     show: false,
-    title: PRODUCT_NAME,
+    title: o.title ?? PRODUCT_NAME,
     titleBarStyle: 'hiddenInset',
     trafficLightPosition: { x: TRAFFIC_LIGHT_POSITION.x, y: TRAFFIC_LIGHT_POSITION.y },
     backgroundColor: o.backgroundColor,

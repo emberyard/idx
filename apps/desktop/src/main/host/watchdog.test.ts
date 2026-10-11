@@ -60,7 +60,7 @@ function setup() {
       now: () => Date.now(),
       log: (_level, msg) => { logs.push(msg); },
     },
-    { baseMs: 500, maxMs: 30_000, stableResetMs: 60_000, pingIntervalMs: HOST_PING_INTERVAL_MS, pingMaxMisses: HOST_PING_MAX_MISSES, stopGraceMs: 5_000 },
+    { baseMs: 500, maxMs: 30_000, stableResetMs: 60_000, pingIntervalMs: HOST_PING_INTERVAL_MS, pingMaxMisses: HOST_PING_MAX_MISSES, stopGraceMs: 5_000, resumeGraceMs: 30_000, clockJumpMs: 30_000 },
   );
   return { sup, children, logs, state };
 }

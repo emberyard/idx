@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { IdxBridge } from '../shared/bridge';
 import { IPC } from '../shared/ipc';
 
-const BOOT = { host: { url: 'ws://127.0.0.1:4100/?token=t0k', port: 4100, token: 't0k' }, appVersion: '0.1.0' };
+const BOOT = { host: { url: 'ws://127.0.0.1:4100/?token=t0k', port: 4100, token: 't0k' }, appVersion: '0.1.0', productName: 'IDX Dev' };
 
 const m = vi.hoisted(() => ({
   exposed: {} as Record<string, unknown>,
@@ -36,11 +36,11 @@ describe('preload', () => {
   it('exposes host info and version from the sync bootstrap, window id from argv', async () => {
     const b = await load();
     expect(m.sendSync).toHaveBeenCalledWith(IPC.bootstrap);
-    expect([b.hostUrl, b.hostPort, b.hostToken, b.appVersion, b.windowId, b.hostReady]).toEqual([BOOT.host.url, 4100, 't0k', '0.1.0', 'w1', true]);
+    expect([b.hostUrl, b.hostPort, b.hostToken, b.appVersion, b.windowId, b.hostReady, b.productName]).toEqual([BOOT.host.url, 4100, 't0k', '0.1.0', 'w1', true, 'IDX Dev']);
   });
 
   it('loads while the host is still booting (IDX-30): hostReady false, endpoint arrives later via onHost', async () => {
-    m.sendSync.mockImplementation(() => ({ host: null, appVersion: '0.1.0' }));
+    m.sendSync.mockImplementation(() => ({ host: null, appVersion: '0.1.0', productName: 'IDX' }));
     const b = await load();
     expect([b.hostReady, b.hostPort, b.hostToken, b.hostUrl, b.appVersion]).toEqual([false, 0, '', '', '0.1.0']);
   });
