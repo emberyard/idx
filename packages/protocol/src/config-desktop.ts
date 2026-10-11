@@ -92,3 +92,19 @@ export const MAC_BUNDLE_INFO = {
     NSBluetoothPeripheralUsageDescription: 'A web page open in the built-in browser wants to connect to a Bluetooth device.',
   },
 } as const;
+
+/** IDX-41: how update checks answer outside Settings (`name` = the running product name, `v` = a version). */
+export const UPDATE_NOTICE = {
+  currentTitle: "You're up to date",
+  currentBody: (name: string, v: string) => `${name} ${v} is the newest version available.`,
+  downloadingTitle: (name: string, v: string) => `${name} ${v} is available`,
+  downloadingBody: "It's downloading now. You'll be asked to restart when it's ready.",
+  failedTitle: "Couldn't check for updates",
+  readyTitle: (name: string, v: string) => `${name} ${v} is ready`,
+  readyBody: (name: string) => `Restart ${name} to finish updating.`,
+  restartButton: 'Restart to Update',
+  okButton: 'OK',
+} as const;
+
+/** IDX-41: menu commands that reach a window before its renderer subscribes are held (bounded), not dropped. */
+export const MENU_COMMAND_QUEUE_MAX = 8;

@@ -77,12 +77,22 @@ describe('preload', () => {
     const b = await load();
     const cb = vi.fn();
     const off = b.onHost(cb);
-    const [channel, listener] = m.on.mock.calls[0] as [string, (e: unknown, p: unknown) => void];
+    const [channel, listener] = m.on.mock.calls.find(([c]) => c === IPC.hostChanged) as [string, (e: unknown, p: unknown) => void];
     expect(channel).toBe(IPC.hostChanged);
     listener({ sender: 'x' }, { url: 'u', port: 4200, token: 'n' });
     expect(cb).toHaveBeenCalledWith({ url: 'u', port: 4200, token: 'n' });
     off();
     expect(m.removeListener).toHaveBeenCalledWith(IPC.hostChanged, listener);
+  });
+
+  it('holds a menu command that arrives before the app subscribes (IDX-41)', async () => {
+    const b = await load();
+    const [, listener] = m.on.mock.calls.find(([c]) => c === IPC.menuCommand) as [string, (e: unknown, p: unknown) => void];
+    listener({}, 'open-settings');
+    const cb = vi.fn();
+    b.onMenuCommand(cb);
+    listener({}, 'new-chat');
+    expect(cb.mock.calls.map(([c]) => c)).toEqual(['open-settings', 'new-chat']);
   });
 
   it('refuses to load without a window id', async () => {

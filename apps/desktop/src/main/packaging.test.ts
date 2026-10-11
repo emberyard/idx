@@ -43,3 +43,10 @@ describe('packaging: Info.plist strings the user sees (IDX-41)', () => {
     expect(config.copyright).toMatch(/emberyard/);
   });
 });
+
+describe('packaging: DMG (IDX-41)', () => {
+  it('mounts as the product name and keeps the drag-to-Applications link', () => {
+    expect(config.dmg?.title).toBe('${productName}');
+    expect(config.dmg?.contents).toContainEqual(expect.objectContaining({ type: 'link', path: '/Applications' }));
+  });
+});

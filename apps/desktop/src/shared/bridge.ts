@@ -36,6 +36,8 @@ export type UpdateStatus =
   | { phase: 'idle' }
   | { phase: 'disabled'; reason: 'dev' }
   | { phase: 'checking' }
+  /** IDX-41: the last check found nothing newer (Settings ▸ About says "You're up to date."). */
+  | { phase: 'current' }
   | { phase: 'available'; version: string }
   | { phase: 'downloading'; percent: number }
   | { phase: 'ready'; version: string }

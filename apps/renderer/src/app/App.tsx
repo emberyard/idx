@@ -20,6 +20,7 @@ import { Sidebar } from '../sidebar/Sidebar';
 import { IdxProvider, useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { hydrate, loadSessions, refresh } from '../store/hydrate';
 import { activeFrom } from '../store/reduce';
+import { windowTitle } from '../store/selectors';
 import { createLazyRegistry, TerminalRegistryProvider } from '../terminal';
 import { modeForProject } from '../store/modes';
 import { createIdxStore, type IdxStore } from '../store/store';
@@ -81,6 +82,9 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
   useGlobalShortcuts();
   useDevServerWatch();
   useDesktopSignals();
+  // the native title names the chat and project, so the Window menu and ⌘` can tell windows apart.
+  const title = useIdx((s) => windowTitle(s, PRODUCT_NAME));
+  useEffect(() => { document.title = title; }, [title]);
   const boot = useIdx((s) => s.boot);
   // Replay what was pressed during "Starting…" (e.g. ⌘⇧H), in order, once the window has hydrated.
   useEffect(() => {

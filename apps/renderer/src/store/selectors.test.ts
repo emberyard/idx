@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { makeAttention, makeProject, makeSession, T0 } from '../test/fixtures';
-import { groupSessions, nextAttention, stripOrder } from './selectors';
+import { groupSessions, nextAttention, stripOrder, windowTitle } from './selectors';
 
 const DAY = 86_400_000;
 it('groups sessions into Needs you / Working / Idle / Settled', () => {
@@ -39,5 +39,25 @@ describe('stripOrder', () => {
       d: makeProject({ id: 'd', kind: 'repo' }),
     };
     expect(stripOrder({ windowProjectIds: ['a', 'b', 'c', 'x', 'd'], projects })).toEqual(['b', 'd', 'a']);
+  });
+});
+
+describe('windowTitle (IDX-41)', () => {
+  const repo = makeProject({ id: 'p1', name: 'idx', kind: 'repo' });
+  const box = makeProject({ id: 'p2', name: 'chat-ab12cd', kind: 'sandbox' });
+  const s1 = makeSession({ id: 's1', projectId: 'p1', title: 'Fix the updater' });
+  const s2 = makeSession({ id: 's2', projectId: 'p2', title: 'Explain DMG layouts' });
+  const base = { projects: { p1: repo, p2: box }, sessions: { s1, s2 }, activeSessionByProject: {} as Record<string, string | null> };
+
+  it('is the product name when no project is active', () => {
+    expect(windowTitle({ ...base, activeProjectId: null }, 'IDX')).toBe('IDX');
+  });
+  it('is "<chat> — <project>" for a repo chat, the project alone before a chat opens', () => {
+    expect(windowTitle({ ...base, activeProjectId: 'p1', activeSessionByProject: { p1: 's1' } }, 'IDX')).toBe('Fix the updater — idx');
+    expect(windowTitle({ ...base, activeProjectId: 'p1' }, 'IDX')).toBe('idx');
+  });
+  it('is the chat alone for a sandbox (its folder name means nothing), else the product name', () => {
+    expect(windowTitle({ ...base, activeProjectId: 'p2', activeSessionByProject: { p2: 's2' } }, 'IDX')).toBe('Explain DMG layouts');
+    expect(windowTitle({ ...base, activeProjectId: 'p2' }, 'IDX')).toBe('IDX');
   });
 });

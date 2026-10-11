@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { UpdateStatus } from '../../shared/bridge';
-import { UpdaterController, isNetworkError, isNoReleaseError, updaterLogLevel, type UpdaterLike } from './updater';
+import { UpdaterController, isNetworkError, isNoReleaseError, updaterLogLevel, type UpdateNotice, type UpdaterLike } from './updater';
 
 class FakeUpdater extends EventEmitter implements UpdaterLike {
   autoDownload = false;
@@ -21,6 +21,7 @@ function setup(isDev = false) {
     resetNetwork: vi.fn(async () => {}),
     prepareForQuit: vi.fn(async () => { order.push('prepare'); }),
     log: vi.fn((_level: 'info' | 'warn' | 'error', _msg: string) => {}),
+    notify: vi.fn((_n: UpdateNotice) => {}),
     checkDelayMs: 5000, periodicMs: 4 * 3600_000, installDelayMs: 3000, retryBackoffMs: [2000, 8000, 20000],
   };
   u.quitAndInstall.mockImplementation(() => { order.push('quitAndInstall'); });
@@ -119,7 +120,7 @@ describe('UpdaterController', () => {
     expect(levels).toEqual(['info']);
     expect(deps.log.mock.calls[0]?.[1]).toMatch(/no published release/i);
     expect(statuses.some((st) => st.phase === 'error')).toBe(false);
-    expect(statuses.at(-1)).toEqual({ phase: 'idle' });
+    expect(statuses.at(-1)).toEqual({ phase: 'current' });
     expect(deps.resetNetwork).not.toHaveBeenCalled();
   });
 
@@ -137,5 +138,51 @@ describe('UpdaterController', () => {
     expect(updaterLogLevel('error', 'Error: Error: No published versions on GitHub\n    at GitHubProvider.getLatestVersion')).toBeNull();
     expect(updaterLogLevel('error', 'Error: Code signature did not pass validation')).toBe('error');
     expect(updaterLogLevel('info', 'Checking for update')).toBe('info');
+  });
+});
+
+describe('UpdaterController notices (IDX-41)', () => {
+  it('a background check that finds nothing says nothing; Settings shows "current"', async () => {
+    const { c, u, statuses, deps } = setup();
+    c.start();
+    await vi.advanceTimersByTimeAsync(5000);
+    u.emit('checking-for-update');
+    u.emit('update-not-available', { version: '0.1.0' });
+    expect(statuses.at(-1)).toEqual({ phase: 'current' });
+    expect(deps.notify).not.toHaveBeenCalled();
+  });
+
+  it('Check for Updates… from the menu always answers: up to date', async () => {
+    const { c, u, deps } = setup();
+    c.check({ manual: true });
+    u.emit('update-not-available', { version: '0.1.0' });
+    expect(deps.notify).toHaveBeenCalledExactlyOnceWith({ kind: 'current' });
+    u.emit('update-not-available', { version: '0.1.0' }); // a later background check stays quiet
+    expect(deps.notify).toHaveBeenCalledOnce();
+  });
+
+  it('…or failed, after the network retries are spent', async () => {
+    const { c, u, deps } = setup();
+    c.check({ manual: true });
+    u.emit('error', new Error('net::ERR_INTERNET_DISCONNECTED'));
+    expect(deps.notify).not.toHaveBeenCalled(); // still retrying
+    await vi.advanceTimersByTimeAsync(2000);
+    u.emit('error', new Error('net::ERR_INTERNET_DISCONNECTED'));
+    await vi.advanceTimersByTimeAsync(8000);
+    u.emit('error', new Error('net::ERR_INTERNET_DISCONNECTED'));
+    await vi.advanceTimersByTimeAsync(20000);
+    u.emit('error', new Error('net::ERR_INTERNET_DISCONNECTED'));
+    expect(deps.notify).toHaveBeenCalledExactlyOnceWith({ kind: 'failed', message: 'net::ERR_INTERNET_DISCONNECTED' });
+  });
+
+  it('…or "downloading", then a downloaded update is announced once per version even from a background check', () => {
+    const { c, u, deps } = setup();
+    c.check({ manual: true });
+    u.emit('update-available', { version: '0.2.0' });
+    expect(deps.notify).toHaveBeenLastCalledWith({ kind: 'downloading', version: '0.2.0' });
+    u.emit('update-downloaded', { version: '0.2.0' });
+    expect(deps.notify).toHaveBeenLastCalledWith({ kind: 'ready', version: '0.2.0' });
+    u.emit('update-downloaded', { version: '0.2.0' });
+    expect(deps.notify).toHaveBeenCalledTimes(2);
   });
 });

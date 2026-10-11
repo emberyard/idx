@@ -26,7 +26,13 @@ export function About() {
   const actions = useActions();
   const host = useAsync(() => client.call('host.version', {}), []);
   const [status, setStatus] = useState<UpdateStatus>({ state: 'idle' });
-  useEffect(() => preload().update.onStatus(setStatus), []);
+  useEffect(() => {
+    // start from the real status (e.g. an update already downloaded), then follow live changes.
+    let live = false;
+    const off = preload().update.onStatus((s) => { live = true; setStatus(s); });
+    void preload().update.getStatus().then((s) => { if (!live) setStatus(s); }).catch(() => {});
+    return off;
+  }, []);
   const open = (url: string) => void preload().openExternal(url);
   return (
     <div className="flex flex-col gap-4">

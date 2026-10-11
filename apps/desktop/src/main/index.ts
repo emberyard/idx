@@ -21,6 +21,7 @@ import { registerIpc } from './ipc/register';
 import { isTrustedRendererUrl } from './ipc/trusted';
 import { createLogger, setLogSink } from './log';
 import { buildAppMenuTemplate } from './menu/app-menu';
+import { routeMenuCommand } from './menu/route-command';
 import { readBundleId, resolveDataDir, resolveHostCommand, resolveRendererEntry } from './paths';
 import { installFileProtocol, realRoots, registerFileSchemePrivileged } from './files/electron';
 import { lastScreenshotPath, listInstalledEditors, openPathInEditor, openRuntimeLicences, pickFolder, revealInFinder, saveClipboardImageTo, screenshotFolder } from './shell/electron';
@@ -29,7 +30,7 @@ import { issueProviderToken, readProviderToken } from './secrets/provider-token'
 import { SecretsProvider, auditedSafeStorage } from './secrets/secret-key';
 import { createShutdown, startApp } from './startup';
 import { electronUpdaterLike, resetNetwork } from './updater/electron';
-import { UpdaterController } from './updater/updater';
+import { UpdaterController, type UpdateNotice } from './updater/updater';
 import { DragCoordinator } from './windows/drag';
 import { createElectronWindowFactory } from './windows/electron-window';
 import { WindowPersister } from './windows/persister';
@@ -193,7 +194,28 @@ async function main(): Promise<void> {
   const saveHint = (): void => { const h = windows.hint(); if (h) writeWindowHint(hintFile, h); };
   let windowsReady = false;
   const shutdown = createShutdown({ windows, persister, supervisor, host, saveHint });
+  // IDX-41: "Check for Updates…" answers like a Mac app; a downloaded update asks for a restart (it used to show
+  // only inside Settings ▸ About, so a ready update went unnoticed).
+  const N = C.UPDATE_NOTICE;
+  const notifyUpdate = (n: UpdateNotice): void => {
+    if (n.kind === 'ready') {
+      const restart = { label: N.restartButton, run: () => updater.install() };
+      showNotification({ title: N.readyTitle(PRODUCT_NAME, n.version), body: N.readyBody(PRODUCT_NAME) }, () => { void restart.run(); }, [restart]);
+      return;
+    }
+    if (n.kind === 'downloading') {
+      showNotification({ title: N.downloadingTitle(PRODUCT_NAME, n.version), body: N.downloadingBody }, () => {});
+      return;
+    }
+    void dialog.showMessageBox({
+      type: n.kind === 'failed' ? 'warning' : 'info',
+      message: n.kind === 'failed' ? N.failedTitle : N.currentTitle,
+      detail: n.kind === 'failed' ? n.message : N.currentBody(PRODUCT_NAME, app.getVersion()),
+      buttons: [N.okButton],
+    });
+  };
   const updater = new UpdaterController({
+    notify: notifyUpdate,
     updater: electronUpdaterLike(createLogger('updater')),
     // A dev build must never auto-update: the feed is prod's, and installing it would swap IDX Dev for IDX.
     isDev: FLAVOR === 'dev',
@@ -227,7 +249,8 @@ async function main(): Promise<void> {
   });
   app.on('window-all-closed', () => { /* macOS: stay alive; the host keeps sessions running */ });
   app.on('activate', () => { if (windows.count() === 0) windows.openNew([]); });
-  app.on('second-instance', () => { const id = windows.focused() ?? windows.first(); if (id) windows.focus(id); });
+  // IDX-41: relaunching from Finder/Spotlight/Dock with every window closed opens one (it used to do nothing).
+  app.on('second-instance', () => { const id = windows.focused() ?? windows.first(); if (id) windows.focus(id); else windows.openNew([]); });
 
   const hostStartFailed = async (): Promise<'retry' | 'quit'> => {
     const output = hostSpawner.tail();
@@ -278,9 +301,16 @@ async function main(): Promise<void> {
     installMenu: () => Menu.setApplicationMenu(Menu.buildFromTemplate(buildAppMenuTemplate({
       appName: PRODUCT_NAME,
       isDev: !app.isPackaged,
-      send: (cmd) => { const id = windows.focused(); if (id) windows.send(id, IPC.menuCommand, cmd); },
+      send: (cmd) => routeMenuCommand(cmd, {
+        focused: () => windows.focused(),
+        first: () => windows.first(),
+        focus: (id) => windows.focus(id),
+        openNew: () => windows.openNew([]),
+        whenLoaded: (id, run) => { factory.browserWindow(id)?.webContents.once('did-finish-load', run); },
+        send: (id, c) => windows.send(id, IPC.menuCommand, c),
+      }),
       newWindow: () => { windows.openNew([]); },
-      checkForUpdates: () => updater.check(),
+      checkForUpdates: () => updater.check({ manual: true }),
     }))),
   });
   if (!started) { app.quit(); return; }

@@ -52,6 +52,8 @@ export function builderConfig(flavor: BuildFlavor): Configuration {
       ],
     },
     dmg: {
+      // IDX-41: the mounted volume reads "IDX", not "IDX 0.1.0-arm64".
+      title: '${productName}',
       artifactName: '${productName}-${version}-${arch}.${ext}',
       contents: [
         { x: 130, y: 220 },
