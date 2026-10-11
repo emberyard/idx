@@ -21,6 +21,8 @@ export interface NoticeEntry {
   repository: string;
   /** The package's own LICENSE / COPYING / NOTICE text, verbatim; '' when it ships none. */
   licenseText: string;
+  /** `os-cpu` for a native per-platform package (e.g. `darwin-arm64`); only the build machine's variant is installed. */
+  platform?: string;
 }
 
 export interface NoticesFile {
@@ -38,6 +40,8 @@ interface PackageJson {
   homepage?: string;
   dependencies?: Record<string, string>;
   optionalDependencies?: Record<string, string>;
+  os?: string[];
+  cpu?: string[];
 }
 
 const WORKSPACE_SCOPE = '@idx/';
@@ -91,7 +95,9 @@ export function collectNotices({ roots, extra }: CollectOptions): NoticesFile {
     const name = pkg.name ?? '';
     if (!name.startsWith(WORKSPACE_SCOPE) && !rootDirs.has(dir)) {
       const text = licenseText(dir);
-      listed.set(`${name}@${pkg.version ?? ''}`, { name, version: pkg.version ?? '', license: licenseOf(pkg, text), repository: normaliseRepository(pkg), licenseText: text });
+      const entry: NoticeEntry = { name, version: pkg.version ?? '', license: licenseOf(pkg, text), repository: normaliseRepository(pkg), licenseText: text };
+      if (pkg.os?.length || pkg.cpu?.length) entry.platform = `${pkg.os?.join('+') ?? 'any'}-${pkg.cpu?.join('+') ?? 'any'}`;
+      listed.set(`${name}@${pkg.version ?? ''}`, entry);
     }
     const deps = { ...pkg.optionalDependencies, ...pkg.dependencies };
     const opt = new Set(Object.keys(pkg.optionalDependencies ?? {}));
@@ -112,4 +118,7 @@ export function collectNotices({ roots, extra }: CollectOptions): NoticesFile {
 }
 
 /** Stable serialisation: identical trees produce identical bytes. */
+/** The tree minus per-platform native packages, which differ between the Mac build and Linux CI by design. */
+export const portableNotices = (file: NoticesFile): NoticesFile => ({ ...file, packages: file.packages.filter((p) => !p.platform) });
+
 export const serialiseNotices = (file: NoticesFile): string => `${JSON.stringify(file, null, 1)}\n`;
