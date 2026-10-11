@@ -21,6 +21,8 @@ export interface NotifierDeps {
   /** Answers exactly that permission with "allow"; false when the host refused (already answered, gone). */
   allowOnce(sessionId: string, permissionId: string): Promise<boolean>;
   log: Log;
+  /** IDX-52: fallback title (no project name): the running identity's name. Defaults to PRODUCT_NAME. */
+  appName?: string;
 }
 
 export class AttentionNotifier {
@@ -49,7 +51,7 @@ export class AttentionNotifier {
     this.d.setBadge(badgeText(badgeCount(items)));
     const waiting = dockEntries(items, (id) => this.d.projectName(id));
     const titles = waiting.length > 0 ? await this.d.sessionTitles().catch(() => ({} as Record<string, string>)) : {};
-    this.d.setDock(dockEntries(items, (id) => this.d.projectName(id), (id) => titles[id]));
+    this.d.setDock(dockEntries(items, (id) => this.d.projectName(id), (id) => titles[id], this.d.appName));
     const fresh = this.last === null ? [] : newAttention(this.last, items); // never spam pre-existing items at launch
     this.last = items;
     if (this.d.appFocused()) return;
@@ -65,6 +67,6 @@ export class AttentionNotifier {
       ? [{ label: NOTIFY_ACTION.allowOnce, run: async () => { if (!(await this.d.allowOnce(item.sessionId, pending.id).catch(() => false))) open(); } }]
       : [];
     actions.push({ label: NOTIFY_ACTION.open, run: open });
-    this.d.notify(notificationCopy(item, this.d.projectName(item.projectId), pending ? permissionLine(pending) : undefined), open, actions);
+    this.d.notify(notificationCopy(item, this.d.projectName(item.projectId), pending ? permissionLine(pending) : undefined, this.d.appName), open, actions);
   }
 }

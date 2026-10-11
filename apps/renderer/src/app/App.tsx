@@ -1,4 +1,3 @@
-import { PRODUCT_NAME } from '#config';
 import { PlugZap } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { createHostClient, type ReconnectingHostClient, untypedClient } from '../host/client';
@@ -30,6 +29,8 @@ import { ChatView } from './ChatView';
 import { ErrorBoundary } from './ErrorBoundary';
 import { useDevServerWatch } from '../panel/devServer';
 import { useGlobalShortcuts } from './useGlobalShortcuts';
+import { useReconnectNotice } from './useReconnectNotice';
+import { productName } from '../lib/productName';
 import { runShortcut, shortcutForKey, shortcutForMenuCommand, type ShortcutId } from '../keys/shortcuts';
 
 function useHydration() {
@@ -83,7 +84,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
   useDevServerWatch();
   useDesktopSignals();
   // the native title names the chat and project, so the Window menu and ⌘` can tell windows apart.
-  const title = useIdx((s) => windowTitle(s, PRODUCT_NAME));
+  const title = useIdx((s) => windowTitle(s, productName()));
   useEffect(() => { document.title = title; }, [title]);
   const boot = useIdx((s) => s.boot);
   // Replay what was pressed during "Starting…" (e.g. ⌘⇧H), in order, once the window has hydrated.
@@ -92,12 +93,13 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
     for (const q of queued.splice(0)) runShortcut(q.id, q.index);
   }, [boot.status, queued]);
   const connection = useIdx((s) => s.connection);
+  const reconnecting = useReconnectNotice(connection);
   const view = useIdx((s) => s.view);
   const projectId = useIdx((s) => s.activeProjectId);
 
   if (boot.status === 'idle' || boot.status === 'loading') {
     return (
-      <div role="status" aria-label={`Starting ${PRODUCT_NAME}`} className="flex h-full flex-col">
+      <div role="status" aria-label={`Starting ${productName()}`} className="flex h-full flex-col">
         <div className="h-topbar border-b border-border" />
         <div className="flex flex-1">
           <div className="w-sidebar bg-sidebar p-2"><Skeleton className="h-session-card w-full rounded-md" /></div>
@@ -109,7 +111,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
   if (boot.status === 'error') {
     return (
       <div className="flex h-full items-center justify-center">
-        <EmptyState tone="error" icon={PlugZap} title={`Can't reach the ${PRODUCT_NAME} host`} description={boot.error}
+        <EmptyState tone="error" icon={PlugZap} title={`Can't reach the ${productName()} host`} description={boot.error}
           action={<Button onClick={retry}>Try again</Button>} />
       </div>
     );
@@ -131,7 +133,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
           </ErrorBoundary>
         ) : null}
       />
-      {connection === 'closed' ? (
+      {reconnecting ? (
         <div role="status" className="fixed bottom-3 left-1/2 z-50 -translate-x-1/2 rounded-full border border-border bg-warning-surface px-3 py-1 text-xs text-warning-foreground">
           Reconnecting to the host…
         </div>
@@ -165,12 +167,12 @@ function Starting({ queue }: { queue: Queued[] }) {
     return () => { window.removeEventListener('keydown', onKey, true); offMenu(); };
   }, [queue]);
   return (
-    <div role="status" aria-label={`Starting ${PRODUCT_NAME}`} className="flex h-full flex-col bg-background">
+    <div role="status" aria-label={`Starting ${productName()}`} className="flex h-full flex-col bg-background">
       <div className="app-drag h-topbar border-b border-border" />
       <div className="flex flex-1">
         <div className="w-sidebar bg-sidebar p-2"><Skeleton className="h-session-card w-full rounded-md" /></div>
         <div className="flex flex-1 items-center justify-center">
-          <p className="animate-pulse-status text-sm text-muted-foreground">Starting {PRODUCT_NAME}…</p>
+          <p className="animate-pulse-status text-sm text-muted-foreground">Starting {productName()}…</p>
         </div>
       </div>
     </div>

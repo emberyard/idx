@@ -10,7 +10,8 @@
     "./notices": "./src/notices/third-party-notices.json"
   },
   "scripts": {
-    "dev": "electron-vite dev",
+    "dev": "node scripts/dev-app.ts --run electron-vite dev",
+    "dev:app": "node scripts/dev-app.ts",
     "build": "node scripts/third-party-notices.ts && electron-vite build",
     "notices": "node scripts/third-party-notices.ts",
     "dmg:background": "node scripts/dmg-background.ts",

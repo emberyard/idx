@@ -6,6 +6,7 @@ import { type ReactNode, useRef } from 'react';
 import { useActions, useIdx } from '../store/context';
 import { Button, IconButton, Kbd, Tooltip } from '../ui';
 import { useShell } from './AppShell';
+import { UpdatePill } from './UpdatePill';
 
 export function TopBar({ strip }: { strip: ReactNode }) {
   const actions = useActions();
@@ -31,6 +32,8 @@ export function TopBar({ strip }: { strip: ReactNode }) {
         </Button>
       </Tooltip>
       <div className="min-w-0 flex-1">{strip}</div>
+      {/* Update pill: in a very narrow bar only its buttons show (the label stays as its accessible name). */}
+      <UpdatePill compact={compact} />
       <button type="button" aria-label="Search projects, sessions and commands" onClick={() => actions.setPaletteOpen(true)}
         title={compact ? 'Search (⌘K)' : undefined}
         className="app-no-drag inline-flex h-control-sm shrink-0 items-center gap-2 rounded-control border border-border px-2.5 text-sm text-muted-foreground transition-quick hover:bg-hover">

@@ -1,11 +1,11 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './app/App';
-import { PRODUCT_NAME } from '#config';
+import { productName } from './lib/productName';
 import { initTheme } from './theme/theme';
 import './styles.css';
 
-document.title = PRODUCT_NAME;
+document.title = productName();
 initTheme();
 
 const root = document.getElementById('root');

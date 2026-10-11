@@ -1,0 +1,63 @@
+import { RENDERER, UPDATE_PILL } from '#config';
+import { RotateCw, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { preload, type UpdateStatus } from '../host/preload';
+import { cn } from '../lib/cn';
+import { Button, IconButton } from '../ui';
+
+const KEY = RENDERER.storage.updateDismissed;
+const readDismissed = (): string | null => {
+  try { return localStorage.getItem(KEY); } catch { return null; }
+};
+
+/** The live update status: the real one first (an update may already be downloaded), then every change. */
+export function useUpdateStatus(): UpdateStatus {
+  const [status, setStatus] = useState<UpdateStatus>({ state: 'idle' });
+  useEffect(() => {
+    let live = false;
+    const off = preload().update.onStatus((s) => { live = true; setStatus(s); });
+    void preload().update.getStatus().then((s) => { if (!live) setStatus(s); }).catch(() => {});
+    return off;
+  }, []);
+  return status;
+}
+
+/**
+ * A downloaded update shows here, in the top bar of every window, not only in Settings ▸ About. Calm: no
+ * colour alarm, no motion. "Not now" hides it for that version (in every window); a newer download shows it again.
+ * Restart goes through main, which asks first when chats are running (the ⌘Q guard).
+ */
+export function UpdatePill({ compact = false }: { compact?: boolean }) {
+  const status = useUpdateStatus();
+  const [dismissed, setDismissed] = useState<string | null>(readDismissed);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    // another window dismissed it
+    const on = (e: StorageEvent) => { if (e.key === KEY) setDismissed(e.newValue); };
+    window.addEventListener('storage', on);
+    return () => window.removeEventListener('storage', on);
+  }, []);
+  if (status.state !== 'ready' || dismissed === status.version) return null;
+  const { version } = status;
+  const restart = async () => {
+    setBusy(true);
+    try { await preload().update.install(); } finally { setBusy(false); } // resolves when declined: offer it again
+  };
+  const dismiss = () => {
+    try { localStorage.setItem(KEY, version); } catch { /* still hidden in this window */ }
+    setDismissed(version);
+  };
+  return (
+    <div role="status" aria-label={UPDATE_PILL.label(version)}
+      title={compact ? UPDATE_PILL.label(version) : undefined}
+      className={cn('app-no-drag inline-flex h-control-sm shrink-0 items-center gap-1 rounded-full border border-border bg-popover pr-1 text-sm text-muted-foreground', compact ? 'pl-1' : 'pl-3')}>
+      {compact ? null : <span className="truncate">{UPDATE_PILL.label(version)}</span>}
+      <Button size="xs" variant="secondary" className="rounded-full" disabled={busy} onClick={() => void restart()}>
+        <RotateCw aria-hidden />{busy ? UPDATE_PILL.restarting : UPDATE_PILL.restart}
+      </Button>
+      <IconButton label={UPDATE_PILL.dismiss} size="xs" shape="round" variant="ghost-muted" onClick={dismiss}>
+        <X />
+      </IconButton>
+    </div>
+  );
+}

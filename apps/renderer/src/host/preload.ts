@@ -7,7 +7,7 @@
 import type {
   BrowserTab as BridgeTab, DataPlan, IdxBridge, MenuCommand, PreparedAttachment, UpdateStatus as BridgeUpdate, WindowState,
 } from '@idx/desktop/bridge';
-import type { EditorChoice, EditorId } from '#config';
+import { PRODUCT_NAME, type EditorChoice, type EditorId } from '#config';
 import { layoutFromWire, layoutToWire } from './client';
 import type { PanelLayout, RendererLayout } from './rpc';
 
@@ -41,6 +41,8 @@ export interface IdxPreload {
   hostPort: number;
   hostToken: string | null;
   appVersion: string;
+  /** The running app's name: PRODUCT_NAME, or PRODUCT_NAME + " Dev" for dev builds. */
+  productName: string;
   moveProject(projectId: string, target: MoveTarget): Promise<void>;
   /** Opens an empty new window (File › New Window ⌘⇧N). */
   newWindow(): Promise<void>;
@@ -95,7 +97,8 @@ export interface IdxPreload {
   };
   update: {
     check(): Promise<void>;
-    install(): void;
+    /** Resolves when the restart was declined (chats running) or failed; on success the app quits first. */
+    install(): Promise<void>;
     /** the status right now (a window opened after the download must still offer "Restart to update"). */
     getStatus(): Promise<UpdateStatus>;
     onStatus(cb: (s: UpdateStatus) => void): () => void;
@@ -142,6 +145,7 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
     hostPort: b.hostPort,
     hostToken: b.hostToken,
     appVersion: b.appVersion,
+    productName: b.productName || PRODUCT_NAME,
     async moveProject(projectId, target) {
       await b.window.moveProject(projectId, target.kind === 'new-window' ? 'new' : target.windowId);
     },
@@ -187,7 +191,7 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
     },
     update: {
       check: () => b.update.check(),
-      install: () => void b.update.install(),
+      install: () => b.update.install(),
       getStatus: async () => updateFromBridge(await b.update.getStatus()),
       onStatus: (cb) => b.update.onStatus((s) => cb(updateFromBridge(s))),
     },

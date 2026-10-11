@@ -19,7 +19,7 @@ export interface HostInfo { url: string; port: number; token: string }
  * What the preload fetches synchronously from main once, before exposing the bridge. `host` is null while the
  * host is still booting (IDX-30: the first window opens early); the endpoint then arrives via `onHost`.
  */
-export interface BridgeBootstrap { host: HostInfo | null; appVersion: string }
+export interface BridgeBootstrap { host: HostInfo | null; appVersion: string; productName: string }
 
 export interface BrowserTab {
   id: string;
@@ -67,6 +67,8 @@ export interface IdxBridge {
   readonly hostToken: string;
   /** app.getVersion() */
   readonly appVersion: string;
+  /** IDX-52: the running identity's name ("IDX", or "IDX Dev" for dev builds); window titles and copy use it. */
+  readonly productName: string;
   /** Stable id of this window (matches protocol Window.id). */
   readonly windowId: string;
   readonly platform: string;
