@@ -345,6 +345,7 @@ export const COMPOSER = {
   maxAttachments: 20,
   /** Any attached file larger than this is refused (the CLI reads non-image files itself; this guards mistakes). */
   maxFileBytes: 50 * 1024 * 1024,
+  maxFileLabel: '50 MB',
   /** Images Claude accepts as they are; anything else (HEIC, TIFF, BMP…) is converted to PNG by the desktop first. */
   imageExtensions: ['png', 'jpg', 'jpeg', 'gif', 'webp'],
   /** Images the desktop can convert (macOS decoders) before sending. */

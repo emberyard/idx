@@ -1,36 +1,43 @@
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { COMPOSER } from '#config';
 import { makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { ToastViewport } from '../ui';
-import { attachmentsFromFiles, kindFor } from './attachments';
+import { fromPrepared, kindFor, pathsFromFiles } from './attachments';
 import { Composer } from './Composer';
 
 const state = { activeProjectId: 'p1', activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1' }) } };
 const png = () => Object.assign(new File(['x'], 'image.png', { type: 'image/png' }), { arrayBuffer: async () => new ArrayBuffer(1) });
+const textPaste = (text: string) => ({ clipboardData: { files: [], types: ['text/plain'], getData: (t: string) => (t === 'text/plain' ? text : '') } });
+const longCode = Array.from({ length: COMPOSER.pasteInlineMaxLines + 5 }, (_, i) => `    line ${i}  // keep   spacing`).join('\n');
 
 describe('attachments', () => {
-  it('classifies kinds', () => {
+  it('classifies kinds (HEIC counts as an image; main converts it)', () => {
     expect(kindFor('a.PNG', '')).toBe('image');
+    expect(kindFor('b.heic', '')).toBe('image');
     expect(kindFor('notes.md', 'text/markdown')).toBe('file');
   });
   it('paste: a clipboard image without a path is saved by main; on-disk paths are kept', async () => {
     const api = { pathForFile: vi.fn((f: File) => (f.name === 'spec.pdf' ? '/Users/r/spec.pdf' : '')), saveClipboardImage: vi.fn(async () => '/tmp/p.png') };
-    const out = await attachmentsFromFiles([png(), new File(['x'], 'spec.pdf', { type: 'application/pdf' })], api, 'paste');
-    expect(out.map((a) => [a.path, a.kind])).toEqual([['/tmp/p.png', 'image'], ['/Users/r/spec.pdf', 'file']]);
-    expect(out[0]!.previewUrl).toBe('idx-file://local/tmp/p.png');
+    expect(await pathsFromFiles([png(), new File(['x'], 'spec.pdf', { type: 'application/pdf' })], api, 'paste')).toEqual({ paths: ['/tmp/p.png', '/Users/r/spec.pdf'], skipped: 0 });
   });
-  it('paste: an empty clipboard (null) attaches nothing; drop never reads the clipboard', async () => {
+  it('paste: an empty clipboard attaches nothing and is not an error; drop never reads the clipboard and counts pathless items', async () => {
     const api = { pathForFile: vi.fn(() => ''), saveClipboardImage: vi.fn(async () => null) };
-    expect(await attachmentsFromFiles([png()], api, 'paste')).toEqual([]);
+    expect(await pathsFromFiles([png()], api, 'paste')).toEqual({ paths: [], skipped: 0 });
     api.saveClipboardImage.mockClear();
-    expect(await attachmentsFromFiles([png()], api, 'drop')).toEqual([]);
+    expect(await pathsFromFiles([png()], api, 'drop')).toEqual({ paths: [], skipped: 1 });
     expect(api.saveClipboardImage).not.toHaveBeenCalled();
   });
-  it('drop: files resolve to their on-disk paths', async () => {
-    const api = { pathForFile: vi.fn(() => '/Users/r/Desktop/shot.png'), saveClipboardImage: vi.fn(async () => null) };
-    expect((await attachmentsFromFiles([png()], api, 'drop')).map((a) => [a.path, a.kind])).toEqual([['/Users/r/Desktop/shot.png', 'image']]);
+  it('prepared results: re-encoded images keep their original name; refusals carry a reason', () => {
+    const r = fromPrepared([
+      { path: '/s/Shot.heic', ok: true, kind: 'image', sendPath: '/data/screenshots/u.png', size: 9 },
+      { path: '/x/gone.txt', ok: false, reason: 'missing' },
+      { path: '/x/huge.zip', ok: false, reason: 'too-large' },
+    ]);
+    expect(r.ok.map((a) => [a.name, a.path, a.kind])).toEqual([['Shot.heic', '/data/screenshots/u.png', 'image']]);
+    expect(r.refused).toEqual(['gone.txt: not found', `huge.zip: over ${COMPOSER.maxFileLabel}`]);
   });
   it('paste adds a thumbnail (no toast); remove deletes it; send includes refs', async () => {
     const { user, client } = renderWithIdx(<><Composer /><ToastViewport /></>, { state });
@@ -38,23 +45,96 @@ describe('attachments', () => {
     fireEvent.paste(box, { clipboardData: { files: [png()], types: ['Files'] } });
     await waitFor(() => expect(screen.getByRole('img', { name: 'paste-1.png' })).toBeInTheDocument());
     expect(screen.queryByRole('status')).toBeNull();
+    expect(pm().prepareAttachments).toHaveBeenCalledWith(['/tmp/idx/paste-1.png']);
     await user.type(box, 'look{Enter}');
     expect(client.calls.at(-1)?.params).toEqual({ sessionId: 's1', text: 'look', attachments: [{ path: '/tmp/idx/paste-1.png', kind: 'image' }] });
   });
-  it('drop adds a file chip that can be removed', async () => {
-    vi.mocked(pm().pathForFile).mockReturnValue('/Users/r/notes.md');
+  it('drop adds a file chip that can be removed; several files at once', async () => {
+    vi.mocked(pm().pathForFile).mockImplementation((f: File) => `/Users/r/${f.name}`);
     const { user } = renderWithIdx(<Composer />, { state });
-    fireEvent.drop(screen.getByRole('form', { name: 'Composer' }), { dataTransfer: { files: [new File(['x'], 'notes.md')], types: ['Files'] } });
+    fireEvent.drop(screen.getByRole('form', { name: 'Composer' }), { dataTransfer: { files: [new File(['x'], 'notes.md'), new File(['x'], 'shot.png', { type: 'image/png' })], types: ['Files'] } });
     await waitFor(() => expect(screen.getByText('notes.md')).toBeInTheDocument());
+    expect(screen.getByRole('img', { name: 'shot.png' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Remove notes.md' }));
     expect(screen.queryByText('notes.md')).toBeNull();
   });
-  it('⌘⇧V attaches the latest screenshot or explains why not', async () => {
+  it('drag over the slab shows the drop zone', () => {
+    renderWithIdx(<Composer />, { state });
+    const form = screen.getByRole('form', { name: 'Composer' });
+    fireEvent.dragOver(form, { dataTransfer: { types: ['Files'], dropEffect: 'none' } });
+    expect(screen.getByText('Drop to attach')).toBeInTheDocument();
+  });
+  it('refused drops are labelled in one toast (missing, too large, not on disk)', async () => {
+    vi.mocked(pm().pathForFile).mockImplementation((f: File) => (f.name === 'web.png' ? '' : `/Users/r/${f.name}`));
+    vi.mocked(pm().prepareAttachments).mockResolvedValueOnce([{ path: '/Users/r/huge.mov', ok: false, reason: 'too-large' }]);
+    renderWithIdx(<><Composer /><ToastViewport /></>, { state });
+    fireEvent.drop(screen.getByRole('form', { name: 'Composer' }), { dataTransfer: { files: [new File(['x'], 'huge.mov'), new File(['x'], 'web.png', { type: 'image/png' })], types: ['Files'] } });
+    expect(await screen.findByText("Couldn't attach 2 items")).toBeInTheDocument();
+    expect(screen.getByText(new RegExp(`huge.mov: over ${COMPOSER.maxFileLabel}.*1 item without a file on disk`))).toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Attachments' })).toBeNull();
+  });
+  it('⌘⇧V attaches the latest screenshot (through prepare) or explains why not', async () => {
     vi.mocked(pm().pasteLastScreenshot).mockResolvedValueOnce('/Users/r/Desktop/Shot.png').mockResolvedValueOnce(null);
     renderWithIdx(<><Composer /><ToastViewport /></>, { state });
     await act(async () => { fireEvent.keyDown(window, { key: 'v', metaKey: true, shiftKey: true }); });
     expect(await screen.findByRole('img', { name: 'Shot.png' })).toBeInTheDocument();
     await act(async () => { fireEvent.keyDown(window, { key: 'v', metaKey: true, shiftKey: true }); });
     expect(await screen.findByText('No recent screenshot found')).toBeInTheDocument();
+  });
+});
+
+describe('smart paste', () => {
+  it('short text stays inline (default paste, no chip)', () => {
+    renderWithIdx(<Composer />, { state });
+    const box = screen.getByRole('textbox', { name: 'Message' });
+    const notPrevented = fireEvent.paste(box, textPaste('a short note'));
+    expect(notPrevented).toBe(true);
+    expect(screen.queryByRole('list', { name: 'Attachments' })).toBeNull();
+  });
+  it('long code becomes a removable chip with an expandable preview, sent verbatim in a fence', async () => {
+    const { user, client } = renderWithIdx(<Composer />, { state });
+    const box = screen.getByRole('textbox', { name: 'Message' });
+    expect(fireEvent.paste(box, textPaste(longCode))).toBe(false);
+    const chip = await screen.findByRole('button', { name: /Pasted text, \d+ lines: show preview/ });
+    expect(box).toHaveValue('');
+    await user.click(chip);
+    expect(chip).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('region', { name: 'Pasted text preview' }).textContent).toContain('    line 0  // keep   spacing');
+    await user.type(box, 'why does this fail?{Enter}');
+    const sent = client.calls.at(-1)?.params as { text: string; attachments: unknown[] };
+    expect(sent.attachments).toEqual([]);
+    expect(sent.text).toBe(`why does this fail?\n\nPasted text:\n\`\`\`\n${longCode}\n\`\`\``);
+  });
+  it('a paste-only message (no typed text) can be sent', async () => {
+    const { user, client } = renderWithIdx(<Composer />, { state });
+    fireEvent.paste(screen.getByRole('textbox', { name: 'Message' }), textPaste(longCode));
+    await screen.findByRole('button', { name: /Pasted text, \d+ lines/ });
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+    expect((client.calls.at(-1)?.params as { text: string }).text.startsWith('Pasted text:\n```')).toBe(true);
+  });
+  it('"Paste as text instead" puts it back in the box and drops the chip', async () => {
+    const { user } = renderWithIdx(<Composer />, { state });
+    const box = screen.getByRole('textbox', { name: 'Message' });
+    fireEvent.paste(box, textPaste(longCode));
+    await user.click(await screen.findByRole('button', { name: /Pasted text, \d+ lines/ }));
+    await user.click(screen.getByRole('button', { name: 'Paste as text instead' }));
+    expect(box).toHaveValue(longCode);
+    expect(screen.queryByRole('list', { name: 'Attachments' })).toBeNull();
+  });
+  it('pasted absolute paths / file URLs that exist become file attachments', async () => {
+    renderWithIdx(<Composer />, { state });
+    const box = screen.getByRole('textbox', { name: 'Message' });
+    fireEvent.paste(box, textPaste('/Users/r/spec.pdf\nfile:///Users/r/My%20Shot.png'));
+    expect(await screen.findByText('spec.pdf')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'My Shot.png' })).toBeInTheDocument();
+    expect(box).toHaveValue('');
+  });
+  it('a pasted path that does not exist is just text', async () => {
+    vi.mocked(pm().prepareAttachments).mockResolvedValueOnce([{ path: '/usr/bin/nothing-here', ok: false, reason: 'missing' }]);
+    renderWithIdx(<Composer />, { state });
+    const box = screen.getByRole('textbox', { name: 'Message' });
+    fireEvent.paste(box, textPaste('/usr/bin/nothing-here'));
+    await waitFor(() => expect(box).toHaveValue('/usr/bin/nothing-here'));
+    expect(screen.queryByRole('list', { name: 'Attachments' })).toBeNull();
   });
 });

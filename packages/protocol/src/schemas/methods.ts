@@ -147,7 +147,8 @@ export const methods = {
 
   /** IDX additions (subsystem D): `/` menu, model picker, per-turn diff. */
   'session.commands': {
-    params: z.object({ projectId: Id, sessionId: Id.optional() }),
+    /** IDX-45: no project (Home) → the last list seen anywhere. */
+    params: z.object({ projectId: Id.optional(), sessionId: Id.optional() }),
     result: z.array(SlashCommand),
   },
   'session.models': {

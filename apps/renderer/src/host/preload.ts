@@ -5,7 +5,7 @@
 
 // ---------- Bridge (subsystem C) ----------
 import type {
-  BrowserTab as BridgeTab, IdxBridge, MenuCommand, UpdateStatus as BridgeUpdate, WindowState,
+  BrowserTab as BridgeTab, IdxBridge, MenuCommand, PreparedAttachment, UpdateStatus as BridgeUpdate, WindowState,
 } from '@idx/desktop/bridge';
 import type { EditorChoice, EditorId } from '#config';
 import { layoutFromWire, layoutToWire } from './client';
@@ -57,6 +57,8 @@ export interface IdxPreload {
   pasteLastScreenshot(): Promise<string | null>;
   /** Main writes the system clipboard image to `<data>/screenshots/<uuid>.png`; null when there is none. */
   saveClipboardImage(): Promise<string | null>;
+  /** checks paths before attaching; images Claude would refuse come back re-encoded (`sendPath`). */
+  prepareAttachments(paths: readonly string[]): Promise<PreparedAttachment[]>;
   /** On-disk path of a dropped/picked file; '' when it has none (e.g. dragged out of a web page). */
   pathForFile(file: File): string;
   /** Cross-window project drag (main tracks the OS cursor). */
@@ -146,6 +148,7 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
     pickFolder: () => b.shell.pickFolder(),
     pasteLastScreenshot: () => b.shell.pasteLastScreenshot(),
     saveClipboardImage: () => b.shell.saveClipboardImage(),
+    prepareAttachments: (paths) => b.shell.prepareAttachments([...paths]),
     pathForFile: (file) => b.shell.pathForFile(file),
     drag: { start: (id) => b.drag.start(id), drop: (i) => b.drag.drop(i), end: () => b.drag.end() },
     persistWindow: (w) => b.window.update({ projectIds: w.projectIds, activeProjectId: w.activeProjectId, layout: layoutToWire(w.layout) }),

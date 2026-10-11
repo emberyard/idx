@@ -15,8 +15,15 @@ const state = (withSession = true) => ({
   draft: { model: null, mode: 'ask' as const, profileId: 'personal' },
 });
 const host = () => createFakeHost({
-  'files.tree': () => [{ name: 'greet.js', path: 'greet.js', kind: 'file' }, { name: 'README.md', path: 'README.md', kind: 'file' }],
-  'session.commands': () => [{ name: 'review', description: 'Review changes' }, { name: 'login', description: 'Sign in' }],
+  'files.scan': () => ({ entries: [
+    { name: 'greet.js', path: 'greet.js', kind: 'file' }, { name: 'README.md', path: 'README.md', kind: 'file' },
+    { name: 'src', path: 'src', kind: 'dir', children: [{ name: 'components', path: 'src/components', kind: 'dir', children: [
+      { name: 'Button.tsx', path: 'src/components/Button.tsx', kind: 'file' }] }] },
+  ], truncated: false }),
+  'session.commands': () => [
+    { name: 'review', description: 'Review changes', argumentHint: '[pr]' }, { name: 'login', description: 'Sign in' },
+    { name: 'statusline', description: 'Set up the status line', terminalOnly: true }, { name: 'frontend:design', description: 'A plugin skill' },
+  ],
   // Synthetic ids: real model names never appear in tests.
   'session.models': () => [
     { value: 'default', displayName: 'Default (recommended)', resolvedModel: 'fam-a-5-5', isDefault: true },
@@ -97,6 +104,63 @@ describe('composer menus', () => {
     expect(profile).toBeEnabled();
     expect(profile).toHaveTextContent('Personal');
     expect(profile).not.toHaveAttribute('data-collapsed');
+  });
+});
+
+describe('slash and @ menus (composer input)', () => {
+  it('@ fuzzy-matches nested paths from one project listing and inserts @path', async () => {
+    const client = host();
+    const { user } = renderWithIdx(<Composer />, { client, state: state() });
+    const box = screen.getByRole('textbox', { name: 'Message' });
+    await user.type(box, 'fix @butn');
+    expect(await screen.findByRole('option', { name: 'src/components/Button.tsx' })).toHaveAttribute('aria-selected', 'true');
+    expect(client.calls.find((c) => c.method === 'files.scan')?.params).toEqual({ root: '/work/idx', depth: 8 });
+    await user.keyboard('{Tab}');
+    expect(box).toHaveValue('fix @src/components/Button.tsx ');
+  });
+  it('/ shows descriptions and argument hints, marks terminal-only commands, matches plugin skills, Tab picks', async () => {
+    const { user } = renderWithIdx(<Composer />, { client: host(), state: state() });
+    const box = screen.getByRole('textbox', { name: 'Message' });
+    await user.type(box, '/');
+    expect(await screen.findByRole('option', { name: /\/review \[pr\].*Review changes/ })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: /statusline.*opens a terminal/ })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: /login.*opens a terminal/ })).toBeInTheDocument();
+    await user.type(box, 'front');
+    expect(await screen.findByRole('option', { name: /frontend:design/ })).toHaveAttribute('aria-selected', 'true');
+    await user.keyboard('{Tab}');
+    expect(box).toHaveValue('/frontend:design ');
+  });
+  it('arrows move the selection; Enter picks; a second Enter sends the command through the session', async () => {
+    const client = host();
+    const { user } = renderWithIdx(<Composer />, { client, state: state() });
+    const box = screen.getByRole('textbox', { name: 'Message' });
+    await user.type(box, '/');
+    await screen.findByRole('option', { name: /review/ });
+    await user.keyboard('{ArrowDown}{ArrowUp}{Enter}');
+    expect(box).toHaveValue('/review ');
+    await user.keyboard('{Enter}');
+    expect(client.calls.at(-1)).toEqual({ method: 'session.send', params: { sessionId: 's1', text: '/review', attachments: [] } });
+  });
+  it('a host-flagged terminal-only command opens a terminal on send', async () => {
+    const client = host();
+    const { user, store } = renderWithIdx(<Composer />, { client, state: state() });
+    const box = screen.getByRole('textbox', { name: 'Message' });
+    await user.type(box, '/statusl');
+    await screen.findByRole('option', { name: /statusline/ });
+    await user.keyboard('{Enter}{Enter}');
+    expect(client.calls.some((c) => c.method === 'session.send')).toBe(false);
+    expect(Object.values(store.getState().terminals).flat()).toHaveLength(1);
+  });
+  it('on Home (no project) / still lists the cached commands; @ opens no menu', async () => {
+    const client = host();
+    const { user } = renderWithIdx(<Composer />, { client, state: { ...state(false), activeProjectId: null } });
+    const box = screen.getByRole('textbox', { name: 'Message' });
+    await user.type(box, '/');
+    expect(await screen.findByRole('option', { name: /review/ })).toBeInTheDocument();
+    expect(client.calls.find((c) => c.method === 'session.commands')?.params).toEqual({});
+    await user.clear(box);
+    await user.type(box, 'hi @');
+    expect(screen.queryByRole('listbox')).toBeNull();
   });
 });
 

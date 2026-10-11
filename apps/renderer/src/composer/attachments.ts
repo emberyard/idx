@@ -1,58 +1,122 @@
-import { useCallback, useMemo, useState } from 'react';
+import { COMPOSER } from '#config';
+import type { PreparedAttachment } from '@idx/desktop/bridge';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import type { IdxPreload } from '../host/preload';
 import { preload } from '../host/preload';
 import type { AttachmentRef } from '../host/rpc';
 import { basename, fileUrl } from '../lib/fileUrl';
 import { uid } from '../lib/uid';
 import { toast } from '../ui/Toast';
+import { composeMessage, pasteSummary } from './paste';
 
-export interface Attachment { id: string; path: string; name: string; kind: 'image' | 'file'; previewUrl: string | null }
+export type Attachment =
+  | { id: string; kind: 'image' | 'file' | 'dir'; path: string; name: string; previewUrl: string | null }
+  /** a long paste, kept out of the text box and sent as a fenced block. */
+  | { id: string; kind: 'text'; path: null; name: string; previewUrl: null; text: string; lines: number; preview: string };
+export type PathAttachment = Extract<Attachment, { path: string }>;
+export type TextAttachment = Extract<Attachment, { kind: 'text' }>;
+
+const IMAGE_EXT = new RegExp(`\\.(${[...COMPOSER.imageExtensions, ...COMPOSER.convertibleImageExtensions].join('|')})$`, 'i');
 
 export const kindFor = (name: string, mime: string): 'image' | 'file' =>
-  mime.startsWith('image/') || /\.(png|jpe?g|gif|webp|heic)$/i.test(name) ? 'image' : 'file';
+  mime.startsWith('image/') || IMAGE_EXT.test(name) ? 'image' : 'file';
 
-export function attachmentFromPath(path: string): Attachment {
-  const kind = kindFor(path, '');
+export function attachmentFromPath(path: string, kind: 'image' | 'file' | 'dir' = kindFor(path, '')): PathAttachment {
   return { id: uid('att'), path, name: basename(path), kind, previewUrl: kind === 'image' ? fileUrl(path) : null };
 }
 
+export function textAttachment(text: string): TextAttachment {
+  const { lines, preview } = pasteSummary(text);
+  return { id: uid('att'), kind: 'text', path: null, name: 'Pasted text', previewUrl: null, text, lines, preview };
+}
+
 /**
- * Files from a paste or a drop → attachments. Files with an on-disk path are attached as they are.
- * A pasted image without a path is the system clipboard image: main saves it as a PNG (once per
- * paste). A dropped file without a path (e.g. from a web page) is skipped.
+ * Files from a paste or a drop → on-disk paths. Files with a path are used as they are. A pasted image without a
+ * path is the system clipboard image: main saves it as a PNG (once per paste). Anything else without a path (e.g.
+ * dragged out of a web page) is counted as skipped.
  */
-export async function attachmentsFromFiles(
+export async function pathsFromFiles(
   files: readonly File[],
   api: Pick<IdxPreload, 'pathForFile' | 'saveClipboardImage'>,
   source: 'paste' | 'drop',
-): Promise<Attachment[]> {
-  const out: Attachment[] = [];
+): Promise<{ paths: string[]; skipped: number }> {
+  const paths: string[] = [];
+  let skipped = 0;
   let clipboardUsed = false;
   for (const file of files) {
     let path = api.pathForFile(file);
-    if (!path) {
-      if (source !== 'paste' || clipboardUsed || !file.type.startsWith('image/')) continue;
+    if (!path && source === 'paste' && !clipboardUsed && file.type.startsWith('image/')) {
       clipboardUsed = true;
       path = (await api.saveClipboardImage()) ?? '';
-      if (!path) continue;
     }
-    out.push(attachmentFromPath(path));
+    if (path) paths.push(path);
+    else if (!(source === 'paste' && clipboardUsed && file.type.startsWith('image/'))) skipped += 1;
   }
-  return out;
+  return { paths, skipped };
+}
+
+const REASONS: Record<Extract<PreparedAttachment, { ok: false }>['reason'], string> = {
+  missing: 'not found',
+  'too-large': `over ${COMPOSER.maxFileLabel}`,
+  'unsupported-image': 'image format not supported',
+  'unreadable-image': "image couldn't be read",
+};
+
+/** Prepared results → attachments + human reasons for the refused ones. */
+export function fromPrepared(results: readonly PreparedAttachment[]): { ok: PathAttachment[]; refused: string[] } {
+  const ok: PathAttachment[] = [];
+  const refused: string[] = [];
+  for (const r of results) {
+    if (r.ok) ok.push({ ...attachmentFromPath(r.sendPath, r.kind), name: basename(r.path) });
+    else refused.push(`${basename(r.path)}: ${REASONS[r.reason]}`);
+  }
+  return { ok, refused };
 }
 
 export function useAttachments() {
   const [items, setItems] = useState<Attachment[]>([]);
-  const add = useCallback((list: Attachment[]) => setItems((cur) => [...cur, ...list.filter((a) => !cur.some((c) => c.path === a.path))]), []);
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
+  const add = useCallback((list: readonly Attachment[]) => {
+    const cur = itemsRef.current;
+    const fresh = list.filter((a) => a.kind === 'text' || !cur.some((c) => c.path === a.path));
+    const room = Math.max(0, COMPOSER.maxAttachments - cur.length);
+    if (fresh.length > room) toast({ title: `Up to ${COMPOSER.maxAttachments} attachments per message`, description: `${fresh.length - room} not added.`, tone: 'warning' });
+    const next = [...cur, ...fresh.slice(0, room)];
+    itemsRef.current = next;
+    setItems(next);
+  }, []);
+
+  /** Every path goes through main first: missing / too large are refused, images Claude would refuse are re-encoded. */
+  const addPaths = useCallback(async (paths: readonly string[], skipped = 0): Promise<number> => {
+    let added = 0;
+    const refused: string[] = [];
+    if (paths.length > 0) {
+      const results = await preload().prepareAttachments(paths.slice(0, COMPOSER.maxAttachments));
+      const r = fromPrepared(results);
+      add(r.ok);
+      added = r.ok.length;
+      refused.push(...r.refused);
+    }
+    if (skipped > 0) refused.push(`${skipped} item${skipped === 1 ? '' : 's'} without a file on disk (drag from Finder instead)`);
+    if (refused.length > 0) toast({ title: refused.length === 1 ? "Couldn't attach 1 item" : `Couldn't attach ${refused.length} items`, description: refused.join(' · '), tone: 'warning' });
+    return added;
+  }, [add]);
+
   const addFiles = useCallback(async (files: readonly File[], source: 'paste' | 'drop') => {
     try {
-      add(await attachmentsFromFiles(files, preload(), source));
+      const { paths, skipped } = await pathsFromFiles(files, preload(), source);
+      await addPaths(paths, skipped);
     } catch (e) {
       toast({ title: "Couldn't attach that", description: e instanceof Error ? e.message : String(e), tone: 'error' });
     }
-  }, [add]);
-  const remove = useCallback((id: string) => setItems((cur) => cur.filter((a) => a.id !== id)), []);
-  const clear = useCallback(() => setItems([]), []);
-  const refs = useMemo<AttachmentRef[]>(() => items.map((a) => ({ path: a.path, kind: a.kind })), [items]);
-  return { items, add, addFiles, remove, clear, refs };
+  }, [addPaths]);
+  const addText = useCallback((text: string) => add([textAttachment(text)]), [add]);
+  const remove = useCallback((id: string) => setItems((cur) => { const next = cur.filter((a) => a.id !== id); itemsRef.current = next; return next; }), []);
+  const clear = useCallback(() => { itemsRef.current = []; setItems([]); }, []);
+  const refs = useMemo<AttachmentRef[]>(() => items.flatMap((a) => (a.kind === 'text' ? [] : [{ path: a.path, kind: a.kind === 'image' ? 'image' as const : 'file' as const }])), [items]);
+  const texts = useMemo(() => items.filter((a): a is TextAttachment => a.kind === 'text'), [items]);
+  /** The message text with every pasted-text attachment appended in its own fence. */
+  const compose = useCallback((body: string) => composeMessage(body, texts), [texts]);
+  return { items, add, addPaths, addFiles, addText, remove, clear, refs, texts, compose };
 }

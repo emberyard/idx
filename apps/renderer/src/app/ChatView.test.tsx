@@ -16,3 +16,22 @@ it('a session with messages gets the session header row above the transcript (no
   expect(header).toHaveTextContent('Add farewell');
   expect(header.nextElementSibling?.contains(screen.getByRole('log', { name: 'Transcript' })) ?? false).toBe(true);
 });
+
+it('files dragged over the chat area show a drop zone; dropping attaches them to the composer', async () => {
+  const { fireEvent, waitFor } = await import('@testing-library/react');
+  const { getPreloadMock } = await import('../test/preloadMock');
+  vi.mocked(getPreloadMock().pathForFile).mockImplementation((f: File) => `/Users/r/${f.name}`);
+  renderWithIdx(<ChatView />, { state: {
+    activeProjectId: 'p1', activeSessionByProject: { p1: 's1' },
+    projects: { p1: makeProject({ id: 'p1', name: 'site' }) }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', title: 'T' }) },
+    messages: { s1: [makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart('hi')] })] }, messagesLoad: { s1: { status: 'ready', error: null } },
+  } });
+  const log = screen.getByRole('log', { name: 'Transcript' });
+  const dt = { types: ['Files'], files: [new File(['x'], 'a.png', { type: 'image/png' }), new File(['x'], 'b.md')], dropEffect: 'none' };
+  fireEvent.dragEnter(log, { dataTransfer: dt });
+  expect(screen.getByTestId('chat-drop-zone')).toHaveTextContent('Drop files or images to attach');
+  fireEvent.drop(log, { dataTransfer: dt });
+  expect(screen.queryByTestId('chat-drop-zone')).toBeNull();
+  await waitFor(() => expect(screen.getByRole('img', { name: 'a.png' })).toBeInTheDocument());
+  expect(screen.getByText('b.md')).toBeInTheDocument();
+});

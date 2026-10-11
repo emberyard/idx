@@ -14,10 +14,13 @@ import { HomeHero } from '../home/HomeHero';
 import { HomeRecents, type HomeRecentsHandle } from '../home/HomeRecents';
 import { selectActiveSessionId } from '../store/selectors';
 import { EMPTY_MESSAGES, EMPTY_PERMISSIONS } from '../store/store';
-import { useEffect, useRef, useState } from 'react';
+import { type DragEvent, useEffect, useRef, useState } from 'react';
 import { FindBar } from '../chat/FindBar';
 import { ErrorBoundary } from './ErrorBoundary';
 import { NewChatHero } from './NewChatHero';
+import { preload } from '../host/preload';
+import { pathsFromFiles } from '../composer/attachments';
+import { toast } from '../ui';
 import { useEmptyChat } from './useEmptyChat';
 
 export function ChatView() {
@@ -61,12 +64,34 @@ export function ChatView() {
   const recents = useRef<HomeRecentsHandle>(null);
   useEffect(() => { if (home) actions.focusComposer(); }, [home, actions]);
   const centred = home || empty;
+  // Drop zone: files dropped anywhere on the chat column attach to the composer (the composer's own slab handles
+  // drops on itself). Depth counter, because dragenter/leave fire for every child crossed.
+  const [dragDepth, setDragDepth] = useState(0);
+  const hasFiles = (e: DragEvent) => e.dataTransfer.types.includes('Files');
+  const onDrop = (e: DragEvent) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    setDragDepth(0);
+    void pathsFromFiles(Array.from(e.dataTransfer.files), preload(), 'drop').then(({ paths, skipped }) => {
+      if (paths.length > 0) actions.attachToComposer(paths);
+      if (skipped > 0) toast({ title: `Couldn't attach ${skipped} item${skipped === 1 ? '' : 's'}`, description: 'Only files on disk can be attached (drag from Finder).', tone: 'warning' });
+    });
+  };
   // One tree for Home, an empty chat and a chat, so the Composer keeps its draft, attachments and focus when
   // it docks (Home → the new sandbox's transcript too): centred, the space below it grows as much as the
   // space above; a chat docks it. On Home the space below holds the recents.
   return (
     // `@container`: the reading width (`max-w-chat-fluid`) is a share of this column, not of the window.
-    <div data-placement={centred ? 'center' : 'dock'} data-home={home || undefined} className="@container flex min-h-0 flex-1 flex-col">
+    <div data-placement={centred ? 'center' : 'dock'} data-home={home || undefined} className="@container relative flex min-h-0 flex-1 flex-col"
+      onDragEnter={(e) => { if (hasFiles(e)) setDragDepth((d) => d + 1); }}
+      onDragLeave={(e) => { if (hasFiles(e)) setDragDepth((d) => Math.max(0, d - 1)); }}
+      onDragOver={(e) => { if (hasFiles(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } }}
+      onDrop={onDrop}>
+      {dragDepth > 0 ? (
+        <div data-testid="chat-drop-zone" aria-hidden className="pointer-events-none absolute inset-2 z-40 flex items-center justify-center rounded-3xl border-2 border-dashed border-ring/60 bg-background/70 text-sm font-medium text-foreground">
+          Drop files or images to attach
+        </div>
+      ) : null}
       {centred ? null : <SessionHeader />}
       <div className="relative flex min-h-0 flex-1 basis-0 flex-col">
         {!centred && findOpen ? <FindBar key={find} scope={scroller} version={messages} onClose={() => { setFindOpen(false); actions.focusComposer(); }} /> : null}
