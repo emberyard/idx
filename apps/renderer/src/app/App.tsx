@@ -21,6 +21,7 @@ import { IdxProvider, useActions, useClient, useIdx, useIdxStore } from '../stor
 import { hydrate, loadSessions, refresh } from '../store/hydrate';
 import { activeFrom } from '../store/reduce';
 import { createLazyRegistry, TerminalRegistryProvider } from '../terminal';
+import { modeForProject } from '../store/modes';
 import { createIdxStore, type IdxStore } from '../store/store';
 import { usePrefs } from '../theme/prefs';
 import { Button, EmptyState, Skeleton, ToastViewport } from '../ui';
@@ -135,7 +136,7 @@ export function App({ client: injected, store: injectedStore }: { client?: HostC
   });
   const [terminals] = useState(() => createLazyRegistry(untypedClient(client)));
   const [store] = useState(() => injectedStore ?? createIdxStore(preload().windowId, {
-    draft: { model: null, mode: usePrefs.getState().defaultMode, profileId: usePrefs.getState().defaultProfileId },
+    draft: { model: null, mode: modeForProject(null), profileId: usePrefs.getState().defaultProfileId },
   }));
   return (
     <IdxProvider store={store} client={client}>

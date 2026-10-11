@@ -19,7 +19,7 @@ export function StreamingMarkdown({ text }: { text: string }) {
     <div className="prose-idx text-foreground">
       {done.map((block, i) => <Block key={i} text={block} />)}
       {tail.trim() === '' ? null : tailInFence
-        ? <pre key="tail" className="overflow-x-auto whitespace-pre rounded-code border border-well-border bg-well p-3 font-mono text-code text-well-foreground">{tail}</pre>
+        ? <pre key="tail" data-block className="overflow-x-auto whitespace-pre rounded-code border border-well-border bg-well p-3 font-mono text-code text-well-foreground">{tail}</pre>
         : <Block key="tail" text={tail} />}
     </div>
   );

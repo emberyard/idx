@@ -24,19 +24,19 @@ export function CodeBlock({ code, lang, lineNumbers = false }: { code: string; l
     return () => { live = false; };
   }, [code, lang]);
   return (
-    <div data-testid="code-block" className="my-3 overflow-hidden rounded-code border border-well-border bg-well text-well-foreground">
-      <div className="flex h-control-xs items-center justify-between pl-3 pr-1 text-2xs text-well-muted">
+    <div data-testid="code-block" data-block className="overflow-hidden rounded-code border border-well-border bg-well text-well-foreground">
+      <div data-code-header className="flex h-control-sm items-center justify-between border-b border-well-border bg-well-raised pl-3 pr-1 font-mono text-2xs text-well-muted">
         <span>{lang ?? 'text'}</span>
-        <IconButton label={copied ? 'Copied' : 'Copy code'} size="xs" variant="ghost-muted"
+        <IconButton label={copied ? 'Copied' : 'Copy code'} size="xs" variant="ghost-muted" className="text-well-muted hover:bg-well-border hover:text-well-foreground"
           onClick={() => { void navigator.clipboard?.writeText(code); setCopied(true); }}>
           {copied ? <Check /> : <Copy />}
         </IconButton>
       </div>
       {html ? (
-        <div className="code-html overflow-x-auto px-3 pb-3 font-mono text-code" data-line-numbers={lineNumbers || undefined}
+        <div className="code-html overflow-x-auto p-3 font-mono text-code" data-line-numbers={lineNumbers || undefined}
           dangerouslySetInnerHTML={{ __html: html }} />
       ) : (
-        <pre className="overflow-x-auto px-3 pb-3 font-mono text-code"><code>{code}</code></pre>
+        <pre className="overflow-x-auto p-3 font-mono text-code"><code>{code}</code></pre>
       )}
     </div>
   );

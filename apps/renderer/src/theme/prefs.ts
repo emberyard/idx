@@ -16,6 +16,13 @@ export interface Prefs {
   /** Projects where the user already confirmed Bypass once (confirm once per project). */
   bypassConfirmed: Record<string, true>;
   /**
+   * Settings ▸ Permissions ▸ Always use Bypass: every new session starts in Bypass, the per-project and
+   * last-used mode memory is ignored and the Bypass confirm is skipped. Off by default.
+   */
+  alwaysBypass: boolean;
+  /** The one-time explanation sheet was accepted once; later switches turn it on directly. */
+  alwaysBypassIntroduced: boolean;
+  /**
    * Globally last-used choices (any project): the fallback for a project with no pick of its own.
    * Updated whenever one is picked or a session starts with it. `null` = never used.
    */
@@ -24,7 +31,7 @@ export interface Prefs {
   lastProfileId: string | null;
 }
 export const DEFAULT_PREFS: Prefs = {
-  defaultMode: DEFAULT_PERMISSION_MODE, defaultProfileId: null, chatWidth: 'normal', sessionHeader: true, profileByProject: {}, modeByProject: {}, bypassConfirmed: {},
+  defaultMode: DEFAULT_PERMISSION_MODE, defaultProfileId: null, chatWidth: 'normal', sessionHeader: true, profileByProject: {}, modeByProject: {}, bypassConfirmed: {}, alwaysBypass: false, alwaysBypassIntroduced: false,
   lastModel: null, lastMode: null, lastProfileId: null,
 };
 
@@ -49,6 +56,8 @@ export function sanitizePrefs(raw: unknown): Prefs {
     profileByProject: isRecord(r.profileByProject) ? (r.profileByProject as Record<string, string>) : {},
     modeByProject: Object.fromEntries(modes),
     bypassConfirmed: Object.fromEntries(confirmed.map((k) => [k, true as const])),
+    alwaysBypass: r.alwaysBypass === true,
+    alwaysBypassIntroduced: r.alwaysBypassIntroduced === true,
     lastModel: typeof r.lastModel === 'string' && r.lastModel.length > 0 ? r.lastModel : null,
     lastMode: isMode(r.lastMode) ? r.lastMode : null,
     lastProfileId: typeof r.lastProfileId === 'string' && r.lastProfileId.length > 0 ? r.lastProfileId : null,
@@ -66,8 +75,14 @@ function load(): Prefs {
 export const usePrefs = create<Prefs & { update(p: Partial<Prefs>): void }>((set, get) => ({
   ...load(),
   update(p) {
-    const { defaultMode, defaultProfileId, chatWidth, sessionHeader, profileByProject, modeByProject, bypassConfirmed, lastModel, lastMode, lastProfileId } = { ...get(), ...p };
-    const next: Prefs = { defaultMode, defaultProfileId, chatWidth, sessionHeader, profileByProject, modeByProject, bypassConfirmed, lastModel, lastMode, lastProfileId };
+    const {
+      defaultMode, defaultProfileId, chatWidth, sessionHeader, profileByProject, modeByProject, bypassConfirmed, alwaysBypass, alwaysBypassIntroduced,
+      lastModel, lastMode, lastProfileId,
+    } = { ...get(), ...p };
+    const next: Prefs = {
+      defaultMode, defaultProfileId, chatWidth, sessionHeader, profileByProject, modeByProject, bypassConfirmed, alwaysBypass, alwaysBypassIntroduced,
+      lastModel, lastMode, lastProfileId,
+    };
     localStorage.setItem(RENDERER.storage.prefs, JSON.stringify(next));
     set(next);
   },

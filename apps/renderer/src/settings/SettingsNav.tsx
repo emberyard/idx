@@ -1,10 +1,11 @@
-import { ArrowLeft, Info, Keyboard, Palette, SlidersHorizontal, UserRound } from 'lucide-react';
+import { ArrowLeft, Info, Keyboard, Palette, ShieldCheck, SlidersHorizontal, UserRound } from 'lucide-react';
 import { cn } from '../lib/cn';
 import { useActions, useIdx } from '../store/context';
 import type { SettingsSection } from '../store/store';
 
 export const SECTIONS: { id: SettingsSection; label: string; icon: typeof Info }[] = [
   { id: 'general', label: 'General', icon: SlidersHorizontal },
+  { id: 'permissions', label: 'Permissions', icon: ShieldCheck },
   { id: 'appearance', label: 'Appearance', icon: Palette },
   { id: 'profiles', label: 'Profiles', icon: UserRound },
   { id: 'shortcuts', label: 'Shortcuts', icon: Keyboard },

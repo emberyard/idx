@@ -6,6 +6,7 @@ import { uid } from '../lib/uid';
 import { toast } from '../ui/Toast';
 import { loadMessages, loadSessions } from './hydrate';
 import { modeForProject, rememberMode } from './modes';
+import { usePrefs } from '../theme/prefs';
 import { profileForProject, rememberProfile } from './profiles';
 import { preferredModel, rememberModel } from '../composer/modelPrefs';
 import { nextAttention, selectActiveSessionId, stripOrder } from './selectors';
@@ -96,6 +97,9 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     if (!get().sessionsLoad[projectId]) await loadSessions(client, store, projectId);
   };
 
+  /** A pick on the blank composer applies to the session it creates; the one after starts from the resolved mode again. */
+  const resetDraftMode = (projectId: string) => set((s) => ({ draft: { ...s.draft, mode: modeForProject(projectId) } }));
+
   /** The active session when it is still blank (history loaded, no messages, nothing queued). */
   const emptyActiveSession = (): Session | null => {
     const s = get();
@@ -127,6 +131,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       rememberProfile(session.projectId, session.profileId);
       if (session.permissionMode) rememberMode(session.projectId, session.permissionMode);
       if (session.model) rememberModel(session.projectId, session.model);
+      resetDraftMode(session.projectId);
       selectSession(session.projectId, session.id);
       return session;
     } catch (e) {
@@ -152,6 +157,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       rememberProfile(project.id, session.profileId);
       if (session.permissionMode) rememberMode(project.id, session.permissionMode);
       if (session.model) rememberModel(project.id, session.model);
+      resetDraftMode(project.id);
       await openProject(project.id);
       selectSession(project.id, session.id);
       set((st) => ({ composerFocus: st.composerFocus + 1 }));
@@ -419,7 +425,9 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       await withSession((sessionId) => client.call('session.setModel', { sessionId, model }).catch(fail("Couldn't switch model")))();
     },
     async setMode(mode) {
-      set((s) => ({ draft: { ...s.draft, mode } }));
+      // Always use Bypass: switching a running session is for that session only; the next new one still starts in Bypass.
+      const sessionOnly = usePrefs.getState().alwaysBypass && selectActiveSessionId(get()) !== null;
+      if (!sessionOnly) set((s) => ({ draft: { ...s.draft, mode } }));
       const projectId = get().activeProjectId;
       rememberMode(projectId, mode);
       await withSession((sessionId) => client.call('session.setMode', { sessionId, mode }).catch(fail("Couldn't switch mode")))();
