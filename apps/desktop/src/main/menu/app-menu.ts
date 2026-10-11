@@ -107,6 +107,8 @@ export function buildAppMenuTemplate(d: AppMenuDeps): MenuItemConstructorOptions
         sep,
         sc('project.prev'),
         sc('project.next'),
+        sc('session.prev'),
+        sc('session.next'),
         sep,
         ...SLOTS.map((n): MenuItemConstructorOptions => ({ label: `Project ${n}`, accelerator: shortcutAccelerator(projectSlotKeys(n)), click: () => d.send(`select-project-${n}`) })),
       ],

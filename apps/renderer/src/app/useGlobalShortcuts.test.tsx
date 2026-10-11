@@ -74,3 +74,41 @@ describe('project cycling and composer focus', () => {
     expect(store.getState().view).toBe('chat');
   });
 });
+
+describe('⌘⌥↑ / ⌘⌥↓ move through the sidebar sessions (audit Next)', () => {
+  const now = Date.now();
+  const st = () => ({
+    activeProjectId: 'p1',
+    activeSessionByProject: { p1: 's2' },
+    projects: { p1: makeProject({ id: 'p1' }) },
+    // Sidebar order: Needs you (s3), Working (s1), Idle (s2 newest, then s4); s5 is mid-Undo archive, s6 is another project.
+    sessions: {
+      s1: makeSession({ id: 's1', projectId: 'p1', status: 'working', lastEventAt: now - 1000 }),
+      s2: makeSession({ id: 's2', projectId: 'p1', status: 'idle', lastEventAt: now - 2000 }),
+      s3: makeSession({ id: 's3', projectId: 'p1', status: 'needs_you', lastEventAt: now - 3000 }),
+      s4: makeSession({ id: 's4', projectId: 'p1', status: 'done', lastEventAt: now - 4000 }),
+      s5: makeSession({ id: 's5', projectId: 'p1', status: 'idle', lastEventAt: now }),
+      s6: makeSession({ id: 's6', projectId: 'p2', status: 'idle', lastEventAt: now }),
+    },
+    pendingArchive: { s5: true as const },
+  });
+  const active = (store: { getState(): { activeSessionByProject: Record<string, string | null> } }) => store.getState().activeSessionByProject['p1'];
+  it('steps in sidebar order and wraps', () => {
+    const { store } = renderWithIdx(<Probe />, { state: st() });
+    fireEvent.keyDown(window, { key: 'ArrowDown', metaKey: true, altKey: true });
+    expect(active(store)).toBe('s4');
+    fireEvent.keyDown(window, { key: 'ArrowDown', metaKey: true, altKey: true });
+    expect(active(store)).toBe('s3');
+    fireEvent.keyDown(window, { key: 'ArrowUp', metaKey: true, altKey: true });
+    expect(active(store)).toBe('s4');
+  });
+  it('the Go ▸ Previous/Next Session menu items do the same', () => {
+    let fire: (c: MenuCommand) => void = () => {};
+    vi.mocked(pm().onMenuCommand).mockImplementation((cb) => { fire = cb; return () => {}; });
+    const { store } = renderWithIdx(<Probe />, { state: st() });
+    act(() => fire('prev-session'));
+    expect(active(store)).toBe('s1');
+    act(() => fire('next-session'));
+    expect(active(store)).toBe('s2');
+  });
+});

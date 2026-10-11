@@ -20,6 +20,8 @@ type KeyLike = Pick<KeyboardEvent, 'key' | 'metaKey' | 'shiftKey' | 'altKey' | '
 
 /** Keys whose `key` changes under Shift (⌘⇧[ reports `{` on US layouts); matched by physical `code` too. */
 const CODE_FOR: Record<string, string> = { '[': 'BracketLeft', ']': 'BracketRight' };
+/** Table key names whose DOM `key` differs. */
+const DOM_KEY: Record<string, string> = { up: 'arrowup', down: 'arrowdown' };
 
 export function matchShortcut(e: KeyLike, keys: string): boolean {
   const parts = keys.split('+');
@@ -28,7 +30,7 @@ export function matchShortcut(e: KeyLike, keys: string): boolean {
   return (
     e.metaKey === mods.has('mod') && e.shiftKey === mods.has('shift') &&
     e.altKey === mods.has('alt') && e.ctrlKey === mods.has('ctrl') &&
-    (e.key.toLowerCase() === key.toLowerCase() || (CODE_FOR[key] !== undefined && e.code === CODE_FOR[key]))
+    (e.key.toLowerCase() === (DOM_KEY[key] ?? key.toLowerCase()) || (CODE_FOR[key] !== undefined && e.code === CODE_FOR[key]))
   );
 }
 

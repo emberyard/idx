@@ -397,6 +397,8 @@ export const SHORTCUTS = [
   { id: 'attention.next', keys: ['mod+shift+u'], label: 'Next session waiting on you', scope: 'app', menu: 'go', menuLabel: 'Next Needs You', command: 'next-needs-you' },
   { id: 'project.prev', keys: ['mod+shift+['], label: 'Previous project tab', scope: 'app', menu: 'go', menuLabel: 'Previous Project', command: 'prev-project' },
   { id: 'project.next', keys: ['mod+shift+]'], label: 'Next project tab', scope: 'app', menu: 'go', menuLabel: 'Next Project', command: 'next-project' },
+  { id: 'session.prev', keys: ['mod+alt+up'], label: 'Previous session in the sidebar', scope: 'app', menu: 'go', menuLabel: 'Previous Session', command: 'prev-session' },
+  { id: 'session.next', keys: ['mod+alt+down'], label: 'Next session in the sidebar', scope: 'app', menu: 'go', menuLabel: 'Next Session', command: 'next-session' },
   { id: 'project.switch', keys: ['mod+1…9'], label: 'Switch to project 1–9', scope: 'app', menu: 'go' },
   { id: 'view.zoomReset', keys: ['mod+0'], label: 'Actual size', scope: 'app', menu: 'view' },
   { id: 'view.zoomIn', keys: ['mod+plus'], label: 'Zoom in', scope: 'app', menu: 'view' },
