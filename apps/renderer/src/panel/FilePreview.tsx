@@ -1,3 +1,4 @@
+import { UNITS } from '#config';
 import { FileQuestion } from 'lucide-react';
 import { CodeBlock } from '../chat/CodeBlock';
 import { LazyMarkdown as Markdown } from '../chat/LazyMarkdown';
@@ -38,7 +39,7 @@ export function FilePreview({ root, path }: { root: string; path: string }) {
       {text.data?.kind === 'binary' ? (
         <EmptyState compact icon={FileQuestion} title="Binary file" description="No text preview for this file type." />
       ) : text.data?.kind === 'too_large' ? (
-        <EmptyState compact icon={FileQuestion} title="Too large to preview" description={`${Math.round(text.data.size / 1024)} KB. Open it in your editor instead.`}
+        <EmptyState compact icon={FileQuestion} title="Too large to preview" description={`${Math.round(text.data.size / UNITS.kb)} KB. Open it in your editor instead.`}
           action={<Button size="xs" variant="outline" onClick={() => editor.open(abs)}>Open in {editor.label}</Button>} />
       ) : text.data?.kind === 'text' ? (
         kind === 'markdown'

@@ -92,6 +92,17 @@ export interface ModelOption {
   /** Canonical id the alias resolves to, when the CLI reports it. */
   resolvedModel?: string | undefined;
 }
+/** One MCP server as the Claude CLI reports it (SDK `mcpServerStatus()`); read-only (audit Later: Settings ▸ Connections). */
+export interface McpServerInfo {
+  name: string;
+  /** connected | failed | needs-auth | pending | disabled (an open set: newer CLIs may add states). */
+  status: string;
+  /** Where it is configured: user, project, local, plugin, claudeai, managed… (absent on older CLIs). */
+  scope?: string | undefined;
+  toolCount: number;
+  error?: string | undefined;
+  serverVersion?: string | undefined;
+}
 export interface CommandInfo { name: string; description: string; argumentHint: string; terminalOnly: boolean }
 export interface HandoffInfo { providerSessionId: string; command: string; args: string[]; cwd: string }
 export interface RewindOutcome {
@@ -153,6 +164,8 @@ export interface ClaudeSessionDriver extends SessionDriver {
   rewindFiles(checkpointId: string, opts?: { dryRun?: boolean | undefined }): Promise<RewindOutcome>;
   supportedModels(): Promise<ModelOption[]>;
   supportedCommands(): Promise<CommandInfo[]>;
+  /** MCP servers of the running CLI; [] until it has run. */
+  mcpServers(): Promise<McpServerInfo[]>;
 }
 
 /** How the host instantiates drivers; adapters are registered by kind. */

@@ -64,6 +64,14 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
 
   const att = useAttachments();
   const attachmentRefs = att.refs;
+  // Browser ▸ Attach page screenshot: add once, then clear (same contract as composerInsert).
+  const attach = useIdx((s) => s.composerAttach);
+  const addAttachments = att.add;
+  useEffect(() => {
+    if (!attach) return;
+    addAttachments(attach.paths.map(attachmentFromPath));
+    idxStore.setState({ composerAttach: null });
+  }, [attach, addAttachments, idxStore]);
   const clearAttachments = att.clear;
   const fileInput = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);

@@ -79,6 +79,77 @@ function isBinary(file: string): boolean {
   }
 }
 
+export type RevertOutcome = { ok: true; reverted: 'file' | 'hunk' } | { ok: false; reason: 'not_found' | 'changed' | 'unsupported' };
+
+interface PatchHunk {
+  newStart: number;
+  oldLines: string[];
+  newLines: string[];
+  /** "\ No newline at end of file" after the old / new side's last line. */
+  oldNoEol: boolean;
+  newNoEol: boolean;
+}
+
+/** Hunks of a unified diff: each side's lines (context included) and where the new side starts (1-based). */
+export function parseHunks(patch: string): PatchHunk[] {
+  const out: PatchHunk[] = [];
+  let cur: PatchHunk | null = null;
+  let last: ' ' | '+' | '-' = ' ';
+  for (const raw of patch.split('\n')) {
+    const m = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(raw);
+    if (m) { cur = { newStart: Number(m[1]), oldLines: [], newLines: [], oldNoEol: false, newNoEol: false }; out.push(cur); continue; }
+    if (!cur) continue;
+    if (raw.startsWith('\\')) {
+      if (last !== '+') cur.oldNoEol = true;
+      if (last !== '-') cur.newNoEol = true;
+    } else if (raw.startsWith('+')) { cur.newLines.push(raw.slice(1)); last = '+'; }
+    else if (raw.startsWith('-')) { cur.oldLines.push(raw.slice(1)); last = '-'; }
+    else if (raw.startsWith(' ')) { cur.oldLines.push(raw.slice(1)); cur.newLines.push(raw.slice(1)); last = ' '; }
+  }
+  return out;
+}
+
+/** Lines with their terminators ("a\nb" → ["a\n", "b"]), so a missing final newline compares exactly. */
+const chunks = (text: string): string[] => text.match(/[^\n]*\n|[^\n]+$/g) ?? [];
+const sideChunks = (lines: readonly string[], noEol: boolean): string[] => lines.map((l, i) => (i === lines.length - 1 && noEol ? l : `${l}\n`));
+const sameAt = (xs: readonly string[], at: number, ys: readonly string[]): boolean => ys.every((y, k) => xs[at + k] === y);
+
+/**
+ * `current` with hunk `index` of the turn reversed, or null. Never relocates: the file is walked against the turn's
+ * after-snapshot (`after`). Every line outside the turn's hunks must still be exactly the after-state; every other
+ * hunk must be either intact (after) or already reversed (before); the target hunk must be intact at its recorded
+ * place. Anything else means the file changed since that turn and nothing is written.
+ */
+export function revertHunk(current: string, after: string, hunks: readonly PatchHunk[], index: number): string | null {
+  if (!hunks[index]) return null;
+  const a = chunks(after);
+  const c = chunks(current);
+  const out: string[] = [];
+  let ai = 0;
+  let ci = 0;
+  for (let h = 0; h < hunks.length; h++) {
+    const hk = hunks[h]!;
+    const start = hk.newLines.length === 0 ? hk.newStart : hk.newStart - 1;
+    if (start < ai) return null;
+    const same = a.slice(ai, start);
+    if (!sameAt(c, ci, same)) return null;
+    out.push(...same);
+    ci += same.length;
+    ai = start;
+    const next = sideChunks(hk.newLines, hk.newNoEol);
+    const prev = sideChunks(hk.oldLines, hk.oldNoEol);
+    if (!sameAt(a, ai, next)) return null; // the patch does not describe this snapshot
+    if (sameAt(c, ci, next)) { out.push(...(h === index ? prev : next)); ci += next.length; }
+    else if (h !== index && sameAt(c, ci, prev)) { out.push(...prev); ci += prev.length; }
+    else return null;
+    ai += next.length;
+  }
+  const tail = a.slice(ai);
+  if (c.length - ci !== tail.length || !sameAt(c, ci, tail)) return null;
+  out.push(...tail);
+  return out.join('');
+}
+
 export class TurnSnapshots {
   private readonly pending = new Map<string, Pending>();
 
@@ -169,6 +240,46 @@ export class TurnSnapshots {
     return out;
   }
 
+  /**
+   * Revert (audit Later). Whole file: back to its pre-turn content (deleted again if the turn created it), only
+   * while the file is still exactly what the turn left. One hunk (index into this turn's patch): swapped back only
+   * while the rest of the file is still the turn's after-state (hunks already reverted aside) and the hunk sits
+   * intact at its recorded place; it is never relocated (see revertHunk). Anything else is `changed`: the user's later edits are never overwritten.
+   */
+  async revert(sessionId: string, messageId: string, cwd: string, path: string, hunk?: number): Promise<RevertOutcome> {
+    const dir = join(this.sessionDir(sessionId), safeName(messageId));
+    let manifest: Manifest;
+    try {
+      manifest = Manifest.parse(JSON.parse(readFileSync(join(dir, MANIFEST), 'utf8')));
+    } catch {
+      return { ok: false, reason: 'not_found' };
+    }
+    const f = manifest.files.find((x) => this.display(x.path, cwd) === path);
+    if (!f) return { ok: false, reason: 'not_found' };
+    const blob = (s: Side): Buffer | null => (s.kind === 'file' ? readFileSync(join(dir, s.blob)) : null);
+    if ((f.before.kind !== 'file' && f.before.kind !== 'absent') || (f.after.kind !== 'file' && f.after.kind !== 'absent')) {
+      return { ok: false, reason: 'unsupported' };
+    }
+    const current = existsSync(f.path) ? readFileSync(f.path) : null;
+    if (hunk === undefined) {
+      const after = blob(f.after);
+      const unchanged = after === null ? current === null : current !== null && current.equals(after);
+      if (!unchanged) return { ok: false, reason: 'changed' };
+      const before = blob(f.before);
+      if (before === null) rmSync(f.path, { force: true });
+      else { mkdirSync(dirname(f.path), { recursive: true }); writeFileSync(f.path, before); }
+      return { ok: true, reverted: 'file' };
+    }
+    if (f.before.kind !== 'file' || f.after.kind !== 'file' || current === null) return { ok: false, reason: current === null ? 'changed' : 'unsupported' };
+    const { patch } = await this.unified(path, join(dir, f.before.blob), join(dir, f.after.blob));
+    const hunks = parseHunks(patch);
+    if (!hunks[hunk]) return { ok: false, reason: 'not_found' };
+    const next = revertHunk(current.toString('utf8'), readFileSync(join(dir, f.after.blob), 'utf8'), hunks, hunk);
+    if (next === null) return { ok: false, reason: 'changed' };
+    writeFileSync(f.path, next);
+    return { ok: true, reverted: 'hunk' };
+  }
+
   /** Drops a session's snapshots (session archived). */
   removeSession(sessionId: string): void {
     this.pending.delete(sessionId);
@@ -204,11 +315,11 @@ export class TurnSnapshots {
 
   private async probeGit(cwd: string): Promise<GitState | null> {
     try {
-      const top = await run(['rev-parse', '--show-toplevel'], cwd, 1 << 16);
+      const top = await run(['rev-parse', '--show-toplevel'], cwd, DIFFS.gitLineMaxBytes);
       if (top.code !== 0) return null;
       const topDir = canonical(top.stdout.toString('utf8').trim());
-      const head = (await run(['rev-parse', '--verify', '-q', 'HEAD'], topDir, 1 << 16)).code === 0;
-      const status = await run(['status', '--porcelain=v1', '-z', '--untracked-files=all'], topDir, 64 << 20);
+      const head = (await run(['rev-parse', '--verify', '-q', 'HEAD'], topDir, DIFFS.gitLineMaxBytes)).code === 0;
+      const status = await run(['status', '--porcelain=v1', '-z', '--untracked-files=all'], topDir, DIFFS.gitStatusMaxBytes);
       if (status.code !== 0) return null;
       const dirty = new Set<string>();
       const entries = status.stdout.toString('utf8').split('\0');
@@ -231,7 +342,7 @@ export class TurnSnapshots {
     const shown = await run(['show', `HEAD:${rel.split(sep).join('/')}`], git.top, DIFFS.maxFileBytes + 1);
     if (shown.code !== 0) {
       // Clean and not in HEAD: the file did not exist before the turn. A too-big blob also fails here.
-      const exists = await run(['cat-file', '-e', `HEAD:${rel.split(sep).join('/')}`], git.top, 1 << 10);
+      const exists = await run(['cat-file', '-e', `HEAD:${rel.split(sep).join('/')}`], git.top, DIFFS.gitProbeMaxBytes);
       return exists.code === 0 ? { kind: 'too_large' } : { kind: 'absent' };
     }
     mkdirSync(p.dir, { recursive: true });

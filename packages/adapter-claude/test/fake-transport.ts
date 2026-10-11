@@ -1,4 +1,4 @@
-import type { CanUseTool, ModelInfo, Options, PermissionResult, RewindFilesResult, SDKMessage, SDKUserMessage, SlashCommand } from '@anthropic-ai/claude-agent-sdk';
+import type { CanUseTool, McpServerStatus, ModelInfo, Options, PermissionResult, RewindFilesResult, SDKMessage, SDKUserMessage, SlashCommand } from '@anthropic-ai/claude-agent-sdk';
 import type { QueryFn, QueryHandle } from '../src/transport.js';
 
 export type FakePermissionOptions = Omit<Parameters<CanUseTool>[2], 'signal'>;
@@ -14,6 +14,7 @@ export interface Fixture {
   sdkVersion: '0.3.296';
   models?: ModelInfo[];
   commands?: SlashCommand[];
+  mcp?: McpServerStatus[];
   rewind?: RewindFilesResult;
   initError?: string;
   steps: FixtureStep[];
@@ -81,6 +82,7 @@ export class FakeQuery implements QueryHandle {
   setModel(...args: Parameters<QueryHandle['setModel']>): Promise<void> { this.calls.push({ method: 'setModel', args }); return Promise.resolve(); }
   supportedModels(): Promise<ModelInfo[]> { return Promise.resolve(this.#fixture.models ?? []); }
   supportedCommands(): Promise<SlashCommand[]> { return Promise.resolve(this.#fixture.commands ?? []); }
+  mcpServerStatus(): Promise<McpServerStatus[]> { return Promise.resolve(this.#fixture.mcp ?? []); }
   rewindFiles(...args: Parameters<QueryHandle['rewindFiles']>): Promise<RewindFilesResult> {
     this.calls.push({ method: 'rewindFiles', args });
     return Promise.resolve(this.#fixture.rewind ?? { canRewind: false, error: 'no rewind fixture' });

@@ -1,3 +1,4 @@
+import { RENDERER } from '#config';
 import { type RefObject, useLayoutEffect, useRef, useState } from 'react';
 
 export type PickerRole = 'model' | 'mode' | 'profile';
@@ -37,7 +38,7 @@ export function hintFits(b: ToolbarBox): boolean {
 
 /** Shrink order: profile, then model, then mode. */
 export const SHRINK_ORDER: readonly PickerRole[] = ['profile', 'model', 'mode'];
-const STEEP = [1_000_000, 1_000, 1];
+const STEEP = RENDERER.toolbarShrinkSteps;
 
 /**
  * flex-shrink per chip (in DOM order). Only the shortest prefix of SHRINK_ORDER that must give way shrinks;

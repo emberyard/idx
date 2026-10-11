@@ -5,14 +5,18 @@
   "type": "module",
   "description": "IDX desktop shell (Electron main + preload)",
   "main": "./out/main/index.js",
-  "exports": { "./bridge": { "types": "./src/shared/bridge.ts" } },
+  "exports": {
+    "./bridge": { "types": "./src/shared/bridge.ts" },
+    "./notices": "./src/notices/third-party-notices.json"
+  },
   "scripts": {
     "dev": "electron-vite dev",
-    "build": "electron-vite build",
+    "build": "node scripts/third-party-notices.ts && electron-vite build",
+    "notices": "node scripts/third-party-notices.ts",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
-    "package:dir": "electron-vite build && CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder --mac zip --arm64 --publish never -c.mac.identity=null -c.mac.notarize=false",
-    "package:release": "electron-vite build && electron-builder --mac --arm64"
+    "package:dir": "node scripts/third-party-notices.ts && electron-vite build && CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder --mac zip --arm64 --publish never -c.mac.identity=null -c.mac.notarize=false",
+    "package:release": "node scripts/third-party-notices.ts && electron-vite build && electron-builder --mac --arm64"
   },
   "dependencies": {
     "@idx/host": "workspace:*",

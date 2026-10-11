@@ -1,3 +1,4 @@
+import { RENDERER } from '#config';
 import { FilePen, FileSearch, Globe, type LucideIcon, SquareTerminal, Wrench } from 'lucide-react';
 
 const field = (input: unknown, key: string): string | null => {
@@ -11,7 +12,7 @@ const field = (input: unknown, key: string): string | null => {
 export function toolSummary(name: string, input: unknown): string {
   const byTool: Record<string, string> = { Bash: 'command', Read: 'file_path', Edit: 'file_path', Write: 'file_path', MultiEdit: 'file_path', Grep: 'pattern', Glob: 'pattern', WebFetch: 'url', WebSearch: 'query' };
   const key = byTool[name];
-  return (key ? field(input, key) : null) ?? JSON.stringify(input ?? {}).slice(0, 160);
+  return (key ? field(input, key) : null) ?? JSON.stringify(input ?? {}).slice(0, RENDERER.toolSummaryMaxChars);
 }
 
 export function toolIcon(name: string): LucideIcon {

@@ -1,8 +1,9 @@
+import { WINDOW_MIN_GRAB_PX } from '@idx/protocol/config-desktop';
 export interface Rect { x: number; y: number; width: number; height: number }
 export interface Size { width: number; height: number }
 
-const MIN_GRAB_WIDTH_PX = 100;
-const MIN_GRAB_HEIGHT_PX = 20;
+const MIN_GRAB_WIDTH_PX = WINDOW_MIN_GRAB_PX.width;
+const MIN_GRAB_HEIGHT_PX = WINDOW_MIN_GRAB_PX.height;
 
 export function intersect(a: Rect, b: Rect): Rect | null {
   const x = Math.max(a.x, b.x);

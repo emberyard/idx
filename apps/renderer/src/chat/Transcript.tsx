@@ -1,5 +1,5 @@
 import { MessageSquareDashed, Sparkles } from 'lucide-react';
-import { HISTORY } from '#config';
+import { HISTORY, SEARCH } from '#config';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { cn } from '../lib/cn';
 import { useClient, useIdx, useIdxStore } from '../store/context';
@@ -8,6 +8,7 @@ import { EMPTY_MESSAGES, EMPTY_PERMISSIONS, NO_HISTORY } from '../store/store';
 import { PermissionCard } from './PermissionCard';
 import { useReadingWidth } from '../lib/readingWidth';
 import { AsyncBoundary, EmptyState, SkeletonList } from '../ui';
+import { paintMatches } from './find';
 import { buildTimeline } from './timeline';
 import { TranscriptRow } from './TranscriptRow';
 import { useDelayedFlag, useHistoryPaging } from './useHistoryPaging';
@@ -32,6 +33,24 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
   useEffect(() => {
     if (sessionId && !store.getState().messagesLoad[sessionId]) void loadMessages(client, store, sessionId);
   }, [sessionId, client, store]);
+
+  // ⌘K message hit: bring the message's first row into view and highlight it (⌘F tokens) for a moment.
+  const target = useIdx((s) => (s.transcriptTarget?.sessionId === sessionId ? s.transcriptTarget : null));
+  useEffect(() => {
+    if (!target) return;
+    const at = items.findIndex((i) => i.id === target.messageId || i.id.startsWith(`${target.messageId}-`) || (i.kind === 'files' && i.messageId === target.messageId));
+    const rows = logRef.current ? [...logRef.current.children].filter((c) => !c.classList.contains('sr-only')) : [];
+    const row = at >= 0 ? rows[at] : undefined;
+    if (!row) return;
+    row.scrollIntoView({ block: 'center' });
+    row.setAttribute('data-revealed', 'true');
+    const range = document.createRange();
+    range.selectNodeContents(row);
+    paintMatches([range], range);
+    const timer = window.setTimeout(() => { row.removeAttribute('data-revealed'); paintMatches([], undefined); }, SEARCH.revealHighlightMs);
+    return () => { window.clearTimeout(timer); row.removeAttribute('data-revealed'); paintMatches([], undefined); };
+    // Re-run per request (nonce), not on every streamed delta.
+  }, [target?.nonce, target?.messageId]);
 
   if (!sessionId) {
     return <EmptyState icon={Sparkles} title={`Start a session in ${project?.name ?? 'this project'}`} description="Type below. ⌘T starts a fresh one." />;

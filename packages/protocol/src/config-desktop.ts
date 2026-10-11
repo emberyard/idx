@@ -43,6 +43,20 @@ export const ENV_HOST_NODE = 'IDX_HOST_NODE';
 export const HOST_FIRST_READY_TIMEOUT_MS = 20_000;
 /** Last host stderr/stdout lines kept for that dialog. */
 export const HOST_OUTPUT_TAIL_LINES = 20;
+/** Dock badge shows "99+" above this. */
+export const DOCK_BADGE_MAX = 99;
+/** A window must keep at least this much (px) on screen to stay grabbable; smaller placements re-centre. */
+export const WINDOW_MIN_GRAB_PX = { width: 100, height: 20 } as const;
+/** A torn-off project window opens with the cursor this far (px) into its top bar. */
+export const TEAR_OFF_GRAB_PX = { x: 120, y: 20 } as const;
+/** New windows cascade by this many px from the previous one. */
+export const WINDOW_CASCADE_PX = 32;
+/** Child-process timeouts in main: `defaults read`, an editor CLI, Spotlight lookups. */
+export const SHELL_TIMEOUT_MS = { defaultsRead: 2_000, openEditor: 10_000, mdfind: 3_000 } as const;
+/** IPC argument limits (renderer input is untrusted): URL and path length, id length, ids per window, drop index. */
+export const IPC_LIMITS = { urlChars: 8_192, pathChars: 4_096, idChars: 256, projectsPerWindow: 500, dropIndexMax: 10_000 } as const;
+/** HTTP statuses the `idx-file://` protocol answers with. */
+export const HTTP_STATUS = { ok: 200, partialContent: 206, forbidden: 403, notFound: 404, methodNotAllowed: 405, rangeNotSatisfiable: 416 } as const;
 export const BROWSER_HOME_URL = 'about:blank';
 export const BROWSER_SEARCH_URL = 'https://duckduckgo.com/?q=';
 /** ⌘⇧V "paste last screenshot": newest image in the macOS screenshot folder, no older than this. */

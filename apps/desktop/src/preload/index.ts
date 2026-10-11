@@ -54,6 +54,7 @@ const bridge: IdxBridge = {
     forward: (tabId) => invoke<void>(IPC.browserForward, tabId),
     reload: (tabId) => invoke<void>(IPC.browserReload, tabId),
     setPanel: (projectId, rect: PanelRect | null) => invoke<void>(IPC.browserSetPanel, projectId, rect),
+    capture: (tabId) => invoke<string | null>(IPC.browserCapture, tabId),
     onTabs: (cb) => subscribe<{ projectId: string; tabs: BrowserTab[] }>(IPC.browserTabs, cb),
   },
   shell: {
@@ -67,6 +68,7 @@ const bridge: IdxBridge = {
     revealInFinder: (absPath) => invoke<void>(IPC.revealInFinder, absPath),
     openInEditor: (absPath, editor) => invoke<boolean>(IPC.openInEditor, absPath, editor),
     listEditors: () => invoke<EditorId[]>(IPC.listEditors),
+    openRuntimeLicences: () => invoke<boolean>(IPC.openRuntimeLicences),
     previewUrl: (absPath) => toIdxFileUrl(absPath),
   },
   update: {

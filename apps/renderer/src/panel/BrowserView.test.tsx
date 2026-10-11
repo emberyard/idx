@@ -1,5 +1,6 @@
 import { getPreloadMock as pm } from '../test/preloadMock';
-import { act, render, screen } from '@testing-library/react';
+import { act, screen } from '@testing-library/react';
+import { renderWithIdx } from '../test/render';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { BrowserState } from '../host/preload';
@@ -13,7 +14,7 @@ describe('BrowserView', () => {
     expect(normalizeUrl('example.com/a')).toBe('https://example.com/a');
   });
   it('mounts the native view, hides under overlays and on unmount', () => {
-    const { unmount } = render(<BrowserView projectId="p1" />);
+    const { unmount } = renderWithIdx(<BrowserView projectId="p1" />);
     expect(pm().browser.show).toHaveBeenCalledWith('p1', { x: 0, y: 0, width: 0, height: 0 });
     act(() => useOverlayStore.getState().push());
     expect(pm().browser.hide).toHaveBeenCalledWith('p1');
@@ -24,7 +25,7 @@ describe('BrowserView', () => {
   it('shows empty state, then tabs from host state; navigates on Enter', async () => {
     let push: (s: BrowserState) => void = () => {};
     vi.mocked(pm().browser.onState).mockImplementation((_p, cb) => { push = cb; return () => {}; });
-    render(<BrowserView projectId="p1" />);
+    renderWithIdx(<BrowserView projectId="p1" />);
     expect(screen.getByRole('status')).toHaveTextContent('No page open');
     act(() => push({ tabs: [{ id: 't1', url: 'http://localhost:3000', title: 'Dev', active: true }], canGoBack: false, canGoForward: false, loading: false }));
     expect(screen.getByRole('tab', { name: 'Dev' })).toHaveAttribute('aria-selected', 'true');
@@ -39,7 +40,7 @@ describe('BrowserView', () => {
 });
 
 it('with no page, the empty state is centred over a full-height body (no lighter block stopping partway)', () => {
-  render(<BrowserView projectId="p1" />);
+  renderWithIdx(<BrowserView projectId="p1" />);
   const body = screen.getByTestId('browser-body');
   expect(body).toHaveClass('flex-1');
   expect(body).toContainElement(screen.getByTestId('native-view-host'));

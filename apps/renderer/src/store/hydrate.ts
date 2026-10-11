@@ -1,4 +1,4 @@
-import { HISTORY } from '#config';
+import { HISTORY, SEARCH } from '#config';
 import type { HostClient, Message } from '../host/rpc';
 import { DEFAULT_SIZES } from '../shell/layout';
 import { modeForProject } from './modes';
@@ -49,6 +49,21 @@ export async function loadMessages(client: HostClient, store: IdxStore, sessionI
   } catch (e) {
     set((s) => ({ messagesLoad: { ...s.messagesLoad, [sessionId]: failed(e) } }));
   }
+}
+
+/**
+ * ⌘K message hit: loads history pages (bottom-first, the paging cursor) until `messageId` is in the store, stopping
+ * once the oldest loaded message is older than its `ts` (it is not in this session's history) or nothing older exists.
+ */
+export async function loadUntilMessage(client: HostClient, store: IdxStore, sessionId: string, messageId: string, ts: number): Promise<boolean> {
+  const has = () => (store.getState().messages[sessionId] ?? []).some((m) => m.id === messageId);
+  if (store.getState().messagesLoad[sessionId]?.status !== 'ready') await loadMessages(client, store, sessionId);
+  for (let i = 0; i < SEARCH.revealMaxPages && !has(); i++) {
+    const oldest = store.getState().messages[sessionId]?.[0];
+    if (!oldest || oldest.ts < ts || !store.getState().history[sessionId]?.hasMore) break;
+    if ((await loadOlderMessages(client, store, sessionId)) === 0) break;
+  }
+  return has();
 }
 
 /** Page ∪ what live events already put in the store (ids win from the page), in time order. */

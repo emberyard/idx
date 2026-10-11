@@ -1,4 +1,4 @@
-import { ChevronRight, Code, FileDiff } from 'lucide-react';
+import { Check, ChevronRight, Code, FileDiff, Undo2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FileDiff as FileDiffData } from '../host/rpc';
 import { preload } from '../host/preload';
@@ -9,7 +9,7 @@ import { useAsync } from '../lib/useAsync';
 import { useClient, useIdx } from '../store/context';
 import { selectActiveSessionId } from '../store/selectors';
 import { EMPTY_MESSAGES } from '../store/store';
-import { AsyncBoundary, DropdownMenu, Button, EmptyState, IconButton, SkeletonList, Tabs, Tooltip, TruncatePath } from '../ui';
+import { AsyncBoundary, Dialog, DropdownMenu, Button, EmptyState, IconButton, SkeletonList, Tabs, toast, Tooltip, TruncatePath } from '../ui';
 import { projectRelative } from '../chat/paths';
 import { type DiffLine, parsePatch, toSplitRows, turnsWithChanges } from './diff';
 
@@ -26,10 +26,29 @@ function Cell({ line }: { line: DiffLine | null }) {
   );
 }
 
-function FileSection({ file, path, abs, mode, target }: { file: FileDiffData; path: string; abs: string; mode: 'unified' | 'split'; target: boolean }) {
+/** A revert the user asked for: a whole file, or one hunk (index into the file's patch). */
+interface RevertAsk { path: string; wirePath: string; hunk?: number }
+const revertKey = (path: string, hunk?: number) => (hunk === undefined ? path : `${path}#${hunk}`);
+
+/** Revert button: disabled with a check once done, so a second press cannot fight the first. */
+function RevertButton({ label, doneLabel, done, onClick }: { label: string; doneLabel: string; done: boolean; onClick: () => void }) {
+  return (
+    <Tooltip label={done ? 'Reverted' : 'Revert to before this turn'}>
+      <IconButton label={done ? doneLabel : label} size="xs" variant="ghost-muted" disabled={done} onClick={onClick}>{done ? <Check /> : <Undo2 />}</IconButton>
+    </Tooltip>
+  );
+}
+
+interface FileSectionProps {
+  file: FileDiffData; path: string; abs: string; mode: 'unified' | 'split'; target: boolean;
+  reverted: ReadonlySet<string>; onRevert: (ask: RevertAsk) => void;
+}
+
+function FileSection({ file, path, abs, mode, target, reverted, onRevert }: FileSectionProps) {
   const editor = useEditor();
   const [open, setOpen] = useState(true);
   const hunks = useMemo(() => parsePatch(file.patch), [file.patch]);
+  const textual = file.kind === undefined || file.kind === 'text';
   const ref = useRef<HTMLElement>(null);
   useEffect(() => { if (target) ref.current?.scrollIntoView({ block: 'start' }); }, [target]);
   return (
@@ -45,6 +64,10 @@ function FileSection({ file, path, abs, mode, target }: { file: FileDiffData; pa
             </>
           ) : null}
         </button>
+        {textual ? (
+          <RevertButton label={`Revert ${path}`} doneLabel={`${path} reverted`} done={reverted.has(revertKey(file.path))}
+            onClick={() => onRevert({ path, wirePath: file.path })} />
+        ) : null}
         <Tooltip label="Open in editor">
           <IconButton label={`Open ${path} in ${editor.label}`} size="xs" variant="ghost-muted" onClick={() => editor.open(abs)}><Code /></IconButton>
         </Tooltip>
@@ -53,9 +76,15 @@ function FileSection({ file, path, abs, mode, target }: { file: FileDiffData; pa
         <p className="px-3 pb-2 text-xs text-muted-foreground">{file.kind === 'binary' ? 'Binary file' : 'Too large to diff'}</p>
       ) : open ? (
         <div className="overflow-x-auto bg-well font-mono text-code-inline text-well-foreground">
-          {hunks.map((h) => (
+          {hunks.map((h, i) => (
             <div key={h.header}>
-              <div className="px-3 py-1 text-well-muted">{h.header}</div>
+              <div className="flex items-center pr-1">
+                <span className="flex-1 px-3 py-1 text-well-muted">{h.header}</span>
+                {hunks.length > 1 ? (
+                  <RevertButton label={`Revert change ${i + 1} in ${path}`} doneLabel={`Change ${i + 1} in ${path} reverted`}
+                    done={reverted.has(revertKey(file.path)) || reverted.has(revertKey(file.path, i))} onClick={() => onRevert({ path, wirePath: file.path, hunk: i })} />
+                ) : null}
+              </div>
               {mode === 'unified'
                 ? h.lines.map((l, i) => (
                     <div key={i} data-testid="diff-row" data-kind={l.kind} className={cn('flex', tone[l.kind])}>
@@ -88,6 +117,22 @@ export function DiffView({ projectId }: { projectId: string }) {
   const [picked, setPicked] = useState<string | null>(null);
   const [mode, setMode] = useState<'unified' | 'split'>('unified');
   const messageId = (target?.sessionId === sessionId ? target.messageId : null) ?? picked ?? turns.at(-1)?.messageId ?? null;
+  const [asking, setAsking] = useState<RevertAsk | null>(null);
+  const [reverted, setReverted] = useState<{ turn: string | null; keys: ReadonlySet<string> }>({ turn: null, keys: new Set() });
+  const revertedKeys = reverted.turn === messageId ? reverted.keys : new Set<string>();
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  const confirmRevert = async () => {
+    const ask = asking;
+    setAsking(null);
+    if (!ask || !sessionId || !messageId) return;
+    try {
+      await client.call('session.revert', { sessionId, messageId, path: ask.wirePath, ...(ask.hunk === undefined ? {} : { hunk: ask.hunk }) });
+      setReverted((r) => ({ turn: messageId, keys: new Set([...(r.turn === messageId ? r.keys : []), revertKey(ask.wirePath, ask.hunk)]) }));
+      toast({ title: `Reverted ${ask.path}`, tone: 'success' });
+    } catch (e) {
+      toast({ title: "Couldn't revert", description: e instanceof Error ? e.message : String(e), tone: 'error' });
+    }
+  };
   const diff = useAsync(
     () => (sessionId && messageId ? client.call('session.diff', { sessionId, messageId }) : Promise.resolve([])),
     [sessionId, messageId],
@@ -111,10 +156,20 @@ export function DiffView({ projectId }: { projectId: string }) {
           {(diff.data ?? []).map((f) => {
             const rel = projectRelative(root, f.path);
             const abs = f.path.startsWith('/') ? f.path : joinPath(root, f.path);
-            return <FileSection key={f.path} file={f} path={rel} abs={abs} mode={mode} target={rel === wanted} />;
+            return <FileSection key={f.path} file={f} path={rel} abs={abs} mode={mode} target={rel === wanted} reverted={revertedKeys} onRevert={setAsking} />;
           })}
         </AsyncBoundary>
       </div>
+      <Dialog open={asking !== null} onOpenChange={(o) => { if (!o) setAsking(null); }} title={asking?.hunk === undefined ? 'Revert this file?' : 'Revert this change?'} initialFocusRef={cancelRef}>
+        <div className="flex flex-col gap-1 px-4 pt-1 text-sm text-muted-foreground">
+          <p>{asking?.hunk === undefined ? `${asking?.path ?? ''} goes back to how it was before this turn.` : `Change ${(asking.hunk) + 1} in ${asking.path} goes back to how it was before this turn.`}</p>
+          <p>{asking?.hunk === undefined ? 'If the file changed since this turn, nothing is touched.' : 'If the file changed since this turn (other than changes reverted here), nothing is touched.'}</p>
+        </div>
+        <div className="flex justify-end gap-2 p-4">
+          <Button ref={cancelRef} variant="outline" onClick={() => setAsking(null)}>Cancel</Button>
+          <Button variant="destructive" onClick={() => void confirmRevert()}>Revert</Button>
+        </div>
+      </Dialog>
     </div>
   );
 }

@@ -15,7 +15,7 @@ export const READY: Load = { status: 'ready', error: null };
 export const failed = (e: unknown): Load => ({ status: 'error', error: errorMessage(e) });
 
 export type View = 'chat' | 'settings';
-export type SettingsSection = 'general' | 'permissions' | 'appearance' | 'profiles' | 'shortcuts' | 'archive' | 'about';
+export type SettingsSection = 'general' | 'permissions' | 'appearance' | 'profiles' | 'connections' | 'shortcuts' | 'archive' | 'about' | 'notices';
 export interface QueuedPrompt { id: string; text: string; attachments: AttachmentRef[] }
 /** `path` (project-relative) scrolls Diff to that file; set by a changed-files row. */
 export interface DiffTarget { sessionId: string; messageId: string; path?: string }
@@ -51,6 +51,8 @@ export interface IdxState {
   draft: Draft;
   sidebarOpen: boolean;
   rightPanel: { open: boolean; tab: PanelTab };
+  /** The right panel fills the main column (the chat stays mounted, hidden). Not persisted; closing the panel clears it. */
+  panelMaximized: boolean;
   /** Dragged sizes (px), persisted per window with the layout. */
   sizes: LayoutSizes;
   /** True while a resize handle is being dragged: the window record is written once, on release. */
@@ -63,6 +65,12 @@ export interface IdxState {
   composerFocus: number;
   /** Text to append to the composer (e.g. Files ▸ Mention in chat); `nonce` makes a repeat count. */
   composerInsert: { text: string; nonce: number } | null;
+  /** Files to attach in the composer (e.g. Browser ▸ Attach page screenshot); consumed once. */
+  composerAttach: { paths: string[]; nonce: number } | null;
+  /** A message to bring into view and highlight (⌘K message hit); `nonce` makes a repeat count. */
+  transcriptTarget: { sessionId: string; messageId: string; nonce: number } | null;
+  /** Dev-server URL last printed in each project's terminals (audit Later); `dismissed` until a different URL shows up. */
+  devServers: Record<string, { url: string; dismissed: boolean }>;
   /** Sessions archived in the UI whose host call waits out the Undo window; hidden from the sidebar. */
   pendingArchive: Record<string, true>;
   /** Prompts on their way to the host, per session: a chat with one in flight is no longer empty (the composer docks). */
@@ -100,6 +108,7 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     draft: { model: null, mode: 'ask', profileId: null },
     sidebarOpen: true,
     rightPanel: { open: false, tab: 'files' },
+    panelMaximized: false,
     sizes: DEFAULT_SIZES,
     resizing: false,
     diffTarget: null,
@@ -108,6 +117,9 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     paletteOpen: false,
     composerFocus: 0,
     composerInsert: null,
+    composerAttach: null,
+    transcriptTarget: null,
+    devServers: {},
     pendingArchive: {},
     sending: {},
     startingChat: false,

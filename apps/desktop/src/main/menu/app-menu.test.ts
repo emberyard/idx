@@ -53,6 +53,14 @@ describe('buildAppMenuTemplate', () => {
     expect(sent).toEqual(['close-session-view']);
     expect(items.find((i) => i.accelerator === 'Cmd+W')?.label).toBe('Close Session View');
   });
+  it('About IDX opens Settings ▸ About in the renderer, not the bare native panel (IDX-33)', () => {
+    const { sent, items } = setup();
+    const about = items.find((i) => i.label === 'About IDX');
+    expect(about?.role).toBeUndefined();
+    (about?.click as () => void)();
+    expect(sent).toEqual(['show-about']);
+    expect(items.some((i) => i.role === 'about')).toBe(false);
+  });
   it('New Window and Check for Updates call main', () => {
     const { deps, items, run } = setup();
     run('Cmd+Shift+N');
@@ -61,7 +69,7 @@ describe('buildAppMenuTemplate', () => {
     expect(deps.checkForUpdates).toHaveBeenCalledOnce();
   });
   it('has app, edit and window roles; dev tools only in dev', () => {
-    expect(setup().items.map((i) => i.role).filter(Boolean)).toEqual(expect.arrayContaining(['about', 'quit', 'copy', 'paste', 'windowMenu', 'close']));
+    expect(setup().items.map((i) => i.role).filter(Boolean)).toEqual(expect.arrayContaining(['quit', 'copy', 'paste', 'windowMenu', 'close']));
     expect(setup(false).items.some((i) => i.role === 'toggleDevTools')).toBe(false);
     expect(setup(true).items.some((i) => i.role === 'toggleDevTools')).toBe(true);
   });

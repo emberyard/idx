@@ -11,15 +11,16 @@ import type { EditorChoice } from '../../shared/bridge';
 import { detectEditors, findOnPath, openInEditor } from './editor';
 import type { EditorId } from '@idx/protocol/config';
 import { existsSync } from 'node:fs';
-import { SCREENSHOT_MAX_AGE_MS } from '@idx/protocol/config-desktop';
+import { SCREENSHOT_MAX_AGE_MS, SHELL_TIMEOUT_MS } from '@idx/protocol/config-desktop';
 import { findLastScreenshot, parseScreencaptureLocation, type DirEntry } from './screenshots';
 import { pickImageType, saveClipboardImage } from './clipboard-image';
+import { runtimeLicencesPath } from './licences';
 
 const run = promisify(execFile);
 
 async function readScreencaptureLocation(): Promise<string | null> {
   try {
-    const { stdout } = await run('defaults', ['read', 'com.apple.screencapture', 'location'], { timeout: 2_000 });
+    const { stdout } = await run('defaults', ['read', 'com.apple.screencapture', 'location'], { timeout: SHELL_TIMEOUT_MS.defaultsRead });
     return parseScreencaptureLocation(stdout, homedir());
   } catch {
     return null; // key unset → macOS default (Desktop)
@@ -72,7 +73,7 @@ export function openPathInEditor(absPath: string, editor: EditorChoice): Promise
   return openInEditor(editor, absPath, {
     findOnPath: (name) => findOnPath(name, process.env['PATH'] ?? '', homedir(), isExecutable),
     exec: async (command, args) => {
-      try { await run(command, args, { timeout: 10_000 }); return true; } catch { return false; }
+      try { await run(command, args, { timeout: SHELL_TIMEOUT_MS.openEditor }); return true; } catch { return false; }
     },
     openPath: async (p) => (await shell.openPath(p)) === '',
   });
@@ -82,7 +83,7 @@ let installed: Promise<EditorId[]> | null = null;
 /** Installed editors, detected once per launch (Spotlight by bundle id, else /Applications). */
 export function listInstalledEditors(): Promise<EditorId[]> {
   installed ??= detectEditors({
-    mdfind: async (id) => (await run('mdfind', [`kMDItemCFBundleIdentifier == '${id}'`], { timeout: 3_000 })).stdout.split('\n').filter(Boolean),
+    mdfind: async (id) => (await run('mdfind', [`kMDItemCFBundleIdentifier == '${id}'`], { timeout: SHELL_TIMEOUT_MS.mdfind })).stdout.split('\n').filter(Boolean),
     exists: existsSync,
   });
   return installed;
@@ -104,12 +105,19 @@ async function readClipboardPng(): Promise<Buffer | null> {
 }
 
 /** Clipboard image (nativeImage) → `<dir>/<uuid>.png`; null when the clipboard holds no image. */
-export function saveClipboardImageTo(dir: string): Promise<string | null> {
+export function saveClipboardImageTo(dir: string, readPng: () => Promise<Buffer | null> = readClipboardPng): Promise<string | null> {
   return saveClipboardImage({
-    readPng: readClipboardPng,
+    readPng,
     dir,
     newId: randomUUID,
     mkdir: async (d) => { await mkdir(d, { recursive: true }); },
     writeFile: (path, data) => writeFile(path, data),
   });
+}
+
+/** Opens Electron's Chromium + Node.js notices in the default app (IDX-33); false when this build has none. */
+export async function openRuntimeLicences(): Promise<boolean> {
+  const file = runtimeLicencesPath(process.resourcesPath, existsSync);
+  if (!file) return false;
+  return (await shell.openPath(file)) === '';
 }

@@ -1,5 +1,5 @@
 import { LAYOUT } from '@idx/protocol/config';
-import { TOP_BAR_HEIGHT_PX, WINDOW_DEFAULT_SIZE, WINDOW_MIN_SIZE } from '@idx/protocol/config-desktop';
+import { TEAR_OFF_GRAB_PX, TOP_BAR_HEIGHT_PX, WINDOW_CASCADE_PX, WINDOW_DEFAULT_SIZE, WINDOW_MIN_SIZE } from '@idx/protocol/config-desktop';
 import type { MoveOutcome, Point, WindowPatch, WindowState } from '../../shared/bridge';
 import { IPC } from '../../shared/ipc';
 import type { HostApi } from '../host/host-api';
@@ -44,8 +44,8 @@ export interface WindowManagerDeps {
 }
 
 const FALLBACK_AREA: Rect = { x: 0, y: 0, width: WINDOW_DEFAULT_SIZE.width, height: WINDOW_DEFAULT_SIZE.height };
-const TEAR_OFF_GRAB = { x: 120, y: 20 };
-const CASCADE_PX = 32;
+const TEAR_OFF_GRAB = TEAR_OFF_GRAB_PX;
+const CASCADE_PX = WINDOW_CASCADE_PX;
 
 /** The first window's id and bounds, kept by main on disk so the next launch can open it before the host is up. */
 export interface WindowHint { id: string; bounds: Rect }

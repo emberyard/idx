@@ -14,7 +14,7 @@ const SPEC_METHODS = [
 ];
 const ADDED_METHODS = ['session.messages', 'window.unregister', 'files.reveal', 'session.commands', 'session.models', 'session.diff',
   'session.quickStart', 'project.rename', 'settings.get', 'settings.set', 'session.setPinned',
-  'session.unarchive', 'project.unarchive', 'profile.setEnv'];
+  'session.unarchive', 'project.unarchive', 'profile.setEnv', 'session.search', 'session.revert', 'mcp.status'];
 const SPEC_EVENTS = ['session.event', 'terminal.data', 'attention.changed', 'project.changed', 'files.changed'];
 
 describe('rpc contract', () => {
@@ -30,6 +30,33 @@ describe('rpc contract', () => {
   it('applies defaults when registering a window', () => {
     const parsed = methods['window.register'].params.parse({ bounds: { x: 0, y: 0, width: 800, height: 600 } });
     expect(parsed).toEqual({ bounds: { x: 0, y: 0, width: 800, height: 600 }, projectIds: [], activeProjectId: null, layout: {} });
+  });
+
+  it('session.search: trimmed query of 2–200 characters, bounded limit, hits with a match range', () => {
+    const p = methods['session.search'].params;
+    expect(p.parse({ query: '  retry  ' })).toEqual({ query: 'retry' });
+    expect(p.safeParse({ query: ' a ' }).success).toBe(false);
+    expect(p.safeParse({ query: 'x'.repeat(201) }).success).toBe(false);
+    expect(p.safeParse({ query: 'ok', limit: 101 }).success).toBe(false);
+    const hit = { sessionId: 's', projectId: 'p', messageId: 'm', role: 'assistant', ts: 1, snippet: '…a retry b…', matchStart: 3, matchLength: 5 };
+    expect(methods['session.search'].result.parse([hit])).toEqual([hit]);
+    expect(methods['session.search'].result.safeParse([{ ...hit, matchLength: 0 }]).success).toBe(false);
+  });
+
+  it('session.revert: a file of a turn, optionally one hunk by index', () => {
+    const p = methods['session.revert'].params;
+    expect(p.parse({ sessionId: 's', messageId: 'turn:1', path: 'a.ts' })).toEqual({ sessionId: 's', messageId: 'turn:1', path: 'a.ts' });
+    expect(p.safeParse({ sessionId: 's', messageId: 'turn:1', path: 'a.ts', hunk: -1 }).success).toBe(false);
+    expect(p.safeParse({ sessionId: 's', messageId: 'turn:1', path: '' }).success).toBe(false);
+    expect(methods['session.revert'].result.safeParse({ path: 'a.ts', reverted: 'line' }).success).toBe(false);
+  });
+
+  it('mcp.status: servers of a running Claude session, or none', () => {
+    const r = methods['mcp.status'].result;
+    expect(r.parse({ sessionId: null, servers: [] })).toEqual({ sessionId: null, servers: [] });
+    const gh = { name: 'github', status: 'connected', scope: 'user', toolCount: 3 };
+    expect(r.parse({ sessionId: 's', servers: [gh] }).servers).toEqual([gh]);
+    expect(r.safeParse({ sessionId: 's', servers: [{ ...gh, toolCount: -1 }] }).success).toBe(false);
   });
 
   it('rejects malformed params', () => {

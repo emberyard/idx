@@ -1,4 +1,4 @@
-import { Archive, ArrowLeft, Info, Keyboard, Palette, ShieldCheck, SlidersHorizontal, UserRound } from 'lucide-react';
+import { Archive, ArrowLeft, Info, Keyboard, Palette, Plug, ShieldCheck, SlidersHorizontal, UserRound } from 'lucide-react';
 import { cn } from '../lib/cn';
 import { useActions, useIdx } from '../store/context';
 import type { SettingsSection } from '../store/store';
@@ -8,13 +8,15 @@ export const SECTIONS: { id: SettingsSection; label: string; icon: typeof Info }
   { id: 'permissions', label: 'Permissions', icon: ShieldCheck },
   { id: 'appearance', label: 'Appearance', icon: Palette },
   { id: 'profiles', label: 'Profiles', icon: UserRound },
+  { id: 'connections', label: 'Connections', icon: Plug },
   { id: 'shortcuts', label: 'Shortcuts', icon: Keyboard },
   { id: 'archive', label: 'Archive', icon: Archive },
   { id: 'about', label: 'About', icon: Info },
 ];
 
 export function SettingsNav() {
-  const current = useIdx((s) => s.settingsSection);
+  // Sub-pages keep their parent selected (Third-party notices lives under About).
+  const current = useIdx((s) => (s.settingsSection === 'notices' ? 'about' : s.settingsSection));
   const actions = useActions();
   return (
     <nav aria-label="Settings" className="surface-grain flex h-full w-full flex-col gap-0.5 border-r border-sidebar-border bg-sidebar p-2 text-sidebar-foreground">

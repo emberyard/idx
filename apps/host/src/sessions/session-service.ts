@@ -1,11 +1,12 @@
 import { join } from 'node:path';
-import { DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF } from '@idx/protocol/config';
+import { DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, SEARCH } from '@idx/protocol/config';
 import type {
   ClaudeSessionDriver, DriverEvents, DriverFactory, DriverMessage, DriverPermission, DriverRegistry, SendInput, SessionDriver, StartOptions,
 } from '@idx/protocol/driver';
 import type {
   AttentionKind, FileDiff, Message, ModelInfo, Permission, Project, PermissionDecision, PermissionMode, PermissionResolution, Session, SessionEvent, SessionKind,
   SessionStatus, UserInput,
+  SessionSearchHit, McpServer,
 } from '@idx/protocol/schemas';
 import type { AttentionService } from '../attention/attention-service.js';
 import type { HostDeps } from '../context.js';
@@ -161,6 +162,21 @@ export class SessionService {
     return session.archived ? this.update(id, { archived: false }) : session;
   }
 
+  /** Settings ▸ Connections (audit Later): MCP servers of `id` when it runs, else of the most recent running Claude session. */
+  async mcpStatus(id: string | undefined): Promise<{ sessionId: string | null; servers: McpServer[] }> {
+    const candidates = [...(id ? [id] : []), ...this.store.listSessions({}).map((s) => s.id).filter((s) => s !== id)];
+    for (const sid of candidates) {
+      const driver = this.usableDriver(sid);
+      if (driver && isClaude(driver)) return { sessionId: sid, servers: await driver.mcpServers() };
+    }
+    return { sessionId: null, servers: [] };
+  }
+
+  /** Full-text search over message text (⌘K, audit Later). */
+  search(query: string, limit?: number): SessionSearchHit[] {
+    return this.store.searchMessages(query, { limit: limit ?? SEARCH.defaultLimit, radius: SEARCH.snippetRadiusChars });
+  }
+
   messages(id: string, opts: { beforeTs?: number | undefined; beforeId?: string | undefined; limit?: number | undefined } = {}): { messages: Message[]; pendingPermissions: Permission[] } {
     this.get(id);
     return {
@@ -249,6 +265,16 @@ export class SessionService {
     const diffs = await this.snapshots.diff(sessionId, messageId, this.deps.projects.get(session.projectId).path);
     if (diffs === null) throw notFound('diff', messageId);
     return diffs;
+  }
+
+  /** Revert a file (or one hunk) of a turn to its pre-turn content (audit Later). Never overwrites later edits. */
+  async revert(sessionId: string, messageId: string, path: string, hunk?: number): Promise<{ path: string; reverted: 'file' | 'hunk' }> {
+    const session = this.get(sessionId);
+    const r = await this.snapshots.revert(sessionId, messageId, this.deps.projects.get(session.projectId).path, path, hunk);
+    if (r.ok) return { path, reverted: r.reverted };
+    if (r.reason === 'not_found') throw notFound(hunk === undefined ? 'file in this turn' : 'hunk in this turn', hunk === undefined ? path : `${path}#${hunk}`);
+    if (r.reason === 'changed') throw conflict(`${path} changed after this turn; revert it by hand`);
+    throw invalid(`${path} has no pre-turn copy to revert to`);
   }
 
   /** Fire-and-forget after a successful launch: remember the CLI's list for the next cold start. */

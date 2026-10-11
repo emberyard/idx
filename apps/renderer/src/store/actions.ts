@@ -4,7 +4,7 @@ import type { AttachmentRef, HostClient, PanelTab, PermissionDecision, Permissio
 import { preload } from '../host/preload';
 import { uid } from '../lib/uid';
 import { toast } from '../ui/Toast';
-import { loadMessages, loadSessions } from './hydrate';
+import { loadMessages, loadSessions, loadUntilMessage } from './hydrate';
 import { modeForProject, rememberMode } from './modes';
 import { usePrefs } from '../theme/prefs';
 import { profileForProject, rememberProfile } from './profiles';
@@ -17,6 +17,8 @@ export type SendMode = 'send' | 'queue' | 'redirect';
 export interface Actions {
   openProject(projectId: string): Promise<void>;
   selectSession(projectId: string, sessionId: string | null): void;
+  /** Opens the session, loads history back to `messageId` and asks the transcript to scroll to and highlight it. */
+  revealMessage(hit: { projectId: string; sessionId: string; messageId: string; ts: number }): Promise<void>;
   newSession(): Promise<Session | null>;
   /** A project-less chat: new sandbox + session (one host call), opened here with the composer focused. */
   newChat(): Promise<Session | null>;
@@ -43,6 +45,11 @@ export interface Actions {
   focusComposer(): void;
   /** Appends `text` (e.g. `@src/a.ts`) to the composer and focuses it. */
   mentionInComposer(text: string): void;
+  /** Adds files to the composer's attachments (Browser ▸ Attach page screenshot) and focuses it. */
+  attachToComposer(paths: string[]): void;
+  /** A dev server printed this URL in one of the project's terminals; a new URL un-dismisses. */
+  noteDevServer(projectId: string, url: string): void;
+  dismissDevServer(projectId: string): void;
   /**
    * Home (⌘⇧H): no project in front. The strip keeps its tabs; the draft takes the last-used model, mode
    * and profile (no project to remember them for); the composer takes focus.
@@ -57,6 +64,8 @@ export interface Actions {
   openPanel(tab: PanelTab): void;
   togglePanel(): void;
   closePanel(): void;
+  /** Maximize / restore the right panel; a closed panel opens maximized. */
+  toggleMaximizePanel(): void;
   toggleSidebar(): void;
   /** Live size while dragging (`resizing` true) or a one-off change (keyboard nudge, reset). */
   resize(part: ResizablePart, px: number): void;
@@ -402,6 +411,21 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       set((s) => (s.rightPanel.open ? { rightPanel: { ...s.rightPanel, open: false } } : {}));
     },
     focusComposer: () => set((s) => ({ view: 'chat', composerFocus: s.composerFocus + 1 })),
+    async revealMessage({ projectId, sessionId, messageId, ts }) {
+      void openProject(projectId);
+      selectSession(projectId, sessionId);
+      if (await loadUntilMessage(client, store, sessionId, messageId, ts)) {
+        set((s) => ({ transcriptTarget: { sessionId, messageId, nonce: (s.transcriptTarget?.nonce ?? 0) + 1 } }));
+      }
+    },
+    attachToComposer: (paths) => set((s) => ({
+      view: 'chat', composerFocus: s.composerFocus + 1, composerAttach: { paths, nonce: (s.composerAttach?.nonce ?? 0) + 1 },
+    })),
+    noteDevServer: (projectId, url) => set((s) => (s.devServers[projectId]?.url === url ? {} : { devServers: { ...s.devServers, [projectId]: { url, dismissed: false } } })),
+    dismissDevServer: (projectId) => set((s) => {
+      const cur = s.devServers[projectId];
+      return cur ? { devServers: { ...s.devServers, [projectId]: { ...cur, dismissed: true } } } : {};
+    }),
     mentionInComposer: (text) => set((s) => ({
       view: 'chat', composerFocus: s.composerFocus + 1, composerInsert: { text, nonce: (s.composerInsert?.nonce ?? 0) + 1 },
     })),
@@ -448,8 +472,11 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       rememberProfile(projectId, profileId);
     },
     openPanel: (tab) => set({ rightPanel: { open: true, tab } }),
-    togglePanel: () => set((s) => ({ rightPanel: { ...s.rightPanel, open: !s.rightPanel.open } })),
-    closePanel: () => set((s) => ({ rightPanel: { ...s.rightPanel, open: false } })),
+    togglePanel: () => set((s) => ({ rightPanel: { ...s.rightPanel, open: !s.rightPanel.open }, ...(s.rightPanel.open ? { panelMaximized: false } : {}) })),
+    closePanel: () => set((s) => ({ rightPanel: { ...s.rightPanel, open: false }, panelMaximized: false })),
+    toggleMaximizePanel: () => set((s) => (s.rightPanel.open
+      ? { panelMaximized: !s.panelMaximized }
+      : { rightPanel: { ...s.rightPanel, open: true }, panelMaximized: true })),
     toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
     resize: (part, px) => set((s) => (s.sizes[part] === px ? {} : { sizes: { ...s.sizes, [part]: px } })),
     setResizing: (resizing) => set({ resizing }),

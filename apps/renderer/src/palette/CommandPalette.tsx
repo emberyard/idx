@@ -1,9 +1,10 @@
-import { RENDERER, type ShortcutId, shortcutInfo } from '#config';
+import { RENDERER, SEARCH, type ShortcutId, shortcutInfo } from '#config';
+import type { SessionSearchHit } from '../host/rpc';
 import { preload } from '../host/preload';
 import { runShortcut } from '../keys/shortcuts';
 import { Search } from 'lucide-react';
-import { type KeyboardEvent, useMemo, useRef, useState } from 'react';
-import { useActions, useIdx, useIdxStore } from '../store/context';
+import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { isListedSession, isProjectBusy, placeOf, SANDBOX_PLACE, selectActiveSessionId } from '../store/selectors';
 import { useTheme } from '../theme/theme';
 import { Dialog, Kbd, Listbox, moveActive, optionDomId } from '../ui';
@@ -52,6 +53,7 @@ export function CommandPalette() {
       sc('attention.next', 'Jump to next waiting session', () => actions.jumpToNextAttention()),
       sc('sidebar.toggle', 'Toggle sidebar', () => actions.toggleSidebar()),
       sc('panel.toggle', 'Toggle right panel', () => actions.togglePanel()),
+      sc('panel.maximize', 'Maximize or restore the right panel', () => actions.toggleMaximizePanel()),
       sc('composer.focus', 'Focus the message box', () => actions.focusComposer()),
       sc('composer.pasteScreenshot', 'Attach latest screenshot', () => { runShortcut('composer.pasteScreenshot'); }),
       sc('session.close', 'Close session view', () => actions.closeSession()),
@@ -72,7 +74,28 @@ export function CommandPalette() {
   }, [open, recentOnly, projects, sessions, store, actions, setTheme]);
   const prompt = recentOnly ? 'Open a recent project or chat' : 'Search projects, sessions and commands';
 
-  const results = useMemo(() => rankPalette(items, query, Date.now(), RENDERER.paletteLimit), [items, query]);
+  // Full-text search over message text (audit Later): asked of the host after a pause, listed under the ranked items.
+  const client = useClient();
+  const [hits, setHits] = useState<SessionSearchHit[]>([]);
+  useEffect(() => {
+    const q = query.trim();
+    if (!open || q.length < SEARCH.minQueryChars) { setHits([]); return; }
+    let live = true;
+    const timer = setTimeout(() => {
+      client.call('session.search', { query: q }).then((h) => { if (live) setHits(h ?? []); }, () => { if (live) setHits([]); });
+    }, SEARCH.debounceMs);
+    return () => { live = false; clearTimeout(timer); };
+  }, [client, open, query]);
+  const messageItems = useMemo(() => hits.flatMap((h): PaletteItem[] => {
+    const session = sessions[h.sessionId];
+    if (!session) return [];
+    return [{
+      id: `message:${h.messageId}`, group: 'Messages', label: h.snippet, hint: `${session.title} · ${placeOf(projects[h.projectId])}`,
+      recency: h.ts, running: false,
+      run: () => void actions.revealMessage({ projectId: h.projectId, sessionId: h.sessionId, messageId: h.messageId, ts: h.ts }),
+    }];
+  }), [hits, sessions, projects, actions]);
+  const results = useMemo(() => [...rankPalette(items, query, Date.now(), RENDERER.paletteLimit), ...messageItems], [items, query, messageItems]);
   const activeId = results.some((r) => r.id === active) ? active : results[0]?.id ?? null;
 
   const close = () => { actions.setPaletteOpen(false); setQuery(''); setActive(null); };

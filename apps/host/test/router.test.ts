@@ -30,6 +30,27 @@ describe('registerCoreHandlers', () => {
     expect([...handlers.keys()].sort()).toEqual(expected);
   });
 
+  it('mcp.status reports the MCP servers of a running Claude session, or none (audit Later)', async () => {
+    const { call } = wire();
+    expect(await call('mcp.status', {})).toEqual({ sessionId: null, servers: [] });
+    const a = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    await env.sessions.send(a.id, { text: 'hi' });
+    const d = env.lastDriver() as unknown as { mcp: unknown[] };
+    d.mcp = [{ name: 'github', status: 'connected', scope: 'user', toolCount: 4 }];
+    expect(await call('mcp.status', {})).toEqual({ sessionId: a.id, servers: [{ name: 'github', status: 'connected', scope: 'user', toolCount: 4 }] });
+    expect(await call('mcp.status', { sessionId: 'not-running' })).toMatchObject({ sessionId: a.id });
+  });
+
+  it('session.search finds message text across sessions (audit Later)', async () => {
+    const { call } = wire();
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    env.deps.db.prepare('INSERT INTO messages (id, session_id, role, parts, ts) VALUES (?, ?, ?, ?, ?)').run('m1', s.id, 'assistant', JSON.stringify([{ type: 'text', text: 'Use exponential backoff here' }]), 5);
+    expect(await call('session.search', { query: 'BACKOFF' })).toEqual([
+      { sessionId: s.id, projectId: env.projectId, messageId: 'm1', role: 'assistant', ts: 5, snippet: 'Use exponential backoff here', matchStart: 16, matchLength: 7 },
+    ]);
+    expect(await call('session.search', { query: 'nothing like it' })).toEqual([]);
+  });
+
   it('serves the subsystem D additions: empty catalogues without a live session, NotFound for a turn without snapshots', async () => {
     const { call } = wire();
     expect(await call('session.commands', { projectId: 'p1' })).toEqual([]);

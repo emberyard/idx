@@ -1,4 +1,5 @@
 import type {
+  SessionSearchHit,
   Message, Part, Permission, PermissionMode, PermissionResolution, Role, Session, SessionKind, SessionStatus,
 } from '@idx/protocol/schemas';
 import type Database from 'better-sqlite3';
@@ -137,6 +138,33 @@ export class SessionStore {
           ORDER BY ts DESC, seq DESC LIMIT @limit
         ) ORDER BY ts ASC, seq ASC`).all({ sid: sessionId, before, id: opts.beforeId, limit: opts.limit })) as MessageRow[];
     return rows.map(toMessage);
+  }
+
+  /**
+   * Full-text search (audit Later): user/assistant messages whose text parts contain `query` (case-insensitive for
+   * ASCII, LIKE wildcards literal), in sessions and projects that are not archived, newest first, one hit per message.
+   */
+  searchMessages(query: string, opts: { limit: number; radius: number }): SessionSearchHit[] {
+    const pattern = `%${query.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+    const rows = this.stmt(`SELECT m.id, m.session_id, m.role, m.ts, m.parts, s.project_id FROM messages m
+      JOIN sessions s ON s.id = m.session_id JOIN projects p ON p.id = s.project_id
+      WHERE s.archived = 0 AND p.archived = 0 AND m.role IN ('user', 'assistant')
+        AND EXISTS (SELECT 1 FROM json_each(m.parts) j WHERE j.value ->> '$.type' = 'text' AND j.value ->> '$.text' LIKE @pattern ESCAPE '\\')
+      ORDER BY m.ts DESC, m.rowid DESC LIMIT @limit`).all({ pattern, limit: opts.limit }) as Array<Omit<MessageRow, 'checkpoint_id'> & { project_id: string }>;
+    const needle = query.toLowerCase();
+    return rows.flatMap((r) => {
+      for (const part of JSON.parse(r.parts) as Part[]) {
+        if (part.type !== 'text') continue;
+        const at = part.text.toLowerCase().indexOf(needle);
+        if (at < 0) continue;
+        const start = Math.max(0, at - opts.radius);
+        const end = Math.min(part.text.length, at + query.length + opts.radius);
+        const lead = start > 0 ? '…' : '';
+        const snippet = `${lead}${part.text.slice(start, end)}${end < part.text.length ? '…' : ''}`.replace(/\s/g, ' ');
+        return [{ sessionId: r.session_id, projectId: r.project_id, messageId: r.id, role: r.role, ts: r.ts, snippet, matchStart: lead.length + at - start, matchLength: query.length }];
+      }
+      return [];
+    });
   }
 
   /** Prepared statements are compiled once per SQL text (better-sqlite3 statements are reusable). */

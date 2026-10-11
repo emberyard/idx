@@ -1,8 +1,23 @@
 import { z } from 'zod';
+import { SEARCH } from '../config.js';
 import {
-  Attention, Bounds, HostSettings, FileDiff, FileEntry, ModelInfo, SlashCommand, Id, Message, PanelLayout, Permission, PermissionDecision, PermissionMode,
-  Profile, Project, Session, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow,
+  Attention, Bounds, McpServer, HostSettings, FileDiff, FileEntry, ModelInfo, SlashCommand, Id, Message, PanelLayout, Permission, PermissionDecision, PermissionMode,
+  Profile, Project, Role, Session, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow,
 } from './entities.js';
+
+/** One `session.search` hit: a message whose text matched, with a one-line snippet around the first match. */
+export const SessionSearchHit = z.object({
+  sessionId: Id,
+  projectId: Id,
+  messageId: Id,
+  role: Role,
+  ts: Timestamp,
+  snippet: z.string(),
+  /** Where the match sits inside `snippet` (for highlighting). */
+  matchStart: z.number().int().nonnegative(),
+  matchLength: z.number().int().positive(),
+});
+export type SessionSearchHit = z.output<typeof SessionSearchHit>;
 
 export interface MethodSpec {
   readonly params: z.ZodType;
@@ -124,6 +139,30 @@ export const methods = {
     result: z.array(ModelInfo),
   },
   'session.diff': { params: z.object({ sessionId: Id, messageId: Id }), result: z.array(FileDiff) },
+  /**
+   * IDX addition (audit Later): revert one file of a turn (or one hunk, by its index in that file's patch) to its
+   * pre-turn content. Conflict when the file changed since the turn; NotFound for an unknown turn, path or hunk.
+   */
+  'session.revert': {
+    params: z.object({ sessionId: Id, messageId: Id, path: z.string().min(1), hunk: z.number().int().nonnegative().optional() }),
+    result: z.object({ path: z.string(), reverted: z.enum(['file', 'hunk']) }),
+  },
+  /**
+   * IDX addition (audit Later): MCP servers as a running Claude session sees them (they come from the user's Claude
+   * Code config). The given session when it runs, else any running Claude session; `sessionId` null = none runs.
+   */
+  'mcp.status': {
+    params: z.object({ sessionId: Id.optional() }),
+    result: z.object({ sessionId: Id.nullable(), servers: z.array(McpServer) }),
+  },
+  /** IDX addition (audit Later): full-text search over message text in sessions that are not archived. */
+  'session.search': {
+    params: z.object({
+      query: z.string().trim().min(SEARCH.minQueryChars).max(SEARCH.maxQueryChars),
+      limit: z.number().int().positive().max(SEARCH.maxLimit).optional(),
+    }),
+    result: z.array(SessionSearchHit),
+  },
 
   'terminal.open': { params: TerminalOpenParams, result: TerminalOpenResult },
   'terminal.write': { params: z.object({ terminalId: Id, data: z.string() }), result: Ok },

@@ -49,6 +49,8 @@ export interface IdxPreload {
   openInEditor(absPath: string, editor: EditorChoice): Promise<void>;
   /** Installed editors (config EDITORS order). */
   listEditors(): Promise<EditorId[]>;
+  /** Electron's Chromium + Node.js notices in the default app; false when this build has none. */
+  openRuntimeLicences(): Promise<boolean>;
   pickFolder(): Promise<string | null>;
   pasteLastScreenshot(): Promise<string | null>;
   /** Main writes the system clipboard image to `<data>/screenshots/<uuid>.png`; null when there is none. */
@@ -80,6 +82,8 @@ export interface IdxPreload {
     selectTab(projectId: string, tabId: string): void;
     closeTab(projectId: string, tabId: string): void;
     onState(projectId: string, cb: (s: BrowserState) => void): () => void;
+    /** PNG of the active tab saved under the screenshots folder (attachable); null when there is no page or it failed. */
+    capture(projectId: string): Promise<string | null>;
   };
   update: {
     check(): Promise<void>;
@@ -135,6 +139,7 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
     revealInFinder: (abs) => b.shell.revealInFinder(abs),
     async openInEditor(abs, editor) { await b.shell.openInEditor(abs, editor); },
     listEditors: () => b.shell.listEditors(),
+    openRuntimeLicences: () => b.shell.openRuntimeLicences(),
     pickFolder: () => b.shell.pickFolder(),
     pasteLastScreenshot: () => b.shell.pasteLastScreenshot(),
     saveClipboardImage: () => b.shell.saveClipboardImage(),
@@ -159,6 +164,7 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
       newTab: (projectId, url) => void b.browser.open(projectId, url),
       selectTab: (_p, tabId) => void b.browser.activate(tabId),
       closeTab: (_p, tabId) => void b.browser.close(tabId),
+      capture: async (projectId) => { const id = activeTab(projectId); return id ? b.browser.capture(id) : null; },
       onState: (projectId, cb) => {
         void b.browser.list(projectId).then((tabs) => { tabsByProject.set(projectId, tabs); cb(toState(tabs)); });
         return b.browser.onTabs((e) => { if (e.projectId === projectId) cb(toState(e.tabs)); });

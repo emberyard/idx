@@ -1,3 +1,4 @@
+import { RENDERER } from '#config';
 import { AppWindow, Archive, Code, ExternalLink, Folder, FolderInput, FolderOpen, MessageSquare, Pencil, Plus, SquareTerminal } from 'lucide-react';
 import { type DragEvent, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type WheelEvent } from 'react';
 import { preload } from '../host/preload';
@@ -107,7 +108,7 @@ export function ProjectStrip() {
           : []),
         { kind: 'separator', id: 'sep-move' },
         { kind: 'item', id: 'new', label: 'Move to new window', icon: ExternalLink,
-          onSelect: () => void preload().moveProject(menuFor, { kind: 'new-window', screenX: window.screenX + 40, screenY: window.screenY + 40 }) },
+          onSelect: () => void preload().moveProject(menuFor, { kind: 'new-window', screenX: window.screenX + RENDERER.newWindowOffsetPx, screenY: window.screenY + RENDERER.newWindowOffsetPx }) },
         ...windows.map((w): MenuEntry => ({ kind: 'item', id: w.id, label: `Move to ${w.label}`, icon: AppWindow,
           onSelect: () => void preload().moveProject(menuFor, { kind: 'window', windowId: w.id, index: Number.MAX_SAFE_INTEGER }) })),
         { kind: 'separator', id: 'sep-archive' },

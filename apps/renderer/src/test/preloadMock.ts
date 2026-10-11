@@ -11,6 +11,7 @@ export function createPreloadMock(): IdxPreload {
     revealInFinder: vi.fn(async () => {}),
     openInEditor: vi.fn(async () => {}),
     listEditors: vi.fn(async (): Promise<EditorId[]> => ['cursor']),
+    openRuntimeLicences: vi.fn(async () => true),
     pickFolder: vi.fn(async () => null),
     pasteLastScreenshot: vi.fn(async () => null),
     saveClipboardImage: vi.fn(async () => '/tmp/idx/paste-1.png'),
@@ -25,6 +26,7 @@ export function createPreloadMock(): IdxPreload {
       show: vi.fn(), setBounds: vi.fn(), hide: vi.fn(), navigate: vi.fn(), back: vi.fn(),
       forward: vi.fn(), reload: vi.fn(), newTab: vi.fn(), selectTab: vi.fn(), closeTab: vi.fn(),
       onState: vi.fn(() => () => {}),
+      capture: vi.fn(async (): Promise<string | null> => null),
     },
     update: { check: vi.fn(async () => {}), install: vi.fn(), onStatus: vi.fn(() => () => {}) },
   };

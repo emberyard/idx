@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import type {
-  CommandInfo, DriverEvents, DriverPermission, IdxPermissionMode, ModelOption, Part, PermissionAnswer, ResumeOptions, SendInput, SessionDriver,
+  CommandInfo, DriverEvents, McpServerInfo, DriverPermission, IdxPermissionMode, ModelOption, Part, PermissionAnswer, ResumeOptions, SendInput, SessionDriver,
   SessionStatus, StartOptions, StatusEvent,
 } from '@idx/protocol/driver';
 
@@ -30,6 +30,8 @@ export class FakeDriver implements SessionDriver {
   /** What `supportedModels()` reports (tests set synthetic ids; never real model names). */
   models: ModelOption[] = [];
   commands: CommandInfo[] = [];
+  /** What `mcpServers()` reports. */
+  mcp: McpServerInfo[] = [];
   private readonly now: () => number;
   private readonly pending = new Set<string>();
   private current: StatusEvent = { status: 'idle' };
@@ -102,6 +104,7 @@ export class FakeDriver implements SessionDriver {
   async stop(): Promise<void> { this.record('stop'); }
   async supportedModels(): Promise<ModelOption[]> { return this.models; }
   async supportedCommands(): Promise<CommandInfo[]> { return this.commands; }
+  async mcpServers(): Promise<McpServerInfo[]> { return this.mcp; }
 
   // ---- test controls ----
 

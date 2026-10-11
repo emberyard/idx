@@ -17,7 +17,7 @@ export function Sidebar({ rail }: { rail?: ReactNode }) {
   const actions = useActions();
   const client = useClient();
   const store = useIdxStore();
-  const now = useNow(RENDERER.clockTickMs * 30);
+  const now = useNow(RENDERER.ageTickMs);
   const hidden = useIdx((s) => s.pendingArchive);
   const groups = useMemo(
     () => groupSessions(projectId ? projectSessions(sessions, projectId).filter((x) => !hidden[x.id]) : [], now, RENDERER.settleAfterMs),

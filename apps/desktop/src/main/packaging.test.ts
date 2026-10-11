@@ -25,3 +25,10 @@ describe('packaging: notification actions (IDX-30)', () => {
     expect(config.mac?.extendInfo).toMatchObject({ NSUserNotificationAlertStyle: 'alert' });
   });
 });
+
+describe('packaging: runtime licences (IDX-33)', () => {
+  it('copies Electron\'s Chromium + Node.js notices into the app after packing', async () => {
+    const { copyRuntimeLicences } = await import('../../scripts/after-pack.ts');
+    expect(config.afterPack).toBe(copyRuntimeLicences);
+  });
+});

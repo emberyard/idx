@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Message } from '@idx/protocol/schemas';
+import { RpcErrorCode } from '@idx/protocol/rpc';
 import { makeSessionEnv, type SessionEnv } from './session-env.js';
 
 let env: SessionEnv;
@@ -26,6 +27,11 @@ describe('session.diff (per-turn snapshots)', () => {
     const diffs = await env.sessions.diff(s.id, 'turn:r1');
     expect(diffs).toEqual([{ path: 'notes.md', add: 1, del: 1, patch: expect.stringContaining('-beta\n+BETA') }]);
     expect(readFileSync(file, 'utf8')).toBe('alpha\nBETA\n');
+    // Revert (audit Later): the hunk, then refused once nothing of it is left; RPC errors carry the reason.
+    expect(await env.sessions.revert(s.id, 'turn:r1', 'notes.md', 0)).toEqual({ path: 'notes.md', reverted: 'hunk' });
+    expect(readFileSync(file, 'utf8')).toBe('alpha\nbeta\n');
+    await expect(env.sessions.revert(s.id, 'turn:r1', 'notes.md')).rejects.toMatchObject({ code: RpcErrorCode.Conflict });
+    await expect(env.sessions.revert(s.id, 'turn:r1', 'other.md')).rejects.toMatchObject({ code: RpcErrorCode.NotFound });
   });
 
   it('a summary whose files were never snapshotted stays without the diff flag', async () => {

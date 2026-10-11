@@ -1,0 +1,47 @@
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { collectNotices, licenseOf, normaliseRepository, resolvePackageDir, serialiseNotices, type NoticesFile } from './collect';
+import { NOTICES_EXTRA, NOTICES_ROOTS } from './roots';
+
+const desktop = join(dirname(fileURLToPath(import.meta.url)), '../..');
+const committed = JSON.parse(readFileSync(join(desktop, 'src/notices/third-party-notices.json'), 'utf8')) as NoticesFile;
+
+describe('third-party notices (IDX-33)', () => {
+  it('is non-empty and every entry has a name, version and licence', () => {
+    expect(committed.packages.length).toBeGreaterThan(100);
+    for (const p of committed.packages) {
+      expect(p.name, JSON.stringify(p)).not.toBe('');
+      expect(p.version, p.name).not.toBe('');
+      expect(p.license.trim(), `${p.name} has no licence`).not.toBe('');
+    }
+  });
+  it('matches the installed production tree (run `pnpm build` or `pnpm --filter @idx/desktop notices` after a dependency change)', () => {
+    const fresh = serialiseNotices(collectNotices({ roots: NOTICES_ROOTS.map((r) => join(desktop, r)), extra: [...NOTICES_EXTRA] }));
+    expect(fresh).toBe(serialiseNotices(committed));
+  });
+  it('carries the Claude Agent SDK notice verbatim from its package and marks it proprietary', () => {
+    const sdkDir = resolvePackageDir(join(desktop, '../../packages/adapter-claude'), '@anthropic-ai/claude-agent-sdk');
+    expect(sdkDir).not.toBeNull();
+    const text = readFileSync(join(sdkDir!, 'LICENSE.md'), 'utf8').trim();
+    const sdk = committed.packages.find((p) => p.name === '@anthropic-ai/claude-agent-sdk');
+    expect(sdk?.license).toBe('Proprietary');
+    expect(sdk?.licenseText).toBe(text);
+  });
+  it('lists the Electron runtime and the renderer bundle, never dev tools or workspace packages', () => {
+    const names = new Set(committed.packages.map((p) => p.name));
+    for (const n of ['electron', 'react', 'better-sqlite3', 'electron-updater']) expect(names.has(n), n).toBe(true);
+    for (const n of ['vitest', 'typescript', 'electron-builder', 'vite']) expect(names.has(n), n).toBe(false);
+    expect([...names].filter((n) => n.startsWith('@idx/'))).toEqual([]);
+  });
+  it('normalises repositories and licence fields', () => {
+    expect(normaliseRepository({ repository: 'git+https://github.com/a/b.git' })).toBe('https://github.com/a/b');
+    expect(normaliseRepository({ repository: 'a/b' })).toBe('https://github.com/a/b');
+    expect(normaliseRepository({ repository: { url: 'git://github.com/a/b.git' } })).toBe('https://github.com/a/b');
+    expect(normaliseRepository({ homepage: 'https://x.dev' })).toBe('https://x.dev');
+    expect(licenseOf({ license: 'SEE LICENSE IN README.md' }, '© Co. All rights reserved.')).toBe('Proprietary');
+    expect(licenseOf({ license: 'SEE LICENSE IN LICENSE' }, 'Permission is granted')).toBe('Custom');
+    expect(licenseOf({ licenses: [{ type: 'MIT' }, { type: 'Apache-2.0' }] }, '')).toBe('MIT OR Apache-2.0');
+  });
+});

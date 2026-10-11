@@ -96,3 +96,23 @@ it('Promote is not offered for a regular project', async () => {
   await user.type(screen.getByRole('textbox', { name: 'Search projects, sessions and commands' }), 'promote sandbox');
   expect(screen.queryByText('Promote sandbox to a folder…')).toBeNull();
 });
+
+it('searches message text across sessions after a pause and opens the matching session (audit Later)', async () => {
+  const { user, client, store } = renderWithIdx(<CommandPalette />, {
+    state,
+    client: (await import('../test/fakeHost')).createFakeHost({
+      'session.search': ({ query }: { query: string }) => (query === 'backoff' ? [{ sessionId: 's1', projectId: 'p2', messageId: 'm9', role: 'assistant', ts: 5, snippet: '…use exponential backoff here…', matchStart: 17, matchLength: 7 }] : []),
+    }),
+  });
+  const input = screen.getByRole('textbox', { name: 'Search projects, sessions and commands' });
+  await user.type(input, 'b');
+  expect(client.calls.some((c) => c.method === 'session.search')).toBe(false);
+  await user.type(input, 'ackoff');
+  const group = await screen.findByRole('group', { name: 'Messages' });
+  expect(group).toHaveTextContent('…use exponential backoff here…');
+  expect(group).toHaveTextContent('Write launch post');
+  expect(client.calls.filter((c) => c.method === 'session.search')).toHaveLength(1);
+  await user.click(screen.getByRole('option', { name: /use exponential backoff/ }));
+  expect(store.getState().activeSessionByProject.p2).toBe('s1');
+  expect(store.getState().paletteOpen).toBe(false);
+});

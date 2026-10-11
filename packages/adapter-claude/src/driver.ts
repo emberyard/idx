@@ -2,7 +2,7 @@ import { randomUUID, type UUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import type { ModelInfo, SDKMessage, SDKResultMessage, SDKUserMessage, SlashCommand } from '@anthropic-ai/claude-agent-sdk';
 import { AsyncQueue } from './async-queue.js';
-import type { ClaudeSessionDriver, CommandInfo, DriverEvents, HandoffInfo, IdxPermissionMode, InitInfo, ModelOption, Part, PermissionAnswer, ResumeOptions, RewindOutcome, SendInput, SessionStatus, StartOptions, StatusEvent } from '@idx/protocol/driver';
+import type { ClaudeSessionDriver, CommandInfo, McpServerInfo, DriverEvents, HandoffInfo, IdxPermissionMode, InitInfo, ModelOption, Part, PermissionAnswer, ResumeOptions, RewindOutcome, SendInput, SessionStatus, StartOptions, StatusEvent } from '@idx/protocol/driver';
 import { buildUserMessage, type ReadFileFn } from './images.js';
 import { TranscriptMapper } from './mapper.js';
 import { buildQueryOptions, toSdkMode } from './options.js';
@@ -56,6 +56,7 @@ export class ClaudeDriver implements ClaudeSessionDriver {
   #turnWaiters: Array<() => void> = [];
   #models: ModelInfo[] = [];
   #commands: SlashCommand[] = [];
+  #mcp: McpServerInfo[] = [];
   #terminalFromInit: string[] = [];
 
   constructor(cfg: ClaudeDriverConfig) {
@@ -159,6 +160,19 @@ export class ClaudeDriver implements ClaudeSessionDriver {
   async supportedCommands(): Promise<CommandInfo[]> {
     if (this.#live) this.#commands = await this.#live.q.supportedCommands();
     return this.#commandInfos(this.#commands);
+  }
+
+  /** MCP servers from the live CLI (`mcpServerStatus()`); the last list seen while not running. */
+  async mcpServers(): Promise<McpServerInfo[]> {
+    if (this.#live) {
+      this.#mcp = (await this.#live.q.mcpServerStatus()).map((s) => ({
+        name: s.name, status: s.status, toolCount: s.tools?.length ?? 0,
+        ...(s.scope ?? s.source ? { scope: s.scope ?? s.source } : {}),
+        ...(s.error ? { error: s.error } : {}),
+        ...(s.serverInfo?.version ? { serverVersion: s.serverInfo.version } : {}),
+      }));
+    }
+    return this.#mcp;
   }
 
   #commandInfos(commands: SlashCommand[]): CommandInfo[] {

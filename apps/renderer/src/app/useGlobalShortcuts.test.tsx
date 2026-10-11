@@ -112,3 +112,17 @@ describe('⌘⌥↑ / ⌘⌥↓ move through the sidebar sessions (audit Next)',
     expect(active(store)).toBe('s2');
   });
 });
+
+describe('⌘⇧J maximizes the right panel (audit Later)', () => {
+  it('key and View ▸ Maximize Right Panel both toggle it; a closed panel opens maximized', () => {
+    let fire: (c: MenuCommand) => void = () => {};
+    vi.mocked(pm().onMenuCommand).mockImplementation((cb) => { fire = cb; return () => {}; });
+    const { store } = renderWithIdx(<Probe />, { state: state('idle') });
+    fireEvent.keyDown(window, { key: 'j', metaKey: true, shiftKey: true });
+    expect(store.getState().rightPanel.open).toBe(true);
+    expect(store.getState().panelMaximized).toBe(true);
+    act(() => fire('maximize-panel'));
+    expect(store.getState().panelMaximized).toBe(false);
+    expect(store.getState().rightPanel.open).toBe(true);
+  });
+});

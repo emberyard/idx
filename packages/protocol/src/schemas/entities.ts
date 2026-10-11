@@ -227,6 +227,17 @@ export type HostLock = z.infer<typeof HostLock>;
 export const SlashCommand = z.object({ name: z.string().min(1), description: z.string(), argumentHint: z.string().optional() });
 export type SlashCommand = z.infer<typeof SlashCommand>;
 /** Model picker entry, fed by the SDK's `supportedModels()`; never hardcoded (subsystem D). */
+/** An MCP server of the Claude CLI (audit Later: Settings ▸ Connections). `status` is an open set. */
+export const McpServer = z.object({
+  name: z.string().min(1),
+  status: z.string().min(1),
+  scope: z.string().optional(),
+  toolCount: z.number().int().nonnegative(),
+  error: z.string().optional(),
+  serverVersion: z.string().optional(),
+});
+export type McpServer = z.infer<typeof McpServer>;
+
 export const ModelInfo = z.object({
   value: z.string().min(1),
   displayName: z.string(),

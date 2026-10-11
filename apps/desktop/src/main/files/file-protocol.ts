@@ -1,3 +1,4 @@
+import { HTTP_STATUS } from '@idx/protocol/config-desktop';
 import { extname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { FILE_HOST, FILE_SCHEME } from '../../shared/file-url';
 
@@ -98,28 +99,28 @@ const deny = (status: number): FilePlan => ({ status, headers: { ...BASE_HEADERS
 
 export async function planFileResponse(d: FilePlanDeps): Promise<FilePlan> {
   const requested = parseIdxFileUrl(d.url);
-  if (requested === null) return deny(403);
+  if (requested === null) return deny(HTTP_STATUS.forbidden);
   let real: string;
   try {
     real = await d.realpath(requested); // resolves symlinks so a link cannot escape a root
   } catch {
-    return deny(404);
+    return deny(HTTP_STATUS.notFound);
   }
-  if (!isInsideRoots(real, await d.roots())) return deny(403);
+  if (!isInsideRoots(real, await d.roots())) return deny(HTTP_STATUS.forbidden);
   // Type comes from the file actually served: a `.png` symlink to an `.html` file must not pass.
   const type = contentTypeFor(real);
-  if (type === null) return deny(403);
+  if (type === null) return deny(HTTP_STATUS.forbidden);
   const st = await d.stat(real);
-  if (!st.isFile) return deny(403); // no directory listing
+  if (!st.isFile) return deny(HTTP_STATUS.forbidden); // no directory listing
   const range = parseRange(d.rangeHeader, st.size);
-  if (range === 'invalid') return { status: 416, headers: { ...BASE_HEADERS, 'Content-Range': `bytes */${st.size}` } };
+  if (range === 'invalid') return { status: HTTP_STATUS.rangeNotSatisfiable, headers: { ...BASE_HEADERS, 'Content-Range': `bytes */${st.size}` } };
   const headers: Record<string, string> = { ...BASE_HEADERS, 'Content-Type': type, 'Accept-Ranges': 'bytes' };
   if (range === null) {
-    if (st.size === 0) return { status: 200, headers: { ...headers, 'Content-Length': '0' }, path: real };
-    return { status: 200, headers: { ...headers, 'Content-Length': String(st.size) }, path: real, range: { start: 0, end: st.size - 1 } };
+    if (st.size === 0) return { status: HTTP_STATUS.ok, headers: { ...headers, 'Content-Length': '0' }, path: real };
+    return { status: HTTP_STATUS.ok, headers: { ...headers, 'Content-Length': String(st.size) }, path: real, range: { start: 0, end: st.size - 1 } };
   }
   return {
-    status: 206,
+    status: HTTP_STATUS.partialContent,
     headers: { ...headers, 'Content-Length': String(range.end - range.start + 1), 'Content-Range': `bytes ${range.start}-${range.end}/${st.size}` },
     path: real,
     range,

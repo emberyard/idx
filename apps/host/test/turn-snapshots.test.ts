@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -97,5 +97,90 @@ describe('TurnSnapshots', () => {
     await snaps.finishTurn('s1', 'turn:t2', [join(work, 'a.txt')]);
     expect((await snaps.diff('s1', 'turn:t2', work))?.[0]?.patch).toContain('-2\n+3');
     expect((await snaps.diff('s1', 'turn:t1', work))?.[0]?.patch).toContain('-1\n+2');
+  });
+});
+
+describe('TurnSnapshots revert (audit Later)', () => {
+  const read = (p: string) => readFileSync(join(work, p), 'utf8');
+  const lines = (n: number, edit: Record<number, string> = {}) => Array.from({ length: n }, (_, i) => edit[i + 1] ?? `line ${i + 1}`).join('\n') + '\n';
+  async function turn(files: Record<string, string | null>, id = 'turn:r1') {
+    snaps.beginTurn('s1', work);
+    for (const [p, next] of Object.entries(files)) {
+      snaps.fileWillChange('s1', join(work, p));
+      if (next === null) rmSync(join(work, p)); else writeFileSync(join(work, p), next);
+    }
+    expect(await snaps.finishTurn('s1', id, Object.keys(files).map((p) => join(work, p)))).toBe(true);
+  }
+
+  it('reverts a whole file to its pre-turn content, and deletes a file the turn created', async () => {
+    writeFileSync(join(work, 'a.txt'), 'one\ntwo\n');
+    await turn({ 'a.txt': 'one\nTWO\n', 'new.md': 'hello\n' });
+    expect(await snaps.revert('s1', 'turn:r1', work, 'a.txt')).toEqual({ ok: true, reverted: 'file' });
+    expect(read('a.txt')).toBe('one\ntwo\n');
+    expect(await snaps.revert('s1', 'turn:r1', work, 'new.md')).toEqual({ ok: true, reverted: 'file' });
+    expect(existsSync(join(work, 'new.md'))).toBe(false);
+  });
+
+  it('restores a file the turn deleted', async () => {
+    writeFileSync(join(work, 'gone.txt'), 'keep me\n');
+    await turn({ 'gone.txt': null });
+    expect(await snaps.revert('s1', 'turn:r1', work, 'gone.txt')).toEqual({ ok: true, reverted: 'file' });
+    expect(read('gone.txt')).toBe('keep me\n');
+  });
+
+  it('refuses a whole-file revert when the file changed since the turn', async () => {
+    writeFileSync(join(work, 'a.txt'), 'one\n');
+    await turn({ 'a.txt': 'two\n' });
+    writeFileSync(join(work, 'a.txt'), 'three\n');
+    expect(await snaps.revert('s1', 'turn:r1', work, 'a.txt')).toEqual({ ok: false, reason: 'changed' });
+    expect(read('a.txt')).toBe('three\n');
+    expect(await snaps.revert('s1', 'turn:r1', work, 'nope.txt')).toEqual({ ok: false, reason: 'not_found' });
+    expect(await snaps.revert('s1', 'turn:none', work, 'a.txt')).toEqual({ ok: false, reason: 'not_found' });
+  });
+
+  it('reverts one hunk at a time, in any order; a hunk already reverted no longer applies', async () => {
+    writeFileSync(join(work, 'big.txt'), lines(40));
+    await turn({ 'big.txt': lines(40, { 5: 'FIVE', 30: 'THIRTY' }) });
+    const diff = (await snaps.diff('s1', 'turn:r1', work))![0]!;
+    expect(diff.patch.match(/^@@/gm)).toHaveLength(2);
+    expect(await snaps.revert('s1', 'turn:r1', work, 'big.txt', 1)).toEqual({ ok: true, reverted: 'hunk' });
+    expect(read('big.txt')).toBe(lines(40, { 5: 'FIVE' }));
+    expect(await snaps.revert('s1', 'turn:r1', work, 'big.txt', 0)).toEqual({ ok: true, reverted: 'hunk' });
+    expect(read('big.txt')).toBe(lines(40));
+    expect(await snaps.revert('s1', 'turn:r1', work, 'big.txt', 0)).toEqual({ ok: false, reason: 'changed' });
+    expect(await snaps.revert('s1', 'turn:r1', work, 'big.txt', 7)).toEqual({ ok: false, reason: 'not_found' });
+  });
+
+  it('never relocates a hunk: any edit outside the reverted hunks since the turn refuses, and nothing is written', async () => {
+    writeFileSync(join(work, 'big.txt'), lines(40));
+    await turn({ 'big.txt': lines(40, { 5: 'FIVE', 30: 'THIRTY' }) });
+    const moved = `new top\n${lines(40, { 5: 'FIVE', 30: 'THIRTY' })}`;
+    writeFileSync(join(work, 'big.txt'), moved);
+    expect(await snaps.revert('s1', 'turn:r1', work, 'big.txt', 1)).toEqual({ ok: false, reason: 'changed' });
+    expect(read('big.txt')).toBe(moved);
+  });
+
+  it('verifier repro: two identical blocks, the turn changed A, the user then edited A and made B look like the turn\'s A → refuses', async () => {
+    const block = (y: string) => ['x', y, 'z'];
+    const file = (a: string, b: string) => [...block(a), ...Array.from({ length: 12 }, (_, i) => `gap ${i}`), ...block(b)].join('\n') + '\n';
+    writeFileSync(join(work, 'twin.txt'), file('y', 'y'));
+    await turn({ 'twin.txt': file('Y', 'y') });
+    // Later, by hand: A changed again, and B now holds exactly the turn's new lines for A.
+    writeFileSync(join(work, 'twin.txt'), file('30', 'Y'));
+    expect(await snaps.revert('s1', 'turn:r1', work, 'twin.txt', 0)).toEqual({ ok: false, reason: 'changed' });
+    expect(read('twin.txt')).toBe(file('30', 'Y'));
+    // The same edit to B alone (A intact) is outside the hunk: still refused.
+    writeFileSync(join(work, 'twin.txt'), file('Y', '20'));
+    expect(await snaps.revert('s1', 'turn:r1', work, 'twin.txt', 0)).toEqual({ ok: false, reason: 'changed' });
+    writeFileSync(join(work, 'twin.txt'), file('Y', 'y'));
+    expect(await snaps.revert('s1', 'turn:r1', work, 'twin.txt', 0)).toEqual({ ok: true, reverted: 'hunk' });
+    expect(read('twin.txt')).toBe(file('y', 'y'));
+  });
+
+  it('keeps a missing final newline right when a hunk touches the end of the file', async () => {
+    writeFileSync(join(work, 'e.txt'), 'a\nb');
+    await turn({ 'e.txt': 'a\nB\n' });
+    expect(await snaps.revert('s1', 'turn:r1', work, 'e.txt', 0)).toEqual({ ok: true, reverted: 'hunk' });
+    expect(read('e.txt')).toBe('a\nb');
   });
 });

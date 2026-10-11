@@ -42,6 +42,7 @@ export function createElectronView(partition: string, cb: ViewCallbacks): ViewHa
     goForward: () => wc.navigationHistory.goForward(),
     reload: () => wc.reload(),
     setBounds: (r) => view.setBounds(r),
+    capture: async () => (await wc.capturePage()).toPNG(),
     destroy: () => { if (!wc.isDestroyed()) wc.close(); },
   };
   nativeViews.set(handle, view);

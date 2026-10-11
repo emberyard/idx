@@ -49,7 +49,7 @@ export const HomeRecents = forwardRef<HomeRecentsHandle>(function HomeRecents(_p
   const client = useClient();
   const store = useIdxStore();
   const width = useReadingWidth();
-  const now = useNow(RENDERER.clockTickMs * 30);
+  const now = useNow(RENDERER.ageTickMs);
   const sessions = useIdx((s) => s.sessions);
   const projects = useIdx((s) => s.projects);
   const hidden = useIdx((s) => s.pendingArchive);

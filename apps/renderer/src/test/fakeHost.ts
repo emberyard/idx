@@ -14,7 +14,7 @@ const DEFAULTS: Partial<Record<keyof RpcMap, unknown>> = {
   'project.list': [], 'session.list': [], 'session.messages': { messages: [], pendingPermissions: [] }, 'session.commands': [],
   'session.models': [], 'session.diff': [], 'files.tree': [], 'files.scan': { entries: [], truncated: false }, 'attention.list': [],
   'window.list': [], 'profile.list': [], 'host.version': { version: '0.0.0-test' },
-  'settings.get': { sandboxCleanupDays: 14 },
+  'settings.get': { sandboxCleanupDays: 14 }, 'session.search': [],
 };
 
 export function createFakeHost(handlers: Handlers = {}): FakeHost {

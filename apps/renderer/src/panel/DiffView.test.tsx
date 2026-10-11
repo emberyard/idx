@@ -1,5 +1,6 @@
 import { screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { useToasts } from '../ui/Toast';
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { makeProject } from '../test/fixtures';
 import { createFakeHost } from '../test/fakeHost';
@@ -71,5 +72,41 @@ describe('DiffView', () => {
     renderWithIdx(<DiffView projectId="p1" />, { client, state: base(true) });
     expect(await screen.findByText('Binary file')).toBeInTheDocument();
     expect(screen.getByText('Too large to diff')).toBeInTheDocument();
+  });
+  it('reverts a whole file after a confirm, then shows it as reverted (audit Later)', async () => {
+    const client = createFakeHost({ 'session.diff': () => [{ path: 'greet.js', patch, add: 1, del: 1 }], 'session.revert': (p) => ({ path: p.path, reverted: 'file' as const }) });
+    const { user } = renderWithIdx(<DiffView projectId="p1" />, { client, state: base(true) });
+    await user.click(await screen.findByRole('button', { name: 'Revert greet.js' }));
+    const dialog = screen.getByRole('dialog', { name: 'Revert this file?' });
+    expect(dialog).toHaveTextContent('greet.js goes back to how it was before this turn.');
+    expect(dialog).toHaveTextContent('If the file changed since this turn, nothing is touched.');
+    expect(client.calls.some((c) => c.method === 'session.revert')).toBe(false);
+    await user.click(screen.getByRole('button', { name: 'Revert' }));
+    expect(client.calls.find((c) => c.method === 'session.revert')?.params).toEqual({ sessionId: 's1', messageId: 'a1', path: 'greet.js' });
+    expect(await screen.findByRole('button', { name: 'greet.js reverted' })).toBeDisabled();
+    expect(useToasts.getState().items.map((t) => t.title)).toContain('Reverted greet.js');
+  });
+  it('reverts one hunk by its index; a conflict is reported and nothing is marked', async () => {
+    const two = '@@ -1,1 +1,1 @@\n-old\n+new\n@@ -9,1 +9,1 @@\n-a\n+b\n';
+    const client = createFakeHost({
+      'session.diff': () => [{ path: 'greet.js', patch: two, add: 2, del: 2 }],
+      'session.revert': (p) => (p.hunk === 1 ? { path: p.path, reverted: 'hunk' as const } : Promise.reject(new Error('greet.js changed after this turn; revert it by hand'))),
+    });
+    const { user } = renderWithIdx(<DiffView projectId="p1" />, { client, state: base(true) });
+    await user.click(await screen.findByRole('button', { name: 'Revert change 2 in greet.js' }));
+    expect(screen.getByRole('dialog', { name: 'Revert this change?' })).toHaveTextContent('If the file changed since this turn (other than changes reverted here), nothing is touched.');
+    await user.click(screen.getByRole('button', { name: 'Revert' }));
+    expect(client.calls.find((c) => c.method === 'session.revert')?.params).toEqual({ sessionId: 's1', messageId: 'a1', path: 'greet.js', hunk: 1 });
+    expect(await screen.findByRole('button', { name: 'Change 2 in greet.js reverted' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Revert change 1 in greet.js' }));
+    await user.click(screen.getByRole('button', { name: 'Revert' }));
+    await waitFor(() => expect(useToasts.getState().items.map((t) => t.description)).toContain('greet.js changed after this turn; revert it by hand'));
+    expect(screen.getByRole('button', { name: 'Revert change 1 in greet.js' })).toBeEnabled();
+  });
+  it('offers no revert for binary or too-large files', async () => {
+    const client = createFakeHost({ 'session.diff': () => [{ path: 'logo.png', patch: '', add: 0, del: 0, kind: 'binary' }] });
+    renderWithIdx(<DiffView projectId="p1" />, { client, state: base(true) });
+    expect(await screen.findByText('Binary file')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Revert/ })).toBeNull();
   });
 });

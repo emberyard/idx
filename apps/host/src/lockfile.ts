@@ -1,5 +1,5 @@
 import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { PRODUCT_NAME } from '@idx/protocol/config';
+import { HOST_LOCKFILE_MODE, PRODUCT_NAME } from '@idx/protocol/config';
 import { HostLock } from '@idx/protocol/schemas';
 
 export class HostAlreadyRunningError extends Error {
@@ -58,7 +58,7 @@ export function writeLock(file: string, lock: HostLock, alive: (pid: number) => 
   const reservedByCaller = held.has(file) && held.get(file) === null;
   if (!reservedByCaller) assertNoLiveHost(file, alive);
   const tmp = `${file}.${process.pid}.tmp`;
-  writeFileSync(tmp, JSON.stringify(lock), { mode: 0o600 });
+  writeFileSync(tmp, JSON.stringify(lock), { mode: HOST_LOCKFILE_MODE });
   renameSync(tmp, file);
   held.set(file, lock.token);
 }

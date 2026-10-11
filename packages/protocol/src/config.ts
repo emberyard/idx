@@ -31,7 +31,26 @@ export const AUTO_TITLE_MAX_CHARS = 40;
 /** Host setting default: archive sandboxes idle this many days at host start (0 = never). */
 export const SANDBOX_CLEANUP_DEFAULT_DAYS = 14;
 export const SANDBOX_CLEANUP_MAX_DAYS = 3650;
-export const DAY_MS = 24 * 60 * 60 * 1000;
+/**
+ * Unit conversions (IDX-35 constants lint): the only place 1000, 60, 24 and 1024 are spelled. Sizes, durations and
+ * limits below are written in these units where it reads better.
+ */
+export const UNITS = {
+  secondMs: 1000,
+  secondsPerMinute: 60,
+  minutesPerHour: 60,
+  hoursPerDay: 24,
+  minuteMs: 60_000,
+  /** Bytes in a KB as Finder shows file sizes in previews (binary). */
+  kb: 1024,
+  thousand: 1000,
+  million: 1_000_000,
+} as const;
+export const DAY_MS = UNITS.hoursPerDay * UNITS.minutesPerHour * UNITS.minuteMs;
+/** Highest TCP port; a host lockfile naming a port above it is corrupt. */
+export const MAX_TCP_PORT = 65_535;
+/** The host lockfile (it carries the WebSocket token) is readable by the user only. */
+export const HOST_LOCKFILE_MODE = 0o600;
 /** Bytes of entropy in the host's WebSocket token. */
 export const HOST_TOKEN_BYTES = 32;
 
@@ -194,6 +213,10 @@ export const DIFFS = {
   /** Bytes scanned for a NUL to call a file binary. */
   binarySniffBytes: 8192,
   gitTimeoutMs: 10_000,
+  /** Output caps for the git probes: a one-line answer (rev-parse), `cat-file -e`, and `status --porcelain` of a large repo. */
+  gitLineMaxBytes: 64 * 1024,
+  gitProbeMaxBytes: 1024,
+  gitStatusMaxBytes: 64 * 1024 * 1024,
 } as const;
 
 /** Renderer behaviour constants (subsystem D). Visual values live in @idx/tokens. */
@@ -220,6 +243,22 @@ export const RENDERER = {
   resumeCommand: 'claude --resume',
   /** Home (IDX-25): how many recent chats (sessions across every project and sandbox) and folders it lists. */
   home: { recentLimit: 12, projectLimit: 6 },
+  /** A tool call's one-line summary (raw input JSON when the tool has no known field) is cut to this many characters. */
+  toolSummaryMaxChars: 160,
+  /** A project dragged out from the strip menu opens its new window this far (px) down and right of this one. */
+  newWindowOffsetPx: 40,
+  /** Costs above zero but under this show as "<$0.01" (they would round to $0.00). */
+  costShownMinUsd: 0.005,
+  /** Fuzzy match weights (⌘K, @ files): a match at the start, after a separator, right after the previous match; minus this per skipped character. */
+  fuzzy: { prefixBonus: 10, wordStartBonus: 8, consecutiveBonus: 5, gapPenalty: 0.1 },
+  /** ⌘K ranks recent items up by at most this many points, one point less per day of age. */
+  paletteRecencyMaxBoost: 5,
+  /** Composer toolbar: flex-shrink weights that make the chips give way one at a time (profile, model, mode). */
+  toolbarShrinkSteps: [1_000_000, 1_000, 1],
+  /** Dev-server autodetect (audit Later): terminal output kept per terminal so a URL split across chunks is still found. */
+  devServerTailChars: 512,
+  /** Radix of the renderer's local ids (`<prefix>-<time>-<n>`). */
+  localIdRadix: 36,
 } as const;
 
 // ---- Subsystem E: terminals, Claude session capture, files, Gemini ----
@@ -295,6 +334,29 @@ export const FILES_PANEL = {
 export const ATTENTION = {
   /** A permission notification's "Tool: command" line is cut to this many characters. */
   permissionLineMax: 120,
+} as const;
+
+/**
+ * About and licences (IDX-33). The three sentences are verbatim from the terms pass (Confluence 224723366,
+ * "Terms & compliance — IDX", site copy + footer), with the display name from PRODUCT_NAME.
+ * No source-licence line yet: Apache-2.0 vs BUSL is Rahul's open decision.
+ */
+export const ABOUT = {
+  /** Native app menu ▸ About sends this renderer command: it opens Settings ▸ About (not the bare native panel). */
+  menuCommand: 'show-about',
+  siteUrl: 'https://emberyard.github.io/idx-site/',
+  termsUrl: 'https://emberyard.github.io/idx-site/legal/terms/',
+  privacyUrl: 'https://emberyard.github.io/idx-site/legal/privacy/',
+  /** The source repo is private; the public release feed takes issues. */
+  issuesUrl: 'https://github.com/emberyard/idx-releases/issues',
+  bringYourOwn: `Bring your own Claude Code. ${PRODUCT_NAME} runs the Claude Code you already installed and signed in to. Your usage is billed by Anthropic to your own account.`,
+  gemini: `Gemini: use a Gemini API key (recommended by Google). ${PRODUCT_NAME} also includes a built-in terminal for any CLI you have installed.`,
+  independence: `${PRODUCT_NAME} is an independent product by emberyard, not affiliated with, endorsed by, or sponsored by Anthropic or Google. Claude is a trademark of Anthropic PBC; Gemini and Antigravity are trademarks of Google LLC.`,
+  /** Electron's Chromium + Node.js notices; packaging copies it into Contents/Resources (scripts/after-pack.ts). */
+  runtimeLicencesFile: 'LICENSES.chromium.html',
+  /** Shown before the build commit; the commit comes from the renderer build (`git rev-parse --short HEAD`). */
+  buildLabel: 'Build',
+  devBuildLabel: 'development build',
 } as const;
 
 export const GEMINI_SIGN_IN = {
@@ -400,6 +462,8 @@ export const SHORTCUTS = [
   { id: 'edit.pasteMatchStyle', keys: ['mod+alt+shift+v'], label: 'Paste and match style', scope: 'app', menu: 'edit' },
   { id: 'sidebar.toggle', keys: ['mod+b'], label: 'Toggle sidebar', scope: 'app', menu: 'view', menuLabel: 'Toggle Sidebar', command: 'toggle-sidebar' },
   { id: 'panel.toggle', keys: ['mod+j'], label: 'Toggle right panel', scope: 'app', menu: 'view', menuLabel: 'Toggle Right Panel', command: 'toggle-panel' },
+  // Audit Later: the panel takes the chat column's width (the chat stays mounted); again restores. Opens a closed panel.
+  { id: 'panel.maximize', keys: ['mod+shift+j'], label: 'Maximize or restore the right panel', scope: 'app', menu: 'view', menuLabel: 'Maximize Right Panel', command: 'maximize-panel' },
   { id: 'turn.stop', keys: ['mod+.', 'esc'], label: 'Stop the running turn', scope: 'app', menu: 'chat', menuLabel: 'Stop Turn', command: 'stop-turn' },
   { id: 'composer.focus', keys: ['mod+l'], label: 'Focus the message box', scope: 'app', menu: 'chat', menuLabel: 'Focus Message Box', command: 'focus-composer' },
   // Session and transcript actions (IDX-22). Bound where the chat lives; ⌘⇧C is the audit's "copy last answer".
@@ -482,6 +546,30 @@ export const PERF = {
   eagerResumeConcurrency: 2,
   /** Renderer: deltas are applied once per animation frame; this timer flushes them when rAF is throttled (hidden window). */
   deltaFlushFallbackMs: 100,
+} as const;
+
+/** Settings ▸ Connections (audit Later): words for the MCP statuses the Claude CLI reports; unknown ones show as-is. */
+export const MCP = {
+  statusLabels: { connected: 'Connected', failed: 'Failed', 'needs-auth': 'Needs sign-in', pending: 'Starting', disabled: 'Disabled' } as Readonly<Record<string, string>>,
+} as const;
+
+/**
+ * Full-text session search (IDX-35, audit Later): ⌘K matches message text across every listed session, not only titles.
+ * The host matches user and assistant text parts (case-insensitive substring), newest first, one hit per message.
+ */
+export const SEARCH = {
+  minQueryChars: 2,
+  maxQueryChars: 200,
+  defaultLimit: 20,
+  maxLimit: 100,
+  /** Characters of context kept on each side of the match in a hit's snippet. */
+  snippetRadiusChars: 48,
+  /** ⌘K waits this long after the last keystroke before asking the host. */
+  debounceMs: 150,
+  /** Opening a message hit highlights its row this long. */
+  revealHighlightMs: 2000,
+  /** Opening a hit loads at most this many older history pages to reach it. */
+  revealMaxPages: 50,
 } as const;
 
 /** Transcript history (IDX-19): loaded bottom-first, one page at a time, older pages as the reader scrolls up. */
