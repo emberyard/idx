@@ -14,7 +14,8 @@ const SPEC_METHODS = [
 ];
 const ADDED_METHODS = ['session.messages', 'window.unregister', 'files.reveal', 'session.commands', 'session.models', 'session.diff',
   'session.quickStart', 'project.rename', 'settings.get', 'settings.set', 'session.setPinned',
-  'session.unarchive', 'project.unarchive', 'profile.setEnv', 'session.search', 'session.revert', 'mcp.status'];
+  'session.unarchive', 'project.unarchive', 'profile.setEnv', 'session.search', 'session.revert', 'mcp.status',
+  'secrets.status', 'secrets.provide'];
 const SPEC_EVENTS = ['session.event', 'terminal.data', 'attention.changed', 'project.changed', 'files.changed'];
 
 describe('rpc contract', () => {
@@ -73,6 +74,17 @@ describe('rpc contract', () => {
     expect(methods['settings.set'].params.parse({})).toEqual({});
     expect(methods['settings.set'].params.safeParse({ sandboxCleanupDays: -1 }).success).toBe(false);
     expect(methods['settings.get'].result.parse({ sandboxCleanupDays: 14 })).toEqual({ sandboxCleanupDays: 14 });
+  });
+
+  it('validates the IDX-34 secrets methods and event', () => {
+    const key = Buffer.alloc(32, 9).toString('base64');
+    expect(methods['secrets.provide'].params.parse({ key })).toEqual({ key });
+    expect(methods['secrets.provide'].params.parse({ unavailable: 'why' })).toEqual({ unavailable: 'why' });
+    expect(methods['secrets.provide'].params.safeParse({ key: 'not base64!' }).success).toBe(false);
+    expect(methods['secrets.provide'].params.safeParse({}).success).toBe(false);
+    expect(methods['secrets.status'].result.parse({ state: 'keychain' })).toEqual({ state: 'keychain' });
+    expect(methods['secrets.status'].result.safeParse({ state: 'plaintext' }).success).toBe(false);
+    expect(events['secrets.changed'].parse({ state: 'locked', message: 'm' })).toEqual({ state: 'locked', message: 'm' });
   });
 
   it('validates the IDX-30 restore methods (Settings ▸ Archive)', () => {

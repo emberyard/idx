@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { SEARCH } from '../config.js';
 import {
   Attention, Bounds, McpServer, HostSettings, FileDiff, FileEntry, ModelInfo, SlashCommand, Id, Message, PanelLayout, Permission, PermissionDecision, PermissionMode,
-  Profile, Project, Role, Session, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow,
+  Profile, Project, Role, SecretsStatus, Session, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow,
 } from './entities.js';
 
 /** One `session.search` hit: a message whose text matched, with a one-line snippet around the first match. */
@@ -73,6 +73,19 @@ export const methods = {
   'profile.setEnv': {
     params: z.object({ id: Id, name: z.string().regex(/^[A-Z][A-Z0-9_]*$/), value: z.string().trim().min(1).nullable() }),
     result: Profile,
+  },
+  /** IDX-34: where profile secrets are stored (Settings ▸ Profiles shows it under the key field). */
+  'secrets.status': { params: Empty, result: SecretsStatus },
+  /**
+   * IDX-34, desktop main only: hands the host the data key unwrapped from the OS keychain (base64), or says why there
+   * is none. The host never sends the key back; a key that does not open the stored secrets is refused.
+   */
+  'secrets.provide': {
+    params: z.union([
+      z.object({ key: z.base64() }),
+      z.object({ unavailable: z.string().min(1) }),
+    ]),
+    result: SecretsStatus,
   },
 
   'project.list': { params: z.object({ includeArchived: z.boolean().optional() }), result: z.array(Project) },

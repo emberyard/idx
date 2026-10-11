@@ -56,6 +56,41 @@ export const HOST_TOKEN_BYTES = 32;
 
 export const ENV_DATA_DIR = 'IDX_DATA_DIR';
 export const ENV_FAKE_DRIVER = 'IDX_FAKE_DRIVER';
+/**
+ * Tests/CI only (IDX-34): `1` lets a host without the desktop keep profile secrets under a key file next to idx.db
+ * (`SECRETS.insecureKeyFile`), i.e. NOT protected by the OS keychain. The app never sets it.
+ */
+export const ENV_INSECURE_SECRETS = 'IDX_INSECURE_SECRETS';
+
+/**
+ * Profile secrets (IDX-34). Env values are AES-256-GCM ciphertext in idx.db's `secrets` table; the 32-byte data key
+ * lives only in the host's memory. The desktop main process keeps it wrapped by Electron safeStorage (macOS: a key in
+ * the login Keychain) in `keyFile` and hands it to the host over the token-protected loopback socket on every connect.
+ */
+export const SECRETS = {
+  keyBytes: 32,
+  ivBytes: 12,
+  /** AES-GCM authentication tag length. */
+  tagBytes: 16,
+  /** The wrapped data key (safeStorage ciphertext), in the data root next to idx.db. Owner-only. */
+  keyFile: 'secrets.key',
+  /** IDX_INSECURE_SECRETS=1 only: the raw data key, in the data root. */
+  insecureKeyFile: 'secrets.insecure.key',
+  fileMode: 0o600,
+  /** A session start waits this long for the desktop to unlock the store before failing with `copy.locked`. */
+  unlockWaitMs: 15_000,
+  copy: {
+    keychain: 'Stored in your Keychain',
+    insecure: 'Stored with a test key next to the database (IDX_INSECURE_SECRETS=1), not in your Keychain.',
+    locked: 'Saved keys are locked until the IDX app connects. Open IDX and try again.',
+    unavailable: 'IDX cannot reach a secure key store on this computer, so it will not save keys.',
+    /** Reasons desktop main sends with `secrets.provide { unavailable }`; appended to `unavailable`. */
+    reasonNoEncryption: 'The system keychain is not available to IDX.',
+    reasonBasicText: 'There is no system secret service; Electron would fall back to a hard-coded password.',
+    reasonUnreadable: "IDX's key could not be read from the Keychain (access was denied, or the Keychain item was removed).",
+    mismatch: "The key in your Keychain doesn't open the keys IDX saved earlier. Remove secrets.key from the IDX data folder and enter your keys again.",
+  },
+} as const;
 
 export interface IdxPaths {
   readonly root: string;
