@@ -14,7 +14,7 @@ const SPEC_METHODS = [
 ];
 const ADDED_METHODS = ['session.messages', 'window.unregister', 'files.reveal', 'session.commands', 'session.models', 'session.diff',
   'session.quickStart', 'project.rename', 'settings.get', 'settings.set', 'session.setPinned',
-  'session.unarchive', 'project.unarchive', 'profile.setEnv', 'session.search'];
+  'session.unarchive', 'project.unarchive', 'profile.setEnv', 'session.search', 'session.revert'];
 const SPEC_EVENTS = ['session.event', 'terminal.data', 'attention.changed', 'project.changed', 'files.changed'];
 
 describe('rpc contract', () => {
@@ -41,6 +41,14 @@ describe('rpc contract', () => {
     const hit = { sessionId: 's', projectId: 'p', messageId: 'm', role: 'assistant', ts: 1, snippet: '…a retry b…', matchStart: 3, matchLength: 5 };
     expect(methods['session.search'].result.parse([hit])).toEqual([hit]);
     expect(methods['session.search'].result.safeParse([{ ...hit, matchLength: 0 }]).success).toBe(false);
+  });
+
+  it('session.revert: a file of a turn, optionally one hunk by index', () => {
+    const p = methods['session.revert'].params;
+    expect(p.parse({ sessionId: 's', messageId: 'turn:1', path: 'a.ts' })).toEqual({ sessionId: 's', messageId: 'turn:1', path: 'a.ts' });
+    expect(p.safeParse({ sessionId: 's', messageId: 'turn:1', path: 'a.ts', hunk: -1 }).success).toBe(false);
+    expect(p.safeParse({ sessionId: 's', messageId: 'turn:1', path: '' }).success).toBe(false);
+    expect(methods['session.revert'].result.safeParse({ path: 'a.ts', reverted: 'line' }).success).toBe(false);
   });
 
   it('rejects malformed params', () => {

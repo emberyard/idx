@@ -257,6 +257,16 @@ export class SessionService {
     return diffs;
   }
 
+  /** Revert a file (or one hunk) of a turn to its pre-turn content (audit Later). Never overwrites later edits. */
+  async revert(sessionId: string, messageId: string, path: string, hunk?: number): Promise<{ path: string; reverted: 'file' | 'hunk' }> {
+    const session = this.get(sessionId);
+    const r = await this.snapshots.revert(sessionId, messageId, this.deps.projects.get(session.projectId).path, path, hunk);
+    if (r.ok) return { path, reverted: r.reverted };
+    if (r.reason === 'not_found') throw notFound(hunk === undefined ? 'file in this turn' : 'hunk in this turn', hunk === undefined ? path : `${path}#${hunk}`);
+    if (r.reason === 'changed') throw conflict(`${path} changed after this turn; revert it by hand`);
+    throw invalid(`${path} has no pre-turn copy to revert to`);
+  }
+
   /** Fire-and-forget after a successful launch: remember the CLI's list for the next cold start. */
   private captureModels(driver: SessionDriver): void {
     if (!isClaude(driver)) return;

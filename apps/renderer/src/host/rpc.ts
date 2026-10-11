@@ -98,6 +98,8 @@ export interface RpcMap {
   'session.commands': { params: { projectId: string; sessionId?: string }; result: SlashCommand[] };
   'session.models': { params: { profileId?: string; sessionId?: string }; result: ModelInfo[] };
   'session.diff': { params: { sessionId: string; messageId: string }; result: FileDiff[] };
+  /** Revert one file of a turn (or one hunk of it, by index) to its pre-turn content. */
+  'session.revert': { params: { sessionId: string; messageId: string; path: string; hunk?: number }; result: { path: string; reverted: 'file' | 'hunk' } };
   /** Full-text search over message text in listed sessions (⌘K). */
   'session.search': { params: { query: string; limit?: number }; result: SessionSearchHit[] };
   /** One directory level (`dir` relative to the project root, '' = root). */

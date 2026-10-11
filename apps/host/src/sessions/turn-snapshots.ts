@@ -79,6 +79,57 @@ function isBinary(file: string): boolean {
   }
 }
 
+export type RevertOutcome = { ok: true; reverted: 'file' | 'hunk' } | { ok: false; reason: 'not_found' | 'changed' | 'unsupported' };
+
+interface PatchHunk {
+  newStart: number;
+  oldLines: string[];
+  newLines: string[];
+  /** "\ No newline at end of file" after the old / new side's last line. */
+  oldNoEol: boolean;
+  newNoEol: boolean;
+}
+
+/** Hunks of a unified diff: each side's lines (context included) and where the new side starts (1-based). */
+export function parseHunks(patch: string): PatchHunk[] {
+  const out: PatchHunk[] = [];
+  let cur: PatchHunk | null = null;
+  let last: ' ' | '+' | '-' = ' ';
+  for (const raw of patch.split('\n')) {
+    const m = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(raw);
+    if (m) { cur = { newStart: Number(m[1]), oldLines: [], newLines: [], oldNoEol: false, newNoEol: false }; out.push(cur); continue; }
+    if (!cur) continue;
+    if (raw.startsWith('\\')) {
+      if (last !== '+') cur.oldNoEol = true;
+      if (last !== '-') cur.newNoEol = true;
+    } else if (raw.startsWith('+')) { cur.newLines.push(raw.slice(1)); last = '+'; }
+    else if (raw.startsWith('-')) { cur.oldLines.push(raw.slice(1)); last = '-'; }
+    else if (raw.startsWith(' ')) { cur.oldLines.push(raw.slice(1)); cur.newLines.push(raw.slice(1)); last = ' '; }
+  }
+  return out;
+}
+
+/** `text` with one hunk reversed, or null when the hunk's new lines are not found exactly once where expected. */
+export function reverseHunk(text: string, h: PatchHunk): string | null {
+  if (h.newLines.length === 0) return null;
+  const eol = text.endsWith('\n');
+  const lines = (eol ? text.slice(0, -1) : text).split('\n');
+  const matchesAt = (i: number) => h.newLines.every((l, k) => lines[i + k] === l);
+  let at = h.newStart - 1;
+  if (!matchesAt(at)) {
+    const hits = [];
+    for (let i = 0; i + h.newLines.length <= lines.length; i++) if (matchesAt(i)) hits.push(i);
+    if (hits.length !== 1) return null;
+    at = hits[0]!;
+  }
+  // The new side ended without a newline only if the hunk reaches the end of the file; the file must agree.
+  const touchesEnd = at + h.newLines.length === lines.length;
+  if (h.newNoEol && (!touchesEnd || eol)) return null;
+  lines.splice(at, h.newLines.length, ...h.oldLines);
+  const endsWithNewline = touchesEnd ? !h.oldNoEol : eol;
+  return lines.join('\n') + (endsWithNewline ? '\n' : '');
+}
+
 export class TurnSnapshots {
   private readonly pending = new Map<string, Pending>();
 
@@ -167,6 +218,46 @@ export class TurnSnapshots {
       out.push(await this.unified(rel, a, b));
     }
     return out;
+  }
+
+  /**
+   * Revert (audit Later). Whole file: back to its pre-turn content (deleted again if the turn created it), only
+   * while the file is still exactly what the turn left. One hunk (index into this turn's patch): its new lines are
+   * swapped back for the old ones, only where the current file still holds them (at the hunk's line, or at one
+   * unique other place if lines moved). Anything else is `changed`: the user's later edits are never overwritten.
+   */
+  async revert(sessionId: string, messageId: string, cwd: string, path: string, hunk?: number): Promise<RevertOutcome> {
+    const dir = join(this.sessionDir(sessionId), safeName(messageId));
+    let manifest: Manifest;
+    try {
+      manifest = Manifest.parse(JSON.parse(readFileSync(join(dir, MANIFEST), 'utf8')));
+    } catch {
+      return { ok: false, reason: 'not_found' };
+    }
+    const f = manifest.files.find((x) => this.display(x.path, cwd) === path);
+    if (!f) return { ok: false, reason: 'not_found' };
+    const blob = (s: Side): Buffer | null => (s.kind === 'file' ? readFileSync(join(dir, s.blob)) : null);
+    if ((f.before.kind !== 'file' && f.before.kind !== 'absent') || (f.after.kind !== 'file' && f.after.kind !== 'absent')) {
+      return { ok: false, reason: 'unsupported' };
+    }
+    const current = existsSync(f.path) ? readFileSync(f.path) : null;
+    if (hunk === undefined) {
+      const after = blob(f.after);
+      const unchanged = after === null ? current === null : current !== null && current.equals(after);
+      if (!unchanged) return { ok: false, reason: 'changed' };
+      const before = blob(f.before);
+      if (before === null) rmSync(f.path, { force: true });
+      else { mkdirSync(dirname(f.path), { recursive: true }); writeFileSync(f.path, before); }
+      return { ok: true, reverted: 'file' };
+    }
+    if (f.before.kind !== 'file' || f.after.kind !== 'file' || current === null) return { ok: false, reason: current === null ? 'changed' : 'unsupported' };
+    const { patch } = await this.unified(path, join(dir, f.before.blob), join(dir, f.after.blob));
+    const h = parseHunks(patch)[hunk];
+    if (!h) return { ok: false, reason: 'not_found' };
+    const next = reverseHunk(current.toString('utf8'), h);
+    if (next === null) return { ok: false, reason: 'changed' };
+    writeFileSync(f.path, next);
+    return { ok: true, reverted: 'hunk' };
   }
 
   /** Drops a session's snapshots (session archived). */
