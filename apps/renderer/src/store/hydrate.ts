@@ -138,7 +138,8 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
     const known = new Set(projects.map((p) => p.id));
     // A window with projects restores them; one with none (or a fresh launch with nothing to restore) opens on Home.
     const windowProjectIds = me ? me.projectIds.filter((id) => known.has(id)) : [];
-    const activeProjectId = me?.activeProjectId && known.has(me.activeProjectId) ? me.activeProjectId : windowProjectIds[0] ?? null;
+    // null on a window with projects = it was on Home: it restores to Home with its tabs.
+    const activeProjectId = !me || me.activeProjectId === null ? null : windowProjectIds.includes(me.activeProjectId) ? me.activeProjectId : windowProjectIds[0] ?? null;
     set({
       projects: Object.fromEntries(projects.map((p) => [p.id, p])),
       attention,

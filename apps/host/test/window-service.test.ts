@@ -39,6 +39,23 @@ describe('WindowService', () => {
     expect(windows.saveLayout({ id: 'w1', projectIds: [] }).activeProjectId).toBeNull();
   });
 
+  it('keeps activeProjectId null on a window with projects (Home, IDX-25) through save, list and window.changed', () => {
+    env = makeTestEnv();
+    const windows = new WindowService(env.deps);
+    windows.register({ id: 'w1', bounds, projectIds: ['p1', 'p2'], activeProjectId: null, layout: {} });
+    expect(windows.get('w1').activeProjectId).toBeNull();
+    windows.saveLayout({ id: 'w1', activeProjectId: 'p2' });
+    const home = windows.saveLayout({ id: 'w1', activeProjectId: null });
+    expect(home).toMatchObject({ projectIds: ['p1', 'p2'], activeProjectId: null });
+    expect(windows.list()[0]?.activeProjectId).toBeNull();
+    // A later layout-only save does not refill it either.
+    expect(windows.saveLayout({ id: 'w1', layout: { rightPanel: 'files' } }).activeProjectId).toBeNull();
+    const last = env.events.filter((e) => e.event === 'window.changed').at(-1)?.payload as { window: AppWindow };
+    expect(last.window.activeProjectId).toBeNull();
+    // A stale active id still falls back to the first project.
+    expect(windows.saveLayout({ id: 'w1', activeProjectId: 'gone' }).activeProjectId).toBe('p1');
+  });
+
   it('unregisters and 404s unknown windows', () => {
     env = makeTestEnv();
     const windows = new WindowService(env.deps);

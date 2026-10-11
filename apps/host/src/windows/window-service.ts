@@ -29,9 +29,13 @@ const toWindow = (r: WindowRow): AppWindow => ({
   layout: JSON.parse(r.layout) as PanelLayout,
 });
 
+/**
+ * Dedupes the strip. `activeProjectId: null` is explicit ("no project in front" = the renderer's Home,
+ * IDX-25) and is kept; only an active id that is no longer in the strip falls back to its first project.
+ */
 function normalize(w: AppWindow): AppWindow {
   const projectIds = [...new Set(w.projectIds)];
-  const activeProjectId = w.activeProjectId !== null && projectIds.includes(w.activeProjectId) ? w.activeProjectId : (projectIds[0] ?? null);
+  const activeProjectId = w.activeProjectId === null || projectIds.includes(w.activeProjectId) ? w.activeProjectId : (projectIds[0] ?? null);
   return { ...w, projectIds, activeProjectId };
 }
 

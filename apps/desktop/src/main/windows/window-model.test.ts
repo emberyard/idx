@@ -42,4 +42,9 @@ describe('WindowModel', () => {
     expect(m.patch('w1', { layout: { x: 1 } })!.layout).toEqual({ x: 1 });
     expect(m.patch('nope', {})).toBeUndefined();
   });
+  it('patch passes an explicit null active project (Home, IDX-25) through unchanged', () => {
+    const m = model();
+    expect(m.patch('w1', { activeProjectId: null })).toMatchObject({ activeProjectId: null });
+    expect(m.patch('w1', { layout: { y: 2 } })).toMatchObject({ activeProjectId: null });
+  });
 });

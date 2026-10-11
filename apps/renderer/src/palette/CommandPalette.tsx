@@ -4,7 +4,7 @@ import { runShortcut } from '../keys/shortcuts';
 import { Search } from 'lucide-react';
 import { type KeyboardEvent, useMemo, useRef, useState } from 'react';
 import { useActions, useIdx, useIdxStore } from '../store/context';
-import { isProjectBusy, selectActiveSessionId } from '../store/selectors';
+import { isListedSession, isProjectBusy, placeOf, SANDBOX_PLACE, selectActiveSessionId } from '../store/selectors';
 import { useTheme } from '../theme/theme';
 import { Dialog, Kbd, Listbox, moveActive, optionDomId } from '../ui';
 import { type PaletteItem, rankPalette } from './palette';
@@ -26,11 +26,12 @@ export function CommandPalette() {
   const items = useMemo<PaletteItem[]>(() => {
     const st = store.getState();
     const projectItems = Object.values(projects).filter((p) => !p.archived).map((p): PaletteItem => ({
-      id: `project:${p.id}`, group: 'Projects', label: p.name, hint: p.path, recency: p.lastOpenedAt,
+      id: `project:${p.id}`, group: 'Projects', label: p.name, hint: p.kind === 'sandbox' ? SANDBOX_PLACE : p.path, recency: p.lastOpenedAt,
       running: isProjectBusy(st, p.id) !== null, run: () => void actions.openProject(p.id),
     }));
-    const sessionItems = Object.values(sessions).filter((x) => !x.archived).map((x): PaletteItem => ({
-      id: `session:${x.id}`, group: 'Sessions', label: x.title, hint: projects[x.projectId]?.name ?? '', recency: x.lastEventAt,
+    // Same rule as Home: sessions of archived projects are not offered (opening one would un-archive it).
+    const sessionItems = Object.values(sessions).filter((x) => isListedSession(x, projects, st.pendingArchive)).map((x): PaletteItem => ({
+      id: `session:${x.id}`, group: 'Sessions', label: x.title, hint: placeOf(projects[x.projectId]), recency: x.lastEventAt,
       running: x.status === 'working' || x.status === 'needs_you',
       run: () => { void actions.openProject(x.projectId); actions.selectSession(x.projectId, x.id); },
     }));

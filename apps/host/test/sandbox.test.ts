@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { defaultSandboxName, isSandboxPath, moveDir, sandboxSlug, uniqueChildPath, type MoveOps } from '../src/projects/sandbox.js';
+import { isSandboxPath, moveDir, sandboxSlug, uniqueChildPath, type MoveOps } from '../src/projects/sandbox.js';
 
 describe('sandboxSlug', () => {
   it('sanitises like Yantra but lowercases and trims separators', () => {
@@ -15,12 +15,6 @@ describe('sandboxSlug', () => {
   });
   it('caps length', () => {
     expect(sandboxSlug('a'.repeat(200))).toHaveLength(60);
-  });
-});
-
-describe('defaultSandboxName', () => {
-  it('uses local date and time', () => {
-    expect(defaultSandboxName(new Date(2026, 9, 11, 9, 5).getTime())).toBe('sandbox-20261011-0905');
   });
 });
 

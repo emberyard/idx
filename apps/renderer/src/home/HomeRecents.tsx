@@ -9,7 +9,7 @@ import { useNow } from '../lib/useNow';
 import { glyphFor } from '../sidebar/status';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadAllSessions } from '../store/hydrate';
-import { homeProjects, homeRecents } from '../store/selectors';
+import { homeProjects, homeRecents, placeOf } from '../store/selectors';
 import { Button, SkeletonList, StatusGlyph, Tooltip, Truncate } from '../ui';
 
 /** Lets the composer hand the keyboard to the list: ↓ lands on the first row, ↑ on the last. */
@@ -85,11 +85,6 @@ export const HomeRecents = forwardRef<HomeRecentsHandle>(function HomeRecents(_p
   };
 
   const openSession = (x: Session) => { void actions.openProject(x.projectId).then(() => actions.selectSession(x.projectId, x.id)); };
-  const placeOf = (x: Session): string => {
-    const p = projects[x.projectId];
-    // A sandbox's folder name is generated, so it is never shown (same rule as the new-chat hero).
-    return p?.kind === 'sandbox' ? 'Sandbox' : p?.name ?? '';
-  };
   const firstLoad = load.status !== 'ready' && load.status !== 'error' && recents.length === 0;
 
   return (
@@ -113,7 +108,7 @@ export const HomeRecents = forwardRef<HomeRecentsHandle>(function HomeRecents(_p
               const g = glyphFor(x.status);
               return (
                 <Row key={x.id} icon={<span className="flex size-icon shrink-0 items-center justify-center"><StatusGlyph kind={g.kind} label={g.label} /></span>}
-                  title={x.title} meta={placeOf(x)} time={formatAge(now - x.lastEventAt)} onOpen={() => openSession(x)} />
+                  title={x.title} meta={placeOf(projects[x.projectId])} time={formatAge(now - x.lastEventAt)} onOpen={() => openSession(x)} />
               );
             })}
           </Section>

@@ -27,14 +27,17 @@ describe('sandboxes', () => {
     expect(existsSync(join(p.path, '.git'))).toBe(true);
   });
 
-  it('defaults the name from the clock and de-duplicates folders', async () => {
+  it('defaults to a unique chat-<id> name (never two alike in one minute) and de-duplicates folders', async () => {
     env = makeTestEnv();
     const projects = new ProjectService(env.deps);
     const a = await projects.createSandbox({ name: 'demo' });
     const b = await projects.createSandbox({ name: 'Demo' });
     expect(b.path).toBe(`${a.path}-2`);
     const c = await projects.createSandbox();
-    expect(c.name).toMatch(/^sandbox-\d{8}-\d{4}$/);
+    const d = await projects.createSandbox();
+    expect(c.name).toMatch(/^chat-[a-z2-9]{6}$/);
+    expect(d.name).not.toBe(c.name);
+    expect(d.path).not.toBe(c.path);
   });
 
   it('promotes a sandbox to a chosen folder and marks it a repo', async () => {

@@ -124,6 +124,24 @@ describe('Home recents: keyboard', () => {
   });
 });
 
+describe('archived projects stay out of Home and ⌘K (IDX-25)', () => {
+  it('sessions of an archived project are not listed on Home or in ⌘K, so picking one can never un-archive it; sandbox hints read "Sandbox"', async () => {
+    const withArchived = [...all, S('z', 'old', 'Chat in an archived project', 0)];
+    const { user, store, client } = renderWithIdx(<><ChatView /><CommandPalette /></>, { state: { projects }, client: createFakeHost({ 'session.list': () => withArchived }) });
+    await waitFor(() => expect(rows('Recent')).toHaveLength(3));
+    expect(store.getState().sessions.z).toBeDefined();
+    expect(screen.queryByText('Chat in an archived project')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Open recent…' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Command palette' });
+    expect(within(dialog).queryByText('Chat in an archived project')).toBeNull();
+    expect(within(dialog).queryByRole('option', { name: /gone/ })).toBeNull();
+    expect(within(dialog).getByRole('option', { name: /Build a todo app/ })).toHaveTextContent('Sandbox');
+    expect(within(dialog).getByRole('option', { name: /chat-k3x9q2/ })).toHaveTextContent('Sandbox');
+    expect(dialog).not.toHaveTextContent('/tmp/scratch');
+    expect(client.calls.some((c) => c.method === 'project.open')).toBe(false);
+  });
+});
+
 describe('Home quick actions', () => {
   it('New chat starts a sandbox chat; Add folder picks a folder and creates the project; Open recent… opens ⌘K scoped to projects and chats', async () => {
     const { user, client, store } = setup();

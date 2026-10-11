@@ -279,16 +279,28 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       const order = stripOrder(get());
       const at = order.indexOf(projectId);
       const neighbour = order[at + 1] ?? order[at - 1] ?? null;
-      set((s) => ({ projects: { ...s.projects, [projectId]: { ...before, archived: true } } }));
+      // The tab leaves this window's strip (so the saved window never refills it); Undo puts it back in place.
+      const slot = get().windowProjectIds.indexOf(projectId);
+      const putBack = () => set((s) => {
+        if (slot < 0 || s.windowProjectIds.includes(projectId)) return {};
+        const ids = [...s.windowProjectIds];
+        ids.splice(Math.min(slot, ids.length), 0, projectId);
+        return { windowProjectIds: ids };
+      });
+      set((s) => ({
+        projects: { ...s.projects, [projectId]: { ...before, archived: true } },
+        windowProjectIds: s.windowProjectIds.filter((id) => id !== projectId),
+      }));
       if (wasActive) {
         if (neighbour) void openProject(neighbour);
-        else set({ activeProjectId: null });
+        else goHome();
       }
       try {
         const p = await client.call('project.archive', { projectId });
         if (p) set((s) => ({ projects: { ...s.projects, [p.id]: p } }));
       } catch (e) {
         set((s) => ({ projects: { ...s.projects, [projectId]: before }, ...(wasActive ? { activeProjectId: projectId } : {}) }));
+        putBack();
         fail("Couldn't archive the project")(e);
         return;
       }
@@ -299,6 +311,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
           label: 'Undo',
           onClick: () => {
             set((s) => ({ projects: { ...s.projects, [projectId]: { ...(s.projects[projectId] ?? before), archived: false } } }));
+            putBack();
             // project.open un-archives on the host; reselect only if it was the tab in front.
             if (wasActive) void openProject(projectId);
             else void client.call('project.open', { projectId }).catch(fail("Couldn't restore the project"));
