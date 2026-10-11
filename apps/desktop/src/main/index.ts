@@ -2,7 +2,7 @@ import { BrowserWindow, Menu, app, dialog, ipcMain, nativeTheme, safeStorage, sc
 import { createWriteStream, mkdirSync } from 'node:fs';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { join } from 'node:path';
-import { PRODUCT_NAME, SECRETS, idxPathsFromRoot } from '@idx/protocol/config';
+import { ENV_SECRETS_PROVIDER_TOKEN, PRODUCT_NAME, SECRETS, idxPathsFromRoot } from '@idx/protocol/config';
 import * as C from '@idx/protocol/config-desktop';
 import { windowBackground } from '@idx/tokens';
 import { IPC } from '../shared/ipc';
@@ -25,7 +25,8 @@ import { resolveDataDir, resolveHostCommand, resolveRendererEntry } from './path
 import { installFileProtocol, realRoots, registerFileSchemePrivileged } from './files/electron';
 import { lastScreenshotPath, listInstalledEditors, openPathInEditor, openRuntimeLicences, pickFolder, revealInFinder, saveClipboardImageTo, screenshotFolder } from './shell/electron';
 import { keyFileIo } from './secrets/key-file';
-import { SecretsProvider } from './secrets/secret-key';
+import { issueProviderToken, readProviderToken } from './secrets/provider-token';
+import { SecretsProvider, auditedSafeStorage } from './secrets/secret-key';
 import { createShutdown, startApp } from './startup';
 import { electronUpdaterLike, resetNetwork } from './updater/electron';
 import { UpdaterController } from './updater/updater';
@@ -60,13 +61,18 @@ async function main(): Promise<void> {
   const log = createLogger('main');
 
   const lockPath = idxPathsFromRoot(userData).lockfile;
+  const providerTokenFile = join(userData, SECRETS.providerTokenFile);
   const hostSpawner = createHostSpawner(join(userData, 'logs', 'host.log'), C.HOST_OUTPUT_TAIL_LINES);
   const renderer = resolveRendererEntry({ isPackaged: app.isPackaged, env: process.env, resourcesPath: process.resourcesPath, devDefaultUrl: C.RENDERER_DEV_URL_DEFAULT });
 
   const host = new HostConnection(protocolClientFactory, C.HOST_RECONNECT_DELAY_MS);
   const supervisor = new HostSupervisor(
     {
-      command: () => resolveHostCommand({ execPath: process.execPath, appPath: app.getAppPath(), dataDir: userData, env: process.env }),
+      command: () => {
+        const cmd = resolveHostCommand({ execPath: process.execPath, appPath: app.getAppPath(), dataDir: userData, env: process.env });
+        // IDX-34: a fresh one-time provider token per spawned host (env only; windows never see it).
+        return { ...cmd, env: { ...cmd.env, [ENV_SECRETS_PROVIDER_TOKEN]: issueProviderToken(providerTokenFile) } };
+      },
       spawn: (cmd) => hostSpawner.spawn(cmd),
       readLock: () => readHostLock(lockPath),
       waitForLock: (pid, signal) => waitForHostLock({
@@ -85,17 +91,21 @@ async function main(): Promise<void> {
     },
   );
 
-  // IDX-34: the host cannot reach the Keychain; main unwraps the secrets key with safeStorage and hands it over on
-  // every (re)connect over the token-protected loopback socket. See README "Where secrets live".
+  // IDX-34: the host cannot reach the Keychain; main unwraps the secrets key with safeStorage and hands it over, but
+  // only when the host asks (keyRequested), so a data folder without saved keys never touches the Keychain.
+  // See README "Where secrets live".
+  const secretsLog = createLogger('secrets');
   const secretsProvider = new SecretsProvider({
-    safeStorage,
+    safeStorage: auditedSafeStorage(safeStorage, (m) => secretsLog('info', `keychain access: ${m}`)),
     io: keyFileIo(join(userData, SECRETS.keyFile)),
     platform: process.platform,
     randomKey: () => randomBytes(SECRETS.keyBytes),
-    send: (p) => host.secretsProvide(p),
-    log: createLogger('secrets'),
+    host: host.secrets,
+    providerToken: () => readProviderToken(providerTokenFile),
+    log: secretsLog,
   });
-  host.onConnected(() => { void secretsProvider.provide(); });
+  host.onConnected(() => { void secretsProvider.sync(); });
+  host.onSecretsChanged((s) => { void secretsProvider.onStatus(s); });
 
   const persister = new WindowPersister((w) => host.windowSaveLayout(w), C.WINDOW_SAVE_DEBOUNCE_MS, createLogger('persist'));
   const factory = createElectronWindowFactory({
@@ -246,6 +256,7 @@ async function main(): Promise<void> {
       openInEditor: openPathInEditor,
       listEditors: listInstalledEditors,
       openRuntimeLicences,
+      resetSavedKeys: () => secretsProvider.reset(),
       captureTab: (tabId) => saveClipboardImageTo(clipboardImageDir, () => browser.capture(tabId)),
       // Endpoint only once windows are restored: an early window must not hydrate before its record exists.
       bootstrap: () => {

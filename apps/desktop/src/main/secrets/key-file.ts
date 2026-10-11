@@ -1,4 +1,4 @@
-import { readFile, rename, writeFile } from 'node:fs/promises';
+import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { SECRETS } from '@idx/protocol/config';
 import type { KeyFileIo } from './secret-key';
 
@@ -17,5 +17,6 @@ export function keyFileIo(file: string): KeyFileIo {
       await writeFile(tmp, data, { mode: SECRETS.fileMode });
       await rename(tmp, file);
     },
+    remove: () => rm(file, { force: true }),
   };
 }
