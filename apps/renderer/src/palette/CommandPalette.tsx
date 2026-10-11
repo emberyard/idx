@@ -42,6 +42,7 @@ export function CommandPalette() {
     const turnRunning = activeSession ? sessions[activeSession]?.status === 'working' : false;
     const commands = [
       sc('chat.new', 'New chat', () => void actions.newChat()),
+      sc('home.go', 'Go home', () => actions.goHome()),
       sc('session.new', 'New session', () => void actions.newSession()),
       sc('window.new', 'New window', () => void preload().newWindow()),
       cmd('new-sandbox', 'New sandbox project', () => void actions.createSandbox()),

@@ -24,7 +24,7 @@ import { HISTORY_IDLE, type HistoryState, historyStep, keyIntent, promptHistory 
 const QUEUE_HINT = '↵ to queue · ⌘↵ to redirect';
 const STOP_TOOLTIP = `Stop (${shortcutInfo('turn.stop').keys.map(formatShortcut).join(' or ')})`;
 
-/** An empty sandbox is a fresh chat; everywhere else the composer asks for a change. */
+/** Home and an empty sandbox are a fresh chat; in a project the composer asks for a change. */
 const composerPlaceholder = (emptySandbox: boolean): string =>
   emptySandbox ? 'Start a chat · @ for files · / for commands' : 'Describe the change · @ for files · / for commands';
 
@@ -37,7 +37,7 @@ export function Composer() {
   const queued = useIdx((s) => (sessionId ? s.queued[sessionId] ?? EMPTY_QUEUE : EMPTY_QUEUE));
   const messages = useIdx((s) => (sessionId ? s.messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
   const prompts = useMemo(() => promptHistory(messages, RENDERER.historyLimit), [messages]);
-  const emptySandbox = useIdx((s) => (s.activeProjectId ? s.projects[s.activeProjectId]?.kind === 'sandbox' : false)) && messages.length === 0;
+  const emptySandbox = useIdx((s) => (s.activeProjectId ? s.projects[s.activeProjectId]?.kind === 'sandbox' : true)) && messages.length === 0;
   const focusNonce = useIdx((s) => s.composerFocus);
   const [text, setText] = useState('');
   const [hist, setHist] = useState<HistoryState>(HISTORY_IDLE);

@@ -63,6 +63,8 @@ export interface IdxState {
   composerFocus: number;
   /** Sessions archived in the UI whose host call waits out the Undo window; hidden from the sidebar. */
   pendingArchive: Record<string, true>;
+  /** Prompts on their way to the host, per session: a chat with one in flight is no longer empty (the composer docks). */
+  sending: Record<string, number>;
 }
 export type IdxStore = StoreApi<IdxState>;
 
@@ -97,6 +99,7 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     paletteOpen: false,
     composerFocus: 0,
     pendingArchive: {},
+    sending: {},
     ...init,
   }));
 }

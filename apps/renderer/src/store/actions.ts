@@ -40,6 +40,11 @@ export interface Actions {
   closeSession(): void;
   /** Back to the chat with the composer focused (⌘L). */
   focusComposer(): void;
+  /**
+   * Home (⌘⇧H): no project in front. The strip keeps its tabs; the draft takes the last-used model, mode
+   * and profile (no project to remember them for); the composer takes focus.
+   */
+  goHome(): void;
   send(input: { text: string; attachments: AttachmentRef[]; mode: SendMode }): Promise<void>;
   interrupt(): Promise<void>;
   answerPermission(sessionId: string, permissionId: string, decision: PermissionDecision): Promise<void>;
@@ -156,8 +161,22 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     }
   };
 
-  const sendNow = (sessionId: string, text: string, attachments: AttachmentRef[]) =>
-    client.call('session.send', { sessionId, text, attachments }).catch(fail("Message wasn't sent"));
+  const bumpSending = (sessionId: string, by: 1 | -1) => set((s) => {
+    const n = (s.sending[sessionId] ?? 0) + by;
+    const { [sessionId]: _was, ...rest } = s.sending;
+    return { sending: n > 0 ? { ...rest, [sessionId]: n } : rest };
+  });
+  const sendNow = async (sessionId: string, text: string, attachments: AttachmentRef[]) => {
+    bumpSending(sessionId, 1);
+    try {
+      return await client.call('session.send', { sessionId, text, attachments });
+    } catch (e) {
+      fail("Message wasn't sent")(e);
+      return undefined;
+    } finally {
+      bumpSending(sessionId, -1);
+    }
+  };
 
   // Flush queued prompts when a session leaves `working` (but not into needs_you).
   const prevStatus = new Map<string, Session['status']>();
@@ -348,10 +367,17 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       set((s) => (s.rightPanel.open ? { rightPanel: { ...s.rightPanel, open: false } } : {}));
     },
     focusComposer: () => set((s) => ({ view: 'chat', composerFocus: s.composerFocus + 1 })),
+    goHome: () => set((s) => ({
+      activeProjectId: null,
+      view: 'chat',
+      composerFocus: s.composerFocus + 1,
+      draft: { profileId: profileForProject(s.profiles, null) ?? s.draft.profileId, model: preferredModel(null), mode: modeForProject(null) },
+    })),
     async send({ text, attachments, mode }) {
       let sessionId = selectActiveSessionId(get());
       if (!sessionId) {
-        const created = await newSession();
+        // On Home (no project in front) the first message starts a sandbox chat; in a project, a session.
+        const created = get().activeProjectId ? await newSession() : await newChat();
         if (!created) return;
         sessionId = created.id;
       }

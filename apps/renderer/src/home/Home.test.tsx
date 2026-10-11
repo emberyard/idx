@@ -1,0 +1,89 @@
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { shortcutInfo, SHORTCUTS } from '#config';
+import { shortcutForMenuCommand } from '../keys/shortcuts';
+import { makeProfile, makeProject, makeSession } from '../test/fixtures';
+import { renderWithIdx } from '../test/render';
+import { usePrefs } from '../theme/prefs';
+import { HOME_TITLE } from './HomeHero';
+
+vi.mock('shiki', () => ({ createCssVariablesTheme: () => ({}), codeToHtml: async (c: string) => `<pre>${c}</pre>` }));
+const { ChatView } = await import('../app/ChatView');
+const { useGlobalShortcuts } = await import('../app/useGlobalShortcuts');
+
+const placement = () => document.querySelector('[data-placement]')?.getAttribute('data-placement');
+const png = () => Object.assign(new File(['x'], 'image.png', { type: 'image/png' }), { arrayBuffer: async () => new ArrayBuffer(1) });
+function Shortcuts() { useGlobalShortcuts(); return null; }
+
+describe('Home (IDX-25)', () => {
+  it('renders when no project is active: the line, the centred composer (focused), the start-a-chat placeholder', async () => {
+    renderWithIdx(<ChatView />);
+    expect(screen.getByRole('heading', { name: HOME_TITLE })).toBeInTheDocument();
+    expect(HOME_TITLE).not.toMatch(/IDX/);
+    expect(placement()).toBe('center');
+    expect(document.querySelector('[data-home]')).not.toBeNull();
+    expect(screen.queryByText('No projects yet')).toBeNull();
+    expect(screen.queryByRole('banner', { name: 'Session' })).toBeNull();
+    const box = screen.getByRole('textbox', { name: 'Message' });
+    await waitFor(() => expect(box).toHaveFocus());
+    expect(box).toHaveAttribute('placeholder', 'Start a chat · @ for files · / for commands');
+    expect(screen.getByRole('group', { name: 'Session settings' })).toBeInTheDocument();
+  });
+
+  it('Enter creates a sandbox chat with the draft settings, opens it here, docks the composer and sends the message with its attachments', async () => {
+    let release: () => void = () => {};
+    const { user, client, store } = renderWithIdx(<ChatView />, { state: { draft: { model: 'opus', mode: 'accept-edits', profileId: 'personal' } } });
+    client.handlers['session.quickStart'] = () => ({
+      project: makeProject({ id: 'c1', name: 'chat-abc234', kind: 'sandbox' }),
+      session: makeSession({ id: 'sq', projectId: 'c1' }),
+    });
+    client.handlers['session.send'] = () => new Promise((r) => { release = () => r(); });
+    const box = screen.getByRole('textbox', { name: 'Message' });
+    fireEvent.paste(box, { clipboardData: { files: [png()], types: ['Files'] } });
+    await screen.findByRole('img', { name: 'paste-1.png' });
+    await user.type(box, 'build a todo app{Enter}');
+    await waitFor(() => expect(client.calls.some((c) => c.method === 'session.send')).toBe(true));
+    expect(client.calls.find((c) => c.method === 'session.quickStart')?.params).toEqual({ permissionMode: 'accept-edits', profileId: 'personal', model: 'opus' });
+    expect(client.calls.find((c) => c.method === 'session.send')?.params).toEqual({
+      sessionId: 'sq', text: 'build a todo app', attachments: [{ path: '/tmp/idx/paste-1.png', kind: 'image' }],
+    });
+    expect(store.getState().activeProjectId).toBe('c1');
+    expect(store.getState().windowProjectIds).toContain('c1');
+    expect(store.getState().activeSessionByProject.c1).toBe('sq');
+    // The message is on its way: the composer has already docked (same element, no remount).
+    expect(placement()).toBe('dock');
+    expect(screen.getByRole('textbox', { name: 'Message' })).toBe(box);
+    await act(async () => { release(); });
+    expect(store.getState().sending).toEqual({});
+  });
+
+  it('a failed quick start keeps Home (nothing sent)', async () => {
+    const { user, client, store } = renderWithIdx(<ChatView />);
+    client.handlers['session.quickStart'] = () => Promise.reject(new Error('disk full'));
+    await user.type(screen.getByRole('textbox', { name: 'Message' }), 'hi{Enter}');
+    await waitFor(() => expect(client.calls.some((c) => c.method === 'session.quickStart')).toBe(true));
+    expect(client.calls.some((c) => c.method === 'session.send')).toBe(false);
+    expect(store.getState().activeProjectId).toBeNull();
+    expect(screen.getByRole('heading', { name: HOME_TITLE })).toBeInTheDocument();
+  });
+
+  it('⌘⇧H comes from the shortcut table (native Go menu + ⌘K) and goes Home: tabs kept, none active, last-used draft', async () => {
+    const row = shortcutInfo('home.go');
+    expect(row).toMatchObject({ keys: ['mod+shift+h'], menu: 'go', command: 'go-home' });
+    expect(SHORTCUTS.filter((s) => s.keys.some((k) => k === 'mod+shift+h'))).toHaveLength(1);
+    expect(shortcutForMenuCommand('go-home')).toEqual({ id: 'home.go' });
+    usePrefs.getState().update({ lastMode: 'plan', lastModel: 'sonnet', lastProfileId: 'work' });
+    const { store } = renderWithIdx(<><Shortcuts /><ChatView /></>, { state: {
+      windowProjectIds: ['p1'], activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1', name: 'site' }) },
+      profiles: [makeProfile({ id: 'personal' }), makeProfile({ id: 'work', label: 'Work' })],
+      draft: { model: 'opus', mode: 'ask', profileId: 'personal' },
+    } });
+    expect(screen.queryByRole('heading', { name: HOME_TITLE })).toBeNull();
+    act(() => { fireEvent.keyDown(window, { key: 'h', metaKey: true, shiftKey: true }); });
+    expect(store.getState().activeProjectId).toBeNull();
+    expect(store.getState().windowProjectIds).toEqual(['p1']);
+    expect(store.getState().draft).toEqual({ model: 'sonnet', mode: 'plan', profileId: 'work' });
+    expect(screen.getByRole('heading', { name: HOME_TITLE })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Message' })).toHaveFocus());
+  });
+});
