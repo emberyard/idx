@@ -36,6 +36,10 @@ export interface HostApi {
   /** Answers exactly that permission with "allow"; false when the host refuses. */
   allowOnce(sessionId: string, permissionId: string): Promise<boolean>;
   onEvent(event: HostEvent, cb: () => void): () => void;
+  /** Runs after every (re)connect, e.g. to hand a restarted host the secrets key again (IDX-34). */
+  onConnected(cb: () => void): () => void;
+  /** IDX-34: gives the host the keychain-unwrapped data key, or the reason there is none. */
+  secretsProvide(p: { key: string } | { unavailable: string }): Promise<void>;
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -99,6 +103,7 @@ export class HostConnection implements HostApi {
   private unsubs: Array<() => void> = [];
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly listeners = new Map<HostEvent, Set<() => void>>();
+  private readonly connectedListeners = new Set<() => void>();
 
   constructor(private readonly factory: ClientFactory, private readonly reconnectDelayMs: number) {}
 
@@ -110,6 +115,18 @@ export class HostConnection implements HostApi {
     this.unsubs = HOST_EVENTS.map((ev) => client.on(ev, () => this.fire(ev)));
     client.onClose(() => this.onClientClosed(client));
     for (const ev of HOST_EVENTS) this.fire(ev); // consumers resync after (re)connect
+    for (const cb of this.connectedListeners) {
+      try { cb(); } catch { /* a listener must not break the others */ }
+    }
+  }
+
+  onConnected(cb: () => void): () => void {
+    this.connectedListeners.add(cb);
+    return () => { this.connectedListeners.delete(cb); };
+  }
+
+  async secretsProvide(p: { key: string } | { unavailable: string }): Promise<void> {
+    await this.call('secrets.provide', p);
   }
 
   close(): void {

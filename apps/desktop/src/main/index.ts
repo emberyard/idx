@@ -1,8 +1,8 @@
-import { BrowserWindow, Menu, app, dialog, ipcMain, nativeTheme, screen, shell } from 'electron';
+import { BrowserWindow, Menu, app, dialog, ipcMain, nativeTheme, safeStorage, screen, shell } from 'electron';
 import { createWriteStream, mkdirSync } from 'node:fs';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { join } from 'node:path';
-import { PRODUCT_NAME, idxPathsFromRoot } from '@idx/protocol/config';
+import { PRODUCT_NAME, SECRETS, idxPathsFromRoot } from '@idx/protocol/config';
 import * as C from '@idx/protocol/config-desktop';
 import { windowBackground } from '@idx/tokens';
 import { IPC } from '../shared/ipc';
@@ -24,6 +24,8 @@ import { buildAppMenuTemplate } from './menu/app-menu';
 import { resolveDataDir, resolveHostCommand, resolveRendererEntry } from './paths';
 import { installFileProtocol, realRoots, registerFileSchemePrivileged } from './files/electron';
 import { lastScreenshotPath, listInstalledEditors, openPathInEditor, openRuntimeLicences, pickFolder, revealInFinder, saveClipboardImageTo, screenshotFolder } from './shell/electron';
+import { keyFileIo } from './secrets/key-file';
+import { SecretsProvider } from './secrets/secret-key';
 import { createShutdown, startApp } from './startup';
 import { electronUpdaterLike, resetNetwork } from './updater/electron';
 import { UpdaterController } from './updater/updater';
@@ -82,6 +84,18 @@ async function main(): Promise<void> {
       pingIntervalMs: C.HOST_PING_INTERVAL_MS, pingMaxMisses: C.HOST_PING_MAX_MISSES, stopGraceMs: C.HOST_STOP_GRACE_MS,
     },
   );
+
+  // IDX-34: the host cannot reach the Keychain; main unwraps the secrets key with safeStorage and hands it over on
+  // every (re)connect over the token-protected loopback socket. See README "Where secrets live".
+  const secretsProvider = new SecretsProvider({
+    safeStorage,
+    io: keyFileIo(join(userData, SECRETS.keyFile)),
+    platform: process.platform,
+    randomKey: () => randomBytes(SECRETS.keyBytes),
+    send: (p) => host.secretsProvide(p),
+    log: createLogger('secrets'),
+  });
+  host.onConnected(() => { void secretsProvider.provide(); });
 
   const persister = new WindowPersister((w) => host.windowSaveLayout(w), C.WINDOW_SAVE_DEBOUNCE_MS, createLogger('persist'));
   const factory = createElectronWindowFactory({
