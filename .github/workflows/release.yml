@@ -44,5 +44,9 @@ jobs:
           APPLE_TEAM_ID: 83QS27FD9B
           CSC_LINK: ${{ secrets.CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
-        # Signing identity comes only from CSC_LINK/CSC_KEY_PASSWORD here; electron-builder.ts has none.
-        run: pnpm run package:release --publish always
+        # Signing identity: CSC_LINK/CSC_KEY_PASSWORD when those secrets are set; otherwise the Developer ID
+        # identity in the self-hosted runner's login keychain. An unset secret arrives as "", which
+        # electron-builder resolves as a path (the cwd -> "not a file"), so empty values must be unset.
+        run: |
+          if [ -z "$CSC_LINK" ]; then unset CSC_LINK CSC_KEY_PASSWORD; fi
+          pnpm run package:release --publish always
