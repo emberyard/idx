@@ -31,6 +31,29 @@ describe('Transcript rows', () => {
     expect(renders).toEqual(['Streaming']);
   });
 
+  it('a streaming reply re-parses only its last (growing) block; finished blocks are not re-rendered', () => {
+    const messages = [
+      makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart('go')], ts: 1 }),
+      makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', parts: [textPart('# Plan\n\nStep one is done.\n\nStep tw')], ts: 2 }),
+    ];
+    const { store } = renderWithIdx(<Transcript sessionId="s1" />, {
+      state: {
+        activeProjectId: 'p1', sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'working' }) },
+        messages: { s1: messages }, messagesLoad: { s1: { status: 'ready', error: null } },
+      },
+    });
+    expect(renders).toContain('# Plan');
+    renders.length = 0;
+    for (const t of ['o is', ' running']) {
+      act(() => { store.setState(applySessionEvent(store.getState(), { sessionId: 's1', type: 'delta', messageId: 'a1', kind: 'text', text: t })); });
+    }
+    expect(renders).toEqual(['Step two is', 'Step two is running']);
+    // the turn ends: one full parse of the whole reply
+    renders.length = 0;
+    act(() => { store.setState((s) => ({ sessions: { ...s.sessions, s1: { ...s.sessions.s1!, status: 'idle' } } })); });
+    expect(renders).toEqual(['# Plan\n\nStep one is done.\n\nStep two is running']);
+  });
+
   it('settled rows do not re-render on the clock tick', () => {
     vi.useFakeTimers();
     try {

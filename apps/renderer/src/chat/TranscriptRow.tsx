@@ -5,6 +5,7 @@ import { useNow } from '../lib/useNow';
 import { AnswerActions } from './AnswerActions';
 import { FilesChangedCard } from './FilesChangedCard';
 import { LazyMarkdown as Markdown } from './LazyMarkdown';
+import { StreamingMarkdown } from './StreamingMarkdown';
 import type { TimelineItem } from './timeline';
 import { WorkRow } from './WorkRow';
 
@@ -42,7 +43,11 @@ function Row({ item, sessionId, latest }: RowProps) {
           <Markdown text={item.text} />
           <AnswerActions sessionId={sessionId} answer={item.answer} latest={latest} />
         </div>
-      ) : <div data-streaming={item.streaming || undefined} className="stream-in"><Markdown text={item.text} /></div>;
+      ) : (
+        <div data-streaming={item.streaming || undefined} className="stream-in">
+          {item.streaming ? <StreamingMarkdown text={item.text} /> : <Markdown text={item.text} />}
+        </div>
+      );
     case 'files':
       return <FilesChangedCard sessionId={sessionId} messageId={item.messageId} files={item.files} diffAvailable={item.diff} />;
   }
