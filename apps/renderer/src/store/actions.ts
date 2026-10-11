@@ -144,6 +144,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
 
   const newChat = async (): Promise<Session | null> => {
     const { draft } = get();
+    set({ startingChat: true });
     try {
       const { project, session } = await client.call('session.quickStart', {
         permissionMode: draft.mode,
@@ -167,6 +168,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     } catch (e) {
       fail("Couldn't start a chat")(e);
       return null;
+    } finally {
+      set({ startingChat: false });
     }
   };
 
@@ -404,6 +407,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     })),
     goHome,
     async send({ text, attachments, mode }) {
+      // A New chat is opening: the session in front is about to change, so nothing is sent to it (the composer keeps the text).
+      if (get().startingChat) return;
       let sessionId = selectActiveSessionId(get());
       if (!sessionId) {
         // On Home (no project in front) the first message starts a sandbox chat; in a project, a session.

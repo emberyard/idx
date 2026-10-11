@@ -67,6 +67,8 @@ export interface IdxState {
   pendingArchive: Record<string, true>;
   /** Prompts on their way to the host, per session: a chat with one in flight is no longer empty (the composer docks). */
   sending: Record<string, number>;
+  /** A New chat (session.quickStart) is in flight: Send waits, so a prompt never lands in the session still in front. */
+  startingChat: boolean;
   /** Home's cross-project session list (session.list without a project). */
   recentLoad: Load;
   /** ⌘K over everything, or only projects and chats ("Open recent…" on Home). */
@@ -108,6 +110,7 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     composerInsert: null,
     pendingArchive: {},
     sending: {},
+    startingChat: false,
     recentLoad: IDLE,
     paletteScope: 'all',
     ...init,

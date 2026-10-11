@@ -43,6 +43,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   const prompts = useMemo(() => promptHistory(messages, RENDERER.historyLimit), [messages]);
   const emptySandbox = useIdx((s) => (s.activeProjectId ? s.projects[s.activeProjectId]?.kind === 'sandbox' : true)) && messages.length === 0;
   const focusNonce = useIdx((s) => s.composerFocus);
+  const startingChat = useIdx((s) => s.startingChat);
   const [text, setText] = useState('');
   const [hist, setHist] = useState<HistoryState>(HISTORY_IDLE);
   const box = useRef<HTMLTextAreaElement>(null);
@@ -92,6 +93,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   };
 
   const submit = async (mode: SendMode) => {
+    if (startingChat) return; // keep the text; Send comes back once the new chat is in front
     const body = text.trim();
     if (!body && attachmentRefs.length === 0) return;
     const termCmd = terminalCommand(body);
@@ -183,7 +185,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
           aria-activedescendant={menuOpen && activeOpt ? optionDomId(COMPOSER_MENU_ID, activeOpt) : undefined}
           aria-autocomplete="list"
           onKeyDown={onKeyDown}
-          placeholder={pending ? 'Answer the request above to continue' : composerPlaceholder(emptySandbox)}
+          placeholder={pending ? 'Answer the request above to continue' : startingChat ? 'Starting a new chat…' : composerPlaceholder(emptySandbox)}
           style={sizing.style}
           className="field-sizing-content min-h-composer-min w-full resize-none bg-transparent px-4 pt-3 text-prompt text-foreground outline-none placeholder:text-subtle-foreground disabled:opacity-(--idx-effect-disabled-opacity)"
         />
@@ -204,7 +206,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
             </Tooltip>
           ) : null}
           {!working || text.trim() || attachmentRefs.length > 0 ? (
-            <IconButton type="submit" label={working ? 'Queue' : 'Send'} shape="round" size="sm" variant="primary" disabled={pending || (!text.trim() && attachmentRefs.length === 0)}>
+            <IconButton type="submit" label={working ? 'Queue' : 'Send'} shape="round" size="sm" variant="primary" disabled={pending || startingChat || (!text.trim() && attachmentRefs.length === 0)}>
               <ArrowUp />
             </IconButton>
           ) : null}
