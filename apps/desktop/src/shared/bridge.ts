@@ -1,4 +1,5 @@
 import type { ABOUT, EditorChoice, EditorId, ShortcutMenuCommand } from '@idx/protocol/config';
+import type { DATA_REMOVAL } from '@idx/protocol/config-desktop';
 export type { EditorChoice, EditorId };
 export type Unsubscribe = () => void;
 /** IDX-45 `shell.prepareAttachments` result per path (`sendPath` differs from `path` when an image was re-encoded). */
@@ -34,7 +35,14 @@ export interface BrowserTab {
 
 export type ProjectSlot = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
 /** Native menu → renderer commands: one per `SHORTCUTS` row with a `command` (config.ts), plus the project slots. */
-export type MenuCommand = ShortcutMenuCommand | `select-project-${ProjectSlot}` | (typeof ABOUT)['menuCommand'];
+export type MenuCommand = ShortcutMenuCommand | `select-project-${ProjectSlot}` | (typeof ABOUT)['menuCommand'] | (typeof DATA_REMOVAL)['menuCommand'];
+
+/** IDX-51: what "Remove all IDX data…" deletes, exactly (main computes it; the renderer only shows it). */
+export interface DataPlan {
+  productName: string;
+  paths: { path: string; label: string; exists: boolean }[];
+  keychain: { service: string; account: string };
+}
 
 export type UpdateStatus =
   | { phase: 'idle' }
@@ -126,6 +134,12 @@ export interface IdxBridge {
   readonly secrets: {
     /** Settings ▸ Reset saved keys…: main wipes every saved key on the host and deletes the wrapped key file. */
     reset(): Promise<{ ok: true } | { ok: false; message: string }>;
+  };
+  /** IDX-51 Settings ▸ Data & privacy. Takes no paths from the renderer: main decides what is removed. */
+  readonly data: {
+    plan(): Promise<DataPlan>;
+    /** Quits IDX, then a detached cleanup deletes `plan()` and the Keychain item. The app bundle stays. */
+    removeAllAndQuit(): Promise<{ ok: true } | { ok: false; message: string }>;
   };
   readonly update: {
     check(): Promise<void>;

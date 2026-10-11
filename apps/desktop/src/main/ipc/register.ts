@@ -9,6 +9,7 @@ import type { DragCoordinator } from '../windows/drag';
 import type { WindowManager } from '../windows/window-manager';
 import { parseArgs, type IpcArgs, type IpcChannel } from './schemas';
 import type { PreparedAttachment } from '../shell/attachments';
+import type { DataRemoval } from '../uninstall/electron-data-removal';
 
 /** The slice of `ipcMain` used here. Arguments arrive as `unknown` and are parsed per channel (schemas.ts). */
 export interface IpcLike {
@@ -37,6 +38,8 @@ export interface IpcDeps {
   openRuntimeLicences(): Promise<boolean>;
   /** IDX-34 Settings ▸ Reset saved keys… (main holds the provider token, windows never do). */
   resetSavedKeys(): Promise<{ ok: true } | { ok: false; message: string }>;
+  /** IDX-51 Remove all IDX data…; defaults to the Electron implementation (loaded on first use). */
+  dataRemoval?: DataRemoval;
   /** Host endpoint (null while booting) + app version for the preload; a refused sender gets null. */
   bootstrap(): BridgeBootstrap;
   isTrusted(url: string): boolean;
@@ -124,6 +127,10 @@ export function registerIpc(ipc: IpcLike, d: IpcDeps): void {
   handle(IPC.listEditors, (e) => { who(e); return d.listEditors(); });
   handle(IPC.openRuntimeLicences, (e) => { who(e); return d.openRuntimeLicences(); });
   handle(IPC.secretsReset, (e) => { who(e); return d.resetSavedKeys(); });
+  const removal = async (): Promise<DataRemoval> =>
+    d.dataRemoval ?? (await import('../uninstall/electron-data-removal')).electronDataRemoval(d.log);
+  handle(IPC.dataPlan, async (e) => { who(e); return (await removal()).plan(); });
+  handle(IPC.dataRemoveAll, async (e) => { who(e); return (await removal()).removeAllAndQuit(); });
   handle(IPC.updateCheck, (e) => { who(e); d.updater.check(); });
   handle(IPC.updateInstall, (e) => { who(e); return d.updater.install(); });
   handle(IPC.updateGetStatus, (e) => { who(e); return d.updater.getStatus(); });

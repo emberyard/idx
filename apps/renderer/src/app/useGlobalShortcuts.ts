@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { useShortcuts } from '../keys/shortcuts';
 import { useActions, useIdxStore } from '../store/context';
-import { ABOUT, RENDERER } from '#config';
+import { ABOUT, DATA_REMOVAL, RENDERER } from '#config';
 import { preload } from '../host/preload';
 import { selectActiveSessionId, sidebarSessionIds, stripOrder } from '../store/selectors';
 import { useOverlayStore } from '../ui/overlay';
@@ -40,7 +40,10 @@ export function useGlobalShortcuts() {
     if (id) actions.selectSession(projectId, id);
   };
   // App menu ▸ About is not a key: it opens Settings ▸ About.
-  useEffect(() => preload().onMenuCommand((c) => { if (c === ABOUT.menuCommand) actions.openSettings('about'); }), [actions]);
+  useEffect(() => preload().onMenuCommand((c) => {
+    if (c === ABOUT.menuCommand) actions.openSettings('about');
+    else if (c === DATA_REMOVAL.menuCommand) actions.openSettings('data');
+  }), [actions]);
   useShortcuts({
     palette: () => actions.setPaletteOpen(true),
     'attention.next': () => actions.jumpToNextAttention(),

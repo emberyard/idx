@@ -37,6 +37,10 @@ function setup() {
     listEditors: vi.fn(async (): Promise<EditorId[]> => ['cursor', 'zed']),
     openRuntimeLicences: vi.fn(async () => true),
     resetSavedKeys: vi.fn(async () => ({ ok: true as const })),
+    dataRemoval: {
+      plan: vi.fn(() => ({ productName: 'IDX', paths: [{ path: '/Users/r/Library/Application Support/IDX', label: 'Data folder', exists: true }], keychain: { service: 'IDX Safe Storage', account: 'IDX Key' } })),
+      removeAllAndQuit: vi.fn(() => ({ ok: true as const })),
+    },
     captureTab: vi.fn(async () => '/data/screenshots/page.png'),
     bootstrap: vi.fn(() => ({ host: { url: 'ws://127.0.0.1:4100/?token=t', port: 4100, token: 't' }, appVersion: '0.1.0' })),
     isTrusted: (url) => url.startsWith('http://localhost:5173'),
@@ -169,5 +173,18 @@ describe('registerIpc', () => {
     expect(() => call(IPC.prepareAttachments, ev(), ['relative.txt'])).toThrow(/invalid arguments/);
     expect(() => call(IPC.prepareAttachments, ev(), [])).toThrow(/invalid arguments/);
     expect(() => call(IPC.prepareAttachments, ev(), Array.from({ length: 999 }, (_, i) => `/f${i}`))).toThrow(/invalid arguments/);
+  });
+});
+
+describe('registerIpc: Remove all IDX data (IDX-51)', () => {
+  it('serves the plan and starts removal only for a trusted app window, taking no paths from the renderer', async () => {
+    const { d, call, ev } = setup();
+    expect(await call(IPC.dataPlan, ev())).toMatchObject({ keychain: { service: 'IDX Safe Storage' } });
+    expect(await call(IPC.dataRemoveAll, ev())).toEqual({ ok: true });
+    expect(d.dataRemoval?.removeAllAndQuit).toHaveBeenCalledOnce();
+    expect(() => call(IPC.dataRemoveAll, ev(), '/Users/r')).toThrow(/invalid arguments/);
+    await expect(call(IPC.dataRemoveAll, ev('https://evil.dev/'))).rejects.toThrow(/untrusted/);
+    await expect(call(IPC.dataPlan, ev('https://evil.dev/'))).rejects.toThrow(/untrusted/);
+    expect(d.dataRemoval?.removeAllAndQuit).toHaveBeenCalledOnce();
   });
 });

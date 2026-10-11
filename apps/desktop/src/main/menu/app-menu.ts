@@ -1,5 +1,5 @@
 import type { MenuItemConstructorOptions } from 'electron';
-import { HELP_MENU } from '@idx/protocol/config-desktop';
+import { DATA_REMOVAL, HELP_MENU } from '@idx/protocol/config-desktop';
 import { ABOUT, projectSlotKeys, type ShortcutId, shortcutAccelerator, shortcutInfo } from '@idx/protocol/config';
 import type { MenuCommand, ProjectSlot } from '../../shared/bridge';
 
@@ -126,6 +126,9 @@ export function buildAppMenuTemplate(d: AppMenuDeps): MenuItemConstructorOptions
         { label: HELP_MENU.releaseNotes, click: () => d.openExternal(HELP_MENU.releaseNotesUrl) },
         sep,
         { label: HELP_MENU.reportIssue, click: () => d.openExternal(ABOUT.issuesUrl) },
+        sep,
+        // IDX-51: opens Settings ▸ Data & privacy, which explains uninstalling and offers Remove all IDX data….
+        { label: DATA_REMOVAL.menuLabel(d.appName), click: () => d.send(DATA_REMOVAL.menuCommand) },
       ],
     },
   ];

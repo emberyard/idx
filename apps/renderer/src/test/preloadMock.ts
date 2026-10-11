@@ -1,5 +1,5 @@
 import type { EditorId } from '#config';
-import type { PreparedAttachment } from '@idx/desktop/bridge';
+import type { DataPlan, PreparedAttachment } from '@idx/desktop/bridge';
 import { vi } from 'vitest';
 import { setPreloadForTests, type IdxPreload } from '../host/preload';
 
@@ -14,6 +14,16 @@ export function createPreloadMock(): IdxPreload {
     listEditors: vi.fn(async (): Promise<EditorId[]> => ['cursor']),
     openRuntimeLicences: vi.fn(async () => true),
     resetSavedKeys: vi.fn(async (): Promise<{ ok: true } | { ok: false; message: string }> => ({ ok: true })),
+    dataPlan: vi.fn(async (): Promise<DataPlan> => ({
+      productName: 'IDX',
+      paths: [
+        { path: '/Users/r/Library/Application Support/IDX', label: 'Data folder: chats, sandboxes, settings, logs, browser data', exists: true },
+        { path: '/Users/r/Library/Preferences/dev.emberyard.idx.plist', label: 'Preferences', exists: true },
+        { path: '/Users/r/Library/Caches/@idxdesktop-updater', label: 'Downloaded updates', exists: false },
+      ],
+      keychain: { service: 'IDX Safe Storage', account: 'IDX Key' },
+    })),
+    removeAllData: vi.fn(async (): Promise<{ ok: true } | { ok: false; message: string }> => ({ ok: true })),
     pickFolder: vi.fn(async () => null),
     pasteLastScreenshot: vi.fn(async () => null),
     saveClipboardImage: vi.fn(async () => '/tmp/idx/paste-1.png'),
