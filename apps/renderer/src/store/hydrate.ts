@@ -22,6 +22,18 @@ export async function loadSessions(client: HostClient, store: IdxStore, projectI
   }
 }
 
+/** Every project's sessions, for Home's recents; merged into the store like a per-project list. */
+export async function loadAllSessions(client: HostClient, store: IdxStore): Promise<void> {
+  const set = store.setState;
+  set((s) => ({ recentLoad: s.recentLoad.status === 'ready' ? s.recentLoad : LOADING }));
+  try {
+    const list = await client.call('session.list', {});
+    set((s) => ({ sessions: { ...s.sessions, ...Object.fromEntries(list.map((x) => [x.id, x])) }, recentLoad: READY }));
+  } catch (e) {
+    set({ recentLoad: failed(e) });
+  }
+}
+
 /** First (newest) history page: bottom-first, `HISTORY.pageSize` messages plus the unresolved permissions. */
 export async function loadMessages(client: HostClient, store: IdxStore, sessionId: string): Promise<void> {
   const set = store.setState;

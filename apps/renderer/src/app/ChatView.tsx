@@ -11,6 +11,7 @@ import { Composer } from '../composer/Composer';
 import { cn } from '../lib/cn';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { HomeHero } from '../home/HomeHero';
+import { HomeRecents, type HomeRecentsHandle } from '../home/HomeRecents';
 import { selectActiveSessionId } from '../store/selectors';
 import { EMPTY_MESSAGES, EMPTY_PERMISSIONS } from '../store/store';
 import { useEffect, useRef } from 'react';
@@ -50,6 +51,7 @@ export function ChatView() {
   });
   // Home: no project in front of this window. The cursor waits in the composer, as in a fresh chat.
   const home = !projectId;
+  const recents = useRef<HomeRecentsHandle>(null);
   useEffect(() => { if (home) actions.focusComposer(); }, [home, actions]);
   const centred = home || empty;
   // One tree for Home, an empty chat and a chat, so the Composer keeps its draft, attachments and focus when
@@ -63,9 +65,11 @@ export function ChatView() {
         {home ? <HomeHero /> : empty ? <NewChatHero project={project} /> : <ErrorBoundary label="The transcript"><Transcript sessionId={sessionId} /></ErrorBoundary>}
         {!centred && follow.showJump ? <JumpToLatest onJump={follow.jump} /> : null}
       </div>
-      <Composer />
+      <Composer {...(home ? { onLeave: (dir: 'first' | 'last') => recents.current?.focusEdge(dir) ?? false } : {})} />
       <div data-testid="chat-below" aria-hidden={home ? undefined : true}
-        className={cn('transition-dock min-h-0 basis-0', centred ? 'grow' : 'grow-0', home && 'overflow-y-auto')} />
+        className={cn('transition-dock min-h-0 basis-0', centred ? 'grow' : 'grow-0', home && 'overflow-y-auto')}>
+        {home ? <HomeRecents ref={recents} /> : null}
+      </div>
     </div>
   );
 }

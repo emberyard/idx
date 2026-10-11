@@ -28,7 +28,11 @@ const STOP_TOOLTIP = `Stop (${shortcutInfo('turn.stop').keys.map(formatShortcut)
 const composerPlaceholder = (emptySandbox: boolean): string =>
   emptySandbox ? 'Start a chat · @ for files · / for commands' : 'Describe the change · @ for files · / for commands';
 
-export function Composer() {
+/**
+ * `onLeave` (Home): ↓ with the caret at the end, or ↑ at the start, hands the keyboard to the list below;
+ * it returns false when there is nothing to move to, and the key does what it normally does.
+ */
+export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boolean } = {}) {
   const actions = useActions();
   const projectId = useIdx((s) => s.activeProjectId);
   const sessionId = useIdx((s) => (s.activeProjectId ? s.activeSessionByProject[s.activeProjectId] ?? null : null));
@@ -104,6 +108,10 @@ export function Composer() {
     }
     if (e.key === 'Escape' && working && !e.nativeEvent.isComposing) { e.preventDefault(); void actions.interrupt(); return; }
     const el = e.currentTarget;
+    if (onLeave && (e.key === 'ArrowDown' || e.key === 'ArrowUp') && !e.shiftKey && !e.metaKey && !e.altKey && !e.nativeEvent.isComposing) {
+      const edge = e.key === 'ArrowDown' ? el.selectionStart === el.value.length : el.selectionEnd === 0;
+      if (edge && onLeave(e.key === 'ArrowDown' ? 'first' : 'last')) { e.preventDefault(); return; }
+    }
     const intent = keyIntent(
       { key: e.key, shiftKey: e.shiftKey, metaKey: e.metaKey, isComposing: e.nativeEvent.isComposing },
       { working, menuOpen, caretAtStart: el.selectionStart === 0 && el.selectionEnd === 0, caretAtEnd: el.selectionStart === el.value.length, empty: text.length === 0, browsingHistory: hist.index !== null },

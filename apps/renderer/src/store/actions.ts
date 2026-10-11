@@ -10,7 +10,7 @@ import { profileForProject, rememberProfile } from './profiles';
 import { preferredModel, rememberModel } from '../composer/modelPrefs';
 import { nextAttention, selectActiveSessionId, stripOrder } from './selectors';
 import type { ResizablePart } from '../shell/layout';
-import type { DiffTarget, IdxStore, SettingsSection, TerminalTab } from './store';
+import type { DiffTarget, IdxStore, PaletteScope, SettingsSection, TerminalTab } from './store';
 
 export type SendMode = 'send' | 'queue' | 'redirect';
 export interface Actions {
@@ -61,7 +61,8 @@ export interface Actions {
   openDiff(target: DiffTarget): void;
   openSettings(section?: SettingsSection): void;
   closeSettings(): void;
-  setPaletteOpen(open: boolean): void;
+  /** `scope: 'recent'` limits ⌘K to projects and chats (Home's "Open recent…"). */
+  setPaletteOpen(open: boolean, scope?: PaletteScope): void;
   createSandbox(): Promise<void>;
   addFolder(): Promise<void>;
   /** Opens a terminal tab; with a session id it hands that Claude session to the CLI (terminal-only commands). */
@@ -419,7 +420,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     openDiff: (target) => set({ diffTarget: target, rightPanel: { open: true, tab: 'diff' } }),
     openSettings: (section) => set((s) => ({ view: 'settings', settingsSection: section ?? s.settingsSection })),
     closeSettings: () => set({ view: 'chat' }),
-    setPaletteOpen: (paletteOpen) => set({ paletteOpen }),
+    setPaletteOpen: (paletteOpen, scope = 'all') => set({ paletteOpen, paletteScope: paletteOpen ? scope : 'all' }),
     async createSandbox() {
       const p = await client.call('project.createSandbox', {}).catch(fail("Couldn't create sandbox"));
       if (p) {

@@ -13,6 +13,7 @@ const LIST_ID = 'palette-list';
 
 export function CommandPalette() {
   const open = useIdx((s) => s.paletteOpen);
+  const recentOnly = useIdx((s) => s.paletteScope === 'recent');
   const projects = useIdx((s) => s.projects);
   const sessions = useIdx((s) => s.sessions);
   const store = useIdxStore();
@@ -65,9 +66,10 @@ export function CommandPalette() {
       cmd('theme-light', 'Appearance: light', () => setTheme('light')),
       cmd('theme-system', 'Appearance: match system', () => setTheme('system')),
     ];
-    return [...projectItems, ...sessionItems, ...commands];
+    return recentOnly ? [...projectItems, ...sessionItems] : [...projectItems, ...sessionItems, ...commands];
     // `open`: the active project/session are read from the store each time the palette opens.
-  }, [open, projects, sessions, store, actions, setTheme]);
+  }, [open, recentOnly, projects, sessions, store, actions, setTheme]);
+  const prompt = recentOnly ? 'Open a recent project or chat' : 'Search projects, sessions and commands';
 
   const results = useMemo(() => rankPalette(items, query, Date.now(), RENDERER.paletteLimit), [items, query]);
   const activeId = results.some((r) => r.id === active) ? active : results[0]?.id ?? null;
@@ -83,7 +85,7 @@ export function CommandPalette() {
     <Dialog open={open} onOpenChange={(o) => !o && close()} title="Command palette" hideTitle placement="top" className="max-w-palette" initialFocusRef={input}>
       <div className="flex h-control items-center gap-2 border-b border-border px-4">
         <Search aria-hidden className="size-icon text-muted-foreground" />
-        <input ref={input} aria-label="Search projects, sessions and commands" placeholder="Search projects, sessions and commands"
+        <input ref={input} aria-label={prompt} placeholder={prompt}
           aria-controls={LIST_ID} aria-activedescendant={activeId ? optionDomId(LIST_ID, activeId) : undefined}
           value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={onKeyDown}
           className="h-full flex-1 bg-transparent text-sm outline-none placeholder:text-subtle-foreground" />

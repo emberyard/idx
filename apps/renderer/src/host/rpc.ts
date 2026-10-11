@@ -64,7 +64,8 @@ export interface RpcMap {
   };
   'settings.get': { params: Empty; result: HostSettings };
   'settings.set': { params: Partial<HostSettings>; result: HostSettings };
-  'session.list': { params: { projectId: string }; result: Session[] };
+  /** Without `projectId`: every project's sessions (Home's recents). Archived ones are left out either way. */
+  'session.list': { params: { projectId?: string }; result: Session[] };
   /** One history page, oldest first; the cursor is the oldest loaded message (`beforeTs` + `beforeId`). */
   'session.messages': { params: { sessionId: string; beforeTs?: number; beforeId?: string; limit?: number }; result: { messages: Message[]; pendingPermissions: Permission[] } };
   'session.create': {
