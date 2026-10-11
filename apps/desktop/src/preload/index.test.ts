@@ -91,6 +91,7 @@ describe('preload', () => {
     listener({}, 'open-settings');
     const cb = vi.fn();
     b.onMenuCommand(cb);
+    await new Promise((r) => { setTimeout(r, 0); }); // the backlog flushes on the next task
     listener({}, 'new-chat');
     expect(cb.mock.calls.map(([c]) => c)).toEqual(['open-settings', 'new-chat']);
   });

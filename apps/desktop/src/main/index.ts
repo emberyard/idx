@@ -208,12 +208,10 @@ async function main(): Promise<void> {
       showNotification({ title: N.downloadingTitle(PRODUCT_NAME, n.version), body: N.downloadingBody }, () => {});
       return;
     }
-    void dialog.showMessageBox({
-      type: n.kind === 'failed' ? 'warning' : 'info',
-      message: n.kind === 'failed' ? N.failedTitle : N.currentTitle,
-      detail: n.kind === 'failed' ? n.message : N.currentBody(PRODUCT_NAME, app.getVersion()),
-      buttons: [N.okButton],
-    });
+    const copy = n.kind === 'failed' ? { message: N.failedTitle, detail: n.message }
+      : n.kind === 'disabled' ? { message: N.disabledTitle(PRODUCT_NAME), detail: N.disabledBody }
+        : { message: N.currentTitle, detail: N.currentBody(PRODUCT_NAME, app.getVersion()) };
+    void dialog.showMessageBox({ type: n.kind === 'failed' ? 'warning' : 'info', ...copy, buttons: [N.okButton] });
   };
   const updater = new UpdaterController({
     notify: notifyUpdate,

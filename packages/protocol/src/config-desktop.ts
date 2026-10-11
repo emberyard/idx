@@ -100,6 +100,8 @@ export const UPDATE_NOTICE = {
   downloadingTitle: (name: string, v: string) => `${name} ${v} is available`,
   downloadingBody: "It's downloading now. You'll be asked to restart when it's ready.",
   failedTitle: "Couldn't check for updates",
+  disabledTitle: (name: string) => `${name} doesn't update itself`,
+  disabledBody: 'This is a development build. Rebuild it from source to get changes.',
   readyTitle: (name: string, v: string) => `${name} ${v} is ready`,
   readyBody: (name: string) => `Restart ${name} to finish updating.`,
   restartButton: 'Restart to Update',

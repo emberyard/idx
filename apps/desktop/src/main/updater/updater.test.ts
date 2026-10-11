@@ -186,3 +186,32 @@ describe('UpdaterController notices (IDX-41)', () => {
     expect(deps.notify).toHaveBeenCalledTimes(2);
   });
 });
+
+describe('UpdaterController notices, verify-refute follow-ups (IDX-41)', () => {
+  it('a dev build answers the menu check instead of doing nothing', () => {
+    const { c, deps } = setup(true);
+    c.check({ manual: true });
+    expect(deps.notify).toHaveBeenCalledExactlyOnceWith({ kind: 'disabled' });
+    c.check();
+    expect(deps.notify).toHaveBeenCalledOnce();
+  });
+
+  it('checking again once an update is ready repeats "ready" (not "downloading" then silence)', () => {
+    const { c, u, deps } = setup();
+    c.check();
+    u.emit('update-downloaded', { version: '1.2.0' });
+    c.check({ manual: true });
+    expect(deps.notify.mock.calls.map(([n]) => n)).toEqual([{ kind: 'ready', version: '1.2.0' }, { kind: 'ready', version: '1.2.0' }]);
+    expect(u.checkForUpdates).toHaveBeenCalledOnce();
+  });
+
+  it('a manual check that never reported back does not make the next scheduled check speak', async () => {
+    const { c, u, deps } = setup();
+    c.check({ manual: true }); // resolves with no events
+    await vi.advanceTimersByTimeAsync(0);
+    c.start();
+    await vi.advanceTimersByTimeAsync(5000);
+    u.emit('update-not-available', { version: '0.1.0' });
+    expect(deps.notify).not.toHaveBeenCalled();
+  });
+});

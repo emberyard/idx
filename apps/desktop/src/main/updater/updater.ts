@@ -19,6 +19,7 @@ export interface UpdaterLike {
  */
 export type UpdateNotice =
   | { kind: 'current' }
+  | { kind: 'disabled' }
   | { kind: 'downloading'; version: string }
   | { kind: 'failed'; message: string }
   | { kind: 'ready'; version: string };
@@ -79,16 +80,28 @@ export class UpdaterController {
   start(): void {
     if (this.d.isDev) { this.set({ phase: 'disabled', reason: 'dev' }); return; }
     this.init();
-    setTimeout(() => this.check(), this.d.checkDelayMs);
-    setInterval(() => this.check(), this.d.periodicMs);
+    setTimeout(() => this.background(), this.d.checkDelayMs);
+    setInterval(() => this.background(), this.d.periodicMs);
   }
 
   check(opts: { manual?: boolean } = {}): void {
-    if (this.d.isDev) { this.set({ phase: 'disabled', reason: 'dev' }); return; }
+    if (this.d.isDev) {
+      this.set({ phase: 'disabled', reason: 'dev' });
+      if (opts.manual) this.d.notify?.({ kind: 'disabled' }); // the menu item must never do nothing
+      return;
+    }
+    // Already downloaded: asking again just repeats "ready" (re-checking would announce "downloading" and then nothing).
+    if (opts.manual && this.status.phase === 'ready') { this.d.notify?.({ kind: 'ready', version: this.status.version }); return; }
     this.init();
     if (opts.manual) this.manual = true;
     this.retries = 0;
     void this.run();
+  }
+
+  /** A scheduled check. A manual flag left by a check that never reported back must not make this one speak. */
+  private background(): void {
+    if (this.status.phase !== 'checking') this.manual = false;
+    this.check();
   }
 
   async install(): Promise<void> {
