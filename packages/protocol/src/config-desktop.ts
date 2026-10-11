@@ -52,7 +52,9 @@ export const TEAR_OFF_GRAB_PX = { x: 120, y: 20 } as const;
 /** New windows cascade by this many px from the previous one. */
 export const WINDOW_CASCADE_PX = 32;
 /** Child-process timeouts in main: `defaults read`, an editor CLI, Spotlight lookups. */
-export const SHELL_TIMEOUT_MS = { defaultsRead: 2_000, openEditor: 10_000, mdfind: 3_000 } as const;
+export const SHELL_TIMEOUT_MS = { defaultsRead: 2_000, openEditor: 10_000, mdfind: 3_000, sips: 15_000 } as const;
+/** IDX-45: a re-encoded image still over COMPOSER.imageMaxBytes as PNG is written as JPEG at this quality (0–100). */
+export const IMAGE_JPEG_QUALITY = 90;
 /** IPC argument limits (renderer input is untrusted): URL and path length, id length, ids per window, drop index. */
 export const IPC_LIMITS = { urlChars: 8_192, pathChars: 4_096, idChars: 256, projectsPerWindow: 500, dropIndexMax: 10_000 } as const;
 /** HTTP statuses the `idx-file://` protocol answers with. */

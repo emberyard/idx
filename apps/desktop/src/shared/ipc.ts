@@ -21,6 +21,7 @@ export const IPC = {
   pickFolder: 'idx:shell:pick-folder',
   pasteLastScreenshot: 'idx:shell:paste-last-screenshot',
   saveClipboardImage: 'idx:shell:save-clipboard-image',
+  prepareAttachments: 'idx:shell:prepare-attachments',
   revealInFinder: 'idx:shell:reveal-in-finder',
   openInEditor: 'idx:shell:open-in-editor',
   listEditors: 'idx:shell:list-editors',

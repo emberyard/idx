@@ -24,7 +24,7 @@ import { buildAppMenuTemplate } from './menu/app-menu';
 import { routeMenuCommand } from './menu/route-command';
 import { readBundleId, resolveDataDir, resolveHostCommand, resolveRendererEntry } from './paths';
 import { installFileProtocol, realRoots, registerFileSchemePrivileged } from './files/electron';
-import { lastScreenshotPath, listInstalledEditors, openPathInEditor, openRuntimeLicences, pickFolder, revealInFinder, saveClipboardImageTo, screenshotFolder } from './shell/electron';
+import { lastScreenshotPath, listInstalledEditors, openPathInEditor, openRuntimeLicences, pickFolder, revealInFinder, saveClipboardImageTo, screenshotFolder, prepareAttachmentsIn } from './shell/electron';
 import { keyFileIo } from './secrets/key-file';
 import { issueProviderToken, readProviderToken } from './secrets/provider-token';
 import { SecretsProvider, auditedSafeStorage } from './secrets/secret-key';
@@ -302,6 +302,7 @@ async function main(): Promise<void> {
       pickFolder: (windowId) => pickFolder(factory.browserWindow(windowId)),
       lastScreenshot: lastScreenshotPath,
       saveClipboardImage: () => saveClipboardImageTo(clipboardImageDir),
+      prepareAttachments: (paths) => prepareAttachmentsIn(clipboardImageDir, paths),
       revealInFinder,
       openInEditor: openPathInEditor,
       listEditors: listInstalledEditors,

@@ -11,7 +11,9 @@ import type { EditorChoice } from '../../shared/bridge';
 import { detectEditors, findOnPath, openInEditor } from './editor';
 import type { EditorId } from '@idx/protocol/config';
 import { existsSync } from 'node:fs';
-import { SCREENSHOT_MAX_AGE_MS, SHELL_TIMEOUT_MS } from '@idx/protocol/config-desktop';
+import { IMAGE_JPEG_QUALITY, SCREENSHOT_MAX_AGE_MS, SHELL_TIMEOUT_MS } from '@idx/protocol/config-desktop';
+import { COMPOSER } from '@idx/protocol/config';
+import { prepareAttachments, type ImageInfo, type PreparedAttachment } from './attachments';
 import { findLastScreenshot, parseScreencaptureLocation, type DirEntry } from './screenshots';
 import { pickImageType, saveClipboardImage } from './clipboard-image';
 import { runtimeLicencesPath } from './licences';
@@ -120,4 +122,37 @@ export async function openRuntimeLicences(): Promise<boolean> {
   const file = runtimeLicencesPath(process.resourcesPath, existsSync);
   if (!file) return false;
   return (await shell.openPath(file)) === '';
+}
+
+/** Image size via nativeImage, else `sips` (HEIC/AVIF and other formats nativeImage may not decode). */
+async function imageSize(path: string): Promise<ImageInfo | null> {
+  const img = nativeImage.createFromPath(path);
+  if (!img.isEmpty()) return img.getSize();
+  const { stdout } = await run('sips', ['-g', 'pixelWidth', '-g', 'pixelHeight', path], { timeout: SHELL_TIMEOUT_MS.sips });
+  const w = /pixelWidth:\s*(\d+)/.exec(stdout)?.[1];
+  const h = /pixelHeight:\s*(\d+)/.exec(stdout)?.[1];
+  return w && h ? { width: Number(w), height: Number(h) } : null;
+}
+
+/** Re-encode with `sips` (scaled to `maxEdge`) as PNG; a PNG still over the byte limit becomes a JPEG. */
+async function reencode(path: string, maxEdge: number | null, outPng: string): Promise<string | null> {
+  await mkdir(join(outPng, '..'), { recursive: true });
+  // `sips -Z` scales up as well as down: only pass it when the image is over the edge limit.
+  const scale = maxEdge === null ? [] : ['-Z', String(maxEdge)];
+  await run('sips', [...scale, '-s', 'format', 'png', path, '--out', outPng], { timeout: SHELL_TIMEOUT_MS.sips });
+  if ((await stat(outPng)).size <= COMPOSER.imageMaxBytes) return outPng;
+  const outJpg = outPng.replace(/\.png$/, '.jpg');
+  await run('sips', ['-s', 'format', 'jpeg', '-s', 'formatOptions', String(IMAGE_JPEG_QUALITY), outPng, '--out', outJpg], { timeout: SHELL_TIMEOUT_MS.sips });
+  return outJpg;
+}
+
+/** IDX-45: validate / normalise attachment paths (see attachments.ts). */
+export function prepareAttachmentsIn(dir: string, paths: readonly string[]): Promise<PreparedAttachment[]> {
+  return prepareAttachments(paths, {
+    stat: async (p) => { const s = await stat(p); return { isDirectory: s.isDirectory(), size: s.size }; },
+    imageSize,
+    reencode,
+    outDir: dir,
+    newId: randomUUID,
+  });
 }

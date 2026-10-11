@@ -95,7 +95,7 @@ export interface RpcMap {
   /** A new session that continues from this one's provider history. */
   'session.fork': { params: { sessionId: string }; result: Session };
   'session.setPinned': { params: { sessionId: string; pinned: boolean }; result: Session };
-  'session.commands': { params: { projectId: string; sessionId?: string }; result: SlashCommand[] };
+  'session.commands': { params: { projectId?: string; sessionId?: string }; result: SlashCommand[] };
   'session.models': { params: { profileId?: string; sessionId?: string }; result: ModelInfo[] };
   'session.diff': { params: { sessionId: string; messageId: string }; result: FileDiff[] };
   /** Revert one file of a turn (or one hunk of it, by index) to its pre-turn content. */

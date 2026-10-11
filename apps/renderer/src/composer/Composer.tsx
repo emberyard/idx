@@ -12,13 +12,15 @@ import { IconButton, type ListboxOption, moveActive, optionDomId, Tooltip } from
 import { preload } from '../host/preload';
 import { useShortcuts } from '../keys/shortcuts';
 import { toast } from '../ui';
-import { attachmentFromPath, useAttachments } from './attachments';
+import { useAttachments } from './attachments';
+import { classifyPaste, spliceText } from './paste';
 import { AttachmentStrip } from './AttachmentStrip';
 import { useComposerResize } from './ComposerResize';
 import { COMPOSER_MENU_ID, ComposerMenu } from './ComposerMenu';
 import { ModelPicker, ModePicker, ProfilePicker } from './Pickers';
 import { useHintFits } from './toolbarFit';
-import { applyCompletion, detectTrigger, terminalCommand, type Trigger } from './trigger';
+import { applyCompletion, detectTrigger, isTerminalOnly, terminalCommand, type Trigger } from './trigger';
+import type { SlashCommand } from '../host/rpc';
 import { HISTORY_IDLE, type HistoryState, historyStep, keyIntent, promptHistory } from './logic';
 
 const QUEUE_HINT = '↵ to queue · ⌘↵ to redirect';
@@ -66,12 +68,12 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   const attachmentRefs = att.refs;
   // Browser ▸ Attach page screenshot: add once, then clear (same contract as composerInsert).
   const attach = useIdx((s) => s.composerAttach);
-  const addAttachments = att.add;
+  const addPaths = att.addPaths;
   useEffect(() => {
     if (!attach) return;
-    addAttachments(attach.paths.map(attachmentFromPath));
     idxStore.setState({ composerAttach: null });
-  }, [attach, addAttachments, idxStore]);
+    if (attach.paths.length > 0 || attach.skipped) void addPaths(attach.paths, attach.skipped ?? 0);
+  }, [attach, addPaths, idxStore]);
   const clearAttachments = att.clear;
   const fileInput = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
@@ -79,7 +81,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   useShortcuts({
     'composer.pasteScreenshot': () => {
       void preload().pasteLastScreenshot().then((path) => {
-        if (path) att.add([attachmentFromPath(path)]);
+        if (path) void att.addPaths([path]);
         else toast({ title: 'No recent screenshot found', tone: 'warning' });
       });
     },
@@ -87,7 +89,12 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   const [trigger, setTrigger] = useState<Trigger | null>(null);
   const [menuOptions, setMenuOptions] = useState<ListboxOption[]>([]);
   const [activeOpt, setActiveOpt] = useState<string | null>(null);
-  const menuOpen = trigger !== null;
+  const menuOpen = trigger !== null && (trigger.kind === '/' || projectId !== null);
+  // Terminal-only names the host flagged for this session (sending one alone opens a terminal).
+  const terminalNames = useRef<ReadonlySet<string>>(new Set());
+  const onCommands = useCallback((list: readonly SlashCommand[]) => {
+    terminalNames.current = new Set(list.filter(isTerminalOnly).map((c) => c.name));
+  }, []);
   const onOptions = useCallback((opts: ListboxOption[]) => {
     setMenuOptions(opts);
     setActiveOpt((cur) => (opts.some((o) => o.id === cur) ? cur : opts[0]?.id ?? null));
@@ -103,8 +110,8 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   const submit = async (mode: SendMode) => {
     if (startingChat) return; // keep the text; Send comes back once the new chat is in front
     const body = text.trim();
-    if (!body && attachmentRefs.length === 0) return;
-    const termCmd = terminalCommand(body);
+    if (!body && att.items.length === 0) return;
+    const termCmd = att.texts.length === 0 ? terminalCommand(body, terminalNames.current) : null;
     if (termCmd) {
       setText('');
       await actions.openTerminal(sessionId ?? undefined);
@@ -114,14 +121,17 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
     setText('');
     setHist(HISTORY_IDLE);
     const attachments = attachmentRefs;
+    const message = att.compose(body);
     clearAttachments();
-    await actions.send({ text: body, attachments, mode });
+    await actions.send({ text: message, attachments, mode });
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (trigger) {
+    if (menuOpen && trigger) {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setActiveOpt(moveActive(menuOptions, activeOpt, e.key === 'ArrowDown' ? 1 : -1)); return; }
       if ((e.key === 'Enter' || e.key === 'Tab') && activeOpt) { e.preventDefault(); const opt = menuOptions.find((o) => o.id === activeOpt); if (opt) complete(trigger.kind === '@' ? `@${opt.id}` : `/${opt.id}`); return; }
+      // Nothing to pick ("No matching …"): the menu closes and Enter does what it does without one (send).
+      if (e.key === 'Enter' && !activeOpt) setTrigger(null);
       if (e.key === 'Escape') { e.preventDefault(); setTrigger(null); return; }
     }
     if (e.key === 'Escape' && working && !e.nativeEvent.isComposing) { e.preventDefault(); void actions.interrupt(); return; }
@@ -132,7 +142,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
     }
     const intent = keyIntent(
       { key: e.key, shiftKey: e.shiftKey, metaKey: e.metaKey, isComposing: e.nativeEvent.isComposing },
-      { working, menuOpen, caretAtStart: el.selectionStart === 0 && el.selectionEnd === 0, caretAtEnd: el.selectionStart === el.value.length, empty: text.length === 0, browsingHistory: hist.index !== null },
+      { working, menuOpen: menuOpen && !(e.key === 'Enter' && !activeOpt), caretAtStart: el.selectionStart === 0 && el.selectionEnd === 0, caretAtEnd: el.selectionStart === el.value.length, empty: text.length === 0, browsingHistory: hist.index !== null },
     );
     if (intent === 'none') return;
     e.preventDefault();
@@ -155,18 +165,29 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
       <form
         aria-label="Composer"
         onSubmit={onSubmit}
-        onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDragging(true); } }}
-        onDragLeave={() => setDragging(false)}
-        onDrop={(e) => { e.preventDefault(); setDragging(false); void att.addFiles(Array.from(e.dataTransfer.files), 'drop'); }}
+        // Enter/leave stop here so the chat column's zone steps aside while the pointer is over the slab.
+        onDragEnter={(e) => { if (e.dataTransfer.types.includes('Files')) e.stopPropagation(); }}
+        onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = 'copy'; setDragging(true); } }}
+        onDragLeave={(e) => { if (e.dataTransfer.types.includes('Files')) e.stopPropagation(); if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false); }}
+        onDrop={(e) => {
+          if (!e.dataTransfer.types.includes('Files')) return;
+          e.preventDefault(); e.stopPropagation(); setDragging(false);
+          void att.addFiles(Array.from(e.dataTransfer.files), 'drop');
+        }}
         className={cn(
           'composer-surface relative flex flex-col rounded-3xl transition-quick',
           dragging && 'ring-2 ring-ring/40',
         )}
       >
+        {dragging ? (
+          <div aria-hidden className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center rounded-3xl bg-background/80 text-sm font-medium text-foreground">
+            Drop to attach
+          </div>
+        ) : null}
         {sizing.edge}
-        {trigger && projectId ? (
+        {menuOpen && trigger ? (
           <ComposerMenu trigger={trigger} projectId={projectId} sessionId={sessionId} activeId={activeOpt}
-            onActiveChange={setActiveOpt} onOptions={onOptions} onSelect={complete} />
+            onActiveChange={setActiveOpt} onOptions={onOptions} onSelect={complete} onCommands={onCommands} />
         ) : null}
         {queued.length > 0 ? (
           <ul aria-label="Queued messages" className="flex flex-wrap gap-1 px-3 pt-3">
@@ -177,12 +198,38 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
             ))}
           </ul>
         ) : null}
-        <AttachmentStrip items={att.items} onRemove={att.remove} />
+        <AttachmentStrip items={att.items} onRemove={att.remove} onInline={(a) => {
+          att.remove(a.id);
+          setText((t) => `${t}${t && !/\s$/.test(t) ? '\n' : ''}${a.text}`);
+          box.current?.focus();
+        }} />
         <textarea
           ref={box}
           onPaste={(e) => {
             const files = Array.from(e.clipboardData?.files ?? []);
-            if (files.length > 0) { e.preventDefault(); void att.addFiles(files, 'paste'); }
+            const pasted = e.clipboardData?.getData?.('text/plain') ?? '';
+            // Spreadsheet / rich copies carry text plus a rendered image of it: the text is the content. Files
+            // with a path (Finder) or a bare image (screenshot) attach.
+            const onDisk = files.some((f) => preload().pathForFile(f) !== '');
+            if (files.length > 0 && (onDisk || !pasted)) { e.preventDefault(); void att.addFiles(files, 'paste'); return; }
+            if (!pasted) return;
+            const kind = classifyPaste(pasted);
+            if (kind.kind === 'inline') return; // the textarea keeps it as typed text, whitespace and all
+            e.preventDefault();
+            const el = e.currentTarget;
+            const sel = { start: el.selectionStart, end: el.selectionEnd };
+            const inline = () => {
+              const r = spliceText(el.value, sel.start, sel.end, pasted);
+              setText(r.text);
+              setTrigger(detectTrigger(r.text, r.caret)); // a pasted `/rev` opens the menu like typing it
+              requestAnimationFrame(() => box.current?.setSelectionRange(r.caret, r.caret));
+            };
+            if (kind.kind === 'text') { att.addText(pasted); return; }
+            // Absolute paths / file URLs: attach the ones that exist; if none do, it was just text.
+            void preload().prepareAttachments(kind.paths).then((results) => {
+              if (results.some((r) => r.ok)) void att.addPaths(kind.paths);
+              else inline();
+            }, inline);
           }}
           aria-label="Message"
           rows={1}
@@ -213,8 +260,8 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
               <IconButton label="Stop" shape="round" size="sm" variant="destructive" onClick={() => void actions.interrupt()}><Square /></IconButton>
             </Tooltip>
           ) : null}
-          {!working || text.trim() || attachmentRefs.length > 0 ? (
-            <IconButton type="submit" label={working ? 'Queue' : 'Send'} shape="round" size="sm" variant="primary" disabled={pending || startingChat || (!text.trim() && attachmentRefs.length === 0)}>
+          {!working || text.trim() || att.items.length > 0 ? (
+            <IconButton type="submit" label={working ? 'Queue' : 'Send'} shape="round" size="sm" variant="primary" disabled={pending || startingChat || (!text.trim() && att.items.length === 0)}>
               <ArrowUp />
             </IconButton>
           ) : null}

@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron';
 import { parseBridgeArgs } from '../shared/bridge-args';
 import type {
+  PreparedAttachment,
   BridgeBootstrap, BrowserTab, EditorId, HostInfo, IdxBridge, MenuCommand, MoveOutcome, PanelRect, Unsubscribe, UpdateStatus, WindowPatch, WindowState,
 } from '../shared/bridge';
 import { toIdxFileUrl } from '../shared/file-url';
@@ -70,6 +71,7 @@ const bridge: IdxBridge = {
     pickFolder: () => invoke<string | null>(IPC.pickFolder),
     pasteLastScreenshot: () => invoke<string | null>(IPC.pasteLastScreenshot),
     saveClipboardImage: () => invoke<string | null>(IPC.saveClipboardImage),
+    prepareAttachments: (paths) => invoke<PreparedAttachment[]>(IPC.prepareAttachments, paths),
     pathForFile: (file) => {
       try { return webUtils.getPathForFile(file); } catch { return ''; }
     },

@@ -1,4 +1,5 @@
 import type { EditorId } from '#config';
+import type { PreparedAttachment } from '@idx/desktop/bridge';
 import { vi } from 'vitest';
 import { setPreloadForTests, type IdxPreload } from '../host/preload';
 
@@ -16,6 +17,10 @@ export function createPreloadMock(): IdxPreload {
     pickFolder: vi.fn(async () => null),
     pasteLastScreenshot: vi.fn(async () => null),
     saveClipboardImage: vi.fn(async () => '/tmp/idx/paste-1.png'),
+    // Every path exists and is sent as is; directories are paths ending in '/'; tests override for refusals.
+    prepareAttachments: vi.fn(async (paths: readonly string[]): Promise<PreparedAttachment[]> => paths.map((p) => (
+      p.endsWith('/') ? { path: p, ok: true, kind: 'dir', sendPath: p.replace(/\/$/, ''), size: 0 }
+        : { path: p, ok: true, kind: /\.(png|jpe?g|gif|webp|heic)$/i.test(p) ? 'image' : 'file', sendPath: p, size: 1 }))),
     pathForFile: vi.fn(() => ''),
     drag: { start: vi.fn(), drop: vi.fn(), end: vi.fn() },
     persistWindow: vi.fn(async () => {}),
