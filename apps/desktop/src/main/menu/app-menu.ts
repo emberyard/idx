@@ -96,6 +96,7 @@ export function buildAppMenuTemplate(d: AppMenuDeps): MenuItemConstructorOptions
         sep,
         sc('answer.copy'),
         sc('session.copyTranscript'),
+        sc('transcript.find'),
         sc('transcript.jumpLatest'),
       ],
     },

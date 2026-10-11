@@ -164,6 +164,8 @@ export const size = {
   transcript: '24px', 'block-gap': '16px', 'bubble-max': '70%', 'attachment-name-max': '160px',
   'lightbox-w': '90vw', 'lightbox-h': '80vh',
   panel: '540px', 'panel-min': '320px', 'file-tree': '240px',
+  /** Transcript find bar (⌘F): the query field and the "n of m" counter. */
+  'find-input': '200px', 'find-count': '72px',
   palette: '560px', dialog: '480px', toast: '320px', 'tooltip-max': '280px',
   scrollbar: '6px', 'composer-min': '72px', 'composer-max': '320px', attachment: '44px',
   'empty-tile': '36px', 'palette-top': '64px',

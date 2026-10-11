@@ -70,3 +70,24 @@ describe('new-chat placement (IDX-15)', () => {
     expect(await screen.findByRole('status', { name: 'Loading transcript' })).toBeInTheDocument();
   });
 });
+
+describe('⌘F find in the transcript (IDX-30)', () => {
+  it('opens over a chat, finds text in the transcript, Esc closes and returns to the composer', async () => {
+    const { fireEvent } = await import('@testing-library/react');
+    const { store } = renderWithIdx(<ChatView />, { state: state('repo', true) });
+    expect(screen.queryByRole('searchbox', { name: 'Find in transcript' })).toBeNull();
+    act(() => { fireEvent.keyDown(window, { key: 'f', metaKey: true }); });
+    const box = screen.getByRole('searchbox', { name: 'Find in transcript' });
+    act(() => { fireEvent.change(box, { target: { value: 'hello' } }); });
+    expect(screen.getByRole('search', { name: 'Find in transcript' })).toHaveTextContent('1 of 1');
+    const focus = store.getState().composerFocus;
+    act(() => { fireEvent.keyDown(box, { key: 'Escape' }); });
+    expect(screen.queryByRole('searchbox', { name: 'Find in transcript' })).toBeNull();
+    expect(store.getState().composerFocus).toBe(focus + 1);
+  });
+  it('does nothing on an empty chat', () => {
+    renderWithIdx(<ChatView />, { state: state('repo') });
+    act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', metaKey: true })); });
+    expect(screen.queryByRole('searchbox', { name: 'Find in transcript' })).toBeNull();
+  });
+});

@@ -21,9 +21,11 @@ describe('SHORTCUTS (IDX-20 single source of truth)', () => {
       expect('menuLabel' in s, s.id).toBe(true);
     }
   });
-  it('covers the composer, permission-card and palette keys (spec §9)', () => {
+  it('covers the composer, permission-card, palette and find-bar keys (spec §9, IDX-30)', () => {
     const scopes = new Set(SHORTCUTS.map((s) => s.scope));
-    expect([...scopes].sort()).toEqual(['app', 'composer', 'palette', 'permission']);
+    expect([...scopes].sort()).toEqual(['app', 'composer', 'find', 'palette', 'permission']);
+    expect(shortcutInfo('transcript.find').keys).toEqual(['mod+f']);
+    expect([shortcutInfo('session.prev').keys, shortcutInfo('session.next').keys]).toEqual([['mod+alt+up'], ['mod+alt+down']]);
     expect(shortcutInfo('composer.redirect').keys).toEqual(['mod+enter']);
     expect(SHORTCUTS.filter((s) => s.scope === 'permission').flatMap((s) => s.keys)).toEqual(['1', '2', '3']);
   });

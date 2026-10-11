@@ -339,10 +339,10 @@ export const GEMINI_STATUS_MARKERS = {
  * Where a key works. `app` keys are global (native menu + window keydown); the rest only work inside
  * that surface and are listed in Settings ▸ Shortcuts for discoverability.
  */
-export type ShortcutScope = 'app' | 'composer' | 'permission' | 'palette';
+export type ShortcutScope = 'app' | 'composer' | 'permission' | 'palette' | 'find';
 /** Settings ▸ Shortcuts group headings, in display order. */
 export const SHORTCUT_SCOPE_LABELS: Readonly<Record<ShortcutScope, string>> = {
-  app: 'Everywhere', composer: 'Composer', permission: 'Permission cards', palette: 'In the ⌘K palette',
+  app: 'Everywhere', composer: 'Composer', permission: 'Permission cards', palette: 'In the ⌘K palette', find: 'In the find bar',
 };
 /** Native menu the key's item lives in. */
 export type ShortcutMenu = 'app' | 'file' | 'edit' | 'view' | 'chat' | 'go';
@@ -399,6 +399,7 @@ export const SHORTCUTS = [
   { id: 'session.archive', keys: ['mod+shift+backspace'], label: 'Archive the session', scope: 'app', menu: 'chat', menuLabel: 'Archive Session', command: 'archive-session' },
   { id: 'answer.copy', keys: ['mod+shift+c'], label: 'Copy the last answer (Markdown)', scope: 'app', menu: 'chat', menuLabel: 'Copy Last Answer', command: 'copy-last-answer' },
   { id: 'session.copyTranscript', keys: ['mod+shift+m'], label: 'Copy the transcript (Markdown)', scope: 'app', menu: 'chat', menuLabel: 'Copy Transcript', command: 'copy-transcript' },
+  { id: 'transcript.find', keys: ['mod+f'], label: 'Find in the transcript', scope: 'app', menu: 'chat', menuLabel: 'Find in Transcript…', command: 'find-in-transcript' },
   { id: 'transcript.jumpLatest', keys: ['mod+shift+l'], label: 'Jump to the latest message', scope: 'app', menu: 'chat', menuLabel: 'Jump to Latest', command: 'jump-to-latest' },
   // IDX-25: Home = no project in front (a centred composer + recents). Tabs stay in the strip.
   { id: 'home.go', keys: ['mod+shift+h'], label: 'Go home', scope: 'app', menu: 'go', menuLabel: 'Home', command: 'go-home' },
@@ -428,6 +429,10 @@ export const SHORTCUTS = [
   { id: 'palette.move', keys: ['up', 'down'], label: 'Move through results', scope: 'palette' },
   { id: 'palette.open', keys: ['enter'], label: 'Open the result', scope: 'palette' },
   { id: 'palette.close', keys: ['esc'], label: 'Close the palette', scope: 'palette' },
+  // Find bar (⌘F). Handled by chat/FindBar.tsx.
+  { id: 'find.next', keys: ['enter'], label: 'Next match', scope: 'find' },
+  { id: 'find.prev', keys: ['shift+enter'], label: 'Previous match', scope: 'find' },
+  { id: 'find.close', keys: ['esc'], label: 'Close find', scope: 'find' },
 ] as const satisfies readonly ShortcutInfo[];
 
 export type ShortcutId = (typeof SHORTCUTS)[number]['id'];
