@@ -13,6 +13,8 @@ export const RpcErrorCode = {
   NotFound: -32004,
   Conflict: -32005,
   Timeout: -32010,
+  /** IDX-46: no usable `claude` CLI; `data` is the `ClaudeCheck` that failed. The UI offers install / set path. */
+  ClaudeNotFound: -32020,
   Closed: -32011,
 } as const;
 

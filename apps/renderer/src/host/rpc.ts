@@ -9,8 +9,8 @@ export type {
   Attention, Bounds, FileChange, FileDiff, Message, ModelInfo, Part, Permission, PermissionDecision, PermissionMode,
   HostSettings, Profile, Project, Session, SessionStatus, SlashCommand,
 } from '@idx/protocol/schemas';
-import type { Attention, FileDiff, HostSettings, McpServer, Message, ModelInfo, Permission, PermissionDecision, PermissionMode, Profile, Project, SecretsStatus, Session, SessionSearchHit, SlashCommand } from '@idx/protocol/schemas';
-export type { McpServer, SecretsStatus, SessionSearchHit };
+import type { Attention, ClaudeCheck, FileDiff, HostSettings, McpServer, Message, ModelInfo, Permission, PermissionDecision, PermissionMode, Profile, Project, SecretsStatus, Session, SessionSearchHit, SlashCommand } from '@idx/protocol/schemas';
+export type { ClaudeCheck, McpServer, SecretsStatus, SessionSearchHit };
 
 /** Wire layout (A's loose object) plus the renderer's remembered panel tab. */
 export type PanelLayout = WirePanelLayout & { rightPanelTab?: PanelTab };
@@ -45,7 +45,10 @@ export type SendDelivery = 'queue' | 'redirect';
  * itself is E's: it goes through `src/terminal` (E's transport), never through this map, so the
  * renderer has exactly one place that can resize a PTY (E's source-level invariant test).
  */
-export type TerminalLaunch = { type: 'claude-handoff'; sessionId: string; remoteControl: boolean };
+export type TerminalLaunch =
+  | { type: 'claude-handoff'; sessionId: string; remoteControl: boolean }
+  /** ticket 47: Home's "Sign in" runs `<claude> auth login` in the built-in terminal. */
+  | { type: 'command'; file: string; args: string[] };
 type Empty = Record<string, never>;
 
 export interface RpcMap {
@@ -68,6 +71,8 @@ export interface RpcMap {
   };
   'settings.get': { params: Empty; result: HostSettings };
   'settings.set': { params: Partial<HostSettings>; result: HostSettings };
+  /** ticket 47 pre-flight (Home, Settings ▸ Claude Code). `ignoreSetting` = Detect. */
+  'claude.check': { params: { ignoreSetting?: boolean }; result: ClaudeCheck };
   /** Without `projectId`: every project's sessions (Home's recents). Archived ones are left out either way. */
   'session.list': { params: { projectId?: string; includeArchived?: boolean }; result: Session[] };
   /** One history page, oldest first; the cursor is the oldest loaded message (`beforeTs` + `beforeId`). */
@@ -90,6 +95,8 @@ export interface RpcMap {
   'session.rename': { params: { sessionId: string; title: string }; result: Session };
   /** Stops the driver and hides the session (history is kept). */
   'session.archive': { params: { sessionId: string }; result: Session };
+  /** Brings a stopped session back (ticket 46: "Try again" after Claude Code was installed or its path set). */
+  'session.resume': { params: { sessionId: string }; result: Session };
   /** Settings ▸ Archive ▸ Restore: back in the sidebar (not live); its archived project comes back too. */
   'session.unarchive': { params: { sessionId: string }; result: Session };
   /** A new session that continues from this one's provider history. */

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { SEARCH } from '../config.js';
 import {
-  Attention, Bounds, McpServer, HostSettings, FileDiff, FileEntry, ModelInfo, SlashCommand, Id, Message, PanelLayout, Permission, PermissionDecision, PermissionMode,
+  Attention, Bounds, ClaudeCheck, McpServer, HostSettings, FileDiff, FileEntry, ModelInfo, SlashCommand, Id, Message, PanelLayout, Permission, PermissionDecision, PermissionMode,
   Profile, Project, Role, SecretsStatus, Session, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow,
 } from './entities.js';
 
@@ -223,6 +223,8 @@ export const methods = {
   /** IDX additions: host-applied settings (sandbox cleanup). `set` merges a partial update. */
   'settings.get': { params: Empty, result: HostSettings },
   'settings.set': { params: HostSettings.partial(), result: HostSettings },
+  /** IDX-47 pre-flight. `ignoreSetting` = Settings ▸ Detect (where would IDX find it on its own?). */
+  'claude.check': { params: z.object({ ignoreSetting: z.boolean().optional() }), result: ClaudeCheck },
 } as const satisfies Record<string, MethodSpec>;
 
 export type MethodName = keyof typeof methods;

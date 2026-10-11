@@ -5,6 +5,7 @@ import { methods } from '@idx/protocol/schemas';
 import { RpcErrorCode } from '@idx/protocol/rpc';
 import type { RpcServer } from '@idx/protocol/rpc/server';
 import { registerCoreHandlers } from '../src/router.js';
+import { ClaudeCliService } from '../src/claude/cli-service.js';
 import { SettingsService } from '../src/settings/settings-service.js';
 import { WindowService } from '../src/windows/window-service.js';
 import { makeSessionEnv, type SessionEnv } from './session-env.js';
@@ -14,16 +15,32 @@ afterEach(async () => { await env.sessions.stopAll(); env.cleanup(); });
 
 type AnyHandler = (params: unknown, client: { clientId: number }) => unknown;
 
-function wire() {
+function wire(claudeCli: ClaudeCliService = new ClaudeCliService({ setting: () => undefined })) {
   env = makeSessionEnv();
   const handlers = new Map<string, AnyHandler>();
   const server = { handle: (m: string, h: AnyHandler) => { handlers.set(m, h); } } as unknown as Pick<RpcServer, 'handle'>;
-  registerCoreHandlers(server, { ...env, secrets: env.secrets, windows: new WindowService(env.deps), settings: new SettingsService(env.deps) }, { version: '0.0.0-test', now: env.deps.now });
+  registerCoreHandlers(server, { ...env, secrets: env.secrets, windows: new WindowService(env.deps), settings: new SettingsService(env.deps), claudeCli }, { version: '0.0.0-test', now: env.deps.now });
   const call = async (m: string, p: unknown) => handlers.get(m)!(methods[m as keyof typeof methods].params.parse(p), { clientId: 1 });
   return { handlers, call };
 }
 
 describe('registerCoreHandlers', () => {
+  it('claude.check runs the pre-flight; saving claudePath makes the next lookup use it (IDX-47)', async () => {
+    const files = ['/opt/homebrew/bin/claude', '/custom/claude'];
+    let settings: SettingsService | undefined;
+    const cli = new ClaudeCliService({
+      setting: () => settings?.get().claudePath, home: '/Users/me', env: {},
+      io: { isExecutable: async (p) => files.includes(p), listDir: async () => [], loginShellPath: async () => ({ path: '', timedOut: false }) },
+      run: async (_f, args) => (args[0] === '--version' ? { code: 0, stdout: '2.1.295 (Claude Code)', timedOut: false } : { code: 0, stdout: '{"loggedIn":true}', timedOut: false }),
+    });
+    const { call } = wire(cli);
+    settings = new SettingsService(env.deps);
+    expect(await call('claude.check', {})).toMatchObject({ found: true, path: '/opt/homebrew/bin/claude', version: '2.1.295', signedIn: true });
+    await call('settings.set', { claudePath: '/custom/claude' });
+    expect(await cli.ensure()).toBe('/custom/claude');
+    expect(await call('claude.check', { ignoreSetting: true })).toMatchObject({ path: '/opt/homebrew/bin/claude' });
+  });
+
   it('registers every method except terminal.* and files.*', () => {
     const { handlers } = wire();
     const expected = Object.keys(methods).filter((m) => !m.startsWith('terminal.') && !m.startsWith('files.')).sort();
@@ -84,9 +101,9 @@ describe('IDX-9 routes', () => {
     const r = methods['session.quickStart'].result.parse(await call('session.quickStart', {}));
     expect(r.session.projectId).toBe(r.project.id);
     expect(await call('project.rename', { id: r.project.id, name: 'Notes' })).toMatchObject({ name: 'Notes' });
-    expect(await call('settings.get', {})).toEqual({ sandboxCleanupDays: 14 });
-    expect(await call('settings.set', { sandboxCleanupDays: 3 })).toEqual({ sandboxCleanupDays: 3 });
-    expect(await call('settings.get', {})).toEqual({ sandboxCleanupDays: 3 });
+    expect(await call('settings.get', {})).toEqual({ sandboxCleanupDays: 14, claudePath: '' });
+    expect(await call('settings.set', { sandboxCleanupDays: 3 })).toEqual({ sandboxCleanupDays: 3, claudePath: '' });
+    expect(await call('settings.get', {})).toEqual({ sandboxCleanupDays: 3, claudePath: '' });
   });
 });
 

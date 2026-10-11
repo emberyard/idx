@@ -1,6 +1,7 @@
 import { PROTOCOL_VERSION } from '@idx/protocol/config';
 import type { RpcServer } from '@idx/protocol/rpc/server';
 import type { AttentionService } from './attention/attention-service.js';
+import type { ClaudeCliService } from './claude/cli-service.js';
 import type { ProfileService } from './profiles/profile-service.js';
 import type { ProjectService } from './projects/project-service.js';
 import type { SecretStore } from './secrets/secret-store.js';
@@ -16,6 +17,7 @@ export interface HostServices {
   sessions: SessionService;
   settings: SettingsService;
   secrets: SecretStore;
+  claudeCli: ClaudeCliService;
 }
 
 const ok = { ok: true as const };
@@ -92,5 +94,10 @@ export function registerCoreHandlers(
   server.handle('window.list', () => s.windows.list());
 
   server.handle('settings.get', () => s.settings.get());
-  server.handle('settings.set', (p) => s.settings.set(p));
+  server.handle('settings.set', (p) => {
+    const next = s.settings.set(p);
+    if (p.claudePath !== undefined) s.claudeCli.invalidate(); // IDX-47: a new path applies to the next launch
+    return next;
+  });
+  server.handle('claude.check', (p) => s.claudeCli.check({ ignoreSetting: p.ignoreSetting }));
 }

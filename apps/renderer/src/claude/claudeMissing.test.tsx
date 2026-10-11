@@ -1,0 +1,178 @@
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { CLAUDE_CLI } from '#config';
+import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
+import type { ClaudeCheck } from '../host/rpc';
+import { makeProject, makeSession } from '../test/fixtures';
+import { getPreloadMock as pm } from '../test/preloadMock';
+import { renderWithIdx } from '../test/render';
+import { HOME_TITLE } from '../home/HomeHero';
+
+vi.mock('shiki', () => ({ createCssVariablesTheme: () => ({}), codeToHtml: async (c: string) => `<pre>${c}</pre>` }));
+const { ChatView } = await import('../app/ChatView');
+
+const missing: ClaudeCheck = { found: false, signedIn: null, tried: ['/Users/me/.local/bin/claude'], error: CLAUDE_CLI.notFoundMessage };
+const notFound = () => new RpcError(RpcErrorCode.ClaudeNotFound, CLAUDE_CLI.notFoundMessage, missing);
+const png = () => Object.assign(new File(['x'], 'image.png', { type: 'image/png' }), { arrayBuffer: async () => new ArrayBuffer(1) });
+const box = () => screen.getByRole('textbox', { name: 'Message' }) as HTMLTextAreaElement;
+const inProject = {
+  windowProjectIds: ['p1'], activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1', name: 'site' }) },
+  draft: { model: null, mode: 'ask' as const, profileId: 'personal' },
+};
+
+describe('IDX-46: a missing Claude Code never loses the prompt', () => {
+  it('Home: quick start fails → the prompt and its attachment are back in the composer, Home stays, the notice says how to fix it', async () => {
+    const { user, client, store } = renderWithIdx(<ChatView />);
+    let found = false;
+    client.handlers['claude.check'] = () => (found ? { found: true, path: '/opt/homebrew/bin/claude', source: 'common', version: '2.1.295', signedIn: true, tried: [] } : missing);
+    client.handlers['session.quickStart'] = () => Promise.reject(notFound());
+    fireEvent.paste(box(), { clipboardData: { files: [png()], types: ['Files'] } });
+    await screen.findByRole('img', { name: 'paste-1.png' });
+    await user.type(box(), 'build a todo app{Enter}');
+    await waitFor(() => expect(box().value).toBe('build a todo app'));
+    expect(screen.getByRole('img', { name: 'paste-1.png' })).toBeInTheDocument();
+    expect(client.calls.some((c) => c.method === 'session.send')).toBe(false);
+    expect(store.getState().activeProjectId).toBeNull();
+    expect(screen.getByRole('heading', { name: HOME_TITLE })).toBeInTheDocument();
+    // Home's pre-flight re-checks and shows the one notice (no toast, no second notice in the composer).
+    const notice = await screen.findByRole('alert');
+    expect(notice).toHaveTextContent(CLAUDE_CLI.notFoundMessage);
+    expect(screen.getAllByTestId('claude-setup-notice')).toHaveLength(1);
+    expect(store.getState().claudeCheckNonce).toBe(1);
+    await user.click(within(notice).getByRole('button', { name: 'Install Claude Code' }));
+    expect(pm().openExternal).toHaveBeenCalledWith(CLAUDE_CLI.installDocsUrl);
+    await user.click(within(notice).getByRole('button', { name: 'Set path in Settings' }));
+    expect(store.getState()).toMatchObject({ view: 'settings', settingsSection: 'general' });
+    act(() => { store.setState({ view: 'chat' }); });
+    // Installed meanwhile: Check again → calm line; Enter sends the kept prompt.
+    found = true;
+    client.handlers['session.quickStart'] = () => ({ project: makeProject({ id: 'c1', kind: 'sandbox' }), session: makeSession({ id: 'sq', projectId: 'c1' }) });
+    await user.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Check again' }));
+    expect(await screen.findByTestId('claude-preflight')).toHaveTextContent('Claude Code 2.1.295 · signed in');
+    await user.type(box(), '{Enter}');
+    await waitFor(() => expect(client.calls.find((c) => c.method === 'session.send')?.params).toMatchObject({ sessionId: 'sq', text: 'build a todo app' }));
+  });
+
+  it('in a project: send fails → prompt kept, inline notice with Install / Settings / Try again; Try again resends', async () => {
+    const { user, client } = renderWithIdx(<ChatView />, { state: inProject });
+    client.handlers['session.create'] = () => makeSession({ id: 's1', projectId: 'p1' });
+    let fail = true;
+    client.handlers['session.send'] = () => (fail ? Promise.reject(notFound()) : undefined as never);
+    await user.type(box(), 'fix the header{Enter}');
+    const notice = await screen.findByRole('alert');
+    expect(notice).toHaveTextContent('Claude Code not found — install it or set its path in Settings');
+    expect(box().value).toBe('fix the header');
+    for (const name of ['Install Claude Code', 'Set path in Settings', 'Try again']) expect(within(notice).getByRole('button', { name })).toBeInTheDocument();
+    fail = false;
+    await user.click(within(notice).getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(client.calls.filter((c) => c.method === 'session.send')).toHaveLength(2));
+    expect(client.calls.filter((c) => c.method === 'session.send')[1]?.params).toMatchObject({ text: 'fix the header' });
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    expect(box().value).toBe('');
+  });
+
+  it('any other send failure also keeps the prompt (toast, no setup notice)', async () => {
+    const { user, client } = renderWithIdx(<ChatView />, { state: inProject });
+    client.handlers['session.create'] = () => makeSession({ id: 's1', projectId: 'p1' });
+    client.handlers['session.send'] = () => Promise.reject(new RpcError(RpcErrorCode.Conflict, 'Resume failed: disk full'));
+    await user.type(box(), 'keep me{Enter}');
+    await waitFor(() => expect(box().value).toBe('keep me'));
+    expect(screen.queryByTestId('claude-setup-notice')).toBeNull();
+  });
+});
+
+describe('IDX-47: Home pre-flight', () => {
+  it('signed out: Sign in runs `claude auth login` in a built-in terminal (a sandbox hosts it on Home)', async () => {
+    const { createFakeHost } = await import('../test/fakeHost');
+    const client = createFakeHost({
+      'claude.check': () => ({ found: true, path: '/opt/homebrew/bin/claude', source: 'common', version: '2.1.295', signedIn: false, tried: [] }),
+      'project.createSandbox': () => makeProject({ id: 'sb', kind: 'sandbox' }),
+    });
+    const { user, store } = renderWithIdx(<ChatView />, { client });
+    const notice = await screen.findByRole('alert');
+    expect(notice).toHaveTextContent('not signed in');
+    expect(notice).toHaveTextContent('2.1.295');
+    await user.click(within(notice).getByRole('button', { name: 'Sign in' }));
+    await waitFor(() => expect(store.getState().terminals.sb).toHaveLength(1));
+    expect(store.getState().terminals.sb?.[0]?.launch).toEqual({ type: 'command', file: '/opt/homebrew/bin/claude', args: ['auth', 'login'] });
+    expect(store.getState().rightPanel).toEqual({ open: true, tab: 'terminal' });
+    expect(store.getState().activeProjectId).toBe('sb');
+  });
+
+  it('signed in shows the version quietly; nothing while checking', async () => {
+    const { createFakeHost } = await import('../test/fakeHost');
+    let release: (c: ClaudeCheck) => void = () => {};
+    const client = createFakeHost({ 'claude.check': () => new Promise<ClaudeCheck>((r) => { release = r; }) });
+    renderWithIdx(<ChatView />, { client });
+    expect(screen.queryByTestId('claude-preflight')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    await act(async () => { release({ found: true, path: '/x', source: 'common', version: '2.1.295', signedIn: true, tried: [] }); });
+    expect(await screen.findByTestId('claude-preflight')).toHaveTextContent('Claude Code 2.1.295 · signed in');
+  });
+});
+
+describe('IDX-46: the kept prompt survives Settings and back', () => {
+  it('Set path in Settings → back to Home: the prompt is still in the composer', async () => {
+    const { createFakeHost } = await import('../test/fakeHost');
+    const { AppShellForDraft } = await import('../test/draftHarness');
+    const client = createFakeHost({ 'claude.check': () => missing, 'session.quickStart': () => Promise.reject(notFound()) });
+    const { user, store } = renderWithIdx(<AppShellForDraft />, { client });
+    await user.type(box(), 'remember me{Enter}');
+    await waitFor(() => expect(box().value).toBe('remember me'));
+    await user.click(within(await screen.findByRole('alert')).getByRole('button', { name: 'Set path in Settings' }));
+    expect(screen.queryByRole('textbox', { name: 'Message' })).toBeNull();
+    act(() => { store.setState({ view: 'chat' }); });
+    expect(box().value).toBe('remember me');
+    expect(store.getState().composerDrafts).toEqual({});
+  });
+});
+
+describe('verifier regressions', () => {
+  it('defect 5: the composer unmounts while the send is in flight → the prompt is parked and back on return, notice included', async () => {
+    const { createFakeHost } = await import('../test/fakeHost');
+    const { AppShellForDraft } = await import('../test/draftHarness');
+    let reject: (e: unknown) => void = () => {};
+    const client = createFakeHost({ 'session.create': () => new Promise((_r, j) => { reject = j; }) });
+    const { user, store } = renderWithIdx(<AppShellForDraft />, { client, state: inProject });
+    await user.type(box(), 'slow lookup{Enter}');
+    act(() => { store.setState({ view: 'settings' }); });
+    await act(async () => { reject(notFound()); });
+    expect(store.getState().composerDrafts).toEqual({ p1: 'slow lookup' });
+    act(() => { store.setState({ view: 'chat' }); });
+    expect(box().value).toBe('slow lookup');
+    expect(screen.getByRole('alert')).toHaveTextContent(CLAUDE_CLI.notFoundMessage);
+  });
+
+  it('defect 3: ⌘T / New session with Claude Code missing says so (toast + the notice on that composer)', async () => {
+    const { createActions } = await import('../store/actions');
+    const { createFakeHost } = await import('../test/fakeHost');
+    const { createIdxStore } = await import('../store/store');
+    const toastSpy = await import('../ui/Toast');
+    const spy = vi.spyOn(toastSpy, 'toast');
+    const client = createFakeHost({ 'session.create': () => Promise.reject(notFound()) });
+    const store = createIdxStore('w1', inProject);
+    const actions = createActions(client, store);
+    await actions.newSession();
+    expect(store.getState().claudeNotice).toEqual({ key: 'p1' });
+    expect(spy.mock.calls.some(([t]) => t.title === CLAUDE_CLI.notFoundMessage)).toBe(true);
+    actions.dispose();
+  });
+
+  it('a stopped session shows its reason instead of hiding it in the database', async () => {
+    renderWithIdx(<ChatView />, { state: {
+      ...inProject, activeSessionByProject: { p1: 's1' },
+      sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'error', lastError: 'Start failed: boom' }) },
+      messagesLoad: { s1: { status: 'ready', error: null } },
+    } });
+    expect(await screen.findByTestId('session-stopped')).toHaveTextContent('This session stopped: Start failed: boom');
+  });
+
+  it('a session stopped because Claude Code is missing shows the setup notice', async () => {
+    renderWithIdx(<ChatView />, { state: {
+      ...inProject, activeSessionByProject: { p1: 's1' },
+      sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'error', lastError: CLAUDE_CLI.notFoundMessage }) },
+      messagesLoad: { s1: { status: 'ready', error: null } },
+    } });
+    expect(await screen.findByRole('alert')).toHaveTextContent(CLAUDE_CLI.notFoundMessage);
+  });
+});

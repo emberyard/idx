@@ -2,7 +2,7 @@ import { SANDBOX_CLEANUP_DEFAULT_DAYS } from '@idx/protocol/config';
 import { HostSettings } from '@idx/protocol/schemas';
 import type { HostDeps } from '../context.js';
 
-const DEFAULTS: HostSettings = { sandboxCleanupDays: SANDBOX_CLEANUP_DEFAULT_DAYS };
+const DEFAULTS: HostSettings = { sandboxCleanupDays: SANDBOX_CLEANUP_DEFAULT_DAYS, claudePath: '' };
 type Key = keyof HostSettings;
 
 /** Host-applied settings, one JSON value per key in the `settings` table; unknown or invalid rows fall back to defaults. */
@@ -22,7 +22,7 @@ export class SettingsService {
     const out: HostSettings = { ...DEFAULTS };
     for (const key of Object.keys(DEFAULTS) as Key[]) {
       const parsed = HostSettings.shape[key].safeParse(stored[key]);
-      if (parsed.success) out[key] = parsed.data;
+      if (parsed.success && parsed.data !== undefined) (out as Record<Key, unknown>)[key] = parsed.data;
     }
     return out;
   }

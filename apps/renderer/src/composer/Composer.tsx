@@ -1,4 +1,4 @@
-import { LAYOUT, RENDERER, shortcutInfo } from '#config';
+import { CLAUDE_CLI, LAYOUT, RENDERER, shortcutInfo } from '#config';
 import { formatShortcut } from '../lib/format';
 import { ArrowUp, Paperclip, Square } from 'lucide-react';
 import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -6,6 +6,7 @@ import { cn } from '../lib/cn';
 import { useNarrowerThan } from '../lib/useElementWidth';
 import { useReadingWidth } from '../lib/readingWidth';
 import type { SendMode } from '../store/actions';
+import { ClaudeSetupNotice } from '../claude/ClaudeSetupNotice';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { EMPTY_MESSAGES, EMPTY_QUEUE } from '../store/store';
 import { IconButton, type ListboxOption, moveActive, optionDomId, Tooltip } from '../ui';
@@ -46,7 +47,28 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   const emptySandbox = useIdx((s) => (s.activeProjectId ? s.projects[s.activeProjectId]?.kind === 'sandbox' : true)) && messages.length === 0;
   const focusNonce = useIdx((s) => s.composerFocus);
   const startingChat = useIdx((s) => s.startingChat);
-  const [text, setText] = useState('');
+  const idxStoreForDraft = useIdxStore();
+  const draftKey = useRef(projectId ?? '');
+  draftKey.current = projectId ?? '';
+  const [text, setText] = useState(() => idxStoreForDraft.getState().composerDrafts[projectId ?? ''] ?? '');
+  const textRef = useRef(text);
+  textRef.current = text;
+  // Unsent text survives the composer going away (e.g. Settings and back): saved on unmount, taken on the next mount.
+  useEffect(() => {
+    const take = (d: Record<string, string>, key: string) => { const { [key]: _taken, ...rest } = d; return rest; };
+    idxStoreForDraft.setState((s) => ({ composerDrafts: take(s.composerDrafts, draftKey.current) }));
+    return () => {
+      const key = draftKey.current;
+      const value = textRef.current;
+      idxStoreForDraft.setState((s) => ({ composerDrafts: value.trim() ? { ...take(s.composerDrafts, key), [key]: value } : take(s.composerDrafts, key) }));
+    };
+  }, [idxStoreForDraft]);
+  /** ticket 46: Claude Code was not found for this place's last send (kept in the store: it outlives an unmount). */
+  const claudeNotice = useIdx((s) => (s.claudeNotice && s.claudeNotice.key === (projectId ?? '') ? s.claudeNotice : null));
+  /** The session stopped (status error): its reason, which used to exist only in the database. */
+  const stoppedReason = useIdx((s) => (sessionId && s.sessions[sessionId]?.status === 'error' ? s.sessions[sessionId]?.lastError ?? null : null));
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const [hist, setHist] = useState<HistoryState>(HISTORY_IDLE);
   const box = useRef<HTMLTextAreaElement>(null);
   const working = status === 'working';
@@ -122,8 +144,22 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
     setHist(HISTORY_IDLE);
     const attachments = attachmentRefs;
     const message = att.compose(body);
+    const snapshot = att.items;
     clearAttachments();
-    await actions.send({ text: message, attachments, mode });
+    const key = draftKey.current;
+    const result = await actions.send({ text: message, attachments, mode });
+    if (result.sent) return;
+    // ticket 46: a prompt that did not leave is never lost: text and attachments go back (anything typed since stays after it).
+    if (!mounted.current) {
+      // The composer went away while the send was in flight (e.g. Settings): park the text for its next mount.
+      idxStore.setState((s) => {
+        const now = s.composerDrafts[key] ?? '';
+        return { composerDrafts: { ...s.composerDrafts, [key]: now.trim() ? `${body}\n${now}` : body } };
+      });
+      return;
+    }
+    setText((now) => (now.trim() ? `${body}\n${now}` : body));
+    att.add(snapshot);
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -162,6 +198,15 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
 
   return (
     <div className={cn('mx-auto w-full px-gutter pb-4', readingWidth)}>
+      {/* On Home the pre-flight above shows the same notice (re-checked), so it is not repeated here. */}
+      {claudeNotice && projectId ? (
+        <ClaudeSetupNotice kind="missing" className="mb-2" detail={claudeNotice.detail}
+          onRetry={() => { idxStore.setState({ claudeNotice: null }); if (text.trim() || att.items.length > 0) void submit('send'); else void actions.retrySession(); }} />
+      ) : stoppedReason && !working ? (
+        stoppedReason === CLAUDE_CLI.notFoundMessage
+          ? <ClaudeSetupNotice kind="missing" className="mb-2" onRetry={() => { if (text.trim() || att.items.length > 0) void submit('send'); else void actions.retrySession(); }} />
+          : <p role="status" data-testid="session-stopped" className="mb-2 rounded-xl border border-border bg-muted px-3 py-2 text-xs text-muted-foreground">This session stopped: {stoppedReason}. Send a message to start it again.</p>
+      ) : null}
       <form
         aria-label="Composer"
         onSubmit={onSubmit}

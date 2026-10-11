@@ -8,6 +8,7 @@ import {
 import type { DriverRegistry } from '@idx/protocol/driver';
 import { startRpcServer, type RpcServer } from '@idx/protocol/rpc/server';
 import { AttentionService } from './attention/attention-service.js';
+import { ClaudeCliService } from './claude/cli-service.js';
 import type { HostDeps, Log } from './context.js';
 import { openDatabase } from './db/database.js';
 import { releaseLock, reserveLock, writeLock } from './lockfile.js';
@@ -26,7 +27,12 @@ import { HOST_VERSION } from './version.js';
 export interface StartHostOptions {
   dataDir?: string | undefined;
   port?: number | undefined;
-  drivers?: DriverRegistry | undefined;
+  /** A registry, or a builder that gets the host's `claude` resolver (IDX-46) for the real Claude driver. */
+  drivers?: DriverRegistry | ((ctx: { claudeCli: ClaudeCliService }) => DriverRegistry) | undefined;
+  /** IDX-46: check that a `claude` CLI exists before every Claude launch (the daemon with the real driver). */
+  claudePreflight?: boolean | undefined;
+  /** Tests: a resolver with injected filesystem / shell. */
+  claudeCli?: ClaudeCliService | undefined;
   eagerResume?: number | undefined;
   register?: ((ctx: HostContext) => void | Promise<void>) | undefined;
   /** Subsystem E (terminals, files, Gemini driver) is always on; tests may inject a fake PTY spawner. */
@@ -53,6 +59,7 @@ export interface HostContext {
   readonly settings: SettingsService;
   readonly secrets: SecretStore;
   readonly subsystemE: SubsystemE;
+  readonly claudeCli: ClaudeCliService;
 }
 
 export interface RunningHost {
@@ -121,18 +128,20 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const projects = new ProjectService(deps);
   const windows = new WindowService(deps);
   const attention = new AttentionService(deps);
-  // Mutable on purpose: subsystem E adds its drivers after the services exist (SessionService keeps this reference).
-  const drivers: DriverRegistry = { ...options.drivers };
-  const sessions = new SessionService({ ...deps, drivers, projects, profiles, attention });
   const settings = new SettingsService(deps);
+  const claudeCli = options.claudeCli ?? new ClaudeCliService({ setting: () => settings.get().claudePath, log });
+  const given = typeof options.drivers === 'function' ? options.drivers({ claudeCli }) : options.drivers;
+  // Mutable on purpose: subsystem E adds its drivers after the services exist (SessionService keeps this reference).
+  const drivers: DriverRegistry = { ...given };
+  const sessions = new SessionService({ ...deps, drivers, projects, profiles, attention, ...(options.claudePreflight ? { claudeCli } : {}) });
   applySandboxCleanup(projects, settings, log);
-  registerCoreHandlers(server, { profiles, projects, windows, attention, sessions, settings, secrets }, { version: HOST_VERSION, now });
+  registerCoreHandlers(server, { profiles, projects, windows, attention, sessions, settings, secrets, claudeCli }, { version: HOST_VERSION, now });
   const subsystemE = registerSubsystemE(subsystemEContextFrom({ deps, server, profiles, projects, sessions }, options.subsystemE));
   for (const [kind, factory] of Object.entries(subsystemE.drivers) as Array<[keyof DriverRegistry, DriverRegistry[keyof DriverRegistry]]>) {
     if (factory && drivers[kind] === undefined) drivers[kind] = factory; // an explicitly passed driver wins
   }
 
-  const context: HostContext = { deps, server, profiles, projects, windows, attention, sessions, settings, secrets, subsystemE };
+  const context: HostContext = { deps, server, profiles, projects, windows, attention, sessions, settings, secrets, subsystemE, claudeCli };
   try {
     await options.register?.(context);
     writeLock(paths.lockfile, { pid: process.pid, port: server.port, token, version: HOST_VERSION, protocol: PROTOCOL_VERSION, startedAt: now() });

@@ -63,6 +63,18 @@ export interface IdxState {
   paletteOpen: boolean;
   /** Bumped to ask the composer to take focus (e.g. after "New chat"). */
   composerFocus: number;
+  /** ticket 47: bumped to make Home's Claude Code pre-flight check again (a send just found it missing). */
+  claudeCheckNonce: number;
+  /**
+   * Unsent composer text per place (`projectId`, or '' for Home), saved when the composer unmounts (e.g. Settings ▸
+   * Claude Code path from the not-found notice) and restored when it comes back, so a kept prompt survives the trip.
+   */
+  composerDrafts: Record<string, string>;
+  /**
+   * ticket 46: Claude Code was not found for the last send / new session in this place (`key` = projectId, '' = Home).
+   * Lives in the store so it survives the composer unmounting mid-send; cleared by the next successful send.
+   */
+  claudeNotice: { key: string; detail?: string } | null;
   /** Text to append to the composer (e.g. Files ▸ Mention in chat); `nonce` makes a repeat count. */
   composerInsert: { text: string; nonce: number } | null;
   /** Files to attach in the composer (e.g. Browser ▸ Attach page screenshot); consumed once. */
@@ -117,6 +129,9 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     settingsSection: 'general',
     paletteOpen: false,
     composerFocus: 0,
+    claudeCheckNonce: 0,
+    composerDrafts: {},
+    claudeNotice: null,
     composerInsert: null,
     composerAttach: null,
     transcriptTarget: null,

@@ -3,7 +3,7 @@ import { AttentionService } from '../src/attention/attention-service.js';
 import { ProfileService } from '../src/profiles/profile-service.js';
 import { ProjectService } from '../src/projects/project-service.js';
 import { FakeDriver } from '../src/sessions/fake-driver.js';
-import { SessionService } from '../src/sessions/session-service.js';
+import { SessionService, type SessionServiceDeps } from '../src/sessions/session-service.js';
 import { makeTestEnv, unlockedSecrets, type TestEnv } from './helpers.js';
 import type { SecretStore } from '../src/secrets/secret-store.js';
 
@@ -18,7 +18,7 @@ export interface SessionEnv extends TestEnv {
   lastDriver(): FakeDriver;
 }
 
-export function makeSessionEnv(opts: { autoReply?: boolean; configure?: (d: FakeDriver) => void } = {}): SessionEnv {
+export function makeSessionEnv(opts: { autoReply?: boolean; configure?: (d: FakeDriver) => void; claudeCli?: SessionServiceDeps['claudeCli'] } = {}): SessionEnv {
   const env = makeTestEnv();
   const made: FakeDriver[] = [];
   const secrets = unlockedSecrets(env.deps);
@@ -33,7 +33,7 @@ export function makeSessionEnv(opts: { autoReply?: boolean; configure?: (d: Fake
       return d;
     },
   };
-  const sessions = new SessionService({ ...env.deps, drivers, projects, profiles, attention });
+  const sessions = new SessionService({ ...env.deps, drivers, projects, profiles, attention, ...(opts.claudeCli ? { claudeCli: opts.claudeCli } : {}) });
   const project = projects.create({ path: env.root });
   return {
     ...env, made, profiles, secrets, projects, attention, sessions, projectId: project.id,

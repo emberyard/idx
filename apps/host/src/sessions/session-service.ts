@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, COMPOSER, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, SEARCH } from '@idx/protocol/config';
+import { CLAUDE_CLI, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, COMPOSER, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, SEARCH } from '@idx/protocol/config';
 import type {
   ClaudeSessionDriver, DriverEvents, DriverFactory, DriverMessage, DriverPermission, DriverRegistry, SendInput, SessionDriver, StartOptions,
 } from '@idx/protocol/driver';
@@ -9,6 +9,7 @@ import type {
   SessionSearchHit, McpServer,
 } from '@idx/protocol/schemas';
 import type { AttentionService } from '../attention/attention-service.js';
+import { claudeNotFoundError, isClaudeNotFound, type ClaudeCliService } from '../claude/cli-service.js';
 import type { HostDeps } from '../context.js';
 import { conflict, invalid, notFound } from '../errors.js';
 import type { ProfileService } from '../profiles/profile-service.js';
@@ -33,6 +34,8 @@ export interface SessionServiceDeps extends HostDeps {
   readonly projects: ProjectService;
   readonly profiles: ProfileService;
   readonly attention: AttentionService;
+  /** IDX-46: when set, every Claude launch first checks a `claude` CLI exists (absent in tests with fake drivers). */
+  readonly claudeCli?: Pick<ClaudeCliService, 'ensure'> | undefined;
 }
 
 export interface CreateSessionInput {
@@ -54,6 +57,8 @@ interface LiveDriver {
   deltas: DeltaBatcher;
   /** Set by the contract's `paused` event (terminal handoff); cleared by a successful resume. */
   paused: boolean;
+  /** IDX-46: the `claude` this driver spawns; a driver built for another path is replaced on the next launch. */
+  cliPath?: string | undefined;
 }
 
 interface StatusDetail {
@@ -68,6 +73,10 @@ const isClaudeDriver = (d: SessionDriver): d is ClaudeSessionDriver =>
   d.kind === 'claude' && typeof (d as Partial<ClaudeSessionDriver>).pause === 'function';
 
 const errorMessage = (err: unknown): string => (err instanceof Error ? err.message : String(err));
+/** `lastError` for a failed launch. A missing CLI reads the same everywhere, with no misleading "Resume failed". */
+/** The SDK's own "no such binary" failures, raised if the CLI vanishes between the check and the spawn. */
+const SDK_MISSING_BINARY = /native binary not found|pathToClaudeCodeExecutable|spawn .*ENOENT|ENOENT.*claude/i;
+const launchError = (verb: string, err: unknown): string => (isClaudeNotFound(err) ? CLAUDE_CLI.notFoundMessage : `${verb} failed: ${errorMessage(err)}`);
 
 /** Protocol `UserInput` → contract `SendInput`. */
 const toSendInput = (input: UserInput): SendInput => ({
@@ -83,6 +92,8 @@ const isClaude = (d: SessionDriver): d is ClaudeSessionDriver =>
 export class SessionService {
   private readonly store: SessionStore;
   private readonly live = new Map<string, LiveDriver>();
+  /** IDX-46: why the last launch of a session failed, so `send` can rethrow a typed error (e.g. ClaudeNotFound). */
+  private readonly launchErrors = new Map<string, unknown>();
   private readonly modelCache: ModelCache;
   private readonly commandCache: CommandCache;
   readonly snapshots: TurnSnapshots;
@@ -110,6 +121,8 @@ export class SessionService {
 
   async create(input: CreateSessionInput): Promise<Session> {
     this.factoryFor(input.kind);
+    // IDX-46: no Claude Code → a typed error before anything is recorded, so the UI keeps the prompt and says how to fix it.
+    await this.ensureCli(input.kind);
     const project = this.deps.projects.get(input.projectId);
     const profile = this.deps.profiles.get(input.profileId ?? DEFAULT_PROFILE_ID);
     const now = this.deps.now();
@@ -125,7 +138,7 @@ export class SessionService {
     try {
       await this.launch(session, { kind: 'start' });
     } catch (err) {
-      return this.setStatus(session.id, 'error', { error: `Start failed: ${errorMessage(err)}` });
+      return this.setStatus(session.id, 'error', { error: launchError('Start', err) });
     }
     return this.get(session.id);
   }
@@ -138,6 +151,7 @@ export class SessionService {
   async quickStart(input: Omit<CreateSessionInput, 'projectId' | 'kind' | 'title'> = {}): Promise<{ project: Project; session: Session }> {
     this.factoryFor('claude');
     this.deps.profiles.get(input.profileId ?? DEFAULT_PROFILE_ID);
+    await this.ensureCli('claude'); // before the sandbox exists: a missing CLI leaves nothing behind
     const project = await this.deps.projects.createSandbox({ name: quickChatName(), autoNamed: true });
     try {
       const session = await this.create({ ...input, projectId: project.id, kind: 'claude' });
@@ -205,7 +219,11 @@ export class SessionService {
     if (session.archived) throw conflict('Session is archived');
     if (this.needsLaunch(id)) {
       const resumed = await this.resume(id);
-      if (this.needsLaunch(id)) throw conflict(resumed.lastError ?? 'Session could not be resumed');
+      if (this.needsLaunch(id)) {
+        const cause = this.launchErrors.get(id);
+        if (isClaudeNotFound(cause)) throw cause;
+        throw conflict(resumed.lastError ?? 'Session could not be resumed');
+      }
     }
     const driver = this.requireLive(id);
     const first = !this.store.hasUserMessage(id);
@@ -319,7 +337,7 @@ export class SessionService {
    * transcript yet, so it is started fresh. Failure never throws: the session shows
    * "Resume failed" (status `error`) instead of silently becoming something else.
    */
-  async resume(id: string): Promise<Session> {
+  async resume(id: string, opts: { quietIfCliMissing?: boolean } = {}): Promise<Session> {
     const session = this.get(id);
     if (session.archived) throw conflict('Session is archived');
     if (!this.needsLaunch(id)) return session;
@@ -330,7 +348,10 @@ export class SessionService {
     try {
       await this.launch(session, from);
     } catch (err) {
-      return this.setStatus(id, 'error', { error: `Resume failed: ${errorMessage(err)}` });
+      // Host start with no Claude Code: the session never ran, so it is not an error to flag on every row (IDX-46).
+      if (opts.quietIfCliMissing && isClaudeNotFound(err)) return session.status === 'working' ? this.setStatus(id, 'idle') : this.get(id);
+      // A never-prompted session is started, not resumed: say so (IDX-46).
+      return this.setStatus(id, 'error', { error: launchError(from.kind === 'start' ? 'Start' : 'Resume', err) });
     }
     const entry = this.live.get(id);
     if (entry) entry.paused = false;
@@ -377,7 +398,7 @@ export class SessionService {
     try {
       await this.launch(session, { kind: 'resume', providerSessionId: source.providerSessionId, fork: true });
     } catch (err) {
-      return this.setStatus(session.id, 'error', { error: `Fork failed: ${errorMessage(err)}` });
+      return this.setStatus(session.id, 'error', { error: launchError('Fork', err) });
     }
     return this.get(session.id);
   }
@@ -393,7 +414,7 @@ export class SessionService {
     const worker = async (): Promise<void> => {
       while (next < candidates.length) {
         const i = next++;
-        out[i] = await this.resume(candidates[i]!.id);
+        out[i] = await this.resume(candidates[i]!.id, { quietIfCliMissing: true });
       }
     };
     await Promise.all(Array.from({ length: Math.max(1, Math.min(concurrency, candidates.length)) }, worker));
@@ -432,6 +453,10 @@ export class SessionService {
     });
   }
 
+  private async ensureCli(kind: SessionKind): Promise<string | undefined> {
+    return kind === 'claude' && this.deps.claudeCli ? this.deps.claudeCli.ensure() : undefined;
+  }
+
   private factoryFor(kind: SessionKind): DriverFactory {
     const factory = this.deps.drivers[kind];
     if (!factory) throw invalid(`No driver registered for ${kind} sessions`);
@@ -444,8 +469,28 @@ export class SessionService {
    * fails is discarded; a reused one is kept so a later retry can try it again.
    */
   private async launch(session: Session, from: LaunchFrom): Promise<void> {
-    const existing = this.live.get(session.id);
+    try {
+      await this.launchOnce(session, from);
+      this.launchErrors.delete(session.id);
+    } catch (err) {
+      const cause = this.deps.claudeCli && session.kind === 'claude' && !isClaudeNotFound(err) && SDK_MISSING_BINARY.test(errorMessage(err))
+        ? claudeNotFoundError({ found: false, signedIn: null, tried: [], error: errorMessage(err) })
+        : err;
+      this.launchErrors.set(session.id, cause);
+      throw cause;
+    }
+  }
+
+  private async launchOnce(session: Session, from: LaunchFrom): Promise<void> {
+    const cliPath = await this.ensureCli(session.kind);
+    let existing = this.live.get(session.id);
+    if (existing && cliPath !== undefined && existing.cliPath !== cliPath) {
+      // The CLI moved (Settings ▸ Claude Code path, or a fresh install): a new driver spawns the new one.
+      await this.stop(session.id);
+      existing = undefined;
+    }
     const entry = existing ?? this.attach(session.id, this.factoryFor(session.kind)(session.id));
+    entry.cliPath = cliPath;
     const project = this.deps.projects.get(session.projectId);
     const opts: StartOptions = {
       cwd: project.path,

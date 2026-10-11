@@ -15,7 +15,7 @@ const SPEC_METHODS = [
 const ADDED_METHODS = ['session.messages', 'window.unregister', 'files.reveal', 'session.commands', 'session.models', 'session.diff',
   'session.quickStart', 'project.rename', 'settings.get', 'settings.set', 'session.setPinned',
   'session.unarchive', 'project.unarchive', 'profile.setEnv', 'session.search', 'session.revert', 'mcp.status',
-  'secrets.status', 'secrets.provide', 'secrets.reset'];
+  'secrets.status', 'secrets.provide', 'secrets.reset', 'claude.check'];
 const SPEC_EVENTS = ['session.event', 'terminal.data', 'attention.changed', 'project.changed', 'files.changed'];
 
 describe('rpc contract', () => {
@@ -74,6 +74,20 @@ describe('rpc contract', () => {
     expect(methods['settings.set'].params.parse({})).toEqual({});
     expect(methods['settings.set'].params.safeParse({ sandboxCleanupDays: -1 }).success).toBe(false);
     expect(methods['settings.get'].result.parse({ sandboxCleanupDays: 14 })).toEqual({ sandboxCleanupDays: 14 });
+    expect(methods['settings.set'].params.parse({ claudePath: '/opt/homebrew/bin/claude' })).toEqual({ claudePath: '/opt/homebrew/bin/claude' });
+    expect(methods['settings.set'].params.safeParse({ claudePath: 'x'.repeat(5000) }).success).toBe(false);
+  });
+
+  it('validates claude.check (IDX-47) and the ClaudeNotFound error code (IDX-46)', async () => {
+    expect(methods['claude.check'].params.parse({})).toEqual({});
+    expect(methods['claude.check'].params.parse({ ignoreSetting: true })).toEqual({ ignoreSetting: true });
+    const ok = { found: true, path: '/Users/me/.local/bin/claude', source: 'common', version: '2.1.295', signedIn: true, authMethod: 'claude.ai', tried: ['/a'] };
+    expect(methods['claude.check'].result.parse(ok)).toEqual(ok);
+    expect(methods['claude.check'].result.parse({ found: false, signedIn: null, tried: [] })).toMatchObject({ found: false });
+    expect(methods['claude.check'].result.safeParse({ found: true, signedIn: true, tried: [], source: 'guess' }).success).toBe(false);
+    const { RpcErrorCode } = await import('../src/rpc/wire.js');
+    expect(new Set(Object.values(RpcErrorCode)).size).toBe(Object.values(RpcErrorCode).length);
+    expect(RpcErrorCode.ClaudeNotFound).toBe(-32020);
   });
 
   it('validates the IDX-34 secrets methods and event', () => {

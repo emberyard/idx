@@ -1,4 +1,4 @@
-import { ENV_DATA_DIR, ENV_SECRETS_PROVIDER_STDIN, SECRETS } from '@idx/protocol/config';
+import { ENV_DATA_DIR, ENV_FAKE_DRIVER, ENV_SECRETS_PROVIDER_STDIN, SECRETS } from '@idx/protocol/config';
 import { defaultDrivers } from './drivers.js';
 import { installLastResortHandlers } from './last-resort.js';
 import { readFirstLine } from './secrets/stdin-token.js';
@@ -9,11 +9,16 @@ const secretsProviderToken = process.env[ENV_SECRETS_PROVIDER_STDIN] === '1'
   ? await readFirstLine(process.stdin, SECRETS.providerStdinTimeoutMs)
   : undefined;
 delete process.env[ENV_SECRETS_PROVIDER_STDIN];
-const drivers = defaultDrivers();
 const dataDir = process.env[ENV_DATA_DIR];
 installLastResortHandlers(process, (message, extra) => { console.error(`[idx-host] ${message}`, extra ?? ''); });
 
-const host = await startHost({ drivers, secretsProviderToken, ...(dataDir ? { dataDir } : {}) });
+// IDX-46: the Claude driver spawns whatever `claude` the host resolved; with the real driver every Claude launch
+// first checks that one exists (the fake driver needs none).
+const host = await startHost({
+  drivers: ({ claudeCli }) => defaultDrivers(process.env, { claudeExecutable: () => claudeCli.currentPath() }),
+  claudePreflight: process.env[ENV_FAKE_DRIVER] !== '1',
+  secretsProviderToken, ...(dataDir ? { dataDir } : {}),
+});
 // The only stdout line. The desktop supervisor matches on pid; the token is read from the 0600 lockfile, never printed.
 process.stdout.write(`${JSON.stringify({ type: 'ready', port: host.port, pid: process.pid })}\n`);
 
