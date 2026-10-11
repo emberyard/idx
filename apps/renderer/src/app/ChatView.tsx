@@ -1,4 +1,3 @@
-import { FolderPlus, MessageSquarePlus, Rocket } from 'lucide-react';
 import { JumpToLatest, useFollowLatest } from '../chat/JumpToLatest';
 import { usePrependOnly } from '../chat/useHistoryPaging';
 import { fullHistory } from '../store/hydrate';
@@ -11,10 +10,11 @@ import { Transcript } from '../chat/Transcript';
 import { Composer } from '../composer/Composer';
 import { cn } from '../lib/cn';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
+import { HomeHero } from '../home/HomeHero';
+import { HomeRecents, type HomeRecentsHandle } from '../home/HomeRecents';
 import { selectActiveSessionId } from '../store/selectors';
 import { EMPTY_MESSAGES, EMPTY_PERMISSIONS } from '../store/store';
-import { Button, EmptyState } from '../ui';
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { ErrorBoundary } from './ErrorBoundary';
 import { NewChatHero } from './NewChatHero';
 import { useEmptyChat } from './useEmptyChat';
@@ -49,27 +49,27 @@ export function ChatView() {
     },
     'transcript.jumpLatest': () => follow.jump(),
   });
-  if (!projectId) {
-    return (
-      <EmptyState icon={Rocket} title="No projects yet" description="Start a chat in a throwaway sandbox, or add a folder you already work in."
-        action={<div className="flex gap-2">
-          <Button onClick={() => void actions.newChat()}><MessageSquarePlus />New chat</Button>
-          <Button variant="outline" onClick={() => void actions.addFolder()}><FolderPlus />Add folder</Button>
-        </div>} />
-    );
-  }
-  // One tree for both placements so the Composer keeps its draft, attachments and focus when it docks:
-  // an empty chat gives the space below it the same grow as the space above (centred); a chat docks it.
+  // Home: no project in front of this window. The cursor waits in the composer, as in a fresh chat.
+  const home = !projectId;
+  const recents = useRef<HomeRecentsHandle>(null);
+  useEffect(() => { if (home) actions.focusComposer(); }, [home, actions]);
+  const centred = home || empty;
+  // One tree for Home, an empty chat and a chat, so the Composer keeps its draft, attachments and focus when
+  // it docks (Home → the new sandbox's transcript too): centred, the space below it grows as much as the
+  // space above; a chat docks it. On Home the space below holds the recents.
   return (
     // `@container`: the reading width (`max-w-chat-fluid`) is a share of this column, not of the window.
-    <div data-placement={empty ? 'center' : 'dock'} className="@container flex min-h-0 flex-1 flex-col">
-      {empty ? null : <SessionHeader />}
-      <div ref={scroller} data-transcript-scroller className={cn('min-h-0 flex-1 basis-0 overflow-y-auto', empty && 'flex flex-col justify-end')}>
-        {empty ? <NewChatHero project={project} /> : <ErrorBoundary label="The transcript"><Transcript sessionId={sessionId} /></ErrorBoundary>}
-        {!empty && follow.showJump ? <JumpToLatest onJump={follow.jump} /> : null}
+    <div data-placement={centred ? 'center' : 'dock'} data-home={home || undefined} className="@container flex min-h-0 flex-1 flex-col">
+      {centred ? null : <SessionHeader />}
+      <div ref={scroller} data-transcript-scroller className={cn('min-h-0 flex-1 basis-0 overflow-y-auto', centred && 'flex flex-col justify-end')}>
+        {home ? <HomeHero /> : empty ? <NewChatHero project={project} /> : <ErrorBoundary label="The transcript"><Transcript sessionId={sessionId} /></ErrorBoundary>}
+        {!centred && follow.showJump ? <JumpToLatest onJump={follow.jump} /> : null}
       </div>
-      <Composer />
-      <div data-testid="chat-below" aria-hidden className={cn('transition-dock basis-0', empty ? 'grow' : 'grow-0')} />
+      <Composer {...(home ? { onLeave: (dir: 'first' | 'last') => recents.current?.focusEdge(dir) ?? false } : {})} />
+      <div data-testid="chat-below" aria-hidden={home ? undefined : true}
+        className={cn('transition-dock min-h-0 basis-0', centred ? 'grow' : 'grow-0', home && 'overflow-y-auto')}>
+        {home ? <HomeRecents ref={recents} /> : null}
+      </div>
     </div>
   );
 }

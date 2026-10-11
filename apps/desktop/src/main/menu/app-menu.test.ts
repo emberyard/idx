@@ -39,6 +39,14 @@ describe('buildAppMenuTemplate', () => {
     run('Cmd+L');
     expect(sent).toEqual(['prev-project', 'next-project', 'focus-composer']);
   });
+  it('Go › Home ⌘⇧H sends go-home (IDX-25), first in the Go menu', () => {
+    const { sent, items, run } = setup();
+    run('Cmd+Shift+H');
+    expect(sent).toEqual(['go-home']);
+    expect(items.find((i) => i.accelerator === 'Cmd+Shift+H')?.label).toBe('Home');
+    const go = buildAppMenuTemplate(setup().deps).find((m) => m.label === 'Go');
+    expect((go?.submenu as MenuItemConstructorOptions[])[0]?.label).toBe('Home');
+  });
   it('⌘W is labelled for what it does: File › Close Session View', () => {
     const { sent, items, run } = setup();
     run('Cmd+W');

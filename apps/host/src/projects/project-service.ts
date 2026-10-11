@@ -8,7 +8,7 @@ import type { Project, ProjectKind } from '@idx/protocol/schemas';
 import type { HostDeps } from '../context.js';
 import { conflict, invalid, notFound } from '../errors.js';
 import { newId } from '../util/ids.js';
-import { defaultSandboxName, isSandboxPath, moveDir, sandboxSlug, titleFromPrompt, uniqueChildPath } from './sandbox.js';
+import { isSandboxPath, quickChatName, moveDir, sandboxSlug, titleFromPrompt, uniqueChildPath } from './sandbox.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -118,7 +118,8 @@ export class ProjectService {
   /** `autoNamed` marks a generated name that the first prompt may replace (an omitted name is always generated). */
   async createSandbox(params: { name?: string | undefined; autoNamed?: boolean | undefined } = {}): Promise<Project> {
     const given = params.name?.trim();
-    const displayName = given || defaultSandboxName(this.deps.now());
+    // Unnamed: the same unique `chat-<id>` as a quick chat (a clock-based name collided within a minute).
+    const displayName = given || quickChatName();
     const autoNamed = !given || params.autoNamed === true;
     const dir = uniqueChildPath(
       this.deps.paths.sandboxes,

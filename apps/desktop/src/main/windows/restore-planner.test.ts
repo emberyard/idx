@@ -34,6 +34,11 @@ describe('planRestore', () => {
     expect(plan.notes).toEqual(['window w1: dropped missing projects gone']);
   });
 
+  it('a window saved on Home (activeProjectId null) restores to Home with its tabs (IDX-25)', () => {
+    const plan = planRestore([win('w1', ['a', 'b'], null)], new Set(['a', 'b']), [AREA], OPTS);
+    expect(plan.open[0]).toMatchObject({ projectIds: ['a', 'b'], activeProjectId: null });
+  });
+
   it('never restores one project into two windows', () => {
     const plan = planRestore([win('w1', ['a']), win('w2', ['a', 'b'])], new Set(['a', 'b']), [AREA], OPTS);
     expect(plan.open.map((w) => w.projectIds)).toEqual([['a'], ['b']]);

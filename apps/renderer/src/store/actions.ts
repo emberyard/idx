@@ -11,7 +11,7 @@ import { profileForProject, rememberProfile } from './profiles';
 import { preferredModel, rememberModel } from '../composer/modelPrefs';
 import { nextAttention, selectActiveSessionId, stripOrder } from './selectors';
 import type { ResizablePart } from '../shell/layout';
-import type { DiffTarget, IdxStore, SettingsSection, TerminalTab } from './store';
+import type { DiffTarget, IdxStore, PaletteScope, SettingsSection, TerminalTab } from './store';
 
 export type SendMode = 'send' | 'queue' | 'redirect';
 export interface Actions {
@@ -41,6 +41,11 @@ export interface Actions {
   closeSession(): void;
   /** Back to the chat with the composer focused (⌘L). */
   focusComposer(): void;
+  /**
+   * Home (⌘⇧H): no project in front. The strip keeps its tabs; the draft takes the last-used model, mode
+   * and profile (no project to remember them for); the composer takes focus.
+   */
+  goHome(): void;
   send(input: { text: string; attachments: AttachmentRef[]; mode: SendMode }): Promise<void>;
   interrupt(): Promise<void>;
   answerPermission(sessionId: string, permissionId: string, decision: PermissionDecision): Promise<void>;
@@ -57,7 +62,8 @@ export interface Actions {
   openDiff(target: DiffTarget): void;
   openSettings(section?: SettingsSection): void;
   closeSettings(): void;
-  setPaletteOpen(open: boolean): void;
+  /** `scope: 'recent'` limits ⌘K to projects and chats (Home's "Open recent…"). */
+  setPaletteOpen(open: boolean, scope?: PaletteScope): void;
   createSandbox(): Promise<void>;
   addFolder(): Promise<void>;
   /** Opens a terminal tab; with a session id it hands that Claude session to the CLI (terminal-only commands). */
@@ -162,8 +168,22 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     }
   };
 
-  const sendNow = (sessionId: string, text: string, attachments: AttachmentRef[]) =>
-    client.call('session.send', { sessionId, text, attachments }).catch(fail("Message wasn't sent"));
+  const bumpSending = (sessionId: string, by: 1 | -1) => set((s) => {
+    const n = (s.sending[sessionId] ?? 0) + by;
+    const { [sessionId]: _was, ...rest } = s.sending;
+    return { sending: n > 0 ? { ...rest, [sessionId]: n } : rest };
+  });
+  const sendNow = async (sessionId: string, text: string, attachments: AttachmentRef[]) => {
+    bumpSending(sessionId, 1);
+    try {
+      return await client.call('session.send', { sessionId, text, attachments });
+    } catch (e) {
+      fail("Message wasn't sent")(e);
+      return undefined;
+    } finally {
+      bumpSending(sessionId, -1);
+    }
+  };
 
   // Flush queued prompts when a session leaves `working` (but not into needs_you).
   const prevStatus = new Map<string, Session['status']>();
@@ -219,6 +239,13 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     }
   };
 
+  const goHome = () => set((s) => ({
+    activeProjectId: null,
+    view: 'chat',
+    composerFocus: s.composerFocus + 1,
+    draft: { profileId: profileForProject(s.profiles, null) ?? s.draft.profileId, model: preferredModel(null), mode: modeForProject(null) },
+  }));
+
   const withSession = (fn: (id: string) => Promise<unknown>) => async () => {
     const id = selectActiveSessionId(get());
     if (id) await fn(id);
@@ -258,16 +285,28 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       const order = stripOrder(get());
       const at = order.indexOf(projectId);
       const neighbour = order[at + 1] ?? order[at - 1] ?? null;
-      set((s) => ({ projects: { ...s.projects, [projectId]: { ...before, archived: true } } }));
+      // The tab leaves this window's strip (so the saved window never refills it); Undo puts it back in place.
+      const slot = get().windowProjectIds.indexOf(projectId);
+      const putBack = () => set((s) => {
+        if (slot < 0 || s.windowProjectIds.includes(projectId)) return {};
+        const ids = [...s.windowProjectIds];
+        ids.splice(Math.min(slot, ids.length), 0, projectId);
+        return { windowProjectIds: ids };
+      });
+      set((s) => ({
+        projects: { ...s.projects, [projectId]: { ...before, archived: true } },
+        windowProjectIds: s.windowProjectIds.filter((id) => id !== projectId),
+      }));
       if (wasActive) {
         if (neighbour) void openProject(neighbour);
-        else set({ activeProjectId: null });
+        else goHome();
       }
       try {
         const p = await client.call('project.archive', { projectId });
         if (p) set((s) => ({ projects: { ...s.projects, [p.id]: p } }));
       } catch (e) {
         set((s) => ({ projects: { ...s.projects, [projectId]: before }, ...(wasActive ? { activeProjectId: projectId } : {}) }));
+        putBack();
         fail("Couldn't archive the project")(e);
         return;
       }
@@ -278,6 +317,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
           label: 'Undo',
           onClick: () => {
             set((s) => ({ projects: { ...s.projects, [projectId]: { ...(s.projects[projectId] ?? before), archived: false } } }));
+            putBack();
             // project.open un-archives on the host; reselect only if it was the tab in front.
             if (wasActive) void openProject(projectId);
             else void client.call('project.open', { projectId }).catch(fail("Couldn't restore the project"));
@@ -350,14 +390,19 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     closeSession: () => {
       if (get().view === 'settings') { set({ view: 'chat' }); return; }
       const p = get().activeProjectId;
+      const st = get();
+      // Nothing left to close on the only tab (no session, panel shut): ⌘W goes Home. The tab stays in the strip.
+      if (p && !selectActiveSessionId(st) && !st.rightPanel.open && stripOrder(st).length <= 1) { goHome(); return; }
       if (p) selectSession(p, null);
       set((s) => (s.rightPanel.open ? { rightPanel: { ...s.rightPanel, open: false } } : {}));
     },
     focusComposer: () => set((s) => ({ view: 'chat', composerFocus: s.composerFocus + 1 })),
+    goHome,
     async send({ text, attachments, mode }) {
       let sessionId = selectActiveSessionId(get());
       if (!sessionId) {
-        const created = await newSession();
+        // On Home (no project in front) the first message starts a sandbox chat; in a project, a session.
+        const created = get().activeProjectId ? await newSession() : await newChat();
         if (!created) return;
         sessionId = created.id;
       }
@@ -401,7 +446,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     openDiff: (target) => set({ diffTarget: target, rightPanel: { open: true, tab: 'diff' } }),
     openSettings: (section) => set((s) => ({ view: 'settings', settingsSection: section ?? s.settingsSection })),
     closeSettings: () => set({ view: 'chat' }),
-    setPaletteOpen: (paletteOpen) => set({ paletteOpen }),
+    setPaletteOpen: (paletteOpen, scope = 'all') => set({ paletteOpen, paletteScope: paletteOpen ? scope : 'all' }),
     async createSandbox() {
       const p = await client.call('project.createSandbox', {}).catch(fail("Couldn't create sandbox"));
       if (p) {

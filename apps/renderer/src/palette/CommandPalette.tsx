@@ -4,7 +4,7 @@ import { runShortcut } from '../keys/shortcuts';
 import { Search } from 'lucide-react';
 import { type KeyboardEvent, useMemo, useRef, useState } from 'react';
 import { useActions, useIdx, useIdxStore } from '../store/context';
-import { isProjectBusy, selectActiveSessionId } from '../store/selectors';
+import { isListedSession, isProjectBusy, placeOf, SANDBOX_PLACE, selectActiveSessionId } from '../store/selectors';
 import { useTheme } from '../theme/theme';
 import { Dialog, Kbd, Listbox, moveActive, optionDomId } from '../ui';
 import { type PaletteItem, rankPalette } from './palette';
@@ -13,6 +13,7 @@ const LIST_ID = 'palette-list';
 
 export function CommandPalette() {
   const open = useIdx((s) => s.paletteOpen);
+  const recentOnly = useIdx((s) => s.paletteScope === 'recent');
   const projects = useIdx((s) => s.projects);
   const sessions = useIdx((s) => s.sessions);
   const store = useIdxStore();
@@ -25,11 +26,12 @@ export function CommandPalette() {
   const items = useMemo<PaletteItem[]>(() => {
     const st = store.getState();
     const projectItems = Object.values(projects).filter((p) => !p.archived).map((p): PaletteItem => ({
-      id: `project:${p.id}`, group: 'Projects', label: p.name, hint: p.path, recency: p.lastOpenedAt,
+      id: `project:${p.id}`, group: 'Projects', label: p.name, hint: p.kind === 'sandbox' ? SANDBOX_PLACE : p.path, recency: p.lastOpenedAt,
       running: isProjectBusy(st, p.id) !== null, run: () => void actions.openProject(p.id),
     }));
-    const sessionItems = Object.values(sessions).filter((x) => !x.archived).map((x): PaletteItem => ({
-      id: `session:${x.id}`, group: 'Sessions', label: x.title, hint: projects[x.projectId]?.name ?? '', recency: x.lastEventAt,
+    // Same rule as Home: sessions of archived projects are not offered (opening one would un-archive it).
+    const sessionItems = Object.values(sessions).filter((x) => isListedSession(x, projects, st.pendingArchive)).map((x): PaletteItem => ({
+      id: `session:${x.id}`, group: 'Sessions', label: x.title, hint: placeOf(projects[x.projectId]), recency: x.lastEventAt,
       running: x.status === 'working' || x.status === 'needs_you',
       run: () => { void actions.openProject(x.projectId); actions.selectSession(x.projectId, x.id); },
     }));
@@ -42,6 +44,7 @@ export function CommandPalette() {
     const turnRunning = activeSession ? sessions[activeSession]?.status === 'working' : false;
     const commands = [
       sc('chat.new', 'New chat', () => void actions.newChat()),
+      sc('home.go', 'Go home', () => actions.goHome()),
       sc('session.new', 'New session', () => void actions.newSession()),
       sc('window.new', 'New window', () => void preload().newWindow()),
       cmd('new-sandbox', 'New sandbox project', () => void actions.createSandbox()),
@@ -64,9 +67,10 @@ export function CommandPalette() {
       cmd('theme-light', 'Appearance: light', () => setTheme('light')),
       cmd('theme-system', 'Appearance: match system', () => setTheme('system')),
     ];
-    return [...projectItems, ...sessionItems, ...commands];
+    return recentOnly ? [...projectItems, ...sessionItems] : [...projectItems, ...sessionItems, ...commands];
     // `open`: the active project/session are read from the store each time the palette opens.
-  }, [open, projects, sessions, store, actions, setTheme]);
+  }, [open, recentOnly, projects, sessions, store, actions, setTheme]);
+  const prompt = recentOnly ? 'Open a recent project or chat' : 'Search projects, sessions and commands';
 
   const results = useMemo(() => rankPalette(items, query, Date.now(), RENDERER.paletteLimit), [items, query]);
   const activeId = results.some((r) => r.id === active) ? active : results[0]?.id ?? null;
@@ -82,7 +86,7 @@ export function CommandPalette() {
     <Dialog open={open} onOpenChange={(o) => !o && close()} title="Command palette" hideTitle placement="top" className="max-w-palette" initialFocusRef={input}>
       <div className="flex h-control items-center gap-2 border-b border-border px-4">
         <Search aria-hidden className="size-icon text-muted-foreground" />
-        <input ref={input} aria-label="Search projects, sessions and commands" placeholder="Search projects, sessions and commands"
+        <input ref={input} aria-label={prompt} placeholder={prompt}
           aria-controls={LIST_ID} aria-activedescendant={activeId ? optionDomId(LIST_ID, activeId) : undefined}
           value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={onKeyDown}
           className="h-full flex-1 bg-transparent text-sm outline-none placeholder:text-subtle-foreground" />

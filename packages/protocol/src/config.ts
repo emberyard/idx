@@ -216,7 +216,8 @@ export const RENDERER = {
   windowLabelNames: 2,
   /** "Copy resume command" on a Claude session: this, a space, then its provider session id. */
   resumeCommand: 'claude --resume',
-
+  /** Home (IDX-25): how many recent chats (sessions across every project and sandbox) and folders it lists. */
+  home: { recentLimit: 12, projectLimit: 6 },
 } as const;
 
 // ---- Subsystem E: terminals, Claude session capture, files, Gemini ----
@@ -333,8 +334,9 @@ export const SHORTCUTS = [
   { id: 'project.open', keys: ['mod+o'], label: 'Open project folder', scope: 'app', menu: 'file', menuLabel: 'Open Project…', command: 'open-project' },
   /**
    * ⌘W (decision D3 pending): closes the session VIEW, never data. Deselects the session and collapses
-   * the right panel (back to the project's empty composer); in Settings it closes Settings. Nothing is
-   * archived or deleted, so it is safe to press by habit. Labelled for exactly that until D3 lands.
+   * the right panel (back to the project's empty composer); in Settings it closes Settings. On the only
+   * tab with nothing left to close it goes Home (IDX-25; the tab stays in the strip). Nothing is archived
+   * or deleted, so it is safe to press by habit. Labelled for exactly that until D3 lands.
    */
   { id: 'session.close', keys: ['mod+w'], label: 'Close session view', scope: 'app', menu: 'file', menuLabel: 'Close Session View', command: 'close-session-view' },
   { id: 'window.close', keys: ['mod+shift+w'], label: 'Close window', scope: 'app', menu: 'file' },
@@ -353,6 +355,8 @@ export const SHORTCUTS = [
   { id: 'answer.copy', keys: ['mod+shift+c'], label: 'Copy the last answer (Markdown)', scope: 'app', menu: 'chat', menuLabel: 'Copy Last Answer', command: 'copy-last-answer' },
   { id: 'session.copyTranscript', keys: ['mod+shift+m'], label: 'Copy the transcript (Markdown)', scope: 'app', menu: 'chat', menuLabel: 'Copy Transcript', command: 'copy-transcript' },
   { id: 'transcript.jumpLatest', keys: ['mod+shift+l'], label: 'Jump to the latest message', scope: 'app', menu: 'chat', menuLabel: 'Jump to Latest', command: 'jump-to-latest' },
+  // IDX-25: Home = no project in front (a centred composer + recents). Tabs stay in the strip.
+  { id: 'home.go', keys: ['mod+shift+h'], label: 'Go home', scope: 'app', menu: 'go', menuLabel: 'Home', command: 'go-home' },
   { id: 'attention.next', keys: ['mod+shift+u'], label: 'Next session waiting on you', scope: 'app', menu: 'go', menuLabel: 'Next Needs You', command: 'next-needs-you' },
   { id: 'project.prev', keys: ['mod+shift+['], label: 'Previous project tab', scope: 'app', menu: 'go', menuLabel: 'Previous Project', command: 'prev-project' },
   { id: 'project.next', keys: ['mod+shift+]'], label: 'Next project tab', scope: 'app', menu: 'go', menuLabel: 'Next Project', command: 'next-project' },
