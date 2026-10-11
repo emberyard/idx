@@ -25,12 +25,26 @@ describe('session event queue', () => {
     expect(h.timers).toEqual([]);
   });
 
-  it('applies any other event at once, after flushing the deltas queued before it', () => {
+  it('batches messages with deltas in arrival order (a burst is one update per frame)', () => {
+    const h = harness();
+    const msg = (id: string): SessionEvent => ({ sessionId: 's1', type: 'message', message: makeMessage({ id, role: 'assistant', parts: [textPart(id)] }) });
+    h.q.push(delta('Hel'));
+    for (let i = 0; i < 50; i++) h.q.push(msg(`m${i}`));
+    expect(h.applied).toEqual([]);
+    h.runFrame();
+    expect(h.applied).toHaveLength(1);
+    expect(h.applied[0]).toHaveLength(51);
+    expect(h.applied[0]![0]).toEqual(delta('Hel'));
+  });
+
+  it('applies any other event at once, after flushing everything queued before it', () => {
     const h = harness();
     const msg: SessionEvent = { sessionId: 's1', type: 'message', message: makeMessage({ id: 'm1', role: 'assistant', parts: [textPart('Hello')] }) };
+    const status: SessionEvent = { sessionId: 's1', type: 'status', status: 'done' };
     h.q.push(delta('Hel'));
     h.q.push(msg);
-    expect(h.applied).toEqual([[delta('Hel'), msg]]);
+    h.q.push(status);
+    expect(h.applied).toEqual([[delta('Hel'), msg, status]]);
     h.runFrame();
     expect(h.applied).toHaveLength(1);
   });

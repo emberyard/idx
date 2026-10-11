@@ -24,6 +24,7 @@ it('hydrates window projects, sessions, attention, profiles and applies events',
   expect(Object.keys(s.sessions).sort()).toEqual(['s-p1', 's-p2']);
   expect(s.draft.profileId).toBe('personal');
   host.emit('session.event', { sessionId: 's-p2', type: 'message', message: makeMessage({ id: 'm', sessionId: 's-p2', role: 'assistant', parts: [textPart('ok')] }) });
+  await new Promise((r) => setTimeout(r, PERF.deltaFlushFallbackMs + 20)); // messages apply on the next frame
   expect(store.getState().messages['s-p2']).toHaveLength(1);
   host.emit('attention.changed', { items: [] });
   host.setStatus('closed');
@@ -103,7 +104,7 @@ it('restores dragged sizes from the saved window layout (clamped)', async () => 
   expect(store.getState().sizes).toEqual({ sidebar: 220, panel: 700, composer: 150 });
 });
 
-it('applies streaming deltas in one batch per frame, never ahead of a later event', async () => {
+it('applies streaming deltas and messages in one batch per frame, never after a later status event', async () => {
   const host = createFakeHost({ 'project.list': () => [makeProject({ id: 'p1' })] });
   const store = createIdxStore('w1');
   const off = await hydrate(host, store);
@@ -114,6 +115,8 @@ it('applies streaming deltas in one batch per frame, never ahead of a later even
   expect(store.getState().messages.s1?.[0]?.parts).toEqual([textPart('Hello')]);
   host.emit('session.event', { sessionId: 's1', type: 'delta', messageId: 'a', kind: 'text', text: '!' });
   host.emit('session.event', { sessionId: 's1', type: 'message', message: makeMessage({ id: 'a', sessionId: 's1', role: 'assistant', parts: [textPart('Hello!')] }) });
+  // a status event applies at once, after everything queued before it, in order
+  host.emit('session.event', { sessionId: 's1', type: 'status', status: 'done' });
   expect(store.getState().messages.s1?.[0]?.parts).toEqual([textPart('Hello!')]);
   off();
 });

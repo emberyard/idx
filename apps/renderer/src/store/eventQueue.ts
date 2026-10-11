@@ -2,6 +2,8 @@ import { PERF } from '#config';
 import type { SessionEvent } from '../host/rpc';
 
 type Delta = Extract<SessionEvent, { type: 'delta' }>;
+type Batched = Extract<SessionEvent, { type: 'delta' | 'message' }>;
+const batched = (ev: SessionEvent): ev is Batched => ev.type === 'delta' || ev.type === 'message';
 type Cancel = () => void;
 export interface QueueScheduler {
   /** Next animation frame. */
@@ -26,22 +28,23 @@ export interface SessionEventQueue {
 }
 
 /**
- * Streaming deltas arrive many times a frame; applying each one re-renders the transcript. Deltas are held
- * and applied once per animation frame (runs for the same message part merged); every other event applies
- * immediately, after the deltas queued before it, so order is preserved.
+ * Streaming deltas and messages arrive many times a frame (a reply streaming, a burst of history after a
+ * resume); applying each one re-renders the transcript and lays the window out again. They are held and
+ * applied once per animation frame (delta runs for the same message part merged). Every other event
+ * (status, permission, session) applies immediately, after everything queued before it, so order is kept.
  */
 export function createSessionEventQueue(apply: (batch: SessionEvent[]) => void, scheduler: QueueScheduler = browserScheduler): SessionEventQueue {
-  let pending: Delta[] = [];
+  let pending: Batched[] = [];
   let cancels: Cancel[] = [];
   const unschedule = () => { for (const c of cancels) c(); cancels = []; };
   const take = (): SessionEvent[] => { const out = pending; pending = []; unschedule(); return out; };
   const flush = () => { if (pending.length > 0) apply(take()); };
   return {
     push(ev) {
-      if (ev.type !== 'delta') { apply([...take(), ev]); return; }
+      if (!batched(ev)) { apply([...take(), ev]); return; }
       const last = pending.at(-1);
-      if (last && last.sessionId === ev.sessionId && last.messageId === ev.messageId && last.kind === ev.kind) {
-        pending[pending.length - 1] = { ...last, text: last.text + ev.text };
+      if (ev.type === 'delta' && last?.type === 'delta' && last.sessionId === ev.sessionId && last.messageId === ev.messageId && last.kind === ev.kind) {
+        pending[pending.length - 1] = { ...last, text: last.text + ev.text } satisfies Delta;
       } else pending.push(ev);
       if (cancels.length === 0) cancels = [scheduler.frame(flush), scheduler.fallback(flush)];
     },
