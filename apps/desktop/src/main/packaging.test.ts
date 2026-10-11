@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DMG_LAYOUT } from '@idx/protocol/config';
+import { ABOUT, DMG_LAYOUT } from '@idx/protocol/config';
 import { colors } from '@idx/tokens';
 import { describe, expect, it } from 'vitest';
 import config from '../../electron-builder.ts';
@@ -28,6 +28,24 @@ describe('packaging: no asar archive', () => {
 describe('packaging: notification actions (IDX-30)', () => {
   it('asks macOS for alert-style notifications so Allow once / Open buttons can show', () => {
     expect(config.mac?.extendInfo).toMatchObject({ NSUserNotificationAlertStyle: 'alert' });
+  });
+});
+
+describe('packaging: the app\'s own licence (P1, IDX-37)', () => {
+  const repo = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..');
+  it('the repo root has the standard Apache-2.0 LICENSE with the app\'s copyright line', () => {
+    const text = readFileSync(join(repo, 'LICENSE'), 'utf8');
+    expect(text).toMatch(/^\s*Apache License\s+Version 2\.0, January 2004/);
+    expect(text).toContain('TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION');
+    expect(text).toContain('END OF TERMS AND CONDITIONS');
+    expect(text).toContain(ABOUT.copyright);
+    expect(ABOUT.licence.spdx).toBe('Apache-2.0');
+  });
+  it('the root and the shipped desktop package.json declare it; the bundle copyright is the same string', () => {
+    for (const p of ['package.json', 'apps/desktop/package.json']) {
+      expect(JSON.parse(readFileSync(join(repo, p), 'utf8')).license).toBe(ABOUT.licence.spdx);
+    }
+    expect(config.copyright).toBe(ABOUT.copyright);
   });
 });
 

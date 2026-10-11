@@ -4,7 +4,7 @@
  * Browser-safe: no node built-ins.
  */
 
-import { LAYOUT, RENDERER_DEV_PORT } from './config.js';
+import { ABOUT, LAYOUT, RENDERER_DEV_PORT } from './config.js';
 
 // PRODUCT_NAME, APP_ID, DATA_DIR_NAME, ENV_DATA_DIR, HOST_BIND_ADDRESS, hostUrl() and the lockfile path
 // (idxPathsFromRoot) live in config.ts; only desktop-specific values are here.
@@ -97,7 +97,7 @@ export { APP_ICON, DEV_ELECTRON_APP } from './config.js';
  * browser asks.
  */
 export const MAC_BUNDLE_INFO = {
-  copyright: 'Copyright © 2026 emberyard',
+  copyright: ABOUT.copyright,
   usage: {
     NSCameraUsageDescription: 'A web page open in the built-in browser wants to use the camera.',
     NSMicrophoneUsageDescription: 'A web page open in the built-in browser wants to use the microphone.',

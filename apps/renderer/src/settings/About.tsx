@@ -16,6 +16,34 @@ interface Notice { name: string; version: string; license: string; repository: s
 /** Generated at build time by apps/desktop/scripts/third-party-notices.ts; loaded on demand (~350 KB). */
 const loadNotices = async (): Promise<Notice[]> => (await import('@idx/desktop/notices')).default.packages;
 
+/** The app's own licence (repo-root LICENSE; decision P1), bundled as text and loaded on demand. */
+export const loadAppLicence = async (): Promise<string> => (await import('../../../../LICENSE?raw')).default;
+
+/** Settings ▸ About ▸ licence row: the SPDX id and copyright, with the full text one click away. */
+function AppLicence() {
+  const [open, setOpen] = useState(false);
+  const text = useAsync(() => (open ? loadAppLicence() : Promise.resolve('')), [open]);
+  return (
+    <>
+      <Row label="Licence" description={`${productName()} is open source under the ${ABOUT.licence.name}. ${ABOUT.copyright}.`} compact>
+        <div className="flex items-center gap-2">
+          <Badge>{ABOUT.licence.spdx}</Badge>
+          <Button size="sm" variant="outline" aria-expanded={open} aria-label={open ? 'Hide licence text' : 'View licence text'} onClick={() => setOpen(!open)}>
+            {open ? 'Hide' : 'View'}
+          </Button>
+        </div>
+      </Row>
+      {open ? (
+        <div className="px-4 pb-3">
+          <pre data-testid="app-licence-text" className="max-h-licence-text-max overflow-auto whitespace-pre-wrap rounded-md bg-muted p-2 font-mono text-2xs text-muted-foreground">
+            {text.data ?? '…'}
+          </pre>
+        </div>
+      ) : null}
+    </>
+  );
+}
+
 async function openRuntimeLicences() {
   if (!(await preload().openRuntimeLicences())) {
     toast({ title: 'Chromium and Node.js licences are not included in this build', description: 'Packaged builds ship them inside the app.', tone: 'warning' });
@@ -69,6 +97,7 @@ export function About() {
         <Row label="Feedback and bugs" compact>
           <Button size="sm" variant="outline" aria-label="Report an issue" onClick={() => open(ABOUT.issuesUrl)}>Report an issue<ExternalLink aria-hidden /></Button>
         </Row>
+        <AppLicence />
         <Row label="Third-party notices" description="Open-source packages bundled in the app, with their licences." compact>
           <Button size="sm" variant="outline" aria-label="View third-party notices" onClick={() => actions.openSettings('notices')}>View</Button>
         </Row>
