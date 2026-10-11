@@ -1,5 +1,7 @@
 import { FolderPlus, MessageSquarePlus, Rocket } from 'lucide-react';
 import { JumpToLatest, useFollowLatest } from '../chat/JumpToLatest';
+import { usePrependOnly } from '../chat/useHistoryPaging';
+import { fullHistory } from '../store/hydrate';
 import { SessionHeader } from '../chat/SessionHeader';
 import { lastAnswerMarkdown, transcriptMarkdown } from '../chat/transcriptMarkdown';
 import { useShortcuts } from '../keys/shortcuts';
@@ -8,7 +10,7 @@ import { useSessionActions } from '../store/sessionActions';
 import { Transcript } from '../chat/Transcript';
 import { Composer } from '../composer/Composer';
 import { cn } from '../lib/cn';
-import { useActions, useIdx } from '../store/context';
+import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { selectActiveSessionId } from '../store/selectors';
 import { EMPTY_MESSAGES, EMPTY_PERMISSIONS } from '../store/store';
 import { Button, EmptyState } from '../ui';
@@ -28,7 +30,11 @@ export function ChatView() {
   const pending = useIdx((s) => (sessionId ? s.permissions[sessionId] ?? EMPTY_PERMISSIONS : EMPTY_PERMISSIONS));
   const working = useIdx((s) => (sessionId ? s.sessions[sessionId]?.status === 'working' : false));
   const sessionTitle = useIdx((s) => (sessionId ? s.sessions[sessionId]?.title ?? '' : ''));
-  const follow = useFollowLatest(scroller, [messages, pending, empty], sessionId, working);
+  // A history page prepended on scroll-up is not new output: it never lights the Latest pill.
+  const olderOnly = usePrependOnly(messages);
+  const follow = useFollowLatest(scroller, [messages, pending, empty], sessionId, working, olderOnly);
+  const client = useClient();
+  const store = useIdxStore();
   const sa = useSessionActions();
   // Session keys from the shortcut table (⌘⇧D/C/M/L); rename (⌘⇧E) is bound by the session header.
   useShortcuts({
@@ -39,7 +45,7 @@ export function ChatView() {
       if (md) void copyText(md, 'Answer');
     },
     'session.copyTranscript': () => {
-      if (sessionId) void copyText(transcriptMarkdown(sessionTitle || 'Session', messages), 'Transcript');
+      if (sessionId) void fullHistory(client, store, sessionId).then((all) => copyText(transcriptMarkdown(sessionTitle || 'Session', all), 'Transcript'));
     },
     'transcript.jumpLatest': () => follow.jump(),
   });

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { RpcErrorCode } from '@idx/protocol/rpc';
-import { EAGER_RESUME_COUNT } from '@idx/protocol/config';
+import { EAGER_RESUME_COUNT, PERF } from '@idx/protocol/config';
 import { makeSessionEnv, type SessionEnv } from './session-env.js';
 
 let env: SessionEnv;
@@ -135,6 +135,45 @@ describe('eager resume', () => {
     const resumed = await env.sessions.resumeRecent(EAGER_RESUME_COUNT);
     expect(resumed.map((s) => s.id)).toEqual(ids.slice(1, 9).reverse());
     expect(env.made.length - before).toBe(8);
+  });
+
+  it('runs eager resumes at most PERF.eagerResumeConcurrency at a time, results in recency order', async () => {
+    let inFlight = 0; let peak = 0;
+    env = makeSessionEnv({ configure: (d) => {
+      const resume = d.resume.bind(d);
+      d.resume = async (o) => { inFlight++; peak = Math.max(peak, inFlight); await new Promise((r) => setTimeout(r, 5)); inFlight--; return resume(o); };
+    } });
+    const ids: string[] = [];
+    for (let i = 0; i < 6; i++) {
+      env.tick(10);
+      const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+      await env.sessions.send(s.id, { text: 'hi' });
+      ids.push(s.id);
+    }
+    await env.sessions.stopAll();
+    const resumed = await env.sessions.resumeRecent(6);
+    expect(resumed.map((s) => s.id)).toEqual([...ids].reverse());
+    expect(peak).toBe(PERF.eagerResumeConcurrency);
+  });
+
+  it('settles sessions left "working" by a previous host (no driver runs them), so no turn shows as live', async () => {
+    env = makeSessionEnv();
+    const a = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    const b = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    env.lastDriver().setStatus({ status: 'working' });
+    env.deps.db.prepare("UPDATE sessions SET status = 'working' WHERE id = ?").run(a.id);
+    await env.sessions.stopAll();
+    expect(env.sessions.settleOrphans()).toEqual([a.id, b.id].sort());
+    expect(env.sessions.get(a.id).status).toBe('idle');
+    expect(env.sessions.get(b.id).status).toBe('idle');
+  });
+
+  it('settleOrphans leaves a session whose driver is running alone', async () => {
+    env = makeSessionEnv();
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    env.lastDriver().setStatus({ status: 'working' });
+    expect(env.sessions.settleOrphans()).toEqual([]);
+    expect(env.sessions.get(s.id).status).toBe('working');
   });
 
   it('stops live sessions of one project only', async () => {

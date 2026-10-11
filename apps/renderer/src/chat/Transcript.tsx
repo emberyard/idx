@@ -1,21 +1,16 @@
-import { RENDERER } from '#config';
 import { MessageSquareDashed, Sparkles } from 'lucide-react';
-import { useEffect, useMemo } from 'react';
-import { fileUrl } from '../lib/fileUrl';
+import { HISTORY } from '#config';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { cn } from '../lib/cn';
-import { useNow } from '../lib/useNow';
 import { useClient, useIdx, useIdxStore } from '../store/context';
-import { loadMessages } from '../store/hydrate';
-import { EMPTY_MESSAGES, EMPTY_PERMISSIONS } from '../store/store';
+import { loadMessages, loadOlderMessages } from '../store/hydrate';
+import { EMPTY_MESSAGES, EMPTY_PERMISSIONS, NO_HISTORY } from '../store/store';
 import { PermissionCard } from './PermissionCard';
 import { useReadingWidth } from '../lib/readingWidth';
 import { AsyncBoundary, EmptyState, SkeletonList } from '../ui';
-import { AnswerActions } from './AnswerActions';
-import { FilesChangedCard } from './FilesChangedCard';
-import { LazyMarkdown as Markdown } from './LazyMarkdown';
 import { buildTimeline } from './timeline';
-import { WorkRow } from './WorkRow';
-
+import { TranscriptRow } from './TranscriptRow';
+import { useDelayedFlag, useHistoryPaging } from './useHistoryPaging';
 
 export function Transcript({ sessionId }: { sessionId: string | null }) {
   const client = useClient();
@@ -26,8 +21,12 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
   const pending = useIdx((s) => (sessionId ? s.permissions[sessionId] ?? EMPTY_PERMISSIONS : EMPTY_PERMISSIONS));
   const working = useIdx((s) => (sessionId ? s.sessions[sessionId]?.status === 'working' : false));
   const width = useReadingWidth();
-  const now = useNow(RENDERER.clockTickMs);
+  const history = useIdx((s) => (sessionId ? s.history[sessionId] ?? NO_HISTORY : NO_HISTORY));
   const items = useMemo(() => buildTimeline(messages, working), [messages, working]);
+  const logRef = useRef<HTMLDivElement>(null);
+  const loadOlder = useCallback(() => { if (sessionId) void loadOlderMessages(client, store, sessionId); }, [client, store, sessionId]);
+  useHistoryPaging({ logRef, sessionId, ready: load?.status === 'ready', messages, canLoadOlder: history.hasMore && !history.loadingOlder, loadOlder });
+  const slowFirstPage = useDelayedFlag(load?.status === 'loading' || load === undefined, HISTORY.skeletonDelayMs);
   const lastAnswerId = useMemo(() => items.findLast((i) => i.kind === 'text' && i.answer)?.id ?? null, [items]);
 
   useEffect(() => {
@@ -45,35 +44,18 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
       onRetry={() => void loadMessages(client, store, sessionId)}
       errorTitle="This session didn't load"
       compact={false}
-      skeleton={<div className={cn('mx-auto w-full px-gutter py-6', width)}><SkeletonList rows={3} rowClassName="h-control" label="Loading transcript" /></div>}
+      skeleton={slowFirstPage ? <div className={cn('mx-auto w-full px-gutter py-6', width)}><SkeletonList rows={3} rowClassName="h-control" label="Loading transcript" /></div> : null}
       empty={<EmptyState icon={MessageSquareDashed} title="No messages yet" description="Your first prompt starts the conversation." />}
     >
-      <div role="log" aria-label="Transcript" aria-live="polite" className={cn('mx-auto flex w-full flex-col gap-5 px-gutter py-6', width)}>
+      {history.loadingOlder ? (
+        // Overlaid at the top edge, outside the row flow, so it never shifts the rows being read.
+        <div className="pointer-events-none sticky top-0 z-10 h-0">
+          <p role="status" className="absolute inset-x-0 top-2 text-center text-xs text-muted-foreground">Loading earlier…</p>
+        </div>
+      ) : null}
+      <div ref={logRef} role="log" aria-label="Transcript" aria-live="polite" className={cn('mx-auto flex w-full flex-col gap-5 px-gutter py-6 [overflow-anchor:none]', width)}>
         <h2 className="sr-only">Transcript</h2>
-        {items.map((item) => {
-          switch (item.kind) {
-            case 'user':
-              return (
-                <div key={item.id} className="flex justify-end">
-                  <div data-bubble className="flex max-w-bubble-max flex-col gap-2 rounded-2xl bg-message p-3 text-sm">
-                    {item.images.map((p) => <img key={p} src={fileUrl(p)} alt="Attached screenshot" className="max-h-composer-max rounded-lg" />)}
-                    <p className="whitespace-pre-wrap">{item.text}</p>
-                  </div>
-                </div>
-              );
-            case 'work':
-              return <WorkRow key={item.id} item={item} now={now} />;
-            case 'text':
-              return item.answer ? (
-                <div key={item.id} className="group/answer stream-in">
-                  <Markdown text={item.text} />
-                  <AnswerActions sessionId={sessionId} answer={item.answer} latest={item.id === lastAnswerId} />
-                </div>
-              ) : <div key={item.id} data-streaming={item.streaming || undefined} className="stream-in"><Markdown text={item.text} /></div>;
-            case 'files':
-              return <FilesChangedCard key={item.id} sessionId={sessionId} messageId={item.messageId} files={item.files} diffAvailable={item.diff} />;
-          }
-        })}
+        {items.map((item) => <TranscriptRow key={item.id} item={item} sessionId={sessionId} latest={item.id === lastAnswerId} />)}
         {pending.map((p, i) => <PermissionCard key={p.id} permission={p} active={i === 0} />)}
       </div>
     </AsyncBoundary>

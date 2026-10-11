@@ -63,9 +63,10 @@ describe('new-chat placement (IDX-15)', () => {
     expect(screen.getByRole('button', { name: 'Attach files' })).toBeInTheDocument();
   });
 
-  it('while the transcript is still loading it is not mistaken for an empty chat', () => {
+  it('while the transcript is still loading it is not mistaken for an empty chat', async () => {
     renderWithIdx(<ChatView />, { state: { ...state('repo'), messages: {}, messagesLoad: { s1: { status: 'loading', error: null } } } });
     expect(placement()).toBe('dock');
-    expect(screen.getByRole('status', { name: 'Loading transcript' })).toBeInTheDocument();
+    // the skeleton waits HISTORY.skeletonDelayMs so a fast first page never flashes it
+    expect(await screen.findByRole('status', { name: 'Loading transcript' })).toBeInTheDocument();
   });
 });

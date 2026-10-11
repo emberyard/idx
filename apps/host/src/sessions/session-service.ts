@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, DIFFS, MESSAGE_PAGE_SIZE, MODELS } from '@idx/protocol/config';
+import { DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF } from '@idx/protocol/config';
 import type {
   ClaudeSessionDriver, DriverEvents, DriverFactory, DriverMessage, DriverPermission, DriverRegistry, SendInput, SessionDriver, StartOptions,
 } from '@idx/protocol/driver';
@@ -14,6 +14,7 @@ import type { ProfileService } from '../profiles/profile-service.js';
 import type { ProjectService } from '../projects/project-service.js';
 import { quickChatName, titleFromPrompt } from '../projects/sandbox.js';
 import { newId } from '../util/ids.js';
+import { DeltaBatcher } from './delta-batcher.js';
 import { ModelCache, toModelInfo } from './model-cache.js';
 import { TurnSnapshots } from './turn-snapshots.js';
 import { SessionStore, type SessionPatch } from './session-store.js';
@@ -40,6 +41,8 @@ type LaunchFrom = { kind: 'start' } | { kind: 'resume'; providerSessionId: strin
 interface LiveDriver {
   driver: SessionDriver;
   detach: () => void;
+  /** Coalesces this driver's streaming deltas (PERF.deltaBatchMs); flushed before any other event of the session. */
+  deltas: DeltaBatcher;
   /** Set by the contract's `paused` event (terminal handoff); cleared by a successful resume. */
   paused: boolean;
 }
@@ -151,10 +154,10 @@ export class SessionService {
     return this.update(id, { archived: true });
   }
 
-  messages(id: string, opts: { beforeTs?: number | undefined; limit?: number | undefined } = {}): { messages: Message[]; pendingPermissions: Permission[] } {
+  messages(id: string, opts: { beforeTs?: number | undefined; beforeId?: string | undefined; limit?: number | undefined } = {}): { messages: Message[]; pendingPermissions: Permission[] } {
     this.get(id);
     return {
-      messages: this.store.listMessages(id, { beforeTs: opts.beforeTs, limit: opts.limit ?? MESSAGE_PAGE_SIZE }),
+      messages: this.store.listMessages(id, { beforeTs: opts.beforeTs, beforeId: opts.beforeId, limit: opts.limit ?? MESSAGE_PAGE_SIZE }),
       pendingPermissions: this.store.pendingPermissions(id),
     };
   }
@@ -325,10 +328,33 @@ export class SessionService {
     return this.get(session.id);
   }
 
-  /** Spec §8: on host start the N most recent Claude sessions resume eagerly. */
-  async resumeRecent(count: number): Promise<Session[]> {
+  /**
+   * Spec §8: on host start the N most recent Claude sessions resume eagerly, at most
+   * `concurrency` at a time (each resume spawns a CLI process; all at once spikes startup CPU).
+   */
+  async resumeRecent(count: number, concurrency: number = PERF.eagerResumeConcurrency): Promise<Session[]> {
     const candidates = this.store.recentResumable('claude', count);
-    return Promise.all(candidates.map((s) => this.resume(s.id)));
+    const out: Session[] = new Array<Session>(candidates.length);
+    let next = 0;
+    const worker = async (): Promise<void> => {
+      while (next < candidates.length) {
+        const i = next++;
+        out[i] = await this.resume(candidates[i]!.id);
+      }
+    };
+    await Promise.all(Array.from({ length: Math.max(1, Math.min(concurrency, candidates.length)) }, worker));
+    return out;
+  }
+
+  /**
+   * A session stored as `working` with no live driver was cut off by a previous host exit; nothing is
+   * running it, so it would pulse "Working…" forever. Settles those to idle (host start). Returns their ids.
+   */
+  settleOrphans(): string[] {
+    const ids = this.store.listSessions({ includeArchived: true })
+      .filter((s) => s.status === 'working' && !this.live.has(s.id)).map((s) => s.id).sort();
+    for (const id of ids) this.setStatus(id, 'idle');
+    return ids;
   }
 
   async stopProject(projectId: string): Promise<void> {
@@ -390,7 +416,8 @@ export class SessionService {
   /** Subscribes the host to every contract event of a driver; `detach` removes exactly these listeners. */
   private attach(sessionId: string, driver: SessionDriver): LiveDriver {
     const ev = driver.events;
-    const entry: LiveDriver = { driver, detach: () => undefined, paused: false };
+    const deltas = new DeltaBatcher((d) => this.deps.broadcast('session.event', { sessionId, event: d }), PERF.deltaBatchMs);
+    const entry: LiveDriver = { driver, detach: () => undefined, paused: false, deltas };
     const on = <K extends keyof DriverEvents>(name: K, apply: (...args: DriverEvents[K]) => void): (() => void) => {
       const listener = (...args: DriverEvents[K]): void => this.guard(sessionId, name, () => apply(...args));
       // EventEmitter<T>'s overloads cannot be satisfied through a generic K; the listener type is exact per K.
@@ -399,7 +426,7 @@ export class SessionService {
     };
     const offs = [
       on('message', (m) => this.onMessage(sessionId, m)),
-      on('delta', (d) => this.emit(sessionId, { type: 'delta', messageId: d.messageId, kind: d.kind, text: d.text })),
+      on('delta', (d) => { deltas.push(d); }),
       on('permission', (p) => this.onPermission(sessionId, p)),
       on('permissionResolved', (r) => this.onPermissionResolved(sessionId, r.id, r.resolvedAs)),
       on('status', (st) => { this.setStatus(sessionId, st.status, { attention: st.attention, error: st.detail }); }),
@@ -416,7 +443,7 @@ export class SessionService {
       on('failure', (f) => { this.setStatus(sessionId, 'error', { attention: 'error', error: f.message }); }),
       on('fileWillChange', (e) => { this.snapshots.fileWillChange(sessionId, e.path); }),
     ];
-    entry.detach = () => { for (const off of offs) off(); };
+    entry.detach = () => { for (const off of offs) off(); deltas.flush(); deltas.dispose(); };
     this.live.set(sessionId, entry);
     return entry;
   }
@@ -543,6 +570,7 @@ export class SessionService {
   }
 
   private emit(sessionId: string, event: SessionEvent): void {
+    this.live.get(sessionId)?.deltas.flush();
     this.deps.broadcast('session.event', { sessionId, event });
   }
 }

@@ -1,6 +1,7 @@
 import { act, fireEvent, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { makeMessage, makeProject, makeSession, textPart } from '../test/fixtures';
+import { nextFrame } from '../test/frame';
 import { renderWithIdx } from '../test/render';
 import { installResizeObserver } from '../test/resizeObserver';
 
@@ -35,18 +36,20 @@ describe('Jump to latest', () => {
 
     geo.scroll = 2400;
     act(() => store.setState((s) => ({ messages: { s1: [...(s.messages.s1 ?? []), msg('a2', 'assistant', 'More')] } })));
+    await nextFrame();
     expect(el.scrollTop).toBe(2400);
 
     scrollTo(el, 300);
     const pill = screen.getByRole('button', { name: 'Jump to latest' });
     geo.scroll = 2800;
     act(() => store.setState((s) => ({ messages: { s1: [...(s.messages.s1 ?? []), msg('a3', 'assistant', 'Even more')] } })));
+    await nextFrame();
     expect(el.scrollTop).toBe(300);
     await user.click(pill);
     expect(el.scrollTop).toBe(2800);
     expect(screen.queryByRole('button', { name: 'Jump to latest' })).toBeNull();
   });
-  it('idle and scrolled up: no pill until something new arrives below', () => {
+  it('idle and scrolled up: no pill until something new arrives below', async () => {
     const { store } = renderWithIdx(<ChatView />, { state: state('idle') });
     const el = scroller();
     const geo = { scroll: 2000, client: 500 };
@@ -56,10 +59,12 @@ describe('Jump to latest', () => {
     expect(screen.queryByRole('button', { name: 'Jump to latest' })).toBeNull();
     geo.scroll = 2300;
     act(() => store.setState((s) => ({ messages: { s1: [...(s.messages.s1 ?? []), msg('u2', 'user', 'next')] } })));
+    await nextFrame();
     expect(screen.getByRole('button', { name: 'Jump to latest' })).toBeInTheDocument();
   });
-  it('a turn starting while parked at the bottom keeps following when the working row grows the content', () => {
+  it('a turn starting while parked at the bottom keeps following when the working row grows the content', async () => {
     const { store } = renderWithIdx(<ChatView />, { state: state('idle') });
+    await nextFrame(); // the mount's pin-to-bottom runs on the first frame
     const el = scroller();
     const geo = { scroll: 2000, client: 500 };
     fakeGeometry(el, geo);
@@ -67,6 +72,7 @@ describe('Jump to latest', () => {
     // The turn starts: the ~53px working row is added (no new message), then the browser fires a
     // scroll event with a gap above the threshold. That is content growth, not the reader.
     act(() => store.setState((s) => ({ sessions: { ...s.sessions, s1: { ...s.sessions.s1!, status: 'working' } } })));
+    await nextFrame();
     geo.scroll = 2053;
     fireEvent.scroll(el);
     expect(el.scrollTop).toBe(2053);
@@ -74,6 +80,7 @@ describe('Jump to latest', () => {
     // Later output still follows.
     geo.scroll = 2400;
     act(() => store.setState((s) => ({ messages: { s1: [...(s.messages.s1 ?? []), msg('a2', 'assistant', 'More')] } })));
+    await nextFrame();
     expect(el.scrollTop).toBe(2400);
   });
   it('re-pins on a content-height change seen by the ResizeObserver while following; not after the reader scrolled up', () => {

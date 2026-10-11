@@ -1,4 +1,4 @@
-import { type RefObject, useLayoutEffect, useState } from 'react';
+import { type RefObject, useLayoutEffect, useRef, useState } from 'react';
 
 export type PickerRole = 'model' | 'mode' | 'profile';
 export interface PickerBox {
@@ -107,12 +107,21 @@ export function measureToolbar(el: HTMLElement): ToolbarBox {
   };
 }
 
-/** Re-checks on every render (labels change) and on resize. */
+/**
+ * Re-checks after a render that changed the toolbar's labels, and on resize. Measuring forces a synchronous
+ * layout of the whole window, so renders that leave the labels alone (every keystroke, every streamed
+ * message) skip it: with a long transcript mounted that layout cost ~20 ms per keystroke.
+ */
 export function useHintFits(ref: RefObject<HTMLElement | null>): boolean {
   const [fits, setFits] = useState(true);
+  const measured = useRef<string | null>(null);
   useLayoutEffect(() => {
     const el = ref.current;
-    if (el) setFits(hintFits(measureToolbar(el)));
+    if (!el) return;
+    const labels = el.textContent ?? '';
+    if (labels === measured.current) return;
+    measured.current = labels;
+    setFits(hintFits(measureToolbar(el)));
   });
   useLayoutEffect(() => {
     const el = ref.current;

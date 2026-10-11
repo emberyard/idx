@@ -406,3 +406,26 @@ export function shortcutAccelerator(keys: string): string {
   const key = parts.at(-1) ?? '';
   return [...parts.slice(0, -1).map((m) => MOD[m] ?? m), KEY[key] ?? (key.length === 1 ? key.toUpperCase() : key)].join('+');
 }
+
+// ---- Performance budgets (IDX-19). Measured in docs/perf/perf-report.md. ----
+
+export const PERF = {
+  /** Host: streaming text deltas of one message inside this window leave as a single `delta` event (≈ one frame). */
+  deltaBatchMs: 16,
+  /** Host: eager resumes on start run at most this many at a time (each one spawns a CLI process). */
+  eagerResumeConcurrency: 2,
+  /** Renderer: deltas are applied once per animation frame; this timer flushes them when rAF is throttled (hidden window). */
+  deltaFlushFallbackMs: 100,
+} as const;
+
+/** Transcript history (IDX-19): loaded bottom-first, one page at a time, older pages as the reader scrolls up. */
+export const HISTORY = {
+  /** Messages per page; the first page is the newest this many. */
+  pageSize: 60,
+  /** Fetch the previous page when the scroller is within this many px of its top. */
+  loadOlderPx: 600,
+  /** The first page shows a skeleton only if it takes longer than this. */
+  skeletonDelayMs: 150,
+  /** Copy-transcript fetches the not-yet-loaded history in pages this big (host max is 1000). */
+  exportPageSize: 1000,
+} as const;

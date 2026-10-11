@@ -6,10 +6,13 @@ import { preload } from '../host/preload';
 import { useShortcuts } from '../keys/shortcuts';
 import { copyText } from '../lib/clipboard';
 import { cn } from '../lib/cn';
-import { useActions, useIdx, useIdxStore } from '../store/context';
+import { useShallow } from 'zustand/react/shallow';
+import type { Session } from '../host/rpc';
+import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
+import type { IdxState } from '../store/store';
+import { fullHistory } from '../store/hydrate';
 import { selectActiveSessionId } from '../store/selectors';
 import { PIN_AVAILABLE, useSessionActions } from '../store/sessionActions';
-import { EMPTY_MESSAGES } from '../store/store';
 import { usePrefs } from '../theme/prefs';
 import { Button, DropdownMenu, IconButton, type MenuEntry, Tooltip, Truncate } from '../ui';
 import { transcriptMarkdown } from './transcriptMarkdown';
@@ -42,13 +45,21 @@ function TitleEditor({ initial, onDone }: { initial: string; onDone: (title: str
  * project / title (click to rename), read-only model and mode chips mirroring the composer's
  * pickers, and the session menu (⋯, also on the title's chevron).
  */
+type HeaderFields = Pick<Session, 'projectId' | 'title' | 'model' | 'permissionMode' | 'providerSessionId' | 'pinned'>;
+function headerFields(s: Session | undefined): HeaderFields | undefined {
+  return s && { projectId: s.projectId, title: s.title, model: s.model, permissionMode: s.permissionMode, providerSessionId: s.providerSessionId, pinned: s.pinned };
+}
+
 export function SessionHeader() {
   const enabled = usePrefs((p) => p.sessionHeader);
   const sessionId = useIdx(selectActiveSessionId);
-  const session = useIdx((s) => (sessionId ? s.sessions[sessionId] : undefined));
+  // Only the fields this row shows: a session's lastEventAt/updatedAt change on every message, and a
+  // re-render per message would re-measure the truncated title (a forced layout) for nothing.
+  const session = useIdx(useShallow((s: IdxState) => headerFields(sessionId ? s.sessions[sessionId] : undefined)));
   const project = useIdx((s) => (session ? s.projects[session.projectId] : undefined));
   const models = useIdx((s) => s.models);
   const store = useIdxStore();
+  const client = useClient();
   const actions = useActions();
   const sa = useSessionActions();
   const [editing, setEditing] = useState(false);
@@ -62,9 +73,9 @@ export function SessionHeader() {
   const model = modelLabel(session.model ?? MODELS.defaultAlias, models);
   const started = session.providerSessionId !== undefined;
   const title = session.title || 'New session';
+  // The view holds only the loaded pages; the copy fetches the rest so it is still the whole transcript.
   const copyTranscript = () => {
-    const messages = store.getState().messages[sessionId] ?? EMPTY_MESSAGES;
-    void copyText(transcriptMarkdown(title, messages), 'Transcript');
+    void fullHistory(client, store, sessionId).then((messages) => copyText(transcriptMarkdown(title, messages), 'Transcript'));
   };
   const entries: MenuEntry[] = [
     { kind: 'item', id: 'rename', label: 'Rename', icon: Pencil, onSelect: () => setEditing(true) },

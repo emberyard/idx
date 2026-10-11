@@ -99,9 +99,9 @@ export const methods = {
   'session.archive': { params: ById, result: Session },
   /** IDX addition: pinned sessions float to the top of their sidebar group and never settle. */
   'session.setPinned': { params: z.object({ id: Id, pinned: z.boolean() }), result: Session },
-  /** IDX addition: history page (ascending) + unresolved permissions. */
+  /** IDX addition: history page (ascending) + unresolved permissions. Cursor = oldest loaded (beforeTs, beforeId). */
   'session.messages': {
-    params: z.object({ id: Id, beforeTs: Timestamp.optional(), limit: z.number().int().positive().max(1000).optional() }),
+    params: z.object({ id: Id, beforeTs: Timestamp.optional(), beforeId: Id.optional(), limit: z.number().int().positive().max(1000).optional() }),
     result: z.object({ messages: z.array(Message), pendingPermissions: z.array(Permission) }),
   },
 

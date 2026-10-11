@@ -36,6 +36,46 @@ it('marks a live turn and its trailing text as streaming', () => {
   expect(t.kind === 'text' && t.streaming).toBe(true);
 });
 
+it('reuses the item objects of turns whose messages did not change (rows can skip re-rendering)', () => {
+  const m = [
+    makeMessage({ id: 'u1', role: 'user', parts: [textPart('one')], ts: 1 }),
+    makeMessage({ id: 'a1', role: 'assistant', parts: [tool('t1')], ts: 2 }),
+    makeMessage({ id: 'a2', role: 'assistant', parts: [textPart('first answer')], ts: 3 }),
+    makeMessage({ id: 'u2', role: 'user', parts: [textPart('two')], ts: 4 }),
+    makeMessage({ id: 'a3', role: 'assistant', parts: [textPart('Part')], ts: 5 }),
+  ];
+  const before = buildTimeline(m, true);
+  const streamed = [...m.slice(0, 4), { ...m[4]!, parts: [textPart('Partial answer')] }];
+  const after = buildTimeline(streamed, true);
+  expect(after.slice(0, 4)).toEqual(before.slice(0, 4));
+  for (let i = 0; i < 4; i++) expect(after[i]).toBe(before[i]);
+  expect(after.at(-1)).not.toBe(before.at(-1));
+  expect(after.at(-1)).toMatchObject({ kind: 'text', text: 'Partial answer', streaming: true });
+});
+
+it('rebuilds the last turn when the session stops working (live → settled)', () => {
+  const m = [
+    makeMessage({ id: 'u1', role: 'user', parts: [textPart('go')], ts: 1 }),
+    makeMessage({ id: 'a1', role: 'assistant', parts: [textPart('done')], ts: 2 }),
+  ];
+  const live = buildTimeline(m, true);
+  const settled = buildTimeline(m, false);
+  expect(settled[0]).toBe(live[0]);
+  expect(settled.map((i) => i.kind)).toEqual(['user', 'text']);
+  expect(settled[1]).toMatchObject({ streaming: false });
+});
+
+it('marks the last prose of a finished turn as the answer (with its prompt); a live turn has none', () => {
+  const m = [
+    makeMessage({ id: 'u1', role: 'user', parts: [textPart('q')], ts: 1 }),
+    makeMessage({ id: 'a1', role: 'assistant', parts: [textPart('first'), tool('t1')], ts: 2 }),
+    makeMessage({ id: 'a2', role: 'assistant', parts: [textPart('Part one.'), textPart('Part two.')], ts: 3 }),
+  ];
+  const done = buildTimeline(m, false).filter((i) => i.kind === 'text');
+  expect(done.map((i) => (i.kind === 'text' ? i.answer : null))).toEqual([undefined, { markdown: 'Part one.\n\nPart two.', promptId: 'u1' }]);
+  expect(buildTimeline(m, true).some((i) => i.kind === 'text' && i.answer)).toBe(false);
+});
+
 it('marks the last prose of a finished turn as its answer (markdown + the prompt it answers)', () => {
   const items = buildTimeline([
     makeMessage({ id: 'u1', role: 'user', parts: [textPart('go')], ts: 1 }),

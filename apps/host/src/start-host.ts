@@ -120,6 +120,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     throw err;
   }
 
+  const orphans = sessions.settleOrphans();
+  if (orphans.length > 0) log(`settled ${orphans.length} session(s) left working by the previous host`);
   const eagerCount = options.eagerResume ?? EAGER_RESUME_COUNT;
   const eagerResume: Promise<void> = eagerCount > 0
     ? sessions.resumeRecent(eagerCount).then(() => undefined, (err: unknown) => { log('eager resume failed', err); })

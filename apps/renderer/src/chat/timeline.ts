@@ -57,24 +57,58 @@ function foldTurn(turn: Turn, live: boolean): TimelineItem[] {
   return items;
 }
 
+interface Group { prompt: Message | null; startedAt: number; msgs: Message[] }
+interface Cached { startedAt: number; msgs: readonly Message[]; live: boolean; items: TimelineItem[] }
+
+/**
+ * Per-turn memo keyed by the turn's first message object. Messages are immutable in the store (an update
+ * replaces the object), so a turn whose message objects are all the same yields the same item objects, and
+ * memoised rows skip re-rendering. While a reply streams only the last turn is rebuilt.
+ */
+const turnCache = new WeakMap<Message, Cached>();
+
+function sameRefs(a: readonly Message[], b: readonly Message[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+function userItem(m: Message): TimelineItem {
+  return {
+    kind: 'user',
+    id: m.id,
+    text: m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n'),
+    images: m.parts.flatMap((p) => (p.type === 'image' ? [p.path] : [])),
+  };
+}
+
+function groupItems(g: Group, live: boolean): TimelineItem[] {
+  const key = g.prompt ?? g.msgs[0];
+  if (!key) return [];
+  const hit = turnCache.get(key);
+  if (hit && hit.live === live && hit.startedAt === g.startedAt && sameRefs(hit.msgs, g.msgs)) return hit.items;
+  const turn: Turn = { startedAt: g.startedAt, promptId: g.prompt?.id ?? null, parts: [] };
+  for (const m of g.msgs) for (const part of m.parts) turn.parts.push({ part, messageId: m.id });
+  // The key is the prompt object itself, so a cached prompt item is still current when only the reply changed.
+  const prompt = g.prompt ? (hit?.items[0]?.kind === 'user' ? hit.items[0] : userItem(g.prompt)) : null;
+  const items = [...(prompt ? [prompt] : []), ...foldTurn(turn, live)];
+  turnCache.set(key, { startedAt: g.startedAt, msgs: g.msgs, live, items });
+  return items;
+}
+
 export function buildTimeline(messages: readonly Message[], working: boolean): TimelineItem[] {
-  const out: TimelineItem[] = [];
-  let turn: Turn | null = null;
+  const groups: Group[] = [];
+  let g: Group | null = null;
   for (const m of messages) {
     if (isPrompt(m)) {
-      if (turn) out.push(...foldTurn(turn, false));
-      out.push({
-        kind: 'user',
-        id: m.id,
-        text: m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n'),
-        images: m.parts.flatMap((p) => (p.type === 'image' ? [p.path] : [])),
-      });
-      turn = { startedAt: m.ts, promptId: m.id, parts: [] };
+      g = { prompt: m, startedAt: m.ts, msgs: [] };
+      groups.push(g);
     } else {
-      turn ??= { startedAt: m.ts, promptId: null, parts: [] };
-      for (const part of m.parts) turn.parts.push({ part, messageId: m.id });
+      if (!g) { g = { prompt: null, startedAt: m.ts, msgs: [] }; groups.push(g); }
+      g.msgs.push(m);
     }
   }
-  if (turn) out.push(...foldTurn(turn, working));
+  const out: TimelineItem[] = [];
+  groups.forEach((grp, i) => { out.push(...groupItems(grp, i === groups.length - 1 && working)); });
   return out;
 }

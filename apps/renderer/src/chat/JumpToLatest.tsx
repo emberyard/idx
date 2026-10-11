@@ -8,8 +8,10 @@ const nearBottom = (el: HTMLElement) => el.scrollHeight - el.scrollTop - el.clie
  * Keeps the transcript pinned to the newest output while the reader is at the bottom. Scrolling up
  * stops following; `showJump` is then true while a turn runs or once something new lands below.
  * `content` (fixed length) changes whenever the transcript grows; `resetKey` (the session) starts at the bottom again.
+ * `olderOnly` is true for a change that only prepended older history (scroll-up paging): nothing new is below,
+ * so it never counts as unseen output.
  */
-export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: readonly unknown[], resetKey: unknown, working: boolean) {
+export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: readonly unknown[], resetKey: unknown, working: boolean, olderOnly = false) {
   const following = useRef(true);
   /** scrollTop after the last scroll we saw or made: only a DECREASE is the reader scrolling up. */
   const lastTop = useRef(0);
@@ -22,6 +24,20 @@ export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: rea
     el.scrollTop = el.scrollHeight;
     lastTop.current = el.scrollTop;
   }, []);
+  /**
+   * Pin on the next frame, once, however many commits land before it. Reading scrollHeight right after a
+   * commit forces a synchronous layout; a burst of messages did that once per message. In a frame callback
+   * the layout is the one the frame needs anyway.
+   */
+  const frame = useRef(0);
+  const pinSoon = useCallback((el: HTMLElement) => {
+    if (frame.current) return;
+    frame.current = requestAnimationFrame(() => {
+      frame.current = 0;
+      if (following.current) pin(el);
+    });
+  }, [pin]);
+  useEffect(() => () => { if (frame.current) cancelAnimationFrame(frame.current); frame.current = 0; }, []);
 
   useEffect(() => {
     const el = ref.current;
@@ -69,8 +85,8 @@ export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: rea
     if (!el) return;
     // Newly mounted children (the transcript after load) are watched for height changes too.
     if (observer.current) for (const child of el.children) observer.current.observe(child);
-    if (following.current) pin(el);
-    else setUnseen(true);
+    if (following.current) pinSoon(el);
+    else if (!olderOnly) setUnseen(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `content` is a fixed-length dependency list
   }, [ref, resetKey, ...content]);
 

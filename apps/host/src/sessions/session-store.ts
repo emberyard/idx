@@ -1,6 +1,7 @@
 import type {
   Message, Part, Permission, PermissionMode, PermissionResolution, Role, Session, SessionKind, SessionStatus,
 } from '@idx/protocol/schemas';
+import type Database from 'better-sqlite3';
 import type { Db } from '../db/database.js';
 
 interface SessionRow {
@@ -117,12 +118,33 @@ export class SessionStore {
     return toMessage(row);
   }
 
-  listMessages(sessionId: string, opts: { beforeTs?: number | undefined; limit: number }): Message[] {
-    const rows = this.db.prepare(`SELECT id, session_id, role, parts, ts, checkpoint_id FROM (
-        SELECT id, session_id, role, parts, ts, checkpoint_id, rowid AS seq FROM messages
-        WHERE session_id = ? AND ts < ? ORDER BY ts DESC, seq DESC LIMIT ?
-      ) ORDER BY ts ASC, seq ASC`).all(sessionId, opts.beforeTs ?? Number.MAX_SAFE_INTEGER, opts.limit) as MessageRow[];
+  /**
+   * One history page, oldest first: the `limit` newest messages before the cursor. The cursor is
+   * (`beforeTs`, `beforeId`): with an id, messages at exactly `beforeTs` inserted before that message
+   * still count, so equal timestamps never skip or repeat across pages. Served by messages_session_ts.
+   */
+  listMessages(sessionId: string, opts: { beforeTs?: number | undefined; beforeId?: string | undefined; limit: number }): Message[] {
+    const before = opts.beforeTs ?? Number.MAX_SAFE_INTEGER;
+    const rows = (opts.beforeId === undefined
+      ? this.stmt(`SELECT id, session_id, role, parts, ts, checkpoint_id FROM (
+          SELECT id, session_id, role, parts, ts, checkpoint_id, rowid AS seq FROM messages
+          WHERE session_id = ? AND ts < ? ORDER BY ts DESC, seq DESC LIMIT ?
+        ) ORDER BY ts ASC, seq ASC`).all(sessionId, before, opts.limit)
+      : this.stmt(`SELECT id, session_id, role, parts, ts, checkpoint_id FROM (
+          SELECT id, session_id, role, parts, ts, checkpoint_id, rowid AS seq FROM messages
+          WHERE session_id = @sid AND (ts < @before OR (ts = @before AND rowid < COALESCE(
+            (SELECT rowid FROM messages WHERE id = @id AND session_id = @sid AND ts = @before), -1)))
+          ORDER BY ts DESC, seq DESC LIMIT @limit
+        ) ORDER BY ts ASC, seq ASC`).all({ sid: sessionId, before, id: opts.beforeId, limit: opts.limit })) as MessageRow[];
     return rows.map(toMessage);
+  }
+
+  /** Prepared statements are compiled once per SQL text (better-sqlite3 statements are reusable). */
+  private readonly statements = new Map<string, Database.Statement>();
+  private stmt(sql: string): Database.Statement {
+    let st = this.statements.get(sql);
+    if (!st) { st = this.db.prepare(sql); this.statements.set(sql, st); }
+    return st;
   }
 
   /** True once the session has been prompted (the provider then has a transcript to resume). */
