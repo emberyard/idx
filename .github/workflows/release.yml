@@ -34,11 +34,30 @@ jobs:
       - name: Gate
         run: pnpm typecheck && pnpm test && pnpm build
 
-      - name: Package, sign, notarize and publish to emberyard/idx-releases
+      # ROOT CAUSE of the 0.1.3 partial release (run 38164472397): electron-builder uploads artifacts in parallel and
+      # each uploader lazily "get-or-creates" the release (list releases, none found, create). Two of them raced, one
+      # got 422 already_exists, and the run died with 3 of 5 assets. So the release is created ONCE, here, before any
+      # uploading. It is a DRAFT: electron-builder (releaseType 'release') reuses an existing draft without any age
+      # check (a published one is only reused for 2 h, and notarization can outlast that), and users never see a
+      # release that is still missing files. `gh release view` cannot see drafts by tag, so look it up via the API.
+      - name: Ensure draft release exists (idempotent)
+        env:
+          GH_TOKEN: ${{ secrets.GH_PAT }}
+          RELEASES_REPO: emberyard/idx-releases
+        run: |
+          TAG="$GITHUB_REF_NAME"
+          ID="$(gh api "repos/$RELEASES_REPO/releases" --paginate --jq ".[] | select(.tag_name == \"$TAG\") | .id" | head -n1)"
+          if [ -n "$ID" ]; then
+            echo "release $TAG already exists on $RELEASES_REPO (id $ID), reusing"
+          else
+            gh release create "$TAG" --repo "$RELEASES_REPO" --draft --title "$TAG" --notes "IDX $TAG"
+          fi
+
+      # Build + sign + notarize the app and sign the DMG, but do NOT publish from electron-builder: the DMG still has
+      # to be notarized + stapled (which changes its bytes), and only then may blockmap / latest-mac.yml / upload happen.
+      - name: Package, sign and notarize the app
         working-directory: apps/desktop
         env:
-          # PAT with write access to the public emberyard/idx-releases repo.
-          GH_TOKEN: ${{ secrets.GH_PAT }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: 83QS27FD9B
@@ -49,4 +68,30 @@ jobs:
         # electron-builder resolves as a path (the cwd -> "not a file"), so empty values must be unset.
         run: |
           if [ -z "$CSC_LINK" ]; then unset CSC_LINK CSC_KEY_PASSWORD; fi
-          pnpm run package:release --publish always
+          rm -rf release
+          pnpm run package:release --publish never
+
+      - name: Notarize + staple the DMG, refresh blockmap and latest-mac.yml
+        working-directory: apps/desktop
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: 83QS27FD9B
+        run: node scripts/finalize-dmg.ts release
+
+      - name: Upload assets and publish emberyard/idx-releases
+        working-directory: apps/desktop
+        env:
+          GH_TOKEN: ${{ secrets.GH_PAT }}
+          RELEASES_REPO: emberyard/idx-releases
+        run: |
+          TAG="$GITHUB_REF_NAME"
+          VERSION="${TAG#v}"
+          ASSETS=("release/IDX-$VERSION-arm64.dmg" "release/IDX-$VERSION-arm64.dmg.blockmap" "release/IDX-$VERSION-arm64-mac.zip" "release/IDX-$VERSION-arm64-mac.zip.blockmap" release/latest-mac.yml)
+          for f in "${ASSETS[@]}"; do [ -s "$f" ] || { echo "missing build output: $f"; exit 1; }; done
+          gh release upload "$TAG" "${ASSETS[@]}" --repo "$RELEASES_REPO" --clobber
+          # Publish only when every file is attached, as a non-draft *latest* release (what electron-updater reads).
+          ID="$(gh api "repos/$RELEASES_REPO/releases" --paginate --jq ".[] | select(.tag_name == \"$TAG\") | .id" | head -n1)"
+          COUNT="$(gh api "repos/$RELEASES_REPO/releases/$ID" --jq '.assets | length')"
+          if [ "$COUNT" -ne "${#ASSETS[@]}" ]; then echo "release has $COUNT assets, expected ${#ASSETS[@]}; leaving it as a draft"; exit 1; fi
+          gh api -X PATCH "repos/$RELEASES_REPO/releases/$ID" -F draft=false -f make_latest=true --jq '"published \(.tag_name) draft=\(.draft) prerelease=\(.prerelease)"'

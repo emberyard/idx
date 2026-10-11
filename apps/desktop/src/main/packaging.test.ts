@@ -99,3 +99,73 @@ describe('packaging: branded DMG window (IDX-50)', () => {
     }
   });
 });
+
+describe('release pipeline hardening', () => {
+  const workflow = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../../../../.github/workflows/release.yml'), 'utf8');
+  const at = (needle: string): number => {
+    const i = workflow.indexOf(needle);
+    expect(i, `release.yml is missing: ${needle}`).toBeGreaterThan(-1);
+    return i;
+  };
+
+  it('signs the DMG container, not only the app inside', () => {
+    expect(config.dmg?.sign).toBe(true);
+    expect(config.mac?.notarize).toBe(true);
+  });
+
+  it('creates the release exactly once, as a draft, BEFORE packaging (the parallel-upload 422 race)', () => {
+    const create = at('gh release create');
+    expect(workflow).toContain('--draft');
+    expect(workflow).toContain('emberyard/idx-releases');
+    expect(workflow).toContain('GH_PAT');
+    expect(create).toBeLessThan(at('pnpm run package:release'));
+  });
+
+  it('does not let electron-builder publish: it packages with --publish never and the workflow uploads', () => {
+    expect(workflow).toContain('package:release --publish never');
+    expect(workflow).not.toContain('--publish always');
+  });
+
+  it('notarizes + staples the DMG after packaging and before upload, then publishes a non-draft latest release', () => {
+    const pack = at('pnpm run package:release');
+    const finalize = at('scripts/finalize-dmg.ts');
+    const upload = at('gh release upload');
+    const publish = at('draft=false');
+    expect(pack).toBeLessThan(finalize);
+    expect(finalize).toBeLessThan(upload);
+    expect(upload).toBeLessThan(publish);
+    expect(workflow).toContain('make_latest=true');
+    expect(workflow).toContain('latest-mac.yml');
+  });
+});
+
+describe('finalize-dmg: latest-mac.yml patching', () => {
+  const yml = [
+    'version: 0.1.4',
+    'files:',
+    '  - url: IDX-0.1.4-arm64-mac.zip',
+    '    sha512: ZIPHASH',
+    '    size: 111',
+    '  - url: IDX-0.1.4-arm64.dmg',
+    '    sha512: OLDDMG',
+    '    size: 222',
+    'path: IDX-0.1.4-arm64-mac.zip',
+    'sha512: ZIPHASH',
+    "releaseDate: '2026-10-12T00:00:00.000Z'",
+    '',
+  ].join('\n');
+
+  it('rewrites only the dmg entry and leaves the zip (what the updater downloads) untouched', async () => {
+    const { patchLatestYml } = await import('../../scripts/finalize-dmg.ts');
+    const out = patchLatestYml(yml, 'IDX-0.1.4-arm64.dmg', { sha512: 'NEWDMG', size: 333 });
+    expect(out).toContain('    sha512: NEWDMG\n    size: 333');
+    expect(out).toContain('  - url: IDX-0.1.4-arm64-mac.zip\n    sha512: ZIPHASH\n    size: 111');
+    expect(out).toContain('path: IDX-0.1.4-arm64-mac.zip\nsha512: ZIPHASH');
+    expect(out).not.toContain('OLDDMG');
+  });
+
+  it('fails loudly when the file is not listed', async () => {
+    const { patchLatestYml } = await import('../../scripts/finalize-dmg.ts');
+    expect(() => patchLatestYml(yml, 'nope.dmg', { sha512: 'x', size: 1 })).toThrow(/no files entry/);
+  });
+});
