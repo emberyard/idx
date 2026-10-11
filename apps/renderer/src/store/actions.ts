@@ -10,7 +10,7 @@ import { modeForProject, rememberMode } from './modes';
 import { usePrefs } from '../theme/prefs';
 import { profileForProject, rememberProfile } from './profiles';
 import { preferredModel, rememberModel } from '../composer/modelPrefs';
-import { nextAttention, selectActiveSessionId, stripOrder } from './selectors';
+import { nextAttention, selectActiveSessionId, stripOrder, windowPlaces } from './selectors';
 import type { ResizablePart } from '../shell/layout';
 import type { DiffTarget, IdxStore, PaletteScope, SettingsSection, TerminalTab } from './store';
 
@@ -28,6 +28,19 @@ export interface Actions {
   newSession(): Promise<Session | null>;
   /** A project-less chat: new sandbox + session (one host call), opened here with the composer focused. */
   newChat(): Promise<Session | null>;
+  /**
+   * Decision D1: gives a quick chat a tab in this window's strip (pinned) or takes it away (it stays in the sidebar's
+   * Chats list). Persisted with the window layout.
+   */
+  pinChat(projectId: string, pinned: boolean): void;
+  /** Decision D5: ⌃` shows / hides the terminal drawer under the chat (in the project folder); hiding refocuses the composer. */
+  toggleDrawer(): void;
+  /** The drawer's terminal for this project, created on first use (the drawer asks when it shows a project without one). */
+  ensureDrawerTerminal(projectId: string): void;
+  /** Drawer height (px), live while dragging; written with the window layout on release. */
+  setDrawerHeight(px: number): void;
+  /** ⤢: the drawer's terminal becomes a right-panel terminal tab (same PTY); the drawer hides. */
+  moveDrawerToPanel(): void;
   /** Moves a sandbox into a folder the user picks and makes it a regular project. */
   promoteProject(projectId: string): Promise<void>;
   /** Display name only (the folder is not moved); shown at once, restored if the host refuses. */
@@ -131,7 +144,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       activeProjectId: projectId,
       view: 'chat',
       draft: { ...s.draft, profileId: profileForProject(s.profiles, projectId) ?? s.draft.profileId, model: preferredModel(projectId), mode: modeForProject(projectId) },
-      windowProjectIds: s.windowProjectIds.includes(projectId) ? s.windowProjectIds : [...s.windowProjectIds, projectId],
+      // D1: an unpinned quick chat joins the window only while in front; it never gets a strip tab.
+      windowProjectIds: windowPlaces(s.windowProjectIds, s.projects, s.pinnedChats, projectId),
     }));
     await client.call('project.open', { projectId }).catch(fail("Couldn't open project"));
     if (!get().sessionsLoad[projectId]) await loadSessions(client, store, projectId);
@@ -271,7 +285,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   const windowState = (s: ReturnType<typeof get>) => ({
     projectIds: s.windowProjectIds,
     activeProjectId: s.activeProjectId,
-    layout: { sidebarOpen: s.sidebarOpen, rightPanel: s.rightPanel, sizes: s.sizes },
+    layout: { sidebarOpen: s.sidebarOpen, rightPanel: s.rightPanel, sizes: s.sizes, drawer: s.drawer, ...(s.pinnedChats ? { pinnedChats: s.pinnedChats } : {}) },
   });
   let lastWindow = JSON.stringify(windowState(get()));
   const unsubLayout = store.subscribe((s) => {
@@ -305,6 +319,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
 
   const goHome = () => set((s) => ({
     activeProjectId: null,
+    windowProjectIds: windowPlaces(s.windowProjectIds, s.projects, s.pinnedChats, null),
     view: 'chat',
     composerFocus: s.composerFocus + 1,
     draft: { profileId: profileForProject(s.profiles, null) ?? s.draft.profileId, model: preferredModel(null), mode: modeForProject(null) },
@@ -320,6 +335,48 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     selectSession,
     newSession,
     newChat,
+    pinChat(projectId, pinned) {
+      set((s) => {
+        const cur = s.pinnedChats ?? [];
+        if (pinned) {
+          return {
+            pinnedChats: cur.includes(projectId) ? cur : [...cur, projectId],
+            windowProjectIds: s.windowProjectIds.includes(projectId) ? s.windowProjectIds : [...s.windowProjectIds, projectId],
+          };
+        }
+        const next = cur.filter((id) => id !== projectId);
+        return { pinnedChats: next, windowProjectIds: windowPlaces(s.windowProjectIds, s.projects, next, s.activeProjectId) };
+      });
+    },
+    toggleDrawer() {
+      const s = get();
+      if (s.drawer.open) { set({ drawer: { ...s.drawer, open: false }, composerFocus: s.composerFocus + 1 }); return; }
+      const projectId = s.activeProjectId;
+      if (!projectId) return; // Home has no folder for a shell
+      set((st) => ({
+        view: 'chat',
+        drawer: { ...st.drawer, open: true },
+        drawerTerminals: st.drawerTerminals[projectId] ? st.drawerTerminals : { ...st.drawerTerminals, [projectId]: uid('term') },
+      }));
+    },
+    ensureDrawerTerminal(projectId) {
+      set((s) => (s.drawerTerminals[projectId] ? {} : { drawerTerminals: { ...s.drawerTerminals, [projectId]: uid('term') } }));
+    },
+    setDrawerHeight: (px) => set((s) => (s.drawer.height === px ? {} : { drawer: { ...s.drawer, height: px } })),
+    moveDrawerToPanel() {
+      const projectId = get().activeProjectId;
+      const id = projectId ? get().drawerTerminals[projectId] : undefined;
+      if (!projectId || !id) return;
+      set((s) => {
+        const { [projectId]: _moved, ...rest } = s.drawerTerminals;
+        return {
+          drawerTerminals: rest,
+          drawer: { ...s.drawer, open: false },
+          terminals: { ...s.terminals, [projectId]: [...(s.terminals[projectId] ?? []), { id }] },
+          rightPanel: { open: true, tab: 'terminal' },
+        };
+      });
+    },
     async promoteProject(projectId) {
       const destDir = await preload().pickFolder();
       if (!destDir) return;

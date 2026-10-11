@@ -10,7 +10,7 @@ type Handler = (p: Record<string, unknown>) => unknown;
 const s1 = makeSession({ id: 's1', projectId: 'p1', title: 'Add farewell', providerSessionId: 'prov-1', model: 'opus-x', permissionMode: 'plan' });
 const state = {
   activeProjectId: 'p1', activeSessionByProject: { p1: 's1' },
-  projects: { p1: makeProject({ id: 'p1', name: 'site', path: '/Users/r/site' }) },
+  projects: { p1: makeProject({ id: 'p1', name: 'site', kind: 'repo', path: '/Users/r/site' }) },
   sessions: { s1 },
   models: [{ value: 'opus-x', displayName: 'Big Model', description: '' }],
   messages: { s1: [
@@ -78,6 +78,16 @@ describe('SessionHeader', () => {
     await user.click(pin);
     expect(client.calls).toContainEqual({ method: 'session.setPinned', params: { sessionId: 's1', pinned: true } });
     expect(within(await openMenu(user)).getByRole('menuitem', { name: /Unpin/ })).toBeInTheDocument();
+  });
+  it('D1: a quick chat\'s menu offers Pin to strip / Unpin from strip (persisted per window); a folder\'s does not', async () => {
+    const { user, store } = setup();
+    expect(within(await openMenu(user)).queryByRole('menuitem', { name: /strip/ })).toBeNull();
+    await user.keyboard('{Escape}');
+    act(() => store.setState((s) => ({ projects: { ...s.projects, p1: { ...s.projects.p1!, kind: 'sandbox' as const } } })));
+    await user.click(within(await openMenu(user)).getByRole('menuitem', { name: 'Pin to strip' }));
+    expect(store.getState().pinnedChats).toEqual(['p1']);
+    await user.click(within(await openMenu(user)).getByRole('menuitem', { name: 'Unpin from strip' }));
+    expect(store.getState().pinnedChats).toEqual([]);
   });
   it('menu actions reach the host / bridge', async () => {
     const { user, client, store, on } = setup();

@@ -1,5 +1,5 @@
 import { RENDERER } from '#config';
-import { AppWindow, Archive, Code, ExternalLink, Folder, FolderInput, FolderOpen, MessageSquare, Pencil, Plus, SquareTerminal } from 'lucide-react';
+import { AppWindow, Archive, Code, ExternalLink, Folder, FolderInput, FolderOpen, MessageSquare, Pencil, PinOff, Plus, SquareTerminal } from 'lucide-react';
 import { type DragEvent, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type WheelEvent } from 'react';
 import { preload } from '../host/preload';
 import { cn } from '../lib/cn';
@@ -17,7 +17,8 @@ export function ProjectStrip() {
   const projects = useIdx((s) => s.projects);
   const activeId = useIdx((s) => s.activeProjectId);
   const windowId = useIdx((s) => s.windowId);
-  const { repos, sandboxes } = useMemo(() => stripProjectIds(ids, projects), [ids, projects]);
+  const pinnedChats = useIdx((s) => s.pinnedChats);
+  const { repos, sandboxes } = useMemo(() => stripProjectIds(ids, projects, pinnedChats), [ids, projects, pinnedChats]);
   const ordered = useMemo(() => [...repos, ...sandboxes], [repos, sandboxes]);
   const busy = useIdx((s) => ordered.map((id) => isProjectBusy(s, id)).join(','));
   const actions = useActions();
@@ -104,7 +105,11 @@ export function ProjectStrip() {
         { kind: 'item', id: 'editor', label: `Open in ${editor.label}`, icon: Code, onSelect: () => editor.open(menuProject?.path ?? '') },
         { kind: 'item', id: 'terminal', label: 'Open terminal here', icon: SquareTerminal, onSelect: () => void openTerminalIn(menuFor) },
         ...(menuProject?.kind === 'sandbox'
-          ? [{ kind: 'item', id: 'promote', label: 'Promote to folder…', icon: FolderInput, onSelect: () => void actions.promoteProject(menuFor) } satisfies MenuEntry]
+          ? [
+              { kind: 'item', id: 'promote', label: 'Promote to folder…', icon: FolderInput, onSelect: () => void actions.promoteProject(menuFor) } satisfies MenuEntry,
+              // D1: the chat goes back to the sidebar's Chats list only.
+              { kind: 'item', id: 'unpin-strip', label: 'Unpin from strip', icon: PinOff, onSelect: () => actions.pinChat(menuFor, false) } satisfies MenuEntry,
+            ]
           : []),
         { kind: 'separator', id: 'sep-move' },
         { kind: 'item', id: 'new', label: 'Move to new window', icon: ExternalLink,

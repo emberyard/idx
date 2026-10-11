@@ -5,12 +5,14 @@ import { runShortcut } from '../keys/shortcuts';
 import { Search } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
-import { isListedSession, isProjectBusy, placeOf, SANDBOX_PLACE, selectActiveSessionId } from '../store/selectors';
+import { isListedSession, isProjectBusy, placeOf, SANDBOX_PLACE, selectActiveSessionId, sidebarChats } from '../store/selectors';
 import { useTheme } from '../theme/theme';
 import { Dialog, Kbd, Listbox, moveActive, optionDomId } from '../ui';
 import { type PaletteItem, rankPalette } from './palette';
 
 const LIST_ID = 'palette-list';
+/** D1: how ⌘K labels a quick-chat sandbox (they have no strip tab unless pinned). */
+export const SANDBOX_CHAT_HINT = `${SANDBOX_PLACE} chat`;
 
 export function CommandPalette() {
   const open = useIdx((s) => s.paletteOpen);
@@ -26,10 +28,20 @@ export function CommandPalette() {
 
   const items = useMemo<PaletteItem[]>(() => {
     const st = store.getState();
-    const projectItems = Object.values(projects).filter((p) => !p.archived).map((p): PaletteItem => ({
-      id: `project:${p.id}`, group: 'Projects', label: p.name, hint: p.kind === 'sandbox' ? SANDBOX_PLACE : p.path, recency: p.lastOpenedAt,
-      running: isProjectBusy(st, p.id) !== null, run: () => void actions.openProject(p.id),
-    }));
+    // D1: quick chats are no longer strip tabs; ⌘K labels them "Sandbox chat" and opening one selects its newest session.
+    const chats = new Map(sidebarChats({ projects, sessions, pendingArchive: st.pendingArchive }).map((r) => [r.project.id, r]));
+    const projectItems = Object.values(projects).filter((p) => !p.archived).map((p): PaletteItem => {
+      const chat = p.kind === 'sandbox' ? chats.get(p.id) : undefined;
+      return {
+        id: `project:${p.id}`, group: 'Projects', label: p.name,
+        hint: p.kind === 'sandbox' ? SANDBOX_CHAT_HINT : p.path, recency: p.lastOpenedAt,
+        running: isProjectBusy(st, p.id) !== null,
+        run: () => {
+          void actions.openProject(p.id);
+          if (chat?.session && !st.activeSessionByProject[p.id]) actions.selectSession(p.id, chat.session.id);
+        },
+      };
+    });
     // Same rule as Home: sessions of archived projects are not offered (opening one would un-archive it).
     const sessionItems = Object.values(sessions).filter((x) => isListedSession(x, projects, st.pendingArchive)).map((x): PaletteItem => ({
       id: `session:${x.id}`, group: 'Sessions', label: x.title, hint: placeOf(projects[x.projectId]), recency: x.lastEventAt,
@@ -43,6 +55,10 @@ export function CommandPalette() {
     const active = st.activeProjectId ? projects[st.activeProjectId] : undefined;
     const activeSession = selectActiveSessionId(st);
     const turnRunning = activeSession ? sessions[activeSession]?.status === 'working' : false;
+    const pinned = st.pinnedChats ?? [];
+    const stripPinnedCmd = (id: string): PaletteItem => (pinned.includes(id)
+      ? cmd('unpin-strip', 'Unpin this chat from the strip', () => actions.pinChat(id, false))
+      : cmd('pin-strip', 'Pin this chat to the strip', () => actions.pinChat(id, true)));
     const commands = [
       sc('chat.new', 'New chat', () => void actions.newChat()),
       sc('home.go', 'Go home', () => actions.goHome()),
@@ -54,6 +70,8 @@ export function CommandPalette() {
       sc('sidebar.toggle', 'Toggle sidebar', () => actions.toggleSidebar()),
       sc('panel.toggle', 'Toggle right panel', () => actions.togglePanel()),
       sc('panel.maximize', 'Maximize or restore the right panel', () => actions.toggleMaximizePanel()),
+      ...(active ? [sc('drawer.toggle', 'Toggle terminal drawer', () => actions.toggleDrawer())] : []),
+      ...(active?.kind === 'sandbox' ? [stripPinnedCmd(active.id)] : []),
       sc('composer.focus', 'Focus the message box', () => actions.focusComposer()),
       sc('composer.pasteScreenshot', 'Attach latest screenshot', () => { runShortcut('composer.pasteScreenshot'); }),
       sc('session.close', 'Close session view', () => actions.closeSession()),

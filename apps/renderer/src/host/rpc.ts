@@ -13,7 +13,7 @@ import type { Attention, ClaudeCheck, FileDiff, HostSettings, McpServer, Message
 export type { ClaudeCheck, McpServer, SecretsStatus, SessionSearchHit };
 
 /** Wire layout (A's loose object) plus the renderer's remembered panel tab. */
-export type PanelLayout = WirePanelLayout & { rightPanelTab?: PanelTab };
+export type PanelLayout = WirePanelLayout & { rightPanelTab?: PanelTab; pinnedChats?: string[]; drawerOpen?: boolean; drawerHeight?: number };
 export type WireWindow = Omit<ProtocolWindow, 'layout'> & { layout: PanelLayout };
 
 // ---------- Renderer-facing shapes ----------
@@ -34,6 +34,10 @@ export interface RendererLayout {
   rightPanel: { open: boolean; tab: PanelTab };
   /** `panel: null` = never dragged (the panel takes its window-scaled default). */
   sizes?: { sidebar: number; panel: number | null; composer: number };
+  /** Decision D1: sandboxes pinned to the strip. Absent = a window saved before D1 (migrated on hydrate). */
+  pinnedChats?: string[];
+  /** Decision D5: the terminal drawer under the chat. Absent = closed at the default height. */
+  drawer?: { open: boolean; height: number };
 }
 /** Window as the renderer sees it (layout translated by client.ts). */
 export type Window = Omit<WireWindow, 'layout'> & { layout: RendererLayout };

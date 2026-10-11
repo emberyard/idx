@@ -16,7 +16,7 @@ export function claudeNotFoundDetail(e: unknown): string | undefined {
   if (typeof data?.error === 'string' && typeof data.path === 'string') parts.push(data.error);
   return parts.length > 0 ? parts.join(' ') : undefined;
 }
-import { sizesFromSaved } from '../shell/layout';
+import { drawerHeightFromSaved, sizesFromSaved } from '../shell/layout';
 
 /**
  * The protocol client as this adapter drives it: method/event names are strings here because the
@@ -43,11 +43,18 @@ export function layoutToWire(l: RendererLayout): PanelLayout {
     sidebarCollapsed: !l.sidebarOpen, rightPanel: l.rightPanel.open ? l.rightPanel.tab : null, rightPanelTab: l.rightPanel.tab,
     ...(l.sizes ? { sidebarWidth: l.sizes.sidebar, composerMaxHeight: l.sizes.composer } : {}),
     ...(l.sizes?.panel != null ? { rightPanelWidth: l.sizes.panel } : {}),
+    ...(l.pinnedChats ? { pinnedChats: [...l.pinnedChats] } : {}),
+    ...(l.drawer ? { drawerOpen: l.drawer.open, drawerHeight: l.drawer.height } : {}),
   };
 }
 export function layoutFromWire(w: PanelLayout | undefined): RendererLayout {
   const tab: PanelTab = w?.rightPanel ?? w?.rightPanelTab ?? 'files';
-  return { sidebarOpen: !(w?.sidebarCollapsed ?? false), rightPanel: { open: w?.rightPanel != null, tab }, sizes: sizesFromSaved(w ?? {}) };
+  const pinned = Array.isArray(w?.pinnedChats) ? w.pinnedChats.filter((x): x is string => typeof x === 'string') : undefined;
+  return {
+    sidebarOpen: !(w?.sidebarCollapsed ?? false), rightPanel: { open: w?.rightPanel != null, tab }, sizes: sizesFromSaved(w ?? {}),
+    ...(pinned ? { pinnedChats: pinned } : {}),
+    drawer: { open: w?.drawerOpen === true, height: drawerHeightFromSaved(w?.drawerHeight) },
+  };
 }
 const windowFromWire = (w: WireWindow): Window => ({ ...w, layout: layoutFromWire(w.layout) });
 

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { mockMatchMedia } from '../test/media';
 import { createFakeHost } from '../test/fakeHost';
@@ -12,7 +12,7 @@ vi.mock('shiki', () => ({ createCssVariablesTheme: () => ({}), codeToHtml: async
 const { App } = await import('./App');
 
 const populated = () => createFakeHost({
-  'project.list': () => [makeProject({ id: 'p1', name: 'idx' }), makeProject({ id: 'p2', name: 'site' })],
+  'project.list': () => [makeProject({ id: 'p1', name: 'idx', kind: 'repo' }), makeProject({ id: 'p2', name: 'site', kind: 'repo' })],
   'window.list': () => [{ id: 'w1', bounds: { x: 0, y: 0, width: 1, height: 1 }, projectIds: ['p1', 'p2'], activeProjectId: 'p1', layout: {} } as never],
   'session.list': ({ projectId }) => (projectId === 'p2' ? [makeSession({ id: 's2', projectId: 'p2', title: 'Deploy' })] : []),
   'attention.list': () => [makeAttention({ sessionId: 's2', projectId: 'p2' })],
@@ -67,7 +67,9 @@ describe('App', () => {
     expect(client.calls.find((c) => c.method === 'session.quickStart')?.params).toMatchObject({ permissionMode: 'ask' });
     expect(store.getState().activeProjectId).toBe('chat1');
     expect(store.getState().activeSessionByProject.chat1).toBe('sq');
-    expect(screen.getByRole('tab', { name: /chat-k3x9q2/ })).toHaveAttribute('aria-selected', 'true');
+    // D1: no strip tab; the chat is the selected row of the sidebar's Chats list.
+    expect(screen.queryByRole('tab', { name: /chat-k3x9q2/ })).toBeNull();
+    expect(within(screen.getByRole('list', { name: 'Chats' })).getByRole('button', { name: /New session/ })).toHaveAttribute('aria-current', 'true');
     const box = screen.getByRole('textbox', { name: 'Message' });
     expect(box).toHaveFocus();
     expect(box).toHaveAttribute('placeholder', 'Start a chat · @ for files · / for commands');

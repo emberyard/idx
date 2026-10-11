@@ -61,6 +61,7 @@ export function SessionHeader() {
   const session = useIdx(useShallow((s: IdxState) => headerFields(sessionId ? s.sessions[sessionId] : undefined)));
   const project = useIdx((s) => (session ? s.projects[session.projectId] : undefined));
   const models = useIdx((s) => s.models);
+  const stripPinned = useIdx((s) => (session ? (s.pinnedChats ?? []).includes(session.projectId) : false));
   const usage = useIdx((s) => latestUsage(sessionId ? s.messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
   const store = useIdxStore();
   const client = useClient();
@@ -87,6 +88,10 @@ export function SessionHeader() {
   const entries: MenuEntry[] = [
     { kind: 'item', id: 'rename', label: 'Rename', icon: Pencil, onSelect: () => setEditing(true) },
     { kind: 'item', id: 'pin', label: session.pinned ? 'Unpin' : 'Pin', icon: session.pinned ? PinOff : Pin, disabled: !PIN_AVAILABLE, ...(PIN_AVAILABLE ? {} : { description: 'Not available yet' }), onSelect: () => void sa.pinSession(sessionId, !session.pinned) },
+    // D1: a quick chat's strip tab is opt-in.
+    ...(project?.kind === 'sandbox' ? [stripPinned
+      ? { kind: 'item', id: 'unpin-strip', label: 'Unpin from strip', icon: PinOff, onSelect: () => actions.pinChat(project.id, false) } satisfies MenuEntry
+      : { kind: 'item', id: 'pin-strip', label: 'Pin to strip', icon: Pin, onSelect: () => actions.pinChat(project.id, true) } satisfies MenuEntry] : []),
     { kind: 'item', id: 'fork', label: 'Fork', icon: GitFork, disabled: !started, description: started ? 'Copy into a new session' : 'Nothing to fork yet', onSelect: () => void sa.forkSession(sessionId) },
     { kind: 'item', id: 'archive', label: 'Archive', icon: Archive, onSelect: () => void sa.archiveSession(sessionId) },
     { kind: 'separator', id: 'sep-1' },

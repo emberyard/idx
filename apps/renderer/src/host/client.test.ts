@@ -55,7 +55,7 @@ describe('createHostClient', () => {
     const { client } = setup();
     expect(await client.call('files.read', { root: '/w/p', path: 'a.png' })).toEqual({ kind: 'binary', mime: 'image/png', size: 1 });
     const [w] = await client.call('window.list', {});
-    expect(w?.layout).toEqual({ sidebarOpen: true, rightPanel: { open: true, tab: 'diff' }, sizes: { ...DEFAULT_SIZES, sidebar: 300 } });
+    expect(w?.layout).toEqual({ sidebarOpen: true, rightPanel: { open: true, tab: 'diff' }, sizes: { ...DEFAULT_SIZES, sidebar: 300 }, drawer: { open: false, height: LAYOUT.drawer.default } });
   });
 
   it('flattens session.event payloads', () => {
@@ -129,9 +129,19 @@ it('speaks the files wire shapes (root/dir/depth, entries, text/too_large)', asy
 });
 
 it('round-trips the layout, sizes included', () => {
-  const l = { sidebarOpen: false, rightPanel: { open: false, tab: 'terminal' as const }, sizes: { sidebar: 300, panel: 700, composer: 200 } };
-  expect(layoutToWire(l)).toEqual({ sidebarCollapsed: true, rightPanel: null, rightPanelTab: 'terminal', sidebarWidth: 300, rightPanelWidth: 700, composerMaxHeight: 200 });
+  const l = { sidebarOpen: false, rightPanel: { open: false, tab: 'terminal' as const }, sizes: { sidebar: 300, panel: 700, composer: 200 }, drawer: { open: false, height: LAYOUT.drawer.default } };
+  expect(layoutToWire(l)).toEqual({ sidebarCollapsed: true, rightPanel: null, rightPanelTab: 'terminal', sidebarWidth: 300, rightPanelWidth: 700, composerMaxHeight: 200, drawerOpen: false, drawerHeight: LAYOUT.drawer.default });
   expect(layoutFromWire(layoutToWire(l))).toEqual(l);
+});
+it('D1 + D5: pinned strip chats and the terminal drawer (open, height) round-trip per window', () => {
+  const l = { sidebarOpen: true, rightPanel: { open: false, tab: 'files' as const }, sizes: DEFAULT_SIZES, pinnedChats: ['c1', 'c2'], drawer: { open: true, height: 300 } };
+  const wire = layoutToWire(l);
+  expect(wire).toMatchObject({ pinnedChats: ['c1', 'c2'], drawerOpen: true, drawerHeight: 300 });
+  expect(layoutFromWire(JSON.parse(JSON.stringify(wire)))).toEqual(l);
+  // A window saved before D1 has no pinnedChats (migrated on hydrate); a bad drawer height falls back to the default.
+  expect(layoutFromWire({ sidebarCollapsed: false }).pinnedChats).toBeUndefined();
+  expect(layoutFromWire({ drawerOpen: true, drawerHeight: -4 }).drawer).toEqual({ open: true, height: LAYOUT.drawer.default });
+  expect(layoutFromWire({ drawerHeight: 10 }).drawer).toEqual({ open: false, height: LAYOUT.drawer.min });
 });
 it('a layout saved before sizes existed restores the defaults; junk sizes are clamped', () => {
   expect(layoutFromWire({ sidebarCollapsed: false }).sizes).toEqual(DEFAULT_SIZES);

@@ -8,6 +8,8 @@ import { ProjectStrip } from './ProjectStrip';
 const state = {
   windowProjectIds: ['p1', 'p2'],
   activeProjectId: 'p1',
+  // D1: sandboxes only get strip tabs when pinned.
+  pinnedChats: ['p1', 'p2'],
   projects: { p1: makeProject({ id: 'p1', name: 'idx' }), p2: makeProject({ id: 'p2', name: 'sandbox-7' }) },
   sessions: { s: makeSession({ id: 's', projectId: 'p2', status: 'working' as const }) },
 };
@@ -45,6 +47,7 @@ it('drop on the strip reports the insertion index to main', () => {
 const mixed = {
   windowProjectIds: ['s1', 'r1', 's2', 'r2', 'gone'],
   activeProjectId: 'r1',
+  pinnedChats: ['s1', 's2', 'gone'],
   projects: {
     s1: makeProject({ id: 's1', name: 'chat-one' }),
     r1: makeProject({ id: 'r1', name: 'idx', kind: 'repo' as const }),

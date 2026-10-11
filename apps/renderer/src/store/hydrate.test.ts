@@ -1,14 +1,15 @@
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { HISTORY, PERF } from '#config';
 import { createFakeHost } from '../test/fakeHost';
 import { makeMessage, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';
-import { fullHistory, hydrate, loadMessages, refresh } from './hydrate';
+import { fullHistory, hydrate, loadMessages, migrateStripChats, refresh } from './hydrate';
+import { sidebarChats, stripOrder } from './selectors';
 import { makePermission } from '../test/fixtures';
 import { createIdxStore } from './store';
 
 it('hydrates window projects, sessions, attention, profiles and applies events', async () => {
-  const p1 = makeProject({ id: 'p1' });
-  const p2 = makeProject({ id: 'p2' });
+  const p1 = makeProject({ id: 'p1', kind: 'repo' });
+  const p2 = makeProject({ id: 'p2', kind: 'repo' });
   const host = createFakeHost({
     'project.list': () => [p1, p2],
     'window.list': () => [{ id: 'w1', bounds: { x: 0, y: 0, width: 1, height: 1 }, projectIds: ['p2', 'p1'], activeProjectId: 'p2', layout: {} } as never],
@@ -65,7 +66,7 @@ it('refresh re-syncs without touching boot', async () => {
 
 it('applies window.changed for this window: a project moved out disappears from the strip', async () => {
   const host = createFakeHost({
-    'project.list': () => [makeProject({ id: 'p1' }), makeProject({ id: 'p2' })],
+    'project.list': () => [makeProject({ id: 'p1', kind: 'repo' }), makeProject({ id: 'p2', kind: 'repo' })],
     'window.list': () => [{ id: 'w1', bounds: { x: 0, y: 0, width: 1, height: 1 }, projectIds: ['p1', 'p2'], activeProjectId: 'p2',
       layout: { sidebarOpen: true, rightPanel: { open: false, tab: 'files' } } }],
   });
@@ -140,4 +141,40 @@ it('fullHistory returns every older page plus what is loaded, without touching t
   host.calls.length = 0;
   expect(await fullHistory(host, done, 's1')).toHaveLength(60);
   expect(host.calls).toHaveLength(0);
+});
+
+describe('D1 migration: open sandbox tabs become Chats-list rows', () => {
+  const f = makeProject({ id: 'f', kind: 'repo', name: 'idx' });
+  const c1 = makeProject({ id: 'c1', kind: 'sandbox', name: 'chat-one' });
+  const c2 = makeProject({ id: 'c2', kind: 'sandbox', name: 'chat-two' });
+  const c3 = makeProject({ id: 'c3', kind: 'sandbox', name: 'chat-three' });
+  const sessions = [
+    makeSession({ id: 's1', projectId: 'c1', pinned: true }), makeSession({ id: 's2', projectId: 'c2' }), makeSession({ id: 's3', projectId: 'c3' }),
+  ];
+  const host = (layout: Record<string, unknown>) => createFakeHost({
+    'project.list': () => [f, c1, c2, c3],
+    'window.list': () => [{ id: 'w1', bounds: { x: 0, y: 0, width: 1, height: 1 }, projectIds: ['f', 'c1', 'c2', 'c3'], activeProjectId: 'c3', layout } as never],
+    'session.list': ({ projectId }) => sessions.filter((x) => !projectId || x.projectId === projectId),
+  });
+
+  it('a window saved before D1: unpinned chat tabs leave the strip (nothing lost), a pinned one stays, the chat in front stays in front', async () => {
+    const store = createIdxStore('w1');
+    await hydrate(host({ sidebarCollapsed: false }), store);
+    const s = store.getState();
+    expect(s.pinnedChats).toEqual(['c1']);
+    expect(s.windowProjectIds).toEqual(['f', 'c1', 'c3']);
+    expect(s.activeProjectId).toBe('c3');
+    expect(stripOrder(s)).toEqual(['f', 'c1']);
+    // Every chat is still there: the sidebar's Chats list shows all three.
+    expect(sidebarChats(s).map((r) => r.project.id).sort()).toEqual(['c1', 'c2', 'c3']);
+    expect(migrateStripChats(s)).toEqual({ pinnedChats: ['c1'], windowProjectIds: ['f', 'c1', 'c3'] });
+  });
+
+  it('runs once: a window that already has pinnedChats keeps exactly those (an unpinned chat is not re-pinned)', async () => {
+    const store = createIdxStore('w1');
+    await hydrate(host({ pinnedChats: ['c2'] }), store);
+    expect(store.getState().pinnedChats).toEqual(['c2']);
+    expect(stripOrder(store.getState())).toEqual(['f', 'c2']);
+    expect(store.getState().windowProjectIds).toEqual(['f', 'c2', 'c3']);
+  });
 });

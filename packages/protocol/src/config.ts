@@ -344,6 +344,11 @@ export const LAYOUT = {
   composer: { min: 72, maxFraction: 0.5, default: 320 },
   /** Arrow-key nudge of a focused resize handle. The hit area is the `resize-handle` size token. */
   handleNudge: 16,
+  /**
+   * Decision D5 (IDX-37): the terminal drawer under the chat (⌃`). Height in px, dragged by its top edge and saved per
+   * window; max is a fraction of the main column's height so the transcript and composer always keep room.
+   */
+  drawer: { min: 120, default: 236, maxFraction: 0.6 },
   /** IDX-15: a Files panel narrower than this shows the preview in place of the tree, with a back control (below the default panel width, so the default splits). */
   filesSplitMinWidth: 520,
 } as const;
@@ -440,6 +445,11 @@ export const RENDERER = {
   toolbarShrinkSteps: [1_000_000, 1_000, 1],
   /** Dev-server autodetect (audit Later): terminal output kept per terminal so a URL split across chunks is still found. */
   devServerTailChars: 512,
+  /**
+   * Decision D1 (IDX-37): quick chats (⌘N sandboxes) live in the sidebar's "Chats" list, newest first; the strip holds
+   * folders plus chats pinned to it. The list shows this many rows before "Show all N chats…".
+   */
+  chatsList: { visible: 8 },
   /** Radix of the renderer's local ids (`<prefix>-<time>-<n>`). */
   localIdRadix: 36,
 } as const;
@@ -703,6 +713,8 @@ export const SHORTCUTS = [
   { id: 'panel.toggle', keys: ['mod+j'], label: 'Toggle right panel', scope: 'app', menu: 'view', menuLabel: 'Toggle Right Panel', command: 'toggle-panel' },
   // Audit Later: the panel takes the chat column's width (the chat stays mounted); again restores. Opens a closed panel.
   { id: 'panel.maximize', keys: ['mod+shift+j'], label: 'Maximize or restore the right panel', scope: 'app', menu: 'view', menuLabel: 'Maximize Right Panel', command: 'maximize-panel' },
+  // Decision D5 (IDX-37): a quick terminal under the chat, in the session's project folder. Esc inside it returns to the composer.
+  { id: 'drawer.toggle', keys: ['ctrl+`'], label: 'Toggle terminal drawer', scope: 'app', menu: 'view', menuLabel: 'Toggle Terminal Drawer', command: 'toggle-terminal-drawer' },
   { id: 'turn.stop', keys: ['mod+.', 'esc'], label: 'Stop the running turn', scope: 'app', menu: 'chat', menuLabel: 'Stop Turn', command: 'stop-turn' },
   { id: 'composer.focus', keys: ['mod+l'], label: 'Focus the message box', scope: 'app', menu: 'chat', menuLabel: 'Focus Message Box', command: 'focus-composer' },
   // Session and transcript actions (IDX-22). Bound where the chat lives; ⌘⇧C is the audit's "copy last answer".
