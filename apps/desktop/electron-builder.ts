@@ -52,6 +52,9 @@ export function builderConfig(flavor: BuildFlavor): Configuration {
       ],
     },
     dmg: {
+      // Sign the DMG container with the Developer ID identity (electron-builder runs `codesign` on it before the
+      // blockmap is written). The workflow then notarizes + staples it (scripts/finalize-dmg.ts), see release.yml.
+      sign: true,
       // IDX-41: the mounted volume reads "IDX", not "IDX 0.1.0-arm64".
       title: '${productName}',
       artifactName: '${productName}-${version}-${arch}.${ext}',
