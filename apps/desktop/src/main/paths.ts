@@ -6,6 +6,8 @@ export interface HostCommand {
   command: string;
   args: string[];
   env: Record<string, string>;
+  /** Written to the child's stdin, then stdin is closed (IDX-34 provider token). Absent = stdin ignored. */
+  stdin?: string | undefined;
 }
 
 /**

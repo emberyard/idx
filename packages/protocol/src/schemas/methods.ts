@@ -77,7 +77,7 @@ export const methods = {
   /** IDX-34: where profile secrets are stored (Settings ▸ Profiles shows it under the key field). */
   'secrets.status': { params: Empty, result: SecretsStatus },
   /**
-   * IDX-34, desktop main only (`providerToken` = the IDX_SECRETS_PROVIDER_TOKEN it spawned the host with): hands the
+   * IDX-34, desktop main only (`providerToken` = the one-time token it gave the host on stdin at spawn): hands the
    * host the data key unwrapped from the OS keychain (base64; `fresh` = just generated), or says why there is none.
    * The host never sends the key back; a key that does not open the stored secrets is refused.
    */

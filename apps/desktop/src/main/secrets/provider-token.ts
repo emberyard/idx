@@ -4,7 +4,7 @@ import { writeFileSync, renameSync } from 'node:fs';
 import { SECRETS } from '@idx/protocol/config';
 
 /**
- * IDX-34: a new random provider token for each host spawn. Main passes it in IDX_SECRETS_PROVIDER_TOKEN and keeps it
+ * IDX-34: a new random provider token for each host spawn. Main writes it to the host's stdin (never its env) and keeps it
  * in an owner-only file (`SECRETS.providerTokenFile`) so a desktop that adopts this host after a crash can still
  * provide. Windows never get it: they only receive host.json's token. Never logged.
  */

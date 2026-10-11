@@ -129,8 +129,9 @@ Profile env values (e.g. `GEMINI_API_KEY` from Settings ▸ Profiles) are never 
   (a session starts), a key is being saved, or pre-IDX-34 plaintext waits to be migrated. A data folder with no saved
   keys never touches the Keychain (an ad-hoc or unsigned build may prompt on each access after an update). Every access
   is logged in `logs/main.log` as `keychain access: safeStorage.<method>`. A restarted host gets the cached key.
-- **Only main may provide or reset:** main spawns the host with a random one-time `IDX_SECRETS_PROVIDER_TOKEN` (new
-  per spawn; the host removes it from its env so no CLI inherits it; never in `host.json` or a log). `secrets.provide`
+- **Only main may provide or reset:** main writes a random one-time provider token (new per spawn) as the first line
+  of the host's stdin (`IDX_SECRETS_PROVIDER_STDIN=1` says it is coming). It is never in any process env (`ps eww`
+  shows launch environments), `host.json` or a log. `secrets.provide`
   and `secrets.reset` must carry it, so a window, which holds the host token, cannot install or wipe the key. Main
   also keeps it in `<data>/secrets.provider` (`0600`) so it can provide to a host it adopts after a crash.
 - **Locked host:** until the key arrives the host is `locked`. A session start waits up to 15 s, a save up to 2 min (a

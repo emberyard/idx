@@ -14,7 +14,7 @@ export type SecretsProvision =
   | { unavailable: string };
 
 export interface SecretStoreOptions {
-  /** The IDX_SECRETS_PROVIDER_TOKEN this host was spawned with. Without one, nobody can provide or reset over the wire. */
+  /** The provider token this host got on stdin at spawn. Without one, nobody can provide or reset over the wire. */
   providerToken?: string | undefined;
   /** IDX_INSECURE_SECRETS=1: the store unlocks itself with this key (again after a reset). */
   insecureKey?: Buffer | undefined;
@@ -110,11 +110,12 @@ export class SecretStore {
     }
     const check = this.#checkRow();
     if (check) {
-      // Sealed keys exist: a just-generated key cannot be theirs (the key file was lost or replaced). Never adopt it.
-      if (p.fresh === true) { this.#fail(SECRETS.copy.reasonKeyFileMissing); throw conflict(SECRETS.copy.reasonKeyFileMissing); }
+      // A rejected key changes nothing (state, waiters): only the provider decides the store is unavailable, by saying
+      // so (`{ unavailable }`). A just-generated key cannot open sealed keys (the key file was lost); never adopt it.
+      if (p.fresh === true) { this.deps.log('secrets.provide rejected: a new key was offered for existing sealed keys'); throw conflict(SECRETS.copy.reasonKeyFileMissing); }
       let ok = false;
       try { ok = open(p.key, unpackCheck(check.value), SECRETS.checkKey) === SECRETS.checkPlaintext; } catch { ok = false; }
-      if (!ok) { this.#fail(SECRETS.copy.mismatch); throw conflict(SECRETS.copy.mismatch); }
+      if (!ok) { this.deps.log('secrets.provide rejected: the key does not open the sealed keys'); throw conflict(SECRETS.copy.mismatch); }
     } else {
       this.deps.db.prepare('INSERT INTO secret_meta (key, value) VALUES (?, ?)')
         .run(SECRETS.checkKey, packCheck(seal(p.key, SECRETS.checkPlaintext, SECRETS.checkKey)));

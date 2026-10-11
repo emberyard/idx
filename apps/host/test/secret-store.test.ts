@@ -41,9 +41,37 @@ describe('SecretStore (IDX-34)', () => {
 
     const wrong = new SecretStore(env.deps);
     expect(() => wrong.provide({ key: OTHER, state: 'keychain' })).toThrow(expect.objectContaining({ message: SECRETS.copy.mismatch }));
-    expect(wrong.status()).toMatchObject({ state: 'unavailable', message: SECRETS.copy.mismatch });
+    // A rejected key changes nothing: still locked, and the right key still works afterwards.
+    expect(wrong.status()).toMatchObject({ state: 'locked', sealed: true });
     expect(SECRETS.copy.mismatch).toContain(SECRETS.copy.resetLabel); // points at the button, not at deleting a file
     expect(() => wrong.read(ref)).toThrow(expect.objectContaining({ code: RpcErrorCode.Conflict }));
+    wrong.provide({ key: KEY, state: 'keychain' });
+    expect(wrong.read(ref)).toBe('survives-restart');
+  });
+
+  it('a rogue key (right provider token, random key) leaves every state and waiter untouched, and is logged', async () => {
+    env = makeTestEnv();
+    const logs: string[] = [];
+    const deps = { ...env.deps, log: (m: string) => { logs.push(m); } };
+    const first = new SecretStore(deps);
+    first.provide({ key: KEY, state: 'keychain', fresh: true });
+    const ref = first.put('legit', 'h');
+    // Unlocked store: a rogue key is refused, the store stays unlocked and readable.
+    expect(() => first.provide({ key: OTHER, state: 'keychain' })).toThrow();
+    expect(first.status().state).toBe('keychain');
+    expect(first.read(ref)).toBe('legit');
+    // Locked store with a session waiting: the rogue key does not fail the waiter or flip the state.
+    const locked = new SecretStore(deps);
+    const waiting = locked.whenUnlocked(5_000);
+    const before = locked.status();
+    expect(() => locked.provide({ key: OTHER, state: 'keychain' })).toThrow(expect.objectContaining({ message: SECRETS.copy.mismatch }));
+    expect(() => locked.provide({ key: OTHER, state: 'keychain', fresh: true })).toThrow(expect.objectContaining({ message: SECRETS.copy.reasonKeyFileMissing }));
+    expect(locked.status()).toEqual(before);
+    expect(logs.filter((l) => l.startsWith('secrets.provide rejected'))).toHaveLength(2);
+    expect(logs.join(' ')).not.toContain(OTHER.toString('base64'));
+    locked.provide({ key: KEY, state: 'keychain' });
+    await expect(waiting).resolves.toBeUndefined();
+    expect(locked.read(ref)).toBe('legit');
   });
 
   it('never adopts a freshly generated key when sealed keys exist (secrets.key was lost)', () => {
@@ -53,6 +81,8 @@ describe('SecretStore (IDX-34)', () => {
     first.put('old', 'h');
     const next = new SecretStore(env.deps);
     expect(() => next.provide({ key: OTHER, state: 'keychain', fresh: true })).toThrow(expect.objectContaining({ message: SECRETS.copy.reasonKeyFileMissing }));
+    expect(next.status()).toMatchObject({ state: 'locked', sealed: true }); // unchanged; the desktop reports the reason itself
+    next.provide({ unavailable: SECRETS.copy.reasonKeyFileMissing });
     expect(next.status()).toMatchObject({ state: 'unavailable', message: SECRETS.copy.reasonKeyFileMissing });
     expect(SECRETS.copy.reasonKeyFileMissing).toContain(SECRETS.copy.resetLabel);
     // Even the right key, if marked fresh, is not taken: fresh means "made up just now".

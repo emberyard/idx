@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SECRETS } from '@idx/protocol/config';
+import { RpcErrorCode } from '@idx/protocol/rpc';
 import type { SecretsStatus } from '@idx/protocol/schemas';
 import { HostConnection, type RpcLike } from '../host/host-api';
 import { keyFileIo } from './key-file';
@@ -206,6 +207,24 @@ describe('SecretsProvider (lazy Keychain)', () => {
     expect(last).toMatchObject({ providerToken: TOKEN, fresh: true });
     expect(last.key).not.toBe(firstKey);
     expect(io.data).not.toBeNull();
+  });
+
+  it('when the host refuses our Keychain key (mismatch), main reports it as unavailable so Settings can say why', async () => {
+    const ss = fakeSafeStorage();
+    const host = fakeHost();
+    const sent: unknown[] = [];
+    host.provide = async (x: unknown) => {
+      sent.push(x);
+      if ((x as { key?: string }).key) throw Object.assign(new Error(SECRETS.copy.mismatch), { code: RpcErrorCode.Conflict });
+      return status({ state: 'unavailable' });
+    };
+    const io = memIo();
+    await provisionDataKey(deps(ss, io), { sealed: false }); // an existing wrapped key the host's sealed data won't accept
+    await make(ss, io, host).onStatus(status({ keyRequested: true, sealed: true }));
+    expect(sent).toEqual([
+      { providerToken: TOKEN, key: expect.any(String) },
+      { providerToken: TOKEN, unavailable: SECRETS.copy.mismatch },
+    ]);
   });
 
   it('reset removes the wrapped key and forgets the cached one; a host refusal is reported', async () => {

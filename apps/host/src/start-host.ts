@@ -38,7 +38,7 @@ export interface StartHostOptions {
    * desktop's keychain key (IDX-34). Defaults to `IDX_INSECURE_SECRETS=1`; the app never sets it.
    */
   insecureSecrets?: boolean | undefined;
-  /** IDX_SECRETS_PROVIDER_TOKEN from the spawning desktop (main.ts reads it and removes it from the env). */
+  /** The provider token the spawning desktop wrote to stdin (main.ts reads it; it is never in the env). */
   secretsProviderToken?: string | undefined;
 }
 

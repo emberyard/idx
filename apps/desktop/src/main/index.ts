@@ -2,7 +2,7 @@ import { BrowserWindow, Menu, app, dialog, ipcMain, nativeTheme, safeStorage, sc
 import { createWriteStream, mkdirSync } from 'node:fs';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { join } from 'node:path';
-import { ENV_SECRETS_PROVIDER_TOKEN, PRODUCT_NAME, SECRETS, idxPathsFromRoot } from '@idx/protocol/config';
+import { ENV_SECRETS_PROVIDER_STDIN, PRODUCT_NAME, SECRETS, idxPathsFromRoot } from '@idx/protocol/config';
 import * as C from '@idx/protocol/config-desktop';
 import { windowBackground } from '@idx/tokens';
 import { IPC } from '../shared/ipc';
@@ -70,8 +70,8 @@ async function main(): Promise<void> {
     {
       command: () => {
         const cmd = resolveHostCommand({ execPath: process.execPath, appPath: app.getAppPath(), dataDir: userData, env: process.env });
-        // IDX-34: a fresh one-time provider token per spawned host (env only; windows never see it).
-        return { ...cmd, env: { ...cmd.env, [ENV_SECRETS_PROVIDER_TOKEN]: issueProviderToken(providerTokenFile) } };
+        // IDX-34: a fresh one-time provider token per spawned host, on its stdin (never env: `ps eww` shows env).
+        return { ...cmd, env: { ...cmd.env, [ENV_SECRETS_PROVIDER_STDIN]: '1' }, stdin: `${issueProviderToken(providerTokenFile)}\n` };
       },
       spawn: (cmd) => hostSpawner.spawn(cmd),
       readLock: () => readHostLock(lockPath),

@@ -1,4 +1,5 @@
 import { SECRETS } from '@idx/protocol/config';
+import { RpcErrorCode } from '@idx/protocol/rpc';
 import type { SecretsStatus } from '@idx/protocol/schemas';
 
 /** The slice of Electron's `safeStorage` this module uses (the async API, as Electron's docs recommend). */
@@ -80,6 +81,9 @@ export async function provisionDataKey(d: DataKeyDeps, o: { sealed: boolean }): 
   return { key: unwrapped.result, fresh: false };
 }
 
+/** The host's "that key does not open the sealed keys". */
+const isConflict = (err: unknown): err is Error => err instanceof Error && (err as { code?: unknown }).code === RpcErrorCode.Conflict;
+
 /** The host calls desktop main makes for secrets (all but `status` carry the provider token). */
 export interface SecretsHost {
   status(): Promise<SecretsStatus>;
@@ -157,6 +161,11 @@ export class SecretsProvider {
       if ('key' in p) this.#key = p.key;
     } catch (err) {
       this.deps.log('warn', `secrets.provide failed: ${String(err)}`); // never the key
+      // The host refused our Keychain key (it does not open the sealed keys): a rejected key changes nothing on the
+      // host, so say why, which shows the user the reason and Reset saved keys… instead of a silent timeout.
+      if ('key' in p && isConflict(err)) {
+        await this.deps.host.provide({ providerToken: token, unavailable: err.message }).catch(() => undefined);
+      }
     }
   }
 }

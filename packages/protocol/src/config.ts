@@ -62,11 +62,12 @@ export const ENV_FAKE_DRIVER = 'IDX_FAKE_DRIVER';
  */
 export const ENV_INSECURE_SECRETS = 'IDX_INSECURE_SECRETS';
 /**
- * IDX-34: a random one-time secret desktop main passes to the host it spawns. `secrets.provide` / `secrets.reset` must
- * carry it, so a window (which also holds the host token) can never install or wipe the secrets key. The host removes
- * it from its own env at startup so no spawned CLI inherits it; it is never written to host.json or a log.
+ * IDX-34: `1` tells the host that desktop main writes the provider token (a random one-time secret per spawn) as the
+ * first line of its stdin. `secrets.provide` / `secrets.reset` must carry that token, so a window (which also holds the
+ * host token) can never install or wipe the secrets key. The token itself is never in any env (`ps eww` shows a
+ * process's launch environment), host.json or a log; only this flag is.
  */
-export const ENV_SECRETS_PROVIDER_TOKEN = 'IDX_SECRETS_PROVIDER_TOKEN';
+export const ENV_SECRETS_PROVIDER_STDIN = 'IDX_SECRETS_PROVIDER_STDIN';
 
 /**
  * Profile secrets (IDX-34). Env values are AES-256-GCM ciphertext in idx.db's `secrets` table; the 32-byte data key
@@ -91,6 +92,8 @@ export const SECRETS = {
    */
   providerTokenFile: 'secrets.provider',
   providerTokenBytes: 32,
+  /** The host gives up reading the token from stdin after this long (it then runs with no provider). */
+  providerStdinTimeoutMs: 5_000,
   /** IDX_INSECURE_SECRETS=1 only: the raw data key, in the data root. */
   insecureKeyFile: 'secrets.insecure.key',
   fileMode: 0o600,
