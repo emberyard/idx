@@ -68,3 +68,42 @@ describe('IDX-9 routes', () => {
     expect(await call('settings.get', {})).toEqual({ sandboxCleanupDays: 3 });
   });
 });
+
+describe('IDX-30 archive routes', () => {
+  it('session.unarchive restores an archived session (not live) and un-archives its project; project.unarchive restores a project', async () => {
+    const { call } = wire();
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    await call('session.archive', { id: s.id });
+    env.projects.archive(env.projectId);
+    expect(env.sessions.list({ projectId: env.projectId }).map((x) => x.id)).toEqual([]);
+    const restored = methods['session.unarchive'].result.parse(await call('session.unarchive', { id: s.id }));
+    expect(restored).toMatchObject({ id: s.id, archived: false, status: 'idle' });
+    expect(env.sessions.isLive(s.id)).toBe(false);
+    expect(env.projects.get(env.projectId).archived).toBe(false);
+    expect(env.sessions.list({ projectId: env.projectId }).map((x) => x.id)).toEqual([s.id]);
+
+    env.projects.archive(env.projectId);
+    const before = env.projects.get(env.projectId).lastOpenedAt;
+    const p = methods['project.unarchive'].result.parse(await call('project.unarchive', { id: env.projectId }));
+    expect(p).toMatchObject({ archived: false, lastOpenedAt: before });
+  });
+
+  it('unarchive of an unknown id is NotFound; of a live session is a no-op', async () => {
+    const { call } = wire();
+    await expect(call('session.unarchive', { id: 'nope' })).rejects.toMatchObject({ code: RpcErrorCode.NotFound });
+    await expect(call('project.unarchive', { id: 'nope' })).rejects.toMatchObject({ code: RpcErrorCode.NotFound });
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    expect(await call('session.unarchive', { id: s.id })).toMatchObject({ archived: false });
+    expect(env.sessions.isLive(s.id)).toBe(true);
+  });
+
+  it('emits a session event so other windows see the restore', async () => {
+    const { call } = wire();
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    await call('session.archive', { id: s.id });
+    env.events.length = 0;
+    await call('session.unarchive', { id: s.id });
+    const seen = env.eventsOf('session.event').filter((e) => e.event.type === 'session');
+    expect(seen.at(-1)).toMatchObject({ sessionId: s.id, event: { type: 'session', session: { archived: false } } });
+  });
+});

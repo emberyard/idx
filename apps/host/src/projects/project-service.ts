@@ -70,6 +70,13 @@ export class ProjectService {
     return this.changed(id);
   }
 
+  /** Settings ▸ Archive ▸ Restore: un-archive without touching lastOpenedAt (that is project.open). */
+  unarchive(id: string): Project {
+    this.get(id);
+    this.deps.db.prepare('UPDATE projects SET archived = 0 WHERE id = ?').run(id);
+    return this.changed(id);
+  }
+
   /** Display name only; the folder is not moved. A renamed sandbox is never auto-titled again. */
   rename(id: string, name: string): Project {
     this.get(id);

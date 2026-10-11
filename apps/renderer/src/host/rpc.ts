@@ -48,7 +48,10 @@ export type TerminalLaunch = { type: 'claude-handoff'; sessionId: string; remote
 type Empty = Record<string, never>;
 
 export interface RpcMap {
-  'project.list': { params: Empty; result: Project[] };
+  /** `includeArchived`: Settings ▸ Archive; every other caller lists live projects only. */
+  'project.list': { params: { includeArchived?: boolean }; result: Project[] };
+  /** Settings ▸ Archive ▸ Restore: un-archive without opening (no tab, no lastOpenedAt bump). */
+  'project.unarchive': { params: { projectId: string }; result: Project };
   'project.create': { params: { path: string }; result: Project };
   'project.createSandbox': { params: Empty; result: Project };
   'project.open': { params: { projectId: string }; result: Project };
@@ -65,7 +68,7 @@ export interface RpcMap {
   'settings.get': { params: Empty; result: HostSettings };
   'settings.set': { params: Partial<HostSettings>; result: HostSettings };
   /** Without `projectId`: every project's sessions (Home's recents). Archived ones are left out either way. */
-  'session.list': { params: { projectId?: string }; result: Session[] };
+  'session.list': { params: { projectId?: string; includeArchived?: boolean }; result: Session[] };
   /** One history page, oldest first; the cursor is the oldest loaded message (`beforeTs` + `beforeId`). */
   'session.messages': { params: { sessionId: string; beforeTs?: number; beforeId?: string; limit?: number }; result: { messages: Message[]; pendingPermissions: Permission[] } };
   'session.create': {
@@ -86,6 +89,8 @@ export interface RpcMap {
   'session.rename': { params: { sessionId: string; title: string }; result: Session };
   /** Stops the driver and hides the session (history is kept). */
   'session.archive': { params: { sessionId: string }; result: Session };
+  /** Settings ▸ Archive ▸ Restore: back in the sidebar (not live); its archived project comes back too. */
+  'session.unarchive': { params: { sessionId: string }; result: Session };
   /** A new session that continues from this one's provider history. */
   'session.fork': { params: { sessionId: string }; result: Session };
   'session.setPinned': { params: { sessionId: string; pinned: boolean }; result: Session };

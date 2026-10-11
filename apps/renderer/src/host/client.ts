@@ -59,6 +59,7 @@ const ok = () => undefined;
 const T: Partial<Record<keyof RpcMap, Translator>> = {
   'project.open': { params: (p: { projectId: string }) => ({ id: p.projectId }) },
   'project.archive': { params: (p: { projectId: string }) => ({ id: p.projectId }) },
+  'project.unarchive': { params: (p: { projectId: string }) => ({ id: p.projectId }) },
   'project.rename': { params: (p: { projectId: string; name: string }) => ({ id: p.projectId, name: p.name }) },
   'project.promote': { params: (p: { projectId: string; destDir: string }) => ({ id: p.projectId, destDir: p.destDir }) },
   'session.messages': {
@@ -88,6 +89,7 @@ const T: Partial<Record<keyof RpcMap, Translator>> = {
   'session.setMode': { params: (p: { sessionId: string; mode: string }) => ({ id: p.sessionId, mode: p.mode }), result: ok },
   'session.rename': { params: (p: { sessionId: string; title: string }) => ({ id: p.sessionId, title: p.title }) },
   'session.archive': { params: (p: { sessionId: string }) => ({ id: p.sessionId }) },
+  'session.unarchive': { params: (p: { sessionId: string }) => ({ id: p.sessionId }) },
   'session.fork': { params: (p: { sessionId: string }) => ({ id: p.sessionId }) },
   'session.setPinned': { params: (p: { sessionId: string; pinned: boolean }) => ({ id: p.sessionId, pinned: p.pinned }) },
   'files.tree': {

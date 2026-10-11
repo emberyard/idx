@@ -13,7 +13,8 @@ const SPEC_METHODS = [
   'window.register', 'window.saveLayout', 'window.list', 'profile.list', 'host.ping', 'host.version',
 ];
 const ADDED_METHODS = ['session.messages', 'window.unregister', 'files.reveal', 'session.commands', 'session.models', 'session.diff',
-  'session.quickStart', 'project.rename', 'settings.get', 'settings.set', 'session.setPinned'];
+  'session.quickStart', 'project.rename', 'settings.get', 'settings.set', 'session.setPinned',
+  'session.unarchive', 'project.unarchive'];
 const SPEC_EVENTS = ['session.event', 'terminal.data', 'attention.changed', 'project.changed', 'files.changed'];
 
 describe('rpc contract', () => {
@@ -45,6 +46,13 @@ describe('rpc contract', () => {
     expect(methods['settings.set'].params.parse({})).toEqual({});
     expect(methods['settings.set'].params.safeParse({ sandboxCleanupDays: -1 }).success).toBe(false);
     expect(methods['settings.get'].result.parse({ sandboxCleanupDays: 14 })).toEqual({ sandboxCleanupDays: 14 });
+  });
+
+  it('validates the IDX-30 restore methods (Settings ▸ Archive)', () => {
+    expect(methods['session.unarchive'].params.parse({ id: 's1' })).toEqual({ id: 's1' });
+    expect(methods['session.unarchive'].params.safeParse({}).success).toBe(false);
+    expect(methods['project.unarchive'].params.safeParse({ id: '' }).success).toBe(false);
+    expect(methods['session.list'].params.parse({ includeArchived: true })).toEqual({ includeArchived: true });
   });
 
   it('accepts every IDX-12 permission mode on create, quickStart and setMode; rejects unknown ones', () => {

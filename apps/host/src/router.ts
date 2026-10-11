@@ -36,6 +36,7 @@ export function registerCoreHandlers(
   });
   server.handle('project.archive', (p) => s.projects.archive(p.id));
   server.handle('project.open', (p) => s.projects.open(p.id));
+  server.handle('project.unarchive', (p) => s.projects.unarchive(p.id));
   server.handle('project.rename', (p) => s.projects.rename(p.id, p.name));
 
   server.handle('session.list', (p) => s.sessions.list(p));
@@ -53,6 +54,7 @@ export function registerCoreHandlers(
   server.handle('session.setMode', (p) => s.sessions.setMode(p.id, p.mode));
   server.handle('session.rename', (p) => s.sessions.rename(p.id, p.title));
   server.handle('session.archive', (p) => s.sessions.archive(p.id));
+  server.handle('session.unarchive', (p) => s.sessions.unarchive(p.id));
   server.handle('session.setPinned', (p) => s.sessions.setPinned(p.id, p.pinned));
   server.handle('session.commands', (p) => s.sessions.commands(p.sessionId));
   server.handle('session.models', (p) => s.sessions.models(p.sessionId));
