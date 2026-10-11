@@ -4,7 +4,7 @@ import type { AttachmentRef, HostClient, PanelTab, PermissionDecision, Permissio
 import { preload } from '../host/preload';
 import { uid } from '../lib/uid';
 import { toast } from '../ui/Toast';
-import { loadMessages, loadSessions } from './hydrate';
+import { loadMessages, loadSessions, loadUntilMessage } from './hydrate';
 import { modeForProject, rememberMode } from './modes';
 import { usePrefs } from '../theme/prefs';
 import { profileForProject, rememberProfile } from './profiles';
@@ -17,6 +17,8 @@ export type SendMode = 'send' | 'queue' | 'redirect';
 export interface Actions {
   openProject(projectId: string): Promise<void>;
   selectSession(projectId: string, sessionId: string | null): void;
+  /** Opens the session, loads history back to `messageId` and asks the transcript to scroll to and highlight it. */
+  revealMessage(hit: { projectId: string; sessionId: string; messageId: string; ts: number }): Promise<void>;
   newSession(): Promise<Session | null>;
   /** A project-less chat: new sandbox + session (one host call), opened here with the composer focused. */
   newChat(): Promise<Session | null>;
@@ -409,6 +411,13 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       set((s) => (s.rightPanel.open ? { rightPanel: { ...s.rightPanel, open: false } } : {}));
     },
     focusComposer: () => set((s) => ({ view: 'chat', composerFocus: s.composerFocus + 1 })),
+    async revealMessage({ projectId, sessionId, messageId, ts }) {
+      void openProject(projectId);
+      selectSession(projectId, sessionId);
+      if (await loadUntilMessage(client, store, sessionId, messageId, ts)) {
+        set((s) => ({ transcriptTarget: { sessionId, messageId, nonce: (s.transcriptTarget?.nonce ?? 0) + 1 } }));
+      }
+    },
     attachToComposer: (paths) => set((s) => ({
       view: 'chat', composerFocus: s.composerFocus + 1, composerAttach: { paths, nonce: (s.composerAttach?.nonce ?? 0) + 1 },
     })),

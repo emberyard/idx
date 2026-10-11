@@ -67,6 +67,8 @@ export interface IdxState {
   composerInsert: { text: string; nonce: number } | null;
   /** Files to attach in the composer (e.g. Browser ▸ Attach page screenshot); consumed once. */
   composerAttach: { paths: string[]; nonce: number } | null;
+  /** A message to bring into view and highlight (⌘K message hit); `nonce` makes a repeat count. */
+  transcriptTarget: { sessionId: string; messageId: string; nonce: number } | null;
   /** Dev-server URL last printed in each project's terminals (audit Later); `dismissed` until a different URL shows up. */
   devServers: Record<string, { url: string; dismissed: boolean }>;
   /** Sessions archived in the UI whose host call waits out the Undo window; hidden from the sidebar. */
@@ -116,6 +118,7 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     composerFocus: 0,
     composerInsert: null,
     composerAttach: null,
+    transcriptTarget: null,
     devServers: {},
     pendingArchive: {},
     sending: {},

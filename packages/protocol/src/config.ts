@@ -345,6 +345,8 @@ export const ABOUT = {
   /** Native app menu ▸ About sends this renderer command: it opens Settings ▸ About (not the bare native panel). */
   menuCommand: 'show-about',
   siteUrl: 'https://emberyard.github.io/idx-site/',
+  termsUrl: 'https://emberyard.github.io/idx-site/legal/terms/',
+  privacyUrl: 'https://emberyard.github.io/idx-site/legal/privacy/',
   /** The source repo is private; the public release feed takes issues. */
   issuesUrl: 'https://github.com/emberyard/idx-releases/issues',
   bringYourOwn: `Bring your own Claude Code. ${PRODUCT_NAME} runs the Claude Code you already installed and signed in to. Your usage is billed by Anthropic to your own account.`,
@@ -564,6 +566,10 @@ export const SEARCH = {
   snippetRadiusChars: 48,
   /** ⌘K waits this long after the last keystroke before asking the host. */
   debounceMs: 150,
+  /** Opening a message hit highlights its row this long. */
+  revealHighlightMs: 2000,
+  /** Opening a hit loads at most this many older history pages to reach it. */
+  revealMaxPages: 50,
 } as const;
 
 /** Transcript history (IDX-19): loaded bottom-first, one page at a time, older pages as the reader scrolls up. */

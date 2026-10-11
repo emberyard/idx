@@ -91,7 +91,8 @@ export function CommandPalette() {
     if (!session) return [];
     return [{
       id: `message:${h.messageId}`, group: 'Messages', label: h.snippet, hint: `${session.title} · ${placeOf(projects[h.projectId])}`,
-      recency: h.ts, running: false, run: () => { void actions.openProject(h.projectId); actions.selectSession(h.projectId, h.sessionId); },
+      recency: h.ts, running: false,
+      run: () => void actions.revealMessage({ projectId: h.projectId, sessionId: h.sessionId, messageId: h.messageId, ts: h.ts }),
     }];
   }), [hits, sessions, projects, actions]);
   const results = useMemo(() => [...rankPalette(items, query, Date.now(), RENDERER.paletteLimit), ...messageItems], [items, query, messageItems]);
