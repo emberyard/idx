@@ -2,7 +2,7 @@ import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'ele
 import { parseBridgeArgs } from '../shared/bridge-args';
 import type {
   PreparedAttachment,
-  BridgeBootstrap, BrowserTab, EditorId, HostInfo, IdxBridge, MenuCommand, MoveOutcome, PanelRect, Unsubscribe, UpdateStatus, WindowPatch, WindowState,
+  BridgeBootstrap, BrowserTab, DataPlan, EditorId, HostInfo, IdxBridge, MenuCommand, MoveOutcome, PanelRect, Unsubscribe, UpdateStatus, WindowPatch, WindowState,
 } from '../shared/bridge';
 import { toIdxFileUrl } from '../shared/file-url';
 import { heldChannel } from '../shared/held-channel';
@@ -84,6 +84,10 @@ const bridge: IdxBridge = {
   },
   secrets: {
     reset: () => invoke<{ ok: true } | { ok: false; message: string }>(IPC.secretsReset),
+  },
+  data: {
+    plan: () => invoke<DataPlan>(IPC.dataPlan),
+    removeAllAndQuit: () => invoke<{ ok: true } | { ok: false; message: string }>(IPC.dataRemoveAll),
   },
   update: {
     check: () => invoke<void>(IPC.updateCheck),

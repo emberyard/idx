@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { MenuItemConstructorOptions } from 'electron';
 import type { MenuCommand } from '../../shared/bridge';
 import { ABOUT, SHORTCUTS, shortcutAccelerator } from '@idx/protocol/config';
-import { HELP_MENU } from '@idx/protocol/config-desktop';
+import { DATA_REMOVAL, HELP_MENU } from '@idx/protocol/config-desktop';
 import { buildAppMenuTemplate } from './app-menu';
 
 const flat = (items: MenuItemConstructorOptions[]): MenuItemConstructorOptions[] =>
@@ -104,8 +104,16 @@ describe('Help menu (IDX-41)', () => {
     const help = top.at(-1);
     expect(help?.role).toBe('help');
     const items = (help?.submenu as MenuItemConstructorOptions[]).filter((i) => i.type !== 'separator');
-    expect(items.map((i) => i.label)).toEqual(['IDX Website', 'Release Notes', 'Report an Issue…']);
-    for (const i of items) (i.click as () => void)();
+    expect(items.map((i) => i.label)).toEqual(['IDX Website', 'Release Notes', 'Report an Issue…', 'Uninstall IDX…']);
+    for (const i of items.slice(0, 3)) (i.click as () => void)();
     expect(deps.openExternal.mock.calls.map(([u]) => u)).toEqual([ABOUT.siteUrl, HELP_MENU.releaseNotesUrl, ABOUT.issuesUrl]);
+  });
+
+  it('Uninstall IDX… opens Settings ▸ Data & privacy (IDX-51)', () => {
+    const { deps, sent } = setup();
+    const help = buildAppMenuTemplate(deps).at(-1);
+    const item = (help?.submenu as MenuItemConstructorOptions[]).find((i) => i.label === 'Uninstall IDX…');
+    (item?.click as () => void)();
+    expect(sent).toEqual([DATA_REMOVAL.menuCommand]);
   });
 });

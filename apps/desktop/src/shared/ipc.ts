@@ -27,6 +27,8 @@ export const IPC = {
   listEditors: 'idx:shell:list-editors',
   openRuntimeLicences: 'idx:shell:open-runtime-licences',
   secretsReset: 'idx:secrets:reset',
+  dataPlan: 'idx:data:plan',
+  dataRemoveAll: 'idx:data:remove-all',
   updateCheck: 'idx:update:check',
   updateInstall: 'idx:update:install',
   updateGetStatus: 'idx:update:get-status',

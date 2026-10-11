@@ -4,4 +4,5 @@ export {
   PERMISSION_MODES, PERMISSION_MODE_IDS, DEFAULT_PERMISSION_MODE, permissionModeInfo, LAYOUT, PERF, HISTORY,
   CLAUDE_CLI, SHORTCUTS, SHORTCUT_SCOPE_LABELS, shortcutInfo, keysFor, EDITORS, EDITOR_IDS, SYSTEM_EDITOR_LABEL, editorLabel, GEMINI_SIGN_IN, FILES_PANEL, COMPOSER, ABOUT, UPDATE_PILL, UNITS, DAY_MS, SEARCH, MCP, SECRETS,
 } from '@idx/protocol/config';
+export { DATA_REMOVAL } from '@idx/protocol/config-desktop';
 export type { ShortcutId, ShortcutInfo, ShortcutScope, EditorChoice, EditorId, GeminiSignIn } from '@idx/protocol/config';

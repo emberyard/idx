@@ -5,7 +5,7 @@
 
 // ---------- Bridge (subsystem C) ----------
 import type {
-  BrowserTab as BridgeTab, IdxBridge, MenuCommand, PreparedAttachment, UpdateStatus as BridgeUpdate, WindowState,
+  BrowserTab as BridgeTab, DataPlan, IdxBridge, MenuCommand, PreparedAttachment, UpdateStatus as BridgeUpdate, WindowState,
 } from '@idx/desktop/bridge';
 import { PRODUCT_NAME, type EditorChoice, type EditorId } from '#config';
 import { layoutFromWire, layoutToWire } from './client';
@@ -55,6 +55,10 @@ export interface IdxPreload {
   openRuntimeLicences(): Promise<boolean>;
   /** Settings ▸ Reset saved keys… (through main, which alone may reset the host's secret store). */
   resetSavedKeys(): Promise<{ ok: true } | { ok: false; message: string }>;
+  /** Settings ▸ Data & privacy: exactly what "Remove all data" deletes (main decides; no paths go back). */
+  dataPlan(): Promise<DataPlan>;
+  /** Quits the app, then main's detached cleanup removes `dataPlan()` and the Keychain item. */
+  removeAllData(): Promise<{ ok: true } | { ok: false; message: string }>;
   pickFolder(): Promise<string | null>;
   pasteLastScreenshot(): Promise<string | null>;
   /** Main writes the system clipboard image to `<data>/screenshots/<uuid>.png`; null when there is none. */
@@ -152,6 +156,8 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
     listEditors: () => b.shell.listEditors(),
     openRuntimeLicences: () => b.shell.openRuntimeLicences(),
     resetSavedKeys: () => b.secrets.reset(),
+    dataPlan: () => b.data.plan(),
+    removeAllData: () => b.data.removeAllAndQuit(),
     pickFolder: () => b.shell.pickFolder(),
     pasteLastScreenshot: () => b.shell.pasteLastScreenshot(),
     saveClipboardImage: () => b.shell.saveClipboardImage(),

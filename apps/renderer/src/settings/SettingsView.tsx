@@ -1,9 +1,10 @@
-import { type EditorChoice, LAYOUT, PERMISSION_MODES, editorLabel, PRODUCT_NAME, SANDBOX_CLEANUP_MAX_DAYS, SHORTCUTS, SHORTCUT_SCOPE_LABELS, type ShortcutScope, permissionModeInfo } from '#config';
+import { DATA_REMOVAL, type EditorChoice, LAYOUT, PERMISSION_MODES, editorLabel, PRODUCT_NAME, SANDBOX_CLEANUP_MAX_DAYS, SHORTCUTS, SHORTCUT_SCOPE_LABELS, type ShortcutScope, permissionModeInfo } from '#config';
 import { BypassConfirm } from '../composer/BypassConfirm';
 import { About, Notices } from './About';
 import { ArchiveSettings } from './Archive';
 import { ClaudeCodePath } from './ClaudeCodePath';
 import { Connections } from './Connections';
+import { DataPrivacy } from './DataPrivacy';
 import { Card, Row, StackContext } from './parts';
 import { GeminiSignInPicker, ResetSavedKeys } from './GeminiSignIn';
 import { ChevronDown, Monitor, Moon, Sun, UserRound } from 'lucide-react';
@@ -237,8 +238,8 @@ function Shortcuts() {
   );
 }
 
-const TITLES = { general: 'General', permissions: 'Permissions', appearance: 'Appearance', profiles: 'Profiles', connections: 'Connections', shortcuts: 'Shortcuts', archive: 'Archive', about: 'About', notices: 'Third-party notices' } as const;
-const BODY = { general: General, permissions: Permissions, appearance: Appearance, profiles: Profiles, connections: Connections, shortcuts: Shortcuts, archive: ArchiveSettings, about: About, notices: Notices } as const;
+const TITLES = { general: 'General', permissions: 'Permissions', appearance: 'Appearance', profiles: 'Profiles', connections: 'Connections', shortcuts: 'Shortcuts', archive: 'Archive', data: DATA_REMOVAL.copy.section, about: 'About', notices: 'Third-party notices' } as const;
+const BODY = { general: General, permissions: Permissions, appearance: Appearance, profiles: Profiles, connections: Connections, shortcuts: Shortcuts, archive: ArchiveSettings, data: DataPrivacy, about: About, notices: Notices } as const;
 
 export function SettingsView() {
   const section = useIdx((s) => s.settingsSection);

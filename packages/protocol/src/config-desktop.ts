@@ -153,3 +153,60 @@ export const QUIT_GUARD = {
   quitButton: 'Quit Anyway',
   cancelButton: 'Cancel',
 } as const;
+
+/**
+ * IDX-51: Settings ▸ Data & privacy ▸ "Remove all IDX data…" and Help ▸ "Uninstall IDX…". Every place IDX writes
+ * on disk, relative to the user's home (`{appId}`, `{productName}` filled in per flavour). The data folder itself
+ * (userData) is added at run time, since IDX_DATA_DIR can move it. Sources: docs/uninstall.md.
+ */
+export const DATA_REMOVAL = {
+  /** Help ▸ Uninstall IDX… → renderer opens Settings ▸ Data & privacy. */
+  menuCommand: 'show-data-settings',
+  menuLabel: (name: string) => `Uninstall ${name}…`,
+  /** Library paths outside the data folder (home-relative). Absent ones are skipped. */
+  libraryPaths: [
+    { path: 'Library/Preferences/{appId}.plist', label: 'Preferences' },
+    { path: 'Library/Saved Application State/{appId}.savedState', label: 'Saved window state (macOS)' },
+    { path: 'Library/Caches/{appId}', label: 'System cache' },
+    { path: 'Library/Caches/{appId}.ShipIt', label: 'Update installer state (Squirrel)' },
+    // Shared name across flavours, but only the prod app downloads updates (dev has no feed): never listed for dev.
+    { path: 'Library/Caches/{updaterCacheDir}', label: 'Downloaded updates', prodOnly: true },
+    { path: 'Library/HTTPStorages/{appId}', label: 'Network storage (macOS)' },
+    { path: 'Library/WebKit/{appId}', label: 'WebKit storage (macOS)' },
+  ],
+  /**
+   * electron-updater's download cache folder (`updaterCacheDirName` in app-update.yml): electron-builder derives it
+   * from the desktop package name `@idx/desktop` (sanitised, lower-cased, + "-updater"). Same for both flavours.
+   */
+  updaterCacheDir: '@idxdesktop-updater',
+  /** Electron safeStorage's login-Keychain item: service "<app name> Safe Storage", account "<app name> Key". */
+  keychainService: (productName: string) => `${productName} Safe Storage`,
+  keychainAccount: (productName: string) => `${productName} Key`,
+  /** The cleanup waits this long for IDX to finish quitting; still running after that, nothing is deleted. */
+  quitWaitSeconds: 120,
+  /** A confirmed removal stays armed this long; a quit cancelled at the running-chats prompt then removes nothing. */
+  armSeconds: 60,
+  pollSeconds: 0.2,
+  /** `security delete-generic-password` removes one match per call; this caps the loop. */
+  keychainMaxItems: 5,
+  /**
+   * A data folder other than the default `~/Library/Application Support/<IDX|IDX-dev>` (IDX_DATA_DIR) is only removed
+   * when its name is exactly the default name or it already holds one of these IDX files.
+   */
+  dataDirMarkers: ['idx.db', 'host.json', 'secrets.key'],
+  /** Absolute tool paths the cleanup script runs (tests swap in fakes). */
+  bins: { sh: '/bin/sh', security: '/usr/bin/security', defaults: '/usr/bin/defaults' },
+  copy: {
+    section: 'Data & privacy',
+    button: (name: string) => `Remove all ${name} data…`,
+    title: (name: string) => `Remove all ${name} data?`,
+    body: (name: string) => `${name} quits, then deletes everything below. Chats, sandboxes, settings, saved keys and logs cannot be recovered. The app itself stays in Applications.`,
+    /** The confirm button stays disabled until the product name is typed. */
+    typeToConfirm: (name: string) => `Type ${name} to confirm`,
+    confirm: 'Quit and remove',
+    failed: (name: string) => `${name} data wasn't removed`,
+    /** Removal never goes through the "chats are running" quit prompt: it is refused until they finish. */
+    running: (n: number) => `${n} chat${n === 1 ? ' is' : 's are'} still running. Stop ${n === 1 ? 'it' : 'them'} first, then remove the data.`,
+    keychainItem: (service: string) => `Keychain item "${service}"`,
+  },
+} as const;

@@ -149,9 +149,16 @@ Profile env values (e.g. `GEMINI_API_KEY` from Settings ▸ Profiles) are never 
   `<data>/secrets.insecure.key` (`0600`). Anyone who can read the data folder can read the secrets; the app never sets it.
   A host started without a provider token (and without this flag) can read no secrets and save none.
 
+## Uninstall
+
+Help ▸ **Uninstall IDX…** opens Settings ▸ Data & privacy, which lists every place IDX writes and offers
+**Remove all IDX data…** (quits, then deletes the data folder, Library items and the "IDX Safe Storage" Keychain item;
+the app bundle stays). Full list, sources and the by-hand commands: `docs/uninstall.md`.
+
 ## Docs
 
 - Spec (the contract): `docs/superpowers/specs/2026-10-11-idx-spec.md`
 - Design language and tokens: `docs/design/design-language.md`, `docs/design/reference-tokens.dtcg.json`
 - Plans, deviations, integration checklists: `docs/superpowers/plans/`
+- Uninstall and every on-disk location: `docs/uninstall.md`
 - Agent rules: `CLAUDE.md`

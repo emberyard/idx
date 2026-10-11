@@ -1,6 +1,6 @@
 import type { Configuration } from 'electron-builder';
 // Relative source import: electron-builder loads this file with jiti, before any workspace build.
-import { type BuildFlavor, appIdentity, buildFlavorFromEnv } from '../../packages/protocol/src/config.ts';
+import { type BuildFlavor, DMG_LAYOUT, appIdentity, buildFlavorFromEnv } from '../../packages/protocol/src/config.ts';
 import { APP_ICON, MAC_BUNDLE_INFO } from '../../packages/protocol/src/config-desktop.ts';
 import { copyRuntimeLicences } from './scripts/after-pack.ts';
 
@@ -55,9 +55,14 @@ export function builderConfig(flavor: BuildFlavor): Configuration {
       // IDX-41: the mounted volume reads "IDX", not "IDX 0.1.0-arm64".
       title: '${productName}',
       artifactName: '${productName}-${version}-${arch}.${ext}',
+      // IDX-50: branded window. dmg-builder finds `background@2x.png` next to `background.png` and merges the pair into
+      // a HiDPI tiff (tiffutil -cathidpicheck); the window takes the 1x image's size. Regenerate with `pnpm dmg:background`.
+      background: DMG_LAYOUT.background,
+      iconSize: DMG_LAYOUT.iconSize,
+      iconTextSize: DMG_LAYOUT.iconTextSize,
       contents: [
-        { x: 130, y: 220 },
-        { x: 410, y: 220, type: 'link', path: '/Applications' },
+        { x: DMG_LAYOUT.app.x, y: DMG_LAYOUT.app.y },
+        { x: DMG_LAYOUT.applications.x, y: DMG_LAYOUT.applications.y, type: 'link', path: '/Applications' },
       ],
     },
   };
