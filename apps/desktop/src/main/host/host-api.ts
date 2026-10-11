@@ -5,6 +5,7 @@ import type { HostEndpoint } from './supervisor';
 export type AttentionKind = 'permission' | 'question' | 'done' | 'error';
 export interface AttentionItem { sessionId: string; projectId: string; kind: AttentionKind; since: string | number }
 export interface ProjectSummary { id: string; name: string; archived: boolean; path?: string }
+export interface PendingPermission { id: string; tool: string; input: unknown }
 
 /** The slice of the protocol RPC client the desktop uses. Adapted from @idx/protocol/rpc in protocol-client.ts. */
 export interface RpcLike {
@@ -28,6 +29,10 @@ export interface HostApi {
   windowUnregister(id: string): Promise<void>;
   attentionList(): Promise<AttentionItem[]>;
   projectList(): Promise<ProjectSummary[]>;
+  /** The session's oldest unresolved permission (notification Allow once), or null. */
+  pendingPermission(sessionId: string): Promise<PendingPermission | null>;
+  /** Answers exactly that permission with "allow"; false when the host refuses. */
+  allowOnce(sessionId: string, permissionId: string): Promise<boolean>;
   onEvent(event: HostEvent, cb: () => void): () => void;
 }
 
@@ -139,6 +144,21 @@ export class HostConnection implements HostApi {
   }
   async projectList(): Promise<ProjectSummary[]> {
     return listFrom(await this.call('project.list', {}), 'projects').map(toProject).filter(notNull);
+  }
+
+  async pendingPermission(sessionId: string): Promise<PendingPermission | null> {
+    const r = await this.call('session.messages', { id: sessionId, limit: 1 });
+    const first = isObj(r) && Array.isArray(r['pendingPermissions']) ? (r['pendingPermissions'] as unknown[])[0] : undefined;
+    if (!isObj(first) || typeof first['id'] !== 'string' || typeof first['tool'] !== 'string') return null;
+    return { id: first['id'], tool: first['tool'], input: first['input'] };
+  }
+  async allowOnce(sessionId: string, permissionId: string): Promise<boolean> {
+    try {
+      await this.call('session.answerPermission', { id: sessionId, permissionId, decision: 'allow' });
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   private onClientClosed(client: RpcLike): void {

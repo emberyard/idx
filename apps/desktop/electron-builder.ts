@@ -32,6 +32,8 @@ const config: Configuration = {
     entitlementsInherit: 'build/entitlements.mac.plist',
     notarize: true,
     hardenedRuntime: true,
+    // IDX-30: notification buttons (Allow once / Open) need the alert style (and a signed app) on macOS.
+    extendInfo: { NSUserNotificationAlertStyle: 'alert' },
     gatekeeperAssess: false,
     target: [
       { target: 'dmg', arch: ['arm64'] },

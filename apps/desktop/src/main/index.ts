@@ -6,7 +6,8 @@ import { PRODUCT_NAME, idxPathsFromRoot } from '@idx/protocol/config';
 import * as C from '@idx/protocol/config-desktop';
 import { windowBackground } from '@idx/tokens';
 import { IPC } from '../shared/ipc';
-import { setDockBadge, showNotification } from './attention/electron';
+import { DOCK_MENU } from './attention/attention';
+import { setDockBadge, setDockMenu, showNotification } from './attention/electron';
 import { AttentionNotifier } from './attention/notifier';
 import { BrowserManager } from './browser/browser-manager';
 import { createElectronView, windowViewHost } from './browser/electron-views';
@@ -146,7 +147,10 @@ async function main(): Promise<void> {
   const attention = new AttentionNotifier({
     list: () => host.attentionList(),
     setBadge: setDockBadge,
+    setDock: (entries) => setDockMenu(entries, { focus: focusSession, newWindow: () => { windows.openNew([]); }, heading: DOCK_MENU.heading, newWindowLabel: DOCK_MENU.newWindow }),
     notify: showNotification,
+    pendingPermission: (sessionId) => host.pendingPermission(sessionId),
+    allowOnce: (sessionId, permissionId) => host.allowOnce(sessionId, permissionId),
     appFocused: () => windows.anyFocused(),
     projectName: (id) => projectNames.get(id),
     focusSession,

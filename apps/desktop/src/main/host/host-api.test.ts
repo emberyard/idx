@@ -59,6 +59,27 @@ describe('HostConnection', () => {
     expect(await host.projectList()).toEqual([{ id: 'p1', name: 'One', archived: false, path: '/code/one' }, { id: 'p2', name: 'Two', archived: false }]);
   });
 
+  it('IDX-30: oldest pending permission of a session, and Allow once on exactly that permission', async () => {
+    const c = fakeClient({
+      'session.messages': { messages: [], pendingPermissions: [{ id: 'perm1', sessionId: 's1', tool: 'Bash', input: { command: 'ls' }, ts: 1 }, { id: 'perm2', tool: 'Edit', input: {} }] },
+      'session.answerPermission': { id: 'perm1', resolvedAs: 'allow' },
+    });
+    const host = new HostConnection(() => c, 1000);
+    host.connect(EP);
+    expect(await host.pendingPermission('s1')).toEqual({ id: 'perm1', tool: 'Bash', input: { command: 'ls' } });
+    expect(await host.allowOnce('s1', 'perm1')).toBe(true);
+    expect(c.calls).toEqual([
+      ['session.messages', { id: 's1', limit: 1 }],
+      ['session.answerPermission', { id: 's1', permissionId: 'perm1', decision: 'allow' }],
+    ]);
+    const none = new HostConnection(() => fakeClient({ 'session.messages': { messages: [], pendingPermissions: [] } }), 1000);
+    none.connect(EP);
+    expect(await none.pendingPermission('s1')).toBeNull();
+    const refused = new HostConnection(() => ({ ...fakeClient({}), call: async () => { throw new Error('Conflict: already answered'); } }), 1000);
+    refused.connect(EP);
+    expect(await refused.allowOnce('s1', 'perm1')).toBe(false);
+  });
+
   it('reconnect closes the old client and resyncs subscribers', () => {
     const clients = [fakeClient({}), fakeClient({})];
     const eps: unknown[] = [];

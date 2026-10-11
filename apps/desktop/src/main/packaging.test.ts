@@ -19,3 +19,9 @@ describe('packaging: no asar archive', () => {
     }).args).toEqual(['/Applications/IDX.app/Contents/Resources/app/node_modules/@idx/host/dist/main.js']);
   });
 });
+
+describe('packaging: notification actions (IDX-30)', () => {
+  it('asks macOS for alert-style notifications so Allow once / Open buttons can show', () => {
+    expect(config.mac?.extendInfo).toMatchObject({ NSUserNotificationAlertStyle: 'alert' });
+  });
+});

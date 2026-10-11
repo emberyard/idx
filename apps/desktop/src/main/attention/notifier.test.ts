@@ -9,6 +9,9 @@ function setup(lists: AttentionItem[][], focused = false) {
   const deps: NotifierDeps = {
     list: vi.fn(async () => lists.shift() ?? []),
     setBadge: vi.fn(),
+    setDock: vi.fn(),
+    pendingPermission: vi.fn(async () => null),
+    allowOnce: vi.fn(async () => true),
     notify: vi.fn((_copy, onClick) => { clicks.push(onClick); }),
     appFocused: () => focused,
     projectName: (id) => (id === 'p1' ? 'One' : undefined),
@@ -29,7 +32,7 @@ describe('AttentionNotifier', () => {
     const { n, deps, clicks } = setup([[a('s1')], [a('s1'), a('s2', 'question')]]);
     await n.refresh();
     await n.refresh();
-    expect(deps.notify).toHaveBeenCalledWith({ title: 'One', body: 'Has a question for you' }, expect.any(Function));
+    expect(deps.notify).toHaveBeenCalledWith({ title: 'One', body: 'Has a question for you' }, expect.any(Function), [expect.objectContaining({ label: 'Open' })]);
     clicks[0]!();
     expect(deps.focusSession).toHaveBeenCalledWith('p1', 's2');
   });
