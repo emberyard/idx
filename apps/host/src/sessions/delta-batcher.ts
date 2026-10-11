@@ -5,8 +5,9 @@ type Delta = Extract<SessionEvent, { type: 'delta' }>;
 
 /**
  * Coalesces a driver's streaming text deltas (one per token, often hundreds per second) into at most
- * one `delta` event per window and message part. Same wire event, longer `text`: the renderer applies it
- * the same way. The owner calls `flush()` before emitting any other event of the session, so ordering holds.
+ * one `delta` event per window and message part, even when deltas of several messages interleave. Same
+ * wire event, longer `text`: the renderer applies it the same way. The owner calls `flush()` before
+ * emitting any other event of the session, so ordering holds.
  */
 export class DeltaBatcher {
   private pending: Delta[] = [];
@@ -15,8 +16,11 @@ export class DeltaBatcher {
   constructor(private readonly emit: (event: Delta) => void, private readonly windowMs: number) {}
 
   push(d: DeltaEvent): void {
-    const last = this.pending.at(-1);
-    if (last && last.messageId === d.messageId && last.kind === d.kind) last.text += d.text;
+    // Merge into this message's latest pending part when it is the same kind (interleaved messages each
+    // still leave as one event); a change of kind (thinking → text) starts a new part, keeping part order.
+    let last: Delta | undefined;
+    for (let i = this.pending.length - 1; i >= 0 && !last; i--) if (this.pending[i]!.messageId === d.messageId) last = this.pending[i];
+    if (last && last.kind === d.kind) last.text += d.text;
     else this.pending.push({ type: 'delta', messageId: d.messageId, kind: d.kind, text: d.text });
     this.timer ??= setTimeout(() => { this.timer = null; this.flush(); }, this.windowMs);
   }

@@ -35,6 +35,18 @@ describe('DeltaBatcher', () => {
     ]);
   });
 
+  it('interleaved messages still coalesce per message within the window', () => {
+    b.push({ messageId: 'm1', kind: 'text', text: 'a' });
+    b.push({ messageId: 'm2', kind: 'text', text: 'b' });
+    b.push({ messageId: 'm1', kind: 'text', text: 'c' });
+    b.push({ messageId: 'm2', kind: 'text', text: 'd' });
+    vi.advanceTimersByTime(PERF.deltaBatchMs);
+    expect(out).toEqual([
+      { type: 'delta', messageId: 'm1', kind: 'text', text: 'ac' },
+      { type: 'delta', messageId: 'm2', kind: 'text', text: 'bd' },
+    ]);
+  });
+
   it('flush() emits pending text now, so a following event never overtakes it', () => {
     b.push({ messageId: 'm1', kind: 'text', text: 'x' });
     b.flush();
