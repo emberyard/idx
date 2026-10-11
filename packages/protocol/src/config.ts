@@ -763,3 +763,18 @@ export const HISTORY = {
   /** Copy-transcript fetches the not-yet-loaded history in pages this big (host max is 1000). */
   exportPageSize: 1000,
 } as const;
+
+/**
+ * IDX-50: the DMG window. electron-builder sizes the window from the 1x background (`background` + its `@2x`
+ * sibling, merged into a HiDPI tiff by dmg-builder), so `window` is the background's 1x size in points. Icon
+ * centres are in the same space; the background art (scripts/dmg-background.ts) is drawn around them.
+ */
+export const DMG_LAYOUT = {
+  background: 'build/background.png',
+  backgroundRetina: 'build/background@2x.png',
+  window: { width: 660, height: 400 },
+  iconSize: 104,
+  iconTextSize: 12,
+  app: { x: 180, y: 206 },
+  applications: { x: 480, y: 206 },
+} as const;
