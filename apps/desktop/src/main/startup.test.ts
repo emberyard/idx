@@ -23,7 +23,15 @@ function setup() {
     windows: {
       restore: async () => { order.push('restore'); return { opened: 2, skipped: 0 }; },
       broadcast: (c, p) => { order.push(`broadcast:${c}:${JSON.stringify(p)}`); },
+      openEarly: (h) => { order.push(`early:${h?.id ?? 'fresh'}`); return h?.id ?? 'fresh-1'; },
+      send: (id, c, p) => { order.push(`send:${id}:${c}:${(p as { port: number }).port}`); },
+      hint: () => ({ id: 'w1', bounds: { x: 1, y: 2, width: 800, height: 600 } }),
     },
+    windowHint: {
+      read: () => { order.push('hint.read'); return { id: 'w1', bounds: { x: 0, y: 0, width: 800, height: 600 } }; },
+      write: (h) => { order.push(`hint.write:${h.id}`); },
+    },
+    markWindowsReady: () => { order.push('ready'); },
     attention: { refresh: async () => { order.push('attention'); } },
     updater: { start: () => { order.push('updater'); } },
     log: () => {},
@@ -35,7 +43,14 @@ describe('startApp', () => {
   it('registers IPC before any window, connects before restore, restores before attention/updates', async () => {
     const { d, order } = setup();
     await startApp(d);
-    expect(order).toEqual(['ipc', 'menu', 'supervisor.start', 'connect:4100', 'sub:attention.changed', 'restore', 'attention', 'updater']);
+    expect(order).toEqual(['ipc', 'menu', 'hint.read', 'early:w1', 'supervisor.start', 'connect:4100', 'sub:attention.changed', 'restore',
+      'ready', `send:w1:${IPC.hostChanged}:4100`, 'hint.write:w1', 'attention', 'updater']);
+  });
+  it('IDX-30: the first window opens before the host is started, so it paints while the host boots', async () => {
+    const { d, order } = setup();
+    await startApp(d);
+    expect(order.indexOf('early:w1')).toBeLessThan(order.indexOf('supervisor.start'));
+    expect(order.indexOf('ready')).toBeGreaterThan(order.indexOf('restore'));
   });
   it('on host restart: reconnects and tells every window the new endpoint', async () => {
     const { d, order, restart } = setup();
@@ -59,7 +74,7 @@ describe('startApp when the host never becomes ready', () => {
     expect(order).not.toContain('failed');
     await vi.advanceTimersByTimeAsync(1);
     await expect(p).resolves.toBe(false);
-    expect(order).toEqual(['ipc', 'menu', 'supervisor.start', 'failed']);
+    expect(order).toEqual(['ipc', 'menu', 'hint.read', 'early:w1', 'supervisor.start', 'failed']);
   });
 
   it('Retry restarts the host now and continues startup once it is ready', async () => {
@@ -71,14 +86,16 @@ describe('startApp when the host never becomes ready', () => {
     const p = startApp(d);
     await vi.advanceTimersByTimeAsync(20_000);
     await expect(p).resolves.toBe(true);
-    expect(order).toEqual(['ipc', 'menu', 'supervisor.start', 'failed', 'retryNow', 'connect:4300', 'sub:attention.changed', 'restore', 'attention', 'updater']);
+    expect(order).toEqual(['ipc', 'menu', 'hint.read', 'early:w1', 'supervisor.start', 'failed', 'retryNow', 'connect:4300', 'sub:attention.changed', 'restore',
+      'ready', `send:w1:${IPC.hostChanged}:4300`, 'hint.write:w1', 'attention', 'updater']);
   });
 });
 
 describe('createShutdown', () => {
-  it('runs once, in order: mark quitting, flush, stop host, close connection', async () => {
+  it('runs once, in order: save the window hint, mark quitting, flush, stop host, close connection', async () => {
     const order: string[] = [];
     const s = createShutdown({
+      saveHint: () => { order.push('hint'); },
       windows: { setQuitting: () => { order.push('quitting'); } },
       persister: { flush: async () => { order.push('flush'); } },
       supervisor: { stop: async () => { order.push('stop'); } },
@@ -86,7 +103,7 @@ describe('createShutdown', () => {
     });
     expect(s.done).toBe(false);
     await Promise.all([s.run(), s.run()]);
-    expect(order).toEqual(['quitting', 'flush', 'stop', 'close']);
+    expect(order).toEqual(['hint', 'quitting', 'flush', 'stop', 'close']);
     expect(s.done).toBe(true);
   });
 });

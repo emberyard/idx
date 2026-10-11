@@ -43,6 +43,7 @@ function toHandle(win: BrowserWindow): WindowHandle {
   return {
     nativeId: win.id,
     getBounds: () => win.getBounds(),
+    setBounds: (b) => { if (!win.isDestroyed()) win.setBounds(b); },
     isDestroyed: () => win.isDestroyed(),
     isFocused: () => !win.isDestroyed() && win.isFocused(),
     focus: () => {

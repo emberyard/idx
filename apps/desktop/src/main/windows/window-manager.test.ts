@@ -18,6 +18,7 @@ class FakeHandle implements WindowHandle {
   private readonly handlers = new Map<WindowHandleEvent, Array<() => void>>();
   constructor(public readonly windowId: string, public bounds: Rect, public readonly armedAtCreate: boolean) {}
   getBounds(): Rect { return { ...this.bounds }; }
+  setBounds(b: Rect): void { this.bounds = { ...b }; }
   isDestroyed(): boolean { return this.destroyed; }
   isFocused(): boolean { return this.focusedFlag; }
   focus(): void { this.focusedFlag = true; }
@@ -177,5 +178,59 @@ describe('WindowManager close → restore round trip', () => {
     // …and the closed record is pruned after restore, so empties never accumulate.
     expect(second.calls).toContain('unregister:w1');
     expect(second.calls.filter((c) => c.startsWith('unregister:'))).toEqual(['unregister:w1']);
+  });
+});
+
+describe('WindowManager.openEarly (IDX-30: the window opens while the host boots)', () => {
+  it('opens before any host call, with the hinted id and bounds, and never persists while disarmed', async () => {
+    const s = setup([win('w1', ['p1'])], [proj('p1')]);
+    expect(s.wm.openEarly({ id: 'w1', bounds: { x: 50, y: 60, width: 1000, height: 700 } })).toBe('w1');
+    expect(s.calls).toEqual([]);
+    expect(s.created.map((h) => [h.windowId, h.armedAtCreate])).toEqual([['w1', false]]);
+    expect(s.wm.hint()).toEqual({ id: 'w1', bounds: { x: 50, y: 60, width: 1000, height: 700 } });
+  });
+
+  it('restore adopts the early window for its own saved record: no second window, saved bounds applied', async () => {
+    const s = setup([win('w1', ['p1', 'p2'], 'p2'), win('w3', ['p3'])], [proj('p1'), proj('p2'), proj('p3')]);
+    s.wm.openEarly({ id: 'w1', bounds: { x: 50, y: 60, width: 1000, height: 700 } });
+    expect(await s.wm.restore()).toEqual({ opened: 2, skipped: 0 });
+    expect(s.created.map((h) => h.windowId)).toEqual(['w1', 'w3']);
+    expect(s.handle('w1').bounds).toEqual(BOUNDS);
+    expect(s.wm.getState('w1')).toEqual({ id: 'w1', projectIds: ['p1', 'p2'], activeProjectId: 'p2', layout: null });
+    expect(s.calls).toEqual(expect.arrayContaining(['register:w1', 'register:w3']));
+    expect(s.calls.some((c) => c.startsWith('unregister:'))).toBe(false);
+  });
+
+  it('a stale hint (its window was closed): the early window takes over the first saved window and the old id is unregistered', async () => {
+    const s = setup([win('w2', ['p2'])], [proj('p2')]);
+    s.wm.openEarly({ id: 'gone', bounds: BOUNDS });
+    expect(await s.wm.restore()).toEqual({ opened: 1, skipped: 0 });
+    expect(s.created.map((h) => h.windowId)).toEqual(['gone']);
+    expect(s.wm.getState('gone')).toMatchObject({ projectIds: ['p2'], activeProjectId: 'p2' });
+    expect(s.calls).toEqual(expect.arrayContaining(['register:gone', 'unregister:w2']));
+  });
+
+  it('first launch (no hint, nothing saved): the early window is the fresh window', async () => {
+    const s = setup([], []);
+    const id = s.wm.openEarly(null);
+    expect(await s.wm.restore()).toEqual({ opened: 1, skipped: 0 });
+    expect(s.created.map((h) => h.windowId)).toEqual([id]);
+    expect(s.calls).toContain(`register:${id}`);
+  });
+
+  it('an early window the user closed before the host was ready is not adopted', async () => {
+    const s = setup([win('w1', ['p1'])], [proj('p1')]);
+    s.wm.openEarly({ id: 'w1', bounds: BOUNDS });
+    s.handle('w1').close();
+    expect(await s.wm.restore()).toEqual({ opened: 1, skipped: 0 });
+    expect(s.created.filter((h) => !h.destroyed).map((h) => h.windowId)).toEqual(['w1']);
+  });
+
+  it('clamps a hint that is off every display', () => {
+    const s = setup([], []);
+    s.wm.openEarly({ id: 'w9', bounds: { x: 9000, y: 9000, width: 800, height: 600 } });
+    const b = s.created[0]!.bounds;
+    expect(b.x).toBeLessThan(AREA.x + AREA.width);
+    expect(b.y).toBeLessThan(AREA.y + AREA.height);
   });
 });

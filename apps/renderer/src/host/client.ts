@@ -59,6 +59,8 @@ const ok = () => undefined;
 const T: Partial<Record<keyof RpcMap, Translator>> = {
   'project.open': { params: (p: { projectId: string }) => ({ id: p.projectId }) },
   'project.archive': { params: (p: { projectId: string }) => ({ id: p.projectId }) },
+  'project.unarchive': { params: (p: { projectId: string }) => ({ id: p.projectId }) },
+  'profile.setEnv': { params: (p: { profileId: string; name: string; value: string | null }) => ({ id: p.profileId, name: p.name, value: p.value }) },
   'project.rename': { params: (p: { projectId: string; name: string }) => ({ id: p.projectId, name: p.name }) },
   'project.promote': { params: (p: { projectId: string; destDir: string }) => ({ id: p.projectId, destDir: p.destDir }) },
   'session.messages': {
@@ -88,11 +90,17 @@ const T: Partial<Record<keyof RpcMap, Translator>> = {
   'session.setMode': { params: (p: { sessionId: string; mode: string }) => ({ id: p.sessionId, mode: p.mode }), result: ok },
   'session.rename': { params: (p: { sessionId: string; title: string }) => ({ id: p.sessionId, title: p.title }) },
   'session.archive': { params: (p: { sessionId: string }) => ({ id: p.sessionId }) },
+  'session.unarchive': { params: (p: { sessionId: string }) => ({ id: p.sessionId }) },
   'session.fork': { params: (p: { sessionId: string }) => ({ id: p.sessionId }) },
   'session.setPinned': { params: (p: { sessionId: string; pinned: boolean }) => ({ id: p.sessionId, pinned: p.pinned }) },
   'files.tree': {
-    params: (p: { root: string; dir?: string }) => ({ root: p.root, dir: p.dir ?? '', depth: 1 }),
+    params: (p: { root: string; dir?: string; depth?: number }) => ({ root: p.root, dir: p.dir ?? '', depth: p.depth ?? 1 }),
     result: (r: { entries: FileNode[] }) => r.entries,
+  },
+  'files.scan': {
+    method: 'files.tree',
+    params: (p: { root: string; depth: number }) => ({ root: p.root, dir: '', depth: p.depth }),
+    result: (r: { entries: FileNode[]; truncated?: boolean }) => ({ entries: r.entries, truncated: r.truncated === true }),
   },
   'files.read': { params: (p: { root: string; path: string }) => ({ root: p.root, path: p.path, as: 'text' }), result: (r: WireFile) => fileFromWire(r) },
   'files.watch': { result: ok },

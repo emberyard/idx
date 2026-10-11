@@ -41,6 +41,8 @@ export interface Actions {
   closeSession(): void;
   /** Back to the chat with the composer focused (⌘L). */
   focusComposer(): void;
+  /** Appends `text` (e.g. `@src/a.ts`) to the composer and focuses it. */
+  mentionInComposer(text: string): void;
   /**
    * Home (⌘⇧H): no project in front. The strip keeps its tabs; the draft takes the last-used model, mode
    * and profile (no project to remember them for); the composer takes focus.
@@ -142,6 +144,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
 
   const newChat = async (): Promise<Session | null> => {
     const { draft } = get();
+    set({ startingChat: true });
     try {
       const { project, session } = await client.call('session.quickStart', {
         permissionMode: draft.mode,
@@ -165,6 +168,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     } catch (e) {
       fail("Couldn't start a chat")(e);
       return null;
+    } finally {
+      set({ startingChat: false });
     }
   };
 
@@ -397,8 +402,13 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       set((s) => (s.rightPanel.open ? { rightPanel: { ...s.rightPanel, open: false } } : {}));
     },
     focusComposer: () => set((s) => ({ view: 'chat', composerFocus: s.composerFocus + 1 })),
+    mentionInComposer: (text) => set((s) => ({
+      view: 'chat', composerFocus: s.composerFocus + 1, composerInsert: { text, nonce: (s.composerInsert?.nonce ?? 0) + 1 },
+    })),
     goHome,
     async send({ text, attachments, mode }) {
+      // A New chat is opening: the session in front is about to change, so nothing is sent to it (the composer keeps the text).
+      if (get().startingChat) return;
       let sessionId = selectActiveSessionId(get());
       if (!sessionId) {
         // On Home (no project in front) the first message starts a sandbox chat; in a project, a session.

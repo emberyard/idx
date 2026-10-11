@@ -34,6 +34,16 @@ describe('Settings', () => {
     expect(row).toHaveClass('min-h-row-slim');
     expect(row).not.toHaveClass('min-h-session-card');
   });
+  it('Open files in lists the installed editors plus System default; the first installed is the default (audit D4)', async () => {
+    vi.mocked(pm().listEditors).mockResolvedValue(['vscode', 'zed', 'xcode']);
+    const { user } = renderWithIdx(ui, { state: { view: 'settings' } });
+    await user.click(await screen.findByRole('button', { name: 'Open files in: VS Code' }));
+    expect(screen.getAllByRole('menuitemcheckbox').map((i) => i.textContent)).toEqual(['VS Code', 'Zed', 'Xcode', 'System default']);
+    await user.click(screen.getByRole('menuitemcheckbox', { name: /Zed/ }));
+    expect(usePrefs.getState().editor).toBe('zed');
+    expect(JSON.parse(localStorage.getItem('idx.prefs') ?? '{}').editor).toBe('zed');
+    expect(screen.getByRole('button', { name: 'Open files in: Zed' })).toBeInTheDocument();
+  });
   it('general prefs persist', async () => {
     const { user } = renderWithIdx(ui, { state: { view: 'settings' } });
     await user.click(screen.getByRole('tab', { name: 'Wide' }));

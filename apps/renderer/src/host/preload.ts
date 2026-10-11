@@ -7,6 +7,7 @@
 import type {
   BrowserTab as BridgeTab, IdxBridge, MenuCommand, UpdateStatus as BridgeUpdate, WindowState,
 } from '@idx/desktop/bridge';
+import type { EditorChoice, EditorId } from '#config';
 import { layoutFromWire, layoutToWire } from './client';
 import type { PanelLayout, RendererLayout } from './rpc';
 
@@ -35,6 +36,8 @@ const snapshotFromBridge = (w: WindowState): WindowSnapshot => ({
 
 export interface IdxPreload {
   windowId: string;
+  /** False when this window opened before the host was ready: wait for `onHost`. */
+  hostReady: boolean;
   hostPort: number;
   hostToken: string | null;
   appVersion: string;
@@ -43,7 +46,9 @@ export interface IdxPreload {
   newWindow(): Promise<void>;
   openExternal(url: string): Promise<void>;
   revealInFinder(absPath: string): Promise<void>;
-  openInEditor(absPath: string, editor: 'cursor'): Promise<void>;
+  openInEditor(absPath: string, editor: EditorChoice): Promise<void>;
+  /** Installed editors (config EDITORS order). */
+  listEditors(): Promise<EditorId[]>;
   pickFolder(): Promise<string | null>;
   pasteLastScreenshot(): Promise<string | null>;
   /** Main writes the system clipboard image to `<data>/screenshots/<uuid>.png`; null when there is none. */
@@ -118,6 +123,7 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
   };
   return {
     windowId: b.windowId,
+    hostReady: b.hostReady,
     hostPort: b.hostPort,
     hostToken: b.hostToken,
     appVersion: b.appVersion,
@@ -128,6 +134,7 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
     async openExternal(url) { await b.shell.openExternal(url); },
     revealInFinder: (abs) => b.shell.revealInFinder(abs),
     async openInEditor(abs, editor) { await b.shell.openInEditor(abs, editor); },
+    listEditors: () => b.shell.listEditors(),
     pickFolder: () => b.shell.pickFolder(),
     pasteLastScreenshot: () => b.shell.pasteLastScreenshot(),
     saveClipboardImage: () => b.shell.saveClipboardImage(),

@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { act, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProfile, makeProject, makeSession } from '../test/fixtures';
@@ -84,6 +84,43 @@ describe('composer menus', () => {
     await user.click(screen.getByRole('button', { name: /Mode: Ask first/ }));
     await user.click(screen.getByRole('menuitemcheckbox', { name: /Plan only/ }));
     expect(client.calls.at(-1)).toEqual({ method: 'session.setMode', params: { sessionId: 's1', mode: 'plan' } });
-    expect(screen.getByRole('button', { name: /Profile: Personal/ })).toBeDisabled();
+    const profile = screen.getByRole('button', { name: /Profile: Personal/ });
+    expect(profile).toBeDisabled();
+    // Audit: once the session exists the chip collapses to its icon (name in aria-label and title).
+    expect(profile).not.toHaveTextContent('Personal');
+    expect(profile).toHaveAttribute('data-collapsed', 'true');
+    expect(profile.getAttribute('title')).toBe('Profile: Personal (fixed for this session)');
+  });
+  it('before the first send the profile chip shows its name and can change', async () => {
+    renderWithIdx(<Composer />, { client: host(), state: { ...state(), activeSessionByProject: {} } });
+    const profile = await screen.findByRole('button', { name: /Profile: Personal/ });
+    expect(profile).toBeEnabled();
+    expect(profile).toHaveTextContent('Personal');
+    expect(profile).not.toHaveAttribute('data-collapsed');
+  });
+});
+
+describe('Mention in chat (Files ▸ context menu)', () => {
+  it('appends the mention to the draft once, with spacing, and clears the request', async () => {
+    const { store, user } = renderWithIdx(<Composer />, { client: host(), state: state() });
+    const box = screen.getByRole('textbox', { name: /message/i });
+    await user.type(box, 'look at');
+    act(() => store.setState({ composerInsert: { text: '@src/a.ts', nonce: 1 } }));
+    expect(box).toHaveValue('look at @src/a.ts ');
+    expect(store.getState().composerInsert).toBeNull();
+  });
+});
+
+describe('while a New chat is opening', () => {
+  it('Send is disabled and Enter keeps the text (it is not sent to the session still in front)', async () => {
+    const client = host();
+    const { store, user } = renderWithIdx(<Composer />, { client, state: { ...state(), startingChat: true } });
+    const box = screen.getByRole('textbox', { name: /message/i });
+    await user.type(box, 'for the new chat{Enter}');
+    expect(box).toHaveValue('for the new chat');
+    expect(client.calls.some((c) => c.method === 'session.send')).toBe(false);
+    expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
+    act(() => store.setState({ startingChat: false }));
+    expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled();
   });
 });

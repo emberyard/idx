@@ -67,6 +67,20 @@ export const WorkedPart = z.object({
   durationMs: z.number().int().nonnegative(),
   toolCount: z.number().int().nonnegative(),
 });
+/**
+ * IDX-30: a turn's usage, from the CLI's result message. `inputTokens` / `outputTokens` are this turn's (cache reads
+ * and writes count as input); `costUsd` is this turn's share of `totalCostUsd`, the CLI's running estimate for the
+ * session (API-equivalent, not a bill). `totalTokens` is the session's running total across every model call.
+ */
+export const UsagePart = z.object({
+  type: z.literal('usage'),
+  inputTokens: z.number().int().nonnegative(),
+  outputTokens: z.number().int().nonnegative(),
+  durationMs: z.number().int().nonnegative(),
+  costUsd: z.number().nonnegative(),
+  totalCostUsd: z.number().nonnegative(),
+  totalTokens: z.number().int().nonnegative(),
+});
 export const FileChange = z.object({
   path: z.string().min(1),
   add: z.number().int().nonnegative(),
@@ -80,7 +94,7 @@ export const FilesChangedPart = z.object({
   diff: z.boolean().optional(),
 });
 export const Part = z.discriminatedUnion('type', [
-  TextPart, ImagePart, ToolUsePart, ToolResultPart, ThinkingPart, WorkedPart, FilesChangedPart,
+  TextPart, ImagePart, ToolUsePart, ToolResultPart, ThinkingPart, WorkedPart, FilesChangedPart, UsagePart,
 ]);
 export type Part = z.infer<typeof Part>;
 

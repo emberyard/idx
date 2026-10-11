@@ -50,3 +50,19 @@ describe('ProfileService', () => {
     expect(() => profiles.get('nope')).toThrow(expect.objectContaining({ code: RpcErrorCode.NotFound }));
   });
 });
+
+describe('ProfileService.setEnv (IDX-30: Gemini API key from Settings ▸ Profiles)', () => {
+  it('sets and clears one env var; the wire copy stays masked', () => {
+    env = makeTestEnv();
+    const profiles = new ProfileService(env.deps);
+    const pub = profiles.setEnv('gemini', 'GEMINI_API_KEY', 'AIza-test-key-123456');
+    expect(pub.env).toEqual({ GEMINI_API_KEY: '••••56' });
+    expect(profiles.get('gemini').env).toEqual({ GEMINI_API_KEY: 'AIza-test-key-123456' });
+    expect(profiles.setEnv('gemini', 'GEMINI_API_KEY', null).env).toEqual({});
+    expect(profiles.get('gemini').env).toEqual({});
+  });
+  it('unknown profile is NotFound', () => {
+    env = makeTestEnv();
+    expect(() => new ProfileService(env.deps).setEnv('nope', 'X', 'y')).toThrow(expect.objectContaining({ code: RpcErrorCode.NotFound }));
+  });
+});

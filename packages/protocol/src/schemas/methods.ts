@@ -54,6 +54,11 @@ export const methods = {
   'host.ping': { params: Empty, result: z.object({ pong: z.literal(true), ts: Timestamp }) },
   'host.version': { params: Empty, result: z.object({ version: z.string(), protocol: z.number().int() }) },
   'profile.list': { params: Empty, result: z.array(Profile) },
+  /** IDX addition: set (or clear with null) one env var on a profile, e.g. GEMINI_API_KEY. Returns the masked profile. */
+  'profile.setEnv': {
+    params: z.object({ id: Id, name: z.string().regex(/^[A-Z][A-Z0-9_]*$/), value: z.string().trim().min(1).nullable() }),
+    result: Profile,
+  },
 
   'project.list': { params: z.object({ includeArchived: z.boolean().optional() }), result: z.array(Project) },
   'project.create': { params: z.object({ path: z.string().min(1), name: z.string().min(1).optional() }), result: Project },
@@ -63,6 +68,8 @@ export const methods = {
   /** IDX addition: rename a project (display name only; the folder is not moved). */
   'project.rename': { params: z.object({ id: Id, name: z.string().trim().min(1) }), result: Project },
   'project.open': { params: ById, result: Project },
+  /** IDX addition (Settings ▸ Archive): un-archive only; unlike project.open it does not count as opening. */
+  'project.unarchive': { params: ById, result: Project },
 
   'session.list': {
     params: z.object({ projectId: Id.optional(), includeArchived: z.boolean().optional() }),
@@ -97,6 +104,8 @@ export const methods = {
   'session.setMode': { params: z.object({ id: Id, mode: PermissionMode }), result: Session },
   'session.rename': { params: z.object({ id: Id, title: z.string().min(1) }), result: Session },
   'session.archive': { params: ById, result: Session },
+  /** IDX addition (Settings ▸ Archive): back in the sidebar, not live (the next send resumes it); its project is un-archived too. */
+  'session.unarchive': { params: ById, result: Session },
   /** IDX addition: pinned sessions float to the top of their sidebar group and never settle. */
   'session.setPinned': { params: z.object({ id: Id, pinned: z.boolean() }), result: Session },
   /** IDX addition: history page (ascending) + unresolved permissions. Cursor = oldest loaded (beforeTs, beforeId). */

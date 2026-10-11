@@ -13,7 +13,8 @@ const SPEC_METHODS = [
   'window.register', 'window.saveLayout', 'window.list', 'profile.list', 'host.ping', 'host.version',
 ];
 const ADDED_METHODS = ['session.messages', 'window.unregister', 'files.reveal', 'session.commands', 'session.models', 'session.diff',
-  'session.quickStart', 'project.rename', 'settings.get', 'settings.set', 'session.setPinned'];
+  'session.quickStart', 'project.rename', 'settings.get', 'settings.set', 'session.setPinned',
+  'session.unarchive', 'project.unarchive', 'profile.setEnv'];
 const SPEC_EVENTS = ['session.event', 'terminal.data', 'attention.changed', 'project.changed', 'files.changed'];
 
 describe('rpc contract', () => {
@@ -45,6 +46,29 @@ describe('rpc contract', () => {
     expect(methods['settings.set'].params.parse({})).toEqual({});
     expect(methods['settings.set'].params.safeParse({ sandboxCleanupDays: -1 }).success).toBe(false);
     expect(methods['settings.get'].result.parse({ sandboxCleanupDays: 14 })).toEqual({ sandboxCleanupDays: 14 });
+  });
+
+  it('validates the IDX-30 restore methods (Settings ▸ Archive)', () => {
+    expect(methods['session.unarchive'].params.parse({ id: 's1' })).toEqual({ id: 's1' });
+    expect(methods['session.unarchive'].params.safeParse({}).success).toBe(false);
+    expect(methods['project.unarchive'].params.safeParse({ id: '' }).success).toBe(false);
+    expect(methods['session.list'].params.parse({ includeArchived: true })).toEqual({ includeArchived: true });
+  });
+
+  it('profile.setEnv: env-style names only, a value or null to clear', () => {
+    const p = methods['profile.setEnv'].params;
+    expect(p.parse({ id: 'gemini', name: 'GEMINI_API_KEY', value: ' k ' })).toEqual({ id: 'gemini', name: 'GEMINI_API_KEY', value: 'k' });
+    expect(p.parse({ id: 'gemini', name: 'GEMINI_API_KEY', value: null })).toMatchObject({ value: null });
+    expect(p.safeParse({ id: 'gemini', name: 'lower', value: 'x' }).success).toBe(false);
+    expect(p.safeParse({ id: 'gemini', name: 'A=B', value: 'x' }).success).toBe(false);
+    expect(p.safeParse({ id: 'gemini', name: 'GEMINI_API_KEY', value: '  ' }).success).toBe(false);
+  });
+
+  it('IDX-30: a turn summary may carry a usage part; negative numbers are rejected', () => {
+    const u = { type: 'usage', inputTokens: 7000, outputTokens: 300, durationMs: 43000, costUsd: 0.05, totalCostUsd: 0.08, totalTokens: 15700 };
+    const msg = methods['session.messages'].result.parse({ messages: [{ id: 'turn:r', sessionId: 's', role: 'system', ts: 1, parts: [u] }], pendingPermissions: [] });
+    expect(msg.messages[0]?.parts[0]).toEqual(u);
+    expect(methods['session.messages'].result.safeParse({ messages: [{ id: 't', sessionId: 's', role: 'system', ts: 1, parts: [{ ...u, costUsd: -1 }] }], pendingPermissions: [] }).success).toBe(false);
   });
 
   it('accepts every IDX-12 permission mode on create, quickStart and setMode; rejects unknown ones', () => {

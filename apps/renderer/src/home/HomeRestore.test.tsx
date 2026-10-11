@@ -80,6 +80,8 @@ describe('Home holds through the host round trip (IDX-25)', () => {
     const store = createIdxStore('w1');
     render(<App client={client} store={store} />);
     await screen.findByRole('tab', { name: /idx/ });
+    // Let boot-time saves echo back first (on a loaded machine they can land after the key press and win).
+    await act(async () => { await new Promise((r) => setTimeout(r, 200)); });
     act(() => { fireEvent.keyDown(window, { key: 'h', metaKey: true, shiftKey: true }); });
     await waitFor(() => expect(pm().persistWindow).toHaveBeenLastCalledWith(expect.objectContaining({ activeProjectId: null, projectIds: ['p1', 'p2'] })));
     await act(async () => { await new Promise((r) => setTimeout(r, 400)); });

@@ -4,6 +4,7 @@ import { cn } from '../lib/cn';
 import { formatDuration } from '../lib/format';
 import type { TimelineItem, WorkEntry } from './timeline';
 import { toolIcon, toolSummary } from './tools';
+import { usageLine } from './usage';
 
 function Entry({ entry }: { entry: WorkEntry }) {
   const [open, setOpen] = useState(false);
@@ -28,6 +29,21 @@ function Entry({ entry }: { entry: WorkEntry }) {
   );
 }
 
+/** The step a running turn is on: its newest tool call (name + one-line summary) or Thinking. Notes don't count. */
+function LiveStep({ entries }: { entries: WorkEntry[] }) {
+  const last = [...entries].reverse().find((e) => e.kind !== 'note');
+  if (!last) return null;
+  const Icon = last.kind === 'tool' ? toolIcon(last.call.name) : Brain;
+  return (
+    <span data-testid="live-step" className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
+      <span aria-hidden>·</span>
+      <Icon aria-hidden className="size-icon-sm shrink-0" />
+      <span className="shrink-0">{last.kind === 'tool' ? last.call.name : 'Thinking'}</span>
+      {last.kind === 'tool' ? <span className="min-w-0 truncate">{toolSummary(last.call.name, last.call.input)}</span> : null}
+    </span>
+  );
+}
+
 export function WorkRow({ item, now }: { item: Extract<TimelineItem, { kind: 'work' }>; now: number }) {
   const [open, setOpen] = useState(false);
   const label = item.live
@@ -36,8 +52,10 @@ export function WorkRow({ item, now }: { item: Extract<TimelineItem, { kind: 'wo
   return (
     <div className="border-b border-border/60">
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} disabled={item.entries.length === 0}
-        className="flex h-control-sm w-full items-center gap-1 text-sm text-muted-foreground transition-quick hover:text-foreground">
-        <span className={cn(item.live && 'animate-pulse-status')}>{label}</span>
+        title={item.usage && !item.live ? usageLine(item.usage) : undefined}
+        className="flex h-control-sm w-full min-w-0 items-center gap-1 text-sm text-muted-foreground transition-quick hover:text-foreground">
+        <span className={cn('shrink-0', item.live && 'animate-pulse-status')}>{label}</span>
+        {item.live ? <LiveStep entries={item.entries} /> : null}
         {item.entries.length > 0 ? <ChevronRight aria-hidden className={cn('size-icon-sm transition-quick', open && 'rotate-90')} /> : null}
       </button>
       {open ? <div className="pb-2">{item.entries.map((e, i) => <Entry key={i} entry={e} />)}</div> : null}

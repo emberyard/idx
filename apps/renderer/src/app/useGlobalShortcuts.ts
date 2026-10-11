@@ -1,7 +1,8 @@
 import { useEffect } from 'react';
 import { useShortcuts } from '../keys/shortcuts';
 import { useActions, useIdxStore } from '../store/context';
-import { selectActiveSessionId, stripOrder } from '../store/selectors';
+import { RENDERER } from '#config';
+import { selectActiveSessionId, sidebarSessionIds, stripOrder } from '../store/selectors';
 import { useOverlayStore } from '../ui/overlay';
 
 /** Text inputs, selects and contenteditables (incl. the terminal's xterm textarea) keep Esc for themselves. */
@@ -26,6 +27,17 @@ export function useGlobalShortcuts() {
     const id = at < 0 ? order.at(dir === 1 ? 0 : -1) : order[(at + dir + order.length) % order.length];
     if (id && id !== st.activeProjectId) void actions.openProject(id);
   };
+  /** Previous/next session in sidebar order (needs you, working, idle, settled), wrapping at the ends. */
+  const cycleSession = (dir: 1 | -1) => {
+    const st = store.getState();
+    const projectId = st.activeProjectId;
+    if (!projectId) return;
+    const order = sidebarSessionIds(st, projectId, Date.now(), RENDERER.settleAfterMs);
+    if (order.length === 0) return;
+    const at = order.indexOf(selectActiveSessionId(st) ?? '');
+    const id = at < 0 ? order.at(dir === 1 ? 0 : -1) : order[(at + dir + order.length) % order.length];
+    if (id) actions.selectSession(projectId, id);
+  };
   useShortcuts({
     palette: () => actions.setPaletteOpen(true),
     'attention.next': () => actions.jumpToNextAttention(),
@@ -41,6 +53,8 @@ export function useGlobalShortcuts() {
     'composer.focus': () => actions.focusComposer(),
     'project.prev': () => cycleProject(-1),
     'project.next': () => cycleProject(1),
+    'session.prev': () => cycleSession(-1),
+    'session.next': () => cycleSession(1),
     'project.switch': (i) => {
       const id = stripOrder(store.getState())[i ?? 0];
       if (id) void actions.openProject(id);

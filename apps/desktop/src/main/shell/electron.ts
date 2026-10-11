@@ -8,7 +8,9 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { clipboard, dialog, nativeImage, shell, type BrowserWindow } from 'electron';
 import type { EditorChoice } from '../../shared/bridge';
-import { findOnPath, openInEditor } from './editor';
+import { detectEditors, findOnPath, openInEditor } from './editor';
+import type { EditorId } from '@idx/protocol/config';
+import { existsSync } from 'node:fs';
 import { SCREENSHOT_MAX_AGE_MS } from '@idx/protocol/config-desktop';
 import { findLastScreenshot, parseScreencaptureLocation, type DirEntry } from './screenshots';
 import { pickImageType, saveClipboardImage } from './clipboard-image';
@@ -74,6 +76,16 @@ export function openPathInEditor(absPath: string, editor: EditorChoice): Promise
     },
     openPath: async (p) => (await shell.openPath(p)) === '',
   });
+}
+
+let installed: Promise<EditorId[]> | null = null;
+/** Installed editors, detected once per launch (Spotlight by bundle id, else /Applications). */
+export function listInstalledEditors(): Promise<EditorId[]> {
+  installed ??= detectEditors({
+    mdfind: async (id) => (await run('mdfind', [`kMDItemCFBundleIdentifier == '${id}'`], { timeout: 3_000 })).stdout.split('\n').filter(Boolean),
+    exists: existsSync,
+  });
+  return installed;
 }
 
 /** Electron 44 clipboard: async `read()` → ClipboardItem; non-PNG images go through nativeImage to PNG. */

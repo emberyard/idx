@@ -99,7 +99,8 @@ describe('FilesView', () => {
     expect(await screen.findByText('Binary file')).toBeInTheDocument();
     await user.click(screen.getByRole('treeitem', { name: 'big.log' }));
     expect(await screen.findByText('Too large to preview')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Open in editor' }));
+    const big = screen.getByText('Too large to preview').closest('[role=status]') as HTMLElement;
+    await user.click(await within(big).findByRole('button', { name: 'Open in Cursor' }));
     expect(pm().openInEditor).toHaveBeenCalledWith('/work/idx/big.log', 'cursor');
     unmount();
     expect(client.calls).toContainEqual({ method: 'files.watch', params: { root: '/work/idx', on: false } });

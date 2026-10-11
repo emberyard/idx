@@ -89,8 +89,8 @@ describe('composer: pickers go icon-only on a compact slab', () => {
     // The mode chip keeps its label: it is the safety-relevant one.
     expect(screen.getByRole('button', { name: /^Mode:/ })).toHaveTextContent(/\w/);
   });
-  it('at the threshold and above, labels are back', () => {
-    renderWithIdx(<Composer />, { state: chat });
+  it('at the threshold and above, labels are back (a new session, whose profile can still change)', () => {
+    renderWithIdx(<Composer />, { state: { ...chat, activeSessionByProject: {}, draft: { model: null, mode: 'ask' as const, profileId: 'personal' } } });
     ro.resizeAll(LAYOUT.composerCompactMaxWidth);
     expect(screen.getByRole('group', { name: 'Message options' })).not.toHaveAttribute('data-compact');
     expect(screen.getByRole('button', { name: 'Profile: Personal' })).toHaveTextContent('Personal');

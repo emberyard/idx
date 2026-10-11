@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FileDiff as FileDiffData } from '../host/rpc';
 import { preload } from '../host/preload';
 import { cn } from '../lib/cn';
+import { useEditor } from '../lib/editor';
 import { joinPath } from '../lib/fileUrl';
 import { useAsync } from '../lib/useAsync';
 import { useClient, useIdx } from '../store/context';
@@ -26,6 +27,7 @@ function Cell({ line }: { line: DiffLine | null }) {
 }
 
 function FileSection({ file, path, abs, mode, target }: { file: FileDiffData; path: string; abs: string; mode: 'unified' | 'split'; target: boolean }) {
+  const editor = useEditor();
   const [open, setOpen] = useState(true);
   const hunks = useMemo(() => parsePatch(file.patch), [file.patch]);
   const ref = useRef<HTMLElement>(null);
@@ -44,7 +46,7 @@ function FileSection({ file, path, abs, mode, target }: { file: FileDiffData; pa
           ) : null}
         </button>
         <Tooltip label="Open in editor">
-          <IconButton label={`Open ${path} in editor`} size="xs" variant="ghost-muted" onClick={() => void preload().openInEditor(abs, 'cursor')}><Code /></IconButton>
+          <IconButton label={`Open ${path} in ${editor.label}`} size="xs" variant="ghost-muted" onClick={() => editor.open(abs)}><Code /></IconButton>
         </Tooltip>
       </div>
       {open && file.kind !== undefined && file.kind !== 'text' ? (

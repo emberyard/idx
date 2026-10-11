@@ -154,6 +154,13 @@ export class SessionService {
     return this.update(id, { archived: true });
   }
 
+  /** Settings ▸ Archive ▸ Restore. Not resumed here: the next send resumes it. A hidden project comes back with it. */
+  unarchive(id: string): Session {
+    const session = this.get(id);
+    if (this.deps.projects.get(session.projectId).archived) this.deps.projects.unarchive(session.projectId);
+    return session.archived ? this.update(id, { archived: false }) : session;
+  }
+
   messages(id: string, opts: { beforeTs?: number | undefined; beforeId?: string | undefined; limit?: number | undefined } = {}): { messages: Message[]; pendingPermissions: Permission[] } {
     this.get(id);
     return {

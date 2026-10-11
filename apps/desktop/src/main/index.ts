@@ -6,7 +6,8 @@ import { PRODUCT_NAME, idxPathsFromRoot } from '@idx/protocol/config';
 import * as C from '@idx/protocol/config-desktop';
 import { windowBackground } from '@idx/tokens';
 import { IPC } from '../shared/ipc';
-import { setDockBadge, showNotification } from './attention/electron';
+import { DOCK_MENU } from './attention/attention';
+import { setDockBadge, setDockMenu, showNotification } from './attention/electron';
 import { AttentionNotifier } from './attention/notifier';
 import { BrowserManager } from './browser/browser-manager';
 import { createElectronView, windowViewHost } from './browser/electron-views';
@@ -22,13 +23,14 @@ import { createLogger, setLogSink } from './log';
 import { buildAppMenuTemplate } from './menu/app-menu';
 import { resolveDataDir, resolveHostCommand, resolveRendererEntry } from './paths';
 import { installFileProtocol, realRoots, registerFileSchemePrivileged } from './files/electron';
-import { lastScreenshotPath, openPathInEditor, pickFolder, revealInFinder, saveClipboardImageTo, screenshotFolder } from './shell/electron';
+import { lastScreenshotPath, listInstalledEditors, openPathInEditor, pickFolder, revealInFinder, saveClipboardImageTo, screenshotFolder } from './shell/electron';
 import { createShutdown, startApp } from './startup';
 import { electronUpdaterLike, resetNetwork } from './updater/electron';
 import { UpdaterController } from './updater/updater';
 import { DragCoordinator } from './windows/drag';
 import { createElectronWindowFactory } from './windows/electron-window';
 import { WindowPersister } from './windows/persister';
+import { readWindowHint, writeWindowHint } from './windows/window-hint';
 import { buildProjectMenu, windowLabel } from './windows/project-menu';
 import { WindowManager } from './windows/window-manager';
 
@@ -145,14 +147,21 @@ async function main(): Promise<void> {
   const attention = new AttentionNotifier({
     list: () => host.attentionList(),
     setBadge: setDockBadge,
+    setDock: (entries) => setDockMenu(entries, { focus: focusSession, newWindow: () => { windows.openNew([]); }, heading: DOCK_MENU.heading, newWindowLabel: DOCK_MENU.newWindow }),
     notify: showNotification,
+    sessionTitles: () => host.sessionTitles(),
+    pendingPermission: (sessionId) => host.pendingPermission(sessionId),
+    allowOnce: (sessionId, permissionId) => host.allowOnce(sessionId, permissionId),
     appFocused: () => windows.anyFocused(),
     projectName: (id) => projectNames.get(id),
     focusSession,
     log: createLogger('attention'),
   });
 
-  const shutdown = createShutdown({ windows, persister, supervisor, host });
+  const hintFile = join(userData, C.WINDOW_HINT_FILE);
+  const saveHint = (): void => { const h = windows.hint(); if (h) writeWindowHint(hintFile, h); };
+  let windowsReady = false;
+  const shutdown = createShutdown({ windows, persister, supervisor, host, saveHint });
   const updater = new UpdaterController({
     updater: electronUpdaterLike(createLogger('updater')),
     isDev: !app.isPackaged,
@@ -208,6 +217,8 @@ async function main(): Promise<void> {
     hostStartFailed,
     host,
     windows,
+    windowHint: { read: () => readWindowHint(hintFile), write: (h) => writeWindowHint(hintFile, h) },
+    markWindowsReady: () => { windowsReady = true; },
     attention,
     updater,
     log,
@@ -219,9 +230,11 @@ async function main(): Promise<void> {
       saveClipboardImage: () => saveClipboardImageTo(clipboardImageDir),
       revealInFinder,
       openInEditor: openPathInEditor,
+      listEditors: listInstalledEditors,
+      // Endpoint only once windows are restored: an early window must not hydrate before its record exists.
       bootstrap: () => {
         const ep = supervisor.currentEndpoint;
-        return ep ? { host: toHostInfo(ep), appVersion: app.getVersion() } : null;
+        return { host: windowsReady && ep ? toHostInfo(ep) : null, appVersion: app.getVersion() };
       },
       isTrusted: (url) => isTrustedRendererUrl(url, renderer),
       resolveWindowId: (sender) => { const w = BrowserWindow.fromWebContents(sender); return w ? windows.findByNativeId(w.id) : undefined; },

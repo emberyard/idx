@@ -15,7 +15,7 @@ export const READY: Load = { status: 'ready', error: null };
 export const failed = (e: unknown): Load => ({ status: 'error', error: errorMessage(e) });
 
 export type View = 'chat' | 'settings';
-export type SettingsSection = 'general' | 'permissions' | 'appearance' | 'profiles' | 'shortcuts' | 'about';
+export type SettingsSection = 'general' | 'permissions' | 'appearance' | 'profiles' | 'shortcuts' | 'archive' | 'about';
 export interface QueuedPrompt { id: string; text: string; attachments: AttachmentRef[] }
 /** `path` (project-relative) scrolls Diff to that file; set by a changed-files row. */
 export interface DiffTarget { sessionId: string; messageId: string; path?: string }
@@ -61,10 +61,14 @@ export interface IdxState {
   paletteOpen: boolean;
   /** Bumped to ask the composer to take focus (e.g. after "New chat"). */
   composerFocus: number;
+  /** Text to append to the composer (e.g. Files ▸ Mention in chat); `nonce` makes a repeat count. */
+  composerInsert: { text: string; nonce: number } | null;
   /** Sessions archived in the UI whose host call waits out the Undo window; hidden from the sidebar. */
   pendingArchive: Record<string, true>;
   /** Prompts on their way to the host, per session: a chat with one in flight is no longer empty (the composer docks). */
   sending: Record<string, number>;
+  /** A New chat (session.quickStart) is in flight: Send waits, so a prompt never lands in the session still in front. */
+  startingChat: boolean;
   /** Home's cross-project session list (session.list without a project). */
   recentLoad: Load;
   /** ⌘K over everything, or only projects and chats ("Open recent…" on Home). */
@@ -103,8 +107,10 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     settingsSection: 'general',
     paletteOpen: false,
     composerFocus: 0,
+    composerInsert: null,
     pendingArchive: {},
     sending: {},
+    startingChat: false,
     recentLoad: IDLE,
     paletteScope: 'all',
     ...init,

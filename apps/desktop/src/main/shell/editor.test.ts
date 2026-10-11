@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { editorAttempts, findOnPath, openInEditor } from './editor';
+import { detectEditors, editorAttempts, findOnPath, openInEditor } from './editor';
 
 const found = (names: Record<string, string>) => (n: string): string | null => names[n] ?? null;
 
@@ -13,8 +13,25 @@ describe('editorAttempts', () => {
   it('vscode without the code CLI falls straight to open -a', () => {
     expect(editorAttempts('vscode', '/p', found({}))).toEqual([{ kind: 'exec', command: 'open', args: ['-a', 'Visual Studio Code', '/p'] }]);
   });
+  it('zed, sublime and xcode use their own CLI and app names', () => {
+    expect(editorAttempts('zed', '/p', found({ zed: '/usr/local/bin/zed' }))[0]).toEqual({ kind: 'exec', command: '/usr/local/bin/zed', args: ['/p'] });
+    expect(editorAttempts('sublime', '/p', found({}))).toEqual([{ kind: 'exec', command: 'open', args: ['-a', 'Sublime Text', '/p'] }]);
+    expect(editorAttempts('xcode', '/p', found({ xed: '/usr/bin/xed' })).map((a) => a.kind === 'exec' && a.command)).toEqual(['/usr/bin/xed', 'open']);
+  });
   it('default uses the OS handler', () => {
     expect(editorAttempts('default', '/p', found({}))).toEqual([{ kind: 'openPath' }]);
+  });
+});
+
+describe('detectEditors', () => {
+  it('lists installed editors in config order: Spotlight by bundle id, else /Applications/<app>.app', async () => {
+    const mdfind = vi.fn(async (id: string) => (id === 'dev.zed.Zed' ? ['/Applications/Zed.app'] : id === 'com.microsoft.VSCode' ? ['/Users/r/Apps/Visual Studio Code.app'] : []));
+    const exists = (p: string) => p === '/Applications/Cursor.app';
+    expect(await detectEditors({ mdfind, exists })).toEqual(['cursor', 'vscode', 'zed']);
+  });
+  it('a failing Spotlight query falls back to the folder check and never throws', async () => {
+    const mdfind = async () => { throw new Error('mds off'); };
+    expect(await detectEditors({ mdfind, exists: (p) => p === '/Applications/Xcode.app' })).toEqual(['xcode']);
   });
 });
 

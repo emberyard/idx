@@ -15,6 +15,7 @@ export type WindowHandleEvent = 'bounds-changed' | 'close' | 'closed';
 export interface WindowHandle {
   readonly nativeId: number;
   getBounds(): Rect;
+  setBounds(bounds: Rect): void;
   isDestroyed(): boolean;
   isFocused(): boolean;
   focus(): void;
@@ -46,6 +47,9 @@ const FALLBACK_AREA: Rect = { x: 0, y: 0, width: WINDOW_DEFAULT_SIZE.width, heig
 const TEAR_OFF_GRAB = { x: 120, y: 20 };
 const CASCADE_PX = 32;
 
+/** The first window's id and bounds, kept by main on disk so the next launch can open it before the host is up. */
+export interface WindowHint { id: string; bounds: Rect }
+
 const toState = (r: SavedWindow): WindowState => ({ id: r.id, projectIds: [...r.projectIds], activeProjectId: r.activeProjectId, layout: r.layout });
 
 export class WindowManager {
@@ -53,6 +57,8 @@ export class WindowManager {
   private readonly handles = new Map<string, WindowHandle>();
   private readonly listeners = new Set<(e: WindowEvent) => void>();
   private quitting = false;
+  /** IDX-30: the window opened before the host was ready; restore() adopts it instead of opening another. */
+  private early: string | undefined;
 
   constructor(private readonly d: WindowManagerDeps) {}
 
@@ -71,12 +77,34 @@ export class WindowManager {
     const plan = planRestore(saved, live, this.d.factory.workAreas(), { min: WINDOW_MIN_SIZE, topBarPx: TOP_BAR_HEIGHT_PX });
     for (const s of plan.skipped) this.d.log('info', `restore: skipped window ${s.id}: ${s.reason}`);
     for (const n of plan.notes) this.d.log('info', `restore: ${n}`);
-    for (const w of plan.open) this.createFrom(w);
-    if (plan.open.length === 0) this.createFrom(this.freshRecord([]));
+    const { open, replaced } = this.adoptEarly(plan.open);
+    for (const w of open) this.createFrom(w);
+    if (this.handles.size === 0) this.createFrom(this.freshRecord([]));
     this.d.persister.arm();
     await Promise.all(this.model.all().map((w) => this.register(w)));
     await this.pruneClosed(saved);
+    await Promise.all(replaced.map((id) => this.unregister(id)));
     return { opened: this.handles.size, skipped: plan.skipped.length };
+  }
+
+  /**
+   * IDX-30: open the first window before the host is ready (it renders a token-styled "Starting…" state and
+   * hydrates when the host arrives). Uses last launch's id and bounds so restore can usually adopt it as is.
+   * Nothing is registered or persisted here: the persister is still disarmed.
+   */
+  openEarly(hint: WindowHint | null): string {
+    const record: SavedWindow = hint
+      ? { id: hint.id, bounds: clampWindowBounds(hint.bounds, this.d.factory.workAreas(), WINDOW_MIN_SIZE, TOP_BAR_HEIGHT_PX), projectIds: [], activeProjectId: null, layout: null }
+      : this.freshRecord([]);
+    this.createFrom(record);
+    this.early = record.id;
+    return record.id;
+  }
+
+  /** The first open window's id and current bounds (saved by main for the next launch's early window). */
+  hint(): WindowHint | undefined {
+    for (const [id, h] of this.handles) if (!h.isDestroyed()) return { id, bounds: h.getBounds() };
+    return undefined;
   }
 
   openNew(projectIds: string[] = [], bounds?: Rect): string {
@@ -184,6 +212,31 @@ export class WindowManager {
   onEvent(cb: (e: WindowEvent) => void): () => void {
     this.listeners.add(cb);
     return () => { this.listeners.delete(cb); };
+  }
+
+  /**
+   * Hands the early window its saved record: its own (same id) when the plan has it, else the first planned
+   * window, moved under the early id (the old record is unregistered). With an empty plan it stays the fresh window.
+   */
+  private adoptEarly(planned: readonly SavedWindow[]): { open: SavedWindow[]; replaced: string[] } {
+    const id = this.early;
+    this.early = undefined;
+    const handle = id === undefined ? undefined : this.handles.get(id);
+    if (id === undefined || !handle || handle.isDestroyed()) return { open: [...planned], replaced: [] };
+    const mine = planned.find((w) => w.id === id) ?? planned[0];
+    if (!mine) return { open: [], replaced: [] };
+    this.model.upsert({ ...mine, id });
+    const b = handle.getBounds();
+    if (b.x !== mine.bounds.x || b.y !== mine.bounds.y || b.width !== mine.bounds.width || b.height !== mine.bounds.height) handle.setBounds(mine.bounds);
+    return { open: planned.filter((w) => w !== mine), replaced: mine.id === id ? [] : [mine.id] };
+  }
+
+  private async unregister(id: string): Promise<void> {
+    try {
+      await this.d.host.windowUnregister(id);
+    } catch (err) {
+      this.d.log('warn', `window.unregister failed for ${id}: ${String(err)}`);
+    }
   }
 
   private freshRecord(projectIds: string[], bounds?: Rect): SavedWindow {

@@ -26,6 +26,8 @@ export const TRAFFIC_LIGHT_POSITION = { x: 16, y: 19 } as const;
 export const WINDOW_DEFAULT_SIZE = { width: 1440, height: 900 } as const;
 export const WINDOW_MIN_SIZE = { width: LAYOUT.window.minWidth, height: LAYOUT.window.minHeight } as const;
 export const WINDOW_SAVE_DEBOUNCE_MS = 400;
+/** IDX-30: first window's id + bounds (in the data dir), so the next launch opens it before the host is up. */
+export const WINDOW_HINT_FILE = 'window-hint.json';
 export const DRAG_DROP_GRACE_MS = 150;
 export const UPDATE_CHECK_DELAY_MS = 5_000;
 export const UPDATE_PERIODIC_CHECK_MS = 4 * 60 * 60 * 1000;

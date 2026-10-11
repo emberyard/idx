@@ -1,3 +1,4 @@
+import type { Usage } from './usage';
 import type { Message, Part } from '../host/rpc';
 
 export interface ChangedFile { path: string; add: number; del: number }
@@ -5,12 +6,13 @@ export interface ToolCall { id: string; name: string; input: unknown; output: st
 export type WorkEntry = { kind: 'tool'; call: ToolCall } | { kind: 'thinking'; text: string } | { kind: 'note'; text: string };
 export type TimelineItem =
   | { kind: 'user'; id: string; text: string; images: string[] }
-  | { kind: 'work'; id: string; durationMs: number | null; startedAt: number; entries: WorkEntry[]; live: boolean }
+  | { kind: 'work'; id: string; durationMs: number | null; startedAt: number; entries: WorkEntry[]; live: boolean; usage?: Usage }
   | { kind: 'text'; id: string; text: string; streaming: boolean; answer?: Answer }
   | { kind: 'files'; id: string; messageId: string; files: ChangedFile[]; diff: boolean };
 
 /** Set on the last prose of a finished turn: the whole answer as markdown and the prompt it answers. */
-export interface Answer { markdown: string; promptId: string | null }
+/** `usage` only on turns with no work row (text-only), where "Worked for…" cannot carry it. */
+export interface Answer { markdown: string; promptId: string | null; usage?: Usage }
 interface Turn { startedAt: number; promptId: string | null; parts: { part: Part; messageId: string }[] }
 const isWork = (p: Part) => p.type === 'tool_use' || p.type === 'tool_result' || p.type === 'thinking';
 const stringify = (v: unknown) => (typeof v === 'string' ? v : JSON.stringify(v, null, 2));
@@ -36,6 +38,7 @@ function foldTurn(turn: Turn, live: boolean): TimelineItem[] {
       else if (part.type === 'text' && part.text.trim()) entries.push({ kind: 'note', text: part.text });
     }
     const worked = parts.find((p) => p.part.type === 'worked')?.part;
+    const usage = parts.find((p) => p.part.type === 'usage')?.part;
     items.push({
       kind: 'work',
       id: `work-${parts[0]?.messageId ?? turn.startedAt}`,
@@ -43,6 +46,7 @@ function foldTurn(turn: Turn, live: boolean): TimelineItem[] {
       startedAt: turn.startedAt,
       entries,
       live,
+      ...(usage?.type === 'usage' ? { usage } : {}),
     });
   }
   parts.slice(lastWork + 1).forEach(({ part, messageId }, i) => {
@@ -53,7 +57,10 @@ function foldTurn(turn: Turn, live: boolean): TimelineItem[] {
   if (live && last?.kind === 'text') last.streaming = true;
   const prose = items.filter((i): i is Extract<TimelineItem, { kind: 'text' }> => i.kind === 'text');
   const final = prose.at(-1);
-  if (!live && final) final.answer = { markdown: prose.map((p) => p.text.trim()).join('\n\n'), promptId: turn.promptId };
+  const usage = lastWork < 0 ? parts.find((p) => p.part.type === 'usage')?.part : undefined;
+  if (!live && final) {
+    final.answer = { markdown: prose.map((p) => p.text.trim()).join('\n\n'), promptId: turn.promptId, ...(usage?.type === 'usage' ? { usage } : {}) };
+  }
   return items;
 }
 

@@ -20,12 +20,16 @@ export function classify(
   return { status: 'done', attention: 'done' };
 }
 
+const n = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0);
+
 export class TurnTracker {
   #uses = new Map<string, { name: string; input: unknown }>();
   #changes: FileChange[] = [];
   #toolCount = 0;
   #lastText = '';
   #assistantError: string | undefined;
+  /** The CLI's running cost estimate at the previous result (its total is cumulative per query()). */
+  #lastTotalCost = 0;
 
   observe(ev: MapperEvent): void {
     switch (ev.kind) {
@@ -52,6 +56,27 @@ export class TurnTracker {
     }
   }
 
+  /** A usage part when the result carries usage numbers (crash/startup-error results may not). */
+  #usage(result: SDKResultMessage, durationMs: number): Part | undefined {
+    const u = result.usage as Partial<Record<string, unknown>> | undefined;
+    if (!u || typeof u['output_tokens'] !== 'number') return undefined;
+    const total = n(result.total_cost_usd);
+    const costUsd = Math.max(0, Math.round((total - this.#lastTotalCost) * 1e6) / 1e6);
+    this.#lastTotalCost = total;
+    const models = Object.values(result.modelUsage ?? {});
+    const modelIn = models.reduce((s, m) => s + n(m.inputTokens) + n(m.cacheReadInputTokens) + n(m.cacheCreationInputTokens), 0);
+    const modelOut = models.reduce((s, m) => s + n(m.outputTokens), 0);
+    return {
+      type: 'usage',
+      inputTokens: n(u['input_tokens']) + n(u['cache_read_input_tokens']) + n(u['cache_creation_input_tokens']),
+      outputTokens: n(u['output_tokens']),
+      durationMs: Math.max(0, Math.round(durationMs)),
+      costUsd,
+      totalCostUsd: total,
+      totalTokens: modelIn + modelOut,
+    };
+  }
+
   finish(
     result: SDKResultMessage,
     ctx: { interrupted: boolean; durationMs: number; summaryId: string; sessionId: string; now: number },
@@ -60,6 +85,8 @@ export class TurnTracker {
     if (this.#toolCount > 0) parts.push({ type: 'worked', durationMs: ctx.durationMs, toolCount: this.#toolCount });
     const files = aggregate(this.#changes);
     if (files.length > 0) parts.push({ type: 'files_changed', files });
+    const usage = this.#usage(result, ctx.durationMs);
+    if (usage) parts.push(usage);
     const outcome = classify(result, { interrupted: ctx.interrupted, lastText: this.#lastText, assistantError: this.#assistantError });
     this.#uses = new Map();
     this.#changes = [];

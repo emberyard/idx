@@ -70,6 +70,28 @@ describe('actions', () => {
     expect(st.projects.chat1?.kind).toBe('sandbox');
     expect(st.composerFocus).toBe(1);
   });
+  it('New chat in flight: nothing is sent to the session still in front; Send works again once the new chat is selected', async () => {
+    const { host, store, actions } = setup('idle');
+    let finish: () => void = () => {};
+    host.handlers['session.quickStart'] = () => new Promise((resolve) => {
+      finish = () => resolve({ project: makeProject({ id: 'chat1', name: 'chat-abc234' }), session: makeSession({ id: 'sq', projectId: 'chat1' }) });
+    });
+    const opening = actions.newChat();
+    expect(store.getState().startingChat).toBe(true);
+    await actions.send({ text: 'meant for the new chat', attachments: [], mode: 'send' });
+    expect(host.calls.filter((c) => c.method === 'session.send')).toEqual([]);
+    finish();
+    await opening;
+    expect(store.getState().startingChat).toBe(false);
+    await actions.send({ text: 'meant for the new chat', attachments: [], mode: 'send' });
+    expect(host.calls.filter((c) => c.method === 'session.send').map((c) => (c.params as { sessionId: string }).sessionId)).toEqual(['sq']);
+  });
+  it('a failed New chat clears the in-flight flag', async () => {
+    const { host, store, actions } = setup(null);
+    host.handlers['session.quickStart'] = () => Promise.reject(new Error('disk full'));
+    await actions.newChat();
+    expect(store.getState().startingChat).toBe(false);
+  });
   it('newChat failure leaves the window as it was', async () => {
     const { host, store, actions } = setup(null);
     host.handlers['session.quickStart'] = () => Promise.reject(new Error('disk full'));

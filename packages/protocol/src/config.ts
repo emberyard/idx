@@ -202,6 +202,8 @@ export const RENDERER = {
   toastDurationMs: 5000,
   tooltipDelayMs: 500,
   clockTickMs: 1000,
+  /** Refresh of relative ages ("3h", "6d") in lists such as Settings ▸ Archive. */
+  ageTickMs: 30_000,
   /** The transcript follows new output while scrolled within this distance (px) of the bottom; further up shows "Jump to latest". */
   followLatestPx: 48,
   historyLimit: 200,
@@ -252,6 +254,59 @@ export const FILES = {
   defaultIgnores: ['.git', 'node_modules', 'dist', 'out', 'build', '.next', '.turbo', 'coverage', '.cache', '.DS_Store'],
 } as const
 
+/**
+ * "Open in…" editors (audit D4). The desktop shell lists the ones installed (Spotlight by bundle id, else
+ * /Applications/<app>.app) and Settings ▸ General picks the default; the first installed one wins until then.
+ * `cli` is tried first when on PATH, then `open -a <app>`.
+ */
+export const EDITORS = [
+  { id: 'cursor', label: 'Cursor', app: 'Cursor', bundleId: 'com.todesktop.230313mzl4w4u92', cli: 'cursor' },
+  { id: 'vscode', label: 'VS Code', app: 'Visual Studio Code', bundleId: 'com.microsoft.VSCode', cli: 'code' },
+  { id: 'zed', label: 'Zed', app: 'Zed', bundleId: 'dev.zed.Zed', cli: 'zed' },
+  { id: 'sublime', label: 'Sublime Text', app: 'Sublime Text', bundleId: 'com.sublimetext.4', cli: 'subl' },
+  { id: 'xcode', label: 'Xcode', app: 'Xcode', bundleId: 'com.apple.dt.Xcode', cli: 'xed' },
+] as const;
+export type EditorId = (typeof EDITORS)[number]['id'];
+export const EDITOR_IDS = EDITORS.map((e) => e.id) as [EditorId, ...EditorId[]];
+/** An editor choice: one of EDITORS, or the file type's macOS default app. */
+export type EditorChoice = EditorId | 'default';
+export const SYSTEM_EDITOR_LABEL = 'System default';
+export function editorLabel(choice: EditorChoice): string {
+  return choice === 'default' ? SYSTEM_EDITOR_LABEL : EDITORS.find((e) => e.id === choice)?.label ?? SYSTEM_EDITOR_LABEL;
+}
+
+/**
+ * How a Gemini profile signs in (Settings ▸ Profiles). Google's terms pass (Confluence 224723366): the Gemini CLI
+ * is API-key only for individuals, and the Antigravity FAQ says wrapping `agy` in third-party apps is not supported
+ * under consumer plans. So the API key is the primary, default path (setting it switches the driver to `gemini`);
+ * the `agy` login still works but is labelled and listed second.
+ */
+/** Files panel (audit Next): the filter box lists the whole project once (host caps at FILES.treeMaxEntries). */
+export const FILES_PANEL = {
+  /** `files.tree` depth for the filter's one-shot listing (the host's max). */
+  filterDepth: 8,
+  /** Matches shown; the rest are a narrower query away. */
+  filterMaxResults: 200,
+  /** Shown above the matches when the listing stopped at the host's entry cap (FILES.treeMaxEntries) or at filterDepth. */
+  filterCappedNotice: 'Searched part of this project only (too many files or folders too deep). Narrow the query or browse the tree.',
+} as const;
+
+/** Desktop attention (notifications, Dock). */
+export const ATTENTION = {
+  /** A permission notification's "Tool: command" line is cut to this many characters. */
+  permissionLineMax: 120,
+} as const;
+
+export const GEMINI_SIGN_IN = {
+  envKey: 'GEMINI_API_KEY',
+  defaultMethod: 'api-key',
+  methods: [
+    { id: 'api-key', label: 'Gemini API key (recommended by Google)', description: 'Runs the gemini CLI with your own key from Google AI Studio.' },
+    { id: 'agy', label: 'Antigravity login — not supported by Google for third-party apps under consumer plans', description: 'Uses the agy sign-in on this Mac. It keeps working here, but Google does not support it for third-party apps on consumer plans.' },
+  ],
+} as const;
+export type GeminiSignIn = (typeof GEMINI_SIGN_IN.methods)[number]['id'];
+
 export const GEMINI = {
   idleMs: 1500,
   tickMs: 250,
@@ -294,10 +349,10 @@ export const GEMINI_STATUS_MARKERS = {
  * Where a key works. `app` keys are global (native menu + window keydown); the rest only work inside
  * that surface and are listed in Settings ▸ Shortcuts for discoverability.
  */
-export type ShortcutScope = 'app' | 'composer' | 'permission' | 'palette';
+export type ShortcutScope = 'app' | 'composer' | 'permission' | 'palette' | 'find';
 /** Settings ▸ Shortcuts group headings, in display order. */
 export const SHORTCUT_SCOPE_LABELS: Readonly<Record<ShortcutScope, string>> = {
-  app: 'Everywhere', composer: 'Composer', permission: 'Permission cards', palette: 'In the ⌘K palette',
+  app: 'Everywhere', composer: 'Composer', permission: 'Permission cards', palette: 'In the ⌘K palette', find: 'In the find bar',
 };
 /** Native menu the key's item lives in. */
 export type ShortcutMenu = 'app' | 'file' | 'edit' | 'view' | 'chat' | 'go';
@@ -354,12 +409,15 @@ export const SHORTCUTS = [
   { id: 'session.archive', keys: ['mod+shift+backspace'], label: 'Archive the session', scope: 'app', menu: 'chat', menuLabel: 'Archive Session', command: 'archive-session' },
   { id: 'answer.copy', keys: ['mod+shift+c'], label: 'Copy the last answer (Markdown)', scope: 'app', menu: 'chat', menuLabel: 'Copy Last Answer', command: 'copy-last-answer' },
   { id: 'session.copyTranscript', keys: ['mod+shift+m'], label: 'Copy the transcript (Markdown)', scope: 'app', menu: 'chat', menuLabel: 'Copy Transcript', command: 'copy-transcript' },
+  { id: 'transcript.find', keys: ['mod+f'], label: 'Find in the transcript', scope: 'app', menu: 'chat', menuLabel: 'Find in Transcript…', command: 'find-in-transcript' },
   { id: 'transcript.jumpLatest', keys: ['mod+shift+l'], label: 'Jump to the latest message', scope: 'app', menu: 'chat', menuLabel: 'Jump to Latest', command: 'jump-to-latest' },
   // IDX-25: Home = no project in front (a centred composer + recents). Tabs stay in the strip.
   { id: 'home.go', keys: ['mod+shift+h'], label: 'Go home', scope: 'app', menu: 'go', menuLabel: 'Home', command: 'go-home' },
   { id: 'attention.next', keys: ['mod+shift+u'], label: 'Next session waiting on you', scope: 'app', menu: 'go', menuLabel: 'Next Needs You', command: 'next-needs-you' },
   { id: 'project.prev', keys: ['mod+shift+['], label: 'Previous project tab', scope: 'app', menu: 'go', menuLabel: 'Previous Project', command: 'prev-project' },
   { id: 'project.next', keys: ['mod+shift+]'], label: 'Next project tab', scope: 'app', menu: 'go', menuLabel: 'Next Project', command: 'next-project' },
+  { id: 'session.prev', keys: ['mod+alt+up'], label: 'Previous session in the sidebar', scope: 'app', menu: 'go', menuLabel: 'Previous Session', command: 'prev-session' },
+  { id: 'session.next', keys: ['mod+alt+down'], label: 'Next session in the sidebar', scope: 'app', menu: 'go', menuLabel: 'Next Session', command: 'next-session' },
   { id: 'project.switch', keys: ['mod+1…9'], label: 'Switch to project 1–9', scope: 'app', menu: 'go' },
   { id: 'view.zoomReset', keys: ['mod+0'], label: 'Actual size', scope: 'app', menu: 'view' },
   { id: 'view.zoomIn', keys: ['mod+plus'], label: 'Zoom in', scope: 'app', menu: 'view' },
@@ -381,6 +439,10 @@ export const SHORTCUTS = [
   { id: 'palette.move', keys: ['up', 'down'], label: 'Move through results', scope: 'palette' },
   { id: 'palette.open', keys: ['enter'], label: 'Open the result', scope: 'palette' },
   { id: 'palette.close', keys: ['esc'], label: 'Close the palette', scope: 'palette' },
+  // Find bar (⌘F). Handled by chat/FindBar.tsx.
+  { id: 'find.next', keys: ['enter'], label: 'Next match', scope: 'find' },
+  { id: 'find.prev', keys: ['shift+enter'], label: 'Previous match', scope: 'find' },
+  { id: 'find.close', keys: ['esc'], label: 'Close find', scope: 'find' },
 ] as const satisfies readonly ShortcutInfo[];
 
 export type ShortcutId = (typeof SHORTCUTS)[number]['id'];

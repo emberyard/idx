@@ -165,3 +165,7 @@
   & th, & td { border: var(--idx-size-hairline) solid var(--idx-border); padding: 0.25em 0.5em; }
   & hr { border-color: var(--idx-border); }
 }
+
+/* ⌘F in the transcript (chat/FindBar.tsx): CSS Custom Highlight API, so the transcript DOM is never rewritten. */
+::highlight(idx-find) { background-color: var(--idx-selection); }
+::highlight(idx-find-current) { background-color: var(--idx-primary); color: var(--idx-primary-foreground); }

@@ -1,11 +1,15 @@
-import { LAYOUT, PERMISSION_MODES, PRODUCT_NAME, SANDBOX_CLEANUP_MAX_DAYS, SHORTCUTS, SHORTCUT_SCOPE_LABELS, type ShortcutScope, permissionModeInfo } from '#config';
+import { type EditorChoice, LAYOUT, PERMISSION_MODES, editorLabel, PRODUCT_NAME, SANDBOX_CLEANUP_MAX_DAYS, SHORTCUTS, SHORTCUT_SCOPE_LABELS, type ShortcutScope, permissionModeInfo } from '#config';
 import { BypassConfirm } from '../composer/BypassConfirm';
+import { ArchiveSettings } from './Archive';
+import { Card, Row, StackContext } from './parts';
+import { GeminiSignInPicker } from './GeminiSignIn';
 import { ChevronDown, Monitor, Moon, Sun, UserRound } from 'lucide-react';
-import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNarrowerThan } from '../lib/useElementWidth';
 import { useReadingWidth } from '../lib/readingWidth';
 import { preload, type UpdateStatus } from '../host/preload';
 import { cn } from '../lib/cn';
+import { useEditor, useInstalledEditors } from '../lib/editor';
 import { useAsync } from '../lib/useAsync';
 import { useClient, useIdx, useIdxStore } from '../store/context';
 import { modeForProject } from '../store/modes';
@@ -13,25 +17,6 @@ import { usePrefs } from '../theme/prefs';
 import { type ThemePreference, useTheme } from '../theme/theme';
 import { AsyncBoundary, Badge, Button, Dialog, DropdownMenu, EmptyState, Input, Kbd, SkeletonList, Tabs, toast } from '../ui';
 
-/** true when the page is narrower than `LAYOUT.settingsSplitMinWidth` — rows stack (one column). */
-const StackContext = createContext(false);
-
-/** Two columns (label · control) on a roomy page; one column (control under its label) on a narrow one. */
-function Row({ label, description, compact = false, children }: { label: string; description?: string | undefined; compact?: boolean; children: ReactNode }) {
-  const stack = useContext(StackContext);
-  return (
-    <div data-row-layout={stack ? 'stack' : 'split'}
-      className={cn('flex gap-4 border-b border-border px-4 last:border-b-0', compact ? 'min-h-row-slim py-1.5' : 'min-h-session-card py-3',
-        stack ? 'flex-col items-start gap-2' : 'items-center')}>
-      <div className={cn('min-w-0', stack ? 'w-full' : 'flex-1')}>
-        <p className="text-sm font-medium">{label}</p>
-        {description ? <p className="text-xs text-muted-foreground">{description}</p> : null}
-      </div>
-      {children}
-    </div>
-  );
-}
-const Card = ({ children }: { children: ReactNode }) => <div className="rounded-xl border border-border bg-card">{children}</div>;
 
 /** Host setting: the host archives (never deletes) sandboxes idle this long when it starts. */
 function SandboxCleanup() {
@@ -64,6 +49,21 @@ function SandboxCleanup() {
           onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
         days
       </label>
+    </Row>
+  );
+}
+
+/** "Open in…" everywhere (files, diff, strip): the editors found on this Mac plus the macOS default app (audit D4). */
+function DefaultEditor() {
+  const prefs = usePrefs();
+  const editor = useEditor();
+  const installed = useInstalledEditors((s) => s.list);
+  const choices: EditorChoice[] = [...(installed ?? []), 'default'];
+  return (
+    <Row label="Open files in" description={installed && installed.length === 0 ? 'No supported editor found; files open in their default app.' : 'Used by every Open in… button.'}>
+      <DropdownMenu label="Open files in" align="end"
+        entries={choices.map((c) => ({ kind: 'item', id: c, label: editorLabel(c), checked: c === editor.choice, onSelect: () => prefs.update({ editor: c }) }))}
+        trigger={(p) => <Button {...p} variant="outline" size="sm" aria-label={`Open files in: ${editor.label}`}>{editor.label}<ChevronDown /></Button>} />
     </Row>
   );
 }
@@ -149,6 +149,7 @@ function General() {
         <Tabs label="Session header" value={prefs.sessionHeader ? 'show' : 'hide'} onValueChange={(v) => prefs.update({ sessionHeader: v === 'show' })}
           items={[{ value: 'show', label: 'Show' }, { value: 'hide', label: 'Hide' }]} />
       </Row>
+      <DefaultEditor />
       <SandboxCleanup />
     </Card>
   );
@@ -193,12 +194,15 @@ function Profiles() {
       empty={<EmptyState compact icon={UserRound} title="No profiles configured" description="The personal profile uses your normal login." />}>
       <Card>
         {(profiles.data ?? []).map((p) => (
-          <Row key={p.id} label={p.label} description={Object.keys(p.env).length ? undefined : 'No extra environment'}>
-            <div className="flex flex-col items-end gap-1">
-              <Badge>{p.provider}</Badge>
-              {Object.keys(p.env).map((k) => <code key={k} className="font-mono text-2xs text-muted-foreground">{`${k}=••••`}</code>)}
-            </div>
-          </Row>
+          <div key={p.id}>
+            <Row label={p.label} description={Object.keys(p.env).length ? undefined : 'No extra environment'}>
+              <div className="flex flex-col items-end gap-1">
+                <Badge>{p.provider}</Badge>
+                {Object.keys(p.env).map((k) => <code key={k} className="font-mono text-2xs text-muted-foreground">{`${k}=••••`}</code>)}
+              </div>
+            </Row>
+            {p.provider === 'gemini' ? <div className="border-b border-border px-4 pb-3 last:border-b-0"><GeminiSignInPicker profile={p} onSaved={profiles.retry} /></div> : null}
+          </div>
         ))}
       </Card>
     </AsyncBoundary>
@@ -249,8 +253,8 @@ function About() {
   );
 }
 
-const TITLES = { general: 'General', permissions: 'Permissions', appearance: 'Appearance', profiles: 'Profiles', shortcuts: 'Shortcuts', about: 'About' } as const;
-const BODY = { general: General, permissions: Permissions, appearance: Appearance, profiles: Profiles, shortcuts: Shortcuts, about: About } as const;
+const TITLES = { general: 'General', permissions: 'Permissions', appearance: 'Appearance', profiles: 'Profiles', shortcuts: 'Shortcuts', archive: 'Archive', about: 'About' } as const;
+const BODY = { general: General, permissions: Permissions, appearance: Appearance, profiles: Profiles, shortcuts: Shortcuts, archive: ArchiveSettings, about: About } as const;
 
 export function SettingsView() {
   const section = useIdx((s) => s.settingsSection);

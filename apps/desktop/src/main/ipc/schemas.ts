@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { Id, PanelLayout } from '@idx/protocol/schemas';
+import { EDITOR_IDS } from '@idx/protocol/config';
 import { IPC } from '../../shared/ipc';
 
 const MAX_URL = 8_192;
@@ -24,7 +25,7 @@ export const PanelRectSchema = z.strictObject({
   height: z.number().finite().nonnegative(),
 });
 
-export const EditorSchema = z.enum(['cursor', 'vscode', 'default']);
+export const EditorSchema = z.enum([...EDITOR_IDS, 'default']);
 
 /**
  * Argument tuple per renderer → main channel. Every renderer-supplied value is parsed here before use;
@@ -55,6 +56,7 @@ export const IPC_ARGS = {
   [IPC.saveClipboardImage]: z.tuple([]),
   [IPC.revealInFinder]: z.tuple([AbsPath]),
   [IPC.openInEditor]: z.tuple([AbsPath, EditorSchema]),
+  [IPC.listEditors]: z.tuple([]),
   [IPC.updateCheck]: z.tuple([]),
   [IPC.updateInstall]: z.tuple([]),
   [IPC.updateGetStatus]: z.tuple([]),

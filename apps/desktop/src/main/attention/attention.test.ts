@@ -23,3 +23,28 @@ describe('attention math', () => {
     expect(notificationCopy(a('s1', 'done')).body).toBe('Finished');
   });
 });
+
+describe('permission line, dock entries (IDX-30)', () => {
+  it('a permission line names the tool and its command or file, capped', async () => {
+    const { permissionLine } = await import('./attention');
+    expect(permissionLine({ tool: 'Bash', input: { command: 'pnpm test' } })).toBe('Bash: pnpm test');
+    expect(permissionLine({ tool: 'Edit', input: { file_path: '/p/a.ts' } })).toBe('Edit: /p/a.ts');
+    expect(permissionLine({ tool: 'WebFetch', input: 7 })).toBe('WebFetch');
+    expect(permissionLine({ tool: 'Bash', input: { command: 'x'.repeat(300) } }).length).toBeLessThanOrEqual(120);
+    expect(notificationCopy(a('s1', 'permission'), 'One', 'Bash: pnpm test')).toEqual({ title: 'One', body: 'Needs your permission: Bash: pnpm test' });
+  });
+  it('Dock rows read "<project> — <session title>", so two waiting sessions of one project differ', async () => {
+    const { dockEntries } = await import('./attention');
+    const titles: Record<string, string> = { s1: 'Fix login', s2: 'Draft README' };
+    expect(dockEntries([a('s1', 'permission', 1), a('s2', 'question', 2)], () => 'idx', (id) => titles[id]).map((e) => e.label))
+      .toEqual(['idx — Fix login', 'idx — Draft README']);
+  });
+  it('the Dock lists sessions waiting on you, oldest first, one row each, named by project', async () => {
+    const { dockEntries } = await import('./attention');
+    const items = [a('s2', 'question', 5), a('s1', 'permission', 1), a('s1', 'question', 2), a('s3', 'done', 0)];
+    expect(dockEntries(items, (id) => (id === 'p1' ? 'idx' : undefined))).toEqual([
+      { sessionId: 's1', projectId: 'p1', label: 'idx — needs your permission' },
+      { sessionId: 's2', projectId: 'p1', label: 'idx — has a question' },
+    ]);
+  });
+});

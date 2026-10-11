@@ -1,7 +1,7 @@
 import { PRODUCT_NAME } from '#config';
 import { PlugZap } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { createHostClient, untypedClient } from '../host/client';
+import { createHostClient, type ReconnectingHostClient, untypedClient } from '../host/client';
 import { preload } from '../host/preload';
 import type { HostClient } from '../host/rpc';
 import { CommandPalette } from '../palette/CommandPalette';
@@ -28,6 +28,7 @@ import { Button, EmptyState, Skeleton, ToastViewport } from '../ui';
 import { ChatView } from './ChatView';
 import { ErrorBoundary } from './ErrorBoundary';
 import { useGlobalShortcuts } from './useGlobalShortcuts';
+import { runShortcut, shortcutForKey, shortcutForMenuCommand, type ShortcutId } from '../keys/shortcuts';
 
 function useHydration() {
   const client = useClient();
@@ -71,11 +72,19 @@ function useDesktopSignals() {
   }, [actions, client, store]);
 }
 
-function Root() {
+/** A key or menu command pressed while the window was still "Starting…". */
+type Queued = { id: ShortcutId; index?: number };
+
+function Root({ queued }: { queued?: Queued[] | undefined }) {
   const retry = useHydration();
   useGlobalShortcuts();
   useDesktopSignals();
   const boot = useIdx((s) => s.boot);
+  // Replay what was pressed during "Starting…" (e.g. ⌘⇧H), in order, once the window has hydrated.
+  useEffect(() => {
+    if (boot.status !== 'ready' || !queued || queued.length === 0) return;
+    for (const q of queued.splice(0)) runShortcut(q.id, q.index);
+  }, [boot.status, queued]);
   const connection = useIdx((s) => s.connection);
   const view = useIdx((s) => s.view);
   const projectId = useIdx((s) => s.activeProjectId);
@@ -127,13 +136,57 @@ function Root() {
   );
 }
 
-export function App({ client: injected, store: injectedStore }: { client?: HostClient; store?: IdxStore } = {}) {
+type Endpoint = { port: number; token: string | null };
+/** A host client that may follow a restarted host (the real one does; test fakes need not). */
+type Connect = (ep: Endpoint) => HostClient & Partial<Pick<ReconnectingHostClient, 'setEndpoint'>>;
+const defaultConnect: Connect = (ep) => createHostClient(ep);
+
+/**
+ * The first window opens while the host boots. Until the endpoint arrives it shows a token-styled
+ * "Starting…" frame (same shape as the boot skeleton, draggable top bar); then it connects and hydrates.
+ */
+function Starting({ queue }: { queue: Queued[] }) {
+  // Nothing is mounted to handle keys or menu commands yet: queue app shortcuts instead of dropping them.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const hit = shortcutForKey(e);
+      if (!hit) return;
+      e.preventDefault();
+      queue.push(hit);
+    };
+    window.addEventListener('keydown', onKey, true);
+    const offMenu = preload().onMenuCommand((c) => { const hit = shortcutForMenuCommand(c); if (hit) queue.push(hit); });
+    return () => { window.removeEventListener('keydown', onKey, true); offMenu(); };
+  }, [queue]);
+  return (
+    <div role="status" aria-label={`Starting ${PRODUCT_NAME}`} className="flex h-full flex-col bg-background">
+      <div className="app-drag h-topbar border-b border-border" />
+      <div className="flex flex-1">
+        <div className="w-sidebar bg-sidebar p-2"><Skeleton className="h-session-card w-full rounded-md" /></div>
+        <div className="flex flex-1 items-center justify-center">
+          <p className="animate-pulse-status text-sm text-muted-foreground">Starting {PRODUCT_NAME}…</p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Connected({ endpoint, connect, store: injectedStore, queued }: { endpoint: Endpoint; connect: Connect; store?: IdxStore | undefined; queued: Queued[] }) {
   const [client] = useState<HostClient>(() => {
-    if (injected) return injected;
-    const c = createHostClient({ port: preload().hostPort, token: preload().hostToken });
-    preload().onHost((h) => c.setEndpoint(h.port, h.token));
+    const c = connect(endpoint);
+    let last = endpoint;
+    // A host restart moves the endpoint; the wake-up for an early window repeats the current one (ignored).
+    preload().onHost((h) => {
+      if (h.port === last.port && h.token === last.token) return;
+      last = h;
+      c.setEndpoint?.(h.port, h.token);
+    });
     return c;
   });
+  return <Wired client={client} store={injectedStore} queued={queued} />;
+}
+
+function Wired({ client, store: injectedStore, queued }: { client: HostClient; store?: IdxStore | undefined; queued?: Queued[] | undefined }) {
   const [terminals] = useState(() => createLazyRegistry(untypedClient(client)));
   const [store] = useState(() => injectedStore ?? createIdxStore(preload().windowId, {
     draft: { model: null, mode: modeForProject(null), profileId: usePrefs.getState().defaultProfileId },
@@ -142,9 +195,22 @@ export function App({ client: injected, store: injectedStore }: { client?: HostC
     <IdxProvider store={store} client={client}>
       <TerminalRegistryProvider registry={terminals}>
         <div data-testid="app-root" className="h-full">
-          <Root />
+          <Root queued={queued} />
         </div>
       </TerminalRegistryProvider>
     </IdxProvider>
   );
+}
+
+export function App({ client, store, connect = defaultConnect }: { client?: HostClient; store?: IdxStore; connect?: Connect } = {}) {
+  const [queued] = useState<Queued[]>(() => []);
+  const [endpoint, setEndpoint] = useState<Endpoint | null>(() =>
+    client || preload().hostReady === false ? null : { port: preload().hostPort, token: preload().hostToken });
+  useEffect(() => {
+    if (client || endpoint) return undefined;
+    return preload().onHost((h) => setEndpoint({ port: h.port, token: h.token }));
+  }, [client, endpoint]);
+  if (client) return <Wired client={client} store={store} />;
+  if (!endpoint) return <Starting queue={queued} />;
+  return <Connected endpoint={endpoint} connect={connect} store={store} queued={queued} />;
 }
