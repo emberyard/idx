@@ -148,7 +148,8 @@ export const DATA_REMOVAL = {
     { path: 'Library/Saved Application State/{appId}.savedState', label: 'Saved window state (macOS)' },
     { path: 'Library/Caches/{appId}', label: 'System cache' },
     { path: 'Library/Caches/{appId}.ShipIt', label: 'Update installer state (Squirrel)' },
-    { path: 'Library/Caches/{updaterCacheDir}', label: 'Downloaded updates' },
+    // Shared name across flavours, but only the prod app downloads updates (dev has no feed): never listed for dev.
+    { path: 'Library/Caches/{updaterCacheDir}', label: 'Downloaded updates', prodOnly: true },
     { path: 'Library/HTTPStorages/{appId}', label: 'Network storage (macOS)' },
     { path: 'Library/WebKit/{appId}', label: 'WebKit storage (macOS)' },
   ],
@@ -167,6 +168,11 @@ export const DATA_REMOVAL = {
   pollSeconds: 0.2,
   /** `security delete-generic-password` removes one match per call; this caps the loop. */
   keychainMaxItems: 5,
+  /**
+   * A data folder other than the default `~/Library/Application Support/<IDX|IDX-dev>` (IDX_DATA_DIR) is only removed
+   * when its name is exactly the default name or it already holds one of these IDX files.
+   */
+  dataDirMarkers: ['idx.db', 'host.json', 'secrets.key'],
   /** Absolute tool paths the cleanup script runs (tests swap in fakes). */
   bins: { sh: '/bin/sh', security: '/usr/bin/security', defaults: '/usr/bin/defaults' },
   copy: {
@@ -178,6 +184,8 @@ export const DATA_REMOVAL = {
     typeToConfirm: (name: string) => `Type ${name} to confirm`,
     confirm: 'Quit and remove',
     failed: (name: string) => `${name} data wasn't removed`,
+    /** Removal never goes through the "chats are running" quit prompt: it is refused until they finish. */
+    running: (n: number) => `${n} chat${n === 1 ? ' is' : 's are'} still running. Stop ${n === 1 ? 'it' : 'them'} first, then remove the data.`,
     keychainItem: (service: string) => `Keychain item "${service}"`,
   },
 } as const;

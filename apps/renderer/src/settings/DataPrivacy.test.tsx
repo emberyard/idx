@@ -3,6 +3,8 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { DATA_REMOVAL } from '#config';
 import type { MenuCommand } from '../host/preload';
+import { createFakeHost } from '../test/fakeHost';
+import { makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { SettingsNav } from './SettingsNav';
 import { SettingsView } from './SettingsView';
@@ -62,6 +64,25 @@ describe('Settings ▸ Data & privacy (IDX-51)', () => {
     await user.type(within(dialog).getByRole('textbox', { name: 'Type IDX to confirm' }), 'IDX');
     await user.click(within(dialog).getByRole('button', { name: DATA_REMOVAL.copy.confirm }));
     expect(await screen.findByText('not an IDX path: /Users/r/Projects')).toBeInTheDocument();
+  });
+
+  it('refuses while chats are running, so the quit prompt never shows (and can never be cancelled mid-removal)', async () => {
+    const client = createFakeHost({ 'session.list': () => [makeSession({ id: 's1', status: 'working' }), makeSession({ id: 's2', status: 'idle' })] });
+    const { user } = renderWithIdx(<>{ui}<ToastViewport /></>, { ...data, client });
+    await user.click(await screen.findByRole('button', { name: DATA_REMOVAL.copy.button('IDX') }));
+    const dialog = screen.getByRole('dialog', { name: DATA_REMOVAL.copy.title('IDX') });
+    await user.type(within(dialog).getByRole('textbox', { name: 'Type IDX to confirm' }), 'IDX');
+    await user.click(within(dialog).getByRole('button', { name: DATA_REMOVAL.copy.confirm }));
+    expect(await screen.findByText(DATA_REMOVAL.copy.running(1))).toBeInTheDocument();
+    expect(pm().removeAllData).not.toHaveBeenCalled();
+  });
+
+  it('needs the name exactly: surrounding spaces do not arm it', async () => {
+    const { user } = renderWithIdx(ui, data);
+    await user.click(await screen.findByRole('button', { name: DATA_REMOVAL.copy.button('IDX') }));
+    const dialog = screen.getByRole('dialog', { name: DATA_REMOVAL.copy.title('IDX') });
+    await user.type(within(dialog).getByRole('textbox', { name: 'Type IDX to confirm' }), ' IDX ');
+    expect(within(dialog).getByRole('button', { name: DATA_REMOVAL.copy.confirm })).toBeDisabled();
   });
 
   it('Help ▸ Uninstall IDX… opens this page', async () => {

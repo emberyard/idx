@@ -5,6 +5,7 @@ import { DATA_REMOVAL } from '@idx/protocol/config-desktop';
 import type { DataPlan } from '../../shared/bridge';
 import type { Log } from '../log';
 import { cleanupScript, dataPlan, startCleanup, type DataIdentity } from './data-removal';
+import { hostPid } from './host-pid';
 
 export interface DataRemoval {
   plan(): DataPlan;
@@ -25,12 +26,13 @@ export function electronDataRemoval(log: Log): DataRemoval {
       try {
         const id = identity();
         const plan = dataPlan(id);
-        // Armed on will-quit, which only fires once the quit really goes ahead (after the running-chats guard and the
-        // host shutdown). Cancelling the guard leaves it unarmed again after DATA_REMOVAL.armSeconds, so a much later
-        // ⌘Q never deletes anything.
+        // Armed on will-quit, which only fires once the quit really goes ahead (after the host shutdown). The renderer
+        // refuses while chats are running, so the "chats are running" quit prompt (which could be cancelled) does not
+        // show; if the quit still has not happened after DATA_REMOVAL.armSeconds it is disarmed and nothing is removed.
+        const host = hostPid(id.dataDir);
         const run = () => {
           clearTimeout(disarm);
-          const pid = startCleanup(cleanupScript(plan, { pid: process.pid, appId: id.appId }));
+          const pid = startCleanup(cleanupScript(plan, { pids: [process.pid, ...(host ? [host] : [])], appId: id.appId }));
           log('warn', `remove all data: cleanup ${pid ?? '?'} removes ${plan.paths.length} paths + "${plan.keychain.service}" after quit`);
         };
         const disarm = setTimeout(() => { app.removeListener('will-quit', run); log('info', 'remove all data: quit cancelled, nothing removed'); },

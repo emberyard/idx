@@ -33,7 +33,8 @@ for IDX Dev (unsigned local builds and `pnpm dev`). `IDX_DATA_DIR` overrides it,
 | Login Keychain item **"IDX Safe Storage"** (account "IDX Key") | Encrypts `secrets.key`; created the first time you save an API key | Electron `safeStorage` |
 
 IDX Dev uses the bundle id `dev.emberyard.idx.dev` and the Keychain item "IDX Dev Safe Storage" instead, so removing
-one flavour's data never touches the other's. The list in the app comes from
+one flavour's data never touches the other's. The updater cache name is the same for both, but only IDX downloads
+updates, so IDX Dev's list leaves it out. The list in the app comes from
 `apps/desktop/src/main/uninstall/data-removal.ts` (`dataPlan`), which is what removal acts on.
 
 ## Not IDX data (never removed)
@@ -44,12 +45,19 @@ one flavour's data never touches the other's. The list in the app comes from
 
 ## How removal works
 
-1. The confirmation lists every path that exists plus the Keychain item, and stays disabled until you type `IDX`.
-2. IDX quits the normal way. If chats are running you are asked first; cancelling there removes nothing.
-3. Once IDX has exited, a detached shell deletes the paths, runs `defaults delete <bundle id>` (the preferences
-   daemon caches the plist) and `security delete-generic-password -s "IDX Safe Storage"`. If IDX is still running
-   two minutes later, it gives up without deleting anything.
-4. A path that is not clearly an IDX path (for example a mistaken `IDX_DATA_DIR`) is refused, and nothing is removed.
+1. The confirmation lists every path that exists plus the Keychain item, and stays disabled until you type `IDX`
+   exactly.
+2. While any chat is still running, removal is refused (stop the chats first). So the usual "chats are running" quit
+   prompt never appears, and a removal can never be left armed behind a cancelled quit.
+3. IDX quits the normal way and stops its host. Once both the app and the host process have exited, a detached shell
+   deletes the paths, runs `defaults delete <bundle id>` (the preferences
+   daemon caches the plist) and `security delete-generic-password -s "IDX Safe Storage"`. If either is still running
+   two minutes later, it gives up without deleting anything. If the quit has not happened a minute after you confirm,
+   the removal is disarmed.
+4. Every path is checked first, and the whole removal is refused if one fails: no relative paths, `..`, `/`, your
+   home folder or a parent of it, and every Library path must name the bundle id or the updater cache. A data folder
+   moved with `IDX_DATA_DIR` must be named exactly `IDX` / `IDX-dev` or already hold `idx.db`, `host.json` or
+   `secrets.key`, so `IDX_DATA_DIR=~/Documents/IDX-notes` is refused rather than emptied.
 
 ## Removing it by hand
 

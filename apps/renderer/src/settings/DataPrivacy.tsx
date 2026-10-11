@@ -4,6 +4,7 @@ import { FolderOpen } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { preload } from '../host/preload';
 import { useAsync } from '../lib/useAsync';
+import { useClient } from '../store/context';
 import { AsyncBoundary, Button, Dialog, IconButton, Input, SkeletonList, toast } from '../ui';
 import { Card, Row } from './parts';
 
@@ -58,10 +59,14 @@ export function RemoveAllData({ plan }: { plan: DataPlan }) {
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState('');
   const cancel = useRef<HTMLButtonElement>(null);
-  const armed = typed.trim() === plan.productName;
+  const client = useClient();
+  const armed = typed === plan.productName;
   const close = (o: boolean) => { setOpen(o); if (!o) setTyped(''); };
   const confirm = async () => {
     if (!armed) return;
+    // Same check as the quit prompt: with chats running, refuse here instead of letting that prompt be cancelled.
+    const running = await client.call('session.list', {}).then((l) => l.filter((s) => s.status === 'working' && !s.archived).length, () => 0);
+    if (running > 0) { toast({ title: C.failed(plan.productName), description: C.running(running), tone: 'warning' }); return; }
     const r = await preload().removeAllData().catch((e: unknown) => ({ ok: false as const, message: e instanceof Error ? e.message : String(e) }));
     if (!r.ok) toast({ title: C.failed(plan.productName), description: r.message, tone: 'error' });
     close(false);

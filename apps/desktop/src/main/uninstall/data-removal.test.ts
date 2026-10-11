@@ -80,6 +80,8 @@ describe('dataPlan (IDX-51)', () => {
     expect(plan.paths[0]?.path).toBe(join(home, 'Library/Application Support/IDX-dev'));
     expect(plan.paths.some((p) => p.path.endsWith('/dev.emberyard.idx.plist'))).toBe(false);
     expect(plan.paths.some((p) => p.path.endsWith('/dev.emberyard.idx.dev.plist'))).toBe(true);
+    // The updater cache folder name is shared, but only the prod app downloads updates: dev never lists it.
+    expect(plan.paths.some((p) => p.path.endsWith('/@idxdesktop-updater'))).toBe(false);
     expect(plan.keychain.service).toBe('IDX Dev Safe Storage');
   });
 
@@ -113,19 +115,53 @@ describe('assertRemovable: a bad data dir never turns into rm -rf ~', () => {
     expect(() => dataPlan(identity('prod', join(home, 'Projects')))).toThrow(UnsafeDataPathError);
   });
 
-  it('accepts an IDX_DATA_DIR override that is an IDX folder', () => {
-    expect(dataPlan(identity('prod', join(home, 'tmp/idx-e2e')), () => false).paths[0]?.path).toBe(join(home, 'tmp/idx-e2e'));
+  it.each(['Documents/IDX-stuff', 'Documents/idx', 'code/idx', 'Documents/My IDX Notes'])(
+    'refuses an IDX_DATA_DIR whose name only mentions IDX but holds no IDX files (%s)', (rel) => {
+      const dir = join(home, rel);
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, 'taxes.pdf'), 'x');
+      expect(() => dataPlan(identity('prod', dir))).toThrow(/not an IDX data folder/);
+    });
+
+  it('accepts an IDX_DATA_DIR override that holds IDX files, or is named exactly like the default', () => {
+    const dir = join(home, 'tmp/idx-e2e');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'host.json'), '{}');
+    expect(dataPlan(identity('prod', dir)).paths[0]?.path).toBe(dir);
+    expect(dataPlan(identity('prod', join(home, 'elsewhere/IDX')), () => false).paths[0]?.path).toBe(join(home, 'elsewhere/IDX'));
   });
 });
 
 describe('cleanupScript, run for real against a scratch HOME', () => {
+  it('also waits for the host (an adopted host is only signalled at quit), on one shared deadline', () => {
+    const id = identity('prod');
+    seed(id);
+    const plan = dataPlan(id);
+    const idx = fakeIdx(0.3);
+    const host = fakeIdx(30);
+    try {
+      const r = runScript(cleanupScript(plan, { pids: [idx, host], appId: id.appId, bins, quitWaitSeconds: 1 }));
+      expect(r.status).toBe(3);
+      for (const p of plan.paths) expect(existsSync(p.path), p.path).toBe(true);
+    } finally {
+      process.kill(host);
+    }
+  });
+
+  it('hostPid reads the pid from <data>/host.json, and nothing from a missing or bad lockfile', async () => {
+    const { hostPid } = await import('./host-pid');
+    expect(hostPid('/d', () => JSON.stringify({ pid: 4242, port: 1 }))).toBe(4242);
+    expect(hostPid('/d', () => { throw new Error('ENOENT'); })).toBeUndefined();
+    expect(hostPid('/d', () => JSON.stringify({ pid: 'x' }))).toBeUndefined();
+  });
+
   it('waits for IDX to exit, then removes every path and the Keychain items, and leaves everything else', async () => {
     const id = identity('prod');
     const keep = seed(id);
     const plan = dataPlan(id);
     const idx = fakeIdx(1);
     const startedAt = Date.now();
-    const r = runScript(cleanupScript(plan, { pid: idx, appId: id.appId, bins }));
+    const r = runScript(cleanupScript(plan, { pids: [idx], appId: id.appId, bins }));
     expect(r.status).toBe(0);
     expect(Date.now() - startedAt).toBeGreaterThanOrEqual(800);
     for (const p of plan.paths) expect(existsSync(p.path), p.path).toBe(false);
@@ -142,7 +178,7 @@ describe('cleanupScript, run for real against a scratch HOME', () => {
     const plan = dataPlan(id);
     const idx = fakeIdx(30);
     try {
-      const r = runScript(cleanupScript(plan, { pid: idx, appId: id.appId, bins, quitWaitSeconds: 0.5 }));
+      const r = runScript(cleanupScript(plan, { pids: [idx], appId: id.appId, bins, quitWaitSeconds: 0.5 }));
       expect(r.status).toBe(3);
       for (const p of plan.paths) expect(existsSync(p.path), p.path).toBe(true);
       expect(existsSync(log)).toBe(false);
@@ -154,8 +190,9 @@ describe('cleanupScript, run for real against a scratch HOME', () => {
   it('quotes paths, so a name with spaces and quotes is removed as one path', () => {
     const id = identity('prod', join(home, "it's IDX data"));
     mkdirSync(id.dataDir, { recursive: true });
+    writeFileSync(join(id.dataDir, 'idx.db'), 'db');
     mkdirSync(join(home, 'it'), { recursive: true });
-    const r = runScript(cleanupScript(dataPlan(id), { pid: 999_999, appId: id.appId, bins }));
+    const r = runScript(cleanupScript(dataPlan(id), { pids: [999_999], appId: id.appId, bins }));
     expect(r.status).toBe(0);
     expect(existsSync(id.dataDir)).toBe(false);
     expect(existsSync(join(home, 'it'))).toBe(true);

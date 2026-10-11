@@ -6,9 +6,7 @@
   "description": "IDX desktop shell (Electron main + preload)",
   "main": "./out/main/index.js",
   "exports": {
-    "./bridge": {
-      "types": "./src/shared/bridge.ts"
-    },
+    "./bridge": { "types": "./src/shared/bridge.ts" },
     "./notices": "./src/notices/third-party-notices.json"
   },
   "scripts": {
