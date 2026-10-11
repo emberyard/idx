@@ -1,4 +1,4 @@
-import type { EditorChoice, EditorId, ShortcutMenuCommand } from '@idx/protocol/config';
+import type { ABOUT, EditorChoice, EditorId, ShortcutMenuCommand } from '@idx/protocol/config';
 export type { EditorChoice, EditorId };
 export type Unsubscribe = () => void;
 export interface Point { x: number; y: number }
@@ -30,7 +30,7 @@ export interface BrowserTab {
 
 export type ProjectSlot = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
 /** Native menu → renderer commands: one per `SHORTCUTS` row with a `command` (config.ts), plus the project slots. */
-export type MenuCommand = ShortcutMenuCommand | `select-project-${ProjectSlot}`;
+export type MenuCommand = ShortcutMenuCommand | `select-project-${ProjectSlot}` | (typeof ABOUT)['menuCommand'];
 
 export type UpdateStatus =
   | { phase: 'idle' }
@@ -105,6 +105,8 @@ export interface IdxBridge {
     openInEditor(absPath: string, editor: EditorChoice): Promise<boolean>;
     /** Installed editors (EDITORS order), detected once per launch. */
     listEditors(): Promise<EditorId[]>;
+    /** Opens Electron's Chromium + Node.js notices (ABOUT.runtimeLicencesFile) in the default app; false when this build has none. */
+    openRuntimeLicences(): Promise<boolean>;
     /**
      * `idx-file://local/<path>` URL for <img>/<video>/<embed> previews (sync, no IPC). Main serves it read-only,
      * only inside a registered project root or the screenshot folder (403 otherwise), with Range support.

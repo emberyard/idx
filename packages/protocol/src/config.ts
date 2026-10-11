@@ -297,6 +297,27 @@ export const ATTENTION = {
   permissionLineMax: 120,
 } as const;
 
+/**
+ * About and licences (IDX-33). The three sentences are verbatim from the terms pass (Confluence 224723366,
+ * "Terms & compliance — IDX", site copy + footer), with the display name from PRODUCT_NAME.
+ * No source-licence line yet: Apache-2.0 vs BUSL is Rahul's open decision.
+ */
+export const ABOUT = {
+  /** Native app menu ▸ About sends this renderer command: it opens Settings ▸ About (not the bare native panel). */
+  menuCommand: 'show-about',
+  siteUrl: 'https://emberyard.github.io/idx-site/',
+  /** The source repo is private; the public release feed takes issues. */
+  issuesUrl: 'https://github.com/emberyard/idx-releases/issues',
+  bringYourOwn: `Bring your own Claude Code. ${PRODUCT_NAME} runs the Claude Code you already installed and signed in to. Your usage is billed by Anthropic to your own account.`,
+  gemini: `Gemini: use a Gemini API key (recommended by Google). ${PRODUCT_NAME} also includes a built-in terminal for any CLI you have installed.`,
+  independence: `${PRODUCT_NAME} is an independent product by emberyard, not affiliated with, endorsed by, or sponsored by Anthropic or Google. Claude is a trademark of Anthropic PBC; Gemini and Antigravity are trademarks of Google LLC.`,
+  /** Electron's Chromium + Node.js notices; packaging copies it into Contents/Resources (scripts/after-pack.ts). */
+  runtimeLicencesFile: 'LICENSES.chromium.html',
+  /** Shown before the build commit; the commit comes from the renderer build (`git rev-parse --short HEAD`). */
+  buildLabel: 'Build',
+  devBuildLabel: 'development build',
+} as const;
+
 export const GEMINI_SIGN_IN = {
   envKey: 'GEMINI_API_KEY',
   defaultMethod: 'api-key',

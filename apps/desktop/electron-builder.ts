@@ -1,6 +1,7 @@
 import type { Configuration } from 'electron-builder';
 // Relative source import: electron-builder loads this file with jiti, before any workspace build.
 import { APP_ID, PRODUCT_NAME } from '../../packages/protocol/src/config.ts';
+import { copyRuntimeLicences } from './scripts/after-pack.ts';
 
 /**
  * Packaging config. Product name and app id come from @idx/protocol config (single source).
@@ -20,6 +21,8 @@ const config: Configuration = {
   // ('app.asar.unpacked.unpacked/…/spawn-helper' → posix_spawnp failed). Tested in packaging.test.ts.
   asar: false,
   npmRebuild: true,
+  // IDX-33: Electron's Chromium + Node.js notices, which electron-builder leaves out on macOS.
+  afterPack: copyRuntimeLicences,
   nodeGypRebuild: false,
   // Never flip the runAsNode fuse: the host relies on ELECTRON_RUN_AS_NODE.
   // Source repo is private; installed apps read updates from the public releases repo.

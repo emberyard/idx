@@ -34,6 +34,7 @@ function setup() {
     revealInFinder: vi.fn(),
     openInEditor: vi.fn(async () => true),
     listEditors: vi.fn(async (): Promise<EditorId[]> => ['cursor', 'zed']),
+    openRuntimeLicences: vi.fn(async () => true),
     bootstrap: vi.fn(() => ({ host: { url: 'ws://127.0.0.1:4100/?token=t', port: 4100, token: 't' }, appVersion: '0.1.0' })),
     isTrusted: (url) => url.startsWith('http://localhost:5173'),
     resolveWindowId: () => 'w1',
@@ -105,6 +106,8 @@ describe('registerIpc', () => {
     expect(await call(IPC.openInEditor, ev(), '/p', 'zed')).toBe(true);
     expect(await call(IPC.listEditors, ev())).toEqual(['cursor', 'zed']);
     expect(() => call(IPC.listEditors, ev(), 'x')).toThrow(/invalid arguments/);
+    expect(await call(IPC.openRuntimeLicences, ev())).toBe(true);
+    expect(() => call(IPC.openRuntimeLicences, ev('https://evil.dev/'))).toThrow(/untrusted/);
     expect(() => call(IPC.revealInFinder, ev(), 'relative')).toThrow(/invalid arguments/);
     expect(() => call(IPC.revealInFinder, ev('https://evil.dev/'), '/p')).toThrow(/untrusted/);
   });

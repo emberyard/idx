@@ -1,7 +1,8 @@
 import { useEffect } from 'react';
 import { useShortcuts } from '../keys/shortcuts';
 import { useActions, useIdxStore } from '../store/context';
-import { RENDERER } from '#config';
+import { ABOUT, RENDERER } from '#config';
+import { preload } from '../host/preload';
 import { selectActiveSessionId, sidebarSessionIds, stripOrder } from '../store/selectors';
 import { useOverlayStore } from '../ui/overlay';
 
@@ -38,6 +39,8 @@ export function useGlobalShortcuts() {
     const id = at < 0 ? order.at(dir === 1 ? 0 : -1) : order[(at + dir + order.length) % order.length];
     if (id) actions.selectSession(projectId, id);
   };
+  // App menu ▸ About is not a key: it opens Settings ▸ About.
+  useEffect(() => preload().onMenuCommand((c) => { if (c === ABOUT.menuCommand) actions.openSettings('about'); }), [actions]);
   useShortcuts({
     palette: () => actions.setPaletteOpen(true),
     'attention.next': () => actions.jumpToNextAttention(),

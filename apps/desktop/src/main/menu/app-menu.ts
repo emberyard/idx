@@ -1,5 +1,5 @@
 import type { MenuItemConstructorOptions } from 'electron';
-import { projectSlotKeys, type ShortcutId, shortcutAccelerator, shortcutInfo } from '@idx/protocol/config';
+import { ABOUT, projectSlotKeys, type ShortcutId, shortcutAccelerator, shortcutInfo } from '@idx/protocol/config';
 import type { MenuCommand, ProjectSlot } from '../../shared/bridge';
 
 export interface AppMenuDeps {
@@ -26,7 +26,8 @@ export function buildAppMenuTemplate(d: AppMenuDeps): MenuItemConstructorOptions
     {
       label: d.appName,
       submenu: [
-        { role: 'about' },
+        // IDX-33: Settings ▸ About (version, build, notices, the non-affiliation line), not the bare native panel.
+        { label: `About ${d.appName}`, click: () => d.send(ABOUT.menuCommand) },
         { label: 'Check for Updates…', click: () => d.checkForUpdates() },
         sep,
         sc('settings.open'),

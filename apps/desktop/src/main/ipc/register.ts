@@ -29,6 +29,7 @@ export interface IpcDeps {
   revealInFinder(absPath: string): void;
   openInEditor(absPath: string, editor: EditorChoice): Promise<boolean>;
   listEditors(): Promise<EditorId[]>;
+  openRuntimeLicences(): Promise<boolean>;
   /** Host endpoint (null while booting) + app version for the preload; a refused sender gets null. */
   bootstrap(): BridgeBootstrap;
   isTrusted(url: string): boolean;
@@ -112,6 +113,7 @@ export function registerIpc(ipc: IpcLike, d: IpcDeps): void {
   handle(IPC.revealInFinder, (e, [absPath]) => { who(e); d.revealInFinder(absPath); });
   handle(IPC.openInEditor, (e, [absPath, editor]) => { who(e); return d.openInEditor(absPath, editor); });
   handle(IPC.listEditors, (e) => { who(e); return d.listEditors(); });
+  handle(IPC.openRuntimeLicences, (e) => { who(e); return d.openRuntimeLicences(); });
   handle(IPC.updateCheck, (e) => { who(e); d.updater.check(); });
   handle(IPC.updateInstall, (e) => { who(e); return d.updater.install(); });
   handle(IPC.updateGetStatus, (e) => { who(e); return d.updater.getStatus(); });

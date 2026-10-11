@@ -14,6 +14,7 @@ import { existsSync } from 'node:fs';
 import { SCREENSHOT_MAX_AGE_MS } from '@idx/protocol/config-desktop';
 import { findLastScreenshot, parseScreencaptureLocation, type DirEntry } from './screenshots';
 import { pickImageType, saveClipboardImage } from './clipboard-image';
+import { runtimeLicencesPath } from './licences';
 
 const run = promisify(execFile);
 
@@ -112,4 +113,11 @@ export function saveClipboardImageTo(dir: string): Promise<string | null> {
     mkdir: async (d) => { await mkdir(d, { recursive: true }); },
     writeFile: (path, data) => writeFile(path, data),
   });
+}
+
+/** Opens Electron's Chromium + Node.js notices in the default app (IDX-33); false when this build has none. */
+export async function openRuntimeLicences(): Promise<boolean> {
+  const file = runtimeLicencesPath(process.resourcesPath, existsSync);
+  if (!file) return false;
+  return (await shell.openPath(file)) === '';
 }

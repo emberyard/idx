@@ -1,5 +1,6 @@
 import { type EditorChoice, LAYOUT, PERMISSION_MODES, editorLabel, PRODUCT_NAME, SANDBOX_CLEANUP_MAX_DAYS, SHORTCUTS, SHORTCUT_SCOPE_LABELS, type ShortcutScope, permissionModeInfo } from '#config';
 import { BypassConfirm } from '../composer/BypassConfirm';
+import { About, Notices } from './About';
 import { ArchiveSettings } from './Archive';
 import { Card, Row, StackContext } from './parts';
 import { GeminiSignInPicker } from './GeminiSignIn';
@@ -232,29 +233,8 @@ function Shortcuts() {
   );
 }
 
-function About() {
-  const client = useClient();
-  const host = useAsync(() => client.call('host.version', {}), []);
-  const [status, setStatus] = useState<UpdateStatus>({ state: 'idle' });
-  useEffect(() => preload().update.onStatus(setStatus), []);
-  return (
-    <Card>
-      <Row label={PRODUCT_NAME}><span className="text-sm tabular-nums">{preload().appVersion}</span></Row>
-      <Row label="Host"><span className="text-sm tabular-nums">{host.data?.version ?? '…'}</span></Row>
-      <Row label="Updates" description={
-        status.state === 'ready' ? `Version ${status.version} is ready.` :
-        status.state === 'available' || status.state === 'downloading' ? `Downloading ${status.version || 'update'}…` :
-        status.state === 'error' ? status.message : status.state === 'none' ? "You're up to date." : undefined}>
-        {status.state === 'ready'
-          ? <Button size="sm" onClick={() => preload().update.install()}>Restart to update</Button>
-          : <Button size="sm" variant="outline" disabled={status.state === 'checking'} onClick={() => void preload().update.check()}>Check for updates</Button>}
-      </Row>
-    </Card>
-  );
-}
-
-const TITLES = { general: 'General', permissions: 'Permissions', appearance: 'Appearance', profiles: 'Profiles', shortcuts: 'Shortcuts', archive: 'Archive', about: 'About' } as const;
-const BODY = { general: General, permissions: Permissions, appearance: Appearance, profiles: Profiles, shortcuts: Shortcuts, archive: ArchiveSettings, about: About } as const;
+const TITLES = { general: 'General', permissions: 'Permissions', appearance: 'Appearance', profiles: 'Profiles', shortcuts: 'Shortcuts', archive: 'Archive', about: 'About', notices: 'Third-party notices' } as const;
+const BODY = { general: General, permissions: Permissions, appearance: Appearance, profiles: Profiles, shortcuts: Shortcuts, archive: ArchiveSettings, about: About, notices: Notices } as const;
 
 export function SettingsView() {
   const section = useIdx((s) => s.settingsSection);

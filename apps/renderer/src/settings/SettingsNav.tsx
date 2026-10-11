@@ -14,7 +14,8 @@ export const SECTIONS: { id: SettingsSection; label: string; icon: typeof Info }
 ];
 
 export function SettingsNav() {
-  const current = useIdx((s) => s.settingsSection);
+  // Sub-pages keep their parent selected (Third-party notices lives under About).
+  const current = useIdx((s) => (s.settingsSection === 'notices' ? 'about' : s.settingsSection));
   const actions = useActions();
   return (
     <nav aria-label="Settings" className="surface-grain flex h-full w-full flex-col gap-0.5 border-r border-sidebar-border bg-sidebar p-2 text-sidebar-foreground">

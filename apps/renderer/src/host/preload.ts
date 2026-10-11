@@ -49,6 +49,8 @@ export interface IdxPreload {
   openInEditor(absPath: string, editor: EditorChoice): Promise<void>;
   /** Installed editors (config EDITORS order). */
   listEditors(): Promise<EditorId[]>;
+  /** Electron's Chromium + Node.js notices in the default app; false when this build has none. */
+  openRuntimeLicences(): Promise<boolean>;
   pickFolder(): Promise<string | null>;
   pasteLastScreenshot(): Promise<string | null>;
   /** Main writes the system clipboard image to `<data>/screenshots/<uuid>.png`; null when there is none. */
@@ -135,6 +137,7 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
     revealInFinder: (abs) => b.shell.revealInFinder(abs),
     async openInEditor(abs, editor) { await b.shell.openInEditor(abs, editor); },
     listEditors: () => b.shell.listEditors(),
+    openRuntimeLicences: () => b.shell.openRuntimeLicences(),
     pickFolder: () => b.shell.pickFolder(),
     pasteLastScreenshot: () => b.shell.pasteLastScreenshot(),
     saveClipboardImage: () => b.shell.saveClipboardImage(),

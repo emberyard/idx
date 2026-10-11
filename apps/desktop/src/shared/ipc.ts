@@ -23,6 +23,7 @@ export const IPC = {
   revealInFinder: 'idx:shell:reveal-in-finder',
   openInEditor: 'idx:shell:open-in-editor',
   listEditors: 'idx:shell:list-editors',
+  openRuntimeLicences: 'idx:shell:open-runtime-licences',
   updateCheck: 'idx:update:check',
   updateInstall: 'idx:update:install',
   updateGetStatus: 'idx:update:get-status',

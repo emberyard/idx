@@ -67,6 +67,7 @@ const bridge: IdxBridge = {
     revealInFinder: (absPath) => invoke<void>(IPC.revealInFinder, absPath),
     openInEditor: (absPath, editor) => invoke<boolean>(IPC.openInEditor, absPath, editor),
     listEditors: () => invoke<EditorId[]>(IPC.listEditors),
+    openRuntimeLicences: () => invoke<boolean>(IPC.openRuntimeLicences),
     previewUrl: (absPath) => toIdxFileUrl(absPath),
   },
   update: {
