@@ -9,8 +9,8 @@ export type {
   Attention, Bounds, FileChange, FileDiff, Message, ModelInfo, Part, Permission, PermissionDecision, PermissionMode,
   HostSettings, Profile, Project, Session, SessionStatus, SlashCommand,
 } from '@idx/protocol/schemas';
-import type { Attention, FileDiff, HostSettings, McpServer, Message, ModelInfo, Permission, PermissionDecision, PermissionMode, Profile, Project, Session, SessionSearchHit, SlashCommand } from '@idx/protocol/schemas';
-export type { McpServer, SessionSearchHit };
+import type { Attention, FileDiff, HostSettings, McpServer, Message, ModelInfo, Permission, PermissionDecision, PermissionMode, Profile, Project, SecretsStatus, Session, SessionSearchHit, SlashCommand } from '@idx/protocol/schemas';
+export type { McpServer, SecretsStatus, SessionSearchHit };
 
 /** Wire layout (A's loose object) plus the renderer's remembered panel tab. */
 export type PanelLayout = WirePanelLayout & { rightPanelTab?: PanelTab };
@@ -120,6 +120,8 @@ export interface RpcMap {
   /** Sets (null clears) one env var; returns the profile with every value masked. */
   'profile.setEnv': { params: { profileId: string; name: string; value: string | null }; result: Profile };
   'host.version': { params: Empty; result: { version: string } };
+  /** Where saved keys live: `keychain` on macOS once the app has unlocked the host. */
+  'secrets.status': { params: Empty; result: SecretsStatus };
 }
 
 export type SessionEvent =
@@ -140,6 +142,7 @@ export interface EventMap {
   /** No projectId on the wire: match `root` against the project's path. `error` comes with empty `changes`. */
   'files.changed': { root: string; changes: FsChange[]; error?: string };
   'window.changed': { window: Window };
+  'secrets.changed': SecretsStatus;
 }
 
 export interface HostClient {

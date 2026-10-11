@@ -109,6 +109,34 @@ your logged-in account, which spends tokens.
   Clients connect to `ws://127.0.0.1:<port>/?token=<token>`. Never log the token.
 - The desktop restarts a host that exits or misses three pings in a row (5 s interval, 3 s timeout).
 
+## Where secrets live
+
+Profile env values (e.g. `GEMINI_API_KEY` from Settings ▸ Profiles) are never stored as plaintext in `idx.db` (IDX-34).
+
+- **In `idx.db`:** `profiles.env` holds `{ "NAME": { "kind": "secret", "ref": "<uuid>" } }`. The value is AES-256-GCM
+  ciphertext in the `secrets` table (the row id is the AAD), plus the masked hint the UI already shows (`••••56`).
+  `secure_delete` is on, so replaced values do not linger in freed pages.
+- **The data key:** 32 random bytes, generated once by the desktop main process and kept only as Electron
+  `safeStorage` ciphertext in `<data>/secrets.key` (mode `0600`). On macOS `safeStorage` encrypts with a key stored in
+  your login Keychain ("IDX Safe Storage"), so copying the data folder to another Mac or user does not expose the keys.
+- **Why the desktop hands the key over:** the host is a plain Node process (`ELECTRON_RUN_AS_NODE`) and cannot call
+  `safeStorage`, and it starts and resumes sessions on its own (eager resume, a message to an idle session), so asking
+  the desktop to decrypt per spawn would need host→client requests and would fail whenever no window is open. Instead
+  main unwraps the key once per app run and sends it with `secrets.provide` on every (re)connect over the
+  token-protected loopback socket. The host keeps it in memory only and never sends it back; a key that does not open
+  the stored secrets is refused. Decryption happens only at driver spawn.
+- **Locked host:** until a key arrives the host is `locked`. A session start waits up to 15 s for it, then fails with a
+  clear error; saving a key is refused.
+- **Fail closed:** if `safeStorage` is unavailable (or on Linux it would use the `basic_text` backend, i.e. a hard-coded
+  password), main reports `unavailable`, the host refuses to save secrets and Settings shows why. Nothing falls back to
+  plaintext.
+- **Upgrade:** values saved before IDX-34 were plaintext. On the first unlock the host seals them, overwrites the rows
+  and truncates the WAL, so the old bytes leave the file.
+- **Tests / CLI without the desktop:** `IDX_INSECURE_SECRETS=1` makes the host use a raw key in
+  `<data>/secrets.insecure.key` (`0600`). Anyone who can read the data folder can read the secrets; the app never sets it.
+- **Lost Keychain item:** if `secrets.key` can no longer be opened, Settings says so; delete `secrets.key` and enter the
+  keys again (the old ciphertext cannot be recovered without its key).
+
 ## Docs
 
 - Spec (the contract): `docs/superpowers/specs/2026-10-11-idx-spec.md`

@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { GEMINI_SIGN_IN } from '#config';
+import { GEMINI_SIGN_IN, SECRETS } from '#config';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProfile } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
@@ -11,10 +11,11 @@ import { SettingsView } from './SettingsView';
 const API = 'Gemini API key (recommended by Google)';
 const AGY = 'Antigravity login — not supported by Google for third-party apps under consumer plans';
 
-function host(env: Record<string, string> = {}) {
+function host(env: Record<string, string> = {}, secrets: { state: 'keychain' | 'locked' | 'unavailable' | 'insecure'; message?: string } = { state: 'keychain' }) {
   let gemini = makeProfile({ id: 'gemini', label: 'Gemini', provider: 'gemini', env });
   return createFakeHost({
     'profile.list': () => [makeProfile(), gemini],
+    'secrets.status': () => secrets,
     'profile.setEnv': (p) => {
       const next = { ...gemini.env };
       if (p.value === null) delete next[p.name]; else next[p.name] = '••••56';
@@ -43,6 +44,7 @@ describe('Settings ▸ Profiles ▸ Gemini sign-in (terms pass, Confluence 22472
   it('saving a key sends GEMINI_API_KEY to the host and shows only the masked value', async () => {
     const client = host();
     const { user } = open(client);
+    expect(await screen.findByText(SECRETS.copy.keychain)).toBeInTheDocument();
     await user.type(await screen.findByLabelText('Gemini API key'), 'AIza-secret-123456');
     await user.click(screen.getByRole('button', { name: 'Save' }));
     expect(client.calls.find((c) => c.method === 'profile.setEnv')?.params).toEqual({ profileId: 'gemini', name: 'GEMINI_API_KEY', value: 'AIza-secret-123456' });
@@ -59,5 +61,27 @@ describe('Settings ▸ Profiles ▸ Gemini sign-in (terms pass, Confluence 22472
     await user.click(screen.getByRole('button', { name: 'Remove key' }));
     expect(client.calls.filter((c) => c.method === 'profile.setEnv').map((c) => c.params)).toEqual([{ profileId: 'gemini', name: 'GEMINI_API_KEY', value: null }]);
     await waitFor(() => expect(screen.queryByText(/Remove it to use the Antigravity login/)).toBeNull());
+  });
+
+  it('IDX-34: says "Stored in your Keychain" under the key field', async () => {
+    open();
+    const field = await screen.findByLabelText('Gemini API key');
+    expect(await screen.findByText(SECRETS.copy.keychain)).toBeInTheDocument();
+    expect(field).toBeEnabled();
+  });
+
+  it('IDX-34: with no secure store the key cannot be saved and the reason is shown (fail closed)', async () => {
+    const message = `${SECRETS.copy.unavailable} ${SECRETS.copy.reasonBasicText}`;
+    const client = host({}, { state: 'unavailable', message });
+    const { user } = open(client);
+    expect(await screen.findByRole('alert')).toHaveTextContent(message);
+    expect(screen.getByLabelText('Gemini API key')).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(screen.queryByText(SECRETS.copy.keychain)).toBeNull();
+    // The app unlocks the host later: the field comes alive without a reload.
+    client.emit('secrets.changed', { state: 'keychain' });
+    expect(await screen.findByText(SECRETS.copy.keychain)).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Gemini API key'), 'AIza-later-000001');
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
   });
 });
