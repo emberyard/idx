@@ -2,7 +2,8 @@ import { fireEvent, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { makePermission } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
-import { PermissionCard } from './PermissionCard';
+import { autoModeAvailable, PermissionCard } from './PermissionCard';
+import { useClaudeDefaults } from '../store/claudeDefaults';
 
 const perm = makePermission({ id: 'perm1', sessionId: 's1', tool: 'Bash', input: { command: 'rm -rf dist' } });
 const decisions = (calls: { method: string; params: unknown }[]) =>
@@ -112,6 +113,26 @@ describe('plan approval (ExitPlanMode)', () => {
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('textbox')).toBeNull();
     expect(answers(client.calls)).toEqual([]);
+  });
+  it('no auto choice when auto mode is not available', () => {
+    renderWithIdx(<PermissionCard permission={plan} active />);
+    expect(screen.queryByRole('button', { name: /Approve and use auto mode/ })).toBeNull();
+  });
+  it('offers "Approve and use auto mode" first when Claude Code defaults to auto (key 1 switches to auto)', async () => {
+    useClaudeDefaults.setState({ defaults: { permissionMode: 'auto', remoteControlAtStartup: false, showThinkingSummaries: true } });
+    const { client } = renderWithIdx(<PermissionCard permission={plan} active />);
+    const names = within(screen.getByRole('group', { name: 'Plan approval' })).getAllByRole('button').map((b) => b.textContent);
+    expect(names[0]).toMatch(/^Approve and use auto mode/);
+    expect(names[1]).toMatch(/^Approve and auto-accept edits/);
+    fireEvent.keyDown(window, { key: '1' });
+    expect(answers(client.calls)).toEqual([{ sessionId: 's1', permissionId: 'plan1', decision: 'allow', mode: 'auto' }]);
+    useClaudeDefaults.setState({ defaults: null });
+  });
+  it('offers auto when the CLI suggests switching to it', () => {
+    const suggested = makePermission({ ...plan, suggestions: [{ type: 'setMode', mode: 'auto', destination: 'session' }] });
+    renderWithIdx(<PermissionCard permission={suggested} active />);
+    expect(screen.getByRole('button', { name: /Approve and use auto mode/ })).toBeInTheDocument();
+    expect(autoModeAvailable(undefined, null)).toBe(false);
   });
 });
 

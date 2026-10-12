@@ -5,6 +5,7 @@ import { cn } from '../lib/cn';
 import type { Permission, PermissionAnswerExtra, PermissionDecision, PermissionMode } from '../host/rpc';
 import { isEditableTarget } from '../lib/dom';
 import { useActions } from '../store/context';
+import { useClaudeDefaults } from '../store/claudeDefaults';
 import { Button, Kbd, StatusGlyph } from '../ui';
 import { LazyMarkdown as Markdown } from './LazyMarkdown';
 import { EditDiff, KeyValueView } from './ToolStep';
@@ -177,12 +178,25 @@ function ToolPermissionCard({ permission, active, enter }: { permission: Permiss
 
 type PlanChoice = (typeof PERMISSION_ANSWER.planChoices)[number];
 
+/** Auto mode is on offer when Claude Code itself defaults to it, or when the CLI suggests switching to it. */
+export function autoModeAvailable(suggestions: readonly unknown[] | undefined, claudeDefault: PermissionMode | null): boolean {
+  if (claudeDefault === 'auto') return true;
+  return (suggestions ?? []).some((s) => typeof s === 'object' && s !== null
+    && (s as { type?: unknown }).type === 'setMode' && (s as { mode?: unknown }).mode === 'auto');
+}
+
+export function planChoices(autoAvailable: boolean): readonly PlanChoice[] {
+  return PERMISSION_ANSWER.planChoices.filter((c) => c.id !== 'auto' || autoAvailable);
+}
+
 /** ExitPlanMode: the plan in full as Markdown, and the terminal's choices (permission-modes docs, "Review and approve a plan"). */
 function PlanCard({ permission, active, enter }: { permission: Permission; active: boolean; enter: boolean }) {
   const answer = useAnswer(permission);
   const firstRef = useRef<HTMLButtonElement>(null);
   const [keep, setKeep] = useState(false);
   const plan = str(permission.input, 'plan') ?? '';
+  const claudeDefault = useClaudeDefaults((d) => d.defaults?.permissionMode ?? null);
+  const choices = planChoices(autoModeAvailable(permission.suggestions, claudeDefault));
 
   useEffect(() => { if (active) firstRef.current?.focus({ focusVisible: false }); }, [active, permission.id]);
   const choose = (c: PlanChoice) => {
@@ -191,11 +205,11 @@ function PlanCard({ permission, active, enter }: { permission: Permission; activ
   };
   useCardKeys(active, (e) => {
     const i = ORDINAL_KEYS.indexOf(e.key);
-    const c = PERMISSION_ANSWER.planChoices[i];
+    const c = choices[i];
     if (i < 0 || !c) return false;
     choose(c);
     return true;
-  }, [permission.id]);
+  }, [permission.id, choices.length]);
 
   return (
     <CardShell label="Plan approval" tone="neutral" enter={enter} icon={<StatusGlyph kind="plan" label="Plan" />} title="Ready to code? Here is Claude's plan">
@@ -203,7 +217,7 @@ function PlanCard({ permission, active, enter }: { permission: Permission; activ
         {plan ? <Markdown text={plan} /> : <p className="text-sm text-muted-foreground">Claude did not include a plan.</p>}
       </div>
       <div className="mt-3 flex flex-col items-start gap-1.5">
-        {PERMISSION_ANSWER.planChoices.map((c, i) => (
+        {choices.map((c, i) => (
           <Button key={c.id} ref={i === 0 ? firstRef : undefined} size="sm" variant={i === 0 ? 'primary' : i === 1 ? 'outline' : 'ghost'}
             data-choice={c.id} aria-expanded={c.mode === null ? keep : undefined} onClick={() => choose(c)}>
             {c.mode === null ? `${c.label} (tell Claude what to change)` : c.label}
