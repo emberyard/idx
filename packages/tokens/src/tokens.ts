@@ -40,10 +40,11 @@ export const COLOR_ROLES = [
 export type ColorRole = (typeof COLOR_ROLES)[number];
 
 /**
- * Everything that paints on the code well (syntax, diff rows). Wells are dark in BOTH themes,
- * so one set serves both and is measured against both wells.
+ * Everything that paints on the code well (syntax, diff rows), per theme. The well follows the theme like claude.ai's
+ * code blocks (IDX-58, measured from claude.ai's own CSS: `bg-surface-1` = #fcfcfb in light, #151515 in dark): a
+ * near-white well with a hairline in light, a deep charcoal well in dark. Each set is measured against its own well.
  */
-const onWell = {
+const onWellDark = {
   'well-foreground': n(0.92, 0.008), 'well-muted': n(0.72, 0.011),
   'well-border': n(1, 0, 0.08), 'well-raised': n(1, 0, 0.045),
   'diff-add': oklch(0.74, 0.14, 152), 'diff-add-surface': tint('diff-add', 15),
@@ -56,6 +57,20 @@ const onWell = {
   'syntax-constant': oklch(0.83, 0.1, 55),
   'syntax-parameter': oklch(0.8, 0.09, 15),
   'syntax-punctuation': n(0.76, 0.008),
+} as const;
+/** Light: the same hues, deepened to ink weight so each clears 4.5:1 on the near-white well. */
+const onWellLight = {
+  'well-foreground': n(0.27, 0.0075), 'well-muted': n(0.5, 0.012),
+  'well-border': n(0.3, 0.02, 0.1), 'well-raised': n(0.3, 0.02, 0.05),
+  'diff-add': oklch(0.56, 0.13, 152), 'diff-add-surface': tint('diff-add', 16),
+  'diff-del': oklch(0.56, 0.17, 22), 'diff-del-surface': tint('diff-del', 14),
+  'syntax-keyword': oklch(0.48, 0.085, 200),
+  'syntax-string': oklch(0.5, 0.12, 150),
+  'syntax-comment': n(0.53, 0.012),
+  'syntax-function': oklch(0.5, 0.12, 250),
+  'syntax-constant': oklch(0.52, 0.12, 50),
+  'syntax-parameter': oklch(0.52, 0.14, 18),
+  'syntax-punctuation': n(0.42, 0.008),
 } as const;
 
 export const colors: Record<ThemeName, Record<ColorRole, string>> = {
@@ -83,9 +98,9 @@ export const colors: Record<ThemeName, Record<ColorRole, string>> = {
     'status-working': oklch(0.58, 0.12, 215), 'status-approval': oklch(0.63, 0.16, 58),
     'status-input': oklch(0.63, 0.16, 58), 'status-plan': oklch(0.56, 0.09, 180),
     'status-done': oklch(0.6, 0.11, 152), 'status-error': oklch(0.57, 0.19, 18), 'status-idle': n(0.66, 0.01),
-    /* Code well stays dark in light mode. */
-    well: n(0.245, 0.0075),
-    ...onWell,
+    /* Near-white well, a hair lighter than the ivory page (claude.ai: #fcfcfb); its hairline carries the edge. */
+    well: n(0.99, 0.004),
+    ...onWellLight,
     backdrop: n(0.3, 0.02, 0.16),
   },
   dark: {
@@ -113,7 +128,7 @@ export const colors: Record<ThemeName, Record<ColorRole, string>> = {
     'status-input': oklch(0.8, 0.14, 68), 'status-plan': oklch(0.78, 0.08, 175),
     'status-done': oklch(0.75, 0.1, 152), 'status-error': oklch(0.7, 0.16, 18), 'status-idle': n(0.6, 0.01),
     well: n(0.18),
-    ...onWell,
+    ...onWellDark,
     /* Dims (not just blurs) what is behind a dialog, so the palette lifts off a mid-dark window. */
     backdrop: n(0.13, 0.005, 0.55),
   },
@@ -246,28 +261,38 @@ export const shadow: Record<ThemeName, Record<'xs' | 'composer' | 'menu' | 'dial
 };
 
 /**
- * Terminal ANSI 16, painted on the dark code well in both themes (so one palette serves both).
- * Hues follow the status language: red = rose, yellow is a clean lemon (not gold), blue/cyan are steel and
- * sky. Magenta (h 325) is the terminal standard and the ONLY purple-ish colour IDX paints: it appears only in
- * terminal output, never as a UI accent (exempt from the no-purple test by name). Every non-black entry clears 4.5:1 on both wells (brightBlack 3:1).
+ * Terminal ANSI 16, painted on the code well of each theme (light: ink-weight hues on the near-white well; dark:
+ * pastel hues on the charcoal well). Hues follow the status language: red = rose, yellow is a clean lemon (not
+ * gold), blue/cyan are steel and sky. Magenta (h 325) is the terminal standard and the ONLY purple-ish colour IDX
+ * paints: it appears only in terminal output, never as a UI accent (exempt from the no-purple test by name). Every
+ * non-black entry clears 4.5:1 on its theme's well (brightBlack 3:1); "white" is the dim foreground in light.
  */
 export const ANSI_NAMES = [
   'black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white',
   'brightBlack', 'brightRed', 'brightGreen', 'brightYellow', 'brightBlue', 'brightMagenta', 'brightCyan', 'brightWhite',
 ] as const;
 export type AnsiName = (typeof ANSI_NAMES)[number];
-export const ansi: Record<AnsiName, string> = {
-  black: n(0.34, 0.008), red: oklch(0.71, 0.16, 20), green: oklch(0.77, 0.14, 150), yellow: oklch(0.87, 0.13, 105),
-  blue: oklch(0.73, 0.12, 250), magenta: oklch(0.74, 0.13, 325), cyan: oklch(0.79, 0.1, 205), white: n(0.88, 0.008),
-  brightBlack: n(0.6, 0.01), brightRed: oklch(0.79, 0.13, 20), brightGreen: oklch(0.85, 0.13, 150),
-  brightYellow: oklch(0.93, 0.12, 105), brightBlue: oklch(0.81, 0.1, 250), brightMagenta: oklch(0.82, 0.11, 325),
-  brightCyan: oklch(0.87, 0.09, 205), brightWhite: n(0.97, 0.005),
+export const ansi: Record<ThemeName, Record<AnsiName, string>> = {
+  dark: {
+    black: n(0.34, 0.008), red: oklch(0.71, 0.16, 20), green: oklch(0.77, 0.14, 150), yellow: oklch(0.87, 0.13, 105),
+    blue: oklch(0.73, 0.12, 250), magenta: oklch(0.74, 0.13, 325), cyan: oklch(0.79, 0.1, 205), white: n(0.88, 0.008),
+    brightBlack: n(0.6, 0.01), brightRed: oklch(0.79, 0.13, 20), brightGreen: oklch(0.85, 0.13, 150),
+    brightYellow: oklch(0.93, 0.12, 105), brightBlue: oklch(0.81, 0.1, 250), brightMagenta: oklch(0.82, 0.11, 325),
+    brightCyan: oklch(0.87, 0.09, 205), brightWhite: n(0.97, 0.005),
+  },
+  light: {
+    black: n(0.27, 0.0075), red: oklch(0.52, 0.18, 22), green: oklch(0.5, 0.13, 150), yellow: oklch(0.54, 0.11, 105),
+    blue: oklch(0.5, 0.14, 252), magenta: oklch(0.52, 0.16, 325), cyan: oklch(0.52, 0.09, 210), white: n(0.48, 0.008),
+    brightBlack: n(0.62, 0.01), brightRed: oklch(0.46, 0.17, 22), brightGreen: oklch(0.44, 0.12, 150),
+    brightYellow: oklch(0.48, 0.1, 105), brightBlue: oklch(0.44, 0.14, 252), brightMagenta: oklch(0.46, 0.15, 325),
+    brightCyan: oklch(0.45, 0.08, 210), brightWhite: n(0.36, 0.008),
+  },
 };
 /** CSS custom-property name of an ANSI entry: `brightBlue` → `--idx-ansi-bright-blue`. */
 export const ansiVar = (name: AnsiName) => `--idx-ansi-${name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`;
 
-/** Terminal selection over the dark code well (both themes). */
-export const TERMINAL_SELECTION = 'rgba(255,255,255,0.2)';
+/** Terminal selection over the code well, per theme. */
+export const TERMINAL_SELECTION: Record<ThemeName, string> = { dark: 'rgba(255,255,255,0.2)', light: 'rgba(40,30,10,0.16)' };
 
 export const terminalFont = { family: font.mono, size: 13, lineHeight: 1.2 } as const;
 
@@ -276,7 +301,7 @@ export function terminalTheme(t: ThemeName) {
     background: colors[t].well,
     foreground: colors[t]['well-foreground'],
     cursor: colors[t]['well-foreground'],
-    selectionBackground: TERMINAL_SELECTION,
-    ...ansi,
+    selectionBackground: TERMINAL_SELECTION[t],
+    ...ansi[t],
   };
 }

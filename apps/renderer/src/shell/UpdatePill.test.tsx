@@ -16,7 +16,7 @@ function withStatus(initial: UpdateStatus) {
 }
 
 describe('UpdatePill (IDX-48)', () => {
-  it('shows nothing until an update is downloaded, then "Restart to update to vX"', async () => {
+  it('shows nothing until an update is downloaded, then "Update vX ready"', async () => {
     const { push } = withStatus({ state: 'idle' });
     render(<UpdatePill />);
     await act(async () => {});
@@ -25,7 +25,7 @@ describe('UpdatePill (IDX-48)', () => {
     expect(screen.queryByRole('status')).toBeNull();
     push({ state: 'ready', version: '0.2.0' });
     expect(screen.getByRole('status', { name: UPDATE_PILL.label('0.2.0') })).toBeTruthy();
-    expect(screen.getByText('Restart to update to 0.2.0')).toBeTruthy();
+    expect(screen.getByText('Update 0.2.0 ready')).toBeTruthy();
   });
 
   it('a window opened after the download still offers it (initial status)', async () => {

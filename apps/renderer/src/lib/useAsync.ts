@@ -1,6 +1,11 @@
 import { type DependencyList, useCallback, useEffect, useState } from 'react';
 
-export const errorMessage = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+/**
+ * A user-facing message. ticket 58: Electron prefixes every failed IPC call with "Error invoking remote method
+ * 'idx:…': Error: " — a dev-looking string that must never reach the UI; only the cause is shown.
+ */
+export const errorMessage = (e: unknown): string =>
+  (e instanceof Error ? e.message : String(e)).replace(/^Error invoking remote method '[^']*': (?:[A-Za-z]*Error: )?/, '');
 export interface AsyncState<T> {
   status: 'loading' | 'ready' | 'error';
   data: T | null;

@@ -56,14 +56,16 @@ describe('no purple (IDX-54)', () => {
   }
   it('no ANSI entry is purple except magenta / brightMagenta (the terminal standard, exempt by name)', () => {
     const exempt = new Set<string>(['magenta', 'brightMagenta']);
-    for (const name of ANSI_NAMES) {
-      if (exempt.has(name)) continue;
-      expect(purple(ansi[name]), `ansi.${name} = ${ansi[name]}`).toBe(false);
+    for (const t of ['light', 'dark'] as const) {
+      for (const name of ANSI_NAMES) {
+        if (exempt.has(name)) continue;
+        expect(purple(ansi[t][name]), `ansi.${t}.${name} = ${ansi[t][name]}`).toBe(false);
+      }
     }
   });
   it('the terminal theme is the only place magenta is painted (not a UI role)', () => {
     for (const t of ['light', 'dark'] as const) {
-      for (const role of COLOR_ROLES) expect(colors[t][role], `${t}.${role}`).not.toBe(ansi.magenta);
+      for (const role of COLOR_ROLES) expect(colors[t][role], `${t}.${role}`).not.toBe(ansi[t].magenta);
     }
   });
 });
@@ -84,10 +86,12 @@ describe('themes', () => {
   it('light is ivory (warm hue 85), not neutral zinc', () => {
     expect(colors.light.background).toMatch(/^oklch\(0\.9\d+ 0\.00\d+ 85\)$/);
   });
-  it('code wells are dark in both themes', () => {
-    for (const t of ['light', 'dark'] as const) {
-      expect(contrast(parseColor(colors[t].well), parseColor('#000000')), t).toBeLessThan(1.6);
-    }
+  it('code wells follow the theme like claude.ai: near-white in light, charcoal in dark (IDX-58)', () => {
+    expect(contrast(parseColor(colors.dark.well), parseColor('#000000'))).toBeLessThan(1.6);
+    expect(contrast(parseColor(colors.light.well), parseColor('#ffffff'))).toBeLessThan(1.05);
+    // light: the well is never darker than the page it sits on (no dark slab in a light window)
+    expect(contrast(parseColor(colors.light.well), parseColor('#000000')))
+      .toBeGreaterThanOrEqual(contrast(parseColor(colors.light.background), parseColor('#000000')));
   });
   it('has no gold anywhere (hues 80–100 only for near-neutrals)', () => {
     for (const t of ['light', 'dark'] as const) {

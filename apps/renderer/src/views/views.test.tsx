@@ -1,4 +1,4 @@
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { ChatView } from '../app/ChatView';
 import { untypedClient } from '../host/client';
@@ -117,8 +117,14 @@ describe('the view window (ticket 7)', () => {
     const { user } = renderWithIdx(<ViewWindow />, {
       store: createIdxStore('vw1', { ...base(), activeProjectId: null, windowProjectIds: [], windowKind: 'view', views: { v1: chatView() } }),
     });
-    expect(screen.getByRole('banner')).toHaveTextContent('Fix login — idx');
     await waitFor(() => expect(document.title).toBe('Fix login — idx'));
+    // ticket 58: the title shows once — the bar holds the session row (rename, menu); no second row under it.
+    const banner = screen.getByRole('banner');
+    expect(within(banner).getByRole('button', { name: 'Rename session: Fix login' })).toBeInTheDocument();
+    expect(within(banner).getByRole('button', { name: 'Session actions' })).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /^Rename session/ })).toHaveLength(1);
+    expect(screen.getAllByRole('banner')).toHaveLength(1);
+    expect(within(banner).getByLabelText('Session')).toHaveAttribute('data-embedded', 'true');
     expect(screen.getByTestId('view-window')).toHaveAttribute('data-view-kind', 'session');
     expect(await screen.findByRole('textbox', { name: /message/i })).toBeInTheDocument();
     expect(screen.queryByTestId('popped-out-stub')).toBeNull();

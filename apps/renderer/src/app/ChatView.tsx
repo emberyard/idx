@@ -27,6 +27,7 @@ export function ChatView() {
   const projectId = useIdx((s) => s.activeProjectId);
   const project = useIdx((s) => (s.activeProjectId ? s.projects[s.activeProjectId] : undefined));
   const sessionId = useIdx(selectActiveSessionId);
+  const inViewWindow = useIdx((s) => s.windowKind === 'view');
   const empty = useEmptyChat(sessionId);
   const actions = useActions();
   const scroller = useRef<HTMLDivElement>(null);
@@ -96,7 +97,8 @@ export function ChatView() {
           Drop files or images to attach
         </div>
       ) : null}
-      {centred ? null : <SessionHeader />}
+      {/* A popped-out chat shows this row in its title bar (ViewWindow), not twice. */}
+      {centred || inViewWindow ? null : <SessionHeader />}
       <div className="relative flex min-h-0 flex-1 basis-0 flex-col">
         {!centred && findOpen ? <FindBar key={find} scope={scroller} version={messages} onClose={() => { setFindOpen(false); actions.focusComposer(); }} /> : null}
         <div ref={scroller} data-transcript-scroller className={cn('min-h-0 flex-1 basis-0 overflow-y-auto', centred && 'flex flex-col justify-end')}>

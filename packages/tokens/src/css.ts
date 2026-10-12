@@ -11,7 +11,7 @@ function themeVars(t: ThemeName): string[] {
   return [
     ...COLOR_ROLES.map((r) => decl(`idx-${r}`, colors[t][r])),
     // Hex, not oklch: xterm parses #hex/rgba itself and only falls back to a canvas probe for other syntaxes.
-    ...ANSI_NAMES.map((a) => decl(ansiVar(a).slice(2), hex(ansi[a]))),
+    ...ANSI_NAMES.map((a) => decl(ansiVar(a).slice(2), hex(ansi[t][a]))),
     ...Object.entries(shadow[t]).map(([k, v]) => decl(`idx-shadow-${k}`, v)),
     ...Object.entries(themed[t]).map(([k, v]) => decl(`idx-${k}`, v)),
     ...contractAliases(t),
@@ -28,7 +28,7 @@ function contractAliases(t: ThemeName): string[] {
   return [
     decl('code-background', hex(colors[t].well)),
     decl('code-foreground', hex(colors[t]['well-foreground'])),
-    decl('terminal-selection', TERMINAL_SELECTION),
+    decl('terminal-selection', TERMINAL_SELECTION[t]),
     decl('error', 'var(--idx-error)'),
     decl('success', 'var(--idx-success)'),
     decl('warning', 'var(--idx-warning)'),

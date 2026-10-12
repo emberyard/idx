@@ -116,3 +116,17 @@ it('searches message text across sessions after a pause and opens the matching s
   expect(store.getState().activeSessionByProject.p2).toBe('s1');
   expect(store.getState().paletteOpen).toBe(false);
 });
+
+it('lists a quick chat once: as its session, not also under Projects (ticket 58)', () => {
+  const chats = {
+    ...state,
+    projects: { ...state.projects, c1: makeProject({ id: 'c1', name: 'Fix the build', kind: 'sandbox', path: '/tmp/c1' }), c2: makeProject({ id: 'c2', name: 'Empty chat', kind: 'sandbox', path: '/tmp/c2' }) },
+    sessions: { ...state.sessions, s9: makeSession({ id: 's9', projectId: 'c1', title: 'Fix the build' }) },
+  };
+  renderWithIdx(<CommandPalette />, { state: chats });
+  expect(screen.getAllByRole('option').filter((o) => o.textContent?.includes('Fix the build'))).toHaveLength(1);
+  const projectsGroup = screen.getByRole('group', { name: 'Projects' });
+  expect(projectsGroup).not.toHaveTextContent('Fix the build');
+  // a chat with no session yet is still reachable
+  expect(projectsGroup).toHaveTextContent('Empty chat');
+});
