@@ -12,7 +12,8 @@ import { cn } from '../lib/cn';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { HomeHero } from '../home/HomeHero';
 import { HomeRecents, type HomeRecentsHandle } from '../home/HomeRecents';
-import { selectActiveSessionId } from '../store/selectors';
+import { poppedSession, selectActiveSessionId } from '../store/selectors';
+import { PoppedOutStub } from '../views/PoppedOutStub';
 import { EMPTY_MESSAGES, EMPTY_PERMISSIONS } from '../store/store';
 import { type DragEvent, useEffect, useRef, useState } from 'react';
 import { FindBar } from '../chat/FindBar';
@@ -63,6 +64,8 @@ export function ChatView() {
   const recents = useRef<HomeRecentsHandle>(null);
   useEffect(() => { if (home) actions.focusComposer(); }, [home, actions]);
   const centred = home || empty;
+  // ticket 7: the chat is popped out into its own window: it lives there (composer, approvals), not here.
+  const popped = useIdx((s) => (projectId ? poppedSession(s, projectId, sessionId) : null));
   // Drop zone: files dropped anywhere on the chat column attach to the composer (the composer's own slab handles
   // drops on itself). Depth counter, because dragenter/leave fire for every child crossed.
   const [dragDepth, setDragDepth] = useState(0);
@@ -78,6 +81,7 @@ export function ChatView() {
   // One tree for Home, an empty chat and a chat, so the Composer keeps its draft, attachments and focus when
   // it docks (Home → the new sandbox's transcript too): centred, the space below it grows as much as the
   // space above; a chat docks it. On Home the space below holds the recents.
+  if (popped) return <div className="flex min-h-0 flex-1 flex-col"><PoppedOutStub view={popped} /></div>;
   return (
     // `@container`: the reading width (`max-w-chat-fluid`) is a share of this column, not of the window.
     <div data-placement={centred ? 'center' : 'dock'} data-home={home || undefined} className="@container relative flex min-h-0 flex-1 flex-col"

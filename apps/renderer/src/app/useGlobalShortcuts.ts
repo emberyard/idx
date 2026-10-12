@@ -56,6 +56,9 @@ export function useGlobalShortcuts() {
     'panel.toggle': () => actions.togglePanel(),
     'panel.maximize': () => actions.toggleMaximizePanel(),
     'drawer.toggle': () => actions.toggleDrawer(),
+    // ticket 7: ⌥⌘N pops the chat in front out into its own window; ⌥⌘B docks it back.
+    'view.popOut': () => void actions.popOutChat(),
+    'view.dockBack': () => void actions.dockBack(),
     'sidebar.toggle': () => actions.toggleSidebar(),
     'turn.stop': stopTurn,
     'composer.focus': () => actions.focusComposer(),

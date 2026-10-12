@@ -1,5 +1,5 @@
 import { URGENT_ATTENTION_KINDS } from '#config';
-import type { Project, Session } from '../host/rpc';
+import type { Project, Session, View } from '../host/rpc';
 import type { AttentionItem } from '../host/rpc';
 import type { IdxState } from './store';
 
@@ -146,4 +146,39 @@ export function windowTitle(s: Pick<IdxState, 'activeProjectId' | 'activeSession
   const chat = session?.title.trim();
   if (project.kind === 'sandbox') return chat || productName;
   return chat ? `${chat} — ${project.name}` : project.name;
+}
+
+/** ticket 7: the one-placement key of a view (same rule as the host's `viewTargetKey`). */
+export function viewKey(v: { kind: string; projectId: string; ref: { sessionId?: string | undefined; terminalId?: string | undefined; path?: string | undefined } }): string {
+  switch (v.kind) {
+    case 'session': return `session:${v.ref.sessionId ?? ''}`;
+    case 'terminal': return `terminal:${v.ref.terminalId ?? ''}`;
+    case 'diff': return `diff:${v.projectId}`;
+    default: return `file:${v.projectId}:${v.ref.path ?? ''}`;
+  }
+}
+
+/**
+ * ticket 7: the view for this target when it is popped out into ANOTHER window (so this window must not show it: one
+ * window per view). A view window asking about its own view gets null (it is the one place that shows it).
+ */
+export function poppedElsewhere(s: Pick<IdxState, 'views' | 'windowId'>, target: Parameters<typeof viewKey>[0]): View | null {
+  const key = viewKey(target);
+  for (const v of Object.values(s.views)) if (v.windowId !== s.windowId && viewKey(v) === key) return v;
+  return null;
+}
+
+export const poppedSession = (s: Pick<IdxState, 'views' | 'windowId'>, projectId: string, sessionId: string | null): View | null =>
+  sessionId ? poppedElsewhere(s, { kind: 'session', projectId, ref: { sessionId } }) : null;
+
+/** The views this (view) window shows. */
+export const myViews = (s: Pick<IdxState, 'views' | 'windowId'>): View[] => Object.values(s.views).filter((v) => v.windowId === s.windowId);
+
+/** ticket 7: a view window's title, "chat — project" ("Terminal — project", "a.ts — project"…). */
+export function viewWindowTitle(s: Pick<IdxState, 'projects' | 'sessions'>, v: View, productName: string): string {
+  const project = s.projects[v.projectId];
+  const label = v.kind === 'session' ? (s.sessions[v.ref.sessionId ?? '']?.title.trim() || 'Chat')
+    : v.kind === 'terminal' ? 'Terminal' : v.kind === 'diff' ? 'Diff' : (v.ref.path?.split('/').pop() ?? 'File');
+  if (!project) return `${label} — ${productName}`;
+  return project.kind === 'sandbox' && v.kind === 'session' ? label : `${label} — ${project.name}`;
 }

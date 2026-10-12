@@ -1,0 +1,152 @@
+import { act, screen, waitFor } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { ChatView } from '../app/ChatView';
+import { untypedClient } from '../host/client';
+import type { View } from '../host/rpc';
+import { TerminalPanel } from '../panel/TerminalPanel';
+import { hydrate } from '../store/hydrate';
+import { myViews, poppedElsewhere, poppedSession, viewWindowTitle } from '../store/selectors';
+import { createIdxStore } from '../store/store';
+import { createLazyRegistry, TerminalRegistryProvider } from '../terminal';
+import { createFakeHost } from '../test/fakeHost';
+import { makeProject, makeSession } from '../test/fixtures';
+import { getPreloadMock } from '../test/preloadMock';
+import { renderWithIdx } from '../test/render';
+import { ViewWindow } from './ViewWindow';
+
+const chatView = (o: Partial<View> = {}): View => ({
+  id: 'v1', kind: 'session', projectId: 'p1', ref: { sessionId: 's1' }, windowId: 'vw1', homeWindowId: 'w1', createdAt: 1, ...o,
+});
+const base = () => ({
+  activeProjectId: 'p1', windowProjectIds: ['p1'],
+  projects: { p1: makeProject({ id: 'p1', name: 'idx', kind: 'repo' as const, path: '/work/idx' }) },
+  sessions: { s1: makeSession({ id: 's1', projectId: 'p1', title: 'Fix login' }), s2: makeSession({ id: 's2', projectId: 'p1', title: 'Docs' }) },
+  sessionsLoad: { p1: { status: 'ready' as const, error: null } },
+  messagesLoad: { s1: { status: 'ready' as const, error: null }, s2: { status: 'ready' as const, error: null } },
+  activeSessionByProject: { p1: 's1' },
+  boot: { status: 'ready' as const, error: null },
+});
+
+describe('one window per view (ticket 7)', () => {
+  it('a view popped into ANOTHER window is hidden here; in its own window it is the one shown', () => {
+    const s = { windowId: 'w1', views: { v1: chatView() } };
+    expect(poppedSession(s, 'p1', 's1')?.id).toBe('v1');
+    expect(poppedSession(s, 'p1', 's2')).toBeNull();
+    expect(poppedSession({ ...s, windowId: 'vw1' }, 'p1', 's1')).toBeNull();
+    expect(myViews({ ...s, windowId: 'vw1' })).toHaveLength(1);
+    expect(poppedElsewhere(s, { kind: 'diff', projectId: 'p1', ref: {} })).toBeNull();
+  });
+
+  it('the source window shows a stub instead of the chat: no second composer or transcript', async () => {
+    const { user } = renderWithIdx(<ChatView />, { state: { ...base(), views: { v1: chatView() } } });
+    expect(screen.getByTestId('popped-out-stub')).toHaveTextContent('This chat is open in its own window');
+    expect(screen.queryByRole('textbox')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Go there' }));
+    expect(getPreloadMock().views.focus).toHaveBeenCalledWith('v1');
+    await user.click(screen.getByRole('button', { name: 'Dock back' }));
+    expect(getPreloadMock().views.dock).toHaveBeenCalledWith('v1');
+  });
+
+  it('selecting a popped-out chat (sidebar, ⌘K, Needs-you) focuses its window and changes nothing here', async () => {
+    const { store } = renderWithIdx(<ChatView />, { state: { ...base(), activeSessionByProject: { p1: 's2' }, views: { v1: chatView() } } });
+    // reach actions through a fresh render's context: the selectSession guard lives in actions
+    const { createActions } = await import('../store/actions');
+    const actions = createActions(createFakeHost(), store);
+    actions.selectSession('p1', 's1');
+    expect(getPreloadMock().views.focus).toHaveBeenCalledWith('v1');
+    expect(store.getState().activeSessionByProject.p1).toBe('s2');
+    actions.dispose();
+  });
+
+  it('view.changed keeps every window in sync (pop out, then dock back)', async () => {
+    const client = createFakeHost({ 'view.list': () => [chatView()] });
+    const store = createIdxStore('w1');
+    const off = await hydrate(client, store);
+    expect(Object.keys(store.getState().views)).toEqual(['v1']);
+    client.emit('view.changed', { view: chatView(), removed: true });
+    expect(store.getState().views).toEqual({});
+    client.emit('view.changed', { view: chatView({ id: 'v2' }), removed: false });
+    expect(Object.keys(store.getState().views)).toEqual(['v2']);
+    off();
+  });
+
+  it('a popped-out terminal tab is not mounted here (one xterm per PTY: no resize ping-pong)', async () => {
+    const client = createFakeHost();
+    renderWithIdx(
+      <TerminalRegistryProvider registry={createLazyRegistry(untypedClient(client))}><TerminalPanel projectId="p1" /></TerminalRegistryProvider>,
+      { client, state: { ...base(), terminals: { p1: [{ id: 't1' }, { id: 't2' }] }, views: { v9: chatView({ id: 'v9', kind: 'terminal', ref: { terminalId: 't2' } }) } } },
+    );
+    expect(screen.getAllByTestId('terminal-view')).toHaveLength(1);
+    expect(screen.getByTestId('popped-out-stub')).toHaveAttribute('data-view-kind', 'terminal');
+  });
+
+  it('pop out from the terminal tab strip sends the tab id and launch', async () => {
+    const client = createFakeHost();
+    const { user } = renderWithIdx(
+      <TerminalRegistryProvider registry={createLazyRegistry(untypedClient(client))}><TerminalPanel projectId="p1" /></TerminalRegistryProvider>,
+      { client, state: { ...base(), terminals: { p1: [{ id: 't1', launch: { type: 'claude-handoff', sessionId: 's1', remoteControl: false } }] } } },
+    );
+    await user.click(screen.getByRole('button', { name: 'Pop out terminal' }));
+    expect(getPreloadMock().views.popOut).toHaveBeenCalledWith({ kind: 'terminal', projectId: 'p1', ref: { terminalId: 't1', launch: { type: 'claude-handoff', sessionId: 's1', remoteControl: false } } });
+  });
+
+  it('dock back into a window that never had the terminal adds its tab (same PTY id) and opens the panel', async () => {
+    const { store } = renderWithIdx(<div />, { state: base() });
+    const { createActions } = await import('../store/actions');
+    const actions = createActions(createFakeHost(), store);
+    await actions.adoptDockedView({ id: 'v3', kind: 'terminal', projectId: 'p1', ref: { terminalId: 't7' }, windowId: 'vw1', homeWindowId: null });
+    expect(store.getState().terminals.p1).toEqual([{ id: 't7' }]);
+    expect(store.getState().rightPanel).toEqual({ open: true, tab: 'terminal' });
+    await actions.adoptDockedView({ id: 'v4', kind: 'session', projectId: 'p1', ref: { sessionId: 's2' }, windowId: 'vw1', homeWindowId: 'w1' });
+    expect(store.getState().activeSessionByProject.p1).toBe('s2');
+    actions.dispose();
+  });
+
+  it('a view window never persists a strip or layout', async () => {
+    const store = createIdxStore('vw1', { ...base(), windowKind: 'view' });
+    const { createActions } = await import('../store/actions');
+    const actions = createActions(createFakeHost(), store);
+    store.setState({ windowProjectIds: ['p1', 'p2'], sidebarOpen: false });
+    expect(getPreloadMock().persistWindow).not.toHaveBeenCalled();
+    actions.dispose();
+  });
+});
+
+describe('the view window (ticket 7)', () => {
+  it('shows the chat with its own composer, the title "chat — project" and Dock back', async () => {
+    const { user } = renderWithIdx(<ViewWindow />, {
+      store: createIdxStore('vw1', { ...base(), activeProjectId: null, windowProjectIds: [], windowKind: 'view', views: { v1: chatView() } }),
+    });
+    expect(screen.getByRole('banner')).toHaveTextContent('Fix login — idx');
+    await waitFor(() => expect(document.title).toBe('Fix login — idx'));
+    expect(screen.getByTestId('view-window')).toHaveAttribute('data-view-kind', 'session');
+    expect(await screen.findByRole('textbox', { name: /message/i })).toBeInTheDocument();
+    expect(screen.queryByTestId('popped-out-stub')).toBeNull();
+    await user.click(screen.getByRole('button', { name: /Dock back/ }));
+    expect(getPreloadMock().views.dockThisWindow).toHaveBeenCalled();
+  });
+
+  it('shows its attention dot only for its own view', async () => {
+    renderWithIdx(<ViewWindow />, {
+      store: createIdxStore('vw1', { ...base(), windowKind: 'view', views: { v1: chatView() },
+        sessions: { s1: makeSession({ id: 's1', projectId: 'p1', title: 'Fix login', status: 'needs_you' }) },
+        attention: [{ sessionId: 's1', projectId: 'p1', kind: 'permission', since: 1 }] }),
+    });
+    expect(screen.getByTestId('view-attention')).toBeInTheDocument();
+  });
+
+  it('names terminal / diff / file windows', () => {
+    const s = { projects: base().projects, sessions: base().sessions };
+    expect(viewWindowTitle(s, chatView({ kind: 'terminal', ref: { terminalId: 't' } }), 'X')).toBe('Terminal — idx');
+    expect(viewWindowTitle(s, chatView({ kind: 'diff', ref: {} }), 'X')).toBe('Diff — idx');
+    expect(viewWindowTitle(s, chatView({ kind: 'file', ref: { path: 'src/a.ts' } }), 'X')).toBe('a.ts — idx');
+  });
+
+  it('waits for its view to arrive (pop-out race) and then shows it', async () => {
+    const store = createIdxStore('vw1', { ...base(), windowKind: 'view' });
+    renderWithIdx(<ViewWindow />, { store });
+    expect(screen.getByText('Opening…')).toBeInTheDocument();
+    await act(async () => { store.setState({ views: { v1: chatView() } }); });
+    expect(screen.getByTestId('view-window')).toHaveAttribute('data-view-kind', 'session');
+  });
+});

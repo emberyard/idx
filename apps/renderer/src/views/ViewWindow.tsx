@@ -1,0 +1,105 @@
+import { keysFor, RENDERER } from '#config';
+import { ArrowDownToLine, PictureInPicture2 } from 'lucide-react';
+import { useEffect } from 'react';
+import type { View } from '../host/rpc';
+import { productName } from '../lib/productName';
+import { ChatView } from '../app/ChatView';
+import { ErrorBoundary } from '../app/ErrorBoundary';
+import { useShortcuts } from '../keys/shortcuts';
+import { DiffView } from '../panel/DiffView';
+import { FilePreview } from '../panel/FilePreview';
+import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
+import { loadMessages, loadSessions } from '../store/hydrate';
+import { myViews, selectActiveSessionId, viewWindowTitle } from '../store/selectors';
+import { TerminalView } from '../terminal';
+import { Button, EmptyState, StatusGlyph, Tooltip, ToastViewport } from '../ui';
+import { glyphFor } from '../sidebar/status';
+
+/** The view this window shows, as a store "front" (project + session), so ChatView / Composer work unchanged. */
+function useFrontView(view: View | undefined) {
+  const store = useIdxStore();
+  const client = useClient();
+  useEffect(() => {
+    if (!view) return;
+    const p = view.projectId;
+    const sessionId = view.ref.sessionId;
+    store.setState((s) => ({
+      activeProjectId: p,
+      windowProjectIds: [p],
+      view: 'chat',
+      ...(sessionId ? { activeSessionByProject: { ...s.activeSessionByProject, [p]: sessionId } } : {}),
+    }));
+    if (!store.getState().sessionsLoad[p]) void loadSessions(client, store, p);
+    if (sessionId && !store.getState().messagesLoad[sessionId]) void loadMessages(client, store, sessionId);
+  }, [view, store, client]);
+}
+
+function ViewBody({ view }: { view: View }) {
+  const cwd = useIdx((s) => s.projects[view.projectId]?.path ?? '');
+  switch (view.kind) {
+    case 'session':
+      return <ChatView />;
+    case 'terminal':
+      if (!view.ref.terminalId || !cwd) return null;
+      return (
+        <div className="relative min-h-0 flex-1 bg-well p-2">
+          <TerminalView terminalId={view.ref.terminalId} visible
+            open={{ projectId: view.projectId, cwd, ...RENDERER.terminalInitial, ...(view.ref.launch ? { launch: view.ref.launch } : {}) }} />
+        </div>
+      );
+    case 'diff':
+      return <div className="flex min-h-0 flex-1 flex-col"><DiffView projectId={view.projectId} /></div>;
+    case 'file':
+      return view.ref.path && cwd
+        ? <div className="flex min-h-0 flex-1 flex-col overflow-auto"><FilePreview root={cwd} path={view.ref.path} /></div>
+        : null;
+  }
+}
+
+/**
+ * ticket 7: a popped-out window (Confluence 224657557 §5): slim chrome — the title ("chat — project"), its own
+ * attention dot, Dock back — and the one view, fully working (a chat keeps its composer and approvals; a terminal
+ * is the real PTY). No strip, no sidebar, no panel. Closing the window docks the view back (main does it).
+ */
+export function ViewWindow() {
+  // The first view placed in this window (Phase 1: one per window). A stable reference: the store's own object.
+  const view = useIdx((s) => myViews(s)[0]);
+  const actions = useActions();
+  useFrontView(view);
+  const title = useIdx((s) => (view ? viewWindowTitle(s, view, productName()) : productName()));
+  useEffect(() => { document.title = title; }, [title]);
+  const status = useIdx((s) => (view?.kind === 'session' ? s.sessions[view.ref.sessionId ?? '']?.status : undefined));
+  const waiting = useIdx((s) => (view?.kind === 'session' ? s.attention.some((a) => a.sessionId === view.ref.sessionId && a.kind !== 'done') : false));
+  const working = useIdx((s) => { const id = selectActiveSessionId(s); return id ? s.sessions[id]?.status === 'working' : false; });
+  useShortcuts({
+    'view.dockBack': () => void actions.dockBack(),
+    'composer.focus': () => actions.focusComposer(),
+    'turn.stop': () => { if (working) void actions.interrupt(); },
+  });
+  const g = status ? glyphFor(status) : null;
+  return (
+    <div data-testid="view-window" data-view-kind={view?.kind} className="flex h-full flex-col bg-background text-foreground">
+      <header role="banner" className="app-drag flex h-topbar shrink-0 items-center gap-2 border-b border-border pr-3">
+        <div aria-hidden className="w-traffic-inset shrink-0" />
+        <PictureInPicture2 aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
+        <h1 className="min-w-0 flex-1 truncate text-sm font-medium">{title}</h1>
+        {g && waiting ? <span data-testid="view-attention"><StatusGlyph kind={g.kind} label={g.label} /></span> : null}
+        <Tooltip label="Dock back to the project window" keys={keysFor('view.dockBack')}>
+          <Button size="sm" variant="ghost" className="app-no-drag shrink-0" onClick={() => void actions.dockBack()}>
+            <ArrowDownToLine aria-hidden />Dock back
+          </Button>
+        </Tooltip>
+      </header>
+      <main className="flex min-h-0 flex-1 flex-col">
+        {view ? (
+          <ErrorBoundary label="This view"><ViewBody view={view} /></ErrorBoundary>
+        ) : (
+          <div className="flex flex-1 items-center justify-center">
+            <EmptyState compact icon={PictureInPicture2} title="Opening…" />
+          </div>
+        )}
+      </main>
+      <ToastViewport />
+    </div>
+  );
+}

@@ -9,6 +9,12 @@ import { applyProjectChanged, applySessionEvents, applyWindowChanged } from './r
 import { failed, type History, type IdxState, type IdxStore, LOADING, READY } from './store';
 import { windowPlaces } from './selectors';
 
+/** ticket 7: popped-out views. A host without views (older build, test fake) = none popped out. */
+export async function loadViews(client: HostClient, store: IdxStore): Promise<void> {
+  const list = await client.call('view.list', {}).catch(() => null);
+  if (list) store.setState({ views: Object.fromEntries(list.map((v) => [v.id, v])) });
+}
+
 export async function loadSessions(client: HostClient, store: IdxStore, projectId: string): Promise<void> {
   const set = store.setState;
   set((s) => ({ sessionsLoad: { ...s.sessionsLoad, [projectId]: LOADING } }));
@@ -146,6 +152,10 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
     client.on('session.event', (ev) => events.push(ev)),
     client.on('attention.changed', ({ items }) => set({ attention: items })),
     client.on('project.changed', ({ project }) => set(applyProjectChanged(get(), project))),
+    client.on('view.changed', ({ view, removed }) => set((s) => {
+      const { [view.id]: _old, ...rest } = s.views;
+      return { views: removed ? rest : { ...rest, [view.id]: view } };
+    })),
     client.on('window.changed', ({ window }) => {
       set(applyWindowChanged(get(), window));
       for (const id of get().windowProjectIds) if (!get().sessionsLoad[id]) void loadSessions(client, store, id);
@@ -181,7 +191,7 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
       draft: { ...get().draft, profileId: profileForProject(profiles, activeProjectId), mode: modeForProject(activeProjectId), model: preferredModel(activeProjectId) },
       connection: 'open',
     });
-    await Promise.all(windowProjectIds.map((id) => loadSessions(client, store, id)));
+    await Promise.all([...windowProjectIds.map((id) => loadSessions(client, store, id)), loadViews(client, store)]);
     const st = get();
     if (st.pinnedChats === null) set(migrateStripChats(st));
     else set({ windowProjectIds: windowPlaces(st.windowProjectIds, st.projects, st.pinnedChats, st.activeProjectId) });
@@ -202,6 +212,7 @@ export async function refresh(client: HostClient, store: IdxStore): Promise<void
       client.call('profile.list', {}),
     ]);
     set({ projects: Object.fromEntries(projects.map((p) => [p.id, p])), attention, profiles: sortProfiles(profiles) });
+    await loadViews(client, store);
     await Promise.all(get().windowProjectIds.map((id) => loadSessions(client, store, id)));
     const s = get();
     const active = s.activeProjectId ? s.activeSessionByProject[s.activeProjectId] : null;

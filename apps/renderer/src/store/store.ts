@@ -1,4 +1,4 @@
-import type { Message, ModelInfo, Permission, Profile, Project, Session } from '../host/rpc';
+import type { Message, ModelInfo, Permission, Profile, Project, Session, View as PoppedView } from '../host/rpc';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { AttachmentRef, AttentionItem, ConnectionStatus, PanelTab, PermissionMode, TerminalLaunch } from '../host/rpc';
 import { LAYOUT } from '#config';
@@ -31,6 +31,12 @@ export const EMPTY_PERMISSIONS: readonly Permission[] = Object.freeze([]);
 
 export interface IdxState {
   windowId: string;
+  /** ticket 7: a view window shows one popped-out view; it never persists a strip or layout. */
+  windowKind: 'project' | 'view';
+  /** ticket 7: every popped-out view, by id (host `view.list` + `view.changed`). A view here is NOT shown at home. */
+  views: Record<string, PoppedView>;
+  /** ticket 7: a file view docked back: Files selects it once (`nonce` makes a repeat count). */
+  fileTarget: { projectId: string; path: string; nonce: number } | null;
   connection: ConnectionStatus;
   boot: Load;
   windowProjectIds: string[];
@@ -112,6 +118,9 @@ export type IdxStore = StoreApi<IdxState>;
 export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): IdxStore {
   return createStore<IdxState>(() => ({
     windowId,
+    windowKind: 'project',
+    views: {},
+    fileTarget: null,
     connection: 'connecting',
     boot: IDLE,
     windowProjectIds: [],

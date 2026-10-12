@@ -33,6 +33,7 @@ import { useGlobalShortcuts } from './useGlobalShortcuts';
 import { useReconnectNotice } from './useReconnectNotice';
 import { productName } from '../lib/productName';
 import { runShortcut, shortcutForKey, shortcutForMenuCommand, type ShortcutId } from '../keys/shortcuts';
+import { ViewWindow } from '../views/ViewWindow';
 
 function useHydration() {
   const client = useClient();
@@ -72,8 +73,26 @@ function useDesktopSignals() {
       store.setState(adoptWindowState(store.getState(), w));
       for (const id of w.projectIds) if (!store.getState().sessionsLoad[id]) void loadSessions(client, store, id);
     });
-    return () => { offFocus(); offWindow(); };
+    // ticket 7: a popped-out view came home to this window: bring its session / tab forward.
+    const offDocked = preload().views.onDocked((v) => { void actions.adoptDockedView(v); });
+    return () => { offFocus(); offWindow(); offDocked(); };
   }, [actions, client, store]);
+}
+
+/** ticket 7: a popped-out window: hydrates like any window, then shows its one view with slim chrome. */
+function ViewRoot() {
+  const retry = useHydration();
+  const boot = useIdx((s) => s.boot);
+  if (boot.status === 'error') {
+    return (
+      <div className="flex h-full items-center justify-center">
+        <EmptyState tone="error" icon={PlugZap} title={`Can't reach the ${productName()} host`} description={boot.error}
+          action={<Button onClick={retry}>Try again</Button>} />
+      </div>
+    );
+  }
+  if (boot.status !== 'ready') return <div role="status" aria-label={`Starting ${productName()}`} className="app-drag h-full bg-background" />;
+  return <ViewWindow />;
 }
 
 /** A key or menu command pressed while the window was still "Starting…". */
@@ -198,13 +217,14 @@ function Connected({ endpoint, connect, store: injectedStore, queued }: { endpoi
 function Wired({ client, store: injectedStore, queued }: { client: HostClient; store?: IdxStore | undefined; queued?: Queued[] | undefined }) {
   const [terminals] = useState(() => createLazyRegistry(untypedClient(client)));
   const [store] = useState(() => injectedStore ?? createIdxStore(preload().windowId, {
+    windowKind: preload().windowKind ?? 'project',
     draft: { model: null, mode: modeForProject(null), profileId: usePrefs.getState().defaultProfileId },
   }));
   return (
     <IdxProvider store={store} client={client}>
       <TerminalRegistryProvider registry={terminals}>
         <div data-testid="app-root" className="h-full">
-          <Root queued={queued} />
+          {store.getState().windowKind === 'view' ? <ViewRoot /> : <Root queued={queued} />}
         </div>
       </TerminalRegistryProvider>
     </IdxProvider>
