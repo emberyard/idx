@@ -830,8 +830,11 @@ export const PERF = {
     interactiveMs: 1200,
     /** Click a session row → its transcript's last row painted. */
     chatSwitchMs: 100,
-    /** Keydown in the composer → next paint, p95, with a 2,000-message chat open. */
-    keystrokeP95Ms: 16,
+    /**
+     * Keydown in the composer → the next painted frame, p95, with a 2,000-message chat open. Measured to the next
+     * vsync, so one 60 Hz frame (16.7 ms) is the floor; the budget is one frame plus slack.
+     */
+    keystrokeP95Ms: 20,
     /** Click → a 2,000-message chat's last row painted. */
     openLongChatMs: 150,
     /** ⌘⇧N / pop-out → the new window hydrated. */

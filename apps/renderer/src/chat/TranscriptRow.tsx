@@ -49,6 +49,9 @@ function Row({ item, sessionId, latest }: RowProps) {
       ) : (
         <div data-streaming={item.streaming || undefined} className={cn(item.streaming && 'stream-in')}>
           {item.streaming ? <StreamingMarkdown text={item.text} /> : <Markdown text={item.text} />}
+          {/* Polish A: the answer's action row is held while it streams, so the reply does not grow (and the rows
+              around it do not move) at the moment it finishes and the actions appear. Same height as AnswerActions. */}
+          {item.streaming ? <div aria-hidden data-testid="answer-actions-slot" className="mt-1 h-control-sm" /> : null}
         </div>
       );
     case 'files':
