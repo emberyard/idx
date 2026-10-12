@@ -1,0 +1,167 @@
+import { act, screen, within } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import type { Message, Part } from '../host/rpc';
+import { applySessionEvent } from '../store/reduce';
+import { makeMessage, makeProject, makeSession, textPart } from '../test/fixtures';
+import { renderWithIdx } from '../test/render';
+import { ContextMeter, LimitBanner, outputFileOf, RunningTray } from './ChatStatus';
+import { buildTimeline, chatTasks, latestContext, type TaskPart } from './timeline';
+import { Transcript } from './Transcript';
+
+const agentUse = (id: string): Part => ({ type: 'tool_use', id, name: 'Agent', input: { description: 'List project files', subagent_type: 'Explore', prompt: 'list' } });
+const task = (o: Partial<TaskPart> = {}): TaskPart => ({
+  type: 'task', taskId: 'a2f', toolUseId: 'toolu_A', taskType: 'local_agent', subagentType: 'Explore', description: 'List project files',
+  status: 'running', background: false, startedAt: 1000, tokens: 29498, toolUses: 1, lastTool: 'Bash', ...o,
+});
+const usage: Part = { type: 'usage', inputTokens: 1, outputTokens: 1, durationMs: 1, costUsd: 0, totalCostUsd: 0, totalTokens: 2 };
+
+/** One turn: Agent call → its own nested Bash step → report → answer. */
+function subagentTurn(t: TaskPart): Message[] {
+  return [
+    makeMessage({ id: 'u1', role: 'user', parts: [textPart('list files')], ts: 1 }),
+    makeMessage({ id: 'a1', role: 'assistant', parts: [agentUse('toolu_A')], ts: 2 }),
+    makeMessage({ id: 'task:a2f', role: 'system', parts: [t], ts: 3 }),
+    makeMessage({ id: 'sub1', role: 'assistant', parentToolUseId: 'toolu_A', parts: [{ type: 'tool_use', id: 'toolu_S', name: 'Bash', input: { command: 'find .' } }], ts: 4 }),
+    makeMessage({ id: 'tool:toolu_S', role: 'tool', parentToolUseId: 'toolu_A', parts: [{ type: 'tool_result', id: 'toolu_S', output: 'a\nb', isError: false }], ts: 5 }),
+    makeMessage({ id: 'tool:toolu_A', role: 'tool', parts: [{ type: 'tool_result', id: 'toolu_A', output: 'There are 2 files.', isError: false }], ts: 6 }),
+    makeMessage({ id: 'a2', role: 'assistant', parts: [textPart('DONE: 2 files.')], ts: 7 }),
+    makeMessage({ id: 'turn:r1', role: 'system', parts: [{ type: 'worked', durationMs: 9000, toolCount: 1 }, usage], ts: 8 }),
+  ];
+}
+
+describe('ticket 62 timeline', () => {
+  it('nests a subagent’s steps under its Agent call as a card, not in the main flow', () => {
+    const items = buildTimeline(subagentTurn(task({ status: 'completed' })), false);
+    expect(items.map((i) => i.kind)).toEqual(['user', 'work', 'agent', 'text']);
+    const agent = items[2]!;
+    if (agent.kind !== 'agent') throw new Error('expected agent');
+    expect(agent.task?.subagentType).toBe('Explore');
+    expect(agent.steps).toEqual([{ kind: 'tool', call: { id: 'toolu_S', name: 'Bash', input: { command: 'find .' }, output: 'a\nb', isError: false, startedAt: 4, endedAt: 5 } }]); // ticket 64: steps carry their times
+    expect(agent.call.output).toBe('There are 2 files.');
+    const work = items[1]!;
+    expect(work.kind === 'work' && work.entries).toEqual([]);
+  });
+
+  it('a reply Claude starts on its own after a finished turn is its own turn, led by the background-finished row', () => {
+    const msgs: Message[] = [
+      makeMessage({ id: 'u1', role: 'user', parts: [textPart('run tests in bg')], ts: 1 }),
+      makeMessage({ id: 'a1', role: 'assistant', parts: [{ type: 'tool_use', id: 'toolu_B', name: 'Bash', input: { command: 'npm test', run_in_background: true } }], ts: 2 }),
+      makeMessage({ id: 'task:b1', role: 'system', parts: [task({ taskId: 'b1', toolUseId: 'toolu_B', taskType: 'local_bash', subagentType: undefined, background: true, status: 'completed' })], ts: 3 }),
+      makeMessage({ id: 'a2', role: 'assistant', parts: [textPart('Started.')], ts: 4 }),
+      makeMessage({ id: 'turn:r1', role: 'system', parts: [{ type: 'worked', durationMs: 4000, toolCount: 1 }, usage], ts: 5 }),
+      makeMessage({ id: 'context:r1', role: 'system', parts: [{ type: 'context', usedTokens: 1, maxTokens: 10, percentage: 10 }], ts: 6 }),
+      makeMessage({ id: 'task-done:b1:', role: 'system', parts: [{ type: 'notice', kind: 'task_done', title: 'Background task finished', detail: 'npm test', taskId: 'b1' }], ts: 170_000 }),
+      makeMessage({ id: 'a3', role: 'assistant', parts: [textPart('Tests passed.')], ts: 170_001 }),
+    ];
+    const items = buildTimeline(msgs, false);
+    expect(items.map((i) => i.kind)).toEqual(['user', 'work', 'text', 'notice', 'text']);
+    const reply = items[4]!;
+    expect(reply.kind === 'text' && reply.answer?.promptId).toBe(null);
+    const first = items[2]!;
+    expect(first.kind === 'text' && first.text).toBe('Started.');
+  });
+
+  it('hides "usage available again" rows and keeps limit rows', () => {
+    const msgs = [
+      makeMessage({ id: 'l1', role: 'system', parts: [{ type: 'notice', kind: 'limit', title: 'Usage limit reached', limitStatus: 'rejected', resetsAt: 5 }], ts: 1 }),
+      makeMessage({ id: 'l2', role: 'system', parts: [{ type: 'notice', kind: 'limit', title: 'Usage available again', limitStatus: 'allowed' }], ts: 2 }),
+    ];
+    expect(buildTimeline(msgs, false).map((i) => i.kind === 'notice' && i.part.title)).toEqual(['Usage limit reached']);
+  });
+
+  it('finds the chat’s tasks and newest context reading; a running shell’s output path from its tool result', () => {
+    const msgs = subagentTurn(task());
+    msgs.push(makeMessage({ id: 'context:x', role: 'system', parts: [{ type: 'context', usedTokens: 62_000, maxTokens: 200_000, percentage: 31 }], ts: 9 }));
+    expect(chatTasks(msgs).map((t) => t.taskId)).toEqual(['a2f']);
+    expect(latestContext(msgs)?.percentage).toBe(31);
+    const bash = task({ toolUseId: 'toolu_B', taskType: 'local_bash' });
+    const res = makeMessage({ id: 'tool:toolu_B', role: 'tool', parts: [{ type: 'tool_result', id: 'toolu_B', output: 'Command running in background with ID: b. Output is being written to: /tmp/x/tasks/b.output. You will be notified', isError: false }] });
+    expect(outputFileOf(bash, [res])).toBe('/tmp/x/tasks/b.output');
+  });
+});
+
+describe('ticket 62 store', () => {
+  it('keeps activity per chat and clears it when the chat stops working', () => {
+    const base = { activity: {}, sessions: { s1: makeSession({ id: 's1', status: 'working' }) } } as never;
+    const a = applySessionEvent(base, { sessionId: 's1', type: 'activity', activity: { kind: 'retry', attempt: 2, maxRetries: 5, delayMs: 100 } });
+    expect(a.activity).toEqual({ s1: { kind: 'retry', attempt: 2, maxRetries: 5, delayMs: 100 } });
+    const b = applySessionEvent({ ...(base as object), ...a } as never, { sessionId: 's1', type: 'status', status: 'done' });
+    expect(b.activity).toEqual({});
+  });
+});
+
+const chatState = (messages: Message[], status: 'working' | 'done' = 'done', extra: Record<string, unknown> = {}) => ({
+  activeProjectId: 'p1', activeSessionByProject: { p1: 's1' },
+  projects: { p1: makeProject({ id: 'p1', name: 'site', kind: 'repo', path: '/Users/r/site' }) },
+  sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status, providerSessionId: 'prov' }) },
+  messages: { s1: messages.map((m) => ({ ...m, sessionId: 's1' })) },
+  messagesLoad: { s1: { status: 'ready' as const, error: null } },
+  ...extra,
+});
+
+describe('ticket 62 rendering', () => {
+  it('renders a live subagent card with type, status, tokens and a Stop that calls session.stopTask; expands to its steps', async () => {
+    const { user, client } = renderWithIdx(<Transcript sessionId="s1" />, { state: chatState(subagentTurn(task()), 'working') });
+    const card = document.querySelector('[data-subagent]') as HTMLElement;
+    expect(card).toHaveAttribute('data-status', 'running');
+    expect(within(card).getByText('Explore')).toBeInTheDocument();
+    expect(within(card).getByText('List project files')).toBeInTheDocument();
+    expect(card).toHaveTextContent('29.5k tokens');
+    expect(within(card).getByTestId('subagent-live')).toHaveTextContent('Using Bash');
+    await user.click(within(card).getByRole('button', { name: 'Stop Explore' }));
+    expect(client.calls.find((c) => c.method === 'session.stopTask')?.params).toEqual({ sessionId: 's1', taskId: 'a2f' });
+    await user.click(within(card).getByRole('button', { expanded: false }));
+    expect(card).toHaveTextContent('find .');
+    expect(card).toHaveTextContent('Report');
+  });
+
+  it('shows compaction, hook and retry rows', () => {
+    const msgs = [
+      makeMessage({ id: 'u1', role: 'user', parts: [textPart('/compact')], ts: 1 }),
+      makeMessage({ id: 'compact:1', role: 'system', parts: [{ type: 'notice', kind: 'compact', title: 'Conversation compacted', preTokens: 91_000, postTokens: 12_000 }], ts: 2 }),
+      makeMessage({ id: 'hook:1', role: 'system', parts: [{ type: 'notice', kind: 'hook', tone: 'warning', title: 'Blocked by PreToolUse hook', detail: 'PreToolUse:Bash\nrm -rf is not allowed' }], ts: 3 }),
+    ];
+    renderWithIdx(<Transcript sessionId="s1" />, { state: chatState(msgs, 'working', { activity: { s1: { kind: 'retry', attempt: 2, maxRetries: 10, delayMs: 500 } } }) });
+    expect(document.querySelector('[data-notice="compact"]')).toHaveTextContent(/Conversation compacted\s*· 79k tokens freed/);
+    const hook = document.querySelector('[data-notice="hook"]') as HTMLElement;
+    expect(hook).toHaveTextContent('Blocked by PreToolUse hook');
+    expect(hook).not.toHaveTextContent('rm -rf');
+    expect(screen.getByTestId('chat-activity')).toHaveTextContent('Retrying… (2/10)');
+  });
+
+  it('header: Running badge opens the tray with status, elapsed, output and Stop; context meter offers Compact now', async () => {
+    const bg = task({ taskId: 'b1', toolUseId: 'toolu_B', taskType: 'local_bash', subagentType: undefined, description: 'npm test', background: true, outputFile: '/tmp/b1.output' });
+    const msgs = [...subagentTurn(task({ status: 'completed', durationMs: 4200 })),
+      makeMessage({ id: 'task:b1', role: 'system', parts: [bg], ts: 9 }),
+      makeMessage({ id: 'context:r', role: 'system', parts: [{ type: 'context', usedTokens: 124_000, maxTokens: 200_000, percentage: 62 }], ts: 10 })];
+    const { user, client } = renderWithIdx(<><RunningTray sessionId="s1" /><ContextMeter sessionId="s1" /></>, { state: chatState(msgs) });
+    await user.click(screen.getByTestId('running-badge'));
+    expect(screen.getByTestId('running-badge')).toHaveTextContent('Running · 1');
+    const tray = screen.getByRole('dialog', { name: 'Tasks of this chat' });
+    const row = tray.querySelector('[data-task="b1"]') as HTMLElement;
+    expect(row).toHaveTextContent('npm test');
+    expect(row).toHaveTextContent('Shell · background');
+    expect(within(row).getByRole('button', { name: /Open output in/ })).toBeInTheDocument();
+    await user.click(within(row).getByRole('button', { name: 'Stop npm test' }));
+    expect(client.calls.find((c) => c.method === 'session.stopTask')?.params).toEqual({ sessionId: 's1', taskId: 'b1' });
+    expect(tray.querySelector('[data-task="a2f"]')).toHaveTextContent('4s');
+    await user.keyboard('{Escape}');
+    expect(screen.getByTestId('context-meter')).toHaveTextContent('62% context');
+    await user.click(screen.getByTestId('context-meter'));
+    await user.click(screen.getByRole('button', { name: 'Compact now' }));
+    await act(async () => { await Promise.resolve(); });
+    expect(client.calls.some((c) => c.method === 'session.send' && (c.params as { text: string }).text === '/compact')).toBe(true);
+  });
+
+  it('limit banner shows a block with its reset time, and not once the window has reset', () => {
+    const soon = Date.now() + 3_600_000;
+    const msgs = [makeMessage({ id: 'l1', role: 'system', parts: [{ type: 'notice', kind: 'limit', title: 'Usage limit reached · 5-hour limit', limitStatus: 'rejected', resetsAt: soon, tone: 'error' }] })];
+    const { unmount } = renderWithIdx(<LimitBanner sessionId="s1" />, { state: chatState(msgs) });
+    expect(screen.getByTestId('limit-banner')).toHaveTextContent('Usage limit reached · 5-hour limit');
+    expect(screen.getByTestId('limit-banner')).toHaveTextContent('Resets');
+    unmount();
+    const past = [makeMessage({ id: 'l1', role: 'system', parts: [{ type: 'notice', kind: 'limit', title: 'x', limitStatus: 'rejected', resetsAt: Date.now() - 1 }] })];
+    renderWithIdx(<LimitBanner sessionId="s1" />, { state: chatState(past) });
+    expect(screen.queryByTestId('limit-banner')).toBeNull();
+  });
+});

@@ -7,6 +7,8 @@ export type FixtureStep =
   | { kind: 'emit'; message: SDKMessage }
   | { kind: 'permission'; toolName: string; input: Record<string, unknown>; options: FakePermissionOptions }
   | { kind: 'awaitInterrupt' }
+  /** Pauses until the test calls `openGate()` (CLI-initiated output with no input, e.g. a background task finishing). */
+  | { kind: 'awaitGate' }
   | { kind: 'end' }
   | { kind: 'crash'; error: string };
 export interface Fixture {
@@ -16,6 +18,8 @@ export interface Fixture {
   commands?: SlashCommand[];
   mcp?: McpServerStatus[];
   rewind?: RewindFilesResult;
+  /** getContextUsage() answer (only the fields IDX reads); absent = the call rejects. */
+  context?: { totalTokens: number; maxTokens: number; percentage: number };
   initError?: string;
   steps: FixtureStep[];
 }
@@ -33,6 +37,9 @@ export class FakeQuery implements QueryHandle {
   readonly #prompt: AsyncIterable<SDKUserMessage>;
   readonly #abort = new AbortController();
   #wake: () => void = () => {};
+  #gate: () => void = () => {};
+  readonly #gateOpen = new Promise<void>((resolve) => { this.#gate = resolve; });
+  openGate(): void { this.#gate(); }
   readonly #interrupted: Promise<void>;
 
   constructor(fixture: Fixture, prompt: AsyncIterable<SDKUserMessage>, options: Options) {
@@ -65,6 +72,9 @@ export class FakeQuery implements QueryHandle {
         case 'awaitInterrupt':
           await this.#interrupted;
           break;
+        case 'awaitGate':
+          await Promise.race([this.#gateOpen, this.#interrupted]);
+          break;
         case 'end':
           return;
         case 'crash':
@@ -93,6 +103,13 @@ export class FakeQuery implements QueryHandle {
       commands: this.#fixture.commands ?? [], agents: [], output_style: 'default', available_output_styles: [],
       models: this.#fixture.models ?? [], account: {},
     } as unknown as InitResponse);
+  }
+  stopTask(taskId: string): Promise<void> { this.calls.push({ method: 'stopTask', args: [taskId] }); return Promise.resolve(); }
+  getContextUsage(...args: Parameters<QueryHandle['getContextUsage']>): ReturnType<QueryHandle['getContextUsage']> {
+    this.calls.push({ method: 'getContextUsage', args });
+    const c = this.#fixture.context;
+    if (c === undefined) return Promise.reject(new Error('no context fixture'));
+    return Promise.resolve(c as unknown as Awaited<ReturnType<QueryHandle['getContextUsage']>>);
   }
   close(): void { this.closed = true; this.#abort.abort(); this.#wake(); }
 }

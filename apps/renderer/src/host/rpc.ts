@@ -6,12 +6,12 @@
 import type { PanelLayout as WirePanelLayout, AppWindow as ProtocolWindow } from '@idx/protocol/schemas';
 
 export type {
-  Attention, Bounds, FileChange, FileDiff, Message, ModelInfo, Part, Permission, PermissionDecision, PermissionMode,
+  Activity, Attention, Bounds, FileChange, FileDiff, Message, ModelInfo, Part, Permission, PermissionDecision, PermissionMode,
   HostSettings, Profile, Project, Session, SessionStatus, SlashCommand,
 } from '@idx/protocol/schemas';
 import type { View } from '@idx/protocol/schemas';
 export type { View };
-import type { Attention, ClaudeCheck, FileDiff, HostSettings, McpServer, Message, ModelInfo, Permission, PermissionDecision, PermissionMode, Profile, Project, SecretsStatus, Session, SessionSearchHit, SlashCommand } from '@idx/protocol/schemas';
+import type { Activity, Attention, ClaudeCheck, FileDiff, HostSettings, McpServer, Message, ModelInfo, Permission, PermissionDecision, PermissionMode, Profile, Project, SecretsStatus, Session, SessionSearchHit, SlashCommand } from '@idx/protocol/schemas';
 export type { ClaudeCheck, McpServer, SecretsStatus, SessionSearchHit };
 
 /** Wire layout (A's loose object) plus the renderer's remembered panel tab. */
@@ -98,6 +98,8 @@ export interface RpcMap {
     result: void;
   };
   'session.interrupt': { params: { sessionId: string }; result: void };
+  /** ticket 62: stop one running task (subagent, background shell, monitor). */
+  'session.stopTask': { params: { sessionId: string; taskId: string }; result: void };
   'session.answerPermission': {
     params: { sessionId: string; permissionId: string; decision: PermissionDecision } & PermissionAnswerExtra;
     result: void;
@@ -150,7 +152,9 @@ export type SessionEvent =
   | { sessionId: string; type: 'delta'; messageId: string; kind: 'text' | 'thinking'; text: string }
   | { sessionId: string; type: 'permission'; permission: Permission }
   | { sessionId: string; type: 'status'; status: Session['status'] }
-  | { sessionId: string; type: 'session'; session: Session };
+  | { sessionId: string; type: 'session'; session: Session }
+  /** ticket 62: transient (retrying, compacting); `none` clears it. */
+  | { sessionId: string; type: 'activity'; activity: Activity };
 
 export interface EventMap {
   'session.event': SessionEvent;

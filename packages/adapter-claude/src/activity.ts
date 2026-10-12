@@ -1,0 +1,316 @@
+import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
+import { AGENT_ACTIVITY } from '@idx/protocol/config';
+import type { ActivityShape, NoticePartShape, TaskPartShape, TaskStatusShape } from '@idx/protocol/driver';
+
+/**
+ * IDX-62: what the terminal shows about agent activity, translated from the SDK's system messages: subagent and
+ * background tasks (task_* and background_tasks_changed), compaction, API retries, usage limits, hook messages and
+ * informational lines. Pure apart from the clock; the driver turns the events into persisted messages.
+ */
+export type ActivityEvent =
+  /** Upsert of the `task:<taskId>` system message. */
+  | { kind: 'task'; part: TaskPartShape }
+  /** A notice row. `deferred` (SessionStart hooks) waits for the next prompt, so a restart does not add rows. */
+  | { kind: 'notice'; id: string; part: NoticePartShape; deferred?: boolean }
+  | { kind: 'activity'; activity: ActivityShape }
+  /** A compaction finished (the context meter is stale). */
+  | { kind: 'compacted' };
+
+type Obj = Record<string, unknown>;
+const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null;
+// Hook and informational text is written for a terminal: colour codes are dropped, the words kept.
+// eslint-disable-next-line no-control-regex
+const ANSI = /\u001b\[[0-9;?]*[A-Za-z]|\u001b\][^\u0007]*\u0007/g;
+const str = (v: unknown): string | undefined => {
+  if (typeof v !== 'string') return undefined;
+  const clean = v.replace(ANSI, '');
+  return clean.length > 0 ? clean : undefined;
+};
+const int = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.round(v) : undefined);
+const clip = (s: string, max: number): string => (s.length > max ? `${s.slice(0, max - 1)}…` : s);
+const firstLine = (s: string): string => s.trim().split('\n')[0] ?? '';
+
+/** SDK task_updated / task_notification status → IDX TaskStatus. */
+function taskStatus(s: unknown): TaskStatusShape | undefined {
+  switch (s) {
+    case 'pending': case 'running': case 'paused': return 'running';
+    case 'completed': return 'completed';
+    case 'failed': return 'failed';
+    case 'killed': case 'stopped': return 'stopped';
+    default: return undefined;
+  }
+}
+
+const LIMIT_LABEL: Record<string, string> = {
+  five_hour: '5-hour limit', seven_day: 'weekly limit', seven_day_opus: 'weekly Opus limit',
+  seven_day_sonnet: 'weekly Sonnet limit', seven_day_overage_included: 'weekly limit', overage: 'extra usage',
+};
+
+/** What a hook said, the way the terminal shows it: its systemMessage, a block, or a failure. */
+function hookNotice(m: Obj): NoticePartShape | undefined {
+  const event = str(m.hook_event) ?? 'Hook';
+  const name = str(m.hook_name) ?? event;
+  const stderr = str(m.stderr)?.trim();
+  let out: Obj | undefined;
+  try {
+    const parsed: unknown = JSON.parse(str(m.output) ?? str(m.stdout) ?? '');
+    if (isObj(parsed)) out = parsed;
+  } catch { /* plain-text hook output is context for Claude, not shown (same as the terminal) */ }
+  const max = AGENT_ACTIVITY.noticeDetailMaxChars;
+  const reason = str(out?.reason) ?? str(out?.stopReason);
+  if (m.exit_code === 2 || out?.decision === 'block' || out?.continue === false) {
+    const detail = reason ?? stderr;
+    return { type: 'notice', kind: 'hook', tone: 'warning', title: `Blocked by ${event} hook`, ...(detail ? { detail: clip(`${name}\n${detail}`, max) } : { detail: name }) };
+  }
+  const sys = str(out?.systemMessage);
+  if (sys) return { type: 'notice', kind: 'hook', tone: 'info', title: clip(firstLine(sys), AGENT_ACTIVITY.taskSummaryMaxChars), detail: clip(`${name}\n${sys}`, max) };
+  if (m.outcome === 'error') {
+    return { type: 'notice', kind: 'hook', tone: 'error', title: `${event} hook error`, detail: clip(`${name}${stderr ? `\n${stderr}` : ''}`, max) };
+  }
+  return undefined;
+}
+
+export class ActivityMapper {
+  readonly #now: () => number;
+  readonly #tasks = new Map<string, TaskPartShape>();
+  /** Ambient / skip_transcript tasks: never shown. */
+  readonly #hidden = new Set<string>();
+  #activity: ActivityShape['kind'] = 'none';
+  /** Last limit state per window, so only changes become rows. */
+  readonly #limits = new Map<string, string>();
+  /** Hook systemMessages already shown: the CLI repeats them as "<hook> says: …" informational lines. */
+  readonly #hookMessages = new Set<string>();
+
+  constructor(now: () => number) { this.#now = now; }
+
+  /** Undefined = not an activity message (the transcript mapper handles it). */
+  handle(msg: SDKMessage): ActivityEvent[] | undefined {
+    const m = msg as unknown as Obj;
+    if (m.type === 'rate_limit_event') return this.#rateLimit(m);
+    if (m.type !== 'system') return undefined;
+    switch (m.subtype) {
+      case 'task_started': return this.#taskStarted(m);
+      case 'task_progress': return this.#taskProgress(m);
+      case 'task_updated': return this.#taskUpdated(m);
+      case 'task_notification': return this.#taskNotification(m);
+      case 'background_tasks_changed': return this.#backgroundLevel(m);
+      case 'compact_boundary': return this.#compacted(m);
+      case 'status': return this.#status(m);
+      case 'api_retry': return this.#retry(m);
+      case 'hook_response': {
+        const part = hookNotice(m);
+        if (!part) return [];
+        if (part.tone === 'info') this.#hookMessages.add(part.title);
+        return [{ kind: 'notice', id: `hook:${str(m.hook_id) ?? str(m.uuid) ?? this.#now()}`, part, ...(m.hook_event === 'SessionStart' ? { deferred: true } : {}) }];
+      }
+      case 'informational': {
+        // 'info' renders only in the terminal's transcript mode; the rest is shown there inline.
+        const content = str(m.content);
+        if (!content || m.level === 'info') return [];
+        const said = /^\S+ says: ([\s\S]*)$/.exec(content)?.[1];
+        if (said !== undefined && this.#hookMessages.has(clip(firstLine(said), AGENT_ACTIVITY.taskSummaryMaxChars))) return [];
+        return [{ kind: 'notice', id: `info:${str(m.uuid) ?? this.#now()}`, part: {
+          type: 'notice', kind: 'info', title: clip(firstLine(content), AGENT_ACTIVITY.taskSummaryMaxChars),
+          ...(content.includes('\n') ? { detail: clip(content, AGENT_ACTIVITY.noticeDetailMaxChars) } : {}),
+          tone: m.level === 'warning' ? 'warning' : 'info',
+        } }];
+      }
+      case 'hook_started': case 'hook_progress': case 'thinking_tokens': case 'notification': case 'session_state_changed':
+        return [];
+      default: return undefined;
+    }
+  }
+
+  /** Model output resumed: a retry or compaction line has run its course. */
+  clearActivity(): ActivityEvent[] {
+    if (this.#activity === 'none') return [];
+    this.#activity = 'none';
+    return [{ kind: 'activity', activity: { kind: 'none' } }];
+  }
+
+  /** The CLI process ended (stop, pause, crash): its tasks went with it. */
+  endRunningTasks(reason: string): ActivityEvent[] {
+    const out: ActivityEvent[] = [...this.clearActivity()];
+    for (const t of this.#tasks.values()) {
+      if (t.status !== 'running') continue;
+      out.push(this.#put({ ...t, status: 'stopped', endedAt: this.#now(), error: reason }));
+    }
+    return out;
+  }
+
+  get runningTasks(): number { return [...this.#tasks.values()].filter((t) => t.status === 'running').length; }
+
+  #put(part: TaskPartShape): ActivityEvent {
+    this.#tasks.set(part.taskId, part);
+    return { kind: 'task', part };
+  }
+
+  #task(m: Obj): TaskPartShape | undefined {
+    const id = str(m.task_id);
+    if (!id || this.#hidden.has(id)) return undefined;
+    const known = this.#tasks.get(id);
+    if (known) return known;
+    // A task this process never announced (started before a restart, or a dropped bookend): adopt it.
+    return {
+      type: 'task', taskId: id, taskType: str(m.task_type) ?? (str(m.subagent_type) ? 'local_agent' : 'task'),
+      description: str(m.description) ?? '', status: 'running', background: true, startedAt: this.#now(),
+      ...(str(m.tool_use_id) ? { toolUseId: str(m.tool_use_id) } : {}),
+      ...(str(m.subagent_type) ? { subagentType: str(m.subagent_type) } : {}),
+    };
+  }
+
+  #taskStarted(m: Obj): ActivityEvent[] {
+    const id = str(m.task_id);
+    if (!id) return [];
+    if (m.skip_transcript === true || m.ambient === true) { this.#hidden.add(id); return []; }
+    const subagentType = str(m.subagent_type);
+    const part: TaskPartShape = {
+      type: 'task', taskId: id, taskType: str(m.task_type) ?? (subagentType ? 'local_agent' : 'task'),
+      description: str(m.description) ?? str(m.workflow_name) ?? '', status: 'running',
+      background: m.is_backgrounded === true, startedAt: this.#now(),
+      ...(str(m.tool_use_id) ? { toolUseId: str(m.tool_use_id) } : {}),
+      ...(subagentType ? { subagentType } : {}),
+      ...(str(m.parent_task_id) ? { parentTaskId: str(m.parent_task_id) } : {}),
+    };
+    return [this.#put(part)];
+  }
+
+  #taskProgress(m: Obj): ActivityEvent[] {
+    const t = this.#task(m);
+    if (!t) return [];
+    const usage = isObj(m.usage) ? m.usage : {};
+    // A local_agent's progress `description` is its current step ("Running List all files…").
+    const line = str(m.summary) ?? (str(m.description) !== t.description ? str(m.description) : undefined);
+    return [this.#put({
+      ...t,
+      ...(int(usage.total_tokens) !== undefined ? { tokens: int(usage.total_tokens) } : {}),
+      ...(int(usage.tool_uses) !== undefined ? { toolUses: int(usage.tool_uses) } : {}),
+      ...(int(usage.duration_ms) !== undefined ? { durationMs: int(usage.duration_ms) } : {}),
+      ...(str(m.last_tool_name) ? { lastTool: str(m.last_tool_name) } : {}),
+      ...(line ? { summary: clip(line, AGENT_ACTIVITY.taskSummaryMaxChars) } : {}),
+    })];
+  }
+
+  #taskUpdated(m: Obj): ActivityEvent[] {
+    const t = this.#task(m);
+    const patch = isObj(m.patch) ? m.patch : {};
+    if (!t) return [];
+    const status = taskStatus(patch.status);
+    const description = str(patch.description);
+    return [this.#put({
+      ...t,
+      ...(status ? { status } : {}),
+      ...(typeof patch.is_backgrounded === 'boolean' ? { background: patch.is_backgrounded } : {}),
+      ...(description !== undefined ? { description } : {}),
+      ...(int(patch.end_time) !== undefined ? { endedAt: int(patch.end_time) } : {}),
+      ...(str(patch.error) ? { error: str(patch.error) } : {}),
+    })];
+  }
+
+  #taskNotification(m: Obj): ActivityEvent[] {
+    const t = this.#task(m);
+    if (!t || m.skip_transcript === true) return [];
+    const status = taskStatus(m.status) ?? 'completed';
+    const usage = isObj(m.usage) ? m.usage : {};
+    const summary = str(m.summary);
+    const part: TaskPartShape = {
+      ...t, status, endedAt: t.endedAt ?? this.#now(),
+      ...(summary ? { summary: clip(summary, AGENT_ACTIVITY.taskSummaryMaxChars) } : {}),
+      ...(str(m.output_file) ? { outputFile: str(m.output_file) } : {}),
+      ...(int(usage.total_tokens) !== undefined ? { tokens: int(usage.total_tokens) } : {}),
+      ...(int(usage.tool_uses) !== undefined ? { toolUses: int(usage.tool_uses) } : {}),
+      ...(int(usage.duration_ms) !== undefined ? { durationMs: int(usage.duration_ms) } : {}),
+      ...(m.reason === 'worker_restart' ? { error: 'Claude Code restarted' } : {}),
+    };
+    const out: ActivityEvent[] = [this.#put(part)];
+    // A foreground subagent finishing is shown by its card; a background task finishing gets a row, because Claude
+    // may now continue on its own and the reply must not appear out of nowhere.
+    if (part.background && m.ambient !== true) {
+      const verb = status === 'completed' ? 'finished' : status === 'failed' ? 'failed' : 'stopped';
+      out.push({ kind: 'notice', id: `task-done:${part.taskId}:${str(m.run_id) ?? ''}`, part: {
+        type: 'notice', kind: 'task_done', taskId: part.taskId, title: `Background task ${verb}`,
+        ...(part.description || summary ? { detail: summary ?? part.description } : {}),
+        tone: status === 'failed' ? 'error' : 'info',
+      } });
+    }
+    return out;
+  }
+
+  /** Level signal (REPLACE semantics): adopt live tasks we never saw start. Ending is left to the edge events. */
+  #backgroundLevel(m: Obj): ActivityEvent[] {
+    const tasks = Array.isArray(m.tasks) ? m.tasks.filter(isObj) : [];
+    const out: ActivityEvent[] = [];
+    for (const raw of tasks) {
+      const id = str(raw.task_id);
+      if (!id || this.#hidden.has(id)) continue;
+      if (raw.ambient === true) { this.#hidden.add(id); continue; }
+      const known = this.#tasks.get(id);
+      if (known && known.background && known.status === 'running') continue;
+      if (known && known.status !== 'running') continue;
+      const base = known ?? this.#task(raw);
+      if (base) out.push(this.#put({ ...base, background: true }));
+    }
+    return out;
+  }
+
+  #compacted(m: Obj): ActivityEvent[] {
+    const meta = isObj(m.compact_metadata) ? m.compact_metadata : {};
+    const pre = int(meta.pre_tokens);
+    const post = int(meta.post_tokens);
+    const title = meta.trigger === 'auto' ? 'Conversation compacted automatically' : 'Conversation compacted';
+    return [
+      ...this.clearActivity(),
+      { kind: 'notice', id: `compact:${str(m.uuid) ?? this.#now()}`, part: {
+        type: 'notice', kind: 'compact', title,
+        ...(pre !== undefined ? { preTokens: pre } : {}), ...(post !== undefined ? { postTokens: post } : {}),
+      } },
+      { kind: 'compacted' },
+    ];
+  }
+
+  #status(m: Obj): ActivityEvent[] {
+    const out: ActivityEvent[] = [];
+    if (m.status === 'compacting') {
+      if (this.#activity !== 'compacting') { this.#activity = 'compacting'; out.push({ kind: 'activity', activity: { kind: 'compacting' } }); }
+      return out;
+    }
+    out.push(...this.clearActivity());
+    if (m.compact_result === 'failed') {
+      out.push({ kind: 'notice', id: `compact-failed:${str(m.uuid) ?? this.#now()}`, part: {
+        type: 'notice', kind: 'compact', tone: 'error', title: 'Compaction failed', ...(str(m.compact_error) ? { detail: str(m.compact_error) } : {}),
+      } });
+    }
+    return out;
+  }
+
+  #retry(m: Obj): ActivityEvent[] {
+    this.#activity = 'retry';
+    return [{ kind: 'activity', activity: {
+      kind: 'retry', attempt: int(m.attempt) ?? 0, maxRetries: int(m.max_retries) ?? 0, delayMs: int(m.retry_delay_ms) ?? 0,
+      ...(str(m.error) ? { error: str(m.error) } : typeof m.error_status === 'number' ? { error: `HTTP ${m.error_status}` } : {}),
+    } }];
+  }
+
+  #rateLimit(m: Obj): ActivityEvent[] {
+    const info = isObj(m.rate_limit_info) ? m.rate_limit_info : {};
+    const status = str(info.status);
+    if (!status) return [];
+    const window = str(info.rateLimitType) ?? 'usage';
+    // resetsAt is epoch seconds on the wire.
+    const resetsAt = typeof info.resetsAt === 'number' && info.resetsAt > 0 ? Math.round(info.resetsAt * 1000) : undefined;
+    const key = `${status}:${resetsAt ?? ''}`;
+    const prev = this.#limits.get(window);
+    this.#limits.set(window, key);
+    if (prev === key || (prev === undefined && status === 'allowed')) return [];
+    const label = LIMIT_LABEL[window] ?? 'usage limit';
+    const utilization = typeof info.utilization === 'number' ? Math.round(info.utilization * 100) : undefined;
+    const title = status === 'rejected' ? `Usage limit reached · ${label}`
+      : status === 'allowed_warning' ? `Approaching your ${label}${utilization !== undefined ? ` · ${utilization}% used` : ''}`
+        : `Usage available again · ${label}`;
+    return [{ kind: 'notice', id: `limit:${str(m.uuid) ?? this.#now()}`, part: {
+      type: 'notice', kind: 'limit', title, limitStatus: status,
+      tone: status === 'rejected' ? 'error' : status === 'allowed_warning' ? 'warning' : 'info',
+      ...(resetsAt !== undefined ? { resetsAt } : {}),
+    } }];
+  }
+}

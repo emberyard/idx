@@ -32,7 +32,7 @@ describe('ClaudeDriver interrupt', () => {
     await until(() => seen.messages.some((m) => m.id === 'msg_1'), 'tool_use');
     await driver.send({ text: 'stop, do this instead', redirect: true });
     await until(() => driver.status === 'done', 'done');
-    expect(t.last.calls.map((c) => c.method)).toEqual(['interrupt']);
+    expect(t.last.calls.map((c) => c.method).filter((m) => m !== 'getContextUsage')).toEqual(['interrupt']);
     expect(t.last.inputs).toHaveLength(2);
     expect(seen.messages.some((m) => m.id === 'msg_2')).toBe(true);
     await driver.stop();

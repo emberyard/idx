@@ -27,7 +27,50 @@ export type Part =
   /** IDX-30: tokens, time and cost of the turn (see schemas UsagePart). */
   | { type: 'usage'; inputTokens: number; outputTokens: number; durationMs: number; costUsd: number; totalCostUsd: number; totalTokens: number }
   /** `diff` is set by the host once it holds before/after snapshots for this turn. */
-  | { type: 'files_changed'; files: FileChange[]; diff?: boolean | undefined };
+  | { type: 'files_changed'; files: FileChange[]; diff?: boolean | undefined }
+  /** IDX-62 (see schemas TaskPart / NoticePart / ContextPart). */
+  | TaskPartShape
+  | NoticePartShape
+  | { type: 'context'; usedTokens: number; maxTokens: number; percentage: number };
+
+export type TaskStatusShape = 'running' | 'completed' | 'failed' | 'stopped';
+export interface TaskPartShape {
+  type: 'task';
+  taskId: string;
+  toolUseId?: string | undefined;
+  taskType: string;
+  subagentType?: string | undefined;
+  description: string;
+  status: TaskStatusShape;
+  background: boolean;
+  startedAt: number;
+  endedAt?: number | undefined;
+  tokens?: number | undefined;
+  toolUses?: number | undefined;
+  durationMs?: number | undefined;
+  lastTool?: string | undefined;
+  summary?: string | undefined;
+  outputFile?: string | undefined;
+  error?: string | undefined;
+  parentTaskId?: string | undefined;
+}
+export interface NoticePartShape {
+  type: 'notice';
+  kind: 'task_done' | 'compact' | 'hook' | 'limit' | 'info';
+  title: string;
+  detail?: string | undefined;
+  tone?: 'info' | 'warning' | 'error' | undefined;
+  taskId?: string | undefined;
+  preTokens?: number | undefined;
+  postTokens?: number | undefined;
+  limitStatus?: string | undefined;
+  resetsAt?: number | undefined;
+}
+/** IDX-62: transient activity (schemas Activity). */
+export type ActivityShape =
+  | { kind: 'none' }
+  | { kind: 'compacting' }
+  | { kind: 'retry'; attempt: number; maxRetries: number; delayMs: number; error?: string | undefined };
 
 /**
  * id rules: user = IDX uuid (also the SDKUserMessage.uuid); assistant = Anthropic message.id;
@@ -42,6 +85,8 @@ export interface DriverMessage {
   ts: number;
   /** True while a streamed message is still growing; the host broadcasts but does not persist partials. */
   partial?: boolean | undefined;
+  /** IDX-62: a subagent's own step; the Agent tool call it runs under. */
+  parentToolUseId?: string | undefined;
 }
 
 export type PermissionResolution = 'allow' | 'deny' | 'always' | 'cancelled';
@@ -133,6 +178,8 @@ export type DriverEvents = {
    * work (e.g. snapshot the old content) before returning. Optional: drivers without hooks never emit it.
    */
   fileWillChange: [{ path: string; toolUseId: string }];
+  /** IDX-62: transient activity (retrying, compacting, cleared). Optional: drivers that know none never emit it. */
+  activity: [ActivityShape];
 };
 
 export interface StartOptions {
@@ -168,6 +215,8 @@ export interface ClaudeSessionDriver extends SessionDriver {
   supportedCommands(): Promise<CommandInfo[]>;
   /** MCP servers of the running CLI; [] until it has run. */
   mcpServers(): Promise<McpServerInfo[]>;
+  /** IDX-62: stop one running task (SDK `stopTask`); a task_notification with status 'stopped' follows. */
+  stopTask(taskId: string): Promise<void>;
 }
 
 /** How the host instantiates drivers; adapters are registered by kind. */

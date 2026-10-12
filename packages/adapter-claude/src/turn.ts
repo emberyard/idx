@@ -34,8 +34,10 @@ export class TurnTracker {
   observe(ev: MapperEvent): void {
     switch (ev.kind) {
       case 'toolUse':
-        this.#toolCount += 1;
         this.#uses.set(ev.id, { name: ev.name, input: ev.input });
+        // A subagent's edits count as files changed by the turn; its tool calls are the subagent card's, not ours.
+        if (ev.sub === true) break;
+        this.#toolCount += 1;
         this.#lastText = '';
         break;
       case 'toolResult': {

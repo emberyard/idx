@@ -17,8 +17,12 @@ describe('TranscriptMapper — assistant/system/result', () => {
     expect(evs).toContainEqual({ kind: 'toolUse', id: 'toolu_1', name: 'Bash', input: { command: 'ls' } });
     expect(evs[0]).toMatchObject({ kind: 'message', message: { parts: [{ type: 'tool_use', id: 'toolu_1', name: 'Bash', input: { command: 'ls' } }] } });
   });
-  it('ignores subagent frames', () => {
-    expect(mk().handle(assistant('msg_9', { type: 'text', text: 'x' }, { parent_tool_use_id: 'toolu_parent' }))).toEqual([]);
+  it('keeps subagent frames as non-partial steps and never closes the main message for them (IDX-62)', () => {
+    const m = mk();
+    m.handle(assistant('msg_main', { type: 'text', text: 'working' }));
+    const evs = m.handle(assistant('msg_9', { type: 'text', text: 'x' }, { parent_tool_use_id: 'toolu_parent' }));
+    expect(evs).toEqual([{ kind: 'message', message: { id: 'msg_9', sessionId: 'idx-s1', role: 'assistant', ts: 42, parentToolUseId: 'toolu_parent', parts: [{ type: 'text', text: 'x' }] } }]);
+    expect(m.flush()[0]).toMatchObject({ message: { id: 'msg_main', partial: false } });
   });
   it('surfaces assistant API errors', () => {
     expect(mk().handle(assistant('msg_e', { type: 'text', text: 'Auth failed' }, { error: 'authentication_failed' })))

@@ -8,7 +8,8 @@ import { formatElapsed, stepElapsed, stepStatus } from './toolSteps';
 import { toolIcon, toolSummary } from './tools';
 import { usageLine } from './usage';
 
-function Entry({ entry, live, now }: { entry: WorkEntry; live: boolean; now: number }) {
+/** One entry of a work fold (also a subagent's nested steps, ticket 62). `live`/`now` drive a running step's status and time. */
+export function Entry({ entry, live = false, now = 0 }: { entry: WorkEntry; live?: boolean; now?: number }) {
   const [open, setOpen] = useState(false);
   if (entry.kind === 'note') return <p className="py-1 text-sm text-foreground/80">{entry.text}</p>;
   if (entry.kind === 'tool') return <ToolStep call={entry.call} live={live} now={now} />;
