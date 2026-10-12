@@ -45,11 +45,14 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
   const current = useIdx((s) => { const id = selectActiveSessionId(s); return (id ? s.sessions[id]?.model : null) ?? s.draft.model ?? MODELS.defaultAlias; });
   const models = useIdx((s) => s.models);
   const [view, setView] = useState<'main' | 'more'>('main');
+  const draftProfileId = useIdx((s) => s.draft.profileId);
+  // Gemini parity: the list belongs to the chat's CLI. A Gemini chat/draft must not keep showing Claude's models.
+  const gemini = useIdx((s) => { const id = selectActiveSessionId(s); return id ? s.sessions[id]?.kind === 'gemini' : s.profiles.find((p) => p.id === s.draft.profileId)?.provider === 'gemini'; });
   const load = useAsync(async () => {
-    const list = await client.call('session.models', sessionId ? { sessionId } : {});
-    if (list.length > 0) store.setState({ models: list });
+    const list = await client.call('session.models', sessionId ? { sessionId } : gemini && draftProfileId ? { profileId: draftProfileId } : {});
+    if (list.length > 0 || gemini) store.setState({ models: list });
     return list;
-  }, [sessionId]);
+  }, [sessionId, draftProfileId, gemini]);
   const groups = useMemo(() => groupModels(models), [models]);
   const pick = (value: string) => { setView('main'); void actions.setModel(value); };
   const label = modelLabel(current, models);

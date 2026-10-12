@@ -1,4 +1,4 @@
-import { CLAUDE_CLI, LAYOUT, LIFECYCLE, RENDERER, shortcutInfo } from '#config';
+import { CLAUDE_CLI, GEMINI_CLI, LAYOUT, LIFECYCLE, RENDERER, shortcutInfo } from '#config';
 import { formatShortcut } from '../lib/format';
 import { ArrowUp, Paperclip, Square } from 'lucide-react';
 import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -7,6 +7,7 @@ import { useNarrowerThan } from '../lib/useElementWidth';
 import { useReadingWidth } from '../lib/readingWidth';
 import type { SendMode } from '../store/actions';
 import { ClaudeSetupNotice } from '../claude/ClaudeSetupNotice';
+import { GeminiSetupNotice } from '../gemini/GeminiSetupNotice';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { EMPTY_MESSAGES } from '../store/store';
 import { IconButton, type ListboxOption, moveActive, optionDomId, StatusGlyph, Tooltip } from '../ui';
@@ -259,8 +260,11 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
     <div className={cn('mx-auto w-full px-gutter pb-4', readingWidth)}>
       {/* On Home the pre-flight above shows the same notice (re-checked), so it is not repeated here. */}
       {claudeNotice && projectId ? (
-        <ClaudeSetupNotice kind="missing" className="mb-2" detail={claudeNotice.detail}
-          onRetry={() => { idxStore.setState({ claudeNotice: null }); if (text.trim() || att.items.length > 0) void submit('send'); else void actions.retrySession(); }} />
+        claudeNotice.cli === 'gemini'
+          ? <GeminiSetupNotice kind="missing" className="mb-2" detail={claudeNotice.detail}
+              onRetry={() => { idxStore.setState({ claudeNotice: null }); if (text.trim() || att.items.length > 0) void submit('send'); else void actions.retrySession(); }} />
+          : <ClaudeSetupNotice kind="missing" className="mb-2" detail={claudeNotice.detail}
+              onRetry={() => { idxStore.setState({ claudeNotice: null }); if (text.trim() || att.items.length > 0) void submit('send'); else void actions.retrySession(); }} />
       ) : concurrent ? (
         <p role="status" data-testid="concurrent-hint" className="mb-2 flex items-center gap-1.5 px-1 text-xs text-muted-foreground">
           <StatusGlyph kind="working" label="Working" />{LIFECYCLE.concurrentHint}
@@ -268,6 +272,8 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
       ) : stoppedReason && !working ? (
         stoppedReason === CLAUDE_CLI.notFoundMessage
           ? <ClaudeSetupNotice kind="missing" className="mb-2" onRetry={() => { if (text.trim() || att.items.length > 0) void submit('send'); else void actions.retrySession(); }} />
+          : stoppedReason === GEMINI_CLI.notFoundMessage
+          ? <GeminiSetupNotice kind="missing" className="mb-2" onRetry={() => { if (text.trim() || att.items.length > 0) void submit('send'); else void actions.retrySession(); }} />
           : <p role="status" data-testid="session-stopped" className="mb-2 rounded-xl border border-border bg-muted px-3 py-2 text-xs text-muted-foreground">This chat stopped: {stoppedReason}. Send a message to start it again.</p>
       ) : null}
       <form

@@ -735,6 +735,78 @@ export const GEMINI_SIGN_IN = {
 } as const;
 export type GeminiSignIn = (typeof GEMINI_SIGN_IN.methods)[number]['id'];
 
+/**
+ * IDX-38: the `gemini` CLI (Gemini CLI, @google/gemini-cli) driven over the Agent Client Protocol (`gemini --acp`,
+ * JSON-RPC over stdio). Verified against gemini 0.63.0 + ACP protocol v1 on 2026-10-13: initialize → authMethods
+ * (oauth-personal | gemini-api-key | vertex-ai | gateway), session/new|load|prompt|cancel|set_mode|set_model,
+ * session/request_permission, session/update (agent_message_chunk, agent_thought_chunk, tool_call, tool_call_update,
+ * available_commands_update, user_message_chunk on load). Docs: geminicli.com/docs, agentclientprotocol.com.
+ */
+export const GEMINI_CLI = {
+  binaryName: 'gemini',
+  /** Searched after the setting, the env override and the login shell (same places npm/Homebrew put CLIs). */
+  candidateDirs: ['~/.local/bin', '/opt/homebrew/bin', '/usr/local/bin', '~/.npm-global/bin', '~/.volta/bin', '~/.bun/bin'] as readonly string[],
+  /** Explicit path override for the host process (mirrors IDX_CLAUDE_PATH). */
+  envPath: 'IDX_GEMINI_PATH',
+  versionArgs: ['--version'] as readonly string[],
+  versionTimeoutMs: 8000,
+  acpArgs: ['--acp'] as readonly string[],
+  /** ACP protocol version IDX speaks (ACP v1; gemini 0.63.0 answers 1). */
+  acpProtocolVersion: 1,
+  /** initialize + session/new|load must answer within this; a hung CLI is reported, not waited on forever. */
+  handshakeTimeoutMs: 30_000,
+  /**
+   * session/load replays the transcript as session/update notifications AFTER its response, then sends
+   * available_commands_update. Updates in between are history IDX already has; drop them until that marker,
+   * or this long after the load answered (an older CLI may never send the marker).
+   */
+  replayQuietMs: 3000,
+  /**
+   * gemini retries a rate-limited (429) request quietly with backoff — measured ~5.7 min over 10 attempts before the
+   * turn fails. After this long with no update in a turn, the status says so instead of looking stuck.
+   */
+  quietHintMs: 20_000,
+  quietHint: 'Still waiting on Gemini. It retries quietly when it is rate-limited; Stop ends the turn.',
+  /** Grace after SIGTERM before SIGKILL when a session stops. */
+  killGraceMs: 2000,
+  /** gemini echoes mode switches as agent text (`[MODE_UPDATE] plan`) outside a turn; never shown. */
+  modeEchoPattern: '^\\[MODE_UPDATE\\]',
+  /** Settings files read for the selected auth type only (never token files). Relative to the Gemini home. */
+  settingsFile: '.gemini/settings.json',
+  /** Env var that relocates the Gemini home (the CLI joins `.gemini` onto it); IDX honours it when it reads settings. */
+  homeEnv: 'GEMINI_CLI_HOME',
+  apiKeyEnv: 'GEMINI_API_KEY',
+  vertexEnv: ['GOOGLE_GENAI_USE_VERTEXAI', 'GOOGLE_CLOUD_PROJECT', 'GOOGLE_APPLICATION_CREDENTIALS'] as readonly string[],
+  installDocsUrl: 'https://geminicli.com/docs/get-started/installation/',
+  authDocsUrl: 'https://geminicli.com/docs/get-started/authentication/',
+  /** Google AI Studio: a free Gemini API key (free tier: Flash models, daily request cap; geminicli.com quota page). */
+  apiKeyUrl: 'https://aistudio.google.com/apikey',
+  /** Run in the built-in terminal by "Sign in": the CLI's own first-run auth picker (Google's flow, not IDX's). */
+  signInArgs: [] as readonly string[],
+  notFoundMessage: 'Gemini CLI not found — install it or set its path in Settings',
+  pathMaxLength: 4096,
+} as const;
+
+/** User-facing Gemini failure copy, keyed by the cause IDX recognised (driver `failure.code`). Calm and specific. */
+export const GEMINI_ERRORS = {
+  not_signed_in: 'Gemini isn\'t signed in. Add a free API key from Google AI Studio in Settings ▸ Profiles, or sign in from Home.',
+  quota: 'Gemini\'s quota or rate limit was reached. Wait a minute and send again, or use a key with a higher limit.',
+  network: 'Couldn\'t reach Gemini. Check your connection and send again.',
+  exited: 'Gemini CLI stopped unexpectedly.',
+  timeout: 'Gemini CLI did not answer in time.',
+} as const;
+export type GeminiErrorCode = keyof typeof GEMINI_ERRORS;
+
+/** Home pre-flight labels for each detected sign-in state. */
+export const GEMINI_AUTH_LABELS = {
+  'api-key': 'API key',
+  'google-login': 'Google sign-in',
+  vertex: 'Vertex AI',
+  gateway: 'API gateway',
+  none: 'not signed in',
+} as const;
+export type GeminiAuthState = keyof typeof GEMINI_AUTH_LABELS;
+
 export const GEMINI = {
   idleMs: 1500,
   tickMs: 250,

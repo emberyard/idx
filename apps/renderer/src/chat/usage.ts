@@ -3,9 +3,16 @@ import { formatDuration, formatTokens, formatUsd } from '../lib/format';
 
 export type Usage = Extract<Part, { type: 'usage' }>;
 
-/** "7k in · 300 out · 43s · ≈ $0.05" for a turn (the cost is the CLI's API-equivalent estimate). */
+/**
+ * Gemini parity: the CLI gave a cost estimate. Gemini reports none (both costs 0): its usage omits "≈ $…" rather than
+ * showing a misleading "≈ $0.00".
+ */
+export const hasCost = (u: Pick<Usage, 'costUsd' | 'totalCostUsd'>): boolean => u.costUsd !== 0 || u.totalCostUsd !== 0;
+
+/** "7k in · 300 out · 43s · ≈ $0.05" for a turn (the cost is the CLI's API-equivalent estimate; omitted when none). */
 export function usageLine(u: Usage): string {
-  return `${formatTokens(u.inputTokens)} in · ${formatTokens(u.outputTokens)} out · ${formatDuration(u.durationMs)} · ≈ ${formatUsd(u.costUsd)}`;
+  const base = `${formatTokens(u.inputTokens)} in · ${formatTokens(u.outputTokens)} out · ${formatDuration(u.durationMs)}`;
+  return hasCost(u) ? `${base} · ≈ ${formatUsd(u.costUsd)}` : base;
 }
 
 /** The newest turn's usage: its running totals are the session's (the CLI reports them cumulatively). */

@@ -3,6 +3,7 @@ import { BypassConfirm } from '../composer/BypassConfirm';
 import { About, Notices } from './About';
 import { ArchiveSettings } from './Archive';
 import { ClaudeCodePath } from './ClaudeCodePath';
+import { GeminiCliPath } from './GeminiCliPath';
 import { Connections } from './Connections';
 import { DataPrivacy } from './DataPrivacy';
 import { Card, Row, StackContext } from './parts';
@@ -187,6 +188,7 @@ function General() {
           items={[{ value: 'show', label: 'Show' }, { value: 'hide', label: 'Hide' }]} />
       </Row>
       <ClaudeCodePath />
+      <GeminiCliPath />
       <PhoneAccessDefaultRow />
       <DefaultEditor />
       <SandboxCleanup />

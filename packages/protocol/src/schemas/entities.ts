@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { CLAUDE_CLI, PERMISSION_MODE_IDS, PHONE_ACCESS, SANDBOX_CLEANUP_MAX_DAYS } from '../config.js';
+import { CLAUDE_CLI, PERMISSION_MODE_IDS, PHONE_ACCESS, SANDBOX_CLEANUP_MAX_DAYS, GEMINI_CLI } from '../config.js';
 
 export const Id = z.string().min(1);
 /**
@@ -469,6 +469,8 @@ export const HostSettings = z.object({
   sandboxCleanupDays: z.number().int().min(0).max(SANDBOX_CLEANUP_MAX_DAYS),
   /** IDX-46/47: an explicit `claude` path (Settings ▸ Claude Code). Empty or absent = find it automatically. */
   claudePath: z.string().max(CLAUDE_CLI.pathMaxLength).optional(),
+  /** IDX-38: an explicit `gemini` path (Settings). Empty or absent = find it automatically. */
+  geminiPath: z.string().max(GEMINI_CLI.pathMaxLength).optional(),
   /** IDX-63: phone access for new chats; absent = follow-claude. */
   phoneAccessDefault: z.enum(PHONE_ACCESS.defaults).optional(),
 });
@@ -496,3 +498,25 @@ export const ClaudeCheck = z.object({
   error: z.string().optional(),
 });
 export type ClaudeCheck = z.infer<typeof ClaudeCheck>;
+
+/** IDX-38: how the `gemini` CLI is signed in, detected without reading any token (env + Gemini settings' selected type). */
+export const GeminiAuth = z.enum(['api-key', 'google-login', 'vertex', 'gateway', 'none']);
+export type GeminiAuth = z.infer<typeof GeminiAuth>;
+
+/** IDX-38 pre-flight for Gemini: installed? version? signed in how? (`agy` is reported for the terminal fallback.) */
+export const GeminiCheck = z.object({
+  found: z.boolean(),
+  path: z.string().optional(),
+  source: ClaudeCliSource.optional(),
+  /** `gemini --version`, e.g. "0.63.0". */
+  version: z.string().optional(),
+  auth: GeminiAuth,
+  /** Where the sign-in was found, in words (e.g. "GEMINI_API_KEY in the Gemini profile"). */
+  authDetail: z.string().optional(),
+  /** Antigravity CLI (`agy`) is installed: Gemini can still open in the terminal. */
+  agyFound: z.boolean(),
+  ignoredPath: z.string().optional(),
+  tried: z.array(z.string()),
+  error: z.string().optional(),
+});
+export type GeminiCheck = z.infer<typeof GeminiCheck>;

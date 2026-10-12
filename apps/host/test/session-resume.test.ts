@@ -237,4 +237,21 @@ describe('Polish A: one CLI per chat, visible chats first', () => {
     expect(order[1]).toBe(fresh.id);
     expect(order).not.toContain(mid.id);
   });
+
+  it('IDX-38: Gemini ACP chats join the resume order; an agy (terminal-only) chat never does', async () => {
+    env = makeSessionEnv();
+    const c = await prompted('claude');
+    const ins = env.deps.db.prepare("INSERT INTO sessions (id, project_id, profile_id, kind, title, status, provider_session_id, created_at, updated_at, last_event_at) VALUES (?, ?, 'gemini', 'gemini', 'G', 'idle', ?, 1, 1, ?)");
+    ins.run('g-acp', env.projectId, 'gemini:0e8b714c-9727-4e29-aab7-a45a93f9b6e0', 9e15);
+    ins.run('g-agy', env.projectId, 'agy:0e8b714c-9727-4e29-aab7-a45a93f9b6e1', 9e15 + 1);
+    const order = env.sessions.resumeOrder(5, ['g-agy']).map((x) => x.id);
+    expect(order).toContain('g-acp');
+    expect(order).toContain(c.id);
+    expect(order).not.toContain('g-agy');
+  });
+
+  it("IDX-38: a Gemini draft never gets Claude's model list", async () => {
+    env = makeSessionEnv();
+    expect(await env.sessions.models(undefined, 'gemini')).toEqual([]);
+  });
 });

@@ -8,7 +8,15 @@ import { createRpcClient, RpcErrorCode, type RpcClient, type WebSocketLike } fro
 export const isClaudeNotFound = (e: unknown): boolean =>
   typeof e === 'object' && e !== null && (e as { code?: unknown }).code === RpcErrorCode.ClaudeNotFound;
 
-/** The specific reason behind a ClaudeNotFound (a skipped Settings path, a binary that is not Claude Code), if any. */
+/** Gemini parity: the host found no usable `gemini` CLI (start, quick start or send of a Gemini session). `data` is a GeminiCheck. */
+export const isGeminiNotFound = (e: unknown): boolean =>
+  typeof e === 'object' && e !== null && (e as { code?: unknown }).code === RpcErrorCode.GeminiNotFound;
+
+/** Which CLI a "not found" failure is about, if it is one. */
+export const cliNotFound = (e: unknown): 'claude' | 'gemini' | null =>
+  isClaudeNotFound(e) ? 'claude' : isGeminiNotFound(e) ? 'gemini' : null;
+
+/** The specific reason behind a ClaudeNotFound / GeminiNotFound (a skipped Settings path, a binary that is not Claude Code), if any. */
 export function claudeNotFoundDetail(e: unknown): string | undefined {
   const data = (e as { data?: { error?: unknown; ignoredPath?: unknown; path?: unknown } } | null)?.data;
   const parts: string[] = [];

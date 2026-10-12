@@ -1,0 +1,240 @@
+import { describe, expect, it } from 'vitest'
+import type { DriverMessage, DriverPermission, StatusEvent } from '@idx/protocol/driver'
+import { GeminiAcpDriver } from './acp-driver.js'
+import { loadFixture, replay, type FixtureLine } from './acp-replay.js'
+
+/** Recorded 2026-10-13 from the real gemini 0.63.0 `--acp` (model calls served by a local stub; see the PR). */
+const FIXTURE = loadFixture(new URL('./fixtures/gemini-0.63.0-acp.jsonl', import.meta.url))
+const CWD = '/tmp/idx-acp-fixture/proj'
+const SID = '0e8b714c-9727-4e29-aab7-a45a93f9b6e0'
+const tick = () => new Promise((r) => setTimeout(r, 5))
+async function until(cond: () => boolean, what: string): Promise<void> {
+  for (let i = 0; i < 400; i++) { if (cond()) return; await tick() }
+  throw new Error(`timed out waiting for ${what}`)
+}
+
+function rig(lines: FixtureLine[] = FIXTURE, procs = ['A', 'B']) {
+  const r = replay(lines, procs)
+  const writes: Array<{ path: string; content: string }> = []
+  let n = 0
+  const driver = new GeminiAcpDriver('s1', {
+    geminiPath: () => '/fake/gemini', spawn: r.spawn, baseEnv: { PATH: '/usr/bin', HOME: '/h' },
+    newId: () => `id-${++n}`, now: () => 1000 + n,
+    writeTextFile: async (path, content) => { writes.push({ path, content }) },
+    isFile: async (p) => p.endsWith('/a.txt'), replayQuietMs: 2000,
+  })
+  const messages = new Map<string, DriverMessage>()
+  const order: string[] = []
+  const statuses: StatusEvent[] = []
+  const permissions: DriverPermission[] = []
+  const deltas: string[] = []
+  const failures: Array<{ message: string; code?: string | undefined }> = []
+  const willChange: string[] = []
+  driver.events.on('message', (m) => { if (!messages.has(m.id)) order.push(m.id); messages.set(m.id, m) })
+  driver.events.on('delta', (d) => deltas.push(d.text))
+  driver.events.on('status', (s) => statuses.push(s))
+  driver.events.on('permission', (p) => permissions.push(p))
+  driver.events.on('failure', (f) => failures.push(f))
+  driver.events.on('fileWillChange', (f) => willChange.push(f.path))
+  return { r, driver, messages, order, statuses, permissions, deltas, failures, writes, willChange }
+}
+
+const last = (s: StatusEvent[]) => s.at(-1)?.status
+
+describe('GeminiAcpDriver (recorded gemini 0.63.0 exchange)', () => {
+  it('runs the whole recording: tools, approval, plan mode, model, stop, resume', async () => {
+    const t = rig()
+    await t.driver.start({ cwd: CWD, mode: 'ask', profileEnv: { GEMINI_API_KEY: 'k' } })
+    expect(t.r.spawns[0]).toMatchObject({ file: '/fake/gemini', args: ['--acp'], cwd: CWD })
+    expect(t.r.spawns[0]!.env).toMatchObject({ GEMINI_API_KEY: 'k', PATH: '/fake:/usr/bin' }) // gemini's bin dir leads (node beside it)
+    expect(t.driver.providerSessionId).toBe(`gemini:${SID}`)
+    expect((await t.driver.supportedModels()).map((m) => m.value)).toContain('auto')
+    expect(last(t.statuses)).toBe('idle')
+
+    // 1. write_file needs approval → a permission card; approving routes the write through IDX.
+    await t.driver.send({ text: 'WRITE a file' })
+    await until(() => t.permissions.length === 1, 'permission')
+    const p = t.permissions[0]!
+    expect(p).toMatchObject({ tool: 'Write', allowAlways: true, isQuestion: false, title: 'Writing to hello.txt' })
+    expect(p.input).toMatchObject({ file_path: `${CWD}/hello.txt`, content: 'hi from fake gemini\n' })
+    expect(last(t.statuses)).toBe('needs_you')
+    t.driver.answerPermission(p.id, { decision: 'allow' })
+    await until(() => last(t.statuses) === 'done', 'turn 1 done')
+    expect(t.writes).toEqual([{ path: `${CWD}/hello.txt`, content: 'hi from fake gemini\n' }])
+    expect(t.willChange).toEqual([`${CWD}/hello.txt`])
+    const tool = t.messages.get('tool:write_file__write_file_1791841438401_0') ?? [...t.messages.values()].find((m) => m.role === 'tool')
+    expect(tool?.parts[0]).toMatchObject({ type: 'tool_result', isError: false })
+    const summary = [...t.messages.values()].find((m) => m.role === 'system')!
+    expect(summary.parts).toEqual(expect.arrayContaining([
+      expect.objectContaining({ type: 'worked', toolCount: 1 }),
+      { type: 'files_changed', files: [{ path: `${CWD}/hello.txt`, add: 1, del: 0 }] },
+      expect.objectContaining({ type: 'usage', inputTokens: 240, outputTokens: 24, costUsd: 0 }),
+    ]))
+    const reply = [...t.messages.values()].filter((m) => m.role === 'assistant').map((m) => m.parts.map((x) => ('text' in x ? x.text : x.type)).join(''))
+    expect(reply).toEqual(['tool_use', 'Done: write_file finished.'])
+
+    // 2. A shell command gemini auto-allowed: tool step + result, no card.
+    await t.driver.send({ text: 'SHELL please' })
+    await until(() => [...t.messages.values()].some((m) => m.role === 'tool' && m.id.includes('run_shell_command')), 'shell result')
+    const use = [...t.messages.values()].flatMap((m) => m.parts).find((x) => x.type === 'tool_use' && x.name === 'Bash')
+    expect(use).toMatchObject({ input: { command: 'echo idx-probe' } })
+    await until(() => last(t.statuses) === 'done', 'turn 2 done')
+
+    // 3. Plan mode + model switch; the `[MODE_UPDATE]` echo never reaches the transcript; @file → resource link.
+    await t.driver.setMode('plan')
+    await t.driver.setModel('gemini-3.5-flash-lite')
+    await t.driver.send({ text: `WRITE in plan mode\n\n@${CWD}/a.txt` })
+    await until(() => [...t.messages.values()].some((m) => m.role === 'tool' && m.parts.some((x) => x.type === 'tool_result' && x.isError)), 'plan denial')
+    await until(() => last(t.statuses) === 'done', 'turn 3 done')
+    const prompt3 = t.r.sent.find((m) => m.method === 'session/prompt' && JSON.stringify(m).includes('plan mode')) as { params: { prompt: unknown[] } }
+    expect(prompt3.params.prompt).toEqual([{ type: 'text', text: 'WRITE in plan mode' }, { type: 'resource_link', uri: `file://${CWD}/a.txt`, name: 'a.txt' }])
+    expect(JSON.stringify([...t.messages.values()])).not.toContain('MODE_UPDATE')
+    await t.driver.setMode('ask')
+
+    // 4. Stop mid-stream → session/cancel; the turn ends idle with the streamed text kept.
+    await t.driver.send({ text: 'SLOW stream' })
+    await until(() => t.deltas.join('').includes('tick 2'), 'streaming')
+    await t.driver.interrupt()
+    await until(() => last(t.statuses) === 'idle', 'cancelled')
+    expect(t.r.sent.some((m) => m.method === 'session/cancel')).toBe(true)
+    await t.driver.stop()
+    expect(t.r.errors).toEqual([])
+    expect(t.r.remaining('A')).toEqual([])
+
+    // 5. Restart: a new driver resumes with session/load; the replayed history is not re-emitted.
+    const before = t.messages.size
+    const t2 = { ...t }
+    const driver2 = new GeminiAcpDriver('s1', {
+      geminiPath: () => '/fake/gemini', spawn: t.r.spawn, newId: () => `r-${Math.random()}`, replayQuietMs: 2000,
+    })
+    const msgs2: DriverMessage[] = []
+    const st2: StatusEvent[] = []
+    driver2.events.on('message', (m) => msgs2.push(m))
+    driver2.events.on('status', (s) => st2.push(s))
+    await driver2.resume({ cwd: CWD, mode: 'ask', profileEnv: {}, providerSessionId: `gemini:${SID}` })
+    expect(t.r.sent.some((m) => m.method === 'session/load' && (m.params as { sessionId: string }).sessionId === SID)).toBe(true)
+    await driver2.send({ text: 'after resume' })
+    await until(() => last(st2) === 'done', 'resumed turn')
+    const texts = msgs2.filter((m) => m.role === 'assistant').map((m) => m.parts.map((x) => ('text' in x ? x.text : '')).join(''))
+    expect(texts).toEqual(['Hello from the fake Gemini.'])
+    expect(msgs2.filter((m) => m.role === 'user')).toHaveLength(1)
+    expect(t.r.errors).toEqual([])
+    expect(t2.messages.size).toBe(before)
+    await driver2.stop()
+  })
+
+  it('maps deny to the reject option and reports the failed tool', async () => {
+    const t = rig()
+    await t.driver.start({ cwd: CWD, mode: 'ask', profileEnv: {} })
+    await t.driver.send({ text: 'WRITE a file' })
+    await until(() => t.permissions.length === 1, 'permission')
+    t.driver.answerPermission(t.permissions[0]!.id, { decision: 'deny' })
+    await tick()
+    const answer = t.r.sent.find((m) => m.method === undefined && JSON.stringify(m).includes('outcome')) as { result: unknown }
+    expect(answer.result).toEqual({ outcome: { outcome: 'selected', optionId: 'cancel' } })
+    await t.driver.stop()
+  })
+
+  it('reports a missing sign-in calmly and fails the start', async () => {
+    const lines: FixtureLine[] = [
+      FIXTURE[0]!, FIXTURE[1]!,
+      { proc: 'A', dir: 'out', msg: { jsonrpc: '2.0', id: 2, method: 'session/new', params: {} } },
+      // Recorded from gemini 0.63.0 with no key configured (isolated GEMINI_CLI_HOME).
+      { proc: 'A', dir: 'in', msg: { jsonrpc: '2.0', id: 2, error: { code: -32000, message: 'Gemini API key is missing or not configured.' } } },
+    ]
+    const t = rig(lines, ['A'])
+    await expect(t.driver.start({ cwd: CWD, mode: 'ask', profileEnv: {} })).rejects.toThrow(/isn't signed in/)
+    expect(t.failures[0]).toMatchObject({ code: 'not_signed_in' })
+    expect(last(t.statuses)).toBe('error')
+  })
+
+  it('refuses to fork and to resume an agy chat', async () => {
+    const t = rig()
+    await expect(t.driver.resume({ cwd: CWD, mode: 'ask', profileEnv: {}, providerSessionId: `gemini:${SID}`, fork: true })).rejects.toThrow(/forked/)
+    await expect(t.driver.resume({ cwd: CWD, mode: 'ask', profileEnv: {}, providerSessionId: `agy:${SID}` })).rejects.toThrow(/terminal/)
+  })
+
+  it('ends a rate-limited turn with the calm quota message and hints while gemini retries quietly', async () => {
+    const lines: FixtureLine[] = [
+      ...FIXTURE.slice(0, 4).map((l) => ({ ...l })),
+      { proc: 'A', dir: 'out', msg: { jsonrpc: '2.0', id: 3, method: 'session/prompt', params: {} } },
+      // Recorded: gemini 0.63.0 answered this after ~343 s of silent 429 retries.
+      { proc: 'A', dir: 'in', msg: { jsonrpc: '2.0', id: 3, error: { code: 429, message: 'Resource has been exhausted (e.g. check quota).' } } },
+    ]
+    const r = replay(lines, ['A'])
+    const statuses: StatusEvent[] = []
+    const failures: Array<{ message: string; code?: string | undefined }> = []
+    const d = new GeminiAcpDriver('s1', { geminiPath: () => '/fake/gemini', spawn: r.spawn, quietHintMs: 1 })
+    d.events.on('status', (s) => statuses.push(s))
+    d.events.on('failure', (f) => failures.push(f))
+    await d.start({ cwd: CWD, mode: 'ask', profileEnv: {} })
+    await d.send({ text: 'hi' })
+    await until(() => last(statuses) === 'error', 'quota error')
+    expect(failures[0]).toMatchObject({ code: 'quota' })
+    expect(failures[0]!.message).toMatch(/quota or rate limit/)
+    expect(r.errors).toEqual([])
+    await d.stop()
+  })
+
+  describe('verifier findings', () => {
+    const init = FIXTURE[1]!.msg
+    const newRes = FIXTURE[3]!.msg // session/new result (modes + models lists)
+    const out = (id: number, method: string): FixtureLine => ({ proc: 'A', dir: 'out', msg: { jsonrpc: '2.0', id, method, params: {} } })
+    const res = (id: number, result: unknown): FixtureLine => ({ proc: 'A', dir: 'in', msg: { jsonrpc: '2.0', id, result } })
+    // Real gemini 0.63.0 shape (probed live): generic message, reason in data.details.
+    const err = (id: number, details: string): FixtureLine => ({ proc: 'A', dir: 'in', msg: { jsonrpc: '2.0', id, error: { code: -32603, message: 'Internal error', data: { details } } } })
+    const ask = (id: number): FixtureLine => ({ proc: 'A', dir: 'in', msg: { jsonrpc: '2.0', id, method: 'session/request_permission', params: {
+      sessionId: SID, options: [{ optionId: 'proceed_always', name: 'Allow for this session', kind: 'allow_always' }, { optionId: 'proceed_once', name: 'Allow', kind: 'allow_once' }, { optionId: 'cancel', name: 'Reject', kind: 'reject_once' }],
+      toolCall: { toolCallId: `write_file__write_file_${id}_0`, status: 'pending', title: 'Writing to hello.txt', kind: 'edit', content: [] } } } })
+    const answer = (id: number): FixtureLine => ({ proc: 'A', dir: 'out', msg: { jsonrpc: '2.0', id } })
+    const ended = (id: number) => res(id, { stopReason: 'end_turn' })
+    const head: FixtureLine[] = [{ ...FIXTURE[0]! }, { proc: 'A', dir: 'in', msg: init }, out(2, 'session/new'), { proc: 'A', dir: 'in', msg: newRes }]
+
+    it('"always" is kept by IDX: the next request for that tool is answered without a card (works in untrusted folders)', async () => {
+      const r = replay([...head, out(3, 'session/prompt'), ask(100), answer(100), ended(3), out(4, 'session/prompt'), ask(101), answer(101), ended(4)], ['A'])
+      const perms: DriverPermission[] = []
+      const st: StatusEvent[] = []
+      const d = new GeminiAcpDriver('s1', { geminiPath: () => '/g', spawn: r.spawn })
+      d.events.on('permission', (p) => perms.push(p))
+      d.events.on('status', (x) => st.push(x))
+      await d.start({ cwd: CWD, mode: 'ask', profileEnv: {} })
+      await d.send({ text: 'WRITE' })
+      await until(() => perms.length === 1, 'first card')
+      d.answerPermission(perms[0]!.id, { decision: 'always' })
+      await until(() => last(st) === 'done', 'turn 1')
+      await d.send({ text: 'WRITE again' })
+      await until(() => r.sent.filter((m) => m.method === undefined).length === 2, 'auto answer')
+      expect(perms).toHaveLength(1)
+      const answers = r.sent.filter((m) => m.method === undefined).map((m) => (m as { result: { outcome: unknown } }).result.outcome)
+      expect(answers).toEqual([{ outcome: 'selected', optionId: 'proceed_once' }, { outcome: 'selected', optionId: 'proceed_once' }])
+      expect(r.errors).toEqual([])
+      await d.stop()
+    })
+
+    it('bypass in an untrusted folder: gemini refuses yolo, IDX approves on its side (no card, mode holds)', async () => {
+      const untrusted = 'Cannot enable privileged approval modes in an untrusted folder.'
+      const r = replay([...head, out(3, 'session/set_mode'), err(3, untrusted), out(4, 'session/set_mode'), res(4, {}), out(5, 'session/prompt'), ask(200), answer(200), ended(5)], ['A'])
+      const perms: DriverPermission[] = []
+      const d = new GeminiAcpDriver('s1', { geminiPath: () => '/g', spawn: r.spawn })
+      d.events.on('permission', (p) => perms.push(p))
+      await d.start({ cwd: CWD, mode: 'bypass', profileEnv: {} })
+      await d.send({ text: 'WRITE' })
+      await until(() => r.sent.some((m) => m.method === undefined), 'auto answer')
+      expect(perms).toEqual([])
+      expect(r.errors).toEqual([])
+      await d.stop()
+    })
+
+    it("never passes another CLI's model alias to gemini (Claude's 'opus' on a draft)", async () => {
+      const r = replay([...head], ['A'])
+      const st: StatusEvent[] = []
+      const d = new GeminiAcpDriver('s1', { geminiPath: () => '/g', spawn: r.spawn })
+      d.events.on('status', (x) => st.push(x))
+      await d.start({ cwd: CWD, mode: 'ask', model: 'opus', profileEnv: {} })
+      expect(r.spawns[0]!.args).toEqual(['--acp'])
+      expect(r.sent.some((m) => m.method === 'session/set_model')).toBe(false)
+      expect(last(st)).toBe('idle')
+      await d.stop()
+    })
+  })
+})

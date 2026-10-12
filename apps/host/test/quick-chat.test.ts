@@ -98,6 +98,15 @@ describe('SettingsService', () => {
   let env: TestEnv;
   afterEach(() => env.cleanup());
 
+  it('IDX-38: an optional key without a default (geminiPath) reads back after set', () => {
+    env = makeTestEnv();
+    const settings = new SettingsService(env.deps);
+    expect(settings.get().geminiPath).toBeUndefined();
+    settings.set({ geminiPath: '/opt/g/gemini' });
+    expect(settings.get().geminiPath).toBe('/opt/g/gemini');
+    expect(new SettingsService(env.deps).get().geminiPath).toBe('/opt/g/gemini');
+  });
+
   it('defaults, merges partial updates, persists, and ignores bad rows', () => {
     env = makeTestEnv();
     const settings = new SettingsService(env.deps);

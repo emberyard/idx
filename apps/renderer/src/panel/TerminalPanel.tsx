@@ -5,7 +5,7 @@ import { useShallow } from 'zustand/react/shallow';
 import type { IdxState } from '../store/store';
 import { PoppedOutStub } from '../views/PoppedOutStub';
 import { type ComponentProps, useState } from 'react';
-import { RENDERER } from '#config';
+import { GEMINI_CLI, RENDERER } from '#config';
 import { cn } from '../lib/cn';
 import { basename } from '../lib/fileUrl';
 import { useActions, useIdx } from '../store/context';
@@ -15,14 +15,21 @@ import { Button, EmptyState, IconButton } from '../ui';
 
 type OpenSpec = ComponentProps<typeof TerminalView>['open'];
 
+/** A handoff / sign-in tab is named after the CLI it runs (Gemini parity: Gemini chats hand off to `gemini`). */
+function cliLabel(launch: TerminalTab['launch'], kindOf: (sessionId: string) => string | undefined): string | null {
+  if (launch?.type === 'claude-handoff') return kindOf(launch.sessionId) === 'gemini' ? 'Gemini' : 'Claude';
+  if (launch?.type === 'command') return basename(launch.file) === GEMINI_CLI.binaryName ? 'Gemini' : 'Claude';
+  return null;
+}
+
 /**
  * The project's name for a shell ("proj-greet"; a quick chat's title, never its folder id like "chat-kqn55y", ticket 59),
- * "Claude" for a chat handoff; repeats get " 2", " 3"…
+ * "Claude" / "Gemini" for a chat handoff; repeats get " 2", " 3"…
  */
-export function terminalLabels(tabs: readonly TerminalTab[], projectName: string): string[] {
+export function terminalLabels(tabs: readonly TerminalTab[], projectName: string, kindOf: (sessionId: string) => string | undefined = () => undefined): string[] {
   const seen = new Map<string, number>();
   return tabs.map((t) => {
-    const name = t.launch?.type === 'claude-handoff' || t.launch?.type === 'command' ? 'Claude' : projectName.trim() || 'Shell';
+    const name = cliLabel(t.launch, kindOf) ?? (projectName.trim() || 'Shell');
     const n = (seen.get(name) ?? 0) + 1;
     seen.set(name, n);
     return n === 1 ? name : `${name} ${n}`;
@@ -40,7 +47,8 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
   const [active, setActive] = useState<string | null>(null);
   const current = tabs.some((t) => t.id === active) ? active : tabs.at(-1)?.id ?? null;
   const projectName = useIdx((s) => projectLabel(s.projects[projectId]));
-  const labels = terminalLabels(tabs, projectName || basename(cwd));
+  const sessions = useIdx((s) => s.sessions);
+  const labels = terminalLabels(tabs, projectName || basename(cwd), (id) => sessions[id]?.kind);
   // ticket 7: a tab popped out into its own window is shown there only (one xterm per PTY: no resize ping-pong).
   const popped = useIdx(useShallow((s: IdxState) => {
     const out: Record<string, View> = {};

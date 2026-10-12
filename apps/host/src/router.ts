@@ -2,6 +2,7 @@ import { PROTOCOL_VERSION } from '@idx/protocol/config';
 import type { RpcServer } from '@idx/protocol/rpc/server';
 import type { AttentionService } from './attention/attention-service.js';
 import type { ClaudeCliService } from './claude/cli-service.js';
+import type { GeminiCliService } from './gemini/gemini-cli-service.js';
 import type { ProfileService } from './profiles/profile-service.js';
 import type { ProjectService } from './projects/project-service.js';
 import type { SecretStore } from './secrets/secret-store.js';
@@ -20,6 +21,7 @@ export interface HostServices {
   settings: SettingsService;
   secrets: SecretStore;
   claudeCli: ClaudeCliService;
+  geminiCli: GeminiCliService;
 }
 
 const ok = { ok: true as const };
@@ -90,7 +92,7 @@ export function registerCoreHandlers(
   server.handle('session.unarchive', (p) => s.sessions.unarchive(p.id));
   server.handle('session.setPinned', (p) => s.sessions.setPinned(p.id, p.pinned));
   server.handle('session.commands', (p) => s.sessions.commands(p.projectId, p.sessionId));
-  server.handle('session.models', (p) => s.sessions.models(p.sessionId));
+  server.handle('session.models', (p) => s.sessions.models(p.sessionId, p.profileId));
   // Per-turn diffs from host snapshots; a turn without them is NotFound (the UI hides "Open diff").
   server.handle('session.diff', (p) => s.sessions.diff(p.sessionId, p.messageId));
   server.handle('session.revert', (p) => s.sessions.revert(p.sessionId, p.messageId, p.path, p.hunk));
@@ -125,8 +127,15 @@ export function registerCoreHandlers(
   server.handle('settings.set', (p) => {
     const next = s.settings.set(p);
     if (p.claudePath !== undefined) s.claudeCli.invalidate(); // IDX-47: a new path applies to the next launch
+    if (p.geminiPath !== undefined) s.geminiCli.invalidate();
     return next;
   });
   server.handle('claude.check', (p) => s.claudeCli.check({ ignoreSetting: p.ignoreSetting }));
+  server.handle('gemini.check', async (p) => {
+    // Whose GEMINI_API_KEY counts: the asked profile, else the first Gemini profile; a locked key store counts as none.
+    const id = p.profileId ?? s.profiles.list().find((x) => x.provider === 'gemini')?.id;
+    const profileEnv = id ? await s.profiles.resolveEnv(id).catch(() => ({})) : {};
+    return s.geminiCli.check({ ignoreSetting: p.ignoreSetting, profileEnv });
+  });
   server.handle('claude.defaults', () => s.sessions.claudeDefaults());
 }
