@@ -40,6 +40,8 @@ export interface RendererLayout {
   pinnedChats?: string[];
   /** Decision D5: the terminal drawer under the chat. Absent = closed at the default height. */
   drawer?: { open: boolean; height: number };
+  /** Polish A: the chat in front of each tab; restored on relaunch, and read by the host to resume those first. */
+  activeSessionByProject?: Record<string, string>;
   /** The saved layout was empty: a window main just created (e.g. a tab moved to a new window), never saved by a renderer. */
   fresh?: true;
 }

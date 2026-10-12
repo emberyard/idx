@@ -126,7 +126,7 @@ describe('actions', () => {
     const { actions } = setup('idle');
     actions.openPanel('diff');
     expect(pm().persistWindow).toHaveBeenLastCalledWith({
-      projectIds: ['p1'], activeProjectId: 'p1', layout: { sidebarOpen: true, rightPanel: { open: true, tab: 'diff' }, sizes: DEFAULT_SIZES, drawer: CLOSED_DRAWER, pinnedChats: [] },
+      projectIds: ['p1'], activeProjectId: 'p1', layout: expect.objectContaining({ sidebarOpen: true, rightPanel: { open: true, tab: 'diff' }, sizes: DEFAULT_SIZES, drawer: CLOSED_DRAWER, pinnedChats: [] }),
     });
   });
   it('opening a project persists the full window state (strip + active project) for restore', async () => {
@@ -134,7 +134,7 @@ describe('actions', () => {
     await actions.openProject('p2');
     expect(host.calls).toContainEqual({ method: 'project.open', params: { projectId: 'p2' } });
     expect(pm().persistWindow).toHaveBeenCalledWith({
-      projectIds: ['p1', 'p2'], activeProjectId: 'p2', layout: { sidebarOpen: true, rightPanel: { open: false, tab: 'files' }, sizes: DEFAULT_SIZES, drawer: CLOSED_DRAWER, pinnedChats: [] },
+      projectIds: ['p1', 'p2'], activeProjectId: 'p2', layout: expect.objectContaining({ sidebarOpen: true, rightPanel: { open: false, tab: 'files' }, sizes: DEFAULT_SIZES, drawer: CLOSED_DRAWER, pinnedChats: [] }),
     });
   });
   it('D1: six ⌘N chats keep the strip short; only the chat in front joins the window record', async () => {

@@ -1,4 +1,4 @@
-import { CLAUDE_CLI, RENDERER } from '#config';
+import { CLAUDE_CLI, LIFECYCLE, RENDERER } from '#config';
 import type { Project, Session } from '../host/rpc';
 import type { AttachmentRef, HostClient, PanelTab, PermissionDecision, PermissionMode } from '../host/rpc';
 import { type DockedView, preload, type ViewSpec } from '../host/preload';
@@ -12,7 +12,7 @@ import { profileForProject, rememberProfile } from './profiles';
 import { preferredModel, rememberModel } from '../composer/modelPrefs';
 import { nextAttention, poppedSession, selectActiveSessionId, stripOrder, windowPlaces } from './selectors';
 import type { ResizablePart } from '../shell/layout';
-import type { DiffTarget, IdxStore, PaletteScope, SettingsSection, TerminalTab } from './store';
+import type { ClosedEntry, DiffTarget, IdxStore, PaletteScope, SettingsSection, TerminalTab } from './store';
 
 export type SendMode = 'send' | 'queue' | 'redirect';
 /**
@@ -60,6 +60,13 @@ export interface Actions {
   renameProject(projectId: string, name: string): Promise<void>;
   /** Hides the tab (the folder is kept) with an Undo toast; the active tab moves to a neighbour. */
   archiveProject(projectId: string): Promise<void>;
+  /**
+   * Polish A: takes the tab out of THIS window's strip only. Nothing is archived or stopped: its chats keep
+   * running on the host and it stays in Home's recents and ⌘K. ⌘⇧T brings it back in the same slot.
+   */
+  closeProject(projectId: string): void;
+  /** ⌘⇧T: the last closed tab or popped-out view in this window; with none left, the last closed window. */
+  reopenClosed(): Promise<void>;
   /** Trimmed; blank or unchanged titles send nothing. Shown at once, restored if the host refuses. */
   renameSession(sessionId: string, title: string): Promise<void>;
   /** Pinned rows float to the top of their sidebar group and never settle; persisted on the host. */
@@ -120,6 +127,16 @@ export interface Actions {
   /** ticket 46: restart the session in front (Try again after fixing Claude Code); a missing CLI shows the notice again. */
   retrySession(): Promise<void>;
   dispose(): void;
+}
+
+/** Polish A: the chat in front of each tab this window holds (null entries and tabs it no longer holds left out). */
+export function activeChats(s: { windowProjectIds: readonly string[]; activeSessionByProject: Record<string, string | null> }): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const id of s.windowProjectIds) {
+    const sid = s.activeSessionByProject[id];
+    if (sid) out[id] = sid;
+  }
+  return out;
 }
 
 export function createActions(client: HostClient, store: IdxStore): Actions {
@@ -301,7 +318,11 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   const windowState = (s: ReturnType<typeof get>) => ({
     projectIds: s.windowProjectIds,
     activeProjectId: s.activeProjectId,
-    layout: { sidebarOpen: s.sidebarOpen, rightPanel: s.rightPanel, sizes: s.sizes, drawer: s.drawer, ...(s.pinnedChats ? { pinnedChats: s.pinnedChats } : {}) },
+    layout: {
+      sidebarOpen: s.sidebarOpen, rightPanel: s.rightPanel, sizes: s.sizes, drawer: s.drawer, ...(s.pinnedChats ? { pinnedChats: s.pinnedChats } : {}),
+      // Polish A: the chat in front per tab (and the one a closed tab had), so a relaunch opens exactly that chat.
+      activeSessionByProject: activeChats(s),
+    },
   });
   let lastWindow = JSON.stringify(windowState(get()));
   const unsubLayout = store.subscribe((s) => {
@@ -314,6 +335,18 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     lastWindow = key;
     void preload().persistWindow(state).catch(() => {});
   });
+
+  // Polish A: a popped-out view of this window that went away (window closed or docked back) can be popped out again.
+  let knownViews = get().views;
+  const unsubViews = store.subscribe((s) => {
+    if (s.views === knownViews) return;
+    const before = knownViews;
+    knownViews = s.views;
+    if (s.windowKind === 'view' || s.boot.status !== 'ready') return;
+    const gone = Object.values(before).filter((v) => !s.views[v.id] && v.homeWindowId === s.windowId);
+    for (const v of gone) pushClosed({ kind: 'view', spec: { kind: v.kind, projectId: v.projectId, ref: v.ref } });
+  });
+  const pushClosed = (e: ClosedEntry) => set((s) => ({ closedTabs: [...s.closedTabs, e].slice(-LIFECYCLE.closedTabsMax) }));
 
   const putSession = (x: Session) => set((s) => ({ sessions: { ...s.sessions, [x.id]: x } }));
   const unhide = (sessionId: string) => set((s) => {
@@ -522,6 +555,57 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
           },
         },
       });
+    },
+    closeProject(projectId) {
+      const s = get();
+      if (!s.windowProjectIds.includes(projectId) && s.activeProjectId !== projectId) return;
+      const order = stripOrder(s);
+      const at = order.indexOf(projectId);
+      const neighbour = order[at + 1] ?? order[at - 1] ?? null;
+      const wasActive = s.activeProjectId === projectId;
+      const pinned = (s.pinnedChats ?? []).includes(projectId);
+      pushClosed({ kind: 'tab', projectId, index: Math.max(0, s.windowProjectIds.indexOf(projectId)), pinned, sessionId: s.activeSessionByProject[projectId] ?? null });
+      set((st) => ({
+        windowProjectIds: st.windowProjectIds.filter((id) => id !== projectId),
+        ...(pinned ? { pinnedChats: (st.pinnedChats ?? []).filter((id) => id !== projectId) } : {}),
+      }));
+      if (wasActive) {
+        if (neighbour && neighbour !== projectId) void openProject(neighbour);
+        else goHome();
+      }
+    },
+    async reopenClosed() {
+      for (;;) {
+        const s = get();
+        const entry = s.closedTabs.at(-1);
+        if (!entry) break;
+        set({ closedTabs: s.closedTabs.slice(0, -1) });
+        if (entry.kind === 'view') {
+          const p = get().projects[entry.spec.projectId];
+          if (!p || p.archived) continue;
+          await popOut({ kind: entry.spec.kind, projectId: entry.spec.projectId, ref: entry.spec.ref } as Parameters<typeof popOut>[0]);
+          return;
+        }
+        const p = get().projects[entry.projectId];
+        if (!p || p.archived) continue; // archived since: Settings ▸ Archive brings it back, not ⌘⇧T
+        if (get().windowProjectIds.includes(entry.projectId)) { await openProject(entry.projectId); return; }
+        // Open in another window now: that window comes forward instead (one window per project).
+        if (await preload().focusProjectElsewhere(entry.projectId)) return;
+        set((st) => {
+          const ids = st.windowProjectIds.filter((id) => id !== entry.projectId);
+          ids.splice(Math.min(entry.index, ids.length), 0, entry.projectId);
+          return {
+            windowProjectIds: ids,
+            ...(entry.pinned ? { pinnedChats: [...(st.pinnedChats ?? []).filter((id) => id !== entry.projectId), entry.projectId] } : {}),
+          };
+        });
+        await openProject(entry.projectId);
+        const sid = entry.sessionId;
+        if (sid && get().sessions[sid] && !get().sessions[sid]?.archived) selectSession(entry.projectId, sid);
+        return;
+      }
+      if (await preload().reopenClosedWindow()) return;
+      toast({ title: 'Nothing to reopen' });
     },
     async renameSession(sessionId, raw) {
       const before = get().sessions[sessionId];
@@ -746,6 +830,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       }
       unsub();
       unsubLayout();
+      unsubViews();
     },
   };
 }

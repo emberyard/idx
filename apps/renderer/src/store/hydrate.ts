@@ -142,6 +142,14 @@ export function migrateStripChats(s: Pick<IdxState, 'windowProjectIds' | 'projec
   return { pinnedChats, windowProjectIds: windowPlaces(s.windowProjectIds, s.projects, pinnedChats, s.activeProjectId) };
 }
 
+/** Polish A: a saved `activeSessionByProject` (loose layout JSON) → only string ids of projects this window holds. */
+export function savedChats(raw: unknown, projectIds: readonly string[]): Record<string, string> {
+  if (!raw || typeof raw !== 'object') return {};
+  const out: Record<string, string> = {};
+  for (const [p, sid] of Object.entries(raw as Record<string, unknown>)) if (projectIds.includes(p) && typeof sid === 'string' && sid) out[p] = sid;
+  return out;
+}
+
 export async function hydrate(client: HostClient, store: IdxStore): Promise<() => void> {
   const { setState: set, getState: get } = store;
   // Streaming deltas are applied once per frame; every other event applies at once, in order.
@@ -185,13 +193,18 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
       activeProjectId,
       ...(me?.layout?.rightPanel ? { sidebarOpen: me.layout.sidebarOpen, rightPanel: me.layout.rightPanel, sizes: me.layout.sizes ?? DEFAULT_SIZES } : {}),
       ...(me?.layout?.drawer ? { drawer: me.layout.drawer } : {}),
+      // Polish A: the chat that was in front of each tab (selection restore). A chat archived since is dropped below.
+      ...(me?.layout?.activeSessionByProject ? { activeSessionByProject: savedChats(me.layout.activeSessionByProject, windowProjectIds) } : {}),
       // D1: a window saved before quick chats moved to the sidebar has no list yet (null): migrated below.
       // A fresh window (main made it for a moved tab) keeps its chats pinned: only strip tabs move between windows.
       pinnedChats: !me ? [] : me.layout?.pinnedChats ?? (me.layout?.fresh ? windowProjectIds.filter((id) => projects.some((p) => p.id === id && p.kind === 'sandbox')) : null),
       draft: { ...get().draft, profileId: profileForProject(profiles, activeProjectId), mode: modeForProject(activeProjectId), model: preferredModel(activeProjectId) },
       connection: 'open',
     });
-    await Promise.all([...windowProjectIds.map((id) => loadSessions(client, store, id)), loadViews(client, store)]);
+    // The chat in front starts loading its newest page now, alongside the session lists (no waterfall).
+    const front = activeProjectId ? get().activeSessionByProject[activeProjectId] : null;
+    await Promise.all([...windowProjectIds.map((id) => loadSessions(client, store, id)), loadViews(client, store), ...(front ? [loadMessages(client, store, front)] : [])]);
+    set((s) => ({ activeSessionByProject: Object.fromEntries(Object.entries(s.activeSessionByProject).filter(([, sid]) => !sid || !s.sessions[sid]?.archived)) }));
     const st = get();
     if (st.pinnedChats === null) set(migrateStripChats(st));
     else set({ windowProjectIds: windowPlaces(st.windowProjectIds, st.projects, st.pinnedChats, st.activeProjectId) });

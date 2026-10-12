@@ -58,6 +58,8 @@ export interface IdxPreload {
   focusProjectElsewhere(projectId: string): Promise<boolean>;
   /** Opens an empty new window (File › New Window ⌘⇧N). */
   newWindow(): Promise<void>;
+  /** Polish A: reopens the last window the user closed this run; false when there is none. */
+  reopenClosedWindow(): Promise<boolean>;
   openExternal(url: string): Promise<void>;
   revealInFinder(absPath: string): Promise<void>;
   openInEditor(absPath: string, editor: EditorChoice): Promise<void>;
@@ -171,6 +173,7 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
       await b.window.moveProject(projectId, target.kind === 'new-window' ? 'new' : target.windowId);
     },
     async newWindow() { await b.window.openNew(); },
+    reopenClosedWindow: () => b.window.reopenClosed().catch(() => false),
     async openExternal(url) { await b.shell.openExternal(url); },
     revealInFinder: (abs) => b.shell.revealInFinder(abs),
     async openInEditor(abs, editor) { await b.shell.openInEditor(abs, editor); },

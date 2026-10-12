@@ -1,5 +1,5 @@
 import { RENDERER } from '#config';
-import { AppWindow, Archive, Code, ExternalLink, Folder, FolderInput, FolderOpen, MessageSquare, Pencil, PinOff, Plus, SquareTerminal } from 'lucide-react';
+import { AppWindow, Archive, Code, ExternalLink, Folder, FolderInput, FolderOpen, MessageSquare, Pencil, PinOff, Plus, SquareTerminal, X } from 'lucide-react';
 import { type DragEvent, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type WheelEvent } from 'react';
 import { preload } from '../host/preload';
 import { cn } from '../lib/cn';
@@ -117,7 +117,9 @@ export function ProjectStrip() {
         ...windows.map((w): MenuEntry => ({ kind: 'item', id: w.id, label: `Move to ${w.label}`, icon: AppWindow,
           onSelect: () => void preload().moveProject(menuFor, { kind: 'window', windowId: w.id, index: Number.MAX_SAFE_INTEGER }) })),
         { kind: 'separator', id: 'sep-archive' },
-        { kind: 'item', id: 'archive', label: 'Archive', description: 'Hide from the strip; the folder is kept', icon: Archive,
+        // Polish A: Close only leaves this window (chats keep running, ⌘⇧T reopens); Archive hides it everywhere.
+        { kind: 'item', id: 'close', label: 'Close', description: 'Chats keep running · ⌘⇧T reopens', icon: X, onSelect: () => actions.closeProject(menuFor) },
+        { kind: 'item', id: 'archive', label: 'Archive project…', description: 'Hide everywhere; the folder is kept', icon: Archive,
           onSelect: () => void actions.archiveProject(menuFor) },
       ]
     : [];
@@ -163,6 +165,8 @@ export function ProjectStrip() {
                 }}
               />
             ) : (
+            // Polish A: × replaces the leading icon on hover (no width change); middle-click closes too.
+            <div className="group/tab relative flex min-w-0 shrink items-center">
             <button
               ref={(el) => { tabs.current[id] = el; }}
               type="button"
@@ -170,6 +174,7 @@ export function ProjectStrip() {
               aria-selected={id === activeId}
               draggable
               onClick={() => void actions.openProject(id)}
+              onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); actions.closeProject(id); } }}
               onContextMenu={(e) => { e.preventDefault(); void openMenu(id, e.currentTarget); }}
               onKeyDown={(e) => { if (isContextMenuKey(e)) { e.preventDefault(); void openMenu(id, e.currentTarget); } }}
               onDragStart={(e) => {
@@ -184,11 +189,18 @@ export function ProjectStrip() {
                 id === activeId ? 'bg-hover text-foreground' : 'text-muted-foreground hover:bg-hover hover:text-foreground',
               )}
             >
-              <Icon aria-hidden data-kind={p.kind} className="size-icon-sm shrink-0 text-muted-foreground" />
+              <Icon aria-hidden data-kind={p.kind} className="size-icon-sm shrink-0 text-muted-foreground group-hover/tab:invisible" />
               <Truncate text={p.name} data-tab-label />
               {b === 'needs_you' ? <StatusGlyph kind="approval" label="Needs you" /> : null}
               {b === 'working' ? <StatusGlyph kind="working" label="Working" /> : null}
             </button>
+            {/* Pointer only (tabIndex -1): keyboard users close from the tab's menu (⌃↩ / context-menu key). */}
+            <button type="button" tabIndex={-1} aria-label={`Close ${p.name}`} title="Close tab (chats keep running)"
+              onClick={(e) => { e.stopPropagation(); actions.closeProject(id); }}
+              className="absolute left-2.5 top-1/2 inline-flex size-icon-sm -translate-y-1/2 items-center justify-center rounded-sm invisible text-muted-foreground transition-quick hover:text-foreground group-hover/tab:visible [&_svg]:size-icon-sm">
+              <X aria-hidden />
+            </button>
+            </div>
             )}
             </Fragment>
           );

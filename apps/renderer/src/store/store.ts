@@ -23,6 +23,13 @@ export interface DiffTarget { sessionId: string; messageId: string; path?: strin
 /** A terminal tab. The id is renderer-generated; subsystem E's registry owns the PTY behind it. */
 export interface TerminalTab { id: string; launch?: TerminalLaunch }
 export interface Draft { model: string | null; mode: PermissionMode; profileId: string | null }
+/**
+ * Polish A: something closed in this window that ⌘⇧T brings back. A tab remembers its slot, whether it was a
+ * pinned quick chat, and the chat that was in front; a view remembers what was popped out.
+ */
+export type ClosedEntry =
+  | { kind: 'tab'; projectId: string; index: number; pinned: boolean; sessionId: string | null }
+  | { kind: 'view'; spec: { kind: PoppedView['kind']; projectId: string; ref: PoppedView['ref'] } };
 
 export const EMPTY_MESSAGES: readonly Message[] = Object.freeze([]);
 export const EMPTY_QUEUE: readonly QueuedPrompt[] = Object.freeze([]);
@@ -41,6 +48,8 @@ export interface IdxState {
   boot: Load;
   windowProjectIds: string[];
   activeProjectId: string | null;
+  /** Polish A: closed tabs and popped-out views, newest last (⌘⇧T). Per window, per run; never persisted. */
+  closedTabs: ClosedEntry[];
   projects: Record<string, Project>;
   sessions: Record<string, Session>;
   sessionsLoad: Record<string, Load>;
@@ -125,6 +134,7 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     boot: IDLE,
     windowProjectIds: [],
     activeProjectId: null,
+    closedTabs: [],
     projects: {},
     sessions: {},
     sessionsLoad: {},
