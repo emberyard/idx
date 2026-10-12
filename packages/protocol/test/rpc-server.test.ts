@@ -42,13 +42,13 @@ describe('rpc server', () => {
     server.handle('project.open', () => { throw new RpcError(RpcErrorCode.NotFound, 'Unknown project: x'); });
     server.handle('project.archive', () => { throw new Error('disk on fire'); });
     const c = await rawClient(server.port);
-    c.ws.send(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'terminal.open', params: { projectId: 'p', cols: 1, rows: 1 } }));
+    c.ws.send(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'terminal.open', params: { projectId: '11111111-1111-4111-8111-111111111111', cols: 1, rows: 1 } }));
     expect(await c.next()).toMatchObject({ id: 1, error: { code: RpcErrorCode.MethodNotFound } });
     c.ws.send(JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'project.open', params: {} }));
     expect(await c.next()).toMatchObject({ id: 2, error: { code: RpcErrorCode.InvalidParams } });
-    c.ws.send(JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'project.open', params: { id: 'x' } }));
+    c.ws.send(JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'project.open', params: { id: '11111111-1111-4111-8111-111111111111' } }));
     expect(await c.next()).toMatchObject({ id: 3, error: { code: RpcErrorCode.NotFound, message: 'Unknown project: x' } });
-    c.ws.send(JSON.stringify({ jsonrpc: '2.0', id: 4, method: 'project.archive', params: { id: 'x' } }));
+    c.ws.send(JSON.stringify({ jsonrpc: '2.0', id: 4, method: 'project.archive', params: { id: '11111111-1111-4111-8111-111111111111' } }));
     expect(await c.next()).toMatchObject({ id: 4, error: { code: RpcErrorCode.InternalError, message: 'disk on fire' } });
     expect(onError).toHaveBeenCalledTimes(1);
     c.ws.send('garbage');

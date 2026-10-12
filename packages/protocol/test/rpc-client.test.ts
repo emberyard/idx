@@ -28,7 +28,7 @@ describe('rpc client', () => {
   it('surfaces server errors as RpcError with the code', async () => {
     const { server, client } = await setup();
     server.handle('project.open', () => { throw new RpcError(RpcErrorCode.NotFound, 'Unknown project: p'); });
-    await expect(client.call('project.open', { id: 'p' })).rejects.toMatchObject({ code: RpcErrorCode.NotFound });
+    await expect(client.call('project.open', { id: '11111111-1111-4111-8111-111111111111' })).rejects.toMatchObject({ code: RpcErrorCode.NotFound });
   });
 
   it('delivers events until unsubscribed', async () => {

@@ -41,7 +41,7 @@ describe('subsystem E through the real host', () => {
     c.on('terminal.data', (e) => data.push(e));
     other.on('terminal.resized', (e) => resized.push(e));
     c.on('terminal.exit', (e) => exits.push(e));
-    const r = await c.call('terminal.open', { terminalId: 't1', projectId: 'p', cwd: dataDir, cols: 120, rows: 40 });
+    const r = await c.call('terminal.open', { terminalId: 't1', projectId: '11111111-1111-4111-8111-111111111111', cwd: dataDir, cols: 120, rows: 40 });
     expect(r).toEqual({ terminalId: 't1', replay: '', replayEnd: 0, cols: 120, rows: 40, reattached: false });
     expect(FakePty.spawned[0]?.req).toMatchObject({ cols: 120, rows: 40 });
     await c.call('terminal.write', { terminalId: 't1', data: 'ls\r' });
@@ -52,7 +52,7 @@ describe('subsystem E through the real host', () => {
     await c.call('terminal.resize', { terminalId: 't1', cols: 90, rows: 20 });
     await waitFor(() => (resized.length ? true : undefined));
     expect(resized).toEqual([{ terminalId: 't1', cols: 90, rows: 20 }]);
-    expect((await c.call('terminal.open', { terminalId: 't1', projectId: 'p', cwd: dataDir, cols: 1, rows: 1 })).replay).toBe('out');
+    expect((await c.call('terminal.open', { terminalId: 't1', projectId: '11111111-1111-4111-8111-111111111111', cwd: dataDir, cols: 1, rows: 1 })).replay).toBe('out');
     FakePty.spawned[0]?.emitExit(0);
     await waitFor(() => (exits.length ? true : undefined));
     expect(exits).toEqual([{ terminalId: 't1', exitCode: 0 }]);
