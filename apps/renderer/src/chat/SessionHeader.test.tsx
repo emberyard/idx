@@ -29,6 +29,21 @@ const openMenu = async (user: ReturnType<typeof setup>['user']) => {
 };
 
 describe('SessionHeader', () => {
+  it('Gemini parity: a Gemini session offers Open in terminal + `gemini --resume <uuid>`, never Fork; no "≈ $" when the CLI gave no cost', async () => {
+    const g = makeSession({ id: 's1', projectId: 'p1', kind: 'gemini', title: 'Gem', providerSessionId: 'gemini:abc-123' });
+    const usage = { type: 'usage' as const, inputTokens: 7000, outputTokens: 300, durationMs: 43000, costUsd: 0, totalCostUsd: 0, totalTokens: 7300 };
+    const { user } = renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: g },
+      messages: { s1: [makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', parts: [textPart('Hi.'), usage as never] })] } } });
+    expect(screen.getByTestId('session-usage')).toHaveTextContent('7.3k tokens');
+    expect(screen.getByTestId('session-usage').textContent).not.toContain('$');
+    const menu = await openMenu(user);
+    const labels = within(menu).getAllByRole('menuitem').map((m) => m.textContent ?? '');
+    expect(labels.some((l) => l.startsWith('Fork'))).toBe(false);
+    expect(labels.some((l) => l.startsWith('Open in terminal'))).toBe(true);
+    await user.click(within(menu).getByRole('menuitem', { name: /Copy resume command/ }));
+    expect(await navigator.clipboard.readText()).toBe('gemini --resume abc-123');
+  });
+
   it('shows project / title, and leaves the model + mode to the composer (shown once, ticket 58)', () => {
     setup();
     const header = screen.getByRole('banner', { name: 'Session' });
@@ -65,7 +80,7 @@ describe('SessionHeader', () => {
     const { user, client } = setup();
     const menu = await openMenu(user);
     expect(within(menu).getAllByRole('menuitem').map((m) => m.textContent?.split(/(?<=[a-z])(?=[A-Z])/)[0])).toEqual([
-      'Rename', 'Pin', 'Fork', 'Archive', 'Copy transcript (Markdown)', 'Pop out to new window⌘⌥N', 'Open in terminal', 'Cursor', 'Finder',
+      'Rename', 'Pin', 'Fork', 'Archive', 'Copy transcript (Markdown)', 'Pop out to new window⌘⌥N', 'Open in terminal', 'Copy resume command', 'Cursor', 'Finder',
     ]);
     const pin = within(menu).getByRole('menuitem', { name: /Pin/ });
     expect(pin).not.toHaveAttribute('aria-disabled');

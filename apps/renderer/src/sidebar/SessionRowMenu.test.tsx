@@ -23,6 +23,27 @@ const openVia = (how: 'hover' | 'right-click', title: string) => {
 };
 
 describe('sidebar session row menu', () => {
+  it('Gemini parity: a started Gemini session gets Open in terminal + its resume command (no Fork); agy ids resume with agy', async () => {
+    const st = state();
+    const { user, store } = renderWithIdx(<Sidebar />, { state: { ...st, sessions: {
+      a: makeSession({ id: 'a', projectId: 'p1', kind: 'gemini', title: 'Gem chat', lastEventAt: now, providerSessionId: 'gemini:1f2e-uuid' }),
+      b: makeSession({ id: 'b', projectId: 'p1', kind: 'gemini', title: 'Agy chat', lastEventAt: now - 1000, providerSessionId: 'agy:9a9a' }),
+      c: makeSession({ id: 'c', projectId: 'p1', kind: 'gemini', title: 'Fresh gem', lastEventAt: now - 2000 }),
+    } } });
+    const names = (m: HTMLElement) => within(m).getAllByRole('menuitem').map((i) => i.textContent);
+    expect(names(openVia('hover', 'Gem chat'))).toEqual(['Rename…', 'Pin', 'Copy session ID', 'Copy resume command', 'Open in terminal', 'Open in new window', 'Archive']);
+    await user.click(screen.getByRole('menuitem', { name: 'Copy resume command' }));
+    expect(await navigator.clipboard.readText()).toBe('gemini --resume 1f2e-uuid');
+    openVia('hover', 'Gem chat');
+    await user.click(screen.getByRole('menuitem', { name: 'Open in terminal' }));
+    expect(store.getState().terminals.p1).toEqual([{ id: expect.any(String), launch: { type: 'claude-handoff', sessionId: 'a', remoteControl: false } }]);
+    openVia('hover', 'Agy chat');
+    await user.click(screen.getByRole('menuitem', { name: 'Copy resume command' }));
+    expect(await navigator.clipboard.readText()).toBe('agy --conversation 9a9a');
+    // Not started yet: nothing to resume or hand off.
+    expect(names(openVia('hover', 'Fresh gem'))).toEqual(['Rename…', 'Pin', 'Copy session ID', 'Open in new window', 'Archive']);
+  });
+
   it('a hover ⋯ (opacity-only reveal) and right-click open the same menu', () => {
     renderWithIdx(<Sidebar />, { state: state() });
     const dots = screen.getAllByRole('button', { name: 'Session actions' });

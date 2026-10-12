@@ -16,9 +16,10 @@ import { usePrefs } from '../theme/prefs';
 import { useOpenInEntries } from '../lib/editor';
 import { Button, DropdownMenu, IconButton, type MenuEntry, Tooltip, Truncate } from '../ui';
 import { transcriptMarkdown } from './transcriptMarkdown';
-import { latestUsage } from './usage';
+import { hasCost, latestUsage } from './usage';
 import { formatTokens, formatUsd } from '../lib/format';
 import { EMPTY_MESSAGES } from '../store/store';
+import { canHandOff, resumeCommand } from '../lib/resumeCommand';
 
 const chip = 'inline-flex h-control-xs min-w-0 shrink items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground [&_svg]:size-icon-sm [&_svg]:shrink-0';
 
@@ -48,9 +49,9 @@ function TitleEditor({ initial, onDone, className }: { initial: string; onDone: 
  * project / title (click to rename), the session's cost so far, and the session menu (⋯, also on the title's chevron).
  * The model and mode live only in the composer (ticket 58: shown once).
  */
-type HeaderFields = Pick<Session, 'projectId' | 'title' | 'providerSessionId' | 'pinned'>;
+type HeaderFields = Pick<Session, 'projectId' | 'title' | 'providerSessionId' | 'pinned' | 'kind'>;
 function headerFields(s: Session | undefined): HeaderFields | undefined {
-  return s && { projectId: s.projectId, title: s.title, providerSessionId: s.providerSessionId, pinned: s.pinned };
+  return s && { projectId: s.projectId, title: s.title, providerSessionId: s.providerSessionId, pinned: s.pinned, kind: s.kind };
 }
 
 /**
@@ -83,6 +84,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
   const noDrag = embedded ? 'app-no-drag' : undefined;
   const Row = embedded ? 'div' : 'header';
   const started = session.providerSessionId !== undefined;
+  const resume = resumeCommand(session);
   const title = session.title || 'New session';
   // A quick chat's sandbox is named after its first prompt, i.e. the chat title: "x / x" says nothing twice.
   const place = project && !(project.kind === 'sandbox' && project.name === title) ? project : undefined;
@@ -97,7 +99,8 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
     ...(project?.kind === 'sandbox' ? [stripPinned
       ? { kind: 'item', id: 'unpin-strip', label: 'Unpin from strip', icon: PinOff, onSelect: () => actions.pinChat(project.id, false) } satisfies MenuEntry
       : { kind: 'item', id: 'pin-strip', label: 'Pin to strip', icon: Pin, onSelect: () => actions.pinChat(project.id, true) } satisfies MenuEntry] : []),
-    { kind: 'item', id: 'fork', label: 'Fork', icon: GitFork, disabled: !started, description: started ? 'Copy into a new session' : 'Nothing to fork yet', onSelect: () => void sa.forkSession(sessionId) },
+    // Gemini parity: Fork is Claude-only (the host forks Claude history).
+    ...(session.kind === 'claude' ? [{ kind: 'item', id: 'fork', label: 'Fork', icon: GitFork, disabled: !started, description: started ? 'Copy into a new session' : 'Nothing to fork yet', onSelect: () => void sa.forkSession(sessionId) } satisfies MenuEntry] : []),
     { kind: 'item', id: 'archive', label: 'Archive', icon: Archive, onSelect: () => void sa.archiveSession(sessionId) },
     { kind: 'separator', id: 'sep-1' },
     { kind: 'item', id: 'copy', label: 'Copy transcript (Markdown)', icon: Copy, onSelect: copyTranscript },
@@ -106,7 +109,9 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
       ? { kind: 'item', id: 'dock-back', label: 'Dock back', icon: ArrowDownToLine, description: formatShortcut(keysFor('view.dockBack')), onSelect: () => void actions.dockBack() }
       : { kind: 'item', id: 'pop-out', label: 'Pop out to new window', icon: PictureInPicture2, description: formatShortcut(keysFor('view.popOut')),
         onSelect: () => void actions.popOut({ kind: 'session', projectId: session.projectId, ref: { sessionId } }) },
-    { kind: 'item', id: 'terminal', label: 'Open in terminal', icon: SquareTerminal, disabled: !started, ...(started ? {} : { description: 'After the first reply' }), onSelect: () => void actions.openTerminal(sessionId) },
+    // Claude and (Gemini parity) Gemini sessions hand off to their CLI; a resume command is offered when there is one.
+    ...(canHandOff(session) ? [{ kind: 'item', id: 'terminal', label: 'Open in terminal', icon: SquareTerminal, disabled: !started, ...(started ? {} : { description: 'After the first reply' }), onSelect: () => void actions.openTerminal(sessionId) } satisfies MenuEntry] : []),
+    ...(resume ? [{ kind: 'item', id: 'copy-resume', label: 'Copy resume command', icon: Copy, onSelect: () => copyText(resume, 'Resume command') } satisfies MenuEntry] : []),
     // Decision D4: the session's folder in any installed editor, config order; Finder is Reveal in Finder.
     ...(project ? [{ kind: 'separator', id: 'sep-open-in' } satisfies MenuEntry, ...openIn(project.path)] : []),
   ];
@@ -137,8 +142,10 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
       </div>
       {usage ? (
         <span data-testid="session-usage" className={cn(chip, 'tabular-nums')}
-          title={`Session so far: ${formatTokens(usage.totalTokens)} tokens, ≈ ${formatUsd(usage.totalCostUsd)} (the CLI's API-equivalent estimate, not a bill). Each turn shows its share on hover: on Worked for…, or under a text-only answer.`}>
-          {`≈ ${formatUsd(usage.totalCostUsd)} · ${formatTokens(usage.totalTokens)} tokens`}
+          title={hasCost(usage)
+            ? `Session so far: ${formatTokens(usage.totalTokens)} tokens, ≈ ${formatUsd(usage.totalCostUsd)} (the CLI's API-equivalent estimate, not a bill). Each turn shows its share on hover: on Worked for…, or under a text-only answer.`
+            : `Session so far: ${formatTokens(usage.totalTokens)} tokens (this CLI reports no cost estimate). Each turn shows its share on hover: on Worked for…, or under a text-only answer.`}>
+          {hasCost(usage) ? `≈ ${formatUsd(usage.totalCostUsd)} · ${formatTokens(usage.totalTokens)} tokens` : `${formatTokens(usage.totalTokens)} tokens`}
         </span>
       ) : null}
       {/* ticket 58: no model / mode chips here — the composer right below shows (and changes) both. */}

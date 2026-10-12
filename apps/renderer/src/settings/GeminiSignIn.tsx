@@ -1,4 +1,4 @@
-import { GEMINI_SIGN_IN, SECRETS, type GeminiSignIn as Method } from '#config';
+import { GEMINI_CLI, GEMINI_SIGN_IN, SECRETS, type GeminiSignIn as Method } from '#config';
 import { KeyRound } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { preload } from '../host/preload';
@@ -112,6 +112,11 @@ export function GeminiSignInPicker({ profile, onSaved }: { profile: Profile; onS
             <Button size="sm" disabled={!canSave || !draft.trim()} onClick={() => void setKey(draft.trim())}>Save</Button>
             {saved !== undefined ? <Button size="sm" variant="outline" onClick={() => void setKey(null)}>Remove</Button> : null}
           </div>
+          <p className="text-xs text-muted-foreground">
+            The key is free from{' '}
+            <button type="button" className="text-foreground underline decoration-muted-foreground/50 underline-offset-2 transition-quick hover:decoration-foreground"
+              onClick={() => void preload().openExternal(GEMINI_CLI.apiKeyUrl)}>Google AI Studio</button>.
+          </p>
           <SecretsNote status={secrets} />
         </div>
       ) : saved !== undefined ? (

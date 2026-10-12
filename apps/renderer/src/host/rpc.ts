@@ -11,8 +11,8 @@ export type {
 } from '@idx/protocol/schemas';
 import type { View } from '@idx/protocol/schemas';
 export type { View };
-import type { Attention, ClaudeCheck, FileDiff, HostSettings, McpServer, Message, ModelInfo, Permission, PermissionDecision, PermissionMode, Profile, Project, SecretsStatus, Session, SessionSearchHit, SlashCommand } from '@idx/protocol/schemas';
-export type { ClaudeCheck, McpServer, SecretsStatus, SessionSearchHit };
+import type { Attention, ClaudeCheck, GeminiCheck, FileDiff, HostSettings, McpServer, Message, ModelInfo, Permission, PermissionDecision, PermissionMode, Profile, Project, SecretsStatus, Session, SessionSearchHit, SlashCommand } from '@idx/protocol/schemas';
+export type { ClaudeCheck, GeminiCheck, McpServer, SecretsStatus, SessionSearchHit };
 
 /** Wire layout (A's loose object) plus the renderer's remembered panel tab. */
 export type PanelLayout = WirePanelLayout & { rightPanelTab?: PanelTab; pinnedChats?: string[]; drawerOpen?: boolean; drawerHeight?: number };
@@ -81,12 +81,13 @@ export interface RpcMap {
   'settings.set': { params: Partial<HostSettings>; result: HostSettings };
   /** ticket 47 pre-flight (Home, Settings ▸ Claude Code). `ignoreSetting` = Detect. */
   'claude.check': { params: { ignoreSetting?: boolean }; result: ClaudeCheck };
+  'gemini.check': { params: { ignoreSetting?: boolean; profileId?: string }; result: GeminiCheck };
   /** Without `projectId`: every project's sessions (Home's recents). Archived ones are left out either way. */
   'session.list': { params: { projectId?: string; includeArchived?: boolean }; result: Session[] };
   /** One history page, oldest first; the cursor is the oldest loaded message (`beforeTs` + `beforeId`). */
   'session.messages': { params: { sessionId: string; beforeTs?: number; beforeId?: string; limit?: number }; result: { messages: Message[]; pendingPermissions: Permission[] } };
   'session.create': {
-    params: { projectId: string; profileId: string; kind: 'claude'; permissionMode: PermissionMode; model?: string };
+    params: { projectId: string; profileId: string; kind: 'claude' | 'gemini'; permissionMode: PermissionMode; model?: string };
     result: Session;
   };
   'session.send': {
