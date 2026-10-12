@@ -441,7 +441,8 @@ export class GeminiAcpDriver implements SessionDriver {
     const files = aggregateChanges(turn.changes)
     if (files.length > 0) parts.push({ type: 'files_changed', files })
     const tc = result?._meta?.quota?.token_count
-    if (tc && (typeof tc.input_tokens === 'number' || typeof tc.output_tokens === 'number')) {
+    // A local slash command (e.g. /about) reports 0/0: no usage line for it.
+    if (tc && ((tc.input_tokens ?? 0) > 0 || (tc.output_tokens ?? 0) > 0)) {
       const inputTokens = tc.input_tokens ?? 0
       const outputTokens = tc.output_tokens ?? 0
       this.#totalTokens += inputTokens + outputTokens
