@@ -104,3 +104,28 @@ describe('Jump to latest', () => {
     }
   });
 });
+
+describe('scroll position per chat (Polish A)', () => {
+  it('a chat reopens where it was left, after switching away and back; one left at the bottom reopens at the bottom', async () => {
+    const two = {
+      ...state('idle'),
+      sessions: { s1: makeSession({ id: 's1', projectId: 'p1' }), s2: makeSession({ id: 's2', projectId: 'p1' }) },
+      messages: { s1: [msg('u1', 'user', 'go'), msg('a1', 'assistant', 'one')], s2: [makeMessage({ id: 'x', sessionId: 's2', role: 'user', parts: [textPart('two')] })] },
+      messagesLoad: { s1: { status: 'ready' as const, error: null }, s2: { status: 'ready' as const, error: null } },
+    };
+    const { store } = renderWithIdx(<ChatView />, { state: two });
+    const el = scroller();
+    fakeGeometry(el, { scroll: 3000, client: 500 });
+    scrollTo(el, 1200); // 1300 px above the bottom
+    act(() => store.setState({ activeSessionByProject: { p1: 's2' } }));
+    await nextFrame();
+    scrollTo(el, 2500); // s2 at the bottom
+    act(() => store.setState({ activeSessionByProject: { p1: 's1' } }));
+    await nextFrame();
+    expect(el.scrollTop).toBe(1200);
+    expect(screen.queryByRole('button', { name: 'Jump to latest' })).toBeNull();
+    act(() => store.setState({ activeSessionByProject: { p1: 's2' } }));
+    await nextFrame();
+    expect(el.scrollTop).toBe(3000);
+  });
+});

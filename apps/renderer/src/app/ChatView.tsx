@@ -1,6 +1,7 @@
 import { JumpToLatest, useFollowLatest } from '../chat/JumpToLatest';
 import { usePrependOnly } from '../chat/useHistoryPaging';
 import { fullHistory } from '../store/hydrate';
+import { scrollMemory } from '../store/restoreMemory';
 import { SessionHeader } from '../chat/SessionHeader';
 import { lastAnswerMarkdown, transcriptMarkdown } from '../chat/transcriptMarkdown';
 import { useShortcuts } from '../keys/shortcuts';
@@ -37,7 +38,9 @@ export function ChatView() {
   const sessionTitle = useIdx((s) => (sessionId ? s.sessions[sessionId]?.title ?? '' : ''));
   // A history page prepended on scroll-up is not new output: it never lights the Latest pill.
   const olderOnly = usePrependOnly(messages);
-  const follow = useFollowLatest(scroller, [messages, pending, empty], sessionId, working, olderOnly);
+  // Polish A: each chat reopens where it was left (this run and after a relaunch).
+  const firstPageIn = useIdx((s) => (sessionId ? s.messagesLoad[sessionId]?.status === 'ready' : false));
+  const follow = useFollowLatest(scroller, [messages, pending, empty, firstPageIn], sessionId, working, olderOnly, { store: scrollMemory, ready: firstPageIn });
   const client = useClient();
   const store = useIdxStore();
   const sa = useSessionActions();
