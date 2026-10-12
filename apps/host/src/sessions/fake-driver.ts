@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
-import { appendFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { appendFileSync, realpathSync } from 'node:fs';
+import { basename, dirname, join, resolve } from 'node:path';
 import type {
   CommandInfo, DriverEvents, McpServerInfo, DriverPermission, IdxPermissionMode, ModelOption, Part, PermissionAnswer, ResumeOptions, SendInput, SessionDriver,
   SessionStatus, StartOptions, StatusEvent,
@@ -132,8 +132,19 @@ export class FakeDriver implements SessionDriver {
   private fakeEdit(text: string): void {
     const m = /^edit\s+(\S+)$/.exec(text.trim());
     if (!m || !this.started) return;
-    const path = resolve(this.started.cwd, m[1]!);
-    if (!path.startsWith(`${resolve(this.started.cwd)}/`)) return;
+    // Resolve symlinks (folder and file) before the containment check, so a link cannot point the write outside cwd.
+    let path: string;
+    let root: string;
+    try {
+      root = realpathSync(this.started.cwd);
+      const lexical = resolve(this.started.cwd, m[1]!);
+      const dir = realpathSync(dirname(lexical));
+      path = join(dir, basename(lexical));
+      try { path = realpathSync(path); } catch { /* new file */ }
+    } catch {
+      return; // missing folder: nothing to edit
+    }
+    if (!path.startsWith(`${root}/`)) return;
     this.events.emit('fileWillChange', { path, toolUseId: `tu-${randomUUID()}` });
     appendFileSync(path, `fake edit ${this.now()}\n`);
     this.events.emit('message', {

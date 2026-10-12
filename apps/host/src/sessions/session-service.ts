@@ -309,10 +309,14 @@ export class SessionService {
   private probeModels(): Promise<ModelInfo[]> {
     const probe = this.deps.modelProbe;
     if (!probe) return Promise.resolve(this.modelCache.read());
-    this.probing ??= probe().then(
-      (list) => { this.modelCache.write(list.map(toModelInfo)); return this.modelCache.read(); },
-      (err: unknown) => { this.deps.log('model list probe failed', err); return this.modelCache.read(); },
-    ).finally(() => { this.probing = null; });
+    // Promise.resolve().then: a probe that throws synchronously, or a cache write that fails (EISDIR, ENOSPC),
+    // lands in the catch like any other failure, so this never rejects.
+    this.probing ??= Promise.resolve()
+      .then(() => probe())
+      .then((list) => { this.modelCache.write(list.map(toModelInfo)); })
+      .catch((err: unknown) => { this.deps.log('model list probe failed', err); })
+      .then(() => this.modelCache.read())
+      .finally(() => { this.probing = null; });
     return this.probing;
   }
 

@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdtempSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -215,5 +215,16 @@ describe('IDX-9 quick chats over the wire', () => {
     expect(diffs).toHaveLength(1);
     expect(diffs[0]).toMatchObject({ add: 1, del: 0 });
     expect(diffs[0]!.patch).toMatch(/^\+fake edit/m);
+  });
+
+  it('a probe that throws synchronously, or a cache write that fails, never breaks startup or session.models', async () => {
+    const host = await boot([], 0, { modelProbe: () => () => { throw new Error('sync nope'); } });
+    const c = await connect(host);
+    expect(await c.call('session.models', {})).toEqual([]);
+    await host.close(); hosts.splice(hosts.indexOf(host), 1);
+    mkdirSync(join(dataDir, 'model-cache.json.tmp'));
+    const host2 = await boot([], 0, { modelProbe: () => async () => [{ value: 'syn-a', displayName: 'Syn A', description: 'a', supportsAutoMode: false }] });
+    const c2 = await connect(host2);
+    expect(await c2.call('session.models', {})).toEqual([]);
   });
 });
