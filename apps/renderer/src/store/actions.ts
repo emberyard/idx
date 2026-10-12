@@ -34,8 +34,11 @@ export interface Actions {
   /** Opens the session, loads history back to `messageId` and asks the transcript to scroll to and highlight it. */
   revealMessage(hit: { projectId: string; sessionId: string; messageId: string; ts: number }): Promise<void>;
   newSession(): Promise<Session | null>;
-  /** A project-less chat: new sandbox + session (one host call), opened here with the composer focused. */
-  /** `firstPrompt`: the chat starts from this prompt, which names its folder (ticket 61). */
+  /**
+   * ⌘N / New chat. Without a prompt it creates NOTHING (Polish A, the Claude Desktop pattern): the window goes to the
+   * Home composer, focused, and the quick chat and its folder (`<date>-<first words>-<id>`) are made when the first
+   * prompt is sent, so an abandoned ⌘N leaves no empty chat or folder behind. With `firstPrompt` it starts the chat now.
+   */
   newChat(firstPrompt?: string): Promise<Session | null>;
   /**
    * Decision D1: gives a quick chat a tab in this window's strip (pinned) or takes it away (it stays in the sidebar's
@@ -229,6 +232,12 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   };
 
   const newChat = async (firstPrompt?: string): Promise<Session | null> => {
+    if (!firstPrompt?.trim()) { goHome(); return null; }
+    return startChat(firstPrompt);
+  };
+
+  /** One host call: the quick chat's folder (named from `firstPrompt` when there is text) and its session. */
+  const startChat = async (firstPrompt: string): Promise<Session | null> => {
     const { draft } = get();
     set({ startingChat: true });
     try {
@@ -283,7 +292,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     let sessionId = selectActiveSessionId(get());
     if (!sessionId) {
       // On Home (no project in front) the first message starts a sandbox chat; in a project, a session.
-      const created = get().activeProjectId ? await newSession() : await newChat(text);
+      const created = get().activeProjectId ? await newSession() : await startChat(text);
       if (!created) return notSent();
       sessionId = created.id;
     }

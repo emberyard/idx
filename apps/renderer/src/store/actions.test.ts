@@ -56,16 +56,16 @@ describe('actions', () => {
     await actions.send({ text: 'stop that', attachments: [], mode: 'redirect' });
     expect(host.calls.map((c) => c.method)).toEqual(['session.interrupt', 'session.send']);
   });
-  it('newChat quick-starts a sandbox chat, opens it here, selects the session and asks for composer focus', async () => {
+  it('newChat(prompt) quick-starts a chat, opens it here, selects the session and asks for composer focus', async () => {
     const { host, store, actions } = setup(null);
     host.handlers['session.quickStart'] = () => ({
       project: makeProject({ id: 'chat1', name: 'chat-abc234' }),
       session: makeSession({ id: 'sq', projectId: 'chat1' }),
     });
-    const s = await actions.newChat();
+    const s = await actions.newChat('first prompt');
     expect(s?.id).toBe('sq');
     expect(host.calls.map((c) => c.method)).toEqual(['session.quickStart', 'project.open']); // sessions already known: no session.list
-    expect(host.calls[0]!.params).toEqual({ permissionMode: 'ask', profileId: 'personal' });
+    expect(host.calls[0]!.params).toEqual({ permissionMode: 'ask', firstPrompt: 'first prompt', profileId: 'personal' });
     const st = store.getState();
     expect(st.windowProjectIds).toEqual(['p1', 'chat1']);
     // D1: the quick chat opens selected without a strip tab (it lives in the sidebar's Chats list).
@@ -81,7 +81,7 @@ describe('actions', () => {
     host.handlers['session.quickStart'] = () => new Promise((resolve) => {
       finish = () => resolve({ project: makeProject({ id: 'chat1', name: 'chat-abc234' }), session: makeSession({ id: 'sq', projectId: 'chat1' }) });
     });
-    const opening = actions.newChat();
+    const opening = actions.newChat('first prompt');
     expect(store.getState().startingChat).toBe(true);
     await actions.send({ text: 'meant for the new chat', attachments: [], mode: 'send' });
     expect(host.calls.filter((c) => c.method === 'session.send')).toEqual([]);
@@ -94,13 +94,13 @@ describe('actions', () => {
   it('a failed New chat clears the in-flight flag', async () => {
     const { host, store, actions } = setup(null);
     host.handlers['session.quickStart'] = () => Promise.reject(new Error('disk full'));
-    await actions.newChat();
+    await actions.newChat('first prompt');
     expect(store.getState().startingChat).toBe(false);
   });
   it('newChat failure leaves the window as it was', async () => {
     const { host, store, actions } = setup(null);
     host.handlers['session.quickStart'] = () => Promise.reject(new Error('disk full'));
-    expect(await actions.newChat()).toBeNull();
+    expect(await actions.newChat('first prompt')).toBeNull();
     expect(store.getState().activeProjectId).toBe('p1');
     expect(store.getState().composerFocus).toBe(0);
   });
@@ -144,7 +144,7 @@ describe('actions', () => {
       n += 1;
       return { project: makeProject({ id: `chat${n}`, name: `chat-${n}`, kind: 'sandbox' }), session: makeSession({ id: `sq${n}`, projectId: `chat${n}` }) };
     };
-    for (let i = 0; i < 6; i++) await actions.newChat();
+    for (let i = 0; i < 6; i++) await actions.newChat('first prompt');
     const st = store.getState();
     expect(stripOrder(st)).toEqual(['p1']);
     expect(st.windowProjectIds).toEqual(['p1', 'chat6']);

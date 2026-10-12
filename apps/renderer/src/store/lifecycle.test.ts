@@ -101,3 +101,26 @@ describe('selection restore helpers', () => {
     expect(savedChats(null, ['a'])).toEqual({});
   });
 });
+
+describe('⌘N creates nothing until the first prompt (Polish A)', () => {
+  it('newChat() without a prompt goes to the Home composer, focused, with no host call', async () => {
+    const { store, host, actions } = setup();
+    const focus = store.getState().composerFocus;
+    expect(await actions.newChat()).toBeNull();
+    expect(store.getState().activeProjectId).toBeNull();
+    expect(store.getState().composerFocus).toBeGreaterThan(focus);
+    expect(host.calls).toEqual([]);
+  });
+  it('the first prompt sent from there starts the quick chat with that prompt (its folder is named from it)', async () => {
+    const store = createIdxStore('w1', { draft: { model: null, mode: 'ask', profileId: 'personal' }, boot: { status: 'ready', error: null } });
+    const host = createFakeHost({
+      'session.quickStart': () => ({ project: makeProject({ id: 'c1', kind: 'sandbox' }), session: makeSession({ id: 'sq', projectId: 'c1' }) }),
+    });
+    const actions = createActions(host, store);
+    await actions.newChat();
+    expect(host.calls).toEqual([]);
+    await actions.send({ text: 'fix the login redirect', attachments: [], mode: 'send' });
+    expect(host.calls.find((c) => c.method === 'session.quickStart')?.params).toMatchObject({ firstPrompt: 'fix the login redirect' });
+    expect(host.calls.some((c) => c.method === 'session.send')).toBe(true);
+  });
+});

@@ -35,11 +35,12 @@ it('collapses the sidebar below 1000px and shows it as an overlay on toggle', as
   await user.click(screen.getByRole('button', { name: 'Toggle sidebar' }));
   expect(screen.getByRole('navigation', { name: 'Sessions' })).toBeInTheDocument();
 });
-it('the top bar has a New chat button that quick-starts a chat', async () => {
+it('the top bar New chat opens the Home composer and creates nothing yet (Polish A)', async () => {
   mockMatchMedia(() => true);
-  const { user, client } = renderWithIdx(ui);
+  const { user, client, store } = renderWithIdx(ui);
   await user.click(screen.getByRole('button', { name: 'New chat' }));
-  expect(client.calls.map((c) => c.method)).toContain('session.quickStart');
+  expect(client.calls.map((c) => c.method)).not.toContain('session.quickStart');
+  expect(store.getState().activeProjectId).toBeNull();
 });
 
 it('maximizes the right panel over the chat column and restores it (audit Later)', async () => {

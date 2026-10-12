@@ -26,14 +26,15 @@ it('opens with grouped results, filters, runs on Enter and closes', async () => 
   expect(client.calls.some((c) => c.method === 'project.open')).toBe(true);
   expect(store.getState().paletteOpen).toBe(false);
 });
-it('offers New chat (⌘N) and runs a quick start', async () => {
-  const { user, client } = renderWithIdx(<CommandPalette />, { state });
+it('offers New chat (⌘N): the Home composer, nothing created until the first prompt', async () => {
+  const { user, client, store } = renderWithIdx(<CommandPalette />, { state });
   await user.type(screen.getByRole('textbox', { name: 'Search projects, chats and commands' }), 'new chat');
   const option = screen.getAllByRole('option')[0]!;
   expect(option).toHaveTextContent('New chat');
   expect(option).toHaveTextContent('⌘N');
   await user.keyboard('{Enter}');
-  expect(client.calls.some((c) => c.method === 'session.quickStart')).toBe(true);
+  expect(client.calls.some((c) => c.method === 'session.quickStart')).toBe(false);
+  expect(store.getState().activeProjectId).toBeNull();
 });
 it('shows an empty state', async () => {
   const { user } = renderWithIdx(<CommandPalette />, { state });

@@ -145,7 +145,7 @@ describe('archived projects stay out of Home and ⌘K (IDX-25)', () => {
 });
 
 describe('Home quick actions', () => {
-  it('New chat starts a sandbox chat; Add folder picks a folder and creates the project; Open recent… opens ⌘K scoped to projects and chats', async () => {
+  it('New chat creates nothing until the first prompt; Add folder picks a folder and creates the project; Open recent… opens ⌘K scoped to projects and chats', async () => {
     const { user, client, store } = setup();
     client.handlers['session.quickStart'] = () => ({ project: makeProject({ id: 'c1', kind: 'sandbox' }), session: makeSession({ id: 'sq', projectId: 'c1' }) });
     vi.mocked(pm().pickFolder).mockResolvedValueOnce('/Users/r/Code/new');
@@ -166,7 +166,9 @@ describe('Home quick actions', () => {
     expect(client.calls.find((c) => c.method === 'project.create')?.params).toEqual({ path: '/Users/r/Code/new' });
 
     act(() => { store.setState({ activeProjectId: null }); });
+    // Polish A: New chat focuses the Home composer and creates nothing until the first prompt.
     await user.click(within(screen.getByRole('group', { name: 'Quick actions' })).getByRole('button', { name: 'New chat' }));
-    await waitFor(() => expect(store.getState().activeProjectId).toBe('c1'));
+    expect(store.getState().activeProjectId).toBeNull();
+    expect(client.calls.some((c) => c.method === 'session.quickStart')).toBe(false);
   });
 });
