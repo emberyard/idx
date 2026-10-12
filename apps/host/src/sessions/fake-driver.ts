@@ -140,6 +140,7 @@ export class FakeDriver implements SessionDriver {
   async supportedModels(): Promise<ModelOption[]> { return this.models; }
   async supportedCommands(): Promise<CommandInfo[]> { return this.commands; }
   async mcpServers(): Promise<McpServerInfo[]> { return this.mcp; }
+  async stopTask(taskId: string): Promise<void> { this.record('stopTask', taskId); }
 
   /**
    * `edit <relative path>` (dev runs and tests): appends a line to that file in the session folder the way a real

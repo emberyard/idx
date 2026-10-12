@@ -252,6 +252,14 @@ export class SessionService {
     await this.usableDriver(id)?.interrupt();
   }
 
+  /** IDX-62: stop one task (subagent, background shell, monitor) of a running Claude chat. */
+  async stopTask(id: string, taskId: string): Promise<void> {
+    this.get(id);
+    const driver = this.requireLive(id);
+    if (!isClaude(driver)) throw conflict('Only Claude chats run tasks');
+    await driver.stopTask(taskId);
+  }
+
   /** RPC `{ decision }` → contract `PermissionAnswer { decision }`. */
   async answerPermission(id: string, permissionId: string, decision: PermissionDecision): Promise<Permission> {
     const permission = this.store.getPermission(permissionId);
@@ -435,6 +443,8 @@ export class SessionService {
     };
     this.store.insertSession(session);
     this.store.copyMessages(source.id, session.id);
+    // IDX-62: the fork's CLI never ran the source's tasks; copied "running" rows would never end.
+    this.store.stopStaleTasks('Not part of this fork', this.deps.now(), session.id);
     this.emit(session.id, { type: 'session', session: this.get(session.id) });
     try {
       await this.launch(session, { kind: 'resume', providerSessionId: source.providerSessionId, fork: true });
@@ -491,6 +501,10 @@ export class SessionService {
     const ids = this.store.listSessions({ includeArchived: true })
       .filter((s) => s.status === 'working' && !this.live.has(s.id)).map((s) => s.id).sort();
     for (const id of ids) this.setStatus(id, 'idle');
+    // IDX-62: tasks (subagents, background shells) died with the previous host's CLIs.
+    for (const m of this.store.stopStaleTasks('IDX restarted', this.deps.now())) {
+      if (!this.live.has(m.sessionId)) this.emit(m.sessionId, { type: 'message', message: m });
+    }
     return ids;
   }
 
@@ -604,6 +618,7 @@ export class SessionService {
       }),
       on('failure', (f) => { this.setStatus(sessionId, 'error', { attention: 'error', error: f.message }); }),
       on('fileWillChange', (e) => { this.snapshots.fileWillChange(sessionId, e.path); }),
+      on('activity', (activity) => { this.emit(sessionId, { type: 'activity', activity }); }),
     ];
     entry.detach = () => { for (const off of offs) off(); deltas.flush(); deltas.dispose(); };
     this.live.set(sessionId, entry);
@@ -612,7 +627,7 @@ export class SessionService {
 
   /** `message` events are upserts by id; partial (still streaming) ones are broadcast only. */
   private onMessage(sessionId: string, m: DriverMessage): void {
-    const message: Message = { id: m.id, sessionId, role: m.role, parts: m.parts, ts: m.ts };
+    const message: Message = { id: m.id, sessionId, role: m.role, parts: m.parts, ts: m.ts, ...(m.parentToolUseId ? { parentToolUseId: m.parentToolUseId } : {}) };
     const out = m.partial ? message : this.store.upsertMessage(message);
     this.store.updateSession(sessionId, { lastEventAt: this.deps.now() });
     this.emit(sessionId, { type: 'message', message: out });
@@ -701,11 +716,13 @@ export class SessionService {
     const entry = this.live.get(id);
     if (!entry) return;
     this.live.delete(id);
-    entry.detach();
     try {
+      // Still attached while it stops, so its last messages (tasks it marks stopped, a flushed reply) are persisted.
       await entry.driver.stop();
     } catch (err) {
       this.deps.log(`driver stop failed for ${id}`, err);
+    } finally {
+      entry.detach();
     }
   }
 

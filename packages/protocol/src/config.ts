@@ -915,6 +915,31 @@ export const HISTORY = {
 } as const;
 
 /**
+ * IDX-62: agent activity (subagents, background tasks, context, compaction, retries, limits, hook messages).
+ */
+export const AGENT_ACTIVITY = {
+  /** SDK tool names that start a subagent (renamed Task → Agent; both are matched). */
+  subagentTools: ['Agent', 'Task'],
+  /** getContextUsage detail after each turn: 'summary' answers from the last response's usage, no extra API calls. */
+  contextDetail: 'summary',
+  /** The context meter turns warning-toned at this percentage, error-toned at the second. */
+  contextWarnPercent: 70,
+  contextAlertPercent: 90,
+  /** Finished tasks the Running tray keeps listing under the running ones. */
+  trayRecentFinished: 6,
+  /** Hook output / detail kept on a notice (characters). */
+  noticeDetailMaxChars: 4000,
+  /** A task summary shown on a card or tray row (characters). */
+  taskSummaryMaxChars: 240,
+  /** The slash command "Compact now" sends. */
+  compactCommand: '/compact',
+  /** Clock tick of a settled card / closed tray (nothing on it moves; one slow tick keeps the hook cheap). */
+  idleTickMs: 60_000,
+  /** The usage-limit banner re-checks whether its window has reset this often. */
+  limitTickMs: 30_000,
+} as const;
+
+/**
  * IDX-50: the DMG window. electron-builder sizes the window from the 1x background (`background` + its `@2x`
  * sibling, merged into a HiDPI tiff by dmg-builder), so `window` is the background's 1x size in points. Icon
  * centres are in the same space; the background art (scripts/dmg-background.ts) is drawn around them.

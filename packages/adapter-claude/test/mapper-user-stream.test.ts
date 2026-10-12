@@ -22,12 +22,16 @@ describe('TranscriptMapper — user + stream', () => {
   });
   it('emits text and thinking deltas keyed by the streaming message id', () => {
     const m = mk();
-    expect(streamText('msg_1', 'Hel').flatMap((e) => m.handle(e))).toEqual([{ kind: 'delta', messageId: 'msg_1', part: 'text', text: 'Hel' }]);
-    expect(streamThinking('msg_2', 'pondering').flatMap((e) => m.handle(e))).toEqual([{ kind: 'delta', messageId: 'msg_2', part: 'thinking', text: 'pondering' }]);
+    const deltas = (evs: ReturnType<typeof m.handle>) => evs.filter((e) => e.kind === 'delta');
+    expect(deltas(streamText('msg_1', 'Hel').flatMap((e) => m.handle(e)))).toEqual([{ kind: 'delta', messageId: 'msg_1', part: 'text', text: 'Hel' }]);
+    expect(deltas(streamThinking('msg_2', 'pondering').flatMap((e) => m.handle(e)))).toEqual([{ kind: 'delta', messageId: 'msg_2', part: 'thinking', text: 'pondering' }]);
   });
-  it('ignores subagent tool results', () => {
-    expect(mk().handle({ ...toolResult('toolu_3', 'x'), parent_tool_use_id: 'toolu_parent' })).toEqual([]);
-    expect(mk().handle(assistant('m', { type: 'text', text: 'x' }, { parent_tool_use_id: 'p' }))).toEqual([]);
+  it('keeps subagent tool results as steps under their Agent call (IDX-62)', () => {
+    const evs = mk().handle({ ...toolResult('toolu_3', 'x'), parent_tool_use_id: 'toolu_parent' });
+    expect(evs[0]).toMatchObject({ kind: 'message', message: { id: 'tool:toolu_3', role: 'tool', parentToolUseId: 'toolu_parent' } });
+    expect(evs[1]).toMatchObject({ kind: 'toolResult', id: 'toolu_3', sub: true });
+    expect(mk().handle(assistant('m', { type: 'text', text: 'x' }, { parent_tool_use_id: 'p' }))[0])
+      .toMatchObject({ kind: 'message', message: { id: 'm', parentToolUseId: 'p', parts: [{ type: 'text', text: 'x' }] } });
   });
   it('closes the open assistant message before its tool result', () => {
     const m = mk();

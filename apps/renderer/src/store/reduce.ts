@@ -23,6 +23,13 @@ export function upsertMessage(list: readonly Message[], msg: Message): Message[]
 
 type Delta = Extract<SessionEvent, { type: 'delta' }>;
 
+function withoutKey<T>(rec: Record<string, T>, key: string): Record<string, T> {
+  if (!(key in rec)) return rec;
+  const next = { ...rec };
+  delete next[key];
+  return next;
+}
+
 /** Streaming append: extend the trailing text/thinking part of the message (or start one). */
 export function applyDelta(list: readonly Message[], ev: Delta): Message[] {
   const existing = list[indexFromEnd(list, ev.messageId)];
@@ -46,8 +53,12 @@ export function applySessionEvent(s: IdxState, ev: SessionEvent): Partial<IdxSta
     }
     case 'status': {
       const sess = s.sessions[ev.sessionId];
-      return sess ? { sessions: { ...s.sessions, [ev.sessionId]: { ...sess, status: ev.status } } } : {};
+      // A chat that stopped working has nothing left to retry or compact.
+      const activity = ev.status !== 'working' && s.activity[ev.sessionId] ? { activity: withoutKey(s.activity, ev.sessionId) } : {};
+      return sess ? { sessions: { ...s.sessions, [ev.sessionId]: { ...sess, status: ev.status } }, ...activity } : activity;
     }
+    case 'activity':
+      return { activity: ev.activity.kind === 'none' ? withoutKey(s.activity, ev.sessionId) : { ...s.activity, [ev.sessionId]: ev.activity } };
     case 'session':
       return { sessions: { ...s.sessions, [ev.session.id]: ev.session } };
   }
@@ -57,7 +68,7 @@ export function applySessionEvent(s: IdxState, ev: SessionEvent): Partial<IdxSta
 export function applySessionEvents(s: IdxState, events: readonly SessionEvent[]): Partial<IdxState> {
   let next = s;
   for (const ev of events) next = { ...next, ...applySessionEvent(next, ev) };
-  return next === s ? {} : { messages: next.messages, permissions: next.permissions, sessions: next.sessions };
+  return next === s ? {} : { messages: next.messages, permissions: next.permissions, sessions: next.sessions, activity: next.activity };
 }
 
 export const applyProjectChanged = (s: IdxState, project: Project): Partial<IdxState> => ({
