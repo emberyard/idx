@@ -53,4 +53,12 @@ describe('ticket 63: phone access in the chat header', () => {
     expect(item).toHaveTextContent('After the first reply');
     expect(client.calls.some((c) => c.method === 'session.phoneState')).toBe(false);
   });
+  it('fallback: "Continue on phone via terminal" hands the chat to a terminal with Remote Control on', async () => {
+    const { user, store } = renderWithIdx(<SessionHeader />, { state: state() });
+    await user.click(screen.getByRole('button', { name: 'More chat actions' }));
+    await user.click(within(screen.getByRole('menu', { name: 'Chat' })).getByRole('menuitem', { name: /Continue on phone via terminal/ }));
+    const confirm = await screen.findByRole('button', { name: 'Open in terminal' });
+    await user.click(confirm);
+    expect(store.getState().terminals.p1?.at(-1)?.launch).toEqual({ type: 'claude-handoff', sessionId: 's1', remoteControl: true });
+  });
 });

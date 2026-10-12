@@ -144,7 +144,7 @@ describe('ticket 63: actions', () => {
     const { store, host, actions } = setup();
     host.handlers['session.importTerminal'] = (p) => makeSession({ id: 'imp', projectId: p.projectId, providerSessionId: p.providerSessionId });
     await actions.openTerminalChat({ providerSessionId: 'prov-9', title: 'Fix CI', lastModified: 1, projectId: 'p1' });
-    expect(host.calls).toContainEqual({ method: 'session.importTerminal', params: { projectId: 'p1', providerSessionId: 'prov-9' } });
+    expect(host.calls).toContainEqual({ method: 'session.importTerminal', params: { projectId: 'p1', providerSessionId: 'prov-9', permissionMode: expect.any(String) } });
     expect(store.getState().sessions.imp).toBeDefined();
     expect(store.getState().activeSessionByProject.p1).toBe('imp');
     host.calls.length = 0;

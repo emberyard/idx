@@ -41,7 +41,7 @@ describe('sessions', () => {
     const getSessionInfo = vi.fn(async () => ({ sessionId: 'p1', summary: 's', lastModified: 50, fileSize: 900 }));
     const fns = { listSessions: vi.fn(), getSessionInfo, getSessionMessages } as unknown as SessionStoreFns;
     const mark = await transcriptMark('p1', { dir: '/p', fns });
-    expect(mark).toEqual({ lastModified: 50, fileSize: 900, leaf: 'a1' });
+    expect(mark).toEqual({ lastModified: 50, fileSize: 900, leaf: 'a1', rows: 2 });
     expect(getSessionInfo).toHaveBeenCalledWith('p1', { dir: '/p' });
     expect(await transcriptMark('p1', { dir: '/p', fns, known: mark })).toBe(mark);
     expect(getSessionMessages).toHaveBeenCalledTimes(1);

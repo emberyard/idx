@@ -36,7 +36,7 @@ describe('ticket 63: project menu ▸ Import from terminal…', () => {
     expect(items[0]).toHaveTextContent('1m ago · main');
     expect(items[0]).toHaveTextContent('the build fails on CI');
     await user.click(within(items[0]!).getByRole('button', { name: 'Open Fix the build' }));
-    expect(client.calls).toContainEqual({ method: 'session.importTerminal', params: { projectId: 'p1', providerSessionId: 'new' } });
+    expect(client.calls).toContainEqual({ method: 'session.importTerminal', params: { projectId: 'p1', providerSessionId: 'new', permissionMode: expect.any(String) } });
     expect(store.getState().activeSessionByProject.p1).toBe('imp');
     expect(screen.queryByRole('dialog', { name: 'Import from terminal' })).toBeNull();
   });

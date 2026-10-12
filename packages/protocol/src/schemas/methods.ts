@@ -139,7 +139,7 @@ export const methods = {
     result: z.array(TerminalChat),
   },
   /** IDX-63: open a terminal chat in IDX (its history is read from the transcript; the next send continues it). */
-  'session.importTerminal': { params: z.object({ projectId: ProjectId, providerSessionId: Id }), result: Session },
+  'session.importTerminal': { params: z.object({ projectId: ProjectId, providerSessionId: Id, permissionMode: PermissionMode.optional() }), result: Session },
   /** Maps to the driver contract's `PermissionAnswer` `{ decision }`. */
   'session.answerPermission': {
     params: z.object({ id: Id, permissionId: Id, decision: PermissionDecision }),

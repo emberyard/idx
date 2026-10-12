@@ -20,15 +20,23 @@ const row = (type: SessionMessage['type'], uuid: string, message: unknown): Sess
 function fakeTranscripts(root: () => string) {
   const files = new Map<string, { info: SDKSessionInfo; rows: SessionMessage[] }>();
   const fns: SessionStoreFns = {
-    listSessions: (async (o?: { dir?: string }) => [...files.values()].filter((f) => o?.dir === undefined || f.info.cwd === o.dir).map((f) => f.info)) as SessionStoreFns['listSessions'],
+    listSessions: (async (o?: { dir?: string; limit?: number }) => [...files.values()].filter((f) => o?.dir === undefined || f.info.cwd === o.dir)
+      .map((f) => f.info).sort((a, b) => b.lastModified - a.lastModified).slice(0, o?.limit ?? Infinity)) as SessionStoreFns['listSessions'],
     getSessionInfo: (async (id: string) => files.get(id)?.info) as SessionStoreFns['getSessionInfo'],
-    getSessionMessages: (async (id: string) => files.get(id)?.rows ?? []) as SessionStoreFns['getSessionMessages'],
+    getSessionMessages: (async (id: string) => { if (api.failReads) throw new Error('EIO'); return files.get(id)?.rows ?? []; }) as SessionStoreFns['getSessionMessages'],
   };
-  return {
+  const api = {
     fns,
     add(id: string, rows: SessionMessage[], over: Partial<SDKSessionInfo> = {}) {
       files.set(id, { info: { sessionId: id, summary: `Chat ${id}`, lastModified: 1_000, fileSize: 100, cwd: root(), ...over }, rows });
     },
+    /** Replace the rows (a terminal /rewind shortens the chain). */
+    set(id: string, rows: SessionMessage[]) {
+      const f = files.get(id)!;
+      f.rows = rows;
+      f.info = { ...f.info, lastModified: f.info.lastModified + 10, fileSize: (f.info.fileSize ?? 0) + 7 };
+    },
+    failReads: false,
     /** The terminal appends a turn: the file grows and its leaf moves. */
     append(id: string, more: SessionMessage[]) {
       const f = files.get(id)!;
@@ -36,6 +44,7 @@ function fakeTranscripts(root: () => string) {
       f.info = { ...f.info, lastModified: f.info.lastModified + 10, fileSize: (f.info.fileSize ?? 0) + 50 };
     },
   };
+  return api;
 }
 
 describe('IDX-63 environment like the terminal', () => {
@@ -198,5 +207,115 @@ describe('IDX-63 terminal chats', () => {
     await env.sessions.send(s.id, { text: 'two' });
     expect(env.lastDriver()).toBe(d);
     expect(env.sessions.messages(s.id).messages.some((m) => m.parts.some((p) => p.type === 'synced'))).toBe(false);
+  });
+});
+
+describe('IDX-63 verifier follow-ups', () => {
+  const rowsHi = [
+    row('user', 'u1', { role: 'user', content: 'hi' }),
+    row('assistant', 'a1', { id: 'msg_1', content: [{ type: 'text', text: 'hello' }] }),
+  ];
+
+  it('a user message delivered after the previous result opens its own diff turn', async () => {
+    env = makeSessionEnv();
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    const d = env.lastDriver();
+    const calls: string[] = [];
+    const orig = env.sessions.snapshots.beginTurn.bind(env.sessions.snapshots);
+    env.sessions.snapshots.beginTurn = (sid, cwd) => { calls.push(sid); orig(sid, cwd); };
+    d.events.emit('status', { status: 'working' });
+    d.events.emit('message', { id: 'late', sessionId: s.id, role: 'user', parts: [{ type: 'text', text: 'late' }], ts: 9 });
+    expect(calls).toEqual([s.id]);
+  });
+
+  it('a crash turns phone access off', async () => {
+    env = makeSessionEnv({ settings: settings('on'), claudeDefaults: defaults(), configure: (d) => { d.remote = { url: 'https://claude.ai/code/x' }; } });
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    await new Promise((r) => setImmediate(r));
+    expect(env.sessions.phoneState(s.id).status).toBe('on');
+    env.lastDriver().events.emit('failure', { message: 'Claude process exited unexpectedly' });
+    expect(env.sessions.phoneState(s.id)).toEqual({ status: 'off' });
+  });
+
+  it('turning phone access on for a stopped chat asks the CLI once', async () => {
+    const t = fakeTranscripts(() => env!.root);
+    env = makeSessionEnv({ claudeSessions: t.fns, claudeDefaults: defaults(), settings: settings('follow-claude'), configure: (d) => { d.remote = { url: 'https://claude.ai/code/y' }; } });
+    t.add('p1', rowsHi);
+    const s = await env.sessions.importTerminal(env.projectId, 'p1');
+    expect(await env.sessions.setPhoneAccess(s.id, true)).toEqual({ status: 'on', url: 'https://claude.ai/code/y' });
+    expect(env.lastDriver().calls.filter((c) => c.method === 'setRemoteControl')).toHaveLength(1);
+  });
+
+  it('rows the CLI keeps but IDX never showed (before what IDX shows) are not "from terminal"', async () => {
+    const t = fakeTranscripts(() => env!.root);
+    env = makeSessionEnv({ claudeSessions: t.fns });
+    t.add('p1', rowsHi);
+    const s = await env.sessions.importTerminal(env.projectId, 'p1');
+    await env.sessions.send(s.id, { text: 'go' });
+    // The transcript holds an old interrupt note IDX never displayed, then the terminal's new turn.
+    t.set('p1', [
+      row('user', 'u1', { role: 'user', content: 'hi' }),
+      row('user', 'uI', { role: 'user', content: '[Request interrupted by user for tool use]' }),
+      row('assistant', 'a1', { id: 'msg_1', content: [{ type: 'text', text: 'hello' }] }),
+      row('user', 'u9', { role: 'user', content: 'from the terminal' }),
+      row('assistant', 'a9', { id: 'msg_9', content: [{ type: 'text', text: 'ok' }] }),
+    ]);
+    await env.sessions.send(s.id, { text: 'again' });
+    const msgs = env.sessions.messages(s.id).messages;
+    expect(msgs.find((m) => m.parts.some((p) => p.type === 'synced'))?.parts).toEqual([{ type: 'synced', source: 'terminal', count: 2 }]);
+    expect(msgs.some((m) => m.id === 'uI')).toBe(false);
+  });
+
+  it('a terminal rewind (shorter transcript) restarts the running CLI', async () => {
+    const t = fakeTranscripts(() => env!.root);
+    env = makeSessionEnv({ claudeSessions: t.fns });
+    t.add('p1', [...rowsHi, row('user', 'u2', { role: 'user', content: 'more' }), row('assistant', 'a2', { id: 'msg_2', content: [{ type: 'text', text: 'sure' }] })]);
+    const s = await env.sessions.importTerminal(env.projectId, 'p1');
+    await env.sessions.send(s.id, { text: 'one' });
+    const first = env.lastDriver();
+    t.set('p1', rowsHi);
+    await env.sessions.send(s.id, { text: 'two' });
+    expect(first.calls.some((c) => c.method === 'stop')).toBe(true);
+    expect(env.lastDriver()).not.toBe(first);
+  });
+
+  it('a failed import leaves nothing behind, and a retry imports cleanly', async () => {
+    const t = fakeTranscripts(() => env!.root);
+    env = makeSessionEnv({ claudeSessions: t.fns });
+    t.add('p1', rowsHi);
+    t.failReads = true;
+    await expect(env.sessions.importTerminal(env.projectId, 'p1')).rejects.toThrow('EIO');
+    expect(env.sessions.list({ projectId: env.projectId })).toHaveLength(0);
+    t.failReads = false;
+    const s = await env.sessions.importTerminal(env.projectId, 'p1');
+    expect(env.sessions.messages(s.id).messages).toHaveLength(2);
+  });
+
+  it('an imported chat with no user text still resumes its conversation (never starts a new one)', async () => {
+    const t = fakeTranscripts(() => env!.root);
+    env = makeSessionEnv({ claudeSessions: t.fns });
+    t.add('p1', [row('assistant', 'a1', { id: 'msg_1', content: [{ type: 'text', text: 'hello' }] })]);
+    const s = await env.sessions.importTerminal(env.projectId, 'p1');
+    await env.sessions.send(s.id, { text: 'hi' });
+    expect(env.lastDriver().resumedFrom).toEqual({ providerSessionId: 'p1', fork: false });
+  });
+
+  it('import takes the mode the window resolved (Always use Bypass)', async () => {
+    const t = fakeTranscripts(() => env!.root);
+    env = makeSessionEnv({ claudeSessions: t.fns, claudeDefaults: defaults({ permissionMode: 'auto' }) });
+    t.add('p1', rowsHi);
+    expect((await env.sessions.importTerminal(env.projectId, 'p1', 'bypass')).permissionMode).toBe('bypass');
+  });
+
+  it('IDX\'s own newer chats never hide a terminal chat from the automatic list', async () => {
+    const t = fakeTranscripts(() => env!.root);
+    env = makeSessionEnv({ claudeSessions: t.fns });
+    const now = env.deps.now();
+    t.add('term-old', rowsHi, { lastModified: now - 3 * 86_400_000 });
+    for (let i = 0; i < 31; i += 1) {
+      t.add(`idx-${i}`, [row('user', `u-${i}`, { role: 'user', content: 'x' })], { lastModified: now - i * 1000 });
+      await env.sessions.importTerminal(env.projectId, `idx-${i}`);
+    }
+    expect((await env.sessions.terminalChats({ recentOnly: true })).map((c) => c.providerSessionId)).toEqual(['term-old']);
   });
 });

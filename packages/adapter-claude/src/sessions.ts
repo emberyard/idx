@@ -16,7 +16,7 @@ export interface ClaudeSessionSummary {
  * IDX-63: where a conversation's transcript stands. `leaf` is the uuid of its newest main-chain entry: when it moves
  * without IDX having written, another process (a terminal `claude --resume`) added turns.
  */
-export interface TranscriptMark { lastModified: number; fileSize: number; leaf: string | null }
+export interface TranscriptMark { lastModified: number; fileSize: number; leaf: string | null; rows?: number | undefined }
 
 export async function transcriptMark(
   providerSessionId: string,
@@ -29,7 +29,7 @@ export async function transcriptMark(
   // Unchanged file: no need to read the transcript again.
   if (opts.known && opts.known.lastModified === info.lastModified && opts.known.fileSize === fileSize) return opts.known;
   const rows = await fns.getSessionMessages(providerSessionId, opts.dir === undefined ? undefined : { dir: opts.dir });
-  return { lastModified: info.lastModified, fileSize, leaf: rows.at(-1)?.uuid ?? null };
+  return { lastModified: info.lastModified, fileSize, leaf: rows.at(-1)?.uuid ?? null, rows: rows.length };
 }
 
 export async function listClaudeSessions(

@@ -249,6 +249,8 @@ export const CLAUDE_PARITY = {
   defaultThinkingDisplay: 'summarized',
   /** Delivery priority of a message sent while a turn runs: folded into that turn at the next tool boundary (terminal Enter). */
   queuedPriority: 'next',
+  /** CLI idle while IDX still counts a sent message as waiting: after this long it was dropped (never stuck "Working"). */
+  idleGraceMs: 3000,
   /** The user's Claude settings file, relative to home (read for `permissions.defaultMode` etc.; never written). */
   userSettingsHomeRelative: '.claude/settings.json',
 } as const;
@@ -261,6 +263,8 @@ export const TERMINAL_CHATS = {
   paletteLimit: 8,
   /** Only chats touched in the last N days are offered automatically (older ones: project menu ▸ Import, full list). */
   recentDays: 14,
+  /** Rows read per folder before filtering out chats IDX already holds (so IDX's own chats never hide terminal ones). */
+  scanLimit: 200,
   /** Longest chat title taken from a transcript's summary. */
   titleMax: 120,
 } as const;

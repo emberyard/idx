@@ -144,6 +144,9 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
         onSelect: () => void actions.popOut({ kind: 'session', projectId: session.projectId, ref: { sessionId } }) },
     { kind: 'item', id: 'phone', label: 'Allow phone access', icon: Smartphone, checked: phoneOn, disabled: !started,
       ...(started ? {} : { description: 'After the first reply' }), onSelect: () => void actions.setPhoneAccess(sessionId, !phoneOn) },
+    // Fallback when the chat can't share itself (older Claude Code): continue in a terminal with Remote Control on.
+    { kind: 'item', id: 'phone-terminal', label: 'Continue on phone via terminal', icon: Smartphone, disabled: !started,
+      description: started ? 'Terminal with Remote Control' : 'After the first reply', onSelect: () => handoff.confirm(() => void actions.openTerminal(sessionId, { remoteControl: true })) },
     { kind: 'item', id: 'terminal', label: 'Open in terminal', icon: SquareTerminal, disabled: !started, ...(started ? {} : { description: 'After the first reply' }), onSelect: () => handoff.confirm(() => void actions.openTerminal(sessionId)) },
     // Decision D4: the session's folder in any installed editor, config order; Finder is Reveal in Finder.
     ...(project ? [{ kind: 'separator', id: 'sep-open-in' } satisfies MenuEntry, ...openIn(project.path)] : []),

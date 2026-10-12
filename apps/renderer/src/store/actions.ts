@@ -130,7 +130,8 @@ export interface Actions {
   createSandbox(): Promise<void>;
   addFolder(): Promise<void>;
   /** Opens a terminal tab; with a session id it hands that Claude session to the CLI (terminal-only commands). */
-  openTerminal(handoffSessionId?: string): Promise<string | null>;
+  /** `remoteControl`: the handoff starts `claude --resume … --remote-control` (phone fallback). */
+  openTerminal(handoffSessionId?: string, opts?: { remoteControl?: boolean }): Promise<string | null>;
   /** ticket 47: runs `<claude> auth login` in a built-in terminal (in a new sandbox when no project is open). */
   signInToClaude(claudePath: string): Promise<string | null>;
   closeTerminal(projectId: string, terminalId: string): void;
@@ -739,7 +740,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     async openTerminalChat(chat) {
       let sessionId = chat.sessionId;
       if (!sessionId) {
-        const session = await client.call('session.importTerminal', { projectId: chat.projectId, providerSessionId: chat.providerSessionId })
+        // Same mode a new chat in this folder would get (Always use Bypass, Claude Code's defaultMode, memory).
+        const session = await client.call('session.importTerminal', { projectId: chat.projectId, providerSessionId: chat.providerSessionId, permissionMode: modeForProject(chat.projectId) })
           .catch(fail("Couldn't open the terminal chat"));
         if (!session) return;
         set((s) => ({ sessions: { ...s.sessions, [session.id]: session } }));
@@ -809,12 +811,12 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         await openProject(p.id);
       }
     },
-    async openTerminal(handoffSessionId) {
+    async openTerminal(handoffSessionId, opts) {
       const projectId = get().activeProjectId;
       if (!projectId) return null;
       const tab: TerminalTab = {
         id: uid('term'),
-        ...(handoffSessionId ? { launch: { type: 'claude-handoff', sessionId: handoffSessionId, remoteControl: false } } : {}),
+        ...(handoffSessionId ? { launch: { type: 'claude-handoff', sessionId: handoffSessionId, remoteControl: opts?.remoteControl === true } } : {}),
       };
       set((s) => ({
         terminals: { ...s.terminals, [projectId]: [...(s.terminals[projectId] ?? []), tab] },

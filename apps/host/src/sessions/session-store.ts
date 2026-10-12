@@ -12,7 +12,7 @@ interface SessionRow {
   phone_access?: number | null; transcript_mark?: string | null;
 }
 /** IDX-63: where a chat's Claude transcript stood when IDX last wrote to it. */
-export interface StoredTranscriptMark { lastModified: number; fileSize: number; leaf: string | null }
+export interface StoredTranscriptMark { lastModified: number; fileSize: number; leaf: string | null; rows?: number | undefined }
 interface MessageRow { id: string; session_id: string; role: Role; parts: string; ts: number; checkpoint_id: string | null }
 interface PermissionRow {
   id: string; session_id: string; tool: string; input: string; suggestions: string | null;

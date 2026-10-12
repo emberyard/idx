@@ -122,6 +122,7 @@ export class SessionService {
   private probing: Promise<ModelInfo[]> | null = null;
   /** IDX-63: phone access (Remote Control) per running chat. */
   private readonly phone = new Map<string, PhoneState>();
+  private readonly phoneApplying = new Map<string, Promise<PhoneState>>();
   readonly snapshots: TurnSnapshots;
 
   constructor(private readonly deps: SessionServiceDeps) {
@@ -285,7 +286,13 @@ export class SessionService {
   async setPhoneAccess(id: string, enabled: boolean): Promise<PhoneState> {
     this.get(id);
     this.update(id, { phoneAccess: enabled });
-    if (enabled && this.needsLaunch(id)) await this.resume(id);
+    if (enabled && this.needsLaunch(id)) {
+      await this.resume(id); // the launch turns phone access on itself (the chat now wants it): don't ask twice
+      const inFlight = this.phoneApplying.get(id);
+      if (inFlight) return inFlight;
+      const now = this.phone.get(id);
+      if (now && now.status !== 'error') return now;
+    }
     return this.applyPhone(id, enabled);
   }
 
@@ -311,7 +318,7 @@ export class SessionService {
     for (const project of projects) {
       let rows: Awaited<ReturnType<typeof listClaudeSessions>>;
       try {
-        rows = await listClaudeSessions({ dir: project.path, limit }, this.deps.claudeSessions);
+        rows = await listClaudeSessions({ dir: project.path, limit: Math.max(limit, TERMINAL_CHATS.scanLimit) }, this.deps.claudeSessions);
       } catch (err) {
         this.deps.log(`listing terminal chats for ${project.path} failed`, err);
         continue;
@@ -333,7 +340,7 @@ export class SessionService {
    * IDX-63: open a terminal chat in IDX. Its history is read from the transcript; nothing runs until the next send,
    * which resumes the same conversation (no fork). A conversation IDX already holds returns that chat.
    */
-  async importTerminal(projectId: string, providerSessionId: string): Promise<Session> {
+  async importTerminal(projectId: string, providerSessionId: string, permissionMode?: PermissionMode | undefined): Promise<Session> {
     const held = this.store.findByProviderSession(providerSessionId);
     if (held) return held.archived ? this.unarchive(held.id) : held;
     const project = this.deps.projects.get(projectId);
@@ -341,17 +348,21 @@ export class SessionService {
     const info = await (fns ?? realSessionFns).getSessionInfo(providerSessionId, { dir: project.path });
     if (info === undefined) throw notFound('terminal chat', providerSessionId);
     const now = this.deps.now();
+    const id = newId();
+    // Read everything before recording the chat: a failed read leaves nothing behind (a retry imports cleanly).
+    const history = await loadClaudeHistory(providerSessionId, id, { dir: project.path, now: () => now, ...(fns ? { fns } : {}) });
+    const mark = await transcriptMark(providerSessionId, { dir: project.path, fns });
     const session: Session = {
-      id: newId(), projectId: project.id, profileId: DEFAULT_PROFILE_ID, kind: 'claude',
+      id, projectId: project.id, profileId: DEFAULT_PROFILE_ID, kind: 'claude',
       title: (info.customTitle ?? info.summary).trim().slice(0, TERMINAL_CHATS.titleMax) || DEFAULT_SESSION_TITLE, status: 'idle',
-      providerSessionId, permissionMode: this.claudeDefaults().permissionMode ?? 'ask',
+      providerSessionId, permissionMode: permissionMode ?? this.claudeDefaults().permissionMode ?? 'ask',
       createdAt: info.createdAt ?? now, updatedAt: now, lastEventAt: now, pinned: false, archived: false,
     };
     this.store.insertSession(session);
-    const history = await loadClaudeHistory(providerSessionId, session.id, { dir: project.path, now: () => now, ...(fns ? { fns } : {}) });
     for (const m of history.messages) this.store.upsertMessage({ id: m.id, sessionId: session.id, role: m.role, parts: m.parts, ts: m.ts });
     for (const c of history.checkpoints) this.store.setCheckpoint(c.messageId, c.checkpointId);
-    await this.recordMark(session.id);
+    // The mark also tells resume that this conversation exists even if it shows no user text (image-only, commands).
+    this.store.setTranscriptMark(session.id, mark ?? { lastModified: info.lastModified, fileSize: info.fileSize ?? 0, leaf: null });
     const out = this.get(session.id);
     this.emit(session.id, { type: 'session', session: out });
     return out;
@@ -494,7 +505,7 @@ export class SessionService {
     if (!this.needsLaunch(id)) return session;
     const hadPending = this.expirePendingPermissions(id);
     await this.syncFromTranscript(id);
-    const from: LaunchFrom = session.providerSessionId && this.store.hasUserMessage(id)
+    const from: LaunchFrom = session.providerSessionId && (this.store.hasUserMessage(id) || this.store.getTranscriptMark(id) !== undefined)
       ? { kind: 'resume', providerSessionId: session.providerSessionId, fork: false }
       : { kind: 'start' };
     try {
@@ -723,7 +734,10 @@ export class SessionService {
         this.setStatus(sessionId, 'idle');
         this.setPhone(sessionId, { status: 'off' });
       }),
-      on('failure', (f) => { this.setStatus(sessionId, 'error', { attention: 'error', error: f.message }); }),
+      on('failure', (f) => {
+        this.setStatus(sessionId, 'error', { attention: 'error', error: f.message });
+        this.setPhone(sessionId, { status: 'off' }); // the CLI (and its Remote Control link) is gone
+      }),
       on('fileWillChange', (e) => { this.snapshots.fileWillChange(sessionId, e.path); }),
     ];
     entry.detach = () => { for (const off of offs) off(); deltas.flush(); deltas.dispose(); };
@@ -748,8 +762,9 @@ export class SessionService {
   private trackTurn(sessionId: string, message: Message): void {
     if (message.role === 'user') {
       const session = this.store.getSession(sessionId);
-      // IDX-63: a queued message delivered mid-turn belongs to the running turn; it does not open a new one.
-      if (session && session.status !== 'working') this.snapshots.beginTurn(sessionId, this.deps.projects.get(session.projectId).path);
+      // beginTurn keeps a turn that already captured files, so a queued message folded mid-turn doesn't reset it,
+      // and a late one (delivered after the previous result) opens its own turn.
+      if (session) this.snapshots.beginTurn(sessionId, this.deps.projects.get(session.projectId).path);
       return;
     }
     const part = message.parts.find((p) => p.type === 'files_changed');
@@ -841,7 +856,13 @@ export class SessionService {
     return choice === 'on' || (choice === 'follow-claude' && this.claudeDefaults().remoteControlAtStartup);
   }
 
-  private async applyPhone(id: string, enabled: boolean): Promise<PhoneState> {
+  private applyPhone(id: string, enabled: boolean): Promise<PhoneState> {
+    const p = this.applyPhoneOnce(id, enabled).finally(() => { if (this.phoneApplying.get(id) === p) this.phoneApplying.delete(id); });
+    this.phoneApplying.set(id, p);
+    return p;
+  }
+
+  private async applyPhoneOnce(id: string, enabled: boolean): Promise<PhoneState> {
     const driver = this.usableDriver(id);
     if (!driver || !canPhone(driver)) {
       return this.setPhone(id, enabled ? { status: 'error', error: 'Phone access needs a running Claude chat' } : { status: 'off' });
@@ -887,7 +908,8 @@ export class SessionService {
    */
   private async syncFromTranscript(id: string): Promise<boolean> {
     const session = this.get(id);
-    if (session.kind !== 'claude' || !session.providerSessionId || !this.store.hasUserMessage(id)) return false;
+    if (session.kind !== 'claude' || !session.providerSessionId) return false;
+    if (!this.store.hasUserMessage(id) && this.store.getTranscriptMark(id) === undefined) return false;
     const entry = this.live.get(id);
     if (entry && !entry.paused && (entry.driver.status === 'working' || entry.driver.status === 'needs_you')) return false;
     try {
@@ -903,9 +925,21 @@ export class SessionService {
       const now = this.deps.now();
       const history = await loadClaudeHistory(session.providerSessionId, id, { dir, now: () => now, ...(fns ? { fns } : {}) });
       const known_ = this.store.knownMessageIds(id, history.messages.map((m) => m.id));
-      const fresh = history.messages.filter((m) => !known_.has(m.id));
+      // Only what comes after the newest message IDX already shows (older rows IDX hides, e.g. the CLI's
+      // "[Request interrupted…]" notes, are not new).
+      let lastKnown = -1;
+      history.messages.forEach((m, i) => { if (known_.has(m.id)) lastKnown = i; });
+      const fresh = history.messages.slice(lastKnown + 1).filter((m) => !known_.has(m.id));
       this.store.setTranscriptMark(id, mark);
-      if (fresh.length === 0) return false;
+      if (fresh.length === 0) {
+        // Shorter than before (a terminal /rewind): nothing to show, but a running CLI holds the longer history.
+        const rewound = known.rows !== undefined && mark.rows !== undefined && mark.rows < known.rows;
+        if (rewound && entry && !entry.paused) {
+          this.deps.log(`session ${id}: transcript rewound outside IDX; restarting its Claude process`);
+          await this.stop(id);
+        }
+        return false;
+      }
       const marker: Message = { id: `synced:${mark.leaf ?? now}`, sessionId: id, role: 'system', ts: now, parts: [{ type: 'synced', source: 'terminal', count: fresh.length }] };
       this.emit(id, { type: 'message', message: this.store.upsertMessage(marker) });
       for (const m of fresh) this.emit(id, { type: 'message', message: this.store.upsertMessage({ id: m.id, sessionId: id, role: m.role, parts: m.parts, ts: now }) });

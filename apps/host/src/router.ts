@@ -73,7 +73,7 @@ export function registerCoreHandlers(
   server.handle('session.setPhoneAccess', (p) => s.sessions.setPhoneAccess(p.id, p.enabled));
   server.handle('session.phoneState', (p) => s.sessions.phoneState(p.id));
   server.handle('session.terminalChats', (p) => s.sessions.terminalChats(p));
-  server.handle('session.importTerminal', (p) => s.sessions.importTerminal(p.projectId, p.providerSessionId));
+  server.handle('session.importTerminal', (p) => s.sessions.importTerminal(p.projectId, p.providerSessionId, p.permissionMode));
   server.handle('session.answerPermission', (p) => s.sessions.answerPermission(p.id, p.permissionId, p.decision));
   server.handle('session.setModel', (p) => s.sessions.setModel(p.id, p.model));
   server.handle('session.setMode', (p) => s.sessions.setMode(p.id, p.mode));

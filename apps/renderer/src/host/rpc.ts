@@ -106,7 +106,7 @@ export interface RpcMap {
   /** ticket 63: Claude Code conversations (usually started in a terminal) the app could open; newest first. */
   'session.terminalChats': { params: { projectId?: string; limit?: number; recentOnly?: boolean }; result: TerminalChat[] };
   /** ticket 63: open a terminal chat here (history read from its transcript). */
-  'session.importTerminal': { params: { projectId: string; providerSessionId: string }; result: Session };
+  'session.importTerminal': { params: { projectId: string; providerSessionId: string; permissionMode?: PermissionMode }; result: Session };
   /** ticket 63: what a new chat inherits from ~/.claude/settings.json. */
   'claude.defaults': { params: Empty; result: ClaudeDefaults };
   'session.answerPermission': {

@@ -35,7 +35,7 @@ describe('ticket 63: ⌘K "From terminal"', () => {
     await screen.findByRole('group', { name: 'From terminal' });
     await user.type(screen.getByRole('textbox'), 'Refactor');
     await user.keyboard('{Enter}');
-    expect(client.calls).toContainEqual({ method: 'session.importTerminal', params: { projectId: 'p1', providerSessionId: 'prov-a' } });
+    expect(client.calls).toContainEqual({ method: 'session.importTerminal', params: { projectId: 'p1', providerSessionId: 'prov-a', permissionMode: expect.any(String) } });
     await waitFor(() => expect(store.getState().activeSessionByProject.p1).toBe('imp'));
   });
   it('one already open in IDX opens that chat (no second import)', async () => {

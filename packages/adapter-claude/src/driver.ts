@@ -59,6 +59,7 @@ export class ClaudeDriver implements ClaudeSessionDriver {
   /** Sent but not yet replayed by the CLI, by uuid. `queued` = sent mid-turn (shown as a queued bubble). */
   #undelivered = new Map<string, { message: DriverMessage; queued: boolean }>();
   #lastOutcome: StatusEvent = { status: 'idle' };
+  #idleTimer: ReturnType<typeof setTimeout> | undefined;
   #turnStartedAt = 0;
   #pendingCheckpoints: string[] = [];
   #turn = new TurnTracker();
@@ -138,13 +139,15 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     for (const path of imagePaths) parts.push({ type: 'image', path });
     // Mid-turn (terminal: Enter while Claude works): fold into the running turn at the next tool boundary. A redirect
     // interrupted that turn, so its message starts the next one instead and is not shown as queued.
-    const queued = this.#turnActive && input.redirect !== true;
+    // After a Stop/redirect the interrupted turn is ending: this message starts the next turn, it is not folded in.
+    const queued = this.#turnActive && input.redirect !== true && !this.#interrupted;
     const msg: DriverMessage = { id, sessionId: this.sessionId, role: 'user', parts, ts: this.#now(), ...(queued ? { queued: true } : {}) };
     this.events.emit('message', msg);
     this.#pendingCheckpoints.push(id);
     if (!this.#busy) this.#turnStartedAt = this.#now();
     this.#undelivered.set(id, { message: msg, queued });
-    this.#setStatus({ status: 'working' });
+    // A permission prompt that is still open keeps the chat on "needs you" (a queued note doesn't answer it).
+    if (this.#broker.pendingCount === 0) this.#setStatus({ status: 'working' });
     live.input.push(queued ? { ...message, priority: CLAUDE_PARITY.queuedPriority } : message);
     return { messageId: id };
   }
@@ -273,6 +276,7 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     const live = this.#live;
     this.#state = 'stopped';
     this.#live = undefined;
+    this.#clearIdleTimer();
     this.#broker.cancelAll('Session stopped');
     this.#releaseTurnWaiters();
     if (live) {
@@ -330,7 +334,9 @@ export class ClaudeDriver implements ClaudeSessionDriver {
 
   #handle(msg: SDKMessage): void {
     if (msg.type === 'system' && (msg as { subtype?: unknown }).subtype === 'session_state_changed') {
-      if ((msg as { state?: unknown }).state === 'idle') this.#onCliIdle();
+      const state = (msg as { state?: unknown }).state;
+      if (state === 'idle') this.#onCliIdle();
+      else this.#clearIdleTimer();
       return;
     }
     for (const ev of this.#mapper.handle(msg)) {
@@ -373,9 +379,23 @@ export class ClaudeDriver implements ClaudeSessionDriver {
 
   /** CLI says nothing runs and nothing is queued (`session_state_changed: idle`). A turn we still count is over. */
   #onCliIdle(): void {
-    if (!this.#turnActive) return;
     this.#turnActive = false;
     this.#settleIfQuiet();
+    if (this.#undelivered.size === 0) return;
+    // Idle with messages we still count as waiting: the CLI may be about to start their turn (then a replay or
+    // `running` arrives and cancels this). If it stays idle they were dropped: never leave the chat on "Working".
+    this.#clearIdleTimer();
+    this.#idleTimer = setTimeout(() => {
+      this.#idleTimer = undefined;
+      if (this.#turnActive || this.#undelivered.size === 0) return;
+      this.#dropUndelivered();
+      this.#settleIfQuiet();
+    }, CLAUDE_PARITY.idleGraceMs);
+  }
+
+  #clearIdleTimer(): void {
+    if (this.#idleTimer !== undefined) clearTimeout(this.#idleTimer);
+    this.#idleTimer = undefined;
   }
 
   /** Nothing running or waiting any more: release waiters and show how the last turn ended. */
@@ -387,7 +407,9 @@ export class ClaudeDriver implements ClaudeSessionDriver {
 
   /** Queued messages die with the process (pause/crash): the host drops their bubbles. */
   #dropUndelivered(): void {
+    this.#clearIdleTimer();
     for (const [id, entry] of this.#undelivered) if (entry.queued) this.events.emit('messageRemoved', { id });
+    this.#pendingCheckpoints = this.#pendingCheckpoints.filter((p) => !this.#undelivered.get(p)?.queued);
     this.#undelivered = new Map();
   }
 
@@ -412,6 +434,7 @@ export class ClaudeDriver implements ClaudeSessionDriver {
       this.#undelivered.delete(deliveredId);
       if (delivered.queued) this.events.emit('message', { ...delivered.message, queued: undefined, ts: this.#now() });
     }
+    this.#clearIdleTimer();
     if (!this.#turnActive) {
       this.#turnActive = true;
       if (this.#status.status !== 'working') this.#setStatus({ status: 'working' });
