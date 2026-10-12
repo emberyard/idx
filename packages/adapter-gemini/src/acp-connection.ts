@@ -110,7 +110,13 @@ export class AcpConnection {
     this.#pending.delete(id)
     if (p.timer) clearTimeout(p.timer)
     const err = m.error as { code?: unknown; message?: unknown; data?: unknown } | undefined
-    if (err) p.reject(new AcpRequestError(typeof err.code === 'number' ? err.code : -32603, typeof err.message === 'string' ? err.message : 'ACP error', err.data))
+    if (err) {
+      // gemini 0.63 sends generic messages ("Internal error") with the real reason in `data.details`.
+      const base = typeof err.message === 'string' ? err.message : 'ACP error'
+      const details = (err.data as { details?: unknown } | undefined)?.details
+      const message = typeof details === 'string' && details !== '' && !base.includes(details) ? `${base}: ${details}` : base
+      p.reject(new AcpRequestError(typeof err.code === 'number' ? err.code : -32603, message, err.data))
+    }
     else p.resolve(m.result ?? null)
   }
 

@@ -181,7 +181,8 @@ describe('GeminiAcpDriver (recorded gemini 0.63.0 exchange)', () => {
     const newRes = FIXTURE[3]!.msg // session/new result (modes + models lists)
     const out = (id: number, method: string): FixtureLine => ({ proc: 'A', dir: 'out', msg: { jsonrpc: '2.0', id, method, params: {} } })
     const res = (id: number, result: unknown): FixtureLine => ({ proc: 'A', dir: 'in', msg: { jsonrpc: '2.0', id, result } })
-    const err = (id: number, message: string): FixtureLine => ({ proc: 'A', dir: 'in', msg: { jsonrpc: '2.0', id, error: { code: -32603, message } } })
+    // Real gemini 0.63.0 shape (probed live): generic message, reason in data.details.
+    const err = (id: number, details: string): FixtureLine => ({ proc: 'A', dir: 'in', msg: { jsonrpc: '2.0', id, error: { code: -32603, message: 'Internal error', data: { details } } } })
     const ask = (id: number): FixtureLine => ({ proc: 'A', dir: 'in', msg: { jsonrpc: '2.0', id, method: 'session/request_permission', params: {
       sessionId: SID, options: [{ optionId: 'proceed_always', name: 'Allow for this session', kind: 'allow_always' }, { optionId: 'proceed_once', name: 'Allow', kind: 'allow_once' }, { optionId: 'cancel', name: 'Reject', kind: 'reject_once' }],
       toolCall: { toolCallId: `write_file__write_file_${id}_0`, status: 'pending', title: 'Writing to hello.txt', kind: 'edit', content: [] } } } })
