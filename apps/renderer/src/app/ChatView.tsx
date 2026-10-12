@@ -108,7 +108,7 @@ export function ChatView() {
       </div>
       <Composer {...(home ? { onLeave: (dir: 'first' | 'last') => recents.current?.focusEdge(dir) ?? false } : {})} />
       <div data-testid="chat-below" aria-hidden={home ? undefined : true}
-        className={cn('min-h-0 basis-0', centred ? 'grow' : 'grow-0', home && 'overflow-y-auto')}>
+        className={cn('transition-dock min-h-0 basis-0', centred ? 'grow' : 'grow-0', home && 'overflow-y-auto')}>
         {home ? <HomeRecents ref={recents} /> : null}
       </div>
     </div>

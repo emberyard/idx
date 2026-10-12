@@ -96,7 +96,7 @@ Source of truth: `packages/tokens/src/tokens.ts` `motion` + `ease` (CSS `--idx-m
 Curves: `out` `cubic-bezier(0.16,1,0.3,1)` for arrivals, `in` `cubic-bezier(0.4,0,1,1)` for exits, `standard` `cubic-bezier(0.4,0,0.2,1)` for in-place state, `drawer` `cubic-bezier(0.32,0.72,0,1)` for surfaces sliding from an edge.
 
 Rules:
-- **Only opacity and transform animate.** Width, height, flex and position snap once (one layout); the content then eases in. (The composer dock used to animate `flex-grow`: removed.)
+- **Only opacity and transform animate.** Width, height, flex and position snap once (one layout); the content then eases in. (The composer dock no longer animates `flex-grow`; Polish A moves it with a transform.)
 - **Enters fill `backwards` only**, so a finished animation holds no transform: a panel never stays a containing block or stacking context.
 - **Exits** play through `usePresence` (`ui/presence.ts`): the layer stays mounted for `--idx-motion-exit`, marked `data-closing`, input off; 0ms (unmount at once) under reduced motion.
 - **Nothing animates at launch or restore.** Panel, drawer and sidebar get their enter class only when they appear after `RENDERER.motionSettleMs`; transcript rows and permission cards only when they arrive live (rows present at load, and older pages prepended later, are just there). The class is fixed at mount, so re-renders never restart or cut an animation.
