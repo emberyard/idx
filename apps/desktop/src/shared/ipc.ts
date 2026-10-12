@@ -33,6 +33,10 @@ export const IPC = {
   updateCheck: 'idx:update:check',
   updateInstall: 'idx:update:install',
   updateGetStatus: 'idx:update:get-status',
+  viewPopOut: 'idx:view:pop-out',
+  viewDock: 'idx:view:dock',
+  viewDockWindow: 'idx:view:dock-window',
+  viewFocus: 'idx:view:focus',
   // renderer → main (send)
   dragStart: 'idx:drag:start',
   dragDrop: 'idx:drag:drop',
@@ -45,4 +49,5 @@ export const IPC = {
   focusSession: 'idx:focus-session',
   browserTabs: 'idx:browser:tabs',
   updateStatus: 'idx:update:status',
+  viewDocked: 'idx:view:docked',
 } as const;

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { Id, PanelLayout } from '@idx/protocol/schemas';
+import { Id, PanelLayout, ViewSpec } from '@idx/protocol/schemas';
 import { COMPOSER, EDITOR_IDS } from '@idx/protocol/config';
 import { IPC_LIMITS } from '@idx/protocol/config-desktop';
 import { IPC } from '../../shared/ipc';
@@ -68,6 +68,10 @@ export const IPC_ARGS = {
   [IPC.updateCheck]: z.tuple([]),
   [IPC.updateInstall]: z.tuple([]),
   [IPC.updateGetStatus]: z.tuple([]),
+  [IPC.viewPopOut]: z.tuple([ViewSpec]),
+  [IPC.viewDock]: z.tuple([Id.max(IPC_LIMITS.idChars)]),
+  [IPC.viewDockWindow]: z.tuple([]),
+  [IPC.viewFocus]: z.tuple([Id.max(IPC_LIMITS.idChars)]),
 } as const;
 
 export type IpcChannel = keyof typeof IPC_ARGS;

@@ -80,6 +80,9 @@ export function buildAppMenuTemplate(d: AppMenuDeps): MenuItemConstructorOptions
         sc('panel.maximize'),
         sc('drawer.toggle'),
         sep,
+        sc('view.popOut'),
+        sc('view.dockBack'),
+        sep,
         // Role defaults, pinned from the table so Settings ▸ Shortcuts can't drift from the menu.
         { role: 'resetZoom', accelerator: accel('view.zoomReset') },
         { role: 'zoomIn', accelerator: accel('view.zoomIn') },

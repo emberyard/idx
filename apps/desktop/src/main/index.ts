@@ -40,6 +40,7 @@ import { WindowPersister } from './windows/persister';
 import { readWindowHint, writeWindowHint } from './windows/window-hint';
 import { buildProjectMenu, windowLabel } from './windows/project-menu';
 import { WindowManager } from './windows/window-manager';
+import { ViewController } from './windows/view-controller';
 
 // IDX-41: dev builds (electron-vite dev, the package:dir "IDX Dev" app) are their own identity: name (so the Keychain
 // item is "IDX Dev Safe Storage"), data folder (so they never adopt the installed app's host or single-instance lock)
@@ -139,8 +140,30 @@ async function main(): Promise<void> {
     renderer,
     background: () => (nativeTheme.shouldUseDarkColors ? windowBackground.dark : windowBackground.light),
     title: IDENTITY.windowTitle,
+    // IDX-7 scratch instances (dev builds only, opt-in): never on screen; CDP drives and captures them.
+    hidden: FLAVOR === 'dev' && process.env[C.ENV_HIDE_WINDOWS] === '1',
   });
-  const windows = new WindowManager({ factory, host, persister, newId: randomUUID, log: createLogger('windows') });
+  const windows = new WindowManager({ factory, host, persister, newId: randomUUID, log: createLogger('windows'), viewHost: host });
+  // IDX-7: pop-out / dock back. A view docked into a window main has just opened waits for its page to load.
+  const views = new ViewController({
+    windows,
+    host,
+    docked: (wid, view, fresh) => {
+      const deliver = (): void => windows.send(wid, IPC.viewDocked, view);
+      const wc = fresh ? factory.browserWindow(wid)?.webContents : undefined;
+      if (wc) wc.once('did-finish-load', deliver); else deliver();
+    },
+    log: createLogger('views'),
+  });
+  if (FLAVOR === 'dev' && process.env[C.ENV_TEST_WINDOWS_HOOK] === '1') {
+    (globalThis as { __idxWindows?: unknown }).__idxWindows = {
+      list: () => windows.describe(),
+      views: () => host.viewList(),
+      close: (id: string) => { factory.browserWindow(id)?.close(); },
+      setBounds: (id: string, b: { x: number; y: number; width: number; height: number }) => { factory.browserWindow(id)?.setBounds(b); },
+      webContentsId: (id: string) => factory.browserWindow(id)?.webContents.id,
+    };
+  }
 
   const browser = new BrowserManager({
     createView: createElectronView,
@@ -154,6 +177,7 @@ async function main(): Promise<void> {
   windows.onEvent((e) => {
     if (e.type === 'resized') browser.onWindowResized(e.windowId);
     else if (e.type === 'closed') browser.onWindowClosed(e.windowId);
+    else if (e.type === 'view-window-closing') void views.onViewWindowClosing(e.windowId);
     else browser.onProjectMoved(e.projectId);
   });
 
@@ -179,7 +203,14 @@ async function main(): Promise<void> {
   installFileProtocol(async () => previewRoots);
   host.onEvent('project.changed', () => { void refreshNames(); });
 
+  // IDX-7: a popped-out session is focused where it is (its view window), never reopened in a project window.
   const focusSession = (projectId: string, sessionId: string): void => {
+    void views.windowOfSession(sessionId).then((popped) => {
+      if (popped !== undefined) windows.focus(popped);
+      else focusSessionInProject(projectId, sessionId);
+    });
+  };
+  const focusSessionInProject = (projectId: string, sessionId: string): void => {
     let wid = windows.focusProject(projectId);
     if (wid === undefined) {
       const target = windows.focused() ?? windows.first();
@@ -320,7 +351,7 @@ async function main(): Promise<void> {
     updater,
     log,
     registerIpc: () => registerIpc(ipcMain, {
-      windows, drag, browser, updater, showProjectMenu,
+      windows, drag, browser, updater, showProjectMenu, views,
       openExternal: (url) => shell.openExternal(url),
       pickFolder: (windowId) => pickFolder(factory.browserWindow(windowId)),
       lastScreenshot: lastScreenshotPath,

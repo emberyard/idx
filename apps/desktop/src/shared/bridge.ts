@@ -11,6 +11,13 @@ export interface PanelRect { x: number; y: number; width: number; height: number
 export interface WindowState { id: string; projectIds: string[]; activeProjectId: string | null; layout: unknown }
 export interface WindowPatch { projectIds?: string[] | undefined; activeProjectId?: string | null | undefined; layout?: unknown }
 export type MoveOutcome = { ok: true; windowId: string } | { ok: false; reason: string };
+/** IDX-7: what can be popped out of a project window (protocol `ViewSpec`). */
+export type ViewKind = 'session' | 'terminal' | 'diff' | 'file';
+export interface ViewRef { sessionId?: string | undefined; terminalId?: string | undefined; launch?: unknown; path?: string | undefined }
+export interface ViewSpec { kind: ViewKind; projectId: string; ref: ViewRef }
+/** A popped-out view as main hands it to the window it docked into. */
+export interface DockedView extends ViewSpec { id: string; windowId: string; homeWindowId: string | null }
+export type PopOutOutcome = { ok: true; windowId: string; existing: boolean } | { ok: false; reason: string };
 
 /** Host WebSocket endpoint. `url` already carries the token; never log it or put it in a visible URL. */
 export interface HostInfo { url: string; port: number; token: string }
@@ -71,6 +78,8 @@ export interface IdxBridge {
   readonly productName: string;
   /** Stable id of this window (matches protocol Window.id). */
   readonly windowId: string;
+  /** IDX-7: 'view' = a popped-out window showing one view (slim chrome); else a project window. */
+  readonly windowKind: 'project' | 'view';
   readonly platform: string;
   /** Fires when the host restarted on a new port/token; reconnect with the new info. */
   onHost(cb: (host: HostInfo) => void): Unsubscribe;
@@ -86,6 +95,17 @@ export interface IdxBridge {
     /** Pops the native project-tab context menu ("Move to Window ›"). */
     showProjectMenu(projectId: string): Promise<void>;
     onState(cb: (state: WindowState) => void): Unsubscribe;
+  };
+  /** IDX-7: pop a view out into its own window, dock it back, find it. One window per view, always. */
+  readonly views: {
+    popOut(spec: ViewSpec): Promise<PopOutOutcome>;
+    dock(viewId: string): Promise<void>;
+    /** Dock back everything this (view) window shows, then close it. */
+    dockThisWindow(): Promise<void>;
+    /** Brings forward the window that shows this view; false when none does. */
+    focus(viewId: string): Promise<boolean>;
+    /** A view docked into this window: bring its session / tab forward. Held until the app subscribes. */
+    onDocked(cb: (view: DockedView) => void): Unsubscribe;
   };
   /** Project tab drag-out / drop-in. Main uses the OS cursor position, not DOM coordinates. */
   readonly drag: {

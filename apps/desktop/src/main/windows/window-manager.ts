@@ -1,5 +1,5 @@
 import { LAYOUT } from '@idx/protocol/config';
-import { TEAR_OFF_GRAB_PX, TOP_BAR_HEIGHT_PX, WINDOW_CASCADE_PX, WINDOW_DEFAULT_SIZE, WINDOW_MIN_SIZE } from '@idx/protocol/config-desktop';
+import { TEAR_OFF_GRAB_PX, TOP_BAR_HEIGHT_PX, VIEW_WINDOW, WINDOW_CASCADE_PX, WINDOW_DEFAULT_SIZE, WINDOW_MIN_SIZE } from '@idx/protocol/config-desktop';
 import type { MoveOutcome, Point, WindowPatch, WindowState } from '../../shared/bridge';
 import { IPC } from '../../shared/ipc';
 import type { HostApi } from '../host/host-api';
@@ -7,7 +7,7 @@ import type { Log } from '../log';
 import { clampWindowBounds, contains, defaultWindowBounds, type Rect } from './bounds';
 import type { WindowPersister } from './persister';
 import { planRestore } from './restore-planner';
-import type { SavedWindow } from './types';
+import { isViewWindow, type SavedWindow, type WindowKind } from './types';
 import { WindowModel } from './window-model';
 
 export type WindowHandleEvent = 'bounds-changed' | 'close' | 'closed';
@@ -18,6 +18,8 @@ export interface WindowHandle {
   setBounds(bounds: Rect): void;
   isDestroyed(): boolean;
   isFocused(): boolean;
+  /** IDX-7 live check: the native content area (the renderer must fill it). */
+  getContentBounds?(): Rect;
   focus(): void;
   close(): void;
   send(channel: string, payload: unknown): void;
@@ -25,7 +27,7 @@ export interface WindowHandle {
 }
 
 export interface WindowFactory {
-  create(windowId: string, bounds: Rect): WindowHandle;
+  create(windowId: string, bounds: Rect, kind?: WindowKind): WindowHandle;
   /** Display work areas, primary first. */
   workAreas(): Rect[];
 }
@@ -33,7 +35,9 @@ export interface WindowFactory {
 export type WindowEvent =
   | { type: 'closed'; windowId: string }
   | { type: 'resized'; windowId: string }
-  | { type: 'project-moved'; projectId: string; from: string; to: string };
+  | { type: 'project-moved'; projectId: string; from: string; to: string }
+  /** IDX-7: the user is closing a view window (not a quit): its views dock back, nothing is lost. */
+  | { type: 'view-window-closing'; windowId: string };
 
 export interface WindowManagerDeps {
   factory: WindowFactory;
@@ -41,6 +45,8 @@ export interface WindowManagerDeps {
   persister: WindowPersister;
   newId: () => string;
   log: Log;
+  /** IDX-7: popped-out views for restore (absent in tests that predate views = no view windows restore). */
+  viewHost?: Pick<HostApi, 'viewList' | 'viewClose' | 'sessionTitles'>;
 }
 
 const FALLBACK_AREA: Rect = { x: 0, y: 0, width: WINDOW_DEFAULT_SIZE.width, height: WINDOW_DEFAULT_SIZE.height };
@@ -59,6 +65,8 @@ export class WindowManager {
   private quitting = false;
   /** IDX-30: the window opened before the host was ready; restore() adopts it instead of opening another. */
   private early: string | undefined;
+  /** IDX-7: view windows closed by dock back (their views are already docked). */
+  private readonly closingFromCode = new Set<string>();
 
   constructor(private readonly d: WindowManagerDeps) {}
 
@@ -74,17 +82,35 @@ export class WindowManager {
     } catch (err) {
       this.d.log('error', `restore: could not read window state from host: ${String(err)}`);
     }
-    const plan = planRestore(saved, live, this.d.factory.workAreas(), { min: WINDOW_MIN_SIZE, topBarPx: TOP_BAR_HEIGHT_PX });
+    const views = await this.readViews();
+    const plan = planRestore(saved, live, this.d.factory.workAreas(), { min: WINDOW_MIN_SIZE, topBarPx: TOP_BAR_HEIGHT_PX, viewMin: VIEW_WINDOW.minSize }, views);
     for (const s of plan.skipped) this.d.log('info', `restore: skipped window ${s.id}: ${s.reason}`);
     for (const n of plan.notes) this.d.log('info', `restore: ${n}`);
+    for (const dv of plan.dropViews) {
+      this.d.log('info', `restore: dropped view ${dv.id}: ${dv.reason}`);
+      await this.d.viewHost?.viewClose(dv.id).catch((err: unknown) => this.d.log('warn', `view.close failed for ${dv.id}: ${String(err)}`));
+    }
     const { open, replaced } = this.adoptEarly(plan.open);
     for (const w of open) this.createFrom(w);
-    if (this.handles.size === 0) this.createFrom(this.freshRecord([]));
+    // A view window alone has no strip or sidebar: a launch always has at least one project window (Home if empty).
+    if (![...this.handles.keys()].some((id) => !this.isView(id))) this.createFrom(this.freshRecord([]));
     this.d.persister.arm();
     await Promise.all(this.model.all().map((w) => this.register(w)));
     await this.pruneClosed(saved);
     await Promise.all(replaced.map((id) => this.unregister(id)));
     return { opened: this.handles.size, skipped: plan.skipped.length };
+  }
+
+  /** IDX-7: the host's popped-out views and live session ids for restore; unreadable = none (nothing is guessed). */
+  private async readViews(): Promise<{ views: Awaited<ReturnType<HostApi['viewList']>>; liveSessionIds: ReadonlySet<string> | null }> {
+    if (!this.d.viewHost) return { views: [], liveSessionIds: null };
+    try {
+      const [views, titles] = await Promise.all([this.d.viewHost.viewList(), this.d.viewHost.sessionTitles()]);
+      return { views, liveSessionIds: new Set(Object.keys(titles)) };
+    } catch (err) {
+      this.d.log('warn', `restore: could not read views from host: ${String(err)}`);
+      return { views: [], liveSessionIds: null };
+    }
   }
 
   /**
@@ -103,7 +129,7 @@ export class WindowManager {
 
   /** The first open window's id and current bounds (saved by main for the next launch's early window). */
   hint(): WindowHint | undefined {
-    for (const [id, h] of this.handles) if (!h.isDestroyed()) return { id, bounds: h.getBounds() };
+    for (const [id, h] of this.handles) if (!h.isDestroyed() && !this.isView(id)) return { id, bounds: h.getBounds() };
     return undefined;
   }
 
@@ -117,6 +143,54 @@ export class WindowManager {
     this.createFrom(record);
     void this.register(record);
     return record.id;
+  }
+
+  /**
+   * IDX-7: a view window (one popped-out view, slim chrome, no projects of its own), beside `near` (the source
+   * window) or at `bounds` (restore uses createFrom). The caller places the view on the host with this id.
+   */
+  openViewWindow(near?: string): string {
+    const src = near === undefined ? undefined : this.handles.get(near);
+    const size = VIEW_WINDOW.defaultSize;
+    let bounds: Rect | undefined;
+    if (src && !src.isDestroyed()) {
+      const b = src.getBounds();
+      // Beside the source's right edge, top-aligned, stepping down like a cascade; clamped onto a display.
+      bounds = { x: b.x + b.width - Math.round(size.width / 2), y: b.y + CASCADE_PX, ...size };
+    }
+    const areas = this.d.factory.workAreas();
+    const record: SavedWindow = {
+      id: this.d.newId(),
+      kind: 'view',
+      bounds: bounds ? clampWindowBounds(bounds, areas, VIEW_WINDOW.minSize, TOP_BAR_HEIGHT_PX) : defaultWindowBounds(areas[0] ?? FALLBACK_AREA, VIEW_WINDOW.minSize, LAYOUT.window.defaultFraction / 2),
+      projectIds: [],
+      activeProjectId: null,
+      layout: null,
+    };
+    this.createFrom(record);
+    void this.register(record);
+    return record.id;
+  }
+
+  kindOf(windowId: string): WindowKind | undefined {
+    const r = this.model.get(windowId);
+    return r ? (r.kind ?? 'project') : undefined;
+  }
+
+  isView(windowId: string): boolean { return isViewWindow(this.model.get(windowId)); }
+
+  /** Closes a window from code (dock back): no `view-window-closing` re-entry, the record is unregistered. */
+  closeWindow(windowId: string): void {
+    this.closingFromCode.add(windowId);
+    this.handles.get(windowId)?.close();
+    void this.unregister(windowId);
+  }
+
+  /** IDX-7 live check: every window's kind and native content area. */
+  describe(): Array<{ id: string; kind: WindowKind; bounds: Rect; content: Rect | undefined; focused: boolean }> {
+    return [...this.handles].filter(([, h]) => !h.isDestroyed()).map(([id, h]) => ({
+      id, kind: this.kindOf(id) ?? 'project', bounds: h.getBounds(), content: h.getContentBounds?.(), focused: h.isFocused(),
+    }));
   }
 
   /**
@@ -140,6 +214,8 @@ export class WindowManager {
     if (!source) return { ok: false, reason: `unknown window ${from}` };
     if (to === 'new' && source.projectIds.length === 1) return { ok: false, reason: 'project is the only one in its window' };
     if (to !== 'new' && !this.handles.has(to)) return { ok: false, reason: `unknown window ${to}` };
+    // IDX-7: a view window has no strip; a project dragged or moved onto one stays where it was.
+    if (to !== 'new' && this.isView(to)) return { ok: false, reason: 'a view window holds no projects' };
     const detached = this.model.detachProject(projectId);
     if (!detached) return { ok: false, reason: `could not detach ${projectId}` };
 
@@ -164,6 +240,8 @@ export class WindowManager {
 
   update(windowId: string, patch: WindowPatch): WindowState | undefined {
     if (!this.handles.has(windowId)) return undefined;
+    // IDX-7: a view window never claims projects (its renderer shows one project's view, it does not own it).
+    if (this.isView(windowId)) patch = patch.layout === undefined ? {} : { layout: patch.layout };
     for (const p of patch.projectIds ?? []) {
       const owner = this.model.windowOf(p);
       if (owner !== undefined && owner !== windowId) this.moveProject(p, windowId);
@@ -197,9 +275,18 @@ export class WindowManager {
 
   anyFocused(): boolean { return this.focused() !== undefined; }
 
-  first(): string | undefined { return this.handles.keys().next().value; }
+  /** The first project window (menu routing, relaunch); a view window only when no project window is open. */
+  first(): string | undefined {
+    for (const id of this.handles.keys()) if (!this.isView(id)) return id;
+    return this.handles.keys().next().value;
+  }
 
-  focus(windowId: string): void { this.handles.get(windowId)?.focus(); }
+  focus(windowId: string): void {
+    const h = this.handles.get(windowId);
+    if (!h) return;
+    this.d.log('info', `focus window ${windowId} (${this.kindOf(windowId) ?? 'project'})`);
+    h.focus();
+  }
 
   focusProject(projectId: string): string | undefined {
     const id = this.model.windowOf(projectId);
@@ -210,8 +297,9 @@ export class WindowManager {
     return id;
   }
 
+  /** Project windows ("Move to Window ›", tab targets); view windows hold no projects. */
   list(): Array<{ id: string; projectIds: string[] }> {
-    return this.model.all().map((r) => ({ id: r.id, projectIds: r.projectIds }));
+    return this.model.all().filter((r) => !isViewWindow(r)).map((r) => ({ id: r.id, projectIds: r.projectIds }));
   }
 
   count(): number { return this.handles.size; }
@@ -236,13 +324,17 @@ export class WindowManager {
     this.early = undefined;
     const handle = id === undefined ? undefined : this.handles.get(id);
     if (id === undefined || !handle || handle.isDestroyed()) return { open: [...planned], replaced: [] };
-    const mine = planned.find((w) => w.id === id) ?? planned[0];
-    if (!mine) return { open: [], replaced: [] };
+    // IDX-7: the early window is a project window; a view window record is never adopted into it.
+    const projects = planned.filter((w) => !isViewWindow(w));
+    const mine = projects.find((w) => w.id === id) ?? projects[0];
+    if (!mine) return { open: [...planned], replaced: [] };
     this.model.upsert({ ...mine, id });
     const b = handle.getBounds();
     if (b.x !== mine.bounds.x || b.y !== mine.bounds.y || b.width !== mine.bounds.width || b.height !== mine.bounds.height) handle.setBounds(mine.bounds);
     return { open: planned.filter((w) => w !== mine), replaced: mine.id === id ? [] : [mine.id] };
   }
+
+  unregisterWindow(id: string): Promise<void> { return this.unregister(id); }
 
   private async unregister(id: string): Promise<void> {
     try {
@@ -262,7 +354,7 @@ export class WindowManager {
 
   private createFrom(w: SavedWindow): void {
     this.model.upsert(w);
-    const h = this.d.factory.create(w.id, w.bounds);
+    const h = this.d.factory.create(w.id, w.bounds, w.kind ?? 'project');
     this.handles.set(w.id, h);
     h.on('bounds-changed', () => {
       if (h.isDestroyed()) return;
@@ -282,6 +374,15 @@ export class WindowManager {
     if (this.quitting) return; // keep the record: quit-time windows restore next launch
     const r = this.model.get(windowId);
     if (!r) return;
+    if (isViewWindow(r)) {
+      // IDX-7: closing a popped-out window docks its views back (nothing is lost); its record leaves the restore set.
+      if (this.closingFromCode.delete(windowId)) return;
+      this.d.persister.cancel(windowId);
+      // The listener (ViewController) docks the views first, then unregisters the window: unregistering first would
+      // take the views with it (host cascade) before they found their way home.
+      this.emit({ type: 'view-window-closing', windowId });
+      return;
+    }
     // User close: persist with no projects so restore skips it (planRestore logs the reason).
     void this.d.persister.saveNow({ ...r, projectIds: [], activeProjectId: null });
   }
@@ -298,6 +399,7 @@ export class WindowManager {
 
   /** User-closed windows (projectIds: []) were just skipped by restore; drop their records so they don't pile up. */
   private async pruneClosed(saved: readonly SavedWindow[]): Promise<void> {
+    // A view window has no projects by design: it is pruned only when restore skipped it (not open now).
     const closed = saved.filter((w) => w.projectIds.length === 0 && !this.handles.has(w.id));
     await Promise.all(closed.map(async (w) => {
       try {
