@@ -141,6 +141,10 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     await live.q.interrupt();
   }
 
+  async stopTask(taskId: string): Promise<void> {
+    await this.#requireLive('stop a task').q.stopTask(taskId);
+  }
+
   async setModel(model: string | undefined): Promise<void> {
     await this.#requireLive('set model').q.setModel(model);
   }

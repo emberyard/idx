@@ -128,6 +128,8 @@ export const methods = {
   'session.fork': { params: ById, result: Session },
   'session.send': { params: z.object({ id: Id, input: UserInput }), result: z.object({ messageId: Id }) },
   'session.interrupt': { params: ById, result: Ok },
+  /** IDX-62: stop one running task of the chat (a subagent, a background shell or monitor). Claude chats only. */
+  'session.stopTask': { params: z.object({ id: Id, taskId: Id }), result: Ok },
   /** Maps to the driver contract's `PermissionAnswer` `{ decision }`. */
   'session.answerPermission': {
     params: z.object({ id: Id, permissionId: Id, decision: PermissionDecision }),

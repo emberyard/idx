@@ -252,6 +252,14 @@ export class SessionService {
     await this.usableDriver(id)?.interrupt();
   }
 
+  /** IDX-62: stop one task (subagent, background shell, monitor) of a running Claude chat. */
+  async stopTask(id: string, taskId: string): Promise<void> {
+    this.get(id);
+    const driver = this.requireLive(id);
+    if (!isClaude(driver)) throw conflict('Only Claude chats run tasks');
+    await driver.stopTask(taskId);
+  }
+
   /** RPC `{ decision }` → contract `PermissionAnswer { decision }`. */
   async answerPermission(id: string, permissionId: string, decision: PermissionDecision): Promise<Permission> {
     const permission = this.store.getPermission(permissionId);
