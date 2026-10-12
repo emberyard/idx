@@ -30,7 +30,14 @@ export function planRestore(
   for (const w of saved) {
     if (w.kind === 'view') continue;
     if (w.projectIds.length === 0) {
-      plan.skipped.push({ id: w.id, reason: 'window has no projects (closed by user)' });
+      // Polish A: a Home window whose tabs were all closed was open at quit: it comes back (on Home). One the user
+      // closed carries the closed mark; a record saved before the mark existed (`emptyHome` absent) was a close too.
+      const layout = (w.layout && typeof w.layout === 'object' ? w.layout : {}) as Record<string, unknown>;
+      if (layout.closedByUser === true || layout.emptyHome !== true) {
+        plan.skipped.push({ id: w.id, reason: 'window has no projects (closed by user)' });
+        continue;
+      }
+      plan.open.push({ ...w, activeProjectId: null, bounds: clampWindowBounds(w.bounds, workAreas, opts.min, opts.topBarPx) });
       continue;
     }
     const missing = w.projectIds.filter((p) => !liveProjectIds.has(p));

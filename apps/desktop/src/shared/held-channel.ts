@@ -30,17 +30,24 @@ export function heldChannel<T>(listen: (deliver: (msg: T) => void) => void, max:
  * window stayed on "Starting…" forever (about 1 launch in 4 on a fast machine).
  */
 export function latestChannel<T>(listen: (deliver: (msg: T) => void) => void): { subscribe(cb: (msg: T) => void): () => void } {
-  let latest: { v: T } | null = null;
-  const subs = new Set<(msg: T) => void>();
+  let latest: { v: T; n: number } | null = null;
+  const subs = new Map<(msg: T) => void, number>(); // subscriber → number of the last value it got (0 = none)
   listen((msg) => {
-    latest = { v: msg };
-    for (const s of subs) s(msg);
+    latest = { v: msg, n: (latest?.n ?? 0) + 1 };
+    for (const [s] of subs) { subs.set(s, latest.n); s(msg); }
   });
   return {
     subscribe(cb) {
-      subs.add(cb);
-      const held = latest;
-      if (held) setTimeout(() => { if (subs.has(cb)) cb(held.v); }, 0);
+      subs.set(cb, 0);
+      if (latest) {
+        setTimeout(() => {
+          // Only if nothing newer reached it meanwhile (a live value already did): never replay a stale endpoint.
+          const cur = latest;
+          if (!cur || !subs.has(cb) || (subs.get(cb) ?? 0) >= cur.n) return;
+          subs.set(cb, cur.n);
+          cb(cur.v);
+        }, 0);
+      }
       return () => { subs.delete(cb); };
     },
   };

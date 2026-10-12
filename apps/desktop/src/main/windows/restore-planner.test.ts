@@ -50,3 +50,14 @@ describe('planRestore', () => {
     expect(plan.open[0]!.bounds).toEqual({ x: 264, y: 171, width: 1200, height: 800 });
   });
 });
+
+describe('Polish A: empty Home windows', () => {
+  const A = [{ x: 0, y: 25, width: 1728, height: 1092 }];
+  const O = { min: { width: 800, height: 600 }, topBarPx: 52 };
+  const w = (id: string, layout: unknown) => ({ id, bounds: { x: 100, y: 100, width: 1200, height: 800 }, projectIds: [], activeProjectId: null, layout });
+  it('a tab-less Home window open at quit restores; a user-closed or legacy empty record does not', () => {
+    const plan = planRestore([w('home', { emptyHome: true }), w('closed', { emptyHome: true, closedByUser: true }), w('legacy', {})], new Set(), A, O);
+    expect(plan.open.map((x) => x.id)).toEqual(['home']);
+    expect(plan.skipped.map((x) => x.id)).toEqual(['closed', 'legacy']);
+  });
+});

@@ -285,3 +285,11 @@ describe('WindowManager.reopenClosed (Polish A)', () => {
     expect(s.wm.canReopenClosed()).toBe(false);
   });
 });
+
+describe('Polish A verifier follow-ups', () => {
+  it('a window emptied by a move is not offered by Reopen Closed Window', async () => {
+    const s = await restored();
+    s.wm.moveProject('p3', 'w1');
+    expect(s.wm.canReopenClosed()).toBe(false);
+  });
+});

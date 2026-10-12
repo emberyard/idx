@@ -322,6 +322,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       sidebarOpen: s.sidebarOpen, rightPanel: s.rightPanel, sizes: s.sizes, drawer: s.drawer, ...(s.pinnedChats ? { pinnedChats: s.pinnedChats } : {}),
       // Polish A: the chat in front per tab (and the one a closed tab had), so a relaunch opens exactly that chat.
       activeSessionByProject: activeChats(s),
+      // Polish A: a window whose tabs were all closed is still open (on Home) and restores after ⌘Q.
+      ...(s.windowProjectIds.length === 0 ? { emptyHome: true as const } : {}),
     },
   });
   let lastWindow = JSON.stringify(windowState(get()));

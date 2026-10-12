@@ -83,6 +83,15 @@ describe('close tab vs archive (Polish A)', () => {
   });
 });
 
+describe('a window with every tab closed', () => {
+  it('stays open on Home and is saved as such (it restores after ⌘Q)', () => {
+    const { store, actions } = setup();
+    for (const p of ['p1', 'p2', 'p3']) actions.closeProject(p);
+    expect(store.getState().activeProjectId).toBeNull();
+    expect(pm().persistWindow).toHaveBeenLastCalledWith(expect.objectContaining({ projectIds: [], layout: expect.objectContaining({ emptyHome: true }) }));
+  });
+});
+
 describe('selection restore helpers', () => {
   it('activeChats keeps only this window\'s tabs with a chat in front', () => {
     expect(activeChats({ windowProjectIds: ['a', 'b'], activeSessionByProject: { a: 's1', b: null, c: 's3' } })).toEqual({ a: 's1' });

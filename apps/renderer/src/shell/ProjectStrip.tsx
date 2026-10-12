@@ -166,7 +166,7 @@ export function ProjectStrip() {
               />
             ) : (
             // Polish A: × replaces the leading icon on hover (no width change); middle-click closes too.
-            <div className="group/tab relative flex min-w-0 shrink items-center">
+            <div role="presentation" className="group/tab relative flex min-w-0 shrink items-center">
             <button
               ref={(el) => { tabs.current[id] = el; }}
               type="button"

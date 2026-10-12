@@ -42,6 +42,8 @@ export interface RendererLayout {
   drawer?: { open: boolean; height: number };
   /** Polish A: the chat in front of each tab; restored on relaunch, and read by the host to resume those first. */
   activeSessionByProject?: Record<string, string>;
+  /** Polish A: the window has no tabs (it is on Home) but is open: restore it after ⌘Q. */
+  emptyHome?: true;
   /** The saved layout was empty: a window main just created (e.g. a tab moved to a new window), never saved by a renderer. */
   fresh?: true;
 }

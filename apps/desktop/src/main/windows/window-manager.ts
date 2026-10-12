@@ -56,6 +56,10 @@ const CASCADE_PX = WINDOW_CASCADE_PX;
 /** The first window's id and bounds, kept by main on disk so the next launch can open it before the host is up. */
 export interface WindowHint { id: string; bounds: Rect }
 
+/** Polish A: a window the user closed (vs a Home window that simply has no tabs, which restores). */
+const markClosed = (layout: unknown): Record<string, unknown> => ({ ...(layout && typeof layout === 'object' ? layout as Record<string, unknown> : {}), [CLOSED_MARK]: true });
+export const CLOSED_MARK = 'closedByUser';
+
 const toState = (r: SavedWindow): WindowState => ({ id: r.id, projectIds: [...r.projectIds], activeProjectId: r.activeProjectId, layout: r.layout });
 
 export class WindowManager {
@@ -425,11 +429,14 @@ export class WindowManager {
       this.emit({ type: 'view-window-closing', windowId });
       return;
     }
-    // Polish A: remembered (with its tabs and layout) so Window ▸ Reopen Closed Window / ⌘⇧T can bring it back.
-    this.closedWindows.push({ ...r, projectIds: [...r.projectIds] });
-    if (this.closedWindows.length > LIFECYCLE.closedWindowsMax) this.closedWindows.shift();
-    // User close: persist with no projects so restore skips it (planRestore logs the reason).
-    void this.d.persister.saveNow({ ...r, projectIds: [], activeProjectId: null });
+    // Polish A: remembered (with its tabs and layout) so Window ▸ Reopen Closed Window / ⌘⇧T can bring it back. A
+    // window with no tabs left (emptied by a move, or a bare Home window) has nothing to bring back.
+    if (r.projectIds.length > 0) {
+      this.closedWindows.push({ ...r, projectIds: [...r.projectIds] });
+      if (this.closedWindows.length > LIFECYCLE.closedWindowsMax) this.closedWindows.shift();
+    }
+    // User close: persist with no projects and the closed mark so restore skips it (planRestore logs the reason).
+    void this.d.persister.saveNow({ ...r, projectIds: [], activeProjectId: null, layout: markClosed(r.layout) });
   }
 
   private afterChange(windowId: string): void {
@@ -446,6 +453,7 @@ export class WindowManager {
   private async pruneClosed(saved: readonly SavedWindow[]): Promise<void> {
     // A view window has no projects by design: it is pruned only when restore skipped it (not open now).
     const closed = saved.filter((w) => w.projectIds.length === 0 && !this.handles.has(w.id) && !(this.viewsUnreadable && isViewWindow(w)));
+    // (A Home window with no tabs is open again now, so `handles.has` keeps it.)
     await Promise.all(closed.map(async (w) => {
       try {
         await this.d.host.windowUnregister(w.id);
