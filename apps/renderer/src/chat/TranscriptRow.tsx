@@ -2,6 +2,7 @@ import { RENDERER } from '#config';
 import { memo, useState } from 'react';
 import { cn } from '../lib/cn';
 import { useNow } from '../lib/useNow';
+import { NoticeRow, SubagentCard } from './AgentActivity';
 import { AnswerActions } from './AnswerActions';
 import { BubbleAttachments } from './BubbleAttachments';
 import { FilesChangedCard } from './FilesChangedCard';
@@ -64,6 +65,10 @@ function Row({ item, sessionId, latest, enter: enterProp }: RowProps) {
       );
     case 'files':
       return <FilesChangedCard sessionId={sessionId} messageId={item.messageId} files={item.files} diffAvailable={item.diff} />;
+    case 'agent':
+      return <SubagentCard item={item} sessionId={sessionId} />;
+    case 'notice':
+      return <NoticeRow part={item.part} />;
   }
 }
 

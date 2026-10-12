@@ -933,6 +933,10 @@ export const AGENT_ACTIVITY = {
   taskSummaryMaxChars: 240,
   /** The slash command "Compact now" sends. */
   compactCommand: '/compact',
+  /** Clock tick of a settled card / closed tray (nothing on it moves; one slow tick keeps the hook cheap). */
+  idleTickMs: 60_000,
+  /** The usage-limit banner re-checks whether its window has reset this often. */
+  limitTickMs: 30_000,
 } as const;
 
 /**

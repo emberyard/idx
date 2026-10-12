@@ -425,6 +425,8 @@ exports[`toCss > is stable 1`] = `
   --idx-size-dialog: 480px;
   --idx-size-toast: 320px;
   --idx-size-tooltip-max: 280px;
+  --idx-size-tray: 380px;
+  --idx-size-tray-list-max: 360px;
   --idx-size-scrollbar: 6px;
   --idx-size-composer-min: 72px;
   --idx-size-composer-max: 320px;
@@ -599,6 +601,8 @@ exports[`toCss > is stable 1`] = `
   --spacing-dialog: var(--idx-size-dialog);
   --spacing-toast: var(--idx-size-toast);
   --spacing-tooltip-max: var(--idx-size-tooltip-max);
+  --spacing-tray: var(--idx-size-tray);
+  --spacing-tray-list-max: var(--idx-size-tray-list-max);
   --spacing-scrollbar: var(--idx-size-scrollbar);
   --spacing-composer-min: var(--idx-size-composer-min);
   --spacing-composer-max: var(--idx-size-composer-max);

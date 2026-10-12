@@ -189,6 +189,8 @@ export const size = {
   /** Transcript find bar (⌘F): the query field and the "n of m" counter. */
   'find-input': '200px', 'find-count': '72px',
   palette: '560px', dialog: '480px', toast: '320px', 'tooltip-max': '280px',
+  /** IDX-62: the Running tray (background tasks and subagents of a chat). */
+  tray: '380px', 'tray-list-max': '360px',
   scrollbar: '6px', 'composer-min': '72px', 'composer-max': '320px', attachment: '44px',
   'empty-tile': '36px', 'palette-top': '64px',
   /** Settings ▸ Third-party notices (IDX-33): an expanded licence text scrolls past this height. */

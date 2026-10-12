@@ -100,6 +100,8 @@ export interface Actions {
   goHome(): void;
   send(input: { text: string; attachments: AttachmentRef[]; mode: SendMode }): Promise<SendResult>;
   interrupt(): Promise<void>;
+  /** ticket 62: stop one task (subagent, background shell, monitor) of a chat. */
+  stopTask(sessionId: string, taskId: string): Promise<void>;
   answerPermission(sessionId: string, permissionId: string, decision: PermissionDecision): Promise<void>;
   setModel(model: string): Promise<void>;
   setMode(mode: PermissionMode): Promise<void>;
@@ -728,6 +730,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       }
     },
     interrupt: withSession((sessionId) => client.call('session.interrupt', { sessionId }).catch(fail("Couldn't stop"))),
+    stopTask: (sessionId, taskId) => client.call('session.stopTask', { sessionId, taskId }).catch(fail("Couldn't stop the task")),
     answerPermission: (sessionId, permissionId, decision) =>
       client.call('session.answerPermission', { sessionId, permissionId, decision }).catch(fail("Answer wasn't delivered")),
     async setModel(model) {
