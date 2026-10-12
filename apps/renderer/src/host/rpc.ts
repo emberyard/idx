@@ -38,6 +38,8 @@ export interface RendererLayout {
   pinnedChats?: string[];
   /** Decision D5: the terminal drawer under the chat. Absent = closed at the default height. */
   drawer?: { open: boolean; height: number };
+  /** The saved layout was empty: a window main just created (e.g. a tab moved to a new window), never saved by a renderer. */
+  fresh?: true;
 }
 /** Window as the renderer sees it (layout translated by client.ts). */
 export type Window = Omit<WireWindow, 'layout'> & { layout: RendererLayout };

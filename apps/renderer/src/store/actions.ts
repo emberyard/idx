@@ -33,6 +33,11 @@ export interface Actions {
    * Chats list). Persisted with the window layout.
    */
   pinChat(projectId: string, pinned: boolean): void;
+  /**
+   * D1: opens a quick chat from the Chats list / ⌘K. When another window has it in front, that window comes forward
+   * instead (moving it here could close a window that held only that chat). Selects `sessionId`, else its newest.
+   */
+  openChat(projectId: string, sessionId?: string): Promise<void>;
   /** Decision D5: ⌃` shows / hides the terminal drawer under the chat (in the project folder); hiding refocuses the composer. */
   toggleDrawer(): void;
   /** The drawer's terminal for this project, created on first use (the drawer asks when it shows a project without one). */
@@ -348,11 +353,20 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         return { pinnedChats: next, windowProjectIds: windowPlaces(s.windowProjectIds, s.projects, next, s.activeProjectId) };
       });
     },
+    async openChat(projectId, sessionId) {
+      if (!get().windowProjectIds.includes(projectId) && await preload().focusProjectElsewhere(projectId)) return;
+      void openProject(projectId);
+      const st = get();
+      const target = sessionId ?? (st.activeSessionByProject[projectId] ? undefined
+        : Object.values(st.sessions).filter((x) => x.projectId === projectId && !x.archived && !st.pendingArchive[x.id] && x.kind !== 'shell')
+          .sort((a, b) => b.lastEventAt - a.lastEventAt)[0]?.id);
+      if (target) selectSession(projectId, target);
+    },
     toggleDrawer() {
       const s = get();
+      if (!s.activeProjectId) return; // Home has no folder for a shell (an open drawer shows again in the next project)
       if (s.drawer.open) { set({ drawer: { ...s.drawer, open: false }, composerFocus: s.composerFocus + 1 }); return; }
       const projectId = s.activeProjectId;
-      if (!projectId) return; // Home has no folder for a shell
       set((st) => ({
         view: 'chat',
         drawer: { ...st.drawer, open: true },
@@ -382,7 +396,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       if (!destDir) return;
       const p = await client.call('project.promote', { projectId, destDir }).catch(fail("Couldn't move the sandbox"));
       if (p) {
-        set((s) => ({ projects: { ...s.projects, [p.id]: p } }));
+        // A promoted chat is a folder now: it gets this window's strip tab (it left the Chats list).
+        set((s) => ({ projects: { ...s.projects, [p.id]: p }, windowProjectIds: s.windowProjectIds.includes(p.id) ? s.windowProjectIds : [...s.windowProjectIds, p.id] }));
         toast({ title: `Moved to ${p.path}` });
       }
     },
@@ -513,7 +528,9 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       const p = get().activeProjectId;
       const st = get();
       // Nothing left to close on the only tab (no session, panel shut): ⌘W goes Home. The tab stays in the strip.
-      if (p && !selectActiveSessionId(st) && !st.rightPanel.open && stripOrder(st).length <= 1) { goHome(); return; }
+      // D1: an unpinned chat in front counts as the tab it used to be, so ⌘W behaves exactly as before (D3 open).
+      const places = stripOrder(st).length + (p && !stripOrder(st).includes(p) ? 1 : 0);
+      if (p && !selectActiveSessionId(st) && !st.rightPanel.open && places <= 1) { goHome(); return; }
       if (p) selectSession(p, null);
       set((s) => (s.rightPanel.open ? { rightPanel: { ...s.rightPanel, open: false } } : {}));
     },

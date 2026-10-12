@@ -140,6 +140,9 @@ it('D1 + D5: pinned strip chats and the terminal drawer (open, height) round-tri
   expect(layoutFromWire(JSON.parse(JSON.stringify(wire)))).toEqual(l);
   // A window saved before D1 has no pinnedChats (migrated on hydrate); a bad drawer height falls back to the default.
   expect(layoutFromWire({ sidebarCollapsed: false }).pinnedChats).toBeUndefined();
+  expect(layoutFromWire({ sidebarCollapsed: false }).fresh).toBeUndefined();
+  // An empty saved layout = a window main just made (a tab moved to a new window): hydrate keeps its chats pinned.
+  expect(layoutFromWire({}).fresh).toBe(true);
   expect(layoutFromWire({ drawerOpen: true, drawerHeight: -4 }).drawer).toEqual({ open: true, height: LAYOUT.drawer.default });
   expect(layoutFromWire({ drawerHeight: 10 }).drawer).toEqual({ open: false, height: LAYOUT.drawer.min });
 });

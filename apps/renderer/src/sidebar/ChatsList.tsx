@@ -91,11 +91,7 @@ export function ChatsList() {
   const rows = useMemo(() => sidebarChats({ projects, sessions, pendingArchive: hidden }), [projects, sessions, hidden]);
   const max = RENDERER.chatsList.visible;
   const shown = all ? rows : rows.slice(0, max);
-  const open = (row: ChatRow) => {
-    const id = row.project.id;
-    void actions.openProject(id);
-    if (row.session && !store.getState().activeSessionByProject[id]) actions.selectSession(id, row.session.id);
-  };
+  const open = (row: ChatRow) => void actions.openChat(row.project.id);
   return (
     <section aria-label="Chats" className="flex flex-col gap-0.5">
       <div className="flex h-control-sm items-center gap-1.5 px-2.5 text-xs font-medium text-sidebar-muted-foreground">

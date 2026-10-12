@@ -39,6 +39,7 @@ export const IPC_ARGS = {
   [IPC.windowMoveProject]: z.tuple([ProjectId, z.union([z.literal('new'), Id.max(IPC_LIMITS.idChars)])]),
   [IPC.windowOpenNew]: z.tuple([z.array(ProjectId).max(IPC_LIMITS.projectsPerWindow).optional()]),
   [IPC.windowProjectMenu]: z.tuple([ProjectId]),
+  [IPC.windowFocusProject]: z.tuple([ProjectId]),
   [IPC.dragStart]: z.tuple([ProjectId]),
   [IPC.dragDrop]: z.tuple([z.number().int().nonnegative().max(IPC_LIMITS.dropIndexMax)]),
   [IPC.dragEnd]: z.tuple([]),

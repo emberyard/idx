@@ -54,6 +54,7 @@ export function layoutFromWire(w: PanelLayout | undefined): RendererLayout {
     sidebarOpen: !(w?.sidebarCollapsed ?? false), rightPanel: { open: w?.rightPanel != null, tab }, sizes: sizesFromSaved(w ?? {}),
     ...(pinned ? { pinnedChats: pinned } : {}),
     drawer: { open: w?.drawerOpen === true, height: drawerHeightFromSaved(w?.drawerHeight) },
+    ...(!w || Object.keys(w).length === 0 ? { fresh: true as const } : {}),
   };
 }
 const windowFromWire = (w: WireWindow): Window => ({ ...w, layout: layoutFromWire(w.layout) });

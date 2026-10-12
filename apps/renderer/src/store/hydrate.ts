@@ -176,7 +176,8 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
       ...(me?.layout?.rightPanel ? { sidebarOpen: me.layout.sidebarOpen, rightPanel: me.layout.rightPanel, sizes: me.layout.sizes ?? DEFAULT_SIZES } : {}),
       ...(me?.layout?.drawer ? { drawer: me.layout.drawer } : {}),
       // D1: a window saved before quick chats moved to the sidebar has no list yet (null): migrated below.
-      pinnedChats: me ? me.layout?.pinnedChats ?? null : [],
+      // A fresh window (main made it for a moved tab) keeps its chats pinned: only strip tabs move between windows.
+      pinnedChats: !me ? [] : me.layout?.pinnedChats ?? (me.layout?.fresh ? windowProjectIds.filter((id) => projects.some((p) => p.id === id && p.kind === 'sandbox')) : null),
       draft: { ...get().draft, profileId: profileForProject(profiles, activeProjectId), mode: modeForProject(activeProjectId), model: preferredModel(activeProjectId) },
       connection: 'open',
     });

@@ -36,17 +36,17 @@ export function CommandPalette() {
         id: `project:${p.id}`, group: 'Projects', label: p.name,
         hint: p.kind === 'sandbox' ? SANDBOX_CHAT_HINT : p.path, recency: p.lastOpenedAt,
         running: isProjectBusy(st, p.id) !== null,
-        run: () => {
-          void actions.openProject(p.id);
-          if (chat?.session && !st.activeSessionByProject[p.id]) actions.selectSession(p.id, chat.session.id);
-        },
+        run: () => void (chat ? actions.openChat(p.id) : actions.openProject(p.id)),
       };
     });
     // Same rule as Home: sessions of archived projects are not offered (opening one would un-archive it).
     const sessionItems = Object.values(sessions).filter((x) => isListedSession(x, projects, st.pendingArchive)).map((x): PaletteItem => ({
       id: `session:${x.id}`, group: 'Sessions', label: x.title, hint: placeOf(projects[x.projectId]), recency: x.lastEventAt,
       running: x.status === 'working' || x.status === 'needs_you',
-      run: () => { void actions.openProject(x.projectId); actions.selectSession(x.projectId, x.id); },
+      run: () => {
+        if (projects[x.projectId]?.kind === 'sandbox') { void actions.openChat(x.projectId, x.id); return; }
+        void actions.openProject(x.projectId); actions.selectSession(x.projectId, x.id);
+      },
     }));
     const cmd = (id: string, label: string, run: () => void, keys?: string): PaletteItem =>
       ({ id: `cmd:${id}`, group: 'Commands', label, recency: 0, running: false, run, ...(keys ? { keys } : {}) });

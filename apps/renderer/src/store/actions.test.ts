@@ -208,6 +208,37 @@ describe('actions', () => {
     expect(st.terminals.p1).toEqual([{ id: term }]);
     expect(st.rightPanel).toEqual({ open: true, tab: 'terminal' });
   });
+  it('D1: a chat in front in another window is focused there, never moved here; otherwise it opens with its newest session', async () => {
+    const { host, store, actions } = setup(null);
+    store.setState((s) => ({
+      projects: { ...s.projects, c1: makeProject({ id: 'c1', kind: 'sandbox' }) },
+      sessions: { a: makeSession({ id: 'a', projectId: 'c1', lastEventAt: 1 }), b: makeSession({ id: 'b', projectId: 'c1', lastEventAt: 2 }) },
+    }));
+    vi.mocked(pm().focusProjectElsewhere).mockResolvedValueOnce(true);
+    await actions.openChat('c1');
+    expect(store.getState().activeProjectId).toBe('p1');
+    expect(host.calls.some((c) => c.method === 'project.open')).toBe(false);
+    await actions.openChat('c1');
+    expect(store.getState().activeProjectId).toBe('c1');
+    expect(store.getState().activeSessionByProject.c1).toBe('b');
+  });
+  it('D1: promoting a chat that is not in front gives the new folder a strip tab (it never vanishes)', async () => {
+    const { host, store, actions } = setup(null);
+    store.setState((s) => ({ projects: { ...s.projects, c2: makeProject({ id: 'c2', kind: 'sandbox' }) } }));
+    vi.mocked(pm().pickFolder).mockResolvedValueOnce('/Users/me/Code');
+    host.handlers['project.promote'] = (p) => makeProject({ id: p.projectId, kind: 'repo', path: `${p.destDir}/notes` });
+    await actions.promoteProject('c2');
+    expect(stripOrder(store.getState())).toEqual(['p1', 'c2']);
+  });
+  it('D3 unchanged: ⌘W on an unpinned chat with no session goes Home only when it would have been the only tab', () => {
+    const { store, actions } = setup(null);
+    store.setState((s) => ({ projects: { ...s.projects, c1: makeProject({ id: 'c1', kind: 'sandbox' }) }, activeProjectId: 'c1', windowProjectIds: ['p1', 'c1'], activeSessionByProject: { c1: null } }));
+    actions.closeSession();
+    expect(store.getState().activeProjectId).toBe('c1');
+    store.setState({ windowProjectIds: ['c1'] });
+    actions.closeSession();
+    expect(store.getState().activeProjectId).toBeNull();
+  });
   it('does not echo window state while booting', () => {
     const store = createIdxStore('w1');
     const host = createFakeHost();

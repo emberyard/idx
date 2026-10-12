@@ -44,6 +44,8 @@ export interface IdxPreload {
   /** The running app's name: PRODUCT_NAME, or PRODUCT_NAME + " Dev" for dev builds. */
   productName: string;
   moveProject(projectId: string, target: MoveTarget): Promise<void>;
+  /** D1: focus the other window that holds this project; false when no other window does (nothing moves). */
+  focusProjectElsewhere(projectId: string): Promise<boolean>;
   /** Opens an empty new window (File › New Window ⌘⇧N). */
   newWindow(): Promise<void>;
   openExternal(url: string): Promise<void>;
@@ -146,6 +148,7 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
     hostToken: b.hostToken,
     appVersion: b.appVersion,
     productName: b.productName || PRODUCT_NAME,
+    focusProjectElsewhere: (projectId) => b.window.focusProject(projectId).catch(() => false),
     async moveProject(projectId, target) {
       await b.window.moveProject(projectId, target.kind === 'new-window' ? 'new' : target.windowId);
     },

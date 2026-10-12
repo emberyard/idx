@@ -4,6 +4,7 @@ import { createFakeHost } from '../test/fakeHost';
 import { makeMessage, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';
 import { fullHistory, hydrate, loadMessages, migrateStripChats, refresh } from './hydrate';
 import { sidebarChats, stripOrder } from './selectors';
+import { adoptWindowState } from './reduce';
 import { makePermission } from '../test/fixtures';
 import { createIdxStore } from './store';
 
@@ -170,6 +171,23 @@ describe('D1 migration: open sandbox tabs become Chats-list rows', () => {
     expect(migrateStripChats(s)).toEqual({ pinnedChats: ['c1'], windowProjectIds: ['f', 'c1', 'c3'] });
   });
 
+  it('a fresh window (main made it for a moved tab, empty layout) keeps its chats pinned', async () => {
+    const store = createIdxStore('w1');
+    await hydrate(host({ fresh: true }), store); // client.ts marks an empty wire layout fresh (client.test)
+    expect(store.getState().pinnedChats).toEqual(['c1', 'c2', 'c3']);
+    expect(stripOrder(store.getState())).toEqual(['f', 'c1', 'c2', 'c3']);
+  });
+  it('a pinned chat dragged in from another window arrives in front and keeps its tab', async () => {
+    const store = createIdxStore('w1');
+    await hydrate(host({ pinnedChats: [] }), store);
+    expect(stripOrder(store.getState())).toEqual(['f']);
+    const c9 = makeProject({ id: 'c9', kind: 'sandbox' });
+    store.setState((s) => ({ projects: { ...s.projects, c9 } }));
+    const st = store.getState();
+    store.setState(adoptWindowState(st, { projectIds: [...st.windowProjectIds, 'c9'], activeProjectId: 'c9' }));
+    expect(store.getState().pinnedChats).toEqual(['c9']);
+    expect(stripOrder(store.getState())).toEqual(['f', 'c9']);
+  });
   it('runs once: a window that already has pinnedChats keeps exactly those (an unpinned chat is not re-pinned)', async () => {
     const store = createIdxStore('w1');
     await hydrate(host({ pinnedChats: ['c2'] }), store);

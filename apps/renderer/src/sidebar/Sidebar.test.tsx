@@ -102,6 +102,13 @@ describe('Sidebar: quick chats live in a Chats list (D1)', () => {
     expect(store.getState().activeSessionByProject.c3).toBe('s3');
     expect(store.getState().pinnedChats).toEqual([]);
   });
+  it('a chat with more than one session (⌘T, Fork) keeps its session list and New session above the Chats list', () => {
+    const two = { ...chatSessions, x1: makeSession({ id: 'x1', projectId: 'c9', title: 'Older in c9', lastEventAt: Date.now() - 1000 }) };
+    renderWithIdx(<Sidebar />, { state: { ...state, sessions: two, activeProjectId: 'c9', sessionsLoad: { c9: { status: 'ready' as const, error: null } } } });
+    expect(screen.getByRole('button', { name: 'New session' })).toBeInTheDocument();
+    expect(screen.getAllByText('Older in c9').length).toBeGreaterThan(0);
+    expect(screen.getByRole('list', { name: 'Chats' })).toBeInTheDocument();
+  });
   it('the chat in front is the selected row; its menu pins it to the strip, unpins it and promotes it', async () => {
     vi.mocked(pm().pickFolder).mockResolvedValueOnce('/Users/me/Code');
     const client = createFakeHost({ 'project.promote': (p) => makeProject({ id: p.projectId, name: 'notes', kind: 'repo', path: '/Users/me/Code/notes' }) });

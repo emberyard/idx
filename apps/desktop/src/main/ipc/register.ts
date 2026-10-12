@@ -18,7 +18,7 @@ export interface IpcLike {
 }
 
 export interface IpcDeps {
-  windows: Pick<WindowManager, 'getState' | 'update' | 'moveProject' | 'openNew' | 'windowOf'>;
+  windows: Pick<WindowManager, 'getState' | 'update' | 'moveProject' | 'openNew' | 'windowOf' | 'focusProject'>;
   drag: Pick<DragCoordinator, 'start' | 'drop' | 'end'>;
   browser: Pick<BrowserManager, 'openTab' | 'closeTab' | 'activate' | 'list' | 'navigate' | 'back' | 'forward' | 'reload' | 'setPanel' | 'projectOf'>;
   updater: Pick<UpdaterController, 'check' | 'install' | 'getStatus'>;
@@ -95,6 +95,14 @@ export function registerIpc(ipc: IpcLike, d: IpcDeps): void {
   handle(IPC.windowUpdate, (e, [patch]) => { d.windows.update(who(e), patch); });
   handle(IPC.windowMoveProject, (e, [projectId, to]) => { who(e); return d.windows.moveProject(projectId, to); });
   handle(IPC.windowOpenNew, (e, [projectIds]) => { who(e); return d.windows.openNew(projectIds ?? []); });
+  // D1: a quick chat from the shared Chats list that is in front in another window: bring that window forward instead
+  // of moving the chat (a move would close a window that held only that chat). False when no other window has it.
+  handle(IPC.windowFocusProject, (e, [projectId]) => {
+    const me = who(e);
+    const owner = d.windows.windowOf(projectId);
+    if (owner === undefined || owner === me) return false;
+    return d.windows.focusProject(projectId) !== undefined;
+  });
   handle(IPC.windowProjectMenu, (e, [projectId]) => { d.showProjectMenu(own(e, projectId), projectId); });
 
   safeOn(IPC.dragStart, (e, [projectId]) => { d.drag.start(own(e, projectId), projectId); });

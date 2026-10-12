@@ -34,7 +34,8 @@ export function Sidebar({ rail }: { rail?: ReactNode }) {
     </footer>
   );
   // Home (no project) or a quick chat in front (D1): what waits on you, then the Chats list (the chat in front is selected).
-  if (!projectId || project?.kind === 'sandbox') {
+  // A quick chat with more than one session (⌘T, Fork) keeps the full session list above the Chats list.
+  if (!projectId || (project?.kind === 'sandbox' && total <= 1)) {
     return (
       <nav aria-label="Sessions" data-home={!projectId || undefined} className="surface-grain flex h-full w-full flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground">
         {rail}

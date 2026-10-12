@@ -25,7 +25,7 @@ function AppLicence() {
   const text = useAsync(() => (open ? loadAppLicence() : Promise.resolve('')), [open]);
   return (
     <>
-      <Row label="Licence" description={`${productName()} is open source under the ${ABOUT.licence.name}. ${ABOUT.copyright}.`} compact>
+      <Row label="Licence" description={`${productName()} is licensed under the ${ABOUT.licence.name}. ${ABOUT.copyright}.`} compact>
         <div className="flex items-center gap-2">
           <Badge>{ABOUT.licence.spdx}</Badge>
           <Button size="sm" variant="outline" aria-expanded={open} aria-label={open ? 'Hide licence text' : 'View licence text'} onClick={() => setOpen(!open)}>

@@ -77,12 +77,13 @@ export function applyWindowChanged(s: IdxState, w: IdxWindow): Partial<IdxState>
 
 /**
  * Main pushed this window's projects (restore, a tab dragged in, "Move to window"). D1: a quick chat that arrives
- * and is not the one in front came from another window's strip, where only pinned chats have tabs: it stays pinned.
+ * came from another window's strip (tab drag or its tab menu), where only pinned chats have tabs: it stays pinned.
  */
 export function adoptWindowState(s: Pick<IdxState, 'windowProjectIds' | 'projects' | 'pinnedChats'>, w: { projectIds: readonly string[]; activeProjectId: string | null }): Partial<IdxState> {
   const activeProjectId = activeFrom(w);
   const pinned = s.pinnedChats ?? [];
-  const arrived = w.projectIds.filter((id) => id !== activeProjectId && !s.windowProjectIds.includes(id) && s.projects[id]?.kind === 'sandbox' && !pinned.includes(id));
+  // Chats this window opens itself are already in windowProjectIds before main echoes them, so only moves arrive here.
+  const arrived = w.projectIds.filter((id) => !s.windowProjectIds.includes(id) && s.projects[id]?.kind === 'sandbox' && !pinned.includes(id));
   return {
     windowProjectIds: [...w.projectIds], activeProjectId,
     ...(arrived.length > 0 && s.pinnedChats !== null ? { pinnedChats: [...pinned, ...arrived] } : {}),
