@@ -15,6 +15,8 @@ export const RpcErrorCode = {
   Timeout: -32010,
   /** IDX-46: no usable `claude` CLI; `data` is the `ClaudeCheck` that failed. The UI offers install / set path. */
   ClaudeNotFound: -32020,
+  /** IDX-38: no usable `gemini` CLI (and no `agy` fallback); `data` is the `GeminiCheck` that failed. */
+  GeminiNotFound: -32021,
   Closed: -32011,
 } as const;
 

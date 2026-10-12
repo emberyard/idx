@@ -15,7 +15,7 @@ const SPEC_METHODS = [
 const ADDED_METHODS = ['session.messages', 'window.unregister', 'files.reveal', 'session.commands', 'session.models', 'session.diff',
   'session.quickStart', 'project.rename', 'settings.get', 'settings.set', 'session.setPinned',
   'session.unarchive', 'project.unarchive', 'profile.setEnv', 'session.search', 'session.revert', 'mcp.status',
-  'secrets.status', 'secrets.provide', 'secrets.reset', 'claude.check',
+  'secrets.status', 'secrets.provide', 'secrets.reset', 'claude.check', 'gemini.check',
   'view.list', 'view.open', 'view.move', 'view.close', 'view.locate'];
 const SPEC_EVENTS = ['session.event', 'terminal.data', 'attention.changed', 'project.changed', 'files.changed'];
 
@@ -77,6 +77,16 @@ describe('rpc contract', () => {
     expect(methods['settings.get'].result.parse({ sandboxCleanupDays: 14 })).toEqual({ sandboxCleanupDays: 14 });
     expect(methods['settings.set'].params.parse({ claudePath: '/opt/homebrew/bin/claude' })).toEqual({ claudePath: '/opt/homebrew/bin/claude' });
     expect(methods['settings.set'].params.safeParse({ claudePath: 'x'.repeat(5000) }).success).toBe(false);
+  });
+
+  it('validates gemini.check (IDX-38), the GeminiNotFound code and the geminiPath setting', async () => {
+    expect(methods['gemini.check'].params.parse({ profileId: 'gemini' })).toEqual({ profileId: 'gemini' });
+    const ok = { found: true, path: '/n/bin/gemini', source: 'login-shell', version: '0.63.0', auth: 'api-key', authDetail: 'x', agyFound: false, tried: [] };
+    expect(methods['gemini.check'].result.parse(ok)).toEqual(ok);
+    expect(methods['gemini.check'].result.safeParse({ ...ok, auth: 'oauth' }).success).toBe(false);
+    const { RpcErrorCode } = await import('../src/rpc/wire.js');
+    expect(RpcErrorCode.GeminiNotFound).toBe(-32021);
+    expect(methods['settings.set'].params.safeParse({ geminiPath: 'x'.repeat(5000) }).success).toBe(false);
   });
 
   it('validates claude.check (IDX-47) and the ClaudeNotFound error code (IDX-46)', async () => {
