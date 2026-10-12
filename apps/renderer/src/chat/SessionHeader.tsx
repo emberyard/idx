@@ -1,8 +1,7 @@
-import { keysFor, MODELS, permissionModeInfo } from '#config';
+import { keysFor } from '#config';
 import { formatShortcut } from '../lib/format';
-import { Archive, ArrowDownToLine, ChevronDown, Copy, Cpu, Ellipsis, GitFork, Pencil, PictureInPicture2, Pin, PinOff, ShieldCheck, ShieldOff, SquareTerminal } from 'lucide-react';
+import { Archive, ArrowDownToLine, ChevronDown, Copy, Ellipsis, GitFork, Pencil, PictureInPicture2, Pin, PinOff, SquareTerminal } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
-import { modelLabel } from '../composer/models';
 import { useShortcuts } from '../keys/shortcuts';
 import { copyText } from '../lib/clipboard';
 import { cn } from '../lib/cn';
@@ -46,12 +45,12 @@ function TitleEditor({ initial, onDone, className }: { initial: string; onDone: 
 
 /**
  * The slim row at the top of the chat column (decision D2 pending; Settings ▸ General can hide it):
- * project / title (click to rename), read-only model and mode chips mirroring the composer's
- * pickers, and the session menu (⋯, also on the title's chevron).
+ * project / title (click to rename), the session's cost so far, and the session menu (⋯, also on the title's chevron).
+ * The model and mode live only in the composer (ticket 58: shown once).
  */
-type HeaderFields = Pick<Session, 'projectId' | 'title' | 'model' | 'permissionMode' | 'providerSessionId' | 'pinned'>;
+type HeaderFields = Pick<Session, 'projectId' | 'title' | 'providerSessionId' | 'pinned'>;
 function headerFields(s: Session | undefined): HeaderFields | undefined {
-  return s && { projectId: s.projectId, title: s.title, model: s.model, permissionMode: s.permissionMode, providerSessionId: s.providerSessionId, pinned: s.pinned };
+  return s && { projectId: s.projectId, title: s.title, providerSessionId: s.providerSessionId, pinned: s.pinned };
 }
 
 /**
@@ -66,7 +65,6 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
   // re-render per message would re-measure the truncated title (a forced layout) for nothing.
   const session = useIdx(useShallow((s: IdxState) => headerFields(sessionId ? s.sessions[sessionId] : undefined)));
   const project = useIdx((s) => (session ? s.projects[session.projectId] : undefined));
-  const models = useIdx((s) => s.models);
   const stripPinned = useIdx((s) => (session ? (s.pinnedChats ?? []).includes(session.projectId) : false));
   const usage = useIdx((s) => latestUsage(sessionId ? s.messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
   const store = useIdxStore();
@@ -84,8 +82,6 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
 
   const noDrag = embedded ? 'app-no-drag' : undefined;
   const Row = embedded ? 'div' : 'header';
-  const mode = permissionModeInfo(session.permissionMode ?? store.getState().draft.mode);
-  const model = modelLabel(session.model ?? MODELS.defaultAlias, models);
   const started = session.providerSessionId !== undefined;
   const title = session.title || 'New session';
   // A quick chat's sandbox is named after its first prompt, i.e. the chat title: "x / x" says nothing twice.
@@ -145,10 +141,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
           {`≈ ${formatUsd(usage.totalCostUsd)} · ${formatTokens(usage.totalTokens)} tokens`}
         </span>
       ) : null}
-      <span className={chip} title={`Model: ${model} (change it in the composer)`}><Cpu aria-hidden /><span className="truncate">{model}</span></span>
-      <span className={cn(chip, mode.dangerous && 'text-error-foreground')} title="Permission mode (change it in the composer)">
-        {mode.dangerous ? <ShieldOff aria-hidden /> : <ShieldCheck aria-hidden />}<span className="truncate">{mode.label}</span>
-      </span>
+      {/* ticket 58: no model / mode chips here — the composer right below shows (and changes) both. */}
       <DropdownMenu label="Session" align="end" entries={entries} anchorRef={menuAnchor} open={menuOpen} onOpenChange={setMenuOpen}
         trigger={(p) => <Button {...p} aria-label="Session actions" size="xs" variant="ghost-muted" className={cn('size-control-xs px-0', noDrag)}><Ellipsis /></Button>} />
     </Row>

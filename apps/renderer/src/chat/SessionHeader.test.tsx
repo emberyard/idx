@@ -29,13 +29,13 @@ const openMenu = async (user: ReturnType<typeof setup>['user']) => {
 };
 
 describe('SessionHeader', () => {
-  it('shows project / title and read-only model + mode chips', () => {
+  it('shows project / title, and leaves the model + mode to the composer (shown once, ticket 58)', () => {
     setup();
     const header = screen.getByRole('banner', { name: 'Session' });
     expect(header).toHaveTextContent('site');
     expect(within(header).getByRole('button', { name: 'Rename session: Add farewell' })).toBeInTheDocument();
-    expect(within(header).getByText('Big Model')).toBeInTheDocument();
-    expect(within(header).getByText('Plan only')).toBeInTheDocument();
+    expect(within(header).queryByText('Big Model')).toBeNull();
+    expect(within(header).queryByText('Plan only')).toBeNull();
     expect(within(header).queryByRole('button', { name: /Model|Mode/ })).toBeNull();
   });
   it('a quick chat whose sandbox is named after it shows the title once, not "x / x"', () => {
@@ -48,12 +48,6 @@ describe('SessionHeader', () => {
     expect(screen.getAllByRole('banner', { name: 'Session' })[1]).toHaveTextContent(/Add farewell\s*\/\s*Add farewell/);
   });
 
-  it('a dangerous mode chip is only the error colour (the grey class is merged away)', () => {
-    renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: { ...s1, permissionMode: 'bypass' as const } } } });
-    const chip = screen.getByTitle(/Permission mode/);
-    expect(chip).toHaveClass('text-error-foreground');
-    expect(chip).not.toHaveClass('text-muted-foreground');
-  });
   it('title is inline-editable: Enter renames, Esc cancels', async () => {
     const { user, client, on } = setup();
     on('session.rename', (p) => ({ ...s1, title: p.title as string }));
