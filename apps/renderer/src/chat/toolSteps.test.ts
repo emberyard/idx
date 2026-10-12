@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  bashExit, bashOutput, editPairs, formatElapsed, keyValues, matchCount, mcpName, parseQuestions, plural, previewText, readRange,
+  argsSummary, bashExit, bashOutput, editPairs, formatElapsed, keyValues, matchCount, mcpName, parseQuestions, plural, previewText, readRange,
   searchLinks, stepElapsed, stepStatus, toolSummary, toolTitle,
 } from './toolSteps';
 import type { ToolCall } from './timeline';
@@ -28,8 +28,8 @@ describe('tool step wording (ticket 64)', () => {
     expect(toolSummary('ExitPlanMode', { plan: '# Plan: add hello.sh\n1. x' })).toBe('Plan: add hello.sh');
     expect(toolSummary('AskUserQuestion', { questions: [{ question: 'Which DB?' }] })).toBe('Which DB?');
     expect(toolSummary('TodoWrite', { todos: [{}, {}] })).toBe('2 items');
-    expect(toolSummary('mcp__yantra__task_update', { task_id: 'task-1', status: 'done' })).toBe('task-1');
-    expect(toolSummary('Mystery', { n: 1 })).toBe('{"n":1}');
+    expect(toolSummary('mcp__yantra__task_update', { task_id: 'task-1', status: 'done' })).toBe('task_id task-1 · status done');
+    expect(toolSummary('Mystery', { n: 1 })).toBe('n 1');
   });
   it('Read range from offset/limit, else from the numbered result', () => {
     expect(readRange({ offset: 10, limit: 40 }, null)).toBe('lines 10–49');
@@ -42,8 +42,8 @@ describe('tool step wording (ticket 64)', () => {
     expect(matchCount('Grep', 'Found 3 files\na.ts\nb.ts\nc.ts')).toBe('3 files');
     expect(matchCount('Grep', 'Found 1 file\na.ts')).toBe('1 file');
     expect(matchCount('Grep', 'No matches found')).toBe('0 matches');
-    expect(matchCount('Grep', 'a.ts:1:x\na.ts:9:y')).toBe('2 matches');
-    expect(matchCount('Grep', 'Found 12 total occurrences across 3 files.')).toBe('12 occurrences');
+    expect(matchCount('Grep', 'a.ts:1:x\na.ts:9:y', { output_mode: 'content' })).toBe('2 matches');
+    expect(matchCount('Grep', 'Found 12 total occurrences across 3 files.')).toBe('12 matches');
     expect(matchCount('Glob', 'src/a.md\nsrc/b.md')).toBe('2 files');
     expect(matchCount('Glob', 'No files found')).toBe('0 files');
     expect(matchCount('Glob', null)).toBeNull();
@@ -94,5 +94,29 @@ describe('tool step wording (ticket 64)', () => {
     expect(parseQuestions({ questions: [{ question: 'Q?', header: 'H', multiSelect: true, options: [{ label: 'A', description: 'a' }] }] }))
       .toEqual([{ question: 'Q?', header: 'H', multiSelect: true, options: [{ label: 'A', description: 'a' }] }]);
     expect(parseQuestions({})).toEqual([]);
+  });
+});
+
+describe('verifier follow-ups (ticket 64)', () => {
+  it('Grep counts every real CLI result shape', () => {
+    const page = '[Showing results with pagination = limit: 100]';
+    expect(matchCount('Grep', `a.ts:3:foo\nb.ts:9:foo\n\n${page}`, { output_mode: 'content' })).toBe('2 matches');
+    expect(matchCount('Grep', 'a.ts-2-ctx\na.ts:3:foo\na.ts-4-ctx\n--\nb.ts-8-ctx\nb.ts:9:foo\nb.ts-10-ctx', { output_mode: 'content', '-C': 1 })).toBe('2 matches');
+    expect(matchCount('Grep', 'a.ts:5\nb.ts:7\n\nFound 12 total occurrences across 2 files.', { output_mode: 'count' })).toBe('12 matches');
+    expect(matchCount('Grep', 'a.ts:5\nb.ts:7', { output_mode: 'count' })).toBe('12 matches');
+    expect(matchCount('Grep', `No entries at this offset. ${page}`)).toBe('0 matches');
+    expect(matchCount('Grep', 'Found 3 files\na\nb\nc')).toBe('3 files');
+    expect(matchCount('Grep', 'src/a.ts\nsrc/b.ts')).toBe('2 files');
+  });
+  it('MCP and unknown headers pick the telling argument, never raw JSON or a bare id', () => {
+    expect(argsSummary({ width: 1920, height: 1080 })).toBe('width 1920 · height 1080');
+    expect(argsSummary({ createIfEmpty: true })).toBe('createIfEmpty true');
+    expect(argsSummary({ function: '() => {\n  return 1;\n}' })).toBe('');
+    expect(argsSummary({})).toBe('');
+    expect(argsSummary({ cloudId: 'only4values.atlassian.net', jql: 'project = IDX ORDER BY created' })).toBe('project = IDX ORDER BY created');
+    expect(argsSummary({ fileKey: 'aB3dE9xYz', code: 'figma.currentPage.selection' })).toBe('fileKey aB3dE9xYz · code figma.currentPage.selection');
+    expect(argsSummary({ taskId: '3', status: 'completed' })).toBe('taskId 3 · status completed');
+    expect(argsSummary({ actions: [{}, {}, {}] })).toBe('actions ×3');
+    expect(argsSummary({ title: 'Ship the release' })).toBe('Ship the release');
   });
 });

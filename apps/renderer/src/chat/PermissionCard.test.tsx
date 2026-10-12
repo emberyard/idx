@@ -163,3 +163,31 @@ it('says a description once: the driver text and the command description are not
   renderWithIdx(<PermissionCard permission={web} active />);
   expect(screen.getAllByText('https://example.com')).toHaveLength(1);
 });
+
+describe('question card follow-ups (verifier)', () => {
+  const questions = [
+    { question: 'Which format?', header: 'Format', multiSelect: false, options: [{ label: 'Summary', description: '' }, { label: 'Detailed', description: '' }] },
+    { question: 'Which sections?', header: 'Sections', multiSelect: true, options: [{ label: 'Intro', description: '' }, { label: 'Outro', description: '' }] },
+  ];
+  const q = makePermission({ id: 'q2', sessionId: 's1', tool: 'AskUserQuestion', isQuestion: true, input: { questions } });
+  it('a multi-select "Other" can be unchecked, and its text is then not sent', async () => {
+    const { user, client } = renderWithIdx(<PermissionCard permission={q} active />);
+    await user.click(screen.getByRole('radio', { name: /Summary/ }));
+    await user.click(screen.getByRole('checkbox', { name: /Intro/ }));
+    await user.type(screen.getByRole('textbox', { name: /Other answer for: Which sections/ }), 'zzz');
+    const other = screen.getAllByRole('checkbox').at(-1)!;
+    expect(other).toBeChecked();
+    await user.click(other);
+    await new Promise((r) => requestAnimationFrame(() => r(null)));
+    expect(other).not.toBeChecked();
+    await user.click(screen.getByRole('button', { name: 'Submit answers' }));
+    expect(answers(client.calls)[0]!.answers).toEqual({ 'Which format?': 'Summary', 'Which sections?': ['Intro'] });
+  });
+  it('number keys still work while an option (radio / checkbox) has focus', async () => {
+    const { user } = renderWithIdx(<PermissionCard permission={q} active />);
+    await user.click(screen.getByRole('radio', { name: /Summary/ }));
+    expect(screen.getByRole('radio', { name: /Summary/ })).toHaveFocus();
+    fireEvent.keyDown(screen.getByRole('radio', { name: /Summary/ }), { key: '2' });
+    expect(screen.getByRole('checkbox', { name: /Outro/ })).toBeChecked(); // question 1 answered, so keys moved to question 2
+  });
+});

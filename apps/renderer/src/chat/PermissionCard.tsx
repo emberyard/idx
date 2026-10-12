@@ -40,7 +40,9 @@ function useCardKeys(active: boolean, onKey: (e: KeyboardEvent) => boolean, deps
   useEffect(() => {
     if (!active) return;
     const h = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || isEditableTarget(e.target)) return;
+      // Typing in a field is not an answer; a focused radio / checkbox (after a click on an option) still takes 1/2/3.
+      const choice = e.target instanceof HTMLInputElement && (e.target.type === 'radio' || e.target.type === 'checkbox');
+      if (e.metaKey || e.ctrlKey || e.altKey || (isEditableTarget(e.target) && !choice)) return;
       if (ref.current(e)) e.preventDefault();
     };
     window.addEventListener('keydown', h);
@@ -255,11 +257,14 @@ function QuestionCard({ permission, active, enter }: { permission: Permission; a
       if (qi + 1 < qs.length) setCurrent(qi + 1);
     }
   };
-  const pickOther = (qi: number) => {
+  /** Toggle "Other" (multi-select) or choose it (single); only checking it moves focus into its text field. */
+  const pickOther = (qi: number, focus = true) => {
     const q = qs[qi];
+    const p = picks[qi] ?? EMPTY_PICK;
     if (!q) return;
-    update(qi, (p) => (q.multiSelect ? { ...p, other: !p.other } : { ...p, labels: [], other: true }));
-    requestAnimationFrame(() => otherRefs.current[qi]?.focus());
+    const checking = !q.multiSelect || !p.other;
+    update(qi, (x) => (q.multiSelect ? { ...x, other: !x.other } : { ...x, labels: [], other: true }));
+    if (checking && focus) requestAnimationFrame(() => otherRefs.current[qi]?.focus());
   };
   const submit = () => { if (complete) answer('allow', { answers: questionAnswers(qs, picks) }); };
 
@@ -306,7 +311,7 @@ function QuestionCard({ permission, active, enter }: { permission: Permission; a
                   <span className="shrink-0 text-foreground">{PERMISSION_ANSWER.otherLabel}</span>
                   <input ref={(el) => { otherRefs.current[qi] = el; }} type="text" aria-label={`${PERMISSION_ANSWER.otherLabel} answer for: ${q.question}`}
                     value={p.otherText} placeholder="Type your own answer" maxLength={PERMISSION_ANSWER.messageMaxChars}
-                    onFocus={() => { if (!p.other) pickOther(qi); }}
+                    onFocus={() => { if (!p.other) pickOther(qi, false); }}
                     onChange={(e) => { const v = e.target.value; update(qi, (x) => ({ ...x, otherText: v, other: true, labels: q.multiSelect ? x.labels : [] })); }}
                     onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } }}
                     className="h-control-sm min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-sm placeholder:text-subtle-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />

@@ -503,6 +503,8 @@ export const RENDERER = {
   toolElapsedDecimalBelowMs: 10_000,
   /** Inline Edit diffs keep this many unchanged lines around each change. */
   toolDiffContextLines: 3,
+  /** An MCP / unknown tool's header shows at most this many `name value` arguments. */
+  toolSummaryPairs: 3,
   /** WebSearch steps list at most this many result links. */
   toolSearchLinksShown: 8,
   /** A project dragged out from the strip menu opens its new window this far (px) down and right of this one. */

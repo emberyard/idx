@@ -35,3 +35,8 @@ describe('lineDiff / trimContext (ticket 64 inline edit diffs)', () => {
     expect(trimmed.map((r) => r.text)).toEqual(['…', 'l8', 'l9', 'l10', 'CHANGED', 'l11', 'l12', '…']);
   });
 });
+
+it('a text ending in a newline has no phantom last line (Write "a\\nb\\n" is +2, like the files card)', async () => {
+  const { lineDiff, diffCounts } = await import('./diff');
+  expect(diffCounts(lineDiff('', '#!/bin/sh\necho "bye"\n'))).toEqual({ add: 2, del: 0 });
+});

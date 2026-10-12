@@ -130,7 +130,7 @@ function StepFact({ call }: { call: ToolCall }) {
     return range ? <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{range}</span> : null;
   }
   if (SEARCH_TOOLS.includes(name)) {
-    const n = matchCount(name, output);
+    const n = matchCount(name, output, input);
     return n ? <span data-count className="shrink-0 text-xs text-muted-foreground tabular-nums">{n}</span> : null;
   }
   if (name === 'WebSearch') {

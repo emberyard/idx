@@ -57,8 +57,10 @@ export function turnsWithChanges(messages: readonly Message[]): { messageId: str
  * Line numbers count from 1 within each text (an Edit does not say where in the file it applies).
  */
 export function lineDiff(before: string, after: string): DiffLine[] {
-  const a = before === '' ? [] : before.split('\n');
-  const b = after === '' ? [] : after.split('\n');
+  // A text ending in a newline has no extra empty last line (a file "a\n" is one line, as the Diff panel counts it).
+  const lines = (t: string) => (t === '' ? [] : t.replace(/\n$/, '').split('\n'));
+  const a = lines(before);
+  const b = lines(after);
   const n = a.length;
   const m = b.length;
   const lcs: number[][] = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0));

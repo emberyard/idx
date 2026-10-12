@@ -69,12 +69,35 @@ export function toolSummary(name: string, input: unknown, rel: (p: string) => st
     }
     case 'Skill': return str(input, 'skill') ?? str(input, 'command') ?? '';
     case 'ToolSearch': return str(input, 'query') ?? '';
-    default: {
-      // MCP and unknown tools: the first short string argument, else compact JSON.
-      const first = Object.values(obj(input)).find((v): v is string => typeof v === 'string' && v.length > 0 && !v.includes('\n'));
-      return first ?? JSON.stringify(input ?? {}).slice(0, RENDERER.toolSummaryMaxChars);
-    }
+    default: return argsSummary(input);
   }
+}
+
+/** Arguments that say what an MCP / unknown call is about, in the order they are preferred for its header. */
+const TELLING_KEYS = ['query', 'jql', 'cql', 'command', 'prompt', 'description', 'title', 'subject', 'name', 'url', 'path', 'file_path', 'pattern', 'text', 'message', 'question'];
+/** Ids, keys and hashes: true but not telling. */
+const looksLikeId = (v: string): boolean => /^[\w.:-]+$/.test(v) && (/\d/.test(v) && /[a-z]/i.test(v) || /^\d+$/.test(v)) && !/\s/.test(v);
+
+/**
+ * An MCP / unknown tool's header: the most telling argument (a query, a title, a URL…) as itself, else up to three
+ * `name value` pairs (arrays as `name ×N`). Never raw JSON.
+ */
+export function argsSummary(input: unknown): string {
+  const o = obj(input);
+  for (const k of TELLING_KEYS) {
+    const v = o[k];
+    if (typeof v === 'string' && v.trim() !== '' && !v.includes('\n')) return v.slice(0, RENDERER.toolSummaryMaxChars);
+  }
+  // A free-text value (words or a path) reads on its own; single words and ids read better with their names.
+  const free = Object.entries(o).find(([, v]) => typeof v === 'string' && /[\s/]/.test(v.trim()) && !v.includes('\n') && !looksLikeId(v));
+  if (free) return String(free[1]).slice(0, RENDERER.toolSummaryMaxChars);
+  const pairs = Object.entries(o).flatMap(([k, v]) => {
+    if (typeof v === 'string' && v.trim() !== '' && !v.includes('\n')) return [`${k} ${v}`];
+    if (typeof v === 'number' || typeof v === 'boolean') return [`${k} ${String(v)}`];
+    if (Array.isArray(v)) return [`${k} ×${v.length}`];
+    return [];
+  });
+  return pairs.slice(0, RENDERER.toolSummaryPairs).join(' · ').slice(0, RENDERER.toolSummaryMaxChars);
 }
 
 export const firstLine = (s: string): string => s.split('\n').find((l) => l.trim() !== '')?.trim() ?? '';
@@ -95,21 +118,33 @@ export function readRange(input: unknown, output: string | null): string | null 
   return lo === hi ? `line ${lo}` : `lines ${lo}–${hi}`;
 }
 
-const SINGULAR: Record<string, string> = { files: 'file', lines: 'line', matches: 'match', occurrences: 'occurrence' };
-
-/** Grep/Glob: how many matches the result reports ("Found 3 files", a list, "No files found"). */
-export function matchCount(name: string, output: string | null): string | null {
+/**
+ * Grep / Glob: how many matches the result reports. The CLI's shapes (Claude Code 2.1.x tool results):
+ * files mode "Found N files\n…", content mode one `path:line:text` row per hit (context rows use `-`, groups are split
+ * by `--`), count mode `path:N` rows plus "Found N total occurrences across M files.", "No files found",
+ * "No matches found", "No entries at this offset", and a trailing "[Showing results with pagination …]" note.
+ */
+export function matchCount(name: string, output: string | null, input?: unknown): string | null {
   if (output === null) return null;
-  const text = output.trim();
-  if (text === '' || /^No (files|matches) found/i.test(text)) return plural(0, name === 'Glob' ? 'file' : 'match');
-  const found = /^Found (\d+) (total )?(files?|lines?|matches|occurrences?)/i.exec(text);
-  if (found) {
-    const n = Number(found[1]);
-    const unit = SINGULAR[found[3]!.toLowerCase()] ?? found[3]!.toLowerCase();
-    return plural(n, unit);
+  const lines = output.split('\n').map((l) => l.trimEnd()).filter((l) => l !== '' && !/^\[Showing results with pagination/.test(l) && !/^\(Results are truncated/.test(l));
+  const unit = name === 'Glob' ? 'file' : 'match';
+  const text = lines.join('\n');
+  if (lines.length === 0 || /^No (files|matches|entries)\b/i.test(text)) return plural(0, unit);
+  const total = /Found (\d+) total occurrences?/i.exec(text);
+  if (total) return plural(Number(total[1]), 'match');
+  const files = /^Found (\d+) files?\b/i.exec(text);
+  if (files) return plural(Number(files[1]), 'file');
+  const found = /^Found (\d+) (lines?|matches)\b/i.exec(text);
+  if (found) return plural(Number(found[1]), 'match');
+  if (name === 'Glob') return plural(lines.length, 'file');
+  const mode = str(input, 'output_mode');
+  if (mode === 'count') return plural(lines.reduce((n, l) => n + Number(/:(\d+)$/.exec(l)?.[1] ?? 0), 0), 'match');
+  if (mode === 'content') {
+    // Hits are `path:line:text` (or `line:text` for one file); context rows are `path-line-text`; `--` splits groups.
+    const hits = lines.filter((l) => l !== '--' && /^(?:.*?:)?\d+:/.test(l));
+    return plural(hits.length > 0 ? hits.length : lines.filter((l) => l !== '--').length, 'match');
   }
-  const lines = text.split('\n').filter((l) => l.trim() !== '' && !/^\(Results are truncated/.test(l));
-  return plural(lines.length, name === 'Glob' ? 'file' : 'match');
+  return plural(lines.length, 'file'); // files_with_matches (the default) lists one path per line
 }
 
 /** "1 file" · "3 files" · "1 match" · "2 matches". */
