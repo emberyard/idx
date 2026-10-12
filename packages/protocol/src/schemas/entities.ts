@@ -258,8 +258,19 @@ export function viewTargetKey(v: { kind: ViewKind; projectId: string; ref: { ses
     case 'session': return v.ref.sessionId ? `session:${v.ref.sessionId}` : null;
     case 'terminal': return v.ref.terminalId ? `terminal:${v.ref.terminalId}` : null;
     case 'diff': return `diff:${v.projectId}`;
-    case 'file': return v.ref.path ? `file:${v.projectId}:${v.ref.path}` : null;
+    case 'file': return v.ref.path ? `file:${v.projectId}:${normalizeViewPath(v.ref.path)}` : null;
   }
+}
+
+/** `./src/a.ts`, `src//a.ts` and `src/x/../a.ts` are the same file view as `src/a.ts`. */
+export function normalizeViewPath(path: string): string {
+  const out: string[] = [];
+  for (const seg of path.split('/')) {
+    if (seg === '' || seg === '.') continue;
+    if (seg === '..') out.pop();
+    else out.push(seg);
+  }
+  return out.join('/');
 }
 
 /** Contents of <root>/host.json, read by the desktop app to find the host. */

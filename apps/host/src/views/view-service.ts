@@ -88,6 +88,17 @@ export class ViewService {
     this.deps.broadcast('view.changed', { view: toView(row), removed: true });
   }
 
+  /** IDX-7: an archived session's / project's popped-out views close (their view windows close themselves). */
+  closeForSession(sessionId: string): void {
+    const v = this.locate({ sessionId });
+    if (v) this.close(v.id);
+  }
+
+  closeForProject(projectId: string): void {
+    const rows = this.deps.db.prepare('SELECT id FROM views WHERE project_id = ?').all(projectId) as Array<{ id: string }>;
+    for (const r of rows) this.close(r.id);
+  }
+
   /** A window left the restore set: its views go with it (they would otherwise point at a window that is gone). */
   closeForWindow(windowId: string): void {
     const rows = this.deps.db.prepare('SELECT * FROM views WHERE window_id = ?').all(windowId) as ViewRow[];

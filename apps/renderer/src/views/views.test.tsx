@@ -149,4 +149,18 @@ describe('the view window (ticket 7)', () => {
     await act(async () => { store.setState({ views: { v1: chatView() } }); });
     expect(screen.getByTestId('view-window')).toHaveAttribute('data-view-kind', 'session');
   });
+
+  it('a popped diff shows the session it was popped from (verify-refute: it used to be empty)', async () => {
+    const store = createIdxStore('vw1', { ...base(), activeProjectId: null, activeSessionByProject: {}, windowKind: 'view', views: { v1: chatView({ kind: 'diff', ref: { sessionId: 's1' } }) } });
+    renderWithIdx(<ViewWindow />, { store });
+    await waitFor(() => expect(store.getState().activeSessionByProject.p1).toBe('s1'));
+    expect(screen.getByTestId('view-window')).toHaveAttribute('data-view-kind', 'diff');
+  });
+
+  it('a view window whose view went away (archived elsewhere) closes itself', async () => {
+    const store = createIdxStore('vw1', { ...base(), windowKind: 'view', views: { v1: chatView() } });
+    renderWithIdx(<ViewWindow />, { store });
+    await act(async () => { store.setState({ views: {} }); });
+    expect(getPreloadMock().views.dockThisWindow).toHaveBeenCalled();
+  });
 });

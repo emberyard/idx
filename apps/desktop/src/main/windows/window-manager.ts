@@ -67,6 +67,8 @@ export class WindowManager {
   private early: string | undefined;
   /** IDX-7: view windows closed by dock back (their views are already docked). */
   private readonly closingFromCode = new Set<string>();
+  /** IDX-7: view.list failed at restore: view window records are not pruned (nothing is dropped on a hiccup). */
+  private viewsUnreadable = false;
 
   constructor(private readonly d: WindowManagerDeps) {}
 
@@ -109,6 +111,7 @@ export class WindowManager {
       return { views, liveSessionIds: new Set(Object.keys(titles)) };
     } catch (err) {
       this.d.log('warn', `restore: could not read views from host: ${String(err)}`);
+      this.viewsUnreadable = true; // their windows are skipped this launch but kept for the next one
       return { views: [], liveSessionIds: null };
     }
   }
@@ -310,6 +313,8 @@ export class WindowManager {
 
   setQuitting(): void { this.quitting = true; }
 
+  isQuitting(): boolean { return this.quitting; }
+
   onEvent(cb: (e: WindowEvent) => void): () => void {
     this.listeners.add(cb);
     return () => { this.listeners.delete(cb); };
@@ -400,7 +405,7 @@ export class WindowManager {
   /** User-closed windows (projectIds: []) were just skipped by restore; drop their records so they don't pile up. */
   private async pruneClosed(saved: readonly SavedWindow[]): Promise<void> {
     // A view window has no projects by design: it is pruned only when restore skipped it (not open now).
-    const closed = saved.filter((w) => w.projectIds.length === 0 && !this.handles.has(w.id));
+    const closed = saved.filter((w) => w.projectIds.length === 0 && !this.handles.has(w.id) && !(this.viewsUnreadable && isViewWindow(w)));
     await Promise.all(closed.map(async (w) => {
       try {
         await this.d.host.windowUnregister(w.id);

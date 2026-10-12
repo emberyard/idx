@@ -80,4 +80,25 @@ describe('ViewService (IDX-7)', () => {
     expect(ViewSpec.safeParse({ kind: 'file', projectId: 'p1', ref: {} }).success).toBe(false);
     expect(ViewSpec.safeParse({ kind: 'diff', projectId: 'p1', ref: {} }).success).toBe(true);
   });
+
+  it('archiving a session or project closes its popped-out views', () => {
+    env = makeTestEnv();
+    const views = new ViewService(env.deps);
+    views.open({ spec: chat, windowId: 'vw1', homeWindowId: 'w1' });
+    views.open({ spec: { kind: 'diff', projectId: 'p2', ref: {} }, windowId: 'vw2', homeWindowId: 'w1' });
+    views.closeForSession('s1');
+    expect(views.list().map((v) => v.projectId)).toEqual(['p2']);
+    views.closeForProject('p2');
+    expect(views.list()).toEqual([]);
+  });
+
+  it('a file view is one target whatever spelling its path has', () => {
+    env = makeTestEnv();
+    const views = new ViewService(env.deps);
+    views.open({ spec: { kind: 'file', projectId: 'p1', ref: { path: 'src/a.ts' } }, windowId: 'vw1', homeWindowId: 'w1' });
+    for (const path of ['./src/a.ts', 'src//a.ts', 'src/x/../a.ts']) {
+      expect(views.open({ spec: { kind: 'file', projectId: 'p1', ref: { path } }, windowId: 'vw2', homeWindowId: 'w1' }).existing).toBe(true);
+    }
+    expect(views.list()).toHaveLength(1);
+  });
 });

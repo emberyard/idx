@@ -1,6 +1,6 @@
 import { keysFor, RENDERER } from '#config';
 import { ArrowDownToLine, PictureInPicture2 } from 'lucide-react';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import type { View } from '../host/rpc';
 import { productName } from '../lib/productName';
 import { ChatView } from '../app/ChatView';
@@ -66,6 +66,12 @@ export function ViewWindow() {
   const view = useIdx((s) => myViews(s)[0]);
   const actions = useActions();
   useFrontView(view);
+  // Its view went away (archived, or docked from another window): nothing left to show, so the window goes too.
+  const had = useRef(false);
+  useEffect(() => {
+    if (view) had.current = true;
+    else if (had.current) void actions.dockBack();
+  }, [view, actions]);
   const title = useIdx((s) => (view ? viewWindowTitle(s, view, productName()) : productName()));
   useEffect(() => { document.title = title; }, [title]);
   const status = useIdx((s) => (view?.kind === 'session' ? s.sessions[view.ref.sessionId ?? '']?.status : undefined));

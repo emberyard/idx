@@ -7,7 +7,7 @@ import type { WindowManager } from './window-manager';
 export type PopOutOutcome = { ok: true; windowId: string; existing: boolean } | { ok: false; reason: string };
 
 export interface ViewControllerDeps {
-  windows: Pick<WindowManager, 'openViewWindow' | 'closeWindow' | 'unregisterWindow' | 'focus' | 'windowOf' | 'openNew' | 'kindOf'>;
+  windows: Pick<WindowManager, 'openViewWindow' | 'closeWindow' | 'unregisterWindow' | 'focus' | 'windowOf' | 'openNew' | 'kindOf' | 'isQuitting'>;
   host: Pick<HostApi, 'viewList' | 'viewOpen' | 'viewClose' | 'viewLocate'>;
   /** Tells the window a view docked into which session / tab to bring forward (held until a fresh window subscribes). */
   docked(windowId: string, view: ViewRecord, freshWindow: boolean): void;
@@ -62,6 +62,11 @@ export class ViewController {
         this.d.windows.focus(r.view.windowId);
         return { ok: true, windowId: r.view.windowId, existing: true };
       }
+      if (this.d.windows.kindOf(windowId) === undefined) {
+        // The new window was closed before the view landed (verify-refute race): the row must not outlive it.
+        await this.d.host.viewClose(r.view.id);
+        return { ok: false, reason: 'the window was closed before the view opened' };
+      }
     } catch (err) {
       this.d.windows.closeWindow(windowId);
       return { ok: false, reason: `could not pop out: ${String(err)}` };
@@ -74,6 +79,8 @@ export class ViewController {
   /** Dock back one view. `closeWindow`: close its view window when that leaves it empty (not when it is already closing). */
   async dock(viewId: string, opts: { closeWindow: boolean } = { closeWindow: true }): Promise<string | undefined> {
     if (this.docking.has(viewId)) return undefined;
+    // Quitting: leave the view where it is (it restores there); never open a window on the way out.
+    if (this.d.windows.isQuitting()) return undefined;
     this.docking.add(viewId);
     try {
       const all = await this.d.host.viewList();

@@ -270,3 +270,42 @@ describe('double trigger (IDX-7)', () => {
     assertInvariant(s);
   });
 });
+
+describe('verify-refute findings (IDX-7)', () => {
+  it('a view window closed before view.open lands leaves no orphan row', async () => {
+    const s = await setup();
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    const real = s.host.viewOpen.getMockImplementation()!;
+    s.host.viewOpen.mockImplementationOnce(async (...a) => { await gate; return real(...a); });
+    const p = s.vc.popOut('w1', chat());
+    await flush();
+    s.open().find((h) => h.kind === 'view')!.close();
+    release();
+    expect(await p).toMatchObject({ ok: false });
+    await flush();
+    expect(s.host.views).toEqual([]);
+  });
+
+  it('a dock that starts while quitting leaves the view in place and opens nothing', async () => {
+    const s = await setup();
+    await s.vc.popOut('w1', chat());
+    s.handle('w1').close();
+    s.wm.setQuitting();
+    const before = s.created.length;
+    expect(await s.vc.dock(s.host.views[0]!.id)).toBeUndefined();
+    expect(s.created.length).toBe(before);
+    expect(s.host.views).toHaveLength(1);
+  });
+
+  it('views unreadable at restore: view windows are skipped but not pruned (they come back next launch)', async () => {
+    const host = fakeHost([win('w1', ['p1']), win('vw1', [], { kind: 'view', activeProjectId: null })], [proj('p1')], [{ ...chat(), id: 'v1', windowId: 'vw1', homeWindowId: 'w1' }]);
+    host.viewList.mockRejectedValueOnce(new Error('socket hiccup'));
+    const persister = new WindowPersister(async () => {}, 0, () => {});
+    const factory: WindowFactory = { create: (id, b, kind = 'project') => new FakeHandle(id, b, kind), workAreas: () => [AREA] };
+    const wm = new WindowManager({ factory, host, persister, newId: () => 'n', log: () => {}, viewHost: host });
+    await wm.restore();
+    expect(host.windows.has('vw1')).toBe(true);
+    expect(host.views).toHaveLength(1);
+  });
+});

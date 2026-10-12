@@ -50,7 +50,11 @@ export function registerCoreHandlers(
     await s.sessions.stopProject(p.id);
     return s.projects.promote(p);
   });
-  server.handle('project.archive', (p) => s.projects.archive(p.id));
+  server.handle('project.archive', (p) => {
+    const project = s.projects.archive(p.id);
+    s.views.closeForProject(p.id); // IDX-7: an archived project's popped-out views close (their windows follow)
+    return project;
+  });
   server.handle('project.open', (p) => s.projects.open(p.id));
   server.handle('project.unarchive', (p) => s.projects.unarchive(p.id));
   server.handle('project.rename', (p) => s.projects.rename(p.id, p.name));
@@ -69,7 +73,11 @@ export function registerCoreHandlers(
   server.handle('session.setModel', (p) => s.sessions.setModel(p.id, p.model));
   server.handle('session.setMode', (p) => s.sessions.setMode(p.id, p.mode));
   server.handle('session.rename', (p) => s.sessions.rename(p.id, p.title));
-  server.handle('session.archive', (p) => s.sessions.archive(p.id));
+  server.handle('session.archive', async (p) => {
+    const session = await s.sessions.archive(p.id);
+    s.views.closeForSession(p.id);
+    return session;
+  });
   server.handle('session.unarchive', (p) => s.sessions.unarchive(p.id));
   server.handle('session.setPinned', (p) => s.sessions.setPinned(p.id, p.pinned));
   server.handle('session.commands', (p) => s.sessions.commands(p.projectId, p.sessionId));

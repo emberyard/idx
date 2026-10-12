@@ -1,5 +1,5 @@
 import { FileDiff, FolderTree, Globe, Maximize2, Minimize2, PictureInPicture2, SquareTerminal, X } from 'lucide-react';
-import { poppedElsewhere } from '../store/selectors';
+import { poppedElsewhere, selectActiveSessionId } from '../store/selectors';
 import { keysFor, LAYOUT } from '#config';
 import { type ReactNode, useRef } from 'react';
 import { useNarrowerThan } from '../lib/useElementWidth';
@@ -20,6 +20,7 @@ export function RightPanel({ views }: { views: Record<PanelTab, ReactNode> }) {
   const actions = useActions();
   // ticket 7: the Diff tab pops out from here (Terminal and Files pop their current tab / file out themselves).
   const projectId = useIdx((s) => s.activeProjectId);
+  const sessionId = useIdx(selectActiveSessionId);
   const diffPopped = useIdx((s) => (s.activeProjectId ? poppedElsewhere(s, { kind: 'diff', projectId: s.activeProjectId, ref: {} }) !== null : false));
   const header = useRef<HTMLDivElement>(null);
   // a narrow panel shows icon-only tabs instead of clipping the last label off its edge.
@@ -31,7 +32,7 @@ export function RightPanel({ views }: { views: Record<PanelTab, ReactNode> }) {
         <div className="flex-1" />
         {tab === 'diff' && projectId && !diffPopped ? (
           <Tooltip label="Pop out to new window">
-            <IconButton label="Pop out diff" size="sm" variant="ghost-muted" onClick={() => void actions.popOut({ kind: 'diff', projectId, ref: {} })}><PictureInPicture2 /></IconButton>
+            <IconButton label="Pop out diff" size="sm" variant="ghost-muted" onClick={() => void actions.popOut({ kind: 'diff', projectId, ref: sessionId ? { sessionId } : {} })}><PictureInPicture2 /></IconButton>
           </Tooltip>
         ) : null}
         <Tooltip label={maximized ? 'Restore panel' : 'Maximize panel'} keys={keysFor('panel.maximize')}>
