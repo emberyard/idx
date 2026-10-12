@@ -6,7 +6,7 @@ export function NewChatHero({ project }: { project: Project | undefined }) {
   return (
     <div className="mx-auto flex w-full max-w-chat flex-col items-center gap-1 px-gutter pb-5 text-center">
       <h1 className="text-xl font-semibold text-foreground">{sandbox || !project ? 'Start a chat' : `Start a chat in ${project.name}`}</h1>
-      {sandbox ? <p className="text-sm text-muted-foreground">A throwaway sandbox. Promote it to a folder any time.</p> : null}
+      {sandbox ? <p className="text-sm text-muted-foreground">A quick chat, no folder needed. Save it as a project any time.</p> : null}
     </div>
   );
 }

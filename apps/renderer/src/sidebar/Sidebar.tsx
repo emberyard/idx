@@ -8,6 +8,7 @@ import { groupSessions, projectSessions } from '../store/selectors';
 import { AsyncBoundary, EmptyState, IconButton, SkeletonList, Tooltip, Truncate } from '../ui';
 import { SessionGroup } from './SessionGroup';
 import { ChatsList } from './ChatsList';
+import { WindowsTip } from './WindowsTip';
 
 export function Sidebar({ rail }: { rail?: ReactNode }) {
   const projectId = useIdx((s) => s.activeProjectId);
@@ -27,17 +28,20 @@ export function Sidebar({ rail }: { rail?: ReactNode }) {
   const total = groups.needsYou.length + groups.working.length + groups.idle.length + groups.settled.length;
   const select = (id: string) => projectId && actions.selectSession(projectId, id);
   const footer = (
+    <>
+    <WindowsTip />
     <footer className="flex h-control items-center px-2 pb-2">
       <Tooltip label="Settings" keys={keysFor('settings.open')}>
         <IconButton label="Settings" size="sm" variant="ghost-muted" onClick={() => actions.openSettings()}><Settings /></IconButton>
       </Tooltip>
     </footer>
+    </>
   );
   // Home (no project) or a quick chat in front (D1): what waits on you, then the Chats list (the chat in front is selected).
   // A quick chat with more than one session (⌘T, Fork) keeps the full session list above the Chats list.
   if (!projectId || (project?.kind === 'sandbox' && total <= 1)) {
     return (
-      <nav aria-label="Sessions" data-home={!projectId || undefined} className="surface-grain flex h-full w-full flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground">
+      <nav aria-label="Sidebar" data-home={!projectId || undefined} className="surface-grain flex h-full w-full flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground">
         {rail}
         <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2"><ChatsList /></div>
         {footer}
@@ -45,14 +49,15 @@ export function Sidebar({ rail }: { rail?: ReactNode }) {
     );
   }
   return (
-    <nav aria-label="Sessions" className="surface-grain flex h-full w-full flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground">
-      <div className="flex h-control items-center gap-2 px-3 pt-2">
+    <nav aria-label="Sidebar" className="surface-grain flex h-full w-full flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground">
+      {/* Labels share one left edge with the rows below (the row inset plus the row padding). */}
+      <div className="flex h-control items-center gap-2 pl-4.5 pr-3 pt-2">
         {/* A quick chat's project name IS the chat title (already in the session header and the Chats list below). */}
         {project?.kind === 'sandbox'
-          ? <span className="flex-1 text-xs font-medium text-sidebar-subtle-foreground">Sessions in this chat</span>
+          ? <span className="flex-1 text-xs font-medium text-sidebar-subtle-foreground">Chats in this quick chat</span>
           : <Truncate text={project?.name ?? ''} className="flex-1 text-sm font-medium" />}
-        <Tooltip label="New session" keys={keysFor('session.new')}>
-          <IconButton label="New session" size="sm" variant="ghost-muted" onClick={() => void actions.newSession()}>
+        <Tooltip label="New chat in this project" keys={keysFor('session.new')}>
+          <IconButton label="New chat in this project" size="sm" variant="ghost-muted" onClick={() => void actions.newSession()}>
             <SquarePen />
           </IconButton>
         </Tooltip>
@@ -64,9 +69,9 @@ export function Sidebar({ rail }: { rail?: ReactNode }) {
           error={load?.error}
           isEmpty={total === 0}
           onRetry={() => void loadSessions(client, store, projectId)}
-          errorTitle="Sessions didn't load"
-          skeleton={<SkeletonList rows={4} label="Loading sessions" />}
-          empty={<EmptyState compact icon={MessageSquareDashed} title="No sessions in this project" description="Type in the composer or press ⌘T." />}
+          errorTitle="Chats didn't load"
+          skeleton={<SkeletonList rows={4} label="Loading chats" />}
+          empty={<EmptyState compact icon={MessageSquareDashed} title="No chats in this project yet" description="Type in the composer or press ⌘T." />}
         >
           <div className="flex flex-col gap-2">
             <SessionGroup label="Needs you" sessions={groups.needsYou} activeId={activeId} now={now} onSelect={select} />

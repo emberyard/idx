@@ -81,7 +81,7 @@ describe('HostConnection', () => {
       { id: 's3', title: '', status: 'working' }, { id: 's4', title: 'Old', status: 'working', archived: true },
     ] }), 1000);
     busy.connect(EP);
-    expect(await busy.workingSessionTitles()).toEqual(['Fix login', 'New session']);
+    expect(await busy.workingSessionTitles()).toEqual(['Fix login', 'New chat']);
     const none = new HostConnection(() => fakeClient({ 'session.messages': { messages: [], pendingPermissions: [] } }), 1000);
     none.connect(EP);
     expect(await none.pendingPermission('s1')).toBeNull();

@@ -15,11 +15,14 @@ import { Button, EmptyState, IconButton } from '../ui';
 
 type OpenSpec = ComponentProps<typeof TerminalView>['open'];
 
-/** "proj-greet" (the cwd folder) for a shell, "Claude" for a session handoff; repeats get " 2", " 3"… */
-export function terminalLabels(tabs: readonly TerminalTab[], cwd: string): string[] {
+/**
+ * The project's name for a shell ("proj-greet"; a quick chat's title, never its folder id like "chat-kqn55y", ticket 59),
+ * "Claude" for a chat handoff; repeats get " 2", " 3"…
+ */
+export function terminalLabels(tabs: readonly TerminalTab[], projectName: string): string[] {
   const seen = new Map<string, number>();
   return tabs.map((t) => {
-    const name = t.launch?.type === 'claude-handoff' || t.launch?.type === 'command' ? 'Claude' : basename(cwd) || 'Shell';
+    const name = t.launch?.type === 'claude-handoff' || t.launch?.type === 'command' ? 'Claude' : projectName.trim() || 'Shell';
     const n = (seen.get(name) ?? 0) + 1;
     seen.set(name, n);
     return n === 1 ? name : `${name} ${n}`;
@@ -36,7 +39,8 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
   const actions = useActions();
   const [active, setActive] = useState<string | null>(null);
   const current = tabs.some((t) => t.id === active) ? active : tabs.at(-1)?.id ?? null;
-  const labels = terminalLabels(tabs, cwd);
+  const projectName = useIdx((s) => s.projects[projectId]?.name ?? '');
+  const labels = terminalLabels(tabs, projectName || basename(cwd));
   // ticket 7: a tab popped out into its own window is shown there only (one xterm per PTY: no resize ping-pong).
   const popped = useIdx(useShallow((s: IdxState) => {
     const out: Record<string, View> = {};
@@ -73,8 +77,8 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
         {tabs.map((t) => {
           const open: OpenSpec = { projectId, cwd, ...RENDERER.terminalInitial, ...(t.launch ? { launch: t.launch } : {}) };
           return (
-            <div key={t.id} role="tabpanel" hidden={t.id !== current} className="absolute inset-0 bg-well p-2">
-              {popped[t.id] ? <PoppedOutStub compact view={popped[t.id]!} /> : <TerminalView terminalId={t.id} open={open} visible={t.id === current} />}
+            <div key={t.id} role="tabpanel" hidden={t.id !== current} className={cn('absolute inset-0 flex flex-col', popped[t.id] ? 'bg-background' : 'bg-well p-2')}>
+              {popped[t.id] ? <PoppedOutStub view={popped[t.id]!} /> : <TerminalView terminalId={t.id} open={open} visible={t.id === current} />}
             </div>
           );
         })}

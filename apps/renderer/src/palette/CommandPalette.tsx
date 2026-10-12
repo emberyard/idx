@@ -11,8 +11,8 @@ import { Dialog, Kbd, Listbox, moveActive, optionDomId } from '../ui';
 import { type PaletteItem, rankPalette } from './palette';
 
 const LIST_ID = 'palette-list';
-/** D1: how ⌘K labels a quick-chat sandbox (they have no strip tab unless pinned). */
-export const SANDBOX_CHAT_HINT = `${SANDBOX_PLACE} chat`;
+/** D1: how ⌘K labels a quick chat (they have no strip tab unless pinned). */
+export const SANDBOX_CHAT_HINT = SANDBOX_PLACE;
 
 export function CommandPalette() {
   const open = useIdx((s) => s.paletteOpen);
@@ -47,7 +47,7 @@ export function CommandPalette() {
     });
     // Same rule as Home: sessions of archived projects are not offered (opening one would un-archive it).
     const sessionItems = listed.map((x): PaletteItem => ({
-      id: `session:${x.id}`, group: 'Sessions', label: x.title, hint: placeOf(projects[x.projectId]), recency: x.lastEventAt,
+      id: `session:${x.id}`, group: 'Chats', label: x.title, hint: placeOf(projects[x.projectId]), recency: x.lastEventAt,
       running: x.status === 'working' || x.status === 'needs_you',
       run: () => {
         // ticket 7: a chat popped out into its own window is focused there, never reopened here.
@@ -72,11 +72,10 @@ export function CommandPalette() {
     const commands = [
       sc('chat.new', 'New chat', () => void actions.newChat()),
       sc('home.go', 'Go home', () => actions.goHome()),
-      sc('session.new', 'New session', () => void actions.newSession()),
+      sc('session.new', 'New chat in this project', () => void actions.newSession()),
       sc('window.new', 'New window', () => void preload().newWindow()),
-      cmd('new-sandbox', 'New sandbox project', () => void actions.createSandbox()),
       sc('project.open', 'Add a folder as project', () => void actions.addFolder()),
-      sc('attention.next', 'Jump to next waiting session', () => actions.jumpToNextAttention()),
+      sc('attention.next', 'Jump to the next chat waiting on you', () => actions.jumpToNextAttention()),
       sc('sidebar.toggle', 'Toggle sidebar', () => actions.toggleSidebar()),
       sc('panel.toggle', 'Toggle right panel', () => actions.togglePanel()),
       sc('panel.maximize', 'Maximize or restore the right panel', () => actions.toggleMaximizePanel()),
@@ -84,17 +83,20 @@ export function CommandPalette() {
       ...(active?.kind === 'sandbox' ? [stripPinnedCmd(active.id)] : []),
       sc('composer.focus', 'Focus the message box', () => actions.focusComposer()),
       sc('composer.pasteScreenshot', 'Attach latest screenshot', () => { runShortcut('composer.pasteScreenshot'); }),
-      sc('session.close', 'Close session view', () => actions.closeSession()),
+      sc('session.close', 'Close chat view', () => actions.closeSession()),
       ...(turnRunning ? [sc('turn.stop', 'Stop the running turn', () => void actions.interrupt())] : []),
       ...(active ? [cmd('reveal-project', 'Reveal project in Finder', () => void preload().revealInFinder(active.path))] : []),
-      ...(active?.kind === 'sandbox' ? [cmd('promote-sandbox', 'Promote sandbox to a folder…', () => void actions.promoteProject(active.id))] : []),
+      ...(active?.kind === 'sandbox' ? [cmd('promote-sandbox', 'Save this quick chat as a project…', () => void actions.promoteProject(active.id))] : []),
       cmd('files', 'Show files', () => actions.openPanel('files')),
       cmd('browser', 'Show browser', () => actions.openPanel('browser')),
       cmd('diff', 'Show diff', () => actions.openPanel('diff')),
       cmd('terminal', 'New terminal', () => void actions.openTerminal()),
       // ticket 7: pop-out / dock back, from ⌘K too.
       ...(sessionPopped ? [sc('view.dockBack', 'Dock back the chat', () => void actions.dockBack())]
-        : activeSession ? [sc('view.popOut', 'Pop out the chat to a new window', () => void actions.popOutChat())] : []),
+        : activeSession ? [sc('view.popOut', 'Open this chat in a new window', () => void actions.popOutChat())] : []),
+      // ticket 61: the project's own window (the strip tab menu's "Open in own window"), findable from ⌘K.
+      ...(active && active.kind !== 'sandbox' ? [cmd('project-own-window', `Open ${active.name} in its own window`, () => void preload().moveProject(active.id,
+        { kind: 'new-window', screenX: window.screenX + RENDERER.newWindowOffsetPx, screenY: window.screenY + RENDERER.newWindowOffsetPx }))] : []),
       ...(active ? [cmd('pop-out-diff', 'Pop out the diff to a new window', () => void actions.popOut({ kind: 'diff', projectId: active.id, ref: activeSession ? { sessionId: activeSession } : {} }))] : []),
       sc('settings.open', 'Open settings', () => actions.openSettings()),
       cmd('theme-dark', 'Appearance: dark', () => setTheme('dark')),
@@ -104,7 +106,7 @@ export function CommandPalette() {
     return recentOnly ? [...projectItems, ...sessionItems] : [...projectItems, ...sessionItems, ...commands];
     // `open`: the active project/session are read from the store each time the palette opens.
   }, [open, recentOnly, projects, sessions, store, actions, setTheme]);
-  const prompt = recentOnly ? 'Open a recent project or chat' : 'Search projects, sessions and commands';
+  const prompt = recentOnly ? 'Open a recent project or chat' : 'Search projects, chats and commands';
 
   // Full-text search over message text (audit Later): asked of the host after a pause, listed under the ranked items.
   const client = useClient();

@@ -115,7 +115,8 @@ export function isListedSession(x: Session, projects: Record<string, Project>, p
 }
 
 /** A sandbox's folder name and path are generated: lists show "Sandbox" instead. */
-export const SANDBOX_PLACE = 'Sandbox';
+/** How a quick chat (internally a sandbox project) is named wherever a place is shown. */
+export const SANDBOX_PLACE = 'Quick chat';
 export const placeOf = (p: Project | undefined): string => (p?.kind === 'sandbox' ? SANDBOX_PLACE : p?.name ?? '');
 
 export function homeRecents(s: Pick<IdxState, 'sessions' | 'projects' | 'pendingArchive'>, limit: number): Session[] {

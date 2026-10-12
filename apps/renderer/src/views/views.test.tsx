@@ -120,11 +120,11 @@ describe('the view window (ticket 7)', () => {
     await waitFor(() => expect(document.title).toBe('Fix login — idx'));
     // ticket 58: the title shows once — the bar holds the session row (rename, menu); no second row under it.
     const banner = screen.getByRole('banner');
-    expect(within(banner).getByRole('button', { name: 'Rename session: Fix login' })).toBeInTheDocument();
-    expect(within(banner).getByRole('button', { name: 'Session actions' })).toBeInTheDocument();
-    expect(screen.getAllByRole('button', { name: /^Rename session/ })).toHaveLength(1);
+    expect(within(banner).getByRole('button', { name: 'Rename chat: Fix login' })).toBeInTheDocument();
+    expect(within(banner).getByRole('button', { name: 'More chat actions' })).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /^Rename chat/ })).toHaveLength(1);
     expect(screen.getAllByRole('banner')).toHaveLength(1);
-    expect(within(banner).getByLabelText('Session')).toHaveAttribute('data-embedded', 'true');
+    expect(within(banner).getByLabelText('Chat')).toHaveAttribute('data-embedded', 'true');
     expect(screen.getByTestId('view-window')).toHaveAttribute('data-view-kind', 'session');
     expect(await screen.findByRole('textbox', { name: /message/i })).toBeInTheDocument();
     expect(screen.queryByTestId('popped-out-stub')).toBeNull();

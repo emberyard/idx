@@ -1,6 +1,6 @@
 import { cp, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { AUTO_TITLE_MAX_CHARS, QUICK_CHAT_ID_LENGTH, QUICK_CHAT_NAME_PREFIX, SANDBOX_SLUG_MAX } from '@idx/protocol/config';
+import { AUTO_TITLE_MAX_CHARS, QUICK_CHAT_FOLDER_SLUG_MAX, QUICK_CHAT_FOLDER_WORDS, QUICK_CHAT_ID_LENGTH, QUICK_CHAT_NAME_PREFIX, SANDBOX_SLUG_MAX } from '@idx/protocol/config';
 
 export function sandboxSlug(name: string): string {
   const slug = name
@@ -16,11 +16,29 @@ export function sandboxSlug(name: string): string {
 
 const ID_ALPHABET = 'abcdefghijkmnpqrstuvwxyz23456789';
 
-/** `chat-<short id>`: the generated name of a quick chat until its first prompt titles it. */
-export function quickChatName(random: () => number = Math.random): string {
+function shortId(random: () => number): string {
   let id = '';
   for (let i = 0; i < QUICK_CHAT_ID_LENGTH; i++) id += ID_ALPHABET[Math.floor(random() * ID_ALPHABET.length)] ?? 'x';
-  return `${QUICK_CHAT_NAME_PREFIX}-${id}`;
+  return id;
+}
+
+/** `chat-<short id>`: the generated name of a quick chat until its first prompt titles it. */
+export function quickChatName(random: () => number = Math.random): string {
+  return `${QUICK_CHAT_NAME_PREFIX}-${shortId(random)}`;
+}
+
+/**
+ * IDX-61: the folder of a quick chat started from a prompt, readable in Finder and the terminal:
+ * `2026-10-13-fix-the-login-redirect-k3m9qa` (local date, the prompt's first words, a short id so two
+ * chats with the same opening never collide). A prompt with no usable words gives `<date>-chat-<id>`.
+ */
+export function quickChatFolderName(prompt: string, now: Date, random: () => number = Math.random): string {
+  const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const words = prompt.replace(/\s+/g, ' ').trim().split(' ').slice(0, QUICK_CHAT_FOLDER_WORDS).join(' ');
+  const raw = sandboxSlug(words.normalize('NFKD').replace(/[\u0300-\u036f]/g, '')).replace(/[._]+/g, '-').replace(/-+/g, '-');
+  const slug = raw === 'sandbox' && !/sandbox/i.test(words) ? QUICK_CHAT_NAME_PREFIX
+    : raw.slice(0, QUICK_CHAT_FOLDER_SLUG_MAX).replace(/-+$/, '') || QUICK_CHAT_NAME_PREFIX;
+  return `${date}-${slug}-${shortId(random)}`;
 }
 
 /**

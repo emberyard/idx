@@ -5,7 +5,7 @@ import type { AttentionItem } from '../host/rpc';
 import { formatAge } from '../lib/format';
 import { useNow } from '../lib/useNow';
 import { useActions, useIdx } from '../store/context';
-import { orderAttention } from '../store/selectors';
+import { orderAttention, sidebarChats } from '../store/selectors';
 import { Badge, type GlyphKind, IconButton, StatusGlyph, Truncate } from '../ui';
 
 /** The rail holds only what waits on you; finished sessions live in the sidebar's Idle / Settled groups. */
@@ -22,9 +22,18 @@ export function NeedsYouRail() {
   const actions = useActions();
   const now = useNow(RENDERER.ageTickMs);
   const activeProjectId = useIdx((s) => s.activeProjectId);
-  // The project in front already shows its own waiting sessions (its "Needs you" group, or the chat's row in Chats),
-  // so the rail lists only what waits elsewhere: one place per session, never the same title twice.
-  const items = useMemo(() => orderAttention(attention).filter((a) => a.projectId !== activeProjectId), [attention, activeProjectId]);
+  const hidden = useIdx((s) => s.pendingArchive);
+  // One place per chat, never the same title twice (ticket 59). The project in front already shows its own waiting chats
+  // (its "Needs you" group), and a quick chat listed in Chats below shows "needs you" on its own row there; the rail
+  // lists only what waits somewhere you can't already see.
+  const listedChats = useMemo(
+    () => new Set(sidebarChats({ projects, sessions, pendingArchive: hidden }).slice(0, RENDERER.chatsList.visible).map((r) => r.project.id)),
+    [projects, sessions, hidden],
+  );
+  const items = useMemo(
+    () => orderAttention(attention).filter((a) => a.projectId !== activeProjectId && !listedChats.has(a.projectId)),
+    [attention, activeProjectId, listedChats],
+  );
   const open = async (a: AttentionItem) => {
     await actions.openProject(a.projectId);
     actions.selectSession(a.projectId, a.sessionId);

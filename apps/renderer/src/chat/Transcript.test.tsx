@@ -14,7 +14,7 @@ const base = { activeProjectId: 'p1', sessions: { s1: session } };
 describe('Transcript', () => {
   it('no session selected', () => {
     renderWithIdx(<Transcript sessionId={null} />, { state: base });
-    expect(screen.getByRole('status')).toHaveTextContent('Start a session');
+    expect(screen.getByRole('status')).toHaveTextContent('Start a chat');
   });
   it('loads the newest page on mount and shows loading only when slow', async () => {
     const client = createFakeHost({ 'session.messages': () => new Promise(() => {}) });

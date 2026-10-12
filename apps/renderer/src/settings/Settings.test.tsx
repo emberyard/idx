@@ -18,7 +18,7 @@ describe('Settings', () => {
     await user.click(screen.getByRole('button', { name: 'Shortcuts' }));
     expect(screen.getByRole('heading', { name: 'Shortcuts' })).toBeInTheDocument();
     expect(screen.getByText('⌘K')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Back to sessions' }));
+    await user.click(screen.getByRole('button', { name: 'Back to chats' }));
     expect(store.getState().view).toBe('chat');
   });
   it('Shortcuts lists every row of the shared table, grouped: app, composer, permission cards, ⌘K', async () => {
@@ -76,8 +76,8 @@ describe('Settings', () => {
     let days = 14;
     const client = createFakeHost({ 'settings.get': () => ({ sandboxCleanupDays: days }), 'settings.set': (p) => { days = p.sandboxCleanupDays ?? days; return { sandboxCleanupDays: days }; } });
     const { user } = renderWithIdx(ui, { client, state: { view: 'settings' } });
-    expect(screen.getByText('Sandbox cleanup')).toBeInTheDocument();
-    const input = screen.getByRole('spinbutton', { name: 'Archive sandboxes idle for (days)' });
+    expect(screen.getByText('Quick chat cleanup')).toBeInTheDocument();
+    const input = screen.getByRole('spinbutton', { name: 'Archive quick chats idle for (days)' });
     await waitFor(() => expect(input).toHaveValue(14));
     await user.clear(input);
     await user.type(input, '0{Enter}');

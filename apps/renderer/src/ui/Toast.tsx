@@ -4,6 +4,7 @@ import { create } from 'zustand';
 import { cn } from '../lib/cn';
 import { uid } from '../lib/uid';
 import { Button, IconButton } from './Button';
+import { exitMs } from './presence';
 
 export interface ToastInput {
   title: string;
@@ -11,7 +12,7 @@ export interface ToastInput {
   tone?: 'neutral' | 'success' | 'warning' | 'error';
   action?: { label: string; onClick: () => void };
 }
-interface ToastItem extends ToastInput { id: string }
+interface ToastItem extends ToastInput { id: string; /** Playing its exit (ticket 61) before it is removed. */ leaving?: boolean }
 
 export const useToasts = create<{ items: ToastItem[]; push(t: ToastInput): string; dismiss(id: string): void }>((set, get) => ({
   items: [],
@@ -22,7 +23,11 @@ export const useToasts = create<{ items: ToastItem[]; push(t: ToastInput): strin
     return id;
   },
   dismiss(id) {
-    set({ items: get().items.filter((i) => i.id !== id) });
+    const ms = exitMs();
+    const drop = () => set({ items: get().items.filter((i) => i.id !== id) });
+    if (ms <= 0) { drop(); return; }
+    set({ items: get().items.map((i) => (i.id === id ? { ...i, leaving: true } : i)) });
+    window.setTimeout(drop, ms);
   },
 }));
 export const toast = (t: ToastInput): string => useToasts.getState().push(t);
@@ -39,7 +44,8 @@ export function ToastViewport() {
         const tone = t.tone ?? 'neutral';
         const Icon = ICON[tone];
         return (
-          <div key={t.id} role="status" className="glass pointer-events-auto flex animate-popup-in gap-2.5 rounded-xl border border-border p-3 shadow-menu">
+          <div key={t.id} role="status" data-closing={t.leaving || undefined}
+            className="glass pointer-events-auto flex animate-toast-in gap-2.5 rounded-xl border border-border p-3 shadow-menu data-[closing]:pointer-events-none data-[closing]:animate-toast-out">
             <Icon aria-hidden className={cn('mt-0.5 size-icon shrink-0', TINT[tone])} />
             <div className="min-w-0 flex-1">
               <p className="text-sm font-medium">{t.title}</p>

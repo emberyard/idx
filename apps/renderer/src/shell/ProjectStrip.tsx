@@ -1,5 +1,5 @@
 import { RENDERER } from '#config';
-import { AppWindow, Archive, Code, ExternalLink, Folder, FolderInput, FolderOpen, MessageSquare, Pencil, PinOff, Plus, SquareTerminal } from 'lucide-react';
+import { AppWindow, Archive, ChevronDown, Code, ExternalLink, Folder, FolderInput, FolderOpen, MessageSquare, Pencil, PinOff, Plus, SquareTerminal } from 'lucide-react';
 import { type DragEvent, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type WheelEvent } from 'react';
 import { preload } from '../host/preload';
 import { cn } from '../lib/cn';
@@ -98,24 +98,26 @@ export function ProjectStrip() {
     if (activeId !== projectId) await actions.openProject(projectId);
     await actions.openTerminal();
   };
+  const openOwnWindow = (projectId: string) => void preload().moveProject(projectId,
+    { kind: 'new-window', screenX: window.screenX + RENDERER.newWindowOffsetPx, screenY: window.screenY + RENDERER.newWindowOffsetPx });
   const entries: MenuEntry[] = menuFor
     ? [
+        // ticket 61: the window move is the headline of this menu (it was buried as "Move to new window").
+        { kind: 'item', id: 'new', label: 'Open in own window', icon: ExternalLink, onSelect: () => openOwnWindow(menuFor) },
+        ...windows.map((w): MenuEntry => ({ kind: 'item', id: w.id, label: `Move to ${w.label}`, icon: AppWindow,
+          onSelect: () => void preload().moveProject(menuFor, { kind: 'window', windowId: w.id, index: Number.MAX_SAFE_INTEGER }) })),
+        { kind: 'separator', id: 'sep-open' },
         { kind: 'item', id: 'rename', label: 'Rename…', icon: Pencil, onSelect: () => setRenaming(menuFor) },
         { kind: 'item', id: 'reveal', label: 'Reveal in Finder', icon: FolderOpen, onSelect: () => void preload().revealInFinder(menuProject?.path ?? '') },
         { kind: 'item', id: 'editor', label: `Open in ${editor.label}`, icon: Code, onSelect: () => editor.open(menuProject?.path ?? '') },
         { kind: 'item', id: 'terminal', label: 'Open terminal here', icon: SquareTerminal, onSelect: () => void openTerminalIn(menuFor) },
         ...(menuProject?.kind === 'sandbox'
           ? [
-              { kind: 'item', id: 'promote', label: 'Promote to folder…', icon: FolderInput, onSelect: () => void actions.promoteProject(menuFor) } satisfies MenuEntry,
+              { kind: 'item', id: 'promote', label: 'Save as project…', icon: FolderInput, onSelect: () => void actions.promoteProject(menuFor) } satisfies MenuEntry,
               // D1: the chat goes back to the sidebar's Chats list only.
               { kind: 'item', id: 'unpin-strip', label: 'Unpin from strip', icon: PinOff, onSelect: () => actions.pinChat(menuFor, false) } satisfies MenuEntry,
             ]
           : []),
-        { kind: 'separator', id: 'sep-move' },
-        { kind: 'item', id: 'new', label: 'Move to new window', icon: ExternalLink,
-          onSelect: () => void preload().moveProject(menuFor, { kind: 'new-window', screenX: window.screenX + RENDERER.newWindowOffsetPx, screenY: window.screenY + RENDERER.newWindowOffsetPx }) },
-        ...windows.map((w): MenuEntry => ({ kind: 'item', id: w.id, label: `Move to ${w.label}`, icon: AppWindow,
-          onSelect: () => void preload().moveProject(menuFor, { kind: 'window', windowId: w.id, index: Number.MAX_SAFE_INTEGER }) })),
         { kind: 'separator', id: 'sep-archive' },
         { kind: 'item', id: 'archive', label: 'Archive', description: 'Hide from the strip; the folder is kept', icon: Archive,
           onSelect: () => void actions.archiveProject(menuFor) },
@@ -146,6 +148,34 @@ export function ProjectStrip() {
           const b = busyList[i];
           const sandbox = p.kind === 'sandbox';
           const Icon = sandbox ? MessageSquare : Folder;
+          const tabEl = (
+            <button
+            ref={(el) => { tabs.current[id] = el; }}
+            type="button"
+            role="tab"
+            aria-selected={id === activeId}
+            draggable
+            onClick={() => void actions.openProject(id)}
+            onContextMenu={(e) => { e.preventDefault(); void openMenu(id, e.currentTarget); }}
+            onKeyDown={(e) => { if (isContextMenuKey(e)) { e.preventDefault(); void openMenu(id, e.currentTarget); } }}
+            onDragStart={(e) => {
+              e.dataTransfer.setData(PROJECT_MIME, id);
+              e.dataTransfer.effectAllowed = 'move';
+              preload().drag.start(id);
+            }}
+            onDragEnd={() => preload().drag.end()}
+            className={cn(
+              // Tabs ellipsize down to `strip-tab-min`, then the strip scrolls; never a mid-word cut.
+              'inline-flex h-control-sm min-w-(--tab-min) max-w-sidebar shrink items-center gap-1.5 rounded-control px-2.5 text-sm font-medium transition-quick',
+              id === activeId ? 'text-foreground' : 'text-muted-foreground hover:bg-hover hover:text-foreground',
+            )}
+          >
+            <Icon aria-hidden data-kind={p.kind} className="size-icon-sm shrink-0 text-muted-foreground" />
+            <Truncate text={p.name} data-tab-label />
+            {b === 'needs_you' ? <StatusGlyph kind="approval" label="Needs you" /> : null}
+            {b === 'working' ? <StatusGlyph kind="working" label="Working" /> : null}
+          </button>
+          );
           return (
             <Fragment key={id}>
             {sandbox && i === repos.length && repos.length > 0 ? (
@@ -162,34 +192,16 @@ export function ProjectStrip() {
                   if (name) void actions.renameProject(id, name);
                 }}
               />
-            ) : (
-            <button
-              ref={(el) => { tabs.current[id] = el; }}
-              type="button"
-              role="tab"
-              aria-selected={id === activeId}
-              draggable
-              onClick={() => void actions.openProject(id)}
-              onContextMenu={(e) => { e.preventDefault(); void openMenu(id, e.currentTarget); }}
-              onKeyDown={(e) => { if (isContextMenuKey(e)) { e.preventDefault(); void openMenu(id, e.currentTarget); } }}
-              onDragStart={(e) => {
-                e.dataTransfer.setData(PROJECT_MIME, id);
-                e.dataTransfer.effectAllowed = 'move';
-                preload().drag.start(id);
-              }}
-              onDragEnd={() => preload().drag.end()}
-              className={cn(
-                // Tabs ellipsize down to `strip-tab-min`, then the strip scrolls; never a mid-word cut.
-                'inline-flex h-control-sm min-w-(--tab-min) max-w-sidebar shrink items-center gap-1.5 rounded-control px-2.5 text-sm font-medium transition-quick',
-                id === activeId ? 'bg-hover text-foreground' : 'text-muted-foreground hover:bg-hover hover:text-foreground',
-              )}
-            >
-              <Icon aria-hidden data-kind={p.kind} className="size-icon-sm shrink-0 text-muted-foreground" />
-              <Truncate text={p.name} data-tab-label />
-              {b === 'needs_you' ? <StatusGlyph kind="approval" label="Needs you" /> : null}
-              {b === 'working' ? <StatusGlyph kind="working" label="Working" /> : null}
-            </button>
-            )}
+            ) : id === activeId ? (
+            // The tab in front carries a visible menu (ticket 61): Open in own window, Rename, Reveal… (right-click still works).
+            <span className="inline-flex min-w-0 shrink items-center rounded-control bg-hover">
+              {tabEl}
+              <IconButton label={`${p.name}: project actions`} size="xs" variant="ghost-muted" aria-haspopup="menu" aria-expanded={menuFor === id}
+                className="-ml-1.5 mr-0.5 shrink-0" onClick={(e) => void openMenu(id, e.currentTarget.parentElement ?? e.currentTarget)}>
+                <ChevronDown />
+              </IconButton>
+            </span>
+            ) : tabEl}
             </Fragment>
           );
         })}

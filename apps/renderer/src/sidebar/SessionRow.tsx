@@ -31,7 +31,7 @@ function sessionMenu(session: Session, actions: ReturnType<typeof useActions>, r
     // Fork needs provider history (the host refuses otherwise), same rule as the session header.
     ...(claude && session.providerSessionId ? [{ kind: 'item', id: 'fork', label: 'Fork', icon: GitFork, onSelect: () => void actions.forkSession(session.id) } satisfies MenuEntry] : []),
     { kind: 'separator', id: 'sep-copy' },
-    { kind: 'item', id: 'copy-id', label: 'Copy session ID', icon: Copy, onSelect: () => copy(session.id, 'session ID') },
+    { kind: 'item', id: 'copy-id', label: 'Copy chat ID', icon: Copy, onSelect: () => copy(session.id, 'Chat ID') },
     ...(claude && session.providerSessionId
       ? [{ kind: 'item', id: 'copy-resume', label: 'Copy resume command', icon: Copy,
           onSelect: () => copy(`${RENDERER.resumeCommand} ${session.providerSessionId}`, 'resume command') } satisfies MenuEntry]
@@ -69,7 +69,7 @@ export function SessionRow({ session, active, slim = false, now, onSelect }: { s
       <div className="flex min-h-row-slim items-center px-1">
         <InlineEdit
           value={session.title}
-          label="Rename session"
+          label="Rename chat"
           className="w-full"
           onDone={(title) => {
             setRenaming(false);
@@ -115,7 +115,7 @@ export function SessionRow({ session, active, slim = false, now, onSelect }: { s
         ) : null}
       </button>
       <DropdownMenu
-        label="Session actions"
+        label="Chat actions"
         align="end"
         open={menuOpen}
         onOpenChange={setMenuOpen}
@@ -124,7 +124,7 @@ export function SessionRow({ session, active, slim = false, now, onSelect }: { s
           <IconButton
             {...p}
             ref={(el: HTMLButtonElement | null) => { p.ref(el); dots.current = el; }}
-            label="Session actions"
+            label="Chat actions"
             size="xs"
             variant="ghost-muted"
             className={cn(

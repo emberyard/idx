@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { isSandboxPath, moveDir, sandboxSlug, uniqueChildPath, type MoveOps } from '../src/projects/sandbox.js';
+import { isSandboxPath, moveDir, quickChatFolderName, sandboxSlug, uniqueChildPath, type MoveOps } from '../src/projects/sandbox.js';
 
 describe('sandboxSlug', () => {
   it('sanitises like Yantra but lowercases and trims separators', () => {
@@ -70,5 +70,24 @@ describe('moveDir', () => {
     };
     await expect(moveDir('/src', '/dest', ops)).rejects.toThrow('denied');
     expect(ops.cp).not.toHaveBeenCalled();
+  });
+});
+
+describe('quickChatFolderName (IDX-61)', () => {
+  const day = new Date(2026, 9, 13, 2, 30); // local time
+  const fixed = () => 0; // first letter of the id alphabet every time
+  it('is <local date>-<first words>-<short id>', () => {
+    expect(quickChatFolderName('Fix the login redirect on Safari please now', day, fixed)).toBe('2026-10-13-fix-the-login-redirect-on-aaaaaa');
+  });
+  it('keeps only folder-safe characters and caps the slug', () => {
+    const name = quickChatFolderName('Créer   une API: /users?id=1 & résumé!!!', day, fixed);
+    expect(name).toMatch(/^2026-10-13-[a-z0-9-]+-aaaaaa$/);
+    expect(name).toBe('2026-10-13-creer-une-api-users-id-1-aaaaaa');
+    const long = quickChatFolderName('Supercalifragilisticexpialidocious antidisestablishmentarianism words', day, fixed);
+    expect(long.length).toBeLessThanOrEqual('2026-10-13-'.length + 40 + '-aaaaaa'.length);
+    expect(long).not.toMatch(/--/);
+  });
+  it('falls back to "chat" when the prompt has no usable words', () => {
+    expect(quickChatFolderName('🙂 ??? ', day, fixed)).toBe('2026-10-13-chat-aaaaaa');
   });
 });

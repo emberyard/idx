@@ -9,7 +9,7 @@ describe('SessionService core', () => {
   it('creates a session, starts its driver in the project cwd with the profile env', async () => {
     env = makeSessionEnv();
     const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude', model: 'default' });
-    expect(s).toMatchObject({ projectId: env.projectId, profileId: 'personal', kind: 'claude', title: 'New session', status: 'idle', permissionMode: 'ask', model: 'default', providerSessionId: `fake-${s.id}` });
+    expect(s).toMatchObject({ projectId: env.projectId, profileId: 'personal', kind: 'claude', title: 'New chat', status: 'idle', permissionMode: 'ask', model: 'default', providerSessionId: `fake-${s.id}` });
     expect(env.lastDriver().sessionId).toBe(s.id);
     expect(env.lastDriver().started).toEqual({ cwd: env.root, mode: 'ask', model: 'default', profileEnv: {} });
     expect(env.sessions.isLive(s.id)).toBe(true);

@@ -23,11 +23,11 @@ describe('Home (IDX-25)', () => {
     expect(placement()).toBe('center');
     expect(document.querySelector('[data-home]')).not.toBeNull();
     expect(screen.queryByText('No projects yet')).toBeNull();
-    expect(screen.queryByRole('banner', { name: 'Session' })).toBeNull();
+    expect(screen.queryByRole('banner', { name: 'Chat' })).toBeNull();
     const box = screen.getByRole('textbox', { name: 'Message' });
     await waitFor(() => expect(box).toHaveFocus());
     expect(box).toHaveAttribute('placeholder', 'Start a chat · @ for files · / for commands');
-    expect(screen.getByRole('group', { name: 'Session settings' })).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Chat settings' })).toBeInTheDocument();
   });
 
   it('Enter creates a sandbox chat with the draft settings, opens it here, docks the composer and sends the message with its attachments', async () => {
@@ -43,7 +43,7 @@ describe('Home (IDX-25)', () => {
     await screen.findByRole('img', { name: 'paste-1.png' });
     await user.type(box, 'build a todo app{Enter}');
     await waitFor(() => expect(client.calls.some((c) => c.method === 'session.send')).toBe(true));
-    expect(client.calls.find((c) => c.method === 'session.quickStart')?.params).toEqual({ permissionMode: 'accept-edits', profileId: 'personal', model: 'opus' });
+    expect(client.calls.find((c) => c.method === 'session.quickStart')?.params).toEqual({ permissionMode: 'accept-edits', firstPrompt: 'build a todo app', profileId: 'personal', model: 'opus' });
     expect(client.calls.find((c) => c.method === 'session.send')?.params).toEqual({
       sessionId: 'sq', text: 'build a todo app', attachments: [{ path: '/tmp/idx/paste-1.png', kind: 'image' }],
     });

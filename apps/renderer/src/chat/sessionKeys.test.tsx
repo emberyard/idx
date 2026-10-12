@@ -30,7 +30,7 @@ describe('session keys from the shortcut table', () => {
   it('⌘⇧E opens the title editor, ⌘⇧D forks', async () => {
     const { client } = renderWithIdx(<ChatView />, { state });
     act(() => { press('e'); });
-    expect(screen.getByRole('textbox', { name: 'Session title' })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Chat title' })).toBeInTheDocument();
     (client.handlers as Record<string, Handler>)['session.fork'] = () => ({ ...s1, id: 's2' });
     await act(async () => { press('d'); });
     expect(client.calls).toContainEqual({ method: 'session.fork', params: { sessionId: 's1' } });

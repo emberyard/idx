@@ -1,5 +1,5 @@
 import { keysFor, RENDERER } from '#config';
-import { Archive, Ellipsis, FolderInput, MessageSquare, Pencil, Pin, PinOff, SquarePen } from 'lucide-react';
+import { Archive, Ellipsis, ExternalLink, FolderInput, MessageSquare, Pencil, Pin, PinOff, SquarePen } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { isContextMenuKey } from '../lib/dom';
@@ -12,17 +12,21 @@ import { DropdownMenu, IconButton, type MenuEntry, StatusGlyph, Tooltip, Truncat
 import { InlineEdit } from '../ui/InlineEdit';
 import { glyphFor } from './status';
 
-/** Pin / Unpin to strip, Rename, Promote, Archive: the chat row's menu (hover ⋯ and right-click). */
+/** Open in new window, Pin / Unpin to strip, Rename, Save as project, Archive: the chat row's menu (hover ⋯ and right-click). */
 function chatMenu(row: ChatRow, pinned: boolean, actions: ReturnType<typeof useActions>, rename: () => void): MenuEntry[] {
   const id = row.project.id;
+  const sessionId = row.session?.id;
   return [
+    // ticket 61: a quick chat opens in its own window (the chat's pop-out; ⌥⌘N does the same for the chat in front).
+    ...(sessionId ? [{ kind: 'item', id: 'new-window', label: 'Open in new window', icon: ExternalLink, keys: keysFor('view.popOut'),
+      onSelect: () => void actions.popOut({ kind: 'session', projectId: id, ref: { sessionId } }) } satisfies MenuEntry, { kind: 'separator', id: 'sep-window' } satisfies MenuEntry] : []),
     pinned
       ? { kind: 'item', id: 'unpin-strip', label: 'Unpin from strip', icon: PinOff, onSelect: () => actions.pinChat(id, false) }
       : { kind: 'item', id: 'pin-strip', label: 'Pin to strip', icon: Pin, onSelect: () => actions.pinChat(id, true) },
     { kind: 'item', id: 'rename', label: 'Rename…', icon: Pencil, onSelect: rename },
-    { kind: 'item', id: 'promote', label: 'Promote to folder…', icon: FolderInput, onSelect: () => void actions.promoteProject(id) },
+    { kind: 'item', id: 'promote', label: 'Save as project…', icon: FolderInput, onSelect: () => void actions.promoteProject(id) },
     { kind: 'separator', id: 'sep-archive' },
-    { kind: 'item', id: 'archive', label: 'Archive', description: 'Hide the chat; its sandbox folder is kept', icon: Archive, onSelect: () => void actions.archiveProject(id) },
+    { kind: 'item', id: 'archive', label: 'Archive', description: 'Hide the chat; its files are kept', icon: Archive, onSelect: () => void actions.archiveProject(id) },
   ];
 }
 

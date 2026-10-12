@@ -74,7 +74,7 @@ export interface RpcMap {
   'project.promote': { params: { projectId: string; destDir: string }; result: Project };
   /** A project-less chat: new sandbox + Claude session, in one host call. */
   'session.quickStart': {
-    params: { profileId?: string; permissionMode: PermissionMode; model?: string };
+    params: { profileId?: string; permissionMode: PermissionMode; model?: string; firstPrompt?: string };
     result: { project: Project; session: Session };
   };
   'settings.get': { params: Empty; result: HostSettings };

@@ -27,7 +27,8 @@ export function RightPanel({ views }: { views: Record<PanelTab, ReactNode> }) {
   const iconOnly = useNarrowerThan(header, LAYOUT.panelTabLabelsMinWidth);
   return (
     <>
-      <div ref={header} data-icon-tabs={iconOnly || undefined} className="flex h-topbar shrink-0 items-center gap-2 border-b border-border px-2">
+      {/* ticket 59: the same row height as the chat header beside it, so the two hairlines line up across the window. */}
+      <div ref={header} data-icon-tabs={iconOnly || undefined} className="flex h-row-slim shrink-0 items-center gap-2 border-b border-border px-2">
         <Tabs label="Panel" variant="underline" idBase="panel" items={TABS} value={tab} iconOnly={iconOnly} onValueChange={(t) => actions.openPanel(t)} />
         <div className="flex-1" />
         {tab === 'diff' && projectId && !diffPopped ? (
