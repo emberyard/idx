@@ -42,12 +42,26 @@ describe('Composer', () => {
     expect(client.calls.at(-1)).toEqual({ method: 'session.send', params: { sessionId: 's1', text: 'line1\nline2', attachments: [] } });
     expect(box).toHaveValue('');
   });
-  it('queues while working and shows the queued chip', async () => {
-    const { user, store } = renderWithIdx(<Composer />, { state: state('working') });
+  it('ticket 63: Enter while working sends to the host at once (it queues the message into the running turn)', async () => {
+    const { user, store, client } = renderWithIdx(<Composer />, { state: state('working') });
     expect(screen.getByText(/to queue/)).toBeInTheDocument();
     await user.type(screen.getByRole('textbox', { name: 'Message' }), 'later{Enter}');
-    expect(store.getState().queued.s1?.[0]?.text).toBe('later');
-    expect(screen.getByText('later')).toBeInTheDocument();
+    expect(methods(client.calls)).toEqual(['session.send']);
+    expect(client.calls.at(-1)?.params).toEqual({ sessionId: 's1', text: 'later', attachments: [] });
+    expect(store.getState().queued.s1 ?? []).toEqual([]);
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('');
+  });
+  it('ticket 63: a queued message taken back to edit lands in its composer before what was typed', async () => {
+    const { user, store } = renderWithIdx(<Composer />, { state: state('working') });
+    const box = screen.getByRole('textbox', { name: 'Message' });
+    await user.type(box, 'new words');
+    act(() => store.setState({ composerPut: { key: 's1', text: 'queued words', nonce: 1 } }));
+    expect(box).toHaveValue('queued words\nnew words');
+    expect(store.getState().composerPut).toBeNull();
+    // Another chat's text is parked for that chat's composer, not put here.
+    act(() => store.setState({ composerPut: { key: 's9', text: 'elsewhere', nonce: 2 } }));
+    expect(box).toHaveValue('queued words\nnew words');
+    expect(store.getState().composerDrafts.s9).toBe('elsewhere');
   });
   it('redirects with ⌘Enter while working', async () => {
     const { user, client } = renderWithIdx(<Composer />, { state: state('working') });
@@ -74,13 +88,13 @@ describe('Composer', () => {
     expect(await screen.findByRole('tooltip')).toHaveTextContent('Stop (⌘. or Esc)');
   });
   it('Stop stays visible while you type during a turn, beside a Queue button', async () => {
-    const { user, store, client } = renderWithIdx(<Composer />, { state: state('working') });
+    const { user, client } = renderWithIdx(<Composer />, { state: state('working') });
     await user.type(screen.getByRole('textbox', { name: 'Message' }), 'next');
     expect(screen.getByRole('button', { name: 'Stop' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Queue' }));
-    expect(store.getState().queued.s1?.[0]?.text).toBe('next');
+    expect(methods(client.calls)).toEqual(['session.send']);
     await user.click(screen.getByRole('button', { name: 'Stop' }));
-    expect(methods(client.calls)).toEqual(['session.interrupt']);
+    expect(methods(client.calls)).toEqual(['session.send', 'session.interrupt']);
   });
   it('recalls the previous prompt with ↑', async () => {
     const { user } = renderWithIdx(<Composer />, { state: state('idle') });

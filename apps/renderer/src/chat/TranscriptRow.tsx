@@ -1,6 +1,8 @@
 import { RENDERER } from '#config';
 import { memo, useState } from 'react';
 import { cn } from '../lib/cn';
+import { useActions } from '../store/context';
+import { Button } from '../ui';
 import { useNow } from '../lib/useNow';
 import { NoticeRow, SubagentCard } from './AgentActivity';
 import { AnswerActions } from './AnswerActions';
@@ -31,10 +33,53 @@ interface RowProps {
   enter?: boolean | undefined;
 }
 
+type UserItem = Extract<TimelineItem, { kind: 'user' }>;
+
+/**
+ * ticket 63: a message sent while Claude works waits here (muted, labelled) until the host folds it into the turn.
+ * Edit takes it back into the composer; Cancel drops it. Either says nothing when Claude already took it.
+ */
+function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: string; enter: boolean }) {
+  const actions = useActions();
+  const [busy, setBusy] = useState(false);
+  const withdraw = (edit: boolean) => {
+    setBusy(true);
+    void actions.withdrawQueued(sessionId, item.id, edit).finally(() => setBusy(false));
+  };
+  return (
+    <div data-queued className={cn('flex flex-col items-end gap-1', enter && 'animate-message-in')}>
+      <div data-bubble className="flex min-w-0 max-w-bubble-max flex-col gap-2 rounded-2xl border border-dashed border-border px-3.5 py-2.5 text-prose text-muted-foreground">
+        <BubbleAttachments paths={item.images} />
+        {item.text ? <p className="whitespace-pre-wrap wrap-anywhere">{item.text}</p> : null}
+      </div>
+      <div className="flex items-center gap-1 text-xs text-muted-foreground">
+        <span className="px-1">Queued</span>
+        <Button size="xs" variant="ghost-muted" disabled={busy} onClick={() => withdraw(true)}>Edit</Button>
+        <Button size="xs" variant="ghost-muted" disabled={busy} onClick={() => withdraw(false)}>Cancel</Button>
+      </div>
+    </div>
+  );
+}
+
+/** ticket 63: turns read back from a terminal session start under a calm divider (never a bubble). */
+function SyncedDivider({ count }: { count: number }) {
+  const label = `Updated from terminal · ${count} new ${count === 1 ? 'message' : 'messages'}`;
+  return (
+    <div role="separator" aria-label={label} data-synced className="flex items-center gap-3 text-xs text-muted-foreground">
+      <span aria-hidden className="h-hairline flex-1 bg-border" />
+      <span>{label}</span>
+      <span aria-hidden className="h-hairline flex-1 bg-border" />
+    </div>
+  );
+}
+
 function Row({ item, sessionId, latest, enter: enterProp }: RowProps) {
   const [enter] = useState(enterProp === true);
   switch (item.kind) {
+    case 'synced':
+      return <SyncedDivider count={item.count} />;
     case 'user':
+      if (item.queued) return <QueuedBubble item={item} sessionId={sessionId} enter={enter} />;
       return (
         <div className={cn('flex justify-end', enter && 'animate-message-in')}>
           <div data-bubble className="flex min-w-0 max-w-bubble-max flex-col gap-2 rounded-2xl bg-message px-3.5 py-2.5 text-prose">
@@ -79,7 +124,8 @@ export function sameRow(a: TimelineItem, b: TimelineItem): boolean {
     return a.id === b.id && a.text === b.text && a.streaming === b.streaming
       && a.answer?.markdown === b.answer?.markdown && a.answer?.promptId === b.answer?.promptId && a.answer?.usage === b.answer?.usage;
   }
-  if (a.kind === 'user' && b.kind === 'user') return a.id === b.id && a.text === b.text && a.images.join('\n') === b.images.join('\n');
+  if (a.kind === 'user' && b.kind === 'user') return a.id === b.id && a.queued === b.queued && a.text === b.text && a.images.join('\n') === b.images.join('\n');
+  if (a.kind === 'synced' && b.kind === 'synced') return a.id === b.id && a.count === b.count;
   return false;
 }
 

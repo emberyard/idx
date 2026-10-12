@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { Activity, Attention, AttentionKind, AppWindow, FsChange, Id, Message, Permission, Project, SecretsStatus, Session, SessionStatus, View } from './entities.js';
+import { Activity, Attention, AttentionKind, AppWindow, FsChange, Id, Message, Permission, PhoneState, Project, SecretsStatus, Session, SessionStatus, View } from './entities.js';
 
 /**
  * Payload of `session.event`. `message` is an upsert keyed by message id (streaming re-sends);
@@ -11,6 +11,10 @@ export const SessionEvent = z.discriminatedUnion('type', [
   z.object({ type: z.literal('permission'), permission: Permission }),
   z.object({ type: z.literal('status'), status: SessionStatus, attention: AttentionKind.optional(), error: z.string().optional() }),
   z.object({ type: z.literal('session'), session: Session }),
+  /** IDX-63: a queued message was withdrawn (cancelled or taken back to edit) before Claude saw it. */
+  z.object({ type: z.literal('message_removed'), messageId: Id }),
+  /** IDX-63: phone access (Remote Control) of the chat changed. */
+  z.object({ type: z.literal('phone'), phone: PhoneState }),
   /** IDX-62: transient activity of a working chat (retrying, compacting); never persisted. */
   z.object({ type: z.literal('activity'), activity: Activity }),
 ]);

@@ -28,7 +28,8 @@ export type Part =
   | { type: 'usage'; inputTokens: number; outputTokens: number; durationMs: number; costUsd: number; totalCostUsd: number; totalTokens: number }
   /** `diff` is set by the host once it holds before/after snapshots for this turn. */
   | { type: 'files_changed'; files: FileChange[]; diff?: boolean | undefined }
-  /** IDX-62 (see schemas TaskPart / NoticePart / ContextPart). */
+  /** IDX-63: "Updated from terminal" marker; `count` = messages the terminal added (see schemas SyncedPart). */
+  | { type: 'synced'; source: 'terminal'; count: number }
   | TaskPartShape
   | NoticePartShape
   | { type: 'context'; usedTokens: number; maxTokens: number; percentage: number };
@@ -85,6 +86,11 @@ export interface DriverMessage {
   ts: number;
   /** True while a streamed message is still growing; the host broadcasts but does not persist partials. */
   partial?: boolean | undefined;
+  /**
+   * IDX-63: a user message sent while a turn runs, waiting to be folded into it (terminal "queued"). The host
+   * broadcasts it but does not persist it; once delivered the driver re-emits it without the flag.
+   */
+  queued?: boolean | undefined;
   /** IDX-62: a subagent's own step; the Agent tool call it runs under. */
   parentToolUseId?: string | undefined;
 }
@@ -176,6 +182,8 @@ export type DriverEvents = {
    * work (e.g. snapshot the old content) before returning. Optional: drivers without hooks never emit it.
    */
   fileWillChange: [{ path: string; toolUseId: string }];
+  /** IDX-63: a queued user message was withdrawn before delivery (cancel/edit, pause); the host drops it. */
+  messageRemoved: [{ id: string }];
   /** IDX-62: transient activity (retrying, compacting, cleared). Optional: drivers that know none never emit it. */
   activity: [ActivityShape];
 };
@@ -185,9 +193,13 @@ export interface StartOptions {
   mode: IdxPermissionMode;
   model?: string | undefined;
   profileEnv: Record<string, string>;
+  /** IDX-63: thinking display (`--thinking-display`); omitted = the CLI's own default (empty thinking blocks). */
+  thinkingDisplay?: 'summarized' | 'omitted' | undefined;
 }
 export interface ResumeOptions extends StartOptions { providerSessionId: string; fork?: boolean | undefined }
 export interface SendInput { text: string; imagePaths?: string[] | undefined; redirect?: boolean | undefined }
+/** IDX-63: Remote Control (phone access) of a running chat. */
+export interface RemoteControlInfo { enabled: boolean; sessionUrl?: string | undefined }
 
 export interface SessionDriver {
   readonly kind: 'claude' | 'gemini' | 'shell';
@@ -213,6 +225,10 @@ export interface ClaudeSessionDriver extends SessionDriver {
   supportedCommands(): Promise<CommandInfo[]>;
   /** MCP servers of the running CLI; [] until it has run. */
   mcpServers(): Promise<McpServerInfo[]>;
+  /** IDX-63: withdraw a queued (not yet delivered) message. False when it was already delivered. */
+  cancelQueued(messageId: string): Promise<boolean>;
+  /** IDX-63: turn Remote Control on/off for the running CLI (the same control request the IDE extensions use). */
+  setRemoteControl(enabled: boolean, name?: string | undefined): Promise<RemoteControlInfo>;
   /** IDX-62: stop one running task (SDK `stopTask`); a task_notification with status 'stopped' follows. */
   stopTask(taskId: string): Promise<void>;
 }

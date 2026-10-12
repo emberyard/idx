@@ -1,0 +1,51 @@
+import { PRODUCT_NAME, TERMINAL_PARITY_UI } from '#config';
+import { type ReactNode, useCallback, useRef, useState } from 'react';
+import { Button } from '../ui/Button';
+import { Dialog } from '../ui/Dialog';
+
+export const HANDOFF_TITLE = 'Open in terminal?';
+export const HANDOFF_BODY =
+  `${PRODUCT_NAME} pauses this chat while the terminal has it. Don't send from both at once — when you come back, ${PRODUCT_NAME} picks up what the terminal added.`;
+
+/** Storage can be missing or refuse (private window, blocked site data): then the heads-up simply shows each time. */
+export function handoffConfirmSkipped(): boolean {
+  try { return window.localStorage.getItem(TERMINAL_PARITY_UI.handoffConfirmSkipKey) === '1'; } catch { return false; }
+}
+function skipHandoffConfirm(): void {
+  try { window.localStorage.setItem(TERMINAL_PARITY_UI.handoffConfirmSkipKey, '1'); } catch { /* shown again next time */ }
+}
+
+/**
+ * ticket 63: a short heads-up before a chat is handed to a terminal (one writer at a time). `confirm(run)` runs `run` at
+ * once when the user chose Don't show again, else after "Open in terminal". Render `dialog` next to the trigger.
+ */
+export function useOpenInTerminalConfirm(): { confirm: (run: () => void) => void; dialog: ReactNode } {
+  const [pending, setPending] = useState<(() => void) | null>(null);
+  const [dontShow, setDontShow] = useState(false);
+  const openBtn = useRef<HTMLButtonElement>(null);
+  const confirm = useCallback((run: () => void) => {
+    if (handoffConfirmSkipped()) { run(); return; }
+    setDontShow(false);
+    setPending(() => run);
+  }, []);
+  const close = () => setPending(null);
+  const proceed = () => {
+    const run = pending;
+    if (dontShow) skipHandoffConfirm();
+    setPending(null);
+    run?.();
+  };
+  const dialog = (
+    <Dialog open={pending !== null} onOpenChange={(o) => { if (!o) close(); }} title={HANDOFF_TITLE} description={HANDOFF_BODY} initialFocusRef={openBtn}>
+      <div className="flex items-center gap-2 p-4">
+        <label className="mr-auto flex items-center gap-2 text-sm text-muted-foreground">
+          <input type="checkbox" checked={dontShow} onChange={(e) => setDontShow(e.target.checked)} className="accent-primary" />
+          Don't show again
+        </label>
+        <Button variant="outline" onClick={close}>Cancel</Button>
+        <Button ref={openBtn} onClick={proceed}>Open in terminal</Button>
+      </div>
+    </Dialog>
+  );
+  return { confirm, dialog };
+}

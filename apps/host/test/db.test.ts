@@ -56,6 +56,41 @@ describe('database', () => {
     db.close();
   });
 
+  it('migrates v0 → latest one step at a time, with no gaps, and every step leaves the schema valid', () => {
+    const db = new Database(':memory:');
+    db.pragma('foreign_keys = ON');
+    for (let v = 0; v < migrations.length; v++) {
+      expect(db.pragma('user_version', { simple: true })).toBe(v);
+      expect(typeof migrations[v]).toBe('string');
+      expect(migrations[v]!.trim().length).toBeGreaterThan(0);
+      db.exec(migrations[v]!);
+      db.pragma(`user_version = ${v + 1}`);
+      expect(db.pragma('foreign_key_check')).toEqual([]);
+    }
+    expect(migrate(db)).toBe(migrations.length);
+    const cols = (t: string): string[] => (db.prepare(`PRAGMA table_info(${t})`).all() as Array<{ name: string }>).map((c) => c.name);
+    // IDX-62 (v7) and IDX-63 (v8) both land, in that order.
+    expect(migrations.length).toBe(8);
+    expect(cols('messages')).toContain('parent_tool_use_id');
+    expect(cols('sessions')).toEqual(expect.arrayContaining(['phone_access', 'transcript_mark']));
+    db.close();
+  });
+
+  it('a v0.1.6 database (v6) upgrades through v7 and v8 and keeps its rows', () => {
+    const db = new Database(':memory:');
+    db.pragma('foreign_keys = ON');
+    for (let v = 0; v < 6; v++) db.exec(migrations[v]!);
+    db.pragma('user_version = 6');
+    db.exec(`INSERT INTO projects (id, name, path, kind, created_at, last_opened_at) VALUES ('p1', 'n', '/x', 'repo', 1, 1);
+      INSERT INTO sessions (id, project_id, profile_id, kind, title, status, permission_mode, created_at, updated_at, last_event_at)
+        VALUES ('s1', 'p1', 'personal', 'claude', 't', 'idle', 'ask', 1, 1, 1);
+      INSERT INTO messages (id, session_id, role, parts, ts) VALUES ('m1', 's1', 'user', '[]', 1);`);
+    expect(migrate(db)).toBe(migrations.length);
+    expect(db.prepare("SELECT parent_tool_use_id AS p FROM messages WHERE id = 'm1'").get()).toEqual({ p: null });
+    expect(db.prepare("SELECT phone_access AS a, transcript_mark AS m FROM sessions WHERE id = 's1'").get()).toEqual({ a: null, m: null });
+    db.close();
+  });
+
   it('v4 widens permission_mode to every IDX mode and keeps v3 rows, children and indexes', () => {
     const db = new Database(':memory:');
     db.pragma('foreign_keys = ON');

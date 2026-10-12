@@ -1,5 +1,5 @@
 import { RENDERER } from '#config';
-import { AppWindow, Archive, ChevronDown, Code, ExternalLink, Folder, FolderInput, FolderOpen, MessageSquare, Pencil, PinOff, Plus, SquareTerminal, X } from 'lucide-react';
+import { AppWindow, Archive, ChevronDown, Code, ExternalLink, Folder, FolderInput, FolderOpen, MessageSquare, Pencil, PinOff, Plus, Import, SquareTerminal, X } from 'lucide-react';
 import { type DragEvent, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type WheelEvent } from 'react';
 import { preload } from '../host/preload';
 import { cn } from '../lib/cn';
@@ -11,6 +11,7 @@ import { DropdownMenu, IconButton, type MenuEntry, StatusGlyph, Truncate } from 
 import { InlineEdit } from '../ui/InlineEdit';
 import { indexFromPointer, PROJECT_MIME } from './drag';
 import { windowLabel } from './windowLabel';
+import { ImportTerminalDialog } from './ImportTerminalDialog';
 
 export function ProjectStrip() {
   const ids = useIdx((s) => s.windowProjectIds);
@@ -29,6 +30,8 @@ export function ProjectStrip() {
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [windows, setWindows] = useState<{ id: string; label: string }[]>([]);
   const [renaming, setRenaming] = useState<string | null>(null);
+  /** ticket 63: the project whose terminal chats the Import dialog lists. */
+  const [importFor, setImportFor] = useState<string | null>(null);
   // After an inline rename the tab takes focus back (keyboard users stay on the strip).
   const refocus = useRef<string | null>(null);
   useEffect(() => {
@@ -111,6 +114,8 @@ export function ProjectStrip() {
         { kind: 'item', id: 'reveal', label: 'Reveal in Finder', icon: FolderOpen, onSelect: () => void preload().revealInFinder(menuProject?.path ?? '') },
         { kind: 'item', id: 'editor', label: `Open in ${editor.label}`, icon: Code, onSelect: () => editor.open(menuProject?.path ?? '') },
         { kind: 'item', id: 'terminal', label: 'Open terminal here', icon: SquareTerminal, onSelect: () => void openTerminalIn(menuFor) },
+        ...(menuProject?.kind === 'sandbox' ? [] : [{ kind: 'item', id: 'import-terminal', label: 'Import from terminal…', icon: Import,
+          onSelect: () => setImportFor(menuFor) } satisfies MenuEntry]),
         ...(menuProject?.kind === 'sandbox'
           ? [
               { kind: 'item', id: 'promote', label: 'Save as project…', icon: FolderInput, onSelect: () => void actions.promoteProject(menuFor) } satisfies MenuEntry,
@@ -227,6 +232,7 @@ export function ProjectStrip() {
         <Plus />
       </IconButton>
       <DropdownMenu label="Project tab" entries={entries} anchorRef={menuAnchor} open={menuFor !== null} onOpenChange={(o) => !o && setMenuFor(null)} />
+      <ImportTerminalDialog projectId={importFor} projectName={importFor ? projects[importFor]?.name ?? '' : ''} onClose={() => setImportFor(null)} />
     </div>
   );
 }

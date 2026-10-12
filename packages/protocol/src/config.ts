@@ -235,6 +235,49 @@ export const CLAUDE_TERMINAL_ONLY_COMMANDS: readonly string[] = [
 ];
 /** How long `pause()` waits for a running turn to finish before closing the query. */
 export const CLAUDE_PAUSE_GRACE_MS = 5000;
+
+/**
+ * IDX-63 terminal parity. How IDX starts a Claude chat so it behaves like `claude` in a terminal, and how it keeps
+ * terminal and IDX in step on the same conversation.
+ */
+export const CLAUDE_PARITY = {
+  /** CLI env flag: emit `system/session_state_changed` (idle/running), the authoritative "turn is over" signal. */
+  envEmitSessionState: 'CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS',
+  /** CLI flag: how thinking reaches the stream. Without it the API sends empty (omitted) thinking blocks. */
+  thinkingDisplayArg: 'thinking-display',
+  /** `showThinkingSummaries` unset in the user's settings → IDX still shows summaries (an empty thinking row helps no one). */
+  defaultThinkingDisplay: 'summarized',
+  /** Delivery priority of a message sent while a turn runs: folded into that turn at the next tool boundary (terminal Enter). */
+  queuedPriority: 'next',
+  /** CLI idle while IDX still counts a sent message as waiting: after this long it was dropped (never stuck "Working"). */
+  idleGraceMs: 3000,
+  /** The user's Claude settings file, relative to home (read for `permissions.defaultMode` etc.; never written). */
+  userSettingsHomeRelative: '.claude/settings.json',
+} as const;
+
+/** IDX-63: terminal chats (Claude Code conversations IDX did not start) offered for import. */
+export const TERMINAL_CHATS = {
+  /** Rows listed per project (newest first). */
+  listLimit: 30,
+  /** ⌘K "From terminal" section: newest rows across all projects. */
+  paletteLimit: 8,
+  /** Only chats touched in the last N days are offered automatically (older ones: project menu ▸ Import, full list). */
+  recentDays: 14,
+  /** Rows read per folder before filtering out chats IDX already holds (so IDX's own chats never hide terminal ones). */
+  scanLimit: 200,
+  /** Longest chat title taken from a transcript's summary. */
+  titleMax: 120,
+} as const;
+
+/** IDX-63: phone access (Claude Code Remote Control) for an IDX chat. */
+export const PHONE_ACCESS = {
+  /** Settings ▸ Chats default. `follow-claude` = the user's `remoteControlAtStartup` from ~/.claude/settings.json. */
+  defaults: ['follow-claude', 'on', 'off'] as const,
+  defaultChoice: 'follow-claude',
+  /** Terminal handoff flag used by the fallback "Continue on phone". */
+  terminalFlag: '--remote-control',
+} as const;
+export type PhoneAccessDefault = (typeof PHONE_ACCESS.defaults)[number];
 const CLAUDE_CLIENT_APP_PREFIX = 'idx';
 
 /** Path of the `claude` CLI: `$IDX_CLAUDE_PATH` when set, else `<home>/.local/bin/claude`. Pure (browser-safe). */
