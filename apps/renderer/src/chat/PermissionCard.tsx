@@ -204,7 +204,7 @@ function PlanCard({ permission, active, enter }: { permission: Permission; activ
     answer('allow', { mode: c.mode as PermissionMode });
   };
   useCardKeys(active, (e) => {
-    const i = ORDINAL_KEYS.indexOf(e.key);
+    const i = (PERMISSION_ANSWER.planKeys as readonly string[]).indexOf(e.key);
     const c = choices[i];
     if (i < 0 || !c) return false;
     choose(c);
@@ -221,7 +221,7 @@ function PlanCard({ permission, active, enter }: { permission: Permission; activ
           <Button key={c.id} ref={i === 0 ? firstRef : undefined} size="sm" variant={i === 0 ? 'primary' : i === 1 ? 'outline' : 'ghost'}
             data-choice={c.id} aria-expanded={c.mode === null ? keep : undefined} onClick={() => choose(c)}>
             {c.mode === null ? `${c.label} (tell Claude what to change)` : c.label}
-            <Kbd keys={ORDINAL_KEYS[i] ?? ''} tone={i === 0 ? 'on-primary' : 'default'} />
+            <Kbd keys={PERMISSION_ANSWER.planKeys[i] ?? ''} tone={i === 0 ? 'on-primary' : 'default'} />
           </Button>
         ))}
       </div>

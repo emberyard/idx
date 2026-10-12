@@ -128,6 +128,15 @@ describe('plan approval (ExitPlanMode)', () => {
     expect(answers(client.calls)).toEqual([{ sessionId: 's1', permissionId: 'plan1', decision: 'allow', mode: 'auto' }]);
     useClaudeDefaults.setState({ defaults: null });
   });
+  it('with four choices, key 4 opens "Keep planning" and every choice shows its key', () => {
+    useClaudeDefaults.setState({ defaults: { permissionMode: 'auto', remoteControlAtStartup: false, showThinkingSummaries: true } });
+    renderWithIdx(<PermissionCard permission={plan} active />);
+    const card = screen.getByRole('group', { name: 'Plan approval' });
+    expect(within(card).getAllByRole('button').filter((b) => b.hasAttribute('data-choice')).map((b) => b.textContent?.slice(-1))).toEqual(['1', '2', '3', '4']);
+    fireEvent.keyDown(window, { key: '4' });
+    expect(screen.getByRole('textbox', { name: /What should Claude change/ })).toBeInTheDocument();
+    useClaudeDefaults.setState({ defaults: null });
+  });
   it('offers auto when the CLI suggests switching to it', () => {
     const suggested = makePermission({ ...plan, suggestions: [{ type: 'setMode', mode: 'auto', destination: 'session' }] });
     renderWithIdx(<PermissionCard permission={suggested} active />);

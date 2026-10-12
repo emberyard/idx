@@ -414,6 +414,8 @@ export const PERMISSION_ANSWER = {
     { id: 'manual', label: 'Approve and ask for each edit', mode: 'ask' },
     { id: 'keep', label: 'Keep planning', mode: null },
   ],
+  /** Number keys for the plan choices (up to four when auto mode is offered), in order. */
+  planKeys: ['1', '2', '3', '4'],
   /** AskUserQuestion: the free-text choice every question gets (the SDK says not to put "Other" in options). */
   otherLabel: 'Other',
 } as const;

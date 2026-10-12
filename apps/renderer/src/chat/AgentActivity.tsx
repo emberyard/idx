@@ -83,8 +83,10 @@ function SubagentCardImpl({ item, sessionId }: { item: AgentItem; sessionId: str
           )}
           {task?.status === 'failed' && task.error ? <p className="py-1 text-xs text-error-foreground">{task.error}</p> : null}
           {call.output ? (
-            <details className="mt-1 text-sm">
-              <summary className="cursor-default py-1 text-xs text-muted-foreground hover:text-foreground">Report</summary>
+            <details className="group mt-1 text-sm">
+              <summary className="flex cursor-default list-none items-center gap-1 py-1 text-xs text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
+                <ChevronRight aria-hidden className="size-3 transition-quick group-open:rotate-90" />Report
+              </summary>
               <pre className="max-h-composer-max overflow-auto rounded-md border border-well-border bg-well p-2 font-mono text-code-inline whitespace-pre-wrap text-well-foreground">{call.output}</pre>
             </details>
           ) : null}
