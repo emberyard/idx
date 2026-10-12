@@ -67,3 +67,23 @@ describe('sandboxes', () => {
     await expect(projects.promote({ id: p.id, destDir: env.root })).rejects.toMatchObject({ code: RpcErrorCode.Conflict });
   });
 });
+
+describe('quick chat folders from the first prompt (IDX-61)', () => {
+  it('names the folder <date>-<first words>-<id> at creation; the display name stays the placeholder until the prompt titles it', async () => {
+    env = makeTestEnv();
+    const projects = new ProjectService(env.deps);
+    const p = await projects.createSandbox({ name: 'chat-abcdef', autoNamed: true, firstPrompt: 'Make the add helper reject NaN' });
+    const folder = p.path.split('/').pop() ?? '';
+    expect(folder).toMatch(/^\d{4}-\d{2}-\d{2}-make-the-add-helper-reject-[a-z0-9]{6}$/);
+    expect(p.name).toBe('chat-abcdef');
+    expect(existsSync(join(p.path, '.git'))).toBe(true);
+    expect(projects.autoTitle(p.id, 'Make the add helper reject NaN')?.name).toBe('Make the add helper reject NaN');
+    expect(projects.get(p.id).path).toBe(p.path); // never moved: Claude Code already runs in it
+  });
+  it('existing and unnamed quick chats keep the chat-<id> folder', async () => {
+    env = makeTestEnv();
+    const projects = new ProjectService(env.deps);
+    const p = await projects.createSandbox();
+    expect(p.path.split('/').pop()).toMatch(/^chat-[a-z0-9]{6}$/);
+  });
+});

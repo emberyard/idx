@@ -96,7 +96,7 @@ describe('composer menus', () => {
     // Audit: once the session exists the chip collapses to its icon (name in aria-label and title).
     expect(profile).not.toHaveTextContent('Personal');
     expect(profile).toHaveAttribute('data-collapsed', 'true');
-    expect(profile.getAttribute('title')).toBe('Profile: Personal (fixed for this session)');
+    expect(profile.getAttribute('title')).toBe('Profile: Personal (fixed for this chat)');
   });
   it('before the first send the profile chip shows its name and can change', async () => {
     renderWithIdx(<Composer />, { client: host(), state: { ...state(), activeSessionByProject: {} } });

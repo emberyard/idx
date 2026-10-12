@@ -36,7 +36,7 @@ export function dataPlan(id: DataIdentity, exists: (p: string) => boolean = exis
     .filter((l) => !(dev && 'prodOnly' in l && l.prodOnly))
     .map((l) => ({ path: join(id.home, fill(l.path)), label: l.label }));
   for (const item of library) assertRemovable(item.path, id);
-  const items = [{ path: id.dataDir, label: 'Data folder: chats, sandboxes, settings, logs, browser data' }, ...library];
+  const items = [{ path: id.dataDir, label: 'Data folder: chats, quick chat files, settings, logs, browser data' }, ...library];
   return {
     productName: id.productName,
     paths: items.map((i) => ({ ...i, exists: exists(i.path) })),

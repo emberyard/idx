@@ -159,6 +159,22 @@ describe('SessionService: quick start and first-prompt titles', () => {
     expect(env.projects.get(project.id).name).toBe('Write a haiku about sandboxes');
   });
 
+  it('IDX-61: started from a prompt, the folder is <date>-<first words>-<id> and Claude runs in it from the start', async () => {
+    env = makeSessionEnv({ autoReply: true });
+    const { project, session } = await env.sessions.quickStart({ firstPrompt: 'Write a haiku about sandboxes' });
+    expect(project.path.split('/').pop()).toMatch(/^\d{4}-\d{2}-\d{2}-write-a-haiku-about-sandboxes-[a-z0-9]{6}$/);
+    expect(env.lastDriver().started?.cwd).toBe(project.path);
+    await env.sessions.send(session.id, { text: 'Write a haiku about sandboxes' });
+    expect(env.projects.get(project.id)).toMatchObject({ name: 'Write a haiku about sandboxes', path: project.path });
+  });
+
+  it('a chat still carrying the old default title ("New session") is titled by its first prompt too', async () => {
+    env = makeSessionEnv({ autoReply: true });
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude', title: 'New session' });
+    await env.sessions.send(s.id, { text: 'hello there' });
+    expect(env.sessions.get(s.id).title).toBe('hello there');
+  });
+
   it('leaves real projects alone on the first prompt', async () => {
     env = makeSessionEnv({ autoReply: true });
     const name = env.projects.get(env.projectId).name;

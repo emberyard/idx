@@ -28,10 +28,10 @@ describe('new-chat placement (IDX-15)', () => {
     expect(screen.getByTestId('chat-below')).toHaveClass('grow');
   });
 
-  it('a sandbox uses the throwaway-chat copy, not its generated folder name', () => {
+  it('a quick chat uses the quick-chat copy, not its generated folder name', () => {
     renderWithIdx(<ChatView />, { state: state('sandbox') });
     expect(screen.getByRole('heading', { name: 'Start a chat' })).toBeInTheDocument();
-    expect(screen.getByText(/throwaway sandbox/i)).toBeInTheDocument();
+    expect(screen.getByText(/no folder needed/i)).toBeInTheDocument();
     expect(screen.queryByText(/site/)).toBeNull();
   });
 
@@ -55,12 +55,12 @@ describe('new-chat placement (IDX-15)', () => {
     const { user, store } = renderWithIdx(<ChatView />, { state: state('repo') });
     const box = screen.getByRole('textbox', { name: 'Message' });
     await user.type(box, 'draft');
-    const pickers = screen.getByRole('group', { name: 'Session settings' });
+    const pickers = screen.getByRole('group', { name: 'Chat settings' });
     act(() => store.setState((s) => ({ sessions: { ...s.sessions, s1: { ...s.sessions.s1!, status: 'working' } } })));
     expect(placement()).toBe('dock');
     expect(screen.getByRole('textbox', { name: 'Message' })).toBe(box);
     expect(box).toHaveValue('draft');
-    expect(screen.getByRole('group', { name: 'Session settings' })).toBe(pickers);
+    expect(screen.getByRole('group', { name: 'Chat settings' })).toBe(pickers);
     expect(screen.getByRole('button', { name: 'Attach files' })).toBeInTheDocument();
   });
 

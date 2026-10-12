@@ -1,6 +1,7 @@
 import { shortcutInfo } from '#config';
 import { ShieldAlert } from 'lucide-react';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { cn } from '../lib/cn';
 import type { Permission, PermissionDecision } from '../host/rpc';
 import { isEditableTarget } from '../lib/dom';
 import { useActions } from '../store/context';
@@ -12,7 +13,9 @@ const keyOf = (id: 'permission.allow' | 'permission.always' | 'permission.deny')
 const KEYS = { allow: keyOf('permission.allow'), always: keyOf('permission.always'), deny: keyOf('permission.deny') } as const;
 const KEY: Record<string, PermissionDecision> = { [KEYS.allow]: 'allow', [KEYS.always]: 'always', [KEYS.deny]: 'deny' };
 
-export function PermissionCard({ permission, active }: { permission: Permission; active: boolean }) {
+/** `enter`: the request arrived live (ticket 61), so it rises in once; one already waiting when the chat opens is just there. */
+export function PermissionCard({ permission, active, enter: enterProp = false }: { permission: Permission; active: boolean; enter?: boolean }) {
+  const [enter] = useState(enterProp);
   const actions = useActions();
   const allowRef = useRef<HTMLButtonElement>(null);
   const answer = (d: PermissionDecision) => void actions.answerPermission(permission.sessionId, permission.id, d);
@@ -36,7 +39,7 @@ export function PermissionCard({ permission, active }: { permission: Permission;
   }, [active, permission.id, permission.allowAlways]);
 
   return (
-    <section role="group" aria-label="Permission request" className="transcript-card border-warning-border bg-warning-surface p-3">
+    <section role="group" aria-label="Permission request" className={cn('transcript-card border-warning-border bg-warning-surface p-3', enter && 'animate-message-in')}>
       <header className="flex items-center gap-2 text-sm font-medium text-warning-foreground">
         <ShieldAlert aria-hidden className="size-icon" />
         <span>{permission.title ?? `Allow ${permission.displayName ?? permission.tool}?`}</span>

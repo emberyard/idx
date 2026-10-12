@@ -17,12 +17,12 @@ import type { IdxStore } from './store';
  * transcript.jumpLatest); the rest are menu/palette-only for now.
  */
 export const SESSION_ACTIONS = [
-  { id: 'session.rename', label: 'Rename session' },
-  { id: 'session.pin', label: 'Pin session' },
-  { id: 'session.fork', label: 'Fork session' },
-  { id: 'session.archive', label: 'Archive session' },
+  { id: 'session.rename', label: 'Rename chat' },
+  { id: 'session.pin', label: 'Pin chat' },
+  { id: 'session.fork', label: 'Fork chat' },
+  { id: 'session.archive', label: 'Archive chat' },
   { id: 'session.copyTranscript', label: 'Copy transcript as Markdown' },
-  { id: 'session.openInTerminal', label: 'Open session in terminal' },
+  { id: 'session.openInTerminal', label: 'Open chat in terminal' },
   { id: 'session.revealFolder', label: 'Reveal project folder in Finder' },
   { id: 'answer.copy', label: 'Copy answer as Markdown' },
   { id: 'answer.retry', label: 'Retry the last prompt' },

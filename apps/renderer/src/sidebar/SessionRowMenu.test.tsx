@@ -18,14 +18,14 @@ const state = () => ({
 const openVia = (how: 'hover' | 'right-click', title: string) => {
   const row = screen.getByRole('button', { name: new RegExp(title) });
   if (how === 'right-click') fireEvent.contextMenu(row);
-  else fireEvent.click(within(row.parentElement!).getByRole('button', { name: 'Session actions' }));
-  return screen.getByRole('menu', { name: 'Session actions' });
+  else fireEvent.click(within(row.parentElement!).getByRole('button', { name: 'Chat actions' }));
+  return screen.getByRole('menu', { name: 'Chat actions' });
 };
 
 describe('sidebar session row menu', () => {
   it('a hover ⋯ (opacity-only reveal) and right-click open the same menu', () => {
     renderWithIdx(<Sidebar />, { state: state() });
-    const dots = screen.getAllByRole('button', { name: 'Session actions' });
+    const dots = screen.getAllByRole('button', { name: 'Chat actions' });
     expect(dots).toHaveLength(2);
     expect(dots[0]).toHaveClass('opacity-0');
     expect(dots[0]).toHaveAttribute('aria-haspopup', 'menu');
@@ -34,14 +34,14 @@ describe('sidebar session row menu', () => {
     fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
     const b = names(openVia('right-click', 'Fix login'));
     expect(a).toEqual(b);
-    expect(a).toEqual(['Rename…', 'Pin', 'Fork', 'Copy session ID', 'Copy resume command', 'Open in terminal', 'Open in new window', 'Archive']);
+    expect(a).toEqual(['Rename…', 'Pin', 'Fork', 'Copy chat ID', 'Copy resume command', 'Open in terminal', 'Open in own window', 'Archive']);
   });
   it('is fully keyboard operable: arrows + Enter pick, Esc closes back to ⋯', async () => {
     const { user, client } = renderWithIdx(<Sidebar />, { state: state() });
-    const dots = within(screen.getByRole('button', { name: /Fix login/ }).parentElement!).getByRole('button', { name: 'Session actions' });
+    const dots = within(screen.getByRole('button', { name: /Fix login/ }).parentElement!).getByRole('button', { name: 'Chat actions' });
     dots.focus();
     await user.keyboard('{Enter}');
-    expect(screen.getByRole('menu', { name: 'Session actions' })).toHaveFocus();
+    expect(screen.getByRole('menu', { name: 'Chat actions' })).toHaveFocus();
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('menu')).toBeNull();
     expect(dots).toHaveFocus();
@@ -52,7 +52,7 @@ describe('sidebar session row menu', () => {
     const { user, client, store } = renderWithIdx(<Sidebar />, { state: state() });
     openVia('right-click', 'Write docs');
     await user.click(screen.getByRole('menuitem', { name: 'Rename…' }));
-    const box = screen.getByRole('textbox', { name: 'Rename session' });
+    const box = screen.getByRole('textbox', { name: 'Rename chat' });
     expect(box).toHaveValue('Write docs');
     await user.keyboard('Docs pass{Enter}');
     expect(client.calls).toContainEqual({ method: 'session.rename', params: { sessionId: 'b', title: 'Docs pass' } });
@@ -69,7 +69,7 @@ describe('sidebar session row menu', () => {
   it('Copy session ID / resume command go to the clipboard; resume needs a provider session', async () => {
     const { user } = renderWithIdx(<Sidebar />, { state: state() });
     openVia('hover', 'Fix login');
-    await user.click(screen.getByRole('menuitem', { name: 'Copy session ID' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Copy chat ID' }));
     expect(await navigator.clipboard.readText()).toBe('a');
     openVia('hover', 'Fix login');
     await user.click(screen.getByRole('menuitem', { name: 'Copy resume command' }));
@@ -106,5 +106,5 @@ it('Shift+F10 on a focused row opens its menu', async () => {
   const { user } = renderWithIdx(<Sidebar />, { state: state() });
   screen.getByRole('button', { name: /Write docs/ }).focus();
   await user.keyboard('{Shift>}{F10}{/Shift}');
-  expect(screen.getByRole('menu', { name: 'Session actions' })).toHaveFocus();
+  expect(screen.getByRole('menu', { name: 'Chat actions' })).toHaveFocus();
 });

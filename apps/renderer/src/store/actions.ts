@@ -35,7 +35,8 @@ export interface Actions {
   revealMessage(hit: { projectId: string; sessionId: string; messageId: string; ts: number }): Promise<void>;
   newSession(): Promise<Session | null>;
   /** A project-less chat: new sandbox + session (one host call), opened here with the composer focused. */
-  newChat(): Promise<Session | null>;
+  /** `firstPrompt`: the chat starts from this prompt, which names its folder (ticket 61). */
+  newChat(firstPrompt?: string): Promise<Session | null>;
   /**
    * Decision D1: gives a quick chat a tab in this window's strip (pinned) or takes it away (it stays in the sidebar's
    * Chats list). Persisted with the window layout.
@@ -222,17 +223,18 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       selectSession(session.projectId, session.id);
       return session;
     } catch (e) {
-      failSend("Couldn't start a session")(e);
+      failSend("Couldn't start the chat")(e);
       return null;
     }
   };
 
-  const newChat = async (): Promise<Session | null> => {
+  const newChat = async (firstPrompt?: string): Promise<Session | null> => {
     const { draft } = get();
     set({ startingChat: true });
     try {
       const { project, session } = await client.call('session.quickStart', {
         permissionMode: draft.mode,
+        ...(firstPrompt?.trim() ? { firstPrompt: firstPrompt.trim() } : {}),
         ...(draft.profileId ? { profileId: draft.profileId } : {}),
         ...(draft.model ? { model: draft.model } : {}),
       });
@@ -281,7 +283,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     let sessionId = selectActiveSessionId(get());
     if (!sessionId) {
       // On Home (no project in front) the first message starts a sandbox chat; in a project, a session.
-      const created = get().activeProjectId ? await newSession() : await newChat();
+      const created = get().activeProjectId ? await newSession() : await newChat(text);
       if (!created) return notSent();
       sessionId = created.id;
     }
@@ -363,7 +365,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       if (s) putSession(s);
       else { const cur = get().sessions[sessionId]; if (cur) putSession({ ...cur, archived: true }); }
     } catch (e) {
-      fail("Couldn't archive the session")(e);
+      fail("Couldn't archive the chat")(e);
     } finally {
       unhide(sessionId);
     }
@@ -491,7 +493,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     async promoteProject(projectId) {
       const destDir = await preload().pickFolder();
       if (!destDir) return;
-      const p = await client.call('project.promote', { projectId, destDir }).catch(fail("Couldn't move the sandbox"));
+      const p = await client.call('project.promote', { projectId, destDir }).catch(fail("Couldn't save the chat as a project"));
       if (p) {
         // A promoted chat is a folder now: it gets this window's strip tab (it left the Chats list).
         set((s) => ({ projects: { ...s.projects, [p.id]: p }, windowProjectIds: s.windowProjectIds.includes(p.id) ? s.windowProjectIds : [...s.windowProjectIds, p.id] }));
@@ -620,7 +622,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         if (s) putSession(s);
       } catch (e) {
         putSession(before);
-        fail("Couldn't rename the session")(e);
+        fail("Couldn't rename the chat")(e);
       }
     },
     async setPinned(sessionId, pinned) {
@@ -632,7 +634,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         if (s) putSession(s);
       } catch (e) {
         putSession({ ...(get().sessions[sessionId] ?? before), pinned: before.pinned });
-        fail(pinned ? "Couldn't pin the session" : "Couldn't unpin the session")(e);
+        fail(pinned ? "Couldn't pin the chat" : "Couldn't unpin the chat")(e);
       }
     },
     async forkSession(sessionId) {
@@ -644,7 +646,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         toast({ title: `Forked into “${f.title}”`, tone: 'success' });
         return f;
       } catch (e) {
-        fail("Couldn't fork the session")(e);
+        fail("Couldn't fork the chat")(e);
         return null;
       }
     },
@@ -752,7 +754,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     closeSettings: () => set({ view: 'chat' }),
     setPaletteOpen: (paletteOpen, scope = 'all') => set({ paletteOpen, paletteScope: paletteOpen ? scope : 'all' }),
     async createSandbox() {
-      const p = await client.call('project.createSandbox', {}).catch(fail("Couldn't create sandbox"));
+      const p = await client.call('project.createSandbox', {}).catch(fail("Couldn't start a quick chat"));
       if (p) {
         set((s) => ({ projects: { ...s.projects, [p.id]: p } }));
         await openProject(p.id);
@@ -788,7 +790,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         const session = await client.call('session.resume', { sessionId });
         set((s) => ({ sessions: { ...s.sessions, [session.id]: session } }));
       } catch (e) {
-        failSend("Couldn't restart the session")(e);
+        failSend("Couldn't restart the chat")(e);
       }
     },
     async signInToClaude(claudePath) {

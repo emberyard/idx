@@ -31,7 +31,7 @@ export function SettingsNav() {
       ))}
       <div className="flex-1" />
       <button type="button" onClick={() => actions.closeSettings()} className="flex h-control items-center gap-2 rounded-md px-2 text-sm hover:bg-sidebar-row-hover">
-        <ArrowLeft aria-hidden className="size-icon" />Back to sessions
+        <ArrowLeft aria-hidden className="size-icon" />Back to chats
       </button>
     </nav>
   );

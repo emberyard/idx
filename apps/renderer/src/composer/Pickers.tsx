@@ -66,7 +66,7 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
     main.push({ kind: 'separator', id: 'sep-more' }, { kind: 'item', id: 'more', label: 'More models ›', keepOpen: true, onSelect: () => setView('more') });
   }
   if (models.length === 0) {
-    main.push({ kind: 'label', id: 'none', label: load.status === 'error' ? "Models didn't load" : load.status === 'ready' ? 'Other models appear once a session starts' : 'Loading models…' });
+    main.push({ kind: 'label', id: 'none', label: load.status === 'error' ? "Models didn't load" : load.status === 'ready' ? 'Other models appear once a chat starts' : 'Loading models…' });
   }
   const more: MenuEntry[] = [
     { kind: 'item', id: 'back', label: '‹ Back', keepOpen: true, onSelect: () => setView('main') },
@@ -128,7 +128,7 @@ export function ProfilePicker({ compact = false }: { compact?: boolean } = {}) {
     <DropdownMenu label="Profile" side="top"
       entries={profiles.map((p) => ({ kind: 'item', id: p.id, label: p.label, description: p.provider, checked: p.id === profileId, onSelect: () => actions.setDraftProfile(p.id) }))}
       trigger={(p) => (
-        <Button {...p} disabled={locked} title={locked ? `Profile: ${label} (fixed for this session)` : `Profile: ${label}`}
+        <Button {...p} disabled={locked} title={locked ? `Profile: ${label} (fixed for this chat)` : `Profile: ${label}`}
           aria-label={`Profile: ${label}`} variant="ghost" data-picker="profile" data-collapsed={locked || undefined} className={chipFor('profile')}>
           {/* Fixed once the session exists: just the icon (the name stays in aria-label and the tooltip title). */}
           <UserRound />{compact || locked ? null : <ChipLabel>{label}</ChipLabel>}{locked ? null : <ChevronDown />}

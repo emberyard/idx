@@ -25,7 +25,7 @@ describe('App', () => {
     render(<App client={populated()} store={createIdxStore('w1')} />);
     expect(screen.getByRole('status', { name: `Starting ${PRODUCT_NAME}` })).toBeInTheDocument();
     expect(await screen.findByRole('tab', { name: /idx/ })).toBeInTheDocument();
-    expect(screen.getByRole('navigation', { name: 'Sessions' })).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Sidebar' })).toBeInTheDocument();
     expect(screen.getByRole('form', { name: 'Composer' })).toBeInTheDocument();
   });
   it('boot error offers retry', async () => {

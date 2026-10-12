@@ -437,12 +437,16 @@ exports[`toCss > is stable 1`] = `
   --idx-size-strip-fade: 24px;
   --idx-size-picker-label-min: 48px;
   --idx-size-resize-handle: 6px;
-  --idx-motion-fast: 150ms;
-  --idx-motion-base: 200ms;
-  --idx-motion-stream-fade: 600ms;
-  --idx-motion-panel: 0ms;
+  --idx-motion-fast: 120ms;
+  --idx-motion-base: 180ms;
+  --idx-motion-slow: 240ms;
+  --idx-motion-exit: 120ms;
+  --idx-motion-stream-fade: 240ms;
+  --idx-motion-panel: 240ms;
   --idx-motion-press-scale: 0.97;
   --idx-motion-popup-scale: 0.98;
+  --idx-motion-rise: 4px;
+  --idx-motion-shift: 12px;
   --idx-motion-pulse-period: 2000ms;
   --idx-motion-pulse-steps: 6;
   --idx-motion-skeleton-period: 2400ms;
@@ -616,6 +620,8 @@ exports[`toCss > is stable 1`] = `
   --shadow-dialog: var(--idx-shadow-dialog);
   --shadow-control-highlight: var(--idx-shadow-control-highlight);
   --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
   --breakpoint-wide: 1000px;
 }

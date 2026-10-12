@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { CLAUDE_CLI, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, COMPOSER, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, SEARCH } from '@idx/protocol/config';
+import { CLAUDE_CLI, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, SEARCH } from '@idx/protocol/config';
 import type {
   ClaudeSessionDriver, DriverEvents, DriverFactory, DriverMessage, DriverPermission, DriverRegistry, SendInput, SessionDriver, StartOptions,
 } from '@idx/protocol/driver';
@@ -157,13 +157,14 @@ export class SessionService {
    * plus a Claude session in it. Params are validated before anything is created; if the session cannot
    * be recorded, the sandbox is discarded so a failed call leaves nothing behind.
    */
-  async quickStart(input: Omit<CreateSessionInput, 'projectId' | 'kind' | 'title'> = {}): Promise<{ project: Project; session: Session }> {
+  async quickStart(input: Omit<CreateSessionInput, 'projectId' | 'kind' | 'title'> & { firstPrompt?: string | undefined } = {}): Promise<{ project: Project; session: Session }> {
+    const { firstPrompt, ...sessionInput } = input;
     this.factoryFor('claude');
-    this.deps.profiles.get(input.profileId ?? DEFAULT_PROFILE_ID);
+    this.deps.profiles.get(sessionInput.profileId ?? DEFAULT_PROFILE_ID);
     await this.ensureCli('claude'); // before the sandbox exists: a missing CLI leaves nothing behind
-    const project = await this.deps.projects.createSandbox({ name: quickChatName(), autoNamed: true });
+    const project = await this.deps.projects.createSandbox({ name: quickChatName(), autoNamed: true, firstPrompt });
     try {
-      const session = await this.create({ ...input, projectId: project.id, kind: 'claude' });
+      const session = await this.create({ ...sessionInput, projectId: project.id, kind: 'claude' });
       return { project: this.deps.projects.get(project.id), session };
     } catch (err) {
       await this.deps.projects.discardSandbox(project.id).catch((e: unknown) => this.deps.log(`quick start rollback failed for ${project.id}`, e));
@@ -510,7 +511,7 @@ export class SessionService {
       const session = this.get(id);
       this.deps.projects.autoTitle(session.projectId, text);
       const title = titleFromPrompt(text);
-      if (title && session.title === DEFAULT_SESSION_TITLE) this.update(id, { title });
+      if (title && (session.title === DEFAULT_SESSION_TITLE || LEGACY_DEFAULT_SESSION_TITLES.includes(session.title))) this.update(id, { title });
     });
   }
 

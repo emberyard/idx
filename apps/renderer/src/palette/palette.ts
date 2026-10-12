@@ -3,7 +3,7 @@ import { fuzzyScore } from '../lib/fuzzy';
 
 export interface PaletteItem {
   id: string;
-  group: 'Projects' | 'Sessions' | 'Commands' | 'Messages';
+  group: 'Projects' | 'Chats' | 'Commands' | 'Messages';
   label: string;
   hint?: string;
   keys?: string;
@@ -11,7 +11,7 @@ export interface PaletteItem {
   running: boolean;
   run: () => void;
 }
-const GROUP_ORDER = { Projects: 0, Sessions: 1, Commands: 2, Messages: 3 } as const;
+const GROUP_ORDER = { Projects: 0, Chats: 1, Commands: 2, Messages: 3 } as const;
 const recencyBoost = (recency: number, now: number) => (recency > 0 ? Math.max(0, RENDERER.paletteRecencyMaxBoost - (now - recency) / DAY_MS) : 0);
 
 export function rankPalette(items: readonly PaletteItem[], query: string, now: number, limit: number): PaletteItem[] {

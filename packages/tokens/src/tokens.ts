@@ -208,14 +208,30 @@ export const breakpoints = { wide: 1000 } as const;
 /** Numeric layout values used by positioning code (px). */
 export const layout = { floatOffset: 6, viewportMargin: 8 } as const;
 
+/**
+ * Motion (IDX-61). Calm and quick, never bouncy: every curve stays inside 0..1 (no overshoot), and only opacity and
+ * transform animate (never width/height/top/flex: the layout snaps once, the content eases in).
+ *
+ * Durations, by what moves:
+ * - `fast` 120ms: state changes in place. Hover/press colour, row reveal, tooltips, chevrons, every exit.
+ * - `base` 180ms: small floating layers entering. Menus, popovers, ⌘K, dialogs, toasts, the update pill.
+ * - `slow` 240ms: big surfaces entering. Right panel, terminal drawer, sidebar, pop-out placeholders, a new message.
+ * - `exit` 120ms: anything leaving is quicker than it came (the eye already knows what it was).
+ * Curves (see `ease`): `out` for things arriving, `in` for leaving, `standard` for in-place state, `drawer` for
+ * surfaces sliding from an edge. Distances: `rise` is how far a message/toast travels, `shift` a panel or drawer.
+ * `stream-fade` is opacity only (a streaming reply's new block), so streamed text never moves.
+ */
 export const motion = {
-  fast: '150ms', base: '200ms', 'stream-fade': '600ms', panel: '0ms',
-  'press-scale': '0.97', 'popup-scale': '0.98',
+  fast: '120ms', base: '180ms', slow: '240ms', exit: '120ms', 'stream-fade': '240ms', panel: '240ms',
+  'press-scale': '0.97', 'popup-scale': '0.98', rise: '4px', shift: '12px',
   'pulse-period': '2000ms', 'pulse-steps': '6', 'skeleton-period': '2400ms', 'skeleton-steps': '4',
 } as const;
 
+/** Every curve's y control points sit in 0..1: no spring, no overshoot (tested). */
 export const ease = {
   standard: 'cubic-bezier(0.4, 0, 0.2, 1)',
+  out: 'cubic-bezier(0.16, 1, 0.3, 1)',
+  in: 'cubic-bezier(0.4, 0, 1, 1)',
   drawer: 'cubic-bezier(0.32, 0.72, 0, 1)',
 } as const;
 

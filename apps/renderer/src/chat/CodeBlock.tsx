@@ -4,10 +4,25 @@ import { IconButton } from '../ui';
 
 /** Shiki is loaded on first use (its own chunk), so the app shell stays small. */
 let highlighter: Promise<(code: string, lang: string) => Promise<string>> | null = null;
+/** ticket 59: a ```diff block paints its added / removed lines like the Diff panel (row tint + coloured text). */
+const DIFF_LANGS = new Set(['diff', 'patch']);
+export function diffLineClass(line: string): 'diff-add' | 'diff-del' | 'diff-hunk' | null {
+  if (line.startsWith('+++') || line.startsWith('---')) return null;
+  if (line.startsWith('+')) return 'diff-add';
+  if (line.startsWith('-')) return 'diff-del';
+  if (line.startsWith('@@')) return 'diff-hunk';
+  return null;
+}
 function loadHighlighter() {
   highlighter ??= import('shiki').then(({ codeToHtml, createCssVariablesTheme }) => {
     const theme = createCssVariablesTheme({ name: 'idx', variablePrefix: '--shiki-', fontStyle: true });
-    return (code: string, lang: string) => codeToHtml(code, { lang, theme });
+    return (code: string, lang: string) => {
+      if (!DIFF_LANGS.has(lang)) return codeToHtml(code, { lang, theme });
+      const lines = code.split('\n');
+      return codeToHtml(code, { lang, theme, transformers: [{
+        line(node, n) { const c = diffLineClass(lines[n - 1] ?? ''); if (c) this.addClassToHast(node, c); },
+      }] });
+    };
   });
   return highlighter;
 }

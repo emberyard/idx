@@ -18,10 +18,10 @@ const attention = [makeAttention({ sessionId: 's1', projectId: 'p1', kind: 'perm
 describe('the shell on Home (IDX-25)', () => {
   it('the sidebar collapses to the Needs-you rail: urgent items from every project, no session list, no project header', () => {
     renderWithIdx(<Sidebar rail={<NeedsYouRail />} />, { state: { activeProjectId: null, windowProjectIds: ['p1', 'p2'], projects, sessions, attention } });
-    const nav = screen.getByRole('navigation', { name: 'Sessions' });
+    const nav = screen.getByRole('navigation', { name: 'Sidebar' });
     expect(nav).toHaveAttribute('data-home');
     expect(within(nav).getByRole('region', { name: 'Waiting on you' })).toHaveTextContent('Allow Bash?');
-    expect(within(nav).queryByRole('button', { name: 'New session' })).toBeNull();
+    expect(within(nav).queryByRole('button', { name: 'New chat in this project' })).toBeNull();
     expect(within(nav).queryByText('Fix login')).toBeNull();
     expect(within(nav).queryByText(/No sessions|Open a project/)).toBeNull();
     expect(within(nav).getByRole('button', { name: 'Settings' })).toBeInTheDocument();
