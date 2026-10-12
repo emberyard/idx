@@ -15,7 +15,7 @@ describe('buildQueryOptions', () => {
     expect(o).toMatchObject({
       cwd: '/tmp/proj', pathToClaudeCodeExecutable: '/Users/me/.local/bin/claude',
       systemPrompt: { type: 'preset', preset: 'claude_code' }, settingSources: ['user', 'project', 'local'],
-      includePartialMessages: true, enableFileCheckpointing: true, extraArgs: { 'replay-user-messages': null },
+      includePartialMessages: true, includeHookEvents: true, enableFileCheckpointing: true, extraArgs: { 'replay-user-messages': null },
       permissionMode: 'default',
     });
     expect(o.canUseTool).toBe(canUseTool);
@@ -24,11 +24,20 @@ describe('buildQueryOptions', () => {
   });
   it('spreads the inherited env and layers the profile on top (SDK env replaces, never merges)', () => {
     const o = buildQueryOptions({ ...base, profileEnv: { CLAUDE_CODE_USE_BEDROCK: '1', AWS_REGION: 'us-west-2' }, clientApp: 'idx/0.1.0' });
-    expect(o.env).toEqual({ PATH: '/usr/bin', HOME: '/Users/me', CLAUDE_CODE_USE_BEDROCK: '1', AWS_REGION: 'us-west-2', CLAUDE_AGENT_SDK_CLIENT_APP: 'idx/0.1.0' });
+    expect(o.env).toEqual({ PATH: '/usr/bin', HOME: '/Users/me', CLAUDE_CODE_USE_BEDROCK: '1', AWS_REGION: 'us-west-2', CLAUDE_AGENT_SDK_CLIENT_APP: 'idx/0.1.0', CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: '1' });
   });
   it('profile values override inherited ones', () => {
     const o = buildQueryOptions({ ...base, baseEnv: { CLAUDE_SECURESTORAGE_CONFIG_DIR: '/a' }, profileEnv: { CLAUDE_SECURESTORAGE_CONFIG_DIR: '/b' } });
-    expect(o.env).toEqual({ CLAUDE_SECURESTORAGE_CONFIG_DIR: '/b' });
+    expect(o.env).toEqual({ CLAUDE_SECURESTORAGE_CONFIG_DIR: '/b', CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: '1' });
+  });
+  it('IDX-63: a profile env var (API_KEY_21ST) reaches the Claude process env, which its MCP servers inherit', () => {
+    const o = buildQueryOptions({ ...base, baseEnv: { PATH: '/usr/bin' }, profileEnv: { API_KEY_21ST: 'k-123' } });
+    expect(o.env?.API_KEY_21ST).toBe('k-123');
+    expect(o.env?.PATH).toBe('/usr/bin');
+  });
+  it('IDX-63: asks the CLI for thinking summaries only when told to', () => {
+    expect(buildQueryOptions({ ...base, thinkingDisplay: 'summarized' }).extraArgs).toEqual({ 'replay-user-messages': null, 'thinking-display': 'summarized' });
+    expect(buildQueryOptions(base).extraArgs).toEqual({ 'replay-user-messages': null });
   });
   it('maps every IDX mode to its SDK 0.3.296 PermissionMode', () => {
     expect(toSdkMode('ask')).toBe('default');

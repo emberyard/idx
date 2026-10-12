@@ -235,6 +235,49 @@ export const CLAUDE_TERMINAL_ONLY_COMMANDS: readonly string[] = [
 ];
 /** How long `pause()` waits for a running turn to finish before closing the query. */
 export const CLAUDE_PAUSE_GRACE_MS = 5000;
+
+/**
+ * IDX-63 terminal parity. How IDX starts a Claude chat so it behaves like `claude` in a terminal, and how it keeps
+ * terminal and IDX in step on the same conversation.
+ */
+export const CLAUDE_PARITY = {
+  /** CLI env flag: emit `system/session_state_changed` (idle/running), the authoritative "turn is over" signal. */
+  envEmitSessionState: 'CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS',
+  /** CLI flag: how thinking reaches the stream. Without it the API sends empty (omitted) thinking blocks. */
+  thinkingDisplayArg: 'thinking-display',
+  /** `showThinkingSummaries` unset in the user's settings → IDX still shows summaries (an empty thinking row helps no one). */
+  defaultThinkingDisplay: 'summarized',
+  /** Delivery priority of a message sent while a turn runs: folded into that turn at the next tool boundary (terminal Enter). */
+  queuedPriority: 'next',
+  /** CLI idle while IDX still counts a sent message as waiting: after this long it was dropped (never stuck "Working"). */
+  idleGraceMs: 3000,
+  /** The user's Claude settings file, relative to home (read for `permissions.defaultMode` etc.; never written). */
+  userSettingsHomeRelative: '.claude/settings.json',
+} as const;
+
+/** IDX-63: terminal chats (Claude Code conversations IDX did not start) offered for import. */
+export const TERMINAL_CHATS = {
+  /** Rows listed per project (newest first). */
+  listLimit: 30,
+  /** ⌘K "From terminal" section: newest rows across all projects. */
+  paletteLimit: 8,
+  /** Only chats touched in the last N days are offered automatically (older ones: project menu ▸ Import, full list). */
+  recentDays: 14,
+  /** Rows read per folder before filtering out chats IDX already holds (so IDX's own chats never hide terminal ones). */
+  scanLimit: 200,
+  /** Longest chat title taken from a transcript's summary. */
+  titleMax: 120,
+} as const;
+
+/** IDX-63: phone access (Claude Code Remote Control) for an IDX chat. */
+export const PHONE_ACCESS = {
+  /** Settings ▸ Chats default. `follow-claude` = the user's `remoteControlAtStartup` from ~/.claude/settings.json. */
+  defaults: ['follow-claude', 'on', 'off'] as const,
+  defaultChoice: 'follow-claude',
+  /** Terminal handoff flag used by the fallback "Continue on phone". */
+  terminalFlag: '--remote-control',
+} as const;
+export type PhoneAccessDefault = (typeof PHONE_ACCESS.defaults)[number];
 const CLAUDE_CLIENT_APP_PREFIX = 'idx';
 
 /** Path of the `claude` CLI: `$IDX_CLAUDE_PATH` when set, else `<home>/.local/bin/claude`. Pure (browser-safe). */
@@ -294,6 +337,32 @@ export function expandHome(path: string, home: string): string {
 export function claudeClientApp(hostVersion: string): string {
   return `${CLAUDE_CLIENT_APP_PREFIX}/${hostVersion}`;
 }
+
+// ---- Permission answers, plan approval, questions (IDX-64, parity gap 4) ----
+
+/**
+ * What a permission card can send back besides allow/deny. A deny's reason goes to Claude as the SDK's
+ * `PermissionResult.message`; plan approval switches the mode the way the terminal's plan prompt does
+ * (permission-modes docs, "Review and approve a plan").
+ */
+export const PERMISSION_ANSWER = {
+  messageMaxChars: 4000,
+  /** The deny message when the user gave no reason (SDK requires a message on deny). */
+  denyDefault: 'The user denied this action.',
+  /** Prefix on a "Deny and tell Claude why…" reason, so Claude reads it as the user's instruction. */
+  denyReasonPrefix: "The user doesn't want to proceed with this tool use. The tool use was rejected (nothing ran or changed). To tell you how to proceed, the user said:",
+  /** "Keep planning": the plan is rejected and Claude stays in plan mode; the feedback (if any) follows. */
+  keepPlanning: 'The user wants to keep planning and did not approve this plan yet.',
+  keepPlanningFeedbackPrefix: 'Change this before presenting the plan again:',
+  /** Plan approval choices, in terminal order. `mode` is the IDX mode the chat switches to. */
+  planChoices: [
+    { id: 'auto-edits', label: 'Approve and auto-accept edits', mode: 'accept-edits' },
+    { id: 'manual', label: 'Approve and ask for each edit', mode: 'ask' },
+    { id: 'keep', label: 'Keep planning', mode: null },
+  ],
+  /** AskUserQuestion: the free-text choice every question gets (the SDK says not to put "Other" in options). */
+  otherLabel: 'Other',
+} as const;
 
 // ---- Permission modes (IDX-12) ----
 
@@ -461,6 +530,26 @@ export const RENDERER = {
   home: { recentLimit: 12, projectLimit: 6 },
   /** A tool call's one-line summary (raw input JSON when the tool has no known field) is cut to this many characters. */
   toolSummaryMaxChars: 160,
+  /** IDX-64 tool steps: output previews show this many lines (head) before "Show more". */
+  toolOutputPreviewLines: 12,
+  /** …and never more than this many characters before "Show more" (one huge line). */
+  toolOutputPreviewChars: 2000,
+  /** "Show more" renders at most this many characters; longer output says how much was left out. */
+  toolOutputMaxChars: 100_000,
+  /** Inline Edit/Write diffs show this many lines before "Show more". */
+  toolDiffPreviewLines: 16,
+  /** Above this many lines of old+new text an Edit diff is not computed inline (LCS cost); it shows sizes instead. */
+  toolDiffMaxLines: 2000,
+  /** A running step shows its elapsed time once it has run this long. */
+  toolElapsedShownAfterMs: 1000,
+  /** Step times under this read with one decimal ("2.3s"); longer ones as "1m 5s". */
+  toolElapsedDecimalBelowMs: 10_000,
+  /** Inline Edit diffs keep this many unchanged lines around each change. */
+  toolDiffContextLines: 3,
+  /** An MCP / unknown tool's header shows at most this many `name value` arguments. */
+  toolSummaryPairs: 3,
+  /** WebSearch steps list at most this many result links. */
+  toolSearchLinksShown: 8,
   /** A project dragged out from the strip menu opens its new window this far (px) down and right of this one. */
   newWindowOffsetPx: 40,
   /** Costs above zero but under this show as "<$0.01" (they would round to $0.00). */
@@ -984,6 +1073,31 @@ export const HISTORY = {
   skeletonDelayMs: 150,
   /** Copy-transcript fetches the not-yet-loaded history in pages this big (host max is 1000). */
   exportPageSize: 1000,
+} as const;
+
+/**
+ * IDX-62: agent activity (subagents, background tasks, context, compaction, retries, limits, hook messages).
+ */
+export const AGENT_ACTIVITY = {
+  /** SDK tool names that start a subagent (renamed Task → Agent; both are matched). */
+  subagentTools: ['Agent', 'Task'],
+  /** getContextUsage detail after each turn: 'summary' answers from the last response's usage, no extra API calls. */
+  contextDetail: 'summary',
+  /** The context meter turns warning-toned at this percentage, error-toned at the second. */
+  contextWarnPercent: 70,
+  contextAlertPercent: 90,
+  /** Finished tasks the Running tray keeps listing under the running ones. */
+  trayRecentFinished: 6,
+  /** Hook output / detail kept on a notice (characters). */
+  noticeDetailMaxChars: 4000,
+  /** A task summary shown on a card or tray row (characters). */
+  taskSummaryMaxChars: 240,
+  /** The slash command "Compact now" sends. */
+  compactCommand: '/compact',
+  /** Clock tick of a settled card / closed tray (nothing on it moves; one slow tick keeps the hook cheap). */
+  idleTickMs: 60_000,
+  /** The usage-limit banner re-checks whether its window has reset this often. */
+  limitTickMs: 30_000,
 } as const;
 
 /**

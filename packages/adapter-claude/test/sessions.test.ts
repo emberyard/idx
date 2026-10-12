@@ -1,6 +1,6 @@
 import type { SessionMessage } from '@anthropic-ai/claude-agent-sdk';
 import { describe, expect, it, vi } from 'vitest';
-import { listClaudeSessions, loadClaudeHistory } from '../src/sessions.js';
+import { listClaudeSessions, loadClaudeHistory, transcriptMark } from '../src/sessions.js';
 import type { SessionStoreFns } from '../src/transport.js';
 
 const row = (type: SessionMessage['type'], uuid: string, message: unknown): SessionMessage =>
@@ -34,5 +34,20 @@ describe('sessions', () => {
       { id: 'tool:t1', sessionId: 'idx-s1', role: 'tool', ts: 9, parts: [{ type: 'tool_result', id: 't1', output: 'data', isError: false }] },
     ]);
     expect(h.checkpoints).toEqual([{ messageId: 'u1', checkpointId: 'u1' }]);
+  });
+  it('IDX-63 transcriptMark: leaf = newest main-chain uuid; an unchanged file is not read again', async () => {
+    const rows = [row('user', 'u1', { role: 'user', content: 'hi' }), row('assistant', 'a1', { id: 'm1', content: [] })];
+    const getSessionMessages = vi.fn(async () => rows);
+    const getSessionInfo = vi.fn(async () => ({ sessionId: 'p1', summary: 's', lastModified: 50, fileSize: 900 }));
+    const fns = { listSessions: vi.fn(), getSessionInfo, getSessionMessages } as unknown as SessionStoreFns;
+    const mark = await transcriptMark('p1', { dir: '/p', fns });
+    expect(mark).toEqual({ lastModified: 50, fileSize: 900, leaf: 'a1', rows: 2 });
+    expect(getSessionInfo).toHaveBeenCalledWith('p1', { dir: '/p' });
+    expect(await transcriptMark('p1', { dir: '/p', fns, known: mark })).toBe(mark);
+    expect(getSessionMessages).toHaveBeenCalledTimes(1);
+  });
+  it('IDX-63 transcriptMark: unknown conversation → undefined', async () => {
+    const fns = { listSessions: vi.fn(), getSessionInfo: vi.fn(async () => undefined), getSessionMessages: vi.fn() } as unknown as SessionStoreFns;
+    expect(await transcriptMark('nope', { fns })).toBeUndefined();
   });
 });

@@ -7,6 +7,7 @@ import { SessionEvent, events } from '../src/schemas/events.js';
 const SPEC_METHODS = [
   'project.list', 'project.create', 'project.createSandbox', 'project.promote', 'project.archive', 'project.open',
   'session.list', 'session.create', 'session.resume', 'session.fork', 'session.send', 'session.interrupt',
+  'session.cancelQueued', 'session.setPhoneAccess', 'session.phoneState', 'session.terminalChats', 'session.importTerminal', 'claude.defaults',
   'session.answerPermission', 'session.setModel', 'session.setMode', 'session.rename', 'session.archive',
   'terminal.open', 'terminal.write', 'terminal.resize', 'terminal.close',
   'files.tree', 'files.read', 'files.watch', 'attention.list', 'attention.dismiss',
@@ -16,7 +17,8 @@ const ADDED_METHODS = ['session.messages', 'window.unregister', 'files.reveal', 
   'session.quickStart', 'project.rename', 'settings.get', 'settings.set', 'session.setPinned',
   'session.unarchive', 'project.unarchive', 'profile.setEnv', 'session.search', 'session.revert', 'mcp.status',
   'secrets.status', 'secrets.provide', 'secrets.reset', 'claude.check', 'gemini.check',
-  'view.list', 'view.open', 'view.move', 'view.close', 'view.locate'];
+  'view.list', 'view.open', 'view.move', 'view.close', 'view.locate',
+  'session.stopTask'];
 const SPEC_EVENTS = ['session.event', 'terminal.data', 'attention.changed', 'project.changed', 'files.changed'];
 
 describe('rpc contract', () => {

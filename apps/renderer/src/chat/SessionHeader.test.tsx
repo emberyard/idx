@@ -80,7 +80,7 @@ describe('SessionHeader', () => {
     const { user, client } = setup();
     const menu = await openMenu(user);
     expect(within(menu).getAllByRole('menuitem').map((m) => m.textContent?.split(/(?<=[a-z])(?=[A-Z])/)[0])).toEqual([
-      'Rename', 'Pin', 'Fork', 'Archive', 'Copy transcript (Markdown)', 'Pop out to new window⌘⌥N', 'Open in terminal', 'Copy resume command', 'Cursor', 'Finder',
+      'Rename', 'Pin', 'Fork', 'Archive', 'Copy transcript (Markdown)', 'Pop out to new window⌘⌥N', 'Continue on phone via terminal', 'Open in terminal', 'Copy resume command', 'Cursor', 'Finder',
     ]);
     const pin = within(menu).getByRole('menuitem', { name: /Pin/ });
     expect(pin).not.toHaveAttribute('aria-disabled');
@@ -107,6 +107,8 @@ describe('SessionHeader', () => {
     await user.click(within(await openMenu(user)).getByRole('menuitem', { name: /^Finder/ }));
     expect(pm().revealInFinder).toHaveBeenCalledWith('/Users/r/site');
     await user.click(within(await openMenu(user)).getByRole('menuitem', { name: /Open in terminal/ }));
+    // ticket 63: a heads-up first (one writer at a time).
+    await user.click(within(screen.getByRole('dialog', { name: 'Open in terminal?' })).getByRole('button', { name: 'Open in terminal' }));
     expect(store.getState().terminals.p1?.[0]?.launch).toEqual({ type: 'claude-handoff', sessionId: 's1', remoteControl: false });
     await user.click(within(await openMenu(user)).getByRole('menuitem', { name: /Fork/ }));
     expect(client.calls).toContainEqual({ method: 'session.fork', params: { sessionId: 's1' } });

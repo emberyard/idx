@@ -9,7 +9,7 @@ import type { SendMode } from '../store/actions';
 import { ClaudeSetupNotice } from '../claude/ClaudeSetupNotice';
 import { GeminiSetupNotice } from '../gemini/GeminiSetupNotice';
 import { useActions, useIdx, useIdxStore } from '../store/context';
-import { EMPTY_MESSAGES, EMPTY_QUEUE } from '../store/store';
+import { EMPTY_MESSAGES } from '../store/store';
 import { IconButton, type ListboxOption, moveActive, optionDomId, StatusGlyph, Tooltip } from '../ui';
 import { otherChatWorking } from '../store/selectors';
 import { preload } from '../host/preload';
@@ -59,7 +59,6 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   const sessionId = useIdx((s) => (s.activeProjectId ? s.activeSessionByProject[s.activeProjectId] ?? null : null));
   const status = useIdx((s) => (sessionId ? s.sessions[sessionId]?.status : undefined));
   const pending = useIdx((s) => (sessionId ? (s.permissions[sessionId]?.length ?? 0) > 0 : false));
-  const queued = useIdx((s) => (sessionId ? s.queued[sessionId] ?? EMPTY_QUEUE : EMPTY_QUEUE));
   const messages = useIdx((s) => (sessionId ? s.messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
   const prompts = useMemo(() => promptHistory(messages, RENDERER.historyLimit), [messages]);
   const emptySandbox = useIdx((s) => (s.activeProjectId ? s.projects[s.activeProjectId]?.kind === 'sandbox' : true)) && messages.length === 0;
@@ -137,6 +136,18 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
     });
   }, [idxStoreForDraft, attItemsRef]);
 
+  // ticket 63: a queued message taken back to edit lands in its chat's composer, before anything typed since.
+  const put = useIdx((s) => s.composerPut);
+  useEffect(() => {
+    if (!put) return;
+    idxStore.setState({ composerPut: null });
+    if (put.key === draftKey.current) { setText((now) => (now.trim() ? `${put.text}\n${now}` : put.text)); return; }
+    // Another chat is in front (or this one is not shown): park it for that chat's composer.
+    idxStore.setState((s) => {
+      const now = s.composerDrafts[put.key] ?? draftMemory.get(put.key)?.text ?? '';
+      return { composerDrafts: { ...s.composerDrafts, [put.key]: now.trim() ? `${put.text}\n${now}` : put.text } };
+    });
+  }, [put, idxStore]);
   // Browser ▸ Attach page screenshot: add once, then clear (same contract as composerInsert).
   const attach = useIdx((s) => s.composerAttach);
   const addPaths = att.addPaths;
@@ -291,15 +302,6 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
         {menuOpen && trigger ? (
           <ComposerMenu trigger={trigger} projectId={projectId} sessionId={sessionId} activeId={activeOpt}
             onActiveChange={setActiveOpt} onOptions={onOptions} onSelect={complete} onCommands={onCommands} />
-        ) : null}
-        {queued.length > 0 ? (
-          <ul aria-label="Queued messages" className="flex flex-wrap gap-1 px-3 pt-3">
-            {queued.map((q) => (
-              <li key={q.id} className="max-w-full truncate rounded-md bg-hover px-2 py-0.5 text-xs text-muted-foreground">
-                <span className="sr-only">Queued: </span>{q.text}
-              </li>
-            ))}
-          </ul>
         ) : null}
         <AttachmentStrip items={att.items} onRemove={att.remove} onInline={(a) => {
           att.remove(a.id);

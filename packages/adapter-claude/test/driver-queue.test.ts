@@ -1,0 +1,214 @@
+import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
+import { describe, expect, it } from 'vitest';
+import type { Fixture } from './fake-transport.js';
+import { FakeTransport, until } from './fake-transport.js';
+import { assistant, emit, init, result, SID, toolResult, uuid } from './fixtures/builders.js';
+import { interruptible } from './fixtures/scenarios.js';
+import { makeDriver, startOpts } from './driver-harness.js';
+
+const v = '0.3.296' as const;
+const idle = (): SDKMessage => ({ type: 'system', subtype: 'session_state_changed', state: 'idle', uuid: uuid(), session_id: SID }) as SDKMessage;
+const bash = { command: 'ls' };
+
+/**
+ * IDX-63 / parity gap 1, as seen live: a message sent while a turn runs is folded into that turn by the CLI (one
+ * `result` for two sends). IDX counted sends, so the chat stayed "Working" for 165 s after Claude had finished.
+ */
+const midTurnFold = (): Fixture => ({ name: 'mid-turn-fold', sdkVersion: v, steps: [
+  { kind: 'awaitInput' }, emit(init()), { kind: 'replayInput', index: 0 },
+  emit(assistant('msg_1', { type: 'tool_use', id: 'toolu_1', name: 'Bash', input: bash })),
+  { kind: 'awaitInput' }, // the mid-turn message reaches the CLI while the tool runs
+  emit(toolResult('toolu_1', 'a.txt')),
+  { kind: 'replayInput', index: 1 }, // folded in at the tool boundary
+  emit(assistant('msg_2', { type: 'text', text: 'One file. BANANA' })), emit(result()), emit(idle()), { kind: 'awaitInput' },
+] });
+
+/** The queued message arrives after the turn's last tool: the CLI runs it as the next turn (a second result). */
+const lateFold = (): Fixture => ({ name: 'late-fold', sdkVersion: v, steps: [
+  { kind: 'awaitInput' }, emit(init()), { kind: 'replayInput', index: 0 },
+  emit(assistant('msg_1', { type: 'tool_use', id: 'toolu_1', name: 'Bash', input: bash })),
+  { kind: 'awaitInput' }, emit(toolResult('toolu_1', 'ok')),
+  emit(assistant('msg_2', { type: 'text', text: 'Done.' })), emit(result()),
+  { kind: 'replayInput', index: 1 }, emit(assistant('msg_3', { type: 'text', text: 'And BANANA.' })), emit(result()), emit(idle()),
+  { kind: 'awaitInput' },
+] });
+
+const cancellable = (cancelResult = true): Fixture => ({ name: 'cancellable', sdkVersion: v, cancelResult, steps: [
+  { kind: 'awaitInput' }, emit(init()), { kind: 'replayInput', index: 0 },
+  emit(assistant('msg_1', { type: 'tool_use', id: 'toolu_1', name: 'Bash', input: bash })),
+  { kind: 'awaitCancel' }, emit(toolResult('toolu_1', 'ok')),
+  emit(assistant('msg_2', { type: 'text', text: 'Done.' })), emit(result()), emit(idle()), { kind: 'awaitInput' },
+] });
+
+/** No result reaches IDX, but the CLI reports idle: the chat must not stay "Working". */
+const idleWithoutResult = (): Fixture => ({ name: 'idle-without-result', sdkVersion: v, steps: [
+  { kind: 'awaitInput' }, emit(init()), { kind: 'replayInput', index: 0 },
+  emit(assistant('msg_1', { type: 'text', text: 'Hi.' })), emit(idle()), { kind: 'awaitInput' },
+] });
+
+const hasToolUse = (seen: ReturnType<typeof makeDriver>['seen']): boolean =>
+  seen.messages.some((m) => m.parts.some((p) => p.type === 'tool_use'));
+
+describe('ClaudeDriver mid-turn messages (IDX-63)', () => {
+  it('regression: a message sent mid-turn is folded into it and the chat ends done, not stuck working', async () => {
+    const t = new FakeTransport(midTurnFold());
+    const { driver, seen } = makeDriver(t);
+    await driver.start(startOpts);
+    const first = await driver.send({ text: 'list files' });
+    await until(() => hasToolUse(seen), 'tool use');
+    const second = await driver.send({ text: 'also say BANANA' });
+    expect(driver.status).toBe('working');
+    await until(() => driver.status === 'done', 'done after the single result');
+    expect(seen.messages.find((m) => m.id === second.messageId)).toMatchObject({ role: 'user', queued: true });
+    expect(seen.statuses.at(-1)).toEqual({ status: 'done', attention: 'done' });
+    expect(t.last.inputs[1]).toMatchObject({ uuid: second.messageId, priority: 'next' });
+    expect(t.last.inputs[0]?.priority).toBeUndefined();
+    const delivered = seen.messages.filter((m) => m.id === second.messageId).at(-1);
+    expect(delivered?.queued).toBeUndefined();
+    expect(seen.checkpoints.map((c) => c.messageId)).toEqual([first.messageId, second.messageId]);
+    await driver.stop();
+  });
+
+  it('a queued message that misses the turn runs as the next one; status stays working until that result', async () => {
+    const t = new FakeTransport(lateFold());
+    const { driver, seen } = makeDriver(t);
+    await driver.start(startOpts);
+    await driver.send({ text: 'run it' });
+    await until(() => hasToolUse(seen), 'tool use');
+    await driver.send({ text: 'also BANANA' });
+    await until(() => seen.messages.some((m) => m.id === 'msg_2'), 'first answer');
+    await until(() => driver.status === 'done', 'done after the second result');
+    const between = seen.statuses.slice(0, -1).map((s) => s.status);
+    expect(between.every((s) => s === 'working')).toBe(true);
+    await driver.stop();
+  });
+
+  it('cancelQueued withdraws an undelivered message and the turn still ends done', async () => {
+    const t = new FakeTransport(cancellable());
+    const { driver, seen } = makeDriver(t);
+    const removed: string[] = [];
+    driver.events.on('messageRemoved', (r) => removed.push(r.id));
+    await driver.start(startOpts);
+    await driver.send({ text: 'run it' });
+    await until(() => hasToolUse(seen), 'tool use');
+    const q = await driver.send({ text: 'never mind' });
+    await expect(driver.cancelQueued(q.messageId)).resolves.toBe(true);
+    expect(removed).toEqual([q.messageId]);
+    expect(t.last.calls.find((c) => c.method === 'cancelAsyncMessage')?.args).toEqual([q.messageId]);
+    await until(() => driver.status === 'done', 'done');
+    await driver.stop();
+  });
+
+  it('cancelQueued is refused once the CLI already took the message, and for a message that was never queued', async () => {
+    const t = new FakeTransport(cancellable(false));
+    const { driver, seen } = makeDriver(t);
+    await driver.start(startOpts);
+    const first = await driver.send({ text: 'run it' });
+    await until(() => hasToolUse(seen), 'tool use');
+    await expect(driver.cancelQueued(first.messageId)).resolves.toBe(false);
+    const q = await driver.send({ text: 'too late' });
+    await expect(driver.cancelQueued(q.messageId)).resolves.toBe(false);
+    await driver.stop();
+  });
+
+  it('the CLI reporting idle settles a turn whose result never arrived', async () => {
+    const { driver } = makeDriver(new FakeTransport(idleWithoutResult()));
+    await driver.start(startOpts);
+    await driver.send({ text: 'hi' });
+    await until(() => driver.status !== 'working', 'settled by session_state_changed idle');
+    expect(driver.status).toBe('idle');
+    await driver.stop();
+  });
+
+  it('pause drops queued bubbles (they die with the process)', async () => {
+    const t = new FakeTransport(cancellable());
+    const { driver, seen } = makeDriver(t);
+    const removed: string[] = [];
+    driver.events.on('messageRemoved', (r) => removed.push(r.id));
+    await driver.start(startOpts);
+    await driver.send({ text: 'run it' });
+    await until(() => hasToolUse(seen), 'tool use');
+    const q = await driver.send({ text: 'queued' });
+    await driver.pause();
+    expect(removed).toEqual([q.messageId]);
+    expect(driver.status).toBe('idle');
+  });
+});
+
+describe('ClaudeDriver phone access (IDX-63)', () => {
+  const quiet = (over: Partial<Fixture> = {}): Fixture => ({ name: 'quiet', sdkVersion: v, steps: [{ kind: 'awaitInput' }], ...over });
+  it('enables Remote Control on the live CLI and returns the claude.ai link', async () => {
+    const t = new FakeTransport(quiet({ remoteControl: { session_url: 'https://claude.ai/code/session_x' } }));
+    const { driver } = makeDriver(t);
+    await driver.start(startOpts);
+    await expect(driver.setRemoteControl(true, 'IDX · chat')).resolves.toEqual({ enabled: true, sessionUrl: 'https://claude.ai/code/session_x' });
+    await expect(driver.setRemoteControl(false)).resolves.toEqual({ enabled: false });
+    expect(t.last.calls.filter((c) => c.method === 'enableRemoteControl').map((c) => c.args)).toEqual([[true, 'IDX · chat'], [false, undefined]]);
+    await driver.stop();
+  });
+  it('says so plainly when the SDK cannot do it', async () => {
+    const { driver } = makeDriver(new FakeTransport(quiet({ remoteControl: 'missing' })));
+    await driver.start(startOpts);
+    await expect(driver.setRemoteControl(true)).rejects.toThrow(/cannot share a chat with the phone/);
+    await driver.stop();
+  });
+});
+
+describe('ClaudeDriver mid-turn edge cases (IDX-63 verifier follow-ups)', () => {
+  it('a message sent right after Stop starts the next turn: not shown as queued, no priority', async () => {
+    const t = new FakeTransport(interruptible());
+    const { driver, seen } = makeDriver(t);
+    await driver.start(startOpts);
+    await driver.send({ text: 'run it' });
+    await until(() => hasToolUse(seen), 'tool use');
+    await driver.interrupt();
+    const next = await driver.send({ text: 'do this instead' });
+    expect(seen.messages.find((m) => m.id === next.messageId)?.queued).toBeUndefined();
+    await until(() => seen.messages.some((m) => m.id === 'msg_2'), 'redirected answer');
+    await until(() => driver.status === 'done', 'done');
+    expect(t.last.inputs[1]?.priority).toBeUndefined();
+    await driver.stop();
+  });
+
+  it('a note sent while a permission prompt is open keeps the chat on "needs you"', async () => {
+    const bashIn = { command: 'rm -rf build' };
+    const f: Fixture = { name: 'perm-mid-turn', sdkVersion: v, steps: [
+      { kind: 'awaitInput' }, emit(init()), { kind: 'replayInput', index: 0 },
+      emit(assistant('msg_1', { type: 'tool_use', id: 'toolu_1', name: 'Bash', input: bashIn })),
+      { kind: 'permission', toolName: 'Bash', input: bashIn, options: { toolUseID: 'toolu_1', requestId: 'req_1' } },
+      { kind: 'awaitInput' },
+      emit(toolResult('toolu_1', 'ok')), { kind: 'replayInput', index: 1 }, emit(assistant('msg_2', { type: 'text', text: 'Done.' })), emit(result()), emit(idle()), { kind: 'awaitInput' },
+    ] };
+    const { driver, seen } = makeDriver(new FakeTransport(f));
+    await driver.start(startOpts);
+    await driver.send({ text: 'clean' });
+    await until(() => seen.permissions.length === 1, 'permission');
+    await driver.send({ text: 'careful' });
+    expect(driver.status).toBe('needs_you');
+    driver.answerPermission('req_1', { decision: 'allow' });
+    await until(() => driver.status === 'done', 'done');
+    await driver.stop();
+  });
+
+  it('the CLI going idle without ever taking a queued message clears it after a grace period (never stuck)', async () => {
+    const f: Fixture = { name: 'dropped-queued', sdkVersion: v, steps: [
+      { kind: 'awaitInput' }, emit(init()), { kind: 'replayInput', index: 0 },
+      emit(assistant('msg_1', { type: 'tool_use', id: 'toolu_1', name: 'Bash', input: bash })),
+      { kind: 'awaitInput' }, emit(toolResult('toolu_1', 'ok')), emit(assistant('msg_2', { type: 'text', text: 'Done.' })),
+      emit(result()), emit(idle()), { kind: 'awaitInterrupt' },
+    ] };
+    const { driver, seen } = makeDriver(new FakeTransport(f));
+    const removed: string[] = [];
+    driver.events.on('messageRemoved', (r) => removed.push(r.id));
+    await driver.start(startOpts);
+    await driver.send({ text: 'run' });
+    await until(() => hasToolUse(seen), 'tool use');
+    const q = await driver.send({ text: 'lost note' });
+    await until(() => seen.messages.some((m) => m.id === 'msg_2'), 'answer');
+    expect(driver.status).toBe('working');
+    await new Promise((r) => setTimeout(r, 3300));
+    expect(driver.status).toBe('done');
+    expect(removed).toEqual([q.messageId]);
+    await driver.stop();
+  }, 8000);
+});

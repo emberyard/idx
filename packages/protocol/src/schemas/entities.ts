@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { CLAUDE_CLI, GEMINI_CLI, PERMISSION_MODE_IDS, SANDBOX_CLEANUP_MAX_DAYS } from '../config.js';
+import { CLAUDE_CLI, PERMISSION_MODE_IDS, PHONE_ACCESS, SANDBOX_CLEANUP_MAX_DAYS, GEMINI_CLI } from '../config.js';
 
 export const Id = z.string().min(1);
 /**
@@ -59,8 +59,41 @@ export const Session = z.object({
   lastEventAt: Timestamp,
   pinned: z.boolean(),
   archived: z.boolean(),
+  /** IDX-63: per-chat phone access (Remote Control). Absent = follow Settings ▸ Chats default. */
+  phoneAccess: z.boolean().optional(),
 });
 export type Session = z.infer<typeof Session>;
+
+/** IDX-63: phone access (Remote Control) of one chat, as the running CLI reports it. */
+export const PhoneState = z.object({
+  status: z.enum(['off', 'connecting', 'on', 'error']),
+  /** claude.ai/code link to the chat (open it on the phone, or in the Claude app). */
+  url: z.string().optional(),
+  error: z.string().optional(),
+});
+export type PhoneState = z.infer<typeof PhoneState>;
+
+/** IDX-63: a Claude Code conversation on this Mac (usually started in a terminal) for a project folder. */
+export const TerminalChat = z.object({
+  providerSessionId: Id,
+  title: z.string(),
+  lastModified: Timestamp,
+  projectId: ProjectId,
+  gitBranch: z.string().optional(),
+  firstPrompt: z.string().optional(),
+  /** The IDX chat that already holds it, if any (open that instead of importing twice). */
+  sessionId: Id.optional(),
+});
+export type TerminalChat = z.infer<typeof TerminalChat>;
+
+/** IDX-63: what new chats inherit from the user's Claude settings (~/.claude/settings.json), read at chat start. */
+export const ClaudeDefaults = z.object({
+  /** `permissions.defaultMode` mapped to an IDX mode; null when unset or unknown. */
+  permissionMode: PermissionMode.nullable(),
+  remoteControlAtStartup: z.boolean(),
+  showThinkingSummaries: z.boolean(),
+});
+export type ClaudeDefaults = z.infer<typeof ClaudeDefaults>;
 
 export const TextPart = z.object({ type: z.literal('text'), text: z.string() });
 export const ImagePart = z.object({ type: z.literal('image'), path: z.string().min(1) });
@@ -98,8 +131,75 @@ export const FilesChangedPart = z.object({
   /** Set by the host when it holds before/after snapshots for the turn; "Open diff" shows only then. */
   diff: z.boolean().optional(),
 });
+/** IDX-63: "Updated from terminal" marker before turns IDX read back from the transcript (terminal edits). */
+export const SyncedPart = z.object({ type: z.literal('synced'), source: z.literal('terminal'), count: z.number().int().nonnegative() });
+/**
+ * IDX-62: one Claude Code task (a subagent, a background shell, a monitor, a workflow), from the SDK's task_started /
+ * task_progress / task_updated / task_notification messages. Stored as the only part of the system message
+ * `task:<taskId>`, re-upserted on every change, so the card and the Running tray restore after a restart.
+ */
+export const TaskStatus = z.enum(['running', 'completed', 'failed', 'stopped']);
+export type TaskStatus = z.infer<typeof TaskStatus>;
+export const TaskPart = z.object({
+  type: z.literal('task'),
+  taskId: Id,
+  /** The tool call that started it (an Agent call for a subagent, a Bash call for a shell). */
+  toolUseId: z.string().optional(),
+  /** SDK task_type: local_agent, local_bash, monitor, local_workflow… (an open set). */
+  taskType: z.string(),
+  /** Agent type of a subagent, e.g. "Explore". */
+  subagentType: z.string().optional(),
+  description: z.string(),
+  status: TaskStatus,
+  /** Runs in the background (the turn did not wait for it). */
+  background: z.boolean(),
+  startedAt: Timestamp,
+  endedAt: Timestamp.optional(),
+  tokens: z.number().int().nonnegative().optional(),
+  toolUses: z.number().int().nonnegative().optional(),
+  durationMs: z.number().int().nonnegative().optional(),
+  lastTool: z.string().optional(),
+  /** Latest one-line progress, or the final summary. */
+  summary: z.string().optional(),
+  outputFile: z.string().optional(),
+  error: z.string().optional(),
+  parentTaskId: z.string().optional(),
+});
+export type TaskPart = z.infer<typeof TaskPart>;
+/**
+ * IDX-62: a quiet system row: a background task finished, the conversation was compacted, a hook spoke or blocked,
+ * a usage limit, or an informational line from Claude Code.
+ */
+export const NoticeKind = z.enum(['task_done', 'compact', 'hook', 'limit', 'info']);
+export type NoticeKind = z.infer<typeof NoticeKind>;
+export const NoticePart = z.object({
+  type: z.literal('notice'),
+  kind: NoticeKind,
+  title: z.string(),
+  /** Collapsed by default. */
+  detail: z.string().optional(),
+  tone: z.enum(['info', 'warning', 'error']).optional(),
+  taskId: z.string().optional(),
+  /** compact: tokens before and after (after is absent on older CLIs). */
+  preTokens: z.number().int().nonnegative().optional(),
+  postTokens: z.number().int().nonnegative().optional(),
+  /** limit: allowed | allowed_warning | rejected, and when the window resets (epoch ms). */
+  limitStatus: z.string().optional(),
+  resetsAt: Timestamp.optional(),
+});
+export type NoticePart = z.infer<typeof NoticePart>;
+/** IDX-62: context-window use after a turn or a compaction (SDK getContextUsage, summary detail). Not rendered as a row. */
+export const ContextPart = z.object({
+  type: z.literal('context'),
+  usedTokens: z.number().int().nonnegative(),
+  maxTokens: z.number().int().nonnegative(),
+  /** 0–100, as the CLI reports it. */
+  percentage: z.number().nonnegative(),
+});
+export type ContextPart = z.infer<typeof ContextPart>;
 export const Part = z.discriminatedUnion('type', [
   TextPart, ImagePart, ToolUsePart, ToolResultPart, ThinkingPart, WorkedPart, FilesChangedPart, UsagePart,
+  TaskPart, NoticePart, ContextPart, SyncedPart,
 ]);
 export type Part = z.infer<typeof Part>;
 
@@ -113,6 +213,10 @@ export const Message = z.object({
   ts: Timestamp,
   /** File checkpoint attached to a user message (the target for "undo to here"). */
   checkpointId: z.string().min(1).optional(),
+  /** IDX-63: sent while a turn ran and not yet delivered to Claude (never stored; editable/cancellable). */
+  queued: z.boolean().optional(),
+  /** IDX-62: set on a subagent's own steps: the Agent tool call they run under. */
+  parentToolUseId: z.string().min(1).optional(),
 });
 export type Message = z.infer<typeof Message>;
 
@@ -189,6 +293,20 @@ export const Attention = z.object({
   summary: z.string().optional(),
 });
 export type Attention = z.infer<typeof Attention>;
+
+/**
+ * IDX-62: what a working chat is doing right now that no message shows (not persisted): an API retry, a compaction.
+ * `none` clears it.
+ */
+export const Activity = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('none') }),
+  z.object({ kind: z.literal('compacting') }),
+  z.object({
+    kind: z.literal('retry'), attempt: z.number().int().nonnegative(), maxRetries: z.number().int().nonnegative(),
+    delayMs: z.number().int().nonnegative(), error: z.string().optional(),
+  }),
+]);
+export type Activity = z.infer<typeof Activity>;
 
 export const UserInput = z.object({
   text: z.string(),
@@ -353,6 +471,8 @@ export const HostSettings = z.object({
   claudePath: z.string().max(CLAUDE_CLI.pathMaxLength).optional(),
   /** IDX-38: an explicit `gemini` path (Settings). Empty or absent = find it automatically. */
   geminiPath: z.string().max(GEMINI_CLI.pathMaxLength).optional(),
+  /** IDX-63: phone access for new chats; absent = follow-claude. */
+  phoneAccessDefault: z.enum(PHONE_ACCESS.defaults).optional(),
 });
 export type HostSettings = z.infer<typeof HostSettings>;
 

@@ -36,6 +36,9 @@ describe('sidebar session row menu', () => {
     expect(await navigator.clipboard.readText()).toBe('gemini --resume 1f2e-uuid');
     openVia('hover', 'Gem chat');
     await user.click(screen.getByRole('menuitem', { name: 'Open in terminal' }));
+    // ticket 63: one writer at a time applies to Gemini too: nothing moves before the heads-up is confirmed.
+    expect(store.getState().terminals.p1 ?? []).toEqual([]);
+    await user.click(within(screen.getByRole('dialog', { name: 'Open in terminal?' })).getByRole('button', { name: 'Open in terminal' }));
     expect(store.getState().terminals.p1).toEqual([{ id: expect.any(String), launch: { type: 'claude-handoff', sessionId: 'a', remoteControl: false } }]);
     openVia('hover', 'Agy chat');
     await user.click(screen.getByRole('menuitem', { name: 'Copy resume command' }));
@@ -103,6 +106,8 @@ describe('sidebar session row menu', () => {
     const { user, store } = renderWithIdx(<Sidebar />, { state: state() });
     openVia('hover', 'Fix login');
     await user.click(screen.getByRole('menuitem', { name: 'Open in terminal' }));
+    expect(store.getState().terminals.p1 ?? []).toEqual([]); // ticket 63: nothing moves before the heads-up is confirmed
+    await user.click(within(screen.getByRole('dialog', { name: 'Open in terminal?' })).getByRole('button', { name: 'Open in terminal' }));
     expect(store.getState().terminals.p1).toEqual([{ id: expect.any(String), launch: { type: 'claude-handoff', sessionId: 'a', remoteControl: false } }]);
   });
 });

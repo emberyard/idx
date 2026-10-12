@@ -1,6 +1,6 @@
-import type { Message, ModelInfo, Permission, Profile, Project, Session, View as PoppedView } from '../host/rpc';
+import type { Activity, Message, ModelInfo, Permission, Profile, Project, Session, View as PoppedView } from '../host/rpc';
 import { createStore, type StoreApi } from 'zustand/vanilla';
-import type { AttachmentRef, AttentionItem, ConnectionStatus, PanelTab, PermissionMode, TerminalLaunch } from '../host/rpc';
+import type { AttachmentRef, AttentionItem, ConnectionStatus, PanelTab, PermissionMode, PhoneState, TerminalLaunch } from '../host/rpc';
 import { LAYOUT } from '#config';
 import { errorMessage } from '../lib/useAsync';
 import { DEFAULT_SIZES, type LayoutSizes } from '../shell/layout';
@@ -58,6 +58,8 @@ export interface IdxState {
   messagesLoad: Record<string, Load>;
   history: Record<string, History>;
   permissions: Record<string, Permission[]>;
+  /** ticket 62: what a working chat is doing that no message shows (retrying, compacting). Never persisted. */
+  activity: Record<string, Activity>;
   attention: AttentionItem[];
   profiles: Profile[];
   /** Last model list the host served (live session or its cache); names models in the picker and sidebar. */
@@ -101,6 +103,13 @@ export interface IdxState {
    * Lives in the store so it survives the composer unmounting mid-send; cleared by the next successful send.
    */
   claudeNotice: { key: string; detail?: string; /** Gemini parity: which CLI was missing (absent = Claude Code). */ cli?: 'claude' | 'gemini' } | null;
+  /**
+   * ticket 63: text taken back into a chat's composer (a queued message withdrawn to edit). `key` = the composer's draft key
+   * (the chat's id); it is placed before anything already typed. Consumed once.
+   */
+  composerPut: { key: string; text: string; nonce: number } | null;
+  /** ticket 63: phone access (Remote Control) per chat, from session.phoneState and 'phone' events. */
+  phone: Record<string, PhoneState>;
   /** Text to append to the composer (e.g. Files ▸ Mention in chat); `nonce` makes a repeat count. */
   composerInsert: { text: string; nonce: number } | null;
   /** Files to attach in the composer (e.g. Browser ▸ Attach page screenshot); consumed once. */
@@ -143,6 +152,7 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     messagesLoad: {},
     history: {},
     permissions: {},
+    activity: {},
     attention: [],
     profiles: [],
     models: [],
@@ -166,6 +176,8 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     composerDrafts: {},
     claudeNotice: null,
     composerInsert: null,
+    composerPut: null,
+    phone: {},
     composerAttach: null,
     transcriptTarget: null,
     devServers: {},

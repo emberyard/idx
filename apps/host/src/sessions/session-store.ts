@@ -9,8 +9,11 @@ interface SessionRow {
   id: string; project_id: string; profile_id: string; kind: SessionKind; title: string; status: SessionStatus;
   provider_session_id: string | null; model: string | null; permission_mode: PermissionMode | null; last_error: string | null;
   created_at: number; updated_at: number; last_event_at: number; pinned: number; archived: number;
+  phone_access?: number | null; transcript_mark?: string | null;
 }
-interface MessageRow { id: string; session_id: string; role: Role; parts: string; ts: number; checkpoint_id: string | null }
+/** IDX-63: where a chat's Claude transcript stood when IDX last wrote to it. */
+export interface StoredTranscriptMark { lastModified: number; fileSize: number; leaf: string | null; rows?: number | undefined }
+interface MessageRow { id: string; session_id: string; role: Role; parts: string; ts: number; checkpoint_id: string | null; parent_tool_use_id?: string | null }
 interface PermissionRow {
   id: string; session_id: string; tool: string; input: string; suggestions: string | null;
   resolved_as: PermissionResolution | null; ts: number; meta: string | null;
@@ -31,7 +34,7 @@ function permissionMeta(p: Permission): PermissionMeta | null {
 const COLUMNS = {
   title: 'title', status: 'status', providerSessionId: 'provider_session_id', model: 'model',
   permissionMode: 'permission_mode', lastError: 'last_error', updatedAt: 'updated_at', lastEventAt: 'last_event_at',
-  pinned: 'pinned', archived: 'archived', profileId: 'profile_id',
+  pinned: 'pinned', archived: 'archived', profileId: 'profile_id', phoneAccess: 'phone_access',
 } as const;
 
 export type SessionPatch = { [K in keyof typeof COLUMNS]?: Session[K] | undefined };
@@ -48,12 +51,14 @@ function toSession(r: SessionRow): Session {
     ...(r.last_error === null ? {} : { lastError: r.last_error }),
     createdAt: r.created_at, updatedAt: r.updated_at, lastEventAt: r.last_event_at,
     pinned: r.pinned === 1, archived: r.archived === 1,
+    ...(r.phone_access === null || r.phone_access === undefined ? {} : { phoneAccess: r.phone_access === 1 }),
   };
 }
 
 const toMessage = (r: MessageRow): Message => ({
   id: r.id, sessionId: r.session_id, role: r.role, parts: JSON.parse(r.parts) as Part[], ts: r.ts,
   ...(r.checkpoint_id === null ? {} : { checkpointId: r.checkpoint_id }),
+  ...(r.parent_tool_use_id === null || r.parent_tool_use_id === undefined ? {} : { parentToolUseId: r.parent_tool_use_id }),
 });
 
 function toPermission(r: PermissionRow): Permission {
@@ -103,6 +108,36 @@ export class SessionStore {
     return s;
   }
 
+  /** IDX-63: the transcript mark (not part of the wire Session). */
+  getTranscriptMark(id: string): StoredTranscriptMark | undefined {
+    const row = this.db.prepare('SELECT transcript_mark FROM sessions WHERE id = ?').get(id) as { transcript_mark: string | null } | undefined;
+    if (!row?.transcript_mark) return undefined;
+    try {
+      return JSON.parse(row.transcript_mark) as StoredTranscriptMark;
+    } catch {
+      return undefined;
+    }
+  }
+
+  setTranscriptMark(id: string, mark: StoredTranscriptMark | undefined): void {
+    this.db.prepare('UPDATE sessions SET transcript_mark = ? WHERE id = ?').run(mark === undefined ? null : JSON.stringify(mark), id);
+  }
+
+  /** IDX-63: the IDX chat (not archived first) holding this Claude conversation, if any. */
+  findByProviderSession(providerSessionId: string): Session | undefined {
+    const row = this.db.prepare('SELECT * FROM sessions WHERE provider_session_id = ? ORDER BY archived ASC, last_event_at DESC LIMIT 1')
+      .get(providerSessionId) as SessionRow | undefined;
+    return row ? toSession(row) : undefined;
+  }
+
+  /** IDX-63: ids of the given messages that this chat already holds. */
+  knownMessageIds(sessionId: string, ids: readonly string[]): Set<string> {
+    const known = new Set<string>();
+    const st = this.stmt('SELECT 1 FROM messages WHERE session_id = ? AND id = ?');
+    for (const id of ids) if (st.get(sessionId, id) !== undefined) known.add(id);
+    return known;
+  }
+
   recentResumable(kind: SessionKind | readonly SessionKind[], limit: number): Session[] {
     const kinds = typeof kind === 'string' ? [kind] : [...kind];
     return (this.db.prepare(`SELECT * FROM sessions WHERE kind IN (${kinds.map(() => '?').join(',')}) AND archived = 0 AND provider_session_id IS NOT NULL
@@ -110,11 +145,12 @@ export class SessionStore {
   }
 
   upsertMessage(m: Message): Message {
-    this.db.prepare(`INSERT INTO messages (id, session_id, role, parts, ts, checkpoint_id) VALUES (?, ?, ?, ?, ?, ?)
+    this.db.prepare(`INSERT INTO messages (id, session_id, role, parts, ts, checkpoint_id, parent_tool_use_id) VALUES (?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET role = excluded.role, parts = excluded.parts,
-        checkpoint_id = COALESCE(excluded.checkpoint_id, messages.checkpoint_id)
+        checkpoint_id = COALESCE(excluded.checkpoint_id, messages.checkpoint_id),
+        parent_tool_use_id = COALESCE(excluded.parent_tool_use_id, messages.parent_tool_use_id)
       WHERE messages.session_id = excluded.session_id`)
-      .run(m.id, m.sessionId, m.role, JSON.stringify(m.parts), m.ts, m.checkpointId ?? null);
+      .run(m.id, m.sessionId, m.role, JSON.stringify(m.parts), m.ts, m.checkpointId ?? null, m.parentToolUseId ?? null);
     const row = this.db.prepare('SELECT * FROM messages WHERE id = ?').get(m.id) as MessageRow | undefined;
     if (!row || row.session_id !== m.sessionId) throw new Error(`Message id collision: ${m.id}`);
     return toMessage(row);
@@ -128,12 +164,12 @@ export class SessionStore {
   listMessages(sessionId: string, opts: { beforeTs?: number | undefined; beforeId?: string | undefined; limit: number }): Message[] {
     const before = opts.beforeTs ?? Number.MAX_SAFE_INTEGER;
     const rows = (opts.beforeId === undefined
-      ? this.stmt(`SELECT id, session_id, role, parts, ts, checkpoint_id FROM (
-          SELECT id, session_id, role, parts, ts, checkpoint_id, rowid AS seq FROM messages
+      ? this.stmt(`SELECT id, session_id, role, parts, ts, checkpoint_id, parent_tool_use_id FROM (
+          SELECT id, session_id, role, parts, ts, checkpoint_id, parent_tool_use_id, rowid AS seq FROM messages
           WHERE session_id = ? AND ts < ? ORDER BY ts DESC, seq DESC LIMIT ?
         ) ORDER BY ts ASC, seq ASC`).all(sessionId, before, opts.limit)
-      : this.stmt(`SELECT id, session_id, role, parts, ts, checkpoint_id FROM (
-          SELECT id, session_id, role, parts, ts, checkpoint_id, rowid AS seq FROM messages
+      : this.stmt(`SELECT id, session_id, role, parts, ts, checkpoint_id, parent_tool_use_id FROM (
+          SELECT id, session_id, role, parts, ts, checkpoint_id, parent_tool_use_id, rowid AS seq FROM messages
           WHERE session_id = @sid AND (ts < @before OR (ts = @before AND rowid < COALESCE(
             (SELECT rowid FROM messages WHERE id = @id AND session_id = @sid AND ts = @before), -1)))
           ORDER BY ts DESC, seq DESC LIMIT @limit
@@ -149,7 +185,7 @@ export class SessionStore {
     const pattern = `%${query.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
     const rows = this.stmt(`SELECT m.id, m.session_id, m.role, m.ts, m.parts, s.project_id FROM messages m
       JOIN sessions s ON s.id = m.session_id JOIN projects p ON p.id = s.project_id
-      WHERE s.archived = 0 AND p.archived = 0 AND m.role IN ('user', 'assistant')
+      WHERE s.archived = 0 AND p.archived = 0 AND m.role IN ('user', 'assistant') AND m.parent_tool_use_id IS NULL
         AND EXISTS (SELECT 1 FROM json_each(m.parts) j WHERE j.value ->> '$.type' = 'text' AND j.value ->> '$.text' LIKE @pattern ESCAPE '\\')
       ORDER BY m.ts DESC, m.rowid DESC LIMIT @limit`).all({ pattern, limit: opts.limit }) as Array<Omit<MessageRow, 'checkpoint_id'> & { project_id: string }>;
     const needle = query.toLowerCase();
@@ -181,6 +217,23 @@ export class SessionStore {
     return this.db.prepare("SELECT 1 FROM messages WHERE session_id = ? AND role = 'user' LIMIT 1").get(sessionId) !== undefined;
   }
 
+  /**
+   * IDX-62: task rows still marked running whose CLI process is gone (the host quit or crashed mid-task) are marked
+   * stopped, so no chat shows a phantom "Running". Returns the rewritten messages. `sessionId` limits it to one chat.
+   */
+  stopStaleTasks(reason: string, now: number, sessionId?: string): Message[] {
+    const rows = (sessionId === undefined
+      ? this.db.prepare(`SELECT * FROM messages WHERE (id LIKE 'task:%' OR id LIKE '%:task:%') AND parts LIKE '%"status":"running"%'`).all()
+      : this.db.prepare(`SELECT * FROM messages WHERE session_id = ? AND (id LIKE 'task:%' OR id LIKE '%:task:%') AND parts LIKE '%"status":"running"%'`).all(sessionId)) as MessageRow[];
+    const out: Message[] = [];
+    for (const row of rows) {
+      const m = toMessage(row);
+      const parts = m.parts.map((p) => (p.type === 'task' && p.status === 'running' ? { ...p, status: 'stopped' as const, endedAt: now, error: reason } : p));
+      out.push(this.upsertMessage({ ...m, parts }));
+    }
+    return out;
+  }
+
   /** Attaches a rewind checkpoint to a message; undefined when the message is unknown. */
   setCheckpoint(messageId: string, checkpointId: string): Message | undefined {
     this.db.prepare('UPDATE messages SET checkpoint_id = ? WHERE id = ?').run(checkpointId, messageId);
@@ -190,8 +243,8 @@ export class SessionStore {
 
   /** Copies history into a fork with ids `${to}:${old}`. Checkpoints belong to the source and are not copied. */
   copyMessages(fromSessionId: string, toSessionId: string): void {
-    this.db.prepare(`INSERT INTO messages (id, session_id, role, parts, ts)
-      SELECT ? || ':' || id, ?, role, parts, ts FROM messages WHERE session_id = ? ORDER BY ts, rowid`)
+    this.db.prepare(`INSERT INTO messages (id, session_id, role, parts, ts, parent_tool_use_id)
+      SELECT ? || ':' || id, ?, role, parts, ts, parent_tool_use_id FROM messages WHERE session_id = ? ORDER BY ts, rowid`)
       .run(toSessionId, toSessionId, fromSessionId);
   }
 

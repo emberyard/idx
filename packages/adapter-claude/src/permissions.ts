@@ -1,5 +1,6 @@
 import type { CanUseTool, PermissionResult, PermissionUpdate } from '@anthropic-ai/claude-agent-sdk';
 import type { DriverPermission, PermissionAnswer, PermissionResolution } from '@idx/protocol/driver';
+import { toSdkMode } from './options.js';
 
 export function alwaysRules(suggestions: PermissionUpdate[]): PermissionUpdate[] | undefined {
   if (suggestions.length === 0) return undefined;
@@ -97,7 +98,12 @@ export class PermissionBroker {
         const updatedInput = entry.permission.isQuestion
           ? { ...entry.input, answers: normalizeAnswers(answer.answers), ...(answer.response !== undefined ? { response: answer.response } : {}) }
           : (answer.updatedInput ?? entry.input);
-        return { result: { behavior: 'allow', updatedInput }, resolvedAs: 'allow' };
+        // Plan approval (IDX-64): the terminal's "Yes, and …" choices leave plan mode for the chosen mode. The SDK
+        // applies a `setMode` update with the allow, before the tool runs, so Claude starts the next step in it.
+        const updatedPermissions: PermissionUpdate[] | undefined = answer.mode !== undefined
+          ? [{ type: 'setMode', mode: toSdkMode(answer.mode), destination: 'session' }]
+          : undefined;
+        return { result: { behavior: 'allow', updatedInput, ...(updatedPermissions ? { updatedPermissions } : {}) }, resolvedAs: 'allow' };
       }
       case 'always': {
         if (!entry.permission.allowAlways) return { result: { behavior: 'allow', updatedInput: entry.input }, resolvedAs: 'allow' };

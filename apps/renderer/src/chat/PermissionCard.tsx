@@ -1,63 +1,335 @@
-import { shortcutInfo } from '#config';
-import { ShieldAlert } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { PERMISSION_ANSWER, shortcutInfo } from '#config';
+import { MessageCircleQuestion, ShieldAlert } from 'lucide-react';
+import { type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
-import type { Permission, PermissionDecision } from '../host/rpc';
+import type { Permission, PermissionAnswerExtra, PermissionDecision, PermissionMode } from '../host/rpc';
 import { isEditableTarget } from '../lib/dom';
 import { useActions } from '../store/context';
-import { Button, Kbd } from '../ui';
+import { Button, Kbd, StatusGlyph } from '../ui';
+import { LazyMarkdown as Markdown } from './LazyMarkdown';
+import { EditDiff, KeyValueView } from './ToolStep';
+import { EDIT_TOOLS, mcpName, parseQuestions, type Question, str, toolTitle } from './toolSteps';
 import { toolSummary } from './tools';
+
+/*
+ * Permission requests (parity gap 4, ticket 64). Three cards:
+ * - a tool permission (Allow once / Always allow / Deny, plus "Deny and tell Claude why…"),
+ * - plan approval for ExitPlanMode (the plan as Markdown and the terminal's three choices, no "Always"),
+ * - AskUserQuestion (each question's options as choices, single or multi-select, plus "Other").
+ * Keys 1/2/3 come from the shortcut table; Esc closes an open reason box.
+ */
 
 /** Keys come from the shortcut table (Settings ▸ Shortcuts lists the same ones). */
 const keyOf = (id: 'permission.allow' | 'permission.always' | 'permission.deny'): string => shortcutInfo(id).keys[0] ?? '';
 const KEYS = { allow: keyOf('permission.allow'), always: keyOf('permission.always'), deny: keyOf('permission.deny') } as const;
 const KEY: Record<string, PermissionDecision> = { [KEYS.allow]: 'allow', [KEYS.always]: 'always', [KEYS.deny]: 'deny' };
+/** The same three keys, by position, for the plan card's choices and a question's options. */
+const ORDINAL_KEYS: readonly string[] = [KEYS.allow, KEYS.always, KEYS.deny];
+
+type Answer = (d: PermissionDecision, extra?: PermissionAnswerExtra) => void;
+
+function useAnswer(permission: Permission): Answer {
+  const actions = useActions();
+  return (d, extra) => void actions.answerPermission(permission.sessionId, permission.id, d, extra);
+}
+
+/** Window keys while this card is the active one. The handler sees each key; typing in a field is ignored. */
+function useCardKeys(active: boolean, onKey: (e: KeyboardEvent) => boolean, deps: readonly unknown[]) {
+  const ref = useRef(onKey);
+  ref.current = onKey;
+  useEffect(() => {
+    if (!active) return;
+    const h = (e: KeyboardEvent) => {
+      // Typing in a field is not an answer; a focused radio / checkbox (after a click on an option) still takes 1/2/3.
+      const choice = e.target instanceof HTMLInputElement && (e.target.type === 'radio' || e.target.type === 'checkbox');
+      if (e.metaKey || e.ctrlKey || e.altKey || (isEditableTarget(e.target) && !choice)) return;
+      if (ref.current(e)) e.preventDefault();
+    };
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  }, [active, ...deps]);
+}
+
+const denyMessage = (reason: string): string => `${PERMISSION_ANSWER.denyReasonPrefix}\n${reason.trim()}`;
+
+/**
+ * A short text box under a card: Enter sends, Shift+Enter is a new line, Esc closes it. Used for "Deny and tell Claude
+ * why…" and "Keep planning (tell Claude what to change)".
+ */
+export function ReasonBox({ label, placeholder, submitLabel, onSubmit, onClose, allowEmpty = false }: {
+  label: string; placeholder: string; submitLabel: string; onSubmit: (text: string) => void; onClose: () => void; allowEmpty?: boolean;
+}) {
+  const [text, setText] = useState('');
+  const ref = useRef<HTMLTextAreaElement>(null);
+  const id = useId();
+  useEffect(() => { ref.current?.focus(); }, []);
+  const send = () => { if (allowEmpty || text.trim() !== '') onSubmit(text); };
+  const onKeyDown = (e: ReactKeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose(); }
+    else if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); }
+  };
+  return (
+    <div data-reason-box className="mt-3 flex flex-col gap-2">
+      <label htmlFor={id} className="text-xs text-muted-foreground">{label}</label>
+      <textarea id={id} ref={ref} rows={2} value={text} maxLength={PERMISSION_ANSWER.messageMaxChars} placeholder={placeholder}
+        onChange={(e) => setText(e.target.value)} onKeyDown={onKeyDown}
+        className="w-full resize-y rounded-lg border border-input bg-background px-2.5 py-2 text-sm text-foreground shadow-xs placeholder:text-subtle-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
+      <div className="flex gap-2">
+        <Button size="sm" onClick={send} disabled={!allowEmpty && text.trim() === ''}>{submitLabel} <Kbd keys="enter" tone="on-primary" /></Button>
+        <Button size="sm" variant="ghost" onClick={onClose}>Cancel <Kbd keys="esc" /></Button>
+      </div>
+    </div>
+  );
+}
+
+function CardShell({ label, tone, icon, title, enter, children }: {
+  label: string; tone: 'warning' | 'neutral'; icon: ReactNode; title: ReactNode; enter: boolean; children: ReactNode;
+}) {
+  return (
+    <section role="group" aria-label={label}
+      className={cn('transcript-card p-3', tone === 'warning' ? 'border-warning-border bg-warning-surface' : 'border-border bg-card', enter && 'animate-message-in')}>
+      <header className={cn('flex items-center gap-2 text-sm font-medium', tone === 'warning' ? 'text-warning-foreground' : 'text-foreground')}>
+        {icon}
+        <span className="min-w-0">{title}</span>
+      </header>
+      {children}
+    </section>
+  );
+}
+
+/** What is being approved: the whole command, the edit as a diff, an MCP call's arguments. */
+function PermissionBody({ permission }: { permission: Permission }) {
+  const { tool, input } = permission;
+  if (EDIT_TOOLS.includes(tool)) {
+    const path = str(input, 'file_path') ?? str(input, 'notebook_path');
+    return (
+      <div className="mt-2 flex flex-col gap-2">
+        {path ? <p data-command className="font-mono text-code-inline wrap-anywhere text-foreground/80">{path}</p> : null}
+        <EditDiff name={tool} input={input} />
+      </div>
+    );
+  }
+  if (mcpName(tool) || !['Bash', 'Read', 'Grep', 'Glob', 'WebFetch', 'WebSearch', 'Agent', 'Task', 'Skill'].includes(tool)) {
+    return <div className="mt-2"><KeyValueView input={input} /></div>;
+  }
+  // The driver's own description (shown under the title) is often this same text: say it once.
+  const own = tool === 'Bash' ? str(input, 'description') : null;
+  const description = own && own !== permission.description ? own : null;
+  return (
+    <>
+      {description ? <p className="mt-1 text-sm text-muted-foreground">{description}</p> : null}
+      {/* The whole command is what is being approved: it wraps (never truncates) at any width; very long input scrolls. */}
+      <div data-command className="mt-2 max-h-composer-max overflow-y-auto whitespace-pre-wrap wrap-anywhere rounded-md bg-well px-3 py-2 font-mono text-code text-well-foreground">
+        {toolSummary(tool, input)}
+      </div>
+    </>
+  );
+}
 
 /** `enter`: the request arrived live (ticket 61), so it rises in once; one already waiting when the chat opens is just there. */
 export function PermissionCard({ permission, active, enter: enterProp = false }: { permission: Permission; active: boolean; enter?: boolean }) {
   const [enter] = useState(enterProp);
-  const actions = useActions();
+  if (permission.tool === 'ExitPlanMode') return <PlanCard permission={permission} active={active} enter={enter} />;
+  if (permission.isQuestion === true || permission.tool === 'AskUserQuestion') return <QuestionCard permission={permission} active={active} enter={enter} />;
+  return <ToolPermissionCard permission={permission} active={active} enter={enter} />;
+}
+
+function ToolPermissionCard({ permission, active, enter }: { permission: Permission; active: boolean; enter: boolean }) {
+  const answer = useAnswer(permission);
   const allowRef = useRef<HTMLButtonElement>(null);
-  const answer = (d: PermissionDecision) => void actions.answerPermission(permission.sessionId, permission.id, d);
-  const answerRef = useRef(answer);
-  answerRef.current = answer;
+  const [reason, setReason] = useState(false);
+  const allowAlways = permission.allowAlways !== false;
 
   useEffect(() => {
-    if (!active) return;
     // Focus for the 1/2/3 + Enter keys, but no ring until the user actually moves focus with the keyboard.
-    allowRef.current?.focus({ focusVisible: false });
-    const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || isEditableTarget(e.target)) return;
-      const d = KEY[e.key];
-      if (d && !(d === 'always' && permission.allowAlways === false)) {
-        e.preventDefault();
-        answerRef.current(d);
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [active, permission.id, permission.allowAlways]);
+    if (active) allowRef.current?.focus({ focusVisible: false });
+  }, [active, permission.id]);
+  useCardKeys(active, (e) => {
+    const d = KEY[e.key];
+    if (!d || (d === 'always' && !allowAlways)) return false;
+    answer(d);
+    return true;
+  }, [permission.id, allowAlways]);
 
+  // A description that only repeats what the body shows (WebFetch's URL, say) is dropped.
+  const rawNote = permission.description ?? permission.decisionReason;
+  const note = rawNote && rawNote.trim() !== toolSummary(permission.tool, permission.input).trim() ? rawNote : null;
+  const mcp = mcpName(permission.tool);
+  const name = permission.displayName ?? (mcp ? toolTitle(permission.tool) : permission.tool);
   return (
-    <section role="group" aria-label="Permission request" className={cn('transcript-card border-warning-border bg-warning-surface p-3', enter && 'animate-message-in')}>
-      <header className="flex items-center gap-2 text-sm font-medium text-warning-foreground">
-        <ShieldAlert aria-hidden className="size-icon" />
-        <span>{permission.title ?? `Allow ${permission.displayName ?? permission.tool}?`}</span>
-      </header>
-      {permission.description || permission.decisionReason ? (
-        <p className="mt-1 text-sm text-muted-foreground">{permission.description ?? permission.decisionReason}</p>
-      ) : null}
-      {/* The whole command is what is being approved: it wraps (never truncates) at any width; very long input scrolls. */}
-      <div data-command className="mt-2 max-h-composer-max overflow-y-auto whitespace-pre-wrap wrap-anywhere rounded-md bg-well px-3 py-2 font-mono text-code text-well-foreground">
-        {toolSummary(permission.tool, permission.input)}
-      </div>
+    <CardShell label="Permission request" tone="warning" enter={enter} icon={<ShieldAlert aria-hidden className="size-icon" />}
+      title={permission.title ?? `Allow ${name}?`}>
+      {note ? <p className="mt-1 text-sm text-muted-foreground">{note}</p> : null}
+      <PermissionBody permission={permission} />
       <div className="mt-3 flex flex-wrap gap-2">
         <Button ref={allowRef} size="sm" onClick={() => answer('allow')}>Allow once <Kbd keys={KEYS.allow} tone="on-primary" /></Button>
-        {permission.allowAlways === false ? null : (
-          <Button size="sm" variant="outline" onClick={() => answer('always')}>Always allow <Kbd keys={KEYS.always} /></Button>
-        )}
+        {allowAlways ? <Button size="sm" variant="outline" onClick={() => answer('always')}>Always allow <Kbd keys={KEYS.always} /></Button> : null}
         <Button size="sm" variant="ghost" onClick={() => answer('deny')}>Deny <Kbd keys={KEYS.deny} /></Button>
+        {!reason ? <Button size="sm" variant="ghost-muted" aria-expanded={false} onClick={() => setReason(true)}>Deny and tell Claude why…</Button> : null}
       </div>
-    </section>
+      {reason ? (
+        <ReasonBox label="Tell Claude why, or what to do instead" placeholder="e.g. Don't delete it, archive it instead" submitLabel="Deny"
+          onSubmit={(t) => answer('deny', { message: denyMessage(t) })} onClose={() => { setReason(false); allowRef.current?.focus({ focusVisible: false }); }} />
+      ) : null}
+    </CardShell>
+  );
+}
+
+type PlanChoice = (typeof PERMISSION_ANSWER.planChoices)[number];
+
+/** ExitPlanMode: the plan in full as Markdown, and the terminal's choices (permission-modes docs, "Review and approve a plan"). */
+function PlanCard({ permission, active, enter }: { permission: Permission; active: boolean; enter: boolean }) {
+  const answer = useAnswer(permission);
+  const firstRef = useRef<HTMLButtonElement>(null);
+  const [keep, setKeep] = useState(false);
+  const plan = str(permission.input, 'plan') ?? '';
+
+  useEffect(() => { if (active) firstRef.current?.focus({ focusVisible: false }); }, [active, permission.id]);
+  const choose = (c: PlanChoice) => {
+    if (c.mode === null) { setKeep(true); return; }
+    answer('allow', { mode: c.mode as PermissionMode });
+  };
+  useCardKeys(active, (e) => {
+    const i = ORDINAL_KEYS.indexOf(e.key);
+    const c = PERMISSION_ANSWER.planChoices[i];
+    if (i < 0 || !c) return false;
+    choose(c);
+    return true;
+  }, [permission.id]);
+
+  return (
+    <CardShell label="Plan approval" tone="neutral" enter={enter} icon={<StatusGlyph kind="plan" label="Plan" />} title="Ready to code? Here is Claude's plan">
+      <div data-plan className="mt-3 rounded-lg border border-border bg-background px-4 py-3">
+        {plan ? <Markdown text={plan} /> : <p className="text-sm text-muted-foreground">Claude did not include a plan.</p>}
+      </div>
+      <div className="mt-3 flex flex-col items-start gap-1.5">
+        {PERMISSION_ANSWER.planChoices.map((c, i) => (
+          <Button key={c.id} ref={i === 0 ? firstRef : undefined} size="sm" variant={i === 0 ? 'primary' : i === 1 ? 'outline' : 'ghost'}
+            data-choice={c.id} aria-expanded={c.mode === null ? keep : undefined} onClick={() => choose(c)}>
+            {c.mode === null ? `${c.label} (tell Claude what to change)` : c.label}
+            <Kbd keys={ORDINAL_KEYS[i] ?? ''} tone={i === 0 ? 'on-primary' : 'default'} />
+          </Button>
+        ))}
+      </div>
+      {keep ? (
+        <ReasonBox label="What should Claude change in the plan?" placeholder="e.g. Use a Makefile target instead of a script" submitLabel="Keep planning" allowEmpty
+          onSubmit={(t) => answer('deny', { message: t.trim() ? `${PERMISSION_ANSWER.keepPlanning}\n${PERMISSION_ANSWER.keepPlanningFeedbackPrefix}\n${t.trim()}` : PERMISSION_ANSWER.keepPlanning })}
+          onClose={() => { setKeep(false); firstRef.current?.focus({ focusVisible: false }); }} />
+      ) : null}
+    </CardShell>
+  );
+}
+
+interface Picked { labels: string[]; other: boolean; otherText: string }
+const EMPTY_PICK: Picked = { labels: [], other: false, otherText: '' };
+const answered = (p: Picked): boolean => p.labels.length > 0 || (p.other && p.otherText.trim() !== '');
+
+/** AskUserQuestion answers: question text → label (single), labels (multi); "Other" contributes the typed text. */
+export function questionAnswers(qs: readonly Question[], picks: readonly Picked[]): Record<string, string | string[]> {
+  const out: Record<string, string | string[]> = {};
+  qs.forEach((q, i) => {
+    const p = picks[i] ?? EMPTY_PICK;
+    const values = [...p.labels, ...(p.other && p.otherText.trim() ? [p.otherText.trim()] : [])];
+    if (values.length === 0) return;
+    out[q.question] = q.multiSelect ? values : values[0]!;
+  });
+  return out;
+}
+
+function QuestionCard({ permission, active, enter }: { permission: Permission; active: boolean; enter: boolean }) {
+  const answer = useAnswer(permission);
+  const qs = parseQuestions(permission.input);
+  const [picks, setPicks] = useState<Picked[]>(() => qs.map(() => EMPTY_PICK));
+  const [current, setCurrent] = useState(0);
+  const [reason, setReason] = useState(false);
+  const otherRefs = useRef<(HTMLInputElement | null)[]>([]);
+  const submitRef = useRef<HTMLButtonElement>(null);
+  const complete = qs.length > 0 && qs.every((_, i) => answered(picks[i] ?? EMPTY_PICK));
+  const groupId = useId();
+
+  const update = (qi: number, f: (p: Picked) => Picked) => setPicks((ps) => ps.map((p, i) => (i === qi ? f(p) : p)));
+  const pick = (qi: number, label: string) => {
+    const q = qs[qi];
+    if (!q) return;
+    if (q.multiSelect) update(qi, (p) => ({ ...p, labels: p.labels.includes(label) ? p.labels.filter((l) => l !== label) : [...p.labels, label] }));
+    else {
+      update(qi, (p) => ({ ...p, labels: [label], other: false }));
+      if (qi + 1 < qs.length) setCurrent(qi + 1);
+    }
+  };
+  /** Toggle "Other" (multi-select) or choose it (single); only checking it moves focus into its text field. */
+  const pickOther = (qi: number, focus = true) => {
+    const q = qs[qi];
+    const p = picks[qi] ?? EMPTY_PICK;
+    if (!q) return;
+    const checking = !q.multiSelect || !p.other;
+    update(qi, (x) => (q.multiSelect ? { ...x, other: !x.other } : { ...x, labels: [], other: true }));
+    if (checking && focus) requestAnimationFrame(() => otherRefs.current[qi]?.focus());
+  };
+  const submit = () => { if (complete) answer('allow', { answers: questionAnswers(qs, picks) }); };
+
+  useEffect(() => { if (active) submitRef.current?.focus({ focusVisible: false }); }, [active, permission.id]);
+  useCardKeys(active, (e) => {
+    const q = qs[current];
+    if (!q) return false;
+    const n = Number(e.key);
+    if (Number.isInteger(n) && n >= 1 && n <= q.options.length) { pick(current, q.options[n - 1]!.label); return true; }
+    if (Number.isInteger(n) && n === q.options.length + 1) { pickOther(current); return true; }
+    return false;
+  }, [permission.id, current, picks]);
+
+  return (
+    <CardShell label="Question" tone="warning" enter={enter} icon={<MessageCircleQuestion aria-hidden className="size-icon" />}
+      title={qs.length > 1 ? `Claude has ${qs.length} questions` : 'Claude has a question'}>
+      <div className="mt-2 flex flex-col gap-4">
+        {qs.map((q, qi) => {
+          const p = picks[qi] ?? EMPTY_PICK;
+          const type = q.multiSelect ? 'checkbox' : 'radio';
+          return (
+            <fieldset key={qi} data-question={qi} onFocus={() => setCurrent(qi)} className="min-w-0">
+              <legend className="mb-2 flex flex-wrap items-center gap-2 text-sm">
+                {q.header ? <span className="rounded-sm bg-muted px-1.5 text-xs font-medium text-muted-foreground">{q.header}</span> : null}
+                <span className="font-medium text-foreground">{q.question}</span>
+                {q.multiSelect ? <span className="text-xs text-muted-foreground">Choose any</span> : null}
+              </legend>
+              <div className="flex flex-col gap-1">
+                {q.options.map((o, oi) => (
+                  <label key={o.label} data-option={o.label}
+                    className={cn('flex cursor-pointer items-start gap-2 rounded-md border px-2.5 py-1.5 text-sm transition-quick hover:bg-hover',
+                      p.labels.includes(o.label) ? 'border-input bg-hover' : 'border-transparent')}>
+                    <input type={type} name={`${groupId}-${qi}`} checked={p.labels.includes(o.label)} onChange={() => pick(qi, o.label)} className="mt-1 accent-current" />
+                    <span className="min-w-0 flex-1">
+                      <span className="text-foreground">{o.label}</span>
+                      {o.description ? <span className="block text-xs text-muted-foreground">{o.description}</span> : null}
+                    </span>
+                    {qi === current ? <Kbd keys={String(oi + 1)} /> : null}
+                  </label>
+                ))}
+                <label data-option="other" className={cn('flex cursor-pointer items-center gap-2 rounded-md border px-2.5 py-1.5 text-sm transition-quick hover:bg-hover',
+                  p.other ? 'border-input bg-hover' : 'border-transparent')}>
+                  <input type={type} name={`${groupId}-${qi}`} checked={p.other} onChange={() => pickOther(qi)} className="accent-current" />
+                  <span className="shrink-0 text-foreground">{PERMISSION_ANSWER.otherLabel}</span>
+                  <input ref={(el) => { otherRefs.current[qi] = el; }} type="text" aria-label={`${PERMISSION_ANSWER.otherLabel} answer for: ${q.question}`}
+                    value={p.otherText} placeholder="Type your own answer" maxLength={PERMISSION_ANSWER.messageMaxChars}
+                    onFocus={() => { if (!p.other) pickOther(qi, false); }}
+                    onChange={(e) => { const v = e.target.value; update(qi, (x) => ({ ...x, otherText: v, other: true, labels: q.multiSelect ? x.labels : [] })); }}
+                    onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } }}
+                    className="h-control-sm min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-sm placeholder:text-subtle-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
+                  {qi === current ? <Kbd keys={String(q.options.length + 1)} /> : null}
+                </label>
+              </div>
+            </fieldset>
+          );
+        })}
+      </div>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Button ref={submitRef} size="sm" disabled={!complete} onClick={submit}>{qs.length > 1 ? 'Submit answers' : 'Submit answer'}</Button>
+        {!reason ? <Button size="sm" variant="ghost-muted" onClick={() => setReason(true)}>Deny and tell Claude why…</Button> : null}
+      </div>
+      {reason ? (
+        <ReasonBox label="Tell Claude why, or what to do instead" placeholder="e.g. Just pick the simplest option" submitLabel="Deny"
+          onSubmit={(t) => answer('deny', { message: denyMessage(t) })} onClose={() => setReason(false)} />
+      ) : null}
+    </CardShell>
   );
 }

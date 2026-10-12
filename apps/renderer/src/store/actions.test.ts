@@ -41,15 +41,11 @@ describe('actions', () => {
     expect(host.calls[0]!.params).toMatchObject({ projectId: 'p1', profileId: 'personal', kind: 'claude', permissionMode: 'ask' });
     expect(store.getState().activeSessionByProject.p1).toBe('new');
   });
-  it('queues while working and flushes when the turn ends', async () => {
+  it('ticket 63: a send while working goes to the host at once (the host queues it into the turn); nothing is held here', async () => {
     const { host, store, actions } = setup('working');
     await actions.send({ text: 'next', attachments: [], mode: 'queue' });
-    expect(store.getState().queued.s1).toHaveLength(1);
-    expect(host.calls).toHaveLength(0);
-    store.setState((s) => ({ sessions: { ...s.sessions, s1: { ...s.sessions.s1!, status: 'idle' } } }));
-    await Promise.resolve();
-    expect(host.calls.map((c) => c.method)).toEqual(['session.send']);
-    expect(store.getState().queued.s1).toHaveLength(0);
+    expect(host.calls).toEqual([{ method: 'session.send', params: { sessionId: 's1', text: 'next', attachments: [] } }]);
+    expect(store.getState().queued.s1 ?? []).toEqual([]);
   });
   it('redirect interrupts then sends', async () => {
     const { host, actions } = setup('working');

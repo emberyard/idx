@@ -71,7 +71,16 @@ export function registerCoreHandlers(
     await s.sessions.interrupt(p.id);
     return ok;
   });
-  server.handle('session.answerPermission', (p) => s.sessions.answerPermission(p.id, p.permissionId, p.decision));
+  server.handle('session.cancelQueued', (p) => s.sessions.cancelQueued(p.id, p.messageId));
+  server.handle('session.setPhoneAccess', (p) => s.sessions.setPhoneAccess(p.id, p.enabled));
+  server.handle('session.phoneState', (p) => s.sessions.phoneState(p.id));
+  server.handle('session.terminalChats', (p) => s.sessions.terminalChats(p));
+  server.handle('session.importTerminal', (p) => s.sessions.importTerminal(p.projectId, p.providerSessionId, p.permissionMode));
+  server.handle('session.stopTask', async (p) => {
+    await s.sessions.stopTask(p.id, p.taskId);
+    return ok;
+  });
+  server.handle('session.answerPermission', (p) => s.sessions.answerPermission(p.id, p.permissionId, p.decision, { message: p.message, answers: p.answers, mode: p.mode }));
   server.handle('session.setModel', (p) => s.sessions.setModel(p.id, p.model));
   server.handle('session.setMode', (p) => s.sessions.setMode(p.id, p.mode));
   server.handle('session.rename', (p) => s.sessions.rename(p.id, p.title));
@@ -128,4 +137,5 @@ export function registerCoreHandlers(
     const profileEnv = id ? await s.profiles.resolveEnv(id).catch(() => ({})) : {};
     return s.geminiCli.check({ ignoreSetting: p.ignoreSetting, profileEnv });
   });
+  server.handle('claude.defaults', () => s.sessions.claudeDefaults());
 }

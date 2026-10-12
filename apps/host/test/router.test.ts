@@ -103,9 +103,9 @@ describe('IDX-9 routes', () => {
     const r = methods['session.quickStart'].result.parse(await call('session.quickStart', {}));
     expect(r.session.projectId).toBe(r.project.id);
     expect(await call('project.rename', { id: r.project.id, name: 'Notes' })).toMatchObject({ name: 'Notes' });
-    expect(await call('settings.get', {})).toEqual({ sandboxCleanupDays: 14, claudePath: '' });
-    expect(await call('settings.set', { sandboxCleanupDays: 3 })).toEqual({ sandboxCleanupDays: 3, claudePath: '' });
-    expect(await call('settings.get', {})).toEqual({ sandboxCleanupDays: 3, claudePath: '' });
+    expect(await call('settings.get', {})).toEqual({ sandboxCleanupDays: 14, claudePath: '', phoneAccessDefault: 'follow-claude' });
+    expect(await call('settings.set', { sandboxCleanupDays: 3 })).toEqual({ sandboxCleanupDays: 3, claudePath: '', phoneAccessDefault: 'follow-claude' });
+    expect(await call('settings.get', {})).toEqual({ sandboxCleanupDays: 3, claudePath: '', phoneAccessDefault: 'follow-claude' });
   });
 });
 

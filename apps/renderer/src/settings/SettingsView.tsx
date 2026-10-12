@@ -1,4 +1,4 @@
-import { DATA_REMOVAL, type EditorChoice, LAYOUT, PERMISSION_MODES, editorLabel, PRODUCT_NAME, SANDBOX_CLEANUP_MAX_DAYS, SHORTCUTS, SHORTCUT_SCOPE_LABELS, type ShortcutScope, permissionModeInfo } from '#config';
+import { DATA_REMOVAL, type EditorChoice, PHONE_ACCESS, type PhoneAccessDefault, LAYOUT, PERMISSION_MODES, editorLabel, PRODUCT_NAME, SANDBOX_CLEANUP_MAX_DAYS, SHORTCUTS, SHORTCUT_SCOPE_LABELS, type ShortcutScope, permissionModeInfo } from '#config';
 import { BypassConfirm } from '../composer/BypassConfirm';
 import { About, Notices } from './About';
 import { ArchiveSettings } from './Archive';
@@ -7,6 +7,7 @@ import { GeminiCliPath } from './GeminiCliPath';
 import { Connections } from './Connections';
 import { DataPrivacy } from './DataPrivacy';
 import { Card, Row, StackContext } from './parts';
+import { ProfileEnvEditor } from './ProfileEnv';
 import { GeminiSignInPicker, ResetSavedKeys } from './GeminiSignIn';
 import { ChevronDown, Monitor, Moon, Sun, UserRound } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -18,6 +19,7 @@ import { useEditor, useInstalledEditors } from '../lib/editor';
 import { useAsync } from '../lib/useAsync';
 import { useClient, useIdx, useIdxStore } from '../store/context';
 import { modeForProject } from '../store/modes';
+import { loadClaudeDefaults, useClaudeDefaults } from '../store/claudeDefaults';
 import { usePrefs } from '../theme/prefs';
 import { type ThemePreference, useTheme } from '../theme/theme';
 import { AsyncBoundary, Badge, Button, Dialog, DropdownMenu, EmptyState, Input, Kbd, SkeletonList, Tabs, toast } from '../ui';
@@ -54,6 +56,37 @@ function SandboxCleanup() {
           onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
         days
       </label>
+    </Row>
+  );
+}
+
+/**
+ * ticket 63: phone access (Claude Code Remote Control) for new chats. "Follow Claude Code" = the user's own
+ * `remoteControlAtStartup` (~/.claude/settings.json), shown in the label; a chat's header menu can still switch it.
+ */
+function PhoneAccessDefaultRow() {
+  const client = useClient();
+  const settings = useAsync(() => client.call('settings.get', {}), []);
+  const claude = useClaudeDefaults((d) => d.defaults);
+  useEffect(() => { void loadClaudeDefaults(client); }, [client]);
+  const [picked, setPicked] = useState<PhoneAccessDefault | null>(null);
+  const current: PhoneAccessDefault = picked ?? settings.data?.phoneAccessDefault ?? PHONE_ACCESS.defaultChoice;
+  const follow = `Follow Claude Code${claude ? ` (${claude.remoteControlAtStartup ? 'on' : 'off'})` : ''}`;
+  const labels: Record<PhoneAccessDefault, string> = { 'follow-claude': follow, on: 'On', off: 'Off' };
+  const choose = (v: PhoneAccessDefault) => {
+    if (v === current) return;
+    setPicked(v);
+    void client.call('settings.set', { phoneAccessDefault: v }).then(settings.retry, (e: unknown) => {
+      setPicked(null);
+      toast({ title: "Setting wasn't saved", description: e instanceof Error ? e.message : String(e), tone: 'error' });
+    });
+  };
+  return (
+    <Row label="Phone access for new chats" description="Lets you follow and answer a chat from the Claude app on your phone.">
+      <DropdownMenu label="Phone access for new chats" align="end"
+        entries={PHONE_ACCESS.defaults.map((v) => ({ kind: 'item', id: v, label: labels[v], checked: v === current, onSelect: () => choose(v) }))}
+        trigger={(p) => <Button {...p} variant="outline" size="sm" disabled={settings.status === 'loading' && !settings.data}
+          aria-label={`Phone access for new chats: ${labels[current]}`}>{labels[current]}<ChevronDown /></Button>} />
     </Row>
   );
 }
@@ -156,6 +189,7 @@ function General() {
       </Row>
       <ClaudeCodePath />
       <GeminiCliPath />
+      <PhoneAccessDefaultRow />
       <DefaultEditor />
       <SandboxCleanup />
     </Card>
@@ -205,9 +239,10 @@ function Profiles() {
             <Row label={p.label} description={Object.keys(p.env).length ? undefined : 'No extra environment'}>
               <div className="flex flex-col items-end gap-1">
                 <Badge>{p.provider}</Badge>
-                {Object.keys(p.env).map((k) => <code key={k} className="font-mono text-2xs text-muted-foreground">{`${k}=••••`}</code>)}
+                {p.provider === 'claude' ? null : Object.keys(p.env).map((k) => <code key={k} className="font-mono text-2xs text-muted-foreground">{`${k}=••••`}</code>)}
               </div>
             </Row>
+            {p.provider === 'claude' ? <div className="border-b border-border px-4 pb-3 last:border-b-0"><ProfileEnvEditor profile={p} onSaved={profiles.retry} /></div> : null}
             {p.provider === 'gemini' ? <div className="border-b border-border px-4 pb-3 last:border-b-0"><GeminiSignInPicker profile={p} onSaved={profiles.retry} /></div> : null}
           </div>
         ))}

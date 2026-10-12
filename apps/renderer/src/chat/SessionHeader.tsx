@@ -1,6 +1,6 @@
 import { DEFAULT_SESSION_TITLE, keysFor } from '#config';
 import { formatShortcut } from '../lib/format';
-import { Archive, ArrowDownToLine, ChevronDown, Copy, Ellipsis, GitFork, Pencil, PictureInPicture2, Pin, PinOff, SquareTerminal } from 'lucide-react';
+import { Archive, ArrowDownToLine, ChevronDown, Copy, Ellipsis, GitFork, Pencil, PictureInPicture2, Pin, PinOff, Smartphone, SquareTerminal } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { useShortcuts } from '../keys/shortcuts';
 import { copyText } from '../lib/clipboard';
@@ -20,6 +20,29 @@ import { hasCost, latestUsage } from './usage';
 import { formatTokens, formatUsd } from '../lib/format';
 import { EMPTY_MESSAGES } from '../store/store';
 import { canHandOff, resumeCommand } from '../lib/resumeCommand';
+import { useOpenInTerminalConfirm } from './OpenInTerminalConfirm';
+import { preload } from '../host/preload';
+import type { PhoneState } from '../host/rpc';
+
+/**
+ * ticket 63: phone access (Claude Code Remote Control) of the chat in front. Quiet chip: on = opens the claude.ai/code
+ * link; connecting = dimmed; error = warning tone, the reason in its tooltip. Off shows nothing.
+ */
+function PhoneChip({ phone, className }: { phone: PhoneState | undefined; className?: string | undefined }) {
+  if (!phone || phone.status === 'off') return null;
+  const url = phone.url;
+  const tip = phone.status === 'error' ? `Phone access failed${phone.error ? `: ${phone.error}` : ''}`
+    : phone.status === 'connecting' ? 'Connecting phone access…' : 'Open this chat on your phone or in the Claude app';
+  return (
+    <button type="button" data-testid="phone-chip" data-status={phone.status} title={tip} aria-label={`Phone: ${tip}`}
+      disabled={phone.status !== 'on' || !url} onClick={() => { if (url) void preload().openExternal(url); }}
+      className={cn(chip, 'shrink-0 transition-quick hover:bg-hover hover:text-foreground disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+        phone.status === 'connecting' && 'text-subtle-foreground', phone.status === 'error' && 'text-warning-foreground', className)}>
+      <Smartphone aria-hidden />Phone
+    </button>
+  );
+}
+import { ContextMeter, RunningTray } from './ChatStatus';
 
 const chip = 'inline-flex h-control-xs min-w-0 shrink items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground [&_svg]:size-icon-sm [&_svg]:shrink-0';
 
@@ -76,6 +99,18 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
   const inViewWindow = useIdx((s) => s.windowKind === 'view');
   const [editing, setEditing] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const handoff = useOpenInTerminalConfirm();
+  const phone = useIdx((s) => (sessionId ? s.phone[sessionId] : undefined));
+  const startedId = session?.providerSessionId !== undefined ? sessionId : null;
+  // ticket 63: a started chat's phone access as the host knows it now; 'phone' events keep it current afterwards.
+  useEffect(() => {
+    if (!startedId || !enabled) return;
+    let live = true;
+    client.call('session.phoneState', { sessionId: startedId }).then((p) => {
+      if (live && p && !store.getState().phone[startedId]) store.setState((s) => ({ phone: { ...s.phone, [startedId]: p } }));
+    }, () => undefined);
+    return () => { live = false; };
+  }, [startedId, enabled, client, store]);
   const menuAnchor = useRef<HTMLDivElement>(null);
   // ⌘⇧E (shortcut table): rename lives where the title is, so it works while this row is shown.
   useShortcuts({ 'session.rename': () => { if (sessionId) setEditing(true); } });
@@ -85,6 +120,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
   const Row = embedded ? 'div' : 'header';
   const started = session.providerSessionId !== undefined;
   const resume = resumeCommand(session);
+  const phoneOn = phone?.status === 'on' || phone?.status === 'connecting';
   const title = session.title || DEFAULT_SESSION_TITLE;
   // A quick chat's sandbox is named after its first prompt, i.e. the chat title: "x / x" says nothing twice.
   // An untitled quick chat has no place to show either (its generated `chat-<id>` is a folder id, not a name).
@@ -110,8 +146,16 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
       ? { kind: 'item', id: 'dock-back', label: 'Dock back', icon: ArrowDownToLine, description: formatShortcut(keysFor('view.dockBack')), onSelect: () => void actions.dockBack() }
       : { kind: 'item', id: 'pop-out', label: 'Pop out to new window', icon: PictureInPicture2, description: formatShortcut(keysFor('view.popOut')),
         onSelect: () => void actions.popOut({ kind: 'session', projectId: session.projectId, ref: { sessionId } }) },
-    // Claude and (Gemini parity) Gemini sessions hand off to their CLI; a resume command is offered when there is one.
-    ...(canHandOff(session) ? [{ kind: 'item', id: 'terminal', label: 'Open in terminal', icon: SquareTerminal, disabled: !started, ...(started ? {} : { description: 'After the first reply' }), onSelect: () => void actions.openTerminal(sessionId) } satisfies MenuEntry] : []),
+    // ticket 63: phone access is Claude Code Remote Control, so Claude chats only.
+    ...(session.kind === 'claude' ? [
+      { kind: 'item', id: 'phone', label: 'Allow phone access', icon: Smartphone, checked: phoneOn, disabled: !started,
+        ...(started ? {} : { description: 'After the first reply' }), onSelect: () => void actions.setPhoneAccess(sessionId, !phoneOn) } satisfies MenuEntry,
+      // Fallback when the chat can't share itself (older Claude Code): continue in a terminal with Remote Control on.
+      { kind: 'item', id: 'phone-terminal', label: 'Continue on phone via terminal', icon: Smartphone, disabled: !started,
+        description: started ? 'Terminal with Remote Control' : 'After the first reply', onSelect: () => handoff.confirm(() => void actions.openTerminal(sessionId, { remoteControl: true })) } satisfies MenuEntry,
+    ] : []),
+    // Claude and (Gemini parity) Gemini sessions hand off to their CLI (one writer at a time: confirm first); a resume command is offered when there is one.
+    ...(canHandOff(session) ? [{ kind: 'item', id: 'terminal', label: 'Open in terminal', icon: SquareTerminal, disabled: !started, ...(started ? {} : { description: 'After the first reply' }), onSelect: () => handoff.confirm(() => void actions.openTerminal(sessionId)) } satisfies MenuEntry] : []),
     ...(resume ? [{ kind: 'item', id: 'copy-resume', label: 'Copy resume command', icon: Copy, onSelect: () => copyText(resume, 'Resume command') } satisfies MenuEntry] : []),
     // Decision D4: the session's folder in any installed editor, config order; Finder is Reveal in Finder.
     ...(project ? [{ kind: 'separator', id: 'sep-open-in' } satisfies MenuEntry, ...openIn(project.path)] : []),
@@ -149,9 +193,16 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
           {hasCost(usage) ? `≈ ${formatUsd(usage.totalCostUsd)} · ${formatTokens(usage.totalTokens)} tokens` : `${formatTokens(usage.totalTokens)} tokens`}
         </span>
       ) : null}
+      <PhoneChip phone={phone} className={noDrag} />
+      {/* ticket 62: background tasks / subagents of this chat, and how full its context window is. */}
+      <span className={cn('flex shrink-0 items-center gap-0.5', noDrag)}>
+        <RunningTray sessionId={sessionId} />
+        <ContextMeter sessionId={sessionId} />
+      </span>
       {/* ticket 58: no model / mode chips here — the composer right below shows (and changes) both. */}
       <DropdownMenu label="Chat" align="end" entries={entries} anchorRef={menuAnchor} open={menuOpen} onOpenChange={setMenuOpen}
         trigger={(p) => <Button {...p} aria-label="More chat actions" size="xs" variant="ghost-muted" className={cn('size-control-xs px-0', noDrag)}><Ellipsis /></Button>} />
+      {handoff.dialog}
     </Row>
   );
 }

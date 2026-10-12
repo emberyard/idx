@@ -1,5 +1,6 @@
-import { RENDERER, SEARCH, type ShortcutId, shortcutInfo } from '#config';
-import type { SessionSearchHit } from '../host/rpc';
+import { RENDERER, SEARCH, type ShortcutId, shortcutInfo, TERMINAL_CHATS } from '#config';
+import type { SessionSearchHit, TerminalChat } from '../host/rpc';
+import { relativeAge } from '../lib/format';
 import { preload } from '../host/preload';
 import { runShortcut } from '../keys/shortcuts';
 import { Search } from 'lucide-react';
@@ -129,7 +130,25 @@ export function CommandPalette() {
       run: () => void actions.revealMessage({ projectId: h.projectId, sessionId: h.sessionId, messageId: h.messageId, ts: h.ts }),
     }];
   }), [hits, sessions, projects, actions]);
-  const results = useMemo(() => [...rankPalette(items, query, Date.now(), RENDERER.paletteLimit), ...messageItems], [items, query, messageItems]);
+  // ticket 63: recent Claude Code chats started in a terminal (in known projects), offered to open here.
+  const [terminalChats, setTerminalChats] = useState<TerminalChat[]>([]);
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    client.call('session.terminalChats', { recentOnly: true, limit: TERMINAL_CHATS.paletteLimit })
+      .then((list) => { if (live) setTerminalChats(Array.isArray(list) ? list : []); }, () => { if (live) setTerminalChats([]); });
+    return () => { live = false; };
+  }, [client, open]);
+  const terminalItems = useMemo(() => {
+    const now = Date.now();
+    return terminalChats.map((t): PaletteItem => ({
+      id: `terminal:${t.providerSessionId}`, group: 'From terminal', label: t.title || 'Untitled chat',
+      hint: `${placeOf(projects[t.projectId])} · ${relativeAge(now - t.lastModified)}`, recency: t.lastModified, running: false,
+      run: () => void actions.openTerminalChat(t),
+    }));
+  }, [terminalChats, projects, actions]);
+  const ranked = useMemo(() => [...items, ...terminalItems], [items, terminalItems]);
+  const results = useMemo(() => [...rankPalette(ranked, query, Date.now(), RENDERER.paletteLimit), ...messageItems], [ranked, query, messageItems]);
   const activeId = results.some((r) => r.id === active) ? active : results[0]?.id ?? null;
 
   const close = () => { actions.setPaletteOpen(false); setQuery(''); setActive(null); };

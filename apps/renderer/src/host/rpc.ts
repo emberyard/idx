@@ -6,13 +6,13 @@
 import type { PanelLayout as WirePanelLayout, AppWindow as ProtocolWindow } from '@idx/protocol/schemas';
 
 export type {
-  Attention, Bounds, FileChange, FileDiff, Message, ModelInfo, Part, Permission, PermissionDecision, PermissionMode,
+  Activity, Attention, Bounds, FileChange, FileDiff, Message, ModelInfo, Part, Permission, PermissionDecision, PermissionMode,
   HostSettings, Profile, Project, Session, SessionStatus, SlashCommand,
 } from '@idx/protocol/schemas';
 import type { View } from '@idx/protocol/schemas';
 export type { View };
-import type { Attention, ClaudeCheck, GeminiCheck, FileDiff, HostSettings, McpServer, Message, ModelInfo, Permission, PermissionDecision, PermissionMode, Profile, Project, SecretsStatus, Session, SessionSearchHit, SlashCommand } from '@idx/protocol/schemas';
-export type { ClaudeCheck, GeminiCheck, McpServer, SecretsStatus, SessionSearchHit };
+import type { Activity, Attention, ClaudeCheck, ClaudeDefaults, FileDiff, HostSettings, McpServer, Message, ModelInfo, Permission, PermissionDecision, PermissionMode, PhoneState, Profile, Project, SecretsStatus, Session, SessionSearchHit, SlashCommand, TerminalChat, GeminiCheck } from '@idx/protocol/schemas';
+export type { ClaudeCheck, ClaudeDefaults, McpServer, PhoneState, SecretsStatus, SessionSearchHit, TerminalChat, GeminiCheck };
 
 /** Wire layout (A's loose object) plus the renderer's remembered panel tab. */
 export type PanelLayout = WirePanelLayout & { rightPanelTab?: PanelTab; pinnedChats?: string[]; drawerOpen?: boolean; drawerHeight?: number };
@@ -99,8 +99,21 @@ export interface RpcMap {
     result: void;
   };
   'session.interrupt': { params: { sessionId: string }; result: void };
+  /** ticket 63: withdraw a queued message (cancel, or take it back to edit). `cancelled: false` = it was already delivered. */
+  'session.cancelQueued': { params: { sessionId: string; messageId: string }; result: { cancelled: boolean } };
+  /** ticket 63: phone access (Claude Code Remote Control) for one chat. */
+  'session.setPhoneAccess': { params: { sessionId: string; enabled: boolean }; result: PhoneState };
+  'session.phoneState': { params: { sessionId: string }; result: PhoneState };
+  /** ticket 63: Claude Code conversations (usually started in a terminal) the app could open; newest first. */
+  'session.terminalChats': { params: { projectId?: string; limit?: number; recentOnly?: boolean }; result: TerminalChat[] };
+  /** ticket 63: open a terminal chat here (history read from its transcript). */
+  'session.importTerminal': { params: { projectId: string; providerSessionId: string; permissionMode?: PermissionMode }; result: Session };
+  /** ticket 63: what a new chat inherits from ~/.claude/settings.json. */
+  'claude.defaults': { params: Empty; result: ClaudeDefaults };
+  /** ticket 62: stop one running task (subagent, background shell, monitor). */
+  'session.stopTask': { params: { sessionId: string; taskId: string }; result: void };
   'session.answerPermission': {
-    params: { sessionId: string; permissionId: string; decision: PermissionDecision };
+    params: { sessionId: string; permissionId: string; decision: PermissionDecision } & PermissionAnswerExtra;
     result: void;
   };
   'session.setModel': { params: { sessionId: string; model: string }; result: void };
@@ -151,7 +164,13 @@ export type SessionEvent =
   | { sessionId: string; type: 'delta'; messageId: string; kind: 'text' | 'thinking'; text: string }
   | { sessionId: string; type: 'permission'; permission: Permission }
   | { sessionId: string; type: 'status'; status: Session['status'] }
-  | { sessionId: string; type: 'session'; session: Session };
+  | { sessionId: string; type: 'session'; session: Session }
+  /** ticket 63: a queued message was withdrawn before Claude saw it. */
+  | { sessionId: string; type: 'message_removed'; messageId: string }
+  /** ticket 63: the chat's phone access (Remote Control) changed. */
+  | { sessionId: string; type: 'phone'; phone: PhoneState }
+  /** ticket 62: transient (retrying, compacting); `none` clears it. */
+  | { sessionId: string; type: 'activity'; activity: Activity };
 
 export interface EventMap {
   'session.event': SessionEvent;
@@ -174,4 +193,11 @@ export interface HostClient {
   on<E extends keyof EventMap>(event: E, handler: (payload: EventMap[E]) => void): () => void;
   onStatus(handler: (s: ConnectionStatus) => void): () => void;
   close(): void;
+}
+
+/** ticket 64: a deny's reason, AskUserQuestion answers (keyed by question text), or a plan approval's mode switch. */
+export interface PermissionAnswerExtra {
+  message?: string | undefined;
+  answers?: Record<string, string | string[]> | undefined;
+  mode?: PermissionMode | undefined;
 }
