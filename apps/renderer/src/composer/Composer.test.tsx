@@ -98,8 +98,8 @@ describe('Composer', () => {
   it('the composer slab shows a focus ring while the message box has focus', () => {
     renderWithIdx(<Composer />, { state: state('idle') });
     expect(screen.getByRole('form', { name: 'Composer' }).className).toContain('composer-surface');
-    // The slab's hairline turns accent while anything inside has focus (IDX-11: no 2-px halo on every click).
+    // The slab's hairline firms to the input border while anything inside has focus (IDX-11: no 2-px halo; IDX-54: neutral, no accent).
     const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../styles.css'), 'utf8');
-    expect(css).toMatch(/@utility composer-surface \{[^}]*&:focus-within \{ outline-color: var\(--idx-ring\); \}/);
+    expect(css).toMatch(/@utility composer-surface \{[^}]*&:focus-within \{ outline-color: var\(--idx-input\); \}/);
   });
 });

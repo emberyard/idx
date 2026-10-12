@@ -47,7 +47,10 @@ export function Sidebar({ rail }: { rail?: ReactNode }) {
   return (
     <nav aria-label="Sessions" className="surface-grain flex h-full w-full flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground">
       <div className="flex h-control items-center gap-2 px-3 pt-2">
-        <Truncate text={project?.name ?? ''} className="flex-1 text-sm font-medium" />
+        {/* A quick chat's project name IS the chat title (already in the session header and the Chats list below). */}
+        {project?.kind === 'sandbox'
+          ? <span className="flex-1 text-xs font-medium text-sidebar-subtle-foreground">Sessions in this chat</span>
+          : <Truncate text={project?.name ?? ''} className="flex-1 text-sm font-medium" />}
         <Tooltip label="New session" keys={keysFor('session.new')}>
           <IconButton label="New session" size="sm" variant="ghost-muted" onClick={() => void actions.newSession()}>
             <SquarePen />
@@ -73,7 +76,7 @@ export function Sidebar({ rail }: { rail?: ReactNode }) {
           </div>
         </AsyncBoundary>
         {/* D1: quick chats sit under the folder's sessions, never in the strip unless pinned. */}
-        <div className="mt-3 border-t border-sidebar-border pt-2"><ChatsList /></div>
+        <div className="mt-3 border-t border-sidebar-border pt-2"><ChatsList exclude={project?.kind === 'sandbox' ? projectId : undefined} /></div>
       </div>
       {footer}
     </nav>

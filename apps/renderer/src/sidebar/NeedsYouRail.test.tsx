@@ -62,11 +62,28 @@ it('holds only permission / question / error: a finished session is not waiting 
   expect(screen.queryByRole('button')).toBeNull();
 });
 
+it('lists only what waits elsewhere: the project in front shows its own waiting sessions (IDX-54 dedupe)', () => {
+  const now = Date.now();
+  renderWithIdx(<NeedsYouRail />, {
+    state: {
+      activeProjectId: 'p1',
+      projects: { p1: makeProject({ id: 'p1', name: 'idx' }), p2: makeProject({ id: 'p2', name: 'web' }) },
+      sessions: { s1: makeSession({ id: 's1', projectId: 'p1', title: 'Here' }), s2: makeSession({ id: 's2', projectId: 'p2', title: 'Elsewhere' }) },
+      attention: [
+        makeAttention({ sessionId: 's1', projectId: 'p1', kind: 'question', since: now }),
+        makeAttention({ sessionId: 's2', projectId: 'p2', kind: 'permission', since: now }),
+      ],
+    },
+  });
+  expect(screen.queryByRole('button', { name: 'Dismiss Here' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Dismiss Elsewhere' })).toBeInTheDocument();
+});
+
 it('each item has a hover × that dismisses it (attention.dismiss) without opening the session', async () => {
   const now = Date.now();
   const { user, store, client } = renderWithIdx(<NeedsYouRail />, {
     state: {
-      activeProjectId: 'p1',
+      activeProjectId: null,
       projects: { p1: makeProject({ id: 'p1', name: 'idx' }) },
       sessions: { s1: makeSession({ id: 's1', projectId: 'p1', title: 'Ask me' }), s2: makeSession({ id: 's2', projectId: 'p1', title: 'Other' }) },
       attention: [

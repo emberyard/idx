@@ -75,7 +75,8 @@ function ChatRowView({ row, active, pinned, now, onOpen }: { row: ChatRow; activ
  * Decision D1 (Claude Desktop "Recents"): every quick chat (⌘N sandbox), newest first, with status dots. Opening one
  * never adds a strip tab; "Pin to strip" does. The first `RENDERER.chatsList.visible` show until "Show all".
  */
-export function ChatsList() {
+/** `exclude`: a chat already shown above as its own session list (a quick chat with several sessions), listed once. */
+export function ChatsList({ exclude }: { exclude?: string | undefined } = {}) {
   const projects = useIdx((s) => s.projects);
   const sessions = useIdx((s) => s.sessions);
   const hidden = useIdx((s) => s.pendingArchive);
@@ -88,7 +89,10 @@ export function ChatsList() {
   const [all, setAll] = useState(false);
   // Chats outside this window's strip were never loaded: one cross-project list (shared with Home's recents).
   useEffect(() => { if (store.getState().recentLoad.status === 'idle') void loadAllSessions(client, store); }, [client, store]);
-  const rows = useMemo(() => sidebarChats({ projects, sessions, pendingArchive: hidden }), [projects, sessions, hidden]);
+  const rows = useMemo(
+    () => sidebarChats({ projects, sessions, pendingArchive: hidden }).filter((r) => r.project.id !== exclude),
+    [projects, sessions, hidden, exclude],
+  );
   const max = RENDERER.chatsList.visible;
   const shown = all ? rows : rows.slice(0, max);
   const open = (row: ChatRow) => void actions.openChat(row.project.id);
