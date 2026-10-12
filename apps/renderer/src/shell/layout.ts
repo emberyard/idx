@@ -60,3 +60,14 @@ export function sizesFromSaved(saved: { sidebarWidth?: number | undefined; right
     composer: ok(saved.composerMaxHeight) ? Math.max(LAYOUT.composer.min, Math.round(saved.composerMaxHeight)) : DEFAULT_SIZES.composer,
   };
 }
+
+/** Decision D5: the terminal drawer's height bounds; max is a share of the main column so the chat keeps room. */
+export function drawerBounds(columnHeight: number): Bounds {
+  const min = LAYOUT.drawer.min;
+  return { min, max: Math.max(min, Math.floor(columnHeight * LAYOUT.drawer.maxFraction)) };
+}
+
+/** A saved drawer height (untrusted): the default when missing or bad, never under the minimum. */
+export function drawerHeightFromSaved(v: unknown): number {
+  return typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.max(LAYOUT.drawer.min, Math.round(v)) : LAYOUT.drawer.default;
+}

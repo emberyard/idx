@@ -7,7 +7,7 @@ import { Sidebar } from './Sidebar';
 const now = Date.now();
 const state = () => ({
   activeProjectId: 'p1', windowProjectIds: ['p1'],
-  projects: { p1: makeProject({ id: 'p1', name: 'idx' }) },
+  projects: { p1: makeProject({ id: 'p1', name: 'idx', kind: 'repo' }) },
   sessionsLoad: { p1: { status: 'ready' as const, error: null } },
   activeSessionByProject: { p1: 'a' },
   sessions: {

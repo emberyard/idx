@@ -81,6 +81,8 @@ export interface IdxBridge {
     /** "Move to window" (menu or programmatic). Use 'new' to tear off into a new window. */
     moveProject(projectId: string, to: string | 'new'): Promise<MoveOutcome>;
     openNew(projectIds?: string[]): Promise<string>;
+    /** Brings forward the other window that holds this project (true), or false when none does. Never moves it. */
+    focusProject(projectId: string): Promise<boolean>;
     /** Pops the native project-tab context menu ("Move to Window ›"). */
     showProjectMenu(projectId: string): Promise<void>;
     onState(cb: (state: WindowState) => void): Unsubscribe;

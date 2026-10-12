@@ -19,6 +19,7 @@ function setup() {
       moveProject: vi.fn(() => ({ ok: true as const, windowId: 'w2' })),
       openNew: vi.fn(() => 'w9'),
       windowOf: (p: string) => owners[p],
+      focusProject: vi.fn((p: string) => owners[p]),
     },
     drag: { start: vi.fn(), drop: vi.fn(), end: vi.fn() },
     browser: {
@@ -66,6 +67,14 @@ describe('registerIpc', () => {
     expect(d.windows.moveProject).toHaveBeenCalledWith('p1', 'new');
     call(IPC.windowProjectMenu, ev(), 'p1');
     expect(d.showProjectMenu).toHaveBeenCalledWith('w1', 'p1');
+  });
+  it('D1: focusProject brings forward the other window holding a chat, never moves it; false when this or no window holds it', async () => {
+    const { d, call, ev } = setup();
+    expect(await call(IPC.windowFocusProject, ev(), 'p2')).toBe(true);
+    expect(d.windows.focusProject).toHaveBeenCalledWith('p2');
+    expect(await call(IPC.windowFocusProject, ev(), 'p1')).toBe(false);
+    expect(await call(IPC.windowFocusProject, ev(), 'nope')).toBe(false);
+    expect(d.windows.moveProject).not.toHaveBeenCalled();
   });
   it('drag sends never throw into the main process', () => {
     const { d, call, ev } = setup();

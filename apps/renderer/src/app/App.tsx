@@ -8,6 +8,7 @@ import { BrowserView } from '../panel/BrowserView';
 import { DiffView } from '../panel/DiffView';
 import { FilesView } from '../panel/FilesView';
 import { RightPanel } from '../panel/RightPanel';
+import { TerminalDrawer } from '../panel/TerminalDrawer';
 import { TerminalPanel } from '../panel/TerminalPanel';
 import { SettingsNav } from '../settings/SettingsNav';
 import { SettingsView } from '../settings/SettingsView';
@@ -18,7 +19,7 @@ import { NeedsYouRail } from '../sidebar/NeedsYouRail';
 import { Sidebar } from '../sidebar/Sidebar';
 import { IdxProvider, useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { hydrate, loadSessions, refresh } from '../store/hydrate';
-import { activeFrom } from '../store/reduce';
+import { adoptWindowState } from '../store/reduce';
 import { windowTitle } from '../store/selectors';
 import { createLazyRegistry, TerminalRegistryProvider } from '../terminal';
 import { modeForProject } from '../store/modes';
@@ -68,7 +69,7 @@ function useDesktopSignals() {
     });
     // Main moved a project in/out of this window (drag, "Move to window") or restored it.
     const offWindow = preload().onWindowState((w) => {
-      store.setState({ windowProjectIds: w.projectIds, activeProjectId: activeFrom(w) });
+      store.setState(adoptWindowState(store.getState(), w));
       for (const id of w.projectIds) if (!store.getState().sessionsLoad[id]) void loadSessions(client, store, id);
     });
     return () => { offFocus(); offWindow(); };
@@ -121,7 +122,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <AppShell
         topBar={<TopBar strip={<ProjectStrip />} />}
         sidebar={view === 'settings' ? <SettingsNav /> : <Sidebar rail={<NeedsYouRail />} />}
-        main={view === 'settings' ? <SettingsView /> : <ChatView />}
+        main={view === 'settings' ? <SettingsView /> : <><ChatView /><TerminalDrawer /></>}
         panel={projectId ? (
           <ErrorBoundary label="This panel">
             <RightPanel views={{

@@ -50,20 +50,56 @@ export function isProjectBusy(s: IdxState, projectId: string): 'needs_you' | 'wo
 }
 
 /**
- * The window's strip in display order: real projects first, then sandboxes (quick chats), each keeping
- * the window's order. Unknown and archived projects are hidden. ⌘1–9 follow this order too.
+ * The window's strip in display order: real projects first, then the quick chats pinned to the strip (decision D1),
+ * each keeping the window's order. Unknown and archived projects are hidden; an unpinned sandbox never gets a tab
+ * (it lives in the sidebar's Chats list). ⌘1–9 follow this order too.
  */
-export function stripProjectIds(windowProjectIds: readonly string[], projects: Record<string, Project>): { repos: string[]; sandboxes: string[] } {
+export function stripProjectIds(windowProjectIds: readonly string[], projects: Record<string, Project>, pinnedChats: readonly string[] | null = []): { repos: string[]; sandboxes: string[] } {
   const visible = windowProjectIds.filter((id) => projects[id] && !projects[id].archived);
   return {
     repos: visible.filter((id) => projects[id]?.kind !== 'sandbox'),
-    sandboxes: visible.filter((id) => projects[id]?.kind === 'sandbox'),
+    sandboxes: visible.filter((id) => projects[id]?.kind === 'sandbox' && (pinnedChats ?? []).includes(id)),
   };
 }
-export const stripOrder = (s: Pick<IdxState, 'windowProjectIds' | 'projects'>): string[] => {
-  const { repos, sandboxes } = stripProjectIds(s.windowProjectIds, s.projects);
+export const stripOrder = (s: Pick<IdxState, 'windowProjectIds' | 'projects' | 'pinnedChats'>): string[] => {
+  const { repos, sandboxes } = stripProjectIds(s.windowProjectIds, s.projects, s.pinnedChats);
   return [...repos, ...sandboxes];
 };
+
+/** A sandbox that is not pinned to the strip: it may sit in `windowProjectIds` only while it is in front. */
+const isLooseChat = (id: string, projects: Record<string, Project>, pinnedChats: readonly string[] | null): boolean =>
+  projects[id]?.kind === 'sandbox' && !(pinnedChats ?? []).includes(id);
+
+/**
+ * The window's project list after `activeId` comes to the front (D1): unpinned chats that are not in front leave it
+ * (they stay in the Chats list), and the one in front joins it so main's window record (active ∈ projectIds) and
+ * restore keep working.
+ */
+export function windowPlaces(ids: readonly string[], projects: Record<string, Project>, pinnedChats: readonly string[] | null, activeId: string | null): string[] {
+  const kept = ids.filter((id) => id === activeId || !isLooseChat(id, projects, pinnedChats));
+  return activeId && !kept.includes(activeId) ? [...kept, activeId] : kept;
+}
+
+/** One row of the sidebar's Chats list (D1): a quick-chat sandbox, its newest session and when it last moved. */
+export interface ChatRow { project: Project; session: Session | undefined; lastAt: number }
+/** Every live sandbox, newest activity first (Claude Desktop Recents). Pinned or not; sessions mid-Undo are skipped. */
+export function sidebarChats(s: Pick<IdxState, 'projects' | 'sessions' | 'pendingArchive'>): ChatRow[] {
+  const newest = new Map<string, Session>();
+  for (const x of Object.values(s.sessions)) {
+    if (x.archived || s.pendingArchive[x.id] || x.kind === 'shell') continue;
+    const cur = newest.get(x.projectId);
+    if (!cur || x.lastEventAt > cur.lastEventAt) newest.set(x.projectId, x);
+  }
+  return Object.values(s.projects)
+    .filter((p) => p.kind === 'sandbox' && !p.archived)
+    .map((project) => {
+      const session = newest.get(project.id);
+      return { project, session, lastAt: Math.max(project.lastOpenedAt, project.createdAt, session?.lastEventAt ?? 0) };
+    })
+    .sort((a, b) => b.lastAt - a.lastAt || b.project.createdAt - a.project.createdAt);
+}
+/** A chat's display title: its newest session's title, else the sandbox name. */
+export const chatTitle = (row: Pick<ChatRow, 'project' | 'session'>): string => row.session?.title.trim() || row.project.name;
 
 /**
  * Home's "Recent": sessions from every project and sandbox merged, newest activity first. Archived sessions,

@@ -1,4 +1,4 @@
-import { RENDERER } from '#config';
+import { LAYOUT, RENDERER } from '#config';
 import { describe, expect, it, vi } from 'vitest';
 import { createFakeHost } from '../test/fakeHost';
 import { getPreloadMock as pm } from '../test/preloadMock';
@@ -6,11 +6,14 @@ import { makeAttention, makeMessage, makeProject, makeSession, textPart } from '
 import { createActions } from './actions';
 import { DEFAULT_SIZES } from '../shell/layout';
 import { createIdxStore } from './store';
+import { stripOrder } from './selectors';
+
+const CLOSED_DRAWER = { open: false, height: LAYOUT.drawer.default };
 
 function setup(status: 'idle' | 'working' | null) {
   const sessions = status ? { s1: makeSession({ id: 's1', projectId: 'p1', status }) } : {};
   const store = createIdxStore('w1', {
-    activeProjectId: 'p1', windowProjectIds: ['p1'], sessions,
+    activeProjectId: 'p1', windowProjectIds: ['p1'], sessions, projects: { p1: makeProject({ id: 'p1', kind: 'repo' }) },
     activeSessionByProject: { p1: status ? 's1' : null },
     draft: { model: null, mode: 'ask', profileId: 'personal' },
     boot: { status: 'ready', error: null },
@@ -65,6 +68,8 @@ describe('actions', () => {
     expect(host.calls[0]!.params).toEqual({ permissionMode: 'ask', profileId: 'personal' });
     const st = store.getState();
     expect(st.windowProjectIds).toEqual(['p1', 'chat1']);
+    // D1: the quick chat opens selected without a strip tab (it lives in the sidebar's Chats list).
+    expect(stripOrder(st)).toEqual(['p1']);
     expect(st.activeProjectId).toBe('chat1');
     expect(st.activeSessionByProject.chat1).toBe('sq');
     expect(st.projects.chat1?.kind).toBe('sandbox');
@@ -121,7 +126,7 @@ describe('actions', () => {
     const { actions } = setup('idle');
     actions.openPanel('diff');
     expect(pm().persistWindow).toHaveBeenLastCalledWith({
-      projectIds: ['p1'], activeProjectId: 'p1', layout: { sidebarOpen: true, rightPanel: { open: true, tab: 'diff' }, sizes: DEFAULT_SIZES },
+      projectIds: ['p1'], activeProjectId: 'p1', layout: { sidebarOpen: true, rightPanel: { open: true, tab: 'diff' }, sizes: DEFAULT_SIZES, drawer: CLOSED_DRAWER, pinnedChats: [] },
     });
   });
   it('opening a project persists the full window state (strip + active project) for restore', async () => {
@@ -129,8 +134,110 @@ describe('actions', () => {
     await actions.openProject('p2');
     expect(host.calls).toContainEqual({ method: 'project.open', params: { projectId: 'p2' } });
     expect(pm().persistWindow).toHaveBeenCalledWith({
-      projectIds: ['p1', 'p2'], activeProjectId: 'p2', layout: { sidebarOpen: true, rightPanel: { open: false, tab: 'files' }, sizes: DEFAULT_SIZES },
+      projectIds: ['p1', 'p2'], activeProjectId: 'p2', layout: { sidebarOpen: true, rightPanel: { open: false, tab: 'files' }, sizes: DEFAULT_SIZES, drawer: CLOSED_DRAWER, pinnedChats: [] },
     });
+  });
+  it('D1: six ⌘N chats keep the strip short; only the chat in front joins the window record', async () => {
+    const { host, store, actions } = setup(null);
+    let n = 0;
+    host.handlers['session.quickStart'] = () => {
+      n += 1;
+      return { project: makeProject({ id: `chat${n}`, name: `chat-${n}`, kind: 'sandbox' }), session: makeSession({ id: `sq${n}`, projectId: `chat${n}` }) };
+    };
+    for (let i = 0; i < 6; i++) await actions.newChat();
+    const st = store.getState();
+    expect(stripOrder(st)).toEqual(['p1']);
+    expect(st.windowProjectIds).toEqual(['p1', 'chat6']);
+    expect(st.activeProjectId).toBe('chat6');
+    expect(pm().persistWindow).toHaveBeenLastCalledWith(expect.objectContaining({ projectIds: ['p1', 'chat6'], activeProjectId: 'chat6' }));
+    // Going Home or to a folder lets the unpinned chat go (still listed in Chats).
+    actions.goHome();
+    expect(store.getState().windowProjectIds).toEqual(['p1']);
+  });
+  it('D1: Pin to strip gives a chat a tab and persists it with the window; Unpin takes it away, nothing else changes', async () => {
+    const { store, actions } = setup(null);
+    store.setState((s) => ({ projects: { ...s.projects, c1: makeProject({ id: 'c1', kind: 'sandbox' }), p2: makeProject({ id: 'p2', kind: 'repo' }) } }));
+    await actions.openProject('c1');
+    actions.pinChat('c1', true);
+    expect(stripOrder(store.getState())).toEqual(['p1', 'c1']);
+    expect(pm().persistWindow).toHaveBeenLastCalledWith(expect.objectContaining({
+      projectIds: ['p1', 'c1'], layout: expect.objectContaining({ pinnedChats: ['c1'] }),
+    }));
+    // A pinned chat keeps its tab when another place comes to the front.
+    await actions.openProject('p2');
+    expect(store.getState().windowProjectIds).toEqual(['p1', 'c1', 'p2']);
+    actions.pinChat('c1', false);
+    expect(store.getState().pinnedChats).toEqual([]);
+    expect(store.getState().windowProjectIds).toEqual(['p1', 'p2']);
+    expect(stripOrder(store.getState())).toEqual(['p1', 'p2']);
+    expect(pm().persistWindow).toHaveBeenLastCalledWith(expect.objectContaining({ projectIds: ['p1', 'p2'], layout: expect.objectContaining({ pinnedChats: [] }) }));
+    // Pinning a chat that is not open here adds its tab.
+    actions.pinChat('c1', true);
+    expect(store.getState().windowProjectIds).toEqual(['p1', 'p2', 'c1']);
+  });
+  it('D5: ⌃` drawer opens in the project with its own terminal, persists open + height per window, closes back to the composer', () => {
+    const { store, actions } = setup('idle');
+    actions.toggleDrawer();
+    const st = store.getState();
+    expect(st.drawer.open).toBe(true);
+    const term = st.drawerTerminals.p1;
+    expect(term).toMatch(/^term-/);
+    expect(pm().persistWindow).toHaveBeenLastCalledWith(expect.objectContaining({ layout: expect.objectContaining({ drawer: { open: true, height: LAYOUT.drawer.default } }) }));
+    actions.setDrawerHeight(300);
+    expect(pm().persistWindow).toHaveBeenLastCalledWith(expect.objectContaining({ layout: expect.objectContaining({ drawer: { open: true, height: 300 } }) }));
+    const focus = store.getState().composerFocus;
+    actions.toggleDrawer();
+    expect(store.getState().drawer).toEqual({ open: false, height: 300 });
+    expect(store.getState().composerFocus).toBe(focus + 1);
+    // Reopening reuses the same terminal (the shell keeps its history).
+    actions.toggleDrawer();
+    expect(store.getState().drawerTerminals.p1).toBe(term);
+  });
+  it('D5: the drawer needs a project (Home is a no-op); ⤢ moves its terminal into the right panel as a tab', () => {
+    const { store, actions } = setup('idle');
+    store.setState({ activeProjectId: null });
+    actions.toggleDrawer();
+    expect(store.getState().drawer.open).toBe(false);
+    store.setState({ activeProjectId: 'p1' });
+    actions.toggleDrawer();
+    const term = store.getState().drawerTerminals.p1;
+    actions.moveDrawerToPanel();
+    const st = store.getState();
+    expect(st.drawer.open).toBe(false);
+    expect(st.drawerTerminals.p1).toBeUndefined();
+    expect(st.terminals.p1).toEqual([{ id: term }]);
+    expect(st.rightPanel).toEqual({ open: true, tab: 'terminal' });
+  });
+  it('D1: a chat in front in another window is focused there, never moved here; otherwise it opens with its newest session', async () => {
+    const { host, store, actions } = setup(null);
+    store.setState((s) => ({
+      projects: { ...s.projects, c1: makeProject({ id: 'c1', kind: 'sandbox' }) },
+      sessions: { a: makeSession({ id: 'a', projectId: 'c1', lastEventAt: 1 }), b: makeSession({ id: 'b', projectId: 'c1', lastEventAt: 2 }) },
+    }));
+    vi.mocked(pm().focusProjectElsewhere).mockResolvedValueOnce(true);
+    await actions.openChat('c1');
+    expect(store.getState().activeProjectId).toBe('p1');
+    expect(host.calls.some((c) => c.method === 'project.open')).toBe(false);
+    await actions.openChat('c1');
+    expect(store.getState().activeProjectId).toBe('c1');
+    expect(store.getState().activeSessionByProject.c1).toBe('b');
+  });
+  it('D1: promoting a chat that is not in front gives the new folder a strip tab (it never vanishes)', async () => {
+    const { host, store, actions } = setup(null);
+    store.setState((s) => ({ projects: { ...s.projects, c2: makeProject({ id: 'c2', kind: 'sandbox' }) } }));
+    vi.mocked(pm().pickFolder).mockResolvedValueOnce('/Users/me/Code');
+    host.handlers['project.promote'] = (p) => makeProject({ id: p.projectId, kind: 'repo', path: `${p.destDir}/notes` });
+    await actions.promoteProject('c2');
+    expect(stripOrder(store.getState())).toEqual(['p1', 'c2']);
+  });
+  it('D3 unchanged: ⌘W on an unpinned chat with no session goes Home only when it would have been the only tab', () => {
+    const { store, actions } = setup(null);
+    store.setState((s) => ({ projects: { ...s.projects, c1: makeProject({ id: 'c1', kind: 'sandbox' }) }, activeProjectId: 'c1', windowProjectIds: ['p1', 'c1'], activeSessionByProject: { c1: null } }));
+    actions.closeSession();
+    expect(store.getState().activeProjectId).toBe('c1');
+    store.setState({ windowProjectIds: ['c1'] });
+    actions.closeSession();
+    expect(store.getState().activeProjectId).toBeNull();
   });
   it('does not echo window state while booting', () => {
     const store = createIdxStore('w1');

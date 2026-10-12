@@ -7,6 +7,7 @@ export function createPreloadMock(): IdxPreload {
   return {
     windowId: 'w1', hostReady: true, hostPort: 4100, hostToken: null, appVersion: '0.1.0-test', productName: 'IDX',
     moveProject: vi.fn(async () => {}),
+    focusProjectElsewhere: vi.fn(async () => false),
     newWindow: vi.fn(async () => {}),
     openExternal: vi.fn(async () => {}),
     revealInFinder: vi.fn(async () => {}),

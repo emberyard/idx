@@ -6,7 +6,8 @@ import { preferredModel } from '../composer/modelPrefs';
 import { profileForProject, sortProfiles } from './profiles';
 import { createSessionEventQueue } from './eventQueue';
 import { applyProjectChanged, applySessionEvents, applyWindowChanged } from './reduce';
-import { failed, type History, type IdxStore, LOADING, READY } from './store';
+import { failed, type History, type IdxState, type IdxStore, LOADING, READY } from './store';
+import { windowPlaces } from './selectors';
 
 export async function loadSessions(client: HostClient, store: IdxStore, projectId: string): Promise<void> {
   const set = store.setState;
@@ -124,6 +125,17 @@ export async function fullHistory(client: HostClient, store: IdxStore, sessionId
   return [...older.filter((m) => !have.has(m.id)), ...loaded];
 }
 
+/**
+ * Decision D1 migration (once per window, when its saved layout has no `pinnedChats`): the quick-chat tabs it had
+ * become Chats-list rows. Nothing is lost (the list shows every sandbox); a chat whose session was pinned keeps its
+ * strip tab, and the chat in front stays in front.
+ */
+export function migrateStripChats(s: Pick<IdxState, 'windowProjectIds' | 'projects' | 'sessions' | 'activeProjectId'>): Pick<IdxState, 'pinnedChats' | 'windowProjectIds'> {
+  const pinnedSession = new Set(Object.values(s.sessions).filter((x) => x.pinned && !x.archived).map((x) => x.projectId));
+  const pinnedChats = s.windowProjectIds.filter((id) => s.projects[id]?.kind === 'sandbox' && pinnedSession.has(id));
+  return { pinnedChats, windowProjectIds: windowPlaces(s.windowProjectIds, s.projects, pinnedChats, s.activeProjectId) };
+}
+
 export async function hydrate(client: HostClient, store: IdxStore): Promise<() => void> {
   const { setState: set, getState: get } = store;
   // Streaming deltas are applied once per frame; every other event applies at once, in order.
@@ -162,10 +174,17 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
       windowProjectIds,
       activeProjectId,
       ...(me?.layout?.rightPanel ? { sidebarOpen: me.layout.sidebarOpen, rightPanel: me.layout.rightPanel, sizes: me.layout.sizes ?? DEFAULT_SIZES } : {}),
+      ...(me?.layout?.drawer ? { drawer: me.layout.drawer } : {}),
+      // D1: a window saved before quick chats moved to the sidebar has no list yet (null): migrated below.
+      // A fresh window (main made it for a moved tab) keeps its chats pinned: only strip tabs move between windows.
+      pinnedChats: !me ? [] : me.layout?.pinnedChats ?? (me.layout?.fresh ? windowProjectIds.filter((id) => projects.some((p) => p.id === id && p.kind === 'sandbox')) : null),
       draft: { ...get().draft, profileId: profileForProject(profiles, activeProjectId), mode: modeForProject(activeProjectId), model: preferredModel(activeProjectId) },
       connection: 'open',
     });
     await Promise.all(windowProjectIds.map((id) => loadSessions(client, store, id)));
+    const st = get();
+    if (st.pinnedChats === null) set(migrateStripChats(st));
+    else set({ windowProjectIds: windowPlaces(st.windowProjectIds, st.projects, st.pinnedChats, st.activeProjectId) });
     set({ boot: READY });
   } catch (e) {
     set({ boot: failed(e) });

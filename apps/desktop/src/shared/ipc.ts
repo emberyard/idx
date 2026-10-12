@@ -6,6 +6,7 @@ export const IPC = {
   windowUpdate: 'idx:window:update',
   windowMoveProject: 'idx:window:move-project',
   windowOpenNew: 'idx:window:open-new',
+  windowFocusProject: 'idx:window:focus-project',
   windowProjectMenu: 'idx:window:project-menu',
   browserOpen: 'idx:browser:open',
   browserClose: 'idx:browser:close',

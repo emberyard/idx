@@ -29,7 +29,7 @@ export interface Prefs {
   lastModel: string | null;
   lastMode: PermissionMode | null;
   lastProfileId: string | null;
-  /** "Open in…" editor (Settings ▸ General). null = the first installed one. */
+  /** "Open in…" editor (Settings ▸ General). null = OPEN_IN.defaultEditor (Cursor) if installed, else the first in OPEN_IN order. */
   editor: EditorChoice | null;
   /** Gemini profiles whose user picked the Antigravity login over an API key (Settings ▸ Profiles). */
   geminiSignIn: Record<string, GeminiSignIn>;

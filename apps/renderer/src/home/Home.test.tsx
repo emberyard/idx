@@ -74,7 +74,7 @@ describe('Home (IDX-25)', () => {
     expect(shortcutForMenuCommand('go-home')).toEqual({ id: 'home.go' });
     usePrefs.getState().update({ lastMode: 'plan', lastModel: 'sonnet', lastProfileId: 'work' });
     const { store } = renderWithIdx(<><Shortcuts /><ChatView /></>, { state: {
-      windowProjectIds: ['p1'], activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1', name: 'site' }) },
+      windowProjectIds: ['p1'], activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1', name: 'site', kind: 'repo' }) },
       profiles: [makeProfile({ id: 'personal' }), makeProfile({ id: 'work', label: 'Work' })],
       draft: { model: 'opus', mode: 'ask', profileId: 'personal' },
     } });

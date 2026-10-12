@@ -1,4 +1,5 @@
-import { screen } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { RENDERER } from '#config';
 import { describe, expect, it, vi } from 'vitest';
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { createFakeHost } from '../test/fakeHost';
@@ -6,7 +7,8 @@ import { makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { Sidebar } from './Sidebar';
 
-const base = { activeProjectId: 'p1', windowProjectIds: ['p1'], projects: { p1: makeProject({ id: 'p1', name: 'idx' }) } };
+// recentLoad ready: the Chats list's one cross-project session.list is not what these tests watch.
+const base = { activeProjectId: 'p1', windowProjectIds: ['p1'], projects: { p1: makeProject({ id: 'p1', name: 'idx', kind: 'repo' }) }, recentLoad: { status: 'ready' as const, error: null } };
 
 describe('Sidebar states', () => {
   it('loading', () => {
@@ -78,18 +80,51 @@ describe('Sidebar states', () => {
   });
 });
 
-describe('Sidebar sandbox header', () => {
-  it('a sandbox shows a Sandbox badge and Promote to folder… (folder picked via the bridge)', async () => {
+describe('Sidebar: quick chats live in a Chats list (D1)', () => {
+  const chats = {
+    p1: makeProject({ id: 'p1', name: 'idx', kind: 'repo' }),
+    ...Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`c${i}`, makeProject({ id: `c${i}`, name: `chat-${i}`, kind: 'sandbox', createdAt: i, lastOpenedAt: i })])),
+  };
+  const chatSessions = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`s${i}`, makeSession({ id: `s${i}`, projectId: `c${i}`, title: `Chat ${i}`, lastEventAt: i,
+    status: i === 9 ? 'working' as const : 'idle' as const })]));
+  const state = { ...base, projects: chats, sessions: chatSessions, recentLoad: { status: 'ready' as const, error: null }, sessionsLoad: { p1: { status: 'ready' as const, error: null } } };
+
+  it('newest first with status dots; "Show all" reveals the rest; a row opens the chat without a strip tab', async () => {
+    const { user, store } = renderWithIdx(<Sidebar />, { state });
+    const list = screen.getByRole('list', { name: 'Chats' });
+    const titles = within(list).getAllByRole('button', { name: /Chat \d/ }).map((b) => b.textContent?.match(/Chat \d/)?.[0]);
+    expect(titles).toEqual(['Chat 9', 'Chat 8', 'Chat 7', 'Chat 6', 'Chat 5', 'Chat 4', 'Chat 3', 'Chat 2'].slice(0, RENDERER.chatsList.visible));
+    expect(within(list).getAllByRole('img', { name: 'Working' })).toHaveLength(1);
+    await user.click(screen.getByRole('button', { name: 'Show all 10 chats…' }));
+    expect(within(list).getAllByRole('button', { name: /Chat \d/ })).toHaveLength(10);
+    await user.click(within(list).getByRole('button', { name: /Chat 3/ }));
+    expect(store.getState().activeProjectId).toBe('c3');
+    expect(store.getState().activeSessionByProject.c3).toBe('s3');
+    expect(store.getState().pinnedChats).toEqual([]);
+  });
+  it('a chat with more than one session (⌘T, Fork) keeps its session list and New session above the Chats list', () => {
+    const two = { ...chatSessions, x1: makeSession({ id: 'x1', projectId: 'c9', title: 'Older in c9', lastEventAt: Date.now() - 1000 }) };
+    renderWithIdx(<Sidebar />, { state: { ...state, sessions: two, activeProjectId: 'c9', sessionsLoad: { c9: { status: 'ready' as const, error: null } } } });
+    expect(screen.getByRole('button', { name: 'New session' })).toBeInTheDocument();
+    expect(screen.getAllByText('Older in c9').length).toBeGreaterThan(0);
+    expect(screen.getByRole('list', { name: 'Chats' })).toBeInTheDocument();
+  });
+  it('the chat in front is the selected row; its menu pins it to the strip, unpins it and promotes it', async () => {
     vi.mocked(pm().pickFolder).mockResolvedValueOnce('/Users/me/Code');
     const client = createFakeHost({ 'project.promote': (p) => makeProject({ id: p.projectId, name: 'notes', kind: 'repo', path: '/Users/me/Code/notes' }) });
-    const { user, store } = renderWithIdx(<Sidebar />, { client, state: { ...base, sessionsLoad: { p1: { status: 'ready', error: null } } } });
-    expect(screen.getByText('Sandbox')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Promote to folder…' }));
-    expect(pm().pickFolder).toHaveBeenCalled();
-    expect(client.calls.find((c) => c.method === 'project.promote')?.params).toEqual({ projectId: 'p1', destDir: '/Users/me/Code' });
-    expect(store.getState().projects.p1?.kind).toBe('repo');
-    expect(screen.queryByText('Sandbox')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Promote to folder…' })).toBeNull();
+    const { user, store } = renderWithIdx(<Sidebar />, { client, state: { ...state, activeProjectId: 'c9', windowProjectIds: ['p1', 'c9'], activeSessionByProject: { c9: 's9' } } });
+    const row = within(screen.getByRole('list', { name: 'Chats' })).getByRole('button', { name: /Chat 9/ });
+    expect(row).toHaveAttribute('aria-current', 'true');
+    fireEvent.contextMenu(row);
+    await user.click(await screen.findByRole('menuitem', { name: 'Pin to strip' }));
+    expect(store.getState().pinnedChats).toEqual(['c9']);
+    expect(within(row).getByLabelText('Pinned to strip')).toBeInTheDocument();
+    fireEvent.contextMenu(row);
+    await user.click(await screen.findByRole('menuitem', { name: 'Unpin from strip' }));
+    expect(store.getState().pinnedChats).toEqual([]);
+    fireEvent.contextMenu(row);
+    await user.click(await screen.findByRole('menuitem', { name: 'Promote to folder…' }));
+    await waitFor(() => expect(client.calls.find((c) => c.method === 'project.promote')?.params).toEqual({ projectId: 'c9', destDir: '/Users/me/Code' }));
   });
   it('a real project has neither', () => {
     renderWithIdx(<Sidebar />, { state: { ...base, projects: { p1: makeProject({ id: 'p1', name: 'idx', kind: 'repo' }) } } });

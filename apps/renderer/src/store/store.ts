@@ -1,6 +1,7 @@
 import type { Message, ModelInfo, Permission, Profile, Project, Session } from '../host/rpc';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { AttachmentRef, AttentionItem, ConnectionStatus, PanelTab, PermissionMode, TerminalLaunch } from '../host/rpc';
+import { LAYOUT } from '#config';
 import { errorMessage } from '../lib/useAsync';
 import { DEFAULT_SIZES, type LayoutSizes } from '../shell/layout';
 
@@ -53,6 +54,16 @@ export interface IdxState {
   rightPanel: { open: boolean; tab: PanelTab };
   /** The right panel fills the main column (the chat stays mounted, hidden). Not persisted; closing the panel clears it. */
   panelMaximized: boolean;
+  /**
+   * Decision D1: sandboxes (⌘N quick chats) pinned to this window's strip. Every other sandbox lives in the sidebar's
+   * Chats list; an unpinned one is in `windowProjectIds` only while it is in front (main's window record needs it).
+   * null = a window saved before D1, migrated on hydrate. Persisted with the layout.
+   */
+  pinnedChats: string[] | null;
+  /** Decision D5: the terminal drawer under the chat (⌃`); open state and height persist per window with the layout. */
+  drawer: { open: boolean; height: number };
+  /** The drawer's terminal per project (renderer id; the PTY lives on the host). ⤢ moves it into the right panel's tabs. */
+  drawerTerminals: Record<string, string>;
   /** Dragged sizes (px), persisted per window with the layout. */
   sizes: LayoutSizes;
   /** True while a resize handle is being dragged: the window record is written once, on release. */
@@ -122,6 +133,9 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     sidebarOpen: true,
     rightPanel: { open: false, tab: 'files' },
     panelMaximized: false,
+    pinnedChats: [],
+    drawer: { open: false, height: LAYOUT.drawer.default },
+    drawerTerminals: {},
     sizes: DEFAULT_SIZES,
     resizing: false,
     diffTarget: null,

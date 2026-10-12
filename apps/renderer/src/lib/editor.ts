@@ -1,8 +1,10 @@
-import { type EditorChoice, type EditorId, editorLabel } from '#config';
+import { type EditorChoice, type EditorId, editorLabel, OPEN_IN, type OpenInTarget } from '#config';
 import { useEffect } from 'react';
 import { create } from 'zustand';
 import { preload } from '../host/preload';
 import { usePrefs } from '../theme/prefs';
+import { Code, FolderOpen } from 'lucide-react';
+import type { MenuEntry } from '../ui/DropdownMenu';
 
 interface InstalledEditors {
   /** null until the desktop shell has answered (or when it could not). */
@@ -24,14 +26,42 @@ export const useInstalledEditors = create<InstalledEditors>((set, get) => ({
   },
 }));
 
-/** The saved choice when it is still usable, else the first installed editor, else the macOS default app. */
+/**
+ * The saved choice when it is still usable; else config's default editor (D4: Cursor) when installed, else the first
+ * installed editor in the "Open in" order, else any installed one, else the macOS default app.
+ */
 export function resolveEditor(pref: EditorChoice | null, installed: readonly EditorId[] | null): EditorChoice {
   if (pref === 'default') return 'default';
   if (pref !== null && (installed === null || installed.includes(pref))) return pref;
-  return installed?.[0] ?? 'default';
+  if (installed === null) return 'default'; // not known yet: never name an editor that may be missing
+  const ordered: EditorId[] = OPEN_IN.menuOrder.flatMap((t) => (t !== 'finder' && installed.includes(t) ? [t] : []));
+  return installed.includes(OPEN_IN.defaultEditor) ? OPEN_IN.defaultEditor : ordered[0] ?? installed[0] ?? 'default';
 }
 
-/** The editor every "Open in…" uses, its label, and an opener. */
+/**
+ * Decision D4: the "Open in" targets for a menu, in config order: installed editors only, plus Finder (always there).
+ * Unknown until the shell answers (`installed` null): Finder alone, so a menu never names an editor that may be missing.
+ */
+export function openInTargets(installed: readonly EditorId[] | null): OpenInTarget[] {
+  return OPEN_IN.menuOrder.filter((t) => t === 'finder' || (installed !== null && installed.includes(t)));
+}
+export const openInLabel = (t: OpenInTarget): string => (t === 'finder' ? OPEN_IN.finderLabel : editorLabel(t));
+
+/** The "Open in" group for a file or folder menu (D4): a label, then each target; the plain "Open" editor says Default. */
+export function useOpenInEntries(): (absPath: string) => MenuEntry[] {
+  const editor = useEditor();
+  const list = useInstalledEditors((s) => s.list);
+  return (absPath) => [
+    { kind: 'label', id: 'open-in', label: OPEN_IN.groupLabel },
+    ...openInTargets(list).map((t): MenuEntry => ({
+      kind: 'item', id: `open-in-${t}`, label: openInLabel(t), icon: t === 'finder' ? FolderOpen : Code,
+      ...(t === editor.choice ? { description: 'Default' } : {}),
+      onSelect: () => (t === 'finder' ? void preload().revealInFinder(absPath) : void preload().openInEditor(absPath, t)),
+    })),
+  ];
+}
+
+/** The editor every plain "Open" / "Open in <editor>" uses (D4 default: Cursor), its label, and an opener. */
 export function useEditor(): { choice: EditorChoice; label: string; open(absPath: string): void } {
   const pref = usePrefs((p) => p.editor);
   const list = useInstalledEditors((s) => s.list);

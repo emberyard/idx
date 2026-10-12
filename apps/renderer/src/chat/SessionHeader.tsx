@@ -1,8 +1,7 @@
 import { MODELS, permissionModeInfo } from '#config';
-import { Archive, ChevronDown, Copy, Cpu, Ellipsis, FolderOpen, GitFork, Pencil, Pin, PinOff, ShieldCheck, ShieldOff, SquareTerminal } from 'lucide-react';
+import { Archive, ChevronDown, Copy, Cpu, Ellipsis, GitFork, Pencil, Pin, PinOff, ShieldCheck, ShieldOff, SquareTerminal } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { modelLabel } from '../composer/models';
-import { preload } from '../host/preload';
 import { useShortcuts } from '../keys/shortcuts';
 import { copyText } from '../lib/clipboard';
 import { cn } from '../lib/cn';
@@ -14,6 +13,7 @@ import { fullHistory } from '../store/hydrate';
 import { selectActiveSessionId } from '../store/selectors';
 import { PIN_AVAILABLE, useSessionActions } from '../store/sessionActions';
 import { usePrefs } from '../theme/prefs';
+import { useOpenInEntries } from '../lib/editor';
 import { Button, DropdownMenu, IconButton, type MenuEntry, Tooltip, Truncate } from '../ui';
 import { transcriptMarkdown } from './transcriptMarkdown';
 import { latestUsage } from './usage';
@@ -61,11 +61,13 @@ export function SessionHeader() {
   const session = useIdx(useShallow((s: IdxState) => headerFields(sessionId ? s.sessions[sessionId] : undefined)));
   const project = useIdx((s) => (session ? s.projects[session.projectId] : undefined));
   const models = useIdx((s) => s.models);
+  const stripPinned = useIdx((s) => (session ? (s.pinnedChats ?? []).includes(session.projectId) : false));
   const usage = useIdx((s) => latestUsage(sessionId ? s.messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
   const store = useIdxStore();
   const client = useClient();
   const actions = useActions();
   const sa = useSessionActions();
+  const openIn = useOpenInEntries();
   const [editing, setEditing] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuAnchor = useRef<HTMLDivElement>(null);
@@ -86,12 +88,17 @@ export function SessionHeader() {
   const entries: MenuEntry[] = [
     { kind: 'item', id: 'rename', label: 'Rename', icon: Pencil, onSelect: () => setEditing(true) },
     { kind: 'item', id: 'pin', label: session.pinned ? 'Unpin' : 'Pin', icon: session.pinned ? PinOff : Pin, disabled: !PIN_AVAILABLE, ...(PIN_AVAILABLE ? {} : { description: 'Not available yet' }), onSelect: () => void sa.pinSession(sessionId, !session.pinned) },
+    // D1: a quick chat's strip tab is opt-in.
+    ...(project?.kind === 'sandbox' ? [stripPinned
+      ? { kind: 'item', id: 'unpin-strip', label: 'Unpin from strip', icon: PinOff, onSelect: () => actions.pinChat(project.id, false) } satisfies MenuEntry
+      : { kind: 'item', id: 'pin-strip', label: 'Pin to strip', icon: Pin, onSelect: () => actions.pinChat(project.id, true) } satisfies MenuEntry] : []),
     { kind: 'item', id: 'fork', label: 'Fork', icon: GitFork, disabled: !started, description: started ? 'Copy into a new session' : 'Nothing to fork yet', onSelect: () => void sa.forkSession(sessionId) },
     { kind: 'item', id: 'archive', label: 'Archive', icon: Archive, onSelect: () => void sa.archiveSession(sessionId) },
     { kind: 'separator', id: 'sep-1' },
     { kind: 'item', id: 'copy', label: 'Copy transcript (Markdown)', icon: Copy, onSelect: copyTranscript },
     { kind: 'item', id: 'terminal', label: 'Open in terminal', icon: SquareTerminal, disabled: !started, ...(started ? {} : { description: 'After the first reply' }), onSelect: () => void actions.openTerminal(sessionId) },
-    { kind: 'item', id: 'reveal', label: 'Reveal in Finder', icon: FolderOpen, disabled: !project, onSelect: () => { if (project) void preload().revealInFinder(project.path); } },
+    // Decision D4: the session's folder in any installed editor, config order; Finder is Reveal in Finder.
+    ...(project ? [{ kind: 'separator', id: 'sep-open-in' } satisfies MenuEntry, ...openIn(project.path)] : []),
   ];
 
   return (

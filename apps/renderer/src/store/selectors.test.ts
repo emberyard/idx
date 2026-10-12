@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { makeAttention, makeProject, makeSession, T0 } from '../test/fixtures';
-import { groupSessions, nextAttention, stripOrder, windowTitle } from './selectors';
+import { groupSessions, nextAttention, stripOrder, windowTitle, windowPlaces, sidebarChats, chatTitle } from './selectors';
 
 const DAY = 86_400_000;
 it('groups sessions into Needs you / Working / Idle / Settled', () => {
@@ -33,12 +33,50 @@ it('cycles only attention that needs you (permission / question / error), oldest
 });
 
 describe('stripOrder', () => {
-  it('real projects first, then sandboxes, each in window order; unknown/archived dropped', () => {
+  it('real projects first, then pinned chats, each in window order; unknown/archived dropped', () => {
     const projects = {
-      a: makeProject({ id: 'a' }), b: makeProject({ id: 'b', kind: 'repo' }), c: makeProject({ id: 'c', archived: true }),
+      a: makeProject({ id: 'a', kind: 'sandbox' }), b: makeProject({ id: 'b', kind: 'repo' }), c: makeProject({ id: 'c', archived: true }),
       d: makeProject({ id: 'd', kind: 'repo' }),
     };
-    expect(stripOrder({ windowProjectIds: ['a', 'b', 'c', 'x', 'd'], projects })).toEqual(['b', 'd', 'a']);
+    expect(stripOrder({ windowProjectIds: ['a', 'b', 'c', 'x', 'd'], projects, pinnedChats: ['a'] })).toEqual(['b', 'd', 'a']);
+  });
+  it('D1: an unpinned quick chat never gets a strip tab, even while it is in front', () => {
+    const projects = { a: makeProject({ id: 'a', kind: 'sandbox' }), b: makeProject({ id: 'b', kind: 'repo' }) };
+    expect(stripOrder({ windowProjectIds: ['b', 'a'], projects, pinnedChats: [] })).toEqual(['b']);
+    expect(stripOrder({ windowProjectIds: ['b', 'a'], projects, pinnedChats: null })).toEqual(['b']);
+  });
+});
+
+describe('windowPlaces (D1)', () => {
+  const projects = {
+    f: makeProject({ id: 'f', kind: 'repo' }), c1: makeProject({ id: 'c1', kind: 'sandbox' }), c2: makeProject({ id: 'c2', kind: 'sandbox' }),
+    pin: makeProject({ id: 'pin', kind: 'sandbox' }),
+  };
+  it('the chat in front joins the window; unpinned chats behind it leave; folders and pinned chats stay', () => {
+    expect(windowPlaces(['f', 'pin'], projects, ['pin'], 'c1')).toEqual(['f', 'pin', 'c1']);
+    expect(windowPlaces(['f', 'pin', 'c1'], projects, ['pin'], 'c2')).toEqual(['f', 'pin', 'c2']);
+    expect(windowPlaces(['f', 'pin', 'c2'], projects, ['pin'], 'f')).toEqual(['f', 'pin']);
+    expect(windowPlaces(['f', 'c2'], projects, [], null)).toEqual(['f']);
+  });
+});
+
+describe('sidebarChats (D1)', () => {
+  it('every live sandbox, newest activity first, titled by its newest session; folders, archived and mid-Undo skipped', () => {
+    const projects = {
+      f: makeProject({ id: 'f', kind: 'repo', lastOpenedAt: 99 }),
+      old: makeProject({ id: 'old', kind: 'sandbox', name: 'chat-old', createdAt: 1, lastOpenedAt: 1 }),
+      mid: makeProject({ id: 'mid', kind: 'sandbox', name: 'chat-mid', createdAt: 2, lastOpenedAt: 2 }),
+      gone: makeProject({ id: 'gone', kind: 'sandbox', archived: true, createdAt: 50, lastOpenedAt: 50 }),
+      fresh: makeProject({ id: 'fresh', kind: 'sandbox', name: 'chat-fresh', createdAt: 3, lastOpenedAt: 3 }),
+    };
+    const sessions = {
+      s1: makeSession({ id: 's1', projectId: 'old', title: 'Regex for SRT', lastEventAt: 40 }),
+      s2: makeSession({ id: 's2', projectId: 'mid', title: 'Draft invoice', lastEventAt: 10 }),
+      s3: makeSession({ id: 's3', projectId: 'mid', title: 'Hidden', lastEventAt: 60 }),
+    };
+    const rows = sidebarChats({ projects, sessions, pendingArchive: { s3: true } });
+    expect(rows.map((r) => r.project.id)).toEqual(['old', 'mid', 'fresh']);
+    expect(rows.map(chatTitle)).toEqual(['Regex for SRT', 'Draft invoice', 'chat-fresh']);
   });
 });
 

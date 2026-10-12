@@ -344,6 +344,11 @@ export const LAYOUT = {
   composer: { min: 72, maxFraction: 0.5, default: 320 },
   /** Arrow-key nudge of a focused resize handle. The hit area is the `resize-handle` size token. */
   handleNudge: 16,
+  /**
+   * Decision D5 (IDX-37): the terminal drawer under the chat (⌃`). Height in px, dragged by its top edge and saved per
+   * window; max is a fraction of the main column's height so the transcript and composer always keep room.
+   */
+  drawer: { min: 120, default: 236, maxFraction: 0.6 },
   /** IDX-15: a Files panel narrower than this shows the preview in place of the tree, with a back control (below the default panel width, so the default splits). */
   filesSplitMinWidth: 520,
 } as const;
@@ -440,6 +445,11 @@ export const RENDERER = {
   toolbarShrinkSteps: [1_000_000, 1_000, 1],
   /** Dev-server autodetect (audit Later): terminal output kept per terminal so a URL split across chunks is still found. */
   devServerTailChars: 512,
+  /**
+   * Decision D1 (IDX-37): quick chats (⌘N sandboxes) live in the sidebar's "Chats" list, newest first; the strip holds
+   * folders plus chats pinned to it. The list shows this many rows before "Show all N chats…".
+   */
+  chatsList: { visible: 8 },
   /** Radix of the renderer's local ids (`<prefix>-<time>-<n>`). */
   localIdRadix: 36,
 } as const;
@@ -532,6 +542,19 @@ export const EDITOR_IDS = EDITORS.map((e) => e.id) as [EditorId, ...EditorId[]];
 /** An editor choice: one of EDITORS, or the file type's macOS default app. */
 export type EditorChoice = EditorId | 'default';
 export const SYSTEM_EDITOR_LABEL = 'System default';
+/**
+ * Decision D4 (IDX-37, Rahul 2026-10-12): the "Open in…" group on the file and session menus, in this order. Only
+ * installed editors show; `finder` is Reveal in Finder (always there). Detected editors missing from this list
+ * (e.g. Sublime Text) stay in the Settings picker but not in the menus. `defaultEditor` is the plain "Open" until
+ * Settings ▸ General picks another; when it is not installed the first installed editor in `menuOrder` wins.
+ */
+export const OPEN_IN = {
+  menuOrder: ['cursor', 'finder', 'vscode', 'zed', 'xcode'] as const satisfies readonly (EditorId | 'finder')[],
+  defaultEditor: 'cursor' as EditorId,
+  finderLabel: 'Finder',
+  groupLabel: 'Open in',
+} as const;
+export type OpenInTarget = (typeof OPEN_IN.menuOrder)[number];
 export function editorLabel(choice: EditorChoice): string {
   return choice === 'default' ? SYSTEM_EDITOR_LABEL : EDITORS.find((e) => e.id === choice)?.label ?? SYSTEM_EDITOR_LABEL;
 }
@@ -561,9 +584,13 @@ export const ATTENTION = {
 /**
  * About and licences (IDX-33). The three sentences are verbatim from the terms pass (Confluence 224723366,
  * "Terms & compliance — IDX", site copy + footer), with the display name from PRODUCT_NAME.
- * No source-licence line yet: Apache-2.0 vs BUSL is Rahul's open decision.
+ * P1 (IDX-37, Rahul 2026-10-12): the app's own source licence is Apache-2.0 (repo-root LICENSE). The repo stays
+ * private until a separate decision; About shows the licence and its text either way.
  */
 export const ABOUT = {
+  /** Shown in About and on the macOS bundle (MAC_BUNDLE_INFO.copyright reads this). */
+  copyright: 'Copyright © 2026 emberyard',
+  licence: { spdx: 'Apache-2.0', name: 'Apache License 2.0', url: 'https://www.apache.org/licenses/LICENSE-2.0' },
   /** Native app menu ▸ About sends this renderer command: it opens Settings ▸ About (not the bare native panel). */
   menuCommand: 'show-about',
   siteUrl: 'https://emberyard.github.io/idx-site/',
@@ -686,6 +713,8 @@ export const SHORTCUTS = [
   { id: 'panel.toggle', keys: ['mod+j'], label: 'Toggle right panel', scope: 'app', menu: 'view', menuLabel: 'Toggle Right Panel', command: 'toggle-panel' },
   // Audit Later: the panel takes the chat column's width (the chat stays mounted); again restores. Opens a closed panel.
   { id: 'panel.maximize', keys: ['mod+shift+j'], label: 'Maximize or restore the right panel', scope: 'app', menu: 'view', menuLabel: 'Maximize Right Panel', command: 'maximize-panel' },
+  // Decision D5 (IDX-37): a quick terminal under the chat, in the session's project folder. Esc stays with the shell; ⌃` again (hide) or ⌘L (composer.focus) returns to the composer.
+  { id: 'drawer.toggle', keys: ['ctrl+`'], label: 'Toggle terminal drawer', scope: 'app', menu: 'view', menuLabel: 'Toggle Terminal Drawer', command: 'toggle-terminal-drawer' },
   { id: 'turn.stop', keys: ['mod+.', 'esc'], label: 'Stop the running turn', scope: 'app', menu: 'chat', menuLabel: 'Stop Turn', command: 'stop-turn' },
   { id: 'composer.focus', keys: ['mod+l'], label: 'Focus the message box', scope: 'app', menu: 'chat', menuLabel: 'Focus Message Box', command: 'focus-composer' },
   // Session and transcript actions (IDX-22). Bound where the chat lives; ⌘⇧C is the audit's "copy last answer".

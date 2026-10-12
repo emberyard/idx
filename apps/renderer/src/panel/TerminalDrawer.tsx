@@ -1,0 +1,66 @@
+import { keysFor, LAYOUT, RENDERER } from '#config';
+import { Maximize2, SquareTerminal, X } from 'lucide-react';
+import { useEffect, useRef } from 'react';
+import { basename } from '../lib/fileUrl';
+import { formatShortcut } from '../lib/format';
+import { useWindowSize } from '../lib/useWindowSize';
+import { clamp, drawerBounds } from '../shell/layout';
+import { useActions, useIdx } from '../store/context';
+import { TerminalView } from '../terminal';
+import { IconButton, ResizeHandle, Tooltip } from '../ui';
+
+/**
+ * Decision D5: a short terminal under the chat for quick commands (⌃`), in the session's project folder. The chat
+ * keeps its width; the right panel's Terminal stays for long jobs (⤢ moves this one there). Same `TerminalView` and
+ * PTY registry as the panel. Esc belongs to the shell (vim, fzf, less, Claude's TUI); ⌃` again hides the drawer and
+ * returns to the composer, ⌘L (composer.focus) goes back to the composer leaving it open. The height is dragged by
+ * the top edge and saved per window.
+ */
+export function TerminalDrawer() {
+  const open = useIdx((s) => s.drawer.open);
+  const height = useIdx((s) => s.drawer.height);
+  const projectId = useIdx((s) => s.activeProjectId);
+  const cwd = useIdx((s) => (s.activeProjectId ? s.projects[s.activeProjectId]?.path ?? '' : ''));
+  const terminalId = useIdx((s) => (s.activeProjectId ? s.drawerTerminals[s.activeProjectId] : undefined));
+  const actions = useActions();
+  const { height: windowHeight } = useWindowSize();
+  const root = useRef<HTMLDivElement>(null);
+  const shown = open && projectId !== null && cwd !== '';
+  // A project switched to while the drawer is open gets its own shell (each in its own folder).
+  useEffect(() => { if (shown && !terminalId && projectId) actions.ensureDrawerTerminal(projectId); }, [shown, terminalId, projectId, actions]);
+  // Opening hands the keyboard to the shell once xterm has mounted its input.
+  useEffect(() => {
+    const el = root.current;
+    if (!shown || !el) return;
+    const focus = () => { const t = el.querySelector('textarea'); if (t) { t.focus(); return true; } return false; };
+    if (focus()) return;
+    const mo = new MutationObserver(() => { if (focus()) mo.disconnect(); });
+    mo.observe(el, { childList: true, subtree: true });
+    return () => mo.disconnect();
+  }, [shown, terminalId]);
+  if (!shown || !projectId || !terminalId) return null;
+  const b = drawerBounds(windowHeight);
+  const h = clamp(height, b);
+  return (
+    <div ref={root} role="region" aria-label="Terminal drawer" data-testid="terminal-drawer" style={{ height: h }}
+      className="relative flex shrink-0 flex-col border-t border-border bg-background">
+      <ResizeHandle orientation="horizontal" label="Resize terminal drawer" direction={-1} value={h} min={b.min} max={b.max}
+        defaultValue={LAYOUT.drawer.default} onChange={actions.setDrawerHeight} onDragChange={actions.setResizing}
+        className="absolute inset-x-0 top-0 z-10 -translate-y-1/2" />
+      <div className="flex h-control-sm shrink-0 items-center gap-1 px-2">
+        <SquareTerminal aria-hidden className="size-icon-sm text-muted-foreground" />
+        <span className="min-w-0 truncate text-xs font-medium text-foreground">{basename(cwd) || 'Shell'}</span>
+        <span className="ml-auto text-xs text-muted-foreground">{formatShortcut(keysFor('drawer.toggle'))} to hide · {formatShortcut(keysFor('composer.focus'))} to the chat</span>
+        <Tooltip label="Move to the right panel">
+          <IconButton label="Move terminal to the right panel" size="xs" variant="ghost-muted" onClick={() => actions.moveDrawerToPanel()}><Maximize2 /></IconButton>
+        </Tooltip>
+        <Tooltip label="Hide" keys={keysFor('drawer.toggle')}>
+          <IconButton label="Hide terminal drawer" size="xs" variant="ghost-muted" onClick={() => actions.toggleDrawer()}><X /></IconButton>
+        </Tooltip>
+      </div>
+      <div className="relative min-h-0 flex-1 bg-well px-2 pb-1">
+        <TerminalView key={terminalId} terminalId={terminalId} open={{ projectId, cwd, ...RENDERER.terminalInitial }} visible />
+      </div>
+    </div>
+  );
+}
