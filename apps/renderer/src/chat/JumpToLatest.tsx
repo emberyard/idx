@@ -74,11 +74,38 @@ export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: rea
       if (following.current && !scrolledUp) { pin(el); return; }
       following.current = false;
       setAtBottom(false);
+      captureSoon();
     };
+    /**
+     * Polish A: the row the reader is looking at (first row crossing the top edge) and where it sits. When the column
+     * changes width (sidebar or panel dragged, opened, closed) the text re-wraps and every row's height changes; the
+     * scroll is corrected so that row stays put instead of the reading position drifting away.
+     */
+    let anchor: { node: Element; top: number } | null = null;
+    let anchorFrame = 0;
+    const capture = () => {
+      anchorFrame = 0;
+      const log = el.querySelector('[role=log]');
+      if (!log) { anchor = null; return; }
+      const top0 = el.getBoundingClientRect().top;
+      anchor = null;
+      for (const row of log.children) {
+        const r = row.getBoundingClientRect();
+        if (r.height > 0 && r.bottom > top0 + 1) { anchor = { node: row, top: r.top - top0 }; break; }
+      }
+    };
+    const captureSoon = () => { if (!anchorFrame) anchorFrame = requestAnimationFrame(capture); };
     el.addEventListener('scroll', onScroll, { passive: true });
+    let width = el.clientWidth;
     // Any content-height change re-pins while following (the working row adds height without a new message).
     const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => {
-      if (following.current) pin(el);
+      if (following.current) { pin(el); return; }
+      const w = el.clientWidth;
+      if (w === width) return;
+      width = w;
+      if (!anchor || !anchor.node.isConnected) return;
+      const delta = anchor.node.getBoundingClientRect().top - el.getBoundingClientRect().top - anchor.top;
+      if (Math.abs(delta) >= 1) { el.scrollTop += delta; lastTop.current = el.scrollTop; }
     });
     observer.current = ro;
     if (ro) {
@@ -87,6 +114,7 @@ export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: rea
     }
     return () => {
       el.removeEventListener('scroll', onScroll);
+      if (anchorFrame) cancelAnimationFrame(anchorFrame);
       ro?.disconnect();
       observer.current = null;
     };

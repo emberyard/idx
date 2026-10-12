@@ -129,3 +129,30 @@ describe('scroll position per chat (Polish A)', () => {
     expect(el.scrollTop).toBe(3000);
   });
 });
+
+describe('no reading drift on column resize (Polish A)', () => {
+  it('when the column width changes while scrolled up, the row being read stays where it was', async () => {
+    const ro = installResizeObserver();
+    try {
+      renderWithIdx(<ChatView />, { state: state('idle') });
+      const el = scroller();
+      fakeGeometry(el, { scroll: 3000, client: 500 });
+      let width = 800;
+      Object.defineProperty(el, 'clientWidth', { configurable: true, get: () => width });
+      el.getBoundingClientRect = () => ({ top: 100, bottom: 600, left: 0, right: width, width, height: 500, x: 0, y: 100, toJSON() {} }) as DOMRect;
+      const row = document.querySelector('[role=log]')!.children[1]!;
+      let rowTop = 150; // 50 px below the scroller's top edge
+      row.getBoundingClientRect = () => ({ top: rowTop, bottom: rowTop + 80, left: 0, right: width, width, height: 80, x: 0, y: rowTop, toJSON() {} }) as DOMRect;
+      scrollTo(el, 2500); // at the bottom
+      scrollTo(el, 1200); // the reader scrolls up
+      await nextFrame(); // anchor captured
+      // Narrower column: text re-wraps, the row is now 230 px further down.
+      width = 500;
+      rowTop = 380;
+      ro.resizeAll(500, (e) => e === el);
+      expect(el.scrollTop).toBe(1430);
+    } finally {
+      ro.restore();
+    }
+  });
+});
