@@ -33,7 +33,7 @@ export function NeedsYouRail() {
   if (items.length === 0) return null;
   return (
     <section aria-label="Waiting on you" className="rail-in mx-2 mt-2 flex flex-col gap-0.5 border-b border-sidebar-border pb-2">
-      <div className="flex h-control-sm items-center gap-2 px-2 text-xs font-medium text-sidebar-subtle-foreground">
+      <div className="flex h-control-sm items-center gap-2 px-2.5 text-xs font-medium text-sidebar-subtle-foreground">
         <span className="flex-1">Waiting on you</span>
         <Badge tone="warning">{items.length}</Badge>
       </div>
@@ -41,22 +41,23 @@ export function NeedsYouRail() {
         if (a.kind === 'done') return null;
         const g = GLYPH[a.kind];
         return (
-          <div key={`${a.sessionId}-${a.kind}`} className="group flex h-row-slim items-center rounded-md transition-quick hover:bg-sidebar-row-hover">
-            <button type="button" onClick={() => void open(a)} className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left">
+          // ticket 58: same geometry as a Chats row (padding, gap, age at the right edge); Dismiss overlays the age on hover.
+          <div key={`${a.sessionId}-${a.kind}`} className="group relative flex h-row-slim items-center rounded-md transition-quick hover:bg-sidebar-row-hover">
+            <button type="button" onClick={() => void open(a)} className="flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-md px-2.5 text-left">
               <StatusGlyph kind={g.kind} label={g.label} />
               <Truncate text={`${a.summary ?? sessions[a.sessionId]?.title ?? g.fallback} · ${projects[a.projectId]?.name ?? 'project'}`}
                 className="flex-1 text-sm text-sidebar-foreground">
                 {a.summary ?? sessions[a.sessionId]?.title ?? g.fallback}
                 <span className="text-sidebar-muted-foreground"> · {projects[a.projectId]?.name ?? 'project'}</span>
               </Truncate>
-              <span className="text-xs tabular-nums text-sidebar-muted-foreground">{formatAge(now - a.since)}</span>
+              <span className="shrink-0 text-xs tabular-nums text-sidebar-muted-foreground transition-quick group-hover:opacity-0 group-focus-within:opacity-0">{formatAge(now - a.since)}</span>
             </button>
             {/* Hover reveal is opacity-only (design language §8); keyboard focus reveals it too. */}
             <IconButton
               label={`Dismiss ${sessions[a.sessionId]?.title ?? a.summary ?? g.fallback}`}
               size="xs"
               variant="ghost-muted"
-              className="mr-1 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+              className="absolute right-1.5 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
               onClick={() => void actions.dismissAttention(a.sessionId)}
             >
               <X />

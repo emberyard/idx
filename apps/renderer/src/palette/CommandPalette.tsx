@@ -30,7 +30,13 @@ export function CommandPalette() {
     const st = store.getState();
     // D1: quick chats are no longer strip tabs; ⌘K labels them "Sandbox chat" and opening one selects its newest session.
     const chats = new Map(sidebarChats({ projects, sessions, pendingArchive: st.pendingArchive }).map((r) => [r.project.id, r]));
-    const projectItems = Object.values(projects).filter((p) => !p.archived).map((p): PaletteItem => {
+    // ticket 58: a quick chat named after its only session (the usual case) shows once, as that session, not also as a
+    // "project" with the same name right above it.
+    const listed = Object.values(sessions).filter((x) => isListedSession(x, projects, st.pendingArchive));
+    const perProject = new Map<string, typeof listed>();
+    for (const x of listed) perProject.set(x.projectId, [...(perProject.get(x.projectId) ?? []), x]);
+    const chatWithSession = new Set([...perProject].filter(([pid, xs]) => projects[pid]?.kind === 'sandbox' && xs.length === 1 && xs[0]!.title === projects[pid]!.name).map(([pid]) => pid));
+    const projectItems = Object.values(projects).filter((p) => !p.archived && !chatWithSession.has(p.id)).map((p): PaletteItem => {
       const chat = p.kind === 'sandbox' ? chats.get(p.id) : undefined;
       return {
         id: `project:${p.id}`, group: 'Projects', label: p.name,
@@ -40,7 +46,7 @@ export function CommandPalette() {
       };
     });
     // Same rule as Home: sessions of archived projects are not offered (opening one would un-archive it).
-    const sessionItems = Object.values(sessions).filter((x) => isListedSession(x, projects, st.pendingArchive)).map((x): PaletteItem => ({
+    const sessionItems = listed.map((x): PaletteItem => ({
       id: `session:${x.id}`, group: 'Sessions', label: x.title, hint: placeOf(projects[x.projectId]), recency: x.lastEventAt,
       running: x.status === 'working' || x.status === 'needs_you',
       run: () => {

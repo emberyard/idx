@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 import type { View } from '../host/rpc';
 import { productName } from '../lib/productName';
 import { ChatView } from '../app/ChatView';
+import { SessionHeader } from '../chat/SessionHeader';
 import { ErrorBoundary } from '../app/ErrorBoundary';
 import { useShortcuts } from '../keys/shortcuts';
 import { DiffView } from '../panel/DiffView';
@@ -82,13 +83,21 @@ export function ViewWindow() {
     'composer.focus': () => actions.focusComposer(),
     'turn.stop': () => { if (working) void actions.interrupt(); },
   });
+  const chatLoaded = useIdx((s) => view?.kind === 'session' && !!s.sessions[view.ref.sessionId ?? '']);
   const g = status ? glyphFor(status) : null;
   return (
     <div data-testid="view-window" data-view-kind={view?.kind} className="flex h-full flex-col bg-background text-foreground">
       <header role="banner" className="app-drag flex h-topbar shrink-0 items-center gap-2 border-b border-border pr-3">
         <div aria-hidden className="w-traffic-inset shrink-0" />
-        <PictureInPicture2 aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
-        <h1 className="min-w-0 flex-1 truncate text-sm font-medium">{title}</h1>
+        {chatLoaded ? (
+          // ticket 58: a chat's bar IS its session row (title, rename, model/mode, menu): the title shows once.
+          <><h1 className="sr-only">{title}</h1><SessionHeader embedded /></>
+        ) : (
+          <>
+            <PictureInPicture2 aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
+            <h1 className="min-w-0 flex-1 truncate text-sm font-medium">{title}</h1>
+          </>
+        )}
         {g && waiting ? <span data-testid="view-attention"><StatusGlyph kind={g.kind} label={g.label} /></span> : null}
         <Tooltip label="Dock back to the project window" keys={keysFor('view.dockBack')}>
           <Button size="sm" variant="ghost" className="app-no-drag shrink-0" onClick={() => void actions.dockBack()}>

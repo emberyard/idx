@@ -27,7 +27,7 @@ export function TopBar({ strip }: { strip: ReactNode }) {
       </Tooltip>
       {/* The first-class path: a project-less chat (a sandbox made on the fly). */}
       <Tooltip label="New chat" keys={keysFor('chat.new')}>
-        <Button size="sm" variant="ghost" aria-label="New chat" className="app-no-drag shrink-0" onClick={() => void actions.newChat()}>
+        <Button size="sm" variant="ghost" aria-label="New chat" className="app-no-drag shrink-0 text-muted-foreground hover:text-foreground" onClick={() => void actions.newChat()}>
           <MessageSquarePlus aria-hidden />{compact ? null : 'New chat'}
         </Button>
       </Tooltip>

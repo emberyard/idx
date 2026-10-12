@@ -1,8 +1,7 @@
-import { keysFor, MODELS, permissionModeInfo } from '#config';
+import { keysFor } from '#config';
 import { formatShortcut } from '../lib/format';
-import { Archive, ArrowDownToLine, ChevronDown, Copy, Cpu, Ellipsis, GitFork, Pencil, PictureInPicture2, Pin, PinOff, ShieldCheck, ShieldOff, SquareTerminal } from 'lucide-react';
+import { Archive, ArrowDownToLine, ChevronDown, Copy, Ellipsis, GitFork, Pencil, PictureInPicture2, Pin, PinOff, SquareTerminal } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
-import { modelLabel } from '../composer/models';
 import { useShortcuts } from '../keys/shortcuts';
 import { copyText } from '../lib/clipboard';
 import { cn } from '../lib/cn';
@@ -23,7 +22,7 @@ import { EMPTY_MESSAGES } from '../store/store';
 
 const chip = 'inline-flex h-control-xs min-w-0 shrink items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground [&_svg]:size-icon-sm [&_svg]:shrink-0';
 
-function TitleEditor({ initial, onDone }: { initial: string; onDone: (title: string | null) => void }) {
+function TitleEditor({ initial, onDone, className }: { initial: string; onDone: (title: string | null) => void; className?: string | undefined }) {
   const [value, setValue] = useState(initial);
   const ref = useRef<HTMLInputElement>(null);
   const done = useRef(false);
@@ -40,28 +39,32 @@ function TitleEditor({ initial, onDone }: { initial: string; onDone: (title: str
   return (
     <input ref={ref} aria-label="Session title" value={value} onChange={(e) => setValue(e.target.value)} onKeyDown={onKeyDown}
       onBlur={() => finish(value)}
-      className="h-control-xs min-w-0 flex-1 rounded-md border border-input bg-background px-1.5 text-sm font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/24" />
+      className={cn('h-control-xs min-w-0 flex-1 rounded-md border border-input bg-background px-1.5 text-sm font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/24', className)} />
   );
 }
 
 /**
  * The slim row at the top of the chat column (decision D2 pending; Settings ▸ General can hide it):
- * project / title (click to rename), read-only model and mode chips mirroring the composer's
- * pickers, and the session menu (⋯, also on the title's chevron).
+ * project / title (click to rename), the session's cost so far, and the session menu (⋯, also on the title's chevron).
+ * The model and mode live only in the composer (ticket 58: shown once).
  */
-type HeaderFields = Pick<Session, 'projectId' | 'title' | 'model' | 'permissionMode' | 'providerSessionId' | 'pinned'>;
+type HeaderFields = Pick<Session, 'projectId' | 'title' | 'providerSessionId' | 'pinned'>;
 function headerFields(s: Session | undefined): HeaderFields | undefined {
-  return s && { projectId: s.projectId, title: s.title, model: s.model, permissionMode: s.permissionMode, providerSessionId: s.providerSessionId, pinned: s.pinned };
+  return s && { projectId: s.projectId, title: s.title, providerSessionId: s.providerSessionId, pinned: s.pinned };
 }
 
-export function SessionHeader() {
-  const enabled = usePrefs((p) => p.sessionHeader);
+/**
+ * `embedded` (ticket 58): a popped-out chat window puts this row INTO its slim title bar instead of showing the title
+ * twice (bar + row). It is then always shown (the window has no other title), borderless, and its controls opt out
+ * of the window drag region.
+ */
+export function SessionHeader({ embedded = false }: { embedded?: boolean } = {}) {
+  const enabled = usePrefs((p) => p.sessionHeader) || embedded;
   const sessionId = useIdx(selectActiveSessionId);
   // Only the fields this row shows: a session's lastEventAt/updatedAt change on every message, and a
   // re-render per message would re-measure the truncated title (a forced layout) for nothing.
   const session = useIdx(useShallow((s: IdxState) => headerFields(sessionId ? s.sessions[sessionId] : undefined)));
   const project = useIdx((s) => (session ? s.projects[session.projectId] : undefined));
-  const models = useIdx((s) => s.models);
   const stripPinned = useIdx((s) => (session ? (s.pinnedChats ?? []).includes(session.projectId) : false));
   const usage = useIdx((s) => latestUsage(sessionId ? s.messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
   const store = useIdxStore();
@@ -77,8 +80,8 @@ export function SessionHeader() {
   useShortcuts({ 'session.rename': () => { if (sessionId) setEditing(true); } });
   if (!enabled || !session || !sessionId) return null;
 
-  const mode = permissionModeInfo(session.permissionMode ?? store.getState().draft.mode);
-  const model = modelLabel(session.model ?? MODELS.defaultAlias, models);
+  const noDrag = embedded ? 'app-no-drag' : undefined;
+  const Row = embedded ? 'div' : 'header';
   const started = session.providerSessionId !== undefined;
   const title = session.title || 'New session';
   // A quick chat's sandbox is named after its first prompt, i.e. the chat title: "x / x" says nothing twice.
@@ -109,23 +112,25 @@ export function SessionHeader() {
   ];
 
   return (
-    <header aria-label="Session" className="flex h-row-slim shrink-0 items-center gap-2 border-b border-border px-3">
+    // Embedded in a window's <header> it is a group: a nested <header> would be a second banner landmark.
+    <Row aria-label="Session" role={embedded ? 'group' : undefined} data-embedded={embedded || undefined}
+      className={embedded ? 'flex min-w-0 flex-1 items-center gap-2' : 'flex h-row-slim shrink-0 items-center gap-2 border-b border-border px-3'}>
       <div ref={menuAnchor} className="flex min-w-0 flex-1 items-center gap-1 text-sm">
         {place ? <Truncate text={place.name} className="max-w-1/3 shrink-0 text-muted-foreground" /> : null}
         {place ? <span aria-hidden className="text-muted-foreground">/</span> : null}
         {editing ? (
-          <TitleEditor initial={title} onDone={(next) => { setEditing(false); if (next !== null) void sa.renameSession(sessionId, next); }} />
+          <TitleEditor className={noDrag} initial={title} onDone={(next) => { setEditing(false); if (next !== null) void sa.renameSession(sessionId, next); }} />
         ) : (
           <Tooltip label="Rename" side="bottom" className="min-w-0">
             {/* A long title ellipsizes (full text on hover) so the menu chevron and chips stay on screen. */}
             <button type="button" aria-label={`Rename session: ${title}`} onClick={() => setEditing(true)}
-              className="inline-flex h-control-xs min-w-0 items-center rounded-md px-1 font-medium text-foreground/90 transition-quick hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              className={cn('inline-flex h-control-xs min-w-0 items-center rounded-md px-1 font-medium text-foreground/90 transition-quick hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', noDrag)}>
               <Truncate text={title} />
             </button>
           </Tooltip>
         )}
         {editing ? null : (
-          <IconButton label="Session menu" size="xs" variant="ghost-muted" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>
+          <IconButton label="Session menu" size="xs" variant="ghost-muted" className={noDrag} aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>
             <ChevronDown />
           </IconButton>
         )}
@@ -136,12 +141,9 @@ export function SessionHeader() {
           {`≈ ${formatUsd(usage.totalCostUsd)} · ${formatTokens(usage.totalTokens)} tokens`}
         </span>
       ) : null}
-      <span className={chip} title={`Model: ${model} (change it in the composer)`}><Cpu aria-hidden /><span className="truncate">{model}</span></span>
-      <span className={cn(chip, mode.dangerous && 'text-error-foreground')} title="Permission mode (change it in the composer)">
-        {mode.dangerous ? <ShieldOff aria-hidden /> : <ShieldCheck aria-hidden />}<span className="truncate">{mode.label}</span>
-      </span>
+      {/* ticket 58: no model / mode chips here — the composer right below shows (and changes) both. */}
       <DropdownMenu label="Session" align="end" entries={entries} anchorRef={menuAnchor} open={menuOpen} onOpenChange={setMenuOpen}
-        trigger={(p) => <Button {...p} aria-label="Session actions" size="xs" variant="ghost-muted" className="size-control-xs px-0"><Ellipsis /></Button>} />
-    </header>
+        trigger={(p) => <Button {...p} aria-label="Session actions" size="xs" variant="ghost-muted" className={cn('size-control-xs px-0', noDrag)}><Ellipsis /></Button>} />
+    </Row>
   );
 }

@@ -5,11 +5,11 @@ import { ansi, ANSI_NAMES, type AnsiName, colors, type ColorRole, GRAIN_EFFECTIV
 export type TokenRef = ColorRole | `ansi-${AnsiName}` | 'grain';
 
 /** A colour table shaped like `colors` + `ansi` (lets an audit measure an older palette with the same pairs). */
-export interface Palette { colors: Record<ThemeName, Record<string, string>>; ansi: Record<string, string> }
+export interface Palette { colors: Record<ThemeName, Record<string, string>>; ansi: Record<ThemeName, Record<string, string>> }
 const CURRENT: Palette = { colors, ansi };
 
 const raw = (t: ThemeName, ref: TokenRef, p: Palette): string => {
-  const v = ref === 'grain' ? GRAIN_EFFECTIVE : ref.startsWith('ansi-') ? p.ansi[ref.slice(5)] : p.colors[t][ref];
+  const v = ref === 'grain' ? GRAIN_EFFECTIVE : ref.startsWith('ansi-') ? p.ansi[t][ref.slice(5)] : p.colors[t][ref];
   if (v === undefined) throw new Error(`unknown token ${ref} (${t})`);
   return v;
 };
@@ -158,8 +158,12 @@ export const PAIRS: readonly Pair[] = [
   T('badge success', 'success-foreground', ['background', 'success-surface']),
   T('badge info', 'info-foreground', ['background', 'info-surface']),
   // Code wells, syntax, diff
-  S('code well vs window', ['well'], ['background']),
-  S('code well vs card', ['well'], ['card']),
+  // Dark: the well is a darker fill. Light (claude.ai): a near-white fill whose hairline carries the edge.
+  S('code well vs window', ['well'], ['background'], { themes: ['dark'] }),
+  S('code well vs card', ['well'], ['card'], { themes: ['dark'] }),
+  S('code well hairline vs window', ['background', 'well-border'], ['background'], { themes: ['light'], min: 1.15 }),
+  S('code well hairline vs card', ['card', 'well-border'], ['card'], { themes: ['light'], min: 1.15 }),
+  S('code well vs permission card', ['well'], ['background', 'warning-surface'], { themes: ['light'], min: 1.08 }),
   T('code text', 'well-foreground', ['well']),
   T('code muted (line numbers, lang)', 'well-muted', ['well']),
   T('code block header (lang, copy glyph) on its strip', 'well-muted', ['well', 'well-raised']),

@@ -149,7 +149,7 @@ function General() {
         <Tabs label="Chat width" value={prefs.chatWidth} onValueChange={(v) => prefs.update({ chatWidth: v })}
           items={[{ value: 'normal', label: 'Normal' }, { value: 'wide', label: 'Wide' }, { value: 'full', label: 'Full' }]} />
       </Row>
-      <Row label="Session header" description="The row above the transcript with the title, model, mode and session menu.">
+      <Row label="Session header" description="The row above the transcript with the title, cost and session menu.">
         <Tabs label="Session header" value={prefs.sessionHeader ? 'show' : 'hide'} onValueChange={(v) => prefs.update({ sessionHeader: v === 'show' })}
           items={[{ value: 'show', label: 'Show' }, { value: 'hide', label: 'Hide' }]} />
       </Row>

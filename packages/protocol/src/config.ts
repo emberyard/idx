@@ -413,7 +413,8 @@ export const DIFFS = {
  * hides it for that version only; a newer download shows it again.
  */
 export const UPDATE_PILL = {
-  label: (version: string) => `Restart to update to ${version}`,
+  /** IDX-58: the button already says Restart; the label only names what is ready (no "Restart … Restart"). */
+  label: (version: string) => `Update ${version} ready`,
   restart: 'Restart',
   restarting: 'Restarting…',
   dismiss: 'Not now',
