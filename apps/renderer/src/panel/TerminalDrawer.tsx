@@ -1,6 +1,6 @@
 import { keysFor, LAYOUT, RENDERER } from '#config';
 import { Maximize2, SquareTerminal, X } from 'lucide-react';
-import { type KeyboardEvent, useEffect, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { basename } from '../lib/fileUrl';
 import { formatShortcut } from '../lib/format';
 import { useWindowSize } from '../lib/useWindowSize';
@@ -12,8 +12,9 @@ import { IconButton, ResizeHandle, Tooltip } from '../ui';
 /**
  * Decision D5: a short terminal under the chat for quick commands (⌃`), in the session's project folder. The chat
  * keeps its width; the right panel's Terminal stays for long jobs (⤢ moves this one there). Same `TerminalView` and
- * PTY registry as the panel. Esc inside it returns to the composer; the height is dragged by the top edge and saved
- * per window.
+ * PTY registry as the panel. Esc belongs to the shell (vim, fzf, less, Claude's TUI); ⌃` again hides the drawer and
+ * returns to the composer, ⌘L (composer.focus) goes back to the composer leaving it open. The height is dragged by
+ * the top edge and saved per window.
  */
 export function TerminalDrawer() {
   const open = useIdx((s) => s.drawer.open);
@@ -40,22 +41,16 @@ export function TerminalDrawer() {
   if (!shown || !projectId || !terminalId) return null;
   const b = drawerBounds(windowHeight);
   const h = clamp(height, b);
-  const onKeyDownCapture = (e: KeyboardEvent) => {
-    if (e.key !== 'Escape' || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
-    e.preventDefault();
-    e.stopPropagation();
-    actions.focusComposer();
-  };
   return (
     <div ref={root} role="region" aria-label="Terminal drawer" data-testid="terminal-drawer" style={{ height: h }}
-      onKeyDownCapture={onKeyDownCapture} className="relative flex shrink-0 flex-col border-t border-border bg-background">
+      className="relative flex shrink-0 flex-col border-t border-border bg-background">
       <ResizeHandle orientation="horizontal" label="Resize terminal drawer" direction={-1} value={h} min={b.min} max={b.max}
         defaultValue={LAYOUT.drawer.default} onChange={actions.setDrawerHeight} onDragChange={actions.setResizing}
         className="absolute inset-x-0 top-0 z-10 -translate-y-1/2" />
       <div className="flex h-control-sm shrink-0 items-center gap-1 px-2">
         <SquareTerminal aria-hidden className="size-icon-sm text-muted-foreground" />
         <span className="min-w-0 truncate text-xs font-medium text-foreground">{basename(cwd) || 'Shell'}</span>
-        <span className="ml-auto text-xs text-muted-foreground">{formatShortcut(keysFor('drawer.toggle'))} to hide · Esc to the chat</span>
+        <span className="ml-auto text-xs text-muted-foreground">{formatShortcut(keysFor('drawer.toggle'))} to hide · {formatShortcut(keysFor('composer.focus'))} to the chat</span>
         <Tooltip label="Move to the right panel">
           <IconButton label="Move terminal to the right panel" size="xs" variant="ghost-muted" onClick={() => actions.moveDrawerToPanel()}><Maximize2 /></IconButton>
         </Tooltip>

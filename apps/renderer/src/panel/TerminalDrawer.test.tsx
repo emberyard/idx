@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { keysFor, LAYOUT, shortcutInfo } from '#config';
+import { keysFor, LAYOUT, SHORTCUTS, shortcutInfo } from '#config';
 import { useGlobalShortcuts } from '../app/useGlobalShortcuts';
 import { untypedClient } from '../host/client';
 import { shortcutAccelerator } from '@idx/protocol/config';
@@ -45,14 +45,35 @@ describe('terminal drawer (D5)', () => {
     expect(store.getState().drawer.open).toBe(false);
   });
 
-  it('Esc inside the drawer hands focus back to the composer (and never reaches the stop-turn key)', () => {
+  it('Esc belongs to the shell (vim, fzf, less, TUIs): not swallowed, no composer jump, never the stop-turn key', () => {
     const { store } = setup({ drawer: { open: true, height: 200 }, drawerTerminals: { p1: 'term-x' } });
     const before = store.getState().composerFocus;
-    const drawer = screen.getByRole('region', { name: 'Terminal drawer' });
-    const ev = fireEvent.keyDown(drawer, { key: 'Escape' });
-    expect(ev).toBe(false); // default prevented
+    const input = document.createElement('textarea'); // stands in for xterm's input
+    screen.getByRole('region', { name: 'Terminal drawer' }).appendChild(input);
+    input.focus();
+    const ev = fireEvent.keyDown(input, { key: 'Escape' });
+    expect(ev).toBe(true); // not default-prevented: xterm sends it to the PTY
+    expect(store.getState().composerFocus).toBe(before);
+    expect(store.getState().drawer.open).toBe(true);
+  });
+  it('from inside the drawer, ⌃` hides it and hands focus to the composer; ⌘L returns to the composer and keeps it open', () => {
+    const { store } = setup({ drawer: { open: true, height: 200 }, drawerTerminals: { p1: 'term-x' } });
+    const input = document.createElement('textarea');
+    screen.getByRole('region', { name: 'Terminal drawer' }).appendChild(input);
+    input.focus();
+    const before = store.getState().composerFocus;
+    act(() => { fireEvent.keyDown(input, { key: 'l', code: 'KeyL', metaKey: true }); });
     expect(store.getState().composerFocus).toBe(before + 1);
     expect(store.getState().drawer.open).toBe(true);
+    act(() => { fireEvent.keyDown(input, { key: '`', code: 'Backquote', ctrlKey: true }); });
+    expect(store.getState().drawer.open).toBe(false);
+    expect(store.getState().composerFocus).toBe(before + 2);
+  });
+  it('the hint names ⌃` and ⌘L from the shortcut table (no Esc), and ⌘L does not clash with any other key', () => {
+    setup({ drawer: { open: true, height: 200 }, drawerTerminals: { p1: 'term-x' } });
+    expect(screen.getByRole('region', { name: 'Terminal drawer' })).toHaveTextContent('⌃` to hide · ⌘L to the chat');
+    const owners = SHORTCUTS.filter((s) => s.scope === 'app' && (s.keys as readonly string[]).includes(keysFor('composer.focus')));
+    expect(owners.map((s) => s.id)).toEqual(['composer.focus']);
   });
 
   it('restores open with its saved height (clamped), and ⤢ moves the terminal into the right panel', async () => {
