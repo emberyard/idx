@@ -36,6 +36,11 @@ describe('DiffView', () => {
     await user.click(screen.getByRole('tab', { name: 'Split' }));
     expect(screen.getAllByTestId('split-row')).toHaveLength(1);
   });
+  it('ends a diff with a quiet totals line, so a short diff reads as finished (IDX-54)', async () => {
+    const client = createFakeHost({ 'session.diff': () => [{ path: 'greet.js', patch, add: 1, del: 1 }, { path: 'b.js', patch, add: 3, del: 0 }] });
+    renderWithIdx(<DiffView projectId="p1" />, { client, state: base(true) });
+    expect(await screen.findByTestId('diff-end')).toHaveTextContent('End of changes · 2 files · +4 −1');
+  });
   it('turns without host snapshots are not offered (no request, empty state)', () => {
     const client = createFakeHost();
     renderWithIdx(<DiffView projectId="p1" />, { client, state: base(true, false) });

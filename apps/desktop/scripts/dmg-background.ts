@@ -3,7 +3,7 @@
  *
  *   pnpm --filter @idx/desktop dmg:background
  *
- * The page is built here from `@idx/tokens` (dark theme: warm charcoal, grain, hairlines, one indigo accent) and the
+ * The page is built here from `@idx/tokens` (dark theme: warm charcoal, grain, hairlines; ink only, no chromatic accent: IDX-54) and the
  * IDX glyph (build/icon-master.png), then painted by Electron offscreen at 1x and 2x (scripts/render-dmg-background.mjs).
  * dmg-builder merges the pair into one HiDPI tiff and sizes the Finder window from the 1x image. Finder draws the
  * icons and their labels on top, at DMG_LAYOUT's centres; this art only frames them.
@@ -38,7 +38,7 @@ export function backgroundHtml(glyphDataUri: string, scale: 1 | 2): string {
     width: ${win.width}px; height: ${win.height}px; overflow: hidden; position: relative;
     font-family: ${font.sans}; -webkit-font-smoothing: antialiased; color: ${t.foreground};
     background:
-      radial-gradient(260px 200px at ${app.x}px ${app.y}px, color-mix(in oklch, ${t.primary} 16%, transparent), transparent 70%),
+      radial-gradient(260px 200px at ${app.x}px ${app.y}px, color-mix(in oklch, ${t.primary} 7%, transparent), transparent 70%),
       radial-gradient(420px 260px at ${win.width / 2}px -40px, ${t.card}, transparent 75%),
       linear-gradient(180deg, ${t.background}, ${t.sidebar} 72%, ${t.well});
   }
@@ -69,10 +69,10 @@ export function backgroundHtml(glyphDataUri: string, scale: 1 | 2): string {
   ${slot(applications.x, applications.y)}
   <svg class="arrow" width="${win.width}" height="${win.height}" viewBox="0 0 ${win.width} ${win.height}">
     <defs><linearGradient id="a" x1="${ax0}" y1="0" x2="${ax1}" y2="0" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="${t.ring}" stop-opacity="0"/><stop offset="1" stop-color="${t.ring}" stop-opacity="0.85"/>
+      <stop offset="0" stop-color="${t['muted-foreground']}" stop-opacity="0"/><stop offset="1" stop-color="${t['muted-foreground']}" stop-opacity="0.85"/>
     </linearGradient></defs>
     <path d="M${ax0} ${ay} H${ax1 - 2}" stroke="url(#a)" stroke-width="1.5" stroke-linecap="round" stroke-dasharray="2 5"/>
-    <path d="M${ax1 - 7} ${ay - 6} L${ax1} ${ay} L${ax1 - 7} ${ay + 6}" fill="none" stroke="${t.ring}" stroke-opacity="0.85" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M${ax1 - 7} ${ay - 6} L${ax1} ${ay} L${ax1 - 7} ${ay + 6}" fill="none" stroke="${t['muted-foreground']}" stroke-opacity="0.85" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
   </svg>
   <div class="hint">DRAG TO INSTALL</div>
   <div class="foot"><span>Drag <b>IDX</b> onto <b>Applications</b>, then open it from Launchpad or Spotlight.</span><span>emberyard</span></div>

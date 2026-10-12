@@ -21,7 +21,8 @@ export function PermissionCard({ permission, active }: { permission: Permission;
 
   useEffect(() => {
     if (!active) return;
-    allowRef.current?.focus();
+    // Focus for the 1/2/3 + Enter keys, but no ring until the user actually moves focus with the keyboard.
+    allowRef.current?.focus({ focusVisible: false });
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || isEditableTarget(e.target)) return;
       const d = KEY[e.key];
