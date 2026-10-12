@@ -8,7 +8,7 @@ import type {
   PermissionAnswer, ResumeOptions, SendInput, SessionDriver, SessionStatus, StartOptions,
 } from '@idx/protocol/driver'
 import { AcpClosedError, AcpConnection, AcpRequestError, realAcpSpawn, type AcpSpawn } from './acp-connection.js'
-import { ACP_MODE, aggregateChanges, fileChanges, geminiFailureText, permissionOutcome, presentTool, toolOutput } from './acp-map.js'
+import { ACP_MODE, aggregateChanges, fileChanges, geminiFailureText, geminiToolName, isUntrustedFolderError, permissionOutcome, presentTool, toolOutput } from './acp-map.js'
 import type {
   AcpContentBlock, AcpInitializeResult, AcpModelInfo, AcpPermissionOutcome, AcpPromptResult, AcpRequestPermission,
   AcpSessionSetup, AcpSessionUpdate, AcpToolCall,
@@ -53,7 +53,7 @@ interface Turn {
   quiet: ReturnType<typeof setTimeout> | undefined
   done: Promise<void>
 }
-interface PendingPermission { options: AcpRequestPermission['options']; resolve(o: AcpPermissionOutcome): void }
+interface PendingPermission { options: AcpRequestPermission['options']; tool: string; resolve(o: AcpPermissionOutcome): void }
 
 /**
  * IDX-38: Gemini CLI over the Agent Client Protocol (`gemini --acp`). Implements the shared SessionDriver contract,
@@ -83,6 +83,10 @@ export class GeminiAcpDriver implements SessionDriver {
   #stopping = false
   #lastEditTool = ''
   #totalTokens = 0
+  /** gemini tools the user chose "always" for in this chat (IDX answers their later requests). */
+  #alwaysAllowed = new Set<string>()
+  /** Auto-approval IDX does itself when gemini refuses autoEdit/yolo (untrusted folder). */
+  #emulate: 'none' | 'edits' | 'all' = 'none'
 
   constructor(sessionId: string, deps: GeminiAcpDeps) {
     this.sessionId = sessionId
@@ -147,6 +151,7 @@ export class GeminiAcpDriver implements SessionDriver {
     const p = this.#permissions.get(permissionId)
     if (!p) return
     this.#permissions.delete(permissionId)
+    if (answer.decision === 'always') this.#alwaysAllowed.add(p.tool)
     p.resolve(permissionOutcome(p.options, answer))
     this.events.emit('permissionResolved', { id: permissionId, resolvedAs: answer.decision })
     if (this.#turn && this.#permissions.size === 0) this.#setStatus('working')
@@ -155,6 +160,10 @@ export class GeminiAcpDriver implements SessionDriver {
   async setModel(model: string | undefined): Promise<void> {
     this.#model = model
     if (!this.running || model === undefined || model === this.#currentModel) return
+    if (this.#models.length > 0 && !this.#models.some((m) => m.modelId === model)) {
+      this.events.emit('status', { status: this.#status, detail: `Gemini has no model "${model}"; kept ${this.#currentModel ?? 'its default'}.` })
+      return
+    }
     try {
       await this.#conn!.request('session/set_model', { sessionId: this.#acpSessionId, modelId: model }, this.#handshakeMs())
       this.#currentModel = model
@@ -222,7 +231,9 @@ export class GeminiAcpDriver implements SessionDriver {
     // gemini is a `#!/usr/bin/env node` script: its own bin dir (nvm/Homebrew keep node beside it) leads PATH, so a
     // Finder-launched app with launchd's thin PATH still finds the right node.
     env.PATH = [dirname(file), env.PATH].filter((x) => x !== undefined && x !== '').join(':')
-    const args = [...GEMINI_CLI.acpArgs, ...(model !== undefined ? ['--model', model] : [])]
+    // The model is applied after session/new, and only if this CLI lists it: an alias from another CLI (e.g. Claude's
+    // "opus" kept on a draft) must never reach Google as `--model opus`.
+    const args = [...GEMINI_CLI.acpArgs]
     const proc = (this.#d.spawn ?? realAcpSpawn)(file, args, { cwd: opts.cwd, env })
     this.#cwd = opts.cwd
     const conn = new AcpConnection(proc, {
@@ -257,7 +268,10 @@ export class GeminiAcpDriver implements SessionDriver {
     this.#providerSessionId = encodeProviderId('gemini', this.#acpSessionId)
     this.events.emit('providerSession', { providerSessionId: this.#providerSessionId })
     await this.#applyMode(setup.modes?.currentModeId)
-    if (model !== undefined && this.#currentModel !== model) await this.setModel(model)
+    if (model !== undefined && this.#currentModel !== model) {
+      if (this.#models.some((m) => m.modelId === model)) await this.setModel(model)
+      else this.#model = undefined
+    }
     this.events.emit('init', {
       providerSessionId: this.#providerSessionId, model: this.#currentModel ?? model ?? '', permissionMode: this.#mode,
       claudeCodeVersion: this.#version, slashCommands: this.#commands.map((c) => c.name), terminalSlashCommands: [], capabilities: [],
@@ -267,12 +281,19 @@ export class GeminiAcpDriver implements SessionDriver {
 
   async #applyMode(current?: string): Promise<void> {
     const want = ACP_MODE[this.#mode]
+    this.#emulate = 'none'
     if (want.modeId !== current) {
       try {
         await this.#conn!.request('session/set_mode', { sessionId: this.#acpSessionId, modeId: want.modeId }, this.#handshakeMs())
       } catch (e) {
-        this.events.emit('status', { status: this.#status, detail: `Gemini kept its current mode: ${errMsg(e)}` })
-        return
+        if (isUntrustedFolderError(errMsg(e)) && (want.modeId === 'autoEdit' || want.modeId === 'yolo')) {
+          // gemini keeps `default` (asks) in an untrusted folder; IDX answers those asks itself, so the chosen mode holds.
+          await this.#conn!.request('session/set_mode', { sessionId: this.#acpSessionId, modeId: 'default' }, this.#handshakeMs()).catch(() => undefined)
+          this.#emulate = want.modeId === 'yolo' ? 'all' : 'edits'
+        } else {
+          this.events.emit('status', { status: this.#status, detail: `Gemini kept its current mode: ${errMsg(e)}` })
+          return
+        }
       }
     }
     if (want.detail !== undefined) this.events.emit('status', { status: this.#status, detail: want.detail })
@@ -318,6 +339,12 @@ export class GeminiAcpDriver implements SessionDriver {
     const turn = this.#turn
     if (!turn || turn.interrupted) return Promise.resolve({ outcome: 'cancelled' })
     this.#trackTool(turn, req.toolCall)
+    const tool = geminiToolName(req.toolCall.toolCallId)
+    const kind = req.toolCall.kind
+    const isEdit = kind === 'edit' || kind === 'delete' || kind === 'move'
+    if (this.#alwaysAllowed.has(tool) || this.#emulate === 'all' || (this.#emulate === 'edits' && isEdit)) {
+      return Promise.resolve(permissionOutcome(req.options, { decision: 'allow' }))
+    }
     const id = (this.#d.newId ?? randomUUID)()
     const { name, input } = presentTool(req.toolCall)
     const permission: DriverPermission = {
@@ -326,7 +353,7 @@ export class GeminiAcpDriver implements SessionDriver {
       allowAlways: req.options.some((o) => o.kind === 'allow_always'), defaultToNo: false, isQuestion: false,
     }
     return new Promise((resolve) => {
-      this.#permissions.set(id, { options: req.options, resolve })
+      this.#permissions.set(id, { options: req.options, tool, resolve })
       this.events.emit('permission', permission)
       this.#setStatus('needs_you')
     })

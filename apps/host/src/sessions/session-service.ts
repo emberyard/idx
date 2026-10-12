@@ -310,7 +310,9 @@ export class SessionService {
    * Model picker + sidebar names: the live driver's `supportedModels()` when the session runs (and the
    * cache is refreshed from it); otherwise the last list any Claude driver reported (IDX-10).
    */
-  async models(id: string | undefined): Promise<ModelInfo[]> {
+  async models(id: string | undefined, profileId?: string | undefined): Promise<ModelInfo[]> {
+    // IDX-38: a Gemini draft (no chat yet) has no model list until its CLI runs; never offer Claude's aliases.
+    if (!id && profileId && this.deps.profiles.get(profileId).provider === 'gemini') return [];
     if (id) {
       const session = this.get(id);
       const driver = this.usableDriver(id);

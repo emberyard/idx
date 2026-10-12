@@ -249,4 +249,9 @@ describe('Polish A: one CLI per chat, visible chats first', () => {
     expect(order).toContain(c.id);
     expect(order).not.toContain('g-agy');
   });
+
+  it("IDX-38: a Gemini draft never gets Claude's model list", async () => {
+    env = makeSessionEnv();
+    expect(await env.sessions.models(undefined, 'gemini')).toEqual([]);
+  });
 });

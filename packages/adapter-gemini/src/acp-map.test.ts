@@ -27,9 +27,10 @@ describe('ACP → IDX mapping', () => {
     expect(toolOutput([{ type: 'content', content: { type: 'text', text: 'ok' } }, { type: 'diff', path: 'f', newText: 'x' }])).toBe('ok\nf: +1 −0')
   })
 
-  it('maps decisions onto the offered options (always = this session, never the saved variant)', () => {
+  it('maps decisions onto the offered options (always is answered once; IDX keeps the rule)', () => {
     expect(permissionOutcome(OPTIONS, { decision: 'allow' })).toEqual({ outcome: 'selected', optionId: 'proceed_once' })
-    expect(permissionOutcome(OPTIONS, { decision: 'always' })).toEqual({ outcome: 'selected', optionId: 'proceed_always' })
+    // IDX remembers "always" itself; gemini's proceed_always fails in untrusted folders.
+    expect(permissionOutcome(OPTIONS, { decision: 'always' })).toEqual({ outcome: 'selected', optionId: 'proceed_once' })
     expect(permissionOutcome(OPTIONS, { decision: 'deny' })).toEqual({ outcome: 'selected', optionId: 'cancel' })
     expect(permissionOutcome([OPTIONS[2]!], { decision: 'deny' })).toEqual({ outcome: 'cancelled' })
   })

@@ -90,6 +90,18 @@ describe('Gemini parity: Home pre-flight', () => {
 });
 
 describe('Gemini parity: sessions and a missing Gemini CLI', () => {
+  it("switching the draft to another CLI's profile drops the model alias (no Claude 'opus' for gemini)", () => {
+    const client = createFakeHost({});
+    const store = createIdxStore('w1', { profiles: [claude, gem], draft: { model: 'opus', mode: 'ask' as const, profileId: claude.id } });
+    const actions = createActions(client, store);
+    actions.setDraftProfile('gem');
+    expect(store.getState().draft).toMatchObject({ profileId: 'gem', model: null });
+    store.setState((s) => ({ draft: { ...s.draft, model: 'gemini-2.5-pro' } }));
+    actions.setDraftProfile('gem');
+    expect(store.getState().draft.model).toBe('gemini-2.5-pro');
+    actions.dispose();
+  });
+
   it('newSession creates a session of the draft profile\'s provider', async () => {
     const client = createFakeHost({ 'session.create': (p) => makeSession({ id: 'n1', projectId: p.projectId, kind: p.kind }) });
     const store = createIdxStore('w1', { ...withGemini, activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1' }) } });

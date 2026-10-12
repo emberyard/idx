@@ -175,4 +175,65 @@ describe('GeminiAcpDriver (recorded gemini 0.63.0 exchange)', () => {
     expect(r.errors).toEqual([])
     await d.stop()
   })
+
+  describe('verifier findings', () => {
+    const init = FIXTURE[1]!.msg
+    const newRes = FIXTURE[3]!.msg // session/new result (modes + models lists)
+    const out = (id: number, method: string): FixtureLine => ({ proc: 'A', dir: 'out', msg: { jsonrpc: '2.0', id, method, params: {} } })
+    const res = (id: number, result: unknown): FixtureLine => ({ proc: 'A', dir: 'in', msg: { jsonrpc: '2.0', id, result } })
+    const err = (id: number, message: string): FixtureLine => ({ proc: 'A', dir: 'in', msg: { jsonrpc: '2.0', id, error: { code: -32603, message } } })
+    const ask = (id: number): FixtureLine => ({ proc: 'A', dir: 'in', msg: { jsonrpc: '2.0', id, method: 'session/request_permission', params: {
+      sessionId: SID, options: [{ optionId: 'proceed_always', name: 'Allow for this session', kind: 'allow_always' }, { optionId: 'proceed_once', name: 'Allow', kind: 'allow_once' }, { optionId: 'cancel', name: 'Reject', kind: 'reject_once' }],
+      toolCall: { toolCallId: `write_file__write_file_${id}_0`, status: 'pending', title: 'Writing to hello.txt', kind: 'edit', content: [] } } } })
+    const answer = (id: number): FixtureLine => ({ proc: 'A', dir: 'out', msg: { jsonrpc: '2.0', id } })
+    const ended = (id: number) => res(id, { stopReason: 'end_turn' })
+    const head: FixtureLine[] = [{ ...FIXTURE[0]! }, { proc: 'A', dir: 'in', msg: init }, out(2, 'session/new'), { proc: 'A', dir: 'in', msg: newRes }]
+
+    it('"always" is kept by IDX: the next request for that tool is answered without a card (works in untrusted folders)', async () => {
+      const r = replay([...head, out(3, 'session/prompt'), ask(100), answer(100), ended(3), out(4, 'session/prompt'), ask(101), answer(101), ended(4)], ['A'])
+      const perms: DriverPermission[] = []
+      const st: StatusEvent[] = []
+      const d = new GeminiAcpDriver('s1', { geminiPath: () => '/g', spawn: r.spawn })
+      d.events.on('permission', (p) => perms.push(p))
+      d.events.on('status', (x) => st.push(x))
+      await d.start({ cwd: CWD, mode: 'ask', profileEnv: {} })
+      await d.send({ text: 'WRITE' })
+      await until(() => perms.length === 1, 'first card')
+      d.answerPermission(perms[0]!.id, { decision: 'always' })
+      await until(() => last(st) === 'done', 'turn 1')
+      await d.send({ text: 'WRITE again' })
+      await until(() => r.sent.filter((m) => m.method === undefined).length === 2, 'auto answer')
+      expect(perms).toHaveLength(1)
+      const answers = r.sent.filter((m) => m.method === undefined).map((m) => (m as { result: { outcome: unknown } }).result.outcome)
+      expect(answers).toEqual([{ outcome: 'selected', optionId: 'proceed_once' }, { outcome: 'selected', optionId: 'proceed_once' }])
+      expect(r.errors).toEqual([])
+      await d.stop()
+    })
+
+    it('bypass in an untrusted folder: gemini refuses yolo, IDX approves on its side (no card, mode holds)', async () => {
+      const untrusted = 'Cannot enable privileged approval modes in an untrusted folder.'
+      const r = replay([...head, out(3, 'session/set_mode'), err(3, untrusted), out(4, 'session/set_mode'), res(4, {}), out(5, 'session/prompt'), ask(200), answer(200), ended(5)], ['A'])
+      const perms: DriverPermission[] = []
+      const d = new GeminiAcpDriver('s1', { geminiPath: () => '/g', spawn: r.spawn })
+      d.events.on('permission', (p) => perms.push(p))
+      await d.start({ cwd: CWD, mode: 'bypass', profileEnv: {} })
+      await d.send({ text: 'WRITE' })
+      await until(() => r.sent.some((m) => m.method === undefined), 'auto answer')
+      expect(perms).toEqual([])
+      expect(r.errors).toEqual([])
+      await d.stop()
+    })
+
+    it("never passes another CLI's model alias to gemini (Claude's 'opus' on a draft)", async () => {
+      const r = replay([...head], ['A'])
+      const st: StatusEvent[] = []
+      const d = new GeminiAcpDriver('s1', { geminiPath: () => '/g', spawn: r.spawn })
+      d.events.on('status', (x) => st.push(x))
+      await d.start({ cwd: CWD, mode: 'ask', model: 'opus', profileEnv: {} })
+      expect(r.spawns[0]!.args).toEqual(['--acp'])
+      expect(r.sent.some((m) => m.method === 'session/set_model')).toBe(false)
+      expect(last(st)).toBe('idle')
+      await d.stop()
+    })
+  })
 })

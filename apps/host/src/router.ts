@@ -83,7 +83,7 @@ export function registerCoreHandlers(
   server.handle('session.unarchive', (p) => s.sessions.unarchive(p.id));
   server.handle('session.setPinned', (p) => s.sessions.setPinned(p.id, p.pinned));
   server.handle('session.commands', (p) => s.sessions.commands(p.projectId, p.sessionId));
-  server.handle('session.models', (p) => s.sessions.models(p.sessionId));
+  server.handle('session.models', (p) => s.sessions.models(p.sessionId, p.profileId));
   // Per-turn diffs from host snapshots; a turn without them is NotFound (the UI hides "Open diff").
   server.handle('session.diff', (p) => s.sessions.diff(p.sessionId, p.messageId));
   server.handle('session.revert', (p) => s.sessions.revert(p.sessionId, p.messageId, p.path, p.hunk));

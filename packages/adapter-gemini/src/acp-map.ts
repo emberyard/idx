@@ -97,11 +97,9 @@ export function permissionOutcome(options: AcpPermissionOption[], answer: Permis
     for (const k of kinds) { const o = options.find((x) => x.kind === k); if (o) return o }
     return undefined
   }
-  // "always" = this session only (gemini's `proceed_always`), never the persisted `…_and_save` variant.
-  const always = options.find((o) => o.kind === 'allow_always' && !o.optionId.endsWith('_save')) ?? pick('allow_always')
-  const chosen = answer.decision === 'allow' ? pick('allow_once', 'allow_always')
-    : answer.decision === 'always' ? always ?? pick('allow_once')
-    : pick('reject_once', 'reject_always')
+  // "always" is kept by IDX for the rest of the chat (the driver auto-allows that tool), so gemini is answered "once":
+  // gemini's own `proceed_always*` fails in an untrusted folder ("Cannot enable privileged approval modes…").
+  const chosen = answer.decision === 'deny' ? pick('reject_once', 'reject_always') : pick('allow_once', 'allow_always')
   return chosen ? { outcome: 'selected', optionId: chosen.optionId } : { outcome: 'cancelled' }
 }
 
@@ -117,6 +115,9 @@ export const ACP_MODE: Record<IdxPermissionMode, { modeId: string; detail?: stri
   'dont-ask': { modeId: 'default', detail: 'Gemini has no deny-unless-allowed mode; using Default (asks before tools).' },
   bypass: { modeId: 'yolo' },
 }
+
+/** gemini 0.63 refuses autoEdit/yolo (and "always") in an untrusted folder; IDX then approves on its side. */
+export const isUntrustedFolderError = (message: string): boolean => /untrusted folder/i.test(message)
 
 /** Which calm, specific message a failure deserves (missing auth, quota, network), or undefined. */
 export function classifyGeminiError(message: string, code?: number): GeminiErrorCode | undefined {

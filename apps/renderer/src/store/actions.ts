@@ -770,7 +770,9 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       await withSession((sessionId) => client.call('session.setMode', { sessionId, mode }).catch(fail("Couldn't switch mode")))();
     },
     setDraftProfile: (profileId) => {
-      set((s) => ({ draft: { ...s.draft, profileId } }));
+      // Gemini parity: a model alias belongs to one CLI; switching to another provider drops it (no `--model opus` for gemini).
+      const provider = (id: string | null) => get().profiles.find((p) => p.id === id)?.provider;
+      set((s) => ({ draft: { ...s.draft, profileId, ...(provider(s.draft.profileId) !== provider(profileId) ? { model: null } : {}) } }));
       const projectId = get().activeProjectId;
       rememberProfile(projectId, profileId);
     },
