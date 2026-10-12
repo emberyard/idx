@@ -18,7 +18,7 @@ export function builderConfig(flavor: BuildFlavor): Configuration {
     productName: id.productName,
     copyright: MAC_BUNDLE_INFO.copyright,
     directories: { buildResources: 'build', output: 'release' },
-    files: ['out/**', 'package.json'],
+    files: ['out/**', 'package.json', ...PACKAGE_EXCLUDES],
     extraResources: [{ from: '../renderer/dist', to: 'renderer', filter: ['**/*'] }],
     // No asar archive: the app ships as a plain Resources/app dir. The host is spawned as a separate
     // Electron-as-Node process with plain Node ESM resolution, so every file it imports must be real anyway
@@ -70,6 +70,26 @@ export function builderConfig(flavor: BuildFlavor): Configuration {
     },
   };
 }
+
+/**
+ * Production node_modules that the app never loads (open item from 11 Oct: ~609 MB bundle). Each one is checked in
+ * packaging.test.ts against the packaged app:
+ * - the Agent SDK's bundled `claude` binary (~240 MB): IDX always passes `pathToClaudeCodeExecutable` (the user's
+ *   installed CLI, IDX-46), and the SDK only resolves its platform package when that option is missing;
+ * - `@anthropic-ai/sdk` TypeScript sources (its compiled .js/.mjs stay);
+ * - better-sqlite3 / node-pty sources and the prebuilt addons for other platforms (they load `<platform>-<arch>`);
+ * - source maps and type declarations inside node_modules (licence files stay).
+ * node-pty stays a plain folder (asar off) so its spawn-helper keeps working.
+ */
+export const PACKAGE_EXCLUDES: readonly string[] = [
+  '!**/node_modules/@anthropic-ai/claude-agent-sdk-*/**',
+  '!**/node_modules/@anthropic-ai/sdk/src/**',
+  '!**/node_modules/better-sqlite3/{deps,src}/**',
+  '!**/node_modules/better-sqlite3/prebuilds/{linux,linuxmusl,win32}-*',
+  '!**/node_modules/node-pty/{deps,src,scripts}/**',
+  '!**/node_modules/node-pty/prebuilds/{linux,win32}-*/**',
+  '!**/node_modules/**/*.{map,d.ts,d.mts,d.cts}',
+];
 
 /** Flavour from IDX_BUILD_FLAVOR (set by the package scripts); unset or anything but `dev` is prod. */
 export default builderConfig(buildFlavorFromEnv(process.env));
