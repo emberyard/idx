@@ -1,4 +1,7 @@
-import type { TerminalOpenParamsInput } from '@idx/protocol/schemas'
+import type { TerminalOpenParamsInput, TerminalOpenResult } from '@idx/protocol/schemas'
+
+/** ticket 69: a tab restored after a relaunch (old output shown dimmed above a fresh shell) and what it ran before. */
+export type RestoredInfo = NonNullable<TerminalOpenResult['restored']>
 import type { TerminalStreamEvent, TerminalTransport } from './transport.js'
 import type { TerminalAppearance } from './xterm-appearance.js'
 
@@ -39,6 +42,7 @@ interface Entry {
    * the PTY since, and a refit here must then tell the PTY again (multi-window counter-example, 2026-10-11).
    */
   hostSize: { cols: number; rows: number } | null
+  restored: RestoredInfo | undefined
   cleanup: Array<() => void>
 }
 
@@ -57,7 +61,7 @@ export class TerminalRegistry {
 
   has(id: string): boolean { return this.#entries.has(id) }
 
-  async attach(container: HTMLElement, p: TerminalOpenParamsInput & { terminalId: string }): Promise<{ terminalId: string; lease: number }> {
+  async attach(container: HTMLElement, p: TerminalOpenParamsInput & { terminalId: string }): Promise<{ terminalId: string; lease: number; restored?: RestoredInfo | undefined }> {
     let e = this.#entries.get(p.terminalId)
     if (!e) { e = this.#create(p.terminalId); this.#entries.set(e.id, e) }
     const lease = this.#mount(e, container)
@@ -69,7 +73,14 @@ export class TerminalRegistry {
       throw err
     }
     this.fitAndSync(e.id)
-    return { terminalId: e.id, lease }
+    return { terminalId: e.id, lease, ...(e.restored ? { restored: e.restored } : {}) }
+  }
+
+  /** ticket 69: Run again / Resume for a restored tab. The host plans the launch (a handoff pauses its chat first). */
+  async rerun(id: string): Promise<void> {
+    const e = this.#entries.get(id)
+    if (e) e.restored = undefined
+    await this.#deps.transport.rerun(id)
   }
 
   detach(id: string, lease: number): void {
@@ -108,7 +119,7 @@ export class TerminalRegistry {
     const root = document.createElement('div')
     root.style.width = '100%'
     root.style.height = '100%'
-    const e: Entry = { id, term, fit, root, lease: 0, ready: false, opening: null, replayEnd: 0, queued: [], hostSize: null, cleanup: [] }
+    const e: Entry = { id, term, fit, root, lease: 0, ready: false, opening: null, replayEnd: 0, queued: [], hostSize: null, restored: undefined, cleanup: [] }
     const input = term.onData((d) => this.#deps.transport.write(id, d))
     e.cleanup.push(() => input.dispose())
     return e
@@ -140,6 +151,7 @@ export class TerminalRegistry {
     const res = await this.#deps.transport.open({ ...p, cols: e.term.cols, rows: e.term.rows })
     if (res.replay) e.term.write(res.replay)
     e.replayEnd = res.replayEnd
+    e.restored = res.restored
     e.hostSize = { cols: res.cols, rows: res.rows } // newer than any resized event received before the response
     e.ready = true
     for (const ev of e.queued.splice(0)) this.#write(e, ev)

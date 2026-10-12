@@ -1,6 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 import type { TerminalOpenParamsInput } from '@idx/protocol/schemas'
 import { useTerminalRegistry } from './TerminalRegistryContext.js'
+import type { RestoredInfo } from './terminal-registry.js'
+
+/**
+ * ticket 69: a restored tab never re-runs its old command by itself. A chat handoff (or a `claude` tab whose conversation
+ * was captured) offers Resume; any other command offers Run again.
+ */
+export function rerunLabel(r: RestoredInfo | undefined): 'Resume' | 'Run again' | null {
+  const l = r?.launch
+  if (!l || l.type === 'shell') return null
+  if (l.type === 'claude-handoff' || (l.type === 'claude' && l.resumeId !== undefined)) return 'Resume'
+  return 'Run again'
+}
 
 export interface TerminalViewProps {
   terminalId: string
@@ -18,6 +30,8 @@ export function TerminalView({ terminalId, open, visible }: TerminalViewProps) {
   openRef.current = open
   const [state, setState] = useState<ViewState>({ kind: 'loading' })
   const [attempt, setAttempt] = useState(0)
+  const [restored, setRestored] = useState<RestoredInfo | undefined>(undefined)
+  const [rerunning, setRerunning] = useState(false)
 
   useEffect(() => {
     const el = ref.current
@@ -29,6 +43,7 @@ export function TerminalView({ terminalId, open, visible }: TerminalViewProps) {
       (r) => {
         if (cancelled) { registry.detach(terminalId, r.lease); return }
         lease = r.lease
+        setRestored(r.restored)
         setState({ kind: 'ready' })
       },
       (err: unknown) => { if (!cancelled) setState({ kind: 'error', message: err instanceof Error ? err.message : String(err) }) },
@@ -52,6 +67,34 @@ export function TerminalView({ terminalId, open, visible }: TerminalViewProps) {
   return (
     <div className="relative h-full w-full bg-[var(--code-background)]" data-testid="terminal-view">
       <div ref={ref} className="h-full w-full" />
+      {state.kind === 'ready' && rerunLabel(restored) !== null && (
+        <div
+          role="group"
+          aria-label="Restored terminal"
+          className="absolute right-[var(--space-2)] top-[var(--space-2)] flex items-center gap-[var(--space-2)] rounded-[var(--control-radius)] border border-[color:var(--border)] bg-[var(--background)] pl-[var(--control-padding-x)] text-[length:var(--text-xs)] text-[color:var(--muted-foreground)]"
+        >
+          <span>Not re-run after restart</span>
+          <button
+            type="button"
+            disabled={rerunning}
+            className="h-[var(--control-height)] rounded-[var(--control-radius)] px-[var(--control-padding-x)] text-[color:var(--foreground)] hover:bg-[var(--accent)] disabled:opacity-[var(--disabled-opacity)]"
+            onClick={() => {
+              setRerunning(true)
+              registry.rerun(terminalId).then(() => setRestored(undefined), () => setRerunning(false))
+            }}
+          >
+            {rerunLabel(restored)}
+          </button>
+          <button
+            type="button"
+            aria-label="Dismiss"
+            className="h-[var(--control-height)] px-[var(--space-2)] hover:text-[color:var(--foreground)]"
+            onClick={() => setRestored(undefined)}
+          >
+            ×
+          </button>
+        </div>
+      )}
       {state.kind === 'loading' && (
         <div role="status" className="absolute inset-0 grid place-items-center text-[length:var(--text-xs)] text-[color:var(--muted-foreground)]">
           Starting terminal…

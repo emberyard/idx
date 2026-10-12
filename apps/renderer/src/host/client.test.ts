@@ -160,3 +160,17 @@ describe('layout wire: the chat in front of each tab (Polish A)', () => {
     expect(layoutFromWire(wire).activeSessionByProject).toEqual({ p1: 's1' });
   });
 });
+
+it('ticket 69: terminal tabs and drawer terminals round-trip through the window layout; junk is dropped', () => {
+  const l = {
+    sidebarOpen: true, rightPanel: { open: true, tab: 'terminal' as const }, sizes: { ...DEFAULT_SIZES }, drawer: { open: true, height: LAYOUT.drawer.default },
+    terminals: { p1: [{ id: 'term-a' }, { id: 'term-b', launch: { type: 'claude-handoff' as const, sessionId: 's1', remoteControl: false } }] },
+    drawerTerminals: { p1: 'term-d' },
+  };
+  const back = layoutFromWire(JSON.parse(JSON.stringify(layoutToWire(l))));
+  expect(back.terminals).toEqual(l.terminals);
+  expect(back.drawerTerminals).toEqual(l.drawerTerminals);
+  const junk = layoutFromWire({ terminalTabs: { p1: [{ id: 'ok', launch: { type: 'rm', file: 1 } }, { nope: true }, 'x'], p2: 'bad' }, drawerTerminals: { p1: 3, p2: 'term-z' } } as never);
+  expect(junk.terminals).toEqual({ p1: [{ id: 'ok' }] });
+  expect(junk.drawerTerminals).toEqual({ p2: 'term-z' });
+});

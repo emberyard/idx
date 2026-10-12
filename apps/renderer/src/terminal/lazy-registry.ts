@@ -14,7 +14,7 @@ export function createLazyRegistry(client: HostClient): TerminalRegistry {
     loading ??= import('./default-registry.js').then((m) => (real = m.createDefaultRegistry(client)));
     return loading;
   };
-  const lazy: Pick<TerminalRegistry, 'has' | 'attach' | 'detach' | 'fitAndSync' | 'applyAppearance' | 'dispose'> = {
+  const lazy: Pick<TerminalRegistry, 'has' | 'attach' | 'detach' | 'fitAndSync' | 'applyAppearance' | 'dispose' | 'rerun'> = {
     has: (id) => real?.has(id) ?? false,
     attach: async (container, p) => (await load()).attach(container, p),
     // Before the module loads nothing is mounted, so there is nothing to detach, size or restyle.
@@ -22,6 +22,7 @@ export function createLazyRegistry(client: HostClient): TerminalRegistry {
     fitAndSync: (id) => real?.fitAndSync(id),
     applyAppearance: (a) => real?.applyAppearance(a),
     dispose: (id) => real?.dispose(id),
+    rerun: async (id) => { await (await load()).rerun(id) },
   };
   return lazy as TerminalRegistry;
 }

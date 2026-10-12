@@ -1,6 +1,6 @@
 import { RENDERER } from '#config';
 import type {
-  EventMap, FileContent, FileNode, HostClient, PanelLayout, PanelTab, RendererLayout, RpcMap, SessionEvent, Window, WireWindow,
+  EventMap, FileContent, FileNode, HostClient, PanelLayout, PanelTab, RendererLayout, RpcMap, SessionEvent, TerminalLaunch, Window, WireWindow,
 } from './rpc';
 import { createRpcClient, RpcErrorCode, type RpcClient, type WebSocketLike } from '@idx/protocol/rpc';
 
@@ -54,8 +54,40 @@ export function layoutToWire(l: RendererLayout): PanelLayout {
     ...(l.pinnedChats ? { pinnedChats: [...l.pinnedChats] } : {}),
     ...(l.drawer ? { drawerOpen: l.drawer.open, drawerHeight: l.drawer.height } : {}),
     ...(l.activeSessionByProject ? { activeSessionByProject: { ...l.activeSessionByProject } } : {}),
+    ...(l.terminals ? { terminalTabs: l.terminals } : {}),
+    ...(l.drawerTerminals ? { drawerTerminals: { ...l.drawerTerminals } } : {}),
     ...(l.emptyHome ? { emptyHome: true } : {}),
   };
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+/** A saved launch the renderer can show and the host can re-plan; anything else is dropped (never guessed at). */
+function launchFromWire(v: unknown): TerminalLaunch | undefined {
+  if (!isRecord(v)) return undefined;
+  if (v.type === 'claude-handoff' && typeof v.sessionId === 'string') return { type: 'claude-handoff', sessionId: v.sessionId, remoteControl: v.remoteControl === true };
+  if (v.type === 'command' && typeof v.file === 'string' && Array.isArray(v.args) && v.args.every((a) => typeof a === 'string')) {
+    return { type: 'command', file: v.file, args: v.args as string[] };
+  }
+  return undefined;
+}
+/** ticket 69: saved terminal tabs, validated (a hand-edited or older record never breaks the window). */
+export function terminalsFromWire(v: unknown): Record<string, Array<{ id: string; launch?: TerminalLaunch }>> | undefined {
+  if (!isRecord(v)) return undefined;
+  const out: Record<string, Array<{ id: string; launch?: TerminalLaunch }>> = {};
+  for (const [pid, tabs] of Object.entries(v)) {
+    if (!Array.isArray(tabs)) continue;
+    const ok = tabs.flatMap((t) => {
+      if (!isRecord(t) || typeof t.id !== 'string' || t.id === '') return [];
+      const launch = launchFromWire(t.launch);
+      return [launch ? { id: t.id, launch } : { id: t.id }];
+    });
+    if (ok.length > 0) out[pid] = ok;
+  }
+  return out;
+}
+function drawerTerminalsFromWire(v: unknown): Record<string, string> | undefined {
+  if (!isRecord(v)) return undefined;
+  return Object.fromEntries(Object.entries(v).filter((e): e is [string, string] => typeof e[1] === 'string' && e[1] !== ''));
 }
 export function layoutFromWire(w: PanelLayout | undefined): RendererLayout {
   const tab: PanelTab = w?.rightPanel ?? w?.rightPanelTab ?? 'files';
@@ -66,6 +98,8 @@ export function layoutFromWire(w: PanelLayout | undefined): RendererLayout {
     drawer: { open: w?.drawerOpen === true, height: drawerHeightFromSaved(w?.drawerHeight) },
     ...(w?.activeSessionByProject ? { activeSessionByProject: { ...w.activeSessionByProject } } : {}),
     ...(w?.emptyHome === true ? { emptyHome: true as const } : {}),
+    ...(w?.terminalTabs !== undefined ? { terminals: terminalsFromWire(w.terminalTabs) ?? {} } : {}),
+    ...(w?.drawerTerminals !== undefined ? { drawerTerminals: drawerTerminalsFromWire(w.drawerTerminals) ?? {} } : {}),
     ...(!w || Object.keys(w).length === 0 ? { fresh: true as const } : {}),
   };
 }
