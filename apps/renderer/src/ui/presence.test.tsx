@@ -1,0 +1,43 @@
+import { act, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { mockMatchMedia } from '../test/media';
+import { exitMs, usePresence } from './presence';
+
+function Layer({ open }: { open: boolean }) {
+  const { mounted, closing } = usePresence(open);
+  return mounted ? <div data-testid="layer" data-closing={closing || undefined} /> : null;
+}
+
+beforeEach(() => { vi.useFakeTimers(); });
+afterEach(() => { vi.useRealTimers(); document.documentElement.style.removeProperty('--idx-motion-exit'); });
+
+it('ticket 61: a closing layer stays mounted, marked data-closing, for the exit token, then unmounts', () => {
+  mockMatchMedia(() => false);
+  document.documentElement.style.setProperty('--idx-motion-exit', '120ms');
+  expect(exitMs()).toBe(120);
+  const { rerender } = render(<Layer open />);
+  expect(screen.getByTestId('layer')).not.toHaveAttribute('data-closing');
+  rerender(<Layer open={false} />);
+  expect(screen.getByTestId('layer')).toHaveAttribute('data-closing', 'true');
+  act(() => { vi.advanceTimersByTime(120); });
+  expect(screen.queryByTestId('layer')).toBeNull();
+});
+
+it('reopening mid-exit keeps the same layer, no longer closing', () => {
+  mockMatchMedia(() => false);
+  document.documentElement.style.setProperty('--idx-motion-exit', '120ms');
+  const { rerender } = render(<Layer open />);
+  rerender(<Layer open={false} />);
+  rerender(<Layer open />);
+  act(() => { vi.advanceTimersByTime(200); });
+  expect(screen.getByTestId('layer')).not.toHaveAttribute('data-closing');
+});
+
+it('prefers-reduced-motion: no exit hold, the layer goes in the same render', () => {
+  mockMatchMedia((q) => q.includes('reduce'));
+  document.documentElement.style.setProperty('--idx-motion-exit', '120ms');
+  expect(exitMs()).toBe(0);
+  const { rerender } = render(<Layer open />);
+  rerender(<Layer open={false} />);
+  expect(screen.queryByTestId('layer')).toBeNull();
+});

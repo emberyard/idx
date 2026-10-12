@@ -39,7 +39,8 @@ export function ToastViewport() {
   const items = useToasts((s) => s.items);
   const dismiss = useToasts((s) => s.dismiss);
   return (
-    <div aria-live="polite" className="pointer-events-none fixed right-1 top-topbar z-50 flex w-toast flex-col gap-2">
+    // Clear of the window edge and of the header row below the top bar.
+    <div aria-live="polite" className="pointer-events-none fixed right-3 top-topbar z-50 mt-3 flex w-toast flex-col gap-2">
       {items.map((t) => {
         const tone = t.tone ?? 'neutral';
         const Icon = ICON[tone];

@@ -133,7 +133,9 @@ export function ProjectStrip() {
         data-fade={fade === 'none' ? undefined : fade}
         onScroll={updateFade}
         onWheel={onWheel}
-        className="app-no-drag scrollbar-none edge-fade flex min-w-0 items-center gap-1 overflow-x-auto"
+        // The scroller clips overflow on both axes: a breathing inset (cancelled by the negative margin) keeps
+        // a focused tab's ring whole.
+        className="app-no-drag scrollbar-none edge-fade -m-1 flex min-w-0 items-center gap-1 overflow-x-auto p-1"
         onDragOver={(e) => {
           if (e.dataTransfer.types.includes(PROJECT_MIME)) {
             e.preventDefault();

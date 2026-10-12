@@ -110,7 +110,7 @@ export function FilesView({ projectId }: { projectId: string }) {
         ) : (
         <AsyncBoundary status={tree.status} error={tree.error} isEmpty={!tree.data || tree.data.length === 0} onRetry={tree.retry} errorTitle="Files didn't load"
           skeleton={<div className="p-2"><SkeletonList rows={8} rowClassName="h-control-xs" label="Loading files" /></div>}
-          empty={<EmptyState compact icon={FolderTree} title="This project has no files yet" />}>
+          empty={<EmptyState compact icon={FolderTree} title="No files here yet" />}>
           <FileTree root={root} version={version} nodes={tree.data ?? []} selected={selected} onSelect={pick} onMenu={openMenu} />
         </AsyncBoundary>
         )}

@@ -22,11 +22,11 @@ export function WindowsTip() {
   };
   return (
     <aside aria-label="Tip: windows" className="relative mx-2 mb-2 rounded-lg border border-sidebar-border bg-sidebar-row-hover px-3 py-2.5 pr-8 text-xs text-sidebar-muted-foreground">
-      <p className="mb-1 font-medium text-sidebar-foreground">Work in more than one window</p>
+      <p className="mb-1 font-medium text-sidebar-foreground">Use more than one window</p>
       <ul className="flex flex-col gap-0.5">
-        <li>Project tab ⌄ → Open in own window.</li>
-        <li>{formatShortcut(keysFor('view.popOut'))} pops the chat, a terminal or the diff out.</li>
-        <li>{formatShortcut(keysFor('view.dockBack'))} docks it back.</li>
+        <li>A project tab’s menu: Open in own window</li>
+        <li>{formatShortcut(keysFor('view.popOut'))} pops out a chat or terminal</li>
+        <li>{formatShortcut(keysFor('view.dockBack'))} docks it back</li>
       </ul>
       <IconButton label="Dismiss tip" size="xs" variant="ghost-muted" className="absolute right-1.5 top-1.5" onClick={dismiss}><X /></IconButton>
     </aside>
