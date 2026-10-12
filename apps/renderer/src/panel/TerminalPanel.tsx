@@ -1,4 +1,9 @@
-import { Plus, SquareTerminal, X } from 'lucide-react';
+import { PictureInPicture2, Plus, SquareTerminal, X } from 'lucide-react';
+import type { View } from '../host/rpc';
+import { poppedElsewhere } from '../store/selectors';
+import { useShallow } from 'zustand/react/shallow';
+import type { IdxState } from '../store/store';
+import { PoppedOutStub } from '../views/PoppedOutStub';
 import { type ComponentProps, useState } from 'react';
 import { RENDERER } from '#config';
 import { cn } from '../lib/cn';
@@ -32,6 +37,13 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
   const [active, setActive] = useState<string | null>(null);
   const current = tabs.some((t) => t.id === active) ? active : tabs.at(-1)?.id ?? null;
   const labels = terminalLabels(tabs, cwd);
+  // ticket 7: a tab popped out into its own window is shown there only (one xterm per PTY: no resize ping-pong).
+  const popped = useIdx(useShallow((s: IdxState) => {
+    const out: Record<string, View> = {};
+    for (const t of tabs) { const v = poppedElsewhere(s, { kind: 'terminal', projectId, ref: { terminalId: t.id } }); if (v) out[t.id] = v; }
+    return out;
+  }));
+  const currentTab = tabs.find((t) => t.id === current);
 
   if (tabs.length === 0 || !current) {
     return (
@@ -49,13 +61,20 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
           </div>
         ))}
         <IconButton label="New terminal tab" size="xs" variant="ghost-muted" onClick={() => void actions.openTerminal()}><Plus /></IconButton>
+        <div className="flex-1" />
+        {currentTab && !popped[currentTab.id] ? (
+          <IconButton label="Pop out terminal" size="xs" variant="ghost-muted"
+            onClick={() => void actions.popOut({ kind: 'terminal', projectId, ref: { terminalId: currentTab.id, ...(currentTab.launch ? { launch: currentTab.launch } : {}) } })}>
+            <PictureInPicture2 />
+          </IconButton>
+        ) : null}
       </div>
       <div className="relative min-h-0 flex-1">
         {tabs.map((t) => {
           const open: OpenSpec = { projectId, cwd, ...RENDERER.terminalInitial, ...(t.launch ? { launch: t.launch } : {}) };
           return (
             <div key={t.id} role="tabpanel" hidden={t.id !== current} className="absolute inset-0 bg-well p-2">
-              <TerminalView terminalId={t.id} open={open} visible={t.id === current} />
+              {popped[t.id] ? <PoppedOutStub compact view={popped[t.id]!} /> : <TerminalView terminalId={t.id} open={open} visible={t.id === current} />}
             </div>
           );
         })}

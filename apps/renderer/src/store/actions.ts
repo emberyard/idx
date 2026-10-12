@@ -1,7 +1,7 @@
 import { CLAUDE_CLI, RENDERER } from '#config';
 import type { Project, Session } from '../host/rpc';
 import type { AttachmentRef, HostClient, PanelTab, PermissionDecision, PermissionMode } from '../host/rpc';
-import { preload } from '../host/preload';
+import { type DockedView, preload, type ViewSpec } from '../host/preload';
 import { claudeNotFoundDetail, isClaudeNotFound } from '../host/client';
 import { uid } from '../lib/uid';
 import { toast } from '../ui/Toast';
@@ -10,7 +10,7 @@ import { modeForProject, rememberMode } from './modes';
 import { usePrefs } from '../theme/prefs';
 import { profileForProject, rememberProfile } from './profiles';
 import { preferredModel, rememberModel } from '../composer/modelPrefs';
-import { nextAttention, selectActiveSessionId, stripOrder, windowPlaces } from './selectors';
+import { nextAttention, poppedSession, selectActiveSessionId, stripOrder, windowPlaces } from './selectors';
 import type { ResizablePart } from '../shell/layout';
 import type { DiffTarget, IdxStore, PaletteScope, SettingsSection, TerminalTab } from './store';
 
@@ -21,6 +21,14 @@ export type SendMode = 'send' | 'queue' | 'redirect';
  */
 export type SendResult = { sent: true } | { sent: false; cliMissing: boolean; error?: string };
 export interface Actions {
+  /** ticket 7: pop a view out into its own window (one window per view: popping it again jumps to it). */
+  popOut(spec: ViewSpec): Promise<void>;
+  /** ticket 7 ⌥⌘N: pop out the chat in front. */
+  popOutChat(): Promise<void>;
+  /** ticket 7: dock a popped-out view back (by id), or, in a view window, everything it shows (⌥⌘B). */
+  dockBack(viewId?: string): Promise<void>;
+  /** ticket 7: a view docked into this window: bring its project, session or panel tab forward. */
+  adoptDockedView(view: DockedView): Promise<void>;
   openProject(projectId: string): Promise<void>;
   selectSession(projectId: string, sessionId: string | null): void;
   /** Opens the session, loads history back to `messageId` and asks the transcript to scroll to and highlight it. */
@@ -140,6 +148,9 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   });
 
   const selectSession = (projectId: string, sessionId: string | null) => {
+    // ticket 7: a chat popped out into another window is shown there (focused), never opened here as a second copy.
+    const popped = poppedSession(get(), projectId, sessionId);
+    if (popped) { void preload().views.focus(popped.id); return; }
     set((s) => ({ activeSessionByProject: { ...s.activeSessionByProject, [projectId]: sessionId }, view: 'chat' }));
     if (sessionId && !get().messagesLoad[sessionId]) void loadMessages(client, store, sessionId);
   };
@@ -295,6 +306,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   let lastWindow = JSON.stringify(windowState(get()));
   const unsubLayout = store.subscribe((s) => {
     if (s.boot.status !== 'ready') return; // hydrate sets these from the host; don't echo partial state
+    if (s.windowKind === 'view') return; // ticket 7: a view window owns no strip or layout (main keeps only its bounds)
     if (s.resizing) return; // a drag writes once, on release
     const state = windowState(s);
     const key = JSON.stringify(state);
@@ -335,7 +347,54 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     if (id) await fn(id);
   };
 
+  const popOut = async (spec: ViewSpec) => {
+    try {
+      const r = await preload().views.popOut(spec);
+      if (!r.ok) toast({ title: "Couldn't pop out", description: r.reason, tone: 'error' });
+    } catch (e) {
+      fail("Couldn't pop out")(e);
+    }
+  };
+
   return {
+    popOut,
+    async popOutChat() {
+      const s = get();
+      const sessionId = selectActiveSessionId(s);
+      if (s.windowKind === 'view' || !s.activeProjectId || !sessionId) return;
+      await popOut({ kind: 'session', projectId: s.activeProjectId, ref: { sessionId } });
+    },
+    async dockBack(viewId) {
+      if (viewId) { await preload().views.dock(viewId).catch(fail("Couldn't dock back")); return; }
+      if (get().windowKind === 'view') { await preload().views.dockThisWindow().catch(fail("Couldn't dock back")); return; }
+      // ⌥⌘B in a project window: dock back the chat in front when it is popped out.
+      const s = get();
+      const popped = s.activeProjectId ? poppedSession(s, s.activeProjectId, selectActiveSessionId(s)) : null;
+      if (popped) await preload().views.dock(popped.id).catch(fail("Couldn't dock back"));
+    },
+    async adoptDockedView(view) {
+      const s = get();
+      if (s.windowKind === 'view') return;
+      // The docked view may still be listed until its view.changed arrives: drop it now so nothing waits on it.
+      const { [view.id]: _gone, ...rest } = s.views;
+      set({ views: rest });
+      if (s.activeProjectId !== view.projectId || !s.windowProjectIds.includes(view.projectId)) await openProject(view.projectId);
+      const p = view.projectId;
+      if (view.kind === 'session' && view.ref.sessionId) selectSession(p, view.ref.sessionId);
+      else if (view.kind === 'diff') set({ rightPanel: { open: true, tab: 'diff' } });
+      else if (view.kind === 'file' && view.ref.path) {
+        const path = view.ref.path;
+        set((st) => ({ rightPanel: { open: true, tab: 'files' }, fileTarget: { projectId: p, path, nonce: (st.fileTarget?.nonce ?? 0) + 1 } }));
+      } else if (view.kind === 'terminal' && view.ref.terminalId) {
+        const id = view.ref.terminalId;
+        const launch = view.ref.launch as TerminalTab['launch'];
+        // A terminal that came home to a different window (its source closed) gets its tab here, same PTY id.
+        set((st) => ({
+          terminals: (st.terminals[p] ?? []).some((t) => t.id === id) ? st.terminals : { ...st.terminals, [p]: [...(st.terminals[p] ?? []), { id, ...(launch ? { launch } : {}) }] },
+          rightPanel: { open: true, tab: 'terminal' },
+        }));
+      }
+    },
     openProject,
     selectSession,
     newSession,
@@ -354,6 +413,9 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       });
     },
     async openChat(projectId, sessionId) {
+      // ticket 7: the chat (asked for, or the one in front of it) is popped out: focus its window instead.
+      const popped = poppedSession(get(), projectId, sessionId ?? get().activeSessionByProject[projectId] ?? null);
+      if (popped) { void preload().views.focus(popped.id); return; }
       if (!get().windowProjectIds.includes(projectId) && await preload().focusProjectElsewhere(projectId)) return;
       void openProject(projectId);
       const st = get();
@@ -536,6 +598,9 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     },
     focusComposer: () => set((s) => ({ view: 'chat', composerFocus: s.composerFocus + 1 })),
     async revealMessage({ projectId, sessionId, messageId, ts }) {
+      // ticket 7: a hit in a popped-out chat is shown in its own window (focused), never reopened here.
+      const popped = poppedSession(get(), projectId, sessionId);
+      if (popped) { void preload().views.focus(popped.id); return; }
       void openProject(projectId);
       selectSession(projectId, sessionId);
       if (await loadUntilMessage(client, store, sessionId, messageId, ts)) {

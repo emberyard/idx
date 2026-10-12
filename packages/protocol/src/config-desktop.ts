@@ -37,6 +37,13 @@ export const HOST_CLOCK_JUMP_MS = 30_000;
 export const HOST_SUSPEND_MAX_AWAKE_MS = 120_000;
 /** IDX-49: dev builds only — `1` exposes powerMonitor suspend/resume to the main-process inspector for a live check. */
 export const ENV_TEST_POWER_HOOK = 'IDX_TEST_POWER_HOOK';
+/**
+ * IDX-7: dev builds only — `1` exposes the window list (kind, content bounds, views) and close/resize to the
+ * main-process inspector, and `IDX_HIDE_WINDOWS=1` keeps every window off screen (scratch instances are driven and
+ * captured over CDP only; a hidden window is never shown, even when IDX "focuses" it — that is logged instead).
+ */
+export const ENV_TEST_WINDOWS_HOOK = 'IDX_TEST_WINDOWS_HOOK';
+export const ENV_HIDE_WINDOWS = 'IDX_HIDE_WINDOWS';
 /** IDX-49: after wake main checks its own host socket with one ping this long; no answer = reconnect it (quietly). */
 export const HOST_RESUME_SOCKET_CHECK_MS = 5_000;
 export const TOP_BAR_HEIGHT_PX = 52;
@@ -70,6 +77,11 @@ export const WINDOW_MIN_GRAB_PX = { width: 100, height: 20 } as const;
 export const TEAR_OFF_GRAB_PX = { x: 120, y: 20 } as const;
 /** New windows cascade by this many px from the previous one. */
 export const WINDOW_CASCADE_PX = 32;
+/**
+ * IDX-7 view windows (one popped-out chat, terminal, diff or file): default size, opened beside the source window,
+ * and their own smaller minimum (no sidebar or panel to fit). Slim chrome: the top bar is `TOP_BAR_HEIGHT_PX`.
+ */
+export const VIEW_WINDOW = { defaultSize: { width: 760, height: 860 }, minSize: { width: 420, height: 320 } } as const;
 /** Child-process timeouts in main: `defaults read`, an editor CLI, Spotlight lookups. */
 export const SHELL_TIMEOUT_MS = { defaultsRead: 2_000, openEditor: 10_000, mdfind: 3_000, sips: 15_000 } as const;
 /** IDX-45: a re-encoded image still over COMPOSER.imageMaxBytes as PNG is written as JPEG at this quality (0–100). */

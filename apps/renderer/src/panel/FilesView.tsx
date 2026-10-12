@@ -1,5 +1,7 @@
 import { FILES_PANEL, LAYOUT } from '#config';
-import { AtSign, ChevronLeft, Code, Copy, File, FolderOpen, FolderTree, Search } from 'lucide-react';
+import { AtSign, ChevronLeft, Code, Copy, File, FolderOpen, FolderTree, PictureInPicture2, Search } from 'lucide-react';
+import { poppedElsewhere } from '../store/selectors';
+import { PoppedOutStub } from '../views/PoppedOutStub';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { preload } from '../host/preload';
 import { copyText } from '../lib/clipboard';
@@ -66,6 +68,10 @@ export function FilesView({ projectId }: { projectId: string }) {
   const menuAbs = menuPath ? joinPath(root, menuPath) : '';
 
   const abs = selected ? joinPath(root, selected) : null;
+  // ticket 7: a file popped out into its own window previews there only; a docked-back file is selected here once.
+  const filePopped = useIdx((s) => (selected ? poppedElsewhere(s, { kind: 'file', projectId, ref: { path: selected } }) : null));
+  const fileTarget = useIdx((s) => (s.fileTarget?.projectId === projectId ? s.fileTarget : null));
+  useEffect(() => { if (fileTarget) { setSelected(fileTarget.path); setShowPreview(true); } }, [fileTarget]);
   const frame = useRef<HTMLDivElement>(null);
   // Wide: tree left, preview right. Narrow: the tree fills the panel; a picked file replaces it, with a way back.
   const narrow = useNarrowerThan(frame, LAYOUT.filesSplitMinWidth);
@@ -137,8 +143,13 @@ export function FilesView({ projectId }: { projectId: string }) {
                 <Tooltip label={`Open in ${editor.label}`} side="bottom">
                   <IconButton label={`Open in ${editor.label}`} size="xs" variant="ghost-muted" onClick={() => editor.open(abs)}><Code /></IconButton>
                 </Tooltip>
+                {filePopped ? null : (
+                  <Tooltip label="Pop out to new window" side="bottom">
+                    <IconButton label="Pop out file" size="xs" variant="ghost-muted" onClick={() => void actions.popOut({ kind: 'file', projectId, ref: { path: selected } })}><PictureInPicture2 /></IconButton>
+                  </Tooltip>
+                )}
               </div>
-              <div className="flex min-h-0 flex-1 flex-col overflow-auto"><FilePreview root={root} path={selected} /></div>
+              {filePopped ? <PoppedOutStub compact view={filePopped} /> : <div className="flex min-h-0 flex-1 flex-col overflow-auto"><FilePreview root={root} path={selected} /></div>}
             </>
           ) : (
             <div className="flex flex-1 items-center justify-center p-4"><p className="text-xs text-muted-foreground">Pick a file to preview</p></div>

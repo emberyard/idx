@@ -7,7 +7,8 @@ import { useEditor } from '../lib/editor';
 import { joinPath } from '../lib/fileUrl';
 import { useAsync } from '../lib/useAsync';
 import { useClient, useIdx } from '../store/context';
-import { selectActiveSessionId } from '../store/selectors';
+import { poppedElsewhere, selectActiveSessionId } from '../store/selectors';
+import { PoppedOutStub } from '../views/PoppedOutStub';
 import { EMPTY_MESSAGES } from '../store/store';
 import { AsyncBoundary, Dialog, DropdownMenu, Button, EmptyState, IconButton, SkeletonList, Tabs, toast, Tooltip, TruncatePath } from '../ui';
 import { projectRelative } from '../chat/paths';
@@ -107,7 +108,13 @@ function FileSection({ file, path, abs, mode, target, reverted, onRevert }: File
   );
 }
 
+/** ticket 7: the project's diff, unless it is popped out into its own window (then it is shown there only). */
 export function DiffView({ projectId }: { projectId: string }) {
+  const popped = useIdx((s) => poppedElsewhere(s, { kind: 'diff', projectId, ref: {} }));
+  return popped ? <PoppedOutStub view={popped} /> : <ProjectDiff projectId={projectId} />;
+}
+
+function ProjectDiff({ projectId }: { projectId: string }) {
   const client = useClient();
   const sessionId = useIdx((s) => (s.activeProjectId === projectId ? selectActiveSessionId(s) : null));
   const messages = useIdx((s) => (sessionId ? s.messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));

@@ -7,6 +7,7 @@ import type { Log } from '../log';
 import type { UpdaterController } from '../updater/updater';
 import type { DragCoordinator } from '../windows/drag';
 import type { WindowManager } from '../windows/window-manager';
+import type { ViewController } from '../windows/view-controller';
 import { parseArgs, type IpcArgs, type IpcChannel } from './schemas';
 import type { PreparedAttachment } from '../shell/attachments';
 import type { DataRemoval } from '../uninstall/electron-data-removal';
@@ -20,6 +21,8 @@ export interface IpcLike {
 export interface IpcDeps {
   windows: Pick<WindowManager, 'getState' | 'update' | 'moveProject' | 'openNew' | 'windowOf' | 'focusProject'>;
   drag: Pick<DragCoordinator, 'start' | 'drop' | 'end'>;
+  /** IDX-7 pop-out / dock back (absent in tests that predate it). */
+  views?: Pick<ViewController, 'popOut' | 'dock' | 'dockWindow' | 'focusView'>;
   browser: Pick<BrowserManager, 'openTab' | 'closeTab' | 'activate' | 'list' | 'navigate' | 'back' | 'forward' | 'reload' | 'setPanel' | 'projectOf'>;
   updater: Pick<UpdaterController, 'check' | 'install' | 'getStatus'>;
   showProjectMenu(windowId: string, projectId: string): void;
@@ -142,4 +145,13 @@ export function registerIpc(ipc: IpcLike, d: IpcDeps): void {
   handle(IPC.updateCheck, (e) => { who(e); d.updater.check(); });
   handle(IPC.updateInstall, (e) => { who(e); return d.updater.install(); });
   handle(IPC.updateGetStatus, (e) => { who(e); return d.updater.getStatus(); });
+
+  // IDX-7: only the window that holds a project pops its views out; any window may dock or find a view.
+  const views = d.views;
+  if (views) {
+    handle(IPC.viewPopOut, (e, [spec]) => views.popOut(own(e, spec.projectId), spec));
+    handle(IPC.viewDock, async (e, [viewId]) => { who(e); await views.dock(viewId); });
+    handle(IPC.viewDockWindow, (e) => views.dockWindow(who(e)));
+    handle(IPC.viewFocus, (e, [viewId]) => { who(e); return views.focusView(viewId); });
+  }
 }

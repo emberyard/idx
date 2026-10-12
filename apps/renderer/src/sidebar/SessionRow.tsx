@@ -1,6 +1,8 @@
 import { RENDERER } from '#config';
+import { preload } from '../host/preload';
+import { poppedSession } from '../store/selectors';
 import type { Session } from '../host/rpc';
-import { Archive, Copy, Ellipsis, GitFork, Pencil, Pin, PinOff, SquareTerminal } from 'lucide-react';
+import { Archive, ArrowDownToLine, Copy, Ellipsis, GitFork, Pencil, PictureInPicture2, Pin, PinOff, SquareTerminal } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { isContextMenuKey } from '../lib/dom';
@@ -20,7 +22,7 @@ const copy = (text: string, what: string) => {
 };
 
 /** The row's quick actions: the same menu from the hover ⋯ and from a right-click. */
-function sessionMenu(session: Session, actions: ReturnType<typeof useActions>, rename: () => void): MenuEntry[] {
+function sessionMenu(session: Session, actions: ReturnType<typeof useActions>, rename: () => void, poppedViewId: string | null): MenuEntry[] {
   const claude = session.kind === 'claude';
   return [
     { kind: 'item', id: 'rename', label: 'Rename…', icon: Pencil, onSelect: rename },
@@ -35,6 +37,12 @@ function sessionMenu(session: Session, actions: ReturnType<typeof useActions>, r
           onSelect: () => copy(`${RENDERER.resumeCommand} ${session.providerSessionId}`, 'resume command') } satisfies MenuEntry]
       : []),
     ...(claude ? [{ kind: 'item', id: 'terminal', label: 'Open in terminal', icon: SquareTerminal, onSelect: () => void actions.openTerminal(session.id) } satisfies MenuEntry] : []),
+    // ticket 7: one window per chat. Popped out: go to it or dock it back; else pop it out.
+    ...(poppedViewId
+      ? [{ kind: 'item', id: 'go-to-window', label: 'Go to its window', icon: PictureInPicture2, onSelect: () => void preload().views.focus(poppedViewId) } satisfies MenuEntry,
+        { kind: 'item', id: 'dock-back', label: 'Dock back', icon: ArrowDownToLine, onSelect: () => void actions.dockBack(poppedViewId) } satisfies MenuEntry]
+      : [{ kind: 'item', id: 'pop-out', label: 'Open in new window', icon: PictureInPicture2,
+          onSelect: () => void actions.popOut({ kind: 'session', projectId: session.projectId, ref: { sessionId: session.id } }) } satisfies MenuEntry]),
     { kind: 'separator', id: 'sep-archive' },
     { kind: 'item', id: 'archive', label: 'Archive', icon: Archive, onSelect: () => actions.archiveSession(session.id) },
   ];
@@ -48,6 +56,7 @@ export function SessionRow({ session, active, slim = false, now, onSelect }: { s
   const finished = session.status === 'done';
   const projectModel = usePreferredModel(session.projectId);
   const actions = useActions();
+  const poppedViewId = useIdx((s) => poppedSession(s, session.projectId, session.id)?.id ?? null);
   const dots = useRef<HTMLButtonElement | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
@@ -88,6 +97,7 @@ export function SessionRow({ session, active, slim = false, now, onSelect }: { s
           <StatusGlyph kind={g.kind} label={g.label} />
           <Truncate text={session.title} className={cn('text-sm font-medium', slim ? 'text-sidebar-muted-foreground' : 'text-sidebar-foreground')} />
           {finished ? <span className="shrink-0 text-xs text-sidebar-subtle-foreground">finished</span> : null}
+          {poppedViewId ? <PictureInPicture2 aria-label="Open in its own window" className="size-icon-status shrink-0 text-sidebar-muted-foreground" /> : null}
           {/* The ⋯ fades in over the time on hover (opacity only, design language §8). */}
           <span className="ml-auto flex shrink-0 items-center gap-1 text-xs tabular-nums text-sidebar-muted-foreground transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0">
             {session.pinned ? <Pin aria-label="Pinned" className="size-icon-status" /> : null}
@@ -109,7 +119,7 @@ export function SessionRow({ session, active, slim = false, now, onSelect }: { s
         align="end"
         open={menuOpen}
         onOpenChange={setMenuOpen}
-        entries={menuOpen ? sessionMenu(session, actions, () => setRenaming(true)) : []}
+        entries={menuOpen ? sessionMenu(session, actions, () => setRenaming(true), poppedViewId) : []}
         trigger={(p) => (
           <IconButton
             {...p}

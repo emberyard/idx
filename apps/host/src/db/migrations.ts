@@ -134,4 +134,20 @@ export const migrations: readonly string[] = [
   );
   CREATE TABLE secret_meta (key TEXT PRIMARY KEY, value BLOB NOT NULL);
   `,
+  // v6 (IDX-7 detachable views): a window is a project window or a view window; popped-out views are rows keyed by
+  // their target (UNIQUE: a view is never in two windows at once).
+  `
+  ALTER TABLE windows ADD COLUMN kind TEXT NOT NULL DEFAULT 'project' CHECK (kind IN ('project','view'));
+  CREATE TABLE views (
+    id TEXT PRIMARY KEY,
+    kind TEXT NOT NULL CHECK (kind IN ('session','terminal','diff','file')),
+    project_id TEXT NOT NULL,
+    ref TEXT NOT NULL,
+    target_key TEXT NOT NULL UNIQUE,
+    window_id TEXT NOT NULL,
+    home_window_id TEXT,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX views_window ON views(window_id);
+  `,
 ];

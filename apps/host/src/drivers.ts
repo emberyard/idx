@@ -1,5 +1,5 @@
 import { ClaudeDriver, probeClaudeModels } from '@idx/adapter-claude';
-import { ENV_FAKE_DRIVER } from '@idx/protocol/config';
+import { ENV_FAKE_DRIVER, FAKE_DRIVER_PERMISSION_PROMPT } from '@idx/protocol/config';
 import { MODELS } from '@idx/protocol/config';
 import type { DriverRegistry, ModelOption } from '@idx/protocol/driver';
 import { claudeDriverConfig } from './claude-config.js';
@@ -15,7 +15,7 @@ export function defaultDrivers(
   opts: { claudeExecutable?: (() => string) | undefined } = {},
 ): DriverRegistry {
   if (env[ENV_FAKE_DRIVER] === '1') {
-    return { claude: (sessionId) => Object.assign(new FakeDriver(sessionId, { autoReply: true }), { commands: FAKE_DEV_COMMANDS, models: FAKE_DEV_MODELS }) };
+    return { claude: (sessionId) => Object.assign(new FakeDriver(sessionId, { autoReply: true, permissionPrefix: FAKE_DRIVER_PERMISSION_PROMPT }), { commands: FAKE_DEV_COMMANDS, models: FAKE_DEV_MODELS }) };
   }
   const cfg = claudeDriverConfig({ env });
   return {

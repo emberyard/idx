@@ -9,6 +9,8 @@ export type {
   Attention, Bounds, FileChange, FileDiff, Message, ModelInfo, Part, Permission, PermissionDecision, PermissionMode,
   HostSettings, Profile, Project, Session, SessionStatus, SlashCommand,
 } from '@idx/protocol/schemas';
+import type { View } from '@idx/protocol/schemas';
+export type { View };
 import type { Attention, ClaudeCheck, FileDiff, HostSettings, McpServer, Message, ModelInfo, Permission, PermissionDecision, PermissionMode, Profile, Project, SecretsStatus, Session, SessionSearchHit, SlashCommand } from '@idx/protocol/schemas';
 export type { ClaudeCheck, McpServer, SecretsStatus, SessionSearchHit };
 
@@ -129,6 +131,8 @@ export interface RpcMap {
   'attention.list': { params: Empty; result: AttentionItem[] };
   'attention.dismiss': { params: { sessionId: string }; result: void };
   'window.list': { params: Empty; result: Window[] };
+  /** ticket 7: popped-out views (none = every view is at home in its project window). */
+  'view.list': { params: Empty; result: View[] };
   'profile.list': { params: Empty; result: Profile[] };
   /** Sets (null clears) one env var; returns the profile with every value masked. */
   'profile.setEnv': { params: { profileId: string; name: string; value: string | null }; result: Profile };
@@ -155,6 +159,8 @@ export interface EventMap {
   /** No projectId on the wire: match `root` against the project's path. `error` comes with empty `changes`. */
   'files.changed': { root: string; changes: FsChange[]; error?: string };
   'window.changed': { window: Window };
+  /** ticket 7: a view popped out (`removed: false`) or docked back (`removed: true`). */
+  'view.changed': { view: View; removed: boolean };
   'secrets.changed': SecretsStatus;
 }
 

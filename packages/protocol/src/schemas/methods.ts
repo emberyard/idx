@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { SEARCH } from '../config.js';
 import {
   Attention, Bounds, ClaudeCheck, McpServer, HostSettings, FileDiff, FileEntry, ModelInfo, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, PermissionMode,
-  Profile, Project, Role, SecretsStatus, Session, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow,
+  Profile, Project, Role, SecretsStatus, Session, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow, View, ViewSpec, WindowKind,
 } from './entities.js';
 
 /** One `session.search` hit: a message whose text matched, with a one-line snippet around the first match. */
@@ -200,6 +200,7 @@ export const methods = {
   'window.register': {
     params: z.object({
       id: Id.optional(),
+      kind: WindowKind.optional(),
       bounds: Bounds,
       projectIds: z.array(Id).default([]),
       activeProjectId: Id.nullable().default(null),
@@ -210,6 +211,7 @@ export const methods = {
   'window.saveLayout': {
     params: z.object({
       id: Id,
+      kind: WindowKind.optional(),
       bounds: Bounds.optional(),
       projectIds: z.array(Id).optional(),
       activeProjectId: Id.nullable().optional(),
@@ -220,6 +222,23 @@ export const methods = {
   /** IDX addition: a closed window leaves the restore set. */
   'window.unregister': { params: ById, result: Ok },
   'window.list': { params: Empty, result: z.array(AppWindow) },
+
+  /** IDX-7: popped-out views (one row per view; none = every view is at home in its project window). */
+  'view.list': { params: Empty, result: z.array(View) },
+  /**
+   * Places a view in `windowId`. One placement per target: when the target is already placed somewhere the existing
+   * row comes back untouched with `existing: true` (the caller focuses that window; nothing is ever copied).
+   */
+  'view.open': {
+    params: z.object({ spec: ViewSpec, windowId: Id, homeWindowId: Id.nullable().default(null) }),
+    result: z.object({ view: View, existing: z.boolean() }),
+  },
+  /** Moves a placed view to another window (one row update). */
+  'view.move': { params: z.object({ id: Id, windowId: Id }), result: View },
+  /** Dock back / close: the row goes; the thing behind it (driver, PTY, file) is untouched. */
+  'view.close': { params: ById, result: Ok },
+  /** Where a session or terminal is popped out to, or null when it is at home. */
+  'view.locate': { params: z.object({ sessionId: Id.optional(), terminalId: Id.optional() }), result: View.nullable() },
 
   /** IDX additions: host-applied settings (sandbox cleanup). `set` merges a partial update. */
   'settings.get': { params: Empty, result: HostSettings },

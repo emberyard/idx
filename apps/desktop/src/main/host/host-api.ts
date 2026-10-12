@@ -1,7 +1,7 @@
 import { DEFAULT_SESSION_TITLE } from '@idx/protocol/config';
 import { SecretsStatus, type EventName, type MethodName } from '@idx/protocol/schemas';
 import type { SecretsHost } from '../secrets/secret-key';
-import type { SavedWindow } from '../windows/types';
+import type { SavedWindow, ViewKind, ViewRecord, ViewSpec } from '../windows/types';
 import type { HostEndpoint } from './supervisor';
 
 export type AttentionKind = 'permission' | 'question' | 'done' | 'error';
@@ -29,6 +29,12 @@ export interface HostApi {
   windowRegister(w: SavedWindow): Promise<void>;
   windowSaveLayout(w: SavedWindow): Promise<void>;
   windowUnregister(id: string): Promise<void>;
+  /** IDX-7: popped-out views (host-owned, one row per target). */
+  viewList(): Promise<ViewRecord[]>;
+  /** Places a view in `windowId`; an already placed target comes back with `existing: true` (never copied). */
+  viewOpen(spec: ViewSpec, windowId: string, homeWindowId: string | null): Promise<{ view: ViewRecord; existing: boolean }>;
+  viewClose(id: string): Promise<void>;
+  viewLocate(q: { sessionId?: string; terminalId?: string }): Promise<ViewRecord | null>;
   attentionList(): Promise<AttentionItem[]>;
   projectList(): Promise<ProjectSummary[]>;
   /** Live sessions' titles by id, every project (Dock rows). */
@@ -59,12 +65,27 @@ function listFrom(raw: unknown, key: string): unknown[] {
   return [];
 }
 
+const VIEW_KINDS: ReadonlySet<string> = new Set(['session', 'terminal', 'diff', 'file']);
+
+export function toViewRecord(raw: unknown): ViewRecord | null {
+  if (!isObj(raw)) return null;
+  const { id, kind, projectId, ref, windowId, homeWindowId } = raw;
+  if (typeof id !== 'string' || typeof kind !== 'string' || !VIEW_KINDS.has(kind) || typeof projectId !== 'string' || typeof windowId !== 'string' || !isObj(ref)) return null;
+  const r: ViewRecord['ref'] = {};
+  if (typeof ref['sessionId'] === 'string') r.sessionId = ref['sessionId'];
+  if (typeof ref['terminalId'] === 'string') r.terminalId = ref['terminalId'];
+  if (typeof ref['path'] === 'string') r.path = ref['path'];
+  if (isObj(ref['launch'])) r.launch = ref['launch'];
+  return { id, kind: kind as ViewKind, projectId, ref: r, windowId, homeWindowId: typeof homeWindowId === 'string' ? homeWindowId : null };
+}
+
 export function toSavedWindow(raw: unknown): SavedWindow | null {
   if (!isObj(raw)) return null;
   const { id, bounds, projectIds, activeProjectId, layout } = raw;
   if (typeof id !== 'string' || !isRect(bounds) || !isStringArray(projectIds)) return null;
   return {
     id,
+    ...(raw['kind'] === 'view' ? { kind: 'view' as const } : {}),
     bounds: { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height },
     projectIds: [...projectIds],
     activeProjectId: typeof activeProjectId === 'string' ? activeProjectId : null,
@@ -76,6 +97,7 @@ export function toSavedWindow(raw: unknown): SavedWindow | null {
 function toWire(w: SavedWindow): Record<string, unknown> {
   return {
     id: w.id,
+    ...(w.kind === 'view' ? { kind: 'view' } : {}),
     bounds: { ...w.bounds },
     projectIds: [...w.projectIds],
     activeProjectId: w.activeProjectId,
@@ -176,6 +198,21 @@ export class HostConnection implements HostApi {
   }
   async windowUnregister(id: string): Promise<void> {
     await this.call('window.unregister', { id });
+  }
+  async viewList(): Promise<ViewRecord[]> {
+    return listFrom(await this.call('view.list', {}), 'views').map(toViewRecord).filter(notNull);
+  }
+  async viewOpen(spec: ViewSpec, windowId: string, homeWindowId: string | null): Promise<{ view: ViewRecord; existing: boolean }> {
+    const r = await this.call('view.open', { spec, windowId, homeWindowId });
+    const view = isObj(r) ? toViewRecord(r['view']) : null;
+    if (!view || !isObj(r)) throw new Error('view.open: bad result');
+    return { view, existing: r['existing'] === true };
+  }
+  async viewClose(id: string): Promise<void> {
+    await this.call('view.close', { id });
+  }
+  async viewLocate(q: { sessionId?: string; terminalId?: string }): Promise<ViewRecord | null> {
+    return toViewRecord(await this.call('view.locate', q));
   }
   async attentionList(): Promise<AttentionItem[]> {
     return listFrom(await this.call('attention.list', {}), 'items').map(toAttention).filter(notNull);

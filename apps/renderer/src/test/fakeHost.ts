@@ -13,7 +13,7 @@ export interface FakeHost extends HostClient {
 const DEFAULTS: Partial<Record<keyof RpcMap, unknown>> = {
   'project.list': [], 'session.list': [], 'session.messages': { messages: [], pendingPermissions: [] }, 'session.commands': [],
   'session.models': [], 'session.diff': [], 'files.tree': [], 'files.scan': { entries: [], truncated: false }, 'attention.list': [],
-  'window.list': [], 'profile.list': [], 'host.version': { version: '0.0.0-test' },
+  'window.list': [], 'view.list': [], 'profile.list': [], 'host.version': { version: '0.0.0-test' },
   'settings.get': { sandboxCleanupDays: 14 }, 'session.search': [], 'secrets.status': { state: 'keychain', sealed: false, keyRequested: false },
 };
 

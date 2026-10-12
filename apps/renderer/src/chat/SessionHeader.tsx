@@ -1,5 +1,6 @@
-import { MODELS, permissionModeInfo } from '#config';
-import { Archive, ChevronDown, Copy, Cpu, Ellipsis, GitFork, Pencil, Pin, PinOff, ShieldCheck, ShieldOff, SquareTerminal } from 'lucide-react';
+import { keysFor, MODELS, permissionModeInfo } from '#config';
+import { formatShortcut } from '../lib/format';
+import { Archive, ArrowDownToLine, ChevronDown, Copy, Cpu, Ellipsis, GitFork, Pencil, PictureInPicture2, Pin, PinOff, ShieldCheck, ShieldOff, SquareTerminal } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { modelLabel } from '../composer/models';
 import { useShortcuts } from '../keys/shortcuts';
@@ -68,6 +69,7 @@ export function SessionHeader() {
   const actions = useActions();
   const sa = useSessionActions();
   const openIn = useOpenInEntries();
+  const inViewWindow = useIdx((s) => s.windowKind === 'view');
   const [editing, setEditing] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuAnchor = useRef<HTMLDivElement>(null);
@@ -96,6 +98,11 @@ export function SessionHeader() {
     { kind: 'item', id: 'archive', label: 'Archive', icon: Archive, onSelect: () => void sa.archiveSession(sessionId) },
     { kind: 'separator', id: 'sep-1' },
     { kind: 'item', id: 'copy', label: 'Copy transcript (Markdown)', icon: Copy, onSelect: copyTranscript },
+    // ticket 7: pop the chat out into its own window (composer and approvals go with it), or, there, dock it back.
+    inViewWindow
+      ? { kind: 'item', id: 'dock-back', label: 'Dock back', icon: ArrowDownToLine, description: formatShortcut(keysFor('view.dockBack')), onSelect: () => void actions.dockBack() }
+      : { kind: 'item', id: 'pop-out', label: 'Pop out to new window', icon: PictureInPicture2, description: formatShortcut(keysFor('view.popOut')),
+        onSelect: () => void actions.popOut({ kind: 'session', projectId: session.projectId, ref: { sessionId } }) },
     { kind: 'item', id: 'terminal', label: 'Open in terminal', icon: SquareTerminal, disabled: !started, ...(started ? {} : { description: 'After the first reply' }), onSelect: () => void actions.openTerminal(sessionId) },
     // Decision D4: the session's folder in any installed editor, config order; Finder is Reveal in Finder.
     ...(project ? [{ kind: 'separator', id: 'sep-open-in' } satisfies MenuEntry, ...openIn(project.path)] : []),

@@ -11,11 +11,17 @@ export function createElectronWindowFactory(o: {
   background: () => string;
   /** IDX-52: native title before the page sets its own. */
   title?: string;
+  /** IDX-7 scratch instances (dev only): windows are never shown; CDP drives and captures them. */
+  hidden?: boolean;
 }): WindowFactory & { browserWindow(windowId: string): BrowserWindow | undefined } {
   const wins = new Map<string, BrowserWindow>();
   return {
-    create(windowId, bounds) {
-      const win = new BrowserWindow(buildWindowOptions({ bounds, preloadPath: o.preloadPath, windowId, backgroundColor: o.background(), ...(o.title === undefined ? {} : { title: o.title }) }));
+    create(windowId, bounds, kind) {
+      const opts = buildWindowOptions({ bounds, preloadPath: o.preloadPath, windowId, backgroundColor: o.background(), ...(o.title === undefined ? {} : { title: o.title }), ...(kind === 'view' ? { kind } : {}) });
+      // A hidden window must still lay out and paint at its real size (CDP captures it).
+      if (o.hidden) opts.webPreferences = { ...opts.webPreferences, backgroundThrottling: false };
+      if (o.hidden) opts.paintWhenInitiallyHidden = true;
+      const win = new BrowserWindow(opts);
       wins.set(windowId, win);
       win.on('closed', () => { wins.delete(windowId); });
       const wc = win.webContents;
@@ -28,10 +34,10 @@ export function createElectronWindowFactory(o: {
         if (isSafeExternalUrl(url)) void shell.openExternal(url);
         return { action: 'deny' };
       });
-      win.once('ready-to-show', () => win.show());
+      if (!o.hidden) win.once('ready-to-show', () => win.show());
       if (o.renderer.kind === 'url') void win.loadURL(o.renderer.url);
       else void win.loadFile(o.renderer.path);
-      return toHandle(win);
+      return toHandle(win, o.hidden === true);
     },
     workAreas() {
       const primary = screen.getPrimaryDisplay();
@@ -41,15 +47,16 @@ export function createElectronWindowFactory(o: {
   };
 }
 
-function toHandle(win: BrowserWindow): WindowHandle {
+function toHandle(win: BrowserWindow, hidden: boolean): WindowHandle {
   return {
     nativeId: win.id,
     getBounds: () => win.getBounds(),
     setBounds: (b) => { if (!win.isDestroyed()) win.setBounds(b); },
     isDestroyed: () => win.isDestroyed(),
     isFocused: () => !win.isDestroyed() && win.isFocused(),
+    getContentBounds: () => win.getContentBounds(),
     focus: () => {
-      if (win.isDestroyed()) return;
+      if (win.isDestroyed() || hidden) return; // a hidden scratch window is never shown (WindowManager logs the focus)
       if (win.isMinimized()) win.restore();
       win.focus();
     },

@@ -5,7 +5,7 @@ import { runShortcut } from '../keys/shortcuts';
 import { Search } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
-import { isListedSession, isProjectBusy, placeOf, SANDBOX_PLACE, selectActiveSessionId, sidebarChats } from '../store/selectors';
+import { isListedSession, isProjectBusy, placeOf, poppedSession, SANDBOX_PLACE, selectActiveSessionId, sidebarChats } from '../store/selectors';
 import { useTheme } from '../theme/theme';
 import { Dialog, Kbd, Listbox, moveActive, optionDomId } from '../ui';
 import { type PaletteItem, rankPalette } from './palette';
@@ -44,6 +44,9 @@ export function CommandPalette() {
       id: `session:${x.id}`, group: 'Sessions', label: x.title, hint: placeOf(projects[x.projectId]), recency: x.lastEventAt,
       running: x.status === 'working' || x.status === 'needs_you',
       run: () => {
+        // ticket 7: a chat popped out into its own window is focused there, never reopened here.
+        const popped = poppedSession(store.getState(), x.projectId, x.id);
+        if (popped) { void preload().views.focus(popped.id); return; }
         if (projects[x.projectId]?.kind === 'sandbox') { void actions.openChat(x.projectId, x.id); return; }
         void actions.openProject(x.projectId); actions.selectSession(x.projectId, x.id);
       },
@@ -54,6 +57,7 @@ export function CommandPalette() {
     const sc = (id: ShortcutId, label: string, run: () => void): PaletteItem => cmd(id, label, run, shortcutInfo(id).keys[0]);
     const active = st.activeProjectId ? projects[st.activeProjectId] : undefined;
     const activeSession = selectActiveSessionId(st);
+    const sessionPopped = st.activeProjectId ? poppedSession(st, st.activeProjectId, activeSession) !== null : false;
     const turnRunning = activeSession ? sessions[activeSession]?.status === 'working' : false;
     const pinned = st.pinnedChats ?? [];
     const stripPinnedCmd = (id: string): PaletteItem => (pinned.includes(id)
@@ -82,6 +86,10 @@ export function CommandPalette() {
       cmd('browser', 'Show browser', () => actions.openPanel('browser')),
       cmd('diff', 'Show diff', () => actions.openPanel('diff')),
       cmd('terminal', 'New terminal', () => void actions.openTerminal()),
+      // ticket 7: pop-out / dock back, from ⌘K too.
+      ...(sessionPopped ? [sc('view.dockBack', 'Dock back the chat', () => void actions.dockBack())]
+        : activeSession ? [sc('view.popOut', 'Pop out the chat to a new window', () => void actions.popOutChat())] : []),
+      ...(active ? [cmd('pop-out-diff', 'Pop out the diff to a new window', () => void actions.popOut({ kind: 'diff', projectId: active.id, ref: activeSession ? { sessionId: activeSession } : {} }))] : []),
       sc('settings.open', 'Open settings', () => actions.openSettings()),
       cmd('theme-dark', 'Appearance: dark', () => setTheme('dark')),
       cmd('theme-light', 'Appearance: light', () => setTheme('light')),

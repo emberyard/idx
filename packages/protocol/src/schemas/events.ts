@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { Attention, AttentionKind, AppWindow, FsChange, Id, Message, Permission, Project, SecretsStatus, Session, SessionStatus } from './entities.js';
+import { Attention, AttentionKind, AppWindow, FsChange, Id, Message, Permission, Project, SecretsStatus, Session, SessionStatus, View } from './entities.js';
 
 /**
  * Payload of `session.event`. `message` is an upsert keyed by message id (streaming re-sends);
@@ -32,6 +32,8 @@ export const events = {
   'files.changed': z.object({ root: z.string(), changes: z.array(FsChange), error: z.string().optional() }),
   /** IDX addition (subsystem D): a window's projects or layout changed. */
   'window.changed': z.object({ window: AppWindow }),
+  /** IDX-7: a view was popped out or moved (`removed: false`), or docked back / closed (`removed: true`). */
+  'view.changed': z.object({ view: View, removed: z.boolean() }),
   /** IDX-34: the secret store was unlocked, refused, or found unavailable. */
   'secrets.changed': SecretsStatus,
 } as const satisfies Record<string, z.ZodType>;

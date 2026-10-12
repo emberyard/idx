@@ -2,7 +2,7 @@ import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'ele
 import { parseBridgeArgs } from '../shared/bridge-args';
 import type {
   PreparedAttachment,
-  BridgeBootstrap, BrowserTab, DataPlan, EditorId, HostInfo, IdxBridge, MenuCommand, MoveOutcome, PanelRect, Unsubscribe, UpdateStatus, WindowPatch, WindowState,
+  BridgeBootstrap, BrowserTab, DockedView, PopOutOutcome, ViewSpec, DataPlan, EditorId, HostInfo, IdxBridge, MenuCommand, MoveOutcome, PanelRect, Unsubscribe, UpdateStatus, WindowPatch, WindowState,
 } from '../shared/bridge';
 import { toIdxFileUrl } from '../shared/file-url';
 import { heldChannel } from '../shared/held-channel';
@@ -28,6 +28,11 @@ const menuCommands = heldChannel<MenuCommand>((deliver) => {
   ipcRenderer.on(IPC.menuCommand, (_e: IpcRendererEvent, cmd: MenuCommand) => deliver(cmd));
 }, MENU_COMMAND_QUEUE_MAX);
 
+// IDX-7: a view docked into a window main just opened arrives before the app subscribes: hold it.
+const dockedViews = heldChannel<DockedView>((deliver) => {
+  ipcRenderer.on(IPC.viewDocked, (_e: IpcRendererEvent, v: DockedView) => deliver(v));
+}, MENU_COMMAND_QUEUE_MAX);
+
 const invoke = <T>(channel: string, ...a: unknown[]): Promise<T> => ipcRenderer.invoke(channel, ...a) as Promise<T>;
 
 const bridge: IdxBridge = {
@@ -38,6 +43,7 @@ const bridge: IdxBridge = {
   appVersion: boot.appVersion,
   productName: boot.productName,
   windowId: args.windowId,
+  windowKind: args.kind ?? 'project',
   platform: process.platform,
   onHost: (cb) => subscribe<HostInfo>(IPC.hostChanged, cb),
   window: {
@@ -48,6 +54,13 @@ const bridge: IdxBridge = {
     focusProject: (projectId) => invoke<boolean>(IPC.windowFocusProject, projectId),
     showProjectMenu: (projectId) => invoke<void>(IPC.windowProjectMenu, projectId),
     onState: (cb) => subscribe<WindowState>(IPC.windowState, cb),
+  },
+  views: {
+    popOut: (spec: ViewSpec) => invoke<PopOutOutcome>(IPC.viewPopOut, spec),
+    dock: (viewId) => invoke<void>(IPC.viewDock, viewId),
+    dockThisWindow: () => invoke<void>(IPC.viewDockWindow),
+    focus: (viewId) => invoke<boolean>(IPC.viewFocus, viewId),
+    onDocked: (cb) => dockedViews.subscribe(cb),
   },
   drag: {
     start: (projectId) => { ipcRenderer.send(IPC.dragStart, projectId); },

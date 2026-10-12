@@ -5,13 +5,13 @@
 
 // ---------- Bridge (subsystem C) ----------
 import type {
-  BrowserTab as BridgeTab, DataPlan, IdxBridge, MenuCommand, PreparedAttachment, UpdateStatus as BridgeUpdate, WindowState,
+  BrowserTab as BridgeTab, DataPlan, DockedView, PopOutOutcome, ViewSpec, IdxBridge, MenuCommand, PreparedAttachment, UpdateStatus as BridgeUpdate, WindowState,
 } from '@idx/desktop/bridge';
 import { PRODUCT_NAME, type EditorChoice, type EditorId } from '#config';
 import { layoutFromWire, layoutToWire } from './client';
 import type { PanelLayout, RendererLayout } from './rpc';
 
-export type { IdxBridge, MenuCommand };
+export type { DockedView, IdxBridge, MenuCommand, PopOutOutcome, ViewSpec };
 
 // ---------- Renderer-facing contract ----------
 export interface Bounds { x: number; y: number; width: number; height: number }
@@ -36,6 +36,16 @@ const snapshotFromBridge = (w: WindowState): WindowSnapshot => ({
 
 export interface IdxPreload {
   windowId: string;
+  /** ticket 7: 'view' = this window shows one popped-out view (slim chrome); else a project window. */
+  windowKind: 'project' | 'view';
+  /** ticket 7: pop out / dock back. Main owns the windows; the host owns the views (one window per view). */
+  views: {
+    popOut(spec: ViewSpec): Promise<PopOutOutcome>;
+    dock(viewId: string): Promise<void>;
+    dockThisWindow(): Promise<void>;
+    focus(viewId: string): Promise<boolean>;
+    onDocked(cb: (view: DockedView) => void): () => void;
+  };
   /** False when this window opened before the host was ready: wait for `onHost`. */
   hostReady: boolean;
   hostPort: number;
@@ -143,6 +153,14 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
   };
   return {
     windowId: b.windowId,
+    windowKind: b.windowKind ?? 'project',
+    views: {
+      popOut: (spec) => b.views.popOut(spec),
+      dock: (viewId) => b.views.dock(viewId),
+      dockThisWindow: () => b.views.dockThisWindow(),
+      focus: (viewId) => b.views.focus(viewId).catch(() => false),
+      onDocked: (cb) => b.views.onDocked(cb),
+    },
     hostReady: b.hostReady,
     hostPort: b.hostPort,
     hostToken: b.hostToken,
