@@ -722,6 +722,8 @@ export const SHORTCUTS = [
    */
   { id: 'session.close', keys: ['mod+w'], label: 'Close session view', scope: 'app', menu: 'file', menuLabel: 'Close Session View', command: 'close-session-view' },
   { id: 'window.close', keys: ['mod+shift+w'], label: 'Close window', scope: 'app', menu: 'file' },
+  // Polish A (IDX-60): the last closed tab or popped-out view in this window; with none, the last closed window.
+  { id: 'tab.reopen', keys: ['mod+shift+t'], label: 'Reopen closed tab or window', scope: 'app', menu: 'file', menuLabel: 'Reopen Closed Tab', command: 'reopen-closed' },
   { id: 'settings.open', keys: ['mod+,'], label: 'Settings', scope: 'app', menu: 'app', menuLabel: 'Settings…', command: 'settings' },
   { id: 'composer.pasteScreenshot', keys: ['mod+shift+v'], label: 'Attach latest screenshot', scope: 'app', menu: 'edit', menuLabel: 'Paste Last Screenshot', command: 'paste-last-screenshot' },
   { id: 'edit.pasteMatchStyle', keys: ['mod+alt+shift+v'], label: 'Paste and match style', scope: 'app', menu: 'edit' },
@@ -817,6 +819,46 @@ export const PERF = {
   eagerResumeConcurrency: 2,
   /** Renderer: deltas are applied once per animation frame; this timer flushes them when rAF is throttled (hidden window). */
   deltaFlushFallbackMs: 100,
+  /**
+   * Polish A (IDX-60) budgets, measured on a hidden scratch instance (CDP + main-process timers). Numbers and method:
+   * docs/perf/perf-report.md ("Pass 2"). `perf-budgets.test.ts` guards the ones a unit test can see.
+   */
+  budgets: {
+    /** Process spawn → first contentful paint of the first window. */
+    firstPaintMs: 800,
+    /** Process spawn → hydrated UI with a usable composer. */
+    interactiveMs: 1200,
+    /** Click a session row → its transcript's last row painted. */
+    chatSwitchMs: 100,
+    /** Keydown in the composer → next paint, p95, with a 2,000-message chat open. */
+    keystrokeP95Ms: 16,
+    /** Click → a 2,000-message chat's last row painted. */
+    openLongChatMs: 150,
+    /** ⌘⇧N / pop-out → the new window hydrated. */
+    windowOpenMs: 600,
+    /** Cumulative layout shift of one flow (launch, chat switch, streaming, panel open, composer growing). */
+    layoutShift: 0.01,
+  },
+} as const;
+
+/**
+ * Polish A (IDX-60): tab and window lifecycle. Closing a tab or a window never stops a chat or archives anything;
+ * ⌘⇧T brings back the last closed tab or popped-out view in this window, then the last closed window.
+ */
+export const LIFECYCLE = {
+  /** Closed tabs / views remembered per window (oldest dropped first). */
+  closedTabsMax: 25,
+  /** Closed windows remembered per app run. */
+  closedWindowsMax: 10,
+  /** Composer drafts are written to local storage this long after the last keystroke. */
+  draftSaveDebounceMs: 400,
+  /** A saved draft or scroll position older than this is dropped at launch. */
+  restoreMaxAgeMs: 30 * 24 * 60 * 60 * 1000,
+  /** Local-storage key prefixes (one entry per chat, so windows never overwrite each other's). */
+  draftKeyPrefix: 'idx.draft.',
+  scrollKeyPrefix: 'idx.scroll.',
+  /** Concurrent-edit hint: another chat in the same folder counts as "working at the same time" while working. */
+  concurrentHint: 'Another chat is also working in this folder',
 } as const;
 
 /** Settings ▸ Connections (audit Later): words for the MCP statuses the Claude CLI reports; unknown ones show as-is. */

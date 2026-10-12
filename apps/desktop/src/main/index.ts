@@ -391,6 +391,7 @@ async function main(): Promise<void> {
         send: (id, c) => windows.send(id, IPC.menuCommand, c),
       }),
       newWindow: () => { windows.openNew([]); },
+      reopenClosedWindow: () => { void windows.reopenClosed(); },
       checkForUpdates: () => updater.check({ manual: true }),
       openExternal: (url) => { void shell.openExternal(url); },
     }))),

@@ -92,6 +92,8 @@ export interface IdxBridge {
     openNew(projectIds?: string[]): Promise<string>;
     /** Brings forward the other window that holds this project (true), or false when none does. Never moves it. */
     focusProject(projectId: string): Promise<boolean>;
+    /** Polish A: reopens the last window the user closed this run (true), or false when there is none. */
+    reopenClosed(): Promise<boolean>;
     /** Pops the native project-tab context menu ("Move to Window ›"). */
     showProjectMenu(projectId: string): Promise<void>;
     onState(cb: (state: WindowState) => void): Unsubscribe;

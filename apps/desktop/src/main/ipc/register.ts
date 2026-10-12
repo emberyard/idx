@@ -19,7 +19,7 @@ export interface IpcLike {
 }
 
 export interface IpcDeps {
-  windows: Pick<WindowManager, 'getState' | 'update' | 'moveProject' | 'openNew' | 'windowOf' | 'focusProject'>;
+  windows: Pick<WindowManager, 'getState' | 'update' | 'moveProject' | 'openNew' | 'windowOf' | 'focusProject' | 'reopenClosed'>;
   drag: Pick<DragCoordinator, 'start' | 'drop' | 'end'>;
   /** IDX-7 pop-out / dock back (absent in tests that predate it). */
   views?: Pick<ViewController, 'popOut' | 'dock' | 'dockWindow' | 'focusView'>;
@@ -106,6 +106,8 @@ export function registerIpc(ipc: IpcLike, d: IpcDeps): void {
     if (owner === undefined || owner === me) return false;
     return d.windows.focusProject(projectId) !== undefined;
   });
+  // Polish A: ⌘⇧T with no closed tab left in this window brings back the last closed window (true when one came back).
+  handle(IPC.windowReopenClosed, async (e) => { who(e); return (await d.windows.reopenClosed()) !== undefined; });
   handle(IPC.windowProjectMenu, (e, [projectId]) => { d.showProjectMenu(own(e, projectId), projectId); });
 
   safeOn(IPC.dragStart, (e, [projectId]) => { d.drag.start(own(e, projectId), projectId); });

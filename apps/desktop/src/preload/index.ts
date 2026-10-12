@@ -52,6 +52,7 @@ const bridge: IdxBridge = {
     moveProject: (projectId, to) => invoke<MoveOutcome>(IPC.windowMoveProject, projectId, to),
     openNew: (projectIds = []) => invoke<string>(IPC.windowOpenNew, projectIds),
     focusProject: (projectId) => invoke<boolean>(IPC.windowFocusProject, projectId),
+    reopenClosed: () => invoke<boolean>(IPC.windowReopenClosed),
     showProjectMenu: (projectId) => invoke<void>(IPC.windowProjectMenu, projectId),
     onState: (cb) => subscribe<WindowState>(IPC.windowState, cb),
   },
