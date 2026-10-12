@@ -7,6 +7,8 @@ export type FixtureStep =
   | { kind: 'emit'; message: SDKMessage }
   | { kind: 'permission'; toolName: string; input: Record<string, unknown>; options: FakePermissionOptions }
   | { kind: 'awaitInterrupt' }
+  /** Pauses until the test calls `openGate()` (CLI-initiated output with no input, e.g. a background task finishing). */
+  | { kind: 'awaitGate' }
   | { kind: 'end' }
   | { kind: 'crash'; error: string };
 export interface Fixture {
@@ -35,6 +37,9 @@ export class FakeQuery implements QueryHandle {
   readonly #prompt: AsyncIterable<SDKUserMessage>;
   readonly #abort = new AbortController();
   #wake: () => void = () => {};
+  #gate: () => void = () => {};
+  readonly #gateOpen = new Promise<void>((resolve) => { this.#gate = resolve; });
+  openGate(): void { this.#gate(); }
   readonly #interrupted: Promise<void>;
 
   constructor(fixture: Fixture, prompt: AsyncIterable<SDKUserMessage>, options: Options) {
@@ -66,6 +71,9 @@ export class FakeQuery implements QueryHandle {
         }
         case 'awaitInterrupt':
           await this.#interrupted;
+          break;
+        case 'awaitGate':
+          await Promise.race([this.#gateOpen, this.#interrupted]);
           break;
         case 'end':
           return;

@@ -3,18 +3,23 @@ import type {
   SDKSystemMessage, SDKUserMessage, SDKUserMessageReplay, SlashCommand,
 } from '@anthropic-ai/claude-agent-sdk';
 import type { DriverMessage, InitInfo, Part } from '@idx/protocol/driver';
+import { ActivityMapper, type ActivityEvent } from './activity.js';
 
 export type MapperEvent =
   | { kind: 'message'; message: DriverMessage }
   | { kind: 'delta'; messageId: string; part: 'text' | 'thinking'; text: string }
-  | { kind: 'toolUse'; id: string; name: string; input: unknown }
-  | { kind: 'toolResult'; id: string; isError: boolean; toolUseResult: unknown }
+  /** `sub`: inside a subagent (counts for files changed, not for the turn's own tool count). */
+  | { kind: 'toolUse'; id: string; name: string; input: unknown; sub?: true }
+  | { kind: 'toolResult'; id: string; isError: boolean; toolUseResult: unknown; sub?: true }
   | { kind: 'assistantText'; text: string }
   | { kind: 'assistantError'; code: string }
   | { kind: 'replay'; uuid: string }
   | { kind: 'init'; info: InitInfo }
   | { kind: 'commands'; commands: SlashCommand[] }
-  | { kind: 'result'; result: SDKResultMessage };
+  | { kind: 'result'; result: SDKResultMessage }
+  /** Main-thread model output arrived (a turn is under way, even one Claude started on its own). */
+  | { kind: 'output' }
+  | ActivityEvent;
 
 export type Obj = Record<string, unknown>;
 export const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null;
@@ -72,11 +77,18 @@ export class TranscriptMapper {
   readonly #now: () => number;
   #open: DriverMessage | undefined;
   #streamMessageId: string | undefined;
+  readonly #activity: ActivityMapper;
+  /** A subagent's assistant messages, by message.id, growing block by block (persisted as they grow). */
+  readonly #subOpen = new Map<string, DriverMessage>();
 
   constructor(sessionId: string, now: () => number) {
     this.#sessionId = sessionId;
     this.#now = now;
+    this.#activity = new ActivityMapper(now);
   }
+
+  /** The CLI process ended: running tasks are marked stopped, transient activity cleared. */
+  endRunningTasks(reason: string): MapperEvent[] { return this.#activity.endRunningTasks(reason); }
 
   handle(msg: SDKMessage): MapperEvent[] {
     if (isInit(msg)) {
@@ -87,6 +99,8 @@ export class TranscriptMapper {
       } }];
     }
     if (isCommandsChanged(msg)) return [{ kind: 'commands', commands: msg.commands }];
+    const activity = this.#activity.handle(msg);
+    if (activity !== undefined) return activity;
     if (isReplay(msg)) return this.#replay(msg);
     switch (msg.type) {
       case 'assistant': return this.#assistantMessage(msg);
@@ -95,7 +109,7 @@ export class TranscriptMapper {
       case 'result': {
         const closed = this.flush();
         this.#streamMessageId = undefined;
-        return [...closed, { kind: 'result', result: msg }];
+        return [...closed, ...this.#activity.clearActivity(), { kind: 'result', result: msg }];
       }
       default: return [];
     }
@@ -110,10 +124,11 @@ export class TranscriptMapper {
   }
 
   #assistantMessage(msg: SDKAssistantMessage): MapperEvent[] {
-    if (msg.parent_tool_use_id !== null) return [];
+    if (msg.parent_tool_use_id !== null) return this.#subAssistant(msg, msg.parent_tool_use_id);
     const id = msg.message.id;
     const events: MapperEvent[] = this.#open !== undefined && this.#open.id !== id ? this.flush() : [];
-    const extra: MapperEvent[] = [];
+    // Trailing, so the transcript events keep their order: model output is under way (and any retry line is over).
+    const extra: MapperEvent[] = [{ kind: 'output' }, ...this.#activity.clearActivity()];
     if (msg.error !== undefined) extra.push({ kind: 'assistantError', code: msg.error });
     const content: unknown[] = Array.isArray(msg.message.content) ? msg.message.content : [];
     const added: Part[] = [];
@@ -137,17 +152,44 @@ export class TranscriptMapper {
     return [...this.flush(), { kind: 'replay', uuid: msg.uuid }];
   }
 
+  /**
+   * IDX-62: a subagent's own step. Kept as its own message tagged with the Agent call it runs under, written as
+   * each block lands (not partial: a subagent's text is never streamed). Empty thinking (signature only) is dropped.
+   */
+  #subAssistant(msg: SDKAssistantMessage, parent: string): MapperEvent[] {
+    const id = msg.message.id;
+    const content: unknown[] = Array.isArray(msg.message.content) ? msg.message.content : [];
+    const added: Part[] = [];
+    const extra: MapperEvent[] = [];
+    for (const block of content) {
+      const part = blockToPart(block);
+      if (part === undefined || (part.type === 'thinking' && part.text.trim() === '')) continue;
+      added.push(part);
+      if (part.type === 'tool_use') extra.push({ kind: 'toolUse', id: part.id, name: part.name, input: part.input, sub: true });
+    }
+    if (added.length === 0) return extra;
+    const prev = this.#subOpen.get(id) ?? { id, sessionId: this.#sessionId, role: 'assistant', parts: [], ts: this.#now(), parentToolUseId: parent };
+    const next: DriverMessage = { ...prev, parts: [...prev.parts, ...added] };
+    this.#subOpen.set(id, next);
+    return [{ kind: 'message', message: next }, ...extra];
+  }
+
   #toolResults(msg: SDKUserMessage): MapperEvent[] {
-    if (msg.parent_tool_use_id !== null) return [];
+    const parent = msg.parent_tool_use_id;
     const blocks = toolResultBlocks(msg.message.content);
+    // A subagent's first user message is its prompt (already on the Agent call): not a step.
     if (blocks.length === 0) return [];
-    const events: MapperEvent[] = this.flush();
+    const events: MapperEvent[] = parent === null ? this.flush() : [];
     for (const b of blocks) {
       events.push({ kind: 'message', message: {
         id: `tool:${b.id}`, sessionId: this.#sessionId, role: 'tool', ts: this.#now(),
         parts: [{ type: 'tool_result', id: b.id, output: b.output, isError: b.isError }],
+        ...(parent === null ? {} : { parentToolUseId: parent }),
       } });
-      events.push({ kind: 'toolResult', id: b.id, isError: b.isError, toolUseResult: blocks.length === 1 ? msg.tool_use_result : undefined });
+      events.push({
+        kind: 'toolResult', id: b.id, isError: b.isError, toolUseResult: blocks.length === 1 ? msg.tool_use_result : undefined,
+        ...(parent === null ? {} : { sub: true as const }),
+      });
     }
     return events;
   }
@@ -159,7 +201,7 @@ export class TranscriptMapper {
     if (ev.type === 'message_start') {
       const message = ev.message;
       if (isObj(message) && typeof message.id === 'string') this.#streamMessageId = message.id;
-      return [];
+      return [{ kind: 'output' }, ...this.#activity.clearActivity()];
     }
     const delta = ev.delta;
     const messageId = this.#streamMessageId;

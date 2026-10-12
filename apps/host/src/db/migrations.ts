@@ -150,4 +150,8 @@ export const migrations: readonly string[] = [
   );
   CREATE INDEX views_window ON views(window_id);
   `,
+  // v7 (IDX-62): a subagent's own steps name the Agent tool call they run under, so the transcript nests them.
+  `
+  ALTER TABLE messages ADD COLUMN parent_tool_use_id TEXT;
+  `,
 ];

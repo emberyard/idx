@@ -499,6 +499,10 @@ export class SessionService {
     const ids = this.store.listSessions({ includeArchived: true })
       .filter((s) => s.status === 'working' && !this.live.has(s.id)).map((s) => s.id).sort();
     for (const id of ids) this.setStatus(id, 'idle');
+    // IDX-62: tasks (subagents, background shells) died with the previous host's CLIs.
+    for (const m of this.store.stopStaleTasks('IDX restarted', this.deps.now())) {
+      if (!this.live.has(m.sessionId)) this.emit(m.sessionId, { type: 'message', message: m });
+    }
     return ids;
   }
 
@@ -612,6 +616,7 @@ export class SessionService {
       }),
       on('failure', (f) => { this.setStatus(sessionId, 'error', { attention: 'error', error: f.message }); }),
       on('fileWillChange', (e) => { this.snapshots.fileWillChange(sessionId, e.path); }),
+      on('activity', (activity) => { this.emit(sessionId, { type: 'activity', activity }); }),
     ];
     entry.detach = () => { for (const off of offs) off(); deltas.flush(); deltas.dispose(); };
     this.live.set(sessionId, entry);
@@ -620,7 +625,7 @@ export class SessionService {
 
   /** `message` events are upserts by id; partial (still streaming) ones are broadcast only. */
   private onMessage(sessionId: string, m: DriverMessage): void {
-    const message: Message = { id: m.id, sessionId, role: m.role, parts: m.parts, ts: m.ts };
+    const message: Message = { id: m.id, sessionId, role: m.role, parts: m.parts, ts: m.ts, ...(m.parentToolUseId ? { parentToolUseId: m.parentToolUseId } : {}) };
     const out = m.partial ? message : this.store.upsertMessage(message);
     this.store.updateSession(sessionId, { lastEventAt: this.deps.now() });
     this.emit(sessionId, { type: 'message', message: out });

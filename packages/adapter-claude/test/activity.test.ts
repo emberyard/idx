@@ -1,0 +1,106 @@
+import { readFileSync } from 'node:fs';
+import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
+import { describe, expect, it } from 'vitest';
+import { TranscriptMapper, type MapperEvent } from '../src/mapper.js';
+import { assistant, SID } from './fixtures/builders.js';
+
+/** Recorded by the parity audit (SDK 0.3.296, CLI 2.1.295): one Explore subagent + one background Bash. Paths scrubbed. */
+const probe = readFileSync(new URL('./fixtures/probe-subagent-background.jsonl', import.meta.url), 'utf8')
+  .trim().split('\n').map((l) => JSON.parse(l) as SDKMessage);
+
+const mk = () => new TranscriptMapper('idx-s1', () => 42);
+const run = (msgs: readonly SDKMessage[], m = mk()): MapperEvent[] => msgs.flatMap((x) => m.handle(x));
+const tasks = (evs: MapperEvent[]) => evs.flatMap((e) => (e.kind === 'task' ? [e.part] : []));
+const notices = (evs: MapperEvent[]) => evs.flatMap((e) => (e.kind === 'notice' ? [e] : []));
+const sys = (subtype: string, extra: Record<string, unknown>): SDKMessage =>
+  ({ type: 'system', subtype, uuid: '00000000-0000-4000-8000-0000000000aa', session_id: SID, ...extra }) as unknown as SDKMessage;
+
+describe('IDX-62 activity mapping — recorded probe', () => {
+  const evs = run(probe);
+
+  it('tracks the subagent as a local_agent task with its type, description, tokens and final state', () => {
+    const sub = tasks(evs).filter((t) => t.taskId === 'a2f42aa2f9c294aff');
+    expect(sub[0]).toMatchObject({ taskType: 'local_agent', subagentType: 'Explore', description: 'List project files', status: 'running', background: false, toolUseId: 'toolu_01K99g8VKUuV1NBxBati4uCQ' });
+    expect(sub.find((t) => t.tokens === 29498)).toMatchObject({ toolUses: 1, lastTool: 'Bash', summary: 'Running List all files excluding .git directory and count them' });
+    expect(sub.at(-1)).toMatchObject({ status: 'completed', endedAt: 1791842416900 });
+  });
+
+  it('tracks the background shell to completion with its output file, and marks its finish in the transcript', () => {
+    const bg = tasks(evs).filter((t) => t.taskId === 'bjk6n4s0r');
+    expect(bg[0]).toMatchObject({ taskType: 'local_bash', background: true, status: 'running' });
+    expect(bg.at(-1)).toMatchObject({ status: 'completed', outputFile: expect.stringMatching(/tasks\/bjk6n4s0r\.output$/) });
+    const done = notices(evs).filter((n) => n.part.kind === 'task_done');
+    expect(done).toHaveLength(1);
+    expect(done[0]!.part).toMatchObject({ title: 'Background task finished', taskId: 'bjk6n4s0r', detail: expect.stringContaining('completed (exit code 0)') });
+  });
+
+  it('keeps the subagent prompt out of the steps and tags its tool results with the Agent call', () => {
+    const steps = evs.flatMap((e) => (e.kind === 'message' && e.message.parentToolUseId ? [e.message] : []));
+    expect(steps.every((m) => m.parentToolUseId === 'toolu_01K99g8VKUuV1NBxBati4uCQ')).toBe(true);
+    expect(steps.map((m) => m.id)).toEqual(['tool:toolu_01YE4amYuuMnCKzkabNxB8oi']);
+  });
+
+  it('shows hook systemMessages and failures (deferred for SessionStart), not plain context output', () => {
+    const hooks = notices(evs).filter((n) => n.part.kind === 'hook');
+    expect(hooks.map((h) => [h.part.tone, h.part.title, h.deferred])).toEqual([
+      ['info', 'Fixture notice: a SessionStart hook says hello.', true],
+      ['error', 'SessionStart hook error', true],
+    ]);
+    expect(hooks[0]!.part.detail).toContain('Second line of detail.');
+  });
+
+  it('adds no row for an allowed rate-limit state', () => {
+    expect(notices(evs).filter((n) => n.part.kind === 'limit')).toEqual([]);
+  });
+});
+
+describe('IDX-62 activity mapping — compaction, retries, limits', () => {
+  it('compacting → activity, then a boundary notice with the token counts and a context refresh', () => {
+    const m = mk();
+    expect(run([sys('status', { status: 'compacting' })], m)).toEqual([{ kind: 'activity', activity: { kind: 'compacting' } }]);
+    const evs = run([sys('compact_boundary', { compact_metadata: { trigger: 'manual', pre_tokens: 91000, post_tokens: 12000 } })], m);
+    expect(evs[0]).toEqual({ kind: 'activity', activity: { kind: 'none' } });
+    expect(evs[1]).toMatchObject({ kind: 'notice', part: { kind: 'compact', title: 'Conversation compacted', preTokens: 91000, postTokens: 12000 } });
+    expect(evs[2]).toEqual({ kind: 'compacted' });
+  });
+
+  it('a failed compaction is a notice', () => {
+    const evs = run([sys('status', { status: null, compact_result: 'failed', compact_error: 'Not enough messages' })]);
+    expect(notices(evs)[0]!.part).toMatchObject({ kind: 'compact', tone: 'error', title: 'Compaction failed', detail: 'Not enough messages' });
+  });
+
+  it('api_retry → a retry activity, cleared by the next model output', () => {
+    const m = mk();
+    expect(run([sys('api_retry', { attempt: 2, max_retries: 10, retry_delay_ms: 1200, error_status: 529, error: 'overloaded' })], m))
+      .toEqual([{ kind: 'activity', activity: { kind: 'retry', attempt: 2, maxRetries: 10, delayMs: 1200, error: 'overloaded' } }]);
+    expect(run([assistant('msg_r', { type: 'text', text: 'back' })], m)).toContainEqual({ kind: 'activity', activity: { kind: 'none' } });
+  });
+
+  it('a rejected limit is a notice with the reset time in ms; a repeat of the same state adds nothing; recovery clears it', () => {
+    const m = mk();
+    const limit = (status: string) => ({ type: 'rate_limit_event', rate_limit_info: { status, resetsAt: 1791844800, rateLimitType: 'five_hour' }, uuid: `u-${status}`, session_id: SID }) as unknown as SDKMessage;
+    const first = notices(run([limit('rejected')], m));
+    expect(first[0]!.part).toMatchObject({ kind: 'limit', tone: 'error', limitStatus: 'rejected', resetsAt: 1791844800000, title: 'Usage limit reached · 5-hour limit' });
+    expect(notices(run([limit('rejected')], m))).toEqual([]);
+    expect(notices(run([limit('allowed')], m))[0]!.part).toMatchObject({ limitStatus: 'allowed', tone: 'info' });
+  });
+
+  it('a hook that blocks (exit 2) is a warning row with its reason', () => {
+    const evs = run([sys('hook_response', { hook_id: 'h1', hook_name: 'PreToolUse:Bash', hook_event: 'PreToolUse', output: '', stdout: '', stderr: 'rm -rf is not allowed', exit_code: 2, outcome: 'success' })]);
+    expect(notices(evs)[0]).toMatchObject({ id: 'hook:h1', part: { tone: 'warning', title: 'Blocked by PreToolUse hook', detail: 'PreToolUse:Bash\nrm -rf is not allowed' } });
+    expect(notices(evs)[0]!.deferred).toBeUndefined();
+  });
+
+  it('informational lines: info level hidden, notice/warning shown', () => {
+    expect(run([sys('informational', { content: 'debug', level: 'info' })])).toEqual([]);
+    expect(notices(run([sys('informational', { content: 'Prompt blocked by hook', level: 'warning' })]))[0]!.part).toMatchObject({ kind: 'info', tone: 'warning', title: 'Prompt blocked by hook' });
+  });
+
+  it('ambient tasks are never shown; a process exit stops the running ones', () => {
+    const m = mk();
+    expect(run([sys('task_started', { task_id: 'amb', description: 'watcher', ambient: true })], m)).toEqual([]);
+    expect(run([sys('task_notification', { task_id: 'amb', status: 'completed', output_file: '/x', summary: 's' })], m)).toEqual([]);
+    run([sys('task_started', { task_id: 'b1', description: 'npm test', task_type: 'local_bash', is_backgrounded: true })], m);
+    expect(m.endRunningTasks('Claude Code exited')).toEqual([{ kind: 'task', part: expect.objectContaining({ taskId: 'b1', status: 'stopped', error: 'Claude Code exited' }) }]);
+  });
+});
