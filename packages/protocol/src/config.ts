@@ -676,12 +676,6 @@ export function editorLabel(choice: EditorChoice): string {
   return choice === 'default' ? SYSTEM_EDITOR_LABEL : EDITORS.find((e) => e.id === choice)?.label ?? SYSTEM_EDITOR_LABEL;
 }
 
-/**
- * How a Gemini profile signs in (Settings ▸ Profiles). Google's terms pass (Confluence 224723366): the Gemini CLI
- * is API-key only for individuals, and the Antigravity FAQ says wrapping `agy` in third-party apps is not supported
- * under consumer plans. So the API key is the primary, default path (setting it switches the driver to `gemini`);
- * the `agy` login still works but is labelled and listed second.
- */
 /** Files panel (audit Next): the filter box lists the whole project once (host caps at FILES.treeMaxEntries). */
 export const FILES_PANEL = {
   /** `files.tree` depth for the filter's one-shot listing (the host's max). */
@@ -725,12 +719,86 @@ export const ABOUT = {
   devBuildLabel: 'development build',
 } as const;
 
+/**
+ * IDX-70 — Antigravity CLI (`agy`) in the chat view: the terms gate, re-verified live on 2026-10-13.
+ *
+ * - FAQ (https://antigravity.google/docs/faq/), "Can I use Antigravity CLI headless mode in third-party coding agents
+ *   or automate account switching?": "Antigravity CLI headless mode (`agy -p`) is intended for direct scripting and CI
+ *   workflows. Wrapping `agy` inside third-party coding agents or applications, or automating account rotation, is
+ *   not supported under consumer plans."
+ * - Same FAQ: "Using third-party software, tools, or services to access Antigravity is a violation of our Terms of
+ *   Service … Such actions can result in suspension or termination of your account." (recommends "a Gemini
+ *   Enterprise or Google AI Studio API key").
+ * - Antigravity Additional Terms §6 (https://antigravity.google/terms/): "You must not abuse, harm, interfere with, or
+ *   disrupt the Service. This includes, but is not limited to, using the Service in connection with products not
+ *   provided by us. Using third party software, tools, or services to access the Service (e.g. using OpenClaw with
+ *   Antigravity OAuth) is a breach of this Agreement." The same terms say Gemini Enterprise (Google Cloud), Gemini
+ *   Enterprise for Business and Google Workspace users are "subject to the terms of use accepted or signed by your
+ *   administrator" instead.
+ * - Enterprise docs (https://antigravity.google/docs/enterprise/): business sign-in ("Business account" → Google
+ *   Cloud SSO / Workforce Identity Federation, or ADC via `AGY_ADC_AUTH=true`) is "subject to the Google Cloud Terms
+ *   of Service".
+ * - Counterpoint, NOT official policy: a Google AI Developers Forum moderator (staff badge, 2026-09-30,
+ *   https://discuss.ai.google.dev/t/185992) wrote that spawning the unmodified `agy` binary locally as a single-user
+ *   child process with its documented headless flags "is a supported use of the CLI". The follow-up asking for an
+ *   official confirmation is unanswered and the FAQ above was unchanged on 2026-10-13.
+ *
+ * Decision (b): the chat view runs `agy` only for a profile that declares a business sign-in (Gemini Enterprise /
+ * Google Cloud / Workspace). A consumer (free, Google One, AI Pro/Ultra) `agy` login stays terminal-only.
+ * `consumerChatAllowed` is the single switch to flip if Google's FAQ changes.
+ */
+export const AGY_CHAT = {
+  binaryName: 'agy',
+  consumerChatAllowed: false,
+  /** Profile env (not a secret) that declares the account type of the profile's `agy` sign-in. */
+  accountEnv: 'IDX_AGY_ACCOUNT',
+  businessValue: 'business',
+  /** agy's own switch for ADC (headless enterprise) sign-in; it implies a business account. */
+  adcEnv: 'AGY_ADC_AUTH',
+  /**
+   * agy 1.3.3 `--help` + antigravity.google/docs/cli/headless: one NDJSON message per stdin line runs a turn
+   * ({"event":"user","message":{"content":"…"}}), events come back as NDJSON. No `-p`: with -p agy ignores stdin.
+   * Slash commands end a stream-json session (exit 2), so they are disabled and stay terminal-only.
+   */
+  streamArgs: ['--output-format', 'stream-json', '--input-format', 'stream-json', '--disable-slash-commands'] as readonly string[],
+  versionArgs: ['--version'] as readonly string[],
+  /** `agy models` lists models, or says "Please sign in…" without starting a sign-in (safe pre-flight). */
+  modelsArgs: ['models', '--output-format', 'json'] as readonly string[],
+  probeTimeoutMs: 15_000,
+  /**
+   * A signed-out headless agy prints a Google OAuth URL on stderr and waits for a code on stdin (verified
+   * 2026-10-13). IDX kills it on the first of these lines and never writes a prompt before agy is ready, so a chat
+   * can never start or complete a sign-in. Sign-in happens only in the terminal ("Sign in" on Home).
+   */
+  authPromptPattern: 'Authentication required|Please visit the URL to log in|Waiting for authentication|paste the authorization code|Please sign in',
+  /** No `init` yet and no auth prompt after this long: agy is past auth and reading stdin. */
+  readySettleMs: 1500,
+  /** Grace after SIGTERM before SIGKILL. */
+  killGraceMs: 2000,
+  quietHintMs: 20_000,
+  quietHint: 'Still waiting on Antigravity. Stop ends the turn.',
+  /** Shown on a tool agy refused because headless runs cannot ask (shell commands without an allow rule). */
+  deniedTitle: 'Antigravity skipped an action it needs approval for',
+  deniedBody: 'agy runs without prompts here, so it skipped this. Allow it to re-run the turn with approvals on, or open the chat in the terminal to approve each step.',
+  copy: {
+    consumerTerminalOnly: 'Antigravity chats with a personal Google account open in the terminal. Google does not support running agy inside other apps on consumer plans.',
+    businessChat: 'Antigravity business account: chats open in the chat view.',
+    signedOut: 'Antigravity CLI is installed but not signed in.',
+  },
+} as const;
+
+/**
+ * How a Gemini profile signs in (Settings ▸ Profiles). The API key is the primary, default path (setting it switches
+ * the driver to `gemini`). A personal `agy` login stays terminal-only and a business one runs in the chat view
+ * (AGY_CHAT above has the evidence).
+ */
 export const GEMINI_SIGN_IN = {
   envKey: 'GEMINI_API_KEY',
   defaultMethod: 'api-key',
   methods: [
     { id: 'api-key', label: 'Gemini API key (recommended by Google)', description: 'Runs the gemini CLI with your own key from Google AI Studio.' },
-    { id: 'agy', label: 'Antigravity login — not supported by Google for third-party apps under consumer plans', description: 'Uses the agy sign-in on this Mac. It keeps working here, but Google does not support it for third-party apps on consumer plans.' },
+    { id: 'agy-business', label: 'Antigravity — business account (Gemini Enterprise, Google Cloud or Workspace)', description: 'Runs agy in the chat view. Your administrator\'s terms apply. Sign in to agy with "Business account" first.' },
+    { id: 'agy', label: 'Antigravity — personal Google account (terminal only)', description: 'Opens agy in the built-in terminal. Google does not support running agy inside other apps on consumer plans, so these chats stay in the terminal.' },
   ],
 } as const;
 export type GeminiSignIn = (typeof GEMINI_SIGN_IN.methods)[number]['id'];
@@ -794,6 +862,8 @@ export const GEMINI_ERRORS = {
   network: 'Couldn\'t reach Gemini. Check your connection and send again.',
   exited: 'Gemini CLI stopped unexpectedly.',
   timeout: 'Gemini CLI did not answer in time.',
+  agy_not_signed_in: 'Antigravity isn\'t signed in. Use Sign in on Home: it opens agy in the terminal, where you choose "Business account".',
+  agy_exited: 'Antigravity CLI stopped unexpectedly.',
 } as const;
 export type GeminiErrorCode = keyof typeof GEMINI_ERRORS;
 

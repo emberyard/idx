@@ -1,4 +1,4 @@
-import { GEMINI_CLI, GEMINI_SIGN_IN, SECRETS, type GeminiSignIn as Method } from '#config';
+import { AGY_CHAT, GEMINI_CLI, GEMINI_SIGN_IN, SECRETS, type GeminiSignIn as Method } from '#config';
 import { KeyRound } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { preload } from '../host/preload';
@@ -66,8 +66,14 @@ export function ResetSavedKeys({ onReset }: { onReset(): void }) {
   );
 }
 
-/** The API key is the default; the Antigravity login only once the user picks it for this profile. */
-export function geminiSignIn(picked: Method | undefined): Method {
+/**
+ * The API key is the default; an Antigravity login only once the user picks it for this profile. A business
+ * Antigravity sign-in lives in the profile env (the host gates the chat view on it, ticket 70), so it wins over prefs.
+ */
+export function geminiSignIn(picked: Method | undefined, env?: Readonly<Record<string, string>>): Method {
+  // Env values are masked on the wire; the host only ever sets this one to `business`, so presence is enough here.
+  if (env !== undefined && AGY_CHAT.accountEnv in env) return 'agy-business';
+  if (picked === 'agy-business') return 'agy';
   return picked ?? GEMINI_SIGN_IN.defaultMethod;
 }
 
@@ -78,13 +84,21 @@ export function geminiSignIn(picked: Method | undefined): Method {
 export function GeminiSignInPicker({ profile, onSaved }: { profile: Profile; onSaved(p: Profile): void }) {
   const client = useClient();
   const prefs = usePrefs();
-  const method = geminiSignIn(prefs.geminiSignIn[profile.id]);
+  const method = geminiSignIn(prefs.geminiSignIn[profile.id], profile.env);
   const saved = profile.env[GEMINI_SIGN_IN.envKey];
   const [draft, setDraft] = useState('');
   const secrets = useSecretsStatus();
   // Fail closed: with no usable store a key cannot be saved (the reason and Reset saved keys… are shown).
   const canSave = canSaveIn(secrets);
-  const pick = (m: Method) => prefs.update({ geminiSignIn: { ...prefs.geminiSignIn, [profile.id]: m } });
+  const isBusiness = AGY_CHAT.accountEnv in profile.env;
+  const pick = (m: Method) => {
+    prefs.update({ geminiSignIn: { ...prefs.geminiSignIn, [profile.id]: m } });
+    // The account type is host-visible profile env (not a secret): it decides chat view vs terminal for agy.
+    const want = m === 'agy-business';
+    if (want === isBusiness) return;
+    client.call('profile.setEnv', { profileId: profile.id, name: AGY_CHAT.accountEnv, value: want ? AGY_CHAT.businessValue : null }).then(onSaved,
+      (e: unknown) => toast({ title: "The account type wasn't saved", description: e instanceof Error ? e.message : String(e), tone: 'error' }));
+  };
   const setKey = (value: string | null) =>
     client.call('profile.setEnv', { profileId: profile.id, name: GEMINI_SIGN_IN.envKey, value }).then((p) => {
       setDraft('');
@@ -100,7 +114,7 @@ export function GeminiSignInPicker({ profile, onSaved }: { profile: Profile; onS
               onChange={() => pick(m.id)} aria-label={m.label} />
             {m.label}
           </span>
-          <span className={cn('pl-5 text-xs', m.id === 'agy' ? 'text-warning-foreground' : 'text-muted-foreground')}>{m.description}</span>
+          <span className={cn('pl-5 text-xs', m.id === 'agy' || m.id === 'agy-business' ? 'text-warning-foreground' : 'text-muted-foreground')}>{m.description}</span>
         </label>
       ))}
       {method === 'api-key' ? (

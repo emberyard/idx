@@ -101,7 +101,7 @@ export function registerSubsystemE(ctx: SubsystemEContext): SubsystemE {
 
 /** Builds the context from A's running host: rpc server, profile store, session service. */
 export function subsystemEContextFrom(
-  host: Pick<HostContext, 'server' | 'profiles' | 'projects' | 'sessions' | 'deps'> & { geminiCli?: Pick<GeminiCliService, 'path' | 'choose'> | undefined; version?: string | undefined },
+  host: Pick<HostContext, 'server' | 'profiles' | 'projects' | 'sessions' | 'deps'> & { geminiCli?: Pick<GeminiCliService, 'path' | 'choose' | 'agyPath' | 'agyModels'> | undefined; version?: string | undefined },
   extra: Partial<Pick<SubsystemEContext, 'spawn' | 'exec' | 'onClaudeSession'>> = {},
 ): SubsystemEContext {
   return {
@@ -112,7 +112,10 @@ export function subsystemEContextFrom(
     projectIdFor: (sessionId) => host.sessions.get(sessionId).projectId,
     projectRoots: () => host.projects.list().map((p) => p.path),
     log: host.deps.log,
-    ...(host.geminiCli ? { geminiAcp: { path: () => host.geminiCli!.path(), choose: (env: Record<string, string>) => host.geminiCli!.choose(env), clientVersion: host.version } } : {}),
+    ...(host.geminiCli ? { geminiAcp: {
+      path: () => host.geminiCli!.path(), choose: (env: Record<string, string>) => host.geminiCli!.choose(env), clientVersion: host.version,
+      agyPath: () => host.geminiCli!.agyPath(), agyModels: () => host.geminiCli!.agyModels(),
+    } } : {}),
     ...extra,
   };
 }

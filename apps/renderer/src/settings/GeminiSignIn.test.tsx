@@ -10,7 +10,8 @@ import { geminiSignIn } from './GeminiSignIn';
 import { SettingsView } from './SettingsView';
 
 const API = 'Gemini API key (recommended by Google)';
-const AGY = 'Antigravity login — not supported by Google for third-party apps under consumer plans';
+const BIZ = 'Antigravity — business account (Gemini Enterprise, Google Cloud or Workspace)';
+const AGY = 'Antigravity — personal Google account (terminal only)';
 
 type Status = { state: 'keychain' | 'locked' | 'unavailable' | 'insecure'; message?: string; sealed: boolean; keyRequested: boolean };
 function host(env: Record<string, string> = {}, secrets: Status = { state: 'keychain', sealed: false, keyRequested: false }) {
@@ -31,11 +32,11 @@ const open = (client = host()) => renderWithIdx(<SettingsView />, { client, stat
 describe('Settings ▸ Profiles ▸ Gemini sign-in (terms pass, Confluence 224723366)', () => {
   it('the API key is the default selection; agy is offered second with Google\'s caveat', async () => {
     expect(geminiSignIn(undefined)).toBe('api-key');
-    expect(GEMINI_SIGN_IN.methods.map((m) => m.label)).toEqual([API, AGY]);
+    expect(GEMINI_SIGN_IN.methods.map((m) => m.label)).toEqual([API, BIZ, AGY]);
     open();
     const group = await screen.findByRole('radiogroup', { name: 'Gemini sign-in' });
     const radios = within(group).getAllByRole('radio');
-    expect(radios.map((r) => r.getAttribute('aria-label'))).toEqual([API, AGY]);
+    expect(radios.map((r) => r.getAttribute('aria-label'))).toEqual([API, BIZ, AGY]);
     expect(within(group).getByRole('radio', { name: API })).toBeChecked();
     expect(within(group).getByRole('radio', { name: AGY })).not.toBeChecked();
     expect(screen.getByLabelText('Gemini API key')).toHaveAttribute('type', 'password');
@@ -63,6 +64,21 @@ describe('Settings ▸ Profiles ▸ Gemini sign-in (terms pass, Confluence 22472
     await user.click(screen.getByRole('button', { name: 'Remove key' }));
     expect(client.calls.filter((c) => c.method === 'profile.setEnv').map((c) => c.params)).toEqual([{ profileId: 'gemini', name: 'GEMINI_API_KEY', value: null }]);
     await waitFor(() => expect(screen.queryByText(/Remove it to use the Antigravity login/)).toBeNull());
+  });
+
+  it('IDX-70: a business Antigravity account is saved to the profile (the host gates the chat view on it); personal clears it', async () => {
+    const client = host();
+    const { user } = open(client);
+    await user.click(await screen.findByRole('radio', { name: BIZ }));
+    await waitFor(() => expect(client.calls.filter((c) => c.method === 'profile.setEnv').map((c) => c.params))
+      .toEqual([{ profileId: 'gemini', name: 'IDX_AGY_ACCOUNT', value: 'business' }]));
+    // The masked env key alone marks the profile as business.
+    await waitFor(() => expect(screen.getByRole('radio', { name: BIZ })).toBeChecked());
+    expect(geminiSignIn('api-key', { IDX_AGY_ACCOUNT: '••••' })).toBe('agy-business');
+    await user.click(screen.getByRole('radio', { name: AGY }));
+    await waitFor(() => expect(client.calls.filter((c) => c.method === 'profile.setEnv').map((c) => c.params).at(-1))
+      .toEqual({ profileId: 'gemini', name: 'IDX_AGY_ACCOUNT', value: null }));
+    await waitFor(() => expect(screen.getByRole('radio', { name: AGY })).toBeChecked());
   });
 
   it('IDX-34: says "Stored in your Keychain" under the key field, also before the key is loaded (lazy)', async () => {

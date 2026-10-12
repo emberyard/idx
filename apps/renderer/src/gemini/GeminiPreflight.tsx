@@ -1,6 +1,8 @@
-import { GEMINI_AUTH_LABELS } from '#config';
-import { CircleCheck } from 'lucide-react';
-import { useClient, useIdx } from '../store/context';
+import { AGY_CHAT, GEMINI_AUTH_LABELS } from '#config';
+import { CircleCheck, SquareTerminal, TriangleAlert } from 'lucide-react';
+import type { GeminiCheck } from '../host/rpc';
+import { useActions, useClient, useIdx } from '../store/context';
+import { Button } from '../ui';
 import { useAsync } from '../lib/useAsync';
 import { GeminiSetupNotice } from './GeminiSetupNotice';
 
@@ -31,19 +33,62 @@ function GeminiPreflightCheck({ profileId }: { profileId: string }) {
   const c = check.data;
   // Loading, or a host too old to answer: say nothing rather than alarm.
   if (!c) return null;
+  // A business Antigravity sign-in runs Gemini chats in agy: its line is the whole story (ticket 70).
+  if (c.agy?.where === 'chat') return <AgyPreflightLine agy={c.agy} />;
+  const agyLine = c.agy ? <AgyPreflightLine agy={c.agy} /> : null;
   if (!c.found) {
-    return <GeminiSetupNotice kind="missing" check={c} onRetry={check.retry} retryLabel="Check again" className="mt-3 w-full text-left" />;
+    return <>
+      <GeminiSetupNotice kind="missing" check={c} onRetry={check.retry} retryLabel="Check again" className="mt-3 w-full text-left" />
+      {agyLine}
+    </>;
   }
   if (c.auth === 'none') {
-    return (
+    return <>
       <GeminiSetupNotice kind="signed-out" check={c} onRetry={check.retry} retryLabel="Check again" className="mt-3 w-full text-left"
         detail={`Gemini CLI ${c.version ?? ''} found at ${c.path ?? ''}.`} />
-    );
+      {agyLine}
+    </>;
   }
   return (
     <p data-testid="gemini-preflight" className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
       <CircleCheck aria-hidden className="size-icon-sm text-success-foreground" />
       <span>Gemini CLI {c.version}{` · ${GEMINI_AUTH_LABELS[c.auth]}`}</span>
     </p>
+  );
+}
+
+/**
+ * Ticket 70: Antigravity (`agy`) on Home: version, where its chats open, and sign-in. "Sign in" runs `agy` in the
+ * built-in terminal (Google's own sign-in screen); the app never starts a sign-in anywhere else.
+ */
+export function AgyPreflightLine({ agy }: { agy: NonNullable<GeminiCheck['agy']> }) {
+  const actions = useActions();
+  const label = `Antigravity CLI${agy.version ? ` ${agy.version}` : ''}`;
+  const where = agy.where === 'chat' ? AGY_CHAT.copy.businessChat : AGY_CHAT.copy.consumerTerminalOnly;
+  const signIn = agy.path ? (
+    <Button size="xs" variant="outline" onClick={() => void actions.signInToGemini(agy.path!)}>
+      <SquareTerminal aria-hidden className="size-icon-sm" />Sign in
+    </Button>
+  ) : null;
+  if (agy.signedIn === false) {
+    return (
+      <div data-testid="agy-preflight" data-state="signed-out" className="mt-2 flex flex-col gap-1.5 text-xs">
+        <p className="flex items-center gap-1.5 text-warning-foreground">
+          <TriangleAlert aria-hidden className="size-icon-sm shrink-0" />
+          <span>{label}: {AGY_CHAT.copy.signedOut}</span>
+        </p>
+        <p className="text-muted-foreground">{where}</p>
+        <div>{signIn}</div>
+      </div>
+    );
+  }
+  return (
+    <div data-testid="agy-preflight" data-state={agy.signedIn === true ? 'signed-in' : 'unknown'} data-where={agy.where} className="mt-1 flex flex-col gap-1 text-xs text-muted-foreground">
+      <p className="flex items-center gap-1.5">
+        <CircleCheck aria-hidden className="size-icon-sm text-success-foreground" />
+        <span>{label}{agy.signedIn === true ? ' · signed in' : ''}</span>
+      </p>
+      <p>{where}</p>
+    </div>
   );
 }
