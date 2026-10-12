@@ -24,6 +24,14 @@ describe('planLaunch', () => {
     expect(order).toEqual(['pause:s1', 'planned'])
     expect(p).toEqual({ cwd: '/real', profileId: 'bedrock', launchLine: 'command claude --resume prov-9', captureClaude: false })
   })
+  it('IDX-38 gemini handoff: gemini --resume <uuid>; an agy chat → agy --conversation', async () => {
+    const g = await planLaunch({ ...base, launch: { type: 'claude-handoff', sessionId: 's1' } },
+      { pauseChatForHandoff: async () => ({ providerSessionId: 'gemini:0e8b714c-9727-4e29-aab7-a45a93f9b6e0', cwd: '/p', kind: 'gemini' }) })
+    expect(g.launchLine).toBe("exec command 'gemini' '--resume' '0e8b714c-9727-4e29-aab7-a45a93f9b6e0'")
+    const a = await planLaunch({ ...base, launch: { type: 'claude-handoff', sessionId: 's1' } },
+      { pauseChatForHandoff: async () => ({ providerSessionId: 'agy:0e8b714c-9727-4e29-aab7-a45a93f9b6e0', cwd: '/p', kind: 'gemini' }) })
+    expect(a.launchLine).toBe("exec command 'agy' '--conversation' '0e8b714c-9727-4e29-aab7-a45a93f9b6e0'")
+  })
   it('command: exec line', async () => {
     const p = await planLaunch({ ...base, launch: { type: 'command', file: 'gemini', args: ['--resume', 'u'] } }, noHandoff)
     expect(p.launchLine).toBe("exec command 'gemini' '--resume' 'u'")

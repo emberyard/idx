@@ -20,6 +20,12 @@ export async function planLaunch(p: TerminalOpenParams, deps: LaunchDeps): Promi
     case 'claude-handoff': {
       // One-writer rule (spec §6): the chat driver is paused before the terminal resumes the session.
       const t = await deps.pauseChatForHandoff(launch.sessionId)
+      if (t.kind === 'gemini') {
+        // `gemini:<uuid>` → gemini --resume; an Antigravity chat (`agy:<uuid>`) → agy --conversation.
+        const m = /^(gemini|agy):(.+)$/.exec(t.providerSessionId)
+        const [bin, flag] = m?.[1] === 'agy' ? ['agy', '--conversation'] : ['gemini', '--resume']
+        return { cwd: t.cwd, profileId: t.profileId ?? p.profileId, launchLine: buildExecLine(bin, [flag, m?.[2] ?? t.providerSessionId]), captureClaude: false }
+      }
       return {
         cwd: t.cwd, profileId: t.profileId ?? p.profileId,
         launchLine: buildClaudeLaunchCommand({ resumeId: t.providerSessionId, remoteControl: launch.remoteControl }),

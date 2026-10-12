@@ -12,9 +12,10 @@ import { FilesService, NotAFileError, PathOutsideRootError } from './files/files
 import { FilesWatcher, WatchRootError } from './files/files-watcher.js';
 import { ProjectRootGuard } from './files/project-roots.js';
 import { revealPath, type ExecFn } from './files/reveal.js';
+import type { GeminiCliService } from './gemini/gemini-cli-service.js';
 import type { HandoffTarget } from './sessions/session-service.js';
 import type { HostContext } from './start-host.js';
-import { createGeminiDriverFactory } from './terminal/gemini-driver-factory.js';
+import { createGeminiDriverFactory, type GeminiAcpWiring } from './terminal/gemini-driver-factory.js';
 import { TerminalService } from './terminal/terminal-service.js';
 
 export interface SubsystemEContext {
@@ -27,6 +28,8 @@ export interface SubsystemEContext {
   /** Model alias of the session's profile, for Gemini launches without an explicit model. */
   profileModelFor?: ((sessionId: string) => string | undefined) | undefined;
   projectIdFor?: ((sessionId: string) => string) | undefined;
+  /** IDX-38: Gemini chats over ACP (absent = terminal-only Gemini). */
+  geminiAcp?: GeminiAcpWiring | undefined;
   /** Paths of the registered projects: the only roots files.* may touch (path jail). */
   projectRoots(): readonly string[];
   onClaudeSession?: ((terminalId: string, providerSessionId: string) => void) | undefined;
@@ -90,7 +93,7 @@ export function registerSubsystemE(ctx: SubsystemEContext): SubsystemE {
   return {
     terminals, files, watcher,
     drivers: {
-      gemini: createGeminiDriverFactory(terminals, { projectIdFor: ctx.projectIdFor, profileModelFor: ctx.profileModelFor }),
+      gemini: createGeminiDriverFactory(terminals, { projectIdFor: ctx.projectIdFor, profileModelFor: ctx.profileModelFor }, ctx.geminiAcp),
     },
     async dispose() { terminals.closeAll(); await watcher.closeAll(); },
   };
@@ -98,7 +101,7 @@ export function registerSubsystemE(ctx: SubsystemEContext): SubsystemE {
 
 /** Builds the context from A's running host: rpc server, profile store, session service. */
 export function subsystemEContextFrom(
-  host: Pick<HostContext, 'server' | 'profiles' | 'projects' | 'sessions' | 'deps'>,
+  host: Pick<HostContext, 'server' | 'profiles' | 'projects' | 'sessions' | 'deps'> & { geminiCli?: Pick<GeminiCliService, 'path' | 'choose'> | undefined; version?: string | undefined },
   extra: Partial<Pick<SubsystemEContext, 'spawn' | 'exec' | 'onClaudeSession'>> = {},
 ): SubsystemEContext {
   return {
@@ -109,6 +112,7 @@ export function subsystemEContextFrom(
     projectIdFor: (sessionId) => host.sessions.get(sessionId).projectId,
     projectRoots: () => host.projects.list().map((p) => p.path),
     log: host.deps.log,
+    ...(host.geminiCli ? { geminiAcp: { path: () => host.geminiCli!.path(), choose: (env: Record<string, string>) => host.geminiCli!.choose(env), clientVersion: host.version } } : {}),
     ...extra,
   };
 }

@@ -1,5 +1,6 @@
 import { join } from 'node:path';
-import { CLAUDE_CLI, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, COMPOSER, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, SEARCH } from '@idx/protocol/config';
+import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
+import { CLAUDE_CLI, GEMINI_CLI, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, COMPOSER, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, SEARCH } from '@idx/protocol/config';
 import type {
   ClaudeSessionDriver, DriverEvents, DriverFactory, DriverMessage, DriverPermission, DriverRegistry, SendInput, SessionDriver, StartOptions,
 } from '@idx/protocol/driver';
@@ -9,6 +10,7 @@ import type {
   SessionSearchHit, McpServer,
 } from '@idx/protocol/schemas';
 import type { AttentionService } from '../attention/attention-service.js';
+import type { GeminiCliService } from '../gemini/gemini-cli-service.js';
 import { claudeNotFoundError, isClaudeNotFound, type ClaudeCliService } from '../claude/cli-service.js';
 import type { HostDeps } from '../context.js';
 import { conflict, invalid, notFound } from '../errors.js';
@@ -36,6 +38,8 @@ export interface SessionServiceDeps extends HostDeps {
   readonly attention: AttentionService;
   /** IDX-46: when set, every Claude launch first checks a `claude` CLI exists (absent in tests with fake drivers). */
   readonly claudeCli?: Pick<ClaudeCliService, 'ensure'> | undefined;
+  /** IDX-38: when set, every Gemini session first checks a way to run it exists (gemini, or agy in the terminal). */
+  readonly geminiCli?: Pick<GeminiCliService, 'ensure'> | undefined;
   /** Asks the CLI for its model list without a session (cold-start picker). Absent in tests that don't need it. */
   readonly modelProbe?: (() => Promise<ModelOption[]>) | undefined;
 }
@@ -69,7 +73,11 @@ interface StatusDetail {
 }
 
 /** Where a paused chat session continues in a terminal (`claude --resume <providerSessionId>` in `cwd`). */
-export interface HandoffTarget { providerSessionId: string; cwd: string; profileId?: string | undefined }
+export interface HandoffTarget {
+  providerSessionId: string; cwd: string; profileId?: string | undefined;
+  /** IDX-38: which CLI resumes it in the terminal (absent = claude). */
+  kind?: 'claude' | 'gemini' | undefined;
+}
 
 const isClaudeDriver = (d: SessionDriver): d is ClaudeSessionDriver =>
   d.kind === 'claude' && typeof (d as Partial<ClaudeSessionDriver>).pause === 'function';
@@ -78,7 +86,9 @@ const errorMessage = (err: unknown): string => (err instanceof Error ? err.messa
 /** `lastError` for a failed launch. A missing CLI reads the same everywhere, with no misleading "Resume failed". */
 /** The SDK's own "no such binary" failures, raised if the CLI vanishes between the check and the spawn. */
 const SDK_MISSING_BINARY = /native binary not found|pathToClaudeCodeExecutable|spawn .*ENOENT|ENOENT.*claude/i;
-const launchError = (verb: string, err: unknown): string => (isClaudeNotFound(err) ? CLAUDE_CLI.notFoundMessage : `${verb} failed: ${errorMessage(err)}`);
+const isGeminiNotFound = (err: unknown): boolean => err instanceof RpcError && err.code === RpcErrorCode.GeminiNotFound;
+const launchError = (verb: string, err: unknown): string => (isClaudeNotFound(err) ? CLAUDE_CLI.notFoundMessage
+  : isGeminiNotFound(err) ? GEMINI_CLI.notFoundMessage : `${verb} failed: ${errorMessage(err)}`);
 
 /** Protocol `UserInput` → contract `SendInput`. */
 const toSendInput = (input: UserInput): SendInput => ({
@@ -90,6 +100,10 @@ const toSendInput = (input: UserInput): SendInput => ({
 /** Only Claude drivers expose the SDK's command/model catalogues. */
 const isClaude = (d: SessionDriver): d is ClaudeSessionDriver =>
   d.kind === 'claude' && typeof (d as Partial<ClaudeSessionDriver>).supportedModels === 'function';
+/** IDX-38: any driver that reports its own model and command lists (Claude, Gemini over ACP). */
+type Catalog = Pick<ClaudeSessionDriver, 'supportedModels' | 'supportedCommands'>;
+const hasCatalog = (d: SessionDriver): d is SessionDriver & Catalog =>
+  typeof (d as Partial<Catalog>).supportedModels === 'function' && typeof (d as Partial<Catalog>).supportedCommands === 'function';
 
 export class SessionService {
   private readonly store: SessionStore;
@@ -122,7 +136,8 @@ export class SessionService {
     return this.live.has(id);
   }
 
-  async create(input: CreateSessionInput): Promise<Session> {
+  async create(raw: CreateSessionInput): Promise<Session> {
+    const input = { ...raw, kind: this.kindFor(raw.kind, raw.profileId) };
     this.factoryFor(input.kind);
     // IDX-46: no Claude Code → a typed error before anything is recorded, so the UI keeps the prompt and says how to fix it.
     await this.ensureCli(input.kind);
@@ -152,12 +167,12 @@ export class SessionService {
    * be recorded, the sandbox is discarded so a failed call leaves nothing behind.
    */
   async quickStart(input: Omit<CreateSessionInput, 'projectId' | 'kind' | 'title'> = {}): Promise<{ project: Project; session: Session }> {
-    this.factoryFor('claude');
-    this.deps.profiles.get(input.profileId ?? DEFAULT_PROFILE_ID);
-    await this.ensureCli('claude'); // before the sandbox exists: a missing CLI leaves nothing behind
+    const kind = this.kindFor('claude', input.profileId);
+    this.factoryFor(kind);
+    await this.ensureCli(kind); // before the sandbox exists: a missing CLI leaves nothing behind
     const project = await this.deps.projects.createSandbox({ name: quickChatName(), autoNamed: true });
     try {
-      const session = await this.create({ ...input, projectId: project.id, kind: 'claude' });
+      const session = await this.create({ ...input, projectId: project.id, kind });
       return { project: this.deps.projects.get(project.id), session };
     } catch (err) {
       await this.deps.projects.discardSandbox(project.id).catch((e: unknown) => this.deps.log(`quick start rollback failed for ${project.id}`, e));
@@ -272,6 +287,8 @@ export class SessionService {
     const session = id ? this.get(id) : undefined;
     const project = session?.projectId ?? projectId;
     const driver = id ? this.usableDriver(id) : undefined;
+    if (driver && !isClaude(driver) && hasCatalog(driver)) return toSlashCommands(await driver.supportedCommands());
+    if (session && session.kind !== 'claude') return []; // the cache holds Claude's commands
     if (driver && isClaude(driver) && project) {
       const live = toSlashCommands(await driver.supportedCommands());
       this.commandCache.write(project, live);
@@ -286,8 +303,10 @@ export class SessionService {
    */
   async models(id: string | undefined): Promise<ModelInfo[]> {
     if (id) {
-      this.get(id);
+      const session = this.get(id);
       const driver = this.usableDriver(id);
+      // IDX-38: Gemini's models come from its running CLI only; the cache holds Claude's.
+      if (session.kind !== 'claude') return driver && hasCatalog(driver) ? (await driver.supportedModels()).map(toModelInfo) : [];
       if (driver && isClaude(driver)) {
         const live = (await driver.supportedModels()).map(toModelInfo);
         this.modelCache.write(live);
@@ -392,7 +411,8 @@ export class SessionService {
    */
   async pauseForHandoff(id: string): Promise<HandoffTarget> {
     const session = this.get(id);
-    if (session.kind !== 'claude') throw invalid(`Only Claude sessions can be opened in a terminal (this one is ${session.kind})`);
+    if (session.kind === 'gemini') return this.stopForGeminiTerminal(id);
+    if (session.kind !== 'claude') throw invalid(`Only Claude and Gemini sessions can be opened in a terminal (this one is ${session.kind})`);
     const project = this.deps.projects.get(session.projectId);
     const entry = this.live.get(id);
     if (entry && !entry.paused && isClaudeDriver(entry.driver)) {
@@ -404,6 +424,17 @@ export class SessionService {
     const latest = this.get(id);
     if (!latest.providerSessionId) throw conflict('Session has no provider session to open in a terminal yet');
     return { providerSessionId: latest.providerSessionId, cwd: project.path, profileId: latest.profileId };
+  }
+
+  /**
+   * IDX-38 "Open Gemini in terminal": gemini --acp has no pause, so the chat driver stops (one writer) and the terminal
+   * runs `gemini --resume <id>` on the same session file; sending from the chat later reloads it (session/load).
+   */
+  private async stopForGeminiTerminal(id: string): Promise<HandoffTarget> {
+    if (this.live.has(id)) await this.stop(id);
+    const latest = this.get(id);
+    if (!latest.providerSessionId) throw conflict('Session has no provider session to open in a terminal yet');
+    return { providerSessionId: latest.providerSessionId, cwd: this.deps.projects.get(latest.projectId).path, profileId: latest.profileId, kind: 'gemini' };
   }
 
   async fork(id: string): Promise<Session> {
@@ -480,7 +511,14 @@ export class SessionService {
   }
 
   private async ensureCli(kind: SessionKind): Promise<string | undefined> {
+    if (kind === 'gemini') { await this.deps.geminiCli?.ensure(); return undefined; }
     return kind === 'claude' && this.deps.claudeCli ? this.deps.claudeCli.ensure() : undefined;
+  }
+
+  /** IDX-38: a chat follows its profile's provider (a Gemini profile never runs Claude). */
+  private kindFor(kind: SessionKind, profileId: string | undefined): SessionKind {
+    if (kind !== 'claude') return kind;
+    return this.deps.profiles.get(profileId ?? DEFAULT_PROFILE_ID).provider === 'gemini' ? 'gemini' : kind;
   }
 
   private factoryFor(kind: SessionKind): DriverFactory {
