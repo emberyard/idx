@@ -5,6 +5,7 @@ import { cn } from '../lib/cn';
 import { useClient, useIdx, useIdxStore } from '../store/context';
 import { loadMessages, loadOlderMessages } from '../store/hydrate';
 import { EMPTY_MESSAGES, EMPTY_PERMISSIONS, NO_HISTORY } from '../store/store';
+import { ActivityLine } from './AgentActivity';
 import { PermissionCard } from './PermissionCard';
 import { useReadingWidth } from '../lib/readingWidth';
 import { AsyncBoundary, EmptyState, SkeletonList } from '../ui';
@@ -85,6 +86,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
       <div ref={logRef} role="log" aria-label="Transcript" aria-live="polite" className={cn('mx-auto flex w-full flex-col gap-transcript px-gutter pb-8 pt-6 [overflow-anchor:none]', width)}>
         <h2 className="sr-only">Transcript</h2>
         {items.map((item) => <TranscriptRow key={item.id} item={item} sessionId={sessionId} latest={item.id === lastAnswerId} enter={seen !== null && !seen.has(item.id)} />)}
+        {working ? <ActivityLine sessionId={sessionId} /> : null}
         {pending.map((p, i) => <PermissionCard key={p.id} permission={p} active={i === 0} enter={seen !== null && !seen.has(p.id)} />)}
       </div>
     </AsyncBoundary>

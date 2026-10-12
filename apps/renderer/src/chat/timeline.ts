@@ -1,9 +1,12 @@
+import { AGENT_ACTIVITY } from '#config';
 import type { Usage } from './usage';
 import type { Message, Part } from '../host/rpc';
 
 export interface ChangedFile { path: string; add: number; del: number }
 export interface ToolCall { id: string; name: string; input: unknown; output: string | null; isError: boolean }
 export type WorkEntry = { kind: 'tool'; call: ToolCall } | { kind: 'thinking'; text: string } | { kind: 'note'; text: string };
+export type TaskPart = Extract<Part, { type: 'task' }>;
+export type NoticePart = Extract<Part, { type: 'notice' }>;
 export type TimelineItem =
   /** `queued` (ticket 63): sent mid-turn, not yet delivered to Claude; always shown last, editable / cancellable. */
   | { kind: 'user'; id: string; text: string; images: string[]; queued?: true }
@@ -11,36 +14,65 @@ export type TimelineItem =
   | { kind: 'synced'; id: string; count: number }
   | { kind: 'work'; id: string; durationMs: number | null; startedAt: number; entries: WorkEntry[]; live: boolean; usage?: Usage }
   | { kind: 'text'; id: string; text: string; streaming: boolean; answer?: Answer }
-  | { kind: 'files'; id: string; messageId: string; files: ChangedFile[]; diff: boolean };
+  | { kind: 'files'; id: string; messageId: string; files: ChangedFile[]; diff: boolean }
+  /** ticket 62: a subagent (Agent tool call) with its live task state and its own nested steps. */
+  | { kind: 'agent'; id: string; call: ToolCall; task: TaskPart | null; steps: WorkEntry[]; live: boolean }
+  /** ticket 62: a quiet system row (background task finished, compaction, hook, limit, info). */
+  | { kind: 'notice'; id: string; part: NoticePart };
 
 /** Set on the last prose of a finished turn: the whole answer as markdown and the prompt it answers. */
 /** `usage` only on turns with no work row (text-only), where "Worked for…" cannot carry it. */
 export interface Answer { markdown: string; promptId: string | null; usage?: Usage }
 interface Turn { startedAt: number; promptId: string | null; parts: { part: Part; messageId: string }[] }
+/** ticket 62: what the turn needs besides its own messages: subagent steps by Agent call, and task state by tool call. */
+interface Side { children: ReadonlyMap<string, readonly Message[]>; tasks: ReadonlyMap<string, TaskPart> }
 /** An empty thinking block (the API omitted its summary) is no work at all: it shows nothing (ticket 63). */
 const isWork = (p: Part) => p.type === 'tool_use' || p.type === 'tool_result' || (p.type === 'thinking' && p.text.trim() !== '');
 const stringify = (v: unknown) => (typeof v === 'string' ? v : JSON.stringify(v, null, 2));
 const isPrompt = (m: Message) => m.role === 'user' && !m.parts.some((p) => p.type === 'tool_result');
+/** Task and context rows carry state, not transcript content. */
+const isMeta = (m: Message) => m.parts.length > 0 && m.parts.every((p) => p.type === 'task' || p.type === 'context');
+/** A turn summary (worked / usage / files changed) closes its turn: what follows without a prompt is a new turn. */
+const closesTurn = (m: Message) => m.role === 'system' && m.parts.some((p) => p.type === 'worked' || p.type === 'usage' || p.type === 'files_changed');
+const isAgentCall = (p: Part, side: Side) => p.type === 'tool_use'
+  && ((AGENT_ACTIVITY.subagentTools as readonly string[]).includes(p.name) || side.tasks.get(p.id)?.taskType === 'local_agent');
+/** A limit row that only says usage is available again clears the banner; it is not worth a row. */
+const shownNotice = (p: NoticePart) => !(p.kind === 'limit' && p.limitStatus === 'allowed');
 
-function foldTurn(turn: Turn, live: boolean): TimelineItem[] {
+/** Tool / thinking / note entries from a run of parts (a turn's work, or a subagent's steps). */
+function workEntries(parts: readonly Part[], skip: (p: Part) => boolean = () => false): WorkEntry[] {
+  const entries: WorkEntry[] = [];
+  const calls = new Map<string, ToolCall>();
+  for (const part of parts) {
+    if (part.type === 'tool_use') {
+      if (skip(part)) continue;
+      const call: ToolCall = { id: part.id, name: part.name, input: part.input, output: null, isError: false };
+      calls.set(part.id, call);
+      entries.push({ kind: 'tool', call });
+    } else if (part.type === 'tool_result') {
+      const c = calls.get(part.id);
+      if (c) { c.output = stringify(part.output); c.isError = part.isError; }
+    } else if (part.type === 'thinking') { if (part.text.trim()) entries.push({ kind: 'thinking', text: part.text }); }
+    else if (part.type === 'text' && part.text.trim()) entries.push({ kind: 'note', text: part.text });
+  }
+  return entries;
+}
+
+function foldTurn(turn: Turn, live: boolean, side: Side): TimelineItem[] {
   const { parts } = turn;
   let lastWork = -1;
   parts.forEach((p, i) => { if (isWork(p.part)) lastWork = i; });
+  // Notices before anything else (a background task finished, then Claude went on by itself) lead the turn.
+  let lead = 0;
+  while (lead < parts.length && ['notice', 'task', 'context'].includes(parts[lead]!.part.type)) lead += 1;
   const items: TimelineItem[] = [];
+  const notice = ({ part, messageId }: { part: Part; messageId: string }) => {
+    if (part.type === 'notice' && shownNotice(part)) items.push({ kind: 'notice', id: `${messageId}-notice`, part });
+  };
+  parts.slice(0, lead).forEach(notice);
   if (lastWork >= 0 || live) {
-    const entries: WorkEntry[] = [];
-    const calls = new Map<string, ToolCall>();
-    for (const { part } of parts.slice(0, lastWork + 1)) {
-      if (part.type === 'tool_use') {
-        const call: ToolCall = { id: part.id, name: part.name, input: part.input, output: null, isError: false };
-        calls.set(part.id, call);
-        entries.push({ kind: 'tool', call });
-      } else if (part.type === 'tool_result') {
-        const c = calls.get(part.id);
-        if (c) { c.output = stringify(part.output); c.isError = part.isError; }
-      } else if (part.type === 'thinking') { if (part.text.trim()) entries.push({ kind: 'thinking', text: part.text }); }
-      else if (part.type === 'text' && part.text.trim()) entries.push({ kind: 'note', text: part.text });
-    }
+    const workParts = parts.slice(0, lastWork + 1).map((p) => p.part);
+    const entries = workEntries(workParts, (p) => isAgentCall(p, side));
     const worked = parts.find((p) => p.part.type === 'worked')?.part;
     const usage = parts.find((p) => p.part.type === 'usage')?.part;
     items.push({
@@ -52,8 +84,23 @@ function foldTurn(turn: Turn, live: boolean): TimelineItem[] {
       live,
       ...(usage?.type === 'usage' ? { usage } : {}),
     });
+    // Subagents get their own card under the work row, visible without expanding it (the terminal shows them inline).
+    const results = new Map<string, Extract<Part, { type: 'tool_result' }>>();
+    for (const p of workParts) if (p.type === 'tool_result') results.set(p.id, p);
+    for (const p of workParts) {
+      if (p.type !== 'tool_use' || !isAgentCall(p, side)) continue;
+      const r = results.get(p.id);
+      const task = side.tasks.get(p.id) ?? null;
+      const call: ToolCall = { id: p.id, name: p.name, input: p.input, output: r ? stringify(r.output) : null, isError: r?.isError ?? false };
+      const steps = workEntries((side.children.get(p.id) ?? []).flatMap((m) => m.parts));
+      const running = task ? task.status === 'running' : live && r === undefined;
+      items.push({ kind: 'agent', id: `agent-${p.id}`, call, task, steps, live: running });
+    }
+    parts.slice(lead, lastWork + 1).forEach(notice);
   }
-  parts.slice(lastWork + 1).forEach(({ part, messageId }, i) => {
+  parts.slice(Math.max(lead, lastWork + 1)).forEach((entry, i) => {
+    const { part, messageId } = entry;
+    if (part.type === 'notice') { notice(entry); return; }
     if (part.type === 'text' && part.text.trim()) items.push({ kind: 'text', id: `${messageId}-${i}`, text: part.text, streaming: false });
     if (part.type === 'files_changed') items.push({ kind: 'files', id: `${messageId}-files`, messageId, files: part.files, diff: part.diff === true });
   });
@@ -68,8 +115,8 @@ function foldTurn(turn: Turn, live: boolean): TimelineItem[] {
   return items;
 }
 
-interface Group { prompt: Message | null; startedAt: number; msgs: Message[] }
-interface Cached { startedAt: number; msgs: readonly Message[]; live: boolean; items: TimelineItem[] }
+interface Group { prompt: Message | null; startedAt: number; msgs: Message[]; closed: boolean }
+interface Cached { startedAt: number; msgs: readonly Message[]; deps: readonly Message[]; live: boolean; items: TimelineItem[] }
 
 /**
  * Per-turn memo keyed by the turn's first message object. Messages are immutable in the store (an update
@@ -97,28 +144,55 @@ function userItem(m: Message): TimelineItem {
 const syncedPart = (m: Message) => (m.role === 'system' ? m.parts.find((p) => p.type === 'synced') : undefined);
 /** Queued items are rebuilt only when their message object changes. */
 const queuedCache = new WeakMap<Message, TimelineItem>();
+/** The subagent steps and task rows a turn's Agent calls read (part of its memo key). */
+function sideDeps(g: Group, side: Side, taskMsgs: ReadonlyMap<string, Message>): Message[] {
+  const deps: Message[] = [];
+  for (const m of g.msgs) {
+    for (const p of m.parts) {
+      if (p.type !== 'tool_use') continue;
+      const kids = side.children.get(p.id);
+      if (kids) deps.push(...kids);
+      const t = taskMsgs.get(p.id);
+      if (t) deps.push(t);
+    }
+  }
+  return deps;
+}
 
-function groupItems(g: Group, live: boolean): TimelineItem[] {
+function groupItems(g: Group, live: boolean, side: Side, taskMsgs: ReadonlyMap<string, Message>): TimelineItem[] {
   const key = g.prompt ?? g.msgs[0];
   if (!key) return [];
+  const deps = sideDeps(g, side, taskMsgs);
   const hit = turnCache.get(key);
-  if (hit && hit.live === live && hit.startedAt === g.startedAt && sameRefs(hit.msgs, g.msgs)) return hit.items;
+  if (hit && hit.live === live && hit.startedAt === g.startedAt && sameRefs(hit.msgs, g.msgs) && sameRefs(hit.deps, deps)) return hit.items;
   const turn: Turn = { startedAt: g.startedAt, promptId: g.prompt?.id ?? null, parts: [] };
   for (const m of g.msgs) for (const part of m.parts) turn.parts.push({ part, messageId: m.id });
   // The key is the prompt object itself, so a cached prompt item is still current when only the reply changed.
   const prompt = g.prompt ? (hit?.items[0]?.kind === 'user' ? hit.items[0] : userItem(g.prompt)) : null;
-  const items = [...(prompt ? [prompt] : []), ...foldTurn(turn, live)];
-  turnCache.set(key, { startedAt: g.startedAt, msgs: g.msgs, live, items });
+  const items = [...(prompt ? [prompt] : []), ...foldTurn(turn, live, side)];
+  turnCache.set(key, { startedAt: g.startedAt, msgs: g.msgs, deps, live, items });
   return items;
 }
 
 export function buildTimeline(messages: readonly Message[], working: boolean): TimelineItem[] {
   const groups: (Group | { synced: TimelineItem })[] = [];
   const queued: Message[] = [];
+  const children = new Map<string, Message[]>();
+  const tasks = new Map<string, TaskPart>();
+  const taskMsgs = new Map<string, Message>();
   let g: Group | null = null;
   for (const m of messages) {
     // ticket 63: a queued message is not part of any turn yet (Claude has not seen it): it waits at the bottom.
     if (m.queued) { queued.push(m); continue; }
+    // ticket 62: a subagent's own steps nest under its Agent call, never in the main flow (its prompt is not a turn).
+    if (m.parentToolUseId) {
+      const list = children.get(m.parentToolUseId);
+      if (list) list.push(m); else children.set(m.parentToolUseId, [m]);
+      continue;
+    }
+    for (const p of m.parts) {
+      if (p.type === 'task' && p.toolUseId) { tasks.set(p.toolUseId, p); taskMsgs.set(p.toolUseId, m); }
+    }
     const synced = syncedPart(m);
     if (synced?.type === 'synced') {
       groups.push({ synced: { kind: 'synced', id: m.id, count: synced.count } });
@@ -126,19 +200,24 @@ export function buildTimeline(messages: readonly Message[], working: boolean): T
       continue;
     }
     if (isPrompt(m)) {
-      g = { prompt: m, startedAt: m.ts, msgs: [] };
+      g = { prompt: m, startedAt: m.ts, msgs: [], closed: false };
+      groups.push(g);
+    } else if (!g || (g.closed && !isMeta(m))) {
+      // A reply after a finished turn with no prompt of its own: Claude went on by itself (a background task finished).
+      g = { prompt: null, startedAt: m.ts, msgs: [m], closed: closesTurn(m) };
       groups.push(g);
     } else {
-      if (!g) { g = { prompt: null, startedAt: m.ts, msgs: [] }; groups.push(g); }
       g.msgs.push(m);
+      if (closesTurn(m)) g.closed = true;
     }
   }
+  const side: Side = { children, tasks };
   let lastTurn = -1;
   groups.forEach((grp, i) => { if (!('synced' in grp)) lastTurn = i; });
   const out: TimelineItem[] = [];
   groups.forEach((grp, i) => {
     if ('synced' in grp) out.push(grp.synced);
-    else out.push(...groupItems(grp, i === lastTurn && working));
+    else out.push(...groupItems(grp, i === lastTurn && working, side, taskMsgs));
   });
   for (const m of queued) {
     let item = queuedCache.get(m);
@@ -146,4 +225,29 @@ export function buildTimeline(messages: readonly Message[], working: boolean): T
     out.push(item);
   }
   return out;
+}
+
+/** ticket 62: every task of the chat (subagents, background shells, monitors), newest first. */
+export function chatTasks(messages: readonly Message[]): TaskPart[] {
+  const out: TaskPart[] = [];
+  for (let i = messages.length - 1; i >= 0; i--) for (const p of messages[i]!.parts) if (p.type === 'task') out.push(p);
+  return out;
+}
+
+/** ticket 62: the newest context-window reading, if any. */
+export function latestContext(messages: readonly Message[]): Extract<Part, { type: 'context' }> | null {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const c = messages[i]!.parts.find((p): p is Extract<Part, { type: 'context' }> => p.type === 'context');
+    if (c) return c;
+  }
+  return null;
+}
+
+/** ticket 62: the newest usage-limit state; the banner shows while it is a warning or a block that has not reset. */
+export function latestLimit(messages: readonly Message[]): NoticePart | null {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const n = messages[i]!.parts.find((p): p is NoticePart => p.type === 'notice' && p.kind === 'limit');
+    if (n) return n;
+  }
+  return null;
 }

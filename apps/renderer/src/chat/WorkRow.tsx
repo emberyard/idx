@@ -6,7 +6,7 @@ import type { TimelineItem, WorkEntry } from './timeline';
 import { toolIcon, toolSummary } from './tools';
 import { usageLine } from './usage';
 
-function Entry({ entry }: { entry: WorkEntry }) {
+export function Entry({ entry }: { entry: WorkEntry }) {
   const [open, setOpen] = useState(false);
   if (entry.kind === 'note') return <p className="py-1 text-sm text-foreground/80">{entry.text}</p>;
   const isTool = entry.kind === 'tool';

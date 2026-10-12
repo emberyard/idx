@@ -6,12 +6,12 @@
 import type { PanelLayout as WirePanelLayout, AppWindow as ProtocolWindow } from '@idx/protocol/schemas';
 
 export type {
-  Attention, Bounds, FileChange, FileDiff, Message, ModelInfo, Part, Permission, PermissionDecision, PermissionMode,
+  Activity, Attention, Bounds, FileChange, FileDiff, Message, ModelInfo, Part, Permission, PermissionDecision, PermissionMode,
   HostSettings, Profile, Project, Session, SessionStatus, SlashCommand,
 } from '@idx/protocol/schemas';
 import type { View } from '@idx/protocol/schemas';
 export type { View };
-import type { Attention, ClaudeCheck, ClaudeDefaults, FileDiff, HostSettings, McpServer, Message, ModelInfo, Permission, PermissionDecision, PermissionMode, PhoneState, Profile, Project, SecretsStatus, Session, SessionSearchHit, SlashCommand, TerminalChat } from '@idx/protocol/schemas';
+import type { Activity, Attention, ClaudeCheck, ClaudeDefaults, FileDiff, HostSettings, McpServer, Message, ModelInfo, Permission, PermissionDecision, PermissionMode, PhoneState, Profile, Project, SecretsStatus, Session, SessionSearchHit, SlashCommand, TerminalChat } from '@idx/protocol/schemas';
 export type { ClaudeCheck, ClaudeDefaults, McpServer, PhoneState, SecretsStatus, SessionSearchHit, TerminalChat };
 
 /** Wire layout (A's loose object) plus the renderer's remembered panel tab. */
@@ -109,6 +109,8 @@ export interface RpcMap {
   'session.importTerminal': { params: { projectId: string; providerSessionId: string; permissionMode?: PermissionMode }; result: Session };
   /** ticket 63: what a new chat inherits from ~/.claude/settings.json. */
   'claude.defaults': { params: Empty; result: ClaudeDefaults };
+  /** ticket 62: stop one running task (subagent, background shell, monitor). */
+  'session.stopTask': { params: { sessionId: string; taskId: string }; result: void };
   'session.answerPermission': {
     params: { sessionId: string; permissionId: string; decision: PermissionDecision };
     result: void;
@@ -165,7 +167,9 @@ export type SessionEvent =
   /** ticket 63: a queued message was withdrawn before Claude saw it. */
   | { sessionId: string; type: 'message_removed'; messageId: string }
   /** ticket 63: the chat's phone access (Remote Control) changed. */
-  | { sessionId: string; type: 'phone'; phone: PhoneState };
+  | { sessionId: string; type: 'phone'; phone: PhoneState }
+  /** ticket 62: transient (retrying, compacting); `none` clears it. */
+  | { sessionId: string; type: 'activity'; activity: Activity };
 
 export interface EventMap {
   'session.event': SessionEvent;

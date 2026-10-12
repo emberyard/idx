@@ -78,6 +78,8 @@ export function buildQueryOptions(i: BuildOptionsInput): Options {
     systemPrompt: { type: 'preset', preset: 'claude_code' },
     settingSources: ['user', 'project', 'local'],
     includePartialMessages: true,
+    // IDX-62: hook_* messages for every hook (not only SessionStart), so a hook that blocks a tool shows as a row.
+    includeHookEvents: true,
     enableFileCheckpointing: true,
     extraArgs: {
       'replay-user-messages': null,

@@ -11,6 +11,8 @@ export type FixtureStep =
   | { kind: 'replayInput'; index: number }
   /** IDX-63: wait until the host calls cancelAsyncMessage. */
   | { kind: 'awaitCancel' }
+  /** Pauses until the test calls `openGate()` (CLI-initiated output with no input, e.g. a background task finishing). */
+  | { kind: 'awaitGate' }
   | { kind: 'end' }
   | { kind: 'crash'; error: string };
 export interface Fixture {
@@ -24,6 +26,8 @@ export interface Fixture {
   cancelResult?: boolean;
   /** IDX-63: what enableRemoteControl answers; 'missing' removes the method (older SDK). */
   remoteControl?: { session_url?: string } | 'missing';
+  /** getContextUsage() answer (only the fields IDX reads); absent = the call rejects. */
+  context?: { totalTokens: number; maxTokens: number; percentage: number };
   initError?: string;
   steps: FixtureStep[];
 }
@@ -41,6 +45,9 @@ export class FakeQuery implements QueryHandle {
   readonly #prompt: AsyncIterable<SDKUserMessage>;
   readonly #abort = new AbortController();
   #wake: () => void = () => {};
+  #gate: () => void = () => {};
+  readonly #gateOpen = new Promise<void>((resolve) => { this.#gate = resolve; });
+  openGate(): void { this.#gate(); }
   readonly #interrupted: Promise<void>;
   #cancelWake: () => void = () => {};
   readonly #cancelled: Promise<void>;
@@ -98,6 +105,9 @@ export class FakeQuery implements QueryHandle {
         case 'awaitCancel':
           await this.#cancelled;
           break;
+        case 'awaitGate':
+          await Promise.race([this.#gateOpen, this.#interrupted]);
+          break;
         case 'end':
           return;
         case 'crash':
@@ -126,6 +136,13 @@ export class FakeQuery implements QueryHandle {
       commands: this.#fixture.commands ?? [], agents: [], output_style: 'default', available_output_styles: [],
       models: this.#fixture.models ?? [], account: {},
     } as unknown as InitResponse);
+  }
+  stopTask(taskId: string): Promise<void> { this.calls.push({ method: 'stopTask', args: [taskId] }); return Promise.resolve(); }
+  getContextUsage(...args: Parameters<QueryHandle['getContextUsage']>): ReturnType<QueryHandle['getContextUsage']> {
+    this.calls.push({ method: 'getContextUsage', args });
+    const c = this.#fixture.context;
+    if (c === undefined) return Promise.reject(new Error('no context fixture'));
+    return Promise.resolve(c as unknown as Awaited<ReturnType<QueryHandle['getContextUsage']>>);
   }
   close(): void { this.closed = true; this.#abort.abort(); this.#wake(); this.#cancelWake(); }
 }

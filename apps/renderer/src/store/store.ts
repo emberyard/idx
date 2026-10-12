@@ -1,4 +1,4 @@
-import type { Message, ModelInfo, Permission, Profile, Project, Session, View as PoppedView } from '../host/rpc';
+import type { Activity, Message, ModelInfo, Permission, Profile, Project, Session, View as PoppedView } from '../host/rpc';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { AttachmentRef, AttentionItem, ConnectionStatus, PanelTab, PermissionMode, PhoneState, TerminalLaunch } from '../host/rpc';
 import { LAYOUT } from '#config';
@@ -58,6 +58,8 @@ export interface IdxState {
   messagesLoad: Record<string, Load>;
   history: Record<string, History>;
   permissions: Record<string, Permission[]>;
+  /** ticket 62: what a working chat is doing that no message shows (retrying, compacting). Never persisted. */
+  activity: Record<string, Activity>;
   attention: AttentionItem[];
   profiles: Profile[];
   /** Last model list the host served (live session or its cache); names models in the picker and sidebar. */
@@ -150,6 +152,7 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     messagesLoad: {},
     history: {},
     permissions: {},
+    activity: {},
     attention: [],
     profiles: [],
     models: [],

@@ -5,6 +5,8 @@ import { AsyncQueue } from './async-queue.js';
 import type { ClaudeSessionDriver, CommandInfo, McpServerInfo, DriverEvents, DriverMessage, HandoffInfo, IdxPermissionMode, InitInfo, ModelOption, Part, PermissionAnswer, RemoteControlInfo, ResumeOptions, RewindOutcome, SendInput, SessionStatus, StartOptions, StatusEvent } from '@idx/protocol/driver';
 import { CLAUDE_PARITY } from '@idx/protocol/config';
 import { buildUserMessage, type ReadFileFn } from './images.js';
+import { AGENT_ACTIVITY } from '@idx/protocol/config';
+import type { MapperEvent } from './mapper.js';
 import { TranscriptMapper } from './mapper.js';
 import { buildQueryOptions, toSdkMode } from './options.js';
 import { PermissionBroker } from './permissions.js';
@@ -65,6 +67,10 @@ export class ClaudeDriver implements ClaudeSessionDriver {
   #turn = new TurnTracker();
   #interrupted = false;
   #turnWaiters: Array<() => void> = [];
+  /** IDX-62: Claude started a turn on its own (a background task finished); no send is outstanding for it. */
+  #autoTurn = false;
+  /** IDX-62: SessionStart hook notices of this process, shown with the next prompt (a restart adds no rows). */
+  #deferredNotices: DriverMessage[] = [];
   #models: ModelInfo[] = [];
   #commands: SlashCommand[] = [];
   #mcp: McpServerInfo[] = [];
@@ -141,6 +147,7 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     // interrupted that turn, so its message starts the next one instead and is not shown as queued.
     // After a Stop/redirect the interrupted turn is ending: this message starts the next turn, it is not folded in.
     const queued = this.#turnActive && input.redirect !== true && !this.#interrupted;
+    for (const notice of this.#deferredNotices.splice(0)) this.events.emit('message', { ...notice, ts: this.#now() });
     const msg: DriverMessage = { id, sessionId: this.sessionId, role: 'user', parts, ts: this.#now(), ...(queued ? { queued: true } : {}) };
     this.events.emit('message', msg);
     this.#pendingCheckpoints.push(id);
@@ -182,6 +189,10 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     this.#interrupted = true;
     this.#broker.cancelAll('Interrupted by the user');
     await live.q.interrupt();
+  }
+
+  async stopTask(taskId: string): Promise<void> {
+    await this.#requireLive('stop a task').q.stopTask(taskId);
   }
 
   async setModel(model: string | undefined): Promise<void> {
@@ -249,6 +260,8 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     this.#flushOpenMessage();
     this.#dropUndelivered();
     this.#turnActive = false;
+    this.#endTasks('The chat moved to a terminal');
+    this.#autoTurn = false;
     this.#setStatus({ status: 'idle' });
     const info: HandoffInfo = { providerSessionId, command: this.#cfg.claudeExecutable, args: ['--resume', providerSessionId], cwd: this.#cwd };
     this.events.emit('paused', info);
@@ -285,6 +298,7 @@ export class ClaudeDriver implements ClaudeSessionDriver {
       await this.#pump;
     }
     this.#flushOpenMessage();
+    this.#endTasks('The chat was closed');
   }
 
   async #open(opts: StartOptions, ids: { sessionId?: string; resume?: string; fork?: boolean }): Promise<void> {
@@ -295,6 +309,8 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     this.#undelivered = new Map();
     this.#turn = new TurnTracker();
     this.#interrupted = false;
+    this.#autoTurn = false;
+    this.#deferredNotices = [];
     this.#pendingCheckpoints = [];
     const input = new AsyncQueue<SDKUserMessage>();
     const q = this.#query({ prompt: input, options: buildQueryOptions({
@@ -339,10 +355,19 @@ export class ClaudeDriver implements ClaudeSessionDriver {
       else this.#clearIdleTimer();
       return;
     }
-    for (const ev of this.#mapper.handle(msg)) {
+    for (const ev of this.#mapper.handle(msg)) this.#apply(ev);
+  }
+
+  #apply(ev: MapperEvent): void {
+    {
       this.#turn.observe(ev);
       switch (ev.kind) {
         case 'message': this.events.emit('message', ev.message); break;
+        case 'output': this.#onOutput(); break;
+        case 'task': this.events.emit('message', { id: `task:${ev.part.taskId}`, sessionId: this.sessionId, role: 'system', parts: [ev.part], ts: this.#now() }); break;
+        case 'notice': this.#onNotice(ev.id, ev.part, ev.deferred === true); break;
+        case 'activity': this.events.emit('activity', ev.activity); break;
+        case 'compacted': break;
         case 'delta': this.events.emit('delta', { messageId: ev.messageId, kind: ev.part, text: ev.text }); break;
         case 'init': this.#onInit(ev.info); break;
         case 'assistantError': this.events.emit('failure', { message: `Claude reported ${ev.code}`, code: ev.code }); break;
@@ -354,8 +379,48 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     }
   }
 
+  /**
+   * IDX-62: model output with no send outstanding = Claude continued on its own (a background task finished). The
+   * turn timer starts now, not at the last prompt, so "Worked for" never counts the idle wait.
+   */
+  #onOutput(): void {
+    if (this.#busy || this.#autoTurn || this.#state !== 'running') return;
+    this.#autoTurn = true;
+    // Counted like a turn the CLI opened (IDX-63 accounting), so Stop (interrupt), redirect, pause and a mid-turn
+    // send (queued) treat it as the running turn it is; its `result` closes it.
+    this.#turnActive = true;
+    this.#turnStartedAt = this.#now();
+    this.#setStatus({ status: 'working' });
+  }
+
+  #onNotice(id: string, part: Extract<Part, { type: 'notice' }>, deferred: boolean): void {
+    const message: DriverMessage = { id, sessionId: this.sessionId, role: 'system', parts: [part], ts: this.#now() };
+    if (deferred && !this.#busy && !this.#autoTurn) this.#deferredNotices.push(message);
+    else this.events.emit('message', message);
+  }
+
+  /** The CLI process is gone: its running tasks are marked stopped (persisted), activity cleared. */
+  #endTasks(reason: string): void {
+    for (const ev of this.#mapper.endRunningTasks(reason)) this.#apply(ev);
+  }
+
+  /** IDX-62: context-window use after a turn (summary detail: no extra API calls). Best effort. */
+  #refreshContext(live: Live, key: string): void {
+    live.q.getContextUsage({ detail: AGENT_ACTIVITY.contextDetail }).then((u) => {
+      if (this.#live !== live) return;
+      const used = Math.max(0, Math.round(u.totalTokens));
+      const max = Math.max(0, Math.round(u.maxTokens));
+      this.events.emit('message', {
+        id: `context:${key}`, sessionId: this.sessionId, role: 'system', ts: this.#now(),
+        parts: [{ type: 'context', usedTokens: used, maxTokens: max, percentage: Math.max(0, u.percentage) }],
+      });
+    }).catch(() => { /* older CLIs or a closing process: the meter keeps its last value */ });
+  }
+
   #onResult(result: SDKResultMessage): void {
     const now = this.#now();
+    this.#autoTurn = false;
+    if (this.#live) this.#refreshContext(this.#live, result.uuid);
     const { summary, outcome } = this.#turn.finish(result, {
       interrupted: this.#interrupted, durationMs: now - this.#turnStartedAt,
       summaryId: `turn:${result.uuid}`, sessionId: this.sessionId, now,
@@ -460,6 +525,8 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     this.#turnActive = false;
     this.#releaseTurnWaiters();
     this.#flushOpenMessage();
+    this.#endTasks('Claude Code exited');
+    this.#autoTurn = false;
     this.events.emit('failure', { message });
     this.#setStatus({ status: 'error', attention: 'error', detail: message });
   }

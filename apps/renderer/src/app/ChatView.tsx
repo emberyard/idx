@@ -3,6 +3,7 @@ import { usePrependOnly } from '../chat/useHistoryPaging';
 import { fullHistory } from '../store/hydrate';
 import { scrollMemory } from '../store/restoreMemory';
 import { SessionHeader } from '../chat/SessionHeader';
+import { LimitBanner } from '../chat/ChatStatus';
 import { lastAnswerMarkdown, transcriptMarkdown } from '../chat/transcriptMarkdown';
 import { useShortcuts } from '../keys/shortcuts';
 import { copyText } from '../lib/clipboard';
@@ -114,6 +115,7 @@ export function ChatView() {
           {!centred && follow.showJump ? <JumpToLatest onJump={follow.jump} /> : null}
         </div>
       </div>
+      {!centred && sessionId ? <LimitBanner sessionId={sessionId} /> : null}
       <div ref={composerSlot} data-testid="composer-slot">
         <Composer {...(home ? { onLeave: (dir: 'first' | 'last') => recents.current?.focusEdge(dir) ?? false } : {})} />
       </div>

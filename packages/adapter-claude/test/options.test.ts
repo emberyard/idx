@@ -15,7 +15,7 @@ describe('buildQueryOptions', () => {
     expect(o).toMatchObject({
       cwd: '/tmp/proj', pathToClaudeCodeExecutable: '/Users/me/.local/bin/claude',
       systemPrompt: { type: 'preset', preset: 'claude_code' }, settingSources: ['user', 'project', 'local'],
-      includePartialMessages: true, enableFileCheckpointing: true, extraArgs: { 'replay-user-messages': null },
+      includePartialMessages: true, includeHookEvents: true, enableFileCheckpointing: true, extraArgs: { 'replay-user-messages': null },
       permissionMode: 'default',
     });
     expect(o.canUseTool).toBe(canUseTool);

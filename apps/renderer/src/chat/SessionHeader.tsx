@@ -41,6 +41,7 @@ function PhoneChip({ phone, className }: { phone: PhoneState | undefined; classN
     </button>
   );
 }
+import { ContextMeter, RunningTray } from './ChatStatus';
 
 const chip = 'inline-flex h-control-xs min-w-0 shrink items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground [&_svg]:size-icon-sm [&_svg]:shrink-0';
 
@@ -183,6 +184,11 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
         </span>
       ) : null}
       <PhoneChip phone={phone} className={noDrag} />
+      {/* ticket 62: background tasks / subagents of this chat, and how full its context window is. */}
+      <span className={cn('flex shrink-0 items-center gap-0.5', noDrag)}>
+        <RunningTray sessionId={sessionId} />
+        <ContextMeter sessionId={sessionId} />
+      </span>
       {/* ticket 58: no model / mode chips here — the composer right below shows (and changes) both. */}
       <DropdownMenu label="Chat" align="end" entries={entries} anchorRef={menuAnchor} open={menuOpen} onOpenChange={setMenuOpen}
         trigger={(p) => <Button {...p} aria-label="More chat actions" size="xs" variant="ghost-muted" className={cn('size-control-xs px-0', noDrag)}><Ellipsis /></Button>} />

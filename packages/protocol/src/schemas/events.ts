@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { Attention, AttentionKind, AppWindow, FsChange, Id, Message, Permission, PhoneState, Project, SecretsStatus, Session, SessionStatus, View } from './entities.js';
+import { Activity, Attention, AttentionKind, AppWindow, FsChange, Id, Message, Permission, PhoneState, Project, SecretsStatus, Session, SessionStatus, View } from './entities.js';
 
 /**
  * Payload of `session.event`. `message` is an upsert keyed by message id (streaming re-sends);
@@ -15,6 +15,8 @@ export const SessionEvent = z.discriminatedUnion('type', [
   z.object({ type: z.literal('message_removed'), messageId: Id }),
   /** IDX-63: phone access (Remote Control) of the chat changed. */
   z.object({ type: z.literal('phone'), phone: PhoneState }),
+  /** IDX-62: transient activity of a working chat (retrying, compacting); never persisted. */
+  z.object({ type: z.literal('activity'), activity: Activity }),
 ]);
 export type SessionEvent = z.infer<typeof SessionEvent>;
 

@@ -109,6 +109,8 @@ export interface Actions {
   openTerminalChat(chat: TerminalChat): Promise<void>;
   /** ticket 63: phone access (Remote Control) on/off for one chat; the new state lands in `phone`. */
   setPhoneAccess(sessionId: string, enabled: boolean): Promise<void>;
+  /** ticket 62: stop one task (subagent, background shell, monitor) of a chat. */
+  stopTask(sessionId: string, taskId: string): Promise<void>;
   answerPermission(sessionId: string, permissionId: string, decision: PermissionDecision): Promise<void>;
   setModel(model: string): Promise<void>;
   setMode(mode: PermissionMode): Promise<void>;
@@ -761,6 +763,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         fail(enabled ? "Couldn't turn on phone access" : "Couldn't turn off phone access")(e);
       }
     },
+    stopTask: (sessionId, taskId) => client.call('session.stopTask', { sessionId, taskId }).catch(fail("Couldn't stop the task")),
     answerPermission: (sessionId, permissionId, decision) =>
       client.call('session.answerPermission', { sessionId, permissionId, decision }).catch(fail("Answer wasn't delivered")),
     async setModel(model) {
