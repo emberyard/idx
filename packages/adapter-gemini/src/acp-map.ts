@@ -66,14 +66,17 @@ export function lineDelta(oldText: string, newText: string): { add: number; del:
   return { add, del }
 }
 
-/** File changes from a completed tool call's diffs, paths made relative to `cwd` when inside it. */
+/**
+ * File changes from a completed tool call's diffs. Paths stay as the CLI reported them (absolute, like Claude's
+ * files_changed): the host's turn snapshots key on the same absolute path `fileWillChange` saw. A relative path
+ * (gemini's session/load replay) is resolved against `cwd`.
+ */
 export function fileChanges(t: AcpToolCall, cwd: string): FileChange[] {
   const out: FileChange[] = []
   for (const c of t.content ?? []) {
     if (c.type !== 'diff') continue
     const n = lineDelta(c.oldText ?? '', c.newText)
-    const rel = c.path.startsWith(`${cwd}/`) ? c.path.slice(cwd.length + 1) : c.path
-    out.push({ path: rel, ...n })
+    out.push({ path: c.path.startsWith('/') ? c.path : `${cwd}/${c.path}`, ...n })
   }
   return out
 }

@@ -47,3 +47,20 @@ describe('GeminiCliService (IDX-38)', () => {
     await expect(machine(['/nvm/bin/agy']).svc().ensure()).resolves.toBeUndefined();
   });
 });
+
+describe('geminiRun', () => {
+  it('runs a `#!/usr/bin/env node` CLI even when PATH lacks node (Finder launch)', async () => {
+    const { geminiRun } = await import('../src/gemini/gemini-cli-service.js');
+    const { mkdtempSync, writeFileSync, chmodSync, symlinkSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const dir = mkdtempSync(`${tmpdir()}/idx-gemini-run-`);
+    symlinkSync(process.execPath, `${dir}/node`);
+    writeFileSync(`${dir}/gemini`, '#!/usr/bin/env node\nconsole.log("0.63.0")\n');
+    chmodSync(`${dir}/gemini`, 0o755);
+    const saved = process.env.PATH;
+    process.env.PATH = '/usr/bin:/bin';
+    try {
+      expect(await geminiRun(`${dir}/gemini`, ['--version'], 10_000)).toMatchObject({ code: 0, stdout: '0.63.0\n' });
+    } finally { process.env.PATH = saved; }
+  });
+});

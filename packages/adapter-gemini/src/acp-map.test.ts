@@ -22,7 +22,7 @@ describe('ACP → IDX mapping', () => {
   it('counts changed lines and merges per path', () => {
     expect(lineDelta('', 'a\nb\n')).toEqual({ add: 2, del: 0 })
     expect(lineDelta('a\nb\nc', 'a\nB\nc')).toEqual({ add: 1, del: 1 })
-    expect(fileChanges({ toolCallId: 't', content: [{ type: 'diff', path: '/p/src/x.ts', oldText: 'a', newText: 'a\nb' }] }, '/p')).toEqual([{ path: 'src/x.ts', add: 1, del: 0 }])
+    expect(fileChanges({ toolCallId: 't', content: [{ type: 'diff', path: '/p/src/x.ts', oldText: 'a', newText: 'a\nb' }] }, '/p')).toEqual([{ path: '/p/src/x.ts', add: 1, del: 0 }])
     expect(aggregateChanges([{ path: 'a', add: 1, del: 0 }, { path: 'a', add: 2, del: 1 }])).toEqual([{ path: 'a', add: 3, del: 1 }])
     expect(toolOutput([{ type: 'content', content: { type: 'text', text: 'ok' } }, { type: 'diff', path: 'f', newText: 'x' }])).toBe('ok\nf: +1 −0')
   })

@@ -1,9 +1,11 @@
+import { execFile } from 'node:child_process';
 import { homedir } from 'node:os';
+import { dirname } from 'node:path';
 import { detectGeminiAuth, parseGeminiVersion, type GeminiTransport } from '@idx/adapter-gemini';
 import { GEMINI_CLI } from '@idx/protocol/config';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import type { GeminiCheck } from '@idx/protocol/schemas';
-import { realRun, type Run } from '../claude/cli-service.js';
+import type { Run } from '../claude/cli-service.js';
 import { realIo, resolveCli, type CliSpec, type Resolution, type ResolverIo } from '../claude/cli-resolver.js';
 import type { Log } from '../context.js';
 
@@ -22,6 +24,24 @@ export interface GeminiCliServiceDeps {
   /** Reads Gemini's settings.json (selected auth type only); injectable for tests. */
   readText?: ((path: string) => Promise<string>) | undefined;
 }
+
+/**
+ * `gemini` is a `#!/usr/bin/env node` script: run it with its own bin dir first on PATH (nvm and Homebrew keep `node`
+ * beside it). A Finder-launched app has launchd's thin PATH, where `env node` fails and the CLI looked "not working".
+ */
+export const geminiRun: Run = (file, args, timeoutMs) =>
+  new Promise((resolve) => {
+    const env = { ...process.env, NO_COLOR: '1', PATH: [dirname(file), process.env.PATH].filter(Boolean).join(':') };
+    execFile(file, [...args], { timeout: timeoutMs, killSignal: 'SIGKILL', env }, (err, stdout) => {
+      const e = err as (NodeJS.ErrnoException & { killed?: boolean; code?: number | string }) | null;
+      resolve({
+        code: e === null ? 0 : typeof e.code === 'number' ? e.code : null,
+        stdout: String(stdout),
+        timedOut: e?.killed === true,
+        ...(e && typeof e.code !== 'number' ? { error: e.message } : {}),
+      });
+    });
+  });
 
 export function geminiNotFoundError(check: GeminiCheck): RpcError {
   return new RpcError(RpcErrorCode.GeminiNotFound, GEMINI_CLI.notFoundMessage, check);
@@ -44,7 +64,7 @@ export class GeminiCliService {
     this.env = deps.env ?? process.env;
     this.home = deps.home ?? homedir();
     this.io = deps.io ?? realIo;
-    this.run = deps.run ?? realRun;
+    this.run = deps.run ?? geminiRun;
   }
 
   invalidate(): void { this.cached = null; }
