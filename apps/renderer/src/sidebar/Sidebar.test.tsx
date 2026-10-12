@@ -108,6 +108,11 @@ describe('Sidebar: quick chats live in a Chats list (D1)', () => {
     expect(screen.getByRole('button', { name: 'New session' })).toBeInTheDocument();
     expect(screen.getAllByText('Older in c9').length).toBeGreaterThan(0);
     expect(screen.getByRole('list', { name: 'Chats' })).toBeInTheDocument();
+    // IDX-54: listed once. The header is not the chat's title again, and the Chats list leaves out the chat in front.
+    expect(screen.getByText('Sessions in this chat')).toBeInTheDocument();
+    expect(screen.queryByText('chat-9')).toBeNull();
+    expect(within(screen.getByRole('list', { name: 'Chats' })).queryByRole('button', { name: /Chat 9/ })).toBeNull();
+    expect(within(screen.getByRole('list', { name: 'Chats' })).getAllByRole('button', { name: /Chat 8/ }).length).toBeGreaterThan(0);
   });
   it('the chat in front is the selected row; its menu pins it to the strip, unpins it and promotes it', async () => {
     vi.mocked(pm().pickFolder).mockResolvedValueOnce('/Users/me/Code');

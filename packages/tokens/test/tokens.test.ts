@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { contrast, inGamut, oklchToSrgb, parseColor, toHex } from '../src/color.ts';
-import { ACCENT, COLOR_ROLES, colors, radius, size, text, windowBackground } from '../src/tokens.ts';
+import { contrast, oklchToSrgb, parseColor, srgbToOklch, toHex } from '../src/color.ts';
+import { resolveToken } from '../src/contrast.ts';
+import { ansi, ANSI_NAMES, COLOR_ROLES, colors, FOCUS_HUE, NO_PURPLE, radius, size, text, windowBackground } from '../src/tokens.ts';
 
 describe('colour conversion', () => {
   it('reproduces the reference primary hex (validates the math)', () => {
@@ -9,22 +10,61 @@ describe('colour conversion', () => {
   });
 });
 
-describe('accent', () => {
-  it('is indigo, toned down (chroma 0.16 dark / 0.17 light)', () => {
-    expect(ACCENT.hue).toBe(277);
-    expect(colors.light.primary).toBe(`oklch(${ACCENT.light.l} ${ACCENT.light.c} 277)`);
-    expect(colors.dark.primary).toBe(`oklch(${ACCENT.dark.l} ${ACCENT.dark.c} 277)`);
+describe('accent (IDX-54: calm, ink-on-paper, no purple)', () => {
+  const lch = (v: string) => srgbToOklch(parseColor(v));
+  it('primary is neutral ink: warm off-white in dark, graphite in light (no chromatic accent)', () => {
+    expect(lch(colors.dark.primary).c).toBeLessThan(0.02);
+    expect(lch(colors.light.primary).c).toBeLessThan(0.02);
+    expect(lch(colors.dark.primary).l).toBeGreaterThan(0.85);
+    expect(lch(colors.light.primary).l).toBeLessThan(0.35);
+    expect(colors.dark.primary).toMatch(/ 85\)$/);
   });
-  it('is inside sRGB and matches the documented hex', () => {
-    const l = oklchToSrgb(ACCENT.light.l, ACCENT.light.c, ACCENT.hue);
-    const d = oklchToSrgb(ACCENT.dark.l, ACCENT.dark.c, ACCENT.hue);
-    expect(inGamut(l)).toBe(true);
-    expect(inGamut(d)).toBe(true);
-    expect(toHex(l)).toBe(ACCENT.light.hex);
-    expect(toHex(d)).toBe(ACCENT.dark.hex);
+  it('focus (ring, selection) is a muted steel blue, never louder than chroma .08', () => {
+    for (const t of ['light', 'dark'] as const) {
+      for (const role of ['ring', 'selection'] as const) {
+        const c = lch(colors[t][role]);
+        expect(Math.abs(c.h - FOCUS_HUE), `${t}.${role}`).toBeLessThan(8);
+        expect(c.c, `${t}.${role}`).toBeLessThanOrEqual(0.08);
+      }
+    }
   });
   it('never uses the reference brand hue', () => {
     expect(JSON.stringify(colors)).not.toMatch(/ 264\)/);
+  });
+});
+
+describe('no purple (IDX-54)', () => {
+  const purple = (v: string) => {
+    const c = srgbToOklch(parseColor(v));
+    return c.c > NO_PURPLE.maxChroma && c.h >= NO_PURPLE.from && c.h <= NO_PURPLE.to;
+  };
+  it('the checker itself catches the old indigo accent and violet, and passes neutrals', () => {
+    expect(purple('oklch(0.57 0.16 277)')).toBe(true);
+    expect(purple('#7f22fe')).toBe(true);
+    expect(purple('oklch(0.76 0.1 305)')).toBe(true);
+    expect(purple('oklch(0.92 0.01 85)')).toBe(false);
+    expect(purple('oklch(0.72 0.07 240)')).toBe(false);
+  });
+  for (const t of ['light', 'dark'] as const) {
+    it(`no ${t} colour role sits at hue 270–320 with chroma > 0.05`, () => {
+      for (const role of COLOR_ROLES) {
+        const v = resolveToken(t, role);
+        const c = srgbToOklch(v);
+        expect(c.c > NO_PURPLE.maxChroma && c.h >= NO_PURPLE.from && c.h <= NO_PURPLE.to, `${t}.${role} = ${colors[t][role]} (h ${c.h.toFixed(0)}, c ${c.c.toFixed(3)})`).toBe(false);
+      }
+    });
+  }
+  it('no ANSI entry is purple except magenta / brightMagenta (the terminal standard, exempt by name)', () => {
+    const exempt = new Set<string>(['magenta', 'brightMagenta']);
+    for (const name of ANSI_NAMES) {
+      if (exempt.has(name)) continue;
+      expect(purple(ansi[name]), `ansi.${name} = ${ansi[name]}`).toBe(false);
+    }
+  });
+  it('the terminal theme is the only place magenta is painted (not a UI role)', () => {
+    for (const t of ['light', 'dark'] as const) {
+      for (const role of COLOR_ROLES) expect(colors[t][role], `${t}.${role}`).not.toBe(ansi.magenta);
+    }
   });
 });
 

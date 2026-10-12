@@ -158,6 +158,7 @@ export function DiffView({ projectId }: { projectId: string }) {
             const abs = f.path.startsWith('/') ? f.path : joinPath(root, f.path);
             return <FileSection key={f.path} file={f} path={rel} abs={abs} mode={mode} target={rel === wanted} reverted={revertedKeys} onRevert={setAsking} />;
           })}
+          {diff.data && diff.data.length > 0 ? <DiffEnd files={diff.data} /> : null}
         </AsyncBoundary>
       </div>
       <Dialog open={asking !== null} onOpenChange={(o) => { if (!o) setAsking(null); }} title={asking?.hunk === undefined ? 'Revert this file?' : 'Revert this change?'} initialFocusRef={cancelRef}>
@@ -170,6 +171,22 @@ export function DiffView({ projectId }: { projectId: string }) {
           <Button variant="destructive" onClick={() => void confirmRevert()}>Revert</Button>
         </div>
       </Dialog>
+    </div>
+  );
+}
+
+/** A quiet end mark under the last file, so a short diff reads as finished rather than cut off. */
+function DiffEnd({ files }: { files: readonly { add: number; del: number }[] }) {
+  const add = files.reduce((n, f) => n + f.add, 0);
+  const del = files.reduce((n, f) => n + f.del, 0);
+  return (
+    <div data-testid="diff-end" className="flex flex-col items-center gap-1 px-4 py-8 text-center text-xs text-subtle-foreground">
+      <FileDiff aria-hidden className="size-icon-sm" />
+      <p>
+        End of changes · {files.length} {files.length === 1 ? 'file' : 'files'} ·{' '}
+        <span className="tabular-nums text-success-foreground">+{add}</span>{' '}
+        <span className="tabular-nums text-error-foreground">−{del}</span>
+      </p>
     </div>
   );
 }

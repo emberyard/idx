@@ -21,7 +21,10 @@ export function NeedsYouRail() {
   const sessions = useIdx((s) => s.sessions);
   const actions = useActions();
   const now = useNow(RENDERER.ageTickMs);
-  const items = useMemo(() => orderAttention(attention), [attention]);
+  const activeProjectId = useIdx((s) => s.activeProjectId);
+  // The project in front already shows its own waiting sessions (its "Needs you" group, or the chat's row in Chats),
+  // so the rail lists only what waits elsewhere: one place per session, never the same title twice.
+  const items = useMemo(() => orderAttention(attention).filter((a) => a.projectId !== activeProjectId), [attention, activeProjectId]);
   const open = async (a: AttentionItem) => {
     await actions.openProject(a.projectId);
     actions.selectSession(a.projectId, a.sessionId);
