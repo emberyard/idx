@@ -1,4 +1,5 @@
 import { HISTORY, SEARCH } from '#config';
+import { preloadMarkdown } from '../chat/LazyMarkdown';
 import type { HostClient, Message } from '../host/rpc';
 import { DEFAULT_SIZES } from '../shell/layout';
 import { modeForProject } from './modes';
@@ -202,8 +203,11 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
       connection: 'open',
     });
     // The chat in front starts loading its newest page now, alongside the session lists (no waterfall).
+    // Not awaited: boot (the UI becoming usable) never waits on a transcript; the transcript shows when its page lands.
     const front = activeProjectId ? get().activeSessionByProject[activeProjectId] : null;
-    await Promise.all([...windowProjectIds.map((id) => loadSessions(client, store, id)), loadViews(client, store), ...(front ? [loadMessages(client, store, front)] : [])]);
+    // A restored chat needs markdown at once (else its rows render as plain text, then re-flow).
+    if (front) { void preloadMarkdown(); void loadMessages(client, store, front); }
+    await Promise.all([...windowProjectIds.map((id) => loadSessions(client, store, id)), loadViews(client, store)]);
     set((s) => ({ activeSessionByProject: Object.fromEntries(Object.entries(s.activeSessionByProject).filter(([, sid]) => !sid || !s.sessions[sid]?.archived)) }));
     const st = get();
     if (st.pinnedChats === null) set(migrateStripChats(st));

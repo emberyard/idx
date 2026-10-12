@@ -107,9 +107,14 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
   // the native title names the chat and project, so the Window menu and ⌘` can tell windows apart.
   const title = useIdx((s) => windowTitle(s, productName()));
   useEffect(() => { document.title = title; }, [title]);
-  // Polish A: fetch the markdown chunk after the first paint, so no transcript ever renders through its fallback.
-  useEffect(() => { void preloadMarkdown(); }, []);
+  // Polish A: fetch the markdown chunk early, so no transcript ever renders through its fallback…
   const boot = useIdx((s) => s.boot);
+  // …once the window is usable and the main thread is idle, so it never competes with startup.
+  useEffect(() => {
+    if (boot.status !== 'ready') return;
+    const ric = window.requestIdleCallback ?? ((cb: () => void) => window.setTimeout(cb, 0));
+    ric(() => { void preloadMarkdown(); });
+  }, [boot.status]);
   // Replay what was pressed during "Starting…" (e.g. ⌘⇧H), in order, once the window has hydrated.
   useEffect(() => {
     if (boot.status !== 'ready' || !queued || queued.length === 0) return;
