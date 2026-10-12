@@ -209,52 +209,65 @@ not caused by this branch.
 
 ## Pass 2: Polish A (IDX-60): lifecycle, restore, layout shift
 
-Branch `fix/lifecycle-perf`. Baseline = origin/main `f145d19`. Both builds are the `package:dir` "IDX Dev" app, run
-**hidden** (`IDX_HIDE_WINDOWS=1`) on a fresh scratch `IDX_DATA_DIR` with `IDX_FAKE_DRIVER=1`, driven over CDP with
-**trusted** input (`Input.dispatchMouseEvent` / `dispatchKeyEvent`). Median of 3 runs (stream: 1 run). Layout shift is
-reported two ways: **spec CLS** (Layout Instability API, shifts within 500 ms of input excluded) and **raw** (all shifts,
-which is what the eye sees as drift). The harness (`run.mjs`) lives in the session scratch folder, not the repo.
+Branch `fix/lifecycle-perf`. Baseline = origin/main `f145d19`; "after" = `b2b2db4`. Both builds are the `package:dir`
+"IDX Dev" app, run **hidden** (`IDX_HIDE_WINDOWS=1`) on a fresh scratch `IDX_DATA_DIR` with `IDX_FAKE_DRIVER=1`, driven
+over CDP with **trusted** input (`Input.dispatchMouseEvent` / `dispatchKeyEvent`). Cold start is an interleaved A/B of
+8 rounds after one warm-up launch each; other rows are medians of 3 (stream: 1 run of 30 s at 200 deltas/s). Layout
+shift is reported two ways: **spec CLS** (Layout Instability API; shifts within 500 ms of input excluded) and **raw**
+(all shifts, what the eye reads as drift). The harness (`run.mjs`) lives in the session scratch folder, not the repo.
 Budgets: `PERF.budgets` in `packages/protocol/src/config.ts`.
 
 | Metric | Budget | Before | After |
 |---|---|---|---|
-| Cold start → first paint (warm disk) | 800 ms | 514–533 ms | 525–653 ms |
-| Cold start → interactive | 1200 ms | 1030 ms | see final table below |
-| Chat switch → last row painted (p95) | 100 ms | 36.1 (49.1) | 35.8 (49.5) |
-| First switch out of Home (p95) | 100 ms | 41.0 (41.6) | 49.9 (76.5) |
+| Cold start → first paint | 800 ms | 472 ms | 461 ms |
+| Cold start → interactive | 1200 ms | 766 ms | 730 ms |
+| Launches stuck on "Starting…" (8 + 6 counted, no retry) | 0 | 0 (≈1 in 4 seen earlier, harness data dirs) | 0 |
+| Chat switch → last row painted, median (p95) | 100 ms | 36.1 (49.1) | 34.7 (49.1) |
+| First switch out of Home | 100 ms | 41.0 | 49.5 |
 | Open a 2,000-message chat → painted | 150 ms | 37.4 | 37.2 (46 rows both) |
-| Keystroke → next paint, 2,000 open, p50 / p95 | 20 ms p95 | 10.4 / 17.3 | 10.8 / 17.9 |
+| Keystroke → next paint, 2,000 open, p50 / p95 | 20 ms p95 (one 60 Hz frame + slack) | 10.4 / 17.3 | 10.1 / 17.2 |
 | New window → hydrated | 600 ms | 195 | 175 |
 | Pop-out → transcript painted | 600 ms | 214 | 211 |
-| Memory, 8 chats + 3 terminals (total RSS) | — | 731 MB | 711 MB |
-| Relaunch → the chat that was in front, last row painted | — | **not restored** (Home) | 1044 ms (first paint 514) |
+| Memory, 8 chats + 3 terminals, total RSS | — | 731 MB | 711 MB |
+| Relaunch → first paint / the chat that was in front painted | — | chat **not restored** (Home) | 588 / 1284 ms |
+
+Keystroke p95 is measured to the next vsync, so one 60 Hz frame (16.7 ms) is its floor; the earlier "< 16 ms" goal
+is below what this method can show, hence the frame-plus-slack budget.
 
 | Flow (spec CLS / raw) | Budget | Before | After |
 |---|---|---|---|
+| Relaunch until the restored chat is painted | 0.01 | n/a | 0.0001 / 0.0001 |
 | First switch out of Home | 0.01 | 0 / 0.203 | 0 / 0.017 |
 | Switches between chats | 0.01 | 0 / 0 | 0 / 0 |
 | Open the 2,000-message chat | 0.01 | 0 / 0 | 0 / 0 |
-| Streaming 30 s at 200 deltas/s | 0.01 | **0.325 / 0.325** | 0.032 / 0.032, then the action-row fix |
+| Streaming 30 s | 0.01 | **0.325 / 0.325** | **0.0099 / 0.0099** |
 | Right panel (⌘J, Files) | 0.01 | 0 / 0.161 | 0 / 0.161 |
 | Composer 1 → 6 lines | 0.01 | 0 / 0.006 | 0 / 0.009 |
 | Sidebar drag-resize | 0.01 | 0 / 0.187 | 0 / 0.187 |
+
+What is left above 0.01 raw, and why:
+
+- **Right panel and sidebar resize (raw 0.16–0.19).** The centred reading column moves with the column's width.
+  Every shift happens under the user's own key or drag (spec CLS 0) and is the intended layout. A reader who is
+  scrolled up now keeps the row being read in place through the re-wrap (`useFollowLatest`).
+- **First switch out of Home (raw 0.017).** `main` settles by 36 px as the composer docks. Under the click.
+- **Streaming's remaining 0.0099** is the sidebar re-sorting the session as its status changes (Working ↔ Idle).
 
 What was hot, and the fix:
 
 - **Streaming (0.325).** The growing tail block and the block it became were keyed in different lists, so every
   finished paragraph remounted; an open code fence streamed as a bare `<pre>` and was then replaced by the framed
-  block. Fixed with one keyed list and a code-block frame for the open fence; the answer's action row is held while
-  it streams (the last 0.0225).
+  block; the finished reply reshaped the streamed element in place. Fixed with one keyed list, a code-block frame for
+  the open fence, the action row held while streaming, and a separately keyed finished row.
 - **First switch out of Home (raw 0.203).** The composer dock animated `flex-grow` (a layout every frame) and rows
-  rendered through the markdown chunk's plain-text fallback, then re-rendered. Now FLIP (transform) and the chunk is
-  preloaded after first paint.
-- **Never-hydrating launch (~1 in 4 in the harness).** The early window could miss main's single `hostChanged`.
-  The preload now listens from load and replays the latest endpoint.
-- **Right panel and sidebar resize (raw only).** The centred reading column moves with the column width; this happens
-  under the user's own input (spec CLS 0) and is the intended layout. A reader who is scrolled up now keeps the row
-  they are reading in place across the re-wrap.
+  rendered through the markdown chunk's plain-text fallback, then re-rendered. Now FLIP (transform); the chunk loads
+  at idle after boot, or at once when a chat is restored.
+- **Cold start.** An intermediate build was ~200 ms slower to interactive: hydrate awaited the restored chat's page and
+  the markdown chunk loaded during hydrate. Neither blocks boot now.
+- **Never-hydrating launch.** The early window could miss main's single `hostChanged`; the preload now listens from
+  load and hands the latest endpoint to late subscribers.
 - **One CLI per chat.** Concurrent `resume()` calls resumed the same driver again (unit-proven: 3 resumes on one
-  driver before, 1 after), and CLIs of a hard-killed host were left running; both fixed in the host.
+  driver before, 1 after), and the CLIs of a hard-killed host were left running; both fixed in the host.
 
 Guards: `apps/renderer/src/app/perf-budgets.test.tsx` (one page of rows for a 2,000-message chat, typing never
 changes the transcript DOM, streaming never re-creates finished rows) and `StreamingStable.test.tsx`.
