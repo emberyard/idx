@@ -182,3 +182,12 @@ export function viewWindowTitle(s: Pick<IdxState, 'projects' | 'sessions'>, v: V
   if (!project) return `${label} — ${productName}`;
   return project.kind === 'sandbox' && v.kind === 'session' ? label : `${label} — ${project.name}`;
 }
+
+/**
+ * Polish A: another chat in the same folder is working right now (two chats editing the same files is the known risk).
+ * Only Claude chats count; the chat itself, archived chats and terminals do not.
+ */
+export function otherChatWorking(s: Pick<IdxState, 'sessions' | 'pendingArchive'>, projectId: string | null, sessionId: string | null): boolean {
+  if (!projectId) return false;
+  return Object.values(s.sessions).some((x) => x.projectId === projectId && x.id !== sessionId && x.kind === 'claude' && x.status === 'working' && !x.archived && !s.pendingArchive[x.id]);
+}

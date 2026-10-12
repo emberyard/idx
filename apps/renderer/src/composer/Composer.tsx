@@ -1,4 +1,4 @@
-import { CLAUDE_CLI, LAYOUT, RENDERER, shortcutInfo } from '#config';
+import { CLAUDE_CLI, LAYOUT, LIFECYCLE, RENDERER, shortcutInfo } from '#config';
 import { formatShortcut } from '../lib/format';
 import { ArrowUp, Paperclip, Square } from 'lucide-react';
 import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -9,7 +9,8 @@ import type { SendMode } from '../store/actions';
 import { ClaudeSetupNotice } from '../claude/ClaudeSetupNotice';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { EMPTY_MESSAGES, EMPTY_QUEUE } from '../store/store';
-import { IconButton, type ListboxOption, moveActive, optionDomId, Tooltip } from '../ui';
+import { IconButton, type ListboxOption, moveActive, optionDomId, StatusGlyph, Tooltip } from '../ui';
+import { otherChatWorking } from '../store/selectors';
 import { preload } from '../host/preload';
 import { useShortcuts } from '../keys/shortcuts';
 import { toast } from '../ui';
@@ -74,6 +75,8 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   textRef.current = text;
   /** ticket 46: Claude Code was not found for this place's last send (kept in the store: it outlives an unmount). */
   const claudeNotice = useIdx((s) => (s.claudeNotice && s.claudeNotice.key === (projectId ?? '') ? s.claudeNotice : null));
+  /** Polish A: a calm heads-up, never a block: another chat in this folder is working at the same time. */
+  const concurrent = useIdx((s) => otherChatWorking(s, s.activeProjectId, sessionId));
   /** The session stopped (status error): its reason, which used to exist only in the database. */
   const stoppedReason = useIdx((s) => (sessionId && s.sessions[sessionId]?.status === 'error' ? s.sessions[sessionId]?.lastError ?? null : null));
   const mounted = useRef(true);
@@ -247,6 +250,10 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
       {claudeNotice && projectId ? (
         <ClaudeSetupNotice kind="missing" className="mb-2" detail={claudeNotice.detail}
           onRetry={() => { idxStore.setState({ claudeNotice: null }); if (text.trim() || att.items.length > 0) void submit('send'); else void actions.retrySession(); }} />
+      ) : concurrent ? (
+        <p role="status" data-testid="concurrent-hint" className="mb-2 flex items-center gap-1.5 px-1 text-xs text-muted-foreground">
+          <StatusGlyph kind="working" label="Working" />{LIFECYCLE.concurrentHint}
+        </p>
       ) : stoppedReason && !working ? (
         stoppedReason === CLAUDE_CLI.notFoundMessage
           ? <ClaudeSetupNotice kind="missing" className="mb-2" onRetry={() => { if (text.trim() || att.items.length > 0) void submit('send'); else void actions.retrySession(); }} />

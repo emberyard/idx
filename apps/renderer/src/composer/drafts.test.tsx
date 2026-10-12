@@ -60,3 +60,20 @@ describe('scroll memory', () => {
     expect(localStorage.getItem(`${LIFECYCLE.scrollKeyPrefix}s1`)).toBeNull();
   });
 });
+
+describe('concurrent-edit hint (Polish A)', () => {
+  it('shows a calm line while another chat in the same folder is working, and never blocks sending', async () => {
+    const busy = { ...state, sessions: { ...state.sessions, s2: makeSession({ id: 's2', projectId: 'p1', status: 'working' }) } };
+    const { store, user, client } = renderWithIdx(<Composer />, { state: busy });
+    expect(screen.getByTestId('concurrent-hint')).toHaveTextContent(LIFECYCLE.concurrentHint);
+    await user.type(screen.getByRole('textbox', { name: 'Message' }), 'go{Enter}');
+    expect(client.calls.some((c) => c.method === 'session.send')).toBe(true);
+    act(() => store.setState((s) => ({ sessions: { ...s.sessions, s2: { ...s.sessions.s2!, status: 'idle' } } })));
+    expect(screen.queryByTestId('concurrent-hint')).toBeNull();
+  });
+  it('a working chat in another folder does not count', () => {
+    const other = { ...state, sessions: { ...state.sessions, s9: makeSession({ id: 's9', projectId: 'p9', status: 'working' }) } };
+    renderWithIdx(<Composer />, { state: other });
+    expect(screen.queryByTestId('concurrent-hint')).toBeNull();
+  });
+});
