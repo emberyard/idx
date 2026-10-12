@@ -334,6 +334,8 @@ export class ClaudeDriver implements ClaudeSessionDriver {
   #onOutput(): void {
     if (this.#outstanding > 0 || this.#autoTurn || this.#state !== 'running') return;
     this.#autoTurn = true;
+    // Counted like a sent turn, so Stop (interrupt), redirect and pause treat it as the running turn it is.
+    this.#outstanding += 1;
     this.#turnStartedAt = this.#now();
     this.#setStatus({ status: 'working' });
   }

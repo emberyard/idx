@@ -85,6 +85,16 @@ describe('IDX-62 activity mapping — compaction, retries, limits', () => {
     expect(notices(run([limit('allowed')], m))[0]!.part).toMatchObject({ limitStatus: 'allowed', tone: 'info' });
   });
 
+  it('reads a warning\'s utilization from its window in unifiedWindows', () => {
+    const ev = { type: 'rate_limit_event', rate_limit_info: { status: 'allowed_warning', resetsAt: 1791844800, rateLimitType: 'five_hour', unifiedWindows: { five_hour: { utilization: 0.83, resetsAt: 1791844800 } } }, uuid: 'w1', session_id: SID } as unknown as SDKMessage;
+    expect(notices(run([ev]))[0]!.part.title).toBe('Approaching your 5-hour limit · 83% used');
+  });
+
+  it('a SessionStart notice that says the same thing on the next launch keeps its row id', () => {
+    const h = (id: string) => sys('hook_response', { hook_id: id, hook_name: 'SessionStart:startup', hook_event: 'SessionStart', output: '{"systemMessage":"same"}', stdout: '', stderr: '', exit_code: 0, outcome: 'success' });
+    expect(notices(run([h('launch-1')]))[0]!.id).toBe(notices(run([h('launch-2')]))[0]!.id);
+  });
+
   it('a hook that blocks (exit 2) is a warning row with its reason', () => {
     const evs = run([sys('hook_response', { hook_id: 'h1', hook_name: 'PreToolUse:Bash', hook_event: 'PreToolUse', output: '', stdout: '', stderr: 'rm -rf is not allowed', exit_code: 2, outcome: 'success' })]);
     expect(notices(evs)[0]).toMatchObject({ id: 'hook:h1', part: { tone: 'warning', title: 'Blocked by PreToolUse hook', detail: 'PreToolUse:Bash\nrm -rf is not allowed' } });

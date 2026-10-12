@@ -150,7 +150,7 @@ export class SessionStore {
     const pattern = `%${query.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
     const rows = this.stmt(`SELECT m.id, m.session_id, m.role, m.ts, m.parts, s.project_id FROM messages m
       JOIN sessions s ON s.id = m.session_id JOIN projects p ON p.id = s.project_id
-      WHERE s.archived = 0 AND p.archived = 0 AND m.role IN ('user', 'assistant')
+      WHERE s.archived = 0 AND p.archived = 0 AND m.role IN ('user', 'assistant') AND m.parent_tool_use_id IS NULL
         AND EXISTS (SELECT 1 FROM json_each(m.parts) j WHERE j.value ->> '$.type' = 'text' AND j.value ->> '$.text' LIKE @pattern ESCAPE '\\')
       ORDER BY m.ts DESC, m.rowid DESC LIMIT @limit`).all({ pattern, limit: opts.limit }) as Array<Omit<MessageRow, 'checkpoint_id'> & { project_id: string }>;
     const needle = query.toLowerCase();
@@ -188,8 +188,8 @@ export class SessionStore {
    */
   stopStaleTasks(reason: string, now: number, sessionId?: string): Message[] {
     const rows = (sessionId === undefined
-      ? this.db.prepare(`SELECT * FROM messages WHERE id LIKE 'task:%' AND parts LIKE '%"status":"running"%'`).all()
-      : this.db.prepare(`SELECT * FROM messages WHERE session_id = ? AND id LIKE 'task:%' AND parts LIKE '%"status":"running"%'`).all(sessionId)) as MessageRow[];
+      ? this.db.prepare(`SELECT * FROM messages WHERE (id LIKE 'task:%' OR id LIKE '%:task:%') AND parts LIKE '%"status":"running"%'`).all()
+      : this.db.prepare(`SELECT * FROM messages WHERE session_id = ? AND (id LIKE 'task:%' OR id LIKE '%:task:%') AND parts LIKE '%"status":"running"%'`).all(sessionId)) as MessageRow[];
     const out: Message[] = [];
     for (const row of rows) {
       const m = toMessage(row);

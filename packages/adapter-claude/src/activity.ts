@@ -29,6 +29,12 @@ const str = (v: unknown): string | undefined => {
 const int = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.round(v) : undefined);
 const clip = (s: string, max: number): string => (s.length > max ? `${s.slice(0, max - 1)}…` : s);
 const firstLine = (s: string): string => s.trim().split('\n')[0] ?? '';
+/** FNV-1a over the text: a short stable id (no crypto needed, collisions only merge identical-looking rows). */
+function stableKey(s: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+  return (h >>> 0).toString(16).padStart(8, '0');
+}
 
 /** SDK task_updated / task_notification status → IDX TaskStatus. */
 function taskStatus(s: unknown): TaskStatusShape | undefined {
@@ -101,7 +107,9 @@ export class ActivityMapper {
         const part = hookNotice(m);
         if (!part) return [];
         if (part.tone === 'info') this.#hookMessages.add(part.title);
-        return [{ kind: 'notice', id: `hook:${str(m.hook_id) ?? str(m.uuid) ?? this.#now()}`, part, ...(m.hook_event === 'SessionStart' ? { deferred: true } : {}) }];
+        // A SessionStart notice that says the same thing as last launch is the same row (upserted, not added again).
+        const id = m.hook_event === 'SessionStart' ? `hook:${stableKey(`${str(m.hook_name) ?? ''}\n${part.title}\n${part.detail ?? ''}`)}` : `hook:${str(m.hook_id) ?? str(m.uuid) ?? this.#now()}`;
+        return [{ kind: 'notice', id, part, ...(m.hook_event === 'SessionStart' ? { deferred: true } : {}) }];
       }
       case 'informational': {
         // 'info' renders only in the terminal's transcript mode; the rest is shown there inline.
@@ -303,7 +311,11 @@ export class ActivityMapper {
     this.#limits.set(window, key);
     if (prev === key || (prev === undefined && status === 'allowed')) return [];
     const label = LIMIT_LABEL[window] ?? 'usage limit';
-    const utilization = typeof info.utilization === 'number' ? Math.round(info.utilization * 100) : undefined;
+    // Real events carry utilization per window under unifiedWindows; older ones at the top level.
+    const windows = isObj(info.unifiedWindows) ? info.unifiedWindows : {};
+    const win = isObj(windows[window]) ? windows[window] : {};
+    const util = typeof win.utilization === 'number' ? win.utilization : info.utilization;
+    const utilization = typeof util === 'number' ? Math.round(util * 100) : undefined;
     const title = status === 'rejected' ? `Usage limit reached · ${label}`
       : status === 'allowed_warning' ? `Approaching your ${label}${utilization !== undefined ? ` · ${utilization}% used` : ''}`
         : `Usage available again · ${label}`;

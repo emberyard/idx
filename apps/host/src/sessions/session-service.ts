@@ -443,6 +443,8 @@ export class SessionService {
     };
     this.store.insertSession(session);
     this.store.copyMessages(source.id, session.id);
+    // IDX-62: the fork's CLI never ran the source's tasks; copied "running" rows would never end.
+    this.store.stopStaleTasks('Not part of this fork', this.deps.now(), session.id);
     this.emit(session.id, { type: 'session', session: this.get(session.id) });
     try {
       await this.launch(session, { kind: 'resume', providerSessionId: source.providerSessionId, fork: true });
@@ -714,11 +716,13 @@ export class SessionService {
     const entry = this.live.get(id);
     if (!entry) return;
     this.live.delete(id);
-    entry.detach();
     try {
+      // Still attached while it stops, so its last messages (tasks it marks stopped, a flushed reply) are persisted.
       await entry.driver.stop();
     } catch (err) {
       this.deps.log(`driver stop failed for ${id}`, err);
+    } finally {
+      entry.detach();
     }
   }
 
