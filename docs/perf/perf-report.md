@@ -206,3 +206,55 @@ tree and on main `c6abe9a` as a control. It found 0 "ellipsis without title" def
 exactly the same 796 defects (0 only on this branch). On both trees today 792 of those are topbar
 project-tab overlaps, so the harness or this run differs from the verifier's earlier clean run, and it is
 not caused by this branch.
+
+## Pass 2: Polish A (IDX-60): lifecycle, restore, layout shift
+
+Branch `fix/lifecycle-perf`. Baseline = origin/main `f145d19`. Both builds are the `package:dir` "IDX Dev" app, run
+**hidden** (`IDX_HIDE_WINDOWS=1`) on a fresh scratch `IDX_DATA_DIR` with `IDX_FAKE_DRIVER=1`, driven over CDP with
+**trusted** input (`Input.dispatchMouseEvent` / `dispatchKeyEvent`). Median of 3 runs (stream: 1 run). Layout shift is
+reported two ways: **spec CLS** (Layout Instability API, shifts within 500 ms of input excluded) and **raw** (all shifts,
+which is what the eye sees as drift). The harness (`run.mjs`) lives in the session scratch folder, not the repo.
+Budgets: `PERF.budgets` in `packages/protocol/src/config.ts`.
+
+| Metric | Budget | Before | After |
+|---|---|---|---|
+| Cold start → first paint (warm disk) | 800 ms | 514–533 ms | 525–653 ms |
+| Cold start → interactive | 1200 ms | 1030 ms | see final table below |
+| Chat switch → last row painted (p95) | 100 ms | 36.1 (49.1) | 35.8 (49.5) |
+| First switch out of Home (p95) | 100 ms | 41.0 (41.6) | 49.9 (76.5) |
+| Open a 2,000-message chat → painted | 150 ms | 37.4 | 37.2 (46 rows both) |
+| Keystroke → next paint, 2,000 open, p50 / p95 | 20 ms p95 | 10.4 / 17.3 | 10.8 / 17.9 |
+| New window → hydrated | 600 ms | 195 | 175 |
+| Pop-out → transcript painted | 600 ms | 214 | 211 |
+| Memory, 8 chats + 3 terminals (total RSS) | — | 731 MB | 711 MB |
+| Relaunch → the chat that was in front, last row painted | — | **not restored** (Home) | 1044 ms (first paint 514) |
+
+| Flow (spec CLS / raw) | Budget | Before | After |
+|---|---|---|---|
+| First switch out of Home | 0.01 | 0 / 0.203 | 0 / 0.017 |
+| Switches between chats | 0.01 | 0 / 0 | 0 / 0 |
+| Open the 2,000-message chat | 0.01 | 0 / 0 | 0 / 0 |
+| Streaming 30 s at 200 deltas/s | 0.01 | **0.325 / 0.325** | 0.032 / 0.032, then the action-row fix |
+| Right panel (⌘J, Files) | 0.01 | 0 / 0.161 | 0 / 0.161 |
+| Composer 1 → 6 lines | 0.01 | 0 / 0.006 | 0 / 0.009 |
+| Sidebar drag-resize | 0.01 | 0 / 0.187 | 0 / 0.187 |
+
+What was hot, and the fix:
+
+- **Streaming (0.325).** The growing tail block and the block it became were keyed in different lists, so every
+  finished paragraph remounted; an open code fence streamed as a bare `<pre>` and was then replaced by the framed
+  block. Fixed with one keyed list and a code-block frame for the open fence; the answer's action row is held while
+  it streams (the last 0.0225).
+- **First switch out of Home (raw 0.203).** The composer dock animated `flex-grow` (a layout every frame) and rows
+  rendered through the markdown chunk's plain-text fallback, then re-rendered. Now FLIP (transform) and the chunk is
+  preloaded after first paint.
+- **Never-hydrating launch (~1 in 4 in the harness).** The early window could miss main's single `hostChanged`.
+  The preload now listens from load and replays the latest endpoint.
+- **Right panel and sidebar resize (raw only).** The centred reading column moves with the column width; this happens
+  under the user's own input (spec CLS 0) and is the intended layout. A reader who is scrolled up now keeps the row
+  they are reading in place across the re-wrap.
+- **One CLI per chat.** Concurrent `resume()` calls resumed the same driver again (unit-proven: 3 resumes on one
+  driver before, 1 after), and CLIs of a hard-killed host were left running; both fixed in the host.
+
+Guards: `apps/renderer/src/app/perf-budgets.test.tsx` (one page of rows for a 2,000-message chat, typing never
+changes the transcript DOM, streaming never re-creates finished rows) and `StreamingStable.test.tsx`.
