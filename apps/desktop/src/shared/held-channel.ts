@@ -22,3 +22,26 @@ export function heldChannel<T>(listen: (deliver: (msg: T) => void) => void, max:
     },
   };
 }
+
+/**
+ * Polish A: a channel that carries a current value (the host endpoint). Listening starts at preload time and every new
+ * subscriber gets the latest value on the next task. The early window ("Starting…") subscribed from a React effect,
+ * after its bundle loaded; when the host came up first, main's one hostChanged message arrived with no listener and the
+ * window stayed on "Starting…" forever (about 1 launch in 4 on a fast machine).
+ */
+export function latestChannel<T>(listen: (deliver: (msg: T) => void) => void): { subscribe(cb: (msg: T) => void): () => void } {
+  let latest: { v: T } | null = null;
+  const subs = new Set<(msg: T) => void>();
+  listen((msg) => {
+    latest = { v: msg };
+    for (const s of subs) s(msg);
+  });
+  return {
+    subscribe(cb) {
+      subs.add(cb);
+      const held = latest;
+      if (held) setTimeout(() => { if (subs.has(cb)) cb(held.v); }, 0);
+      return () => { subs.delete(cb); };
+    },
+  };
+}
