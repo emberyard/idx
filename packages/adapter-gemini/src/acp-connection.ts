@@ -1,0 +1,135 @@
+import { spawn as nodeSpawn } from 'node:child_process'
+import { createInterface } from 'node:readline'
+import type { Readable, Writable } from 'node:stream'
+
+/** The bits of a child process the connection needs; a test passes a fake wired to a recorded exchange. */
+export interface AcpProcess {
+  stdin: Writable
+  stdout: Readable
+  stderr: Readable | null
+  kill(signal?: NodeJS.Signals): boolean
+  on(ev: 'exit', cb: (code: number | null, signal: NodeJS.Signals | null) => void): unknown
+  on(ev: 'error', cb: (err: Error) => void): unknown
+  readonly exitCode: number | null
+}
+export type AcpSpawn = (file: string, args: readonly string[], o: { cwd: string; env: Record<string, string> }) => AcpProcess
+
+export const realAcpSpawn: AcpSpawn = (file, args, o) =>
+  nodeSpawn(file, [...args], { cwd: o.cwd, env: o.env, stdio: ['pipe', 'pipe', 'pipe'] })
+
+/** A JSON-RPC error answered by the agent (code + message as sent). */
+export class AcpRequestError extends Error {
+  constructor(readonly code: number, message: string, readonly data?: unknown) {
+    super(message)
+    this.name = 'AcpRequestError'
+  }
+}
+/** The agent process went away (or never answered) while a request was pending. */
+export class AcpClosedError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'AcpClosedError'
+  }
+}
+
+type Json = Record<string, unknown>
+export interface AcpHandlers {
+  /** Agent → client requests (session/request_permission, fs/write_text_file…). Throw AcpRequestError to answer an error. */
+  request(method: string, params: Json): Promise<unknown>
+  notification(method: string, params: Json): void
+  exit(info: { code: number | null; signal: string | null; stderr: string }): void
+}
+
+const STDERR_KEEP = 4000
+
+/**
+ * Newline-delimited JSON-RPC 2.0 over a child's stdio (the ACP stdio transport). Requests get numeric ids;
+ * agent requests are answered with whatever the handler resolves. Never throws from stream callbacks.
+ */
+export class AcpConnection {
+  readonly #proc: AcpProcess
+  readonly #h: AcpHandlers
+  #nextId = 0
+  readonly #pending = new Map<number, { resolve(v: unknown): void; reject(e: Error): void; timer: ReturnType<typeof setTimeout> | undefined }>()
+  #stderr = ''
+  #closed = false
+
+  constructor(proc: AcpProcess, handlers: AcpHandlers) {
+    this.#proc = proc
+    this.#h = handlers
+    createInterface({ input: proc.stdout }).on('line', (line) => this.#onLine(line))
+    proc.stderr?.on('data', (d: Buffer | string) => { this.#stderr = (this.#stderr + String(d)).slice(-STDERR_KEEP) })
+    proc.stdin.on('error', () => undefined) // EPIPE after the agent exits; the exit handler reports it
+    proc.on('error', (err) => this.#close(err.message, null, null))
+    proc.on('exit', (code, signal) => this.#close(undefined, code, signal))
+  }
+
+  get closed(): boolean { return this.#closed }
+  get stderrTail(): string { return this.#stderr }
+
+  request<T>(method: string, params: Json, timeoutMs?: number): Promise<T> {
+    if (this.#closed) return Promise.reject(new AcpClosedError(`gemini --acp is not running (${method})`))
+    const id = ++this.#nextId
+    return new Promise<T>((resolve, reject) => {
+      const timer = timeoutMs === undefined ? undefined : setTimeout(() => {
+        this.#pending.delete(id)
+        reject(new AcpClosedError(`gemini --acp did not answer ${method} within ${timeoutMs} ms`))
+      }, timeoutMs)
+      this.#pending.set(id, { resolve: (v) => resolve(v as T), reject, timer })
+      this.#write({ jsonrpc: '2.0', id, method, params })
+    })
+  }
+
+  notify(method: string, params: Json): void {
+    if (!this.#closed) this.#write({ jsonrpc: '2.0', method, params })
+  }
+
+  kill(signal: NodeJS.Signals = 'SIGTERM'): void {
+    try { this.#proc.kill(signal) } catch { /* already gone */ }
+  }
+
+  #write(msg: Json): void {
+    try { this.#proc.stdin.write(`${JSON.stringify(msg)}\n`) } catch { /* reported via exit */ }
+  }
+
+  #onLine(line: string): void {
+    const trimmed = line.trim()
+    if (!trimmed.startsWith('{')) return // stray log output; the CLI keeps stdout for protocol frames
+    let m: Json
+    try { m = JSON.parse(trimmed) as Json } catch { return }
+    const id = m.id
+    const method = typeof m.method === 'string' ? m.method : undefined
+    if (method !== undefined && (typeof id === 'number' || typeof id === 'string')) { void this.#answer(id, method, (m.params ?? {}) as Json); return }
+    if (method !== undefined) {
+      try { this.#h.notification(method, (m.params ?? {}) as Json) } catch { /* a bad update never kills the stream */ }
+      return
+    }
+    if (typeof id !== 'number') return
+    const p = this.#pending.get(id)
+    if (!p) return
+    this.#pending.delete(id)
+    if (p.timer) clearTimeout(p.timer)
+    const err = m.error as { code?: unknown; message?: unknown; data?: unknown } | undefined
+    if (err) p.reject(new AcpRequestError(typeof err.code === 'number' ? err.code : -32603, typeof err.message === 'string' ? err.message : 'ACP error', err.data))
+    else p.resolve(m.result ?? null)
+  }
+
+  async #answer(id: number | string, method: string, params: Json): Promise<void> {
+    try {
+      const result = await this.#h.request(method, params)
+      this.#write({ jsonrpc: '2.0', id, result: result ?? null })
+    } catch (e) {
+      const code = e instanceof AcpRequestError ? e.code : -32603
+      this.#write({ jsonrpc: '2.0', id, error: { code, message: e instanceof Error ? e.message : String(e) } })
+    }
+  }
+
+  #close(error: string | undefined, code: number | null, signal: NodeJS.Signals | null): void {
+    if (this.#closed) return
+    this.#closed = true
+    const why = error ?? `gemini --acp exited (${signal ?? `code ${code ?? 'none'}`})`
+    for (const p of this.#pending.values()) { if (p.timer) clearTimeout(p.timer); p.reject(new AcpClosedError(why)) }
+    this.#pending.clear()
+    this.#h.exit({ code, signal: error ?? signal, stderr: this.#stderr })
+  }
+}
