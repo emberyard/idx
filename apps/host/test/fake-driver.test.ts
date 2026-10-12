@@ -93,3 +93,25 @@ describe('FakeDriver permission prompt (IDX-7 live checks)', () => {
     expect(d.status).toBe('done');
   });
 });
+
+describe('FakeDriver edit <file> stays inside the session folder (IDX-55 verify)', () => {
+  it('refuses .. paths, file symlinks and folder symlinks that point outside; missing folders are a no-op', async () => {
+    const { mkdtempSync, mkdirSync, writeFileSync, readFileSync, symlinkSync, existsSync, realpathSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const base = realpathSync(mkdtempSync(join(tmpdir(), 'idx-fake-edit-')));
+    const cwd = join(base, 'proj'); const outside = join(base, 'outside');
+    mkdirSync(cwd); mkdirSync(outside);
+    writeFileSync(join(outside, 'victim.txt'), 'ORIGINAL\n');
+    symlinkSync(join(outside, 'victim.txt'), join(cwd, 'link.txt'));
+    symlinkSync(outside, join(cwd, 'linkdir'));
+    writeFileSync(join(cwd, 'ok.txt'), '');
+    const d = new FakeDriver('s', { autoReply: true });
+    await d.start({ cwd, mode: 'ask', profileEnv: {} });
+    for (const t of ['edit ../outside/new.txt', 'edit link.txt', 'edit linkdir/new.txt', 'edit nope/x.txt']) await d.send({ text: t });
+    expect(readFileSync(join(outside, 'victim.txt'), 'utf8')).toBe('ORIGINAL\n');
+    expect(existsSync(join(outside, 'new.txt'))).toBe(false);
+    await d.send({ text: 'edit ok.txt' });
+    expect(readFileSync(join(cwd, 'ok.txt'), 'utf8')).toMatch(/^fake edit/);
+  });
+});

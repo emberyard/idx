@@ -1,15 +1,24 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
+import { randomUUID } from 'node:crypto';
+import { methods } from '../src/schemas/methods.js';
 import type { DriverMessage, DriverPermission, Part as DriverPart } from '../src/driver.js';
-import { HostLock, Message, PanelLayout, Part, Permission, Project, Session, UserInput, AppWindow } from '../src/schemas/entities.js';
+import { HostLock, Message, PanelLayout, Part, Permission, Project, ProjectId, Session, UserInput, AppWindow } from '../src/schemas/entities.js';
 
 const session = {
-  id: 's1', projectId: 'p1', profileId: 'personal', kind: 'claude', title: 'New session',
+  id: 's1', projectId: '11111111-1111-4111-8111-111111111111', profileId: 'personal', kind: 'claude', title: 'New session',
   status: 'idle', createdAt: 1, updatedAt: 1, lastEventAt: 1, pinned: false, archived: false,
 };
 
 describe('entities', () => {
+  it('accepts only host-made UUIDs as project ids (11 Oct open item)', () => {
+    for (const bad of ['p1', '../etc', '__proto__', ' ', '11111111-1111-4111-8111-111111111111/x']) expect(ProjectId.safeParse(bad).success, bad).toBe(false);
+    expect(ProjectId.safeParse(randomUUID()).success).toBe(true);
+    expect(methods['session.create'].params.safeParse({ projectId: '../x', kind: 'claude' }).success).toBe(false);
+    expect(methods['project.open'].params.safeParse({ id: '__proto__' }).success).toBe(false);
+  });
+
   it('parses a project', () => {
-    const p = { id: 'p1', name: 'demo', path: '/x', kind: 'sandbox', createdAt: 1, lastOpenedAt: 2, pinned: false, archived: false };
+    const p = { id: '11111111-1111-4111-8111-111111111111', name: 'demo', path: '/x', kind: 'sandbox', createdAt: 1, lastOpenedAt: 2, pinned: false, archived: false };
     expect(Project.parse(p)).toEqual(p);
     expect(Project.safeParse({ ...p, kind: 'folder' }).success).toBe(false);
   });

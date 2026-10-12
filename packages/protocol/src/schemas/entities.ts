@@ -2,13 +2,18 @@ import { z } from 'zod';
 import { CLAUDE_CLI, PERMISSION_MODE_IDS, SANDBOX_CLEANUP_MAX_DAYS } from '../config.js';
 
 export const Id = z.string().min(1);
+/**
+ * Project ids are host-made UUIDs (`randomUUID`). Anything else is refused at the RPC boundary (11 Oct open item:
+ * any non-empty string was accepted), so a project id can never smuggle a path or a prototype key into the host.
+ */
+export const ProjectId = z.guid();
 /** Epoch milliseconds. */
 export const Timestamp = z.number().int().nonnegative();
 
 export const ProjectKind = z.enum(['repo', 'sandbox']);
 export type ProjectKind = z.infer<typeof ProjectKind>;
 export const Project = z.object({
-  id: Id,
+  id: ProjectId,
   name: z.string().min(1),
   path: z.string().min(1),
   kind: ProjectKind,
@@ -39,7 +44,7 @@ export const PermissionMode = z.enum(PERMISSION_MODE_IDS);
 export type PermissionMode = z.infer<typeof PermissionMode>;
 export const Session = z.object({
   id: Id,
-  projectId: Id,
+  projectId: ProjectId,
   profileId: Id,
   kind: SessionKind,
   title: z.string(),
@@ -177,7 +182,7 @@ export const AttentionKind = z.enum(['permission', 'question', 'done', 'error'])
 export type AttentionKind = z.infer<typeof AttentionKind>;
 export const Attention = z.object({
   sessionId: Id,
-  projectId: Id,
+  projectId: ProjectId,
   kind: AttentionKind,
   since: Timestamp,
   /** Optional one-line summary for the needs-you rail (subsystem D). */

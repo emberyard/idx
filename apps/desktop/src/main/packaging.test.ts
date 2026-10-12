@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { ABOUT, DMG_LAYOUT } from '@idx/protocol/config';
 import { colors } from '@idx/tokens';
 import { describe, expect, it } from 'vitest';
-import config from '../../electron-builder.ts';
+import config, { PACKAGE_EXCLUDES } from '../../electron-builder.ts';
 import { resolveHostCommand } from './paths';
 
 describe('packaging: no asar archive', () => {
@@ -22,6 +22,22 @@ describe('packaging: no asar archive', () => {
       dataDir: '/data',
       env: {},
     }).args).toEqual(['/Applications/IDX.app/Contents/Resources/app/node_modules/@idx/host/dist/main.js']);
+  });
+});
+
+describe('packaging: no dead weight in node_modules (11 Oct open item: ~609 MB)', () => {
+  const files = config.files as string[];
+  it('leaves out the Agent SDK\'s bundled claude binary (IDX always passes pathToClaudeCodeExecutable)', () => {
+    expect(files).toEqual(expect.arrayContaining([...PACKAGE_EXCLUDES]));
+    expect(files).toContain('!**/node_modules/@anthropic-ai/claude-agent-sdk-*/**');
+    const options = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../../../../packages/adapter-claude/src/options.ts'), 'utf8');
+    expect(options).toMatch(/pathToClaudeCodeExecutable: i\.claudeExecutable/);
+  });
+  it('never excludes what the app loads on macOS: node-pty build/Release, darwin prebuilds, compiled JS', () => {
+    for (const p of PACKAGE_EXCLUDES) {
+      expect(p.startsWith('!')).toBe(true);
+      expect(p).not.toMatch(/\/build\/|darwin|\.js\b|\.mjs|\.node\b|LICEN[CS]E|claude-agent-sdk\/\*\*/);
+    }
   });
 });
 

@@ -4,3 +4,4 @@ export { UnsupportedImageError, type ReadFileFn } from './images.js';
 export { UnknownPermissionError } from './permissions.js';
 export { listClaudeSessions, loadClaudeHistory, type ClaudeHistory, type ClaudeSessionSummary } from './sessions.js';
 export type { QueryFn, QueryHandle, SessionStoreFns } from './transport.js';
+export { probeClaudeModels, toModelOption, type ModelProbeInput } from './model-probe.js';

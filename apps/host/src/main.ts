@@ -1,5 +1,5 @@
 import { ENV_DATA_DIR, ENV_FAKE_DRIVER, ENV_SECRETS_PROVIDER_STDIN, SECRETS } from '@idx/protocol/config';
-import { defaultDrivers } from './drivers.js';
+import { defaultDrivers, defaultModelProbe } from './drivers.js';
 import { installLastResortHandlers } from './last-resort.js';
 import { readFirstLine } from './secrets/stdin-token.js';
 import { startHost } from './start-host.js';
@@ -17,6 +17,7 @@ installLastResortHandlers(process, (message, extra) => { console.error(`[idx-hos
 const host = await startHost({
   drivers: ({ claudeCli }) => defaultDrivers(process.env, { claudeExecutable: () => claudeCli.currentPath() }),
   claudePreflight: process.env[ENV_FAKE_DRIVER] !== '1',
+  modelProbe: ({ claudeCli, paths }) => defaultModelProbe(process.env, { ensureClaude: () => claudeCli.ensure(), cwd: paths.root }),
   secretsProviderToken, ...(dataDir ? { dataDir } : {}),
 });
 // The only stdout line. The desktop supervisor matches on pid; the token is read from the 0600 lockfile, never printed.

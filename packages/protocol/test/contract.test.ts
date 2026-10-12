@@ -40,7 +40,7 @@ describe('rpc contract', () => {
     expect(p.safeParse({ query: ' a ' }).success).toBe(false);
     expect(p.safeParse({ query: 'x'.repeat(201) }).success).toBe(false);
     expect(p.safeParse({ query: 'ok', limit: 101 }).success).toBe(false);
-    const hit = { sessionId: 's', projectId: 'p', messageId: 'm', role: 'assistant', ts: 1, snippet: '…a retry b…', matchStart: 3, matchLength: 5 };
+    const hit = { sessionId: 's', projectId: '11111111-1111-4111-8111-111111111111', messageId: 'm', role: 'assistant', ts: 1, snippet: '…a retry b…', matchStart: 3, matchLength: 5 };
     expect(methods['session.search'].result.parse([hit])).toEqual([hit]);
     expect(methods['session.search'].result.safeParse([{ ...hit, matchLength: 0 }]).success).toBe(false);
   });
@@ -70,8 +70,8 @@ describe('rpc contract', () => {
   it('validates the quick-chat, rename and settings additions', () => {
     expect(methods['session.quickStart'].params.parse({})).toEqual({});
     expect(methods['session.quickStart'].params.safeParse({ permissionMode: 'yolo' }).success).toBe(false);
-    expect(methods['project.rename'].params.safeParse({ id: 'p', name: '   ' }).success).toBe(false);
-    expect(methods['project.rename'].params.parse({ id: 'p', name: ' Fix bug ' })).toEqual({ id: 'p', name: 'Fix bug' });
+    expect(methods['project.rename'].params.safeParse({ id: '11111111-1111-4111-8111-111111111111', name: '   ' }).success).toBe(false);
+    expect(methods['project.rename'].params.parse({ id: '11111111-1111-4111-8111-111111111111', name: ' Fix bug ' })).toEqual({ id: '11111111-1111-4111-8111-111111111111', name: 'Fix bug' });
     expect(methods['settings.set'].params.parse({})).toEqual({});
     expect(methods['settings.set'].params.safeParse({ sandboxCleanupDays: -1 }).success).toBe(false);
     expect(methods['settings.get'].result.parse({ sandboxCleanupDays: 14 })).toEqual({ sandboxCleanupDays: 14 });

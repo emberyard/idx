@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
+import { appendFileSync, realpathSync } from 'node:fs';
+import { basename, dirname, join, resolve } from 'node:path';
 import type {
   CommandInfo, DriverEvents, McpServerInfo, DriverPermission, IdxPermissionMode, ModelOption, Part, PermissionAnswer, ResumeOptions, SendInput, SessionDriver,
   SessionStatus, StartOptions, StatusEvent,
@@ -20,6 +22,13 @@ export const FAKE_DEV_COMMANDS: CommandInfo[] = [
   { name: 'compact', description: 'Summarise the conversation to free context', argumentHint: '', terminalOnly: false },
   { name: 'init', description: 'Write a CLAUDE.md for this folder', argumentHint: '', terminalOnly: false },
   { name: 'login', description: 'Sign in to your account', argumentHint: '', terminalOnly: true },
+];
+
+/** `IDX_FAKE_DRIVER=1` dev runs: synthetic models (never real ids) so the picker can be exercised without the CLI. */
+export const FAKE_DEV_MODELS: ModelOption[] = [
+  { value: 'default', displayName: 'Default', description: 'Fake driver default', supportsAutoMode: true },
+  { value: 'fake-large', displayName: 'Fake Large', description: 'Synthetic model for dev runs', supportsAutoMode: true },
+  { value: 'fake-small', displayName: 'Fake Small', description: 'Synthetic model for dev runs', supportsAutoMode: false },
 ];
 
 /**
@@ -104,6 +113,7 @@ export class FakeDriver implements SessionDriver {
         id: `a-${randomUUID()}`, sessionId: this.sessionId, role: 'assistant',
         parts: [{ type: 'text', text: `echo: ${input.text}` }], ts: this.now(),
       });
+      this.fakeEdit(input.text);
       this.setStatus(input.text.trim().endsWith('?')
         ? { status: 'needs_you', attention: 'question' }
         : { status: 'done', attention: 'done' });
@@ -130,6 +140,35 @@ export class FakeDriver implements SessionDriver {
   async supportedModels(): Promise<ModelOption[]> { return this.models; }
   async supportedCommands(): Promise<CommandInfo[]> { return this.commands; }
   async mcpServers(): Promise<McpServerInfo[]> { return this.mcp; }
+
+  /**
+   * `edit <relative path>` (dev runs and tests): appends a line to that file in the session folder the way a real
+   * file tool would (fileWillChange first, then the write, then a turn summary with files_changed), so per-turn
+   * diffs can be exercised without the CLI.
+   */
+  private fakeEdit(text: string): void {
+    const m = /^edit\s+(\S+)$/.exec(text.trim());
+    if (!m || !this.started) return;
+    // Resolve symlinks (folder and file) before the containment check, so a link cannot point the write outside cwd.
+    let path: string;
+    let root: string;
+    try {
+      root = realpathSync(this.started.cwd);
+      const lexical = resolve(this.started.cwd, m[1]!);
+      const dir = realpathSync(dirname(lexical));
+      path = join(dir, basename(lexical));
+      try { path = realpathSync(path); } catch { /* new file */ }
+    } catch {
+      return; // missing folder: nothing to edit
+    }
+    if (!path.startsWith(`${root}/`)) return;
+    this.events.emit('fileWillChange', { path, toolUseId: `tu-${randomUUID()}` });
+    appendFileSync(path, `fake edit ${this.now()}\n`);
+    this.events.emit('message', {
+      id: `turn:${randomUUID()}`, sessionId: this.sessionId, role: 'system',
+      parts: [{ type: 'worked', durationMs: 1, toolCount: 1 }, { type: 'files_changed', files: [{ path, add: 1, del: 0 }] }], ts: this.now(),
+    });
+  }
 
   // ---- test controls ----
 
