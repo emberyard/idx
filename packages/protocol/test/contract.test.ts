@@ -15,7 +15,8 @@ const SPEC_METHODS = [
 const ADDED_METHODS = ['session.messages', 'window.unregister', 'files.reveal', 'session.commands', 'session.models', 'session.diff',
   'session.quickStart', 'project.rename', 'settings.get', 'settings.set', 'session.setPinned',
   'session.unarchive', 'project.unarchive', 'profile.setEnv', 'session.search', 'session.revert', 'mcp.status',
-  'secrets.status', 'secrets.provide', 'secrets.reset', 'claude.check'];
+  'secrets.status', 'secrets.provide', 'secrets.reset', 'claude.check',
+  'view.list', 'view.open', 'view.move', 'view.close', 'view.locate'];
 const SPEC_EVENTS = ['session.event', 'terminal.data', 'attention.changed', 'project.changed', 'files.changed'];
 
 describe('rpc contract', () => {

@@ -159,8 +159,13 @@ export const PanelLayout = z.looseObject({
   activeSessionByProject: z.record(z.string(), z.string()).optional(),
 });
 export type PanelLayout = z.infer<typeof PanelLayout>;
+/** IDX-7: a project window (strip, sidebar, panel) or a view window (one popped-out view, slim chrome). */
+export const WindowKind = z.enum(['project', 'view']);
+export type WindowKind = z.infer<typeof WindowKind>;
 export const AppWindow = z.object({
   id: Id,
+  /** IDX-7: absent = 'project' (every window saved before IDX-7). A view window has no projects of its own. */
+  kind: WindowKind.optional(),
   bounds: Bounds,
   projectIds: z.array(Id),
   activeProjectId: Id.nullable(),
@@ -211,6 +216,51 @@ export const TerminalLaunch = z.discriminatedUnion('type', [
   z.object({ type: z.literal('command'), file: Id, args: z.array(z.string()) }),
 ]);
 export type TerminalLaunch = z.infer<typeof TerminalLaunch>;
+
+/**
+ * IDX-7 (Confluence 224657557, option B): a view is one session, terminal, diff or file, with a stable id, owned by
+ * the host. A window only places views. Phase 1 keeps a row only for a view that is popped out of its project
+ * window (`windowId` = its view window); no row = the view is at home in its project window. Hard rule: one row per
+ * target (`viewTargetKey`), so a view is never in two windows at once.
+ */
+export const ViewKind = z.enum(['session', 'terminal', 'diff', 'file']);
+export type ViewKind = z.infer<typeof ViewKind>;
+export const ViewRef = z.object({
+  sessionId: Id.optional(),
+  terminalId: Id.optional(),
+  /** The terminal's launch spec, so a docked-back terminal tab (or a restart) reopens the same kind of terminal. */
+  launch: TerminalLaunch.optional(),
+  /** Project-relative path of a file view. */
+  path: z.string().min(1).optional(),
+});
+export type ViewRef = z.infer<typeof ViewRef>;
+export const ViewSpec = z.object({ kind: ViewKind, projectId: Id, ref: ViewRef }).refine(
+  (v) => viewTargetKey(v) !== null,
+  { message: 'a session view needs ref.sessionId, a terminal view ref.terminalId and a file view ref.path' },
+);
+export type ViewSpec = z.infer<typeof ViewSpec>;
+export const View = z.object({
+  id: Id,
+  kind: ViewKind,
+  projectId: Id,
+  ref: ViewRef,
+  /** The window that shows it now. */
+  windowId: Id,
+  /** The project window it was popped out of ("Dock back" goes there while it still holds the project). */
+  homeWindowId: Id.nullable(),
+  createdAt: Timestamp,
+});
+export type View = z.infer<typeof View>;
+
+/** The one-placement key: two views with the same key are the same thing. null = the spec names no target. */
+export function viewTargetKey(v: { kind: ViewKind; projectId: string; ref: { sessionId?: string | undefined; terminalId?: string | undefined; path?: string | undefined } }): string | null {
+  switch (v.kind) {
+    case 'session': return v.ref.sessionId ? `session:${v.ref.sessionId}` : null;
+    case 'terminal': return v.ref.terminalId ? `terminal:${v.ref.terminalId}` : null;
+    case 'diff': return `diff:${v.projectId}`;
+    case 'file': return v.ref.path ? `file:${v.projectId}:${v.ref.path}` : null;
+  }
+}
 
 /** Contents of <root>/host.json, read by the desktop app to find the host. */
 export const HostLock = z.object({

@@ -21,6 +21,7 @@ import { SessionService } from './sessions/session-service.js';
 import { SettingsService } from './settings/settings-service.js';
 import { registerSubsystemE, subsystemEContextFrom, type SubsystemE, type SubsystemEContext } from './subsystem-e.js';
 import { WindowService } from './windows/window-service.js';
+import { ViewService } from './views/view-service.js';
 
 import { HOST_VERSION } from './version.js';
 
@@ -126,7 +127,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   });
   secrets.unlockInsecure();
   const projects = new ProjectService(deps);
-  const windows = new WindowService(deps);
+  const views = new ViewService(deps);
+  const windows = new WindowService(deps, views);
   const attention = new AttentionService(deps);
   const settings = new SettingsService(deps);
   const claudeCli = options.claudeCli ?? new ClaudeCliService({ setting: () => settings.get().claudePath, log });
@@ -135,7 +137,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const drivers: DriverRegistry = { ...given };
   const sessions = new SessionService({ ...deps, drivers, projects, profiles, attention, ...(options.claudePreflight ? { claudeCli } : {}) });
   applySandboxCleanup(projects, settings, log);
-  registerCoreHandlers(server, { profiles, projects, windows, attention, sessions, settings, secrets, claudeCli }, { version: HOST_VERSION, now });
+  registerCoreHandlers(server, { profiles, projects, windows, views, attention, sessions, settings, secrets, claudeCli }, { version: HOST_VERSION, now });
   const subsystemE = registerSubsystemE(subsystemEContextFrom({ deps, server, profiles, projects, sessions }, options.subsystemE));
   for (const [kind, factory] of Object.entries(subsystemE.drivers) as Array<[keyof DriverRegistry, DriverRegistry[keyof DriverRegistry]]>) {
     if (factory && drivers[kind] === undefined) drivers[kind] = factory; // an explicitly passed driver wins

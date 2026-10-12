@@ -8,11 +8,13 @@ import type { SecretStore } from './secrets/secret-store.js';
 import type { SessionService } from './sessions/session-service.js';
 import type { SettingsService } from './settings/settings-service.js';
 import type { WindowService } from './windows/window-service.js';
+import type { ViewService } from './views/view-service.js';
 
 export interface HostServices {
   profiles: ProfileService;
   projects: ProjectService;
   windows: WindowService;
+  views: ViewService;
   attention: AttentionService;
   sessions: SessionService;
   settings: SettingsService;
@@ -92,6 +94,15 @@ export function registerCoreHandlers(
     return ok;
   });
   server.handle('window.list', () => s.windows.list());
+
+  server.handle('view.list', () => s.views.list());
+  server.handle('view.open', (p) => s.views.open(p));
+  server.handle('view.move', (p) => s.views.move(p.id, p.windowId));
+  server.handle('view.close', (p) => {
+    s.views.close(p.id);
+    return ok;
+  });
+  server.handle('view.locate', (p) => s.views.locate(p));
 
   server.handle('settings.get', () => s.settings.get());
   server.handle('settings.set', (p) => {
