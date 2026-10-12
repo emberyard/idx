@@ -260,3 +260,13 @@ describe('invariant under random pop-out / dock / close / pop-again sequences', 
     }
   });
 });
+
+describe('double trigger (IDX-7)', () => {
+  it('two pop-outs of one view at the same time share one window', async () => {
+    const s = await setup();
+    const [a, b] = await Promise.all([s.vc.popOut('w1', chat()), s.vc.popOut('w1', chat())]);
+    expect(a.ok && b.ok && a.windowId === b.windowId).toBe(true);
+    expect(s.open().filter((h) => h.kind === 'view')).toHaveLength(1);
+    assertInvariant(s);
+  });
+});

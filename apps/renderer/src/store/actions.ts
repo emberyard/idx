@@ -413,6 +413,9 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       });
     },
     async openChat(projectId, sessionId) {
+      // ticket 7: the chat (asked for, or the one in front of it) is popped out: focus its window instead.
+      const popped = poppedSession(get(), projectId, sessionId ?? get().activeSessionByProject[projectId] ?? null);
+      if (popped) { void preload().views.focus(popped.id); return; }
       if (!get().windowProjectIds.includes(projectId) && await preload().focusProjectElsewhere(projectId)) return;
       void openProject(projectId);
       const st = get();
@@ -595,6 +598,9 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     },
     focusComposer: () => set((s) => ({ view: 'chat', composerFocus: s.composerFocus + 1 })),
     async revealMessage({ projectId, sessionId, messageId, ts }) {
+      // ticket 7: a hit in a popped-out chat is shown in its own window (focused), never reopened here.
+      const popped = poppedSession(get(), projectId, sessionId);
+      if (popped) { void preload().views.focus(popped.id); return; }
       void openProject(projectId);
       selectSession(projectId, sessionId);
       if (await loadUntilMessage(client, store, sessionId, messageId, ts)) {

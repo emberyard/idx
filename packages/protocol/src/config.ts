@@ -114,6 +114,8 @@ export const HOST_TOKEN_BYTES = 32;
 
 export const ENV_DATA_DIR = 'IDX_DATA_DIR';
 export const ENV_FAKE_DRIVER = 'IDX_FAKE_DRIVER';
+/** `IDX_FAKE_DRIVER=1` runs: a prompt starting with this asks a Bash permission (live checks of the approval flow). */
+export const FAKE_DRIVER_PERMISSION_PROMPT = '!permission';
 /**
  * Tests/CI only (IDX-34): `1` lets a host without the desktop keep profile secrets under a key file next to idx.db
  * (`SECRETS.insecureKeyFile`), i.e. NOT protected by the OS keychain. The app never sets it.

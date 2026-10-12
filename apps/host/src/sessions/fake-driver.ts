@@ -9,6 +9,8 @@ export interface FakeDriverOptions {
   kind?: SessionDriver['kind'] | undefined;
   /** Reply to every send with working → assistant echo → done / needs_you(question). */
   autoReply?: boolean | undefined;
+  /** A prompt starting with this asks a Bash permission instead of echoing (dev runs: live approval checks). */
+  permissionPrefix?: string | undefined;
   now?: (() => number) | undefined;
 }
 
@@ -35,6 +37,9 @@ export class FakeDriver implements SessionDriver {
   failStart: Error | null = null;
   failResume: Error | null = null;
   autoReply: boolean;
+  private readonly permissionPrefix: string | undefined;
+  /** Permissions asked by a permission-prefix prompt: answering one finishes that turn (like a real tool run). */
+  private readonly finishOnAnswer = new Set<string>();
   /** What `supportedModels()` reports (tests set synthetic ids; never real model names). */
   models: ModelOption[] = [];
   commands: CommandInfo[] = [];
@@ -49,6 +54,7 @@ export class FakeDriver implements SessionDriver {
     this.sessionId = sessionId;
     this.kind = opts.kind ?? 'claude';
     this.autoReply = opts.autoReply ?? false;
+    this.permissionPrefix = opts.permissionPrefix;
     this.now = opts.now ?? Date.now;
   }
 
@@ -85,6 +91,13 @@ export class FakeDriver implements SessionDriver {
       ...(input.imagePaths ?? []).map((path): Part => ({ type: 'image', path })),
     ];
     this.events.emit('message', { id, sessionId: this.sessionId, role: 'user', parts, ts: this.now() });
+    if (this.permissionPrefix !== undefined && input.text.trim().startsWith(this.permissionPrefix)) {
+      this.setStatus({ status: 'working' });
+      const pid = randomUUID();
+      this.finishOnAnswer.add(pid);
+      this.requestPermission({ id: pid, tool: 'Bash', input: { command: input.text.trim().slice(this.permissionPrefix.length).trim() || 'true' } });
+      return { messageId: id };
+    }
     if (this.autoReply) {
       this.setStatus({ status: 'working' });
       this.events.emit('message', {
@@ -105,6 +118,10 @@ export class FakeDriver implements SessionDriver {
     if (!this.pending.delete(permissionId)) return;
     this.events.emit('permissionResolved', { id: permissionId, resolvedAs: answer.decision });
     if (this.pending.size === 0) this.setStatus({ status: 'working' });
+    if (this.finishOnAnswer.delete(permissionId) && this.pending.size === 0) {
+      this.events.emit('message', { id: `a-${randomUUID()}`, sessionId: this.sessionId, role: 'assistant', parts: [{ type: 'text', text: `permission ${answer.decision}` }], ts: this.now() });
+      this.setStatus({ status: 'done', attention: 'done' });
+    }
   }
 
   async setModel(model: string | undefined): Promise<void> { this.record('setModel', model); }

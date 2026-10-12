@@ -80,3 +80,16 @@ describe('FakeDriver', () => {
     expect(seen.statuses).toEqual([{ status: 'error', attention: 'error', detail: 'process exited with code 1' }]);
   });
 });
+
+describe('FakeDriver permission prompt (IDX-7 live checks)', () => {
+  it('a prompt with the permission prefix asks a Bash permission; answering resolves it', async () => {
+    const d = new FakeDriver('s1', { autoReply: true, permissionPrefix: '!permission' });
+    const perms: unknown[] = [];
+    d.events.on('permission', (p) => perms.push(p));
+    await d.send({ text: '!permission ls -la' });
+    expect(perms).toEqual([expect.objectContaining({ tool: 'Bash', input: { command: 'ls -la' } })]);
+    expect(d.status).toBe('needs_you');
+    d.answerPermission((perms[0] as { id: string }).id, { decision: 'allow' });
+    expect(d.status).toBe('done');
+  });
+});

@@ -26,12 +26,22 @@ export interface ViewControllerDeps {
 export class ViewController {
   /** Docks in flight, so a double click / close-while-docking never docks one view twice. */
   private readonly docking = new Set<string>();
+  /** Pop-outs in flight by target: a double trigger (key + menu, a double click) shares one window, never two. */
+  private readonly popping = new Map<string, Promise<PopOutOutcome>>();
 
   constructor(private readonly d: ViewControllerDeps) {}
 
-  async popOut(sourceWindowId: string, spec: ViewSpec): Promise<PopOutOutcome> {
+  popOut(sourceWindowId: string, spec: ViewSpec): Promise<PopOutOutcome> {
     const key = viewTargetKey(spec);
-    if (key === null) return { ok: false, reason: 'nothing to pop out' };
+    if (key === null) return Promise.resolve({ ok: false, reason: 'nothing to pop out' });
+    const inFlight = this.popping.get(key);
+    if (inFlight) return inFlight.then((r) => (r.ok ? { ...r, existing: true } : r));
+    const p = this.doPopOut(sourceWindowId, spec, key).finally(() => { this.popping.delete(key); });
+    this.popping.set(key, p);
+    return p;
+  }
+
+  private async doPopOut(sourceWindowId: string, spec: ViewSpec, key: string): Promise<PopOutOutcome> {
     const placed = (await this.d.host.viewList()).find((v) => viewTargetKey(v) === key);
     if (placed) {
       if (this.d.windows.kindOf(placed.windowId) !== undefined) {

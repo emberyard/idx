@@ -61,6 +61,9 @@ if (!app.requestSingleInstanceLock()) {
   void main();
 }
 
+/** IDX-7 dev test hook: the notification click path (set once it exists). */
+let hookFocusSession: ((projectId: string, sessionId: string) => void) | undefined;
+
 async function main(): Promise<void> {
   await app.whenReady();
   // Under electron-vite dev the bundle is a renamed copy of Electron.app (scripts/dev-app.ts); the DEV icon is set
@@ -162,6 +165,9 @@ async function main(): Promise<void> {
       close: (id: string) => { factory.browserWindow(id)?.close(); },
       setBounds: (id: string, b: { x: number; y: number; width: number; height: number }) => { factory.browserWindow(id)?.setBounds(b); },
       webContentsId: (id: string) => factory.browserWindow(id)?.webContents.id,
+      // Late-bound (declared below): the notification / Dock path, and a clean quit for the restart check.
+      focusSession: (projectId: string, sessionId: string) => { hookFocusSession?.(projectId, sessionId); },
+      quit: () => { app.quit(); },
     };
   }
 
@@ -203,6 +209,7 @@ async function main(): Promise<void> {
   installFileProtocol(async () => previewRoots);
   host.onEvent('project.changed', () => { void refreshNames(); });
 
+  hookFocusSession = (p, sid) => focusSession(p, sid);
   // IDX-7: a popped-out session is focused where it is (its view window), never reopened in a project window.
   const focusSession = (projectId: string, sessionId: string): void => {
     void views.windowOfSession(sessionId).then((popped) => {
