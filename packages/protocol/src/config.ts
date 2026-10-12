@@ -560,8 +560,6 @@ export const RENDERER = {
   paletteRecencyMaxBoost: 5,
   /** Composer toolbar: flex-shrink weights that make the chips give way one at a time (profile, model, mode). */
   toolbarShrinkSteps: [1_000_000, 1_000, 1],
-  /** Dev-server autodetect (audit Later): terminal output kept per terminal so a URL split across chunks is still found. */
-  devServerTailChars: 512,
   /**
    * Decision D1 (IDX-37): quick chats (⌘N sandboxes) live in the sidebar's "Chats" list, newest first; the strip holds
    * folders plus chats pinned to it. The list shows this many rows before "Show all N chats…".
@@ -777,10 +775,11 @@ export const GEMINI_STATUS_MARKERS = {
  * Where a key works. `app` keys are global (native menu + window keydown); the rest only work inside
  * that surface and are listed in Settings ▸ Shortcuts for discoverability.
  */
-export type ShortcutScope = 'app' | 'composer' | 'permission' | 'palette' | 'find';
+export type ShortcutScope = 'app' | 'composer' | 'permission' | 'palette' | 'find' | 'browser';
 /** Settings ▸ Shortcuts group headings, in display order. */
 export const SHORTCUT_SCOPE_LABELS: Readonly<Record<ShortcutScope, string>> = {
   app: 'Everywhere', composer: 'Composer', permission: 'Permission cards', palette: 'In the ⌘K palette', find: 'In the find bar',
+  browser: 'In the Browser panel',
 };
 /** Native menu the key's item lives in. */
 export type ShortcutMenu = 'app' | 'file' | 'edit' | 'view' | 'chat' | 'go';
@@ -809,6 +808,61 @@ export interface ShortcutInfo {
  * ⌘⇧V (paste last screenshot) vs Edit ▸ Paste and Match Style: the role's macOS accelerator is
  * ⌥⇧⌘V (Electron 44 menu-item-roles.ts), so the two never collide; the menu pins it explicitly.
  */
+/** IDX-65 device toolbar presets: CSS viewport size, device pixel ratio, mobile (meta viewport + mobile UA) and touch. */
+export const BROWSER_DEVICES = [
+  { id: 'iphone-se', label: 'iPhone SE', group: 'phone', width: 375, height: 667, dpr: 2, mobile: true, touch: true },
+  { id: 'iphone', label: 'iPhone 6.1″', group: 'phone', width: 390, height: 844, dpr: 3, mobile: true, touch: true },
+  { id: 'iphone-max', label: 'iPhone 6.7″', group: 'phone', width: 430, height: 932, dpr: 3, mobile: true, touch: true },
+  { id: 'android', label: 'Android', group: 'phone', width: 412, height: 915, dpr: 2.625, mobile: true, touch: true },
+  { id: 'android-small', label: 'Android compact', group: 'phone', width: 360, height: 800, dpr: 3, mobile: true, touch: true },
+  { id: 'ipad-mini', label: 'iPad mini', group: 'tablet', width: 768, height: 1024, dpr: 2, mobile: true, touch: true },
+  { id: 'ipad-pro', label: 'iPad Pro 11″', group: 'tablet', width: 834, height: 1194, dpr: 2, mobile: true, touch: true },
+  { id: 'laptop', label: 'Laptop', group: 'desktop', width: 1366, height: 768, dpr: 1, mobile: false, touch: false },
+  { id: 'desktop', label: 'Desktop', group: 'desktop', width: 1920, height: 1080, dpr: 1, mobile: false, touch: false },
+  { id: '4k', label: '4K', group: 'desktop', width: 3840, height: 2160, dpr: 1, mobile: false, touch: false },
+] as const;
+export type BrowserDevicePreset = (typeof BROWSER_DEVICES)[number];
+/** Network throttling presets (Chrome DevTools' values): latency ms, throughput bytes/s (-1 = unthrottled). */
+export const BROWSER_THROTTLE = [
+  { id: 'none', label: 'No throttling', offline: false, latency: 0, down: -1, up: -1 },
+  { id: 'fast3g', label: 'Fast 3G', offline: false, latency: 563, down: 180_000, up: 84_375 },
+  { id: 'slow3g', label: 'Slow 3G', offline: false, latency: 2_000, down: 50_000, up: 50_000 },
+  { id: 'offline', label: 'Offline', offline: true, latency: 0, down: 0, up: 0 },
+] as const;
+export type BrowserThrottleId = (typeof BROWSER_THROTTLE)[number]['id'];
+export const BROWSER = {
+  /** Page zoom steps (Chrome's), as factors. */
+  zoomSteps: [0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5],
+  /** Console messages kept per tab for the log drawer (oldest dropped). */
+  consoleMax: 200,
+  /** Recent URLs kept per project for the start page. */
+  recentMax: 12,
+  /** Custom device size limits (CSS px). */
+  deviceMin: 120,
+  deviceMax: 7_680,
+  /** Docked DevTools take this share of the panel's height. */
+  devtoolsDockShare: 0.42,
+  /** Full-page screenshots stop at this height (CSS px); Chrome's own limit is 16 384 device px. */
+  fullPageMaxHeight: 16_000,
+  /** Input limits: a page title, a console message, a find query, a device preset id; device pixel ratio range. */
+  titleMaxChars: 1_000,
+  consoleMessageMaxChars: 4_000,
+  findMaxChars: 1_000,
+  deviceIdMaxChars: 64,
+  dprMin: 0.5,
+  dprMax: 5,
+  /** Screen orientation angle CDP reports for a rotated (landscape) device. */
+  landscapeAngle: 90,
+  /** A favicon bigger than this is not shown (bytes). */
+  faviconMaxBytes: 65_536,
+  /** Mobile user agents for the device toolbar. */
+  userAgent: {
+    ios: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',
+    ipad: 'Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',
+    android: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36',
+  },
+} as const;
+
 export const SHORTCUTS = [
   { id: 'palette', keys: ['mod+k'], label: 'Command palette', scope: 'app', menu: 'view', menuLabel: 'Command Palette…', command: 'command-palette' },
   { id: 'chat.new', keys: ['mod+n'], label: 'New chat', scope: 'app', menu: 'file', menuLabel: 'New Chat', command: 'new-chat' },
@@ -881,6 +935,19 @@ export const SHORTCUTS = [
   { id: 'find.next', keys: ['enter'], label: 'Next match', scope: 'find' },
   { id: 'find.prev', keys: ['shift+enter'], label: 'Previous match', scope: 'find' },
   { id: 'find.close', keys: ['esc'], label: 'Close find', scope: 'find' },
+  // IDX-65 Browser panel. Handled by main while the page has focus (the page's own keys never see them) and by the panel
+  // toolbar while it has focus. ⌘F / ⌘+ / ⌘− / ⌘0 here act on the page, not the transcript or the app's zoom.
+  { id: 'browser.find', keys: ['mod+f'], label: 'Find in page', scope: 'browser' },
+  { id: 'browser.zoomIn', keys: ['mod+plus', 'mod+='], label: 'Zoom the page in', scope: 'browser' },
+  { id: 'browser.zoomOut', keys: ['mod+-'], label: 'Zoom the page out', scope: 'browser' },
+  { id: 'browser.zoomReset', keys: ['mod+0'], label: 'Page at actual size', scope: 'browser' },
+  { id: 'browser.reload', keys: ['mod+r'], label: 'Reload the page', scope: 'browser' },
+  { id: 'browser.hardReload', keys: ['mod+shift+r'], label: 'Hard reload (skip the cache)', scope: 'browser' },
+  { id: 'browser.devtools', keys: ['mod+alt+i'], label: 'Developer tools', scope: 'browser' },
+  { id: 'browser.device', keys: ['mod+shift+m'], label: 'Device toolbar', scope: 'browser' },
+  { id: 'browser.address', keys: ['mod+l'], label: 'Focus the address field', scope: 'browser' },
+  { id: 'browser.back', keys: ['mod+['], label: 'Back', scope: 'browser' },
+  { id: 'browser.forward', keys: ['mod+]'], label: 'Forward', scope: 'browser' },
 ] as const satisfies readonly ShortcutInfo[];
 
 export type ShortcutId = (typeof SHORTCUTS)[number]['id'];

@@ -29,7 +29,6 @@ import { usePrefs } from '../theme/prefs';
 import { Button, EmptyState, Skeleton, ToastViewport } from '../ui';
 import { ChatView } from './ChatView';
 import { ErrorBoundary } from './ErrorBoundary';
-import { useDevServerWatch } from '../panel/devServer';
 import { useGlobalShortcuts } from './useGlobalShortcuts';
 import { useReconnectNotice } from './useReconnectNotice';
 import { productName } from '../lib/productName';
@@ -102,7 +101,6 @@ type Queued = { id: ShortcutId; index?: number };
 function Root({ queued }: { queued?: Queued[] | undefined }) {
   const retry = useHydration();
   useGlobalShortcuts();
-  useDevServerWatch();
   useDesktopSignals();
   // the native title names the chat and project, so the Window menu and ⌘` can tell windows apart.
   const title = useIdx((s) => windowTitle(s, productName()));

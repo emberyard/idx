@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Rect } from '../windows/bounds';
-import { BrowserManager, type ViewCallbacks, type ViewHandle, type ViewHost } from './browser-manager';
+import type { DeviceMode, DevToolsMode, ThrottleId } from '../../shared/bridge';
+import { BrowserManager, type SavedBrowser, type ViewCallbacks, type ViewHandle, type ViewHost } from './browser-manager';
 
 class FakeView implements ViewHandle {
   loaded: string[] = [];
@@ -16,9 +17,25 @@ class FakeView implements ViewHandle {
   goBack(): void {}
   goForward(): void {}
   reload(): void {}
-  setBounds(r: Rect): void { this.bounds = r; }
+  dtBounds: Rect | null = null;
+  setBounds(r: Rect, dt: Rect | null): void { this.bounds = r; this.dtBounds = dt; }
   png: Buffer | Error = Buffer.from('png');
   capture(): Promise<Buffer> { return this.png instanceof Error ? Promise.reject(this.png) : Promise.resolve(this.png); }
+  captureFull(): Promise<Buffer> { return Promise.resolve(Buffer.from('full')); }
+  hardReloads = 0;
+  hardReload(): void { this.hardReloads += 1; }
+  zoom = 1;
+  setZoom(f: number): void { this.zoom = f; }
+  finds: Array<[string, boolean, boolean]> = [];
+  find(t: string, f: boolean, n: boolean): void { this.finds.push([t, f, n]); }
+  stopFind(): void { this.finds.push(['', false, false]); }
+  device: DeviceMode | null = null;
+  scale = 1;
+  setDevice(d: DeviceMode | null, s: number): void { this.device = d; this.scale = s; }
+  throttle: ThrottleId = 'none';
+  setThrottle(id: ThrottleId): void { this.throttle = id; }
+  devtools: DevToolsMode | null = null;
+  setDevTools(m: DevToolsMode | null): void { this.devtools = m; }
   destroy(): void { this.destroyed = true; }
 }
 
@@ -31,38 +48,51 @@ class FakeHost implements ViewHost {
   zoomFactor(): number { return 1; }
 }
 
-function setup() {
+function setup(saved?: SavedBrowser) {
   const views: FakeView[] = [];
-  const hosts: Record<string, FakeHost> = { w1: new FakeHost(), w2: new FakeHost() };
-  const emitted: Array<[string, number]> = [];
+  const hosts: Record<string, FakeHost> = { w1: new FakeHost(), w2: new FakeHost(), v1: new FakeHost() };
+  const emitted: Array<[string, number, string[]]> = [];
+  const persisted: SavedBrowser[] = [];
+  const keys: string[] = [];
   let n = 0;
   const bm = new BrowserManager({
     createView: (partition, cb) => { const v = new FakeView(partition, cb); views.push(v); return v; },
     hostFor: (id) => hosts[id],
-    emitTabs: (projectId, tabs) => { emitted.push([projectId, tabs.length]); },
+    emitTabs: (e, extra) => { emitted.push([e.projectId, e.tabs.length, extra]); },
     newId: () => `t${++n}`,
     searchUrl: 'https://s/?q=',
     homeUrl: 'about:blank',
     topInset: 52,
+    ...(saved ? { saved } : {}),
+    persist: (st) => persisted.push(st),
+    onKey: (_p, tabId, a) => keys.push(`${tabId}:${a}`),
   });
-  return { bm, views, hosts, emitted };
+  return { bm, views, hosts, emitted, persisted, keys };
 }
 
 const RECT = { x: 700, y: 0, width: 700, height: 900 };
 
 describe('BrowserManager', () => {
-  it('opens tabs in the project partition, not attached until a panel exists', () => {
+  it('IDX-65: a new tab is the start page: no view, nothing loaded, nothing attached (never about:blank)', () => {
     const { bm, views, hosts } = setup();
     bm.openTab('p1');
-    expect(views[0]!.partition).toBe('persist:project-p1');
-    expect(views[0]!.loaded).toEqual(['about:blank']);
+    bm.setPanel('w1', 'p1', RECT);
+    expect(views).toHaveLength(0);
     expect(hosts.w1!.children.size).toBe(0);
-    expect(bm.list('p1')).toEqual([expect.objectContaining({ id: 't1', projectId: 'p1', active: true })]);
+    expect(bm.list('p1')).toEqual([expect.objectContaining({ id: 't1', projectId: 'p1', active: true, url: '' })]);
+  });
+
+  it('opens pages in the project partition, not attached until a panel exists', () => {
+    const { bm, views, hosts } = setup();
+    bm.openTab('p1', 'localhost:3000');
+    expect(views[0]!.partition).toBe('persist:project-p1');
+    expect(views[0]!.loaded).toEqual(['http://localhost:3000']);
+    expect(hosts.w1!.children.size).toBe(0);
   });
 
   it('setPanel attaches the active tab clamped below the top bar; null detaches', () => {
     const { bm, views, hosts } = setup();
-    bm.openTab('p1');
+    bm.openTab('p1', 'a.dev');
     bm.setPanel('w1', 'p1', RECT);
     expect(hosts.w1!.children.has(views[0]!)).toBe(true);
     expect(views[0]!.bounds).toEqual({ x: 700, y: 52, width: 700, height: 848 });
@@ -72,8 +102,8 @@ describe('BrowserManager', () => {
 
   it('only one project browser is attached per window', () => {
     const { bm, views, hosts } = setup();
-    bm.openTab('p1');
-    bm.openTab('p2');
+    bm.openTab('p1', 'a.dev');
+    bm.openTab('p2', 'b.dev');
     bm.setPanel('w1', 'p1', RECT);
     bm.setPanel('w1', 'p2', RECT);
     expect([...hosts.w1!.children]).toEqual([views[1]]);
@@ -81,7 +111,7 @@ describe('BrowserManager', () => {
 
   it('switching tabs swaps the attached view', () => {
     const { bm, views, hosts } = setup();
-    const t1 = bm.openTab('p1');
+    const t1 = bm.openTab('p1', 'a.dev');
     bm.setPanel('w1', 'p1', RECT);
     bm.openTab('p1', 'example.com');
     expect([...hosts.w1!.children]).toEqual([views[1]]);
@@ -92,7 +122,7 @@ describe('BrowserManager', () => {
 
   it('re-clamps on window resize and detaches when the panel becomes empty', () => {
     const { bm, views, hosts } = setup();
-    bm.openTab('p1');
+    bm.openTab('p1', 'a.dev');
     bm.setPanel('w1', 'p1', RECT);
     hosts.w1!.size = { width: 1000, height: 700 };
     bm.onWindowResized('w1');
@@ -104,7 +134,7 @@ describe('BrowserManager', () => {
 
   it('detaches when the project moves to another window until that window sets a panel', () => {
     const { bm, views, hosts } = setup();
-    bm.openTab('p1');
+    bm.openTab('p1', 'a.dev');
     bm.setPanel('w1', 'p1', RECT);
     bm.onProjectMoved('p1');
     expect(hosts.w1!.children.size).toBe(0);
@@ -114,7 +144,7 @@ describe('BrowserManager', () => {
 
   it('close destroys the view and activates the neighbour', () => {
     const { bm, views } = setup();
-    const t1 = bm.openTab('p1');
+    const t1 = bm.openTab('p1', 'a.dev');
     bm.openTab('p1');
     bm.activate(t1);
     bm.closeTab(t1);
@@ -124,10 +154,10 @@ describe('BrowserManager', () => {
 
   it('navigate normalises input and refuses unsafe schemes; popups open as tabs', () => {
     const { bm, views } = setup();
-    const t1 = bm.openTab('p1');
+    const t1 = bm.openTab('p1', 'a.dev');
     bm.navigate(t1, 'localhost:3000');
     bm.navigate(t1, 'javascript:alert(1)');
-    expect(views[0]!.loaded).toEqual(['about:blank', 'http://localhost:3000']);
+    expect(views[0]!.loaded).toEqual(['https://a.dev', 'http://localhost:3000']);
     views[0]!.cb.onOpenUrl('https://popup.dev');
     expect(bm.list('p1').map((t) => t.id)).toEqual(['t1', 't2']);
     expect(bm.projectOf('t2')).toBe('p1');
@@ -135,13 +165,13 @@ describe('BrowserManager', () => {
 
   it('page popups to file:/javascript: never become tabs; smuggled schemes are refused', () => {
     const { bm, views } = setup();
-    const t1 = bm.openTab('p1');
+    const t1 = bm.openTab('p1', 'a.dev');
     views[0]!.cb.onOpenUrl('file:///etc/passwd');
     views[0]!.cb.onOpenUrl('java\tscript:alert(1)');
     expect(bm.list('p1').map((t) => t.id)).toEqual([t1]);
     bm.navigate(t1, 'java\nscript:alert(1)');
     bm.navigate(t1, 'java\tscript:alert(1)');
-    expect(views[0]!.loaded).toEqual(['about:blank']);
+    expect(views[0]!.loaded).toEqual(['https://a.dev']);
   });
 });
 
@@ -153,5 +183,135 @@ describe('capture (attach page screenshot, audit Later)', () => {
     views[0]!.png = new Error('gone');
     expect(await bm.capture(id)).toBeNull();
     expect(await bm.capture('nope')).toBeNull();
+  });
+});
+
+describe('v0.1.6 regression: the page never stays over other UI', () => {
+  it('browser showing a page -> New chat (front project changes) -> no native view attached', () => {
+    const { bm, hosts } = setup();
+    bm.openTab('p1', 'localhost:3000');
+    bm.setPanel('w1', 'p1', RECT);
+    expect(hosts.w1!.children.size).toBe(1);
+    // New chat: a new quick-chat project is in front; the panel's hide may never arrive (it failed the ownership check).
+    bm.onWindowFront('w1', 'p-new-chat');
+    expect(hosts.w1!.children.size).toBe(0);
+    expect(bm.attachedIn('w1')).toEqual([]);
+  });
+  it('going Home (no front project) detaches; the front project keeps its page', () => {
+    const { bm, hosts } = setup();
+    bm.openTab('p1', 'a.dev');
+    bm.setPanel('w1', 'p1', RECT);
+    bm.onWindowFront('w1', 'p1');
+    expect(hosts.w1!.children.size).toBe(1);
+    bm.onWindowFront('w1', null);
+    expect(hosts.w1!.children.size).toBe(0);
+  });
+  it('clearPanel only clears the sender window\'s own placement', () => {
+    const { bm, hosts } = setup();
+    bm.openTab('p1', 'a.dev');
+    bm.setPanel('w1', 'p1', RECT);
+    bm.clearPanel('w2', 'p1');
+    expect(hosts.w1!.children.size).toBe(1);
+    bm.clearPanel('w1', 'p1');
+    expect(hosts.w1!.children.size).toBe(0);
+  });
+});
+
+describe('IDX-65 controls', () => {
+  it('zoom steps, find, hard reload, throttle, console counts', () => {
+    const { bm, views } = setup();
+    const id = bm.openTab('p1', 'a.dev');
+    bm.command(id, { type: 'zoom', dir: 'in' });
+    expect(views[0]!.zoom).toBe(1.1);
+    bm.command(id, { type: 'zoom', dir: 'out' });
+    bm.command(id, { type: 'zoom', dir: 'out' });
+    expect(views[0]!.zoom).toBe(0.9);
+    bm.command(id, { type: 'zoom', dir: 'reset' });
+    expect(bm.list('p1')[0]!.zoom).toBe(1);
+    bm.command(id, { type: 'find', text: 'hello', forward: true, next: false });
+    views[0]!.cb.onFound({ active: 1, matches: 3 });
+    expect(bm.list('p1')[0]!.find).toEqual({ text: 'hello', active: 1, matches: 3 });
+    bm.command(id, { type: 'stopFind' });
+    expect(bm.list('p1')[0]!.find).toBeNull();
+    bm.command(id, { type: 'hardReload' });
+    expect(views[0]!.hardReloads).toBe(1);
+    bm.command(id, { type: 'throttle', id: 'slow3g' });
+    expect(views[0]!.throttle).toBe('slow3g');
+    views[0]!.cb.onConsole({ level: 'error', message: 'boom', source: 'a.js', line: 1, at: 1 });
+    views[0]!.cb.onConsole({ level: 'warning', message: 'hmm', source: 'a.js', line: 2, at: 2 });
+    views[0]!.cb.onConsole({ level: 'info', message: 'hi', source: 'a.js', line: 3, at: 3 });
+    expect(bm.list('p1')[0]).toEqual(expect.objectContaining({ errors: 1, warnings: 1 }));
+    expect(bm.consoleOf(id)).toHaveLength(3);
+    bm.command(id, { type: 'clearConsole' });
+    expect(bm.list('p1')[0]).toEqual(expect.objectContaining({ errors: 0, warnings: 0 }));
+  });
+  it('device mode renders the device viewport scaled to fit, centred; docked DevTools take the bottom', () => {
+    const { bm, views } = setup();
+    const id = bm.openTab('p1', 'a.dev');
+    bm.setPanel('w1', 'p1', RECT); // 700 x 848 below the top bar
+    const iphone: DeviceMode = { id: 'iphone', width: 390, height: 844, dpr: 3, mobile: true, touch: true, rotated: false };
+    bm.command(id, { type: 'device', device: iphone });
+    expect(views[0]!.device).toEqual(iphone);
+    expect(views[0]!.scale).toBe(1);
+    expect(views[0]!.bounds).toEqual({ x: 700 + 155, y: 52 + 2, width: 390, height: 844 });
+    bm.command(id, { type: 'devtools', mode: 'bottom' });
+    expect(views[0]!.devtools).toBe('bottom');
+    expect(views[0]!.dtBounds!.y + views[0]!.dtBounds!.height).toBe(900);
+    expect(views[0]!.scale).toBeLessThan(1);
+    bm.command(id, { type: 'device', device: null });
+    expect(views[0]!.device).toBeNull();
+  });
+  it('page-focused keys: zoom/reload handled in main, find/address go to the panel', () => {
+    const { bm, views, keys } = setup();
+    const id = bm.openTab('p1', 'a.dev');
+    views[0]!.cb.onKey('zoomIn');
+    expect(views[0]!.zoom).toBe(1.1);
+    views[0]!.cb.onKey('find');
+    views[0]!.cb.onKey('popOut');
+    expect(keys).toEqual([`${id}:find`, `${id}:popOut`]);
+  });
+});
+
+describe('IDX-65 pop-out', () => {
+  it('a popped tab shows only in its view window; tabs events reach that window; closing it docks back', () => {
+    const { bm, views, hosts, emitted } = setup();
+    const id = bm.openTab('p1', 'a.dev');
+    bm.setPanel('w1', 'p1', RECT);
+    bm.setTabPanel('v1', id, { x: 0, y: 0, width: 600, height: 800 });
+    expect(hosts.w1!.children.size).toBe(0);
+    expect(hosts.v1!.children.has(views[0]!)).toBe(true);
+    expect(bm.list('p1')[0]!.poppedWindowId).toBe('v1');
+    expect(emitted.at(-1)![2]).toEqual(['v1']);
+    bm.onWindowClosed('v1');
+    expect(hosts.w1!.children.has(views[0]!)).toBe(true);
+    expect(bm.list('p1')[0]!.poppedWindowId).toBeNull();
+  });
+});
+
+describe('IDX-65 persistence', () => {
+  it('tabs, active tab, zoom, device and recents round-trip; restored tabs load on first show', () => {
+    const a = setup();
+    const t1 = a.bm.openTab('p1', 'localhost:5173');
+    a.views[0]!.cb.onNavigated('http://localhost:5173/');
+    a.bm.command(t1, { type: 'zoom', dir: 'in' });
+    const dev: DeviceMode = { id: 'iphone', width: 390, height: 844, dpr: 3, mobile: true, touch: true, rotated: false };
+    a.bm.command(t1, { type: 'device', device: dev });
+    a.bm.openTab('p1');
+    const saved = a.persisted.at(-1)!;
+    expect(saved.p1!.tabs).toHaveLength(2);
+    expect(saved.p1!.recent).toEqual(['http://localhost:5173/']);
+
+    const b = setup(JSON.parse(JSON.stringify(saved)) as SavedBrowser);
+    expect(b.bm.list('p1').map((t) => [t.id, t.url, t.zoom, t.device?.id ?? null, t.active])).toEqual([
+      [t1, 'http://localhost:5173', 1.1, 'iphone', false],
+      ['t2', '', 1, null, true],
+    ]);
+    expect(b.bm.state('p1').recent).toEqual(['http://localhost:5173/']);
+    expect(b.views).toHaveLength(0);
+    b.bm.activate(t1);
+    b.bm.setPanel('w1', 'p1', RECT);
+    expect(b.views[0]!.loaded).toEqual(['http://localhost:5173']);
+    expect(b.views[0]!.zoom).toBe(1.1);
+    expect(b.views[0]!.device?.id).toBe('iphone');
   });
 });

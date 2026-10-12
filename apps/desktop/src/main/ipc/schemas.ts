@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { Id, PanelLayout, ViewSpec } from '@idx/protocol/schemas';
-import { COMPOSER, EDITOR_IDS } from '@idx/protocol/config';
+import { BROWSER, BROWSER_THROTTLE, COMPOSER, EDITOR_IDS, type BrowserThrottleId } from '@idx/protocol/config';
 import { IPC_LIMITS } from '@idx/protocol/config-desktop';
 import { IPC } from '../../shared/ipc';
 
@@ -25,6 +25,25 @@ export const PanelRectSchema = z.strictObject({
   width: z.number().finite().nonnegative(),
   height: z.number().finite().nonnegative(),
 });
+
+const Dim = z.number().int().min(BROWSER.deviceMin).max(BROWSER.deviceMax);
+export const DeviceModeSchema = z.strictObject({
+  id: z.string().min(1).max(BROWSER.deviceIdMaxChars), width: Dim, height: Dim, dpr: z.number().min(BROWSER.dprMin).max(BROWSER.dprMax),
+  mobile: z.boolean(), touch: z.boolean(), rotated: z.boolean(),
+});
+const ThrottleSchema = z.enum(BROWSER_THROTTLE.map((t) => t.id) as [BrowserThrottleId, ...BrowserThrottleId[]]);
+/** IDX-65 page-level browser actions. */
+export const BrowserCommandSchema = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('zoom'), dir: z.enum(['in', 'out', 'reset']) }),
+  z.strictObject({ type: z.literal('find'), text: z.string().max(BROWSER.findMaxChars), forward: z.boolean(), next: z.boolean() }),
+  z.strictObject({ type: z.literal('stopFind') }),
+  z.strictObject({ type: z.literal('hardReload') }),
+  z.strictObject({ type: z.literal('devtools'), mode: z.enum(['bottom', 'detach']).nullable() }),
+  z.strictObject({ type: z.literal('device'), device: DeviceModeSchema.nullable() }),
+  z.strictObject({ type: z.literal('throttle'), id: ThrottleSchema }),
+  z.strictObject({ type: z.literal('clearConsole') }),
+  z.strictObject({ type: z.literal('openIn'), app: z.enum(['default', 'chrome']) }),
+]);
 
 export const EditorSchema = z.enum([...EDITOR_IDS, 'default']);
 
@@ -54,6 +73,11 @@ export const IPC_ARGS = {
   [IPC.browserForward]: z.tuple([TabId]),
   [IPC.browserReload]: z.tuple([TabId]),
   [IPC.browserCapture]: z.tuple([TabId]),
+  [IPC.browserCaptureFull]: z.tuple([TabId]),
+  [IPC.browserConsole]: z.tuple([TabId]),
+  [IPC.browserSetTabPanel]: z.tuple([TabId, PanelRectSchema.nullable()]),
+  [IPC.browserCommand]: z.tuple([TabId, BrowserCommandSchema]),
+  [IPC.browserDevServers]: z.tuple([ProjectId]),
   [IPC.openExternal]: z.tuple([Url]),
   [IPC.pickFolder]: z.tuple([]),
   [IPC.pasteLastScreenshot]: z.tuple([]),

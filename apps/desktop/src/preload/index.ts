@@ -2,7 +2,7 @@ import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'ele
 import { parseBridgeArgs } from '../shared/bridge-args';
 import type {
   PreparedAttachment,
-  BridgeBootstrap, BrowserTab, DockedView, PopOutOutcome, ViewSpec, DataPlan, EditorId, HostInfo, IdxBridge, MenuCommand, MoveOutcome, PanelRect, Unsubscribe, UpdateStatus, WindowPatch, WindowState,
+  BridgeBootstrap, BrowserCommand, BrowserTabsEvent, BrowserUiRequest, ConsoleEntry, DevServer, DockedView, PopOutOutcome, ViewSpec, DataPlan, EditorId, HostInfo, IdxBridge, MenuCommand, MoveOutcome, PanelRect, Unsubscribe, UpdateStatus, WindowPatch, WindowState,
 } from '../shared/bridge';
 import { toIdxFileUrl } from '../shared/file-url';
 import { heldChannel, latestChannel } from '../shared/held-channel';
@@ -78,14 +78,21 @@ const bridge: IdxBridge = {
     open: (projectId, url) => invoke<string>(IPC.browserOpen, projectId, url),
     close: (tabId) => invoke<void>(IPC.browserClose, tabId),
     activate: (tabId) => invoke<void>(IPC.browserActivate, tabId),
-    list: (projectId) => invoke<BrowserTab[]>(IPC.browserList, projectId),
+    list: (projectId) => invoke<BrowserTabsEvent>(IPC.browserList, projectId),
     navigate: (tabId, input) => invoke<void>(IPC.browserNavigate, tabId, input),
     back: (tabId) => invoke<void>(IPC.browserBack, tabId),
     forward: (tabId) => invoke<void>(IPC.browserForward, tabId),
     reload: (tabId) => invoke<void>(IPC.browserReload, tabId),
     setPanel: (projectId, rect: PanelRect | null) => invoke<void>(IPC.browserSetPanel, projectId, rect),
     capture: (tabId) => invoke<string | null>(IPC.browserCapture, tabId),
-    onTabs: (cb) => subscribe<{ projectId: string; tabs: BrowserTab[] }>(IPC.browserTabs, cb),
+    onTabs: (cb) => subscribe<BrowserTabsEvent>(IPC.browserTabs, cb),
+    setTabPanel: (tabId, rect: PanelRect | null) => invoke<void>(IPC.browserSetTabPanel, tabId, rect),
+    command: (tabId, cmd: BrowserCommand) => invoke<void>(IPC.browserCommand, tabId, cmd),
+    console: (tabId) => invoke<ConsoleEntry[]>(IPC.browserConsole, tabId),
+    captureFull: (tabId) => invoke<string | null>(IPC.browserCaptureFull, tabId),
+    devServers: (projectId) => invoke<DevServer[]>(IPC.browserDevServers, projectId),
+    onDevServers: (cb) => subscribe<{ projectId: string; servers: DevServer[] }>(IPC.browserDevServersChanged, cb),
+    onUi: (cb) => subscribe<BrowserUiRequest>(IPC.browserUi, cb),
   },
   shell: {
     openExternal: (url) => invoke<boolean>(IPC.openExternal, url),

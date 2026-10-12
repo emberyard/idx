@@ -10,7 +10,10 @@ import { IPC } from '../shared/ipc';
 import { DOCK_MENU } from './attention/attention';
 import { setDockBadge, setDockMenu, showNotification } from './attention/electron';
 import { AttentionNotifier } from './attention/notifier';
-import { BrowserManager } from './browser/browser-manager';
+import { BrowserManager, type SavedBrowser } from './browser/browser-manager';
+import { readBrowserState, writeBrowserState } from './browser/browser-state';
+import { DevServerScanner, type ProjectRoot } from './browser/dev-servers';
+import { debounced, execText, probeHttp } from './browser/host-probe';
 import { createElectronView, windowViewHost } from './browser/electron-views';
 import { toHostInfo } from './host/endpoint';
 import { HostConnection, pingHost } from './host/host-api';
@@ -171,15 +174,69 @@ async function main(): Promise<void> {
     };
   }
 
+  const browserStateFile = join(userData, C.BROWSER_STATE_FILE);
+  const saveBrowserState = debounced((state: SavedBrowser) => { writeBrowserState(browserStateFile, state, log); }, C.BROWSER_STATE_SAVE_DEBOUNCE_MS);
   const browser = new BrowserManager({
     createView: createElectronView,
     hostFor: (id) => { const w = factory.browserWindow(id); return w ? windowViewHost(w) : undefined; },
-    emitTabs: (projectId, tabs) => { const wid = windows.windowOf(projectId); if (wid) windows.send(wid, IPC.browserTabs, { projectId, tabs }); },
+    emitTabs: (e, extra) => {
+      const targets = new Set(extra);
+      const wid = windows.windowOf(e.projectId);
+      if (wid) targets.add(wid);
+      for (const t of targets) windows.send(t, IPC.browserTabs, e);
+    },
     newId: randomUUID,
     searchUrl: C.BROWSER_SEARCH_URL,
     homeUrl: C.BROWSER_HOME_URL,
     topInset: C.TOP_BAR_HEIGHT_PX,
+    saved: readBrowserState(browserStateFile, log),
+    persist: (state) => saveBrowserState(state),
+    defer: (fn) => { setTimeout(fn, C.BROWSER_EMIT_COALESCE_MS); },
+    onKey: (projectId, tabId, action) => {
+      if (action === 'popOut') {
+        const home = windows.windowOf(projectId);
+        if (home) void views.popOut(home, { kind: 'browser', projectId, ref: { tabId } });
+        return;
+      }
+      if (action === 'dockBack') {
+        void host.viewList().then((all) => { const v = all.find((x) => x.kind === 'browser' && x.ref.tabId === tabId); if (v) void views.dock(v.id); });
+        return;
+      }
+      if (action !== 'find' && action !== 'address' && action !== 'device') return;
+      const targets = new Set<string>();
+      const wid = windows.windowOf(projectId);
+      if (wid) targets.add(wid);
+      void browserViewWindow(tabId).then((pop) => {
+        if (pop) targets.add(pop);
+        for (const t of targets) windows.send(t, IPC.browserUi, { projectId, tabId, action });
+      });
+    },
   });
+  /** IDX-65: the view window a tab is popped out into, per the host's view rows (and only while that window is open). */
+  const browserViewWindow = async (tabId: string): Promise<string | undefined> => {
+    try {
+      const v = (await host.viewList()).find((x) => x.kind === 'browser' && x.ref.tabId === tabId);
+      return v && windows.kindOf(v.windowId) !== undefined ? v.windowId : undefined;
+    } catch { return undefined; }
+  };
+  let projectRoots: ProjectRoot[] = [];
+  const devScanner = new DevServerScanner({
+    exec: (file, args) => execText(file, args, C.DEV_SERVER.execTimeoutMs),
+    probe: (port) => probeHttp(port, C.DEV_SERVER.probeTimeoutMs),
+    // Only projects open in a window are scanned.
+    projects: () => projectRoots.filter((r) => windows.windowOf(r.id) !== undefined),
+    ownPids: async () => {
+      const own = new Set<number>([process.pid, ...app.getAppMetrics().map((m) => m.pid)]);
+      const lock = await readHostLock(lockPath).catch(() => null);
+      if (lock) own.add(lock.pid);
+      return own;
+    },
+    ignoreCommands: C.DEV_SERVER.ignoreCommands,
+    maxAncestors: C.DEV_SERVER.maxAncestors,
+    emit: (projectId, servers) => { const wid = windows.windowOf(projectId); if (wid) windows.send(wid, IPC.browserDevServersChanged, { projectId, servers }); },
+  }, C.DEV_SERVER.scanIntervalMs);
+  devScanner.start();
+  app.on('will-quit', () => { devScanner.stop(); saveBrowserState.flush(); });
   windows.onEvent((e) => {
     if (e.type === 'resized') browser.onWindowResized(e.windowId);
     else if (e.type === 'closed') browser.onWindowClosed(e.windowId);
@@ -202,6 +259,8 @@ async function main(): Promise<void> {
     try {
       const projects = await host.projectList();
       for (const p of projects) projectNames.set(p.id, p.name);
+      projectRoots = await Promise.all(projects.flatMap((p) => (!p.archived && p.path !== undefined ? [{ id: p.id, path: p.path }] : []))
+        .map(async (r) => ({ id: r.id, path: (await realRoots([r.path]))[0] ?? r.path })));
       const paths = projects.flatMap((p) => (!p.archived && p.path !== undefined ? [p.path] : []));
       previewRoots = await realRoots([...paths, await screenshotFolder(), clipboardImageDir]);
     } catch (err) { log('warn', `project.list failed: ${String(err)}`); }
@@ -370,6 +429,12 @@ async function main(): Promise<void> {
       openRuntimeLicences,
       resetSavedKeys: () => secretsProvider.reset(),
       captureTab: (tabId) => saveClipboardImageTo(clipboardImageDir, () => browser.capture(tabId)),
+      captureFullTab: (tabId) => saveClipboardImageTo(clipboardImageDir, () => browser.captureFull(tabId)),
+      browserViewWindow,
+      devServers: (projectId) => devScanner.current(projectId),
+      openInChrome: async (url) => {
+        if ((await execText('open', ['-a', C.CHROME_APP_NAME, url], C.SHELL_TIMEOUT_MS.openEditor, true)) === null) await shell.openExternal(url);
+      },
       // Endpoint only once windows are restored: an early window must not hydrate before its record exists.
       bootstrap: () => {
         const ep = supervisor.currentEndpoint;

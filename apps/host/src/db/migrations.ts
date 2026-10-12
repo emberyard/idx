@@ -160,4 +160,21 @@ export const migrations: readonly string[] = [
   ALTER TABLE sessions ADD COLUMN phone_access INTEGER;
   ALTER TABLE sessions ADD COLUMN transcript_mark TEXT;
   `,
+  // v9 (IDX-65): a browser tab can be popped out too. SQLite cannot widen a CHECK in place: rebuild the table.
+  `
+  CREATE TABLE views_v9 (
+    id TEXT PRIMARY KEY,
+    kind TEXT NOT NULL CHECK (kind IN ('session','terminal','diff','file','browser')),
+    project_id TEXT NOT NULL,
+    ref TEXT NOT NULL,
+    target_key TEXT NOT NULL UNIQUE,
+    window_id TEXT NOT NULL,
+    home_window_id TEXT,
+    created_at INTEGER NOT NULL
+  );
+  INSERT INTO views_v9 SELECT id, kind, project_id, ref, target_key, window_id, home_window_id, created_at FROM views;
+  DROP TABLE views;
+  ALTER TABLE views_v9 RENAME TO views;
+  CREATE INDEX views_window ON views(window_id);
+  `,
 ];

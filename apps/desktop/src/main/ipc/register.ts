@@ -3,6 +3,7 @@ import type { BridgeBootstrap, EditorChoice, EditorId } from '../../shared/bridg
 import { IPC } from '../../shared/ipc';
 import type { BrowserManager } from '../browser/browser-manager';
 import { isSafeExternalUrl } from '../browser/url';
+import type { DevServer } from '../../shared/bridge';
 import type { Log } from '../log';
 import type { UpdaterController } from '../updater/updater';
 import type { DragCoordinator } from '../windows/drag';
@@ -23,7 +24,14 @@ export interface IpcDeps {
   drag: Pick<DragCoordinator, 'start' | 'drop' | 'end'>;
   /** IDX-7 pop-out / dock back (absent in tests that predate it). */
   views?: Pick<ViewController, 'popOut' | 'dock' | 'dockWindow' | 'focusView'>;
-  browser: Pick<BrowserManager, 'openTab' | 'closeTab' | 'activate' | 'list' | 'navigate' | 'back' | 'forward' | 'reload' | 'setPanel' | 'projectOf'>;
+  browser: Pick<BrowserManager, 'openTab' | 'closeTab' | 'activate' | 'state' | 'navigate' | 'back' | 'forward' | 'reload' | 'setPanel' | 'clearPanel' | 'onWindowFront' | 'setTabPanel' | 'projectOf' | 'command' | 'consoleOf' | 'list'>;
+  /** IDX-65: the view window a browser tab is popped out into (host view rows), if any. */
+  browserViewWindow?(tabId: string): Promise<string | undefined>;
+  /** IDX-65: verified dev servers of a project (cached scan). */
+  devServers?(projectId: string): DevServer[];
+  /** IDX-65 "Open in Chrome" (`open -a`), falling back to the default browser. */
+  openInChrome?(url: string): Promise<void>;
+  captureFullTab?(tabId: string): Promise<string | null>;
   updater: Pick<UpdaterController, 'check' | 'install' | 'getStatus'>;
   showProjectMenu(windowId: string, projectId: string): void;
   openExternal(url: string): Promise<void>;
@@ -65,10 +73,14 @@ export function registerIpc(ipc: IpcLike, d: IpcDeps): void {
     if (d.windows.windowOf(projectId) !== windowId) throw new Error(`project ${projectId} is not in this window`);
     return windowId;
   };
-  const ownTab = (e: SenderEvent, tabId: string): void => {
+  const ownTab = async (e: SenderEvent, tabId: string): Promise<string> => {
     const projectId = d.browser.projectOf(tabId);
     if (projectId === undefined) throw new Error(`unknown browser tab ${tabId}`);
-    own(e, projectId);
+    const windowId = who(e);
+    if (d.windows.windowOf(projectId) === windowId) return windowId;
+    // IDX-65: a view window showing this tab popped out may drive it too.
+    if (d.browserViewWindow && (await d.browserViewWindow(tabId)) === windowId) return windowId;
+    throw new Error(`browser tab ${tabId} is not in this window`);
   };
   const toSender = (e: IpcMainEvent | IpcMainInvokeEvent): SenderEvent => e;
   /** Fire-and-forget channel: a bad message is logged, never thrown into the main process. */
@@ -95,7 +107,13 @@ export function registerIpc(ipc: IpcLike, d: IpcDeps): void {
   });
 
   handle(IPC.windowGetState, (e) => d.windows.getState(who(e)) ?? null);
-  handle(IPC.windowUpdate, (e, [patch]) => { d.windows.update(who(e), patch); });
+  handle(IPC.windowUpdate, (e, [patch]) => {
+    const id = who(e);
+    d.windows.update(id, patch);
+    // v0.1.6: a new front project (a new chat, Home) takes the page off screen even if the panel's hide never comes.
+    const front = d.windows.getState(id);
+    if (front) d.browser.onWindowFront(id, front.activeProjectId);
+  });
   handle(IPC.windowMoveProject, (e, [projectId, to]) => { who(e); return d.windows.moveProject(projectId, to); });
   handle(IPC.windowOpenNew, (e, [projectIds]) => { who(e); return d.windows.openNew(projectIds ?? []); });
   // D1: a quick chat from the shared Chats list that is in front in another window: bring that window forward instead
@@ -115,15 +133,48 @@ export function registerIpc(ipc: IpcLike, d: IpcDeps): void {
   safeOn(IPC.dragEnd, (e) => { d.drag.end(who(e)); });
 
   handle(IPC.browserOpen, (e, [projectId, url]) => { own(e, projectId); return d.browser.openTab(projectId, url); });
-  handle(IPC.browserList, (e, [projectId]) => { own(e, projectId); return d.browser.list(projectId); });
-  handle(IPC.browserSetPanel, (e, [projectId, rect]) => { d.browser.setPanel(own(e, projectId), projectId, rect); });
-  handle(IPC.browserClose, (e, [tabId]) => { ownTab(e, tabId); d.browser.closeTab(tabId); });
-  handle(IPC.browserActivate, (e, [tabId]) => { ownTab(e, tabId); d.browser.activate(tabId); });
-  handle(IPC.browserNavigate, (e, [tabId, input]) => { ownTab(e, tabId); d.browser.navigate(tabId, input); });
-  handle(IPC.browserBack, (e, [tabId]) => { ownTab(e, tabId); d.browser.back(tabId); });
-  handle(IPC.browserForward, (e, [tabId]) => { ownTab(e, tabId); d.browser.forward(tabId); });
-  handle(IPC.browserReload, (e, [tabId]) => { ownTab(e, tabId); d.browser.reload(tabId); });
-  handle(IPC.browserCapture, (e, [tabId]) => { ownTab(e, tabId); return d.captureTab(tabId); });
+  handle(IPC.browserList, async (e, [projectId]) => {
+    const windowId = who(e);
+    // The project's window, or a view window showing one of its tabs.
+    if (d.windows.windowOf(projectId) !== windowId) {
+      const mine = d.browserViewWindow ? await Promise.all(d.browser.list(projectId).map((t) => d.browserViewWindow!(t.id))) : [];
+      if (!mine.includes(windowId)) throw new Error(`project ${projectId} is not in this window`);
+    }
+    return d.browser.state(projectId);
+  });
+  handle(IPC.browserSetPanel, (e, [projectId, rect]) => {
+    if (rect === null) { d.browser.clearPanel(who(e), projectId); return; }
+    d.browser.setPanel(own(e, projectId), projectId, rect);
+  });
+  handle(IPC.browserClose, async (e, [tabId]) => { await ownTab(e, tabId); d.browser.closeTab(tabId); });
+  handle(IPC.browserActivate, async (e, [tabId]) => { await ownTab(e, tabId); d.browser.activate(tabId); });
+  handle(IPC.browserNavigate, async (e, [tabId, input]) => { await ownTab(e, tabId); d.browser.navigate(tabId, input); });
+  handle(IPC.browserBack, async (e, [tabId]) => { await ownTab(e, tabId); d.browser.back(tabId); });
+  handle(IPC.browserForward, async (e, [tabId]) => { await ownTab(e, tabId); d.browser.forward(tabId); });
+  handle(IPC.browserReload, async (e, [tabId]) => { await ownTab(e, tabId); d.browser.reload(tabId); });
+  handle(IPC.browserCapture, async (e, [tabId]) => { await ownTab(e, tabId); return d.captureTab(tabId); });
+  handle(IPC.browserCaptureFull, async (e, [tabId]) => { await ownTab(e, tabId); return d.captureFullTab ? d.captureFullTab(tabId) : null; });
+  handle(IPC.browserConsole, async (e, [tabId]) => { await ownTab(e, tabId); return d.browser.consoleOf(tabId); });
+  handle(IPC.browserSetTabPanel, async (e, [tabId, rect]) => {
+    const windowId = who(e);
+    if (rect !== null) {
+      // Only the view window the host placed this tab in may show it there.
+      if (!d.browserViewWindow || (await d.browserViewWindow(tabId)) !== windowId) throw new Error(`browser tab ${tabId} is not popped out into this window`);
+    }
+    d.browser.setTabPanel(windowId, tabId, rect);
+  });
+  handle(IPC.browserCommand, async (e, [tabId, cmd]) => {
+    await ownTab(e, tabId);
+    if (cmd.type === 'openIn') {
+      const url = d.browser.list(d.browser.projectOf(tabId) ?? '').find((t) => t.id === tabId)?.url ?? '';
+      if (!isSafeExternalUrl(url)) return;
+      if (cmd.app === 'chrome' && d.openInChrome) await d.openInChrome(url);
+      else await d.openExternal(url);
+      return;
+    }
+    d.browser.command(tabId, cmd);
+  });
+  handle(IPC.browserDevServers, (e, [projectId]) => { own(e, projectId); return d.devServers ? d.devServers(projectId) : []; });
 
   handle(IPC.openExternal, async (e, [url]) => {
     who(e);

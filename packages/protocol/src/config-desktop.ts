@@ -90,7 +90,29 @@ export const IMAGE_JPEG_QUALITY = 90;
 export const IPC_LIMITS = { urlChars: 8_192, pathChars: 4_096, idChars: 256, projectsPerWindow: 500, dropIndexMax: 10_000 } as const;
 /** HTTP statuses the `idx-file://` protocol answers with. */
 export const HTTP_STATUS = { ok: 200, partialContent: 206, forbidden: 403, notFound: 404, methodNotAllowed: 405, rangeNotSatisfiable: 416 } as const;
+/** IDX-65: a new tab opens on the start page (no page loaded); this is only what a blocked or empty address loads. */
 export const BROWSER_HOME_URL = 'about:blank';
+/** Browser tabs, URLs, device mode and zoom per project, under the data dir (restored after relaunch). */
+export const BROWSER_STATE_FILE = 'browser-state.json';
+export const BROWSER_STATE_SAVE_DEBOUNCE_MS = 400;
+/** Coalesces bursts (console spam, favicon + title) into one tabs event per project. */
+export const BROWSER_EMIT_COALESCE_MS = 60;
+/**
+ * IDX-65 dev-server detection: LISTENING TCP ports owned by a process whose folder (or an ancestor's, below IDX) is in
+ * the project, that answer HTTP. Never printed text. `ignoreCommands`: tool daemons that start in a project folder
+ * (Claude Code plugin workers such as the claude-mem viewer on :37701) are never a project's dev server.
+ */
+export const DEV_SERVER = {
+  scanIntervalMs: 3_000,
+  execTimeoutMs: 2_500,
+  probeTimeoutMs: 800,
+  maxAncestors: 4,
+  /** lsof / ps output cap (bytes). */
+  execMaxBytes: 8_388_608,
+  ignoreCommands: ['/.claude/plugins/', 'claude-mem', '/.claude/hooks/'],
+} as const;
+/** "Open in Chrome": the app name `open -a` takes. */
+export const CHROME_APP_NAME = 'Google Chrome';
 export const BROWSER_SEARCH_URL = 'https://duckduckgo.com/?q=';
 /** ⌘⇧V "paste last screenshot": newest image in the macOS screenshot folder, no older than this. */
 export const SCREENSHOT_MAX_AGE_MS = 24 * 60 * 60 * 1000;

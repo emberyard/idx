@@ -1,4 +1,4 @@
-import type { ABOUT, EditorChoice, EditorId, ShortcutMenuCommand } from '@idx/protocol/config';
+import type { ABOUT, BrowserThrottleId, EditorChoice, EditorId, ShortcutMenuCommand } from '@idx/protocol/config';
 import type { DATA_REMOVAL } from '@idx/protocol/config-desktop';
 export type { EditorChoice, EditorId };
 export type Unsubscribe = () => void;
@@ -12,8 +12,8 @@ export interface WindowState { id: string; projectIds: string[]; activeProjectId
 export interface WindowPatch { projectIds?: string[] | undefined; activeProjectId?: string | null | undefined; layout?: unknown }
 export type MoveOutcome = { ok: true; windowId: string } | { ok: false; reason: string };
 /** IDX-7: what can be popped out of a project window (protocol `ViewSpec`). */
-export type ViewKind = 'session' | 'terminal' | 'diff' | 'file';
-export interface ViewRef { sessionId?: string | undefined; terminalId?: string | undefined; launch?: unknown; path?: string | undefined }
+export type ViewKind = 'session' | 'terminal' | 'diff' | 'file' | 'browser';
+export interface ViewRef { sessionId?: string | undefined; terminalId?: string | undefined; launch?: unknown; path?: string | undefined; tabId?: string | undefined }
 export interface ViewSpec { kind: ViewKind; projectId: string; ref: ViewRef }
 /** A popped-out view as main hands it to the window it docked into. */
 export interface DockedView extends ViewSpec { id: string; windowId: string; homeWindowId: string | null }
@@ -28,16 +28,50 @@ export interface HostInfo { url: string; port: number; token: string }
  */
 export interface BridgeBootstrap { host: HostInfo | null; appVersion: string; productName: string }
 
+/** IDX-65: a dev server main found listening for a project (verified by HTTP, never read from printed text). */
+export interface DevServer { url: string; port: number; pid: number; process: string }
+/** Device toolbar mode: a preset id or 'custom'; width/height are the CSS viewport (already swapped when rotated). */
+export interface DeviceMode { id: string; width: number; height: number; dpr: number; mobile: boolean; touch: boolean; rotated: boolean }
+export type DevToolsMode = 'bottom' | 'detach';
+export type ThrottleId = BrowserThrottleId;
+export interface ConsoleEntry { level: 'error' | 'warning' | 'info' | 'debug'; message: string; source: string; line: number; at: number }
+export interface FindState { text: string; active: number; matches: number }
 export interface BrowserTab {
   id: string;
   projectId: string;
+  /** '' = the start page (nothing loaded). */
   url: string;
   title: string;
   isLoading: boolean;
   canGoBack: boolean;
   canGoForward: boolean;
   active: boolean;
+  /** data: URL of the page's favicon, or null. */
+  favicon: string | null;
+  zoom: number;
+  device: DeviceMode | null;
+  throttle: ThrottleId;
+  devtools: DevToolsMode | null;
+  errors: number;
+  warnings: number;
+  find: FindState | null;
+  /** The view window this tab is popped out into; null = at home in the project's panel. */
+  poppedWindowId: string | null;
 }
+export interface BrowserTabsEvent { projectId: string; tabs: BrowserTab[]; recent: string[] }
+/** IDX-65 page-level actions on one tab. */
+export type BrowserCommand =
+  | { type: 'zoom'; dir: 'in' | 'out' | 'reset' }
+  | { type: 'find'; text: string; forward: boolean; next: boolean }
+  | { type: 'stopFind' }
+  | { type: 'hardReload' }
+  | { type: 'devtools'; mode: DevToolsMode | null }
+  | { type: 'device'; device: DeviceMode | null }
+  | { type: 'throttle'; id: ThrottleId }
+  | { type: 'clearConsole' }
+  | { type: 'openIn'; app: 'default' | 'chrome' };
+/** A browser shortcut pressed while the page had focus that the panel's UI handles (find bar, address field, device toolbar). */
+export interface BrowserUiRequest { projectId: string; tabId: string; action: 'find' | 'address' | 'device' }
 
 
 export type ProjectSlot = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
@@ -121,7 +155,7 @@ export interface IdxBridge {
     open(projectId: string, url?: string): Promise<string>;
     close(tabId: string): Promise<void>;
     activate(tabId: string): Promise<void>;
-    list(projectId: string): Promise<BrowserTab[]>;
+    list(projectId: string): Promise<BrowserTabsEvent>;
     navigate(tabId: string, input: string): Promise<void>;
     back(tabId: string): Promise<void>;
     forward(tabId: string): Promise<void>;
@@ -129,7 +163,17 @@ export interface IdxBridge {
     setPanel(projectId: string, rect: PanelRect | null): Promise<void>;
     /** Saves a PNG of the tab under `<data dir>/screenshots/` (previewable, attachable); null when it failed. */
     capture(tabId: string): Promise<string | null>;
-    onTabs(cb: (e: { projectId: string; tabs: BrowserTab[] }) => void): Unsubscribe;
+    onTabs(cb: (e: BrowserTabsEvent) => void): Unsubscribe;
+    /** IDX-65: a popped-out view window places its one tab (null detaches). */
+    setTabPanel(tabId: string, rect: PanelRect | null): Promise<void>;
+    command(tabId: string, cmd: BrowserCommand): Promise<void>;
+    /** The tab's console messages, oldest first. */
+    console(tabId: string): Promise<ConsoleEntry[]>;
+    /** Full-page PNG under `<data dir>/screenshots/`; null when it failed. */
+    captureFull(tabId: string): Promise<string | null>;
+    devServers(projectId: string): Promise<DevServer[]>;
+    onDevServers(cb: (e: { projectId: string; servers: DevServer[] }) => void): Unsubscribe;
+    onUi(cb: (e: BrowserUiRequest) => void): Unsubscribe;
   };
   readonly shell: {
     openExternal(url: string): Promise<boolean>;

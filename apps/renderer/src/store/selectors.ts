@@ -155,8 +155,9 @@ export function windowTitle(s: Pick<IdxState, 'activeProjectId' | 'activeSession
 }
 
 /** ticket 7: the one-placement key of a view (same rule as the host's `viewTargetKey`). */
-export function viewKey(v: { kind: string; projectId: string; ref: { sessionId?: string | undefined; terminalId?: string | undefined; path?: string | undefined } }): string {
+export function viewKey(v: { kind: string; projectId: string; ref: { sessionId?: string | undefined; terminalId?: string | undefined; path?: string | undefined; tabId?: string | undefined } }): string {
   switch (v.kind) {
+    case 'browser': return `browser:${v.ref.tabId ?? ''}`;
     case 'session': return `session:${v.ref.sessionId ?? ''}`;
     case 'terminal': return `terminal:${v.ref.terminalId ?? ''}`;
     case 'diff': return `diff:${v.projectId}`;
