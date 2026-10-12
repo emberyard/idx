@@ -91,6 +91,18 @@ describe('IDX-62 activity mapping — compaction, retries, limits', () => {
     expect(notices(evs)[0]!.deferred).toBeUndefined();
   });
 
+  it('does not repeat a hook systemMessage the CLI echoes as "<hook> says: …"', () => {
+    const m = mk();
+    run([sys('hook_response', { hook_id: 'h3', hook_name: 'SessionStart:compact', hook_event: 'SessionStart', output: '{"systemMessage":"Scratch hook ran"}', stdout: '', stderr: '', exit_code: 0, outcome: 'success' })], m);
+    expect(run([sys('informational', { content: 'SessionStart:compact says: Scratch hook ran', level: 'notice' })], m)).toEqual([]);
+    expect(notices(run([sys('informational', { content: 'Something else', level: 'notice' })], m))).toHaveLength(1);
+  });
+
+  it('drops terminal colour codes from hook text', () => {
+    const evs = run([sys('hook_response', { hook_id: 'h2', hook_name: 'SessionStart:startup', hook_event: 'SessionStart', output: JSON.stringify({ systemMessage: '\u001b[1m\u001b[36m[proj] recent context\u001b[0m' }), stdout: '', stderr: '', exit_code: 0, outcome: 'success' })]);
+    expect(notices(evs)[0]!.part.title).toBe('[proj] recent context');
+  });
+
   it('informational lines: info level hidden, notice/warning shown', () => {
     expect(run([sys('informational', { content: 'debug', level: 'info' })])).toEqual([]);
     expect(notices(run([sys('informational', { content: 'Prompt blocked by hook', level: 'warning' })]))[0]!.part).toMatchObject({ kind: 'info', tone: 'warning', title: 'Prompt blocked by hook' });

@@ -18,7 +18,14 @@ export type ActivityEvent =
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null;
-const str = (v: unknown): string | undefined => (typeof v === 'string' && v.length > 0 ? v : undefined);
+// Hook and informational text is written for a terminal: colour codes are dropped, the words kept.
+// eslint-disable-next-line no-control-regex
+const ANSI = /\u001b\[[0-9;?]*[A-Za-z]|\u001b\][^\u0007]*\u0007/g;
+const str = (v: unknown): string | undefined => {
+  if (typeof v !== 'string') return undefined;
+  const clean = v.replace(ANSI, '');
+  return clean.length > 0 ? clean : undefined;
+};
 const int = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.round(v) : undefined);
 const clip = (s: string, max: number): string => (s.length > max ? `${s.slice(0, max - 1)}…` : s);
 const firstLine = (s: string): string => s.trim().split('\n')[0] ?? '';
@@ -71,6 +78,8 @@ export class ActivityMapper {
   #activity: ActivityShape['kind'] = 'none';
   /** Last limit state per window, so only changes become rows. */
   readonly #limits = new Map<string, string>();
+  /** Hook systemMessages already shown: the CLI repeats them as "<hook> says: …" informational lines. */
+  readonly #hookMessages = new Set<string>();
 
   constructor(now: () => number) { this.#now = now; }
 
@@ -91,12 +100,15 @@ export class ActivityMapper {
       case 'hook_response': {
         const part = hookNotice(m);
         if (!part) return [];
+        if (part.tone === 'info') this.#hookMessages.add(part.title);
         return [{ kind: 'notice', id: `hook:${str(m.hook_id) ?? str(m.uuid) ?? this.#now()}`, part, ...(m.hook_event === 'SessionStart' ? { deferred: true } : {}) }];
       }
       case 'informational': {
         // 'info' renders only in the terminal's transcript mode; the rest is shown there inline.
         const content = str(m.content);
         if (!content || m.level === 'info') return [];
+        const said = /^\S+ says: ([\s\S]*)$/.exec(content)?.[1];
+        if (said !== undefined && this.#hookMessages.has(clip(firstLine(said), AGENT_ACTIVITY.taskSummaryMaxChars))) return [];
         return [{ kind: 'notice', id: `info:${str(m.uuid) ?? this.#now()}`, part: {
           type: 'notice', kind: 'info', title: clip(firstLine(content), AGENT_ACTIVITY.taskSummaryMaxChars),
           ...(content.includes('\n') ? { detail: clip(content, AGENT_ACTIVITY.noticeDetailMaxChars) } : {}),
