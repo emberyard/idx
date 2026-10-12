@@ -1,7 +1,7 @@
 import { act, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { mockMatchMedia } from '../test/media';
-import { exitMs, usePresence } from './presence';
+import { exitMs, markMotionSettled, quietEnterMotion, useEnterMotion, usePresence } from './presence';
 
 function Layer({ open }: { open: boolean }) {
   const { mounted, closing } = usePresence(open);
@@ -40,4 +40,21 @@ it('prefers-reduced-motion: no exit hold, the layer goes in the same render', ()
   const { rerender } = render(<Layer open />);
   rerender(<Layer open={false} />);
   expect(screen.queryByTestId('layer')).toBeNull();
+});
+
+function Surface() { return <div data-testid="surface" className={useEnterMotion('animate-panel-in')} />; }
+
+it('enter motion: never before the window settles, and not for a re-mount right after a Settings swap / breakpoint flip', () => {
+  const first = render(<Surface />);
+  expect(screen.getByTestId('surface')).not.toHaveClass('animate-panel-in'); // launch / restore: just there
+  first.unmount();
+  markMotionSettled();
+  vi.advanceTimersByTime(1000);
+  quietEnterMotion();
+  const remount = render(<Surface />);
+  expect(screen.getByTestId('surface')).not.toHaveClass('animate-panel-in');
+  remount.unmount();
+  vi.advanceTimersByTime(1000);
+  render(<Surface />);
+  expect(screen.getByTestId('surface')).toHaveClass('animate-panel-in'); // a real opening
 });

@@ -40,7 +40,7 @@ export function ToastViewport() {
   const dismiss = useToasts((s) => s.dismiss);
   return (
     // Clear of the window edge and of the header row below the top bar.
-    <div aria-live="polite" className="pointer-events-none fixed right-3 top-topbar z-50 mt-3 flex w-toast flex-col gap-2">
+    <div aria-live="polite" className="pointer-events-none fixed right-3 top-[calc(var(--idx-size-topbar)+var(--idx-size-row-slim))] z-50 mt-3 flex w-toast flex-col gap-2">
       {items.map((t) => {
         const tone = t.tone ?? 'neutral';
         const Icon = ICON[tone];

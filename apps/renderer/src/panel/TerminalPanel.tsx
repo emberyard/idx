@@ -1,6 +1,6 @@
 import { PictureInPicture2, Plus, SquareTerminal, X } from 'lucide-react';
 import type { View } from '../host/rpc';
-import { poppedElsewhere } from '../store/selectors';
+import { poppedElsewhere, projectLabel } from '../store/selectors';
 import { useShallow } from 'zustand/react/shallow';
 import type { IdxState } from '../store/store';
 import { PoppedOutStub } from '../views/PoppedOutStub';
@@ -39,7 +39,7 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
   const actions = useActions();
   const [active, setActive] = useState<string | null>(null);
   const current = tabs.some((t) => t.id === active) ? active : tabs.at(-1)?.id ?? null;
-  const projectName = useIdx((s) => s.projects[projectId]?.name ?? '');
+  const projectName = useIdx((s) => projectLabel(s.projects[projectId]));
   const labels = terminalLabels(tabs, projectName || basename(cwd));
   // ticket 7: a tab popped out into its own window is shown there only (one xterm per PTY: no resize ping-pong).
   const popped = useIdx(useShallow((s: IdxState) => {

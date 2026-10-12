@@ -1,4 +1,4 @@
-import { URGENT_ATTENTION_KINDS } from '#config';
+import { DEFAULT_SESSION_TITLE, QUICK_CHAT_ID_LENGTH, QUICK_CHAT_NAME_PREFIX, URGENT_ATTENTION_KINDS } from '#config';
 import type { Project, Session, View } from '../host/rpc';
 import type { AttentionItem } from '../host/rpc';
 import type { IdxState } from './store';
@@ -99,7 +99,7 @@ export function sidebarChats(s: Pick<IdxState, 'projects' | 'sessions' | 'pendin
     .sort((a, b) => b.lastAt - a.lastAt || b.project.createdAt - a.project.createdAt);
 }
 /** A chat's display title: its newest session's title, else the sandbox name. */
-export const chatTitle = (row: Pick<ChatRow, 'project' | 'session'>): string => row.session?.title.trim() || row.project.name;
+export const chatTitle = (row: Pick<ChatRow, 'project' | 'session'>): string => row.session?.title.trim() || projectLabel(row.project);
 
 /**
  * Home's "Recent": sessions from every project and sandbox merged, newest activity first. Archived sessions,
@@ -117,6 +117,11 @@ export function isListedSession(x: Session, projects: Record<string, Project>, p
 /** A sandbox's folder name and path are generated: lists show "Sandbox" instead. */
 /** How a quick chat (internally a sandbox project) is named wherever a place is shown. */
 export const SANDBOX_PLACE = 'Quick chat';
+/** A quick chat still carrying its generated `chat-<id>` name (no prompt has titled it yet). */
+const PLACEHOLDER_NAME = new RegExp(`^${QUICK_CHAT_NAME_PREFIX}-[a-z0-9]{${QUICK_CHAT_ID_LENGTH}}$`);
+export const hasPlaceholderName = (p: Pick<Project, 'kind' | 'name'> | undefined): boolean => p?.kind === 'sandbox' && PLACEHOLDER_NAME.test(p.name);
+/** ticket 59/61: what to call a project on screen; an untitled quick chat is "New chat", never its folder id. */
+export const projectLabel = (p: Pick<Project, 'kind' | 'name'> | undefined): string => (p && hasPlaceholderName(p) ? DEFAULT_SESSION_TITLE : p?.name ?? '');
 export const placeOf = (p: Project | undefined): string => (p?.kind === 'sandbox' ? SANDBOX_PLACE : p?.name ?? '');
 
 export function homeRecents(s: Pick<IdxState, 'sessions' | 'projects' | 'pendingArchive'>, limit: number): Session[] {

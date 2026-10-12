@@ -58,3 +58,11 @@ it('ticket 59: a quick chat\'s shell tab reads the chat title, never its folder 
   });
   expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Fix the login bug']);
 });
+
+it('ticket 61: before its first prompt a quick chat\'s shell tab reads "New chat", not chat-<id>', async () => {
+  const { store } = setup();
+  await act(async () => {
+    store.setState((s) => ({ projects: { ...s.projects, p1: makeProject({ id: 'p1', kind: 'sandbox', name: 'chat-kqn55y', path: '/sb/chat-kqn55y' }) }, terminals: { p1: [{ id: 'a' }] } }));
+  });
+  expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['New chat']);
+});

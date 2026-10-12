@@ -5,7 +5,7 @@ import { runShortcut } from '../keys/shortcuts';
 import { Search } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
-import { isListedSession, isProjectBusy, placeOf, poppedSession, SANDBOX_PLACE, selectActiveSessionId, sidebarChats } from '../store/selectors';
+import { isListedSession, isProjectBusy, placeOf, poppedSession, projectLabel, SANDBOX_PLACE, selectActiveSessionId, sidebarChats } from '../store/selectors';
 import { useTheme } from '../theme/theme';
 import { Dialog, Kbd, Listbox, moveActive, optionDomId } from '../ui';
 import { type PaletteItem, rankPalette } from './palette';
@@ -39,7 +39,7 @@ export function CommandPalette() {
     const projectItems = Object.values(projects).filter((p) => !p.archived && !chatWithSession.has(p.id)).map((p): PaletteItem => {
       const chat = p.kind === 'sandbox' ? chats.get(p.id) : undefined;
       return {
-        id: `project:${p.id}`, group: 'Projects', label: p.name,
+        id: `project:${p.id}`, group: 'Projects', label: projectLabel(p),
         hint: p.kind === 'sandbox' ? SANDBOX_CHAT_HINT : p.path, recency: p.lastOpenedAt,
         running: isProjectBusy(st, p.id) !== null,
         run: () => void (chat ? actions.openChat(p.id) : actions.openProject(p.id)),
@@ -93,7 +93,7 @@ export function CommandPalette() {
       cmd('terminal', 'New terminal', () => void actions.openTerminal()),
       // ticket 7: pop-out / dock back, from ⌘K too.
       ...(sessionPopped ? [sc('view.dockBack', 'Dock back the chat', () => void actions.dockBack())]
-        : activeSession ? [sc('view.popOut', 'Open this chat in a new window', () => void actions.popOutChat())] : []),
+        : activeSession ? [sc('view.popOut', 'Open this chat in its own window', () => void actions.popOutChat())] : []),
       // ticket 61: the project's own window (the strip tab menu's "Open in own window"), findable from ⌘K.
       ...(active && active.kind !== 'sandbox' ? [cmd('project-own-window', `Open ${active.name} in its own window`, () => void preload().moveProject(active.id,
         { kind: 'new-window', screenX: window.screenX + RENDERER.newWindowOffsetPx, screenY: window.screenY + RENDERER.newWindowOffsetPx }))] : []),

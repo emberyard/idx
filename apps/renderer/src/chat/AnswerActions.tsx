@@ -40,7 +40,7 @@ export function AnswerActions({ sessionId, answer, latest }: { sessionId: string
         </Tooltip>
       ) : null}
       <Tooltip label={canFork ? 'Fork the whole chat into a new one' : 'Nothing to fork yet'}>
-        <IconButton label="Fork session" size="sm" variant="ghost-muted" disabled={!canFork} onClick={() => void sa.forkSession(sessionId)}>
+        <IconButton label="Fork chat" size="sm" variant="ghost-muted" disabled={!canFork} onClick={() => void sa.forkSession(sessionId)}>
           <GitFork />
         </IconButton>
       </Tooltip>

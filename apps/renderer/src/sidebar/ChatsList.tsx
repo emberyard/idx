@@ -12,13 +12,13 @@ import { DropdownMenu, IconButton, type MenuEntry, StatusGlyph, Tooltip, Truncat
 import { InlineEdit } from '../ui/InlineEdit';
 import { glyphFor } from './status';
 
-/** Open in new window, Pin / Unpin to strip, Rename, Save as project, Archive: the chat row's menu (hover ⋯ and right-click). */
+/** Open in own window, Pin / Unpin to strip, Rename, Save as project, Archive: the chat row's menu (hover ⋯ and right-click). */
 function chatMenu(row: ChatRow, pinned: boolean, actions: ReturnType<typeof useActions>, rename: () => void): MenuEntry[] {
   const id = row.project.id;
   const sessionId = row.session?.id;
   return [
     // ticket 61: a quick chat opens in its own window (the chat's pop-out; ⌥⌘N does the same for the chat in front).
-    ...(sessionId ? [{ kind: 'item', id: 'new-window', label: 'Open in new window', icon: ExternalLink, keys: keysFor('view.popOut'),
+    ...(sessionId ? [{ kind: 'item', id: 'new-window', label: 'Open in own window', icon: ExternalLink, keys: keysFor('view.popOut'),
       onSelect: () => void actions.popOut({ kind: 'session', projectId: id, ref: { sessionId } }) } satisfies MenuEntry, { kind: 'separator', id: 'sep-window' } satisfies MenuEntry] : []),
     pinned
       ? { kind: 'item', id: 'unpin-strip', label: 'Unpin from strip', icon: PinOff, onSelect: () => actions.pinChat(id, false) }
@@ -98,7 +98,13 @@ export function ChatsList({ exclude }: { exclude?: string | undefined } = {}) {
     [projects, sessions, hidden, exclude],
   );
   const max = RENDERER.chatsList.visible;
-  const shown = all ? rows : rows.slice(0, max);
+  // A chat waiting on you is always listed (the rail leaves quick chats to this list, ticket 59).
+  const waiting = useIdx((s) => s.attention);
+  const shown = useMemo(() => {
+    if (all) return rows;
+    const urgent = new Set(waiting.filter((a) => a.kind !== 'done').map((a) => a.projectId));
+    return rows.filter((r, i) => i < max || urgent.has(r.project.id));
+  }, [all, rows, max, waiting]);
   const open = (row: ChatRow) => void actions.openChat(row.project.id);
   return (
     <section aria-label="Chats" className="flex flex-col gap-0.5">

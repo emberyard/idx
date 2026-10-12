@@ -174,13 +174,13 @@
   & .line.diff-del { background: var(--idx-diff-del-surface); }
   & .line.diff-hunk { color: var(--idx-well-muted); }
   &[data-line-numbers] code { counter-reset: line; }
-  /* ticket 59: a wrapped line continues at the code column, not under the line number (hanging indent of 5ch). */
-  &[data-line-numbers] .line { padding-left: 5ch; text-indent: -5ch; }
+  /* ticket 59: a wrapped line continues at the code column, not under the number (hanging indent = gutter 4ch + 2ch). */
+  &[data-line-numbers] .line { padding-left: 6ch; text-indent: -6ch; }
   &[data-line-numbers] .line::before {
     counter-increment: line;
     content: counter(line);
     display: inline-block;
-    width: 3ch;
+    width: 4ch;
     margin-right: 2ch;
     text-indent: 0;
     text-align: right;

@@ -34,7 +34,7 @@ describe('sidebar session row menu', () => {
     fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
     const b = names(openVia('right-click', 'Fix login'));
     expect(a).toEqual(b);
-    expect(a).toEqual(['Rename…', 'Pin', 'Fork', 'Copy chat ID', 'Copy resume command', 'Open in terminal', 'Open in new window', 'Archive']);
+    expect(a).toEqual(['Rename…', 'Pin', 'Fork', 'Copy chat ID', 'Copy resume command', 'Open in terminal', 'Open in own window', 'Archive']);
   });
   it('is fully keyboard operable: arrows + Enter pick, Esc closes back to ⋯', async () => {
     const { user, client } = renderWithIdx(<Sidebar />, { state: state() });

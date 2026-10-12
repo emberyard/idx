@@ -64,6 +64,7 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
     if (refocus) anchor.current?.focus();
   };
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (closing) { e.preventDefault(); return; } // leaving: a second Enter must not run the item again
     if (e.key === 'ArrowDown') { e.preventDefault(); setActive((i) => (i + 1) % Math.max(items.length, 1)); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setActive((i) => (i - 1 + items.length) % Math.max(items.length, 1)); }
     else if (e.key === 'Home') { e.preventDefault(); setActive(0); }

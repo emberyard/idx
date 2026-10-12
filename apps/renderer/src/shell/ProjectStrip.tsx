@@ -168,8 +168,9 @@ export function ProjectStrip() {
             onDragEnd={() => preload().drag.end()}
             className={cn(
               // Tabs ellipsize down to `strip-tab-min`, then the strip scrolls; never a mid-word cut.
-              'inline-flex h-control-sm min-w-(--tab-min) max-w-sidebar shrink items-center gap-1.5 rounded-control px-2.5 text-sm font-medium transition-quick',
-              id === activeId ? 'text-foreground' : 'text-muted-foreground hover:bg-hover hover:text-foreground',
+              'inline-flex h-control-sm min-w-(--tab-min) max-w-sidebar shrink items-center gap-1.5 rounded-control pl-2.5 text-sm font-medium transition-quick',
+              // The tab in front ends where its ⌄ begins (no overlap, so its focus ring stays whole).
+              id === activeId ? 'pr-0.5 text-foreground' : 'pr-2.5 text-muted-foreground hover:bg-hover hover:text-foreground',
             )}
           >
             <Icon aria-hidden data-kind={p.kind} className="size-icon-sm shrink-0 text-muted-foreground" />
@@ -199,7 +200,7 @@ export function ProjectStrip() {
             <span className="inline-flex min-w-0 shrink items-center rounded-control bg-hover">
               {tabEl}
               <IconButton label={`${p.name}: project actions`} size="xs" variant="ghost-muted" aria-haspopup="menu" aria-expanded={menuFor === id}
-                className="-ml-1.5 mr-0.5 shrink-0" onClick={(e) => void openMenu(id, e.currentTarget.parentElement ?? e.currentTarget)}>
+                className="mr-0.5 shrink-0" onClick={(e) => void openMenu(id, e.currentTarget.parentElement ?? e.currentTarget)}>
                 <ChevronDown />
               </IconButton>
             </span>

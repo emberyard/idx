@@ -50,7 +50,7 @@ export function ChatView() {
       if (md) void copyText(md, 'Answer');
     },
     'session.copyTranscript': () => {
-      if (sessionId) void fullHistory(client, store, sessionId).then((all) => copyText(transcriptMarkdown(sessionTitle || 'Session', all), 'Transcript'));
+      if (sessionId) void fullHistory(client, store, sessionId).then((all) => copyText(transcriptMarkdown(sessionTitle || 'Chat', all), 'Transcript'));
     },
     'transcript.jumpLatest': () => follow.jump(),
     // ⌘F again while open re-focuses the field (the bar remounts on the nonce).

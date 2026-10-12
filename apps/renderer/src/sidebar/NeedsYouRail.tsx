@@ -6,7 +6,8 @@ import { formatAge } from '../lib/format';
 import { useNow } from '../lib/useNow';
 import { useActions, useIdx } from '../store/context';
 import { orderAttention, sidebarChats } from '../store/selectors';
-import { Badge, type GlyphKind, IconButton, StatusGlyph, Truncate } from '../ui';
+import { Badge, type GlyphKind, IconButton, StatusGlyph, Truncate, useEnterMotion } from '../ui';
+import { cn } from '../lib/cn';
 
 /** The rail holds only what waits on you; finished sessions live in the sidebar's Idle / Settled groups. */
 const GLYPH: Record<Exclude<AttentionItem['kind'], 'done'>, { kind: GlyphKind; label: string; fallback: string }> = {
@@ -19,29 +20,37 @@ export function NeedsYouRail() {
   const attention = useIdx((s) => s.attention);
   const projects = useIdx((s) => s.projects);
   const sessions = useIdx((s) => s.sessions);
-  const actions = useActions();
-  const now = useNow(RENDERER.ageTickMs);
   const activeProjectId = useIdx((s) => s.activeProjectId);
   const hidden = useIdx((s) => s.pendingArchive);
   // One place per chat, never the same title twice (ticket 59). The project in front already shows its own waiting chats
-  // (its "Needs you" group), and a quick chat listed in Chats below shows "needs you" on its own row there; the rail
-  // lists only what waits somewhere you can't already see.
+  // (its "Needs you" group), and every quick chat has a row in Chats below that shows "needs you" (Chats always lists
+  // a waiting chat, even past "Show all"): the rail lists only folder chats waiting elsewhere.
   const listedChats = useMemo(
-    () => new Set(sidebarChats({ projects, sessions, pendingArchive: hidden }).slice(0, RENDERER.chatsList.visible).map((r) => r.project.id)),
+    () => new Set(sidebarChats({ projects, sessions, pendingArchive: hidden }).map((r) => r.project.id)),
     [projects, sessions, hidden],
   );
   const items = useMemo(
     () => orderAttention(attention).filter((a) => a.projectId !== activeProjectId && !listedChats.has(a.projectId)),
     [attention, activeProjectId, listedChats],
   );
+  // Nothing waiting = nothing rendered. The rail drops in (token motion) when the first item arrives, never at launch
+  // or when Settings ▸ back re-mounts it (ticket 61 gate).
+  if (items.length === 0) return null;
+  return <RailList items={items} />;
+}
+
+function RailList({ items }: { items: AttentionItem[] }) {
+  const projects = useIdx((s) => s.projects);
+  const sessions = useIdx((s) => s.sessions);
+  const actions = useActions();
+  const now = useNow(RENDERER.ageTickMs);
+  const enter = useEnterMotion('rail-in');
   const open = async (a: AttentionItem) => {
     await actions.openProject(a.projectId);
     actions.selectSession(a.projectId, a.sessionId);
   };
-  // Nothing waiting = nothing rendered; the rail animates in (token motion) when the first item arrives.
-  if (items.length === 0) return null;
   return (
-    <section aria-label="Waiting on you" className="rail-in mx-2 mt-2 flex flex-col gap-0.5 border-b border-sidebar-border pb-2">
+    <section aria-label="Waiting on you" className={cn('mx-2 mt-2 flex flex-col gap-0.5 border-b border-sidebar-border pb-2', enter)}>
       <div className="flex h-control-sm items-center gap-2 px-2.5 text-xs font-medium text-sidebar-subtle-foreground">
         <span className="flex-1">Waiting on you</span>
         <Badge tone="warning">{items.length}</Badge>

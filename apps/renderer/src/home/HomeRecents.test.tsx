@@ -136,7 +136,9 @@ describe('archived projects stay out of Home and ⌘K (IDX-25)', () => {
     expect(within(dialog).queryByText('Chat in an archived project')).toBeNull();
     expect(within(dialog).queryByRole('option', { name: /gone/ })).toBeNull();
     expect(within(dialog).getByRole('option', { name: /Build a todo app/ })).toHaveTextContent('Quick chat');
-    expect(within(dialog).getByRole('option', { name: /chat-k3x9q2/ })).toHaveTextContent('Quick chat');
+    // ticket 61: an untitled quick chat is listed as "New chat", never by its generated folder id.
+    expect(within(dialog).queryByRole('option', { name: /chat-k3x9q2/ })).toBeNull();
+    expect(within(dialog).getByRole('option', { name: /^New chat/ })).toHaveTextContent('Quick chat');
     expect(dialog).not.toHaveTextContent('/tmp/scratch');
     expect(client.calls.some((c) => c.method === 'project.open')).toBe(false);
   });

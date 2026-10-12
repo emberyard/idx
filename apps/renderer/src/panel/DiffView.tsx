@@ -145,7 +145,7 @@ function ProjectDiff({ projectId }: { projectId: string }) {
     [sessionId, messageId],
   );
 
-  if (!sessionId || turns.length === 0) return <EmptyState compact icon={FileDiff} title="No changes in this session yet" />;
+  if (!sessionId || turns.length === 0) return <EmptyState compact icon={FileDiff} title="No changes in this chat yet" />;
   const turnIndex = turns.findIndex((t) => t.messageId === messageId);
   const wanted = target?.sessionId === sessionId && target.messageId === messageId ? target.path ?? null : null;
   return (

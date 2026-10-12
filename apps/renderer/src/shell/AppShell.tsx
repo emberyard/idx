@@ -4,7 +4,7 @@ import { createContext, type ReactNode, useContext, useEffect, useState } from '
 import { useMediaQuery } from '../lib/useMediaQuery';
 import { useWindowSize } from '../lib/useWindowSize';
 import { useActions, useIdx } from '../store/context';
-import { markMotionSettled, ResizeHandle, useEnterMotion } from '../ui';
+import { markMotionSettled, ResizeHandle, useEnterMotion, useQuietOnChange } from '../ui';
 import { cn } from '../lib/cn';
 import { clamp, DEFAULT_SIZES, defaultPanelWidth, overlayPanelWidth, panelBounds, panelPlacement, sidebarBounds } from './layout';
 
@@ -21,6 +21,9 @@ export function AppShell({ topBar, sidebar, main, panel }: { topBar: ReactNode; 
   const actions = useActions();
   const { width: windowWidth } = useWindowSize();
   const [overlayOpen, setOverlayOpen] = useState(false);
+  // Swapping to / from Settings or across the wide breakpoint re-mounts surfaces that were already open: no replay.
+  useQuietOnChange(useIdx((s) => s.view));
+  useQuietOnChange(wide);
   // ticket 61: user-opened surfaces animate in; whatever the window restores at launch is simply there.
   useEffect(() => { const t = window.setTimeout(markMotionSettled, RENDERER.motionSettleMs); return () => window.clearTimeout(t); }, []);
   // Spec §9: the sidebar collapses under the `wide` breakpoint; its handle goes with it.

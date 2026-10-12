@@ -434,6 +434,8 @@ export const RENDERER = {
   tooltipDelayMs: 500,
   /** IDX-61: panels, the drawer and the sidebar slide in only when opened this long after the window loaded (never at launch or restore). */
   motionSettleMs: 1000,
+  /** ticket 61: surfaces mounting within this long of a Settings swap or breakpoint flip are re-mounts, not openings: no enter motion. */
+  motionQuietMs: 50,
   clockTickMs: 1000,
   /** Refresh of relative ages ("3h", "6d") in lists such as Settings ▸ Archive. */
   ageTickMs: 30_000,

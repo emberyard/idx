@@ -51,13 +51,13 @@ export function Sidebar({ rail }: { rail?: ReactNode }) {
   return (
     <nav aria-label="Sidebar" className="surface-grain flex h-full w-full flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground">
       {/* Labels share one left edge with the rows below (the row inset plus the row padding). */}
-      <div className="flex h-control items-center gap-2 pl-4.5 pr-3 pt-2">
+      <div className="flex h-control items-center gap-2 pl-4.5 pr-4.5 pt-2">
         {/* A quick chat's project name IS the chat title (already in the session header and the Chats list below). */}
         {project?.kind === 'sandbox'
           ? <span className="flex-1 text-xs font-medium text-sidebar-subtle-foreground">Chats in this quick chat</span>
           : <Truncate text={project?.name ?? ''} className="flex-1 text-sm font-medium" />}
         <Tooltip label="New chat in this project" keys={keysFor('session.new')}>
-          <IconButton label="New chat in this project" size="sm" variant="ghost-muted" onClick={() => void actions.newSession()}>
+          <IconButton label="New chat in this project" size="xs" variant="ghost-muted" onClick={() => void actions.newSession()}>
             <SquarePen />
           </IconButton>
         </Tooltip>

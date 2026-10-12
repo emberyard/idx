@@ -1,3 +1,4 @@
+import { RENDERER } from '#config';
 import { useEffect, useState } from 'react';
 
 /**
@@ -34,10 +35,21 @@ export function usePresence(open: boolean): { mounted: boolean; closing: boolean
  * Surfaces that open on a user action (the right panel, the drawer, the sidebar) play their enter motion only when
  * they appear after the window has settled, never on the first paint or a restore: nothing slides in at launch.
  */
-const gate = { settled: false };
+const gate = { settled: false, quiet: 0 };
 export function markMotionSettled(): void { gate.settled = true; }
+/**
+ * A re-mount that is not an opening (Settings ▸ back swaps the sidebar and chat column; the window crossing the
+ * wide breakpoint re-parents the sidebar) must not replay enter motion. Call during the render that causes it:
+ * surfaces mounting in the same commit stay still.
+ */
+export function quietEnterMotion(): void { gate.quiet = performance.now(); }
 /** Fixed at mount: the class never changes afterwards, so a re-render can't restart or cut the animation. */
 export function useEnterMotion(className: string): string | undefined {
-  const [cls] = useState(() => (gate.settled ? className : undefined));
+  const [cls] = useState(() => (gate.settled && performance.now() - gate.quiet > RENDERER.motionQuietMs ? className : undefined));
   return cls;
+}
+/** Calls quietEnterMotion() in the render where `value` changes (not on the first render). */
+export function useQuietOnChange(value: unknown): void {
+  const [prev, setPrev] = useState(value);
+  if (!Object.is(prev, value)) { quietEnterMotion(); setPrev(value); }
 }

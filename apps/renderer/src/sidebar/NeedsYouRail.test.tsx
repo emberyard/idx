@@ -3,6 +3,7 @@ import { expect, it } from 'vitest';
 import { makeAttention, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { NeedsYouRail } from './NeedsYouRail';
+import { markMotionSettled } from '../ui';
 
 it('renders nothing at all when nothing waits on you: no header, no empty line', () => {
   const { container } = renderWithIdx(<NeedsYouRail />);
@@ -11,6 +12,7 @@ it('renders nothing at all when nothing waits on you: no header, no empty line',
 });
 
 it('appears with the token motion when the first item arrives, and goes again when it clears', () => {
+  markMotionSettled(); // after launch: a new arrival animates (at launch it would just be there)
   const { store, container } = renderWithIdx(<NeedsYouRail />, {
     state: { projects: { p1: makeProject({ id: 'p1', name: 'idx', kind: 'repo' }) }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', title: 'Ask me' }) } },
   });

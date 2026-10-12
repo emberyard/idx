@@ -86,7 +86,7 @@ describe('answer actions', () => {
     await user.keyboard('{Enter}');
     expect(client.calls.at(-1)).toEqual({ method: 'session.send', params: { sessionId: 's1', text: 'add farewell', attachments: [] } });
     (client.handlers as Record<string, () => unknown>)['session.fork'] = () => ({ ...session, id: 's2', title: 'fork' });
-    await user.click(within(row).getByRole('button', { name: 'Fork session' }));
+    await user.click(within(row).getByRole('button', { name: 'Fork chat' }));
     expect(client.calls).toContainEqual({ method: 'session.fork', params: { sessionId: 's1' } });
   });
   it('no actions on a streaming answer; Retry waits while a turn runs', () => {
@@ -99,6 +99,6 @@ describe('answer actions', () => {
   });
   it('Fork is disabled until the session has provider history', () => {
     renderWithIdx(<Transcript sessionId="s1" />, { state: { ...ready(), sessions: { s1: session } } });
-    expect(within(screen.getByRole('group', { name: 'Answer actions' })).getByRole('button', { name: 'Fork session' })).toBeDisabled();
+    expect(within(screen.getByRole('group', { name: 'Answer actions' })).getByRole('button', { name: 'Fork chat' })).toBeDisabled();
   });
 });
