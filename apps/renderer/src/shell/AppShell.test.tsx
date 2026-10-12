@@ -24,7 +24,7 @@ it('lays out banner, sidebar, main and the panel when open', async () => {
   await user.click(screen.getByRole('button', { name: 'Toggle right panel' }));
   expect(store.getState().rightPanel.open).toBe(false);
   expect(screen.queryByRole('complementary')).toBeNull();
-  await user.click(screen.getByRole('button', { name: 'Search projects, sessions and commands' }));
+  await user.click(screen.getByRole('button', { name: 'Search projects, chats and commands' }));
   expect(store.getState().paletteOpen).toBe(true);
 });
 

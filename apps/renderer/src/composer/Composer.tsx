@@ -205,7 +205,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
       ) : stoppedReason && !working ? (
         stoppedReason === CLAUDE_CLI.notFoundMessage
           ? <ClaudeSetupNotice kind="missing" className="mb-2" onRetry={() => { if (text.trim() || att.items.length > 0) void submit('send'); else void actions.retrySession(); }} />
-          : <p role="status" data-testid="session-stopped" className="mb-2 rounded-xl border border-border bg-muted px-3 py-2 text-xs text-muted-foreground">This session stopped: {stoppedReason}. Send a message to start it again.</p>
+          : <p role="status" data-testid="session-stopped" className="mb-2 rounded-xl border border-border bg-muted px-3 py-2 text-xs text-muted-foreground">This chat stopped: {stoppedReason}. Send a message to start it again.</p>
       ) : null}
       <form
         aria-label="Composer"
@@ -291,7 +291,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
         />
         {/* Room runs out in this order: profile label, model label, the queue hint, mode label (see toolbarFit.ts). */}
         <div ref={toolbar} role="group" aria-label="Message options" data-compact={compact || undefined} className="relative flex flex-wrap items-center gap-1 px-2.5 pb-2.5">
-          <div role="group" aria-label="Session settings" data-pickers className="flex min-w-(--pickers-min) flex-1 items-center gap-1"><ModelPicker compact={compact} /><ModePicker /><ProfilePicker compact={compact} /></div>
+          <div role="group" aria-label="Chat settings" data-pickers className="flex min-w-(--pickers-min) flex-1 items-center gap-1"><ModelPicker compact={compact} /><ModePicker /><ProfilePicker compact={compact} /></div>
           {working && hintFits ? <span className="shrink-0 whitespace-nowrap text-2xs text-muted-foreground">{QUEUE_HINT}</span> : null}
           {working ? <span data-hint-probe data-text={QUEUE_HINT} aria-hidden className="pointer-events-none invisible absolute whitespace-nowrap text-2xs before:content-[attr(data-text)]" /> : null}
           <div data-actions className="ml-auto flex shrink-0 items-center gap-1">

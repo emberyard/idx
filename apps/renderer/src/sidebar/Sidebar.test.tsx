@@ -13,7 +13,7 @@ const base = { activeProjectId: 'p1', windowProjectIds: ['p1'], projects: { p1: 
 describe('Sidebar states', () => {
   it('loading', () => {
     renderWithIdx(<Sidebar />, { state: { ...base, sessionsLoad: { p1: { status: 'loading', error: null } } } });
-    expect(screen.getByRole('status', { name: 'Loading sessions' })).toBeInTheDocument();
+    expect(screen.getByRole('status', { name: 'Loading chats' })).toBeInTheDocument();
   });
   it('error with retry', async () => {
     const client = createFakeHost();
@@ -24,7 +24,7 @@ describe('Sidebar states', () => {
   });
   it('empty', () => {
     renderWithIdx(<Sidebar />, { state: { ...base, sessionsLoad: { p1: { status: 'ready', error: null } } } });
-    expect(screen.getByRole('status')).toHaveTextContent('No sessions in this project');
+    expect(screen.getByRole('status')).toHaveTextContent('No chats in this project yet');
   });
   it('populated: groups in order, Settled collapsed, click selects', async () => {
     const now = Date.now();
@@ -105,11 +105,11 @@ describe('Sidebar: quick chats live in a Chats list (D1)', () => {
   it('a chat with more than one session (⌘T, Fork) keeps its session list and New session above the Chats list', () => {
     const two = { ...chatSessions, x1: makeSession({ id: 'x1', projectId: 'c9', title: 'Older in c9', lastEventAt: Date.now() - 1000 }) };
     renderWithIdx(<Sidebar />, { state: { ...state, sessions: two, activeProjectId: 'c9', sessionsLoad: { c9: { status: 'ready' as const, error: null } } } });
-    expect(screen.getByRole('button', { name: 'New session' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'New chat in this project' })).toBeInTheDocument();
     expect(screen.getAllByText('Older in c9').length).toBeGreaterThan(0);
     expect(screen.getByRole('list', { name: 'Chats' })).toBeInTheDocument();
     // IDX-54: listed once. The header is not the chat's title again, and the Chats list leaves out the chat in front.
-    expect(screen.getByText('Sessions in this chat')).toBeInTheDocument();
+    expect(screen.getByText('Chats in this quick chat')).toBeInTheDocument();
     expect(screen.queryByText('chat-9')).toBeNull();
     expect(within(screen.getByRole('list', { name: 'Chats' })).queryByRole('button', { name: /Chat 9/ })).toBeNull();
     expect(within(screen.getByRole('list', { name: 'Chats' })).getAllByRole('button', { name: /Chat 8/ }).length).toBeGreaterThan(0);
@@ -128,12 +128,12 @@ describe('Sidebar: quick chats live in a Chats list (D1)', () => {
     await user.click(await screen.findByRole('menuitem', { name: 'Unpin from strip' }));
     expect(store.getState().pinnedChats).toEqual([]);
     fireEvent.contextMenu(row);
-    await user.click(await screen.findByRole('menuitem', { name: 'Promote to folder…' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Save as project…' }));
     await waitFor(() => expect(client.calls.find((c) => c.method === 'project.promote')?.params).toEqual({ projectId: 'c9', destDir: '/Users/me/Code' }));
   });
   it('a real project has neither', () => {
     renderWithIdx(<Sidebar />, { state: { ...base, projects: { p1: makeProject({ id: 'p1', name: 'idx', kind: 'repo' }) } } });
     expect(screen.queryByText('Sandbox')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Promote to folder…' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Save as project…' })).toBeNull();
   });
 });

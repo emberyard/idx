@@ -3,6 +3,7 @@ import { expect, it } from 'vitest';
 import { makeAttention, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { NeedsYouRail } from './NeedsYouRail';
+import { markMotionSettled } from '../ui';
 
 it('renders nothing at all when nothing waits on you: no header, no empty line', () => {
   const { container } = renderWithIdx(<NeedsYouRail />);
@@ -11,8 +12,9 @@ it('renders nothing at all when nothing waits on you: no header, no empty line',
 });
 
 it('appears with the token motion when the first item arrives, and goes again when it clears', () => {
+  markMotionSettled(); // after launch: a new arrival animates (at launch it would just be there)
   const { store, container } = renderWithIdx(<NeedsYouRail />, {
-    state: { projects: { p1: makeProject({ id: 'p1', name: 'idx' }) }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', title: 'Ask me' }) } },
+    state: { projects: { p1: makeProject({ id: 'p1', name: 'idx', kind: 'repo' }) }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', title: 'Ask me' }) } },
   });
   expect(container).toBeEmptyDOMElement();
   act(() => store.setState({ attention: [makeAttention({ sessionId: 's1', projectId: 'p1', kind: 'question', since: Date.now() })] }));
@@ -28,7 +30,7 @@ it('lists attention across projects, urgent first, and jumps on click', async ()
   const { user, store, client } = renderWithIdx(<NeedsYouRail />, {
     state: {
       activeProjectId: 'p1',
-      projects: { p1: makeProject({ id: 'p1', name: 'idx' }), p2: makeProject({ id: 'p2', name: 'site' }) },
+      projects: { p1: makeProject({ id: 'p1', name: 'idx', kind: 'repo' }), p2: makeProject({ id: 'p2', name: 'site', kind: 'repo' }) },
       sessions: { s2: makeSession({ id: 's2', projectId: 'p2', title: 'Deploy preview' }) },
       attention: [
         { ...makeAttention({ sessionId: 's1', projectId: 'p1', kind: 'done', since: now - 60_000 }) },
@@ -52,7 +54,7 @@ it('holds only permission / question / error: a finished session is not waiting 
   const now = Date.now();
   renderWithIdx(<NeedsYouRail />, {
     state: {
-      projects: { p1: makeProject({ id: 'p1', name: 'idx' }) },
+      projects: { p1: makeProject({ id: 'p1', name: 'idx', kind: 'repo' }) },
       sessions: { s1: makeSession({ id: 's1', projectId: 'p1', title: 'Shipped it', status: 'done' }) },
       attention: [makeAttention({ sessionId: 's1', projectId: 'p1', kind: 'done', since: now })],
     },
@@ -67,7 +69,7 @@ it('lists only what waits elsewhere: the project in front shows its own waiting 
   renderWithIdx(<NeedsYouRail />, {
     state: {
       activeProjectId: 'p1',
-      projects: { p1: makeProject({ id: 'p1', name: 'idx' }), p2: makeProject({ id: 'p2', name: 'web' }) },
+      projects: { p1: makeProject({ id: 'p1', name: 'idx', kind: 'repo' }), p2: makeProject({ id: 'p2', name: 'web', kind: 'repo' }) },
       sessions: { s1: makeSession({ id: 's1', projectId: 'p1', title: 'Here' }), s2: makeSession({ id: 's2', projectId: 'p2', title: 'Elsewhere' }) },
       attention: [
         makeAttention({ sessionId: 's1', projectId: 'p1', kind: 'question', since: now }),
@@ -84,7 +86,7 @@ it('each item has a hover × that dismisses it (attention.dismiss) without openi
   const { user, store, client } = renderWithIdx(<NeedsYouRail />, {
     state: {
       activeProjectId: null,
-      projects: { p1: makeProject({ id: 'p1', name: 'idx' }) },
+      projects: { p1: makeProject({ id: 'p1', name: 'idx', kind: 'repo' }) },
       sessions: { s1: makeSession({ id: 's1', projectId: 'p1', title: 'Ask me' }), s2: makeSession({ id: 's2', projectId: 'p1', title: 'Other' }) },
       attention: [
         makeAttention({ sessionId: 's1', projectId: 'p1', kind: 'question', since: now }),
@@ -99,4 +101,21 @@ it('each item has a hover × that dismisses it (attention.dismiss) without openi
   expect(store.getState().attention.map((a) => a.sessionId)).toEqual(['s2']);
   expect(store.getState().activeSessionByProject.p1).toBeUndefined();
   expect(screen.queryByText('Ask me')).toBeNull();
+});
+
+it('ticket 59: a quick chat waiting on you shows once, on its own row in Chats, not again in the rail', () => {
+  const now = Date.now();
+  renderWithIdx(<NeedsYouRail />, {
+    state: {
+      projects: { c1: makeProject({ id: 'c1', name: 'Name a theme', kind: 'sandbox' }), p2: makeProject({ id: 'p2', name: 'web', kind: 'repo' }) },
+      sessions: { s1: makeSession({ id: 's1', projectId: 'c1', title: 'Name a theme' }), s2: makeSession({ id: 's2', projectId: 'p2', title: 'Deploy' }) },
+      attention: [
+        makeAttention({ sessionId: 's1', projectId: 'c1', kind: 'permission', since: now }),
+        makeAttention({ sessionId: 's2', projectId: 'p2', kind: 'permission', since: now }),
+      ],
+    },
+  });
+  const rail = screen.getByRole('region', { name: 'Waiting on you' });
+  expect(rail).toHaveTextContent('Deploy');
+  expect(rail).not.toHaveTextContent('Name a theme');
 });

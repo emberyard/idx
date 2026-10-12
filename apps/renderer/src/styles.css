@@ -6,10 +6,32 @@
 @theme {
   --animate-skeleton: idx-skeleton var(--idx-motion-skeleton-period) steps(var(--idx-motion-skeleton-steps), jump-none) infinite;
   --animate-pulse-status: idx-pulse var(--idx-motion-pulse-period) steps(var(--idx-motion-pulse-steps), jump-none) infinite;
-  --animate-popup-in: idx-popup-in var(--idx-motion-base) var(--ease-standard);
+  /*
+   * Motion (ticket 61, tokens in @idx/tokens `motion` + `ease`). Opacity and transform only; enters use ease-out, exits
+   * ease-in at the shorter `exit` duration. Enters fill `backwards` only: a finished animation holds no transform, so
+   * a panel never stays a containing block / stacking context. The reduced-motion rule collapses all of them to a cut.
+   */
+  --animate-popup-in: idx-popup-in var(--idx-motion-base) var(--ease-out) backwards;
+  --animate-popup-out: idx-popup-out var(--idx-motion-exit) var(--ease-in) forwards;
+  --animate-tooltip-in: idx-fade-in var(--idx-motion-fast) var(--ease-out) backwards;
+  --animate-fade-in: idx-fade-in var(--idx-motion-slow) var(--ease-out) backwards;
+  --animate-toast-in: idx-toast-in var(--idx-motion-base) var(--ease-out) backwards;
+  --animate-toast-out: idx-fade-out var(--idx-motion-exit) var(--ease-in) forwards;
+  --animate-panel-in: idx-panel-in var(--idx-motion-panel) var(--ease-drawer) backwards;
+  --animate-sidebar-in: idx-sidebar-in var(--idx-motion-panel) var(--ease-drawer) backwards;
+  --animate-drawer-in: idx-drawer-in var(--idx-motion-panel) var(--ease-drawer) backwards;
+  --animate-message-in: idx-message-in var(--idx-motion-slow) var(--ease-out) backwards;
   @keyframes idx-skeleton { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
   @keyframes idx-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
   @keyframes idx-popup-in { from { opacity: 0; transform: scale(var(--idx-motion-popup-scale)); } }
+  @keyframes idx-popup-out { to { opacity: 0; transform: scale(var(--idx-motion-popup-scale)); } }
+  @keyframes idx-fade-in { from { opacity: 0; } }
+  @keyframes idx-fade-out { to { opacity: 0; } }
+  @keyframes idx-toast-in { from { opacity: 0; transform: translateY(calc(var(--idx-motion-rise) * -1)); } }
+  @keyframes idx-panel-in { from { opacity: 0; transform: translateX(var(--idx-motion-shift)); } }
+  @keyframes idx-sidebar-in { from { opacity: 0; transform: translateX(calc(var(--idx-motion-shift) * -1)); } }
+  @keyframes idx-drawer-in { from { opacity: 0; transform: translateY(var(--idx-motion-shift)); } }
+  @keyframes idx-message-in { from { opacity: 0; transform: translateY(var(--idx-motion-rise)); } }
 }
 
 @layer base {
@@ -39,6 +61,7 @@
       animation-duration: 0.01ms !important;
       animation-iteration-count: 1 !important;
       transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
     }
   }
   :root {
@@ -53,6 +76,9 @@
     --shiki-token-parameter: var(--idx-syntax-parameter);
     --shiki-token-punctuation: var(--idx-syntax-punctuation);
     --shiki-token-link: var(--idx-syntax-function);
+    --shiki-token-inserted: var(--idx-diff-add);
+    --shiki-token-deleted: var(--idx-diff-del);
+    --shiki-token-changed: var(--idx-syntax-constant);
   }
 }
 
@@ -125,15 +151,9 @@
 }
 /* Something new arrives at the top of the sidebar (the Needs-you rail): fade + drop in, token motion. */
 @utility rail-in {
-  animation: idx-rail-in var(--idx-motion-base) var(--ease-drawer);
+  animation: idx-rail-in var(--idx-motion-base) var(--ease-out) backwards;
 }
-@keyframes idx-rail-in { from { opacity: 0; transform: translateY(-25%); } }
-/* The composer docking from the centre of an empty chat to the bottom: the space below it collapses. */
-@utility transition-dock {
-  transition-property: flex-grow;
-  transition-duration: var(--idx-motion-base);
-  transition-timing-function: var(--ease-drawer);
-}
+@keyframes idx-rail-in { from { opacity: 0; transform: translateY(calc(var(--idx-motion-rise) * -1)); } }
 /*
  * Code in the chat. Soft-wrap by default (the reference chat clients wrap too): no line is cut
  * mid-word behind a scrollbar. With wrap off (header toggle) the block scrolls sideways under a thin
@@ -148,13 +168,21 @@
 }
 @utility code-html {
   & pre { background: transparent !important; }
+  /* Each line is its own box (full width, so a diff tint spans the row; a wrapped line keeps its indent). */
+  & .line { display: inline-block; min-width: 100%; vertical-align: top; }
+  & .line.diff-add { background: var(--idx-diff-add-surface); }
+  & .line.diff-del { background: var(--idx-diff-del-surface); }
+  & .line.diff-hunk { color: var(--idx-well-muted); }
   &[data-line-numbers] code { counter-reset: line; }
+  /* ticket 59: a wrapped line continues at the code column, not under the number (hanging indent = gutter 4ch + 2ch). */
+  &[data-line-numbers] .line { padding-left: 6ch; text-indent: -6ch; }
   &[data-line-numbers] .line::before {
     counter-increment: line;
     content: counter(line);
     display: inline-block;
-    width: 3ch;
+    width: 4ch;
     margin-right: 2ch;
+    text-indent: 0;
     text-align: right;
     color: var(--idx-well-muted);
   }

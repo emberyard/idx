@@ -30,7 +30,7 @@ describe('Settings ▸ Archive', () => {
     expect(screen.getByRole('heading', { name: 'Archive' })).toBeInTheDocument();
     const projects = await screen.findByRole('list', { name: 'Archived projects' });
     expect(within(projects).getAllByRole('listitem').map((li) => li.textContent)).toEqual([expect.stringContaining('old-site')]);
-    const sessions = screen.getByRole('list', { name: 'Archived sessions' });
+    const sessions = screen.getByRole('list', { name: 'Archived chats' });
     const rows = within(sessions).getAllByRole('listitem');
     expect(rows.map((r) => r.textContent)).toEqual([expect.stringContaining('Draft the README'), expect.stringContaining('Fix the login bug')]);
     expect(rows[0]).toHaveTextContent('old-site');
@@ -41,7 +41,7 @@ describe('Settings ▸ Archive', () => {
   it('Restore calls the host, drops the row and puts the item back in the store', async () => {
     const client = host();
     const { user, store } = renderWithIdx(ui, { client, state: { view: 'settings', settingsSection: 'archive' } });
-    const sessions = await screen.findByRole('list', { name: 'Archived sessions' });
+    const sessions = await screen.findByRole('list', { name: 'Archived chats' });
     await user.click(within(sessions).getByRole('button', { name: 'Restore Fix the login bug' }));
     expect(client.calls.filter((c) => c.method === 'session.unarchive').map((c) => c.params)).toEqual([{ sessionId: 's1' }]);
     await waitFor(() => expect(within(sessions).queryByText('Fix the login bug')).toBeNull());
@@ -56,7 +56,7 @@ describe('Settings ▸ Archive', () => {
   it('restoring a session whose project is archived also brings the project back', async () => {
     const client = host();
     const { user, store } = renderWithIdx(ui, { client, state: { view: 'settings', settingsSection: 'archive' } });
-    const sessions = await screen.findByRole('list', { name: 'Archived sessions' });
+    const sessions = await screen.findByRole('list', { name: 'Archived chats' });
     await user.click(within(sessions).getByRole('button', { name: 'Restore Draft the README' }));
     await waitFor(() => expect(screen.getByText('No archived projects')).toBeInTheDocument());
     expect(store.getState().projects.p2).toMatchObject({ archived: false });

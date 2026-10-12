@@ -43,7 +43,7 @@ describe('Composer toolbar structure', () => {
     renderWithIdx(<Composer />, { state });
     const toolbar = screen.getByRole('group', { name: 'Message options' });
     expect(toolbar).toHaveClass('flex-wrap');
-    expect(screen.getByRole('group', { name: 'Session settings' })).toHaveClass('min-w-(--pickers-min)', 'flex-1');
+    expect(screen.getByRole('group', { name: 'Chat settings' })).toHaveClass('min-w-(--pickers-min)', 'flex-1');
     const order = { profile: 'shrink-1000000!', model: 'shrink-1000!', mode: 'shrink!' };
     for (const [role, cls] of Object.entries(order)) {
       const c = toolbar.querySelector(`[data-picker="${role}"]`);

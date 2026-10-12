@@ -1,9 +1,10 @@
 import { breakpoints } from '@idx/tokens';
-import { createContext, type ReactNode, useContext, useState } from 'react';
+import { RENDERER } from '#config';
+import { createContext, type ReactNode, useContext, useEffect, useState } from 'react';
 import { useMediaQuery } from '../lib/useMediaQuery';
 import { useWindowSize } from '../lib/useWindowSize';
 import { useActions, useIdx } from '../store/context';
-import { ResizeHandle } from '../ui';
+import { markMotionSettled, ResizeHandle, useEnterMotion, useQuietOnChange } from '../ui';
 import { cn } from '../lib/cn';
 import { clamp, DEFAULT_SIZES, defaultPanelWidth, overlayPanelWidth, panelBounds, panelPlacement, sidebarBounds } from './layout';
 
@@ -20,6 +21,11 @@ export function AppShell({ topBar, sidebar, main, panel }: { topBar: ReactNode; 
   const actions = useActions();
   const { width: windowWidth } = useWindowSize();
   const [overlayOpen, setOverlayOpen] = useState(false);
+  // Swapping to / from Settings or across the wide breakpoint re-mounts surfaces that were already open: no replay.
+  useQuietOnChange(useIdx((s) => s.view));
+  useQuietOnChange(wide);
+  // ticket 61: user-opened surfaces animate in; whatever the window restores at launch is simply there.
+  useEffect(() => { const t = window.setTimeout(markMotionSettled, RENDERER.motionSettleMs); return () => window.clearTimeout(t); }, []);
   // Spec §9: the sidebar collapses under the `wide` breakpoint; its handle goes with it.
   const sidebarDocked = wide && sidebarOpen;
   const sb = sidebarBounds();
@@ -38,7 +44,7 @@ export function AppShell({ topBar, sidebar, main, panel }: { topBar: ReactNode; 
         {sidebarDocked ? (
           <div data-testid="sidebar-column" className="relative flex shrink-0 flex-col" style={{ width: sidebarWidth }}>
             <div aria-hidden className="app-drag surface-grain h-topbar shrink-0 border-r border-sidebar-border bg-sidebar" />
-            <div className="flex min-h-0 flex-1">{sidebar}</div>
+            <SidebarBody>{sidebar}</SidebarBody>
             <ResizeHandle orientation="vertical" label="Resize sidebar" direction={1}
               value={sidebarWidth} min={sb.min} max={sb.max} defaultValue={DEFAULT_SIZES.sidebar}
               onChange={(v) => actions.resize('sidebar', v)} onDragChange={actions.setResizing}
@@ -49,14 +55,12 @@ export function AppShell({ topBar, sidebar, main, panel }: { topBar: ReactNode; 
           {topBar}
           <div className="relative flex min-h-0 flex-1">
             {!wide && overlayOpen ? (
-              <div className="absolute inset-y-0 left-0 z-40 flex w-sidebar shadow-menu">{sidebar}</div>
+              <OverlaySidebar>{sidebar}</OverlaySidebar>
             ) : null}
             {/* Maximized panel: the chat stays mounted (scroll position, draft) but hidden. */}
             <main hidden={maximized && panel ? true : undefined} className="flex min-w-0 flex-1 flex-col">{main}</main>
             {panelOpen && panel ? (
-              <aside aria-label="Panel" data-placement={placement} data-maximized={maximized} style={maximized ? undefined : { width: panelWidth }}
-                className={cn('flex flex-col border-border bg-background', maximized ? 'relative flex-1' : 'shrink-0 border-l',
-                  !maximized && (placement === 'dock' ? 'relative' : 'absolute inset-y-0 right-0 z-30 shadow-menu'))}>
+              <PanelAside placement={placement} maximized={maximized} width={panelWidth}>
                 {placement === 'dock' && !maximized ? (
                   <ResizeHandle orientation="vertical" label="Resize panel" direction={-1}
                     value={panelWidth} min={pb.min} max={pb.max} defaultValue={panelDefault}
@@ -64,11 +68,30 @@ export function AppShell({ topBar, sidebar, main, panel }: { topBar: ReactNode; 
                     className="absolute inset-y-0 left-0 -translate-x-1/2" />
                 ) : null}
                 {panel}
-              </aside>
+              </PanelAside>
             ) : null}
           </div>
         </div>
       </div>
     </ShellContext.Provider>
+  );
+}
+
+/** The docked sidebar's content eases in from its edge when the sidebar is shown (⌘B); the column itself snaps. */
+function SidebarBody({ children }: { children: ReactNode }) {
+  return <div className={cn('flex min-h-0 flex-1', useEnterMotion('animate-sidebar-in'))}>{children}</div>;
+}
+function OverlaySidebar({ children }: { children: ReactNode }) {
+  return <div className={cn('absolute inset-y-0 left-0 z-40 flex w-sidebar shadow-menu', useEnterMotion('animate-sidebar-in'))}>{children}</div>;
+}
+/** The right panel: its width snaps once (one layout), its content eases in from the right edge (transform + opacity). */
+function PanelAside({ placement, maximized, width, children }: { placement: 'dock' | 'overlay'; maximized: boolean; width: number; children: ReactNode }) {
+  const enter = useEnterMotion('animate-panel-in');
+  return (
+    <aside aria-label="Panel" data-placement={placement} data-maximized={maximized} style={maximized ? undefined : { width }}
+      className={cn('flex flex-col border-border bg-background', enter, maximized ? 'relative flex-1' : 'shrink-0 border-l',
+        !maximized && (placement === 'dock' ? 'relative' : 'absolute inset-y-0 right-0 z-30 shadow-menu'))}>
+      {children}
+    </aside>
   );
 }

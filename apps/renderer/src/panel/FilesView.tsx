@@ -110,7 +110,7 @@ export function FilesView({ projectId }: { projectId: string }) {
         ) : (
         <AsyncBoundary status={tree.status} error={tree.error} isEmpty={!tree.data || tree.data.length === 0} onRetry={tree.retry} errorTitle="Files didn't load"
           skeleton={<div className="p-2"><SkeletonList rows={8} rowClassName="h-control-xs" label="Loading files" /></div>}
-          empty={<EmptyState compact icon={FolderTree} title="This project has no files yet" />}>
+          empty={<EmptyState compact icon={FolderTree} title="No files here yet" />}>
           <FileTree root={root} version={version} nodes={tree.data ?? []} selected={selected} onSelect={pick} onMenu={openMenu} />
         </AsyncBoundary>
         )}
@@ -149,7 +149,7 @@ export function FilesView({ projectId }: { projectId: string }) {
                   </Tooltip>
                 )}
               </div>
-              {filePopped ? <PoppedOutStub compact view={filePopped} /> : <div className="flex min-h-0 flex-1 flex-col overflow-auto"><FilePreview root={root} path={selected} /></div>}
+              {filePopped ? <PoppedOutStub view={filePopped} /> : <div className="flex min-h-0 flex-1 flex-col overflow-auto"><FilePreview root={root} path={selected} /></div>}
             </>
           ) : (
             <div className="flex flex-1 items-center justify-center p-4"><p className="text-xs text-muted-foreground">Pick a file to preview</p></div>

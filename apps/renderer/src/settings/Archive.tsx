@@ -58,7 +58,7 @@ export function ArchiveSettings() {
   return (
     <AsyncBoundary status={data.status} error={data.error} onRetry={data.retry} errorTitle="The archive didn't load"
       isEmpty={projects.length === 0 && sessions.length === 0} skeleton={<SkeletonList rows={3} label="Loading the archive" />}
-      empty={<EmptyState compact icon={ArchiveIcon} title="Nothing archived" description="Archived projects and sessions show up here." />}>
+      empty={<EmptyState compact icon={ArchiveIcon} title="Nothing archived" description="Archived projects and chats show up here." />}>
       <div className="flex flex-col gap-6">
         <section className="flex flex-col gap-2">
           <h2 className="text-sm font-medium text-muted-foreground">Projects</h2>
@@ -72,7 +72,7 @@ export function ArchiveSettings() {
                       <p className="truncate text-sm font-medium">{p.name}</p>
                       <p className="truncate text-xs text-muted-foreground" title={p.path}>{p.path}</p>
                     </div>
-                    {p.kind === 'sandbox' ? <Badge>Sandbox</Badge> : null}
+                    {p.kind === 'sandbox' ? <Badge>Quick chat</Badge> : null}
                     <Button size="sm" variant="outline" aria-label={`Restore ${p.name}`} onClick={() => void restoreProject(p)}>Restore</Button>
                   </li>
                 ))}
@@ -81,10 +81,10 @@ export function ArchiveSettings() {
           </div>
         </section>
         <section className="flex flex-col gap-2">
-          <h2 className="text-sm font-medium text-muted-foreground">Sessions</h2>
+          <h2 className="text-sm font-medium text-muted-foreground">Chats</h2>
           <div className="rounded-xl border border-border bg-card">
-            {sessions.length === 0 ? <p className="px-4 py-3 text-sm text-muted-foreground">No archived sessions</p> : (
-              <ul aria-label="Archived sessions">
+            {sessions.length === 0 ? <p className="px-4 py-3 text-sm text-muted-foreground">No archived chats</p> : (
+              <ul aria-label="Archived chats">
                 {sessions.map((x) => (
                   <li key={x.id} className={rowClass}>
                     <MessageSquare aria-hidden className="size-icon shrink-0 text-muted-foreground" />

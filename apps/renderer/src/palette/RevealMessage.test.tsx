@@ -32,7 +32,7 @@ it('a ⌘K message hit loads history back to the message, scrolls to it and high
   } });
   await waitFor(() => expect(store.getState().messages.s1).toHaveLength(60));
   expect(store.getState().messages.s1?.some((m) => m.id === 'm59')).toBe(false);
-  await user.type(screen.getByRole('textbox', { name: 'Search projects, sessions and commands' }), 'message');
+  await user.type(screen.getByRole('textbox', { name: 'Search projects, chats and commands' }), 'message');
   await user.click(await screen.findByRole('option', { name: /message number 59/ }));
   await waitFor(() => expect(store.getState().transcriptTarget).toMatchObject({ sessionId: 's1', messageId: 'm59' }));
   expect(store.getState().messages.s1?.some((m) => m.id === 'm59')).toBe(true);

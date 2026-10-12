@@ -8,7 +8,7 @@ import type { Project, ProjectKind } from '@idx/protocol/schemas';
 import type { HostDeps } from '../context.js';
 import { conflict, invalid, notFound } from '../errors.js';
 import { newId } from '../util/ids.js';
-import { isSandboxPath, quickChatName, moveDir, sandboxSlug, titleFromPrompt, uniqueChildPath } from './sandbox.js';
+import { isSandboxPath, quickChatFolderName, quickChatName, moveDir, sandboxSlug, titleFromPrompt, uniqueChildPath } from './sandbox.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -122,15 +122,20 @@ export class ProjectService {
     await rm(project.path, { recursive: true, force: true });
   }
 
-  /** `autoNamed` marks a generated name that the first prompt may replace (an omitted name is always generated). */
-  async createSandbox(params: { name?: string | undefined; autoNamed?: boolean | undefined } = {}): Promise<Project> {
+  /**
+   * `autoNamed` marks a generated name that the first prompt may replace (an omitted name is always generated).
+   * `firstPrompt` (IDX-61): the chat starts from this prompt, so its folder is named from it now
+   * (`<date>-<first words>-<id>`). The folder is never renamed later: Claude Code runs in it from the start.
+   */
+  async createSandbox(params: { name?: string | undefined; autoNamed?: boolean | undefined; firstPrompt?: string | undefined } = {}): Promise<Project> {
     const given = params.name?.trim();
     // Unnamed: the same unique `chat-<id>` as a quick chat (a clock-based name collided within a minute).
     const displayName = given || quickChatName();
     const autoNamed = !given || params.autoNamed === true;
+    const prompt = params.firstPrompt?.trim();
     const dir = uniqueChildPath(
       this.deps.paths.sandboxes,
-      sandboxSlug(displayName),
+      prompt ? quickChatFolderName(prompt, new Date(this.deps.now())) : sandboxSlug(displayName),
       (p) => existsSync(p) || this.findByPath(p) !== undefined,
     );
     await mkdir(dir, { recursive: true });

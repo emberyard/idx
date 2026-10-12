@@ -154,8 +154,8 @@ describe('top bar: labelled buttons go icon-only when very narrow', () => {
     ro.resizeAll(LAYOUT.topBarCompactMaxWidth - 1);
     expect(screen.getByRole('banner')).toHaveAttribute('data-compact', 'true');
     expect(screen.getByRole('button', { name: 'New chat' })).toHaveTextContent('');
-    expect(screen.getByRole('button', { name: 'Search projects, sessions and commands' })).toHaveTextContent('');
+    expect(screen.getByRole('button', { name: 'Search projects, chats and commands' })).toHaveTextContent('');
     ro.resizeAll(LAYOUT.topBarCompactMaxWidth);
-    expect(screen.getByRole('button', { name: 'Search projects, sessions and commands' })).toHaveTextContent('Search');
+    expect(screen.getByRole('button', { name: 'Search projects, chats and commands' })).toHaveTextContent('Search');
   });
 });

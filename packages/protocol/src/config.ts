@@ -80,10 +80,18 @@ export const RPC_TIMEOUT_MS = 30_000;
 export const MESSAGE_PAGE_SIZE = 200;
 export const SANDBOX_SLUG_MAX = 60;
 export const DEFAULT_PROFILE_ID = 'personal';
-export const DEFAULT_SESSION_TITLE = 'New session';
+/** A chat's title until its first prompt names it. Older chats may still carry LEGACY_DEFAULT_SESSION_TITLES. */
+export const DEFAULT_SESSION_TITLE = 'New chat';
+export const LEGACY_DEFAULT_SESSION_TITLES: readonly string[] = ['New session'];
 /** Quick chats (project-less chats) are sandboxes named `<prefix>-<short id>` until the first prompt titles them. */
 export const QUICK_CHAT_NAME_PREFIX = 'chat';
 export const QUICK_CHAT_ID_LENGTH = 6;
+/**
+ * IDX-61 (Rahul, option A, T3-style): a quick chat started from a prompt gets a readable folder,
+ * `<YYYY-MM-DD>-<first words>-<short id>`: at most this many words, the slug cut to this many characters.
+ */
+export const QUICK_CHAT_FOLDER_WORDS = 5;
+export const QUICK_CHAT_FOLDER_SLUG_MAX = 40;
 /** Auto-title: the first user message of a default-named sandbox names it, cut to this many characters. */
 export const AUTO_TITLE_MAX_CHARS = 40;
 /** Host setting default: archive sandboxes idle this many days at host start (0 = never). */
@@ -424,6 +432,10 @@ export const RENDERER = {
   settleAfterMs: 24 * 60 * 60 * 1000,
   toastDurationMs: 5000,
   tooltipDelayMs: 500,
+  /** IDX-61: panels, the drawer and the sidebar slide in only when opened this long after the window loaded (never at launch or restore). */
+  motionSettleMs: 1000,
+  /** ticket 61: surfaces mounting within this long of a Settings swap or breakpoint flip are re-mounts, not openings: no enter motion. */
+  motionQuietMs: 50,
   clockTickMs: 1000,
   /** Refresh of relative ages ("3h", "6d") in lists such as Settings ▸ Archive. */
   ageTickMs: 30_000,
@@ -435,7 +447,7 @@ export const RENDERER = {
   terminalInitial: { cols: 80, rows: 24 },
   terminalOnlyCommands: ['login', 'logout', 'plugin', 'hooks', 'memory', 'voice', 'vim', 'theme', 'config', 'doctor'],
   fileUrlScheme: 'idx-file',
-  storage: { theme: 'idx.theme', prefs: 'idx.prefs', updateDismissed: 'idx.update.dismissed' },
+  storage: { theme: 'idx.theme', prefs: 'idx.prefs', updateDismissed: 'idx.update.dismissed', windowsTipDismissed: 'idx.tip.windows' },
   /**
    * `quietMs` (IDX-49): a dropped host socket (e.g. after the Mac wakes) reconnects silently; "Reconnecting to the
    * host…" shows only when it is still down after this long.
@@ -711,7 +723,7 @@ export interface ShortcutInfo {
 export const SHORTCUTS = [
   { id: 'palette', keys: ['mod+k'], label: 'Command palette', scope: 'app', menu: 'view', menuLabel: 'Command Palette…', command: 'command-palette' },
   { id: 'chat.new', keys: ['mod+n'], label: 'New chat', scope: 'app', menu: 'file', menuLabel: 'New Chat', command: 'new-chat' },
-  { id: 'session.new', keys: ['mod+t'], label: 'New session', scope: 'app', menu: 'file', menuLabel: 'New Session', command: 'new-session' },
+  { id: 'session.new', keys: ['mod+t'], label: 'New chat in this project', scope: 'app', menu: 'file', menuLabel: 'New Chat in Project', command: 'new-session' },
   { id: 'window.new', keys: ['mod+shift+n'], label: 'New window', scope: 'app', menu: 'file', menuLabel: 'New Window' },
   { id: 'project.open', keys: ['mod+o'], label: 'Open project folder', scope: 'app', menu: 'file', menuLabel: 'Open Project…', command: 'open-project' },
   /**
@@ -720,7 +732,7 @@ export const SHORTCUTS = [
    * tab with nothing left to close it goes Home (IDX-25; the tab stays in the strip). Nothing is archived
    * or deleted, so it is safe to press by habit. Labelled for exactly that until D3 lands.
    */
-  { id: 'session.close', keys: ['mod+w'], label: 'Close session view', scope: 'app', menu: 'file', menuLabel: 'Close Session View', command: 'close-session-view' },
+  { id: 'session.close', keys: ['mod+w'], label: 'Close chat view', scope: 'app', menu: 'file', menuLabel: 'Close Chat View', command: 'close-session-view' },
   { id: 'window.close', keys: ['mod+shift+w'], label: 'Close window', scope: 'app', menu: 'file' },
   { id: 'settings.open', keys: ['mod+,'], label: 'Settings', scope: 'app', menu: 'app', menuLabel: 'Settings…', command: 'settings' },
   { id: 'composer.pasteScreenshot', keys: ['mod+shift+v'], label: 'Attach latest screenshot', scope: 'app', menu: 'edit', menuLabel: 'Paste Last Screenshot', command: 'paste-last-screenshot' },
@@ -738,21 +750,21 @@ export const SHORTCUTS = [
   { id: 'turn.stop', keys: ['mod+.', 'esc'], label: 'Stop the running turn', scope: 'app', menu: 'chat', menuLabel: 'Stop Turn', command: 'stop-turn' },
   { id: 'composer.focus', keys: ['mod+l'], label: 'Focus the message box', scope: 'app', menu: 'chat', menuLabel: 'Focus Message Box', command: 'focus-composer' },
   // Session and transcript actions (IDX-22). Bound where the chat lives; ⌘⇧C is the audit's "copy last answer".
-  { id: 'session.rename', keys: ['mod+shift+e'], label: 'Rename the session', scope: 'app', menu: 'chat', menuLabel: 'Rename Session…', command: 'rename-session' },
-  { id: 'session.fork', keys: ['mod+shift+d'], label: 'Fork the session', scope: 'app', menu: 'chat', menuLabel: 'Fork Session', command: 'fork-session' },
+  { id: 'session.rename', keys: ['mod+shift+e'], label: 'Rename the chat', scope: 'app', menu: 'chat', menuLabel: 'Rename Chat…', command: 'rename-session' },
+  { id: 'session.fork', keys: ['mod+shift+d'], label: 'Fork the chat', scope: 'app', menu: 'chat', menuLabel: 'Fork Chat', command: 'fork-session' },
   // IDX-21: hides the session at once with a 5s Undo; the host archive (stops the driver) waits out the Undo.
-  { id: 'session.archive', keys: ['mod+shift+backspace'], label: 'Archive the session', scope: 'app', menu: 'chat', menuLabel: 'Archive Session', command: 'archive-session' },
+  { id: 'session.archive', keys: ['mod+shift+backspace'], label: 'Archive the chat', scope: 'app', menu: 'chat', menuLabel: 'Archive Chat', command: 'archive-session' },
   { id: 'answer.copy', keys: ['mod+shift+c'], label: 'Copy the last answer (Markdown)', scope: 'app', menu: 'chat', menuLabel: 'Copy Last Answer', command: 'copy-last-answer' },
   { id: 'session.copyTranscript', keys: ['mod+shift+m'], label: 'Copy the transcript (Markdown)', scope: 'app', menu: 'chat', menuLabel: 'Copy Transcript', command: 'copy-transcript' },
   { id: 'transcript.find', keys: ['mod+f'], label: 'Find in the transcript', scope: 'app', menu: 'chat', menuLabel: 'Find in Transcript…', command: 'find-in-transcript' },
   { id: 'transcript.jumpLatest', keys: ['mod+shift+l'], label: 'Jump to the latest message', scope: 'app', menu: 'chat', menuLabel: 'Jump to Latest', command: 'jump-to-latest' },
   // IDX-25: Home = no project in front (a centred composer + recents). Tabs stay in the strip.
   { id: 'home.go', keys: ['mod+shift+h'], label: 'Go home', scope: 'app', menu: 'go', menuLabel: 'Home', command: 'go-home' },
-  { id: 'attention.next', keys: ['mod+shift+u'], label: 'Next session waiting on you', scope: 'app', menu: 'go', menuLabel: 'Next Needs You', command: 'next-needs-you' },
+  { id: 'attention.next', keys: ['mod+shift+u'], label: 'Next chat waiting on you', scope: 'app', menu: 'go', menuLabel: 'Next Needs You', command: 'next-needs-you' },
   { id: 'project.prev', keys: ['mod+shift+['], label: 'Previous project tab', scope: 'app', menu: 'go', menuLabel: 'Previous Project', command: 'prev-project' },
   { id: 'project.next', keys: ['mod+shift+]'], label: 'Next project tab', scope: 'app', menu: 'go', menuLabel: 'Next Project', command: 'next-project' },
-  { id: 'session.prev', keys: ['mod+alt+up'], label: 'Previous session in the sidebar', scope: 'app', menu: 'go', menuLabel: 'Previous Session', command: 'prev-session' },
-  { id: 'session.next', keys: ['mod+alt+down'], label: 'Next session in the sidebar', scope: 'app', menu: 'go', menuLabel: 'Next Session', command: 'next-session' },
+  { id: 'session.prev', keys: ['mod+alt+up'], label: 'Previous chat in the sidebar', scope: 'app', menu: 'go', menuLabel: 'Previous Chat', command: 'prev-session' },
+  { id: 'session.next', keys: ['mod+alt+down'], label: 'Next chat in the sidebar', scope: 'app', menu: 'go', menuLabel: 'Next Chat', command: 'next-session' },
   { id: 'project.switch', keys: ['mod+1…9'], label: 'Switch to project 1–9', scope: 'app', menu: 'go' },
   { id: 'view.zoomReset', keys: ['mod+0'], label: 'Actual size', scope: 'app', menu: 'view' },
   { id: 'view.zoomIn', keys: ['mod+plus'], label: 'Zoom in', scope: 'app', menu: 'view' },

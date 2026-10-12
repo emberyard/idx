@@ -19,7 +19,7 @@ const base = (withChanges: boolean, diff = true) => ({
 describe('DiffView', () => {
   it('empty when the session has no changes', () => {
     renderWithIdx(<DiffView projectId="p1" />, { state: base(false) });
-    expect(screen.getByRole('status')).toHaveTextContent('No changes in this session yet');
+    expect(screen.getByRole('status')).toHaveTextContent('No changes in this chat yet');
   });
   it('error with retry', async () => {
     const client = createFakeHost({ 'session.diff': () => Promise.reject(new Error('not a git repo')) });
@@ -44,7 +44,7 @@ describe('DiffView', () => {
   it('turns without host snapshots are not offered (no request, empty state)', () => {
     const client = createFakeHost();
     renderWithIdx(<DiffView projectId="p1" />, { client, state: base(true, false) });
-    expect(screen.getByRole('status')).toHaveTextContent('No changes in this session yet');
+    expect(screen.getByRole('status')).toHaveTextContent('No changes in this chat yet');
     expect(client.calls.some((c) => c.method === 'session.diff')).toBe(false);
   });
   it('scrolls to and marks the file a changed-files row asked for', async () => {

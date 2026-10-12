@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { contrast, oklchToSrgb, parseColor, srgbToOklch, toHex } from '../src/color.ts';
 import { resolveToken } from '../src/contrast.ts';
-import { ansi, ANSI_NAMES, COLOR_ROLES, colors, FOCUS_HUE, NO_PURPLE, radius, size, text, windowBackground } from '../src/tokens.ts';
+import { ansi, ANSI_NAMES, COLOR_ROLES, colors, ease, FOCUS_HUE, motion, NO_PURPLE, radius, size, text, windowBackground } from '../src/tokens.ts';
 
 describe('colour conversion', () => {
   it('reproduces the reference primary hex (validates the math)', () => {
@@ -121,6 +121,22 @@ describe('desktop contract', () => {
     for (const t of ['light', 'dark'] as const) {
       expect(windowBackground[t], t).toMatch(/^#[0-9a-f]{6}$/);
       expect(windowBackground[t]).toBe(toHex(Object.values(parseColor(colors[t].background)).slice(0, 3)));
+    }
+  });
+});
+
+describe('motion (IDX-61: calm and quick, never bouncy)', () => {
+  const ms = (v: string) => Number.parseFloat(v);
+  it('durations step fast < base < slow, exits are no slower than fast, nothing is long', () => {
+    expect(ms(motion.fast)).toBeLessThan(ms(motion.base));
+    expect(ms(motion.base)).toBeLessThan(ms(motion.slow));
+    expect(ms(motion.exit)).toBeLessThanOrEqual(ms(motion.fast));
+    for (const k of ['fast', 'base', 'slow', 'exit', 'panel', 'stream-fade'] as const) expect(ms(motion[k]), k).toBeLessThanOrEqual(300);
+  });
+  it('no curve overshoots (every y control point in 0..1)', () => {
+    for (const [name, curve] of Object.entries(ease)) {
+      const pts = /cubic-bezier\(([^)]+)\)/.exec(curve)![1]!.split(',').map(Number);
+      expect(pts[1]! >= 0 && pts[1]! <= 1 && pts[3]! >= 0 && pts[3]! <= 1, name).toBe(true);
     }
   });
 });
