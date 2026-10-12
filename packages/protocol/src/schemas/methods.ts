@@ -1,14 +1,14 @@
 import { z } from 'zod';
 import { SEARCH } from '../config.js';
 import {
-  Attention, Bounds, ClaudeCheck, McpServer, HostSettings, FileDiff, FileEntry, ModelInfo, SlashCommand, Id, Message, PanelLayout, Permission, PermissionDecision, PermissionMode,
+  Attention, Bounds, ClaudeCheck, McpServer, HostSettings, FileDiff, FileEntry, ModelInfo, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, PermissionMode,
   Profile, Project, Role, SecretsStatus, Session, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow,
 } from './entities.js';
 
 /** One `session.search` hit: a message whose text matched, with a one-line snippet around the first match. */
 export const SessionSearchHit = z.object({
   sessionId: Id,
-  projectId: Id,
+  projectId: ProjectId,
   messageId: Id,
   role: Role,
   ts: Timestamp,
@@ -26,6 +26,7 @@ export interface MethodSpec {
 
 const Empty = z.object({});
 const ById = z.object({ id: Id });
+const ByProjectId = z.object({ id: ProjectId });
 export const Ok = z.object({ ok: z.literal(true) });
 const Cols = z.number().int().min(1).max(2000);
 const Rows = z.number().int().min(1).max(1000);
@@ -33,7 +34,7 @@ const Rows = z.number().int().min(1).max(1000);
 export const TerminalOpenParams = z.object({
   /** Reopening a live id reattaches (replay) instead of spawning: PTYs outlive windows. */
   terminalId: Id.optional(),
-  projectId: Id,
+  projectId: ProjectId,
   cwd: Id,
   cols: Cols,
   rows: Rows,
@@ -94,21 +95,21 @@ export const methods = {
   'project.list': { params: z.object({ includeArchived: z.boolean().optional() }), result: z.array(Project) },
   'project.create': { params: z.object({ path: z.string().min(1), name: z.string().min(1).optional() }), result: Project },
   'project.createSandbox': { params: z.object({ name: z.string().optional() }), result: Project },
-  'project.promote': { params: z.object({ id: Id, destDir: z.string().min(1) }), result: Project },
-  'project.archive': { params: ById, result: Project },
+  'project.promote': { params: z.object({ id: ProjectId, destDir: z.string().min(1) }), result: Project },
+  'project.archive': { params: ByProjectId, result: Project },
   /** IDX addition: rename a project (display name only; the folder is not moved). */
-  'project.rename': { params: z.object({ id: Id, name: z.string().trim().min(1) }), result: Project },
-  'project.open': { params: ById, result: Project },
+  'project.rename': { params: z.object({ id: ProjectId, name: z.string().trim().min(1) }), result: Project },
+  'project.open': { params: ByProjectId, result: Project },
   /** IDX addition (Settings ▸ Archive): un-archive only; unlike project.open it does not count as opening. */
-  'project.unarchive': { params: ById, result: Project },
+  'project.unarchive': { params: ByProjectId, result: Project },
 
   'session.list': {
-    params: z.object({ projectId: Id.optional(), includeArchived: z.boolean().optional() }),
+    params: z.object({ projectId: ProjectId.optional(), includeArchived: z.boolean().optional() }),
     result: z.array(Session),
   },
   'session.create': {
     params: z.object({
-      projectId: Id,
+      projectId: ProjectId,
       kind: SessionKind,
       profileId: Id.optional(),
       title: z.string().optional(),
@@ -148,7 +149,7 @@ export const methods = {
   /** IDX additions (subsystem D): `/` menu, model picker, per-turn diff. */
   'session.commands': {
     /** IDX-45: no project (Home) → the last list seen anywhere. */
-    params: z.object({ projectId: Id.optional(), sessionId: Id.optional() }),
+    params: z.object({ projectId: ProjectId.optional(), sessionId: Id.optional() }),
     result: z.array(SlashCommand),
   },
   'session.models': {

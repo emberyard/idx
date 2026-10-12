@@ -8,7 +8,7 @@ const roundTrip = (schema: { parse(v: unknown): unknown }, v: unknown): unknown 
 
 const E_METHODS = {
   'terminal.open': {
-    params: { terminalId: 't1', projectId: 'p', cwd: '/tmp', cols: 100, rows: 30, profileId: 'personal', launch: { type: 'claude-handoff', sessionId: 's1', remoteControl: true } },
+    params: { terminalId: 't1', projectId: '11111111-1111-4111-8111-111111111111', cwd: '/tmp', cols: 100, rows: 30, profileId: 'personal', launch: { type: 'claude-handoff', sessionId: 's1', remoteControl: true } },
     result: { terminalId: 't1', replay: '\x1b[32mhi\x1b[0m', replayEnd: 11, cols: 100, rows: 30, reattached: true },
   },
   'terminal.write': { params: { terminalId: 't1', data: 'ls\r' }, result: { ok: true } },
@@ -50,8 +50,8 @@ describe('subsystem E wire', () => {
   it('applies files defaults and rejects unsafe or degenerate input', () => {
     expect(methods['files.tree'].params.parse({ root: '/r' })).toEqual({ root: '/r', dir: '', depth: 1 });
     expect(methods['files.read'].params.parse({ root: '/r', path: 'a' }).as).toBe('text');
-    expect(methods['terminal.open'].params.safeParse({ projectId: 'p', cwd: '/', cols: 0, rows: 1 }).success).toBe(false);
-    expect(methods['terminal.open'].params.safeParse({ projectId: 'p', cwd: '/', cols: 1, rows: 1, launch: { type: 'claude', resumeId: 'x; rm -rf ~' } }).success).toBe(false);
+    expect(methods['terminal.open'].params.safeParse({ projectId: '11111111-1111-4111-8111-111111111111', cwd: '/', cols: 0, rows: 1 }).success).toBe(false);
+    expect(methods['terminal.open'].params.safeParse({ projectId: '11111111-1111-4111-8111-111111111111', cwd: '/', cols: 1, rows: 1, launch: { type: 'claude', resumeId: 'x; rm -rf ~' } }).success).toBe(false);
     expect(events['terminal.data'].safeParse({ terminalId: 't', data: 'x' }).success).toBe(false);
     expect(methods['terminal.resize'].params.safeParse({ terminalId: 't', cols: 2000, rows: 1000 }).success).toBe(true);
     expect(methods['terminal.resize'].params.safeParse({ terminalId: 't', cols: 2001, rows: 10 }).success).toBe(false);

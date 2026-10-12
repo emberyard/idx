@@ -70,7 +70,7 @@ describe('registerCoreHandlers', () => {
 
   it('serves the subsystem D additions: empty catalogues without a live session, NotFound for a turn without snapshots', async () => {
     const { call } = wire();
-    expect(await call('session.commands', { projectId: 'p1' })).toEqual([]);
+    expect(await call('session.commands', { projectId: '11111111-1111-4111-8111-111111111111' })).toEqual([]);
     expect(await call('session.models', { profileId: 'personal' })).toEqual([]);
     const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
     await expect(call('session.diff', { sessionId: s.id, messageId: 'turn:none' })).rejects.toMatchObject({ code: RpcErrorCode.NotFound });
@@ -129,7 +129,7 @@ describe('IDX-30 archive routes', () => {
   it('unarchive of an unknown id is NotFound; of a live session is a no-op', async () => {
     const { call } = wire();
     await expect(call('session.unarchive', { id: 'nope' })).rejects.toMatchObject({ code: RpcErrorCode.NotFound });
-    await expect(call('project.unarchive', { id: 'nope' })).rejects.toMatchObject({ code: RpcErrorCode.NotFound });
+    await expect(call('project.unarchive', { id: '11111111-1111-4111-8111-111111111111' })).rejects.toMatchObject({ code: RpcErrorCode.NotFound });
     const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
     expect(await call('session.unarchive', { id: s.id })).toMatchObject({ archived: false });
     expect(env.sessions.isLive(s.id)).toBe(true);

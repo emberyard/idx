@@ -1,11 +1,11 @@
 import { randomBytes } from 'node:crypto';
-import { mkdirSync } from 'node:fs';
+import { chmodSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import {
-  EAGER_RESUME_COUNT, ENV_INSECURE_SECRETS, HOST_BIND_ADDRESS, HOST_PORT, HOST_TOKEN_BYTES, PROTOCOL_VERSION,
+  DATA_PERMISSIONS, EAGER_RESUME_COUNT, ENV_INSECURE_SECRETS, HOST_BIND_ADDRESS, HOST_PORT, HOST_TOKEN_BYTES, PROTOCOL_VERSION,
   idxPaths, idxPathsFromRoot, hostUrl, type IdxPaths,
 } from '@idx/protocol/config';
-import type { DriverRegistry } from '@idx/protocol/driver';
+import type { DriverRegistry, ModelOption } from '@idx/protocol/driver';
 import { startRpcServer, type RpcServer } from '@idx/protocol/rpc/server';
 import { AttentionService } from './attention/attention-service.js';
 import { ClaudeCliService } from './claude/cli-service.js';
@@ -31,6 +31,8 @@ export interface StartHostOptions {
   drivers?: DriverRegistry | ((ctx: { claudeCli: ClaudeCliService }) => DriverRegistry) | undefined;
   /** IDX-46: check that a `claude` CLI exists before every Claude launch (the daemon with the real driver). */
   claudePreflight?: boolean | undefined;
+  /** Cold-start model list (no session needed); gets the host's `claude` resolver. Absent = the cache only. */
+  modelProbe?: ((ctx: { claudeCli: ClaudeCliService; paths: IdxPaths }) => () => Promise<ModelOption[]>) | undefined;
   /** Tests: a resolver with injected filesystem / shell. */
   claudeCli?: ClaudeCliService | undefined;
   eagerResume?: number | undefined;
@@ -86,7 +88,9 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const paths = options.dataDir ? idxPathsFromRoot(options.dataDir) : idxPaths(homedir());
   const now = options.now ?? Date.now;
   const log: Log = options.log ?? ((message, extra) => { console.error(`[idx-host] ${message}`, extra ?? ''); });
-  for (const dir of [paths.root, paths.sandboxes, paths.logs]) mkdirSync(dir, { recursive: true });
+  for (const dir of [paths.root, paths.sandboxes, paths.logs]) mkdirSync(dir, { recursive: true, mode: DATA_PERMISSIONS.dirMode });
+  // Owner-only data folder, also when an older build or Electron created it with the default 0755.
+  for (const dir of [paths.root, paths.logs]) chmodSync(dir, DATA_PERMISSIONS.dirMode);
   reserveLock(paths.lockfile);
 
   let db: ReturnType<typeof openDatabase>;
@@ -133,7 +137,10 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const given = typeof options.drivers === 'function' ? options.drivers({ claudeCli }) : options.drivers;
   // Mutable on purpose: subsystem E adds its drivers after the services exist (SessionService keeps this reference).
   const drivers: DriverRegistry = { ...given };
-  const sessions = new SessionService({ ...deps, drivers, projects, profiles, attention, ...(options.claudePreflight ? { claudeCli } : {}) });
+  const modelProbe = options.modelProbe?.({ claudeCli, paths });
+  const sessions = new SessionService({
+    ...deps, drivers, projects, profiles, attention, ...(options.claudePreflight ? { claudeCli } : {}), ...(modelProbe ? { modelProbe } : {}),
+  });
   applySandboxCleanup(projects, settings, log);
   registerCoreHandlers(server, { profiles, projects, windows, attention, sessions, settings, secrets, claudeCli }, { version: HOST_VERSION, now });
   const subsystemE = registerSubsystemE(subsystemEContextFrom({ deps, server, profiles, projects, sessions }, options.subsystemE));
@@ -153,6 +160,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     throw err;
   }
 
+  void sessions.refreshModelsIfStale();
   const orphans = sessions.settleOrphans();
   if (orphans.length > 0) log(`settled ${orphans.length} session(s) left working by the previous host`);
   const eagerCount = options.eagerResume ?? EAGER_RESUME_COUNT;
