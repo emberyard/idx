@@ -857,6 +857,8 @@ export const LIFECYCLE = {
   /** Local-storage key prefixes (one entry per chat, so windows never overwrite each other's). */
   draftKeyPrefix: 'idx.draft.',
   scrollKeyPrefix: 'idx.scroll.',
+  /** Host start: the process list read to find a previous host's orphaned Claude CLIs is capped at this many bytes. */
+  orphanScanMaxBytes: 16 * 1024 * 1024,
   /** Concurrent-edit hint: another chat in the same folder counts as "working at the same time" while working. */
   concurrentHint: 'Another chat is also working in this folder',
 } as const;
