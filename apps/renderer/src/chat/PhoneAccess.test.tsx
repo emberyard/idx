@@ -1,0 +1,56 @@
+import { act, screen, within } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import type { PhoneState } from '../host/rpc';
+import { createFakeHost } from '../test/fakeHost';
+import { makeProject, makeSession } from '../test/fixtures';
+import { getPreloadMock as pm } from '../test/preloadMock';
+import { renderWithIdx } from '../test/render';
+import { SessionHeader } from './SessionHeader';
+
+const state = (started = true) => ({
+  activeProjectId: 'p1', activeSessionByProject: { p1: 's1' },
+  projects: { p1: makeProject({ id: 'p1', name: 'site', kind: 'repo', path: '/r/site' }) },
+  sessions: { s1: makeSession({ id: 's1', projectId: 'p1', title: 'Fix', ...(started ? { providerSessionId: 'prov-1' } : {}) }) },
+});
+const phoneItem = async (user: ReturnType<typeof renderWithIdx>['user']) => {
+  await user.click(screen.getByRole('button', { name: 'More chat actions' }));
+  return within(screen.getByRole('menu', { name: 'Chat' })).getByRole('menuitemcheckbox', { name: /Allow phone access/ });
+};
+
+describe('ticket 63: phone access in the chat header', () => {
+  it('loads the state on mount; the menu item is checked while on and toggles via session.setPhoneAccess', async () => {
+    const client = createFakeHost({ 'session.phoneState': () => ({ status: 'on', url: 'https://claude.ai/code/abc' }), 'session.setPhoneAccess': () => ({ status: 'off' }) });
+    const { user, store } = renderWithIdx(<SessionHeader />, { client, state: state() });
+    expect(await screen.findByTestId('phone-chip')).toHaveTextContent('Phone');
+    expect(client.calls).toContainEqual({ method: 'session.phoneState', params: { sessionId: 's1' } });
+    const item = await phoneItem(user);
+    expect(item).toHaveAttribute('aria-checked', 'true');
+    await user.click(item);
+    expect(client.calls).toContainEqual({ method: 'session.setPhoneAccess', params: { sessionId: 's1', enabled: false } });
+    expect(store.getState().phone.s1).toEqual({ status: 'off' });
+    expect(screen.queryByTestId('phone-chip')).toBeNull();
+  });
+  it('the chip opens the claude.ai link in the browser', async () => {
+    const client = createFakeHost({ 'session.phoneState': () => ({ status: 'on', url: 'https://claude.ai/code/abc' }) });
+    const { user } = renderWithIdx(<SessionHeader />, { client, state: state() });
+    await user.click(await screen.findByTestId('phone-chip'));
+    expect(pm().openExternal).toHaveBeenCalledWith('https://claude.ai/code/abc');
+  });
+  it("follows 'phone' state: connecting is dimmed, error is a warning with the reason in its tooltip", () => {
+    const { store } = renderWithIdx(<SessionHeader />, { state: state() });
+    const set = (phone: PhoneState) => act(() => store.setState({ phone: { s1: phone } }));
+    set({ status: 'connecting' });
+    expect(screen.getByTestId('phone-chip')).toHaveClass('text-subtle-foreground');
+    expect(screen.getByTestId('phone-chip')).toBeDisabled();
+    set({ status: 'error', error: 'not signed in to claude.ai' });
+    expect(screen.getByTestId('phone-chip')).toHaveClass('text-warning-foreground');
+    expect(screen.getByTestId('phone-chip')).toHaveAttribute('title', 'Phone access failed: not signed in to claude.ai');
+  });
+  it('a chat that has not started: the item is disabled ("After the first reply") and nothing is asked of the host', async () => {
+    const { user, client } = renderWithIdx(<SessionHeader />, { state: state(false) });
+    const item = await phoneItem(user);
+    expect(item).toHaveAttribute('aria-disabled', 'true');
+    expect(item).toHaveTextContent('After the first reply');
+    expect(client.calls.some((c) => c.method === 'session.phoneState')).toBe(false);
+  });
+});

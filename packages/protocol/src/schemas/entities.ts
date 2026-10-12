@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { CLAUDE_CLI, PERMISSION_MODE_IDS, SANDBOX_CLEANUP_MAX_DAYS } from '../config.js';
+import { CLAUDE_CLI, PERMISSION_MODE_IDS, PHONE_ACCESS, SANDBOX_CLEANUP_MAX_DAYS } from '../config.js';
 
 export const Id = z.string().min(1);
 /**
@@ -59,8 +59,41 @@ export const Session = z.object({
   lastEventAt: Timestamp,
   pinned: z.boolean(),
   archived: z.boolean(),
+  /** IDX-63: per-chat phone access (Remote Control). Absent = follow Settings ▸ Chats default. */
+  phoneAccess: z.boolean().optional(),
 });
 export type Session = z.infer<typeof Session>;
+
+/** IDX-63: phone access (Remote Control) of one chat, as the running CLI reports it. */
+export const PhoneState = z.object({
+  status: z.enum(['off', 'connecting', 'on', 'error']),
+  /** claude.ai/code link to the chat (open it on the phone, or in the Claude app). */
+  url: z.string().optional(),
+  error: z.string().optional(),
+});
+export type PhoneState = z.infer<typeof PhoneState>;
+
+/** IDX-63: a Claude Code conversation on this Mac (usually started in a terminal) for a project folder. */
+export const TerminalChat = z.object({
+  providerSessionId: Id,
+  title: z.string(),
+  lastModified: Timestamp,
+  projectId: ProjectId,
+  gitBranch: z.string().optional(),
+  firstPrompt: z.string().optional(),
+  /** The IDX chat that already holds it, if any (open that instead of importing twice). */
+  sessionId: Id.optional(),
+});
+export type TerminalChat = z.infer<typeof TerminalChat>;
+
+/** IDX-63: what new chats inherit from the user's Claude settings (~/.claude/settings.json), read at chat start. */
+export const ClaudeDefaults = z.object({
+  /** `permissions.defaultMode` mapped to an IDX mode; null when unset or unknown. */
+  permissionMode: PermissionMode.nullable(),
+  remoteControlAtStartup: z.boolean(),
+  showThinkingSummaries: z.boolean(),
+});
+export type ClaudeDefaults = z.infer<typeof ClaudeDefaults>;
 
 export const TextPart = z.object({ type: z.literal('text'), text: z.string() });
 export const ImagePart = z.object({ type: z.literal('image'), path: z.string().min(1) });
@@ -98,8 +131,10 @@ export const FilesChangedPart = z.object({
   /** Set by the host when it holds before/after snapshots for the turn; "Open diff" shows only then. */
   diff: z.boolean().optional(),
 });
+/** IDX-63: "Updated from terminal" marker before turns IDX read back from the transcript (terminal edits). */
+export const SyncedPart = z.object({ type: z.literal('synced'), source: z.literal('terminal'), count: z.number().int().nonnegative() });
 export const Part = z.discriminatedUnion('type', [
-  TextPart, ImagePart, ToolUsePart, ToolResultPart, ThinkingPart, WorkedPart, FilesChangedPart, UsagePart,
+  TextPart, ImagePart, ToolUsePart, ToolResultPart, ThinkingPart, WorkedPart, FilesChangedPart, UsagePart, SyncedPart,
 ]);
 export type Part = z.infer<typeof Part>;
 
@@ -113,6 +148,8 @@ export const Message = z.object({
   ts: Timestamp,
   /** File checkpoint attached to a user message (the target for "undo to here"). */
   checkpointId: z.string().min(1).optional(),
+  /** IDX-63: sent while a turn ran and not yet delivered to Claude (never stored; editable/cancellable). */
+  queued: z.boolean().optional(),
 });
 export type Message = z.infer<typeof Message>;
 
@@ -351,6 +388,8 @@ export const HostSettings = z.object({
   sandboxCleanupDays: z.number().int().min(0).max(SANDBOX_CLEANUP_MAX_DAYS),
   /** IDX-46/47: an explicit `claude` path (Settings ▸ Claude Code). Empty or absent = find it automatically. */
   claudePath: z.string().max(CLAUDE_CLI.pathMaxLength).optional(),
+  /** IDX-63: phone access for new chats; absent = follow-claude. */
+  phoneAccessDefault: z.enum(PHONE_ACCESS.defaults).optional(),
 });
 export type HostSettings = z.infer<typeof HostSettings>;
 

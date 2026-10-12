@@ -5,6 +5,7 @@ import { installPreloadMock } from './preloadMock';
 import { resetRestoreMemoryForTests } from '../store/restoreMemory';
 import { DEFAULT_PREFS, usePrefs } from '../theme/prefs';
 import { useInstalledEditors } from '../lib/editor';
+import { useClaudeDefaults } from '../store/claudeDefaults';
 
 class RO {
   observe() {}
@@ -28,5 +29,6 @@ afterEach(() => {
   cleanup();
   usePrefs.setState(DEFAULT_PREFS);
   useInstalledEditors.setState({ list: null, loading: false });
+  useClaudeDefaults.setState({ defaults: null });
   document.documentElement.removeAttribute('data-theme');
 });

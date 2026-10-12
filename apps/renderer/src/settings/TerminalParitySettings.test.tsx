@@ -1,0 +1,70 @@
+import { screen, waitFor, within } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import type { HostSettings, Profile } from '../host/rpc';
+import { createFakeHost } from '../test/fakeHost';
+import { makeProfile } from '../test/fixtures';
+import { renderWithIdx } from '../test/render';
+import { SettingsView } from './SettingsView';
+import { PROFILE_ENV_HELP } from './ProfileEnv';
+
+describe('ticket 63: Settings ▸ General ▸ Phone access for new chats', () => {
+  it('"Follow Claude Code (on|off)" names the user\'s own setting; picking On saves phoneAccessDefault', async () => {
+    let saved: Partial<HostSettings> = {};
+    const client = createFakeHost({
+      'claude.defaults': () => ({ permissionMode: null, remoteControlAtStartup: true, showThinkingSummaries: true }),
+      'settings.get': () => ({ sandboxCleanupDays: 14, ...saved }),
+      'settings.set': (p) => { saved = { ...saved, ...p }; return { sandboxCleanupDays: 14, ...saved }; },
+    });
+    const { user } = renderWithIdx(<SettingsView />, { client, state: { view: 'settings', settingsSection: 'general' } });
+    const trigger = await screen.findByRole('button', { name: 'Phone access for new chats: Follow Claude Code (on)' });
+    await user.click(trigger);
+    await user.click(screen.getByRole('menuitemcheckbox', { name: 'On' }));
+    expect(client.calls).toContainEqual({ method: 'settings.set', params: { phoneAccessDefault: 'on' } });
+    expect(await screen.findByRole('button', { name: 'Phone access for new chats: On' })).toBeInTheDocument();
+  });
+});
+
+describe('Settings ▸ Profiles: environment variables of a Claude profile', () => {
+  const setup = () => {
+    let profile: Profile = makeProfile({ id: 'personal', label: 'Personal', provider: 'claude', env: { OLD_KEY: '••••' } });
+    const client = createFakeHost({
+      'profile.list': () => [profile],
+      'profile.setEnv': (p) => {
+        const env = { ...profile.env };
+        if (p.value === null) delete env[p.name]; else env[p.name] = '••••';
+        profile = { ...profile, env };
+        return profile;
+      },
+    });
+    return { ...renderWithIdx(<SettingsView />, { client, state: { view: 'settings', settingsSection: 'profiles' } }) };
+  };
+  it('adds a variable (value never shown back) and the list refreshes', async () => {
+    const { user, client } = setup();
+    const form = await screen.findByRole('form', { name: 'Add variable to Personal' });
+    expect(screen.getByText(PROFILE_ENV_HELP)).toBeInTheDocument();
+    const value = within(form).getByLabelText('Variable value');
+    expect(value).toHaveAttribute('type', 'password');
+    await user.type(within(form).getByLabelText('Variable name'), 'API_KEY_21ST');
+    await user.type(value, 'sk-secret');
+    await user.click(within(form).getByRole('button', { name: 'Save variable' }));
+    expect(client.calls).toContainEqual({ method: 'profile.setEnv', params: { profileId: 'personal', name: 'API_KEY_21ST', value: 'sk-secret' } });
+    expect(await screen.findByText('API_KEY_21ST=••••')).toBeInTheDocument();
+    expect(screen.queryByText(/sk-secret/)).toBeNull();
+    expect(within(form).getByLabelText('Variable value')).toHaveValue('');
+  });
+  it('rejects a bad name before anything is sent', async () => {
+    const { user, client } = setup();
+    const form = await screen.findByRole('form', { name: 'Add variable to Personal' });
+    await user.type(within(form).getByLabelText('Variable name'), '1BAD-NAME');
+    await user.type(within(form).getByLabelText('Variable value'), 'x');
+    expect(within(form).getByRole('button', { name: 'Save variable' })).toBeDisabled();
+    expect(screen.getByRole('alert')).toHaveTextContent('letters, digits and _');
+    expect(client.calls.some((c) => c.method === 'profile.setEnv')).toBe(false);
+  });
+  it('Remove clears one (setEnv with null)', async () => {
+    const { user, client } = setup();
+    await user.click(await screen.findByRole('button', { name: 'Remove OLD_KEY' }));
+    expect(client.calls).toContainEqual({ method: 'profile.setEnv', params: { profileId: 'personal', name: 'OLD_KEY', value: null } });
+    await waitFor(() => expect(screen.queryByText('OLD_KEY=••••')).toBeNull());
+  });
+});

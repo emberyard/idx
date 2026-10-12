@@ -8,8 +8,13 @@ function indexFromEnd(list: readonly Message[], id: string): number {
   return -1;
 }
 
+/**
+ * ticket 63: a queued message (sent mid-turn, not yet delivered) arrives again without `queued` once Claude takes it:
+ * it replaces the queued copy (never a duplicate) and moves to its delivered place in time order.
+ */
 export function upsertMessage(list: readonly Message[], msg: Message): Message[] {
   const i = indexFromEnd(list, msg.id);
+  if (i !== -1 && list[i]!.queued && !msg.queued) return upsertMessage([...list.slice(0, i), ...list.slice(i + 1)], msg);
   if (i === -1) {
     const last = list.at(-1);
     // Appending in time order (the live case) needs no sort.
@@ -50,6 +55,15 @@ export function applySessionEvent(s: IdxState, ev: SessionEvent): Partial<IdxSta
     }
     case 'session':
       return { sessions: { ...s.sessions, [ev.session.id]: ev.session } };
+    case 'message_removed': {
+      const list = s.messages[ev.sessionId];
+      if (!list || !list.some((m) => m.id === ev.messageId)) return {};
+      return { messages: { ...s.messages, [ev.sessionId]: list.filter((m) => m.id !== ev.messageId) } };
+    }
+    case 'phone':
+      return { phone: { ...s.phone, [ev.sessionId]: ev.phone } };
+    default:
+      return {};
   }
 }
 
@@ -57,7 +71,7 @@ export function applySessionEvent(s: IdxState, ev: SessionEvent): Partial<IdxSta
 export function applySessionEvents(s: IdxState, events: readonly SessionEvent[]): Partial<IdxState> {
   let next = s;
   for (const ev of events) next = { ...next, ...applySessionEvent(next, ev) };
-  return next === s ? {} : { messages: next.messages, permissions: next.permissions, sessions: next.sessions };
+  return next === s ? {} : { messages: next.messages, permissions: next.permissions, sessions: next.sessions, phone: next.phone };
 }
 
 export const applyProjectChanged = (s: IdxState, project: Project): Partial<IdxState> => ({

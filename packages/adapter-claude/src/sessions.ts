@@ -12,6 +12,26 @@ export interface ClaudeSessionSummary {
   firstPrompt?: string | undefined;
 }
 
+/**
+ * IDX-63: where a conversation's transcript stands. `leaf` is the uuid of its newest main-chain entry: when it moves
+ * without IDX having written, another process (a terminal `claude --resume`) added turns.
+ */
+export interface TranscriptMark { lastModified: number; fileSize: number; leaf: string | null }
+
+export async function transcriptMark(
+  providerSessionId: string,
+  opts: { dir?: string | undefined; fns?: SessionStoreFns | undefined; known?: TranscriptMark | undefined } = {},
+): Promise<TranscriptMark | undefined> {
+  const fns = opts.fns ?? realSessionFns;
+  const info = await fns.getSessionInfo(providerSessionId, opts.dir === undefined ? undefined : { dir: opts.dir });
+  if (info === undefined) return undefined;
+  const fileSize = info.fileSize ?? 0;
+  // Unchanged file: no need to read the transcript again.
+  if (opts.known && opts.known.lastModified === info.lastModified && opts.known.fileSize === fileSize) return opts.known;
+  const rows = await fns.getSessionMessages(providerSessionId, opts.dir === undefined ? undefined : { dir: opts.dir });
+  return { lastModified: info.lastModified, fileSize, leaf: rows.at(-1)?.uuid ?? null };
+}
+
 export async function listClaudeSessions(
   opts: { dir?: string; limit?: number; offset?: number } = {},
   fns: SessionStoreFns = realSessionFns,
@@ -28,11 +48,11 @@ export interface ClaudeHistory { messages: DriverMessage[]; checkpoints: Array<{
 export async function loadClaudeHistory(
   providerSessionId: string,
   sessionId: string,
-  opts: { now?: () => number; fns?: SessionStoreFns } = {},
+  opts: { now?: () => number; fns?: SessionStoreFns; dir?: string | undefined } = {},
 ): Promise<ClaudeHistory> {
   const fns = opts.fns ?? realSessionFns;
   const now = opts.now ?? Date.now;
-  const rows = await fns.getSessionMessages(providerSessionId);
+  const rows = await fns.getSessionMessages(providerSessionId, opts.dir === undefined ? undefined : { dir: opts.dir });
   const messages: DriverMessage[] = [];
   const checkpoints: ClaudeHistory['checkpoints'] = [];
   const assistantAt = new Map<string, number>();

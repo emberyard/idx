@@ -1,6 +1,6 @@
 import { DEFAULT_SESSION_TITLE, keysFor } from '#config';
 import { formatShortcut } from '../lib/format';
-import { Archive, ArrowDownToLine, ChevronDown, Copy, Ellipsis, GitFork, Pencil, PictureInPicture2, Pin, PinOff, SquareTerminal } from 'lucide-react';
+import { Archive, ArrowDownToLine, ChevronDown, Copy, Ellipsis, GitFork, Pencil, PictureInPicture2, Pin, PinOff, Smartphone, SquareTerminal } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { useShortcuts } from '../keys/shortcuts';
 import { copyText } from '../lib/clipboard';
@@ -19,6 +19,28 @@ import { transcriptMarkdown } from './transcriptMarkdown';
 import { latestUsage } from './usage';
 import { formatTokens, formatUsd } from '../lib/format';
 import { EMPTY_MESSAGES } from '../store/store';
+import { useOpenInTerminalConfirm } from './OpenInTerminalConfirm';
+import { preload } from '../host/preload';
+import type { PhoneState } from '../host/rpc';
+
+/**
+ * ticket 63: phone access (Claude Code Remote Control) of the chat in front. Quiet chip: on = opens the claude.ai/code
+ * link; connecting = dimmed; error = warning tone, the reason in its tooltip. Off shows nothing.
+ */
+function PhoneChip({ phone, className }: { phone: PhoneState | undefined; className?: string | undefined }) {
+  if (!phone || phone.status === 'off') return null;
+  const url = phone.url;
+  const tip = phone.status === 'error' ? `Phone access failed${phone.error ? `: ${phone.error}` : ''}`
+    : phone.status === 'connecting' ? 'Connecting phone access…' : 'Open this chat on your phone or in the Claude app';
+  return (
+    <button type="button" data-testid="phone-chip" data-status={phone.status} title={tip} aria-label={`Phone: ${tip}`}
+      disabled={phone.status !== 'on' || !url} onClick={() => { if (url) void preload().openExternal(url); }}
+      className={cn(chip, 'shrink-0 transition-quick hover:bg-hover hover:text-foreground disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+        phone.status === 'connecting' && 'text-subtle-foreground', phone.status === 'error' && 'text-warning-foreground', className)}>
+      <Smartphone aria-hidden />Phone
+    </button>
+  );
+}
 
 const chip = 'inline-flex h-control-xs min-w-0 shrink items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground [&_svg]:size-icon-sm [&_svg]:shrink-0';
 
@@ -75,6 +97,18 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
   const inViewWindow = useIdx((s) => s.windowKind === 'view');
   const [editing, setEditing] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const handoff = useOpenInTerminalConfirm();
+  const phone = useIdx((s) => (sessionId ? s.phone[sessionId] : undefined));
+  const startedId = session?.providerSessionId !== undefined ? sessionId : null;
+  // ticket 63: a started chat's phone access as the host knows it now; 'phone' events keep it current afterwards.
+  useEffect(() => {
+    if (!startedId || !enabled) return;
+    let live = true;
+    client.call('session.phoneState', { sessionId: startedId }).then((p) => {
+      if (live && p && !store.getState().phone[startedId]) store.setState((s) => ({ phone: { ...s.phone, [startedId]: p } }));
+    }, () => undefined);
+    return () => { live = false; };
+  }, [startedId, enabled, client, store]);
   const menuAnchor = useRef<HTMLDivElement>(null);
   // ⌘⇧E (shortcut table): rename lives where the title is, so it works while this row is shown.
   useShortcuts({ 'session.rename': () => { if (sessionId) setEditing(true); } });
@@ -83,6 +117,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
   const noDrag = embedded ? 'app-no-drag' : undefined;
   const Row = embedded ? 'div' : 'header';
   const started = session.providerSessionId !== undefined;
+  const phoneOn = phone?.status === 'on' || phone?.status === 'connecting';
   const title = session.title || DEFAULT_SESSION_TITLE;
   // A quick chat's sandbox is named after its first prompt, i.e. the chat title: "x / x" says nothing twice.
   // An untitled quick chat has no place to show either (its generated `chat-<id>` is a folder id, not a name).
@@ -107,7 +142,9 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
       ? { kind: 'item', id: 'dock-back', label: 'Dock back', icon: ArrowDownToLine, description: formatShortcut(keysFor('view.dockBack')), onSelect: () => void actions.dockBack() }
       : { kind: 'item', id: 'pop-out', label: 'Pop out to new window', icon: PictureInPicture2, description: formatShortcut(keysFor('view.popOut')),
         onSelect: () => void actions.popOut({ kind: 'session', projectId: session.projectId, ref: { sessionId } }) },
-    { kind: 'item', id: 'terminal', label: 'Open in terminal', icon: SquareTerminal, disabled: !started, ...(started ? {} : { description: 'After the first reply' }), onSelect: () => void actions.openTerminal(sessionId) },
+    { kind: 'item', id: 'phone', label: 'Allow phone access', icon: Smartphone, checked: phoneOn, disabled: !started,
+      ...(started ? {} : { description: 'After the first reply' }), onSelect: () => void actions.setPhoneAccess(sessionId, !phoneOn) },
+    { kind: 'item', id: 'terminal', label: 'Open in terminal', icon: SquareTerminal, disabled: !started, ...(started ? {} : { description: 'After the first reply' }), onSelect: () => handoff.confirm(() => void actions.openTerminal(sessionId)) },
     // Decision D4: the session's folder in any installed editor, config order; Finder is Reveal in Finder.
     ...(project ? [{ kind: 'separator', id: 'sep-open-in' } satisfies MenuEntry, ...openIn(project.path)] : []),
   ];
@@ -142,9 +179,11 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
           {`≈ ${formatUsd(usage.totalCostUsd)} · ${formatTokens(usage.totalTokens)} tokens`}
         </span>
       ) : null}
+      <PhoneChip phone={phone} className={noDrag} />
       {/* ticket 58: no model / mode chips here — the composer right below shows (and changes) both. */}
       <DropdownMenu label="Chat" align="end" entries={entries} anchorRef={menuAnchor} open={menuOpen} onOpenChange={setMenuOpen}
         trigger={(p) => <Button {...p} aria-label="More chat actions" size="xs" variant="ghost-muted" className={cn('size-control-xs px-0', noDrag)}><Ellipsis /></Button>} />
+      {handoff.dialog}
     </Row>
   );
 }

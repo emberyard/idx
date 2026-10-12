@@ -9,7 +9,10 @@ interface SessionRow {
   id: string; project_id: string; profile_id: string; kind: SessionKind; title: string; status: SessionStatus;
   provider_session_id: string | null; model: string | null; permission_mode: PermissionMode | null; last_error: string | null;
   created_at: number; updated_at: number; last_event_at: number; pinned: number; archived: number;
+  phone_access?: number | null; transcript_mark?: string | null;
 }
+/** IDX-63: where a chat's Claude transcript stood when IDX last wrote to it. */
+export interface StoredTranscriptMark { lastModified: number; fileSize: number; leaf: string | null }
 interface MessageRow { id: string; session_id: string; role: Role; parts: string; ts: number; checkpoint_id: string | null }
 interface PermissionRow {
   id: string; session_id: string; tool: string; input: string; suggestions: string | null;
@@ -31,7 +34,7 @@ function permissionMeta(p: Permission): PermissionMeta | null {
 const COLUMNS = {
   title: 'title', status: 'status', providerSessionId: 'provider_session_id', model: 'model',
   permissionMode: 'permission_mode', lastError: 'last_error', updatedAt: 'updated_at', lastEventAt: 'last_event_at',
-  pinned: 'pinned', archived: 'archived', profileId: 'profile_id',
+  pinned: 'pinned', archived: 'archived', profileId: 'profile_id', phoneAccess: 'phone_access',
 } as const;
 
 export type SessionPatch = { [K in keyof typeof COLUMNS]?: Session[K] | undefined };
@@ -48,6 +51,7 @@ function toSession(r: SessionRow): Session {
     ...(r.last_error === null ? {} : { lastError: r.last_error }),
     createdAt: r.created_at, updatedAt: r.updated_at, lastEventAt: r.last_event_at,
     pinned: r.pinned === 1, archived: r.archived === 1,
+    ...(r.phone_access === null || r.phone_access === undefined ? {} : { phoneAccess: r.phone_access === 1 }),
   };
 }
 
@@ -101,6 +105,36 @@ export class SessionStore {
     const s = this.getSession(id);
     if (!s) throw new Error(`Unknown session ${id}`);
     return s;
+  }
+
+  /** IDX-63: the transcript mark (not part of the wire Session). */
+  getTranscriptMark(id: string): StoredTranscriptMark | undefined {
+    const row = this.db.prepare('SELECT transcript_mark FROM sessions WHERE id = ?').get(id) as { transcript_mark: string | null } | undefined;
+    if (!row?.transcript_mark) return undefined;
+    try {
+      return JSON.parse(row.transcript_mark) as StoredTranscriptMark;
+    } catch {
+      return undefined;
+    }
+  }
+
+  setTranscriptMark(id: string, mark: StoredTranscriptMark | undefined): void {
+    this.db.prepare('UPDATE sessions SET transcript_mark = ? WHERE id = ?').run(mark === undefined ? null : JSON.stringify(mark), id);
+  }
+
+  /** IDX-63: the IDX chat (not archived first) holding this Claude conversation, if any. */
+  findByProviderSession(providerSessionId: string): Session | undefined {
+    const row = this.db.prepare('SELECT * FROM sessions WHERE provider_session_id = ? ORDER BY archived ASC, last_event_at DESC LIMIT 1')
+      .get(providerSessionId) as SessionRow | undefined;
+    return row ? toSession(row) : undefined;
+  }
+
+  /** IDX-63: ids of the given messages that this chat already holds. */
+  knownMessageIds(sessionId: string, ids: readonly string[]): Set<string> {
+    const known = new Set<string>();
+    const st = this.stmt('SELECT 1 FROM messages WHERE session_id = ? AND id = ?');
+    for (const id of ids) if (st.get(sessionId, id) !== undefined) known.add(id);
+    return known;
   }
 
   recentResumable(kind: SessionKind, limit: number): Session[] {

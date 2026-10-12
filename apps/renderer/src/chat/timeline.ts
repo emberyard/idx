@@ -5,7 +5,10 @@ export interface ChangedFile { path: string; add: number; del: number }
 export interface ToolCall { id: string; name: string; input: unknown; output: string | null; isError: boolean }
 export type WorkEntry = { kind: 'tool'; call: ToolCall } | { kind: 'thinking'; text: string } | { kind: 'note'; text: string };
 export type TimelineItem =
-  | { kind: 'user'; id: string; text: string; images: string[] }
+  /** `queued` (ticket 63): sent mid-turn, not yet delivered to Claude; always shown last, editable / cancellable. */
+  | { kind: 'user'; id: string; text: string; images: string[]; queued?: true }
+  /** ticket 63: "Updated from terminal": the turns after it were read back from a terminal session. */
+  | { kind: 'synced'; id: string; count: number }
   | { kind: 'work'; id: string; durationMs: number | null; startedAt: number; entries: WorkEntry[]; live: boolean; usage?: Usage }
   | { kind: 'text'; id: string; text: string; streaming: boolean; answer?: Answer }
   | { kind: 'files'; id: string; messageId: string; files: ChangedFile[]; diff: boolean };
@@ -14,7 +17,8 @@ export type TimelineItem =
 /** `usage` only on turns with no work row (text-only), where "Worked for…" cannot carry it. */
 export interface Answer { markdown: string; promptId: string | null; usage?: Usage }
 interface Turn { startedAt: number; promptId: string | null; parts: { part: Part; messageId: string }[] }
-const isWork = (p: Part) => p.type === 'tool_use' || p.type === 'tool_result' || p.type === 'thinking';
+/** An empty thinking block (the API omitted its summary) is no work at all: it shows nothing (ticket 63). */
+const isWork = (p: Part) => p.type === 'tool_use' || p.type === 'tool_result' || (p.type === 'thinking' && p.text.trim() !== '');
 const stringify = (v: unknown) => (typeof v === 'string' ? v : JSON.stringify(v, null, 2));
 const isPrompt = (m: Message) => m.role === 'user' && !m.parts.some((p) => p.type === 'tool_result');
 
@@ -34,7 +38,7 @@ function foldTurn(turn: Turn, live: boolean): TimelineItem[] {
       } else if (part.type === 'tool_result') {
         const c = calls.get(part.id);
         if (c) { c.output = stringify(part.output); c.isError = part.isError; }
-      } else if (part.type === 'thinking') entries.push({ kind: 'thinking', text: part.text });
+      } else if (part.type === 'thinking') { if (part.text.trim()) entries.push({ kind: 'thinking', text: part.text }); }
       else if (part.type === 'text' && part.text.trim()) entries.push({ kind: 'note', text: part.text });
     }
     const worked = parts.find((p) => p.part.type === 'worked')?.part;
@@ -86,8 +90,13 @@ function userItem(m: Message): TimelineItem {
     id: m.id,
     text: m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n'),
     images: m.parts.flatMap((p) => (p.type === 'image' ? [p.path] : [])),
+    ...(m.queued ? { queued: true as const } : {}),
   };
 }
+
+const syncedPart = (m: Message) => (m.role === 'system' ? m.parts.find((p) => p.type === 'synced') : undefined);
+/** Queued items are rebuilt only when their message object changes. */
+const queuedCache = new WeakMap<Message, TimelineItem>();
 
 function groupItems(g: Group, live: boolean): TimelineItem[] {
   const key = g.prompt ?? g.msgs[0];
@@ -104,9 +113,18 @@ function groupItems(g: Group, live: boolean): TimelineItem[] {
 }
 
 export function buildTimeline(messages: readonly Message[], working: boolean): TimelineItem[] {
-  const groups: Group[] = [];
+  const groups: (Group | { synced: TimelineItem })[] = [];
+  const queued: Message[] = [];
   let g: Group | null = null;
   for (const m of messages) {
+    // ticket 63: a queued message is not part of any turn yet (Claude has not seen it): it waits at the bottom.
+    if (m.queued) { queued.push(m); continue; }
+    const synced = syncedPart(m);
+    if (synced?.type === 'synced') {
+      groups.push({ synced: { kind: 'synced', id: m.id, count: synced.count } });
+      g = null;
+      continue;
+    }
     if (isPrompt(m)) {
       g = { prompt: m, startedAt: m.ts, msgs: [] };
       groups.push(g);
@@ -115,7 +133,17 @@ export function buildTimeline(messages: readonly Message[], working: boolean): T
       g.msgs.push(m);
     }
   }
+  let lastTurn = -1;
+  groups.forEach((grp, i) => { if (!('synced' in grp)) lastTurn = i; });
   const out: TimelineItem[] = [];
-  groups.forEach((grp, i) => { out.push(...groupItems(grp, i === groups.length - 1 && working)); });
+  groups.forEach((grp, i) => {
+    if ('synced' in grp) out.push(grp.synced);
+    else out.push(...groupItems(grp, i === lastTurn && working));
+  });
+  for (const m of queued) {
+    let item = queuedCache.get(m);
+    if (!item) { item = userItem(m); queuedCache.set(m, item); }
+    out.push(item);
+  }
   return out;
 }

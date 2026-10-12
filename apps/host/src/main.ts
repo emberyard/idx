@@ -1,4 +1,5 @@
 import { ENV_DATA_DIR, ENV_FAKE_DRIVER, ENV_SECRETS_PROVIDER_STDIN, SECRETS } from '@idx/protocol/config';
+import { readClaudeDefaults } from './claude/user-settings.js';
 import { defaultDrivers, defaultModelProbe } from './drivers.js';
 import { installLastResortHandlers } from './last-resort.js';
 import { readFirstLine } from './secrets/stdin-token.js';
@@ -17,6 +18,8 @@ installLastResortHandlers(process, (message, extra) => { console.error(`[idx-hos
 const host = await startHost({
   drivers: ({ claudeCli }) => defaultDrivers(process.env, { claudeExecutable: () => claudeCli.currentPath() }),
   claudePreflight: process.env[ENV_FAKE_DRIVER] !== '1',
+  // IDX-63: new chats start like a terminal `claude` (defaultMode, thinking summaries, Remote Control at startup).
+  ...(process.env[ENV_FAKE_DRIVER] === '1' ? {} : { claudeDefaults: () => readClaudeDefaults() }),
   modelProbe: ({ claudeCli, paths }) => defaultModelProbe(process.env, { ensureClaude: () => claudeCli.ensure(), cwd: paths.root }),
   secretsProviderToken, ...(dataDir ? { dataDir } : {}),
 });

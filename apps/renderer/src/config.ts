@@ -3,6 +3,13 @@ export {
   PRODUCT_NAME, APP_ID, RENDERER, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, QUICK_CHAT_NAME_PREFIX, QUICK_CHAT_ID_LENGTH, SANDBOX_CLEANUP_MAX_DAYS, MODELS, URGENT_ATTENTION_KINDS,
   PERMISSION_MODES, PERMISSION_MODE_IDS, DEFAULT_PERMISSION_MODE, permissionModeInfo, LAYOUT, PERF, HISTORY, LIFECYCLE,
   CLAUDE_CLI, SHORTCUTS, SHORTCUT_SCOPE_LABELS, shortcutInfo, keysFor, EDITORS, EDITOR_IDS, SYSTEM_EDITOR_LABEL, editorLabel, OPEN_IN, GEMINI_SIGN_IN, FILES_PANEL, COMPOSER, ABOUT, UPDATE_PILL, UNITS, DAY_MS, SEARCH, MCP, SECRETS,
+  TERMINAL_CHATS, PHONE_ACCESS,
 } from '@idx/protocol/config';
 export { DATA_REMOVAL } from '@idx/protocol/config-desktop';
-export type { ShortcutId, ShortcutInfo, ShortcutScope, EditorChoice, EditorId, GeminiSignIn, OpenInTarget } from '@idx/protocol/config';
+export type { PhoneAccessDefault, ShortcutId, ShortcutInfo, ShortcutScope, EditorChoice, EditorId, GeminiSignIn, OpenInTarget } from '@idx/protocol/config';
+
+/** ticket 63: renderer-only keys and copy for terminal parity. */
+export const TERMINAL_PARITY_UI = {
+  /** localStorage flag: the "Open in terminal?" heads-up was dismissed with Don't show again. */
+  handoffConfirmSkipKey: 'idx.openInTerminal.skipConfirm',
+} as const;

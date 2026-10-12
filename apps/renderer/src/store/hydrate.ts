@@ -8,7 +8,21 @@ import { profileForProject, sortProfiles } from './profiles';
 import { createSessionEventQueue } from './eventQueue';
 import { applyProjectChanged, applySessionEvents, applyWindowChanged } from './reduce';
 import { failed, type History, type IdxState, type IdxStore, LOADING, READY } from './store';
-import { windowPlaces } from './selectors';
+import { selectActiveSessionId, windowPlaces } from './selectors';
+import { loadClaudeDefaults, useClaudeDefaults } from './claudeDefaults';
+
+/**
+ * ticket 63: (re)reads Claude Code's defaults. When the mode they start new chats in changed, a composer that has no chat
+ * yet (Home, ⌘N, a project's blank composer) takes it at once; a running chat keeps its own mode.
+ */
+export async function syncClaudeDefaults(client: HostClient, store: IdxStore): Promise<void> {
+  const before = useClaudeDefaults.getState().defaults?.permissionMode ?? null;
+  const fresh = await loadClaudeDefaults(client);
+  if (!fresh || fresh.permissionMode === before) return;
+  const s = store.getState();
+  if (selectActiveSessionId(s) !== null) return;
+  store.setState({ draft: { ...s.draft, mode: modeForProject(s.activeProjectId) } });
+}
 
 /** ticket 7: popped-out views. A host without views (older build, test fake) = none popped out. */
 export async function loadViews(client: HostClient, store: IdxStore): Promise<void> {
@@ -170,6 +184,13 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
       for (const id of get().windowProjectIds) if (!get().sessionsLoad[id]) void loadSessions(client, store, id);
     }),
   ];
+  // ticket 63: Claude Code's defaults (new-chat mode, phone access); re-read when the window comes back to the front.
+  const onFocus = () => { void syncClaudeDefaults(client, store); };
+  if (typeof window !== 'undefined') {
+    window.addEventListener('focus', onFocus);
+    offs.push(() => window.removeEventListener('focus', onFocus));
+  }
+  const defaults = syncClaudeDefaults(client, store);
   set({ boot: LOADING });
   try {
     const [projects, windows, attention, rawProfiles] = await Promise.all([
@@ -207,7 +228,7 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
     const front = activeProjectId ? get().activeSessionByProject[activeProjectId] : null;
     // A restored chat needs markdown at once (else its rows render as plain text, then re-flow).
     if (front) { void preloadMarkdown(); void loadMessages(client, store, front); }
-    await Promise.all([...windowProjectIds.map((id) => loadSessions(client, store, id)), loadViews(client, store)]);
+    await Promise.all([...windowProjectIds.map((id) => loadSessions(client, store, id)), loadViews(client, store), defaults]);
     set((s) => ({ activeSessionByProject: Object.fromEntries(Object.entries(s.activeSessionByProject).filter(([, sid]) => !sid || !s.sessions[sid]?.archived)) }));
     const st = get();
     if (st.pinnedChats === null) set(migrateStripChats(st));

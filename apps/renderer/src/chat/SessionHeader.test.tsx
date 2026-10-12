@@ -92,6 +92,8 @@ describe('SessionHeader', () => {
     await user.click(within(await openMenu(user)).getByRole('menuitem', { name: /^Finder/ }));
     expect(pm().revealInFinder).toHaveBeenCalledWith('/Users/r/site');
     await user.click(within(await openMenu(user)).getByRole('menuitem', { name: /Open in terminal/ }));
+    // ticket 63: a heads-up first (one writer at a time).
+    await user.click(within(screen.getByRole('dialog', { name: 'Open in terminal?' })).getByRole('button', { name: 'Open in terminal' }));
     expect(store.getState().terminals.p1?.[0]?.launch).toEqual({ type: 'claude-handoff', sessionId: 's1', remoteControl: false });
     await user.click(within(await openMenu(user)).getByRole('menuitem', { name: /Fork/ }));
     expect(client.calls).toContainEqual({ method: 'session.fork', params: { sessionId: 's1' } });

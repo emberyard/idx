@@ -23,6 +23,12 @@ export function formatUsd(v: number): string {
   return `$${v.toFixed(2)}`;
 }
 
+/** ticket 63: "just now" / "5m ago" / "3d ago" for a list row's secondary text. */
+export function relativeAge(ms: number): string {
+  const age = formatAge(ms);
+  return age === 'now' ? 'just now' : `${age} ago`;
+}
+
 export function formatAge(ms: number): string {
   const { minuteMs, minutesPerHour: perHour, hoursPerDay: perDay } = UNITS;
   const m = Math.floor(ms / minuteMs);
