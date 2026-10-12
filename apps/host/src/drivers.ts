@@ -1,8 +1,9 @@
-import { ClaudeDriver } from '@idx/adapter-claude';
+import { ClaudeDriver, probeClaudeModels } from '@idx/adapter-claude';
 import { ENV_FAKE_DRIVER } from '@idx/protocol/config';
-import type { DriverRegistry } from '@idx/protocol/driver';
+import { MODELS } from '@idx/protocol/config';
+import type { DriverRegistry, ModelOption } from '@idx/protocol/driver';
 import { claudeDriverConfig } from './claude-config.js';
-import { FAKE_DEV_COMMANDS, FakeDriver } from './sessions/fake-driver.js';
+import { FAKE_DEV_COMMANDS, FAKE_DEV_MODELS, FakeDriver } from './sessions/fake-driver.js';
 
 /**
  * The drivers the daemon binary starts with. Gemini is added by subsystem E inside startHost.
@@ -14,10 +15,26 @@ export function defaultDrivers(
   opts: { claudeExecutable?: (() => string) | undefined } = {},
 ): DriverRegistry {
   if (env[ENV_FAKE_DRIVER] === '1') {
-    return { claude: (sessionId) => Object.assign(new FakeDriver(sessionId, { autoReply: true }), { commands: FAKE_DEV_COMMANDS }) };
+    return { claude: (sessionId) => Object.assign(new FakeDriver(sessionId, { autoReply: true }), { commands: FAKE_DEV_COMMANDS, models: FAKE_DEV_MODELS }) };
   }
   const cfg = claudeDriverConfig({ env });
   return {
     claude: (sessionId) => new ClaudeDriver({ sessionId, ...cfg, claudeExecutable: opts.claudeExecutable?.() ?? cfg.claudeExecutable, baseEnv: { ...env } }),
   };
+}
+
+/**
+ * Cold-start model list (11 Oct open item): the real CLI's `supportedModels()` with no session, or the fake list
+ * under `IDX_FAKE_DRIVER=1`. Uses the process env (the personal profile); a live session of another profile
+ * replaces the cache with its own list.
+ */
+export function defaultModelProbe(
+  env: Readonly<Record<string, string | undefined>>,
+  ctx: { ensureClaude: () => Promise<string>; cwd: string },
+): () => Promise<ModelOption[]> {
+  if (env[ENV_FAKE_DRIVER] === '1') return () => Promise.resolve(FAKE_DEV_MODELS);
+  const cfg = claudeDriverConfig({ env });
+  return async () => probeClaudeModels({
+    claudeExecutable: await ctx.ensureClaude(), cwd: ctx.cwd, baseEnv: { ...env }, clientApp: cfg.clientApp, timeoutMs: MODELS.probeTimeoutMs,
+  });
 }

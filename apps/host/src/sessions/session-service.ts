@@ -20,7 +20,7 @@ import { DeltaBatcher } from './delta-batcher.js';
 import { ModelCache, toModelInfo } from './model-cache.js';
 import { CommandCache } from './command-cache.js';
 import type { SlashCommand } from '@idx/protocol/schemas';
-import type { CommandInfo } from '@idx/protocol/driver';
+import type { CommandInfo, ModelOption } from '@idx/protocol/driver';
 
 /** Driver `CommandInfo` → protocol `SlashCommand` (empty hints dropped; the terminal-only flag kept for the menu). */
 const toSlashCommands = (list: readonly CommandInfo[]): SlashCommand[] => list.map((c) => ({
@@ -36,6 +36,8 @@ export interface SessionServiceDeps extends HostDeps {
   readonly attention: AttentionService;
   /** IDX-46: when set, every Claude launch first checks a `claude` CLI exists (absent in tests with fake drivers). */
   readonly claudeCli?: Pick<ClaudeCliService, 'ensure'> | undefined;
+  /** Asks the CLI for its model list without a session (cold-start picker). Absent in tests that don't need it. */
+  readonly modelProbe?: (() => Promise<ModelOption[]>) | undefined;
 }
 
 export interface CreateSessionInput {
@@ -96,6 +98,7 @@ export class SessionService {
   private readonly launchErrors = new Map<string, unknown>();
   private readonly modelCache: ModelCache;
   private readonly commandCache: CommandCache;
+  private probing: Promise<ModelInfo[]> | null = null;
   readonly snapshots: TurnSnapshots;
 
   constructor(private readonly deps: SessionServiceDeps) {
@@ -291,7 +294,26 @@ export class SessionService {
         if (live.length > 0) return live;
       }
     }
-    return this.modelCache.read();
+    const cached = this.modelCache.read();
+    // Nothing ever seen (first launch): wait for the CLI's own list instead of showing only "default".
+    return cached.length > 0 || !this.deps.modelProbe ? cached : this.probeModels();
+  }
+
+  /** Startup: probe the CLI's model list when the cache is missing or older than MODELS.probeMaxAgeMs. Never throws. */
+  refreshModelsIfStale(): Promise<ModelInfo[]> {
+    if (!this.deps.modelProbe || this.modelCache.ageMs() < MODELS.probeMaxAgeMs) return Promise.resolve(this.modelCache.read());
+    return this.probeModels();
+  }
+
+  /** One probe at a time; a failure is logged and the cache (possibly empty) stands. */
+  private probeModels(): Promise<ModelInfo[]> {
+    const probe = this.deps.modelProbe;
+    if (!probe) return Promise.resolve(this.modelCache.read());
+    this.probing ??= probe().then(
+      (list) => { this.modelCache.write(list.map(toModelInfo)); return this.modelCache.read(); },
+      (err: unknown) => { this.deps.log('model list probe failed', err); return this.modelCache.read(); },
+    ).finally(() => { this.probing = null; });
+    return this.probing;
   }
 
   /** Per-turn unified diffs; `messageId` is the turn summary carrying `files_changed`. */

@@ -1,0 +1,61 @@
+import type { ModelInfo, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
+import type { ModelOption } from '@idx/protocol/driver';
+import { AsyncQueue } from './async-queue.js';
+import { mergeEnv } from './options.js';
+import { realQuery, type QueryFn } from './transport.js';
+
+export interface ModelProbeInput {
+  claudeExecutable: string;
+  /** Any existing folder; nothing is written there. */
+  cwd: string;
+  baseEnv: Record<string, string | undefined>;
+  profileEnv?: Record<string, string> | undefined;
+  clientApp?: string | undefined;
+  timeoutMs: number;
+  query?: QueryFn | undefined;
+}
+
+/** SDK `ModelInfo` → contract `ModelOption` (same mapping as `ClaudeDriver.supportedModels`). */
+export function toModelOption(m: ModelInfo): ModelOption {
+  return {
+    value: m.value, displayName: m.displayName, description: m.description, supportsAutoMode: m.supportsAutoMode === true,
+    ...(m.resolvedModel === undefined ? {} : { resolvedModel: m.resolvedModel }),
+  };
+}
+
+/**
+ * The CLI's model list before any session exists (11 Oct open item: the picker had nothing on a cold start).
+ * Starts the CLI with a streaming prompt that never sends a message, reads `supportedModels()` from the
+ * `initialize` answer, and closes it. No turn runs, so no tokens are spent, and `persistSession: false` keeps
+ * the probe out of `~/.claude/projects`. No MCP servers are started (`strictMcpConfig` with none given).
+ */
+export async function probeClaudeModels(i: ModelProbeInput): Promise<ModelOption[]> {
+  const input = new AsyncQueue<SDKUserMessage>();
+  const q = (i.query ?? realQuery)({
+    prompt: input,
+    options: {
+      cwd: i.cwd,
+      pathToClaudeCodeExecutable: i.claudeExecutable,
+      settingSources: ['user'],
+      persistSession: false,
+      strictMcpConfig: true,
+      mcpServers: {},
+      env: mergeEnv(i.baseEnv, i.profileEnv ?? {}, i.clientApp),
+    },
+  });
+  // Drain the message stream so the SDK never blocks on back-pressure; it ends when the query closes.
+  const drain = (async () => { try { for await (const _ of q) { /* no turn runs */ } } catch { /* closed */ } })();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const models = await Promise.race([
+      q.supportedModels(),
+      new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(`model probe timed out after ${i.timeoutMs} ms`)), i.timeoutMs); }),
+    ]);
+    return models.map(toModelOption);
+  } finally {
+    if (timer) clearTimeout(timer);
+    input.close();
+    q.close();
+    await Promise.race([drain, new Promise((r) => setTimeout(r, 1_000))]);
+  }
+}

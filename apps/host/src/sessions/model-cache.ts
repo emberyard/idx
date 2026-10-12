@@ -34,6 +34,16 @@ export class ModelCache {
     }
   }
 
+  /** How old the cached list is; `Infinity` when there is none. */
+  ageMs(): number {
+    try {
+      const c = CacheFile.parse(JSON.parse(readFileSync(this.file, 'utf8')));
+      return c.models.length > 0 ? Math.max(0, this.now() - c.savedAt) : Infinity;
+    } catch {
+      return Infinity;
+    }
+  }
+
   /** An empty list never replaces a good cache (a driver that failed to answer is not news). */
   write(models: readonly ModelInfo[]): void {
     if (models.length === 0) return;
