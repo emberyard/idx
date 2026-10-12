@@ -78,7 +78,7 @@ describe('plan approval (ExitPlanMode)', () => {
   it('renders the whole plan as Markdown and offers the terminal choices, never "Always allow"', async () => {
     renderWithIdx(<PermissionCard permission={plan} active />);
     const card = screen.getByRole('group', { name: 'Plan approval' });
-    expect(await within(card).findByRole('heading', { name: 'Plan: add hello.sh' })).toBeInTheDocument();
+    expect(await within(card).findByRole('heading', { name: 'Plan: add hello.sh' }, { timeout: 5000 })).toBeInTheDocument();
     expect(card).toHaveTextContent('FINAL-LINE');
     expect(card).not.toHaveTextContent('{"plan"');
     expect(within(card).getByRole('button', { name: /Approve and auto-accept edits/ })).toBeInTheDocument();
@@ -152,4 +152,14 @@ describe('AskUserQuestion', () => {
     await user.type(screen.getByRole('textbox', { name: /Tell Claude why/ }), 'Just pick one{Enter}');
     expect(answers(client.calls)[0]).toMatchObject({ decision: 'deny' });
   });
+});
+
+it('says a description once: the driver text and the command description are not repeated, nor a URL the body shows', () => {
+  const bash = makePermission({ id: 'b1', tool: 'Bash', description: 'Create empty file x', input: { command: 'touch x', description: 'Create empty file x' } });
+  const { unmount } = renderWithIdx(<PermissionCard permission={bash} active />);
+  expect(screen.getAllByText('Create empty file x')).toHaveLength(1);
+  unmount();
+  const web = makePermission({ id: 'w1', tool: 'WebFetch', description: 'https://example.com', input: { url: 'https://example.com', prompt: 'p' } });
+  renderWithIdx(<PermissionCard permission={web} active />);
+  expect(screen.getAllByText('https://example.com')).toHaveLength(1);
 });

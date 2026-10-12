@@ -110,7 +110,9 @@ function PermissionBody({ permission }: { permission: Permission }) {
   if (mcpName(tool) || !['Bash', 'Read', 'Grep', 'Glob', 'WebFetch', 'WebSearch', 'Agent', 'Task', 'Skill'].includes(tool)) {
     return <div className="mt-2"><KeyValueView input={input} /></div>;
   }
-  const description = tool === 'Bash' ? str(input, 'description') : null;
+  // The driver's own description (shown under the title) is often this same text: say it once.
+  const own = tool === 'Bash' ? str(input, 'description') : null;
+  const description = own && own !== permission.description ? own : null;
   return (
     <>
       {description ? <p className="mt-1 text-sm text-muted-foreground">{description}</p> : null}
@@ -147,14 +149,15 @@ function ToolPermissionCard({ permission, active, enter }: { permission: Permiss
     return true;
   }, [permission.id, allowAlways]);
 
+  // A description that only repeats what the body shows (WebFetch's URL, say) is dropped.
+  const rawNote = permission.description ?? permission.decisionReason;
+  const note = rawNote && rawNote.trim() !== toolSummary(permission.tool, permission.input).trim() ? rawNote : null;
   const mcp = mcpName(permission.tool);
   const name = permission.displayName ?? (mcp ? toolTitle(permission.tool) : permission.tool);
   return (
     <CardShell label="Permission request" tone="warning" enter={enter} icon={<ShieldAlert aria-hidden className="size-icon" />}
       title={permission.title ?? `Allow ${name}?`}>
-      {permission.description || permission.decisionReason ? (
-        <p className="mt-1 text-sm text-muted-foreground">{permission.description ?? permission.decisionReason}</p>
-      ) : null}
+      {note ? <p className="mt-1 text-sm text-muted-foreground">{note}</p> : null}
       <PermissionBody permission={permission} />
       <div className="mt-3 flex flex-wrap gap-2">
         <Button ref={allowRef} size="sm" onClick={() => answer('allow')}>Allow once <Kbd keys={KEYS.allow} tone="on-primary" /></Button>

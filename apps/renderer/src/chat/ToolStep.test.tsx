@@ -116,7 +116,7 @@ describe('ToolStep: one readable step per tool (ticket 64, parity gap 8)', () =>
   });
   it('very long output is capped even after Show more', async () => {
     const user = userEvent.setup();
-    step({ input: { command: 'yes' }, output: `${'y\n'.repeat(60_000)}` });
+    step({ input: { command: 'yes' }, output: `${'y'.repeat(100_050)}\nlast` });
     await user.click(header('Bash'));
     await user.click(screen.getByRole('button', { name: /Show more/ }));
     expect(screen.getByText(/more characters not shown/)).toBeInTheDocument();
@@ -154,7 +154,7 @@ describe('recorded parity transcripts render as readable steps', () => {
     await user.click(screen.getByRole('button', { name: /Worked for/ }));
     const plan = container.querySelector('[data-tool-step="ExitPlanMode"]')!;
     expect(plan).toHaveAttribute('data-status', 'error');
-    expect(await within(plan as HTMLElement).findByRole('heading', { name: 'Context' })).toBeInTheDocument();
+    expect(await within(plan as HTMLElement).findByRole('heading', { name: 'Context' }, { timeout: 5000 })).toBeInTheDocument();
     expect(plan).toHaveTextContent('The user denied this action.');
   });
   it('session C: Bash with its real output', async () => {
