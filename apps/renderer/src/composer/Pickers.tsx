@@ -6,6 +6,8 @@ import { cn } from '../lib/cn';
 import { useAsync } from '../lib/useAsync';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { bypassConfirmed, confirmBypass } from '../store/modes';
+import { useClaudeDefaults } from '../store/claudeDefaults';
+import { usePrefs } from '../theme/prefs';
 import { selectActiveSessionId } from '../store/selectors';
 import { Button, DropdownMenu, type MenuEntry } from '../ui';
 import { BypassConfirm } from './BypassConfirm';
@@ -89,13 +91,21 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
   );
 }
 
+export const FROM_CLAUDE_SETTINGS = 'from Claude Code settings';
+
 /** Order, labels and one-line descriptions come from config (sourced from the SDK's PermissionMode docs). */
 export function ModePicker() {
   const actions = useActions();
   const projectId = useIdx((s) => s.activeProjectId);
   const mode = useIdx((s) => { const id = selectActiveSessionId(s); return (id ? s.sessions[id]?.permissionMode : null) ?? s.draft.mode; });
+  const hasChat = useIdx((s) => selectActiveSessionId(s) !== null);
+  // ticket 63: a chat not started yet begins in Claude Code's own default mode (like the terminal); say where it came from.
+  const claudeMode = useClaudeDefaults((d) => d.defaults?.permissionMode ?? null);
+  const alwaysBypass = usePrefs((p) => p.alwaysBypass);
+  const fromSettings = !hasChat && !alwaysBypass ? claudeMode : null;
   const [confirming, setConfirming] = useState(false);
   const info = permissionModeInfo(mode);
+  const title = `Mode: ${info.label}${fromSettings === mode ? ` (${FROM_CLAUDE_SETTINGS})` : ''}`;
   // Bypass has no keyboard shortcut and asks once per project before it applies.
   const choose = (next: PermissionMode) => {
     if (next === 'bypass' && next !== mode && !bypassConfirmed(projectId)) { setConfirming(true); return; }
@@ -105,10 +115,11 @@ export function ModePicker() {
     <>
       <DropdownMenu label="Permission mode" side="top"
         entries={PERMISSION_MODES.map((m) => ({
-          kind: 'item', id: m.id, label: m.label, description: m.description, checked: m.id === mode, destructive: m.dangerous, onSelect: () => choose(m.id),
+          kind: 'item', id: m.id, label: m.label, description: m.id === fromSettings ? `${m.description} · ${FROM_CLAUDE_SETTINGS}` : m.description,
+          checked: m.id === mode, destructive: m.dangerous, onSelect: () => choose(m.id),
         }))}
         trigger={(p) => (
-          <Button {...p} aria-label={`Mode: ${info.label}`} variant="ghost" data-picker="mode" className={cn(chipFor('mode'), info.dangerous && 'text-error-foreground [&_svg]:text-error-foreground')}>
+          <Button {...p} aria-label={`Mode: ${info.label}`} title={title} variant="ghost" data-picker="mode" className={cn(chipFor('mode'), info.dangerous && 'text-error-foreground [&_svg]:text-error-foreground')}>
             {info.dangerous ? <ShieldOff /> : <ShieldCheck />}<ChipLabel>{info.label}</ChipLabel><ChevronDown />
           </Button>
         )} />

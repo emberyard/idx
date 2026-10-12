@@ -6,7 +6,7 @@ export function transcriptMarkdown(title: string, messages: readonly Message[], 
   const blocks: string[] = [`# ${title}`];
   let speaker: 'user' | 'assistant' | null = null;
   for (const item of buildTimeline(messages, false)) {
-    if (item.kind === 'user') {
+    if (item.kind === 'user' && !item.queued) {
       blocks.push('## You');
       if (item.text.trim()) blocks.push(item.text.trim());
       for (const p of item.images) blocks.push(`![screenshot](${p})`);

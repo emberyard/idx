@@ -1,6 +1,6 @@
 import type { Activity, Message, ModelInfo, Permission, Profile, Project, Session, View as PoppedView } from '../host/rpc';
 import { createStore, type StoreApi } from 'zustand/vanilla';
-import type { AttachmentRef, AttentionItem, ConnectionStatus, PanelTab, PermissionMode, TerminalLaunch } from '../host/rpc';
+import type { AttachmentRef, AttentionItem, ConnectionStatus, PanelTab, PermissionMode, PhoneState, TerminalLaunch } from '../host/rpc';
 import { LAYOUT } from '#config';
 import { errorMessage } from '../lib/useAsync';
 import { DEFAULT_SIZES, type LayoutSizes } from '../shell/layout';
@@ -103,6 +103,13 @@ export interface IdxState {
    * Lives in the store so it survives the composer unmounting mid-send; cleared by the next successful send.
    */
   claudeNotice: { key: string; detail?: string } | null;
+  /**
+   * ticket 63: text taken back into a chat's composer (a queued message withdrawn to edit). `key` = the composer's draft key
+   * (the chat's id); it is placed before anything already typed. Consumed once.
+   */
+  composerPut: { key: string; text: string; nonce: number } | null;
+  /** ticket 63: phone access (Remote Control) per chat, from session.phoneState and 'phone' events. */
+  phone: Record<string, PhoneState>;
   /** Text to append to the composer (e.g. Files ▸ Mention in chat); `nonce` makes a repeat count. */
   composerInsert: { text: string; nonce: number } | null;
   /** Files to attach in the composer (e.g. Browser ▸ Attach page screenshot); consumed once. */
@@ -169,6 +176,8 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     composerDrafts: {},
     claudeNotice: null,
     composerInsert: null,
+    composerPut: null,
+    phone: {},
     composerAttach: null,
     transcriptTarget: null,
     devServers: {},

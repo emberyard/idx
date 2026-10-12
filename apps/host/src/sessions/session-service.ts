@@ -1,12 +1,13 @@
 import { join } from 'node:path';
-import { CLAUDE_CLI, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, SEARCH } from '@idx/protocol/config';
+import { listClaudeSessions, loadClaudeHistory, realSessionFns, transcriptMark, type SessionStoreFns } from '@idx/adapter-claude';
+import { CLAUDE_CLI, CLAUDE_PARITY, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, SEARCH } from '@idx/protocol/config';
 import type {
   ClaudeSessionDriver, DriverEvents, DriverFactory, DriverMessage, DriverPermission, DriverRegistry, SendInput, SessionDriver, StartOptions,
 } from '@idx/protocol/driver';
 import type {
   AttentionKind, FileDiff, Message, ModelInfo, Permission, Project, PermissionDecision, PermissionMode, PermissionResolution, Session, SessionEvent, SessionKind,
   SessionStatus, UserInput,
-  SessionSearchHit, McpServer,
+  SessionSearchHit, McpServer, ClaudeDefaults, HostSettings, PhoneState, TerminalChat,
 } from '@idx/protocol/schemas';
 import type { AttentionService } from '../attention/attention-service.js';
 import { claudeNotFoundError, isClaudeNotFound, type ClaudeCliService } from '../claude/cli-service.js';
@@ -38,7 +39,21 @@ export interface SessionServiceDeps extends HostDeps {
   readonly claudeCli?: Pick<ClaudeCliService, 'ensure'> | undefined;
   /** Asks the CLI for its model list without a session (cold-start picker). Absent in tests that don't need it. */
   readonly modelProbe?: (() => Promise<ModelOption[]>) | undefined;
+  /** IDX-63: the user's Claude settings (~/.claude/settings.json), read at each chat start. Absent = none set. */
+  readonly claudeDefaults?: (() => ClaudeDefaults) | undefined;
+  /** IDX-63: host settings (phone access default). */
+  readonly settings?: { get(): HostSettings } | undefined;
+  /** IDX-63: Claude transcript access (terminal chats, history, change marks); the real SDK functions when absent. */
+  readonly claudeSessions?: SessionStoreFns | undefined;
 }
+
+const NO_CLAUDE_DEFAULTS: ClaudeDefaults = { permissionMode: null, remoteControlAtStartup: false, showThinkingSummaries: true };
+
+/** IDX-63 optional Claude-driver extras (the fake driver may not have them). */
+type QueueDriver = SessionDriver & { cancelQueued(messageId: string): Promise<boolean> };
+type PhoneDriver = SessionDriver & { setRemoteControl(enabled: boolean, name?: string): Promise<{ enabled: boolean; sessionUrl?: string | undefined }> };
+const canQueue = (d: SessionDriver): d is QueueDriver => typeof (d as Partial<QueueDriver>).cancelQueued === 'function';
+const canPhone = (d: SessionDriver): d is PhoneDriver => typeof (d as Partial<PhoneDriver>).setRemoteControl === 'function';
 
 export interface CreateSessionInput {
   projectId: string;
@@ -112,6 +127,9 @@ export class SessionService {
   private readonly modelCache: ModelCache;
   private readonly commandCache: CommandCache;
   private probing: Promise<ModelInfo[]> | null = null;
+  /** IDX-63: phone access (Remote Control) per running chat. */
+  private readonly phone = new Map<string, PhoneState>();
+  private readonly phoneApplying = new Map<string, Promise<PhoneState>>();
   readonly snapshots: TurnSnapshots;
 
   constructor(private readonly deps: SessionServiceDeps) {
@@ -146,7 +164,8 @@ export class SessionService {
       id: newId(), projectId: project.id, profileId: profile.id, kind: input.kind,
       title: input.title?.trim() || DEFAULT_SESSION_TITLE, status: 'idle',
       ...(input.model === undefined ? {} : { model: input.model }),
-      permissionMode: input.permissionMode ?? 'ask',
+      // IDX-63: like a terminal `claude`, a new chat starts in the user's `permissions.defaultMode`.
+      permissionMode: input.permissionMode ?? (input.kind === 'claude' ? this.claudeDefaults().permissionMode : null) ?? 'ask',
       createdAt: now, updatedAt: now, lastEventAt: now, pinned: false, archived: false,
     };
     this.store.insertSession(session);
@@ -234,6 +253,8 @@ export class SessionService {
   async send(id: string, input: UserInput): Promise<{ messageId: string }> {
     const session = this.get(id);
     if (session.archived) throw conflict('Session is archived');
+    // IDX-63: never write on top of turns a terminal added; reload them first (and restart a stale CLI).
+    await this.syncFromTranscript(id);
     if (this.needsLaunch(id)) {
       const resumed = await this.resume(id);
       if (this.needsLaunch(id)) {
@@ -252,6 +273,106 @@ export class SessionService {
       this.setStatus(id, 'error', { error: `Send failed: ${errorMessage(err)}` });
       throw err;
     }
+  }
+
+  /** IDX-63: withdraw a queued message before Claude takes it. False = already delivered (or nothing to cancel). */
+  async cancelQueued(id: string, messageId: string): Promise<{ cancelled: boolean }> {
+    this.get(id);
+    const driver = this.usableDriver(id);
+    if (!driver || !canQueue(driver)) return { cancelled: false };
+    return { cancelled: await driver.cancelQueued(messageId) };
+  }
+
+  /** IDX-63: phone access of a chat as the running CLI last reported it. */
+  phoneState(id: string): PhoneState {
+    this.get(id);
+    return this.phone.get(id) ?? { status: 'off' };
+  }
+
+  /** IDX-63: remember the per-chat choice and apply it (a chat that isn't running is resumed: the phone needs its CLI). */
+  async setPhoneAccess(id: string, enabled: boolean): Promise<PhoneState> {
+    this.get(id);
+    this.update(id, { phoneAccess: enabled });
+    if (enabled && this.needsLaunch(id)) {
+      await this.resume(id); // the launch turns phone access on itself (the chat now wants it): don't ask twice
+      const inFlight = this.phoneApplying.get(id);
+      if (inFlight) return inFlight;
+      const now = this.phone.get(id);
+      if (now && now.status !== 'error') return now;
+    }
+    return this.applyPhone(id, enabled);
+  }
+
+  /** IDX-63: what the user's Claude settings say (never throws). */
+  claudeDefaults(): ClaudeDefaults {
+    try {
+      return this.deps.claudeDefaults?.() ?? NO_CLAUDE_DEFAULTS;
+    } catch (err) {
+      this.deps.log('reading Claude settings failed', err);
+      return NO_CLAUDE_DEFAULTS;
+    }
+  }
+
+  /**
+   * IDX-63: Claude Code conversations in a project's folder (all IDX projects when none is given), newest first.
+   * `recentOnly` = the automatic list (⌘K): touched in the last TERMINAL_CHATS.recentDays and not already in IDX.
+   */
+  async terminalChats(opts: { projectId?: string | undefined; limit?: number | undefined; recentOnly?: boolean | undefined } = {}): Promise<TerminalChat[]> {
+    const projects = opts.projectId ? [this.deps.projects.get(opts.projectId)] : this.deps.projects.list();
+    const limit = opts.limit ?? TERMINAL_CHATS.listLimit;
+    const since = this.deps.now() - TERMINAL_CHATS.recentDays * DAY_MS;
+    const out: TerminalChat[] = [];
+    for (const project of projects) {
+      let rows: Awaited<ReturnType<typeof listClaudeSessions>>;
+      try {
+        rows = await listClaudeSessions({ dir: project.path, limit: Math.max(limit, TERMINAL_CHATS.scanLimit) }, this.deps.claudeSessions);
+      } catch (err) {
+        this.deps.log(`listing terminal chats for ${project.path} failed`, err);
+        continue;
+      }
+      for (const r of rows) {
+        const held = this.store.findByProviderSession(r.providerSessionId);
+        if (opts.recentOnly && (held !== undefined || r.lastModified < since)) continue;
+        out.push({
+          providerSessionId: r.providerSessionId, title: r.title || DEFAULT_SESSION_TITLE, lastModified: r.lastModified, projectId: project.id,
+          ...(r.gitBranch ? { gitBranch: r.gitBranch } : {}), ...(r.firstPrompt ? { firstPrompt: r.firstPrompt } : {}),
+          ...(held ? { sessionId: held.id } : {}),
+        });
+      }
+    }
+    return out.sort((a, b) => b.lastModified - a.lastModified).slice(0, limit);
+  }
+
+  /**
+   * IDX-63: open a terminal chat in IDX. Its history is read from the transcript; nothing runs until the next send,
+   * which resumes the same conversation (no fork). A conversation IDX already holds returns that chat.
+   */
+  async importTerminal(projectId: string, providerSessionId: string, permissionMode?: PermissionMode | undefined): Promise<Session> {
+    const held = this.store.findByProviderSession(providerSessionId);
+    if (held) return held.archived ? this.unarchive(held.id) : held;
+    const project = this.deps.projects.get(projectId);
+    const fns = this.deps.claudeSessions;
+    const info = await (fns ?? realSessionFns).getSessionInfo(providerSessionId, { dir: project.path });
+    if (info === undefined) throw notFound('terminal chat', providerSessionId);
+    const now = this.deps.now();
+    const id = newId();
+    // Read everything before recording the chat: a failed read leaves nothing behind (a retry imports cleanly).
+    const history = await loadClaudeHistory(providerSessionId, id, { dir: project.path, now: () => now, ...(fns ? { fns } : {}) });
+    const mark = await transcriptMark(providerSessionId, { dir: project.path, fns });
+    const session: Session = {
+      id, projectId: project.id, profileId: DEFAULT_PROFILE_ID, kind: 'claude',
+      title: (info.customTitle ?? info.summary).trim().slice(0, TERMINAL_CHATS.titleMax) || DEFAULT_SESSION_TITLE, status: 'idle',
+      providerSessionId, permissionMode: permissionMode ?? this.claudeDefaults().permissionMode ?? 'ask',
+      createdAt: info.createdAt ?? now, updatedAt: now, lastEventAt: now, pinned: false, archived: false,
+    };
+    this.store.insertSession(session);
+    for (const m of history.messages) this.store.upsertMessage({ id: m.id, sessionId: session.id, role: m.role, parts: m.parts, ts: m.ts });
+    for (const c of history.checkpoints) this.store.setCheckpoint(c.messageId, c.checkpointId);
+    // The mark also tells resume that this conversation exists even if it shows no user text (image-only, commands).
+    this.store.setTranscriptMark(session.id, mark ?? { lastModified: info.lastModified, fileSize: info.fileSize ?? 0, leaf: null });
+    const out = this.get(session.id);
+    this.emit(session.id, { type: 'session', session: out });
+    return out;
   }
 
   async interrupt(id: string): Promise<void> {
@@ -407,7 +528,8 @@ export class SessionService {
     if (session.archived) throw conflict('Session is archived');
     if (!this.needsLaunch(id)) return session;
     const hadPending = this.expirePendingPermissions(id);
-    const from: LaunchFrom = session.providerSessionId && this.store.hasUserMessage(id)
+    await this.syncFromTranscript(id);
+    const from: LaunchFrom = session.providerSessionId && (this.store.hasUserMessage(id) || this.store.getTranscriptMark(id) !== undefined)
       ? { kind: 'resume', providerSessionId: session.providerSessionId, fork: false }
       : { kind: 'start' };
     try {
@@ -459,6 +581,8 @@ export class SessionService {
     };
     this.store.insertSession(session);
     this.store.copyMessages(source.id, session.id);
+    // IDX-62: the fork's CLI never ran the source's tasks; copied "running" rows would never end.
+    this.store.stopStaleTasks('Not part of this fork', this.deps.now(), session.id);
     this.emit(session.id, { type: 'session', session: this.get(session.id) });
     try {
       await this.launch(session, { kind: 'resume', providerSessionId: source.providerSessionId, fork: true });
@@ -588,12 +712,15 @@ export class SessionService {
       ...(session.model === undefined ? {} : { model: session.model }),
       profileEnv: {},
     };
+    // IDX-63: thinking summaries like the terminal (`showThinkingSummaries`; summaries unless turned off).
+    if (session.kind === 'claude' && this.claudeDefaults().showThinkingSummaries) opts.thinkingDisplay = CLAUDE_PARITY.defaultThinkingDisplay;
     try {
       // Decrypted only here, for the spawn (IDX-34); a locked or unavailable secret store fails the launch.
       opts.profileEnv = await this.deps.profiles.resolveEnv(session.profileId);
       if (from.kind === 'resume') await entry.driver.resume({ ...opts, providerSessionId: from.providerSessionId, fork: from.fork });
       else await entry.driver.start(opts);
       this.captureModels(entry.driver, session.projectId);
+      if (this.wantsPhone(this.get(session.id))) void this.applyPhone(session.id, true);
     } catch (err) {
       if (!existing) {
         entry.detach();
@@ -619,7 +746,13 @@ export class SessionService {
       on('delta', (d) => { deltas.push(d); }),
       on('permission', (p) => this.onPermission(sessionId, p)),
       on('permissionResolved', (r) => this.onPermissionResolved(sessionId, r.id, r.resolvedAs)),
-      on('status', (st) => { this.setStatus(sessionId, st.status, { attention: st.attention, error: st.detail }); }),
+      on('status', (st) => {
+        const was = this.store.getSession(sessionId)?.status;
+        this.setStatus(sessionId, st.status, { attention: st.attention, error: st.detail });
+        // IDX-63: a turn IDX ran is over: remember where the transcript stands (outside changes show as a moved leaf).
+        if (was === 'working' && st.status !== 'working') void this.recordMark(sessionId);
+      }),
+      on('messageRemoved', (r) => { this.emit(sessionId, { type: 'message_removed', messageId: r.id }); }),
       on('providerSession', (e) => { this.update(sessionId, { providerSessionId: e.providerSessionId }); }),
       on('init', (info) => this.deps.log(`session ${sessionId}: claude ${info.claudeCodeVersion}, model ${info.model}`)),
       on('checkpoint', (c) => {
@@ -629,8 +762,12 @@ export class SessionService {
       on('paused', () => {
         entry.paused = true;
         this.setStatus(sessionId, 'idle');
+        this.setPhone(sessionId, { status: 'off' });
       }),
-      on('failure', (f) => { this.setStatus(sessionId, 'error', { attention: 'error', error: f.message }); }),
+      on('failure', (f) => {
+        this.setStatus(sessionId, 'error', { attention: 'error', error: f.message });
+        this.setPhone(sessionId, { status: 'off' }); // the CLI (and its Remote Control link) is gone
+      }),
       on('fileWillChange', (e) => { this.snapshots.fileWillChange(sessionId, e.path); }),
       on('activity', (activity) => { this.emit(sessionId, { type: 'activity', activity }); }),
     ];
@@ -641,11 +778,16 @@ export class SessionService {
 
   /** `message` events are upserts by id; partial (still streaming) ones are broadcast only. */
   private onMessage(sessionId: string, m: DriverMessage): void {
-    const message: Message = { id: m.id, sessionId, role: m.role, parts: m.parts, ts: m.ts, ...(m.parentToolUseId ? { parentToolUseId: m.parentToolUseId } : {}) };
-    const out = m.partial ? message : this.store.upsertMessage(message);
+    const message: Message = {
+      id: m.id, sessionId, role: m.role, parts: m.parts, ts: m.ts,
+      ...(m.queued ? { queued: true } : {}),
+      ...(m.parentToolUseId ? { parentToolUseId: m.parentToolUseId } : {}),
+    };
+    // Partial (streaming) and queued (not yet delivered, IDX-63) messages are shown, never stored.
+    const out = m.partial || m.queued ? message : this.store.upsertMessage(message);
     this.store.updateSession(sessionId, { lastEventAt: this.deps.now() });
     this.emit(sessionId, { type: 'message', message: out });
-    if (!m.partial) this.trackTurn(sessionId, out);
+    if (!m.partial && !m.queued) this.trackTurn(sessionId, out);
   }
 
   /**
@@ -655,6 +797,8 @@ export class SessionService {
   private trackTurn(sessionId: string, message: Message): void {
     if (message.role === 'user') {
       const session = this.store.getSession(sessionId);
+      // beginTurn keeps a turn that already captured files, so a queued message folded mid-turn doesn't reset it,
+      // and a late one (delivered after the previous result) opens its own turn.
       if (session) this.snapshots.beginTurn(sessionId, this.deps.projects.get(session.projectId).path);
       return;
     }
@@ -730,11 +874,120 @@ export class SessionService {
     const entry = this.live.get(id);
     if (!entry) return;
     this.live.delete(id);
-    entry.detach();
+    this.setPhone(id, { status: 'off' });
     try {
+      // Still attached while it stops, so its last messages (tasks it marks stopped, a flushed reply) are persisted.
       await entry.driver.stop();
     } catch (err) {
       this.deps.log(`driver stop failed for ${id}`, err);
+    } finally {
+      entry.detach();
+    }
+  }
+
+  /** IDX-63: per-chat choice, else Settings ▸ phone access default (`follow-claude` = `remoteControlAtStartup`). */
+  private wantsPhone(session: Session): boolean {
+    if (session.kind !== 'claude') return false;
+    if (session.phoneAccess !== undefined) return session.phoneAccess;
+    const choice = this.deps.settings?.get().phoneAccessDefault ?? 'follow-claude';
+    return choice === 'on' || (choice === 'follow-claude' && this.claudeDefaults().remoteControlAtStartup);
+  }
+
+  private applyPhone(id: string, enabled: boolean): Promise<PhoneState> {
+    const p = this.applyPhoneOnce(id, enabled).finally(() => { if (this.phoneApplying.get(id) === p) this.phoneApplying.delete(id); });
+    this.phoneApplying.set(id, p);
+    return p;
+  }
+
+  private async applyPhoneOnce(id: string, enabled: boolean): Promise<PhoneState> {
+    const driver = this.usableDriver(id);
+    if (!driver || !canPhone(driver)) {
+      return this.setPhone(id, enabled ? { status: 'error', error: 'Phone access needs a running Claude chat' } : { status: 'off' });
+    }
+    if (enabled) this.setPhone(id, { status: 'connecting' });
+    try {
+      const r = await driver.setRemoteControl(enabled, `${PRODUCT_NAME} · ${this.get(id).title}`);
+      return this.setPhone(id, r.enabled ? { status: 'on', ...(r.sessionUrl ? { url: r.sessionUrl } : {}) } : { status: 'off' });
+    } catch (err) {
+      this.deps.log(`phone access for ${id} failed`, err);
+      return this.setPhone(id, { status: 'error', error: errorMessage(err) });
+    }
+  }
+
+  private setPhone(id: string, state: PhoneState): PhoneState {
+    const before = this.phone.get(id) ?? { status: 'off' };
+    if (state.status === 'off') this.phone.delete(id);
+    else this.phone.set(id, state);
+    if (before.status !== state.status || before.url !== state.url || before.error !== state.error) {
+      if (this.store.getSession(id)) this.emit(id, { type: 'phone', phone: state });
+    }
+    return state;
+  }
+
+  /** IDX-63: remember where the chat's transcript stands now (after IDX wrote to it). Never throws. */
+  private async recordMark(id: string): Promise<void> {
+    const session = this.store.getSession(id);
+    if (!session?.providerSessionId || session.kind !== 'claude') return;
+    try {
+      const dir = this.deps.projects.get(session.projectId).path;
+      const mark = await transcriptMark(session.providerSessionId, { dir, known: this.store.getTranscriptMark(id), fns: this.deps.claudeSessions });
+      if (mark) this.store.setTranscriptMark(id, mark);
+    } catch (err) {
+      this.deps.log(`transcript mark for ${id} failed`, err);
+    }
+  }
+
+  /**
+   * IDX-63 one-writer safety: before IDX resumes or sends, check whether the chat's transcript moved since IDX last
+   * wrote to it (a terminal `claude --resume` added turns). If so, show those turns after an "Updated from terminal"
+   * marker and stop a still-running CLI (it holds the old history in memory), so the next launch resumes from the
+   * transcript instead of forking it. Returns whether anything was added. Never throws.
+   */
+  private async syncFromTranscript(id: string): Promise<boolean> {
+    const session = this.get(id);
+    if (session.kind !== 'claude' || !session.providerSessionId) return false;
+    if (!this.store.hasUserMessage(id) && this.store.getTranscriptMark(id) === undefined) return false;
+    const entry = this.live.get(id);
+    if (entry && !entry.paused && (entry.driver.status === 'working' || entry.driver.status === 'needs_you')) return false;
+    try {
+      const dir = this.deps.projects.get(session.projectId).path;
+      const known = this.store.getTranscriptMark(id);
+      const fns = this.deps.claudeSessions;
+      const mark = await transcriptMark(session.providerSessionId, { dir, known, fns });
+      if (!mark) return false;
+      if (!known || mark === known || mark.leaf === known.leaf) {
+        if (mark !== known) this.store.setTranscriptMark(id, mark);
+        return false;
+      }
+      const now = this.deps.now();
+      const history = await loadClaudeHistory(session.providerSessionId, id, { dir, now: () => now, ...(fns ? { fns } : {}) });
+      const known_ = this.store.knownMessageIds(id, history.messages.map((m) => m.id));
+      // Only what comes after the newest message IDX already shows (older rows IDX hides, e.g. the CLI's
+      // "[Request interrupted…]" notes, are not new).
+      let lastKnown = -1;
+      history.messages.forEach((m, i) => { if (known_.has(m.id)) lastKnown = i; });
+      const fresh = history.messages.slice(lastKnown + 1).filter((m) => !known_.has(m.id));
+      this.store.setTranscriptMark(id, mark);
+      if (fresh.length === 0) {
+        // Shorter than before (a terminal /rewind): nothing to show, but a running CLI holds the longer history.
+        const rewound = known.rows !== undefined && mark.rows !== undefined && mark.rows < known.rows;
+        if (rewound && entry && !entry.paused) {
+          this.deps.log(`session ${id}: transcript rewound outside IDX; restarting its Claude process`);
+          await this.stop(id);
+        }
+        return false;
+      }
+      const marker: Message = { id: `synced:${mark.leaf ?? now}`, sessionId: id, role: 'system', ts: now, parts: [{ type: 'synced', source: 'terminal', count: fresh.length }] };
+      this.emit(id, { type: 'message', message: this.store.upsertMessage(marker) });
+      for (const m of fresh) this.emit(id, { type: 'message', message: this.store.upsertMessage({ id: m.id, sessionId: id, role: m.role, parts: m.parts, ts: now }) });
+      for (const c of history.checkpoints) if (!known_.has(c.messageId)) this.store.setCheckpoint(c.messageId, c.checkpointId);
+      this.deps.log(`session ${id}: ${fresh.length} message(s) added outside IDX; reloaded before continuing`);
+      if (entry && !entry.paused) await this.stop(id);
+      this.update(id, { lastEventAt: now });
+      return true;
+    } catch (err) {
+      this.deps.log(`transcript check for ${id} failed`, err);
+      return false;
     }
   }
 

@@ -122,6 +122,20 @@ export class FakeDriver implements SessionDriver {
   }
 
   async interrupt(): Promise<void> { this.record('interrupt'); }
+  /** IDX-63: what cancelQueued answers (tests). */
+  cancelAnswer = false;
+  /** IDX-63: the link setRemoteControl reports; `fail` makes it throw (tests). */
+  remote: { url?: string | undefined; fail?: string | undefined } = {};
+  async cancelQueued(messageId: string): Promise<boolean> {
+    this.record('cancelQueued', messageId);
+    if (this.cancelAnswer) this.events.emit('messageRemoved', { id: messageId });
+    return this.cancelAnswer;
+  }
+  async setRemoteControl(enabled: boolean, name?: string): Promise<{ enabled: boolean; sessionUrl?: string | undefined }> {
+    this.record('setRemoteControl', enabled, name);
+    if (this.remote.fail !== undefined) throw new Error(this.remote.fail);
+    return { enabled, ...(enabled && this.remote.url ? { sessionUrl: this.remote.url } : {}) };
+  }
 
   answerPermission(permissionId: string, answer: PermissionAnswer): void {
     this.record('answerPermission', permissionId, answer);

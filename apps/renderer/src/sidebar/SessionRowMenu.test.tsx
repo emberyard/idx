@@ -82,6 +82,8 @@ describe('sidebar session row menu', () => {
     const { user, store } = renderWithIdx(<Sidebar />, { state: state() });
     openVia('hover', 'Fix login');
     await user.click(screen.getByRole('menuitem', { name: 'Open in terminal' }));
+    expect(store.getState().terminals.p1 ?? []).toEqual([]); // ticket 63: nothing moves before the heads-up is confirmed
+    await user.click(within(screen.getByRole('dialog', { name: 'Open in terminal?' })).getByRole('button', { name: 'Open in terminal' }));
     expect(store.getState().terminals.p1).toEqual([{ id: expect.any(String), launch: { type: 'claude-handoff', sessionId: 'a', remoteControl: false } }]);
   });
 });

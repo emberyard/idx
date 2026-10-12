@@ -51,16 +51,36 @@ describe('ClaudeDriver — IDX-62 agent activity', () => {
     await driver.stop();
   });
 
+  it('Stop during a turn Claude started on its own interrupts it', async () => {
+    const f = backgroundThenAutoTurn();
+    // Hold the auto-turn open (no result) until it is interrupted.
+    const at = f.steps.findIndex((st) => st.kind === 'emit' && st.message.type === 'assistant' && st.message.message.id === 'msg_3');
+    f.steps.splice(at + 1, 0, { kind: 'awaitInterrupt' });
+    const t = new FakeTransport(f);
+    const { driver, seen } = makeDriver(t);
+    await driver.start(startOpts);
+    await driver.send({ text: 'go' });
+    await until(() => seen.statuses.some((s) => s.status === 'done'), 'first turn done');
+    t.last.openGate();
+    await until(() => seen.messages.some((m) => m.id === 'msg_3'), 'auto reply');
+    expect(driver.status).toBe('working');
+    await driver.interrupt();
+    expect(t.last.calls.map((c) => c.method)).toContain('interrupt');
+    await until(() => driver.status !== 'working', 'interrupted turn ends');
+    await driver.stop();
+  });
+
   it('holds SessionStart hook notices until the next prompt, then shows them before it', async () => {
     const t = new FakeTransport(backgroundThenAutoTurn());
     const { driver, seen } = makeDriver(t);
     await driver.start(startOpts);
     await until(() => t.last.inputs.length === 0, 'started');
-    expect(seen.messages.some((m) => m.id === 'hook:h-start')).toBe(false);
+    expect(seen.messages.some((m) => m.id.startsWith('hook:'))).toBe(false);
     await driver.send({ text: 'run tests in the background' });
     const ids = seen.messages.map((m) => m.id);
-    expect(ids.indexOf('hook:h-start')).toBeGreaterThanOrEqual(0);
-    expect(ids.indexOf('hook:h-start')).toBeLessThan(ids.findIndex((m) => m.startsWith('00000000')));
+    const hookAt = ids.findIndex((m) => m.startsWith('hook:'));
+    expect(hookAt).toBeGreaterThanOrEqual(0);
+    expect(hookAt).toBeLessThan(ids.findIndex((m) => m.startsWith('00000000')));
     await driver.stop();
   });
 

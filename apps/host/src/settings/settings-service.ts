@@ -1,8 +1,8 @@
-import { SANDBOX_CLEANUP_DEFAULT_DAYS } from '@idx/protocol/config';
+import { PHONE_ACCESS, SANDBOX_CLEANUP_DEFAULT_DAYS } from '@idx/protocol/config';
 import { HostSettings } from '@idx/protocol/schemas';
 import type { HostDeps } from '../context.js';
 
-const DEFAULTS: HostSettings = { sandboxCleanupDays: SANDBOX_CLEANUP_DEFAULT_DAYS, claudePath: '' };
+const DEFAULTS: HostSettings = { sandboxCleanupDays: SANDBOX_CLEANUP_DEFAULT_DAYS, claudePath: '', phoneAccessDefault: PHONE_ACCESS.defaultChoice };
 type Key = keyof HostSettings;
 
 /** Host-applied settings, one JSON value per key in the `settings` table; unknown or invalid rows fall back to defaults. */

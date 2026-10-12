@@ -45,6 +45,34 @@ describe('IDX-62 agent activity in the host', () => {
     expect(d.calls.at(-1)).toEqual({ method: 'stopTask', args: ['b1'] });
   });
 
+  it('archiving a chat persists what its driver writes while stopping (tasks marked stopped)', async () => {
+    const { s, d } = await started();
+    d.events.emit('message', { id: 'task:b1', sessionId: s.id, role: 'system', ts: 1003, parts: [task('running')] });
+    const realStop = d.stop.bind(d);
+    d.stop = async () => {
+      d.events.emit('message', { id: 'task:b1', sessionId: s.id, role: 'system', ts: 1010, parts: [{ ...task('running'), status: 'stopped' }] });
+      await realStop();
+    };
+    await env.sessions.archive(s.id);
+    expect(env.sessions.messages(s.id).messages[0]?.parts[0]).toMatchObject({ status: 'stopped' });
+  });
+
+  it('a fork does not inherit running tasks', async () => {
+    const { s, d } = await started();
+    d.events.emit('message', { id: 'task:b1', sessionId: s.id, role: 'system', ts: 1003, parts: [task('running')] });
+    d.events.emit('message', { id: 'u1', sessionId: s.id, role: 'user', ts: 1001, parts: [{ type: 'text', text: 'go' }] });
+    d.events.emit('providerSession', { providerSessionId: 'prov-1' });
+    const fork = await env.sessions.fork(s.id);
+    const copied = env.sessions.messages(fork.id).messages.find((m) => m.id.endsWith('task:b1'));
+    expect(copied?.parts[0]).toMatchObject({ status: 'stopped' });
+  });
+
+  it('search skips subagent steps', async () => {
+    const { s, d } = await started();
+    d.events.emit('message', { id: 'sub1', sessionId: s.id, role: 'assistant', ts: 1003, parentToolUseId: 'toolu_A', parts: [{ type: 'text', text: 'needle-in-subagent' }] });
+    expect(env.sessions.search('needle-in-subagent', 10)).toEqual([]);
+  });
+
   it('a host restart marks tasks left running as stopped', async () => {
     const { s, d } = await started();
     d.events.emit('message', { id: 'task:b1', sessionId: s.id, role: 'system', ts: 1003, parts: [task('running')] });

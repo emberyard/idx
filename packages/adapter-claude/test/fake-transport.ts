@@ -7,6 +7,10 @@ export type FixtureStep =
   | { kind: 'emit'; message: SDKMessage }
   | { kind: 'permission'; toolName: string; input: Record<string, unknown>; options: FakePermissionOptions }
   | { kind: 'awaitInterrupt' }
+  /** IDX-63: replay the Nth consumed input with ITS uuid (what the CLI does with --replay-user-messages). */
+  | { kind: 'replayInput'; index: number }
+  /** IDX-63: wait until the host calls cancelAsyncMessage. */
+  | { kind: 'awaitCancel' }
   /** Pauses until the test calls `openGate()` (CLI-initiated output with no input, e.g. a background task finishing). */
   | { kind: 'awaitGate' }
   | { kind: 'end' }
@@ -18,6 +22,10 @@ export interface Fixture {
   commands?: SlashCommand[];
   mcp?: McpServerStatus[];
   rewind?: RewindFilesResult;
+  /** IDX-63: what cancelAsyncMessage answers (default true). */
+  cancelResult?: boolean;
+  /** IDX-63: what enableRemoteControl answers; 'missing' removes the method (older SDK). */
+  remoteControl?: { session_url?: string } | 'missing';
   /** getContextUsage() answer (only the fields IDX reads); absent = the call rejects. */
   context?: { totalTokens: number; maxTokens: number; percentage: number };
   initError?: string;
@@ -41,13 +49,29 @@ export class FakeQuery implements QueryHandle {
   readonly #gateOpen = new Promise<void>((resolve) => { this.#gate = resolve; });
   openGate(): void { this.#gate(); }
   readonly #interrupted: Promise<void>;
+  #cancelWake: () => void = () => {};
+  readonly #cancelled: Promise<void>;
 
   constructor(fixture: Fixture, prompt: AsyncIterable<SDKUserMessage>, options: Options) {
     this.#fixture = fixture;
     this.#prompt = prompt;
     this.options = options;
     this.#interrupted = new Promise((resolve) => { this.#wake = resolve; });
+    this.#cancelled = new Promise((resolve) => { this.#cancelWake = resolve; });
+    if (fixture.remoteControl === 'missing') this.enableRemoteControl = undefined;
   }
+
+  cancelAsyncMessage = (uuid: string): Promise<boolean> => {
+    this.calls.push({ method: 'cancelAsyncMessage', args: [uuid] });
+    this.#cancelWake();
+    return Promise.resolve(this.#fixture.cancelResult ?? true);
+  };
+
+  enableRemoteControl: ((enabled: boolean, name?: string) => Promise<{ session_url?: string } | undefined>) | undefined = (enabled, name) => {
+    this.calls.push({ method: 'enableRemoteControl', args: [enabled, name] });
+    const r = this.#fixture.remoteControl;
+    return Promise.resolve(enabled && r !== undefined && r !== 'missing' ? r : undefined);
+  };
 
   async *[Symbol.asyncIterator](): AsyncGenerator<SDKMessage, void> {
     const input = this.#prompt[Symbol.asyncIterator]();
@@ -71,6 +95,15 @@ export class FakeQuery implements QueryHandle {
         }
         case 'awaitInterrupt':
           await this.#interrupted;
+          break;
+        case 'replayInput': {
+          const sent = this.inputs[step.index];
+          if (!sent) throw new Error(`fixture ${this.#fixture.name}: no input #${step.index} to replay`);
+          yield { ...sent, isReplay: true, session_id: 'fake' } as unknown as SDKMessage;
+          break;
+        }
+        case 'awaitCancel':
+          await this.#cancelled;
           break;
         case 'awaitGate':
           await Promise.race([this.#gateOpen, this.#interrupted]);
@@ -111,7 +144,7 @@ export class FakeQuery implements QueryHandle {
     if (c === undefined) return Promise.reject(new Error('no context fixture'));
     return Promise.resolve(c as unknown as Awaited<ReturnType<QueryHandle['getContextUsage']>>);
   }
-  close(): void { this.closed = true; this.#abort.abort(); this.#wake(); }
+  close(): void { this.closed = true; this.#abort.abort(); this.#wake(); this.#cancelWake(); }
 }
 
 export class FakeTransport {

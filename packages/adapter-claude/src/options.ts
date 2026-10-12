@@ -1,6 +1,7 @@
 import { isAbsolute, resolve } from 'node:path';
 import type { HookCallback, Options, PermissionMode } from '@anthropic-ai/claude-agent-sdk';
 import type { IdxPermissionMode } from '@idx/protocol/driver';
+import { CLAUDE_PARITY } from '@idx/protocol/config';
 import { FILE_TOOLS } from './files-changed.js';
 import { isObj } from './mapper.js';
 
@@ -20,8 +21,11 @@ export function mergeEnv(
   profile: Record<string, string>,
   clientApp?: string | undefined,
 ): Record<string, string | undefined> {
+  // Profile vars (e.g. API_KEY_21ST, which the user's `claude` alias injects) override the host env. The CLI passes its
+  // env on to the MCP servers it spawns and expands `${VAR}` in their config from it, so they see these vars too.
   const env: Record<string, string | undefined> = { ...base, ...profile };
   if (clientApp !== undefined) env.CLAUDE_AGENT_SDK_CLIENT_APP = clientApp;
+  env[CLAUDE_PARITY.envEmitSessionState] = '1';
   return env;
 }
 
@@ -33,6 +37,8 @@ export interface BuildOptionsInput {
   clientApp?: string | undefined;
   model?: string | undefined;
   mode: IdxPermissionMode;
+  /** IDX-63: `--thinking-display`; undefined = the CLI default (thinking arrives empty). */
+  thinkingDisplay?: 'summarized' | 'omitted' | undefined;
   sessionId?: string | undefined;
   resume?: string | undefined;
   fork?: boolean | undefined;
@@ -75,7 +81,10 @@ export function buildQueryOptions(i: BuildOptionsInput): Options {
     // IDX-62: hook_* messages for every hook (not only SessionStart), so a hook that blocks a tool shows as a row.
     includeHookEvents: true,
     enableFileCheckpointing: true,
-    extraArgs: { 'replay-user-messages': null },
+    extraArgs: {
+      'replay-user-messages': null,
+      ...(i.thinkingDisplay === undefined ? {} : { [CLAUDE_PARITY.thinkingDisplayArg]: i.thinkingDisplay }),
+    },
     permissionMode: toSdkMode(i.mode),
     // SDK: "Must be set to `true` when using permissionMode: 'bypassPermissions'". It only makes bypass
     // selectable (CLI: "Enable bypassing all permission checks as an option, without it being enabled by

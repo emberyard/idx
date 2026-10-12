@@ -154,4 +154,10 @@ export const migrations: readonly string[] = [
   `
   ALTER TABLE messages ADD COLUMN parent_tool_use_id TEXT;
   `,
+  // v8 (IDX-63): per-chat phone access (NULL = follow the default) and where the chat's Claude transcript stood when
+  // IDX last wrote to it (JSON {lastModified, fileSize, leaf}); a moved leaf means a terminal added turns.
+  `
+  ALTER TABLE sessions ADD COLUMN phone_access INTEGER;
+  ALTER TABLE sessions ADD COLUMN transcript_mark TEXT;
+  `,
 ];

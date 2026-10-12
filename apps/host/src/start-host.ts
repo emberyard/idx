@@ -26,6 +26,8 @@ import { reapOrphans } from './sessions/orphans.js';
 import { ViewService } from './views/view-service.js';
 
 import { HOST_VERSION } from './version.js';
+import type { ClaudeDefaults } from '@idx/protocol/schemas';
+import type { SessionStoreFns } from '@idx/adapter-claude';
 
 export interface StartHostOptions {
   dataDir?: string | undefined;
@@ -34,6 +36,10 @@ export interface StartHostOptions {
   drivers?: DriverRegistry | ((ctx: { claudeCli: ClaudeCliService }) => DriverRegistry) | undefined;
   /** IDX-46: check that a `claude` CLI exists before every Claude launch (the daemon with the real driver). */
   claudePreflight?: boolean | undefined;
+  /** IDX-63: what new chats inherit from ~/.claude/settings.json (the daemon with the real driver). */
+  claudeDefaults?: (() => ClaudeDefaults) | undefined;
+  /** IDX-63: Claude transcript access for terminal chats; the real SDK functions when absent. */
+  claudeSessions?: SessionStoreFns | undefined;
   /** Cold-start model list (no session needed); gets the host's `claude` resolver. Absent = the cache only. */
   modelProbe?: ((ctx: { claudeCli: ClaudeCliService; paths: IdxPaths }) => () => Promise<ModelOption[]>) | undefined;
   /** Tests: a resolver with injected filesystem / shell. */
@@ -143,7 +149,10 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const drivers: DriverRegistry = { ...given };
   const modelProbe = options.modelProbe?.({ claudeCli, paths });
   const sessions = new SessionService({
-    ...deps, drivers, projects, profiles, attention, ...(options.claudePreflight ? { claudeCli } : {}), ...(modelProbe ? { modelProbe } : {}),
+    ...deps, drivers, projects, profiles, attention, settings, ...(options.claudePreflight ? { claudeCli } : {}), ...(modelProbe ? { modelProbe } : {}),
+    // IDX-63: real Claude settings only where a real CLI runs (tests and fake-driver runs pass their own or none).
+    ...(options.claudeDefaults ? { claudeDefaults: options.claudeDefaults } : {}),
+    ...(options.claudeSessions ? { claudeSessions: options.claudeSessions } : {}),
   });
   applySandboxCleanup(projects, settings, log);
   registerCoreHandlers(server, { profiles, projects, windows, views, attention, sessions, settings, secrets, claudeCli }, { version: HOST_VERSION, now });

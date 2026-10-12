@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { PERMISSION_ANSWER, SEARCH } from '../config.js';
 import {
-  Attention, Bounds, ClaudeCheck, McpServer, HostSettings, FileDiff, FileEntry, ModelInfo, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, PermissionMode,
+  Attention, Bounds, ClaudeCheck, ClaudeDefaults, PhoneState, TerminalChat, McpServer, HostSettings, FileDiff, FileEntry, ModelInfo, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, PermissionMode,
   Profile, Project, Role, SecretsStatus, Session, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow, View, ViewSpec, WindowKind,
 } from './entities.js';
 
@@ -128,6 +128,18 @@ export const methods = {
   'session.fork': { params: ById, result: Session },
   'session.send': { params: z.object({ id: Id, input: UserInput }), result: z.object({ messageId: Id }) },
   'session.interrupt': { params: ById, result: Ok },
+  /** IDX-63: withdraw a queued message (cancel, or take it back to edit). `cancelled: false` = already delivered. */
+  'session.cancelQueued': { params: z.object({ id: Id, messageId: Id }), result: z.object({ cancelled: z.boolean() }) },
+  /** IDX-63: turn phone access (Remote Control) on/off for one chat; remembered on the chat. */
+  'session.setPhoneAccess': { params: z.object({ id: Id, enabled: z.boolean() }), result: PhoneState },
+  'session.phoneState': { params: ById, result: PhoneState },
+  /** IDX-63: Claude Code conversations in a project folder (or every IDX project) that IDX could open. */
+  'session.terminalChats': {
+    params: z.object({ projectId: ProjectId.optional(), limit: z.number().int().positive().optional(), recentOnly: z.boolean().optional() }),
+    result: z.array(TerminalChat),
+  },
+  /** IDX-63: open a terminal chat in IDX (its history is read from the transcript; the next send continues it). */
+  'session.importTerminal': { params: z.object({ projectId: ProjectId, providerSessionId: Id, permissionMode: PermissionMode.optional() }), result: Session },
   /** IDX-62: stop one running task of the chat (a subagent, a background shell or monitor). Claude chats only. */
   'session.stopTask': { params: z.object({ id: Id, taskId: Id }), result: Ok },
   /**
@@ -257,6 +269,8 @@ export const methods = {
   'settings.set': { params: HostSettings.partial(), result: HostSettings },
   /** IDX-47 pre-flight. `ignoreSetting` = Settings ▸ Detect (where would IDX find it on its own?). */
   'claude.check': { params: z.object({ ignoreSetting: z.boolean().optional() }), result: ClaudeCheck },
+  /** IDX-63: what a new chat inherits from ~/.claude/settings.json (mode picker default, phone access, thinking). */
+  'claude.defaults': { params: Empty, result: ClaudeDefaults },
 } as const satisfies Record<string, MethodSpec>;
 
 export type MethodName = keyof typeof methods;

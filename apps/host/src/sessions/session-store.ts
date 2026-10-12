@@ -9,7 +9,10 @@ interface SessionRow {
   id: string; project_id: string; profile_id: string; kind: SessionKind; title: string; status: SessionStatus;
   provider_session_id: string | null; model: string | null; permission_mode: PermissionMode | null; last_error: string | null;
   created_at: number; updated_at: number; last_event_at: number; pinned: number; archived: number;
+  phone_access?: number | null; transcript_mark?: string | null;
 }
+/** IDX-63: where a chat's Claude transcript stood when IDX last wrote to it. */
+export interface StoredTranscriptMark { lastModified: number; fileSize: number; leaf: string | null; rows?: number | undefined }
 interface MessageRow { id: string; session_id: string; role: Role; parts: string; ts: number; checkpoint_id: string | null; parent_tool_use_id?: string | null }
 interface PermissionRow {
   id: string; session_id: string; tool: string; input: string; suggestions: string | null;
@@ -31,7 +34,7 @@ function permissionMeta(p: Permission): PermissionMeta | null {
 const COLUMNS = {
   title: 'title', status: 'status', providerSessionId: 'provider_session_id', model: 'model',
   permissionMode: 'permission_mode', lastError: 'last_error', updatedAt: 'updated_at', lastEventAt: 'last_event_at',
-  pinned: 'pinned', archived: 'archived', profileId: 'profile_id',
+  pinned: 'pinned', archived: 'archived', profileId: 'profile_id', phoneAccess: 'phone_access',
 } as const;
 
 export type SessionPatch = { [K in keyof typeof COLUMNS]?: Session[K] | undefined };
@@ -48,6 +51,7 @@ function toSession(r: SessionRow): Session {
     ...(r.last_error === null ? {} : { lastError: r.last_error }),
     createdAt: r.created_at, updatedAt: r.updated_at, lastEventAt: r.last_event_at,
     pinned: r.pinned === 1, archived: r.archived === 1,
+    ...(r.phone_access === null || r.phone_access === undefined ? {} : { phoneAccess: r.phone_access === 1 }),
   };
 }
 
@@ -104,6 +108,36 @@ export class SessionStore {
     return s;
   }
 
+  /** IDX-63: the transcript mark (not part of the wire Session). */
+  getTranscriptMark(id: string): StoredTranscriptMark | undefined {
+    const row = this.db.prepare('SELECT transcript_mark FROM sessions WHERE id = ?').get(id) as { transcript_mark: string | null } | undefined;
+    if (!row?.transcript_mark) return undefined;
+    try {
+      return JSON.parse(row.transcript_mark) as StoredTranscriptMark;
+    } catch {
+      return undefined;
+    }
+  }
+
+  setTranscriptMark(id: string, mark: StoredTranscriptMark | undefined): void {
+    this.db.prepare('UPDATE sessions SET transcript_mark = ? WHERE id = ?').run(mark === undefined ? null : JSON.stringify(mark), id);
+  }
+
+  /** IDX-63: the IDX chat (not archived first) holding this Claude conversation, if any. */
+  findByProviderSession(providerSessionId: string): Session | undefined {
+    const row = this.db.prepare('SELECT * FROM sessions WHERE provider_session_id = ? ORDER BY archived ASC, last_event_at DESC LIMIT 1')
+      .get(providerSessionId) as SessionRow | undefined;
+    return row ? toSession(row) : undefined;
+  }
+
+  /** IDX-63: ids of the given messages that this chat already holds. */
+  knownMessageIds(sessionId: string, ids: readonly string[]): Set<string> {
+    const known = new Set<string>();
+    const st = this.stmt('SELECT 1 FROM messages WHERE session_id = ? AND id = ?');
+    for (const id of ids) if (st.get(sessionId, id) !== undefined) known.add(id);
+    return known;
+  }
+
   recentResumable(kind: SessionKind, limit: number): Session[] {
     return (this.db.prepare(`SELECT * FROM sessions WHERE kind = ? AND archived = 0 AND provider_session_id IS NOT NULL
       ORDER BY last_event_at DESC, rowid DESC LIMIT ?`).all(kind, limit) as SessionRow[]).map(toSession);
@@ -150,7 +184,7 @@ export class SessionStore {
     const pattern = `%${query.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
     const rows = this.stmt(`SELECT m.id, m.session_id, m.role, m.ts, m.parts, s.project_id FROM messages m
       JOIN sessions s ON s.id = m.session_id JOIN projects p ON p.id = s.project_id
-      WHERE s.archived = 0 AND p.archived = 0 AND m.role IN ('user', 'assistant')
+      WHERE s.archived = 0 AND p.archived = 0 AND m.role IN ('user', 'assistant') AND m.parent_tool_use_id IS NULL
         AND EXISTS (SELECT 1 FROM json_each(m.parts) j WHERE j.value ->> '$.type' = 'text' AND j.value ->> '$.text' LIKE @pattern ESCAPE '\\')
       ORDER BY m.ts DESC, m.rowid DESC LIMIT @limit`).all({ pattern, limit: opts.limit }) as Array<Omit<MessageRow, 'checkpoint_id'> & { project_id: string }>;
     const needle = query.toLowerCase();
@@ -188,8 +222,8 @@ export class SessionStore {
    */
   stopStaleTasks(reason: string, now: number, sessionId?: string): Message[] {
     const rows = (sessionId === undefined
-      ? this.db.prepare(`SELECT * FROM messages WHERE id LIKE 'task:%' AND parts LIKE '%"status":"running"%'`).all()
-      : this.db.prepare(`SELECT * FROM messages WHERE session_id = ? AND id LIKE 'task:%' AND parts LIKE '%"status":"running"%'`).all(sessionId)) as MessageRow[];
+      ? this.db.prepare(`SELECT * FROM messages WHERE (id LIKE 'task:%' OR id LIKE '%:task:%') AND parts LIKE '%"status":"running"%'`).all()
+      : this.db.prepare(`SELECT * FROM messages WHERE session_id = ? AND (id LIKE 'task:%' OR id LIKE '%:task:%') AND parts LIKE '%"status":"running"%'`).all(sessionId)) as MessageRow[];
     const out: Message[] = [];
     for (const row of rows) {
       const m = toMessage(row);

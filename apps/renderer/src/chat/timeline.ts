@@ -15,7 +15,10 @@ export type WorkEntry = { kind: 'tool'; call: ToolCall } | { kind: 'thinking'; t
 export type TaskPart = Extract<Part, { type: 'task' }>;
 export type NoticePart = Extract<Part, { type: 'notice' }>;
 export type TimelineItem =
-  | { kind: 'user'; id: string; text: string; images: string[] }
+  /** `queued` (ticket 63): sent mid-turn, not yet delivered to Claude; always shown last, editable / cancellable. */
+  | { kind: 'user'; id: string; text: string; images: string[]; queued?: true }
+  /** ticket 63: "Updated from terminal": the turns after it were read back from a terminal session. */
+  | { kind: 'synced'; id: string; count: number }
   | { kind: 'work'; id: string; durationMs: number | null; startedAt: number; entries: WorkEntry[]; live: boolean; usage?: Usage }
   | { kind: 'text'; id: string; text: string; streaming: boolean; answer?: Answer }
   | { kind: 'files'; id: string; messageId: string; files: ChangedFile[]; diff: boolean }
@@ -30,7 +33,8 @@ export interface Answer { markdown: string; promptId: string | null; usage?: Usa
 interface Turn { startedAt: number; promptId: string | null; parts: { part: Part; messageId: string; ts: number }[] }
 /** ticket 62: what the turn needs besides its own messages: subagent steps by Agent call, and task state by tool call. */
 interface Side { children: ReadonlyMap<string, readonly Message[]>; tasks: ReadonlyMap<string, TaskPart> }
-const isWork = (p: Part) => p.type === 'tool_use' || p.type === 'tool_result' || p.type === 'thinking';
+/** An empty thinking block (the API omitted its summary) is no work at all: it shows nothing (ticket 63). */
+const isWork = (p: Part) => p.type === 'tool_use' || p.type === 'tool_result' || (p.type === 'thinking' && p.text.trim() !== '');
 const stringify = (v: unknown) => (typeof v === 'string' ? v : JSON.stringify(v, null, 2));
 const isPrompt = (m: Message) => m.role === 'user' && !m.parts.some((p) => p.type === 'tool_result');
 /** Task and context rows carry state, not transcript content. */
@@ -145,9 +149,13 @@ function userItem(m: Message): TimelineItem {
     id: m.id,
     text: m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n'),
     images: m.parts.flatMap((p) => (p.type === 'image' ? [p.path] : [])),
+    ...(m.queued ? { queued: true as const } : {}),
   };
 }
 
+const syncedPart = (m: Message) => (m.role === 'system' ? m.parts.find((p) => p.type === 'synced') : undefined);
+/** Queued items are rebuilt only when their message object changes. */
+const queuedCache = new WeakMap<Message, TimelineItem>();
 /** The subagent steps and task rows a turn's Agent calls read (part of its memo key). */
 function sideDeps(g: Group, side: Side, taskMsgs: ReadonlyMap<string, Message>): Message[] {
   const deps: Message[] = [];
@@ -179,12 +187,15 @@ function groupItems(g: Group, live: boolean, side: Side, taskMsgs: ReadonlyMap<s
 }
 
 export function buildTimeline(messages: readonly Message[], working: boolean): TimelineItem[] {
-  const groups: Group[] = [];
+  const groups: (Group | { synced: TimelineItem })[] = [];
+  const queued: Message[] = [];
   const children = new Map<string, Message[]>();
   const tasks = new Map<string, TaskPart>();
   const taskMsgs = new Map<string, Message>();
   let g: Group | null = null;
   for (const m of messages) {
+    // ticket 63: a queued message is not part of any turn yet (Claude has not seen it): it waits at the bottom.
+    if (m.queued) { queued.push(m); continue; }
     // ticket 62: a subagent's own steps nest under its Agent call, never in the main flow (its prompt is not a turn).
     if (m.parentToolUseId) {
       const list = children.get(m.parentToolUseId);
@@ -193,6 +204,12 @@ export function buildTimeline(messages: readonly Message[], working: boolean): T
     }
     for (const p of m.parts) {
       if (p.type === 'task' && p.toolUseId) { tasks.set(p.toolUseId, p); taskMsgs.set(p.toolUseId, m); }
+    }
+    const synced = syncedPart(m);
+    if (synced?.type === 'synced') {
+      groups.push({ synced: { kind: 'synced', id: m.id, count: synced.count } });
+      g = null;
+      continue;
     }
     if (isPrompt(m)) {
       g = { prompt: m, startedAt: m.ts, msgs: [], closed: false };
@@ -207,8 +224,18 @@ export function buildTimeline(messages: readonly Message[], working: boolean): T
     }
   }
   const side: Side = { children, tasks };
+  let lastTurn = -1;
+  groups.forEach((grp, i) => { if (!('synced' in grp)) lastTurn = i; });
   const out: TimelineItem[] = [];
-  groups.forEach((grp, i) => { out.push(...groupItems(grp, i === groups.length - 1 && working, side, taskMsgs)); });
+  groups.forEach((grp, i) => {
+    if ('synced' in grp) out.push(grp.synced);
+    else out.push(...groupItems(grp, i === lastTurn && working, side, taskMsgs));
+  });
+  for (const m of queued) {
+    let item = queuedCache.get(m);
+    if (!item) { item = userItem(m); queuedCache.set(m, item); }
+    out.push(item);
+  }
   return out;
 }
 

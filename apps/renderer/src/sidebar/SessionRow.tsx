@@ -13,6 +13,7 @@ import { glyphFor } from './status';
 import { usePreferredModel } from '../composer/modelPrefs';
 import { rowDetail } from './rowDetail';
 import { useActions, useIdx } from '../store/context';
+import { useOpenInTerminalConfirm } from '../chat/OpenInTerminalConfirm';
 
 const copy = (text: string, what: string) => {
   void navigator.clipboard?.writeText(text).then(
@@ -22,7 +23,7 @@ const copy = (text: string, what: string) => {
 };
 
 /** The row's quick actions: the same menu from the hover ⋯ and from a right-click. */
-function sessionMenu(session: Session, actions: ReturnType<typeof useActions>, rename: () => void, poppedViewId: string | null): MenuEntry[] {
+function sessionMenu(session: Session, actions: ReturnType<typeof useActions>, rename: () => void, poppedViewId: string | null, openInTerminal: () => void): MenuEntry[] {
   const claude = session.kind === 'claude';
   return [
     { kind: 'item', id: 'rename', label: 'Rename…', icon: Pencil, onSelect: rename },
@@ -36,7 +37,7 @@ function sessionMenu(session: Session, actions: ReturnType<typeof useActions>, r
       ? [{ kind: 'item', id: 'copy-resume', label: 'Copy resume command', icon: Copy,
           onSelect: () => copy(`${RENDERER.resumeCommand} ${session.providerSessionId}`, 'resume command') } satisfies MenuEntry]
       : []),
-    ...(claude ? [{ kind: 'item', id: 'terminal', label: 'Open in terminal', icon: SquareTerminal, onSelect: () => void actions.openTerminal(session.id) } satisfies MenuEntry] : []),
+    ...(claude ? [{ kind: 'item', id: 'terminal', label: 'Open in terminal', icon: SquareTerminal, onSelect: openInTerminal } satisfies MenuEntry] : []),
     // ticket 7: one window per chat. Popped out: go to it or dock it back; else pop it out.
     ...(poppedViewId
       ? [{ kind: 'item', id: 'go-to-window', label: 'Go to its window', icon: PictureInPicture2, onSelect: () => void preload().views.focus(poppedViewId) } satisfies MenuEntry,
@@ -60,6 +61,7 @@ export function SessionRow({ session, active, slim = false, now, onSelect }: { s
   const dots = useRef<HTMLButtonElement | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
+  const handoff = useOpenInTerminalConfirm();
   const detail = useMemo(
     () => (slim ? [] : rowDetail(session, { models, projectModel, profileModel })),
     [slim, session, models, projectModel, profileModel],
@@ -119,7 +121,7 @@ export function SessionRow({ session, active, slim = false, now, onSelect }: { s
         align="end"
         open={menuOpen}
         onOpenChange={setMenuOpen}
-        entries={menuOpen ? sessionMenu(session, actions, () => setRenaming(true), poppedViewId) : []}
+        entries={menuOpen ? sessionMenu(session, actions, () => setRenaming(true), poppedViewId, () => handoff.confirm(() => void actions.openTerminal(session.id))) : []}
         trigger={(p) => (
           <IconButton
             {...p}
@@ -136,6 +138,7 @@ export function SessionRow({ session, active, slim = false, now, onSelect }: { s
           </IconButton>
         )}
       />
+      {handoff.dialog}
     </div>
   );
 }

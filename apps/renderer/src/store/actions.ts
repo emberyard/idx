@@ -1,6 +1,6 @@
 import { CLAUDE_CLI, LIFECYCLE, RENDERER } from '#config';
 import type { Project, Session } from '../host/rpc';
-import type { AttachmentRef, HostClient, PanelTab, PermissionAnswerExtra, PermissionDecision, PermissionMode } from '../host/rpc';
+import type { AttachmentRef, HostClient, PanelTab, PermissionAnswerExtra, PermissionDecision, PermissionMode, PhoneState, TerminalChat } from '../host/rpc';
 import { type DockedView, preload, type ViewSpec } from '../host/preload';
 import { claudeNotFoundDetail, isClaudeNotFound } from '../host/client';
 import { uid } from '../lib/uid';
@@ -100,6 +100,15 @@ export interface Actions {
   goHome(): void;
   send(input: { text: string; attachments: AttachmentRef[]; mode: SendMode }): Promise<SendResult>;
   interrupt(): Promise<void>;
+  /**
+   * ticket 63: withdraw a queued message (sent mid-turn, not yet delivered). `edit` puts its text back into that chat's
+   * composer. Resolves false when it was already delivered (nothing to undo then).
+   */
+  withdrawQueued(sessionId: string, messageId: string, edit: boolean): Promise<boolean>;
+  /** ticket 63: a terminal chat: open the chat that already holds it, else import it first, then open it. */
+  openTerminalChat(chat: TerminalChat): Promise<void>;
+  /** ticket 63: phone access (Remote Control) on/off for one chat; the new state lands in `phone`. */
+  setPhoneAccess(sessionId: string, enabled: boolean): Promise<void>;
   /** ticket 62: stop one task (subagent, background shell, monitor) of a chat. */
   stopTask(sessionId: string, taskId: string): Promise<void>;
   answerPermission(sessionId: string, permissionId: string, decision: PermissionDecision, extra?: PermissionAnswerExtra): Promise<void>;
@@ -123,7 +132,8 @@ export interface Actions {
   createSandbox(): Promise<void>;
   addFolder(): Promise<void>;
   /** Opens a terminal tab; with a session id it hands that Claude session to the CLI (terminal-only commands). */
-  openTerminal(handoffSessionId?: string): Promise<string | null>;
+  /** `remoteControl`: the handoff starts `claude --resume … --remote-control` (phone fallback). */
+  openTerminal(handoffSessionId?: string, opts?: { remoteControl?: boolean }): Promise<string | null>;
   /** ticket 47: runs `<claude> auth login` in a built-in terminal (in a new sandbox when no project is open). */
   signInToClaude(claudePath: string): Promise<string | null>;
   closeTerminal(projectId: string, terminalId: string): void;
@@ -300,30 +310,12 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     }
 
     const working = get().sessions[sessionId]?.status === 'working';
-    if (working && mode === 'queue') {
-      const id = sessionId;
-      set((s) => ({ queued: { ...s.queued, [id]: [...(s.queued[id] ?? []), { id: uid('q'), text, attachments }] } }));
-      return { sent: true };
-    }
+    // ticket 63: 'queue' (Enter mid-turn) goes straight to the host, which folds it into the running turn at the next tool
+    // boundary like the terminal does; until then it shows as a queued bubble (Message.queued) that can be edited or cancelled.
     if (working && mode === 'redirect') await client.call('session.interrupt', { sessionId }).catch(fail("Couldn't interrupt"));
     return (await sendNow(sessionId, text, attachments)) ? { sent: true } : notSent();
   };
 
-  // Flush queued prompts when a session leaves `working` (but not into needs_you).
-  const prevStatus = new Map<string, Session['status']>();
-  const unsub = store.subscribe((s) => {
-    for (const [id, sess] of Object.entries(s.sessions)) {
-      const before = prevStatus.get(id);
-      prevStatus.set(id, sess.status);
-      const queue = s.queued[id];
-      if (before === 'working' && (sess.status === 'idle' || sess.status === 'done') && queue && queue.length > 0) {
-        const [head, ...rest] = queue;
-        set((st) => ({ queued: { ...st.queued, [id]: rest } }));
-        if (head) void sendNow(id, head.text, head.attachments);
-      }
-    }
-  });
-  for (const [id, sess] of Object.entries(get().sessions)) prevStatus.set(id, sess.status);
 
   // Spec §8: the window record (strip, active project, layout) is what restore uses, so every change
   // is persisted. It goes through the bridge: main owns window records (it registered this window
@@ -404,7 +396,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     }
   };
 
-  return {
+  const api: Actions = {
     popOut,
     async popOutChat() {
       const s = get();
@@ -730,6 +722,47 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       }
     },
     interrupt: withSession((sessionId) => client.call('session.interrupt', { sessionId }).catch(fail("Couldn't stop"))),
+    async withdrawQueued(sessionId, messageId, edit) {
+      const msg = get().messages[sessionId]?.find((m) => m.id === messageId);
+      let cancelled = false;
+      try {
+        cancelled = (await client.call('session.cancelQueued', { sessionId, messageId }))?.cancelled === true;
+      } catch (e) {
+        fail("Couldn't take the message back")(e);
+        return false;
+      }
+      if (!cancelled) return false; // already delivered: Claude has it, nothing to undo
+      set((s) => ({ messages: { ...s.messages, [sessionId]: (s.messages[sessionId] ?? []).filter((m) => m.id !== messageId) } }));
+      const text = msg?.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n') ?? '';
+      if (edit && text) {
+        set((s) => ({ composerPut: { key: sessionId, text, nonce: (s.composerPut?.nonce ?? 0) + 1 }, composerFocus: s.composerFocus + 1 }));
+      }
+      return true;
+    },
+    async openTerminalChat(chat) {
+      let sessionId = chat.sessionId;
+      if (!sessionId) {
+        // Same mode a new chat in this folder would get (Always use Bypass, Claude Code's defaultMode, memory).
+        const session = await client.call('session.importTerminal', { projectId: chat.projectId, providerSessionId: chat.providerSessionId, permissionMode: modeForProject(chat.projectId) })
+          .catch(fail("Couldn't open the terminal chat"));
+        if (!session) return;
+        set((s) => ({ sessions: { ...s.sessions, [session.id]: session } }));
+        sessionId = session.id;
+      }
+      const popped = poppedSession(get(), chat.projectId, sessionId);
+      if (popped) { void preload().views.focus(popped.id); return; }
+      if (get().projects[chat.projectId]?.kind === 'sandbox') { await api.openChat(chat.projectId, sessionId); return; }
+      void openProject(chat.projectId);
+      selectSession(chat.projectId, sessionId);
+    },
+    async setPhoneAccess(sessionId, enabled) {
+      try {
+        const phone: PhoneState = await client.call('session.setPhoneAccess', { sessionId, enabled });
+        if (phone) set((s) => ({ phone: { ...s.phone, [sessionId]: phone } }));
+      } catch (e) {
+        fail(enabled ? "Couldn't turn on phone access" : "Couldn't turn off phone access")(e);
+      }
+    },
     stopTask: (sessionId, taskId) => client.call('session.stopTask', { sessionId, taskId }).catch(fail("Couldn't stop the task")),
     answerPermission: (sessionId, permissionId, decision, extra = {}) =>
       client.call('session.answerPermission', { sessionId, permissionId, decision, ...extra }).catch(fail("Answer wasn't delivered")),
@@ -781,12 +814,12 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         await openProject(p.id);
       }
     },
-    async openTerminal(handoffSessionId) {
+    async openTerminal(handoffSessionId, opts) {
       const projectId = get().activeProjectId;
       if (!projectId) return null;
       const tab: TerminalTab = {
         id: uid('term'),
-        ...(handoffSessionId ? { launch: { type: 'claude-handoff', sessionId: handoffSessionId, remoteControl: false } } : {}),
+        ...(handoffSessionId ? { launch: { type: 'claude-handoff', sessionId: handoffSessionId, remoteControl: opts?.remoteControl === true } } : {}),
       };
       set((s) => ({
         terminals: { ...s.terminals, [projectId]: [...(s.terminals[projectId] ?? []), tab] },
@@ -844,9 +877,9 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         clearTimeout(t);
         void commitArchive(id);
       }
-      unsub();
       unsubLayout();
       unsubViews();
     },
   };
+  return api;
 }
