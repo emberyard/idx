@@ -134,6 +134,18 @@
   transition-duration: var(--idx-motion-base);
   transition-timing-function: var(--ease-drawer);
 }
+/*
+ * Code in the chat. Soft-wrap by default (the reference chat clients wrap too): no line is cut
+ * mid-word behind a scrollbar. With wrap off (header toggle) the block scrolls sideways under a thin
+ * scrollbar that only shows while the pointer is over the block.
+ */
+@utility code-scroll {
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+  &:hover { scrollbar-color: color-mix(in srgb, var(--idx-well-muted) 45%, transparent) transparent; }
+  &[data-wrap], &[data-wrap] pre, &[data-wrap] code { white-space: pre-wrap; overflow-wrap: anywhere; }
+}
 @utility code-html {
   & pre { background: transparent !important; }
   &[data-line-numbers] code { counter-reset: line; }
