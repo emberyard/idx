@@ -1,4 +1,4 @@
-import { LAYOUT } from '@idx/protocol/config';
+import { LAYOUT, LIFECYCLE } from '@idx/protocol/config';
 import { TEAR_OFF_GRAB_PX, TOP_BAR_HEIGHT_PX, VIEW_WINDOW, WINDOW_CASCADE_PX, WINDOW_DEFAULT_SIZE, WINDOW_MIN_SIZE } from '@idx/protocol/config-desktop';
 import type { MoveOutcome, Point, WindowPatch, WindowState } from '../../shared/bridge';
 import { IPC } from '../../shared/ipc';
@@ -56,6 +56,10 @@ const CASCADE_PX = WINDOW_CASCADE_PX;
 /** The first window's id and bounds, kept by main on disk so the next launch can open it before the host is up. */
 export interface WindowHint { id: string; bounds: Rect }
 
+/** Polish A: a window the user closed (vs a Home window that simply has no tabs, which restores). */
+const markClosed = (layout: unknown): Record<string, unknown> => ({ ...(layout && typeof layout === 'object' ? layout as Record<string, unknown> : {}), [CLOSED_MARK]: true });
+export const CLOSED_MARK = 'closedByUser';
+
 const toState = (r: SavedWindow): WindowState => ({ id: r.id, projectIds: [...r.projectIds], activeProjectId: r.activeProjectId, layout: r.layout });
 
 export class WindowManager {
@@ -69,6 +73,8 @@ export class WindowManager {
   private readonly closingFromCode = new Set<string>();
   /** IDX-7: view.list failed at restore: view window records are not pruned (nothing is dropped on a hiccup). */
   private viewsUnreadable = false;
+  /** Polish A: project windows the user closed this run, newest last (Window ▸ Reopen Closed Window, ⌘⇧T). */
+  private readonly closedWindows: SavedWindow[] = [];
 
   constructor(private readonly d: WindowManagerDeps) {}
 
@@ -173,6 +179,41 @@ export class WindowManager {
     this.createFrom(record);
     void this.register(record);
     return record.id;
+  }
+
+  /** Polish A: whether Window ▸ Reopen Closed Window has anything to bring back. */
+  canReopenClosed(): boolean { return this.closedWindows.length > 0; }
+
+  /**
+   * Polish A: reopens the last closed project window at its bounds with its tabs, chat in front and layout. Its chats
+   * never stopped (closing a window keeps them running), so it comes back exactly as it was. Projects archived since,
+   * or open in another window now, are left where they are; a window left with none of its projects is skipped unless
+   * it was a Home window to begin with. Returns the reopened window id, or undefined when nothing was left to reopen.
+   */
+  async reopenClosed(): Promise<string | undefined> {
+    let live: Set<string> | null = null;
+    try {
+      live = new Set((await this.d.host.projectList()).filter((p) => !p.archived).map((p) => p.id));
+    } catch (err) {
+      this.d.log('warn', `reopenClosed: project list unavailable: ${String(err)}`);
+    }
+    for (let rec = this.closedWindows.pop(); rec; rec = this.closedWindows.pop()) {
+      const projectIds = rec.projectIds.filter((p) => (live === null || live.has(p)) && this.model.windowOf(p) === undefined);
+      if (rec.projectIds.length > 0 && projectIds.length === 0) {
+        this.d.log('info', `reopenClosed: skipped ${rec.id}: its projects are archived or open elsewhere`);
+        continue;
+      }
+      const activeProjectId = rec.activeProjectId !== null && projectIds.includes(rec.activeProjectId) ? rec.activeProjectId : projectIds[0] ?? null;
+      const bounds = clampWindowBounds(rec.bounds, this.d.factory.workAreas(), WINDOW_MIN_SIZE, TOP_BAR_HEIGHT_PX);
+      // A fresh id: the closed record (saved with no projects so restore skips it) is dropped at the next launch.
+      const record: SavedWindow = { ...rec, id: this.d.newId(), bounds, projectIds, activeProjectId };
+      this.createFrom(record);
+      void this.register(record);
+      this.focus(record.id);
+      this.d.log('info', `reopenClosed: ${rec.id} → ${record.id} with ${projectIds.length} project(s)`);
+      return record.id;
+    }
+    return undefined;
   }
 
   kindOf(windowId: string): WindowKind | undefined {
@@ -388,8 +429,14 @@ export class WindowManager {
       this.emit({ type: 'view-window-closing', windowId });
       return;
     }
-    // User close: persist with no projects so restore skips it (planRestore logs the reason).
-    void this.d.persister.saveNow({ ...r, projectIds: [], activeProjectId: null });
+    // Polish A: remembered (with its tabs and layout) so Window ▸ Reopen Closed Window / ⌘⇧T can bring it back. A
+    // window with no tabs left (emptied by a move, or a bare Home window) has nothing to bring back.
+    if (r.projectIds.length > 0) {
+      this.closedWindows.push({ ...r, projectIds: [...r.projectIds] });
+      if (this.closedWindows.length > LIFECYCLE.closedWindowsMax) this.closedWindows.shift();
+    }
+    // User close: persist with no projects and the closed mark so restore skips it (planRestore logs the reason).
+    void this.d.persister.saveNow({ ...r, projectIds: [], activeProjectId: null, layout: markClosed(r.layout) });
   }
 
   private afterChange(windowId: string): void {
@@ -406,6 +453,7 @@ export class WindowManager {
   private async pruneClosed(saved: readonly SavedWindow[]): Promise<void> {
     // A view window has no projects by design: it is pruned only when restore skipped it (not open now).
     const closed = saved.filter((w) => w.projectIds.length === 0 && !this.handles.has(w.id) && !(this.viewsUnreadable && isViewWindow(w)));
+    // (A Home window with no tabs is open again now, so `handles.has` keeps it.)
     await Promise.all(closed.map(async (w) => {
       try {
         await this.d.host.windowUnregister(w.id);

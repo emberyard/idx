@@ -47,7 +47,8 @@ describe('new-chat placement (IDX-15)', () => {
     expect(screen.queryByRole('heading', { name: /Start a chat/ })).toBeNull();
     expect(screen.getByRole('log', { name: 'Transcript' })).toBeInTheDocument();
     expect(screen.getByTestId('chat-below')).toHaveClass('grow-0');
-    expect(screen.getByTestId('chat-below')).toHaveClass('transition-dock');
+    // Polish A: no animated flex-grow (a layout shift every frame); the composer slides with a transform instead.
+    expect(screen.getByTestId('chat-below')).not.toHaveClass('transition-dock');
   });
 
   it('the first message docks it: same composer element, draft and pickers kept', async () => {

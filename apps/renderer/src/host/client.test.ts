@@ -151,3 +151,12 @@ it('a layout saved before sizes existed restores the defaults; junk sizes are cl
   expect(layoutFromWire({ sidebarWidth: 5000, rightPanelWidth: 10, composerMaxHeight: -3 }).sizes)
     .toEqual({ sidebar: LAYOUT.sidebar.max, panel: LAYOUT.rightPanel.min, composer: DEFAULT_SIZES.composer });
 });
+
+describe('layout wire: the chat in front of each tab (Polish A)', () => {
+  it('round-trips activeSessionByProject so a relaunch reopens the same chats', async () => {
+    const { layoutFromWire, layoutToWire } = await import('./client');
+    const wire = layoutToWire({ sidebarOpen: true, rightPanel: { open: false, tab: 'files' }, activeSessionByProject: { p1: 's1' } });
+    expect(wire.activeSessionByProject).toEqual({ p1: 's1' });
+    expect(layoutFromWire(wire).activeSessionByProject).toEqual({ p1: 's1' });
+  });
+});

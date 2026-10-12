@@ -253,3 +253,43 @@ describe('WindowManager.openNew placement (IDX-41)', () => {
     expect(handle(b).getBounds()).not.toEqual(handle(a).getBounds());
   });
 });
+
+describe('WindowManager.reopenClosed (Polish A)', () => {
+  it('brings back the last closed window with its tabs, chat in front and layout, at its bounds', async () => {
+    const s = await restored();
+    s.handle('w3').close();
+    expect(s.wm.canReopenClosed()).toBe(true);
+    const id = await s.wm.reopenClosed();
+    expect(id).toBeDefined();
+    expect(s.wm.getState(id!)).toMatchObject({ projectIds: ['p3'], activeProjectId: 'p3' });
+    expect(s.handle(id!).bounds).toEqual(BOUNDS);
+    expect(s.calls).toContain(`register:${id!}`);
+    expect(s.wm.canReopenClosed()).toBe(false);
+    expect(await s.wm.reopenClosed()).toBeUndefined();
+  });
+
+  it('leaves out projects now open in another window, and skips a window left with none', async () => {
+    const s = await restored();
+    s.handle('w1').close(); // p1, p2
+    s.handle('w3').close(); // p3
+    s.wm.openNew(['p3']);
+    // w3's only project is open elsewhere: skipped; w1 comes back instead.
+    const id = await s.wm.reopenClosed();
+    expect(s.wm.getState(id!)).toMatchObject({ projectIds: ['p1', 'p2'], activeProjectId: 'p2' });
+  });
+
+  it('a window closed at quit is not offered (it restores next launch instead)', async () => {
+    const s = await restored();
+    s.wm.setQuitting();
+    s.handle('w1').close();
+    expect(s.wm.canReopenClosed()).toBe(false);
+  });
+});
+
+describe('Polish A verifier follow-ups', () => {
+  it('a window emptied by a move is not offered by Reopen Closed Window', async () => {
+    const s = await restored();
+    s.wm.moveProject('p3', 'w1');
+    expect(s.wm.canReopenClosed()).toBe(false);
+  });
+});

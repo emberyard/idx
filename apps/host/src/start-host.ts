@@ -21,6 +21,8 @@ import { SessionService } from './sessions/session-service.js';
 import { SettingsService } from './settings/settings-service.js';
 import { registerSubsystemE, subsystemEContextFrom, type SubsystemE, type SubsystemEContext } from './subsystem-e.js';
 import { WindowService } from './windows/window-service.js';
+import { visibleSessionIds } from './sessions/visible-sessions.js';
+import { reapOrphans } from './sessions/orphans.js';
 import { ViewService } from './views/view-service.js';
 
 import { HOST_VERSION } from './version.js';
@@ -166,9 +168,12 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const orphans = sessions.settleOrphans();
   if (orphans.length > 0) log(`settled ${orphans.length} session(s) left working by the previous host`);
   const eagerCount = options.eagerResume ?? EAGER_RESUME_COUNT;
+  // Polish A: CLIs a hard-killed previous host left running are stopped before any chat resumes (one CLI per chat).
+  const providerIds = new Set(sessions.list({ includeArchived: true }).flatMap((s) => (s.providerSessionId ? [s.providerSessionId] : [])));
+  const reaped = reapOrphans(providerIds, { log: (m) => log(m) });
   const eagerResume: Promise<void> = eagerCount > 0
-    ? sessions.resumeRecent(eagerCount).then(() => undefined, (err: unknown) => { log('eager resume failed', err); })
-    : Promise.resolve();
+    ? reaped.then(() => sessions.resumeRecent(eagerCount, undefined, visibleSessionIds(windows.list(), views.list()))).then(() => undefined, (err: unknown) => { log('eager resume failed', err); })
+    : reaped.then(() => undefined);
 
   let closed = false;
   return {

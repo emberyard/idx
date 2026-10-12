@@ -48,13 +48,18 @@ function Row({ item, sessionId, latest, enter: enterProp }: RowProps) {
       // Only a reply that is streaming fades in. A row that mounts finished (a whole answer arriving at once,
       // history, switching sessions) renders at full opacity: `stream-in` starts from 0 on every mount.
       return item.answer ? (
-        <div data-answer className="group/answer relative">
+        // Polish A: keyed apart from the streaming row, so a finished reply is a new element, not the streamed one
+        // reshaped in place (which the browser counted as a layout shift of the whole reply).
+        <div key="answer" data-answer className="group/answer relative">
           <Markdown text={item.text} />
           <AnswerActions sessionId={sessionId} answer={item.answer} latest={latest} />
         </div>
       ) : (
-        <div data-streaming={item.streaming || undefined} className={cn(item.streaming && 'stream-in')}>
+        <div key="text" data-streaming={item.streaming || undefined} className={cn(item.streaming && 'stream-in')}>
           {item.streaming ? <StreamingMarkdown text={item.text} /> : <Markdown text={item.text} />}
+          {/* Polish A: the answer's action row is held while it streams, so the reply does not grow (and the rows
+              around it do not move) at the moment it finishes and the actions appear. Same height as AnswerActions. */}
+          {item.streaming ? <div aria-hidden data-testid="answer-actions-slot" className="mt-1 h-control-sm" /> : null}
         </div>
       );
     case 'files':

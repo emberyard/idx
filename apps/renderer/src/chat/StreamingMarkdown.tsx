@@ -15,12 +15,39 @@ const Block = memo(function Block({ text }: { text: string }) {
  */
 export function StreamingMarkdown({ text }: { text: string }) {
   const { done, tail, tailInFence } = useMemo(() => splitStreamBlocks(text), [text]);
+  // Polish A: the tail is keyed by the slot it will take once complete, so finishing a block keeps the same element
+  // (it used to remount under a new key, and the reply jumped as it streamed).
+  const slot = done.length;
+  const fence = tailInFence ? openFence(tail) : null;
+  const tailEl = tail.trim() === '' ? null : fence
+    ? <CodeShell key={slot} lang={fence.lang} code={fence.code} />
+    : tailInFence
+      ? <pre key={slot} data-block className="overflow-x-auto whitespace-pre rounded-code border border-well-border bg-well p-3 font-mono text-code text-well-foreground">{tail}</pre>
+      : <Block key={slot} text={tail} />;
+  // One keyed list (keys only match within the same list): the tail and the block it becomes are the same child.
+  return <div className="prose-idx text-foreground">{[...done.map((block, i) => <Block key={i} text={block} />), tailEl]}</div>;
+}
+
+/** A tail that is one code fence still being written: its language and the code so far. */
+function openFence(tail: string): { lang: string | undefined; code: string } | null {
+  const m = /^ {0,3}(?:`{3,}|~{3,})([^\n`]*)\n?([\s\S]*)$/.exec(tail);
+  if (!m) return null;
+  const lang = m[1]?.trim().split(/\s+/)[0];
+  return { lang: lang || undefined, code: m[2] ?? '' };
+}
+
+/**
+ * Polish A: an unfinished code fence drawn in the finished code block's frame (header row, padding, mono size), so the
+ * block keeps its size and place when the fence closes and the highlighted block replaces it. Not highlighted while
+ * it streams (no highlighting churn).
+ */
+function CodeShell({ lang, code }: { lang: string | undefined; code: string }) {
   return (
-    <div className="prose-idx text-foreground">
-      {done.map((block, i) => <Block key={i} text={block} />)}
-      {tail.trim() === '' ? null : tailInFence
-        ? <pre key="tail" data-block className="overflow-x-auto whitespace-pre rounded-code border border-well-border bg-well p-3 font-mono text-code text-well-foreground">{tail}</pre>
-        : <Block key="tail" text={tail} />}
+    <div data-testid="code-block-streaming" data-block className="overflow-hidden rounded-code border border-well-border bg-well text-well-foreground">
+      <div data-code-header className="flex h-control-sm items-center gap-0.5 border-b border-well-border bg-well-raised pl-3 pr-1 font-mono text-2xs text-well-muted">
+        <span className="flex-1">{lang ?? 'text'}</span>
+      </div>
+      <pre className="code-scroll p-3 font-mono text-code" data-wrap><code>{code}</code></pre>
     </div>
   );
 }

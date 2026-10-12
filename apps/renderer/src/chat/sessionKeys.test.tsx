@@ -23,9 +23,10 @@ describe('session keys from the shortcut table', () => {
   it('⌘⇧C copies the last answer, ⌘⇧M the transcript', async () => {
     renderWithIdx(<ChatView />, { state });
     press('c');
-    await vi.waitFor(async () => expect(await navigator.clipboard.readText()).toBe('Hello **there**.'));
+    // Under a loaded machine the clipboard round trip can exceed waitFor's 1 s default (seen flaking on main too).
+    await vi.waitFor(async () => expect(await navigator.clipboard.readText()).toBe('Hello **there**.'), { timeout: 5000 });
     press('m');
-    await vi.waitFor(async () => expect(await navigator.clipboard.readText()).toMatch(/^# Greet\n/));
+    await vi.waitFor(async () => expect(await navigator.clipboard.readText()).toMatch(/^# Greet\n/), { timeout: 5000 });
   });
   it('⌘⇧E opens the title editor, ⌘⇧D forks', async () => {
     const { client } = renderWithIdx(<ChatView />, { state });

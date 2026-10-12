@@ -17,6 +17,7 @@ export function createPreloadMock(): IdxPreload {
     moveProject: vi.fn(async () => {}),
     focusProjectElsewhere: vi.fn(async () => false),
     newWindow: vi.fn(async () => {}),
+    reopenClosedWindow: vi.fn(async () => false),
     openExternal: vi.fn(async () => {}),
     revealInFinder: vi.fn(async () => {}),
     openInEditor: vi.fn(async () => {}),

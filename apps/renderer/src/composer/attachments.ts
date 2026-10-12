@@ -8,6 +8,7 @@ import { basename, fileUrl } from '../lib/fileUrl';
 import { uid } from '../lib/uid';
 import { toast } from '../ui/Toast';
 import { composeMessage, pasteSummary } from './paste';
+import type { SavedAttachment } from '../store/restoreMemory';
 
 export type Attachment =
   | { id: string; kind: 'image' | 'file' | 'dir'; path: string; name: string; previewUrl: string | null }
@@ -120,9 +121,19 @@ export function useAttachments() {
   const addText = useCallback((text: string) => add([textAttachment(text)]), [add]);
   const remove = useCallback((id: string) => setItems((cur) => { const next = cur.filter((a) => a.id !== id); itemsRef.current = next; return next; }), []);
   const clear = useCallback(() => { itemsRef.current = []; setItems([]); }, []);
+  /** Polish A: swap in another chat's saved attachments (switching chats, relaunch restore). */
+  const reset = useCallback((list: readonly Attachment[]) => { const next = [...list]; itemsRef.current = next; setItems(next); }, []);
   const refs = useMemo<AttachmentRef[]>(() => items.flatMap((a) => (a.kind === 'text' ? [] : [{ path: a.path, kind: a.kind === 'image' ? 'image' as const : 'file' as const }])), [items]);
   const texts = useMemo(() => items.filter((a): a is TextAttachment => a.kind === 'text'), [items]);
   /** The message text with every pasted-text attachment appended in its own fence. */
   const compose = useCallback((body: string) => composeMessage(body, texts), [texts]);
-  return { items, add, addPaths, addFiles, addText, remove, clear, refs, texts, compose };
+  return { items, itemsRef, add, addPaths, addFiles, addText, remove, clear, reset, refs, texts, compose };
+}
+
+/** Polish A: attachments ↔ their saved form (previews are rebuilt from the path; pasted text from its text). */
+export function saveAttachments(list: readonly Attachment[]): SavedAttachment[] {
+  return list.map((a) => (a.kind === 'text' ? { kind: 'text' as const, name: a.name, text: a.text } : { kind: a.kind, path: a.path, name: a.name }));
+}
+export function loadAttachments(list: readonly SavedAttachment[]): Attachment[] {
+  return list.map((a) => (a.kind === 'text' ? { ...textAttachment(a.text), name: a.name } : { ...attachmentFromPath(a.path, a.kind), name: a.name }));
 }

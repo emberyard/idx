@@ -1,7 +1,7 @@
-import { CLAUDE_CLI, LAYOUT, RENDERER, shortcutInfo } from '#config';
+import { CLAUDE_CLI, LAYOUT, LIFECYCLE, RENDERER, shortcutInfo } from '#config';
 import { formatShortcut } from '../lib/format';
 import { ArrowUp, Paperclip, Square } from 'lucide-react';
-import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { useNarrowerThan } from '../lib/useElementWidth';
 import { useReadingWidth } from '../lib/readingWidth';
@@ -9,11 +9,14 @@ import type { SendMode } from '../store/actions';
 import { ClaudeSetupNotice } from '../claude/ClaudeSetupNotice';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { EMPTY_MESSAGES, EMPTY_QUEUE } from '../store/store';
-import { IconButton, type ListboxOption, moveActive, optionDomId, Tooltip } from '../ui';
+import { IconButton, type ListboxOption, moveActive, optionDomId, StatusGlyph, Tooltip } from '../ui';
+import { otherChatWorking } from '../store/selectors';
 import { preload } from '../host/preload';
 import { useShortcuts } from '../keys/shortcuts';
 import { toast } from '../ui';
-import { useAttachments } from './attachments';
+import { loadAttachments, saveAttachments, useAttachments } from './attachments';
+import { draftMemory, type SavedDraft } from '../store/restoreMemory';
+import type { IdxStore } from '../store/store';
 import { classifyPaste, spliceText } from './paste';
 import { AttachmentStrip } from './AttachmentStrip';
 import { useComposerResize } from './ComposerResize';
@@ -26,6 +29,20 @@ import { HISTORY_IDLE, type HistoryState, historyStep, keyIntent, promptHistory 
 
 const QUEUE_HINT = '↵ to queue · ⌘↵ to redirect';
 const STOP_TOOLTIP = `Stop (${shortcutInfo('turn.stop').keys.map(formatShortcut).join(' or ')})`;
+
+/**
+ * Polish A: a chat's draft when the composer shows it: text parked in the store (Settings round trip, a failed send)
+ * wins and is taken; else the saved copy (this run or the last).
+ */
+function takeDraft(store: IdxStore, key: string): SavedDraft | null {
+  const parked = store.getState().composerDrafts[key];
+  const saved = draftMemory.get(key);
+  if (parked !== undefined) {
+    store.setState((s) => { const { [key]: _taken, ...rest } = s.composerDrafts; return { composerDrafts: rest }; });
+    return { text: parked, attachments: saved?.attachments ?? [] };
+  }
+  return saved;
+}
 
 /** Home and an empty sandbox are a fresh chat; in a project the composer asks for a change. */
 const composerPlaceholder = (emptySandbox: boolean): string =>
@@ -48,23 +65,18 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   const focusNonce = useIdx((s) => s.composerFocus);
   const startingChat = useIdx((s) => s.startingChat);
   const idxStoreForDraft = useIdxStore();
-  const draftKey = useRef(projectId ?? '');
-  draftKey.current = projectId ?? '';
-  const [text, setText] = useState(() => idxStoreForDraft.getState().composerDrafts[projectId ?? ''] ?? '');
+  // Polish A: the draft belongs to the chat in front (else the project, '' = Home), and survives switching and relaunch.
+  const key = sessionId ?? projectId ?? '';
+  const draftKey = useRef(key);
+  const initial = useRef<SavedDraft | null>(null);
+  if (initial.current === null) initial.current = takeDraft(idxStoreForDraft, key);
+  const [text, setText] = useState(() => initial.current?.text ?? '');
   const textRef = useRef(text);
   textRef.current = text;
-  // Unsent text survives the composer going away (e.g. Settings and back): saved on unmount, taken on the next mount.
-  useEffect(() => {
-    const take = (d: Record<string, string>, key: string) => { const { [key]: _taken, ...rest } = d; return rest; };
-    idxStoreForDraft.setState((s) => ({ composerDrafts: take(s.composerDrafts, draftKey.current) }));
-    return () => {
-      const key = draftKey.current;
-      const value = textRef.current;
-      idxStoreForDraft.setState((s) => ({ composerDrafts: value.trim() ? { ...take(s.composerDrafts, key), [key]: value } : take(s.composerDrafts, key) }));
-    };
-  }, [idxStoreForDraft]);
   /** ticket 46: Claude Code was not found for this place's last send (kept in the store: it outlives an unmount). */
   const claudeNotice = useIdx((s) => (s.claudeNotice && s.claudeNotice.key === (projectId ?? '') ? s.claudeNotice : null));
+  /** Polish A: a calm heads-up, never a block: another chat in this folder is working at the same time. */
+  const concurrent = useIdx((s) => otherChatWorking(s, s.activeProjectId, sessionId));
   /** The session stopped (status error): its reason, which used to exist only in the database. */
   const stoppedReason = useIdx((s) => (sessionId && s.sessions[sessionId]?.status === 'error' ? s.sessions[sessionId]?.lastError ?? null : null));
   const mounted = useRef(true);
@@ -88,6 +100,42 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
 
   const att = useAttachments();
   const attachmentRefs = att.refs;
+  const resetAttachments = att.reset;
+  const attItemsRef = att.itemsRef;
+  // Restored attachments of the first chat (relaunch).
+  useLayoutEffect(() => {
+    const saved = initial.current?.attachments;
+    if (saved && saved.length > 0) resetAttachments(loadAttachments(saved));
+  }, [resetAttachments]);
+  // Switching chats: park this chat's text and attachments, bring the next chat's back (before paint: no flash).
+  useLayoutEffect(() => {
+    const prev = draftKey.current;
+    if (prev === key) return;
+    draftMemory.set(prev, { text: textRef.current, attachments: saveAttachments(attItemsRef.current) }, true);
+    draftKey.current = key;
+    const next = takeDraft(idxStoreForDraft, key);
+    setText(next?.text ?? '');
+    textRef.current = next?.text ?? '';
+    resetAttachments(next ? loadAttachments(next.attachments) : []);
+    setTrigger(null);
+    setHist(HISTORY_IDLE);
+  }, [key, idxStoreForDraft, resetAttachments, attItemsRef]);
+  // Every change is written (debounced) so a relaunch, even a crash, finds it; unmount writes at once.
+  useEffect(() => {
+    if (draftKey.current !== key) return;
+    draftMemory.set(key, { text, attachments: saveAttachments(att.items) });
+  }, [key, text, att.items]);
+  useEffect(() => () => {
+    const k = draftKey.current;
+    const value = textRef.current;
+    draftMemory.set(k, { text: value, attachments: saveAttachments(attItemsRef.current) }, true);
+    // Kept in the store too: a send that fails after the composer went away parks its prompt there (ticket 46).
+    idxStoreForDraft.setState((s) => {
+      const { [k]: _old, ...rest } = s.composerDrafts;
+      return { composerDrafts: value.trim() ? { ...rest, [k]: value } : rest };
+    });
+  }, [idxStoreForDraft, attItemsRef]);
+
   // Browser ▸ Attach page screenshot: add once, then clear (same contract as composerInsert).
   const attach = useIdx((s) => s.composerAttach);
   const addPaths = att.addPaths;
@@ -202,6 +250,10 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
       {claudeNotice && projectId ? (
         <ClaudeSetupNotice kind="missing" className="mb-2" detail={claudeNotice.detail}
           onRetry={() => { idxStore.setState({ claudeNotice: null }); if (text.trim() || att.items.length > 0) void submit('send'); else void actions.retrySession(); }} />
+      ) : concurrent ? (
+        <p role="status" data-testid="concurrent-hint" className="mb-2 flex items-center gap-1.5 px-1 text-xs text-muted-foreground">
+          <StatusGlyph kind="working" label="Working" />{LIFECYCLE.concurrentHint}
+        </p>
       ) : stoppedReason && !working ? (
         stoppedReason === CLAUDE_CLI.notFoundMessage
           ? <ClaudeSetupNotice kind="missing" className="mb-2" onRetry={() => { if (text.trim() || att.items.length > 0) void submit('send'); else void actions.retrySession(); }} />

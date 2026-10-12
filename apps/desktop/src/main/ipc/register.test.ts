@@ -18,6 +18,7 @@ function setup() {
       update: vi.fn(),
       moveProject: vi.fn(() => ({ ok: true as const, windowId: 'w2' })),
       openNew: vi.fn(() => 'w9'),
+      reopenClosed: vi.fn(async () => 'w7'),
       windowOf: (p: string) => owners[p],
       focusProject: vi.fn((p: string) => owners[p]),
     },
