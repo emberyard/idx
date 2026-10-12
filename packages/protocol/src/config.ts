@@ -178,6 +178,12 @@ export const SECRETS = {
   },
 } as const;
 
+/**
+ * Owner-only permissions for the data folder and what the host writes into it (open item from 11 Oct: idx.db was
+ * 0644). The folder holds chats, per-turn file copies and encrypted profile secrets, so other local users get nothing.
+ */
+export const DATA_PERMISSIONS = { dirMode: 0o700, fileMode: 0o600 } as const;
+
 export interface IdxPaths {
   readonly root: string;
   readonly db: string;
@@ -366,6 +372,13 @@ export const MODELS = {
   prefsStorageKey: 'idx.modelByProject',
   /** Shown when no list has ever been seen. */
   unknownLabel: 'Model: default',
+  /**
+   * Cold start (11 Oct open item): with no cached list, or one older than this, the host asks the CLI for its list
+   * at startup without starting a session (no turn, no tokens). A live session refreshes the cache anyway.
+   */
+  probeMaxAgeMs: 24 * 60 * 60 * 1000,
+  /** A probe that has not answered by then is abandoned; the picker falls back to the cache or "default". */
+  probeTimeoutMs: 20_000,
 } as const;
 
 /**

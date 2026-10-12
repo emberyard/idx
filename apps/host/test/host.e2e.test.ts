@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, realpathSync, rmSync, statSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -166,5 +166,54 @@ describe('IDX-9 quick chats over the wire', () => {
     expect((await c.call('project.list', {})).map((p) => p.id)).not.toContain(project.id);
     expect((await c.call('project.list', { includeArchived: true })).find((p) => p.id === project.id)).toMatchObject({ archived: true });
     expect(existsSync(project.path)).toBe(true);
+  });
+
+  it('keeps the data folder 0700 and idx.db 0600, also when an older build left them open', async () => {
+    chmodSync(dataDir, 0o755);
+    const host = await boot([]);
+    const mode = (f: string): number => statSync(f).mode & 0o777;
+    expect(mode(dataDir)).toBe(0o700);
+    expect(mode(host.paths.logs)).toBe(0o700);
+    expect(mode(host.paths.db)).toBe(0o600);
+  });
+
+  it('names models before any session exists: session.models waits for the CLI probe on a cold start (11 Oct item)', async () => {
+    let calls = 0;
+    const listed = [{ value: 'default', displayName: 'Default', description: 'd', supportsAutoMode: false }, { value: 'syn-a', displayName: 'Syn A', description: 'a', supportsAutoMode: false }];
+    const host = await boot([], 0, { modelProbe: () => async () => { calls += 1; return listed; } });
+    const c = await connect(host);
+    const models = await c.call('session.models', {});
+    expect(models.map((m) => m.value)).toEqual(['default', 'syn-a']);
+    expect(models[0]).toMatchObject({ isDefault: true });
+    expect(calls).toBe(1); // the startup probe and the first call share one probe
+    expect(existsSync(join(dataDir, 'model-cache.json'))).toBe(true);
+    await c.call('session.models', {});
+    expect(calls).toBe(1); // a fresh cache is not probed again
+  });
+
+  it('a failing probe leaves the picker on its fallback and never breaks startup', async () => {
+    const host = await boot([], 0, { modelProbe: () => async () => { throw new Error('no claude'); } });
+    const c = await connect(host);
+    expect(await c.call('session.models', {})).toEqual([]);
+  });
+
+  it('per-turn diffs end to end: a turn that edits a file gets "Open diff" and session.diff returns its hunk (11 Oct item)', async () => {
+    const host = await boot([]);
+    const c = await connect(host);
+    const project = await c.call('project.createSandbox', {});
+    writeFileSync(join(project.path, 'notes.txt'), 'one\n');
+    const session = await c.call('session.create', { projectId: project.id, kind: 'claude' });
+    await c.call('session.send', { id: session.id, input: { text: 'edit notes.txt' } });
+    let summaryId = '';
+    for (let i = 0; i < 200 && summaryId === ''; i++) {
+      const { messages } = await c.call('session.messages', { id: session.id });
+      summaryId = messages.find((m) => m.parts.some((p) => p.type === 'files_changed' && p.diff === true))?.id ?? '';
+      if (summaryId === '') await new Promise((r) => setTimeout(r, 10));
+    }
+    expect(summaryId).not.toBe('');
+    const diffs = await c.call('session.diff', { sessionId: session.id, messageId: summaryId });
+    expect(diffs).toHaveLength(1);
+    expect(diffs[0]).toMatchObject({ add: 1, del: 0 });
+    expect(diffs[0]!.patch).toMatch(/^\+fake edit/m);
   });
 });

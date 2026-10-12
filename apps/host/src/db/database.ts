@@ -1,4 +1,6 @@
+import { chmodSync, closeSync, existsSync, openSync } from 'node:fs';
 import Database from 'better-sqlite3';
+import { DATA_PERMISSIONS } from '@idx/protocol/config';
 import { migrations } from './migrations.js';
 
 export type Db = Database.Database;
@@ -30,9 +32,23 @@ export function migrate(db: Db): number {
   return migrations.length;
 }
 
+/** SQLite gives `-wal` / `-shm` the database file's mode, so the file is created 0600 before SQLite opens it. */
+const SIDE_FILES = ['', '-wal', '-shm', '-journal'] as const;
+
+/** Owner-only database files; also tightens a file an older build left 0644. A missing side file is skipped. */
+export function restrictDatabaseFiles(file: string): void {
+  for (const suffix of SIDE_FILES) {
+    const f = `${file}${suffix}`;
+    if (existsSync(f)) chmodSync(f, DATA_PERMISSIONS.fileMode);
+  }
+}
+
 export function openDatabase(file: string): Db {
+  if (file !== ':memory:' && !existsSync(file)) closeSync(openSync(file, 'a', DATA_PERMISSIONS.fileMode));
+  if (file !== ':memory:') restrictDatabaseFiles(file);
   const db = new Database(file);
   db.pragma('journal_mode = WAL');
+  if (file !== ':memory:') restrictDatabaseFiles(file);
   // Freed pages are zeroed, so a replaced or migrated secret leaves no plaintext behind in the file (IDX-34).
   db.pragma('secure_delete = ON');
   db.pragma('foreign_keys = ON');

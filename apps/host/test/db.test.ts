@@ -1,10 +1,12 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { chmodSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { describe, expect, it } from 'vitest';
 import { EAGER_RESUME_COUNT } from '@idx/protocol/config';
 import { migrate, migrations, openDatabase } from '../src/db/database.js';
+
+const mode = (f: string): number => statSync(f).mode & 0o777;
 
 describe('database', () => {
   it('resolves @idx/protocol from source', () => {
@@ -19,6 +21,31 @@ describe('database', () => {
     expect(db.prepare('SELECT id, provider FROM profiles ORDER BY id').all()).toEqual([{ id: 'gemini', provider: 'gemini' }, { id: 'personal', provider: 'claude' }]);
     expect(db.pragma('foreign_keys', { simple: true })).toBe(1);
     db.close();
+  });
+
+  it('creates idx.db and its WAL/SHM files owner-only (0600)', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'idx-db-mode-'));
+    try {
+      const file = join(dir, 'idx.db');
+      const db = openDatabase(file);
+      db.prepare("INSERT INTO projects (id, name, path, kind, created_at, last_opened_at) VALUES ('p', 'p', '/p', 'repo', 1, 1)").run();
+      for (const f of [file, `${file}-wal`, `${file}-shm`]) expect(mode(f), f).toBe(0o600);
+      db.close();
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  it('tightens a database an older build left 0644', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'idx-db-mode-'));
+    try {
+      const file = join(dir, 'idx.db');
+      openDatabase(file).close();
+      chmodSync(file, 0o644);
+      writeFileSync(`${file}-shm`, ''); chmodSync(`${file}-shm`, 0o644);
+      const db = openDatabase(file);
+      expect(mode(file)).toBe(0o600);
+      expect(mode(`${file}-shm`)).toBe(0o600);
+      db.close();
+    } finally { rmSync(dir, { recursive: true, force: true }); }
   });
 
   it('is idempotent and refuses a newer schema', () => {
