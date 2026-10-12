@@ -36,7 +36,7 @@ describe('ticket 62 timeline', () => {
     const agent = items[2]!;
     if (agent.kind !== 'agent') throw new Error('expected agent');
     expect(agent.task?.subagentType).toBe('Explore');
-    expect(agent.steps).toEqual([{ kind: 'tool', call: { id: 'toolu_S', name: 'Bash', input: { command: 'find .' }, output: 'a\nb', isError: false } }]);
+    expect(agent.steps).toEqual([{ kind: 'tool', call: { id: 'toolu_S', name: 'Bash', input: { command: 'find .' }, output: 'a\nb', isError: false, startedAt: 4, endedAt: 5 } }]); // ticket 64: steps carry their times
     expect(agent.call.output).toBe('There are 2 files.');
     const work = items[1]!;
     expect(work.kind === 'work' && work.entries).toEqual([]);

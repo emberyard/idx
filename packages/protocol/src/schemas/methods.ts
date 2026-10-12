@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { SEARCH } from '../config.js';
+import { PERMISSION_ANSWER, SEARCH } from '../config.js';
 import {
   Attention, Bounds, ClaudeCheck, ClaudeDefaults, PhoneState, TerminalChat, McpServer, HostSettings, FileDiff, FileEntry, ModelInfo, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, PermissionMode,
   Profile, Project, Role, SecretsStatus, Session, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow, View, ViewSpec, WindowKind,
@@ -142,9 +142,18 @@ export const methods = {
   'session.importTerminal': { params: z.object({ projectId: ProjectId, providerSessionId: Id, permissionMode: PermissionMode.optional() }), result: Session },
   /** IDX-62: stop one running task of the chat (a subagent, a background shell or monitor). Claude chats only. */
   'session.stopTask': { params: z.object({ id: Id, taskId: Id }), result: Ok },
-  /** Maps to the driver contract's `PermissionAnswer` `{ decision }`. */
+  /**
+   * Maps to the driver contract's `PermissionAnswer`. `message`: a deny's reason (Claude reads it). `answers`:
+   * AskUserQuestion answers keyed by question text. `mode`: an allow that also switches the chat's permission mode
+   * (plan approval: "Approve and auto-accept edits" → accept-edits, "Approve and ask for each edit" → ask).
+   */
   'session.answerPermission': {
-    params: z.object({ id: Id, permissionId: Id, decision: PermissionDecision }),
+    params: z.object({
+      id: Id, permissionId: Id, decision: PermissionDecision,
+      message: z.string().max(PERMISSION_ANSWER.messageMaxChars).optional(),
+      answers: z.record(z.string(), z.union([z.string(), z.array(z.string())])).optional(),
+      mode: PermissionMode.optional(),
+    }),
     result: Permission,
   },
   'session.setModel': { params: z.object({ id: Id, model: z.string().min(1) }), result: Session },

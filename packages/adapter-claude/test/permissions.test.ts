@@ -58,3 +58,33 @@ describe('PermissionBroker core', () => {
     expect(() => harness().broker.answer('nope', { decision: 'allow' })).toThrow(UnknownPermissionError);
   });
 });
+
+describe('PermissionBroker plan approval and questions (IDX-64)', () => {
+  it('ExitPlanMode allow with a mode carries an SDK setMode update for the session', async () => {
+    const { broker } = harness();
+    const plan = { plan: '# Plan\n1. Create hello.sh' };
+    const pending = broker.canUseTool('ExitPlanMode', plan, opts());
+    broker.answer('req_1', { decision: 'allow', mode: 'accept-edits' });
+    await expect(pending).resolves.toEqual({
+      behavior: 'allow', updatedInput: plan, updatedPermissions: [{ type: 'setMode', mode: 'acceptEdits', destination: 'session' }],
+    });
+  });
+  it('"Approve and ask for each edit" maps to the SDK default mode', async () => {
+    const { broker } = harness();
+    const pending = broker.canUseTool('ExitPlanMode', { plan: 'p' }, opts());
+    broker.answer('req_1', { decision: 'allow', mode: 'ask' });
+    await expect(pending).resolves.toMatchObject({ updatedPermissions: [{ type: 'setMode', mode: 'default', destination: 'session' }] });
+  });
+  it('AskUserQuestion allow passes the questions through with answers (multi-select joined with ", ")', async () => {
+    const { broker } = harness();
+    const questions = [
+      { question: 'Which format?', header: 'Format', multiSelect: false, options: [{ label: 'Summary', description: '' }, { label: 'Detailed', description: '' }] },
+      { question: 'Which sections?', header: 'Sections', multiSelect: true, options: [{ label: 'Intro', description: '' }, { label: 'End', description: '' }] },
+    ];
+    const pending = broker.canUseTool('AskUserQuestion', { questions }, opts());
+    broker.answer('req_1', { decision: 'allow', answers: { 'Which format?': 'Summary', 'Which sections?': ['Intro', 'End'] } });
+    await expect(pending).resolves.toEqual({
+      behavior: 'allow', updatedInput: { questions, answers: { 'Which format?': 'Summary', 'Which sections?': 'Intro, End' } },
+    });
+  });
+});

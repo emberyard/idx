@@ -3,7 +3,14 @@ import type { Usage } from './usage';
 import type { Message, Part } from '../host/rpc';
 
 export interface ChangedFile { path: string; add: number; del: number }
-export interface ToolCall { id: string; name: string; input: unknown; output: string | null; isError: boolean }
+/**
+ * One tool step. `startedAt`/`endedAt` come from message timestamps (ticket 64): a call starts when its assistant message
+ * arrived or the previous result in the turn landed, whichever is later, and ends when its result lands.
+ */
+export interface ToolCall {
+  id: string; name: string; input: unknown; output: string | null; isError: boolean;
+  startedAt?: number | undefined; endedAt?: number | undefined;
+}
 export type WorkEntry = { kind: 'tool'; call: ToolCall } | { kind: 'thinking'; text: string } | { kind: 'note'; text: string };
 export type TaskPart = Extract<Part, { type: 'task' }>;
 export type NoticePart = Extract<Part, { type: 'notice' }>;
@@ -23,7 +30,7 @@ export type TimelineItem =
 /** Set on the last prose of a finished turn: the whole answer as markdown and the prompt it answers. */
 /** `usage` only on turns with no work row (text-only), where "Worked for…" cannot carry it. */
 export interface Answer { markdown: string; promptId: string | null; usage?: Usage }
-interface Turn { startedAt: number; promptId: string | null; parts: { part: Part; messageId: string }[] }
+interface Turn { startedAt: number; promptId: string | null; parts: { part: Part; messageId: string; ts: number }[] }
 /** ticket 62: what the turn needs besides its own messages: subagent steps by Agent call, and task state by tool call. */
 interface Side { children: ReadonlyMap<string, readonly Message[]>; tasks: ReadonlyMap<string, TaskPart> }
 /** An empty thinking block (the API omitted its summary) is no work at all: it shows nothing (ticket 63). */
@@ -39,19 +46,24 @@ const isAgentCall = (p: Part, side: Side) => p.type === 'tool_use'
 /** A limit row that only says usage is available again clears the banner; it is not worth a row. */
 const shownNotice = (p: NoticePart) => !(p.kind === 'limit' && p.limitStatus === 'allowed');
 
-/** Tool / thinking / note entries from a run of parts (a turn's work, or a subagent's steps). */
-function workEntries(parts: readonly Part[], skip: (p: Part) => boolean = () => false): WorkEntry[] {
+/**
+ * Tool / thinking / note entries from a run of parts (a turn's work, or a subagent's steps). ticket 64: each call's
+ * `startedAt` is when its message arrived or the previous result landed (whichever is later), `endedAt` its result.
+ */
+function workEntries(parts: readonly { part: Part; ts?: number }[], skip: (p: Part) => boolean = () => false): WorkEntry[] {
   const entries: WorkEntry[] = [];
   const calls = new Map<string, ToolCall>();
-  for (const part of parts) {
+  let lastResultAt = 0;
+  for (const { part, ts } of parts) {
     if (part.type === 'tool_use') {
       if (skip(part)) continue;
-      const call: ToolCall = { id: part.id, name: part.name, input: part.input, output: null, isError: false };
+      const call: ToolCall = { id: part.id, name: part.name, input: part.input, output: null, isError: false, ...(ts !== undefined ? { startedAt: Math.max(ts, lastResultAt) } : {}) };
       calls.set(part.id, call);
       entries.push({ kind: 'tool', call });
     } else if (part.type === 'tool_result') {
       const c = calls.get(part.id);
-      if (c) { c.output = stringify(part.output); c.isError = part.isError; }
+      if (c) { c.output = stringify(part.output); c.isError = part.isError; if (ts !== undefined) c.endedAt = ts; }
+      if (ts !== undefined) lastResultAt = Math.max(lastResultAt, ts);
     } else if (part.type === 'thinking') { if (part.text.trim()) entries.push({ kind: 'thinking', text: part.text }); }
     else if (part.type === 'text' && part.text.trim()) entries.push({ kind: 'note', text: part.text });
   }
@@ -71,7 +83,7 @@ function foldTurn(turn: Turn, live: boolean, side: Side): TimelineItem[] {
   };
   parts.slice(0, lead).forEach(notice);
   if (lastWork >= 0 || live) {
-    const workParts = parts.slice(0, lastWork + 1).map((p) => p.part);
+    const workParts = parts.slice(0, lastWork + 1);
     const entries = workEntries(workParts, (p) => isAgentCall(p, side));
     const worked = parts.find((p) => p.part.type === 'worked')?.part;
     const usage = parts.find((p) => p.part.type === 'usage')?.part;
@@ -86,13 +98,13 @@ function foldTurn(turn: Turn, live: boolean, side: Side): TimelineItem[] {
     });
     // Subagents get their own card under the work row, visible without expanding it (the terminal shows them inline).
     const results = new Map<string, Extract<Part, { type: 'tool_result' }>>();
-    for (const p of workParts) if (p.type === 'tool_result') results.set(p.id, p);
-    for (const p of workParts) {
+    for (const { part: p } of workParts) if (p.type === 'tool_result') results.set(p.id, p);
+    for (const { part: p } of workParts) {
       if (p.type !== 'tool_use' || !isAgentCall(p, side)) continue;
       const r = results.get(p.id);
       const task = side.tasks.get(p.id) ?? null;
       const call: ToolCall = { id: p.id, name: p.name, input: p.input, output: r ? stringify(r.output) : null, isError: r?.isError ?? false };
-      const steps = workEntries((side.children.get(p.id) ?? []).flatMap((m) => m.parts));
+      const steps = workEntries((side.children.get(p.id) ?? []).flatMap((m) => m.parts.map((part) => ({ part, ts: m.ts }))));
       const running = task ? task.status === 'running' : live && r === undefined;
       items.push({ kind: 'agent', id: `agent-${p.id}`, call, task, steps, live: running });
     }
@@ -166,7 +178,7 @@ function groupItems(g: Group, live: boolean, side: Side, taskMsgs: ReadonlyMap<s
   const hit = turnCache.get(key);
   if (hit && hit.live === live && hit.startedAt === g.startedAt && sameRefs(hit.msgs, g.msgs) && sameRefs(hit.deps, deps)) return hit.items;
   const turn: Turn = { startedAt: g.startedAt, promptId: g.prompt?.id ?? null, parts: [] };
-  for (const m of g.msgs) for (const part of m.parts) turn.parts.push({ part, messageId: m.id });
+  for (const m of g.msgs) for (const part of m.parts) turn.parts.push({ part, messageId: m.id, ts: m.ts });
   // The key is the prompt object itself, so a cached prompt item is still current when only the reply changed.
   const prompt = g.prompt ? (hit?.items[0]?.kind === 'user' ? hit.items[0] : userItem(g.prompt)) : null;
   const items = [...(prompt ? [prompt] : []), ...foldTurn(turn, live, side)];

@@ -78,7 +78,7 @@ function SubagentCardImpl({ item, sessionId }: { item: AgentItem; sessionId: str
       {liveLine && !open ? <p data-testid="subagent-live" className="truncate px-2 pb-1.5 pl-8 text-xs text-muted-foreground">{liveLine}</p> : null}
       {open ? (
         <div className="border-t border-border/60 px-2 pb-2 pl-8 pt-1">
-          {item.steps.length > 0 ? item.steps.map((e, i) => <Entry key={i} entry={e} />) : (
+          {item.steps.length > 0 ? item.steps.map((e, i) => <Entry key={i} entry={e} live={item.live} />) : (
             <p className="py-1 text-xs text-muted-foreground">{running ? 'Starting…' : 'No steps recorded.'}</p>
           )}
           {task?.status === 'failed' && task.error ? <p className="py-1 text-xs text-error-foreground">{task.error}</p> : null}

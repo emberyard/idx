@@ -112,7 +112,10 @@ const T: Partial<Record<keyof RpcMap, Translator>> = {
   'session.phoneState': { params: (p: { sessionId: string }) => ({ id: p.sessionId }) },
   'session.stopTask': { params: (p: { sessionId: string; taskId: string }) => ({ id: p.sessionId, taskId: p.taskId }), result: ok },
   'session.answerPermission': {
-    params: (p: RpcMap['session.answerPermission']['params']) => ({ id: p.sessionId, permissionId: p.permissionId, decision: p.decision }),
+    params: (p: RpcMap['session.answerPermission']['params']) => ({
+      id: p.sessionId, permissionId: p.permissionId, decision: p.decision,
+      ...(p.message ? { message: p.message } : {}), ...(p.answers ? { answers: p.answers } : {}), ...(p.mode ? { mode: p.mode } : {}),
+    }),
     result: ok,
   },
   'session.setModel': { params: (p: { sessionId: string; model: string }) => ({ id: p.sessionId, model: p.model }), result: ok },
