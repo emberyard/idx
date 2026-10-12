@@ -79,8 +79,9 @@
   backdrop-filter: blur(var(--idx-glass-blur)) saturate(var(--idx-glass-saturate));
   box-shadow: var(--idx-shadow-control-highlight), var(--idx-shadow-composer);
   outline: var(--idx-size-hairline) solid var(--idx-border);
-  /* Focus = the hairline turns accent (the textarea has no outline of its own): visible without a heavy halo. */
-  &:focus-within { outline-color: var(--idx-ring); }
+  /* Focus = the hairline firms up to the input border, neutral like Claude's composer (the textarea has no outline of
+     its own). The composer is focused most of the time, so a coloured ring here would be a permanent accent. */
+  &:focus-within { outline-color: var(--idx-input); }
 }
 @utility surface-grain {
   position: relative;

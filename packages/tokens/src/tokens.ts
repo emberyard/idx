@@ -3,14 +3,16 @@ import { parseColor, rgbaToHex } from './color.ts';
 export type ThemeName = 'light' | 'dark';
 
 /**
- * IDX accent: indigo (hue 277). Chroma is held at 0.16 so it reads as a calm ink rather than an
- * electric blue on the warm dark surfaces; lightness is tuned so white text on it clears 4.5:1.
+ * IDX accent (IDX-54, "calm palette"): there is no chromatic brand accent. Primary actions are ink, matching the app
+ * icon (a graphite tile with a warm-white bubble): dark mode fills them warm off-white with charcoal text, light mode
+ * fills them graphite with warm-white text. The one hue in the chrome is FOCUS: a muted steel blue (hue 240, chroma
+ * ≤ .08) for focus rings and text selection, chosen because a neutral ring disappears next to a neutral primary
+ * button, and steel blue is the quietest hue that still reads as "focus" (macOS / Claude convention).
+ * No purple anywhere: no token may sit at hue 270–320 with chroma > .05 (tested; ANSI magenta is exempt).
  */
-export const ACCENT = {
-  hue: 277,
-  light: { l: 0.5, c: 0.17, hex: '#4f52c1' },
-  dark: { l: 0.57, c: 0.16, hex: '#626ad3' },
-} as const;
+export const FOCUS_HUE = 240;
+/** The forbidden band (OKLCH hue, degrees) and the chroma above which a colour counts as purple. */
+export const NO_PURPLE = { from: 270, to: 320, maxChroma: 0.05 } as const;
 
 const oklch = (l: number, c: number, h: number, a?: number) => `oklch(${l} ${c} ${h}${a === undefined ? '' : ` / ${a}`})`;
 const tint = (role: string, pct: number) => `color-mix(in srgb, var(--idx-${role}) ${pct}%, transparent)`;
@@ -23,7 +25,7 @@ export const COLOR_ROLES = [
   'background', 'foreground', 'foreground-strong', 'card', 'popover',
   'primary', 'primary-foreground', 'primary-hover', 'secondary', 'muted', 'muted-foreground', 'subtle-foreground',
   'hover', 'message', 'border', 'input', 'ring', 'selection',
-  'error', 'error-foreground', 'error-surface', 'success', 'success-foreground', 'success-surface',
+  'error', 'error-foreground', 'error-surface', 'error-contrast', 'success', 'success-foreground', 'success-surface',
   'warning', 'warning-foreground', 'warning-surface', 'warning-border', 'info', 'info-foreground', 'info-surface',
   'sidebar', 'sidebar-foreground', 'sidebar-muted-foreground', 'sidebar-subtle-foreground', 'sidebar-border',
   'sidebar-row-hover', 'sidebar-row-active', 'sidebar-row-selected',
@@ -46,7 +48,8 @@ const onWell = {
   'well-border': n(1, 0, 0.08), 'well-raised': n(1, 0, 0.045),
   'diff-add': oklch(0.74, 0.14, 152), 'diff-add-surface': tint('diff-add', 15),
   'diff-del': oklch(0.7, 0.16, 18), 'diff-del-surface': tint('diff-del', 15),
-  'syntax-keyword': oklch(0.8, 0.1, 295),
+  /* Keyword is sea-teal (h 195), not violet: sits between string green (150) and function blue (240). */
+  'syntax-keyword': oklch(0.8, 0.085, 195),
   'syntax-string': oklch(0.83, 0.11, 150),
   'syntax-comment': n(0.68, 0.012),
   'syntax-function': oklch(0.82, 0.09, 240),
@@ -60,13 +63,15 @@ export const colors: Record<ThemeName, Record<ColorRole, string>> = {
     /* Ivory paper. Deep enough (L .972) that a white card still steps ≥1.08:1 off it. */
     background: n(0.972, 0.007), foreground: n(0.27, 0.0075), 'foreground-strong': n(0.2, 0.0075),
     card: n(1, 0), popover: n(1, 0),
-    primary: oklch(ACCENT.light.l, ACCENT.light.c, ACCENT.hue), 'primary-foreground': '#ffffff',
-    'primary-hover': oklch(0.46, 0.17, ACCENT.hue),
+    /* Graphite ink, like the icon tile; hover lifts a step. */
+    primary: n(0.27, 0.0075), 'primary-foreground': n(0.985, 0.004),
+    'primary-hover': n(0.36, 0.008),
     secondary: n(0.3, 0.02, 0.045), muted: n(0.3, 0.02, 0.06), 'muted-foreground': n(0.5, 0.012), 'subtle-foreground': n(0.58, 0.012),
     hover: n(0.3, 0.02, 0.065), message: n(0.935, 0.011),
     border: n(0.87, 0.012), input: n(0.82, 0.013),
-    ring: oklch(ACCENT.light.l, ACCENT.light.c, ACCENT.hue), selection: oklch(0.5, 0.17, ACCENT.hue, 0.2),
+    ring: oklch(0.55, 0.075, FOCUS_HUE), selection: oklch(0.62, 0.07, FOCUS_HUE, 0.24),
     error: oklch(0.55, 0.2, 22), 'error-foreground': oklch(0.5, 0.19, 22), 'error-surface': tint('error', 8),
+    'error-contrast': '#ffffff',
     success: oklch(0.6, 0.14, 152), 'success-foreground': oklch(0.47, 0.12, 152), 'success-surface': tint('success', 9),
     warning: oklch(0.72, 0.15, 62), 'warning-foreground': oklch(0.48, 0.12, 55), 'warning-surface': tint('warning', 10),
     'warning-border': tint('warning', 55),
@@ -76,7 +81,7 @@ export const colors: Record<ThemeName, Record<ColorRole, string>> = {
     'sidebar-row-selected': n(0.985, 0.004),
     'scrollbar-thumb': n(0.82, 0.01), 'scrollbar-thumb-hover': n(0.7, 0.01),
     'status-working': oklch(0.58, 0.12, 215), 'status-approval': oklch(0.63, 0.16, 58),
-    'status-input': oklch(0.63, 0.16, 58), 'status-plan': oklch(0.55, 0.13, 305),
+    'status-input': oklch(0.63, 0.16, 58), 'status-plan': oklch(0.56, 0.09, 180),
     'status-done': oklch(0.6, 0.11, 152), 'status-error': oklch(0.57, 0.19, 18), 'status-idle': n(0.66, 0.01),
     /* Code well stays dark in light mode. */
     well: n(0.245, 0.0075),
@@ -87,13 +92,15 @@ export const colors: Record<ThemeName, Record<ColorRole, string>> = {
     /* Warm charcoal, stepped: well < sidebar < background < card < popover < message. */
     background: n(0.245), foreground: n(0.93, 0.008), 'foreground-strong': n(0.975, 0.006),
     card: n(0.28), popover: n(0.305),
-    primary: oklch(ACCENT.dark.l, ACCENT.dark.c, ACCENT.hue), 'primary-foreground': '#ffffff',
-    'primary-hover': oklch(0.5, 0.16, ACCENT.hue),
+    /* Warm off-white, like the icon's chat bubble; charcoal text; hover dims a step. */
+    primary: n(0.92, 0.01), 'primary-foreground': n(0.2, 0.0075),
+    'primary-hover': n(0.85, 0.01),
     secondary: n(0.95, 0.01, 0.05), muted: n(0.95, 0.01, 0.07), 'muted-foreground': n(0.75, 0.011), 'subtle-foreground': n(0.63, 0.011),
     hover: n(0.95, 0.01, 0.07), message: n(0.33, 0.0065),
     border: n(0.95, 0.01, 0.11), input: n(0.95, 0.01, 0.16),
-    ring: oklch(0.7, 0.14, ACCENT.hue), selection: oklch(0.6, 0.16, ACCENT.hue, 0.35),
+    ring: oklch(0.72, 0.07, FOCUS_HUE), selection: oklch(0.62, 0.07, FOCUS_HUE, 0.38),
     error: oklch(0.56, 0.19, 22), 'error-foreground': oklch(0.78, 0.12, 18), 'error-surface': tint('error', 14),
+    'error-contrast': '#ffffff',
     success: oklch(0.7, 0.13, 152), 'success-foreground': oklch(0.8, 0.12, 152), 'success-surface': tint('success', 12),
     warning: oklch(0.76, 0.13, 65), 'warning-foreground': oklch(0.85, 0.1, 70), 'warning-surface': tint('warning', 9),
     'warning-border': tint('warning', 32),
@@ -103,7 +110,7 @@ export const colors: Record<ThemeName, Record<ColorRole, string>> = {
     'sidebar-row-hover': n(0.232), 'sidebar-row-active': n(0.275), 'sidebar-row-selected': n(0.25),
     'scrollbar-thumb': n(1, 0, 0.12), 'scrollbar-thumb-hover': n(1, 0, 0.2),
     'status-working': oklch(0.78, 0.11, 205), 'status-approval': oklch(0.8, 0.14, 68),
-    'status-input': oklch(0.8, 0.14, 68), 'status-plan': oklch(0.76, 0.1, 305),
+    'status-input': oklch(0.8, 0.14, 68), 'status-plan': oklch(0.78, 0.08, 175),
     'status-done': oklch(0.75, 0.1, 152), 'status-error': oklch(0.7, 0.16, 18), 'status-idle': n(0.6, 0.01),
     well: n(0.18),
     ...onWell,
@@ -240,8 +247,9 @@ export const shadow: Record<ThemeName, Record<'xs' | 'composer' | 'menu' | 'dial
 
 /**
  * Terminal ANSI 16, painted on the dark code well in both themes (so one palette serves both).
- * Hues follow the status language: red = rose, yellow is a clean lemon (not gold), blue/cyan sit
- * away from the indigo accent. Every non-black entry clears 4.5:1 on both wells (brightBlack 3:1).
+ * Hues follow the status language: red = rose, yellow is a clean lemon (not gold), blue/cyan are steel and
+ * sky. Magenta (h 325) is the terminal standard and the ONLY purple-ish colour IDX paints: it appears only in
+ * terminal output, never as a UI accent (exempt from the no-purple test by name). Every non-black entry clears 4.5:1 on both wells (brightBlack 3:1).
  */
 export const ANSI_NAMES = [
   'black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white',
