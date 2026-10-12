@@ -96,6 +96,12 @@ export class SessionService {
   private readonly live = new Map<string, LiveDriver>();
   /** IDX-46: why the last launch of a session failed, so `send` can rethrow a typed error (e.g. ClaudeNotFound). */
   private readonly launchErrors = new Map<string, unknown>();
+  /**
+   * Polish A: one launch per session at a time. Eager resume, a send and a pop-out can all ask for the same session
+   * while its CLI is still spawning; without this each one passed `needsLaunch` and spawned its own driver, and the
+   * map kept only the last (the earlier CLI processes ran on, orphaned). Later callers wait for the same promise.
+   */
+  private readonly resuming = new Map<string, Promise<Session>>();
   private readonly modelCache: ModelCache;
   private readonly commandCache: CommandCache;
   private probing: Promise<ModelInfo[]> | null = null;
@@ -363,7 +369,15 @@ export class SessionService {
    * transcript yet, so it is started fresh. Failure never throws: the session shows
    * "Resume failed" (status `error`) instead of silently becoming something else.
    */
-  async resume(id: string, opts: { quietIfCliMissing?: boolean } = {}): Promise<Session> {
+  resume(id: string, opts: { quietIfCliMissing?: boolean } = {}): Promise<Session> {
+    const inFlight = this.resuming.get(id);
+    if (inFlight) return inFlight;
+    const p = this.resumeOnce(id, opts).finally(() => { if (this.resuming.get(id) === p) this.resuming.delete(id); });
+    this.resuming.set(id, p);
+    return p;
+  }
+
+  private async resumeOnce(id: string, opts: { quietIfCliMissing?: boolean }): Promise<Session> {
     const session = this.get(id);
     if (session.archived) throw conflict('Session is archived');
     if (!this.needsLaunch(id)) return session;
@@ -433,8 +447,8 @@ export class SessionService {
    * Spec §8: on host start the N most recent Claude sessions resume eagerly, at most
    * `concurrency` at a time (each resume spawns a CLI process; all at once spikes startup CPU).
    */
-  async resumeRecent(count: number, concurrency: number = PERF.eagerResumeConcurrency): Promise<Session[]> {
-    const candidates = this.store.recentResumable('claude', count);
+  async resumeRecent(count: number, concurrency: number = PERF.eagerResumeConcurrency, first: readonly string[] = []): Promise<Session[]> {
+    const candidates = this.resumeOrder(count, first);
     const out: Session[] = new Array<Session>(candidates.length);
     let next = 0;
     const worker = async (): Promise<void> => {
@@ -444,6 +458,27 @@ export class SessionService {
       }
     };
     await Promise.all(Array.from({ length: Math.max(1, Math.min(concurrency, candidates.length)) }, worker));
+    return out;
+  }
+
+  /**
+   * Polish A: the eager set in launch order. Chats on screen in a restored window (`first`, in window order) go before
+   * the most recent ones, whatever their age; then the N most recent fill the rest. Unknown, archived, non-Claude or
+   * never-prompted ids in `first` are skipped (nothing to resume).
+   */
+  resumeOrder(count: number, first: readonly string[] = []): Session[] {
+    const seen = new Set<string>();
+    const out: Session[] = [];
+    for (const id of first) {
+      const s = this.store.getSession(id);
+      if (!s || seen.has(id) || s.archived || s.kind !== 'claude' || !s.providerSessionId) continue;
+      seen.add(id);
+      out.push(s);
+    }
+    for (const s of this.store.recentResumable('claude', count)) {
+      if (out.length >= Math.max(count, seen.size)) break;
+      if (!seen.has(s.id)) { seen.add(s.id); out.push(s); }
+    }
     return out;
   }
 

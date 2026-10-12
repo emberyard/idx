@@ -21,6 +21,7 @@ import { SessionService } from './sessions/session-service.js';
 import { SettingsService } from './settings/settings-service.js';
 import { registerSubsystemE, subsystemEContextFrom, type SubsystemE, type SubsystemEContext } from './subsystem-e.js';
 import { WindowService } from './windows/window-service.js';
+import { visibleSessionIds } from './sessions/visible-sessions.js';
 import { ViewService } from './views/view-service.js';
 
 import { HOST_VERSION } from './version.js';
@@ -167,7 +168,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   if (orphans.length > 0) log(`settled ${orphans.length} session(s) left working by the previous host`);
   const eagerCount = options.eagerResume ?? EAGER_RESUME_COUNT;
   const eagerResume: Promise<void> = eagerCount > 0
-    ? sessions.resumeRecent(eagerCount).then(() => undefined, (err: unknown) => { log('eager resume failed', err); })
+    ? sessions.resumeRecent(eagerCount, undefined, visibleSessionIds(windows.list(), views.list())).then(() => undefined, (err: unknown) => { log('eager resume failed', err); })
     : Promise.resolve();
 
   let closed = false;
