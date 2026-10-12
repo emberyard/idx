@@ -50,3 +50,49 @@ export function turnsWithChanges(messages: readonly Message[]): { messageId: str
     m.parts.flatMap((p) => (p.type === 'files_changed' && p.diff === true ? [{ messageId: m.id, files: p.files.length }] : [])),
   );
 }
+
+/**
+ * Line diff of two texts (ticket 64: an Edit's old_string → new_string in the transcript). Classic LCS table; the caller
+ * keeps inputs small (RENDERER.toolDiffMaxLines). Equal lines become context, the rest −/+ in reading order.
+ * Line numbers count from 1 within each text (an Edit does not say where in the file it applies).
+ */
+export function lineDiff(before: string, after: string): DiffLine[] {
+  const a = before === '' ? [] : before.split('\n');
+  const b = after === '' ? [] : after.split('\n');
+  const n = a.length;
+  const m = b.length;
+  const lcs: number[][] = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0));
+  for (let i = n - 1; i >= 0; i--) {
+    for (let j = m - 1; j >= 0; j--) lcs[i]![j] = a[i] === b[j] ? lcs[i + 1]![j + 1]! + 1 : Math.max(lcs[i + 1]![j]!, lcs[i]![j + 1]!);
+  }
+  const out: DiffLine[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < n || j < m) {
+    if (i < n && j < m && a[i] === b[j]) { out.push({ kind: 'ctx', text: a[i]!, oldNo: i + 1, newNo: j + 1 }); i++; j++; }
+    else if (i < n && (j >= m || lcs[i + 1]![j]! >= lcs[i]![j + 1]!)) { out.push({ kind: 'del', text: a[i]!, oldNo: i + 1, newNo: null }); i++; }
+    else { out.push({ kind: 'add', text: b[j]!, oldNo: null, newNo: j + 1 }); j++; }
+  }
+  return out;
+}
+
+/** Drop context further than `keep` lines from any change; a gap becomes one `…` context row. */
+export function trimContext(lines: readonly DiffLine[], keep: number): DiffLine[] {
+  const near = lines.map(() => false);
+  lines.forEach((l, i) => {
+    if (l.kind === 'ctx') return;
+    for (let k = Math.max(0, i - keep); k <= Math.min(lines.length - 1, i + keep); k++) near[k] = true;
+  });
+  const out: DiffLine[] = [];
+  let gap = false;
+  lines.forEach((l, i) => {
+    if (near[i]) { out.push(l); gap = false; }
+    else if (!gap) { out.push({ kind: 'ctx', text: '…', oldNo: null, newNo: null }); gap = true; }
+  });
+  return out;
+}
+
+export const diffCounts = (lines: readonly DiffLine[]): { add: number; del: number } => ({
+  add: lines.filter((l) => l.kind === 'add').length,
+  del: lines.filter((l) => l.kind === 'del').length,
+});

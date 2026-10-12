@@ -1,0 +1,262 @@
+import { RENDERER } from '#config';
+import { ChevronRight, Code } from 'lucide-react';
+import { createContext, useContext, useMemo, useState } from 'react';
+import { cn } from '../lib/cn';
+import { useEditor } from '../lib/editor';
+import { diffCounts, lineDiff, trimContext, type DiffLine } from '../panel/diff';
+import { UnifiedLines } from '../panel/DiffLines';
+import { Button, IconButton, StatusGlyph, Tooltip } from '../ui';
+import { LazyMarkdown as Markdown } from './LazyMarkdown';
+import { projectRelative } from './paths';
+import type { ToolCall } from './timeline';
+import { toolIcon } from './tools';
+import {
+  bashExit, bashOutput, editPairs, EDIT_TOOLS, formatElapsed, keyValues, matchCount, mcpName, previewText, readRange, SEARCH_TOOLS,
+  searchLinks, type StepStatus, stepElapsed, stepStatus, str, todos, toolSummary, toolTitle,
+} from './toolSteps';
+
+/*
+ * ticket 64 (parity gap 8): one readable step per tool call, Claude Desktop style. A one-line header (icon, tool, what it
+ * worked on, a fact such as exit code / match count / +N −M, elapsed time, status), and a detail that opens on click:
+ * output with "Show more", an inline diff for edits, key/value arguments for MCP and unknown tools (raw JSON one click
+ * away). Errors open by default and read in the error colour.
+ */
+
+/** The project folder, so paths in steps read relative to it (Transcript provides it). */
+export const ProjectRootContext = createContext('');
+/** Tool rows read at foreground/80 (design-language §8 "Tool rows"). */
+const SOFT = 'text-foreground/80';
+
+const useRel = () => {
+  const root = useContext(ProjectRootContext);
+  return (p: string) => projectRelative(root, p);
+};
+
+/** Long text in a well: the head, then "Show more · N more lines". Errors read in the error colour. */
+export function OutputBlock({ text, error = false, label }: { text: string; error?: boolean; label?: string }) {
+  const [full, setFull] = useState(false);
+  const { head, hiddenLines, cut } = useMemo(() => previewText(text, RENDERER.toolOutputPreviewLines, RENDERER.toolOutputPreviewChars), [text]);
+  const shown = full ? text.slice(0, RENDERER.toolOutputMaxChars) : head;
+  const omitted = full && text.length > RENDERER.toolOutputMaxChars ? text.length - RENDERER.toolOutputMaxChars : 0;
+  return (
+    <div data-output data-error={error || undefined} className="min-w-0">
+      {label ? <p className="mb-1 text-xs text-muted-foreground">{label}</p> : null}
+      <pre className={cn(
+        'max-h-composer-max overflow-y-auto whitespace-pre-wrap wrap-anywhere rounded-md border border-well-border bg-well px-2.5 py-2 font-mono text-code-inline',
+        error ? 'text-error-foreground' : 'text-well-foreground',
+      )}>
+        {shown}
+        {omitted > 0 ? `\n… ${omitted.toLocaleString()} more characters not shown` : null}
+      </pre>
+      {cut ? (
+        <Button size="xs" variant="ghost-muted" className="mt-1" aria-expanded={full} onClick={() => setFull(!full)}>
+          {full ? 'Show less' : hiddenLines > 0 ? `Show more · ${hiddenLines} more ${hiddenLines === 1 ? 'line' : 'lines'}` : 'Show more'}
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
+/** Tool arguments as rows of name and value; "Raw JSON" swaps to the exact input. */
+export function KeyValueView({ input }: { input: unknown }) {
+  const [raw, setRaw] = useState(false);
+  const rows = keyValues(input);
+  return (
+    <div data-kv className="min-w-0">
+      {raw || rows.length === 0 ? (
+        <OutputBlock text={JSON.stringify(input ?? {}, null, 2)} />
+      ) : (
+        <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
+          {rows.map((r) => (
+            <div key={r.key} className="contents">
+              <dt className="text-muted-foreground">{r.key}</dt>
+              <dd className="min-w-0">
+                {r.long ? <OutputBlock text={r.value} /> : <span className={cn('font-mono text-code-inline wrap-anywhere', SOFT)}>{r.value}</span>}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      <Button size="xs" variant="ghost-muted" className="mt-1" aria-pressed={raw} onClick={() => setRaw(!raw)}>{raw ? 'Formatted' : 'Raw JSON'}</Button>
+    </div>
+  );
+}
+
+/** An Edit / MultiEdit / Write as red/green rows (the Diff panel's tints), trimmed to the changes, with "Show more". */
+export function EditDiff({ name, input }: { name: string; input: unknown }) {
+  const [full, setFull] = useState(false);
+  const lines = useMemo(() => editLines(name, input), [name, input]);
+  if (lines === null) return <KeyValueView input={input} />;
+  const shown = full ? lines : lines.slice(0, RENDERER.toolDiffPreviewLines);
+  const hidden = lines.length - shown.length;
+  return (
+    <div data-edit-diff className="min-w-0">
+      <div className="max-h-composer-max overflow-y-auto rounded-md border border-well-border bg-well py-1 font-mono text-code-inline text-well-foreground">
+        <UnifiedLines lines={shown} numbers={false} />
+      </div>
+      {hidden > 0 || full ? (
+        <Button size="xs" variant="ghost-muted" className="mt-1" aria-expanded={full} onClick={() => setFull(!full)}>
+          {full ? 'Show less' : `Show more · ${hidden} more ${hidden === 1 ? 'line' : 'lines'}`}
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
+/** Diff rows for an edit call; null when the input is too large to diff inline (then the arguments show instead). */
+export function editLines(name: string, input: unknown): DiffLine[] | null {
+  const pairs = editPairs(name, input);
+  const size = pairs.reduce((n, p) => n + p.before.split('\n').length + p.after.split('\n').length, 0);
+  if (pairs.length === 0 || size > RENDERER.toolDiffMaxLines) return null;
+  return pairs.flatMap((p, i) => {
+    const rows = name === 'Write' || name === 'NotebookEdit'
+      ? lineDiff('', p.after)
+      : trimContext(lineDiff(p.before, p.after), RENDERER.toolDiffContextLines);
+    const sep: DiffLine[] = i > 0 ? [{ kind: 'ctx', text: '…', oldNo: null, newNo: null }] : [];
+    return [...sep, ...rows];
+  });
+}
+
+/** The fact a step's header carries after its summary: exit code, range, match count, +N −M. */
+function StepFact({ call }: { call: ToolCall }) {
+  const { name, input, output, isError } = call;
+  if (name === 'Bash') {
+    const code = bashExit(output, isError);
+    if (code === null) return null;
+    return <span data-exit={code} className={cn('shrink-0 text-xs tabular-nums', code === 0 ? 'text-muted-foreground' : 'text-error-foreground')}>exit {code}</span>;
+  }
+  if (name === 'Read') {
+    const range = readRange(input, output);
+    return range ? <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{range}</span> : null;
+  }
+  if (SEARCH_TOOLS.includes(name)) {
+    const n = matchCount(name, output);
+    return n ? <span data-count className="shrink-0 text-xs text-muted-foreground tabular-nums">{n}</span> : null;
+  }
+  if (name === 'WebSearch') {
+    const n = searchLinks(output).length;
+    return n > 0 ? <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{n} results</span> : null;
+  }
+  if (EDIT_TOOLS.includes(name)) {
+    const lines = editLines(name, input);
+    if (!lines) return null;
+    const { add, del } = diffCounts(lines);
+    return (
+      <span data-counts className="shrink-0 text-xs tabular-nums">
+        <span className="text-success-foreground">+{add}</span>{del > 0 ? <span className="ml-1 text-error-foreground">−{del}</span> : null}
+      </span>
+    );
+  }
+  return null;
+}
+
+/** What opens under a step. */
+export function ToolDetail({ call, status }: { call: ToolCall; status: StepStatus }) {
+  const { name, input, output, isError } = call;
+  const rel = useRel();
+  const err = status === 'error';
+  const result = output !== null && output.trim() !== '' ? <OutputBlock text={output} error={err} label={err ? 'Error' : 'Result'} /> : null;
+  if (name === 'Bash') {
+    const description = str(input, 'description');
+    const out = bashOutput(output);
+    return (
+      <div className="flex flex-col gap-2">
+        {description ? <p className="text-sm text-muted-foreground">{description}</p> : null}
+        <OutputBlock text={`$ ${str(input, 'command') ?? ''}`} />
+        {out.trim() !== '' ? <OutputBlock text={out} error={err} label={err ? 'Output · failed' : 'Output'} /> : output !== null ? <p className="text-xs text-muted-foreground">No output</p> : null}
+      </div>
+    );
+  }
+  if (EDIT_TOOLS.includes(name)) return <div className="flex flex-col gap-2"><EditDiff name={name} input={input} />{err ? result : null}</div>;
+  if (name === 'Read') return result ?? <p className="text-xs text-muted-foreground">{output === null ? 'Reading…' : 'Empty'}</p>;
+  if (name === 'WebSearch') {
+    const links = searchLinks(output).slice(0, RENDERER.toolSearchLinksShown);
+    return links.length > 0 && !err ? (
+      <ul className="flex flex-col gap-1 text-sm">
+        {links.map((l) => (
+          <li key={l.url} className="min-w-0 truncate"><span className={SOFT}>{l.title}</span> <span className="text-muted-foreground">{hostOf(l.url)}</span></li>
+        ))}
+      </ul>
+    ) : result;
+  }
+  if (name === 'WebFetch') {
+    const prompt = str(input, 'prompt');
+    return <div className="flex flex-col gap-2">{prompt ? <p className="text-sm text-muted-foreground">{prompt}</p> : null}{result}</div>;
+  }
+  if (name === 'ExitPlanMode') {
+    const plan = str(input, 'plan');
+    return <div className="flex flex-col gap-2">{plan ? <div className="text-sm"><Markdown text={plan} /></div> : null}{err ? result : null}</div>;
+  }
+  if (name === 'TodoWrite') {
+    return (
+      <ul className="flex flex-col gap-0.5 text-sm">
+        {todos(input).map((t, i) => (
+          <li key={i} data-todo={t.status} className={cn(t.status === 'completed' ? 'text-muted-foreground line-through' : SOFT)}>
+            {t.status === 'completed' ? '☑' : t.status === 'in_progress' ? '◐' : '☐'} {t.content}
+          </li>
+        ))}
+      </ul>
+    );
+  }
+  const path = str(input, 'path');
+  if (SEARCH_TOOLS.includes(name)) return result ?? (path ? <p className="text-xs text-muted-foreground">in {rel(path)}</p> : null);
+  // MCP, Agent, AskUserQuestion and anything else: arguments as key/value, then the result.
+  return (
+    <div className="flex flex-col gap-2">
+      <KeyValueView input={input} />
+      {result}
+      {isError && !result ? <p className="text-xs text-error-foreground">Failed</p> : null}
+    </div>
+  );
+}
+
+const hostOf = (url: string): string => {
+  try { return new URL(url).host; } catch { return ''; }
+};
+
+/** Open the file a Read / Edit / Write step touched, in the user's editor. */
+function OpenFile({ path }: { path: string }) {
+  const editor = useEditor();
+  return (
+    <Tooltip label={`Open in ${editor.label}`}>
+      <IconButton label={`Open ${path} in ${editor.label}`} size="xs" variant="ghost-muted" onClick={() => editor.open(path)}><Code /></IconButton>
+    </Tooltip>
+  );
+}
+
+const FILE_TOOLS: readonly string[] = ['Read', ...EDIT_TOOLS];
+
+export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; now: number }) {
+  const status = stepStatus(call, live);
+  const [open, setOpen] = useState(status === 'error' || EDIT_TOOLS.includes(call.name));
+  const rel = useRel();
+  const Icon = toolIcon(call.name);
+  const elapsed = stepElapsed(call, status, now);
+  const mcp = mcpName(call.name);
+  const filePath = FILE_TOOLS.includes(call.name) ? str(call.input, 'file_path') ?? str(call.input, 'notebook_path') : null;
+  return (
+    <div data-tool-step={call.name} data-status={status} className="min-w-0">
+      <div className="flex min-w-0 items-center gap-1">
+        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
+          className={cn('group/step flex min-w-0 flex-1 items-center gap-2 py-1 text-left text-sm hover:text-foreground', SOFT)}>
+          <Icon aria-hidden className={cn('size-icon shrink-0', status === 'error' ? 'text-error-foreground' : 'text-muted-foreground')} />
+          <span className="shrink-0 font-medium">{toolTitle(call.name, call.input)}</span>
+          {mcp ? <span className="shrink-0 rounded-sm bg-muted px-1 text-xs text-muted-foreground">MCP</span> : null}
+          <span data-tool-summary className={cn('min-w-0 truncate text-muted-foreground', (call.name === 'Bash' || filePath) && 'font-mono text-code-inline')}>
+            {toolSummary(call.name, call.input, rel)}
+          </span>
+          <span className="flex-1" />
+          <StepFact call={call} />
+          {status === 'error' ? <span data-failed className="shrink-0 text-xs text-error-foreground">failed</span> : null}
+          {status === 'running' ? (
+            <span data-running className="flex shrink-0 items-center"><StatusGlyph kind="working" label="Running" /></span>
+          ) : null}
+          {elapsed !== null ? <span data-elapsed className="shrink-0 text-xs text-subtle-foreground tabular-nums">{formatElapsed(elapsed)}</span> : null}
+          <ChevronRight aria-hidden className={cn('size-icon-sm shrink-0 text-muted-foreground transition-quick', open && 'rotate-90')} />
+        </button>
+        {filePath ? <OpenFile path={filePath} /> : null}
+      </div>
+      {open ? <div className="mb-2 ml-6 mt-0.5 min-w-0"><ToolDetail call={call} status={status} /></div> : null}
+    </div>
+  );
+}

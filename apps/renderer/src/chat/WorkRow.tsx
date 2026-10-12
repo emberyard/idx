@@ -3,36 +3,35 @@ import { useState } from 'react';
 import { cn } from '../lib/cn';
 import { formatDuration } from '../lib/format';
 import type { TimelineItem, WorkEntry } from './timeline';
+import { ToolStep } from './ToolStep';
+import { formatElapsed, stepElapsed, stepStatus } from './toolSteps';
 import { toolIcon, toolSummary } from './tools';
 import { usageLine } from './usage';
 
-function Entry({ entry }: { entry: WorkEntry }) {
+function Entry({ entry, live, now }: { entry: WorkEntry; live: boolean; now: number }) {
   const [open, setOpen] = useState(false);
   if (entry.kind === 'note') return <p className="py-1 text-sm text-foreground/80">{entry.text}</p>;
-  const isTool = entry.kind === 'tool';
-  const Icon = isTool ? toolIcon(entry.call.name) : Brain;
+  if (entry.kind === 'tool') return <ToolStep call={entry.call} live={live} now={now} />;
+  // Thinking: summarised text when the SDK sends it; an empty block has nothing to open.
+  const empty = entry.text.trim() === '';
   return (
     <div>
-      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
-        className="flex w-full min-w-0 items-center gap-2 py-1 text-left text-sm text-foreground/80 hover:text-foreground">
-        <Icon aria-hidden className="size-icon shrink-0 text-muted-foreground" />
-        <span className="shrink-0 font-medium">{isTool ? entry.call.name : 'Thinking'}</span>
-        {isTool ? <span data-tool-summary className="min-w-0 truncate text-muted-foreground">{toolSummary(entry.call.name, entry.call.input)}</span> : null}
-        {isTool && entry.call.isError ? <span className="text-xs text-error-foreground">failed</span> : null}
+      <button type="button" aria-expanded={open} disabled={empty} onClick={() => setOpen(!open)}
+        className="flex w-full min-w-0 items-center gap-2 py-1 text-left text-sm text-foreground/80 hover:text-foreground disabled:hover:text-foreground/80">
+        <Brain aria-hidden className="size-icon shrink-0 text-muted-foreground" />
+        <span className="shrink-0 font-medium">Thinking</span>
+        {!empty ? <ChevronRight aria-hidden className={cn('size-icon-sm shrink-0 text-muted-foreground transition-quick', open && 'rotate-90')} /> : null}
       </button>
-      {open ? (
-        <pre className="mb-2 max-h-composer-max overflow-auto rounded-md border border-well-border bg-well p-2 font-mono text-code-inline text-well-foreground">
-          {isTool ? `${JSON.stringify(entry.call.input, null, 2)}${entry.call.output ? `\n\n${entry.call.output}` : ''}` : entry.text}
-        </pre>
-      ) : null}
+      {open ? <p className="mb-2 ml-6 whitespace-pre-wrap text-sm text-muted-foreground">{entry.text}</p> : null}
     </div>
   );
 }
 
 /** The step a running turn is on: its newest tool call (name + one-line summary) or Thinking. Notes don't count. */
-function LiveStep({ entries }: { entries: WorkEntry[] }) {
+function LiveStep({ entries, now }: { entries: WorkEntry[]; now: number }) {
   const last = [...entries].reverse().find((e) => e.kind !== 'note');
   if (!last) return null;
+  const elapsed = last.kind === 'tool' ? stepElapsed(last.call, stepStatus(last.call, true), now) : null;
   const Icon = last.kind === 'tool' ? toolIcon(last.call.name) : Brain;
   return (
     <span data-testid="live-step" className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
@@ -40,6 +39,7 @@ function LiveStep({ entries }: { entries: WorkEntry[] }) {
       <Icon aria-hidden className="size-icon-sm shrink-0" />
       <span className="shrink-0">{last.kind === 'tool' ? last.call.name : 'Thinking'}</span>
       {last.kind === 'tool' ? <span className="min-w-0 truncate">{toolSummary(last.call.name, last.call.input)}</span> : null}
+      {elapsed !== null ? <span data-elapsed className="shrink-0 tabular-nums">{formatElapsed(elapsed)}</span> : null}
     </span>
   );
 }
@@ -55,10 +55,10 @@ export function WorkRow({ item, now }: { item: Extract<TimelineItem, { kind: 'wo
         title={item.usage && !item.live ? usageLine(item.usage) : undefined}
         className="flex h-control-sm w-full min-w-0 items-center gap-1 text-sm text-muted-foreground transition-quick hover:text-foreground">
         <span className={cn('shrink-0', item.live && 'animate-pulse-status')}>{label}</span>
-        {item.live ? <LiveStep entries={item.entries} /> : null}
+        {item.live ? <LiveStep entries={item.entries} now={now} /> : null}
         {item.entries.length > 0 ? <ChevronRight aria-hidden className={cn('size-icon-sm transition-quick', open && 'rotate-90')} /> : null}
       </button>
-      {open ? <div className="pb-2">{item.entries.map((e, i) => <Entry key={i} entry={e} />)}</div> : null}
+      {open ? <div data-steps className="pb-2">{item.entries.map((e, i) => <Entry key={i} entry={e} live={item.live} now={now} />)}</div> : null}
     </div>
   );
 }

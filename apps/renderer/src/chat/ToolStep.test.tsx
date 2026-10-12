@@ -1,0 +1,169 @@
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+import { parityA, parityB, parityC } from '../test/parityTranscripts';
+import { buildTimeline, type ToolCall, type TimelineItem } from './timeline';
+import { ProjectRootContext, ToolStep } from './ToolStep';
+import { WorkRow } from './WorkRow';
+
+const call = (o: Partial<ToolCall>): ToolCall => ({ id: 't', name: 'Bash', input: {}, output: null, isError: false, ...o });
+const step = (c: Partial<ToolCall>, opts: { live?: boolean; now?: number; root?: string } = {}) =>
+  render(
+    <ProjectRootContext.Provider value={opts.root ?? '/repo'}>
+      <ToolStep call={call(c)} live={opts.live ?? false} now={opts.now ?? 0} />
+    </ProjectRootContext.Provider>,
+  );
+const header = (name: string) => screen.getByRole('button', { name: new RegExp(name) });
+
+describe('ToolStep: one readable step per tool (ticket 64, parity gap 8)', () => {
+  it('Bash: command in the header, exit code, elapsed; output opens with Show more', async () => {
+    const user = userEvent.setup();
+    const output = Array.from({ length: 30 }, (_, i) => `row ${i + 1}`).join('\n');
+    const { container } = step({ input: { command: 'seq 30', description: 'Count to 30' }, output, startedAt: 1000, endedAt: 3500 });
+    expect(container.querySelector('[data-tool-summary]')).toHaveTextContent('seq 30');
+    expect(container.querySelector('[data-exit="0"]')).toHaveTextContent('exit 0');
+    expect(container.querySelector('[data-elapsed]')).toHaveTextContent('2.5s');
+    await user.click(header('Bash'));
+    expect(screen.getByText('Count to 30')).toBeInTheDocument();
+    expect(screen.getByText('$ seq 30')).toBeInTheDocument();
+    expect(screen.getByText(/row 12$/m)).toBeInTheDocument();
+    expect(screen.queryByText(/row 30/)).toBeNull();
+    await user.click(screen.getByRole('button', { name: /Show more · 18 more lines/ }));
+    expect(screen.getByText(/row 30/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Show less' }));
+    expect(screen.queryByText(/row 30/)).toBeNull();
+  });
+  it('a failed Bash step opens by default and reads as an error with its exit code', () => {
+    const { container } = step({ input: { command: 'ls nope' }, output: 'Exit code 2\nls: nope: No such file or directory', isError: true });
+    expect(container.querySelector('[data-tool-step]')).toHaveAttribute('data-status', 'error');
+    expect(container.querySelector('[data-exit="2"]')).toHaveTextContent('exit 2');
+    expect(screen.getByText('failed')).toBeInTheDocument();
+    const out = container.querySelector('[data-output][data-error]');
+    expect(out).toHaveTextContent('ls: nope: No such file or directory');
+    expect(out).not.toHaveTextContent('Exit code 2');
+  });
+  it('Read: path relative to the project, line range, an Open button', async () => {
+    const user = userEvent.setup();
+    const { container } = step({ name: 'Read', input: { file_path: '/repo/src/app.ts', offset: 10, limit: 20 }, output: '    10\tconst a = 1' });
+    expect(container.querySelector('[data-tool-summary]')).toHaveTextContent('src/app.ts');
+    expect(screen.getByText('lines 10–29')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Open \/repo\/src\/app.ts in/ })).toBeInTheDocument();
+    await user.click(header('Read'));
+    expect(screen.getByText(/const a = 1/)).toBeInTheDocument();
+  });
+  it('Edit: an inline red/green diff (open by default) and +N −M in the header', () => {
+    const { container } = step({ name: 'Edit', input: { file_path: '/repo/a.ts', old_string: 'const a = 1\nconst b = 2', new_string: 'const a = 1\nconst b = 3' }, output: 'ok' });
+    const rows = [...container.querySelectorAll('[data-testid="diff-row"]')].map((r) => `${r.getAttribute('data-kind')}:${r.textContent}`);
+    expect(rows).toEqual(['ctx: const a = 1', 'del:−const b = 2', 'add:+const b = 3']);
+    expect(container.querySelector('[data-counts]')).toHaveTextContent('+1−1');
+  });
+  it('MultiEdit and Write diffs; a long Write shows more on demand', async () => {
+    const user = userEvent.setup();
+    const content = Array.from({ length: 40 }, (_, i) => `line ${i}`).join('\n');
+    const { container } = step({ name: 'Write', input: { file_path: '/repo/new.txt', content }, output: 'File created' });
+    expect(container.querySelectorAll('[data-testid="diff-row"][data-kind="add"]')).toHaveLength(16);
+    expect(container.querySelector('[data-counts]')).toHaveTextContent('+40');
+    await user.click(screen.getByRole('button', { name: /Show more · 24 more lines/ }));
+    expect(container.querySelectorAll('[data-testid="diff-row"][data-kind="add"]')).toHaveLength(40);
+  });
+  it('Grep and Glob: pattern plus match count; results open on click', async () => {
+    const user = userEvent.setup();
+    step({ name: 'Grep', input: { pattern: 'TODO', path: '/repo/src' }, output: 'Found 2 files\nsrc/a.ts\nsrc/b.ts' });
+    expect(screen.getByText('TODO in src')).toBeInTheDocument();
+    expect(screen.getByText('2 files')).toBeInTheDocument();
+    await user.click(header('Grep'));
+    expect(screen.getByText(/src\/b\.ts/)).toBeInTheDocument();
+  });
+  it('WebFetch: URL and the result summary; WebSearch: query, result count and links', async () => {
+    const user = userEvent.setup();
+    const { unmount } = step({ name: 'WebFetch', input: { url: 'https://example.com/docs', prompt: 'What is new?' }, output: 'Version 2 adds X.' });
+    expect(screen.getByText('https://example.com/docs')).toBeInTheDocument();
+    await user.click(header('WebFetch'));
+    expect(screen.getByText('What is new?')).toBeInTheDocument();
+    expect(screen.getByText('Version 2 adds X.')).toBeInTheDocument();
+    unmount();
+    step({ name: 'WebSearch', input: { query: 'vite 8' }, output: 'Links: [{"title":"Vite 8 is out","url":"https://vite.dev/blog"}]\n\nSummary' });
+    expect(screen.getByText('1 results')).toBeInTheDocument();
+    await user.click(header('WebSearch'));
+    expect(screen.getByText('Vite 8 is out')).toBeInTheDocument();
+    expect(screen.getByText('vite.dev')).toBeInTheDocument();
+  });
+  it('MCP: server · tool with an MCP tag, arguments as key/value, raw JSON one click away', async () => {
+    const user = userEvent.setup();
+    const { container } = step({ name: 'mcp__yantra__task_update', input: { task_id: 'task-1', status: 'done' }, output: 'Task updated' });
+    expect(screen.getByText('yantra · task_update')).toBeInTheDocument();
+    expect(screen.getByText('MCP')).toBeInTheDocument();
+    await user.click(header('yantra'));
+    const kv = container.querySelector('[data-kv]')!;
+    expect(within(kv as HTMLElement).getByText('task_id')).toBeInTheDocument();
+    expect(within(kv as HTMLElement).getByText('done')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Raw JSON' }));
+    expect(kv).toHaveTextContent('"task_id": "task-1"');
+    expect(screen.getByText('Task updated')).toBeInTheDocument();
+  });
+  it('unknown tools: tidy key/value view too', async () => {
+    const user = userEvent.setup();
+    step({ name: 'FutureTool', input: { mode: 'fast', retries: 3 } });
+    await user.click(header('FutureTool'));
+    expect(screen.getByText('retries')).toBeInTheDocument();
+    expect(screen.getByText('3')).toBeInTheDocument();
+  });
+  it('running step: status glyph and elapsed time while the turn is live', () => {
+    const { container } = step({ input: { command: 'sleep 5' }, startedAt: 1000 }, { live: true, now: 4200 });
+    expect(container.querySelector('[data-tool-step]')).toHaveAttribute('data-status', 'running');
+    expect(screen.getByRole('img', { name: 'Running' })).toBeInTheDocument();
+    expect(container.querySelector('[data-elapsed]')).toHaveTextContent('3.2s');
+  });
+  it('very long output is capped even after Show more', async () => {
+    const user = userEvent.setup();
+    step({ input: { command: 'yes' }, output: `${'y\n'.repeat(60_000)}` });
+    await user.click(header('Bash'));
+    await user.click(screen.getByRole('button', { name: /Show more/ }));
+    expect(screen.getByText(/more characters not shown/)).toBeInTheDocument();
+  });
+});
+
+const workItems = (items: TimelineItem[]) => items.filter((i): i is Extract<TimelineItem, { kind: 'work' }> => i.kind === 'work');
+
+describe('recorded parity transcripts render as readable steps', () => {
+  it('session A: MCP task tools, Write diff, Bash, Read and an Agent step, with "Worked for" kept', async () => {
+    const user = userEvent.setup();
+    const [first] = workItems(buildTimeline(parityA, false));
+    const { container } = render(<ProjectRootContext.Provider value="/repo"><WorkRow item={first!} now={0} /></ProjectRootContext.Provider>);
+    expect(screen.getByRole('button', { name: /Worked for 37s/ })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Worked for/ }));
+    const names = [...container.querySelectorAll('[data-tool-step]')].map((s) => s.getAttribute('data-tool-step'));
+    expect(names).toContain('mcp__yantra__task_create');
+    expect(names).toContain('Write');
+    expect(names).toContain('Bash');
+    expect(names).toContain('Read');
+    expect(screen.getAllByText('yantra · task_create').length).toBeGreaterThan(0);
+    // Write of notes.txt shows as a diff, path relative to the project.
+    const write = container.querySelector('[data-tool-step="Write"]')!;
+    expect(write.querySelector('[data-tool-summary]')).toHaveTextContent('notes.txt');
+    expect(write.querySelector('[data-testid="diff-row"][data-kind="add"]')).toHaveTextContent('+hi');
+    // Every step got an elapsed time from the recorded message timestamps.
+    expect(container.querySelectorAll('[data-elapsed]').length).toBeGreaterThan(3);
+    // No raw JSON dumps in the header rows.
+    for (const s of container.querySelectorAll('[data-tool-summary]')) expect(s.textContent).not.toMatch(/^\{"/);
+  });
+  it('session B: the denied ExitPlanMode step shows the plan as Markdown, failed', async () => {
+    const user = userEvent.setup();
+    const [work] = workItems(buildTimeline(parityB, false));
+    const { container } = render(<WorkRow item={work!} now={0} />);
+    await user.click(screen.getByRole('button', { name: /Worked for/ }));
+    const plan = container.querySelector('[data-tool-step="ExitPlanMode"]')!;
+    expect(plan).toHaveAttribute('data-status', 'error');
+    expect(await within(plan as HTMLElement).findByRole('heading', { name: 'Context' })).toBeInTheDocument();
+    expect(plan).toHaveTextContent('The user denied this action.');
+  });
+  it('session C: Bash with its real output', async () => {
+    const user = userEvent.setup();
+    const [work] = workItems(buildTimeline(parityC, false));
+    render(<WorkRow item={work!} now={0} />);
+    await user.click(screen.getByRole('button', { name: /Worked for/ }));
+    expect(screen.getByText('exit 0')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^Bash/ }));
+    expect(screen.getByText(/\?\? perm-test\.txt/)).toBeInTheDocument();
+  });
+});

@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { parsePatch, toSplitRows } from './diff';
 
 const patch = ['--- a/greet.js', '+++ b/greet.js', '@@ -1,3 +1,4 @@', ' const a = 1', '-const b = 2', '+const b = 3', '+const c = 4', ' export {}', ''].join('\n');
@@ -21,4 +21,17 @@ it('pairs deletions with additions for split view', () => {
     [null, 'const c = 4'],
     ['export {}', 'export {}'],
   ]);
+});
+
+describe('lineDiff / trimContext (ticket 64 inline edit diffs)', () => {
+  it('marks removed then added lines around unchanged context', async () => {
+    const { lineDiff, trimContext, diffCounts } = await import('./diff');
+    const rows = lineDiff('a\nb\nc', 'a\nB\nc');
+    expect(rows.map((r) => `${r.kind}:${r.text}`)).toEqual(['ctx:a', 'del:b', 'add:B', 'ctx:c']);
+    expect(diffCounts(rows)).toEqual({ add: 1, del: 1 });
+    expect(lineDiff('', 'x\ny').map((r) => r.kind)).toEqual(['add', 'add']);
+    const long = lineDiff(Array.from({ length: 20 }, (_, i) => `l${i}`).join('\n'), Array.from({ length: 20 }, (_, i) => (i === 10 ? 'CHANGED' : `l${i}`)).join('\n'));
+    const trimmed = trimContext(long, 2);
+    expect(trimmed.map((r) => r.text)).toEqual(['…', 'l8', 'l9', 'l10', 'CHANGED', 'l11', 'l12', '…']);
+  });
 });

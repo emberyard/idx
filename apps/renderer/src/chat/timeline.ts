@@ -2,7 +2,14 @@ import type { Usage } from './usage';
 import type { Message, Part } from '../host/rpc';
 
 export interface ChangedFile { path: string; add: number; del: number }
-export interface ToolCall { id: string; name: string; input: unknown; output: string | null; isError: boolean }
+/**
+ * One tool step. `startedAt`/`endedAt` come from message timestamps (ticket 64): a call starts when its assistant message
+ * arrived or the previous result in the turn landed, whichever is later, and ends when its result lands.
+ */
+export interface ToolCall {
+  id: string; name: string; input: unknown; output: string | null; isError: boolean;
+  startedAt?: number | undefined; endedAt?: number | undefined;
+}
 export type WorkEntry = { kind: 'tool'; call: ToolCall } | { kind: 'thinking'; text: string } | { kind: 'note'; text: string };
 export type TimelineItem =
   | { kind: 'user'; id: string; text: string; images: string[] }
@@ -13,7 +20,7 @@ export type TimelineItem =
 /** Set on the last prose of a finished turn: the whole answer as markdown and the prompt it answers. */
 /** `usage` only on turns with no work row (text-only), where "Worked for…" cannot carry it. */
 export interface Answer { markdown: string; promptId: string | null; usage?: Usage }
-interface Turn { startedAt: number; promptId: string | null; parts: { part: Part; messageId: string }[] }
+interface Turn { startedAt: number; promptId: string | null; parts: { part: Part; messageId: string; ts: number }[] }
 const isWork = (p: Part) => p.type === 'tool_use' || p.type === 'tool_result' || p.type === 'thinking';
 const stringify = (v: unknown) => (typeof v === 'string' ? v : JSON.stringify(v, null, 2));
 const isPrompt = (m: Message) => m.role === 'user' && !m.parts.some((p) => p.type === 'tool_result');
@@ -26,14 +33,16 @@ function foldTurn(turn: Turn, live: boolean): TimelineItem[] {
   if (lastWork >= 0 || live) {
     const entries: WorkEntry[] = [];
     const calls = new Map<string, ToolCall>();
-    for (const { part } of parts.slice(0, lastWork + 1)) {
+    let lastResultAt = 0;
+    for (const { part, ts } of parts.slice(0, lastWork + 1)) {
       if (part.type === 'tool_use') {
-        const call: ToolCall = { id: part.id, name: part.name, input: part.input, output: null, isError: false };
+        const call: ToolCall = { id: part.id, name: part.name, input: part.input, output: null, isError: false, startedAt: Math.max(ts, lastResultAt) };
         calls.set(part.id, call);
         entries.push({ kind: 'tool', call });
       } else if (part.type === 'tool_result') {
         const c = calls.get(part.id);
-        if (c) { c.output = stringify(part.output); c.isError = part.isError; }
+        if (c) { c.output = stringify(part.output); c.isError = part.isError; c.endedAt = ts; }
+        lastResultAt = Math.max(lastResultAt, ts);
       } else if (part.type === 'thinking') entries.push({ kind: 'thinking', text: part.text });
       else if (part.type === 'text' && part.text.trim()) entries.push({ kind: 'note', text: part.text });
     }
@@ -95,7 +104,7 @@ function groupItems(g: Group, live: boolean): TimelineItem[] {
   const hit = turnCache.get(key);
   if (hit && hit.live === live && hit.startedAt === g.startedAt && sameRefs(hit.msgs, g.msgs)) return hit.items;
   const turn: Turn = { startedAt: g.startedAt, promptId: g.prompt?.id ?? null, parts: [] };
-  for (const m of g.msgs) for (const part of m.parts) turn.parts.push({ part, messageId: m.id });
+  for (const m of g.msgs) for (const part of m.parts) turn.parts.push({ part, messageId: m.id, ts: m.ts });
   // The key is the prompt object itself, so a cached prompt item is still current when only the reply changed.
   const prompt = g.prompt ? (hit?.items[0]?.kind === 'user' ? hit.items[0] : userItem(g.prompt)) : null;
   const items = [...(prompt ? [prompt] : []), ...foldTurn(turn, live)];

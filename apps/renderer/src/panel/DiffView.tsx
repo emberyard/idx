@@ -13,9 +13,10 @@ import { EMPTY_MESSAGES } from '../store/store';
 import { AsyncBoundary, Dialog, DropdownMenu, Button, EmptyState, IconButton, SkeletonList, Tabs, toast, Tooltip, TruncatePath } from '../ui';
 import { projectRelative } from '../chat/paths';
 import { type DiffLine, parsePatch, toSplitRows, turnsWithChanges } from './diff';
+import { diffNum, diffTone } from './DiffLines';
 
-const tone = { add: 'bg-diff-add-surface border-l-3 border-diff-add', del: 'bg-diff-del-surface border-l-3 border-diff-del', ctx: 'border-l-3 border-transparent' } as const;
-const num = 'w-10 shrink-0 select-none pr-2 text-right text-well-muted tabular-nums';
+const tone = diffTone;
+const num = diffNum;
 
 function Cell({ line }: { line: DiffLine | null }) {
   if (!line) return <div className="min-w-0 flex-1 bg-well-raised" />;

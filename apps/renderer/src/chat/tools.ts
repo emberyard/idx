@@ -1,18 +1,9 @@
-import { RENDERER } from '#config';
-import { FilePen, FileSearch, Globe, type LucideIcon, SquareTerminal, Wrench } from 'lucide-react';
+import { Bot, ClipboardList, FilePen, FileSearch, Globe, ListChecks, type LucideIcon, MessageCircleQuestion, Plug, SquareTerminal, Wrench } from 'lucide-react';
+import { mcpName, toolSummary as summary } from './toolSteps';
 
-const field = (input: unknown, key: string): string | null => {
-  if (input && typeof input === 'object' && key in input) {
-    const v = (input as Record<string, unknown>)[key];
-    return typeof v === 'string' ? v : null;
-  }
-  return null;
-};
-
-export function toolSummary(name: string, input: unknown): string {
-  const byTool: Record<string, string> = { Bash: 'command', Read: 'file_path', Edit: 'file_path', Write: 'file_path', MultiEdit: 'file_path', Grep: 'pattern', Glob: 'pattern', WebFetch: 'url', WebSearch: 'query' };
-  const key = byTool[name];
-  return (key ? field(input, key) : null) ?? JSON.stringify(input ?? {}).slice(0, RENDERER.toolSummaryMaxChars);
+/** One line for a tool call: the command, the path, the pattern… (permission cards, the live "Working…" step). */
+export function toolSummary(name: string, input: unknown, rel?: (p: string) => string): string {
+  return summary(name, input, rel);
 }
 
 export function toolIcon(name: string): LucideIcon {
@@ -20,5 +11,10 @@ export function toolIcon(name: string): LucideIcon {
   if (['Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(name)) return FilePen;
   if (['Read', 'Grep', 'Glob'].includes(name)) return FileSearch;
   if (name.startsWith('Web')) return Globe;
+  if (name === 'Agent' || name === 'Task') return Bot;
+  if (name === 'ExitPlanMode') return ClipboardList;
+  if (name === 'AskUserQuestion') return MessageCircleQuestion;
+  if (name === 'TodoWrite') return ListChecks;
+  if (mcpName(name)) return Plug;
   return Wrench;
 }
