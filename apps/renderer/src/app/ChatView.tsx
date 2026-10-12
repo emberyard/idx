@@ -23,6 +23,7 @@ import { NewChatHero } from './NewChatHero';
 import { preload } from '../host/preload';
 import { pathsFromFiles } from '../composer/attachments';
 import { useEmptyChat } from './useEmptyChat';
+import { useDockFlip } from './useDockFlip';
 
 export function ChatView() {
   const projectId = useIdx((s) => s.activeProjectId);
@@ -68,6 +69,10 @@ export function ChatView() {
   const recents = useRef<HomeRecentsHandle>(null);
   useEffect(() => { if (home) actions.focusComposer(); }, [home, actions]);
   const centred = home || empty;
+  // Polish A: docking moves the composer with a transform (no layout shift), not an animated flex-grow.
+  const composerSlot = useRef<HTMLDivElement>(null);
+  const below = useRef<HTMLDivElement>(null);
+  useDockFlip(composerSlot, below, centred);
   // ticket 7: the chat is popped out into its own window: it lives there (composer, approvals), not here.
   const popped = useIdx((s) => (projectId ? poppedSession(s, projectId, sessionId) : null));
   // Drop zone: files dropped anywhere on the chat column attach to the composer (the composer's own slab handles
@@ -109,9 +114,11 @@ export function ChatView() {
           {!centred && follow.showJump ? <JumpToLatest onJump={follow.jump} /> : null}
         </div>
       </div>
-      <Composer {...(home ? { onLeave: (dir: 'first' | 'last') => recents.current?.focusEdge(dir) ?? false } : {})} />
-      <div data-testid="chat-below" aria-hidden={home ? undefined : true}
-        className={cn('transition-dock min-h-0 basis-0', centred ? 'grow' : 'grow-0', home && 'overflow-y-auto')}>
+      <div ref={composerSlot} data-testid="composer-slot">
+        <Composer {...(home ? { onLeave: (dir: 'first' | 'last') => recents.current?.focusEdge(dir) ?? false } : {})} />
+      </div>
+      <div ref={below} data-testid="chat-below" aria-hidden={home ? undefined : true}
+        className={cn('min-h-0 basis-0', centred ? 'grow' : 'grow-0', home && 'overflow-y-auto')}>
         {home ? <HomeRecents ref={recents} /> : null}
       </div>
     </div>
