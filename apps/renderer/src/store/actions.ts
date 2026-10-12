@@ -1,6 +1,6 @@
 import { CLAUDE_CLI, LIFECYCLE, RENDERER } from '#config';
 import type { Project, Session } from '../host/rpc';
-import type { AttachmentRef, HostClient, PanelTab, PermissionDecision, PermissionMode } from '../host/rpc';
+import type { AttachmentRef, HostClient, PanelTab, PermissionAnswerExtra, PermissionDecision, PermissionMode } from '../host/rpc';
 import { type DockedView, preload, type ViewSpec } from '../host/preload';
 import { claudeNotFoundDetail, isClaudeNotFound } from '../host/client';
 import { uid } from '../lib/uid';
@@ -100,7 +100,7 @@ export interface Actions {
   goHome(): void;
   send(input: { text: string; attachments: AttachmentRef[]; mode: SendMode }): Promise<SendResult>;
   interrupt(): Promise<void>;
-  answerPermission(sessionId: string, permissionId: string, decision: PermissionDecision): Promise<void>;
+  answerPermission(sessionId: string, permissionId: string, decision: PermissionDecision, extra?: PermissionAnswerExtra): Promise<void>;
   setModel(model: string): Promise<void>;
   setMode(mode: PermissionMode): Promise<void>;
   setDraftProfile(profileId: string): void;
@@ -728,8 +728,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       }
     },
     interrupt: withSession((sessionId) => client.call('session.interrupt', { sessionId }).catch(fail("Couldn't stop"))),
-    answerPermission: (sessionId, permissionId, decision) =>
-      client.call('session.answerPermission', { sessionId, permissionId, decision }).catch(fail("Answer wasn't delivered")),
+    answerPermission: (sessionId, permissionId, decision, extra = {}) =>
+      client.call('session.answerPermission', { sessionId, permissionId, decision, ...extra }).catch(fail("Answer wasn't delivered")),
     async setModel(model) {
       set((s) => ({ draft: { ...s.draft, model } }));
       const projectId = get().activeProjectId;

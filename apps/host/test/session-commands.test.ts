@@ -55,6 +55,24 @@ describe('session commands', () => {
     await expect(env.sessions.answerPermission(s.id, 'zzz', 'deny')).rejects.toMatchObject({ code: RpcErrorCode.NotFound });
   });
 
+  it('passes a deny reason, question answers and a plan approval mode through; the mode lands on the row (ticket 64)', async () => {
+    env = makeSessionEnv();
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    const d = env.lastDriver();
+    d.requestPermission({ id: 'deny', tool: 'Bash' });
+    d.requestPermission({ id: 'q', tool: 'AskUserQuestion', isQuestion: true });
+    d.requestPermission({ id: 'plan', tool: 'ExitPlanMode' });
+    await env.sessions.answerPermission(s.id, 'deny', 'deny', { message: 'Archive instead', mode: 'bypass' });
+    await env.sessions.answerPermission(s.id, 'q', 'allow', { answers: { 'Which?': ['A', 'B'] } });
+    await env.sessions.answerPermission(s.id, 'plan', 'allow', { mode: 'accept-edits' });
+    expect(d.calls.filter((c) => c.method === 'answerPermission').map((c) => c.args)).toEqual([
+      ['deny', { decision: 'deny', message: 'Archive instead' }],
+      ['q', { decision: 'allow', answers: { 'Which?': ['A', 'B'] } }],
+      ['plan', { decision: 'allow', mode: 'accept-edits' }],
+    ]);
+    expect(env.sessions.get(s.id).permissionMode).toBe('accept-edits');
+  });
+
   it('resolves the row itself when the driver does not echo permissionResolved', async () => {
     env = makeSessionEnv();
     const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });

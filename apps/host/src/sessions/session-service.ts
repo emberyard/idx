@@ -91,6 +91,13 @@ const toSendInput = (input: UserInput): SendInput => ({
 const isClaude = (d: SessionDriver): d is ClaudeSessionDriver =>
   d.kind === 'claude' && typeof (d as Partial<ClaudeSessionDriver>).supportedModels === 'function';
 
+/** What a permission answer can carry besides the decision (IDX-64). */
+export interface AnswerExtra {
+  message?: string | undefined;
+  answers?: Record<string, string | string[]> | undefined;
+  mode?: PermissionMode | undefined;
+}
+
 export class SessionService {
   private readonly store: SessionStore;
   private readonly live = new Map<string, LiveDriver>();
@@ -252,13 +259,22 @@ export class SessionService {
     await this.usableDriver(id)?.interrupt();
   }
 
-  /** RPC `{ decision }` → contract `PermissionAnswer { decision }`. */
-  async answerPermission(id: string, permissionId: string, decision: PermissionDecision): Promise<Permission> {
+  /**
+   * RPC `{ decision, message?, answers?, mode? }` → contract `PermissionAnswer`. `message` is a deny's reason,
+   * `answers` an AskUserQuestion reply, `mode` a plan approval's switch (IDX-64): the driver sends it to the SDK
+   * with the allow, and the chat's stored mode follows so the picker shows it.
+   */
+  async answerPermission(id: string, permissionId: string, decision: PermissionDecision, extra: AnswerExtra = {}): Promise<Permission> {
     const permission = this.store.getPermission(permissionId);
     if (!permission || permission.sessionId !== id) throw notFound('permission', permissionId);
     if (permission.resolvedAs !== undefined) throw conflict('Permission already answered');
     const driver = this.requireLive(id);
-    driver.answerPermission(permissionId, { decision });
+    driver.answerPermission(permissionId, decision === 'deny'
+      ? { decision, ...(extra.message ? { message: extra.message } : {}) }
+      : decision === 'allow'
+        ? { decision, ...(extra.answers ? { answers: extra.answers } : {}), ...(extra.mode ? { mode: extra.mode } : {}) }
+        : { decision });
+    if (decision === 'allow' && extra.mode) this.update(id, { permissionMode: extra.mode });
     // The driver normally echoes `permissionResolved`; resolve here too in case it does not.
     const resolved = this.onPermissionResolved(id, permissionId, decision);
     if (!resolved) throw notFound('permission', permissionId);

@@ -99,7 +99,7 @@ export interface RpcMap {
   };
   'session.interrupt': { params: { sessionId: string }; result: void };
   'session.answerPermission': {
-    params: { sessionId: string; permissionId: string; decision: PermissionDecision };
+    params: { sessionId: string; permissionId: string; decision: PermissionDecision } & PermissionAnswerExtra;
     result: void;
   };
   'session.setModel': { params: { sessionId: string; model: string }; result: void };
@@ -173,4 +173,11 @@ export interface HostClient {
   on<E extends keyof EventMap>(event: E, handler: (payload: EventMap[E]) => void): () => void;
   onStatus(handler: (s: ConnectionStatus) => void): () => void;
   close(): void;
+}
+
+/** ticket 64: a deny's reason, AskUserQuestion answers (keyed by question text), or a plan approval's mode switch. */
+export interface PermissionAnswerExtra {
+  message?: string | undefined;
+  answers?: Record<string, string | string[]> | undefined;
+  mode?: PermissionMode | undefined;
 }

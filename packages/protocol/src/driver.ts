@@ -69,6 +69,8 @@ export type PermissionAnswer =
       updatedInput?: Record<string, unknown> | undefined;
       answers?: Record<string, string | string[]> | undefined;
       response?: string | undefined;
+      /** Also switch the session to this mode (plan approval). Sent as an SDK `setMode` permission update. */
+      mode?: IdxPermissionMode | undefined;
     }
   | { decision: 'always' }
   | { decision: 'deny'; message?: string | undefined };

@@ -295,6 +295,32 @@ export function claudeClientApp(hostVersion: string): string {
   return `${CLAUDE_CLIENT_APP_PREFIX}/${hostVersion}`;
 }
 
+// ---- Permission answers, plan approval, questions (IDX-64, parity gap 4) ----
+
+/**
+ * What a permission card can send back besides allow/deny. A deny's reason goes to Claude as the SDK's
+ * `PermissionResult.message`; plan approval switches the mode the way the terminal's plan prompt does
+ * (permission-modes docs, "Review and approve a plan").
+ */
+export const PERMISSION_ANSWER = {
+  messageMaxChars: 4000,
+  /** The deny message when the user gave no reason (SDK requires a message on deny). */
+  denyDefault: 'The user denied this action.',
+  /** Prefix on a "Deny and tell Claude why…" reason, so Claude reads it as the user's instruction. */
+  denyReasonPrefix: "The user doesn't want to proceed with this tool use. The tool use was rejected (nothing ran or changed). To tell you how to proceed, the user said:",
+  /** "Keep planning": the plan is rejected and Claude stays in plan mode; the feedback (if any) follows. */
+  keepPlanning: 'The user wants to keep planning and did not approve this plan yet.',
+  keepPlanningFeedbackPrefix: 'Change this before presenting the plan again:',
+  /** Plan approval choices, in terminal order. `mode` is the IDX mode the chat switches to. */
+  planChoices: [
+    { id: 'auto-edits', label: 'Approve and auto-accept edits', mode: 'accept-edits' },
+    { id: 'manual', label: 'Approve and ask for each edit', mode: 'ask' },
+    { id: 'keep', label: 'Keep planning', mode: null },
+  ],
+  /** AskUserQuestion: the free-text choice every question gets (the SDK says not to put "Other" in options). */
+  otherLabel: 'Other',
+} as const;
+
 // ---- Permission modes (IDX-12) ----
 
 /** Every IDX permission mode, wire values. Persisted in SQLite (`sessions.permission_mode`) and renderer prefs. */
@@ -461,6 +487,24 @@ export const RENDERER = {
   home: { recentLimit: 12, projectLimit: 6 },
   /** A tool call's one-line summary (raw input JSON when the tool has no known field) is cut to this many characters. */
   toolSummaryMaxChars: 160,
+  /** IDX-64 tool steps: output previews show this many lines (head) before "Show more". */
+  toolOutputPreviewLines: 12,
+  /** …and never more than this many characters before "Show more" (one huge line). */
+  toolOutputPreviewChars: 2000,
+  /** "Show more" renders at most this many characters; longer output says how much was left out. */
+  toolOutputMaxChars: 100_000,
+  /** Inline Edit/Write diffs show this many lines before "Show more". */
+  toolDiffPreviewLines: 16,
+  /** Above this many lines of old+new text an Edit diff is not computed inline (LCS cost); it shows sizes instead. */
+  toolDiffMaxLines: 2000,
+  /** A running step shows its elapsed time once it has run this long. */
+  toolElapsedShownAfterMs: 1000,
+  /** Step times under this read with one decimal ("2.3s"); longer ones as "1m 5s". */
+  toolElapsedDecimalBelowMs: 10_000,
+  /** Inline Edit diffs keep this many unchanged lines around each change. */
+  toolDiffContextLines: 3,
+  /** WebSearch steps list at most this many result links. */
+  toolSearchLinksShown: 8,
   /** A project dragged out from the strip menu opens its new window this far (px) down and right of this one. */
   newWindowOffsetPx: 40,
   /** Costs above zero but under this show as "<$0.01" (they would round to $0.00). */
