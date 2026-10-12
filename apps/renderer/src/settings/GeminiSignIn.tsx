@@ -7,6 +7,7 @@ import { cn } from '../lib/cn';
 import { useClient } from '../store/context';
 import { usePrefs } from '../theme/prefs';
 import { Button, Dialog, Input, toast } from '../ui';
+import { GEMINI_FREE_KEY_NOTE, GEMINI_FREE_PLANS_NOTE } from '../gemini/GeminiSetupNotice';
 
 /** Where saved keys live, kept live from `secrets.changed`; null until the host answers. */
 export function useSecretsStatus(): SecretsStatus | null {
@@ -113,10 +114,11 @@ export function GeminiSignInPicker({ profile, onSaved }: { profile: Profile; onS
             {saved !== undefined ? <Button size="sm" variant="outline" onClick={() => void setKey(null)}>Remove</Button> : null}
           </div>
           <p className="text-xs text-muted-foreground">
-            The key is free from{' '}
+            Get a key from{' '}
             <button type="button" className="text-foreground underline decoration-muted-foreground/50 underline-offset-2 transition-quick hover:decoration-foreground"
-              onClick={() => void preload().openExternal(GEMINI_CLI.apiKeyUrl)}>Google AI Studio</button>.
+              onClick={() => void preload().openExternal(GEMINI_CLI.apiKeyUrl)}>Google AI Studio</button>. {GEMINI_FREE_KEY_NOTE}
           </p>
+          <p className="text-xs text-muted-foreground">{GEMINI_FREE_PLANS_NOTE}</p>
           <SecretsNote status={secrets} />
         </div>
       ) : saved !== undefined ? (

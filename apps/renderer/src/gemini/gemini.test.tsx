@@ -62,11 +62,15 @@ describe('Gemini parity: Home pre-flight', () => {
     const notice = await screen.findByTestId('gemini-setup-notice');
     expect(notice).toHaveAttribute('data-kind', 'signed-out');
     expect(notice).toHaveTextContent('0.63.0');
+    // Google's 19 May 2026 post: free personal sign-in stopped 18 June; the free key tier is attributed to the quota page.
+    expect(notice).toHaveTextContent("250 requests a day, Flash models (per Google's quota page)");
+    expect(notice).toHaveTextContent('Personal free sign-in no longer works in Gemini CLI');
+    expect(notice).toHaveTextContent('Free Google plans now use Antigravity (agy)');
     await user.click(within(notice).getByRole('button', { name: 'Get a free key' }));
     expect(pm().openExternal).toHaveBeenCalledWith(GEMINI_CLI.apiKeyUrl);
     await user.click(within(notice).getByRole('button', { name: 'Add API key' }));
     expect(store.getState()).toMatchObject({ view: 'settings', settingsSection: 'profiles' });
-    await user.click(within(notice).getByRole('button', { name: 'Sign in with Google' }));
+    await user.click(within(notice).getByRole('button', { name: 'Sign in with Google (work or school)' }));
     await waitFor(() => expect(store.getState().terminals.sb).toHaveLength(1));
     expect(store.getState().terminals.sb?.[0]?.launch).toEqual({ type: 'command', file: '/opt/homebrew/bin/gemini', args: [...GEMINI_CLI.signInArgs] });
     expect(store.getState().rightPanel).toEqual({ open: true, tab: 'terminal' });
