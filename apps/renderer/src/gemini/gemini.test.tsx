@@ -155,7 +155,7 @@ describe('Gemini parity: helpers', () => {
       { id: '2', launch: { type: 'claude-handoff', sessionId: 'c', remoteControl: false } },
       { id: '3', launch: { type: 'command', file: '/opt/homebrew/bin/gemini', args: [] } },
       { id: '4' },
-    ], '/x/site', (id) => kinds[id])).toEqual(['Gemini', 'Claude', 'Gemini 2', 'site']);
+    ], 'site', (id) => kinds[id])).toEqual(['Gemini', 'Claude', 'Gemini 2', 'site']);
   });
   it('Settings status line', () => {
     expect(geminiStatusLine(base)).toBe('Gemini CLI 0.63.0 at /opt/homebrew/bin/gemini (from a standard install location) · API key');

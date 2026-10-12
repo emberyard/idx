@@ -178,7 +178,7 @@ it('Promote to folder… is offered for sandboxes only', async () => {
   expect(screen.queryByRole('menuitem', { name: /Promote/ })).toBeNull();
   await user.keyboard('{Escape}');
   await menuFor(/chat-one/);
-  await user.click(screen.getByRole('menuitem', { name: 'Promote to folder…' }));
+  await user.click(screen.getByRole('menuitem', { name: 'Save as project…' }));
   expect(pm().pickFolder).toHaveBeenCalled();
 });
 
@@ -207,6 +207,15 @@ it('the tab menu is keyboard-operable: Shift+F10 / the Menu key open it, arrows 
   expect(tab).toHaveFocus();
   fireEvent.keyDown(tab, { key: 'ContextMenu' });
   await screen.findByRole('menu', { name: 'Project tab' });
-  await user.keyboard('{ArrowDown}{Enter}'); // Reveal in Finder
+  await user.keyboard('{ArrowDown}{ArrowDown}{Enter}'); // Open in own window, Rename, Reveal in Finder
   expect(pm().revealInFinder).toHaveBeenCalledWith('/sb/seven');
+});
+it('Polish A: the × closes the tab without archiving it; middle-click does too', async () => {
+  const { user, client, store } = renderWithIdx(<ProjectStrip />, { state });
+  await user.click(screen.getByRole('button', { name: 'Close sandbox-7' }));
+  expect(store.getState().windowProjectIds).toEqual(['p1']);
+  expect(client.calls.some((c) => c.method === 'project.archive')).toBe(false);
+  fireEvent(screen.getByRole('tab', { name: /idx/ }), new MouseEvent('auxclick', { bubbles: true, button: 1 }));
+  expect(store.getState().windowProjectIds).toEqual([]);
+  expect(store.getState().closedTabs.map((e) => (e.kind === 'tab' ? e.projectId : null))).toEqual(['p2', 'p1']);
 });

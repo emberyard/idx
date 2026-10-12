@@ -39,7 +39,7 @@ export function Tooltip({ label, keys, side = 'top', className, children }: { la
             id={id}
             role="tooltip"
             style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, visibility: pos ? 'visible' : 'hidden' }}
-            className="pointer-events-none fixed z-50 flex max-w-tooltip animate-popup-in items-center gap-1.5 rounded-md bg-foreground px-2 py-1 text-xs text-background shadow-menu"
+            className="pointer-events-none fixed z-50 flex max-w-tooltip animate-tooltip-in items-center gap-1.5 rounded-md bg-foreground px-2 py-1 text-xs text-background shadow-menu"
           >
             {label}
             {keys ? <Kbd keys={keys} /> : null}

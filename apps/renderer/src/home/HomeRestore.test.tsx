@@ -57,7 +57,7 @@ describe('restore (IDX-25)', () => {
     render(<App client={host([])} store={createIdxStore('w1')} />);
     expect(await screen.findByRole('heading', { name: HOME_TITLE })).toBeInTheDocument();
     expect(screen.queryByText('No projects yet')).toBeNull();
-    expect(screen.getByRole('navigation', { name: 'Sessions' })).toHaveAttribute('data-home');
+    expect(screen.getByRole('navigation', { name: 'Sidebar' })).toHaveAttribute('data-home');
     expect(screen.queryAllByRole('tab')).toHaveLength(0);
     expect(await screen.findByRole('button', { name: /Refactor store/ })).toBeInTheDocument();
   });

@@ -103,9 +103,10 @@ export class SessionStore {
     return s;
   }
 
-  recentResumable(kind: SessionKind, limit: number): Session[] {
-    return (this.db.prepare(`SELECT * FROM sessions WHERE kind = ? AND archived = 0 AND provider_session_id IS NOT NULL
-      ORDER BY last_event_at DESC, rowid DESC LIMIT ?`).all(kind, limit) as SessionRow[]).map(toSession);
+  recentResumable(kind: SessionKind | readonly SessionKind[], limit: number): Session[] {
+    const kinds = typeof kind === 'string' ? [kind] : [...kind];
+    return (this.db.prepare(`SELECT * FROM sessions WHERE kind IN (${kinds.map(() => '?').join(',')}) AND archived = 0 AND provider_session_id IS NOT NULL
+      ORDER BY last_event_at DESC, rowid DESC LIMIT ?`).all(...kinds, limit) as SessionRow[]).map(toSession);
   }
 
   upsertMessage(m: Message): Message {

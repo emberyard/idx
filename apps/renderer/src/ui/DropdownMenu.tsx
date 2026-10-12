@@ -6,6 +6,7 @@ import { useFloating } from './floating';
 import { Kbd } from './Kbd';
 import { useOverlayRegistration } from './overlay';
 import { Portal } from './Portal';
+import { usePresence } from './presence';
 
 export type MenuEntry =
   | { kind: 'item'; id: string; label: string; description?: string; icon?: LucideIcon; keys?: string; disabled?: boolean; destructive?: boolean; checked?: boolean; /** Leave the menu open (e.g. to switch to a sub-list). */ keepOpen?: boolean; onSelect: () => void }
@@ -39,7 +40,8 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
   const triggerEl = useRef<HTMLElement | null>(null);
   const anchor = anchorRef ?? triggerEl;
   const menu = useRef<HTMLDivElement>(null);
-  const pos = useFloating(anchor, menu, open, { side, align });
+  const { mounted, closing } = usePresence(open);
+  const pos = useFloating(anchor, menu, mounted, { side, align });
   const items = entries.filter((e): e is Extract<MenuEntry, { kind: 'item' }> => e.kind === 'item' && !e.disabled);
   const [active, setActive] = useState(0);
   useOverlayRegistration(open);
@@ -62,6 +64,7 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
     if (refocus) anchor.current?.focus();
   };
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (closing) { e.preventDefault(); return; } // leaving: a second Enter must not run the item again
     if (e.key === 'ArrowDown') { e.preventDefault(); setActive((i) => (i + 1) % Math.max(items.length, 1)); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setActive((i) => (i - 1 + items.length) % Math.max(items.length, 1)); }
     else if (e.key === 'Home') { e.preventDefault(); setActive(0); }
@@ -79,16 +82,18 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
         'aria-expanded': open,
         onClick: () => setOpen(!open),
       })}
-      {open ? (
+      {mounted ? (
         <Portal>
           <div
             ref={menu}
             role="menu"
+            data-closing={closing || undefined}
+            aria-hidden={closing || undefined}
             aria-label={label}
             tabIndex={-1}
             onKeyDown={onKeyDown}
             style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, visibility: pos ? 'visible' : 'hidden' }}
-            className="glass fixed z-50 min-w-menu-min animate-popup-in rounded-lg border border-border p-1 text-sm shadow-menu outline-none"
+            className="glass fixed z-50 min-w-menu-min animate-popup-in rounded-lg border border-border p-1 text-sm shadow-menu outline-none data-[closing]:pointer-events-none data-[closing]:animate-popup-out"
           >
             {entries.map((e) => {
               if (e.kind === 'separator') return <div key={e.id} role="separator" className="my-1 h-px bg-border" />;

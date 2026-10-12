@@ -44,3 +44,21 @@ it('the backlog reaches every subscriber registered in the same task, not just t
   expect(aboutHandler).toHaveBeenCalledExactlyOnceWith('show-about');
   vi.useRealTimers();
 });
+
+describe('latestChannel (Polish A)', () => {
+  it('replays the latest value to a late subscriber, and never a stale one after a live delivery', async () => {
+    const { latestChannel } = await import('./held-channel');
+    let deliver: (v: string) => void = () => {};
+    const ch = latestChannel<string>((d) => { deliver = d; });
+    deliver('A');
+    const got: string[] = [];
+    ch.subscribe((v) => got.push(v));
+    deliver('B'); // arrives live before the replay timer fires
+    vi.runAllTimers();
+    expect(got).toEqual(['B']);
+    const late: string[] = [];
+    ch.subscribe((v) => late.push(v));
+    vi.runAllTimers();
+    expect(late).toEqual(['B']);
+  });
+});

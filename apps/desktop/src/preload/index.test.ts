@@ -82,7 +82,19 @@ describe('preload', () => {
     listener({ sender: 'x' }, { url: 'u', port: 4200, token: 'n' });
     expect(cb).toHaveBeenCalledWith({ url: 'u', port: 4200, token: 'n' });
     off();
-    expect(m.removeListener).toHaveBeenCalledWith(IPC.hostChanged, listener);
+    listener({ sender: 'x' }, { url: 'u2', port: 4300, token: 'm' });
+    expect(cb).toHaveBeenCalledTimes(1);
+  });
+
+  it('Polish A: a host endpoint that arrives before the app subscribes is handed to it (no stuck "Starting…")', async () => {
+    m.sendSync.mockImplementation(() => ({ host: null, appVersion: '0.1.0', productName: 'IDX' }));
+    const b = await load();
+    const [, listener] = m.on.mock.calls.find(([c]) => c === IPC.hostChanged) as [string, (e: unknown, p: unknown) => void];
+    listener({}, { url: 'u', port: 4200, token: 'n' }); // main's one message, before React mounted
+    const cb = vi.fn();
+    b.onHost(cb);
+    await new Promise((r) => { setTimeout(r, 0); });
+    expect(cb).toHaveBeenCalledWith({ url: 'u', port: 4200, token: 'n' });
   });
 
   it('holds a menu command that arrives before the app subscribes (IDX-41)', async () => {

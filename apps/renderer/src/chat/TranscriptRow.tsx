@@ -1,5 +1,5 @@
 import { RENDERER } from '#config';
-import { memo } from 'react';
+import { memo, useState } from 'react';
 import { cn } from '../lib/cn';
 import { useNow } from '../lib/useNow';
 import { AnswerActions } from './AnswerActions';
@@ -23,13 +23,19 @@ interface RowProps {
   sessionId: string;
   /** The newest finished answer keeps its actions visible. */
   latest: boolean;
+  /**
+   * ticket 61: the row arrived live (after the transcript loaded), so a sent message rises in. Read once at mount: a
+   * re-render never restarts or cuts it. Streaming text has its own opacity-only fade and never moves.
+   */
+  enter?: boolean | undefined;
 }
 
-function Row({ item, sessionId, latest }: RowProps) {
+function Row({ item, sessionId, latest, enter: enterProp }: RowProps) {
+  const [enter] = useState(enterProp === true);
   switch (item.kind) {
     case 'user':
       return (
-        <div className="flex justify-end">
+        <div className={cn('flex justify-end', enter && 'animate-message-in')}>
           <div data-bubble className="flex min-w-0 max-w-bubble-max flex-col gap-2 rounded-2xl bg-message px-3.5 py-2.5 text-prose">
             <BubbleAttachments paths={item.images} />
             {item.text ? <p className="whitespace-pre-wrap wrap-anywhere">{item.text}</p> : null}
@@ -42,13 +48,18 @@ function Row({ item, sessionId, latest }: RowProps) {
       // Only a reply that is streaming fades in. A row that mounts finished (a whole answer arriving at once,
       // history, switching sessions) renders at full opacity: `stream-in` starts from 0 on every mount.
       return item.answer ? (
-        <div data-answer className="group/answer relative">
+        // Polish A: keyed apart from the streaming row, so a finished reply is a new element, not the streamed one
+        // reshaped in place (which the browser counted as a layout shift of the whole reply).
+        <div key="answer" data-answer className="group/answer relative">
           <Markdown text={item.text} />
           <AnswerActions sessionId={sessionId} answer={item.answer} latest={latest} />
         </div>
       ) : (
-        <div data-streaming={item.streaming || undefined} className={cn(item.streaming && 'stream-in')}>
+        <div key="text" data-streaming={item.streaming || undefined} className={cn(item.streaming && 'stream-in')}>
           {item.streaming ? <StreamingMarkdown text={item.text} /> : <Markdown text={item.text} />}
+          {/* Polish A: the answer's action row is held while it streams, so the reply does not grow (and the rows
+              around it do not move) at the moment it finishes and the actions appear. Same height as AnswerActions. */}
+          {item.streaming ? <div aria-hidden data-testid="answer-actions-slot" className="mt-1 h-control-sm" /> : null}
         </div>
       );
     case 'files':

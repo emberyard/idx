@@ -2,6 +2,7 @@ import '@testing-library/jest-dom/vitest';
 import { cleanup } from '@testing-library/react';
 import { afterEach, beforeEach } from 'vitest';
 import { installPreloadMock } from './preloadMock';
+import { resetRestoreMemoryForTests } from '../store/restoreMemory';
 import { DEFAULT_PREFS, usePrefs } from '../theme/prefs';
 import { useInstalledEditors } from '../lib/editor';
 
@@ -20,6 +21,7 @@ window.matchMedia ??= ((query: string) => ({
 
 beforeEach(() => {
   localStorage.clear();
+  resetRestoreMemoryForTests();
   installPreloadMock();
 });
 afterEach(() => {

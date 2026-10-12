@@ -11,8 +11,21 @@ const nearBottom = (el: HTMLElement) => el.scrollHeight - el.scrollTop - el.clie
  * `olderOnly` is true for a change that only prepended older history (scroll-up paging): nothing new is below,
  * so it never counts as unseen output.
  */
-export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: readonly unknown[], resetKey: unknown, working: boolean, olderOnly = false) {
+/**
+ * Polish A: where each chat was left. `get(key)` = px from the bottom (null = at the bottom, following); `set` is called
+ * as the reader scrolls. `ready` = the chat's first page is in, so a saved position can be applied once.
+ */
+export interface ScrollMemory { get(key: string): number | null; set(key: string, fromBottom: number | null): void }
+
+export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: readonly unknown[], resetKey: unknown, working: boolean, olderOnly = false,
+  memory?: { store: ScrollMemory; ready: boolean }) {
   const following = useRef(true);
+  /** A saved position waiting for the chat's first page (applied once, then the reader owns the scroll). */
+  const restoreTo = useRef<number | null>(null);
+  const memRef = useRef(memory);
+  memRef.current = memory;
+  /** The chat in front now (a scroll event can arrive after a switch, before this hook's listener is rebound). */
+  const keyRef = useRef(resetKey);
   /** scrollTop after the last scroll we saw or made: only a DECREASE is the reader scrolling up. */
   const lastTop = useRef(0);
   const observer = useRef<ResizeObserver | null>(null);
@@ -46,6 +59,11 @@ export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: rea
       const top = el.scrollTop;
       const scrolledUp = top < lastTop.current - 1;
       lastTop.current = top;
+      const mem = memRef.current;
+      const key = keyRef.current;
+      if (mem && typeof key === 'string' && restoreTo.current === null) {
+        mem.store.set(key, nearBottom(el) ? null : el.scrollHeight - el.clientHeight - top);
+      }
       if (nearBottom(el)) {
         following.current = true;
         setAtBottom(true);
@@ -56,11 +74,38 @@ export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: rea
       if (following.current && !scrolledUp) { pin(el); return; }
       following.current = false;
       setAtBottom(false);
+      captureSoon();
     };
+    /**
+     * Polish A: the row the reader is looking at (first row crossing the top edge) and where it sits. When the column
+     * changes width (sidebar or panel dragged, opened, closed) the text re-wraps and every row's height changes; the
+     * scroll is corrected so that row stays put instead of the reading position drifting away.
+     */
+    let anchor: { node: Element; top: number } | null = null;
+    let anchorFrame = 0;
+    const capture = () => {
+      anchorFrame = 0;
+      const log = el.querySelector('[role=log]');
+      if (!log) { anchor = null; return; }
+      const top0 = el.getBoundingClientRect().top;
+      anchor = null;
+      for (const row of log.children) {
+        const r = row.getBoundingClientRect();
+        if (r.height > 0 && r.bottom > top0 + 1) { anchor = { node: row, top: r.top - top0 }; break; }
+      }
+    };
+    const captureSoon = () => { if (!anchorFrame) anchorFrame = requestAnimationFrame(capture); };
     el.addEventListener('scroll', onScroll, { passive: true });
+    let width = el.clientWidth;
     // Any content-height change re-pins while following (the working row adds height without a new message).
     const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => {
-      if (following.current) pin(el);
+      if (following.current) { pin(el); return; }
+      const w = el.clientWidth;
+      if (w === width) return;
+      width = w;
+      if (!anchor || !anchor.node.isConnected) return;
+      const delta = anchor.node.getBoundingClientRect().top - el.getBoundingClientRect().top - anchor.top;
+      if (Math.abs(delta) >= 1) { el.scrollTop += delta; lastTop.current = el.scrollTop; }
     });
     observer.current = ro;
     if (ro) {
@@ -69,14 +114,18 @@ export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: rea
     }
     return () => {
       el.removeEventListener('scroll', onScroll);
+      if (anchorFrame) cancelAnimationFrame(anchorFrame);
       ro?.disconnect();
       observer.current = null;
     };
   }, [ref, resetKey, pin]);
 
   useLayoutEffect(() => {
-    following.current = true;
-    setAtBottom(true);
+    keyRef.current = resetKey;
+    const saved = memRef.current && typeof resetKey === 'string' ? memRef.current.store.get(resetKey) : null;
+    restoreTo.current = saved;
+    following.current = saved === null;
+    setAtBottom(saved === null);
     setUnseen(false);
   }, [resetKey]);
 
@@ -85,6 +134,16 @@ export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: rea
     if (!el) return;
     // Newly mounted children (the transcript after load) are watched for height changes too.
     if (observer.current) for (const child of el.children) observer.current.observe(child);
+    // Polish A: put the reader back where they left this chat, once its first page is laid out.
+    if (restoreTo.current !== null) {
+      if (!memRef.current?.ready) return;
+      const fromBottom = restoreTo.current;
+      restoreTo.current = null;
+      el.scrollTop = Math.max(0, el.scrollHeight - el.clientHeight - fromBottom);
+      lastTop.current = el.scrollTop;
+      if (nearBottom(el)) { following.current = true; setAtBottom(true); }
+      return;
+    }
     if (following.current) pinSoon(el);
     else if (!olderOnly) setUnseen(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `content` is a fixed-length dependency list

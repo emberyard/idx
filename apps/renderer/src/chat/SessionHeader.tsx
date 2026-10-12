@@ -1,4 +1,4 @@
-import { keysFor } from '#config';
+import { DEFAULT_SESSION_TITLE, keysFor } from '#config';
 import { formatShortcut } from '../lib/format';
 import { Archive, ArrowDownToLine, ChevronDown, Copy, Ellipsis, GitFork, Pencil, PictureInPicture2, Pin, PinOff, SquareTerminal } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
@@ -10,7 +10,7 @@ import type { Session } from '../host/rpc';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import type { IdxState } from '../store/store';
 import { fullHistory } from '../store/hydrate';
-import { selectActiveSessionId } from '../store/selectors';
+import { hasPlaceholderName, selectActiveSessionId } from '../store/selectors';
 import { PIN_AVAILABLE, useSessionActions } from '../store/sessionActions';
 import { usePrefs } from '../theme/prefs';
 import { useOpenInEntries } from '../lib/editor';
@@ -38,7 +38,7 @@ function TitleEditor({ initial, onDone, className }: { initial: string; onDone: 
     else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(null); }
   };
   return (
-    <input ref={ref} aria-label="Session title" value={value} onChange={(e) => setValue(e.target.value)} onKeyDown={onKeyDown}
+    <input ref={ref} aria-label="Chat title" value={value} onChange={(e) => setValue(e.target.value)} onKeyDown={onKeyDown}
       onBlur={() => finish(value)}
       className={cn('h-control-xs min-w-0 flex-1 rounded-md border border-input bg-background px-1.5 text-sm font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/24', className)} />
   );
@@ -85,9 +85,10 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
   const Row = embedded ? 'div' : 'header';
   const started = session.providerSessionId !== undefined;
   const resume = resumeCommand(session);
-  const title = session.title || 'New session';
+  const title = session.title || DEFAULT_SESSION_TITLE;
   // A quick chat's sandbox is named after its first prompt, i.e. the chat title: "x / x" says nothing twice.
-  const place = project && !(project.kind === 'sandbox' && project.name === title) ? project : undefined;
+  // An untitled quick chat has no place to show either (its generated `chat-<id>` is a folder id, not a name).
+  const place = project && !(project.kind === 'sandbox' && (project.name === title || hasPlaceholderName(project))) ? project : undefined;
   // The view holds only the loaded pages; the copy fetches the rest so it is still the whole transcript.
   const copyTranscript = () => {
     void fullHistory(client, store, sessionId).then((messages) => copyText(transcriptMarkdown(title, messages), 'Transcript'));
@@ -100,7 +101,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
       ? { kind: 'item', id: 'unpin-strip', label: 'Unpin from strip', icon: PinOff, onSelect: () => actions.pinChat(project.id, false) } satisfies MenuEntry
       : { kind: 'item', id: 'pin-strip', label: 'Pin to strip', icon: Pin, onSelect: () => actions.pinChat(project.id, true) } satisfies MenuEntry] : []),
     // Gemini parity: Fork is Claude-only (the host forks Claude history).
-    ...(session.kind === 'claude' ? [{ kind: 'item', id: 'fork', label: 'Fork', icon: GitFork, disabled: !started, description: started ? 'Copy into a new session' : 'Nothing to fork yet', onSelect: () => void sa.forkSession(sessionId) } satisfies MenuEntry] : []),
+    ...(session.kind === 'claude' ? [{ kind: 'item', id: 'fork', label: 'Fork', icon: GitFork, disabled: !started, description: started ? 'Copy into a new chat' : 'Nothing to fork yet', onSelect: () => void sa.forkSession(sessionId) } satisfies MenuEntry] : []),
     { kind: 'item', id: 'archive', label: 'Archive', icon: Archive, onSelect: () => void sa.archiveSession(sessionId) },
     { kind: 'separator', id: 'sep-1' },
     { kind: 'item', id: 'copy', label: 'Copy transcript (Markdown)', icon: Copy, onSelect: copyTranscript },
@@ -118,7 +119,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
 
   return (
     // Embedded in a window's <header> it is a group: a nested <header> would be a second banner landmark.
-    <Row aria-label="Session" role={embedded ? 'group' : undefined} data-embedded={embedded || undefined}
+    <Row aria-label="Chat" role={embedded ? 'group' : undefined} data-embedded={embedded || undefined}
       className={embedded ? 'flex min-w-0 flex-1 items-center gap-2' : 'flex h-row-slim shrink-0 items-center gap-2 border-b border-border px-3'}>
       <div ref={menuAnchor} className="flex min-w-0 flex-1 items-center gap-1 text-sm">
         {place ? <Truncate text={place.name} className="max-w-1/3 shrink-0 text-muted-foreground" /> : null}
@@ -128,14 +129,14 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
         ) : (
           <Tooltip label="Rename" side="bottom" className="min-w-0">
             {/* A long title ellipsizes (full text on hover) so the menu chevron and chips stay on screen. */}
-            <button type="button" aria-label={`Rename session: ${title}`} onClick={() => setEditing(true)}
+            <button type="button" aria-label={`Rename chat: ${title}`} onClick={() => setEditing(true)}
               className={cn('inline-flex h-control-xs min-w-0 items-center rounded-md px-1 font-medium text-foreground/90 transition-quick hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', noDrag)}>
               <Truncate text={title} />
             </button>
           </Tooltip>
         )}
         {editing ? null : (
-          <IconButton label="Session menu" size="xs" variant="ghost-muted" className={noDrag} aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>
+          <IconButton label="Chat menu" size="xs" variant="ghost-muted" className={noDrag} aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>
             <ChevronDown />
           </IconButton>
         )}
@@ -143,14 +144,14 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
       {usage ? (
         <span data-testid="session-usage" className={cn(chip, 'tabular-nums')}
           title={hasCost(usage)
-            ? `Session so far: ${formatTokens(usage.totalTokens)} tokens, ≈ ${formatUsd(usage.totalCostUsd)} (the CLI's API-equivalent estimate, not a bill). Each turn shows its share on hover: on Worked for…, or under a text-only answer.`
-            : `Session so far: ${formatTokens(usage.totalTokens)} tokens (this CLI reports no cost estimate). Each turn shows its share on hover: on Worked for…, or under a text-only answer.`}>
+            ? `This chat so far: ${formatTokens(usage.totalTokens)} tokens, ≈ ${formatUsd(usage.totalCostUsd)} (the CLI's API-equivalent estimate, not a bill). Each turn shows its share on hover: on Worked for…, or under a text-only answer.`
+            : `This chat so far: ${formatTokens(usage.totalTokens)} tokens (this CLI reports no cost estimate). Each turn shows its share on hover: on Worked for…, or under a text-only answer.`}>
           {hasCost(usage) ? `≈ ${formatUsd(usage.totalCostUsd)} · ${formatTokens(usage.totalTokens)} tokens` : `${formatTokens(usage.totalTokens)} tokens`}
         </span>
       ) : null}
       {/* ticket 58: no model / mode chips here — the composer right below shows (and changes) both. */}
-      <DropdownMenu label="Session" align="end" entries={entries} anchorRef={menuAnchor} open={menuOpen} onOpenChange={setMenuOpen}
-        trigger={(p) => <Button {...p} aria-label="Session actions" size="xs" variant="ghost-muted" className={cn('size-control-xs px-0', noDrag)}><Ellipsis /></Button>} />
+      <DropdownMenu label="Chat" align="end" entries={entries} anchorRef={menuAnchor} open={menuOpen} onOpenChange={setMenuOpen}
+        trigger={(p) => <Button {...p} aria-label="More chat actions" size="xs" variant="ghost-muted" className={cn('size-control-xs px-0', noDrag)}><Ellipsis /></Button>} />
     </Row>
   );
 }

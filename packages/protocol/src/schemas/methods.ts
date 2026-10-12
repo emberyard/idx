@@ -120,7 +120,8 @@ export const methods = {
   },
   /** IDX addition: a project-less chat = a fresh sandbox plus a Claude session in it, in one call. */
   'session.quickStart': {
-    params: z.object({ profileId: Id.optional(), model: z.string().min(1).optional(), permissionMode: PermissionMode.optional() }),
+    // IDX-61: `firstPrompt` names the quick chat's folder `<date>-<first words>-<id>` (the prompt itself is sent after).
+    params: z.object({ profileId: Id.optional(), model: z.string().min(1).optional(), permissionMode: PermissionMode.optional(), firstPrompt: z.string().max(4000).optional() }),
     result: z.object({ project: Project, session: Session }),
   },
   'session.resume': { params: ById, result: Session },

@@ -1,13 +1,15 @@
 import { keysFor, LAYOUT, RENDERER } from '#config';
 import { Maximize2, SquareTerminal, X } from 'lucide-react';
-import { useEffect, useRef } from 'react';
+import { type RefObject, useEffect, useRef } from 'react';
 import { basename } from '../lib/fileUrl';
 import { formatShortcut } from '../lib/format';
 import { useWindowSize } from '../lib/useWindowSize';
 import { clamp, drawerBounds } from '../shell/layout';
 import { useActions, useIdx } from '../store/context';
+import { projectLabel } from '../store/selectors';
 import { TerminalView } from '../terminal';
-import { IconButton, ResizeHandle, Tooltip } from '../ui';
+import { IconButton, ResizeHandle, Tooltip, useEnterMotion } from '../ui';
+import { cn } from '../lib/cn';
 
 /**
  * Decision D5: a short terminal under the chat for quick commands (⌃`), in the session's project folder. The chat
@@ -21,6 +23,8 @@ export function TerminalDrawer() {
   const height = useIdx((s) => s.drawer.height);
   const projectId = useIdx((s) => s.activeProjectId);
   const cwd = useIdx((s) => (s.activeProjectId ? s.projects[s.activeProjectId]?.path ?? '' : ''));
+  // ticket 59: the project's (or quick chat's) name, never its folder's id-like basename ("chat-kqn55y").
+  const name = useIdx((s) => (s.activeProjectId ? projectLabel(s.projects[s.activeProjectId]) : '')) || basename(cwd) || 'Shell';
   const terminalId = useIdx((s) => (s.activeProjectId ? s.drawerTerminals[s.activeProjectId] : undefined));
   const actions = useActions();
   const { height: windowHeight } = useWindowSize();
@@ -39,17 +43,25 @@ export function TerminalDrawer() {
     return () => mo.disconnect();
   }, [shown, terminalId]);
   if (!shown || !projectId || !terminalId) return null;
+  return <DrawerBody rootRef={root} projectId={projectId} terminalId={terminalId} cwd={cwd} name={name} height={height} windowHeight={windowHeight} />;
+}
+
+/** Mounted per open, so the enter motion (ticket 61: rises from the bottom edge, transform + opacity) plays on ⌃` only. */
+function DrawerBody({ rootRef: root, projectId, terminalId, cwd, name, height, windowHeight }:
+  { rootRef: RefObject<HTMLDivElement | null>; projectId: string; terminalId: string; cwd: string; name: string; height: number; windowHeight: number }) {
+  const actions = useActions();
+  const enter = useEnterMotion('animate-drawer-in');
   const b = drawerBounds(windowHeight);
   const h = clamp(height, b);
   return (
     <div ref={root} role="region" aria-label="Terminal drawer" data-testid="terminal-drawer" style={{ height: h }}
-      className="relative flex shrink-0 flex-col border-t border-border bg-background">
+      className={cn('relative flex shrink-0 flex-col border-t border-border bg-background', enter)}>
       <ResizeHandle orientation="horizontal" label="Resize terminal drawer" direction={-1} value={h} min={b.min} max={b.max}
         defaultValue={LAYOUT.drawer.default} onChange={actions.setDrawerHeight} onDragChange={actions.setResizing}
         className="absolute inset-x-0 top-0 z-10 -translate-y-1/2" />
       <div className="flex h-control-sm shrink-0 items-center gap-1 px-2">
         <SquareTerminal aria-hidden className="size-icon-sm text-muted-foreground" />
-        <span className="min-w-0 truncate text-xs font-medium text-foreground">{basename(cwd) || 'Shell'}</span>
+        <span className="min-w-0 truncate text-xs font-medium text-foreground">{name}</span>
         <span className="ml-auto text-xs text-muted-foreground">{formatShortcut(keysFor('drawer.toggle'))} to hide · {formatShortcut(keysFor('composer.focus'))} to the chat</span>
         <Tooltip label="Move to the right panel">
           <IconButton label="Move terminal to the right panel" size="xs" variant="ghost-muted" onClick={() => actions.moveDrawerToPanel()}><Maximize2 /></IconButton>

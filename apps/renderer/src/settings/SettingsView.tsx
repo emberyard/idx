@@ -46,9 +46,9 @@ function SandboxCleanup() {
     setDraft(null);
   };
   return (
-    <Row label="Sandbox cleanup" description="At startup, archive sandboxes idle for this many days. 0 = never. Folders are kept.">
+    <Row label="Quick chat cleanup" description="At startup, archive quick chats idle for this many days. 0 = never. Their files are kept.">
       <label className="flex items-center gap-2 text-sm text-muted-foreground">
-        <Input type="number" inputMode="numeric" min={0} max={SANDBOX_CLEANUP_MAX_DAYS} aria-label="Archive sandboxes idle for (days)"
+        <Input type="number" inputMode="numeric" min={0} max={SANDBOX_CLEANUP_MAX_DAYS} aria-label="Archive quick chats idle for (days)"
           className="w-20 text-right tabular-nums" disabled={settings.status !== 'ready'} value={value}
           onChange={(e) => setDraft(e.target.value)} onBlur={() => void commit()}
           onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
@@ -80,7 +80,7 @@ function DefaultMode() {
   const current = permissionModeInfo(prefs.defaultMode);
   return (
     <Row label="Default permission mode"
-      description={prefs.alwaysBypass ? 'Not used while Always use Bypass is on.' : 'Used for new sessions in projects without a mode of their own.'}>
+      description={prefs.alwaysBypass ? 'Not used while Always use Bypass is on.' : 'Used for new chats in projects without a mode of their own.'}>
       <DropdownMenu label="Default permission mode" align="end"
         entries={PERMISSION_MODES.map((m) => ({
           kind: 'item', id: m.id, label: m.label, description: m.description, checked: m.id === prefs.defaultMode, destructive: m.dangerous,
@@ -116,12 +116,12 @@ function AlwaysBypass() {
     if (prefs.alwaysBypassIntroduced) enable(); else setIntroducing(true);
   };
   return (
-    <Row label="Always use Bypass" description="Every new session starts in Bypass, without asking. Switch a single session from the composer.">
+    <Row label="Always use Bypass" description="Every new chat starts in Bypass, without asking. Switch a single chat from the composer.">
       <Tabs label="Always use Bypass" value={prefs.alwaysBypass ? 'on' : 'off'} onValueChange={(v) => set(v === 'on')}
         items={[{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }]} />
       <Dialog open={introducing} onOpenChange={(o) => { if (!o) setIntroducing(false); }} title="Always use Bypass?" initialFocusRef={cancel}>
         <div className="flex flex-col gap-1 px-4 pt-1 text-sm text-muted-foreground">
-          <p>Runs every tool without asking, in every new session.</p>
+          <p>Runs every tool without asking, in every new chat.</p>
           <p>Use it only in folders you trust.</p>
         </div>
         <div className="flex justify-end gap-2 p-4">
@@ -150,8 +150,8 @@ function General() {
         <Tabs label="Chat width" value={prefs.chatWidth} onValueChange={(v) => prefs.update({ chatWidth: v })}
           items={[{ value: 'normal', label: 'Normal' }, { value: 'wide', label: 'Wide' }, { value: 'full', label: 'Full' }]} />
       </Row>
-      <Row label="Session header" description="The row above the transcript with the title, cost and session menu.">
-        <Tabs label="Session header" value={prefs.sessionHeader ? 'show' : 'hide'} onValueChange={(v) => prefs.update({ sessionHeader: v === 'show' })}
+      <Row label="Chat header" description="The row above the transcript with the title, cost and chat menu.">
+        <Tabs label="Chat header" value={prefs.sessionHeader ? 'show' : 'hide'} onValueChange={(v) => prefs.update({ sessionHeader: v === 'show' })}
           items={[{ value: 'show', label: 'Show' }, { value: 'hide', label: 'Hide' }]} />
       </Row>
       <ClaudeCodePath />

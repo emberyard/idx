@@ -27,14 +27,14 @@ export function Connections() {
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-start gap-3">
-        <p className="flex-1 text-sm text-muted-foreground">MCP servers from your Claude Code settings, as a running session sees them. Add or remove them with <code className="font-mono text-xs">claude mcp</code> or a project&apos;s <code className="font-mono text-xs">.mcp.json</code>.</p>
+        <p className="flex-1 text-sm text-muted-foreground">MCP servers from your Claude Code settings, as a running chat sees them. Add or remove them with <code className="font-mono text-xs">claude mcp</code> or a project&apos;s <code className="font-mono text-xs">.mcp.json</code>.</p>
         <Button size="sm" variant="outline" onClick={status.retry} disabled={status.status === 'loading'}><RefreshCw aria-hidden />Refresh</Button>
       </div>
       <AsyncBoundary status={status.status} error={status.error} isEmpty={!status.data || status.data.servers.length === 0} onRetry={status.retry}
         errorTitle="MCP status didn't load" skeleton={<SkeletonList rows={3} label="Loading MCP servers" />}
         empty={none
-          ? <EmptyState compact icon={Plug} title="No Claude session is running" description="Open or start a Claude session to see its MCP servers." />
-          : <EmptyState compact icon={Plug} title="No MCP servers configured" description="This session's Claude Code has no MCP servers." />}>
+          ? <EmptyState compact icon={Plug} title="No chat is running" description="Open or start a chat to see its MCP servers." />
+          : <EmptyState compact icon={Plug} title="No MCP servers configured" description="This chat's Claude Code has no MCP servers." />}>
         <Card>
           <ul aria-label="MCP servers">
             {(status.data?.servers ?? []).map((s) => (

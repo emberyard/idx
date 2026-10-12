@@ -16,7 +16,7 @@ const state = {
 it('opens with grouped results, filters, runs on Enter and closes', async () => {
   const { user, client, store } = renderWithIdx(<CommandPalette />, { state });
   expect(screen.getByRole('dialog', { name: 'Command palette' })).toBeInTheDocument();
-  const input = screen.getByRole('textbox', { name: 'Search projects, sessions and commands' });
+  const input = screen.getByRole('textbox', { name: 'Search projects, chats and commands' });
   expect(screen.getByRole('group', { name: 'Projects' })).toBeInTheDocument();
   expect(screen.getAllByRole('option')[0]).toHaveTextContent('blog');
   await user.type(input, 'launch');
@@ -26,25 +26,26 @@ it('opens with grouped results, filters, runs on Enter and closes', async () => 
   expect(client.calls.some((c) => c.method === 'project.open')).toBe(true);
   expect(store.getState().paletteOpen).toBe(false);
 });
-it('offers New chat (⌘N) and runs a quick start', async () => {
-  const { user, client } = renderWithIdx(<CommandPalette />, { state });
-  await user.type(screen.getByRole('textbox', { name: 'Search projects, sessions and commands' }), 'new chat');
+it('offers New chat (⌘N): the Home composer, nothing created until the first prompt', async () => {
+  const { user, client, store } = renderWithIdx(<CommandPalette />, { state });
+  await user.type(screen.getByRole('textbox', { name: 'Search projects, chats and commands' }), 'new chat');
   const option = screen.getAllByRole('option')[0]!;
   expect(option).toHaveTextContent('New chat');
   expect(option).toHaveTextContent('⌘N');
   await user.keyboard('{Enter}');
-  expect(client.calls.some((c) => c.method === 'session.quickStart')).toBe(true);
+  expect(client.calls.some((c) => c.method === 'session.quickStart')).toBe(false);
+  expect(store.getState().activeProjectId).toBeNull();
 });
 it('shows an empty state', async () => {
   const { user } = renderWithIdx(<CommandPalette />, { state });
-  await user.type(screen.getByRole('textbox', { name: 'Search projects, sessions and commands' }), 'qqqqqq');
+  await user.type(screen.getByRole('textbox', { name: 'Search projects, chats and commands' }), 'qqqqqq');
   expect(screen.getByText('No matches')).toBeInTheDocument();
   await user.keyboard('{Escape}');
   expect(screen.queryByRole('dialog')).toBeNull();
 });
 
 const search = async (user: ReturnType<typeof renderWithIdx>['user'], q: string) => {
-  await user.type(screen.getByRole('textbox', { name: 'Search projects, sessions and commands' }), q);
+  await user.type(screen.getByRole('textbox', { name: 'Search projects, chats and commands' }), q);
   return screen.getAllByRole('option')[0]!;
 };
 
@@ -75,14 +76,14 @@ it('Attach latest screenshot runs the composer’s ⌘⇧V handler', async () =>
   await user.keyboard('{Enter}');
   expect(handler).toHaveBeenCalledOnce();
 });
-it('Reveal in Finder, Promote sandbox and New window', async () => {
+it('Reveal in Finder, Save as project and New window', async () => {
   const sandbox = { ...state, projects: { ...state.projects, p1: makeProject({ id: 'p1', name: 'idx', kind: 'sandbox', path: '/tmp/sb' }) } };
   const { user, store } = renderWithIdx(<CommandPalette />, { state: sandbox });
   await search(user, 'reveal project');
   await user.keyboard('{Enter}');
   expect(pm().revealInFinder).toHaveBeenCalledWith('/tmp/sb');
   act(() => store.setState({ paletteOpen: true }));
-  await search(user, 'promote sandbox');
+  await search(user, 'save this quick chat');
   await user.keyboard('{Enter}');
   expect(pm().pickFolder).toHaveBeenCalled();
   act(() => store.setState({ paletteOpen: true }));
@@ -91,10 +92,10 @@ it('Reveal in Finder, Promote sandbox and New window', async () => {
   await user.keyboard('{Enter}');
   expect(pm().newWindow).toHaveBeenCalledOnce();
 });
-it('Promote is not offered for a regular project', async () => {
+it('Save as project is not offered for a regular project', async () => {
   const { user } = renderWithIdx(<CommandPalette />, { state: { ...state, projects: { p1: makeProject({ id: 'p1', kind: 'repo' }) } } });
-  await user.type(screen.getByRole('textbox', { name: 'Search projects, sessions and commands' }), 'promote sandbox');
-  expect(screen.queryByText('Promote sandbox to a folder…')).toBeNull();
+  await user.type(screen.getByRole('textbox', { name: 'Search projects, chats and commands' }), 'save this quick chat');
+  expect(screen.queryByText('Save this quick chat as a project…')).toBeNull();
 });
 
 it('searches message text across sessions after a pause and opens the matching session (audit Later)', async () => {
@@ -104,7 +105,7 @@ it('searches message text across sessions after a pause and opens the matching s
       'session.search': ({ query }: { query: string }) => (query === 'backoff' ? [{ sessionId: 's1', projectId: 'p2', messageId: 'm9', role: 'assistant', ts: 5, snippet: '…use exponential backoff here…', matchStart: 17, matchLength: 7 }] : []),
     }),
   });
-  const input = screen.getByRole('textbox', { name: 'Search projects, sessions and commands' });
+  const input = screen.getByRole('textbox', { name: 'Search projects, chats and commands' });
   await user.type(input, 'b');
   expect(client.calls.some((c) => c.method === 'session.search')).toBe(false);
   await user.type(input, 'ackoff');

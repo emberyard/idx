@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
-import { CLAUDE_CLI, GEMINI_CLI, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, COMPOSER, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, SEARCH } from '@idx/protocol/config';
+import { CLAUDE_CLI, GEMINI_CLI, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, SEARCH } from '@idx/protocol/config';
 import type {
   ClaudeSessionDriver, DriverEvents, DriverFactory, DriverMessage, DriverPermission, DriverRegistry, SendInput, SessionDriver, StartOptions,
 } from '@idx/protocol/driver';
@@ -86,6 +86,8 @@ const errorMessage = (err: unknown): string => (err instanceof Error ? err.messa
 /** `lastError` for a failed launch. A missing CLI reads the same everywhere, with no misleading "Resume failed". */
 /** The SDK's own "no such binary" failures, raised if the CLI vanishes between the check and the spawn. */
 const SDK_MISSING_BINARY = /native binary not found|pathToClaudeCodeExecutable|spawn .*ENOENT|ENOENT.*claude/i;
+/** Eager resume: Claude chats, and Gemini chats over ACP (an `agy:` chat is terminal-only, never spawned unasked). */
+const eagerResumable = (s: Session): boolean => !!s.providerSessionId && (s.kind === 'claude' || (s.kind === 'gemini' && s.providerSessionId.startsWith('gemini:')));
 const isGeminiNotFound = (err: unknown): boolean => err instanceof RpcError && err.code === RpcErrorCode.GeminiNotFound;
 const launchError = (verb: string, err: unknown): string => (isClaudeNotFound(err) ? CLAUDE_CLI.notFoundMessage
   : isGeminiNotFound(err) ? GEMINI_CLI.notFoundMessage : `${verb} failed: ${errorMessage(err)}`);
@@ -110,6 +112,12 @@ export class SessionService {
   private readonly live = new Map<string, LiveDriver>();
   /** IDX-46: why the last launch of a session failed, so `send` can rethrow a typed error (e.g. ClaudeNotFound). */
   private readonly launchErrors = new Map<string, unknown>();
+  /**
+   * Polish A: one launch per session at a time. Eager resume, a send and a pop-out can all ask for the same session
+   * while its CLI is still spawning; without this each one passed `needsLaunch` and spawned its own driver, and the
+   * map kept only the last (the earlier CLI processes ran on, orphaned). Later callers wait for the same promise.
+   */
+  private readonly resuming = new Map<string, Promise<Session>>();
   private readonly modelCache: ModelCache;
   private readonly commandCache: CommandCache;
   private probing: Promise<ModelInfo[]> | null = null;
@@ -166,13 +174,14 @@ export class SessionService {
    * plus a Claude session in it. Params are validated before anything is created; if the session cannot
    * be recorded, the sandbox is discarded so a failed call leaves nothing behind.
    */
-  async quickStart(input: Omit<CreateSessionInput, 'projectId' | 'kind' | 'title'> = {}): Promise<{ project: Project; session: Session }> {
-    const kind = this.kindFor('claude', input.profileId);
+  async quickStart(input: Omit<CreateSessionInput, 'projectId' | 'kind' | 'title'> & { firstPrompt?: string | undefined } = {}): Promise<{ project: Project; session: Session }> {
+    const { firstPrompt, ...sessionInput } = input;
+    const kind = this.kindFor('claude', sessionInput.profileId); // IDX-38: a Gemini profile starts a Gemini chat
     this.factoryFor(kind);
     await this.ensureCli(kind); // before the sandbox exists: a missing CLI leaves nothing behind
-    const project = await this.deps.projects.createSandbox({ name: quickChatName(), autoNamed: true });
+    const project = await this.deps.projects.createSandbox({ name: quickChatName(), autoNamed: true, firstPrompt });
     try {
-      const session = await this.create({ ...input, projectId: project.id, kind });
+      const session = await this.create({ ...sessionInput, projectId: project.id, kind });
       return { project: this.deps.projects.get(project.id), session };
     } catch (err) {
       await this.deps.projects.discardSandbox(project.id).catch((e: unknown) => this.deps.log(`quick start rollback failed for ${project.id}`, e));
@@ -382,7 +391,15 @@ export class SessionService {
    * transcript yet, so it is started fresh. Failure never throws: the session shows
    * "Resume failed" (status `error`) instead of silently becoming something else.
    */
-  async resume(id: string, opts: { quietIfCliMissing?: boolean } = {}): Promise<Session> {
+  resume(id: string, opts: { quietIfCliMissing?: boolean } = {}): Promise<Session> {
+    const inFlight = this.resuming.get(id);
+    if (inFlight) return inFlight;
+    const p = this.resumeOnce(id, opts).finally(() => { if (this.resuming.get(id) === p) this.resuming.delete(id); });
+    this.resuming.set(id, p);
+    return p;
+  }
+
+  private async resumeOnce(id: string, opts: { quietIfCliMissing?: boolean }): Promise<Session> {
     const session = this.get(id);
     if (session.archived) throw conflict('Session is archived');
     if (!this.needsLaunch(id)) return session;
@@ -395,6 +412,11 @@ export class SessionService {
     } catch (err) {
       // Host start with no Claude Code: the session never ran, so it is not an error to flag on every row (IDX-46).
       if (opts.quietIfCliMissing && isClaudeNotFound(err)) return session.status === 'working' ? this.setStatus(id, 'idle') : this.get(id);
+      // IDX-38: eager resume of a Gemini chat that cannot start (no CLI, not signed in) stays quiet too; a send says why.
+      if (opts.quietIfCliMissing && (isGeminiNotFound(err) || session.kind === 'gemini')) {
+        this.deps.log(`eager resume of gemini chat ${id} skipped: ${errorMessage(err)}`);
+        return this.setStatus(id, session.status === 'working' || session.status === 'error' ? 'idle' : session.status);
+      }
       // A never-prompted session is started, not resumed: say so (IDX-46).
       return this.setStatus(id, 'error', { error: launchError(from.kind === 'start' ? 'Start' : 'Resume', err) });
     }
@@ -464,8 +486,8 @@ export class SessionService {
    * Spec §8: on host start the N most recent Claude sessions resume eagerly, at most
    * `concurrency` at a time (each resume spawns a CLI process; all at once spikes startup CPU).
    */
-  async resumeRecent(count: number, concurrency: number = PERF.eagerResumeConcurrency): Promise<Session[]> {
-    const candidates = this.store.recentResumable('claude', count);
+  async resumeRecent(count: number, concurrency: number = PERF.eagerResumeConcurrency, first: readonly string[] = []): Promise<Session[]> {
+    const candidates = this.resumeOrder(count, first);
     const out: Session[] = new Array<Session>(candidates.length);
     let next = 0;
     const worker = async (): Promise<void> => {
@@ -475,6 +497,27 @@ export class SessionService {
       }
     };
     await Promise.all(Array.from({ length: Math.max(1, Math.min(concurrency, candidates.length)) }, worker));
+    return out;
+  }
+
+  /**
+   * Polish A: the eager set in launch order. Chats on screen in a restored window (`first`, in window order) go before
+   * the most recent ones, whatever their age; then the N most recent fill the rest. Unknown, archived, non-Claude or
+   * never-prompted ids in `first` are skipped (nothing to resume).
+   */
+  resumeOrder(count: number, first: readonly string[] = []): Session[] {
+    const seen = new Set<string>();
+    const out: Session[] = [];
+    for (const id of first) {
+      const s = this.store.getSession(id);
+      if (!s || seen.has(id) || s.archived || !eagerResumable(s)) continue;
+      seen.add(id);
+      out.push(s);
+    }
+    for (const s of this.store.recentResumable(['claude', 'gemini'], count).filter(eagerResumable)) {
+      if (out.length >= Math.max(count, seen.size)) break;
+      if (!seen.has(s.id)) { seen.add(s.id); out.push(s); }
+    }
     return out;
   }
 
@@ -506,7 +549,7 @@ export class SessionService {
       const session = this.get(id);
       this.deps.projects.autoTitle(session.projectId, text);
       const title = titleFromPrompt(text);
-      if (title && session.title === DEFAULT_SESSION_TITLE) this.update(id, { title });
+      if (title && (session.title === DEFAULT_SESSION_TITLE || LEGACY_DEFAULT_SESSION_TITLES.includes(session.title))) this.update(id, { title });
     });
   }
 

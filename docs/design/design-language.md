@@ -81,6 +81,29 @@ Separation comes from **1px hairlines in alpha**, not shadows. Dark borders are 
 **lucide-react** (`components.json`, package.json `^0.564.0`) with the default 2px stroke. `MorphIcon`/`morphicons` handles animated chevron swaps. Desktop sizes are 16px in buttons (`size-4`) and 14px in compact controls. Status glyphs are 12px, sidebar meta icons 16px and chevrons 12–14px. Default icon colour is `--control-icon-color`, which is muted-fg inside ghost/outline buttons (`ui/button.tsx:49,62`). The sidebar icon colour is muted mixed 60% with sidebar (css:104-108).
 
 ## 7. Motion
+### 7.0 IDX motion system (IDX-61, supersedes the reference numbers below)
+Source of truth: `packages/tokens/src/tokens.ts` `motion` + `ease` (CSS `--idx-motion-*`, `--ease-*`); keyframes and `animate-*` utilities in `apps/renderer/src/styles.css`. Calm and quick, never bouncy (a test fails any curve whose y control points leave 0..1).
+
+| Token | Value | Use |
+|---|---|---|
+| `fast` | 120ms | in-place state: hover/press colour, row reveal, tooltips, chevrons |
+| `base` | 180ms | small floating layers entering: menus, popovers, ⌘K, dialogs, toasts, update pill |
+| `slow` / `panel` | 240ms | big surfaces entering: right panel, terminal drawer, sidebar, pop-out placeholders, a sent message, a permission card |
+| `exit` | 120ms | anything leaving (menus, dialogs, toasts): quicker than it came |
+| `stream-fade` | 240ms | opacity only, on a streaming reply's block, so streamed text never moves |
+| `rise` / `shift` | 4px / 12px | travel of a message or toast / of a panel or drawer |
+
+Curves: `out` `cubic-bezier(0.16,1,0.3,1)` for arrivals, `in` `cubic-bezier(0.4,0,1,1)` for exits, `standard` `cubic-bezier(0.4,0,0.2,1)` for in-place state, `drawer` `cubic-bezier(0.32,0.72,0,1)` for surfaces sliding from an edge.
+
+Rules:
+- **Only opacity and transform animate.** Width, height, flex and position snap once (one layout); the content then eases in. (The composer dock no longer animates `flex-grow`; Polish A moves it with a transform.)
+- **Enters fill `backwards` only**, so a finished animation holds no transform: a panel never stays a containing block or stacking context.
+- **Exits** play through `usePresence` (`ui/presence.ts`): the layer stays mounted for `--idx-motion-exit`, marked `data-closing`, input off; 0ms (unmount at once) under reduced motion.
+- **Nothing animates at launch or restore.** Panel, drawer and sidebar get their enter class only when they appear after `RENDERER.motionSettleMs`; transcript rows and permission cards only when they arrive live (rows present at load, and older pages prepended later, are just there). The class is fixed at mount, so re-renders never restart or cut an animation.
+- **Reduced motion:** the global `prefers-reduced-motion` rule collapses every duration to a cut and turns off smooth scrolling.
+- Duty-cycled indicators (skeleton 2.4s, status pulse 2s, both `steps()`) are unchanged.
+
+### 7.1 Reference (T3 Code)
 - Mostly **150–200ms** transitions of colour/opacity/scale only. Sidebar reorder is 150ms ease-out (`c/Sidebar.motion.ts:1`). Dialogs are 200ms ease-in-out scale+opacity (`ui/dialog-styles.ts:2,8`). Toggles are 200ms.
 - Press feedback: `active:scale-[0.97]` (`ui/button.tsx:11`). Popups enter from `scale-98` (tooltip).
 - Drawer curve `cubic-bezier(.32,.72,0,1)` (css:190). Panel animation is **0ms by default** and the user can set up to 400 (`settings.ts:110-121`).
@@ -89,6 +112,7 @@ Separation comes from **1px hairlines in alpha**, not shadows. Dark borders are 
 - Everything is gated on `prefers-reduced-motion`, and transitions are killed during theme swaps (css:1073-1079).
 
 ## 8. Component anatomy
+- **Vocabulary (IDX-61).** UI copy (menus, ⌘K, tooltips, empty states, settings, toasts, native menu) says **chat** for a conversation, **project** for a folder and **quick chat** for a chat with no folder of its own; "Save as project…" turns a quick chat into a project. Never "sandbox" or "session" on screen; those stay internal code names (`kind: 'sandbox'`, `session.*` RPCs).
 - **Shell (macOS).** Window uses `hiddenInset` with traffic lights at **x 16, y = 52/2 − 7 = 19** (`apps/desktop/src/window/DesktopWindow.ts:38-39, 267-271`). Topbar is 52px (css:120), titlebar controls 28px with 12px gap (css:125-126). The sidebar defaults to **256px**, min 208px, and main content stays ≥640px (`c/threadSidebarWidth.ts`). The scroll fade under the topbar is 24px (css:127, 439-476).
 - **Sidebar thread card.** Fixed height **78px** (`h-[4.875rem]`), radius md, padding 10/8 (`c/Sidebar.tsx:1988`). Three lines:
   - favicon 16px + project in `text-xs text-secondary-label`, with time/status right-aligned

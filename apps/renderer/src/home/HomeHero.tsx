@@ -8,7 +8,7 @@ export function HomeHero() {
   return (
     <div className="mx-auto flex w-full max-w-chat flex-col items-center gap-1 px-gutter pb-5 text-center">
       <h1 className="text-xl font-semibold text-foreground">{HOME_TITLE}</h1>
-      <p className="text-sm text-muted-foreground">A new chat starts in a throwaway sandbox.</p>
+      <p className="text-sm text-muted-foreground">A quick chat needs no folder. Save it as a project any time.</p>
       <ClaudePreflight />
       <GeminiPreflight />
     </div>

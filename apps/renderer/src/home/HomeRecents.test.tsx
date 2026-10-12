@@ -62,7 +62,7 @@ describe('Home recents: rows', () => {
     expect(first).toHaveTextContent('website');
     expect(within(first!).getByRole('img', { name: 'Working' })).toBeInTheDocument();
     expect(second).toHaveTextContent('Build a todo app');
-    expect(second).toHaveTextContent('Sandbox');
+    expect(second).toHaveTextContent('Quick chat');
     expect(second).not.toHaveTextContent('chat-k3x9q2');
     expect(second).toHaveTextContent('1m');
     expect(third).toHaveTextContent('1h');
@@ -125,7 +125,7 @@ describe('Home recents: keyboard', () => {
 });
 
 describe('archived projects stay out of Home and ⌘K (IDX-25)', () => {
-  it('sessions of an archived project are not listed on Home or in ⌘K, so picking one can never un-archive it; sandbox hints read "Sandbox"', async () => {
+  it('sessions of an archived project are not listed on Home or in ⌘K, so picking one can never un-archive it; quick-chat hints read "Quick chat"', async () => {
     const withArchived = [...all, S('z', 'old', 'Chat in an archived project', 0)];
     const { user, store, client } = renderWithIdx(<><ChatView /><CommandPalette /></>, { state: { projects }, client: createFakeHost({ 'session.list': () => withArchived }) });
     await waitFor(() => expect(rows('Recent')).toHaveLength(3));
@@ -135,15 +135,17 @@ describe('archived projects stay out of Home and ⌘K (IDX-25)', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Command palette' });
     expect(within(dialog).queryByText('Chat in an archived project')).toBeNull();
     expect(within(dialog).queryByRole('option', { name: /gone/ })).toBeNull();
-    expect(within(dialog).getByRole('option', { name: /Build a todo app/ })).toHaveTextContent('Sandbox');
-    expect(within(dialog).getByRole('option', { name: /chat-k3x9q2/ })).toHaveTextContent('Sandbox');
+    expect(within(dialog).getByRole('option', { name: /Build a todo app/ })).toHaveTextContent('Quick chat');
+    // ticket 61: an untitled quick chat is listed as "New chat", never by its generated folder id.
+    expect(within(dialog).queryByRole('option', { name: /chat-k3x9q2/ })).toBeNull();
+    expect(within(dialog).getByRole('option', { name: /^New chat/ })).toHaveTextContent('Quick chat');
     expect(dialog).not.toHaveTextContent('/tmp/scratch');
     expect(client.calls.some((c) => c.method === 'project.open')).toBe(false);
   });
 });
 
 describe('Home quick actions', () => {
-  it('New chat starts a sandbox chat; Add folder picks a folder and creates the project; Open recent… opens ⌘K scoped to projects and chats', async () => {
+  it('New chat creates nothing until the first prompt; Add folder picks a folder and creates the project; Open recent… opens ⌘K scoped to projects and chats', async () => {
     const { user, client, store } = setup();
     client.handlers['session.quickStart'] = () => ({ project: makeProject({ id: 'c1', kind: 'sandbox' }), session: makeSession({ id: 'sq', projectId: 'c1' }) });
     vi.mocked(pm().pickFolder).mockResolvedValueOnce('/Users/r/Code/new');
@@ -164,7 +166,9 @@ describe('Home quick actions', () => {
     expect(client.calls.find((c) => c.method === 'project.create')?.params).toEqual({ path: '/Users/r/Code/new' });
 
     act(() => { store.setState({ activeProjectId: null }); });
+    // Polish A: New chat focuses the Home composer and creates nothing until the first prompt.
     await user.click(within(screen.getByRole('group', { name: 'Quick actions' })).getByRole('button', { name: 'New chat' }));
-    await waitFor(() => expect(store.getState().activeProjectId).toBe('c1'));
+    expect(store.getState().activeProjectId).toBeNull();
+    expect(client.calls.some((c) => c.method === 'session.quickStart')).toBe(false);
   });
 });

@@ -10,7 +10,7 @@ const flat = (items: MenuItemConstructorOptions[]): MenuItemConstructorOptions[]
 
 function setup(isDev = false) {
   const sent: MenuCommand[] = [];
-  const deps = { appName: 'IDX', isDev, send: (c: MenuCommand) => { sent.push(c); }, newWindow: vi.fn(), checkForUpdates: vi.fn(), openExternal: vi.fn() };
+  const deps = { appName: 'IDX', isDev, send: (c: MenuCommand) => { sent.push(c); }, newWindow: vi.fn(), reopenClosedWindow: vi.fn(), checkForUpdates: vi.fn(), openExternal: vi.fn() };
   const items = flat(buildAppMenuTemplate(deps));
   const run = (accel: string): void => { (items.find((i) => i.accelerator === accel)?.click as (() => void) | undefined)?.(); };
   return { sent, deps, items, run };
@@ -48,11 +48,11 @@ describe('buildAppMenuTemplate', () => {
     const go = buildAppMenuTemplate(setup().deps).find((m) => m.label === 'Go');
     expect((go?.submenu as MenuItemConstructorOptions[])[0]?.label).toBe('Home');
   });
-  it('⌘W is labelled for what it does: File › Close Session View', () => {
+  it('⌘W is labelled for what it does: File › Close Chat View', () => {
     const { sent, items, run } = setup();
     run('Cmd+W');
     expect(sent).toEqual(['close-session-view']);
-    expect(items.find((i) => i.accelerator === 'Cmd+W')?.label).toBe('Close Session View');
+    expect(items.find((i) => i.accelerator === 'Cmd+W')?.label).toBe('Close Chat View');
   });
   it('About IDX opens Settings ▸ About in the renderer, not the bare native panel (IDX-33)', () => {
     const { sent, items } = setup();

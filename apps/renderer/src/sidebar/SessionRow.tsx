@@ -34,7 +34,7 @@ function sessionMenu(session: Session, actions: ReturnType<typeof useActions>, r
     // Fork needs provider history (the host refuses otherwise), same rule as the session header.
     ...(claude && session.providerSessionId ? [{ kind: 'item', id: 'fork', label: 'Fork', icon: GitFork, onSelect: () => void actions.forkSession(session.id) } satisfies MenuEntry] : []),
     { kind: 'separator', id: 'sep-copy' },
-    { kind: 'item', id: 'copy-id', label: 'Copy session ID', icon: Copy, onSelect: () => copy(session.id, 'session ID') },
+    { kind: 'item', id: 'copy-id', label: 'Copy chat ID', icon: Copy, onSelect: () => copy(session.id, 'Chat ID') },
     ...(resume
       ? [{ kind: 'item', id: 'copy-resume', label: 'Copy resume command', icon: Copy, onSelect: () => copy(resume, 'resume command') } satisfies MenuEntry]
       : []),
@@ -43,7 +43,7 @@ function sessionMenu(session: Session, actions: ReturnType<typeof useActions>, r
     ...(poppedViewId
       ? [{ kind: 'item', id: 'go-to-window', label: 'Go to its window', icon: PictureInPicture2, onSelect: () => void preload().views.focus(poppedViewId) } satisfies MenuEntry,
         { kind: 'item', id: 'dock-back', label: 'Dock back', icon: ArrowDownToLine, onSelect: () => void actions.dockBack(poppedViewId) } satisfies MenuEntry]
-      : [{ kind: 'item', id: 'pop-out', label: 'Open in new window', icon: PictureInPicture2,
+      : [{ kind: 'item', id: 'pop-out', label: 'Open in own window', icon: PictureInPicture2,
           onSelect: () => void actions.popOut({ kind: 'session', projectId: session.projectId, ref: { sessionId: session.id } }) } satisfies MenuEntry]),
     { kind: 'separator', id: 'sep-archive' },
     { kind: 'item', id: 'archive', label: 'Archive', icon: Archive, onSelect: () => actions.archiveSession(session.id) },
@@ -71,7 +71,7 @@ export function SessionRow({ session, active, slim = false, now, onSelect }: { s
       <div className="flex min-h-row-slim items-center px-1">
         <InlineEdit
           value={session.title}
-          label="Rename session"
+          label="Rename chat"
           className="w-full"
           onDone={(title) => {
             setRenaming(false);
@@ -117,7 +117,7 @@ export function SessionRow({ session, active, slim = false, now, onSelect }: { s
         ) : null}
       </button>
       <DropdownMenu
-        label="Session actions"
+        label="Chat actions"
         align="end"
         open={menuOpen}
         onOpenChange={setMenuOpen}
@@ -126,7 +126,7 @@ export function SessionRow({ session, active, slim = false, now, onSelect }: { s
           <IconButton
             {...p}
             ref={(el: HTMLButtonElement | null) => { p.ref(el); dots.current = el; }}
-            label="Session actions"
+            label="Chat actions"
             size="xs"
             variant="ghost-muted"
             className={cn(

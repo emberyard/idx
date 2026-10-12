@@ -24,8 +24,8 @@ const setup = () => {
   return { ...r, on };
 };
 const openMenu = async (user: ReturnType<typeof setup>['user']) => {
-  await user.click(screen.getByRole('button', { name: 'Session actions' }));
-  return screen.getByRole('menu', { name: 'Session' });
+  await user.click(screen.getByRole('button', { name: 'More chat actions' }));
+  return screen.getByRole('menu', { name: 'Chat' });
 };
 
 describe('SessionHeader', () => {
@@ -46,9 +46,9 @@ describe('SessionHeader', () => {
 
   it('shows project / title, and leaves the model + mode to the composer (shown once, ticket 58)', () => {
     setup();
-    const header = screen.getByRole('banner', { name: 'Session' });
+    const header = screen.getByRole('banner', { name: 'Chat' });
     expect(header).toHaveTextContent('site');
-    expect(within(header).getByRole('button', { name: 'Rename session: Add farewell' })).toBeInTheDocument();
+    expect(within(header).getByRole('button', { name: 'Rename chat: Add farewell' })).toBeInTheDocument();
     expect(within(header).queryByText('Big Model')).toBeNull();
     expect(within(header).queryByText('Plan only')).toBeNull();
     expect(within(header).queryByRole('button', { name: /Model|Mode/ })).toBeNull();
@@ -56,24 +56,24 @@ describe('SessionHeader', () => {
   it('a quick chat whose sandbox is named after it shows the title once, not "x / x"', () => {
     const box = makeProject({ id: 'p1', name: 'Add farewell', kind: 'sandbox', path: '/s/add-farewell' });
     renderWithIdx(<SessionHeader />, { state: { ...state, projects: { p1: box } } });
-    const header = screen.getByRole('banner', { name: 'Session' });
+    const header = screen.getByRole('banner', { name: 'Chat' });
     expect(within(header).queryByText('/')).toBeNull();
     const repo = makeProject({ id: 'p1', name: 'Add farewell', kind: 'repo', path: '/r/add-farewell' });
     renderWithIdx(<SessionHeader />, { state: { ...state, projects: { p1: repo } } });
-    expect(screen.getAllByRole('banner', { name: 'Session' })[1]).toHaveTextContent(/Add farewell\s*\/\s*Add farewell/);
+    expect(screen.getAllByRole('banner', { name: 'Chat' })[1]).toHaveTextContent(/Add farewell\s*\/\s*Add farewell/);
   });
 
   it('title is inline-editable: Enter renames, Esc cancels', async () => {
     const { user, client, on } = setup();
     on('session.rename', (p) => ({ ...s1, title: p.title as string }));
-    await user.click(screen.getByRole('button', { name: 'Rename session: Add farewell' }));
-    const input = screen.getByRole('textbox', { name: 'Session title' });
+    await user.click(screen.getByRole('button', { name: 'Rename chat: Add farewell' }));
+    const input = screen.getByRole('textbox', { name: 'Chat title' });
     await user.clear(input);
     await user.type(input, 'Farewell helper{Enter}');
     expect(client.calls.at(-1)).toEqual({ method: 'session.rename', params: { sessionId: 's1', title: 'Farewell helper' } });
-    expect(screen.getByRole('button', { name: 'Rename session: Farewell helper' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Rename session: Farewell helper' }));
-    await user.type(screen.getByRole('textbox', { name: 'Session title' }), ' nope{Escape}');
+    expect(screen.getByRole('button', { name: 'Rename chat: Farewell helper' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Rename chat: Farewell helper' }));
+    await user.type(screen.getByRole('textbox', { name: 'Chat title' }), ' nope{Escape}');
     expect(client.calls.filter((c) => (c.method as string) === 'session.rename')).toHaveLength(1);
   });
   it('⋯ menu: every action; Pin is live (session.setPinned) and reads Unpin once pinned', async () => {
@@ -121,15 +121,15 @@ describe('SessionHeader', () => {
   it('Rename in the menu opens the inline editor', async () => {
     const { user } = setup();
     await user.click(within(await openMenu(user)).getByRole('menuitem', { name: /Rename/ }));
-    expect(screen.getByRole('textbox', { name: 'Session title' })).toHaveFocus();
+    expect(screen.getByRole('textbox', { name: 'Chat title' })).toHaveFocus();
   });
   it('is hidden when turned off in Settings, and with no session', () => {
     act(() => usePrefs.getState().update({ sessionHeader: false }));
     const { unmount } = renderWithIdx(<SessionHeader />, { state });
-    expect(screen.queryByRole('banner', { name: 'Session' })).toBeNull();
+    expect(screen.queryByRole('banner', { name: 'Chat' })).toBeNull();
     unmount();
     act(() => usePrefs.getState().update({ sessionHeader: true }));
     renderWithIdx(<SessionHeader />, { state: { ...state, activeSessionByProject: { p1: null } } });
-    expect(screen.queryByRole('banner', { name: 'Session' })).toBeNull();
+    expect(screen.queryByRole('banner', { name: 'Chat' })).toBeNull();
   });
 });

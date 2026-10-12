@@ -51,6 +51,7 @@ export function useGlobalShortcuts() {
     'home.go': () => actions.goHome(),
     'session.new': () => void actions.newSession(),
     'session.close': () => actions.closeSession(),
+    'tab.reopen': () => void actions.reopenClosed(),
     'settings.open': () => actions.openSettings(),
     'project.open': () => void actions.addFolder(),
     'panel.toggle': () => actions.togglePanel(),

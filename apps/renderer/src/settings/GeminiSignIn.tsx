@@ -88,7 +88,7 @@ export function GeminiSignInPicker({ profile, onSaved }: { profile: Profile; onS
     client.call('profile.setEnv', { profileId: profile.id, name: GEMINI_SIGN_IN.envKey, value }).then((p) => {
       setDraft('');
       onSaved(p);
-      toast(value === null ? { title: 'API key removed' } : { title: 'API key saved', description: 'New Gemini sessions use the gemini CLI.' });
+      toast(value === null ? { title: 'API key removed' } : { title: 'API key saved', description: 'New Gemini chats use the gemini CLI.' });
     }, (e: unknown) => toast({ title: "The key wasn't saved", description: e instanceof Error ? e.message : String(e), tone: 'error' }));
   return (
     <div role="radiogroup" aria-label={`${profile.label} sign-in`} className="flex w-full flex-col gap-2">

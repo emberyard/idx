@@ -24,7 +24,7 @@ export function useUpdateStatus(): UpdateStatus {
 
 /**
  * A downloaded update shows here, in the top bar of every window, not only in Settings ▸ About. Calm: no
- * colour alarm, no motion. "Not now" hides it for that version (in every window); a newer download shows it again.
+ * colour alarm; it only fades in (ticket 61 `base`). "Not now" hides it for that version (in every window); a newer download shows it again.
  * Restart goes through main, which asks first when chats are running (the ⌘Q guard).
  */
 export function UpdatePill({ compact = false }: { compact?: boolean }) {
@@ -50,7 +50,7 @@ export function UpdatePill({ compact = false }: { compact?: boolean }) {
   return (
     <div role="status" aria-label={UPDATE_PILL.label(version)}
       title={compact ? UPDATE_PILL.label(version) : undefined}
-      className={cn('app-no-drag inline-flex h-control-sm shrink-0 items-center gap-1 rounded-full border border-border bg-popover pr-1 text-sm text-muted-foreground', compact ? 'pl-1' : 'pl-3')}>
+      className={cn('app-no-drag inline-flex h-control-sm shrink-0 animate-popup-in items-center gap-1 rounded-full border border-border bg-popover pr-1 text-sm text-muted-foreground', compact ? 'pl-1' : 'pl-3')}>
       {compact ? null : <span className="truncate">{UPDATE_PILL.label(version)}</span>}
       <Button size="xs" variant="secondary" className="rounded-full" disabled={busy} onClick={() => void restart()}>
         <RotateCw aria-hidden />{busy ? UPDATE_PILL.restarting : UPDATE_PILL.restart}

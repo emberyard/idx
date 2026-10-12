@@ -12,7 +12,7 @@ function setup() {
   const registry = createLazyRegistry(untypedClient(client));
   const utils = renderWithIdx(
     <TerminalRegistryProvider registry={registry}><TerminalPanel projectId="p1" /></TerminalRegistryProvider>,
-    { client, state: { activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1', path: '/work/idx' }) } } },
+    { client, state: { activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1', name: 'idx', path: '/work/idx' }) } } },
   );
   return utils;
 }
@@ -42,11 +42,27 @@ it('hands a session to the CLI, keeps tabs mounted and closes them', async () =>
   expect(store.getState().terminals.p1).toHaveLength(1);
 });
 
-it('names tabs by the cwd folder or "Claude" for a handoff; repeats get a number', async () => {
+it('names tabs by the project or "Claude" for a handoff; repeats get a number', async () => {
   const { store } = setup();
   const handoff = { type: 'claude-handoff' as const, sessionId: 's1', remoteControl: false };
   await act(async () => {
     store.setState({ terminals: { p1: [{ id: 'a' }, { id: 'b' }, { id: 'c', launch: handoff }, { id: 'd', launch: handoff }] } });
   });
   expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['idx', 'idx 2', 'Claude', 'Claude 2']);
+});
+
+it('ticket 59: a quick chat\'s shell tab reads the chat title, never its folder id', async () => {
+  const { store } = setup();
+  await act(async () => {
+    store.setState((s) => ({ projects: { ...s.projects, p1: makeProject({ id: 'p1', kind: 'sandbox', name: 'Fix the login bug', path: '/sb/chat-kqn55y' }) }, terminals: { p1: [{ id: 'a' }] } }));
+  });
+  expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Fix the login bug']);
+});
+
+it('ticket 61: before its first prompt a quick chat\'s shell tab reads "New chat", not chat-<id>', async () => {
+  const { store } = setup();
+  await act(async () => {
+    store.setState((s) => ({ projects: { ...s.projects, p1: makeProject({ id: 'p1', kind: 'sandbox', name: 'chat-kqn55y', path: '/sb/chat-kqn55y' }) }, terminals: { p1: [{ id: 'a' }] } }));
+  });
+  expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['New chat']);
 });

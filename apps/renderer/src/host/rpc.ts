@@ -40,6 +40,10 @@ export interface RendererLayout {
   pinnedChats?: string[];
   /** Decision D5: the terminal drawer under the chat. Absent = closed at the default height. */
   drawer?: { open: boolean; height: number };
+  /** Polish A: the chat in front of each tab; restored on relaunch, and read by the host to resume those first. */
+  activeSessionByProject?: Record<string, string>;
+  /** Polish A: the window has no tabs (it is on Home) but is open: restore it after ⌘Q. */
+  emptyHome?: true;
   /** The saved layout was empty: a window main just created (e.g. a tab moved to a new window), never saved by a renderer. */
   fresh?: true;
 }
@@ -74,7 +78,7 @@ export interface RpcMap {
   'project.promote': { params: { projectId: string; destDir: string }; result: Project };
   /** A project-less chat: new sandbox + Claude session, in one host call. */
   'session.quickStart': {
-    params: { profileId?: string; permissionMode: PermissionMode; model?: string };
+    params: { profileId?: string; permissionMode: PermissionMode; model?: string; firstPrompt?: string };
     result: { project: Project; session: Session };
   };
   'settings.get': { params: Empty; result: HostSettings };

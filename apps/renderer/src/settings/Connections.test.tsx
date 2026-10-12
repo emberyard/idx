@@ -36,7 +36,7 @@ describe('Settings ▸ Connections (audit Later)', () => {
     let none = true;
     const client = createFakeHost({ 'mcp.status': () => (none ? { sessionId: null, servers: [] } : { sessionId: 's9', servers: [] }) });
     const { user } = renderWithIdx(ui, { client, state: { view: 'settings', settingsSection: 'connections' } });
-    expect(await screen.findByText('No Claude session is running')).toBeInTheDocument();
+    expect(await screen.findByText('No chat is running')).toBeInTheDocument();
     expect(client.calls.find((c) => c.method === 'mcp.status')?.params).toEqual({});
     none = false;
     await user.click(screen.getByRole('button', { name: 'Refresh' }));

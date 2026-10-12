@@ -8,6 +8,8 @@ export interface AppMenuDeps {
   isDev: boolean;
   send(cmd: MenuCommand): void;
   newWindow(): void;
+  /** Polish A: Window ▸ Reopen Closed Window. */
+  reopenClosedWindow(): void;
   checkForUpdates(): void;
   openExternal(url: string): void;
 }
@@ -50,6 +52,8 @@ export function buildAppMenuTemplate(d: AppMenuDeps): MenuItemConstructorOptions
         sc('session.new'),
         { ...sc('window.new'), click: () => d.newWindow() },
         sc('project.open'),
+        sep,
+        sc('tab.reopen'),
         sep,
         sc('session.close'),
         { role: 'close', accelerator: accel('window.close') },
@@ -122,7 +126,18 @@ export function buildAppMenuTemplate(d: AppMenuDeps): MenuItemConstructorOptions
         ...SLOTS.map((n): MenuItemConstructorOptions => ({ label: `Project ${n}`, accelerator: shortcutAccelerator(projectSlotKeys(n)), click: () => d.send(`select-project-${n}`) })),
       ],
     },
-    { role: 'windowMenu' },
+    {
+      // macOS still appends its window list to a role menu with an explicit submenu.
+      role: 'windowMenu',
+      submenu: [
+        { role: 'minimize' },
+        { role: 'zoom' },
+        sep,
+        { label: 'Reopen Closed Window', click: () => d.reopenClosedWindow() },
+        sep,
+        { role: 'front' },
+      ],
+    },
     {
       role: 'help',
       submenu: [

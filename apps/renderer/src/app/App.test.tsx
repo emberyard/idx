@@ -25,7 +25,7 @@ describe('App', () => {
     render(<App client={populated()} store={createIdxStore('w1')} />);
     expect(screen.getByRole('status', { name: `Starting ${PRODUCT_NAME}` })).toBeInTheDocument();
     expect(await screen.findByRole('tab', { name: /idx/ })).toBeInTheDocument();
-    expect(screen.getByRole('navigation', { name: 'Sessions' })).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Sidebar' })).toBeInTheDocument();
     expect(screen.getByRole('form', { name: 'Composer' })).toBeInTheDocument();
   });
   it('boot error offers retry', async () => {
@@ -53,26 +53,39 @@ describe('App', () => {
     act(() => { fireEvent.keyDown(window, { key: ',', metaKey: true }); });
     expect(screen.getByRole('navigation', { name: 'Settings' })).toBeInTheDocument();
   });
-  it('⌘N starts a quick chat: sandbox opened in this window, session selected, composer focused', async () => {
+  it('⌘N creates nothing until the first prompt; sending it makes the quick chat (named from the prompt) and docks', async () => {
     mockMatchMedia(() => true);
     const client = populated();
     client.handlers['session.quickStart'] = () => ({
-      project: makeProject({ id: 'chat1', name: 'chat-k3x9q2' }),
+      project: makeProject({ id: 'chat1', name: 'chat-k3x9q2', kind: 'sandbox' }),
       session: makeSession({ id: 'sq', projectId: 'chat1', title: 'New session' }),
     });
     const store = createIdxStore('w1');
     render(<App client={client} store={store} />);
     await screen.findByRole('tab', { name: /idx/ });
     await act(async () => { fireEvent.keyDown(window, { key: 'n', metaKey: true }); });
-    expect(client.calls.find((c) => c.method === 'session.quickStart')?.params).toMatchObject({ permissionMode: 'ask' });
-    expect(store.getState().activeProjectId).toBe('chat1');
-    expect(store.getState().activeSessionByProject.chat1).toBe('sq');
-    // D1: no strip tab; the chat is the selected row of the sidebar's Chats list.
-    expect(screen.queryByRole('tab', { name: /chat-k3x9q2/ })).toBeNull();
-    expect(within(screen.getByRole('list', { name: 'Chats' })).getByRole('button', { name: /New session/ })).toHaveAttribute('aria-current', 'true');
+    // Polish A: the Home composer, focused; no host call, no chat, no folder.
+    expect(client.calls.some((c) => c.method === 'session.quickStart' || c.method === 'project.createSandbox' || c.method === 'session.create')).toBe(false);
+    expect(store.getState().activeProjectId).toBeNull();
     const box = screen.getByRole('textbox', { name: 'Message' });
     expect(box).toHaveFocus();
-    expect(box).toHaveAttribute('placeholder', 'Start a chat · @ for files · / for commands');
+    await act(async () => { fireEvent.change(box, { target: { value: 'fix the login redirect' } }); });
+    await act(async () => { fireEvent.keyDown(box, { key: 'Enter' }); });
+    expect(client.calls.find((c) => c.method === 'session.quickStart')?.params).toMatchObject({ permissionMode: 'ask', firstPrompt: 'fix the login redirect' });
+    expect(store.getState().activeProjectId).toBe('chat1');
+    expect(store.getState().activeSessionByProject.chat1).toBe('sq');
+    expect(client.calls.some((c) => c.method === 'session.send')).toBe(true);
+  });
+  it('an abandoned ⌘N leaves nothing behind (no chat, no folder)', async () => {
+    mockMatchMedia(() => true);
+    const client = populated();
+    const store = createIdxStore('w1');
+    render(<App client={client} store={store} />);
+    await screen.findByRole('tab', { name: /idx/ });
+    await act(async () => { fireEvent.keyDown(window, { key: 'n', metaKey: true }); });
+    await act(async () => { fireEvent.keyDown(window, { key: 'n', metaKey: true }); });
+    await act(async () => { fireEvent.click(screen.getByRole('tab', { name: /idx/ })); });
+    expect(client.calls.map((c) => c.method).filter((m) => /quickStart|createSandbox|session\.create/.test(m))).toEqual([]);
   });
   it('a notification click focuses that session', async () => {
     mockMatchMedia(() => true);

@@ -102,7 +102,7 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     const info = await this.#sessions.getSessionInfo(opts.providerSessionId);
     if (info === undefined) {
       this.#state = 'dead';
-      throw this.#startFailure(`Claude session ${opts.providerSessionId} was not found on this Mac`);
+      throw this.#startFailure(`Claude Code conversation ${opts.providerSessionId} was not found on this Mac`);
     }
     if (opts.fork === true) {
       const id = this.#newId();
@@ -189,7 +189,7 @@ export class ClaudeDriver implements ClaudeSessionDriver {
   async pause(): Promise<HandoffInfo> {
     this.#requireLive('pause');
     const providerSessionId = this.#providerSessionId;
-    if (providerSessionId === undefined) throw new DriverStateError('Cannot pause: no Claude session id yet');
+    if (providerSessionId === undefined) throw new DriverStateError('Cannot pause: the chat has not started yet');
     if (this.#outstanding > 0) {
       await this.interrupt();
       await this.#waitForTurnEnd(this.#cfg.pauseGraceMs);
@@ -366,12 +366,12 @@ export class ClaudeDriver implements ClaudeSessionDriver {
   }
 
   #assertState(allowed: State[], action: string): void {
-    if (!allowed.includes(this.#state)) throw new DriverStateError(`Cannot ${action}: session is ${this.#state}`);
+    if (!allowed.includes(this.#state)) throw new DriverStateError(`Cannot ${action}: the chat is ${this.#state}`);
   }
 
   #requireLive(action: string): Live {
-    if (this.#state === 'paused') throw new DriverStateError(`Cannot ${action}: session is paused while a terminal owns it`);
-    if (this.#state !== 'running' || this.#live === undefined) throw new DriverStateError(`Cannot ${action}: session is ${this.#state}`);
+    if (this.#state === 'paused') throw new DriverStateError(`Cannot ${action}: the chat is paused while a terminal owns it`);
+    if (this.#state !== 'running' || this.#live === undefined) throw new DriverStateError(`Cannot ${action}: the chat is ${this.#state}`);
     return this.#live;
   }
 }

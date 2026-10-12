@@ -164,7 +164,7 @@ describe('verifier regressions', () => {
       sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'error', lastError: 'Start failed: boom' }) },
       messagesLoad: { s1: { status: 'ready', error: null } },
     } });
-    expect(await screen.findByTestId('session-stopped')).toHaveTextContent('This session stopped: Start failed: boom');
+    expect(await screen.findByTestId('session-stopped')).toHaveTextContent('This chat stopped: Start failed: boom');
   });
 
   it('a session stopped because Claude Code is missing shows the setup notice', async () => {

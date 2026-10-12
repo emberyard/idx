@@ -23,14 +23,15 @@ describe('session keys from the shortcut table', () => {
   it('⌘⇧C copies the last answer, ⌘⇧M the transcript', async () => {
     renderWithIdx(<ChatView />, { state });
     press('c');
-    await vi.waitFor(async () => expect(await navigator.clipboard.readText()).toBe('Hello **there**.'));
+    // Under a loaded machine the clipboard round trip can exceed waitFor's 1 s default (seen flaking on main too).
+    await vi.waitFor(async () => expect(await navigator.clipboard.readText()).toBe('Hello **there**.'), { timeout: 5000 });
     press('m');
-    await vi.waitFor(async () => expect(await navigator.clipboard.readText()).toMatch(/^# Greet\n/));
+    await vi.waitFor(async () => expect(await navigator.clipboard.readText()).toMatch(/^# Greet\n/), { timeout: 5000 });
   });
   it('⌘⇧E opens the title editor, ⌘⇧D forks', async () => {
     const { client } = renderWithIdx(<ChatView />, { state });
     act(() => { press('e'); });
-    expect(screen.getByRole('textbox', { name: 'Session title' })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Chat title' })).toBeInTheDocument();
     (client.handlers as Record<string, Handler>)['session.fork'] = () => ({ ...s1, id: 's2' });
     await act(async () => { press('d'); });
     expect(client.calls).toContainEqual({ method: 'session.fork', params: { sessionId: 's1' } });

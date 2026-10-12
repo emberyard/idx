@@ -8,7 +8,7 @@ import { useActions } from '../store/context';
 import { Button } from '../ui';
 
 export const GEMINI_SIGNED_OUT_TITLE = 'Gemini CLI is not signed in yet — add a free API key or sign in with Google';
-export const GEMINI_AGY_NOTE = 'Antigravity (agy) is installed, so Gemini sessions can still open in the terminal.';
+export const GEMINI_AGY_NOTE = 'Antigravity (agy) is installed, so Gemini chats can still open in the terminal.';
 
 /** Why a Gemini check failed beyond "not found": a skipped Settings / env path, or a binary that is not the Gemini CLI. */
 export function geminiCheckProblem(c: GeminiCheck | null | undefined): string | undefined {

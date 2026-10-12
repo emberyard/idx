@@ -16,7 +16,7 @@ export function OpenInTerminalButton({ session, projectPath, remoteControl = fal
     <button
       type="button"
       disabled={!ready}
-      title={ready ? undefined : 'Session has not started yet'}
+      title={ready ? undefined : 'The chat has not started yet'}
       className="inline-flex h-[var(--control-height)] items-center gap-[var(--space-2)] rounded-[var(--control-radius)] px-[var(--control-padding-x)] text-[length:var(--text-sm)] text-[color:var(--foreground)] hover:bg-[var(--accent)] disabled:opacity-[var(--disabled-opacity)]"
       onClick={() => onOpen({
         terminalId: crypto.randomUUID(),

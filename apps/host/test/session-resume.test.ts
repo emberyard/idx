@@ -211,3 +211,42 @@ describe('archived sessions', () => {
     expect(env.sessions.isLive(s.id)).toBe(false);
   });
 });
+
+describe('Polish A: one CLI per chat, visible chats first', () => {
+  it('concurrent resumes of one session spawn ONE driver (eager resume + send + pop-out racing)', async () => {
+    env = makeSessionEnv({ autoReply: true });
+    const s = await prompted();
+    await env.sessions.stopAll();
+    const before = env.made.length;
+    const [a, b] = await Promise.all([env.sessions.resume(s.id), env.sessions.resume(s.id), env.sessions.send(s.id, { text: 'racing' })]);
+    expect(env.made.length - before).toBe(1);
+    // Before the fix the second caller found the first one's half-launched entry and resumed it AGAIN (a 2nd CLI).
+    expect(env.made.slice(before).flatMap((d) => d.calls).filter((c) => c.method === 'resume' || c.method === 'start')).toHaveLength(1);
+    expect(a).toEqual(b);
+    expect(env.sessions.isLive(s.id)).toBe(true);
+  });
+
+  it('resumeOrder puts on-screen chats first, then the most recent, skipping unknown and repeated ids', async () => {
+    env = makeSessionEnv();
+    const old = await prompted('old');
+    const mid = await prompted('mid');
+    const fresh = await prompted('fresh');
+    const order = env.sessions.resumeOrder(2, ['nope', old.id, old.id]).map((x) => x.id);
+    expect(order[0]).toBe(old.id);
+    expect(order).toHaveLength(2);
+    expect(order[1]).toBe(fresh.id);
+    expect(order).not.toContain(mid.id);
+  });
+
+  it('IDX-38: Gemini ACP chats join the resume order; an agy (terminal-only) chat never does', async () => {
+    env = makeSessionEnv();
+    const c = await prompted('claude');
+    const ins = env.deps.db.prepare("INSERT INTO sessions (id, project_id, profile_id, kind, title, status, provider_session_id, created_at, updated_at, last_event_at) VALUES (?, ?, 'gemini', 'gemini', 'G', 'idle', ?, 1, 1, ?)");
+    ins.run('g-acp', env.projectId, 'gemini:0e8b714c-9727-4e29-aab7-a45a93f9b6e0', 9e15);
+    ins.run('g-agy', env.projectId, 'agy:0e8b714c-9727-4e29-aab7-a45a93f9b6e1', 9e15 + 1);
+    const order = env.sessions.resumeOrder(5, ['g-agy']).map((x) => x.id);
+    expect(order).toContain('g-acp');
+    expect(order).toContain(c.id);
+    expect(order).not.toContain('g-agy');
+  });
+});

@@ -53,6 +53,8 @@ export function layoutToWire(l: RendererLayout): PanelLayout {
     ...(l.sizes?.panel != null ? { rightPanelWidth: l.sizes.panel } : {}),
     ...(l.pinnedChats ? { pinnedChats: [...l.pinnedChats] } : {}),
     ...(l.drawer ? { drawerOpen: l.drawer.open, drawerHeight: l.drawer.height } : {}),
+    ...(l.activeSessionByProject ? { activeSessionByProject: { ...l.activeSessionByProject } } : {}),
+    ...(l.emptyHome ? { emptyHome: true } : {}),
   };
 }
 export function layoutFromWire(w: PanelLayout | undefined): RendererLayout {
@@ -62,6 +64,8 @@ export function layoutFromWire(w: PanelLayout | undefined): RendererLayout {
     sidebarOpen: !(w?.sidebarCollapsed ?? false), rightPanel: { open: w?.rightPanel != null, tab }, sizes: sizesFromSaved(w ?? {}),
     ...(pinned ? { pinnedChats: pinned } : {}),
     drawer: { open: w?.drawerOpen === true, height: drawerHeightFromSaved(w?.drawerHeight) },
+    ...(w?.activeSessionByProject ? { activeSessionByProject: { ...w.activeSessionByProject } } : {}),
+    ...(w?.emptyHome === true ? { emptyHome: true as const } : {}),
     ...(!w || Object.keys(w).length === 0 ? { fresh: true as const } : {}),
   };
 }

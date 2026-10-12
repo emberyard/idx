@@ -5,7 +5,7 @@ import type {
   BridgeBootstrap, BrowserTab, DockedView, PopOutOutcome, ViewSpec, DataPlan, EditorId, HostInfo, IdxBridge, MenuCommand, MoveOutcome, PanelRect, Unsubscribe, UpdateStatus, WindowPatch, WindowState,
 } from '../shared/bridge';
 import { toIdxFileUrl } from '../shared/file-url';
-import { heldChannel } from '../shared/held-channel';
+import { heldChannel, latestChannel } from '../shared/held-channel';
 import { MENU_COMMAND_QUEUE_MAX } from '@idx/protocol/config-desktop';
 import { IPC } from '../shared/ipc';
 
@@ -33,6 +33,11 @@ const dockedViews = heldChannel<DockedView>((deliver) => {
   ipcRenderer.on(IPC.viewDocked, (_e: IpcRendererEvent, v: DockedView) => deliver(v));
 }, MENU_COMMAND_QUEUE_MAX);
 
+// Polish A: the host endpoint is listened for from preload time (a late subscriber gets the latest one).
+const hostUpdates = latestChannel<HostInfo>((deliver) => {
+  ipcRenderer.on(IPC.hostChanged, (_e: IpcRendererEvent, h: HostInfo) => deliver(h));
+});
+
 const invoke = <T>(channel: string, ...a: unknown[]): Promise<T> => ipcRenderer.invoke(channel, ...a) as Promise<T>;
 
 const bridge: IdxBridge = {
@@ -45,13 +50,14 @@ const bridge: IdxBridge = {
   windowId: args.windowId,
   windowKind: args.kind ?? 'project',
   platform: process.platform,
-  onHost: (cb) => subscribe<HostInfo>(IPC.hostChanged, cb),
+  onHost: (cb) => hostUpdates.subscribe(cb),
   window: {
     getState: () => invoke<WindowState | null>(IPC.windowGetState),
     update: (patch: WindowPatch) => invoke<void>(IPC.windowUpdate, patch),
     moveProject: (projectId, to) => invoke<MoveOutcome>(IPC.windowMoveProject, projectId, to),
     openNew: (projectIds = []) => invoke<string>(IPC.windowOpenNew, projectIds),
     focusProject: (projectId) => invoke<boolean>(IPC.windowFocusProject, projectId),
+    reopenClosed: () => invoke<boolean>(IPC.windowReopenClosed),
     showProjectMenu: (projectId) => invoke<void>(IPC.windowProjectMenu, projectId),
     onState: (cb) => subscribe<WindowState>(IPC.windowState, cb),
   },

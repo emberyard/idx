@@ -104,3 +104,55 @@ describe('Jump to latest', () => {
     }
   });
 });
+
+describe('scroll position per chat (Polish A)', () => {
+  it('a chat reopens where it was left, after switching away and back; one left at the bottom reopens at the bottom', async () => {
+    const two = {
+      ...state('idle'),
+      sessions: { s1: makeSession({ id: 's1', projectId: 'p1' }), s2: makeSession({ id: 's2', projectId: 'p1' }) },
+      messages: { s1: [msg('u1', 'user', 'go'), msg('a1', 'assistant', 'one')], s2: [makeMessage({ id: 'x', sessionId: 's2', role: 'user', parts: [textPart('two')] })] },
+      messagesLoad: { s1: { status: 'ready' as const, error: null }, s2: { status: 'ready' as const, error: null } },
+    };
+    const { store } = renderWithIdx(<ChatView />, { state: two });
+    const el = scroller();
+    fakeGeometry(el, { scroll: 3000, client: 500 });
+    scrollTo(el, 1200); // 1300 px above the bottom
+    act(() => store.setState({ activeSessionByProject: { p1: 's2' } }));
+    await nextFrame();
+    scrollTo(el, 2500); // s2 at the bottom
+    act(() => store.setState({ activeSessionByProject: { p1: 's1' } }));
+    await nextFrame();
+    expect(el.scrollTop).toBe(1200);
+    expect(screen.queryByRole('button', { name: 'Jump to latest' })).toBeNull();
+    act(() => store.setState({ activeSessionByProject: { p1: 's2' } }));
+    await nextFrame();
+    expect(el.scrollTop).toBe(3000);
+  });
+});
+
+describe('no reading drift on column resize (Polish A)', () => {
+  it('when the column width changes while scrolled up, the row being read stays where it was', async () => {
+    const ro = installResizeObserver();
+    try {
+      renderWithIdx(<ChatView />, { state: state('idle') });
+      const el = scroller();
+      fakeGeometry(el, { scroll: 3000, client: 500 });
+      let width = 800;
+      Object.defineProperty(el, 'clientWidth', { configurable: true, get: () => width });
+      el.getBoundingClientRect = () => ({ top: 100, bottom: 600, left: 0, right: width, width, height: 500, x: 0, y: 100, toJSON() {} }) as DOMRect;
+      const row = document.querySelector('[role=log]')!.children[1]!;
+      let rowTop = 150; // 50 px below the scroller's top edge
+      row.getBoundingClientRect = () => ({ top: rowTop, bottom: rowTop + 80, left: 0, right: width, width, height: 80, x: 0, y: rowTop, toJSON() {} }) as DOMRect;
+      scrollTo(el, 2500); // at the bottom
+      scrollTo(el, 1200); // the reader scrolls up
+      await nextFrame(); // anchor captured
+      // Narrower column: text re-wraps, the row is now 230 px further down.
+      width = 500;
+      rowTop = 380;
+      ro.resizeAll(500, (e) => e === el);
+      expect(el.scrollTop).toBe(1430);
+    } finally {
+      ro.restore();
+    }
+  });
+});

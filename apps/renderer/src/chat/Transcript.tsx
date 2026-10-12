@@ -28,6 +28,16 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
   const loadOlder = useCallback(() => { if (sessionId) void loadOlderMessages(client, store, sessionId); }, [client, store, sessionId]);
   useHistoryPaging({ logRef, sessionId, ready: load?.status === 'ready', messages, canLoadOlder: history.hasMore && !history.loadingOlder, loadOlder });
   const slowFirstPage = useDelayedFlag(load?.status === 'loading' || load === undefined, HISTORY.skeletonDelayMs);
+  // ticket 61: rows present when the transcript first loads (and older pages prepended later) are already there; only
+  // rows appended live afterwards get the enter motion.
+  const known = useRef<{ sessionId: string | null; ids: Set<string> | null }>({ sessionId: null, ids: null });
+  if (known.current.sessionId !== sessionId) known.current = { sessionId: sessionId ?? null, ids: null };
+  if (load?.status === 'ready' && !known.current.ids) known.current.ids = new Set([...items.map((i) => i.id), ...pending.map((p) => p.id)]);
+  const seen = known.current.ids;
+  if (seen) {
+    const firstKnown = items.findIndex((i) => seen.has(i.id));
+    for (let k = 0; k < firstKnown; k++) seen.add(items[k]!.id);
+  }
   const lastAnswerId = useMemo(() => items.findLast((i) => i.kind === 'text' && i.answer)?.id ?? null, [items]);
 
   useEffect(() => {
@@ -53,7 +63,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
   }, [target?.nonce, target?.messageId]);
 
   if (!sessionId) {
-    return <EmptyState icon={Sparkles} title={`Start a session in ${project?.name ?? 'this project'}`} description="Type below. ⌘T starts a fresh one." />;
+    return <EmptyState icon={Sparkles} title={`Start a chat in ${project?.name ?? 'this project'}`} description="Type below. ⌘T starts a fresh one." />;
   }
   return (
     <AsyncBoundary
@@ -61,7 +71,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
       error={load?.error}
       isEmpty={messages.length === 0 && pending.length === 0}
       onRetry={() => void loadMessages(client, store, sessionId)}
-      errorTitle="This session didn't load"
+      errorTitle="This chat didn't load"
       compact={false}
       skeleton={slowFirstPage ? <div className={cn('mx-auto w-full px-gutter py-6', width)}><SkeletonList rows={3} rowClassName="h-control" label="Loading transcript" /></div> : null}
       empty={<EmptyState icon={MessageSquareDashed} title="No messages yet" description="Your first prompt starts the conversation." />}
@@ -74,8 +84,8 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
       ) : null}
       <div ref={logRef} role="log" aria-label="Transcript" aria-live="polite" className={cn('mx-auto flex w-full flex-col gap-transcript px-gutter pb-8 pt-6 [overflow-anchor:none]', width)}>
         <h2 className="sr-only">Transcript</h2>
-        {items.map((item) => <TranscriptRow key={item.id} item={item} sessionId={sessionId} latest={item.id === lastAnswerId} />)}
-        {pending.map((p, i) => <PermissionCard key={p.id} permission={p} active={i === 0} />)}
+        {items.map((item) => <TranscriptRow key={item.id} item={item} sessionId={sessionId} latest={item.id === lastAnswerId} enter={seen !== null && !seen.has(item.id)} />)}
+        {pending.map((p, i) => <PermissionCard key={p.id} permission={p} active={i === 0} enter={seen !== null && !seen.has(p.id)} />)}
       </div>
     </AsyncBoundary>
   );

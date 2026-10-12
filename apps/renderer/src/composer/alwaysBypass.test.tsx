@@ -55,7 +55,7 @@ describe('Always use Bypass (IDX-26)', () => {
     expect(store.getState().draft.mode).toBe('bypass');
     await actions.newSession();
     expect(client.calls.find((c) => c.method === 'session.create')?.params).toMatchObject({ permissionMode: 'bypass' });
-    await actions.newChat();
+    await actions.newChat('first prompt');
     expect(client.calls.find((c) => c.method === 'session.quickStart')?.params).toMatchObject({ permissionMode: 'bypass' });
     await actions.openProject('p1');
     expect(store.getState().draft.mode).toBe('bypass');
