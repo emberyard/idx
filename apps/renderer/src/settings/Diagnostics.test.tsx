@@ -1,7 +1,7 @@
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { OBSERVABILITY } from '#config';
+import { GEMINI_CLI, OBSERVABILITY } from '#config';
 import type { MenuCommand } from '../host/preload';
 import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
@@ -60,6 +60,23 @@ describe('Settings ▸ Diagnostics (ticket 67)', () => {
     expect(screen.getByLabelText('Error details').textContent).toContain('pid 11');
     await user.click(screen.getByRole('button', { name: 'Clear errors' }));
     expect(pm().obs.clearErrors).toHaveBeenCalled();
+  });
+
+  it('IDX-107: a Gemini CLI newer than the verified range gets a calm note; a verified one does not', async () => {
+    const withGemini = (version: string) => {
+      const h = host();
+      return createFakeHost({ ...h.handlers, 'gemini.check': () => ({ found: true, path: '/opt/homebrew/bin/gemini', version, auth: 'api-key', agyFound: false, tried: [] }) });
+    };
+    const newer = renderWithIdx(<SettingsView />, { ...diag, client: withGemini('0.65.0') });
+    const row = await screen.findByTestId('gemini-cli-version');
+    expect(within(row).getByText('0.65.0')).toBeInTheDocument();
+    expect(within(row).getByText('Newer than checked')).toBeInTheDocument();
+    expect(screen.getByText(/Newer than the Gemini CLI versions \S+ was checked with \(up to \d+\.\d+\.\d+\)/)).toBeInTheDocument();
+    newer.unmount();
+    renderWithIdx(<SettingsView />, { ...diag, client: withGemini(GEMINI_CLI.verified.max) });
+    const ok = await screen.findByTestId('gemini-cli-version');
+    expect(within(ok).getByText(GEMINI_CLI.verified.max)).toBeInTheDocument();
+    expect(within(ok).queryByText('Newer than checked')).toBeNull();
   });
 
   it('Report an issue… previews every file, then saves to Downloads (nothing uploaded)', async () => {

@@ -1,9 +1,9 @@
 import { ChevronDown, ChevronRight, FileArchive, FolderOpen, RefreshCw, ShieldCheck } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
-import { LIST_CAPS, OBSERVABILITY, PERF } from '#config';
+import { GEMINI_CLI, geminiVersionStatus, LIST_CAPS, OBSERVABILITY, PERF } from '#config';
 import { groupPrefix, sumPrefix, type MetricsWeek } from '@idx/protocol/observability';
 import { preload, type MainDiagnostics } from '../host/preload';
-import type { ShellEnvStatus } from '../host/rpc';
+import type { GeminiCheck, ShellEnvStatus } from '../host/rpc';
 import { formatBytes, formatDuration, formatTokens, formatUsd } from '../lib/format';
 import { productName } from '../lib/productName';
 import { useAsync } from '../lib/useAsync';
@@ -58,7 +58,7 @@ export function Diagnostics() {
                 <Row label="Background service" compact><Value>{d.host ? `${d.host.hostVersion} · protocol ${d.host.protocol} · Node ${d.host.nodeVersion}` : 'Not reachable'}</Value></Row>
                 <Row label="Electron" compact><Value>{`${d.main.runtime.electron} · Chromium ${d.main.runtime.chrome} · Node ${d.main.runtime.node}`}</Value></Row>
                 <Row label="Claude Code" description={d.claude?.path} compact><Value>{d.claude?.found ? d.claude.version ?? 'found' : 'Not found'}</Value></Row>
-                <Row label="Gemini CLI" description={d.gemini?.path} compact><Value>{d.gemini?.found ? d.gemini.version ?? 'found' : 'Not found'}</Value></Row>
+                <GeminiCliRow gemini={d.gemini} />
                 {Object.entries(d.host?.sdk ?? {}).map(([name, v]) => <Row key={name} label={name} compact><Value>{v}</Value></Row>)}
                 <Row label="macOS" compact><Value>{`${d.main.os.release} · ${d.main.os.arch}`}</Value></Row>
               </Card>
@@ -93,6 +93,23 @@ export function Diagnostics() {
         ) : null}
       </AsyncBoundary>
     </div>
+  );
+}
+
+/**
+ * ticket 107: the installed Gemini CLI, with a calm note when it is newer than the versions the app was verified against
+ * (GEMINI_CLI.verified). Nothing is blocked: the CLI auto-updates and usually keeps working.
+ */
+function GeminiCliRow({ gemini }: { gemini: GeminiCheck | null }) {
+  const newer = gemini?.found === true && geminiVersionStatus(gemini.version) === 'newer';
+  const note = newer ? GEMINI_CLI.newerNotice.replace('{product}', productName()).replace('{max}', GEMINI_CLI.verified.max) : undefined;
+  return (
+    <Row label="Gemini CLI" description={[gemini?.path, note].filter(Boolean).join(' · ') || undefined} compact>
+      <span className="flex items-center gap-2" data-testid="gemini-cli-version">
+        <Value>{gemini?.found ? gemini.version ?? 'found' : 'Not found'}</Value>
+        {newer ? <Badge>Newer than checked</Badge> : null}
+      </span>
+    </Row>
   );
 }
 

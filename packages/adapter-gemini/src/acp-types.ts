@@ -1,7 +1,7 @@
 /**
  * The subset of the Agent Client Protocol (ACP v1) that IDX uses with `gemini --acp`.
  * Shapes follow @agentclientprotocol/sdk 1.8.0 `schema/types.gen.d.ts` and were checked against the real
- * exchange with gemini 0.63.0 (fixtures/gemini-0.63.0-acp.jsonl). Hand-written rather than imported: gemini 0.63
+ * exchange with gemini 0.63.0 and 0.64.0 (fixtures/gemini-<version>-acp.jsonl; range in GEMINI_CLI.verified). Hand-written rather than imported: gemini 0.63
  * speaks `session/set_model`, which the 1.8 SDK no longer types, and the SDK needs zod as a peer.
  */
 

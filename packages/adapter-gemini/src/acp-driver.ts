@@ -27,7 +27,7 @@ export interface GeminiAcpDeps {
   profileModelFor?: ((sessionId: string) => string | undefined) | undefined
   /**
    * IDX-97: model ids the user typed for this chat's account (not in the CLI's list yet). They are passed exactly like
-   * a listed model (ACP session/set_model, which gemini 0.63 accepts as any string); nothing else unlisted ever is.
+   * a listed model (ACP session/set_model, which gemini 0.63 and 0.64 accept as any string); nothing else unlisted ever is.
    */
   customModelsFor?: ((sessionId: string) => readonly string[]) | undefined
   handshakeTimeoutMs?: number | undefined

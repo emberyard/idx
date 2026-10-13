@@ -676,6 +676,27 @@ export function geminiPermissionModes(reported: readonly string[] | undefined): 
 }
 
 /** IDX-97: model ids saved as one comma/newline separated field, in the order typed, de-duplicated, capped. */
+/** Numeric `major.minor.patch` of a version string ("0.65.0-preview.0" → [0, 65, 0]), or null. */
+const versionParts = (v: string): number[] | null => {
+  const m = /^(\d+)\.(\d+)\.(\d+)/.exec(v.trim().replace(/^v/, ''));
+  return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+};
+
+/**
+ * IDX-107: where an installed Gemini CLI version sits against GEMINI_CLI.verified. A pre-release of the verified `max`
+ * (e.g. "0.64.0-nightly…") counts as verified; "0.65.0-preview.0" is newer. `unknown` when the version doesn't parse.
+ */
+export function geminiVersionStatus(version: string | undefined, range: { min: string; max: string } = GEMINI_CLI.verified): 'verified' | 'newer' | 'older' | 'unknown' {
+  const v = version === undefined ? null : versionParts(version);
+  const lo = versionParts(range.min);
+  const hi = versionParts(range.max);
+  if (!v || !lo || !hi) return 'unknown';
+  const cmp = (a: number[], b: number[]) => a[0]! - b[0]! || a[1]! - b[1]! || a[2]! - b[2]!;
+  if (cmp(v, hi) > 0) return 'newer';
+  if (cmp(v, lo) < 0) return 'older';
+  return 'verified';
+}
+
 export function parseModelIds(text: string | undefined, max: number): string[] {
   const out: string[] = [];
   for (const raw of (text ?? '').split(/[,\n]/)) {
@@ -1137,6 +1158,14 @@ export const GEMINI_CLI = {
   versionArgs: ['--version'] as readonly string[],
   versionTimeoutMs: 8000,
   acpArgs: ['--acp'] as readonly string[],
+  /**
+   * IDX-107: the Gemini CLI releases IDX was verified against (ACP handshake, session/new|load, models/modes, the
+   * session store and the turn/permission events, live against the real CLI). `max` moves only with a recorded
+   * `packages/adapter-gemini/src/fixtures/gemini-<max>-acp.jsonl` from that version (a unit test holds them together).
+   * A newer installed CLI still runs; Settings ▸ Diagnostics shows `newerNotice`.
+   */
+  verified: { min: '0.63.0', max: '0.64.0' },
+  newerNotice: 'Newer than the Gemini CLI versions {product} was checked with (up to {max}). It should keep working; if a Gemini chat misbehaves, Report an issue.',
   /**
    * IDX mode → gemini ACP session mode (gemini 0.63.0 `buildAvailableModes`: default, autoEdit, yolo, plan when plan is
    * enabled). `detail` = no matching gemini mode, the nearest one is used; those IDX modes are not offered for Gemini
