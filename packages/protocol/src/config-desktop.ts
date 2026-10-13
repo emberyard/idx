@@ -222,3 +222,12 @@ export const DATA_REMOVAL = {
     keychainItem: (service: string) => `Keychain item "${service}"`,
   },
 } as const;
+
+/** IDX-67: dev builds only — saves the Report bundle here instead of ~/Downloads (live checks on a scratch instance). */
+export const ENV_DOWNLOADS_DIR = 'IDX_DOWNLOADS_DIR';
+/** IDX-67: dev builds only — `1` exposes main-process fault injection (`globalThis.__idxObs`) for a live check. */
+export const ENV_TEST_OBS_HOOK = 'IDX_TEST_OBS_HOOK';
+/** IDX-67: a crashed process's minidump is written asynchronously; the dump scan runs this long after the event. */
+export const OBS_DUMP_SCAN_DELAY_MS = 3_000;
+/** IDX-67: each host call the Report bundle makes gives up after this long (a stuck host never blocks the bundle). */
+export const OBS_HOST_CALL_TIMEOUT_MS = 3_000;
