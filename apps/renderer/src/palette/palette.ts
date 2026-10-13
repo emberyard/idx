@@ -14,11 +14,22 @@ export interface PaletteItem {
 const GROUP_ORDER = { Projects: 0, Chats: 1, 'From terminal': 2, Commands: 3, Messages: 4 } as const;
 const recencyBoost = (recency: number, now: number) => (recency > 0 ? Math.max(0, RENDERER.paletteRecencyMaxBoost - (now - recency) / DAY_MS) : 0);
 
-export function rankPalette(items: readonly PaletteItem[], query: string, now: number, limit: number): PaletteItem[] {
+/**
+ * Ranks ⌘K rows. With no query, rows come group by group (running first, then newest); `groupCaps` (ticket 76) bounds
+ * each group so hundreds of projects or chats cannot crowd out the rest, and `limit` is not applied (the caps are). With
+ * a query everything is fuzzy-ranked and cut to `limit`.
+ */
+export function rankPalette(items: readonly PaletteItem[], query: string, now: number, limit: number, groupCaps?: Partial<Record<PaletteItem['group'], number>>): PaletteItem[] {
   if (!query.trim()) {
-    return [...items]
-      .sort((a, b) => GROUP_ORDER[a.group] - GROUP_ORDER[b.group] || Number(b.running) - Number(a.running) || b.recency - a.recency)
-      .slice(0, limit);
+    const sorted = [...items]
+      .sort((a, b) => GROUP_ORDER[a.group] - GROUP_ORDER[b.group] || Number(b.running) - Number(a.running) || b.recency - a.recency);
+    if (!groupCaps) return sorted.slice(0, limit);
+    const seen = new Map<PaletteItem['group'], number>();
+    return sorted.filter((i) => {
+      const n = (seen.get(i.group) ?? 0) + 1;
+      seen.set(i.group, n);
+      return n <= (groupCaps[i.group] ?? limit);
+    });
   }
   return items
     .map((i) => ({ i, s: fuzzyScore(query, `${i.label} ${i.hint ?? ''}`) }))

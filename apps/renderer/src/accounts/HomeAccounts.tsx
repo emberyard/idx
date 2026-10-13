@@ -1,9 +1,13 @@
-import { ACCOUNTS } from '#config';
+import { ACCOUNTS, LIST_CAPS } from '#config';
 import { useEffect, useMemo, useState } from 'react';
 import type { AccountStatus } from '../host/rpc';
 import { useActions, useClient, useIdx } from '../store/context';
 import { isMetered } from '../store/profiles';
 import { AccountIcon, StatusLine } from './parts';
+import { ShowAllButton, useCappedList } from '../ui/ListControls';
+import type { Profile } from '../host/rpc';
+
+const accountText = (a: Profile): string => a.label;
 
 const builtIn = new Set<string>(Object.values(ACCOUNTS.defaultIds));
 
@@ -26,10 +30,13 @@ export function HomeAccounts() {
     }
     return () => { live = false; };
   }, [client, ids, nonce]);
+  // ticket 76: a few accounts on Home; many = "Show all N" (Settings ▸ Accounts has the full, filterable list).
+  const list = useCappedList(added, { cap: LIST_CAPS.homeAccounts, text: accountText, filterOver: added.length });
   if (added.length === 0) return null;
   return (
+    <>
     <ul aria-label="Accounts" data-testid="home-accounts" className="mt-1 flex w-full max-w-chat flex-col items-center gap-0.5">
-      {added.map((a) => {
+      {list.shown.map((a) => {
         const st = statuses[a.id];
         return (
           <li key={a.id} data-account={a.id} className="flex max-w-full items-center gap-1.5 text-xs text-muted-foreground">
@@ -43,5 +50,7 @@ export function HomeAccounts() {
         );
       })}
     </ul>
+    <ShowAllButton list={list} noun="accounts" />
+    </>
   );
 }
