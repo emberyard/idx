@@ -26,6 +26,7 @@ import { reapOrphans } from './sessions/orphans.js';
 import { ViewService } from './views/view-service.js';
 
 import { HOST_VERSION } from './version.js';
+import { GeminiCliService } from './gemini/gemini-cli-service.js';
 import type { ClaudeDefaults } from '@idx/protocol/schemas';
 import type { SessionStoreFns } from '@idx/adapter-claude';
 
@@ -38,12 +39,16 @@ export interface StartHostOptions {
   claudePreflight?: boolean | undefined;
   /** IDX-63: what new chats inherit from ~/.claude/settings.json (the daemon with the real driver). */
   claudeDefaults?: (() => ClaudeDefaults) | undefined;
+  /** Real CLI runs: warn when a chat's transcript is not being written. */
+  checkTranscripts?: boolean | undefined;
   /** IDX-63: Claude transcript access for terminal chats; the real SDK functions when absent. */
   claudeSessions?: SessionStoreFns | undefined;
   /** Cold-start model list (no session needed); gets the host's `claude` resolver. Absent = the cache only. */
   modelProbe?: ((ctx: { claudeCli: ClaudeCliService; paths: IdxPaths }) => () => Promise<ModelOption[]>) | undefined;
   /** Tests: a resolver with injected filesystem / shell. */
   claudeCli?: ClaudeCliService | undefined;
+  /** IDX-38: injectable Gemini CLI finder (tests). */
+  geminiCli?: GeminiCliService | undefined;
   eagerResume?: number | undefined;
   register?: ((ctx: HostContext) => void | Promise<void>) | undefined;
   /** Subsystem E (terminals, files, Gemini driver) is always on; tests may inject a fake PTY spawner. */
@@ -71,6 +76,7 @@ export interface HostContext {
   readonly secrets: SecretStore;
   readonly subsystemE: SubsystemE;
   readonly claudeCli: ClaudeCliService;
+  readonly geminiCli: GeminiCliService;
 }
 
 export interface RunningHost {
@@ -144,24 +150,30 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const attention = new AttentionService(deps);
   const settings = new SettingsService(deps);
   const claudeCli = options.claudeCli ?? new ClaudeCliService({ setting: () => settings.get().claudePath, log });
+  const geminiCli = options.geminiCli ?? new GeminiCliService({ setting: () => settings.get().geminiPath, log });
   const given = typeof options.drivers === 'function' ? options.drivers({ claudeCli }) : options.drivers;
   // Mutable on purpose: subsystem E adds its drivers after the services exist (SessionService keeps this reference).
   const drivers: DriverRegistry = { ...given };
   const modelProbe = options.modelProbe?.({ claudeCli, paths });
   const sessions = new SessionService({
-    ...deps, drivers, projects, profiles, attention, settings, ...(options.claudePreflight ? { claudeCli } : {}), ...(modelProbe ? { modelProbe } : {}),
+    ...deps, drivers, projects, profiles, attention, settings, ...(options.claudePreflight ? { claudeCli, geminiCli } : {}), ...(modelProbe ? { modelProbe } : {}),
     // IDX-63: real Claude settings only where a real CLI runs (tests and fake-driver runs pass their own or none).
     ...(options.claudeDefaults ? { claudeDefaults: options.claudeDefaults } : {}),
+    ...(options.checkTranscripts ? { checkTranscripts: true } : {}),
     ...(options.claudeSessions ? { claudeSessions: options.claudeSessions } : {}),
   });
   applySandboxCleanup(projects, settings, log);
-  registerCoreHandlers(server, { profiles, projects, windows, views, attention, sessions, settings, secrets, claudeCli }, { version: HOST_VERSION, now });
-  const subsystemE = registerSubsystemE(subsystemEContextFrom({ deps, server, profiles, projects, sessions }, options.subsystemE));
+  registerCoreHandlers(server, { profiles, projects, windows, views, attention, sessions, settings, secrets, claudeCli, geminiCli }, { version: HOST_VERSION, now });
+  const subsystemE = registerSubsystemE(subsystemEContextFrom({
+    deps, server, profiles, projects, sessions, version: HOST_VERSION,
+    // IDX-38: real CLIs → Gemini chats over ACP; the fake-driver/test host keeps terminal-only Gemini.
+    ...(options.claudePreflight ? { geminiCli } : {}),
+  }, options.subsystemE));
   for (const [kind, factory] of Object.entries(subsystemE.drivers) as Array<[keyof DriverRegistry, DriverRegistry[keyof DriverRegistry]]>) {
     if (factory && drivers[kind] === undefined) drivers[kind] = factory; // an explicitly passed driver wins
   }
 
-  const context: HostContext = { deps, server, profiles, projects, windows, attention, sessions, settings, secrets, subsystemE, claudeCli };
+  const context: HostContext = { deps, server, profiles, projects, windows, attention, sessions, settings, secrets, subsystemE, claudeCli, geminiCli };
   try {
     await options.register?.(context);
     writeLock(paths.lockfile, { pid: process.pid, port: server.port, token, version: HOST_VERSION, protocol: PROTOCOL_VERSION, startedAt: now() });

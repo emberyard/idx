@@ -91,7 +91,7 @@ export interface IdxState {
   paletteOpen: boolean;
   /** Bumped to ask the composer to take focus (e.g. after "New chat"). */
   composerFocus: number;
-  /** ticket 47: bumped to make Home's Claude Code pre-flight check again (a send just found it missing). */
+  /** ticket 47 / Gemini parity: bumped to make Home's Claude Code and Gemini CLI pre-flights check again (a send just found one missing). */
   claudeCheckNonce: number;
   /**
    * Unsent composer text per place (`projectId`, or '' for Home), saved when the composer unmounts (e.g. Settings ▸
@@ -102,7 +102,7 @@ export interface IdxState {
    * ticket 46: Claude Code was not found for the last send / new session in this place (`key` = projectId, '' = Home).
    * Lives in the store so it survives the composer unmounting mid-send; cleared by the next successful send.
    */
-  claudeNotice: { key: string; detail?: string } | null;
+  claudeNotice: { key: string; detail?: string; /** Gemini parity: which CLI was missing (absent = Claude Code). */ cli?: 'claude' | 'gemini' } | null;
   /**
    * ticket 63: text taken back into a chat's composer (a queued message withdrawn to edit). `key` = the composer's draft key
    * (the chat's id); it is placed before anything already typed. Consumed once.

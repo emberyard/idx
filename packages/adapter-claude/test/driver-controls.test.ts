@@ -91,7 +91,7 @@ describe('ClaudeDriver controls', () => {
     await driver.start(startOpts);
     const seen: unknown[] = [];
     driver.events.on('fileWillChange', (e) => seen.push(e));
-    const hook = t.last.options.hooks?.PreToolUse?.[0]?.hooks[0];
+    const hook = t.last.options.hooks?.PreToolUse?.[0]?.hooks[1];
     await hook?.({ session_id: 'x', transcript_path: '/t', cwd: '/w', hook_event_name: 'PreToolUse', tool_name: 'Write', tool_input: { file_path: '/w/a.md' }, tool_use_id: 'tu9' }, 'tu9', { signal: new AbortController().signal });
     expect(seen).toEqual([{ path: '/w/a.md', toolUseId: 'tu9' }]);
     await driver.stop();

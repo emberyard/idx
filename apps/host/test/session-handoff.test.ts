@@ -57,9 +57,17 @@ describe('SessionService.pauseForHandoff', () => {
     expect(made[0]?.calls.map((c) => c.method)).toContain('start');
   });
 
-  it('refuses non-Claude sessions', async () => {
+  it('refuses shell sessions', async () => {
+    setup();
+    env.deps.db.prepare("INSERT INTO sessions (id, project_id, profile_id, kind, title, status, created_at, updated_at, last_event_at) SELECT 'x1', id, 'gemini', 'shell', 'S', 'idle', 1, 1, 1 FROM projects").run();
+    await expect(sessions.pauseForHandoff('x1')).rejects.toMatchObject({ code: RpcErrorCode.InvalidParams });
+  });
+
+  it('IDX-38: hands a Gemini chat to `gemini --resume` (needs its provider session first)', async () => {
     setup();
     env.deps.db.prepare("INSERT INTO sessions (id, project_id, profile_id, kind, title, status, created_at, updated_at, last_event_at) SELECT 'g1', id, 'gemini', 'gemini', 'G', 'idle', 1, 1, 1 FROM projects").run();
-    await expect(sessions.pauseForHandoff('g1')).rejects.toMatchObject({ code: RpcErrorCode.InvalidParams });
+    await expect(sessions.pauseForHandoff('g1')).rejects.toMatchObject({ code: RpcErrorCode.Conflict });
+    env.deps.db.prepare("UPDATE sessions SET provider_session_id = 'gemini:0e8b714c-9727-4e29-aab7-a45a93f9b6e0' WHERE id = 'g1'").run();
+    await expect(sessions.pauseForHandoff('g1')).resolves.toMatchObject({ kind: 'gemini', providerSessionId: 'gemini:0e8b714c-9727-4e29-aab7-a45a93f9b6e0' });
   });
 });

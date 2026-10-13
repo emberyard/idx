@@ -20,7 +20,8 @@ export class SettingsService {
       }
     }
     const out: HostSettings = { ...DEFAULTS };
-    for (const key of Object.keys(DEFAULTS) as Key[]) {
+    // Every schema key, not just those with a default: optional ones (geminiPath, IDX-38) must read back too.
+    for (const key of Object.keys(HostSettings.shape) as Key[]) {
       const parsed = HostSettings.shape[key].safeParse(stored[key]);
       if (parsed.success && parsed.data !== undefined) (out as Record<Key, unknown>)[key] = parsed.data;
     }

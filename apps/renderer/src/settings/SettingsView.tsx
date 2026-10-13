@@ -3,6 +3,7 @@ import { BypassConfirm } from '../composer/BypassConfirm';
 import { About, Notices } from './About';
 import { ArchiveSettings } from './Archive';
 import { ClaudeCodePath } from './ClaudeCodePath';
+import { GeminiCliPath } from './GeminiCliPath';
 import { Connections } from './Connections';
 import { DataPrivacy } from './DataPrivacy';
 import { Card, Row, StackContext } from './parts';
@@ -187,6 +188,7 @@ function General() {
           items={[{ value: 'show', label: 'Show' }, { value: 'hide', label: 'Hide' }]} />
       </Row>
       <ClaudeCodePath />
+      <GeminiCliPath />
       <PhoneAccessDefaultRow />
       <DefaultEditor />
       <SandboxCleanup />
@@ -240,8 +242,8 @@ function Profiles() {
                 {p.provider === 'claude' ? null : Object.keys(p.env).map((k) => <code key={k} className="font-mono text-2xs text-muted-foreground">{`${k}=••••`}</code>)}
               </div>
             </Row>
-            {p.provider === 'claude' ? <div className="border-b border-border px-4 pb-3 last:border-b-0"><ProfileEnvEditor profile={p} onSaved={profiles.retry} /></div> : null}
-            {p.provider === 'gemini' ? <div className="border-b border-border px-4 pb-3 last:border-b-0"><GeminiSignInPicker profile={p} onSaved={profiles.retry} /></div> : null}
+            {p.provider === 'claude' ? <div className="border-b border-border px-4 pb-3 pt-3 last:border-b-0"><ProfileEnvEditor profile={p} onSaved={profiles.retry} /></div> : null}
+            {p.provider === 'gemini' ? <div className="border-b border-border px-4 pb-3 pt-3 last:border-b-0"><GeminiSignInPicker profile={p} onSaved={profiles.retry} /></div> : null}
           </div>
         ))}
         <ResetSavedKeys onReset={profiles.retry} />

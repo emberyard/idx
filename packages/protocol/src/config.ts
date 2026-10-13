@@ -240,6 +240,56 @@ export const CLAUDE_PAUSE_GRACE_MS = 5000;
  * IDX-63 terminal parity. How IDX starts a Claude chat so it behaves like `claude` in a terminal, and how it keeps
  * terminal and IDX in step on the same conversation.
  */
+/**
+ * Claude Code session markers (switch test, 13 Oct). IDX launched from inside a Claude Code session (`open -a IDX` run
+ * by an agent) inherits that session's identity: children then think they are its subagents/children ("Transcript
+ * saving is off — inherited CLAUDE_CODE_CHILD_SESSION marker") and could reach the parent's messaging socket. These are
+ * removed from IDX's own env at startup (desktop main and host), before anything is spawned. Names checked against the
+ * CLI 2.1.295 binary. User configuration is kept: CLAUDE_CONFIG_DIR, CLAUDE_SECURESTORAGE_CONFIG_DIR, ANTHROPIC_*,
+ * CLAUDE_CODE_USE_BEDROCK / _VERTEX, AWS_*, model / effort / limit settings.
+ */
+export const CLAUDE_SESSION_ENV = {
+  names: [
+    'CLAUDECODE', 'CLAUDE_PID', 'CLAUDE_CODE_ENTRYPOINT', 'CLAUDE_CODE_EXECPATH',
+    'CLAUDE_CODE_SESSION_ID', 'CLAUDE_CODE_SESSION_ACCESS_TOKEN', 'CLAUDE_CODE_SESSION_ATTENDED', 'CLAUDE_CODE_SESSION_KIND',
+    'CLAUDE_CODE_SESSION_NAME', 'CLAUDE_CODE_SESSION_ORIGIN', 'CLAUDE_CODE_CHILD_SESSION', 'CLAUDE_CODE_HOST_SESSION_ID',
+    'CLAUDE_CODE_CLOUD_SESSION_ID', 'CLAUDE_CODE_RESUME_FROM_SESSION', 'CLAUDE_CODE_PROJECTS_SESSION', 'CLAUDE_CODE_TMUX_SESSION',
+    'CLAUDE_CODE_SDK_HAS_HOST_AUTH_REFRESH', 'CLAUDE_CODE_SDK_HAS_OAUTH_REFRESH', 'CLAUDE_CODE_SDK_READS_SESSION_STATE',
+    'CLAUDE_CODE_REMOTE', 'CLAUDE_CODE_REMOTE_SESSION_ID', 'CLAUDE_CODE_REMOTE_SESSION_UUID', 'CLAUDE_CODE_REMOTE_SESSION_ORIGIN',
+    'CLAUDE_AGENT_SDK_CLIENT_APP',
+  ],
+  /** Whole families that only ever describe the running session (bridge, messaging socket, workflow run). */
+  prefixes: ['CLAUDE_CODE_MESSAGING_', 'CLAUDE_CODE_BRIDGE_', 'CLAUDE_CODE_WORKFLOW_'],
+  /**
+   * The CLI's own override (its warning: "restart with CLAUDE_CODE_FORCE_SESSION_PERSISTENCE=1 to keep future
+   * transcripts"). Rahul (13 Oct): work must always persist, so every Claude IDX starts gets it (chats and terminals).
+   */
+  forcePersistence: 'CLAUDE_CODE_FORCE_SESSION_PERSISTENCE',
+} as const;
+
+export const isClaudeSessionEnv = (name: string): boolean =>
+  (CLAUDE_SESSION_ENV.names as readonly string[]).includes(name) || CLAUDE_SESSION_ENV.prefixes.some((p) => name.startsWith(p));
+
+/**
+ * Removes the session markers from `env` in place, sets the persistence override, and returns the names removed (for
+ * the log; never values). Run once at desktop and host startup, before anything is spawned.
+ */
+export function scrubClaudeSessionEnv(env: Record<string, string | undefined>): string[] {
+  const removed: string[] = [];
+  for (const name of Object.keys(env)) {
+    if (isClaudeSessionEnv(name)) { delete env[name]; removed.push(name); }
+  }
+  env[CLAUDE_SESSION_ENV.forcePersistence] = '1';
+  return removed.sort();
+}
+
+/** Rahul (13 Oct): a chat whose transcript Claude Code is not writing says so; it never fails silently. */
+export const TRANSCRIPT_CHECK = {
+  notSavedTitle: "Claude Code isn't saving this chat",
+  notSavedDetail: 'No transcript was written for the last turn, so this chat cannot be resumed or opened in a terminal later. '
+    + 'Restart the app; if it keeps happening, check that CLAUDE_CODE_FORCE_SESSION_PERSISTENCE is not overridden in your profile env.',
+} as const;
+
 export const CLAUDE_PARITY = {
   /** CLI env flag: emit `system/session_state_changed` (idle/running), the authoritative "turn is over" signal. */
   envEmitSessionState: 'CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS',
@@ -354,12 +404,18 @@ export const PERMISSION_ANSWER = {
   /** "Keep planning": the plan is rejected and Claude stays in plan mode; the feedback (if any) follows. */
   keepPlanning: 'The user wants to keep planning and did not approve this plan yet.',
   keepPlanningFeedbackPrefix: 'Change this before presenting the plan again:',
-  /** Plan approval choices, in terminal order. `mode` is the IDX mode the chat switches to. */
+  /**
+   * Plan approval choices, in terminal order. `mode` is the IDX mode the chat switches to. `auto` is offered only
+   * when auto mode is available (Claude Code's own default mode is auto, or the CLI suggests it), like the terminal.
+   */
   planChoices: [
+    { id: 'auto', label: 'Approve and use auto mode', mode: 'auto' },
     { id: 'auto-edits', label: 'Approve and auto-accept edits', mode: 'accept-edits' },
     { id: 'manual', label: 'Approve and ask for each edit', mode: 'ask' },
     { id: 'keep', label: 'Keep planning', mode: null },
   ],
+  /** Number keys for the plan choices (up to four when auto mode is offered), in order. */
+  planKeys: ['1', '2', '3', '4'],
   /** AskUserQuestion: the free-text choice every question gets (the SDK says not to put "Other" in options). */
   otherLabel: 'Other',
 } as const;
@@ -732,6 +788,78 @@ export const GEMINI_SIGN_IN = {
   ],
 } as const;
 export type GeminiSignIn = (typeof GEMINI_SIGN_IN.methods)[number]['id'];
+
+/**
+ * IDX-38: the `gemini` CLI (Gemini CLI, @google/gemini-cli) driven over the Agent Client Protocol (`gemini --acp`,
+ * JSON-RPC over stdio). Verified against gemini 0.63.0 + ACP protocol v1 on 2026-10-13: initialize → authMethods
+ * (oauth-personal | gemini-api-key | vertex-ai | gateway), session/new|load|prompt|cancel|set_mode|set_model,
+ * session/request_permission, session/update (agent_message_chunk, agent_thought_chunk, tool_call, tool_call_update,
+ * available_commands_update, user_message_chunk on load). Docs: geminicli.com/docs, agentclientprotocol.com.
+ */
+export const GEMINI_CLI = {
+  binaryName: 'gemini',
+  /** Searched after the setting, the env override and the login shell (same places npm/Homebrew put CLIs). */
+  candidateDirs: ['~/.local/bin', '/opt/homebrew/bin', '/usr/local/bin', '~/.npm-global/bin', '~/.volta/bin', '~/.bun/bin'] as readonly string[],
+  /** Explicit path override for the host process (mirrors IDX_CLAUDE_PATH). */
+  envPath: 'IDX_GEMINI_PATH',
+  versionArgs: ['--version'] as readonly string[],
+  versionTimeoutMs: 8000,
+  acpArgs: ['--acp'] as readonly string[],
+  /** ACP protocol version IDX speaks (ACP v1; gemini 0.63.0 answers 1). */
+  acpProtocolVersion: 1,
+  /** initialize + session/new|load must answer within this; a hung CLI is reported, not waited on forever. */
+  handshakeTimeoutMs: 30_000,
+  /**
+   * session/load replays the transcript as session/update notifications AFTER its response, then sends
+   * available_commands_update. Updates in between are history IDX already has; drop them until that marker,
+   * or this long after the load answered (an older CLI may never send the marker).
+   */
+  replayQuietMs: 3000,
+  /**
+   * gemini retries a rate-limited (429) request quietly with backoff — measured ~5.7 min over 10 attempts before the
+   * turn fails. After this long with no update in a turn, the status says so instead of looking stuck.
+   */
+  quietHintMs: 20_000,
+  quietHint: 'Still waiting on Gemini. It retries quietly when it is rate-limited; Stop ends the turn.',
+  /** Grace after SIGTERM before SIGKILL when a session stops. */
+  killGraceMs: 2000,
+  /** gemini echoes mode switches as agent text (`[MODE_UPDATE] plan`) outside a turn; never shown. */
+  modeEchoPattern: '^\\[MODE_UPDATE\\]',
+  /** Settings files read for the selected auth type only (never token files). Relative to the Gemini home. */
+  settingsFile: '.gemini/settings.json',
+  /** Env var that relocates the Gemini home (the CLI joins `.gemini` onto it); IDX honours it when it reads settings. */
+  homeEnv: 'GEMINI_CLI_HOME',
+  apiKeyEnv: 'GEMINI_API_KEY',
+  vertexEnv: ['GOOGLE_GENAI_USE_VERTEXAI', 'GOOGLE_CLOUD_PROJECT', 'GOOGLE_APPLICATION_CREDENTIALS'] as readonly string[],
+  installDocsUrl: 'https://geminicli.com/docs/get-started/installation/',
+  authDocsUrl: 'https://geminicli.com/docs/get-started/authentication/',
+  /** Google AI Studio: a free Gemini API key (free tier: Flash models, daily request cap; geminicli.com quota page). */
+  apiKeyUrl: 'https://aistudio.google.com/apikey',
+  /** Run in the built-in terminal by "Sign in": the CLI's own first-run auth picker (Google's flow, not IDX's). */
+  signInArgs: [] as readonly string[],
+  notFoundMessage: 'Gemini CLI not found — install it or set its path in Settings',
+  pathMaxLength: 4096,
+} as const;
+
+/** User-facing Gemini failure copy, keyed by the cause IDX recognised (driver `failure.code`). Calm and specific. */
+export const GEMINI_ERRORS = {
+  not_signed_in: 'Gemini isn\'t signed in. Add a free API key from Google AI Studio in Settings ▸ Profiles, or sign in from Home.',
+  quota: 'Gemini\'s quota or rate limit was reached. Wait a minute and send again, or use a key with a higher limit.',
+  network: 'Couldn\'t reach Gemini. Check your connection and send again.',
+  exited: 'Gemini CLI stopped unexpectedly.',
+  timeout: 'Gemini CLI did not answer in time.',
+} as const;
+export type GeminiErrorCode = keyof typeof GEMINI_ERRORS;
+
+/** Home pre-flight labels for each detected sign-in state. */
+export const GEMINI_AUTH_LABELS = {
+  'api-key': 'API key',
+  'google-login': 'Google sign-in',
+  vertex: 'Vertex AI',
+  gateway: 'API gateway',
+  none: 'not signed in',
+} as const;
+export type GeminiAuthState = keyof typeof GEMINI_AUTH_LABELS;
 
 export const GEMINI = {
   idleMs: 1500,

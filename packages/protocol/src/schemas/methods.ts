@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { PERMISSION_ANSWER, SEARCH } from '../config.js';
 import {
-  Attention, Bounds, ClaudeCheck, ClaudeDefaults, PhoneState, TerminalChat, McpServer, HostSettings, FileDiff, FileEntry, ModelInfo, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, PermissionMode,
+  Attention, Bounds, ClaudeCheck, ClaudeDefaults, PhoneState, TerminalChat, McpServer, HostSettings, FileDiff, FileEntry, ModelInfo, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, PermissionMode, GeminiCheck,
   Profile, Project, Role, SecretsStatus, Session, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow, View, ViewSpec, WindowKind,
 } from './entities.js';
 
@@ -269,6 +269,8 @@ export const methods = {
   'settings.set': { params: HostSettings.partial(), result: HostSettings },
   /** IDX-47 pre-flight. `ignoreSetting` = Settings ▸ Detect (where would IDX find it on its own?). */
   'claude.check': { params: z.object({ ignoreSetting: z.boolean().optional() }), result: ClaudeCheck },
+  /** IDX-38: Gemini pre-flight; `profileId` picks whose env (GEMINI_API_KEY) counts, default the first Gemini profile. */
+  'gemini.check': { params: z.object({ ignoreSetting: z.boolean().optional(), profileId: z.string().optional() }), result: GeminiCheck },
   /** IDX-63: what a new chat inherits from ~/.claude/settings.json (mode picker default, phone access, thinking). */
   'claude.defaults': { params: Empty, result: ClaudeDefaults },
 } as const satisfies Record<string, MethodSpec>;

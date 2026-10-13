@@ -3,6 +3,10 @@ import { constants } from 'node:fs';
 import { access, readdir, stat } from 'node:fs/promises';
 import { delimiter, join } from 'node:path';
 import { CLAUDE_CLI, ENV_CLAUDE_PATH, expandHome } from '@idx/protocol/config';
+
+/** What differs between the CLIs IDX looks for (claude, gemini): the binary, its env override and fixed dirs. */
+export interface CliSpec { binaryName: string; envPath: string; candidateDirs: readonly string[] }
+export const CLAUDE_SPEC: CliSpec = { binaryName: CLAUDE_CLI.binaryName, envPath: ENV_CLAUDE_PATH, candidateDirs: CLAUDE_CLI.candidateDirs };
 import type { ClaudeCliSource } from '@idx/protocol/schemas';
 
 /** What the resolver needs from the machine; every piece is injectable so each source is unit-tested. */
@@ -82,8 +86,8 @@ const byVersionDesc = (a: string, b: string): number => {
 };
 
 /** The fixed install locations plus every nvm Node's `bin` and `$NPM_CONFIG_PREFIX/bin`, in search order. */
-export async function candidateDirs(home: string, env: ResolveInput['env'], io: Pick<ResolverIo, 'listDir'>): Promise<string[]> {
-  const dirs = CLAUDE_CLI.candidateDirs.map((d) => expandHome(d, home));
+export async function candidateDirs(home: string, env: ResolveInput['env'], io: Pick<ResolverIo, 'listDir'>, fixed: readonly string[] = CLAUDE_CLI.candidateDirs): Promise<string[]> {
+  const dirs = fixed.map((d) => expandHome(d, home));
   const npmPrefix = env[CLAUDE_CLI.npmPrefixEnv];
   if (npmPrefix) dirs.push(join(expandHome(npmPrefix, home), 'bin'));
   const nvm = expandHome(CLAUDE_CLI.nvmVersionsDir, home);
@@ -97,13 +101,18 @@ export async function candidateDirs(home: string, env: ResolveInput['env'], io: 
  * still work), but it is reported as `ignoredPath` so Settings can say so.
  */
 export async function resolveClaudeCli(input: ResolveInput): Promise<Resolution> {
+  return resolveCli(input, CLAUDE_SPEC);
+}
+
+/** IDX-38: the same search for any CLI (gemini uses its own binary name, override and fixed dirs). */
+export async function resolveCli(input: ResolveInput, spec: CliSpec): Promise<Resolution> {
   const { home, env, io } = input;
   const tried: string[] = [];
   let ignoredPath: string | undefined;
-  const bin = CLAUDE_CLI.binaryName;
+  const bin = spec.binaryName;
   const hit = (path: string, source: ClaudeCliSource): Resolution => ({ found: true, path, source, tried, ...(ignoredPath ? { ignoredPath } : {}) });
 
-  const explicit: Array<[string | undefined, ClaudeCliSource]> = [[input.setting?.trim(), 'setting'], [env[ENV_CLAUDE_PATH]?.trim(), 'env']];
+  const explicit: Array<[string | undefined, ClaudeCliSource]> = [[input.setting?.trim(), 'setting'], [env[spec.envPath]?.trim(), 'env']];
   for (const [raw, source] of explicit) {
     if (!raw) continue;
     const path = expandHome(raw, home);
@@ -125,7 +134,7 @@ export async function resolveClaudeCli(input: ResolveInput): Promise<Resolution>
     }
   }
 
-  for (const dir of await candidateDirs(home, env, io)) {
+  for (const dir of await candidateDirs(home, env, io, spec.candidateDirs)) {
     const path = join(dir, bin);
     if (tried.includes(path)) continue;
     tried.push(path);

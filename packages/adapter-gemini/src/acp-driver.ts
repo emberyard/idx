@@ -1,0 +1,543 @@
+import { randomUUID } from 'node:crypto'
+import { EventEmitter } from 'node:events'
+import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
+import { dirname, extname, isAbsolute } from 'node:path'
+import { GEMINI_CLI, GEMINI_ERRORS } from '@idx/protocol/config'
+import type {
+  CommandInfo, DriverEvents, DriverMessage, DriverPermission, FileChange, IdxPermissionMode, ModelOption, Part,
+  PermissionAnswer, ResumeOptions, SendInput, SessionDriver, SessionStatus, StartOptions,
+} from '@idx/protocol/driver'
+import { AcpClosedError, AcpConnection, AcpRequestError, realAcpSpawn, type AcpSpawn } from './acp-connection.js'
+import { ACP_MODE, aggregateChanges, fileChanges, geminiFailureText, geminiToolName, isUntrustedFolderError, permissionOutcome, presentTool, toolOutput } from './acp-map.js'
+import type {
+  AcpContentBlock, AcpInitializeResult, AcpModelInfo, AcpPermissionOutcome, AcpPromptResult, AcpRequestPermission,
+  AcpSessionSetup, AcpSessionUpdate, AcpToolCall,
+} from './acp-types.js'
+import { decodeProviderId, encodeProviderId } from './backends.js'
+
+export interface GeminiAcpDeps {
+  /** The `gemini` executable to spawn (host: the resolved path, Settings override first). */
+  geminiPath: () => string | Promise<string>
+  spawn?: AcpSpawn | undefined
+  /** Env the CLI inherits under the profile env (host: process.env). */
+  baseEnv?: Record<string, string | undefined> | undefined
+  clientVersion?: string | undefined
+  newId?: (() => string) | undefined
+  now?: (() => number) | undefined
+  profileModelFor?: ((sessionId: string) => string | undefined) | undefined
+  handshakeTimeoutMs?: number | undefined
+  replayQuietMs?: number | undefined
+  quietHintMs?: number | undefined
+  /** File writes the agent routes through the client (ACP fs/write_text_file); injectable for tests. */
+  writeTextFile?: ((path: string, content: string) => Promise<void>) | undefined
+  readImage?: ((path: string) => Promise<{ data: string; mimeType: string }>) | undefined
+  isFile?: ((path: string) => Promise<boolean>) | undefined
+}
+
+const IMAGE_MIME: Record<string, string> = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp' }
+const defaultReadImage = async (path: string) => ({ data: (await readFile(path)).toString('base64'), mimeType: IMAGE_MIME[extname(path).toLowerCase()] ?? 'image/png' })
+const defaultWrite = async (path: string, content: string) => { await mkdir(dirname(path), { recursive: true }); await writeFile(path, content, 'utf8') }
+const defaultIsFile = async (path: string) => { try { return (await stat(path)).isFile() } catch { return false } }
+const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e))
+const endsWithQuestion = (t: string): boolean => t.trim().replace(/[\s*_`)\]"'”’]+$/u, '').endsWith('?')
+const MODE_ECHO = new RegExp(GEMINI_CLI.modeEchoPattern)
+
+interface Turn {
+  startedAt: number
+  open: DriverMessage | undefined
+  tools: Map<string, AcpToolCall>
+  toolCount: number
+  changes: FileChange[]
+  lastText: string
+  interrupted: boolean
+  quiet: ReturnType<typeof setTimeout> | undefined
+  done: Promise<void>
+}
+interface PendingPermission { options: AcpRequestPermission['options']; tool: string; resolve(o: AcpPermissionOutcome): void }
+
+/**
+ * IDX-38: Gemini CLI over the Agent Client Protocol (`gemini --acp`). Implements the shared SessionDriver contract,
+ * so the chat view renders Gemini exactly like Claude: streamed text/thinking, tool steps with results,
+ * approve/deny cards, plan mode, stop, resume (session/load), usage, model and mode switching.
+ */
+export class GeminiAcpDriver implements SessionDriver {
+  readonly kind = 'gemini' as const
+  readonly sessionId: string
+  readonly events = new EventEmitter<DriverEvents>()
+  readonly #d: GeminiAcpDeps
+  #status: SessionStatus = 'idle'
+  #conn: AcpConnection | null = null
+  #acpSessionId: string | undefined
+  #providerSessionId: string | undefined
+  #cwd = ''
+  #model: string | undefined
+  #mode: IdxPermissionMode = 'ask'
+  #models: AcpModelInfo[] = []
+  #currentModel: string | undefined
+  #commands: CommandInfo[] = []
+  #version = ''
+  #turn: Turn | null = null
+  #permissions = new Map<string, PendingPermission>()
+  #replaying = false
+  #replayTimer: ReturnType<typeof setTimeout> | undefined
+  #stopping = false
+  #lastEditTool = ''
+  #totalTokens = 0
+  /** gemini tools the user chose "always" for in this chat (IDX answers their later requests). */
+  #alwaysAllowed = new Set<string>()
+  /** Auto-approval IDX does itself when gemini refuses autoEdit/yolo (untrusted folder). */
+  #emulate: 'none' | 'edits' | 'all' = 'none'
+
+  constructor(sessionId: string, deps: GeminiAcpDeps) {
+    this.sessionId = sessionId
+    this.#d = deps
+  }
+
+  get status(): SessionStatus { return this.#status }
+  get providerSessionId(): string | undefined { return this.#providerSessionId }
+  get running(): boolean { return this.#conn !== null && !this.#conn.closed }
+
+  async start(opts: StartOptions): Promise<void> { await this.#launch(opts, undefined) }
+
+  async resume(opts: ResumeOptions): Promise<void> {
+    if (opts.fork === true) {
+      const message = 'Gemini sessions cannot be forked from IDX (gemini --acp has no session/fork).'
+      this.events.emit('failure', { message, code: 'unsupported' })
+      throw new Error(message)
+    }
+    const id = /^(agy|gemini):/.test(opts.providerSessionId) ? decodeProviderId(opts.providerSessionId) : { backend: 'gemini' as const, id: opts.providerSessionId }
+    if (id.backend !== 'gemini') throw new Error('This chat was started in Antigravity (agy); open it in the terminal instead.')
+    await this.#launch(opts, id.id)
+  }
+
+  async send(input: SendInput): Promise<{ messageId: string }> {
+    const conn = this.#require()
+    if (this.#turn) {
+      if (input.redirect === true) await this.interrupt()
+      await this.#turn?.done
+    }
+    const now = this.#d.now ?? Date.now
+    const messageId = (this.#d.newId ?? randomUUID)()
+    const images = input.imagePaths ?? []
+    this.events.emit('message', {
+      id: messageId, sessionId: this.sessionId, role: 'user', ts: now(),
+      parts: [{ type: 'text', text: input.text }, ...images.map((path) => ({ type: 'image' as const, path }))],
+    })
+    const prompt = await this.#promptBlocks(input.text, images)
+    let finish: () => void = () => undefined
+    const turn: Turn = {
+      startedAt: now(), open: undefined, tools: new Map(), toolCount: 0, changes: [], lastText: '', interrupted: false, quiet: undefined,
+      done: new Promise<void>((r) => { finish = r }),
+    }
+    this.#turn = turn
+    this.#setStatus('working')
+    this.#armQuiet(turn)
+    conn.request<AcpPromptResult>('session/prompt', { sessionId: this.#acpSessionId, prompt }).then(
+      (result) => this.#endTurn(turn, result, undefined),
+      (err: unknown) => this.#endTurn(turn, undefined, err),
+    ).finally(finish)
+    return { messageId }
+  }
+
+  async interrupt(): Promise<void> {
+    const turn = this.#turn
+    if (!turn || !this.#conn) return
+    turn.interrupted = true
+    this.#cancelPermissions()
+    this.#conn.notify('session/cancel', { sessionId: this.#acpSessionId })
+  }
+
+  answerPermission(permissionId: string, answer: PermissionAnswer): void {
+    const p = this.#permissions.get(permissionId)
+    if (!p) return
+    this.#permissions.delete(permissionId)
+    if (answer.decision === 'always') this.#alwaysAllowed.add(p.tool)
+    p.resolve(permissionOutcome(p.options, answer))
+    this.events.emit('permissionResolved', { id: permissionId, resolvedAs: answer.decision })
+    if (this.#turn && this.#permissions.size === 0) this.#setStatus('working')
+  }
+
+  async setModel(model: string | undefined): Promise<void> {
+    this.#model = model
+    if (!this.running || model === undefined || model === this.#currentModel) return
+    if (this.#models.length > 0 && !this.#models.some((m) => m.modelId === model)) {
+      this.events.emit('status', { status: this.#status, detail: `Gemini has no model "${model}"; kept ${this.#currentModel ?? 'its default'}.` })
+      return
+    }
+    try {
+      await this.#conn!.request('session/set_model', { sessionId: this.#acpSessionId, modelId: model }, this.#handshakeMs())
+      this.#currentModel = model
+    } catch (e) {
+      this.events.emit('status', { status: this.#status, detail: `Gemini kept its current model: ${errMsg(e)}` })
+    }
+  }
+
+  async setMode(mode: IdxPermissionMode): Promise<void> {
+    this.#mode = mode
+    if (this.running) await this.#applyMode()
+  }
+
+  /** Gemini models offered by the running CLI (`session/new` → models); [] before it has started. */
+  async supportedModels(): Promise<ModelOption[]> {
+    return this.#models.map((m) => ({ value: m.modelId, displayName: m.name, description: m.description ?? '', supportsAutoMode: false }))
+  }
+
+  /** Slash commands the CLI advertised (`available_commands_update`). */
+  async supportedCommands(): Promise<CommandInfo[]> { return this.#commands }
+
+  async stop(): Promise<void> {
+    const conn = this.#conn
+    if (!conn) return
+    this.#stopping = true
+    this.#cancelPermissions()
+    this.#teardown()
+    conn.kill('SIGTERM')
+    const t = setTimeout(() => conn.kill('SIGKILL'), GEMINI_CLI.killGraceMs)
+    t.unref?.()
+    this.#setStatus('idle')
+  }
+
+  // ---- launch ----
+
+  async #launch(opts: StartOptions, loadId: string | undefined): Promise<void> {
+    this.#mode = opts.mode
+    if (opts.model !== undefined) this.#model = opts.model
+    if (this.running && (loadId === undefined || loadId === this.#acpSessionId)) {
+      // Same live process (e.g. the host relaunching after a failed turn): nothing to restart.
+      this.#setStatus('idle')
+      return
+    }
+    if (this.#conn) await this.stop()
+    this.#stopping = false
+    try {
+      await this.#open(opts, loadId)
+    } catch (err) {
+      const raw = errMsg(err)
+      const { text, cause } = geminiFailureText(raw, err instanceof AcpRequestError ? err.code : undefined)
+      this.events.emit('failure', { message: text, code: cause ?? (err instanceof AcpClosedError ? 'exited' : undefined) })
+      const conn = this.#conn
+      this.#teardown()
+      conn?.kill('SIGKILL')
+      this.#setStatus('error')
+      throw new Error(text)
+    }
+  }
+
+  async #open(opts: StartOptions, loadId: string | undefined): Promise<void> {
+    const file = await this.#d.geminiPath()
+    const model = this.#model ?? this.#d.profileModelFor?.(this.sessionId)
+    const env: Record<string, string> = {}
+    for (const [k, v] of Object.entries({ ...(this.#d.baseEnv ?? {}), ...opts.profileEnv })) if (typeof v === 'string') env[k] = v
+    // gemini is a `#!/usr/bin/env node` script: its own bin dir (nvm/Homebrew keep node beside it) leads PATH, so a
+    // Finder-launched app with launchd's thin PATH still finds the right node.
+    env.PATH = [dirname(file), env.PATH].filter((x) => x !== undefined && x !== '').join(':')
+    // The model is applied after session/new, and only if this CLI lists it: an alias from another CLI (e.g. Claude's
+    // "opus" kept on a draft) must never reach Google as `--model opus`.
+    const args = [...GEMINI_CLI.acpArgs]
+    const proc = (this.#d.spawn ?? realAcpSpawn)(file, args, { cwd: opts.cwd, env })
+    this.#cwd = opts.cwd
+    const conn = new AcpConnection(proc, {
+      request: (m, p) => this.#onRequest(m, p),
+      notification: (m, p) => this.#onNotification(m, p),
+      exit: (x) => this.#onExit(conn, x),
+    })
+    this.#conn = conn
+    const ms = this.#handshakeMs()
+    const init = await conn.request<AcpInitializeResult>('initialize', {
+      protocolVersion: GEMINI_CLI.acpProtocolVersion,
+      // Writes inside the project come to IDX (fs/write_text_file) so turn snapshots see the old content first.
+      clientCapabilities: { fs: { readTextFile: false, writeTextFile: true }, terminal: false },
+      clientInfo: { name: 'idx', title: 'IDX', version: this.#d.clientVersion ?? '0' },
+    }, ms)
+    this.#version = init.agentInfo?.version ?? ''
+    let setup: AcpSessionSetup
+    if (loadId !== undefined) {
+      if (init.agentCapabilities?.loadSession !== true) throw new Error('This Gemini CLI cannot reopen chats (no session/load); update it with `npm i -g @google/gemini-cli`.')
+      this.#replaying = true
+      setup = await conn.request<AcpSessionSetup>('session/load', { sessionId: loadId, cwd: opts.cwd, mcpServers: [] }, ms)
+      this.#acpSessionId = loadId
+      // The transcript replay follows the response; IDX already has it, so it is dropped until the CLI is quiet.
+      this.#replayTimer = setTimeout(() => { this.#replaying = false }, this.#d.replayQuietMs ?? GEMINI_CLI.replayQuietMs)
+    } else {
+      setup = await conn.request<AcpSessionSetup>('session/new', { cwd: opts.cwd, mcpServers: [] }, ms)
+      if (typeof setup.sessionId !== 'string') throw new Error('gemini --acp returned no session id')
+      this.#acpSessionId = setup.sessionId
+    }
+    this.#models = setup.models?.availableModels ?? []
+    this.#currentModel = setup.models?.currentModelId
+    this.#providerSessionId = encodeProviderId('gemini', this.#acpSessionId)
+    this.events.emit('providerSession', { providerSessionId: this.#providerSessionId })
+    await this.#applyMode(setup.modes?.currentModeId)
+    if (model !== undefined && this.#currentModel !== model) {
+      if (this.#models.some((m) => m.modelId === model)) await this.setModel(model)
+      else this.#model = undefined
+    }
+    this.events.emit('init', {
+      providerSessionId: this.#providerSessionId, model: this.#currentModel ?? model ?? '', permissionMode: this.#mode,
+      claudeCodeVersion: this.#version, slashCommands: this.#commands.map((c) => c.name), terminalSlashCommands: [], capabilities: [],
+    })
+    this.#setStatus('idle')
+  }
+
+  async #applyMode(current?: string): Promise<void> {
+    const want = ACP_MODE[this.#mode]
+    this.#emulate = 'none'
+    if (want.modeId !== current) {
+      try {
+        await this.#conn!.request('session/set_mode', { sessionId: this.#acpSessionId, modeId: want.modeId }, this.#handshakeMs())
+      } catch (e) {
+        if (isUntrustedFolderError(errMsg(e)) && (want.modeId === 'autoEdit' || want.modeId === 'yolo')) {
+          // gemini keeps `default` (asks) in an untrusted folder; IDX answers those asks itself, so the chosen mode holds.
+          await this.#conn!.request('session/set_mode', { sessionId: this.#acpSessionId, modeId: 'default' }, this.#handshakeMs()).catch(() => undefined)
+          this.#emulate = want.modeId === 'yolo' ? 'all' : 'edits'
+        } else {
+          this.events.emit('status', { status: this.#status, detail: `Gemini kept its current mode: ${errMsg(e)}` })
+          return
+        }
+      }
+    }
+    if (want.detail !== undefined) this.events.emit('status', { status: this.#status, detail: want.detail })
+  }
+
+  async #promptBlocks(text: string, images: string[]): Promise<AcpContentBlock[]> {
+    const isFile = this.#d.isFile ?? defaultIsFile
+    // The composer appends file attachments as `@/abs/path`; send existing ones as ACP resource links.
+    const links: AcpContentBlock[] = []
+    let body = text
+    for (const m of [...text.matchAll(/(^|\s)@(\/\S+)/g)]) {
+      const path = m[2]!
+      if (isAbsolute(path) && await isFile(path)) {
+        links.push({ type: 'resource_link', uri: `file://${path}`, name: path.split('/').pop() ?? path })
+        body = body.replace(`@${path}`, '')
+      }
+    }
+    const blocks: AcpContentBlock[] = [{ type: 'text', text: links.length > 0 ? body.trimEnd() : text }, ...links]
+    const read = this.#d.readImage ?? defaultReadImage
+    for (const p of images) {
+      try { blocks.push({ type: 'image', ...(await read(p)) }) } catch { blocks[0] = { type: 'text', text: `${(blocks[0] as { text: string }).text} @${p}` } }
+    }
+    return blocks
+  }
+
+  // ---- agent → client ----
+
+  async #onRequest(method: string, params: Record<string, unknown>): Promise<unknown> {
+    // RequestPermissionResponse = { outcome: { outcome: 'selected', optionId } | { outcome: 'cancelled' } }
+    if (method === 'session/request_permission') return { outcome: await this.#askPermission(params as unknown as AcpRequestPermission) }
+    if (method === 'fs/write_text_file') {
+      const path = String(params.path ?? '')
+      if (!isAbsolute(path)) throw new AcpRequestError(-32602, `Not an absolute path: ${path}`)
+      // Contract: listeners snapshot the old content synchronously before the write.
+      this.events.emit('fileWillChange', { path, toolUseId: this.#lastEditTool })
+      await (this.#d.writeTextFile ?? defaultWrite)(path, String(params.content ?? ''))
+      return null
+    }
+    throw new AcpRequestError(-32601, `Method not supported by IDX: ${method}`)
+  }
+
+  #askPermission(req: AcpRequestPermission): Promise<AcpPermissionOutcome> {
+    const turn = this.#turn
+    if (!turn || turn.interrupted) return Promise.resolve({ outcome: 'cancelled' })
+    this.#trackTool(turn, req.toolCall)
+    const tool = geminiToolName(req.toolCall.toolCallId)
+    const kind = req.toolCall.kind
+    const isEdit = kind === 'edit' || kind === 'delete' || kind === 'move'
+    if (this.#alwaysAllowed.has(tool) || this.#emulate === 'all' || (this.#emulate === 'edits' && isEdit)) {
+      return Promise.resolve(permissionOutcome(req.options, { decision: 'allow' }))
+    }
+    const id = (this.#d.newId ?? randomUUID)()
+    const { name, input } = presentTool(req.toolCall)
+    const permission: DriverPermission = {
+      id, sessionId: this.sessionId, tool: name, input, suggestions: [], toolUseId: req.toolCall.toolCallId,
+      title: req.toolCall.title, displayName: name,
+      allowAlways: req.options.some((o) => o.kind === 'allow_always'), defaultToNo: false, isQuestion: false,
+    }
+    return new Promise((resolve) => {
+      this.#permissions.set(id, { options: req.options, tool, resolve })
+      this.events.emit('permission', permission)
+      this.#setStatus('needs_you')
+    })
+  }
+
+  #onNotification(method: string, params: Record<string, unknown>): void {
+    if (method !== 'session/update') return
+    const u = params.update as AcpSessionUpdate | undefined
+    if (!u || params.sessionId !== this.#acpSessionId) return
+    if (u.sessionUpdate === 'available_commands_update') {
+      const list = (u as Extract<AcpSessionUpdate, { sessionUpdate: 'available_commands_update' }>).availableCommands
+      this.#commands = list.map((c) => ({ name: c.name, description: c.description ?? '', argumentHint: c.input?.hint ?? '', terminalOnly: false }))
+      this.events.emit('commands', this.#commands)
+      if (this.#replaying) this.#endReplay()
+      return
+    }
+    if (this.#replaying) return
+    const turn = this.#turn
+    if (!turn) return // e.g. `[MODE_UPDATE] plan` echoed outside a turn
+    this.#armQuiet(turn)
+    switch (u.sessionUpdate) {
+      case 'agent_message_chunk':
+      case 'agent_thought_chunk': {
+        const text = (u as { content: { text?: string } }).content.text
+        if (typeof text !== 'string' || text === '' || MODE_ECHO.test(text)) return
+        this.#appendText(turn, u.sessionUpdate === 'agent_message_chunk' ? 'text' : 'thinking', text)
+        return
+      }
+      case 'tool_call':
+      case 'tool_call_update':
+        this.#toolUpdate(turn, u as AcpToolCall & { sessionUpdate: string })
+        return
+      case 'plan': {
+        const entries = (u as { entries?: Array<{ content: string; status: string }> }).entries ?? []
+        if (entries.length > 0) this.#appendText(turn, 'text', `\n${entries.map((e) => `- [${e.status === 'completed' ? 'x' : ' '}] ${e.content}`).join('\n')}\n`)
+        return
+      }
+      default:
+        return
+    }
+  }
+
+  #appendText(turn: Turn, kind: 'text' | 'thinking', text: string): void {
+    const now = this.#d.now ?? Date.now
+    const open = turn.open ?? { id: `gemini-msg:${(this.#d.newId ?? randomUUID)()}`, sessionId: this.sessionId, role: 'assistant' as const, parts: [], ts: now() }
+    const parts = open.parts.slice()
+    const last = parts.at(-1)
+    if (last && last.type === kind) parts[parts.length - 1] = { type: kind, text: last.text + text }
+    else parts.push({ type: kind, text })
+    turn.open = { ...open, parts, partial: true }
+    if (kind === 'text') turn.lastText = (parts.at(-1) as { text: string }).text
+    this.events.emit('delta', { messageId: open.id, kind, text })
+  }
+
+  #closeOpen(turn: Turn): void {
+    const open = turn.open
+    if (!open) return
+    turn.open = undefined
+    this.events.emit('message', { ...open, partial: false })
+  }
+
+  #trackTool(turn: Turn, t: AcpToolCall): AcpToolCall {
+    const prev = turn.tools.get(t.toolCallId)
+    if (prev) {
+      const merged: AcpToolCall = { ...prev, ...Object.fromEntries(Object.entries(t).filter(([, v]) => v !== undefined)) }
+      turn.tools.set(t.toolCallId, merged)
+      return merged
+    }
+    turn.tools.set(t.toolCallId, t)
+    turn.toolCount += 1
+    if (t.kind === 'edit' || t.kind === 'delete' || t.kind === 'move') this.#lastEditTool = t.toolCallId
+    const { name, input } = presentTool(t)
+    const now = this.#d.now ?? Date.now
+    const open = turn.open ?? { id: `gemini-msg:${(this.#d.newId ?? randomUUID)()}`, sessionId: this.sessionId, role: 'assistant' as const, parts: [], ts: now() }
+    turn.open = undefined
+    turn.lastText = ''
+    this.events.emit('message', { ...open, parts: [...open.parts, { type: 'tool_use', id: t.toolCallId, name, input }], partial: false })
+    return t
+  }
+
+  #toolUpdate(turn: Turn, u: AcpToolCall): void {
+    const t = this.#trackTool(turn, u)
+    if (u.status !== 'completed' && u.status !== 'failed') return
+    const failed = u.status === 'failed'
+    const now = this.#d.now ?? Date.now
+    this.events.emit('message', {
+      id: `tool:${t.toolCallId}`, sessionId: this.sessionId, role: 'tool', ts: now(),
+      parts: [{ type: 'tool_result', id: t.toolCallId, output: toolOutput(u.content ?? t.content) || (failed ? 'Failed' : 'Done'), isError: failed }],
+    })
+    if (!failed) turn.changes.push(...fileChanges({ ...t, content: u.content ?? t.content ?? [] }, this.#cwd))
+  }
+
+  /** (Re)starts the "still waiting" hint for a turn that has gone quiet (e.g. gemini's silent 429 retries). */
+  #armQuiet(turn: Turn): void {
+    if (turn.quiet) clearTimeout(turn.quiet)
+    turn.quiet = setTimeout(() => {
+      if (this.#turn === turn && this.#status === 'working') this.events.emit('status', { status: 'working', detail: GEMINI_CLI.quietHint })
+    }, this.#d.quietHintMs ?? GEMINI_CLI.quietHintMs)
+    turn.quiet.unref?.()
+  }
+
+  #endTurn(turn: Turn, result: AcpPromptResult | undefined, err: unknown): void {
+    if (turn.quiet) clearTimeout(turn.quiet)
+    if (this.#turn !== turn) return
+    this.#closeOpen(turn)
+    this.#turn = null
+    this.#cancelPermissions()
+    const now = this.#d.now ?? Date.now
+    const durationMs = Math.max(0, now() - turn.startedAt)
+    const parts: Part[] = []
+    if (turn.toolCount > 0) parts.push({ type: 'worked', durationMs, toolCount: turn.toolCount })
+    const files = aggregateChanges(turn.changes)
+    if (files.length > 0) parts.push({ type: 'files_changed', files })
+    const tc = result?._meta?.quota?.token_count
+    // A local slash command (e.g. /about) reports 0/0: no usage line for it.
+    if (tc && ((tc.input_tokens ?? 0) > 0 || (tc.output_tokens ?? 0) > 0)) {
+      const inputTokens = tc.input_tokens ?? 0
+      const outputTokens = tc.output_tokens ?? 0
+      this.#totalTokens += inputTokens + outputTokens
+      // The Gemini CLI reports no cost; 0 means "not reported" (the chat omits it).
+      parts.push({ type: 'usage', inputTokens, outputTokens, durationMs, costUsd: 0, totalCostUsd: 0, totalTokens: this.#totalTokens })
+    }
+    if (parts.length > 0) this.events.emit('message', { id: `turn:${(this.#d.newId ?? randomUUID)()}`, sessionId: this.sessionId, role: 'system', parts, ts: now() })
+    if (this.#stopping) return
+    if (err !== undefined) {
+      if (err instanceof AcpClosedError) return // #onExit reports it
+      const { text, cause } = geminiFailureText(errMsg(err), err instanceof AcpRequestError ? err.code : undefined)
+      this.events.emit('failure', { message: text, ...(cause ? { code: cause } : {}) })
+      this.#setStatus('error', text)
+      return
+    }
+    if (turn.interrupted || result?.stopReason === 'cancelled') { this.#setStatus('idle'); return }
+    if (result?.stopReason === 'refusal') { this.#setStatus('error', 'Gemini declined to answer this prompt.'); return }
+    if (result?.stopReason === 'max_tokens' || result?.stopReason === 'max_turn_requests') {
+      this.#setStatus('done', result.stopReason === 'max_tokens' ? 'Stopped at the output token limit.' : 'Stopped at the turn limit.')
+      return
+    }
+    if (endsWithQuestion(turn.lastText)) { this.#setStatus('needs_you', undefined, 'question'); return }
+    this.#setStatus('done')
+  }
+
+  #onExit(conn: AcpConnection, x: { code: number | null; signal: string | null; stderr: string }): void {
+    if (this.#conn !== conn) return
+    const turn = this.#turn
+    if (turn) this.#endTurn(turn, undefined, new AcpClosedError('exited'))
+    this.#teardown()
+    if (this.#stopping) return
+    const tail = x.stderr.trim().split('\n').slice(-3).join(' ').slice(0, 300)
+    const { text, cause } = tail ? geminiFailureText(tail) : { text: '', cause: undefined }
+    const message = cause ? text : `${GEMINI_ERRORS.exited}${x.code !== null ? ` (exit ${x.code})` : x.signal ? ` (${x.signal})` : ''}${tail ? `: ${tail}` : ''}`
+    this.events.emit('failure', { message, code: cause ?? 'exited' })
+    this.#setStatus('error', message)
+  }
+
+  #endReplay(): void {
+    this.#replaying = false
+    if (this.#replayTimer) clearTimeout(this.#replayTimer)
+    this.#replayTimer = undefined
+  }
+
+  #cancelPermissions(): void {
+    for (const [id, p] of this.#permissions) {
+      p.resolve({ outcome: 'cancelled' })
+      this.events.emit('permissionResolved', { id, resolvedAs: 'cancelled' })
+    }
+    this.#permissions.clear()
+  }
+
+  #teardown(): void {
+    this.#endReplay()
+    this.#conn = null
+    this.#turn = null
+  }
+
+  #require(): AcpConnection {
+    if (!this.#conn || this.#conn.closed) throw new Error('gemini session is not running')
+    return this.#conn
+  }
+
+  #handshakeMs(): number { return this.#d.handshakeTimeoutMs ?? GEMINI_CLI.handshakeTimeoutMs }
+
+  #setStatus(s: SessionStatus, detail?: string, attention?: 'question'): void {
+    this.#status = s
+    const att = attention ?? (s === 'needs_you' ? 'permission' : s === 'done' ? 'done' : s === 'error' ? 'error' : undefined)
+    this.events.emit('status', { status: s, ...(att ? { attention: att } : {}), ...(detail ? { detail } : {}) })
+  }
+}

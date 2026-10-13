@@ -1,4 +1,4 @@
-import { RENDERER } from '#config';
+import { resumeCommand } from '../lib/resumeCommand';
 import { preload } from '../host/preload';
 import { poppedSession } from '../store/selectors';
 import type { Session } from '../host/rpc';
@@ -25,6 +25,9 @@ const copy = (text: string, what: string) => {
 /** The row's quick actions: the same menu from the hover ⋯ and from a right-click. */
 function sessionMenu(session: Session, actions: ReturnType<typeof useActions>, rename: () => void, poppedViewId: string | null, openInTerminal: () => void): MenuEntry[] {
   const claude = session.kind === 'claude';
+  const resume = resumeCommand(session);
+  // Gemini parity: a Gemini session hands off to `gemini --resume` once it has a provider id; Fork stays Claude-only.
+  const terminal = claude || (session.kind === 'gemini' && session.providerSessionId !== undefined);
   return [
     { kind: 'item', id: 'rename', label: 'Rename…', icon: Pencil, onSelect: rename },
     { kind: 'item', id: 'pin', label: session.pinned ? 'Unpin' : 'Pin', icon: session.pinned ? PinOff : Pin,
@@ -33,11 +36,10 @@ function sessionMenu(session: Session, actions: ReturnType<typeof useActions>, r
     ...(claude && session.providerSessionId ? [{ kind: 'item', id: 'fork', label: 'Fork', icon: GitFork, onSelect: () => void actions.forkSession(session.id) } satisfies MenuEntry] : []),
     { kind: 'separator', id: 'sep-copy' },
     { kind: 'item', id: 'copy-id', label: 'Copy chat ID', icon: Copy, onSelect: () => copy(session.id, 'Chat ID') },
-    ...(claude && session.providerSessionId
-      ? [{ kind: 'item', id: 'copy-resume', label: 'Copy resume command', icon: Copy,
-          onSelect: () => copy(`${RENDERER.resumeCommand} ${session.providerSessionId}`, 'resume command') } satisfies MenuEntry]
+    ...(resume
+      ? [{ kind: 'item', id: 'copy-resume', label: 'Copy resume command', icon: Copy, onSelect: () => copy(resume, 'resume command') } satisfies MenuEntry]
       : []),
-    ...(claude ? [{ kind: 'item', id: 'terminal', label: 'Open in terminal', icon: SquareTerminal, onSelect: openInTerminal } satisfies MenuEntry] : []),
+    ...(terminal ? [{ kind: 'item', id: 'terminal', label: 'Open in terminal', icon: SquareTerminal, onSelect: openInTerminal } satisfies MenuEntry] : []),
     // ticket 7: one window per chat. Popped out: go to it or dock it back; else pop it out.
     ...(poppedViewId
       ? [{ kind: 'item', id: 'go-to-window', label: 'Go to its window', icon: PictureInPicture2, onSelect: () => void preload().views.focus(poppedViewId) } satisfies MenuEntry,

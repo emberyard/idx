@@ -1,8 +1,8 @@
-import { CLAUDE_CLI, LIFECYCLE, RENDERER } from '#config';
+import { CLAUDE_CLI, GEMINI_CLI, LIFECYCLE, RENDERER } from '#config';
 import type { Project, Session } from '../host/rpc';
 import type { AttachmentRef, HostClient, PanelTab, PermissionAnswerExtra, PermissionDecision, PermissionMode, PhoneState, TerminalChat } from '../host/rpc';
 import { type DockedView, preload, type ViewSpec } from '../host/preload';
-import { claudeNotFoundDetail, isClaudeNotFound } from '../host/client';
+import { claudeNotFoundDetail, cliNotFound } from '../host/client';
 import { uid } from '../lib/uid';
 import { toast } from '../ui/Toast';
 import { loadMessages, loadSessions, loadUntilMessage } from './hydrate';
@@ -17,7 +17,7 @@ import type { ClosedEntry, DiffTarget, IdxStore, PaletteScope, SettingsSection, 
 export type SendMode = 'send' | 'queue' | 'redirect';
 /**
  * ticket 46: whether a prompt left the composer. When it did not, the composer puts it back (a prompt is never lost);
- * `cliMissing` = the host found no Claude Code, shown inline with install / set-path actions instead of a toast.
+ * `cliMissing` = the host found no Claude Code (or, Gemini parity, no Gemini CLI), shown inline with install / set-path actions instead of a toast.
  */
 export type SendResult = { sent: true } | { sent: false; cliMissing: boolean; error?: string };
 export interface Actions {
@@ -134,6 +134,8 @@ export interface Actions {
   openTerminal(handoffSessionId?: string, opts?: { remoteControl?: boolean }): Promise<string | null>;
   /** ticket 47: runs `<claude> auth login` in a built-in terminal (in a new sandbox when no project is open). */
   signInToClaude(claudePath: string): Promise<string | null>;
+  /** Gemini parity: runs `<gemini>` (its own first-run sign-in picker) in a built-in terminal, like signInToClaude. */
+  signInToGemini(geminiPath: string): Promise<string | null>;
   closeTerminal(projectId: string, terminalId: string): void;
   jumpToNextAttention(): void;
   /** Clears a session's Needs-you item (it stays in the sidebar); restored if the host refuses. */
@@ -168,13 +170,18 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
    */
   const failSend = (title: string) => (e: unknown) => {
     lastFailure = e;
-    if (!isClaudeNotFound(e)) { fail(title)(e); return; }
+    const cli = cliNotFound(e);
+    if (!cli) { fail(title)(e); return; }
     const detail = claudeNotFoundDetail(e);
-    set((s) => ({ claudeNotice: { key: s.activeProjectId ?? '', ...(detail ? { detail } : {}) }, claudeCheckNonce: s.claudeCheckNonce + 1 }));
-    if (inSend === 0) toast({ title: CLAUDE_CLI.notFoundMessage, ...(detail ? { description: detail } : {}), tone: 'warning' });
+    set((s) => ({
+      claudeNotice: { key: s.activeProjectId ?? '', ...(detail ? { detail } : {}), ...(cli === 'gemini' ? { cli } : {}) },
+      claudeCheckNonce: s.claudeCheckNonce + 1,
+    }));
+    const message = cli === 'gemini' ? GEMINI_CLI.notFoundMessage : CLAUDE_CLI.notFoundMessage;
+    if (inSend === 0) toast({ title: message, ...(detail ? { description: detail } : {}), tone: 'warning' });
   };
   const notSent = (): SendResult => ({
-    sent: false, cliMissing: isClaudeNotFound(lastFailure),
+    sent: false, cliMissing: cliNotFound(lastFailure) !== null,
     ...(lastFailure instanceof Error ? { error: lastFailure.message } : {}),
   });
 
@@ -224,7 +231,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       const session = await client.call('session.create', {
         projectId: s.activeProjectId,
         profileId: s.draft.profileId,
-        kind: 'claude',
+        // Gemini parity: the session runs the draft profile's CLI (a Gemini profile → a Gemini session).
+        kind: s.profiles.find((p) => p.id === s.draft.profileId)?.provider ?? 'claude',
         permissionMode: s.draft.mode,
         ...(s.draft.model ? { model: s.draft.model } : {}),
       });
@@ -239,6 +247,23 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       failSend("Couldn't start the chat")(e);
       return null;
     }
+  };
+
+  /** A CLI's own sign-in in a built-in terminal (in a new sandbox when no project is open: Home has none). */
+  const runInTerminal = async (file: string, args: readonly string[]): Promise<string | null> => {
+    let projectId = get().activeProjectId;
+    if (!projectId) {
+      // Home has no project to host a terminal: a throwaway sandbox does (it is archived like any idle one).
+      const p = await client.call('project.createSandbox', {}).catch(fail("Couldn't open a terminal"));
+      if (!p) return null;
+      set((s) => ({ projects: { ...s.projects, [p.id]: p } }));
+      await openProject(p.id);
+      projectId = p.id;
+    }
+    const pid = projectId;
+    const tab: TerminalTab = { id: uid('term'), launch: { type: 'command', file, args: [...args] } };
+    set((s) => ({ terminals: { ...s.terminals, [pid]: [...(s.terminals[pid] ?? []), tab] }, rightPanel: { open: true, tab: 'terminal' } }));
+    return tab.id;
   };
 
   const newChat = async (firstPrompt?: string): Promise<Session | null> => {
@@ -778,7 +803,9 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       await withSession((sessionId) => client.call('session.setMode', { sessionId, mode }).catch(fail("Couldn't switch mode")))();
     },
     setDraftProfile: (profileId) => {
-      set((s) => ({ draft: { ...s.draft, profileId } }));
+      // Gemini parity: a model alias belongs to one CLI; switching to another provider drops it (no `--model opus` for gemini).
+      const provider = (id: string | null) => get().profiles.find((p) => p.id === id)?.provider;
+      set((s) => ({ draft: { ...s.draft, profileId, ...(provider(s.draft.profileId) !== provider(profileId) ? { model: null } : {}) } }));
       const projectId = get().activeProjectId;
       rememberProfile(projectId, profileId);
     },
@@ -835,21 +862,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         failSend("Couldn't restart the chat")(e);
       }
     },
-    async signInToClaude(claudePath) {
-      let projectId = get().activeProjectId;
-      if (!projectId) {
-        // Home has no project to host a terminal: a throwaway sandbox does (it is archived like any idle one).
-        const p = await client.call('project.createSandbox', {}).catch(fail("Couldn't open a terminal"));
-        if (!p) return null;
-        set((s) => ({ projects: { ...s.projects, [p.id]: p } }));
-        await openProject(p.id);
-        projectId = p.id;
-      }
-      const pid = projectId;
-      const tab: TerminalTab = { id: uid('term'), launch: { type: 'command', file: claudePath, args: [...CLAUDE_CLI.loginArgs] } };
-      set((s) => ({ terminals: { ...s.terminals, [pid]: [...(s.terminals[pid] ?? []), tab] }, rightPanel: { open: true, tab: 'terminal' } }));
-      return tab.id;
-    },
+    signInToClaude: (claudePath) => runInTerminal(claudePath, CLAUDE_CLI.loginArgs),
+    signInToGemini: (geminiPath) => runInTerminal(geminiPath, GEMINI_CLI.signInArgs),
     closeTerminal(projectId, terminalId) {
       set((s) => ({ terminals: { ...s.terminals, [projectId]: (s.terminals[projectId] ?? []).filter((t) => t.id !== terminalId) } }));
     },

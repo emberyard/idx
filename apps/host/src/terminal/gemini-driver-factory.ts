@@ -1,12 +1,32 @@
-import { GeminiDriver, type GeminiDriverDeps, type TerminalOpener } from '@idx/adapter-gemini'
+import { GeminiSession, type GeminiAcpDeps, type GeminiDriverDeps, type GeminiTransport, type TerminalOpener } from '@idx/adapter-gemini'
 import type { DriverFactory } from '@idx/protocol/driver'
 import type { TerminalService } from './terminal-service.js'
 
-/** The 'gemini' entry of the host's DriverRegistry: Gemini sessions run in host-owned PTYs. */
+/** How the host runs Gemini over ACP (IDX-38); absent = terminal-only (the pre-ACP behaviour, kept for tests). */
+export interface GeminiAcpWiring {
+  /** The resolved `gemini` (throws GeminiNotFound when there is none). */
+  path(): Promise<string>
+  choose(profileEnv: Record<string, string>): Promise<GeminiTransport>
+  baseEnv?: Record<string, string | undefined> | undefined
+  clientVersion?: string | undefined
+}
+
+/** The 'gemini' entry of the host's DriverRegistry: ACP chat by default, the PTY driver (agy) as the terminal fallback. */
 export function createGeminiDriverFactory(
   terminals: TerminalService,
   overrides: Partial<Omit<GeminiDriverDeps, 'terminals'>> = {},
+  acp?: GeminiAcpWiring,
 ): DriverFactory {
   const opener: TerminalOpener = terminals
-  return (sessionId) => new GeminiDriver(sessionId, { ...overrides, terminals: opener })
+  const terminal: GeminiDriverDeps = { ...overrides, terminals: opener }
+  const acpDeps: GeminiAcpDeps = {
+    geminiPath: () => (acp ? acp.path() : Promise.reject(new Error('Gemini over ACP is not configured'))),
+    baseEnv: acp?.baseEnv ?? process.env,
+    clientVersion: acp?.clientVersion,
+    profileModelFor: overrides.profileModelFor,
+  }
+  return (sessionId) => new GeminiSession(sessionId, {
+    acp: acpDeps, terminal,
+    choose: async ({ profileEnv }) => (acp ? acp.choose(profileEnv) : 'terminal'),
+  })
 }

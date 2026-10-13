@@ -2,7 +2,7 @@ import { BrowserWindow, Menu, app, dialog, ipcMain, nativeTheme, powerMonitor, s
 import { createWriteStream, mkdirSync, readFileSync } from 'node:fs';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { join } from 'node:path';
-import { ENV_SECRETS_PROVIDER_STDIN, SECRETS, idxPathsFromRoot } from '@idx/protocol/config';
+import { ENV_SECRETS_PROVIDER_STDIN, SECRETS, idxPathsFromRoot, scrubClaudeSessionEnv } from '@idx/protocol/config';
 import { runtimeIdentity } from './identity';
 import * as C from '@idx/protocol/config-desktop';
 import { windowBackground } from '@idx/tokens';
@@ -49,6 +49,9 @@ import { ViewController } from './windows/view-controller';
 // item is "IDX Dev Safe Storage"), data folder (so they never adopt the installed app's host or single-instance lock)
 // and Dock icon. A packaged app's flavour is read from its own bundle id, so it always matches what was packaged.
 // IDX-52: name, titles, notification fallback and Dock icon all come from runtimeIdentity(); prod is exactly "IDX".
+// Switch test (13 Oct): IDX opened from inside a Claude Code session (an agent's `open -a IDX`) must not hand that
+// session's identity to the host, its terminals or any Claude it starts. Before anything is spawned.
+const SCRUBBED_ENV = scrubClaudeSessionEnv(process.env);
 const IDENTITY = runtimeIdentity({ isPackaged: app.isPackaged, bundleId: app.isPackaged ? readBundleId(process.execPath, (p) => readFileSync(p, 'utf8')) : undefined });
 const FLAVOR = IDENTITY.flavor;
 const PRODUCT_NAME = IDENTITY.productName;
@@ -79,6 +82,7 @@ async function main(): Promise<void> {
   const logFile = createWriteStream(join(userData, 'logs', 'main.log'), { flags: 'a' });
   setLogSink((line) => { logFile.write(`${line}\n`); });
   const log = createLogger('main');
+  if (SCRUBBED_ENV.length > 0) log('info', `removed inherited Claude Code session env: ${SCRUBBED_ENV.join(', ')}`);
 
   const lockPath = idxPathsFromRoot(userData).lockfile;
   const providerTokenFile = join(userData, SECRETS.providerTokenFile);

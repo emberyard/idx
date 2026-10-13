@@ -138,9 +138,10 @@ export class SessionStore {
     return known;
   }
 
-  recentResumable(kind: SessionKind, limit: number): Session[] {
-    return (this.db.prepare(`SELECT * FROM sessions WHERE kind = ? AND archived = 0 AND provider_session_id IS NOT NULL
-      ORDER BY last_event_at DESC, rowid DESC LIMIT ?`).all(kind, limit) as SessionRow[]).map(toSession);
+  recentResumable(kind: SessionKind | readonly SessionKind[], limit: number): Session[] {
+    const kinds = typeof kind === 'string' ? [kind] : [...kind];
+    return (this.db.prepare(`SELECT * FROM sessions WHERE kind IN (${kinds.map(() => '?').join(',')}) AND archived = 0 AND provider_session_id IS NOT NULL
+      ORDER BY last_event_at DESC, rowid DESC LIMIT ?`).all(...kinds, limit) as SessionRow[]).map(toSession);
   }
 
   upsertMessage(m: Message): Message {
@@ -212,6 +213,10 @@ export class SessionStore {
   }
 
   /** True once the session has been prompted (the provider then has a transcript to resume). */
+  hasMessage(id: string): boolean {
+    return this.stmt('SELECT 1 FROM messages WHERE id = ?').get(id) !== undefined;
+  }
+
   hasUserMessage(sessionId: string): boolean {
     return this.db.prepare("SELECT 1 FROM messages WHERE session_id = ? AND role = 'user' LIMIT 1").get(sessionId) !== undefined;
   }
