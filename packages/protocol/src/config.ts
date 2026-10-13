@@ -1522,11 +1522,13 @@ export const ACCOUNTS = {
         help: "A LiteLLM proxy's Anthropic-format endpoint. Use one of its virtual keys as the token; model ids are the model_name entries of its config. Billed by whatever it forwards to.",
       },
     ] as ReadonlyArray<{ id: string; label: string; baseUrl: string; authToken: string; mode: 'local' | 'gateway'; authHeader: 'bearer' | 'x-api-key'; help: string }>,
-    /** "Local (free)" counts only for hosts matching one of these (loopback, RFC 1918, link-local, .local, IPv6 ULA). */
-    localHostPatterns: [
-      /^localhost$/, /\.localhost$/, /\.local$/, /^::1$/, /^127\./, /^10\./, /^192\.168\./, /^172\.(1[6-9]|2\d|3[01])\./, /^169\.254\./,
-      /^f[cd][0-9a-f]{2}:/, /^fe80:/,
-    ] as readonly RegExp[],
+    /**
+     * "Local (free)" counts only for: these host NAMES, or an IP literal (checked with net.isIP first, so a name such as
+     * 10.evil.com never matches) in loopback / RFC 1918 / link-local / IPv6 ULA ranges.
+     */
+    localHostnames: [/^localhost$/, /\.localhost$/, /\.local$/] as readonly RegExp[],
+    localIpv4: [/^127\./, /^10\./, /^192\.168\./, /^172\.(1[6-9]|2\d|3[01])\./, /^169\.254\./] as readonly RegExp[],
+    localIpv6: [/^::1$/, /^f[cd][0-9a-f]{2}:/, /^fe80:/] as readonly RegExp[],
     /** HTTP status ranges the Check reads. */
     http: { okMin: 200, okMax: 299, redirectMin: 300, redirectMax: 399, refused: [401, 403] as readonly number[] },
     modelIdMax: 200,

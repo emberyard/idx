@@ -8,7 +8,7 @@ import type { ModelOption } from '@idx/protocol/driver';
 import type { AccountConfig, AccountDetails, AccountStatus, AccountUsage, ModelInfo } from '@idx/protocol/schemas';
 import type { Log } from '../context.js';
 import type { ProfileService } from '../profiles/profile-service.js';
-import { customModels, geminiAuthTypeFor, isLocalUrl, normalizeBaseUrl, type LaunchEnv } from './account-env.js';
+import { customModels, geminiAuthTypeFor, hostOf, isLocalUrl, normalizeBaseUrl, type LaunchEnv } from './account-env.js';
 import { freshUsage, mergeRateLimit, type AccountMetaStore } from './account-meta.js';
 
 /** IDX-78: what one model probe under an account's env reports (models + the SDK's accountInfo()). */
@@ -235,9 +235,11 @@ export class AccountService {
     if (p.id !== undefined) {
       if (this.d.profiles.kind(p.id) !== 'claude-custom') throw new Error('Check works on custom endpoint accounts only');
       const saved = this.d.profiles.get(p.id).config ?? {};
+      // The saved token goes only to the saved address: an unsaved URL typed in the form gets no saved credential.
+      const sameHost = base === undefined || normalizeBaseUrl(base) === normalizeBaseUrl(saved.baseUrl);
       base ??= saved.baseUrl;
       header ??= saved.authHeader;
-      if (token === undefined) {
+      if (token === undefined && sameHost) {
         const launch = await this.d.profiles.resolveLaunch(p.id).catch(() => undefined);
         const t = launch?.env.ANTHROPIC_AUTH_TOKEN ?? launch?.env.ANTHROPIC_API_KEY;
         if (t !== undefined && t !== ACCOUNTS.custom.placeholderToken) token = t;
@@ -245,7 +247,7 @@ export class AccountService {
     }
     const url = normalizeBaseUrl(base);
     if (url === undefined) return { ok: false, url: base ?? '', models: [], detail: 'Enter an http:// or https:// base URL' };
-    const host = new URL(url).hostname.toLowerCase();
+    const host = hostOf(url);
     if (ACCOUNTS.custom.blockedHostSuffixes.some((h) => host === h || host.endsWith(`.${h}`))) {
       return { ok: false, url, models: [], detail: 'That is an Anthropic address; use a Claude account for it. Check only calls your own endpoint.' };
     }

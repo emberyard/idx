@@ -77,6 +77,10 @@ describe('IDX-78 custom endpoint: exactly the documented gateway env (code.claud
     expect(meteredAccount('claude-custom', ['ANTHROPIC_API_KEY'], { endpointMode: 'local', baseUrl: 'http://localhost:1' })).toBe(true);
     for (const u of ['http://127.0.0.1:1', 'http://[::1]:1', 'http://10.0.0.5', 'http://192.168.1.9:11434', 'http://172.20.0.1', 'http://mac-studio.local:11434']) expect(isLocalUrl(u)).toBe(true);
     for (const u of ['http://172.40.0.1', 'https://ollama.example.com', 'http://8.8.8.8']) expect(isLocalUrl(u)).toBe(false);
+    // verify-refute finding: IP-range rules apply to IP literals only; a NAME that starts like a private IP is remote.
+    for (const u of ['http://10.evil.com', 'http://127.evil.com', 'http://192.168.evil.com', 'http://172.16.evil.com', 'http://169.254.evil.com',
+      'http://10.0.0.1.evil.com', 'http://127.0.0.1.attacker.io', 'http://localhost.evil.com', 'http://fc00.evil.com']) expect(isLocalUrl(u)).toBe(false);
+    expect(meteredAccount('claude-custom', [], { endpointMode: 'local', baseUrl: 'http://10.evil.com' })).toBe(true);
   });
 });
 
@@ -211,12 +215,20 @@ describe('IDX-78 AccountService: names, auto label, usage, per-account models, C
     expect(seen.map((s) => s.url)).toEqual(['http://localhost:11434/v1/models', 'http://localhost:11434/api/tags']);
     expect(seen.every((s) => s.headers.authorization === 'Bearer ollama' && s.redirect === 'manual')).toBe(true);
     seen.length = 0;
-    for (const u of ['https://api.anthropic.com', 'https://x.claude.ai']) expect((await accounts.checkEndpoint({ baseUrl: u, authToken: 'k' })).ok).toBe(false);
+    // verify-refute finding: a trailing dot (or upper case) is the same host and is refused too.
+    for (const u of ['https://api.anthropic.com', 'https://x.claude.ai', 'https://api.anthropic.com.', 'https://API.ANTHROPIC.COM.', 'https://claude.com..']) {
+      expect((await accounts.checkEndpoint({ baseUrl: u, authToken: 'k' })).ok).toBe(false);
+    }
     expect(seen).toEqual([]); // refused before any request
     const k = await accounts.checkEndpoint({ baseUrl: 'http://localhost:4000', authToken: 'vk', authHeader: 'x-api-key' });
     expect(k.ok).toBe(true);
     expect(seen[0]?.headers['x-api-key']).toBe('vk');
     expect(seen[0]?.headers.authorization).toBeUndefined();
+    // verify-refute finding: an unsaved URL typed in the form never receives the account's SAVED token.
+    seen.length = 0;
+    await accounts.checkEndpoint({ id: c.id, baseUrl: 'https://other.example.org' });
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.every((x) => x.headers.authorization === undefined && x.headers['x-api-key'] === undefined)).toBe(true);
   });
 
   it('Check against a real local server: /v1/models, 401, and nothing listening', async () => {

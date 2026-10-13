@@ -1,3 +1,4 @@
+import { isIPv4, isIPv6 } from 'node:net';
 import { join } from 'node:path';
 import { ACCOUNTS, ACCOUNT_KIND_INFO, type AccountKindId } from '@idx/protocol/config';
 import type { AccountConfig } from '@idx/protocol/schemas';
@@ -65,8 +66,16 @@ export function customModels(c: Pick<AccountConfig, 'models'>): string[] {
 export function isLocalUrl(raw: string | undefined): boolean {
   const base = normalizeBaseUrl(raw);
   if (base === undefined) return false;
-  const host = new URL(base).hostname.replace(/^\[|\]$/g, '').toLowerCase();
-  return ACCOUNTS.custom.localHostPatterns.some((re) => re.test(host));
+  const host = hostOf(base);
+  const C = ACCOUNTS.custom;
+  if (isIPv4(host)) return C.localIpv4.some((re) => re.test(host));
+  if (isIPv6(host)) return C.localIpv6.some((re) => re.test(host));
+  return C.localHostnames.some((re) => re.test(host));
+}
+
+/** IDX-78: a URL's host, lower case, without IPv6 brackets or trailing dots ("api.anthropic.com." is that host). */
+export function hostOf(url: string): string {
+  return new URL(url).hostname.replace(/^\[|\]$/g, '').replace(/\.+$/, '').toLowerCase();
 }
 
 /** IDX-78: a usable http(s) base URL without a trailing slash, or undefined. */
