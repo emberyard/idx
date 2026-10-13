@@ -191,6 +191,26 @@ describe('WindowManager close → restore round trip', () => {
   });
 });
 
+describe('IDX-89 archiving a project closes its own project window', () => {
+  it('the closed project window is saved closed (restore skips it), ⌘⇧T does not bring it back, and main stays main', async () => {
+    const projects = [proj('p1'), proj('p2'), proj('p3')];
+    const s = setup([win('w1', ['p1'])], projects);
+    await s.wm.restore();
+    const pw = s.wm.openPlace('p3', 'w1', { newWindow: true }).windowId;
+    expect(s.wm.roleOf(pw)).toBe('project');
+    s.calls.length = 0;
+    // The renderer archives p3 on the host, then closes its window (window.close() → a user close).
+    projects[2] = proj('p3', true);
+    s.handle(pw).close();
+    await s.persister.flush();
+    expect(s.calls).toContain(`save:${pw}:`);
+    expect(s.wm.count()).toBe(1);
+    expect(s.wm.roleOf('w1')).toBe('main');
+    expect(await s.wm.reopenClosed()).toBeUndefined();
+    expect(s.wm.count()).toBe(1);
+  });
+});
+
 describe('WindowManager.openEarly (IDX-30: the window opens while the host boots)', () => {
   it('opens before any host call, with the hinted id and bounds, and never persists while disarmed', async () => {
     const s = setup([win('w1', ['p1'])], [proj('p1')]);

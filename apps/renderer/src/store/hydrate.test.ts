@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { getPreloadMock as pm } from '../test/preloadMock';
 import { HISTORY, PERF } from '#config';
 import { createFakeHost } from '../test/fakeHost';
 import { makeMessage, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';
@@ -80,6 +81,25 @@ it('applies window.changed for this window: a project moved out disappears from 
   host.emit('window.changed', win(['p1']));
   expect(store.getState().windowProjectIds).toEqual(['p1']);
   expect(store.getState().activeProjectId).toBe('p1');
+});
+
+it('ticket 89: this window\'s own project archived elsewhere closes the project window; a main window just updates', async () => {
+  const p1 = makeProject({ id: 'p1', kind: 'repo' });
+  const host = createFakeHost({
+    'project.list': () => [p1],
+    'window.list': () => [{ id: 'w1', bounds: { x: 0, y: 0, width: 1, height: 1 }, projectIds: ['p1'], activeProjectId: 'p1', layout: { dedicatedProjectId: 'p1' } } as never],
+  });
+  const store = createIdxStore('w1');
+  await hydrate(host, store);
+  expect(store.getState().dedicatedProjectId).toBe('p1');
+  host.emit('project.changed', { project: { ...p1, archived: true } });
+  expect(pm().closeThisWindow).toHaveBeenCalledTimes(1);
+  // The window goes as it is (no frame of an all-projects Home first).
+  expect(store.getState().projects.p1?.archived).toBe(false);
+  store.setState({ dedicatedProjectId: null });
+  host.emit('project.changed', { project: { ...p1, archived: true } });
+  expect(pm().closeThisWindow).toHaveBeenCalledTimes(1);
+  expect(store.getState().projects.p1?.archived).toBe(true);
 });
 
 it('drops projects the host no longer lists (archived by sandbox cleanup) from the restored strip', async () => {

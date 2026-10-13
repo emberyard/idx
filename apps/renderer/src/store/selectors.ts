@@ -273,6 +273,14 @@ export function homeProjectList(s: Pick<IdxState, 'projects' | 'sessions' | 'pen
 export const focusedProjectId = (s: Pick<IdxState, 'dedicatedProjectId' | 'windowProjectIds' | 'projects'>): string | null =>
   s.dedicatedProjectId && s.windowProjectIds.includes(s.dedicatedProjectId) && s.projects[s.dedicatedProjectId] && !s.projects[s.dedicatedProjectId]!.archived ? s.dedicatedProjectId : null;
 
+/**
+ * ticket 89: archiving `projectId` closes this window when it is that project's own window and nothing else live is in
+ * it (a project window exists only for its project; turning it into a second all-projects window is never wanted).
+ */
+export const closesOnArchive = (s: Pick<IdxState, 'dedicatedProjectId' | 'windowProjectIds' | 'projects' | 'windowKind'>, projectId: string): boolean =>
+  s.windowKind !== 'view' && s.dedicatedProjectId === projectId && s.windowProjectIds.includes(projectId)
+  && s.windowProjectIds.every((id) => id === projectId || !s.projects[id] || s.projects[id]!.archived);
+
 // ---- ticket 76 lists that scale (sidebar sections, browsers) ----
 
 /** Live chats per project, built once per change (500 projects × their chats would be quadratic otherwise). */

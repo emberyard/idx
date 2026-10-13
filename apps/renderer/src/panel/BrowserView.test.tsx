@@ -45,8 +45,25 @@ describe('BrowserView', () => {
     await userEvent.click(await screen.findByRole('button', { name: /localhost:5173.*node · 4100/ }));
     expect(pm().browser.newTab).toHaveBeenCalledWith('p1', 'http://localhost:5173');
     expect(screen.getByRole('button', { name: 'localhost:5173/about' })).toBeInTheDocument();
-    await userEvent.type(screen.getByRole('textbox', { name: 'Search or enter address' }), 'how to center a div{Enter}');
+    await userEvent.type(screen.getByRole('textbox', { name: 'Address' }), 'how to center a div{Enter}');
     expect(pm().browser.newTab).toHaveBeenLastCalledWith('p1', 'how to center a div');
+  });
+
+  it('IDX-87: one address field: the start page has none of its own; the toolbar one has the caret on open', () => {
+    renderWithIdx(<BrowserView projectId="p1" />);
+    act(() => push(state([tab({ url: '', title: '' })])));
+    const start = screen.getByTestId('browser-start');
+    expect(screen.getAllByRole('textbox')).toHaveLength(1);
+    expect(start.querySelector('input, form')).toBeNull();
+    const address = screen.getByRole('textbox', { name: 'Address' });
+    expect(address).toHaveAttribute('placeholder', 'Search or enter address');
+    expect(address).toHaveFocus();
+  });
+
+  it('IDX-87: a page showing does not steal focus into the address bar', () => {
+    renderWithIdx(<BrowserView projectId="p1" />);
+    act(() => push(state([tab()])));
+    expect(screen.getByRole('textbox', { name: 'Address' })).not.toHaveFocus();
   });
 
   it('a new tab shows the start page; a server that starts appears live', async () => {

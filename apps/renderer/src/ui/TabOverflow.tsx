@@ -1,4 +1,5 @@
 import { ChevronDown } from 'lucide-react';
+import { cn } from '../lib/cn';
 import { DropdownMenu } from './DropdownMenu';
 
 /**
@@ -16,14 +17,14 @@ export function splitTabs<T extends { id: string }>(tabs: readonly T[], activeId
 }
 
 /** The "N more" trigger and its menu of overflowed tabs. Renders nothing when nothing overflows. */
-export function TabOverflowMenu({ tabs, label, onSelect }: { tabs: ReadonlyArray<{ id: string; label: string }>; label: string; onSelect(id: string): void }) {
+export function TabOverflowMenu({ tabs, label, onSelect, className }: { tabs: ReadonlyArray<{ id: string; label: string }>; label: string; onSelect(id: string): void; className?: string }) {
   if (tabs.length === 0) return null;
   return (
     <DropdownMenu label={label}
       entries={tabs.map((t) => ({ kind: 'item' as const, id: t.id, label: t.label, onSelect: () => onSelect(t.id) }))}
       trigger={(p) => (
         <button type="button" {...p} aria-label={`${label}: ${tabs.length} more`}
-          className="flex h-control-xs shrink-0 items-center gap-0.5 rounded-md px-1.5 text-xs text-muted-foreground transition-quick hover:bg-hover hover:text-foreground">
+          className={cn('flex h-control-xs shrink-0 items-center gap-0.5 rounded-md px-1.5 text-xs text-muted-foreground transition-quick hover:bg-hover hover:text-foreground', className)}>
           {`${tabs.length} more`}<ChevronDown aria-hidden className="size-icon-sm" />
         </button>
       )} />

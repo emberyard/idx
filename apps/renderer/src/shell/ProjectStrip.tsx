@@ -9,6 +9,7 @@ import { useActions, useClient, useIdx } from '../store/context';
 import { isProjectBusy, stripProjectIds } from '../store/selectors';
 import { DropdownMenu, IconButton, type MenuEntry, StatusGlyph, Truncate } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
+import { TabOverflowMenu } from '../ui/TabOverflow';
 import { indexFromPointer, PROJECT_MIME } from './drag';
 import { windowLabel } from './windowLabel';
 import { ImportTerminalDialog } from './ImportTerminalDialog';
@@ -41,7 +42,11 @@ export function ProjectStrip() {
   }, [renaming]);
   const busyList = busy.split(',');
   const list = useRef<HTMLDivElement>(null);
+  const orderedRef = useRef(ordered);
+  orderedRef.current = ordered;
   const [fade, setFade] = useState<'none' | 'start' | 'end' | 'both'>('none');
+  /** ticket 90: tabs scrolled (even partly) out of the strip, in strip order; they are listed in the "N more" menu. */
+  const [hidden, setHidden] = useState<string[]>([]);
 
   // Each tab may ellipsize down to min(its full width, the `strip-tab-min` token); past that the strip scrolls.
   // Hidden overflow fades out on the side(s) that hold more tabs.
@@ -60,14 +65,36 @@ export function ProjectStrip() {
     setFade(start && end ? 'both' : start ? 'start' : end ? 'end' : 'none');
   }, []);
   useLayoutEffect(updateFade);
+  // ticket 90: a tab is "hidden" when any part of it lies outside the strip's box (the scroller clips it). Measured at
+  // most once per frame, on scroll / resize / tab-set changes, never from its own render: the "N more" button takes
+  // strip width, so measuring after every render fed back into itself (React "maximum update depth", blank window).
+  const hiddenFrame = useRef(0);
+  const measureHidden = useCallback(() => {
+    if (hiddenFrame.current) return;
+    hiddenFrame.current = requestAnimationFrame(() => {
+      hiddenFrame.current = 0;
+      const el = list.current;
+      if (!el) return;
+      const box = el.getBoundingClientRect();
+      const out: string[] = [];
+      for (const pid of orderedRef.current) {
+        const r = tabs.current[pid]?.getBoundingClientRect();
+        if (r && r.width > 0 && (r.left < box.left - 1 || r.right > box.right + 1)) out.push(pid);
+      }
+      setHidden((prev) => (prev.length === out.length && prev.every((x, i) => x === out[i]) ? prev : out));
+    });
+  }, []);
+  useEffect(() => () => { if (hiddenFrame.current) cancelAnimationFrame(hiddenFrame.current); }, []);
+  const orderKey = ordered.join(',');
+  useEffect(() => { measureHidden(); }, [orderKey, measureHidden]);
   useEffect(() => {
     const el = list.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
     // ticket 82: when the window narrows, the tab in front stays in view (it used to scroll out to the right).
-    const ro = new ResizeObserver(() => { updateFade(); activeTab.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); });
+    const ro = new ResizeObserver(() => { updateFade(); measureHidden(); activeTab.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); });
     ro.observe(el);
     return () => ro.disconnect();
-  }, [updateFade]);
+  }, [updateFade, measureHidden]);
   // The active tab is always scrolled into view (opening a project, switching with ⌘1…9).
   const activeTab = useRef<HTMLElement | null>(null);
   useEffect(() => {
@@ -141,7 +168,7 @@ export function ProjectStrip() {
         role="tablist"
         aria-label="Projects"
         data-fade={fade === 'none' ? undefined : fade}
-        onScroll={updateFade}
+        onScroll={() => { updateFade(); measureHidden(); }}
         onWheel={onWheel}
         // The scroller clips overflow on both axes: a breathing inset (cancelled by the negative margin) keeps
         // a focused tab's ring whole.
@@ -233,6 +260,13 @@ export function ProjectStrip() {
           );
         })}
       </div>
+      {/* ticket 90: tabs out of view, one click away (and keyboard: a menu button, arrows, type-ahead). */}
+      <TabOverflowMenu label="More project tabs" className="app-no-drag"
+        tabs={hidden.flatMap((pid) => (projects[pid] ? [{ id: pid, label: projects[pid]!.name }] : []))}
+        onSelect={(pid) => {
+          tabs.current[pid]?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+          void actions.openProject(pid);
+        }} />
       <IconButton label="Open a project" size="sm" variant="ghost-muted" className="app-no-drag" onClick={() => actions.setPaletteOpen(true)}>
         <Plus />
       </IconButton>

@@ -61,6 +61,12 @@ describe('Gemini parity: Home pre-flight', () => {
     const { user, store } = renderWithIdx(<GeminiPreflight />, { client, state: withGemini });
     const notice = await screen.findByTestId('gemini-setup-notice');
     expect(notice).toHaveAttribute('data-kind', 'signed-out');
+    // IDX-88: calm card in both themes: card surface + hairline, ink title; amber only on the small glyph.
+    expect(notice).toHaveClass('bg-card', 'border-border');
+    expect(notice.className).not.toMatch(/warning-(surface|border)/);
+    expect(notice.querySelector('p')).toHaveClass('text-foreground');
+    expect(notice.querySelector('p')).not.toHaveClass('text-warning-foreground');
+    expect(within(notice).getByTestId('gemini-setup-glyph')).toHaveClass('text-warning-foreground', 'size-icon-sm');
     expect(notice).toHaveTextContent('0.63.0');
     // Google's 19 May 2026 post: free personal sign-in stopped 18 June; the free key tier is attributed to the quota page.
     expect(notice).toHaveTextContent("250 requests a day, Flash models (per Google's quota page)");

@@ -4,6 +4,7 @@ import type { Project, Session } from '../host/rpc';
 import type { AttachmentRef, HostClient, PanelTab, PermissionAnswerExtra, PermissionDecision, PermissionMode, PhoneState, TerminalChat } from '../host/rpc';
 import { type DockedView, preload, type ViewSpec } from '../host/preload';
 import { claudeNotFoundDetail, cliNotFound } from '../host/client';
+import { plural } from '../lib/format';
 import { uid } from '../lib/uid';
 import { toast } from '../ui/Toast';
 import { loadMessages, loadSessions, loadUntilMessage } from './hydrate';
@@ -11,7 +12,7 @@ import { modeForProject, rememberMode } from './modes';
 import { usePrefs } from '../theme/prefs';
 import { profileForProject, rememberProfile, sortProfiles } from './profiles';
 import { preferredModel, rememberModel } from '../composer/modelPrefs';
-import { byPinRank, focusedProjectId, nextAttention, poppedSession, quickChatConversations, sessionLabel, selectActiveSessionId, stripOrder, windowPlaces } from './selectors';
+import { byPinRank, closesOnArchive, focusedProjectId, nextAttention, poppedSession, quickChatConversations, sessionLabel, selectActiveSessionId, stripOrder, windowPlaces } from './selectors';
 import type { ResizablePart } from '../shell/layout';
 import type { BrowserSpec, ClosedEntry, DiffTarget, IdxStore, NavState, PaletteScope, SettingsSection, TerminalTab } from './store';
 
@@ -165,6 +166,8 @@ export interface Actions {
   setPaletteOpen(open: boolean, scope?: PaletteScope): void;
   createSandbox(): Promise<void>;
   addFolder(): Promise<void>;
+  /** ticket 99: folders dropped on the sidebar or Home's Projects become projects (the last one opens); files are refused. */
+  addFolders(paths: readonly string[]): Promise<void>;
   /** Opens a terminal tab; with a session id it hands that Claude session to the CLI (terminal-only commands). */
   /** `remoteControl`: the handoff starts `claude --resume … --remote-control` (phone fallback). */
   openTerminal(handoffSessionId?: string, opts?: { remoteControl?: boolean }): Promise<string | null>;
@@ -252,6 +255,17 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   const placeHere = async (projectId: string, sessionId?: string): Promise<boolean> =>
     get().windowProjectIds.includes(projectId) || (await preload().openPlace(projectId, sessionId ? { sessionId } : {})).here;
 
+  /**
+   * ticket 99: a folder just added (picked or dropped) opens like any project (ticket 76: from a project window, in its own
+   * window) and the caret lands in its composer, ready for the first message.
+   */
+  const openAdded = async (p: Project) => {
+    set((s) => ({ projects: { ...s.projects, [p.id]: p } }));
+    if (!(await placeHere(p.id))) return;
+    await openProject(p.id);
+    set((s) => ({ view: 'chat', composerFocus: s.composerFocus + 1 }));
+  };
+
   /** A pick on the blank composer applies to the session it creates; the one after starts from the resolved mode again. */
   const resetDraftMode = (projectId: string) => set((s) => ({ draft: { ...s.draft, mode: modeForProject(projectId) } }));
 
@@ -267,7 +281,9 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
 
   const newSession = async (): Promise<Session | null> => {
     const s = get();
-    if (!s.activeProjectId || !s.draft.profileId) return null;
+    // ticket 99: ⌘T on Home has no project to add a chat to: it is New chat (the composer, ready to type), never nothing.
+    if (!s.activeProjectId) { goHome(); return null; }
+    if (!s.draft.profileId) return null;
     // ⌘T on a blank session reuses it instead of piling up empty "New session" rows.
     const blank = emptyActiveSession();
     if (blank) {
@@ -294,6 +310,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       if (session.model) rememberModel(session.projectId, session.model);
       resetDraftMode(session.projectId);
       selectSession(session.projectId, session.id);
+      // ticket 99: the caret lands in the new chat's composer (a sidebar menu or ⌘K would otherwise keep focus).
+      set((st) => ({ composerFocus: st.composerFocus + 1 }));
       return session;
     } catch (e) {
       failSend("Couldn't start the chat")(e);
@@ -718,6 +736,19 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     async archiveProject(projectId) {
       const before = get().projects[projectId];
       if (!before) return;
+      // ticket 89: archived from inside its own project window → that window closes (it never becomes a second
+      // all-projects window showing Home). Nothing changes on screen until the host agrees; a failure keeps it open.
+      // Settings ▸ Archive brings the project back (as a tab in a main window).
+      if (closesOnArchive(get(), projectId)) {
+        try {
+          await client.call('project.archive', { projectId });
+        } catch (e) {
+          fail("Couldn't archive the project")(e);
+          return;
+        }
+        preload().closeThisWindow();
+        return;
+      }
       const wasActive = get().activeProjectId === projectId;
       const order = stripOrder(get());
       const at = order.indexOf(projectId);
@@ -1058,13 +1089,25 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     async addFolder() {
       const path = await preload().pickFolder();
       if (!path) return;
-      const p = await client.call('project.create', { path }).catch(fail("Couldn't add folder"));
-      if (p) {
-        set((s) => ({ projects: { ...s.projects, [p.id]: p } }));
-        // ticket 76: a folder added from a project window opens in its own new window (an already-open one is focused).
-        if (!(await placeHere(p.id))) return;
-        await openProject(p.id);
+      const p = await client.call('project.create', { path }).catch(fail("Couldn't add the folder"));
+      if (p) await openAdded(p);
+    },
+    async addFolders(paths) {
+      const added: Project[] = [];
+      const refused: string[] = [];
+      for (const path of paths) {
+        // The host refuses anything that is not a folder ("Not a folder: …"); an existing project is just reopened.
+        const p = await client.call('project.create', { path }).catch(() => null);
+        if (p) added.push(p); else refused.push(path.split('/').filter(Boolean).pop() ?? path);
       }
+      if (refused.length > 0) {
+        toast({ title: refused.length === 1 ? `Couldn't add ${refused[0]}` : `Couldn't add ${plural(refused.length, 'item')}`,
+          description: 'Only folders can be added as projects. Drop a file on the chat to attach it.', tone: 'warning' });
+      }
+      if (added.length === 0) return;
+      set((s) => ({ projects: { ...s.projects, ...Object.fromEntries(added.map((p) => [p.id, p])) } }));
+      if (added.length > 1) toast({ title: `Added ${plural(added.length, 'project')}`, tone: 'success' });
+      await openAdded(added[added.length - 1]!);
     },
     async openTerminal(handoffSessionId, opts) {
       const projectId = get().activeProjectId;
