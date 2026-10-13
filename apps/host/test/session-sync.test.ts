@@ -258,6 +258,7 @@ describe('IDX-77 live follow (terminal visible beside the chat)', () => {
   it('terminal turns appear while handed off (read-only, one marker), a half-written reply is completed in place', async () => {
     const projectId = setup();
     const { id, file } = geminiChat(projectId);
+    live.add('t1');
     await sessions.pauseForHandoff(id, 't1');
     // Mid-write (just modified): not applied yet.
     appendFileSync(file, j({ id: 'u2', type: 'user', content: [{ text: 'list files' }] })
@@ -281,5 +282,20 @@ describe('IDX-77 live follow (terminal visible beside the chat)', () => {
     const marks = synced(id);
     expect(marks).toHaveLength(1); // one marker for the whole handoff
     expect(marks[0]!.parts[0]).toMatchObject({ count: 3 }); // u2, a2, u3 (a2's tool result belongs to a2)
+  });
+
+  it('IDX-117: a chat whose terminal tab has not started (relaunch, 100+ tabs) is not read until it does', async () => {
+    const projectId = setup();
+    const { id, file } = geminiChat(projectId);
+    live.add('t9');
+    await sessions.pauseForHandoff(id, 't9');
+    live.delete('t9'); // the app quit: the tab is restored lazily, its CLI not running yet
+    appendFileSync(file, j({ id: 'u2', type: 'user', content: [{ text: 'list files' }] }));
+    settle(file);
+    await tick(id);
+    expect(synced(id)).toHaveLength(0);
+    live.add('t9'); // the tab started again
+    await tick(id);
+    expect(synced(id)).toHaveLength(1);
   });
 });

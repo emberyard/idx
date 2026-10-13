@@ -1,6 +1,8 @@
 import { PRODUCT_NAME } from '#config';
 import type { Project } from '../host/rpc';
-import { isQuickChat, isSandbox, projectLabel } from '../store/selectors';
+import { isQuickChat, isSandbox, projectLabel, selectActiveSessionId } from '../store/selectors';
+import { useActions, useIdx } from '../store/context';
+import { Button } from '../ui';
 
 /**
  * Title over the centred composer of an empty chat. A quick chat's folder name is generated, so it is never shown.
@@ -8,11 +10,17 @@ import { isQuickChat, isSandbox, projectLabel } from '../store/selectors';
  */
 export function NewChatHero({ project }: { project: Project | undefined }) {
   const quick = isQuickChat(project);
+  const actions = useActions();
+  // ticket 115: a blank Claude chat can run as the real CLI instead (same chat; Chat | Terminal in its header later).
+  const blankClaude = useIdx((s) => { const id = selectActiveSessionId(s); return id ? s.sessions[id]?.kind === 'claude' ? id : null : null; });
   return (
     <div className="mx-auto flex w-full max-w-chat flex-col items-center gap-1 px-gutter pb-5 text-center">
       <h1 className="text-xl font-semibold text-foreground">{quick || !project ? 'Start a chat' : `Start a chat in ${projectLabel(project)}`}</h1>
       {quick ? <p className="text-sm text-muted-foreground">A quick chat, no folder needed. Keep it as a project any time.</p>
         : isSandbox(project) ? <p className="text-sm text-muted-foreground">A sandbox: {PRODUCT_NAME} keeps its folder. Keep it as a project to move it somewhere of yours.</p> : null}
+      {blankClaude ? (
+        <Button size="sm" variant="ghost-muted" onClick={() => void actions.openChatTerminal(blankClaude)}>Open in the Claude terminal instead</Button>
+      ) : null}
     </div>
   );
 }

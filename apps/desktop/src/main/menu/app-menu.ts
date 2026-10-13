@@ -51,6 +51,7 @@ export function buildAppMenuTemplate(d: AppMenuDeps): MenuItemConstructorOptions
         sc('chat.new'),
         sc('session.new'),
         sc('sandbox.new'),
+        sc('claude.terminal'),
         { ...sc('window.new'), click: () => d.newWindow() },
         sc('project.open'),
         sep,

@@ -1,4 +1,4 @@
-import { PictureInPicture2, Plus, SquareTerminal, X } from 'lucide-react';
+import { Bot, PictureInPicture2, Plus, SquareTerminal, X } from 'lucide-react';
 import type { View } from '../host/rpc';
 import { poppedElsewhere, projectLabel } from '../store/selectors';
 import { useShallow } from 'zustand/react/shallow';
@@ -15,6 +15,7 @@ import { Dialog } from '../ui/Dialog';
 import { EMPTY_TERMINALS, type TerminalTab } from '../store/store';
 import { TerminalView, useTerminalRegistry } from '../terminal';
 import { Button, EmptyState, IconButton } from '../ui';
+import { usePrefs } from '../theme/prefs';
 
 type OpenSpec = ComponentProps<typeof TerminalView>['open'];
 
@@ -45,10 +46,12 @@ export function terminalLabels(tabs: readonly TerminalTab[], projectName: string
  * Every tab stays mounted so its xterm survives tab switches; only the current one is visible.
  */
 export function TerminalPanel({ projectId }: { projectId: string }) {
-  const tabs = useIdx((s) => s.terminals[projectId] ?? EMPTY_TERMINALS);
+  // ticket 115: a chat's own terminal lives in the chat column, not here.
+  const tabs = useIdx(useShallow((s: IdxState) => (s.terminals[projectId] ?? EMPTY_TERMINALS).filter((t) => t.inChat !== true)));
   const cwd = useIdx((s) => s.projects[projectId]?.path ?? '');
   const actions = useActions();
   const registry = useTerminalRegistry();
+  const autoResume = usePrefs((p) => p.autoResumeClaude);
   const [active, setActive] = useState<string | null>(null);
   const current = tabs.some((t) => t.id === active) ? active : tabs.at(-1)?.id ?? null;
   const projectName = useIdx((s) => projectLabel(s.projects[projectId]));
@@ -103,7 +106,10 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
     return (
       <>
         <EmptyState icon={SquareTerminal} title="No terminal yet" description="Opens in the project folder."
-          action={<Button size="sm" onClick={() => void actions.openTerminal()}>New terminal</Button>} />
+          action={<div className="flex items-center gap-2">
+            <Button size="sm" onClick={() => void actions.openTerminal()}>New terminal</Button>
+            <Button size="sm" variant="outline" onClick={() => void actions.newClaudeTerminal()}>New Claude terminal</Button>
+          </div>} />
         {confirmDialog}
       </>
     );
@@ -119,6 +125,8 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
         ))}
         <TabOverflowMenu label="More terminals" tabs={strip.overflow.map(({ id, i }) => ({ id, label: labels[i] ?? '' }))} onSelect={setActive} />
         <IconButton label="New terminal tab" size="xs" variant="ghost-muted" onClick={() => void actions.openTerminal()}><Plus /></IconButton>
+        {/* ticket 115: one click: a Claude chat running the real CLI, in the chat column (⌥⌘T). */}
+        <IconButton label="New Claude chat in a terminal" size="xs" variant="ghost-muted" onClick={() => void actions.newClaudeTerminal()}><Bot /></IconButton>
         <div className="flex-1" />
         {currentTab && !popped[currentTab.id] ? (
           <IconButton label="Pop out terminal" size="xs" variant="ghost-muted"
@@ -133,7 +141,7 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
           const open: OpenSpec = { projectId, cwd, ...RENDERER.terminalInitial, ...(t.launch ? { launch: t.launch } : {}), ...(t.restored ? { restore: true } : {}) };
           return (
             <div key={t.id} role="tabpanel" hidden={t.id !== current} className={cn('absolute inset-0 flex flex-col', popped[t.id] ? 'bg-background' : 'bg-well p-3')}>
-              {popped[t.id] ? <PoppedOutStub view={popped[t.id]!} /> : <TerminalView terminalId={t.id} open={open} visible={t.id === current} />}
+              {popped[t.id] ? <PoppedOutStub view={popped[t.id]!} /> : <TerminalView terminalId={t.id} open={open} visible={t.id === current} autoResume={autoResume} />}
             </div>
           );
         })}

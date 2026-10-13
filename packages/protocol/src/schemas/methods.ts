@@ -194,6 +194,8 @@ export const methods = {
       permissionMode: PermissionMode.optional(),
       /** IDX-68: the user just confirmed this metered account for the project (recorded once). */
       meteredConsent: z.boolean().optional(),
+      /** IDX-115: record the chat but start no CLI: it opens in a terminal tab (`claude --session-id`). */
+      deferStart: z.boolean().optional(),
     }),
     result: Session,
   },

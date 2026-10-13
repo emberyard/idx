@@ -3,6 +3,8 @@ import { create } from 'zustand';
 import type { PermissionMode } from '../host/rpc';
 
 export type ChatWidth = 'normal' | 'wide' | 'full';
+/** ticket 115: where a Claude chat opens: the chat view, or the real `claude` CLI in a terminal in the chat column. */
+export type ChatSurface = 'chat' | 'terminal';
 export interface Prefs {
   defaultMode: PermissionMode;
   defaultProfileId: string | null;
@@ -33,11 +35,19 @@ export interface Prefs {
   editor: EditorChoice | null;
   /** Gemini profiles whose user picked the Antigravity login over an API key (Settings ▸ Profiles). */
   geminiSignIn: Record<string, GeminiSignIn>;
+  /** ticket 115: Settings ▸ General ▸ Open new chats as. */
+  chatSurface: ChatSurface;
+  /** ticket 115: a project's own choice (absent = the Settings default). */
+  chatSurfaceByProject: Record<string, ChatSurface>;
+  /** ticket 117: a Claude terminal restored after a relaunch resumes its conversation when it is first shown (off = offer Resume). */
+  autoResumeClaude: boolean;
 }
 export const DEFAULT_PREFS: Prefs = {
   defaultMode: DEFAULT_PERMISSION_MODE, defaultProfileId: null, chatWidth: 'normal', sessionHeader: true, profileByProject: {}, modeByProject: {}, bypassConfirmed: {}, alwaysBypass: false, alwaysBypassIntroduced: false,
   lastModel: null, lastMode: null, lastProfileId: null, editor: null, geminiSignIn: {},
+  chatSurface: 'chat', chatSurfaceByProject: {}, autoResumeClaude: true,
 };
+const isSurface = (v: unknown): v is ChatSurface => v === 'chat' || v === 'terminal';
 
 const MODES: ReadonlySet<string> = new Set(PERMISSION_MODE_IDS);
 const isMode = (v: unknown): v is PermissionMode => typeof v === 'string' && MODES.has(v);
@@ -71,6 +81,9 @@ export function sanitizePrefs(raw: unknown): Prefs {
     geminiSignIn: isRecord(r.geminiSignIn)
       ? Object.fromEntries(Object.entries(r.geminiSignIn).filter((e): e is [string, GeminiSignIn] => e[1] === 'api-key' || e[1] === 'agy' || e[1] === 'agy-business'))
       : {},
+    chatSurface: isSurface(r.chatSurface) ? r.chatSurface : DEFAULT_PREFS.chatSurface,
+    chatSurfaceByProject: isRecord(r.chatSurfaceByProject) ? Object.fromEntries(Object.entries(r.chatSurfaceByProject).filter((e): e is [string, ChatSurface] => isSurface(e[1]))) : {},
+    autoResumeClaude: r.autoResumeClaude !== false,
   };
 }
 
@@ -87,13 +100,27 @@ export const usePrefs = create<Prefs & { update(p: Partial<Prefs>): void }>((set
   update(p) {
     const {
       defaultMode, defaultProfileId, chatWidth, sessionHeader, profileByProject, modeByProject, bypassConfirmed, alwaysBypass, alwaysBypassIntroduced,
-      lastModel, lastMode, lastProfileId, editor, geminiSignIn,
+      lastModel, lastMode, lastProfileId, editor, geminiSignIn, chatSurface, chatSurfaceByProject, autoResumeClaude,
     } = { ...get(), ...p };
     const next: Prefs = {
       defaultMode, defaultProfileId, chatWidth, sessionHeader, profileByProject, modeByProject, bypassConfirmed, alwaysBypass, alwaysBypassIntroduced,
-      lastModel, lastMode, lastProfileId, editor, geminiSignIn,
+      lastModel, lastMode, lastProfileId, editor, geminiSignIn, chatSurface, chatSurfaceByProject, autoResumeClaude,
     };
     localStorage.setItem(RENDERER.storage.prefs, JSON.stringify(next));
     set(next);
   },
 }));
+
+/** ticket 115: how a new Claude chat in this project opens (the project's own choice, else Settings). */
+export function surfaceForProject(projectId: string | null): ChatSurface {
+  const p = usePrefs.getState();
+  return (projectId ? p.chatSurfaceByProject[projectId] : undefined) ?? p.chatSurface;
+}
+
+/** ticket 115: null = follow Settings. */
+export function setProjectSurface(projectId: string, surface: ChatSurface | null): void {
+  const { chatSurfaceByProject, update } = usePrefs.getState();
+  const next = { ...chatSurfaceByProject };
+  if (surface === null) delete next[projectId]; else next[projectId] = surface;
+  update({ chatSurfaceByProject: next });
+}

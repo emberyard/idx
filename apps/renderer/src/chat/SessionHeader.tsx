@@ -12,7 +12,9 @@ import type { IdxState } from '../store/store';
 import { fullHistory } from '../store/hydrate';
 import { hasPlaceholderName, isQuickChat, projectLabel, selectActiveSessionId, sessionLabel } from '../store/selectors';
 import { PIN_AVAILABLE, useSessionActions } from '../store/sessionActions';
-import { usePrefs } from '../theme/prefs';
+import { type ChatSurface, setProjectSurface, usePrefs } from '../theme/prefs';
+import { useChatTerminalTab } from './ChatTerminal';
+import { Segmented } from '../ui/Segmented';
 import { useOpenInEntries } from '../lib/editor';
 import { Button, DropdownMenu, IconButton, type MenuEntry, Tooltip, Truncate } from '../ui';
 import { transcriptMarkdown } from './transcriptMarkdown';
@@ -73,9 +75,9 @@ function TitleEditor({ initial, onDone, className }: { initial: string; onDone: 
  * project / title (click to rename), the session's cost so far, and the session menu (⋯, also on the title's chevron).
  * The model and mode live only in the composer (ticket 58: shown once).
  */
-type HeaderFields = Pick<Session, 'projectId' | 'title' | 'providerSessionId' | 'pinned' | 'kind'>;
+type HeaderFields = Pick<Session, 'projectId' | 'title' | 'providerSessionId' | 'pinned' | 'kind'> & { handedOff: boolean };
 function headerFields(s: Session | undefined): HeaderFields | undefined {
-  return s && { projectId: s.projectId, title: s.title, providerSessionId: s.providerSessionId, pinned: s.pinned, kind: s.kind };
+  return s && { projectId: s.projectId, title: s.title, providerSessionId: s.providerSessionId, pinned: s.pinned, kind: s.kind, handedOff: s.handoff !== undefined };
 }
 
 /**
@@ -101,6 +103,10 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
   const [menuOpen, setMenuOpen] = useState(false);
   const handoff = useOpenInTerminalConfirm();
   const phone = useIdx((s) => (sessionId ? s.phone[sessionId] : undefined));
+  // ticket 115: Chat ↔ Terminal: the same conversation in the chat view or in the real `claude` CLI (one writer at a time).
+  const chatTerm = useChatTerminalTab(session?.projectId ?? null, sessionId);
+  const surfaceDefault = usePrefs((p) => p.chatSurface);
+  const projectSurface = usePrefs((p) => (session ? p.chatSurfaceByProject[session.projectId] : undefined));
   const startedId = session?.providerSessionId !== undefined ? sessionId : null;
   // ticket 63: a started chat's phone access as the host knows it now; 'phone' events keep it current afterwards.
   useEffect(() => {
@@ -151,7 +157,14 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
         description: started ? 'Terminal with Remote Control' : 'After the first reply', onSelect: () => handoff.confirm(() => void actions.openTerminal(sessionId, { remoteControl: true })) } satisfies MenuEntry,
     ] : []),
     // Claude and (Gemini parity) Gemini sessions hand off to their CLI (one writer at a time: confirm first); a resume command is offered when there is one.
-    ...(canHandOff(session) ? [{ kind: 'item', id: 'terminal', label: 'Open in terminal', icon: SquareTerminal, disabled: !started, ...(started ? {} : { description: 'After the first reply' }), onSelect: () => handoff.confirm(() => void actions.openTerminal(sessionId)) } satisfies MenuEntry] : []),
+    // ticket 115: a Claude chat can start in a terminal before its first reply (`claude --session-id`); Gemini needs one first.
+    ...(canHandOff(session) ? [{ kind: 'item', id: 'terminal', label: 'Open in terminal', icon: SquareTerminal, disabled: !started && session.kind !== 'claude', ...(started || session.kind === 'claude' ? {} : { description: 'After the first reply' }), onSelect: () => handoff.confirm(() => void actions.openTerminal(sessionId)) } satisfies MenuEntry] : []),
+    // ticket 115: how new Claude chats open in this project (a project's own choice; the other one follows Settings).
+    ...(session.kind === 'claude' && project ? (['chat', 'terminal'] as const).map((v) => ({
+      kind: 'item', id: `surface-${v}`, label: v === 'chat' ? 'New chats here open as Chat' : 'New chats here open as Terminal',
+      checked: (projectSurface ?? surfaceDefault) === v, ...(projectSurface === undefined && surfaceDefault === v ? { description: 'Settings default' } : {}),
+      onSelect: () => setProjectSurface(project.id, v === surfaceDefault ? null : v),
+    } satisfies MenuEntry)) : []),
     ...(resume ? [{ kind: 'item', id: 'copy-resume', label: 'Copy resume command', icon: Copy, onSelect: () => copyText(resume, 'Resume command') } satisfies MenuEntry] : []),
     // Decision D4: the session's folder in any installed editor, config order; Finder is Reveal in Finder.
     ...(project ? [{ kind: 'separator', id: 'sep-open-in' } satisfies MenuEntry, ...openIn(project.path)] : []),
@@ -188,6 +201,16 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
             : `This chat so far: ${formatTokens(usage.totalTokens)} tokens (this CLI reports no cost estimate). Each turn shows its share on hover: on Worked for…, or under a text-only answer.`}>
           {hasCost(usage) ? `≈ ${formatUsd(usage.totalCostUsd)} · ${formatTokens(usage.totalTokens)} tokens` : `${formatTokens(usage.totalTokens)} tokens`}
         </span>
+      ) : null}
+      {session.kind === 'claude' && !inViewWindow ? (
+        <Segmented<ChatSurface> label="Show this chat as" {...(noDrag ? { className: noDrag } : {})} value={chatTerm ? 'terminal' : 'chat'}
+          options={[{ value: 'chat', label: 'Chat', hint: 'The chat view' }, { value: 'terminal', label: 'Terminal', hint: 'The claude CLI in a terminal (same conversation)' }]}
+          onValueChange={(v) => {
+            if (v === 'terminal' && !chatTerm) {
+              if (started && !session.handedOff) handoff.confirm(() => void actions.openChatTerminal(sessionId));
+              else void actions.openChatTerminal(sessionId);
+            } else if (v === 'chat' && chatTerm) void actions.returnToChat(sessionId);
+          }} />
       ) : null}
       <AccountChip sessionId={sessionId} className={noDrag} />
       <PhoneChip phone={phone} className={noDrag} />

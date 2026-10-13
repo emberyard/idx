@@ -9,7 +9,8 @@ import { uid } from '../lib/uid';
 import { toast } from '../ui/Toast';
 import { loadMessages, loadSessions, loadUntilMessage } from './hydrate';
 import { modeForProject, rememberMode } from './modes';
-import { usePrefs } from '../theme/prefs';
+import { type ChatSurface, surfaceForProject, usePrefs } from '../theme/prefs';
+import { chatTerminalTab } from '../chat/ChatTerminal';
 import { profileForProject, rememberProfile, sortProfiles } from './profiles';
 import { preferredModel, rememberModel } from '../composer/modelPrefs';
 import { closePanelTab, type CloseStep, type FocusPane, nextClose } from './closeFocused';
@@ -36,7 +37,12 @@ export interface Actions {
   selectSession(projectId: string, sessionId: string | null): void;
   /** Opens the session, loads history back to `messageId` and asks the transcript to scroll to and highlight it. */
   revealMessage(hit: { projectId: string; sessionId: string; messageId: string; ts: number }): Promise<void>;
-  newSession(): Promise<Session | null>;
+  /** `as`: ticket 115: open it in the chat view or as `claude` in the chat column's terminal (default: the project's choice). */
+  newSession(opts?: { as?: ChatSurface }): Promise<Session | null>;
+  /** ticket 115: ⌥⌘T: a new Claude chat in this project, running the real `claude` CLI in a terminal. */
+  newClaudeTerminal(): Promise<Session | null>;
+  /** ticket 115: show this Claude chat as its terminal (the CLI resumes it; one writer at a time) in the chat column. */
+  openChatTerminal(sessionId: string): Promise<void>;
   /**
    * ⌘N / New chat. Without a prompt it creates NOTHING (Polish A, the Claude Desktop pattern): the window goes to the
    * Home composer, focused, and the quick chat and its folder (`<date>-<first words>-<id>`) are made when the first
@@ -309,14 +315,41 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     return (s.messages[id]?.length ?? 0) === 0 && (s.queued[id]?.length ?? 0) === 0 ? sess : null;
   };
 
-  const newSession = async (): Promise<Session | null> => {
+  /**
+   * ticket 115: the chat's terminal in the chat column. A tab that already holds it (this window's panel, or one restored after a
+   * relaunch) moves there; otherwise a new tab runs `claude --resume` (or `--session-id` for a chat with nothing said yet).
+   */
+  const openChatTerminal = async (sessionId: string): Promise<void> => {
+    const sess = get().sessions[sessionId];
+    if (!sess) return;
+    const pid = sess.projectId;
+    const held = sess.handoff?.terminalId;
+    set((st) => {
+      const tabs = st.terminals[pid] ?? [];
+      const mine = tabs.find((t) => (held !== undefined && t.id === held) || (t.launch?.type === 'claude-handoff' && t.launch.sessionId === sessionId));
+      const next: TerminalTab[] = mine
+        ? tabs.map((t) => (t === mine ? { ...t, inChat: true as const } : t))
+        : [...tabs, { id: held ?? uid('term'), launch: { type: 'claude-handoff', sessionId, remoteControl: false }, inChat: true as const, ...(held ? { restored: true as const } : {}) }];
+      return { terminals: { ...st.terminals, [pid]: next } };
+    });
+    selectSession(pid, sessionId);
+    set({ view: 'chat' });
+  };
+
+  const newSession = async (opts: { as?: ChatSurface } = {}): Promise<Session | null> => {
     const s = get();
     // ticket 99: ⌘T on Home has no project to add a chat to: it is New chat (the composer, ready to type), never nothing.
     if (!s.activeProjectId) { goHome(); return null; }
     if (!s.draft.profileId) return null;
-    // ⌘T on a blank session reuses it instead of piling up empty "New session" rows.
-    const blank = emptyActiveSession();
-    if (blank) {
+    const kind = s.profiles.find((p) => p.id === s.draft.profileId)?.provider ?? 'claude';
+    // ticket 115: Claude chats of a "Terminal" project open as the real CLI (Gemini chats keep the chat view).
+    const inTerminal = kind === 'claude' && (opts.as ?? surfaceForProject(s.activeProjectId)) === 'terminal';
+    // ⌘T on a blank session reuses it instead of piling up empty "New session" rows. ticket 115: a chat running in a
+    // terminal is never blank here (its conversation lives in the CLI, not in this window's messages).
+    const maybeBlank = emptyActiveSession();
+    const blank = maybeBlank && !maybeBlank.handoff && !chatTerminalTab(s, maybeBlank.projectId, maybeBlank.id) ? maybeBlank : null;
+    if (blank && inTerminal && blank.kind === 'claude') { await openChatTerminal(blank.id); return blank; }
+    if (blank && !inTerminal) {
       set((st) => ({ view: 'chat', composerFocus: st.composerFocus + 1 }));
       return blank;
     }
@@ -325,15 +358,18 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         projectId: s.activeProjectId,
         profileId: s.draft.profileId,
         // Gemini parity: the session runs the draft profile's CLI (a Gemini profile → a Gemini session).
-        kind: s.profiles.find((p) => p.id === s.draft.profileId)?.provider ?? 'claude',
+        kind,
         permissionMode: s.draft.mode,
         ...(s.draft.model ? { model: s.draft.model } : {}),
+        // ticket 115: no SDK process: the terminal's `claude --session-id` starts the conversation.
+        ...(inTerminal ? { deferStart: true } : {}),
       });
       set((st) => ({ sessions: { ...st.sessions, [session.id]: session }, messagesLoad: { ...st.messagesLoad, [session.id]: { status: 'ready', error: null } } }));
       rememberProfile(session.projectId, session.profileId);
       if (session.permissionMode) rememberMode(session.projectId, session.permissionMode);
       if (session.model) rememberModel(session.projectId, session.model);
       resetDraftMode(session.projectId);
+      if (inTerminal) { await openChatTerminal(session.id); return session; }
       selectSession(session.projectId, session.id);
       // ticket 99: the caret lands in the new chat's composer (a sidebar menu or ⌘K would otherwise keep focus).
       set((st) => ({ composerFocus: st.composerFocus + 1 }));
@@ -433,7 +469,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     }
     if (!sessionId) {
       // On Home (no project in front) the first message starts a sandbox chat; in a project, a session.
-      const created = get().activeProjectId ? await newSession() : await startChat(text);
+      const created = get().activeProjectId ? await newSession({ as: 'chat' }) : await startChat(text);
       if (!created) return notSent();
       sessionId = created.id;
     }
@@ -693,6 +729,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     },
     selectSession,
     newSession,
+    newClaudeTerminal: () => newSession({ as: 'terminal' }),
+    openChatTerminal,
     newChat,
     async openChat(projectId, sessionId) {
       // ticket 7: the chat (asked for, or the one in front of it) is popped out: focus its window instead.

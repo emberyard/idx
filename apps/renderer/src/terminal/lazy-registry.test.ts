@@ -15,7 +15,7 @@ it('loads the xterm-backed registry on the first attach and then delegates', asy
   const el = document.createElement('div');
   const open = { terminalId: 't1', projectId: 'p', cwd: '/p', cols: 80, rows: 24 };
   expect(await lazy.attach(el, open)).toEqual({ terminalId: 't1', lease: 1 });
-  expect(createDefaultRegistry).toHaveBeenCalledWith(client);
+  expect(createDefaultRegistry).toHaveBeenCalledWith(client, {});
   expect(real.attach).toHaveBeenCalledWith(el, open);
   await lazy.attach(el, open);
   expect(createDefaultRegistry).toHaveBeenCalledOnce();

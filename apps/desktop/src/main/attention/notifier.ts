@@ -1,3 +1,4 @@
+import { ATTENTION, PRODUCT_NAME } from '@idx/protocol/config';
 import type { AttentionItem, PendingPermission } from '../host/host-api';
 import type { Log } from '../log';
 import { NOTIFY_ACTION, badgeCount, badgeText, type DockEntry, dockEntries, newAttention, notificationCopy, permissionLine } from './attention';
@@ -23,14 +24,46 @@ export interface NotifierDeps {
   log: Log;
   /** IDX-52: fallback title (no project name): the running identity's name. Defaults to PRODUCT_NAME. */
   appName?: string;
+  /** IDX-116: clock + timers (tests). */
+  now?: () => number;
+  setTimer?: (fn: () => void, ms: number) => unknown;
+}
+
+/** IDX-116: how many notifications may go out now, per chat and across chats. */
+export class NotifyLimiter {
+  private readonly lastBySession = new Map<string, number>();
+  private sent: number[] = [];
+  held = 0;
+  constructor(private readonly o = { cooldownMs: ATTENTION.notifyCooldownMs, burstMax: ATTENTION.notifyBurstMax, windowMs: ATTENTION.notifyBurstWindowMs }) {}
+
+  /** 'show' = notify now; 'cooldown' = this chat notified a moment ago (dropped); 'held' = over the burst (summarised). */
+  take(sessionId: string, now: number): 'show' | 'cooldown' | 'held' {
+    const last = this.lastBySession.get(sessionId);
+    if (last !== undefined && now - last < this.o.cooldownMs) return 'cooldown';
+    this.sent = this.sent.filter((t) => now - t < this.o.windowMs);
+    if (this.sent.length >= this.o.burstMax) { this.held++; this.lastBySession.set(sessionId, now); return 'held'; }
+    this.sent.push(now);
+    this.lastBySession.set(sessionId, now);
+    return 'show';
+  }
+
+  /** ms until the burst window frees a slot (for the summary). */
+  waitMs(now: number): number {
+    const oldest = this.sent[0];
+    return oldest === undefined ? 0 : Math.max(0, this.o.windowMs - (now - oldest));
+  }
 }
 
 export class AttentionNotifier {
   private last: AttentionItem[] | null = null;
   private inflight: Promise<void> | null = null;
   private again = false;
+  private readonly limiter = new NotifyLimiter();
+  private summaryTimer = false;
 
   constructor(private readonly d: NotifierDeps) {}
+
+  private now(): number { return (this.d.now ?? Date.now)(); }
 
   refresh(): Promise<void> {
     if (this.inflight) { this.again = true; return this.inflight; }
@@ -55,7 +88,27 @@ export class AttentionNotifier {
     const fresh = this.last === null ? [] : newAttention(this.last, items); // never spam pre-existing items at launch
     this.last = items;
     if (this.d.appFocused()) return;
-    for (const item of fresh) await this.show(item);
+    for (const item of fresh) {
+      const take = this.limiter.take(item.sessionId, this.now());
+      if (take === 'show') await this.show(item);
+      else if (take === 'held') this.scheduleSummary();
+    }
+  }
+
+  /** Held-back notifications become one "N more need you" when the burst window ends (if any still wait). */
+  private scheduleSummary(): void {
+    if (this.summaryTimer) return;
+    this.summaryTimer = true;
+    const run = (): void => {
+      this.summaryTimer = false;
+      const n = this.limiter.held;
+      this.limiter.held = 0;
+      const waiting = (this.last ?? []).filter((i) => i.kind !== 'done');
+      if (n === 0 || waiting.length === 0 || this.d.appFocused()) return;
+      const first = waiting[0]!;
+      this.d.notify({ title: this.d.appName ?? PRODUCT_NAME, body: `${n === 1 ? '1 more chat needs' : `${n} more chats need`} you` }, () => this.d.focusSession(first.projectId, first.sessionId), []);
+    };
+    (this.d.setTimer ?? ((fn: () => void, ms: number) => setTimeout(fn, ms)))(run, Math.max(ATTENTION.notifySummaryMinDelayMs, this.limiter.waitMs(this.now())));
   }
 
   private async show(item: AttentionItem): Promise<void> {

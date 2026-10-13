@@ -1,0 +1,146 @@
+// A fake `claude` for live checks (IDX-117): behaves enough like the real TUI for IDX's terminal paths, never signs in,
+// never calls a model. Raw-mode input, colours and Unicode in its banner, `--resume <id>` (fails like the real CLI when
+// there is no conversation) and `--session-id <id>`, a transcript in $HOME/.claude/projects (the format the Agent SDK
+// reads), and IDX's hooks from `--settings` (HTTP, headers from env) for SessionStart, prompts, permission dialogs and Stop.
+// Every start is appended to $FAKE_CLAUDE_LOG (one JSON line: args, cwd, ids, time) so a harness can check resumes.
+//
+// Typed commands (Enter): `ask` = a permission dialog (answer y/n); `spam` = 200 bells + 50 idle-prompt notifications
+// (must never alert); `/clear` = a new conversation id; `exit` = quit; anything else = a prompt with a one-line reply.
+import { randomUUID } from 'node:crypto';
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+
+const argv = process.argv.slice(2);
+const flag = (name) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : undefined; };
+if (argv.includes('--version')) { process.stdout.write('2.1.295 (Claude Code)\n'); process.exit(0); }
+if (argv[0] === 'auth') { process.stdout.write(JSON.stringify({ loggedIn: true, authMethod: 'claude.ai', email: 'fake@example.invalid' }) + '\n'); process.exit(0); }
+
+const cwd = process.cwd();
+const projDir = join(homedir(), '.claude', 'projects', cwd.replace(/[^A-Za-z0-9]/g, '-'));
+const transcript = (id) => join(projDir, `${id}.jsonl`);
+const resume = flag('--resume');
+let sessionId = resume ?? flag('--session-id') ?? randomUUID();
+const log = (o) => { if (process.env.FAKE_CLAUDE_LOG) appendFileSync(process.env.FAKE_CLAUDE_LOG, JSON.stringify({ t: Date.now(), pid: process.pid, terminalId: process.env.IDX_TERMINAL_ID ?? null, ...o }) + '\n'); };
+log({ event: 'start', args: argv, cwd, sessionId, mode: resume ? 'resume' : 'new', hooks: !!flag('--settings') });
+
+if (resume && !existsSync(transcript(resume))) {
+  process.stdout.write(`No conversation found with session ID: ${resume}\n`);
+  log({ event: 'resume-failed', sessionId: resume });
+  process.exit(1);
+}
+
+let hook = null;
+try {
+  const s = JSON.parse(readFileSync(flag('--settings'), 'utf8'));
+  const h = s.hooks?.SessionStart?.[0]?.hooks?.[0];
+  if (h?.type === 'http') hook = h;
+} catch { /* no settings: no hooks, like a hand-typed claude */ }
+const expand = (v) => v.replace(/\$\{?([A-Z_][A-Z0-9_]*)\}?/g, (_, k) => (hook.allowedEnvVars ?? []).includes(k) ? process.env[k] ?? '' : '');
+const post = (hook_event_name, extra = {}) => {
+  if (!hook) return Promise.resolve();
+  const headers = { 'content-type': 'application/json', ...Object.fromEntries(Object.entries(hook.headers ?? {}).map(([k, v]) => [k, expand(v)])) };
+  return fetch(hook.url, { method: 'POST', headers, body: JSON.stringify({ session_id: sessionId, cwd, hook_event_name, ...extra }), signal: AbortSignal.timeout((hook.timeout ?? 2) * 1000) })
+    .then(() => log({ event: 'hook', name: hook_event_name, ...extra }), () => log({ event: 'hook-failed', name: hook_event_name }));
+};
+
+let parent = null;
+const writeTurn = (prompt, reply) => {
+  mkdirSync(projDir, { recursive: true });
+  const ts = new Date().toISOString();
+  const base = { sessionId, cwd, timestamp: ts, isSidechain: false, userType: 'external', version: '2.1.295' };
+  const u = { ...base, type: 'user', uuid: randomUUID(), parentUuid: parent, message: { role: 'user', content: prompt } };
+  const a = { ...base, type: 'assistant', uuid: randomUUID(), parentUuid: u.uuid, message: { id: randomUUID(), type: 'message', role: 'assistant', model: 'fake', content: [{ type: 'text', text: reply }], stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1 } } };
+  parent = a.uuid;
+  appendFileSync(transcript(sessionId), JSON.stringify(u) + '\n' + JSON.stringify(a) + '\n');
+};
+
+const out = (s) => process.stdout.write(s);
+const banner = () => {
+  const { columns = 80, rows = 24 } = process.stdout;
+  out('\x1b[38;5;208m╭─── ✻ Fake Claude Code ───────────────╮\x1b[0m\r\n');
+  out(`\x1b[38;5;208m│\x1b[0m session \x1b[1m${sessionId}\x1b[0m (${resume ? 'resumed' : 'new'})\r\n`);
+  out(`\x1b[38;5;208m│\x1b[0m cwd ${cwd}\r\n`);
+  out(`\x1b[38;5;208m│\x1b[0m size ${columns}x${rows} · 🚀 日本語 ✓ ─ │ ┼\r\n`);
+  out('\x1b[38;5;208m╰──────────────────────────────────────╯\x1b[0m\r\n');
+};
+const prompt = () => out('\r\n\x1b[2m>\x1b[0m ');
+
+banner();
+void post('SessionStart', { source: resume ? 'resume' : 'startup' });
+prompt();
+process.stdout.on('resize', () => log({ event: 'resize', cols: process.stdout.columns, rows: process.stdout.rows }));
+
+if (process.stdin.isTTY) process.stdin.setRawMode(true);
+process.stdin.setEncoding('utf8');
+let line = '';
+let asking = false;
+let pasting = false;
+let pasted = 0;
+const handle = async (text) => {
+  const t = text.trim();
+  if (asking) {
+    asking = false;
+    if (t === 'y') { await post('PostToolUse', { tool_name: 'Bash' }); out('\r\n● Ran Bash(rm -rf build)'); }
+    else out('\r\n● Denied');
+    writeTurn('ask', 'asked');
+    await post('Stop', { last_assistant_message: 'done' });
+    return prompt();
+  }
+  if (t === 'exit') { log({ event: 'exit' }); process.exit(0); }
+  if (t === 'ask') {
+    await post('UserPromptSubmit', { prompt: t });
+    await post('Notification', { notification_type: 'permission_prompt', message: 'Claude needs your permission to use Bash' });
+    asking = true;
+    return out('\r\n\x1b[33m? Allow Bash(rm -rf build)? (y/n)\x1b[0m ');
+  }
+  if (t === 'spam') {
+    out('\x07'.repeat(200));
+    for (let i = 0; i < 50; i++) await post('Notification', { notification_type: 'idle_prompt', message: 'Claude is waiting for your input' });
+    out('\r\n● spammed 200 bells + 50 idle prompts');
+    return prompt();
+  }
+  if (t === '/clear') {
+    sessionId = randomUUID();
+    parent = null;
+    await post('SessionStart', { source: 'clear' });
+    log({ event: 'clear', sessionId });
+    out(`\r\n● cleared, new session ${sessionId}`);
+    return prompt();
+  }
+  if (t.length === 0) return prompt();
+  await post('UserPromptSubmit', { prompt: t });
+  const reply = `reply to: ${t.slice(0, 60)}`;
+  writeTurn(t, reply);
+  out(`\r\n\x1b[32m●\x1b[0m ${reply}`);
+  log({ event: 'turn', prompt: t.slice(0, 80) });
+  await post('Stop', { last_assistant_message: reply });
+  prompt();
+};
+let chain = Promise.resolve();
+process.stdin.on('data', (d) => {
+  let s = d;
+  // Bracketed paste: count it, never echo megabytes.
+  if (s.includes('\x1b[200~')) { pasting = true; s = s.replace('\x1b[200~', ''); }
+  if (pasting) {
+    const end = s.indexOf('\x1b[201~');
+    pasted += end >= 0 ? end : s.length;
+    if (end < 0) return;
+    pasting = false;
+    out(`[pasted ${pasted} chars]`);
+    log({ event: 'paste', chars: pasted });
+    line += `[paste ${pasted}]`;
+    pasted = 0;
+    s = s.slice(end + 6);
+  }
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (c === '\x1b' && s[i + 1] === '\r') { line += '\n'; out('↵\r\n  '); i++; continue; } // Shift+Enter
+    if (c === '\r') { const l = line; line = ''; chain = chain.then(() => handle(l)); continue; }
+    if (c === '\x7f') { if (line) { line = line.slice(0, -1); out('\b \b'); } continue; }
+    if (c === '\x03') { out('^C'); continue; }
+    line += c;
+    out(c);
+  }
+});
+process.on('SIGHUP', () => { log({ event: 'hup' }); process.exit(129); });

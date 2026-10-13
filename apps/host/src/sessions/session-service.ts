@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { loginEnvReady } from '../env/login-shell.js';
@@ -128,6 +129,8 @@ export interface CreateSessionInput {
   permissionMode?: PermissionMode | undefined;
   /** IDX-68: the user just confirmed this metered account for the project. */
   meteredConsent?: boolean | undefined;
+  /** IDX-115: no CLI starts now (the chat opens in a terminal tab, which runs `claude --session-id`). */
+  deferStart?: boolean | undefined;
 }
 
 /** How to bring a driver up: fresh, or from a provider transcript (optionally forked). */
@@ -149,6 +152,12 @@ interface StatusDetail {
   error?: string | undefined;
 }
 
+/** IDX-116: Claude Code's hook events in a terminal tab, reduced to what a chat shows. */
+export type TerminalClaudeSignal =
+  | { kind: 'session'; providerSessionId: string; source?: string | undefined }
+  | { kind: 'working' | 'permission' | 'question' | 'done' | 'seen' }
+  | { kind: 'error'; message?: string | undefined };
+
 /** Where a paused chat session continues in a terminal (`claude --resume <providerSessionId>` in `cwd`). */
 export interface HandoffTarget {
   providerSessionId: string; cwd: string; profileId?: string | undefined;
@@ -156,6 +165,8 @@ export interface HandoffTarget {
   kind?: 'claude' | 'gemini' | undefined;
   /** IDX-77: the same CLI binary the chat runs (Settings path first), so both write to the same store. */
   cliPath?: string | undefined;
+  /** IDX-115: no transcript exists yet: the terminal starts the conversation with `claude --session-id <id>`. */
+  fresh?: boolean | undefined;
 }
 
 const isClaudeDriver = (d: SessionDriver): d is ClaudeSessionDriver =>
@@ -281,6 +292,7 @@ export class SessionService {
     this.graduateIfMany(project.id, session.kind);
     this.deps.metrics?.count(`chats.started.${session.kind}`);
     this.emit(session.id, { type: 'session', session: this.get(session.id) });
+    if (input.deferStart === true) return this.get(session.id);
     try {
       await this.launch(session, { kind: 'start' });
     } catch (err) {
@@ -793,6 +805,37 @@ export class SessionService {
     return this.resume(id, { quietIfCliMissing: true });
   }
 
+  /**
+   * IDX-116: what Claude Code running in the terminal tab that holds a chat reported through IDX's hooks. Only real
+   * prompts (a permission or a question dialog) make the chat need you; a finished turn is "done" (never urgent).
+   * Tabs that hold no chat are ignored here. Never throws.
+   */
+  terminalSignal(terminalId: string, signal: TerminalClaudeSignal): void {
+    try {
+      const s = this.store.findByHandoffTerminal(terminalId);
+      if (!s || s.archived) return;
+      switch (signal.kind) {
+        case 'session':
+          // `/clear` (or a fork) in the terminal starts another conversation: the chat follows it, so a later Resume
+          // or Return to chat opens what the terminal shows now, never the stale id (Yantra's resume bug).
+          if (s.kind === 'claude' && signal.providerSessionId !== s.providerSessionId && (signal.source === 'clear' || signal.source === 'fork')) {
+            this.store.setTranscriptMark(s.id, { lastModified: 0, fileSize: 0, leaf: null, rows: 0, ids: [] });
+            this.update(s.id, { providerSessionId: signal.providerSessionId });
+          }
+          return;
+        case 'working': if (s.status !== 'working') this.setStatus(s.id, 'working'); return;
+        case 'permission': this.setStatus(s.id, 'needs_you', { attention: 'permission' }); return;
+        case 'question': this.setStatus(s.id, 'needs_you', { attention: 'question' }); return;
+        case 'done': if (s.status !== 'done') this.setStatus(s.id, 'done'); return;
+        case 'error': this.setStatus(s.id, 'error', { attention: 'error', error: signal.message ?? 'Claude Code stopped with an error' }); return;
+        // Typing in the tab: the prompt or finished turn there has been seen (an Esc'd prompt sends no later hook).
+        case 'seen': if (s.status === 'done' || s.status === 'error' || s.status === 'needs_you') this.setStatus(s.id, 'idle'); return;
+      }
+    } catch (err) {
+      this.deps.log(`terminal signal ${signal.kind} for ${terminalId} failed`, err);
+    }
+  }
+
   /** IDX-77: a terminal tab closed or its CLI exited: the chat it held (if any) comes back. Never throws. */
   terminalEnded(terminalId: string): void {
     const s = this.store.findByHandoffTerminal(terminalId);
@@ -827,8 +870,27 @@ export class SessionService {
     }
     if (entry && !entry.paused) await this.stop(id);
     const latest = this.get(id);
-    if (!latest.providerSessionId) throw conflict('Session has no provider session to open in a terminal yet');
+    // IDX-115: a chat with nothing said yet starts in the terminal under an id IDX picks (`claude --session-id`), so the
+    // chat, its terminal tab and a later Resume all know the conversation from the first keystroke.
+    if (!latest.providerSessionId) {
+      if (this.store.hasUserMessage(id)) throw conflict('Session has no provider session to open in a terminal yet');
+      const providerSessionId = randomUUID();
+      this.update(id, { providerSessionId });
+      return { providerSessionId, cwd: project.path, profileId: latest.profileId, fresh: true };
+    }
+    // Picked by IDX but never written (nothing typed in the terminal yet): `--resume` would find no conversation.
+    if (!this.store.hasUserMessage(id) && this.store.getTranscriptMark(id) === undefined && !(await this.transcriptExists(latest.providerSessionId, project.path))) {
+      return { providerSessionId: latest.providerSessionId, cwd: project.path, profileId: latest.profileId, fresh: true };
+    }
     return { providerSessionId: latest.providerSessionId, cwd: project.path, profileId: latest.profileId };
+  }
+
+  private async transcriptExists(providerSessionId: string, dir: string): Promise<boolean> {
+    try {
+      return (await (this.deps.claudeSessions ?? realSessionFns).getSessionInfo(providerSessionId, { dir })) !== undefined;
+    } catch {
+      return true; // unknown: resume and let the CLI say so, never start a second conversation under the same id
+    }
   }
 
   /**
@@ -1439,6 +1501,8 @@ export class SessionService {
     if (this.following.has(id)) return;
     const s = this.store.getSession(id);
     if (!s?.handoff) { this.stopFollow(id); return; }
+    // IDX-117: a chat whose terminal tab has not started since a relaunch cannot change: no reads for it (100+ tabs).
+    if (s.handoff.terminalId && this.terminals && !this.terminals.has(s.handoff.terminalId)) return;
     this.following.add(id);
     try {
       await this.syncFromStore(id, { minQuietMs: CHAT_SYNC.followDebounceMs });

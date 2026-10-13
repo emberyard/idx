@@ -1,6 +1,9 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+/** The locale a PTY gets when none is set (IDX-115). */
+export const DEFAULT_UTF8_LANG = 'en_US.UTF-8'
+
 /** Ported from Yantra env-loader.ts: project .env → PTY env. */
 export function loadEnvFile(dir: string): Record<string, string> {
   const file = join(dir, '.env')
@@ -38,6 +41,9 @@ export function buildPtyEnv(i: PtyEnvInput): Record<string, string> {
   Object.assign(env, i.profileEnv)
   env.TERM = 'xterm-256color'
   env.COLORTERM = 'truecolor'
+  // A Dock-launched app has no locale: without one, zsh and TUIs (Claude Code) treat input as non-UTF-8 and mangle
+  // anything beyond ASCII. Only filled in when nothing set it (IDX-115).
+  if (!env.LANG && !env.LC_ALL && !env.LC_CTYPE) env.LANG = DEFAULT_UTF8_LANG
   env.IDX = '1'
   env.IDX_TERMINAL_ID = i.terminalId
   env.IDX_PROJECT_PATH = i.projectPath

@@ -998,6 +998,8 @@ export const TERMINAL = {
   maxWebglContexts: 8,
   fontsGateTimeoutMs: 2000,
   maxPartialLineChars: 1_000_000,
+  /** IDX-115: a paste larger than this goes to the PTY in slices (order kept). */
+  writeChunkChars: 16_384,
   /**
    * IDX-69: terminal tabs and recent scrollback survive a relaunch (data folder `terminals/`, one owner-only file per
    * tab). Scrollback is bounded by `scrollbackLines` above and by `persistMaxChars`; written `persistDebounceMs` after
@@ -1008,12 +1010,41 @@ export const TERMINAL = {
   persistDebounceMs: 1500,
   persistMaxChars: 2_000_000,
   persistMaxAgeDays: 30,
-  persistMaxEntries: 200,
+  /** IDX-117: Yantra users had 220 terminal tabs open; keep room for that and more. */
+  persistMaxEntries: 1000,
   /** The password-prompt heuristic looks at this much of the newest output. */
   persistPromptTailChars: 400,
   /** Best-effort probes at save time (shell cwd via lsof, getpass state via stty); a slow probe never blocks a save. */
   persistProbeTimeoutMs: 1000,
 } as const
+
+/**
+ * IDX-116: Claude Code hooks for the `claude` IDX runs in a terminal tab (`--settings <dataDir>/claudeHooksFile`, merged
+ * with the user's own settings and hooks). They post to the host on 127.0.0.1 with the tab's id and a per-tab token.
+ * Only a permission or question dialog makes a chat need you; `idle_prompt` and terminal bells never do.
+ */
+export const CLAUDE_HOOKS = {
+  settingsFile: 'claude-hooks.json',
+  path: '/claude-hook',
+  events: ['SessionStart', 'UserPromptSubmit', 'Notification', 'PostToolUse', 'PostToolUseFailure', 'Stop', 'StopFailure'],
+  /** Claude Code waits on an HTTP hook: a dead host costs at most this per event. */
+  timeoutSec: 2,
+  /** A Stop event carries the whole last answer. */
+  bodyMax: 8_000_000,
+  messageMax: 300,
+  /** Length caps for the other fields IDX reads from a hook body (ids, names). */
+  fieldMax: 128,
+  /** Bytes of randomness in a tab's hook token. */
+  tokenBytes: 24,
+  /** Notification types that need you (permission dialog → 'permission', the rest → 'question'). */
+  permissionTypes: ['permission_prompt'],
+  questionTypes: ['elicitation_dialog', 'elicitation_url_dialog', 'agent_needs_input'],
+  /**
+   * A prompt becomes "needs you" only if it is still open after this long: one answered at once (or auto-approved by
+   * another hook) never flashes the rail or a notification.
+   */
+  promptSettleMs: 1_500,
+} as const;
 
 export const CLAUDE_SESSION_POLL = {
   sessionsSubdir: '.claude/sessions',
@@ -1080,6 +1111,16 @@ export const FILES_PANEL = {
 export const ATTENTION = {
   /** A permission notification's "Tool: command" line is cut to this many characters. */
   permissionLineMax: 120,
+  /**
+   * IDX-116 de-spam (Yantra: 76,425 alerts in 11 days). One chat notifies at most once per `notifyCooldownMs`; across
+   * all chats at most `notifyBurstMax` per `notifyBurstWindowMs`, and what is held back becomes one summary
+   * ("3 more chats need you") at the end of the window. The rail, badge and Dock menu always stay exact.
+   */
+  notifyCooldownMs: 60_000,
+  notifyBurstMax: 3,
+  notifyBurstWindowMs: 60_000,
+  /** The held-back summary never fires sooner than this. */
+  notifySummaryMinDelayMs: 1_000,
 } as const;
 
 /**
@@ -1438,6 +1479,8 @@ export const SHORTCUTS = [
   // IDX-109: an empty sandbox project (IDX owns its folder). ⌃⌘N was free in the app and is not a macOS-wide shortcut (Finder's
   // "New Folder with Selection" applies only in Finder); ⌘⇧N is New window and ⌥⌘N is Pop out.
   { id: 'sandbox.new', keys: ['ctrl+mod+n'], label: 'New sandbox', scope: 'app', menu: 'file', menuLabel: 'New Sandbox', command: 'new-sandbox' },
+  // IDX-115: the real `claude` CLI in a terminal, as a chat of this project (Chat ↔ Terminal switch in the chat row). ⌥⌘T was free.
+  { id: 'claude.terminal', keys: ['mod+alt+t'], label: 'New Claude chat in a terminal', scope: 'app', menu: 'file', menuLabel: 'New Claude Terminal', command: 'new-claude-terminal' },
   { id: 'window.new', keys: ['mod+shift+n'], label: 'New window', scope: 'app', menu: 'file', menuLabel: 'New Window' },
   { id: 'project.open', keys: ['mod+o'], label: 'Add folder as project', scope: 'app', menu: 'file', menuLabel: 'Add Folder as Project…', command: 'open-project' },
   /**

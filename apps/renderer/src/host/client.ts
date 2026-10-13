@@ -55,7 +55,7 @@ export function layoutToWire(l: RendererLayout): PanelLayout {
     ...(l.pinnedChats ? { pinnedChats: [...l.pinnedChats] } : {}),
     ...(l.drawer ? { drawerOpen: l.drawer.open, drawerHeight: l.drawer.height } : {}),
     ...(l.activeSessionByProject ? { activeSessionByProject: { ...l.activeSessionByProject } } : {}),
-    ...(l.terminals ? { terminalTabs: Object.fromEntries(Object.entries(l.terminals).map(([pid, tabs]) => [pid, tabs.map((t) => (t.launch ? { id: t.id, launch: t.launch } : { id: t.id }))])) } : {}),
+    ...(l.terminals ? { terminalTabs: Object.fromEntries(Object.entries(l.terminals).map(([pid, tabs]) => [pid, tabs.map((t) => ({ id: t.id, ...(t.launch ? { launch: t.launch } : {}), ...(t.inChat ? { inChat: true } : {}) }))])) } : {}),
     ...(l.drawerTerminals ? { drawerTerminals: { ...l.drawerTerminals } } : {}),
     ...(l.emptyHome ? { emptyHome: true } : {}),
     ...(l.nav ? { nav: { ...l.nav, expanded: [...l.nav.expanded] } } : {}),
@@ -74,15 +74,16 @@ function launchFromWire(v: unknown): TerminalLaunch | undefined {
   return undefined;
 }
 /** ticket 69: saved terminal tabs, validated (a hand-edited or older record never breaks the window). */
-export function terminalsFromWire(v: unknown): Record<string, Array<{ id: string; launch?: TerminalLaunch }>> | undefined {
+export function terminalsFromWire(v: unknown): Record<string, Array<{ id: string; launch?: TerminalLaunch; inChat?: true }>> | undefined {
   if (!isRecord(v)) return undefined;
-  const out: Record<string, Array<{ id: string; launch?: TerminalLaunch }>> = {};
+  const out: Record<string, Array<{ id: string; launch?: TerminalLaunch; inChat?: true }>> = {};
   for (const [pid, tabs] of Object.entries(v)) {
     if (!Array.isArray(tabs)) continue;
     const ok = tabs.flatMap((t) => {
       if (!isRecord(t) || typeof t.id !== 'string' || t.id === '') return [];
       const launch = launchFromWire(t.launch);
-      return [launch ? { id: t.id, launch } : { id: t.id }];
+      // ticket 115: a chat's own terminal stays in the chat column after a relaunch.
+      return [{ id: t.id, ...(launch ? { launch } : {}), ...(t.inChat === true && launch?.type === 'claude-handoff' ? { inChat: true as const } : {}) }];
     });
     if (ok.length > 0) out[pid] = ok;
   }

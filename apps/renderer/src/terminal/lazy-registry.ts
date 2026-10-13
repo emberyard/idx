@@ -1,5 +1,6 @@
 import type { TerminalRegistry } from './terminal-registry.js';
 import type { HostClient } from './transport.js';
+import type { DefaultRegistryOptions } from './default-registry.js';
 
 /**
  * Subsystem E's registry (`createDefaultRegistry`) behind a dynamic import, so xterm and its
@@ -7,11 +8,11 @@ import type { HostClient } from './transport.js';
  * registry's public contract unchanged; geometry still goes only through the real registry's
  * `fitAndSync` (PTY-resize invariant).
  */
-export function createLazyRegistry(client: HostClient): TerminalRegistry {
+export function createLazyRegistry(client: HostClient, opts: DefaultRegistryOptions = {}): TerminalRegistry {
   let real: TerminalRegistry | null = null;
   let loading: Promise<TerminalRegistry> | null = null;
   const load = (): Promise<TerminalRegistry> => {
-    loading ??= import('./default-registry.js').then((m) => (real = m.createDefaultRegistry(client)));
+    loading ??= import('./default-registry.js').then((m) => (real = m.createDefaultRegistry(client, opts)));
     return loading;
   };
   const lazy: Pick<TerminalRegistry, 'has' | 'attach' | 'detach' | 'fitAndSync' | 'applyAppearance' | 'dispose' | 'rerun'> = {

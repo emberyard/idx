@@ -2,7 +2,11 @@ const SAFE_ID = /^[A-Za-z0-9-]+$/
 
 export interface ClaudeLaunchOptions {
   resumeId?: string | undefined
+  /** IDX-115: start a new conversation under this id (`--session-id`); ignored with `resumeId`. */
+  sessionId?: string | undefined
   remoteControl?: boolean | undefined
+  /** IDX-116: `--settings <file>` (IDX's hooks; merged with the user's settings by Claude Code). */
+  settingsPath?: string | undefined
 }
 
 /**
@@ -12,9 +16,13 @@ export interface ClaudeLaunchOptions {
  */
 export function buildClaudeLaunchCommand(o: ClaudeLaunchOptions = {}): string {
   const parts = ['command', 'claude']
+  if (o.settingsPath !== undefined) parts.push('--settings', shellQuote(o.settingsPath))
   if (o.resumeId !== undefined) {
     if (!SAFE_ID.test(o.resumeId)) throw new Error(`unsafe session id: ${o.resumeId}`)
     parts.push('--resume', o.resumeId)
+  } else if (o.sessionId !== undefined) {
+    if (!SAFE_ID.test(o.sessionId)) throw new Error(`unsafe session id: ${o.sessionId}`)
+    parts.push('--session-id', o.sessionId)
   }
   if (o.remoteControl === true) parts.push('--remote-control')
   return parts.join(' ')

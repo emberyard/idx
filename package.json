@@ -13,7 +13,8 @@
     "build": "pnpm -r --if-present build",
     "lint": "pnpm -r --if-present lint",
     "dev": "pnpm --filter @idx/desktop dev",
-    "live:switch": "node scripts/live/switch-test.mjs"
+    "live:switch": "node scripts/live/switch-test.mjs",
+    "live:terminals": "node scripts/live/terminal-scale-test.mjs"
   },
   "devDependencies": {
     "typescript": "7.0.2",

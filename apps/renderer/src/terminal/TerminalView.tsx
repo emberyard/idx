@@ -18,16 +18,23 @@ export interface TerminalViewProps {
   terminalId: string
   open: Omit<TerminalOpenParamsInput, 'terminalId'>
   visible: boolean
+  /**
+   * ticket 117: a restored Claude tab resumes its conversation as soon as it is first shown (Settings ▸ General). Lazy by
+   * design: 100+ restored tabs cost nothing until looked at. Other commands still only offer Run again.
+   */
+  autoResume?: boolean | undefined
 }
 
 type ViewState = { kind: 'loading' } | { kind: 'ready' } | { kind: 'error'; message: string }
 
 /** Never calls fit() itself: every geometry change goes through registry.fitAndSync (PTY-resize invariant). */
-export function TerminalView({ terminalId, open, visible }: TerminalViewProps) {
+export function TerminalView({ terminalId, open, visible, autoResume = false }: TerminalViewProps) {
   const registry = useTerminalRegistry()
   const ref = useRef<HTMLDivElement>(null)
   const openRef = useRef(open)
   openRef.current = open
+  const autoResumeRef = useRef(autoResume)
+  autoResumeRef.current = autoResume
   const [state, setState] = useState<ViewState>({ kind: 'loading' })
   const [attempt, setAttempt] = useState(0)
   const [restored, setRestored] = useState<RestoredInfo | undefined>(undefined)
@@ -43,7 +50,11 @@ export function TerminalView({ terminalId, open, visible }: TerminalViewProps) {
       (r) => {
         if (cancelled) { registry.detach(terminalId, r.lease); return }
         lease = r.lease
-        setRestored(r.restored)
+        if (autoResumeRef.current && rerunLabel(r.restored) === 'Resume') {
+          setRestored(undefined)
+          setRerunning(true)
+          registry.rerun(terminalId).then(() => setRerunning(false), () => { setRerunning(false); setRestored(r.restored) })
+        } else setRestored(r.restored)
         setState({ kind: 'ready' })
       },
       (err: unknown) => { if (!cancelled) setState({ kind: 'error', message: err instanceof Error ? err.message : String(err) }) },

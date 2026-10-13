@@ -296,3 +296,28 @@ describe('TerminalService persistence (IDX-69)', () => {
     await vi.waitFor(() => expect(store.load('t1', clock)?.launch).toEqual({ type: 'claude', resumeId: 'abc-123' }), { timeout: 2000 })
   })
 })
+
+describe('IDX-116 hooks for the claude a tab runs', () => {
+  const hooks = () => {
+    const calls: string[] = []
+    return { calls, deps: { settingsPath: () => '/data dir/claude-hooks.json', tokenFor: (id: string) => `tok-${id}`, forget: (id: string) => { calls.push(`forget ${id}`) }, input: (id: string) => { calls.push(`input ${id}`) } } }
+  }
+  it('the tab env carries its token, the launch line its settings file; typing and closing reach the hooks', async () => {
+    const h = hooks()
+    const svc = make({ hooks: h.deps })
+    await svc.open({ ...params, launch: { type: 'claude-handoff', sessionId: 's1' } })
+    expect(last().req.env).toMatchObject({ IDX_HOOK_TOKEN: 'tok-t1', IDX_TERMINAL_ID: 't1', LANG: 'en_US.UTF-8' })
+    await vi.waitFor(() => expect(last().written.join('')).toContain(`command claude --settings '/data dir/claude-hooks.json' --resume prov-1\r`))
+    svc.write('t1', 'y')
+    svc.close('t1')
+    expect(h.calls).toEqual(['input t1', 'forget t1'])
+  })
+  it('SessionStart after /clear: a restored claude tab resumes the new conversation', async () => {
+    const saved: Array<{ launch?: unknown }> = []
+    const svc = make({ hooks: hooks().deps, store: { save: (r) => { saved.push(r) }, load: () => null, delete: () => {} } })
+    await svc.open({ ...params, launch: { type: 'claude' } }, { persist: true })
+    svc.claudeSession('t1', 'after-clear')
+    await vi.waitFor(() => expect(saved.at(-1)?.launch).toEqual({ type: 'claude', resumeId: 'after-clear' }))
+    svc.close('t1')
+  })
+})

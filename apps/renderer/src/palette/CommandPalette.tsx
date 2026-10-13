@@ -81,6 +81,7 @@ export function CommandPalette() {
       // ticket 99: only with a project in front (on Home it would have nothing to add a chat to).
       ...(active ? [sc('session.new', `New chat in this ${noun}`, () => void actions.newSession())] : []),
       sc('sandbox.new', 'New sandbox', () => void actions.newSandbox()),
+      ...(active ? [sc('claude.terminal', 'New Claude chat in a terminal', () => void actions.newClaudeTerminal())] : []),
       sc('window.new', 'New window', () => void preload().newWindow()),
       sc('project.open', 'Add folder as project…', () => void actions.addFolder()),
       sc('attention.next', 'Jump to the next chat waiting on you', () => actions.jumpToNextAttention()),

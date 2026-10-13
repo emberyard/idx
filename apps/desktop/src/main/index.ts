@@ -243,6 +243,10 @@ async function main(): Promise<void> {
       // Late-bound (declared below): the notification / Dock path, and a clean quit for the restart check.
       focusSession: (projectId: string, sessionId: string) => { hookFocusSession?.(projectId, sessionId); },
       quit: () => { app.quit(); },
+      // IDX-117 scale check: displays (window placement) and process memory (Electron's own processes).
+      displays: () => screen.getAllDisplays().map((d) => ({ id: d.id, bounds: d.bounds, workArea: d.workArea, scaleFactor: d.scaleFactor })),
+      metrics: () => app.getAppMetrics().map((m) => ({ pid: m.pid, type: m.type, workingSetKb: m.memory.workingSetSize, privateKb: m.memory.privateBytes ?? null })),
+      hostPid: () => supervisor.currentPid,
     };
   }
 
