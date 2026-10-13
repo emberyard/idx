@@ -18,6 +18,7 @@ const DEFAULTS: Partial<Record<keyof RpcMap, unknown>> = {
   'claude.defaults': { permissionMode: null, remoteControlAtStartup: false, showThinkingSummaries: true },
   'shellEnv.status': null, 'session.terminalChats': [], 'session.phoneState': { status: 'off' }, 'session.cancelQueued': { cancelled: true },
   'account.models': { models: [], source: 'none' }, 'account.usage': [], 'account.details': [],
+  'yantra.detect': { found: false }, 'yantra.projects': { found: false, projects: [] },
 };
 
 export function createFakeHost(handlers: Handlers = {}): FakeHost {

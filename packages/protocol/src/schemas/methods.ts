@@ -5,6 +5,7 @@ import {
   Attention, Bounds, ClaudeCheck, ClaudeDefaults, PhoneState, TerminalChat, McpServer, HostSettings, FileDiff, FileEntry, ModelInfo, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, PermissionMode, GeminiCheck,
   Account, AccountConfig, AccountDetails, AccountKind, AccountLabel, AccountStatus, AccountUsage, Profile, Project, Role, SecretsStatus, Session, ShellEnvStatus, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow, View, ViewSpec, WindowKind,
 } from './entities.js';
+import { yantraImportMethods } from './yantra-import.js';
 
 /** One `session.search` hit: a message whose text matched, with a one-line snippet around the first match. */
 export const SessionSearchHit = z.object({
@@ -356,6 +357,8 @@ export const methods = {
   'metrics.week': { params: z.object({ days: z.number().int().min(1).max(OBSERVABILITY.metrics.retentionDays).optional() }), result: MetricsWeek },
   /** IDX-67: an in-app timing measured outside the host (startup, chat switch). */
   'metrics.record': { params: z.object({ timing: z.enum(OBSERVABILITY.timings), ms: z.number().finite().nonnegative().max(3_600_000) }), result: Ok },
+  /** IDX-114 (temporary): Pick projects from Yantra. */
+  ...yantraImportMethods,
 } as const satisfies Record<string, MethodSpec>;
 
 export type MethodName = keyof typeof methods;

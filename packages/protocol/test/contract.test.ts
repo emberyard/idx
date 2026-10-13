@@ -19,7 +19,9 @@ const ADDED_METHODS = ['account.create', 'account.update', 'account.delete', 'ac
   'session.unarchive', 'project.unarchive', 'project.saveAsProject', 'project.setPinned', 'project.reorderPinned', 'profile.setEnv', 'session.search', 'session.revert', 'mcp.status',
   'secrets.status', 'secrets.provide', 'secrets.reset', 'claude.check', 'gemini.check', 'shellEnv.status', 'shellEnv.refresh',
   'view.list', 'view.open', 'view.move', 'view.close', 'view.locate',
-  'session.stopTask', 'terminal.rerun', 'terminal.foreground'];
+  'session.stopTask', 'terminal.rerun', 'terminal.foreground',
+  // IDX-114 (temporary): Pick projects from Yantra.
+  'yantra.detect', 'yantra.projects', 'yantra.add'];
 const SPEC_EVENTS = ['session.event', 'terminal.data', 'attention.changed', 'project.changed', 'files.changed'];
 
 describe('rpc contract', () => {

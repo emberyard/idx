@@ -359,6 +359,36 @@ export const TERMINAL_CHATS = {
   titleMax: 120,
 } as const;
 
+/**
+ * IDX-114 Pick projects from Yantra. TEMPORARY: lives only until Rahul is fully off Yantra; delete this block with
+ * `apps/host/src/yantra-import/`, `apps/renderer/src/yantra-import/` and `packages/protocol/src/schemas/yantra-import.ts`.
+ * Yantra's project list is only ever read (never written; Yantra is never launched); folders are linked in place.
+ */
+export const YANTRA_IMPORT = {
+  /** Yantra's data folder, relative to home. `envDir` (an absolute path) overrides it: tests and the scratch live check. */
+  dataDir: 'Library/Application Support/yantra',
+  envDir: 'IDX_YANTRA_DIR',
+  /** Yantra's project library; a file Yantra is mid-way through rewriting is read from its newest backup. */
+  libraryFile: 'library.json',
+  stateFile: 'yantra-state.json',
+  backupSuffix: '.bak.1',
+  /** Most paths `yantra.add` takes in one call. */
+  maxAdd: 1000,
+  copy: {
+    menu: 'From Yantra…',
+    command: 'Add projects from Yantra…',
+    title: 'Add projects from Yantra',
+    promise: 'Links your folders; nothing is copied or changed.',
+    search: 'Search Yantra projects',
+    missing: 'folder missing',
+    already: `Already in ${PRODUCT_NAME}`,
+    sandbox: 'Sandbox',
+    openAfter: 'Open after adding',
+    settingsLabel: 'Projects from Yantra',
+    settingsDescription: 'Pick folders you used in Yantra and add them here under the same names. Yantra is only read.',
+  },
+} as const;
+
 /** IDX-63: phone access (Claude Code Remote Control) for an IDX chat. */
 export const PHONE_ACCESS = {
   /** Settings ▸ Chats default. `follow-claude` = the user's `remoteControlAtStartup` from ~/.claude/settings.json. */

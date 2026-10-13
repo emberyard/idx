@@ -13,6 +13,7 @@ import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadAllSessions } from '../store/hydrate';
 import { type ChatRow, chatTitle, projectLabel, homeProjectList, isProjectBusy, type ProjectSummary, sidebarChats } from '../store/selectors';
 import type { HomeSort } from '../store/store';
+import { YantraHomeButton } from '../yantra-import/YantraPicker';
 import { Button, IconButton, SkeletonList, StatusGlyph, Tooltip, Truncate } from '../ui';
 
 /** Lets the composer hand the keyboard to the list: ↓ lands on the first row, ↑ on the last. */
@@ -104,6 +105,7 @@ export const ProjectsHome = forwardRef<ProjectsHomeHandle>(function ProjectsHome
           <Tooltip label="Add folder as project" keys={keysFor('project.open')}>
             <Button size="xs" variant="outline" onClick={() => void actions.addFolder()}><FolderPlus aria-hidden />Add folder</Button>
           </Tooltip>
+          <YantraHomeButton />
         </div>
         {firstLoad ? <SkeletonList rows={3} rowClassName="h-session-card" label="Loading projects" /> : null}
         {/* ticket 76: the same project browser as "All projects…", inline: search, sort, virtualised for hundreds. */}

@@ -1,4 +1,5 @@
-import { keysFor, LIST_CAPS, RENDERER, SEARCH, type ShortcutId, shortcutInfo, TERMINAL_CHATS } from '#config';
+import { openYantraPicker, useYantraFound } from '../yantra-import/YantraPicker';
+import { keysFor, LIST_CAPS, RENDERER, SEARCH, type ShortcutId, shortcutInfo, TERMINAL_CHATS, YANTRA_IMPORT } from '#config';
 import type { SessionSearchHit, TerminalChat } from '../host/rpc';
 import { relativeAge } from '../lib/format';
 import { preload } from '../host/preload';
@@ -17,6 +18,7 @@ const LIST_ID = 'palette-list';
 export const SANDBOX_CHAT_HINT = SANDBOX_PLACE;
 
 export function CommandPalette() {
+  const yantra = useYantraFound(); // ticket 114 (temporary)
   const open = useIdx((s) => s.paletteOpen);
   const recentOnly = useIdx((s) => s.paletteScope === 'recent');
   const projects = useIdx((s) => s.projects);
@@ -99,6 +101,8 @@ export function CommandPalette() {
       ...(active?.kind === 'sandbox' ? [cmd('promote-sandbox', 'Save this quick chat as a project…', () => actions.openSaveAsProject(active.id))] : []),
       // ticket 76: every project, searchable and sortable (also from the sidebar, Home and a project window's switcher).
       cmd('all-projects', 'All projects…', () => actions.openBrowser({ kind: 'projects' })),
+      // ticket 114 (temporary): only when Yantra data is on this Mac.
+      ...(yantra ? [cmd('yantra-pick', YANTRA_IMPORT.copy.command, openYantraPicker)] : []),
       cmd('all-quick-chats', 'All quick chats…', () => actions.openBrowser({ kind: 'chats', projectId: null })),
       ...(active && active.kind !== 'sandbox' ? [cmd('all-chats', `All chats in ${active.name}…`, () => actions.openBrowser({ kind: 'chats', projectId: active.id }))] : []),
       cmd('files', 'Show files', () => actions.openPanel('files')),
@@ -119,7 +123,7 @@ export function CommandPalette() {
     ];
     return recentOnly ? [...projectItems, ...sessionItems] : [...projectItems, ...sessionItems, ...commands];
     // `open`: the active project/session are read from the store each time the palette opens.
-  }, [open, recentOnly, projects, sessions, store, actions, setTheme]);
+  }, [open, recentOnly, projects, sessions, store, actions, setTheme, yantra]);
   const prompt = recentOnly ? 'Open a recent project or chat' : 'Search projects, chats and commands';
 
   // Full-text search over message text (audit Later): asked of the host after a pause, listed under the ranked items.

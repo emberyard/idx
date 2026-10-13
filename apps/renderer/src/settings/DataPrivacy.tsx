@@ -7,6 +7,7 @@ import { useAsync } from '../lib/useAsync';
 import { useClient } from '../store/context';
 import { AsyncBoundary, Button, Dialog, IconButton, Input, SkeletonList, toast } from '../ui';
 import { Card, Row } from './parts';
+import { YantraDataCard } from '../yantra-import/YantraDataCard';
 
 const C = DATA_REMOVAL.copy;
 
@@ -22,6 +23,7 @@ export function DataPrivacy() {
         skeleton={<SkeletonList rows={4} />} errorTitle={`Couldn't list ${PRODUCT_NAME} data`}>
         {plan.data ? <Locations plan={plan.data} /> : null}
       </AsyncBoundary>
+      <YantraDataCard />
       <Card>
         <Row label={`Not part of ${PRODUCT_NAME} data`} description={`Claude Code's own files (~/.claude), your project folders, quick chats you saved as a project, and the app in Applications. ${C.button(PRODUCT_NAME)} never touches them.`}>{null}</Row>
       </Card>

@@ -1,4 +1,5 @@
 import { PlugZap } from 'lucide-react';
+import { YantraPickerHost } from '../yantra-import/YantraPicker';
 import { useEffect, useRef, useState } from 'react';
 import { preloadMarkdown } from '../chat/LazyMarkdown';
 import { createHostClient, type ReconnectingHostClient, untypedClient } from '../host/client';
@@ -176,6 +177,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <BrowserDialog />
       <SaveAsProjectDialog />
       <ReportIssueDialog />
+      <YantraPickerHost />
       <ToastViewport />
     </>
   );
