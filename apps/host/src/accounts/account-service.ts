@@ -4,10 +4,20 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { detectGeminiAuth } from '@idx/adapter-gemini';
 import { ACCOUNTS, ACCOUNT_KIND_INFO, CLAUDE_CLI, DATA_PERMISSIONS, GEMINI_CLI, type AccountKindId } from '@idx/protocol/config';
-import type { AccountStatus } from '@idx/protocol/schemas';
+import type { ModelOption } from '@idx/protocol/driver';
+import type { AccountConfig, AccountDetails, AccountStatus, AccountUsage, ModelInfo } from '@idx/protocol/schemas';
 import type { Log } from '../context.js';
 import type { ProfileService } from '../profiles/profile-service.js';
-import { geminiAuthTypeFor, type LaunchEnv } from './account-env.js';
+import { customModels, geminiAuthTypeFor, hostOf, isLocalUrl, normalizeBaseUrl, type LaunchEnv } from './account-env.js';
+import { freshUsage, mergeRateLimit, type AccountMetaStore } from './account-meta.js';
+
+/** IDX-78: what one model probe under an account's env reports (models + the SDK's accountInfo()). */
+export interface AccountProbeResult { models: ModelOption[]; account?: Record<string, unknown> | undefined }
+export type AccountProbe = (launch: LaunchEnv) => Promise<AccountProbeResult>;
+export interface AccountModels { models: ModelInfo[]; source: 'cli' | 'configured' | 'acp' | 'cache' | 'none'; detail?: string | undefined }
+export interface EndpointCheck { ok: boolean; url: string; status?: number | undefined; models: string[]; detail: string }
+export type FetchFn = (url: string, init: { method: string; headers: Record<string, string>; redirect: 'manual'; signal: AbortSignal }) =>
+  Promise<{ status: number; text(): Promise<string> }>;
 
 export type EnvRun = (file: string, args: readonly string[], env: Record<string, string>, timeoutMs: number) =>
   Promise<{ code: number | null; stdout: string; timedOut: boolean }>;
@@ -38,6 +48,12 @@ export interface AccountServiceDeps {
   log?: Log | undefined;
   /** Reads only Gemini's settings file (the chosen auth type), never a token file. */
   readText?: ((path: string) => Promise<string>) | undefined;
+  /** IDX-78: last known plan / usage / model list per account. Absent in tests that don't need it. */
+  meta?: AccountMetaStore | undefined;
+  /** IDX-78: the CLI's model list + accountInfo() under an account's env (no turn runs). Absent = none. */
+  probe?: AccountProbe | undefined;
+  /** IDX-78: the endpoint "Check" (tests pass a fake). */
+  fetch?: FetchFn | undefined;
 }
 
 /**
@@ -75,16 +91,20 @@ export class AccountService {
     }
   }
 
-  /** What "Sign in" runs in the terminal: the CLI's own login with this account's non-secret vars. */
-  async login(id: string): Promise<{ file: string; args: readonly string[]; assign: Record<string, string>; unset: readonly string[] }> {
+  /**
+   * What "Sign in" runs in the terminal: the CLI's own login with this account's non-secret vars. IDX-78: `logout` =
+   * the CLI's own sign-out (`claude auth logout`) instead; Gemini has no sign-out command, so it is refused.
+   */
+  async login(id: string, logout = false): Promise<{ file: string; args: readonly string[]; assign: Record<string, string>; unset: readonly string[] }> {
     const kind = this.d.profiles.kind(id);
     const info = ACCOUNT_KIND_INFO[kind];
     if (!info.signIn) throw new Error(`${info.label} has no sign-in; it uses the details saved in Settings ▸ Accounts`);
+    if (logout && info.provider !== 'claude') throw new Error('The Gemini CLI has no sign-out command; use Switch account to sign in again');
     const launch = await this.d.profiles.resolveLaunch(id);
     // Sign-in kinds set no secrets (folders, flags); extra user variables stay in the PTY env, off the command line.
     const assign = nonSecretAssignments(launch.env);
     return info.provider === 'claude'
-      ? { file: await this.d.claudePath(), args: CLAUDE_CLI.loginArgs, assign, unset: launch.unset }
+      ? { file: await this.d.claudePath(), args: logout ? CLAUDE_CLI.logoutArgs : CLAUDE_CLI.loginArgs, assign, unset: launch.unset }
       : { file: await this.d.geminiPath(), args: GEMINI_CLI.signInArgs, assign, unset: launch.unset };
   }
 
@@ -99,33 +119,202 @@ export class AccountService {
       const msg = e instanceof Error ? e.message : String(e);
       return { ...base, state: 'incomplete', detail: msg.replace(/^[^:]*: /, '').replace(/\. Finish it in Settings ▸ Accounts\.$/, '') };
     }
-    if (info.metered) return { ...base, state: 'configured', detail: meteredDetail(kind, launch.env) };
-    if (info.provider === 'claude') return { ...base, ...(await this.claudeStatus(launch)) };
-    return { ...base, ...(await this.geminiStatus(launch)) };
+    if (kind === 'claude-custom') {
+      const p = this.d.profiles.get(id);
+      const details = customDetails(p.config ?? {}, p.metered === true);
+      return { ...base, state: 'configured', detail: [details.plan, details.endpoint].filter(Boolean).join(' · '), details: this.remember(id, details) };
+    }
+    if (info.metered) {
+      const details = meteredDetails(kind, launch.env);
+      return { ...base, state: 'configured', detail: meteredDetail(kind, launch.env), details: this.remember(id, details) };
+    }
+    const st = info.provider === 'claude' ? await this.claudeStatus(launch) : await this.geminiStatus(launch);
+    return { ...base, ...st, ...(st.details ? { details: this.remember(id, st.details) } : {}) };
   }
 
-  private async claudeStatus(launch: LaunchEnv): Promise<Pick<AccountStatus, 'state' | 'detail'>> {
+  /** Merges what a check or the CLI just said into the last known details (newer fields win). */
+  private remember(id: string, d: AccountDetails): AccountDetails {
+    if (!this.d.meta) return d;
+    const merged = { ...(this.d.meta.get(id).details ?? {}), ...d, updatedAt: this.d.now() };
+    this.d.meta.patch(id, { details: merged });
+    return merged;
+  }
+
+  /** IDX-78: the SDK's accountInfo() for an account (from a chat start or a model probe): plan, email, organization. */
+  recordAccountInfo(id: string, info: Record<string, unknown>): AccountDetails {
+    const str = (k: string): string | undefined => (typeof info[k] === 'string' && (info[k] as string).trim() !== '' ? (info[k] as string).trim() : undefined);
+    const plan = str('subscriptionType');
+    const d: AccountDetails = {
+      ...(plan ? { plan: planName(plan) } : {}),
+      ...(str('email') ? { email: str('email') } : {}),
+      ...(str('organization') ? { organization: str('organization') } : {}),
+      ...(str('apiProvider') ? { apiProvider: str('apiProvider') } : {}),
+      ...(str('tokenSource') && !plan ? { authMethod: describeMethod(str('tokenSource')!) } : {}),
+    };
+    return this.remember(id, d);
+  }
+
+  /** IDX-78: a rate_limit_event's info for this account; returns the merged usage (persisted) or undefined. */
+  recordUsage(id: string, info: unknown): AccountUsage | undefined {
+    const prev = this.d.meta?.get(id).usage;
+    const next = mergeRateLimit(prev, id, info, this.d.now());
+    if (next && this.d.meta) this.d.meta.patch(id, { usage: next });
+    return next;
+  }
+
+  /** IDX-78: every account's last known usage (accounts that still exist only). */
+  usage(): AccountUsage[] {
+    if (!this.d.meta) return [];
+    const ids = new Set(this.d.profiles.list().map((p) => p.id));
+    return Object.entries(this.d.meta.all()).flatMap(([id, e]) => (ids.has(id) && e.usage ? [freshUsage(e.usage, this.d.now())] : []));
+  }
+
+  /** IDX-78: a removed account's remembered plan / usage / models go too. */
+  forget(id: string): void {
+    this.d.meta?.remove(id);
+  }
+
+  /** IDX-78: last known details per account (for the chat header / chip before a check ran in this window). */
+  details(id: string): AccountDetails | undefined {
+    return this.d.meta?.get(id).details;
+  }
+
+  /** IDX-78: a model list a running CLI reported for this account (Claude supportedModels / Gemini ACP). */
+  recordModels(id: string, list: ModelInfo[], source: 'cli' | 'acp'): void {
+    if (list.length === 0 || !this.d.meta) return;
+    this.d.meta.patch(id, { models: { list, source, at: this.d.now() } });
+  }
+
+  /**
+   * IDX-78 host API for the model picker: the models one account offers. Never calls AWS / Google Cloud: Bedrock and
+   * Vertex accounts list the ids saved on them; a custom endpoint its typed ids; Gemini its CLI's last ACP list.
+   * Subscription / API-key accounts: the SDK's supportedModels() under the account's own env (cached).
+   */
+  async models(id: string): Promise<AccountModels> {
+    const kind = this.d.profiles.kind(id);
+    const p = this.d.profiles.get(id);
+    const c = p.config ?? {};
+    const configured = (ids: string[]): ModelInfo[] => ids.map((v) => ({ value: v, displayName: v, description: 'Saved on this account' }));
+    if (kind === 'claude-custom') {
+      const ids = customModels(c);
+      return { models: configured(ids), source: 'configured', ...(ids.length ? {} : { detail: 'Add model ids in Settings ▸ Accounts' }) };
+    }
+    if (kind === 'claude-bedrock' || kind === 'claude-vertex') {
+      const ids = [...new Set([c.model, c.opusModel, c.sonnetModel, c.haikuModel].filter((v): v is string => typeof v === 'string' && v.trim() !== ''))];
+      return { models: configured(ids), source: 'configured', ...(ids.length ? {} : { detail: 'No model ids saved; the CLI picks its default. Add them under Advanced.' }) };
+    }
+    const cached = this.d.meta?.get(id).models;
+    if (ACCOUNT_KIND_INFO[kind].provider === 'gemini') {
+      return cached ? { models: cached.list, source: 'acp' } : { models: [], source: 'none', detail: 'Gemini lists its models once a chat on this account starts' };
+    }
+    if (cached && cached.source === 'cli' && this.d.now() - cached.at < ACCOUNTS.usage.modelsTtlMs) return { models: cached.list, source: 'cli' };
+    if (!this.d.probe) return cached ? { models: cached.list, source: 'cache' } : { models: [], source: 'none' };
+    try {
+      const launch = await this.d.profiles.resolveLaunch(id);
+      const r = await this.d.probe(launch);
+      const list = r.models.map(toInfo);
+      this.recordModels(id, list, 'cli');
+      if (r.account) this.recordAccountInfo(id, r.account);
+      return { models: list, source: 'cli' };
+    } catch (e) {
+      this.d.log?.(`account ${id}: model list probe failed`, e);
+      const why = e instanceof Error ? e.message : String(e);
+      return cached ? { models: cached.list, source: 'cache', detail: why } : { models: [], source: 'none', detail: why };
+    }
+  }
+
+  /**
+   * IDX-78 "Check" for a custom endpoint. GETs only the configured base URL's model list / health paths, never an
+   * Anthropic host, never following a redirect (the token must not travel on). `id` supplies the saved URL + token;
+   * the other params override them (unsaved form values).
+   */
+  async checkEndpoint(p: { id?: string | undefined; baseUrl?: string | undefined; authToken?: string | undefined; authHeader?: string | undefined }): Promise<EndpointCheck> {
+    let base = p.baseUrl;
+    let token = p.authToken;
+    let header = p.authHeader;
+    if (p.id !== undefined) {
+      if (this.d.profiles.kind(p.id) !== 'claude-custom') throw new Error('Check works on custom endpoint accounts only');
+      const saved = this.d.profiles.get(p.id).config ?? {};
+      // The saved token goes only to the saved address: an unsaved URL typed in the form gets no saved credential.
+      const sameHost = base === undefined || normalizeBaseUrl(base) === normalizeBaseUrl(saved.baseUrl);
+      base ??= saved.baseUrl;
+      header ??= saved.authHeader;
+      if (token === undefined && sameHost) {
+        const launch = await this.d.profiles.resolveLaunch(p.id).catch(() => undefined);
+        const t = launch?.env.ANTHROPIC_AUTH_TOKEN ?? launch?.env.ANTHROPIC_API_KEY;
+        if (t !== undefined && t !== ACCOUNTS.custom.placeholderToken) token = t;
+      }
+    }
+    const url = normalizeBaseUrl(base);
+    if (url === undefined) return { ok: false, url: base ?? '', models: [], detail: 'Enter an http:// or https:// base URL' };
+    const host = hostOf(url);
+    if (ACCOUNTS.custom.blockedHostSuffixes.some((h) => host === h || host.endsWith(`.${h}`))) {
+      return { ok: false, url, models: [], detail: 'That is an Anthropic address; use a Claude account for it. Check only calls your own endpoint.' };
+    }
+    const headers: Record<string, string> = { accept: 'application/json', 'anthropic-version': '2023-06-01' };
+    if (token !== undefined && token.trim() !== '') {
+      if (header === 'x-api-key') headers['x-api-key'] = token.trim();
+      else headers.authorization = `Bearer ${token.trim()}`;
+    }
+    const doFetch: FetchFn = this.d.fetch ?? ((u, init) => fetch(u, init));
+    let last: EndpointCheck = { ok: false, url, models: [], detail: 'No answer' };
+    for (const path of ACCOUNTS.custom.checkPaths) {
+      const target = `${url}${path}`;
+      try {
+        const r = await doFetch(target, { method: 'GET', headers, redirect: 'manual', signal: AbortSignal.timeout(ACCOUNTS.custom.checkTimeoutMs) });
+        const body = (await r.text()).slice(0, ACCOUNTS.custom.checkMaxBytes);
+        const H = ACCOUNTS.custom.http;
+        if (r.status >= H.redirectMin && r.status <= H.redirectMax) { last = { ok: false, url: target, status: r.status, models: [], detail: `Redirected (HTTP ${r.status}); use the final address as the base URL` }; continue; }
+        if (H.refused.includes(r.status)) return { ok: false, url: target, status: r.status, models: [], detail: `Reachable, but the token was refused (HTTP ${r.status}). Check the token and the header type.` };
+        if (r.status < H.okMin || r.status > H.okMax) { last = { ok: false, url: target, status: r.status, models: [], detail: `HTTP ${r.status}` }; continue; }
+        const models = modelIds(body);
+        return { ok: true, url: target, status: r.status, models, detail: models.length ? `Reachable · ${models.length} model${models.length === 1 ? '' : 's'} listed` : 'Reachable' };
+      } catch (e) {
+        const why = e instanceof Error ? (e.name === 'TimeoutError' ? 'timed out' : e.message) : String(e);
+        last = { ok: false, url: target, models: [], detail: `Not reachable (${why})` };
+        if (!/HTTP|Redirect/.test(why)) break; // nothing listening: the other paths will not answer either
+      }
+    }
+    return last;
+  }
+
+  private async claudeStatus(launch: LaunchEnv): Promise<Pick<AccountStatus, 'state' | 'detail' | 'details'>> {
     let file: string;
     try { file = await this.d.claudePath(); } catch { return { state: 'unknown', detail: CLAUDE_CLI.notFoundMessage }; }
     const r = await (this.d.run ?? realEnvRun)(file, CLAUDE_CLI.authStatusArgs, { ...childEnv(this.env, launch), NO_COLOR: '1' }, CLAUDE_CLI.authTimeoutMs);
     try {
       const j = JSON.parse(r.stdout) as { loggedIn?: unknown; authMethod?: unknown; email?: unknown; subscriptionType?: unknown; orgName?: unknown; apiProvider?: unknown };
       if (j.loggedIn !== true) return { state: 'not-signed-in' };
-      const parts = [typeof j.subscriptionType === 'string' ? `Claude ${cap(j.subscriptionType)}` : typeof j.authMethod === 'string' ? describeMethod(j.authMethod) : undefined,
-        typeof j.email === 'string' ? j.email : undefined, typeof j.orgName === 'string' ? j.orgName : undefined].filter(Boolean);
-      return { state: 'signed-in', ...(parts.length ? { detail: parts.join(' · ') } : {}) };
+      const s = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() !== '' ? v.trim() : undefined);
+      const plan = s(j.subscriptionType) ? planName(s(j.subscriptionType)!) : undefined;
+      const details: AccountDetails = {
+        ...(plan ? { plan } : s(j.authMethod) ? { plan: describeMethod(s(j.authMethod)!) } : {}),
+        ...(s(j.email) ? { email: s(j.email) } : {}),
+        ...(s(j.orgName) ? { organization: s(j.orgName) } : {}),
+        ...(s(j.authMethod) ? { authMethod: describeMethod(s(j.authMethod)!) } : {}),
+        ...(s(j.apiProvider) ? { apiProvider: s(j.apiProvider) } : {}),
+      };
+      const parts = [plan ? `Claude ${plan}` : details.plan, details.email, details.organization].filter(Boolean);
+      return { state: 'signed-in', ...(parts.length ? { detail: parts.join(' · ') } : {}), details };
     } catch {
       return { state: 'unknown', detail: r.timedOut ? '`claude auth status` timed out' : '`claude auth status` gave no answer' };
     }
   }
 
-  private async geminiStatus(launch: LaunchEnv): Promise<Pick<AccountStatus, 'state' | 'detail'>> {
+  private async geminiStatus(launch: LaunchEnv): Promise<Pick<AccountStatus, 'state' | 'detail' | 'details'>> {
     const hostEnv: Record<string, string | undefined> = {};
     for (const [k, v] of Object.entries(this.env)) if (!launch.unset.includes(k)) hostEnv[k] = v;
     const auth = await detectGeminiAuth({ profileEnv: launch.env, hostEnv, home: this.d.home ?? homedir(), readText: this.d.readText });
     if (auth.auth === 'none') return { state: 'not-signed-in' };
+    const env = { ...hostEnv, ...launch.env };
+    const project = env.GOOGLE_CLOUD_PROJECT?.trim() || undefined;
+    const location = auth.auth === 'vertex' ? env.GOOGLE_CLOUD_LOCATION?.trim() || undefined : undefined;
+    const method = GEMINI_METHOD[auth.auth] ?? auth.auth;
+    // Google sign-in for Code Assist Standard / Enterprise names a project; a personal Google account does not.
+    const plan = auth.auth === 'google-login' ? (project ? 'Google work sign-in' : 'Google sign-in') : method;
+    const details: AccountDetails = { plan, authMethod: method, ...(project ? { project } : {}), ...(location ? { location } : {}) };
     // Google sign-in tokens are never read: "chosen" is what IDX can know; a chat start confirms it.
-    return { state: auth.auth === 'google-login' ? 'configured' : 'signed-in', ...(auth.detail ? { detail: auth.detail } : {}) };
+    return { state: auth.auth === 'google-login' ? 'configured' : 'signed-in', ...(auth.detail ? { detail: auth.detail } : {}), details };
   }
 }
 
@@ -146,6 +335,48 @@ async function writeSelectedType(file: string, authType: string): Promise<void> 
 
 const exists = (p: string): Promise<boolean> => lstat(p).then(() => true, () => false);
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+/** "max" / "Claude Max" → "Max" (the CLI reports no usage tier such as 20x; a custom name can carry it). */
+export const planName = (s: string): string => cap(s.trim().replace(/^claude\s+/i, ''));
+const GEMINI_METHOD: Record<string, string> = { 'api-key': 'API key', 'google-login': 'Google sign-in', vertex: 'Vertex AI', gateway: 'API gateway' };
+const toInfo = (m: ModelOption): ModelInfo => ({
+  value: m.value, displayName: m.displayName, ...(m.description ? { description: m.description } : {}),
+  ...(m.resolvedModel ? { resolvedModel: m.resolvedModel } : {}),
+});
+
+/** Model ids from a /v1/models (`data[].id`), Ollama /api/tags (`models[].name`) or similar answer. */
+export function modelIds(body: string): string[] {
+  let j: unknown;
+  try { j = JSON.parse(body); } catch { return []; }
+  const o = typeof j === 'object' && j !== null ? (j as Record<string, unknown>) : {};
+  const list = Array.isArray(o.data) ? o.data : Array.isArray(o.models) ? o.models : Array.isArray(j) ? j : [];
+  const ids = list.flatMap((m: unknown) => {
+    if (typeof m === 'string') return [m];
+    if (typeof m !== 'object' || m === null) return [];
+    const r = m as Record<string, unknown>;
+    const id = r.id ?? r.name ?? r.model;
+    return typeof id === 'string' && id.length <= ACCOUNTS.custom.modelIdMax ? [id] : [];
+  });
+  return [...new Set(ids)].slice(0, ACCOUNTS.custom.modelsMax);
+}
+
+/** IDX-78: a custom endpoint's auto label: Local / Gateway and the host (never the token). */
+function customDetails(c: AccountConfig, metered: boolean): AccountDetails {
+  const url = normalizeBaseUrl(c.baseUrl);
+  const host = url ? new URL(url).host : undefined;
+  const plan = metered ? (c.endpointMode === 'local' && !isLocalUrl(c.baseUrl) ? 'Gateway (not a local address)' : 'Gateway') : 'Local';
+  return { plan, authMethod: c.authHeader === 'x-api-key' ? 'x-api-key' : 'Bearer token', ...(host ? { endpoint: host } : {}) };
+}
+
+function meteredDetails(kind: AccountKindId, env: Record<string, string>): AccountDetails {
+  switch (kind) {
+    case 'claude-api-key': return { plan: 'API key', authMethod: 'API key' };
+    case 'claude-bedrock': return { plan: 'Bedrock', authMethod: env.AWS_PROFILE ? 'AWS profile' : env.AWS_BEARER_TOKEN_BEDROCK ? 'Bedrock API key' : 'Access keys', ...(env.AWS_PROFILE ? { project: env.AWS_PROFILE } : {}), ...(env.AWS_REGION ? { location: env.AWS_REGION } : {}) };
+    case 'claude-vertex': return { plan: 'Vertex', authMethod: 'Google Cloud', ...(env.ANTHROPIC_VERTEX_PROJECT_ID ? { project: env.ANTHROPIC_VERTEX_PROJECT_ID } : {}), ...(env.CLOUD_ML_REGION ? { location: env.CLOUD_ML_REGION } : {}) };
+    case 'gemini-api-key': return { plan: 'API key', authMethod: 'API key' };
+    case 'gemini-vertex': return { plan: 'Vertex AI', authMethod: 'Vertex AI', ...(env.GOOGLE_CLOUD_PROJECT ? { project: env.GOOGLE_CLOUD_PROJECT } : {}), ...(env.GOOGLE_CLOUD_LOCATION ? { location: env.GOOGLE_CLOUD_LOCATION } : {}) };
+    default: return {};
+  }
+}
 const describeMethod = (m: string): string => (m === 'claude.ai' ? 'Claude subscription' : m === 'api_key' ? 'API key' : m);
 
 function meteredDetail(kind: AccountKindId, env: Record<string, string>): string {

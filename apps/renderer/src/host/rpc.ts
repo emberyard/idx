@@ -13,8 +13,8 @@ export type {
 } from '@idx/protocol/schemas';
 import type { View } from '@idx/protocol/schemas';
 export type { View };
-import type { AccountConfig, AccountKind, AccountStatus, Activity, Attention, ClaudeCheck, ClaudeDefaults, FileDiff, HostSettings, McpServer, Message, ModelInfo, Permission, PermissionDecision, PermissionMode, PhoneState, Profile, Project, SecretsStatus, Session, SessionSearchHit, ShellEnvStatus, SlashCommand, TerminalChat, GeminiCheck } from '@idx/protocol/schemas';
-export type { AccountConfig, AccountKind, AccountStatus, ClaudeCheck, ClaudeDefaults, McpServer, PhoneState, SecretsStatus, SessionSearchHit, ShellEnvStatus, TerminalChat, GeminiCheck };
+import type { AccountConfig, AccountDetails, AccountKind, AccountStatus, AccountUsage, Activity, Attention, ClaudeCheck, ClaudeDefaults, FileDiff, HostSettings, McpServer, Message, ModelInfo, Permission, PermissionDecision, PermissionMode, PhoneState, Profile, Project, SecretsStatus, Session, SessionSearchHit, ShellEnvStatus, SlashCommand, TerminalChat, GeminiCheck } from '@idx/protocol/schemas';
+export type { AccountConfig, AccountDetails, AccountKind, AccountStatus, AccountUsage, ClaudeCheck, ClaudeDefaults, McpServer, PhoneState, SecretsStatus, SessionSearchHit, ShellEnvStatus, TerminalChat, GeminiCheck };
 
 /** Wire layout (A's loose object) plus the renderer's remembered panel tab. */
 export type PanelLayout = WirePanelLayout & {
@@ -75,7 +75,7 @@ export type TerminalLaunch =
   /** ticket 47: Home's "Sign in" runs `<claude> auth login` in the built-in terminal. */
   | { type: 'command'; file: string; args: string[] }
   /** ticket 68: an account's "Sign in": the host runs that CLI's own login with the account's env. */
-  | { type: 'account-login'; accountId: string };
+  | { type: 'account-login'; accountId: string; logout?: boolean };
 type Empty = Record<string, never>;
 
 export interface RpcMap {
@@ -195,6 +195,13 @@ export interface RpcMap {
   'account.delete': { params: { id: string }; result: void };
   'account.status': { params: { id: string }; result: AccountStatus };
   'account.consent': { params: { id: string; projectId: string }; result: Profile };
+  'account.usage': { params: Record<string, never>; result: AccountUsage[] };
+  'account.details': { params: Record<string, never>; result: Array<{ accountId: string; details: AccountDetails }> };
+  'account.models': { params: { id: string }; result: { models: ModelInfo[]; source: 'cli' | 'configured' | 'acp' | 'cache' | 'none'; detail?: string } };
+  'account.checkEndpoint': {
+    params: { id?: string; baseUrl?: string; authToken?: string; authHeader?: string };
+    result: { ok: boolean; url: string; status?: number; models: string[]; detail: string };
+  };
   /** "Continue with another account…": the chat moves to this account (user choice only). */
   'session.setAccount': { params: { sessionId: string; profileId: string; meteredConsent?: boolean }; result: Session };
   'host.version': { params: Empty; result: { version: string } };
@@ -229,6 +236,7 @@ export interface EventMap {
   /** ticket 7: a view popped out (`removed: false`) or docked back (`removed: true`). */
   'view.changed': { view: View; removed: boolean };
   'secrets.changed': SecretsStatus;
+  'account.usage': AccountUsage;
 }
 
 export interface HostClient {

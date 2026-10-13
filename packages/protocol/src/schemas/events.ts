@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { Activity, Attention, AttentionKind, AppWindow, FsChange, Id, Message, Permission, PhoneState, Project, SecretsStatus, Session, SessionStatus, View } from './entities.js';
+import { AccountUsage, Activity, Attention, AttentionKind, AppWindow, FsChange, Id, Message, Permission, PhoneState, Project, SecretsStatus, Session, SessionStatus, View } from './entities.js';
 
 /**
  * Payload of `session.event`. `message` is an upsert keyed by message id (streaming re-sends);
@@ -42,6 +42,8 @@ export const events = {
   'view.changed': z.object({ view: View, removed: z.boolean() }),
   /** IDX-34: the secret store was unlocked, refused, or found unavailable. */
   'secrets.changed': SecretsStatus,
+  /** IDX-78: an account's usage changed (Claude reported a rate_limit_event). */
+  'account.usage': AccountUsage,
 } as const satisfies Record<string, z.ZodType>;
 
 export type EventName = keyof typeof events;

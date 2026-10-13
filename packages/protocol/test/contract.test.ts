@@ -14,7 +14,7 @@ const SPEC_METHODS = [
   'files.tree', 'files.read', 'files.watch', 'attention.list', 'attention.dismiss',
   'window.register', 'window.saveLayout', 'window.list', 'profile.list', 'host.ping', 'host.version',
 ];
-const ADDED_METHODS = ['account.create', 'account.update', 'account.delete', 'account.status', 'account.consent', 'session.setAccount', 'session.messages', 'window.unregister', 'files.reveal', 'session.commands', 'session.models', 'session.diff',
+const ADDED_METHODS = ['account.create', 'account.update', 'account.delete', 'account.status', 'account.consent', 'account.usage', 'account.details', 'account.models', 'account.checkEndpoint', 'session.setAccount', 'session.messages', 'window.unregister', 'files.reveal', 'session.commands', 'session.models', 'session.diff',
   'session.quickStart', 'project.rename', 'settings.get', 'settings.set', 'session.setPinned',
   'session.unarchive', 'project.unarchive', 'project.saveAsProject', 'project.setPinned', 'project.reorderPinned', 'profile.setEnv', 'session.search', 'session.revert', 'mcp.status',
   'secrets.status', 'secrets.provide', 'secrets.reset', 'claude.check', 'gemini.check', 'shellEnv.status', 'shellEnv.refresh',

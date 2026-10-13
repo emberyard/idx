@@ -1,0 +1,267 @@
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { ACCOUNTS, CLAUDE_CLI } from '@idx/protocol/config';
+import { buildAccountEnv, isLocalUrl, meteredAccount, missingConfig } from '../src/accounts/account-env.js';
+import { AccountMetaStore, mergeRateLimit } from '../src/accounts/account-meta.js';
+import { AccountService, childEnv, modelIds, planName, type AccountProbe, type FetchFn } from '../src/accounts/account-service.js';
+import { ProfileService } from '../src/profiles/profile-service.js';
+import { makeTestEnv, unlockedSecrets, type TestEnv } from './helpers.js';
+
+const ROOT = '/data/IDX';
+const custom = (config: Record<string, string>) => buildAccountEnv({ id: 'c1', kind: 'claude-custom', config, dataRoot: ROOT });
+
+describe('IDX-78 custom endpoint: exactly the documented gateway env (code.claude.com llm-gateway-connect / model-config)', () => {
+  it('bearer (default): ANTHROPIC_BASE_URL + ANTHROPIC_AUTH_TOKEN; the first model is ANTHROPIC_MODEL and every alias', () => {
+    const r = custom({ baseUrl: 'http://localhost:11434/', authToken: 'ollama', models: 'qwen3-coder, gpt-oss:20b' });
+    expect(r.env).toEqual({
+      ANTHROPIC_BASE_URL: 'http://localhost:11434',
+      ANTHROPIC_AUTH_TOKEN: 'ollama',
+      ANTHROPIC_MODEL: 'qwen3-coder',
+      ANTHROPIC_DEFAULT_OPUS_MODEL: 'qwen3-coder',
+      ANTHROPIC_DEFAULT_SONNET_MODEL: 'qwen3-coder',
+      ANTHROPIC_DEFAULT_HAIKU_MODEL: 'qwen3-coder',
+    });
+    // Everything inherited that would outrank or redirect it goes; nothing it sets is removed; the deprecated
+    // ANTHROPIC_SMALL_FAST_MODEL is never set and an inherited one is removed.
+    for (const k of ['ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN', 'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'ANTHROPIC_CUSTOM_HEADERS',
+      'ANTHROPIC_BEDROCK_BASE_URL', 'AWS_PROFILE', 'AWS_BEARER_TOKEN_BEDROCK', 'CLOUD_ML_REGION', 'ANTHROPIC_SMALL_FAST_MODEL']) expect(r.unset).toContain(k);
+    for (const k of Object.keys(r.env)) expect(r.unset).not.toContain(k);
+    expect(Object.keys(r.env)).not.toContain('ANTHROPIC_SMALL_FAST_MODEL');
+  });
+
+  it('x-api-key: ANTHROPIC_API_KEY instead (and an inherited ANTHROPIC_AUTH_TOKEN, which would outrank it, is removed)', () => {
+    const r = custom({ baseUrl: 'https://gw.example.com', authToken: 'sk-gw', authHeader: 'x-api-key', models: 'claude-sonnet-x' });
+    expect(r.env.ANTHROPIC_API_KEY).toBe('sk-gw');
+    expect(r.env.ANTHROPIC_AUTH_TOKEN).toBeUndefined();
+    expect(r.unset).toContain('ANTHROPIC_AUTH_TOKEN');
+  });
+
+  it('no token: a placeholder, so the CLI never sends the claude.ai login to a non-Anthropic host', () => {
+    expect(custom({ baseUrl: 'http://127.0.0.1:4000', models: 'm' }).env.ANTHROPIC_AUTH_TOKEN).toBe(ACCOUNTS.custom.placeholderToken);
+  });
+
+  it('per-alias pins on the account win over the first model', () => {
+    const r = custom({ baseUrl: 'http://localhost:1', models: 'a,b', haikuModel: 'small' });
+    expect(r.env.ANTHROPIC_DEFAULT_HAIKU_MODEL).toBe('small');
+    expect(r.env.ANTHROPIC_DEFAULT_SONNET_MODEL).toBe('a');
+  });
+
+  it('a shell ANTHROPIC_BASE_URL never leaks: the account sets its own, and other accounts remove it (PR #28 rule)', () => {
+    const host = { PATH: '/bin', ANTHROPIC_BASE_URL: 'https://shell-proxy.example', ANTHROPIC_CUSTOM_HEADERS: 'X: y', ANTHROPIC_AUTH_TOKEN: 'shell' };
+    const mine = childEnv(host, custom({ baseUrl: 'http://localhost:11434', authToken: 'ollama', models: 'm' }));
+    expect(mine).toMatchObject({ ANTHROPIC_BASE_URL: 'http://localhost:11434', ANTHROPIC_AUTH_TOKEN: 'ollama' });
+    expect(mine.ANTHROPIC_CUSTOM_HEADERS).toBeUndefined();
+    for (const kind of ['claude-subscription', 'claude-api-key', 'claude-bedrock', 'claude-vertex'] as const) {
+      const other = childEnv(host, buildAccountEnv({ id: 'o', kind, config: { apiKey: 'k', awsProfile: 'p', gcpProject: 'g', region: 'r' }, dataRoot: ROOT }));
+      expect(other.ANTHROPIC_BASE_URL).toBeUndefined();
+    }
+  });
+
+  it('needs a base URL (http/https, no user:password) and at least one model id', () => {
+    expect(missingConfig('claude-custom', {})).toBe('Needs a base URL');
+    expect(missingConfig('claude-custom', { baseUrl: 'ftp://x' })).toMatch(/http/);
+    expect(missingConfig('claude-custom', { baseUrl: 'http://u:p@localhost:1', models: 'm' })).toMatch(/user:password/);
+    expect(missingConfig('claude-custom', { baseUrl: 'http://localhost:1' })).toBe('Needs at least one model id');
+    expect(missingConfig('claude-custom', { baseUrl: 'http://localhost:1', models: 'm' })).toBeUndefined();
+  });
+
+  it('metered rules: a gateway is metered; "Local (free)" counts only on a local address', () => {
+    expect(meteredAccount('claude-custom', [], { baseUrl: 'https://gw.example.com' })).toBe(true);
+    expect(meteredAccount('claude-custom', [], { endpointMode: 'gateway', baseUrl: 'http://localhost:4000' })).toBe(true);
+    expect(meteredAccount('claude-custom', [], { endpointMode: 'local', baseUrl: 'http://localhost:11434' })).toBe(false);
+    expect(meteredAccount('claude-custom', [], { endpointMode: 'local', baseUrl: 'https://api.example.com' })).toBe(true);
+    // Extra variables with a metered credential still make it metered.
+    expect(meteredAccount('claude-custom', ['ANTHROPIC_API_KEY'], { endpointMode: 'local', baseUrl: 'http://localhost:1' })).toBe(true);
+    for (const u of ['http://127.0.0.1:1', 'http://[::1]:1', 'http://10.0.0.5', 'http://192.168.1.9:11434', 'http://172.20.0.1', 'http://mac-studio.local:11434']) expect(isLocalUrl(u)).toBe(true);
+    for (const u of ['http://172.40.0.1', 'https://ollama.example.com', 'http://8.8.8.8']) expect(isLocalUrl(u)).toBe(false);
+    // verify-refute finding: IP-range rules apply to IP literals only; a NAME that starts like a private IP is remote.
+    for (const u of ['http://10.evil.com', 'http://127.evil.com', 'http://192.168.evil.com', 'http://172.16.evil.com', 'http://169.254.evil.com',
+      'http://10.0.0.1.evil.com', 'http://127.0.0.1.attacker.io', 'http://localhost.evil.com', 'http://fc00.evil.com']) expect(isLocalUrl(u)).toBe(false);
+    expect(meteredAccount('claude-custom', [], { endpointMode: 'local', baseUrl: 'http://10.evil.com' })).toBe(true);
+  });
+});
+
+describe('IDX-78 usage from Claude\'s own rate_limit_event (parity fixture shape, SDK 0.3.296)', () => {
+  const fixture = JSON.parse(readFileSync(new URL('../../../packages/adapter-claude/test/fixtures/probe-subagent-background.jsonl', import.meta.url), 'utf8')
+    .split('\n').find((l) => l.includes('rate_limit_event'))!) as { rate_limit_info: unknown };
+  const NOW = 1_791_840_000_000; // before both resets in the fixture
+
+  it('reads every window of unifiedWindows (utilization 0–1 → %, resetsAt s → ms)', () => {
+    const u = mergeRateLimit(undefined, 'personal', fixture.rate_limit_info, NOW)!;
+    expect(u.windows).toEqual([
+      { id: 'five_hour', percent: 23, resetsAt: 1_791_844_800_000, status: 'allowed' },
+      { id: 'seven_day', percent: 25, resetsAt: 1_792_317_600_000 },
+    ]);
+    expect(u).toMatchObject({ accountId: 'personal', current: 'five_hour', status: 'allowed', overageStatus: 'rejected', updatedAt: NOW });
+  });
+
+  it('keeps the last known windows across events; a typed top-level utilization belongs to rateLimitType', () => {
+    const first = mergeRateLimit(undefined, 'a', fixture.rate_limit_info, NOW);
+    const next = mergeRateLimit(first, 'a', { status: 'allowed_warning', rateLimitType: 'seven_day', utilization: 0.86, resetsAt: 1_792_317_600 }, NOW + 1)!;
+    expect(next.windows.find((w) => w.id === 'five_hour')?.percent).toBe(23);
+    expect(next.windows.find((w) => w.id === 'seven_day')).toMatchObject({ percent: 86, status: 'allowed_warning' });
+  });
+
+  it('a window past its reset loses its percentage; junk is ignored', () => {
+    const u = mergeRateLimit(undefined, 'a', fixture.rate_limit_info, 1_791_900_000_000)!;
+    expect(u.windows.find((w) => w.id === 'five_hour')?.percent).toBeUndefined();
+    expect(mergeRateLimit(undefined, 'a', 'nope', NOW)).toBeUndefined();
+    expect(mergeRateLimit(undefined, 'a', { unifiedWindows: { 'bad id!': { utilization: 1 } } }, NOW)).toBeUndefined();
+  });
+});
+
+describe('IDX-78 AccountService: names, auto label, usage, per-account models, Check, sign-out', () => {
+  let t: TestEnv;
+  let server: Server | undefined;
+  afterEach(async () => {
+    t?.cleanup();
+    if (server) await new Promise<void>((r) => server!.close(() => r()));
+    server = undefined;
+  });
+  const setup = (o: { probe?: AccountProbe; fetch?: FetchFn; run?: ConstructorParameters<typeof AccountService>[0]['run'] } = {}) => {
+    t = makeTestEnv();
+    const secrets = unlockedSecrets(t.deps);
+    const profiles = new ProfileService(t.deps, secrets);
+    const meta = new AccountMetaStore(t.root);
+    let clock = 1_000;
+    const accounts = new AccountService({
+      profiles, now: () => clock, meta, claudePath: async () => '/fake/claude', geminiPath: async () => '/fake/gemini',
+      env: { PATH: '/bin' }, home: join(t.root, 'home'), readText: async () => { throw new Error('absent'); },
+      ...(o.probe ? { probe: o.probe } : {}), ...(o.fetch ? { fetch: o.fetch } : {}), ...(o.run ? { run: o.run } : {}),
+    });
+    return { profiles, accounts, meta, secrets, tick: (ms: number) => { clock += ms; } };
+  };
+
+  it('renames the built-in accounts; the names persist (a new service over the same database reads them back)', async () => {
+    const { profiles, secrets } = setup();
+    await profiles.update('personal', { label: 'Personal Max 20x' });
+    await profiles.update('gemini', { label: 'Gemini work' });
+    const again = new ProfileService(t.deps, secrets);
+    expect(again.get('personal').label).toBe('Personal Max 20x');
+    expect(again.get('gemini').label).toBe('Gemini work');
+    expect(again.get('personal').kind).toBe('claude-default'); // still the zero-setup account
+  });
+
+  it('auto label from `claude auth status --json` and accountInfo(); kept on disk (0600), never a token', async () => {
+    const run = async () => ({ code: 0, timedOut: false, stdout: JSON.stringify({ loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', email: 'me@example.com', orgName: 'Org', subscriptionType: 'max' }) });
+    const { accounts, meta } = setup({ run });
+    const st = await accounts.status('personal');
+    expect(st.details).toMatchObject({ plan: 'Max', email: 'me@example.com', organization: 'Org', apiProvider: 'firstParty' });
+    expect(accounts.recordAccountInfo('personal', { subscriptionType: 'Claude Max', email: 'me@example.com' }).plan).toBe('Max');
+    expect(meta.get('personal').details?.plan).toBe('Max');
+    const file = join(t.root, ACCOUNTS.dirName, ACCOUNTS.usage.metaFile);
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+    expect(planName('pro')).toBe('Pro');
+  });
+
+  it('Gemini: the auth method and project as the auto label', async () => {
+    const { accounts, profiles } = setup();
+    const v = await profiles.create('gemini-vertex', 'GCP', { gcpProject: 'my-proj', region: 'us-central1' });
+    expect((await accounts.status(v.id)).details).toMatchObject({ plan: 'Vertex AI', project: 'my-proj', location: 'us-central1' });
+    const k = await profiles.create('gemini-api-key', 'Key', { apiKey: 'AIza-test-key' });
+    expect((await accounts.status(k.id)).details).toMatchObject({ plan: 'API key' });
+  });
+
+  it('usage per account is recorded, listed, survives a restart, and goes with a removed account', async () => {
+    const { accounts, profiles } = setup();
+    const sub = await profiles.create('claude-subscription', 'Work');
+    const info = { status: 'allowed_warning', rateLimitType: 'five_hour', resetsAt: 9_999_999_999, unifiedWindows: { five_hour: { utilization: 0.82, resetsAt: 9_999_999_999 }, seven_day: { utilization: 0.4, resetsAt: 9_999_999_999 } } };
+    expect(accounts.recordUsage(sub.id, info)?.windows.map((w) => w.percent)).toEqual([82, 40]);
+    const fresh = new AccountService({ profiles, now: () => 2_000, meta: new AccountMetaStore(t.root), claudePath: async () => '', geminiPath: async () => '' });
+    expect(fresh.usage()).toEqual([expect.objectContaining({ accountId: sub.id, status: 'allowed_warning' })]);
+    profiles.delete(sub.id);
+    fresh.forget(sub.id);
+    expect(fresh.usage()).toEqual([]);
+  });
+
+  it('models per account: custom + Bedrock/Vertex = the saved ids (no cloud call); subscription = the SDK list under ITS env; Gemini = ACP', async () => {
+    const probes: Array<Record<string, string>> = [];
+    const probe: AccountProbe = async (launch) => { probes.push(launch.env); return { models: [{ value: 'sonnet', displayName: 'Sonnet', description: '', supportsAutoMode: false }], account: { subscriptionType: 'pro', email: 'w@x.com' } }; };
+    const { accounts, profiles } = setup({ probe });
+    const c = await profiles.create('claude-custom', 'Ollama', { baseUrl: 'http://localhost:11434', models: 'qwen3-coder, gpt-oss:20b', endpointMode: 'local' });
+    expect(await accounts.models(c.id)).toEqual({ source: 'configured', models: [
+      { value: 'qwen3-coder', displayName: 'qwen3-coder', description: 'Saved on this account' },
+      { value: 'gpt-oss:20b', displayName: 'gpt-oss:20b', description: 'Saved on this account' },
+    ] });
+    const bed = await profiles.create('claude-bedrock', 'AWS', { awsProfile: 'p', model: 'us.anthropic.x', haikuModel: 'us.anthropic.h' });
+    expect((await accounts.models(bed.id)).models.map((m) => m.value)).toEqual(['us.anthropic.x', 'us.anthropic.h']);
+    expect(probes).toHaveLength(0); // never the CLI (which would call AWS) for a cloud account
+    const sub = await profiles.create('claude-subscription', 'Work');
+    expect(await accounts.models(sub.id)).toMatchObject({ source: 'cli', models: [{ value: 'sonnet' }] });
+    expect(probes[0]?.CLAUDE_CONFIG_DIR).toContain(sub.id); // its own env
+    await accounts.models(sub.id);
+    expect(probes).toHaveLength(1); // cached
+    expect(accounts.details(sub.id)?.plan).toBe('Pro'); // the probe's accountInfo() labels it too
+    const g = await profiles.create('gemini-google', 'School');
+    expect((await accounts.models(g.id)).source).toBe('none');
+    accounts.recordModels(g.id, [{ value: 'gemini-x', displayName: 'Gemini X' }], 'acp');
+    expect(await accounts.models(g.id)).toEqual({ source: 'acp', models: [{ value: 'gemini-x', displayName: 'Gemini X' }] });
+  });
+
+  it('Check: only the base URL (bearer header, no redirects followed), Ollama tags parsed; never an Anthropic host', async () => {
+    const seen: Array<{ url: string; headers: Record<string, string>; redirect: string }> = [];
+    const fetch: FetchFn = async (url, init) => {
+      seen.push({ url, headers: init.headers, redirect: init.redirect });
+      if (url.endsWith('/v1/models')) return { status: 404, text: async () => 'not found' };
+      return { status: 200, text: async () => JSON.stringify({ models: [{ name: 'qwen3-coder:latest' }, { name: 'gpt-oss:20b' }] }) };
+    };
+    const { accounts, profiles } = setup({ fetch });
+    const c = await profiles.create('claude-custom', 'Ollama', { baseUrl: 'http://localhost:11434', authToken: 'ollama', models: 'm', endpointMode: 'local' });
+    const r = await accounts.checkEndpoint({ id: c.id });
+    expect(r).toMatchObject({ ok: true, models: ['qwen3-coder:latest', 'gpt-oss:20b'], url: 'http://localhost:11434/api/tags' });
+    expect(seen.map((s) => s.url)).toEqual(['http://localhost:11434/v1/models', 'http://localhost:11434/api/tags']);
+    expect(seen.every((s) => s.headers.authorization === 'Bearer ollama' && s.redirect === 'manual')).toBe(true);
+    seen.length = 0;
+    // verify-refute finding: a trailing dot (or upper case) is the same host and is refused too.
+    for (const u of ['https://api.anthropic.com', 'https://x.claude.ai', 'https://api.anthropic.com.', 'https://API.ANTHROPIC.COM.', 'https://claude.com..']) {
+      expect((await accounts.checkEndpoint({ baseUrl: u, authToken: 'k' })).ok).toBe(false);
+    }
+    expect(seen).toEqual([]); // refused before any request
+    const k = await accounts.checkEndpoint({ baseUrl: 'http://localhost:4000', authToken: 'vk', authHeader: 'x-api-key' });
+    expect(k.ok).toBe(true);
+    expect(seen[0]?.headers['x-api-key']).toBe('vk');
+    expect(seen[0]?.headers.authorization).toBeUndefined();
+    // verify-refute finding: an unsaved URL typed in the form never receives the account's SAVED token.
+    seen.length = 0;
+    await accounts.checkEndpoint({ id: c.id, baseUrl: 'https://other.example.org' });
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.every((x) => x.headers.authorization === undefined && x.headers['x-api-key'] === undefined)).toBe(true);
+  });
+
+  it('Check against a real local server: /v1/models, 401, and nothing listening', async () => {
+    server = createServer((req, res) => {
+      if (req.headers.authorization !== 'Bearer good') { res.writeHead(401).end('{}'); return; }
+      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ data: [{ id: 'local-coder' }] }));
+    });
+    await new Promise<void>((r) => server!.listen(0, '127.0.0.1', () => r()));
+    const port = (server.address() as AddressInfo).port;
+    const { accounts } = setup();
+    expect(await accounts.checkEndpoint({ baseUrl: `http://127.0.0.1:${port}`, authToken: 'good' })).toMatchObject({ ok: true, models: ['local-coder'] });
+    expect(await accounts.checkEndpoint({ baseUrl: `http://127.0.0.1:${port}`, authToken: 'bad' })).toMatchObject({ ok: false, status: 401 });
+    const dead = await accounts.checkEndpoint({ baseUrl: 'http://127.0.0.1:9' });
+    expect(dead.ok).toBe(false);
+    expect(dead.detail).toMatch(/Not reachable/);
+    expect(modelIds('<html>')).toEqual([]);
+  });
+
+  it('a custom endpoint\'s status is its config only (Local / Gateway + host), never a call', async () => {
+    const { accounts, profiles } = setup();
+    const local = await profiles.create('claude-custom', 'Ollama', { baseUrl: 'http://localhost:11434', models: 'm', endpointMode: 'local' });
+    expect(profiles.get(local.id).metered).toBe(false);
+    expect(await accounts.status(local.id)).toMatchObject({ state: 'configured', detail: 'Local · localhost:11434' });
+    const gw = await profiles.create('claude-custom', 'GW', { baseUrl: 'https://gw.example.com', models: 'm', endpointMode: 'local' });
+    expect(profiles.get(gw.id).metered).toBe(true); // "local" on a remote URL still follows the metered rules
+    expect((await accounts.status(gw.id)).details?.plan).toBe('Gateway (not a local address)');
+    await expect(profiles.update(gw.id, { config: { endpointMode: 'free' } })).rejects.toThrow(/endpointMode/);
+  });
+
+  it('Sign out runs the CLI\'s own logout with the account env; Gemini has none', async () => {
+    const { accounts, profiles } = setup();
+    const sub = await profiles.create('claude-subscription', 'Work');
+    expect(await accounts.login(sub.id, true)).toMatchObject({ file: '/fake/claude', args: CLAUDE_CLI.logoutArgs, assign: { CLAUDE_CONFIG_DIR: expect.stringContaining(sub.id) } });
+    await expect(accounts.login('gemini', true)).rejects.toThrow(/no sign-out/);
+  });
+});

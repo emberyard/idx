@@ -26,6 +26,8 @@ export interface Fixture {
   cancelResult?: boolean;
   /** IDX-63: what enableRemoteControl answers; 'missing' removes the method (older SDK). */
   remoteControl?: { session_url?: string } | 'missing';
+  /** IDX-78: accountInfo() answer; absent = a fixed Max login. */
+  account?: { email?: string; subscriptionType?: string; apiProvider?: 'firstParty' };
   /** getContextUsage() answer (only the fields IDX reads); absent = the call rejects. */
   context?: { totalTokens: number; maxTokens: number; percentage: number };
   initError?: string;
@@ -37,6 +39,8 @@ export class FakeQuery implements QueryHandle {
   readonly inputs: SDKUserMessage[] = [];
   readonly permissionResults: Array<PermissionResult | null> = [];
   readonly calls: Array<{ method: string; args: unknown[] }> = [];
+  /** IDX-78: accountInfo() reads (kept out of `calls`, which tests compare exactly). */
+  accountInfoCalls = 0;
   /** Each setPermissionMode with the number of user inputs the CLI had consumed at that moment. */
   readonly modeChanges: Array<{ mode: Parameters<QueryHandle['setPermissionMode']>[0]; inputsBefore: number }> = [];
   readonly options: Options;
@@ -136,6 +140,11 @@ export class FakeQuery implements QueryHandle {
       commands: this.#fixture.commands ?? [], agents: [], output_style: 'default', available_output_styles: [],
       models: this.#fixture.models ?? [], account: {},
     } as unknown as InitResponse);
+  }
+  /** IDX-78: the SDK's accountInfo() (a local control request); the fixture's `account`, or a fixed Max login. */
+  accountInfo(): Promise<{ email?: string; subscriptionType?: string; apiProvider?: 'firstParty' }> {
+    this.accountInfoCalls++;
+    return Promise.resolve(this.#fixture.account ?? { email: 'me@example.com', subscriptionType: 'Claude Max', apiProvider: 'firstParty' });
   }
   stopTask(taskId: string): Promise<void> { this.calls.push({ method: 'stopTask', args: [taskId] }); return Promise.resolve(); }
   getContextUsage(...args: Parameters<QueryHandle['getContextUsage']>): ReturnType<QueryHandle['getContextUsage']> {

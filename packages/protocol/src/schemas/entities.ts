@@ -61,6 +61,16 @@ export const AccountConfig = z.object({
   opusModel: ConfigText.optional(),
   sonnetModel: ConfigText.optional(),
   haikuModel: ConfigText.optional(),
+  /** IDX-78 claude-custom: the Anthropic-compatible base URL (ANTHROPIC_BASE_URL). */
+  baseUrl: ConfigText.optional(),
+  /** IDX-78 claude-custom: the endpoint's token (secret; ANTHROPIC_AUTH_TOKEN or ANTHROPIC_API_KEY per authHeader). */
+  authToken: ConfigText.optional(),
+  /** IDX-78 claude-custom: `bearer` (ANTHROPIC_AUTH_TOKEN, default) or `x-api-key` (ANTHROPIC_API_KEY). */
+  authHeader: ConfigText.optional(),
+  /** IDX-78 claude-custom: model ids the endpoint serves, comma separated; the first is the default. */
+  models: ConfigText.optional(),
+  /** IDX-78 claude-custom: `local` (free, never metered) or `gateway` (metered rules apply). */
+  endpointMode: ConfigText.optional(),
 });
 export type AccountConfig = z.infer<typeof AccountConfig>;
 
@@ -96,8 +106,52 @@ export const AccountStatus = z.object({
   /** One calm line, e.g. "Claude Max · ra…@example.com" or "Needs a region". */
   detail: z.string().optional(),
   checkedAt: Timestamp,
+  /** IDX-78: the parts of `detail`, for the auto label (absent from an older host). */
+  details: z.lazy(() => AccountDetails).optional(),
 });
 export type AccountStatus = z.infer<typeof AccountStatus>;
+
+/**
+ * IDX-78: what the CLI itself says about an account (`claude auth status --json`, SDK `accountInfo()`, Gemini's env /
+ * settings), for the auto label "Claude · Max · me@…". Never a token. Last known values are kept on disk.
+ */
+export const AccountDetails = z.object({
+  /** "Max", "Pro", "Team"… (subscriptionType), or "API key", "Bedrock", "Local"… for other kinds. */
+  plan: z.string().max(80).optional(),
+  email: z.string().max(320).optional(),
+  organization: z.string().max(200).optional(),
+  /** Claude: claude.ai / api_key / …; Gemini: "API key" / "Google sign-in" / "Vertex". */
+  authMethod: z.string().max(80).optional(),
+  apiProvider: z.string().max(40).optional(),
+  /** Gemini / Vertex project, Bedrock profile. */
+  project: z.string().max(200).optional(),
+  location: z.string().max(80).optional(),
+  /** claude-custom: the endpoint host (never its token). */
+  endpoint: z.string().max(300).optional(),
+  updatedAt: Timestamp.optional(),
+});
+export type AccountDetails = z.infer<typeof AccountDetails>;
+
+/** IDX-78: one usage window from Claude's own rate_limit_event (percent 0–100; resetsAt epoch ms). */
+export const UsageWindow = z.object({
+  id: z.string().max(60),
+  percent: z.number().min(0).max(1000).optional(),
+  resetsAt: Timestamp.optional(),
+  status: z.enum(['allowed', 'allowed_warning', 'rejected']).optional(),
+});
+export type UsageWindow = z.infer<typeof UsageWindow>;
+/** IDX-78: the last usage Claude reported for an account (persisted; never polled). */
+export const AccountUsage = z.object({
+  accountId: Id,
+  /** The window the latest event was about. */
+  current: z.string().max(60).optional(),
+  status: z.enum(['allowed', 'allowed_warning', 'rejected']).optional(),
+  windows: z.array(UsageWindow),
+  /** Extra usage (overage) as reported, e.g. "rejected"; absent when not reported. */
+  overageStatus: z.string().max(40).optional(),
+  updatedAt: Timestamp,
+});
+export type AccountUsage = z.infer<typeof AccountUsage>;
 export const AccountLabel = z.string().trim().min(1).max(ACCOUNTS.labelMax);
 
 export const SessionKind = z.enum(['claude', 'gemini', 'shell']);
@@ -417,7 +471,8 @@ export const TerminalLaunch = z.discriminatedUnion('type', [
   z.object({ type: z.literal('claude-handoff'), sessionId: Id, remoteControl: z.boolean().optional() }),
   z.object({ type: z.literal('command'), file: Id, args: z.array(z.string()) }),
   /** IDX-68: the account's CLI sign-in (`claude auth login` / `gemini`), run by the host with that account's env. */
-  z.object({ type: z.literal('account-login'), accountId: Id }),
+  /** IDX-78: `logout` = the CLI's own sign-out instead (`claude auth logout`), with the same account env. */
+  z.object({ type: z.literal('account-login'), accountId: Id, logout: z.boolean().optional() }),
 ]);
 export type TerminalLaunch = z.infer<typeof TerminalLaunch>;
 

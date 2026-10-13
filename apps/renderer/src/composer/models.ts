@@ -113,10 +113,10 @@ export function modelLabel(model: string | null | undefined, models: readonly Mo
 
 /**
  * THE seam for "which models can this chat use" (ticket 76). Every picker reads its list from here, never from
- * `session.models` directly. Today it asks the host's `session.models`, scoped by the live session, else by the
- * draft's profile for a Gemini draft (the host answers with that agent's and account's list, or its cache).
- * It will switch to the per-account model API (Claude, cloud-provider ids, Gemini, custom endpoints) without
- * the picker changing.
+ * `session.models` directly. Ticket 78: it asks the per-account model API (`account.models`) for the chat's account
+ * (the live session's, else the draft's), so Claude subscriptions, API keys, cloud-provider ids, Gemini and custom
+ * endpoints each show their own list. When that account has no list yet (`source: 'none'`, nothing cached) it falls
+ * back to the host's `session.models` (live session, else the Gemini draft's profile), as before.
  */
 export function useChatModels(): { models: readonly ModelInfo[]; provider: ModelProvider; status: 'loading' | 'ready' | 'error' } {
   const client = useClient();
@@ -124,12 +124,21 @@ export function useChatModels(): { models: readonly ModelInfo[]; provider: Model
   const sessionId = useIdx(selectActiveSessionId);
   const models = useIdx((s) => s.models);
   const draftProfileId = useIdx((s) => s.draft.profileId);
+  // The chat's account: the live session's, else the draft's.
+  const accountId = useIdx((s) => { const id = selectActiveSessionId(s); return (id ? s.sessions[id]?.profileId : null) ?? s.draft.profileId ?? null; });
   // Gemini parity: the list belongs to the chat's CLI. A Gemini chat/draft must not keep showing Claude's models.
   const gemini = useIdx((s) => { const id = selectActiveSessionId(s); return id ? s.sessions[id]?.kind === 'gemini' : s.profiles.find((p) => p.id === s.draft.profileId)?.provider === 'gemini'; });
   const load = useAsync(async () => {
-    const list = await client.call('session.models', sessionId ? { sessionId } : gemini && draftProfileId ? { profileId: draftProfileId } : {});
+    let list: ModelInfo[] = [];
+    if (accountId) {
+      const res = await client.call('account.models', { id: accountId }).catch(() => null);
+      list = res?.models ?? [];
+    }
+    if (list.length === 0) {
+      list = await client.call('session.models', sessionId ? { sessionId } : gemini && draftProfileId ? { profileId: draftProfileId } : {});
+    }
     if (list.length > 0 || gemini) store.setState({ models: list });
     return list;
-  }, [sessionId, draftProfileId, gemini]);
+  }, [sessionId, draftProfileId, accountId, gemini]);
   return { models, provider: gemini ? 'gemini' : 'claude', status: load.status === 'error' ? 'error' : load.status === 'ready' ? 'ready' : 'loading' };
 }

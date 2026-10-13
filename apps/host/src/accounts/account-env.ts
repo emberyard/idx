@@ -1,3 +1,4 @@
+import { isIPv4, isIPv6 } from 'node:net';
 import { join } from 'node:path';
 import { ACCOUNTS, ACCOUNT_KIND_INFO, type AccountKindId } from '@idx/protocol/config';
 import type { AccountConfig } from '@idx/protocol/schemas';
@@ -39,9 +40,55 @@ export function geminiAuthTypeFor(kind: AccountKindId): string | undefined {
   }
 }
 
-/** True when the account bills per token: by kind, or because its extra variables carry a metered credential. */
-export function meteredAccount(kind: AccountKindId, extraEnvNames: readonly string[]): boolean {
-  return ACCOUNT_KIND_INFO[kind].metered || extraEnvNames.some((k) => ACCOUNTS.meteredEnv.includes(k));
+/**
+ * True when the account bills per token: by kind, or because its extra variables carry a metered credential. A custom
+ * endpoint is metered unless the user marked it "Local (free)" (IDX-78); a gateway follows the metered rules.
+ */
+export function meteredAccount(kind: AccountKindId, extraEnvNames: readonly string[], config?: Pick<AccountConfig, 'endpointMode' | 'baseUrl'> | undefined): boolean {
+  const byKind = kind === 'claude-custom' ? !(config?.endpointMode === 'local' && isLocalUrl(config.baseUrl)) : ACCOUNT_KIND_INFO[kind].metered;
+  return byKind || extraEnvNames.some((k) => ACCOUNTS.meteredEnv.includes(k));
+}
+
+/** IDX-78: a custom endpoint's model ids, in the order typed (comma or newline separated, de-duplicated). */
+export function customModels(c: Pick<AccountConfig, 'models'>): string[] {
+  const out: string[] = [];
+  for (const raw of (c.models ?? '').split(/[,\n]/)) {
+    const m = raw.trim();
+    if (m !== '' && !out.includes(m)) out.push(m);
+  }
+  return out.slice(0, ACCOUNTS.custom.modelsMax);
+}
+
+/**
+ * IDX-78: "Local (free)" only counts for a server on this Mac or the local network (loopback, RFC 1918, link-local,
+ * `.local`). A remote URL marked local is still metered: it could be a paid gateway.
+ */
+export function isLocalUrl(raw: string | undefined): boolean {
+  const base = normalizeBaseUrl(raw);
+  if (base === undefined) return false;
+  const host = hostOf(base);
+  const C = ACCOUNTS.custom;
+  if (isIPv4(host)) return C.localIpv4.some((re) => re.test(host));
+  if (isIPv6(host)) return C.localIpv6.some((re) => re.test(host));
+  return C.localHostnames.some((re) => re.test(host));
+}
+
+/** IDX-78: a URL's host, lower case, without IPv6 brackets or trailing dots ("api.anthropic.com." is that host). */
+export function hostOf(url: string): string {
+  return new URL(url).hostname.replace(/^\[|\]$/g, '').replace(/\.+$/, '').toLowerCase();
+}
+
+/** IDX-78: a usable http(s) base URL without a trailing slash, or undefined. */
+export function normalizeBaseUrl(raw: string | undefined): string | undefined {
+  if (!has(raw)) return undefined;
+  try {
+    const u = new URL(raw.trim());
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return undefined;
+    if (u.username !== '' || u.password !== '') return undefined; // a credential belongs in the token field
+    return u.toString().replace(/\/+$/, '');
+  } catch {
+    return undefined;
+  }
 }
 
 /** The Claude config folder a subscription account uses (its own, or the advanced "existing folder"). */
@@ -62,6 +109,10 @@ export function missingConfig(kind: AccountKindId, c: AccountConfig): string | u
     }
     case 'claude-vertex':
       return has(c.gcpProject) ? (has(c.region) ? undefined : 'Needs a region') : 'Needs a Google Cloud project';
+    case 'claude-custom':
+      if (!has(c.baseUrl)) return 'Needs a base URL';
+      if (normalizeBaseUrl(c.baseUrl) === undefined) return 'Needs an http:// or https:// base URL (no user:password in it)';
+      return customModels(c).length > 0 ? undefined : 'Needs at least one model id';
     case 'gemini-vertex':
       return has(c.gcpProject) || has(c.googleApiKey) ? (has(c.region) || has(c.googleApiKey) ? undefined : 'Needs a location') : 'Needs a Google Cloud project';
     default:
@@ -121,6 +172,30 @@ export function buildAccountEnv(i: AccountEnvInput): LaunchEnv {
       pinModels();
       unsetFrom = [...ACCOUNTS.claudeCredentialEnv, ...ACCOUNTS.awsCredentialEnv, ...ACCOUNTS.claudeModelPinEnv];
       break;
+    case 'claude-custom': {
+      // IDX-78, exactly the documented gateway variables (llm-gateway-connect): the base URL plus ONE credential
+      // variable. Bearer (ANTHROPIC_AUTH_TOKEN) is the docs' default and what Ollama uses; x-api-key = ANTHROPIC_API_KEY.
+      const base = normalizeBaseUrl(c.baseUrl);
+      if (base !== undefined) env[E.anthropicBaseUrl] = base;
+      const token = has(c.authToken) ? c.authToken : ACCOUNTS.custom.placeholderToken;
+      env[c.authHeader === 'x-api-key' ? E.anthropicApiKey : E.anthropicAuthToken] = token;
+      // Model names (model-config): the first id is the session default and what every alias resolves to, so neither
+      // a background (haiku) task nor a subagent asks the endpoint for a Claude model it does not serve. Explicit
+      // per-alias pins on the account win.
+      const [first] = customModels(c);
+      const m = ACCOUNTS.claudeModelEnv;
+      if (first !== undefined) {
+        env[m.model] = first;
+        env[m.opus] = has(c.opusModel) ? c.opusModel : first;
+        env[m.sonnet] = has(c.sonnetModel) ? c.sonnetModel : first;
+        env[m.haiku] = has(c.haikuModel) ? c.haikuModel : first;
+      }
+      // Everything inherited that could outrank or redirect it: other credentials (incl. a shell ANTHROPIC_BASE_URL /
+      // custom headers / cloud switches), AWS + Vertex, and inherited model pins. The user's login folder stays (chat
+      // history), but its claude.ai login is never used: an explicit token variable outranks /login.
+      unsetFrom = [...ACCOUNTS.claudeCredentialEnv, ...ACCOUNTS.awsCredentialEnv, ...ACCOUNTS.claudeVertexEnv, ...ACCOUNTS.claudeModelPinEnv];
+      break;
+    }
     case 'gemini-api-key':
       env[E.geminiHome] = accountFolder(i.dataRoot, i.id, i.kind)!;
       if (has(c.apiKey)) env[E.geminiApiKey] = c.apiKey;

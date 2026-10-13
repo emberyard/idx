@@ -1,7 +1,7 @@
 import { ENV_DATA_DIR, ENV_FAKE_DRIVER, ENV_SECRETS_PROVIDER_STDIN, SECRETS, scrubClaudeSessionEnv } from '@idx/protocol/config';
 import { readClaudeDefaults } from './claude/user-settings.js';
 import { ShellEnvService } from './env/shell-env.js';
-import { defaultDrivers, defaultModelProbe } from './drivers.js';
+import { defaultAccountProbe, defaultDrivers, defaultModelProbe } from './drivers.js';
 import { installLastResortHandlers } from './last-resort.js';
 import { readFirstLine } from './secrets/stdin-token.js';
 import { startHost } from './start-host.js';
@@ -39,6 +39,7 @@ const host = await startHost({
   // IDX-63: new chats start like a terminal `claude` (defaultMode, thinking summaries, Remote Control at startup).
   ...(process.env[ENV_FAKE_DRIVER] === '1' ? {} : { claudeDefaults: () => readClaudeDefaults(), checkTranscripts: true }),
   modelProbe: ({ claudeCli, paths }) => defaultModelProbe(process.env, { ensureClaude: () => claudeCli.ensure(), cwd: paths.root }),
+  accountProbe: ({ claudeCli, paths }) => defaultAccountProbe(process.env, { ensureClaude: () => claudeCli.ensure(), cwd: paths.root }),
   shellEnv, secretsProviderToken, ...(dataDir ? { dataDir } : {}),
   log: obs.log, errors: obs.errors,
 });

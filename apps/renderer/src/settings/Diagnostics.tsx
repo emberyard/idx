@@ -8,9 +8,11 @@ import { formatBytes, formatDuration, formatTokens, formatUsd } from '../lib/for
 import { productName } from '../lib/productName';
 import { useAsync } from '../lib/useAsync';
 import { openReport } from '../obs/obs';
-import { useClient } from '../store/context';
+import { useClient, useIdx } from '../store/context';
 import { AsyncBoundary, Badge, Button, EmptyState, SkeletonList, toast } from '../ui';
 import { Card, Row } from './parts';
+import { UsageMeter } from '../accounts/parts';
+import { autoLabel, useAccountMeta, useAccountMetaFeed } from '../accounts/meta';
 import { ListFilter, ShowAllButton, useCappedList } from '../ui/ListControls';
 
 const errorText = (e: ErrorRecord): string => `${e.message} ${e.component} ${e.kind}`;
@@ -76,6 +78,7 @@ export function Diagnostics() {
                 <Row label="Crash reports kept" description={`In ${OBSERVABILITY.crashes.dir}/ inside the data folder; never uploaded.`} compact><Value>{String(d.main.crashDumps)}</Value></Row>
               </Card>
             </Section>
+            <Section title="Account usage"><AccountUsage /></Section>
             <Section title="Performance"><Performance week={d.week} startupMs={d.main.startupMs} /></Section>
             <Section title="Disk">
               <Card>
@@ -96,6 +99,29 @@ export function Diagnostics() {
 /** Where children's PATH came from: login shell or the fallback, how long it took, whether it timed out. */
 export const shellEnvSummary = (e: ShellEnvStatus): string =>
   `${e.source === 'login-shell' ? 'login shell' : 'fallback'} · ${e.shell} · ${Math.round(e.durationMs)} ms${e.timedOut ? ' · timed out' : ''}`;
+
+/**
+ * ticket 78: each account's last usage as Claude reported it (rate limit events; nothing is polled), with the plan the
+ * CLI reports. Accounts that never reported any are left out.
+ */
+function AccountUsage() {
+  const client = useClient();
+  useAccountMetaFeed(client);
+  const profiles = useIdx((s) => s.profiles);
+  const usage = useAccountMeta((s) => s.usage);
+  const details = useAccountMeta((s) => s.details);
+  const rows = profiles.filter((p) => usage[p.id]?.windows.some((w) => w.percent !== undefined));
+  if (rows.length === 0) return <p className="text-xs text-muted-foreground">No account has reported usage yet. Claude reports it with its replies.</p>;
+  return (
+    <Card>
+      {rows.map((p) => (
+        <Row key={p.id} label={p.label} description={`${autoLabel(p, details[p.id])} · reported ${new Date(usage[p.id]!.updatedAt).toLocaleString()}`}>
+          <UsageMeter usage={usage[p.id]} className="w-full min-w-48" />
+        </Row>
+      ))}
+    </Card>
+  );
+}
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return <section className="flex flex-col gap-2"><h2 className="text-sm font-medium text-muted-foreground">{title}</h2>{children}</section>;

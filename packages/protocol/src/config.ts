@@ -411,6 +411,8 @@ export const CLAUDE_CLI = {
   authTimeoutMs: 8000,
   /** Run in the built-in terminal by Home's "Sign in" (opens the browser sign-in). */
   loginArgs: ['auth', 'login'] as readonly string[],
+  /** IDX-78 Settings ▸ Accounts ▸ Sign out: the CLI's own logout, in the built-in terminal with the account's env. */
+  logoutArgs: ['auth', 'logout'] as readonly string[],
   installDocsUrl: 'https://code.claude.com/docs/en/setup',
   /** Shown inline in the composer and on Home when no usable `claude` was found. */
   notFoundMessage: 'Claude Code not found — install it or set its path in Settings',
@@ -1499,7 +1501,7 @@ export const DMG_LAYOUT = {
  * GEMINI_DEFAULT_AUTH_TYPE) and geminicli.com auth docs.
  */
 export const ACCOUNT_KINDS = [
-  'claude-default', 'claude-subscription', 'claude-api-key', 'claude-bedrock', 'claude-vertex',
+  'claude-default', 'claude-subscription', 'claude-api-key', 'claude-bedrock', 'claude-vertex', 'claude-custom',
   'gemini-default', 'gemini-api-key', 'gemini-google', 'gemini-vertex',
 ] as const;
 export type AccountKindId = (typeof ACCOUNT_KINDS)[number];
@@ -1522,6 +1524,9 @@ export const ACCOUNT_KIND_INFO: Record<AccountKindId, AccountKindInfo> = {
   'claude-api-key': { provider: 'claude', label: 'Claude API key', description: 'A Claude Console API key. Billed per token.', metered: true, signIn: false, addable: true },
   'claude-bedrock': { provider: 'claude', label: 'Claude via Amazon Bedrock', description: 'Your AWS account. Billed per token by AWS.', metered: true, signIn: false, addable: true },
   'claude-vertex': { provider: 'claude', label: "Claude via Google Cloud (Vertex)", description: 'Your Google Cloud project. Billed per token by Google.', metered: true, signIn: false, addable: true },
+  // IDX-78: any Anthropic-compatible endpoint (an LLM gateway, LiteLLM, or local models through Ollama). Metered unless
+  // the user marks it "Local (free)" (config.endpointMode); see meteredAccount.
+  'claude-custom': { provider: 'claude', label: 'Custom endpoint (gateway / local models)', description: 'An Anthropic-compatible URL: an LLM gateway, a LiteLLM proxy, or local models through Ollama.', metered: true, signIn: false, addable: true },
   'gemini-default': { provider: 'gemini', label: 'Gemini (your setup)', description: 'Whatever plain `gemini` uses on this Mac.', metered: false, signIn: true, addable: false },
   'gemini-api-key': { provider: 'gemini', label: 'Gemini API key', description: 'A Google AI Studio key. Billed per token beyond the free tier.', metered: true, signIn: false, addable: true },
   'gemini-google': { provider: 'gemini', label: 'Gemini Google sign-in', description: 'A Google work or school account (Code Assist Standard / Enterprise), kept in its own Gemini folder.', metered: false, signIn: true, addable: true },
@@ -1543,11 +1548,13 @@ export const ACCOUNTS = {
   geminiSharedSubdirs: ['.gemini/tmp'] as readonly string[],
   labelMax: 60,
   /** Secret config fields: sealed in the secret store like profile env values (never shown back). */
-  secretFields: ['apiKey', 'awsAccessKeyId', 'awsSecretAccessKey', 'awsSessionToken', 'awsBearerToken', 'googleApiKey'] as readonly string[],
+  secretFields: ['apiKey', 'awsAccessKeyId', 'awsSecretAccessKey', 'awsSessionToken', 'awsBearerToken', 'googleApiKey', 'authToken'] as readonly string[],
   env: {
     claudeConfigDir: 'CLAUDE_CONFIG_DIR',
     claudeSecureStorage: 'CLAUDE_SECURESTORAGE_CONFIG_DIR',
     anthropicApiKey: 'ANTHROPIC_API_KEY',
+    anthropicAuthToken: 'ANTHROPIC_AUTH_TOKEN',
+    anthropicBaseUrl: 'ANTHROPIC_BASE_URL',
     useBedrock: 'CLAUDE_CODE_USE_BEDROCK',
     useVertex: 'CLAUDE_CODE_USE_VERTEX',
     geminiHome: 'GEMINI_CLI_HOME',
@@ -1604,8 +1611,100 @@ export const ACCOUNTS = {
   geminiSettingsRelative: '.gemini/settings.json',
   /** Gemini CLI AuthType values (GEMINI_DEFAULT_AUTH_TYPE). */
   geminiAuthTypes: { apiKey: 'gemini-api-key', google: 'oauth-personal', vertex: 'vertex-ai' } as const,
+  /**
+   * IDX-78 "Custom endpoint" (docs re-read live 13 Oct 2026: code.claude.com/docs/en/llm-gateway-connect,
+   * /llm-gateway-protocol, /model-config, /env-vars; ollama.com/blog/claude). Claude Code gets ANTHROPIC_BASE_URL plus
+   * the credential in ANTHROPIC_AUTH_TOKEN (`Authorization: Bearer`, the docs' default) or ANTHROPIC_API_KEY
+   * (`x-api-key`). The first model id becomes ANTHROPIC_MODEL and what the opus/sonnet/haiku aliases resolve to
+   * (ANTHROPIC_DEFAULT_*_MODEL; haiku also runs background tasks), so nothing asks the endpoint for a Claude model it
+   * does not serve. ANTHROPIC_SMALL_FAST_MODEL is deprecated (env-vars) and never set.
+   */
+  custom: {
+    /**
+     * Sent when the user gives no token, so the CLI never falls back to (and sends) the user's claude.ai login to a
+     * non-Anthropic host. Local servers ignore it.
+     */
+    placeholderToken: 'idx-no-token',
+    authHeaders: ['bearer', 'x-api-key'] as const,
+    modes: ['local', 'gateway'] as const,
+    /** "Check": GET these under the base URL, first answer wins (Anthropic-format model list, Ollama tags, health). */
+    checkPaths: ['/v1/models', '/api/tags', '/health'] as readonly string[],
+    checkTimeoutMs: 4000,
+    /** Check answers bigger than this are cut (a misconfigured URL can serve a whole web page). */
+    checkMaxBytes: 256 * 1024,
+    modelsMax: 50,
+    /** "Check" never calls these (the account exists to reach something else; Anthropic is the default account's job). */
+    blockedHostSuffixes: ['anthropic.com', 'claude.ai', 'claude.com'] as readonly string[],
+    presets: [
+      {
+        id: 'ollama', label: 'Ollama (local)', baseUrl: 'http://localhost:11434', authToken: 'ollama', mode: 'local', authHeader: 'bearer',
+        help: 'Ollama 0.14 or later speaks the Anthropic Messages API. Pull a coding model with at least 32K context (for example `ollama pull qwen3-coder`) and list its name under Models. The token is the literal word "ollama".',
+      },
+      {
+        id: 'litellm', label: 'LiteLLM proxy', baseUrl: 'http://localhost:4000', authToken: '', mode: 'gateway', authHeader: 'bearer',
+        help: "A LiteLLM proxy's Anthropic-format endpoint. Use one of its virtual keys as the token; model ids are the model_name entries of its config. Billed by whatever it forwards to.",
+      },
+    ] as ReadonlyArray<{ id: string; label: string; baseUrl: string; authToken: string; mode: 'local' | 'gateway'; authHeader: 'bearer' | 'x-api-key'; help: string }>,
+    /**
+     * "Local (free)" counts only for: these host NAMES, or an IP literal (checked with net.isIP first, so a name such as
+     * 10.evil.com never matches) in loopback / RFC 1918 / link-local / IPv6 ULA ranges.
+     */
+    localHostnames: [/^localhost$/, /\.localhost$/, /\.local$/] as readonly RegExp[],
+    localIpv4: [/^127\./, /^10\./, /^192\.168\./, /^172\.(1[6-9]|2\d|3[01])\./, /^169\.254\./] as readonly RegExp[],
+    localIpv6: [/^::1$/, /^f[cd][0-9a-f]{2}:/, /^fe80:/] as readonly RegExp[],
+    /** HTTP status ranges the Check reads. */
+    http: { okMin: 200, okMax: 299, redirectMin: 300, redirectMax: 399, refused: [401, 403] as readonly number[] },
+    modelIdMax: 200,
+    copy: {
+      baseUrlPlaceholder: 'http://localhost:11434',
+      baseUrlHint: 'ANTHROPIC_BASE_URL: an Anthropic-compatible (Messages API) address.',
+      modelsPlaceholder: 'qwen3-coder, gpt-oss:20b',
+      localNote: 'Free while the base URL is on this Mac or your network.',
+      localRule: 'Local counts only for a local address (localhost, 127.0.0.1, your network); any other URL follows the metered rules.',
+      modes: [
+        ['local', 'Local (free)', 'A server on this Mac or your network. Never marked metered.'],
+        ['gateway', 'Gateway (metered)', 'Billed per token: badge, never picked on its own, one confirm per project.'],
+      ] as ReadonlyArray<readonly ['local' | 'gateway', string, string]>,
+      headers: [
+        ['bearer', 'Authorization: Bearer', 'ANTHROPIC_AUTH_TOKEN (the default; Ollama and most gateways)'],
+        ['x-api-key', 'x-api-key', 'ANTHROPIC_API_KEY'],
+      ] as ReadonlyArray<readonly ['bearer' | 'x-api-key', string, string]>,
+    },
+  },
+  /**
+   * IDX-78 usage per account, from Claude's own `rate_limit_event`s (never a poll: IDX calls no API to learn usage).
+   * Real events (parity fixture 13 Oct, SDK 0.3.296) carry `rateLimitType` + `resetsAt` (epoch s) and per-window
+   * `unifiedWindows.{five_hour,seven_day,…}.utilization` (0–1); older ones `utilization` at the top level.
+   */
+  usage: {
+    warnAtPercent: 80,
+    /** Percent is clamped here (a bad report must not draw a huge bar or overflow the schema). */
+    percentMax: 1000,
+    percent: 100,
+    overageStatusMax: 40,
+    /** Window ids in display order, with their names. */
+    windows: [
+      { id: 'five_hour', label: 'Current session', short: '5-hour' },
+      { id: 'seven_day', label: 'This week', short: 'Weekly' },
+      { id: 'seven_day_opus', label: 'This week · Opus', short: 'Weekly Opus' },
+      { id: 'seven_day_sonnet', label: 'This week · Sonnet', short: 'Weekly Sonnet' },
+      { id: 'seven_day_overage_included', label: 'This week', short: 'Weekly' },
+      { id: 'overage', label: 'Extra usage', short: 'Extra usage' },
+    ] as ReadonlyArray<{ id: string; label: string; short: string }>,
+    /** Where IDX keeps the last known plan + usage per account (`<data>/accounts/<file>`, 0600; no secrets). */
+    metaFile: 'account-meta.json',
+    /** Per-account model lists asked of the CLI are reused for this long. */
+    modelsTtlMs: 6 * 60 * 60 * 1000,
+  },
   copy: {
     meteredBadge: 'Metered',
+    localBadge: 'Local',
+    switchAccount: 'Switch account',
+    signOut: 'Sign out',
+    signIn: 'Sign in',
+    usageWarning: (name: string, window: string, percent: number) => `${name} has used ${percent}% of its ${window.toLowerCase()} limit.`,
+    usageResets: 'Resets',
+    noUsageYet: 'Usage shows after the first reply on this account.',
     meteredTitle: (name: string) => `Use ${name} in this project?`,
     meteredBody: `This account is billed per token. ${PRODUCT_NAME} never picks it on its own or falls back to it; it is used only for chats you start with it.`,
     meteredConfirm: 'Use it here',

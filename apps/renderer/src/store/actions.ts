@@ -147,6 +147,8 @@ export interface Actions {
   setSessionAccount(sessionId: string, profileId: string, meteredConsent?: boolean): Promise<void>;
   /** ticket 68: the account's CLI sign-in in a built-in terminal, with that account's env. */
   signInAccount(accountId: string): Promise<string | null>;
+  /** ticket 78: the CLI's own sign-out for this account (`claude auth logout`), in a terminal tab. */
+  signOutAccount(accountId: string): Promise<string | null>;
   openPanel(tab: PanelTab): void;
   togglePanel(): void;
   closePanel(): void;
@@ -1032,6 +1034,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       }
     },
     signInAccount: (accountId) => openLaunchTab({ type: 'account-login', accountId }),
+    signOutAccount: (accountId) => openLaunchTab({ type: 'account-login', accountId, logout: true }),
     openPanel: (tab) => set({ rightPanel: { open: true, tab } }),
     togglePanel: () => set((s) => ({ rightPanel: { ...s.rightPanel, open: !s.rightPanel.open }, ...(s.rightPanel.open ? { panelMaximized: false } : {}) })),
     closePanel: () => set((s) => ({ rightPanel: { ...s.rightPanel, open: false }, panelMaximized: false })),

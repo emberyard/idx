@@ -68,11 +68,30 @@ export function registerCoreHandlers(
   // IDX-68 Accounts.
   server.handle('account.create', (p) => s.profiles.create(p.kind, p.label, p.config));
   server.handle('account.update', (p) => s.profiles.update(p.id, { label: p.label, config: p.config }));
-  server.handle('account.delete', (p) => { s.profiles.delete(p.id); return ok; });
+  server.handle('account.delete', (p) => { s.profiles.delete(p.id); s.accounts?.forget(p.id); return ok; });
   server.handle('account.consent', (p) => s.profiles.consent(p.id, p.projectId));
   server.handle('account.status', (p) => {
     if (!s.accounts) throw new Error('Account checks are not available in this host');
     return s.accounts.status(p.id);
+  });
+  // IDX-78: usage per account (last known), the per-account model list for the picker, the custom endpoint Check.
+  server.handle('account.usage', () => s.accounts?.usage() ?? []);
+  server.handle('account.details', () => s.profiles.list().flatMap((a) => {
+    const details = s.accounts?.details(a.id);
+    return details ? [{ accountId: a.id, details }] : [];
+  }));
+  server.handle('account.models', async (p) => {
+    // The built-in Claude account keeps the existing path: live chat list, then the shared cache / cold-start probe.
+    if (s.profiles.kind(p.id) === 'claude-default') {
+      const models = await s.sessions.models(undefined, p.id);
+      return { models, source: models.length ? 'cli' as const : 'none' as const };
+    }
+    if (!s.accounts) return { models: [], source: 'none' as const };
+    return s.accounts.models(p.id);
+  });
+  server.handle('account.checkEndpoint', (p) => {
+    if (!s.accounts) throw new Error('Account checks are not available in this host');
+    return s.accounts.checkEndpoint(p);
   });
   server.handle('session.setAccount', (p) => s.sessions.setAccount(p.id, p.profileId, p.meteredConsent));
   server.handle('secrets.status', () => s.secrets.status());
