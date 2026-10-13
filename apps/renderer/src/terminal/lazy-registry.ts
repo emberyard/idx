@@ -21,7 +21,8 @@ export function createLazyRegistry(client: HostClient): TerminalRegistry {
     detach: (id, lease) => real?.detach(id, lease),
     fitAndSync: (id) => real?.fitAndSync(id),
     applyAppearance: (a) => real?.applyAppearance(a),
-    dispose: (id) => real?.dispose(id),
+    // A tab closed before any terminal mounted still has a PTY / saved output on the host: load, then close it.
+    dispose: (id) => { if (real) real.dispose(id); else void load().then((r) => r.dispose(id)) },
     rerun: async (id) => { await (await load()).rerun(id) },
   };
   return lazy as TerminalRegistry;

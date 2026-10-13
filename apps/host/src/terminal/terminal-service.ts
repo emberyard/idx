@@ -118,15 +118,19 @@ export class TerminalService {
     const persist = o.persist === true && this.#deps.store !== undefined
     const saved = persist && p.terminalId !== undefined ? this.#deps.store!.load(p.terminalId, this.#now()) : null
     // IDX-69: a saved tab comes back as a fresh shell in its saved folder; its old command is never re-run here.
+    // A tab from before a relaunch whose record is gone (expired, corrupt) is a plain shell too: never auto-run.
+    const offerOnly = saved === null && p.restore === true && p.launch !== undefined && p.launch.type !== 'shell'
     const plan: LaunchPlan = saved
       ? { cwd: saved.cwd, profileId: p.profileId, launchLine: undefined, captureClaude: false }
-      : await planLaunch(p, this.#deps)
+      : offerOnly ? { cwd: p.cwd, profileId: p.profileId, launchLine: undefined, captureClaude: false }
+        : await planLaunch(p, this.#deps)
     const env = o.env ?? await this.#deps.profileEnv(plan.profileId)
     const id = p.terminalId ?? randomUUID()
     const raced = this.#terms.get(id)
     if (raced) return this.#result(raced, true)
     const launch = saved ? saved.launch as TerminalLaunch | undefined : p.launch?.type === 'shell' ? undefined : p.launch
     const e = this.#spawn(id, p.projectId, plan, env, p.cols, p.rows, undefined, { persist, launch, saved })
+    if (offerOnly) e.restored = { savedAt: this.#now(), launch }
     if (persist) this.#write(e) // a tab that never prints still comes back
     return this.#result(e, false)
   }
@@ -189,12 +193,12 @@ export class TerminalService {
 
   close(id: string): void {
     const e = this.#terms.get(id)
-    if (!e) return
+    // A tab the user closed is gone for good, saved output included — also when its shell had already exited.
+    if (!e) { this.#deps.store?.delete(id); return }
     this.#terms.delete(id)
     this.#pending.delete(id)
     e.closed = true
     this.#dispose(e)
-    // A tab the user closed is gone for good, saved output included.
     if (e.persist) this.#deps.store?.delete(id)
     e.pty.kill()
     // Other windows attached to this terminal must drop it; the PTY's own late exit is ignored (#onExit guard).

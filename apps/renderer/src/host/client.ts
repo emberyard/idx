@@ -54,7 +54,7 @@ export function layoutToWire(l: RendererLayout): PanelLayout {
     ...(l.pinnedChats ? { pinnedChats: [...l.pinnedChats] } : {}),
     ...(l.drawer ? { drawerOpen: l.drawer.open, drawerHeight: l.drawer.height } : {}),
     ...(l.activeSessionByProject ? { activeSessionByProject: { ...l.activeSessionByProject } } : {}),
-    ...(l.terminals ? { terminalTabs: l.terminals } : {}),
+    ...(l.terminals ? { terminalTabs: Object.fromEntries(Object.entries(l.terminals).map(([pid, tabs]) => [pid, tabs.map((t) => (t.launch ? { id: t.id, launch: t.launch } : { id: t.id }))])) } : {}),
     ...(l.drawerTerminals ? { drawerTerminals: { ...l.drawerTerminals } } : {}),
     ...(l.emptyHome ? { emptyHome: true } : {}),
   };

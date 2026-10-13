@@ -221,6 +221,34 @@ describe('TerminalService persistence (IDX-69)', () => {
     expect(store.load('t2', clock)?.scrollback).toBe('')
   })
 
+  it('a restored tab whose record is gone (expired/corrupt) gets a plain shell and an offer, never its launch', async () => {
+    const store = newStore()
+    const pause = vi.fn(async () => ({ providerSessionId: 'prov-1', cwd: '/proj' }))
+    const svc = make({ store, pauseChatForHandoff: pause })
+    const r = await svc.open({ ...params, launch: handoff, restore: true }, { persist: true })
+    await new Promise((r2) => setTimeout(r2, 20))
+    expect(last().written).toEqual([])
+    expect(pause).not.toHaveBeenCalled()
+    expect(r.restored).toEqual({ savedAt: clock, launch: handoff })
+    const c = await svc.open({ ...params, terminalId: 'tc', launch: { type: 'command', file: '/bin/echo', args: ['X'] }, restore: true }, { persist: true })
+    await new Promise((r2) => setTimeout(r2, 20))
+    expect(last().written).toEqual([])
+    expect(c.restored?.launch).toEqual({ type: 'command', file: '/bin/echo', args: ['X'] })
+    await svc.rerun('tc')
+    expect(last().written).toHaveLength(1)
+  })
+
+  it('closing a tab whose shell already exited still deletes its record', async () => {
+    const store = newStore()
+    const svc = make({ store })
+    await svc.open({ ...params, terminalId: 't-exit' }, { persist: true })
+    clock += 10_000
+    last().emitExit(0)
+    expect(store.load('t-exit', clock)).not.toBeNull()
+    svc.close('t-exit')
+    expect(store.load('t-exit', clock)).toBeNull()
+  })
+
   it('closing a tab deletes its record; an exited shell keeps it', async () => {
     const store = newStore()
     const svc = make({ store })

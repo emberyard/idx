@@ -45,7 +45,7 @@ function ViewBody({ view }: { view: View }) {
       return (
         <div className="relative min-h-0 flex-1 bg-well p-2">
           <TerminalView terminalId={view.ref.terminalId} visible
-            open={{ projectId: view.projectId, cwd, ...RENDERER.terminalInitial, ...(view.ref.launch ? { launch: view.ref.launch } : {}) }} />
+            open={{ projectId: view.projectId, cwd, ...RENDERER.terminalInitial, ...(view.ref.launch ? { launch: view.ref.launch, restore: true } : {}) }} />
         </div>
       );
     case 'diff':

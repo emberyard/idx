@@ -112,9 +112,9 @@ const ESC = '\x1b'
  * Only SGR (colours / styles) survives, so old output renders as plain coloured lines above the new shell.
  */
 // eslint-disable-next-line no-control-regex
-const SEQ = /\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][\s\S]*?(?:\x07|\x1b\\|$)|\x1b[PX^_][\s\S]*?(?:\x1b\\|$)|\x1b[ -/]*[0-~]?/g
+const SEQ = /\x1b\[[0-?]*[ -/]*[@-~]|\u009b[0-?]*[ -/]*[@-~]|\u009d[\s\S]*?(?:\x07|\u009c|\x1b\\|$)|[\u0090\u0098\u009e\u009f][\s\S]*?(?:\u009c|\x1b\\|$)|\x1b\][\s\S]*?(?:\x07|\x1b\\|$)|\x1b[PX^_][\s\S]*?(?:\x1b\\|$)|\x1b[ -/]*[0-~]?/g
 // eslint-disable-next-line no-control-regex
-const CTRL = /[\x00-\x07\x0b\x0c\x0e-\x1a\x1c-\x1f\x7f]/g
+const CTRL = /[\x00-\x07\x0b\x0c\x0e-\x1a\x1c-\x1f\x7f-\u009f]/g
 
 /** Old output as safe, dimmed text: only SGR kept, re-dimmed after each one (a `22m`/`0m` would undo the dim). */
 export function renderRestored(raw: string): string {
@@ -146,10 +146,12 @@ export function restoreDivider(savedAt: number, now = Date.now()): string {
 /**
  * Heuristic (documented in the spec, §7 Terminal restore): the terminal is at a password prompt when the text after the
  * last newline (ANSI stripped) ends like a credential prompt: "Password:", "[sudo] password for x:", "user@host's
- * password:", "Enter passphrase for key '…':", "PIN:", "token:", "secret:". While it is, scrollback is not persisted.
+ * password:", "Enter passphrase for key '…':", "PIN:", "token:", "secret:", "Enter code:", "2FA:". The keyword
+ * must not be part of a path (`~/passwords>` is a shell prompt) and the line must end in `:` or `?`. While it is, scrollback is not persisted.
  * The host also asks the tty itself (echo off + canonical mode = getpass), which catches custom `read -s` prompts.
  */
-const PROMPT = /(pass(word|phrase|code)?|passwd|\bpin\b|\btoken\b|\bsecret\b|\botp\b|verification code|api[ _-]?key)[^\n]{0,80}[:?>]\s*$/i
+// The keyword must not be part of a path (`~/passwords:`), and only `:` / `?` end a prompt (`>` ends shell prompts).
+const PROMPT = /(?<![/~\w-])(pass(word|phrase|code)?|passwd|contrase[nñ]a|pin|token|secret|otp|2fa|code|api[ _-]?key)\b[^\n]{0,80}[:?]\s*$/i
 export function looksLikePasswordPrompt(tail: string): boolean {
   const last = tail.slice(tail.lastIndexOf('\n') + 1).replace(SEQ, '').replace(/\r/g, '')
   return last.length > 0 && last.length < 200 && PROMPT.test(last)

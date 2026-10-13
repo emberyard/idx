@@ -107,10 +107,10 @@ export class TerminalRegistry {
     }
   }
 
+  /** Closes the terminal for good. The host is told even when this window never mounted it (a tab never shown). */
   dispose(id: string): void {
     const e = this.#entries.get(id)
-    if (!e) return
-    this.#forget(e)
+    if (e) this.#forget(e)
     this.#deps.transport.close(id)
   }
 

@@ -40,6 +40,11 @@ export const TerminalOpenParams = z.object({
   rows: Rows,
   profileId: Id.optional(),
   launch: TerminalLaunch.optional(),
+  /**
+   * IDX-69: this tab existed before a relaunch (or is a popped-out view): its `launch` is offered (Run again / Resume),
+   * never run, even when no saved record is left (expired, deleted, corrupt). A live id still just reattaches.
+   */
+  restore: z.boolean().optional(),
 });
 export const TerminalOpenResult = z.object({
   terminalId: Id,

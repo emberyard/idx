@@ -67,6 +67,9 @@ describe('renderRestored', () => {
   it('keeps a zsh-echoed command line (`…\\r\\r\\n`) and its prompt', () => {
     expect(renderRestored('%    \r \r\r~/p % ls -la\x1b[?2004l\r\r\nfile\r\n')).toBe('\x1b[0m\x1b[2m~/p % ls -la\r\nfile\x1b[0m\r\n')
   })
+  it('drops C1 (8-bit) CSI/OSC forms and C1 controls', () => {
+    expect(renderRestored('line1\r\nline2\u009b2J\u009d52;c;QUJD\u0007\r\nline3\u0085')).toBe('\x1b[0m\x1b[2mline1\r\nline2\r\nline3\x1b[0m\r\n')
+  })
   it('drops OSC 52 clipboard writes', () => {
     expect(renderRestored('a\x1b]52;c;c2VjcmV0\x1b\\b')).toBe('\x1b[0m\x1b[2mab\x1b[0m\r\n')
   })
@@ -83,9 +86,9 @@ describe('restoreDivider', () => {
 describe('secret-input heuristics', () => {
   it.each([
     'Password:', '[sudo] password for rahul: ', "rahul@box's password: ", "Enter passphrase for key '/Users/r/.ssh/id':",
-    'Enter PIN: ', 'Paste your API key: ', 'out\r\n\x1b[1mPassword:\x1b[0m ',
+    'Enter PIN: ', 'Paste your API key: ', 'out\r\n\x1b[1mPassword:\x1b[0m ', 'Enter code: ', 'Authentication code:', '2FA:', 'Contraseña:',
   ])('detects %j', (t) => expect(looksLikePasswordPrompt(t)).toBe(true))
-  it.each(['rahul@mac ~ % ', 'password reset done\r\n', 'echo password\r\n$ ', ''])('ignores %j', (t) => expect(looksLikePasswordPrompt(t)).toBe(false))
+  it.each(['rahul@mac ~ % ', 'password reset done\r\n', 'echo password\r\n$ ', '', '~/passwords> ', '~/token-tool: ', '/Users/r/passwords $ '])('ignores %j', (t) => expect(looksLikePasswordPrompt(t)).toBe(false))
   it('reads stty: echo off + canonical = secret input; raw TUIs are not', () => {
     expect(sttyIsSecretInput('lflags: icanon isig iexten -echo echoe -echok')).toBe(true)
     expect(sttyIsSecretInput('lflags: -icanon -isig -iexten -echo')).toBe(false)

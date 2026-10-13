@@ -66,3 +66,14 @@ it('ticket 61: before its first prompt a quick chat\'s shell tab reads "New chat
   });
   expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['New chat']);
 });
+
+it('ticket 69: closing a tab closes its PTY (and saved output) on the host; a restored tab opens with restore', async () => {
+  const { user, client, store } = setup();
+  await act(async () => {
+    store.setState({ terminals: { p1: [{ id: 'r1', launch: { type: 'command', file: '/bin/echo', args: ['x'] }, restored: true }] } });
+  });
+  await waitFor(() => expect(client.calls.find((c) => (c.method as string) === 'terminal.open')?.params).toMatchObject({ terminalId: 'r1', restore: true }));
+  await user.click(screen.getByRole('button', { name: /^Close / }));
+  await waitFor(() => expect(client.calls.find((c) => (c.method as string) === 'terminal.close')?.params).toEqual({ terminalId: 'r1' }));
+  expect(store.getState().terminals.p1).toEqual([]);
+});
