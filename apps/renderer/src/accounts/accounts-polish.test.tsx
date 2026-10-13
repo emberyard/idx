@@ -4,7 +4,7 @@ import { ACCOUNTS } from '#config';
 import type { AccountUsage, Profile } from '../host/rpc';
 import { SettingsView } from '../settings/SettingsView';
 import { createFakeHost } from '../test/fakeHost';
-import { makeProfile, makeSession } from '../test/fixtures';
+import { makeMessage, makeProfile, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { useAccountMeta } from './meta';
 import { UsageWarning } from './UsageWarning';
@@ -109,5 +109,14 @@ describe('ticket 78: the calm usage warning near the composer', () => {
     expect(screen.queryByTestId('usage-warning')).toBeNull();
     act(() => useAccountMeta.setState({ usage: { personal: usage('personal', 84, 50) } }));
     expect(screen.getByTestId('usage-warning')).toHaveTextContent(/Personal has used 84% of its current session limit\. Resets in (2|3) h/);
+  });
+
+  it('stays quiet while this chat\'s own limit banner says the same thing', () => {
+    const s = makeSession({ id: 's1', profileId: 'personal' });
+    const profiles = [makeProfile({ id: 'personal', label: 'Personal', kind: 'claude-default' })];
+    const limit = makeMessage({ id: 'l1', sessionId: 's1', role: 'system', parts: [{ type: 'notice', kind: 'limit', title: 'Approaching your 5-hour limit · 86% used', limitStatus: 'allowed_warning', resetsAt: FUTURE, tone: 'warning' }] });
+    useAccountMeta.setState({ usage: { personal: usage('personal', 86, 50) } });
+    renderWithIdx(<UsageWarning profileId="personal" sessionId="s1" />, { state: { sessions: { s1: s }, profiles, messages: { s1: [limit] } } });
+    expect(screen.queryByTestId('usage-warning')).toBeNull();
   });
 });

@@ -108,7 +108,7 @@ function ConfigFields({ kind, values, saved, onChange, accountId }: {
   if (fields.length === 0) return null;
   return (
     <div className="flex flex-col gap-2">
-      {kind === 'claude-custom' ? <CustomEndpointFields values={values} saved={saved} onChange={onChange} accountId={accountId} /> : null}
+      {kind === 'claude-custom' ? <CustomEndpointPresets onChange={onChange} /> : null}
       {visible.map((f) => (
         <label key={f.key} className="flex flex-col gap-1 text-xs text-muted-foreground">
           <span className="text-foreground">{f.label}</span>
@@ -118,6 +118,7 @@ function ConfigFields({ kind, values, saved, onChange, accountId }: {
           {f.hint ? <span>{f.hint}</span> : null}
         </label>
       ))}
+      {kind === 'claude-custom' ? <CustomEndpointFields values={values} saved={saved} onChange={onChange} accountId={accountId} /> : null}
       {hasAdvanced && !advanced ? (
         <button type="button" className="self-start text-xs text-muted-foreground underline decoration-muted-foreground/50 underline-offset-2" onClick={() => setAdvanced(true)}>
           Advanced…
@@ -135,14 +136,9 @@ const choice = (values: Record<string, string>, saved: AccountConfig | undefined
  * ticket 78: the custom endpoint's preset (Ollama / LiteLLM), Local-vs-Gateway, which header carries the token, and
  * "Check" (GETs only this base URL's model list / health; never the vendor's own API).
  */
-function CustomEndpointFields({ values, saved, onChange, accountId }: {
-  values: Record<string, string>; saved?: AccountConfig | undefined; onChange(key: string, v: string): void; accountId?: string | undefined;
-}) {
-  const client = useClient();
+/** ticket 78: Ollama / LiteLLM presets fill the base URL, token, billing and header (the user can still edit each). */
+function CustomEndpointPresets({ onChange }: { onChange(key: string, v: string): void }) {
   const [preset, setPreset] = useState<string | null>(null);
-  const [check, setCheck] = useState<{ busy: boolean; text?: string; ok?: boolean; models?: string[] }>({ busy: false });
-  const mode = choice(values, saved, 'endpointMode', 'gateway');
-  const header = choice(values, saved, 'authHeader', 'bearer');
   const help = CUSTOM.presets.find((p) => p.id === preset)?.help;
   const apply = (id: string) => {
     const p = CUSTOM.presets.find((x) => x.id === id);
@@ -153,6 +149,26 @@ function CustomEndpointFields({ values, saved, onChange, accountId }: {
     onChange('endpointMode', p.mode);
     onChange('authHeader', p.authHeader);
   };
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+        <span className="text-foreground">Preset</span>
+        {CUSTOM.presets.map((p) => (
+          <Button key={p.id} type="button" size="xs" variant={preset === p.id ? 'secondary' : 'outline'} aria-pressed={preset === p.id} onClick={() => apply(p.id)}>{p.label}</Button>
+        ))}
+      </div>
+      {help ? <p className="text-xs text-muted-foreground">{help}</p> : null}
+    </div>
+  );
+}
+
+function CustomEndpointFields({ values, saved, onChange, accountId }: {
+  values: Record<string, string>; saved?: AccountConfig | undefined; onChange(key: string, v: string): void; accountId?: string | undefined;
+}) {
+  const client = useClient();
+  const [check, setCheck] = useState<{ busy: boolean; text?: string; ok?: boolean; models?: string[] }>({ busy: false });
+  const mode = choice(values, saved, 'endpointMode', 'gateway');
+  const header = choice(values, saved, 'authHeader', 'bearer');
   const run = () => {
     setCheck({ busy: true });
     const typed = (k: string): string => (values[k] ?? '').trim();
@@ -168,13 +184,6 @@ function CustomEndpointFields({ values, saved, onChange, accountId }: {
   const listed = check.models ?? [];
   return (
     <div data-testid="custom-endpoint" className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-        <span className="text-foreground">Preset</span>
-        {CUSTOM.presets.map((p) => (
-          <Button key={p.id} type="button" size="xs" variant={preset === p.id ? 'secondary' : 'outline'} aria-pressed={preset === p.id} onClick={() => apply(p.id)}>{p.label}</Button>
-        ))}
-      </div>
-      {help ? <p className="text-xs text-muted-foreground">{help}</p> : null}
       <div role="radiogroup" aria-label="Billing" className="flex flex-wrap items-center gap-3 text-xs">
         {CUSTOM.copy.modes.map(([v, label, hint]) => (
           <label key={v} className="flex cursor-pointer items-center gap-1.5" title={hint}>
@@ -258,7 +267,9 @@ function AddAccount({ onAdded }: { onAdded(p: Profile): void }) {
               </Button>
             )} />
           <p className="text-xs text-muted-foreground">{info.description}</p>
-          {info.metered ? <p className="flex items-center gap-2 text-xs text-muted-foreground"><MeteredBadge />Never picked on its own; asks once per project.</p> : null}
+          {kind === 'claude-custom' && values.endpointMode === 'local'
+            ? <p className="flex items-center gap-2 text-xs text-muted-foreground"><LocalBadge />{CUSTOM.copy.localNote}</p>
+            : info.metered ? <p className="flex items-center gap-2 text-xs text-muted-foreground"><MeteredBadge />Never picked on its own; asks once per project.</p> : null}
           <label className="flex flex-col gap-1 text-xs text-muted-foreground">
             <span className="text-foreground">Name</span>
             <Input ref={first} aria-label="Account name" placeholder={info.label} value={label} maxLength={ACCOUNTS.labelMax} onChange={(e) => setLabel(e.target.value)} />

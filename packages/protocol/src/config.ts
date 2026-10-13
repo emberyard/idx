@@ -1534,6 +1534,7 @@ export const ACCOUNTS = {
       baseUrlPlaceholder: 'http://localhost:11434',
       baseUrlHint: 'ANTHROPIC_BASE_URL: an Anthropic-compatible (Messages API) address.',
       modelsPlaceholder: 'qwen3-coder, gpt-oss:20b',
+      localNote: 'Free while the base URL is on this Mac or your network.',
       localRule: 'Local counts only for a local address (localhost, 127.0.0.1, your network); any other URL follows the metered rules.',
       modes: [
         ['local', 'Local (free)', 'A server on this Mac or your network. Never marked metered.'],

@@ -291,7 +291,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
             </div>
           )
       ) : null}
-      <UsageWarning profileId={accountId} />
+      <UsageWarning profileId={accountId} sessionId={sessionId} />
       <form
         aria-label="Composer"
         onSubmit={onSubmit}
