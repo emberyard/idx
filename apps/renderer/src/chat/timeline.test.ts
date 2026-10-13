@@ -1,7 +1,7 @@
 import type { Part } from '../host/rpc';
 import { expect, it } from 'vitest';
 import { makeMessage, textPart } from '../test/fixtures';
-import { buildTimeline } from './timeline';
+import { buildTimeline, latestContext } from './timeline';
 
 const tool = (id: string): Part => ({ type: 'tool_use', id, name: 'Bash', input: { command: 'ls' } });
 const result = (id: string): Part => ({ type: 'tool_result', id, output: 'a.txt', isError: false });
@@ -87,4 +87,14 @@ it('marks the last prose of a finished turn as its answer (markdown + the prompt
   expect(texts.map((t) => (t.kind === 'text' ? t.answer ?? null : null))).toEqual([
     null, { markdown: 'First.\n\nSecond.', promptId: 'u1' }, null,
   ]);
+});
+
+it('ticket 80: the context meter skips a reading without usable numbers and shows the previous one', () => {
+  const good: Part = { type: 'context', usedTokens: 1000, maxTokens: 2000, percentage: 50 };
+  const bad = { type: 'context', usedTokens: Number.NaN, maxTokens: 2000, percentage: Number.NaN } as Part;
+  const messages = [
+    makeMessage({ id: 'c1', role: 'system', parts: [good], ts: 1 }),
+    makeMessage({ id: 'c2', role: 'system', parts: [bad], ts: 2 }),
+  ];
+  expect(latestContext(messages)).toEqual(good);
 });

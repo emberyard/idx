@@ -1,7 +1,8 @@
 import type {
   SessionSearchHit,
-  Message, Part, Permission, PermissionMode, PermissionResolution, Role, Session, SessionKind, SessionStatus,
+  Message, Permission, PermissionMode, PermissionResolution, Role, Session, SessionKind, SessionStatus,
 } from '@idx/protocol/schemas';
+import { Part } from '@idx/protocol/schemas';
 import { LISTS } from '@idx/protocol/config';
 import type Database from 'better-sqlite3';
 import { titleFromPrompt } from '../projects/sandbox.js';
@@ -61,8 +62,20 @@ function toSession(r: SessionRow): Session {
 /** IDX-76: a chat's preview from its first prompt (whitespace collapsed, cut to LISTS.previewChars at a word). */
 export const previewFromPrompt = (text: string): string => titleFromPrompt(text, LISTS.previewChars);
 
+/**
+ * IDX-80: a stored part that no longer matches the wire schema (e.g. a context reading saved with missing numbers,
+ * which JSON stores as null) is dropped on read. One bad part used to fail the whole `session.messages` result on the
+ * client, so the chat showed "This chat didn't load". The row itself is left untouched.
+ */
+export function validParts(raw: string): Part[] {
+  let parsed: unknown;
+  try { parsed = JSON.parse(raw); } catch { return []; }
+  if (!Array.isArray(parsed)) return [];
+  return parsed.filter((p): p is Part => Part.safeParse(p).success);
+}
+
 const toMessage = (r: MessageRow): Message => ({
-  id: r.id, sessionId: r.session_id, role: r.role, parts: JSON.parse(r.parts) as Part[], ts: r.ts,
+  id: r.id, sessionId: r.session_id, role: r.role, parts: validParts(r.parts), ts: r.ts,
   ...(r.checkpoint_id === null ? {} : { checkpointId: r.checkpoint_id }),
   ...(r.parent_tool_use_id === null || r.parent_tool_use_id === undefined ? {} : { parentToolUseId: r.parent_tool_use_id }),
 });

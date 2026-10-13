@@ -417,11 +417,17 @@ export class ClaudeDriver implements ClaudeSessionDriver {
   #refreshContext(live: Live, key: string): void {
     live.q.getContextUsage({ detail: AGENT_ACTIVITY.contextDetail }).then((u) => {
       if (this.#live !== live) return;
-      const used = Math.max(0, Math.round(u.totalTokens));
-      const max = Math.max(0, Math.round(u.maxTokens));
+      // IDX-80: a partial answer (missing / NaN numbers) is skipped, never stored: the meter keeps its last value.
+      const total = Number(u?.totalTokens);
+      const limit = Number(u?.maxTokens);
+      if (!Number.isFinite(total) || !Number.isFinite(limit)) return;
+      const used = Math.max(0, Math.round(total));
+      const max = Math.max(0, Math.round(limit));
+      const reported = Number(u?.percentage);
+      const percentage = Number.isFinite(reported) ? Math.max(0, reported) : max > 0 ? (used / max) * 100 : 0;
       this.events.emit('message', {
         id: `context:${key}`, sessionId: this.sessionId, role: 'system', ts: this.#now(),
-        parts: [{ type: 'context', usedTokens: used, maxTokens: max, percentage: Math.max(0, u.percentage) }],
+        parts: [{ type: 'context', usedTokens: used, maxTokens: max, percentage }],
       });
     }).catch(() => { /* older CLIs or a closing process: the meter keeps its last value */ });
   }
