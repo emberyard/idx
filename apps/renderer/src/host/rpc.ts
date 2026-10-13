@@ -192,7 +192,7 @@ export type SessionEvent =
   | { sessionId: string; type: 'message'; message: Message }
   | { sessionId: string; type: 'delta'; messageId: string; kind: 'text' | 'thinking'; text: string }
   | { sessionId: string; type: 'permission'; permission: Permission }
-  | { sessionId: string; type: 'status'; status: Session['status'] }
+  | { sessionId: string; type: 'status'; status: Session['status']; /** The stop reason when status is error (schemas events.ts). */ error?: string | undefined }
   | { sessionId: string; type: 'session'; session: Session }
   /** ticket 63: a queued message was withdrawn before Claude saw it. */
   | { sessionId: string; type: 'message_removed'; messageId: string }

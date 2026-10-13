@@ -579,6 +579,17 @@ export const GeminiCheck = z.object({
   authDetail: z.string().optional(),
   /** Antigravity CLI (`agy`) is installed: Gemini can still open in the terminal. */
   agyFound: z.boolean(),
+  /**
+   * IDX-70: the Antigravity pre-flight. `chat` = this profile's agy chats run in the chat view (business sign-in);
+   * `terminal` = they open in the terminal (personal Google account: Google does not support agy inside other apps on
+   * consumer plans). `signedIn` comes from `agy models` (no sign-in flow); absent = unknown.
+   */
+  agy: z.object({
+    path: z.string().optional(),
+    version: z.string().optional(),
+    where: z.enum(['chat', 'terminal']),
+    signedIn: z.boolean().optional(),
+  }).optional(),
   ignoredPath: z.string().optional(),
   tried: z.array(z.string()),
   error: z.string().optional(),
