@@ -22,6 +22,8 @@ export interface PtyEnvInput {
   base: NodeJS.ProcessEnv
   projectEnv: Record<string, string>
   profileEnv: Record<string, string>
+  /** IDX-68: inherited variables the account removes (base and project .env), before its own apply. */
+  unset?: readonly string[] | undefined
   projectPath: string
   terminalId: string
 }
@@ -31,7 +33,9 @@ export function buildPtyEnv(i: PtyEnvInput): Record<string, string> {
   const env: Record<string, string> = {}
   for (const [k, v] of Object.entries(i.base)) if (v !== undefined) env[k] = v
   delete env.ELECTRON_RUN_AS_NODE
-  Object.assign(env, i.projectEnv, i.profileEnv)
+  Object.assign(env, i.projectEnv)
+  for (const k of i.unset ?? []) delete env[k]
+  Object.assign(env, i.profileEnv)
   env.TERM = 'xterm-256color'
   env.COLORTERM = 'truecolor'
   env.IDX = '1'

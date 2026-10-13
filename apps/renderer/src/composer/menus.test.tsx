@@ -91,16 +91,16 @@ describe('composer menus', () => {
     await user.click(screen.getByRole('button', { name: /Mode: Ask first/ }));
     await user.click(screen.getByRole('menuitemcheckbox', { name: /Plan only/ }));
     expect(client.calls.at(-1)).toEqual({ method: 'session.setMode', params: { sessionId: 's1', mode: 'plan' } });
-    const profile = screen.getByRole('button', { name: /Profile: Personal/ });
+    const profile = screen.getByRole('button', { name: /Account: Personal/ });
     expect(profile).toBeDisabled();
     // Audit: once the session exists the chip collapses to its icon (name in aria-label and title).
     expect(profile).not.toHaveTextContent('Personal');
     expect(profile).toHaveAttribute('data-collapsed', 'true');
-    expect(profile.getAttribute('title')).toBe('Profile: Personal (fixed for this chat)');
+    expect(profile.getAttribute('title')).toBe('Account: Personal (fixed for this chat)');
   });
   it('before the first send the profile chip shows its name and can change', async () => {
     renderWithIdx(<Composer />, { client: host(), state: { ...state(), activeSessionByProject: {} } });
-    const profile = await screen.findByRole('button', { name: /Profile: Personal/ });
+    const profile = await screen.findByRole('button', { name: /Account: Personal/ });
     expect(profile).toBeEnabled();
     expect(profile).toHaveTextContent('Personal');
     expect(profile).not.toHaveAttribute('data-collapsed');

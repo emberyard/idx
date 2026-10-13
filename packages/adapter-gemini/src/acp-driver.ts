@@ -227,7 +227,9 @@ export class GeminiAcpDriver implements SessionDriver {
     const file = await this.#d.geminiPath()
     const model = this.#model ?? this.#d.profileModelFor?.(this.sessionId)
     const env: Record<string, string> = {}
-    for (const [k, v] of Object.entries({ ...(this.#d.baseEnv ?? {}), ...opts.profileEnv })) if (typeof v === 'string') env[k] = v
+    const base: Record<string, string | undefined> = { ...(this.#d.baseEnv ?? {}) }
+    for (const k of opts.envUnset ?? []) delete base[k] // IDX-68: inherited vars that would outrank the account
+    for (const [k, v] of Object.entries({ ...base, ...opts.profileEnv })) if (typeof v === 'string') env[k] = v
     // gemini is a `#!/usr/bin/env node` script: its own bin dir (nvm/Homebrew keep node beside it) leads PATH, so a
     // Finder-launched app with launchd's thin PATH still finds the right node.
     env.PATH = [dirname(file), env.PATH].filter((x) => x !== undefined && x !== '').join(':')

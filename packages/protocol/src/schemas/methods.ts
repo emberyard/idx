@@ -3,7 +3,7 @@ import { OBSERVABILITY, PERMISSION_ANSWER, SEARCH } from '../config.js';
 import { DiagnosticsInfo, MetricsWeek } from '../observability.js';
 import {
   Attention, Bounds, ClaudeCheck, ClaudeDefaults, PhoneState, TerminalChat, McpServer, HostSettings, FileDiff, FileEntry, ModelInfo, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, PermissionMode, GeminiCheck,
-  Profile, Project, Role, SecretsStatus, Session, ShellEnvStatus, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow, View, ViewSpec, WindowKind,
+  Account, AccountConfig, AccountKind, AccountLabel, AccountStatus, Profile, Project, Role, SecretsStatus, Session, ShellEnvStatus, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow, View, ViewSpec, WindowKind,
 } from './entities.js';
 
 /** One `session.search` hit: a message whose text matched, with a one-line snippet around the first match. */
@@ -87,6 +87,26 @@ export const methods = {
     params: z.object({ id: Id, name: z.string().regex(/^[A-Z][A-Z0-9_]*$/), value: z.string().trim().min(1).nullable() }),
     result: Profile,
   },
+  /** IDX-68 Accounts. `config` secret fields: a value sets it, null clears it, absent keeps it. */
+  'account.create': {
+    params: z.object({ kind: AccountKind, label: AccountLabel, config: AccountConfig.partial().optional() }),
+    result: Account,
+  },
+  'account.update': {
+    params: z.object({
+      id: Id, label: AccountLabel.optional(),
+      config: z.record(z.string(), z.string().trim().max(4096).nullable()).optional(),
+    }),
+    result: Account,
+  },
+  /** Removes an added account (never a default one); its chats move to the provider's default account. */
+  'account.delete': { params: ById, result: Ok },
+  /** Safe status check (never reads a token file). */
+  'account.status': { params: ById, result: AccountStatus },
+  /** One-time confirm of a metered account for a project. */
+  'account.consent': { params: z.object({ id: Id, projectId: ProjectId }), result: Account },
+  /** IDX-68 "Continue with another account…": the chat's next turn runs on this account (never automatic). */
+  'session.setAccount': { params: z.object({ id: Id, profileId: Id, meteredConsent: z.boolean().optional() }), result: Session },
   /** IDX-34: where profile secrets are stored (Settings ▸ Profiles shows it under the key field). */
   'secrets.status': { params: Empty, result: SecretsStatus },
   /**
@@ -129,13 +149,15 @@ export const methods = {
       title: z.string().optional(),
       model: z.string().min(1).optional(),
       permissionMode: PermissionMode.optional(),
+      /** IDX-68: the user just confirmed this metered account for the project (recorded once). */
+      meteredConsent: z.boolean().optional(),
     }),
     result: Session,
   },
   /** IDX addition: a project-less chat = a fresh sandbox plus a Claude session in it, in one call. */
   'session.quickStart': {
     // IDX-61: `firstPrompt` names the quick chat's folder `<date>-<first words>-<id>` (the prompt itself is sent after).
-    params: z.object({ profileId: Id.optional(), model: z.string().min(1).optional(), permissionMode: PermissionMode.optional(), firstPrompt: z.string().max(4000).optional() }),
+    params: z.object({ profileId: Id.optional(), model: z.string().min(1).optional(), permissionMode: PermissionMode.optional(), firstPrompt: z.string().max(4000).optional(), meteredConsent: z.boolean().optional() }),
     result: z.object({ project: Project, session: Session }),
   },
   'session.resume': { params: ById, result: Session },

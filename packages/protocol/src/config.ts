@@ -1219,6 +1219,135 @@ export const DMG_LAYOUT = {
   applications: { x: 480, y: 206 },
 } as const;
 
+// ---- IDX-68 Accounts (Settings ▸ Accounts; a "profile" on the wire and in the DB) ----
+
+/**
+ * Every account type. `*-default` = the user's existing setup (plain `claude` / `gemini` with the host env): zero
+ * setup, never changes the env. Sources (re-checked 13 Oct 2026): code.claude.com/docs/en/authentication,
+ * /amazon-bedrock, /google-vertex-ai; Gemini CLI 0.63.0 source (GEMINI_CLI_HOME, GEMINI_FORCE_FILE_STORAGE,
+ * GEMINI_DEFAULT_AUTH_TYPE) and geminicli.com auth docs.
+ */
+export const ACCOUNT_KINDS = [
+  'claude-default', 'claude-subscription', 'claude-api-key', 'claude-bedrock', 'claude-vertex',
+  'gemini-default', 'gemini-api-key', 'gemini-google', 'gemini-vertex',
+] as const;
+export type AccountKindId = (typeof ACCOUNT_KINDS)[number];
+
+export interface AccountKindInfo {
+  readonly provider: 'claude' | 'gemini';
+  readonly label: string;
+  readonly description: string;
+  /** Billed per token (API key, Bedrock, Vertex): never auto-selected, never a fallback, one confirm per project. */
+  readonly metered: boolean;
+  /** Has a CLI sign-in flow IDX can run in its terminal (the CLI's own login; IDX never sees the token). */
+  readonly signIn: boolean;
+  /** Users add these in Settings; the two defaults always exist and cannot be added or removed. */
+  readonly addable: boolean;
+}
+
+export const ACCOUNT_KIND_INFO: Record<AccountKindId, AccountKindInfo> = {
+  'claude-default': { provider: 'claude', label: 'Claude (your setup)', description: 'Whatever plain `claude` uses on this Mac.', metered: false, signIn: true, addable: false },
+  'claude-subscription': { provider: 'claude', label: 'Claude subscription', description: 'Another Pro / Max / Team login, kept in its own Claude Code config folder.', metered: false, signIn: true, addable: true },
+  'claude-api-key': { provider: 'claude', label: 'Claude API key', description: 'A Claude Console API key. Billed per token.', metered: true, signIn: false, addable: true },
+  'claude-bedrock': { provider: 'claude', label: 'Claude via Amazon Bedrock', description: 'Your AWS account. Billed per token by AWS.', metered: true, signIn: false, addable: true },
+  'claude-vertex': { provider: 'claude', label: "Claude via Google Cloud (Vertex)", description: 'Your Google Cloud project. Billed per token by Google.', metered: true, signIn: false, addable: true },
+  'gemini-default': { provider: 'gemini', label: 'Gemini (your setup)', description: 'Whatever plain `gemini` uses on this Mac.', metered: false, signIn: true, addable: false },
+  'gemini-api-key': { provider: 'gemini', label: 'Gemini API key', description: 'A Google AI Studio key. Billed per token beyond the free tier.', metered: true, signIn: false, addable: true },
+  'gemini-google': { provider: 'gemini', label: 'Gemini Google sign-in', description: 'A Google work or school account (Code Assist Standard / Enterprise), kept in its own Gemini folder.', metered: false, signIn: true, addable: true },
+  'gemini-vertex': { provider: 'gemini', label: 'Gemini via Google Cloud (Vertex)', description: 'Your Google Cloud project. Billed per token by Google.', metered: true, signIn: false, addable: true },
+};
+
+export const ACCOUNTS = {
+  /** Built-in default accounts (ids kept from the old profiles: `personal`, `gemini`). */
+  defaultIds: { claude: 'personal', gemini: 'gemini' } as const,
+  /** Where IDX keeps per-account CLI folders, under the IDX data root. */
+  dirName: 'accounts',
+  claudeDirName: 'claude',
+  geminiHomeName: 'gemini-home',
+  /** The user's default Claude Code config folder (relative to home) when CLAUDE_CONFIG_DIR is not set. */
+  claudeDefaultConfigRelative: '.claude',
+  /** Shared into an IDX-made Claude config folder from the user's own, so chat history and resume work across accounts. */
+  claudeSharedSubdirs: ['projects'] as readonly string[],
+  /** Same for an IDX-made Gemini home: its chats (session/load) live under `.gemini/tmp`. */
+  geminiSharedSubdirs: ['.gemini/tmp'] as readonly string[],
+  labelMax: 60,
+  /** Secret config fields: sealed in the secret store like profile env values (never shown back). */
+  secretFields: ['apiKey', 'awsAccessKeyId', 'awsSecretAccessKey', 'awsSessionToken', 'awsBearerToken', 'googleApiKey'] as readonly string[],
+  env: {
+    claudeConfigDir: 'CLAUDE_CONFIG_DIR',
+    claudeSecureStorage: 'CLAUDE_SECURESTORAGE_CONFIG_DIR',
+    anthropicApiKey: 'ANTHROPIC_API_KEY',
+    useBedrock: 'CLAUDE_CODE_USE_BEDROCK',
+    useVertex: 'CLAUDE_CODE_USE_VERTEX',
+    geminiHome: 'GEMINI_CLI_HOME',
+    geminiFileStorage: 'GEMINI_FORCE_FILE_STORAGE',
+    geminiAuthType: 'GEMINI_DEFAULT_AUTH_TYPE',
+    geminiApiKey: 'GEMINI_API_KEY',
+    googleVertex: 'GOOGLE_GENAI_USE_VERTEXAI',
+  },
+  /**
+   * Inherited variables that would win over (or mix with) an account's own sign-in, removed from its CLI's env.
+   * Claude precedence (docs): cloud provider > ANTHROPIC_AUTH_TOKEN > ANTHROPIC_API_KEY > apiKeyHelper >
+   * CLAUDE_CODE_OAUTH_TOKEN > ANTHROPIC_PROFILE / federation > /login.
+   */
+  claudeCredentialEnv: [
+    'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY', 'CLAUDE_CODE_USE_MANTLE',
+    'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_PROFILE',
+    'ANTHROPIC_FEDERATION_RULE_ID', 'ANTHROPIC_ORGANIZATION_ID',
+    // Endpoint / header overrides would send this account's credential somewhere else.
+    'ANTHROPIC_BASE_URL', 'ANTHROPIC_BEDROCK_BASE_URL', 'ANTHROPIC_VERTEX_BASE_URL', 'ANTHROPIC_CUSTOM_HEADERS',
+  ] as readonly string[],
+  /** Only a subscription account replaces these (its own login folder / Keychain slot); other kinds keep the user's. */
+  claudeLoginDirEnv: ['CLAUDE_CONFIG_DIR', 'CLAUDE_SECURESTORAGE_CONFIG_DIR'] as readonly string[],
+  awsCredentialEnv: [
+    'AWS_PROFILE', 'AWS_DEFAULT_PROFILE', 'AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY', 'AWS_SESSION_TOKEN', 'AWS_BEARER_TOKEN_BEDROCK',
+    'AWS_ROLE_ARN', 'AWS_WEB_IDENTITY_TOKEN_FILE',
+  ] as readonly string[],
+  /** A cloud account pins its own models (ids differ per provider); inherited pins would point at another provider. */
+  claudeModelPinEnv: ['ANTHROPIC_MODEL', 'ANTHROPIC_DEFAULT_OPUS_MODEL', 'ANTHROPIC_DEFAULT_SONNET_MODEL', 'ANTHROPIC_DEFAULT_HAIKU_MODEL', 'ANTHROPIC_SMALL_FAST_MODEL'] as readonly string[],
+  /**
+   * Extra variables that make ANY account bill per token (so it is treated as metered: badge, confirm, never a
+   * default). Names only; values are never inspected.
+   */
+  meteredEnv: [
+    'ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY',
+    'CLAUDE_CODE_USE_MANTLE', 'AWS_BEARER_TOKEN_BEDROCK', 'GEMINI_API_KEY', 'GOOGLE_API_KEY', 'GOOGLE_GENAI_USE_VERTEXAI',
+  ] as readonly string[],
+  /** Non-secret account vars that may go on a command line (sign-in, terminal launches). */
+  nonSecretEnv: [
+    'CLAUDE_CONFIG_DIR', 'CLAUDE_SECURESTORAGE_CONFIG_DIR', 'GEMINI_CLI_HOME', 'GEMINI_FORCE_FILE_STORAGE', 'GEMINI_DEFAULT_AUTH_TYPE',
+    'GOOGLE_CLOUD_PROJECT', 'GOOGLE_CLOUD_LOCATION', 'GOOGLE_GENAI_USE_VERTEXAI', 'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX',
+    'AWS_PROFILE', 'AWS_REGION', 'CLOUD_ML_REGION', 'ANTHROPIC_VERTEX_PROJECT_ID',
+  ] as readonly string[],
+  claudeVertexEnv: ['CLOUD_ML_REGION', 'ANTHROPIC_VERTEX_PROJECT_ID'] as readonly string[],
+  claudeModelEnv: { model: 'ANTHROPIC_MODEL', opus: 'ANTHROPIC_DEFAULT_OPUS_MODEL', sonnet: 'ANTHROPIC_DEFAULT_SONNET_MODEL', haiku: 'ANTHROPIC_DEFAULT_HAIKU_MODEL' } as const,
+  geminiCredentialEnv: [
+    'GEMINI_API_KEY', 'GOOGLE_API_KEY', 'GOOGLE_GENAI_USE_VERTEXAI', 'GOOGLE_GENAI_USE_GCA', 'GOOGLE_GEMINI_BASE_URL', 'GEMINI_CLI_HOME',
+    'GEMINI_FORCE_FILE_STORAGE', 'GEMINI_DEFAULT_AUTH_TYPE', 'GOOGLE_CLOUD_PROJECT', 'GOOGLE_CLOUD_LOCATION',
+  ] as readonly string[],
+  /**
+   * In ACP mode the Gemini CLI picks its auth from `security.auth.selectedType` in its settings (falling back to an API
+   * key), not from env (Gemini CLI 0.63.0 source). So every Gemini account IDX manages gets its own GEMINI_CLI_HOME whose
+   * settings file names its auth type. IDX writes only that key, in its own folder (never a token, never ~/.gemini).
+   */
+  geminiSettingsRelative: '.gemini/settings.json',
+  /** Gemini CLI AuthType values (GEMINI_DEFAULT_AUTH_TYPE). */
+  geminiAuthTypes: { apiKey: 'gemini-api-key', google: 'oauth-personal', vertex: 'vertex-ai' } as const,
+  copy: {
+    meteredBadge: 'Metered',
+    meteredTitle: (name: string) => `Use ${name} in this project?`,
+    meteredBody: `This account is billed per token. ${PRODUCT_NAME} never picks it on its own or falls back to it; it is used only for chats you start with it.`,
+    meteredConfirm: 'Use it here',
+    meteredRequired: 'This account is billed per token. Confirm it once for this project in the account picker first.',
+    continueWith: 'Continue with another account…',
+    signedIn: 'Signed in',
+    notSignedIn: 'Not signed in',
+    expired: 'Sign-in expired',
+    configured: 'Configured',
+    incomplete: 'Needs details',
+    unknown: 'Not checked',
+  },
+} as const;
 /**
  * IDX-67 observability phase 1 (IDX-14 design, Confluence 224657592): local only, nothing ever leaves the Mac.
  * Structured logs, error records, per-day usage aggregates and the diagnostics bundle. Never content: no prompt or

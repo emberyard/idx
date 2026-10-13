@@ -54,7 +54,7 @@ describe('Composer toolbar structure', () => {
     }
     cleanup();
     renderWithIdx(<Composer />, { state: { ...state, activeSessionByProject: {}, draft: { model: null, mode: 'ask' as const, profileId: 'personal' } } });
-    const label = screen.getByRole('button', { name: /^Profile:/ }).querySelector('[data-picker-label]');
+    const label = screen.getByRole('button', { name: /^Account:/ }).querySelector('[data-picker-label]');
     expect(label).toHaveClass('truncate');
     expect(label).toHaveTextContent('A very long personal profile label');
   });
