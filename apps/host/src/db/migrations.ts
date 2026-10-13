@@ -211,4 +211,9 @@ export const migrations: readonly string[] = [
   ALTER TABLE views_v10 RENAME TO views;
   CREATE INDEX views_window ON views(window_id);
   `,
+  // v11 (IDX-76): a chat's preview (its first user message, whitespace-collapsed and cut to LISTS.previewChars) so lists
+  // can tell apart many chats with the same title. Written with the first prompt; older rows are backfilled on list.
+  `
+  ALTER TABLE sessions ADD COLUMN preview TEXT;
+  `,
 ];

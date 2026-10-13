@@ -1,4 +1,4 @@
-import { BROWSER_THROTTLE, keysFor } from '#config';
+import { BROWSER_THROTTLE, keysFor, LIST_CAPS } from '#config';
 import {
   ArrowLeft, ArrowRight, Bug, Camera, Ellipsis, Globe, PanelBottom, PictureInPicture2, Plus, RotateCw, Smartphone, X,
 } from 'lucide-react';
@@ -15,6 +15,7 @@ import { BrowserStartPage } from './BrowserViewStart';
 import { useDevServers } from './devServer';
 import { NativeViewHost } from './NativeViewHost';
 import { plural } from '../lib/format';
+import { splitTabs, TabOverflowMenu } from '../ui/TabOverflow';
 
 export function normalizeUrl(input: string): string {
   const v = input.trim();
@@ -25,6 +26,9 @@ export function normalizeUrl(input: string): string {
 /** Address field input → what main navigates to: URLs as URLs, everything else a search (main builds the search URL). */
 const toAddress = (v: string): string => (/\s/.test(v.trim()) || !/[.:]/.test(v) ? v.trim() : normalizeUrl(v));
 const EMPTY: BrowserState = { tabs: [], canGoBack: false, canGoForward: false, loading: false, recent: [] };
+
+/** A tab's name in the strip and the "N more" menu: title, else the URL without its scheme. */
+const browserTabLabel = (t: BrowserTab): string => t.title || (t.url ? t.url.replace(/^https?:\/\//, '') : 'New tab');
 
 function Favicon({ tab }: { tab: BrowserTab }) {
   return tab.favicon
@@ -111,18 +115,21 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
     ...(onlyTab ? [] : [{ kind: 'item', id: 'pop', label: 'Pop out to new window', keys: keysFor('view.popOut'), onSelect: popOut } as MenuEntry]),
   ], [active, page, cmd, openFind, throttleLabel, onlyTab]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // ticket 76: many tabs = the first few in the strip (the active one always among them), the rest in "N more".
+  const tabStrip = splitTabs(state.tabs, active?.id, LIST_CAPS.tabStrip);
   return (
     <div data-testid="browser-view" className="flex min-h-0 flex-1 flex-col">
       {onlyTab ? null : (
         <div role="tablist" aria-label="Browser tabs" className="flex items-center gap-1 overflow-x-auto px-2 pt-2">
-          {state.tabs.map((t) => (
+          {tabStrip.visible.map((t) => (
             <div key={t.id} className={cn('flex h-control-xs min-w-0 items-center gap-1 rounded-md pl-2 text-xs', t.active ? 'bg-hover text-foreground' : 'text-muted-foreground')}>
               <Favicon tab={t} />
               <button type="button" role="tab" aria-selected={t.active} onClick={() => api.selectTab(projectId, t.id)}
-                className="max-w-browser-tab-max truncate">{t.title || (t.url ? t.url.replace(/^https?:\/\//, '') : 'New tab')}</button>
+                className="max-w-browser-tab-max truncate">{browserTabLabel(t)}</button>
               <IconButton label={`Close ${t.title || t.url || 'new tab'}`} size="xs" variant="ghost-muted" onClick={() => api.closeTab(projectId, t.id)}><X /></IconButton>
             </div>
           ))}
+          <TabOverflowMenu label="More browser tabs" tabs={tabStrip.overflow.map((t) => ({ id: t.id, label: browserTabLabel(t) }))} onSelect={(id) => api.selectTab(projectId, id)} />
           <IconButton label="New tab" size="xs" variant="ghost-muted" onClick={() => api.newTab(projectId)}><Plus /></IconButton>
         </div>
       )}

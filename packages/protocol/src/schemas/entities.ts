@@ -125,6 +125,8 @@ export const Session = z.object({
   archived: z.boolean(),
   /** IDX-63: per-chat phone access (Remote Control). Absent = follow Settings ▸ Chats default. */
   phoneAccess: z.boolean().optional(),
+  /** IDX-76: the first user message, whitespace-collapsed and cut to LISTS.previewChars (tells same-titled chats apart). */
+  preview: z.string().optional(),
 });
 export type Session = z.infer<typeof Session>;
 
