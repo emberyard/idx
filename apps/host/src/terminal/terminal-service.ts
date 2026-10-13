@@ -6,8 +6,8 @@ import {
   ScrollbackBuffer, buildPtyEnv, loadEnvFile, looksLikePasswordPrompt, renderRestored, resolveCwd, restoreDivider, watchClaudeSessionId,
   type PtyExit, type PtyLike, type SavedTerminal, type SessionWatch, type SpawnFn, type TerminalHandle, type TerminalStore,
 } from '@idx/salvage-pty'
-import { CLAUDE_SESSION_POLL, TERMINAL, scrubClaudeSessionEnv, type EventPayload, type TerminalLaunch, type TerminalOpenParams, type TerminalOpenResult } from '@idx/protocol'
-import { planLaunch, type HandoffTarget, type LaunchPlan } from './launch-plan.js'
+import { ACCOUNTS, CLAUDE_SESSION_POLL, TERMINAL, scrubClaudeSessionEnv, type EventPayload, type TerminalLaunch, type TerminalOpenParams, type TerminalOpenResult } from '@idx/protocol'
+import { planLaunch, withAccountEnv, type HandoffTarget, type LaunchDeps, type LaunchPlan } from './launch-plan.js'
 
 export interface TerminalTimings {
   launchDelayMs: number
@@ -37,6 +37,12 @@ export interface TerminalServiceDeps {
   spawn: SpawnFn
   emit: TerminalEmit
   profileEnv(profileId: string | undefined): Promise<Record<string, string>>
+  /** IDX-68: inherited vars the account removes from the PTY env (absent = none). */
+  profileEnvUnset?: ((profileId: string | undefined) => Promise<readonly string[]>) | undefined
+  /** IDX-68: refuses a metered account's env in a project without its confirm (RPC opens; drivers were checked). */
+  checkConsent?: ((profileId: string | undefined, projectId: string) => void) | undefined
+  /** IDX-68: what an account's "Sign in" runs (`account-login` launches). */
+  accountLogin?: LaunchDeps['accountLogin']
   pauseChatForHandoff(sessionId: string): Promise<HandoffTarget>
   onClaudeSession?: ((terminalId: string, providerSessionId: string) => void) | undefined
   onDimsChanged?: ((terminalId: string, cols: number, rows: number) => void) | undefined
@@ -62,6 +68,8 @@ export interface TtyProbe {
 export interface OpenHandleOptions {
   /** Profile env supplied by the caller (SessionDriver StartOptions.profileEnv); skips the profile lookup. */
   env?: Record<string, string> | undefined
+  /** IDX-68: inherited vars to remove (with `env`; StartOptions.envUnset). */
+  envUnset?: readonly string[] | undefined
   /** IDX-69: a user's terminal tab (RPC open): saved and restored across relaunches. Driver PTYs are never saved. */
   persist?: boolean | undefined
 }
@@ -71,6 +79,7 @@ interface Entry {
   projectId: string
   plan: LaunchPlan
   env: Record<string, string>
+  unset: readonly string[]
   cols: number
   rows: number
   pty: PtyLike
@@ -124,12 +133,14 @@ export class TerminalService {
       ? { cwd: saved.cwd, profileId: p.profileId, launchLine: undefined, captureClaude: false }
       : offerOnly ? { cwd: p.cwd, profileId: p.profileId, launchLine: undefined, captureClaude: false }
         : await planLaunch(p, this.#deps)
+    if (o.env === undefined) this.#deps.checkConsent?.(plan.profileId, p.projectId)
     const env = o.env ?? await this.#deps.profileEnv(plan.profileId)
+    const unset = o.env !== undefined ? (o.envUnset ?? []) : (await this.#deps.profileEnvUnset?.(plan.profileId) ?? [])
     const id = p.terminalId ?? randomUUID()
     const raced = this.#terms.get(id)
     if (raced) return this.#result(raced, true)
     const launch = saved ? saved.launch as TerminalLaunch | undefined : p.launch?.type === 'shell' ? undefined : p.launch
-    const e = this.#spawn(id, p.projectId, plan, env, p.cols, p.rows, undefined, { persist, launch, saved })
+    const e = this.#spawn(id, p.projectId, plan, env, unset, p.cols, p.rows, undefined, { persist, launch, saved })
     if (offerOnly) e.restored = { savedAt: this.#now(), launch }
     if (persist) this.#write(e) // a tab that never prints still comes back
     return this.#result(e, false)
@@ -142,7 +153,10 @@ export class TerminalService {
     if (!e || !launch) return
     e.restored = undefined
     const plan = await planLaunch({ terminalId: id, projectId: e.projectId, cwd: e.cwd, cols: e.cols, rows: e.rows, launch }, this.#deps)
-    if (plan.launchLine !== undefined && this.#terms.get(id) === e) e.pty.write(`${plan.launchLine}\r`)
+    if (plan.launchLine === undefined || this.#terms.get(id) !== e) return
+    // IDX-68: the restored tab's account env goes on the line, as for a fresh launch.
+    const line = withAccountEnv(plan.launchLine, e.unset, Object.fromEntries(Object.entries(e.env).filter(([k]) => ACCOUNTS.nonSecretEnv.includes(k))))
+    e.pty.write(`${line}\r`)
   }
 
   /** Quit: every saved tab is written now (sync) and its shell stopped; records stay for the next launch. */
@@ -218,18 +232,18 @@ export class TerminalService {
     }
   }
 
-  #spawn(id: string, projectId: string, plan: LaunchPlan, env: Record<string, string>, cols: number, rows: number, prior: Entry | undefined,
+  #spawn(id: string, projectId: string, plan: LaunchPlan, env: Record<string, string>, unset: readonly string[], cols: number, rows: number, prior: Entry | undefined,
     extra: { persist: boolean; launch: TerminalLaunch | undefined; saved: SavedTerminal | null } = { persist: false, launch: undefined, saved: null }): Entry {
     const home = this.#deps.home ?? homedir()
     const { cwd, missing } = resolveCwd(plan.cwd, home, this.#deps.exists ?? existsSync)
-    const ptyEnv = buildPtyEnv({ base: this.#deps.baseEnv ?? process.env, projectEnv: loadEnvFile(cwd), profileEnv: env, projectPath: plan.cwd, terminalId: id })
+    const ptyEnv = buildPtyEnv({ base: this.#deps.baseEnv ?? process.env, projectEnv: loadEnvFile(cwd), profileEnv: env, unset, projectPath: plan.cwd, terminalId: id })
     // `claude` typed here is never a child of another Claude Code session, and keeps its transcript (13 Oct).
     scrubClaudeSessionEnv(ptyEnv)
     // Spawned at the caller's (or last-known) size: never 80x24 by default (Yantra Bug #7).
     const pty = this.#deps.spawn({ file: this.#deps.shell ?? TERMINAL.defaultShell, args: ['--login'], cwd, cols, rows, env: ptyEnv })
     const now = this.#now()
     const e: Entry = prior ?? {
-      id, projectId, plan, env, cols, rows, pty,
+      id, projectId, plan, env, unset, cols, rows, pty,
       scrollback: new ScrollbackBuffer(this.#t.scrollbackLines, TERMINAL.maxPartialLineChars),
       total: 0, createdAt: now, retried: false, watch: undefined, timers: [],
       persist: extra.persist, cwd, launch: extra.launch, saveTimer: null, secret: false, closed: false,
@@ -249,7 +263,7 @@ export class TerminalService {
     pty.onData((d) => this.#push(e, d))
     pty.onExit((x) => this.#onExit(e, pty, x))
     if (plan.launchLine !== undefined) {
-      const line = plan.launchLine
+      const line = withAccountEnv(plan.launchLine, unset, Object.fromEntries(Object.entries(env).filter(([k]) => ACCOUNTS.nonSecretEnv.includes(k))))
       e.timers.push(setTimeout(() => { if (e.pty === pty && this.#terms.get(id) === e) pty.write(`${line}\r`) }, this.#t.launchDelayMs))
     }
     if (plan.captureClaude && e.watch === undefined) {
@@ -332,7 +346,7 @@ export class TerminalService {
     // Retry only a quick NON-ZERO death: a clean quick exit (e.g. `stty size`) must never run twice.
     if (x.exitCode !== 0 && !e.retried && this.#now() - e.createdAt < this.#t.quickDeathMs) {
       e.retried = true
-      this.#spawn(e.id, e.projectId, e.plan, e.env, e.cols, e.rows, e)
+      this.#spawn(e.id, e.projectId, e.plan, e.env, e.unset, e.cols, e.rows, e)
       return
     }
     this.#flush()

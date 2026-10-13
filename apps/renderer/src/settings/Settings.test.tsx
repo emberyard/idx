@@ -1,5 +1,5 @@
 import { getPreloadMock as pm } from '../test/preloadMock';
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { UpdateStatus } from '../host/preload';
 import { createFakeHost } from '../test/fakeHost';
@@ -95,16 +95,27 @@ describe('Settings', () => {
     expect(document.documentElement.dataset.theme).toBe('light');
     expect(screen.getByRole('radio', { name: 'Light' })).toBeChecked();
   });
-  it('profiles: loading, error, populated with masked env', async () => {
-    let fail = true;
-    const client = createFakeHost({ 'profile.list': () => (fail ? Promise.reject(new Error('nope')) : [makeProfile({ label: 'Bedrock', env: { CLAUDE_CODE_USE_BEDROCK: '1' } })]) });
-    const { user } = renderWithIdx(ui, { client, state: { view: 'settings', settingsSection: 'profiles' } });
-    expect(screen.getByRole('status', { name: 'Loading profiles' })).toBeInTheDocument();
-    expect(await screen.findByRole('alert')).toHaveTextContent('nope');
-    fail = false;
-    await user.click(screen.getByRole('button', { name: 'Try again' }));
-    expect(await screen.findByText('Bedrock')).toBeInTheDocument();
-    expect(screen.getByText('CLAUDE_CODE_USE_BEDROCK=••••')).toBeInTheDocument();
+  it('accounts (ticket 68): built-ins and added accounts by CLI, metered badge, status from safe checks, Sign in only where a CLI login exists', async () => {
+    const client = createFakeHost({
+      'profile.list': () => [
+        makeProfile({ id: 'personal', label: 'Personal', kind: 'claude-default', env: { API_KEY_21ST: '••••' } }),
+        makeProfile({ id: 'b1', label: 'Bedrock', kind: 'claude-bedrock', metered: true, config: { awsProfile: 'work' } }),
+        makeProfile({ id: 'gemini', label: 'Gemini', provider: 'gemini', kind: 'gemini-default' }),
+      ],
+      'account.status': (p) => (p.id === 'b1'
+        ? { id: 'b1', state: 'configured', detail: 'Bedrock · profile work', checkedAt: 1 }
+        : { id: p.id, state: 'signed-in', detail: 'Claude Max', checkedAt: 1 }),
+    });
+    renderWithIdx(ui, { client, state: { view: 'settings', settingsSection: 'profiles' } });
+    expect(await screen.findByRole('heading', { name: 'Accounts' })).toBeInTheDocument();
+    const bedrock = await screen.findByText('Bedrock');
+    const row = bedrock.closest('[data-account]') as HTMLElement;
+    expect(within(row).getByText('Metered')).toBeInTheDocument();
+    expect(await within(row).findByText(/Configured · Bedrock · profile work/)).toBeInTheDocument();
+    expect(within(row).queryByRole('button', { name: /Sign in/ })).toBeNull(); // metered: no CLI login, details only
+    expect(screen.getByRole('button', { name: 'Sign in Personal' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sign in Gemini' })).toBeInTheDocument();
+    expect(client.calls.filter((c) => c.method === 'account.status').map((c) => (c.params as { id: string }).id).sort()).toEqual(['b1', 'gemini', 'personal']);
   });
   it('about shows versions and drives updates', async () => {
     let push: (s: UpdateStatus) => void = () => {};

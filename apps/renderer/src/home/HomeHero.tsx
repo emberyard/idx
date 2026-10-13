@@ -1,5 +1,6 @@
 import { ClaudePreflight } from '../claude/ClaudePreflight';
 import { GeminiPreflight } from '../gemini/GeminiPreflight';
+import { HomeAccounts } from '../accounts/HomeAccounts';
 
 /** The line over Home's centred composer: calm, no product name, no emoji. */
 export const HOME_TITLE = 'Ask something quick';
@@ -12,6 +13,7 @@ export function HomeHero() {
       <p className="text-xs text-muted-foreground">A quick chat needs no project. Save it as one any time.</p>
       <ClaudePreflight />
       <GeminiPreflight />
+      <HomeAccounts />
     </div>
   );
 }

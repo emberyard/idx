@@ -32,6 +32,10 @@ describe('reducers', () => {
     const sess = makeSession({ id: 's1', status: 'idle' });
     const s = createIdxStore('w1', { sessions: { s1: sess } }).getState();
     expect(applySessionEvent(s, { sessionId: 's1', type: 'status', status: 'working' }).sessions?.s1?.status).toBe('working');
+    // The stop reason is live (the composer shows it), and cleared when the chat runs again.
+    const stopped = applySessionEvent(s, { sessionId: 's1', type: 'status', status: 'error', error: 'agy is not signed in' }).sessions?.s1;
+    expect(stopped).toMatchObject({ status: 'error', lastError: 'agy is not signed in' });
+    expect(applySessionEvent({ ...s, sessions: { s1: stopped! } }, { sessionId: 's1', type: 'status', status: 'working' }).sessions?.s1?.lastError).toBeUndefined();
     expect(applySessionEvent(s, { sessionId: 'nope', type: 'status', status: 'working' })).toEqual({});
   });
   it('applies a batch of events in order in one update', () => {

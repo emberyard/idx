@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { CLAUDE_CLI, PERMISSION_MODE_IDS, PHONE_ACCESS, SANDBOX_CLEANUP_MAX_DAYS, GEMINI_CLI } from '../config.js';
+import { ACCOUNT_KINDS, ACCOUNTS, CLAUDE_CLI, PERMISSION_MODE_IDS, PHONE_ACCESS, SANDBOX_CLEANUP_MAX_DAYS, GEMINI_CLI } from '../config.js';
 
 export const Id = z.string().min(1);
 /**
@@ -26,6 +26,42 @@ export type Project = z.infer<typeof Project>;
 
 export const Provider = z.enum(['claude', 'gemini']);
 export type Provider = z.infer<typeof Provider>;
+/** IDX-68: what kind of sign-in an account is (see ACCOUNT_KIND_INFO). */
+export const AccountKind = z.enum(ACCOUNT_KINDS);
+export type AccountKind = z.infer<typeof AccountKind>;
+const ConfigText = z.string().trim().max(4096);
+/**
+ * IDX-68: an account's settings. Plain fields are stored as-is; secret fields (ACCOUNTS.secretFields) are sealed in
+ * the secret store and come back masked (`••••ab`) or absent. Which fields apply depends on the kind.
+ */
+export const AccountConfig = z.object({
+  /** claude-subscription (advanced): use this existing Claude Code config folder instead of one IDX makes. */
+  configDir: ConfigText.optional(),
+  /** claude-subscription (advanced): CLAUDE_SECURESTORAGE_CONFIG_DIR, picks the Keychain slot. */
+  secureStorageDir: ConfigText.optional(),
+  /** gemini-google (advanced): an existing GEMINI_CLI_HOME instead of one IDX makes. */
+  geminiHome: ConfigText.optional(),
+  apiKey: ConfigText.optional(),
+  awsProfile: ConfigText.optional(),
+  awsAccessKeyId: ConfigText.optional(),
+  awsSecretAccessKey: ConfigText.optional(),
+  awsSessionToken: ConfigText.optional(),
+  awsBearerToken: ConfigText.optional(),
+  /** Bedrock AWS_REGION / Vertex CLOUD_ML_REGION / Gemini GOOGLE_CLOUD_LOCATION. */
+  region: ConfigText.optional(),
+  /** Vertex ANTHROPIC_VERTEX_PROJECT_ID / Gemini GOOGLE_CLOUD_PROJECT (also Code Assist Standard/Enterprise). */
+  gcpProject: ConfigText.optional(),
+  /** GOOGLE_APPLICATION_CREDENTIALS (a file path; IDX passes it on and never opens it). */
+  gcpCredentialsFile: ConfigText.optional(),
+  googleApiKey: ConfigText.optional(),
+  /** Pinned model ids (ANTHROPIC_MODEL / ANTHROPIC_DEFAULT_*_MODEL), typed by the user; never seeded. */
+  model: ConfigText.optional(),
+  opusModel: ConfigText.optional(),
+  sonnetModel: ConfigText.optional(),
+  haikuModel: ConfigText.optional(),
+});
+export type AccountConfig = z.infer<typeof AccountConfig>;
+
 export const Profile = z.object({
   id: Id,
   label: z.string().min(1),
@@ -33,8 +69,34 @@ export const Profile = z.object({
   env: z.record(z.string(), z.string()),
   /** A model alias the user picked from the provider's runtime list; never seeded (no hardcoded model IDs). */
   model: z.string().min(1).optional(),
+  /** IDX-68. Absent on an old host = the provider's default account. */
+  kind: AccountKind.optional(),
+  /** IDX-68: masked config (secret fields as `••••ab`). */
+  config: AccountConfig.optional(),
+  /** IDX-68: billed per token (ACCOUNT_KIND_INFO). */
+  metered: z.boolean().optional(),
+  /** IDX-68: projects where the user confirmed this metered account. */
+  consentedProjects: z.array(z.string()).optional(),
+  /** IDX-68: the CLI folder IDX made for this account (subscription / Google sign-in), for display. */
+  folder: z.string().optional(),
 });
 export type Profile = z.infer<typeof Profile>;
+/** IDX-68: an account is a profile with a kind. */
+export const Account = Profile;
+export type Account = Profile;
+
+/** IDX-68: an account's sign-in, from safe checks only (`claude auth status --json`, env, Gemini settings' chosen type). */
+export const AccountState = z.enum(['signed-in', 'not-signed-in', 'expired', 'configured', 'incomplete', 'unknown']);
+export type AccountState = z.infer<typeof AccountState>;
+export const AccountStatus = z.object({
+  id: Id,
+  state: AccountState,
+  /** One calm line, e.g. "Claude Max · ra…@example.com" or "Needs a region". */
+  detail: z.string().optional(),
+  checkedAt: Timestamp,
+});
+export type AccountStatus = z.infer<typeof AccountStatus>;
+export const AccountLabel = z.string().trim().min(1).max(ACCOUNTS.labelMax);
 
 export const SessionKind = z.enum(['claude', 'gemini', 'shell']);
 export type SessionKind = z.infer<typeof SessionKind>;
@@ -337,6 +399,8 @@ export const TerminalLaunch = z.discriminatedUnion('type', [
   /** Host pauses the chat driver (one-writer rule), then runs `claude --resume <providerSessionId>`. */
   z.object({ type: z.literal('claude-handoff'), sessionId: Id, remoteControl: z.boolean().optional() }),
   z.object({ type: z.literal('command'), file: Id, args: z.array(z.string()) }),
+  /** IDX-68: the account's CLI sign-in (`claude auth login` / `gemini`), run by the host with that account's env. */
+  z.object({ type: z.literal('account-login'), accountId: Id }),
 ]);
 export type TerminalLaunch = z.infer<typeof TerminalLaunch>;
 
@@ -518,6 +582,17 @@ export const GeminiCheck = z.object({
   authDetail: z.string().optional(),
   /** Antigravity CLI (`agy`) is installed: Gemini can still open in the terminal. */
   agyFound: z.boolean(),
+  /**
+   * IDX-70: the Antigravity pre-flight. `chat` = this profile's agy chats run in the chat view (business sign-in);
+   * `terminal` = they open in the terminal (personal Google account: Google does not support agy inside other apps on
+   * consumer plans). `signedIn` comes from `agy models` (no sign-in flow); absent = unknown.
+   */
+  agy: z.object({
+    path: z.string().optional(),
+    version: z.string().optional(),
+    where: z.enum(['chat', 'terminal']),
+    signedIn: z.boolean().optional(),
+  }).optional(),
   ignoredPath: z.string().optional(),
   tried: z.array(z.string()),
   error: z.string().optional(),

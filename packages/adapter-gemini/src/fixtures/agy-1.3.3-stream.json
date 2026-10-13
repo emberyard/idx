@@ -1,0 +1,49 @@
+{
+  "source": "agy 1.3.3 --output-format stream-json. ONLY `signedOut` is a real capture (2026-10-13, signed-out agy). `turns` are DERIVED from antigravity.google/docs/cli/headless (event names, fields, statuses) and tool names/params found in the agy 1.3.3 binary; agy was not signed in and signing in was out of bounds, so no live signed-in stream exists. Envelope `{event, <event>: payload}` follows the real capture.",
+  "signedOut": {
+    "stderr": [
+      "Authentication required. Please visit the URL to log in:",
+      "  https://accounts.google.com/o/oauth2/auth?<redacted>",
+      "",
+      "Waiting for authentication (timeout 60s)...",
+      "Or, paste the authorization code here and press Enter:"
+    ],
+    "stdout": [
+      {"event":"result","result":{"conversation_id":"","status":"ERROR","response":"","error":"authentication failed or timed out","duration_seconds":0,"num_turns":0,"usage":{"input_tokens":0,"output_tokens":0,"thinking_tokens":0,"cache_read_tokens":0,"total_tokens":0}}}
+    ]
+  },
+  "init": {"event":"init","init":{"cwd":"__CWD__","tools":["view_file","write_to_file","replace_file_content","run_command","grep_search","list_dir"],"permission_mode":"request-review"}},
+  "turns": [
+    [
+      {"event":"step_update","step_update":{"conversation_id":"c0ffee00-1111-4222-8333-444455556666","step_index":0,"state":"DONE","step_type":"user_input"}},
+      {"event":"step_update","step_update":{"conversation_id":"c0ffee00-1111-4222-8333-444455556666","step_index":1,"state":"ACTIVE","step_type":"agent_response","text_delta":"Hello from "}},
+      {"event":"step_update","step_update":{"conversation_id":"c0ffee00-1111-4222-8333-444455556666","step_index":1,"state":"ACTIVE","step_type":"agent_response","text_delta":"Antigravity."}},
+      {"event":"step_update","step_update":{"conversation_id":"c0ffee00-1111-4222-8333-444455556666","step_index":1,"state":"DONE","step_type":"agent_response","duration_seconds":0.4}},
+      {"event":"result","result":{"conversation_id":"c0ffee00-1111-4222-8333-444455556666","status":"SUCCESS","response":"Hello from Antigravity.","duration_seconds":0.5,"num_turns":1,"usage":{"input_tokens":1200,"output_tokens":8,"thinking_tokens":0,"cache_read_tokens":0,"total_tokens":1208}}}
+    ],
+    [
+      {"event":"step_update","step_update":{"conversation_id":"c0ffee00-1111-4222-8333-444455556666","step_index":2,"state":"DONE","step_type":"user_input"}},
+      {"event":"step_update","step_update":{"conversation_id":"c0ffee00-1111-4222-8333-444455556666","step_index":3,"state":"ACTIVE","step_type":"tool","tool_name":"write_to_file","tool_info":{"name":"write_to_file","parameters":{"TargetFile":"__CWD__/hello.txt","CodeContent":"hi from agy\n"}}}},
+      {"_write":{"path":"__CWD__/hello.txt","content":"hi from agy\n"}},
+      {"event":"step_update","step_update":{"conversation_id":"c0ffee00-1111-4222-8333-444455556666","step_index":3,"state":"DONE","step_type":"tool","tool_name":"write_to_file","tool_info":{"name":"write_to_file","parameters":{"TargetFile":"__CWD__/hello.txt","CodeContent":"hi from agy\n"},"output":"Created hello.txt"}}},
+      {"event":"step_update","step_update":{"conversation_id":"c0ffee00-1111-4222-8333-444455556666","step_index":4,"state":"ACTIVE","step_type":"agent_response","text_delta":"Wrote hello.txt."}},
+      {"event":"result","result":{"conversation_id":"c0ffee00-1111-4222-8333-444455556666","status":"SUCCESS","response":"Wrote hello.txt.","duration_seconds":1.1,"num_turns":2,"usage":{"input_tokens":2600,"output_tokens":40,"thinking_tokens":12,"cache_read_tokens":0,"total_tokens":2652}}}
+    ],
+    [
+      {"event":"step_update","step_update":{"conversation_id":"c0ffee00-1111-4222-8333-444455556666","step_index":5,"state":"DONE","step_type":"user_input"}},
+      {"event":"step_update","step_update":{"conversation_id":"c0ffee00-1111-4222-8333-444455556666","step_index":6,"state":"ACTIVE","step_type":"tool","tool_name":"run_command","tool_info":{"name":"run_command","parameters":{"CommandLine":"npm test"}}}},
+      {"_stderr":"agy: run_command was not permitted in headless mode; allow it with \"command(npm)\" in settings permissions.allow"},
+      {"event":"step_update","step_update":{"conversation_id":"c0ffee00-1111-4222-8333-444455556666","step_index":6,"state":"DONE","step_type":"tool","tool_name":"run_command","tool_info":{"name":"run_command","parameters":{"CommandLine":"npm test"},"error":"permission denied: requires approval"}}},
+      {"event":"step_update","step_update":{"conversation_id":"c0ffee00-1111-4222-8333-444455556666","step_index":7,"state":"ACTIVE","step_type":"agent_response","text_delta":"I could not run the tests without approval."}},
+      {"event":"result","result":{"conversation_id":"c0ffee00-1111-4222-8333-444455556666","status":"SUCCESS","response":"I could not run the tests without approval.","duration_seconds":0.9,"num_turns":3,"usage":{"input_tokens":4000,"output_tokens":60,"thinking_tokens":12,"cache_read_tokens":0,"total_tokens":4072},"denied_actions":[{"tool_name":"run_command","command":"npm test","allow_rule":"command(npm)"}]}}
+    ],
+    [
+      {"event":"step_update","step_update":{"conversation_id":"c0ffee00-1111-4222-8333-444455556666","step_index":8,"state":"DONE","step_type":"user_input"}},
+      {"event":"step_update","step_update":{"conversation_id":"c0ffee00-1111-4222-8333-444455556666","step_index":9,"state":"ACTIVE","step_type":"tool","tool_name":"run_command","tool_info":{"name":"run_command","parameters":{"CommandLine":"npm test"}}}},
+      {"event":"step_update","step_update":{"conversation_id":"c0ffee00-1111-4222-8333-444455556666","step_index":9,"state":"DONE","step_type":"tool","tool_name":"run_command","tool_info":{"name":"run_command","parameters":{"CommandLine":"npm test"},"output":"1 passing"}}},
+      {"event":"step_update","step_update":{"conversation_id":"c0ffee00-1111-4222-8333-444455556666","step_index":10,"state":"ACTIVE","step_type":"agent_response","text_delta":"Tests pass."}},
+      {"event":"result","result":{"conversation_id":"c0ffee00-1111-4222-8333-444455556666","status":"SUCCESS","response":"Tests pass.","duration_seconds":1.0,"num_turns":4,"usage":{"input_tokens":5000,"output_tokens":70,"thinking_tokens":12,"cache_read_tokens":0,"total_tokens":5082}}}
+    ]
+  ],
+  "models": [{"slug":"gemini-fixture-pro","display_name":"Fixture Pro"},{"slug":"gemini-fixture-flash","display_name":"Fixture Flash"}]
+}

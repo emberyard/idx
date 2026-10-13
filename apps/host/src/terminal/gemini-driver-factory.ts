@@ -1,4 +1,4 @@
-import { GeminiSession, type GeminiAcpDeps, type GeminiDriverDeps, type GeminiTransport, type TerminalOpener } from '@idx/adapter-gemini'
+import { GeminiSession, type AgyStreamDeps, type GeminiAcpDeps, type GeminiDriverDeps, type GeminiTransport, type TerminalOpener } from '@idx/adapter-gemini'
 import type { DriverFactory } from '@idx/protocol/driver'
 import type { TerminalService } from './terminal-service.js'
 
@@ -9,6 +9,10 @@ export interface GeminiAcpWiring {
   choose(profileEnv: Record<string, string>): Promise<GeminiTransport>
   baseEnv?: Record<string, string | undefined> | undefined
   clientVersion?: string | undefined
+  /** IDX-70: the resolved `agy` for chat-view Antigravity sessions (absent = agy stays terminal-only). */
+  agyPath?: (() => Promise<string>) | undefined
+  /** `agy models` for the model picker. */
+  agyModels?: (() => Promise<{ code: number | null; stdout: string }>) | undefined
 }
 
 /** The 'gemini' entry of the host's DriverRegistry: ACP chat by default, the PTY driver (agy) as the terminal fallback. */
@@ -25,8 +29,16 @@ export function createGeminiDriverFactory(
     clientVersion: acp?.clientVersion,
     profileModelFor: overrides.profileModelFor,
   }
+  const agyPath = acp?.agyPath
+  const agyModels = acp?.agyModels
+  const agyDeps: AgyStreamDeps | undefined = agyPath ? {
+    agyPath,
+    ...(agyModels ? { run: () => agyModels() } : {}),
+    baseEnv: acp?.baseEnv ?? process.env,
+    profileModelFor: overrides.profileModelFor,
+  } : undefined
   return (sessionId) => new GeminiSession(sessionId, {
-    acp: acpDeps, terminal,
+    acp: acpDeps, terminal, agy: agyDeps,
     choose: async ({ profileEnv }) => (acp ? acp.choose(profileEnv) : 'terminal'),
   })
 }

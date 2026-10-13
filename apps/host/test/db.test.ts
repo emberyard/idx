@@ -69,19 +69,20 @@ describe('database', () => {
     }
     expect(migrate(db)).toBe(migrations.length);
     const cols = (t: string): string[] => (db.prepare(`PRAGMA table_info(${t})`).all() as Array<{ name: string }>).map((c) => c.name);
-    // IDX-62 (v7), IDX-63 (v8) and IDX-65 (v9) land, in that order.
-    expect(migrations.length).toBe(9);
+    // IDX-62 (v7), IDX-63 (v8), IDX-68 accounts (v9) and IDX-65 browser views (v10) land, in that order.
+    expect(migrations.length).toBe(10);
+    expect(cols('profiles')).toEqual(expect.arrayContaining(['kind', 'config']));
     expect(cols('messages')).toContain('parent_tool_use_id');
     expect(cols('sessions')).toEqual(expect.arrayContaining(['phone_access', 'transcript_mark']));
     db.close();
   });
 
-  it('IDX-65 v9: views keep their rows and accept a popped-out browser tab', () => {
+  it('IDX-65 v10: views keep their rows and accept a popped-out browser tab', () => {
     const db = new Database(':memory:');
-    for (let v = 0; v < 8; v++) db.exec(migrations[v]!);
+    for (let v = 0; v < 9; v++) db.exec(migrations[v]!);
     db.exec(`INSERT INTO views (id, kind, project_id, ref, target_key, window_id, home_window_id, created_at) VALUES ('v1', 'session', 'p1', '{"sessionId":"s1"}', 'session:s1', 'w2', 'w1', 1)`);
     expect(() => db.exec(`INSERT INTO views VALUES ('v2', 'browser', 'p1', '{}', 'browser:t1', 'w3', 'w1', 2)`)).toThrow(/CHECK/);
-    db.exec(migrations[8]!);
+    db.exec(migrations[9]!);
     db.exec(`INSERT INTO views (id, kind, project_id, ref, target_key, window_id, home_window_id, created_at) VALUES ('v2', 'browser', 'p1', '{"tabId":"t1"}', 'browser:t1', 'w3', 'w1', 2)`);
     expect(db.prepare('SELECT id, kind FROM views ORDER BY id').all()).toEqual([{ id: 'v1', kind: 'session' }, { id: 'v2', kind: 'browser' }]);
     expect(() => db.exec(`INSERT INTO views VALUES ('v3', 'browser', 'p1', '{}', 'browser:t1', 'w4', NULL, 3)`)).toThrow(/UNIQUE/);

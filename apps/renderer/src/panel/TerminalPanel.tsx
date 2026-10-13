@@ -19,6 +19,7 @@ type OpenSpec = ComponentProps<typeof TerminalView>['open'];
 function cliLabel(launch: TerminalTab['launch'], kindOf: (sessionId: string) => string | undefined): string | null {
   if (launch?.type === 'claude-handoff') return kindOf(launch.sessionId) === 'gemini' ? 'Gemini' : 'Claude';
   if (launch?.type === 'command') return basename(launch.file) === GEMINI_CLI.binaryName ? 'Gemini' : 'Claude';
+  if (launch?.type === 'account-login') return 'Sign in';
   return null;
 }
 

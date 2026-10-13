@@ -750,12 +750,6 @@ export function editorLabel(choice: EditorChoice): string {
   return choice === 'default' ? SYSTEM_EDITOR_LABEL : EDITORS.find((e) => e.id === choice)?.label ?? SYSTEM_EDITOR_LABEL;
 }
 
-/**
- * How a Gemini profile signs in (Settings ▸ Profiles). Google's terms pass (Confluence 224723366): the Gemini CLI
- * is API-key only for individuals, and the Antigravity FAQ says wrapping `agy` in third-party apps is not supported
- * under consumer plans. So the API key is the primary, default path (setting it switches the driver to `gemini`);
- * the `agy` login still works but is labelled and listed second.
- */
 /** Files panel (audit Next): the filter box lists the whole project once (host caps at FILES.treeMaxEntries). */
 export const FILES_PANEL = {
   /** `files.tree` depth for the filter's one-shot listing (the host's max). */
@@ -799,12 +793,93 @@ export const ABOUT = {
   devBuildLabel: 'development build',
 } as const;
 
+/**
+ * IDX-70 — Antigravity CLI (`agy`) in the chat view: the terms gate, re-verified live on 2026-10-13.
+ *
+ * - FAQ (https://antigravity.google/docs/faq/), "Can I use Antigravity CLI headless mode in third-party coding agents
+ *   or automate account switching?": "Antigravity CLI headless mode (`agy -p`) is intended for direct scripting and CI
+ *   workflows. Wrapping `agy` inside third-party coding agents or applications, or automating account rotation, is
+ *   not supported under consumer plans."
+ * - Same FAQ: "Using third-party software, tools, or services to access Antigravity is a violation of our Terms of
+ *   Service … Such actions can result in suspension or termination of your account." (recommends "a Gemini
+ *   Enterprise or Google AI Studio API key").
+ * - Antigravity Additional Terms §6 (https://antigravity.google/terms/): "You must not abuse, harm, interfere with, or
+ *   disrupt the Service. This includes, but is not limited to, using the Service in connection with products not
+ *   provided by us. Using third party software, tools, or services to access the Service (e.g. using OpenClaw with
+ *   Antigravity OAuth) is a breach of this Agreement." The same terms say Gemini Enterprise (Google Cloud), Gemini
+ *   Enterprise for Business and Google Workspace users are "subject to the terms of use accepted or signed by your
+ *   administrator" instead.
+ * - Enterprise docs (https://antigravity.google/docs/enterprise/): business sign-in ("Business account" → Google
+ *   Cloud SSO / Workforce Identity Federation, or ADC via `AGY_ADC_AUTH=true`) is "subject to the Google Cloud Terms
+ *   of Service".
+ * - Counterpoint, NOT official policy: a Google AI Developers Forum moderator (staff badge, 2026-09-30,
+ *   https://discuss.ai.google.dev/t/185992) wrote that spawning the unmodified `agy` binary locally as a single-user
+ *   child process with its documented headless flags "is a supported use of the CLI". The follow-up asking for an
+ *   official confirmation is unanswered and the FAQ above was unchanged on 2026-10-13.
+ *
+ * Decision (b): the chat view runs `agy` only for a profile that declares a business sign-in (Gemini Enterprise /
+ * Google Cloud / Workspace). A consumer (free, Google One, AI Pro/Ultra) `agy` login stays terminal-only.
+ * `consumerChatAllowed` is the single switch to flip if Google's FAQ changes.
+ */
+export const AGY_CHAT = {
+  binaryName: 'agy',
+  /** Explicit path override for the host process (mirrors IDX_GEMINI_PATH). */
+  envPath: 'IDX_AGY_PATH',
+  consumerChatAllowed: false,
+  /** Profile env (not a secret) that declares the account type of the profile's `agy` sign-in. */
+  accountEnv: 'IDX_AGY_ACCOUNT',
+  businessValue: 'business',
+  /** agy's own switch for ADC (headless enterprise) sign-in; it implies a business account. */
+  adcEnv: 'AGY_ADC_AUTH',
+  /**
+   * agy 1.3.3 `--help` + antigravity.google/docs/cli/headless: one NDJSON message per stdin line runs a turn
+   * ({"event":"user","message":{"content":"…"}}), events come back as NDJSON. No `-p`: with -p agy ignores stdin.
+   * Slash commands end a stream-json session (exit 2), so they are disabled and stay terminal-only.
+   */
+  streamArgs: ['--output-format', 'stream-json', '--input-format', 'stream-json', '--disable-slash-commands'] as readonly string[],
+  versionArgs: ['--version'] as readonly string[],
+  /** `agy models` lists models, or says "Please sign in…" without starting a sign-in (safe pre-flight). */
+  modelsArgs: ['models', '--output-format', 'json'] as readonly string[],
+  probeTimeoutMs: 15_000,
+  /**
+   * A signed-out headless agy prints a Google OAuth URL on stderr and waits for a code on stdin (verified
+   * 2026-10-13, these exact line starts). IDX never spawns agy before `agy models` lists models (signed in), and
+   * kills it on any of these lines as a backstop, so a chat can never start or complete a sign-in. Anchored so an
+   * unrelated "Authentication required" (e.g. an MCP server) does not end a healthy chat. Sign-in happens only in
+   * the terminal ("Sign in" on Home).
+   */
+  authPromptPattern: '^\\s*(Authentication required\\. Please visit the URL to log in|Waiting for authentication \\(timeout|Or, paste the authorization code)',
+  /** No `init` yet and no auth prompt after this long: agy is past auth and reading stdin. */
+  readySettleMs: 1500,
+  /** Grace after SIGTERM before SIGKILL. */
+  killGraceMs: 2000,
+  quietHintMs: 20_000,
+  quietHint: 'Still waiting on Antigravity. Stop ends the turn.',
+  /** Shown on a tool agy refused because headless runs cannot ask (shell commands without an allow rule). */
+  deniedTitle: 'Antigravity skipped an action it needs approval for',
+  deniedBody: 'agy runs without prompts here, so it skipped this. Allow it to re-run the turn with approvals on, or open the chat in the terminal to approve each step.',
+  copy: {
+    consumerTerminalOnly: 'Antigravity chats with a personal Google account open in the terminal. Google does not support running agy inside other apps on consumer plans.',
+    businessChat: 'Antigravity business account: chats open in the chat view.',
+    signedOut: 'Antigravity CLI is installed but not signed in.',
+    /** Settings ▸ Accounts, on a Gemini sign-in account: declares agy's sign-in a business one (IDX_AGY_ACCOUNT). */
+    businessToggle: 'Antigravity sign-in is a business account',
+    businessToggleHint: 'Gemini Enterprise, Google Cloud or Workspace: agy chats open in the chat view and your administrator\'s terms apply. Leave off for a personal Google account; those chats stay in the terminal.',
+  },
+} as const;
+
+/**
+ * How a Gemini profile signs in (Settings ▸ Profiles). The API key is the primary, default path (setting it switches
+ * the driver to `gemini`). A personal `agy` login stays terminal-only and a business one runs in the chat view
+ * (AGY_CHAT above has the evidence).
+ */
 export const GEMINI_SIGN_IN = {
   envKey: 'GEMINI_API_KEY',
   defaultMethod: 'api-key',
   methods: [
     { id: 'api-key', label: 'Gemini API key (recommended by Google)', description: 'Runs the gemini CLI with your own key from Google AI Studio.' },
-    { id: 'agy', label: 'Antigravity login — not supported by Google for third-party apps under consumer plans', description: 'Uses the agy sign-in on this Mac. It keeps working here, but Google does not support it for third-party apps on consumer plans.' },
+    { id: 'agy-business', label: 'Antigravity — business account (Gemini Enterprise, Google Cloud or Workspace)', description: 'Runs agy in the chat view. Your administrator\'s terms apply. Sign in to agy with "Business account" first.' },
+    { id: 'agy', label: 'Antigravity — personal Google account (terminal only)', description: 'Opens agy in the built-in terminal. Google does not support running agy inside other apps on consumer plans, so these chats stay in the terminal.' },
   ],
 } as const;
 export type GeminiSignIn = (typeof GEMINI_SIGN_IN.methods)[number]['id'];
@@ -868,6 +943,8 @@ export const GEMINI_ERRORS = {
   network: 'Couldn\'t reach Gemini. Check your connection and send again.',
   exited: 'Gemini CLI stopped unexpectedly.',
   timeout: 'Gemini CLI did not answer in time.',
+  agy_not_signed_in: 'Antigravity isn\'t signed in. Use Sign in on Home: it opens agy in the terminal, where you choose "Business account".',
+  agy_exited: 'Antigravity CLI stopped unexpectedly.',
 } as const;
 export type GeminiErrorCode = keyof typeof GEMINI_ERRORS;
 
@@ -1264,6 +1341,135 @@ export const DMG_LAYOUT = {
   applications: { x: 480, y: 206 },
 } as const;
 
+// ---- IDX-68 Accounts (Settings ▸ Accounts; a "profile" on the wire and in the DB) ----
+
+/**
+ * Every account type. `*-default` = the user's existing setup (plain `claude` / `gemini` with the host env): zero
+ * setup, never changes the env. Sources (re-checked 13 Oct 2026): code.claude.com/docs/en/authentication,
+ * /amazon-bedrock, /google-vertex-ai; Gemini CLI 0.63.0 source (GEMINI_CLI_HOME, GEMINI_FORCE_FILE_STORAGE,
+ * GEMINI_DEFAULT_AUTH_TYPE) and geminicli.com auth docs.
+ */
+export const ACCOUNT_KINDS = [
+  'claude-default', 'claude-subscription', 'claude-api-key', 'claude-bedrock', 'claude-vertex',
+  'gemini-default', 'gemini-api-key', 'gemini-google', 'gemini-vertex',
+] as const;
+export type AccountKindId = (typeof ACCOUNT_KINDS)[number];
+
+export interface AccountKindInfo {
+  readonly provider: 'claude' | 'gemini';
+  readonly label: string;
+  readonly description: string;
+  /** Billed per token (API key, Bedrock, Vertex): never auto-selected, never a fallback, one confirm per project. */
+  readonly metered: boolean;
+  /** Has a CLI sign-in flow IDX can run in its terminal (the CLI's own login; IDX never sees the token). */
+  readonly signIn: boolean;
+  /** Users add these in Settings; the two defaults always exist and cannot be added or removed. */
+  readonly addable: boolean;
+}
+
+export const ACCOUNT_KIND_INFO: Record<AccountKindId, AccountKindInfo> = {
+  'claude-default': { provider: 'claude', label: 'Claude (your setup)', description: 'Whatever plain `claude` uses on this Mac.', metered: false, signIn: true, addable: false },
+  'claude-subscription': { provider: 'claude', label: 'Claude subscription', description: 'Another Pro / Max / Team login, kept in its own Claude Code config folder.', metered: false, signIn: true, addable: true },
+  'claude-api-key': { provider: 'claude', label: 'Claude API key', description: 'A Claude Console API key. Billed per token.', metered: true, signIn: false, addable: true },
+  'claude-bedrock': { provider: 'claude', label: 'Claude via Amazon Bedrock', description: 'Your AWS account. Billed per token by AWS.', metered: true, signIn: false, addable: true },
+  'claude-vertex': { provider: 'claude', label: "Claude via Google Cloud (Vertex)", description: 'Your Google Cloud project. Billed per token by Google.', metered: true, signIn: false, addable: true },
+  'gemini-default': { provider: 'gemini', label: 'Gemini (your setup)', description: 'Whatever plain `gemini` uses on this Mac.', metered: false, signIn: true, addable: false },
+  'gemini-api-key': { provider: 'gemini', label: 'Gemini API key', description: 'A Google AI Studio key. Billed per token beyond the free tier.', metered: true, signIn: false, addable: true },
+  'gemini-google': { provider: 'gemini', label: 'Gemini Google sign-in', description: 'A Google work or school account (Code Assist Standard / Enterprise), kept in its own Gemini folder.', metered: false, signIn: true, addable: true },
+  'gemini-vertex': { provider: 'gemini', label: 'Gemini via Google Cloud (Vertex)', description: 'Your Google Cloud project. Billed per token by Google.', metered: true, signIn: false, addable: true },
+};
+
+export const ACCOUNTS = {
+  /** Built-in default accounts (ids kept from the old profiles: `personal`, `gemini`). */
+  defaultIds: { claude: 'personal', gemini: 'gemini' } as const,
+  /** Where IDX keeps per-account CLI folders, under the IDX data root. */
+  dirName: 'accounts',
+  claudeDirName: 'claude',
+  geminiHomeName: 'gemini-home',
+  /** The user's default Claude Code config folder (relative to home) when CLAUDE_CONFIG_DIR is not set. */
+  claudeDefaultConfigRelative: '.claude',
+  /** Shared into an IDX-made Claude config folder from the user's own, so chat history and resume work across accounts. */
+  claudeSharedSubdirs: ['projects'] as readonly string[],
+  /** Same for an IDX-made Gemini home: its chats (session/load) live under `.gemini/tmp`. */
+  geminiSharedSubdirs: ['.gemini/tmp'] as readonly string[],
+  labelMax: 60,
+  /** Secret config fields: sealed in the secret store like profile env values (never shown back). */
+  secretFields: ['apiKey', 'awsAccessKeyId', 'awsSecretAccessKey', 'awsSessionToken', 'awsBearerToken', 'googleApiKey'] as readonly string[],
+  env: {
+    claudeConfigDir: 'CLAUDE_CONFIG_DIR',
+    claudeSecureStorage: 'CLAUDE_SECURESTORAGE_CONFIG_DIR',
+    anthropicApiKey: 'ANTHROPIC_API_KEY',
+    useBedrock: 'CLAUDE_CODE_USE_BEDROCK',
+    useVertex: 'CLAUDE_CODE_USE_VERTEX',
+    geminiHome: 'GEMINI_CLI_HOME',
+    geminiFileStorage: 'GEMINI_FORCE_FILE_STORAGE',
+    geminiAuthType: 'GEMINI_DEFAULT_AUTH_TYPE',
+    geminiApiKey: 'GEMINI_API_KEY',
+    googleVertex: 'GOOGLE_GENAI_USE_VERTEXAI',
+  },
+  /**
+   * Inherited variables that would win over (or mix with) an account's own sign-in, removed from its CLI's env.
+   * Claude precedence (docs): cloud provider > ANTHROPIC_AUTH_TOKEN > ANTHROPIC_API_KEY > apiKeyHelper >
+   * CLAUDE_CODE_OAUTH_TOKEN > ANTHROPIC_PROFILE / federation > /login.
+   */
+  claudeCredentialEnv: [
+    'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY', 'CLAUDE_CODE_USE_MANTLE',
+    'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_PROFILE',
+    'ANTHROPIC_FEDERATION_RULE_ID', 'ANTHROPIC_ORGANIZATION_ID',
+    // Endpoint / header overrides would send this account's credential somewhere else.
+    'ANTHROPIC_BASE_URL', 'ANTHROPIC_BEDROCK_BASE_URL', 'ANTHROPIC_VERTEX_BASE_URL', 'ANTHROPIC_CUSTOM_HEADERS',
+  ] as readonly string[],
+  /** Only a subscription account replaces these (its own login folder / Keychain slot); other kinds keep the user's. */
+  claudeLoginDirEnv: ['CLAUDE_CONFIG_DIR', 'CLAUDE_SECURESTORAGE_CONFIG_DIR'] as readonly string[],
+  awsCredentialEnv: [
+    'AWS_PROFILE', 'AWS_DEFAULT_PROFILE', 'AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY', 'AWS_SESSION_TOKEN', 'AWS_BEARER_TOKEN_BEDROCK',
+    'AWS_ROLE_ARN', 'AWS_WEB_IDENTITY_TOKEN_FILE',
+  ] as readonly string[],
+  /** A cloud account pins its own models (ids differ per provider); inherited pins would point at another provider. */
+  claudeModelPinEnv: ['ANTHROPIC_MODEL', 'ANTHROPIC_DEFAULT_OPUS_MODEL', 'ANTHROPIC_DEFAULT_SONNET_MODEL', 'ANTHROPIC_DEFAULT_HAIKU_MODEL', 'ANTHROPIC_SMALL_FAST_MODEL'] as readonly string[],
+  /**
+   * Extra variables that make ANY account bill per token (so it is treated as metered: badge, confirm, never a
+   * default). Names only; values are never inspected.
+   */
+  meteredEnv: [
+    'ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY',
+    'CLAUDE_CODE_USE_MANTLE', 'AWS_BEARER_TOKEN_BEDROCK', 'GEMINI_API_KEY', 'GOOGLE_API_KEY', 'GOOGLE_GENAI_USE_VERTEXAI',
+  ] as readonly string[],
+  /** Non-secret account vars that may go on a command line (sign-in, terminal launches). */
+  nonSecretEnv: [
+    'CLAUDE_CONFIG_DIR', 'CLAUDE_SECURESTORAGE_CONFIG_DIR', 'GEMINI_CLI_HOME', 'GEMINI_FORCE_FILE_STORAGE', 'GEMINI_DEFAULT_AUTH_TYPE',
+    'GOOGLE_CLOUD_PROJECT', 'GOOGLE_CLOUD_LOCATION', 'GOOGLE_GENAI_USE_VERTEXAI', 'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX',
+    'AWS_PROFILE', 'AWS_REGION', 'CLOUD_ML_REGION', 'ANTHROPIC_VERTEX_PROJECT_ID',
+  ] as readonly string[],
+  claudeVertexEnv: ['CLOUD_ML_REGION', 'ANTHROPIC_VERTEX_PROJECT_ID'] as readonly string[],
+  claudeModelEnv: { model: 'ANTHROPIC_MODEL', opus: 'ANTHROPIC_DEFAULT_OPUS_MODEL', sonnet: 'ANTHROPIC_DEFAULT_SONNET_MODEL', haiku: 'ANTHROPIC_DEFAULT_HAIKU_MODEL' } as const,
+  geminiCredentialEnv: [
+    'GEMINI_API_KEY', 'GOOGLE_API_KEY', 'GOOGLE_GENAI_USE_VERTEXAI', 'GOOGLE_GENAI_USE_GCA', 'GOOGLE_GEMINI_BASE_URL', 'GEMINI_CLI_HOME',
+    'GEMINI_FORCE_FILE_STORAGE', 'GEMINI_DEFAULT_AUTH_TYPE', 'GOOGLE_CLOUD_PROJECT', 'GOOGLE_CLOUD_LOCATION',
+  ] as readonly string[],
+  /**
+   * In ACP mode the Gemini CLI picks its auth from `security.auth.selectedType` in its settings (falling back to an API
+   * key), not from env (Gemini CLI 0.63.0 source). So every Gemini account IDX manages gets its own GEMINI_CLI_HOME whose
+   * settings file names its auth type. IDX writes only that key, in its own folder (never a token, never ~/.gemini).
+   */
+  geminiSettingsRelative: '.gemini/settings.json',
+  /** Gemini CLI AuthType values (GEMINI_DEFAULT_AUTH_TYPE). */
+  geminiAuthTypes: { apiKey: 'gemini-api-key', google: 'oauth-personal', vertex: 'vertex-ai' } as const,
+  copy: {
+    meteredBadge: 'Metered',
+    meteredTitle: (name: string) => `Use ${name} in this project?`,
+    meteredBody: `This account is billed per token. ${PRODUCT_NAME} never picks it on its own or falls back to it; it is used only for chats you start with it.`,
+    meteredConfirm: 'Use it here',
+    meteredRequired: 'This account is billed per token. Confirm it once for this project in the account picker first.',
+    continueWith: 'Continue with another account…',
+    signedIn: 'Signed in',
+    notSignedIn: 'Not signed in',
+    expired: 'Sign-in expired',
+    configured: 'Configured',
+    incomplete: 'Needs details',
+    unknown: 'Not checked',
+  },
+} as const;
 /**
  * IDX-67 observability phase 1 (IDX-14 design, Confluence 224657592): local only, nothing ever leaves the Mac.
  * Structured logs, error records, per-day usage aggregates and the diagnostics bundle. Never content: no prompt or

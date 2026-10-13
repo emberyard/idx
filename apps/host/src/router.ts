@@ -1,9 +1,10 @@
-import { PROTOCOL_VERSION, UNITS } from '@idx/protocol/config';
+import { ACCOUNTS, PROTOCOL_VERSION, UNITS } from '@idx/protocol/config';
 import type { RpcServer } from '@idx/protocol/rpc/server';
 import type { AttentionService } from './attention/attention-service.js';
 import type { ClaudeCliService } from './claude/cli-service.js';
 import type { GeminiCliService } from './gemini/gemini-cli-service.js';
 import type { ProfileService } from './profiles/profile-service.js';
+import type { AccountService } from './accounts/account-service.js';
 import type { ProjectService } from './projects/project-service.js';
 import type { SecretStore } from './secrets/secret-store.js';
 import type { SessionService } from './sessions/session-service.js';
@@ -16,6 +17,7 @@ import { statSync } from 'node:fs';
 
 export interface HostServices {
   profiles: ProfileService;
+  accounts?: AccountService | undefined;
   projects: ProjectService;
   windows: WindowService;
   views: ViewService;
@@ -59,6 +61,16 @@ export function registerCoreHandlers(
   server.handle('host.version', () => ({ version: info.version, protocol: PROTOCOL_VERSION }));
   server.handle('profile.list', () => s.profiles.listPublic());
   server.handle('profile.setEnv', (p) => s.profiles.setEnv(p.id, p.name, p.value));
+  // IDX-68 Accounts.
+  server.handle('account.create', (p) => s.profiles.create(p.kind, p.label, p.config));
+  server.handle('account.update', (p) => s.profiles.update(p.id, { label: p.label, config: p.config }));
+  server.handle('account.delete', (p) => { s.profiles.delete(p.id); return ok; });
+  server.handle('account.consent', (p) => s.profiles.consent(p.id, p.projectId));
+  server.handle('account.status', (p) => {
+    if (!s.accounts) throw new Error('Account checks are not available in this host');
+    return s.accounts.status(p.id);
+  });
+  server.handle('session.setAccount', (p) => s.sessions.setAccount(p.id, p.profileId, p.meteredConsent));
   server.handle('secrets.status', () => s.secrets.status());
   server.handle('secrets.provide', (p) => {
     s.secrets.authorize(p.providerToken);
@@ -158,7 +170,8 @@ export function registerCoreHandlers(
   server.handle('claude.check', (p) => s.claudeCli.check({ ignoreSetting: p.ignoreSetting }));
   server.handle('gemini.check', async (p) => {
     // Whose GEMINI_API_KEY counts: the asked profile, else the first Gemini profile; a locked key store counts as none.
-    const id = p.profileId ?? s.profiles.list().find((x) => x.provider === 'gemini')?.id;
+    // IDX-68: the built-in Gemini account (your setup) unless asked; never a metered one picked on its own.
+    const id = p.profileId ?? ACCOUNTS.defaultIds.gemini;
     const profileEnv = id ? await s.profiles.resolveEnv(id).catch(() => ({})) : {};
     return s.geminiCli.check({ ignoreSetting: p.ignoreSetting, profileEnv });
   });

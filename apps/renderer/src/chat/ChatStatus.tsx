@@ -1,4 +1,5 @@
 import { AGENT_ACTIVITY, RENDERER } from '#config';
+import { ContinueWithAccount } from '../accounts/ContinueWithAccount';
 import { Bot, Eye, FileText, Gauge, Layers, type LucideIcon, Minimize2, Square, SquareTerminal, X } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import type { Message } from '../host/rpc';
@@ -185,6 +186,7 @@ export function LimitBanner({ sessionId }: { sessionId: string }) {
       <Gauge aria-hidden className="size-icon shrink-0" />
       <span className="min-w-0 flex-1 truncate">{limit.title}</span>
       {limit.resetsAt !== undefined ? <span className="shrink-0 tabular-nums">Resets {resetLabel(limit.resetsAt, now)}</span> : null}
+      <ContinueWithAccount sessionId={sessionId} />
       <IconButton label="Dismiss" size="xs" variant="ghost-muted" onClick={() => setDismissed(key)}><X /></IconButton>
     </div>
     </div>

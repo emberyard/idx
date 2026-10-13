@@ -195,6 +195,11 @@ export interface StartOptions {
   mode: IdxPermissionMode;
   model?: string | undefined;
   profileEnv: Record<string, string>;
+  /**
+   * IDX-68: inherited variables the account removes from the CLI's env (e.g. a shell ANTHROPIC_API_KEY that would
+   * otherwise outrank a subscription login). Applied after the base env, before `profileEnv`.
+   */
+  envUnset?: readonly string[] | undefined;
   /** IDX-63: thinking display (`--thinking-display`); omitted = the CLI's own default (empty thinking blocks). */
   thinkingDisplay?: 'summarized' | 'omitted' | undefined;
 }
