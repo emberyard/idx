@@ -3,10 +3,10 @@ import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import {
-  ScrollbackBuffer, buildPtyEnv, loadEnvFile, resolveCwd, watchClaudeSessionId,
-  type PtyExit, type PtyLike, type SessionWatch, type SpawnFn, type TerminalHandle,
+  ScrollbackBuffer, buildPtyEnv, loadEnvFile, looksLikePasswordPrompt, renderRestored, resolveCwd, restoreDivider, watchClaudeSessionId,
+  type PtyExit, type PtyLike, type SavedTerminal, type SessionWatch, type SpawnFn, type TerminalHandle, type TerminalStore,
 } from '@idx/salvage-pty'
-import { CLAUDE_SESSION_POLL, TERMINAL, scrubClaudeSessionEnv, type EventPayload, type TerminalOpenParams, type TerminalOpenResult } from '@idx/protocol'
+import { CLAUDE_SESSION_POLL, TERMINAL, scrubClaudeSessionEnv, type EventPayload, type TerminalLaunch, type TerminalOpenParams, type TerminalOpenResult } from '@idx/protocol'
 import { planLaunch, type HandoffTarget, type LaunchPlan } from './launch-plan.js'
 
 export interface TerminalTimings {
@@ -14,6 +14,7 @@ export interface TerminalTimings {
   flushMs: number
   quickDeathMs: number
   scrollbackLines: number
+  persistDebounceMs: number
   claudePoll: { initialDelayMs: number; intervalMs: number; maxAttempts: number; startSkewMs: number }
 }
 export const DEFAULT_TIMINGS: TerminalTimings = {
@@ -21,6 +22,7 @@ export const DEFAULT_TIMINGS: TerminalTimings = {
   flushMs: TERMINAL.flushMs,
   quickDeathMs: TERMINAL.quickDeathMs,
   scrollbackLines: TERMINAL.scrollbackLines,
+  persistDebounceMs: TERMINAL.persistDebounceMs,
   claudePoll: {
     initialDelayMs: CLAUDE_SESSION_POLL.initialDelayMs, intervalMs: CLAUDE_SESSION_POLL.intervalMs,
     maxAttempts: CLAUDE_SESSION_POLL.maxAttempts, startSkewMs: CLAUDE_SESSION_POLL.startSkewMs,
@@ -45,12 +47,23 @@ export interface TerminalServiceDeps {
   now?: (() => number) | undefined
   timings?: Partial<TerminalTimings> | undefined
   sessionsDir?: string | undefined
+  /** IDX-69: where tabs opened over RPC are saved for a relaunch (absent = nothing persists, e.g. tests). */
+  store?: Pick<TerminalStore, 'save' | 'load' | 'delete'> | undefined
+  /** IDX-69: best-effort live probes of a shell (its cwd; whether its tty is reading a password). */
+  probe?: TtyProbe | undefined
+}
+
+export interface TtyProbe {
+  cwd(pid: number): Promise<string | null>
+  secretInput(pid: number): Promise<boolean>
 }
 
 /** Extra open options for in-host callers (drivers). Not exposed over RPC. */
 export interface OpenHandleOptions {
   /** Profile env supplied by the caller (SessionDriver StartOptions.profileEnv); skips the profile lookup. */
   env?: Record<string, string> | undefined
+  /** IDX-69: a user's terminal tab (RPC open): saved and restored across relaunches. Driver PTYs are never saved. */
+  persist?: boolean | undefined
 }
 
 interface Entry {
@@ -67,6 +80,15 @@ interface Entry {
   retried: boolean
   watch: SessionWatch | undefined
   timers: Array<ReturnType<typeof setTimeout>>
+  /** IDX-69 persistence: on for RPC tabs. `cwd` follows the shell; `launch` is what the tab ran (never re-run unasked). */
+  persist: boolean
+  cwd: string
+  launch: TerminalLaunch | undefined
+  restored: { savedAt: number; launch?: TerminalLaunch | undefined } | undefined
+  saveTimer: ReturnType<typeof setTimeout> | null
+  /** Last probe said the tty is reading a secret (echo off, canonical): the quit flush skips scrollback too. */
+  secret: boolean
+  closed: boolean
   dataL: Set<(d: string) => void>
   inputL: Set<(d: string) => void>
   exitL: Set<(e: PtyExit) => void>
@@ -93,12 +115,46 @@ export class TerminalService {
       const live = this.#terms.get(p.terminalId)
       if (live) return this.#result(live, true)
     }
-    const plan = await planLaunch(p, this.#deps)
+    const persist = o.persist === true && this.#deps.store !== undefined
+    const saved = persist && p.terminalId !== undefined ? this.#deps.store!.load(p.terminalId, this.#now()) : null
+    // IDX-69: a saved tab comes back as a fresh shell in its saved folder; its old command is never re-run here.
+    // A tab from before a relaunch whose record is gone (expired, corrupt) is a plain shell too: never auto-run.
+    const offerOnly = saved === null && p.restore === true && p.launch !== undefined && p.launch.type !== 'shell'
+    const plan: LaunchPlan = saved
+      ? { cwd: saved.cwd, profileId: p.profileId, launchLine: undefined, captureClaude: false }
+      : offerOnly ? { cwd: p.cwd, profileId: p.profileId, launchLine: undefined, captureClaude: false }
+        : await planLaunch(p, this.#deps)
     const env = o.env ?? await this.#deps.profileEnv(plan.profileId)
     const id = p.terminalId ?? randomUUID()
     const raced = this.#terms.get(id)
     if (raced) return this.#result(raced, true)
-    return this.#result(this.#spawn(id, p.projectId, plan, env, p.cols, p.rows, undefined), false)
+    const launch = saved ? saved.launch as TerminalLaunch | undefined : p.launch?.type === 'shell' ? undefined : p.launch
+    const e = this.#spawn(id, p.projectId, plan, env, p.cols, p.rows, undefined, { persist, launch, saved })
+    if (offerOnly) e.restored = { savedAt: this.#now(), launch }
+    if (persist) this.#write(e) // a tab that never prints still comes back
+    return this.#result(e, false)
+  }
+
+  /** IDX-69: Run again / Resume on a restored tab: its saved launch, planned now (a handoff pauses the chat first). */
+  async rerun(id: string): Promise<void> {
+    const e = this.#terms.get(id)
+    const launch = e?.restored?.launch
+    if (!e || !launch) return
+    e.restored = undefined
+    const plan = await planLaunch({ terminalId: id, projectId: e.projectId, cwd: e.cwd, cols: e.cols, rows: e.rows, launch }, this.#deps)
+    if (plan.launchLine !== undefined && this.#terms.get(id) === e) e.pty.write(`${plan.launchLine}\r`)
+  }
+
+  /** Quit: every saved tab is written now (sync) and its shell stopped; records stay for the next launch. */
+  shutdown(): void {
+    for (const e of [...this.#terms.values()]) {
+      this.#terms.delete(e.id)
+      this.#saveFinal(e)
+      e.closed = true
+      this.#dispose(e)
+      e.pty.kill()
+    }
+    this.#pending.clear()
   }
 
   async openHandle(p: TerminalOpenParams, o: OpenHandleOptions = {}): Promise<TerminalHandle> {
@@ -137,10 +193,13 @@ export class TerminalService {
 
   close(id: string): void {
     const e = this.#terms.get(id)
-    if (!e) return
+    // A tab the user closed is gone for good, saved output included — also when its shell had already exited.
+    if (!e) { this.#deps.store?.delete(id); return }
     this.#terms.delete(id)
     this.#pending.delete(id)
+    e.closed = true
     this.#dispose(e)
+    if (e.persist) this.#deps.store?.delete(id)
     e.pty.kill()
     // Other windows attached to this terminal must drop it; the PTY's own late exit is ignored (#onExit guard).
     this.#deps.emit('terminal.exit', { terminalId: id, exitCode: null, closed: true })
@@ -151,10 +210,14 @@ export class TerminalService {
   #now(): number { return (this.#deps.now ?? Date.now)() }
 
   #result(e: Entry, reattached: boolean): TerminalOpenResult {
-    return { terminalId: e.id, replay: e.scrollback.snapshot(), replayEnd: e.total, cols: e.cols, rows: e.rows, reattached }
+    return {
+      terminalId: e.id, replay: e.scrollback.snapshot(), replayEnd: e.total, cols: e.cols, rows: e.rows, reattached,
+      ...(e.restored ? { restored: { savedAt: e.restored.savedAt, ...(e.restored.launch ? { launch: e.restored.launch } : {}) } } : {}),
+    }
   }
 
-  #spawn(id: string, projectId: string, plan: LaunchPlan, env: Record<string, string>, cols: number, rows: number, prior: Entry | undefined): Entry {
+  #spawn(id: string, projectId: string, plan: LaunchPlan, env: Record<string, string>, cols: number, rows: number, prior: Entry | undefined,
+    extra: { persist: boolean; launch: TerminalLaunch | undefined; saved: SavedTerminal | null } = { persist: false, launch: undefined, saved: null }): Entry {
     const home = this.#deps.home ?? homedir()
     const { cwd, missing } = resolveCwd(plan.cwd, home, this.#deps.exists ?? existsSync)
     const ptyEnv = buildPtyEnv({ base: this.#deps.baseEnv ?? process.env, projectEnv: loadEnvFile(cwd), profileEnv: env, projectPath: plan.cwd, terminalId: id })
@@ -167,11 +230,17 @@ export class TerminalService {
       id, projectId, plan, env, cols, rows, pty,
       scrollback: new ScrollbackBuffer(this.#t.scrollbackLines, TERMINAL.maxPartialLineChars),
       total: 0, createdAt: now, retried: false, watch: undefined, timers: [],
+      persist: extra.persist, cwd, launch: extra.launch, saveTimer: null, secret: false, closed: false,
+      restored: extra.saved ? { savedAt: extra.saved.savedAt, ...(extra.saved.launch ? { launch: extra.saved.launch as TerminalLaunch } : {}) } : undefined,
       dataL: new Set(), inputL: new Set(), exitL: new Set(),
     }
     e.pty = pty
     e.createdAt = now
     this.#terms.set(id, e)
+    if (extra.saved && !prior) {
+      // Old output first (dimmed, cursor/mode sequences stripped), then the divider; the new shell prints below.
+      this.#push(e, renderRestored(extra.saved.scrollback) + restoreDivider(extra.saved.savedAt, now))
+    }
     if (missing && !prior) {
       this.#push(e, `\r\n\x1b[31mDirectory not found:\x1b[0m ${plan.cwd}\r\nOpened in your home folder instead.\r\n\r\n`)
     }
@@ -189,6 +258,8 @@ export class TerminalService {
       e.watch = w
       void w.result.then((sid) => {
         if (sid === null || this.#terms.get(id) !== e) return
+        // A restored `claude` tab offers Resume of this very conversation, not a new one.
+        if (e.launch?.type === 'claude') { e.launch = { ...e.launch, resumeId: sid }; this.#scheduleSave(e) }
         this.#deps.onClaudeSession?.(id, sid)
         this.#deps.emit('terminal.claudeSession', { terminalId: id, providerSessionId: sid })
       })
@@ -207,6 +278,45 @@ export class TerminalService {
     if (!this.#flushTimer) {
       this.#flushTimer = setTimeout(() => { this.#flushTimer = null; this.#flush() }, this.#t.flushMs)
     }
+    this.#scheduleSave(e)
+  }
+
+  /** At most one save per `persistDebounceMs` while output flows (never starved by a chatty `tail -f`). */
+  #scheduleSave(e: Entry): void {
+    if (!e.persist || e.saveTimer !== null || e.closed) return
+    e.saveTimer = setTimeout(() => { e.saveTimer = null; void this.#saveProbed(e) }, this.#t.persistDebounceMs)
+  }
+
+  /** Debounced save: asks the tty first (cwd after `cd`; a password being typed keeps the last safe copy). */
+  async #saveProbed(e: Entry): Promise<void> {
+    const probe = this.#deps.probe
+    if (probe) {
+      const pid = e.pty.pid
+      const [cwd, secret] = await Promise.all([probe.cwd(pid).catch(() => null), probe.secretInput(pid).catch(() => false)])
+      if (e.closed) return // closed (and its record deleted) while probing: never resurrect it
+      if (cwd) e.cwd = cwd
+      e.secret = secret
+    }
+    this.#write(e)
+  }
+
+  #saveFinal(e: Entry): void {
+    if (!e.persist) return
+    if (e.saveTimer !== null) { clearTimeout(e.saveTimer); e.saveTimer = null }
+    this.#write(e)
+  }
+
+  #write(e: Entry): void {
+    const store = this.#deps.store
+    if (!store || !e.persist || e.closed) return
+    const scrollback = e.scrollback.snapshot()
+    // Secrets: while the shell is at a password prompt nothing new is written; the previous (pre-prompt) copy stays.
+    if (e.secret || looksLikePasswordPrompt(scrollback.slice(-TERMINAL.persistPromptTailChars))) return
+    try {
+      store.save({ id: e.id, projectId: e.projectId, cwd: e.cwd, ...(e.launch ? { launch: e.launch } : {}), savedAt: this.#now(), scrollback })
+    } catch {
+      // Disk full / permissions: the live terminal is unaffected; the next save tries again.
+    }
   }
 
   #flush(): void {
@@ -224,6 +334,7 @@ export class TerminalService {
       return
     }
     this.#flush()
+    this.#saveFinal(e) // an exited tab stays a tab: its output comes back with a fresh shell next launch
     this.#terms.delete(e.id)
     this.#dispose(e)
     this.#deps.emit('terminal.exit', { terminalId: e.id, exitCode: x.exitCode, ...(x.signal === undefined ? {} : { signal: x.signal }) })
@@ -234,5 +345,6 @@ export class TerminalService {
     e.watch?.cancel()
     for (const t of e.timers) clearTimeout(t)
     e.timers = []
+    if (e.saveTimer !== null) { clearTimeout(e.saveTimer); e.saveTimer = null }
   }
 }

@@ -10,7 +10,7 @@ import { cn } from '../lib/cn';
 import { basename } from '../lib/fileUrl';
 import { useActions, useIdx } from '../store/context';
 import { EMPTY_TERMINALS, type TerminalTab } from '../store/store';
-import { TerminalView } from '../terminal';
+import { TerminalView, useTerminalRegistry } from '../terminal';
 import { Button, EmptyState, IconButton } from '../ui';
 
 type OpenSpec = ComponentProps<typeof TerminalView>['open'];
@@ -44,6 +44,7 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
   const tabs = useIdx((s) => s.terminals[projectId] ?? EMPTY_TERMINALS);
   const cwd = useIdx((s) => s.projects[projectId]?.path ?? '');
   const actions = useActions();
+  const registry = useTerminalRegistry();
   const [active, setActive] = useState<string | null>(null);
   const current = tabs.some((t) => t.id === active) ? active : tabs.at(-1)?.id ?? null;
   const projectName = useIdx((s) => projectLabel(s.projects[projectId]));
@@ -69,7 +70,7 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
         {tabs.map((t, i) => (
           <div key={t.id} className={cn('flex h-control-xs shrink-0 items-center rounded-md text-xs', t.id === current ? 'bg-hover text-foreground' : 'text-muted-foreground')}>
             <button type="button" role="tab" aria-selected={t.id === current} onClick={() => setActive(t.id)} className="h-full px-2">{labels[i]}</button>
-            <IconButton label={`Close ${labels[i]}`} size="xs" variant="ghost-muted" onClick={() => actions.closeTerminal(projectId, t.id)}><X /></IconButton>
+            <IconButton label={`Close ${labels[i]}`} size="xs" variant="ghost-muted" onClick={() => { actions.closeTerminal(projectId, t.id); registry.dispose(t.id); }}><X /></IconButton>
           </div>
         ))}
         <IconButton label="New terminal tab" size="xs" variant="ghost-muted" onClick={() => void actions.openTerminal()}><Plus /></IconButton>
@@ -83,7 +84,8 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
       </div>
       <div className="relative min-h-0 flex-1">
         {tabs.map((t) => {
-          const open: OpenSpec = { projectId, cwd, ...RENDERER.terminalInitial, ...(t.launch ? { launch: t.launch } : {}) };
+          // ticket 69: a tab from before a relaunch never runs its launch again by itself (the host offers it instead).
+          const open: OpenSpec = { projectId, cwd, ...RENDERER.terminalInitial, ...(t.launch ? { launch: t.launch } : {}), ...(t.restored ? { restore: true } : {}) };
           return (
             <div key={t.id} role="tabpanel" hidden={t.id !== current} className={cn('absolute inset-0 flex flex-col', popped[t.id] ? 'bg-background' : 'bg-well p-2')}>
               {popped[t.id] ? <PoppedOutStub view={popped[t.id]!} /> : <TerminalView terminalId={t.id} open={open} visible={t.id === current} />}

@@ -35,6 +35,8 @@ class FakeTransport implements TerminalTransport {
   write(id: string, d: string): void { this.writes.push([id, d]) }
   resize(id: string, c: number, r: number): void { this.resizes.push([id, c, r]) }
   close(): void {}
+  reruns: string[] = []
+  async rerun(id: string): Promise<void> { this.reruns.push(id) }
   onEvent(id: string, cb: (e: TerminalStreamEvent) => void) { this.listeners.set(id, cb); return () => { this.listeners.delete(id) } }
   emit(id: string, e: TerminalStreamEvent): void { this.listeners.get(id)?.(e) }
 }
@@ -55,6 +57,16 @@ beforeEach(() => {
 })
 
 describe('TerminalRegistry', () => {
+  it('ticket 69: surfaces a restored tab (replay written once) and reruns only on request', async () => {
+    transport.result = { replay: 'old\r\n── Restored ──\r\n', replayEnd: 20, restored: { savedAt: 5, launch: { type: 'command', file: 'npm', args: ['test'] } } }
+    const r = await reg.attach(box(), params)
+    expect(r.restored).toEqual({ savedAt: 5, launch: { type: 'command', file: 'npm', args: ['test'] } })
+    expect(terms[0]!.written).toEqual(['old\r\n── Restored ──\r\n'])
+    expect(transport.reruns).toEqual([])
+    await reg.rerun('t1')
+    expect(transport.reruns).toEqual(['t1'])
+    expect((await reg.attach(box(), params)).restored).toBeUndefined()
+  })
   it('opens the PTY at the fitted size, not the 80x24 placeholder (Bug #7)', async () => {
     await reg.attach(box(), params)
     expect(transport.opens[0]).toMatchObject({ terminalId: 't1', cols: 120, rows: 40 })
@@ -146,7 +158,7 @@ describe('multi-window PTY size', () => {
           if (!this.cols) { this.cols = p.cols; this.rows = p.rows }
           return { terminalId: p.terminalId ?? 't', replay: '', replayEnd: 0, cols: this.cols, rows: this.rows, reattached: this.log.length > 0 }
         },
-        write: () => {}, close: () => {},
+        write: () => {}, close: () => {}, rerun: async () => {},
         resize: (_id, c, r) => {
           this.cols = c; this.rows = r; this.log.push(`${name}:${c}x${r}`)
           for (const w of this.windows) w({ type: 'resized', cols: c, rows: r })

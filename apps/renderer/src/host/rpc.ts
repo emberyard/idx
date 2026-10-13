@@ -15,7 +15,11 @@ import type { Activity, Attention, ClaudeCheck, ClaudeDefaults, FileDiff, HostSe
 export type { ClaudeCheck, ClaudeDefaults, McpServer, PhoneState, SecretsStatus, SessionSearchHit, TerminalChat, GeminiCheck };
 
 /** Wire layout (A's loose object) plus the renderer's remembered panel tab. */
-export type PanelLayout = WirePanelLayout & { rightPanelTab?: PanelTab; pinnedChats?: string[]; drawerOpen?: boolean; drawerHeight?: number };
+export type PanelLayout = WirePanelLayout & {
+  rightPanelTab?: PanelTab; pinnedChats?: string[]; drawerOpen?: boolean; drawerHeight?: number;
+  /** ticket 69: terminal tabs per project (right panel) and the drawer's terminal per project; the host keeps their output. */
+  terminalTabs?: Record<string, Array<{ id: string; launch?: TerminalLaunch }>>; drawerTerminals?: Record<string, string>;
+};
 export type WireWindow = Omit<ProtocolWindow, 'layout'> & { layout: PanelLayout };
 
 // ---------- Renderer-facing shapes ----------
@@ -42,6 +46,9 @@ export interface RendererLayout {
   drawer?: { open: boolean; height: number };
   /** Polish A: the chat in front of each tab; restored on relaunch, and read by the host to resume those first. */
   activeSessionByProject?: Record<string, string>;
+  /** ticket 69: each project's terminal tabs and its drawer terminal, so a relaunch brings them back (host restores output). */
+  terminals?: Record<string, Array<{ id: string; launch?: TerminalLaunch }>>;
+  drawerTerminals?: Record<string, string>;
   /** Polish A: the window has no tabs (it is on Home) but is open: restore it after ⌘Q. */
   emptyHome?: true;
   /** The saved layout was empty: a window main just created (e.g. a tab moved to a new window), never saved by a renderer. */

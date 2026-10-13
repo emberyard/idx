@@ -679,6 +679,21 @@ export const TERMINAL = {
   maxWebglContexts: 8,
   fontsGateTimeoutMs: 2000,
   maxPartialLineChars: 1_000_000,
+  /**
+   * IDX-69: terminal tabs and recent scrollback survive a relaunch (data folder `terminals/`, one owner-only file per
+   * tab). Scrollback is bounded by `scrollbackLines` above and by `persistMaxChars`; written `persistDebounceMs` after
+   * output settles and flushed on quit. Records older than `persistMaxAgeDays` or beyond the newest `persistMaxEntries`
+   * are swept at host start; "Remove all IDX data" deletes the folder with the rest of the data.
+   */
+  persistDirName: 'terminals',
+  persistDebounceMs: 1500,
+  persistMaxChars: 2_000_000,
+  persistMaxAgeDays: 30,
+  persistMaxEntries: 200,
+  /** The password-prompt heuristic looks at this much of the newest output. */
+  persistPromptTailChars: 400,
+  /** Best-effort probes at save time (shell cwd via lsof, getpass state via stty); a slow probe never blocks a save. */
+  persistProbeTimeoutMs: 1000,
 } as const
 
 export const CLAUDE_SESSION_POLL = {
