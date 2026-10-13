@@ -4,7 +4,7 @@ import { hostPort } from './devServer';
 
 /**
  * ticket 65 start page (a new tab, instead of about:blank): the project's running dev servers one click away and its
- * recent URLs. Calm: one column, hairline rows, no chrome of its own. IDX-87: no address field of its own; the
+ * recent URLs. Calm: one column, hairline rows, no chrome of its own. ticket 87: no address field of its own; the
  * toolbar's address bar (focused when this page shows, ⌘L) is the one place to type a URL or a search.
  */
 export function BrowserStartPage({ servers, recent, onOpen }: { servers: DevServer[]; recent: string[]; onOpen: (url: string) => void }) {

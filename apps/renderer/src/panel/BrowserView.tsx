@@ -46,7 +46,7 @@ function Favicon({ tab }: { tab: BrowserTab }) {
 export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; tabId?: string }) {
   const api = preload().browser;
   const [state, setState] = useState<BrowserState>(EMPTY);
-  /** IDX-87: main has told us this project's tabs (until then the start page is a placeholder, not a new tab). */
+  /** ticket 87: main has told us this project's tabs (until then the start page is a placeholder, not a new tab). */
   const [known, setKnown] = useState(false);
   // A different project: its own tabs only (never a frame of the previous project's page).
   useEffect(() => {
@@ -102,7 +102,7 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
 
   const page = !!active && active.url !== '';
   const showNative = page && !popped;
-  // IDX-87: the start page has no address field of its own; a new tab (or an empty panel) puts the caret in the
+  // ticket 87: the start page has no address field of its own; a new tab (or an empty panel) puts the caret in the
   // toolbar's address bar, as the start page's own field used to.
   const startShown = known && (!active || !page);
   useEffect(() => { if (startShown) addressRef.current?.focus(); }, [startShown, active?.id]);
