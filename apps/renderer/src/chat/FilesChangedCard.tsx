@@ -3,6 +3,7 @@ import { useActions, useIdx } from '../store/context';
 import { Button } from '../ui';
 import { projectRelative } from './paths';
 import type { ChangedFile } from './timeline';
+import { plural } from '../lib/format';
 
 function Counts({ add, del }: { add: number; del: number }) {
   return (
@@ -26,7 +27,7 @@ export function FilesChangedCard({ sessionId, messageId, files, diffAvailable }:
   return (
     <section aria-label="Changed files" className="transcript-card border-border bg-card">
       <header className="sticky top-0 flex h-control items-center gap-2 px-3 text-xs font-medium">
-        <span>{files.length === 1 ? '1 changed file' : `${files.length} changed files`}</span>
+        <span>{plural(files.length, 'changed file')}</span>
         <Counts add={add} del={del} />
         {diffAvailable ? (
           <Button size="xs" variant="outline" className="ml-auto" onClick={() => actions.openDiff({ sessionId, messageId })}>

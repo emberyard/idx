@@ -527,6 +527,8 @@ export const LAYOUT = {
 export const MODELS = {
   /** The CLI's alias for "its own default"; passing it means "don't pass --model". */
   defaultAlias: 'default',
+  /** The Gemini CLI's alias for "pick the best model per task" (its model list reports it as a row). */
+  autoAlias: 'auto',
   /** Host cache of the last list a Claude driver reported, under the data dir. */
   cacheFile: 'model-cache.json',
   /** Renderer localStorage key for the model last picked per project. */
@@ -540,6 +542,30 @@ export const MODELS = {
   probeMaxAgeMs: 24 * 60 * 60 * 1000,
   /** A probe that has not answered by then is abandoned; the picker falls back to the cache or "default". */
   probeTimeoutMs: 20_000,
+  /** ticket 76, model picker: one flat list per chat agent. Copy only; model ids always come from the CLI. */
+  autoLabel: 'Auto',
+  /** One line under Auto, per agent. `now` is the model the alias resolves to today, when known. */
+  autoHint: {
+    claude: (now: string | null) => (now ? `Claude Code picks (now ${now})` : 'Claude Code picks the model'),
+    gemini: () => 'Gemini CLI picks Pro or Flash per message',
+  },
+  /** Section label above the list: the provider of the chat's agent. */
+  providerLabel: { claude: 'Claude', gemini: 'Gemini' },
+  /** A CLI description longer than this is cut with an ellipsis. */
+  descriptionMaxChars: 56,
+  /**
+   * With no CLI description, a generic hint from tier words in the id (first match wins, so `lite` beats `flash`).
+   * Words, not model ids.
+   */
+  tierHints: [
+    ['lite', 'Fastest, lightest'],
+    ['mini', 'Fastest, lightest'],
+    ['flash', 'Fast'],
+    ['pro', 'Most capable'],
+  ] as readonly (readonly [string, string])[],
+  /** An id with this word gets this appended to its hint. */
+  previewWord: 'preview',
+  previewLabel: 'Preview',
 } as const;
 
 /**
@@ -1613,3 +1639,16 @@ export const OBSERVABILITY = {
   menuCommand: 'report-issue',
 } as const;
 export type TimingName = (typeof OBSERVABILITY.timings)[number];
+
+// ---------------------------------------------------------------------------------------------------------------
+// ticket 76 (menus): floating menus, keyboard navigation and the flat model picker.
+// ---------------------------------------------------------------------------------------------------------------
+
+/** Menus and listboxes: keyboard paging and type-ahead. */
+export const MENUS = {
+  /** PageUp / PageDown move the active item by this many rows. */
+  pageStep: 8,
+  /** Type-ahead letters typed within this window build one prefix ("so" jumps to "Sonnet…"). */
+  typeaheadResetMs: 700,
+} as const;
+

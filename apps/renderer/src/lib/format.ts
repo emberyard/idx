@@ -55,3 +55,15 @@ export function formatBytes(n: number): string {
   while (v >= UNITS.kb && i < units.length - 1) { v /= UNITS.kb; i++; }
   return i === 0 ? `${Math.round(v)} B` : `${v.toFixed(1).replace(/\.0$/, '')} ${units[i]}`;
 }
+
+/** English plural of a count word: "match" → "matches", "entry" → "entries", "file" → "files". */
+export function pluralWord(one: string): string {
+  if (/(ch|sh|s|x|z)$/.test(one)) return `${one}es`;
+  if (/[^aeiou]y$/.test(one)) return `${one.slice(0, -1)}ies`;
+  return `${one}s`;
+}
+
+/** ticket 76: "1 step" · "3 steps" · "0 files" · "2 matches". Pass `many` for irregular words. */
+export function plural(n: number, one: string, many?: string): string {
+  return `${n.toLocaleString()} ${n === 1 ? one : many ?? pluralWord(one)}`;
+}

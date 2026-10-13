@@ -1,7 +1,7 @@
 import { Brain, ChevronRight } from 'lucide-react';
 import { useState } from 'react';
 import { cn } from '../lib/cn';
-import { formatDuration } from '../lib/format';
+import { formatDuration, plural } from '../lib/format';
 import type { TimelineItem, WorkEntry } from './timeline';
 import { ToolStep } from './ToolStep';
 import { formatElapsed, stepElapsed, stepStatus } from './toolSteps';
@@ -49,7 +49,7 @@ export function WorkRow({ item, now }: { item: Extract<TimelineItem, { kind: 'wo
   const [open, setOpen] = useState(false);
   const label = item.live
     ? `Working for ${formatDuration(now - item.startedAt)}`
-    : item.durationMs !== null ? `Worked for ${formatDuration(item.durationMs)}` : `Worked · ${item.entries.length} steps`;
+    : item.durationMs !== null ? `Worked for ${formatDuration(item.durationMs)}` : `Worked · ${plural(item.entries.length, 'step')}`;
   return (
     <div className="border-b border-border/60">
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} disabled={item.entries.length === 0}

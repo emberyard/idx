@@ -14,6 +14,7 @@ import { BrowserFindBar } from './BrowserViewFind';
 import { BrowserStartPage } from './BrowserViewStart';
 import { useDevServers } from './devServer';
 import { NativeViewHost } from './NativeViewHost';
+import { plural } from '../lib/format';
 
 export function normalizeUrl(input: string): string {
   const v = input.trim();
@@ -147,7 +148,7 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
           <IconButton label="Device toolbar" size="sm" variant={active?.device ? 'secondary' : 'ghost-muted'} aria-pressed={!!active?.device} disabled={!active} onClick={toggleDevice}><Smartphone /></IconButton>
         </Tooltip>
         <Tooltip label="Console">
-          <Button size="sm" variant={consoleOpen ? 'secondary' : 'ghost-muted'} aria-label={`Console: ${active?.errors ?? 0} errors, ${active?.warnings ?? 0} warnings`} aria-pressed={consoleOpen}
+          <Button size="sm" variant={consoleOpen ? 'secondary' : 'ghost-muted'} aria-label={`Console: ${plural(active?.errors ?? 0, 'error')}, ${plural(active?.warnings ?? 0, 'warning')}`} aria-pressed={consoleOpen}
             disabled={!active} onClick={() => setConsoleOpen((o) => !o)} className="gap-1 px-1.5">
             <PanelBottom aria-hidden />
             {active?.errors ? <span data-testid="console-errors" className="rounded-sm bg-error-surface px-1 text-2xs tabular-nums text-error-foreground">{active.errors}</span> : null}
