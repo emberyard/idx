@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { loginEnvReady } from '../env/login-shell.js'
 import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -122,6 +123,7 @@ export class TerminalService {
   has(id: string): boolean { return this.#terms.has(id) }
 
   async open(p: TerminalOpenParams, o: OpenHandleOptions = {}): Promise<TerminalOpenResult> {
+    await loginEnvReady() // IDX-96: a shell opened during startup still gets the merged login env
     if (p.terminalId !== undefined) {
       const live = this.#terms.get(p.terminalId)
       if (live) return this.#result(live, true)

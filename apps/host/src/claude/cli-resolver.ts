@@ -2,7 +2,7 @@ import { constants } from 'node:fs';
 import { access, readdir, stat } from 'node:fs/promises';
 import { delimiter, join } from 'node:path';
 import { CLAUDE_CLI, ENV_CLAUDE_PATH, expandHome } from '@idx/protocol/config';
-import { cachedLoginShell, realLoginShellEnv } from '../env/login-shell.js';
+import { cachedLoginShell, loginEnvReady, realLoginShellEnv } from '../env/login-shell.js';
 
 /** What differs between the CLIs IDX looks for (claude, gemini): the binary, its env override and fixed dirs. */
 export interface CliSpec { binaryName: string; envPath: string; candidateDirs: readonly string[] }
@@ -102,6 +102,7 @@ export async function resolveClaudeCli(input: ResolveInput): Promise<Resolution>
 
 /** IDX-38: the same search for any CLI (gemini uses its own binary name, override and fixed dirs). */
 export async function resolveCli(input: ResolveInput, spec: CliSpec): Promise<Resolution> {
+  await loginEnvReady(); // IDX-96: PATH and $SHELL are the merged login env, never launchd's
   const { home, env, io } = input;
   const tried: string[] = [];
   let ignoredPath: string | undefined;

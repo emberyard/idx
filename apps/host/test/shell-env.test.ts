@@ -8,7 +8,8 @@ import { FakePty } from '@idx/salvage-pty/testing';
 import { realIo } from '../src/claude/cli-resolver.js';
 import { realRun } from '../src/claude/cli-service.js';
 import { geminiRun } from '../src/gemini/gemini-cli-service.js';
-import { cachedLoginShell, loginEnvCommand, parseMarkedEnv, realLoginShellEnv, setCachedLoginShell, type LoginEnvProbe } from '../src/env/login-shell.js';
+import { cachedLoginShell, loginEnvCommand, loginEnvReady, parseMarkedEnv, realLoginShellEnv, setCachedLoginShell, setLoginEnvReady, type LoginEnvProbe } from '../src/env/login-shell.js';
+import { resolveCli } from '../src/claude/cli-resolver.js';
 import { fallbackPath, mergeLoginEnv, mergePath, ShellEnvService } from '../src/env/shell-env.js';
 import { TerminalService } from '../src/terminal/terminal-service.js';
 
@@ -246,5 +247,71 @@ describe('spawn sites build their env from the merged process.env', () => {
     await probeClaudeModels({ claudeExecutable: '/bin/claude', cwd: '/tmp', baseEnv: { ...process.env }, timeoutMs: 1000, query });
     expect(seen?.PATH?.startsWith(`${MERGED_DIR}:`)).toBe(true);
     expect(seen?.CLAUDECODE).toBeUndefined();
+  });
+});
+
+describe('IDX-96: the login-shell import never blocks startup, and nothing spawns before it lands', () => {
+  const saved = { ...process.env };
+  afterEach(() => {
+    setLoginEnvReady(Promise.resolve());
+    for (const k of Object.keys(process.env)) if (!(k in saved)) delete process.env[k];
+    Object.assign(process.env, saved);
+  });
+  const MERGED_DIR = '/idx-test/late/bin';
+  /** A login shell that answers only when `release()` is called; its import is the startup gate, as in main.ts. */
+  const slowImport = (): { release: () => void; refreshed: Promise<unknown> } => {
+    let release!: () => void;
+    const answered = new Promise<void>((r) => { release = r; });
+    process.env.PATH = '/usr/bin:/bin:/usr/sbin:/sbin';
+    const svc = new ShellEnvService({
+      target: process.env,
+      probe: async () => { await answered; return { env: { PATH: `${MERGED_DIR}:/usr/bin:/bin` }, timedOut: false }; },
+    });
+    const refreshed = svc.refresh();
+    setLoginEnvReady(refreshed);
+    return { release, refreshed };
+  };
+
+  it('the gate is open by default (tests and hosts that do not manage their env never wait)', async () => {
+    await expect(Promise.race([loginEnvReady().then(() => 'open'), new Promise((r) => setTimeout(() => r('blocked'), 50))])).resolves.toBe('open');
+  });
+
+  it('a failed import still opens the gate (spawns fall through to the fallback env, never hang)', async () => {
+    setLoginEnvReady(Promise.reject(new Error('boom')));
+    await expect(loginEnvReady()).resolves.toBeUndefined();
+  });
+
+  it('CLI checks, CLI lookups and terminals started during the import wait for it and get the merged PATH', async () => {
+    const { release, refreshed } = slowImport();
+    const script = ['-c', 'printf "%s" "$PATH"'];
+    const done: string[] = [];
+    const claude = realRun('/bin/sh', script, 5000).then((r) => { done.push('claude'); return r; });
+    const gemini = geminiRun('/bin/sh', script, 5000).then((r) => { done.push('gemini'); return r; });
+    // As in the host: the lookup reuses the import's cached login PATH; before the gate it would find none and run
+    // a second login shell (or miss the CLI).
+    const lookup = resolveCli({
+      home: '/home/me', env: process.env, io: {
+        isExecutable: async (p) => p === `${MERGED_DIR}/gemini`,
+        listDir: async () => [], loginShellPath: async () => ({ path: cachedLoginShell()?.path ?? null, timedOut: false }),
+      },
+    }, { binaryName: 'gemini', envPath: 'IDX_TEST_NO_SUCH_ENV', candidateDirs: [] }).then((r) => { done.push('lookup'); return r; });
+    FakePty.reset();
+    const svc = new TerminalService({
+      spawn: FakePty.spawn, emit: () => {}, profileEnv: async () => ({}), pauseChatForHandoff: async () => ({ providerSessionId: 'p', cwd: '/proj' }),
+      home: '/home/me', shell: '/bin/zsh', exists: () => true, now: () => 1,
+    });
+    const term = svc.open({ terminalId: 't-early', projectId: 'p1', cwd: '/proj', cols: 80, rows: 24 }).then((r) => { done.push('terminal'); return r; });
+    await new Promise((r) => setTimeout(r, 300));
+    expect(done).toEqual([]); // nothing ran on launchd's PATH while the shell was still answering
+    expect(FakePty.spawned).toHaveLength(0);
+    release();
+    await refreshed;
+    expect((await claude).stdout.startsWith(`${MERGED_DIR}:`)).toBe(true);
+    expect((await gemini).stdout).toContain(`:${MERGED_DIR}:`); // its own bin dir first, then the merged PATH
+    const found = await lookup;
+    expect(found.found && found.path).toBe(`${MERGED_DIR}/gemini`);
+    await term;
+    expect(FakePty.spawned.at(-1)!.req.env.PATH?.startsWith(`${MERGED_DIR}:`)).toBe(true);
+    svc.shutdown();
   });
 });

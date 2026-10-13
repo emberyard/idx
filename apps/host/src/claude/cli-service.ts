@@ -4,12 +4,15 @@ import { CLAUDE_CLI, CLAUDE_EXECUTABLE_HOME_RELATIVE, expandHome } from '@idx/pr
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import type { ClaudeCheck } from '@idx/protocol/schemas';
 import type { Log } from '../context.js';
+import { loginEnvReady } from '../env/login-shell.js';
 import { realIo, resolveClaudeCli, type Resolution, type ResolverIo } from './cli-resolver.js';
 
 export type RunResult = { code: number | null; stdout: string; timedOut: boolean; error?: string | undefined };
 export type Run = (file: string, args: readonly string[], timeoutMs: number) => Promise<RunResult>;
 
-export const realRun: Run = (file, args, timeoutMs) =>
+/** IDX-96: waits for the merged login env first, so the child never gets launchd's thin PATH. */
+export const realRun: Run = (file, args, timeoutMs) => loginEnvReady().then(() => realRunNow(file, args, timeoutMs));
+const realRunNow: Run = (file, args, timeoutMs) =>
   new Promise((resolve) => {
     execFile(file, [...args], { timeout: timeoutMs, killSignal: 'SIGKILL', env: { ...process.env, NO_COLOR: '1' } }, (err, stdout) => {
       const e = err as (NodeJS.ErrnoException & { killed?: boolean; code?: number | string }) | null;

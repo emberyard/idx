@@ -1,4 +1,5 @@
 import { homedir } from 'node:os';
+import { loginEnvReady } from '../env/login-shell.js';
 import { join } from 'node:path';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import { listClaudeSessions, loadClaudeHistory, realSessionFns, transcriptMark, type SessionStoreFns } from '@idx/adapter-claude';
@@ -995,6 +996,7 @@ export class SessionService {
   }
 
   private async launchOnce(session: Session, from: LaunchFrom): Promise<void> {
+    await loginEnvReady(); // IDX-96: every driver (Claude, Gemini ACP, agy) spawns with the merged login env
     const cliPath = await this.ensureCli(session.kind);
     let existing = this.live.get(session.id);
     if (existing && cliPath !== undefined && existing.cliPath !== cliPath) {
