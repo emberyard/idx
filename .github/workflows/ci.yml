@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, edited, synchronize, reopened]
 
 permissions:
   contents: read
@@ -13,6 +14,22 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Every PR title must carry a Jira key (e.g. IDX-83) so work stays traceable; squash merge makes that the commit title.
+  ticket-key:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: PR title has a Jira key
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          if printf '%s' "$PR_TITLE" | grep -Eq '\b[A-Z][A-Z0-9]+-[0-9]+\b'; then
+            echo "ok: $PR_TITLE"
+          else
+            echo "::error::PR title must contain a Jira key like IDX-83: $PR_TITLE"; exit 1
+          fi
+
   gate:
     runs-on: ubuntu-latest
     timeout-minutes: 30
