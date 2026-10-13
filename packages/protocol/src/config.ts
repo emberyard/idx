@@ -608,7 +608,78 @@ export const MODELS = {
   /** An id with this word gets this appended to its hint. */
   previewWord: 'preview',
   previewLabel: 'Preview',
+  /**
+   * IDX-92: friendly Gemini names from the id's SHAPE, `<brand>-<version>-<tier>[-<suffix>]` (e.g. "Gemini 3.1 Pro ·
+   * Preview"). Words only, never a model id or list: ids still come from the CLI; an id of any other shape keeps its
+   * raw name. Tiers are listed strongest first (menu order); within a tier the newest version comes first.
+   */
+  gemini: {
+    brands: [['gemini', 'Gemini']] as readonly (readonly [string, string])[],
+    tiers: [['pro', 'Pro'], ['flash-lite', 'Flash-Lite'], ['flash', 'Flash']] as readonly (readonly [string, string])[],
+    /** Menu order of the tiers (words from `tiers`). */
+    tierOrder: ['pro', 'flash', 'flash-lite'] as readonly string[],
+    /** Suffix words with a nicer label; any other word is capitalised. */
+    suffixLabels: { preview: 'Preview', customtools: 'Custom tools', exp: 'Experimental', latest: 'Latest' } as Readonly<Record<string, string>>,
+    /** Only the first (newest) row of the strongest tier gets this hint. */
+    topHint: 'Most capable',
+    /** Hints for the other tiers (by tier word); a tier without one gets none. */
+    tierHints: { flash: 'Fast', 'flash-lite': 'Fastest, lightest' } as Readonly<Record<string, string>>,
+    /** Joins name parts and description parts. */
+    separator: ' · ',
+  },
+  /**
+   * IDX-97: a model id typed into the Gemini model menu (one the CLI does not list yet), saved on the account
+   * (`AccountConfig.models`, comma separated) and passed to the CLI exactly like a listed one (ACP session/set_model).
+   */
+  custom: {
+    menuItem: 'Custom model id…',
+    menuLabel: 'Custom',
+    rowHint: 'Custom',
+    dialogTitle: 'Use a custom model id',
+    inputLabel: 'Model id',
+    placeholder: 'e.g. a model your CLI does not list yet',
+    save: 'Use this model',
+    remove: 'Remove',
+    savedLabel: 'Saved on this account',
+    /** Under the input, by how the account is billed. */
+    note: {
+      apiKey: 'Gemini may not know this id; then the message fails. Messages are billed to this account’s API key.',
+      cloud: 'Gemini may not know this id; then the message fails. Messages are billed to this account’s Google Cloud project.',
+      other: 'Gemini may not know this id; then the message fails. Messages count against this account.',
+    },
+    maxChars: 128,
+    /** Letters, digits and . _ - : / @ only; no spaces. */
+    pattern: '^[A-Za-z0-9][A-Za-z0-9._:/@-]*$',
+    errors: {
+      empty: 'Enter a model id',
+      spaces: 'A model id has no spaces',
+      chars: 'Use letters, digits and . _ - : / @ only',
+      long: 'That id is too long',
+      listed: 'That model is already in the list',
+    },
+  },
 } as const;
+
+/** IDX-97: model ids saved as one comma/newline separated field, in the order typed, de-duplicated, capped. */
+export function parseModelIds(text: string | undefined, max: number): string[] {
+  const out: string[] = [];
+  for (const raw of (text ?? '').split(/[,\n]/)) {
+    const m = raw.trim();
+    if (m !== '' && !out.includes(m)) out.push(m);
+  }
+  return out.slice(0, max);
+}
+
+/** IDX-97: basic checks on a typed model id (trim, non-empty, no spaces, plausible characters, length). */
+export function checkModelId(raw: string): { ok: true; id: string } | { ok: false; error: string } {
+  const C = MODELS.custom;
+  const id = raw.trim();
+  if (id === '') return { ok: false, error: C.errors.empty };
+  if (/\s/.test(id)) return { ok: false, error: C.errors.spaces };
+  if (id.length > C.maxChars) return { ok: false, error: C.errors.long };
+  if (!new RegExp(C.pattern).test(id)) return { ok: false, error: C.errors.chars };
+  return { ok: true, id };
+}
 
 /**
  * Attention kinds that mean "waiting on you": the Needs-you rail, ⌘⇧U and the Dock badge count only

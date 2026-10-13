@@ -41,7 +41,7 @@ export const isDefaultModel = (m: ModelInfo): boolean => m.isDefault === true ||
 
 export type ModelProvider = keyof typeof MODELS.providerLabel;
 
-export interface ModelRow { value: string; label: string; description?: string }
+export interface ModelRow { value: string; label: string; description?: string; /** IDX-97: typed by the user, saved on the account. */ custom?: boolean }
 /** The model picker, flat: the auto row (always), then every other model. */
 export interface ModelMenu { provider: ModelProvider; providerLabel: string; auto: ModelRow; rows: ModelRow[] }
 
@@ -56,6 +56,59 @@ export function tierHint(id: string): string | null {
   const tier = MODELS.tierHints.find(([w]) => words.includes(w))?.[1] ?? null;
   const preview = words.includes(MODELS.previewWord) ? MODELS.previewLabel : null;
   return [tier, preview].filter(Boolean).join(' · ') || null;
+}
+
+/** IDX-92: what a Gemini-shaped id (`<brand>-<version>-<tier>[-<suffix>]`) says about itself. */
+export interface GeminiName { label: string; tier: string; version: number[]; preview: boolean }
+
+const titleCase = (w: string): string => (w === '' ? w : `${w[0]!.toUpperCase()}${w.slice(1)}`);
+
+/**
+ * IDX-92: a friendly name from a Gemini id's shape: `<brand>-3.1-pro-preview` → "Gemini 3.1 Pro · Preview". Pure; reads
+ * only words from `MODELS.gemini`. Null for any other shape (the caller keeps the raw id).
+ */
+export function geminiModelName(id: string): GeminiName | null {
+  const G = MODELS.gemini;
+  const clean = id.trim().toLowerCase();
+  for (const [word, brand] of G.brands) {
+    if (!clean.startsWith(`${word}-`)) continue;
+    const rest = clean.slice(word.length + 1);
+    const v = /^(\d+(?:\.\d+)*)-(.+)$/.exec(rest);
+    if (!v || v[1] === undefined || v[2] === undefined) return null;
+    // Longest tier word first, so `flash-lite` is never read as `flash` + suffix `lite`.
+    const tier = [...G.tiers].sort((a, b) => b[0].length - a[0].length).find(([t]) => v[2] === t || v[2]!.startsWith(`${t}-`));
+    if (!tier) return null;
+    const suffix = v[2] === tier[0] ? [] : v[2].slice(tier[0].length + 1).split('-').filter((w) => w !== '');
+    if (suffix.some((w) => !/^[a-z0-9]+$/.test(w))) return null;
+    // Trailing number groups (a date like `06-05`) stay together on the word before them.
+    const words: string[] = [];
+    for (const w of suffix) {
+      if (/^\d+$/.test(w) && words.length > 0) words[words.length - 1] = `${words[words.length - 1]}${/\d$/.test(words[words.length - 1]!) ? '-' : ' '}${w}`;
+      else words.push(G.suffixLabels[w] ?? titleCase(w));
+    }
+    const label = [`${brand} ${v[1]} ${tier[1]}`, ...words].join(G.separator);
+    return { label, tier: tier[0], version: v[1].split('.').map(Number), preview: suffix.includes(MODELS.previewWord) };
+  }
+  return null;
+}
+
+/** The name a row shows: the CLI's own name, unless it is just the raw id and the id has a known shape (IDX-92). */
+export function displayNameOf(m: Pick<ModelInfo, 'value' | 'displayName'>): string {
+  if (m.displayName !== '' && m.displayName !== m.value) return m.displayName;
+  return geminiModelName(m.value)?.label ?? m.value;
+}
+
+/**
+ * IDX-92: Gemini menu order. Known shapes by tier (strongest first), newest version first (numeric: 3.8 > 3.5 > 3.1 > 3 >
+ * 2.5), a release before its preview; ids of any other shape follow in the CLI's order.
+ */
+function orderGemini(list: readonly ModelInfo[]): Array<{ m: ModelInfo; name: GeminiName | null }> {
+  const order = MODELS.gemini.tierOrder;
+  const rank = (t: string): number => (order.includes(t) ? order.indexOf(t) : order.length);
+  const rows = list.map((m, i) => ({ m, i, name: geminiModelName(m.value) }));
+  const known = rows.filter((r) => r.name !== null).sort((a, b) =>
+    rank(a.name!.tier) - rank(b.name!.tier) || compareVersions(a.name!.version, b.name!.version) || Number(a.name!.preview) - Number(b.name!.preview) || a.i - b.i);
+  return [...known, ...rows.filter((r) => r.name === null)];
 }
 
 /** Families keep the CLI's order (first appearance); inside a family, newest version first. */
@@ -73,7 +126,7 @@ function orderModels(list: readonly ModelInfo[]): ModelInfo[] {
  * The flat model menu for one agent. The list is already scoped to the chat's agent and account by the host
  * (`session.models`); nothing about models is written here except the aliases and copy in config.
  */
-export function buildModelMenu(models: readonly ModelInfo[], provider: ModelProvider): ModelMenu {
+export function buildModelMenu(models: readonly ModelInfo[], provider: ModelProvider, custom: readonly string[] = []): ModelMenu {
   const def = models.find(isDefaultModel);
   const now = provider === 'claude' ? defaultName(models) : null;
   const auto: ModelRow = {
@@ -81,11 +134,39 @@ export function buildModelMenu(models: readonly ModelInfo[], provider: ModelProv
     label: MODELS.autoLabel,
     description: provider === 'claude' ? MODELS.autoHint.claude(now) : MODELS.autoHint.gemini(),
   };
-  const rows = orderModels(models.filter((m) => m !== def)).map((m): ModelRow => {
+  const rest = models.filter((m) => m !== def);
+  const rows = provider === 'gemini' ? geminiRows(rest) : orderModels(rest).map((m): ModelRow => {
     const description = m.description ? truncate(m.description, MODELS.descriptionMaxChars) : tierHint(idOf(m));
     return { value: m.value, label: m.displayName, ...(description ? { description } : {}) };
   });
+  // IDX-97: ids the user typed for this account that the CLI does not list (yet), after the listed ones.
+  const listed = new Set(models.map((m) => m.value));
+  const sep = MODELS.gemini.separator;
+  for (const id of custom) {
+    if (listed.has(id) || id === auto.value) continue;
+    listed.add(id);
+    rows.push({ value: id, label: geminiModelName(id)?.label ?? id, description: `${MODELS.custom.rowHint}${sep}\`${id}\``, custom: true });
+  }
   return { provider, providerLabel: MODELS.providerLabel[provider], auto, rows };
+}
+
+/**
+ * IDX-92: Gemini rows. Friendly names from the id's shape; "Most capable" only on the first row of the strongest tier
+ * (so an older Pro never claims it next to a newer one); the raw id stays visible in the secondary line.
+ */
+function geminiRows(list: readonly ModelInfo[]): ModelRow[] {
+  const G = MODELS.gemini;
+  let topGiven = false;
+  return orderGemini(list).map(({ m, name }): ModelRow => {
+    let hint: string | null = null;
+    if (m.description) hint = truncate(m.description, MODELS.descriptionMaxChars);
+    else if (name && name.tier === G.tierOrder[0] && !topGiven) hint = G.topHint;
+    else if (name) hint = G.tierHints[name.tier] ?? null;
+    if (name && name.tier === G.tierOrder[0]) topGiven = true;
+    const label = displayNameOf(m);
+    const description = [hint, label === m.value ? null : `\`${m.value}\``].filter(Boolean).join(G.separator);
+    return { value: m.value, label, ...(description ? { description } : {}) };
+  });
 }
 
 /** True when `current` means "let the agent pick" (no explicit model). */
@@ -108,7 +189,8 @@ function defaultName(models: readonly ModelInfo[]): string | null {
 export function modelLabel(model: string | null | undefined, models: readonly ModelInfo[]): string {
   if (!model || model === MODELS.defaultAlias) return defaultName(models) ?? MODELS.unknownLabel;
   const hit = models.find((m) => m.value === model) ?? models.find((m) => !isDefaultModel(m) && m.resolvedModel === model);
-  return hit?.displayName ?? model;
+  // IDX-92: a raw Gemini id reads as its friendly name; a custom id (IDX-97) too when it has that shape.
+  return hit ? (isDefaultModel(hit) ? hit.displayName : displayNameOf(hit)) : (geminiModelName(model)?.label ?? model);
 }
 
 /**
