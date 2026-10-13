@@ -3,7 +3,10 @@ import { mkdtempSync, readFileSync, realpathSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { EventEmitter } from 'node:events'
+import { PassThrough } from 'node:stream'
 import { afterEach, describe, expect, it } from 'vitest'
+import { AGY_CHAT } from '@idx/protocol/config'
 import type { DriverMessage, DriverPermission, StatusEvent } from '@idx/protocol/driver'
 import type { AcpSpawn } from './acp-connection.js'
 import { AgyStreamDriver, decodeAgyId } from './agy-stream-driver.js'
@@ -23,18 +26,24 @@ async function until(cond: () => boolean, what: string): Promise<void> {
 const drivers: AgyStreamDriver[] = []
 afterEach(async () => { for (const d of drivers.splice(0)) await d.stop() })
 
-function rig(env: Record<string, string> = {}) {
+function rig(env: Record<string, string> = {}, o: { signedIn?: boolean; failSpawnAt?: number } = {}) {
   const cwd = realpathSync(mkdtempSync(join(tmpdir(), 'idx-agy-')))
   const spawns: Array<{ args: readonly string[]; env: Record<string, string> }> = []
-  const spawn: AcpSpawn = (_file, args, o) => {
-    spawns.push({ args, env: o.env })
-    return nodeSpawn(process.execPath, [FAKE, ...args], { cwd: o.cwd, env: { ...o.env, ...env }, stdio: ['pipe', 'pipe', 'pipe'] })
+  let failed = false
+  const spawn: AcpSpawn = (_file, args, so) => {
+    if (o.failSpawnAt !== undefined && spawns.length === o.failSpawnAt && !failed) { failed = true; throw new Error('spawn failed (test)') }
+    spawns.push({ args, env: so.env })
+    return nodeSpawn(process.execPath, [FAKE, ...args], { cwd: so.cwd, env: { ...so.env, ...env }, stdio: ['pipe', 'pipe', 'pipe'] })
   }
+  const runs: string[] = []
   let n = 0
   const driver = new AgyStreamDriver('s1', {
     agyPath: () => '/fake/bin/agy', spawn, baseEnv: { PATH: '/usr/bin', HOME: '/h' },
     newId: () => `id-${++n}`, readySettleMs: 300, quietHintMs: 60_000,
-    run: async () => ({ code: 0, stdout: JSON.stringify(FIXTURE.models) }),
+    run: async (_f, args) => {
+      runs.push(args.join(' '))
+      return o.signedIn === false ? { code: 1, stdout: '', stderr: 'Error: Please sign in to view available models.' } : { code: 0, stdout: JSON.stringify(FIXTURE.models) }
+    },
   })
   drivers.push(driver)
   const messages = new Map<string, DriverMessage>()
@@ -52,7 +61,7 @@ function rig(env: Record<string, string> = {}) {
   driver.events.on('fileWillChange', (f) => willChange.push(f.path))
   driver.events.on('providerSession', (p) => providers.push(p.providerSessionId))
   const parts = () => [...messages.values()].flatMap((m) => m.parts.map((p) => ({ ...p, role: m.role })))
-  return { cwd, driver, spawns, messages, statuses, permissions, deltas, failures, willChange, providers, parts }
+  return { cwd, driver, spawns, runs, messages, statuses, permissions, deltas, failures, willChange, providers, parts }
 }
 const last = (s: StatusEvent[]) => s.at(-1)?.status
 
@@ -177,6 +186,89 @@ describe('AgyStreamDriver (fake agy replaying the stream-json fixture)', () => {
   })
 })
 
+describe('AgyStreamDriver hardening (verify-refute round)', () => {
+  it('a signed-out agy is never spawned: `agy models` is checked first (no sign-in flow, nothing on stdin)', async () => {
+    const t = rig({ FAKE_AGY_SIGNED_OUT: '1' }, { signedIn: false })
+    await expect(t.driver.start({ cwd: t.cwd, mode: 'ask', profileEnv: {} })).rejects.toThrow(/Sign in on Home/)
+    expect(t.runs).toEqual(['models --output-format json'])
+    expect(t.spawns).toHaveLength(0)
+    expect(t.failures[0]).toMatchObject({ code: 'not_signed_in' })
+    await expect(t.driver.send({ text: 'hi' })).rejects.toThrow(/Sign in on Home/)
+    expect(t.spawns).toHaveLength(0)
+  })
+
+  it('plan mode stays read-only: no approval card and never --dangerously-skip-permissions, even after "always"', async () => {
+    const t = rig()
+    await t.driver.start({ cwd: t.cwd, mode: 'ask', profileEnv: {} })
+    await t.driver.send({ text: 'TEST' })
+    await until(() => t.permissions.length === 1, 'card')
+    t.driver.answerPermission(t.permissions[0]!.id, { decision: 'always' })
+    await until(() => last(t.statuses) === 'done' && t.spawns.length === 2, 'approved re-run')
+    expect(t.spawns[1]!.args).toContain('--dangerously-skip-permissions')
+    await t.driver.setMode('plan')
+    await t.driver.send({ text: 'TEST' })
+    await until(() => t.spawns.length === 3, 'plan relaunch')
+    expect(t.spawns[2]!.args).toEqual(expect.arrayContaining(['--mode', 'plan']))
+    expect(t.spawns[2]!.args).not.toContain('--dangerously-skip-permissions')
+    await until(() => last(t.statuses) === 'done', 'plan turn done')
+    expect(t.permissions).toHaveLength(1) // the denial in plan mode raised no new card
+  })
+
+  it('a failed approved re-run reports the failure and does not leak approvals into the next message', async () => {
+    const t = rig({}, { failSpawnAt: 1 })
+    await t.driver.start({ cwd: t.cwd, mode: 'ask', profileEnv: {} })
+    await t.driver.send({ text: 'TEST' })
+    await until(() => t.permissions.length === 1, 'card')
+    t.driver.answerPermission(t.permissions[0]!.id, { decision: 'allow' })
+    await until(() => last(t.statuses) === 'error', 'error')
+    expect(t.failures.at(-1)?.message).toMatch(/spawn failed/)
+    // Next ordinary message: the one-off approval is gone.
+    await t.driver.send({ text: 'hi' })
+    await until(() => last(t.statuses) === 'done', 'next turn')
+    expect(t.spawns).toHaveLength(2)
+    expect(t.spawns[1]!.args).not.toContain('--dangerously-skip-permissions')
+  })
+
+  it('two quick sends start one process, and a model value that looks like a flag is refused', async () => {
+    const t = rig()
+    await t.driver.start({ cwd: t.cwd, mode: 'ask', profileEnv: {} })
+    await t.driver.setMode('accept-edits') // forces a relaunch on the next send
+    await Promise.all([t.driver.send({ text: 'hi' }), t.driver.send({ text: 'hi' })])
+    await until(() => last(t.statuses) === 'done', 'done')
+    expect(t.spawns).toHaveLength(2)
+    await t.driver.setModel('--dangerously-skip-permissions')
+    await t.driver.send({ text: 'hi' })
+    await until(() => last(t.statuses) === 'done', 'done 2')
+    expect(t.spawns.flatMap((x) => x.args)).not.toContain('--model')
+  })
+
+  it('agy closing stdin (EPIPE) ends the turn calmly, no uncaught error', async () => {
+    const stdin = new PassThrough()
+    const proc = Object.assign(new EventEmitter(), {
+      stdin, stdout: new PassThrough(), stderr: new PassThrough(), exitCode: null as number | null,
+      kill: () => true,
+    })
+    const d = new AgyStreamDriver('e', { agyPath: () => '/x/agy', spawn: () => proc as never, readySettleMs: 1, run: async () => ({ code: 0, stdout: '["m-1"]' }) })
+    drivers.push(d)
+    const failures: string[] = []
+    d.events.on('failure', (f) => failures.push(f.message))
+    await d.start({ cwd: '/tmp', mode: 'ask', profileEnv: {} })
+    await d.send({ text: 'hi' })
+    stdin.emit('error', Object.assign(new Error('write EPIPE'), { code: 'EPIPE' }))
+    await until(() => d.status === 'error', 'error')
+    expect(failures.at(-1)).toMatch(/EPIPE/)
+  })
+
+  it('only agy\'s own sign-in lines count as an auth prompt', () => {
+    const re = new RegExp(AGY_CHAT.authPromptPattern, 'i')
+    expect(re.test('Authentication required. Please visit the URL to log in:')).toBe(true) // real capture
+    expect(re.test('Waiting for authentication (timeout 60s)...')).toBe(true)
+    expect(re.test('Or, paste the authorization code here and press Enter:')).toBe(true)
+    expect(re.test('warn: MCP server "linear": Authentication required, skipping tools')).toBe(false)
+    expect(re.test('Please sign in to view available models.')).toBe(false)
+  })
+})
+
 describe('agy stream-json mapping', () => {
   it('parses the real envelope, a flat payload, and skips junk', () => {
     expect(parseAgyLine('{"event":"result","result":{"status":"ERROR","error":"authentication failed or timed out"}}'))
@@ -195,6 +287,7 @@ describe('agy stream-json mapping', () => {
     expect(usageDelta({ input_tokens: 50, output_tokens: 10, thinking_tokens: 5 }, { input: 20, output: 5 })).toEqual({ input: 30, output: 10 })
     expect(parseAgyModels('{"models":[{"id":"a","name":"A"}]}')).toEqual([{ value: 'a', displayName: 'A', description: '' }])
     expect(parseAgyModels('a-1\nb-2\n')).toHaveLength(2)
+    expect(parseAgyModels('Error:\nFetching')).toEqual([])
   })
   it('decodes agy ids (non-UUID tokens allowed, injection refused)', () => {
     expect(decodeAgyId('agy:abc_123')).toEqual({ backend: 'agy', id: 'abc_123' })

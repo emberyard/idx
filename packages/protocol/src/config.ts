@@ -825,10 +825,12 @@ export const AGY_CHAT = {
   probeTimeoutMs: 15_000,
   /**
    * A signed-out headless agy prints a Google OAuth URL on stderr and waits for a code on stdin (verified
-   * 2026-10-13). IDX kills it on the first of these lines and never writes a prompt before agy is ready, so a chat
-   * can never start or complete a sign-in. Sign-in happens only in the terminal ("Sign in" on Home).
+   * 2026-10-13, these exact line starts). IDX never spawns agy before `agy models` lists models (signed in), and
+   * kills it on any of these lines as a backstop, so a chat can never start or complete a sign-in. Anchored so an
+   * unrelated "Authentication required" (e.g. an MCP server) does not end a healthy chat. Sign-in happens only in
+   * the terminal ("Sign in" on Home).
    */
-  authPromptPattern: 'Authentication required|Please visit the URL to log in|Waiting for authentication|paste the authorization code|Please sign in',
+  authPromptPattern: '^\\s*(Authentication required\\. Please visit the URL to log in|Waiting for authentication \\(timeout|Or, paste the authorization code)',
   /** No `init` yet and no auth prompt after this long: agy is past auth and reading stdin. */
   readySettleMs: 1500,
   /** Grace after SIGTERM before SIGKILL. */

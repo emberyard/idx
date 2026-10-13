@@ -16,7 +16,7 @@ import {
 } from './agy-stream-map.js'
 import { decodeProviderId, encodeProviderId } from './backends.js'
 
-export interface AgyRunResult { code: number | null; stdout: string }
+export interface AgyRunResult { code: number | null; stdout: string; stderr?: string | undefined }
 export interface AgyStreamDeps {
   /** The resolved `agy` executable. */
   agyPath: () => string | Promise<string>
@@ -86,7 +86,13 @@ export class AgyStreamDriver implements SessionDriver {
   #pendingRetry: { id: string; text: string } | null = null
   /** The user chose "always" on a retry card: every later process runs with --dangerously-skip-permissions. */
   #alwaysSkip = false
+  /** One approved re-run: consumed by the next spawn (never leaks into a later ordinary message). */
   #retrySkip = false
+  /** `agy models` answered with models: agy is signed in, so a spawned agy will not start a sign-in. */
+  #signedIn = false
+  /** Serialises spawns (two quick sends must not start two processes). */
+  #spawnChain: Promise<unknown> = Promise.resolve()
+  #sendChain: Promise<unknown> = Promise.resolve()
 
   constructor(sessionId: string, deps: AgyStreamDeps) {
     this.sessionId = sessionId
@@ -110,7 +116,14 @@ export class AgyStreamDriver implements SessionDriver {
     await this.#launch(opts, id)
   }
 
-  async send(input: SendInput): Promise<{ messageId: string }> {
+  /** Sends are serialised: a second quick send waits for the first turn instead of racing it to a process. */
+  send(input: SendInput): Promise<{ messageId: string }> {
+    const run = this.#sendChain.then(() => this.#send(input), () => this.#send(input))
+    this.#sendChain = run.catch(() => undefined)
+    return run
+  }
+
+  async #send(input: SendInput): Promise<{ messageId: string }> {
     if (this.#turn) {
       if (input.redirect === true) await this.interrupt()
       await this.#turn?.done
@@ -151,11 +164,21 @@ export class AgyStreamDriver implements SessionDriver {
     const now = this.#d.now ?? Date.now
     const text = 'You may now run the actions that were skipped for lack of approval. Continue the previous request.'
     this.events.emit('message', { id: this.#id(), sessionId: this.sessionId, role: 'user', ts: now(), parts: [{ type: 'text', text }] })
-    void this.#runTurn(text).catch(() => undefined)
+    void this.#runTurn(text).catch((e: unknown) => {
+      this.#retrySkip = false
+      const message = errMsg(e)
+      this.events.emit('failure', { message, ...(e instanceof AgySignedOutError ? { code: 'not_signed_in' } : {}) })
+      this.#setStatus('error', message)
+    })
   }
 
   async setModel(model: string | undefined): Promise<void> {
     if (model === this.#model) return
+    // A model slug is a token, never a flag (agy's Go flag parser would take "--x" as the value, but refuse it anyway).
+    if (model !== undefined && !/^[A-Za-z0-9][\w.:/@-]*$/.test(model)) {
+      this.events.emit('status', { status: this.#status, detail: `Antigravity has no model "${model}"; kept ${this.#model ?? 'its default'}.` })
+      return
+    }
     if (model !== undefined && this.#models && this.#models.length > 0 && !this.#models.some((m) => m.value === model)) {
       this.events.emit('status', { status: this.#status, detail: `Antigravity has no model "${model}"; kept ${this.#model ?? 'its default'}.` })
       return
@@ -209,10 +232,10 @@ export class AgyStreamDriver implements SessionDriver {
     this.#env = env
     if (this.#conversationId !== undefined) this.events.emit('providerSession', { providerSessionId: this.providerSessionId! })
     try {
-      await this.#spawn()
+      await this.#serialSpawn()
     } catch (err) {
       const message = errMsg(err)
-      this.events.emit('failure', { message })
+      this.events.emit('failure', { message, ...(err instanceof AgySignedOutError ? { code: 'not_signed_in' } : {}) })
       this.#setStatus('error', message)
       throw err
     }
@@ -224,10 +247,37 @@ export class AgyStreamDriver implements SessionDriver {
     this.#setStatus('idle', detail)
   }
 
+  /** Approvals-off is never applied to a plan-mode chat (plan stays read-only). */
+  #wantSkip(): boolean { return this.#mode !== 'plan' && (this.#alwaysSkip || this.#retrySkip) }
+
+  #serialSpawn(): Promise<Proc> {
+    const next = this.#spawnChain.then(() => this.#spawn(), () => this.#spawn())
+    this.#spawnChain = next.catch(() => undefined)
+    return next
+  }
+
+  /**
+   * Before any agy process starts: `agy models` must list models. A signed-out agy says "Please sign in" there
+   * WITHOUT starting a sign-in (verified 2026-10-13), whereas a signed-out stream-json agy starts Google's OAuth
+   * flow and reads stdin as the code. So a signed-out agy is never spawned; the stderr kill is only a backstop.
+   */
+  async #ensureSignedIn(file: string): Promise<void> {
+    if (this.#signedIn || !this.#d.run) return
+    let r: AgyRunResult
+    try { r = await this.#d.run(file, AGY_CHAT.modelsArgs, AGY_CHAT.probeTimeoutMs) } catch { throw new AgySignedOutError(GEMINI_ERRORS.agy_not_signed_in) }
+    const models = r.code === 0 ? parseAgyModels(r.stdout) : []
+    if (models.length === 0) throw new AgySignedOutError(GEMINI_ERRORS.agy_not_signed_in)
+    this.#signedIn = true
+    this.#models = models.map((m) => ({ ...m, supportsAutoMode: false }))
+  }
+
   async #spawn(): Promise<Proc> {
     this.#kill()
     const file = await this.#d.agyPath()
-    const skip = this.#alwaysSkip || this.#retrySkip
+    await this.#ensureSignedIn(file)
+    const skip = this.#wantSkip()
+    // A one-off approval is consumed here: only this process runs with approvals off.
+    this.#retrySkip = false
     const args = [
       ...AGY_CHAT.streamArgs,
       ...(this.#conversationId !== undefined ? ['--conversation', this.#conversationId] : []),
@@ -239,6 +289,8 @@ export class AgyStreamDriver implements SessionDriver {
     const proc: Proc = { p, stderr: '', ready: false, queue: [], settle: undefined, dead: false, skipPermissions: skip }
     this.#proc = proc
     this.#stale = false
+    // agy closing its stdin (EPIPE) ends the chat's process like an exit, never an uncaught error.
+    p.stdin.on('error', (e: Error) => { if (!proc.dead) { proc.p.kill('SIGKILL'); this.#onExit(proc, null, null, e.message) } })
     createInterface({ input: p.stdout }).on('line', (line) => this.#onLine(proc, line))
     if (p.stderr) createInterface({ input: p.stderr }).on('line', (line) => this.#onStderr(proc, line))
     p.on('error', (e) => this.#onExit(proc, null, null, e.message))
@@ -273,9 +325,8 @@ export class AgyStreamDriver implements SessionDriver {
   }
 
   async #runTurn(text: string): Promise<void> {
-    const wantSkip = this.#alwaysSkip || this.#retrySkip
     let proc = this.#proc
-    if (!proc || proc.dead || this.#stale || proc.skipPermissions !== wantSkip) proc = await this.#spawn()
+    if (!proc || proc.dead || this.#stale || proc.skipPermissions !== this.#wantSkip()) proc = await this.#serialSpawn()
     const now = this.#d.now ?? Date.now
     let finish: () => void = () => undefined
     const done = new Promise<void>((r) => { finish = r })
@@ -312,16 +363,14 @@ export class AgyStreamDriver implements SessionDriver {
   }
 
   #onEvent(ev: AgyEvent): void {
-    if (ev.event === 'init') {
-      if (typeof ev.data.model === 'string' && ev.data.model !== '' && this.#model === undefined) this.#model = ev.data.model
-      return
-    }
     if (ev.event === 'other') return
-    const cid = ev.data.conversation_id
+    if (ev.event === 'init' && typeof ev.data.model === 'string' && ev.data.model !== '' && this.#model === undefined) this.#model = ev.data.model
+    const cid = (ev.data as { conversation_id?: unknown }).conversation_id
     if (typeof cid === 'string' && cid !== '' && cid !== this.#conversationId && SAFE_ID.test(cid)) {
       this.#conversationId = cid
       this.events.emit('providerSession', { providerSessionId: this.providerSessionId! })
     }
+    if (ev.event === 'init') return
     const turn = this.#turn
     if (!turn) return
     if (ev.event === 'result') { this.#endTurn(turn, ev.data); return }
@@ -431,7 +480,7 @@ export class AgyStreamDriver implements SessionDriver {
       return
     }
     const denied = describeDenied(result.denied_actions)
-    if (denied.length > 0) { this.#askRetry(turn, denied); return }
+    if (denied.length > 0 && this.#mode !== 'plan') { this.#askRetry(turn, denied); return }
     if (endsWithQuestion(turn.lastText)) { this.#setStatus('needs_you', undefined, 'question'); return }
     this.#setStatus('done')
   }
@@ -489,6 +538,11 @@ export class AgyStreamDriver implements SessionDriver {
     const att = attention ?? (s === 'needs_you' ? 'permission' : s === 'done' ? 'done' : s === 'error' ? 'error' : undefined)
     this.events.emit('status', { status: s, ...(att ? { attention: att } : {}), ...(detail ? { detail } : {}) })
   }
+}
+
+/** agy is not signed in: IDX refuses to start it (it would start Google's sign-in). */
+export class AgySignedOutError extends Error {
+  constructor(message: string) { super(message); this.name = 'AgySignedOutError' }
 }
 
 /** `agy:<id>` → the conversation id (agy ids are checked as safe tokens, not only UUIDs). */
