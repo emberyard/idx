@@ -111,7 +111,9 @@ export interface ErrorStoreOptions {
  */
 export class ErrorStore {
   private readonly now: () => number;
-  private recent = new Map<string, { id: string; ts: number }>();
+  /** Same error seen in this process: its record id, first time, and repeats not yet written. */
+  private recent = new Map<string, { id: string; first: number; pending: number; lastWrite: number; lastTs: number }>();
+  private writesSinceCompact = 0;
   constructor(readonly path: string, private readonly opts: ErrorStoreOptions) {
     this.now = opts.now ?? Date.now;
     mkdirSync(dirname(path), { recursive: true });
@@ -128,28 +130,57 @@ export class ErrorStore {
       ...(input.stack ? { stack: redact(input.stack, { home, maxChars: E.stackMaxChars }) } : {}),
       context: safeContext(input.context as Record<string, unknown> | undefined, home),
     });
-    const key = `${record.component}\u0000${record.kind}\u0000${record.message}`;
+    // The same error = same place (first stack frame) in the same chat / window, not just the same words.
+    const frame = /\n\s*at [^\n]+/.exec(record.stack ?? '')?.[0] ?? '';
+    const c = record.context;
+    const key = [record.component, record.kind, record.message, frame, c.sessionId ?? '', c.windowId ?? '', c.projectId ?? ''].join('\u0000');
     const seen = this.recent.get(key);
-    if (seen && ts - seen.ts < E.dedupeWindowMs) {
-      // A repeat: a tiny "bump" line; readers fold it into the original record.
-      this.write({ bump: seen.id, ts });
-      seen.ts = ts;
+    // A fixed window from the first occurrence (a steady repeat still starts a new record every window).
+    if (seen && ts - seen.first < E.dedupeWindowMs) {
+      seen.pending += 1;
+      seen.lastTs = ts;
+      // Repeats are written as one small "bump" line at most every bumpFlushMs (a render loop can't flood the disk).
+      if (ts - seen.lastWrite >= E.bumpFlushMs) this.flushOne(seen);
       return { ...record, id: seen.id };
     }
-    this.recent.set(key, { id: record.id, ts });
-    if (this.recent.size > OBSERVABILITY.errors.dedupeKeysMax) this.recent = new Map([...this.recent].slice(-OBSERVABILITY.errors.dedupeKeysMax / 2));
+    if (seen) this.flushOne(seen);
+    this.recent.set(key, { id: record.id, first: ts, pending: 0, lastWrite: ts, lastTs: ts });
+    if (this.recent.size > E.dedupeKeysMax) {
+      for (const v of this.recent.values()) this.flushOne(v);
+      this.recent = new Map([...this.recent].slice(-E.dedupeKeysMax / 2));
+    }
     this.write(record);
+    // Bounded while running too, not only at start: compact once this process has added maxRecords records.
+    if (++this.writesSinceCompact >= (this.opts.maxRecords ?? E.maxRecords)) this.compact();
     onAdded?.(record);
     return record;
   }
 
-  /** Newest first. */
+  /** Newest first (at most maxRecords). */
   list(limit: number = OBSERVABILITY.errors.shown): ErrorRecord[] {
-    return this.readAll().slice(-limit).reverse();
+    return this.readAll().slice(-Math.min(limit, this.opts.maxRecords ?? OBSERVABILITY.errors.maxRecords)).reverse();
+  }
+
+  /** Occurrences since `since` (epoch ms) across every kept record: a record first seen earlier counts once. */
+  countSince(since: number): number {
+    let n = 0;
+    for (const r of this.readAll()) {
+      if (r.ts >= since) n += r.count;
+      else if ((r.lastTs ?? r.ts) >= since) n += 1;
+    }
+    return n;
+  }
+
+  private flushOne(v: { id: string; pending: number; lastWrite: number; lastTs: number }): void {
+    if (v.pending === 0) return;
+    this.write({ bump: v.id, ts: v.lastTs, n: v.pending });
+    v.pending = 0;
+    v.lastWrite = v.lastTs;
   }
 
   /** Keep the newest `maxRecords` inside the retention window; rewrite the file with repeats folded. */
   compact(): { kept: number; dropped: number } {
+    this.writesSinceCompact = 0;
     const all = this.readAll();
     const cutoff = this.now() - (this.opts.retentionDays ?? OBSERVABILITY.errors.retentionDays) * DAY_MS;
     const keep = all.filter((r) => (r.lastTs ?? r.ts) >= cutoff).slice(-(this.opts.maxRecords ?? OBSERVABILITY.errors.maxRecords));
@@ -169,6 +200,7 @@ export class ErrorStore {
 
   /** Oldest first, bumps folded in. */
   private readAll(): ErrorRecord[] {
+    for (const v of this.recent.values()) this.flushOne(v);
     let text = '';
     try { text = readFileSync(this.path, 'utf8'); } catch { return []; }
     const byId = new Map<string, ErrorRecord>();
@@ -177,9 +209,9 @@ export class ErrorStore {
       let raw: unknown;
       try { raw = JSON.parse(line); } catch { continue; }
       if (raw && typeof raw === 'object' && 'bump' in raw) {
-        const b = raw as { bump: unknown; ts: unknown };
+        const b = raw as { bump: unknown; ts: unknown; n?: unknown };
         const r = typeof b.bump === 'string' ? byId.get(b.bump) : undefined;
-        if (r && typeof b.ts === 'number') { r.count += 1; r.lastTs = b.ts; }
+        if (r && typeof b.ts === 'number') { r.count += typeof b.n === 'number' && b.n > 0 ? b.n : 1; r.lastTs = b.ts; }
         continue;
       }
       const parsed = ErrorRecord.safeParse(raw);

@@ -1,4 +1,4 @@
-import { DAY_MS, OBSERVABILITY, type TimingName } from '@idx/protocol/config';
+import { OBSERVABILITY, type TimingName } from '@idx/protocol/config';
 import { localDay, metricName, type MetricsWeek, type TimingStat } from '@idx/protocol/observability';
 import type { Db } from '../db/database.js';
 
@@ -48,7 +48,7 @@ export class MetricsService {
   /** The last `days` days (oldest first, empty days included) and timing stats over them. */
   week(days: number = OBSERVABILITY.metrics.weekDays): MetricsWeek {
     const now = this.now();
-    const dayList = Array.from({ length: days }, (_, i) => localDay(now - (days - 1 - i) * DAY_MS));
+    const dayList = Array.from({ length: days }, (_, i) => localDay(daysBefore(now, days - 1 - i)));
     const rows = this.db.prepare('SELECT day, key, value FROM metrics_daily WHERE day >= ? ORDER BY day').all(dayList[0]) as Array<{ day: string; key: string; value: number }>;
     const byDay = new Map(dayList.map((d) => [d, {} as Record<string, number>]));
     const t: Record<string, { n: number; sum: number; max: number; last: number | null; lastDay: string }> = {};
@@ -70,9 +70,16 @@ export class MetricsService {
 
   /** Drops days older than the retention window (run at host start). */
   prune(retentionDays: number = OBSERVABILITY.metrics.retentionDays): number {
-    const cutoff = localDay(this.now() - retentionDays * DAY_MS);
+    const cutoff = localDay(daysBefore(this.now(), retentionDays));
     return this.db.prepare('DELETE FROM metrics_daily WHERE day < ?').run(cutoff).changes;
   }
+}
+
+/** The same local time `n` calendar days earlier (DST-safe: steps by date, never by 24 h). */
+function daysBefore(now: number, n: number): number {
+  const d = new Date(now);
+  d.setDate(d.getDate() - n);
+  return d.getTime();
 }
 
 /** `tools.<name>` / `tokens.in.<model>`: the first segment(s) are ours; the free-form tail is checked. */

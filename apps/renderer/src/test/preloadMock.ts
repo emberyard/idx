@@ -66,6 +66,7 @@ export function createPreloadMock(): IdxPreload {
         disk: { totalBytes: 50 * 1024 * 1024, parts: [{ label: 'Database', bytes: 40 * 1024 * 1024 }, { label: 'Logs', bytes: 10 * 1024 * 1024 }] },
         crashDumps: 0,
         logs: [{ name: 'main.jsonl', bytes: 2048 }],
+        errorsThisWeek: 2,
         errors: [{ id: 'e1', ts: 1_000, count: 2, version: '0.1.0-test', component: 'host', kind: 'exit', message: 'Background service stopped (exit code=null signal=SIGSEGV); restarting', context: { pid: 11 } }],
       })),
       clearErrors: vi.fn(async () => {}),

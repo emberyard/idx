@@ -36,22 +36,42 @@ export type ErrorRecordInput = Omit<z.input<typeof ErrorRecord>, 'id' | 'ts' | '
 
 // ---- Redaction ----
 
-/** Secret-looking values: provider keys, bearer/basic auth, JWTs, token/key/secret/password assignments, URL creds. */
+/**
+ * Secret-looking values: provider keys, bearer/basic/token auth, API-key headers, JWTs, PEM blocks, webhook URLs,
+ * token/key/secret/password assignments (env, JSON, YAML-ish), URL credentials. Every replacement keeps the
+ * surrounding quotes and punctuation, so a redacted JSON line is still valid JSON.
+ */
+const V = `[^\\s,;}'"&]`; // one character of an unquoted value
+const SECRET_WORDS = 'TOKEN|SECRET|PASSWORD|PASSWD|PWD|API_?KEY|ACCESS_?KEY|PRIVATE_?KEY|CREDENTIALS?|AUTH|COOKIE|SESSION_?KEY|CLIENT_?SECRET';
 const SECRET_PATTERNS: Array<[RegExp, string]> = [
+  [/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g, '[redacted-private-key]'],
   [/\bsk-ant-[A-Za-z0-9_-]{8,}/g, '[redacted-key]'],
   [/\bsk-[A-Za-z0-9_-]{16,}/g, '[redacted-key]'],
+  [/\b(?:sk|pk|rk)_(?:live|test)_[A-Za-z0-9]{8,}/g, '[redacted-key]'],
   [/\bAIza[0-9A-Za-z_-]{20,}/g, '[redacted-key]'],
+  [/\bya29\.[0-9A-Za-z_-]{10,}/g, '[redacted-key]'],
   [/\b(?:ghp|gho|ghu|ghs|ghr|github_pat)_[A-Za-z0-9_]{16,}/g, '[redacted-key]'],
+  [/\bglpat-[A-Za-z0-9_-]{10,}/g, '[redacted-key]'],
+  [/\bnpm_[A-Za-z0-9]{20,}/g, '[redacted-key]'],
+  [/\bhf_[A-Za-z0-9]{20,}/g, '[redacted-key]'],
   [/\bxox[abposr]-[A-Za-z0-9-]{10,}/g, '[redacted-key]'],
-  [/\bAKIA[0-9A-Z]{16}\b/g, '[redacted-key]'],
+  [/\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g, '[redacted-key]'],
+  [/https:\/\/hooks\.slack\.com\/[^\s"']+/g, 'https://hooks.slack.com/[redacted]'],
   [/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}/g, '[redacted-jwt]'],
-  [/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi, '$1 [redacted]'],
-  [/([?&](?:token|key|access_token|api_key|apikey|auth|sig|signature|password)=)[^&\s"']+/gi, '$1[redacted]'],
-  [/(\b[A-Za-z0-9_]*(?:TOKEN|SECRET|PASSWORD|PASSWD|API_KEY|APIKEY|ACCESS_KEY|PRIVATE_KEY|CREDENTIAL)S?[A-Za-z0-9_]*\s*[=:]\s*)("[^"]*"|'[^']*'|[^\s,;}]+)/gi, '$1[redacted]'],
-  [/("(?:token|secret|password|apiKey|api_key|accessToken|refreshToken|authorization|key)"\s*:\s*)"[^"]*"/gi, '$1"[redacted]"'],
-  [/(\b[a-z][a-z0-9+.-]*:\/\/)[^\s/:@]+:[^\s/@]+@/gi, '$1[redacted]@'],
+  [/\b(Bearer|Basic|Token)\s+[A-Za-z0-9._~+/=-]{8,}/gi, '$1 [redacted]'],
+  [/\b((?:x-api-key|api-key|x-auth-token|cookie|set-cookie)\s*:\s*)[^\n"']+/gi, '$1[redacted]'],
+  [/([?&#](?:token|key|access_token|refresh_token|id_token|api_key|apikey|auth|code|sig|signature|password|secret|client_secret)=)[^&\s"']+/gi, '$1[redacted]'],
+  // NAME=value (env dumps, CLI flags) for any name containing a secret word.
+  [new RegExp(`(\\b[A-Za-z0-9_]*(?:${SECRET_WORDS})[A-Za-z0-9_]*=)("[^"]*"|'[^']*'|${V}+)`, 'gi'), '$1[redacted]'],
+  // NAME: value only when the value looks like a token (has a digit, 8+ chars): "SECRETS: secrets use…" stays readable.
+  [new RegExp(`(\\b[A-Za-z0-9_]*(?:${SECRET_WORDS})[A-Za-z0-9_]*:\\s*)(?=${V}*\\d)${V}{8,}`, 'gi'), '$1[redacted]'],
+  // "key": "value" / 'key': 'value' for secret-named keys (JSON and JS-ish).
+  [/(["'])([A-Za-z0-9_-]*(?:token|secret|password|passwd|pwd|api_?key|apikey|authorization|credential|cookie|private_?key)[A-Za-z0-9_-]*)\1(\s*:\s*)(["'])(?:(?!\4)[^\\]|\\.)*\4/gi, '$1$2$1$3$4[redacted]$4'],
+  [/(\b[a-z][a-z0-9+.-]*:\/\/)[^\s/:@"']+:[^\s/@"']+@/gi, '$1[redacted]@'],
   // 32+ hex chars (host tokens, provider tokens, hashes that may be secrets).
   [/\b[a-f0-9]{32,}\b/gi, '[redacted-hex]'],
+  // A 40-char base64-ish run with upper, lower and digits (AWS secret keys and similar).
+  [/(?<![A-Za-z0-9/+=])(?=[A-Za-z0-9/+]{40}(?![A-Za-z0-9/+=]))(?=[^\s]*[A-Z])(?=[^\s]*[a-z])(?=[^\s]*\d)[A-Za-z0-9/+]{40}/g, '[redacted-key]'],
 ];
 
 const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -67,7 +87,10 @@ export interface RedactOptions {
 export function redact(text: string, opts: RedactOptions = {}): string {
   let out = text;
   if (opts.home && opts.home.length > 1) out = out.replace(new RegExp(escapeRe(opts.home.replace(/\/+$/, '')), 'g'), '~');
-  out = out.replace(/\/Users\/(?!~|Shared\b)[^/\s"'`:]+/g, '/Users/~');
+  // Other users' folders (names may hold spaces when followed by a slash), and external volumes.
+  out = out.replace(/\/(Users|home)\/(?!~(?:\/|\b)|Shared\b)[^/\n"'`]+(?=\/)/gi, '/$1/~');
+  out = out.replace(/\/(Users|home)\/(?!~|Shared\b)[^/\s"'`:]+/gi, '/$1/~');
+  out = out.replace(/\/Volumes\/(?!~)[^/\n"'`]+(?=\/)/g, '/Volumes/~');
   for (const [re, to] of SECRET_PATTERNS) out = out.replace(re, to);
   const max = opts.maxChars;
   if (max !== undefined && out.length > max) out = `${out.slice(0, max)}…[+${out.length - max} chars]`;
@@ -100,15 +123,21 @@ export function describeError(err: unknown, home?: string): { message: string; s
   return { message: `Non-error value thrown (${err === null ? 'null' : typeof err})` };
 }
 
+/** Key names whose values are secrets (`authMethod`, `auth` stay: they name a sign-in kind, not a credential). */
+const SECRET_KEY = /token|secret|password|passwd|pwd|api_?key|apikey|credential|cookie|private_?key|^authorization$/i;
+
 /** Config for the bundle: any key that names a secret, or any env map, loses its values. */
 export function scrubConfig(value: unknown, home?: string, depth = 0): unknown {
   if (depth > 8) return '[depth]';
   if (typeof value === 'string') return redact(value, { home, maxChars: 500 });
-  if (Array.isArray(value)) return value.map((v) => scrubConfig(v, home, depth + 1));
+  if (Array.isArray(value)) {
+    // argv-style: the value after a secret-named flag (`--token abc`) goes too.
+    return value.map((v, i) => (i > 0 && typeof value[i - 1] === 'string' && SECRET_KEY.test(value[i - 1] as string) && /^-/.test(value[i - 1] as string) ? '[redacted]' : scrubConfig(v, home, depth + 1)));
+  }
   if (value && typeof value === 'object') {
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-      if (/token|secret|password|passwd|api_?key|credential|auth|cookie|private/i.test(k)) out[k] = '[redacted]';
+      if (SECRET_KEY.test(k)) out[k] = '[redacted]';
       else if (/^env$/i.test(k) && v && typeof v === 'object') out[k] = Object.fromEntries(Object.keys(v).map((n) => [n, '[redacted]']));
       else out[k] = scrubConfig(v, home, depth + 1);
     }

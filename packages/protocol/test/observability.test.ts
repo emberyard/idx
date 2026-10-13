@@ -150,3 +150,60 @@ describe('ErrorStore', () => {
     expect(readTail(join(tmp(), 'missing'), 10)).toBe('');
   });
 });
+
+describe('verifier round (IDX-67): more secret shapes, paths, valid JSON, dedupe, bounds', () => {
+  it.each([
+    'npm_abcdefghijklmnopqrstuvwxyz0123', 'glpat-abcdefghij1234567890', 'hf_abcdefghijklmnopqrstuvwxyz', 'sk_live_51Habcdefghijk',
+    'pk_test_abcdefgh12345', 'ya29.a0AfH6SMBabcdefghij', 'ASIAABCDEFGHIJKLMNOP', 'https://hooks.slack.com/services/T000/B000/XXXXXXXX',
+    'https://x.com/cb?code=4/0AbCdEf123', 'Authorization: Token abcdef123456', 'x-api-key: abcdef123456', '{"clientSecret":"s3cr3t-value"}',
+    "{'passwd': 'hunter22'}", '{"pwd":"hunter22"}', 'FOO_AUTH=abc123def', 'COOKIE=sessionid=abc123',
+    'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY', '-----BEGIN RSA PRIVATE KEY-----\nMIIEow\n-----END RSA PRIVATE KEY-----',
+  ])('removes %s', (secret) => {
+    const out = redact(`value ${secret} end`, { home: HOME });
+    const core = secret.replace(/^.*?[=:]\s*|^https:\/\/hooks\.slack\.com\//, '').slice(-8);
+    expect(out).toContain('redacted');
+    expect(out).not.toContain(core);
+  });
+
+  it('keeps readable words after a secret-named label, and JSON lines stay valid', () => {
+    expect(redact('IDX_INSECURE_SECRETS: profile secrets use a key file')).toBe('IDX_INSECURE_SECRETS: profile secrets use a key file');
+    const line = JSON.stringify({ msg: 'request token=abc123 password=hunter2', err: { message: 'x' } });
+    expect(() => JSON.parse(redact(line))).not.toThrow();
+  });
+
+  it('scrubs other users (names with spaces), /home and external volumes', () => {
+    expect(redact('/Users/Rahul Soni/work/a.ts')).toBe('/Users/~/work/a.ts');
+    expect(redact('/users/bob/x')).toBe('/users/~/x');
+    expect(redact('/Volumes/Work/secretproj/src')).toBe('/Volumes/~/secretproj/src');
+  });
+
+  it('scrubConfig keeps auth kinds, redacts argv secrets', () => {
+    expect(scrubConfig({ signedIn: true, authMethod: 'claude.ai', auth: 'api-key', args: ['--token', 'abc123def456', '--verbose'] })).toEqual({ signedIn: true, authMethod: 'claude.ai', auth: 'api-key', args: ['--token', '[redacted]', '--verbose'] });
+  });
+
+  it('dedupe keeps errors from different places or chats apart; a steady repeat starts a new record each window', () => {
+    let t = 0;
+    const store = new ErrorStore(join(tmp(), 'e.jsonl'), { version: 'v', now: () => t });
+    store.add({ component: 'host', kind: 'rpc', message: 'same', stack: 'Error: same\n    at a (a.js:1:1)', context: { sessionId: 'S1' } });
+    store.add({ component: 'host', kind: 'rpc', message: 'same', stack: 'Error: same\n    at b (b.js:1:1)', context: { sessionId: 'S1' } });
+    store.add({ component: 'host', kind: 'rpc', message: 'same', stack: 'Error: same\n    at a (a.js:1:1)', context: { sessionId: 'S2' } });
+    expect(store.list()).toHaveLength(3);
+    for (let i = 0; i < 70; i++) { t += 1000; store.add({ component: 'main', kind: 'loop', message: 'tick' }); }
+    const ticks = store.list().filter((r) => r.message === 'tick');
+    expect(ticks.length).toBeGreaterThanOrEqual(6);
+    expect(ticks.reduce((n, r) => n + r.count, 0)).toBe(70);
+  });
+
+  it('repeats are written as few count lines, and the file stays bounded while running', () => {
+    let t = 0;
+    const path = join(tmp(), 'e.jsonl');
+    const store = new ErrorStore(path, { version: 'v', now: () => t, maxRecords: 50 });
+    for (let i = 0; i < 1000; i++) { t += 1; store.add({ component: 'r', kind: 'k', message: 'flood' }); }
+    expect(store.list()[0]!.count).toBe(1000);
+    expect(readFileSync(path, 'utf8').split('\n').length).toBeLessThan(30);
+    for (let i = 0; i < 500; i++) { t += 20_000; store.add({ component: 'r', kind: 'k', message: `distinct ${i}` }); }
+    expect(readFileSync(path, 'utf8').trim().split('\n').length).toBeLessThanOrEqual(100);
+    expect(store.list(1e9)).toHaveLength(50);
+    expect(store.countSince(0)).toBeGreaterThan(0);
+  });
+});

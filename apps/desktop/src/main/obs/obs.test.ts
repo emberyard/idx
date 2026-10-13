@@ -139,3 +139,32 @@ describe('observability IPC arguments', () => {
     expect(() => parseArgs(IPC.obsBundleSave, ['n'.repeat(OBSERVABILITY.bundle.noteMaxChars + 1)])).toThrow();
   });
 });
+
+describe('verifier round (IDX-67)', () => {
+  it('repeats of one renderer error never starve a different one; drops past the cap are counted', () => {
+    const { obs } = setup();
+    for (let i = 0; i < 25; i++) obs.rendererError('w1', { component: 'Loop', kind: 'boundary', message: 'loop error' }, false);
+    expect(obs.rendererError('w1', { component: 'Sidebar', kind: 'boundary', message: 'other' }, false)).toBe(true);
+    for (let i = 0; i < 40; i++) obs.rendererError('w1', { component: 'X', kind: 'onerror', message: `distinct ${i}` }, false);
+    const errs = obs.diagnostics().errors;
+    expect(errs.find((e) => e.message === 'loop error')?.count).toBe(25);
+    expect(errs.some((e) => e.message === 'other')).toBe(true);
+    expect(errs.find((e) => e.kind === 'dropped')).toBeTruthy();
+  });
+
+  it('the bundle log tail stays valid JSON after redaction', async () => {
+    const { obs } = setup();
+    obs.logger('main')('warn', 'request token=abc123 password=hunter2');
+    const tail = obs.logTail(OBSERVABILITY.log.mainFile).trim().split('\n');
+    for (const l of tail) expect(() => JSON.parse(l)).not.toThrow();
+    expect(tail.join('\n')).not.toMatch(/abc123|hunter2/);
+  });
+
+  it('counts this week\'s errors over every record, not only the shown ones', () => {
+    let t = Date.now();
+    const { obs } = setup(() => t);
+    for (let i = 0; i < 60; i++) { t += 20_000; obs.fault('uncaught', new Error(`e${i}`)); }
+    expect(obs.diagnostics().errors).toHaveLength(OBSERVABILITY.errors.shown);
+    expect(obs.diagnostics().errorsThisWeek).toBe(60);
+  });
+});

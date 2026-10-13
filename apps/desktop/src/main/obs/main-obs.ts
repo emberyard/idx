@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, unlinkSync,
 import { join, relative } from 'node:path';
 import { DATA_PERMISSIONS, OBSERVABILITY } from '@idx/protocol/config';
 import { ErrorStore, RotatingFile, createJsonLogger, folderBytes, readTail, type JsonLog } from '@idx/protocol/log-file';
-import { describeError, redact, type ErrorRecord, type ErrorRecordInput } from '@idx/protocol/observability';
+import { describeError, redact, scrubConfig, type ErrorRecord, type ErrorRecordInput } from '@idx/protocol/observability';
 
 /** What the renderer shows as a calm "Something went wrong in X" notice (ids only, no content). */
 export interface ObsNotice { id: string; component: string; where: string; message: string }
@@ -19,6 +19,8 @@ export interface MainDiagnostics {
   crashDumps: number;
   logs: Array<{ name: string; bytes: number }>;
   errors: ErrorRecord[];
+  /** Error occurrences since the start of the calendar day `weekDays - 1` days ago (matches the metrics week). */
+  errorsThisWeek: number;
 }
 
 export interface MainObsDeps {
@@ -54,7 +56,8 @@ export class MainObservability {
   private lastDown: { ts: number; reason: string } | null = null;
   private startup: number | null = null;
   private startupClaimed = false;
-  private readonly rendererBudget = new Map<string, { windowStart: number; count: number }>();
+  /** Per window: distinct reports this minute (repeats of one error are folded by the store and cost nothing). */
+  private readonly rendererBudget = new Map<string, { windowStart: number; keys: Set<string> }>();
 
   constructor(private readonly d: MainObsDeps) {
     this.now = d.now ?? Date.now;
@@ -94,14 +97,22 @@ export class MainObservability {
   }
 
   /**
-   * A renderer-reported error (boundary / window.onerror / unhandled rejection). Capped per window per minute, so a
-   * render loop cannot flood the disk. Returns false when dropped.
+   * A renderer-reported error (boundary / window.onerror / unhandled rejection). At most `rendererReportsPerMinute`
+   * DIFFERENT errors per window per minute; repeats of one are counted on its record (the store folds them). Past the
+   * cap one "dropped" record per window counts what was lost. Returns false when dropped.
    */
   rendererError(windowId: string, e: { component: string; kind: string; message: string; stack?: string | undefined }, notify: boolean): boolean {
     const t = this.now();
-    const b = this.rendererBudget.get(windowId);
-    if (!b || t - b.windowStart > E.rendererBudgetWindowMs) this.rendererBudget.set(windowId, { windowStart: t, count: 1 });
-    else if (++b.count > E.rendererReportsPerMinute) return false;
+    let b = this.rendererBudget.get(windowId);
+    if (!b || t - b.windowStart > E.rendererBudgetWindowMs) { b = { windowStart: t, keys: new Set() }; this.rendererBudget.set(windowId, b); }
+    const key = `${e.component}\u0000${e.kind}\u0000${e.message}`;
+    if (!b.keys.has(key)) {
+      if (b.keys.size >= E.rendererReportsPerMinute) {
+        this.record({ component: 'renderer', kind: 'dropped', message: 'More window errors than the per-minute limit; extra ones were counted, not saved', context: { windowId } });
+        return false;
+      }
+      b.keys.add(key);
+    }
     this.record({ component: `renderer.${e.component}`, kind: e.kind, message: e.message, ...(e.stack ? { stack: e.stack } : {}), context: { windowId } }, notify);
     return true;
   }
@@ -176,6 +187,7 @@ export class MainObservability {
       crashDumps: listDumps(this.crashDir).length,
       logs: this.logFiles().map((p) => ({ name: relative(join(root, 'logs'), p), bytes: safeSize(p) })),
       errors: this.errors.list(E.shown),
+      errorsThisWeek: this.errors.countSince(weekStart(this.now(), OBSERVABILITY.metrics.weekDays)),
     };
   }
 
@@ -188,8 +200,21 @@ export class MainObservability {
 
   /** The newest part of a live log, redacted again (the raw host.log is not written through the redactor). */
   logTail(name: string): string {
-    return redact(readTail(join(this.d.dataDir, 'logs', name), OBSERVABILITY.bundle.logTailBytes), { home: this.d.home });
+    const text = readTail(join(this.d.dataDir, 'logs', name), OBSERVABILITY.bundle.logTailBytes);
+    // JSON lines are redacted value by value (so every line stays valid JSON); other lines as text.
+    return text.split('\n').map((line) => {
+      if (!line.startsWith('{')) return redact(line, { home: this.d.home });
+      try { return JSON.stringify(scrubConfig(JSON.parse(line), this.d.home)); } catch { return redact(line, { home: this.d.home }); }
+    }).join('\n');
   }
+}
+
+/** Local midnight `days - 1` calendar days before `now` (DST-safe: steps by date, not by 24 h). */
+export function weekStart(now: number, days: number): number {
+  const d = new Date(now);
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() - (days - 1));
+  return d.getTime();
 }
 
 function safeSize(p: string): number { try { return statSync(p).size; } catch { return 0; } }

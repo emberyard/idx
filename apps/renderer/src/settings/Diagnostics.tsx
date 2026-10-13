@@ -1,6 +1,6 @@
 import { ChevronDown, ChevronRight, FileArchive, FolderOpen, RefreshCw, ShieldCheck } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
-import { DAY_MS, OBSERVABILITY, PERF } from '#config';
+import { OBSERVABILITY, PERF } from '#config';
 import { groupPrefix, sumPrefix, type MetricsWeek } from '@idx/protocol/observability';
 import { preload, type MainDiagnostics } from '../host/preload';
 import { formatBytes, formatDuration, formatTokens, formatUsd } from '../lib/format';
@@ -44,7 +44,7 @@ export function Diagnostics() {
         skeleton={<SkeletonList rows={4} label="Loading diagnostics" />}>
         {d ? (
           <>
-            <Section title="Your week"><YourWeek week={d.week} errors={d.main.errors} /></Section>
+            <Section title="Your week"><YourWeek week={d.week} errorsThisWeek={d.main.errorsThisWeek} /></Section>
             <Section title="Versions">
               <Card>
                 <Row label={d.main.app.name} compact><Value>{d.main.app.version}{d.main.app.packaged ? '' : ' (not packaged)'}</Value></Row>
@@ -116,7 +116,7 @@ function Performance({ week, startupMs }: { week: MetricsWeek | null; startupMs:
 }
 
 /** Seven days of aggregate counts (never content): what you did, what it cost, Claude vs Gemini. */
-function YourWeek({ week, errors }: { week: MetricsWeek | null; errors: ErrorRecord[] }) {
+function YourWeek({ week, errorsThisWeek }: { week: MetricsWeek | null; errorsThisWeek: number }) {
   if (!week) return <EmptyState compact icon={RefreshCw} title="Usage isn't available" description="The background service didn't answer. Try Refresh." />;
   const prompts = groupPrefix(week, 'prompts.');
   const chats = groupPrefix(week, 'chats.started.');
@@ -125,8 +125,8 @@ function YourWeek({ week, errors }: { week: MetricsWeek | null; errors: ErrorRec
   const tokensIn = groupPrefix(week, 'tokens.in.');
   const tokensOut = groupPrefix(week, 'tokens.out.');
   const models = [...new Set([...Object.keys(cost), ...Object.keys(tokensIn)])];
-  const since = Date.now() - OBSERVABILITY.metrics.weekDays * DAY_MS;
-  const errorCount = errors.filter((e) => (e.lastTs ?? e.ts) >= since).reduce((n, e) => n + e.count, 0) + sumPrefix(week, 'errors.');
+  // Recorded errors this calendar week (main counts every kept record) plus chats that failed.
+  const errorCount = errorsThisWeek + sumPrefix(week, 'errors.');
   const perDay = week.days.map((d) => ({ day: d.day, n: Object.entries(d.values).filter(([k]) => k.startsWith('prompts.')).reduce((s, [, v]) => s + v, 0) }));
   const peak = Math.max(1, ...perDay.map((d) => d.n));
   const stat = (label: string, value: string, hint?: string) => (

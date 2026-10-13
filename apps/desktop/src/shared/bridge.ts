@@ -59,6 +59,8 @@ export interface MainDiagnostics {
   crashDumps: number;
   logs: Array<{ name: string; bytes: number }>;
   errors: ErrorRecord[];
+  /** Error occurrences in the same calendar week the metrics use. */
+  errorsThisWeek: number;
 }
 export interface ObsNotice { id: string; component: string; where: string; message: string }
 export interface BundlePreview { fileName: string; files: Array<{ name: string; bytes: number; preview: string }>; totalBytes: number }

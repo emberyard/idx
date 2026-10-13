@@ -1201,6 +1201,8 @@ export const OBSERVABILITY = {
     stackMaxChars: 4000,
     /** The same error (component + message) repeating faster than this is counted on the last record, not re-added. */
     dedupeWindowMs: 10_000,
+    /** Repeats of one error are written as a single count line at most this often. */
+    bumpFlushMs: 1_000,
     /** Renderer → main reports are capped per window per minute (a render loop must not flood the disk). */
     rendererReportsPerMinute: 20,
     rendererBudgetWindowMs: 60_000,

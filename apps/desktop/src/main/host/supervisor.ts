@@ -210,6 +210,7 @@ export class HostSupervisor {
       child = this.deps.spawn(this.deps.command());
     } catch (err) {
       this.deps.log('error', `host spawn threw: ${String(err)}`);
+      try { this.deps.onDown?.('spawn threw', undefined); } catch { /* observability never breaks the restart */ }
       this.scheduleRestart('spawn threw');
       return;
     }

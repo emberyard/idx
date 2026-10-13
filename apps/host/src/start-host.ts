@@ -178,6 +178,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     ...(options.checkTranscripts ? { checkTranscripts: true } : {}),
     ...(options.claudeSessions ? { claudeSessions: options.claudeSessions } : {}),
     metrics,
+    recordError: (message, sessionId) => { errors.add({ component: 'host.session', kind: 'session', message, context: { sessionId } }); },
   });
   applySandboxCleanup(projects, settings, log);
   let terminalCount = (): number => 0;

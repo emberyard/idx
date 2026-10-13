@@ -55,6 +55,8 @@ export interface SessionServiceDeps extends HostDeps {
   readonly claudeSessions?: SessionStoreFns | undefined;
   /** IDX-67: per-day aggregate usage counters (never content). Absent in tests that don't check them. */
   readonly metrics?: Pick<MetricsService, 'count' | 'timing'> | undefined;
+  /** IDX-67: a chat's CLI failed (an error record; ids only, the message is redacted by the store). */
+  readonly recordError?: ((message: string, sessionId: string) => void) | undefined;
 }
 
 const NO_CLAUDE_DEFAULTS: ClaudeDefaults = { permissionMode: null, remoteControlAtStartup: false, showThinkingSummaries: true };
@@ -831,6 +833,7 @@ export class SessionService {
       }),
       on('failure', (f) => {
         this.deps.metrics?.count('errors.session');
+        this.deps.recordError?.(f.message, sessionId);
         this.setStatus(sessionId, 'error', { attention: 'error', error: f.message });
         this.setPhone(sessionId, { status: 'off' }); // the CLI (and its Remote Control link) is gone
       }),

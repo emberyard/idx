@@ -127,3 +127,19 @@ describe('host diagnostics RPC', () => {
     client.close();
   });
 });
+
+describe('MetricsService across a DST change (verifier round)', () => {
+  it('lists each calendar day once on a fall-back day', () => {
+    const tz = process.env.TZ;
+    process.env.TZ = 'America/New_York';
+    try {
+      const t = new Date(2026, 10, 1, 23, 30).getTime();
+      const m = new MetricsService(openDatabase(':memory:'), () => t);
+      m.count('prompts.claude', 5);
+      const days = m.week(7).days.map((d) => d.day);
+      expect(new Set(days).size).toBe(7);
+      expect(days.at(-1)).toBe('2026-11-01');
+      expect(days[0]).toBe('2026-10-26');
+    } finally { process.env.TZ = tz; }
+  });
+});
