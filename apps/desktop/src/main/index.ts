@@ -115,11 +115,16 @@ async function main(): Promise<void> {
   process.on('unhandledRejection', (reason) => { log('error', `unhandled rejection: ${reason instanceof Error ? reason.message : String(reason)}`); obs.fault('unhandledRejection', reason); });
   const scanDumps = (): void => { try { obs.scanCrashDumps(); } catch (err) { log('warn', `crash dump scan failed: ${String(err)}`); } };
   scanDumps();
+  // Helpers ending while the app quits are not failures (Electron reports them as 'killed').
+  let quitting = false;
+  app.on('will-quit', () => { quitting = true; });
   app.on('render-process-gone', (_e, _wc, details) => {
+    if (quitting) return;
     obs.processGone('renderer', details.reason, details.exitCode, true);
     setTimeout(scanDumps, C.OBS_DUMP_SCAN_DELAY_MS);
   });
   app.on('child-process-gone', (_e, details) => {
+    if (quitting) return;
     obs.processGone(details.type === 'GPU' ? 'gpu' : details.type.toLowerCase(), details.reason, details.exitCode, details.type === 'GPU');
     setTimeout(scanDumps, C.OBS_DUMP_SCAN_DELAY_MS);
   });
@@ -232,7 +237,9 @@ async function main(): Promise<void> {
       memoryBytes: totalmem(), freeMemoryBytes: freemem(), uptimeS: Math.round(osUptime()), locale: app.getLocale(),
     }),
   };
-  const downloadsDir = (): string => (FLAVOR === 'dev' && process.env[C.ENV_DOWNLOADS_DIR]) || app.getPath('downloads');
+  // Dev builds may redirect it (live checks); a redirected save is not revealed (no Finder window from a hidden run).
+  const downloadsOverride = FLAVOR === 'dev' ? process.env[C.ENV_DOWNLOADS_DIR] : undefined;
+  const downloadsDir = (): string => downloadsOverride || app.getPath('downloads');
   const obsIpc = {
     diagnostics: () => obs.diagnostics(),
     clearErrors: () => { obs.errors.clear(); },
@@ -245,7 +252,7 @@ async function main(): Promise<void> {
         mkdirSync(dir, { recursive: true });
         const path = join(dir, b.fileName);
         writeFileSync(path, writeZip(b.entries), { mode: DATA_PERMISSIONS.fileMode });
-        shell.showItemInFolder(path);
+        if (!downloadsOverride) shell.showItemInFolder(path);
         log('info', `diagnostics bundle saved (${b.entries.length} files)`);
         return { ok: true as const, path };
       } catch (err) {
@@ -408,7 +415,7 @@ async function main(): Promise<void> {
   let quitConfirmed = false;
   let quitAsking = false;
   app.on('before-quit', (event) => {
-    if (shutdown.done) return;
+    if (shutdown.done) { quitting = true; return; }
     event.preventDefault();
     if (quitAsking) return;
     if (!quitConfirmed) {
@@ -419,6 +426,7 @@ async function main(): Promise<void> {
       });
       return;
     }
+    quitting = true;
     void shutdown.run().finally(() => { app.quit(); });
   });
   app.on('window-all-closed', () => { /* macOS: stay alive; the host keeps sessions running */ });
