@@ -2,7 +2,7 @@ import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { chmodSync, writeFileSync } from 'node:fs'
 import { createServer, type IncomingMessage, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { CLAUDE_HOOKS } from '@idx/protocol/config'
+import { CLAUDE_HOOKS, DATA_PERMISSIONS } from '@idx/protocol/config'
 
 /**
  * IDX-116: Claude Code's own hook events, posted by the `claude` IDX runs in a terminal tab. The tab's `claude` gets
@@ -35,14 +35,14 @@ export function parseHookBody(terminalId: string, raw: string): ClaudeHookEvent 
   try { j = JSON.parse(raw) } catch { return null }
   if (typeof j !== 'object' || j === null) return null
   const o = j as Record<string, unknown>
-  const event = str(o.hook_event_name, 64)
+  const event = str(o.hook_event_name, CLAUDE_HOOKS.fieldMax)
   if (!event) return null
-  const sid = str(o.session_id, 128)
+  const sid = str(o.session_id, CLAUDE_HOOKS.fieldMax)
   return {
     terminalId, event,
     ...(sid && /^[A-Za-z0-9-]+$/.test(sid) ? { sessionId: sid } : {}),
-    ...(str(o.source, 32) ? { source: str(o.source, 32) } : {}),
-    ...(str(o.notification_type, 64) ? { notificationType: str(o.notification_type, 64) } : {}),
+    ...(str(o.source, CLAUDE_HOOKS.fieldMax) ? { source: str(o.source, CLAUDE_HOOKS.fieldMax) } : {}),
+    ...(str(o.notification_type, CLAUDE_HOOKS.fieldMax) ? { notificationType: str(o.notification_type, CLAUDE_HOOKS.fieldMax) } : {}),
     ...(str(o.message, CLAUDE_HOOKS.messageMax) ? { message: str(o.message, CLAUDE_HOOKS.messageMax) } : {}),
   }
 }
@@ -60,7 +60,8 @@ export class ClaudeHookServer {
     const server = createServer((req, res) => {
       // Answer first: Claude Code waits on an HTTP hook; an empty 200 is "no decision".
       void this.#read(req).then((body) => {
-        res.writeHead(200, { 'content-type': 'application/json' }).end('{}')
+        res.setHeader('content-type', 'application/json') // status stays the default 200
+        res.end('{}')
         if (body !== null) this.#accept(req, body)
       })
     })
@@ -72,8 +73,8 @@ export class ClaudeHookServer {
     server.unref()
     this.#server = server
     const port = (server.address() as AddressInfo).port
-    writeFileSync(settingsPath, JSON.stringify(hookSettings(`http://127.0.0.1:${port}${CLAUDE_HOOKS.path}`), null, 2), { mode: 0o600 })
-    chmodSync(settingsPath, 0o600)
+    writeFileSync(settingsPath, JSON.stringify(hookSettings(`http://127.0.0.1:${port}${CLAUDE_HOOKS.path}`), null, 2), { mode: DATA_PERMISSIONS.fileMode })
+    chmodSync(settingsPath, DATA_PERMISSIONS.fileMode)
     this.#settingsPath = settingsPath
   }
 
@@ -83,7 +84,7 @@ export class ClaudeHookServer {
   /** A per-tab secret for its env (IDX_HOOK_TOKEN): a post is accepted only for the tab it names. */
   tokenFor(terminalId: string): string {
     let t = this.#tokens.get(terminalId)
-    if (!t) { t = randomBytes(24).toString('hex'); this.#tokens.set(terminalId, t) }
+    if (!t) { t = randomBytes(CLAUDE_HOOKS.tokenBytes).toString('hex'); this.#tokens.set(terminalId, t) }
     return t
   }
 

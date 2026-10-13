@@ -108,7 +108,7 @@ export class AttentionNotifier {
       const first = waiting[0]!;
       this.d.notify({ title: this.d.appName ?? PRODUCT_NAME, body: `${n === 1 ? '1 more chat needs' : `${n} more chats need`} you` }, () => this.d.focusSession(first.projectId, first.sessionId), []);
     };
-    (this.d.setTimer ?? ((fn: () => void, ms: number) => setTimeout(fn, ms)))(run, Math.max(1000, this.limiter.waitMs(this.now())));
+    (this.d.setTimer ?? ((fn: () => void, ms: number) => setTimeout(fn, ms)))(run, Math.max(ATTENTION.notifySummaryMinDelayMs, this.limiter.waitMs(this.now())));
   }
 
   private async show(item: AttentionItem): Promise<void> {

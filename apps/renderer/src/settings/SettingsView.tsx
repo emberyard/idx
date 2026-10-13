@@ -179,6 +179,15 @@ function General() {
   const prefs = usePrefs();
   return (
     <Card>
+      {/* ticket 115: a project can override this from its chat menu; ⌥⌘T always opens a terminal. */}
+      <Row label="Open new Claude chats as" description="Chat: the chat view. Terminal: the claude CLI itself, in the chat's place. Switch any chat with Chat | Terminal in its header.">
+        <Tabs label="Open new Claude chats as" value={prefs.chatSurface} onValueChange={(v) => prefs.update({ chatSurface: v })}
+          items={[{ value: 'chat', label: 'Chat' }, { value: 'terminal', label: 'Terminal' }]} />
+      </Row>
+      <Row label="Claude terminals after a restart" description="Resume each conversation when its terminal is first shown, or offer Resume.">
+        <Tabs label="Claude terminals after a restart" value={prefs.autoResumeClaude ? 'resume' : 'ask'} onValueChange={(v) => prefs.update({ autoResumeClaude: v === 'resume' })}
+          items={[{ value: 'resume', label: 'Resume' }, { value: 'ask', label: 'Ask' }]} />
+      </Row>
       <Row label="Chat width" description="How wide the transcript can grow.">
         <Tabs label="Chat width" value={prefs.chatWidth} onValueChange={(v) => prefs.update({ chatWidth: v })}
           items={[{ value: 'normal', label: 'Normal' }, { value: 'wide', label: 'Wide' }, { value: 'full', label: 'Full' }]} />

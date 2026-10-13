@@ -436,8 +436,15 @@ export function writeChunked(pty: Pick<PtyLike, 'write'>, data: string, max: num
     let end = Math.min(i + max, data.length)
     // Never split a surrogate pair across two writes.
     const c = data.charCodeAt(end - 1)
-    if (end < data.length && c >= 0xd800 && c <= 0xdbff) end--
+    if (end < data.length && isHighSurrogate(c)) end--
     pty.write(data.slice(i, end))
     i = end - max
   }
 }
+
+/** A UTF-16 lead surrogate (its pair follows): the slice would end mid-character. */
+function isHighSurrogate(code: number): boolean {
+  return code >= HIGH_SURROGATE_START && code < LOW_SURROGATE_START
+}
+const HIGH_SURROGATE_START = '\uD800'.charCodeAt(0)
+const LOW_SURROGATE_START = '\uDC00'.charCodeAt(0)

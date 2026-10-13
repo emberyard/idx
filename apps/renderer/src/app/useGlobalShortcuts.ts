@@ -63,6 +63,7 @@ export function useGlobalShortcuts() {
     'session.new': () => void actions.newSession(),
     // ticket 109: an empty sandbox project, opened like any project.
     'sandbox.new': () => void actions.newSandbox(),
+    'claude.terminal': () => void actions.newClaudeTerminal(),
     // ticket 53 (D3): ⌘W closes what has focus (store/closeFocused.ts). An open dialog or menu keeps it (Esc closes those).
     'close.focused': () => { if (useOverlayStore.getState().count === 0) void actions.closeFocused(focusedPaneNow()); },
     'tab.reopen': () => void actions.reopenClosed(),

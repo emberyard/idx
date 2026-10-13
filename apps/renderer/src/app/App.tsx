@@ -233,7 +233,11 @@ function Connected({ endpoint, connect, store: injectedStore, queued }: { endpoi
 }
 
 function Wired({ client, store: injectedStore, queued }: { client: HostClient; store?: IdxStore | undefined; queued?: Queued[] | undefined }) {
-  const [terminals] = useState(() => createLazyRegistry(untypedClient(client)));
+  // ticket 115: dropped files and a pasted image become paths in the terminal; ⌘-click opens a link in the default browser.
+  const [terminals] = useState(() => createLazyRegistry(untypedClient(client), {
+    files: { pathForFile: (f) => preload().pathForFile(f), saveClipboardImage: () => preload().saveClipboardImage() },
+    openLink: (url) => { if (/^https?:\/\//i.test(url)) void preload().openExternal(url).catch(() => {}); },
+  }));
   const [store] = useState(() => injectedStore ?? createIdxStore(preload().windowId, {
     windowKind: preload().windowKind ?? 'project',
     draft: { model: null, mode: modeForProject(null), profileId: usePrefs.getState().defaultProfileId },

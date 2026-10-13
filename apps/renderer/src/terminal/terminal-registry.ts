@@ -15,8 +15,35 @@ export interface XtermLike {
   refresh(start: number, end: number): void
   clearTextureAtlas(): void
   dispose(): void
+  focus?(): void
   loadAddon(a: never): void
   options: { theme?: unknown; fontFamily?: string | undefined; fontSize?: number | undefined }
+  /** ticket 115: keys xterm would otherwise send as-is (false = handled here). Optional for test doubles. */
+  attachCustomKeyEventHandler?(h: (e: KeyboardEvent) => boolean): void
+}
+
+/**
+ * ticket 115: what the terminal needs from the app for files: a dropped file's path, and the clipboard image saved to a file
+ * (Claude Code reads an image path typed or pasted into its prompt as an image).
+ */
+export interface FileDeps {
+  pathForFile(file: File): string
+  saveClipboardImage(): Promise<string | null>
+}
+
+/** A path as a shell word, escaped like iTerm/Terminal.app do for a dropped file (`a\ b.png`). */
+export function shellEscapePath(p: string): string {
+  return p.replace(/([ '"\\$`!#&|;(){}[\]<>?*~\t])/g, '\\$1')
+}
+
+/** Shift+Enter: ESC CR, which Claude Code (and zsh) read as a newline without sending. */
+export const SHIFT_ENTER_SEQ = '\x1b\r'
+export function shiftEnterHandler(write: (d: string) => void): (e: KeyboardEvent) => boolean {
+  return (e) => {
+    if (e.key !== 'Enter' || !e.shiftKey || e.metaKey || e.ctrlKey || e.altKey) return true
+    if (e.type === 'keydown') write(SHIFT_ENTER_SEQ)
+    return false
+  }
 }
 export interface FitLike { fit(): void; proposeDimensions(): { cols: number; rows: number } | undefined }
 export interface RegistryDeps {
@@ -24,6 +51,8 @@ export interface RegistryDeps {
   createTerminal(): { term: XtermLike; fit: FitLike }
   loadRenderer(term: XtermLike): { release(): void }
   fontsReady(): Promise<void>
+  /** ticket 115: drag-and-drop paths and image paste (absent = xterm's defaults only). */
+  files?: FileDeps | undefined
 }
 
 interface Entry {
@@ -122,6 +151,33 @@ export class TerminalRegistry {
     const e: Entry = { id, term, fit, root, lease: 0, ready: false, opening: null, replayEnd: 0, queued: [], hostSize: null, restored: undefined, cleanup: [] }
     const input = term.onData((d) => this.#deps.transport.write(id, d))
     e.cleanup.push(() => input.dispose())
+    term.attachCustomKeyEventHandler?.(shiftEnterHandler((d) => this.#deps.transport.write(id, d)))
+    const files = this.#deps.files
+    if (files) {
+      // Capture phase on our own root: xterm's canvas and textarea never see a file drop or an image-only paste.
+      const isFiles = (ev: DragEvent): boolean => ev.dataTransfer?.types.includes('Files') === true
+      const over = (ev: DragEvent): void => { if (isFiles(ev)) { ev.preventDefault(); ev.stopPropagation(); if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'copy' } }
+      const drop = (ev: DragEvent): void => {
+        if (!isFiles(ev)) return
+        ev.preventDefault()
+        ev.stopPropagation()
+        const paths = Array.from(ev.dataTransfer?.files ?? []).map((f) => files.pathForFile(f)).filter((p) => p.length > 0)
+        if (paths.length > 0) this.#deps.transport.write(id, `${paths.map(shellEscapePath).join(' ')} `)
+        term.focus?.()
+      }
+      const paste = (ev: ClipboardEvent): void => {
+        const cd = ev.clipboardData
+        if (!cd || cd.getData('text/plain')) return // text: xterm pastes it (bracketed)
+        if (!Array.from(cd.items).some((i) => i.kind === 'file' && i.type.startsWith('image/'))) return
+        ev.preventDefault()
+        ev.stopPropagation()
+        void files.saveClipboardImage().then((p) => { if (p) this.#deps.transport.write(id, `${shellEscapePath(p)} `) }, () => {})
+      }
+      root.addEventListener('dragover', over, true)
+      root.addEventListener('drop', drop, true)
+      root.addEventListener('paste', paste, true)
+      e.cleanup.push(() => { root.removeEventListener('dragover', over, true); root.removeEventListener('drop', drop, true); root.removeEventListener('paste', paste, true) })
+    }
     return e
   }
 

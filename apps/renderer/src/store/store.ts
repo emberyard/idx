@@ -29,6 +29,8 @@ export interface TerminalTab {
   id: string; launch?: TerminalLaunch;
   /** ticket 69: came back from a relaunch (not persisted): its launch is offered (Run again / Resume), never run. */
   restored?: true;
+  /** ticket 115: the chat's own terminal: shown in the chat column in place of the transcript, not in the right panel. */
+  inChat?: true;
 }
 export interface Draft {
   model: string | null; mode: PermissionMode; profileId: string | null;

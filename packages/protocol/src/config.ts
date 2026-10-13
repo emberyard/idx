@@ -1032,6 +1032,10 @@ export const CLAUDE_HOOKS = {
   /** A Stop event carries the whole last answer. */
   bodyMax: 8_000_000,
   messageMax: 300,
+  /** Length caps for the other fields IDX reads from a hook body (ids, names). */
+  fieldMax: 128,
+  /** Bytes of randomness in a tab's hook token. */
+  tokenBytes: 24,
   /** Notification types that need you (permission dialog → 'permission', the rest → 'question'). */
   permissionTypes: ['permission_prompt'],
   questionTypes: ['elicitation_dialog', 'elicitation_url_dialog', 'agent_needs_input'],
@@ -1115,6 +1119,8 @@ export const ATTENTION = {
   notifyCooldownMs: 60_000,
   notifyBurstMax: 3,
   notifyBurstWindowMs: 60_000,
+  /** The held-back summary never fires sooner than this. */
+  notifySummaryMinDelayMs: 1_000,
 } as const;
 
 /**
@@ -1473,6 +1479,8 @@ export const SHORTCUTS = [
   // IDX-109: an empty sandbox project (IDX owns its folder). ⌃⌘N was free in the app and is not a macOS-wide shortcut (Finder's
   // "New Folder with Selection" applies only in Finder); ⌘⇧N is New window and ⌥⌘N is Pop out.
   { id: 'sandbox.new', keys: ['ctrl+mod+n'], label: 'New sandbox', scope: 'app', menu: 'file', menuLabel: 'New Sandbox', command: 'new-sandbox' },
+  // IDX-115: the real `claude` CLI in a terminal, as a chat of this project (Chat ↔ Terminal switch in the chat row). ⌥⌘T was free.
+  { id: 'claude.terminal', keys: ['mod+alt+t'], label: 'New Claude chat in a terminal', scope: 'app', menu: 'file', menuLabel: 'New Claude Terminal', command: 'new-claude-terminal' },
   { id: 'window.new', keys: ['mod+shift+n'], label: 'New window', scope: 'app', menu: 'file', menuLabel: 'New Window' },
   { id: 'project.open', keys: ['mod+o'], label: 'Add folder as project', scope: 'app', menu: 'file', menuLabel: 'Add Folder as Project…', command: 'open-project' },
   /**
