@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { methods } from '@idx/protocol/schemas';
 import { SessionStore } from '../src/sessions/session-store.js';
 import { makeTestEnv, seedProject, sessionFixture, type TestEnv } from './helpers.js';
 
@@ -178,5 +179,30 @@ describe('SessionStore preview (IDX-76)', () => {
     expect(p.endsWith('…')).toBe(true);
     store.setPreview('a', '   ');
     expect(store.getSession('a')!.preview).toBe(p);
+  });
+});
+
+describe('IDX-80: a context reading with missing numbers never breaks loading the chat', () => {
+  it('drops the malformed part on read; the page still validates as a session.messages result', () => {
+    const store = setup();
+    store.insertSession(sessionFixture());
+    store.upsertMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [{ type: 'text', text: 'hi' }], ts: 1 });
+    // What an older build stored: NaN numbers serialise to null.
+    store.upsertMessage({ id: 'context:r1', sessionId: 's1', role: 'system', ts: 2,
+      parts: [{ type: 'context', usedTokens: Number.NaN, maxTokens: Number.NaN, percentage: Number.NaN }] });
+    store.upsertMessage({ id: 'a1', sessionId: 's1', role: 'assistant', ts: 3,
+      parts: [{ type: 'text', text: 'hello' }, { type: 'context', usedTokens: undefined, maxTokens: 200 } as never] });
+    const page = store.listMessages('s1', { limit: 50 });
+    expect(page.map((m) => m.id)).toEqual(['u1', 'context:r1', 'a1']);
+    expect(page.find((m) => m.id === 'context:r1')?.parts).toEqual([]);
+    expect(page.find((m) => m.id === 'a1')?.parts).toEqual([{ type: 'text', text: 'hello' }]);
+    expect(methods['session.messages'].result.safeParse({ messages: page, pendingPermissions: [] }).success).toBe(true);
+  });
+  it('keeps a valid context reading as is', () => {
+    const store = setup();
+    store.insertSession(sessionFixture());
+    const part = { type: 'context' as const, usedTokens: 62000, maxTokens: 200000, percentage: 31 };
+    store.upsertMessage({ id: 'context:r2', sessionId: 's1', role: 'system', ts: 1, parts: [part] });
+    expect(store.listMessages('s1', { limit: 5 })[0]?.parts).toEqual([part]);
   });
 });
