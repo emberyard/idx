@@ -87,7 +87,12 @@ export class ActivityMapper {
   /** Hook systemMessages already shown: the CLI repeats them as "<hook> says: …" informational lines. */
   readonly #hookMessages = new Set<string>();
 
-  constructor(now: () => number) { this.#now = now; }
+  /**
+   * `scope` (the IDX chat id) keeps hook row ids unique per chat: SessionStart rows are keyed by their content, which
+   * is the same in every chat, and message ids are global (a second chat's rows used to fail with an id collision).
+   */
+  constructor(now: () => number, scope = '') { this.#now = now; this.#scope = scope; }
+  readonly #scope: string;
 
   /** Undefined = not an activity message (the transcript mapper handles it). */
   handle(msg: SDKMessage): ActivityEvent[] | undefined {
@@ -108,7 +113,7 @@ export class ActivityMapper {
         if (!part) return [];
         if (part.tone === 'info') this.#hookMessages.add(part.title);
         // A SessionStart notice that says the same thing as last launch is the same row (upserted, not added again).
-        const id = m.hook_event === 'SessionStart' ? `hook:${stableKey(`${str(m.hook_name) ?? ''}\n${part.title}\n${part.detail ?? ''}`)}` : `hook:${str(m.hook_id) ?? str(m.uuid) ?? this.#now()}`;
+        const id = m.hook_event === 'SessionStart' ? `hook:${this.#scope}:${stableKey(`${str(m.hook_name) ?? ''}\n${part.title}\n${part.detail ?? ''}`)}` : `hook:${this.#scope}:${str(m.hook_id) ?? str(m.uuid) ?? this.#now()}`;
         return [{ kind: 'notice', id, part, ...(m.hook_event === 'SessionStart' ? { deferred: true } : {}) }];
       }
       case 'informational': {
