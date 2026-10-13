@@ -96,3 +96,11 @@ jobs:
           COUNT="$(gh api "repos/$RELEASES_REPO/releases/$ID" --jq '.assets | length')"
           if [ "$COUNT" -ne "${#ASSETS[@]}" ]; then echo "release has $COUNT assets, expected ${#ASSETS[@]}; leaving it as a draft"; exit 1; fi
           gh api -X PATCH "repos/$RELEASES_REPO/releases/$ID" -F draft=false -f make_latest=true --jq '"published \(.tag_name) draft=\(.draft) prerelease=\(.prerelease)"'
+
+      # IDX-100: electron-builder registers every IDX.app it produces with LaunchServices, and `open -a IDX` can then
+      # launch a runner build copy instead of /Applications/IDX.app (26 copies were registered during v0.1.13).
+      # Unregister every .app under the runner workspace once the job is over, pass or fail. Never fails the release.
+      - name: Unregister built .app bundles from LaunchServices
+        if: always()
+        continue-on-error: true
+        run: bash scripts/unregister-built-apps.sh "$GITHUB_WORKSPACE" || true
