@@ -56,12 +56,19 @@ export function isNoReleaseError(err: unknown): boolean {
   return code === UPDATE_NO_RELEASE.code || message.includes(UPDATE_NO_RELEASE.message);
 }
 
+/** electron-updater's line when a differential download fails and it falls back to the full file. */
+export const DIFF_FALLBACK_MESSAGE = 'Cannot download differentially, fallback to full download';
+
 /**
  * Level for a line from electron-updater's own logger, or null to drop it. Its stack dump of the
- * no-release error is dropped: the controller logs that state once as INFO.
+ * no-release error is dropped: the controller logs that state once as INFO. A differential-download fallback is
+ * logged as ERROR there but is benign (the full zip is downloaded and verified), so it is INFO here; diff-cache.ts
+ * keeps the cache consistent so it should no longer happen.
  */
 export function updaterLogLevel(level: Level, msg: string): Level | null {
-  return level === 'error' && msg.includes(UPDATE_NO_RELEASE.message) ? null : level;
+  if (level !== 'error') return level;
+  if (msg.includes(UPDATE_NO_RELEASE.message)) return null;
+  return msg.includes(DIFF_FALLBACK_MESSAGE) ? 'info' : level;
 }
 
 const versionOf = (info: unknown): string =>

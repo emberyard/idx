@@ -1,4 +1,5 @@
 import { CLAUDE_CLI, GEMINI_CLI, LIFECYCLE, RENDERER } from '#config';
+import { markChatSwitch } from '../obs/obs';
 import type { Project, Session } from '../host/rpc';
 import type { AttachmentRef, HostClient, PanelTab, PermissionAnswerExtra, PermissionDecision, PermissionMode, PhoneState, TerminalChat } from '../host/rpc';
 import { type DockedView, preload, type ViewSpec } from '../host/preload';
@@ -8,11 +9,11 @@ import { toast } from '../ui/Toast';
 import { loadMessages, loadSessions, loadUntilMessage } from './hydrate';
 import { modeForProject, rememberMode } from './modes';
 import { usePrefs } from '../theme/prefs';
-import { profileForProject, rememberProfile } from './profiles';
+import { profileForProject, rememberProfile, sortProfiles } from './profiles';
 import { preferredModel, rememberModel } from '../composer/modelPrefs';
-import { nextAttention, poppedSession, selectActiveSessionId, stripOrder, windowPlaces } from './selectors';
+import { nextAttention, poppedSession, quickChatConversations, sessionLabel, selectActiveSessionId, stripOrder, windowPlaces } from './selectors';
 import type { ResizablePart } from '../shell/layout';
-import type { ClosedEntry, DiffTarget, IdxStore, PaletteScope, SettingsSection, TerminalTab } from './store';
+import type { ClosedEntry, DiffTarget, IdxStore, NavState, PaletteScope, SettingsSection, TerminalTab } from './store';
 
 export type SendMode = 'send' | 'queue' | 'redirect';
 /**
@@ -98,6 +99,21 @@ export interface Actions {
    * and profile (no project to remember them for); the composer takes focus.
    */
   goHome(): void;
+  /** ticket 66: merge into this window's navigation state (persisted with the layout). */
+  setNav(patch: Partial<NavState>): void;
+  /** ticket 66: expand or collapse a project in the sidebar. */
+  toggleExpanded(projectId: string, open?: boolean): void;
+  /**
+   * ticket 66: the project in its own window. Open in another window: that window comes forward. Else it moves (or, when no
+   * window holds it, opens) into a new window; the only project of this window just comes to the front here.
+   */
+  openProjectWindow(projectId: string): Promise<void>;
+  /** ticket 66: ask how to save this quick chat as a project (the chat's ⋯ menu, ⌘K). */
+  openSaveAsProject(projectId: string): void;
+  /** ticket 66: a new chat in this project (focuses the project's window when another window holds it). */
+  newChatInProject(projectId: string): Promise<void>;
+  /** ticket 66: answer the "Save as project…" ask: in place (folder stays), moved to a picked folder, or cancelled. */
+  answerSaveAsProject(choice: 'in-place' | 'move' | 'cancel'): Promise<void>;
   send(input: { text: string; attachments: AttachmentRef[]; mode: SendMode }): Promise<SendResult>;
   interrupt(): Promise<void>;
   /**
@@ -115,6 +131,14 @@ export interface Actions {
   setModel(model: string): Promise<void>;
   setMode(mode: PermissionMode): Promise<void>;
   setDraftProfile(profileId: string): void;
+  /** ticket 68: reload accounts after Settings ▸ Accounts changed one. */
+  refreshProfiles(): Promise<void>;
+  /** ticket 68: the user confirmed a metered account (for the active project, or for the next quick chat on Home). */
+  confirmMetered(profileId: string): Promise<boolean>;
+  /** ticket 68 "Continue with another account…" (never automatic). */
+  setSessionAccount(sessionId: string, profileId: string, meteredConsent?: boolean): Promise<void>;
+  /** ticket 68: the account's CLI sign-in in a built-in terminal, with that account's env. */
+  signInAccount(accountId: string): Promise<string | null>;
   openPanel(tab: PanelTab): void;
   togglePanel(): void;
   closePanel(): void;
@@ -191,6 +215,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     // ticket 7: a chat popped out into another window is shown there (focused), never opened here as a second copy.
     const popped = poppedSession(get(), projectId, sessionId);
     if (popped) { void preload().views.focus(popped.id); return; }
+    if (sessionId && get().activeSessionByProject[projectId] !== sessionId) markChatSwitch(sessionId);
     set((s) => ({ activeSessionByProject: { ...s.activeSessionByProject, [projectId]: sessionId }, view: 'chat' }));
     if (sessionId && !get().messagesLoad[sessionId]) void loadMessages(client, store, sessionId);
   };
@@ -198,6 +223,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   const openProject = async (projectId: string) => {
     set((s) => ({
       activeProjectId: projectId,
+      // ticket 66: the project in front is expanded in the sidebar (a quick chat has no list to expand).
+      ...(s.projects[projectId]?.kind !== 'sandbox' && !s.nav.expanded.includes(projectId) ? { nav: { ...s.nav, expanded: [...s.nav.expanded, projectId] } } : {}),
       view: 'chat',
       draft: { ...s.draft, profileId: profileForProject(s.profiles, projectId) ?? s.draft.profileId, model: preferredModel(projectId), mode: modeForProject(projectId) },
       // D1: an unpinned quick chat joins the window only while in front; it never gets a strip tab.
@@ -229,6 +256,11 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       set((st) => ({ view: 'chat', composerFocus: st.composerFocus + 1 }));
       return blank;
     }
+    // ticket 66: one quick chat = one conversation. A second one needs a project: ask to save it as one first.
+    if (s.projects[s.activeProjectId]?.kind === 'sandbox' && quickChatConversations(s, s.activeProjectId).length > 0) {
+      set({ saveAsProject: { projectId: s.activeProjectId, then: 'new-chat' } });
+      return null;
+    }
     try {
       const session = await client.call('session.create', {
         projectId: s.activeProjectId,
@@ -252,7 +284,9 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   };
 
   /** A CLI's own sign-in in a built-in terminal (in a new sandbox when no project is open: Home has none). */
-  const runInTerminal = async (file: string, args: readonly string[]): Promise<string | null> => {
+  const runInTerminal = async (file: string, args: readonly string[]): Promise<string | null> =>
+    openLaunchTab({ type: 'command', file, args: [...args] });
+  const openLaunchTab = async (launch: NonNullable<TerminalTab['launch']>): Promise<string | null> => {
     let projectId = get().activeProjectId;
     if (!projectId) {
       // Home has no project to host a terminal: a throwaway sandbox does (it is archived like any idle one).
@@ -263,7 +297,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       projectId = p.id;
     }
     const pid = projectId;
-    const tab: TerminalTab = { id: uid('term'), launch: { type: 'command', file, args: [...args] } };
+    const tab: TerminalTab = { id: uid('term'), launch };
     set((s) => ({ terminals: { ...s.terminals, [pid]: [...(s.terminals[pid] ?? []), tab] }, rightPanel: { open: true, tab: 'terminal' } }));
     return tab.id;
   };
@@ -282,6 +316,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         permissionMode: draft.mode,
         ...(firstPrompt?.trim() ? { firstPrompt: firstPrompt.trim() } : {}),
         ...(draft.profileId ? { profileId: draft.profileId } : {}),
+        ...(draft.profileId && draft.consentFor === draft.profileId ? { meteredConsent: true } : {}),
         ...(draft.model ? { model: draft.model } : {}),
       });
       set((st) => ({
@@ -291,6 +326,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         messagesLoad: { ...st.messagesLoad, [session.id]: { status: 'ready', error: null } },
       }));
       rememberProfile(project.id, session.profileId);
+      // ticket 68: a Home confirm covers this one quick chat (its own new project), never the next.
+      set((st) => ({ draft: { ...st.draft, consentFor: null } }));
       if (session.permissionMode) rememberMode(project.id, session.permissionMode);
       if (session.model) rememberModel(project.id, session.model);
       resetDraftMode(project.id);
@@ -327,6 +364,12 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
 
   const sendInner = async (text: string, attachments: AttachmentRef[], mode: SendMode): Promise<SendResult> => {
     let sessionId = selectActiveSessionId(get());
+    // ticket 66: a quick chat holds one conversation; with its view closed (⌘W), typing continues that conversation.
+    const front = get().activeProjectId;
+    if (!sessionId && front && get().projects[front]?.kind === 'sandbox') {
+      const only = quickChatConversations(get(), front)[0];
+      if (only) { selectSession(front, only.id); sessionId = only.id; }
+    }
     if (!sessionId) {
       // On Home (no project in front) the first message starts a sandbox chat; in a project, a session.
       const created = get().activeProjectId ? await newSession() : await startChat(text);
@@ -350,8 +393,11 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     activeProjectId: s.activeProjectId,
     layout: {
       sidebarOpen: s.sidebarOpen, rightPanel: s.rightPanel, sizes: s.sizes, drawer: s.drawer, ...(s.pinnedChats ? { pinnedChats: s.pinnedChats } : {}),
+      nav: s.nav,
       // Polish A: the chat in front per tab (and the one a closed tab had), so a relaunch opens exactly that chat.
       activeSessionByProject: activeChats(s),
+      // ticket 69: terminal tabs and drawer terminals come back after a relaunch (the host restores their output).
+      terminals: s.terminals, drawerTerminals: s.drawerTerminals,
       // Polish A: a window whose tabs were all closed is still open (on Home) and restores after ⌘Q.
       ...(s.windowProjectIds.length === 0 ? { emptyHome: true as const } : {}),
     },
@@ -461,6 +507,64 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       }
     },
     openProject,
+    setNav: (patch) => set((s) => ({ nav: { ...s.nav, ...patch } })),
+    toggleExpanded(projectId, open) {
+      set((s) => {
+        const has = s.nav.expanded.includes(projectId);
+        const want = open ?? !has;
+        if (want === has) return {};
+        return { nav: { ...s.nav, expanded: want ? [...s.nav.expanded, projectId] : s.nav.expanded.filter((id) => id !== projectId) } };
+      });
+    },
+    async openProjectWindow(projectId) {
+      const s = get();
+      const offset = { kind: 'new-window' as const, screenX: window.screenX + RENDERER.newWindowOffsetPx, screenY: window.screenY + RENDERER.newWindowOffsetPx };
+      try {
+        if (s.windowProjectIds.includes(projectId)) {
+          // Already alone in this window: it is in its own window; bring it to the front here.
+          if (s.windowProjectIds.length <= 1) { await openProject(projectId); return; }
+          await preload().moveProject(projectId, offset);
+          return;
+        }
+        if (await preload().focusProjectElsewhere(projectId)) return;
+        await preload().moveProject(projectId, offset);
+      } catch (e) {
+        fail("Couldn't open a new window")(e);
+      }
+    },
+    openSaveAsProject: (projectId) => set({ saveAsProject: { projectId, then: 'none' } }),
+    async newChatInProject(projectId) {
+      if (!get().windowProjectIds.includes(projectId) && await preload().focusProjectElsewhere(projectId)) return;
+      await openProject(projectId);
+      await newSession();
+    },
+    async answerSaveAsProject(choice) {
+      const ask = get().saveAsProject;
+      set({ saveAsProject: null });
+      if (!ask || choice === 'cancel') return;
+      if (choice === 'move') {
+        await api.promoteProject(ask.projectId);
+      } else {
+        const p = await client.call('project.saveAsProject', { projectId: ask.projectId }).catch(fail("Couldn't save the chat as a project"));
+        if (p) {
+          set((s) => ({
+            projects: { ...s.projects, [p.id]: p },
+            nav: s.nav.expanded.includes(p.id) ? s.nav : { ...s.nav, expanded: [...s.nav.expanded, p.id] },
+            pinnedChats: (s.pinnedChats ?? []).filter((id) => id !== p.id),
+          }));
+          toast({ title: `Saved “${p.name}” as a project`, description: 'Its folder stays where it is.' });
+        }
+      }
+      // Still a quick chat (the move was cancelled or failed): nothing more to do.
+      if (get().projects[ask.projectId]?.kind === 'sandbox') return;
+      if (ask.then === 'none') return;
+      if (ask.then === 'new-chat') {
+        if (get().activeProjectId !== ask.projectId) await openProject(ask.projectId);
+        await newSession();
+      } else {
+        await api.forkSession(ask.then.fork);
+      }
+    },
     selectSession,
     newSession,
     newChat,
@@ -666,6 +770,12 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       }
     },
     async forkSession(sessionId) {
+      // ticket 66: a fork is a second conversation: in a quick chat, save it as a project first.
+      const src = get().sessions[sessionId];
+      if (src && get().projects[src.projectId]?.kind === 'sandbox') {
+        set({ saveAsProject: { projectId: src.projectId, then: { fork: sessionId } } });
+        return null;
+      }
       try {
         const f = await client.call('session.fork', { sessionId });
         putSession(f);
@@ -687,7 +797,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       const timer = setTimeout(() => void commitArchive(sessionId), RENDERER.toastDurationMs);
       pendingArchives.set(sessionId, timer);
       toast({
-        title: `Archived ${sess.title}`,
+        title: `Archived ${sessionLabel(sess)}`,
         action: {
           label: 'Undo',
           onClick: () => {
@@ -808,10 +918,32 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     setDraftProfile: (profileId) => {
       // Gemini parity: a model alias belongs to one CLI; switching to another provider drops it (no `--model opus` for gemini).
       const provider = (id: string | null) => get().profiles.find((p) => p.id === id)?.provider;
-      set((s) => ({ draft: { ...s.draft, profileId, ...(provider(s.draft.profileId) !== provider(profileId) ? { model: null } : {}) } }));
+      set((s) => ({ draft: { ...s.draft, profileId, ...(s.draft.consentFor && s.draft.consentFor !== profileId ? { consentFor: null } : {}), ...(provider(s.draft.profileId) !== provider(profileId) ? { model: null } : {}) } }));
       const projectId = get().activeProjectId;
       rememberProfile(projectId, profileId);
     },
+    async refreshProfiles() {
+      const list = await client.call('profile.list', {}).catch(fail("Accounts didn't load"));
+      if (list) set({ profiles: sortProfiles(list) });
+    },
+    async confirmMetered(profileId) {
+      const projectId = get().activeProjectId;
+      if (!projectId) { set((s) => ({ draft: { ...s.draft, consentFor: profileId } })); return true; }
+      const p = await client.call('account.consent', { id: profileId, projectId }).catch(fail("Couldn't confirm the account"));
+      if (!p) return false;
+      set((s) => ({ profiles: sortProfiles(s.profiles.map((x) => (x.id === p.id ? p : x))) }));
+      return true;
+    },
+    async setSessionAccount(sessionId, profileId, meteredConsent) {
+      try {
+        const session = await client.call('session.setAccount', { sessionId, profileId, ...(meteredConsent ? { meteredConsent: true } : {}) });
+        set((s) => ({ sessions: { ...s.sessions, [session.id]: session } }));
+        if (meteredConsent) await api.refreshProfiles();
+      } catch (e) {
+        fail("Couldn't switch the account")(e);
+      }
+    },
+    signInAccount: (accountId) => openLaunchTab({ type: 'account-login', accountId }),
     openPanel: (tab) => set({ rightPanel: { open: true, tab } }),
     togglePanel: () => set((s) => ({ rightPanel: { ...s.rightPanel, open: !s.rightPanel.open }, ...(s.rightPanel.open ? { panelMaximized: false } : {}) })),
     closePanel: () => set((s) => ({ rightPanel: { ...s.rightPanel, open: false }, panelMaximized: false })),

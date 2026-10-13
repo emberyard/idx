@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'ele
 import { parseBridgeArgs } from '../shared/bridge-args';
 import type {
   PreparedAttachment,
+  BundlePreview, BundleSaveResult, MainDiagnostics, ObsNotice, ObsReport,
   BridgeBootstrap, BrowserTab, DockedView, PopOutOutcome, ViewSpec, DataPlan, EditorId, HostInfo, IdxBridge, MenuCommand, MoveOutcome, PanelRect, Unsubscribe, UpdateStatus, WindowPatch, WindowState,
 } from '../shared/bridge';
 import { toIdxFileUrl } from '../shared/file-url';
@@ -114,6 +115,16 @@ const bridge: IdxBridge = {
     install: () => invoke<void>(IPC.updateInstall),
     getStatus: () => invoke<UpdateStatus>(IPC.updateGetStatus),
     onStatus: (cb) => subscribe<UpdateStatus>(IPC.updateStatus, cb),
+  },
+  obs: {
+    diagnostics: () => invoke<MainDiagnostics>(IPC.obsDiagnostics),
+    clearErrors: () => invoke<void>(IPC.obsClearErrors),
+    startupMs: () => invoke<number | null>(IPC.obsStartup),
+    bundlePreview: (note) => invoke<BundlePreview>(IPC.obsBundlePreview, note),
+    bundleSave: (note) => invoke<BundleSaveResult>(IPC.obsBundleSave, note),
+    revealLogs: () => invoke<void>(IPC.obsRevealLogs),
+    report: (r: ObsReport) => { ipcRenderer.send(IPC.obsReport, r); },
+    onNotice: (cb) => subscribe<ObsNotice>(IPC.obsNotice, cb),
   },
   onMenuCommand: (cb) => menuCommands.subscribe(cb),
   onFocusSession: (cb) => subscribe<{ projectId: string; sessionId: string }>(IPC.focusSession, cb),

@@ -8,17 +8,18 @@ const SPEC_METHODS = [
   'project.list', 'project.create', 'project.createSandbox', 'project.promote', 'project.archive', 'project.open',
   'session.list', 'session.create', 'session.resume', 'session.fork', 'session.send', 'session.interrupt',
   'session.cancelQueued', 'session.setPhoneAccess', 'session.phoneState', 'session.terminalChats', 'session.importTerminal', 'claude.defaults',
+  'diagnostics.info', 'metrics.week', 'metrics.record',
   'session.answerPermission', 'session.setModel', 'session.setMode', 'session.rename', 'session.archive',
   'terminal.open', 'terminal.write', 'terminal.resize', 'terminal.close',
   'files.tree', 'files.read', 'files.watch', 'attention.list', 'attention.dismiss',
   'window.register', 'window.saveLayout', 'window.list', 'profile.list', 'host.ping', 'host.version',
 ];
-const ADDED_METHODS = ['session.messages', 'window.unregister', 'files.reveal', 'session.commands', 'session.models', 'session.diff',
+const ADDED_METHODS = ['account.create', 'account.update', 'account.delete', 'account.status', 'account.consent', 'session.setAccount', 'session.messages', 'window.unregister', 'files.reveal', 'session.commands', 'session.models', 'session.diff',
   'session.quickStart', 'project.rename', 'settings.get', 'settings.set', 'session.setPinned',
-  'session.unarchive', 'project.unarchive', 'profile.setEnv', 'session.search', 'session.revert', 'mcp.status',
+  'session.unarchive', 'project.unarchive', 'project.saveAsProject', 'profile.setEnv', 'session.search', 'session.revert', 'mcp.status',
   'secrets.status', 'secrets.provide', 'secrets.reset', 'claude.check', 'gemini.check',
   'view.list', 'view.open', 'view.move', 'view.close', 'view.locate',
-  'session.stopTask'];
+  'session.stopTask', 'terminal.rerun'];
 const SPEC_EVENTS = ['session.event', 'terminal.data', 'attention.changed', 'project.changed', 'files.changed'];
 
 describe('rpc contract', () => {

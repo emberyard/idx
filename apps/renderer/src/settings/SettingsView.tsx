@@ -6,9 +6,9 @@ import { ClaudeCodePath } from './ClaudeCodePath';
 import { GeminiCliPath } from './GeminiCliPath';
 import { Connections } from './Connections';
 import { DataPrivacy } from './DataPrivacy';
+import { Diagnostics } from './Diagnostics';
 import { Card, Row, StackContext } from './parts';
-import { ProfileEnvEditor } from './ProfileEnv';
-import { GeminiSignInPicker, ResetSavedKeys } from './GeminiSignIn';
+import { Accounts } from './Accounts';
 import { ChevronDown, Monitor, Moon, Sun, UserRound } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useNarrowerThan } from '../lib/useElementWidth';
@@ -226,32 +226,6 @@ function Appearance() {
   );
 }
 
-function Profiles() {
-  const client = useClient();
-  const profiles = useAsync(() => client.call('profile.list', {}), []);
-  return (
-    <AsyncBoundary status={profiles.status} error={profiles.error} isEmpty={!profiles.data || profiles.data.length === 0} onRetry={profiles.retry}
-      errorTitle="Profiles didn't load" skeleton={<SkeletonList rows={2} label="Loading profiles" />}
-      empty={<EmptyState compact icon={UserRound} title="No profiles configured" description="The personal profile uses your normal login." />}>
-      <Card>
-        {(profiles.data ?? []).map((p) => (
-          <div key={p.id}>
-            <Row label={p.label} description={Object.keys(p.env).length ? undefined : 'No extra environment'}>
-              <div className="flex flex-col items-end gap-1">
-                <Badge>{p.provider}</Badge>
-                {p.provider === 'claude' ? null : Object.keys(p.env).map((k) => <code key={k} className="font-mono text-2xs text-muted-foreground">{`${k}=••••`}</code>)}
-              </div>
-            </Row>
-            {p.provider === 'claude' ? <div className="border-b border-border px-4 pb-3 pt-3 last:border-b-0"><ProfileEnvEditor profile={p} onSaved={profiles.retry} /></div> : null}
-            {p.provider === 'gemini' ? <div className="border-b border-border px-4 pb-3 pt-3 last:border-b-0"><GeminiSignInPicker profile={p} onSaved={profiles.retry} /></div> : null}
-          </div>
-        ))}
-        <ResetSavedKeys onReset={profiles.retry} />
-      </Card>
-    </AsyncBoundary>
-  );
-}
-
 /** Every key in the app, from the one table in config.ts (the menu and the key handlers read the same rows). */
 function Shortcuts() {
   const scopes = Object.keys(SHORTCUT_SCOPE_LABELS) as ShortcutScope[];
@@ -275,8 +249,8 @@ function Shortcuts() {
   );
 }
 
-const TITLES = { general: 'General', permissions: 'Permissions', appearance: 'Appearance', profiles: 'Profiles', connections: 'Connections', shortcuts: 'Shortcuts', archive: 'Archive', data: DATA_REMOVAL.copy.section, about: 'About', notices: 'Third-party notices' } as const;
-const BODY = { general: General, permissions: Permissions, appearance: Appearance, profiles: Profiles, connections: Connections, shortcuts: Shortcuts, archive: ArchiveSettings, data: DataPrivacy, about: About, notices: Notices } as const;
+const TITLES = { general: 'General', permissions: 'Permissions', appearance: 'Appearance', profiles: 'Accounts', connections: 'Connections', shortcuts: 'Shortcuts', archive: 'Archive', data: DATA_REMOVAL.copy.section, diagnostics: 'Diagnostics', about: 'About', notices: 'Third-party notices' } as const;
+const BODY = { general: General, permissions: Permissions, appearance: Appearance, profiles: Accounts, connections: Connections, shortcuts: Shortcuts, archive: ArchiveSettings, data: DataPrivacy, diagnostics: Diagnostics, about: About, notices: Notices } as const;
 
 export function SettingsView() {
   const section = useIdx((s) => s.settingsSection);

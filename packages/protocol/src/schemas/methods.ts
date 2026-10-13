@@ -1,8 +1,9 @@
 import { z } from 'zod';
-import { PERMISSION_ANSWER, SEARCH } from '../config.js';
+import { OBSERVABILITY, PERMISSION_ANSWER, SEARCH } from '../config.js';
+import { DiagnosticsInfo, MetricsWeek } from '../observability.js';
 import {
   Attention, Bounds, ClaudeCheck, ClaudeDefaults, PhoneState, TerminalChat, McpServer, HostSettings, FileDiff, FileEntry, ModelInfo, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, PermissionMode, GeminiCheck,
-  Profile, Project, Role, SecretsStatus, Session, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow, View, ViewSpec, WindowKind,
+  Account, AccountConfig, AccountKind, AccountLabel, AccountStatus, Profile, Project, Role, SecretsStatus, Session, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow, View, ViewSpec, WindowKind,
 } from './entities.js';
 
 /** One `session.search` hit: a message whose text matched, with a one-line snippet around the first match. */
@@ -40,6 +41,11 @@ export const TerminalOpenParams = z.object({
   rows: Rows,
   profileId: Id.optional(),
   launch: TerminalLaunch.optional(),
+  /**
+   * IDX-69: this tab existed before a relaunch (or is a popped-out view): its `launch` is offered (Run again / Resume),
+   * never run, even when no saved record is left (expired, deleted, corrupt). A live id still just reattaches.
+   */
+  restore: z.boolean().optional(),
 });
 export const TerminalOpenResult = z.object({
   terminalId: Id,
@@ -50,6 +56,12 @@ export const TerminalOpenResult = z.object({
   cols: Cols,
   rows: Rows,
   reattached: z.boolean(),
+  /**
+   * IDX-69: this terminal was restored after a relaunch: its saved output (dimmed, then a divider) is in `replay` and a
+   * fresh shell runs in the saved folder. `launch` is what the tab ran before; it is never re-run automatically
+   * (the tab offers Run again / Resume → `terminal.rerun`).
+   */
+  restored: z.object({ savedAt: Timestamp, launch: TerminalLaunch.optional() }).optional(),
 });
 export const FilesTreeParams = z.object({
   root: Id, dir: z.string().default(''), depth: z.number().int().min(1).max(8).default(1),
@@ -75,6 +87,26 @@ export const methods = {
     params: z.object({ id: Id, name: z.string().regex(/^[A-Z][A-Z0-9_]*$/), value: z.string().trim().min(1).nullable() }),
     result: Profile,
   },
+  /** IDX-68 Accounts. `config` secret fields: a value sets it, null clears it, absent keeps it. */
+  'account.create': {
+    params: z.object({ kind: AccountKind, label: AccountLabel, config: AccountConfig.partial().optional() }),
+    result: Account,
+  },
+  'account.update': {
+    params: z.object({
+      id: Id, label: AccountLabel.optional(),
+      config: z.record(z.string(), z.string().trim().max(4096).nullable()).optional(),
+    }),
+    result: Account,
+  },
+  /** Removes an added account (never a default one); its chats move to the provider's default account. */
+  'account.delete': { params: ById, result: Ok },
+  /** Safe status check (never reads a token file). */
+  'account.status': { params: ById, result: AccountStatus },
+  /** One-time confirm of a metered account for a project. */
+  'account.consent': { params: z.object({ id: Id, projectId: ProjectId }), result: Account },
+  /** IDX-68 "Continue with another account…": the chat's next turn runs on this account (never automatic). */
+  'session.setAccount': { params: z.object({ id: Id, profileId: Id, meteredConsent: z.boolean().optional() }), result: Session },
   /** IDX-34: where profile secrets are stored (Settings ▸ Profiles shows it under the key field). */
   'secrets.status': { params: Empty, result: SecretsStatus },
   /**
@@ -102,6 +134,8 @@ export const methods = {
   'project.open': { params: ByProjectId, result: Project },
   /** IDX addition (Settings ▸ Archive): un-archive only; unlike project.open it does not count as opening. */
   'project.unarchive': { params: ByProjectId, result: Project },
+  /** IDX-66: a quick chat becomes a project in place (its folder stays put) so it can hold several chats. */
+  'project.saveAsProject': { params: ByProjectId, result: Project },
 
   'session.list': {
     params: z.object({ projectId: ProjectId.optional(), includeArchived: z.boolean().optional() }),
@@ -115,13 +149,15 @@ export const methods = {
       title: z.string().optional(),
       model: z.string().min(1).optional(),
       permissionMode: PermissionMode.optional(),
+      /** IDX-68: the user just confirmed this metered account for the project (recorded once). */
+      meteredConsent: z.boolean().optional(),
     }),
     result: Session,
   },
   /** IDX addition: a project-less chat = a fresh sandbox plus a Claude session in it, in one call. */
   'session.quickStart': {
     // IDX-61: `firstPrompt` names the quick chat's folder `<date>-<first words>-<id>` (the prompt itself is sent after).
-    params: z.object({ profileId: Id.optional(), model: z.string().min(1).optional(), permissionMode: PermissionMode.optional(), firstPrompt: z.string().max(4000).optional() }),
+    params: z.object({ profileId: Id.optional(), model: z.string().min(1).optional(), permissionMode: PermissionMode.optional(), firstPrompt: z.string().max(4000).optional(), meteredConsent: z.boolean().optional() }),
     result: z.object({ project: Project, session: Session }),
   },
   'session.resume': { params: ById, result: Session },
@@ -210,6 +246,8 @@ export const methods = {
   'terminal.write': { params: z.object({ terminalId: Id, data: z.string() }), result: Ok },
   'terminal.resize': { params: z.object({ terminalId: Id, cols: Cols, rows: Rows }), result: Ok },
   'terminal.close': { params: z.object({ terminalId: Id }), result: Ok },
+  /** IDX-69: run a restored tab's saved launch again (a chat handoff resumes the chat, pausing its driver first). */
+  'terminal.rerun': { params: z.object({ terminalId: Id }), result: Ok },
 
   'files.tree': { params: FilesTreeParams, result: FilesTreeResult },
   'files.read': { params: FilesReadParams, result: FilesReadResult },
@@ -273,6 +311,12 @@ export const methods = {
   'gemini.check': { params: z.object({ ignoreSetting: z.boolean().optional(), profileId: z.string().optional() }), result: GeminiCheck },
   /** IDX-63: what a new chat inherits from ~/.claude/settings.json (mode picker default, phone access, thinking). */
   'claude.defaults': { params: Empty, result: ClaudeDefaults },
+  /** IDX-67: host health for Settings ▸ Diagnostics (versions, uptime, memory, running chats). Never content. */
+  'diagnostics.info': { params: Empty, result: DiagnosticsInfo },
+  /** IDX-67: per-day aggregate counters (oldest first) and timing stats for the last `days` days. */
+  'metrics.week': { params: z.object({ days: z.number().int().min(1).max(OBSERVABILITY.metrics.retentionDays).optional() }), result: MetricsWeek },
+  /** IDX-67: an in-app timing measured outside the host (startup, chat switch). */
+  'metrics.record': { params: z.object({ timing: z.enum(OBSERVABILITY.timings), ms: z.number().finite().nonnegative().max(3_600_000) }), result: Ok },
 } as const satisfies Record<string, MethodSpec>;
 
 export type MethodName = keyof typeof methods;

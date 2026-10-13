@@ -1,4 +1,4 @@
-import { Archive, ArrowLeft, HardDrive, Info, Keyboard, Palette, Plug, ShieldCheck, SlidersHorizontal, UserRound } from 'lucide-react';
+import { Activity, Archive, ArrowLeft, HardDrive, Info, Keyboard, Palette, Plug, ShieldCheck, SlidersHorizontal, UserRound } from 'lucide-react';
 import { DATA_REMOVAL } from '#config';
 import { cn } from '../lib/cn';
 import { useActions, useIdx } from '../store/context';
@@ -8,11 +8,12 @@ export const SECTIONS: { id: SettingsSection; label: string; icon: typeof Info }
   { id: 'general', label: 'General', icon: SlidersHorizontal },
   { id: 'permissions', label: 'Permissions', icon: ShieldCheck },
   { id: 'appearance', label: 'Appearance', icon: Palette },
-  { id: 'profiles', label: 'Profiles', icon: UserRound },
+  { id: 'profiles', label: 'Accounts', icon: UserRound },
   { id: 'connections', label: 'Connections', icon: Plug },
   { id: 'shortcuts', label: 'Shortcuts', icon: Keyboard },
   { id: 'archive', label: 'Archive', icon: Archive },
   { id: 'data', label: DATA_REMOVAL.copy.section, icon: HardDrive },
+  { id: 'diagnostics', label: 'Diagnostics', icon: Activity },
   { id: 'about', label: 'About', icon: Info },
 ];
 

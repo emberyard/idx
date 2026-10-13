@@ -1,0 +1,153 @@
+import { join } from 'node:path';
+import { ACCOUNTS, ACCOUNT_KIND_INFO, type AccountKindId } from '@idx/protocol/config';
+import type { AccountConfig } from '@idx/protocol/schemas';
+
+/** What an account does to its CLI's env: inherited `unset` vars are removed first, then `env` is applied. */
+export interface LaunchEnv {
+  env: Record<string, string>;
+  unset: string[];
+}
+
+export interface AccountEnvInput {
+  id: string;
+  kind: AccountKindId;
+  /** Plain config plus decrypted secret fields (host-only; never sent to a window). */
+  config: AccountConfig;
+  /** The user's own extra variables (Settings ▸ Accounts ▸ Extra variables); applied last. */
+  extraEnv?: Record<string, string> | undefined;
+  /** The IDX data root (per-account CLI folders live under `<root>/accounts/<id>/`). */
+  dataRoot: string;
+}
+
+const has = (v: string | undefined): v is string => typeof v === 'string' && v.trim() !== '';
+const without = (list: readonly string[], keep: Record<string, string>): string[] => list.filter((k) => !(k in keep));
+
+/** The folder IDX makes for an account (Claude config dir / Gemini home). */
+export function accountFolder(dataRoot: string, id: string, kind: AccountKindId): string | undefined {
+  if (kind === 'claude-subscription') return join(dataRoot, ACCOUNTS.dirName, id, ACCOUNTS.claudeDirName);
+  if (geminiAuthTypeFor(kind) !== undefined) return join(dataRoot, ACCOUNTS.dirName, id, ACCOUNTS.geminiHomeName);
+  return undefined;
+}
+
+/** The auth type a managed Gemini account's own settings file names (ACP reads it, not env). */
+export function geminiAuthTypeFor(kind: AccountKindId): string | undefined {
+  switch (kind) {
+    case 'gemini-api-key': return ACCOUNTS.geminiAuthTypes.apiKey;
+    case 'gemini-google': return ACCOUNTS.geminiAuthTypes.google;
+    case 'gemini-vertex': return ACCOUNTS.geminiAuthTypes.vertex;
+    default: return undefined;
+  }
+}
+
+/** True when the account bills per token: by kind, or because its extra variables carry a metered credential. */
+export function meteredAccount(kind: AccountKindId, extraEnvNames: readonly string[]): boolean {
+  return ACCOUNT_KIND_INFO[kind].metered || extraEnvNames.some((k) => ACCOUNTS.meteredEnv.includes(k));
+}
+
+/** The Claude config folder a subscription account uses (its own, or the advanced "existing folder"). */
+export function claudeConfigDirFor(i: Pick<AccountEnvInput, 'id' | 'config' | 'dataRoot'>): string {
+  return has(i.config.configDir) ? i.config.configDir : accountFolder(i.dataRoot, i.id, 'claude-subscription')!;
+}
+
+/** What is missing before the account can run, in words; undefined when complete. */
+export function missingConfig(kind: AccountKindId, c: AccountConfig): string | undefined {
+  switch (kind) {
+    case 'claude-api-key':
+    case 'gemini-api-key':
+      return has(c.apiKey) ? undefined : 'Needs an API key';
+    case 'claude-bedrock': {
+      const keys = has(c.awsAccessKeyId) || has(c.awsSecretAccessKey);
+      if (keys && !(has(c.awsAccessKeyId) && has(c.awsSecretAccessKey))) return 'Needs both the access key ID and the secret';
+      return has(c.awsProfile) || keys || has(c.awsBearerToken) ? undefined : 'Needs an AWS profile, access keys or a Bedrock API key';
+    }
+    case 'claude-vertex':
+      return has(c.gcpProject) ? (has(c.region) ? undefined : 'Needs a region') : 'Needs a Google Cloud project';
+    case 'gemini-vertex':
+      return has(c.gcpProject) || has(c.googleApiKey) ? (has(c.region) || has(c.googleApiKey) ? undefined : 'Needs a location') : 'Needs a Google Cloud project';
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * The exact env change each account type makes to its CLI. Defaults change nothing (zero setup: plain `claude` /
+ * `gemini`). Every other type removes the inherited credentials that would outrank or mix with its own (Claude
+ * precedence: cloud provider > ANTHROPIC_AUTH_TOKEN > ANTHROPIC_API_KEY > … > /login), then sets its own.
+ * Pure: reads no file, touches no Keychain.
+ */
+export function buildAccountEnv(i: AccountEnvInput): LaunchEnv {
+  const c = i.config;
+  const env: Record<string, string> = {};
+  const E = ACCOUNTS.env;
+  const pinModels = (): void => {
+    const m = ACCOUNTS.claudeModelEnv;
+    if (has(c.model)) env[m.model] = c.model;
+    if (has(c.opusModel)) env[m.opus] = c.opusModel;
+    if (has(c.sonnetModel)) env[m.sonnet] = c.sonnetModel;
+    if (has(c.haikuModel)) env[m.haiku] = c.haikuModel;
+  };
+  let unsetFrom: readonly string[] = [];
+  switch (i.kind) {
+    case 'claude-default':
+    case 'gemini-default':
+      break;
+    case 'claude-subscription':
+      env[E.claudeConfigDir] = claudeConfigDirFor(i);
+      if (has(c.secureStorageDir)) env[E.claudeSecureStorage] = c.secureStorageDir;
+      unsetFrom = [...ACCOUNTS.claudeCredentialEnv, ...ACCOUNTS.claudeLoginDirEnv, ...ACCOUNTS.awsCredentialEnv, ...ACCOUNTS.claudeVertexEnv];
+      break;
+    case 'claude-api-key':
+      if (has(c.apiKey)) env[E.anthropicApiKey] = c.apiKey;
+      unsetFrom = [...ACCOUNTS.claudeCredentialEnv, ...ACCOUNTS.claudeVertexEnv];
+      break;
+    case 'claude-bedrock':
+      env[E.useBedrock] = '1';
+      if (has(c.awsBearerToken)) env.AWS_BEARER_TOKEN_BEDROCK = c.awsBearerToken;
+      else if (has(c.awsAccessKeyId) && has(c.awsSecretAccessKey)) {
+        env.AWS_ACCESS_KEY_ID = c.awsAccessKeyId;
+        env.AWS_SECRET_ACCESS_KEY = c.awsSecretAccessKey;
+        if (has(c.awsSessionToken)) env.AWS_SESSION_TOKEN = c.awsSessionToken;
+      } else if (has(c.awsProfile)) env.AWS_PROFILE = c.awsProfile;
+      // Optional since Claude Code reads the profile's region too; set it to override (docs: region resolution order).
+      if (has(c.region)) env.AWS_REGION = c.region;
+      pinModels();
+      unsetFrom = [...ACCOUNTS.claudeCredentialEnv, ...ACCOUNTS.awsCredentialEnv, ...ACCOUNTS.claudeVertexEnv, ...ACCOUNTS.claudeModelPinEnv];
+      break;
+    case 'claude-vertex':
+      env[E.useVertex] = '1';
+      if (has(c.region)) env.CLOUD_ML_REGION = c.region;
+      if (has(c.gcpProject)) env.ANTHROPIC_VERTEX_PROJECT_ID = c.gcpProject;
+      if (has(c.gcpCredentialsFile)) env.GOOGLE_APPLICATION_CREDENTIALS = c.gcpCredentialsFile;
+      pinModels();
+      unsetFrom = [...ACCOUNTS.claudeCredentialEnv, ...ACCOUNTS.awsCredentialEnv, ...ACCOUNTS.claudeModelPinEnv];
+      break;
+    case 'gemini-api-key':
+      env[E.geminiHome] = accountFolder(i.dataRoot, i.id, i.kind)!;
+      if (has(c.apiKey)) env[E.geminiApiKey] = c.apiKey;
+      env[E.geminiAuthType] = ACCOUNTS.geminiAuthTypes.apiKey;
+      unsetFrom = ACCOUNTS.geminiCredentialEnv;
+      break;
+    case 'gemini-google':
+      env[E.geminiHome] = has(c.geminiHome) ? c.geminiHome : accountFolder(i.dataRoot, i.id, i.kind)!;
+      // Tokens stay in this account's own folder, not the one shared Keychain entry every `gemini` uses.
+      env[E.geminiFileStorage] = 'true';
+      env[E.geminiAuthType] = ACCOUNTS.geminiAuthTypes.google;
+      if (has(c.gcpProject)) env.GOOGLE_CLOUD_PROJECT = c.gcpProject; // Code Assist Standard / Enterprise
+      unsetFrom = ACCOUNTS.geminiCredentialEnv;
+      break;
+    case 'gemini-vertex':
+      env[E.geminiHome] = accountFolder(i.dataRoot, i.id, i.kind)!;
+      env[E.googleVertex] = 'true';
+      env[E.geminiAuthType] = ACCOUNTS.geminiAuthTypes.vertex;
+      if (has(c.gcpProject)) env.GOOGLE_CLOUD_PROJECT = c.gcpProject;
+      if (has(c.region)) env.GOOGLE_CLOUD_LOCATION = c.region;
+      if (has(c.googleApiKey)) env.GOOGLE_API_KEY = c.googleApiKey;
+      if (has(c.gcpCredentialsFile)) env.GOOGLE_APPLICATION_CREDENTIALS = c.gcpCredentialsFile;
+      unsetFrom = ACCOUNTS.geminiCredentialEnv;
+      break;
+  }
+  // The user's extra variables apply last, as before (MCP keys etc.).
+  Object.assign(env, i.extraEnv ?? {});
+  return { env, unset: [...new Set(without(unsetFrom, env))] };
+}
+

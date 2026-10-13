@@ -136,11 +136,13 @@ export class SecretStore {
    */
   reset(): SecretsStatus {
     this.deps.db.transaction(() => {
-      for (const r of this.deps.db.prepare('SELECT id, env FROM profiles').all() as Array<{ id: string; env: string }>) {
+      for (const r of this.deps.db.prepare('SELECT id, env, config FROM profiles').all() as Array<{ id: string; env: string; config: string }>) {
         const env = JSON.parse(r.env) as Record<string, unknown>;
+        const config = JSON.parse(r.config) as Record<string, unknown>;
         const kept = Object.fromEntries(Object.entries(env).filter(([, v]) => typeof v === 'string'));
-        if (Object.keys(kept).length !== Object.keys(env).length) {
-          this.deps.db.prepare('UPDATE profiles SET env = ? WHERE id = ?').run(JSON.stringify(kept), r.id);
+        const keptConfig = Object.fromEntries(Object.entries(config).filter(([, v]) => typeof v === 'string')); // IDX-68 sealed account fields
+        if (Object.keys(kept).length !== Object.keys(env).length || Object.keys(keptConfig).length !== Object.keys(config).length) {
+          this.deps.db.prepare('UPDATE profiles SET env = ?, config = ? WHERE id = ?').run(JSON.stringify(kept), JSON.stringify(keptConfig), r.id);
         }
       }
       this.deps.db.prepare('DELETE FROM secrets').run();
@@ -185,7 +187,7 @@ export class SecretStore {
   read(ref: string): string {
     const key = this.#requireKey();
     const row = this.deps.db.prepare('SELECT * FROM secrets WHERE id = ?').get(ref) as SecretRow | undefined;
-    if (!row) throw conflict(`A saved key is missing (${ref}); enter it again in Settings ▸ Profiles`);
+    if (!row) throw conflict(`A saved key is missing (${ref}); enter it again in Settings ▸ Accounts`);
     return open(key, row, row.id);
   }
 

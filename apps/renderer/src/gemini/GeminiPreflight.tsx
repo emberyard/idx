@@ -1,4 +1,4 @@
-import { AGY_CHAT, GEMINI_AUTH_LABELS } from '#config';
+import { ACCOUNTS, AGY_CHAT, GEMINI_AUTH_LABELS } from '#config';
 import { CircleCheck, SquareTerminal, TriangleAlert } from 'lucide-react';
 import type { GeminiCheck } from '../host/rpc';
 import { useActions, useClient, useIdx } from '../store/context';
@@ -11,7 +11,8 @@ function useGeminiProfileId(): string | null {
   return useIdx((s) => {
     const draft = s.profiles.find((p) => p.id === s.draft.profileId);
     if (draft?.provider === 'gemini') return draft.id;
-    return s.profiles.find((p) => p.provider === 'gemini')?.id ?? null;
+    // ticket 68: the built-in Gemini account (your setup) first; never a metered one by default.
+    return s.profiles.find((p) => p.id === ACCOUNTS.defaultIds.gemini)?.id ?? s.profiles.find((p) => p.provider === 'gemini' && !p.metered)?.id ?? null;
   });
 }
 

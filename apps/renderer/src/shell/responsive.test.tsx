@@ -82,10 +82,10 @@ describe('composer: pickers go icon-only on a compact slab', () => {
     ro.resizeAll(LAYOUT.composerCompactMaxWidth - 1);
     expect(toolbar).toHaveAttribute('data-compact', 'true');
     const model = screen.getByRole('button', { name: /^Model:/ });
-    const profile = screen.getByRole('button', { name: 'Profile: Personal' });
+    const profile = screen.getByRole('button', { name: 'Account: Personal' });
     expect(model.querySelector('.truncate')).toBeNull();
     expect(profile).not.toHaveTextContent('Personal');
-    expect(profile.getAttribute('title')).toMatch(/^Profile: Personal/); // the full name on hover
+    expect(profile.getAttribute('title')).toMatch(/^Account: Personal/); // the full name on hover
     // The mode chip keeps its label: it is the safety-relevant one.
     expect(screen.getByRole('button', { name: /^Mode:/ })).toHaveTextContent(/\w/);
   });
@@ -93,7 +93,7 @@ describe('composer: pickers go icon-only on a compact slab', () => {
     renderWithIdx(<Composer />, { state: { ...chat, activeSessionByProject: {}, draft: { model: null, mode: 'ask' as const, profileId: 'personal' } } });
     ro.resizeAll(LAYOUT.composerCompactMaxWidth);
     expect(screen.getByRole('group', { name: 'Message options' })).not.toHaveAttribute('data-compact');
-    expect(screen.getByRole('button', { name: 'Profile: Personal' })).toHaveTextContent('Personal');
+    expect(screen.getByRole('button', { name: 'Account: Personal' })).toHaveTextContent('Personal');
   });
 });
 
