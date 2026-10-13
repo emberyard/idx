@@ -1,12 +1,12 @@
 # IDX
 
 A macOS desktop app that hosts every AI coding session (Claude Code first) per project, chat-first,
-and survives restarts. Successor to Yantra. The display name is the `PRODUCT_NAME` constant in
+and survives restarts. Successor to Yantra. Current release: v0.1.7 (13 Oct 2026, signed, notarized, auto-updating). The display name is the `PRODUCT_NAME` constant in
 `packages/protocol/src/config.ts`; the codename `idx` is fixed (`@idx/*`, `dev.emberyard.idx`).
 
 ## Repo layout
 
-pnpm workspace (`apps/*`, `packages/*`, `packages/salvage/*`). Not every package exists on `main` yet.
+pnpm workspace (`apps/*`, `packages/*`, `packages/salvage/*`). Everything below is on `main` except features still in open PRs (accounts, diagnostics, terminal restore, project-first navigation, Browser v2, Antigravity chat view).
 
 | Path | What it is |
 |---|---|
@@ -15,8 +15,8 @@ pnpm workspace (`apps/*`, `packages/*`, `packages/salvage/*`). Not every package
 | `apps/renderer` | React UI loaded by every window (subsystem D). |
 | `packages/protocol` | zod schemas, RPC methods/events, RPC client/server, and all config constants (`config.ts`). |
 | `packages/adapter-claude` | Claude Code driver via the Agent SDK, using the installed `claude` CLI. |
-| `packages/adapter-gemini` | Gemini driver, PTY-backed (subsystem E). |
-| `packages/tokens` | Design tokens (currently a stub exporting `windowBackground`; D replaces it). |
+| `packages/adapter-gemini` | Gemini CLI over ACP in the chat view (v0.1.7), with the terminal as fallback; the Antigravity `agy` stream-json driver is in review and is business-accounts-only. |
+| `packages/tokens` | Design tokens (OKLCH tokens for both themes, with contrast tests). |
 | `packages/salvage/pty` | PTY manager ported from Yantra (subsystem E). |
 
 ## Prerequisites
@@ -25,7 +25,7 @@ pnpm workspace (`apps/*`, `packages/*`, `packages/salvage/*`). Not every package
 - Node 22 (`.nvmrc`). With nvm: `export PATH="$HOME/.nvm/versions/node/v22.22.2/bin:$PATH"`.
 - pnpm 12. The exact version is in the root `package.json` `packageManager` field (`corepack enable` picks it up).
 - Claude Code CLI at `~/.local/bin/claude`, already logged in (`claude` once in a terminal).
-- Optional: `agy` (Antigravity) or `gemini` CLI for the Gemini profile.
+- Optional: `gemini` CLI (paid, API-key or company plans; Google ended free personal use in the CLI on 18 Jun 2026) or `agy` (Antigravity; chat view only for business accounts, personal logins stay in the terminal).
 
 ```sh
 pnpm install
@@ -102,7 +102,7 @@ your logged-in account, which spends tokens.
 ## Profiles, storage, lockfile
 
 - Profiles are env maps applied to a session's provider process. `personal` = Claude with no extra env (seeded).
-  A Gemini profile uses `agy` / `gemini`.
+  A Gemini profile uses `gemini` over ACP (or `agy`, terminal-only unless it is a business account). Settings ▸ Accounts replaces Profiles once PR #28 ships.
 - SQLite database: `<data>/idx.db` (projects, sessions, windows, profiles, message cache). Claude transcripts
   stay in `~/.claude/projects`.
 - `<data>/host.json` is the host lockfile, mode `0600`: `{ pid, port, token, version, protocol, startedAt }`.
