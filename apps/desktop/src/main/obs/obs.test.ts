@@ -160,6 +160,28 @@ describe('verifier round (IDX-67)', () => {
     expect(tail.join('\n')).not.toMatch(/abc123|hunter2/);
   });
 
+  it('IDX-82: leaves out log lines an earlier version wrote, keeps this version\'s', () => {
+    const dataDir = mkdtempSync(join(tmpdir(), 'idx-mainobs-ver-'));
+    mkdirSync(join(dataDir, 'logs'), { recursive: true });
+    writeFileSync(join(dataDir, 'logs', OBSERVABILITY.log.versionSinceFile), JSON.stringify({ version: '0.1.8', since: 0 }));
+    const old = JSON.stringify({ ts: new Date(1_000).toISOString(), level: 'info', component: 'main', msg: 'old build line about payroll-project' });
+    writeFileSync(join(dataDir, 'logs', OBSERVABILITY.log.mainFile), `${old}\n`);
+    const deps = {
+      dataDir, home: HOME, version: '0.1.11', now: () => 5_000,
+      app: { name: 'IDX', version: '0.1.11', flavor: 'prod', packaged: true },
+      runtime: { electron: '44', chrome: '1', node: '22', v8: '1' }, os: { platform: 'darwin', release: '25', arch: 'arm64' },
+      uptimeMs: () => 1, rssBytes: () => 1, hostPid: () => undefined,
+    };
+    const obs = new MainObservability(deps);
+    expect(obs.versionSince).toBe(5_000);
+    obs.logger('main')('info', 'new build line');
+    const tail = obs.logTail(OBSERVABILITY.log.mainFile);
+    expect(tail).toContain('new build line');
+    expect(tail).not.toContain('payroll-project');
+    // The marker is kept: a later start of the same version filters from the same moment.
+    expect(new MainObservability({ ...deps, now: () => 9_000 }).versionSince).toBe(5_000);
+  });
+
   it('counts this week\'s errors over every record, not only the shown ones', () => {
     let t = Date.now();
     const { obs } = setup(() => t);

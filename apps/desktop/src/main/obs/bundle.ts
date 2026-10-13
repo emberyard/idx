@@ -71,6 +71,7 @@ function readme(when: Date): string {
     '',
     'Contains: versions, system info, Settings > Diagnostics, recent error records, a month of usage counts,',
     'settings with secrets removed, and the newest part of the app logs (home folder shown as ~, secrets removed).',
+    'Log lines written by earlier versions of the app are left out.',
     'Does not contain: chats, prompts, answers, file contents, keys or tokens.',
     '',
   ].join('\n');
