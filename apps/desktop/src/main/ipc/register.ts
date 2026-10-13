@@ -35,6 +35,11 @@ export interface IpcDeps {
   captureFullTab?(tabId: string): Promise<string | null>;
   updater: Pick<UpdaterController, 'check' | 'install' | 'getStatus'>;
   showProjectMenu(windowId: string, projectId: string): void;
+  /**
+   * IDX-104: "New chat in this project" asked from another window: the window holding the project starts it. `fresh` =
+   * that window was just opened (its page is still loading).
+   */
+  newChatIn?(windowId: string, projectId: string, fresh: boolean): void;
   openExternal(url: string): Promise<void>;
   pickFolder(windowId: string): Promise<string | null>;
   lastScreenshot(): Promise<string | null>;
@@ -129,10 +134,14 @@ export function registerIpc(ipc: IpcLike, d: IpcDeps): void {
   });
   // IDX-76: the one open rule (sidebar, project browser, ⌘K, Home): see WindowManager.openPlace.
   handle(IPC.windowOpenPlace, (e, [projectId, opts]) => {
-    return d.windows.openPlace(projectId, who(e), {
+    const fresh = d.windows.windowOf(projectId) === undefined;
+    const r = d.windows.openPlace(projectId, who(e), {
       ...(opts.newWindow === true ? { newWindow: true } : {}),
       ...(opts.sessionId !== undefined ? { sessionId: opts.sessionId } : {}),
     });
+    // IDX-104: the chat starts in the window that holds the project (focused by openPlace), not only a focus.
+    if (opts.newChat === true && !r.here) d.newChatIn?.(r.windowId, projectId, fresh);
+    return r;
   });
   // Polish A: ⌘⇧T with no closed tab left in this window brings back the last closed window (true when one came back).
   handle(IPC.windowReopenClosed, async (e) => { who(e); return (await d.windows.reopenClosed()) !== undefined; });

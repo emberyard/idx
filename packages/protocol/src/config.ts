@@ -750,6 +750,8 @@ export const RENDERER = {
   filePickerLimit: 50,
   paletteLimit: 40,
   terminalInitial: { cols: 80, rows: 24 },
+  /** IDX-104: a window asked (from another window) to start a new chat waits at most this long for its own boot. */
+  newChatInBootWaitMs: 30_000,
   terminalOnlyCommands: ['login', 'logout', 'plugin', 'hooks', 'memory', 'voice', 'vim', 'theme', 'config', 'doctor'],
   fileUrlScheme: 'idx-file',
   storage: { theme: 'idx.theme', prefs: 'idx.prefs', updateDismissed: 'idx.update.dismissed', windowsTipDismissed: 'idx.tip.windows' },

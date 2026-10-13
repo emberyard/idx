@@ -34,6 +34,11 @@ const dockedViews = heldChannel<DockedView>((deliver) => {
   ipcRenderer.on(IPC.viewDocked, (_e: IpcRendererEvent, v: DockedView) => deliver(v));
 }, MENU_COMMAND_QUEUE_MAX);
 
+// IDX-104: a new-chat request for a window main just opened arrives before the app subscribes: hold it.
+const newChatRequests = heldChannel<{ projectId: string }>((deliver) => {
+  ipcRenderer.on(IPC.newChatIn, (_e: IpcRendererEvent, t: { projectId: string }) => deliver(t));
+}, MENU_COMMAND_QUEUE_MAX);
+
 // Polish A: the host endpoint is listened for from preload time (a late subscriber gets the latest one).
 const hostUpdates = latestChannel<HostInfo>((deliver) => {
   ipcRenderer.on(IPC.hostChanged, (_e: IpcRendererEvent, h: HostInfo) => deliver(h));
@@ -136,6 +141,7 @@ const bridge: IdxBridge = {
   },
   onMenuCommand: (cb) => menuCommands.subscribe(cb),
   onFocusSession: (cb) => subscribe<{ projectId: string; sessionId: string }>(IPC.focusSession, cb),
+  onNewChatIn: (cb) => newChatRequests.subscribe(cb),
 };
 
 contextBridge.exposeInMainWorld('idx', bridge);

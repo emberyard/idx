@@ -117,6 +117,11 @@ export interface Actions {
   openSaveAsProject(projectId: string): void;
   /** ticket 66: a new chat in this project (focuses the project's window when another window holds it). */
   newChatInProject(projectId: string): Promise<void>;
+  /**
+   * IDX-104: another window asked for a new chat in `projectId`, which this window holds: once this window has booted,
+   * the project comes to the front with a new chat and the caret in its composer.
+   */
+  startNewChatHere(projectId: string): Promise<void>;
   /** ticket 66: answer the "Save as project…" ask: in place (folder stays), moved to a picked folder, or cancelled. */
   answerSaveAsProject(choice: 'in-place' | 'move' | 'cancel'): Promise<void>;
   send(input: { text: string; attachments: AttachmentRef[]; mode: SendMode }): Promise<SendResult>;
@@ -236,6 +241,17 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     set((s) => ({ activeSessionByProject: { ...s.activeSessionByProject, [projectId]: sessionId }, view: 'chat' }));
     if (sessionId && !get().messagesLoad[sessionId]) void loadMessages(client, store, sessionId);
   };
+
+  /** IDX-104: resolves true once this window has booted (false after RENDERER.newChatInBootWaitMs or a boot error). */
+  const booted = (): Promise<boolean> => new Promise((resolve) => {
+    if (get().boot.status === 'ready') { resolve(true); return; }
+    const done = (ok: boolean) => { clearTimeout(timer); off(); resolve(ok); };
+    const off = store.subscribe((s) => {
+      if (s.boot.status === 'ready') done(true);
+      else if (s.boot.status === 'error') done(false);
+    });
+    const timer = setTimeout(() => done(false), RENDERER.newChatInBootWaitMs);
+  });
 
   const openProject = async (projectId: string) => {
     set((s) => ({
@@ -617,10 +633,19 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     },
     openSaveAsProject: (projectId) => set({ saveAsProject: { projectId, then: 'none' } }),
     async newChatInProject(projectId) {
-      // ticket 76: same open rule as every other surface; a project shown in another window gets its new chat there.
-      if (!get().windowProjectIds.includes(projectId) && !(await preload().openPlace(projectId)).here) return;
+      // ticket 76: same open rule as every other surface. IDX-104: a project shown in another window (or opened in a new
+      // one) gets its new chat THERE: main asks that window to start it (startNewChatHere), not only to come forward.
+      if (!get().windowProjectIds.includes(projectId) && !(await preload().openPlace(projectId, { newChat: true })).here) return;
       await openProject(projectId);
       await newSession();
+    },
+    async startNewChatHere(projectId) {
+      if (!(await booted())) return;
+      const p = get().projects[projectId];
+      if (!p || p.archived) return;
+      await openProject(projectId);
+      await newSession();
+      set((s) => ({ view: 'chat', composerFocus: s.composerFocus + 1 }));
     },
     async answerSaveAsProject(choice) {
       const ask = get().saveAsProject;

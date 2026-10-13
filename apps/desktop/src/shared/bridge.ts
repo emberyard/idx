@@ -163,7 +163,8 @@ export interface IdxBridge {
      * IDX-76 the one open rule: focus the window that has the project; else open it here when this is a main window
      * (`here: true`, the renderer adds the tab); else a new window for it. `newWindow` forces a new window.
      */
-    openPlace(projectId: string, opts?: { newWindow?: boolean; sessionId?: string }): Promise<{ here: boolean; windowId: string }>;
+    /** IDX-104: `newChat` = the window that ends up holding the project (not this one) starts a new chat there. */
+    openPlace(projectId: string, opts?: { newWindow?: boolean; sessionId?: string; newChat?: boolean }): Promise<{ here: boolean; windowId: string }>;
     /** Polish A: reopens the last window the user closed this run (true), or false when there is none. */
     reopenClosed(): Promise<boolean>;
     /** Pops the native project-tab context menu ("Move to Window ›"). */
@@ -269,6 +270,8 @@ export interface IdxBridge {
   };
   onMenuCommand(cb: (command: MenuCommand) => void): Unsubscribe;
   onFocusSession(cb: (target: { projectId: string; sessionId: string }) => void): Unsubscribe;
+  /** IDX-104: another window asked for a new chat in this window's project (held until the app subscribes). */
+  onNewChatIn(cb: (target: { projectId: string }) => void): Unsubscribe;
 }
 
 declare global {

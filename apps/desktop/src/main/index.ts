@@ -544,6 +544,13 @@ async function main(): Promise<void> {
       captureTab: (tabId) => saveClipboardImageTo(clipboardImageDir, () => browser.capture(tabId)),
       captureFullTab: (tabId) => saveClipboardImageTo(clipboardImageDir, () => browser.captureFull(tabId)),
       browserViewWindow,
+      // IDX-104: a window main just opened gets the request once its page has loaded (the preload holds it until the app
+      // subscribes); a window already up gets it now.
+      newChatIn: (wid, projectId, fresh) => {
+        const deliver = (): void => windows.send(wid, IPC.newChatIn, { projectId });
+        const wc = fresh ? factory.browserWindow(wid)?.webContents : undefined;
+        if (wc) wc.once('did-finish-load', deliver); else deliver();
+      },
       devServers: (projectId) => devScanner.current(projectId),
       openInChrome: async (url) => {
         if ((await execText('open', ['-a', C.CHROME_APP_NAME, url], C.SHELL_TIMEOUT_MS.openEditor, true)) === null) await shell.openExternal(url);

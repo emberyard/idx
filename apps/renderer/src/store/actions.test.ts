@@ -23,6 +23,29 @@ function setup(status: 'idle' | 'working' | null) {
 }
 
 describe('actions', () => {
+  it('IDX-104: New chat in a project open in another window asks main to start it THERE (newChat), nothing here', async () => {
+    const { store, host, actions } = setup(null);
+    store.setState((s) => ({ projects: { ...s.projects, p2: makeProject({ id: 'p2', kind: 'repo' }) } }));
+    vi.mocked(pm().openPlace).mockResolvedValueOnce({ here: false });
+    await actions.newChatInProject('p2');
+    expect(pm().openPlace).toHaveBeenCalledWith('p2', { newChat: true });
+    expect(host.calls.some((c) => c.method === 'session.create')).toBe(false);
+    expect(store.getState().activeProjectId).toBe('p1');
+  });
+  it('IDX-104: the window asked to start the chat brings the project forward, creates it and focuses the composer once booted', async () => {
+    const { store, host, actions } = setup(null);
+    store.setState((s) => ({ boot: { status: 'loading', error: null }, projects: { ...s.projects, p2: makeProject({ id: 'p2', kind: 'repo' }) }, windowProjectIds: ['p1', 'p2'] }));
+    const pending = actions.startNewChatHere('p2');
+    await Promise.resolve();
+    expect(host.calls.some((c) => c.method === 'session.create')).toBe(false); // still booting: waits
+    const focus = store.getState().composerFocus;
+    store.setState({ boot: { status: 'ready', error: null } });
+    await pending;
+    expect(host.calls.find((c) => c.method === 'session.create')?.params).toMatchObject({ projectId: 'p2' });
+    expect(store.getState().activeProjectId).toBe('p2');
+    expect(store.getState().activeSessionByProject.p2).toBe('new');
+    expect(store.getState().composerFocus).toBeGreaterThan(focus);
+  });
   it('⌘W closes the session view: deselects the session and collapses the right panel; in Settings it closes Settings', () => {
     const { store, actions } = setup('idle');
     store.setState({ rightPanel: { open: true, tab: 'diff' } });
