@@ -80,8 +80,8 @@ function TaskRow({ task, sessionId, messages, now }: { task: TaskPart; sessionId
           <span className="truncate">{taskKind(task)}{task.background ? ' · background' : ''}</span>
           {task.tokens !== undefined ? <><span aria-hidden>·</span><span>{formatTokens(task.tokens)} tokens</span></> : null}
         </span>
-        {/* A subagent's summary is its whole report (the card shows it); shells and monitors get their one line. */}
-        {task.summary && task.status !== 'running' && task.taskType !== 'local_agent' ? <span className="truncate text-xs text-muted-foreground" title={task.summary}>{task.summary}</span> : null}
+        {/* A subagent's summary is its whole report (the card shows it); shells and monitors get their one line, unless it only repeats the title. */}
+        {task.summary && task.status !== 'running' && task.taskType !== 'local_agent' && !task.summary.includes(task.description) ? <span className="truncate text-xs text-muted-foreground" title={task.summary}>{task.summary}</span> : null}
       </div>
       <div className="flex shrink-0 items-center gap-0.5">
         {file ? (

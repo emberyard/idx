@@ -40,6 +40,8 @@ export interface StartHostOptions {
   claudePreflight?: boolean | undefined;
   /** IDX-63: what new chats inherit from ~/.claude/settings.json (the daemon with the real driver). */
   claudeDefaults?: (() => ClaudeDefaults) | undefined;
+  /** Real CLI runs: warn when a chat's transcript is not being written. */
+  checkTranscripts?: boolean | undefined;
   /** IDX-63: Claude transcript access for terminal chats; the real SDK functions when absent. */
   claudeSessions?: SessionStoreFns | undefined;
   /** Cold-start model list (no session needed); gets the host's `claude` resolver. Absent = the cache only. */
@@ -173,6 +175,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     ...deps, drivers, projects, profiles, attention, settings, ...(options.claudePreflight ? { claudeCli, geminiCli } : {}), ...(modelProbe ? { modelProbe } : {}),
     // IDX-63: real Claude settings only where a real CLI runs (tests and fake-driver runs pass their own or none).
     ...(options.claudeDefaults ? { claudeDefaults: options.claudeDefaults } : {}),
+    ...(options.checkTranscripts ? { checkTranscripts: true } : {}),
     ...(options.claudeSessions ? { claudeSessions: options.claudeSessions } : {}),
   });
   applyNavMigration(projects, db, log);

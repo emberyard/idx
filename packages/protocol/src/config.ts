@@ -240,6 +240,56 @@ export const CLAUDE_PAUSE_GRACE_MS = 5000;
  * IDX-63 terminal parity. How IDX starts a Claude chat so it behaves like `claude` in a terminal, and how it keeps
  * terminal and IDX in step on the same conversation.
  */
+/**
+ * Claude Code session markers (switch test, 13 Oct). IDX launched from inside a Claude Code session (`open -a IDX` run
+ * by an agent) inherits that session's identity: children then think they are its subagents/children ("Transcript
+ * saving is off — inherited CLAUDE_CODE_CHILD_SESSION marker") and could reach the parent's messaging socket. These are
+ * removed from IDX's own env at startup (desktop main and host), before anything is spawned. Names checked against the
+ * CLI 2.1.295 binary. User configuration is kept: CLAUDE_CONFIG_DIR, CLAUDE_SECURESTORAGE_CONFIG_DIR, ANTHROPIC_*,
+ * CLAUDE_CODE_USE_BEDROCK / _VERTEX, AWS_*, model / effort / limit settings.
+ */
+export const CLAUDE_SESSION_ENV = {
+  names: [
+    'CLAUDECODE', 'CLAUDE_PID', 'CLAUDE_CODE_ENTRYPOINT', 'CLAUDE_CODE_EXECPATH',
+    'CLAUDE_CODE_SESSION_ID', 'CLAUDE_CODE_SESSION_ACCESS_TOKEN', 'CLAUDE_CODE_SESSION_ATTENDED', 'CLAUDE_CODE_SESSION_KIND',
+    'CLAUDE_CODE_SESSION_NAME', 'CLAUDE_CODE_SESSION_ORIGIN', 'CLAUDE_CODE_CHILD_SESSION', 'CLAUDE_CODE_HOST_SESSION_ID',
+    'CLAUDE_CODE_CLOUD_SESSION_ID', 'CLAUDE_CODE_RESUME_FROM_SESSION', 'CLAUDE_CODE_PROJECTS_SESSION', 'CLAUDE_CODE_TMUX_SESSION',
+    'CLAUDE_CODE_SDK_HAS_HOST_AUTH_REFRESH', 'CLAUDE_CODE_SDK_HAS_OAUTH_REFRESH', 'CLAUDE_CODE_SDK_READS_SESSION_STATE',
+    'CLAUDE_CODE_REMOTE', 'CLAUDE_CODE_REMOTE_SESSION_ID', 'CLAUDE_CODE_REMOTE_SESSION_UUID', 'CLAUDE_CODE_REMOTE_SESSION_ORIGIN',
+    'CLAUDE_AGENT_SDK_CLIENT_APP',
+  ],
+  /** Whole families that only ever describe the running session (bridge, messaging socket, workflow run). */
+  prefixes: ['CLAUDE_CODE_MESSAGING_', 'CLAUDE_CODE_BRIDGE_', 'CLAUDE_CODE_WORKFLOW_'],
+  /**
+   * The CLI's own override (its warning: "restart with CLAUDE_CODE_FORCE_SESSION_PERSISTENCE=1 to keep future
+   * transcripts"). Rahul (13 Oct): work must always persist, so every Claude IDX starts gets it (chats and terminals).
+   */
+  forcePersistence: 'CLAUDE_CODE_FORCE_SESSION_PERSISTENCE',
+} as const;
+
+export const isClaudeSessionEnv = (name: string): boolean =>
+  (CLAUDE_SESSION_ENV.names as readonly string[]).includes(name) || CLAUDE_SESSION_ENV.prefixes.some((p) => name.startsWith(p));
+
+/**
+ * Removes the session markers from `env` in place, sets the persistence override, and returns the names removed (for
+ * the log; never values). Run once at desktop and host startup, before anything is spawned.
+ */
+export function scrubClaudeSessionEnv(env: Record<string, string | undefined>): string[] {
+  const removed: string[] = [];
+  for (const name of Object.keys(env)) {
+    if (isClaudeSessionEnv(name)) { delete env[name]; removed.push(name); }
+  }
+  env[CLAUDE_SESSION_ENV.forcePersistence] = '1';
+  return removed.sort();
+}
+
+/** Rahul (13 Oct): a chat whose transcript Claude Code is not writing says so; it never fails silently. */
+export const TRANSCRIPT_CHECK = {
+  notSavedTitle: "Claude Code isn't saving this chat",
+  notSavedDetail: 'No transcript was written for the last turn, so this chat cannot be resumed or opened in a terminal later. '
+    + 'Restart the app; if it keeps happening, check that CLAUDE_CODE_FORCE_SESSION_PERSISTENCE is not overridden in your profile env.',
+} as const;
+
 export const CLAUDE_PARITY = {
   /** CLI env flag: emit `system/session_state_changed` (idle/running), the authoritative "turn is over" signal. */
   envEmitSessionState: 'CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS',
@@ -354,12 +404,18 @@ export const PERMISSION_ANSWER = {
   /** "Keep planning": the plan is rejected and Claude stays in plan mode; the feedback (if any) follows. */
   keepPlanning: 'The user wants to keep planning and did not approve this plan yet.',
   keepPlanningFeedbackPrefix: 'Change this before presenting the plan again:',
-  /** Plan approval choices, in terminal order. `mode` is the IDX mode the chat switches to. */
+  /**
+   * Plan approval choices, in terminal order. `mode` is the IDX mode the chat switches to. `auto` is offered only
+   * when auto mode is available (Claude Code's own default mode is auto, or the CLI suggests it), like the terminal.
+   */
   planChoices: [
+    { id: 'auto', label: 'Approve and use auto mode', mode: 'auto' },
     { id: 'auto-edits', label: 'Approve and auto-accept edits', mode: 'accept-edits' },
     { id: 'manual', label: 'Approve and ask for each edit', mode: 'ask' },
     { id: 'keep', label: 'Keep planning', mode: null },
   ],
+  /** Number keys for the plan choices (up to four when auto mode is offered), in order. */
+  planKeys: ['1', '2', '3', '4'],
   /** AskUserQuestion: the free-text choice every question gets (the SDK says not to put "Other" in options). */
   otherLabel: 'Other',
 } as const;
