@@ -175,11 +175,12 @@ export function ProfilePicker({ compact = false }: { compact?: boolean } = {}) {
       <DropdownMenu label="Account" side="top" entries={entries}
         trigger={(p) => (
           <Button {...p} disabled={locked} title={title}
-            aria-label={`Account: ${label}`} variant="ghost" data-picker="profile" data-metered={metered || undefined} data-collapsed={locked || undefined}
+            aria-label={`Account: ${label}`} variant="ghost" data-picker="profile" data-metered={metered || undefined} data-locked={locked || undefined}
             className={cn(chipFor('profile'), metered && 'text-warning-foreground [&_svg]:text-warning-foreground')}>
-            {/* Fixed once the session exists: just the icon (the name stays in aria-label and the tooltip title). */}
+            {/* IDX-94: fixed once the chat exists (no chevron, not clickable) but still named: an icon alone says nothing
+                (Gemini's is a generic sparkle). Only a compact slab drops the label, like the model chip. */}
             {current ? <AccountIcon account={current} className={cn(metered && 'text-warning-foreground')} /> : <UserRound />}
-            {compact || locked ? null : <ChipLabel>{label}</ChipLabel>}{locked ? null : <ChevronDown />}
+            {compact ? null : <ChipLabel>{label}</ChipLabel>}{locked ? null : <ChevronDown />}
           </Button>
         )} />
       <MeteredConfirm account={confirming} open={confirming !== null} onCancel={() => setConfirming(null)}

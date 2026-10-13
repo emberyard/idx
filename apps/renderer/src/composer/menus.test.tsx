@@ -96,9 +96,9 @@ describe('composer menus', () => {
     expect(client.calls.at(-1)).toEqual({ method: 'session.setMode', params: { sessionId: 's1', mode: 'plan' } });
     const profile = screen.getByRole('button', { name: /Account: Personal/ });
     expect(profile).toBeDisabled();
-    // Audit: once the session exists the chip collapses to its icon (name in aria-label and title).
-    expect(profile).not.toHaveTextContent('Personal');
-    expect(profile).toHaveAttribute('data-collapsed', 'true');
+    // IDX-94: once the session exists the chip is fixed (disabled, no chevron) but keeps the account name.
+    expect(profile).toHaveTextContent('Personal');
+    expect(profile).toHaveAttribute('data-locked', 'true');
     expect(profile.getAttribute('title')).toBe('Account: Personal (fixed for this chat)');
   });
   it('before the first send the profile chip shows its name and can change', async () => {
@@ -106,7 +106,7 @@ describe('composer menus', () => {
     const profile = await screen.findByRole('button', { name: /Account: Personal/ });
     expect(profile).toBeEnabled();
     expect(profile).toHaveTextContent('Personal');
-    expect(profile).not.toHaveAttribute('data-collapsed');
+    expect(profile).not.toHaveAttribute('data-locked');
   });
 });
 

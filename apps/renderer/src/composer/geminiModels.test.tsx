@@ -76,6 +76,20 @@ describe('Gemini model menu (IDX-92 names, IDX-97 custom ids)', () => {
     expect(screen.getByRole('menuitemcheckbox', { name: /my-new-model-x/ })).toBeInTheDocument();
   });
 
+  it('IDX-94: a started Gemini quick chat names its account on the fixed account chip', async () => {
+    const gem = makeProfile({ id: 'gemini', label: 'Gemini (your setup)', provider: 'gemini', kind: 'gemini-default' });
+    const client = createFakeHost({ 'account.models': () => ({ models: GEM_LIST, source: 'acp' }) });
+    renderWithIdx(<Composer />, { client, state: {
+      activeProjectId: 'q1', projects: { q1: makeProject({ id: 'q1', kind: 'sandbox', name: 'Quick chat' }) }, activeSessionByProject: { q1: 's9' },
+      sessions: { s9: makeSession({ id: 's9', projectId: 'q1', kind: 'gemini', profileId: 'gemini' }) },
+      profiles: [makeProfile({ id: 'personal', label: 'Personal' }), gem],
+      draft: { model: null, mode: 'ask' as const, profileId: 'personal' },
+    } });
+    const chip = await screen.findByRole('button', { name: /^Account: Gemini \(your setup\)/ });
+    expect(chip).toBeDisabled();
+    expect(chip.querySelector('[data-picker-label]')).toHaveTextContent('Gemini (your setup)');
+  });
+
   it('Claude chats get no custom id item', async () => {
     const client = createFakeHost({ 'session.models': () => [{ value: 'default', displayName: 'Default', isDefault: true }] });
     const { user } = renderWithIdx(<Composer />, { client, state: {
