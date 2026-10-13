@@ -39,7 +39,6 @@ const defaultReadImage = async (path: string) => ({ data: (await readFile(path))
 const defaultWrite = async (path: string, content: string) => { await mkdir(dirname(path), { recursive: true }); await writeFile(path, content, 'utf8') }
 const defaultIsFile = async (path: string) => { try { return (await stat(path)).isFile() } catch { return false } }
 const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e))
-const endsWithQuestion = (t: string): boolean => t.trim().replace(/[\s*_`)\]"'”’]+$/u, '').endsWith('?')
 const MODE_ECHO = new RegExp(GEMINI_CLI.modeEchoPattern)
 
 interface Turn {
@@ -48,7 +47,6 @@ interface Turn {
   tools: Map<string, AcpToolCall>
   toolCount: number
   changes: FileChange[]
-  lastText: string
   interrupted: boolean
   quiet: ReturnType<typeof setTimeout> | undefined
   done: Promise<void>
@@ -126,7 +124,7 @@ export class GeminiAcpDriver implements SessionDriver {
     const prompt = await this.#promptBlocks(input.text, images)
     let finish: () => void = () => undefined
     const turn: Turn = {
-      startedAt: now(), open: undefined, tools: new Map(), toolCount: 0, changes: [], lastText: '', interrupted: false, quiet: undefined,
+      startedAt: now(), open: undefined, tools: new Map(), toolCount: 0, changes: [], interrupted: false, quiet: undefined,
       done: new Promise<void>((r) => { finish = r }),
     }
     this.#turn = turn
@@ -408,7 +406,6 @@ export class GeminiAcpDriver implements SessionDriver {
     if (last && last.type === kind) parts[parts.length - 1] = { type: kind, text: last.text + text }
     else parts.push({ type: kind, text })
     turn.open = { ...open, parts, partial: true }
-    if (kind === 'text') turn.lastText = (parts.at(-1) as { text: string }).text
     this.events.emit('delta', { messageId: open.id, kind, text })
   }
 
@@ -433,7 +430,6 @@ export class GeminiAcpDriver implements SessionDriver {
     const now = this.#d.now ?? Date.now
     const open = turn.open ?? { id: `gemini-msg:${(this.#d.newId ?? randomUUID)()}`, sessionId: this.sessionId, role: 'assistant' as const, parts: [], ts: now() }
     turn.open = undefined
-    turn.lastText = ''
     this.events.emit('message', { ...open, parts: [...open.parts, { type: 'tool_use', id: t.toolCallId, name, input }], partial: false })
     return t
   }
@@ -495,7 +491,8 @@ export class GeminiAcpDriver implements SessionDriver {
       this.#setStatus('done', result.stopReason === 'max_tokens' ? 'Stopped at the output token limit.' : 'Stopped at the turn limit.')
       return
     }
-    if (endsWithQuestion(turn.lastText)) { this.#setStatus('needs_you', undefined, 'question'); return }
+    // IDX-93: a finished reply is done, even one that ends with "?". "Waiting on you" is only a real ask (a permission
+    // card); gemini sends those as session/request_permission, never as prose.
     this.#setStatus('done')
   }
 

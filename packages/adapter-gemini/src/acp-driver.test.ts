@@ -171,6 +171,30 @@ describe('GeminiAcpDriver (recorded gemini 0.63.0 exchange)', () => {
     expect(t.r.errors).toEqual([])
   })
 
+  it('IDX-93: a reply that ends with "?" finishes as done, not waiting on you', async () => {
+    const A = (dir: 'in' | 'out', msg: Record<string, unknown>): FixtureLine => ({ proc: 'A', dir, msg: { jsonrpc: '2.0', ...msg } })
+    const chunk = (text: string) => A('in', { method: 'session/update', params: { sessionId: SID, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } } } })
+    const lines: FixtureLine[] = [
+      { ...FIXTURE[0]! }, { ...FIXTURE[1]! }, A('out', { id: 2, method: 'session/new' }), { ...FIXTURE[3]! },
+      A('out', { id: 3, method: 'session/prompt' }),
+      chunk('Hello! How can I help you today?'),
+      A('in', { id: 3, result: { stopReason: 'end_turn', _meta: { quota: { token_count: { input_tokens: 10, output_tokens: 8 } } } } }),
+      A('out', { id: 4, method: 'session/prompt' }),
+      chunk('**Want me to continue?**  '),
+      A('in', { id: 4, result: { stopReason: 'end_turn' } }),
+    ]
+    const t = rig(lines, ['A'])
+    await t.driver.start({ cwd: CWD, mode: 'ask', profileEnv: {} })
+    await t.driver.send({ text: 'hi' })
+    await until(() => last(t.statuses) === 'done', 'turn 1 end')
+    expect(t.statuses.at(-1)).toEqual({ status: 'done', attention: 'done' })
+    await t.driver.send({ text: 'more' })
+    await until(() => t.statuses.filter((s) => s.status === 'done').length === 2, 'turn 2 end')
+    expect(t.statuses.some((s) => s.status === 'needs_you' || s.attention === 'question')).toBe(false)
+    expect(t.r.errors).toEqual([])
+    await t.driver.stop()
+  })
+
   it('refuses to fork and to resume an agy chat', async () => {
     const t = rig()
     await expect(t.driver.resume({ cwd: CWD, mode: 'ask', profileEnv: {}, providerSessionId: `gemini:${SID}`, fork: true })).rejects.toThrow(/forked/)
