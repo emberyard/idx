@@ -83,9 +83,12 @@ describe('composer menus', () => {
     const client = host();
     const { user } = renderWithIdx(<Composer />, { client, state: state() });
     await user.click(await screen.findByRole('button', { name: 'Model: Fam A 5.5' }));
-    expect(screen.getByRole('menuitemcheckbox', { name: /Default.*Recommended · Fam A 5\.5/ })).toHaveAttribute('aria-checked', 'true');
-    expect(screen.getAllByRole('menuitemcheckbox').map((e) => e.textContent)).toEqual(['DefaultRecommended · Fam A 5.5', 'Fam A 5.5', 'Fam B 4.6']);
-    await user.click(screen.getByRole('menuitem', { name: 'More models ›' }));
+    // ticket 76: one flat list under the provider label, Auto first and explained; no nested Back level.
+    const menu = screen.getByRole('menu', { name: 'Model' });
+    expect(menu).toHaveTextContent(/^Claude/);
+    expect(screen.getByRole('menuitemcheckbox', { name: /^Auto.*Claude Code picks \(now Fam A 5\.5\)/ })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getAllByRole('menuitemcheckbox').map((e) => e.textContent)).toEqual(['AutoClaude Code picks (now Fam A 5.5)', 'Fam A 5.5', 'Fam A 5.1', 'Fam B 4.6']);
+    expect(screen.queryByRole('menuitem', { name: /More models|Back/ })).toBeNull();
     await user.click(screen.getByRole('menuitemcheckbox', { name: 'Fam A 5.1' }));
     expect(client.calls.at(-1)).toEqual({ method: 'session.setModel', params: { sessionId: 's1', model: 'fam-a-5-1' } });
     await user.click(screen.getByRole('button', { name: /Mode: Ask first/ }));
