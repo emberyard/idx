@@ -21,7 +21,11 @@ export interface QueuedPrompt { id: string; text: string; attachments: Attachmen
 /** `path` (project-relative) scrolls Diff to that file; set by a changed-files row. */
 export interface DiffTarget { sessionId: string; messageId: string; path?: string }
 /** A terminal tab. The id is renderer-generated; subsystem E's registry owns the PTY behind it. */
-export interface TerminalTab { id: string; launch?: TerminalLaunch }
+export interface TerminalTab {
+  id: string; launch?: TerminalLaunch;
+  /** ticket 69: came back from a relaunch (not persisted): its launch is offered (Run again / Resume), never run. */
+  restored?: true;
+}
 export interface Draft { model: string | null; mode: PermissionMode; profileId: string | null }
 /**
  * Polish A: something closed in this window that ⌘⇧T brings back. A tab remembers its slot, whether it was a

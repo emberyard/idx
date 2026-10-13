@@ -41,6 +41,11 @@ export const TerminalOpenParams = z.object({
   rows: Rows,
   profileId: Id.optional(),
   launch: TerminalLaunch.optional(),
+  /**
+   * IDX-69: this tab existed before a relaunch (or is a popped-out view): its `launch` is offered (Run again / Resume),
+   * never run, even when no saved record is left (expired, deleted, corrupt). A live id still just reattaches.
+   */
+  restore: z.boolean().optional(),
 });
 export const TerminalOpenResult = z.object({
   terminalId: Id,
@@ -51,6 +56,12 @@ export const TerminalOpenResult = z.object({
   cols: Cols,
   rows: Rows,
   reattached: z.boolean(),
+  /**
+   * IDX-69: this terminal was restored after a relaunch: its saved output (dimmed, then a divider) is in `replay` and a
+   * fresh shell runs in the saved folder. `launch` is what the tab ran before; it is never re-run automatically
+   * (the tab offers Run again / Resume → `terminal.rerun`).
+   */
+  restored: z.object({ savedAt: Timestamp, launch: TerminalLaunch.optional() }).optional(),
 });
 export const FilesTreeParams = z.object({
   root: Id, dir: z.string().default(''), depth: z.number().int().min(1).max(8).default(1),
@@ -211,6 +222,8 @@ export const methods = {
   'terminal.write': { params: z.object({ terminalId: Id, data: z.string() }), result: Ok },
   'terminal.resize': { params: z.object({ terminalId: Id, cols: Cols, rows: Rows }), result: Ok },
   'terminal.close': { params: z.object({ terminalId: Id }), result: Ok },
+  /** IDX-69: run a restored tab's saved launch again (a chat handoff resumes the chat, pausing its driver first). */
+  'terminal.rerun': { params: z.object({ terminalId: Id }), result: Ok },
 
   'files.tree': { params: FilesTreeParams, result: FilesTreeResult },
   'files.read': { params: FilesReadParams, result: FilesReadResult },

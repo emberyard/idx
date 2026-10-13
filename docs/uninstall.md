@@ -18,6 +18,7 @@ for IDX Dev (unsigned local builds and `pnpm dev`). `IDX_DATA_DIR` overrides it,
 | `<data>/host.json` | Host lockfile (port, token), removed on a clean exit | host `apps/host/src/lockfile.ts` |
 | `<data>/logs/main.log`, `logs/host.log` | App and host logs | desktop `src/main/index.ts`, `src/main/host/spawn.ts` |
 | `<data>/sandboxes/` | Quick chats and sandbox projects (not ones you promoted to a folder) | host `projects/project-service.ts` |
+| `<data>/terminals/` | Terminal tabs' recent output and folder, for restoring them after a relaunch | host `terminal/terminal-service.ts` |
 | `<data>/turn-snapshots/` | Per-turn file copies for undo and diffs | host `sessions/turn-snapshots.ts` |
 | `<data>/model-cache.json`, `command-cache.json` | Model and slash-command lists | host `sessions/model-cache.ts`, `command-cache.ts` |
 | `<data>/screenshots/` | Pasted and captured images | desktop `src/main/shell/electron.ts` |

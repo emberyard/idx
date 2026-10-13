@@ -58,6 +58,9 @@ export const DRAG_DROP_GRACE_MS = 150;
 export const UPDATE_CHECK_DELAY_MS = 5_000;
 export const UPDATE_PERIODIC_CHECK_MS = 4 * 60 * 60 * 1000;
 export const UPDATE_INSTALL_DELAY_MS = 3_000;
+/** IDX-56: the published blockmap of a just-downloaded update (seeds the differential cache, see updater/diff-cache.ts). */
+export const UPDATE_BLOCKMAP_FETCH_TIMEOUT_MS = 60_000;
+export const UPDATE_GITHUB_RELEASES_BASE = 'https://github.com';
 export const UPDATE_RETRY_BACKOFF_MS = [2_000, 8_000, 20_000] as const;
 /** Renderer Vite dev server. */
 export const RENDERER_DEV_URL_DEFAULT = `http://localhost:${RENDERER_DEV_PORT}`;

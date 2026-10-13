@@ -2,7 +2,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { TerminalRegistryProvider } from './TerminalRegistryContext.js'
-import { TerminalView } from './TerminalView.js'
+import { rerunLabel, TerminalView } from './TerminalView.js'
 import type { TerminalRegistry } from './terminal-registry.js'
 
 beforeAll(() => {
@@ -35,5 +35,31 @@ describe('TerminalView', () => {
     await act(async () => { rerender(<TerminalRegistryProvider registry={reg}><TerminalView terminalId="t1" open={open} visible /></TerminalRegistryProvider>) })
     unmount()
     expect(reg.detach).toHaveBeenCalledWith('t1', 7)
+  })
+})
+
+describe('TerminalView restored tab (ticket 69)', () => {
+  const restoredFake = (launch: unknown) => {
+    const rerun = vi.fn().mockResolvedValue(undefined)
+    const reg = { attach: vi.fn().mockResolvedValue({ terminalId: 't1', lease: 1, restored: { savedAt: 1, launch } }), detach: vi.fn(), fitAndSync: vi.fn(), rerun } as unknown as TerminalRegistry
+    return { reg, rerun }
+  }
+  it('offers Resume for a chat handoff and runs it only on click', async () => {
+    const { reg, rerun } = restoredFake({ type: 'claude-handoff', sessionId: 's1' })
+    render(<TerminalRegistryProvider registry={reg}><TerminalView terminalId="t1" open={open} visible /></TerminalRegistryProvider>)
+    const btn = await screen.findByRole('button', { name: 'Resume' })
+    expect(rerun).not.toHaveBeenCalled()
+    await act(async () => { fireEvent.click(btn) })
+    expect(rerun).toHaveBeenCalledWith('t1')
+    expect(screen.queryByRole('group', { name: 'Restored terminal' })).toBeNull()
+  })
+  it('offers Run again for a command, nothing for a plain shell', async () => {
+    const { reg } = restoredFake({ type: 'command', file: 'npm', args: ['test'] })
+    const { unmount } = render(<TerminalRegistryProvider registry={reg}><TerminalView terminalId="t1" open={open} visible /></TerminalRegistryProvider>)
+    expect(await screen.findByRole('button', { name: 'Run again' })).toBeTruthy()
+    unmount()
+    expect(rerunLabel({ savedAt: 1 })).toBeNull()
+    expect(rerunLabel({ savedAt: 1, launch: { type: 'claude', resumeId: 'abc' } })).toBe('Resume')
+    expect(rerunLabel({ savedAt: 1, launch: { type: 'claude' } })).toBe('Run again')
   })
 })
