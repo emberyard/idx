@@ -151,15 +151,28 @@ export const methods = {
 
   'project.list': { params: z.object({ includeArchived: z.boolean().optional() }), result: z.array(Project) },
   'project.create': { params: z.object({ path: z.string().min(1), name: z.string().min(1).optional() }), result: Project },
-  'project.createSandbox': { params: z.object({ name: z.string().optional() }), result: Project },
+  /**
+   * IDX-109: `asProject` = "New sandbox" (an empty sandbox project, listed under Projects); omitted = a quick chat's
+   * sandbox. `gitInit` (default true) runs `git init` so Diff works.
+   */
+  'project.createSandbox': { params: z.object({ name: z.string().optional(), asProject: z.boolean().optional(), gitInit: z.boolean().optional() }), result: Project },
+  /**
+   * IDX-108 Keep as project: moves a sandbox's folder into `destDir` (a folder the user picked) and makes it a regular
+   * project. Every chat keeps working: the CLIs' own session stores (keyed by the folder path) are moved with it.
+   */
   'project.promote': { params: z.object({ id: ProjectId, destDir: z.string().min(1) }), result: Project },
+  /**
+   * IDX-108: deletes an ARCHIVED project for good (Settings ▸ Archive ▸ Delete…, after a confirm): its chats leave IDX; a
+   * sandbox's folder (IDX's own) is deleted too, a repo's folder is never touched.
+   */
+  'project.delete': { params: ByProjectId, result: Ok },
   'project.archive': { params: ByProjectId, result: Project },
   /** IDX addition: rename a project (display name only; the folder is not moved). */
   'project.rename': { params: z.object({ id: ProjectId, name: z.string().trim().min(1) }), result: Project },
   'project.open': { params: ByProjectId, result: Project },
   /** IDX addition (Settings ▸ Archive): un-archive only; unlike project.open it does not count as opening. */
   'project.unarchive': { params: ByProjectId, result: Project },
-  /** IDX-66: a quick chat becomes a project in place (its folder stays put) so it can hold several chats. */
+  /** IDX-110: a quick chat shows as a Sandbox under Projects from now on (folder untouched). Idempotent. */
   'project.saveAsProject': { params: ByProjectId, result: Project },
   /** IDX-76: pin (to the end of the Pinned order) or unpin a project. */
   'project.setPinned': { params: z.object({ id: ProjectId, pinned: z.boolean() }), result: Project },

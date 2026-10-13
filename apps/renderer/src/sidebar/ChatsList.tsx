@@ -1,5 +1,5 @@
 import { keysFor, LISTS, RENDERER } from '#config';
-import { Archive, ChevronRight, ExternalLink, FolderInput, Pencil, Pin, PinOff, SquarePen } from 'lucide-react';
+import { ChevronRight, SquarePen } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { isContextMenuKey } from '../lib/dom';
@@ -8,31 +8,25 @@ import { useNow } from '../lib/useNow';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadAllSessions } from '../store/hydrate';
 import { type ChatRow, chatTitle, isProjectBusy, isWaitingOnYou, sidebarChats } from '../store/selectors';
-import { Badge, IconButton, type MenuEntry, StatusGlyph, Tooltip, Truncate } from '../ui';
+import { Badge, IconButton, StatusGlyph, Tooltip, Truncate } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
 import { chatSecondary } from '../browse/chatLabel';
+import { preload } from '../host/preload';
+import { useOpenInEntries } from '../lib/editor';
+import { PROJECT_MIME } from '../shell/drag';
+import { placeMenu } from '../shell/placeMenu';
 import { ShowAllChats } from './ProjectRow';
-import { dragOutProps, RowActions } from './RowActions';
+import { RowActions } from './RowActions';
 import { useStableOrder } from './stableOrder';
 import { glyphFor } from './status';
 
-/** Pin / Unpin to strip, Rename, Save as project, Archive: the quick chat's ⋯ menu (Open in own window sits beside it). */
-function chatMenu(row: ChatRow, pinned: boolean, actions: ReturnType<typeof useActions>, rename: () => void): MenuEntry[] {
-  const id = row.project.id;
-  return [
-    ...(row.session ? [{ kind: 'item' as const, id: 'new-window', label: 'Open in new window', icon: ExternalLink, onSelect: () => void actions.popOut({ kind: 'session', projectId: id, ref: { sessionId: row.session!.id } }) }] : []),
-    pinned
-      ? { kind: 'item', id: 'unpin-strip', label: 'Unpin from strip', icon: PinOff, onSelect: () => actions.pinChat(id, false) }
-      : { kind: 'item', id: 'pin-strip', label: 'Pin to strip', icon: Pin, onSelect: () => actions.pinChat(id, true) },
-    { kind: 'item', id: 'rename', label: 'Rename…', icon: Pencil, onSelect: rename },
-    { kind: 'item', id: 'promote', label: 'Save as project…', icon: FolderInput, onSelect: () => actions.openSaveAsProject(id) },
-    { kind: 'separator', id: 'sep-archive' },
-    { kind: 'item', id: 'archive', label: 'Archive', description: 'Hide the chat; its files are kept', icon: Archive, onSelect: () => void actions.archiveProject(id) },
-  ];
-}
-
-function ChatRowView({ row, active, pinned, now, onOpen, duplicate }: { row: ChatRow; active: boolean; pinned: boolean; now: number; onOpen: () => void; duplicate: boolean }) {
+/**
+ * One quick chat. ticket 113: it is a place like any project: the same ⋯ / right-click menu (placeMenu), "Open in new window"
+ * opens its own project window, and dragging the row out of the window does the same (main tracks the drop like a tab).
+ */
+function ChatRowView({ row, active, now, onOpen, duplicate }: { row: ChatRow; active: boolean; now: number; onOpen: () => void; duplicate: boolean }) {
   const actions = useActions();
+  const openIn = useOpenInEntries();
   const busy = useIdx((s) => isProjectBusy(s, row.project.id));
   const [menuOpen, setMenuOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
@@ -41,9 +35,7 @@ function ChatRowView({ row, active, pinned, now, onOpen, duplicate }: { row: Cha
   // ticket 76: many quick chats are all "hi": a preview or a time tells them apart.
   const secondary = chatSecondary({ title, session: row.session, lastAt: row.lastAt }, now, duplicate);
   const g = busy === 'needs_you' ? glyphFor('needs_you') : busy === 'working' ? glyphFor('working') : glyphFor(row.session?.status ?? 'idle');
-  const sessionId = row.session?.id;
-  // ticket 61 / ticket 66: a quick chat opens in its own window (the chat's pop-out; ⌥⌘N does the same for the chat in front).
-  const openWindow = sessionId ? () => void actions.popOut({ kind: 'session', projectId: row.project.id, ref: { sessionId } }) : undefined;
+  const openWindow = () => void actions.openProjectWindow(row.project.id);
   if (renaming) {
     return (
       <li className="flex min-h-row-slim items-center px-1">
@@ -58,7 +50,9 @@ function ChatRowView({ row, active, pinned, now, onOpen, duplicate }: { row: Cha
   return (
     <li className="group relative" data-menu-open={menuOpen || undefined} data-quick-chat={row.project.id}>
       <button type="button" aria-current={active || undefined} onClick={onOpen}
-        {...(openWindow ? dragOutProps(title, openWindow) : {})}
+        draggable
+        onDragStart={(e) => { e.dataTransfer.setData(PROJECT_MIME, row.project.id); e.dataTransfer.effectAllowed = 'move'; preload().drag.start(row.project.id); }}
+        onDragEnd={() => preload().drag.end()}
         onContextMenu={(e) => { e.preventDefault(); setMenuOpen(true); }}
         onKeyDown={(e) => { if (isContextMenuKey(e)) { e.preventDefault(); setMenuOpen(true); } }}
         className={cn('flex min-h-row-slim w-full items-center gap-1.5 rounded-md px-2.5 py-1.5 text-left transition-quick',
@@ -67,12 +61,11 @@ function ChatRowView({ row, active, pinned, now, onOpen, duplicate }: { row: Cha
         <Truncate text={title} className="shrink-0 text-sm font-medium text-sidebar-foreground" />
         {secondary ? <span data-chat-secondary className="min-w-0 flex-1 truncate text-xs text-sidebar-subtle-foreground">{secondary}</span> : null}
         <span className="ml-auto flex min-w-13 shrink-0 items-center justify-end gap-1 text-xs tabular-nums text-sidebar-muted-foreground transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0">
-          {pinned ? <Pin aria-label="Pinned to strip" className="size-icon-status" /> : null}
           {formatAge(now - row.lastAt)}
         </span>
       </button>
       <RowActions label="Chat actions" menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots} className="top-1.5"
-        onOpenWindow={openWindow} entries={() => chatMenu(row, pinned, actions, () => setRenaming(true))} />
+        onOpenWindow={openWindow} entries={() => placeMenu(row.project, actions, { rename: () => setRenaming(true), openIn })} />
     </li>
   );
 }
@@ -86,7 +79,6 @@ export function ChatsList() {
   const projects = useIdx((s) => s.projects);
   const sessions = useIdx((s) => s.sessions);
   const hidden = useIdx((s) => s.pendingArchive);
-  const pinnedChats = useIdx((s) => s.pinnedChats);
   const activeId = useIdx((s) => s.activeProjectId);
   const open = useIdx((s) => s.nav.quickOpen);
   const attention = useIdx((s) => s.attention);
@@ -104,17 +96,14 @@ export function ChatsList() {
   }, [attention, rows]);
   const waiting = rows.filter((r) => urgent.has(r.project.id)).length;
   const max = LISTS.sidebarQuickChats;
-  const pins = pinnedChats ?? [];
-  // ticket 76: pinned (to the strip) first, then the newest up to the cap; the one in front and waiting ones always listed.
-  // Everything else is in the quick chat browser ("Show all N chats…"). Order never moves under the pointer.
+  // ticket 76: the newest up to the cap; the one in front and waiting ones always listed. Everything else is one
+  // "Show all N…" away. Order never moves under the pointer. (ticket 110: a pinned quick chat is a sandbox project.)
   const wanted = useMemo(() => {
     const must = (r: ChatRow) => urgent.has(r.project.id) || r.project.id === activeId;
     if (!open) return rows.filter(must).map((r) => r.project.id);
-    const pinnedRows = rows.filter((r) => pins.includes(r.project.id));
     let room = max;
-    const rest = rows.filter((r) => !pins.includes(r.project.id) && (must(r) || (room-- > 0)));
-    return [...pinnedRows, ...rest].map((r) => r.project.id);
-  }, [rows, urgent, activeId, open, pins, max]);
+    return rows.filter((r) => must(r) || (room-- > 0)).map((r) => r.project.id);
+  }, [rows, urgent, activeId, open, max]);
   const order = useStableOrder(wanted);
   const byId = useMemo(() => new Map(rows.map((r) => [r.project.id, r])), [rows]);
   const shown = order.flatMap((id) => { const r = byId.get(id); return r ? [r] : []; });
@@ -140,7 +129,7 @@ export function ChatsList() {
         <ul aria-label="Quick chats" className="flex flex-col gap-0.5">
           {shown.map((row) => (
             <ChatRowView key={row.project.id} row={row} now={now} active={row.project.id === activeId} duplicate={(titleCount.get(chatTitle(row)) ?? 0) > 1}
-              pinned={(pinnedChats ?? []).includes(row.project.id)} onOpen={() => void actions.openChat(row.project.id)} />
+              onOpen={() => void actions.openChat(row.project.id)} />
           ))}
         </ul>
       ) : null}

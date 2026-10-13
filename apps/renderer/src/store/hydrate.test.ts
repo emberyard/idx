@@ -3,7 +3,7 @@ import { getPreloadMock as pm } from '../test/preloadMock';
 import { HISTORY, PERF } from '#config';
 import { createFakeHost } from '../test/fakeHost';
 import { makeMessage, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';
-import { fullHistory, hydrate, loadMessages, migrateStripChats, refresh } from './hydrate';
+import { fullHistory, hydrate, loadMessages, legacyStripPins, refresh } from './hydrate';
 import { sidebarChats, stripOrder } from './selectors';
 import { adoptWindowState } from './reduce';
 import { makePermission } from '../test/fixtures';
@@ -164,55 +164,42 @@ it('fullHistory returns every older page plus what is loaded, without touching t
   expect(host.calls).toHaveLength(0);
 });
 
-describe('D1 migration: open sandbox tabs become Chats-list rows', () => {
-  const f = makeProject({ id: 'f', kind: 'repo', name: 'idx' });
-  const c1 = makeProject({ id: 'c1', kind: 'sandbox', name: 'chat-one' });
-  const c2 = makeProject({ id: 'c2', kind: 'sandbox', name: 'chat-two' });
-  const c3 = makeProject({ id: 'c3', kind: 'sandbox', name: 'chat-three' });
-  const sessions = [
-    makeSession({ id: 's1', projectId: 'c1', pinned: true }), makeSession({ id: 's2', projectId: 'c2' }), makeSession({ id: 's3', projectId: 'c3' }),
-  ];
-  const host = (layout: Record<string, unknown>) => createFakeHost({
-    'project.list': () => [f, c1, c2, c3],
-    'window.list': () => [{ id: 'w1', bounds: { x: 0, y: 0, width: 1, height: 1 }, projectIds: ['f', 'c1', 'c2', 'c3'], activeProjectId: 'c3', layout } as never],
-    'session.list': ({ projectId }) => sessions.filter((x) => !projectId || x.projectId === projectId),
-  });
+describe('ticket 110 migration: quick chats pinned to a strip become pinned sandbox projects', () => {
+  const f = makeProject({ id: 'f', kind: 'repo', name: 'idx', quick: false });
+  const c1 = makeProject({ id: 'c1', kind: 'sandbox', name: 'chat-one', quick: true });
+  const c2 = makeProject({ id: 'c2', kind: 'sandbox', name: 'chat-two', quick: true });
+  const c3 = makeProject({ id: 'c3', kind: 'sandbox', name: 'chat-three', quick: true });
+  const sessions = [makeSession({ id: 's1', projectId: 'c1' }), makeSession({ id: 's2', projectId: 'c2' }), makeSession({ id: 's3', projectId: 'c3' })];
+  const host = (layout: Record<string, unknown>) => {
+    const pinned = new Set<string>();
+    const h = createFakeHost({
+      'project.list': () => [f, c1, c2, c3],
+      'window.list': () => [{ id: 'w1', bounds: { x: 0, y: 0, width: 1, height: 1 }, projectIds: ['f', 'c1', 'c2', 'c3'], activeProjectId: 'c3', layout } as never],
+      'session.list': ({ projectId }) => sessions.filter((x) => !projectId || x.projectId === projectId),
+      'project.setPinned': ({ projectId }) => { pinned.add(projectId); return { ...[c1, c2, c3].find((p) => p.id === projectId)!, pinned: true, pinRank: pinned.size, quick: false }; },
+    });
+    return { h, pinned };
+  };
 
-  it('a window saved before D1: unpinned chat tabs leave the strip (nothing lost), a pinned one stays, the chat in front stays in front', async () => {
+  it('a strip-pinned quick chat is pinned on the host and keeps its tab; unpinned quick chats leave the window list (nothing lost)', async () => {
     const store = createIdxStore('w1');
-    await hydrate(host({ sidebarCollapsed: false }), store);
+    const { h, pinned } = host({ pinnedChats: ['c1'] });
+    await hydrate(h, store);
     const s = store.getState();
-    expect(s.pinnedChats).toEqual(['c1']);
+    expect([...pinned]).toEqual(['c1']);
+    expect(s.projects.c1).toMatchObject({ pinned: true, quick: false });
     expect(s.windowProjectIds).toEqual(['f', 'c1', 'c3']);
     expect(s.activeProjectId).toBe('c3');
     expect(stripOrder(s)).toEqual(['f', 'c1']);
-    // Every chat is still there: the sidebar's Chats list shows all three.
-    expect(sidebarChats(s).map((r) => r.project.id).sort()).toEqual(['c1', 'c2', 'c3']);
-    expect(migrateStripChats(s)).toEqual({ pinnedChats: ['c1'], windowProjectIds: ['f', 'c1', 'c3'] });
+    expect(sidebarChats(s).map((r) => r.project.id).sort()).toEqual(['c2', 'c3']);
   });
 
-  it('a fresh window (main made it for a moved tab, empty layout) keeps its chats pinned', async () => {
+  it('no saved pins: nothing is pinned; a window list never keeps quick chats that are not in front', async () => {
     const store = createIdxStore('w1');
-    await hydrate(host({ fresh: true }), store); // client.ts marks an empty wire layout fresh (client.test)
-    expect(store.getState().pinnedChats).toEqual(['c1', 'c2', 'c3']);
-    expect(stripOrder(store.getState())).toEqual(['f', 'c1', 'c2', 'c3']);
-  });
-  it('a pinned chat dragged in from another window arrives in front and keeps its tab', async () => {
-    const store = createIdxStore('w1');
-    await hydrate(host({ pinnedChats: [] }), store);
-    expect(stripOrder(store.getState())).toEqual(['f']);
-    const c9 = makeProject({ id: 'c9', kind: 'sandbox' });
-    store.setState((s) => ({ projects: { ...s.projects, c9 } }));
-    const st = store.getState();
-    store.setState(adoptWindowState(st, { projectIds: [...st.windowProjectIds, 'c9'], activeProjectId: 'c9' }));
-    expect(store.getState().pinnedChats).toEqual(['c9']);
-    expect(stripOrder(store.getState())).toEqual(['f', 'c9']);
-  });
-  it('runs once: a window that already has pinnedChats keeps exactly those (an unpinned chat is not re-pinned)', async () => {
-    const store = createIdxStore('w1');
-    await hydrate(host({ pinnedChats: ['c2'] }), store);
-    expect(store.getState().pinnedChats).toEqual(['c2']);
-    expect(stripOrder(store.getState())).toEqual(['f', 'c2']);
-    expect(store.getState().windowProjectIds).toEqual(['f', 'c2', 'c3']);
+    const { h, pinned } = host({});
+    await hydrate(h, store);
+    expect(pinned.size).toBe(0);
+    expect(store.getState().windowProjectIds).toEqual(['f', 'c3']);
+    expect(legacyStripPins(['c1', 'gone', 'f'], ['f', 'c1'], { f, c1 })).toEqual(['c1']);
   });
 });

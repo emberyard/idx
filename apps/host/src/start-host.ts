@@ -124,16 +124,17 @@ export function applySandboxCleanup(projects: ProjectService, settings: Settings
 }
 
 /**
- * IDX-66 startup sweep (idempotent, never blocks startup): a quick chat with several conversations becomes a project in
- * place, and chats still titled "New session" take their first prompt as title. Nothing is moved or deleted.
+ * IDX-66/108 startup sweep (idempotent, never blocks startup): sandboxes are normalised (ProjectService.normalizeSandboxes)
+ * and chats still titled "New session" take their first prompt as title. Nothing is moved or deleted.
  */
 export function applyNavMigration(projects: ProjectService, db: Db, log: Log): void {
   try {
     // Titles first, so a converted untitled quick chat can take its first chat's real title.
     const renamed = retitleUntitledChats(db);
     if (renamed > 0) log(`titled ${renamed} untitled chat(s) from their first prompt`);
-    const converted = projects.convertMultiChatSandboxes();
-    if (converted.length > 0) log(`saved ${converted.length} multi-chat quick chat(s) as projects in place`); // IDX-67: names come from prompts, never logged
+    // IDX-108/110: sandboxes "saved in place" become sandbox projects; multi-chat or pinned quick chats show under Projects.
+    const changed = projects.normalizeSandboxes();
+    if (changed.length > 0) log(`listed ${changed.length} sandbox(es) under Projects`); // IDX-67: names come from prompts, never logged
   } catch (err) {
     log('quick-chat migration failed', err);
   }

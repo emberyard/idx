@@ -4,7 +4,8 @@ import { useState } from 'react';
 import type { TerminalChat } from '../host/rpc';
 import { relativeAge } from '../lib/format';
 import { useAsync } from '../lib/useAsync';
-import { useActions, useClient } from '../store/context';
+import { useActions, useClient, useIdx } from '../store/context';
+import { projectLabel } from '../store/selectors';
 import { AsyncBoundary, Button, Dialog, EmptyState, SkeletonList } from '../ui';
 
 /**
@@ -62,3 +63,12 @@ function TerminalChatList({ projectId, onDone }: { projectId: string; onDone(): 
     </div>
   );
 }
+
+/** ticket 63 / ticket 113: Import from terminal…, opened from any place's menu (sidebar, strip, Home, ⌘K). */
+export function ImportFromTerminal() {
+  const importFor = useIdx((s) => s.importFor);
+  const name = useIdx((s) => (s.importFor ? projectLabel(s.projects[s.importFor]) : ''));
+  const actions = useActions();
+  return <ImportTerminalDialog projectId={importFor} projectName={name} onClose={() => actions.openImport(null)} />;
+}
+

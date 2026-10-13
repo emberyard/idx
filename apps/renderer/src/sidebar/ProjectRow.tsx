@@ -1,36 +1,22 @@
 import { DAY_MS, keysFor, LISTS } from '#config';
-import { Archive, ArrowDown, ArrowUp, ChevronRight, ExternalLink, FolderOpen, Pencil, Pin, PinOff, Plus } from 'lucide-react';
+import { ChevronRight, Plus } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import type { Project } from '../host/rpc';
 import { preload } from '../host/preload';
+import { useOpenInEntries } from '../lib/editor';
+import { SandboxBadge } from '../shell/PlaceIcon';
+import { placeMenu, placeNoun } from '../shell/placeMenu';
 import { cn } from '../lib/cn';
 import { isContextMenuKey } from '../lib/dom';
 import { formatAge, formatShortcut } from '../lib/format';
 import { useActions, useIdx } from '../store/context';
 import { chatSections, projectLabel, projectChats, projectSummary, selectActiveSessionId } from '../store/selectors';
-import { Badge, type MenuEntry, StatusGlyph, Truncate } from '../ui';
+import { Badge, StatusGlyph, Truncate } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
 import { PROJECT_MIME } from '../shell/drag';
 import { RowActions } from './RowActions';
 import { SessionRow } from './SessionRow';
 import { useStableOrder } from './stableOrder';
-
-export function projectMenu(p: Project, actions: ReturnType<typeof useActions>, rename: () => void, pin?: { first: boolean; last: boolean }): MenuEntry[] {
-  return [
-    { kind: 'item', id: 'new-chat', label: 'New chat in this project', icon: Plus, keys: keysFor('session.new'),
-      onSelect: () => void actions.newChatInProject(p.id) },
-    { kind: 'item', id: 'new-window', label: 'Open in new window', icon: ExternalLink, onSelect: () => void actions.openProjectWindow(p.id) },
-    p.pinned
-      ? { kind: 'item', id: 'unpin', label: 'Unpin', icon: PinOff, onSelect: () => void actions.pinProject(p.id, false) }
-      : { kind: 'item', id: 'pin', label: 'Pin to top', icon: Pin, onSelect: () => void actions.pinProject(p.id, true) },
-    ...(p.pinned && pin && !pin.first ? [{ kind: 'item' as const, id: 'pin-up', label: 'Move up', icon: ArrowUp, onSelect: () => void actions.movePinnedProject(p.id, -1) }] : []),
-    ...(p.pinned && pin && !pin.last ? [{ kind: 'item' as const, id: 'pin-down', label: 'Move down', icon: ArrowDown, onSelect: () => void actions.movePinnedProject(p.id, 1) }] : []),
-    { kind: 'item', id: 'rename', label: 'Rename…', icon: Pencil, onSelect: rename },
-    { kind: 'item', id: 'reveal', label: 'Reveal in Finder', icon: FolderOpen, onSelect: () => void preload().revealInFinder(p.path) },
-    { kind: 'separator', id: 'sep-archive' },
-    { kind: 'item', id: 'archive', label: 'Archive', description: 'Hide the project; its folder is kept', icon: Archive, onSelect: () => void actions.archiveProject(p.id) },
-  ];
-}
 
 /**
  * ticket 66: one project in the sidebar. The row opens the project (its newest chat); the chevron expands it in place to
@@ -40,6 +26,7 @@ export function projectMenu(p: Project, actions: ReturnType<typeof useActions>, 
  */
 export function ProjectRow({ project, now, pin }: { project: Project; now: number; pin?: { first: boolean; last: boolean } }) {
   const actions = useActions();
+  const openIn = useOpenInEntries();
   const expanded = useIdx((s) => s.nav.expanded.includes(project.id));
   const active = useIdx((s) => s.activeProjectId === project.id && s.view === 'chat');
   const activeSession = useIdx((s) => (s.activeProjectId === project.id ? selectActiveSessionId(s) : null));
@@ -90,6 +77,7 @@ export function ProjectRow({ project, now, pin }: { project: Project; now: numbe
             onKeyDown={(e) => { if (isContextMenuKey(e)) { e.preventDefault(); setMenuOpen(true); } }}
             className="flex min-h-row-slim min-w-0 flex-1 items-center gap-1.5 py-1.5 pr-2.5 text-left">
             <Truncate text={projectLabel(project)} className="text-sm font-medium text-sidebar-foreground" />
+            <SandboxBadge project={project} />
             {status ? <StatusGlyph kind={status.kind} label={status.label} /> : null}
             <span className="ml-auto flex min-w-13 shrink-0 items-center justify-end gap-1 text-xs tabular-nums text-sidebar-muted-foreground transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0">
               {summary.waiting > 0 ? <Badge tone="warning"><span aria-label={`${summary.waiting} waiting on you`}>{summary.waiting}</span></Badge> : formatAge(now - summary.lastAt)}
@@ -97,7 +85,7 @@ export function ProjectRow({ project, now, pin }: { project: Project; now: numbe
           </button>
         </div>
         <RowActions label="Project actions" menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots} className="top-1.5"
-          onOpenWindow={() => void actions.openProjectWindow(project.id)} entries={() => projectMenu(project, actions, () => setRenaming(true), pin)} />
+          onOpenWindow={() => void actions.openProjectWindow(project.id)} entries={() => placeMenu(project, actions, { rename: () => setRenaming(true), pin, openIn })} />
       </div>
       {expanded ? (
         <div className="ml-3 flex flex-col gap-0.5 border-l border-sidebar-border pl-1">
@@ -107,10 +95,10 @@ export function ProjectRow({ project, now, pin }: { project: Project; now: numbe
           ))}
           {chats.length > shown.length ? <ShowAllChats projectId={project.id} total={chats.length} /> : null}
           <button type="button" data-new-chat-in={project.id}
-            title={`New chat in this project (${formatShortcut(keysFor('session.new'))})`}
+            title={`New chat in this ${placeNoun(project)} (${formatShortcut(keysFor('session.new'))})`}
             onClick={() => void actions.newChatInProject(project.id)}
             className="flex h-control-sm items-center gap-1.5 rounded-md px-2.5 text-xs text-sidebar-muted-foreground transition-quick hover:bg-sidebar-row-hover hover:text-sidebar-foreground">
-            <Plus aria-hidden className="size-icon-sm" />New chat in this project
+            <Plus aria-hidden className="size-icon-sm" />New chat in this {placeNoun(project)}
           </button>
         </div>
       ) : null}
@@ -124,7 +112,7 @@ export function ShowAllChats({ projectId, total }: { projectId: string | null; t
   return (
     <button type="button" data-show-all-chats={projectId ?? 'quick'} onClick={() => actions.openBrowser({ kind: 'chats', projectId })}
       className="self-start rounded-md px-2.5 py-1 text-xs text-sidebar-muted-foreground transition-quick hover:bg-sidebar-row-hover hover:text-sidebar-foreground">
-      {total === 1 ? 'Show 1 chat…' : `Show all ${total} chats…`}
+      {total === 1 ? 'All 1 chat' : `All ${total} chats`}
     </button>
   );
 }

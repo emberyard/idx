@@ -2,7 +2,7 @@ import { act, renderHook, screen, within } from '@testing-library/react';
 import { DAY_MS, LISTS } from '#config';
 import { createElement, type ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { BrowserDialog, ProjectBrowserList } from '../browse/Browser';
+import { ChatsPage, ProjectBrowserList } from '../browse/Browser';
 import { makeAttention, makeProject, makeSession } from '../test/fixtures';
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { renderWithIdx } from '../test/render';
@@ -116,15 +116,15 @@ describe('ticket 76 project browser (500 projects)', () => {
 });
 
 describe('ticket 76 sidebar windows', () => {
-  it('main window: Pinned, capped Active and "All projects…" (opens the browser) with 500 projects', async () => {
+  it('main window: Pinned, capped Active and "All projects…" (Home\'s full list, no modal) with 500 projects', async () => {
     const s = seed(500, 60);
     s.projects.p400 = { ...s.projects.p400!, pinned: true, pinRank: 1 };
-    const { user, store } = renderWithIdx(<><Sidebar /><BrowserDialog /></>, { state: { ...ready, ...s } });
+    const { user, store } = renderWithIdx(<Sidebar />, { state: { ...ready, ...s, activeProjectId: 'p1', windowProjectIds: ['p1'] } });
     expect(within(screen.getByRole('list', { name: 'Pinned projects' })).getAllByRole('listitem').map((li) => li.getAttribute('data-project-row'))).toEqual(['p400']);
     expect(within(screen.getByRole('list', { name: 'Active projects' })).getAllByRole('listitem')).toHaveLength(LISTS.sidebarActiveProjects);
     await user.click(screen.getByRole('button', { name: /All projects…/ }));
-    expect(store.getState().browser).toEqual({ kind: 'projects' });
-    expect(await screen.findByRole('dialog', { name: 'All projects' })).toBeInTheDocument();
+    expect(store.getState()).toMatchObject({ activeProjectId: null, view: 'chat', paletteOpen: false });
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
   it('a project window shows only its project: switcher (opens the browser), its chats, show-all, quick chats collapsed', async () => {
     const s = seed(5, 5);
@@ -138,10 +138,11 @@ describe('ticket 76 sidebar windows', () => {
     expect(screen.queryByText('project-001')).toBeNull(); // other projects are not listed
     expect(screen.getByRole('button', { name: /Quick chats/ })).toHaveAttribute('aria-expanded', 'false');
     expect(screen.getByRole('button', { name: /New chat in this project/ })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /Show all 31 chats…/ }));
-    expect(store.getState().browser).toEqual({ kind: 'chats', projectId: 'p2' });
+    await user.click(screen.getByRole('button', { name: /All 31 chats/ }));
+    expect(store.getState()).toMatchObject({ view: 'chats', chatsFor: 'p2' });
+    // ticket 112: switching project from a project window is the ⌘K switcher (projects and chats), not a modal list.
     await user.click(screen.getByRole('button', { name: 'Project: project-002. Switch project' }));
-    expect(store.getState().browser).toEqual({ kind: 'projects' });
+    expect(store.getState()).toMatchObject({ paletteOpen: true, paletteScope: 'recent' });
   });
   it('a project menu pins to the top and reorders pinned projects', async () => {
     const s = seed(3, 3);
@@ -155,18 +156,41 @@ describe('ticket 76 sidebar windows', () => {
   });
 });
 
-describe('ticket 76 browser dialog', () => {
-  it('each open starts with an empty search (Home keeps its own persisted filter)', async () => {
-    const s = seed(5, 5);
-    const { user, store } = renderWithIdx(<BrowserDialog />, { state: { ...ready, ...s, nav: { expanded: [], quickOpen: false, quickAll: false, homeSort: 'recent', homeFilter: 'zzz' } } });
-    act(() => store.getState() && store.setState({ browser: { kind: 'projects' } }));
-    const box = await screen.findByRole('searchbox', { name: 'Search projects' });
+describe('ticket 112 All chats page (in the window, never a modal)', () => {
+  const big = () => {
+    const s = seed(2, 2);
+    for (let i = 0; i < 400; i++) {
+      s.sessions[`x${i}`] = makeSession({ id: `x${i}`, projectId: 'p1', title: i % 2 ? `Thread ${i}` : 'hi', lastEventAt: now - i * 1000,
+        ...(i === 7 ? { status: 'needs_you' as const } : i === 9 ? { status: 'working' as const } : {}) });
+    }
+    return s;
+  };
+  it('lists hundreds virtualised; search, status filter; ↵ opens and leaves the page; Esc on an empty search goes back', async () => {
+    const { user, store } = renderWithIdx(<ChatsPage />, { state: { ...ready, ...big(), view: 'chats', chatsFor: 'p1', windowProjectIds: ['p1'], activeProjectId: 'p1' } });
+    expect(screen.getByRole('region', { name: 'All chats: project-001' })).toBeInTheDocument();
+    const list = screen.getByRole('listbox', { name: 'Chats' });
+    expect(Number(list.getAttribute('data-total'))).toBe(401);
+    expect(Number(list.getAttribute('data-rendered'))).toBeLessThan(100);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('searchbox', { name: 'Search chats' })).toHaveFocus();
+    await user.click(screen.getByRole('radio', { name: 'Waiting' }));
+    expect(list.getAttribute('data-total') ?? screen.getByRole('listbox', { name: 'Chats' }).getAttribute('data-total')).toBe('1');
+    await user.click(screen.getByRole('radio', { name: 'All' }));
+    const box = screen.getByRole('searchbox', { name: 'Search chats' });
+    await user.type(box, 'Thread 13');
+    await user.keyboard('{Escape}');
     expect(box).toHaveValue('');
-    await user.type(box, 'project-001');
-    act(() => store.setState({ browser: null }));
-    act(() => store.setState({ browser: { kind: 'projects' } }));
-    expect(await screen.findByRole('searchbox', { name: 'Search projects' })).toHaveValue('');
-    expect(store.getState().nav.homeFilter).toBe('zzz');
+    expect(store.getState().view).toBe('chats');
+    await user.keyboard('{Escape}');
+    expect(store.getState().view).toBe('chat');
+  });
+  it('quick chats get the same page (chatsFor null)', () => {
+    const s = seed(1, 1);
+    s.projects.q1 = makeProject({ id: 'q1', name: 'hi', kind: 'sandbox' });
+    s.sessions.qs = makeSession({ id: 'qs', projectId: 'q1', title: 'hi' });
+    renderWithIdx(<ChatsPage />, { state: { ...ready, ...s, view: 'chats', chatsFor: null } });
+    expect(screen.getByRole('region', { name: 'All chats: Quick chats' })).toBeInTheDocument();
+    expect(screen.getByRole('listbox', { name: 'Quick chats' }).getAttribute('data-total')).toBe('1');
   });
 });
 

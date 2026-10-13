@@ -43,6 +43,7 @@ export interface RendererLayout {
   /** `panel: null` = never dragged (the panel takes its window-scaled default). */
   sizes?: { sidebar: number; panel: number | null; composer: number };
   /** Decision D1: sandboxes pinned to the strip. Absent = a window saved before D1 (migrated on hydrate). */
+  /** Legacy (v0.1.4–v0.1.15 strip-pinned quick chats): read once on hydrate, pinned as projects, never written again. */
   pinnedChats?: string[];
   /** Decision D5: the terminal drawer under the chat. Absent = closed at the default height. */
   drawer?: { open: boolean; height: number };
@@ -85,9 +86,11 @@ export interface RpcMap {
   'project.list': { params: { includeArchived?: boolean }; result: Project[] };
   /** Settings ▸ Archive ▸ Restore: un-archive without opening (no tab, no lastOpenedAt bump). */
   'project.unarchive': { params: { projectId: string }; result: Project };
-  'project.saveAsProject': { params: { projectId: string }; result: Project };
   'project.create': { params: { path: string }; result: Project };
-  'project.createSandbox': { params: Empty; result: Project };
+  /** ticket 109: `asProject` = New sandbox (listed under Projects); omitted = a quick chat's sandbox. `gitInit` defaults on. */
+  'project.createSandbox': { params: { asProject?: boolean; gitInit?: boolean }; result: Project };
+  /** ticket 108: an archived project, deleted for good (a sandbox's folder too; a repo's folder never). */
+  'project.delete': { params: { projectId: string }; result: void };
   'project.open': { params: { projectId: string }; result: Project };
   'project.rename': { params: { projectId: string; name: string }; result: Project };
   /** ticket 76: pin to the end of Pinned, or unpin. */
@@ -96,7 +99,7 @@ export interface RpcMap {
   'project.reorderPinned': { params: { ids: string[] }; result: Project[] };
   /** Hides a project (strip, lists); the folder is never touched. `project.open` un-archives. */
   'project.archive': { params: { projectId: string }; result: Project };
-  /** Moves a sandbox into `destDir` (a folder the user picked) and makes it a regular project. */
+  /** ticket 108 Keep as project: moves a sandbox into `destDir` (a folder the user picked); its chats come with it. */
   'project.promote': { params: { projectId: string; destDir: string }; result: Project };
   /** A project-less chat: new sandbox + Claude session, in one host call. */
   'session.quickStart': {
@@ -232,6 +235,7 @@ export interface EventMap {
   'terminal.claudeSession': { terminalId: string; providerSessionId: string };
   'attention.changed': { items: AttentionItem[] };
   'project.changed': { project: Project };
+  'project.removed': { id: string };
   /** No projectId on the wire: match `root` against the project's path. `error` comes with empty `changes`. */
   'files.changed': { root: string; changes: FsChange[]; error?: string };
   'window.changed': { window: Window };

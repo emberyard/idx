@@ -10,7 +10,7 @@ import type { Session } from '../host/rpc';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import type { IdxState } from '../store/store';
 import { fullHistory } from '../store/hydrate';
-import { hasPlaceholderName, selectActiveSessionId, sessionLabel } from '../store/selectors';
+import { hasPlaceholderName, isQuickChat, projectLabel, selectActiveSessionId, sessionLabel } from '../store/selectors';
 import { PIN_AVAILABLE, useSessionActions } from '../store/sessionActions';
 import { usePrefs } from '../theme/prefs';
 import { useOpenInEntries } from '../lib/editor';
@@ -90,7 +90,6 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
   // re-render per message would re-measure the truncated title (a forced layout) for nothing.
   const session = useIdx(useShallow((s: IdxState) => headerFields(sessionId ? s.sessions[sessionId] : undefined)));
   const project = useIdx((s) => (session ? s.projects[session.projectId] : undefined));
-  const stripPinned = useIdx((s) => (session ? (s.pinnedChats ?? []).includes(session.projectId) : false));
   const usage = useIdx((s) => latestUsage(sessionId ? s.messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
   const store = useIdxStore();
   const client = useClient();
@@ -125,7 +124,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
   const title = sessionLabel(session);
   // A quick chat's sandbox is named after its first prompt, i.e. the chat title: "x / x" says nothing twice.
   // An untitled quick chat has no place to show either (its generated `chat-<id>` is a folder id, not a name).
-  const place = project && !(project.kind === 'sandbox' && (project.name === title || hasPlaceholderName(project))) ? project : undefined;
+  const place = project && !(isQuickChat(project) && (project.name === title || hasPlaceholderName(project))) ? project : undefined;
   // The view holds only the loaded pages; the copy fetches the rest so it is still the whole transcript.
   const copyTranscript = () => {
     void fullHistory(client, store, sessionId).then((messages) => copyText(transcriptMarkdown(title, messages), 'Transcript'));
@@ -133,10 +132,6 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
   const entries: MenuEntry[] = [
     { kind: 'item', id: 'rename', label: 'Rename', icon: Pencil, onSelect: () => setEditing(true) },
     { kind: 'item', id: 'pin', label: session.pinned ? 'Unpin' : 'Pin', icon: session.pinned ? PinOff : Pin, disabled: !PIN_AVAILABLE, ...(PIN_AVAILABLE ? {} : { description: 'Not available yet' }), onSelect: () => void sa.pinSession(sessionId, !session.pinned) },
-    // D1: a quick chat's strip tab is opt-in.
-    ...(project?.kind === 'sandbox' ? [stripPinned
-      ? { kind: 'item', id: 'unpin-strip', label: 'Unpin from strip', icon: PinOff, onSelect: () => actions.pinChat(project.id, false) } satisfies MenuEntry
-      : { kind: 'item', id: 'pin-strip', label: 'Pin to strip', icon: Pin, onSelect: () => actions.pinChat(project.id, true) } satisfies MenuEntry] : []),
     // Gemini parity: Fork is Claude-only (the host forks Claude history).
     ...(session.kind === 'claude' ? [{ kind: 'item', id: 'fork', label: 'Fork', icon: GitFork, disabled: !started, description: started ? 'Copy into a new chat' : 'Nothing to fork yet', onSelect: () => void sa.forkSession(sessionId) } satisfies MenuEntry] : []),
     { kind: 'item', id: 'archive', label: 'Archive', icon: Archive, onSelect: () => void sa.archiveSession(sessionId) },
@@ -167,7 +162,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
     <Row aria-label="Chat" role={embedded ? 'group' : undefined} data-embedded={embedded || undefined}
       className={embedded ? 'flex min-w-0 flex-1 items-center gap-2' : 'flex h-row-slim shrink-0 items-center gap-2 border-b border-border px-3'}>
       <div ref={menuAnchor} className="flex min-w-0 flex-1 items-center gap-1 text-sm">
-        {place ? <Truncate text={place.name} className="max-w-1/3 shrink-0 text-muted-foreground" /> : null}
+        {place ? <Truncate text={projectLabel(place)} className="max-w-1/3 shrink-0 text-muted-foreground" /> : null}
         {place ? <span aria-hidden className="text-muted-foreground">/</span> : null}
         {editing ? (
           <TitleEditor className={noDrag} initial={title} onDone={(next) => { setEditing(false); if (next !== null) void sa.renameSession(sessionId, next); }} />

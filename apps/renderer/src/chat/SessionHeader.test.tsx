@@ -88,15 +88,14 @@ describe('SessionHeader', () => {
     expect(client.calls).toContainEqual({ method: 'session.setPinned', params: { sessionId: 's1', pinned: true } });
     expect(within(await openMenu(user)).getByRole('menuitem', { name: /Unpin/ })).toBeInTheDocument();
   });
-  it('D1: a quick chat\'s menu offers Pin to strip / Unpin from strip (persisted per window); a folder\'s does not', async () => {
+  it('ticket 113: the chat menu is the same in a folder, a sandbox and a quick chat (no strip-only items)', async () => {
     const { user, store } = setup();
-    expect(within(await openMenu(user)).queryByRole('menuitem', { name: /strip/ })).toBeNull();
+    const ids = async () => within(await openMenu(user)).getAllByRole('menuitem').map((m) => m.textContent);
+    const folder = await ids();
     await user.keyboard('{Escape}');
     act(() => store.setState((s) => ({ projects: { ...s.projects, p1: { ...s.projects.p1!, kind: 'sandbox' as const } } })));
-    await user.click(within(await openMenu(user)).getByRole('menuitem', { name: 'Pin to strip' }));
-    expect(store.getState().pinnedChats).toEqual(['p1']);
-    await user.click(within(await openMenu(user)).getByRole('menuitem', { name: 'Unpin from strip' }));
-    expect(store.getState().pinnedChats).toEqual([]);
+    expect(await ids()).toEqual(folder);
+    expect(folder.some((t) => /strip/.test(t ?? ''))).toBe(false);
   });
   it('menu actions reach the host / bridge', async () => {
     const { user, client, store, on } = setup();

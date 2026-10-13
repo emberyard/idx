@@ -48,9 +48,9 @@ function SandboxCleanup() {
     setDraft(null);
   };
   return (
-    <Row label="Quick chat cleanup" description="At startup, archive quick chats idle for this many days. 0 = never. Their files are kept.">
+    <Row label="Sandbox cleanup" description="At startup, archive quick chats and sandboxes idle for this many days (pinned ones never). 0 = never. Their files are kept until you delete them in Archive.">
       <label className="flex items-center gap-2 text-sm text-muted-foreground">
-        <Input type="number" inputMode="numeric" min={0} max={SANDBOX_CLEANUP_MAX_DAYS} aria-label="Archive quick chats idle for (days)"
+        <Input type="number" inputMode="numeric" min={0} max={SANDBOX_CLEANUP_MAX_DAYS} aria-label="Archive sandboxes idle for (days)"
           className="w-20 text-right tabular-nums" disabled={settings.status !== 'ready'} value={value}
           onChange={(e) => setDraft(e.target.value)} onBlur={() => void commit()}
           onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />

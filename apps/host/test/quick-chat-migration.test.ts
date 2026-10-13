@@ -33,8 +33,8 @@ function setup() {
   return { projects, session, counts, db };
 }
 
-describe('IDX-66 quick-chat migration', () => {
-  it('turns a quick chat with several conversations into a project in place, losing nothing', async () => {
+describe('IDX-108/110 sandbox normalisation (every start, idempotent)', () => {
+  it('a multi-conversation quick chat shows under Projects in place, losing nothing; one-chat quick chats stay quick', async () => {
     const { projects, session, counts, db } = setup();
     const multi = await projects.createSandbox({ name: 'Fix the login bug' });
     const single = await projects.createSandbox({ name: 'One question' });
@@ -48,38 +48,51 @@ describe('IDX-66 quick-chat migration', () => {
     const before = counts();
     const pathsBefore = db.prepare('SELECT id, path FROM projects ORDER BY id').all();
 
-    const converted = projects.convertMultiChatSandboxes();
+    const changed = projects.normalizeSandboxes();
 
-    expect(converted.map((p) => p.id)).toEqual([multi.id]);
-    expect(projects.get(multi.id)).toMatchObject({ kind: 'repo', name: 'Fix the login bug', path: multi.path, archived: false });
+    expect(changed.map((p) => p.id)).toEqual([multi.id]);
+    // Still IDX's sandbox (kind, folder), now a sandbox project.
+    expect(projects.get(multi.id)).toMatchObject({ kind: 'sandbox', quick: false, name: 'Fix the login bug', path: multi.path, archived: false });
     expect(existsSync(multi.path)).toBe(true);
-    expect(projects.get(single.id).kind).toBe('sandbox');
-    expect(projects.get(shellOnly.id).kind).toBe('sandbox');
-    // Nothing lost: same rows, same folders, both conversations still in the converted project.
+    expect(projects.get(single.id)).toMatchObject({ kind: 'sandbox', quick: true });
+    expect(projects.get(shellOnly.id)).toMatchObject({ kind: 'sandbox', quick: true });
     expect(counts()).toEqual(before);
     expect(db.prepare('SELECT id, path FROM projects ORDER BY id').all()).toEqual(pathsBefore);
     expect((db.prepare('SELECT id FROM sessions WHERE project_id = ? ORDER BY id').all(multi.id) as Array<{ id: string }>).map((r) => r.id)).toEqual([a, b]);
-    // Idempotent.
-    expect(projects.convertMultiChatSandboxes()).toEqual([]);
+    expect(projects.normalizeSandboxes()).toEqual([]);
     expect(counts()).toEqual(before);
   });
 
-  it('converts archived multi-chat quick chats too (they stay archived) and names an untitled one from its first chat', async () => {
-    const { projects, session } = setup();
+  it('v0.1.15 quick chats "saved as a project in place" (kind repo inside the sandboxes folder) become sandbox projects', async () => {
+    const { projects, db } = setup();
+    const p = await projects.createSandbox({ name: 'Saved in place' });
+    db.prepare("UPDATE projects SET kind = 'repo', quick = 0 WHERE id = ?").run(p.id);
+    const outside = projects.create({ path: env.root });
+    projects.normalizeSandboxes();
+    expect(projects.get(p.id)).toMatchObject({ kind: 'sandbox', quick: false, path: p.path });
+    expect(projects.get(outside.id)).toMatchObject({ kind: 'repo', quick: false });
+  });
+
+  it('converts archived and pinned quick chats too, and names an untitled one from its first chat', async () => {
+    const { projects, session, db } = setup();
     const p = await projects.createSandbox();
     expect(p.name).toMatch(/^chat-/);
     session(p.id, 'New session');
     session(p.id, 'Refactor the parser');
     projects.archive(p.id);
-    projects.convertMultiChatSandboxes();
-    expect(projects.get(p.id)).toMatchObject({ kind: 'repo', archived: true, name: 'Refactor the parser' });
+    const pinned = await projects.createSandbox({ name: 'Pinned before v13' });
+    db.prepare('UPDATE projects SET pinned = 1 WHERE id = ?').run(pinned.id);
+    projects.normalizeSandboxes();
+    expect(projects.get(p.id)).toMatchObject({ kind: 'sandbox', quick: false, archived: true, name: 'Refactor the parser' });
+    expect(projects.get(pinned.id)).toMatchObject({ kind: 'sandbox', quick: false });
   });
 
-  it('saveAsProject is a no-op on a project and broadcasts the change on a quick chat', async () => {
+  it('saveAsProject lists a quick chat under Projects (folder and kind stay); a no-op otherwise', async () => {
     const { projects } = setup();
     const p = await projects.createSandbox({ name: 'Keep me' });
+    expect(p.quick).toBe(true);
     const saved = projects.saveAsProject(p.id);
-    expect(saved.kind).toBe('repo');
+    expect(saved).toMatchObject({ kind: 'sandbox', quick: false, path: p.path });
     expect(env.eventsOf('project.changed').at(-1)).toEqual({ project: saved });
     expect(projects.saveAsProject(p.id)).toEqual(saved);
   });
@@ -103,48 +116,58 @@ describe('IDX-66 quick-chat migration', () => {
   });
 });
 
-describe('IDX-66 safety net: a second chat in a quick chat makes it a project', () => {
-  it('session.create of a second conversation in a quick chat saves it as a project in place; terminals never count', async () => {
+describe('IDX-110: a quick chat that gets a second chat shows under Projects (one-way)', () => {
+  it('session.create of a second conversation lists it under Projects in place; terminals never count', async () => {
     const { makeSessionEnv } = await import('./session-env.js');
     const senv = makeSessionEnv();
     try {
       const { project } = await senv.sessions.quickStart({});
-      // A terminal row is not a conversation.
+      expect(project.quick).toBe(true);
       senv.deps.db.prepare(`INSERT INTO sessions (id, project_id, profile_id, kind, title, status, created_at, updated_at, last_event_at)
         VALUES ('t1', ?, 'personal', 'shell', 'Terminal', 'idle', 1, 1, 1)`).run(project.id);
       expect(senv.projects.chatCount(project.id)).toBe(1);
-      expect(senv.projects.get(project.id).kind).toBe('sandbox');
+      expect(senv.projects.get(project.id).quick).toBe(true);
       await senv.sessions.create({ projectId: project.id, kind: 'claude' });
-      expect(senv.projects.get(project.id)).toMatchObject({ kind: 'repo', path: project.path });
+      expect(senv.projects.get(project.id)).toMatchObject({ kind: 'sandbox', quick: false, path: project.path });
+      // A third, fourth… chat: unlimited, nothing else changes.
+      await senv.sessions.create({ projectId: project.id, kind: 'claude' });
+      expect(senv.projects.chatCount(project.id)).toBe(3);
     } finally {
       senv.cleanup();
     }
   });
-});
 
-describe('IDX-66 verifier findings', () => {
-  it('restoring an archived chat next to another one in a quick chat saves it as a project', async () => {
+  it('restoring an archived chat next to another one lists it under Projects; archiving back never makes it quick again', async () => {
     const { makeSessionEnv } = await import('./session-env.js');
     const senv = makeSessionEnv();
     try {
       const { project, session } = await senv.sessions.quickStart({});
       senv.deps.db.prepare('UPDATE sessions SET archived = 1 WHERE id = ?').run(session.id);
-      await senv.sessions.create({ projectId: project.id, kind: 'claude' });
-      expect(senv.projects.get(project.id).kind).toBe('sandbox');
+      const second = await senv.sessions.create({ projectId: project.id, kind: 'claude' });
+      expect(senv.projects.get(project.id).quick).toBe(true);
       senv.sessions.unarchive(session.id);
-      expect(senv.projects.get(project.id)).toMatchObject({ kind: 'repo', path: project.path });
+      expect(senv.projects.get(project.id)).toMatchObject({ kind: 'sandbox', quick: false, path: project.path });
+      await senv.sessions.archive(second.id);
+      expect(senv.projects.get(project.id).quick).toBe(false);
     } finally {
       senv.cleanup();
     }
   });
 
-  it('startup: titles are fixed before conversion, so an untitled multi-chat quick chat takes a real chat title', async () => {
+  it('pinning a quick chat lists it under Projects', async () => {
+    const { projects } = setup();
+    const p = await projects.createSandbox();
+    expect(projects.setPinned(p.id, true)).toMatchObject({ kind: 'sandbox', quick: false, pinned: true });
+    expect(projects.setPinned(p.id, false).quick).toBe(false);
+  });
+
+  it('startup: titles are fixed before normalising, so an untitled multi-chat quick chat takes a real chat title', async () => {
     const { applyNavMigration } = await import('../src/start-host.js');
     const { projects, session, db } = setup();
     const p = await projects.createSandbox();
     session(p.id, 'New session', { prompt: 'Refactor the parser' });
     session(p.id, 'New session', { prompt: 'and its tests' });
     applyNavMigration(projects, db, () => undefined);
-    expect(projects.get(p.id)).toMatchObject({ kind: 'repo', name: 'Refactor the parser' });
+    expect(projects.get(p.id)).toMatchObject({ kind: 'sandbox', quick: false, name: 'Refactor the parser' });
   });
 });

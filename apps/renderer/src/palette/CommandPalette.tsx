@@ -6,15 +6,18 @@ import { runShortcut } from '../keys/shortcuts';
 import { Search } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
-import { isListedSession, isProjectBusy, placeOf, poppedSession, projectLabel, SANDBOX_PLACE, selectActiveSessionId, sidebarChats, sessionLabel } from '../store/selectors';
+import { isListedSession, isProjectBusy, isQuickChat, isSandbox, placeOf, poppedSession, projectLabel, SANDBOX_LABEL, SANDBOX_PLACE, selectActiveSessionId, sessionLabel } from '../store/selectors';
+import { placeNoun } from '../shell/placeMenu';
 import { useTheme } from '../theme/theme';
 import { Dialog, Kbd, Listbox, moveActive, optionDomId } from '../ui';
 import { type PaletteItem, rankPalette } from './palette';
 import { distinctChatLabel } from '../store/chatTitles';
 
 const LIST_ID = 'palette-list';
-/** D1: how ⌘K labels a quick chat (they have no strip tab unless pinned). */
+/** D1: how ⌘K labels a quick chat (it has no strip tab). */
 export const SANDBOX_CHAT_HINT = SANDBOX_PLACE;
+/** ticket 108: a sandbox project's hint (its folder path is the app's, so it says what it is instead). */
+export const SANDBOX_PROJECT_HINT = SANDBOX_LABEL;
 
 export function CommandPalette() {
   const open = useIdx((s) => s.paletteOpen);
@@ -30,24 +33,21 @@ export function CommandPalette() {
 
   const items = useMemo<PaletteItem[]>(() => {
     const st = store.getState();
-    // D1: quick chats are no longer strip tabs; ⌘K labels them "Sandbox chat" and opening one selects its newest session.
-    const chats = new Map(sidebarChats({ projects, sessions, pendingArchive: st.pendingArchive }).map((r) => [r.project.id, r]));
+    // D1: quick chats have no strip tab; ⌘K labels them "Quick chat" and opening one selects its newest session.
     // ticket 58: a quick chat named after its only session (the usual case) shows once, as that session, not also as a
     // "project" with the same name right above it.
     const listed = Object.values(sessions).filter((x) => isListedSession(x, projects, st.pendingArchive));
     const perProject = new Map<string, typeof listed>();
     for (const x of listed) perProject.set(x.projectId, [...(perProject.get(x.projectId) ?? []), x]);
-    const chatWithSession = new Set([...perProject].filter(([pid, xs]) => projects[pid]?.kind === 'sandbox' && xs.length === 1 && xs[0]!.title === projects[pid]!.name).map(([pid]) => pid));
-    const projectItems = Object.values(projects).filter((p) => !p.archived && !chatWithSession.has(p.id)).map((p): PaletteItem => {
-      const chat = p.kind === 'sandbox' ? chats.get(p.id) : undefined;
-      return {
-        id: `project:${p.id}`, group: 'Projects', label: projectLabel(p),
-        hint: p.kind === 'sandbox' ? SANDBOX_CHAT_HINT : p.path, recency: p.lastOpenedAt,
-        running: isProjectBusy(st, p.id) !== null,
-        run: () => void actions.openChat(p.id),
-        runNewWindow: () => void (p.kind === 'sandbox' && chat?.session ? actions.popOut({ kind: 'session', projectId: p.id, ref: { sessionId: chat.session.id } }) : actions.openProjectWindow(p.id)),
-      };
-    });
+    const chatWithSession = new Set([...perProject].filter(([pid, xs]) => isQuickChat(projects[pid]) && xs.length === 1 && xs[0]!.title === projects[pid]!.name).map(([pid]) => pid));
+    // ticket 113: every place opens and opens in a new window the same way (its own project window).
+    const projectItems = Object.values(projects).filter((p) => !p.archived && !chatWithSession.has(p.id)).map((p): PaletteItem => ({
+      id: `project:${p.id}`, group: 'Projects', label: projectLabel(p),
+      hint: isQuickChat(p) ? SANDBOX_CHAT_HINT : isSandbox(p) ? SANDBOX_PROJECT_HINT : p.path, recency: p.lastOpenedAt,
+      running: isProjectBusy(st, p.id) !== null,
+      run: () => void actions.openChat(p.id),
+      runNewWindow: () => void actions.openProjectWindow(p.id),
+    }));
     // Same rule as Home: sessions of archived projects are not offered (opening one would un-archive it).
     // ticket 76: fifty chats called "hi" are told apart by their first prompt, else by when they were last used.
     const secondary = distinctChatLabel(listed);
@@ -72,15 +72,13 @@ export function CommandPalette() {
     const activeSession = selectActiveSessionId(st);
     const sessionPopped = st.activeProjectId ? poppedSession(st, st.activeProjectId, activeSession) !== null : false;
     const turnRunning = activeSession ? sessions[activeSession]?.status === 'working' : false;
-    const pinned = st.pinnedChats ?? [];
-    const stripPinnedCmd = (id: string): PaletteItem => (pinned.includes(id)
-      ? cmd('unpin-strip', 'Unpin this chat from the strip', () => actions.pinChat(id, false))
-      : cmd('pin-strip', 'Pin this chat to the strip', () => actions.pinChat(id, true)));
+    const noun = active ? placeNoun(active) : 'project';
     const commands = [
       sc('chat.new', 'New chat', () => void actions.newChat()),
       sc('home.go', 'Projects home', () => actions.goHome()),
       // ticket 99: only with a project in front (on Home it would have nothing to add a chat to).
-      ...(active ? [sc('session.new', 'New chat in this project', () => void actions.newSession())] : []),
+      ...(active ? [sc('session.new', `New chat in this ${noun}`, () => void actions.newSession())] : []),
+      sc('sandbox.new', 'New sandbox', () => void actions.newSandbox()),
       sc('window.new', 'New window', () => void preload().newWindow()),
       sc('project.open', 'Add folder as project…', () => void actions.addFolder()),
       sc('attention.next', 'Jump to the next chat waiting on you', () => actions.jumpToNextAttention()),
@@ -88,19 +86,24 @@ export function CommandPalette() {
       sc('panel.toggle', 'Toggle right panel', () => actions.togglePanel()),
       sc('panel.maximize', 'Maximize or restore the right panel', () => actions.toggleMaximizePanel()),
       ...(active ? [sc('drawer.toggle', 'Toggle terminal drawer', () => actions.toggleDrawer())] : []),
-      ...(active?.kind === 'sandbox' ? [stripPinnedCmd(active.id)] : []),
+      ...(active ? [active.pinned ? cmd('unpin-project', `Unpin this ${noun}`, () => void actions.pinProject(active.id, false))
+        : cmd('pin-project', `Pin this ${noun} to the top`, () => void actions.pinProject(active.id, true))] : []),
       sc('composer.focus', 'Focus the message box', () => actions.focusComposer()),
       sc('composer.pasteScreenshot', 'Attach latest screenshot', () => { runShortcut('composer.pasteScreenshot'); }),
       sc('close.focused', 'Close the chat, panel or tab in focus', () => void actions.closeFocused('main')),
       ...(turnRunning ? [sc('turn.stop', 'Stop the running turn', () => void actions.interrupt())] : []),
-      ...(active ? [cmd('reveal-project', 'Reveal project in Finder', () => void preload().revealInFinder(active.path))] : []),
-      // ticket 66: the project in front, alone in a new window.
-      ...(active && active.kind !== 'sandbox' ? [cmd('project-window', 'Open this project in its own window', () => void actions.openProjectWindow(active.id))] : []),
-      ...(active?.kind === 'sandbox' ? [cmd('promote-sandbox', 'Save this quick chat as a project…', () => actions.openSaveAsProject(active.id))] : []),
+      ...(active ? [cmd('reveal-project', `Reveal this ${noun} in Finder`, () => void preload().revealInFinder(active.path))] : []),
+      // ticket 66 / ticket 113: the place in front, alone in its own window (folder, sandbox or quick chat alike).
+      ...(active ? [cmd('project-window', `Open this ${noun} in its own window`, () => void actions.openProjectWindow(active.id))] : []),
+      ...(active && isSandbox(active) ? [
+        cmd('keep-sandbox', 'Keep this sandbox as a project…', () => void actions.keepProject(active.id)),
+        cmd('discard-sandbox', 'Discard this sandbox (to the Archive)', () => void actions.discardProject(active.id)),
+      ] : []),
+      ...(active ? [cmd('import-terminal', 'Import chats from terminal…', () => actions.openImport(active.id))] : []),
       // ticket 76: every project, searchable and sortable (also from the sidebar, Home and a project window's switcher).
       cmd('all-projects', 'All projects…', () => actions.openBrowser({ kind: 'projects' })),
       cmd('all-quick-chats', 'All quick chats…', () => actions.openBrowser({ kind: 'chats', projectId: null })),
-      ...(active && active.kind !== 'sandbox' ? [cmd('all-chats', `All chats in ${active.name}…`, () => actions.openBrowser({ kind: 'chats', projectId: active.id }))] : []),
+      ...(active ? [cmd('all-chats', `All chats in ${projectLabel(active)}…`, () => actions.openBrowser({ kind: 'chats', projectId: active.id }))] : []),
       cmd('files', 'Show files', () => actions.openPanel('files')),
       cmd('browser', 'Show browser', () => actions.openPanel('browser')),
       cmd('diff', 'Show diff', () => actions.openPanel('diff')),
@@ -108,9 +111,6 @@ export function CommandPalette() {
       // ticket 7: pop-out / dock back, from ⌘K too.
       ...(sessionPopped ? [sc('view.dockBack', 'Dock back the chat', () => void actions.dockBack())]
         : activeSession ? [sc('view.popOut', 'Open this chat in its own window', () => void actions.popOutChat())] : []),
-      // ticket 61: the project's own window (the strip tab menu's "Open in own window"), findable from ⌘K.
-      ...(active && active.kind !== 'sandbox' ? [cmd('project-own-window', `Open ${active.name} in its own window`, () => void preload().moveProject(active.id,
-        { kind: 'new-window', screenX: window.screenX + RENDERER.newWindowOffsetPx, screenY: window.screenY + RENDERER.newWindowOffsetPx }))] : []),
       ...(active ? [cmd('pop-out-diff', 'Pop out the diff to a new window', () => void actions.popOut({ kind: 'diff', projectId: active.id, ref: activeSession ? { sessionId: activeSession } : {} }))] : []),
       sc('settings.open', 'Open settings', () => actions.openSettings()),
       cmd('theme-dark', 'Appearance: dark', () => setTheme('dark')),

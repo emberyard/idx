@@ -119,7 +119,14 @@ export function registerCoreHandlers(
   server.handle('project.createSandbox', (p) => s.projects.createSandbox(p));
   server.handle('project.promote', async (p) => {
     await s.sessions.stopProject(p.id);
-    return s.projects.promote(p);
+    // IDX-108: the CLIs keep their sessions under the folder path: they move with the folder so every chat resumes.
+    return s.projects.promote(p, (from, to) => s.sessions.moveSessionStores(p.id, from, to));
+  });
+  server.handle('project.delete', async (p) => {
+    await s.sessions.stopProject(p.id);
+    s.views.closeForProject(p.id);
+    await s.projects.remove(p.id);
+    return { ok: true as const };
   });
   server.handle('project.archive', (p) => {
     const project = s.projects.archive(p.id);

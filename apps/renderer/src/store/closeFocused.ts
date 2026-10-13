@@ -35,7 +35,8 @@ type ChainState = Pick<IdxState, 'windowKind' | 'view' | 'rightPanel' | 'drawer'
 
 export function nextClose(s: ChainState, pane: FocusPane): CloseStep {
   if (s.windowKind === 'view') return { do: 'window' };
-  if (s.view === 'settings') return { do: 'settings' };
+  // Settings and the All chats page (ticket 112) are full pages: ⌘W goes back to the chat.
+  if (s.view !== 'chat') return { do: 'settings' };
   const p = s.activeProjectId;
   if (pane === 'panel' && s.rightPanel.open) {
     const t = s.rightPanel.tab;

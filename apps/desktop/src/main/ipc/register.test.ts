@@ -175,7 +175,10 @@ describe('registerIpc', () => {
   it('pickFolder runs on the sender window; pasteLastScreenshot returns a path', async () => {
     const { d, call, ev } = setup();
     expect(await call(IPC.pickFolder, ev())).toBe('/Users/r/code');
-    expect(d.pickFolder).toHaveBeenCalledWith('w1');
+    expect(d.pickFolder).toHaveBeenCalledWith('w1', undefined);
+    // ticket 108: Keep as project asks for the keep dialog (starts in ~/code); junk options are refused at the boundary.
+    await call(IPC.pickFolder, ev(), { purpose: 'keep', title: 'Keep x', buttonLabel: 'Keep Here' });
+    expect(d.pickFolder).toHaveBeenLastCalledWith('w1', { purpose: 'keep', title: 'Keep x', buttonLabel: 'Keep Here' });
     expect(await call(IPC.pasteLastScreenshot, ev())).toBe('/Users/r/Desktop/Screenshot.png');
     expect(() => call(IPC.pasteLastScreenshot, ev('https://evil.dev/'))).toThrow(/untrusted/);
   });

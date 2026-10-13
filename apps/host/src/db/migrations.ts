@@ -220,4 +220,13 @@ export const migrations: readonly string[] = [
   `
   ALTER TABLE sessions ADD COLUMN handoff TEXT;
   `,
+  // v13 (IDX-108/110 sandbox = project): a sandbox is a full project whose folder IDX owns. `quick` = it is still listed
+  // under Quick chats (one chat, never pinned); it shows under Projects once it has a second chat or is pinned (one-way).
+  // Every pre-v13 sandbox with at most one chat is a quick chat; the TS startup sweep (normalizeSandboxes) turns quick
+  // chats "saved as a project in place" (kind 'repo' inside the sandboxes folder) back into sandbox projects.
+  `
+  ALTER TABLE projects ADD COLUMN quick INTEGER NOT NULL DEFAULT 0;
+  UPDATE projects SET quick = 1 WHERE kind = 'sandbox' AND pinned = 0
+    AND (SELECT COUNT(*) FROM sessions s WHERE s.project_id = projects.id AND s.archived = 0 AND s.kind != 'shell') <= 1;
+  `,
 ];

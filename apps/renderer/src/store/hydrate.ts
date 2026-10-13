@@ -2,7 +2,7 @@ import { startAccountMetaFeed } from '../accounts/meta';
 import { HISTORY, SEARCH } from '#config';
 import { preloadMarkdown } from '../chat/LazyMarkdown';
 import { preload } from '../host/preload';
-import type { HostClient, Message } from '../host/rpc';
+import type { HostClient, Message, Project } from '../host/rpc';
 import { DEFAULT_SIZES } from '../shell/layout';
 import { modeForProject } from './modes';
 import { preferredModel } from '../composer/modelPrefs';
@@ -10,7 +10,7 @@ import { profileForProject, sortProfiles } from './profiles';
 import { createSessionEventQueue } from './eventQueue';
 import { applyProjectChanged, applySessionEvents, applyWindowChanged } from './reduce';
 import { failed, navFromSaved, type History, type IdxState, type IdxStore, LOADING, READY } from './store';
-import { closesOnArchive, selectActiveSessionId, windowPlaces } from './selectors';
+import { closesOnArchive, isQuickChat, selectActiveSessionId, windowPlaces } from './selectors';
 import { loadClaudeDefaults, useClaudeDefaults } from './claudeDefaults';
 
 /**
@@ -149,14 +149,12 @@ export async function fullHistory(client: HostClient, store: IdxStore, sessionId
 }
 
 /**
- * Decision D1 migration (once per window, when its saved layout has no `pinnedChats`): the quick-chat tabs it had
- * become Chats-list rows. Nothing is lost (the list shows every sandbox); a chat whose session was pinned keeps its
- * strip tab, and the chat in front stays in front.
+ * ticket 110 migration (once per window): quick chats this window had pinned to its strip (v0.1.4–v0.1.15 "Pin to strip")
+ * are pinned projects now: pinning a quick chat makes it a sandbox project with a tab like any other. Returns the ids
+ * to pin on the host (still quick chats, still in this window).
  */
-export function migrateStripChats(s: Pick<IdxState, 'windowProjectIds' | 'projects' | 'sessions' | 'activeProjectId'>): Pick<IdxState, 'pinnedChats' | 'windowProjectIds'> {
-  const pinnedSession = new Set(Object.values(s.sessions).filter((x) => x.pinned && !x.archived).map((x) => x.projectId));
-  const pinnedChats = s.windowProjectIds.filter((id) => s.projects[id]?.kind === 'sandbox' && pinnedSession.has(id));
-  return { pinnedChats, windowProjectIds: windowPlaces(s.windowProjectIds, s.projects, pinnedChats, s.activeProjectId) };
+export function legacyStripPins(saved: readonly string[] | undefined, windowProjectIds: readonly string[], projects: Record<string, Project>): string[] {
+  return (saved ?? []).filter((id) => windowProjectIds.includes(id) && isQuickChat(projects[id]) && !projects[id]!.archived);
 }
 
 /** Polish A: a saved `activeSessionByProject` (loose layout JSON) → only string ids of projects this window holds. */
@@ -184,6 +182,16 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
       }
       set(applyProjectChanged(get(), project));
     }),
+    // ticket 108: deleted for good (Settings ▸ Archive ▸ Delete…): it leaves every list; its chats go with it.
+    client.on('project.removed', ({ id }) => set((s) => {
+      const { [id]: _gone, ...projects } = s.projects;
+      return {
+        projects,
+        sessions: Object.fromEntries(Object.entries(s.sessions).filter(([, x]) => x.projectId !== id)),
+        windowProjectIds: s.windowProjectIds.filter((p) => p !== id),
+        ...(s.activeProjectId === id ? { activeProjectId: null } : {}),
+      };
+    })),
     client.on('view.changed', ({ view, removed }) => set((s) => {
       const { [view.id]: _old, ...rest } = s.views;
       return { views: removed ? rest : { ...rest, [view.id]: view } };
@@ -242,9 +250,6 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
       ...(me?.layout?.drawerTerminals ? { drawerTerminals: Object.fromEntries(Object.entries(me.layout.drawerTerminals).filter(([id]) => known.has(id))) } : {}),
       // Polish A: the chat that was in front of each tab (selection restore). A chat archived since is dropped below.
       ...(me?.layout?.activeSessionByProject ? { activeSessionByProject: savedChats(me.layout.activeSessionByProject, windowProjectIds) } : {}),
-      // D1: a window saved before quick chats moved to the sidebar has no list yet (null): migrated below.
-      // A fresh window (main made it for a moved tab) keeps its chats pinned: only strip tabs move between windows.
-      pinnedChats: !me ? [] : me.layout?.pinnedChats ?? (me.layout?.fresh ? windowProjectIds.filter((id) => projects.some((p) => p.id === id && p.kind === 'sandbox')) : null),
       draft: { ...get().draft, profileId: profileForProject(profiles, activeProjectId), mode: modeForProject(activeProjectId), model: preferredModel(activeProjectId) },
       connection: 'open',
     });
@@ -256,8 +261,13 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
     await Promise.all([...windowProjectIds.map((id) => loadSessions(client, store, id)), loadViews(client, store), defaults]);
     set((s) => ({ activeSessionByProject: Object.fromEntries(Object.entries(s.activeSessionByProject).filter(([, sid]) => !sid || !s.sessions[sid]?.archived)) }));
     const st = get();
-    if (st.pinnedChats === null) set(migrateStripChats(st));
-    else set({ windowProjectIds: windowPlaces(st.windowProjectIds, st.projects, st.pinnedChats, st.activeProjectId) });
+    // ticket 110: strip-pinned quick chats become pinned sandbox projects (they keep their tab); every other quick chat that
+    // is not in front leaves the window list (it stays in Quick chats).
+    for (const id of legacyStripPins(me?.layout?.pinnedChats, st.windowProjectIds, st.projects)) {
+      const p = await client.call('project.setPinned', { projectId: id, pinned: true }).catch(() => null);
+      if (p) set((s) => ({ projects: { ...s.projects, [p.id]: p } }));
+    }
+    set((s) => ({ windowProjectIds: windowPlaces(s.windowProjectIds, s.projects, s.activeProjectId) }));
     set({ boot: READY });
   } catch (e) {
     set({ boot: failed(e) });

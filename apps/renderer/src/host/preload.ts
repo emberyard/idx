@@ -85,7 +85,8 @@ export interface IdxPreload {
   dataPlan(): Promise<DataPlan>;
   /** Quits the app, then main's detached cleanup removes `dataPlan()` and the Keychain item. */
   removeAllData(): Promise<{ ok: true } | { ok: false; message: string }>;
-  pickFolder(): Promise<string | null>;
+  /** ticket 108: `purpose: 'keep'` starts in ~/code (else ~); `title` / `buttonLabel` are the dialog's words. */
+  pickFolder(opts?: { purpose?: 'add' | 'keep'; title?: string; buttonLabel?: string }): Promise<string | null>;
   pasteLastScreenshot(): Promise<string | null>;
   /** Main writes the system clipboard image to `<data>/screenshots/<uuid>.png`; null when there is none. */
   saveClipboardImage(): Promise<string | null>;
@@ -228,7 +229,7 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
     resetSavedKeys: () => b.secrets.reset(),
     dataPlan: () => b.data.plan(),
     removeAllData: () => b.data.removeAllAndQuit(),
-    pickFolder: () => b.shell.pickFolder(),
+    pickFolder: (opts) => b.shell.pickFolder(opts),
     pasteLastScreenshot: () => b.shell.pasteLastScreenshot(),
     saveClipboardImage: () => b.shell.saveClipboardImage(),
     prepareAttachments: (paths) => b.shell.prepareAttachments([...paths]),

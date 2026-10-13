@@ -13,7 +13,7 @@ import { GeminiSetupNotice } from '../gemini/GeminiSetupNotice';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { EMPTY_MESSAGES } from '../store/store';
 import { Button, IconButton, jumpActive, type ListboxOption, moveActive, optionDomId, StatusGlyph, Tooltip } from '../ui';
-import { otherChatWorking } from '../store/selectors';
+import { isQuickChat, otherChatWorking } from '../store/selectors';
 import { preload } from '../host/preload';
 import { useShortcuts } from '../keys/shortcuts';
 import { toast } from '../ui';
@@ -74,7 +74,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   const blocked = pending || handedOff;
   const messages = useIdx((s) => (sessionId ? s.messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
   const prompts = useMemo(() => promptHistory(messages, RENDERER.historyLimit), [messages]);
-  const emptySandbox = useIdx((s) => (s.activeProjectId ? s.projects[s.activeProjectId]?.kind === 'sandbox' : true)) && messages.length === 0;
+  const emptySandbox = useIdx((s) => (s.activeProjectId ? isQuickChat(s.projects[s.activeProjectId]) : true)) && messages.length === 0;
   const focusNonce = useIdx((s) => s.composerFocus);
   const startingChat = useIdx((s) => s.startingChat);
   const idxStoreForDraft = useIdxStore();

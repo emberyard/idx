@@ -2,12 +2,16 @@ import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
-import { ProjectStrip } from './ProjectStrip';
+import { ProjectStrip as Strip } from './ProjectStrip';
+import { ImportFromTerminal } from './ImportTerminalDialog';
+
+/** ticket 113: the menu lives on every place; the dialog is mounted once for the window. */
+const ProjectStrip = () => <><Strip /><ImportFromTerminal /></>;
 import { createFakeHost } from '../test/fakeHost';
 import type { TerminalChat } from '../host/rpc';
 
 const state = {
-  windowProjectIds: ['p1'], activeProjectId: 'p1', pinnedChats: [],
+  windowProjectIds: ['p1'], activeProjectId: 'p1',
   projects: { p1: makeProject({ id: 'p1', name: 'site', kind: 'repo', path: '/r/site' }) },
 };
 const now = Date.now();
@@ -55,9 +59,9 @@ describe('ticket 63: project menu ▸ Import from terminal…', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Try again' }));
     expect(await within(dialog).findByRole('list', { name: 'Terminal chats' })).toBeInTheDocument();
   });
-  it('a quick chat has no Import item', async () => {
-    const { user } = renderWithIdx(<ProjectStrip />, { state: { ...state, pinnedChats: ['p1'], projects: { p1: makeProject({ id: 'p1', name: 'site', kind: 'sandbox' }) } } });
+  it('ticket 113: a sandbox offers Import too (one menu for every place)', async () => {
+    const { user } = renderWithIdx(<ProjectStrip />, { state: { ...state, projects: { p1: makeProject({ id: 'p1', name: 'site', kind: 'sandbox', quick: false }) } } });
     await user.click(screen.getByRole('button', { name: 'site: project actions' }));
-    expect(screen.queryByRole('menuitem', { name: 'Import from terminal…' })).toBeNull();
+    expect(screen.getByRole('menuitem', { name: 'Import from terminal…' })).toBeInTheDocument();
   });
 });

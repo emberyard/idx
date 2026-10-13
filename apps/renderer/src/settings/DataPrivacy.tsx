@@ -23,7 +23,7 @@ export function DataPrivacy() {
         {plan.data ? <Locations plan={plan.data} /> : null}
       </AsyncBoundary>
       <Card>
-        <Row label={`Not part of ${PRODUCT_NAME} data`} description={`Claude Code's own files (~/.claude), your project folders, quick chats you saved as a project, and the app in Applications. ${C.button(PRODUCT_NAME)} never touches them.`}>{null}</Row>
+        <Row label={`Not part of ${PRODUCT_NAME} data`} description={`Claude Code's own files (~/.claude), your project folders, sandboxes you kept as a project, and the app in Applications. ${C.button(PRODUCT_NAME)} never touches them.`}>{null}</Row>
       </Card>
       <Card>
         <Row label={`Uninstall ${PRODUCT_NAME}`} description={`${C.button(PRODUCT_NAME)} quits ${PRODUCT_NAME} and deletes everything listed above. Then drag ${PRODUCT_NAME} from Applications to the Bin.`}>

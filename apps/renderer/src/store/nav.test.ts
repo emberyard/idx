@@ -26,51 +26,36 @@ function quickChatSetup() {
   const host = createFakeHost({
     'session.create': (p) => makeSession({ id: 'new', projectId: p.projectId }),
     'session.fork': () => makeSession({ id: 'fork', projectId: 'c1', title: 'Fix the build (fork)' }),
-    'project.saveAsProject': (p) => makeProject({ id: p.projectId, name: 'Fix the build', kind: 'repo' }),
   });
   return { store, host, actions: createActions(host, store) };
 }
 
-describe('ticket 66: ⌘T and Fork in a quick chat', () => {
-  it('⌘T asks to save the quick chat as a project instead of adding a second conversation', async () => {
+describe('ticket 108/110: a quick chat is a project: ⌘T and Fork just work', () => {
+  it('⌘T starts a second chat right away (no dialog); the host lists the quick chat under Projects', async () => {
     const { store, host, actions } = quickChatSetup();
-    expect(await actions.newSession()).toBeNull();
-    expect(host.calls.some((c) => c.method === 'session.create')).toBe(false);
-    expect(store.getState().saveAsProject).toEqual({ projectId: 'c1', then: 'new-chat' });
-    await actions.answerSaveAsProject('in-place');
-    expect(host.calls.find((c) => c.method === 'project.saveAsProject')?.params).toEqual({ projectId: 'c1' });
-    expect(store.getState().projects.c1?.kind).toBe('repo');
+    // The tab in front is the quick chat's only (non-blank) chat: ⌘T adds another one.
+    const made = await actions.newSession();
+    expect(made?.id).toBe('new');
     expect(host.calls.find((c) => c.method === 'session.create')?.params).toMatchObject({ projectId: 'c1' });
     expect(store.getState().activeSessionByProject.c1).toBe('new');
+    expect(host.calls.map((c) => c.method)).not.toContain('project.saveAsProject');
     actions.dispose();
   });
 
-  it('Cancel leaves the quick chat as it was', async () => {
-    const { store, host, actions } = quickChatSetup();
-    await actions.newSession();
-    await actions.answerSaveAsProject('cancel');
-    expect(store.getState().saveAsProject).toBeNull();
-    expect(store.getState().projects.c1?.kind).toBe('sandbox');
-    expect(host.calls.map((c) => c.method)).not.toContain('session.create');
-    actions.dispose();
-  });
-
-  it('Fork asks first, then forks once the quick chat is a project', async () => {
-    const { store, host, actions } = quickChatSetup();
-    expect(await actions.forkSession('s1')).toBeNull();
-    expect(store.getState().saveAsProject).toEqual({ projectId: 'c1', then: { fork: 's1' } });
-    await actions.answerSaveAsProject('in-place');
+  it('Fork forks at once', async () => {
+    const { host, actions } = quickChatSetup();
+    expect((await actions.forkSession('s1'))?.id).toBe('fork');
     expect(host.calls.find((c) => c.method === 'session.fork')?.params).toEqual({ sessionId: 's1' });
     actions.dispose();
   });
 
-  it('"Move to a folder…" cancelled at the folder picker changes nothing', async () => {
+  it('Keep as project: the folder dialog starts in ~/code (purpose keep); cancelling changes nothing', async () => {
     const { store, host, actions } = quickChatSetup();
     vi.mocked(pm().pickFolder).mockResolvedValueOnce(null);
-    await actions.newSession();
-    await actions.answerSaveAsProject('move');
+    await actions.keepProject('c1');
+    expect(vi.mocked(pm().pickFolder)).toHaveBeenLastCalledWith(expect.objectContaining({ purpose: 'keep', buttonLabel: 'Keep Here' }));
     expect(store.getState().projects.c1?.kind).toBe('sandbox');
-    expect(host.calls.map((c) => c.method)).not.toContain('session.create');
+    expect(host.calls.map((c) => c.method)).not.toContain('project.promote');
     actions.dispose();
   });
 

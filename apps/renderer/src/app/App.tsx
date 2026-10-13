@@ -5,7 +5,7 @@ import { createHostClient, type ReconnectingHostClient, untypedClient } from '..
 import { preload } from '../host/preload';
 import type { HostClient } from '../host/rpc';
 import { CommandPalette } from '../palette/CommandPalette';
-import { BrowserDialog } from '../browse/Browser';
+import { ChatsPage } from '../browse/Browser';
 import { BrowserView } from '../panel/BrowserView';
 import { DiffView } from '../panel/DiffView';
 import { FilesView } from '../panel/FilesView';
@@ -21,14 +21,14 @@ import { Sidebar } from '../sidebar/Sidebar';
 import { IdxProvider, useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { hydrate, loadSessions, refresh } from '../store/hydrate';
 import { adoptWindowState } from '../store/reduce';
-import { windowTitle } from '../store/selectors';
+import { projectLabel, windowTitle } from '../store/selectors';
 import { createLazyRegistry, TerminalRegistryProvider } from '../terminal';
 import { modeForProject } from '../store/modes';
 import { createIdxStore, type IdxStore } from '../store/store';
 import { usePrefs } from '../theme/prefs';
 import { Button, EmptyState, Skeleton, ToastViewport } from '../ui';
 import { ChatView } from './ChatView';
-import { SaveAsProjectDialog } from './SaveAsProjectDialog';
+import { ImportFromTerminal } from '../shell/ImportTerminalDialog';
 import { ErrorBoundary } from './ErrorBoundary';
 import { useGlobalShortcuts } from './useGlobalShortcuts';
 import { useReconnectNotice } from './useReconnectNotice';
@@ -153,7 +153,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <AppShell
         topBar={<TopBar strip={<ProjectStrip />} />}
         sidebar={view === 'settings' ? <SettingsNav /> : <Sidebar />}
-        main={view === 'settings' ? <SettingsView /> : <><ChatView /><TerminalDrawer /></>}
+        main={view === 'settings' ? <SettingsView /> : view === 'chats' ? <ChatsPage /> : <><ChatView /><TerminalDrawer /></>}
         // ticket 82: Settings is a full page; the project's right panel (terminal, files…) stays shut there instead of
         // squeezing it. It comes back as it was on Back to chats.
         panel={projectId && view !== 'settings' ? (
@@ -173,8 +173,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
         </div>
       ) : null}
       <CommandPalette />
-      <BrowserDialog />
-      <SaveAsProjectDialog />
+      <ImportFromTerminal />
       <ReportIssueDialog />
       <ToastViewport />
     </>

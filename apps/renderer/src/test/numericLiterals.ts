@@ -1,5 +1,5 @@
 /**
- * Test-only lexer for the constants lint (IDX-35): yields the numeric literal tokens of TS/TSX source with comments,
+ * Test-only lexer for the constants lint (ticket 35): yields the numeric literal tokens of TS/TSX source with comments,
  * strings, template text and regex literals skipped. Not a full parser; tuned to this codebase's sources.
  */
 export interface NumericHit { line: number; text: string }

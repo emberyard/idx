@@ -112,7 +112,7 @@ Rules:
 - Everything is gated on `prefers-reduced-motion`, and transitions are killed during theme swaps (css:1073-1079).
 
 ## 8. Component anatomy
-- **Vocabulary (IDX-61).** UI copy (menus, ⌘K, tooltips, empty states, settings, toasts, native menu) says **chat** for a conversation, **project** for a folder and **quick chat** for a chat with no folder of its own; "Save as project…" turns a quick chat into a project. Never "sandbox" or "session" on screen; those stay internal code names (`kind: 'sandbox'`, `session.*` RPCs).
+- **Vocabulary (IDX-61).** UI copy (menus, ⌘K, tooltips, empty states, settings, toasts, native menu) says **chat** for a conversation, **project** for a folder, **sandbox** for a project whose folder IDX keeps (IDX-108, label "Sandbox") and **quick chat** for a one-off sandbox with one chat (listed under Quick chats until it gets a second chat or is pinned; then it is a Sandbox under Projects, one-way). "Keep as project…" moves a sandbox's folder somewhere of yours; "Discard sandbox" sends it to the Archive (delete only in Settings ▸ Archive). Never "session" on screen (an internal name, `session.*` RPCs).
 - **Shell (macOS).** Window uses `hiddenInset` with traffic lights at **x 16, y = 52/2 − 7 = 19** (`apps/desktop/src/window/DesktopWindow.ts:38-39, 267-271`). Topbar is 52px (css:120), titlebar controls 28px with 12px gap (css:125-126). The sidebar defaults to **256px**, min 208px, and main content stays ≥640px (`c/threadSidebarWidth.ts`). The scroll fade under the topbar is 24px (css:127, 439-476).
 - **Sidebar thread card.** Fixed height **78px** (`h-[4.875rem]`), radius md, padding 10/8 (`c/Sidebar.tsx:1988`). Three lines:
   - favicon 16px + project in `text-xs text-secondary-label`, with time/status right-aligned

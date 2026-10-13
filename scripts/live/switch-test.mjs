@@ -342,6 +342,77 @@ try {
     await M.shot(join(OUT, 'cmd-w-home.png'));
   }
 
+  // ---------- IDX-108/109/110 sandbox = project: create, 3 chats, terminal, Keep (resume after the move), Discard, quick chat → sandbox ----------
+  {
+    const { existsSync, mkdirSync: mk, readFileSync, realpathSync, writeFileSync: wf } = await import('node:fs');
+    const ckey = (p) => p.replace(/[^a-zA-Z0-9]/g, '-'); // Claude Code's projects key (paths here are < 200 chars)
+    const projectsNow = async () => host.call('project.list', { includeArchived: true });
+    const inPage = (c, init) => c.eval(`window.dispatchEvent(new KeyboardEvent('keydown', ${JSON.stringify({ bubbles: true, cancelable: true, ...init })}))`);
+    // New sandbox from the sidebar (main window at Home).
+    const before = new Set((await projectsNow()).map((p) => p.id));
+    check('New sandbox: the sidebar offers it', await clickButton(M, '^New sandbox$'));
+    const sb = await until('new sandbox', async () => (await projectsNow()).find((p) => !before.has(p.id) && p.kind === 'sandbox') ?? null);
+    check('New sandbox: an empty sandbox project (not a quick chat), git-initialised', sb.quick === false && existsSync(join(sb.path, '.git')), sb);
+    await sleep(800);
+    const sbUi = await M.eval(`({ tab: !!document.querySelector('[role=tablist][aria-label="Projects"] [role=tab][aria-selected=true] svg[data-kind=sandbox]'), badge: !!document.querySelector('[data-project-row=${JSON.stringify(sb.id)}] [data-sandbox-badge]'), composer: !!document.querySelector('textarea') })`);
+    check('New sandbox: opens as a project (strip tab with the sandbox icon, Sandbox badge in the sidebar, composer ready)', sbUi.tab && sbUi.badge && sbUi.composer, sbUi);
+    // Three chats, like any project.
+    const chats = [];
+    for (const t of ['Sandbox chat one', 'Sandbox chat two', 'Sandbox chat three']) {
+      const s = await host.call('session.create', { projectId: sb.id, kind: 'claude', profileId: 'personal' });
+      await host.call('session.send', { id: s.id, input: { text: t, attachments: [] } });
+      chats.push(s);
+    }
+    await sleep(1200);
+    const rows = await M.eval(`document.querySelectorAll('[data-project-row=${JSON.stringify(sb.id)}] [data-session-row], [data-project-row=${JSON.stringify(sb.id)}] li li').length`);
+    check('sandbox: holds 3 chats (unlimited, like any project)', (await host.call('session.list', { projectId: sb.id })).filter((x) => x.kind !== 'shell').length === 3, { rows });
+    // Terminal (⌃\`): the drawer opens in the sandbox folder.
+    await inPage(M, { key: '`', code: 'Backquote', ctrlKey: true });
+    await sleep(1500);
+    check('sandbox: the terminal drawer opens', await M.eval(`!!document.querySelector('.xterm, [data-terminal]')`));
+    await inPage(M, { key: '`', code: 'Backquote', ctrlKey: true });
+    // Keep as project: a Claude transcript for the sandbox folder (scratch HOME) moves with it; the chat resumes after.
+    const sess = (await host.call('session.list', { projectId: sb.id })).find((x) => x.id === chats[0].id);
+    const projectsRoot = join(DIR, 'home', '.claude', 'projects');
+    const oldReal = realpathSync(sb.path);
+    mk(join(projectsRoot, ckey(oldReal)), { recursive: true });
+    const tid = sess.providerSessionId ?? chats[0].id;
+    wf(join(projectsRoot, ckey(oldReal), `${tid}.jsonl`), JSON.stringify({ type: 'user', uuid: 'u1', parentUuid: null, sessionId: tid, cwd: oldReal, timestamp: new Date().toISOString(), message: { role: 'user', content: 'Sandbox chat one' } }) + '\n');
+    const keepTo = join(DIR, 'code');
+    mk(keepTo, { recursive: true });
+    const kept = await host.call('project.promote', { id: sb.id, destDir: keepTo });
+    const newReal = realpathSync(kept.path);
+    const moved = join(projectsRoot, ckey(newReal), `${tid}.jsonl`);
+    const stamp = existsSync(moved) ? readFileSync(moved, 'utf8').trim().split('\n').at(-1) : '';
+    check('Keep: the folder moved to the picked place; same project, now a folder project', kept.id === sb.id && kept.kind === 'repo' && kept.path.startsWith(keepTo) && !existsSync(sb.path) && existsSync(join(kept.path, '.git')), kept);
+    check('Keep: the Claude transcript moved to the new folder key with a relocated stamp', existsSync(moved) && /"relocated"/.test(stamp) && !existsSync(join(projectsRoot, ckey(oldReal), `${tid}.jsonl`)), { moved, stamp });
+    const resumed = await host.call('session.resume', { id: chats[0].id });
+    await host.call('session.send', { id: chats[0].id, input: { text: 'After keep', attachments: [] } });
+    await sleep(800);
+    const msgs = await host.call('session.messages', { id: chats[0].id });
+    const allChats = (await host.call('session.list', { projectId: sb.id })).filter((x) => x.kind !== 'shell');
+    check('Keep: a chat resumes and answers in the new folder; all 3 chats came along', resumed.status !== 'error' && JSON.stringify(msgs).includes('After keep') && allChats.length === 3, { status: resumed.status, chats: allChats.length });
+    // Discard: archive (folder kept); delete only from Settings ▸ Archive.
+    const d = await host.call('project.createSandbox', { asProject: true });
+    await host.call('project.archive', { id: d.id });
+    const dArch = (await projectsNow()).find((p) => p.id === d.id);
+    check('Discard: the sandbox goes to the Archive; its folder is kept', dArch?.archived === true && existsSync(d.path), dArch);
+    await host.call('project.delete', { id: d.id });
+    check('Delete (Settings ▸ Archive): gone for good, folder too', !(await projectsNow()).some((p) => p.id === d.id) && !existsSync(d.path));
+    // Quick chat → sandbox project: a second chat lists it under Projects (one-way).
+    const qc = await host.call('session.quickStart', { firstPrompt: 'Quick to sandbox', permissionMode: 'ask' });
+    await host.call('session.send', { id: qc.session.id, input: { text: 'Quick to sandbox', attachments: [] } });
+    await sleep(800);
+    const inQuick = await M.eval(`!!document.querySelector('[data-quick-chat=${JSON.stringify(qc.project.id)}]') || /Quick to sandbox/.test(document.querySelector('section[aria-label="Quick chats"]')?.innerText ?? '')`);
+    check('quick chat: starts as a quick chat', qc.project.quick === true, { inQuick });
+    await host.call('session.create', { projectId: qc.project.id, kind: 'claude', profileId: 'personal' });
+    const qp = (await projectsNow()).find((p) => p.id === qc.project.id);
+    await sleep(800);
+    const listed = await M.eval(`!!document.querySelector('[data-project-row=${JSON.stringify(qc.project.id)}]') && !document.querySelector('[data-quick-chat=${JSON.stringify(qc.project.id)}]')`);
+    check('quick chat: a second chat makes it a Sandbox under Projects (sidebar moves it)', qp?.kind === 'sandbox' && qp.quick === false && listed, { qp, listed });
+    await M.shot(join(OUT, 'sandbox-projects.png'));
+  }
+
   // ---------- many project tabs (the 15-tab blank window found during the v0.1.13 checks) ----------
   for (let i = 1; i <= 16; i++) {
     const p = await mkProject(`tab-${String(i).padStart(2, '0')}-with-a-long-project-name`);

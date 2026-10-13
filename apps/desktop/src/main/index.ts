@@ -542,7 +542,7 @@ async function main(): Promise<void> {
     registerIpc: () => registerIpc(ipcMain, {
       windows, drag, browser, updater, showProjectMenu, views,
       openExternal: (url) => shell.openExternal(url),
-      pickFolder: (windowId) => pickFolder(factory.browserWindow(windowId)),
+      pickFolder: (windowId, opts) => pickFolder(factory.browserWindow(windowId), opts),
       lastScreenshot: lastScreenshotPath,
       saveClipboardImage: () => saveClipboardImageTo(clipboardImageDir),
       prepareAttachments: (paths) => prepareAttachmentsIn(clipboardImageDir, paths),

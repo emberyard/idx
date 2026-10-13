@@ -6,12 +6,13 @@ import { makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { ProjectStrip } from './ProjectStrip';
 
+/** ticket 108: a sandbox in the strip is a sandbox project (a quick chat never gets a tab). */
+const mkp = (o: Parameters<typeof makeProject>[0] = {}) => makeProject({ quick: false, ...o });
+
 const state = {
   windowProjectIds: ['p1', 'p2'],
   activeProjectId: 'p1',
-  // D1: sandboxes only get strip tabs when pinned.
-  pinnedChats: ['p1', 'p2'],
-  projects: { p1: makeProject({ id: 'p1', name: 'idx' }), p2: makeProject({ id: 'p2', name: 'sandbox-7' }) },
+  projects: { p1: mkp({ id: 'p1', name: 'idx', kind: 'repo' }), p2: mkp({ id: 'p2', name: 'sandbox-7' }) },
   sessions: { s: makeSession({ id: 's', projectId: 'p2', status: 'working' as const }) },
 };
 
@@ -48,23 +49,23 @@ it('drop on the strip reports the insertion index to main', () => {
 const mixed = {
   windowProjectIds: ['s1', 'r1', 's2', 'r2', 'gone'],
   activeProjectId: 'r1',
-  pinnedChats: ['s1', 's2', 'gone'],
   projects: {
-    s1: makeProject({ id: 's1', name: 'chat-one' }),
-    r1: makeProject({ id: 'r1', name: 'idx', kind: 'repo' as const }),
-    s2: makeProject({ id: 's2', name: 'Fix login bug' }),
-    r2: makeProject({ id: 'r2', name: 'site', kind: 'repo' as const }),
-    gone: makeProject({ id: 'gone', name: 'old chat', archived: true }),
+    s1: mkp({ id: 's1', name: 'chat-one' }),
+    r1: mkp({ id: 'r1', name: 'idx', kind: 'repo' as const }),
+    s2: mkp({ id: 's2', name: 'Fix login bug' }),
+    r2: mkp({ id: 'r2', name: 'site', kind: 'repo' as const }),
+    gone: mkp({ id: 'gone', name: 'old chat', archived: true }),
   },
 };
-it('lists real projects first, then a divider, then sandboxes with a chat icon; archived ones are hidden', () => {
-  renderWithIdx(<ProjectStrip />, { state: mixed });
+it('ticket 108: folders and sandbox projects share one strip in window order (sandbox icon), quick chats and archived ones never get a tab', () => {
+  const withQuick = { ...mixed, windowProjectIds: [...mixed.windowProjectIds, 'q'], projects: { ...mixed.projects, q: makeProject({ id: 'q', name: 'a quick one' }) } };
+  renderWithIdx(<ProjectStrip />, { state: withQuick });
   const strip = screen.getByRole('tablist', { name: 'Projects' });
   const order = [...strip.children].map((el) => (el.getAttribute('role') === 'separator' ? '|' : el.textContent));
-  expect(order).toEqual(['idx', 'site', '|', 'chat-one', 'Fix login bug']);
-  expect(screen.queryByRole('tab', { name: /old chat/ })).toBeNull();
+  expect(order).toEqual(['chat-one', 'idx', 'Fix login bug', 'site']);
+  expect(screen.queryByRole('tab', { name: /old chat|a quick one/ })).toBeNull();
   const kinds = screen.getAllByRole('tab').map((t) => t.querySelector('svg')?.getAttribute('data-kind'));
-  expect(kinds).toEqual(['repo', 'repo', 'sandbox', 'sandbox']);
+  expect(kinds).toEqual(['sandbox', 'repo', 'sandbox', 'repo']);
 });
 it('no divider when the window holds only one kind', () => {
   renderWithIdx(<ProjectStrip />, { state });
@@ -83,10 +84,10 @@ it('a drop maps the visual slot back to the window list index', () => {
     Object.defineProperty(ev, 'clientX', { value: x });
     fireEvent(strip, ev);
   };
-  dropAt(210); // before chat-one (window index 0)
-  expect(pm().drag.drop).toHaveBeenLastCalledWith(0);
-  dropAt(120); // before site (window index 3)
-  expect(pm().drag.drop).toHaveBeenLastCalledWith(3);
+  dropAt(210); // before Fix login bug (window index 2)
+  expect(pm().drag.drop).toHaveBeenLastCalledWith(2);
+  dropAt(120); // before idx (window index 1)
+  expect(pm().drag.drop).toHaveBeenLastCalledWith(1);
   dropAt(999); // after the last tab
   expect(pm().drag.drop).toHaveBeenLastCalledWith(5);
 });
@@ -159,13 +160,14 @@ it('Archive hides the tab (folder untouched), switches away from it, and Undo br
 });
 
 it('tab menu: Reveal in Finder, Open in editor and Open terminal here act on that project', async () => {
-  const withPath = { ...state, projects: { ...state.projects, p2: makeProject({ id: 'p2', name: 'sandbox-7', path: '/sb/seven' }) } };
+  const withPath = { ...state, projects: { ...state.projects, p2: mkp({ id: 'p2', name: 'sandbox-7', path: '/sb/seven' }) } };
   const { user, store } = renderWithIdx(<ProjectStrip />, { state: withPath });
   await menuFor(/sandbox-7/);
-  await user.click(screen.getByRole('menuitem', { name: 'Reveal in Finder' }));
+  // ticket 113: the same "Open in" group as every other place menu.
+  await user.click(screen.getByRole('menuitem', { name: /^Finder/ }));
   expect(pm().revealInFinder).toHaveBeenCalledWith('/sb/seven');
   await menuFor(/sandbox-7/);
-  await user.click(await screen.findByRole('menuitem', { name: 'Open in Cursor' }));
+  await user.click(await screen.findByRole('menuitem', { name: /^Cursor/ }));
   expect(pm().openInEditor).toHaveBeenCalledWith('/sb/seven', 'cursor');
   await menuFor(/sandbox-7/);
   await user.click(screen.getByRole('menuitem', { name: 'Open terminal here' }));
@@ -173,18 +175,20 @@ it('tab menu: Reveal in Finder, Open in editor and Open terminal here act on tha
   expect(store.getState().terminals.p2).toHaveLength(1);
   expect(store.getState().rightPanel).toEqual({ open: true, tab: 'terminal' });
 });
-it('Promote to folder… is offered for sandboxes only', async () => {
+it('ticket 108: Keep as project… and Discard are offered for sandboxes only; a folder project has Archive', async () => {
   const { user } = renderWithIdx(<ProjectStrip />, { state: mixed });
   await menuFor(/^idx/);
-  expect(screen.queryByRole('menuitem', { name: /Promote/ })).toBeNull();
+  expect(screen.queryByRole('menuitem', { name: /Keep as project/ })).toBeNull();
+  expect(screen.getByRole('menuitem', { name: /^Archive project/ })).toBeInTheDocument();
   await user.keyboard('{Escape}');
   await menuFor(/chat-one/);
-  await user.click(screen.getByRole('menuitem', { name: 'Save as project…' }));
-  expect(pm().pickFolder).toHaveBeenCalled();
+  expect(screen.getByRole('menuitem', { name: /^Discard sandbox/ })).toBeInTheDocument();
+  await user.click(screen.getByRole('menuitem', { name: /^Keep as project/ }));
+  expect(pm().pickFolder).toHaveBeenCalledWith(expect.objectContaining({ purpose: 'keep' }));
 });
 
 it('Move to … names other windows after their projects, not "Window 2"', async () => {
-  const st = { ...state, projects: { ...state.projects, p3: makeProject({ id: 'p3', name: 'site' }), p4: makeProject({ id: 'p4', name: 'notes' }) } };
+  const st = { ...state, projects: { ...state.projects, p3: mkp({ id: 'p3', name: 'site' }), p4: mkp({ id: 'p4', name: 'notes' }) } };
   const win = (id: string, projectIds: string[]) => ({ id, bounds: { x: 0, y: 0, width: 1, height: 1 }, projectIds, activeProjectId: null, layout: { sidebarOpen: true, rightPanel: { open: false, tab: 'files' as const } } });
   const { user, client } = renderWithIdx(<ProjectStrip />, { state: st });
   client.handlers['window.list'] = () => [win('w1', ['p1', 'p2']), win('w2', ['p3', 'p4']), win('w3', [])];
@@ -196,8 +200,8 @@ it('Move to … names other windows after their projects, not "Window 2"', async
 });
 
 it('the tab menu is keyboard-operable: Shift+F10 / the Menu key open it, arrows + Enter pick, Esc returns to the tab', async () => {
-  const withPath = { ...state, projects: { ...state.projects, p2: makeProject({ id: 'p2', name: 'sandbox-7', path: '/sb/seven' }) } };
-  const { user } = renderWithIdx(<ProjectStrip />, { state: withPath });
+  const withPath = { ...state, projects: { ...state.projects, p2: mkp({ id: 'p2', name: 'sandbox-7', path: '/sb/seven' }) } };
+  const { user, client } = renderWithIdx(<ProjectStrip />, { state: withPath });
   const tab = screen.getByRole('tab', { name: /sandbox-7/ });
   tab.focus();
   await user.keyboard('{Shift>}{F10}{/Shift}');
@@ -208,8 +212,8 @@ it('the tab menu is keyboard-operable: Shift+F10 / the Menu key open it, arrows 
   expect(tab).toHaveFocus();
   fireEvent.keyDown(tab, { key: 'ContextMenu' });
   await screen.findByRole('menu', { name: 'Project tab' });
-  await user.keyboard('{ArrowDown}{ArrowDown}{Enter}'); // Open in new window, Rename, Reveal in Finder
-  expect(pm().revealInFinder).toHaveBeenCalledWith('/sb/seven');
+  await user.keyboard('{ArrowDown}{ArrowDown}{Enter}'); // New chat, Open in new window, Pin to top
+  await waitFor(() => expect(client.calls).toContainEqual({ method: 'project.setPinned', params: { projectId: 'p2', pinned: true } }));
 });
 it('Polish A: the × closes the tab without archiving it; middle-click does too', async () => {
   const { user, client, store } = renderWithIdx(<ProjectStrip />, { state });
@@ -225,8 +229,7 @@ describe('ticket 90: "N more" menu for tabs out of view', () => {
   const many = {
     windowProjectIds: ['a', 'b', 'c', 'd', 'e'],
     activeProjectId: 'a',
-    pinnedChats: [],
-    projects: Object.fromEntries(['a', 'b', 'c', 'd', 'e'].map((id) => [id, makeProject({ id, name: `proj-${id}`, kind: 'repo' as const })])),
+    projects: Object.fromEntries(['a', 'b', 'c', 'd', 'e'].map((id) => [id, mkp({ id, name: `proj-${id}`, kind: 'repo' as const })])),
   };
   /** Lays the strip out in jsdom: a 300px box, 100px tabs side by side, shifted by the strip's scrollLeft. */
   const layout = (strip: HTMLElement, width = 300) => {
