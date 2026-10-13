@@ -18,7 +18,7 @@ export type TimelineItem =
   /** `queued` (ticket 63): sent mid-turn, not yet delivered to Claude; always shown last, editable / cancellable. */
   | { kind: 'user'; id: string; text: string; images: string[]; queued?: true }
   /** ticket 63: "Updated from terminal": the turns after it were read back from a terminal session. */
-  | { kind: 'synced'; id: string; count: number }
+  | { kind: 'synced'; id: string; count: number; note?: string | undefined; fork?: boolean | undefined; branchable?: boolean | undefined }
   | { kind: 'work'; id: string; durationMs: number | null; startedAt: number; entries: WorkEntry[]; live: boolean; usage?: Usage }
   | { kind: 'text'; id: string; text: string; streaming: boolean; answer?: Answer }
   | { kind: 'files'; id: string; messageId: string; files: ChangedFile[]; diff: boolean }
@@ -207,7 +207,7 @@ export function buildTimeline(messages: readonly Message[], working: boolean): T
     }
     const synced = syncedPart(m);
     if (synced?.type === 'synced') {
-      groups.push({ synced: { kind: 'synced', id: m.id, count: synced.count } });
+      groups.push({ synced: { kind: 'synced', id: m.id, count: synced.count, ...(synced.note ? { note: synced.note } : {}), ...(synced.fork ? { fork: true } : {}), ...(synced.fork && synced.chatLeaf ? { branchable: true } : {}) } });
       g = null;
       continue;
     }

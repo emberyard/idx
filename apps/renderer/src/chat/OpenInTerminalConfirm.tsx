@@ -5,7 +5,7 @@ import { Dialog } from '../ui/Dialog';
 
 export const HANDOFF_TITLE = 'Open in terminal?';
 export const HANDOFF_BODY =
-  `${PRODUCT_NAME} pauses this chat while the terminal has it. Don't send from both at once — when you come back, ${PRODUCT_NAME} picks up what the terminal added.`;
+  `The chat waits while the terminal has it (one place at a time). Return to chat, or close the terminal tab, and ${PRODUCT_NAME} brings back what the terminal added.`;
 
 /** Storage can be missing or refuse (private window, blocked site data): then the heads-up simply shows each time. */
 export function handoffConfirmSkipped(): boolean {
