@@ -58,6 +58,11 @@ export interface IdxPreload {
   moveProject(projectId: string, target: MoveTarget): Promise<void>;
   /** D1: focus the other window that holds this project; false when no other window does (nothing moves). */
   focusProjectElsewhere(projectId: string): Promise<boolean>;
+  /**
+   * ticket 76 the one open rule (main decides): focus the window holding the project; else `here` (this is a main window,
+   * open it as a tab); else a new project window. `newWindow` forces a new window for a project open nowhere.
+   */
+  openPlace(projectId: string, opts?: { newWindow?: boolean; sessionId?: string }): Promise<{ here: boolean }>;
   /** Opens an empty new window (File › New Window ⌘⇧N). */
   newWindow(): Promise<void>;
   /** Polish A: reopens the last window the user closed this run; false when there is none. */
@@ -199,6 +204,8 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
     appVersion: b.appVersion,
     productName: b.productName || PRODUCT_NAME,
     focusProjectElsewhere: (projectId) => b.window.focusProject(projectId).catch(() => false),
+    // A bridge without openPlace (older main in tests) or a failed call opens in place: never nothing.
+    openPlace: (projectId, opts) => (b.window.openPlace ? b.window.openPlace(projectId, opts).then((r) => ({ here: r.here })) : Promise.resolve({ here: true })).catch(() => ({ here: true })),
     async moveProject(projectId, target) {
       await b.window.moveProject(projectId, target.kind === 'new-window' ? 'new' : target.windowId);
     },

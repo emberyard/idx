@@ -180,12 +180,17 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
       return { views: removed ? rest : { ...rest, [view.id]: view } };
     })),
     client.on('window.changed', ({ window }) => {
+      if (window.kind !== 'view') set((s) => ({ openByWindow: { ...s.openByWindow, [window.id]: [...window.projectIds] } }));
       set(applyWindowChanged(get(), window));
       for (const id of get().windowProjectIds) if (!get().sessionsLoad[id]) void loadSessions(client, store, id);
     }),
   ];
   // ticket 63: Claude Code's defaults (new-chat mode, phone access); re-read when the window comes back to the front.
-  const onFocus = () => { void syncClaudeDefaults(client, store); };
+  const onFocus = () => {
+    void syncClaudeDefaults(client, store);
+    // ticket 76: windows closed elsewhere send no event; re-read which projects are open where.
+    void client.call('window.list', {}).then((ws) => set({ openByWindow: Object.fromEntries(ws.filter((w) => w.kind !== 'view').map((w) => [w.id, [...w.projectIds]])) })).catch(() => {});
+  };
   if (typeof window !== 'undefined') {
     window.addEventListener('focus', onFocus);
     offs.push(() => window.removeEventListener('focus', onFocus));
@@ -216,6 +221,8 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
       ...(me?.layout?.rightPanel ? { sidebarOpen: me.layout.sidebarOpen, rightPanel: me.layout.rightPanel, sizes: me.layout.sizes ?? DEFAULT_SIZES } : {}),
       ...(me?.layout?.drawer ? { drawer: me.layout.drawer } : {}),
       ...(me?.layout?.nav ? { nav: navFromSaved(me.layout.nav) } : {}),
+      dedicatedProjectId: me?.layout?.dedicatedProjectId ?? null,
+      openByWindow: Object.fromEntries(windows.filter((w) => w.kind !== 'view').map((w) => [w.id, [...w.projectIds]])),
       // ticket 69: terminal tabs of projects still known (an archived/removed project's tabs are not resurrected).
       ...(me?.layout?.terminals ? {
         terminals: Object.fromEntries(Object.entries(me.layout.terminals).filter(([id]) => known.has(id))

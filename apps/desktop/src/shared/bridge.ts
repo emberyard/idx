@@ -159,6 +159,11 @@ export interface IdxBridge {
     openNew(projectIds?: string[]): Promise<string>;
     /** Brings forward the other window that holds this project (true), or false when none does. Never moves it. */
     focusProject(projectId: string): Promise<boolean>;
+    /**
+     * IDX-76 the one open rule: focus the window that has the project; else open it here when this is a main window
+     * (`here: true`, the renderer adds the tab); else a new window for it. `newWindow` forces a new window.
+     */
+    openPlace(projectId: string, opts?: { newWindow?: boolean; sessionId?: string }): Promise<{ here: boolean; windowId: string }>;
     /** Polish A: reopens the last window the user closed this run (true), or false when there is none. */
     reopenClosed(): Promise<boolean>;
     /** Pops the native project-tab context menu ("Move to Window ›"). */

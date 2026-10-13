@@ -2,7 +2,7 @@ import { AGENT_ACTIVITY, RENDERER } from '#config';
 import { Bot, ChevronRight, CircleAlert, CircleCheck, Gauge, Info, type LucideIcon, Minimize2, RotateCw, Square, Webhook } from 'lucide-react';
 import { memo, useState } from 'react';
 import { cn } from '../lib/cn';
-import { formatDuration, formatTokens } from '../lib/format';
+import { formatDuration, formatTokens, plural } from '../lib/format';
 import { useNow } from '../lib/useNow';
 import { useActions, useIdx } from '../store/context';
 import { Button, StatusGlyph, type GlyphKind } from '../ui';
@@ -50,7 +50,7 @@ function SubagentCardImpl({ item, sessionId }: { item: AgentItem; sessionId: str
   const stats = [
     task ? <Elapsed key="t" task={task} /> : null,
     task?.tokens !== undefined ? `${formatTokens(task.tokens)} tokens` : null,
-    task?.toolUses !== undefined ? `${task.toolUses} ${task.toolUses === 1 ? 'tool' : 'tools'}` : null,
+    task?.toolUses !== undefined ? plural(task.toolUses, 'tool') : null,
   ].filter((x) => x !== null);
   // While it works, its newest step; once it ends, nothing (the report is one click away).
   const liveLine = running ? (task?.summary ?? (task?.lastTool ? `Using ${task.lastTool}` : null)) : null;

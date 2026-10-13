@@ -1,6 +1,6 @@
-import { ACCOUNT_KINDS, ACCOUNT_KIND_INFO, ACCOUNTS, AGY_CHAT, PRODUCT_NAME, type AccountKindId } from '#config';
+import { ACCOUNT_KINDS, ACCOUNT_KIND_INFO, ACCOUNTS, AGY_CHAT, LIST_CAPS, PRODUCT_NAME, type AccountKindId } from '#config';
 import { ChevronDown, Plus } from 'lucide-react';
-import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import type { AccountConfig, AccountStatus, Profile } from '../host/rpc';
 import { cn } from '../lib/cn';
 import { useActions, useClient, useIdx } from '../store/context';
@@ -10,6 +10,7 @@ import { AccountIcon, MeteredBadge, StatusLine, accountKind } from '../accounts/
 import { ProfileEnvEditor } from './ProfileEnv';
 import { ResetSavedKeys, SecretsNote, canSaveIn, useSecretsStatus } from './GeminiSignIn';
 import { Card } from './parts';
+import { ListFilter, ShowAllButton, useCappedList } from '../ui/ListControls';
 
 type Field = { key: keyof AccountConfig; label: string; placeholder?: string; secret?: boolean; advanced?: boolean; hint?: string };
 /** What each account type asks for (ticket 68; env names in ACCOUNTS / account-env.ts). Model ids are typed by the user. */
@@ -261,6 +262,23 @@ function AccountRow({ account, status, checking, onCheck, onChanged }: {
   );
 }
 
+const accountText = (a: Profile): string => `${a.label} ${a.kind}`;
+
+/** ticket 76: one provider's accounts, capped with "Show all N" and a filter once there are many. */
+function ProviderAccounts({ provider, accounts, row }: { provider: 'claude' | 'gemini'; accounts: Profile[]; row(a: Profile): ReactNode }) {
+  const list = useCappedList(accounts, { cap: LIST_CAPS.accounts, text: accountText });
+  if (accounts.length === 0) return null;
+  const name = provider === 'claude' ? 'Claude' : 'Gemini';
+  return (
+    <section className="flex flex-col gap-2">
+      <h2 className={cn('text-sm font-medium text-muted-foreground')}>{name}</h2>
+      {list.filterable ? <ListFilter label={`Filter ${name} accounts`} value={list.query} onChange={list.setQuery} /> : null}
+      <Card>{list.shown.map(row)}</Card>
+      <ShowAllButton list={list} noun="accounts" />
+    </section>
+  );
+}
+
 /**
  * Settings ▸ Accounts (ticket 68). The two built-in accounts are your existing setup (zero setup). Added accounts sign in
  * through each CLI's own login in the terminal; the app never sees a login token. Metered ones are marked and confirmed.
@@ -290,20 +308,10 @@ export function Accounts() {
         <p className="text-sm text-muted-foreground">Chats use your own Claude and Gemini setup unless you pick another account in the composer.</p>
         <AddAccount onAdded={(p) => { refresh(); check(p.id); }} />
       </div>
-      {(['claude', 'gemini'] as const).map((provider) => {
-        const list = accounts.filter((a) => a.provider === provider);
-        if (list.length === 0) return null;
-        return (
-          <section key={provider} className="flex flex-col gap-2">
-            <h2 className={cn('text-sm font-medium text-muted-foreground')}>{provider === 'claude' ? 'Claude' : 'Gemini'}</h2>
-            <Card>
-              {list.map((a) => (
-                <AccountRow key={a.id} account={a} status={statuses[a.id]} checking={checking[a.id] === true} onCheck={() => check(a.id)} onChanged={refresh} />
-              ))}
-            </Card>
-          </section>
-        );
-      })}
+      {(['claude', 'gemini'] as const).map((provider) => (
+        <ProviderAccounts key={provider} provider={provider} accounts={accounts.filter((a) => a.provider === provider)}
+          row={(a) => <AccountRow key={a.id} account={a} status={statuses[a.id]} checking={checking[a.id] === true} onCheck={() => check(a.id)} onChanged={refresh} />} />
+      ))}
       <ResetSavedKeys onReset={refresh} />
     </div>
   );

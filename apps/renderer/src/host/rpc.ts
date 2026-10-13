@@ -54,7 +54,9 @@ export interface RendererLayout {
   /** Polish A: the window has no tabs (it is on Home) but is open: restore it after ⌘Q. */
   emptyHome?: true;
   /** ticket 66: sidebar expansion, Quick chats section, projects home sort and filter. */
-  nav?: { expanded: string[]; quickOpen: boolean; quickAll: boolean; homeSort: 'recent' | 'name'; homeFilter: string };
+  nav?: { expanded: string[]; quickOpen: boolean; quickAll: boolean; homeSort: 'recent' | 'name' | 'status'; homeFilter: string };
+  /** ticket 76: this window was made for one project (its own window); the sidebar then shows only that project. */
+  dedicatedProjectId?: string;
   /** The saved layout was empty: a window main just created (e.g. a tab moved to a new window), never saved by a renderer. */
   fresh?: true;
 }
@@ -86,6 +88,10 @@ export interface RpcMap {
   'project.createSandbox': { params: Empty; result: Project };
   'project.open': { params: { projectId: string }; result: Project };
   'project.rename': { params: { projectId: string; name: string }; result: Project };
+  /** ticket 76: pin to the end of Pinned, or unpin. */
+  'project.setPinned': { params: { projectId: string; pinned: boolean }; result: Project };
+  /** ticket 76: Pinned's manual order, top first. */
+  'project.reorderPinned': { params: { ids: string[] }; result: Project[] };
   /** Hides a project (strip, lists); the folder is never touched. `project.open` un-archives. */
   'project.archive': { params: { projectId: string }; result: Project };
   /** Moves a sandbox into `destDir` (a folder the user picked) and makes it a regular project. */

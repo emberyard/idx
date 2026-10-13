@@ -109,3 +109,15 @@ describe('ticket 68: account in the chat header, on Home, and on a usage limit',
     await waitFor(() => expect(store.getState().sessions.s1?.profileId).toBe('work'));
   });
 });
+
+describe('ticket 76: many accounts', () => {
+  it('Home shows a few added accounts and "Show all N"', async () => {
+    const many = Array.from({ length: 50 }, (_, i) => makeProfile({ id: `acc${i}`, label: `Account ${i}`, kind: 'claude-subscription' }));
+    const client = createFakeHost({ 'account.status': (p) => ({ id: p.id, state: 'configured', checkedAt: 1 }) });
+    const { user } = renderWithIdx(<HomeAccounts />, { client, state: { profiles: [personal, ...many] } });
+    const list = await screen.findByRole('list', { name: 'Accounts' });
+    expect(within(list).getAllByRole('listitem').length).toBeLessThan(10);
+    await user.click(screen.getByRole('button', { name: 'Show all 50 accounts' }));
+    expect(within(screen.getByRole('list', { name: 'Accounts' })).getAllByRole('listitem')).toHaveLength(50);
+  });
+});

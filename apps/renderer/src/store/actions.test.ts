@@ -116,7 +116,34 @@ describe('actions', () => {
     expect(host.calls[0]).toEqual({ method: 'session.answerPermission', params: { sessionId: 's1', permissionId: 'perm1', decision: 'always' } });
     store.setState({ attention: [makeAttention({ sessionId: 's9', projectId: 'p1' })] });
     actions.jumpToNextAttention();
-    expect(store.getState().activeSessionByProject.p1).toBe('s9');
+    await vi.waitFor(() => expect(store.getState().activeSessionByProject.p1).toBe('s9'));
+  });
+  it('ticket 76: pinning a quick chat another window holds never pulls it into this window', () => {
+    const { store, actions } = setup(null);
+    store.setState((s) => ({ projects: { ...s.projects, c9: makeProject({ id: 'c9', kind: 'sandbox' }) }, openByWindow: { [s.windowId]: s.windowProjectIds, other: ['c9'] } }));
+    actions.pinChat('c9', true);
+    expect(store.getState().pinnedChats).toContain('c9');
+    expect(store.getState().windowProjectIds).not.toContain('c9');
+  });
+  it('ticket 76: Home (⌘⇧H, ⌘N with no prompt) in a project window is that project\'s blank chat, not the all-projects Home', async () => {
+    const { store, actions } = setup(null);
+    store.setState({ dedicatedProjectId: 'p1', windowProjectIds: ['p1'], activeProjectId: 'p1' });
+    actions.goHome();
+    expect(store.getState().activeProjectId).toBe('p1');
+    expect(store.getState().activeSessionByProject.p1).toBeNull();
+    await actions.newChat();
+    expect(store.getState().activeProjectId).toBe('p1');
+    store.setState({ dedicatedProjectId: null });
+    actions.goHome();
+    expect(store.getState().activeProjectId).toBeNull();
+  });
+  it('ticket 76: ⌘⇧U, a ⌘K message hit and Add folder follow the one open rule (another window → nothing opens here)', async () => {
+    const { store, actions } = setup(null);
+    store.setState((s) => ({ projects: { ...s.projects, p7: makeProject({ id: 'p7', kind: 'repo' }) }, sessions: { ...s.sessions, x7: makeSession({ id: 'x7', projectId: 'p7' }) } }));
+    vi.mocked(pm().openPlace).mockResolvedValueOnce({ here: false });
+    await actions.revealMessage({ projectId: 'p7', sessionId: 'x7', messageId: 'm1', ts: 1 });
+    expect(pm().openPlace).toHaveBeenCalledWith('p7', { sessionId: 'x7' });
+    expect(store.getState().windowProjectIds).not.toContain('p7');
   });
   it('persists the window state through the bridge when panels toggle', async () => {
     const { actions } = setup('idle');
@@ -210,7 +237,7 @@ describe('actions', () => {
       projects: { ...s.projects, c1: makeProject({ id: 'c1', kind: 'sandbox' }) },
       sessions: { a: makeSession({ id: 'a', projectId: 'c1', lastEventAt: 1 }), b: makeSession({ id: 'b', projectId: 'c1', lastEventAt: 2 }) },
     }));
-    vi.mocked(pm().focusProjectElsewhere).mockResolvedValueOnce(true);
+    vi.mocked(pm().openPlace).mockResolvedValueOnce({ here: false });
     await actions.openChat('c1');
     expect(store.getState().activeProjectId).toBe('p1');
     expect(host.calls.some((c) => c.method === 'project.open')).toBe(false);

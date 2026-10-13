@@ -9,6 +9,7 @@ import { uid } from '../lib/uid';
 import { toast } from '../ui/Toast';
 import { composeMessage, pasteSummary } from './paste';
 import type { SavedAttachment } from '../store/restoreMemory';
+import { plural } from '../lib/format';
 
 export type Attachment =
   | { id: string; kind: 'image' | 'file' | 'dir'; path: string; name: string; previewUrl: string | null }
@@ -105,8 +106,8 @@ export function useAttachments() {
       added = r.ok.length;
       refused.push(...r.refused);
     }
-    if (skipped > 0) refused.push(`${skipped} item${skipped === 1 ? '' : 's'} without a file on disk (drag from Finder instead)`);
-    if (refused.length > 0) toast({ title: refused.length === 1 ? "Couldn't attach 1 item" : `Couldn't attach ${refused.length} items`, description: refused.join(' · '), tone: 'warning' });
+    if (skipped > 0) refused.push(`${plural(skipped, 'item')} without a file on disk (drag from Finder instead)`);
+    if (refused.length > 0) toast({ title: `Couldn't attach ${plural(refused.length, 'item')}`, description: refused.join(' · '), tone: 'warning' });
     return added;
   }, [add]);
 

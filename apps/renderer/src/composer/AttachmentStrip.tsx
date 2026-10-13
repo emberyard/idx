@@ -2,6 +2,7 @@ import { ClipboardList, FileText, Folder, X } from 'lucide-react';
 import { useState } from 'react';
 import { IconButton } from '../ui';
 import type { Attachment, TextAttachment } from './attachments';
+import { plural } from '../lib/format';
 
 const PREVIEW_ID = 'composer-paste-preview';
 
@@ -24,7 +25,7 @@ export function AttachmentStrip({ items, onRemove, onInline }: {
                 type="button"
                 aria-expanded={open === a.id}
                 aria-controls={open === a.id ? PREVIEW_ID : undefined}
-                aria-label={`${a.name}, ${a.lines} line${a.lines === 1 ? '' : 's'}: ${open === a.id ? 'hide' : 'show'} preview`}
+                aria-label={`${a.name}, ${plural(a.lines, 'line')}: ${open === a.id ? 'hide' : 'show'} preview`}
                 onClick={() => setOpen((cur) => (cur === a.id ? null : a.id))}
                 className="flex h-control-sm min-w-0 items-center gap-1.5 rounded-lg pl-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
               >

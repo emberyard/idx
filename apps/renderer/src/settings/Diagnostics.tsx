@@ -1,6 +1,6 @@
 import { ChevronDown, ChevronRight, FileArchive, FolderOpen, RefreshCw, ShieldCheck } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
-import { OBSERVABILITY, PERF } from '#config';
+import { LIST_CAPS, OBSERVABILITY, PERF } from '#config';
 import { groupPrefix, sumPrefix, type MetricsWeek } from '@idx/protocol/observability';
 import { preload, type MainDiagnostics } from '../host/preload';
 import type { ShellEnvStatus } from '../host/rpc';
@@ -11,6 +11,9 @@ import { openReport } from '../obs/obs';
 import { useClient } from '../store/context';
 import { AsyncBoundary, Badge, Button, EmptyState, SkeletonList, toast } from '../ui';
 import { Card, Row } from './parts';
+import { ListFilter, ShowAllButton, useCappedList } from '../ui/ListControls';
+
+const errorText = (e: ErrorRecord): string => `${e.message} ${e.component} ${e.kind}`;
 
 type ErrorRecord = MainDiagnostics['errors'][number];
 
@@ -190,15 +193,18 @@ function YourWeek({ week, errorsThisWeek }: { week: MetricsWeek | null; errorsTh
 
 function RecentErrors({ errors, onCleared }: { errors: ErrorRecord[]; onCleared: () => void }) {
   const [open, setOpen] = useState<string | null>(null);
+  // ticket 76: the newest few, "Show all N", and a filter once there are many (rows expand, so no virtualising).
+  const list = useCappedList(errors, { cap: LIST_CAPS.errors, text: errorText });
   if (errors.length === 0) return <EmptyState compact icon={ShieldCheck} title="No errors recorded" description={`${productName()} keeps the last ${OBSERVABILITY.errors.maxRecords} for ${OBSERVABILITY.errors.retentionDays} days.`} />;
   const clear = async () => {
     await preload().obs.clearErrors().then(onCleared, (e: unknown) => toast({ title: "Couldn't clear errors", description: e instanceof Error ? e.message : String(e), tone: 'error' }));
   };
   return (
     <div className="flex flex-col gap-2">
+      {list.filterable ? <ListFilter label="Filter errors" value={list.query} onChange={list.setQuery} /> : null}
       <Card>
         <ul aria-label="Recent errors">
-          {errors.map((e) => {
+          {list.shown.map((e) => {
             const expanded = open === e.id;
             return (
               <li key={e.id} className="border-b border-border last:border-b-0">
@@ -220,7 +226,7 @@ function RecentErrors({ errors, onCleared }: { errors: ErrorRecord[]; onCleared:
           })}
         </ul>
       </Card>
-      <div className="flex justify-end"><Button size="sm" variant="ghost" onClick={() => void clear()}>Clear errors</Button></div>
+      <div className="flex items-center justify-between"><ShowAllButton list={list} noun="errors" /><span className="flex-1" /><Button size="sm" variant="ghost" onClick={() => void clear()}>Clear errors</Button></div>
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { act, screen } from '@testing-library/react';
-import { expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { useShortcuts } from '../keys/shortcuts';
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { makeProject, makeSession } from '../test/fixtures';
@@ -131,4 +131,33 @@ it('lists a quick chat once: as its session, not also under Projects (ticket 58)
   expect(projectsGroup).not.toHaveTextContent('Fix the build');
   // a chat with no session yet is still reachable
   expect(projectsGroup).toHaveTextContent('Empty chat');
+});
+
+it('ticket 76: 500 projects and 300 "hi" chats stay bounded per group, still offer commands, tell the chats apart, and search finds a first prompt', async () => {
+  const now = Date.now();
+  const projects = Object.fromEntries(Array.from({ length: 500 }, (_, i) => [`p${i}`, makeProject({ id: `p${i}`, name: `proj-${i}`, lastOpenedAt: i })]));
+  const sessions = Object.fromEntries(Array.from({ length: 300 }, (_, i) => [`s${i}`, makeSession({
+    id: `s${i}`, projectId: `p${i}`, title: 'hi', lastEventAt: now - i * 60_000, ...(i === 7 ? { preview: 'hi, refactor the billing page' } : {}),
+  })]));
+  const { user, store } = renderWithIdx(<CommandPalette />, { state: { paletteOpen: true, activeProjectId: null, projects, sessions } });
+  const options = screen.getAllByRole('option');
+  expect(options.length).toBeLessThan(120);
+  expect(screen.getByRole('group', { name: 'Commands' })).toBeInTheDocument();
+  expect(screen.getByTestId('palette-more')).toHaveTextContent(/Type to search \d+ more/);
+  const chats = screen.getByRole('group', { name: 'Chats' });
+  expect(chats).toHaveTextContent('Today'); // same-titled chats carry a time
+  await user.type(screen.getByRole('textbox', { name: 'Search projects, chats and commands' }), 'billing');
+  const hit = screen.getAllByRole('option')[0]!;
+  expect(hit).toHaveTextContent('refactor the billing page');
+  await user.keyboard('{Enter}');
+  expect(store.getState().activeSessionByProject.p7).toBe('s7');
+});
+
+describe('ticket 76 palette', () => {
+  it('offers All projects… and ⌘↵ opens a project result in a new window', async () => {
+    const { user } = renderWithIdx(<CommandPalette />, { state: { paletteOpen: true, projects: { p9: makeProject({ id: 'p9', name: 'zeta-infra', kind: 'repo', path: '/code/zeta' }) } } });
+    await user.keyboard('zeta-infra');
+    await user.keyboard('{Meta>}{Enter}{/Meta}');
+    expect(pm().openPlace).toHaveBeenCalledWith('p9', { newWindow: true });
+  });
 });

@@ -119,3 +119,20 @@ it('ticket 59: a quick chat waiting on you shows once, on its own row in Chats, 
   expect(rail).toHaveTextContent('Deploy');
   expect(rail).not.toHaveTextContent('Name a theme');
 });
+
+it('ticket 76: 400 waiting chats render a bounded rail, "Show all" windows them, the filter narrows them, a click opens via openChat', async () => {
+  const now = Date.now();
+  const projects = { p2: makeProject({ id: 'p2', name: 'site', kind: 'repo' }) };
+  const sessions = Object.fromEntries(Array.from({ length: 400 }, (_, i) => [`s${i}`, makeSession({ id: `s${i}`, projectId: 'p2', title: `Chat ${i}` })]));
+  const attention = Array.from({ length: 400 }, (_, i) => makeAttention({ sessionId: `s${i}`, projectId: 'p2', kind: 'question', since: now - i }));
+  const { user, store } = renderWithIdx(<NeedsYouRail />, { state: { activeProjectId: null, projects, sessions, attention } });
+  const rail = screen.getByRole('region', { name: 'Waiting on you' });
+  expect(rail.querySelectorAll('button[type="button"]').length).toBeLessThan(20);
+  await user.click(screen.getByRole('button', { name: 'Show all 400 waiting' }));
+  const list = screen.getByRole('list', { name: 'Waiting chats' });
+  expect(Number(list.getAttribute('data-rendered'))).toBeLessThan(60);
+  await user.type(screen.getByRole('searchbox', { name: 'Filter waiting chats' }), 'Chat 399');
+  expect(screen.getByRole('list', { name: 'Waiting chats' })).toHaveAttribute('data-total', '1');
+  await user.click(screen.getByText('Chat 399'));
+  expect(store.getState().activeSessionByProject.p2).toBe('s399');
+});

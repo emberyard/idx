@@ -121,4 +121,19 @@ describe('renderer error capture (ticket 67)', () => {
     act(() => { for (const s of subs) s({ id: 'e1', component: 'host', where: 'the background service', message: 'Background service stopped' }); });
     expect(await screen.findByText(OBSERVABILITY.notice.title('the background service'))).toBeInTheDocument();
   });
+
+  it('ticket 76: 300 errors show a bounded list with "Show all N" and a filter', async () => {
+    const base = await pm().obs.diagnostics();
+    const errors = Array.from({ length: 300 }, (_, i) => ({ ...base.errors[0]!, id: `e${i}`, message: i === 123 ? 'Disk quota exceeded' : `Failure ${i}` }));
+    vi.mocked(pm().obs.diagnostics).mockResolvedValue({ ...base, errors });
+    const { user } = renderWithIdx(<><SettingsNav /><SettingsView /></>, { ...diag, client: host() });
+    const list = await screen.findByRole('list', { name: 'Recent errors' });
+    expect(within(list).getAllByRole('listitem').length).toBeLessThanOrEqual(OBSERVABILITY.errors.maxRecords);
+    expect(within(list).getAllByRole('listitem').length).toBeLessThan(30);
+    await user.type(screen.getByRole('searchbox', { name: 'Filter errors' }), 'quota');
+    expect(within(screen.getByRole('list', { name: 'Recent errors' })).getAllByRole('listitem')).toHaveLength(1);
+    await user.clear(screen.getByRole('searchbox', { name: 'Filter errors' }));
+    await user.click(screen.getByRole('button', { name: 'Show all 300 errors' }));
+    expect(within(screen.getByRole('list', { name: 'Recent errors' })).getAllByRole('listitem')).toHaveLength(300);
+  });
 });

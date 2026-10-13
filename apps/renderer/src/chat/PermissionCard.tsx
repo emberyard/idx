@@ -11,6 +11,7 @@ import { LazyMarkdown as Markdown } from './LazyMarkdown';
 import { EditDiff, KeyValueView } from './ToolStep';
 import { EDIT_TOOLS, mcpName, parseQuestions, type Question, str, toolTitle } from './toolSteps';
 import { toolSummary } from './tools';
+import { plural } from '../lib/format';
 
 /*
  * Permission requests (parity gap 4, ticket 64). Three cards:
@@ -294,7 +295,7 @@ function QuestionCard({ permission, active, enter }: { permission: Permission; a
 
   return (
     <CardShell label="Question" tone="warning" enter={enter} icon={<MessageCircleQuestion aria-hidden className="size-icon" />}
-      title={qs.length > 1 ? `Claude has ${qs.length} questions` : 'Claude has a question'}>
+      title={qs.length > 1 ? `Claude has ${plural(qs.length, 'question')}` : 'Claude has a question'}>
       <div className="mt-2 flex flex-col gap-4">
         {qs.map((q, qi) => {
           const p = picks[qi] ?? EMPTY_PICK;

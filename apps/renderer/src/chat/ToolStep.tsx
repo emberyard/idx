@@ -14,6 +14,7 @@ import {
   bashExit, bashOutput, editPairs, EDIT_TOOLS, formatElapsed, keyValues, matchCount, mcpName, previewText, readRange, SEARCH_TOOLS,
   searchLinks, type StepStatus, stepElapsed, stepStatus, str, todos, toolSummary, toolTitle,
 } from './toolSteps';
+import { plural } from '../lib/format';
 
 /*
  * ticket 64 (parity gap 8): one readable step per tool call, Claude Desktop style. A one-line header (icon, tool, what it
@@ -46,11 +47,11 @@ export function OutputBlock({ text, error = false, label }: { text: string; erro
         error ? 'text-error-foreground' : 'text-well-foreground',
       )}>
         {shown}
-        {omitted > 0 ? `\n… ${omitted.toLocaleString()} more characters not shown` : null}
+        {omitted > 0 ? `\n… ${plural(omitted, 'more character', 'more characters')} not shown` : null}
       </pre>
       {cut ? (
         <Button size="xs" variant="ghost-muted" className="mt-1" aria-expanded={full} onClick={() => setFull(!full)}>
-          {full ? 'Show less' : hiddenLines > 0 ? `Show more · ${hiddenLines} more ${hiddenLines === 1 ? 'line' : 'lines'}` : 'Show more'}
+          {full ? 'Show less' : hiddenLines > 0 ? `Show more · ${plural(hiddenLines, 'more line', 'more lines')}` : 'Show more'}
         </Button>
       ) : null}
     </div>
@@ -96,7 +97,7 @@ export function EditDiff({ name, input }: { name: string; input: unknown }) {
       </div>
       {hidden > 0 || full ? (
         <Button size="xs" variant="ghost-muted" className="mt-1" aria-expanded={full} onClick={() => setFull(!full)}>
-          {full ? 'Show less' : `Show more · ${hidden} more ${hidden === 1 ? 'line' : 'lines'}`}
+          {full ? 'Show less' : `Show more · ${plural(hidden, 'more line', 'more lines')}`}
         </Button>
       ) : null}
     </div>
@@ -135,7 +136,7 @@ function StepFact({ call }: { call: ToolCall }) {
   }
   if (name === 'WebSearch') {
     const n = searchLinks(output).length;
-    return n > 0 ? <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{n} results</span> : null;
+    return n > 0 ? <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{plural(n, 'result')}</span> : null;
   }
   if (EDIT_TOOLS.includes(name)) {
     const lines = editLines(name, input);

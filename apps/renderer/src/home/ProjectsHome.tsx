@@ -1,6 +1,7 @@
 import { keysFor, RENDERER } from '#config';
 import { ExternalLink, Folder, FolderPlus, MessageSquare, Search } from 'lucide-react';
 import { forwardRef, type KeyboardEvent, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { ProjectBrowserList } from '../browse/Browser';
 import { cn } from '../lib/cn';
 import { formatAge } from '../lib/format';
 import { useReadingWidth } from '../lib/readingWidth';
@@ -16,46 +17,8 @@ import { Button, IconButton, SkeletonList, StatusGlyph, Tooltip, Truncate } from
 /** Lets the composer hand the keyboard to the list: ↓ lands on the first row, ↑ on the last. */
 export interface ProjectsHomeHandle { focusEdge(dir: 'first' | 'last'): boolean }
 
-const ITEM = '[data-home-item]';
-const SORTS: ReadonlyArray<{ id: HomeSort; label: string }> = [{ id: 'recent', label: 'Recent' }, { id: 'name', label: 'Name' }];
-
-/** The last two folders of a path ("…/code/site"); the full path is the tooltip. */
-export function shortPath(path: string): string {
-  const parts = path.split('/').filter(Boolean);
-  return parts.length <= 2 ? path : `…/${parts.slice(-2).join('/')}`;
-}
-
-function statusText(p: ProjectSummary): string {
-  if (p.status === 'waiting') return p.waiting === 1 ? 'Waiting on you' : `${p.waiting} waiting on you`;
-  return p.status === 'working' ? 'Working' : 'Idle';
-}
-
-function ProjectItem({ p, now }: { p: ProjectSummary; now: number }) {
-  const actions = useActions();
-  const glyph = p.status === 'waiting' ? { kind: 'approval' as const, label: statusText(p) } : p.status === 'working' ? glyphFor('working') : null;
-  const meta = `${p.chats === 1 ? '1 chat' : `${p.chats} chats`} · ${formatAge(now - p.lastAt)}`;
-  return (
-    <li data-home-project={p.project.id} className="group flex items-center gap-3 px-3 py-2.5">
-      <span className="flex size-icon shrink-0 items-center justify-center">
-        {glyph ? <StatusGlyph kind={glyph.kind} label={glyph.label} /> : <Folder aria-hidden className="size-icon text-muted-foreground" />}
-      </span>
-      <button type="button" data-home-item onClick={() => void actions.openChat(p.project.id)} className="flex min-w-0 flex-1 flex-col gap-0.5 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ring">
-        <Truncate text={projectLabel(p.project)} className="text-sm font-medium text-foreground" />
-        <span title={p.project.path} className="min-w-0 truncate text-xs text-muted-foreground">{shortPath(p.project.path)}</span>
-      </button>
-      <span className="hidden shrink-0 flex-col items-end gap-0.5 text-xs tabular-nums @md:flex">
-        <span className={cn(p.status === 'waiting' ? 'text-warning-foreground' : p.status === 'working' ? 'text-muted-foreground' : 'text-subtle-foreground')}>{statusText(p)}</span>
-        <span className="text-subtle-foreground">{meta}</span>
-      </span>
-      <div className="flex shrink-0 items-center gap-1">
-        <Button size="xs" variant="outline" onClick={() => void actions.openChat(p.project.id)}>Open</Button>
-        <Tooltip label={OPEN_OWN_WINDOW}>
-          <IconButton label={`${OPEN_OWN_WINDOW}: ${projectLabel(p.project)}`} size="xs" variant="ghost-muted" onClick={() => void actions.openProjectWindow(p.project.id)}><ExternalLink /></IconButton>
-        </Tooltip>
-      </div>
-    </li>
-  );
-}
+const ITEM = '[data-home-item],[data-browser-search]';
+export { shortPath } from '../browse/Browser';
 
 function QuickChatItem({ row, now }: { row: ChatRow; now: number }) {
   const actions = useActions();
@@ -96,16 +59,14 @@ export const ProjectsHome = forwardRef<ProjectsHomeHandle>(function ProjectsHome
   const hidden = useIdx((s) => s.pendingArchive);
   const attention = useIdx((s) => s.attention);
   const load = useIdx((s) => s.recentLoad);
-  const sort = useIdx((s) => s.nav.homeSort);
   const filter = useIdx((s) => s.nav.homeFilter);
-  const [allChats, setAllChats] = useState(false);
-  const list = useMemo(() => homeProjectList({ projects, sessions, pendingArchive: hidden, attention }, filter, sort), [projects, sessions, hidden, attention, filter, sort]);
-  const totalProjects = useMemo(() => homeProjectList({ projects, sessions, pendingArchive: hidden, attention }, '', sort).length, [projects, sessions, hidden, attention, sort]);
+  const totalProjects = useMemo(() => Object.values(projects).filter((p) => p.kind !== 'sandbox' && !p.archived).length, [projects]);
   const chats = useMemo(() => {
     const q = filter.trim().toLowerCase();
     return sidebarChats({ projects, sessions, pendingArchive: hidden }).filter((r) => !q || chatTitle(r).toLowerCase().includes(q));
   }, [projects, sessions, hidden, filter]);
-  const shownChats = allChats ? chats : chats.slice(0, RENDERER.nav.homeQuickChats);
+  const shownChats = chats.slice(0, RENDERER.nav.homeQuickChats);
+  void attention;
   const box = useRef<HTMLDivElement>(null);
 
   // Fresh every time Home shows: chats of projects that are not open in this window are not in the store yet.
@@ -136,35 +97,14 @@ export const ProjectsHome = forwardRef<ProjectsHomeHandle>(function ProjectsHome
       <section aria-label="Projects" className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="mr-auto text-sm font-medium text-foreground">Projects{totalProjects > 0 ? <span className="ml-1.5 tabular-nums text-subtle-foreground">{totalProjects}</span> : null}</h2>
-          <label className="relative flex items-center">
-            <Search aria-hidden className="pointer-events-none absolute left-2 size-icon-sm text-subtle-foreground" />
-            <input type="search" aria-label="Filter projects and quick chats" placeholder="Filter" value={filter}
-              onChange={(e) => actions.setNav({ homeFilter: e.target.value })}
-              onKeyDown={(e) => { if (e.key === 'Escape' && filter) { e.stopPropagation(); actions.setNav({ homeFilter: '' }); } }}
-              className="h-control-xs w-40 rounded-md border border-input bg-background pl-7 pr-2 text-xs text-foreground transition-quick placeholder:text-subtle-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
-          </label>
-          <div role="radiogroup" aria-label="Sort projects" className="flex rounded-md bg-input/40 p-0.5">
-            {SORTS.map((o) => (
-              <button key={o.id} type="button" role="radio" aria-checked={sort === o.id} onClick={() => actions.setNav({ homeSort: o.id })}
-                className={cn('h-control-xs rounded-sm px-2 text-xs transition-quick', sort === o.id ? 'bg-background text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground')}>
-                {o.label}
-              </button>
-            ))}
-          </div>
           <Tooltip label="Add a project folder" keys={keysFor('project.open')}>
             <Button size="xs" variant="outline" onClick={() => void actions.addFolder()}><FolderPlus aria-hidden />Add folder</Button>
           </Tooltip>
         </div>
         {firstLoad ? <SkeletonList rows={3} rowClassName="h-session-card" label="Loading projects" /> : null}
-        {list.length > 0 ? (
-          <ul aria-label="Projects" className="flex flex-col divide-y divide-border rounded-xl border border-border bg-card">
-            {list.map((p) => <ProjectItem key={p.project.id} p={p} now={now} />)}
-          </ul>
-        ) : !firstLoad && totalProjects > 0 ? (
-          <p role="status" className="px-1 text-sm text-muted-foreground">No project matches “{filter.trim()}”.</p>
-        ) : !firstLoad && totalProjects === 0 ? (
-          <p className="px-1 text-sm text-muted-foreground">No projects yet. Add a folder, or save a quick chat as a project.</p>
-        ) : null}
+        {/* ticket 76: the same project browser as "All projects…", inline: search, sort, virtualised for hundreds. */}
+        {!firstLoad && totalProjects > 0 ? <ProjectBrowserList persist className="h-home-list rounded-xl border border-border bg-card" /> : null}
+        {!firstLoad && totalProjects === 0 ? <p className="px-1 text-sm text-muted-foreground">No projects yet. Add a folder, or save a quick chat as a project.</p> : null}
       </section>
       {chats.length > 0 ? (
         <section aria-label="Quick chats" className="flex flex-col gap-2">
@@ -172,10 +112,10 @@ export const ProjectsHome = forwardRef<ProjectsHomeHandle>(function ProjectsHome
           <ul aria-label="Quick chats" className="flex flex-col gap-0.5">
             {shownChats.map((r) => <QuickChatItem key={r.project.id} row={r} now={now} />)}
           </ul>
-          {chats.length > RENDERER.nav.homeQuickChats ? (
-            <button type="button" onClick={() => setAllChats(!allChats)}
+          {chats.length > shownChats.length ? (
+            <button type="button" onClick={() => actions.openBrowser({ kind: 'chats', projectId: null })}
               className="self-start rounded-md px-2.5 py-1 text-xs text-muted-foreground transition-quick hover:bg-hover hover:text-foreground">
-              {allChats ? 'Show fewer' : `Show all ${chats.length}`}
+              {`Show all ${chats.length} quick chats…`}
             </button>
           ) : null}
         </section>

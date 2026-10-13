@@ -2,7 +2,8 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
 import { Button } from './Button';
-import { DropdownMenu, type MenuEntry } from './DropdownMenu';
+import { MENUS } from '#config';
+import { DropdownMenu, type MenuEntry, typeaheadMatch } from './DropdownMenu';
 
 it('opens a keyboard-navigable menu and selects an item', async () => {
   const user = userEvent.setup();
@@ -26,4 +27,81 @@ it('opens a keyboard-navigable menu and selects an item', async () => {
   await user.keyboard('{Escape}');
   expect(screen.queryByRole('menu')).toBeNull();
   expect(trigger).toHaveFocus();
+});
+
+// ticket 76: paging, type-ahead, labels skipped, active row scrolled into view, checked row active on open.
+const many = (n: number, onSelect = vi.fn()): MenuEntry[] => [
+  { kind: 'label', id: 'head', label: 'Section' },
+  ...Array.from({ length: n }, (_, i): MenuEntry => ({ kind: 'item', id: `i${i}`, label: `Item ${i}`, onSelect })),
+];
+const activeLabel = () => document.querySelector('[data-active]')?.textContent;
+
+it('PageDown/PageUp move by a page (clamped), Home/End jump, labels are never active', async () => {
+  const user = userEvent.setup();
+  const count = MENUS.pageStep * 2 + 3;
+  render(<DropdownMenu label="Long" entries={many(count)} trigger={(p) => <Button {...p}>Open</Button>} />);
+  await user.click(screen.getByRole('button', { name: 'Open' }));
+  expect(activeLabel()).toBe('Item 0');
+  await user.keyboard('{PageDown}');
+  expect(activeLabel()).toBe(`Item ${MENUS.pageStep}`);
+  await user.keyboard('{PageDown}{PageDown}{PageDown}');
+  expect(activeLabel()).toBe(`Item ${count - 1}`);
+  await user.keyboard('{PageUp}');
+  expect(activeLabel()).toBe(`Item ${count - 1 - MENUS.pageStep}`);
+  await user.keyboard('{Home}');
+  expect(activeLabel()).toBe('Item 0');
+  await user.keyboard('{ArrowUp}');
+  expect(activeLabel()).toBe(`Item ${count - 1}`);
+  await user.keyboard('{End}{ArrowDown}');
+  expect(activeLabel()).toBe('Item 0');
+});
+
+it('scrolls the active item into view and caps the menu height', async () => {
+  const user = userEvent.setup();
+  const spy = vi.fn();
+  const proto = HTMLElement.prototype as unknown as { scrollIntoView?: (o?: unknown) => void };
+  const prev = proto.scrollIntoView;
+  proto.scrollIntoView = spy;
+  try {
+    render(<DropdownMenu label="Long" entries={many(MENUS.pageStep * 2)} trigger={(p) => <Button {...p}>Open</Button>} />);
+    await user.click(screen.getByRole('button', { name: 'Open' }));
+    spy.mockClear();
+    await user.keyboard('{End}');
+    expect(spy).toHaveBeenCalledWith({ block: 'nearest' });
+    const menu = screen.getByRole('menu', { name: 'Long' });
+    expect(menu.className).toContain('overflow-y-auto');
+    expect(menu.style.maxHeight).not.toBe('');
+  } finally {
+    if (prev) proto.scrollIntoView = prev; else delete proto.scrollIntoView;
+  }
+});
+
+it('type-ahead jumps to the first item starting with the letters typed, and opens on the checked item', async () => {
+  const user = userEvent.setup();
+  const entries: MenuEntry[] = [
+    { kind: 'label', id: 'l', label: 'Zone' },
+    { kind: 'item', id: 'a', label: 'Alpha', onSelect: vi.fn() },
+    { kind: 'item', id: 'b', label: 'Bravo', checked: true, onSelect: vi.fn() },
+    { kind: 'item', id: 'c', label: 'Beta', onSelect: vi.fn() },
+    { kind: 'item', id: 'z', label: 'Zulu', onSelect: vi.fn() },
+  ];
+  render(<DropdownMenu label="Letters" entries={entries} trigger={(p) => <Button {...p}>Open</Button>} />);
+  await user.click(screen.getByRole('button', { name: 'Open' }));
+  expect(activeLabel()).toBe('Bravo');
+  await user.keyboard('z');
+  expect(activeLabel()).toBe('Zulu');
+});
+
+it('typeaheadMatch: prefixes, cycling a repeated letter, reset after the window', () => {
+  const labels = ['Alpha', 'Bravo', 'Beta', 'Zulu'];
+  const st = { text: '', at: 0 };
+  const t0 = MENUS.typeaheadResetMs * 10;
+  expect(typeaheadMatch(labels, 0, st, 'b', t0)).toBe(1);
+  expect(typeaheadMatch(labels, 1, st, 'e', t0 + 1)).toBe(2);
+  const cyc = { text: '', at: 0 };
+  expect(typeaheadMatch(labels, 0, cyc, 'b', t0)).toBe(1);
+  expect(typeaheadMatch(labels, 1, cyc, 'b', t0 + 1)).toBe(2);
+  expect(typeaheadMatch(labels, 2, cyc, 'b', t0 + 2)).toBe(1);
+  expect(typeaheadMatch(labels, 1, cyc, 'z', t0 + MENUS.typeaheadResetMs * 2)).toBe(3);
+  expect(typeaheadMatch(labels, 3, { text: '', at: 0 }, 'q', t0)).toBeNull();
 });

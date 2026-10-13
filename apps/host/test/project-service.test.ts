@@ -68,3 +68,28 @@ describe('ProjectService basics', () => {
     expect(() => projects.open('nope')).toThrow(expect.objectContaining({ code: RpcErrorCode.NotFound }));
   });
 });
+
+describe('IDX-76 pinned projects (manual order)', () => {
+  const three = () => {
+    const { projects } = setup();
+    return { projects, ids: ['a', 'b', 'c'].map((n) => { const d = join(env.root, 'code', n); mkdirSync(d, { recursive: true }); return projects.create({ path: d }).id; }) };
+  };
+  it('pinning appends to the end of the order; list puts pinned first by rank', () => {
+    const { projects, ids } = three();
+    projects.setPinned(ids[2]!, true);
+    const b = projects.setPinned(ids[0]!, true);
+    expect(b).toMatchObject({ pinned: true, pinRank: 2 });
+    expect(projects.list().map((p) => p.id).slice(0, 2)).toEqual([ids[2], ids[0]]);
+    const un = projects.setPinned(ids[2]!, false);
+    expect(un.pinned).toBe(false);
+    expect(un.pinRank).toBeUndefined();
+  });
+  it('reorderPinned rewrites ranks and ignores unpinned ids', () => {
+    const { projects, ids } = three();
+    for (const id of ids) projects.setPinned(id, true);
+    const out = projects.reorderPinned([ids[2]!, ids[0]!]);
+    expect(out.map((p) => [p.id, p.pinRank])).toEqual([[ids[2], 1], [ids[0], 2], [ids[1], 3]]);
+    projects.setPinned(ids[1]!, false);
+    expect(projects.reorderPinned([ids[1]!]).map((p) => p.id)).toEqual([ids[2], ids[0]]);
+  });
+});
