@@ -5,14 +5,14 @@ import type { AccountConfig, AccountStatus, Profile } from '../host/rpc';
 import { cn } from '../lib/cn';
 import { useActions, useClient, useIdx } from '../store/context';
 import { isMetered, kindInfo } from '../store/profiles';
-import { Button, Dialog, DropdownMenu, IconButton, Input, Tooltip, toast } from '../ui';
+import { Button, Dialog, DropdownMenu, IconButton, InlineCode, Input, Segmented, Tooltip, toast } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
 import { AccountIcon, LocalBadge, MeteredBadge, StatusLine, UsageMeter, accountKind } from '../accounts/parts';
 import { autoLabel, rememberStatus, useAccountMeta, useAccountMetaFeed } from '../accounts/meta';
 import { ProfileEnvEditor } from './ProfileEnv';
 import { ResetSavedKeys, SecretsNote, canSaveIn, useSecretsStatus } from './GeminiSignIn';
 import { Card } from './parts';
-import { ListFilter, ShowAllButton, useCappedList } from '../ui/ListControls';
+import { ListFilter, NoMatches, ShowAllButton, useCappedList } from '../ui/ListControls';
 
 type Field = { key: keyof AccountConfig; label: string; placeholder?: string; secret?: boolean; advanced?: boolean; hint?: string };
 /** What each account type asks for (ticket 68; env names in ACCOUNTS / account-env.ts). Model ids are typed by the user. */
@@ -116,7 +116,7 @@ function ConfigFields({ kind, values, saved, onChange, accountId }: {
           <Input aria-label={f.label} type={f.secret ? 'password' : 'text'} autoComplete="off" spellCheck={false}
             placeholder={f.secret && saved?.[f.key] ? `Saved ${saved[f.key]} · type to replace` : f.placeholder}
             value={values[f.key] ?? (f.secret ? '' : (saved?.[f.key] ?? ''))} onChange={(e) => onChange(f.key, e.target.value)} />
-          {f.hint ? <span>{f.hint}</span> : null}
+          {f.hint ? <span><InlineCode text={f.hint} /></span> : null}
         </label>
       ))}
       {kind === 'claude-custom' ? <CustomEndpointFields values={values} saved={saved} onChange={onChange} accountId={accountId} /> : null}
@@ -130,6 +130,7 @@ function ConfigFields({ kind, values, saved, onChange, accountId }: {
 }
 
 const CUSTOM = ACCOUNTS.custom;
+
 const choice = (values: Record<string, string>, saved: AccountConfig | undefined, k: 'endpointMode' | 'authHeader', dflt: string): string =>
   values[k] ?? saved?.[k] ?? dflt;
 
@@ -154,11 +155,9 @@ function CustomEndpointPresets({ onChange }: { onChange(key: string, v: string):
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
         <span className="text-foreground">Preset</span>
-        {CUSTOM.presets.map((p) => (
-          <Button key={p.id} type="button" size="xs" variant={preset === p.id ? 'secondary' : 'outline'} aria-pressed={preset === p.id} onClick={() => apply(p.id)}>{p.label}</Button>
-        ))}
+        <Segmented label="Preset" value={preset} onValueChange={apply} options={CUSTOM.presets.map((p) => ({ value: p.id, label: p.label }))} />
       </div>
-      {help ? <p className="text-xs text-muted-foreground">{help}</p> : null}
+      {help ? <p className="text-xs text-muted-foreground"><InlineCode text={help} /></p> : null}
     </div>
   );
 }
@@ -185,22 +184,16 @@ function CustomEndpointFields({ values, saved, onChange, accountId }: {
   const listed = check.models ?? [];
   return (
     <div data-testid="custom-endpoint" className="flex flex-col gap-2">
-      <div role="radiogroup" aria-label="Billing" className="flex flex-wrap items-center gap-3 text-xs">
-        {CUSTOM.copy.modes.map(([v, label, hint]) => (
-          <label key={v} className="flex cursor-pointer items-center gap-1.5" title={hint}>
-            <input type="radio" name="endpointMode" className="accent-primary" checked={mode === v} onChange={() => onChange('endpointMode', v)} aria-label={label} />
-            <span className="text-foreground">{label}</span>
-          </label>
-        ))}
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        <span className="text-foreground">Billing</span>
+        <Segmented label="Billing" value={mode} onValueChange={(v) => onChange('endpointMode', v)}
+          options={CUSTOM.copy.modes.map(([value, label, hint]) => ({ value, label, hint }))} />
       </div>
       <p className="text-2xs text-muted-foreground">{CUSTOM.copy.localRule}</p>
-      <div role="radiogroup" aria-label="Token header" className="flex flex-wrap items-center gap-3 text-xs">
-        {CUSTOM.copy.headers.map(([v, label, hint]) => (
-          <label key={v} className="flex cursor-pointer items-center gap-1.5" title={hint}>
-            <input type="radio" name="authHeader" className="accent-primary" checked={header === v} onChange={() => onChange('authHeader', v)} aria-label={label} />
-            <span className="text-foreground">{label}</span>
-          </label>
-        ))}
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        <span className="text-foreground">Token header</span>
+        <Segmented label="Token header" value={header} onValueChange={(v) => onChange('authHeader', v)}
+          options={CUSTOM.copy.headers.map(([value, label, hint]) => ({ value, label, hint }))} />
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <Button type="button" size="xs" variant="outline" disabled={check.busy} onClick={run}>{check.busy ? 'Checking…' : 'Check'}</Button>
@@ -267,7 +260,7 @@ function AddAccount({ onAdded }: { onAdded(p: Profile): void }) {
                 <span className="flex items-center gap-2"><AccountIcon account={{ kind, provider: info.provider }} />{info.label}</span><ChevronDown />
               </Button>
             )} />
-          <p className="text-xs text-muted-foreground">{info.description}</p>
+          <p className="text-xs text-muted-foreground"><InlineCode text={info.description} /></p>
           {kind === 'claude-custom' && values.endpointMode === 'local'
             ? <p className="flex items-center gap-2 text-xs text-muted-foreground"><LocalBadge />{CUSTOM.copy.localNote}</p>
             : info.metered ? <p className="flex items-center gap-2 text-xs text-muted-foreground"><MeteredBadge />Never picked on its own; asks once per project.</p> : null}
@@ -343,7 +336,8 @@ function AccountRow({ account, status, checking, onCheck, onChanged }: {
       <div className="flex items-center gap-3">
         <AccountIcon account={account} />
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <p className="flex min-w-0 items-center gap-2 text-sm font-medium">
+          {/* ticket 82: the row keeps the rename field's height, so starting a rename never shifts it. */}
+          <p className="flex min-h-control-sm min-w-0 items-center gap-2 text-sm font-medium">
             {renaming
               ? <InlineEdit value={account.label} label={`Rename ${account.label}`} onDone={(n) => void rename(n)} className="min-w-0 flex-1 rounded-sm bg-muted px-1 text-sm" />
               : <span data-testid="account-name" className="truncate">{account.label}</span>}
@@ -358,8 +352,10 @@ function AccountRow({ account, status, checking, onCheck, onChanged }: {
           <p data-testid="account-auto-label" className="truncate text-xs text-muted-foreground" title={info.label}>
             {autoLabel(account, details)}{account.folder ? ` · ${account.folder}` : ''}
           </p>
-          <StatusLine status={status} pending={checking} />
-          <UsageMeter usage={usage} className="mt-1 max-w-md" />
+          {/* ticket 82: the status line drops what the line above already says (plan, email). */}
+          <StatusLine status={status} pending={checking} omit={[autoLabel(account, details), details?.email, details?.plan].filter(Boolean).join(' ')} />
+          {/* ticket 82: no usage bars for an account that is signed out or expired (they describe a login it no longer has). */}
+          {status?.state === 'not-signed-in' || status?.state === 'expired' ? null : <UsageMeter usage={usage} className="mt-1 max-w-md" />}
         </div>
         <div className="flex shrink-0 items-center gap-1">
           {info.signIn && signedIn ? (
@@ -418,7 +414,7 @@ function ProviderAccounts({ provider, accounts, row }: { provider: 'claude' | 'g
     <section className="flex flex-col gap-2">
       <h2 className={cn('text-sm font-medium text-muted-foreground')}>{name}</h2>
       {list.filterable ? <ListFilter label={`Filter ${name} accounts`} value={list.query} onChange={list.setQuery} /> : null}
-      <Card>{list.shown.map(row)}</Card>
+      <Card><NoMatches list={list} noun={`${name} accounts`} />{list.shown.map(row)}</Card>
       <ShowAllButton list={list} noun="accounts" />
     </section>
   );

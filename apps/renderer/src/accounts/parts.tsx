@@ -25,7 +25,7 @@ export const MeteredBadge = () => <Badge tone="warning">{ACCOUNTS.copy.meteredBa
 /** ticket 78: a custom endpoint the user marked "Local (free)" on a local address. */
 export const LocalBadge = () => <Badge>{ACCOUNTS.copy.localBadge}</Badge>;
 
-const meterTone = (p: number): string => (p >= 100 ? 'bg-error-foreground' : p >= ACCOUNTS.usage.warnAtPercent ? 'bg-warning-foreground' : 'bg-success-foreground');
+export const meterTone = (p: number): string => (p >= ACCOUNTS.usage.criticalAtPercent ? 'bg-error-foreground' : p >= ACCOUNTS.usage.warnAtPercent ? 'bg-warning-foreground' : 'bg-success-foreground');
 
 /**
  * ticket 78: an account's usage, as Claude last reported it (5-hour window, weekly…): one small bar per window with its
@@ -36,20 +36,22 @@ export function UsageMeter({ usage, className }: { usage: AccountUsage | undefin
   const rows = (usage?.windows ?? []).filter((w) => w.percent !== undefined && (w.resetsAt === undefined || w.resetsAt > now));
   if (rows.length === 0) return null;
   return (
-    <div data-testid="usage-meter" className={cn('flex flex-col gap-1', className)}>
+    // ticket 82: one grid for all rows (name | bar | % | resets), so every bar starts and ends at the same x whatever
+    // the reset text says. Each row is `display: contents` and keeps its data attribute for tests.
+    <div data-testid="usage-meter" className={cn('grid grid-cols-[var(--idx-size-meter-label)_minmax(var(--idx-size-meter-bar-min),1fr)_var(--idx-size-meter-pct)] items-center gap-x-2 gap-y-1 text-2xs text-muted-foreground sm:grid-cols-[var(--idx-size-meter-label)_minmax(var(--idx-size-meter-bar-min),1fr)_var(--idx-size-meter-pct)_var(--idx-size-meter-reset)]', className)}>
       {rows.map((w) => {
         const p = Math.min(100, w.percent ?? 0);
         const reset = resetText(w.resetsAt, now);
         const name = windowInfo(w.id).label;
         return (
-          <div key={w.id} data-usage-window={w.id} className="flex items-center gap-2 text-2xs text-muted-foreground">
-            <span className="w-28 shrink-0 truncate">{name}</span>
+          <div key={w.id} data-usage-window={w.id} className="contents">
+            <span className="truncate" title={name}>{name}</span>
             <span role="meter" aria-label={`${name} usage`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={p}
-              className="relative h-1 min-w-12 flex-1 overflow-hidden rounded-full bg-muted">
+              className="relative h-1 overflow-hidden rounded-full bg-muted">
               <span className={cn('absolute inset-y-0 left-0 rounded-full', meterTone(w.percent ?? 0))} style={{ width: `${p}%` }} />
             </span>
-            <span className="w-9 shrink-0 text-right tabular-nums">{w.percent}%</span>
-            {reset ? <span className="hidden shrink-0 sm:inline">{ACCOUNTS.copy.usageResets} {reset}</span> : null}
+            <span className="text-right tabular-nums">{w.percent}%</span>
+            <span className="hidden truncate sm:inline">{reset ? `${ACCOUNTS.copy.usageResets} ${reset}` : ''}</span>
           </div>
         );
       })}
@@ -66,13 +68,29 @@ const STATE_TONE: Record<AccountStatus['state'], string> = {
   expired: 'bg-warning-foreground', incomplete: 'bg-warning-foreground', unknown: 'bg-muted-foreground',
 };
 /** "● Signed in · Claude Max · me@x.com" — one calm line. */
-export function StatusLine({ status, pending = false }: { status: AccountStatus | null | undefined; pending?: boolean }) {
+/**
+ * ticket 82: the status detail's ` · ` parts, minus any whose every word is already shown in `omit` (case-insensitive),
+ * e.g. "Claude Max · me@x.com" under a line that reads "Claude · Max · me@x.com".
+ */
+export function detailWithout(detail: string | undefined, omit: string | undefined): string {
+  if (!detail) return '';
+  const seen = new Set((omit ?? '').toLowerCase().split(/[\s·]+/).filter(Boolean));
+  const emails = [...seen].filter((w) => w.includes('@'));
+  // A part made only of words already shown, or one that repeats a shown email ("me@x.com's Organization").
+  const shown = (part: string) => {
+    const low = part.toLowerCase();
+    const words = low.split(/\s+/).filter(Boolean);
+    return (words.length > 0 && words.every((w) => seen.has(w))) || emails.some((e) => low.includes(e));
+  };
+  return detail.split(' · ').filter((part) => !shown(part)).join(' · ');
+}
+export function StatusLine({ status, pending = false, omit }: { status: AccountStatus | null | undefined; pending?: boolean; omit?: string }) {
   if (pending && !status) return <span className="text-xs text-muted-foreground">Checking…</span>;
   if (!status) return <span className="text-xs text-muted-foreground">{ACCOUNTS.copy.unknown}</span>;
   return (
     <span data-account-state={status.state} className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
       <span aria-hidden className={cn('size-1.5 shrink-0 rounded-full', STATE_TONE[status.state])} />
-      <span className="truncate">{STATE_LABEL[status.state]}{status.detail ? ` · ${status.detail}` : ''}</span>
+      <span className="truncate">{STATE_LABEL[status.state]}{detailWithout(status.detail, omit) ? ` · ${detailWithout(status.detail, omit)}` : ''}</span>
     </span>
   );
 }
