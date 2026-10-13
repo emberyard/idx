@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { loginEnvReady } from '../env/login-shell.js';
 import { homedir } from 'node:os';
 import { dirname } from 'node:path';
 import { detectGeminiAuth, parseAgyModels, parseAgyVersion, parseGeminiVersion, type GeminiTransport } from '@idx/adapter-gemini';
@@ -26,7 +27,9 @@ export function agyChatAllowed(profileEnv: Readonly<Record<string, string | unde
 export interface AgyRunResult { code: number | null; stdout: string; stderr: string }
 export type AgyRun = (file: string, args: readonly string[], timeoutMs: number) => Promise<AgyRunResult>;
 /** One-shot agy runs (`--version`, `models`): stdin closed, so a signed-out agy can never wait for a sign-in code. */
-export const agyRun: AgyRun = (file, args, timeoutMs) =>
+/** IDX-96: waits for the merged login env first, so the child never gets launchd's thin PATH. */
+export const agyRun: AgyRun = (file, args, timeoutMs) => loginEnvReady().then(() => agyRunNow(file, args, timeoutMs));
+const agyRunNow: AgyRun = (file, args, timeoutMs) =>
   new Promise((resolve) => {
     const env = { ...process.env, NO_COLOR: '1', PATH: [dirname(file), process.env.PATH].filter(Boolean).join(':') };
     const child = execFile(file, [...args], { timeout: timeoutMs, killSignal: 'SIGKILL', env }, (err, stdout, stderr) => {
@@ -54,7 +57,9 @@ export interface GeminiCliServiceDeps {
  * `gemini` is a `#!/usr/bin/env node` script: run it with its own bin dir first on PATH (nvm and Homebrew keep `node`
  * beside it). A Finder-launched app has launchd's thin PATH, where `env node` fails and the CLI looked "not working".
  */
-export const geminiRun: Run = (file, args, timeoutMs) =>
+/** IDX-96: waits for the merged login env first, so the child never gets launchd's thin PATH. */
+export const geminiRun: Run = (file, args, timeoutMs) => loginEnvReady().then(() => geminiRunNow(file, args, timeoutMs));
+const geminiRunNow: Run = (file, args, timeoutMs) =>
   new Promise((resolve) => {
     const env = { ...process.env, NO_COLOR: '1', PATH: [dirname(file), process.env.PATH].filter(Boolean).join(':') };
     execFile(file, [...args], { timeout: timeoutMs, killSignal: 'SIGKILL', env }, (err, stdout) => {

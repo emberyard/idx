@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { loginEnvReady } from '../env/login-shell.js';
 import { existsSync, statSync } from 'node:fs';
 import { mkdir, rm } from 'node:fs/promises';
 import { basename, isAbsolute, join, resolve } from 'node:path';
@@ -166,6 +167,7 @@ export class ProjectService {
     );
     await mkdir(dir, { recursive: true });
     try {
+      await loginEnvReady(); // IDX-96: the user's git, not launchd's PATH
       await execFileAsync('git', ['init', '--quiet'], { cwd: dir });
     } catch (err) {
       this.deps.log(`git init failed in ${dir}`, err);

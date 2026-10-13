@@ -1,0 +1,167 @@
+// Live-check toolkit: a hidden scratch "IDX Dev" (fake driver, scratch data dir and HOME, mock keychain) driven over
+// CDP (renderers) and the main-process inspector (the IDX_TEST_WINDOWS_HOOK `__idxWindows` hook). It never touches the
+// user's IDX data, Keychain or screen: windows stay hidden (IDX_HIDE_WINDOWS + stealth.cjs), captures are CDP only.
+import { spawn, execFileSync } from 'node:child_process';
+import { createServer } from 'node:http';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { extname, join, normalize, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+export const ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
+const DESKTOP = join(ROOT, 'apps/desktop');
+const DIST = join(ROOT, 'apps/renderer/dist');
+export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+export const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
+
+export function results() {
+  const list = [];
+  const check = (name, ok, detail) => {
+    list.push({ name, ok: !!ok, ...(detail === undefined ? {} : { detail }) });
+    log(ok ? 'PASS' : 'FAIL', name, detail === undefined ? '' : JSON.stringify(detail).slice(0, 300));
+  };
+  return { list, check };
+}
+
+export async function until(what, fn, ms = 20000, every = 250) {
+  const end = Date.now() + ms;
+  let last;
+  while (Date.now() < end) {
+    try { last = await fn(); if (last) return last; } catch (e) { last = String(e); }
+    await sleep(every);
+  }
+  throw new Error(`timeout waiting for ${what}: ${JSON.stringify(last)?.slice(0, 300)}`);
+}
+
+const json = async (url) => (await fetch(url)).json();
+
+export class Cdp {
+  constructor(ws) {
+    this.ws = ws; this.n = 0; this.wait = new Map();
+    ws.addEventListener('message', (m) => {
+      const d = JSON.parse(m.data);
+      if (d.id && this.wait.has(d.id)) { this.wait.get(d.id)(d); this.wait.delete(d.id); }
+    });
+  }
+  static async open(url) {
+    const ws = new WebSocket(url);
+    await new Promise((r, j) => { ws.addEventListener('open', r); ws.addEventListener('error', j); });
+    return new Cdp(ws);
+  }
+  send(method, params = {}) {
+    const id = ++this.n;
+    this.ws.send(JSON.stringify({ id, method, params }));
+    return new Promise((r, j) => {
+      const t = setTimeout(() => j(new Error(`timeout ${method}`)), 20000);
+      this.wait.set(id, (d) => { clearTimeout(t); d.error ? j(new Error(`${method}: ${d.error.message}`)) : r(d.result); });
+    });
+  }
+  async eval(expr) {
+    const r = await this.send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true });
+    if (r.exceptionDetails) throw new Error(`eval: ${r.exceptionDetails.exception?.description ?? r.exceptionDetails.text}`);
+    return r.result.value;
+  }
+  async shot(path) {
+    const r = await this.send('Page.captureScreenshot', { format: 'png' });
+    writeFileSync(path, Buffer.from(r.data, 'base64'));
+    return path;
+  }
+  close() { try { this.ws.close(); } catch { /* gone */ } }
+}
+
+/** Serves the built renderer (apps/renderer/dist) on 127.0.0.1; the unpackaged app loads it via IDX_RENDERER_URL. */
+function serveRenderer() {
+  const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.json': 'application/json' };
+  const server = createServer((req, res) => {
+    const rel = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^(\.\.[/\\])+/, '');
+    let file = join(DIST, rel === '/' ? 'index.html' : rel);
+    if (!file.startsWith(DIST) || !existsSync(file)) file = join(DIST, 'index.html');
+    res.writeHead(200, { 'content-type': types[extname(file)] ?? 'application/octet-stream' });
+    res.end(readFileSync(file));
+  });
+  return new Promise((r) => server.listen(0, '127.0.0.1', () => r(server)));
+}
+
+/**
+ * Starts a hidden IDX Dev on `dir` (data in dir/data, HOME in dir/home: the login shell reads no user rc files).
+ * `ports`: { cdp, inspector }. Returns { app, main (inspector Cdp), close() }.
+ */
+export async function launch(dir, ports, extraEnv = {}) {
+  if (!existsSync(join(DIST, 'index.html')) || !existsSync(join(DESKTOP, 'out/main/index.js'))) throw new Error('build first: pnpm build');
+  const exec = execFileSync(process.execPath, ['scripts/dev-app.ts'], { cwd: DESKTOP, encoding: 'utf8' }).trim().split('\n').at(-1);
+  const server = await serveRenderer();
+  for (const d of ['data', 'home']) mkdirSync(join(dir, d), { recursive: true });
+  const env = {
+    HOME: join(dir, 'home'), USER: process.env.USER ?? 'idx', SHELL: '/bin/zsh', TMPDIR: process.env.TMPDIR ?? '/tmp',
+    PATH: '/usr/bin:/bin:/usr/sbin:/sbin', // a Dock launch: the host's login-shell import supplies the rest
+    IDX_BUILD_FLAVOR: 'dev', IDX_DATA_DIR: join(dir, 'data'), IDX_HIDE_WINDOWS: '1', IDX_TEST_WINDOWS_HOOK: '1',
+    IDX_FAKE_DRIVER: '1', IDX_INSECURE_SECRETS: '1', IDX_RENDERER_URL: `http://127.0.0.1:${server.address().port}/`,
+    NODE_OPTIONS: `--require ${JSON.stringify(join(ROOT, 'scripts/live/stealth.cjs'))}`, // quoted: the path may have spaces
+    ...extraEnv,
+  };
+  const t0 = Date.now();
+  const app = spawn(exec, ['.', '--use-mock-keychain', `--remote-debugging-port=${ports.cdp}`, `--inspect=${ports.inspector}`], { cwd: DESKTOP, env, stdio: ['ignore', 'pipe', 'pipe'] });
+  let out = '';
+  app.stdout.on('data', (b) => { out += b; });
+  app.stderr.on('data', (b) => { out += b; });
+  const target = await until('main inspector', async () => (await json(`http://127.0.0.1:${ports.inspector}/json/list`))[0])
+    .catch((err) => { app.kill('SIGKILL'); server.close(); throw new Error(`${err.message}\napp output: ${out.slice(-1500)}`); });
+  const main = await Cdp.open(target.webSocketDebuggerUrl);
+  await until('windows hook', () => main.eval('typeof globalThis.__idxWindows === "object"'));
+  const close = async () => {
+    try { await main.send('Runtime.evaluate', { expression: '__idxWindows.quit()' }); } catch { /* quitting */ }
+    main.close();
+    for (let i = 0; i < 40 && app.exitCode === null && app.signalCode === null; i++) await sleep(250);
+    if (app.exitCode === null && app.signalCode === null) app.kill('SIGTERM');
+    for (let i = 0; i < 20 && app.exitCode === null && app.signalCode === null; i++) await sleep(250);
+    if (app.exitCode === null && app.signalCode === null) app.kill('SIGKILL');
+    server.close();
+  };
+  return { app, main, t0, output: () => out, close, ports };
+}
+
+/** The renderer page of IDX window `windowId` (its `window.idx.windowId`). */
+export async function rendererFor(ports, windowId, ms = 15000) {
+  return until(`renderer of ${windowId}`, async () => {
+    const targets = (await json(`http://127.0.0.1:${ports.cdp}/json/list`)).filter((t) => t.type === 'page' && !t.url.startsWith('devtools'));
+    for (const t of targets) {
+      const c = await Cdp.open(t.webSocketDebuggerUrl);
+      const id = await c.eval('window.idx?.windowId ?? null').catch(() => null);
+      if (id === windowId) return c;
+      c.close();
+    }
+    return null;
+  }, ms);
+}
+
+/** Host JSON-RPC over its WebSocket (port + token from the scratch lockfile). */
+export async function hostRpc(dir) {
+  const lock = await until('host lockfile', () => {
+    try { return JSON.parse(readFileSync(join(dir, 'data', 'host.json'), 'utf8')); } catch { return null; }
+  });
+  const ws = new WebSocket(`ws://127.0.0.1:${lock.port}/?token=${encodeURIComponent(lock.token)}`);
+  await new Promise((r, j) => { ws.addEventListener('open', r); ws.addEventListener('error', j); });
+  let n = 0;
+  const wait = new Map();
+  ws.addEventListener('message', (m) => { const d = JSON.parse(m.data); if (d.id && wait.has(d.id)) { wait.get(d.id)(d); wait.delete(d.id); } });
+  const call = (method, params = {}) => new Promise((r, j) => {
+    const id = ++n;
+    wait.set(id, (d) => (d.error ? j(new Error(`${method}: ${d.error.message}`)) : r(d.result)));
+    ws.send(JSON.stringify({ jsonrpc: '2.0', id, method, params }));
+  });
+  return { call, close: () => ws.close() };
+}
+
+/** What a window shows: pop-out (view) window? Home? the "open in its own window" stub? a composer? */
+export const STATE = `(() => ({
+  view: !!document.querySelector('[data-testid=view-window]'),
+  viewKind: document.querySelector('[data-testid=view-window]')?.getAttribute('data-view-kind') ?? null,
+  home: !!document.querySelector('[data-home]'),
+  stub: /open in its own window/i.test(document.body.innerText),
+  quickHome: /Ask something quick/i.test(document.body.innerText),
+  composer: !!document.querySelector('[data-testid=composer-slot] textarea, [data-testid=composer-slot] [contenteditable]'),
+  starting: !!document.querySelector('[aria-label^="Starting"]'),
+  text: document.body.innerText.slice(0, 200).replace(/\\s+/g, ' '),
+}))()`;
+
+/** Clicks the first button whose label or text matches `re` (a RegExp source string). */
+export const clickButton = (c, re) => c.eval(`(() => { const b = [...document.querySelectorAll('button')].find((b) => new RegExp(${JSON.stringify(re)}).test((b.getAttribute('aria-label') || b.innerText || '').trim())); if (b) b.click(); return !!b; })()`);

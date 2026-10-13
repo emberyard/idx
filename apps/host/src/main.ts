@@ -1,6 +1,7 @@
 import { ENV_DATA_DIR, ENV_FAKE_DRIVER, ENV_SECRETS_PROVIDER_STDIN, SECRETS, scrubClaudeSessionEnv } from '@idx/protocol/config';
 import { readClaudeDefaults } from './claude/user-settings.js';
 import { ShellEnvService } from './env/shell-env.js';
+import { setLoginEnvReady } from './env/login-shell.js';
 import { defaultAccountProbe, defaultDrivers, defaultModelProbe } from './drivers.js';
 import { installLastResortHandlers } from './last-resort.js';
 import { readFirstLine } from './secrets/stdin-token.js';
@@ -26,10 +27,12 @@ const obs = hostObservability(dataDir ? idxPathsFromRoot(dataDir) : idxPaths(hom
 installLastResortHandlers(process, obs.log, obs.record);
 
 // Dock launch fix: launchd gave us `/usr/bin:/bin:/usr/sbin:/sbin`. Merge the user's login-shell env (PATH, nvm,
-// Homebrew, locale) into process.env once, before anything is spawned; every child env is built from process.env.
-// The session markers are scrubbed again after the merge, so the shell cannot bring them back.
+// Homebrew, locale) into process.env; every child env is built from process.env. The session markers are scrubbed
+// again after the merge, so the shell cannot bring them back.
+// IDX-96: the login shell takes ~1 s, so it no longer blocks startup: the host serves the UI at once, and everything
+// that spawns a child or looks a CLI up on PATH awaits `loginEnvReady()` first (see env/login-shell.ts).
 const shellEnv = new ShellEnvService({ target: process.env, log: obs.log });
-await shellEnv.refresh();
+setLoginEnvReady(shellEnv.refresh());
 
 // IDX-46: the Claude driver spawns whatever `claude` the host resolved; with the real driver every Claude launch
 // first checks that one exists (the fake driver needs none).

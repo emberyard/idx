@@ -5,6 +5,7 @@ import type { AttentionService } from './attention/attention-service.js';
 import type { ClaudeCliService } from './claude/cli-service.js';
 import type { GeminiCliService } from './gemini/gemini-cli-service.js';
 import type { ShellEnvService } from './env/shell-env.js';
+import { loginEnvReady } from './env/login-shell.js';
 import type { ProfileService } from './profiles/profile-service.js';
 import type { AccountService } from './accounts/account-service.js';
 import type { ProjectService } from './projects/project-service.js';
@@ -203,7 +204,10 @@ export function registerCoreHandlers(
     return s.geminiCli.check({ ignoreSetting: p.ignoreSetting, profileEnv });
   });
   server.handle('claude.defaults', () => s.sessions.claudeDefaults());
-  server.handle('shellEnv.status', () => s.shellEnv?.status() ?? null);
+  server.handle('shellEnv.status', async () => {
+    if (s.shellEnv && s.shellEnv.status() === null) await loginEnvReady(); // IDX-96: the startup import may still run
+    return s.shellEnv?.status() ?? null;
+  });
   server.handle('shellEnv.refresh', async () => {
     if (!s.shellEnv) throw new RpcError(RpcErrorCode.NotFound, 'This host does not manage its shell environment');
     const status = await s.shellEnv.refresh();

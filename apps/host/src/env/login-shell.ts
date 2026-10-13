@@ -94,6 +94,15 @@ export const realLoginShellEnv: LoginEnvProbe = (shell, timeoutMs, env = process
     });
   });
 
+/**
+ * IDX-96: the host starts serving before the login-shell env is merged (the shell takes ~1 s). Everything that spawns
+ * a child or resolves a CLI on PATH awaits this first, so no child ever gets launchd's thin PATH. Resolved by default
+ * (tests and hosts that do not manage their env never wait).
+ */
+let envReady: Promise<void> = Promise.resolve();
+export const setLoginEnvReady = (p: Promise<unknown>): void => { envReady = p.then(() => undefined, () => undefined); };
+export const loginEnvReady = (): Promise<void> => envReady;
+
 /** The last login-shell answer (set by ShellEnvService), so the `claude` resolver does not run the shell again. */
 export interface CachedLoginShell { shell: string; path: string | null; timedOut: boolean }
 let cached: CachedLoginShell | null = null;

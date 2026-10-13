@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { loginEnvReady } from '../env/login-shell.js';
 import { lstat, mkdir, readFile, symlink, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -281,6 +282,7 @@ export class AccountService {
   private async claudeStatus(launch: LaunchEnv): Promise<Pick<AccountStatus, 'state' | 'detail' | 'details'>> {
     let file: string;
     try { file = await this.d.claudePath(); } catch { return { state: 'unknown', detail: CLAUDE_CLI.notFoundMessage }; }
+    await loginEnvReady(); // IDX-96: the env below is built from the merged login env
     const r = await (this.d.run ?? realEnvRun)(file, CLAUDE_CLI.authStatusArgs, { ...childEnv(this.env, launch), NO_COLOR: '1' }, CLAUDE_CLI.authTimeoutMs);
     try {
       const j = JSON.parse(r.stdout) as { loggedIn?: unknown; authMethod?: unknown; email?: unknown; subscriptionType?: unknown; orgName?: unknown; apiProvider?: unknown };
