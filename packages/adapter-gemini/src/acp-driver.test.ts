@@ -272,6 +272,21 @@ describe('GeminiAcpDriver (recorded gemini 0.63.0 exchange)', () => {
       await d.stop()
     })
 
+    it('IDX-97: a custom id saved on the account goes to gemini by session/set_model, at start and when switched', async () => {
+      const r = replay([...head, out(3, 'session/set_model'), res(3, {}), out(4, 'session/set_model'), res(4, {})], ['A'])
+      const custom = ['my-new-model-x']
+      const d = new GeminiAcpDriver('s1', { geminiPath: () => '/g', spawn: r.spawn, customModelsFor: (sid) => (sid === 's1' ? custom : []) })
+      await d.start({ cwd: CWD, mode: 'ask', model: 'my-new-model-x', profileEnv: {} })
+      expect(r.spawns[0]!.args).toEqual(['--acp']) // never a --model flag: the same path as a listed model
+      custom.push('another-x')
+      await d.setModel('another-x')
+      await d.setModel('not-saved-anywhere') // neither listed nor saved: never sent
+      const sets = r.sent.filter((m) => m.method === 'session/set_model').map((m) => (m.params as { modelId: string }).modelId)
+      expect(sets).toEqual(['my-new-model-x', 'another-x'])
+      expect(r.errors).toEqual([])
+      await d.stop()
+    })
+
     it("never passes another CLI's model alias to gemini (Claude's 'opus' on a draft)", async () => {
       const r = replay([...head], ['A'])
       const st: StatusEvent[] = []

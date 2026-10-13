@@ -11,6 +11,8 @@ export interface GeminiAcpWiring {
   clientVersion?: string | undefined
   /** IDX-70: the resolved `agy` for chat-view Antigravity sessions (absent = agy stays terminal-only). */
   agyPath?: (() => Promise<string>) | undefined
+  /** IDX-97: model ids saved on the chat's account (typed in the model menu). */
+  customModelsFor?: ((sessionId: string) => readonly string[]) | undefined
   /** `agy models` for the model picker. */
   agyModels?: (() => Promise<{ code: number | null; stdout: string }>) | undefined
 }
@@ -28,6 +30,7 @@ export function createGeminiDriverFactory(
     baseEnv: acp?.baseEnv ?? process.env,
     clientVersion: acp?.clientVersion,
     profileModelFor: overrides.profileModelFor,
+    customModelsFor: acp?.customModelsFor,
   }
   const agyPath = acp?.agyPath
   const agyModels = acp?.agyModels

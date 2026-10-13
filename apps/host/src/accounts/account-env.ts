@@ -1,7 +1,7 @@
 import { isIPv4, isIPv6 } from 'node:net';
 import { join } from 'node:path';
-import { ACCOUNTS, ACCOUNT_KIND_INFO, type AccountKindId } from '@idx/protocol/config';
-import type { AccountConfig } from '@idx/protocol/schemas';
+import { ACCOUNTS, ACCOUNT_KIND_INFO, parseModelIds, type AccountKindId } from '@idx/protocol/config';
+import type { AccountConfig, Profile } from '@idx/protocol/schemas';
 
 /** What an account does to its CLI's env: inherited `unset` vars are removed first, then `env` is applied. */
 export interface LaunchEnv {
@@ -51,12 +51,12 @@ export function meteredAccount(kind: AccountKindId, extraEnvNames: readonly stri
 
 /** IDX-78: a custom endpoint's model ids, in the order typed (comma or newline separated, de-duplicated). */
 export function customModels(c: Pick<AccountConfig, 'models'>): string[] {
-  const out: string[] = [];
-  for (const raw of (c.models ?? '').split(/[,\n]/)) {
-    const m = raw.trim();
-    if (m !== '' && !out.includes(m)) out.push(m);
-  }
-  return out.slice(0, ACCOUNTS.custom.modelsMax);
+  return parseModelIds(c.models, ACCOUNTS.custom.modelsMax);
+}
+
+/** IDX-97: the model ids a Gemini account saved from its model menu (same `models` field); none for other providers. */
+export function accountCustomModels(p: Pick<Profile, 'provider' | 'config'>): string[] {
+  return p.provider === 'gemini' ? customModels(p.config ?? {}) : [];
 }
 
 /**

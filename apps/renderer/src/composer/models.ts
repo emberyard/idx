@@ -1,5 +1,6 @@
-import { MODELS } from '#config';
-import type { ModelInfo } from '../host/rpc';
+import { ACCOUNTS, MODELS, parseModelIds } from '#config';
+import type { ModelInfo, Profile } from '../host/rpc';
+import { useMemo } from 'react';
 import { useAsync } from '../lib/useAsync';
 import { useClient, useIdx, useIdxStore } from '../store/context';
 import { selectActiveSessionId } from '../store/selectors';
@@ -200,7 +201,15 @@ export function modelLabel(model: string | null | undefined, models: readonly Mo
  * endpoints each show their own list. When that account has no list yet (`source: 'none'`, nothing cached) it falls
  * back to the host's `session.models` (live session, else the Gemini draft's profile), as before.
  */
-export function useChatModels(): { models: readonly ModelInfo[]; provider: ModelProvider; status: 'loading' | 'ready' | 'error' } {
+/** IDX-97: the model ids a Gemini account saved from its model menu (its `models` field); none for other accounts. */
+export const savedCustomModels = (account: Pick<Profile, 'provider' | 'config'> | undefined): string[] =>
+  account?.provider === 'gemini' ? parseModelIds(account.config?.models, ACCOUNTS.custom.modelsMax) : [];
+
+export function useChatModels(): {
+  models: readonly ModelInfo[]; provider: ModelProvider; status: 'loading' | 'ready' | 'error';
+  /** The chat's account (live session's, else the draft's) and its saved custom ids (IDX-97). */
+  account: Profile | undefined; custom: string[];
+} {
   const client = useClient();
   const store = useIdxStore();
   const sessionId = useIdx(selectActiveSessionId);
@@ -222,5 +231,7 @@ export function useChatModels(): { models: readonly ModelInfo[]; provider: Model
     if (list.length > 0 || gemini) store.setState({ models: list });
     return list;
   }, [sessionId, draftProfileId, accountId, gemini]);
-  return { models, provider: gemini ? 'gemini' : 'claude', status: load.status === 'error' ? 'error' : load.status === 'ready' ? 'ready' : 'loading' };
+  const account = useIdx((s) => (accountId ? s.profiles.find((p) => p.id === accountId) : undefined));
+  const custom = useMemo(() => savedCustomModels(account), [account]);
+  return { models, provider: gemini ? 'gemini' : 'claude', status: load.status === 'error' ? 'error' : load.status === 'ready' ? 'ready' : 'loading', account, custom };
 }

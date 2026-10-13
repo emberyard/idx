@@ -1,5 +1,5 @@
 import { ACCOUNTS, MODELS, PERMISSION_MODES, permissionModeInfo } from '#config';
-import { ChevronDown, Cpu, ShieldCheck, ShieldOff, UserRound } from 'lucide-react';
+import { ChevronDown, Cpu, Plus, ShieldCheck, ShieldOff, UserRound } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { PermissionMode, Profile } from '../host/rpc';
 import { AccountIcon, MeteredConfirm } from '../accounts/parts';
@@ -13,6 +13,7 @@ import { usePrefs } from '../theme/prefs';
 import { selectActiveSessionId } from '../store/selectors';
 import { Button, DropdownMenu, type MenuEntry } from '../ui';
 import { BypassConfirm } from './BypassConfirm';
+import { CustomModelDialog } from './CustomModelDialog';
 import { buildModelMenu, isAutoChoice, modelLabel, useChatModels } from './models';
 
 const chip = 'h-control-sm gap-1 px-2 text-muted-foreground';
@@ -36,10 +37,13 @@ const ChipLabel = ({ children }: { children: string }) => <span data-picker-labe
 export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
   const actions = useActions();
   const current = useIdx((s) => { const id = selectActiveSessionId(s); return (id ? s.sessions[id]?.model : null) ?? s.draft.model ?? MODELS.defaultAlias; });
-  const { models, provider, status } = useChatModels();
-  const menu = useMemo(() => buildModelMenu(models, provider), [models, provider]);
+  const { models, provider, status, account, custom } = useChatModels();
+  const menu = useMemo(() => buildModelMenu(models, provider, custom), [models, provider, custom]);
   const pick = (value: string) => { void actions.setModel(value); };
   const label = modelLabel(current, models);
+  const [customOpen, setCustomOpen] = useState(false);
+  // IDX-97: typing an id the CLI does not list is offered on Gemini accounts only.
+  const customAccount = provider === 'gemini' && account?.provider === 'gemini' ? account : undefined;
 
   const entries: MenuEntry[] = [
     { kind: 'label', id: 'provider', label: menu.providerLabel },
@@ -48,7 +52,7 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
       ...(menu.auto.description ? { description: menu.auto.description } : {}),
       onSelect: () => pick(menu.auto.value),
     },
-    ...menu.rows.map((r): MenuEntry => ({
+    ...menu.rows.filter((r) => !r.custom).map((r): MenuEntry => ({
       kind: 'item', id: r.value, label: r.label, checked: r.value === current,
       ...(r.description ? { description: r.description } : {}),
       onSelect: () => pick(r.value),
@@ -57,7 +61,17 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
   if (models.length === 0) {
     entries.push({ kind: 'label', id: 'none', label: status === 'error' ? "Models didn't load" : status === 'ready' ? 'Other models appear once a chat starts' : 'Loading models…' });
   }
+  const customRows = menu.rows.filter((r) => r.custom);
+  if (customAccount) {
+    entries.push({ kind: 'separator', id: 'sep-custom' });
+    if (customRows.length > 0) entries.push({ kind: 'label', id: 'custom-head', label: MODELS.custom.menuLabel });
+    for (const r of customRows) {
+      entries.push({ kind: 'item', id: `custom:${r.value}`, label: r.label, checked: r.value === current, ...(r.description ? { description: r.description } : {}), onSelect: () => pick(r.value) });
+    }
+    entries.push({ kind: 'item', id: 'custom:add', label: MODELS.custom.menuItem, icon: Plus, onSelect: () => setCustomOpen(true) });
+  }
   return (
+    <>
     <DropdownMenu label="Model" side="top" entries={entries}
       trigger={(p) => {
         const name = label === MODELS.unknownLabel ? label : `Model: ${label}`;
@@ -67,6 +81,16 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
           </Button>
         );
       }} />
+    {customAccount ? (
+      <CustomModelDialog open={customOpen} account={customAccount} saved={custom} listed={models.map((m) => m.value)}
+        onClose={() => setCustomOpen(false)}
+        onSave={async (list, use) => {
+          const same = list.length === custom.length && list.every((id, i) => id === custom[i]);
+          if (!same && !(await actions.saveCustomModels(customAccount.id, list))) return;
+          if (use !== undefined) pick(use);
+        }} />
+    ) : null}
+    </>
   );
 }
 

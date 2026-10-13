@@ -4,7 +4,7 @@ import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { ACCOUNTS, CLAUDE_CLI } from '@idx/protocol/config';
-import { buildAccountEnv, isLocalUrl, meteredAccount, missingConfig } from '../src/accounts/account-env.js';
+import { accountCustomModels, buildAccountEnv, isLocalUrl, meteredAccount, missingConfig } from '../src/accounts/account-env.js';
 import { AccountMetaStore, mergeRateLimit } from '../src/accounts/account-meta.js';
 import { AccountService, childEnv, modelIds, planName, type AccountProbe, type FetchFn } from '../src/accounts/account-service.js';
 import { ProfileService } from '../src/profiles/profile-service.js';
@@ -199,6 +199,19 @@ describe('IDX-78 AccountService: names, auto label, usage, per-account models, C
     expect((await accounts.models(g.id)).source).toBe('none');
     accounts.recordModels(g.id, [{ value: 'gemini-x', displayName: 'Gemini X' }], 'acp');
     expect(await accounts.models(g.id)).toEqual({ source: 'acp', models: [{ value: 'gemini-x', displayName: 'Gemini X' }] });
+  });
+
+  it('IDX-97: a Gemini account keeps typed model ids in its `models` field (plain, survives a restart); Claude accounts give none', async () => {
+    const { profiles, secrets } = setup();
+    await profiles.update('gemini', { config: { models: 'my-model-a, my-model-b,my-model-a' } });
+    expect(accountCustomModels(profiles.get('gemini'))).toEqual(['my-model-a', 'my-model-b']);
+    expect(profiles.get('gemini').config?.models).toBe('my-model-a, my-model-b,my-model-a'); // not a secret: windows can read it
+    expect(accountCustomModels(new ProfileService(t.deps, secrets).get('gemini'))).toEqual(['my-model-a', 'my-model-b']);
+    expect(accountCustomModels(profiles.get('personal'))).toEqual([]);
+    // Nothing about the Gemini launch env changes.
+    expect((await profiles.resolveLaunch('gemini')).env).toEqual({});
+    await profiles.update('gemini', { config: { models: null } });
+    expect(accountCustomModels(profiles.get('gemini'))).toEqual([]);
   });
 
   it('Check: only the base URL (bearer header, no redirects followed), Ollama tags parsed; never an Anthropic host', async () => {

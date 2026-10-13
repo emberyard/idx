@@ -25,6 +25,11 @@ export interface GeminiAcpDeps {
   newId?: (() => string) | undefined
   now?: (() => number) | undefined
   profileModelFor?: ((sessionId: string) => string | undefined) | undefined
+  /**
+   * IDX-97: model ids the user typed for this chat's account (not in the CLI's list yet). They are passed exactly like
+   * a listed model (ACP session/set_model, which gemini 0.63 accepts as any string); nothing else unlisted ever is.
+   */
+  customModelsFor?: ((sessionId: string) => readonly string[]) | undefined
   handshakeTimeoutMs?: number | undefined
   replayQuietMs?: number | undefined
   quietHintMs?: number | undefined
@@ -158,7 +163,7 @@ export class GeminiAcpDriver implements SessionDriver {
   async setModel(model: string | undefined): Promise<void> {
     this.#model = model
     if (!this.running || model === undefined || model === this.#currentModel) return
-    if (this.#models.length > 0 && !this.#models.some((m) => m.modelId === model)) {
+    if (this.#models.length > 0 && !this.#allowed(model)) {
       this.events.emit('status', { status: this.#status, detail: `Gemini has no model "${model}"; kept ${this.#currentModel ?? 'its default'}.` })
       return
     }
@@ -271,7 +276,7 @@ export class GeminiAcpDriver implements SessionDriver {
     this.events.emit('providerSession', { providerSessionId: this.#providerSessionId })
     await this.#applyMode(setup.modes?.currentModeId)
     if (model !== undefined && this.#currentModel !== model) {
-      if (this.#models.some((m) => m.modelId === model)) await this.setModel(model)
+      if (this.#allowed(model)) await this.setModel(model)
       else this.#model = undefined
     }
     this.events.emit('init', {
@@ -532,6 +537,11 @@ export class GeminiAcpDriver implements SessionDriver {
   #require(): AcpConnection {
     if (!this.#conn || this.#conn.closed) throw new Error('gemini session is not running')
     return this.#conn
+  }
+
+  /** A model gemini listed, or one the user saved on this chat's account (IDX-97). */
+  #allowed(model: string): boolean {
+    return this.#models.some((m) => m.modelId === model) || (this.#d.customModelsFor?.(this.sessionId) ?? []).includes(model)
   }
 
   #handshakeMs(): number { return this.#d.handshakeTimeoutMs ?? GEMINI_CLI.handshakeTimeoutMs }

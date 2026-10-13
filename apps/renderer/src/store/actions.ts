@@ -142,6 +142,8 @@ export interface Actions {
   setDraftProfile(profileId: string): void;
   /** ticket 68: reload accounts after Settings ▸ Accounts changed one. */
   refreshProfiles(): Promise<void>;
+  /** IDX-97: saves the model ids typed in a Gemini account's model menu (its `models` field); true when saved. */
+  saveCustomModels(accountId: string, ids: readonly string[]): Promise<boolean>;
   /** ticket 68: the user confirmed a metered account (for the active project, or for the next quick chat on Home). */
   confirmMetered(profileId: string): Promise<boolean>;
   /** ticket 68 "Continue with another account…" (never automatic). */
@@ -1046,6 +1048,12 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     async refreshProfiles() {
       const list = await client.call('profile.list', {}).catch(fail("Accounts didn't load"));
       if (list) set({ profiles: sortProfiles(list) });
+    },
+    async saveCustomModels(accountId, ids) {
+      const p = await client.call('account.update', { id: accountId, config: { models: ids.length > 0 ? ids.join(', ') : null } }).catch(fail("The model id wasn't saved"));
+      if (!p) return false;
+      set((s) => ({ profiles: sortProfiles(s.profiles.map((x) => (x.id === p.id ? p : x))) }));
+      return true;
     },
     async confirmMetered(profileId) {
       const projectId = get().activeProjectId;
