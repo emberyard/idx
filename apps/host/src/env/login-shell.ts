@@ -33,8 +33,16 @@ export function parseMarkedEnv(out: string, mark: string): LoginEnv | null {
   return env;
 }
 
-/** The shell command: marker, `env -0`, marker (printf, so no newline sneaks into the parse). */
-export const loginEnvCommand = (mark: string): string => `printf '%s' '${mark}'; command env -0; printf '%s' '${mark}'`;
+/**
+ * The shell command: marker, `env -0`, marker (printf, so no newline sneaks into the parse). The marker is printed in
+ * two halves: shells such as dash export `$_` (the previous command's last argument) to `env`, and a whole marker
+ * there would end the parse early.
+ */
+export const loginEnvCommand = (mark: string): string => {
+  const half = Math.ceil(mark.length / 2);
+  const print = `printf '%s%s' '${mark.slice(0, half)}' '${mark.slice(half)}'`;
+  return `${print}; command env -0; ${print}`;
+};
 
 /**
  * Like VS Code / `shell-env`: `$SHELL -ilc 'env -0'` between unique markers. stdin is closed, TERM=dumb (no prompt

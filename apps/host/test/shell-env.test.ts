@@ -1,4 +1,4 @@
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
@@ -8,7 +8,7 @@ import { FakePty } from '@idx/salvage-pty/testing';
 import { realIo } from '../src/claude/cli-resolver.js';
 import { realRun } from '../src/claude/cli-service.js';
 import { geminiRun } from '../src/gemini/gemini-cli-service.js';
-import { cachedLoginShell, parseMarkedEnv, realLoginShellEnv, setCachedLoginShell, type LoginEnvProbe } from '../src/env/login-shell.js';
+import { cachedLoginShell, loginEnvCommand, parseMarkedEnv, realLoginShellEnv, setCachedLoginShell, type LoginEnvProbe } from '../src/env/login-shell.js';
 import { fallbackPath, mergeLoginEnv, mergePath, ShellEnvService } from '../src/env/shell-env.js';
 import { TerminalService } from '../src/terminal/terminal-service.js';
 
@@ -50,6 +50,24 @@ describe('realLoginShellEnv (runs a real process)', () => {
     const r = await realLoginShellEnv(shell, 5000, { PATH: LAUNCHD_PATH, IDX_TEST_MARK: 'x y\nz' });
     expect(r.timedOut).toBe(false);
     expect(r.env).toMatchObject({ PATH: LAUNCHD_PATH, TERM: 'dumb', IDX_TEST_MARK: 'x y\nz' });
+  });
+
+  it('dash-style shells that export `$_` (the last printf argument) do not cut the env short', async () => {
+    // dash puts the previous command's last argument in `env` as `_`: no single argument may be the whole marker.
+    const mark = '__IDX_LOGIN_ENV_0123456789abcdef__';
+    const cmd = loginEnvCommand(mark);
+    const args = [...cmd.matchAll(/'([^']*)'/g)].map((m) => m[1]);
+    expect(args).not.toContain(mark);
+    expect(cmd.split(mark).length).toBe(1);
+    // A shell that exports `_` = the first printf's last argument, the way dash does, then runs the command.
+    const shell = fakeShell(`export _='${args.at(-1) ?? ''}'\n/bin/sh -c "$2"`);
+    const r = await realLoginShellEnv(shell, 5000, { PATH: LAUNCHD_PATH, ZZZ_AFTER: 'kept' });
+    expect(r.env).toMatchObject({ PATH: LAUNCHD_PATH, ZZZ_AFTER: 'kept' });
+  });
+
+  it.runIf(existsSync('/bin/dash'))('a real dash login shell returns its PATH (CI: /bin/sh is dash)', async () => {
+    const r = await realLoginShellEnv('/bin/dash', 5000, { PATH: LAUNCHD_PATH, HOME: mkTmp() });
+    expect(r.env?.PATH).toEqual(expect.stringContaining('/'));
   });
 
   it('times out: SIGKILLs the shell (and a background child holding stdout) and settles at the timeout', async () => {
