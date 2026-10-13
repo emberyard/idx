@@ -1,6 +1,7 @@
 import { startAccountMetaFeed } from '../accounts/meta';
 import { HISTORY, SEARCH } from '#config';
 import { preloadMarkdown } from '../chat/LazyMarkdown';
+import { preload } from '../host/preload';
 import type { HostClient, Message } from '../host/rpc';
 import { DEFAULT_SIZES } from '../shell/layout';
 import { modeForProject } from './modes';
@@ -9,7 +10,7 @@ import { profileForProject, sortProfiles } from './profiles';
 import { createSessionEventQueue } from './eventQueue';
 import { applyProjectChanged, applySessionEvents, applyWindowChanged } from './reduce';
 import { failed, navFromSaved, type History, type IdxState, type IdxStore, LOADING, READY } from './store';
-import { selectActiveSessionId, windowPlaces } from './selectors';
+import { closesOnArchive, selectActiveSessionId, windowPlaces } from './selectors';
 import { loadClaudeDefaults, useClaudeDefaults } from './claudeDefaults';
 
 /**
@@ -175,7 +176,14 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
     client.onStatus((connection) => set({ connection })),
     client.on('session.event', (ev) => events.push(ev)),
     client.on('attention.changed', ({ items }) => set({ attention: items })),
-    client.on('project.changed', ({ project }) => set(applyProjectChanged(get(), project))),
+    client.on('project.changed', ({ project }) => {
+      // ticket 89: this window's own project was archived (here or in another window): the window closes, as is.
+      if (project.archived && !get().projects[project.id]?.archived && closesOnArchive(get(), project.id)) {
+        preload().closeThisWindow();
+        return;
+      }
+      set(applyProjectChanged(get(), project));
+    }),
     client.on('view.changed', ({ view, removed }) => set((s) => {
       const { [view.id]: _old, ...rest } = s.views;
       return { views: removed ? rest : { ...rest, [view.id]: view } };

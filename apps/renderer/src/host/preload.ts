@@ -67,6 +67,11 @@ export interface IdxPreload {
   newWindow(): Promise<void>;
   /** Polish A: reopens the last window the user closed this run; false when there is none. */
   reopenClosedWindow(): Promise<boolean>;
+  /**
+   * ticket 89: closes this window as a user close would (main remembers it as closed, so a relaunch never restores it).
+   * Used when the one project a project window exists for is archived.
+   */
+  closeThisWindow(): void;
   openExternal(url: string): Promise<void>;
   revealInFinder(absPath: string): Promise<void>;
   openInEditor(absPath: string, editor: EditorChoice): Promise<void>;
@@ -211,6 +216,7 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
     },
     async newWindow() { await b.window.openNew(); },
     reopenClosedWindow: () => b.window.reopenClosed().catch(() => false),
+    closeThisWindow: () => window.close(),
     async openExternal(url) { await b.shell.openExternal(url); },
     revealInFinder: (abs) => b.shell.revealInFinder(abs),
     async openInEditor(abs, editor) { await b.shell.openInEditor(abs, editor); },

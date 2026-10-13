@@ -11,7 +11,7 @@ import { modeForProject, rememberMode } from './modes';
 import { usePrefs } from '../theme/prefs';
 import { profileForProject, rememberProfile, sortProfiles } from './profiles';
 import { preferredModel, rememberModel } from '../composer/modelPrefs';
-import { byPinRank, focusedProjectId, nextAttention, poppedSession, quickChatConversations, sessionLabel, selectActiveSessionId, stripOrder, windowPlaces } from './selectors';
+import { byPinRank, closesOnArchive, focusedProjectId, nextAttention, poppedSession, quickChatConversations, sessionLabel, selectActiveSessionId, stripOrder, windowPlaces } from './selectors';
 import type { ResizablePart } from '../shell/layout';
 import type { BrowserSpec, ClosedEntry, DiffTarget, IdxStore, NavState, PaletteScope, SettingsSection, TerminalTab } from './store';
 
@@ -718,6 +718,19 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     async archiveProject(projectId) {
       const before = get().projects[projectId];
       if (!before) return;
+      // ticket 89: archived from inside its own project window → that window closes (it never becomes a second
+      // all-projects window showing Home). Nothing changes on screen until the host agrees; a failure keeps it open.
+      // Settings ▸ Archive brings the project back (as a tab in a main window).
+      if (closesOnArchive(get(), projectId)) {
+        try {
+          await client.call('project.archive', { projectId });
+        } catch (e) {
+          fail("Couldn't archive the project")(e);
+          return;
+        }
+        preload().closeThisWindow();
+        return;
+      }
       const wasActive = get().activeProjectId === projectId;
       const order = stripOrder(get());
       const at = order.indexOf(projectId);

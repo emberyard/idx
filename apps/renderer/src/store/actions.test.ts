@@ -307,6 +307,35 @@ describe('archiveProject', () => {
     expect(store.getState().projects.p1?.archived).toBe(false);
     expect(store.getState().activeProjectId).toBe('p1');
   });
+  it('ticket 89: archiving a project from its own project window closes that window (never a Home window)', async () => {
+    const { host, store, actions } = setup(null);
+    store.setState({ dedicatedProjectId: 'p1', windowProjectIds: ['p1'], activeProjectId: 'p1' });
+    await actions.archiveProject('p1');
+    expect(host.calls).toContainEqual({ method: 'project.archive', params: { projectId: 'p1' } });
+    expect(pm().closeThisWindow).toHaveBeenCalledTimes(1);
+    // Nothing flips to Home before the window goes.
+    expect(store.getState().activeProjectId).toBe('p1');
+    expect(store.getState().windowProjectIds).toEqual(['p1']);
+  });
+  it('ticket 89: a host failure keeps the project window open and unchanged', async () => {
+    const { host, store, actions } = setup(null);
+    store.setState({ dedicatedProjectId: 'p1', windowProjectIds: ['p1'], activeProjectId: 'p1' });
+    host.handlers['project.archive'] = () => Promise.reject(new Error('nope'));
+    await actions.archiveProject('p1');
+    expect(pm().closeThisWindow).not.toHaveBeenCalled();
+    expect(store.getState().projects.p1?.archived).toBe(false);
+    expect(store.getState().activeProjectId).toBe('p1');
+  });
+  it('ticket 89: a main window, or a project window that also holds another live project, stays open', async () => {
+    const { store, actions } = setup(null);
+    store.setState((s) => ({ projects: { ...s.projects, p2: makeProject({ id: 'p2', kind: 'repo' }) }, windowProjectIds: ['p1', 'p2'] }));
+    await actions.archiveProject('p1');
+    expect(pm().closeThisWindow).not.toHaveBeenCalled();
+    store.setState((s) => ({ projects: { ...s.projects, p1: { ...s.projects.p1!, archived: false } }, dedicatedProjectId: 'p1', windowProjectIds: ['p1', 'p2'], activeProjectId: 'p1' }));
+    await actions.archiveProject('p1');
+    expect(pm().closeThisWindow).not.toHaveBeenCalled();
+    expect(store.getState().activeProjectId).toBe('p2');
+  });
   it('archiving the last tab leaves no active project', async () => {
     const { store, actions } = setup(null);
     store.setState({ projects: { p1: makeProject({ id: 'p1', name: 'one' }) } });
