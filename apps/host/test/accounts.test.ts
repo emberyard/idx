@@ -7,7 +7,7 @@ import { ACCOUNTS, ACCOUNT_KINDS, ACCOUNT_KIND_INFO, CLAUDE_CLI, type AccountKin
 import { RpcErrorCode } from '@idx/protocol/rpc';
 import { buildAccountEnv } from '../src/accounts/account-env.js';
 import { AccountService, childEnv, type EnvRun } from '../src/accounts/account-service.js';
-import { accountLoginLine } from '../src/terminal/launch-plan.js';
+import { accountLoginLine, withAccountEnv } from '../src/terminal/launch-plan.js';
 import { migrations } from '../src/db/migrations.js';
 import { ProfileService } from '../src/profiles/profile-service.js';
 import { makeTestEnv, unlockedSecrets, type TestEnv } from './helpers.js';
@@ -66,15 +66,16 @@ describe('buildAccountEnv: the exact env change per account type', () => {
 
   it('Gemini API key / Google sign-in / Vertex', () => {
     const key = env('gemini-api-key', { apiKey: 'AIza1' });
-    expect(key.env).toEqual({ GEMINI_API_KEY: 'AIza1', GEMINI_DEFAULT_AUTH_TYPE: 'gemini-api-key' });
-    expect(key.unset).toEqual(expect.arrayContaining(['GOOGLE_GENAI_USE_VERTEXAI', 'GOOGLE_API_KEY', 'GEMINI_CLI_HOME']));
+    // Its own Gemini home: ACP reads the auth type from that home's settings file, not from env (CLI 0.63.0 source).
+    expect(key.env).toEqual({ GEMINI_CLI_HOME: `${ROOT}/accounts/a1/gemini-home`, GEMINI_API_KEY: 'AIza1', GEMINI_DEFAULT_AUTH_TYPE: 'gemini-api-key' });
+    expect(key.unset).toEqual(expect.arrayContaining(['GOOGLE_GENAI_USE_VERTEXAI', 'GOOGLE_API_KEY', 'GOOGLE_GEMINI_BASE_URL', 'GOOGLE_GENAI_USE_GCA']));
     const google = env('gemini-google', { gcpProject: 'ca-proj' });
     expect(google.env).toEqual({
       GEMINI_CLI_HOME: `${ROOT}/accounts/a1/gemini-home`, GEMINI_FORCE_FILE_STORAGE: 'true', GEMINI_DEFAULT_AUTH_TYPE: 'oauth-personal', GOOGLE_CLOUD_PROJECT: 'ca-proj',
     });
     expect(google.unset).toEqual(expect.arrayContaining(['GEMINI_API_KEY', 'GOOGLE_API_KEY', 'GOOGLE_GENAI_USE_VERTEXAI']));
     expect(env('gemini-vertex', { gcpProject: 'p', region: 'us-central1' }).env)
-      .toEqual({ GOOGLE_GENAI_USE_VERTEXAI: 'true', GEMINI_DEFAULT_AUTH_TYPE: 'vertex-ai', GOOGLE_CLOUD_PROJECT: 'p', GOOGLE_CLOUD_LOCATION: 'us-central1' });
+      .toEqual({ GEMINI_CLI_HOME: `${ROOT}/accounts/a1/gemini-home`, GOOGLE_GENAI_USE_VERTEXAI: 'true', GEMINI_DEFAULT_AUTH_TYPE: 'vertex-ai', GOOGLE_CLOUD_PROJECT: 'p', GOOGLE_CLOUD_LOCATION: 'us-central1' });
   });
 
   it('childEnv: host env minus the unset list, plus the account vars (precedence end to end)', () => {
@@ -280,4 +281,73 @@ describe('IDX never reads a Claude/Gemini login token', () => {
   });
 });
 
-void realpathSync;
+describe('verifier round (ticket 68)', () => {
+  afterEach(() => { try { t?.cleanup(); } catch { /* closed */ } });
+
+  it('API key / cloud accounts keep the user\'s own CLAUDE_CONFIG_DIR / Keychain slot; endpoint overrides and foreign model pins go', () => {
+    for (const kind of ['claude-api-key', 'claude-bedrock', 'claude-vertex'] as const) {
+      const r = env(kind, { apiKey: 'k', awsProfile: 'p', gcpProject: 'g', region: 'r' });
+      expect(r.unset).not.toContain('CLAUDE_CONFIG_DIR');
+      expect(r.unset).not.toContain('CLAUDE_SECURESTORAGE_CONFIG_DIR');
+      expect(r.unset).toEqual(expect.arrayContaining(['ANTHROPIC_BASE_URL', 'ANTHROPIC_CUSTOM_HEADERS']));
+    }
+    expect(env('claude-bedrock', { awsProfile: 'p' }).unset).toEqual(expect.arrayContaining(['ANTHROPIC_MODEL', 'AWS_ROLE_ARN', 'AWS_WEB_IDENTITY_TOKEN_FILE']));
+    expect(env('claude-subscription').unset).toEqual(expect.arrayContaining(['CLAUDE_SECURESTORAGE_CONFIG_DIR', 'ANTHROPIC_BASE_URL']));
+  });
+
+  it('a metered credential in extra variables makes any account metered (consent needed); migration keeps old chats working', async () => {
+    t = makeTestEnv();
+    const profiles = new ProfileService(t.deps, unlockedSecrets(t.deps));
+    expect(profiles.isMetered('personal')).toBe(false);
+    await profiles.setEnv('personal', 'ANTHROPIC_API_KEY', 'sk-ant-x');
+    expect(profiles.isMetered('personal')).toBe(true);
+    expect(profiles.get('personal').metered).toBe(true);
+    expect(() => profiles.requireConsent('personal', 'p1', false)).toThrow(expect.objectContaining({ code: RpcErrorCode.Conflict }));
+    await profiles.setEnv('personal', 'API_KEY_21ST', 'x'); // an MCP key is not a model credential
+    await profiles.setEnv('personal', 'ANTHROPIC_API_KEY', null);
+    expect(profiles.isMetered('personal')).toBe(false);
+    const db = new Database(':memory:');
+    for (let v = 0; v < 8; v++) db.exec(migrations[v]!);
+    db.prepare("INSERT INTO projects (id, name, path, kind, created_at, last_opened_at) VALUES ('p1', 'p', '/p', 'repo', 1, 1)").run();
+    db.prepare("UPDATE profiles SET env = ? WHERE id = 'personal'").run(JSON.stringify({ CLAUDE_CODE_USE_BEDROCK: '1' }));
+    db.prepare(`INSERT INTO sessions (id, project_id, profile_id, kind, title, status, created_at, updated_at, last_event_at)
+      VALUES ('s1', 'p1', 'personal', 'claude', 't', 'idle', 1, 1, 1)`).run();
+    db.exec(migrations[8]!);
+    expect(db.prepare("SELECT project_id FROM account_consents WHERE profile_id = 'personal'").all()).toEqual([{ project_id: 'p1' }]);
+    db.close();
+  });
+
+  it('managed Gemini accounts get their own home whose settings file names the auth type (only that key; idempotent)', async () => {
+    t = makeTestEnv();
+    const home = join(t.root, 'home');
+    mkdirSync(join(home, '.gemini', 'tmp'), { recursive: true });
+    let accounts: AccountService | null = null;
+    const profiles = new ProfileService(t.deps, unlockedSecrets(t.deps), { prepareFolder: (a) => accounts!.prepareFolder(a) });
+    accounts = new AccountService({ profiles, now: t.deps.now, claudePath: async () => '/x', geminiPath: async () => '/x', home, env: {} });
+    const settingsOf = (id: string) => JSON.parse(readFileSync(join(t.root, 'accounts', id, 'gemini-home', '.gemini', 'settings.json'), 'utf8'));
+    const key = await profiles.create('gemini-api-key', 'K', { apiKey: 'AIza' });
+    const vtx = await profiles.create('gemini-vertex', 'V', { gcpProject: 'p', region: 'r' });
+    const ggl = await profiles.create('gemini-google', 'G');
+    expect(settingsOf(key.id)).toEqual({ security: { auth: { selectedType: 'gemini-api-key' } } });
+    expect(settingsOf(vtx.id)).toEqual({ security: { auth: { selectedType: 'vertex-ai' } } });
+    expect(settingsOf(ggl.id)).toEqual({ security: { auth: { selectedType: 'oauth-personal' } } });
+    expect(statSync(join(t.root, 'accounts', key.id, 'gemini-home', '.gemini', 'settings.json')).mode & 0o777).toBe(0o600);
+    writeFileSync(join(t.root, 'accounts', ggl.id, 'gemini-home', '.gemini', 'settings.json'), JSON.stringify({ ui: { theme: 'x' }, security: { auth: { selectedType: 'oauth-personal' } } }));
+    await profiles.resolveLaunch(ggl.id); // lazy prepare at launch: keeps the CLI's own keys
+    expect(settingsOf(ggl.id)).toEqual({ ui: { theme: 'x' }, security: { auth: { selectedType: 'oauth-personal' } } });
+    expect(readlinkSync(join(t.root, 'accounts', key.id, 'gemini-home', '.gemini', 'tmp'))).toBe(join(home, '.gemini', 'tmp'));
+    // A migrated key account (no folder yet) gets one at its first launch.
+    t.deps.db.prepare("INSERT INTO profiles (id, label, provider, env, kind, config) VALUES ('gemini-key', 'Gemini API key', 'gemini', '{}', 'gemini-api-key', ?)").run(JSON.stringify({ apiKey: 'AIza-m' }));
+    expect((await profiles.resolveLaunch('gemini-key')).env.GEMINI_CLI_HOME).toBe(join(t.root, 'accounts', 'gemini-key', 'gemini-home'));
+    expect(settingsOf('gemini-key')).toEqual({ security: { auth: { selectedType: 'gemini-api-key' } } });
+  });
+
+  it('terminal launches of an account run the CLI under env(1): rc files cannot re-add removed vars; no secret on the line', () => {
+    const line = withAccountEnv("exec command '/bin/claude' '--resume' 'x'", ['ANTHROPIC_API_KEY'], { CLAUDE_CONFIG_DIR: '/d' });
+    expect(line).toBe("exec command '/usr/bin/env' '-u' 'ANTHROPIC_API_KEY' 'CLAUDE_CONFIG_DIR=/d' '/bin/claude' '--resume' 'x'");
+    expect(withAccountEnv("exec command '/bin/claude'", [], {})).toBe("exec command '/bin/claude'"); // default: untouched
+    const login = "exec command '/usr/bin/env' '-u' 'A' '/bin/claude' 'auth' 'login'";
+    expect(withAccountEnv(login, ['B'], {})).toBe(login); // already wrapped
+  });
+});
+

@@ -28,6 +28,8 @@ export interface SubsystemEContext {
   profileEnv(profileId: string | undefined): Promise<Record<string, string>>;
   /** IDX-68: inherited vars the account removes from a terminal's env. */
   profileEnvUnset?: ((profileId: string | undefined) => Promise<readonly string[]>) | undefined;
+  /** IDX-68: metered accounts need the project's confirm before their env reaches a terminal. */
+  checkConsent?: ((profileId: string | undefined, projectId: string) => void) | undefined;
   /** IDX-68: an account's CLI sign-in (`account-login` terminals). */
   accountLogin?: ((accountId: string) => Promise<{ file: string; args: readonly string[]; assign: Record<string, string>; unset: readonly string[] }>) | undefined;
   /** Model alias of the session's profile, for Gemini launches without an explicit model. */
@@ -76,6 +78,7 @@ export function registerSubsystemE(ctx: SubsystemEContext): SubsystemE {
     emit: (event, payload) => ctx.server.broadcast(event, payload),
     profileEnv: (id) => ctx.profileEnv(id),
     profileEnvUnset: ctx.profileEnvUnset,
+    checkConsent: ctx.checkConsent,
     accountLogin: ctx.accountLogin,
     pauseChatForHandoff: (sid) => ctx.pauseChatForHandoff(sid),
     onClaudeSession: ctx.onClaudeSession,
@@ -116,6 +119,7 @@ export function subsystemEContextFrom(
     pauseChatForHandoff: (sessionId) => host.sessions.pauseForHandoff(sessionId),
     profileEnv: (profileId) => host.profiles.resolveEnv(profileId ?? DEFAULT_PROFILE_ID),
     profileEnvUnset: async (profileId) => (await host.profiles.resolveLaunch(profileId ?? DEFAULT_PROFILE_ID)).unset,
+    checkConsent: (profileId, projectId) => host.profiles.requireConsent(profileId ?? DEFAULT_PROFILE_ID, projectId, false),
     ...(host.accounts ? { accountLogin: (id: string) => host.accounts!.login(id) } : {}),
     profileModelFor: (sessionId) => host.profiles.get(host.sessions.get(sessionId).profileId).model,
     projectIdFor: (sessionId) => host.sessions.get(sessionId).projectId,

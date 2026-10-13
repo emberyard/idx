@@ -29,7 +29,8 @@ describe('ProfileService', () => {
     await profiles.setEnv('gemini', 'REGION', 'x');
     expect(profiles.get('gemini')).toEqual({
       id: 'gemini', label: 'Gemini', provider: 'gemini', model: 'user-alias', env: { GEMINI_API_KEY: '••••', REGION: '••••' },
-      kind: 'gemini-default', config: {}, metered: false, consentedProjects: [],
+      // ticket 68: a key in its extra variables makes even the built-in account metered (confirm per project).
+      kind: 'gemini-default', config: {}, metered: true, consentedProjects: [],
     });
     expect(profiles.listPublic().find((p) => p.id === 'gemini')?.env).toEqual({ GEMINI_API_KEY: '••••', REGION: '••••' });
     expect(await profiles.resolveEnv('gemini')).toEqual({ GEMINI_API_KEY: 'sk-1', REGION: 'x' });

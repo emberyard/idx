@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { ACCOUNTS, ACCOUNT_KIND_INFO, ACCOUNT_KINDS, SECRETS, type AccountKindId } from '@idx/protocol/config';
 import type { AccountConfig, Profile, Provider } from '@idx/protocol/schemas';
-import { accountFolder, buildAccountEnv, missingConfig, type LaunchEnv } from '../accounts/account-env.js';
+import { accountFolder, buildAccountEnv, geminiAuthTypeFor, meteredAccount, missingConfig, type LaunchEnv } from '../accounts/account-env.js';
 import type { HostDeps } from '../context.js';
 import { conflict, notFound } from '../errors.js';
 import type { SecretStore } from '../secrets/secret-store.js';
@@ -68,8 +68,10 @@ export class ProfileService {
     return kindOf(this.row(id));
   }
 
+  /** Billed per token: by kind, or because the account's extra variables carry a metered credential (names only). */
   isMetered(id: string): boolean {
-    return ACCOUNT_KIND_INFO[this.kind(id)].metered;
+    const r = this.row(id);
+    return meteredAccount(kindOf(r), Object.keys(parseEnv(r.env)));
   }
 
   /** The provider's built-in "your setup" account (never metered): what a chat falls back to, never a metered one. */
@@ -96,6 +98,7 @@ export class ProfileService {
     const plainConfig = Object.fromEntries(Object.entries(config).map(([k, v]) => [k, open(v)])) as AccountConfig;
     const missing = missingConfig(kind, plainConfig);
     if (missing) throw conflict(`${r.label}: ${missing}. Finish it in Settings ▸ Accounts.`);
+    await this.prepare(id); // idempotent: also makes folders for accounts that predate them (migrated rows)
     return buildAccountEnv({
       id: r.id, kind, config: plainConfig, dataRoot: this.deps.paths.root,
       extraEnv: Object.fromEntries(Object.entries(env).map(([k, v]) => [k, open(v)])),
@@ -244,7 +247,7 @@ export class ProfileService {
     const own = (k: string): string | undefined => (typeof config[k] === 'string' && (config[k] as string).trim() !== '' ? (config[k] as string) : undefined);
     if (kind === 'claude-subscription') return own('configDir') ?? accountFolder(this.deps.paths.root, id, kind);
     if (kind === 'gemini-google') return own('geminiHome') ?? accountFolder(this.deps.paths.root, id, kind);
-    return undefined;
+    return accountFolder(this.deps.paths.root, id, kind);
   }
 
   private async prepare(id: string): Promise<void> {
@@ -252,7 +255,8 @@ export class ProfileService {
     const kind = kindOf(r);
     const config = parseEnv(r.config);
     // Only folders IDX owns are made/linked; an "existing folder" the user named is used as it is.
-    const ownsFolder = (kind === 'claude-subscription' && config.configDir === undefined) || (kind === 'gemini-google' && config.geminiHome === undefined);
+    const ownsFolder = (kind === 'claude-subscription' && config.configDir === undefined)
+      || (geminiAuthTypeFor(kind) !== undefined && config.geminiHome === undefined);
     const folder = accountFolder(this.deps.paths.root, id, kind);
     if (ownsFolder && folder && this.opts.prepareFolder) await this.opts.prepareFolder({ id, kind, folder });
   }
@@ -277,7 +281,7 @@ export class ProfileService {
     const config = parseEnv(r.config);
     const kind = kindOf(r);
     const mask = (v: StoredEnvValue): string => (isRef(v) ? (this.secrets.hint(v.ref) ?? REDACTED) : maskEnvValue(v));
-    const metered = ACCOUNT_KIND_INFO[kind].metered;
+    const metered = meteredAccount(kind, Object.keys(env));
     const consented = metered
       ? (this.deps.db.prepare('SELECT project_id FROM account_consents WHERE profile_id = ?').all(r.id) as Array<{ project_id: string }>).map((x) => x.project_id)
       : [];

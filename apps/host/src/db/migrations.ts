@@ -185,5 +185,13 @@ export const migrations: readonly string[] = [
   INSERT OR IGNORE INTO account_consents (profile_id, project_id, created_at)
     SELECT DISTINCT s.profile_id, s.project_id, CAST(strftime('%s', 'now') AS INTEGER) * 1000
     FROM sessions s JOIN profiles p ON p.id = s.profile_id WHERE p.kind = 'gemini-api-key';
+  -- Profiles whose extra env carries a metered credential (ACCOUNTS.meteredEnv) count as metered from now on; projects
+  -- that already ran chats on them keep working without a new confirm.
+  INSERT OR IGNORE INTO account_consents (profile_id, project_id, created_at)
+    SELECT DISTINCT s.profile_id, s.project_id, CAST(strftime('%s', 'now') AS INTEGER) * 1000
+    FROM sessions s JOIN profiles p ON p.id = s.profile_id
+    WHERE EXISTS (SELECT 1 FROM json_each(p.env) WHERE json_each.key IN ('ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN',
+      'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY', 'CLAUDE_CODE_USE_MANTLE',
+      'AWS_BEARER_TOKEN_BEDROCK', 'GEMINI_API_KEY', 'GOOGLE_API_KEY', 'GOOGLE_GENAI_USE_VERTEXAI'));
   `,
 ];

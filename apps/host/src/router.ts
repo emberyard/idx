@@ -1,4 +1,4 @@
-import { PROTOCOL_VERSION } from '@idx/protocol/config';
+import { ACCOUNTS, PROTOCOL_VERSION } from '@idx/protocol/config';
 import type { RpcServer } from '@idx/protocol/rpc/server';
 import type { AttentionService } from './attention/attention-service.js';
 import type { ClaudeCliService } from './claude/cli-service.js';
@@ -145,7 +145,8 @@ export function registerCoreHandlers(
   server.handle('claude.check', (p) => s.claudeCli.check({ ignoreSetting: p.ignoreSetting }));
   server.handle('gemini.check', async (p) => {
     // Whose GEMINI_API_KEY counts: the asked profile, else the first Gemini profile; a locked key store counts as none.
-    const id = p.profileId ?? s.profiles.list().find((x) => x.provider === 'gemini')?.id;
+    // IDX-68: the built-in Gemini account (your setup) unless asked; never a metered one picked on its own.
+    const id = p.profileId ?? ACCOUNTS.defaultIds.gemini;
     const profileEnv = id ? await s.profiles.resolveEnv(id).catch(() => ({})) : {};
     return s.geminiCli.check({ ignoreSetting: p.ignoreSetting, profileEnv });
   });

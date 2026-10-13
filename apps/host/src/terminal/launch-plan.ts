@@ -1,4 +1,4 @@
-import { buildClaudeLaunchCommand, buildExecLine } from '@idx/salvage-pty'
+import { buildClaudeLaunchCommand, buildExecLine, shellQuote } from '@idx/salvage-pty'
 import type { TerminalOpenParams } from '@idx/protocol'
 import type { HandoffTarget } from '../sessions/session-service.js'
 
@@ -12,6 +12,20 @@ export interface LaunchDeps {
    * files cannot change which account signs in. Secrets never go on a command line.
    */
   accountLogin?: ((accountId: string) => Promise<{ file: string; args: readonly string[]; assign: Record<string, string>; unset: readonly string[] }>) | undefined
+}
+
+/**
+ * IDX-68: a CLI typed into a login shell would see whatever the user's rc files export (e.g. an ANTHROPIC_API_KEY that
+ * outranks a subscription account). An account's terminal launch therefore runs the CLI under env(1): its removed vars
+ * and its non-secret vars on the command line; secrets stay in the PTY env only. Lines that are not `exec command …`
+ * (or no account change) pass through.
+ */
+export function withAccountEnv(line: string, unset: readonly string[], assign: Record<string, string>): string {
+  const prefix = 'exec command '
+  if (!line.startsWith(prefix) || line.startsWith(`${prefix}${shellQuote('/usr/bin/env')}`)) return line
+  const flags = [...unset.flatMap((k) => ['-u', k]), ...Object.entries(assign).map(([k, v]) => `${k}=${v}`)]
+  if (flags.length === 0) return line
+  return `${prefix}${['/usr/bin/env', ...flags].map(shellQuote).join(' ')} ${line.slice(prefix.length)}`
 }
 
 /** `exec command /usr/bin/env -u A K=V file args…` (env(1): -u removes, K=V sets, then runs the command). */

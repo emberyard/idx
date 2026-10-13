@@ -302,6 +302,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         messagesLoad: { ...st.messagesLoad, [session.id]: { status: 'ready', error: null } },
       }));
       rememberProfile(project.id, session.profileId);
+      // ticket 68: a Home confirm covers this one quick chat (its own new project), never the next.
+      set((st) => ({ draft: { ...st.draft, consentFor: null } }));
       if (session.permissionMode) rememberMode(project.id, session.permissionMode);
       if (session.model) rememberModel(project.id, session.model);
       resetDraftMode(project.id);
@@ -819,7 +821,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     setDraftProfile: (profileId) => {
       // Gemini parity: a model alias belongs to one CLI; switching to another provider drops it (no `--model opus` for gemini).
       const provider = (id: string | null) => get().profiles.find((p) => p.id === id)?.provider;
-      set((s) => ({ draft: { ...s.draft, profileId, ...(provider(s.draft.profileId) !== provider(profileId) ? { model: null } : {}) } }));
+      set((s) => ({ draft: { ...s.draft, profileId, ...(s.draft.consentFor && s.draft.consentFor !== profileId ? { consentFor: null } : {}), ...(provider(s.draft.profileId) !== provider(profileId) ? { model: null } : {}) } }));
       const projectId = get().activeProjectId;
       rememberProfile(projectId, profileId);
     },

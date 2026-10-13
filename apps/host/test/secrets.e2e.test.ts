@@ -111,7 +111,7 @@ describe('secrets end-to-end (IDX-34)', () => {
     await expect(ui.call('session.create', { projectId: project.id, kind: 'gemini', profileId: 'gemini-key' })).rejects.toMatchObject({ code: RpcErrorCode.Conflict });
     const gem = await ui.call('session.create', { projectId: project.id, kind: 'gemini', profileId: 'gemini-key', meteredConsent: true });
     expect(gem.status).not.toBe('error');
-    expect(made.at(-1)?.started?.profileEnv).toEqual({ GEMINI_API_KEY: NEW_KEY, GEMINI_DEFAULT_AUTH_TYPE: 'gemini-api-key' });
+    expect(made.at(-1)?.started?.profileEnv).toEqual({ GEMINI_API_KEY: NEW_KEY, GEMINI_DEFAULT_AUTH_TYPE: 'gemini-api-key', GEMINI_CLI_HOME: join(dataDir, 'accounts', 'gemini-key', 'gemini-home') });
 
     // Relaunch: locked, and NOT asking for the key until something needs it (no Keychain access at launch).
     await host.close();
@@ -120,7 +120,7 @@ describe('secrets end-to-end (IDX-34)', () => {
     const ui2 = await connect(again);
     const w = watch(ui2);
     expect(await ui2.call('secrets.status', {})).toEqual({ state: 'locked', message: SECRETS.copy.locked, sealed: true, keyRequested: false });
-    const pending = ui2.call('session.create', { projectId: project.id, kind: 'claude', profileId: 'personal' });
+    const pending = ui2.call('session.create', { projectId: project.id, kind: 'claude', profileId: 'personal', meteredConsent: true });
     await w.next((s) => s.keyRequested);
     const provider2 = await connect(again);
     await provider2.call('secrets.provide', { providerToken: PROVIDER, key });
@@ -165,7 +165,7 @@ describe('secrets end-to-end (IDX-34)', () => {
     await p.call('secrets.provide', { providerToken: PROVIDER, key: newKey(), fresh: true });
     expect((await saving).env).toEqual({ GEMINI_API_KEY: '••••77' });
     const project = await ui.call('project.create', { path: dataDir });
-    await ui.call('session.create', { projectId: project.id, kind: 'gemini', profileId: 'gemini' });
+    await ui.call('session.create', { projectId: project.id, kind: 'gemini', profileId: 'gemini', meteredConsent: true });
     expect(made.at(-1)?.started?.profileEnv).toEqual({ GEMINI_API_KEY: NEW_KEY });
   });
 
@@ -209,7 +209,7 @@ describe('secrets end-to-end (IDX-34)', () => {
     const rogue = await connect(host);
     const project = await ui.call('project.create', { path: dataDir });
     const w = watch(ui);
-    const pending = ui.call('session.create', { projectId: project.id, kind: 'gemini', profileId: 'gemini' });
+    const pending = ui.call('session.create', { projectId: project.id, kind: 'gemini', profileId: 'gemini', meteredConsent: true });
     await w.next((s) => s.keyRequested);
     await expect(rogue.call('secrets.provide', { providerToken: PROVIDER, key: newKey(), fresh: true })).rejects.toMatchObject({ code: RpcErrorCode.Conflict });
     await expect(rogue.call('secrets.provide', { providerToken: PROVIDER, key: newKey() })).rejects.toMatchObject({ code: RpcErrorCode.Conflict });

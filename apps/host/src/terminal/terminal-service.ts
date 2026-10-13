@@ -6,8 +6,8 @@ import {
   ScrollbackBuffer, buildPtyEnv, loadEnvFile, resolveCwd, watchClaudeSessionId,
   type PtyExit, type PtyLike, type SessionWatch, type SpawnFn, type TerminalHandle,
 } from '@idx/salvage-pty'
-import { CLAUDE_SESSION_POLL, TERMINAL, scrubClaudeSessionEnv, type EventPayload, type TerminalOpenParams, type TerminalOpenResult } from '@idx/protocol'
-import { planLaunch, type HandoffTarget, type LaunchDeps, type LaunchPlan } from './launch-plan.js'
+import { ACCOUNTS, CLAUDE_SESSION_POLL, TERMINAL, scrubClaudeSessionEnv, type EventPayload, type TerminalOpenParams, type TerminalOpenResult } from '@idx/protocol'
+import { planLaunch, withAccountEnv, type HandoffTarget, type LaunchDeps, type LaunchPlan } from './launch-plan.js'
 
 export interface TerminalTimings {
   launchDelayMs: number
@@ -37,6 +37,8 @@ export interface TerminalServiceDeps {
   profileEnv(profileId: string | undefined): Promise<Record<string, string>>
   /** IDX-68: inherited vars the account removes from the PTY env (absent = none). */
   profileEnvUnset?: ((profileId: string | undefined) => Promise<readonly string[]>) | undefined
+  /** IDX-68: refuses a metered account's env in a project without its confirm (RPC opens; drivers were checked). */
+  checkConsent?: ((profileId: string | undefined, projectId: string) => void) | undefined
   /** IDX-68: what an account's "Sign in" runs (`account-login` launches). */
   accountLogin?: LaunchDeps['accountLogin']
   pauseChatForHandoff(sessionId: string): Promise<HandoffTarget>
@@ -101,6 +103,7 @@ export class TerminalService {
       if (live) return this.#result(live, true)
     }
     const plan = await planLaunch(p, this.#deps)
+    if (o.env === undefined) this.#deps.checkConsent?.(plan.profileId, p.projectId)
     const env = o.env ?? await this.#deps.profileEnv(plan.profileId)
     const unset = o.env !== undefined ? (o.envUnset ?? []) : (await this.#deps.profileEnvUnset?.(plan.profileId) ?? [])
     const id = p.terminalId ?? randomUUID()
@@ -186,7 +189,7 @@ export class TerminalService {
     pty.onData((d) => this.#push(e, d))
     pty.onExit((x) => this.#onExit(e, pty, x))
     if (plan.launchLine !== undefined) {
-      const line = plan.launchLine
+      const line = withAccountEnv(plan.launchLine, unset, Object.fromEntries(Object.entries(env).filter(([k]) => ACCOUNTS.nonSecretEnv.includes(k))))
       e.timers.push(setTimeout(() => { if (e.pty === pty && this.#terms.get(id) === e) pty.write(`${line}\r`) }, this.#t.launchDelayMs))
     }
     if (plan.captureClaude && e.watch === undefined) {

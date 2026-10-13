@@ -10,6 +10,8 @@ import { sanitizePrefs, usePrefs } from '../theme/prefs';
 import { profileForProject, rememberProfile } from '../store/profiles';
 import type { Message, Profile } from '../host/rpc';
 import { AccountChip } from './AccountChip';
+import { createActions } from '../store/actions';
+import { createIdxStore } from '../store/store';
 import { HomeAccounts } from './HomeAccounts';
 
 const personal = makeProfile({ id: 'personal', label: 'Personal', kind: 'claude-default' });
@@ -54,6 +56,16 @@ describe('ticket 68: a metered account is never picked on its own', () => {
     await user.click(screen.getByRole('menuitemcheckbox', { name: /AWS/ }));
     await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: ACCOUNTS.copy.meteredConfirm }));
     await waitFor(() => expect(store.getState().draft).toMatchObject({ profileId: 'aws', consentFor: 'aws' }));
+  });
+
+  it('a Home confirm is used by one quick chat only (sent as meteredConsent, then cleared)', async () => {
+    const project = makeProject({ id: PROJECT });
+    const client = createFakeHost({ 'session.quickStart': () => ({ project, session: makeSession({ projectId: PROJECT, profileId: 'aws' }) }) });
+    const store = createIdxStore('w1', { activeProjectId: null, profiles: [personal, bedrock], draft: { model: null, mode: 'ask', profileId: 'aws', consentFor: 'aws' } });
+    const actions = createActions(client, store);
+    await actions.newChat('hello');
+    expect(client.calls.find((c) => c.method === 'session.quickStart')?.params).toMatchObject({ profileId: 'aws', meteredConsent: true });
+    expect(store.getState().draft.consentFor).toBeNull();
   });
 });
 

@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { mkdir, symlink, lstat } from 'node:fs/promises';
+import { lstat, mkdir, readFile, symlink, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { detectGeminiAuth } from '@idx/adapter-gemini';
@@ -7,7 +7,7 @@ import { ACCOUNTS, ACCOUNT_KIND_INFO, CLAUDE_CLI, DATA_PERMISSIONS, GEMINI_CLI, 
 import type { AccountStatus } from '@idx/protocol/schemas';
 import type { Log } from '../context.js';
 import type { ProfileService } from '../profiles/profile-service.js';
-import type { LaunchEnv } from './account-env.js';
+import { geminiAuthTypeFor, type LaunchEnv } from './account-env.js';
 
 export type EnvRun = (file: string, args: readonly string[], env: Record<string, string>, timeoutMs: number) =>
   Promise<{ code: number | null; stdout: string; timedOut: boolean }>;
@@ -51,9 +51,14 @@ export class AccountService {
 
   private get env(): Readonly<Record<string, string | undefined>> { return this.d.env ?? process.env; }
 
-  /** Makes an account's own CLI folder (0700) and, for Claude, shares the user's chat history into it. */
+  /**
+   * Makes an account's own CLI folder (0700), shares the user's chat history into it, and for Gemini names the auth
+   * type in that folder's own settings file (the only file IDX writes there; never a token). Idempotent.
+   */
   async prepareFolder(a: { id: string; kind: AccountKindId; folder: string }): Promise<void> {
     await mkdir(a.folder, { recursive: true, mode: DATA_PERMISSIONS.dirMode });
+    const authType = geminiAuthTypeFor(a.kind);
+    if (authType !== undefined) await writeSelectedType(join(a.folder, ACCOUNTS.geminiSettingsRelative), authType);
     const home = this.d.home ?? homedir();
     const ownClaude = this.env[ACCOUNTS.env.claudeConfigDir];
     const ownGemini = this.env[ACCOUNTS.env.geminiHome];
@@ -77,7 +82,7 @@ export class AccountService {
     if (!info.signIn) throw new Error(`${info.label} has no sign-in; it uses the details saved in Settings ▸ Accounts`);
     const launch = await this.d.profiles.resolveLaunch(id);
     // Sign-in kinds set no secrets (folders, flags); extra user variables stay in the PTY env, off the command line.
-    const assign = Object.fromEntries(Object.entries(launch.env).filter(([k]) => NON_SECRET.has(k)));
+    const assign = nonSecretAssignments(launch.env);
     return info.provider === 'claude'
       ? { file: await this.d.claudePath(), args: CLAUDE_CLI.loginArgs, assign, unset: launch.unset }
       : { file: await this.d.geminiPath(), args: GEMINI_CLI.signInArgs, assign, unset: launch.unset };
@@ -124,10 +129,20 @@ export class AccountService {
   }
 }
 
-const NON_SECRET = new Set<string>([
-  ACCOUNTS.env.claudeConfigDir, ACCOUNTS.env.claudeSecureStorage, ACCOUNTS.env.geminiHome, ACCOUNTS.env.geminiFileStorage,
-  ACCOUNTS.env.geminiAuthType, 'GOOGLE_CLOUD_PROJECT',
-]);
+/** The account vars that may be written on a command line (folders, flags, ids; never a key). */
+export const nonSecretAssignments = (env: Record<string, string>): Record<string, string> =>
+  Object.fromEntries(Object.entries(env).filter(([k]) => ACCOUNTS.nonSecretEnv.includes(k)));
+
+/** Sets `security.auth.selectedType` in a settings file IDX owns, keeping anything else the CLI wrote there. */
+async function writeSelectedType(file: string, authType: string): Promise<void> {
+  let j: Record<string, unknown> = {};
+  try { j = JSON.parse(await readFile(file, 'utf8')) as Record<string, unknown>; } catch { /* absent or unreadable: start fresh */ }
+  const security = (typeof j.security === 'object' && j.security !== null ? j.security : {}) as Record<string, unknown>;
+  const auth = (typeof security.auth === 'object' && security.auth !== null ? security.auth : {}) as Record<string, unknown>;
+  if (auth.selectedType === authType) return;
+  await mkdir(dirname(file), { recursive: true, mode: DATA_PERMISSIONS.dirMode });
+  await writeFile(file, `${JSON.stringify({ ...j, security: { ...security, auth: { ...auth, selectedType: authType } } }, null, 2)}\n`, { mode: DATA_PERMISSIONS.fileMode });
+}
 
 const exists = (p: string): Promise<boolean> => lstat(p).then(() => true, () => false);
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);

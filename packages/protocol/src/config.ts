@@ -1245,15 +1245,44 @@ export const ACCOUNTS = {
   claudeCredentialEnv: [
     'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY', 'CLAUDE_CODE_USE_MANTLE',
     'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_PROFILE',
-    'ANTHROPIC_FEDERATION_RULE_ID', 'CLAUDE_CONFIG_DIR', 'CLAUDE_SECURESTORAGE_CONFIG_DIR',
+    'ANTHROPIC_FEDERATION_RULE_ID', 'ANTHROPIC_ORGANIZATION_ID',
+    // Endpoint / header overrides would send this account's credential somewhere else.
+    'ANTHROPIC_BASE_URL', 'ANTHROPIC_BEDROCK_BASE_URL', 'ANTHROPIC_VERTEX_BASE_URL', 'ANTHROPIC_CUSTOM_HEADERS',
   ] as readonly string[],
-  awsCredentialEnv: ['AWS_PROFILE', 'AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY', 'AWS_SESSION_TOKEN', 'AWS_BEARER_TOKEN_BEDROCK'] as readonly string[],
+  /** Only a subscription account replaces these (its own login folder / Keychain slot); other kinds keep the user's. */
+  claudeLoginDirEnv: ['CLAUDE_CONFIG_DIR', 'CLAUDE_SECURESTORAGE_CONFIG_DIR'] as readonly string[],
+  awsCredentialEnv: [
+    'AWS_PROFILE', 'AWS_DEFAULT_PROFILE', 'AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY', 'AWS_SESSION_TOKEN', 'AWS_BEARER_TOKEN_BEDROCK',
+    'AWS_ROLE_ARN', 'AWS_WEB_IDENTITY_TOKEN_FILE',
+  ] as readonly string[],
+  /** A cloud account pins its own models (ids differ per provider); inherited pins would point at another provider. */
+  claudeModelPinEnv: ['ANTHROPIC_MODEL', 'ANTHROPIC_DEFAULT_OPUS_MODEL', 'ANTHROPIC_DEFAULT_SONNET_MODEL', 'ANTHROPIC_DEFAULT_HAIKU_MODEL', 'ANTHROPIC_SMALL_FAST_MODEL'] as readonly string[],
+  /**
+   * Extra variables that make ANY account bill per token (so it is treated as metered: badge, confirm, never a
+   * default). Names only; values are never inspected.
+   */
+  meteredEnv: [
+    'ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY',
+    'CLAUDE_CODE_USE_MANTLE', 'AWS_BEARER_TOKEN_BEDROCK', 'GEMINI_API_KEY', 'GOOGLE_API_KEY', 'GOOGLE_GENAI_USE_VERTEXAI',
+  ] as readonly string[],
+  /** Non-secret account vars that may go on a command line (sign-in, terminal launches). */
+  nonSecretEnv: [
+    'CLAUDE_CONFIG_DIR', 'CLAUDE_SECURESTORAGE_CONFIG_DIR', 'GEMINI_CLI_HOME', 'GEMINI_FORCE_FILE_STORAGE', 'GEMINI_DEFAULT_AUTH_TYPE',
+    'GOOGLE_CLOUD_PROJECT', 'GOOGLE_CLOUD_LOCATION', 'GOOGLE_GENAI_USE_VERTEXAI', 'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX',
+    'AWS_PROFILE', 'AWS_REGION', 'CLOUD_ML_REGION', 'ANTHROPIC_VERTEX_PROJECT_ID',
+  ] as readonly string[],
   claudeVertexEnv: ['CLOUD_ML_REGION', 'ANTHROPIC_VERTEX_PROJECT_ID'] as readonly string[],
   claudeModelEnv: { model: 'ANTHROPIC_MODEL', opus: 'ANTHROPIC_DEFAULT_OPUS_MODEL', sonnet: 'ANTHROPIC_DEFAULT_SONNET_MODEL', haiku: 'ANTHROPIC_DEFAULT_HAIKU_MODEL' } as const,
   geminiCredentialEnv: [
-    'GEMINI_API_KEY', 'GOOGLE_API_KEY', 'GOOGLE_GENAI_USE_VERTEXAI', 'GOOGLE_GENAI_USE_GCA', 'GEMINI_CLI_HOME',
+    'GEMINI_API_KEY', 'GOOGLE_API_KEY', 'GOOGLE_GENAI_USE_VERTEXAI', 'GOOGLE_GENAI_USE_GCA', 'GOOGLE_GEMINI_BASE_URL', 'GEMINI_CLI_HOME',
     'GEMINI_FORCE_FILE_STORAGE', 'GEMINI_DEFAULT_AUTH_TYPE', 'GOOGLE_CLOUD_PROJECT', 'GOOGLE_CLOUD_LOCATION',
   ] as readonly string[],
+  /**
+   * In ACP mode the Gemini CLI picks its auth from `security.auth.selectedType` in its settings (falling back to an API
+   * key), not from env (Gemini CLI 0.63.0 source). So every Gemini account IDX manages gets its own GEMINI_CLI_HOME whose
+   * settings file names its auth type. IDX writes only that key, in its own folder (never a token, never ~/.gemini).
+   */
+  geminiSettingsRelative: '.gemini/settings.json',
   /** Gemini CLI AuthType values (GEMINI_DEFAULT_AUTH_TYPE). */
   geminiAuthTypes: { apiKey: 'gemini-api-key', google: 'oauth-personal', vertex: 'vertex-ai' } as const,
   copy: {
