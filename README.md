@@ -94,7 +94,7 @@ pnpm typecheck && pnpm test && pnpm build
 
 Run it before every commit. CI (`.github/workflows/ci.yml`) runs the same on ubuntu-latest for pushes to
 `main` and for pull requests, as parallel jobs (`check`: typecheck, non-renderer tests, build; `renderer-test`: 4
-vitest shards) behind one required wrapper check named `gate`.
+vitest shards) behind one required wrapper check named `gate` (about 3 min wall-clock, down from about 5.5).
 
 ## Live tests
 
