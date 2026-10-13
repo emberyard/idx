@@ -24,7 +24,7 @@ export interface GeminiTerminalRequest {
   launch: { type: 'command'; file: string; args: string[] }
 }
 export interface TerminalOpener {
-  openHandle(req: GeminiTerminalRequest, o: { env: Record<string, string> }): Promise<TerminalHandle>
+  openHandle(req: GeminiTerminalRequest, o: { env: Record<string, string>; envUnset?: readonly string[] | undefined }): Promise<TerminalHandle>
 }
 
 export interface GeminiDriverDeps {
@@ -158,7 +158,7 @@ export class GeminiDriver implements GeminiSessionDriver {
       projectId: this.#d.projectIdFor?.(this.sessionId) ?? this.sessionId,
       cwd: opts.cwd, cols: TERMINAL.defaultCols, rows: TERMINAL.defaultRows, // renderer resyncs on attach
       launch: { type: 'command', file: launch.file, args: launch.args },
-    }, { env: opts.profileEnv })
+    }, { env: opts.profileEnv, envUnset: opts.envUnset })
     this.#handle = h
     this.#backend = backend
 

@@ -20,10 +20,14 @@ export function mergeEnv(
   base: Record<string, string | undefined>,
   profile: Record<string, string>,
   clientApp?: string | undefined,
+  unset: readonly string[] = [],
 ): Record<string, string | undefined> {
+  // IDX-68: an account first removes inherited vars that would outrank its own sign-in (base only; its own vars win).
+  const kept: Record<string, string | undefined> = { ...base };
+  for (const k of unset) delete kept[k];
   // Profile vars (e.g. API_KEY_21ST, which the user's `claude` alias injects) override the host env. The CLI passes its
   // env on to the MCP servers it spawns and expands `${VAR}` in their config from it, so they see these vars too.
-  const env: Record<string, string | undefined> = { ...base, ...profile };
+  const env: Record<string, string | undefined> = { ...kept, ...profile };
   if (clientApp !== undefined) env.CLAUDE_AGENT_SDK_CLIENT_APP = clientApp;
   env[CLAUDE_PARITY.envEmitSessionState] = '1';
   return env;
@@ -34,6 +38,8 @@ export interface BuildOptionsInput {
   claudeExecutable: string;
   baseEnv: Record<string, string | undefined>;
   profileEnv: Record<string, string>;
+  /** IDX-68: inherited vars removed before `profileEnv` applies. */
+  envUnset?: readonly string[] | undefined;
   clientApp?: string | undefined;
   model?: string | undefined;
   mode: IdxPermissionMode;
@@ -91,7 +97,7 @@ export function buildQueryOptions(i: BuildOptionsInput): Options {
     // default"), so a live setMode('bypass') works; the session still starts in `permissionMode`.
     allowDangerouslySkipPermissions: true,
     canUseTool: i.canUseTool,
-    env: mergeEnv(i.baseEnv, i.profileEnv, i.clientApp),
+    env: mergeEnv(i.baseEnv, i.profileEnv, i.clientApp, i.envUnset),
   };
   if (i.onFileWillChange !== undefined) {
     options.hooks = { PreToolUse: [{ matcher: [...FILE_TOOLS].join('|'), hooks: [fileWillChangeHook(i.cwd, i.onFileWillChange)] }] };

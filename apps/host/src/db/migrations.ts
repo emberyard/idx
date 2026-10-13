@@ -160,4 +160,30 @@ export const migrations: readonly string[] = [
   ALTER TABLE sessions ADD COLUMN phone_access INTEGER;
   ALTER TABLE sessions ADD COLUMN transcript_mark TEXT;
   `,
+  // v9 (IDX-68 Accounts): a profile is an account with a kind and its own config (secret fields are secret-store refs,
+  // like env). Every existing profile becomes its provider's "your setup" kind and keeps its extra env. A Gemini
+  // profile's saved GEMINI_API_KEY becomes a metered "Gemini API key" account (the built-in one moves to its own row,
+  // so `gemini` stays the zero-setup default); projects that already ran chats on that key keep using it without a
+  // new confirm. Metered accounts need one confirm per project (account_consents).
+  `
+  ALTER TABLE profiles ADD COLUMN kind TEXT NOT NULL DEFAULT 'claude-default';
+  ALTER TABLE profiles ADD COLUMN config TEXT NOT NULL DEFAULT '{}';
+  UPDATE profiles SET kind = 'gemini-default' WHERE provider = 'gemini';
+  CREATE TABLE account_consents (
+    profile_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+    project_id TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (profile_id, project_id)
+  );
+  INSERT INTO profiles (id, label, provider, env, model, kind, config)
+    SELECT 'gemini-key', 'Gemini API key', 'gemini', '{}', model, 'gemini-api-key', json_object('apiKey', json(env -> '$.GEMINI_API_KEY'))
+    FROM profiles WHERE id = 'gemini' AND (env -> '$.GEMINI_API_KEY') IS NOT NULL;
+  UPDATE sessions SET profile_id = 'gemini-key' WHERE profile_id = 'gemini' AND EXISTS (SELECT 1 FROM profiles WHERE id = 'gemini-key');
+  UPDATE profiles SET env = json_remove(env, '$.GEMINI_API_KEY') WHERE id = 'gemini';
+  UPDATE profiles SET kind = 'gemini-api-key', config = json_object('apiKey', json(env -> '$.GEMINI_API_KEY')), env = json_remove(env, '$.GEMINI_API_KEY')
+    WHERE provider = 'gemini' AND id NOT IN ('gemini', 'gemini-key') AND (env -> '$.GEMINI_API_KEY') IS NOT NULL;
+  INSERT OR IGNORE INTO account_consents (profile_id, project_id, created_at)
+    SELECT DISTINCT s.profile_id, s.project_id, CAST(strftime('%s', 'now') AS INTEGER) * 1000
+    FROM sessions s JOIN profiles p ON p.id = s.profile_id WHERE p.kind = 'gemini-api-key';
+  `,
 ];

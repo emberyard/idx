@@ -85,7 +85,10 @@ describe('secrets end-to-end (IDX-34)', () => {
     const ui = await connect(host);
     // Plaintext waiting to be migrated: the host asks for the key (the desktop opens the Keychain for this, correctly).
     expect(await ui.call('secrets.status', {})).toEqual({ state: 'locked', message: SECRETS.copy.locked, sealed: false, keyRequested: true });
-    expect((await ui.call('profile.list', {})).find((p) => p.id === 'gemini')?.env).toEqual({ GEMINI_API_KEY: '••••42' });
+    // IDX-68 v9: the Gemini profile's saved key became its own metered "Gemini API key" account; `gemini` is the default.
+    const listed = await ui.call('profile.list', {});
+    expect(listed.find((p) => p.id === 'gemini')?.env).toEqual({});
+    expect(listed.find((p) => p.id === 'gemini-key')).toMatchObject({ kind: 'gemini-api-key', metered: true, config: { apiKey: '••••42' } });
 
     // A window holds the host token but not the provider token: it can neither install a key nor reset.
     await expect(ui.call('secrets.provide', { providerToken: 'x', key })).rejects.toMatchObject({ code: RpcErrorCode.Forbidden });
@@ -100,13 +103,15 @@ describe('secrets end-to-end (IDX-34)', () => {
     expect(dbBytes()).not.toContain(PLAINTEXT);
     expect(dbBytes()).not.toContain(PLAINTEXT.slice(0, 20));
 
-    expect((await ui.call('profile.setEnv', { id: 'gemini', name: 'GEMINI_API_KEY', value: NEW_KEY })).env).toEqual({ GEMINI_API_KEY: '••••77' });
+    expect((await ui.call('account.update', { id: 'gemini-key', config: { apiKey: NEW_KEY } })).config).toEqual({ apiKey: '••••77' });
     expect(dbBytes()).not.toContain(NEW_KEY);
 
     const project = await ui.call('project.create', { path: dataDir });
-    const gem = await ui.call('session.create', { projectId: project.id, kind: 'gemini', profileId: 'gemini' });
+    // Metered: refused without the project's confirm, then runs once confirmed.
+    await expect(ui.call('session.create', { projectId: project.id, kind: 'gemini', profileId: 'gemini-key' })).rejects.toMatchObject({ code: RpcErrorCode.Conflict });
+    const gem = await ui.call('session.create', { projectId: project.id, kind: 'gemini', profileId: 'gemini-key', meteredConsent: true });
     expect(gem.status).not.toBe('error');
-    expect(made.at(-1)?.started?.profileEnv).toEqual({ GEMINI_API_KEY: NEW_KEY });
+    expect(made.at(-1)?.started?.profileEnv).toEqual({ GEMINI_API_KEY: NEW_KEY, GEMINI_DEFAULT_AUTH_TYPE: 'gemini-api-key' });
 
     // Relaunch: locked, and NOT asking for the key until something needs it (no Keychain access at launch).
     await host.close();

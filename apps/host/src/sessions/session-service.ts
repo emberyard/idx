@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import { listClaudeSessions, loadClaudeHistory, realSessionFns, transcriptMark, type SessionStoreFns } from '@idx/adapter-claude';
-import { CLAUDE_CLI, CLAUDE_PARITY, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, SEARCH, GEMINI_CLI } from '@idx/protocol/config';
+import { ACCOUNTS, CLAUDE_CLI, CLAUDE_PARITY, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, SEARCH, GEMINI_CLI } from '@idx/protocol/config';
 import type {
   ClaudeSessionDriver, DriverEvents, DriverFactory, DriverMessage, DriverPermission, DriverRegistry, SendInput, SessionDriver, StartOptions,
 } from '@idx/protocol/driver';
@@ -66,6 +66,8 @@ export interface CreateSessionInput {
   title?: string | undefined;
   model?: string | undefined;
   permissionMode?: PermissionMode | undefined;
+  /** IDX-68: the user just confirmed this metered account for the project. */
+  meteredConsent?: boolean | undefined;
 }
 
 /** How to bring a driver up: fresh, or from a provider transcript (optionally forked). */
@@ -176,6 +178,8 @@ export class SessionService {
     await this.ensureCli(input.kind);
     const project = this.deps.projects.get(input.projectId);
     const profile = this.deps.profiles.get(input.profileId ?? DEFAULT_PROFILE_ID);
+    // IDX-68: a metered account runs only where the user confirmed it (never picked by IDX on its own).
+    this.deps.profiles.requireConsent(profile.id, project.id, input.meteredConsent);
     const now = this.deps.now();
     const session: Session = {
       id: newId(), projectId: project.id, profileId: profile.id, kind: input.kind,
@@ -204,6 +208,8 @@ export class SessionService {
     const { firstPrompt, ...sessionInput } = input;
     const kind = this.kindFor('claude', sessionInput.profileId); // IDX-38: a Gemini profile starts a Gemini chat
     this.factoryFor(kind);
+    // IDX-68: a new quick chat's folder has no confirms yet; a metered account needs this request's confirm.
+    if (sessionInput.profileId && this.deps.profiles.isMetered(sessionInput.profileId) && sessionInput.meteredConsent !== true) throw conflict(ACCOUNTS.copy.meteredRequired);
     await this.ensureCli(kind); // before the sandbox exists: a missing CLI leaves nothing behind
     const project = await this.deps.projects.createSandbox({ name: quickChatName(), autoNamed: true, firstPrompt });
     try {
@@ -538,6 +544,22 @@ export class SessionService {
    * transcript yet, so it is started fresh. Failure never throws: the session shows
    * "Resume failed" (status `error`) instead of silently becoming something else.
    */
+  /**
+   * IDX-68 "Continue with another account…": the user moves this chat to another account of the same CLI (never
+   * automatic, never a silent fallback). A metered target needs a confirm for the project. The running driver stops;
+   * the chat resumes on the new account (its transcript is shared into IDX-made account folders).
+   */
+  async setAccount(id: string, profileId: string, meteredConsent?: boolean): Promise<Session> {
+    const session = this.get(id);
+    const target = this.deps.profiles.get(profileId);
+    if (session.kind === 'shell' || target.provider !== session.kind) throw conflict(`${target.label} is not a ${session.kind === 'gemini' ? 'Gemini' : 'Claude'} account`);
+    this.deps.profiles.requireConsent(profileId, session.projectId, meteredConsent);
+    if (session.profileId === profileId) return session;
+    await this.stop(id);
+    this.update(id, { profileId });
+    return this.resume(id);
+  }
+
   resume(id: string, opts: { quietIfCliMissing?: boolean } = {}): Promise<Session> {
     const inFlight = this.resuming.get(id);
     if (inFlight) return inFlight;
@@ -660,11 +682,11 @@ export class SessionService {
     const out: Session[] = [];
     for (const id of first) {
       const s = this.store.getSession(id);
-      if (!s || seen.has(id) || s.archived || !eagerResumable(s)) continue;
+      if (!s || seen.has(id) || s.archived || !eagerResumable(s) || this.meteredQuiet(s)) continue;
       seen.add(id);
       out.push(s);
     }
-    for (const s of this.store.recentResumable(['claude', 'gemini'], count).filter(eagerResumable)) {
+    for (const s of this.store.recentResumable(['claude', 'gemini'], count).filter((x) => eagerResumable(x) && !this.meteredQuiet(x))) {
       if (out.length >= Math.max(count, seen.size)) break;
       if (!seen.has(s.id)) { seen.add(s.id); out.push(s); }
     }
@@ -710,6 +732,11 @@ export class SessionService {
   private async ensureCli(kind: SessionKind): Promise<string | undefined> {
     if (kind === 'gemini') { await this.deps.geminiCli?.ensure(); return undefined; }
     return kind === 'claude' && this.deps.claudeCli ? this.deps.claudeCli.ensure() : undefined;
+  }
+
+  /** IDX-68: a chat on a metered account is never woken by IDX on its own (no eager resume at startup). */
+  private meteredQuiet(s: Session): boolean {
+    try { return this.deps.profiles.isMetered(s.profileId); } catch { return false; }
   }
 
   /** IDX-38: a chat follows its profile's provider (a Gemini profile never runs Claude). */
@@ -762,8 +789,12 @@ export class SessionService {
     // IDX-63: thinking summaries like the terminal (`showThinkingSummaries`; summaries unless turned off).
     if (session.kind === 'claude' && this.claudeDefaults().showThinkingSummaries) opts.thinkingDisplay = CLAUDE_PARITY.defaultThinkingDisplay;
     try {
+      // IDX-68 defence in depth: every launch (start, resume, fork, eager) re-checks a metered account's confirm.
+      this.deps.profiles.requireConsent(session.profileId, session.projectId, false);
       // Decrypted only here, for the spawn (IDX-34); a locked or unavailable secret store fails the launch.
-      opts.profileEnv = await this.deps.profiles.resolveEnv(session.profileId);
+      const launchEnv = await this.deps.profiles.resolveLaunch(session.profileId);
+      opts.profileEnv = launchEnv.env;
+      opts.envUnset = launchEnv.unset;
       if (from.kind === 'resume') await entry.driver.resume({ ...opts, providerSessionId: from.providerSessionId, fork: from.fork });
       else await entry.driver.start(opts);
       this.captureModels(entry.driver, session.projectId);

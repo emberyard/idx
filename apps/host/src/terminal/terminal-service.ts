@@ -7,7 +7,7 @@ import {
   type PtyExit, type PtyLike, type SessionWatch, type SpawnFn, type TerminalHandle,
 } from '@idx/salvage-pty'
 import { CLAUDE_SESSION_POLL, TERMINAL, type EventPayload, type TerminalOpenParams, type TerminalOpenResult } from '@idx/protocol'
-import { planLaunch, type HandoffTarget, type LaunchPlan } from './launch-plan.js'
+import { planLaunch, type HandoffTarget, type LaunchDeps, type LaunchPlan } from './launch-plan.js'
 
 export interface TerminalTimings {
   launchDelayMs: number
@@ -35,6 +35,10 @@ export interface TerminalServiceDeps {
   spawn: SpawnFn
   emit: TerminalEmit
   profileEnv(profileId: string | undefined): Promise<Record<string, string>>
+  /** IDX-68: inherited vars the account removes from the PTY env (absent = none). */
+  profileEnvUnset?: ((profileId: string | undefined) => Promise<readonly string[]>) | undefined
+  /** IDX-68: what an account's "Sign in" runs (`account-login` launches). */
+  accountLogin?: LaunchDeps['accountLogin']
   pauseChatForHandoff(sessionId: string): Promise<HandoffTarget>
   onClaudeSession?: ((terminalId: string, providerSessionId: string) => void) | undefined
   onDimsChanged?: ((terminalId: string, cols: number, rows: number) => void) | undefined
@@ -51,6 +55,8 @@ export interface TerminalServiceDeps {
 export interface OpenHandleOptions {
   /** Profile env supplied by the caller (SessionDriver StartOptions.profileEnv); skips the profile lookup. */
   env?: Record<string, string> | undefined
+  /** IDX-68: inherited vars to remove (with `env`; StartOptions.envUnset). */
+  envUnset?: readonly string[] | undefined
 }
 
 interface Entry {
@@ -58,6 +64,7 @@ interface Entry {
   projectId: string
   plan: LaunchPlan
   env: Record<string, string>
+  unset: readonly string[]
   cols: number
   rows: number
   pty: PtyLike
@@ -95,10 +102,11 @@ export class TerminalService {
     }
     const plan = await planLaunch(p, this.#deps)
     const env = o.env ?? await this.#deps.profileEnv(plan.profileId)
+    const unset = o.env !== undefined ? (o.envUnset ?? []) : (await this.#deps.profileEnvUnset?.(plan.profileId) ?? [])
     const id = p.terminalId ?? randomUUID()
     const raced = this.#terms.get(id)
     if (raced) return this.#result(raced, true)
-    return this.#result(this.#spawn(id, p.projectId, plan, env, p.cols, p.rows, undefined), false)
+    return this.#result(this.#spawn(id, p.projectId, plan, env, unset, p.cols, p.rows, undefined), false)
   }
 
   async openHandle(p: TerminalOpenParams, o: OpenHandleOptions = {}): Promise<TerminalHandle> {
@@ -154,15 +162,15 @@ export class TerminalService {
     return { terminalId: e.id, replay: e.scrollback.snapshot(), replayEnd: e.total, cols: e.cols, rows: e.rows, reattached }
   }
 
-  #spawn(id: string, projectId: string, plan: LaunchPlan, env: Record<string, string>, cols: number, rows: number, prior: Entry | undefined): Entry {
+  #spawn(id: string, projectId: string, plan: LaunchPlan, env: Record<string, string>, unset: readonly string[], cols: number, rows: number, prior: Entry | undefined): Entry {
     const home = this.#deps.home ?? homedir()
     const { cwd, missing } = resolveCwd(plan.cwd, home, this.#deps.exists ?? existsSync)
-    const ptyEnv = buildPtyEnv({ base: this.#deps.baseEnv ?? process.env, projectEnv: loadEnvFile(cwd), profileEnv: env, projectPath: plan.cwd, terminalId: id })
+    const ptyEnv = buildPtyEnv({ base: this.#deps.baseEnv ?? process.env, projectEnv: loadEnvFile(cwd), profileEnv: env, unset, projectPath: plan.cwd, terminalId: id })
     // Spawned at the caller's (or last-known) size: never 80x24 by default (Yantra Bug #7).
     const pty = this.#deps.spawn({ file: this.#deps.shell ?? TERMINAL.defaultShell, args: ['--login'], cwd, cols, rows, env: ptyEnv })
     const now = this.#now()
     const e: Entry = prior ?? {
-      id, projectId, plan, env, cols, rows, pty,
+      id, projectId, plan, env, unset, cols, rows, pty,
       scrollback: new ScrollbackBuffer(this.#t.scrollbackLines, TERMINAL.maxPartialLineChars),
       total: 0, createdAt: now, retried: false, watch: undefined, timers: [],
       dataL: new Set(), inputL: new Set(), exitL: new Set(),
@@ -218,7 +226,7 @@ export class TerminalService {
     // Retry only a quick NON-ZERO death: a clean quick exit (e.g. `stty size`) must never run twice.
     if (x.exitCode !== 0 && !e.retried && this.#now() - e.createdAt < this.#t.quickDeathMs) {
       e.retried = true
-      this.#spawn(e.id, e.projectId, e.plan, e.env, e.cols, e.rows, e)
+      this.#spawn(e.id, e.projectId, e.plan, e.env, e.unset, e.cols, e.rows, e)
       return
     }
     this.#flush()

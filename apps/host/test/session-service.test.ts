@@ -11,7 +11,7 @@ describe('SessionService core', () => {
     const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude', model: 'default' });
     expect(s).toMatchObject({ projectId: env.projectId, profileId: 'personal', kind: 'claude', title: 'New chat', status: 'idle', permissionMode: 'ask', model: 'default', providerSessionId: `fake-${s.id}` });
     expect(env.lastDriver().sessionId).toBe(s.id);
-    expect(env.lastDriver().started).toEqual({ cwd: env.root, mode: 'ask', model: 'default', profileEnv: {}, thinkingDisplay: 'summarized' });
+    expect(env.lastDriver().started).toEqual({ cwd: env.root, mode: 'ask', model: 'default', profileEnv: {}, envUnset: [], thinkingDisplay: 'summarized' });
     expect(env.sessions.isLive(s.id)).toBe(true);
     expect(env.eventsOf('session.event').every((e) => e.sessionId === s.id && e.event.type === 'session')).toBe(true);
   });
@@ -19,7 +19,7 @@ describe('SessionService core', () => {
   it('omits the model when none was chosen (the SDK default applies)', async () => {
     env = makeSessionEnv();
     await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
-    expect(env.lastDriver().started).toEqual({ cwd: env.root, mode: 'ask', profileEnv: {}, thinkingDisplay: 'summarized' });
+    expect(env.lastDriver().started).toEqual({ cwd: env.root, mode: 'ask', profileEnv: {}, envUnset: [], thinkingDisplay: 'summarized' });
   });
 
   it('refuses kinds without a registered driver and inserts nothing', async () => {

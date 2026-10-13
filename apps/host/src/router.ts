@@ -4,6 +4,7 @@ import type { AttentionService } from './attention/attention-service.js';
 import type { ClaudeCliService } from './claude/cli-service.js';
 import type { GeminiCliService } from './gemini/gemini-cli-service.js';
 import type { ProfileService } from './profiles/profile-service.js';
+import type { AccountService } from './accounts/account-service.js';
 import type { ProjectService } from './projects/project-service.js';
 import type { SecretStore } from './secrets/secret-store.js';
 import type { SessionService } from './sessions/session-service.js';
@@ -13,6 +14,7 @@ import type { ViewService } from './views/view-service.js';
 
 export interface HostServices {
   profiles: ProfileService;
+  accounts?: AccountService | undefined;
   projects: ProjectService;
   windows: WindowService;
   views: ViewService;
@@ -35,6 +37,16 @@ export function registerCoreHandlers(
   server.handle('host.version', () => ({ version: info.version, protocol: PROTOCOL_VERSION }));
   server.handle('profile.list', () => s.profiles.listPublic());
   server.handle('profile.setEnv', (p) => s.profiles.setEnv(p.id, p.name, p.value));
+  // IDX-68 Accounts.
+  server.handle('account.create', (p) => s.profiles.create(p.kind, p.label, p.config));
+  server.handle('account.update', (p) => s.profiles.update(p.id, { label: p.label, config: p.config }));
+  server.handle('account.delete', (p) => { s.profiles.delete(p.id); return ok; });
+  server.handle('account.consent', (p) => s.profiles.consent(p.id, p.projectId));
+  server.handle('account.status', (p) => {
+    if (!s.accounts) throw new Error('Account checks are not available in this host');
+    return s.accounts.status(p.id);
+  });
+  server.handle('session.setAccount', (p) => s.sessions.setAccount(p.id, p.profileId, p.meteredConsent));
   server.handle('secrets.status', () => s.secrets.status());
   server.handle('secrets.provide', (p) => {
     s.secrets.authorize(p.providerToken);

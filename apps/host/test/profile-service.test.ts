@@ -16,8 +16,8 @@ describe('ProfileService', () => {
     env = makeTestEnv();
     const profiles = new ProfileService(env.deps, unlockedSecrets(env.deps));
     expect(profiles.list()).toEqual([
-      { id: 'gemini', label: 'Gemini', provider: 'gemini', env: {} },
-      { id: 'personal', label: 'Personal', provider: 'claude', env: {} },
+      { id: 'gemini', label: 'Gemini', provider: 'gemini', env: {}, kind: 'gemini-default', config: {}, metered: false, consentedProjects: [] },
+      { id: 'personal', label: 'Personal', provider: 'claude', env: {}, kind: 'claude-default', config: {}, metered: false, consentedProjects: [] },
     ]);
   });
 
@@ -27,7 +27,10 @@ describe('ProfileService', () => {
     env.deps.db.prepare("UPDATE profiles SET model = 'user-alias' WHERE id = 'gemini'").run();
     await profiles.setEnv('gemini', 'GEMINI_API_KEY', 'sk-1');
     await profiles.setEnv('gemini', 'REGION', 'x');
-    expect(profiles.get('gemini')).toEqual({ id: 'gemini', label: 'Gemini', provider: 'gemini', model: 'user-alias', env: { GEMINI_API_KEY: '••••', REGION: '••••' } });
+    expect(profiles.get('gemini')).toEqual({
+      id: 'gemini', label: 'Gemini', provider: 'gemini', model: 'user-alias', env: { GEMINI_API_KEY: '••••', REGION: '••••' },
+      kind: 'gemini-default', config: {}, metered: false, consentedProjects: [],
+    });
     expect(profiles.listPublic().find((p) => p.id === 'gemini')?.env).toEqual({ GEMINI_API_KEY: '••••', REGION: '••••' });
     expect(await profiles.resolveEnv('gemini')).toEqual({ GEMINI_API_KEY: 'sk-1', REGION: 'x' });
   });
