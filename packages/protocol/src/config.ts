@@ -685,6 +685,31 @@ export const LISTS = {
 } as const;
 
 /**
+ * IDX-76 caps for the lists outside the sidebar and project browser (⌘K, Waiting on you, terminal and browser tab
+ * strips, Accounts, Diagnostics errors). A list over its cap shows "Show all N"; one over `filterOver` gets a filter box.
+ */
+export const LIST_CAPS = {
+  /** ⌘K with an empty query: rows per group (a typed query ranks everything, up to RENDERER.paletteLimit). */
+  palette: { Projects: 8, Chats: 12, 'From terminal': 8, Commands: 60, Messages: 20 },
+  /** "Waiting on you" rows before "Show all N"; expanded, the rail scrolls inside this many rows. */
+  railRows: 5,
+  railExpandedRows: 12,
+  /** Tabs shown in a terminal or browser tab strip before the rest move into a "N more" menu. */
+  tabStrip: 8,
+  /** Accounts per provider in Settings, and on Home, before "Show all N". */
+  accounts: 8,
+  homeAccounts: 4,
+  /** Diagnostics errors before "Show all N". */
+  errors: 20,
+  /** A list longer than this gets a filter box. */
+  filterOver: 10,
+  /** Same-titled chats: a preview this short or shorter is still a useful tell. */
+  secondaryPreviewChars: 40,
+  /** A same-titled chat older than today but within this many days reads "Mon 14:20"; older reads "12 Oct". */
+  weekdayWithinDays: 7,
+} as const;
+
+/**
  * IDX-45 composer input: smart paste, attachments, `/` and `@` menus. Image limits follow Anthropic's vision docs
  * (platform.claude.com/docs/en/build-with-claude/vision, read 2026-10-11): 10 MB base64 per image on the API, 8000 px
  * max, the newest models see at most a 2576 px long edge, and only PNG / JPEG / GIF / WebP are accepted.
