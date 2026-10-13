@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { arch, cpus, freemem, homedir, release, totalmem, uptime as osUptime } from 'node:os';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { join } from 'node:path';
-import { DATA_PERMISSIONS, ENV_SECRETS_PROVIDER_STDIN, OBSERVABILITY, SECRETS, UNITS, idxPathsFromRoot } from '@idx/protocol/config';
+import { DATA_PERMISSIONS, ENV_SECRETS_PROVIDER_STDIN, OBSERVABILITY, SECRETS, UNITS, idxPathsFromRoot, scrubClaudeSessionEnv } from '@idx/protocol/config';
 import { MainObservability } from './obs/main-obs';
 import { buildBundle, previewOf } from './obs/bundle';
 import { writeZip } from '@idx/protocol/zip';
@@ -50,6 +50,9 @@ import { ViewController } from './windows/view-controller';
 // item is "IDX Dev Safe Storage"), data folder (so they never adopt the installed app's host or single-instance lock)
 // and Dock icon. A packaged app's flavour is read from its own bundle id, so it always matches what was packaged.
 // IDX-52: name, titles, notification fallback and Dock icon all come from runtimeIdentity(); prod is exactly "IDX".
+// Switch test (13 Oct): IDX opened from inside a Claude Code session (an agent's `open -a IDX`) must not hand that
+// session's identity to the host, its terminals or any Claude it starts. Before anything is spawned.
+const SCRUBBED_ENV = scrubClaudeSessionEnv(process.env);
 const IDENTITY = runtimeIdentity({ isPackaged: app.isPackaged, bundleId: app.isPackaged ? readBundleId(process.execPath, (p) => readFileSync(p, 'utf8')) : undefined });
 const FLAVOR = IDENTITY.flavor;
 const PRODUCT_NAME = IDENTITY.productName;
@@ -110,6 +113,7 @@ async function main(): Promise<void> {
     l(level, msg);
   });
   const log = createLogger('main');
+  if (SCRUBBED_ENV.length > 0) log('info', `removed inherited Claude Code session env: ${SCRUBBED_ENV.join(', ')}`);
   // A main-process bug is recorded and noticed; the app keeps running (Electron's default is a blocking dialog).
   process.on('uncaughtException', (err) => { log('error', `uncaught exception: ${err instanceof Error ? err.message : String(err)}`); obs.fault('uncaught', err); });
   process.on('unhandledRejection', (reason) => { log('error', `unhandled rejection: ${reason instanceof Error ? reason.message : String(reason)}`); obs.fault('unhandledRejection', reason); });

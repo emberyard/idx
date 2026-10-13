@@ -21,7 +21,7 @@ export interface SessionEnv extends TestEnv {
 export function makeSessionEnv(opts: {
   autoReply?: boolean; configure?: (d: FakeDriver) => void; claudeCli?: SessionServiceDeps['claudeCli'];
   /** IDX-63 */
-  claudeDefaults?: SessionServiceDeps['claudeDefaults']; settings?: SessionServiceDeps['settings']; claudeSessions?: SessionServiceDeps['claudeSessions'];
+  claudeDefaults?: SessionServiceDeps['claudeDefaults']; settings?: SessionServiceDeps['settings']; claudeSessions?: SessionServiceDeps['claudeSessions']; checkTranscripts?: boolean;
   /** IDX-67 */
   permissionPrefix?: string; metrics?: SessionServiceDeps['metrics'];
 } = {}): SessionEnv {
@@ -41,7 +41,7 @@ export function makeSessionEnv(opts: {
   };
   const sessions = new SessionService({
     ...env.deps, drivers, projects, profiles, attention, ...(opts.claudeCli ? { claudeCli: opts.claudeCli } : {}),
-    ...(opts.claudeDefaults ? { claudeDefaults: opts.claudeDefaults } : {}), ...(opts.settings ? { settings: opts.settings } : {}),
+    ...(opts.claudeDefaults ? { claudeDefaults: opts.claudeDefaults } : {}), ...(opts.settings ? { settings: opts.settings } : {}), ...(opts.checkTranscripts ? { checkTranscripts: true } : {}),
     ...(opts.claudeSessions ? { claudeSessions: opts.claudeSessions } : {}),
     ...(opts.metrics ? { metrics: opts.metrics } : {}),
   });

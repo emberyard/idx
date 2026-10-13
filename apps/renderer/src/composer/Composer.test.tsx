@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { makeMessage, makePermission, makeProject, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { Composer } from './Composer';
+import { usePrefs } from '../theme/prefs';
 
 const state = (status: 'idle' | 'working', extra = {}) => ({
   activeProjectId: 'p1',
@@ -18,6 +19,20 @@ const state = (status: 'idle' | 'working', extra = {}) => ({
 const methods = (calls: { method: string }[]) => calls.map((c) => c.method).filter((m) => m !== 'session.models');
 
 describe('Composer', () => {
+  it('with the chat header hidden, the context meter and Running tray sit by the composer (ticket 62 fallback)', () => {
+    const ctx = makeMessage({ id: 'context:r', sessionId: 's1', role: 'system', parts: [{ type: 'context', usedTokens: 62_000, maxTokens: 200_000, percentage: 31 }] });
+    const withCtx = { messages: { s1: [makeMessage({ sessionId: 's1', role: 'user', parts: [textPart('p')] }), ctx] } };
+    const { unmount } = renderWithIdx(<Composer />, { state: state('idle', withCtx) });
+    expect(screen.queryByTestId('context-meter')).toBeNull(); // the header shows it
+    unmount();
+    act(() => usePrefs.getState().update({ sessionHeader: false }));
+    try {
+      renderWithIdx(<Composer />, { state: state('idle', withCtx) });
+      expect(screen.getByTestId('context-meter')).toHaveTextContent('31% context');
+    } finally {
+      act(() => usePrefs.getState().update({ sessionHeader: true }));
+    }
+  });
   it('an empty sandbox reads as a fresh chat; anything else asks for a change', () => {
     const sandbox = { projects: { p1: makeProject({ id: 'p1', kind: 'sandbox' }) }, messages: { s1: [] } };
     const { unmount } = renderWithIdx(<Composer />, { state: state('idle', sandbox) });
