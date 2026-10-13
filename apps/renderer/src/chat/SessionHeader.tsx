@@ -43,6 +43,7 @@ function PhoneChip({ phone, className }: { phone: PhoneState | undefined; classN
   );
 }
 import { ContextMeter, RunningTray } from './ChatStatus';
+import { AccountChip } from '../accounts/AccountChip';
 
 const chip = 'inline-flex h-control-xs min-w-0 shrink items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground [&_svg]:size-icon-sm [&_svg]:shrink-0';
 
@@ -193,6 +194,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
           {hasCost(usage) ? `≈ ${formatUsd(usage.totalCostUsd)} · ${formatTokens(usage.totalTokens)} tokens` : `${formatTokens(usage.totalTokens)} tokens`}
         </span>
       ) : null}
+      <AccountChip sessionId={sessionId} className={noDrag} />
       <PhoneChip phone={phone} className={noDrag} />
       {/* ticket 62: background tasks / subagents of this chat, and how full its context window is. */}
       <span className={cn('flex shrink-0 items-center gap-0.5', noDrag)}>

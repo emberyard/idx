@@ -22,7 +22,11 @@ export interface QueuedPrompt { id: string; text: string; attachments: Attachmen
 export interface DiffTarget { sessionId: string; messageId: string; path?: string }
 /** A terminal tab. The id is renderer-generated; subsystem E's registry owns the PTY behind it. */
 export interface TerminalTab { id: string; launch?: TerminalLaunch }
-export interface Draft { model: string | null; mode: PermissionMode; profileId: string | null }
+export interface Draft {
+  model: string | null; mode: PermissionMode; profileId: string | null;
+  /** ticket 68: a metered account the user just confirmed with no project open yet (Home); sent with the quick chat. */
+  consentFor?: string | null;
+}
 /**
  * Polish A: something closed in this window that ⌘⇧T brings back. A tab remembers its slot, whether it was a
  * pinned quick chat, and the chat that was in front; a view remembers what was popped out.

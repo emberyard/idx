@@ -94,6 +94,8 @@ const T: Partial<Record<keyof RpcMap, Translator>> = {
   'project.archive': { params: (p: { projectId: string }) => ({ id: p.projectId }) },
   'project.unarchive': { params: (p: { projectId: string }) => ({ id: p.projectId }) },
   'profile.setEnv': { params: (p: { profileId: string; name: string; value: string | null }) => ({ id: p.profileId, name: p.name, value: p.value }) },
+  'account.delete': { result: ok },
+  'session.setAccount': { params: (p: RpcMap['session.setAccount']['params']) => ({ id: p.sessionId, profileId: p.profileId, ...(p.meteredConsent ? { meteredConsent: true } : {}) }) },
   'project.rename': { params: (p: { projectId: string; name: string }) => ({ id: p.projectId, name: p.name }) },
   'project.promote': { params: (p: { projectId: string; destDir: string }) => ({ id: p.projectId, destDir: p.destDir }) },
   'session.messages': {

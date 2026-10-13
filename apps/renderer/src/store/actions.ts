@@ -8,7 +8,7 @@ import { toast } from '../ui/Toast';
 import { loadMessages, loadSessions, loadUntilMessage } from './hydrate';
 import { modeForProject, rememberMode } from './modes';
 import { usePrefs } from '../theme/prefs';
-import { profileForProject, rememberProfile } from './profiles';
+import { profileForProject, rememberProfile, sortProfiles } from './profiles';
 import { preferredModel, rememberModel } from '../composer/modelPrefs';
 import { nextAttention, poppedSession, selectActiveSessionId, stripOrder, windowPlaces } from './selectors';
 import type { ResizablePart } from '../shell/layout';
@@ -115,6 +115,14 @@ export interface Actions {
   setModel(model: string): Promise<void>;
   setMode(mode: PermissionMode): Promise<void>;
   setDraftProfile(profileId: string): void;
+  /** ticket 68: reload accounts after Settings ▸ Accounts changed one. */
+  refreshProfiles(): Promise<void>;
+  /** ticket 68: the user confirmed a metered account (for the active project, or for the next quick chat on Home). */
+  confirmMetered(profileId: string): Promise<boolean>;
+  /** ticket 68 "Continue with another account…" (never automatic). */
+  setSessionAccount(sessionId: string, profileId: string, meteredConsent?: boolean): Promise<void>;
+  /** ticket 68: the account's CLI sign-in in a built-in terminal, with that account's env. */
+  signInAccount(accountId: string): Promise<string | null>;
   openPanel(tab: PanelTab): void;
   togglePanel(): void;
   closePanel(): void;
@@ -252,7 +260,9 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   };
 
   /** A CLI's own sign-in in a built-in terminal (in a new sandbox when no project is open: Home has none). */
-  const runInTerminal = async (file: string, args: readonly string[]): Promise<string | null> => {
+  const runInTerminal = async (file: string, args: readonly string[]): Promise<string | null> =>
+    openLaunchTab({ type: 'command', file, args: [...args] });
+  const openLaunchTab = async (launch: NonNullable<TerminalTab['launch']>): Promise<string | null> => {
     let projectId = get().activeProjectId;
     if (!projectId) {
       // Home has no project to host a terminal: a throwaway sandbox does (it is archived like any idle one).
@@ -263,7 +273,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       projectId = p.id;
     }
     const pid = projectId;
-    const tab: TerminalTab = { id: uid('term'), launch: { type: 'command', file, args: [...args] } };
+    const tab: TerminalTab = { id: uid('term'), launch };
     set((s) => ({ terminals: { ...s.terminals, [pid]: [...(s.terminals[pid] ?? []), tab] }, rightPanel: { open: true, tab: 'terminal' } }));
     return tab.id;
   };
@@ -282,6 +292,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         permissionMode: draft.mode,
         ...(firstPrompt?.trim() ? { firstPrompt: firstPrompt.trim() } : {}),
         ...(draft.profileId ? { profileId: draft.profileId } : {}),
+        ...(draft.profileId && draft.consentFor === draft.profileId ? { meteredConsent: true } : {}),
         ...(draft.model ? { model: draft.model } : {}),
       });
       set((st) => ({
@@ -812,6 +823,28 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       const projectId = get().activeProjectId;
       rememberProfile(projectId, profileId);
     },
+    async refreshProfiles() {
+      const list = await client.call('profile.list', {}).catch(fail("Accounts didn't load"));
+      if (list) set({ profiles: sortProfiles(list) });
+    },
+    async confirmMetered(profileId) {
+      const projectId = get().activeProjectId;
+      if (!projectId) { set((s) => ({ draft: { ...s.draft, consentFor: profileId } })); return true; }
+      const p = await client.call('account.consent', { id: profileId, projectId }).catch(fail("Couldn't confirm the account"));
+      if (!p) return false;
+      set((s) => ({ profiles: sortProfiles(s.profiles.map((x) => (x.id === p.id ? p : x))) }));
+      return true;
+    },
+    async setSessionAccount(sessionId, profileId, meteredConsent) {
+      try {
+        const session = await client.call('session.setAccount', { sessionId, profileId, ...(meteredConsent ? { meteredConsent: true } : {}) });
+        set((s) => ({ sessions: { ...s.sessions, [session.id]: session } }));
+        if (meteredConsent) await api.refreshProfiles();
+      } catch (e) {
+        fail("Couldn't switch the account")(e);
+      }
+    },
+    signInAccount: (accountId) => openLaunchTab({ type: 'account-login', accountId }),
     openPanel: (tab) => set({ rightPanel: { open: true, tab } }),
     togglePanel: () => set((s) => ({ rightPanel: { ...s.rightPanel, open: !s.rightPanel.open }, ...(s.rightPanel.open ? { panelMaximized: false } : {}) })),
     closePanel: () => set((s) => ({ rightPanel: { ...s.rightPanel, open: false }, panelMaximized: false })),
