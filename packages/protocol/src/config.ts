@@ -657,6 +657,34 @@ export const RENDERER = {
 } as const;
 
 /**
+ * IDX-76 lists that scale to hundreds of projects and chats. The sidebar shows Pinned + Active (open in a window,
+ * waiting on you, working, or used in the last `activeDays`), capped; everything else is one "All projects…" /
+ * "Show all N chats…" away in a searchable browser. Long lists are virtualised (fixed row heights, px).
+ */
+export const LISTS = {
+  /** A project or chat counts as "active" when used within this many days. */
+  activeDays: 7,
+  /** Sidebar caps before "All projects…" / "Show all N chats…". Pinned rows are never capped. */
+  sidebarActiveProjects: 12,
+  sidebarProjectChats: 8,
+  sidebarQuickChats: 5,
+  /**
+   * Stable order: the sidebar never re-sorts under the pointer. A re-sort waits for genuinely new activity, then for
+   * this long with the pointer out of the sidebar and no key or click in it.
+   */
+  resortIdleMs: 4000,
+  /** Virtual lists: rows rendered above and below the viewport, and the viewport assumed before it is measured. */
+  overscanRows: 8,
+  fallbackViewportPx: 640,
+  /** Row heights (px) of the virtualised browsers; the rows set exactly this height. */
+  rowPx: { project: 52, chat: 56, compact: 36 },
+  /** Browser pages render at most this many rows before virtualising kicks in (small lists stay plain DOM). */
+  virtualizeOver: 60,
+  /** A quick chat's distinguishing preview (first user message) is cut to this many characters. */
+  previewChars: 80,
+} as const;
+
+/**
  * IDX-45 composer input: smart paste, attachments, `/` and `@` menus. Image limits follow Anthropic's vision docs
  * (platform.claude.com/docs/en/build-with-claude/vision, read 2026-10-11): 10 MB base64 per image on the API, 8000 px
  * max, the newest models see at most a 2576 px long edge, and only PNG / JPEG / GIF / WebP are accepted.
