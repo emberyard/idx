@@ -58,6 +58,8 @@ export class MainObservability {
   private startupClaimed = false;
   /** Per window: distinct reports this minute (repeats of one error are folded by the store and cost nothing). */
   private readonly rendererBudget = new Map<string, { windowStart: number; keys: Set<string> }>();
+  /** IDX-82: when this version first ran (epoch ms); log lines before it stay out of a Report bundle. */
+  readonly versionSince: number;
 
   constructor(private readonly d: MainObsDeps) {
     this.now = d.now ?? Date.now;
@@ -66,6 +68,22 @@ export class MainObservability {
     this.crashDir = join(d.dataDir, OBSERVABILITY.crashes.dir);
     mkdirSync(this.crashDir, { recursive: true });
     try { this.errors.compact(); } catch { /* a broken file is rewritten on the next add */ }
+    this.versionSince = this.markVersion();
+  }
+
+  /** Reads (or, on the first run of a new version, writes) the logs folder's version marker. */
+  private markVersion(): number {
+    const file = join(this.d.dataDir, 'logs', OBSERVABILITY.log.versionSinceFile);
+    try {
+      const v = JSON.parse(readFileSync(file, 'utf8')) as { version?: unknown; since?: unknown };
+      if (v.version === this.d.version && typeof v.since === 'number') return v.since;
+    } catch { /* missing or broken: this run starts the version */ }
+    const since = this.now();
+    try {
+      mkdirSync(join(this.d.dataDir, 'logs'), { recursive: true });
+      writeFileSync(file, `${JSON.stringify({ version: this.d.version, since })}\n`);
+    } catch { /* unwritable: still filter this run */ }
+    return since;
   }
 
   logger(component: string): JsonLog {
@@ -202,10 +220,17 @@ export class MainObservability {
   logTail(name: string): string {
     const text = readTail(join(this.d.dataDir, 'logs', name), OBSERVABILITY.bundle.logTailBytes);
     // JSON lines are redacted value by value (so every line stays valid JSON); other lines as text.
-    return text.split('\n').map((line) => {
-      if (!line.startsWith('{')) return redact(line, { home: this.d.home });
-      try { return JSON.stringify(scrubConfig(JSON.parse(line), this.d.home)); } catch { return redact(line, { home: this.d.home }); }
-    }).join('\n');
+    // IDX-82: lines an earlier version wrote (timestamped before this version first ran) are left out.
+    const out: string[] = [];
+    for (const line of text.split('\n')) {
+      if (!line.startsWith('{')) { out.push(redact(line, { home: this.d.home })); continue; }
+      try {
+        const v = JSON.parse(line) as { ts?: unknown };
+        if (typeof v.ts === 'string' && Date.parse(v.ts) < this.versionSince) continue;
+        out.push(JSON.stringify(scrubConfig(v, this.d.home)));
+      } catch { out.push(redact(line, { home: this.d.home })); }
+    }
+    return out.join('\n');
   }
 }
 

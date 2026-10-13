@@ -66,3 +66,13 @@ export function ShowAllButton({ list, noun, className }: { list: Pick<CappedList
     </button>
   );
 }
+
+/**
+ * ticket 82: what a filtered list shows when nothing matches, instead of an empty card (a thin line). One shared line so
+ * every capped list says it the same way.
+ */
+export function NoMatches({ list, noun, className }: { list: Pick<CappedList<unknown>, 'query' | 'matching'>; noun: string; className?: string }) {
+  const q = list.query.trim();
+  if (!q || list.matching > 0) return null;
+  return <p role="status" className={cn('px-4 py-3 text-sm text-muted-foreground', className)}>No {noun} match “{q}”.</p>;
+}

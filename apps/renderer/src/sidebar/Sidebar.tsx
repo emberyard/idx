@@ -1,3 +1,4 @@
+import { useEdgeFadeY } from '../lib/useEdgeFade';
 import { DAY_MS, keysFor, LISTS, RENDERER } from '#config';
 import { ChevronDown, Folder, FolderPlus, House, LayoutList, Settings, SquarePen } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useRef } from 'react';
@@ -41,6 +42,8 @@ export function Sidebar({ rail }: { rail?: ReactNode }) {
   const store = useIdxStore();
   const ref = useRef<HTMLElement>(null);
   const hold = useSidebarHold(ref);
+  const scroller = useRef<HTMLDivElement>(null);
+  const scrollFade = useEdgeFadeY(scroller);
   // Every project's chats (status dots, counts, expansion): one cross-project list, shared with Home.
   useEffect(() => { if (store.getState().recentLoad.status === 'idle') void loadAllSessions(client, store); }, [client, store]);
   return (
@@ -54,9 +57,13 @@ export function Sidebar({ rail }: { rail?: ReactNode }) {
           </div>
         )}
         {rail}
-        <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
-          {focused ? <FocusedProjectChats projectId={focused} /> : <ProjectSections />}
-          <div className="mt-3 border-t border-sidebar-border pt-2"><ChatsList /></div>
+        {/* ticket 82: rows scrolled under Home / New chat fade out instead of showing half a row under a hard edge. */}
+        <div ref={scroller} onScroll={scrollFade.onScroll} data-fade={scrollFade.fade === 'none' ? undefined : scrollFade.fade}
+          className="edge-fade-y min-h-0 flex-1 overflow-y-auto px-2 py-2">
+          <div>
+            {focused ? <FocusedProjectChats projectId={focused} /> : <ProjectSections />}
+            <div className="mt-3 border-t border-sidebar-border pt-2"><ChatsList /></div>
+          </div>
         </div>
         <WindowsTip />
         <footer className="flex h-control items-center px-2 pb-2">

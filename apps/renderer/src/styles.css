@@ -136,6 +136,15 @@
   &[data-fade=end], &[data-fade=both] { --fade-end: var(--idx-size-strip-fade); }
   mask-image: linear-gradient(to right, transparent, black var(--fade-start), black calc(100% - var(--fade-end)), transparent);
 }
+/* ticket 82: the vertical twin of edge-fade, for a list that scrolls under a fixed header (the sidebar): a row half under
+   the header fades out instead of being cut by a hard line. */
+@utility edge-fade-y {
+  --fade-start: 0%;
+  --fade-end: 0%;
+  &[data-fade=start], &[data-fade=both] { --fade-start: var(--idx-size-strip-fade); }
+  &[data-fade=end], &[data-fade=both] { --fade-end: var(--idx-size-strip-fade); }
+  mask-image: linear-gradient(to bottom, transparent, black var(--fade-start), black calc(100% - var(--fade-end)), transparent);
+}
 @utility app-drag { -webkit-app-region: drag; }
 @utility app-no-drag { -webkit-app-region: no-drag; }
 /* The one card shape in the transcript: changed files and permission requests (colours set per card). */

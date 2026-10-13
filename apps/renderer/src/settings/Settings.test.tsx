@@ -111,7 +111,8 @@ describe('Settings', () => {
     const bedrock = await screen.findByText('Bedrock');
     const row = bedrock.closest('[data-account]') as HTMLElement;
     expect(within(row).getByText('Metered')).toBeInTheDocument();
-    expect(await within(row).findByText(/Configured · Bedrock · profile work/)).toBeInTheDocument();
+    // ticket 82: "Bedrock" is already on the line above, so the status line does not repeat it.
+    expect(await within(row).findByText(/Configured · profile work/)).toBeInTheDocument();
     expect(within(row).queryByRole('button', { name: /Sign in/ })).toBeNull(); // metered: no CLI login, details only
     // ticket 78 (v0.1.8 review): a signed-in account no longer offers "Sign in"; its menu has Switch account / Sign out.
     expect(await screen.findByRole('button', { name: 'Signed in: Personal' })).toBeInTheDocument();

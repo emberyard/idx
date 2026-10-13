@@ -1678,6 +1678,8 @@ export const ACCOUNTS = {
    */
   usage: {
     warnAtPercent: 80,
+    /** IDX-82: from here the meter turns red (nearly out), so 81% and 96% no longer share one amber. */
+    criticalAtPercent: 95,
     /** Percent is clamped here (a bad report must not draw a huge bar or overflow the schema). */
     percentMax: 1000,
     percent: 100,
@@ -1733,6 +1735,11 @@ export const OBSERVABILITY = {
     hostFile: 'host.jsonl',
     /** The host's raw stdout/stderr (native crashes, early boot output) is rotated with the same limits. */
     hostRawFile: 'host.log',
+    /**
+     * IDX-82: when this version first ran (`{ version, since }`, in the logs folder). Report an Issue leaves out log lines
+     * written before it, so a bundle never carries lines from an earlier build (older builds logged more detail).
+     */
+    versionSinceFile: 'version-since.json',
     /** One log line's message is cut to this many characters (after redaction). */
     messageMaxChars: 2000,
   },

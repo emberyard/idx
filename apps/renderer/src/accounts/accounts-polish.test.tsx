@@ -83,7 +83,7 @@ describe('ticket 78: Settings ▸ Accounts polish', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Add an account' });
     await user.click(within(dialog).getByRole('button', { name: /^Account type:/ }));
     await user.click(await screen.findByRole('menuitemcheckbox', { name: /Custom endpoint/ }));
-    await user.click(within(dialog).getByRole('button', { name: 'Ollama (local)' }));
+    await user.click(within(dialog).getByRole('radio', { name: 'Ollama (local)' }));
     expect(within(dialog).getByText(/Ollama 0\.14 or later/)).toBeInTheDocument();
     expect(within(dialog).getByLabelText('Base URL')).toHaveValue('http://localhost:11434');
     expect(within(dialog).getByRole('radio', { name: 'Local (free)' })).toBeChecked();

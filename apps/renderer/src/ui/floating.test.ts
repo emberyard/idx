@@ -4,7 +4,7 @@ import { placeFloating } from './floating';
 const vp = { width: 1000, height: 800 };
 it('places below the anchor, aligned to start', () => {
   const r = placeFloating({ left: 100, top: 100, width: 80, height: 32 }, { width: 200, height: 100 }, { side: 'bottom', align: 'start', viewport: vp });
-  expect(r).toEqual({ left: 100, top: 138, side: 'bottom', maxHeight: 800 - 8 - 138 });
+  expect(r).toEqual({ left: 100, top: 138, side: 'bottom', maxHeight: 800 - 8 - 138, maxWidth: 1000 - 16 });
 });
 it('flips to top when there is no room below', () => {
   const r = placeFloating({ left: 100, top: 750, width: 80, height: 32 }, { width: 200, height: 100 }, { side: 'bottom', align: 'start', viewport: vp });
@@ -21,7 +21,7 @@ it('flips up from a bottom-edge control (composer) and caps to the room above', 
   const a = { left: 100, top: 760, width: 80, height: 28 };
   const r = placeFloating(a, { width: 200, height: 300 }, { side: 'bottom', align: 'start', viewport: vp });
   expect(r.side).toBe('top');
-  expect(r.maxHeight).toBe(760 - 6 - 8);
+  expect(r.maxHeight).toBe(760 - 6 - 52); // ticket 82: stops below the top bar
   expect(r.top).toBe(760 - 6 - 300);
 });
 it('keeps the preferred side when it fits', () => {
@@ -37,9 +37,9 @@ it('when neither side fits, takes the side with more room and caps maxHeight to 
   expect(below.top).toBe(138);
   const above = placeFloating({ left: 100, top: 300, width: 80, height: 32 }, { width: 200, height: 600 }, { side: 'bottom', align: 'start', viewport: short });
   expect(above.side).toBe('top');
-  expect(above.maxHeight).toBe(300 - 6 - 8);
-  // Capped to the room: top edge sits at the viewport margin, never off-screen.
-  expect(above.top).toBe(8);
+  expect(above.maxHeight).toBe(300 - 6 - 52);
+  // Capped to the room: top edge sits just below the top bar, never off-screen or under the window buttons.
+  expect(above.top).toBe(52);
 });
 it('shifts inside the viewport on the left edge and when wider than the viewport', () => {
   expect(placeFloating({ left: 2, top: 100, width: 40, height: 32 }, { width: 200, height: 100 }, { side: 'bottom', align: 'end', viewport: vp }).left).toBe(8);
@@ -49,4 +49,23 @@ it('maxHeight is never negative for an anchor at the very edge', () => {
   const r = placeFloating({ left: 100, top: 0, width: 80, height: 800 }, { width: 200, height: 100 }, { side: 'bottom', align: 'start', viewport: vp });
   expect(r.maxHeight).toBe(0);
   expect(r.top).toBeGreaterThanOrEqual(8);
+});
+
+// ticket 82: narrow and short windows.
+it('caps width to the viewport and keeps a wide menu fully on-screen (520px window)', () => {
+  const narrow = { width: 520, height: 760 };
+  const r = placeFloating({ left: 90, top: 420, width: 80, height: 28 }, { width: 640, height: 260 }, { side: 'top', align: 'start', viewport: narrow });
+  expect(r.maxWidth).toBe(520 - 16);
+  expect(r.left).toBe(8);
+  expect(r.left + Math.min(640, r.maxWidth)).toBeLessThanOrEqual(520 - 8);
+});
+it('never places an upward menu under the top bar / window buttons', () => {
+  const r = placeFloating({ left: 30, top: 420, width: 80, height: 28 }, { width: 300, height: 900 }, { side: 'top', align: 'start', viewport: { width: 520, height: 760 } });
+  expect(r.side).toBe('top');
+  expect(r.top).toBe(52);
+  expect(r.top + r.maxHeight).toBe(420 - 6);
+});
+it('a tiny viewport falls back to the plain margin at the top', () => {
+  const r = placeFloating({ left: 30, top: 150, width: 80, height: 28 }, { width: 100, height: 400 }, { side: 'top', align: 'start', viewport: { width: 300, height: 180 } });
+  expect(r.top).toBe(8);
 });

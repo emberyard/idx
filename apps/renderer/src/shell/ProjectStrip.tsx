@@ -63,13 +63,16 @@ export function ProjectStrip() {
   useEffect(() => {
     const el = list.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(updateFade);
+    // ticket 82: when the window narrows, the tab in front stays in view (it used to scroll out to the right).
+    const ro = new ResizeObserver(() => { updateFade(); activeTab.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); });
     ro.observe(el);
     return () => ro.disconnect();
   }, [updateFade]);
   // The active tab is always scrolled into view (opening a project, switching with ⌘1…9).
+  const activeTab = useRef<HTMLElement | null>(null);
   useEffect(() => {
     const el = activeId ? tabs.current[activeId] : null;
+    activeTab.current = el ?? null;
     el?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
   }, [activeId, ordered.length]);
   // A plain mouse wheel scrolls the strip sideways (trackpads already send horizontal deltas).
@@ -205,10 +208,12 @@ export function ProjectStrip() {
               />
             ) : (
             // Polish A: × replaces the leading icon on hover (no width change); middle-click closes too.
-            <div role="presentation" className="group/tab relative flex min-w-0 shrink items-center">
+            // ticket 82: no min-w-0 here or on the front tab's span: their automatic minimum is the tab's own minimum
+            // (strip-tab-min), so a crowded strip scrolls instead of letting tabs overlap each other and the +.
+            <div role="presentation" className="group/tab relative flex shrink items-center">
             {id === activeId ? (
             // The tab in front carries a visible menu (ticket 61): Open in new window, Rename, Reveal… (right-click still works).
-            <span className="inline-flex min-w-0 shrink items-center rounded-control bg-hover">
+            <span className="inline-flex shrink items-center rounded-control bg-hover">
               {tabEl}
               <IconButton label={`${p.name}: project actions`} size="xs" variant="ghost-muted" aria-haspopup="menu" aria-expanded={menuFor === id}
                 className="mr-0.5 shrink-0" onClick={(e) => void openMenu(id, e.currentTarget.parentElement ?? e.currentTarget)}>

@@ -34,8 +34,8 @@ function Popover({ anchor, open, onClose, label, children }: { anchor: React.Ref
   if (!open) return null;
   return (
     <Portal>
-      <div ref={panel} role="dialog" aria-label={label} style={pos ? { left: pos.left, top: pos.top, maxHeight: pos.maxHeight } : { visibility: 'hidden' }}
-        className="glass fixed z-50 w-tray animate-popup-in overflow-y-auto overscroll-contain rounded-lg border border-border p-1 text-sm shadow-menu outline-none">
+      <div ref={panel} role="dialog" aria-label={label} style={pos ? { left: pos.left, top: pos.top, maxHeight: pos.maxHeight, maxWidth: pos.maxWidth } : { visibility: 'hidden' }}
+        className="glass app-no-drag fixed z-50 w-tray animate-popup-in overflow-y-auto overscroll-contain rounded-lg border border-border p-1 text-sm shadow-menu outline-none">
         {children}
       </div>
     </Portal>

@@ -1,3 +1,4 @@
+import { cn } from '../lib/cn';
 import { CLAUDE_CLI } from '#config';
 import { productName } from '../lib/productName';
 import { useState } from 'react';
@@ -98,10 +99,16 @@ export function ClaudeCodePath() {
           {check.status === 'loading' && !c ? 'Checking…' : c ? claudeStatusLine(c) : check.error ?? ''}
         </p>
         {shell && (
-          <div data-testid="shell-env-status" data-source={shell.source} className="flex w-full flex-col items-end gap-0.5">
-            <p className={shell.source === 'fallback' ? 'text-xs text-warning-foreground' : 'text-xs text-muted-foreground'}>{shellEnvLine(shell)}</p>
-            <p className="w-full break-all text-right font-mono text-xs text-muted-foreground">{shell.path}</p>
-          </div>
+          // ticket 82: the PATH (often 1000+ characters) is one click away, one entry per line in a capped scroll well,
+          // instead of a wall of wrapped text that pushed the row's label to the middle of the page.
+          <details data-testid="shell-env-status" data-source={shell.source} className="group w-full text-xs">
+            <summary className={cn('cursor-pointer select-none text-right', shell.source === 'fallback' ? 'text-warning-foreground' : 'text-muted-foreground hover:text-foreground')}>
+              {shellEnvLine(shell)}
+            </summary>
+            <pre aria-label="Tools PATH" className="mt-1 max-h-licence-text-max overflow-auto rounded-lg border border-border bg-well p-2 font-mono text-2xs text-well-foreground">
+              {shell.path.split(':').join('\n')}
+            </pre>
+          </details>
         )}
       </div>
     </Row>

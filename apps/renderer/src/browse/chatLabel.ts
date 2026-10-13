@@ -11,6 +11,8 @@ export const previewOf = (x: Session | undefined): string => (x ? chatPreview(x)
 export function chatSecondary(c: { title: string; session: Session | undefined; lastAt: number }, now: number, duplicate: boolean): string {
   const row = { id: c.session?.id ?? c.title, title: c.title, preview: c.session?.preview, lastEventAt: c.lastAt };
   const s = secondaryOf(row, now);
-  if (duplicate) return s;
-  return s === compactTime(c.lastAt, now) ? '' : s;
+  const time = s === compactTime(c.lastAt, now);
+  // ticket 82: the browser row is wide; show the whole stored preview (CSS ellipsizes it), not the sidebar's short cut.
+  if (!time) return previewOf(c.session) || s;
+  return duplicate ? s : '';
 }

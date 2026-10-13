@@ -152,7 +152,9 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
         topBar={<TopBar strip={<ProjectStrip />} />}
         sidebar={view === 'settings' ? <SettingsNav /> : <Sidebar />}
         main={view === 'settings' ? <SettingsView /> : <><ChatView /><TerminalDrawer /></>}
-        panel={projectId ? (
+        // ticket 82: Settings is a full page; the project's right panel (terminal, files…) stays shut there instead of
+        // squeezing it. It comes back as it was on Back to chats.
+        panel={projectId && view !== 'settings' ? (
           <ErrorBoundary label="This panel">
             <RightPanel views={{
               files: <FilesView projectId={projectId} />,

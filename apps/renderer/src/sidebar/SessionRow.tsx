@@ -105,6 +105,8 @@ export function SessionRow({ session, active, slim = false, now, onSelect }: { s
           <StatusGlyph kind={g.kind} label={g.label} />
           <Truncate text={title} className={cn('text-sm font-medium', slim ? 'text-sidebar-muted-foreground' : 'text-sidebar-foreground')} />
           {poppedViewId ? <PictureInPicture2 aria-label="Open in its own window" className="size-icon-status shrink-0 text-sidebar-muted-foreground" /> : null}
+          {/* ticket 82: the chat is continuing in a terminal (ticket 77 handoff); the composer says so too. */}
+          {session.handoff ? <SquareTerminal aria-label="Continuing in terminal" data-handoff className="size-icon-status shrink-0 text-sidebar-muted-foreground" /> : null}
           {/* The ⋯ fades in over the time on hover (opacity only, design language §8). */}
           <span className="ml-auto flex min-w-13 shrink-0 items-center justify-end gap-1 text-xs tabular-nums text-sidebar-muted-foreground transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0">
             {session.pinned ? <Pin aria-label="Pinned" className="size-icon-status" /> : null}

@@ -10,7 +10,9 @@ const base =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/70 ' +
   '[&_svg]:size-icon [&_svg]:shrink-0';
 const variants: Record<ButtonVariant, string> = {
-  primary: 'bg-primary text-primary-foreground shadow-control-highlight hover:bg-primary-hover',
+  // ticket 82: a disabled primary (an empty composer's Send) is a quiet muted fill, not the ink button at 64% that read
+  // as nearly enabled.
+  primary: 'bg-primary text-primary-foreground shadow-control-highlight hover:bg-primary-hover disabled:bg-muted disabled:text-subtle-foreground disabled:opacity-100 disabled:shadow-none',
   outline: 'border border-input bg-popover text-foreground hover:bg-hover [&_svg]:text-muted-foreground',
   ghost: 'text-foreground hover:bg-hover [&_svg]:text-muted-foreground',
   'ghost-muted': 'text-muted-foreground hover:bg-hover hover:text-foreground',

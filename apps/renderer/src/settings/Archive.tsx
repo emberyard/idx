@@ -7,7 +7,7 @@ import { useAsync } from '../lib/useAsync';
 import { useNow } from '../lib/useNow';
 import { useClient, useIdxStore } from '../store/context';
 import { AsyncBoundary, Badge, Button, EmptyState, SkeletonList, toast } from '../ui';
-import { ListFilter, ShowAllButton, useCappedList } from '../ui/ListControls';
+import { ListFilter, NoMatches, ShowAllButton, useCappedList } from '../ui/ListControls';
 
 interface Archived { projects: Project[]; sessions: Session[]; names: Record<string, string> }
 
@@ -86,7 +86,7 @@ export function ArchiveSettings() {
                 ))}
               </ul>
             )}
-            {projectList.query && projectList.matching === 0 ? <p role="status" className="px-4 py-3 text-sm text-muted-foreground">No archived projects match “{projectList.query.trim()}”.</p> : null}
+            <NoMatches list={projectList} noun="archived projects" />
             <ShowAllButton list={projectList} noun="projects" />
           </div>
         </section>
@@ -108,7 +108,7 @@ export function ArchiveSettings() {
                 ))}
               </ul>
             )}
-            {chatList.query && chatList.matching === 0 ? <p role="status" className="px-4 py-3 text-sm text-muted-foreground">No archived chats match “{chatList.query.trim()}”.</p> : null}
+            <NoMatches list={chatList} noun="archived chats" />
             <ShowAllButton list={chatList} noun="chats" />
           </div>
         </section>
