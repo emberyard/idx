@@ -2,10 +2,12 @@
  * Subsystem E entry point (terminals, files, Gemini driver). `startHost` calls `registerSubsystemE(subsystemEContextFrom(host))`
  * so a host started with no flags serves terminal.*, files.* and runs Gemini sessions. `profile.list` stays A's (router).
  */
-import { DEFAULT_PROFILE_ID } from '@idx/protocol/config';
+import { DAY_MS, DATA_PERMISSIONS, DEFAULT_PROFILE_ID, TERMINAL } from '@idx/protocol/config';
+import type { AccountService } from './accounts/account-service.js';
 import type { DriverRegistry } from '@idx/protocol/driver';
 import type { RpcServer } from '@idx/protocol/rpc/server';
-import { nodePtySpawn, type SpawnFn } from '@idx/salvage-pty';
+import { join } from 'node:path';
+import { nodePtySpawn, TerminalStore, type SpawnFn } from '@idx/salvage-pty';
 import type { Log } from './context.js';
 import { invalid } from './errors.js';
 import { FilesService, NotAFileError, PathOutsideRootError } from './files/files-service.js';
@@ -16,7 +18,8 @@ import type { GeminiCliService } from './gemini/gemini-cli-service.js';
 import type { HandoffTarget } from './sessions/session-service.js';
 import type { HostContext } from './start-host.js';
 import { createGeminiDriverFactory, type GeminiAcpWiring } from './terminal/gemini-driver-factory.js';
-import { TerminalService } from './terminal/terminal-service.js';
+import { TerminalService, type TtyProbe } from './terminal/terminal-service.js';
+import { createTtyProbe } from './terminal/tty-probe.js';
 
 export interface SubsystemEContext {
   /** A's RPC server: handlers are validated against the protocol schemas; `broadcast` is the event fan-out. */
@@ -25,6 +28,12 @@ export interface SubsystemEContext {
   pauseChatForHandoff(sessionId: string): Promise<HandoffTarget>;
   /** Plaintext profile env from A's profile store (personal = {}); decrypts saved secrets (IDX-34). */
   profileEnv(profileId: string | undefined): Promise<Record<string, string>>;
+  /** IDX-68: inherited vars the account removes from a terminal's env. */
+  profileEnvUnset?: ((profileId: string | undefined) => Promise<readonly string[]>) | undefined;
+  /** IDX-68: metered accounts need the project's confirm before their env reaches a terminal. */
+  checkConsent?: ((profileId: string | undefined, projectId: string) => void) | undefined;
+  /** IDX-68: an account's CLI sign-in (`account-login` terminals). */
+  accountLogin?: ((accountId: string) => Promise<{ file: string; args: readonly string[]; assign: Record<string, string>; unset: readonly string[] }>) | undefined;
   /** Model alias of the session's profile, for Gemini launches without an explicit model. */
   profileModelFor?: ((sessionId: string) => string | undefined) | undefined;
   projectIdFor?: ((sessionId: string) => string) | undefined;
@@ -34,6 +43,9 @@ export interface SubsystemEContext {
   projectRoots(): readonly string[];
   onClaudeSession?: ((terminalId: string, providerSessionId: string) => void) | undefined;
   log?: Log | undefined;
+  /** IDX-69: the data folder; terminal tabs are saved under `terminals/` (absent = tabs are not saved, e.g. tests). */
+  dataDir?: string | undefined;
+  probe?: TtyProbe | undefined;
   spawn?: SpawnFn | undefined;
   exec?: ExecFn | undefined;
 }
@@ -66,10 +78,25 @@ async function asInvalid<T>(fn: () => Promise<T>): Promise<T> {
 
 export function registerSubsystemE(ctx: SubsystemEContext): SubsystemE {
   const log: Log = ctx.log ?? (() => undefined);
+  const store = ctx.dataDir === undefined ? undefined : new TerminalStore(join(ctx.dataDir, TERMINAL.persistDirName), {
+    maxChars: TERMINAL.persistMaxChars, maxAgeMs: TERMINAL.persistMaxAgeDays * DAY_MS, maxEntries: TERMINAL.persistMaxEntries,
+  }, DATA_PERMISSIONS.fileMode);
+  try {
+    const dropped = store?.prune() ?? [];
+    if (dropped.length > 0) log(`dropped ${dropped.length} saved terminal(s) past retention`);
+  } catch (err) {
+    log('saved terminals sweep failed', err);
+  }
   const terminals = new TerminalService({
+    store,
+    // Real probes only for real PTYs (a test's fake pid must never be looked up on this Mac).
+    probe: ctx.probe ?? (store && !ctx.spawn ? createTtyProbe() : undefined),
     spawn: ctx.spawn ?? nodePtySpawn,
     emit: (event, payload) => ctx.server.broadcast(event, payload),
     profileEnv: (id) => ctx.profileEnv(id),
+    profileEnvUnset: ctx.profileEnvUnset,
+    checkConsent: ctx.checkConsent,
+    accountLogin: ctx.accountLogin,
     pauseChatForHandoff: (sid) => ctx.pauseChatForHandoff(sid),
     onClaudeSession: ctx.onClaudeSession,
   });
@@ -77,10 +104,11 @@ export function registerSubsystemE(ctx: SubsystemEContext): SubsystemE {
   const watcher = new FilesWatcher((e) => ctx.server.broadcast('files.changed', e), undefined, log);
 
   // Params arrive already parsed by the server against the one protocol schema; results are validated on the way out.
-  ctx.server.handle('terminal.open', (p) => terminals.open(p));
+  ctx.server.handle('terminal.open', (p) => terminals.open(p, { persist: true }));
   ctx.server.handle('terminal.write', (p) => { terminals.write(p.terminalId, p.data); return ok; });
   ctx.server.handle('terminal.resize', (p) => { terminals.resize(p.terminalId, p.cols, p.rows); return ok; });
   ctx.server.handle('terminal.close', (p) => { terminals.close(p.terminalId); return ok; });
+  ctx.server.handle('terminal.rerun', async (p) => { await terminals.rerun(p.terminalId); return ok; });
   const guard = new ProjectRootGuard(() => ctx.projectRoots());
   ctx.server.handle('files.tree', (p) => asInvalid(async () => files.tree({ ...p, root: await guard.root(p.root) })));
   ctx.server.handle('files.read', (p) => asInvalid(async () => files.read({ ...p, root: await guard.root(p.root) })));
@@ -95,24 +123,31 @@ export function registerSubsystemE(ctx: SubsystemEContext): SubsystemE {
     drivers: {
       gemini: createGeminiDriverFactory(terminals, { projectIdFor: ctx.projectIdFor, profileModelFor: ctx.profileModelFor }, ctx.geminiAcp),
     },
-    async dispose() { terminals.closeAll(); await watcher.closeAll(); },
+    async dispose() { terminals.shutdown(); await watcher.closeAll(); },
   };
 }
 
 /** Builds the context from A's running host: rpc server, profile store, session service. */
 export function subsystemEContextFrom(
-  host: Pick<HostContext, 'server' | 'profiles' | 'projects' | 'sessions' | 'deps'> & { geminiCli?: Pick<GeminiCliService, 'path' | 'choose'> | undefined; version?: string | undefined },
+  host: Pick<HostContext, 'server' | 'profiles' | 'projects' | 'sessions' | 'deps'> & { accounts?: Pick<AccountService, 'login'> | undefined; geminiCli?: Pick<GeminiCliService, 'path' | 'choose' | 'agyPath' | 'agyModels'> | undefined; version?: string | undefined },
   extra: Partial<Pick<SubsystemEContext, 'spawn' | 'exec' | 'onClaudeSession'>> = {},
 ): SubsystemEContext {
   return {
     server: host.server,
     pauseChatForHandoff: (sessionId) => host.sessions.pauseForHandoff(sessionId),
     profileEnv: (profileId) => host.profiles.resolveEnv(profileId ?? DEFAULT_PROFILE_ID),
+    profileEnvUnset: async (profileId) => (await host.profiles.resolveLaunch(profileId ?? DEFAULT_PROFILE_ID)).unset,
+    checkConsent: (profileId, projectId) => host.profiles.requireConsent(profileId ?? DEFAULT_PROFILE_ID, projectId, false),
+    ...(host.accounts ? { accountLogin: (id: string) => host.accounts!.login(id) } : {}),
     profileModelFor: (sessionId) => host.profiles.get(host.sessions.get(sessionId).profileId).model,
     projectIdFor: (sessionId) => host.sessions.get(sessionId).projectId,
     projectRoots: () => host.projects.list().map((p) => p.path),
     log: host.deps.log,
-    ...(host.geminiCli ? { geminiAcp: { path: () => host.geminiCli!.path(), choose: (env: Record<string, string>) => host.geminiCli!.choose(env), clientVersion: host.version } } : {}),
+    dataDir: host.deps.paths.root,
+    ...(host.geminiCli ? { geminiAcp: {
+      path: () => host.geminiCli!.path(), choose: (env: Record<string, string>) => host.geminiCli!.choose(env), clientVersion: host.version,
+      agyPath: () => host.geminiCli!.agyPath(), agyModels: () => host.geminiCli!.agyModels(),
+    } } : {}),
     ...extra,
   };
 }

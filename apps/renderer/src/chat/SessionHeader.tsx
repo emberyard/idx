@@ -1,4 +1,4 @@
-import { DEFAULT_SESSION_TITLE, keysFor } from '#config';
+import { keysFor } from '#config';
 import { formatShortcut } from '../lib/format';
 import { Archive, ArrowDownToLine, ChevronDown, Copy, Ellipsis, GitFork, Pencil, PictureInPicture2, Pin, PinOff, Smartphone, SquareTerminal } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
@@ -10,7 +10,7 @@ import type { Session } from '../host/rpc';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import type { IdxState } from '../store/store';
 import { fullHistory } from '../store/hydrate';
-import { hasPlaceholderName, selectActiveSessionId } from '../store/selectors';
+import { hasPlaceholderName, selectActiveSessionId, sessionLabel } from '../store/selectors';
 import { PIN_AVAILABLE, useSessionActions } from '../store/sessionActions';
 import { usePrefs } from '../theme/prefs';
 import { useOpenInEntries } from '../lib/editor';
@@ -43,6 +43,7 @@ function PhoneChip({ phone, className }: { phone: PhoneState | undefined; classN
   );
 }
 import { ContextMeter, RunningTray } from './ChatStatus';
+import { AccountChip } from '../accounts/AccountChip';
 
 const chip = 'inline-flex h-control-xs min-w-0 shrink items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground [&_svg]:size-icon-sm [&_svg]:shrink-0';
 
@@ -121,7 +122,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
   const started = session.providerSessionId !== undefined;
   const resume = resumeCommand(session);
   const phoneOn = phone?.status === 'on' || phone?.status === 'connecting';
-  const title = session.title || DEFAULT_SESSION_TITLE;
+  const title = sessionLabel(session);
   // A quick chat's sandbox is named after its first prompt, i.e. the chat title: "x / x" says nothing twice.
   // An untitled quick chat has no place to show either (its generated `chat-<id>` is a folder id, not a name).
   const place = project && !(project.kind === 'sandbox' && (project.name === title || hasPlaceholderName(project))) ? project : undefined;
@@ -193,6 +194,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
           {hasCost(usage) ? `≈ ${formatUsd(usage.totalCostUsd)} · ${formatTokens(usage.totalTokens)} tokens` : `${formatTokens(usage.totalTokens)} tokens`}
         </span>
       ) : null}
+      <AccountChip sessionId={sessionId} className={noDrag} />
       <PhoneChip phone={phone} className={noDrag} />
       {/* ticket 62: background tasks / subagents of this chat, and how full its context window is. */}
       <span className={cn('flex shrink-0 items-center gap-0.5', noDrag)}>

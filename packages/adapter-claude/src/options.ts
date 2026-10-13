@@ -21,10 +21,14 @@ export function mergeEnv(
   base: Record<string, string | undefined>,
   profile: Record<string, string>,
   clientApp?: string | undefined,
+  unset: readonly string[] = [],
 ): Record<string, string | undefined> {
+  // IDX-68: an account first removes inherited vars that would outrank its own sign-in (base only; its own vars win).
+  const kept: Record<string, string | undefined> = { ...base };
+  for (const k of unset) delete kept[k];
   // Profile vars (e.g. API_KEY_21ST, which the user's `claude` alias injects) override the host env. The CLI passes its
   // env on to the MCP servers it spawns and expands `${VAR}` in their config from it, so they see these vars too.
-  const env: Record<string, string | undefined> = { ...base, ...profile };
+  const env: Record<string, string | undefined> = { ...kept, ...profile };
   // Never a child of some other Claude Code session (IDX started from inside one), and its transcript always persists.
   for (const name of Object.keys(env)) if (isClaudeSessionEnv(name)) delete env[name];
   env[CLAUDE_SESSION_ENV.forcePersistence] = '1';
@@ -38,6 +42,8 @@ export interface BuildOptionsInput {
   claudeExecutable: string;
   baseEnv: Record<string, string | undefined>;
   profileEnv: Record<string, string>;
+  /** IDX-68: inherited vars removed before `profileEnv` applies. */
+  envUnset?: readonly string[] | undefined;
   clientApp?: string | undefined;
   model?: string | undefined;
   mode: IdxPermissionMode;
@@ -95,7 +101,7 @@ export function buildQueryOptions(i: BuildOptionsInput): Options {
     // default"), so a live setMode('bypass') works; the session still starts in `permissionMode`.
     allowDangerouslySkipPermissions: true,
     canUseTool: i.canUseTool,
-    env: mergeEnv(i.baseEnv, i.profileEnv, i.clientApp),
+    env: mergeEnv(i.baseEnv, i.profileEnv, i.clientApp, i.envUnset),
   };
   // Ask-mode guard first (edit-guard.ts): "Ask first" asks before every edit, even when another hook says allow.
   const fileHooks: HookCallback[] = [askModeGuardHook(i.cwd)];

@@ -2,6 +2,7 @@ import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { TerminalStore } from '@idx/salvage-pty'
 import { FakePty } from '@idx/salvage-pty/testing'
 import { TerminalService, type TerminalServiceDeps } from './terminal-service.js'
 
@@ -14,7 +15,7 @@ type Ev = { name: string; payload: Record<string, unknown> }
 let events: Ev[]
 const of = (name: string) => events.filter((e) => e.name === name).map((e) => e.payload)
 let clock: number
-const timings = { launchDelayMs: 5, flushMs: 1, quickDeathMs: 50, scrollbackLines: 5000,
+const timings = { launchDelayMs: 5, flushMs: 1, quickDeathMs: 50, scrollbackLines: 5000, persistDebounceMs: 5,
   claudePoll: { initialDelayMs: 0, intervalMs: 5, maxAttempts: 40, startSkewMs: 15_000 } }
 
 function make(over: Partial<TerminalServiceDeps> = {}): TerminalService {
@@ -38,6 +39,16 @@ describe('TerminalService', () => {
     expect(r).toMatchObject({ terminalId: 't1', reattached: false, cols: 140, rows: 45, replay: '' })
     expect(last().req).toMatchObject({ file: '/bin/zsh', args: ['--login'], cols: 140, rows: 45, cwd: '/proj' })
     expect(last().req.env).toMatchObject({ CLAUDE_CODE_USE_BEDROCK: '1', IDX_TERMINAL_ID: 't1' })
+  })
+
+  it('IDX-68: a metered account env never reaches a terminal without the project confirm; removed vars are gone', async () => {
+    const refuse = make({ checkConsent: (id) => { if (id === 'bedrock') throw new Error('billed per token') } })
+    const before = FakePty.spawned.length
+    await expect(refuse.open({ ...params, profileId: 'bedrock' })).rejects.toThrow('billed per token')
+    expect(FakePty.spawned.length).toBe(before)
+    const ok = make({ baseEnv: { PATH: '/bin', ANTHROPIC_API_KEY: 'shell' }, profileEnvUnset: async () => ['ANTHROPIC_API_KEY'] })
+    await ok.open({ ...params, terminalId: 't9', profileId: 'sub' })
+    expect(last().req.env.ANTHROPIC_API_KEY).toBeUndefined()
   })
 
   it('batches data with absolute offsets', async () => {
@@ -141,5 +152,132 @@ describe('TerminalService', () => {
     expect(profileEnv).not.toHaveBeenCalled()
     expect(last().req.env).toMatchObject({ GEMINI_API_KEY: 'k' })
     expect(last().req.env.FROM_LOOKUP).toBeUndefined()
+  })
+})
+
+describe('TerminalService persistence (IDX-69)', () => {
+  const newStore = () => new TerminalStore(join(mkTmp('idx-term-store-'), 'terminals'), { maxChars: 100_000, maxAgeMs: 1e12, maxEntries: 50 })
+  const handoff = { type: 'claude-handoff' as const, sessionId: 's1' }
+
+  it('saves an RPC tab at open and after output (debounced), with cwd and launch; driver PTYs are never saved', async () => {
+    const store = newStore()
+    const svc = make({ store })
+    await svc.open({ ...params, launch: handoff }, { persist: true })
+    expect(store.load('t1', clock)).toMatchObject({ id: 't1', projectId: 'p1', cwd: '/proj', launch: handoff, scrollback: '' })
+    last().emitData('npm test\r\nok 12 passed\r\n')
+    await vi.waitFor(() => expect(store.load('t1', clock)?.scrollback).toContain('ok 12 passed'))
+    await svc.open({ ...params, terminalId: 'drv' })
+    last().emitData('gemini output')
+    await new Promise((r) => setTimeout(r, 20))
+    expect(store.load('drv', clock)).toBeNull()
+  })
+
+  it('restores after a relaunch: dimmed old output + divider, fresh shell in the saved cwd, old command NOT re-run', async () => {
+    const store = newStore()
+    const first = make({ store })
+    await first.open({ ...params, launch: handoff }, { persist: true })
+    await new Promise((r) => setTimeout(r, 10)) // launch line typed
+    last().emitData('\x1b[?1049hTUI\x1b[?1049l\x1b[32mbuild ok\x1b[0m\r\n')
+    first.shutdown() // quit: flushed synchronously
+    expect(last().killed).toBe(true)
+    const pause = vi.fn(async () => ({ providerSessionId: 'prov-1', cwd: '/proj' }))
+    const second = make({ store, pauseChatForHandoff: pause })
+    const r = await second.open({ ...params, launch: handoff }, { persist: true })
+    expect(r.restored).toEqual({ savedAt: expect.any(Number), launch: handoff })
+    expect(r.replay).toContain('\x1b[32m\x1b[2mbuild ok')
+    expect(r.replay).not.toContain('?1049h')
+    expect(r.replay).toMatch(/Restored from .* · new shell below/)
+    expect(last().req.cwd).toBe('/proj')
+    await new Promise((r2) => setTimeout(r2, 20))
+    expect(last().written).toEqual([]) // nothing auto-runs
+    expect(pause).not.toHaveBeenCalled() // the chat keeps its driver until the user asks
+    // Reattach (window reload) still says restored, until Resume is used.
+    expect((await second.open(params, { persist: true })).restored).toBeDefined()
+    await second.rerun('t1')
+    expect(pause).toHaveBeenCalledWith('s1')
+    expect(last().written).toEqual(['command claude --resume prov-1\r'])
+    expect((await second.open(params, { persist: true })).restored).toBeUndefined()
+    await second.rerun('t1')
+    expect(last().written).toHaveLength(1) // once
+  })
+
+  it('follows the shell cwd via the probe and reopens there', async () => {
+    const store = newStore()
+    const svc = make({ store, probe: { cwd: async () => '/proj/sub', secretInput: async () => false } })
+    await svc.open(params, { persist: true })
+    last().emitData('cd sub\r\n')
+    await vi.waitFor(() => expect(store.load('t1', clock)?.cwd).toBe('/proj/sub'))
+    svc.shutdown()
+    await make({ store }).open(params, { persist: true })
+    expect(last().req.cwd).toBe('/proj/sub')
+  })
+
+  it('never writes scrollback while the shell is at a password prompt (text or tty echo-off)', async () => {
+    const store = newStore()
+    let secret = false
+    const svc = make({ store, probe: { cwd: async () => null, secretInput: async () => secret } })
+    await svc.open(params, { persist: true })
+    last().emitData('safe line\r\n')
+    await vi.waitFor(() => expect(store.load('t1', clock)?.scrollback).toContain('safe line'))
+    last().emitData('$ sudo ls\r\n[sudo] password for me: ')
+    await new Promise((r) => setTimeout(r, 30))
+    svc.shutdown()
+    expect(store.load('t1', clock)?.scrollback).not.toContain('sudo')
+    const svc2 = make({ store, probe: { cwd: async () => null, secretInput: async () => secret } })
+    await svc2.open({ ...params, terminalId: 't2' }, { persist: true })
+    secret = true
+    last().emitData('Enter code then: ')
+    await new Promise((r) => setTimeout(r, 30))
+    expect(store.load('t2', clock)?.scrollback).toBe('')
+  })
+
+  it('a restored tab whose record is gone (expired/corrupt) gets a plain shell and an offer, never its launch', async () => {
+    const store = newStore()
+    const pause = vi.fn(async () => ({ providerSessionId: 'prov-1', cwd: '/proj' }))
+    const svc = make({ store, pauseChatForHandoff: pause })
+    const r = await svc.open({ ...params, launch: handoff, restore: true }, { persist: true })
+    await new Promise((r2) => setTimeout(r2, 20))
+    expect(last().written).toEqual([])
+    expect(pause).not.toHaveBeenCalled()
+    expect(r.restored).toEqual({ savedAt: clock, launch: handoff })
+    const c = await svc.open({ ...params, terminalId: 'tc', launch: { type: 'command', file: '/bin/echo', args: ['X'] }, restore: true }, { persist: true })
+    await new Promise((r2) => setTimeout(r2, 20))
+    expect(last().written).toEqual([])
+    expect(c.restored?.launch).toEqual({ type: 'command', file: '/bin/echo', args: ['X'] })
+    await svc.rerun('tc')
+    expect(last().written).toHaveLength(1)
+  })
+
+  it('closing a tab whose shell already exited still deletes its record', async () => {
+    const store = newStore()
+    const svc = make({ store })
+    await svc.open({ ...params, terminalId: 't-exit' }, { persist: true })
+    clock += 10_000
+    last().emitExit(0)
+    expect(store.load('t-exit', clock)).not.toBeNull()
+    svc.close('t-exit')
+    expect(store.load('t-exit', clock)).toBeNull()
+  })
+
+  it('closing a tab deletes its record; an exited shell keeps it', async () => {
+    const store = newStore()
+    const svc = make({ store })
+    await svc.open(params, { persist: true })
+    svc.close('t1')
+    expect(store.load('t1', clock)).toBeNull()
+    await svc.open({ ...params, terminalId: 't3' }, { persist: true })
+    last().emitData('bye\r\n')
+    clock += 10_000
+    last().emitExit(0)
+    expect(store.load('t3', clock)?.scrollback).toContain('bye')
+  })
+
+  it('a captured claude session turns a restored claude tab into Resume of that conversation', async () => {
+    const store = newStore()
+    const sessionsDir = mkTmp('idx-sess-')
+    const svc = make({ store, sessionsDir, home: '/home/me' })
+    await svc.open({ ...params, launch: { type: 'claude' } }, { persist: true })
+    writeFileSync(join(sessionsDir, `${last().pid}.json`), JSON.stringify({ pid: last().pid, sessionId: 'abc-123', cwd: '/proj', startedAt: clock }))
+    await vi.waitFor(() => expect(store.load('t1', clock)?.launch).toEqual({ type: 'claude', resumeId: 'abc-123' }), { timeout: 2000 })
   })
 })

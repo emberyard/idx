@@ -46,7 +46,7 @@ function normalize(w: AppWindow): AppWindow {
 
 export class WindowService {
   /** `views` (IDX-7): a window leaving the restore set takes its popped-out views with it. */
-  constructor(private readonly deps: HostDeps, private readonly views?: ViewService) {}
+  constructor(private readonly deps: HostDeps, private readonly views?: ViewService, private readonly onProjectSwitch?: () => void) {}
 
   list(): AppWindow[] {
     return (this.deps.db.prepare('SELECT * FROM windows ORDER BY rowid').all() as WindowRow[]).map(toWindow);
@@ -72,6 +72,8 @@ export class WindowService {
   saveLayout(input: SaveLayoutInput): AppWindow {
     const current = this.get(input.id);
     const kind = input.kind ?? current.kind;
+    // IDX-67: a different project brought to the front of a window counts as a project switch (metrics only).
+    if (input.activeProjectId != null && input.activeProjectId !== current.activeProjectId) this.onProjectSwitch?.();
     return this.save(normalize({
       id: current.id,
       ...(kind === 'view' ? { kind } : {}),

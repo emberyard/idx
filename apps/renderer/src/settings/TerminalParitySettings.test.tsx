@@ -24,7 +24,7 @@ describe('ticket 63: Settings ▸ General ▸ Phone access for new chats', () =>
   });
 });
 
-describe('Settings ▸ Profiles: environment variables of a Claude profile', () => {
+describe('Settings ▸ Accounts: extra environment variables of a Claude account', () => {
   const setup = () => {
     let profile: Profile = makeProfile({ id: 'personal', label: 'Personal', provider: 'claude', env: { OLD_KEY: '••••' } });
     const client = createFakeHost({
@@ -36,10 +36,14 @@ describe('Settings ▸ Profiles: environment variables of a Claude profile', () 
         return profile;
       },
     });
-    return { ...renderWithIdx(<SettingsView />, { client, state: { view: 'settings', settingsSection: 'profiles' } }) };
+    const r = renderWithIdx(<SettingsView />, { client, state: { view: 'settings', settingsSection: 'profiles' } });
+    // ticket 68: an account's extra variables sit under its Edit.
+    const open = async () => { await r.user.click(await screen.findByRole('button', { name: 'Edit Personal' })); };
+    return { ...r, open };
   };
   it('adds a variable (value never shown back) and the list refreshes', async () => {
-    const { user, client } = setup();
+    const { user, client, open } = setup();
+    await open();
     const form = await screen.findByRole('form', { name: 'Add variable to Personal' });
     expect(screen.getByText(PROFILE_ENV_HELP)).toBeInTheDocument();
     const value = within(form).getByLabelText('Variable value');
@@ -53,7 +57,8 @@ describe('Settings ▸ Profiles: environment variables of a Claude profile', () 
     expect(within(form).getByLabelText('Variable value')).toHaveValue('');
   });
   it('rejects a bad name before anything is sent', async () => {
-    const { user, client } = setup();
+    const { user, client, open } = setup();
+    await open();
     const form = await screen.findByRole('form', { name: 'Add variable to Personal' });
     await user.type(within(form).getByLabelText('Variable name'), '1BAD-NAME');
     await user.type(within(form).getByLabelText('Variable value'), 'x');
@@ -62,7 +67,8 @@ describe('Settings ▸ Profiles: environment variables of a Claude profile', () 
     expect(client.calls.some((c) => c.method === 'profile.setEnv')).toBe(false);
   });
   it('Remove clears one (setEnv with null)', async () => {
-    const { user, client } = setup();
+    const { user, client, open } = setup();
+    await open();
     await user.click(await screen.findByRole('button', { name: 'Remove OLD_KEY' }));
     expect(client.calls).toContainEqual({ method: 'profile.setEnv', params: { profileId: 'personal', name: 'OLD_KEY', value: null } });
     await waitFor(() => expect(screen.queryByText('OLD_KEY=••••')).toBeNull());

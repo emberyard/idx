@@ -1,4 +1,5 @@
-import { CLAUDE_CLI, GEMINI_CLI, LAYOUT, LIFECYCLE, RENDERER, shortcutInfo } from '#config';
+import { CLAUDE_CLI, GEMINI_CLI, GEMINI_ERRORS, LAYOUT, LIFECYCLE, RENDERER, shortcutInfo } from '#config';
+import { ContinueWithAccount } from '../accounts/ContinueWithAccount';
 import { formatShortcut } from '../lib/format';
 import { ArrowUp, Paperclip, Square } from 'lucide-react';
 import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -279,7 +280,13 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
           ? <ClaudeSetupNotice kind="missing" className="mb-2" onRetry={() => { if (text.trim() || att.items.length > 0) void submit('send'); else void actions.retrySession(); }} />
           : stoppedReason === GEMINI_CLI.notFoundMessage
           ? <GeminiSetupNotice kind="missing" className="mb-2" onRetry={() => { if (text.trim() || att.items.length > 0) void submit('send'); else void actions.retrySession(); }} />
-          : <p role="status" data-testid="session-stopped" className="mb-2 rounded-xl border border-border bg-muted px-3 py-2 text-xs text-muted-foreground">This chat stopped: {stoppedReason}. Send a message to start it again.</p>
+          : (
+            <div role="status" data-testid="session-stopped" className="mb-2 flex items-center gap-2 rounded-xl border border-border bg-muted px-3 py-2 text-xs text-muted-foreground">
+              <span className="min-w-0 flex-1">This chat stopped: {stoppedReason}. Send a message to start it again.</span>
+              {/* ticket 68: a usage limit offers another account, by hand only. */}
+              {sessionId && stoppedReason === GEMINI_ERRORS.quota ? <ContinueWithAccount sessionId={sessionId} /> : null}
+            </div>
+          )
       ) : null}
       <form
         aria-label="Composer"

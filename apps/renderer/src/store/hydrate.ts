@@ -7,7 +7,7 @@ import { preferredModel } from '../composer/modelPrefs';
 import { profileForProject, sortProfiles } from './profiles';
 import { createSessionEventQueue } from './eventQueue';
 import { applyProjectChanged, applySessionEvents, applyWindowChanged } from './reduce';
-import { failed, type History, type IdxState, type IdxStore, LOADING, READY } from './store';
+import { failed, navFromSaved, type History, type IdxState, type IdxStore, LOADING, READY } from './store';
 import { selectActiveSessionId, windowPlaces } from './selectors';
 import { loadClaudeDefaults, useClaudeDefaults } from './claudeDefaults';
 
@@ -215,6 +215,13 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
       activeProjectId,
       ...(me?.layout?.rightPanel ? { sidebarOpen: me.layout.sidebarOpen, rightPanel: me.layout.rightPanel, sizes: me.layout.sizes ?? DEFAULT_SIZES } : {}),
       ...(me?.layout?.drawer ? { drawer: me.layout.drawer } : {}),
+      ...(me?.layout?.nav ? { nav: navFromSaved(me.layout.nav) } : {}),
+      // ticket 69: terminal tabs of projects still known (an archived/removed project's tabs are not resurrected).
+      ...(me?.layout?.terminals ? {
+        terminals: Object.fromEntries(Object.entries(me.layout.terminals).filter(([id]) => known.has(id))
+          .map(([id, tabs]) => [id, tabs.map((t) => ({ ...t, restored: true as const }))])),
+      } : {}),
+      ...(me?.layout?.drawerTerminals ? { drawerTerminals: Object.fromEntries(Object.entries(me.layout.drawerTerminals).filter(([id]) => known.has(id))) } : {}),
       // Polish A: the chat that was in front of each tab (selection restore). A chat archived since is dropped below.
       ...(me?.layout?.activeSessionByProject ? { activeSessionByProject: savedChats(me.layout.activeSessionByProject, windowProjectIds) } : {}),
       // D1: a window saved before quick chats moved to the sidebar has no list yet (null): migrated below.

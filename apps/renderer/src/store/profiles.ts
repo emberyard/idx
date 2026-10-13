@@ -1,6 +1,16 @@
-import { DEFAULT_PROFILE_ID } from '#config';
+import { ACCOUNT_KIND_INFO, DEFAULT_PROFILE_ID, type AccountKindInfo } from '#config';
 import type { Profile } from '../host/rpc';
 import { usePrefs } from '../theme/prefs';
+
+/** ticket 68: an account's kind info; a profile from an older host (no kind) is its provider's "your setup". */
+export function kindInfo(p: Pick<Profile, 'kind' | 'provider'>): AccountKindInfo {
+  return ACCOUNT_KIND_INFO[p.kind ?? (p.provider === 'gemini' ? 'gemini-default' : 'claude-default')];
+}
+/** Billed per token: never auto-selected, never a fallback, one confirm per project. */
+export const isMetered = (p: Pick<Profile, 'kind' | 'provider' | 'metered'>): boolean => p.metered ?? kindInfo(p).metered;
+/** The user confirmed this metered account for this project (always true for a non-metered one). */
+export const consentedIn = (p: Profile, projectId: string | null): boolean =>
+  !isMetered(p) || (projectId !== null && (p.consentedProjects ?? []).includes(projectId));
 
 /** Personal (the default Claude profile) first, then other Claude profiles, then the rest; by label within each. */
 export function sortProfiles(list: readonly Profile[]): Profile[] {
@@ -9,19 +19,20 @@ export function sortProfiles(list: readonly Profile[]): Profile[] {
 }
 
 /**
- * Profile for a new session in a project: the last one used there, else the last one used anywhere, else the
- * Settings default, else `personal`, else the first Claude profile, else the first profile. Only ids that still exist.
+ * Account for a new chat in a project: the last one used there, else the last one used anywhere, else the
+ * Settings default, else `personal`, else the first Claude account, else the first account. Only ids that still exist,
+ * and never a metered account (ticket 68: those are picked by hand, every time).
  */
 export function profileForProject(profiles: readonly Profile[], projectId: string | null): string | null {
-  const ids = new Set(profiles.map((p) => p.id));
+  const ids = new Set(profiles.filter((p) => !isMetered(p)).map((p) => p.id));
   const prefs = usePrefs.getState();
   const candidates = [
     projectId ? prefs.profileByProject[projectId] : undefined,
     prefs.lastProfileId ?? undefined,
     prefs.defaultProfileId ?? undefined,
     DEFAULT_PROFILE_ID,
-    profiles.find((p) => p.provider === 'claude')?.id,
-    profiles[0]?.id,
+    profiles.find((p) => p.provider === 'claude' && !isMetered(p))?.id,
+    profiles.find((p) => !isMetered(p))?.id,
   ];
   return candidates.find((id): id is string => id !== undefined && ids.has(id)) ?? null;
 }

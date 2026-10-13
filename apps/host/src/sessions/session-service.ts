@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import { listClaudeSessions, loadClaudeHistory, realSessionFns, transcriptMark, type SessionStoreFns } from '@idx/adapter-claude';
-import { CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, SEARCH, GEMINI_CLI } from '@idx/protocol/config';
+import { ACCOUNTS, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, SEARCH, GEMINI_CLI } from '@idx/protocol/config';
 import type {
   ClaudeSessionDriver, DriverEvents, DriverFactory, DriverMessage, DriverPermission, DriverRegistry, SendInput, SessionDriver, StartOptions,
 } from '@idx/protocol/driver';
@@ -31,6 +31,8 @@ const toSlashCommands = (list: readonly CommandInfo[]): SlashCommand[] => list.m
 }));
 import { TurnSnapshots } from './turn-snapshots.js';
 import { SessionStore, type SessionPatch } from './session-store.js';
+import type { MetricsService } from '../metrics/metrics-service.js';
+import { OBSERVABILITY } from '@idx/protocol/config';
 
 export interface SessionServiceDeps extends HostDeps {
   readonly drivers: DriverRegistry;
@@ -51,6 +53,10 @@ export interface SessionServiceDeps extends HostDeps {
   readonly settings?: { get(): HostSettings } | undefined;
   /** IDX-63: Claude transcript access (terminal chats, history, change marks); the real SDK functions when absent. */
   readonly claudeSessions?: SessionStoreFns | undefined;
+  /** IDX-67: per-day aggregate usage counters (never content). Absent in tests that don't check them. */
+  readonly metrics?: Pick<MetricsService, 'count' | 'timing'> | undefined;
+  /** IDX-67: a chat's CLI failed (an error record; ids only, the message is redacted by the store). */
+  readonly recordError?: ((message: string, sessionId: string) => void) | undefined;
 }
 
 const NO_CLAUDE_DEFAULTS: ClaudeDefaults = { permissionMode: null, remoteControlAtStartup: false, showThinkingSummaries: true };
@@ -68,6 +74,8 @@ export interface CreateSessionInput {
   title?: string | undefined;
   model?: string | undefined;
   permissionMode?: PermissionMode | undefined;
+  /** IDX-68: the user just confirmed this metered account for the project. */
+  meteredConsent?: boolean | undefined;
 }
 
 /** How to bring a driver up: fresh, or from a provider transcript (optionally forked). */
@@ -134,6 +142,10 @@ export interface AnswerExtra {
 export class SessionService {
   private readonly store: SessionStore;
   private readonly live = new Map<string, LiveDriver>();
+  /** IDX-67: send time per session until its first streamed token (first-token latency). */
+  private readonly sentAt = new Map<string, number>();
+  /** IDX-67: completed message ids already counted (a re-delivered message is never counted twice). */
+  private readonly counted = new Set<string>();
   /** IDX-46: why the last launch of a session failed, so `send` can rethrow a typed error (e.g. ClaudeNotFound). */
   private readonly launchErrors = new Map<string, unknown>();
   /**
@@ -167,6 +179,11 @@ export class SessionService {
     return s;
   }
 
+  /** IDX-67: chats with a running CLI process. */
+  liveCount(): number {
+    return this.live.size;
+  }
+
   isLive(id: string): boolean {
     return this.live.has(id);
   }
@@ -178,6 +195,8 @@ export class SessionService {
     await this.ensureCli(input.kind);
     const project = this.deps.projects.get(input.projectId);
     const profile = this.deps.profiles.get(input.profileId ?? DEFAULT_PROFILE_ID);
+    // IDX-68: a metered account runs only where the user confirmed it (never picked by IDX on its own).
+    this.deps.profiles.requireConsent(profile.id, project.id, input.meteredConsent);
     const now = this.deps.now();
     const session: Session = {
       id: newId(), projectId: project.id, profileId: profile.id, kind: input.kind,
@@ -188,6 +207,8 @@ export class SessionService {
       createdAt: now, updatedAt: now, lastEventAt: now, pinned: false, archived: false,
     };
     this.store.insertSession(session);
+    this.keepQuickChatSingle(project.id, session.kind);
+    this.deps.metrics?.count(`chats.started.${session.kind}`);
     this.emit(session.id, { type: 'session', session: this.get(session.id) });
     try {
       await this.launch(session, { kind: 'start' });
@@ -206,6 +227,8 @@ export class SessionService {
     const { firstPrompt, ...sessionInput } = input;
     const kind = this.kindFor('claude', sessionInput.profileId); // IDX-38: a Gemini profile starts a Gemini chat
     this.factoryFor(kind);
+    // IDX-68: a new quick chat's folder has no confirms yet; a metered account needs this request's confirm.
+    if (sessionInput.profileId && this.deps.profiles.isMetered(sessionInput.profileId) && sessionInput.meteredConsent !== true) throw conflict(ACCOUNTS.copy.meteredRequired);
     await this.ensureCli(kind); // before the sandbox exists: a missing CLI leaves nothing behind
     const project = await this.deps.projects.createSandbox({ name: quickChatName(), autoNamed: true, firstPrompt });
     try {
@@ -238,7 +261,11 @@ export class SessionService {
   unarchive(id: string): Session {
     const session = this.get(id);
     if (this.deps.projects.get(session.projectId).archived) this.deps.projects.unarchive(session.projectId);
-    return session.archived ? this.update(id, { archived: false }) : session;
+    if (!session.archived) return session;
+    const restored = this.update(id, { archived: false });
+    // IDX-66: a restored chat next to another one in a quick chat makes it a project (one quick chat = one conversation).
+    this.keepQuickChatSingle(session.projectId, session.kind);
+    return restored;
   }
 
   /** Settings ▸ Connections (audit Later): MCP servers of `id` when it runs, else of the most recent running Claude session. */
@@ -285,7 +312,9 @@ export class SessionService {
     const driver = this.requireLive(id);
     const first = !this.store.hasUserMessage(id);
     try {
+      if (session.status !== 'working') this.sentAt.set(id, this.deps.now());
       const sent = await driver.send(toSendInput(input));
+      this.deps.metrics?.count(`prompts.${session.kind}`);
       if (first) this.titleFromFirstPrompt(id, input.text);
       return sent;
     } catch (err) {
@@ -389,6 +418,7 @@ export class SessionService {
     for (const c of history.checkpoints) this.store.setCheckpoint(c.messageId, c.checkpointId);
     // The mark also tells resume that this conversation exists even if it shows no user text (image-only, commands).
     this.store.setTranscriptMark(session.id, mark ?? { lastModified: info.lastModified, fileSize: info.fileSize ?? 0, leaf: null });
+    this.keepQuickChatSingle(project.id, session.kind);
     const out = this.get(session.id);
     this.emit(session.id, { type: 'session', session: out });
     return out;
@@ -540,6 +570,22 @@ export class SessionService {
    * transcript yet, so it is started fresh. Failure never throws: the session shows
    * "Resume failed" (status `error`) instead of silently becoming something else.
    */
+  /**
+   * IDX-68 "Continue with another account…": the user moves this chat to another account of the same CLI (never
+   * automatic, never a silent fallback). A metered target needs a confirm for the project. The running driver stops;
+   * the chat resumes on the new account (its transcript is shared into IDX-made account folders).
+   */
+  async setAccount(id: string, profileId: string, meteredConsent?: boolean): Promise<Session> {
+    const session = this.get(id);
+    const target = this.deps.profiles.get(profileId);
+    if (session.kind === 'shell' || target.provider !== session.kind) throw conflict(`${target.label} is not a ${session.kind === 'gemini' ? 'Gemini' : 'Claude'} account`);
+    this.deps.profiles.requireConsent(profileId, session.projectId, meteredConsent);
+    if (session.profileId === profileId) return session;
+    await this.stop(id);
+    this.update(id, { profileId });
+    return this.resume(id);
+  }
+
   resume(id: string, opts: { quietIfCliMissing?: boolean } = {}): Promise<Session> {
     const inFlight = this.resuming.get(id);
     if (inFlight) return inFlight;
@@ -623,6 +669,7 @@ export class SessionService {
     };
     this.store.insertSession(session);
     this.store.copyMessages(source.id, session.id);
+    this.keepQuickChatSingle(session.projectId, session.kind);
     // IDX-62: the fork's CLI never ran the source's tasks; copied "running" rows would never end.
     this.store.stopStaleTasks('Not part of this fork', this.deps.now(), session.id);
     this.emit(session.id, { type: 'session', session: this.get(session.id) });
@@ -662,11 +709,11 @@ export class SessionService {
     const out: Session[] = [];
     for (const id of first) {
       const s = this.store.getSession(id);
-      if (!s || seen.has(id) || s.archived || !eagerResumable(s)) continue;
+      if (!s || seen.has(id) || s.archived || !eagerResumable(s) || this.meteredQuiet(s)) continue;
       seen.add(id);
       out.push(s);
     }
-    for (const s of this.store.recentResumable(['claude', 'gemini'], count).filter(eagerResumable)) {
+    for (const s of this.store.recentResumable(['claude', 'gemini'], count).filter((x) => eagerResumable(x) && !this.meteredQuiet(x))) {
       if (out.length >= Math.max(count, seen.size)) break;
       if (!seen.has(s.id)) { seen.add(s.id); out.push(s); }
     }
@@ -699,6 +746,16 @@ export class SessionService {
 
   // ---- internals ----
 
+  /**
+   * IDX-66: one quick chat = one conversation. A second chat landing in a quick chat anyway (an older client's ⌘T, Fork, a
+   * terminal import) saves it as a project in place, so the sidebar never shows a quick chat holding several chats.
+   */
+  private keepQuickChatSingle(projectId: string, kind: SessionKind): void {
+    if (kind === 'shell') return;
+    const project = this.deps.projects.get(projectId);
+    if (project.kind === 'sandbox' && this.deps.projects.chatCount(projectId) > 1) this.deps.projects.saveAsProject(projectId);
+  }
+
   /** First prompt: names a default-named sandbox (every window sees it via project.changed) and an untitled session. */
   private titleFromFirstPrompt(id: string, text: string): void {
     this.guard(id, 'auto-title', () => {
@@ -712,6 +769,11 @@ export class SessionService {
   private async ensureCli(kind: SessionKind): Promise<string | undefined> {
     if (kind === 'gemini') { await this.deps.geminiCli?.ensure(); return undefined; }
     return kind === 'claude' && this.deps.claudeCli ? this.deps.claudeCli.ensure() : undefined;
+  }
+
+  /** IDX-68: a chat on a metered account is never woken by IDX on its own (no eager resume at startup). */
+  private meteredQuiet(s: Session): boolean {
+    try { return this.deps.profiles.isMetered(s.profileId); } catch { return false; }
   }
 
   /** IDX-38: a chat follows its profile's provider (a Gemini profile never runs Claude). */
@@ -764,8 +826,12 @@ export class SessionService {
     // IDX-63: thinking summaries like the terminal (`showThinkingSummaries`; summaries unless turned off).
     if (session.kind === 'claude' && this.claudeDefaults().showThinkingSummaries) opts.thinkingDisplay = CLAUDE_PARITY.defaultThinkingDisplay;
     try {
+      // IDX-68 defence in depth: every launch (start, resume, fork, eager) re-checks a metered account's confirm.
+      this.deps.profiles.requireConsent(session.profileId, session.projectId, false);
       // Decrypted only here, for the spawn (IDX-34); a locked or unavailable secret store fails the launch.
-      opts.profileEnv = await this.deps.profiles.resolveEnv(session.profileId);
+      const launchEnv = await this.deps.profiles.resolveLaunch(session.profileId);
+      opts.profileEnv = launchEnv.env;
+      opts.envUnset = launchEnv.unset;
       if (from.kind === 'resume') await entry.driver.resume({ ...opts, providerSessionId: from.providerSessionId, fork: from.fork });
       else await entry.driver.start(opts);
       this.captureModels(entry.driver, session.projectId);
@@ -792,7 +858,7 @@ export class SessionService {
     };
     const offs = [
       on('message', (m) => this.onMessage(sessionId, m)),
-      on('delta', (d) => { deltas.push(d); }),
+      on('delta', (d) => { this.firstToken(sessionId); deltas.push(d); }),
       on('permission', (p) => this.onPermission(sessionId, p)),
       on('permissionResolved', (r) => this.onPermissionResolved(sessionId, r.id, r.resolvedAs)),
       on('status', (st) => {
@@ -814,6 +880,8 @@ export class SessionService {
         this.setPhone(sessionId, { status: 'off' });
       }),
       on('failure', (f) => {
+        this.deps.metrics?.count('errors.session');
+        this.deps.recordError?.(f.message, sessionId);
         this.setStatus(sessionId, 'error', { attention: 'error', error: f.message });
         this.setPhone(sessionId, { status: 'off' }); // the CLI (and its Remote Control link) is gone
       }),
@@ -836,7 +904,38 @@ export class SessionService {
     const out = m.partial || m.queued ? message : this.store.upsertMessage(message);
     this.store.updateSession(sessionId, { lastEventAt: this.deps.now() });
     this.emit(sessionId, { type: 'message', message: out });
-    if (!m.partial && !m.queued) this.trackTurn(sessionId, out);
+    if (!m.partial && !m.queued) { this.trackTurn(sessionId, out); this.countMessage(sessionId, out); }
+  }
+
+  /** IDX-67: send → first streamed token, once per send (a missing delta stream records nothing). */
+  private firstToken(sessionId: string): void {
+    const t0 = this.sentAt.get(sessionId);
+    if (t0 === undefined || !this.deps.metrics) return;
+    this.sentAt.delete(sessionId);
+    const ms = this.deps.now() - t0;
+    if (ms <= OBSERVABILITY.metrics.firstTokenMaxMs) this.deps.metrics.timing('firstToken', ms);
+  }
+
+  /** IDX-67: tool calls by name, and a turn's tokens and cost by model, from a completed message. Names only. */
+  private countMessage(sessionId: string, message: Message): void {
+    const metrics = this.deps.metrics;
+    if (!metrics || message.role === 'user' || this.counted.has(message.id)) return;
+    this.counted.add(message.id);
+    if (this.counted.size > OBSERVABILITY.metrics.seenMessagesMax) {
+      const oldest = this.counted.values().next().value;
+      if (oldest !== undefined) this.counted.delete(oldest);
+    }
+    const session = this.store.getSession(sessionId);
+    const model = session?.model ?? 'default';
+    for (const part of message.parts) {
+      if (part.type === 'tool_use') metrics.count(`tools.${part.name}`);
+      else if (part.type === 'usage') {
+        metrics.count(`turns.${session?.kind ?? 'unknown'}`);
+        metrics.count(`tokens.in.${model}`, part.inputTokens);
+        metrics.count(`tokens.out.${model}`, part.outputTokens);
+        metrics.count(`cost.${model}`, part.costUsd);
+      }
+    }
   }
 
   /**
@@ -882,6 +981,8 @@ export class SessionService {
     if (!current || current.sessionId !== sessionId) return undefined;
     if (current.resolvedAs !== undefined) return current;
     const resolved = this.store.resolvePermission(permissionId, resolution);
+    if (resolution === 'deny') this.deps.metrics?.count('denials');
+    else if (resolution !== 'cancelled') this.deps.metrics?.count('approvals');
     this.emit(sessionId, { type: 'permission', permission: resolved });
     return resolved;
   }
