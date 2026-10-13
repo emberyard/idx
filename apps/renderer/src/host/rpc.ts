@@ -11,8 +11,8 @@ export type {
 } from '@idx/protocol/schemas';
 import type { View } from '@idx/protocol/schemas';
 export type { View };
-import type { Activity, Attention, ClaudeCheck, ClaudeDefaults, FileDiff, HostSettings, McpServer, Message, ModelInfo, Permission, PermissionDecision, PermissionMode, PhoneState, Profile, Project, SecretsStatus, Session, SessionSearchHit, SlashCommand, TerminalChat, GeminiCheck } from '@idx/protocol/schemas';
-export type { ClaudeCheck, ClaudeDefaults, McpServer, PhoneState, SecretsStatus, SessionSearchHit, TerminalChat, GeminiCheck };
+import type { Activity, Attention, ClaudeCheck, ClaudeDefaults, FileDiff, HostSettings, McpServer, Message, ModelInfo, Permission, PermissionDecision, PermissionMode, PhoneState, Profile, Project, SecretsStatus, Session, SessionSearchHit, ShellEnvStatus, SlashCommand, TerminalChat, GeminiCheck } from '@idx/protocol/schemas';
+export type { ClaudeCheck, ClaudeDefaults, McpServer, PhoneState, SecretsStatus, SessionSearchHit, ShellEnvStatus, TerminalChat, GeminiCheck };
 
 /** Wire layout (A's loose object) plus the renderer's remembered panel tab. */
 export type PanelLayout = WirePanelLayout & {
@@ -93,6 +93,10 @@ export interface RpcMap {
   /** ticket 47 pre-flight (Home, Settings ▸ Claude Code). `ignoreSetting` = Detect. */
   'claude.check': { params: { ignoreSetting?: boolean }; result: ClaudeCheck };
   'gemini.check': { params: { ignoreSetting?: boolean; profileId?: string }; result: GeminiCheck };
+  /** The PATH (and its source) every child of the host gets; null before the host resolved it. */
+  'shellEnv.status': { params: Empty; result: ShellEnvStatus | null };
+  /** Re-runs the login shell (Settings ▸ Claude Code ▸ Refresh). */
+  'shellEnv.refresh': { params: Empty; result: ShellEnvStatus };
   /** Without `projectId`: every project's sessions (Home's recents). Archived ones are left out either way. */
   'session.list': { params: { projectId?: string; includeArchived?: boolean }; result: Session[] };
   /** One history page, oldest first; the cursor is the oldest loaded message (`beforeTs` + `beforeId`). */

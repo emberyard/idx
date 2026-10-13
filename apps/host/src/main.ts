@@ -1,5 +1,6 @@
 import { ENV_DATA_DIR, ENV_FAKE_DRIVER, ENV_SECRETS_PROVIDER_STDIN, SECRETS, scrubClaudeSessionEnv } from '@idx/protocol/config';
 import { readClaudeDefaults } from './claude/user-settings.js';
+import { ShellEnvService } from './env/shell-env.js';
 import { defaultDrivers, defaultModelProbe } from './drivers.js';
 import { installLastResortHandlers } from './last-resort.js';
 import { readFirstLine } from './secrets/stdin-token.js';
@@ -9,6 +10,12 @@ import { startHost } from './start-host.js';
 // host starts (chats, terminals, the model probe) gets a clean env and keeps its transcript.
 const scrubbed = scrubClaudeSessionEnv(process.env);
 if (scrubbed.length > 0) console.error(`[idx-host] removed inherited Claude Code session env: ${scrubbed.join(', ')}`);
+
+// Dock launch fix: launchd gave us `/usr/bin:/bin:/usr/sbin:/sbin`. Merge the user's login-shell env (PATH, nvm,
+// Homebrew, locale) into process.env once, before anything is spawned; every child env is built from process.env.
+// The session markers are scrubbed again after the merge, so the shell cannot bring them back.
+const shellEnv = new ShellEnvService({ target: process.env, log: (message) => { console.error(`[idx-host] ${message}`); } });
+await shellEnv.refresh();
 
 // IDX-34: the desktop's one-time provider token arrives on stdin (never in env, where `ps eww` would show it).
 const secretsProviderToken = process.env[ENV_SECRETS_PROVIDER_STDIN] === '1'
@@ -26,7 +33,7 @@ const host = await startHost({
   // IDX-63: new chats start like a terminal `claude` (defaultMode, thinking summaries, Remote Control at startup).
   ...(process.env[ENV_FAKE_DRIVER] === '1' ? {} : { claudeDefaults: () => readClaudeDefaults(), checkTranscripts: true }),
   modelProbe: ({ claudeCli, paths }) => defaultModelProbe(process.env, { ensureClaude: () => claudeCli.ensure(), cwd: paths.root }),
-  secretsProviderToken, ...(dataDir ? { dataDir } : {}),
+  shellEnv, secretsProviderToken, ...(dataDir ? { dataDir } : {}),
 });
 // The only stdout line. The desktop supervisor matches on pid; the token is read from the 0600 lockfile, never printed.
 process.stdout.write(`${JSON.stringify({ type: 'ready', port: host.port, pid: process.pid })}\n`);

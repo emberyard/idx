@@ -1,8 +1,8 @@
-import { execFile } from 'node:child_process';
 import { constants } from 'node:fs';
 import { access, readdir, stat } from 'node:fs/promises';
 import { delimiter, join } from 'node:path';
 import { CLAUDE_CLI, ENV_CLAUDE_PATH, expandHome } from '@idx/protocol/config';
+import { cachedLoginShell, realLoginShellEnv } from '../env/login-shell.js';
 
 /** What differs between the CLIs IDX looks for (claude, gemini): the binary, its env override and fixed dirs. */
 export interface CliSpec { binaryName: string; envPath: string; candidateDirs: readonly string[] }
@@ -31,26 +31,22 @@ export type Resolution =
   | { found: true; path: string; source: ClaudeCliSource; tried: string[]; ignoredPath?: string | undefined }
   | { found: false; tried: string[]; ignoredPath?: string | undefined };
 
-const PATH_MARK = '__IDX_LOGIN_PATH__';
-
 /**
  * A GUI app launched from Finder gets launchd's thin PATH, not the one the user's shell rc builds (nvm, ~/.local/bin,
- * Homebrew). Like VS Code / `shell-env`, ask an interactive login shell for its PATH. The PATH is printed between
- * markers so rc-file noise is ignored, and we search it ourselves rather than trust `command -v`, which prints an
- * alias or function definition (e.g. `alias claude=…`) instead of a path when `claude` is aliased.
+ * Homebrew). The login shell's PATH comes from the same probe the host uses for its whole env (`realLoginShellEnv`,
+ * output between markers so rc-file noise is ignored). We search that PATH ourselves rather than trust `command -v`,
+ * which prints an alias or function definition (e.g. `alias claude=…`) instead of a path when `claude` is aliased.
  */
-export const realLoginShellPath: ResolverIo['loginShellPath'] = (shell, timeoutMs) =>
-  new Promise((resolve) => {
-    execFile(shell, ['-ilc', `printf '%s%s%s' '${PATH_MARK}' "$PATH" '${PATH_MARK}'`],
-      { timeout: timeoutMs, killSignal: 'SIGKILL', env: { ...process.env, TERM: 'dumb' } },
-      (err, stdout) => {
-        const out = String(stdout);
-        const start = out.indexOf(PATH_MARK);
-        const end = start < 0 ? -1 : out.indexOf(PATH_MARK, start + PATH_MARK.length);
-        const timedOut = err !== null && (err as NodeJS.ErrnoException & { killed?: boolean }).killed === true;
-        resolve({ path: start >= 0 && end > start ? out.slice(start + PATH_MARK.length, end) : null, timedOut });
-      });
-  });
+export const realLoginShellPath: ResolverIo['loginShellPath'] = async (shell, timeoutMs) => {
+  const r = await realLoginShellEnv(shell, timeoutMs);
+  return { path: r.env?.PATH ?? null, timedOut: r.timedOut };
+};
+
+/** The host resolved its login env at startup (ShellEnvService): reuse that answer instead of running the shell again. */
+const cachedOrRealLoginShellPath: ResolverIo['loginShellPath'] = (shell, timeoutMs) => {
+  const c = cachedLoginShell();
+  return c && c.shell === shell ? Promise.resolve({ path: c.path, timedOut: c.timedOut }) : realLoginShellPath(shell, timeoutMs);
+};
 
 export const realIo: ResolverIo = {
   async isExecutable(path) {
@@ -69,7 +65,7 @@ export const realIo: ResolverIo = {
       return [];
     }
   },
-  loginShellPath: realLoginShellPath,
+  loginShellPath: cachedOrRealLoginShellPath,
 };
 
 /** `v22.10.1` > `v20.9.0`: numeric, newest first. Non-version names sort last. */

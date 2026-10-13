@@ -1,7 +1,7 @@
 import { CLAUDE_CLI } from '#config';
 import { productName } from '../lib/productName';
 import { useState } from 'react';
-import type { ClaudeCheck } from '../host/rpc';
+import type { ClaudeCheck, ShellEnvStatus } from '../host/rpc';
 import { errorMessage } from '../lib/useAsync';
 import { useClient } from '../store/context';
 import { useAsync } from '../lib/useAsync';
@@ -22,6 +22,14 @@ export function claudeStatusLine(c: ClaudeCheck): string {
   return `${who}${auth}${ignored}`;
 }
 
+/** Where the PATH every chat, terminal and tool gets came from (Dock launch fix). */
+export function shellEnvLine(e: ShellEnvStatus): string {
+  const how = e.source === 'login-shell'
+    ? `from your login shell (${e.shell}, ${Math.round(e.durationMs)} ms)`
+    : `${e.shell} ${e.timedOut ? 'timed out' : 'failed'}${e.error ? ` (${e.error})` : ''}; using the usual install folders`;
+  return `Tools PATH ${how}`;
+}
+
 /**
  * ticket 47: Settings ▸ General ▸ Claude Code. Empty = find it automatically (shell PATH, then the usual install
  * locations). Detect fills in what the app finds on its own; the line below always says what will actually run.
@@ -33,6 +41,21 @@ export function ClaudeCodePath() {
   const check = useAsync(() => client.call('claude.check', {}), [nonce]);
   const [draft, setDraft] = useState<string | null>(null);
   const [detecting, setDetecting] = useState(false);
+  const shellEnv = useAsync(() => client.call('shellEnv.status', {}), []);
+  const [env, setEnv] = useState<ShellEnvStatus | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const refresh = async () => {
+    setRefreshing(true);
+    try {
+      setEnv(await client.call('shellEnv.refresh', {}));
+      setNonce((n) => n + 1);
+    } catch (err) {
+      toast({ title: "Couldn't refresh the shell environment", description: errorMessage(err), tone: 'error' });
+    } finally {
+      setRefreshing(false);
+    }
+  };
+  const shell = env ?? shellEnv.data ?? null;
   const saved = settings.data?.claudePath ?? '';
   const value = draft ?? saved;
   const save = async (path: string) => {
@@ -67,11 +90,19 @@ export function ClaudeCodePath() {
             onChange={(e) => setDraft(e.target.value)} onBlur={() => { if (draft !== null) void save(draft); }}
             onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
           <Button size="sm" variant="outline" disabled={detecting} onClick={() => void detect()}>{detecting ? 'Detecting…' : 'Detect'}</Button>
+          <Button size="sm" variant="outline" disabled={refreshing} title="Re-read PATH and other settings from your login shell"
+            onClick={() => void refresh()}>{refreshing ? 'Refreshing…' : 'Refresh'}</Button>
         </div>
         <p role="status" data-testid="claude-path-status" data-found={c ? String(c.found) : undefined}
           className={c && !c.found ? 'text-xs text-warning-foreground' : 'text-xs text-muted-foreground'}>
           {check.status === 'loading' && !c ? 'Checking…' : c ? claudeStatusLine(c) : check.error ?? ''}
         </p>
+        {shell && (
+          <div data-testid="shell-env-status" data-source={shell.source} className="flex w-full flex-col items-end gap-0.5">
+            <p className={shell.source === 'fallback' ? 'text-xs text-warning-foreground' : 'text-xs text-muted-foreground'}>{shellEnvLine(shell)}</p>
+            <p className="w-full break-all text-right font-mono text-xs text-muted-foreground">{shell.path}</p>
+          </div>
+        )}
       </div>
     </Row>
   );

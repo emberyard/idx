@@ -27,6 +27,7 @@ import { ViewService } from './views/view-service.js';
 
 import { HOST_VERSION } from './version.js';
 import { GeminiCliService } from './gemini/gemini-cli-service.js';
+import type { ShellEnvService } from './env/shell-env.js';
 import type { ClaudeDefaults } from '@idx/protocol/schemas';
 import type { SessionStoreFns } from '@idx/adapter-claude';
 
@@ -49,6 +50,8 @@ export interface StartHostOptions {
   claudeCli?: ClaudeCliService | undefined;
   /** IDX-38: injectable Gemini CLI finder (tests). */
   geminiCli?: GeminiCliService | undefined;
+  /** The login-shell env main.ts merged into process.env (Settings ▸ Refresh re-runs it). Absent = not managed. */
+  shellEnv?: ShellEnvService | undefined;
   eagerResume?: number | undefined;
   register?: ((ctx: HostContext) => void | Promise<void>) | undefined;
   /** Subsystem E (terminals, files, Gemini driver) is always on; tests may inject a fake PTY spawner. */
@@ -163,7 +166,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     ...(options.claudeSessions ? { claudeSessions: options.claudeSessions } : {}),
   });
   applySandboxCleanup(projects, settings, log);
-  registerCoreHandlers(server, { profiles, projects, windows, views, attention, sessions, settings, secrets, claudeCli, geminiCli }, { version: HOST_VERSION, now });
+  registerCoreHandlers(server, { profiles, projects, windows, views, attention, sessions, settings, secrets, claudeCli, geminiCli, shellEnv: options.shellEnv }, { version: HOST_VERSION, now });
   const subsystemE = registerSubsystemE(subsystemEContextFrom({
     deps, server, profiles, projects, sessions, version: HOST_VERSION,
     // IDX-38: real CLIs → Gemini chats over ACP; the fake-driver/test host keeps terminal-only Gemini.

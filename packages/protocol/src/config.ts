@@ -378,6 +378,32 @@ export const CLAUDE_CLI = {
   pathMaxLength: 4096,
 } as const;
 
+/**
+ * Login-shell environment (Dock launch fix). A GUI app started from the Dock/Finder gets launchd's PATH
+ * (`/usr/bin:/bin:/usr/sbin:/sbin`), so every child (chats → Claude's Bash tool, terminals, Gemini, the model probe)
+ * could not find node / pnpm / brew / gh. Like VS Code and `shell-env`, the host asks `$SHELL -ilc` for its `env` once
+ * at startup (and again on Settings ▸ Refresh) and merges it into its own env before anything is spawned.
+ */
+export const LOGIN_ENV = {
+  /** A slow rc file (prompts, network, plugin managers) must not hold the host start: the desktop waits 20 s for ready. */
+  timeoutMs: 10_000,
+  /** Output cap for the `env` dump (rc banners included). */
+  maxOutputBytes: 4 * 1024 * 1024,
+  /** Printed around `env -0`; a random suffix per call keeps rc noise (and any echo of the command) out of the parse. */
+  markerPrefix: '__IDX_LOGIN_ENV_',
+  /** Taken from the login shell even when the host already has a value: pure user configuration. */
+  loginWinsNames: ['LANG'] as readonly string[],
+  loginWinsPrefixes: ['NVM_', 'HOMEBREW_', 'LC_'] as readonly string[],
+  /** Never taken from the login shell: IDX's own and Electron's switches (whatever IDX set explicitly stays). */
+  protectedNames: ['IDX'] as readonly string[],
+  protectedPrefixes: ['IDX_', 'ELECTRON_'] as readonly string[],
+  /** Describe the probe shell itself, not the user's setup. */
+  skipNames: ['_', 'SHLVL', 'PWD', 'OLDPWD', 'TERM', 'PS1', 'PS2', 'PS3', 'PS4', 'PROMPT', 'RPROMPT', 'COLUMNS', 'LINES'] as readonly string[],
+  skipPrefixes: ['TERM_SESSION_', 'SHELL_SESSION_', 'ITERM_'] as readonly string[],
+  /** When the login shell fails: these lead PATH (if they exist), then CLAUDE_CLI.candidateDirs, then the current PATH. */
+  fallbackLeadDirs: ['/opt/homebrew/bin', '/usr/local/bin'] as readonly string[],
+} as const;
+
 /** Expands a leading `~/` of a `CLAUDE_CLI` path against `home`. Pure (browser-safe). */
 export function expandHome(path: string, home: string): string {
   return path === '~' ? home : path.startsWith('~/') ? joinPath(home, path.slice(2)) : path;
