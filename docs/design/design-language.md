@@ -130,6 +130,8 @@ Rules:
 - **Buttons.** Variants are default (primary), outline (popover bg + input border), ghost, ghost-muted, secondary, destructive and glass (`ui/button.tsx:41-67`). Disabled is opacity .64.
 - **Inputs.** `rounded-lg border-input bg-background shadow-xs/5`, h-7.5 desktop, focus ring `ring/24` (`ui/input.tsx:25,68`).
 - **Menus / command palette.** `dropdown-glass` + lg radius + p-1. Items are min-h-7, `text-sm`, rounded-sm and highlighted with accent (`ui/menu.tsx:51-88`). The palette is a glass dialog in 2xl with a search icon inset and borderless input (`ui/command.tsx:105-155`).
+- **Floating layers never leave the window (IDX-82).** `ui/floating.ts` is the one placement rule: menus, tooltips and popovers cap to the viewport width (less `layout.viewportMargin` each side) and stay below the top bar (`layout.floatTopInset` = `topbar`: the macOS window buttons and the drag strip live there). Menus are at most `menu-max` wide and wrap long descriptions. Dialogs cap to the window below the top bar and scroll inside. All floating layers are `app-no-drag`. The composer's `/` and `@` menu is opaque (`bg-popover`), not glass: it sits inside the composer's own backdrop blur, so glass there shows text through.
+- **One of a few choices (IDX-82).** `ui/Segmented` (a radiogroup), never plain browser radios: the picked segment is the raised `popover` surface with full-strength text.
 - **Tabs / toggle groups.** Segmented `bg-input/40 p-0.5 rounded-lg` (`ui/toggle-group.tsx:33`).
 - **Toasts.** Glass, a 16px tinted leading icon, title `font-medium` and an xs action button (`ui/toast.tsx:337-395`). The `alert-glass` utility tints at 4% (css:344).
 - **Badges.** 18px tall, rounded-sm, tinted backgrounds at 8% light / 16% dark (`ui/badge.tsx:20-36`).

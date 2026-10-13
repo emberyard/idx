@@ -4,6 +4,7 @@ import { Check } from 'lucide-react';
 import { type KeyboardEvent, type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { useFloating } from './floating';
+import { InlineCode } from './InlineCode';
 import { Kbd } from './Kbd';
 import { useOverlayRegistration } from './overlay';
 import { Portal } from './Portal';
@@ -132,8 +133,8 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
             aria-label={label}
             tabIndex={-1}
             onKeyDown={onKeyDown}
-            style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, maxHeight: pos?.maxHeight, visibility: pos ? 'visible' : 'hidden' }}
-            className="glass fixed z-50 min-w-menu-min animate-popup-in overflow-y-auto overscroll-contain rounded-lg border border-border p-1 text-sm shadow-menu outline-none data-[closing]:pointer-events-none data-[closing]:animate-popup-out"
+            style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, maxHeight: pos?.maxHeight, maxWidth: pos ? `min(var(--idx-size-menu-max), ${pos.maxWidth}px)` : undefined, visibility: pos ? 'visible' : 'hidden' }}
+            className="glass app-no-drag fixed z-50 min-w-menu-min animate-popup-in overflow-y-auto overscroll-contain rounded-lg border border-border p-1 text-sm shadow-menu outline-none data-[closing]:pointer-events-none data-[closing]:animate-popup-out"
           >
             {entries.map((e) => {
               if (e.kind === 'separator') return <div key={e.id} role="separator" className="my-1 h-px bg-border" />;
@@ -159,7 +160,8 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
                   {Icon ? <Icon aria-hidden /> : null}
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span className="truncate">{e.label}</span>
-                    {e.description ? <span className="truncate text-xs text-muted-foreground">{e.description}</span> : null}
+                    {/* ticket 82: a long description wraps inside the capped menu width instead of pushing the menu off-screen. */}
+                    {e.description ? <span className="text-xs text-pretty text-muted-foreground"><InlineCode text={e.description} /></span> : null}
                   </span>
                   {e.checked ? <Check aria-hidden /> : null}
                   {e.keys ? <Kbd keys={e.keys} /> : null}

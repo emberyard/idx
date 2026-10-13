@@ -40,8 +40,10 @@ export function Dialog({ open, onOpenChange, title, hideTitle = false, descripti
     <Portal>
       <div
         data-closing={closing || undefined}
-        className={cn('dialog-backdrop fixed inset-0 z-50 flex animate-tooltip-in justify-center px-4 data-[closing]:pointer-events-none data-[closing]:animate-toast-out',
-          placement === 'top' ? 'items-start pt-palette-top' : 'items-center')}
+        // ticket 82: the dialog never runs past the window. The backdrop pads it below the top bar (window buttons) and off
+        // the bottom edge; the dialog caps to what is left (max-h-full) and scrolls inside.
+        className={cn('dialog-backdrop app-no-drag fixed inset-0 z-50 flex animate-tooltip-in justify-center px-4 pb-4 data-[closing]:pointer-events-none data-[closing]:animate-toast-out',
+          placement === 'top' ? 'items-start pt-palette-top' : 'items-center pt-topbar')}
         onMouseDown={(e) => {
           if (e.target === e.currentTarget) onOpenChange(false);
         }}
@@ -53,10 +55,10 @@ export function Dialog({ open, onOpenChange, title, hideTitle = false, descripti
           aria-labelledby={titleId}
           aria-describedby={description ? descId : undefined}
           tabIndex={-1}
-          className={cn('glass w-full max-w-dialog animate-popup-in rounded-2xl in-data-[closing]:animate-popup-out border border-border text-foreground shadow-dialog outline-none', className)}
+          className={cn('glass flex max-h-full w-full max-w-dialog flex-col overflow-y-auto overscroll-contain animate-popup-in rounded-2xl in-data-[closing]:animate-popup-out border border-border text-foreground shadow-dialog outline-none', className)}
         >
-          <h2 id={titleId} className={hideTitle ? 'sr-only' : 'px-4 pt-4 text-base font-semibold'}>{title}</h2>
-          {description ? <p id={descId} className="px-4 pt-1 text-sm text-muted-foreground">{description}</p> : null}
+          <h2 id={titleId} className={hideTitle ? 'sr-only' : 'shrink-0 px-4 pt-4 text-base font-semibold'}>{title}</h2>
+          {description ? <p id={descId} className="shrink-0 px-4 pt-1 text-sm text-muted-foreground">{description}</p> : null}
           {children}
         </div>
       </div>

@@ -192,7 +192,7 @@ export const size = {
   'find-input': '200px', 'find-count': '72px',
   /** IDX-76 project / chat browser: dialog width and the list's height (the list virtualises inside it). */
   browser: '720px', 'browser-list': '60vh', 'home-list': '480px',
-  palette: '560px', dialog: '480px', toast: '320px', 'tooltip-max': '280px',
+  palette: '560px', dialog: '480px', /** IDX-82: a menu with descriptions wraps them past this width. */ 'menu-max': '360px', toast: '320px', 'tooltip-max': '280px',
   /** IDX-62: the Running tray (background tasks and subagents of a chat). */
   tray: '380px', 'tray-list-max': '360px',
   scrollbar: '6px', 'composer-min': '72px', 'composer-max': '320px', attachment: '44px',
@@ -203,6 +203,11 @@ export const size = {
   'settings-field': '420px',
   /** Project strip: a tab ellipsizes down to this before the strip scrolls; hidden overflow fades out over this width. */
   'strip-tab-min': '96px', 'strip-fade': '24px',
+  /**
+   * IDX-82 usage meter columns (window name | bar | percent | resets): fixed, so every meter's bar starts and ends at
+   * the same x in a card and across cards, whatever the window name or reset text says.
+   */
+  'meter-label': '112px', 'meter-bar-min': '48px', 'meter-pct': '36px', 'meter-reset': '120px',
   /** Composer picker labels never truncate below this: an ellipsis always remains. */
   'picker-label-min': '48px',
   /** Hit area of a drag-to-resize handle (IDX-13); the visible line is a hairline. */
@@ -211,8 +216,12 @@ export const size = {
 
 export const breakpoints = { wide: 1000 } as const;
 
-/** Numeric layout values used by positioning code (px). */
-export const layout = { floatOffset: 6, viewportMargin: 8 } as const;
+/**
+ * Numeric layout values used by positioning code (px). `floatTopInset` keeps floating layers (menus, tooltips,
+ * dialogs) below the top bar: the macOS window buttons draw over that strip and it is a window-drag area, so a menu
+ * row there would be hidden or unclickable (IDX-82). It is the `topbar` height.
+ */
+export const layout = { floatOffset: 6, viewportMargin: 8, floatTopInset: Number.parseInt(size.topbar, 10) } as const;
 
 /**
  * Motion (IDX-61). Calm and quick, never bouncy: every curve stays inside 0..1 (no overshoot), and only opacity and

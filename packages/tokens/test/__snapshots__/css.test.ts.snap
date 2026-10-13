@@ -430,6 +430,7 @@ exports[`toCss > is stable 1`] = `
   --idx-size-home-list: 480px;
   --idx-size-palette: 560px;
   --idx-size-dialog: 480px;
+  --idx-size-menu-max: 360px;
   --idx-size-toast: 320px;
   --idx-size-tooltip-max: 280px;
   --idx-size-tray: 380px;
@@ -444,6 +445,10 @@ exports[`toCss > is stable 1`] = `
   --idx-size-settings-field: 420px;
   --idx-size-strip-tab-min: 96px;
   --idx-size-strip-fade: 24px;
+  --idx-size-meter-label: 112px;
+  --idx-size-meter-bar-min: 48px;
+  --idx-size-meter-pct: 36px;
+  --idx-size-meter-reset: 120px;
   --idx-size-picker-label-min: 48px;
   --idx-size-resize-handle: 6px;
   --idx-motion-fast: 120ms;
@@ -613,6 +618,7 @@ exports[`toCss > is stable 1`] = `
   --spacing-home-list: var(--idx-size-home-list);
   --spacing-palette: var(--idx-size-palette);
   --spacing-dialog: var(--idx-size-dialog);
+  --spacing-menu-max: var(--idx-size-menu-max);
   --spacing-toast: var(--idx-size-toast);
   --spacing-tooltip-max: var(--idx-size-tooltip-max);
   --spacing-tray: var(--idx-size-tray);
@@ -627,6 +633,10 @@ exports[`toCss > is stable 1`] = `
   --spacing-settings-field: var(--idx-size-settings-field);
   --spacing-strip-tab-min: var(--idx-size-strip-tab-min);
   --spacing-strip-fade: var(--idx-size-strip-fade);
+  --spacing-meter-label: var(--idx-size-meter-label);
+  --spacing-meter-bar-min: var(--idx-size-meter-bar-min);
+  --spacing-meter-pct: var(--idx-size-meter-pct);
+  --spacing-meter-reset: var(--idx-size-meter-reset);
   --spacing-picker-label-min: var(--idx-size-picker-label-min);
   --spacing-resize-handle: var(--idx-size-resize-handle);
   --container-chat: var(--idx-size-chat);

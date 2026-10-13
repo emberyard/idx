@@ -20,3 +20,5 @@ export * from './ResizeHandle';
 export * from './Truncate';
 export * from './presence';
 export * from './VirtualList';
+export * from './Segmented';
+export * from './InlineCode';

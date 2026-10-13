@@ -5,18 +5,29 @@ export interface Rect { left: number; top: number; width: number; height: number
 export type FloatSide = 'top' | 'bottom';
 export interface FloatOpts { side: FloatSide; align: 'start' | 'end' | 'center' }
 export interface Viewport { width: number; height: number }
-/** Where a floating element goes. `maxHeight` is the room on the chosen side: the element scrolls inside it. */
-export interface Placement { left: number; top: number; side: FloatSide; maxHeight: number }
+/**
+ * Where a floating element goes. `maxHeight` is the room on the chosen side (the element scrolls inside it);
+ * `maxWidth` is the viewport width less its margins (the element wraps or truncates inside it, never runs off-screen).
+ */
+export interface Placement { left: number; top: number; side: FloatSide; maxHeight: number; maxWidth: number }
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(v, hi));
 
-/** Room for a floating element on each side of an anchor (gap and viewport margin taken off). */
+/**
+ * Topmost y a floating element may use: below the top bar (window buttons + drag strip, ticket 82). A viewport too short
+ * to spare it (tests, tiny windows) falls back to the plain margin.
+ */
+export function floatTop(viewport: Viewport): number {
+  return viewport.height > layout.floatTopInset * 4 ? layout.floatTopInset : layout.viewportMargin;
+}
+
+/** Room for a floating element on each side of an anchor (gap, top bar and viewport margin taken off). */
 export function spaceAround(a: Rect, viewport: Viewport): Record<FloatSide, number> {
   const gap = layout.floatOffset;
   const m = layout.viewportMargin;
   return {
     bottom: Math.max(0, viewport.height - m - (a.top + a.height + gap)),
-    top: Math.max(0, a.top - gap - m),
+    top: Math.max(0, a.top - gap - floatTop(viewport)),
   };
 }
 
@@ -37,14 +48,17 @@ export function placeFloating(a: Rect, f: { width: number; height: number }, o: 
   const maxHeight = room[side];
   const h = Math.min(f.height, maxHeight);
   const rawTop = side === 'bottom' ? a.top + a.height + gap : a.top - gap - h;
-  const top = clamp(rawTop, m, Math.max(m, o.viewport.height - m - h));
-  const rawLeft = o.align === 'start' ? a.left : o.align === 'end' ? a.left + a.width - f.width : a.left + (a.width - f.width) / 2;
-  const left = clamp(rawLeft, m, Math.max(m, o.viewport.width - m - f.width));
-  return { left, top, side, maxHeight };
+  const minTop = side === 'top' ? floatTop(o.viewport) : m;
+  const top = clamp(rawTop, minTop, Math.max(minTop, o.viewport.height - m - h));
+  const maxWidth = Math.max(0, o.viewport.width - 2 * m);
+  const w = Math.min(f.width, maxWidth);
+  const rawLeft = o.align === 'start' ? a.left : o.align === 'end' ? a.left + a.width - w : a.left + (a.width - w) / 2;
+  const left = clamp(rawLeft, m, Math.max(m, o.viewport.width - m - w));
+  return { left, top, side, maxHeight, maxWidth };
 }
 
 const viewport = (): Viewport => ({ width: window.innerWidth, height: window.innerHeight });
-const same = (a: Placement | null, b: Placement) => !!a && a.left === b.left && a.top === b.top && a.side === b.side && a.maxHeight === b.maxHeight;
+const same = (a: Placement | null, b: Placement) => !!a && a.left === b.left && a.top === b.top && a.side === b.side && a.maxHeight === b.maxHeight && a.maxWidth === b.maxWidth;
 
 /** Calls `update` on window resize/scroll and whenever one of `els` changes size (a list that loads late). */
 function watch(update: () => void, els: (HTMLElement | null | undefined)[]): () => void {
@@ -95,7 +109,7 @@ export function useAvailableHeight(el: RefObject<HTMLElement | null>, side: Floa
       const r = el.current?.getBoundingClientRect();
       if (!r) return;
       const m = layout.viewportMargin;
-      const next = Math.max(0, side === 'top' ? r.bottom - m : viewport().height - m - r.top);
+      const next = Math.max(0, side === 'top' ? r.bottom - floatTop(viewport()) : viewport().height - m - r.top);
       setH((prev) => (prev === next ? prev : next));
     };
     update();
