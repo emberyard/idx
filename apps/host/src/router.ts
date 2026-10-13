@@ -1,8 +1,10 @@
 import { ACCOUNTS, PROTOCOL_VERSION, UNITS } from '@idx/protocol/config';
+import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import type { RpcServer } from '@idx/protocol/rpc/server';
 import type { AttentionService } from './attention/attention-service.js';
 import type { ClaudeCliService } from './claude/cli-service.js';
 import type { GeminiCliService } from './gemini/gemini-cli-service.js';
+import type { ShellEnvService } from './env/shell-env.js';
 import type { ProfileService } from './profiles/profile-service.js';
 import type { AccountService } from './accounts/account-service.js';
 import type { ProjectService } from './projects/project-service.js';
@@ -29,6 +31,8 @@ export interface HostServices {
   geminiCli: GeminiCliService;
   /** IDX-67 (optional so older test wiring keeps compiling; startHost always passes it). */
   metrics?: MetricsService | undefined;
+  /** The login-shell env merged into the host's (absent in tests that do not manage it). */
+  shellEnv?: ShellEnvService | undefined;
 }
 
 const ok = { ok: true as const };
@@ -176,4 +180,13 @@ export function registerCoreHandlers(
     return s.geminiCli.check({ ignoreSetting: p.ignoreSetting, profileEnv });
   });
   server.handle('claude.defaults', () => s.sessions.claudeDefaults());
+  server.handle('shellEnv.status', () => s.shellEnv?.status() ?? null);
+  server.handle('shellEnv.refresh', async () => {
+    if (!s.shellEnv) throw new RpcError(RpcErrorCode.NotFound, 'This host does not manage its shell environment');
+    const status = await s.shellEnv.refresh();
+    // A new PATH can change which claude / gemini is found: the next lookup starts fresh.
+    s.claudeCli.invalidate();
+    s.geminiCli.invalidate();
+    return status;
+  });
 }

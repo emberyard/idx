@@ -566,6 +566,26 @@ export const ClaudeCheck = z.object({
 });
 export type ClaudeCheck = z.infer<typeof ClaudeCheck>;
 
+/**
+ * The environment every child of the host starts from (Dock launch fix): where its PATH came from and how long the
+ * login-shell probe took. Variable names only, never values (PATH aside, which is shown in Settings / Diagnostics).
+ */
+export const ShellEnvStatus = z.object({
+  /** `login-shell` = `$SHELL -ilc env` answered; `fallback` = it failed or timed out, common dirs were prepended. */
+  source: z.enum(['login-shell', 'fallback']),
+  shell: z.string(),
+  /** The PATH children now get. */
+  path: z.string(),
+  resolvedAt: z.number(),
+  durationMs: z.number().nonnegative(),
+  timedOut: z.boolean(),
+  /** Why the login shell gave no env (fallback only). */
+  error: z.string().optional(),
+  /** Names taken from (or changed by) the login shell. */
+  imported: z.array(z.string()),
+});
+export type ShellEnvStatus = z.infer<typeof ShellEnvStatus>;
+
 /** IDX-38: how the `gemini` CLI is signed in, detected without reading any token (env + Gemini settings' selected type). */
 export const GeminiAuth = z.enum(['api-key', 'google-login', 'vertex', 'gateway', 'none']);
 export type GeminiAuth = z.infer<typeof GeminiAuth>;

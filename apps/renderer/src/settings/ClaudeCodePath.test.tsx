@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { ClaudeCheck } from '../host/rpc';
 import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
-import { ClaudeCodePath, claudeStatusLine } from './ClaudeCodePath';
+import { ClaudeCodePath, claudeStatusLine, shellEnvLine } from './ClaudeCodePath';
 
 describe('Settings ▸ Claude Code path (IDX-47)', () => {
   it('shows what will run; Detect fills in what IDX finds on its own and saves it', async () => {
@@ -55,5 +55,33 @@ describe('verifier defect 4: a skipped path is named even when nothing is found'
   it('status line', () => {
     expect(claudeStatusLine({ found: false, signedIn: null, tried: ['/nope/claude'], ignoredPath: '/nope/claude', error: 'Claude Code not found — install it or set its path in Settings' }))
       .toBe('/nope/claude is set as the path but is not an executable, so it was skipped.');
+  });
+});
+
+describe('Settings ▸ Claude Code ▸ shell environment (Dock launch fix)', () => {
+  const base = { shell: '/bin/zsh', resolvedAt: 1, imported: ['PATH'] };
+  it('shows the PATH children get and its source; Refresh re-resolves it and re-checks claude', async () => {
+    let refreshed = 0;
+    const client = createFakeHost({
+      'claude.check': (): ClaudeCheck => ({ found: true, path: '/opt/homebrew/bin/claude', source: 'login-shell', version: '2.1.295', signedIn: true, tried: [] }),
+      'shellEnv.status': () => ({ ...base, source: 'fallback', path: '/opt/homebrew/bin:/usr/bin', durationMs: 10000, timedOut: true, error: 'timed out after 10000 ms' }),
+      'shellEnv.refresh': () => { refreshed++; return { ...base, source: 'login-shell', path: '/Users/me/.nvm/versions/node/v22/bin:/opt/homebrew/bin:/usr/bin', durationMs: 412, timedOut: false }; },
+    });
+    const { user } = renderWithIdx(<ClaudeCodePath />, { client });
+    const box = await screen.findByTestId('shell-env-status');
+    expect(box).toHaveAttribute('data-source', 'fallback');
+    expect(box).toHaveTextContent('/bin/zsh timed out (timed out after 10000 ms); using the usual install folders');
+    const checks = () => client.calls.filter((c) => c.method === 'claude.check').length;
+    const before = checks();
+    await user.click(screen.getByRole('button', { name: 'Refresh' }));
+    await waitFor(() => expect(screen.getByTestId('shell-env-status')).toHaveAttribute('data-source', 'login-shell'));
+    expect(refreshed).toBe(1);
+    expect(screen.getByTestId('shell-env-status')).toHaveTextContent('/Users/me/.nvm/versions/node/v22/bin:/opt/homebrew/bin:/usr/bin');
+    await waitFor(() => expect(checks()).toBeGreaterThan(before));
+  });
+
+  it('line wording', () => {
+    expect(shellEnvLine({ ...base, source: 'login-shell', path: '/a', durationMs: 412.4, timedOut: false })).toBe('Tools PATH from your login shell (/bin/zsh, 412 ms)');
+    expect(shellEnvLine({ ...base, source: 'fallback', path: '/a', durationMs: 5, timedOut: false })).toBe('Tools PATH /bin/zsh failed; using the usual install folders');
   });
 });

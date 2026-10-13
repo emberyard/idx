@@ -10,6 +10,8 @@ import { GeminiCliService } from '../src/gemini/gemini-cli-service.js';
 import { SettingsService } from '../src/settings/settings-service.js';
 import { WindowService } from '../src/windows/window-service.js';
 import { ViewService } from '../src/views/view-service.js';
+import { ShellEnvService } from '../src/env/shell-env.js';
+import { setCachedLoginShell } from '../src/env/login-shell.js';
 import { makeSessionEnv, type SessionEnv } from './session-env.js';
 
 let env: SessionEnv;
@@ -17,11 +19,11 @@ afterEach(async () => { await env.sessions.stopAll(); env.cleanup(); });
 
 type AnyHandler = (params: unknown, client: { clientId: number }) => unknown;
 
-function wire(claudeCli: ClaudeCliService = new ClaudeCliService({ setting: () => undefined })) {
+function wire(claudeCli: ClaudeCliService = new ClaudeCliService({ setting: () => undefined }), shellEnv?: ShellEnvService) {
   env = makeSessionEnv();
   const handlers = new Map<string, AnyHandler>();
   const server = { handle: (m: string, h: AnyHandler) => { handlers.set(m, h); } } as unknown as Pick<RpcServer, 'handle'>;
-  registerCoreHandlers(server, { ...env, secrets: env.secrets, windows: new WindowService(env.deps), views: new ViewService(env.deps), settings: new SettingsService(env.deps), claudeCli, geminiCli: new GeminiCliService({ setting: () => undefined }) }, { version: '0.0.0-test', now: env.deps.now });
+  registerCoreHandlers(server, { ...env, secrets: env.secrets, windows: new WindowService(env.deps), views: new ViewService(env.deps), settings: new SettingsService(env.deps), claudeCli, geminiCli: new GeminiCliService({ setting: () => undefined }), shellEnv }, { version: '0.0.0-test', now: env.deps.now });
   const call = async (m: string, p: unknown) => handlers.get(m)!(methods[m as keyof typeof methods].params.parse(p), { clientId: 1 });
   return { handlers, call };
 }
@@ -41,6 +43,30 @@ describe('registerCoreHandlers', () => {
     await call('settings.set', { claudePath: '/custom/claude' });
     expect(await cli.ensure()).toBe('/custom/claude');
     expect(await call('claude.check', { ignoreSetting: true })).toMatchObject({ path: '/opt/homebrew/bin/claude' });
+  });
+
+  it('shellEnv.status / shellEnv.refresh: the PATH children get, re-resolved on demand; claude is looked up again', async () => {
+    const target: Record<string, string | undefined> = { PATH: '/usr/bin:/bin', SHELL: '/bin/zsh' };
+    let loginPath = '/one/bin';
+    const shellEnv = new ShellEnvService({ target, probe: async () => ({ env: { PATH: loginPath }, timedOut: false }) });
+    const cli = new ClaudeCliService({ setting: () => undefined });
+    let invalidated = 0;
+    cli.invalidate = () => { invalidated++; };
+    const { call } = wire(cli, shellEnv);
+    expect(await call('shellEnv.status', {})).toBeNull();
+    expect(await call('shellEnv.refresh', {})).toMatchObject({ source: 'login-shell', path: '/one/bin:/usr/bin:/bin' });
+    loginPath = '/two/bin';
+    const r = await call('shellEnv.refresh', {});
+    expect(methods['shellEnv.refresh'].result.parse(r)).toMatchObject({ path: '/two/bin:/usr/bin:/bin' });
+    expect(await call('shellEnv.status', {})).toEqual(r);
+    expect(invalidated).toBe(2);
+    setCachedLoginShell(null);
+  });
+
+  it('shellEnv.refresh without a managed env is a clear error; status is null', async () => {
+    const { call } = wire();
+    expect(await call('shellEnv.status', {})).toBeNull();
+    await expect(call('shellEnv.refresh', {})).rejects.toMatchObject({ code: RpcErrorCode.NotFound });
   });
 
   it('registers every method except terminal.* and files.*', () => {

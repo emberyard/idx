@@ -19,6 +19,7 @@ const host = () => createFakeHost({
   'diagnostics.info': () => ({ hostVersion: '0.1.6', protocol: 1, nodeVersion: '22.22.2', pid: 11, uptimeMs: 3_600_000, memory: { rssBytes: 150 * 1024 * 1024, heapUsedBytes: 1 }, sessions: { total: 9, live: 2, working: 1 }, terminals: 3, sdk: { 'claude-agent-sdk': '0.3.296' }, dbBytes: 1 }),
   'claude.check': () => ({ found: true, path: '~/.local/bin/claude', version: '2.1.295', signedIn: true, tried: [] }),
   'gemini.check': () => ({ found: false, auth: 'none', agyFound: false, tried: [] }),
+  'shellEnv.status': () => ({ source: 'fallback', shell: '/bin/zsh', path: '/opt/homebrew/bin:/usr/bin:/bin', resolvedAt: 1, durationMs: 10000, timedOut: true, imported: ['PATH'] }),
   'metrics.week': () => ({
     days: [
       { day: day(1), values: { 'prompts.claude': 10, 'prompts.gemini': 2, 'chats.started.claude': 3, 'tools.Bash': 7, 'tools.Read': 9, 'tokens.in.sonnet': 12_000, 'tokens.out.sonnet': 3_000, 'cost.sonnet': 1.25, approvals: 4, denials: 1, projectSwitches: 6, 'turns.claude': 10 } },
@@ -38,6 +39,9 @@ describe('Settings ▸ Diagnostics (ticket 67)', () => {
     expect(screen.getByText('0.3.296')).toBeInTheDocument(); // SDK
     expect(screen.getByText(/2 running · 1 working · 9 total/)).toBeInTheDocument();
     expect(screen.getByText(/up 1h 0m · 150 MB · pid 11/)).toBeInTheDocument();
+    // IDX-73: where children's PATH came from.
+    expect(screen.getByText('fallback · /bin/zsh · 10000 ms · timed out')).toBeInTheDocument();
+    expect(screen.getByText('/opt/homebrew/bin:/usr/bin:/bin')).toBeInTheDocument();
     // Budgets from config next to the latest measured value.
     expect(screen.getByText(/Budget 100 ms · 4 measured this week, average 40 ms/)).toBeInTheDocument();
     expect(screen.getByText('35 ms')).toBeInTheDocument();

@@ -1,5 +1,6 @@
 import { ENV_DATA_DIR, ENV_FAKE_DRIVER, ENV_SECRETS_PROVIDER_STDIN, SECRETS, scrubClaudeSessionEnv } from '@idx/protocol/config';
 import { readClaudeDefaults } from './claude/user-settings.js';
+import { ShellEnvService } from './env/shell-env.js';
 import { defaultDrivers, defaultModelProbe } from './drivers.js';
 import { installLastResortHandlers } from './last-resort.js';
 import { readFirstLine } from './secrets/stdin-token.js';
@@ -24,6 +25,12 @@ const dataDir = process.env[ENV_DATA_DIR];
 const obs = hostObservability(dataDir ? idxPathsFromRoot(dataDir) : idxPaths(homedir()), HOST_VERSION);
 installLastResortHandlers(process, obs.log, obs.record);
 
+// Dock launch fix: launchd gave us `/usr/bin:/bin:/usr/sbin:/sbin`. Merge the user's login-shell env (PATH, nvm,
+// Homebrew, locale) into process.env once, before anything is spawned; every child env is built from process.env.
+// The session markers are scrubbed again after the merge, so the shell cannot bring them back.
+const shellEnv = new ShellEnvService({ target: process.env, log: obs.log });
+await shellEnv.refresh();
+
 // IDX-46: the Claude driver spawns whatever `claude` the host resolved; with the real driver every Claude launch
 // first checks that one exists (the fake driver needs none).
 const host = await startHost({
@@ -32,7 +39,7 @@ const host = await startHost({
   // IDX-63: new chats start like a terminal `claude` (defaultMode, thinking summaries, Remote Control at startup).
   ...(process.env[ENV_FAKE_DRIVER] === '1' ? {} : { claudeDefaults: () => readClaudeDefaults(), checkTranscripts: true }),
   modelProbe: ({ claudeCli, paths }) => defaultModelProbe(process.env, { ensureClaude: () => claudeCli.ensure(), cwd: paths.root }),
-  secretsProviderToken, ...(dataDir ? { dataDir } : {}),
+  shellEnv, secretsProviderToken, ...(dataDir ? { dataDir } : {}),
   log: obs.log, errors: obs.errors,
 });
 // The only stdout line. The desktop supervisor matches on pid; the token is read from the 0600 lockfile, never printed.

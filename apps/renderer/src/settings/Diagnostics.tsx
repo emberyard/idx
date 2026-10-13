@@ -3,6 +3,7 @@ import { type ReactNode, useState } from 'react';
 import { OBSERVABILITY, PERF } from '#config';
 import { groupPrefix, sumPrefix, type MetricsWeek } from '@idx/protocol/observability';
 import { preload, type MainDiagnostics } from '../host/preload';
+import type { ShellEnvStatus } from '../host/rpc';
 import { formatBytes, formatDuration, formatTokens, formatUsd } from '../lib/format';
 import { productName } from '../lib/productName';
 import { useAsync } from '../lib/useAsync';
@@ -22,14 +23,15 @@ const settle = <T,>(p: Promise<T>): Promise<T | null> => p.catch(() => null);
 export function Diagnostics() {
   const client = useClient();
   const data = useAsync(async () => {
-    const [main, host, claude, gemini, week] = await Promise.all([
+    const [main, host, claude, gemini, week, shellEnv] = await Promise.all([
       preload().obs.diagnostics(),
       settle(client.call('diagnostics.info', {})),
       settle(client.call('claude.check', {})),
       settle(client.call('gemini.check', {})),
       settle(client.call('metrics.week', {})),
+      settle(client.call('shellEnv.status', {})),
     ]);
-    return { main, host, claude, gemini, week };
+    return { main, host, claude, gemini, week, shellEnv };
   }, [client]);
   const d = data.data;
   return (
@@ -63,6 +65,9 @@ export function Diagnostics() {
                 </Row>
                 <Row label="Restarts since launch" compact><Value>{String(d.main.host.restarts)}</Value></Row>
                 <Row label="Chats" compact><Value>{d.host ? `${d.host.sessions.live} running · ${d.host.sessions.working} working · ${d.host.sessions.total} total` : '—'}</Value></Row>
+                <Row label="Tools PATH" description={d.shellEnv?.path} compact>
+                  <Value>{d.shellEnv ? shellEnvSummary(d.shellEnv) : 'Not resolved'}</Value>
+                </Row>
                 <Row label="Terminals open" compact><Value>{d.host ? String(d.host.terminals) : '—'}</Value></Row>
                 <Row label="App process" compact><Value>{`up ${formatDuration(d.main.main.uptimeMs)} · ${formatBytes(d.main.main.rssBytes)}`}</Value></Row>
                 <Row label="Crash reports kept" description={`In ${OBSERVABILITY.crashes.dir}/ inside the data folder; never uploaded.`} compact><Value>{String(d.main.crashDumps)}</Value></Row>
@@ -84,6 +89,10 @@ export function Diagnostics() {
     </div>
   );
 }
+
+/** Where children's PATH came from: login shell or the fallback, how long it took, whether it timed out. */
+export const shellEnvSummary = (e: ShellEnvStatus): string =>
+  `${e.source === 'login-shell' ? 'login shell' : 'fallback'} · ${e.shell} · ${Math.round(e.durationMs)} ms${e.timedOut ? ' · timed out' : ''}`;
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return <section className="flex flex-col gap-2"><h2 className="text-sm font-medium text-muted-foreground">{title}</h2>{children}</section>;
