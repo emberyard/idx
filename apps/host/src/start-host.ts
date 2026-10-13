@@ -236,6 +236,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     ...(options.claudePreflight ? { geminiCli } : {}),
   }, options.subsystemE));
   terminalCount = () => subsystemE.terminals.count;
+  // IDX-77: Return to chat closes the terminal tab that holds the chat.
+  sessions.setHandoffTerminals({ close: (id) => subsystemE.terminals.close(id), has: (id) => subsystemE.terminals.has(id) });
   for (const [kind, factory] of Object.entries(subsystemE.drivers) as Array<[keyof DriverRegistry, DriverRegistry[keyof DriverRegistry]]>) {
     if (factory && drivers[kind] === undefined) drivers[kind] = factory; // an explicitly passed driver wins
   }

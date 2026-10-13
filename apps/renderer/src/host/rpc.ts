@@ -123,6 +123,10 @@ export interface RpcMap {
     result: void;
   };
   'session.interrupt': { params: { sessionId: string }; result: void };
+  /** ticket 77: end a terminal handoff (closes that tab, reads its turns back, restarts the chat's CLI). */
+  'session.returnToChat': { params: { sessionId: string }; result: Session };
+  /** ticket 77: a terminal branched the chat; continue the chat's own branch in a new chat. */
+  'session.keepChatBranch': { params: { sessionId: string; messageId: string }; result: Session };
   /** ticket 63: withdraw a queued message (cancel, or take it back to edit). `cancelled: false` = it was already delivered. */
   'session.cancelQueued': { params: { sessionId: string; messageId: string }; result: { cancelled: boolean } };
   /** ticket 63: phone access (Claude Code Remote Control) for one chat. */

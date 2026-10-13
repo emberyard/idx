@@ -25,7 +25,9 @@ export interface SubsystemEContext {
   /** A's RPC server: handlers are validated against the protocol schemas; `broadcast` is the event fan-out. */
   server: Pick<RpcServer, 'handle' | 'broadcast'>;
   /** Pauses the chat SDK driver (one-writer rule) and returns what the terminal must resume. */
-  pauseChatForHandoff(sessionId: string): Promise<HandoffTarget>;
+  pauseChatForHandoff(sessionId: string, terminalId?: string): Promise<HandoffTarget>;
+  /** IDX-77: a terminal tab closed or exited (a chat it held comes back). */
+  onTerminalEnded?: ((terminalId: string) => void) | undefined;
   /** Plaintext profile env from A's profile store (personal = {}); decrypts saved secrets (IDX-34). */
   profileEnv(profileId: string | undefined): Promise<Record<string, string>>;
   /** IDX-68: inherited vars the account removes from a terminal's env. */
@@ -97,7 +99,8 @@ export function registerSubsystemE(ctx: SubsystemEContext): SubsystemE {
     profileEnvUnset: ctx.profileEnvUnset,
     checkConsent: ctx.checkConsent,
     accountLogin: ctx.accountLogin,
-    pauseChatForHandoff: (sid) => ctx.pauseChatForHandoff(sid),
+    pauseChatForHandoff: (sid, tid) => ctx.pauseChatForHandoff(sid, tid),
+    onEnded: ctx.onTerminalEnded,
     onClaudeSession: ctx.onClaudeSession,
   });
   const files = new FilesService();
@@ -134,7 +137,8 @@ export function subsystemEContextFrom(
 ): SubsystemEContext {
   return {
     server: host.server,
-    pauseChatForHandoff: (sessionId) => host.sessions.pauseForHandoff(sessionId),
+    pauseChatForHandoff: (sessionId, terminalId) => host.sessions.pauseForHandoff(sessionId, terminalId),
+    onTerminalEnded: (terminalId) => host.sessions.terminalEnded(terminalId),
     profileEnv: (profileId) => host.profiles.resolveEnv(profileId ?? DEFAULT_PROFILE_ID),
     profileEnvUnset: async (profileId) => (await host.profiles.resolveLaunch(profileId ?? DEFAULT_PROFILE_ID)).unset,
     checkConsent: (profileId, projectId) => host.profiles.requireConsent(profileId ?? DEFAULT_PROFILE_ID, projectId, false),

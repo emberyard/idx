@@ -181,6 +181,11 @@ export const Session = z.object({
   phoneAccess: z.boolean().optional(),
   /** IDX-76: the first user message, whitespace-collapsed and cut to LISTS.previewChars (tells same-titled chats apart). */
   preview: z.string().optional(),
+  /**
+   * IDX-77: the chat is continuing in a terminal (one writer at a time). While set, IDX never runs or sends to this
+   * chat; Return to chat (or closing that terminal tab) clears it. Survives a relaunch.
+   */
+  handoff: z.object({ terminalId: z.string().min(1).optional(), since: Timestamp }).optional(),
 });
 export type Session = z.infer<typeof Session>;
 
@@ -252,7 +257,15 @@ export const FilesChangedPart = z.object({
   diff: z.boolean().optional(),
 });
 /** IDX-63: "Updated from terminal" marker before turns IDX read back from the transcript (terminal edits). */
-export const SyncedPart = z.object({ type: z.literal('synced'), source: z.literal('terminal'), count: z.number().int().nonnegative() });
+export const SyncedPart = z.object({
+  type: z.literal('synced'), source: z.literal('terminal'), count: z.number().int().nonnegative(),
+  /** IDX-77: why the turns themselves are not shown (agy keeps its history encrypted). */
+  note: z.string().optional(),
+  /** IDX-77: the terminal continued from an earlier point than the chat: the rows above and below are two branches. */
+  fork: z.boolean().optional(),
+  /** IDX-77 (Claude fork): the chat branch's newest transcript entry, so the chat's branch can be continued instead. */
+  chatLeaf: z.string().optional(),
+});
 /**
  * IDX-62: one Claude Code task (a subagent, a background shell, a monitor, a workflow), from the SDK's task_started /
  * task_progress / task_updated / task_notification messages. Stored as the only part of the system message

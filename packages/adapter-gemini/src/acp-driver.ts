@@ -256,8 +256,10 @@ export class GeminiAcpDriver implements SessionDriver {
     if (loadId !== undefined) {
       if (init.agentCapabilities?.loadSession !== true) throw new Error('This Gemini CLI cannot reopen chats (no session/load); update it with `npm i -g @google/gemini-cli`.')
       this.#replaying = true
-      setup = await conn.request<AcpSessionSetup>('session/load', { sessionId: loadId, cwd: opts.cwd, mcpServers: [] }, ms)
+      // IDX-77: known before the request, so updates that arrive with (or before) the response match this session —
+      // the commands update that ends the replay was otherwise ignored and the first reply after a reload dropped.
       this.#acpSessionId = loadId
+      setup = await conn.request<AcpSessionSetup>('session/load', { sessionId: loadId, cwd: opts.cwd, mcpServers: [] }, ms)
       // The transcript replay follows the response; IDX already has it, so it is dropped until the CLI is quiet.
       this.#replayTimer = setTimeout(() => { this.#replaying = false }, this.#d.replayQuietMs ?? GEMINI_CLI.replayQuietMs)
     } else {

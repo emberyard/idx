@@ -1,8 +1,8 @@
-import { CLAUDE_CLI, GEMINI_CLI, GEMINI_ERRORS, LAYOUT, LIFECYCLE, RENDERER, shortcutInfo } from '#config';
+import { CHAT_SYNC, CLAUDE_CLI, GEMINI_CLI, GEMINI_ERRORS, LAYOUT, LIFECYCLE, RENDERER, shortcutInfo } from '#config';
 import { ContinueWithAccount } from '../accounts/ContinueWithAccount';
 import { UsageWarning } from '../accounts/UsageWarning';
 import { formatShortcut } from '../lib/format';
-import { ArrowUp, Paperclip, Square } from 'lucide-react';
+import { ArrowUp, Paperclip, Square, SquareTerminal } from 'lucide-react';
 import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { useNarrowerThan } from '../lib/useElementWidth';
@@ -12,7 +12,7 @@ import { ClaudeSetupNotice } from '../claude/ClaudeSetupNotice';
 import { GeminiSetupNotice } from '../gemini/GeminiSetupNotice';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { EMPTY_MESSAGES } from '../store/store';
-import { IconButton, jumpActive, type ListboxOption, moveActive, optionDomId, StatusGlyph, Tooltip } from '../ui';
+import { Button, IconButton, jumpActive, type ListboxOption, moveActive, optionDomId, StatusGlyph, Tooltip } from '../ui';
 import { otherChatWorking } from '../store/selectors';
 import { preload } from '../host/preload';
 import { useShortcuts } from '../keys/shortcuts';
@@ -68,6 +68,10 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   // ticket 78: the chat's (or the draft's) account, for the calm usage warning above the composer.
   const accountId = useIdx((s) => (sessionId ? s.sessions[sessionId]?.profileId : null) ?? s.draft.profileId ?? null);
   const pending = useIdx((s) => (sessionId ? (s.permissions[sessionId]?.length ?? 0) > 0 : false));
+  /** ticket 77: the chat continues in a terminal tab: one writer at a time, so the composer waits for Return to chat. */
+  const handedOff = useIdx((s) => (sessionId ? s.sessions[sessionId]?.handoff !== undefined : false));
+  const [returning, setReturning] = useState(false);
+  const blocked = pending || handedOff;
   const messages = useIdx((s) => (sessionId ? s.messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
   const prompts = useMemo(() => promptHistory(messages, RENDERER.historyLimit), [messages]);
   const emptySandbox = useIdx((s) => (s.activeProjectId ? s.projects[s.activeProjectId]?.kind === 'sandbox' : true)) && messages.length === 0;
@@ -200,6 +204,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
 
   const submit = async (mode: SendMode) => {
     if (startingChat) return; // keep the text; Send comes back once the new chat is in front
+    if (handedOff) return; // ticket 77: the terminal holds this chat (the text stays for after Return to chat)
     const body = text.trim();
     if (!body && att.items.length === 0) return;
     const termCmd = att.texts.length === 0 ? terminalCommand(body, terminalNames.current) : null;
@@ -269,7 +274,16 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   return (
     <div className={cn('mx-auto w-full px-gutter pb-4', readingWidth)}>
       {/* On Home the pre-flight above shows the same notice (re-checked), so it is not repeated here. */}
-      {claudeNotice && projectId ? (
+      {handedOff && sessionId ? (
+        <div role="status" data-testid="handoff-banner" className="mb-2 flex items-center gap-2 rounded-xl border border-border bg-muted px-3 py-2 text-xs text-muted-foreground">
+          <SquareTerminal aria-hidden className="size-icon-sm shrink-0" />
+          <span className="min-w-0 flex-1"><span className="font-medium text-foreground">{CHAT_SYNC.bannerTitle}</span> · {CHAT_SYNC.bannerDetail}</span>
+          <Button size="xs" variant="secondary" disabled={returning}
+            onClick={() => { setReturning(true); void actions.returnToChat(sessionId).finally(() => setReturning(false)); }}>
+            {CHAT_SYNC.returnLabel}
+          </Button>
+        </div>
+      ) : claudeNotice && projectId ? (
         claudeNotice.cli === 'gemini'
           ? <GeminiSetupNotice kind="missing" className="mb-2" detail={claudeNotice.detail}
               onRetry={() => { idxStore.setState({ claudeNotice: null }); if (text.trim() || att.items.length > 0) void submit('send'); else void actions.retrySession(); }} />
@@ -356,13 +370,13 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
           aria-label="Message"
           rows={1}
           value={text}
-          disabled={pending}
+          disabled={blocked}
           onChange={(e) => { setText(e.target.value); setTrigger(detectTrigger(e.target.value, e.target.selectionStart)); if (hist.index !== null) setHist(HISTORY_IDLE); }}
           aria-controls={menuOpen ? COMPOSER_MENU_ID : undefined}
           aria-activedescendant={menuOpen && activeOpt ? optionDomId(COMPOSER_MENU_ID, activeOpt) : undefined}
           aria-autocomplete="list"
           onKeyDown={onKeyDown}
-          placeholder={pending ? 'Answer the request above to continue' : startingChat ? 'Starting a new chat…' : composerPlaceholder(emptySandbox)}
+          placeholder={handedOff ? CHAT_SYNC.composerPlaceholder : pending ? 'Answer the request above to continue' : startingChat ? 'Starting a new chat…' : composerPlaceholder(emptySandbox)}
           style={sizing.style}
           className="field-sizing-content min-h-composer-min w-full resize-none bg-transparent px-4 pt-3 text-prompt text-foreground outline-none placeholder:text-subtle-foreground disabled:opacity-(--idx-effect-disabled-opacity)"
         />
@@ -375,7 +389,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
           {/* ticket 62: with the chat header hidden (Settings), the Running tray and context meter live here instead. */}
           {statusHere && sessionId ? <span data-chat-status className="flex shrink-0 items-center gap-0.5"><RunningTray sessionId={sessionId} /><ContextMeter sessionId={sessionId} /></span> : null}
           <Tooltip label="Attach files">
-            <IconButton label="Attach files" size="sm" variant="ghost-muted" disabled={pending} onClick={() => fileInput.current?.click()}><Paperclip /></IconButton>
+            <IconButton label="Attach files" size="sm" variant="ghost-muted" disabled={blocked} onClick={() => fileInput.current?.click()}><Paperclip /></IconButton>
           </Tooltip>
           <input ref={fileInput} type="file" multiple hidden onChange={(e) => { void att.addFiles(Array.from(e.target.files ?? []), 'drop'); e.target.value = ''; }} />
           {/* While a turn runs, Stop never hides: typing adds Queue beside it (↵ queues, ⌘↵ redirects). */}
@@ -385,7 +399,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
             </Tooltip>
           ) : null}
           {!working || text.trim() || att.items.length > 0 ? (
-            <IconButton type="submit" label={working ? 'Queue' : 'Send'} shape="round" size="sm" variant="primary" disabled={pending || startingChat || (!text.trim() && att.items.length === 0)}>
+            <IconButton type="submit" label={working ? 'Queue' : 'Send'} shape="round" size="sm" variant="primary" disabled={blocked || startingChat || (!text.trim() && att.items.length === 0)}>
               <ArrowUp />
             </IconButton>
           ) : null}

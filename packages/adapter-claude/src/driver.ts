@@ -125,7 +125,7 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     }
     if (opts.fork === true) {
       const id = this.#newId();
-      await this.#open(opts, { resume: opts.providerSessionId, fork: true, sessionId: id });
+      await this.#open(opts, { resume: opts.providerSessionId, fork: true, sessionId: id, ...(opts.resumeAt ? { resumeAt: opts.resumeAt } : {}) });
       if (this.#providerSessionId === undefined) this.#adoptProviderSessionId(id);
       return;
     }
@@ -301,7 +301,7 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     this.#endTasks('The chat was closed');
   }
 
-  async #open(opts: StartOptions, ids: { sessionId?: string; resume?: string; fork?: boolean }): Promise<void> {
+  async #open(opts: StartOptions, ids: { sessionId?: string; resume?: string; fork?: boolean; resumeAt?: string }): Promise<void> {
     this.#cwd = opts.cwd;
     this.#providerSessionId = undefined;
     this.#mapper = new TranscriptMapper(this.sessionId, this.#now);
@@ -316,7 +316,7 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     const q = this.#query({ prompt: input, options: buildQueryOptions({
       cwd: opts.cwd, claudeExecutable: this.#cfg.claudeExecutable, baseEnv: this.#cfg.baseEnv, thinkingDisplay: opts.thinkingDisplay,
       profileEnv: opts.profileEnv, envUnset: opts.envUnset, clientApp: this.#cfg.clientApp, model: opts.model, mode: opts.mode,
-      sessionId: ids.sessionId, resume: ids.resume, fork: ids.fork, canUseTool: this.#broker.canUseTool,
+      sessionId: ids.sessionId, resume: ids.resume, fork: ids.fork, resumeAt: ids.resumeAt, canUseTool: this.#broker.canUseTool,
       onFileWillChange: (path, toolUseId) => { this.events.emit('fileWillChange', { path, toolUseId }); },
     }) });
     const live: Live = { q, input };

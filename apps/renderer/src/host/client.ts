@@ -159,6 +159,8 @@ const T: Partial<Record<keyof RpcMap, Translator>> = {
     result: ok,
   },
   'session.interrupt': { params: (p: { sessionId: string }) => ({ id: p.sessionId }), result: ok },
+  'session.returnToChat': { params: (p: { sessionId: string }) => ({ id: p.sessionId }) },
+  'session.keepChatBranch': { params: (p: { sessionId: string; messageId: string }) => ({ id: p.sessionId, messageId: p.messageId }) },
   'session.cancelQueued': { params: (p: { sessionId: string; messageId: string }) => ({ id: p.sessionId, messageId: p.messageId }) },
   'session.setPhoneAccess': { params: (p: { sessionId: string; enabled: boolean }) => ({ id: p.sessionId, enabled: p.enabled }) },
   'session.phoneState': { params: (p: { sessionId: string }) => ({ id: p.sessionId }) },

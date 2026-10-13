@@ -125,6 +125,10 @@ export interface Actions {
    * composer. Resolves false when it was already delivered (nothing to undo then).
    */
   withdrawQueued(sessionId: string, messageId: string, edit: boolean): Promise<boolean>;
+  /** ticket 77: the chat continues here again (its terminal tab closes; the terminal's turns are read back). */
+  returnToChat(sessionId: string): Promise<void>;
+  /** ticket 77: after a terminal branched the chat, continue the chat's own branch (a new chat). */
+  keepChatBranch(sessionId: string, markerId: string): Promise<void>;
   /** ticket 63: a terminal chat: open the chat that already holds it, else import it first, then open it. */
   openTerminalChat(chat: TerminalChat): Promise<void>;
   /** ticket 63: phone access (Remote Control) on/off for one chat; the new state lands in `phone`. */
@@ -919,6 +923,29 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       }
     },
     interrupt: withSession((sessionId) => client.call('session.interrupt', { sessionId }).catch(fail("Couldn't stop"))),
+    async returnToChat(sessionId) {
+      try {
+        const handoff = get().sessions[sessionId]?.handoff;
+        putSession(await client.call('session.returnToChat', { sessionId }));
+        // The host closed the tab that held the chat; drop it here too (other windows drop it on terminal.exit).
+        const tid = handoff?.terminalId;
+        if (tid) {
+          set((s) => ({ terminals: Object.fromEntries(Object.entries(s.terminals).map(([pid, tabs]) => [pid, tabs.filter((t) => t.id !== tid)])) }));
+        }
+      } catch (e) {
+        fail("Couldn't return to the chat")(e);
+      }
+    },
+    async keepChatBranch(sessionId, markerId) {
+      try {
+        const f = await client.call('session.keepChatBranch', { sessionId, messageId: markerId });
+        putSession(f);
+        selectSession(f.projectId, f.id);
+        toast({ title: `Continued the chat branch in “${f.title}”`, tone: 'success' });
+      } catch (e) {
+        fail("Couldn't continue the chat branch")(e);
+      }
+    },
     async withdrawQueued(sessionId, messageId, edit) {
       const msg = get().messages[sessionId]?.find((m) => m.id === messageId);
       let cancelled = false;

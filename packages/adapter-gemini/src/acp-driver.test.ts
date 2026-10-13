@@ -148,6 +148,29 @@ describe('GeminiAcpDriver (recorded gemini 0.63.0 exchange)', () => {
     expect(last(t.statuses)).toBe('error')
   })
 
+  it('IDX-77: a send right after a reload is shown (the replay window ends; the commands update matches the session)', async () => {
+    const A = (dir: 'in' | 'out', msg: Record<string, unknown>): FixtureLine => ({ proc: 'A', dir, msg: { jsonrpc: '2.0', ...msg } })
+    const lines: FixtureLine[] = [
+      A('out', { id: 1, method: 'initialize' }),
+      A('in', { id: 1, result: { protocolVersion: 1, agentCapabilities: { loadSession: true }, agentInfo: { version: '0.63.0' } } }),
+      A('out', { id: 2, method: 'session/load' }),
+      A('in', { id: 2, result: {} }),
+      // Arrives in the same read as the response (before the load call returns).
+      A('in', { method: 'session/update', params: { sessionId: SID, update: { sessionUpdate: 'available_commands_update', availableCommands: [] } } }),
+      A('out', { id: 3, method: 'session/set_mode' }),
+      A('in', { id: 3, result: {} }),
+      A('out', { id: 4, method: 'session/prompt' }),
+      A('in', { method: 'session/update', params: { sessionId: SID, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'REPLY AFTER RELOAD' } } } }),
+      A('in', { id: 4, result: { stopReason: 'end_turn' } }),
+    ]
+    const t = rig(lines, ['A'])
+    await t.driver.resume({ cwd: CWD, mode: 'ask', profileEnv: {}, providerSessionId: `gemini:${SID}` })
+    await t.driver.send({ text: 'right away' })
+    await until(() => last(t.statuses) === 'done', 'turn end')
+    expect([...t.messages.values()].some((m) => m.parts.some((p) => p.type === 'text' && p.text === 'REPLY AFTER RELOAD'))).toBe(true)
+    expect(t.r.errors).toEqual([])
+  })
+
   it('refuses to fork and to resume an agy chat', async () => {
     const t = rig()
     await expect(t.driver.resume({ cwd: CWD, mode: 'ask', profileEnv: {}, providerSessionId: `gemini:${SID}`, fork: true })).rejects.toThrow(/forked/)

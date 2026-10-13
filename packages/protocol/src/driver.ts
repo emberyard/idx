@@ -207,7 +207,11 @@ export interface StartOptions {
   /** IDX-63: thinking display (`--thinking-display`); omitted = the CLI's own default (empty thinking blocks). */
   thinkingDisplay?: 'summarized' | 'omitted' | undefined;
 }
-export interface ResumeOptions extends StartOptions { providerSessionId: string; fork?: boolean | undefined }
+export interface ResumeOptions extends StartOptions {
+  providerSessionId: string; fork?: boolean | undefined;
+  /** IDX-77 (Claude, with fork): continue from this transcript entry, not the newest (SDK `resumeSessionAt`). */
+  resumeAt?: string | undefined;
+}
 export interface SendInput { text: string; imagePaths?: string[] | undefined; redirect?: boolean | undefined }
 /** IDX-63: Remote Control (phone access) of a running chat. */
 export interface RemoteControlInfo { enabled: boolean; sessionUrl?: string | undefined }

@@ -48,11 +48,12 @@ describe('SessionService.pauseForHandoff', () => {
     expect(made[0]?.pauses).toBe(1); // already paused: no second pause, still hands off
   });
 
-  it('a paused session comes back to chat through resume()', async () => {
+  it('a paused session comes back to chat through returnToChat() (IDX-77: resume is refused while handed off)', async () => {
     const { made, projectId } = setup();
     const s = await sessions.create({ projectId, kind: 'claude' });
     await sessions.pauseForHandoff(s.id);
-    await sessions.resume(s.id);
+    await expect(sessions.resume(s.id)).rejects.toMatchObject({ code: RpcErrorCode.Conflict });
+    await sessions.returnToChat(s.id);
     expect(made).toHaveLength(1);
     expect(made[0]?.calls.map((c) => c.method)).toContain('start');
   });

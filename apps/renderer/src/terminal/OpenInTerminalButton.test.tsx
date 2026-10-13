@@ -23,7 +23,7 @@ describe('OpenInTerminalButton', () => {
     render(<OpenInTerminalButton session={{ id: 's1', projectId: 'p', providerSessionId: 'prov' }} projectPath="/proj" onOpen={onOpen} />)
     fireEvent.click(screen.getByRole('button', { name: /Open in terminal/ }))
     const dialog = screen.getByRole('dialog', { name: 'Open in terminal?' })
-    expect(dialog).toHaveTextContent("Don't send from both at once")
+    expect(dialog).toHaveTextContent('one place at a time')
     fireEvent.click(within(dialog).getByRole('checkbox', { name: "Don't show again" }))
     fireEvent.click(within(dialog).getByRole('button', { name: 'Open in terminal' }))
     expect(onOpen).toHaveBeenCalledTimes(1)

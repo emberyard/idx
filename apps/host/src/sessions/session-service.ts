@@ -1,7 +1,9 @@
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import { listClaudeSessions, loadClaudeHistory, realSessionFns, transcriptMark, type SessionStoreFns } from '@idx/adapter-claude';
-import { ACCOUNTS, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, SEARCH, GEMINI_CLI } from '@idx/protocol/config';
+import { agyConversationMark, decodeProviderId, findGeminiSessionFile, geminiRecordsToMessages, newGeminiRecords, readGeminiSnapshot, type StoreMark } from '@idx/adapter-gemini';
+import { ACCOUNTS, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, SEARCH, GEMINI_CLI, CHAT_SYNC } from '@idx/protocol/config';
 import type {
   ClaudeSessionDriver, DriverEvents, DriverFactory, DriverMessage, DriverPermission, DriverRegistry, SendInput, SessionDriver, StartOptions,
 } from '@idx/protocol/driver';
@@ -42,7 +44,7 @@ export interface SessionServiceDeps extends HostDeps {
   /** IDX-46: when set, every Claude launch first checks a `claude` CLI exists (absent in tests with fake drivers). */
   readonly claudeCli?: Pick<ClaudeCliService, 'ensure'> | undefined;
   /** IDX-38: when set, every Gemini session first checks a way to run it exists (gemini, or agy in the terminal). */
-  readonly geminiCli?: Pick<GeminiCliService, 'ensure'> | undefined;
+  readonly geminiCli?: (Pick<GeminiCliService, 'ensure'> & Partial<Pick<GeminiCliService, 'path' | 'agyPath'>>) | undefined;
   /** Asks the CLI for its model list without a session (cold-start picker). Absent in tests that don't need it. */
   readonly modelProbe?: (() => Promise<ModelOption[]>) | undefined;
   /** IDX-63: the user's Claude settings (~/.claude/settings.json), read at each chat start. Absent = none set. */
@@ -66,7 +68,43 @@ export interface SessionServiceDeps extends HostDeps {
   } | undefined;
   /** IDX-67: a chat's CLI failed (an error record; ids only, the message is redacted by the store). */
   readonly recordError?: ((message: string, sessionId: string) => void) | undefined;
+  /** IDX-77: home used to find Gemini/agy stores when the chat's account sets none (tests: a temp dir). */
+  readonly home?: string | undefined;
 }
+
+/** IDX-77: one read-back. `markerKey` groups a handoff's turns under one marker; `minQuietMs` skips a store mid-write. */
+interface SyncOpts {
+  markerKey?: string | undefined; minQuietMs?: number | undefined;
+  /** Turn-end mark: the prompts IDX itself sent this turn (their records and replies are IDX's, not outside rows). */
+  ownPrompts?: readonly string[] | undefined;
+  /** Called from IDX's own turn end: the CLI is still current, never restarted for rows it wrote itself. */
+  atTurnEnd?: boolean | undefined;
+}
+
+/**
+ * IDX-77: the records of IDX's own turn(s) in a Gemini store read: each user record whose text IDX sent (once each)
+ * and the replies that follow it. What remains was written by someone else.
+ */
+function withoutOwnTurn<R extends { type: string; content?: unknown }>(records: readonly R[], ownPrompts: readonly string[]): R[] {
+  const left = ownPrompts.map((t) => t.trim()).filter((t) => t !== '');
+  const same = (a: string, b: string): boolean => a === b || (a !== '' && (a.startsWith(b) || b.startsWith(a)));
+  const text = (c: unknown): string => (typeof c === 'string' ? c : Array.isArray(c) ? c.map((p) => (typeof p === 'object' && p !== null && typeof (p as { text?: unknown }).text === 'string' && (p as { thought?: unknown }).thought !== true ? (p as { text: string }).text : '')).join('') : '');
+  const out: R[] = [];
+  let own = false;
+  for (const r of records) {
+    if (r.type === 'user') {
+      const t = text(r.content).trim();
+      const i = left.findIndex((x) => same(x, t));
+      own = i >= 0;
+      if (own) left.splice(i, 1);
+    }
+    if (!own) out.push(r);
+  }
+  return out;
+}
+
+/** IDX-77: the terminal tabs a handoff runs in (wired once the terminal service exists). */
+export interface HandoffTerminals { close(terminalId: string): void; has(terminalId: string): boolean }
 
 const NO_CLAUDE_DEFAULTS: ClaudeDefaults = { permissionMode: null, remoteControlAtStartup: false, showThinkingSummaries: true };
 
@@ -88,7 +126,7 @@ export interface CreateSessionInput {
 }
 
 /** How to bring a driver up: fresh, or from a provider transcript (optionally forked). */
-type LaunchFrom = { kind: 'start' } | { kind: 'resume'; providerSessionId: string; fork: boolean };
+type LaunchFrom = { kind: 'start' } | { kind: 'resume'; providerSessionId: string; fork: boolean; at?: string | undefined };
 
 interface LiveDriver {
   driver: SessionDriver;
@@ -111,6 +149,8 @@ export interface HandoffTarget {
   providerSessionId: string; cwd: string; profileId?: string | undefined;
   /** IDX-38: which CLI resumes it in the terminal (absent = claude). */
   kind?: 'claude' | 'gemini' | undefined;
+  /** IDX-77: the same CLI binary the chat runs (Settings path first), so both write to the same store. */
+  cliPath?: string | undefined;
 }
 
 const isClaudeDriver = (d: SessionDriver): d is ClaudeSessionDriver =>
@@ -169,6 +209,19 @@ export class SessionService {
   /** IDX-63: phone access (Remote Control) per running chat. */
   private readonly phone = new Map<string, PhoneState>();
   private readonly phoneApplying = new Map<string, Promise<PhoneState>>();
+  /** IDX-77: a mark being recorded after IDX's own turn; a sync waits for it (IDX's turn is never read back as new). */
+  private readonly marking = new Map<string, Promise<void>>();
+  private terminals: HandoffTerminals | undefined;
+  /** IDX-77 live follow: rows read back during the current handoff (refreshed in place as the terminal finishes them). */
+  private readonly followed = new Map<string, Set<string>>();
+  private readonly followTimers = new Map<string, ReturnType<typeof setInterval>>();
+  private readonly following = new Set<string>();
+  /** IDX-77: read-backs of a chat run one at a time (a follow tick racing Return never counts rows twice). */
+  private readonly syncChain = new Map<string, Promise<unknown>>();
+  /** IDX-77: one handoff decision per chat at a time (two quick "Open in terminal" clicks never make two writers). */
+  private readonly handoffChain = new Map<string, Promise<unknown>>();
+  /** IDX-77: prompts IDX sent since the chat's last store mark (Gemini: tells IDX's own turn from outside rows). */
+  private readonly sentSinceMark = new Map<string, string[]>();
   readonly snapshots: TurnSnapshots;
 
   constructor(private readonly deps: SessionServiceDeps) {
@@ -261,6 +314,7 @@ export class SessionService {
 
   async archive(id: string): Promise<Session> {
     this.get(id);
+    this.stopFollow(id); // IDX-77: an archived chat is not followed (the lock stays until its terminal ends)
     await this.stop(id);
     this.setStatus(id, 'idle');
     return this.update(id, { archived: true });
@@ -272,6 +326,7 @@ export class SessionService {
     if (this.deps.projects.get(session.projectId).archived) this.deps.projects.unarchive(session.projectId);
     if (!session.archived) return session;
     const restored = this.update(id, { archived: false });
+    if (restored.handoff) this.startFollow(id);
     // IDX-66: a restored chat next to another one in a quick chat makes it a project (one quick chat = one conversation).
     this.keepQuickChatSingle(session.projectId, session.kind);
     return restored;
@@ -308,8 +363,12 @@ export class SessionService {
   async send(id: string, input: UserInput): Promise<{ messageId: string }> {
     const session = this.get(id);
     if (session.archived) throw conflict('Session is archived');
-    // IDX-63: never write on top of turns a terminal added; reload them first (and restart a stale CLI).
-    await this.syncFromTranscript(id);
+    // IDX-77: one writer at a time: while the chat continues in a terminal, IDX never writes to it.
+    if (session.handoff) throw conflict(CHAT_SYNC.lockedMessage);
+    // IDX-63/77: never write on top of turns a terminal (or another app) added; reload them first (and restart a stale CLI).
+    await this.syncFromStore(id);
+    // IDX-77: a baseline before IDX's first turn, so rows another writer adds during it are read back at turn end.
+    if (session.kind === 'claude' && session.providerSessionId && this.store.getTranscriptMark(id) === undefined) await this.recordMark(id);
     if (this.needsLaunch(id)) {
       const resumed = await this.resume(id);
       if (this.needsLaunch(id)) {
@@ -322,6 +381,7 @@ export class SessionService {
     const first = !this.store.hasUserMessage(id);
     try {
       if (session.status !== 'working') this.sentAt.set(id, this.deps.now());
+      if (session.kind === 'gemini') this.sentSinceMark.set(id, [...(this.sentSinceMark.get(id) ?? []), input.text]);
       const sent = await driver.send(toSendInput(input));
       this.deps.metrics?.count(`prompts.${session.kind}`);
       if (first) this.titleFromFirstPrompt(id, input.text);
@@ -348,7 +408,7 @@ export class SessionService {
 
   /** IDX-63: remember the per-chat choice and apply it (a chat that isn't running is resumed: the phone needs its CLI). */
   async setPhoneAccess(id: string, enabled: boolean): Promise<PhoneState> {
-    this.get(id);
+    if (enabled && this.get(id).handoff) throw conflict(CHAT_SYNC.lockedMessage); // IDX-77: before anything is stored
     this.update(id, { phoneAccess: enabled });
     if (enabled && this.needsLaunch(id)) {
       await this.resume(id); // the launch turns phone access on itself (the chat now wants it): don't ask twice
@@ -597,6 +657,7 @@ export class SessionService {
    */
   async setAccount(id: string, profileId: string, meteredConsent?: boolean): Promise<Session> {
     const session = this.get(id);
+    if (session.handoff) throw conflict(CHAT_SYNC.lockedMessage); // IDX-77: before anything changes
     const target = this.deps.profiles.get(profileId);
     if (session.kind === 'shell' || target.provider !== session.kind) throw conflict(`${target.label} is not a ${session.kind === 'gemini' ? 'Gemini' : 'Claude'} account`);
     this.deps.profiles.requireConsent(profileId, session.projectId, meteredConsent);
@@ -617,9 +678,14 @@ export class SessionService {
   private async resumeOnce(id: string, opts: { quietIfCliMissing?: boolean }): Promise<Session> {
     const session = this.get(id);
     if (session.archived) throw conflict('Session is archived');
+    // IDX-77: a chat held by a terminal is not started by IDX (eager resume skips it quietly; anything else says why).
+    if (session.handoff) {
+      if (opts.quietIfCliMissing) return session;
+      throw conflict(CHAT_SYNC.lockedMessage);
+    }
     if (!this.needsLaunch(id)) return session;
     const hadPending = this.expirePendingPermissions(id);
-    await this.syncFromTranscript(id);
+    await this.syncFromStore(id);
     const from: LaunchFrom = session.providerSessionId && (this.store.hasUserMessage(id) || this.store.getTranscriptMark(id) !== undefined)
       ? { kind: 'resume', providerSessionId: session.providerSessionId, fork: false }
       : { kind: 'start' };
@@ -647,7 +713,98 @@ export class SessionService {
    * provider session. A session with no live driver is already safe to hand off. The driver's
    * `paused` event marks the entry paused; `resume()` later brings the chat back on the same instance.
    */
-  async pauseForHandoff(id: string): Promise<HandoffTarget> {
+  pauseForHandoff(id: string, terminalId?: string): Promise<HandoffTarget> {
+    const prev = this.handoffChain.get(id) ?? Promise.resolve();
+    const p = prev.catch(() => undefined).then(() => this.pauseForHandoffLocked(id, terminalId));
+    const tail = p.catch(() => undefined).finally(() => { if (this.handoffChain.get(id) === tail) this.handoffChain.delete(id); });
+    this.handoffChain.set(id, tail);
+    return p;
+  }
+
+  private async pauseForHandoffLocked(id: string, terminalId?: string): Promise<HandoffTarget> {
+    const held = this.get(id).handoff;
+    // One terminal per chat: a second tab on a chat another live tab holds would be a second writer.
+    if (held?.terminalId && held.terminalId !== terminalId && this.terminals?.has(held.terminalId)) {
+      throw conflict('This chat is already open in another terminal tab');
+    }
+    const target = await this.pauseForHandoffOnce(id);
+    // A turn IDX was running when the terminal took over: its rows in the store are IDX's own, not the terminal's.
+    if (this.sentSinceMark.has(id)) await this.recordMark(id);
+    // IDX-77: catch up first (anything written outside since IDX's last turn), so the read-back after the terminal
+    // starts from exactly what the chat shows now; then lock the chat until Return to chat.
+    await this.syncFromStore(id);
+    // No store state known yet (nothing on disk, or a chat from before IDX-77): an empty baseline, so whatever the
+    // terminal writes is read back instead of becoming the first sighting.
+    if (this.get(id).kind === 'gemini' && this.store.getTranscriptMark(id) === undefined) {
+      this.store.setTranscriptMark(id, { lastModified: 0, fileSize: 0, leaf: null, rows: 0, ids: [] });
+    }
+    const prior = this.get(id).handoff;
+    this.store.setHandoff(id, { since: prior?.since ?? this.deps.now(), ...(terminalId ? { terminalId } : {}) });
+    this.update(id, {});
+    this.startFollow(id);
+    this.deps.log(`session ${id}: continuing in terminal${terminalId ? ` ${terminalId}` : ''}`);
+    return target;
+  }
+
+  /** IDX-77: Return to chat closes the terminal that holds a chat; wired by the host once terminals exist. */
+  setHandoffTerminals(t: HandoffTerminals): void {
+    this.terminals = t;
+    // A relaunch while chats were handed off: they stay locked, and the chat view keeps following their terminal store.
+    for (const s of this.store.listSessions({ includeArchived: true })) if (s.handoff) this.startFollow(s.id);
+  }
+
+  /**
+   * IDX-77: the end of a terminal handoff (Return to chat, or that terminal tab closed/exited). The lock clears, the
+   * terminal (if still running) is closed so it stops writing, the turns it added are read back from the agent's own
+   * store behind an "Updated from terminal" marker, and the chat's CLI restarts from that latest state.
+   */
+  async returnToChat(id: string, opts: { terminalClosed?: boolean } = {}): Promise<Session> {
+    const session = this.get(id);
+    const h = session.handoff;
+    if (h) {
+      this.stopFollow(id);
+      // Unlocked at once (no await before it): the tab is gone or about to be; the read-back follows.
+      this.store.setHandoff(id, undefined);
+      this.update(id, {});
+      if (h.terminalId && !opts.terminalClosed) {
+        try { this.terminals?.close(h.terminalId); } catch (err) { this.deps.log(`closing terminal ${h.terminalId} failed`, err); }
+      }
+      this.deps.log(`session ${id}: back from terminal`);
+    }
+    // After the terminal is closed: whatever it flushed on exit (same handoff marker).
+    await this.syncFromStore(id, h ? { markerKey: `handoff-${h.since}` } : {});
+    this.followed.delete(id);
+    const after = this.get(id);
+    if (after.archived || !h) return after;
+    const entry = this.live.get(id);
+    // A CLI still running from before the handoff holds the old history: restart it from the store.
+    if (entry && !entry.paused) await this.stop(id);
+    if (!eagerResumable(after) || !(this.store.hasUserMessage(id) || this.store.getTranscriptMark(id) !== undefined)) return after;
+    return this.resume(id, { quietIfCliMissing: true });
+  }
+
+  /** IDX-77: a terminal tab closed or its CLI exited: the chat it held (if any) comes back. Never throws. */
+  terminalEnded(terminalId: string): void {
+    const s = this.store.findByHandoffTerminal(terminalId);
+    if (!s) return;
+    void this.returnToChat(s.id, { terminalClosed: true }).catch((err: unknown) => this.deps.log(`return to chat for ${s.id} failed`, err));
+  }
+
+  /**
+   * IDX-77: a terminal continued from an earlier point (a fork). Keep the chat's own branch instead: a new chat that
+   * forks the conversation at the chat branch's newest entry, with the rows shown above the marker.
+   */
+  async keepChatBranch(id: string, markerId: string): Promise<Session> {
+    const source = this.get(id);
+    const marker = this.store.getMessage(markerId);
+    const part = marker?.sessionId === id ? marker.parts.find((p) => p.type === 'synced') : undefined;
+    if (!part || part.type !== 'synced' || !part.fork || !part.chatLeaf || source.kind !== 'claude' || !source.providerSessionId) {
+      throw conflict('This chat has no earlier branch to continue');
+    }
+    return this.forkFrom(source, { at: part.chatLeaf, before: markerId, title: source.title });
+  }
+
+  private async pauseForHandoffOnce(id: string): Promise<HandoffTarget> {
     const session = this.get(id);
     if (session.kind === 'gemini') return this.stopForGeminiTerminal(id);
     if (session.kind !== 'claude') throw invalid(`Only Claude and Gemini sessions can be opened in a terminal (this one is ${session.kind})`);
@@ -672,29 +829,38 @@ export class SessionService {
     if (this.live.has(id)) await this.stop(id);
     const latest = this.get(id);
     if (!latest.providerSessionId) throw conflict('Session has no provider session to open in a terminal yet');
-    return { providerSessionId: latest.providerSessionId, cwd: this.deps.projects.get(latest.projectId).path, profileId: latest.profileId, kind: 'gemini' };
+    // IDX-77: the terminal runs the binary the chat runs (a login shell's PATH may find another install, whose store differs).
+    const agy = latest.providerSessionId.startsWith('agy:');
+    let cliPath: string | undefined;
+    try { cliPath = agy ? await this.deps.geminiCli?.agyPath?.() : await this.deps.geminiCli?.path?.(); } catch { cliPath = undefined; }
+    return { providerSessionId: latest.providerSessionId, cwd: this.deps.projects.get(latest.projectId).path, profileId: latest.profileId, kind: 'gemini', ...(cliPath ? { cliPath } : {}) };
   }
 
   async fork(id: string): Promise<Session> {
     const source = this.get(id);
     if (!source.providerSessionId || !this.store.hasUserMessage(id)) throw conflict('Session has no provider history to fork yet');
+    return this.forkFrom(source, { title: `${source.title} (fork)` });
+  }
+
+  private async forkFrom(source: Session, o: { title: string; at?: string | undefined; before?: string | undefined }): Promise<Session> {
+    if (!source.providerSessionId) throw conflict('Session has no provider history to fork yet');
     this.factoryFor(source.kind);
     const now = this.deps.now();
     const session: Session = {
       id: newId(), projectId: source.projectId, profileId: source.profileId, kind: source.kind,
-      title: `${source.title} (fork)`, status: 'idle',
+      title: o.title, status: 'idle',
       ...(source.model === undefined ? {} : { model: source.model }),
       ...(source.permissionMode === undefined ? {} : { permissionMode: source.permissionMode }),
       createdAt: now, updatedAt: now, lastEventAt: now, pinned: false, archived: false,
     };
     this.store.insertSession(session);
-    this.store.copyMessages(source.id, session.id);
+    this.store.copyMessages(source.id, session.id, o.before);
     this.keepQuickChatSingle(session.projectId, session.kind);
     // IDX-62: the fork's CLI never ran the source's tasks; copied "running" rows would never end.
     this.store.stopStaleTasks('Not part of this fork', this.deps.now(), session.id);
     this.emit(session.id, { type: 'session', session: this.get(session.id) });
     try {
-      await this.launch(session, { kind: 'resume', providerSessionId: source.providerSessionId, fork: true });
+      await this.launch(session, { kind: 'resume', providerSessionId: source.providerSessionId, fork: true, ...(o.at ? { at: o.at } : {}) });
     } catch (err) {
       return this.setStatus(session.id, 'error', { error: launchError('Fork', err) });
     }
@@ -729,11 +895,11 @@ export class SessionService {
     const out: Session[] = [];
     for (const id of first) {
       const s = this.store.getSession(id);
-      if (!s || seen.has(id) || s.archived || !eagerResumable(s) || this.meteredQuiet(s)) continue;
+      if (!s || seen.has(id) || s.archived || s.handoff || !eagerResumable(s) || this.meteredQuiet(s)) continue;
       seen.add(id);
       out.push(s);
     }
-    for (const s of this.store.recentResumable(['claude', 'gemini'], count).filter((x) => eagerResumable(x) && !this.meteredQuiet(x))) {
+    for (const s of this.store.recentResumable(['claude', 'gemini'], count).filter((x) => !x.handoff && eagerResumable(x) && !this.meteredQuiet(x))) {
       if (out.length >= Math.max(count, seen.size)) break;
       if (!seen.has(s.id)) { seen.add(s.id); out.push(s); }
     }
@@ -761,6 +927,7 @@ export class SessionService {
   }
 
   async stopAll(): Promise<void> {
+    for (const id of [...this.followTimers.keys()]) this.stopFollow(id);
     await Promise.all([...this.live.keys()].map((id) => this.stop(id)));
   }
 
@@ -853,7 +1020,7 @@ export class SessionService {
       const launchEnv = await this.deps.profiles.resolveLaunch(session.profileId);
       opts.profileEnv = launchEnv.env;
       opts.envUnset = launchEnv.unset;
-      if (from.kind === 'resume') await entry.driver.resume({ ...opts, providerSessionId: from.providerSessionId, fork: from.fork });
+      if (from.kind === 'resume') await entry.driver.resume({ ...opts, providerSessionId: from.providerSessionId, fork: from.fork, ...(from.at ? { resumeAt: from.at } : {}) });
       else await entry.driver.start(opts);
       this.captureModels(entry.driver, session.projectId, session.profileId);
       if (this.wantsPhone(this.get(session.id))) void this.applyPhone(session.id, true);
@@ -1098,11 +1265,41 @@ export class SessionService {
     return state;
   }
 
-  /** IDX-63: remember where the chat's transcript stands now (after IDX wrote to it). Never throws. */
-  private async recordMark(id: string, turnOk = false): Promise<void> {
+  /** IDX-63/77: remember where the chat's store stands now (after IDX wrote to it). Never throws. */
+  private recordMark(id: string, turnOk = false): Promise<void> {
+    const prev = this.marking.get(id) ?? Promise.resolve();
+    const p = prev.then(() => this.recordMarkOnce(id, turnOk)).finally(() => { if (this.marking.get(id) === p) this.marking.delete(id); });
+    this.marking.set(id, p);
+    return p;
+  }
+
+  private async recordMarkOnce(id: string, turnOk: boolean): Promise<void> {
     const session = this.store.getSession(id);
-    if (!session?.providerSessionId || session.kind !== 'claude') return;
+    if (!session?.providerSessionId) return;
+    if (session.kind === 'gemini') {
+      // IDX-77: never adopt rows another writer added during IDX's turn into the mark silently: IDX's own prompts
+      // (and the replies after them) are its turn; anything else is read back like a terminal turn.
+      const own = this.sentSinceMark.get(id) ?? [];
+      this.sentSinceMark.delete(id);
+      try {
+        if (this.store.getTranscriptMark(id) !== undefined) await this.syncFromGemini(id, { ownPrompts: own, atTurnEnd: true });
+        else {
+          const now = await this.geminiStoreState(session);
+          if (now) this.store.setTranscriptMark(id, now.mark);
+        }
+      } catch (err) {
+        this.deps.log(`store mark for ${id} failed`, err);
+      }
+      return;
+    }
+    if (session.kind !== 'claude') return;
     try {
+      // IDX-77: a turn IDX ran is over. Rows another writer added meanwhile are read back, never folded into the mark.
+      const before = this.store.getTranscriptMark(id);
+      if (before !== undefined) {
+        await this.syncFromTranscript(id, { atTurnEnd: true });
+        if (this.store.getTranscriptMark(id) !== before) return;
+      }
       const dir = this.deps.projects.get(session.projectId).path;
       const mark = await transcriptMark(session.providerSessionId, { dir, known: this.store.getTranscriptMark(id), fns: this.deps.claudeSessions });
       if (mark) this.store.setTranscriptMark(id, mark);
@@ -1131,7 +1328,170 @@ export class SessionService {
    * marker and stop a still-running CLI (it holds the old history in memory), so the next launch resumes from the
    * transcript instead of forking it. Returns whether anything was added. Never throws.
    */
-  private async syncFromTranscript(id: string): Promise<boolean> {
+  private syncFromStore(id: string, o: SyncOpts = {}): Promise<boolean> {
+    const prev = this.syncChain.get(id) ?? Promise.resolve();
+    const p = prev.catch(() => undefined).then(() => this.syncFromStoreOnce(id, o));
+    const tail = p.catch(() => undefined).finally(() => { if (this.syncChain.get(id) === tail) this.syncChain.delete(id); });
+    this.syncChain.set(id, tail);
+    return p;
+  }
+
+  private async syncFromStoreOnce(id: string, o: SyncOpts = {}): Promise<boolean> {
+    await this.marking.get(id);
+    const s = this.get(id);
+    // While (or right after) a terminal holds the chat, everything it added goes under one marker for that handoff.
+    const opts: SyncOpts = { ...o, ...(o.markerKey === undefined && s.handoff ? { markerKey: `handoff-${s.handoff.since}` } : {}) };
+    if (s.kind === 'claude') return this.syncFromTranscript(id, opts);
+    if (s.kind === 'gemini' && s.providerSessionId) return this.syncFromGemini(id, opts);
+    return false;
+  }
+
+  /**
+   * IDX-77 live follow: while a terminal holds the chat, its turns appear in the chat view (read-only) as they land.
+   * A cheap poll of the agent's own store (mtime/size first; content only when it changed), applied only once the
+   * store has been quiet for CHAT_SYNC.followDebounceMs so a turn mid-write is never shown half-parsed.
+   */
+  private startFollow(id: string): void {
+    if (this.followTimers.has(id)) return;
+    const t = setInterval(() => { void this.followTick(id); }, CHAT_SYNC.followPollMs);
+    t.unref?.();
+    this.followTimers.set(id, t);
+  }
+
+  private stopFollow(id: string): void {
+    const t = this.followTimers.get(id);
+    if (t) clearInterval(t);
+    this.followTimers.delete(id);
+  }
+
+  private async followTick(id: string): Promise<void> {
+    if (this.following.has(id)) return;
+    const s = this.store.getSession(id);
+    if (!s?.handoff) { this.stopFollow(id); return; }
+    this.following.add(id);
+    try {
+      await this.syncFromStore(id, { minQuietMs: CHAT_SYNC.followDebounceMs });
+    } finally {
+      this.following.delete(id);
+    }
+  }
+
+  /** IDX-77: rows to refresh in place (shown during this handoff, possibly half-written then). */
+  private followSet(id: string): Set<string> {
+    let set = this.followed.get(id);
+    if (!set) { set = new Set(); this.followed.set(id, set); }
+    return set;
+  }
+
+  /** IDX-77: where a Gemini chat's store lives for this chat's account (GEMINI_CLI_HOME / HOME of its env). */
+  private async storeHome(session: Session, agy: boolean): Promise<string> {
+    let env: Record<string, string> = {};
+    let unset: readonly string[] = [];
+    try { ({ env, unset } = await this.deps.profiles.resolveLaunch(session.profileId)); } catch { /* a locked secret store: default home */ }
+    // Same precedence the CLI sees: the account's env, else what it inherits from IDX (unless the account removes it).
+    const inherited = (k: string): string | undefined => (unset.includes(k) ? undefined : process.env[k]);
+    const keys = agy ? ['HOME'] : [GEMINI_CLI.homeEnv, 'HOME'];
+    for (const k of keys) if (env[k]) return env[k]!;
+    if (this.deps.home) return this.deps.home;
+    for (const k of keys) { const v = inherited(k); if (v) return v; }
+    return homedir();
+  }
+
+  /**
+   * IDX-77: the store state of a Gemini chat. gemini CLI: the session JSONL (records + mark); agy: its encrypted
+   * conversation file and step count (mark only). Undefined = nothing on disk yet.
+   */
+  private async geminiStoreState(session: Session): Promise<{ mark: StoreMark } | undefined> {
+    if (!session.providerSessionId) return undefined;
+    const { backend, id: uuid } = decodeProviderId(session.providerSessionId);
+    const home = await this.storeHome(session, backend === 'agy');
+    if (backend === 'agy') {
+      const mark = await agyConversationMark(home, uuid);
+      return mark ? { mark } : undefined;
+    }
+    const file = await findGeminiSessionFile({ home, cwd: this.deps.projects.get(session.projectId).path, sessionId: uuid });
+    if (!file) return undefined;
+    const snap = await readGeminiSnapshot(file);
+    return snap ? { mark: snap.mark } : undefined;
+  }
+
+  /**
+   * IDX-77 one-writer safety for Gemini chats (gemini CLI and agy), like Claude's below: before IDX resumes or sends,
+   * and on Return to chat, compare the CLI's own store with where it stood after IDX's last turn. Turns written
+   * elsewhere (a terminal, another app) are shown behind the "Updated from terminal" marker and a CLI holding the old
+   * history is stopped, so the next launch loads the latest state instead of forking it. Never throws.
+   */
+  private async syncFromGemini(id: string, o: SyncOpts = {}): Promise<boolean> {
+    const session = this.get(id);
+    const entry = this.live.get(id);
+    if (entry && !entry.paused && (entry.driver.status === 'working' || entry.driver.status === 'needs_you')) return false;
+    try {
+      const known = this.store.getTranscriptMark(id) as StoreMark | undefined;
+      const { backend, id: uuid } = decodeProviderId(session.providerSessionId!);
+      const now = this.deps.now();
+      if (backend === 'agy') {
+        const mark = await agyConversationMark(await this.storeHome(session, true), uuid);
+        if (!mark) return false;
+        const same = known && known.lastModified === mark.lastModified && known.fileSize === mark.fileSize && known.leaf === mark.leaf;
+        if (same) return false;
+        this.store.setTranscriptMark(id, mark);
+        // First sighting (a chat from before IDX-77): nothing to compare with yet.
+        if (!known) return false;
+        const steps = Math.max(0, (mark.rows ?? 0) - (known.rows ?? 0));
+        this.showSynced(id, [], { count: steps, note: CHAT_SYNC.agyHiddenNote, key: o.markerKey ?? `${mark.leaf ?? ''}:${mark.fileSize}`, now });
+        this.deps.log(`session ${id}: Antigravity conversation changed outside IDX; restarting before continuing`);
+        if (entry && !entry.paused) await this.stop(id);
+        return true;
+      }
+      const file = await findGeminiSessionFile({ home: await this.storeHome(session, false), cwd: this.deps.projects.get(session.projectId).path, sessionId: uuid });
+      if (!file) return false;
+      const snap = await readGeminiSnapshot(file, known);
+      if (!snap || snap.mark === known) return false;
+      if (o.minQuietMs !== undefined && Date.now() - snap.mark.lastModified < o.minQuietMs) return false; // mid-write: next tick
+      let { fresh, fork } = newGeminiRecords(snap.records, known, this.store.countUserMessages(id));
+      const own = o.ownPrompts ?? this.sentSinceMark.get(id);
+      if (own && own.length > 0) fresh = withoutOwnTurn(fresh, own);
+      this.store.setTranscriptMark(id, snap.mark);
+      this.sentSinceMark.delete(id);
+      // Rows shown earlier in this handoff that the terminal has since finished (tool results, longer text).
+      const followed = this.followed.get(id);
+      const refresh = followed ? geminiRecordsToMessages(snap.records.filter((r) => followed.has(`gemini-file:${r.id}`) && !fresh.includes(r)), id, now) : [];
+      for (const m of refresh) this.emit(id, { type: 'message', message: this.store.upsertMessage({ id: m.id, sessionId: id, role: m.role, parts: m.parts, ts: this.store.getMessage(m.id)?.ts ?? now }) });
+      if (fresh.length === 0 && !fork) return refresh.length > 0;
+      const rows = geminiRecordsToMessages(fresh, id, now);
+      this.showSynced(id, rows, { count: rows.length, fork, key: o.markerKey ?? snap.mark.leaf ?? String(now), now });
+      this.deps.log(`session ${id}: ${rows.length} message(s) added outside IDX${fork ? ' (from an earlier point)' : ''}; reloaded before continuing`);
+      if (entry && !entry.paused) await this.stop(id);
+      return true;
+    } catch (err) {
+      this.deps.log(`store check for ${id} failed`, err);
+      return false;
+    }
+  }
+
+  /** IDX-63/77: the "Updated from terminal" marker, then the rows read back (stored, so they survive a relaunch). */
+  private showSynced(id: string, rows: ReadonlyArray<{ id: string; role: Message['role']; parts: Message['parts'] }>,
+    o: { count: number; key: string; now: number; note?: string | undefined; fork?: boolean | undefined; chatLeaf?: string | undefined }): void {
+    const markerId = `synced:${o.key}`;
+    // One marker per handoff: a later batch of the same handoff adds to it (fork/branch flags stick once set).
+    const prev = this.store.getMessage(markerId)?.parts.find((p) => p.type === 'synced');
+    const was = prev?.type === 'synced' ? prev : undefined;
+    const fork = o.fork === true || was?.fork === true;
+    const chatLeaf = o.chatLeaf ?? was?.chatLeaf;
+    const marker: Message = {
+      id: markerId, sessionId: id, role: 'system', ts: this.store.getMessage(markerId)?.ts ?? o.now,
+      parts: [{ type: 'synced', source: 'terminal', count: (was?.count ?? 0) + o.count, ...(o.note ? { note: o.note } : {}), ...(fork ? { fork: true } : {}), ...(chatLeaf ? { chatLeaf } : {}) }],
+    };
+    this.emit(id, { type: 'message', message: this.store.upsertMessage(marker) });
+    const followed = this.get(id).handoff ? this.followSet(id) : undefined;
+    for (const m of rows) {
+      followed?.add(m.id);
+      this.emit(id, { type: 'message', message: this.store.upsertMessage({ id: m.id, sessionId: id, role: m.role, parts: m.parts, ts: o.now }) });
+    }
+    this.update(id, { lastEventAt: o.now });
+  }
+
+  private async syncFromTranscript(id: string, o: SyncOpts = {}): Promise<boolean> {
     const session = this.get(id);
     if (session.kind !== 'claude' || !session.providerSessionId) return false;
     if (!this.store.hasUserMessage(id) && this.store.getTranscriptMark(id) === undefined) return false;
@@ -1147,9 +1507,15 @@ export class SessionService {
         if (mark !== known) this.store.setTranscriptMark(id, mark);
         return false;
       }
+      if (o.minQuietMs !== undefined && Date.now() - mark.lastModified < o.minQuietMs) return false; // mid-write: next tick
       const now = this.deps.now();
       const history = await loadClaudeHistory(session.providerSessionId, id, { dir, now: () => now, ...(fns ? { fns } : {}) });
       const known_ = this.store.knownMessageIds(id, history.messages.map((m) => m.id));
+      // IDX-77: rows shown earlier in this handoff that grew since (more content blocks of the same reply).
+      const followed = this.followed.get(id);
+      for (const m of followed ? history.messages.filter((x) => followed.has(x.id)) : []) {
+        this.emit(id, { type: 'message', message: this.store.upsertMessage({ id: m.id, sessionId: id, role: m.role, parts: m.parts, ts: this.store.getMessage(m.id)?.ts ?? now }) });
+      }
       // Only what comes after the newest message IDX already shows (older rows IDX hides, e.g. the CLI's
       // "[Request interrupted…]" notes, are not new).
       let lastKnown = -1;
@@ -1165,13 +1531,21 @@ export class SessionService {
         }
         return false;
       }
-      const marker: Message = { id: `synced:${mark.leaf ?? now}`, sessionId: id, role: 'system', ts: now, parts: [{ type: 'synced', source: 'terminal', count: fresh.length }] };
-      this.emit(id, { type: 'message', message: this.store.upsertMessage(marker) });
-      for (const m of fresh) this.emit(id, { type: 'message', message: this.store.upsertMessage({ id: m.id, sessionId: id, role: m.role, parts: m.parts, ts: now }) });
+      // IDX-77: the chat's newest entry is no longer on the main chain = the terminal went on from an earlier point
+      // (a /rewind, or a resume of an older state): two branches. Both stay visible; the user can keep the chat's.
+      // Checked against the whole main chain (not the mark's bounded tail). A compaction drops the rows before its
+      // boundary from the chain without branching: not a fork.
+      const chainRows = await (fns ?? realSessionFns).getSessionMessages(session.providerSessionId, { dir });
+      const compacted = chainRows.some((r) => (r as { type: string }).type === 'system');
+      // A branch from an earlier point shares a prefix with what the chat had; a chain sharing nothing was rewritten
+      // (compaction), not branched.
+      const knownIds = new Set(known.ids ?? []);
+      const sharesPrefix = knownIds.size === 0 || chainRows.some((r) => knownIds.has(r.uuid));
+      const fork = known.leaf !== null && !compacted && sharesPrefix && !chainRows.some((r) => r.uuid === known.leaf);
+      this.showSynced(id, fresh, { count: fresh.length, key: o.markerKey ?? mark.leaf ?? String(now), now, fork, ...(fork && known.leaf ? { chatLeaf: known.leaf } : {}) });
       for (const c of history.checkpoints) if (!known_.has(c.messageId)) this.store.setCheckpoint(c.messageId, c.checkpointId);
-      this.deps.log(`session ${id}: ${fresh.length} message(s) added outside IDX; reloaded before continuing`);
+      this.deps.log(`session ${id}: ${fresh.length} message(s) added outside IDX${fork ? ' (from an earlier point)' : ''}; reloaded before continuing`);
       if (entry && !entry.paused) await this.stop(id);
-      this.update(id, { lastEventAt: now });
       return true;
     } catch (err) {
       this.deps.log(`transcript check for ${id} failed`, err);

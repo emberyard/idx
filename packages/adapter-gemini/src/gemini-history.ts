@@ -1,0 +1,238 @@
+import { readdir, readFile, realpath, stat } from 'node:fs/promises'
+import { join, resolve } from 'node:path'
+import { CHAT_SYNC } from '@idx/protocol/config'
+import type { DriverMessage, Part } from '@idx/protocol/driver'
+
+/**
+ * IDX-77: read back what a terminal `gemini --resume` wrote to a chat, from the CLI's own store.
+ *
+ * Gemini CLI 0.63.0 (packages/core, read from the shipped bundle):
+ * - home = `$GEMINI_CLI_HOME` or the user's home; global dir `<home>/.gemini`.
+ * - Storage.getProjectTempDir() = `<home>/.gemini/tmp/<slug>`; the slug is `projects.json` → projects[path.resolve(cwd)]
+ *   (ProjectRegistry), and each slug dir holds a `.project_root` file naming its folder.
+ * - ChatRecordingService writes `chats/session-<YYYY-MM-DDTHH-MM>-<first 8 of id>.jsonl` (legacy: `.json`).
+ * - JSONL records (loadConversationRecord): a header `{sessionId, projectHash, …}`; message records `{id, type, …}`
+ *   (a repeated id replaces the earlier one in place); `{$set: {…}}` metadata, where `$set.messages` replaces the whole
+ *   list; `{$rewindTo: id}` drops that message and everything after it (unknown id: drops all).
+ */
+export interface GeminiToolCallRecord {
+  id: string
+  name: string
+  displayName?: string | undefined
+  args?: unknown
+  result?: unknown
+  resultDisplay?: unknown
+  status?: string | undefined
+}
+export interface GeminiRecord {
+  id: string
+  type: string
+  timestamp?: string | undefined
+  content?: unknown
+  thoughts?: Array<{ subject?: string; description?: string }> | undefined
+  toolCalls?: GeminiToolCallRecord[] | undefined
+}
+export interface GeminiConversation { sessionId: string | undefined; records: GeminiRecord[] }
+
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+const isRecord = (v: unknown): v is GeminiRecord => isObj(v) && typeof v.id === 'string' && typeof v.type === 'string'
+
+/** The conversation as the CLI itself would load it on `--resume` (same record rules, in file order). */
+export function parseGeminiConversation(text: string): GeminiConversation {
+  const trimmed = text.trimStart()
+  // Legacy single-JSON session file (`session-….json`, often pretty-printed): { sessionId, messages: [...] }.
+  if (trimmed.startsWith('{')) {
+    try {
+      const j: unknown = JSON.parse(trimmed)
+      if (isObj(j) && Array.isArray(j.messages)) {
+        return { sessionId: typeof j.sessionId === 'string' ? j.sessionId : undefined, records: j.messages.filter(isRecord) }
+      }
+    } catch { /* fall through to JSONL */ }
+  }
+  let sessionId: string | undefined
+  const map = new Map<string, GeminiRecord>()
+  for (const line of text.split('\n')) {
+    if (!line.trim()) continue
+    let r: unknown
+    try { r = JSON.parse(line) } catch { continue }
+    if (!isObj(r)) continue
+    if (typeof r.$rewindTo === 'string') {
+      let found = false
+      for (const id of [...map.keys()]) { if (id === r.$rewindTo) found = true; if (found) map.delete(id) }
+      if (!found) map.clear()
+    } else if (isRecord(r)) {
+      map.set(r.id, r)
+    } else if (isObj(r.$set)) {
+      if (Array.isArray(r.$set.messages)) {
+        map.clear()
+        for (const m of r.$set.messages) if (isRecord(m)) map.set(m.id, m)
+      }
+      if (typeof r.$set.sessionId === 'string') sessionId = r.$set.sessionId
+    } else if (typeof r.sessionId === 'string') {
+      sessionId = r.sessionId
+      if (Array.isArray(r.messages)) for (const m of r.messages) if (isRecord(m)) map.set(m.id, m)
+    }
+  }
+  return { sessionId, records: [...map.values()] }
+}
+
+/** Plain text of a record's `content` (a string, or Part[] where `thought: true` parts are thinking, not reply). */
+function contentText(content: unknown, thought: boolean): string {
+  if (typeof content === 'string') return thought ? '' : content
+  if (!Array.isArray(content)) return ''
+  return content.map((p) => (isObj(p) && typeof p.text === 'string' && (p.thought === true) === thought ? p.text : '')).join('')
+}
+
+const isIgnoredUser = (text: string): boolean => {
+  const t = text.trim()
+  return t.length === 0 || CHAT_SYNC.gemini.ignoredUserPrefixes.some((p) => t.startsWith(p))
+}
+
+/** Records a `--resume` would replay as conversation (the CLI's isResumableMessageRecord). */
+export function isConversationRecord(r: GeminiRecord): boolean {
+  if (r.type === 'user') return !isIgnoredUser(contentText(r.content, false))
+  if (r.type === 'gemini') return contentText(r.content, false).trim().length > 0 || (r.toolCalls?.length ?? 0) > 0 || (r.thoughts?.length ?? 0) > 0
+  return false
+}
+
+const toolOutput = (t: GeminiToolCallRecord): string => {
+  if (typeof t.resultDisplay === 'string' && t.resultDisplay.trim()) return t.resultDisplay
+  const parts = Array.isArray(t.result) ? t.result : []
+  for (const p of parts) {
+    const out = isObj(p) && isObj(p.functionResponse) && isObj(p.functionResponse.response) ? p.functionResponse.response.output : undefined
+    if (typeof out === 'string') return out
+  }
+  return t.status === 'error' ? 'Failed' : 'Done'
+}
+
+/** Store ids of read-back Gemini rows: never collide with the ACP driver's own (`gemini-msg:…`, random user ids). */
+export const geminiFileMessageId = (recordId: string): string => `gemini-file:${recordId}`
+
+/** Conversation records → chat rows (user text, assistant thinking/text/tool steps, tool results). */
+export function geminiRecordsToMessages(records: readonly GeminiRecord[], sessionId: string, ts: number): DriverMessage[] {
+  const out: DriverMessage[] = []
+  for (const r of records) {
+    if (!isConversationRecord(r)) continue
+    if (r.type === 'user') {
+      out.push({ id: geminiFileMessageId(r.id), sessionId, role: 'user', ts, parts: [{ type: 'text', text: contentText(r.content, false) }] })
+      continue
+    }
+    const parts: Part[] = []
+    const thinking = (r.thoughts ?? []).map((t) => [t.subject ? `**${t.subject}**` : '', t.description ?? ''].filter(Boolean).join(' ')).filter(Boolean).join('\n\n')
+    if (thinking) parts.push({ type: 'thinking', text: thinking })
+    const text = contentText(r.content, false)
+    if (text.trim()) parts.push({ type: 'text', text })
+    for (const t of r.toolCalls ?? []) parts.push({ type: 'tool_use', id: t.id, name: t.displayName ?? t.name, input: t.args ?? {} })
+    out.push({ id: geminiFileMessageId(r.id), sessionId, role: 'assistant', ts, parts })
+    for (const t of r.toolCalls ?? []) {
+      if (t.status === undefined || t.status === 'scheduled' || t.status === 'executing' || t.status === 'awaiting_approval') continue
+      out.push({ id: `tool:${t.id}`, sessionId, role: 'tool', ts, parts: [{ type: 'tool_result', id: t.id, output: toolOutput(t), isError: t.status === 'error' || t.status === 'cancelled' }] })
+    }
+  }
+  return out
+}
+
+const readJson = async (file: string): Promise<unknown> => { try { return JSON.parse(await readFile(file, 'utf8')) as unknown } catch { return undefined } }
+
+/** `<home>/.gemini/tmp/<slug>` dirs that belong to `cwd`: the registry's slug first, then any whose `.project_root` names it. */
+async function projectTempDirs(home: string, cwd: string): Promise<string[]> {
+  const g = CHAT_SYNC.gemini
+  const tmp = join(home, g.dir, g.tmpDir)
+  // The CLI keys by its process.cwd(), which the OS reports with symlinks resolved; IDX may hold the linked path.
+  const wants = [...new Set([resolve(cwd), await realpath(cwd).catch(() => resolve(cwd))])]
+  const out: string[] = []
+  const reg = await readJson(join(home, g.dir, g.projectsFile))
+  for (const want of wants) {
+    const slug = isObj(reg) && isObj(reg.projects) ? reg.projects[want] : undefined
+    if (typeof slug === 'string' && slug && !slug.includes('/') && !out.includes(join(tmp, slug))) out.push(join(tmp, slug))
+  }
+  let entries: string[] = []
+  try { entries = await readdir(tmp) } catch { return out }
+  for (const e of entries) {
+    const dir = join(tmp, e)
+    if (out.includes(dir)) continue
+    try {
+      if (wants.includes((await readFile(join(dir, g.projectRootFile), 'utf8')).trim())) out.push(dir)
+    } catch { /* not a project dir */ }
+  }
+  return out
+}
+
+/** The session file of `sessionId` for a chat in `cwd` (newest when the CLI wrote collisions), or undefined. */
+export async function findGeminiSessionFile(o: { home: string; cwd: string; sessionId: string }): Promise<string | undefined> {
+  const short = o.sessionId.slice(0, 8)
+  const g = CHAT_SYNC.gemini
+  let best: { file: string; mtime: number } | undefined
+  for (const dir of await projectTempDirs(o.home, o.cwd)) {
+    const chats = join(dir, g.chatsDir)
+    let files: string[] = []
+    try { files = await readdir(chats) } catch { continue }
+    for (const f of files) {
+      if (!f.startsWith(g.filePrefix) || !(f.endsWith(`-${short}.jsonl`) || f.endsWith(`-${short}.json`))) continue
+      const file = join(chats, f)
+      try {
+        const head = (await readFile(file, 'utf8')).slice(0, 4096)
+        if (!head.includes(o.sessionId)) continue
+        const mtime = (await stat(file)).mtimeMs
+        if (!best || mtime > best.mtime) best = { file, mtime }
+      } catch { /* vanished */ }
+    }
+  }
+  return best?.file
+}
+
+/**
+ * Where a provider store stands: `leaf` = newest conversation id; `ids` = the conversation's ids (newest
+ * CHAT_SYNC-bounded tail), so a later read can tell new rows from a branch that dropped some.
+ */
+export interface StoreMark { lastModified: number; fileSize: number; leaf: string | null; rows?: number | undefined; ids?: string[] | undefined }
+export const MARK_IDS_MAX = 400
+
+export interface GeminiSnapshot { mark: StoreMark; records: GeminiRecord[] }
+
+/** Reads the conversation now. `known` unchanged on disk (mtime + size) → returned as-is with no records. */
+export async function readGeminiSnapshot(file: string, known?: StoreMark): Promise<GeminiSnapshot | undefined> {
+  let st
+  try { st = await stat(file) } catch { return undefined }
+  if (known && known.lastModified === st.mtimeMs && known.fileSize === st.size) return { mark: known, records: [] }
+  const conv = parseGeminiConversation(await readFile(file, 'utf8'))
+  const records = conv.records.filter(isConversationRecord)
+  const ids = records.map((r) => r.id)
+  return { mark: { lastModified: st.mtimeMs, fileSize: st.size, leaf: ids.at(-1) ?? null, rows: ids.length, ids: ids.slice(-MARK_IDS_MAX) }, records }
+}
+
+/**
+ * Which records are new since `known`. With a mark: everything after the newest record the mark knew (`fork` when the
+ * mark's newest is gone: the terminal rewound and went on). Without one (a chat from before IDX-77): align by user
+ * turns, the `userTurnsShown` IDX already shows.
+ */
+export function newGeminiRecords(records: readonly GeminiRecord[], known: StoreMark | undefined, userTurnsShown: number): { fresh: GeminiRecord[]; fork: boolean } {
+  if (known?.ids && known.ids.length > 0) {
+    const knownIds = new Set(known.ids)
+    let last = -1
+    records.forEach((r, i) => { if (knownIds.has(r.id)) last = i })
+    const fork = known.leaf !== null && !records.some((r) => r.id === known.leaf)
+    return { fresh: records.slice(last + 1).filter((r) => !knownIds.has(r.id)), fork }
+  }
+  let users = 0
+  for (let i = 0; i < records.length; i++) {
+    if (records[i]!.type !== 'user') continue
+    users++
+    if (users > userTurnsShown) return { fresh: records.slice(i), fork: false }
+  }
+  return { fresh: [], fork: false }
+}
+
+/** agy: the encrypted conversation file's size/mtime plus its step count from agy's own metadata cache. */
+export async function agyConversationMark(home: string, conversationId: string): Promise<StoreMark | undefined> {
+  const a = CHAT_SYNC.agy
+  let st
+  for (const d of a.conversationDirs) {
+    try { st = await stat(join(home, d, `${conversationId}${a.conversationExt}`)); break } catch { /* next */ }
+  }
+  const meta = await readJson(join(home, a.metadataFile))
+  const conv = isObj(meta) && isObj(meta.conversations) ? meta.conversations[conversationId] : undefined
+  const steps = isObj(conv) && isObj(conv.summary) && typeof conv.summary.NumSteps === 'number' ? conv.summary.NumSteps : undefined
+  if (!st && steps === undefined) return undefined
+  return { lastModified: st?.mtimeMs ?? 0, fileSize: st?.size ?? 0, leaf: steps === undefined ? null : `steps:${steps}`, ...(steps === undefined ? {} : { rows: steps }) }
+}

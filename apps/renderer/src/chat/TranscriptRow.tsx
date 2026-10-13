@@ -1,4 +1,4 @@
-import { RENDERER } from '#config';
+import { CHAT_SYNC, RENDERER } from '#config';
 import { memo, useState } from 'react';
 import { cn } from '../lib/cn';
 import { useActions } from '../store/context';
@@ -62,14 +62,36 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
   );
 }
 
-/** ticket 63: turns read back from a terminal session start under a calm divider (never a bubble). */
-function SyncedDivider({ count }: { count: number }) {
-  const label = `Updated from terminal · ${plural(count, 'new message', 'new messages')}`;
+/**
+ * ticket 63/77: turns read back from a terminal session start under a calm divider (never a bubble). agy's own history
+ * is encrypted, so its divider says so instead of counting rows; a branch (the terminal went on from an earlier point)
+ * says that both are kept and offers the chat's branch.
+ */
+function SyncedDivider({ item, sessionId }: { item: Extract<TimelineItem, { kind: 'synced' }>; sessionId: string }) {
+  const actions = useActions();
+  const [busy, setBusy] = useState(false);
+  const { count } = item;
+  const label = item.note
+    ? CHAT_SYNC.markerPrefix
+    : `${CHAT_SYNC.markerPrefix} · ${plural(count, 'new message', 'new messages')}`;
   return (
-    <div role="separator" aria-label={label} data-synced className="flex items-center gap-3 text-xs text-muted-foreground">
-      <span aria-hidden className="h-hairline flex-1 bg-border" />
-      <span>{label}</span>
-      <span aria-hidden className="h-hairline flex-1 bg-border" />
+    <div className="flex flex-col gap-1.5">
+      <div role="separator" aria-label={label} data-synced className="flex items-center gap-3 text-xs text-muted-foreground">
+        <span aria-hidden className="h-hairline flex-1 bg-border" />
+        <span>{label}</span>
+        <span aria-hidden className="h-hairline flex-1 bg-border" />
+      </div>
+      {item.note ? <p data-synced-note className="text-center text-xs text-muted-foreground">{item.note}</p> : null}
+      {item.fork ? (
+        <div data-synced-fork className="flex flex-wrap items-center justify-center gap-2 text-center text-xs text-muted-foreground">
+          <span><span className="font-medium text-foreground">{CHAT_SYNC.forkTitle}.</span> {CHAT_SYNC.forkDetail}</span>
+          {item.branchable ? (
+            <Button size="xs" variant="ghost-muted" disabled={busy} onClick={() => { setBusy(true); void actions.keepChatBranch(sessionId, item.id).finally(() => setBusy(false)); }}>
+              {CHAT_SYNC.forkKeepChat}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -78,7 +100,7 @@ function Row({ item, sessionId, latest, enter: enterProp }: RowProps) {
   const [enter] = useState(enterProp === true);
   switch (item.kind) {
     case 'synced':
-      return <SyncedDivider count={item.count} />;
+      return <SyncedDivider item={item} sessionId={sessionId} />;
     case 'user':
       if (item.queued) return <QueuedBubble item={item} sessionId={sessionId} enter={enter} />;
       return (
@@ -126,7 +148,7 @@ export function sameRow(a: TimelineItem, b: TimelineItem): boolean {
       && a.answer?.markdown === b.answer?.markdown && a.answer?.promptId === b.answer?.promptId && a.answer?.usage === b.answer?.usage;
   }
   if (a.kind === 'user' && b.kind === 'user') return a.id === b.id && a.queued === b.queued && a.text === b.text && a.images.join('\n') === b.images.join('\n');
-  if (a.kind === 'synced' && b.kind === 'synced') return a.id === b.id && a.count === b.count;
+  if (a.kind === 'synced' && b.kind === 'synced') return a.id === b.id && a.count === b.count && a.note === b.note && a.fork === b.fork && a.branchable === b.branchable;
   return false;
 }
 

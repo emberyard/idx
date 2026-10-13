@@ -69,11 +69,11 @@ describe('database', () => {
     }
     expect(migrate(db)).toBe(migrations.length);
     const cols = (t: string): string[] => (db.prepare(`PRAGMA table_info(${t})`).all() as Array<{ name: string }>).map((c) => c.name);
-    // IDX-62 (v7), IDX-63 (v8), IDX-68 accounts (v9) and IDX-65 browser views (v10) land, in that order.
-    expect(migrations.length).toBe(11);
+    // IDX-62 (v7), IDX-63 (v8), IDX-68 accounts (v9), IDX-65 browser views (v10), IDX-76 preview (v11) and IDX-77 handoff (v12) land, in that order.
+    expect(migrations.length).toBe(12);
     expect(cols('profiles')).toEqual(expect.arrayContaining(['kind', 'config']));
     expect(cols('messages')).toContain('parent_tool_use_id');
-    expect(cols('sessions')).toEqual(expect.arrayContaining(['phone_access', 'transcript_mark']));
+    expect(cols('sessions')).toEqual(expect.arrayContaining(['phone_access', 'transcript_mark', 'preview', 'handoff']));
     db.close();
   });
 

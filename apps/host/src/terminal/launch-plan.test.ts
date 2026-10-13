@@ -32,6 +32,11 @@ describe('planLaunch', () => {
       { pauseChatForHandoff: async () => ({ providerSessionId: 'agy:0e8b714c-9727-4e29-aab7-a45a93f9b6e0', cwd: '/p', kind: 'gemini' }) })
     expect(a.launchLine).toBe("exec command 'agy' '--conversation' '0e8b714c-9727-4e29-aab7-a45a93f9b6e0'")
   })
+  it('IDX-77: the terminal runs the same gemini binary as the chat (Settings path), not whatever the shell finds', async () => {
+    const g = await planLaunch({ ...base, launch: { type: 'claude-handoff', sessionId: 's1' } },
+      { pauseChatForHandoff: async () => ({ providerSessionId: 'gemini:0e8b714c-9727-4e29-aab7-a45a93f9b6e0', cwd: '/p', kind: 'gemini', cliPath: '/opt/g/gemini' }) })
+    expect(g.launchLine).toBe("exec command '/opt/g/gemini' '--resume' '0e8b714c-9727-4e29-aab7-a45a93f9b6e0'")
+  })
   it('command: exec line', async () => {
     const p = await planLaunch({ ...base, launch: { type: 'command', file: 'gemini', args: ['--resume', 'u'] } }, noHandoff)
     expect(p.launchLine).toBe("exec command 'gemini' '--resume' 'u'")
