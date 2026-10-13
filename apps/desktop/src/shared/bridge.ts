@@ -168,6 +168,11 @@ export interface IdxBridge {
     openPlace(projectId: string, opts?: { newWindow?: boolean; sessionId?: string; newChat?: boolean }): Promise<{ here: boolean; windowId: string }>;
     /** Polish A: reopens the last window the user closed this run (true), or false when there is none. */
     reopenClosed(): Promise<boolean>;
+    /**
+     * IDX-53: closes this window through main, exactly like its close button. A renderer `window.close()` skips the
+     * window's `close` event, so a pop-out never docked back and a project window left no ⌘⇧T record.
+     */
+    closeSelf(): Promise<void>;
     /** Pops the native project-tab context menu ("Move to Window ›"). */
     showProjectMenu(projectId: string): Promise<void>;
     onState(cb: (state: WindowState) => void): Unsubscribe;

@@ -218,7 +218,8 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
     },
     async newWindow() { await b.window.openNew(); },
     reopenClosedWindow: () => b.window.reopenClosed().catch(() => false),
-    closeThisWindow: () => window.close(),
+    // ticket 53: through main (the close button's path: a pop-out docks back, a closed window can be reopened).
+    closeThisWindow: () => { if (b.window.closeSelf) void b.window.closeSelf().catch(() => window.close()); else window.close(); },
     async openExternal(url) { await b.shell.openExternal(url); },
     revealInFinder: (abs) => b.shell.revealInFinder(abs),
     async openInEditor(abs, editor) { await b.shell.openInEditor(abs, editor); },

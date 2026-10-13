@@ -70,6 +70,7 @@ export const IPC_ARGS = {
   [IPC.windowFocusProject]: z.tuple([ProjectId]),
   [IPC.windowOpenPlace]: z.tuple([ProjectId, z.object({ newWindow: z.boolean().optional(), sessionId: z.string().min(1).optional(), newChat: z.boolean().optional() })]),
   [IPC.windowReopenClosed]: z.tuple([]),
+  [IPC.windowCloseSelf]: z.tuple([]),
   [IPC.dragStart]: z.tuple([ProjectId]),
   [IPC.dragDrop]: z.tuple([z.number().int().nonnegative().max(IPC_LIMITS.dropIndexMax)]),
   [IPC.dragEnd]: z.tuple([]),

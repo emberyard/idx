@@ -10,7 +10,10 @@
 //   3. chat pop-out (IDX-86 bug class, v0.1.5–v0.1.11 "pop-out shows Home"): pop out a project chat, a quick chat and a
 //      chat from a project window; MOVE and RESIZE each pop-out and check it still shows its chat; pop out again = the
 //      same window; Go there; Dock back; closing a pop-out docks it back;
-//   4. relaunch: the pop-out comes back on its chat, survives a move/resize, Go there and Dock back still work.
+//   4. ⌘W focus chain (IDX-53): Terminal tab (asks while a command runs), last tab takes the panel, Files panel, chat
+//      view, project tab, Browser page (main-routed), pop-out window, a project window closes, a main window stays at
+//      Home; ⌘⇧T reopens each. New chat for a project open in another window starts there (IDX-104).
+//   5. relaunch: the pop-out comes back on its chat, survives a move/resize, Go there and Dock back still work.
 // Exit 0 only when every check passes. Results (JSON) and CDP captures go to outDir (default: a temp folder).
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -166,6 +169,179 @@ try {
   await sleep(1500);
   const vs2 = await host.call('view.list', {});
   check('closing a pop-out window docks its chat back', !vs2.some((v) => v.ref.sessionId === q.session.id) && !(await windowIds(run.main)).has(bId), { views: vs2.length });
+  // ---------- IDX-53 ⌘W focus chain (closes what has focus; ⌘⇧T reopens; never deletes) ----------
+  {
+    const key = async (c, k, code, vk, modifiers = 0, text) => {
+      await c.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: k, code, windowsVirtualKeyCode: vk, modifiers, ...(text ? { text } : {}) });
+      if (text) await c.send('Input.dispatchKeyEvent', { type: 'char', key: k, code, text, modifiers });
+      await c.send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code, windowsVirtualKeyCode: vk, modifiers });
+    };
+    const cmdW = (c) => key(c, 'w', 'KeyW', 87, 4);
+    const cmdShiftT = (c) => key(c, 'T', 'KeyT', 84, 4 | 8);
+    // A just-opened hidden window may never ack CDP input (no frames): the same keydown, dispatched in the page.
+    const cmdWInPage = (c) => c.eval(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'w', code: 'KeyW', metaKey: true, bubbles: true, cancelable: true }))`);
+    const panelOpen = (c) => c.eval(`!!document.querySelector('aside[aria-label=Panel]')`);
+    const termTabs = (c) => c.eval(`document.querySelectorAll('aside[aria-label=Panel] [role=tablist][aria-label=Terminals] [role=tab]').length`);
+    const focusTerm = (c) => c.eval(`(() => { const t = document.querySelector('aside[aria-label=Panel] [role=tabpanel]:not([hidden]) textarea'); t?.focus(); return document.activeElement === t && !!t; })()`);
+    const focusComposer = (c) => c.eval(`(() => { const t = document.querySelector('[data-testid=composer-slot] textarea, [data-testid=composer-slot] [contenteditable]'); t?.focus(); return !!t; })()`);
+    const transcriptHas = (c, t) => c.eval(`document.body.innerText.includes(${JSON.stringify(t)})`);
+    const composerFocused = (c) => c.eval(`!!document.activeElement?.closest('[data-testid=composer-slot]')`);
+    const stripNames = (c) => c.eval(`[...document.querySelectorAll('[role=tablist][aria-label="Projects"] [role=tab]')].map((t) => t.innerText.trim())`);
+    const panelTab = (c, name) => c.eval(`(() => { const b = document.getElementById('panel-tab-${name}'); b?.click(); b?.focus(); return !!b; })()`);
+    const dialogText = (c) => c.eval(`document.querySelector('[role=dialog]')?.innerText ?? null`);
+
+    await openChat('alpha', s1.id);
+    await until('alpha chat', async () => (await M.eval(STATE)).text.includes('Alpha chat one'), 8000);
+    if (!(await panelOpen(M))) await key(M, 'j', 'KeyJ', 74, 4);
+    await until('panel open', () => panelOpen(M), 5000);
+    await panelTab(M, 'terminal');
+    await sleep(300);
+    const panelDump = async () => M.eval(`(() => { const a = document.querySelector('aside[aria-label=Panel]'); return a ? a.innerText.slice(0, 300) + ' | buttons: ' + [...a.querySelectorAll('button')].map((x) => x.getAttribute('aria-label') || x.innerText).join(', ').slice(0, 300) : 'no panel'; })()`);
+    const clicked = await clickButton(M, '^New terminal$');
+    await until('one terminal', async () => (await termTabs(M)) === 1, 8000)
+      .catch(async (e) => { throw new Error(`${e.message}; clicked ${clicked}; panel: ${await panelDump()}`); });
+    await clickButton(M, '^New terminal tab$');
+    await until('two terminals', async () => (await termTabs(M)) === 2, 8000);
+    await sleep(1500); // shells up
+    await focusTerm(M);
+    await M.send('Input.insertText', { text: 'sleep 30' });
+    await key(M, 'Enter', 'Enter', 13, 0, '\r');
+    await sleep(1500);
+    await focusTerm(M);
+    await cmdW(M);
+    const ask = await until('close terminal confirm', () => dialogText(M), 6000).catch(() => null);
+    check('⌘W on a Terminal tab running a command asks first (names the command)', !!ask && /sleep/.test(ask), ask);
+    await clickButton(M, '^Cancel$');
+    await sleep(400);
+    check('⌘W confirm: Cancel keeps the tab', (await termTabs(M)) === 2, await termTabs(M));
+    await focusTerm(M);
+    await cmdW(M);
+    await until('confirm again', () => dialogText(M), 6000).catch(() => null);
+    await clickButton(M, '^Close terminal$');
+    await until('one terminal left', async () => (await termTabs(M)) === 1, 6000).catch(() => null);
+    check('⌘W confirm: Close terminal closes that tab only', (await termTabs(M)) === 1 && await panelOpen(M), await termTabs(M));
+    await focusTerm(M);
+    await cmdW(M);
+    await until('panel closed', async () => !(await panelOpen(M)), 6000).catch(() => null);
+    const afterLast = await M.eval(STATE);
+    check('⌘W on the last (idle) Terminal tab closes it without asking and the panel goes too; the chat stays',
+      !(await panelOpen(M)) && (await dialogText(M)) === null && await transcriptHas(M, 'echo: Alpha chat one'), afterLast);
+    await cmdShiftT(M);
+    await until('panel back', () => panelOpen(M), 6000).catch(() => null);
+    check('⌘⇧T reopens the closed Terminal tab (a fresh shell in the project)', (await panelOpen(M)) && (await termTabs(M)) === 1, await termTabs(M));
+
+    await panelTab(M, 'files');
+    await sleep(300);
+    await cmdW(M);
+    await until('files panel closed', async () => !(await panelOpen(M)), 5000).catch(() => null);
+    const afterFiles = await M.eval(STATE);
+    check('⌘W with focus in the Files panel closes the panel; the chat stays', !(await panelOpen(M)) && await transcriptHas(M, 'echo: Alpha chat one'), afterFiles);
+
+    await focusComposer(M);
+    await cmdW(M);
+    await sleep(600);
+    const noChat = await M.eval(STATE);
+    check('⌘W in the composer closes the chat view (the project stays, the composer keeps focus)',
+      !(await transcriptHas(M, 'echo: Alpha chat one')) && (await stripNames(M)).some((n) => n.includes('alpha')) && await composerFocused(M), { st: noChat, focused: await composerFocused(M) });
+    const sessionRow = async (projectId, id) => (await host.call('session.list', { projectId, includeArchived: true })).find((x) => x.id === id) ?? null;
+    const sAlpha = await sessionRow(p1.id, s1.id);
+    check('⌘W never archives the chat', sAlpha && !sAlpha.archived, sAlpha && { archived: sAlpha.archived, status: sAlpha.status });
+    await cmdShiftT(M);
+    await until('chat back', () => transcriptHas(M, 'echo: Alpha chat one'), 6000).catch(() => null);
+    check('⌘⇧T brings the chat back', await transcriptHas(M, 'echo: Alpha chat one'));
+
+    await focusComposer(M);
+    await cmdW(M); // the chat view
+    await sleep(400);
+    await focusComposer(M);
+    await cmdW(M); // the project tab
+    await sleep(600);
+    const stripAfter = await stripNames(M);
+    check('⌘W with nothing left in the project closes its tab (main window stays open)', !stripAfter.some((n) => n.includes('alpha')) && (await windowIds(run.main)).has(first.id), stripAfter);
+    await cmdShiftT(M);
+    await until('alpha tab back', async () => (await stripNames(M)).some((n) => n.includes('alpha')), 6000).catch(() => null);
+    check('⌘⇧T reopens the project tab', (await stripNames(M)).some((n) => n.includes('alpha')), await stripNames(M));
+
+    // ⌘W in a Browser page (main takes it before the page): closes that tab, and the panel with its last tab.
+    const { createServer } = await import('node:http');
+    const page = createServer((_q, r) => { r.writeHead(200, { 'content-type': 'text/html' }); r.end('<title>Close me</title><p>close me</p>'); });
+    await new Promise((r) => page.listen(0, '127.0.0.1', r));
+    const url = `http://127.0.0.1:${page.address().port}/`;
+    try {
+      await openChat('alpha', s1.id);
+      await sleep(500);
+      if (!(await panelOpen(M))) await key(M, 'j', 'KeyJ', 74, 4);
+      await until('panel open', () => panelOpen(M), 5000);
+      await panelTab(M, 'browser');
+      await M.eval(`window.idx.browser.open(${JSON.stringify(p1.id)}, ${JSON.stringify(url)})`);
+      const tabsNow = () => run.main.eval(`__idxWindows.browserState(${JSON.stringify(p1.id)}).tabs.length`);
+      await until('browser tab', async () => (await tabsNow()) === 1, 8000);
+      await until('page loaded', async () => (await run.main.eval('__idxWindows.browserPages()')).some((x) => x.url === url), 10000);
+      await sleep(800);
+      // As the OS sends it (webContents.sendInputEvent): main's before-input-event takes ⌘W before the page and the menu.
+      await run.main.eval(`__idxWindows.pageKey(${JSON.stringify(url)}, 'W', ['meta'])`);
+      await until('browser tab closed', async () => (await tabsNow()) === 0, 6000).catch(() => null);
+      await until('panel closed', async () => !(await panelOpen(M)), 4000).catch(() => null);
+      check('⌘W in a Browser page closes that tab (main routes it) and the panel with its last tab', (await tabsNow()) === 0 && !(await panelOpen(M)), { tabs: await tabsNow(), panel: await panelOpen(M) });
+      await cmdShiftT(M);
+      await until('browser tab back', async () => (await tabsNow()) === 1, 6000).catch(() => null);
+      const back = await run.main.eval(`__idxWindows.browserState(${JSON.stringify(p1.id)}).tabs.map((t) => t.url)`);
+      check('⌘⇧T reopens the Browser tab at its URL', back.length === 1 && back[0] === url, back);
+    } finally { page.close(); }
+
+    // A pop-out window: ⌘W closes it and the chat docks back (it keeps running).
+    before = await windowIds(run.main);
+    await M.eval(`window.idx.views.popOut({ kind: 'session', projectId: ${JSON.stringify(p1.id)}, ref: { sessionId: ${JSON.stringify(s1.id)} } })`);
+    const popId = await newWindowId(run.main, before);
+    const POP = await rendererFor(PORTS, popId);
+    await ready(POP);
+    await sleep(500);
+    await cmdWInPage(POP);
+    await until('pop-out closed', async () => !(await windowIds(run.main)).has(popId), 6000).catch(() => null);
+    await until('docked back', async () => !(await host.call('view.list', {})).some((v) => v.ref.sessionId === s1.id), 6000).catch(() => null);
+    const vsW = await host.call('view.list', {});
+    check('⌘W in a pop-out window closes it and docks the chat back', !(await windowIds(run.main)).has(popId) && !vsW.some((v) => v.ref.sessionId === s1.id),
+      { s1: s1.id, popId, popOpen: (await windowIds(run.main)).has(popId), views: vsW.map((v) => ({ ...v.ref, w: v.windowId })), log: run.output().split('\n').filter((l) => /dock|view/i.test(l)).slice(-6) });
+
+    // IDX-104: New chat for a project open in another window starts it THERE, composer focused.
+    const p4 = await mkProject('delta');
+    const s4 = await host.call('session.create', { projectId: p4.id, kind: 'claude', profileId: 'personal' });
+    await host.call('session.send', { id: s4.id, input: { text: 'Delta chat five', attachments: [] } });
+    before = await windowIds(run.main);
+    await M.eval(`window.idx.window.openPlace(${JSON.stringify(p4.id)}, { newWindow: true, sessionId: ${JSON.stringify(s4.id)} })`);
+    const dwId = await newWindowId(run.main, before);
+    const DW = await rendererFor(PORTS, dwId);
+    await ready(DW);
+    await sleep(800);
+    const countDelta = async () => (await host.call('session.list', { projectId: p4.id })).filter((x) => !x.archived).length;
+    const n0 = await countDelta();
+    const r4 = await M.eval(`window.idx.window.openPlace(${JSON.stringify(p4.id)}, { newChat: true })`);
+    await until('new chat in delta window', async () => (await countDelta()) === n0 + 1, 8000).catch(() => null);
+    await sleep(600);
+    const dwSt = await DW.eval(STATE);
+    check('New chat for a project open in another window: started in THAT window, composer focused (IDX-104)',
+      !r4.here && (await countDelta()) === n0 + 1 && !(await transcriptHas(DW, 'echo: Delta chat five')) && dwSt.composer && await composerFocused(DW),
+      { here: r4.here, n: await countDelta(), n0, st: dwSt, focused: await composerFocused(DW) });
+    check('…and the asking window stays as it was', !(await transcriptHas(M, 'echo: Delta chat five')) && !(await windowIds(run.main)).has('none'));
+
+    // A project's own window: ⌘W closes the new chat, then the project tab, and then the window itself.
+    for (let i = 0; i < 4 && (await windowIds(run.main)).has(dwId); i++) {
+      await focusComposer(DW).catch(() => null);
+      await cmdWInPage(DW).catch(() => null);
+      await sleep(700);
+    }
+    check('⌘W in a project window ends by closing that window', !(await windowIds(run.main)).has(dwId));
+    const dSess = await sessionRow(p4.id, s4.id);
+    check('…its chats are untouched (not archived)', dSess && !dSess.archived, dSess && { archived: dSess.archived });
+
+    // A main window never closes on ⌘W: at Home it stops.
+    await key(M, '0', 'Digit0', 48, 4);
+    await sleep(500);
+    for (let i = 0; i < 3; i++) { await cmdW(M); await sleep(300); }
+    check('⌘W at Home in a main window does nothing (the window stays, the app keeps running)', (await windowIds(run.main)).has(first.id) && (await M.eval(STATE)).home);
+    await M.shot(join(OUT, 'cmd-w-home.png'));
+  }
+
   // ---------- many project tabs (the 15-tab blank window found during the v0.1.13 checks) ----------
   for (let i = 1; i <= 16; i++) {
     const p = await mkProject(`tab-${String(i).padStart(2, '0')}-with-a-long-project-name`);

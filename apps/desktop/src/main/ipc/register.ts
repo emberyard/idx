@@ -40,6 +40,8 @@ export interface IpcDeps {
    * that window was just opened (its page is still loading).
    */
   newChatIn?(windowId: string, projectId: string, fresh: boolean): void;
+  /** IDX-53: close a window the way its close button does (BrowserWindow.close: the `close` event runs). */
+  closeWindow?(windowId: string): void;
   openExternal(url: string): Promise<void>;
   pickFolder(windowId: string): Promise<string | null>;
   lastScreenshot(): Promise<string | null>;
@@ -145,6 +147,7 @@ export function registerIpc(ipc: IpcLike, d: IpcDeps): void {
   });
   // Polish A: ⌘⇧T with no closed tab left in this window brings back the last closed window (true when one came back).
   handle(IPC.windowReopenClosed, async (e) => { who(e); return (await d.windows.reopenClosed()) !== undefined; });
+  handle(IPC.windowCloseSelf, (e) => { d.closeWindow?.(who(e)); });
   handle(IPC.windowProjectMenu, (e, [projectId]) => { d.showProjectMenu(own(e, projectId), projectId); });
 
   safeOn(IPC.dragStart, (e, [projectId]) => { d.drag.start(own(e, projectId), projectId); });

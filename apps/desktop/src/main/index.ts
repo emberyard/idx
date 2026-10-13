@@ -1,4 +1,4 @@
-import { BrowserWindow, Menu, app, crashReporter, dialog, ipcMain, nativeTheme, powerMonitor, safeStorage, screen, shell } from 'electron';
+import { BrowserWindow, Menu, app, crashReporter, dialog, ipcMain, nativeTheme, powerMonitor, safeStorage, screen, shell, webContents } from 'electron';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { arch, cpus, freemem, homedir, release, totalmem, uptime as osUptime } from 'node:os';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -232,6 +232,14 @@ async function main(): Promise<void> {
       browserState: (projectId: string) => browser.state(projectId),
       devServers: (projectId: string) => devScanner.current(projectId),
       browserPages: () => debugPages(),
+      // IDX-53 live check: a key pressed in a Browser page (as the OS sends it: main's before-input-event sees it first).
+      pageKey: (url: string, keyCode: string, modifiers: string[]) => {
+        const wc = webContents.getAllWebContents().find((w) => !w.isDestroyed() && w.getURL() === url);
+        if (!wc) return false;
+        wc.sendInputEvent({ type: 'keyDown', keyCode, modifiers: modifiers as never });
+        wc.sendInputEvent({ type: 'keyUp', keyCode, modifiers: modifiers as never });
+        return true;
+      },
       // Late-bound (declared below): the notification / Dock path, and a clean quit for the restart check.
       focusSession: (projectId: string, sessionId: string) => { hookFocusSession?.(projectId, sessionId); },
       quit: () => { app.quit(); },
@@ -546,6 +554,7 @@ async function main(): Promise<void> {
       captureTab: (tabId) => saveClipboardImageTo(clipboardImageDir, () => browser.capture(tabId)),
       captureFullTab: (tabId) => saveClipboardImageTo(clipboardImageDir, () => browser.captureFull(tabId)),
       browserViewWindow,
+      closeWindow: (wid) => { factory.browserWindow(wid)?.close(); },
       // IDX-104: a window main just opened gets the request once its page has loaded (the preload holds it until the app
       // subscribes); a window already up gets it now.
       newChatIn: (wid, projectId, fresh) => {

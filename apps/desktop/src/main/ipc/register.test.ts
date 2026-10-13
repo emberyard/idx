@@ -90,6 +90,13 @@ describe('registerIpc', () => {
     await call(IPC.windowOpenPlace, ev(), 'p9', { newWindow: true });
     expect(d.windows.openPlace).toHaveBeenLastCalledWith('p9', 'w1', { newWindow: true });
   });
+  it('IDX-53: close-self closes the asking window through main (the close button path), never another one', async () => {
+    const { d, call, ev } = setup();
+    const closeWindow = vi.fn();
+    (d as { closeWindow?: unknown }).closeWindow = closeWindow;
+    await call(IPC.windowCloseSelf, ev());
+    expect(closeWindow).toHaveBeenCalledWith('w1');
+  });
   it('IDX-104: newChat asks the window that holds the project to start the chat there (never the asking window)', async () => {
     const { d, call, ev } = setup();
     const newChatIn = vi.fn();
