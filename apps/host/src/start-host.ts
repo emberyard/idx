@@ -20,6 +20,7 @@ import { ProjectService } from './projects/project-service.js';
 import { loadInsecureKey } from './secrets/insecure-key.js';
 import { SecretStore } from './secrets/secret-store.js';
 import { registerCoreHandlers } from './router.js';
+import { registerYantraImport } from './yantra-import/index.js';
 import { SessionService } from './sessions/session-service.js';
 import { SettingsService } from './settings/settings-service.js';
 import { registerSubsystemE, subsystemEContextFrom, type SubsystemE, type SubsystemEContext } from './subsystem-e.js';
@@ -233,6 +234,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   registerCoreHandlers(server, { profiles, accounts, projects, windows, views, attention, sessions, settings, secrets, claudeCli, geminiCli, metrics, shellEnv: options.shellEnv }, {
     version: HOST_VERSION, now, terminals: () => terminalCount(), dbPath: paths.db,
   });
+  // IDX-114 (temporary): Pick projects from Yantra (read-only on Yantra). One line to remove once Rahul is off Yantra.
+  registerYantraImport(server, { projects, log });
   const subsystemE = registerSubsystemE(subsystemEContextFrom({
     deps, server, profiles, accounts, projects, sessions, version: HOST_VERSION,
     // IDX-38: real CLIs → Gemini chats over ACP; the fake-driver/test host keeps terminal-only Gemini.

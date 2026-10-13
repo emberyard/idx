@@ -13,8 +13,8 @@ export type {
 } from '@idx/protocol/schemas';
 import type { View } from '@idx/protocol/schemas';
 export type { View };
-import type { AccountConfig, AccountDetails, AccountKind, AccountStatus, AccountUsage, Activity, Attention, ClaudeCheck, ClaudeDefaults, FileDiff, HostSettings, McpServer, Message, ModelInfo, Permission, PermissionDecision, PermissionMode, PhoneState, Profile, Project, SecretsStatus, Session, SessionSearchHit, ShellEnvStatus, SlashCommand, TerminalChat, GeminiCheck } from '@idx/protocol/schemas';
-export type { AccountConfig, AccountDetails, AccountKind, AccountStatus, AccountUsage, ClaudeCheck, ClaudeDefaults, McpServer, PhoneState, SecretsStatus, SessionSearchHit, ShellEnvStatus, TerminalChat, GeminiCheck };
+import type { AccountConfig, AccountDetails, AccountKind, AccountStatus, AccountUsage, Activity, Attention, ClaudeCheck, ClaudeDefaults, FileDiff, HostSettings, McpServer, Message, ModelInfo, Permission, PermissionDecision, PermissionMode, PhoneState, Profile, Project, SecretsStatus, Session, SessionSearchHit, ShellEnvStatus, SlashCommand, TerminalChat, GeminiCheck, YantraProject } from '@idx/protocol/schemas';
+export type { AccountConfig, AccountDetails, AccountKind, AccountStatus, AccountUsage, ClaudeCheck, ClaudeDefaults, McpServer, PhoneState, SecretsStatus, SessionSearchHit, ShellEnvStatus, TerminalChat, GeminiCheck, YantraProject };
 
 /** Wire layout (A's loose object) plus the renderer's remembered panel tab. */
 export type PanelLayout = WirePanelLayout & {
@@ -209,6 +209,10 @@ export interface RpcMap {
   'host.version': { params: Empty; result: { version: string } };
   /** Where saved keys live: `keychain` on macOS once the app has unlocked the host. */
   'secrets.status': { params: Empty; result: SecretsStatus };
+  /** ticket 114 (temporary): Pick projects from Yantra; see yantra-import/. */
+  'yantra.detect': { params: Empty; result: { found: boolean } };
+  'yantra.projects': { params: Empty; result: { found: boolean; projects: YantraProject[] } };
+  'yantra.add': { params: { paths: string[] }; result: { added: Project[]; already: Project[]; skipped: Array<{ path: string; reason: string }> } };
 }
 
 export type SessionEvent =
