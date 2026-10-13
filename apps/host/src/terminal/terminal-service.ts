@@ -205,6 +205,8 @@ export class TerminalService {
     this.#deps.emit('terminal.exit', { terminalId: id, exitCode: null, closed: true })
   }
 
+  /** IDX-67: open PTYs (Settings ▸ Diagnostics). */
+  get count(): number { return this.#terms.size }
   closeAll(): void { for (const id of [...this.#terms.keys()]) this.close(id) }
 
   #now(): number { return (this.#deps.now ?? Date.now)() }

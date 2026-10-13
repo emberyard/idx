@@ -11,6 +11,7 @@ import type { ViewController } from '../windows/view-controller';
 import { parseArgs, type IpcArgs, type IpcChannel } from './schemas';
 import type { PreparedAttachment } from '../shell/attachments';
 import type { DataRemoval } from '../uninstall/electron-data-removal';
+import type { ObsIpc } from '../../shared/bridge';
 
 /** The slice of `ipcMain` used here. Arguments arrive as `unknown` and are parsed per channel (schemas.ts). */
 export interface IpcLike {
@@ -48,6 +49,8 @@ export interface IpcDeps {
   isTrusted(url: string): boolean;
   resolveWindowId(sender: WebContents): string | undefined;
   log: Log;
+  /** IDX-67 diagnostics, error reports and the Report bundle (absent in tests that predate it). */
+  obs?: ObsIpc & { report(windowId: string, r: { component: string; kind: string; message: string; stack?: string | undefined }): void };
 }
 
 type SenderEvent = { sender: WebContents; senderFrame: { url: string } | null; returnValue?: unknown };
@@ -147,6 +150,17 @@ export function registerIpc(ipc: IpcLike, d: IpcDeps): void {
   handle(IPC.updateCheck, (e) => { who(e); d.updater.check(); });
   handle(IPC.updateInstall, (e) => { who(e); return d.updater.install(); });
   handle(IPC.updateGetStatus, (e) => { who(e); return d.updater.getStatus(); });
+
+  const obs = d.obs;
+  if (obs) {
+    handle(IPC.obsDiagnostics, (e) => { who(e); return obs.diagnostics(); });
+    handle(IPC.obsClearErrors, (e) => { who(e); obs.clearErrors(); });
+    handle(IPC.obsStartup, (e) => { who(e); return obs.startupMs(); });
+    handle(IPC.obsBundlePreview, (e, [note]) => { who(e); return obs.bundlePreview(note); });
+    handle(IPC.obsBundleSave, (e, [note]) => { who(e); return obs.bundleSave(note); });
+    handle(IPC.obsRevealLogs, (e) => { who(e); obs.revealLogs(); });
+    safeOn(IPC.obsReport, (e, [r]) => { obs.report(who(e), r); });
+  }
 
   // IDX-7: only the window that holds a project pops its views out; any window may dock or find a view.
   const views = d.views;

@@ -14,6 +14,7 @@ import { paintMatches } from './find';
 import { buildTimeline } from './timeline';
 import { TranscriptRow } from './TranscriptRow';
 import { useDelayedFlag, useHistoryPaging } from './useHistoryPaging';
+import { chatSwitchPainted } from '../obs/obs';
 
 export function Transcript({ sessionId }: { sessionId: string | null }) {
   const client = useClient();
@@ -45,6 +46,9 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
   useEffect(() => {
     if (sessionId && !store.getState().messagesLoad[sessionId]) void loadMessages(client, store, sessionId);
   }, [sessionId, client, store]);
+  // ticket 67: a chat switch ends when the chosen chat's loaded transcript paints (PERF.budgets.chatSwitchMs).
+  const loaded = load?.status === 'ready';
+  useEffect(() => { if (sessionId && loaded) chatSwitchPainted(sessionId); }, [sessionId, loaded]);
 
   // ⌘K message hit: bring the message's first row into view and highlight it (⌘F tokens) for a moment.
   const target = useIdx((s) => (s.transcriptTarget?.sessionId === sessionId ? s.transcriptTarget : null));
