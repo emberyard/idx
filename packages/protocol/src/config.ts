@@ -853,6 +853,8 @@ export const BROWSER = {
   dprMax: 5,
   /** Screen orientation angle CDP reports for a rotated (landscape) device. */
   landscapeAngle: 90,
+  /** Touch points a touch-emulated device reports. */
+  maxTouchPoints: 5,
   /** A favicon bigger than this is not shown (bytes). */
   faviconMaxBytes: 65_536,
   /** Mobile user agents for the device toolbar. */

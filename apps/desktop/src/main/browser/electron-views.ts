@@ -8,6 +8,11 @@ import { isPageNavigationAllowed, isPageOpenableUrl } from './url';
 
 interface Native { page: WebContentsView; devtools: WebContentsView | null }
 const nativeViews = new WeakMap<ViewHandle, Native>();
+const livePages = new Set<WebContents>();
+/** Dev live checks: each page's URL, real zoom factor and whether a CDP session is attached. */
+export function debugPages(): Array<{ url: string; zoom: number; debugger: boolean }> {
+  return [...livePages].filter((w) => !w.isDestroyed()).map((w) => ({ url: w.getURL(), zoom: w.getZoomFactor(), debugger: w.debugger.isAttached() }));
+}
 const hardenedPartitions = new Set<string>();
 const ALLOWED_PERMISSIONS: ReadonlySet<string> = new Set(['clipboard-sanitized-write', 'fullscreen']);
 
@@ -31,6 +36,8 @@ function cdp(wc: WebContents) {
   return {
     send: async (method: string, params?: unknown): Promise<unknown> => (ensure() ? wc.debugger.sendCommand(method, params) : undefined),
     attached: () => !wc.isDestroyed() && wc.debugger.isAttached(),
+    /** With nothing emulated the session goes: an attached emulation session pins the layout (page zoom stops working). */
+    detach: () => { if (!wc.isDestroyed() && wc.debugger.isAttached()) { try { wc.debugger.detach(); } catch { /* already gone */ } } },
   };
 }
 
@@ -45,6 +52,8 @@ export function createElectronView(partition: string, cb: ViewCallbacks): ViewHa
   const native: Native = { page, devtools: null };
   const wc = page.webContents;
   const debug = cdp(wc);
+  livePages.add(wc);
+  wc.once('destroyed', () => livePages.delete(wc));
   let device: DeviceMode | null = null;
   let throttle: ThrottleId = 'none';
   let zoom = 1;
@@ -90,25 +99,35 @@ export function createElectronView(partition: string, cb: ViewCallbacks): ViewHa
     return { action: 'deny' };
   });
 
+  let lastScale = 1;
+  let deviceKey = '';
+  /** One CDP step: a failure is logged into the tab's change, never aborts the steps after it. */
+  const step = async (method: string, params?: unknown): Promise<void> => { try { await debug.send(method, params); } catch { /* next step still runs */ } };
   const applyDevice = async (scale: number): Promise<void> => {
+    lastScale = scale;
     if (!device) {
       if (!debug.attached()) return;
-      await debug.send('Emulation.clearDeviceMetricsOverride');
-      await debug.send('Emulation.setTouchEmulationEnabled', { enabled: false });
-      await debug.send('Emulation.setEmitTouchEventsForMouse', { enabled: false });
-      await debug.send('Emulation.setUserAgentOverride', { userAgent: '' });
+      await step('Emulation.clearDeviceMetricsOverride');
+      await step('Emulation.setTouchEmulationEnabled', { enabled: false });
+      await step('Emulation.setEmitTouchEventsForMouse', { enabled: false });
+      if (!wc.isDestroyed()) wc.setUserAgent(wc.session.getUserAgent());
+      // Nothing emulated: drop the session (an emulation session left attached stops page zoom from re-laying out).
+      if (throttle === 'none') debug.detach();
+      if (!wc.isDestroyed()) wc.setZoomFactor(zoom);
       return;
     }
     const d = device;
-    await debug.send('Emulation.setDeviceMetricsOverride', {
+    await step('Emulation.setDeviceMetricsOverride', {
       width: d.width, height: d.height, deviceScaleFactor: d.dpr, mobile: d.mobile, scale,
       screenWidth: d.width, screenHeight: d.height,
       screenOrientation: d.rotated ? { type: 'landscapePrimary', angle: BROWSER.landscapeAngle } : { type: 'portraitPrimary', angle: 0 },
     });
-    await debug.send('Emulation.setTouchEmulationEnabled', { enabled: d.touch, maxTouchPoints: d.touch ? 5 : 1 });
-    await debug.send('Emulation.setEmitTouchEventsForMouse', { enabled: d.touch, configuration: d.mobile ? 'mobile' : 'desktop' });
-    await debug.send('Emulation.setUserAgentOverride', { userAgent: d.mobile ? uaFor(d) : '' });
+    await step('Emulation.setTouchEmulationEnabled', { enabled: d.touch, maxTouchPoints: d.touch ? BROWSER.maxTouchPoints : 1 });
+    await step('Emulation.setEmitTouchEventsForMouse', { enabled: d.touch, configuration: d.mobile ? 'mobile' : 'desktop' });
+    if (!wc.isDestroyed()) wc.setUserAgent(d.mobile ? uaFor(d) : wc.session.getUserAgent());
   };
+  // A navigation can reset emulation state: re-apply the device after every load.
+  wc.on('did-finish-load', () => { if (device) void applyDevice(lastScale); });
 
   const handle: ViewHandle = {
     load: (url) => { wc.loadURL(url).catch(fail); },
@@ -144,12 +163,25 @@ export function createElectronView(partition: string, cb: ViewCallbacks): ViewHa
       if (!shot?.data) throw new Error('full-page capture failed');
       return Buffer.from(shot.data, 'base64');
     },
-    setZoom: (f) => { zoom = f; if (!wc.isDestroyed()) wc.setZoomFactor(f); },
+    setZoom: (f) => {
+      zoom = f;
+      if (wc.isDestroyed()) return;
+      wc.setZoomFactor(f);
+      // Under device emulation the zoom only lays out again once the metrics are re-sent.
+      if (device) void applyDevice(lastScale);
+    },
     find: (text, forward, next) => { if (text) wc.findInPage(text, { forward, findNext: !next }); },
     stopFind: () => { if (!wc.isDestroyed()) wc.stopFindInPage('clearSelection'); },
     setDevice: (d, scale) => {
+      const key = d ? `${d.width}x${d.height}@${d.dpr}${d.mobile ? 'm' : ''}${d.touch ? 't' : ''}` : '';
+      const changed = key !== deviceKey;
+      deviceKey = key;
       device = d;
-      void applyDevice(scale).catch(fail);
+      // A new device mode reloads the page once it is applied (like Chrome's device mode): the mobile user agent and
+      // touch only take effect on load, and leaving mobile emulation otherwise leaves the page stuck at its old
+      // layout (page zoom then stops re-laying out). A fit-only change (panel resized) never reloads.
+      const reload = changed && /^https?:/i.test(wc.getURL()) && !wc.isLoading();
+      void applyDevice(scale).then(() => { if (reload && !wc.isDestroyed()) wc.reload(); }).catch(fail);
     },
     setThrottle: (id) => {
       throttle = id;
@@ -159,6 +191,7 @@ export function createElectronView(partition: string, cb: ViewCallbacks): ViewHa
         .then(() => debug.send('Network.emulateNetworkConditions', {
           offline: p.offline, latency: p.latency, downloadThroughput: p.down, uploadThroughput: p.up,
         }))
+        .then(() => { if (id === 'none' && !device) debug.detach(); })
         .catch(fail);
     },
     setDevTools: (mode: DevToolsMode | null) => {
@@ -179,7 +212,6 @@ export function createElectronView(partition: string, cb: ViewCallbacks): ViewHa
       if (!wc.isDestroyed()) wc.close();
     },
   };
-  void throttle;
   nativeViews.set(handle, native);
   return handle;
 }

@@ -65,7 +65,7 @@ function listFrom(raw: unknown, key: string): unknown[] {
   return [];
 }
 
-const VIEW_KINDS: ReadonlySet<string> = new Set(['session', 'terminal', 'diff', 'file']);
+const VIEW_KINDS: ReadonlySet<string> = new Set(['session', 'terminal', 'diff', 'file', 'browser']);
 
 export function toViewRecord(raw: unknown): ViewRecord | null {
   if (!isObj(raw)) return null;
@@ -75,6 +75,7 @@ export function toViewRecord(raw: unknown): ViewRecord | null {
   if (typeof ref['sessionId'] === 'string') r.sessionId = ref['sessionId'];
   if (typeof ref['terminalId'] === 'string') r.terminalId = ref['terminalId'];
   if (typeof ref['path'] === 'string') r.path = ref['path'];
+  if (typeof ref['tabId'] === 'string') r.tabId = ref['tabId'];
   if (isObj(ref['launch'])) r.launch = ref['launch'];
   return { id, kind: kind as ViewKind, projectId, ref: r, windowId, homeWindowId: typeof homeWindowId === 'string' ? homeWindowId : null };
 }

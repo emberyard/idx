@@ -14,7 +14,7 @@ import { BrowserManager, type SavedBrowser } from './browser/browser-manager';
 import { readBrowserState, writeBrowserState } from './browser/browser-state';
 import { DevServerScanner, type ProjectRoot } from './browser/dev-servers';
 import { debounced, execText, probeHttp } from './browser/host-probe';
-import { createElectronView, windowViewHost } from './browser/electron-views';
+import { createElectronView, debugPages, windowViewHost } from './browser/electron-views';
 import { toHostInfo } from './host/endpoint';
 import { HostConnection, pingHost } from './host/host-api';
 import { isPidAlive, readHostLock, waitForHostLock } from './host/lockfile';
@@ -168,6 +168,12 @@ async function main(): Promise<void> {
       close: (id: string) => { factory.browserWindow(id)?.close(); },
       setBounds: (id: string, b: { x: number; y: number; width: number; height: number }) => { factory.browserWindow(id)?.setBounds(b); },
       webContentsId: (id: string) => factory.browserWindow(id)?.webContents.id,
+      // IDX-65 live checks: native views on a window (the page must never outlive its panel), browser state, dev servers.
+      nativeChildren: (id: string) => factory.browserWindow(id)?.contentView.children.length,
+      browserAttached: (id: string) => browser.attachedIn(id),
+      browserState: (projectId: string) => browser.state(projectId),
+      devServers: (projectId: string) => devScanner.current(projectId),
+      browserPages: () => debugPages(),
       // Late-bound (declared below): the notification / Dock path, and a clean quit for the restart check.
       focusSession: (projectId: string, sessionId: string) => { hookFocusSession?.(projectId, sessionId); },
       quit: () => { app.quit(); },

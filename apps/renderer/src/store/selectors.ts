@@ -185,7 +185,8 @@ export const myViews = (s: Pick<IdxState, 'views' | 'windowId'>): View[] => Obje
 export function viewWindowTitle(s: Pick<IdxState, 'projects' | 'sessions'>, v: View, productName: string): string {
   const project = s.projects[v.projectId];
   const label = v.kind === 'session' ? (s.sessions[v.ref.sessionId ?? '']?.title.trim() || 'Chat')
-    : v.kind === 'terminal' ? 'Terminal' : v.kind === 'diff' ? 'Diff' : (v.ref.path?.split('/').pop() ?? 'File');
+    : v.kind === 'terminal' ? 'Terminal' : v.kind === 'diff' ? 'Diff' : v.kind === 'browser' ? 'Browser'
+    : (v.ref.path?.split('/').pop() ?? 'File');
   if (!project) return `${label} — ${productName}`;
   return project.kind === 'sandbox' && v.kind === 'session' ? label : `${label} — ${project.name}`;
 }
