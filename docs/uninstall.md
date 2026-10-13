@@ -22,6 +22,7 @@ for IDX Dev (unsigned local builds and `pnpm dev`). `IDX_DATA_DIR` overrides it,
 | `<data>/turn-snapshots/` | Per-turn file copies for undo and diffs | host `sessions/turn-snapshots.ts` |
 | `<data>/model-cache.json`, `command-cache.json` | Model and slash-command lists | host `sessions/model-cache.ts`, `command-cache.ts` |
 | `<data>/screenshots/` | Pasted and captured images | desktop `src/main/shell/electron.ts` |
+| `<data>/browser-state.json` | Browser tabs, URLs, device mode, zoom and recent URLs per project | desktop `src/main/browser/browser-state.ts` |
 | `<data>/window-hint.json` | First window's position for a fast start | desktop `src/main/windows/window-hint.ts` |
 | `<data>/secrets.key`, `secrets.provider` | The wrapped data key and the host provider token | desktop `src/main/secrets/` |
 | `<data>/.updaterId` | Update client id | electron-updater |

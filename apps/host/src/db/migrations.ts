@@ -194,4 +194,21 @@ export const migrations: readonly string[] = [
       'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY', 'CLAUDE_CODE_USE_MANTLE',
       'AWS_BEARER_TOKEN_BEDROCK', 'GEMINI_API_KEY', 'GOOGLE_API_KEY', 'GOOGLE_GENAI_USE_VERTEXAI'));
   `,
+  // v10 (IDX-65): a browser tab can be popped out too. SQLite cannot widen a CHECK in place: rebuild the table.
+  `
+  CREATE TABLE views_v10 (
+    id TEXT PRIMARY KEY,
+    kind TEXT NOT NULL CHECK (kind IN ('session','terminal','diff','file','browser')),
+    project_id TEXT NOT NULL,
+    ref TEXT NOT NULL,
+    target_key TEXT NOT NULL UNIQUE,
+    window_id TEXT NOT NULL,
+    home_window_id TEXT,
+    created_at INTEGER NOT NULL
+  );
+  INSERT INTO views_v10 SELECT id, kind, project_id, ref, target_key, window_id, home_window_id, created_at FROM views;
+  DROP TABLE views;
+  ALTER TABLE views_v10 RENAME TO views;
+  CREATE INDEX views_window ON views(window_id);
+  `,
 ];

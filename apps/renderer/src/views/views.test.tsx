@@ -146,6 +146,7 @@ describe('the view window (ticket 7)', () => {
     expect(viewWindowTitle(s, chatView({ kind: 'terminal', ref: { terminalId: 't' } }), 'X')).toBe('Terminal — idx');
     expect(viewWindowTitle(s, chatView({ kind: 'diff', ref: {} }), 'X')).toBe('Diff — idx');
     expect(viewWindowTitle(s, chatView({ kind: 'file', ref: { path: 'src/a.ts' } }), 'X')).toBe('a.ts — idx');
+    expect(viewWindowTitle(s, chatView({ kind: 'browser', ref: { tabId: 't1' } }), 'X')).toBe('Browser — idx');
   });
 
   it('waits for its view to arrive (pop-out race) and then shows it', async () => {

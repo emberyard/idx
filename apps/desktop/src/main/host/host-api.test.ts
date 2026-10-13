@@ -144,3 +144,12 @@ describe('pingHost', () => {
     expect(await p).toBe(false);
   });
 });
+
+describe('toViewRecord (IDX-65)', () => {
+  it('keeps a popped-out browser tab view and its tab id', async () => {
+    const { toViewRecord } = await import('./host-api');
+    expect(toViewRecord({ id: 'v1', kind: 'browser', projectId: 'p1', ref: { tabId: 't1' }, windowId: 'w2', homeWindowId: 'w1' }))
+      .toEqual({ id: 'v1', kind: 'browser', projectId: 'p1', ref: { tabId: 't1' }, windowId: 'w2', homeWindowId: 'w1' });
+    expect(toViewRecord({ id: 'v1', kind: 'nope', projectId: 'p1', ref: {}, windowId: 'w2' })).toBeNull();
+  });
+});

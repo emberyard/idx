@@ -92,8 +92,6 @@ export interface Actions {
   /** Adds files to the composer's attachments (Browser ▸ Attach page screenshot) and focuses it. */
   attachToComposer(paths: string[], skipped?: number): void;
   /** A dev server printed this URL in one of the project's terminals; a new URL un-dismisses. */
-  noteDevServer(projectId: string, url: string): void;
-  dismissDevServer(projectId: string): void;
   /**
    * Home (⌘⇧H): no project in front. The strip keeps its tabs; the draft takes the last-used model, mode
    * and profile (no project to remember them for); the composer takes focus.
@@ -496,6 +494,10 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       else if (view.kind === 'file' && view.ref.path) {
         const path = view.ref.path;
         set((st) => ({ rightPanel: { open: true, tab: 'files' }, fileTarget: { projectId: p, path, nonce: (st.fileTarget?.nonce ?? 0) + 1 } }));
+      } else if (view.kind === 'browser' && view.ref.tabId) {
+        // ticket 65: the tab comes home to the panel's Browser tab, in front.
+        set({ rightPanel: { open: true, tab: 'browser' } });
+        preload().browser.selectTab(p, view.ref.tabId);
       } else if (view.kind === 'terminal' && view.ref.terminalId) {
         const id = view.ref.terminalId;
         const launch = view.ref.launch as TerminalTab['launch'];
@@ -836,11 +838,6 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     attachToComposer: (paths, skipped = 0) => set((s) => ({
       view: 'chat', composerFocus: s.composerFocus + 1, composerAttach: { paths, ...(skipped ? { skipped } : {}), nonce: (s.composerAttach?.nonce ?? 0) + 1 },
     })),
-    noteDevServer: (projectId, url) => set((s) => (s.devServers[projectId]?.url === url ? {} : { devServers: { ...s.devServers, [projectId]: { url, dismissed: false } } })),
-    dismissDevServer: (projectId) => set((s) => {
-      const cur = s.devServers[projectId];
-      return cur ? { devServers: { ...s.devServers, [projectId]: { ...cur, dismissed: true } } } : {};
-    }),
     mentionInComposer: (text) => set((s) => ({
       view: 'chat', composerFocus: s.composerFocus + 1, composerInsert: { text, nonce: (s.composerInsert?.nonce ?? 0) + 1 },
     })),

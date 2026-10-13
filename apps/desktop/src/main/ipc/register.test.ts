@@ -26,7 +26,12 @@ function setup() {
     browser: {
       openTab: vi.fn(() => 't1'), closeTab: vi.fn(), activate: vi.fn(), list: vi.fn(() => []), navigate: vi.fn(),
       back: vi.fn(), forward: vi.fn(), reload: vi.fn(), setPanel: vi.fn(), projectOf: (t: string) => (t === 't2' ? 'p2' : 'p1'),
+      state: vi.fn((projectId: string) => ({ projectId, tabs: [], recent: [] })), clearPanel: vi.fn(), onWindowFront: vi.fn(),
+      setTabPanel: vi.fn(), command: vi.fn(), consoleOf: vi.fn(() => []),
     },
+    views: { popOut: vi.fn(async () => ({ ok: true as const, windowId: 'v1', existing: false })), dock: vi.fn(async () => undefined), dockWindow: vi.fn(async () => {}), focusView: vi.fn(async () => true) },
+    browserViewWindow: vi.fn(async (tabId: string) => (tabId === 't2' ? 'w1' : undefined)),
+    devServers: vi.fn(() => [{ url: 'http://localhost:5173', port: 5173, pid: 9, process: 'node' }]),
     updater: { check: vi.fn(), install: vi.fn(async () => {}), getStatus: vi.fn(() => ({ phase: 'idle' as const })) },
     showProjectMenu: vi.fn(),
     openExternal: vi.fn(async () => {}),
@@ -84,12 +89,46 @@ describe('registerIpc', () => {
     expect(() => call(IPC.dragEnd, ev('https://evil.dev/'))).not.toThrow();
     expect(d.log).toHaveBeenCalledWith('warn', expect.stringContaining('untrusted'));
   });
-  it('browser calls must target a project in the sender window', () => {
+  it('browser calls must target a project in the sender window', async () => {
     const { d, call, ev } = setup();
     call(IPC.browserSetPanel, ev(), 'p1', { x: 0, y: 0, width: 10, height: 10 });
     expect(d.browser.setPanel).toHaveBeenCalledWith('w1', 'p1', { x: 0, y: 0, width: 10, height: 10 });
-    expect(() => call(IPC.browserSetPanel, ev(), 'p2', null)).toThrow(/not in this window/);
-    expect(() => call(IPC.browserNavigate, ev(), 't2', 'x.dev')).toThrow(/not in this window/);
+    expect(() => call(IPC.browserSetPanel, ev(), 'p2', { x: 0, y: 0, width: 10, height: 10 })).toThrow(/not in this window/);
+    (d.browserViewWindow as ReturnType<typeof vi.fn>).mockResolvedValue(undefined);
+    await expect(call(IPC.browserNavigate, ev(), 't2', 'x.dev')).rejects.toThrow(/not in this window/);
+  });
+  it('v0.1.6: hiding the panel is always honoured from the sender window, even for a project that left it', () => {
+    const { d, call, ev } = setup();
+    expect(() => call(IPC.browserSetPanel, ev(), 'p2', null)).not.toThrow();
+    expect(d.browser.clearPanel).toHaveBeenCalledWith('w1', 'p2');
+    expect(d.browser.setPanel).not.toHaveBeenCalled();
+  });
+  it('v0.1.6: a new front project (new chat, Home) takes the page off screen in main', () => {
+    const { d, call, ev } = setup();
+    (d.windows.getState as ReturnType<typeof vi.fn>).mockReturnValue({ id: 'w1', projectIds: ['p1'], activeProjectId: null, layout: {} });
+    call(IPC.windowUpdate, ev(), { activeProjectId: null });
+    expect(d.browser.onWindowFront).toHaveBeenCalledWith('w1', null);
+  });
+  it('IDX-65: a popped-out tab is driven from its view window; commands are validated', async () => {
+    const { d, call, ev } = setup();
+    await call(IPC.browserNavigate, ev(), 't2', 'x.dev');
+    expect(d.browser.navigate).toHaveBeenCalledWith('t2', 'x.dev');
+    await call(IPC.browserSetTabPanel, ev(), 't2', { x: 0, y: 0, width: 5, height: 5 });
+    expect(d.browser.setTabPanel).toHaveBeenCalledWith('w1', 't2', { x: 0, y: 0, width: 5, height: 5 });
+    await expect(call(IPC.browserSetTabPanel, ev(), 't1', { x: 0, y: 0, width: 5, height: 5 })).rejects.toThrow(/not popped out/);
+    await call(IPC.browserCommand, ev(), 't1', { type: 'zoom', dir: 'in' });
+    expect(d.browser.command).toHaveBeenCalledWith('t1', { type: 'zoom', dir: 'in' });
+    expect(() => call(IPC.browserCommand, ev(), 't1', { type: 'zoom', dir: 'sideways' })).toThrow(/invalid arguments/);
+    expect(() => call(IPC.browserCommand, ev(), 't1', { type: 'device', device: { id: 'x', width: 10, height: 10, dpr: 1, mobile: true, touch: true, rotated: false } })).toThrow(/invalid arguments/);
+    expect(call(IPC.browserDevServers, ev(), 'p1')).toEqual([expect.objectContaining({ port: 5173 })]);
+  });
+  it('IDX-65: a browser pop-out may only name a tab of that same project', () => {
+    const { d, call, ev } = setup();
+    // t2 belongs to p2 (not in this window's p1): popping it out "as p1" is refused before it reaches the views.
+    expect(() => call(IPC.viewPopOut, ev(), { kind: 'browser', projectId: 'p1', ref: { tabId: 't2' } })).toThrow(/not in this project/);
+    expect(d.views!.popOut).not.toHaveBeenCalled();
+    call(IPC.viewPopOut, ev(), { kind: 'browser', projectId: 'p1', ref: { tabId: 't1' } });
+    expect(d.views!.popOut).toHaveBeenCalledWith('w1', { kind: 'browser', projectId: 'p1', ref: { tabId: 't1' } });
   });
   it('openExternal only allows safe schemes', async () => {
     const { d, call, ev } = setup();
@@ -127,7 +166,8 @@ describe('registerIpc', () => {
     // Browser capture: only a tab of a project in this window.
     expect(await call(IPC.browserCapture, ev(), 't1')).toBe('/data/screenshots/page.png');
     expect(d.captureTab).toHaveBeenCalledWith('t1');
-    expect(() => call(IPC.browserCapture, ev(), 't2')).toThrow(/not in this window/);
+    (d.browserViewWindow as ReturnType<typeof vi.fn>).mockResolvedValue(undefined);
+    await expect(call(IPC.browserCapture, ev(), 't2')).rejects.toThrow(/not in this window/);
     expect(() => call(IPC.openRuntimeLicences, ev('https://evil.dev/'))).toThrow(/untrusted/);
     // IDX-34: Reset saved keys… goes through main (it alone holds the provider token); untrusted pages cannot.
     expect(await call(IPC.secretsReset, ev())).toEqual({ ok: true });

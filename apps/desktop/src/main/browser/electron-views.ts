@@ -1,8 +1,19 @@
-import { WebContentsView, session, type BrowserWindow } from 'electron';
+import { BrowserWindow, WebContentsView, session, type WebContents } from 'electron';
+import { ENV_HIDE_WINDOWS, VIEW_WINDOW } from '@idx/protocol/config-desktop';
+import { BROWSER, BROWSER_THROTTLE } from '@idx/protocol/config';
+import type { DeviceMode, DevToolsMode, ThrottleId } from '../../shared/bridge';
+import type { Rect } from '../windows/bounds';
 import type { ViewCallbacks, ViewHandle, ViewHost } from './browser-manager';
+import { browserKeyAction } from './browser-keys';
 import { isPageNavigationAllowed, isPageOpenableUrl } from './url';
 
-const nativeViews = new WeakMap<ViewHandle, WebContentsView>();
+interface Native { page: WebContentsView; devtools: WebContentsView | null; devtoolsWindow: BrowserWindow | null }
+const nativeViews = new WeakMap<ViewHandle, Native>();
+const livePages = new Set<WebContents>();
+/** Dev live checks: each page's URL, real zoom factor and whether a CDP session is attached. */
+export function debugPages(): Array<{ url: string; zoom: number; debugger: boolean }> {
+  return [...livePages].filter((w) => !w.isDestroyed()).map((w) => ({ url: w.getURL(), zoom: w.getZoomFactor(), debugger: w.debugger.isAttached() }));
+}
 const hardenedPartitions = new Set<string>();
 const ALLOWED_PERMISSIONS: ReadonlySet<string> = new Set(['clipboard-sanitized-write', 'fullscreen']);
 
@@ -14,25 +25,120 @@ function hardenPartition(partition: string): void {
   });
 }
 
+/** CDP over `webContents.debugger` (device emulation, throttling, full-page capture). Attached on first use. */
+function cdp(wc: WebContents) {
+  const ensure = (): boolean => {
+    if (wc.isDestroyed()) return false;
+    if (!wc.debugger.isAttached()) {
+      try { wc.debugger.attach('1.3'); } catch { return false; }
+    }
+    return true;
+  };
+  return {
+    send: async (method: string, params?: unknown): Promise<unknown> => (ensure() ? wc.debugger.sendCommand(method, params) : undefined),
+    attached: () => !wc.isDestroyed() && wc.debugger.isAttached(),
+    /** With nothing emulated the session goes: an attached emulation session pins the layout (page zoom stops working). */
+    detach: () => { if (!wc.isDestroyed() && wc.debugger.isAttached()) { try { wc.debugger.detach(); } catch { /* already gone */ } } },
+  };
+}
+
+/** The UA family follows the preset a device started from ('custom-android' keeps Android). */
+const uaFor = (d: DeviceMode): string =>
+  d.id.includes('android') ? BROWSER.userAgent.android : d.id.includes('ipad') ? BROWSER.userAgent.ipad : BROWSER.userAgent.ios;
+
 export function createElectronView(partition: string, cb: ViewCallbacks): ViewHandle {
   hardenPartition(partition);
-  const view = new WebContentsView({
+  const page = new WebContentsView({
     webPreferences: { partition, sandbox: true, contextIsolation: true, nodeIntegration: false },
   });
-  const wc = view.webContents;
-  wc.on('did-navigate', () => cb.onChange());
-  wc.on('did-navigate-in-page', () => cb.onChange());
+  const native: Native = { page, devtools: null, devtoolsWindow: null };
+  const wc = page.webContents;
+  const debug = cdp(wc);
+  livePages.add(wc);
+  wc.once('destroyed', () => livePages.delete(wc));
+  let device: DeviceMode | null = null;
+  let throttle: ThrottleId = 'none';
+  let zoom = 1;
+  const fail = (): void => cb.onChange();
+
+  wc.on('did-navigate', (_e, url) => { cb.onNavigated(url); cb.onChange(); });
+  wc.on('did-navigate-in-page', (_e, url, isMainFrame) => { if (isMainFrame) cb.onNavigated(url); cb.onChange(); });
   wc.on('page-title-updated', () => cb.onChange());
   wc.on('did-start-loading', () => cb.onChange());
   wc.on('did-stop-loading', () => cb.onChange());
   wc.on('did-fail-load', () => cb.onChange());
+  // Zoom is per tab, not per origin (Chrome's default is per origin; a testing browser wants it to stay put).
+  wc.on('did-finish-load', () => { if (wc.getZoomFactor() !== zoom) wc.setZoomFactor(zoom); });
+  wc.on('console-message', (e) => {
+    const lvl = e.level;
+    if (lvl !== 'error' && lvl !== 'warning' && lvl !== 'info' && lvl !== 'debug') return;
+    cb.onConsole({ level: lvl, message: String(e.message).slice(0, BROWSER.consoleMessageMaxChars), source: e.sourceId, line: e.lineNumber, at: Date.now() });
+  });
+  wc.on('page-favicon-updated', (_e, favicons) => {
+    const url = favicons.find((u) => /^(https?|data):/i.test(u));
+    if (!url) { cb.onFavicon(null); return; }
+    if (url.startsWith('data:')) { cb.onFavicon(url.length <= BROWSER.faviconMaxBytes ? url : null); return; }
+    void wc.session.fetch(url).then(async (r) => {
+      if (!r.ok) return cb.onFavicon(null);
+      const buf = Buffer.from(await r.arrayBuffer());
+      if (buf.length > BROWSER.faviconMaxBytes) return cb.onFavicon(null);
+      const type = (r.headers.get('content-type') ?? 'image/x-icon').split(';')[0]!.trim();
+      if (!/^image\//.test(type)) return cb.onFavicon(null);
+      cb.onFavicon(`data:${type};base64,${buf.toString('base64')}`);
+    }).catch(() => cb.onFavicon(null));
+  });
+  wc.on('found-in-page', (_e, r) => { cb.onFound({ active: r.activeMatchOrdinal, matches: r.matches }); });
+  wc.on('before-input-event', (event, input) => {
+    const action = browserKeyAction(input);
+    if (!action) return;
+    event.preventDefault(); // neither the page nor the app menu (⌘F would open the transcript's find) gets it
+    cb.onKey(action);
+  });
+  // Closed for real only if no DevTools are open a tick later: switching docked ↔ window closes the old ones first
+  // (and tearing down the docked view fires its own close), which is not the user closing DevTools.
+  let switchedAt = 0;
+  wc.on('devtools-closed', () => { if (Date.now() - switchedAt > BROWSER.devtoolsSwitchGraceMs) cb.onDevToolsClosed(); });
   wc.on('will-navigate', (event) => { if (!isPageNavigationAllowed(wc.getURL(), event.url)) event.preventDefault(); });
   wc.setWindowOpenHandler(({ url }) => {
     if (isPageOpenableUrl(url)) cb.onOpenUrl(url);
     return { action: 'deny' };
   });
+
+  let lastScale = 1;
+  let deviceKey = '';
+  /** One CDP step: a failure is logged into the tab's change, never aborts the steps after it. */
+  const step = async (method: string, params?: unknown): Promise<void> => { try { await debug.send(method, params); } catch { /* next step still runs */ } };
+  const applyDevice = async (scale: number): Promise<void> => {
+    lastScale = scale;
+    if (!device) {
+      if (!debug.attached()) return;
+      await step('Emulation.clearDeviceMetricsOverride');
+      await step('Emulation.setTouchEmulationEnabled', { enabled: false });
+      await step('Emulation.setEmitTouchEventsForMouse', { enabled: false });
+      if (!wc.isDestroyed()) wc.setUserAgent(wc.session.getUserAgent());
+      // Nothing emulated: drop the session (an emulation session left attached stops page zoom from re-laying out).
+      if (throttle === 'none') debug.detach();
+      if (!wc.isDestroyed()) wc.setZoomFactor(zoom);
+      return;
+    }
+    const d = device;
+    // Page zoom in device mode, as browser zoom does it: fewer CSS px across, more device px per CSS px.
+    const w = Math.round(d.width / zoom);
+    const h = Math.round(d.height / zoom);
+    await step('Emulation.setDeviceMetricsOverride', {
+      width: w, height: h, deviceScaleFactor: d.dpr * zoom, mobile: d.mobile, scale: scale * zoom,
+      screenWidth: w, screenHeight: h,
+      screenOrientation: d.rotated ? { type: 'landscapePrimary', angle: BROWSER.landscapeAngle } : { type: 'portraitPrimary', angle: 0 },
+    });
+    await step('Emulation.setTouchEmulationEnabled', { enabled: d.touch, maxTouchPoints: d.touch ? BROWSER.maxTouchPoints : 1 });
+    await step('Emulation.setEmitTouchEventsForMouse', { enabled: d.touch, configuration: d.mobile ? 'mobile' : 'desktop' });
+    if (!wc.isDestroyed()) wc.setUserAgent(d.mobile ? uaFor(d) : wc.session.getUserAgent());
+  };
+  // A navigation can reset emulation state: re-apply the device after every load.
+  wc.on('did-finish-load', () => { if (device) void applyDevice(lastScale); });
+
   const handle: ViewHandle = {
-    load: (url) => { wc.loadURL(url).catch(() => cb.onChange()); },
+    load: (url) => { wc.loadURL(url).catch(fail); },
     url: () => wc.getURL(),
     title: () => wc.getTitle(),
     loading: () => wc.isLoading(),
@@ -41,18 +147,115 @@ export function createElectronView(partition: string, cb: ViewCallbacks): ViewHa
     goBack: () => wc.navigationHistory.goBack(),
     goForward: () => wc.navigationHistory.goForward(),
     reload: () => wc.reload(),
-    setBounds: (r) => view.setBounds(r),
-    capture: async () => (await wc.capturePage()).toPNG(),
-    destroy: () => { if (!wc.isDestroyed()) wc.close(); },
+    hardReload: () => wc.reloadIgnoringCache(),
+    setBounds: (r: Rect, dt: Rect | null) => {
+      page.setBounds(r);
+      if (native.devtools && dt) native.devtools.setBounds(dt);
+    },
+    capture: async () => {
+      // Device mode: the page at the device's own resolution (the panel shows it scaled down to fit).
+      if (device) {
+        const shot = await debug.send('Page.captureScreenshot', { format: 'png' }) as { data: string } | undefined;
+        if (shot?.data) return Buffer.from(shot.data, 'base64');
+      }
+      return (await wc.capturePage()).toPNG();
+    },
+    captureFull: async () => {
+      const m = await debug.send('Page.getLayoutMetrics') as { cssContentSize?: { width: number; height: number } } | undefined;
+      const w = Math.ceil(m?.cssContentSize?.width ?? 0);
+      const h = Math.min(Math.ceil(m?.cssContentSize?.height ?? 0), BROWSER.fullPageMaxHeight);
+      if (w <= 0 || h <= 0) return (await wc.capturePage()).toPNG();
+      const shot = await debug.send('Page.captureScreenshot', {
+        format: 'png', captureBeyondViewport: true, clip: { x: 0, y: 0, width: w, height: h, scale: 1 },
+      }) as { data: string } | undefined;
+      if (!shot?.data) throw new Error('full-page capture failed');
+      return Buffer.from(shot.data, 'base64');
+    },
+    setZoom: (f) => {
+      zoom = f;
+      if (wc.isDestroyed()) return;
+      wc.setZoomFactor(f);
+      // Under device emulation the zoom only lays out again once the metrics are re-sent.
+      if (device) void applyDevice(lastScale);
+    },
+    find: (text, forward, next) => { if (text) wc.findInPage(text, { forward, findNext: !next }); },
+    stopFind: () => { if (!wc.isDestroyed()) wc.stopFindInPage('clearSelection'); },
+    setDevice: (d, scale) => {
+      const key = d ? `${d.width}x${d.height}@${d.dpr}${d.mobile ? 'm' : ''}${d.touch ? 't' : ''}` : '';
+      const changed = key !== deviceKey;
+      deviceKey = key;
+      device = d;
+      // A new device mode reloads the page once it is applied (like Chrome's device mode): the mobile user agent and
+      // touch only take effect on load, and leaving mobile emulation otherwise leaves the page stuck at its old
+      // layout (page zoom then stops re-laying out). A fit-only change (panel resized) never reloads.
+      const reload = changed && /^https?:/i.test(wc.getURL()) && !wc.isLoading();
+      void applyDevice(scale).then(() => { if (reload && !wc.isDestroyed()) wc.reload(); }).catch(fail);
+    },
+    setThrottle: (id) => {
+      throttle = id;
+      const p = BROWSER_THROTTLE.find((x) => x.id === id) ?? BROWSER_THROTTLE[0];
+      if (id === 'none' && !debug.attached()) return;
+      void debug.send('Network.enable')
+        .then(() => debug.send('Network.emulateNetworkConditions', {
+          offline: p.offline, latency: p.latency, downloadThroughput: p.down, uploadThroughput: p.up,
+        }))
+        .then(() => { if (id === 'none' && !device) debug.detach(); })
+        .catch(fail);
+    },
+    setDevTools: (mode: DevToolsMode | null) => {
+      if (wc.isDestroyed()) return;
+      switchedAt = Date.now();
+      if (wc.isDevToolsOpened()) wc.closeDevTools();
+      if (native.devtools) { native.devtools.webContents.close(); native.devtools = null; }
+      if (native.devtoolsWindow) { const w = native.devtoolsWindow; native.devtoolsWindow = null; if (!w.isDestroyed()) w.destroy(); }
+      // Both modes host DevTools in a WebContents we own (Electron's own modes are for a window's page, and once a
+      // page's DevTools were bound to a custom host they cannot fall back to Electron's window): docked = a view under
+      // the page, window = our own window.
+      if (mode === 'bottom') {
+        native.devtools = new WebContentsView();
+        wc.setDevToolsWebContents(native.devtools.webContents);
+        wc.openDevTools({ mode: 'detach', activate: false });
+      } else if (mode === 'detach') {
+        const w = new BrowserWindow({
+          ...VIEW_WINDOW.defaultSize, title: `DevTools — ${wc.getTitle() || wc.getURL()}`,
+          show: process.env[ENV_HIDE_WINDOWS] !== '1',
+        });
+        native.devtoolsWindow = w;
+        // The user closing the window closes DevTools (reported once DevTools are really gone).
+        w.on('closed', () => {
+          if (native.devtoolsWindow !== w) return; // we closed it ourselves (switch / close)
+          native.devtoolsWindow = null;
+          if (!wc.isDestroyed() && wc.isDevToolsOpened()) wc.closeDevTools();
+          cb.onDevToolsClosed();
+        });
+        wc.setDevToolsWebContents(w.webContents);
+        wc.openDevTools({ mode: 'detach' });
+      }
+    },
+    destroy: () => {
+      if (native.devtools && !native.devtools.webContents.isDestroyed()) native.devtools.webContents.close();
+      if (native.devtoolsWindow && !native.devtoolsWindow.isDestroyed()) native.devtoolsWindow.destroy();
+      if (!wc.isDestroyed()) wc.close();
+    },
   };
-  nativeViews.set(handle, view);
+  nativeViews.set(handle, native);
   return handle;
 }
 
 export function windowViewHost(win: BrowserWindow): ViewHost {
   return {
-    attach: (h) => { const v = nativeViews.get(h); if (v && !win.isDestroyed()) win.contentView.addChildView(v); },
-    detach: (h) => { const v = nativeViews.get(h); if (v && !win.isDestroyed()) win.contentView.removeChildView(v); },
+    attach: (h) => {
+      const n = nativeViews.get(h);
+      if (!n || win.isDestroyed()) return;
+      win.contentView.addChildView(n.page);
+      if (n.devtools) win.contentView.addChildView(n.devtools);
+    },
+    detach: (h) => {
+      const n = nativeViews.get(h);
+      if (!n || win.isDestroyed()) return;
+      win.contentView.removeChildView(n.page);
+      if (n.devtools) win.contentView.removeChildView(n.devtools);
+    },
     contentSize: () => { const b = win.getContentBounds(); return { width: b.width, height: b.height }; },
     zoomFactor: () => win.webContents.getZoomFactor(),
   };
