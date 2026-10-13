@@ -24,7 +24,7 @@ export function WindowsTip() {
     <aside aria-label="Tip: windows" className="relative mx-2 mb-2 rounded-lg border border-sidebar-border bg-sidebar-row-hover px-3 py-2.5 pr-8 text-xs text-sidebar-muted-foreground">
       <p className="mb-1 font-medium text-sidebar-foreground">Use more than one window</p>
       <ul className="flex flex-col gap-0.5">
-        <li>A project tab’s menu: Open in own window</li>
+        <li>Hover a project or chat: Open in own window, or drag it out</li>
         <li>{formatShortcut(keysFor('view.popOut'))} pops out a chat or terminal</li>
         <li>{formatShortcut(keysFor('view.dockBack'))} docks it back</li>
       </ul>

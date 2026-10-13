@@ -1,7 +1,8 @@
 import { RENDERER } from '#config';
 import type {
-  EventMap, FileContent, FileNode, HostClient, PanelLayout, PanelTab, RendererLayout, RpcMap, SessionEvent, Window, WireWindow,
+  EventMap, FileContent, FileNode, HostClient, PanelLayout, PanelTab, RendererLayout, RpcMap, SessionEvent, TerminalLaunch, Window, WireWindow,
 } from './rpc';
+import { navFromSaved } from '../store/nav';
 import { createRpcClient, RpcErrorCode, type RpcClient, type WebSocketLike } from '@idx/protocol/rpc';
 
 /** ticket 46: the host found no usable `claude` CLI (start, quick start or send). The UI offers install / set path. */
@@ -54,8 +55,41 @@ export function layoutToWire(l: RendererLayout): PanelLayout {
     ...(l.pinnedChats ? { pinnedChats: [...l.pinnedChats] } : {}),
     ...(l.drawer ? { drawerOpen: l.drawer.open, drawerHeight: l.drawer.height } : {}),
     ...(l.activeSessionByProject ? { activeSessionByProject: { ...l.activeSessionByProject } } : {}),
+    ...(l.terminals ? { terminalTabs: Object.fromEntries(Object.entries(l.terminals).map(([pid, tabs]) => [pid, tabs.map((t) => (t.launch ? { id: t.id, launch: t.launch } : { id: t.id }))])) } : {}),
+    ...(l.drawerTerminals ? { drawerTerminals: { ...l.drawerTerminals } } : {}),
     ...(l.emptyHome ? { emptyHome: true } : {}),
+    ...(l.nav ? { nav: { ...l.nav, expanded: [...l.nav.expanded] } } : {}),
   };
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+/** A saved launch the renderer can show and the host can re-plan; anything else is dropped (never guessed at). */
+function launchFromWire(v: unknown): TerminalLaunch | undefined {
+  if (!isRecord(v)) return undefined;
+  if (v.type === 'claude-handoff' && typeof v.sessionId === 'string') return { type: 'claude-handoff', sessionId: v.sessionId, remoteControl: v.remoteControl === true };
+  if (v.type === 'command' && typeof v.file === 'string' && Array.isArray(v.args) && v.args.every((a) => typeof a === 'string')) {
+    return { type: 'command', file: v.file, args: v.args as string[] };
+  }
+  return undefined;
+}
+/** ticket 69: saved terminal tabs, validated (a hand-edited or older record never breaks the window). */
+export function terminalsFromWire(v: unknown): Record<string, Array<{ id: string; launch?: TerminalLaunch }>> | undefined {
+  if (!isRecord(v)) return undefined;
+  const out: Record<string, Array<{ id: string; launch?: TerminalLaunch }>> = {};
+  for (const [pid, tabs] of Object.entries(v)) {
+    if (!Array.isArray(tabs)) continue;
+    const ok = tabs.flatMap((t) => {
+      if (!isRecord(t) || typeof t.id !== 'string' || t.id === '') return [];
+      const launch = launchFromWire(t.launch);
+      return [launch ? { id: t.id, launch } : { id: t.id }];
+    });
+    if (ok.length > 0) out[pid] = ok;
+  }
+  return out;
+}
+function drawerTerminalsFromWire(v: unknown): Record<string, string> | undefined {
+  if (!isRecord(v)) return undefined;
+  return Object.fromEntries(Object.entries(v).filter((e): e is [string, string] => typeof e[1] === 'string' && e[1] !== ''));
 }
 export function layoutFromWire(w: PanelLayout | undefined): RendererLayout {
   const tab: PanelTab = w?.rightPanel ?? w?.rightPanelTab ?? 'files';
@@ -66,6 +100,9 @@ export function layoutFromWire(w: PanelLayout | undefined): RendererLayout {
     drawer: { open: w?.drawerOpen === true, height: drawerHeightFromSaved(w?.drawerHeight) },
     ...(w?.activeSessionByProject ? { activeSessionByProject: { ...w.activeSessionByProject } } : {}),
     ...(w?.emptyHome === true ? { emptyHome: true as const } : {}),
+    ...(w?.nav && typeof w.nav === 'object' ? { nav: navFromSaved(w.nav) } : {}),
+    ...(w?.terminalTabs !== undefined ? { terminals: terminalsFromWire(w.terminalTabs) ?? {} } : {}),
+    ...(w?.drawerTerminals !== undefined ? { drawerTerminals: drawerTerminalsFromWire(w.drawerTerminals) ?? {} } : {}),
     ...(!w || Object.keys(w).length === 0 ? { fresh: true as const } : {}),
   };
 }
@@ -93,6 +130,7 @@ const T: Partial<Record<keyof RpcMap, Translator>> = {
   'project.open': { params: (p: { projectId: string }) => ({ id: p.projectId }) },
   'project.archive': { params: (p: { projectId: string }) => ({ id: p.projectId }) },
   'project.unarchive': { params: (p: { projectId: string }) => ({ id: p.projectId }) },
+  'project.saveAsProject': { params: (p: { projectId: string }) => ({ id: p.projectId }) },
   'profile.setEnv': { params: (p: { profileId: string; name: string; value: string | null }) => ({ id: p.profileId, name: p.name, value: p.value }) },
   'account.delete': { result: ok },
   'session.setAccount': { params: (p: RpcMap['session.setAccount']['params']) => ({ id: p.sessionId, profileId: p.profileId, ...(p.meteredConsent ? { meteredConsent: true } : {}) }) },

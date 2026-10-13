@@ -1,4 +1,4 @@
-import { DEFAULT_SESSION_TITLE, keysFor } from '#config';
+import { keysFor } from '#config';
 import { formatShortcut } from '../lib/format';
 import { Archive, ArrowDownToLine, ChevronDown, Copy, Ellipsis, GitFork, Pencil, PictureInPicture2, Pin, PinOff, Smartphone, SquareTerminal } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
@@ -10,7 +10,7 @@ import type { Session } from '../host/rpc';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import type { IdxState } from '../store/store';
 import { fullHistory } from '../store/hydrate';
-import { hasPlaceholderName, selectActiveSessionId } from '../store/selectors';
+import { hasPlaceholderName, selectActiveSessionId, sessionLabel } from '../store/selectors';
 import { PIN_AVAILABLE, useSessionActions } from '../store/sessionActions';
 import { usePrefs } from '../theme/prefs';
 import { useOpenInEntries } from '../lib/editor';
@@ -122,7 +122,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
   const started = session.providerSessionId !== undefined;
   const resume = resumeCommand(session);
   const phoneOn = phone?.status === 'on' || phone?.status === 'connecting';
-  const title = session.title || DEFAULT_SESSION_TITLE;
+  const title = sessionLabel(session);
   // A quick chat's sandbox is named after its first prompt, i.e. the chat title: "x / x" says nothing twice.
   // An untitled quick chat has no place to show either (its generated `chat-<id>` is a folder id, not a name).
   const place = project && !(project.kind === 'sandbox' && (project.name === title || hasPlaceholderName(project))) ? project : undefined;

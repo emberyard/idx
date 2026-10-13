@@ -10,7 +10,7 @@ type Handler = (p: Record<string, unknown>) => unknown;
 const s1 = makeSession({ id: 's1', projectId: 'p1', title: 'Greet', providerSessionId: 'prov' });
 const state = {
   activeProjectId: 'p1', activeSessionByProject: { p1: 's1' },
-  projects: { p1: makeProject({ id: 'p1' }) }, sessions: { s1 },
+  projects: { p1: makeProject({ id: 'p1', kind: 'repo' }) }, sessions: { s1 },
   messages: { s1: [
     makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart('hi')] }),
     makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', parts: [textPart('Hello **there**.')] }),

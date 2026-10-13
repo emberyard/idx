@@ -11,6 +11,8 @@ export interface ToastInput {
   description?: string;
   tone?: 'neutral' | 'success' | 'warning' | 'error';
   action?: { label: string; onClick: () => void };
+  /** ticket 67: a second, quieter action (e.g. "Report…" next to "Details"). */
+  secondaryAction?: { label: string; onClick: () => void };
 }
 interface ToastItem extends ToastInput { id: string; /** Playing its exit (ticket 61) before it is removed. */ leaving?: boolean }
 
@@ -51,10 +53,15 @@ export function ToastViewport() {
             <div className="min-w-0 flex-1">
               <p className="text-sm font-medium">{t.title}</p>
               {t.description ? <p className="text-xs text-muted-foreground">{t.description}</p> : null}
-              {t.action ? (
-                <Button size="xs" variant="outline" className="mt-2" onClick={() => { t.action?.onClick(); dismiss(t.id); }}>
-                  {t.action.label}
-                </Button>
+              {t.action || t.secondaryAction ? (
+                <div className="mt-2 flex gap-2">
+                  {t.action ? (
+                    <Button size="xs" variant="outline" onClick={() => { t.action?.onClick(); dismiss(t.id); }}>{t.action.label}</Button>
+                  ) : null}
+                  {t.secondaryAction ? (
+                    <Button size="xs" variant="ghost" onClick={() => { t.secondaryAction?.onClick(); dismiss(t.id); }}>{t.secondaryAction.label}</Button>
+                  ) : null}
+                </div>
               ) : null}
             </div>
             <IconButton label="Dismiss" size="xs" variant="ghost-muted" onClick={() => dismiss(t.id)}><X /></IconButton>

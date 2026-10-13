@@ -5,13 +5,14 @@
 
 // ---------- Bridge (subsystem C) ----------
 import type {
+  BundlePreview, BundleSaveResult, MainDiagnostics, ObsNotice, ObsReport,
   BrowserTab as BridgeTab, DataPlan, DockedView, PopOutOutcome, ViewSpec, IdxBridge, MenuCommand, PreparedAttachment, UpdateStatus as BridgeUpdate, WindowState,
 } from '@idx/desktop/bridge';
 import { PRODUCT_NAME, type EditorChoice, type EditorId } from '#config';
 import { layoutFromWire, layoutToWire } from './client';
 import type { PanelLayout, RendererLayout } from './rpc';
 
-export type { DockedView, IdxBridge, MenuCommand, PopOutOutcome, ViewSpec };
+export type { DockedView, IdxBridge, MenuCommand, PopOutOutcome, ViewSpec, BundlePreview, BundleSaveResult, MainDiagnostics, ObsNotice, ObsReport };
 
 // ---------- Renderer-facing contract ----------
 export interface Bounds { x: number; y: number; width: number; height: number }
@@ -108,6 +109,19 @@ export interface IdxPreload {
     onState(projectId: string, cb: (s: BrowserState) => void): () => void;
     /** PNG of the active tab saved under the screenshots folder (attachable); null when there is no page or it failed. */
     capture(projectId: string): Promise<string | null>;
+  };
+  /** ticket 67: local diagnostics, error reports, the Report bundle. Nothing leaves the Mac. */
+  obs: {
+    diagnostics(): Promise<MainDiagnostics>;
+    clearErrors(): Promise<void>;
+    /** Process start → now, for the first window that asks; null for later ones. */
+    startupMs(): Promise<number | null>;
+    bundlePreview(note: string): Promise<BundlePreview>;
+    bundleSave(note: string): Promise<BundleSaveResult>;
+    revealLogs(): Promise<void>;
+    /** Fire-and-forget; never throws. */
+    report(r: ObsReport): void;
+    onNotice(cb: (n: ObsNotice) => void): () => void;
   };
   update: {
     check(): Promise<void>;
@@ -212,6 +226,16 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
         void b.browser.list(projectId).then((tabs) => { tabsByProject.set(projectId, tabs); cb(toState(tabs)); });
         return b.browser.onTabs((e) => { if (e.projectId === projectId) cb(toState(e.tabs)); });
       },
+    },
+    obs: {
+      diagnostics: () => b.obs.diagnostics(),
+      clearErrors: () => b.obs.clearErrors(),
+      startupMs: () => b.obs.startupMs().catch(() => null),
+      bundlePreview: (note) => b.obs.bundlePreview(note),
+      bundleSave: (note) => b.obs.bundleSave(note),
+      revealLogs: () => b.obs.revealLogs(),
+      report: (r) => { try { b.obs.report(r); } catch { /* reporting never throws */ } },
+      onNotice: (cb) => b.obs.onNotice(cb),
     },
     update: {
       check: () => b.update.check(),

@@ -1,6 +1,6 @@
 import type { MenuItemConstructorOptions } from 'electron';
 import { DATA_REMOVAL, HELP_MENU } from '@idx/protocol/config-desktop';
-import { ABOUT, projectSlotKeys, type ShortcutId, shortcutAccelerator, shortcutInfo } from '@idx/protocol/config';
+import { ABOUT, OBSERVABILITY, projectSlotKeys, type ShortcutId, shortcutAccelerator, shortcutInfo } from '@idx/protocol/config';
 import type { MenuCommand, ProjectSlot } from '../../shared/bridge';
 
 export interface AppMenuDeps {
@@ -144,7 +144,8 @@ export function buildAppMenuTemplate(d: AppMenuDeps): MenuItemConstructorOptions
         { label: HELP_MENU.website(d.appName), click: () => d.openExternal(ABOUT.siteUrl) },
         { label: HELP_MENU.releaseNotes, click: () => d.openExternal(HELP_MENU.releaseNotesUrl) },
         sep,
-        { label: HELP_MENU.reportIssue, click: () => d.openExternal(ABOUT.issuesUrl) },
+        // IDX-67: builds a local diagnostics zip (preview first, saved to ~/Downloads); nothing is uploaded.
+        { label: HELP_MENU.reportIssue, click: () => d.send(OBSERVABILITY.menuCommand) },
         sep,
         // IDX-51: opens Settings ▸ Data & privacy, which explains uninstalling and offers Remove all IDX data….
         { label: DATA_REMOVAL.menuLabel(d.appName), click: () => d.send(DATA_REMOVAL.menuCommand) },

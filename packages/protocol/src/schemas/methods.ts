@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { PERMISSION_ANSWER, SEARCH } from '../config.js';
+import { OBSERVABILITY, PERMISSION_ANSWER, SEARCH } from '../config.js';
+import { DiagnosticsInfo, MetricsWeek } from '../observability.js';
 import {
   Attention, Bounds, ClaudeCheck, ClaudeDefaults, PhoneState, TerminalChat, McpServer, HostSettings, FileDiff, FileEntry, ModelInfo, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, PermissionMode, GeminiCheck,
   Account, AccountConfig, AccountKind, AccountLabel, AccountStatus, Profile, Project, Role, SecretsStatus, Session, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow, View, ViewSpec, WindowKind,
@@ -40,6 +41,11 @@ export const TerminalOpenParams = z.object({
   rows: Rows,
   profileId: Id.optional(),
   launch: TerminalLaunch.optional(),
+  /**
+   * IDX-69: this tab existed before a relaunch (or is a popped-out view): its `launch` is offered (Run again / Resume),
+   * never run, even when no saved record is left (expired, deleted, corrupt). A live id still just reattaches.
+   */
+  restore: z.boolean().optional(),
 });
 export const TerminalOpenResult = z.object({
   terminalId: Id,
@@ -50,6 +56,12 @@ export const TerminalOpenResult = z.object({
   cols: Cols,
   rows: Rows,
   reattached: z.boolean(),
+  /**
+   * IDX-69: this terminal was restored after a relaunch: its saved output (dimmed, then a divider) is in `replay` and a
+   * fresh shell runs in the saved folder. `launch` is what the tab ran before; it is never re-run automatically
+   * (the tab offers Run again / Resume → `terminal.rerun`).
+   */
+  restored: z.object({ savedAt: Timestamp, launch: TerminalLaunch.optional() }).optional(),
 });
 export const FilesTreeParams = z.object({
   root: Id, dir: z.string().default(''), depth: z.number().int().min(1).max(8).default(1),
@@ -122,6 +134,8 @@ export const methods = {
   'project.open': { params: ByProjectId, result: Project },
   /** IDX addition (Settings ▸ Archive): un-archive only; unlike project.open it does not count as opening. */
   'project.unarchive': { params: ByProjectId, result: Project },
+  /** IDX-66: a quick chat becomes a project in place (its folder stays put) so it can hold several chats. */
+  'project.saveAsProject': { params: ByProjectId, result: Project },
 
   'session.list': {
     params: z.object({ projectId: ProjectId.optional(), includeArchived: z.boolean().optional() }),
@@ -232,6 +246,8 @@ export const methods = {
   'terminal.write': { params: z.object({ terminalId: Id, data: z.string() }), result: Ok },
   'terminal.resize': { params: z.object({ terminalId: Id, cols: Cols, rows: Rows }), result: Ok },
   'terminal.close': { params: z.object({ terminalId: Id }), result: Ok },
+  /** IDX-69: run a restored tab's saved launch again (a chat handoff resumes the chat, pausing its driver first). */
+  'terminal.rerun': { params: z.object({ terminalId: Id }), result: Ok },
 
   'files.tree': { params: FilesTreeParams, result: FilesTreeResult },
   'files.read': { params: FilesReadParams, result: FilesReadResult },
@@ -295,6 +311,12 @@ export const methods = {
   'gemini.check': { params: z.object({ ignoreSetting: z.boolean().optional(), profileId: z.string().optional() }), result: GeminiCheck },
   /** IDX-63: what a new chat inherits from ~/.claude/settings.json (mode picker default, phone access, thinking). */
   'claude.defaults': { params: Empty, result: ClaudeDefaults },
+  /** IDX-67: host health for Settings ▸ Diagnostics (versions, uptime, memory, running chats). Never content. */
+  'diagnostics.info': { params: Empty, result: DiagnosticsInfo },
+  /** IDX-67: per-day aggregate counters (oldest first) and timing stats for the last `days` days. */
+  'metrics.week': { params: z.object({ days: z.number().int().min(1).max(OBSERVABILITY.metrics.retentionDays).optional() }), result: MetricsWeek },
+  /** IDX-67: an in-app timing measured outside the host (startup, chat switch). */
+  'metrics.record': { params: z.object({ timing: z.enum(OBSERVABILITY.timings), ms: z.number().finite().nonnegative().max(3_600_000) }), result: Ok },
 } as const satisfies Record<string, MethodSpec>;
 
 export type MethodName = keyof typeof methods;

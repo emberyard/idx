@@ -108,7 +108,7 @@ describe('Gemini parity: sessions and a missing Gemini CLI', () => {
 
   it('newSession creates a session of the draft profile\'s provider', async () => {
     const client = createFakeHost({ 'session.create': (p) => makeSession({ id: 'n1', projectId: p.projectId, kind: p.kind }) });
-    const store = createIdxStore('w1', { ...withGemini, activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1' }) } });
+    const store = createIdxStore('w1', { ...withGemini, activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1', kind: 'repo' }) } });
     const actions = createActions(client, store);
     await actions.newSession();
     expect(client.calls.find((c) => c.method === 'session.create')?.params).toMatchObject({ profileId: 'gem', kind: 'gemini' });
@@ -140,7 +140,7 @@ describe('Gemini parity: sessions and a missing Gemini CLI', () => {
     const toastMod = await import('../ui/Toast');
     const spy = vi.spyOn(toastMod, 'toast');
     const client = createFakeHost({ 'session.create': () => Promise.reject(notFound()) });
-    const store = createIdxStore('w1', { ...withGemini, activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1' }) } });
+    const store = createIdxStore('w1', { ...withGemini, activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1', kind: 'repo' }) } });
     const actions = createActions(client, store);
     await actions.newSession();
     expect(store.getState().claudeNotice).toEqual({ key: 'p1', cli: 'gemini' });

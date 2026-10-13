@@ -1,4 +1,4 @@
-import { DEFAULT_SESSION_TITLE, QUICK_CHAT_ID_LENGTH, QUICK_CHAT_NAME_PREFIX, URGENT_ATTENTION_KINDS } from '#config';
+import { DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, QUICK_CHAT_ID_LENGTH, QUICK_CHAT_NAME_PREFIX, URGENT_ATTENTION_KINDS } from '#config';
 import type { Project, Session, View } from '../host/rpc';
 import type { AttentionItem } from '../host/rpc';
 import type { IdxState } from './store';
@@ -99,7 +99,15 @@ export function sidebarChats(s: Pick<IdxState, 'projects' | 'sessions' | 'pendin
     .sort((a, b) => b.lastAt - a.lastAt || b.project.createdAt - a.project.createdAt);
 }
 /** A chat's display title: its newest session's title, else the sandbox name. */
-export const chatTitle = (row: Pick<ChatRow, 'project' | 'session'>): string => row.session?.title.trim() || projectLabel(row.project);
+export const chatTitle = (row: Pick<ChatRow, 'project' | 'session'>): string => {
+  const t = row.session ? sessionLabel(row.session) : '';
+  return t && t !== DEFAULT_SESSION_TITLE ? t : projectLabel(row.project) || DEFAULT_SESSION_TITLE;
+};
+/** ticket 66: a chat's title on screen. A pre-rename default ("New session") or a blank title reads "New chat". */
+export const sessionLabel = (x: Pick<Session, 'title'>): string => {
+  const t = x.title.trim();
+  return !t || LEGACY_DEFAULT_SESSION_TITLES.includes(t) ? DEFAULT_SESSION_TITLE : t;
+};
 
 /**
  * Home's "Recent": sessions from every project and sandbox merged, newest activity first. Archived sessions,
@@ -119,9 +127,12 @@ export function isListedSession(x: Session, projects: Record<string, Project>, p
 export const SANDBOX_PLACE = 'Quick chat';
 /** A quick chat still carrying its generated `chat-<id>` name (no prompt has titled it yet). */
 const PLACEHOLDER_NAME = new RegExp(`^${QUICK_CHAT_NAME_PREFIX}-[a-z0-9]{${QUICK_CHAT_ID_LENGTH}}$`);
-export const hasPlaceholderName = (p: Pick<Project, 'kind' | 'name'> | undefined): boolean => p?.kind === 'sandbox' && PLACEHOLDER_NAME.test(p.name);
+export const hasPlaceholderName = (p: Pick<Project, 'kind' | 'name'> | undefined): boolean => p !== undefined && PLACEHOLDER_NAME.test(p.name);
 /** ticket 59/61: what to call a project on screen; an untitled quick chat is "New chat", never its folder id. */
-export const projectLabel = (p: Pick<Project, 'kind' | 'name'> | undefined): string => (p && hasPlaceholderName(p) ? DEFAULT_SESSION_TITLE : p?.name ?? '');
+export const projectLabel = (p: Pick<Project, 'kind' | 'name'> | undefined): string =>
+  (p && hasPlaceholderName(p) ? (p.kind === 'sandbox' ? DEFAULT_SESSION_TITLE : UNTITLED_PROJECT) : p?.name ?? '');
+/** ticket 66: a project saved from an untitled quick chat still carries `chat-<id>`; never shown as such. */
+export const UNTITLED_PROJECT = 'Untitled project';
 export const placeOf = (p: Project | undefined): string => (p?.kind === 'sandbox' ? SANDBOX_PLACE : p?.name ?? '');
 
 export function homeRecents(s: Pick<IdxState, 'sessions' | 'projects' | 'pendingArchive'>, limit: number): Session[] {
@@ -196,4 +207,59 @@ export function viewWindowTitle(s: Pick<IdxState, 'projects' | 'sessions'>, v: V
 export function otherChatWorking(s: Pick<IdxState, 'sessions' | 'pendingArchive'>, projectId: string | null, sessionId: string | null): boolean {
   if (!projectId) return false;
   return Object.values(s.sessions).some((x) => x.projectId === projectId && x.id !== sessionId && x.kind === 'claude' && x.status === 'working' && !x.archived && !s.pendingArchive[x.id]);
+}
+
+// ---- ticket 66 project-first navigation ----
+
+/** A project's chats as the sidebar lists them: conversations (no terminals), not archived or mid-Undo; pinned, then newest first. */
+export function projectChats(s: Pick<IdxState, 'sessions' | 'pendingArchive'>, projectId: string): Session[] {
+  return Object.values(s.sessions)
+    .filter((x) => x.projectId === projectId && !x.archived && !s.pendingArchive[x.id] && x.kind !== 'shell')
+    .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.lastEventAt - a.lastEventAt || b.createdAt - a.createdAt);
+}
+/** The conversations a quick chat holds (ticket 66: at most one once migrated). */
+export const quickChatConversations = projectChats;
+
+export type ProjectStatus = 'waiting' | 'working' | 'idle';
+export interface ProjectSummary {
+  project: Project;
+  status: ProjectStatus;
+  /** Chats waiting on you (permission, question, error). */
+  waiting: number;
+  chats: number;
+  /** Last activity: the later of its last open and its newest chat event. */
+  lastAt: number;
+}
+/** ticket 66: a project's live status for the sidebar and the projects home. */
+export function projectSummary(s: Pick<IdxState, 'sessions' | 'pendingArchive' | 'attention'>, project: Project): ProjectSummary {
+  const chats = projectChats(s, project.id);
+  const ids = new Set(chats.map((x) => x.id));
+  const waiting = new Set(s.attention.filter((a) => a.projectId === project.id && URGENT.has(a.kind) && ids.has(a.sessionId)).map((a) => a.sessionId));
+  for (const x of chats) if (x.status === 'needs_you' || x.status === 'error') waiting.add(x.id);
+  const working = chats.some((x) => x.status === 'working');
+  const lastAt = Math.max(project.lastOpenedAt, project.createdAt, ...chats.map((x) => x.lastEventAt));
+  return { project, status: waiting.size > 0 ? 'waiting' : working ? 'working' : 'idle', waiting: waiting.size, chats: chats.length, lastAt };
+}
+/** True for a chat waiting on you: its status, or an urgent attention item for it. */
+export function chatWaiting(s: Pick<IdxState, 'attention'>, x: Session): boolean {
+  return x.status === 'needs_you' || x.status === 'error' || s.attention.some((a) => a.sessionId === x.id && URGENT.has(a.kind));
+}
+
+/** ticket 66: the sidebar's Projects: every live project (not quick chats), pinned first, then most recently opened (stable). */
+export function sidebarProjects(projects: Record<string, Project>): Project[] {
+  return Object.values(projects)
+    .filter((p) => p.kind !== 'sandbox' && !p.archived)
+    .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.lastOpenedAt - a.lastOpenedAt || a.name.localeCompare(b.name));
+}
+
+/**
+ * ticket 66: the projects home's list: every live project with its status, filtered by name or path (case-insensitive) and
+ * sorted by recent activity (newest first) or by name.
+ */
+export function homeProjectList(s: Pick<IdxState, 'projects' | 'sessions' | 'pendingArchive' | 'attention'>, filter: string, sort: 'recent' | 'name'): ProjectSummary[] {
+  const q = filter.trim().toLowerCase();
+  return sidebarProjects(s.projects)
+    .filter((p) => !q || projectLabel(p).toLowerCase().includes(q) || p.path.toLowerCase().includes(q))
+    .map((p) => projectSummary(s, p))
+    .sort(sort === 'name' ? (a, b) => projectLabel(a.project).localeCompare(projectLabel(b.project)) : (a, b) => b.lastAt - a.lastAt);
 }
