@@ -2,24 +2,61 @@ import { layout } from '@idx/tokens';
 import { type RefObject, useLayoutEffect, useState } from 'react';
 
 export interface Rect { left: number; top: number; width: number; height: number }
-export interface FloatOpts { side: 'top' | 'bottom'; align: 'start' | 'end' | 'center' }
+export type FloatSide = 'top' | 'bottom';
+export interface FloatOpts { side: FloatSide; align: 'start' | 'end' | 'center' }
+export interface Viewport { width: number; height: number }
+/** Where a floating element goes. `maxHeight` is the room on the chosen side: the element scrolls inside it. */
+export interface Placement { left: number; top: number; side: FloatSide; maxHeight: number }
 
-export function placeFloating(
-  a: Rect,
-  f: { width: number; height: number },
-  o: FloatOpts & { viewport: { width: number; height: number } },
-): { left: number; top: number; side: 'top' | 'bottom' } {
+const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(v, hi));
+
+/** Room for a floating element on each side of an anchor (gap and viewport margin taken off). */
+export function spaceAround(a: Rect, viewport: Viewport): Record<FloatSide, number> {
   const gap = layout.floatOffset;
   const m = layout.viewportMargin;
-  const below = a.top + a.height + gap;
-  const above = a.top - gap - f.height;
+  return {
+    bottom: Math.max(0, viewport.height - m - (a.top + a.height + gap)),
+    top: Math.max(0, a.top - gap - m),
+  };
+}
+
+/**
+ * Collision-aware placement. Keeps the preferred side when the element fits there, else the side where it fits,
+ * else the side with more room (and caps the element to that room). Then shifts it inside the viewport margin.
+ * `f.height` is the element's natural height (use its scrollHeight when it is already capped).
+ */
+export function placeFloating(a: Rect, f: { width: number; height: number }, o: FloatOpts & { viewport: Viewport }): Placement {
+  const gap = layout.floatOffset;
+  const m = layout.viewportMargin;
+  const room = spaceAround(a, o.viewport);
+  const other: FloatSide = o.side === 'bottom' ? 'top' : 'bottom';
   let side = o.side;
-  if (side === 'bottom' && below + f.height > o.viewport.height - m && above >= m) side = 'top';
-  if (side === 'top' && above < m && below + f.height <= o.viewport.height - m) side = 'bottom';
-  const top = side === 'bottom' ? below : above;
-  const raw = o.align === 'start' ? a.left : o.align === 'end' ? a.left + a.width - f.width : a.left + (a.width - f.width) / 2;
-  const left = Math.min(Math.max(raw, m), o.viewport.width - m - f.width);
-  return { left, top, side };
+  // An unmeasured element (height 0) still needs some room: never keep a side with none.
+  const need = Math.max(f.height, 1);
+  if (room[side] < need && (room[other] >= need || room[other] > room[side])) side = other;
+  const maxHeight = room[side];
+  const h = Math.min(f.height, maxHeight);
+  const rawTop = side === 'bottom' ? a.top + a.height + gap : a.top - gap - h;
+  const top = clamp(rawTop, m, Math.max(m, o.viewport.height - m - h));
+  const rawLeft = o.align === 'start' ? a.left : o.align === 'end' ? a.left + a.width - f.width : a.left + (a.width - f.width) / 2;
+  const left = clamp(rawLeft, m, Math.max(m, o.viewport.width - m - f.width));
+  return { left, top, side, maxHeight };
+}
+
+const viewport = (): Viewport => ({ width: window.innerWidth, height: window.innerHeight });
+const same = (a: Placement | null, b: Placement) => !!a && a.left === b.left && a.top === b.top && a.side === b.side && a.maxHeight === b.maxHeight;
+
+/** Calls `update` on window resize/scroll and whenever one of `els` changes size (a list that loads late). */
+function watch(update: () => void, els: (HTMLElement | null | undefined)[]): () => void {
+  window.addEventListener('resize', update);
+  window.addEventListener('scroll', update, true);
+  const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update);
+  for (const el of els) if (el && ro) ro.observe(el);
+  return () => {
+    window.removeEventListener('resize', update);
+    window.removeEventListener('scroll', update, true);
+    ro?.disconnect();
+  };
 }
 
 export function useFloating(
@@ -27,24 +64,42 @@ export function useFloating(
   floating: RefObject<HTMLElement | null>,
   open: boolean,
   opts: FloatOpts,
-): { left: number; top: number } | null {
-  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+): Placement | null {
+  const [pos, setPos] = useState<Placement | null>(null);
   useLayoutEffect(() => {
     if (!open) return;
     const update = () => {
       const a = anchor.current?.getBoundingClientRect();
-      const f = floating.current?.getBoundingClientRect();
-      if (!a || !f) return;
-      const p = placeFloating(a, f, { ...opts, viewport: { width: window.innerWidth, height: window.innerHeight } });
-      setPos({ left: p.left, top: p.top });
+      const el = floating.current;
+      const f = el?.getBoundingClientRect();
+      if (!a || !el || !f) return;
+      // Natural height: a capped (scrolling) element reports its full content in scrollHeight.
+      const p = placeFloating(a, { width: f.width, height: Math.max(f.height, el.scrollHeight) }, { ...opts, viewport: viewport() });
+      setPos((prev) => (same(prev, p) ? prev : p));
     };
     update();
-    window.addEventListener('resize', update);
-    window.addEventListener('scroll', update, true);
-    return () => {
-      window.removeEventListener('resize', update);
-      window.removeEventListener('scroll', update, true);
-    };
+    return watch(update, [anchor.current, floating.current]);
   }, [anchor, floating, open, opts.side, opts.align]);
   return pos;
+}
+
+/**
+ * Room left between an in-flow popover's edge and the viewport, for popovers positioned by CSS (e.g. `bottom-full`
+ * above the composer). `side: 'top'` = the popover grows upward from its bottom edge.
+ */
+export function useAvailableHeight(el: RefObject<HTMLElement | null>, side: FloatSide, active = true): number | null {
+  const [h, setH] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    if (!active) return;
+    const update = () => {
+      const r = el.current?.getBoundingClientRect();
+      if (!r) return;
+      const m = layout.viewportMargin;
+      const next = Math.max(0, side === 'top' ? r.bottom - m : viewport().height - m - r.top);
+      setH((prev) => (prev === next ? prev : next));
+    };
+    update();
+    return watch(update, [el.current]);
+  }, [el, side, active]);
+  return h;
 }

@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react';
+import { MENUS } from '#config';
+import { type ReactNode, useEffect } from 'react';
 import { cn } from '../lib/cn';
 import { Kbd } from './Kbd';
 
@@ -8,6 +9,14 @@ export function moveActive(options: readonly ListboxOption[], activeId: string |
   if (options.length === 0) return null;
   const i = options.findIndex((o) => o.id === activeId);
   const next = i === -1 ? (delta > 0 ? 0 : options.length - 1) : (i + delta + options.length) % options.length;
+  return options[next]?.id ?? null;
+}
+/** PageUp/PageDown (`delta` = ±1 page) and Home/End (`to`): clamped, never wrapping. */
+export function jumpActive(options: readonly ListboxOption[], activeId: string | null, move: 'pageUp' | 'pageDown' | 'first' | 'last'): string | null {
+  if (options.length === 0) return null;
+  const last = options.length - 1;
+  const i = Math.max(0, options.findIndex((o) => o.id === activeId));
+  const next = move === 'first' ? 0 : move === 'last' ? last : move === 'pageDown' ? Math.min(last, i + MENUS.pageStep) : Math.max(0, i - MENUS.pageStep);
   return options[next]?.id ?? null;
 }
 export const optionDomId = (listId: string, optionId: string) => `${listId}-opt-${optionId}`;
@@ -25,6 +34,11 @@ export interface ListboxProps {
 
 /** Focus stays in the owning input (aria-activedescendant); this only renders + handles pointer. */
 export function Listbox({ id, label, options, activeId, onActiveChange, onSelect, emptyText, className }: ListboxProps) {
+  // Keep the active option visible when the list scrolls inside its container (arrows, paging).
+  useEffect(() => {
+    if (activeId === null) return;
+    document.getElementById(optionDomId(id, activeId))?.scrollIntoView?.({ block: 'nearest' });
+  }, [id, activeId]);
   if (options.length === 0) return <p role="status" className="px-3 py-4 text-center text-sm text-muted-foreground">{emptyText}</p>;
   const groups = [...new Set(options.map((o) => o.group ?? ''))];
   return (

@@ -1,3 +1,4 @@
+import { MENUS } from '#config';
 import type { LucideIcon } from 'lucide-react';
 import { Check } from 'lucide-react';
 import { type KeyboardEvent, type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from 'react';
@@ -12,6 +13,27 @@ export type MenuEntry =
   | { kind: 'item'; id: string; label: string; description?: string; icon?: LucideIcon; keys?: string; disabled?: boolean; destructive?: boolean; checked?: boolean; /** Leave the menu open (e.g. to switch to a sub-list). */ keepOpen?: boolean; onSelect: () => void }
   | { kind: 'separator'; id: string }
   | { kind: 'label'; id: string; label: string };
+
+/**
+ * Type-ahead: letters typed within `MENUS.typeaheadResetMs` build a prefix; the first label (after the active one,
+ * wrapping) that starts with it wins. A repeated single letter cycles through the matches. Section labels are not
+ * items, so they are never matched.
+ */
+export function typeaheadMatch(labels: readonly string[], active: number, state: { text: string; at: number }, key: string, now: number): number | null {
+  const fresh = now - state.at > MENUS.typeaheadResetMs;
+  const text = (fresh ? '' : state.text) + key.toLowerCase();
+  state.text = text;
+  state.at = now;
+  const cycling = text.length > 1 && [...text].every((c) => c === text[0]);
+  const prefix = cycling ? key.toLowerCase() : text;
+  // A new search (or cycling) starts after the active item; extending a prefix may stay on it.
+  const start = prefix.length === 1 ? active + 1 : active;
+  for (let k = 0; k < labels.length; k++) {
+    const i = (start + k) % labels.length;
+    if (labels[i]?.toLowerCase().startsWith(prefix)) return i;
+  }
+  return null;
+}
 
 export interface MenuTriggerProps {
   ref: (el: HTMLElement | null) => void;
@@ -46,18 +68,28 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
   const [active, setActive] = useState(0);
   useOverlayRegistration(open);
   const itemKey = items.map((i) => i.id).join('\n');
-  useEffect(() => { setActive(0); }, [itemKey]);
+  // Opens on the checked item when there is one (the current model, mode…), else the first.
+  const initial = Math.max(0, items.findIndex((i) => i.checked));
+  useEffect(() => { setActive(initial); }, [itemKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const typeahead = useRef({ text: '', at: 0 });
 
   useEffect(() => {
     if (!open) return;
-    setActive(0);
+    setActive(initial);
     menu.current?.focus();
     const onDown = (e: MouseEvent) => {
       if (!menu.current?.contains(e.target as Node) && !anchor.current?.contains(e.target as Node)) setOpen(false);
     };
     document.addEventListener('mousedown', onDown);
     return () => document.removeEventListener('mousedown', onDown);
-  }, [open, anchor, setOpen]);
+  }, [open, anchor, setOpen]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Keep the active row visible when the list scrolls inside its cap (keyboard or type-ahead).
+  useEffect(() => {
+    if (!mounted) return;
+    const el = menu.current?.querySelector<HTMLElement>('[data-active]');
+    el?.scrollIntoView?.({ block: 'nearest' });
+  }, [active, mounted, pos?.maxHeight]);
 
   const close = (refocus: boolean) => {
     setOpen(false);
@@ -65,13 +97,21 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
   };
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (closing) { e.preventDefault(); return; } // leaving: a second Enter must not run the item again
+    const last = items.length - 1;
     if (e.key === 'ArrowDown') { e.preventDefault(); setActive((i) => (i + 1) % Math.max(items.length, 1)); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setActive((i) => (i - 1 + items.length) % Math.max(items.length, 1)); }
     else if (e.key === 'Home') { e.preventDefault(); setActive(0); }
-    else if (e.key === 'End') { e.preventDefault(); setActive(items.length - 1); }
+    else if (e.key === 'End') { e.preventDefault(); setActive(last); }
+    else if (e.key === 'PageDown') { e.preventDefault(); setActive((i) => Math.min(last, i + MENUS.pageStep)); }
+    else if (e.key === 'PageUp') { e.preventDefault(); setActive((i) => Math.max(0, i - MENUS.pageStep)); }
     else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); const it = items[active]; if (it) { if (!it.keepOpen) close(true); it.onSelect(); } }
     else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true); }
     else if (e.key === 'Tab') close(false);
+    else if (e.key.length === 1 && e.key !== ' ' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      e.preventDefault();
+      const next = typeaheadMatch(items.map((i) => i.label), active, typeahead.current, e.key, e.timeStamp);
+      if (next !== null) setActive(next);
+    }
   };
 
   return (
@@ -92,8 +132,8 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
             aria-label={label}
             tabIndex={-1}
             onKeyDown={onKeyDown}
-            style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, visibility: pos ? 'visible' : 'hidden' }}
-            className="glass fixed z-50 min-w-menu-min animate-popup-in rounded-lg border border-border p-1 text-sm shadow-menu outline-none data-[closing]:pointer-events-none data-[closing]:animate-popup-out"
+            style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, maxHeight: pos?.maxHeight, visibility: pos ? 'visible' : 'hidden' }}
+            className="glass fixed z-50 min-w-menu-min animate-popup-in overflow-y-auto overscroll-contain rounded-lg border border-border p-1 text-sm shadow-menu outline-none data-[closing]:pointer-events-none data-[closing]:animate-popup-out"
           >
             {entries.map((e) => {
               if (e.kind === 'separator') return <div key={e.id} role="separator" className="my-1 h-px bg-border" />;

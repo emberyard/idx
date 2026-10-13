@@ -12,6 +12,7 @@ import { LazyMarkdown as Markdown } from './LazyMarkdown';
 import { StreamingMarkdown } from './StreamingMarkdown';
 import type { TimelineItem } from './timeline';
 import { WorkRow } from './WorkRow';
+import { plural } from '../lib/format';
 
 type WorkItem = Extract<TimelineItem, { kind: 'work' }>;
 
@@ -63,7 +64,7 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
 
 /** ticket 63: turns read back from a terminal session start under a calm divider (never a bubble). */
 function SyncedDivider({ count }: { count: number }) {
-  const label = `Updated from terminal · ${count} new ${count === 1 ? 'message' : 'messages'}`;
+  const label = `Updated from terminal · ${plural(count, 'new message', 'new messages')}`;
   return (
     <div role="separator" aria-label={label} data-synced className="flex items-center gap-3 text-xs text-muted-foreground">
       <span aria-hidden className="h-hairline flex-1 bg-border" />
