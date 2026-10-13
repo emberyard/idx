@@ -1,0 +1,124 @@
+import { getPreloadMock as pm } from '../test/preloadMock';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { OBSERVABILITY } from '#config';
+import type { MenuCommand } from '../host/preload';
+import { createFakeHost } from '../test/fakeHost';
+import { renderWithIdx } from '../test/render';
+import { SettingsNav } from './SettingsNav';
+import { SettingsView } from './SettingsView';
+import { ToastViewport } from '../ui';
+import { useGlobalShortcuts } from '../app/useGlobalShortcuts';
+import { ErrorBoundary } from '../app/ErrorBoundary';
+import { ReportIssueDialog } from '../obs/ReportIssueDialog';
+import { installGlobalErrorHandlers, useCrashProbe } from '../obs/obs';
+
+const today = new Date();
+const day = (offset: number) => { const d = new Date(today); d.setDate(d.getDate() - offset); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const host = () => createFakeHost({
+  'diagnostics.info': () => ({ hostVersion: '0.1.6', protocol: 1, nodeVersion: '22.22.2', pid: 11, uptimeMs: 3_600_000, memory: { rssBytes: 150 * 1024 * 1024, heapUsedBytes: 1 }, sessions: { total: 9, live: 2, working: 1 }, terminals: 3, sdk: { 'claude-agent-sdk': '0.3.296' }, dbBytes: 1 }),
+  'claude.check': () => ({ found: true, path: '~/.local/bin/claude', version: '2.1.295', signedIn: true, tried: [] }),
+  'gemini.check': () => ({ found: false, auth: 'none', agyFound: false, tried: [] }),
+  'shellEnv.status': () => ({ source: 'fallback', shell: '/bin/zsh', path: '/opt/homebrew/bin:/usr/bin:/bin', resolvedAt: 1, durationMs: 10000, timedOut: true, imported: ['PATH'] }),
+  'metrics.week': () => ({
+    days: [
+      { day: day(1), values: { 'prompts.claude': 10, 'prompts.gemini': 2, 'chats.started.claude': 3, 'tools.Bash': 7, 'tools.Read': 9, 'tokens.in.sonnet': 12_000, 'tokens.out.sonnet': 3_000, 'cost.sonnet': 1.25, approvals: 4, denials: 1, projectSwitches: 6, 'turns.claude': 10 } },
+      { day: day(0), values: { 'prompts.claude': 5 } },
+    ],
+    timings: { chatSwitch: { count: 4, avgMs: 40, maxMs: 90, lastMs: 35 }, firstToken: { count: 3, avgMs: 1800, maxMs: 2500, lastMs: 1500 } },
+  }),
+});
+const diag = { state: { view: 'settings' as const, settingsSection: 'diagnostics' as const } };
+
+describe('Settings ▸ Diagnostics (ticket 67)', () => {
+  it('shows versions, health, budgets with measured values, disk use, your week and recent errors', async () => {
+    const { user } = renderWithIdx(<><SettingsNav /><SettingsView /></>, { ...diag, client: host() });
+    expect(screen.getByRole('heading', { name: 'Diagnostics' })).toBeInTheDocument();
+    expect(await screen.findByText('2.1.295')).toBeInTheDocument(); // Claude Code version
+    expect(screen.getByText('Not found')).toBeInTheDocument(); // Gemini CLI
+    expect(screen.getByText('0.3.296')).toBeInTheDocument(); // SDK
+    expect(screen.getByText(/2 running · 1 working · 9 total/)).toBeInTheDocument();
+    expect(screen.getByText(/up 1h 0m · 150 MB · pid 11/)).toBeInTheDocument();
+    // IDX-73: where children's PATH came from.
+    expect(screen.getByText('fallback · /bin/zsh · 10000 ms · timed out')).toBeInTheDocument();
+    expect(screen.getByText('/opt/homebrew/bin:/usr/bin:/bin')).toBeInTheDocument();
+    // Budgets from config next to the latest measured value.
+    expect(screen.getByText(/Budget 100 ms · 4 measured this week, average 40 ms/)).toBeInTheDocument();
+    expect(screen.getByText('35 ms')).toBeInTheDocument();
+    expect(screen.getByText('730 ms')).toBeInTheDocument(); // startup from main
+    // Your week: aggregate counts, Claude vs Gemini split, tools and cost by model.
+    const week = screen.getByTestId('your-week');
+    expect(within(week).getByText('17')).toBeInTheDocument();
+    expect(within(week).getByText('claude 15 · gemini 2')).toBeInTheDocument();
+    expect(within(week).getByText('Read 9 · Bash 7')).toBeInTheDocument();
+    expect(within(week).getByText('12k in · 3k out · $1.25')).toBeInTheDocument();
+    expect(within(week).getByText('6')).toBeInTheDocument();
+    // Disk + errors with details.
+    expect(screen.getByText('50 MB')).toBeInTheDocument();
+    const errs = screen.getByRole('list', { name: 'Recent errors' });
+    await user.click(within(errs).getByRole('button', { name: /Background service stopped/ }));
+    expect(screen.getByLabelText('Error details').textContent).toContain('pid 11');
+    await user.click(screen.getByRole('button', { name: 'Clear errors' }));
+    expect(pm().obs.clearErrors).toHaveBeenCalled();
+  });
+
+  it('Report an issue… previews every file, then saves to Downloads (nothing uploaded)', async () => {
+    const { user } = renderWithIdx(<><SettingsView /><ReportIssueDialog /><ToastViewport /></>, { ...diag, client: host() });
+    await user.click(await screen.findByRole('button', { name: 'Report an issue…' }));
+    const dialog = screen.getByRole('dialog', { name: 'Report an issue' });
+    expect(within(dialog).getByText(/Nothing is uploaded/)).toBeInTheDocument();
+    await user.type(within(dialog).getByRole('textbox', { name: 'What happened' }), 'It froze');
+    await user.click(within(dialog).getByRole('button', { name: 'Preview contents' }));
+    expect(pm().obs.bundlePreview).toHaveBeenCalledWith('It froze');
+    expect(within(dialog).getByLabelText('Contents of manifest.json').textContent).toBe('{"app":"IDX"}');
+    await user.click(within(dialog).getByRole('button', { name: /errors\.json/ }));
+    expect(within(dialog).getByLabelText('Contents of errors.json').textContent).toBe('[]');
+    await user.click(within(dialog).getByRole('button', { name: 'Save to Downloads' }));
+    expect(pm().obs.bundleSave).toHaveBeenCalledWith('It froze');
+    expect(await screen.findByText('Report saved to Downloads')).toBeInTheDocument();
+  });
+
+  it('Help ▸ Report an Issue… opens the dialog', async () => {
+    const subs: Array<(c: MenuCommand) => void> = [];
+    vi.mocked(pm().onMenuCommand).mockImplementation((cb) => { subs.push(cb); return () => {}; });
+    const Shortcuts = () => { useGlobalShortcuts(); return null; };
+    renderWithIdx(<><Shortcuts /><ReportIssueDialog /></>, { client: host() });
+    act(() => { for (const s of subs) s(OBSERVABILITY.menuCommand); });
+    expect(await screen.findByRole('dialog', { name: 'Report an issue' })).toBeInTheDocument();
+  });
+});
+
+describe('renderer error capture (ticket 67)', () => {
+  it('a boundary hit is reported to main (label, message, stack) and shows the calm notice', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    render(<><ErrorBoundary label="The transcript"><p>ok</p></ErrorBoundary><ToastViewport /></>);
+    act(() => { useCrashProbe.getState().arm('The transcript'); });
+    expect(await screen.findByText('The transcript hit a problem')).toBeInTheDocument();
+    expect(pm().obs.report).toHaveBeenCalledWith(expect.objectContaining({ component: 'The transcript', kind: 'boundary', message: 'Test render error in The transcript', stack: expect.stringContaining('Test render error') }));
+    expect(screen.getByText(OBSERVABILITY.notice.title('the transcript'))).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: OBSERVABILITY.notice.detailsLabel })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: OBSERVABILITY.notice.reportLabel })).toBeInTheDocument();
+  });
+
+  it('window errors and unhandled rejections are reported; ResizeObserver noise is not', async () => {
+    const off = installGlobalErrorHandlers(window);
+    window.dispatchEvent(new ErrorEvent('error', { error: new Error('async boom'), message: 'async boom' }));
+    window.dispatchEvent(new ErrorEvent('error', { message: 'ResizeObserver loop completed with undelivered notifications.' }));
+    const rejection = new Event('unhandledrejection') as PromiseRejectionEvent;
+    Object.defineProperty(rejection, 'reason', { value: new TypeError('no data') });
+    window.dispatchEvent(rejection);
+    off();
+    await waitFor(() => expect(pm().obs.report).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(pm().obs.report).mock.calls.map(([r]) => [r.kind, r.message])).toEqual([['onerror', 'async boom'], ['unhandledRejection', 'TypeError: no data']]);
+  });
+
+  it('main-pushed notices (host crash) show the same notice', async () => {
+    const subs: Array<(n: { id: string; component: string; where: string; message: string }) => void> = [];
+    vi.mocked(pm().obs.onNotice).mockImplementation((cb) => { subs.push(cb); return () => {}; });
+    const { useObservability } = await import('../obs/useObservability');
+    const Obs = () => { useObservability(); return null; };
+    renderWithIdx(<><Obs /><ToastViewport /></>, { client: host() });
+    act(() => { for (const s of subs) s({ id: 'e1', component: 'host', where: 'the background service', message: 'Background service stopped' }); });
+    expect(await screen.findByText(OBSERVABILITY.notice.title('the background service'))).toBeInTheDocument();
+  });
+});

@@ -38,7 +38,15 @@ export const IPC = {
   viewDock: 'idx:view:dock',
   viewDockWindow: 'idx:view:dock-window',
   viewFocus: 'idx:view:focus',
+  // IDX-67 observability (renderer → main, invoke)
+  obsDiagnostics: 'idx:obs:diagnostics',
+  obsClearErrors: 'idx:obs:clear-errors',
+  obsStartup: 'idx:obs:startup',
+  obsBundlePreview: 'idx:obs:bundle-preview',
+  obsBundleSave: 'idx:obs:bundle-save',
+  obsRevealLogs: 'idx:obs:reveal-logs',
   // renderer → main (send)
+  obsReport: 'idx:obs:report',
   dragStart: 'idx:drag:start',
   dragDrop: 'idx:drag:drop',
   dragEnd: 'idx:drag:end',
@@ -51,4 +59,5 @@ export const IPC = {
   browserTabs: 'idx:browser:tabs',
   updateStatus: 'idx:update:status',
   viewDocked: 'idx:view:docked',
+  obsNotice: 'idx:obs:notice',
 } as const;

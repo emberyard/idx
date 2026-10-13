@@ -6,6 +6,7 @@ import { ClaudeCodePath } from './ClaudeCodePath';
 import { GeminiCliPath } from './GeminiCliPath';
 import { Connections } from './Connections';
 import { DataPrivacy } from './DataPrivacy';
+import { Diagnostics } from './Diagnostics';
 import { Card, Row, StackContext } from './parts';
 import { ProfileEnvEditor } from './ProfileEnv';
 import { GeminiSignInPicker, ResetSavedKeys } from './GeminiSignIn';
@@ -275,8 +276,8 @@ function Shortcuts() {
   );
 }
 
-const TITLES = { general: 'General', permissions: 'Permissions', appearance: 'Appearance', profiles: 'Profiles', connections: 'Connections', shortcuts: 'Shortcuts', archive: 'Archive', data: DATA_REMOVAL.copy.section, about: 'About', notices: 'Third-party notices' } as const;
-const BODY = { general: General, permissions: Permissions, appearance: Appearance, profiles: Profiles, connections: Connections, shortcuts: Shortcuts, archive: ArchiveSettings, data: DataPrivacy, about: About, notices: Notices } as const;
+const TITLES = { general: 'General', permissions: 'Permissions', appearance: 'Appearance', profiles: 'Profiles', connections: 'Connections', shortcuts: 'Shortcuts', archive: 'Archive', data: DATA_REMOVAL.copy.section, diagnostics: 'Diagnostics', about: 'About', notices: 'Third-party notices' } as const;
+const BODY = { general: General, permissions: Permissions, appearance: Appearance, profiles: Profiles, connections: Connections, shortcuts: Shortcuts, archive: ArchiveSettings, data: DataPrivacy, diagnostics: Diagnostics, about: About, notices: Notices } as const;
 
 export function SettingsView() {
   const section = useIdx((s) => s.settingsSection);

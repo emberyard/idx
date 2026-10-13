@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { PERMISSION_ANSWER, SEARCH } from '../config.js';
+import { OBSERVABILITY, PERMISSION_ANSWER, SEARCH } from '../config.js';
+import { DiagnosticsInfo, MetricsWeek } from '../observability.js';
 import {
   Attention, Bounds, ClaudeCheck, ClaudeDefaults, PhoneState, TerminalChat, McpServer, HostSettings, FileDiff, FileEntry, ModelInfo, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, PermissionMode, GeminiCheck,
   Profile, Project, Role, SecretsStatus, Session, ShellEnvStatus, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow, View, ViewSpec, WindowKind,
@@ -113,6 +114,8 @@ export const methods = {
   'project.open': { params: ByProjectId, result: Project },
   /** IDX addition (Settings ▸ Archive): un-archive only; unlike project.open it does not count as opening. */
   'project.unarchive': { params: ByProjectId, result: Project },
+  /** IDX-66: a quick chat becomes a project in place (its folder stays put) so it can hold several chats. */
+  'project.saveAsProject': { params: ByProjectId, result: Project },
 
   'session.list': {
     params: z.object({ projectId: ProjectId.optional(), includeArchived: z.boolean().optional() }),
@@ -290,6 +293,12 @@ export const methods = {
   'shellEnv.refresh': { params: Empty, result: ShellEnvStatus },
   /** IDX-63: what a new chat inherits from ~/.claude/settings.json (mode picker default, phone access, thinking). */
   'claude.defaults': { params: Empty, result: ClaudeDefaults },
+  /** IDX-67: host health for Settings ▸ Diagnostics (versions, uptime, memory, running chats). Never content. */
+  'diagnostics.info': { params: Empty, result: DiagnosticsInfo },
+  /** IDX-67: per-day aggregate counters (oldest first) and timing stats for the last `days` days. */
+  'metrics.week': { params: z.object({ days: z.number().int().min(1).max(OBSERVABILITY.metrics.retentionDays).optional() }), result: MetricsWeek },
+  /** IDX-67: an in-app timing measured outside the host (startup, chat switch). */
+  'metrics.record': { params: z.object({ timing: z.enum(OBSERVABILITY.timings), ms: z.number().finite().nonnegative().max(3_600_000) }), result: Ok },
 } as const satisfies Record<string, MethodSpec>;
 
 export type MethodName = keyof typeof methods;

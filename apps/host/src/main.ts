@@ -5,17 +5,15 @@ import { defaultDrivers, defaultModelProbe } from './drivers.js';
 import { installLastResortHandlers } from './last-resort.js';
 import { readFirstLine } from './secrets/stdin-token.js';
 import { startHost } from './start-host.js';
+import { hostObservability } from './observability.js';
+import { HOST_VERSION } from './version.js';
+import { idxPaths, idxPathsFromRoot } from '@idx/protocol/config';
+import { homedir } from 'node:os';
 
 // Switch test (13 Oct): never inherit a Claude Code session's identity (IDX started from inside one); every Claude this
 // host starts (chats, terminals, the model probe) gets a clean env and keeps its transcript.
 const scrubbed = scrubClaudeSessionEnv(process.env);
 if (scrubbed.length > 0) console.error(`[idx-host] removed inherited Claude Code session env: ${scrubbed.join(', ')}`);
-
-// Dock launch fix: launchd gave us `/usr/bin:/bin:/usr/sbin:/sbin`. Merge the user's login-shell env (PATH, nvm,
-// Homebrew, locale) into process.env once, before anything is spawned; every child env is built from process.env.
-// The session markers are scrubbed again after the merge, so the shell cannot bring them back.
-const shellEnv = new ShellEnvService({ target: process.env, log: (message) => { console.error(`[idx-host] ${message}`); } });
-await shellEnv.refresh();
 
 // IDX-34: the desktop's one-time provider token arrives on stdin (never in env, where `ps eww` would show it).
 const secretsProviderToken = process.env[ENV_SECRETS_PROVIDER_STDIN] === '1'
@@ -23,7 +21,15 @@ const secretsProviderToken = process.env[ENV_SECRETS_PROVIDER_STDIN] === '1'
   : undefined;
 delete process.env[ENV_SECRETS_PROVIDER_STDIN];
 const dataDir = process.env[ENV_DATA_DIR];
-installLastResortHandlers(process, (message, extra) => { console.error(`[idx-host] ${message}`, extra ?? ''); });
+// IDX-67: structured, rotated, redacted host log (`logs/host.jsonl`) and error records (`diagnostics/errors.jsonl`).
+const obs = hostObservability(dataDir ? idxPathsFromRoot(dataDir) : idxPaths(homedir()), HOST_VERSION);
+installLastResortHandlers(process, obs.log, obs.record);
+
+// Dock launch fix: launchd gave us `/usr/bin:/bin:/usr/sbin:/sbin`. Merge the user's login-shell env (PATH, nvm,
+// Homebrew, locale) into process.env once, before anything is spawned; every child env is built from process.env.
+// The session markers are scrubbed again after the merge, so the shell cannot bring them back.
+const shellEnv = new ShellEnvService({ target: process.env, log: obs.log });
+await shellEnv.refresh();
 
 // IDX-46: the Claude driver spawns whatever `claude` the host resolved; with the real driver every Claude launch
 // first checks that one exists (the fake driver needs none).
@@ -34,6 +40,7 @@ const host = await startHost({
   ...(process.env[ENV_FAKE_DRIVER] === '1' ? {} : { claudeDefaults: () => readClaudeDefaults(), checkTranscripts: true }),
   modelProbe: ({ claudeCli, paths }) => defaultModelProbe(process.env, { ensureClaude: () => claudeCli.ensure(), cwd: paths.root }),
   shellEnv, secretsProviderToken, ...(dataDir ? { dataDir } : {}),
+  log: obs.log, errors: obs.errors,
 });
 // The only stdout line. The desktop supervisor matches on pid; the token is read from the 0600 lockfile, never printed.
 process.stdout.write(`${JSON.stringify({ type: 'ready', port: host.port, pid: process.pid })}\n`);

@@ -252,7 +252,15 @@ export class WindowManager {
 
   moveProject(projectId: string, to: string | 'new', opts: { at?: Point; index?: number } = {}): MoveOutcome {
     const from = this.model.windowOf(projectId);
-    if (from === undefined) return { ok: false, reason: `project ${projectId} is not open in any window` };
+    if (from === undefined) {
+      // IDX-66: "Open in own window" (or a drag out of the sidebar) on a project no window holds: it opens alone in a new one.
+      if (to !== 'new') return { ok: false, reason: `project ${projectId} is not open in any window` };
+      const at = opts.at;
+      const base = this.cascadeBounds();
+      const target = this.openNew([projectId], at && base ? { ...base, x: at.x - TEAR_OFF_GRAB.x, y: at.y - TEAR_OFF_GRAB.y } : base);
+      this.focus(target);
+      return { ok: true, windowId: target };
+    }
     if (to === from) return { ok: false, reason: 'project is already in that window' };
     const source = this.model.get(from);
     if (!source) return { ok: false, reason: `unknown window ${from}` };

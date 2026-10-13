@@ -13,7 +13,7 @@ import { ModePicker } from './Pickers';
 
 const chatState = (mode: PermissionMode = 'ask') => ({
   activeProjectId: 'p1',
-  projects: { p1: makeProject({ id: 'p1' }) },
+  projects: { p1: makeProject({ id: 'p1', kind: 'repo' }) },
   activeSessionByProject: { p1: 's1' },
   sessions: { s1: makeSession({ id: 's1', projectId: 'p1', permissionMode: mode }) },
   profiles: [makeProfile({ id: 'personal' })],
@@ -46,7 +46,7 @@ describe('Always use Bypass (IDX-26)', () => {
     const client = createFakeHost({
       'session.create': (p) => makeSession({ id: 's2', projectId: p.projectId, permissionMode: p.permissionMode }),
       'session.quickStart': (p) => ({ project: makeProject({ id: 'c1', kind: 'sandbox' }), session: makeSession({ id: 's3', projectId: 'c1', permissionMode: p.permissionMode }) }),
-      'project.open': () => makeProject({ id: 'p1' }),
+      'project.open': () => makeProject({ id: 'p1', kind: 'repo' }),
     });
     const store = createIdxStore('w1', { ...chatState('bypass'), boot: { status: 'ready', error: null } });
     const actions = createActions(client, store);

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { Sidebar } from './Sidebar';
+import { DEFAULT_NAV } from '../store/nav';
 
 const now = Date.now();
 const state = () => ({
@@ -10,6 +11,8 @@ const state = () => ({
   projects: { p1: makeProject({ id: 'p1', name: 'idx', kind: 'repo' }) },
   sessionsLoad: { p1: { status: 'ready' as const, error: null } },
   activeSessionByProject: { p1: 'a' },
+  // ticket 66: the project in front is expanded in the sidebar.
+  nav: { ...DEFAULT_NAV, expanded: ['p1'] },
   sessions: {
     a: makeSession({ id: 'a', projectId: 'p1', title: 'Fix login', lastEventAt: now, providerSessionId: 'prov-123' }),
     b: makeSession({ id: 'b', projectId: 'p1', title: 'Write docs', lastEventAt: now - 1000 }),
@@ -51,7 +54,9 @@ describe('sidebar session row menu', () => {
     renderWithIdx(<Sidebar />, { state: state() });
     const dots = screen.getAllByRole('button', { name: 'Chat actions' });
     expect(dots).toHaveLength(2);
-    expect(dots[0]).toHaveClass('opacity-0');
+    // ticket 66: ⋯ and Open in own window fade in together (their wrapper carries the opacity-only reveal).
+    expect(dots[0]!.parentElement).toHaveClass('opacity-0');
+    expect(within(dots[0]!.parentElement!).getByRole('button', { name: 'Open in own window' })).toBeInTheDocument();
     expect(dots[0]).toHaveAttribute('aria-haspopup', 'menu');
     const names = (m: HTMLElement) => within(m).getAllByRole('menuitem').map((i) => i.textContent);
     const a = names(openVia('hover', 'Fix login'));
