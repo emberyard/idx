@@ -64,6 +64,9 @@ describe('renderRestored', () => {
     expect(renderRestored('10%\r50%\r100%\r\n\r\n\r\n')).toBe('\x1b[0m\x1b[2m100%\x1b[0m\r\n')
     expect(renderRestored('\r\n  \r\n')).toBe('')
   })
+  it('keeps a zsh-echoed command line (`…\\r\\r\\n`) and its prompt', () => {
+    expect(renderRestored('%    \r \r\r~/p % ls -la\x1b[?2004l\r\r\nfile\r\n')).toBe('\x1b[0m\x1b[2m~/p % ls -la\r\nfile\x1b[0m\r\n')
+  })
   it('drops OSC 52 clipboard writes', () => {
     expect(renderRestored('a\x1b]52;c;c2VjcmV0\x1b\\b')).toBe('\x1b[0m\x1b[2mab\x1b[0m\r\n')
   })

@@ -121,11 +121,13 @@ export function renderRestored(raw: string): string {
   const body = raw.replace(SEQ, (m) => (/^\x1b\[[0-9;:]*m$/.test(m) ? `${m}${ESC}[2m` : '')).replace(CTRL, '')
   // Lines whose CR-overwrites (progress bars) would garble: keep only the text after the last bare CR of each line.
   const lines = body.split('\n').map((l) => {
-    const t = l.endsWith('\r') ? l.slice(0, -1) : l
+    const t = l.replace(/\r+$/, '') // zsh echoes a typed command line as `…\r\r\n`
     const i = t.lastIndexOf('\r')
     return i === -1 ? t : t.slice(i + 1)
   })
-  while (lines.length > 0 && lines.at(-1)!.replace(/\x1b\[[0-9;:]*m/g, '').trim() === '') lines.pop()
+  const blank = (l: string) => l.replace(/\x1b\[[0-9;:]*m/g, '').trim() === ''
+  while (lines.length > 0 && blank(lines.at(-1)!)) lines.pop()
+  while (lines.length > 0 && blank(lines[0]!)) lines.shift()
   if (lines.length === 0) return ''
   return `${ESC}[0m${ESC}[2m${lines.join('\r\n')}${ESC}[0m\r\n`
 }
