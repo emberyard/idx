@@ -1,3 +1,4 @@
+import { startAccountMetaFeed } from '../accounts/meta';
 import { HISTORY, SEARCH } from '#config';
 import { preloadMarkdown } from '../chat/LazyMarkdown';
 import type { HostClient, Message } from '../host/rpc';
@@ -196,6 +197,8 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
     offs.push(() => window.removeEventListener('focus', onFocus));
   }
   const defaults = syncClaudeDefaults(client, store);
+  // ticket 78: each account's last known plan + usage (chat header, composer, Settings, Diagnostics).
+  offs.push(startAccountMetaFeed(client));
   set({ boot: LOADING });
   try {
     const [projects, windows, attention, rawProfiles] = await Promise.all([

@@ -17,6 +17,7 @@ const DEFAULTS: Partial<Record<keyof RpcMap, unknown>> = {
   'settings.get': { sandboxCleanupDays: 14 }, 'session.search': [], 'secrets.status': { state: 'keychain', sealed: false, keyRequested: false },
   'claude.defaults': { permissionMode: null, remoteControlAtStartup: false, showThinkingSummaries: true },
   'shellEnv.status': null, 'session.terminalChats': [], 'session.phoneState': { status: 'off' }, 'session.cancelQueued': { cancelled: true },
+  'account.models': { models: [], source: 'none' }, 'account.usage': [], 'account.details': [],
 };
 
 export function createFakeHost(handlers: Handlers = {}): FakeHost {

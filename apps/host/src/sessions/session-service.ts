@@ -55,6 +55,15 @@ export interface SessionServiceDeps extends HostDeps {
   readonly claudeSessions?: SessionStoreFns | undefined;
   /** IDX-67: per-day aggregate usage counters (never content). Absent in tests that don't check them. */
   readonly metrics?: Pick<MetricsService, 'count' | 'timing'> | undefined;
+  /**
+   * IDX-78: per-account signals from a chat's CLI (usage from rate_limit_events, accountInfo(), the model list),
+   * keyed by the chat's account. Absent in tests that don't check them.
+   */
+  readonly accountSignals?: {
+    usage(profileId: string, info: unknown): void;
+    account(profileId: string, info: Record<string, unknown>): void;
+    models(profileId: string, list: ModelInfo[], source: 'cli' | 'acp'): void;
+  } | undefined;
   /** IDX-67: a chat's CLI failed (an error record; ids only, the message is redacted by the store). */
   readonly recordError?: ((message: string, sessionId: string) => void) | undefined;
 }
@@ -494,10 +503,16 @@ export class SessionService {
       const session = this.get(id);
       const driver = this.usableDriver(id);
       // IDX-38: Gemini's models come from its running CLI only; the cache holds Claude's.
-      if (session.kind !== 'claude') return driver && hasCatalog(driver) ? (await driver.supportedModels()).map(toModelInfo) : [];
+      if (session.kind !== 'claude') {
+        const list = driver && hasCatalog(driver) ? (await driver.supportedModels()).map(toModelInfo) : [];
+        this.deps.accountSignals?.models(session.profileId, list, 'acp');
+        return list;
+      }
       if (driver && isClaude(driver)) {
         const live = (await driver.supportedModels()).map(toModelInfo);
-        this.modelCache.write(live);
+        this.deps.accountSignals?.models(session.profileId, live, 'cli');
+        // The shared cold-start cache is the default account's list; another account's would mislead it.
+        if (session.profileId === this.deps.profiles.defaultFor('claude')) this.modelCache.write(live);
         if (live.length > 0) return live;
       }
     }
@@ -546,10 +561,15 @@ export class SessionService {
   }
 
   /** Fire-and-forget after a successful launch: remember the CLI's list for the next cold start. */
-  private captureModels(driver: SessionDriver, projectId: string): void {
+  private captureModels(driver: SessionDriver, projectId: string, profileId?: string): void {
     if (!isClaude(driver)) return;
     driver.supportedModels().then(
-      (list) => this.modelCache.write(list.map(toModelInfo)),
+      (list) => {
+        const infos = list.map(toModelInfo);
+        if (profileId !== undefined) this.deps.accountSignals?.models(profileId, infos, 'cli');
+        // IDX-78: the shared cold-start cache is the default account's; another account's list stays with it.
+        if (profileId === undefined || profileId === this.deps.profiles.defaultFor('claude')) this.modelCache.write(infos);
+      },
       (err: unknown) => this.deps.log('model list capture failed', err),
     );
     driver.supportedCommands().then(
@@ -835,7 +855,7 @@ export class SessionService {
       opts.envUnset = launchEnv.unset;
       if (from.kind === 'resume') await entry.driver.resume({ ...opts, providerSessionId: from.providerSessionId, fork: from.fork });
       else await entry.driver.start(opts);
-      this.captureModels(entry.driver, session.projectId);
+      this.captureModels(entry.driver, session.projectId, session.profileId);
       if (this.wantsPhone(this.get(session.id))) void this.applyPhone(session.id, true);
     } catch (err) {
       if (!existing) {
@@ -888,6 +908,9 @@ export class SessionService {
       }),
       on('fileWillChange', (e) => { this.snapshots.fileWillChange(sessionId, e.path); }),
       on('activity', (activity) => { this.emit(sessionId, { type: 'activity', activity }); }),
+      // IDX-78: the chat's account learns its usage / plan from this CLI (never polled).
+      on('usage', (info) => { this.deps.accountSignals?.usage(this.get(sessionId).profileId, info); }),
+      on('account', (info) => { this.deps.accountSignals?.account(this.get(sessionId).profileId, info); }),
     ];
     entry.detach = () => { for (const off of offs) off(); deltas.flush(); deltas.dispose(); };
     this.live.set(sessionId, entry);

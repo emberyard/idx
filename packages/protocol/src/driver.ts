@@ -188,6 +188,10 @@ export type DriverEvents = {
   messageRemoved: [{ id: string }];
   /** IDX-62: transient activity (retrying, compacting, cleared). Optional: drivers that know none never emit it. */
   activity: [ActivityShape];
+  /** IDX-78: the CLI's own usage report (Claude `rate_limit_event.rate_limit_info`, passed as received). Optional. */
+  usage: [unknown];
+  /** IDX-78: the CLI's account (Claude SDK `accountInfo()`: email, organization, subscriptionType…; never a token). Optional. */
+  account: [Record<string, unknown>];
 };
 
 export interface StartOptions {

@@ -11,6 +11,8 @@ export interface ModelProbeInput {
   cwd: string;
   baseEnv: Record<string, string | undefined>;
   profileEnv?: Record<string, string> | undefined;
+  /** IDX-78: inherited variables the account removes (its LaunchEnv.unset). */
+  envUnset?: readonly string[] | undefined;
   clientApp?: string | undefined;
   timeoutMs: number;
   query?: QueryFn | undefined;
@@ -31,6 +33,14 @@ export function toModelOption(m: ModelInfo): ModelOption {
  * the probe out of `~/.claude/projects`. No MCP servers are started (`strictMcpConfig` with none given).
  */
 export async function probeClaudeModels(i: ModelProbeInput): Promise<ModelOption[]> {
+  return (await probeClaudeAccount(i)).models;
+}
+
+/**
+ * IDX-78: the same probe, also reading the SDK's `accountInfo()` (email, organization, subscriptionType; a local
+ * control request, never a token). Used per account with that account's env.
+ */
+export async function probeClaudeAccount(i: ModelProbeInput): Promise<{ models: ModelOption[]; account?: Record<string, unknown> | undefined }> {
   const input = new AsyncQueue<SDKUserMessage>();
   const q = (i.query ?? realQuery)({
     prompt: input,
@@ -48,11 +58,12 @@ export async function probeClaudeModels(i: ModelProbeInput): Promise<ModelOption
   const drain = (async () => { try { for await (const _ of q) { /* no turn runs */ } } catch { /* closed */ } })();
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const models = await Promise.race([
-      q.supportedModels(),
-      new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(`model probe timed out after ${i.timeoutMs} ms`)), i.timeoutMs); }),
-    ]);
-    return models.map(toModelOption);
+    const timeout = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(`model probe timed out after ${i.timeoutMs} ms`)), i.timeoutMs); });
+    const models = await Promise.race([q.supportedModels(), timeout]);
+    const account = typeof q.accountInfo === 'function'
+      ? await Promise.race([q.accountInfo().then((a) => ({ ...a }) as Record<string, unknown>, () => undefined), timeout.catch(() => undefined)])
+      : undefined;
+    return { models: models.map(toModelOption), ...(account ? { account } : {}) };
   } finally {
     if (timer) clearTimeout(timer);
     input.close();
@@ -63,7 +74,7 @@ export async function probeClaudeModels(i: ModelProbeInput): Promise<ModelOption
 
 /** The probe runs no turn and asks for no transcript: the persistence override (set for real chats) is left off. */
 function probeEnv(i: ModelProbeInput): Record<string, string | undefined> {
-  const env = mergeEnv(i.baseEnv, i.profileEnv ?? {}, i.clientApp);
+  const env = mergeEnv(i.baseEnv, i.profileEnv ?? {}, i.clientApp, i.envUnset ?? []);
   delete env[CLAUDE_SESSION_ENV.forcePersistence];
   return env;
 }

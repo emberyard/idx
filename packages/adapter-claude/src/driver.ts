@@ -327,6 +327,7 @@ export class ClaudeDriver implements ClaudeSessionDriver {
       const init = await q.initializationResult();
       this.#models = init.models;
       this.#commands = init.commands;
+      this.#readAccount(q);
     } catch (err) {
       this.#state = 'dead';
       this.#live = undefined;
@@ -348,7 +349,15 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     this.#onExit(live, 'Claude process exited unexpectedly');
   }
 
+  /** IDX-78: the account the CLI runs as (local control request, no API call); best effort, never blocks the start. */
+  #readAccount(q: Live['q']): void {
+    if (typeof q.accountInfo !== 'function') return;
+    q.accountInfo().then((a) => { if (this.#live?.q === q) this.events.emit('account', { ...a }); }, () => undefined);
+  }
+
   #handle(msg: SDKMessage): void {
+    // IDX-78: usage per account, from the CLI's own rate limit reports (the mapper still turns them into notices).
+    if (msg.type === 'rate_limit_event') this.events.emit('usage', (msg as { rate_limit_info?: unknown }).rate_limit_info);
     if (msg.type === 'system' && (msg as { subtype?: unknown }).subtype === 'session_state_changed') {
       const state = (msg as { state?: unknown }).state;
       if (state === 'idle') this.#onCliIdle();

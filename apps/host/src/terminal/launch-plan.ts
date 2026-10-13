@@ -11,7 +11,7 @@ export interface LaunchDeps {
    * inherited ones that would outrank the account; both are also put on the command line, so a login shell's rc
    * files cannot change which account signs in. Secrets never go on a command line.
    */
-  accountLogin?: ((accountId: string) => Promise<{ file: string; args: readonly string[]; assign: Record<string, string>; unset: readonly string[] }>) | undefined
+  accountLogin?: ((accountId: string, logout?: boolean) => Promise<{ file: string; args: readonly string[]; assign: Record<string, string>; unset: readonly string[] }>) | undefined
 }
 
 /**
@@ -63,7 +63,7 @@ export async function planLaunch(p: TerminalOpenParams, deps: LaunchDeps): Promi
       return { cwd: p.cwd, profileId: p.profileId, launchLine: buildExecLine(launch.file, launch.args), captureClaude: false }
     case 'account-login': {
       if (!deps.accountLogin) throw new Error('Account sign-in is not available in this host')
-      const l = await deps.accountLogin(launch.accountId)
+      const l = await deps.accountLogin(launch.accountId, launch.logout === true)
       return { cwd: p.cwd, profileId: launch.accountId, launchLine: accountLoginLine(l), captureClaude: false }
     }
   }

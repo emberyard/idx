@@ -1,5 +1,6 @@
 import { CLAUDE_CLI, GEMINI_CLI, GEMINI_ERRORS, LAYOUT, LIFECYCLE, RENDERER, shortcutInfo } from '#config';
 import { ContinueWithAccount } from '../accounts/ContinueWithAccount';
+import { UsageWarning } from '../accounts/UsageWarning';
 import { formatShortcut } from '../lib/format';
 import { ArrowUp, Paperclip, Square } from 'lucide-react';
 import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -64,6 +65,8 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   const headerShown = usePrefs((p) => p.sessionHeader);
   const statusHere = useIdx((s) => !headerShown && s.windowKind !== 'view');
   const status = useIdx((s) => (sessionId ? s.sessions[sessionId]?.status : undefined));
+  // ticket 78: the chat's (or the draft's) account, for the calm usage warning above the composer.
+  const accountId = useIdx((s) => (sessionId ? s.sessions[sessionId]?.profileId : null) ?? s.draft.profileId ?? null);
   const pending = useIdx((s) => (sessionId ? (s.permissions[sessionId]?.length ?? 0) > 0 : false));
   const messages = useIdx((s) => (sessionId ? s.messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
   const prompts = useMemo(() => promptHistory(messages, RENDERER.historyLimit), [messages]);
@@ -289,6 +292,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
             </div>
           )
       ) : null}
+      <UsageWarning profileId={accountId} sessionId={sessionId} />
       <form
         aria-label="Composer"
         onSubmit={onSubmit}

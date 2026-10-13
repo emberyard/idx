@@ -113,8 +113,10 @@ describe('Settings', () => {
     expect(within(row).getByText('Metered')).toBeInTheDocument();
     expect(await within(row).findByText(/Configured · Bedrock · profile work/)).toBeInTheDocument();
     expect(within(row).queryByRole('button', { name: /Sign in/ })).toBeNull(); // metered: no CLI login, details only
-    expect(screen.getByRole('button', { name: 'Sign in Personal' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Sign in Gemini' })).toBeInTheDocument();
+    // ticket 78 (v0.1.8 review): a signed-in account no longer offers "Sign in"; its menu has Switch account / Sign out.
+    expect(await screen.findByRole('button', { name: 'Signed in: Personal' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Sign in Personal' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Signed in: Gemini' })).toBeInTheDocument();
     expect(client.calls.filter((c) => c.method === 'account.status').map((c) => (c.params as { id: string }).id).sort()).toEqual(['b1', 'gemini', 'personal']);
   });
   it('about shows versions and drives updates', async () => {

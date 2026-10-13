@@ -15,8 +15,8 @@ const state = (status: 'idle' | 'working', extra = {}) => ({
   messages: { s1: [makeMessage({ sessionId: 's1', role: 'user', parts: [textPart('earlier prompt')] })] },
   ...extra,
 });
-// The model picker loads the live session's catalogue (session.models); these tests are about turn control.
-const methods = (calls: { method: string }[]) => calls.map((c) => c.method).filter((m) => m !== 'session.models');
+// The model picker loads the chat's catalogue (account.models, then session.models); these tests are about turn control.
+const methods = (calls: { method: string }[]) => calls.map((c) => c.method).filter((m) => m !== 'session.models' && m !== 'account.models');
 
 describe('Composer', () => {
   it('with the chat header hidden, the context meter and Running tray sit by the composer (ticket 62 fallback)', () => {

@@ -10,6 +10,7 @@ import { sanitizePrefs, usePrefs } from '../theme/prefs';
 import { profileForProject, rememberProfile } from '../store/profiles';
 import type { Message, Profile } from '../host/rpc';
 import { AccountChip } from './AccountChip';
+import { useAccountMeta } from './meta';
 import { createActions } from '../store/actions';
 import { createIdxStore } from '../store/store';
 import { HomeAccounts } from './HomeAccounts';
@@ -79,6 +80,15 @@ describe('ticket 68: account in the chat header, on Home, and on a usage limit',
     act(() => store.setState({ profiles: [personal, work, bedrock] as Profile[], sessions: { s1: { ...s, profileId: 'aws' } } }));
     expect(screen.getByTestId('account-chip')).toHaveTextContent('AWS');
     expect(screen.getByTestId('account-chip')).toHaveAttribute('data-metered', 'true');
+  });
+
+  it('ticket 78: the header chip shows name plus the plan the CLI reported, even for a zero-setup user', () => {
+    useAccountMeta.setState({ details: { personal: { plan: 'Max', email: 'me@example.com' } }, usage: {} });
+    const s = makeSession({ id: 's1', profileId: 'personal' });
+    renderWithIdx(<AccountChip sessionId="s1" />, { state: { sessions: { s1: s }, profiles: [{ ...personal, label: 'Personal Max 20x' }] } });
+    expect(screen.getByTestId('account-chip')).toHaveTextContent('Personal Max 20x');
+    expect(screen.getByTestId('account-chip-plan')).toHaveTextContent('Max');
+    useAccountMeta.setState({ details: {}, usage: {} });
   });
 
   it('Home lists added accounts with their status; a signed-out one offers its own Sign in (account-login terminal)', async () => {

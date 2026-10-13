@@ -1,5 +1,5 @@
 import { screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { preferredModel, rememberModel } from '../composer/modelPrefs';
 import { ModelPicker, ModePicker, ProfilePicker } from '../composer/Pickers';
 import { createFakeHost } from '../test/fakeHost';
@@ -94,5 +94,25 @@ describe('the pickers show the preselected choice as checked', () => {
     await user.keyboard('{Escape}');
     await user.click(screen.getByRole('button', { name: 'Account: Work' }));
     expect(screen.getByRole('menuitemcheckbox', { name: /Work/ })).toHaveAttribute('aria-checked', 'true');
+  });
+});
+
+describe('IDX-78: the model picker reads the per-account model API', () => {
+  const state = (profileId: string) => ({ activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1' }) }, profiles, models: [], draft: { model: null, mode: 'ask' as const, profileId } });
+  it("asks account.models for the draft's account and lists that account's models", async () => {
+    const client = createFakeHost({
+      'account.models': (p) => ({ models: p.id === 'work' ? [{ value: 'gw-x', displayName: 'Gateway X' }] : [], source: 'configured' as const }),
+    });
+    const { user } = renderWithIdx(<ModelPicker />, { client, state: state('work') });
+    await user.click(await screen.findByRole('button', { name: /^Model:/ }));
+    expect(await screen.findByRole('menuitemcheckbox', { name: /Gateway X/ })).toBeInTheDocument();
+    expect(client.calls.find((c) => c.method === 'account.models')?.params).toEqual({ id: 'work' });
+    expect(client.calls.some((c) => c.method === 'session.models')).toBe(false);
+  });
+  it('falls back to session.models when the account has no list yet', async () => {
+    const client = createFakeHost({ 'session.models': () => models });
+    renderWithIdx(<ModelPicker />, { client, state: state('personal') });
+    await screen.findByRole('button', { name: /^Model:/ });
+    await vi.waitFor(() => expect(client.calls.some((c) => c.method === 'session.models')).toBe(true));
   });
 });
