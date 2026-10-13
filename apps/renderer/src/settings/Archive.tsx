@@ -1,12 +1,14 @@
-import { LIST_CAPS, RENDERER } from '#config';
-import { Archive as ArchiveIcon, FolderClosed, MessageSquare } from 'lucide-react';
-import { useState } from 'react';
+import { LIST_CAPS, PRODUCT_NAME, RENDERER } from '#config';
+import { Archive as ArchiveIcon, MessageSquare } from 'lucide-react';
+import { useRef, useState } from 'react';
 import type { Project, Session } from '../host/rpc';
 import { formatAge } from '../lib/format';
 import { useAsync } from '../lib/useAsync';
 import { useNow } from '../lib/useNow';
 import { useClient, useIdxStore } from '../store/context';
-import { AsyncBoundary, Badge, Button, EmptyState, SkeletonList, toast } from '../ui';
+import { isQuickChat, isSandbox, projectLabel, SANDBOX_LABEL, SANDBOX_PLACE } from '../store/selectors';
+import { PlaceIcon } from '../shell/PlaceIcon';
+import { AsyncBoundary, Badge, Button, Dialog, EmptyState, SkeletonList, toast } from '../ui';
 import { ListFilter, NoMatches, ShowAllButton, useCappedList } from '../ui/ListControls';
 
 interface Archived { projects: Project[]; sessions: Session[]; names: Record<string, string> }
@@ -28,6 +30,8 @@ const rowClass = 'flex min-h-row-slim items-center gap-3 border-b border-border 
 /**
  * Settings ▸ Archive: archived projects and sessions, newest first, each with Restore. Restore puts the item back
  * where it was (strip recents, sidebar) without opening it; a session also brings back its archived project.
+ * ticket 108: the only place anything is deleted for good: an archived project's Delete… asks first. A sandbox (quick chat
+ * or sandbox project) loses its folder, which the app owns; a folder you added is never touched (its chats leave the app).
  */
 const projectText = (p: Project): string => `${p.name} ${p.path}`;
 const sessionText = (x: Session): string => x.title;
@@ -46,6 +50,11 @@ export function ArchiveSettings() {
   const names = data.data?.names ?? {};
   const hide = (...ids: string[]) => setRestored((r) => new Set([...r, ...ids]));
   const fail = (what: string) => (e: unknown) => toast({ title: `Couldn't restore ${what}`, description: e instanceof Error ? e.message : String(e), tone: 'error' });
+  const [deleting, setDeleting] = useState<Project | null>(null);
+  const deleteProject = (p: Project) => client.call('project.delete', { projectId: p.id }).then(() => {
+    hide(p.id, ...(data.data?.sessions.filter((x) => x.projectId === p.id).map((x) => x.id) ?? []));
+    toast({ title: `Deleted ${projectLabel(p)}`, tone: 'success' });
+  }, (e: unknown) => toast({ title: `Couldn't delete ${projectLabel(p)}`, description: e instanceof Error ? e.message : String(e), tone: 'error' }));
 
   const restoreProject = (p: Project) => client.call('project.unarchive', { projectId: p.id }).then((next) => {
     store.setState((s) => ({ projects: { ...s.projects, [next.id]: next } }));
@@ -75,13 +84,14 @@ export function ArchiveSettings() {
               <ul aria-label="Archived projects">
                 {projectList.shown.map((p) => (
                   <li key={p.id} className={rowClass}>
-                    <FolderClosed aria-hidden className="size-icon shrink-0 text-muted-foreground" />
+                    <PlaceIcon project={p} className="size-icon shrink-0 text-muted-foreground" />
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium">{p.name}</p>
+                      <p className="truncate text-sm font-medium">{projectLabel(p)}</p>
                       <p className="truncate text-xs text-muted-foreground" title={p.path}>{p.path}</p>
                     </div>
-                    {p.kind === 'sandbox' ? <Badge>Quick chat</Badge> : null}
-                    <Button size="sm" variant="outline" aria-label={`Restore ${p.name}`} onClick={() => void restoreProject(p)}>Restore</Button>
+                    {isSandbox(p) ? <Badge>{isQuickChat(p) ? SANDBOX_PLACE : SANDBOX_LABEL}</Badge> : null}
+                    <Button size="sm" variant="ghost" aria-label={`Delete ${projectLabel(p)}…`} onClick={() => setDeleting(p)}>Delete…</Button>
+                    <Button size="sm" variant="outline" aria-label={`Restore ${projectLabel(p)}`} onClick={() => void restoreProject(p)}>Restore</Button>
                   </li>
                 ))}
               </ul>
@@ -113,6 +123,26 @@ export function ArchiveSettings() {
           </div>
         </section>
       </div>
+      <DeleteProjectDialog project={deleting} onCancel={() => setDeleting(null)} onConfirm={(p) => { setDeleting(null); void deleteProject(p); }} />
     </AsyncBoundary>
+  );
+}
+
+/** ticket 108: Delete… asks first and says exactly what goes: a sandbox's folder (the app's own) goes; a folder you added never does. */
+function DeleteProjectDialog({ project, onCancel, onConfirm }: { project: Project | null; onCancel(): void; onConfirm(p: Project): void }) {
+  const cancel = useRef<HTMLButtonElement>(null);
+  const name = project ? projectLabel(project) : '';
+  const sandbox = isSandbox(project ?? undefined);
+  const description = !project ? '' : sandbox
+    ? `Its chats and its folder (${project.path}) are deleted. This can't be undone.`
+    : `Its chats leave ${PRODUCT_NAME}. Your folder (${project.path}) is not touched.`;
+  return (
+    <Dialog open={project !== null} onOpenChange={(o) => { if (!o) onCancel(); }} title={sandbox ? `Delete “${name}” for good?` : `Remove “${name}” for good?`}
+      description={description} initialFocusRef={cancel}>
+      <div className="flex items-center justify-end gap-2 p-4">
+        <Button ref={cancel} variant="outline" onClick={onCancel}>Cancel</Button>
+        <Button variant="destructive" onClick={() => { if (project) onConfirm(project); }}>{sandbox ? 'Delete' : 'Remove'}</Button>
+      </div>
+    </Dialog>
   );
 }

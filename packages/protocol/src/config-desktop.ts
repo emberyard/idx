@@ -90,7 +90,7 @@ export const SHELL_TIMEOUT_MS = { defaultsRead: 2_000, openEditor: 10_000, mdfin
 /** IDX-45: a re-encoded image still over COMPOSER.imageMaxBytes as PNG is written as JPEG at this quality (0–100). */
 export const IMAGE_JPEG_QUALITY = 90;
 /** IPC argument limits (renderer input is untrusted): URL and path length, id length, ids per window, drop index. */
-export const IPC_LIMITS = { urlChars: 8_192, pathChars: 4_096, idChars: 256, projectsPerWindow: 500, dropIndexMax: 10_000 } as const;
+export const IPC_LIMITS = { urlChars: 8_192, pathChars: 4_096, idChars: 256, projectsPerWindow: 500, dropIndexMax: 10_000, dialogTitleChars: 200, dialogButtonChars: 40 } as const;
 /** HTTP statuses the `idx-file://` protocol answers with. */
 export const HTTP_STATUS = { ok: 200, partialContent: 206, forbidden: 403, notFound: 404, methodNotAllowed: 405, rangeNotSatisfiable: 416 } as const;
 /** IDX-65: a new tab opens on the start page (no page loaded); this is only what a blocked or empty address loads. */

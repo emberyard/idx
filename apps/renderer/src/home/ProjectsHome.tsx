@@ -1,5 +1,5 @@
-import { keysFor, RENDERER } from '#config';
-import { ExternalLink, Folder, FolderPlus, MessageSquare, Search } from 'lucide-react';
+import { keysFor, PRODUCT_NAME, RENDERER } from '#config';
+import { ExternalLink, FlaskConical, Folder, FolderPlus, MessageSquare, Search } from 'lucide-react';
 import { forwardRef, type KeyboardEvent, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { ProjectBrowserList } from '../browse/Browser';
 import { cn } from '../lib/cn';
@@ -11,7 +11,7 @@ import { OPEN_OWN_WINDOW } from '../sidebar/RowActions';
 import { glyphFor } from '../sidebar/status';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadAllSessions } from '../store/hydrate';
-import { type ChatRow, chatTitle, projectLabel, homeProjectList, isProjectBusy, type ProjectSummary, sidebarChats } from '../store/selectors';
+import { type ChatRow, chatTitle, projectLabel, homeProjectList, isListedProject, isProjectBusy, type ProjectSummary, sidebarChats } from '../store/selectors';
 import type { HomeSort } from '../store/store';
 import { YantraHomeButton } from '../yantra-import/YantraPicker';
 import { Button, IconButton, SkeletonList, StatusGlyph, Tooltip, Truncate } from '../ui';
@@ -26,7 +26,6 @@ function QuickChatItem({ row, now }: { row: ChatRow; now: number }) {
   const actions = useActions();
   const busy = useIdx((s) => isProjectBusy(s, row.project.id));
   const g = busy === 'needs_you' ? glyphFor('needs_you') : busy === 'working' ? glyphFor('working') : glyphFor(row.session?.status ?? 'idle');
-  const sessionId = row.session?.id;
   return (
     <li className="group flex h-row-slim items-center gap-2.5 rounded-md px-2.5 transition-quick hover:bg-hover" data-home-quick-chat={row.project.id}>
       <span className="flex size-icon shrink-0 items-center justify-center"><StatusGlyph kind={g.kind} label={g.label} /></span>
@@ -34,12 +33,11 @@ function QuickChatItem({ row, now }: { row: ChatRow; now: number }) {
         <Truncate text={chatTitle(row)} className="min-w-0 flex-1 text-sm text-foreground" />
         <span className="shrink-0 text-xs tabular-nums text-subtle-foreground">{formatAge(now - row.lastAt)}</span>
       </button>
-      {sessionId ? (
-        <Tooltip label={OPEN_OWN_WINDOW}>
-          <IconButton label={OPEN_OWN_WINDOW} size="xs" variant="ghost-muted" className="opacity-0 transition-quick group-hover:opacity-100 focus-visible:opacity-100"
-            onClick={() => void actions.popOut({ kind: 'session', projectId: row.project.id, ref: { sessionId } })}><ExternalLink /></IconButton>
-        </Tooltip>
-      ) : null}
+      {/* ticket 113: a quick chat opens in its own window like any project. */}
+      <Tooltip label={OPEN_OWN_WINDOW}>
+        <IconButton label={OPEN_OWN_WINDOW} size="xs" variant="ghost-muted" className="opacity-0 transition-quick group-hover:opacity-100 focus-visible:opacity-100"
+          onClick={() => void actions.openProjectWindow(row.project.id)}><ExternalLink /></IconButton>
+      </Tooltip>
     </li>
   );
 }
@@ -62,7 +60,7 @@ export const ProjectsHome = forwardRef<ProjectsHomeHandle>(function ProjectsHome
   const attention = useIdx((s) => s.attention);
   const load = useIdx((s) => s.recentLoad);
   const filter = useIdx((s) => s.nav.homeFilter);
-  const totalProjects = useMemo(() => Object.values(projects).filter((p) => p.kind !== 'sandbox' && !p.archived).length, [projects]);
+  const totalProjects = useMemo(() => Object.values(projects).filter(isListedProject).length, [projects]);
   const chats = useMemo(() => {
     const q = filter.trim().toLowerCase();
     return sidebarChats({ projects, sessions, pendingArchive: hidden }).filter((r) => !q || chatTitle(r).toLowerCase().includes(q));
@@ -102,6 +100,9 @@ export const ProjectsHome = forwardRef<ProjectsHomeHandle>(function ProjectsHome
         className={cn('-m-2 flex flex-col gap-2 rounded-xl p-2', folderDrop.over && 'ring-2 ring-ring/60')}>
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="mr-auto text-sm font-medium text-foreground">Projects{totalProjects > 0 ? <span className="ml-1.5 tabular-nums text-subtle-foreground">{totalProjects}</span> : null}</h2>
+          <Tooltip label={`New sandbox: a project in a folder ${PRODUCT_NAME} keeps for you`} keys={keysFor('sandbox.new')}>
+            <Button size="xs" variant="ghost" onClick={() => void actions.newSandbox()}><FlaskConical aria-hidden />New sandbox</Button>
+          </Tooltip>
           <Tooltip label="Add folder as project" keys={keysFor('project.open')}>
             <Button size="xs" variant="outline" onClick={() => void actions.addFolder()}><FolderPlus aria-hidden />Add folder</Button>
           </Tooltip>
@@ -110,7 +111,7 @@ export const ProjectsHome = forwardRef<ProjectsHomeHandle>(function ProjectsHome
         {firstLoad ? <SkeletonList rows={3} rowClassName="h-session-card" label="Loading projects" /> : null}
         {/* ticket 76: the same project browser as "All projects…", inline: search, sort, virtualised for hundreds. */}
         {!firstLoad && totalProjects > 0 ? <ProjectBrowserList persist className="h-home-list rounded-xl border border-border bg-card" /> : null}
-        {!firstLoad && totalProjects === 0 ? <p className="px-1 text-sm text-muted-foreground">No projects yet. Add a folder (or drop one here), or save a quick chat as a project.</p> : null}
+        {!firstLoad && totalProjects === 0 ? <p className="px-1 text-sm text-muted-foreground">No projects yet. Add a folder (or drop one here), or start a sandbox.</p> : null}
       </section>
       {chats.length > 0 ? (
         <section aria-label="Quick chats" className="flex flex-col gap-2">
@@ -121,7 +122,7 @@ export const ProjectsHome = forwardRef<ProjectsHomeHandle>(function ProjectsHome
           {chats.length > shownChats.length ? (
             <button type="button" onClick={() => actions.openBrowser({ kind: 'chats', projectId: null })}
               className="self-start rounded-md px-2.5 py-1 text-xs text-muted-foreground transition-quick hover:bg-hover hover:text-foreground">
-              {`Show all ${chats.length} quick chats…`}
+              {`All ${chats.length} quick chats`}
             </button>
           ) : null}
         </section>

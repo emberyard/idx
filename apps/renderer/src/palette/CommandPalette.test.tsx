@@ -76,27 +76,29 @@ it('Attach latest screenshot runs the composer’s ⌘⇧V handler', async () =>
   await user.keyboard('{Enter}');
   expect(handler).toHaveBeenCalledOnce();
 });
-it('Reveal in Finder, Save as project and New window', async () => {
+it('Reveal in Finder, Keep this sandbox as a project and New window', async () => {
   const sandbox = { ...state, projects: { ...state.projects, p1: makeProject({ id: 'p1', name: 'idx', kind: 'sandbox', path: '/tmp/sb' }) } };
   const { user, store } = renderWithIdx(<CommandPalette />, { state: sandbox });
-  await search(user, 'reveal project');
+  await search(user, 'reveal this sandbox');
   await user.keyboard('{Enter}');
   expect(pm().revealInFinder).toHaveBeenCalledWith('/tmp/sb');
   act(() => store.setState({ paletteOpen: true }));
-  await search(user, 'save this quick chat');
+  await search(user, 'keep this sandbox');
   await user.keyboard('{Enter}');
-  // ticket 66: it asks first (in place, or move to a folder).
-  expect(store.getState().saveAsProject).toEqual({ projectId: 'p1', then: 'none' });
+  // ticket 108: straight to the folder dialog (it starts in ~/code).
+  expect(pm().pickFolder).toHaveBeenCalledWith(expect.objectContaining({ purpose: 'keep' }));
   act(() => store.setState({ paletteOpen: true }));
   const win = await search(user, 'new window');
   expect(win).toHaveTextContent('⌘⇧N');
   await user.keyboard('{Enter}');
   expect(pm().newWindow).toHaveBeenCalledOnce();
 });
-it('Save as project is not offered for a regular project', async () => {
+it('Keep / Discard are not offered for a regular project; New sandbox always is', async () => {
   const { user } = renderWithIdx(<CommandPalette />, { state: { ...state, projects: { p1: makeProject({ id: 'p1', kind: 'repo' }) } } });
-  await user.type(screen.getByRole('textbox', { name: 'Search projects, chats and commands' }), 'save this quick chat');
-  expect(screen.queryByText('Save this quick chat as a project…')).toBeNull();
+  await user.type(screen.getByRole('textbox', { name: 'Search projects, chats and commands' }), 'sandbox');
+  expect(screen.queryByText('Keep this sandbox as a project…')).toBeNull();
+  expect(screen.queryByText(/Discard this sandbox/)).toBeNull();
+  expect(screen.getByText('New sandbox')).toBeInTheDocument();
 });
 
 it('searches message text across sessions after a pause and opens the matching session (audit Later)', async () => {

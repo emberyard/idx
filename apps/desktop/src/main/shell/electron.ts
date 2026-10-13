@@ -7,12 +7,13 @@ import { accessSync, constants as fsConstants } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { clipboard, dialog, nativeImage, shell, type BrowserWindow } from 'electron';
-import type { EditorChoice } from '../../shared/bridge';
+import type { EditorChoice, PickFolderOptions } from '../../shared/bridge';
 import { detectEditors, findOnPath, openInEditor } from './editor';
 import type { EditorId } from '@idx/protocol/config';
 import { existsSync } from 'node:fs';
 import { IMAGE_JPEG_QUALITY, SCREENSHOT_MAX_AGE_MS, SHELL_TIMEOUT_MS } from '@idx/protocol/config-desktop';
 import { COMPOSER } from '@idx/protocol/config';
+import { keepDefaultDir } from './keep-dir';
 import { prepareAttachments, type ImageInfo, type PreparedAttachment } from './attachments';
 import { findLastScreenshot, parseScreencaptureLocation, type DirEntry } from './screenshots';
 import { pickImageType, saveClipboardImage } from './clipboard-image';
@@ -57,8 +58,13 @@ export function lastScreenshotPath(): Promise<string | null> {
   });
 }
 
-export async function pickFolder(win: BrowserWindow | undefined): Promise<string | null> {
-  const options = { properties: ['openDirectory', 'createDirectory'] as Array<'openDirectory' | 'createDirectory'> };
+export async function pickFolder(win: BrowserWindow | undefined, opts: PickFolderOptions = {}): Promise<string | null> {
+  const options = {
+    properties: ['openDirectory', 'createDirectory'] as Array<'openDirectory' | 'createDirectory'>,
+    ...(opts.purpose === 'keep' ? { defaultPath: keepDefaultDir() } : {}),
+    ...(opts.title ? { title: opts.title, message: opts.title } : {}),
+    ...(opts.buttonLabel ? { buttonLabel: opts.buttonLabel } : {}),
+  };
   const r = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
   return r.canceled ? null : (r.filePaths[0] ?? null);
 }

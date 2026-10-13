@@ -56,7 +56,7 @@ describe('Projects home (ticket 66)', () => {
     expect(ids()).toEqual(['p2']);
   });
 
-  it('quick chats: one row per quick chat, each with its time; same-titled "hi" chats are told apart; Show all opens the browser', async () => {
+  it('quick chats: one row per quick chat, each with its time; same-titled "hi" chats are told apart; All N opens the page', async () => {
     const { user, store } = renderWithIdx(<ProjectsHome />, { state });
     const list = screen.getByRole('list', { name: 'Quick chats' });
     const rows = within(list).getAllByRole('listitem');
@@ -64,7 +64,7 @@ describe('Projects home (ticket 66)', () => {
     expect(rows.map((r) => r.getAttribute('data-home-quick-chat'))).toEqual(['c1', 'c2', 'c3', 'c4', 'c5']);
     for (const r of rows) expect(r.textContent).toMatch(/\d+[smhd]|now/);
     expect(screen.queryByText('New session')).toBeNull();
-    await user.click(screen.getByRole('button', { name: 'Show all 6 quick chats…' }));
-    expect(store.getState().browser).toEqual({ kind: 'chats', projectId: null });
+    await user.click(screen.getByRole('button', { name: 'All 6 quick chats' }));
+    expect(store.getState()).toMatchObject({ view: 'chats', chatsFor: null });
   });
 });

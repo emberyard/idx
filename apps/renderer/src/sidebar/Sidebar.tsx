@@ -1,6 +1,6 @@
 import { useEdgeFadeY } from '../lib/useEdgeFade';
 import { DAY_MS, keysFor, LISTS, RENDERER } from '#config';
-import { ChevronDown, Folder, FolderPlus, House, LayoutList, Settings, SquarePen } from 'lucide-react';
+import { ChevronDown, FlaskConical, FolderPlus, House, LayoutList, Settings, SquarePen } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useRef } from 'react';
 import { cn } from '../lib/cn';
 import { formatShortcut } from '../lib/format';
@@ -10,6 +10,8 @@ import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadAllSessions } from '../store/hydrate';
 import { chatSections, focusedProjectId, projectChats, projectLabel, selectActiveSessionId, sidebarSections } from '../store/selectors';
 import { IconButton, Tooltip, Truncate } from '../ui';
+import { PlaceIcon } from '../shell/PlaceIcon';
+import { placeNoun } from '../shell/placeMenu';
 import { ChatsList } from './ChatsList';
 import { ProjectRow, ShowAllChats } from './ProjectRow';
 import { SessionRow } from './SessionRow';
@@ -124,12 +126,16 @@ function ProjectSections() {
       ) : null}
       <section aria-label="Active" className="flex flex-col gap-0.5">
         <SectionHeader label={pinned.length > 0 ? 'Active' : 'Projects'}>
+          {/* ticket 109: a project needs no folder of yours: a sandbox is one the app keeps for you (Keep it later to move it out). */}
+          <Tooltip label="New sandbox" keys={keysFor('sandbox.new')}>
+            <IconButton label="New sandbox" size="xs" variant="ghost-muted" onClick={() => void actions.newSandbox()}><FlaskConical /></IconButton>
+          </Tooltip>
           <Tooltip label="Add folder as project" keys={keysFor('project.open')}>
             <IconButton label="Add folder as project" size="xs" variant="ghost-muted" onClick={() => void actions.addFolder()}><FolderPlus /></IconButton>
           </Tooltip>
         </SectionHeader>
         {sections.total === 0 ? (
-          <p className="px-2.5 py-1 text-xs text-sidebar-subtle-foreground">Add a folder to start a project ({formatShortcut(keysFor('project.open'))}), or drop one here.</p>
+          <p className="px-2.5 py-1 text-xs text-sidebar-subtle-foreground">Add a folder ({formatShortcut(keysFor('project.open'))}) or drop one here, or start a sandbox ({formatShortcut(keysFor('sandbox.new'))}).</p>
         ) : active.length === 0 ? (
           <p className="px-2.5 py-1 text-xs text-sidebar-subtle-foreground">Nothing active in the last {LISTS.activeDays} days.</p>
         ) : (
@@ -159,11 +165,11 @@ function ProjectSwitcher({ projectId }: { projectId: string }) {
     <div className="flex flex-col gap-0.5 px-2 pt-2" data-project-switcher={projectId}>
       <button type="button" aria-haspopup="dialog" aria-label={`Project: ${name}. Switch project`} onClick={() => actions.openBrowser({ kind: 'projects' })}
         className="flex h-row-slim w-full items-center gap-2 rounded-md px-2.5 text-left text-sm font-semibold text-sidebar-foreground transition-quick hover:bg-sidebar-row-hover">
-        <Folder aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />
+        <PlaceIcon project={project} className="size-icon shrink-0 text-sidebar-muted-foreground" />
         <Truncate text={name} className="min-w-0 flex-1" />
         <ChevronDown aria-hidden className="size-icon-sm shrink-0 text-sidebar-muted-foreground" />
       </button>
-      <NavItem icon={<SquarePen aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="New chat in this project" keys={keysFor('session.new')} current={false}
+      <NavItem icon={<SquarePen aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label={`New chat in this ${placeNoun(project)}`} keys={keysFor('session.new')} current={false}
         onClick={() => void actions.newChatInProject(projectId)} />
     </div>
   );

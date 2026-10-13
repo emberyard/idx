@@ -34,6 +34,8 @@ export const events = {
   'terminal.claudeSession': z.object({ terminalId: Id, providerSessionId: Id }),
   'attention.changed': z.object({ items: z.array(Attention) }),
   'project.changed': z.object({ project: Project }),
+  /** IDX-108: an archived project was deleted for good (Settings ▸ Archive ▸ Delete…). */
+  'project.removed': z.object({ id: z.string().min(1) }),
   /** `error` is set (with empty `changes`) when the watcher reports a problem, e.g. EACCES on a subfolder. */
   'files.changed': z.object({ root: z.string(), changes: z.array(FsChange), error: z.string().optional() }),
   /** IDX addition (subsystem D): a window's projects or layout changed. */

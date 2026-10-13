@@ -1,5 +1,5 @@
 import type { IpcMainEvent, IpcMainInvokeEvent, WebContents } from 'electron';
-import type { BridgeBootstrap, EditorChoice, EditorId } from '../../shared/bridge';
+import type { BridgeBootstrap, EditorChoice, EditorId, PickFolderOptions } from '../../shared/bridge';
 import { IPC } from '../../shared/ipc';
 import type { BrowserManager } from '../browser/browser-manager';
 import { isSafeExternalUrl } from '../browser/url';
@@ -43,7 +43,7 @@ export interface IpcDeps {
   /** IDX-53: close a window the way its close button does (BrowserWindow.close: the `close` event runs). */
   closeWindow?(windowId: string): void;
   openExternal(url: string): Promise<void>;
-  pickFolder(windowId: string): Promise<string | null>;
+  pickFolder(windowId: string, opts?: PickFolderOptions): Promise<string | null>;
   lastScreenshot(): Promise<string | null>;
   /** Clipboard image → `<data>/screenshots/<uuid>.png`; null when the clipboard has no image. */
   saveClipboardImage(): Promise<string | null>;
@@ -204,7 +204,7 @@ export function registerIpc(ipc: IpcLike, d: IpcDeps): void {
     await d.openExternal(url);
     return true;
   });
-  handle(IPC.pickFolder, (e) => d.pickFolder(who(e)));
+  handle(IPC.pickFolder, (e, [opts]) => d.pickFolder(who(e), opts));
   handle(IPC.pasteLastScreenshot, (e) => { who(e); return d.lastScreenshot(); });
   handle(IPC.saveClipboardImage, (e) => { who(e); return d.saveClipboardImage(); });
   handle(IPC.prepareAttachments, (e, [paths]) => { who(e); return d.prepareAttachments(paths); });

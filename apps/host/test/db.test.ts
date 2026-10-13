@@ -69,11 +69,27 @@ describe('database', () => {
     }
     expect(migrate(db)).toBe(migrations.length);
     const cols = (t: string): string[] => (db.prepare(`PRAGMA table_info(${t})`).all() as Array<{ name: string }>).map((c) => c.name);
-    // IDX-62 (v7), IDX-63 (v8), IDX-68 accounts (v9), IDX-65 browser views (v10), IDX-76 preview (v11) and IDX-77 handoff (v12) land, in that order.
-    expect(migrations.length).toBe(12);
+    // IDX-62 (v7), IDX-63 (v8), IDX-68 accounts (v9), IDX-65 browser views (v10), IDX-76 preview (v11), IDX-77 handoff (v12)
+    // and IDX-110 quick (v13) land, in that order.
+    expect(migrations.length).toBe(13);
+    expect(cols('projects')).toContain('quick');
     expect(cols('profiles')).toEqual(expect.arrayContaining(['kind', 'config']));
     expect(cols('messages')).toContain('parent_tool_use_id');
     expect(cols('sessions')).toEqual(expect.arrayContaining(['phone_access', 'transcript_mark', 'preview', 'handoff']));
+    db.close();
+  });
+
+  it('IDX-110 v13: a sandbox with at most one chat (not pinned) is a quick chat; a multi-chat or pinned one and repos are not', () => {
+    const db = new Database(':memory:');
+    for (let v = 0; v < 12; v++) db.exec(migrations[v]!);
+    const project = (id: string, kind: string, pinned = 0) => db.prepare("INSERT INTO projects (id, name, path, kind, created_at, last_opened_at, pinned) VALUES (?, ?, ?, ?, 1, 1, ?)").run(id, id, `/x/${id}`, kind, pinned);
+    let n = 0;
+    const chat = (pid: string, kind = 'claude', archived = 0) => db.prepare("INSERT INTO sessions (id, project_id, profile_id, kind, title, status, created_at, updated_at, last_event_at, archived) VALUES (?, ?, 'personal', ?, 't', 'idle', 1, 1, 1, ?)").run(`s${++n}`, pid, kind, archived);
+    project('empty', 'sandbox'); project('one', 'sandbox'); chat('one'); chat('one', 'shell'); chat('one', 'claude', 1);
+    project('two', 'sandbox'); chat('two'); chat('two', 'gemini'); project('pinned', 'sandbox', 1); project('repo', 'repo');
+    db.exec(migrations[12]!);
+    expect(Object.fromEntries((db.prepare('SELECT id, quick FROM projects').all() as Array<{ id: string; quick: number }>).map((r) => [r.id, r.quick])))
+      .toEqual({ empty: 1, one: 1, two: 0, pinned: 0, repo: 0 });
     db.close();
   });
 

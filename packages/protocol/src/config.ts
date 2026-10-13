@@ -98,6 +98,34 @@ export const AUTO_TITLE_MAX_CHARS = 40;
 export const SANDBOX_CLEANUP_DEFAULT_DAYS = 14;
 export const SANDBOX_CLEANUP_MAX_DAYS = 3650;
 /**
+ * IDX-108 Keep as project: the folder dialog starts in the first of these (relative to home) that exists, else home.
+ * IDX-109 New sandbox: its folder is `<date>-<SANDBOX_FOLDER_WORD>-<id>` until the first prompt names the project.
+ */
+export const SANDBOX_KEEP_DEFAULT_DIRS: readonly string[] = ['code'];
+export const SANDBOX_FOLDER_WORD = 'sandbox';
+/**
+ * IDX-108 Keep as project moves the CLIs' session stores with the folder (host projects/keep-stores.ts has the layouts,
+ * read from Claude Code 2.1.283–2.1.296 / Agent SDK 0.3.296 and Gemini CLI 0.64.0).
+ */
+export const KEEP_STORES = {
+  /** Claude Code: `<config dir>/projects/<key>`; a key longer than this is cut and hashed (CLI/SDK `bt()`). */
+  claudeProjectsDir: 'projects',
+  claudeKeyMax: 200,
+  claudeKeyHashRadix: 36,
+  claudeMemoryDir: 'memory',
+  /** The user's Claude config folder (relative to home) when CLAUDE_CONFIG_DIR is not set. */
+  claudeDefaultConfigDir: '.claude',
+  /** A transcript's first lines carry its `cwd`. */
+  headLines: 20,
+  /** Something already at the destination is set aside as `<name>.superseded-<epoch ms>` (the CLI's own rule). */
+  supersededInfix: '.superseded-',
+  dirMode: 0o700,
+  /** Gemini CLI: `<home>/.gemini/projects.json` and the per-slug `.project_root` markers in these areas. */
+  geminiRegistry: 'projects.json',
+  geminiMarker: '.project_root',
+  geminiMarkedAreas: ['tmp', 'history'] as readonly string[],
+} as const;
+/**
  * Unit conversions (IDX-35 constants lint): the only place 1000, 60, 24 and 1024 are spelled. Sizes, durations and
  * limits below are written in these units where it reads better.
  */
@@ -1407,6 +1435,9 @@ export const SHORTCUTS = [
   { id: 'palette', keys: ['mod+k'], label: 'Command palette', scope: 'app', menu: 'view', menuLabel: 'Command Palette…', command: 'command-palette' },
   { id: 'chat.new', keys: ['mod+n'], label: 'New chat', scope: 'app', menu: 'file', menuLabel: 'New Chat', command: 'new-chat' },
   { id: 'session.new', keys: ['mod+t'], label: 'New chat in this project', scope: 'app', menu: 'file', menuLabel: 'New Chat in Project', command: 'new-session' },
+  // IDX-109: an empty sandbox project (IDX owns its folder). ⌃⌘N was free in the app and is not a macOS-wide shortcut (Finder's
+  // "New Folder with Selection" applies only in Finder); ⌘⇧N is New window and ⌥⌘N is Pop out.
+  { id: 'sandbox.new', keys: ['ctrl+mod+n'], label: 'New sandbox', scope: 'app', menu: 'file', menuLabel: 'New Sandbox', command: 'new-sandbox' },
   { id: 'window.new', keys: ['mod+shift+n'], label: 'New window', scope: 'app', menu: 'file', menuLabel: 'New Window' },
   { id: 'project.open', keys: ['mod+o'], label: 'Add folder as project', scope: 'app', menu: 'file', menuLabel: 'Add Folder as Project…', command: 'open-project' },
   /**

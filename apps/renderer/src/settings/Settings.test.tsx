@@ -76,8 +76,8 @@ describe('Settings', () => {
     let days = 14;
     const client = createFakeHost({ 'settings.get': () => ({ sandboxCleanupDays: days }), 'settings.set': (p) => { days = p.sandboxCleanupDays ?? days; return { sandboxCleanupDays: days }; } });
     const { user } = renderWithIdx(ui, { client, state: { view: 'settings' } });
-    expect(screen.getByText('Quick chat cleanup')).toBeInTheDocument();
-    const input = screen.getByRole('spinbutton', { name: 'Archive quick chats idle for (days)' });
+    expect(screen.getByText('Sandbox cleanup')).toBeInTheDocument();
+    const input = screen.getByRole('spinbutton', { name: 'Archive sandboxes idle for (days)' });
     await waitFor(() => expect(input).toHaveValue(14));
     await user.clear(input);
     await user.type(input, '0{Enter}');

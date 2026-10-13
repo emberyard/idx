@@ -1,11 +1,13 @@
+import { realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { loginEnvReady } from '../env/login-shell.js';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
+import { moveClaudeStore, moveGeminiStore } from '../projects/keep-stores.js';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import { accountCustomModels, isUnknownModelError } from '../accounts/account-env.js';
 import { listClaudeSessions, loadClaudeHistory, realSessionFns, transcriptMark, type SessionStoreFns } from '@idx/adapter-claude';
 import { agyConversationMark, decodeProviderId, findGeminiSessionFile, geminiRecordsToMessages, newGeminiRecords, readGeminiSnapshot, type StoreMark } from '@idx/adapter-gemini';
-import { ACCOUNTS, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, SEARCH, GEMINI_CLI, CHAT_SYNC } from '@idx/protocol/config';
+import { ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, SEARCH, GEMINI_CLI, CHAT_SYNC } from '@idx/protocol/config';
 import type {
   ClaudeSessionDriver, DriverEvents, DriverFactory, DriverMessage, DriverPermission, DriverRegistry, SendInput, SessionDriver, StartOptions,
 } from '@idx/protocol/driver';
@@ -276,7 +278,7 @@ export class SessionService {
       createdAt: now, updatedAt: now, lastEventAt: now, pinned: false, archived: false,
     };
     this.store.insertSession(session);
-    this.keepQuickChatSingle(project.id, session.kind);
+    this.graduateIfMany(project.id, session.kind);
     this.deps.metrics?.count(`chats.started.${session.kind}`);
     this.emit(session.id, { type: 'session', session: this.get(session.id) });
     try {
@@ -334,8 +336,8 @@ export class SessionService {
     if (!session.archived) return session;
     const restored = this.update(id, { archived: false });
     if (restored.handoff) this.startFollow(id);
-    // IDX-66: a restored chat next to another one in a quick chat makes it a project (one quick chat = one conversation).
-    this.keepQuickChatSingle(session.projectId, session.kind);
+    // IDX-110: a restored chat next to another one in a quick chat lists it under Projects.
+    this.graduateIfMany(session.projectId, session.kind);
     return restored;
   }
 
@@ -494,7 +496,7 @@ export class SessionService {
     for (const c of history.checkpoints) this.store.setCheckpoint(c.messageId, c.checkpointId);
     // The mark also tells resume that this conversation exists even if it shows no user text (image-only, commands).
     this.store.setTranscriptMark(session.id, mark ?? { lastModified: info.lastModified, fileSize: info.fileSize ?? 0, leaf: null });
-    this.keepQuickChatSingle(project.id, session.kind);
+    this.graduateIfMany(project.id, session.kind);
     const out = this.get(session.id);
     this.emit(session.id, { type: 'session', session: out });
     return out;
@@ -863,7 +865,7 @@ export class SessionService {
     };
     this.store.insertSession(session);
     this.store.copyMessages(source.id, session.id, o.before);
-    this.keepQuickChatSingle(session.projectId, session.kind);
+    this.graduateIfMany(session.projectId, session.kind);
     // IDX-62: the fork's CLI never ran the source's tasks; copied "running" rows would never end.
     this.store.stopStaleTasks('Not part of this fork', this.deps.now(), session.id);
     this.emit(session.id, { type: 'session', session: this.get(session.id) });
@@ -942,6 +944,43 @@ export class SessionService {
     await Promise.all(ids.map((id) => this.stop(id)));
   }
 
+  /**
+   * IDX-108 Keep as project: the project's folder moved from `from` to `to` (its chats already stopped). Every CLI store
+   * a chat of it ran in follows (projects/keep-stores.ts): Claude Code transcripts in each config folder its accounts
+   * use, and Gemini CLI's registry in each Gemini home. Antigravity (agy) keeps conversations by id, not by folder.
+   */
+  async moveSessionStores(projectId: string, from: string, to: string): Promise<{ claude: number; gemini: number }> {
+    const chats = this.store.listSessions({ projectId, includeArchived: true }).filter((s) => s.kind !== 'shell');
+    // The old folder is gone: its realpath is its parent's realpath plus its name (what the CLI computed when it ran).
+    const oldReal = join(realpathSync(dirname(from)), basename(from)).normalize('NFC');
+    const newReal = realpathSync(to).normalize('NFC');
+    const claudeRoots = new Set<string>();
+    const geminiDirs = new Set<string>();
+    for (const s of chats) {
+      if (s.kind === 'claude') {
+        const root = join(await this.claudeConfigDir(s), KEEP_STORES.claudeProjectsDir);
+        try { claudeRoots.add(realpathSync(root)); } catch { /* never ran here */ }
+      } else if (s.kind === 'gemini' && (!s.providerSessionId || decodeProviderId(s.providerSessionId).backend !== 'agy')) {
+        geminiDirs.add(join(await this.storeHome(s, false), CHAT_SYNC.gemini.dir));
+      }
+    }
+    let claude = 0;
+    for (const root of claudeRoots) claude += (await moveClaudeStore(root, oldReal, newReal, this.deps.now())).moved.length;
+    let gemini = 0;
+    for (const dir of geminiDirs) if (await moveGeminiStore(dir, from, to)) gemini++;
+    this.deps.log(`keep: moved ${claude} Claude transcript(s) and ${gemini} Gemini registr(y/ies) for ${projectId}`);
+    return { claude, gemini };
+  }
+
+  /** IDX-108: the Claude Code config folder a chat's account runs with (CLAUDE_CONFIG_DIR of its env, else ~/.claude). */
+  private async claudeConfigDir(session: Session): Promise<string> {
+    let env: Record<string, string> = {};
+    let unset: readonly string[] = [];
+    try { ({ env, unset } = await this.deps.profiles.resolveLaunch(session.profileId)); } catch { /* a locked secret store: default */ }
+    const own = env.CLAUDE_CONFIG_DIR ?? (unset.includes('CLAUDE_CONFIG_DIR') ? undefined : process.env.CLAUDE_CONFIG_DIR);
+    return own || join(this.deps.home ?? homedir(), KEEP_STORES.claudeDefaultConfigDir);
+  }
+
   async stopAll(): Promise<void> {
     for (const id of [...this.followTimers.keys()]) this.stopFollow(id);
     await Promise.all([...this.live.keys()].map((id) => this.stop(id)));
@@ -949,14 +988,10 @@ export class SessionService {
 
   // ---- internals ----
 
-  /**
-   * IDX-66: one quick chat = one conversation. A second chat landing in a quick chat anyway (an older client's ⌘T, Fork, a
-   * terminal import) saves it as a project in place, so the sidebar never shows a quick chat holding several chats.
-   */
-  private keepQuickChatSingle(projectId: string, kind: SessionKind): void {
+  /** IDX-110: a quick chat that gets a second conversation (⌘T, Fork, a restore, a terminal import) shows under Projects. */
+  private graduateIfMany(projectId: string, kind: SessionKind): void {
     if (kind === 'shell') return;
-    const project = this.deps.projects.get(projectId);
-    if (project.kind === 'sandbox' && this.deps.projects.chatCount(projectId) > 1) this.deps.projects.saveAsProject(projectId);
+    this.deps.projects.graduateIfMany(projectId);
   }
 
   /** First prompt: names a default-named sandbox (every window sees it via project.changed) and an untitled session. */

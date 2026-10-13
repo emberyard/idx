@@ -9,6 +9,8 @@ export type PreparedAttachment =
   | { path: string; ok: true; kind: 'image' | 'file' | 'dir'; sendPath: string; size: number }
   | { path: string; ok: false; reason: 'missing' | 'too-large' | 'unsupported-image' | 'unreadable-image' };
 export interface Point { x: number; y: number }
+/** IDX-108: the folder dialog's purpose and words. `keep` starts in ~/code (else ~). */
+export interface PickFolderOptions { purpose?: 'add' | 'keep' | undefined; title?: string | undefined; buttonLabel?: string | undefined }
 export interface PanelRect { x: number; y: number; width: number; height: number }
 export interface WindowState { id: string; projectIds: string[]; activeProjectId: string | null; layout: unknown }
 export interface WindowPatch { projectIds?: string[] | undefined; activeProjectId?: string | null | undefined; layout?: unknown }
@@ -222,8 +224,8 @@ export interface IdxBridge {
   };
   readonly shell: {
     openExternal(url: string): Promise<boolean>;
-    /** Native folder picker on this window; null when cancelled. */
-    pickFolder(): Promise<string | null>;
+    /** Native folder picker on this window; null when cancelled. IDX-108: `purpose: 'keep'` starts in ~/code, else ~. */
+    pickFolder(opts?: PickFolderOptions): Promise<string | null>;
     /** Absolute path of the newest screenshot (png/jpg/jpeg/webp, last 24h) in the macOS screenshot folder; null if none. */
     pasteLastScreenshot(): Promise<string | null>;
     /** Writes the clipboard image as `<data dir>/screenshots/<uuid>.png`; null when the clipboard has no image. */

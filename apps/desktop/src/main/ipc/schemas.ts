@@ -90,7 +90,8 @@ export const IPC_ARGS = {
   [IPC.browserCommand]: z.tuple([TabId, BrowserCommandSchema]),
   [IPC.browserDevServers]: z.tuple([ProjectId]),
   [IPC.openExternal]: z.tuple([Url]),
-  [IPC.pickFolder]: z.tuple([]),
+  // IDX-108: `purpose: 'keep'` starts in ~/code (else ~); title and button are the dialog's own words.
+  [IPC.pickFolder]: z.tuple([z.strictObject({ purpose: z.enum(['add', 'keep']).optional(), title: z.string().max(IPC_LIMITS.dialogTitleChars).optional(), buttonLabel: z.string().max(IPC_LIMITS.dialogButtonChars).optional() }).optional()]),
   [IPC.pasteLastScreenshot]: z.tuple([]),
   [IPC.saveClipboardImage]: z.tuple([]),
   [IPC.prepareAttachments]: z.tuple([z.array(AbsPath).min(1).max(COMPOSER.maxAttachments)]),

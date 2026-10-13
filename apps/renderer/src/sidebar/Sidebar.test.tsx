@@ -6,7 +6,6 @@ import { createFakeHost } from '../test/fakeHost';
 import { makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { DEFAULT_NAV } from '../store/nav';
-import { SaveAsProjectDialog } from '../app/SaveAsProjectDialog';
 import { Sidebar } from './Sidebar';
 
 const now = Date.now();
@@ -74,7 +73,8 @@ describe('Sidebar (ticket 66): project-first', () => {
     expect(pm().views.popOut).toHaveBeenCalledWith({ kind: 'session', projectId: 'p1', ref: { sessionId: 'a' } });
     const quick = screen.getByRole('button', { name: /Quick one/ }).parentElement!;
     await user.click(within(quick).getByRole('button', { name: 'Open in new window' }));
-    expect(pm().views.popOut).toHaveBeenCalledWith({ kind: 'session', projectId: 'c1', ref: { sessionId: 'q' } });
+    // ticket 113: a quick chat is a place: its own project window, like any project.
+    await waitFor(() => expect(pm().openPlace).toHaveBeenCalledWith('c1', { newWindow: true }));
   });
 
   it('a project open in another window comes forward there instead of moving (the one open rule in main)', async () => {
@@ -108,14 +108,14 @@ describe('Sidebar (ticket 66): Quick chats', () => {
     return { projects: ps, sessions: ss };
   };
 
-  it('ticket 76: opens to the newest few (capped), then "Show all N chats…" opens the quick chat browser; open/closed persists', async () => {
+  it('ticket 76/112: opens to the newest few (capped), then "All N chats" opens the quick chats page; open/closed persists', async () => {
     const { user, store } = renderWithIdx(<Sidebar />, { state: { ...ready, ...many() } });
     await user.click(screen.getByRole('button', { name: /Quick chats/ }));
     expect(store.getState().nav.quickOpen).toBe(true);
     const rows = () => within(screen.getByRole('list', { name: 'Quick chats' })).getAllByRole('listitem').map((li) => li.getAttribute('data-quick-chat'));
     expect(rows()).toEqual(['c0', 'c1', 'c2', 'c3', 'c4', 'c5'].slice(0, LISTS.sidebarQuickChats));
-    await user.click(screen.getByRole('button', { name: 'Show all 6 chats…' }));
-    expect(store.getState().browser).toEqual({ kind: 'chats', projectId: null });
+    await user.click(screen.getByRole('button', { name: 'All 6 chats' }));
+    expect(store.getState()).toMatchObject({ view: 'chats', chatsFor: null });
   });
 
   it('collapsed, a quick chat waiting on you is still listed and counted', () => {
@@ -134,20 +134,20 @@ describe('Sidebar (ticket 66): Quick chats', () => {
     expect(screen.getAllByText('New chat').length).toBeGreaterThanOrEqual(3); // the nav item, the quick chat and the project's chat
   });
 
-  it('a quick chat\'s menu pins it to the strip and Save as project… asks (in place keeps the folder)', async () => {
-    const client = createFakeHost({ 'project.saveAsProject': (p) => makeProject({ id: p.projectId, name: 'Quick one', kind: 'repo' }) });
-    const { user, store } = renderWithIdx(<><Sidebar /><SaveAsProjectDialog /></>, { client, state: { ...base, activeProjectId: 'c1', windowProjectIds: ['c1'], activeSessionByProject: { c1: 'q' } } });
+  it('ticket 113: a quick chat\'s menu is the place menu: Pin to top lists it under Projects; Keep as project… opens the folder dialog', async () => {
+    const client = createFakeHost({ 'project.setPinned': (p) => makeProject({ id: p.projectId, name: 'Quick one', kind: 'sandbox', quick: false, pinned: true, pinRank: 1 }) });
+    const { user, store } = renderWithIdx(<Sidebar />, { client, state: { ...base, activeProjectId: 'c1', windowProjectIds: ['c1'], activeSessionByProject: { c1: 'q' } } });
     const row = screen.getByRole('button', { name: /Quick one/ });
     expect(row).toHaveAttribute('aria-current', 'true');
     fireEvent.contextMenu(row);
-    await user.click(await screen.findByRole('menuitem', { name: 'Pin to strip' }));
-    expect(store.getState().pinnedChats).toEqual(['c1']);
+    const labels = (await screen.findAllByRole('menuitem')).map((m) => m.textContent ?? '');
+    expect(labels.some((t) => t.startsWith('New chat in this sandbox'))).toBe(true);
+    expect(labels.some((t) => t.startsWith('Discard sandbox'))).toBe(true);
+    await user.click(screen.getByRole('menuitem', { name: /^Keep as project/ }));
+    expect(pm().pickFolder).toHaveBeenCalledWith(expect.objectContaining({ purpose: 'keep' }));
     fireEvent.contextMenu(row);
-    await user.click(await screen.findByRole('menuitem', { name: 'Save as project…' }));
-    await user.click(within(await screen.findByRole('dialog', { name: 'Save as project?' })).getByRole('button', { name: 'Save as project' }));
-    await waitFor(() => expect(store.getState().projects.c1?.kind).toBe('repo'));
-    expect(client.calls.find((c) => c.method === 'project.saveAsProject')?.params).toEqual({ projectId: 'c1' });
-    expect(store.getState().pinnedChats).toEqual([]);
-    expect(store.getState().nav.expanded).toContain('c1');
+    await user.click(await screen.findByRole('menuitem', { name: /^Pin to top/ }));
+    await waitFor(() => expect(store.getState().projects.c1).toMatchObject({ pinned: true, quick: false }));
+    expect(within(screen.getByRole('list', { name: 'Pinned projects' })).getAllByRole('listitem').map((li) => li.getAttribute('data-project-row'))).toEqual(['c1']);
   });
 });

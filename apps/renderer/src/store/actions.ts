@@ -13,7 +13,7 @@ import { usePrefs } from '../theme/prefs';
 import { profileForProject, rememberProfile, sortProfiles } from './profiles';
 import { preferredModel, rememberModel } from '../composer/modelPrefs';
 import { closePanelTab, type CloseStep, type FocusPane, nextClose } from './closeFocused';
-import { byPinRank, closesOnArchive, focusedProjectId, nextAttention, poppedSession, quickChatConversations, sessionLabel, selectActiveSessionId, stripOrder, windowPlaces } from './selectors';
+import { byPinRank, closesOnArchive, focusedProjectId, isListedProject, isQuickChat, isSandbox, nextAttention, poppedSession, projectChats, projectLabel, sessionLabel, selectActiveSessionId, stripOrder, windowPlaces } from './selectors';
 import type { ResizablePart } from '../shell/layout';
 import type { BrowserSpec, ClosedEntry, DiffTarget, IdxStore, NavState, PaletteScope, SettingsSection, TerminalTab } from './store';
 
@@ -44,13 +44,8 @@ export interface Actions {
    */
   newChat(firstPrompt?: string): Promise<Session | null>;
   /**
-   * Decision D1: gives a quick chat a tab in this window's strip (pinned) or takes it away (it stays in the sidebar's
-   * Chats list). Persisted with the window layout.
-   */
-  pinChat(projectId: string, pinned: boolean): void;
-  /**
-   * D1: opens a quick chat from the Chats list / ⌘K. When another window has it in front, that window comes forward
-   * instead (moving it here could close a window that held only that chat). Selects `sessionId`, else its newest.
+   * ticket 76 the one open rule, for every place (folder, sandbox, quick chat): open in another window → that window comes
+   * forward; else here (a main window) or in a new window (a project's own window). Selects `sessionId`, else its newest.
    */
   openChat(projectId: string, sessionId?: string): Promise<void>;
   /** Decision D5: ⌃` shows / hides the terminal drawer under the chat (in the project folder); hiding refocuses the composer. */
@@ -61,8 +56,13 @@ export interface Actions {
   setDrawerHeight(px: number): void;
   /** ⤢: the drawer's terminal becomes a right-panel terminal tab (same PTY); the drawer hides. */
   moveDrawerToPanel(): void;
-  /** Moves a sandbox into a folder the user picks and makes it a regular project. */
-  promoteProject(projectId: string): Promise<void>;
+  /**
+   * ticket 108 Keep as project: the sandbox's folder moves to a folder the user picks (the dialog starts in ~/code, else ~)
+   * and it becomes a regular project; every chat keeps working (the host moves the CLIs' session stores with it).
+   */
+  keepProject(projectId: string): Promise<void>;
+  /** ticket 108 Discard: a sandbox goes to the Archive (Undo in the toast); it is deleted only from Settings ▸ Archive. */
+  discardProject(projectId: string): Promise<void>;
   /** Display name only (the folder is not moved); shown at once, restored if the host refuses. */
   renameProject(projectId: string, name: string): Promise<void>;
   /** Hides the tab (the folder is kept) with an Undo toast; the active tab moves to a neighbour. */
@@ -110,14 +110,19 @@ export interface Actions {
    * window holds it, opens) into a new window; the only project of this window just comes to the front here.
    */
   openProjectWindow(projectId: string): Promise<void>;
-  /** ticket 76: show the project browser / a chat browser (null closes it). */
+  /** ticket 113: "Open terminal here" from any place's menu (same open rule; another window holding it comes forward). */
+  openTerminalIn(projectId: string): Promise<void>;
+  /** ticket 63 / ticket 113: the Import from terminal… dialog for this project (null closes it). */
+  openImport(projectId: string | null): void;
+  /**
+   * ticket 112 long lists, never a modal: a project's (or quick chats') All chats page in this window's main area; All
+   * projects goes to Home's full project list (a project's own window: the ⌘K switcher). null leaves the page.
+   */
   openBrowser(spec: BrowserSpec | null): void;
   /** ticket 76: pin a project (to the end of Pinned) or unpin it; shown at once, restored if the host refuses. */
   pinProject(projectId: string, pinned: boolean): Promise<void>;
   /** ticket 76: move a pinned project up (-1) or down (+1) in Pinned's manual order. */
   movePinnedProject(projectId: string, delta: -1 | 1): Promise<void>;
-  /** ticket 66: ask how to save this quick chat as a project (the chat's ⋯ menu, ⌘K). */
-  openSaveAsProject(projectId: string): void;
   /** ticket 66: a new chat in this project (focuses the project's window when another window holds it). */
   newChatInProject(projectId: string): Promise<void>;
   /**
@@ -125,8 +130,6 @@ export interface Actions {
    * the project comes to the front with a new chat and the caret in its composer.
    */
   startNewChatHere(projectId: string): Promise<void>;
-  /** ticket 66: answer the "Save as project…" ask: in place (folder stays), moved to a picked folder, or cancelled. */
-  answerSaveAsProject(choice: 'in-place' | 'move' | 'cancel'): Promise<void>;
   send(input: { text: string; attachments: AttachmentRef[]; mode: SendMode }): Promise<SendResult>;
   interrupt(): Promise<void>;
   /**
@@ -176,7 +179,11 @@ export interface Actions {
   closeSettings(): void;
   /** `scope: 'recent'` limits ⌘K to projects and chats (Home's "Open recent…"). */
   setPaletteOpen(open: boolean, scope?: PaletteScope): void;
-  createSandbox(): Promise<void>;
+  /**
+   * ticket 109 New sandbox: an empty sandbox project ((the app owns its folder); `git init` unless `gitInit` is false, so Diff
+   * works), opened like any project (same open rule), the caret in its composer.
+   */
+  newSandbox(opts?: { gitInit?: boolean }): Promise<void>;
   addFolder(): Promise<void>;
   /** ticket 99: folders dropped on the sidebar or Home's Projects become projects (the last one opens); files are refused. */
   addFolders(paths: readonly string[]): Promise<void>;
@@ -260,11 +267,11 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     set((s) => ({
       activeProjectId: projectId,
       // ticket 66: the project in front is expanded in the sidebar (a quick chat has no list to expand).
-      ...(s.projects[projectId]?.kind !== 'sandbox' && !s.nav.expanded.includes(projectId) ? { nav: { ...s.nav, expanded: [...s.nav.expanded, projectId] } } : {}),
+      ...(!isQuickChat(s.projects[projectId]) && !s.nav.expanded.includes(projectId) ? { nav: { ...s.nav, expanded: [...s.nav.expanded, projectId] } } : {}),
       view: 'chat',
       draft: { ...s.draft, profileId: profileForProject(s.profiles, projectId) ?? s.draft.profileId, model: preferredModel(projectId), mode: modeForProject(projectId) },
-      // D1: an unpinned quick chat joins the window only while in front; it never gets a strip tab.
-      windowProjectIds: windowPlaces(s.windowProjectIds, s.projects, s.pinnedChats, projectId),
+      // A quick chat joins the window only while in front; it never gets a strip tab (a sandbox project does).
+      windowProjectIds: windowPlaces(s.windowProjectIds, s.projects, projectId),
     }));
     await client.call('project.open', { projectId }).catch(fail("Couldn't open project"));
     if (!get().sessionsLoad[projectId]) await loadSessions(client, store, projectId);
@@ -313,11 +320,6 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       set((st) => ({ view: 'chat', composerFocus: st.composerFocus + 1 }));
       return blank;
     }
-    // ticket 66: one quick chat = one conversation. A second one needs a project: ask to save it as one first.
-    if (s.projects[s.activeProjectId]?.kind === 'sandbox' && quickChatConversations(s, s.activeProjectId).length > 0) {
-      set({ saveAsProject: { projectId: s.activeProjectId, then: 'new-chat' } });
-      return null;
-    }
     try {
       const session = await client.call('session.create', {
         projectId: s.activeProjectId,
@@ -348,7 +350,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   const openLaunchTab = async (launch: NonNullable<TerminalTab['launch']>): Promise<string | null> => {
     let projectId = get().activeProjectId;
     if (!projectId) {
-      // Home has no project to host a terminal: a throwaway sandbox does (it is archived like any idle one).
+      // Home has no project to host a terminal: a throwaway sandbox does (a quick chat, archived like any idle one).
       const p = await client.call('project.createSandbox', {}).catch(fail("Couldn't open a terminal"));
       if (!p) return null;
       set((s) => ({ projects: { ...s.projects, [p.id]: p } }));
@@ -423,10 +425,10 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
 
   const sendInner = async (text: string, attachments: AttachmentRef[], mode: SendMode): Promise<SendResult> => {
     let sessionId = selectActiveSessionId(get());
-    // ticket 66: a quick chat holds one conversation; with its view closed (⌘W), typing continues that conversation.
+    // ticket 110: a quick chat is one conversation until you add another; with its view closed (⌘W), typing continues it.
     const front = get().activeProjectId;
-    if (!sessionId && front && get().projects[front]?.kind === 'sandbox') {
-      const only = quickChatConversations(get(), front)[0];
+    if (!sessionId && front && isQuickChat(get().projects[front])) {
+      const only = projectChats(get(), front)[0];
       if (only) { selectSession(front, only.id); sessionId = only.id; }
     }
     if (!sessionId) {
@@ -451,7 +453,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     projectIds: s.windowProjectIds,
     activeProjectId: s.activeProjectId,
     layout: {
-      sidebarOpen: s.sidebarOpen, rightPanel: s.rightPanel, sizes: s.sizes, drawer: s.drawer, ...(s.pinnedChats ? { pinnedChats: s.pinnedChats } : {}),
+      sidebarOpen: s.sidebarOpen, rightPanel: s.rightPanel, sizes: s.sizes, drawer: s.drawer,
       nav: s.nav,
       ...(s.dedicatedProjectId ? { dedicatedProjectId: s.dedicatedProjectId } : {}),
       // Polish A: the chat in front per tab (and the one a closed tab had), so a relaunch opens exactly that chat.
@@ -545,7 +547,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     }
     return {
     activeProjectId: null,
-    windowProjectIds: windowPlaces(s.windowProjectIds, s.projects, s.pinnedChats, null),
+    windowProjectIds: windowPlaces(s.windowProjectIds, s.projects, null),
     view: 'chat',
     composerFocus: s.composerFocus + 1,
     draft: { profileId: profileForProject(s.profiles, null) ?? s.draft.profileId, model: preferredModel(null), mode: modeForProject(null) },
@@ -635,13 +637,26 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         fail("Couldn't open a new window")(e);
       }
     },
-    openBrowser: (spec) => set({ browser: spec, ...(spec ? { paletteOpen: false } : {}) }),
+    openBrowser(spec) {
+      if (!spec) { if (get().view === 'chats') set((s) => ({ view: 'chat', composerFocus: s.composerFocus + 1 })); return; }
+      if (spec.kind === 'chats') { set({ view: 'chats', chatsFor: spec.projectId, paletteOpen: false }); return; }
+      if (focusedProjectId(get())) { set({ paletteOpen: true, paletteScope: 'recent' }); return; }
+      set({ paletteOpen: false });
+      goHome();
+    },
+    async openTerminalIn(projectId) {
+      if (!(await placeHere(projectId))) return;
+      if (get().activeProjectId !== projectId) await openProject(projectId);
+      await api.openTerminal();
+    },
+    openImport: (projectId) => set({ importFor: projectId }),
     async pinProject(projectId, pinned) {
       const before = get().projects[projectId];
       if (!before) return;
       const rank = pinned ? Math.max(0, ...Object.values(get().projects).map((p) => p.pinRank ?? 0)) + 1 : undefined;
       const { pinRank: _r, ...rest } = before;
-      set((s) => ({ projects: { ...s.projects, [projectId]: { ...rest, pinned, ...(rank ? { pinRank: rank } : {}) } } }));
+      // ticket 110: a pinned quick chat is a sandbox project from now on (the host says the same).
+      set((s) => ({ projects: { ...s.projects, [projectId]: { ...rest, pinned, ...(rank ? { pinRank: rank } : {}), ...(pinned && isQuickChat(before) ? { quick: false } : {}) } } }));
       try {
         const p = await client.call('project.setPinned', { projectId, pinned });
         if (p) set((s) => ({ projects: { ...s.projects, [p.id]: p } }));
@@ -651,7 +666,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       }
     },
     async movePinnedProject(projectId, delta) {
-      const order = Object.values(get().projects).filter((p) => p.pinned && !p.archived && p.kind !== 'sandbox').sort(byPinRank).map((p) => p.id);
+      const order = Object.values(get().projects).filter((p) => p.pinned && isListedProject(p)).sort(byPinRank).map((p) => p.id);
       const at = order.indexOf(projectId);
       const to = at + delta;
       if (at < 0 || to < 0 || to >= order.length) return;
@@ -661,7 +676,6 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       const out = await client.call('project.reorderPinned', { ids: order }).catch(fail("Couldn't reorder pinned projects"));
       if (out) set((s) => ({ projects: { ...s.projects, ...Object.fromEntries(out.map((p) => [p.id, p])) } }));
     },
-    openSaveAsProject: (projectId) => set({ saveAsProject: { projectId, then: 'none' } }),
     async newChatInProject(projectId) {
       // ticket 76: same open rule as every other surface. ticket 104: a project shown in another window (or opened in a new
       // one) gets its new chat THERE: main asks that window to start it (startNewChatHere), not only to come forward.
@@ -677,52 +691,9 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       await newSession();
       set((s) => ({ view: 'chat', composerFocus: s.composerFocus + 1 }));
     },
-    async answerSaveAsProject(choice) {
-      const ask = get().saveAsProject;
-      set({ saveAsProject: null });
-      if (!ask || choice === 'cancel') return;
-      if (choice === 'move') {
-        await api.promoteProject(ask.projectId);
-      } else {
-        const p = await client.call('project.saveAsProject', { projectId: ask.projectId }).catch(fail("Couldn't save the chat as a project"));
-        if (p) {
-          set((s) => ({
-            projects: { ...s.projects, [p.id]: p },
-            nav: s.nav.expanded.includes(p.id) ? s.nav : { ...s.nav, expanded: [...s.nav.expanded, p.id] },
-            pinnedChats: (s.pinnedChats ?? []).filter((id) => id !== p.id),
-          }));
-          toast({ title: `Saved “${p.name}” as a project`, description: 'Its folder stays where it is.' });
-        }
-      }
-      // Still a quick chat (the move was cancelled or failed): nothing more to do.
-      if (get().projects[ask.projectId]?.kind === 'sandbox') return;
-      if (ask.then === 'none') return;
-      if (ask.then === 'new-chat') {
-        if (get().activeProjectId !== ask.projectId) await openProject(ask.projectId);
-        await newSession();
-      } else {
-        await api.forkSession(ask.then.fork);
-      }
-    },
     selectSession,
     newSession,
     newChat,
-    pinChat(projectId, pinned) {
-      set((s) => {
-        const cur = s.pinnedChats ?? [];
-        if (pinned) {
-          // ticket 76: a quick chat another window holds is never pulled in by pinning (main would move it): it is pinned
-          // here and gets its tab the next time it opens here.
-          const elsewhere = Object.entries(s.openByWindow).some(([w, ids]) => w !== s.windowId && ids.includes(projectId));
-          return {
-            pinnedChats: cur.includes(projectId) ? cur : [...cur, projectId],
-            windowProjectIds: s.windowProjectIds.includes(projectId) || elsewhere ? s.windowProjectIds : [...s.windowProjectIds, projectId],
-          };
-        }
-        const next = cur.filter((id) => id !== projectId);
-        return { pinnedChats: next, windowProjectIds: windowPlaces(s.windowProjectIds, s.projects, next, s.activeProjectId) };
-      });
-    },
     async openChat(projectId, sessionId) {
       // ticket 7: the chat (asked for, or the one in front of it) is popped out: focus its window instead.
       const popped = poppedSession(get(), projectId, sessionId ?? get().activeSessionByProject[projectId] ?? null);
@@ -769,15 +740,21 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         };
       });
     },
-    async promoteProject(projectId) {
-      const destDir = await preload().pickFolder();
+    async keepProject(projectId) {
+      const before = get().projects[projectId];
+      if (!before || !isSandbox(before)) return;
+      const name = projectLabel(before);
+      const destDir = await preload().pickFolder({ purpose: 'keep', title: `Keep “${name}” as a project`, buttonLabel: 'Keep Here' });
       if (!destDir) return;
-      const p = await client.call('project.promote', { projectId, destDir }).catch(fail("Couldn't save the chat as a project"));
-      if (p) {
-        // A promoted chat is a folder now: it gets this window's strip tab (it left the Chats list).
-        set((s) => ({ projects: { ...s.projects, [p.id]: p }, windowProjectIds: s.windowProjectIds.includes(p.id) ? s.windowProjectIds : [...s.windowProjectIds, p.id] }));
-        toast({ title: `Moved to ${p.path}` });
-      }
+      const p = await client.call('project.promote', { projectId, destDir }).catch(fail("Couldn't keep the sandbox as a project"));
+      if (!p) return;
+      // A kept quick chat is a project now: it gets this window's strip tab when it is here (it left Quick chats).
+      set((s) => ({ projects: { ...s.projects, [p.id]: p }, windowProjectIds: s.activeProjectId === p.id && !s.windowProjectIds.includes(p.id) ? [...s.windowProjectIds, p.id] : s.windowProjectIds }));
+      toast({ title: `Kept “${projectLabel(p)}” as a project`, description: `Moved to ${p.path}. Its chats came with it.`, tone: 'success' });
+    },
+    async discardProject(projectId) {
+      if (!isSandbox(get().projects[projectId])) return;
+      await api.archiveProject(projectId);
     },
     async renameProject(projectId, name) {
       const before = get().projects[projectId];
@@ -837,9 +814,11 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         fail("Couldn't archive the project")(e);
         return;
       }
+      const sandbox = isSandbox(before);
       toast({
-        title: `Archived ${before.name}`,
-        description: 'Hidden from the strip. The folder is kept.',
+        // ticket 108: one word per kind. A sandbox is discarded to the Archive (deleted only from Settings ▸ Archive).
+        title: sandbox ? `Discarded ${projectLabel(before)}` : `Archived ${projectLabel(before)}`,
+        description: sandbox ? 'Moved to the Archive with its chats and files. Delete it for good in Settings ▸ Archive.' : 'Hidden from your lists. The folder is kept.',
         action: {
           label: 'Undo',
           onClick: () => {
@@ -859,12 +838,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       const at = order.indexOf(projectId);
       const neighbour = order[at + 1] ?? order[at - 1] ?? null;
       const wasActive = s.activeProjectId === projectId;
-      const pinned = (s.pinnedChats ?? []).includes(projectId);
-      pushClosed({ kind: 'tab', projectId, index: Math.max(0, s.windowProjectIds.indexOf(projectId)), pinned, sessionId: s.activeSessionByProject[projectId] ?? null });
-      set((st) => ({
-        windowProjectIds: st.windowProjectIds.filter((id) => id !== projectId),
-        ...(pinned ? { pinnedChats: (st.pinnedChats ?? []).filter((id) => id !== projectId) } : {}),
-      }));
+      pushClosed({ kind: 'tab', projectId, index: Math.max(0, s.windowProjectIds.indexOf(projectId)), sessionId: s.activeSessionByProject[projectId] ?? null });
+      set((st) => ({ windowProjectIds: st.windowProjectIds.filter((id) => id !== projectId) }));
       if (wasActive) {
         if (neighbour && neighbour !== projectId) void openProject(neighbour);
         else goHome();
@@ -936,10 +911,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         set((st) => {
           const ids = st.windowProjectIds.filter((id) => id !== entry.projectId);
           ids.splice(Math.min(entry.index, ids.length), 0, entry.projectId);
-          return {
-            windowProjectIds: ids,
-            ...(entry.pinned ? { pinnedChats: [...(st.pinnedChats ?? []).filter((id) => id !== entry.projectId), entry.projectId] } : {}),
-          };
+          return { windowProjectIds: ids };
         });
         await openProject(entry.projectId);
         const sid = entry.sessionId;
@@ -976,12 +948,6 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       }
     },
     async forkSession(sessionId) {
-      // ticket 66: a fork is a second conversation: in a quick chat, save it as a project first.
-      const src = get().sessions[sessionId];
-      if (src && get().projects[src.projectId]?.kind === 'sandbox') {
-        set({ saveAsProject: { projectId: src.projectId, then: { fork: sessionId } } });
-        return null;
-      }
       try {
         const f = await client.call('session.fork', { sessionId });
         putSession(f);
@@ -1100,10 +1066,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       }
       const popped = poppedSession(get(), chat.projectId, sessionId);
       if (popped) { void preload().views.focus(popped.id); return; }
-      if (get().projects[chat.projectId]?.kind === 'sandbox') { await api.openChat(chat.projectId, sessionId); return; }
-      if (!(await placeHere(chat.projectId, sessionId))) return;
-      void openProject(chat.projectId);
-      selectSession(chat.projectId, sessionId);
+      await api.openChat(chat.projectId, sessionId);
     },
     async setPhoneAccess(sessionId, enabled) {
       try {
@@ -1184,12 +1147,9 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     openSettings: (section) => set((s) => ({ view: 'settings', settingsSection: section ?? s.settingsSection })),
     closeSettings: () => set({ view: 'chat' }),
     setPaletteOpen: (paletteOpen, scope = 'all') => set({ paletteOpen, paletteScope: paletteOpen ? scope : 'all' }),
-    async createSandbox() {
-      const p = await client.call('project.createSandbox', {}).catch(fail("Couldn't start a quick chat"));
-      if (p) {
-        set((s) => ({ projects: { ...s.projects, [p.id]: p } }));
-        await openProject(p.id);
-      }
+    async newSandbox(opts) {
+      const p = await client.call('project.createSandbox', { asProject: true, ...(opts?.gitInit === false ? { gitInit: false } : {}) }).catch(fail("Couldn't create the sandbox"));
+      if (p) await openAdded(p);
     },
     async addFolder() {
       const path = await preload().pickFolder();

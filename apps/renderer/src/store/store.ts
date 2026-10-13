@@ -16,10 +16,10 @@ export const LOADING: Load = { status: 'loading', error: null };
 export const READY: Load = { status: 'ready', error: null };
 export const failed = (e: unknown): Load => ({ status: 'error', error: errorMessage(e) });
 
-export type View = 'chat' | 'settings';
+/** ticket 112: 'chats' = the in-window All chats page of a project (or of quick chats); non-modal, ⌘W / Esc go back. */
+export type View = 'chat' | 'settings' | 'chats';
 export { DEFAULT_NAV, navFromSaved, type HomeSort, type NavState } from './nav';
-/** ticket 66: ⌘T or Fork in a quick chat asks to save it as a project first (one quick chat = one conversation). */
-export interface SaveAsProjectAsk { projectId: string; then: 'none' | 'new-chat' | { fork: string } }
+
 export type SettingsSection = 'general' | 'permissions' | 'appearance' | 'profiles' | 'connections' | 'shortcuts' | 'archive' | 'data' | 'diagnostics' | 'about' | 'notices';
 export interface QueuedPrompt { id: string; text: string; attachments: AttachmentRef[] }
 /** `path` (project-relative) scrolls Diff to that file; set by a changed-files row. */
@@ -37,10 +37,10 @@ export interface Draft {
 }
 /**
  * Polish A: something closed in this window that ⌘⇧T brings back. A tab remembers its slot, whether it was a
- * pinned quick chat, and the chat that was in front; a view remembers what was popped out.
+ * the chat that was in front; a view remembers what was popped out.
  */
 export type ClosedEntry =
-  | { kind: 'tab'; projectId: string; index: number; pinned: boolean; sessionId: string | null }
+  | { kind: 'tab'; projectId: string; index: number; sessionId: string | null }
   | { kind: 'view'; spec: { kind: PoppedView['kind']; projectId: string; ref: PoppedView['ref'] } }
   // ticket 53: what ⌘W closed inside a project (⌘⇧T brings it back; a terminal comes back as a fresh shell in the project).
   | { kind: 'chat'; projectId: string; sessionId: string }
@@ -93,12 +93,6 @@ export interface IdxState {
   rightPanel: { open: boolean; tab: PanelTab };
   /** The right panel fills the main column (the chat stays mounted, hidden). Not persisted; closing the panel clears it. */
   panelMaximized: boolean;
-  /**
-   * Decision D1: sandboxes (⌘N quick chats) pinned to this window's strip. Every other sandbox lives in the sidebar's
-   * Chats list; an unpinned one is in `windowProjectIds` only while it is in front (main's window record needs it).
-   * null = a window saved before D1, migrated on hydrate. Persisted with the layout.
-   */
-  pinnedChats: string[] | null;
   /** Decision D5: the terminal drawer under the chat (⌃`); open state and height persist per window with the layout. */
   drawer: { open: boolean; height: number };
   /** The drawer's terminal per project (renderer id; the PTY lives on the host). ⤢ moves it into the right panel's tabs. */
@@ -159,10 +153,10 @@ export interface IdxState {
   dedicatedProjectId: string | null;
   /** ticket 76: the projects each window holds (host `window.list` + `window.changed`): "open in any window" for Active. */
   openByWindow: Record<string, string[]>;
-  /** ticket 76: the project browser or a chat browser (a project's chats, or quick chats when `projectId` is null). */
-  browser: BrowserSpec | null;
-  /** ticket 66: the "Save as project…" dialog is asking about this quick chat. */
-  saveAsProject: SaveAsProjectAsk | null;
+  /** ticket 112: whose chats the All chats page lists (a project id, or null = quick chats) while `view` is 'chats'. */
+  chatsFor: string | null;
+  /** ticket 63 / ticket 113: the project whose terminal chats the Import dialog lists (any place's menu opens it). */
+  importFor: string | null;
 }
 export type PaletteScope = 'all' | 'recent';
 export type BrowserSpec = { kind: 'projects' } | { kind: 'chats'; projectId: string | null };
@@ -199,7 +193,6 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     sidebarOpen: true,
     rightPanel: { open: false, tab: 'files' },
     panelMaximized: false,
-    pinnedChats: [],
     drawer: { open: false, height: LAYOUT.drawer.default },
     drawerTerminals: {},
     sizes: DEFAULT_SIZES,
@@ -223,10 +216,10 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     recentLoad: IDLE,
     paletteScope: 'all',
     nav: DEFAULT_NAV,
-    saveAsProject: null,
     dedicatedProjectId: null,
     openByWindow: {},
-    browser: null,
+    chatsFor: null,
+    importFor: null,
     ...init,
   }));
 }

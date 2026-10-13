@@ -3,7 +3,7 @@ import { parseBridgeArgs } from '../shared/bridge-args';
 import type {
   PreparedAttachment,
   BundlePreview, BundleSaveResult, MainDiagnostics, ObsNotice, ObsReport,
-  BridgeBootstrap, BrowserCommand, BrowserTabsEvent, BrowserUiRequest, ConsoleEntry, DevServer, DockedView, PopOutOutcome, ViewSpec, DataPlan, EditorId, HostInfo, IdxBridge, MenuCommand, MoveOutcome, PanelRect, Unsubscribe, UpdateStatus, WindowPatch, WindowState,
+  BridgeBootstrap, BrowserCommand, PickFolderOptions, BrowserTabsEvent, BrowserUiRequest, ConsoleEntry, DevServer, DockedView, PopOutOutcome, ViewSpec, DataPlan, EditorId, HostInfo, IdxBridge, MenuCommand, MoveOutcome, PanelRect, Unsubscribe, UpdateStatus, WindowPatch, WindowState,
 } from '../shared/bridge';
 import { toIdxFileUrl } from '../shared/file-url';
 import { heldChannel, latestChannel } from '../shared/held-channel';
@@ -104,7 +104,7 @@ const bridge: IdxBridge = {
   },
   shell: {
     openExternal: (url) => invoke<boolean>(IPC.openExternal, url),
-    pickFolder: () => invoke<string | null>(IPC.pickFolder),
+    pickFolder: (opts?: PickFolderOptions) => invoke<string | null>(IPC.pickFolder, ...(opts ? [opts] : [])),
     pasteLastScreenshot: () => invoke<string | null>(IPC.pasteLastScreenshot),
     saveClipboardImage: () => invoke<string | null>(IPC.saveClipboardImage),
     prepareAttachments: (paths) => invoke<PreparedAttachment[]>(IPC.prepareAttachments, paths),

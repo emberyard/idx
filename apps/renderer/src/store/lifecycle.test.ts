@@ -4,6 +4,7 @@ import { getPreloadMock as pm } from '../test/preloadMock';
 import { makeProject, makeSession } from '../test/fixtures';
 import { activeChats, createActions } from './actions';
 import { savedChats } from './hydrate';
+import { stripOrder } from './selectors';
 import { createIdxStore } from './store';
 
 /** Polish A: close tab ≠ archive; ⌘⇧T reopens tabs, popped views, then windows; the chat in front is persisted. */
@@ -31,7 +32,7 @@ describe('close tab vs archive (Polish A)', () => {
     expect(host.calls.map((c) => c.method)).not.toContain('project.archive');
     expect(host.calls.map((c) => c.method)).not.toContain('session.archive');
     expect(host.calls.map((c) => c.method)).not.toContain('session.interrupt');
-    expect(s.closedTabs).toEqual([{ kind: 'tab', projectId: 'p2', index: 1, pinned: false, sessionId: 's2' }]);
+    expect(s.closedTabs).toEqual([{ kind: 'tab', projectId: 'p2', index: 1, sessionId: 's2' }]);
   });
 
   it('⌘⇧T puts the tab back in its slot with its chat in front', async () => {
@@ -56,14 +57,14 @@ describe('close tab vs archive (Polish A)', () => {
     expect(pm().reopenClosedWindow).toHaveBeenCalledOnce();
   });
 
-  it('a closed pinned quick chat comes back pinned', async () => {
+  it('ticket 108: a closed sandbox project tab comes back with ⌘⇧T like any project', async () => {
     const { store, actions } = setup();
-    store.setState((s) => ({ projects: { ...s.projects, c1: makeProject({ id: 'c1', kind: 'sandbox' }) }, windowProjectIds: [...s.windowProjectIds, 'c1'], pinnedChats: ['c1'] }));
+    store.setState((s) => ({ projects: { ...s.projects, c1: makeProject({ id: 'c1', kind: 'sandbox', quick: false }) }, windowProjectIds: [...s.windowProjectIds, 'c1'] }));
     actions.closeProject('c1');
-    expect(store.getState().pinnedChats).toEqual([]);
+    expect(store.getState().windowProjectIds).not.toContain('c1');
     await actions.reopenClosed();
-    expect(store.getState().pinnedChats).toEqual(['c1']);
     expect(store.getState().windowProjectIds).toContain('c1');
+    expect(stripOrder(store.getState())).toContain('c1');
   });
 
   it('a popped-out view of this window that goes away can be popped out again with ⌘⇧T', async () => {

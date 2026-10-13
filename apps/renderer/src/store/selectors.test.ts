@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { makeAttention, makeProject, makeSession, T0 } from '../test/fixtures';
-import { groupSessions, nextAttention, stripOrder, windowTitle, windowPlaces, sidebarChats, chatTitle } from './selectors';
+import { groupSessions, nextAttention, stripOrder, windowTitle, windowPlaces, sidebarChats, chatTitle, isListedProject, isQuickChat, placeOf, projectLabel, UNTITLED_SANDBOX } from './selectors';
 
 const DAY = 86_400_000;
 it('groups sessions into Needs you / Working / Idle / Settled', () => {
@@ -33,30 +33,51 @@ it('cycles only attention that needs you (permission / question / error), oldest
 });
 
 describe('stripOrder', () => {
-  it('real projects first, then pinned chats, each in window order; unknown/archived dropped', () => {
+  it('ticket 108: folders and sandbox projects alike, in window order; quick chats, unknown and archived dropped', () => {
     const projects = {
-      a: makeProject({ id: 'a', kind: 'sandbox' }), b: makeProject({ id: 'b', kind: 'repo' }), c: makeProject({ id: 'c', archived: true }),
-      d: makeProject({ id: 'd', kind: 'repo' }),
+      a: makeProject({ id: 'a', kind: 'sandbox' }), b: makeProject({ id: 'b', kind: 'repo', quick: false }), c: makeProject({ id: 'c', archived: true }),
+      s: makeProject({ id: 's', kind: 'sandbox', quick: false }), d: makeProject({ id: 'd', kind: 'repo', quick: false }),
     };
-    expect(stripOrder({ windowProjectIds: ['a', 'b', 'c', 'x', 'd'], projects, pinnedChats: ['a'] })).toEqual(['b', 'd', 'a']);
+    expect(stripOrder({ windowProjectIds: ['a', 'b', 'c', 'x', 's', 'd'], projects })).toEqual(['b', 's', 'd']);
   });
-  it('D1: an unpinned quick chat never gets a strip tab, even while it is in front', () => {
-    const projects = { a: makeProject({ id: 'a', kind: 'sandbox' }), b: makeProject({ id: 'b', kind: 'repo' }) };
-    expect(stripOrder({ windowProjectIds: ['b', 'a'], projects, pinnedChats: [] })).toEqual(['b']);
-    expect(stripOrder({ windowProjectIds: ['b', 'a'], projects, pinnedChats: null })).toEqual(['b']);
+  it('a quick chat never gets a strip tab, even while it is in front', () => {
+    const projects = { a: makeProject({ id: 'a', kind: 'sandbox', quick: true }), b: makeProject({ id: 'b', kind: 'repo' }) };
+    expect(stripOrder({ windowProjectIds: ['b', 'a'], projects })).toEqual(['b']);
   });
 });
 
-describe('windowPlaces (D1)', () => {
+describe('windowPlaces', () => {
   const projects = {
     f: makeProject({ id: 'f', kind: 'repo' }), c1: makeProject({ id: 'c1', kind: 'sandbox' }), c2: makeProject({ id: 'c2', kind: 'sandbox' }),
-    pin: makeProject({ id: 'pin', kind: 'sandbox' }),
+    sb: makeProject({ id: 'sb', kind: 'sandbox', quick: false }),
   };
-  it('the chat in front joins the window; unpinned chats behind it leave; folders and pinned chats stay', () => {
-    expect(windowPlaces(['f', 'pin'], projects, ['pin'], 'c1')).toEqual(['f', 'pin', 'c1']);
-    expect(windowPlaces(['f', 'pin', 'c1'], projects, ['pin'], 'c2')).toEqual(['f', 'pin', 'c2']);
-    expect(windowPlaces(['f', 'pin', 'c2'], projects, ['pin'], 'f')).toEqual(['f', 'pin']);
-    expect(windowPlaces(['f', 'c2'], projects, [], null)).toEqual(['f']);
+  it('the quick chat in front joins the window; quick chats behind it leave; folders and sandbox projects stay', () => {
+    expect(windowPlaces(['f', 'sb'], projects, 'c1')).toEqual(['f', 'sb', 'c1']);
+    expect(windowPlaces(['f', 'sb', 'c1'], projects, 'c2')).toEqual(['f', 'sb', 'c2']);
+    expect(windowPlaces(['f', 'sb', 'c2'], projects, 'f')).toEqual(['f', 'sb']);
+    expect(windowPlaces(['f', 'c2'], projects, null)).toEqual(['f']);
+  });
+});
+
+describe('ticket 110: quick chat vs sandbox project', () => {
+  it('a sandbox is a quick chat until the host says otherwise (quick: false); a repo never is', () => {
+    expect(isQuickChat(makeProject({ kind: 'sandbox' }))).toBe(true);
+    expect(isQuickChat(makeProject({ kind: 'sandbox', quick: true }))).toBe(true);
+    expect(isQuickChat(makeProject({ kind: 'sandbox', quick: false }))).toBe(false);
+    expect(isQuickChat(makeProject({ kind: 'repo' }))).toBe(false);
+    expect(isListedProject(makeProject({ kind: 'sandbox', quick: false }))).toBe(true);
+    expect(isListedProject(makeProject({ kind: 'sandbox', quick: false, archived: true }))).toBe(false);
+    expect(isListedProject(makeProject({ kind: 'sandbox' }))).toBe(false);
+  });
+  it('labels: an untitled quick chat is "New chat", an untitled sandbox "Untitled sandbox"; places say "Quick chat" or the name', () => {
+    expect(projectLabel(makeProject({ kind: 'sandbox', name: 'chat-abc234' }))).toBe('New chat');
+    expect(projectLabel(makeProject({ kind: 'sandbox', quick: false, name: 'chat-abc234' }))).toBe(UNTITLED_SANDBOX);
+    expect(placeOf(makeProject({ kind: 'sandbox', name: 'x' }))).toBe('Quick chat');
+    expect(placeOf(makeProject({ kind: 'sandbox', quick: false, name: 'Spike' }))).toBe('Spike');
+  });
+  it('sidebarChats lists quick chats only; a sandbox project lives under Projects', () => {
+    const projects = { q: makeProject({ id: 'q', kind: 'sandbox' }), s: makeProject({ id: 's', kind: 'sandbox', quick: false }) };
+    expect(sidebarChats({ projects, sessions: {}, pendingArchive: {} }).map((r) => r.project.id)).toEqual(['q']);
   });
 });
 

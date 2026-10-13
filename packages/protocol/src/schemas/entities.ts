@@ -23,6 +23,12 @@ export const Project = z.object({
   /** IDX-76: a pinned project's place in the manual Pinned order (1 = top). Absent when not pinned. */
   pinRank: z.number().int().positive().optional(),
   archived: z.boolean(),
+  /**
+   * IDX-110: a sandbox (kind 'sandbox', a folder IDX owns) still listed under Quick chats: one chat, never pinned or kept.
+   * It shows as a Sandbox under Projects once it has a second chat or is pinned, and never goes back. Always false for a
+   * repo. Absent = a host before v0.1.16, whose sandboxes were all quick chats.
+   */
+  quick: z.boolean().optional(),
 });
 export type Project = z.infer<typeof Project>;
 

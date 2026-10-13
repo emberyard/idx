@@ -4,7 +4,7 @@ import { existsSync, statSync } from 'node:fs';
 import { mkdir, rm } from 'node:fs/promises';
 import { basename, isAbsolute, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
-import { DAY_MS, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, QUICK_CHAT_ID_LENGTH, QUICK_CHAT_NAME_PREFIX } from '@idx/protocol/config';
+import { DAY_MS, SANDBOX_FOLDER_WORD, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, QUICK_CHAT_ID_LENGTH, QUICK_CHAT_NAME_PREFIX } from '@idx/protocol/config';
 import type { Project, ProjectKind } from '@idx/protocol/schemas';
 import type { HostDeps } from '../context.js';
 import { conflict, invalid, notFound } from '../errors.js';
@@ -17,7 +17,7 @@ const QUICK_CHAT_PLACEHOLDER = new RegExp(`^${QUICK_CHAT_NAME_PREFIX}-[a-z0-9]{$
 
 interface ProjectRow {
   id: string; name: string; path: string; kind: ProjectKind;
-  created_at: number; last_opened_at: number; pinned: number; archived: number; auto_named: number;
+  created_at: number; last_opened_at: number; pinned: number; archived: number; auto_named: number; quick: number;
 }
 
 const toProject = (r: ProjectRow): Project => ({
@@ -30,6 +30,7 @@ const toProject = (r: ProjectRow): Project => ({
   pinned: r.pinned > 0,
   ...(r.pinned > 0 ? { pinRank: r.pinned } : {}),
   archived: r.archived === 1,
+  quick: r.kind === 'sandbox' && r.quick === 1,
 });
 
 export class ProjectService {
@@ -59,7 +60,8 @@ export class ProjectService {
     const existing = this.findByPath(path);
     if (existing) return this.open(existing.id);
     const kind: ProjectKind = isSandboxPath(path, this.deps.paths.sandboxes) ? 'sandbox' : 'repo';
-    return this.insert({ name: params.name?.trim() || basename(path), path, kind });
+    // A folder the user added is a project even inside the sandboxes folder (never a quick chat).
+    return this.insert({ name: params.name?.trim() || basename(path), path, kind, quick: false });
   }
 
   open(id: string): Project {
@@ -87,7 +89,8 @@ export class ProjectService {
     if (cur.pinned === pinned) return cur;
     if (pinned) {
       const max = (this.deps.db.prepare('SELECT MAX(pinned) AS m FROM projects').get() as { m: number | null }).m ?? 0;
-      this.deps.db.prepare('UPDATE projects SET pinned = ? WHERE id = ?').run(max + 1, id);
+      // IDX-110: a pinned quick chat shows as a Sandbox under Projects from now on (one-way).
+      this.deps.db.prepare('UPDATE projects SET pinned = ?, quick = 0 WHERE id = ?').run(max + 1, id);
     } else {
       this.deps.db.prepare('UPDATE projects SET pinned = 0 WHERE id = ?').run(id);
     }
@@ -129,13 +132,14 @@ export class ProjectService {
   /**
    * Archives (never deletes) sandboxes with no activity for `days` days. Activity = the later of the
    * project's last open and its newest session event. `days` 0 = never. Returns the archived projects.
+   * IDX-108: every sandbox (quick chat or sandbox project) is swept, except a pinned one: pinning says "keep this around".
    */
   archiveIdleSandboxes(days: number): Project[] {
     if (days <= 0) return [];
     const cutoff = this.deps.now() - days * DAY_MS;
     const rows = this.deps.db.prepare(`
       SELECT p.id FROM projects p
-      WHERE p.kind = 'sandbox' AND p.archived = 0
+      WHERE p.kind = 'sandbox' AND p.archived = 0 AND p.pinned = 0
         AND MAX(p.last_opened_at, COALESCE((SELECT MAX(s.last_event_at) FROM sessions s WHERE s.project_id = p.id), 0)) < ?`)
       .all(cutoff) as Array<{ id: string }>;
     return rows.map((r) => this.archive(r.id));
@@ -154,7 +158,7 @@ export class ProjectService {
    * `firstPrompt` (IDX-61): the chat starts from this prompt, so its folder is named from it now
    * (`<date>-<first words>-<id>`). The folder is never renamed later: Claude Code runs in it from the start.
    */
-  async createSandbox(params: { name?: string | undefined; autoNamed?: boolean | undefined; firstPrompt?: string | undefined } = {}): Promise<Project> {
+  async createSandbox(params: { name?: string | undefined; autoNamed?: boolean | undefined; firstPrompt?: string | undefined; asProject?: boolean | undefined; gitInit?: boolean | undefined } = {}): Promise<Project> {
     const given = params.name?.trim();
     // Unnamed: the same unique `chat-<id>` as a quick chat (a clock-based name collided within a minute).
     const displayName = given || quickChatName();
@@ -162,20 +166,31 @@ export class ProjectService {
     const prompt = params.firstPrompt?.trim();
     const dir = uniqueChildPath(
       this.deps.paths.sandboxes,
-      prompt ? quickChatFolderName(prompt, new Date(this.deps.now())) : sandboxSlug(displayName),
+      // IDX-109: an unnamed New sandbox gets `<date>-sandbox-<id>` (readable in Finder; the first prompt names the project).
+      prompt ? quickChatFolderName(prompt, new Date(this.deps.now()))
+        : params.asProject === true && !given ? quickChatFolderName(SANDBOX_FOLDER_WORD, new Date(this.deps.now())) : sandboxSlug(displayName),
       (p) => existsSync(p) || this.findByPath(p) !== undefined,
     );
     await mkdir(dir, { recursive: true });
-    try {
-      await loginEnvReady(); // IDX-96: the user's git, not launchd's PATH
-      await execFileAsync('git', ['init', '--quiet'], { cwd: dir });
-    } catch (err) {
-      this.deps.log(`git init failed in ${dir}`, err);
+    if (params.gitInit !== false) {
+      try {
+        await loginEnvReady(); // IDX-96: the user's git, not launchd's PATH
+        await execFileAsync('git', ['init', '--quiet'], { cwd: dir });
+      } catch (err) {
+        this.deps.log(`git init failed in ${dir}`, err);
+      }
     }
-    return this.insert({ name: displayName, path: dir, kind: 'sandbox', autoNamed });
+    // IDX-109: "New sandbox" is a project from the start; a quick chat's sandbox is listed under Quick chats.
+    return this.insert({ name: displayName, path: dir, kind: 'sandbox', autoNamed, quick: params.asProject !== true });
   }
 
-  async promote(params: { id: string; destDir: string }): Promise<Project> {
+  /**
+   * IDX-108 Keep as project: the sandbox's folder moves to `<destDir>/<name>` and the project becomes a regular one (same
+   * id, same chats). `moveStores` then moves the CLIs' own session stores (keyed by the folder path) so every chat
+   * resumes. No symlink is left at the old path: Claude Code realpaths its cwd, so a link would not keep a chat
+   * resumable, and IDX's sandboxes folder must hold only folders it owns.
+   */
+  async promote(params: { id: string; destDir: string }, moveStores?: (from: string, to: string) => Promise<unknown>): Promise<Project> {
     const project = this.get(params.id);
     const root = this.deps.paths.sandboxes;
     if (project.kind !== 'sandbox' || !isSandboxPath(project.path, root)) {
@@ -192,21 +207,51 @@ export class ProjectService {
     // The folder takes the project's current name (a titled chat lands as `fix-login-bug`, not `chat-x7k2`).
     const dest = join(destDir, sandboxSlug(project.name));
     if (existsSync(dest)) throw conflict(`Already exists: ${dest}`);
+    if (this.findByPath(dest)) throw conflict(`Already a project: ${dest}`);
     await moveDir(project.path, dest);
-    this.deps.db.prepare("UPDATE projects SET path = ?, kind = 'repo', auto_named = 0 WHERE id = ?").run(dest, project.id);
+    this.deps.db.prepare("UPDATE projects SET path = ?, kind = 'repo', auto_named = 0, quick = 0 WHERE id = ?").run(dest, project.id);
+    if (moveStores) {
+      try {
+        await moveStores(project.path, dest);
+      } catch (err) {
+        // The folder move stands (the user's files are where they asked); a chat whose store did not move starts fresh.
+        this.deps.log(`keep: moving CLI session stores failed for ${project.id}`, err);
+      }
+    }
     return this.changed(project.id);
   }
 
   /**
-   * IDX-66: one quick chat = one conversation. "Save as project…" in place: the quick chat becomes a project, its folder
-   * stays exactly where it is (Claude Code resumes by folder, so every conversation in it keeps working) and it may now
-   * hold several chats. An untitled one takes its first chat's title. Idempotent: a project is returned unchanged.
+   * IDX-108: Settings ▸ Archive ▸ Delete… (after a confirm). Only an archived project: its chats leave IDX (messages,
+   * permissions and attention go with them); a sandbox's folder, which IDX owns, is deleted; a repo's folder never is.
+   */
+  async remove(id: string): Promise<void> {
+    const project = this.get(id);
+    if (!project.archived) throw conflict('Archive the project first');
+    const db = this.deps.db;
+    db.transaction(() => {
+      db.prepare('DELETE FROM sessions WHERE project_id = ?').run(id);
+      db.prepare('DELETE FROM views WHERE project_id = ?').run(id);
+      db.prepare('DELETE FROM attention WHERE project_id = ?').run(id);
+      db.prepare('DELETE FROM account_consents WHERE project_id = ?').run(id);
+      db.prepare('DELETE FROM projects WHERE id = ?').run(id);
+    })();
+    if (project.kind === 'sandbox' && isSandboxPath(project.path, this.deps.paths.sandboxes)) {
+      await rm(project.path, { recursive: true, force: true });
+    }
+    this.deps.broadcast('project.removed', { id });
+  }
+
+  /**
+   * IDX-110: a quick chat shows as a Sandbox under Projects from now on (it got a second chat, was pinned, or the user
+   * asked). The folder and the kind stay: it is still IDX's sandbox. An untitled one takes its first chat's title.
+   * Idempotent: anything that is not a quick chat is returned unchanged.
    */
   saveAsProject(id: string): Project {
     const project = this.get(id);
-    if (project.kind !== 'sandbox') return project;
+    if (project.kind !== 'sandbox' || !project.quick) return project;
     const name = QUICK_CHAT_PLACEHOLDER.test(project.name) ? this.firstChatTitle(id) ?? project.name : project.name;
-    this.deps.db.prepare("UPDATE projects SET kind = 'repo', auto_named = 0, name = ? WHERE id = ?").run(name, id);
+    this.deps.db.prepare('UPDATE projects SET quick = 0, name = ? WHERE id = ?').run(name, id);
     return this.changed(id);
   }
 
@@ -217,17 +262,34 @@ export class ProjectService {
   }
 
   /**
-   * IDX-66 migration (every start, idempotent): a quick chat holding more than one conversation (⌘T / Fork before IDX-66)
-   * becomes a project in place. Nothing moves or is deleted; archived quick chats are converted too, so a restore from
-   * Settings ▸ Archive never brings back a multi-conversation quick chat. Returns the converted projects.
+   * IDX-108/110 startup sweep (every start, idempotent; nothing moves or is deleted):
+   * - a project whose folder is inside IDX's sandboxes folder is a sandbox (v0.1.15 "saved as a project in place" quick
+   *   chats were kind 'repo' there): it becomes a sandbox project (Sandbox label, Keep, idle archive);
+   * - a quick chat holding more than one conversation, or pinned, shows under Projects. Archived ones are converted too.
+   * Returns the projects that changed.
    */
-  convertMultiChatSandboxes(): Project[] {
-    const rows = this.deps.db.prepare(`
+  normalizeSandboxes(): Project[] {
+    const root = this.deps.paths.sandboxes;
+    const changed = new Set<string>();
+    const repos = this.deps.db.prepare("SELECT id, path FROM projects WHERE kind = 'repo'").all() as Array<{ id: string; path: string }>;
+    for (const r of repos) {
+      if (!isSandboxPath(r.path, root)) continue;
+      this.deps.db.prepare("UPDATE projects SET kind = 'sandbox', quick = 0 WHERE id = ?").run(r.id);
+      changed.add(r.id);
+    }
+    const multi = this.deps.db.prepare(`
       SELECT p.id FROM projects p
-      WHERE p.kind = 'sandbox'
-        AND (SELECT COUNT(*) FROM sessions s WHERE s.project_id = p.id AND s.archived = 0 AND s.kind != 'shell') > 1
+      WHERE p.kind = 'sandbox' AND p.quick = 1
+        AND (p.pinned > 0 OR (SELECT COUNT(*) FROM sessions s WHERE s.project_id = p.id AND s.archived = 0 AND s.kind != 'shell') > 1)
       ORDER BY p.created_at`).all() as Array<{ id: string }>;
-    return rows.map((r) => this.saveAsProject(r.id));
+    for (const r of multi) { this.saveAsProject(r.id); changed.add(r.id); }
+    return [...changed].map((id) => this.changed(id));
+  }
+
+  /** IDX-110: a quick chat that now holds more than one conversation shows under Projects (one-way). */
+  graduateIfMany(id: string): void {
+    const p = this.get(id);
+    if (p.kind === 'sandbox' && p.quick && this.chatCount(id) > 1) this.saveAsProject(id);
   }
 
   private firstChatTitle(id: string): string | undefined {
@@ -235,12 +297,12 @@ export class ProjectService {
     return rows.map((r) => r.title.trim()).find((t) => t && t !== DEFAULT_SESSION_TITLE && !LEGACY_DEFAULT_SESSION_TITLES.includes(t));
   }
 
-  protected insert(p: { name: string; path: string; kind: ProjectKind; autoNamed?: boolean }): Project {
+  protected insert(p: { name: string; path: string; kind: ProjectKind; autoNamed?: boolean; quick?: boolean }): Project {
     const id = newId();
     const now = this.deps.now();
     this.deps.db
-      .prepare('INSERT INTO projects (id, name, path, kind, created_at, last_opened_at, pinned, archived, auto_named) VALUES (?, ?, ?, ?, ?, ?, 0, 0, ?)')
-      .run(id, p.name, p.path, p.kind, now, now, p.autoNamed ? 1 : 0);
+      .prepare('INSERT INTO projects (id, name, path, kind, created_at, last_opened_at, pinned, archived, auto_named, quick) VALUES (?, ?, ?, ?, ?, ?, 0, 0, ?, ?)')
+      .run(id, p.name, p.path, p.kind, now, now, p.autoNamed ? 1 : 0, p.kind === 'sandbox' && p.quick !== false ? 1 : 0);
     return this.changed(id);
   }
 

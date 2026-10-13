@@ -109,7 +109,7 @@ describe('ticket 99: creating a chat', () => {
   });
 
   it('⌘K offers "New chat in this project" only with a project in front', async () => {
-    const projects = { p1: makeProject({ id: 'p1', name: 'idx' }) };
+    const projects = { p1: makeProject({ id: 'p1', name: 'idx', kind: 'repo' }) };
     const home = renderWithIdx(<CommandPalette />, { state: { paletteOpen: true, projects } });
     await home.user.type(screen.getByRole('textbox', { name: 'Search projects, chats and commands' }), 'in this project');
     expect(screen.queryByRole('option', { name: /New chat in this project/ })).toBeNull();

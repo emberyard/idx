@@ -49,40 +49,41 @@ export function isProjectBusy(s: IdxState, projectId: string): 'needs_you' | 'wo
   return Object.values(s.sessions).some((x) => x.projectId === projectId && x.status === 'working') ? 'working' : null;
 }
 
+// ---- ticket 108/110: one kind of place. A project is a folder with chats; a sandbox is a project whose folder the app owns. ----
+
 /**
- * The window's strip in display order: real projects first, then the quick chats pinned to the strip (decision D1),
- * each keeping the window's order. Unknown and archived projects are hidden; an unpinned sandbox never gets a tab
- * (it lives in the sidebar's Chats list). ⌘1–9 follow this order too.
+ * ticket 110: a quick chat is a sandbox still listed under Quick chats (one chat, never pinned or kept). It shows as a
+ * Sandbox under Projects once it gets a second chat or is pinned, and never goes back. `quick` absent = a host before
+ * v0.1.16, whose sandboxes were all quick chats.
  */
-export function stripProjectIds(windowProjectIds: readonly string[], projects: Record<string, Project>, pinnedChats: readonly string[] | null = []): { repos: string[]; sandboxes: string[] } {
-  const visible = windowProjectIds.filter((id) => projects[id] && !projects[id].archived);
-  return {
-    repos: visible.filter((id) => projects[id]?.kind !== 'sandbox'),
-    sandboxes: visible.filter((id) => projects[id]?.kind === 'sandbox' && (pinnedChats ?? []).includes(id)),
-  };
+export const isQuickChat = (p: Pick<Project, 'kind' | 'quick'> | undefined): boolean => p?.kind === 'sandbox' && p.quick !== false;
+/** ticket 108: a sandbox (quick chat or sandbox project): its folder is the app's, so it can be kept (moved out) or discarded. */
+export const isSandbox = (p: Pick<Project, 'kind'> | undefined): boolean => p?.kind === 'sandbox';
+/** ticket 108: listed under Projects (a folder the user added, or a sandbox project). */
+export const isListedProject = (p: Pick<Project, 'kind' | 'quick' | 'archived'> | undefined): boolean => p !== undefined && !p.archived && !isQuickChat(p);
+
+/**
+ * The window's strip in display order: every project this window holds (folders and sandbox projects alike), in the
+ * window's order. Unknown and archived projects are hidden; a quick chat never gets a tab (it lives in the sidebar's
+ * Quick chats; pin it and it becomes a sandbox project with a tab like any other). ⌘1–9 follow this order too.
+ */
+export function stripProjectIds(windowProjectIds: readonly string[], projects: Record<string, Project>): string[] {
+  return windowProjectIds.filter((id) => isListedProject(projects[id]));
 }
-export const stripOrder = (s: Pick<IdxState, 'windowProjectIds' | 'projects' | 'pinnedChats'>): string[] => {
-  const { repos, sandboxes } = stripProjectIds(s.windowProjectIds, s.projects, s.pinnedChats);
-  return [...repos, ...sandboxes];
-};
-
-/** A sandbox that is not pinned to the strip: it may sit in `windowProjectIds` only while it is in front. */
-const isLooseChat = (id: string, projects: Record<string, Project>, pinnedChats: readonly string[] | null): boolean =>
-  projects[id]?.kind === 'sandbox' && !(pinnedChats ?? []).includes(id);
+export const stripOrder = (s: Pick<IdxState, 'windowProjectIds' | 'projects'>): string[] => stripProjectIds(s.windowProjectIds, s.projects);
 
 /**
- * The window's project list after `activeId` comes to the front (D1): unpinned chats that are not in front leave it
- * (they stay in the Chats list), and the one in front joins it so main's window record (active ∈ projectIds) and
- * restore keep working.
+ * The window's project list after `activeId` comes to the front: quick chats that are not in front leave it (they stay
+ * in Quick chats), and the one in front joins it so main's window record (active ∈ projectIds) and restore keep working.
  */
-export function windowPlaces(ids: readonly string[], projects: Record<string, Project>, pinnedChats: readonly string[] | null, activeId: string | null): string[] {
-  const kept = ids.filter((id) => id === activeId || !isLooseChat(id, projects, pinnedChats));
+export function windowPlaces(ids: readonly string[], projects: Record<string, Project>, activeId: string | null): string[] {
+  const kept = ids.filter((id) => id === activeId || !isQuickChat(projects[id]));
   return activeId && !kept.includes(activeId) ? [...kept, activeId] : kept;
 }
 
-/** One row of the sidebar's Chats list (D1): a quick-chat sandbox, its newest session and when it last moved. */
+/** One row of the sidebar's Quick chats: a quick chat (ticket 110), its newest session and when it last moved. */
 export interface ChatRow { project: Project; session: Session | undefined; lastAt: number; /** ticket 76: sort key (never bumped by a click). */ activity?: number }
-/** Every live sandbox, newest activity first (Claude Desktop Recents). Pinned or not; sessions mid-Undo are skipped. */
+/** Every live quick chat, newest activity first (Claude Desktop Recents); sessions mid-Undo are skipped. */
 export function sidebarChats(s: Pick<IdxState, 'projects' | 'sessions' | 'pendingArchive'>): ChatRow[] {
   const newest = new Map<string, Session>();
   for (const x of Object.values(s.sessions)) {
@@ -91,7 +92,7 @@ export function sidebarChats(s: Pick<IdxState, 'projects' | 'sessions' | 'pendin
     if (!cur || x.lastEventAt > cur.lastEventAt) newest.set(x.projectId, x);
   }
   return Object.values(s.projects)
-    .filter((p) => p.kind === 'sandbox' && !p.archived)
+    .filter((p) => isQuickChat(p) && !p.archived)
     .map((project) => {
       const session = newest.get(project.id);
       return { project, session, lastAt: Math.max(project.lastOpenedAt, project.createdAt, session?.lastEventAt ?? 0), activity: Math.max(project.createdAt, session?.lastEventAt ?? 0) };
@@ -123,18 +124,21 @@ export function isListedSession(x: Session, projects: Record<string, Project>, p
   return !x.archived && !pendingArchive[x.id] && x.kind !== 'shell' && p !== undefined && !p.archived;
 }
 
-/** A sandbox's folder name and path are generated: lists show "Sandbox" instead. */
-/** How a quick chat (internally a sandbox project) is named wherever a place is shown. */
+/** How a quick chat is named wherever a place is shown (its folder name is generated). */
 export const SANDBOX_PLACE = 'Quick chat';
+/** ticket 108: the label a sandbox project carries in every list (its folder is the app's). */
+export const SANDBOX_LABEL = 'Sandbox';
 /** A quick chat still carrying its generated `chat-<id>` name (no prompt has titled it yet). */
 const PLACEHOLDER_NAME = new RegExp(`^${QUICK_CHAT_NAME_PREFIX}-[a-z0-9]{${QUICK_CHAT_ID_LENGTH}}$`);
 export const hasPlaceholderName = (p: Pick<Project, 'kind' | 'name'> | undefined): boolean => p !== undefined && PLACEHOLDER_NAME.test(p.name);
 /** ticket 59/61: what to call a project on screen; an untitled quick chat is "New chat", never its folder id. */
-export const projectLabel = (p: Pick<Project, 'kind' | 'name'> | undefined): string =>
-  (p && hasPlaceholderName(p) ? (p.kind === 'sandbox' ? DEFAULT_SESSION_TITLE : UNTITLED_PROJECT) : p?.name ?? '');
+export const projectLabel = (p: Pick<Project, 'kind' | 'name' | 'quick'> | undefined): string =>
+  (p && hasPlaceholderName(p) ? (isQuickChat(p) ? DEFAULT_SESSION_TITLE : p.kind === 'sandbox' ? UNTITLED_SANDBOX : UNTITLED_PROJECT) : p?.name ?? '');
 /** ticket 66: a project saved from an untitled quick chat still carries `chat-<id>`; never shown as such. */
 export const UNTITLED_PROJECT = 'Untitled project';
-export const placeOf = (p: Project | undefined): string => (p?.kind === 'sandbox' ? SANDBOX_PLACE : p?.name ?? '');
+/** ticket 109: a New sandbox before its first prompt names it. */
+export const UNTITLED_SANDBOX = 'Untitled sandbox';
+export const placeOf = (p: Project | undefined): string => (isQuickChat(p) ? SANDBOX_PLACE : projectLabel(p));
 
 export function homeRecents(s: Pick<IdxState, 'sessions' | 'projects' | 'pendingArchive'>, limit: number): Session[] {
   return Object.values(s.sessions)
@@ -143,10 +147,10 @@ export function homeRecents(s: Pick<IdxState, 'sessions' | 'projects' | 'pending
     .slice(0, limit);
 }
 
-/** Home's "Projects": folders (not sandboxes), pinned first, then most recently opened. */
+/** Home's "Projects": folders and sandbox projects (not quick chats), pinned first, then most recently opened. */
 export function homeProjects(projects: Record<string, Project>, limit: number): Project[] {
   return Object.values(projects)
-    .filter((p) => p.kind !== 'sandbox' && !p.archived)
+    .filter(isListedProject)
     .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.lastOpenedAt - a.lastOpenedAt)
     .slice(0, limit);
 }
@@ -162,8 +166,9 @@ export function windowTitle(s: Pick<IdxState, 'activeProjectId' | 'activeSession
   const sessionId = s.activeSessionByProject[project.id];
   const session = sessionId ? s.sessions[sessionId] : undefined;
   const chat = session?.title.trim();
-  if (project.kind === 'sandbox') return chat || productName;
-  return chat ? `${chat} — ${project.name}` : project.name;
+  if (isQuickChat(project)) return chat || productName;
+  const name = projectLabel(project);
+  return chat ? `${chat} — ${name}` : name;
 }
 
 /** ticket 7: the one-placement key of a view (same rule as the host's `viewTargetKey`). */
@@ -200,7 +205,7 @@ export function viewWindowTitle(s: Pick<IdxState, 'projects' | 'sessions'>, v: V
     : v.kind === 'terminal' ? 'Terminal' : v.kind === 'diff' ? 'Diff' : v.kind === 'browser' ? 'Browser'
     : (v.ref.path?.split('/').pop() ?? 'File');
   if (!project) return `${label} — ${productName}`;
-  return project.kind === 'sandbox' && v.kind === 'session' ? label : `${label} — ${project.name}`;
+  return isQuickChat(project) && v.kind === 'session' ? label : `${label} — ${projectLabel(project)}`;
 }
 
 /**
@@ -220,8 +225,6 @@ export function projectChats(s: Pick<IdxState, 'sessions' | 'pendingArchive'>, p
     .filter((x) => x.projectId === projectId && !x.archived && !s.pendingArchive[x.id] && x.kind !== 'shell')
     .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.lastEventAt - a.lastEventAt || b.createdAt - a.createdAt);
 }
-/** The conversations a quick chat holds (ticket 66: at most one once migrated). */
-export const quickChatConversations = projectChats;
 
 export type ProjectStatus = 'waiting' | 'working' | 'idle';
 export interface ProjectSummary {
@@ -251,7 +254,7 @@ export function chatWaiting(s: Pick<IdxState, 'attention'>, x: Session): boolean
 /** ticket 66: the sidebar's Projects: every live project (not quick chats), pinned first, then most recently opened (stable). */
 export function sidebarProjects(projects: Record<string, Project>): Project[] {
   return Object.values(projects)
-    .filter((p) => p.kind !== 'sandbox' && !p.archived)
+    .filter(isListedProject)
     .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.lastOpenedAt - a.lastOpenedAt || a.name.localeCompare(b.name));
 }
 
@@ -300,7 +303,7 @@ export const activityOf = (p: Project, chats: readonly Session[] | undefined): n
 
 export interface ProjectInfo { project: Project; status: ProjectStatus; waiting: number; chats: number; activity: number; lastAt: number }
 /** projectSummary for many projects at once (one pass over sessions + attention). */
-export function projectInfos(s: Pick<IdxState, 'projects' | 'sessions' | 'pendingArchive' | 'attention'>, filter: (p: Project) => boolean = (p) => p.kind !== 'sandbox' && !p.archived): ProjectInfo[] {
+export function projectInfos(s: Pick<IdxState, 'projects' | 'sessions' | 'pendingArchive' | 'attention'>, filter: (p: Project) => boolean = isListedProject): ProjectInfo[] {
   const by = chatsByProject(s);
   const urgentBySession = new Set(s.attention.filter((a) => URGENT.has(a.kind)).map((a) => a.sessionId));
   const out: ProjectInfo[] = [];
