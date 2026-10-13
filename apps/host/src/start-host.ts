@@ -13,6 +13,7 @@ import type { HostDeps, Log } from './context.js';
 import { openDatabase, type Db } from './db/database.js';
 import { releaseLock, reserveLock, writeLock } from './lockfile.js';
 import { ProfileService } from './profiles/profile-service.js';
+import { AccountService, type EnvRun } from './accounts/account-service.js';
 import { retitleUntitledChats } from './projects/chat-titles.js';
 import { ProjectService } from './projects/project-service.js';
 import { loadInsecureKey } from './secrets/insecure-key.js';
@@ -68,6 +69,8 @@ export interface StartHostOptions {
   insecureSecrets?: boolean | undefined;
   /** The provider token the spawning desktop wrote to stdin (main.ts reads it; it is never in the env). */
   secretsProviderToken?: string | undefined;
+  /** IDX-68 tests: runs `claude auth status` for account checks (default: the real CLI with the account's env). */
+  accountRun?: EnvRun | undefined;
   /** IDX-67: where host error records go (main.ts passes the one its last-resort handlers use). */
   errors?: ErrorStore | undefined;
 }
@@ -76,6 +79,7 @@ export interface HostContext {
   readonly deps: HostDeps;
   readonly server: RpcServer;
   readonly profiles: ProfileService;
+  readonly accounts: AccountService;
   readonly projects: ProjectService;
   readonly windows: WindowService;
   readonly attention: AttentionService;
@@ -168,7 +172,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     insecureKey: insecure ? loadInsecureKey(paths.root) : undefined,
     hasPlaintext: () => profilesRef?.hasPlaintext() ?? false,
   });
-  const profiles = new ProfileService(deps, secrets);
+  let accountsRef: AccountService | null = null;
+  const profiles = new ProfileService(deps, secrets, { prepareFolder: async (a) => { await accountsRef?.prepareFolder(a); } });
   profilesRef = profiles;
   secrets.onUnlock(() => {
     const moved = profiles.encryptPlaintext();
@@ -184,6 +189,11 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const settings = new SettingsService(deps);
   const claudeCli = options.claudeCli ?? new ClaudeCliService({ setting: () => settings.get().claudePath, log });
   const geminiCli = options.geminiCli ?? new GeminiCliService({ setting: () => settings.get().geminiPath, log });
+  const accounts = new AccountService({
+    profiles, now, log, claudePath: () => claudeCli.ensure(), geminiPath: () => geminiCli.path(),
+    ...(options.accountRun ? { run: options.accountRun } : {}),
+  });
+  accountsRef = accounts;
   const given = typeof options.drivers === 'function' ? options.drivers({ claudeCli }) : options.drivers;
   // Mutable on purpose: subsystem E adds its drivers after the services exist (SessionService keeps this reference).
   const drivers: DriverRegistry = { ...given };
@@ -200,11 +210,11 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   applyNavMigration(projects, db, log);
   applySandboxCleanup(projects, settings, log);
   let terminalCount = (): number => 0;
-  registerCoreHandlers(server, { profiles, projects, windows, views, attention, sessions, settings, secrets, claudeCli, geminiCli, metrics }, {
+  registerCoreHandlers(server, { profiles, accounts, projects, windows, views, attention, sessions, settings, secrets, claudeCli, geminiCli, metrics }, {
     version: HOST_VERSION, now, terminals: () => terminalCount(), dbPath: paths.db,
   });
   const subsystemE = registerSubsystemE(subsystemEContextFrom({
-    deps, server, profiles, projects, sessions, version: HOST_VERSION,
+    deps, server, profiles, accounts, projects, sessions, version: HOST_VERSION,
     // IDX-38: real CLIs → Gemini chats over ACP; the fake-driver/test host keeps terminal-only Gemini.
     ...(options.claudePreflight ? { geminiCli } : {}),
   }, options.subsystemE));
@@ -213,7 +223,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     if (factory && drivers[kind] === undefined) drivers[kind] = factory; // an explicitly passed driver wins
   }
 
-  const context: HostContext = { deps, server, profiles, projects, windows, attention, sessions, settings, secrets, subsystemE, claudeCli, geminiCli, metrics, errors };
+  const context: HostContext = { deps, server, profiles, accounts, projects, windows, attention, sessions, settings, secrets, subsystemE, claudeCli, geminiCli, metrics, errors };
   try {
     await options.register?.(context);
     writeLock(paths.lockfile, { pid: process.pid, port: server.port, token, version: HOST_VERSION, protocol: PROTOCOL_VERSION, startedAt: now() });

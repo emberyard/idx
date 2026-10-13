@@ -13,8 +13,8 @@ export type {
 } from '@idx/protocol/schemas';
 import type { View } from '@idx/protocol/schemas';
 export type { View };
-import type { Activity, Attention, ClaudeCheck, ClaudeDefaults, FileDiff, HostSettings, McpServer, Message, ModelInfo, Permission, PermissionDecision, PermissionMode, PhoneState, Profile, Project, SecretsStatus, Session, SessionSearchHit, SlashCommand, TerminalChat, GeminiCheck } from '@idx/protocol/schemas';
-export type { ClaudeCheck, ClaudeDefaults, McpServer, PhoneState, SecretsStatus, SessionSearchHit, TerminalChat, GeminiCheck };
+import type { AccountConfig, AccountKind, AccountStatus, Activity, Attention, ClaudeCheck, ClaudeDefaults, FileDiff, HostSettings, McpServer, Message, ModelInfo, Permission, PermissionDecision, PermissionMode, PhoneState, Profile, Project, SecretsStatus, Session, SessionSearchHit, SlashCommand, TerminalChat, GeminiCheck } from '@idx/protocol/schemas';
+export type { AccountConfig, AccountKind, AccountStatus, ClaudeCheck, ClaudeDefaults, McpServer, PhoneState, SecretsStatus, SessionSearchHit, TerminalChat, GeminiCheck };
 
 /** Wire layout (A's loose object) plus the renderer's remembered panel tab. */
 export type PanelLayout = WirePanelLayout & {
@@ -71,7 +71,9 @@ export type SendDelivery = 'queue' | 'redirect';
 export type TerminalLaunch =
   | { type: 'claude-handoff'; sessionId: string; remoteControl: boolean }
   /** ticket 47: Home's "Sign in" runs `<claude> auth login` in the built-in terminal. */
-  | { type: 'command'; file: string; args: string[] };
+  | { type: 'command'; file: string; args: string[] }
+  /** ticket 68: an account's "Sign in": the host runs that CLI's own login with the account's env. */
+  | { type: 'account-login'; accountId: string };
 type Empty = Record<string, never>;
 
 export interface RpcMap {
@@ -90,7 +92,7 @@ export interface RpcMap {
   'project.promote': { params: { projectId: string; destDir: string }; result: Project };
   /** A project-less chat: new sandbox + Claude session, in one host call. */
   'session.quickStart': {
-    params: { profileId?: string; permissionMode: PermissionMode; model?: string; firstPrompt?: string };
+    params: { profileId?: string; permissionMode: PermissionMode; model?: string; firstPrompt?: string; meteredConsent?: boolean };
     result: { project: Project; session: Session };
   };
   'settings.get': { params: Empty; result: HostSettings };
@@ -103,7 +105,7 @@ export interface RpcMap {
   /** One history page, oldest first; the cursor is the oldest loaded message (`beforeTs` + `beforeId`). */
   'session.messages': { params: { sessionId: string; beforeTs?: number; beforeId?: string; limit?: number }; result: { messages: Message[]; pendingPermissions: Permission[] } };
   'session.create': {
-    params: { projectId: string; profileId: string; kind: 'claude' | 'gemini'; permissionMode: PermissionMode; model?: string };
+    params: { projectId: string; profileId: string; kind: 'claude' | 'gemini'; permissionMode: PermissionMode; model?: string; meteredConsent?: boolean };
     result: Session;
   };
   'session.send': {
@@ -172,6 +174,15 @@ export interface RpcMap {
   'profile.list': { params: Empty; result: Profile[] };
   /** Sets (null clears) one env var; returns the profile with every value masked. */
   'profile.setEnv': { params: { profileId: string; name: string; value: string | null }; result: Profile };
+  /** ticket 68 Accounts (a profile with a kind). Secret config fields come back masked. */
+  'account.create': { params: { kind: AccountKind; label: string; config?: Partial<AccountConfig> }; result: Profile };
+  /** `config`: a value sets a field, null clears it, absent keeps it. */
+  'account.update': { params: { id: string; label?: string; config?: Record<string, string | null> }; result: Profile };
+  'account.delete': { params: { id: string }; result: void };
+  'account.status': { params: { id: string }; result: AccountStatus };
+  'account.consent': { params: { id: string; projectId: string }; result: Profile };
+  /** "Continue with another account…": the chat moves to this account (user choice only). */
+  'session.setAccount': { params: { sessionId: string; profileId: string; meteredConsent?: boolean }; result: Session };
   'host.version': { params: Empty; result: { version: string } };
   /** Where saved keys live: `keychain` on macOS once the app has unlocked the host. */
   'secrets.status': { params: Empty; result: SecretsStatus };

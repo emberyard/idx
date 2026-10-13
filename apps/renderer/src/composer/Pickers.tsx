@@ -1,7 +1,9 @@
-import { MODELS, PERMISSION_MODES, permissionModeInfo } from '#config';
+import { ACCOUNTS, MODELS, PERMISSION_MODES, permissionModeInfo } from '#config';
 import { ChevronDown, Cpu, ShieldCheck, ShieldOff, UserRound } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import type { ModelInfo, PermissionMode } from '../host/rpc';
+import type { ModelInfo, PermissionMode, Profile } from '../host/rpc';
+import { AccountIcon, MeteredConfirm } from '../accounts/parts';
+import { consentedIn, isMetered, kindInfo } from '../store/profiles';
 import { cn } from '../lib/cn';
 import { useAsync } from '../lib/useAsync';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
@@ -132,21 +134,59 @@ export function ModePicker() {
   );
 }
 
+/**
+ * ticket 68 account picker (per chat; a new chat defaults per project and never to a metered account). Claude accounts,
+ * then Gemini; metered ones are marked and ask once per project before they are used. Fixed once the chat exists
+ * ("Continue with another account…" moves a chat on purpose).
+ */
 export function ProfilePicker({ compact = false }: { compact?: boolean } = {}) {
   const actions = useActions();
   const profiles = useIdx((s) => s.profiles);
+  const projectId = useIdx((s) => s.activeProjectId);
+  const consentFor = useIdx((s) => s.draft.consentFor ?? null);
   const locked = useIdx((s) => selectActiveSessionId(s) !== null);
   const profileId = useIdx((s) => { const id = selectActiveSessionId(s); return (id ? s.sessions[id]?.profileId : null) ?? s.draft.profileId; });
-  const label = profiles.find((p) => p.id === profileId)?.label ?? 'No profile';
+  const [confirming, setConfirming] = useState<Profile | null>(null);
+  const current = profiles.find((p) => p.id === profileId);
+  const label = current?.label ?? 'No account';
+  const choose = (p: Profile) => {
+    if (isMetered(p) && !consentedIn(p, projectId) && consentFor !== p.id) { setConfirming(p); return; }
+    actions.setDraftProfile(p.id);
+  };
+  const entries: MenuEntry[] = [];
+  for (const provider of ['claude', 'gemini'] as const) {
+    const list = profiles.filter((p) => p.provider === provider);
+    if (list.length === 0) continue;
+    if (entries.length > 0) entries.push({ kind: 'separator', id: `sep-${provider}` });
+    entries.push({ kind: 'label', id: `head-${provider}`, label: provider === 'claude' ? 'Claude' : 'Gemini' });
+    for (const p of list) {
+      entries.push({
+        kind: 'item', id: p.id, label: p.label, checked: p.id === profileId,
+        description: `${kindInfo(p).label}${isMetered(p) ? ` · ${ACCOUNTS.copy.meteredBadge}` : ''}`,
+        onSelect: () => choose(p),
+      });
+    }
+  }
+  const metered = current ? isMetered(current) : false;
+  const title = `Account: ${label}${metered ? ` (${ACCOUNTS.copy.meteredBadge.toLowerCase()})` : ''}${locked ? ' (fixed for this chat)' : ''}`;
   return (
-    <DropdownMenu label="Profile" side="top"
-      entries={profiles.map((p) => ({ kind: 'item', id: p.id, label: p.label, description: p.provider, checked: p.id === profileId, onSelect: () => actions.setDraftProfile(p.id) }))}
-      trigger={(p) => (
-        <Button {...p} disabled={locked} title={locked ? `Profile: ${label} (fixed for this chat)` : `Profile: ${label}`}
-          aria-label={`Profile: ${label}`} variant="ghost" data-picker="profile" data-collapsed={locked || undefined} className={chipFor('profile')}>
-          {/* Fixed once the session exists: just the icon (the name stays in aria-label and the tooltip title). */}
-          <UserRound />{compact || locked ? null : <ChipLabel>{label}</ChipLabel>}{locked ? null : <ChevronDown />}
-        </Button>
-      )} />
+    <>
+      <DropdownMenu label="Account" side="top" entries={entries}
+        trigger={(p) => (
+          <Button {...p} disabled={locked} title={title}
+            aria-label={`Account: ${label}`} variant="ghost" data-picker="profile" data-metered={metered || undefined} data-collapsed={locked || undefined}
+            className={cn(chipFor('profile'), metered && 'text-warning-foreground [&_svg]:text-warning-foreground')}>
+            {/* Fixed once the session exists: just the icon (the name stays in aria-label and the tooltip title). */}
+            {current ? <AccountIcon account={current} className={cn(metered && 'text-warning-foreground')} /> : <UserRound />}
+            {compact || locked ? null : <ChipLabel>{label}</ChipLabel>}{locked ? null : <ChevronDown />}
+          </Button>
+        )} />
+      <MeteredConfirm account={confirming} open={confirming !== null} onCancel={() => setConfirming(null)}
+        onConfirm={() => {
+          const p = confirming;
+          setConfirming(null);
+          if (p) void actions.confirmMetered(p.id).then((ok) => { if (ok) actions.setDraftProfile(p.id); });
+        }} />
+    </>
   );
 }

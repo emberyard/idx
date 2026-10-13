@@ -41,6 +41,16 @@ describe('TerminalService', () => {
     expect(last().req.env).toMatchObject({ CLAUDE_CODE_USE_BEDROCK: '1', IDX_TERMINAL_ID: 't1' })
   })
 
+  it('IDX-68: a metered account env never reaches a terminal without the project confirm; removed vars are gone', async () => {
+    const refuse = make({ checkConsent: (id) => { if (id === 'bedrock') throw new Error('billed per token') } })
+    const before = FakePty.spawned.length
+    await expect(refuse.open({ ...params, profileId: 'bedrock' })).rejects.toThrow('billed per token')
+    expect(FakePty.spawned.length).toBe(before)
+    const ok = make({ baseEnv: { PATH: '/bin', ANTHROPIC_API_KEY: 'shell' }, profileEnvUnset: async () => ['ANTHROPIC_API_KEY'] })
+    await ok.open({ ...params, terminalId: 't9', profileId: 'sub' })
+    expect(last().req.env.ANTHROPIC_API_KEY).toBeUndefined()
+  })
+
   it('batches data with absolute offsets', async () => {
     const svc = make(); await svc.open(params)
     last().emitData('ab'); last().emitData('cd')

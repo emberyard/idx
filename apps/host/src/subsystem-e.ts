@@ -3,6 +3,7 @@
  * so a host started with no flags serves terminal.*, files.* and runs Gemini sessions. `profile.list` stays A's (router).
  */
 import { DAY_MS, DATA_PERMISSIONS, DEFAULT_PROFILE_ID, TERMINAL } from '@idx/protocol/config';
+import type { AccountService } from './accounts/account-service.js';
 import type { DriverRegistry } from '@idx/protocol/driver';
 import type { RpcServer } from '@idx/protocol/rpc/server';
 import { join } from 'node:path';
@@ -27,6 +28,12 @@ export interface SubsystemEContext {
   pauseChatForHandoff(sessionId: string): Promise<HandoffTarget>;
   /** Plaintext profile env from A's profile store (personal = {}); decrypts saved secrets (IDX-34). */
   profileEnv(profileId: string | undefined): Promise<Record<string, string>>;
+  /** IDX-68: inherited vars the account removes from a terminal's env. */
+  profileEnvUnset?: ((profileId: string | undefined) => Promise<readonly string[]>) | undefined;
+  /** IDX-68: metered accounts need the project's confirm before their env reaches a terminal. */
+  checkConsent?: ((profileId: string | undefined, projectId: string) => void) | undefined;
+  /** IDX-68: an account's CLI sign-in (`account-login` terminals). */
+  accountLogin?: ((accountId: string) => Promise<{ file: string; args: readonly string[]; assign: Record<string, string>; unset: readonly string[] }>) | undefined;
   /** Model alias of the session's profile, for Gemini launches without an explicit model. */
   profileModelFor?: ((sessionId: string) => string | undefined) | undefined;
   projectIdFor?: ((sessionId: string) => string) | undefined;
@@ -87,6 +94,9 @@ export function registerSubsystemE(ctx: SubsystemEContext): SubsystemE {
     spawn: ctx.spawn ?? nodePtySpawn,
     emit: (event, payload) => ctx.server.broadcast(event, payload),
     profileEnv: (id) => ctx.profileEnv(id),
+    profileEnvUnset: ctx.profileEnvUnset,
+    checkConsent: ctx.checkConsent,
+    accountLogin: ctx.accountLogin,
     pauseChatForHandoff: (sid) => ctx.pauseChatForHandoff(sid),
     onClaudeSession: ctx.onClaudeSession,
   });
@@ -119,13 +129,16 @@ export function registerSubsystemE(ctx: SubsystemEContext): SubsystemE {
 
 /** Builds the context from A's running host: rpc server, profile store, session service. */
 export function subsystemEContextFrom(
-  host: Pick<HostContext, 'server' | 'profiles' | 'projects' | 'sessions' | 'deps'> & { geminiCli?: Pick<GeminiCliService, 'path' | 'choose'> | undefined; version?: string | undefined },
+  host: Pick<HostContext, 'server' | 'profiles' | 'projects' | 'sessions' | 'deps'> & { accounts?: Pick<AccountService, 'login'> | undefined; geminiCli?: Pick<GeminiCliService, 'path' | 'choose'> | undefined; version?: string | undefined },
   extra: Partial<Pick<SubsystemEContext, 'spawn' | 'exec' | 'onClaudeSession'>> = {},
 ): SubsystemEContext {
   return {
     server: host.server,
     pauseChatForHandoff: (sessionId) => host.sessions.pauseForHandoff(sessionId),
     profileEnv: (profileId) => host.profiles.resolveEnv(profileId ?? DEFAULT_PROFILE_ID),
+    profileEnvUnset: async (profileId) => (await host.profiles.resolveLaunch(profileId ?? DEFAULT_PROFILE_ID)).unset,
+    checkConsent: (profileId, projectId) => host.profiles.requireConsent(profileId ?? DEFAULT_PROFILE_ID, projectId, false),
+    ...(host.accounts ? { accountLogin: (id: string) => host.accounts!.login(id) } : {}),
     profileModelFor: (sessionId) => host.profiles.get(host.sessions.get(sessionId).profileId).model,
     projectIdFor: (sessionId) => host.sessions.get(sessionId).projectId,
     projectRoots: () => host.projects.list().map((p) => p.path),

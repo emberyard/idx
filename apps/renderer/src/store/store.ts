@@ -30,7 +30,11 @@ export interface TerminalTab {
   /** ticket 69: came back from a relaunch (not persisted): its launch is offered (Run again / Resume), never run. */
   restored?: true;
 }
-export interface Draft { model: string | null; mode: PermissionMode; profileId: string | null }
+export interface Draft {
+  model: string | null; mode: PermissionMode; profileId: string | null;
+  /** ticket 68: a metered account the user just confirmed with no project open yet (Home); sent with the quick chat. */
+  consentFor?: string | null;
+}
 /**
  * Polish A: something closed in this window that ⌘⇧T brings back. A tab remembers its slot, whether it was a
  * pinned quick chat, and the chat that was in front; a view remembers what was popped out.

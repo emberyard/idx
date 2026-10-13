@@ -315,7 +315,7 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     const input = new AsyncQueue<SDKUserMessage>();
     const q = this.#query({ prompt: input, options: buildQueryOptions({
       cwd: opts.cwd, claudeExecutable: this.#cfg.claudeExecutable, baseEnv: this.#cfg.baseEnv, thinkingDisplay: opts.thinkingDisplay,
-      profileEnv: opts.profileEnv, clientApp: this.#cfg.clientApp, model: opts.model, mode: opts.mode,
+      profileEnv: opts.profileEnv, envUnset: opts.envUnset, clientApp: this.#cfg.clientApp, model: opts.model, mode: opts.mode,
       sessionId: ids.sessionId, resume: ids.resume, fork: ids.fork, canUseTool: this.#broker.canUseTool,
       onFileWillChange: (path, toolUseId) => { this.events.emit('fileWillChange', { path, toolUseId }); },
     }) });
