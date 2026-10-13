@@ -1,5 +1,5 @@
 import type { EditorId } from '#config';
-import type { DataPlan, PreparedAttachment } from '@idx/desktop/bridge';
+import type { BundlePreview, BundleSaveResult, DataPlan, MainDiagnostics, PreparedAttachment } from '@idx/desktop/bridge';
 import { vi } from 'vitest';
 import { setPreloadForTests, type IdxPreload } from '../host/preload';
 
@@ -53,6 +53,28 @@ export function createPreloadMock(): IdxPreload {
       forward: vi.fn(), reload: vi.fn(), newTab: vi.fn(), selectTab: vi.fn(), closeTab: vi.fn(),
       onState: vi.fn(() => () => {}),
       capture: vi.fn(async (): Promise<string | null> => null),
+    },
+    obs: {
+      diagnostics: vi.fn(async (): Promise<MainDiagnostics> => ({
+        app: { name: 'IDX', version: '0.1.0-test', flavor: 'dev', packaged: false },
+        runtime: { electron: '44.7.0', chrome: '150.0', node: '24.1.0', v8: '15.0' },
+        os: { platform: 'darwin', release: '25.5.0', arch: 'arm64' },
+        dataDir: '~/Library/Application Support/IDX',
+        main: { pid: 10, uptimeMs: 60_000, rssBytes: 200 * 1024 * 1024 },
+        host: { pid: 11, restarts: 1, lastDown: { ts: 1, reason: 'exit code=null signal=SIGSEGV' } },
+        startupMs: 730,
+        disk: { totalBytes: 50 * 1024 * 1024, parts: [{ label: 'Database', bytes: 40 * 1024 * 1024 }, { label: 'Logs', bytes: 10 * 1024 * 1024 }] },
+        crashDumps: 0,
+        logs: [{ name: 'main.jsonl', bytes: 2048 }],
+        errors: [{ id: 'e1', ts: 1_000, count: 2, version: '0.1.0-test', component: 'host', kind: 'exit', message: 'Background service stopped (exit code=null signal=SIGSEGV); restarting', context: { pid: 11 } }],
+      })),
+      clearErrors: vi.fn(async () => {}),
+      startupMs: vi.fn(async () => null),
+      bundlePreview: vi.fn(async (): Promise<BundlePreview> => ({ fileName: 'IDX-diagnostics-20261013-050709.zip', totalBytes: 30, files: [{ name: 'manifest.json', bytes: 10, preview: '{"app":"IDX"}' }, { name: 'errors.json', bytes: 20, preview: '[]' }] })),
+      bundleSave: vi.fn(async (): Promise<BundleSaveResult> => ({ ok: true, path: '/Users/r/Downloads/IDX-diagnostics-20261013-050709.zip' })),
+      revealLogs: vi.fn(async () => {}),
+      report: vi.fn(),
+      onNotice: vi.fn(() => () => {}),
     },
     update: { check: vi.fn(async () => {}), install: vi.fn(async () => {}), getStatus: vi.fn(async () => ({ state: 'idle' as const })), onStatus: vi.fn(() => () => {}) },
   };

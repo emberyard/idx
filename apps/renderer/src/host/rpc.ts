@@ -3,6 +3,8 @@
  * (the other is `client.ts`, which translates between this map and the wire).
  * Entity types come straight from the protocol's zod schemas.
  */
+import type { DiagnosticsInfo, MetricsWeek } from '@idx/protocol/observability';
+import type { TimingName } from '#config';
 import type { PanelLayout as WirePanelLayout, AppWindow as ProtocolWindow } from '@idx/protocol/schemas';
 
 export type {
@@ -110,6 +112,12 @@ export interface RpcMap {
   'session.importTerminal': { params: { projectId: string; providerSessionId: string; permissionMode?: PermissionMode }; result: Session };
   /** ticket 63: what a new chat inherits from ~/.claude/settings.json. */
   'claude.defaults': { params: Empty; result: ClaudeDefaults };
+  /** ticket 67: host health and versions (Settings ▸ Diagnostics). */
+  'diagnostics.info': { params: Empty; result: DiagnosticsInfo };
+  /** ticket 67: per-day aggregate usage counters and timing stats. */
+  'metrics.week': { params: { days?: number }; result: MetricsWeek };
+  /** ticket 67: an in-app timing (startup, chat switch). */
+  'metrics.record': { params: { timing: TimingName; ms: number }; result: { ok: true } };
   /** ticket 62: stop one running task (subagent, background shell, monitor). */
   'session.stopTask': { params: { sessionId: string; taskId: string }; result: void };
   'session.answerPermission': {

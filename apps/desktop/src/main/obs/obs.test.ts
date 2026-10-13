@@ -1,0 +1,141 @@
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it, vi } from 'vitest';
+import { OBSERVABILITY } from '@idx/protocol/config';
+import { parseArgs } from '../ipc/schemas';
+import { IPC } from '../../shared/ipc';
+import { buildBundle, bundleFileName, previewOf } from './bundle';
+import { MainObservability, type ObsNotice } from './main-obs';
+import { readZip, writeZip } from '@idx/protocol/zip';
+
+const HOME = '/Users/tester';
+const SECRET = 'sk-ant-api03-SUPERSECRETVALUE1234567890';
+const PROMPT = 'PLEASE REFACTOR MY PRIVATE PAYROLL CODE';
+
+function setup(now = () => 1_000_000) {
+  const dataDir = mkdtempSync(join(tmpdir(), 'idx-mainobs-'));
+  let hostPid: number | undefined = 4242;
+  const obs = new MainObservability({
+    dataDir, home: HOME, version: '9.9.9', now,
+    app: { name: 'IDX Dev', version: '9.9.9', flavor: 'dev', packaged: false },
+    runtime: { electron: '44', chrome: '1', node: '22', v8: '1' },
+    os: { platform: 'darwin', release: '25', arch: 'arm64' },
+    uptimeMs: () => 731.4, rssBytes: () => 123, hostPid: () => hostPid,
+  });
+  return { obs, dataDir, setHostPid: (p: number | undefined) => { hostPid = p; } };
+}
+
+describe('MainObservability capture paths', () => {
+  it('records main faults, host exits and gone processes, and notices the user-visible ones', () => {
+    const { obs } = setup();
+    const notices: ObsNotice[] = [];
+    obs.onNotice((n) => notices.push(n));
+    obs.fault('unhandledRejection', new Error(`db write failed at ${HOME}/x with ${SECRET}`));
+    obs.hostDown('exit code=null signal=SIGSEGV', 777);
+    obs.processGone('renderer', 'crashed', 11, true);
+    obs.processGone('renderer', 'clean-exit', 0, true); // not a failure
+    const d = obs.diagnostics();
+    expect(d.errors.map((e) => [e.component, e.kind])).toEqual([['renderer', 'gone'], ['host', 'exit'], ['main', 'unhandledRejection']]);
+    expect(d.host).toMatchObject({ pid: 4242, restarts: 1, lastDown: { reason: 'exit code=null signal=SIGSEGV' } });
+    expect(d.errors[1]!.context).toMatchObject({ pid: 777, restarts: 1 });
+    expect(notices.map((n) => n.where)).toEqual(['the app', 'the background service', 'this window']);
+    const raw = readFileSync(join(obs.errors.path), 'utf8');
+    expect(raw).not.toContain(SECRET);
+    expect(raw).not.toContain(HOME);
+    expect(raw).toContain('~/x');
+  });
+
+  it('caps renderer reports per window per minute', () => {
+    let t = 0;
+    const { obs } = setup(() => t);
+    let accepted = 0;
+    for (let i = 0; i < 50; i++) if (obs.rendererError('w1', { component: 'The transcript', kind: 'boundary', message: `boom ${i}` }, false)) accepted++;
+    expect(accepted).toBe(OBSERVABILITY.errors.rendererReportsPerMinute);
+    t += 61_000;
+    expect(obs.rendererError('w1', { component: 'x', kind: 'onerror', message: 'later' }, false)).toBe(true);
+    expect(obs.diagnostics().errors[0]).toMatchObject({ component: 'renderer.x', context: { windowId: 'w1' } });
+  });
+
+  it('records each new crash dump once and keeps at most maxDumps', () => {
+    const { obs } = setup();
+    mkdirSync(join(obs.crashDir, 'completed'), { recursive: true });
+    for (let i = 0; i < OBSERVABILITY.crashes.maxDumps + 3; i++) writeFileSync(join(obs.crashDir, 'completed', `d${i}.dmp`), 'MDMP');
+    expect(obs.scanCrashDumps()).toBe(OBSERVABILITY.crashes.maxDumps + 3);
+    expect(obs.scanCrashDumps()).toBe(0);
+    expect(obs.diagnostics().crashDumps).toBe(OBSERVABILITY.crashes.maxDumps);
+  });
+
+  it('error records survive a restart (new instance, same data dir)', () => {
+    const { obs, dataDir } = setup();
+    obs.fault('uncaught', new Error('first run'));
+    const again = new MainObservability({
+      dataDir, home: HOME, version: '9.9.10', now: () => 1_000_000, app: { name: 'IDX', version: '9.9.10', flavor: 'prod', packaged: true },
+      runtime: { electron: '', chrome: '', node: '', v8: '' }, os: { platform: '', release: '', arch: '' },
+      uptimeMs: () => 0, rssBytes: () => 0, hostPid: () => undefined,
+    });
+    expect(again.diagnostics().errors.map((e) => e.message)).toEqual(['first run']);
+  });
+
+  it('gives the startup time to the first window only', () => {
+    const { obs } = setup();
+    expect(obs.claimStartup()).toBe(731);
+    expect(obs.claimStartup()).toBeNull();
+    expect(obs.diagnostics().startupMs).toBe(731);
+  });
+
+  it('writes the main log as redacted JSON lines', () => {
+    const { obs } = setup();
+    obs.logger('ipc')('warn', `bad request from ${HOME}/p token=${SECRET}`);
+    const line = JSON.parse(readFileSync(obs.logFile.path, 'utf8').trim()) as Record<string, string>;
+    expect(line).toMatchObject({ level: 'warn', component: 'ipc' });
+    expect(line.msg).not.toContain(SECRET);
+    expect(line.msg).toContain('~/p');
+  });
+});
+
+describe('diagnostics bundle', () => {
+  it('contains versions, errors, metrics, scrubbed config and redacted log tails, and no content or secrets', async () => {
+    const { obs, dataDir } = setup();
+    obs.fault('uncaught', new Error(`failed ${SECRET}`));
+    mkdirSync(join(dataDir, 'logs'), { recursive: true });
+    // A raw host.log line the host printed before redaction existed.
+    writeFileSync(join(dataDir, 'logs', 'host.log'), `boot at ${HOME}/Library ANTHROPIC_API_KEY=${SECRET}\n`);
+    obs.logger('main')('info', 'started');
+    const host = vi.fn(async (method: string) => {
+      if (method === 'settings.get') return { claudePath: `${HOME}/.local/bin/claude`, apiKey: SECRET, profiles: [{ env: { GEMINI_API_KEY: 'AIzaSECRETSECRETSECRET123' } }] };
+      if (method === 'diagnostics.info') return { hostVersion: '1.0.0', sessions: { total: 3 } };
+      if (method === 'metrics.week') return { days: [{ day: '2026-10-13', values: { 'prompts.claude': 4 } }], timings: {} };
+      throw new Error('host not connected (gemini.check)');
+    });
+    const b = await buildBundle({ obs, host, home: HOME, system: () => ({ platform: 'darwin' }), now: () => new Date(2026, 9, 13, 5, 7, 9) }, `It froze when I typed ${SECRET} in ${HOME}/repo`);
+    expect(b.fileName).toBe('IDX-diagnostics-20261013-050709.zip');
+    const zip = readZip(writeZip(b.entries));
+    expect([...zip.keys()].sort()).toEqual(['README.txt', 'config.json', 'diagnostics.json', 'errors.json', 'logs/host.jsonl', 'logs/host.log', 'logs/main.jsonl', 'manifest.json', 'metrics.json', 'system.json', 'what-happened.txt']);
+    const all = [...zip.values()].map((v) => v.toString('utf8')).join('\n');
+    expect(all).not.toContain(SECRET);
+    expect(all).not.toContain('AIzaSECRET');
+    expect(all).not.toContain(HOME);
+    expect(all).not.toContain(PROMPT);
+    expect(JSON.parse(zip.get('config.json')!.toString())).toMatchObject({ claudePath: '~/.local/bin/claude', apiKey: '[redacted]' });
+    expect(JSON.parse(zip.get('diagnostics.json')!.toString()).gemini).toEqual({ unavailable: 'host not connected (gemini.check)' });
+    expect(JSON.parse(zip.get('metrics.json')!.toString()).days[0].values['prompts.claude']).toBe(4);
+    expect(zip.get('what-happened.txt')!.toString()).toContain('It froze when I typed');
+    const preview = previewOf(b.fileName, b.entries);
+    expect(preview.files.map((f) => f.name)).toContain('errors.json');
+    expect(preview.totalBytes).toBeGreaterThan(0);
+  });
+
+  it('names the zip from the clock', () => {
+    expect(bundleFileName(new Date(2026, 0, 2, 3, 4, 5))).toBe('IDX-diagnostics-20260102-030405.zip');
+  });
+});
+
+describe('observability IPC arguments', () => {
+  it('accept a well-formed renderer report and reject extra fields or oversized notes', () => {
+    expect(parseArgs(IPC.obsReport, [{ component: 'The transcript', kind: 'boundary', message: 'x' }])).toBeTruthy();
+    expect(() => parseArgs(IPC.obsReport, [{ component: 'x', kind: 'boundary', message: 'x', prompt: 'leak' }])).toThrow();
+    expect(() => parseArgs(IPC.obsReport, [{ component: 'x', kind: 'nope', message: 'x' }])).toThrow();
+    expect(() => parseArgs(IPC.obsBundleSave, ['n'.repeat(OBSERVABILITY.bundle.noteMaxChars + 1)])).toThrow();
+  });
+});

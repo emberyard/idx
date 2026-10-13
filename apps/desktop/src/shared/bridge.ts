@@ -1,5 +1,7 @@
 import type { ABOUT, EditorChoice, EditorId, ShortcutMenuCommand } from '@idx/protocol/config';
 import type { DATA_REMOVAL } from '@idx/protocol/config-desktop';
+import type { OBSERVABILITY } from '@idx/protocol/config';
+import type { ErrorRecord } from '@idx/protocol/observability';
 export type { EditorChoice, EditorId };
 export type Unsubscribe = () => void;
 /** IDX-45 `shell.prepareAttachments` result per path (`sendPath` differs from `path` when an image was re-encoded). */
@@ -42,7 +44,36 @@ export interface BrowserTab {
 
 export type ProjectSlot = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
 /** Native menu → renderer commands: one per `SHORTCUTS` row with a `command` (config.ts), plus the project slots. */
-export type MenuCommand = ShortcutMenuCommand | `select-project-${ProjectSlot}` | (typeof ABOUT)['menuCommand'] | (typeof DATA_REMOVAL)['menuCommand'];
+export type MenuCommand = ShortcutMenuCommand | `select-project-${ProjectSlot}` | (typeof ABOUT)['menuCommand'] | (typeof DATA_REMOVAL)['menuCommand'] | (typeof OBSERVABILITY)['menuCommand'];
+
+/** IDX-67: what main knows for Settings ▸ Diagnostics (the host's own half comes over RPC `diagnostics.info`). */
+export interface MainDiagnostics {
+  app: { name: string; version: string; flavor: string; packaged: boolean };
+  runtime: { electron: string; chrome: string; node: string; v8: string };
+  os: { platform: string; release: string; arch: string };
+  dataDir: string;
+  main: { pid: number; uptimeMs: number; rssBytes: number };
+  host: { pid: number | null; restarts: number; lastDown: { ts: number; reason: string } | null };
+  startupMs: number | null;
+  disk: { totalBytes: number; parts: Array<{ label: string; bytes: number }> };
+  crashDumps: number;
+  logs: Array<{ name: string; bytes: number }>;
+  errors: ErrorRecord[];
+}
+export interface ObsNotice { id: string; component: string; where: string; message: string }
+export interface BundlePreview { fileName: string; files: Array<{ name: string; bytes: number; preview: string }>; totalBytes: number }
+export type BundleSaveResult = { ok: true; path: string } | { ok: false; message: string };
+/** IDX-67 renderer error report. */
+export interface ObsReport { component: string; kind: 'boundary' | 'onerror' | 'unhandledRejection'; message: string; stack?: string | undefined }
+/** What main serves for `window.idx.obs` (also the IPC handler contract). */
+export interface ObsIpc {
+  diagnostics(): MainDiagnostics | Promise<MainDiagnostics>;
+  clearErrors(): void;
+  startupMs(): number | null;
+  bundlePreview(note: string): Promise<BundlePreview>;
+  bundleSave(note: string): Promise<BundleSaveResult>;
+  revealLogs(): void;
+}
 
 /** IDX-51: what "Remove all IDX data…" deletes, exactly (main computes it; the renderer only shows it). */
 export interface DataPlan {
@@ -172,6 +203,18 @@ export interface IdxBridge {
     install(): Promise<void>;
     getStatus(): Promise<UpdateStatus>;
     onStatus(cb: (s: UpdateStatus) => void): Unsubscribe;
+  };
+  /** IDX-67: local diagnostics, error reports and the Report bundle. Nothing leaves the Mac. */
+  readonly obs: {
+    diagnostics(): Promise<MainDiagnostics>;
+    clearErrors(): Promise<void>;
+    /** Process start → this call, for the first window that asks; null for every later window. */
+    startupMs(): Promise<number | null>;
+    bundlePreview(note: string): Promise<BundlePreview>;
+    bundleSave(note: string): Promise<BundleSaveResult>;
+    revealLogs(): Promise<void>;
+    report(r: ObsReport): void;
+    onNotice(cb: (n: ObsNotice) => void): Unsubscribe;
   };
   onMenuCommand(cb: (command: MenuCommand) => void): Unsubscribe;
   onFocusSession(cb: (target: { projectId: string; sessionId: string }) => void): Unsubscribe;
