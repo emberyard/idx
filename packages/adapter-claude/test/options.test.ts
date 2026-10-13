@@ -1,7 +1,7 @@
 import type { CanUseTool, PermissionMode } from '@anthropic-ai/claude-agent-sdk';
 import { PERMISSION_MODE_IDS } from '@idx/protocol/config';
 import { describe, expect, it } from 'vitest';
-import { buildQueryOptions, toSdkMode } from '../src/options.js';
+import { mergeEnv, buildQueryOptions, toSdkMode } from '../src/options.js';
 
 const canUseTool: CanUseTool = async (_t, input) => ({ behavior: 'allow', updatedInput: input });
 const base = {
@@ -24,11 +24,11 @@ describe('buildQueryOptions', () => {
   });
   it('spreads the inherited env and layers the profile on top (SDK env replaces, never merges)', () => {
     const o = buildQueryOptions({ ...base, profileEnv: { CLAUDE_CODE_USE_BEDROCK: '1', AWS_REGION: 'us-west-2' }, clientApp: 'idx/0.1.0' });
-    expect(o.env).toEqual({ PATH: '/usr/bin', HOME: '/Users/me', CLAUDE_CODE_USE_BEDROCK: '1', AWS_REGION: 'us-west-2', CLAUDE_AGENT_SDK_CLIENT_APP: 'idx/0.1.0', CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: '1' });
+    expect(o.env).toEqual({ PATH: '/usr/bin', HOME: '/Users/me', CLAUDE_CODE_USE_BEDROCK: '1', AWS_REGION: 'us-west-2', CLAUDE_AGENT_SDK_CLIENT_APP: 'idx/0.1.0', CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: '1', CLAUDE_CODE_FORCE_SESSION_PERSISTENCE: '1' });
   });
   it('profile values override inherited ones', () => {
     const o = buildQueryOptions({ ...base, baseEnv: { CLAUDE_SECURESTORAGE_CONFIG_DIR: '/a' }, profileEnv: { CLAUDE_SECURESTORAGE_CONFIG_DIR: '/b' } });
-    expect(o.env).toEqual({ CLAUDE_SECURESTORAGE_CONFIG_DIR: '/b', CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: '1' });
+    expect(o.env).toEqual({ CLAUDE_SECURESTORAGE_CONFIG_DIR: '/b', CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: '1', CLAUDE_CODE_FORCE_SESSION_PERSISTENCE: '1' });
   });
   it('IDX-63: a profile env var (API_KEY_21ST) reaches the Claude process env, which its MCP servers inherit', () => {
     const o = buildQueryOptions({ ...base, baseEnv: { PATH: '/usr/bin' }, profileEnv: { API_KEY_21ST: 'k-123' } });
@@ -71,7 +71,7 @@ describe('buildQueryOptions', () => {
     const o = buildQueryOptions({ ...base, onFileWillChange: (path, toolUseId) => { seen.push([path, toolUseId]); } });
     const matcher = o.hooks?.PreToolUse?.[0];
     expect(matcher?.matcher?.split('|').sort()).toEqual(['Edit', 'MultiEdit', 'NotebookEdit', 'Write']);
-    const hook = matcher!.hooks[0]!;
+    const hook = matcher!.hooks[1]!; // [0] is the ask-mode guard
     const signal = new AbortController().signal;
     const common = { session_id: 'x', transcript_path: '/t', cwd: '/tmp/proj' };
     expect(await hook({ ...common, hook_event_name: 'PreToolUse', tool_name: 'Edit', tool_input: { file_path: '/tmp/proj/a.ts' }, tool_use_id: 'tu1' }, 'tu1', { signal }))
@@ -82,11 +82,22 @@ describe('buildQueryOptions', () => {
   });
   it('a throwing listener never blocks the tool', async () => {
     const o = buildQueryOptions({ ...base, onFileWillChange: () => { throw new Error('disk full'); } });
-    const hook = o.hooks!.PreToolUse![0]!.hooks[0]!;
+    const hook = o.hooks!.PreToolUse![0]!.hooks[1]!;
     const input = { session_id: 'x', transcript_path: '/t', cwd: '/tmp/proj', hook_event_name: 'PreToolUse' as const, tool_name: 'Write', tool_input: { file_path: '/a' }, tool_use_id: 't' };
     expect(await hook(input, 't', { signal: new AbortController().signal })).toEqual({ continue: true });
   });
-  it('adds no hooks without a listener', () => {
-    expect(buildQueryOptions(base).hooks).toBeUndefined();
+  it('always registers the ask-mode guard on the file tools, first, even without a listener', () => {
+    const m = buildQueryOptions(base).hooks?.PreToolUse?.[0];
+    expect(m?.matcher?.split('|').sort()).toEqual(['Edit', 'MultiEdit', 'NotebookEdit', 'Write']);
+    expect(m?.hooks).toHaveLength(1);
+  });
+  it('the env never carries another Claude Code session and always keeps transcripts; user config stays', () => {
+    const env = mergeEnv({
+      PATH: '/bin', CLAUDECODE: '1', CLAUDE_CODE_SESSION_ID: 'parent', CLAUDE_CODE_CHILD_SESSION: '1', CLAUDE_PID: '42',
+      CLAUDE_CODE_MESSAGING_SOCKET: '/s', CLAUDE_CODE_BRIDGE_SESSION_ID: 'b', CLAUDE_CODE_WORKFLOW_LAUNCH_SHA: 'w',
+      CLAUDE_SECURESTORAGE_CONFIG_DIR: '/sec', CLAUDE_CONFIG_DIR: '/cfg', ANTHROPIC_MODEL: 'm', CLAUDE_CODE_USE_BEDROCK: '1', AWS_PROFILE: 'p',
+    }, {});
+    expect(Object.keys(env).filter((k) => /^CLAUDECODE$|SESSION_ID|CHILD|PID|MESSAGING|BRIDGE|WORKFLOW/.test(k))).toEqual([]);
+    expect(env).toMatchObject({ CLAUDE_SECURESTORAGE_CONFIG_DIR: '/sec', CLAUDE_CONFIG_DIR: '/cfg', ANTHROPIC_MODEL: 'm', CLAUDE_CODE_USE_BEDROCK: '1', AWS_PROFILE: 'p', CLAUDE_CODE_FORCE_SESSION_PERSISTENCE: '1' });
   });
 });

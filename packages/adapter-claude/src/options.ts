@@ -1,7 +1,8 @@
 import { isAbsolute, resolve } from 'node:path';
 import type { HookCallback, Options, PermissionMode } from '@anthropic-ai/claude-agent-sdk';
 import type { IdxPermissionMode } from '@idx/protocol/driver';
-import { CLAUDE_PARITY } from '@idx/protocol/config';
+import { CLAUDE_PARITY, CLAUDE_SESSION_ENV, isClaudeSessionEnv } from '@idx/protocol/config';
+import { askModeGuardHook } from './edit-guard.js';
 import { FILE_TOOLS } from './files-changed.js';
 import { isObj } from './mapper.js';
 
@@ -28,6 +29,9 @@ export function mergeEnv(
   // Profile vars (e.g. API_KEY_21ST, which the user's `claude` alias injects) override the host env. The CLI passes its
   // env on to the MCP servers it spawns and expands `${VAR}` in their config from it, so they see these vars too.
   const env: Record<string, string | undefined> = { ...kept, ...profile };
+  // Never a child of some other Claude Code session (IDX started from inside one), and its transcript always persists.
+  for (const name of Object.keys(env)) if (isClaudeSessionEnv(name)) delete env[name];
+  env[CLAUDE_SESSION_ENV.forcePersistence] = '1';
   if (clientApp !== undefined) env.CLAUDE_AGENT_SDK_CLIENT_APP = clientApp;
   env[CLAUDE_PARITY.envEmitSessionState] = '1';
   return env;
@@ -99,9 +103,10 @@ export function buildQueryOptions(i: BuildOptionsInput): Options {
     canUseTool: i.canUseTool,
     env: mergeEnv(i.baseEnv, i.profileEnv, i.clientApp, i.envUnset),
   };
-  if (i.onFileWillChange !== undefined) {
-    options.hooks = { PreToolUse: [{ matcher: [...FILE_TOOLS].join('|'), hooks: [fileWillChangeHook(i.cwd, i.onFileWillChange)] }] };
-  }
+  // Ask-mode guard first (edit-guard.ts): "Ask first" asks before every edit, even when another hook says allow.
+  const fileHooks: HookCallback[] = [askModeGuardHook(i.cwd)];
+  if (i.onFileWillChange !== undefined) fileHooks.push(fileWillChangeHook(i.cwd, i.onFileWillChange));
+  options.hooks = { PreToolUse: [{ matcher: [...FILE_TOOLS].join('|'), hooks: fileHooks }] };
   if (i.model !== undefined && i.model !== 'default') options.model = i.model;
   if (i.resume !== undefined) options.resume = i.resume;
   if (i.fork === true) options.forkSession = true;

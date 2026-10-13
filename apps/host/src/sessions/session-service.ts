@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import { listClaudeSessions, loadClaudeHistory, realSessionFns, transcriptMark, type SessionStoreFns } from '@idx/adapter-claude';
-import { ACCOUNTS, CLAUDE_CLI, CLAUDE_PARITY, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, SEARCH, GEMINI_CLI } from '@idx/protocol/config';
+import { ACCOUNTS, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, SEARCH, GEMINI_CLI } from '@idx/protocol/config';
 import type {
   ClaudeSessionDriver, DriverEvents, DriverFactory, DriverMessage, DriverPermission, DriverRegistry, SendInput, SessionDriver, StartOptions,
 } from '@idx/protocol/driver';
@@ -45,6 +45,8 @@ export interface SessionServiceDeps extends HostDeps {
   readonly modelProbe?: (() => Promise<ModelOption[]>) | undefined;
   /** IDX-63: the user's Claude settings (~/.claude/settings.json), read at each chat start. Absent = none set. */
   readonly claudeDefaults?: (() => ClaudeDefaults) | undefined;
+  /** Warn in a chat whose transcript Claude Code is not writing (real CLI only; a fake driver writes none). */
+  readonly checkTranscripts?: boolean | undefined;
   /** IDX-63: host settings (phone access default). */
   readonly settings?: { get(): HostSettings } | undefined;
   /** IDX-63: Claude transcript access (terminal chats, history, change marks); the real SDK functions when absent. */
@@ -828,7 +830,7 @@ export class SessionService {
         const was = this.store.getSession(sessionId)?.status;
         this.setStatus(sessionId, st.status, { attention: st.attention, error: st.detail });
         // IDX-63: a turn IDX ran is over: remember where the transcript stands (outside changes show as a moved leaf).
-        if (was === 'working' && st.status !== 'working') void this.recordMark(sessionId);
+        if (was === 'working' && st.status !== 'working') void this.recordMark(sessionId, st.status !== 'error');
       }),
       on('messageRemoved', (r) => { this.emit(sessionId, { type: 'message_removed', messageId: r.id }); }),
       on('providerSession', (e) => { this.update(sessionId, { providerSessionId: e.providerSessionId }); }),
@@ -1003,16 +1005,30 @@ export class SessionService {
   }
 
   /** IDX-63: remember where the chat's transcript stands now (after IDX wrote to it). Never throws. */
-  private async recordMark(id: string): Promise<void> {
+  private async recordMark(id: string, turnOk = false): Promise<void> {
     const session = this.store.getSession(id);
     if (!session?.providerSessionId || session.kind !== 'claude') return;
     try {
       const dir = this.deps.projects.get(session.projectId).path;
       const mark = await transcriptMark(session.providerSessionId, { dir, known: this.store.getTranscriptMark(id), fns: this.deps.claudeSessions });
       if (mark) this.store.setTranscriptMark(id, mark);
+      // Rahul (13 Oct): nothing is ever silently not saved. A finished turn with no transcript on disk = Claude Code
+      // is not persisting this chat: say so in the chat, once.
+      else if (turnOk && this.deps.checkTranscripts === true) this.warnNotSaved(id, session.providerSessionId);
     } catch (err) {
       this.deps.log(`transcript mark for ${id} failed`, err);
     }
+  }
+
+  private warnNotSaved(id: string, providerSessionId: string): void {
+    const msgId = `notice:not-saved:${providerSessionId}`;
+    if (this.store.hasMessage(msgId)) return;
+    const message: Message = {
+      id: msgId, sessionId: id, role: 'system', ts: this.deps.now(),
+      parts: [{ type: 'notice', kind: 'info', tone: 'error', title: TRANSCRIPT_CHECK.notSavedTitle, detail: TRANSCRIPT_CHECK.notSavedDetail }],
+    };
+    this.deps.log(`session ${id}: Claude Code wrote no transcript for ${providerSessionId}`);
+    this.emit(id, { type: 'message', message: this.store.upsertMessage(message) });
   }
 
   /**

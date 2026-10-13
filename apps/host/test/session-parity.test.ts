@@ -1,6 +1,6 @@
 import type { SessionStoreFns } from '@idx/adapter-claude';
 import type { ClaudeDefaults, HostSettings } from '@idx/protocol/schemas';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readClaudeDefaults } from '../src/claude/user-settings.js';
 import { makeSessionEnv, type SessionEnv } from './session-env.js';
 
@@ -317,5 +317,52 @@ describe('IDX-63 verifier follow-ups', () => {
       await env.sessions.importTerminal(env.projectId, `idx-${i}`);
     }
     expect((await env.sessions.terminalChats({ recentOnly: true })).map((c) => c.providerSessionId)).toEqual(['term-old']);
+  });
+});
+
+describe('nothing is ever silently not saved (13 Oct)', () => {
+  const notSaved = (e: SessionEnv, id: string) => e.sessions.messages(id).messages.filter((m) => m.id.startsWith('notice:not-saved:'));
+
+  it('a finished turn with no transcript on disk shows one clear warning in the chat', async () => {
+    const t = fakeTranscripts(() => env!.root);
+    env = makeSessionEnv({ claudeSessions: t.fns, checkTranscripts: true });
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    const d = env.lastDriver();
+    d.events.emit('providerSession', { providerSessionId: 'never-written' });
+    for (let i = 0; i < 2; i++) { d.events.emit('status', { status: 'working' }); d.events.emit('status', { status: 'idle' }); }
+    await vi.waitFor(() => expect(notSaved(env!, s.id)).toHaveLength(1));
+    const part = notSaved(env, s.id)[0]!.parts[0]!;
+    expect(part).toMatchObject({ type: 'notice', tone: 'error', title: "Claude Code isn't saving this chat" });
+  });
+
+  it('a transcript that is being written: no warning; a failed turn never warns', async () => {
+    const t = fakeTranscripts(() => env!.root);
+    env = makeSessionEnv({ claudeSessions: t.fns, checkTranscripts: true });
+    t.add('p-ok', [row('user', 'u1', { role: 'user', content: 'hi' })]);
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    const d = env.lastDriver();
+    d.events.emit('providerSession', { providerSessionId: 'p-ok' });
+    d.events.emit('status', { status: 'working' });
+    d.events.emit('status', { status: 'idle' });
+    const s2 = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    const d2 = env.lastDriver();
+    d2.events.emit('providerSession', { providerSessionId: 'p-missing' });
+    d2.events.emit('status', { status: 'working' });
+    d2.events.emit('status', { status: 'error', attention: 'error', detail: 'API down' });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(notSaved(env, s.id)).toEqual([]);
+    expect(notSaved(env, s2.id)).toEqual([]);
+  });
+
+  it('off without the real CLI (fake driver runs write no transcript)', async () => {
+    const t = fakeTranscripts(() => env!.root);
+    env = makeSessionEnv({ claudeSessions: t.fns });
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    const d = env.lastDriver();
+    d.events.emit('providerSession', { providerSessionId: 'never-written' });
+    d.events.emit('status', { status: 'working' });
+    d.events.emit('status', { status: 'idle' });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(notSaved(env, s.id)).toEqual([]);
   });
 });

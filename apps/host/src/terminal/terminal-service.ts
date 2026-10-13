@@ -6,7 +6,7 @@ import {
   ScrollbackBuffer, buildPtyEnv, loadEnvFile, resolveCwd, watchClaudeSessionId,
   type PtyExit, type PtyLike, type SessionWatch, type SpawnFn, type TerminalHandle,
 } from '@idx/salvage-pty'
-import { CLAUDE_SESSION_POLL, TERMINAL, type EventPayload, type TerminalOpenParams, type TerminalOpenResult } from '@idx/protocol'
+import { CLAUDE_SESSION_POLL, TERMINAL, scrubClaudeSessionEnv, type EventPayload, type TerminalOpenParams, type TerminalOpenResult } from '@idx/protocol'
 import { planLaunch, type HandoffTarget, type LaunchDeps, type LaunchPlan } from './launch-plan.js'
 
 export interface TerminalTimings {
@@ -166,6 +166,8 @@ export class TerminalService {
     const home = this.#deps.home ?? homedir()
     const { cwd, missing } = resolveCwd(plan.cwd, home, this.#deps.exists ?? existsSync)
     const ptyEnv = buildPtyEnv({ base: this.#deps.baseEnv ?? process.env, projectEnv: loadEnvFile(cwd), profileEnv: env, unset, projectPath: plan.cwd, terminalId: id })
+    // `claude` typed here is never a child of another Claude Code session, and keeps its transcript (13 Oct).
+    scrubClaudeSessionEnv(ptyEnv)
     // Spawned at the caller's (or last-known) size: never 80x24 by default (Yantra Bug #7).
     const pty = this.#deps.spawn({ file: this.#deps.shell ?? TERMINAL.defaultShell, args: ['--login'], cwd, cols, rows, env: ptyEnv })
     const now = this.#now()

@@ -165,3 +165,16 @@ describe('ticket 62 rendering', () => {
     expect(screen.queryByTestId('limit-banner')).toBeNull();
   });
 });
+
+describe('Running tray wording (design review, 13 Oct)', () => {
+  it('a finished shell row does not repeat its title in the summary line; a different summary still shows', async () => {
+    const same = task({ taskId: 'b1', toolUseId: 'toolu_B', taskType: 'local_bash', subagentType: undefined, description: 'Sleep 20 seconds', background: true, status: 'completed', summary: 'Background command "Sleep 20 seconds" completed (exit code 0)' });
+    const other = task({ taskId: 'b2', toolUseId: 'toolu_C', taskType: 'local_bash', subagentType: undefined, description: 'npm test', background: true, status: 'completed', summary: '42 tests passed' });
+    const msgs = [makeMessage({ id: 'task:b1', role: 'system', parts: [same], ts: 1 }), makeMessage({ id: 'task:b2', role: 'system', parts: [other], ts: 2 })];
+    const { user } = renderWithIdx(<RunningTray sessionId="s1" />, { state: chatState(msgs) });
+    await user.click(screen.getByTestId('running-badge'));
+    const tray = screen.getByRole('dialog', { name: 'Tasks of this chat' });
+    expect(tray).not.toHaveTextContent('Background command "Sleep 20 seconds" completed');
+    expect(tray).toHaveTextContent('42 tests passed');
+  });
+});

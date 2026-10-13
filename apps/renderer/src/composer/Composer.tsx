@@ -24,6 +24,8 @@ import { AttachmentStrip } from './AttachmentStrip';
 import { useComposerResize } from './ComposerResize';
 import { COMPOSER_MENU_ID, ComposerMenu } from './ComposerMenu';
 import { ModelPicker, ModePicker, ProfilePicker } from './Pickers';
+import { ContextMeter, RunningTray } from '../chat/ChatStatus';
+import { usePrefs } from '../theme/prefs';
 import { useHintFits } from './toolbarFit';
 import { applyCompletion, detectTrigger, isTerminalOnly, terminalCommand, type Trigger } from './trigger';
 import type { SlashCommand } from '../host/rpc';
@@ -58,6 +60,9 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   const actions = useActions();
   const projectId = useIdx((s) => s.activeProjectId);
   const sessionId = useIdx((s) => (s.activeProjectId ? s.activeSessionByProject[s.activeProjectId] ?? null : null));
+  // The chat header carries the Running tray and context meter; a hidden header (main window only) moves them here.
+  const headerShown = usePrefs((p) => p.sessionHeader);
+  const statusHere = useIdx((s) => !headerShown && s.windowKind !== 'view');
   const status = useIdx((s) => (sessionId ? s.sessions[sessionId]?.status : undefined));
   const pending = useIdx((s) => (sessionId ? (s.permissions[sessionId]?.length ?? 0) > 0 : false));
   const messages = useIdx((s) => (sessionId ? s.messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
@@ -362,6 +367,8 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
           {working && hintFits ? <span className="shrink-0 whitespace-nowrap text-2xs text-muted-foreground">{QUEUE_HINT}</span> : null}
           {working ? <span data-hint-probe data-text={QUEUE_HINT} aria-hidden className="pointer-events-none invisible absolute whitespace-nowrap text-2xs before:content-[attr(data-text)]" /> : null}
           <div data-actions className="ml-auto flex shrink-0 items-center gap-1">
+          {/* ticket 62: with the chat header hidden (Settings), the Running tray and context meter live here instead. */}
+          {statusHere && sessionId ? <span data-chat-status className="flex shrink-0 items-center gap-0.5"><RunningTray sessionId={sessionId} /><ContextMeter sessionId={sessionId} /></span> : null}
           <Tooltip label="Attach files">
             <IconButton label="Attach files" size="sm" variant="ghost-muted" disabled={pending} onClick={() => fileInput.current?.click()}><Paperclip /></IconButton>
           </Tooltip>
