@@ -2,14 +2,16 @@ import type {
   SessionSearchHit,
   Message, Part, Permission, PermissionMode, PermissionResolution, Role, Session, SessionKind, SessionStatus,
 } from '@idx/protocol/schemas';
+import { LISTS } from '@idx/protocol/config';
 import type Database from 'better-sqlite3';
+import { titleFromPrompt } from '../projects/sandbox.js';
 import type { Db } from '../db/database.js';
 
 interface SessionRow {
   id: string; project_id: string; profile_id: string; kind: SessionKind; title: string; status: SessionStatus;
   provider_session_id: string | null; model: string | null; permission_mode: PermissionMode | null; last_error: string | null;
   created_at: number; updated_at: number; last_event_at: number; pinned: number; archived: number;
-  phone_access?: number | null; transcript_mark?: string | null; handoff?: string | null;
+  phone_access?: number | null; transcript_mark?: string | null; preview?: string | null; handoff?: string | null;
 }
 /** IDX-63: where a chat's Claude transcript stood when IDX last wrote to it. */
 export interface StoredTranscriptMark { lastModified: number; fileSize: number; leaf: string | null; rows?: number | undefined; ids?: string[] | undefined }
@@ -63,9 +65,13 @@ function toSession(r: SessionRow): Session {
     createdAt: r.created_at, updatedAt: r.updated_at, lastEventAt: r.last_event_at,
     pinned: r.pinned === 1, archived: r.archived === 1,
     ...(r.phone_access === null || r.phone_access === undefined ? {} : { phoneAccess: r.phone_access === 1 }),
+    ...(r.preview ? { preview: r.preview } : {}),
     ...(parseHandoff(r.handoff) ? { handoff: parseHandoff(r.handoff)! } : {}),
   };
 }
+
+/** IDX-76: a chat's preview from its first prompt (whitespace collapsed, cut to LISTS.previewChars at a word). */
+export const previewFromPrompt = (text: string): string => titleFromPrompt(text, LISTS.previewChars);
 
 const toMessage = (r: MessageRow): Message => ({
   id: r.id, sessionId: r.session_id, role: r.role, parts: JSON.parse(r.parts) as Part[], ts: r.ts,
@@ -106,7 +112,28 @@ export class SessionStore {
     if (opts.projectId !== undefined) { where.push('project_id = ?'); args.push(opts.projectId); }
     if (!opts.includeArchived) where.push('archived = 0');
     const clause = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
-    return (this.db.prepare(`SELECT * FROM sessions ${clause} ORDER BY last_event_at DESC, rowid DESC`).all(...args) as SessionRow[]).map(toSession);
+    const rows = this.db.prepare(`SELECT * FROM sessions ${clause} ORDER BY last_event_at DESC, rowid DESC`).all(...args) as SessionRow[];
+    for (const r of rows) if (r.preview === null || r.preview === undefined) r.preview = this.backfillPreview(r.id);
+    return rows.map(toSession);
+  }
+
+  /** IDX-76: records a chat's preview (its first prompt). Empty text leaves it unset. */
+  setPreview(id: string, text: string): void {
+    const preview = previewFromPrompt(text);
+    if (preview) this.db.prepare('UPDATE sessions SET preview = ? WHERE id = ?').run(preview, id);
+  }
+
+  /**
+   * IDX-76: rows from before the preview column get it from their first user message's text, once (then it is stored).
+   * A chat with no user message yet stays unset and is looked at again next time (one indexed lookup).
+   */
+  private backfillPreview(id: string): string | null {
+    const row = this.db.prepare(`SELECT json_extract(j.value, '$.text') AS text FROM messages m, json_each(m.parts) j
+      WHERE m.session_id = ? AND m.role = 'user' AND json_extract(j.value, '$.type') = 'text' ORDER BY m.ts, j.key LIMIT 1`).get(id) as { text: string | null } | undefined;
+    const preview = row?.text ? previewFromPrompt(row.text) : '';
+    if (!preview) return null;
+    this.db.prepare('UPDATE sessions SET preview = ? WHERE id = ?').run(preview, id);
+    return preview;
   }
 
   updateSession(id: string, patch: SessionPatch): Session {

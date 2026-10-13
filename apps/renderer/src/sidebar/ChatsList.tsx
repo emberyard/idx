@@ -1,5 +1,5 @@
-import { keysFor, RENDERER } from '#config';
-import { Archive, ChevronRight, FolderInput, Pencil, Pin, PinOff, SquarePen } from 'lucide-react';
+import { keysFor, LISTS, RENDERER } from '#config';
+import { Archive, ChevronRight, ExternalLink, FolderInput, Pencil, Pin, PinOff, SquarePen } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { isContextMenuKey } from '../lib/dom';
@@ -10,13 +10,17 @@ import { loadAllSessions } from '../store/hydrate';
 import { type ChatRow, chatTitle, isProjectBusy, isWaitingOnYou, sidebarChats } from '../store/selectors';
 import { Badge, IconButton, type MenuEntry, StatusGlyph, Tooltip, Truncate } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
+import { chatSecondary } from '../browse/chatLabel';
+import { ShowAllChats } from './ProjectRow';
 import { dragOutProps, RowActions } from './RowActions';
+import { useStableOrder } from './stableOrder';
 import { glyphFor } from './status';
 
 /** Pin / Unpin to strip, Rename, Save as project, Archive: the quick chat's ⋯ menu (Open in own window sits beside it). */
 function chatMenu(row: ChatRow, pinned: boolean, actions: ReturnType<typeof useActions>, rename: () => void): MenuEntry[] {
   const id = row.project.id;
   return [
+    ...(row.session ? [{ kind: 'item' as const, id: 'new-window', label: 'Open in new window', icon: ExternalLink, onSelect: () => void actions.popOut({ kind: 'session', projectId: id, ref: { sessionId: row.session!.id } }) }] : []),
     pinned
       ? { kind: 'item', id: 'unpin-strip', label: 'Unpin from strip', icon: PinOff, onSelect: () => actions.pinChat(id, false) }
       : { kind: 'item', id: 'pin-strip', label: 'Pin to strip', icon: Pin, onSelect: () => actions.pinChat(id, true) },
@@ -27,13 +31,15 @@ function chatMenu(row: ChatRow, pinned: boolean, actions: ReturnType<typeof useA
   ];
 }
 
-function ChatRowView({ row, active, pinned, now, onOpen }: { row: ChatRow; active: boolean; pinned: boolean; now: number; onOpen: () => void }) {
+function ChatRowView({ row, active, pinned, now, onOpen, duplicate }: { row: ChatRow; active: boolean; pinned: boolean; now: number; onOpen: () => void; duplicate: boolean }) {
   const actions = useActions();
   const busy = useIdx((s) => isProjectBusy(s, row.project.id));
   const [menuOpen, setMenuOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const dots = useRef<HTMLButtonElement | null>(null);
   const title = chatTitle(row);
+  // ticket 76: many quick chats are all "hi": a preview or a time tells them apart.
+  const secondary = chatSecondary({ title, session: row.session, lastAt: row.lastAt }, now, duplicate);
   const g = busy === 'needs_you' ? glyphFor('needs_you') : busy === 'working' ? glyphFor('working') : glyphFor(row.session?.status ?? 'idle');
   const sessionId = row.session?.id;
   // ticket 61 / ticket 66: a quick chat opens in its own window (the chat's pop-out; ⌥⌘N does the same for the chat in front).
@@ -58,7 +64,8 @@ function ChatRowView({ row, active, pinned, now, onOpen }: { row: ChatRow; activ
         className={cn('flex min-h-row-slim w-full items-center gap-1.5 rounded-md px-2.5 py-1.5 text-left transition-quick',
           active ? 'bg-sidebar-row-active' : 'hover:bg-sidebar-row-hover')}>
         <StatusGlyph kind={g.kind} label={g.label} />
-        <Truncate text={title} className="text-sm font-medium text-sidebar-foreground" />
+        <Truncate text={title} className="shrink-0 text-sm font-medium text-sidebar-foreground" />
+        {secondary ? <span data-chat-secondary className="min-w-0 flex-1 truncate text-xs text-sidebar-subtle-foreground">{secondary}</span> : null}
         <span className="ml-auto flex min-w-13 shrink-0 items-center justify-end gap-1 text-xs tabular-nums text-sidebar-muted-foreground transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0">
           {pinned ? <Pin aria-label="Pinned to strip" className="size-icon-status" /> : null}
           {formatAge(now - row.lastAt)}
@@ -82,7 +89,6 @@ export function ChatsList() {
   const pinnedChats = useIdx((s) => s.pinnedChats);
   const activeId = useIdx((s) => s.activeProjectId);
   const open = useIdx((s) => s.nav.quickOpen);
-  const all = useIdx((s) => s.nav.quickAll);
   const attention = useIdx((s) => s.attention);
   const actions = useActions();
   const client = useClient();
@@ -97,11 +103,22 @@ export function ChatsList() {
     return ids;
   }, [attention, rows]);
   const waiting = rows.filter((r) => urgent.has(r.project.id)).length;
-  const max = RENDERER.nav.quickChatsVisible;
-  // The quick chat in front is always listed too, so the row it was opened from never disappears.
-  const shown = open
-    ? (all ? rows : rows.filter((r, i) => i < max || urgent.has(r.project.id) || r.project.id === activeId))
-    : rows.filter((r) => urgent.has(r.project.id) || r.project.id === activeId);
+  const max = LISTS.sidebarQuickChats;
+  const pins = pinnedChats ?? [];
+  // ticket 76: pinned (to the strip) first, then the newest up to the cap; the one in front and waiting ones always listed.
+  // Everything else is in the quick chat browser ("Show all N chats…"). Order never moves under the pointer.
+  const wanted = useMemo(() => {
+    const must = (r: ChatRow) => urgent.has(r.project.id) || r.project.id === activeId;
+    if (!open) return rows.filter(must).map((r) => r.project.id);
+    const pinnedRows = rows.filter((r) => pins.includes(r.project.id));
+    let room = max;
+    const rest = rows.filter((r) => !pins.includes(r.project.id) && (must(r) || (room-- > 0)));
+    return [...pinnedRows, ...rest].map((r) => r.project.id);
+  }, [rows, urgent, activeId, open, pins, max]);
+  const order = useStableOrder(wanted);
+  const byId = useMemo(() => new Map(rows.map((r) => [r.project.id, r])), [rows]);
+  const shown = order.flatMap((id) => { const r = byId.get(id); return r ? [r] : []; });
+  const titleCount = useMemo(() => { const m = new Map<string, number>(); for (const r of rows) { const t = chatTitle(r); m.set(t, (m.get(t) ?? 0) + 1); } return m; }, [rows]);
   return (
     <section aria-label="Quick chats" className="flex flex-col gap-0.5">
       <div className="group/header flex h-control-sm items-center gap-1 pr-1">
@@ -122,17 +139,12 @@ export function ChatsList() {
       {shown.length > 0 ? (
         <ul aria-label="Quick chats" className="flex flex-col gap-0.5">
           {shown.map((row) => (
-            <ChatRowView key={row.project.id} row={row} now={now} active={row.project.id === activeId}
+            <ChatRowView key={row.project.id} row={row} now={now} active={row.project.id === activeId} duplicate={(titleCount.get(chatTitle(row)) ?? 0) > 1}
               pinned={(pinnedChats ?? []).includes(row.project.id)} onOpen={() => void actions.openChat(row.project.id)} />
           ))}
         </ul>
       ) : null}
-      {open && rows.length > max ? (
-        <button type="button" onClick={() => actions.setNav({ quickAll: !all })}
-          className="self-start rounded-md px-2.5 py-1 text-xs text-sidebar-muted-foreground transition-quick hover:bg-sidebar-row-hover hover:text-sidebar-foreground">
-          {all ? 'Show fewer' : `Show all ${rows.length}`}
-        </button>
-      ) : null}
+      {open && rows.length > shown.length ? <ShowAllChats projectId={null} total={rows.length} /> : null}
     </section>
   );
 }

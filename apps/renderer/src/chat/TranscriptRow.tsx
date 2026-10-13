@@ -12,6 +12,7 @@ import { LazyMarkdown as Markdown } from './LazyMarkdown';
 import { StreamingMarkdown } from './StreamingMarkdown';
 import type { TimelineItem } from './timeline';
 import { WorkRow } from './WorkRow';
+import { plural } from '../lib/format';
 
 type WorkItem = Extract<TimelineItem, { kind: 'work' }>;
 
@@ -72,7 +73,7 @@ function SyncedDivider({ item, sessionId }: { item: Extract<TimelineItem, { kind
   const { count } = item;
   const label = item.note
     ? CHAT_SYNC.markerPrefix
-    : `${CHAT_SYNC.markerPrefix} · ${count} new ${count === 1 ? 'message' : 'messages'}`;
+    : `${CHAT_SYNC.markerPrefix} · ${plural(count, 'new message', 'new messages')}`;
   return (
     <div className="flex flex-col gap-1.5">
       <div role="separator" aria-label={label} data-synced className="flex items-center gap-3 text-xs text-muted-foreground">

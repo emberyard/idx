@@ -34,7 +34,7 @@ describe('sidebar session row menu', () => {
       c: makeSession({ id: 'c', projectId: 'p1', kind: 'gemini', title: 'Fresh gem', lastEventAt: now - 2000 }),
     } } });
     const names = (m: HTMLElement) => within(m).getAllByRole('menuitem').map((i) => i.textContent);
-    expect(names(openVia('hover', 'Gem chat'))).toEqual(['Rename…', 'Pin', 'Copy chat ID', 'Copy resume command', 'Open in terminal', 'Open in own window', 'Archive']);
+    expect(names(openVia('hover', 'Gem chat'))).toEqual(['Rename…', 'Pin', 'Copy chat ID', 'Copy resume command', 'Open in terminal', 'Open in new window', 'Archive']);
     await user.click(screen.getByRole('menuitem', { name: 'Copy resume command' }));
     expect(await navigator.clipboard.readText()).toBe('gemini --resume 1f2e-uuid');
     openVia('hover', 'Gem chat');
@@ -47,23 +47,23 @@ describe('sidebar session row menu', () => {
     await user.click(screen.getByRole('menuitem', { name: 'Copy resume command' }));
     expect(await navigator.clipboard.readText()).toBe('agy --conversation 9a9a');
     // Not started yet: nothing to resume or hand off.
-    expect(names(openVia('hover', 'Fresh gem'))).toEqual(['Rename…', 'Pin', 'Copy chat ID', 'Open in own window', 'Archive']);
+    expect(names(openVia('hover', 'Fresh gem'))).toEqual(['Rename…', 'Pin', 'Copy chat ID', 'Open in new window', 'Archive']);
   });
 
   it('a hover ⋯ (opacity-only reveal) and right-click open the same menu', () => {
     renderWithIdx(<Sidebar />, { state: state() });
     const dots = screen.getAllByRole('button', { name: 'Chat actions' });
     expect(dots).toHaveLength(2);
-    // ticket 66: ⋯ and Open in own window fade in together (their wrapper carries the opacity-only reveal).
+    // ticket 66: ⋯ and Open in new window fade in together (their wrapper carries the opacity-only reveal).
     expect(dots[0]!.parentElement).toHaveClass('opacity-0');
-    expect(within(dots[0]!.parentElement!).getByRole('button', { name: 'Open in own window' })).toBeInTheDocument();
+    expect(within(dots[0]!.parentElement!).getByRole('button', { name: 'Open in new window' })).toBeInTheDocument();
     expect(dots[0]).toHaveAttribute('aria-haspopup', 'menu');
     const names = (m: HTMLElement) => within(m).getAllByRole('menuitem').map((i) => i.textContent);
     const a = names(openVia('hover', 'Fix login'));
     fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
     const b = names(openVia('right-click', 'Fix login'));
     expect(a).toEqual(b);
-    expect(a).toEqual(['Rename…', 'Pin', 'Fork', 'Copy chat ID', 'Copy resume command', 'Open in terminal', 'Open in own window', 'Archive']);
+    expect(a).toEqual(['Rename…', 'Pin', 'Fork', 'Copy chat ID', 'Copy resume command', 'Open in terminal', 'Open in new window', 'Archive']);
   });
   it('is fully keyboard operable: arrows + Enter pick, Esc closes back to ⋯', async () => {
     const { user, client } = renderWithIdx(<Sidebar />, { state: state() });

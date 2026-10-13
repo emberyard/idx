@@ -136,6 +136,10 @@ export const methods = {
   'project.unarchive': { params: ByProjectId, result: Project },
   /** IDX-66: a quick chat becomes a project in place (its folder stays put) so it can hold several chats. */
   'project.saveAsProject': { params: ByProjectId, result: Project },
+  /** IDX-76: pin (to the end of the Pinned order) or unpin a project. */
+  'project.setPinned': { params: z.object({ id: ProjectId, pinned: z.boolean() }), result: Project },
+  /** IDX-76: the Pinned section's manual order, top first; ids not pinned are ignored. */
+  'project.reorderPinned': { params: z.object({ ids: z.array(ProjectId) }), result: z.array(Project) },
 
   'session.list': {
     params: z.object({ projectId: ProjectId.optional(), includeArchived: z.boolean().optional() }),

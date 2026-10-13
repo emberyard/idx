@@ -29,6 +29,13 @@ export const FAKE_DEV_MODELS: ModelOption[] = [
   { value: 'default', displayName: 'Default', description: 'Fake driver default', supportsAutoMode: true },
   { value: 'fake-large', displayName: 'Fake Large', description: 'Synthetic model for dev runs', supportsAutoMode: true },
   { value: 'fake-small', displayName: 'Fake Small', description: 'Synthetic model for dev runs', supportsAutoMode: false },
+  // IDX-76: enough rows that the picker must cap its height and scroll in a short window (live menu-fit check).
+  ...['5', '4', '3'].flatMap((v): ModelOption[] => [
+    { value: `fake-pro-${v}`, displayName: `fake-pro-${v}`, description: '', supportsAutoMode: false },
+    { value: `fake-flash-${v}`, displayName: `fake-flash-${v}`, description: '', supportsAutoMode: false },
+    { value: `fake-flash-lite-${v}`, displayName: `fake-flash-lite-${v}`, description: '', supportsAutoMode: false },
+    { value: `fake-pro-${v}-preview`, displayName: `fake-pro-${v}-preview`, description: '', supportsAutoMode: false },
+  ]),
 ];
 
 /**

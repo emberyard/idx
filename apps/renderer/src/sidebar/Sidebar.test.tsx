@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { RENDERER } from '#config';
+import { LISTS } from '#config';
 import { describe, expect, it, vi } from 'vitest';
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { createFakeHost } from '../test/fakeHost';
@@ -29,7 +29,7 @@ describe('Sidebar (ticket 66): project-first', () => {
   it('Home first, then every project (not quick chats), then a collapsed Quick chats section; no status groups', () => {
     renderWithIdx(<Sidebar />, { state: base });
     expect(screen.getByRole('button', { name: /Home/ })).toHaveAttribute('aria-current', 'true');
-    const list = screen.getByRole('list', { name: 'Projects' });
+    const list = screen.getByRole('list', { name: 'Active projects' });
     expect(within(list).getAllByRole('listitem').map((li) => li.getAttribute('data-project-row'))).toEqual(['p1', 'p2']);
     for (const old of ['Idle', 'Settled', 'Working', 'Needs you', 'Chats in this quick chat']) expect(screen.queryByText(old, { exact: true })).toBeNull();
     const quick = screen.getByRole('button', { name: /Quick chats/ });
@@ -64,26 +64,25 @@ describe('Sidebar (ticket 66): project-first', () => {
     expect(store.getState().activeSessionByProject.p1).toBe('b');
   });
 
-  it('every project and chat row has a visible Open in own window action', async () => {
+  it('every project and chat row has a visible Open in new window action', async () => {
     const { user } = renderWithIdx(<Sidebar />, { state: { ...base, nav: { ...DEFAULT_NAV, expanded: ['p1'], quickOpen: true } } });
     const projectRow = screen.getByRole('button', { name: /^website/ }).closest('[data-menu-open], .group')!;
-    await user.click(within(projectRow as HTMLElement).getByRole('button', { name: 'Open in own window' }));
-    expect(pm().moveProject).toHaveBeenCalledWith('p2', expect.objectContaining({ kind: 'new-window' }));
+    await user.click(within(projectRow as HTMLElement).getByRole('button', { name: 'Open in new window' }));
+    expect(pm().openPlace).toHaveBeenCalledWith('p2', { newWindow: true });
     const chat = screen.getByRole('button', { name: /Fix login/ }).parentElement!;
-    await user.click(within(chat).getByRole('button', { name: 'Open in own window' }));
+    await user.click(within(chat).getByRole('button', { name: 'Open in new window' }));
     expect(pm().views.popOut).toHaveBeenCalledWith({ kind: 'session', projectId: 'p1', ref: { sessionId: 'a' } });
     const quick = screen.getByRole('button', { name: /Quick one/ }).parentElement!;
-    await user.click(within(quick).getByRole('button', { name: 'Open in own window' }));
+    await user.click(within(quick).getByRole('button', { name: 'Open in new window' }));
     expect(pm().views.popOut).toHaveBeenCalledWith({ kind: 'session', projectId: 'c1', ref: { sessionId: 'q' } });
   });
 
-  it('a project open in another window comes forward there instead of moving', async () => {
-    vi.mocked(pm().focusProjectElsewhere).mockResolvedValueOnce(true);
+  it('a project open in another window comes forward there instead of moving (the one open rule in main)', async () => {
     const { user } = renderWithIdx(<Sidebar />, { state: base });
     vi.mocked(pm().moveProject).mockClear();
     const projectRow = screen.getByRole('button', { name: /^idx/ }).closest('.group')!;
-    await user.click(within(projectRow as HTMLElement).getByRole('button', { name: 'Open in own window' }));
-    await waitFor(() => expect(pm().focusProjectElsewhere).toHaveBeenCalledWith('p1'));
+    await user.click(within(projectRow as HTMLElement).getByRole('button', { name: 'Open in new window' }));
+    await waitFor(() => expect(pm().openPlace).toHaveBeenCalledWith('p1', { newWindow: true }));
     expect(pm().moveProject).not.toHaveBeenCalled();
   });
 
@@ -109,15 +108,14 @@ describe('Sidebar (ticket 66): Quick chats', () => {
     return { projects: ps, sessions: ss };
   };
 
-  it('opens to the last few, newest first, with Show all; open/closed and Show all persist in nav', async () => {
+  it('ticket 76: opens to the newest few (capped), then "Show all N chats…" opens the quick chat browser; open/closed persists', async () => {
     const { user, store } = renderWithIdx(<Sidebar />, { state: { ...ready, ...many() } });
     await user.click(screen.getByRole('button', { name: /Quick chats/ }));
     expect(store.getState().nav.quickOpen).toBe(true);
     const rows = () => within(screen.getByRole('list', { name: 'Quick chats' })).getAllByRole('listitem').map((li) => li.getAttribute('data-quick-chat'));
-    expect(rows()).toEqual(['c0', 'c1', 'c2'].slice(0, RENDERER.nav.quickChatsVisible));
-    await user.click(screen.getByRole('button', { name: 'Show all 6' }));
-    expect(store.getState().nav.quickAll).toBe(true);
-    expect(rows()).toHaveLength(6);
+    expect(rows()).toEqual(['c0', 'c1', 'c2', 'c3', 'c4', 'c5'].slice(0, LISTS.sidebarQuickChats));
+    await user.click(screen.getByRole('button', { name: 'Show all 6 chats…' }));
+    expect(store.getState().browser).toEqual({ kind: 'chats', projectId: null });
   });
 
   it('collapsed, a quick chat waiting on you is still listed and counted', () => {
@@ -131,7 +129,7 @@ describe('Sidebar (ticket 66): Quick chats', () => {
   it('untitled chats read "New chat", never "New session"', () => {
     renderWithIdx(<Sidebar />, { state: { ...ready, nav: { ...DEFAULT_NAV, quickOpen: true, expanded: ['p1'] },
       projects: { c1: makeProject({ id: 'c1', name: 'chat-abc234', kind: 'sandbox' }), p1: projects.p1 },
-      sessions: { q: makeSession({ id: 'q', projectId: 'c1', title: 'New session' }), a: makeSession({ id: 'a', projectId: 'p1', title: 'New session' }) } } });
+      sessions: { q: makeSession({ id: 'q', projectId: 'c1', title: 'New session' }), a: makeSession({ id: 'a', projectId: 'p1', title: 'New session', lastEventAt: now }) } } });
     expect(screen.queryByText('New session')).toBeNull();
     expect(screen.getAllByText('New chat').length).toBeGreaterThanOrEqual(3); // the nav item, the quick chat and the project's chat
   });

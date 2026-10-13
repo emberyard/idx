@@ -1,4 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
+import { LIST_CAPS } from '#config';
+import { ArchiveSettings } from './Archive';
 import { describe, expect, it } from 'vitest';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProject, makeSession } from '../test/fixtures';
@@ -66,5 +68,17 @@ describe('Settings ▸ Archive', () => {
     const client = createFakeHost();
     renderWithIdx(ui, { client, state: { view: 'settings', settingsSection: 'archive' } });
     expect(await screen.findByText('Nothing archived')).toBeInTheDocument();
+  });
+});
+
+describe('ticket 76 archive scale', () => {
+  it('300 archived chats: capped with Show all, filterable', async () => {
+    const sessions = Array.from({ length: 300 }, (_, i) => makeSession({ id: `a${i}`, projectId: 'p1', title: `Old chat ${i}`, archived: true }));
+    const client = createFakeHost({ 'project.list': () => [], 'session.list': () => sessions });
+    const { user } = renderWithIdx(<ArchiveSettings />, { client });
+    const list = await screen.findByRole('list', { name: 'Archived chats' });
+    expect(within(list).getAllByRole('listitem')).toHaveLength(LIST_CAPS.archive);
+    await user.type(screen.getByRole('searchbox', { name: 'Filter archived chats' }), 'Old chat 299');
+    expect(within(screen.getByRole('list', { name: 'Archived chats' })).getAllByRole('listitem')).toHaveLength(1);
   });
 });

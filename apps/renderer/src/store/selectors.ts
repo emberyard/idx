@@ -81,7 +81,7 @@ export function windowPlaces(ids: readonly string[], projects: Record<string, Pr
 }
 
 /** One row of the sidebar's Chats list (D1): a quick-chat sandbox, its newest session and when it last moved. */
-export interface ChatRow { project: Project; session: Session | undefined; lastAt: number }
+export interface ChatRow { project: Project; session: Session | undefined; lastAt: number; /** ticket 76: sort key (never bumped by a click). */ activity?: number }
 /** Every live sandbox, newest activity first (Claude Desktop Recents). Pinned or not; sessions mid-Undo are skipped. */
 export function sidebarChats(s: Pick<IdxState, 'projects' | 'sessions' | 'pendingArchive'>): ChatRow[] {
   const newest = new Map<string, Session>();
@@ -94,9 +94,10 @@ export function sidebarChats(s: Pick<IdxState, 'projects' | 'sessions' | 'pendin
     .filter((p) => p.kind === 'sandbox' && !p.archived)
     .map((project) => {
       const session = newest.get(project.id);
-      return { project, session, lastAt: Math.max(project.lastOpenedAt, project.createdAt, session?.lastEventAt ?? 0) };
+      return { project, session, lastAt: Math.max(project.lastOpenedAt, project.createdAt, session?.lastEventAt ?? 0), activity: Math.max(project.createdAt, session?.lastEventAt ?? 0) };
     })
-    .sort((a, b) => b.lastAt - a.lastAt || b.project.createdAt - a.project.createdAt);
+    // ticket 76: ordered by genuine activity (a chat event, or creation), never by the last click.
+    .sort((a, b) => b.activity - a.activity || b.project.createdAt - a.project.createdAt);
 }
 /** A chat's display title: its newest session's title, else the sandbox name. */
 export const chatTitle = (row: Pick<ChatRow, 'project' | 'session'>): string => {
@@ -264,4 +265,113 @@ export function homeProjectList(s: Pick<IdxState, 'projects' | 'sessions' | 'pen
     .filter((p) => !q || projectLabel(p).toLowerCase().includes(q) || p.path.toLowerCase().includes(q))
     .map((p) => projectSummary(s, p))
     .sort(sort === 'name' ? (a, b) => projectLabel(a.project).localeCompare(projectLabel(b.project)) : (a, b) => b.lastAt - a.lastAt);
+}
+
+// ---- ticket 76 window roles ----
+
+/** The project this window is focused on (its own window, still holding it), else null: a main window. */
+export const focusedProjectId = (s: Pick<IdxState, 'dedicatedProjectId' | 'windowProjectIds' | 'projects'>): string | null =>
+  s.dedicatedProjectId && s.windowProjectIds.includes(s.dedicatedProjectId) && s.projects[s.dedicatedProjectId] && !s.projects[s.dedicatedProjectId]!.archived ? s.dedicatedProjectId : null;
+
+// ---- ticket 76 lists that scale (sidebar sections, browsers) ----
+
+/** Live chats per project, built once per change (500 projects × their chats would be quadratic otherwise). */
+export function chatsByProject(s: Pick<IdxState, 'sessions' | 'pendingArchive'>): Map<string, Session[]> {
+  const out = new Map<string, Session[]>();
+  for (const x of Object.values(s.sessions)) {
+    if (x.archived || s.pendingArchive[x.id] || x.kind === 'shell') continue;
+    const list = out.get(x.projectId);
+    if (list) list.push(x); else out.set(x.projectId, [x]);
+  }
+  return out;
+}
+
+/** Genuine activity only (a chat event, or the project being created): opening or clicking never changes it. */
+export const activityOf = (p: Project, chats: readonly Session[] | undefined): number =>
+  Math.max(p.createdAt, ...(chats ?? []).map((x) => x.lastEventAt));
+
+export interface ProjectInfo { project: Project; status: ProjectStatus; waiting: number; chats: number; activity: number; lastAt: number }
+/** projectSummary for many projects at once (one pass over sessions + attention). */
+export function projectInfos(s: Pick<IdxState, 'projects' | 'sessions' | 'pendingArchive' | 'attention'>, filter: (p: Project) => boolean = (p) => p.kind !== 'sandbox' && !p.archived): ProjectInfo[] {
+  const by = chatsByProject(s);
+  const urgentBySession = new Set(s.attention.filter((a) => URGENT.has(a.kind)).map((a) => a.sessionId));
+  const out: ProjectInfo[] = [];
+  for (const p of Object.values(s.projects)) {
+    if (!filter(p)) continue;
+    const chats = by.get(p.id) ?? [];
+    let waiting = 0;
+    let working = false;
+    for (const x of chats) {
+      if (x.status === 'needs_you' || x.status === 'error' || urgentBySession.has(x.id)) waiting++;
+      if (x.status === 'working') working = true;
+    }
+    const activity = activityOf(p, chats);
+    out.push({ project: p, status: waiting > 0 ? 'waiting' : working ? 'working' : 'idle', waiting, chats: chats.length, activity, lastAt: Math.max(activity, p.lastOpenedAt) });
+  }
+  return out;
+}
+
+/** Pinned projects in their manual order (rank), then name for any without a rank. */
+export const byPinRank = (a: Project, b: Project): number =>
+  (a.pinRank ?? Number.MAX_SAFE_INTEGER) - (b.pinRank ?? Number.MAX_SAFE_INTEGER) || a.name.localeCompare(b.name);
+
+export interface SidebarSections {
+  pinned: ProjectInfo[];
+  /** Active projects to show (capped), newest genuine activity first. */
+  active: ProjectInfo[];
+  /** Every live project (the "All projects…" count). */
+  total: number;
+}
+
+/**
+ * ticket 76 main-window sidebar: Pinned (manual order, never capped) and Active: open in any window, waiting on you,
+ * working, or used within `days`. Active is capped at `cap`; projects open in this window or waiting on you are always
+ * listed. Ordered by genuine activity (chat events), never by last click, so opening a project never moves a row.
+ */
+export function sidebarSections(
+  s: Pick<IdxState, 'projects' | 'sessions' | 'pendingArchive' | 'attention'>,
+  open: { here: ReadonlySet<string>; anywhere: ReadonlySet<string> },
+  now: number,
+  opts: { days: number; cap: number; dayMs: number },
+): SidebarSections {
+  const infos = projectInfos(s);
+  const pinned = infos.filter((i) => i.project.pinned).sort((a, b) => byPinRank(a.project, b.project));
+  const since = now - opts.days * opts.dayMs;
+  const candidates = infos
+    .filter((i) => !i.project.pinned && (open.anywhere.has(i.project.id) || open.here.has(i.project.id) || i.status !== 'idle' || i.lastAt >= since))
+    .sort((a, b) => b.activity - a.activity || a.project.name.localeCompare(b.project.name));
+  const must = (i: ProjectInfo) => open.here.has(i.project.id) || i.status === 'waiting';
+  const mustCount = candidates.filter(must).length;
+  let room = Math.max(0, opts.cap - mustCount);
+  const active = candidates.filter((i) => { if (must(i)) return true; if (room > 0) { room--; return true; } return false; });
+  return { pinned, active, total: infos.length };
+}
+
+export interface ChatSections { pinned: Session[]; active: Session[]; total: number }
+/**
+ * ticket 76: a project's chats in the sidebar: pinned chats, then active ones (working, waiting on you, the one in front,
+ * or used within `days`), newest first, capped at `cap` (the one in front and waiting chats always listed). The rest are
+ * one "Show all N chats…" away in the chat browser.
+ */
+export function chatSections(chats: readonly Session[], s: Pick<IdxState, 'attention'>, current: string | null, now: number, opts: { days: number; cap: number; dayMs: number }): ChatSections {
+  const since = now - opts.days * opts.dayMs;
+  const sorted = [...chats].sort((a, b) => b.lastEventAt - a.lastEventAt || b.createdAt - a.createdAt);
+  const pinned = sorted.filter((x) => x.pinned);
+  const must = (x: Session) => x.id === current || chatWaiting(s, x) || x.status === 'working';
+  const rest = sorted.filter((x) => !x.pinned && (must(x) || x.lastEventAt >= since || x.createdAt >= since));
+  let room = Math.max(0, opts.cap - rest.filter(must).length);
+  const active = rest.filter((x) => { if (must(x)) return true; if (room > 0) { room--; return true; } return false; });
+  return { pinned, active, total: chats.length };
+}
+
+export type BrowserSort = 'recent' | 'name' | 'status';
+const STATUS_RANK: Record<ProjectStatus, number> = { waiting: 0, working: 1, idle: 2 };
+/** ticket 76 project browser: every live project, filtered by name or path, sorted by activity, name or status. */
+export function browseProjects(infos: readonly ProjectInfo[], filter: string, sort: BrowserSort): ProjectInfo[] {
+  const q = filter.trim().toLowerCase();
+  const hit = q ? infos.filter((i) => projectLabel(i.project).toLowerCase().includes(q) || i.project.path.toLowerCase().includes(q)) : [...infos];
+  const byName = (a: ProjectInfo, b: ProjectInfo) => projectLabel(a.project).localeCompare(projectLabel(b.project));
+  return hit.sort(sort === 'name' ? byName
+    : sort === 'status' ? (a, b) => STATUS_RANK[a.status] - STATUS_RANK[b.status] || b.lastAt - a.lastAt
+    : (a, b) => b.lastAt - a.lastAt || byName(a, b));
 }

@@ -106,7 +106,7 @@ export function ProjectStrip() {
   const entries: MenuEntry[] = menuFor
     ? [
         // ticket 61: the window move is the headline of this menu (it was buried as "Move to new window").
-        { kind: 'item', id: 'new', label: 'Open in own window', icon: ExternalLink, onSelect: () => openOwnWindow(menuFor) },
+        { kind: 'item', id: 'new', label: 'Open in new window', icon: ExternalLink, onSelect: () => openOwnWindow(menuFor) },
         ...windows.map((w): MenuEntry => ({ kind: 'item', id: w.id, label: `Move to ${w.label}`, icon: AppWindow,
           onSelect: () => void preload().moveProject(menuFor, { kind: 'window', windowId: w.id, index: Number.MAX_SAFE_INTEGER }) })),
         { kind: 'separator', id: 'sep-open' },
@@ -207,7 +207,7 @@ export function ProjectStrip() {
             // Polish A: × replaces the leading icon on hover (no width change); middle-click closes too.
             <div role="presentation" className="group/tab relative flex min-w-0 shrink items-center">
             {id === activeId ? (
-            // The tab in front carries a visible menu (ticket 61): Open in own window, Rename, Reveal… (right-click still works).
+            // The tab in front carries a visible menu (ticket 61): Open in new window, Rename, Reveal… (right-click still works).
             <span className="inline-flex min-w-0 shrink items-center rounded-control bg-hover">
               {tabEl}
               <IconButton label={`${p.name}: project actions`} size="xs" variant="ghost-muted" aria-haspopup="menu" aria-expanded={menuFor === id}

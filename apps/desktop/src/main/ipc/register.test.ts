@@ -21,6 +21,7 @@ function setup() {
       reopenClosed: vi.fn(async () => 'w7'),
       windowOf: (p: string) => owners[p],
       focusProject: vi.fn((p: string) => owners[p]),
+      openPlace: vi.fn((p: string, from: string | undefined) => ({ windowId: owners[p] ?? from ?? 'w9', here: (owners[p] ?? from) === from })),
     },
     drag: { start: vi.fn(), drop: vi.fn(), end: vi.fn() },
     browser: {
@@ -81,6 +82,13 @@ describe('registerIpc', () => {
     expect(await call(IPC.windowFocusProject, ev(), 'p1')).toBe(false);
     expect(await call(IPC.windowFocusProject, ev(), 'nope')).toBe(false);
     expect(d.windows.moveProject).not.toHaveBeenCalled();
+  });
+  it('IDX-76: openPlace passes the asking window and validated options to the one open rule', async () => {
+    const { d, call, ev } = setup();
+    expect(await call(IPC.windowOpenPlace, ev(), 'p2', { sessionId: 's1' })).toEqual({ windowId: 'w2', here: false });
+    expect(d.windows.openPlace).toHaveBeenCalledWith('p2', 'w1', { sessionId: 's1' });
+    await call(IPC.windowOpenPlace, ev(), 'p9', { newWindow: true });
+    expect(d.windows.openPlace).toHaveBeenLastCalledWith('p9', 'w1', { newWindow: true });
   });
   it('drag sends never throw into the main process', () => {
     const { d, call, ev } = setup();

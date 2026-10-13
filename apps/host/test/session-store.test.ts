@@ -154,3 +154,29 @@ describe('SessionStore full-text search (audit Later)', () => {
     expect(store.searchMessages('0% done_', { limit: 10, radius: 10 }).map((x) => x.messageId)).toEqual(['m1']);
   });
 });
+
+describe('SessionStore preview (IDX-76)', () => {
+  it('backfills a preview from the first user text on list, stores it, and leaves chats without a prompt unset', () => {
+    const store = setup();
+    store.insertSession(sessionFixture({ id: 'a', title: 'hi' }));
+    store.insertSession(sessionFixture({ id: 'b', title: 'hi' }));
+    store.upsertMessage({ id: 'm0', sessionId: 'a', role: 'assistant', parts: [{ type: 'text', text: 'ignored' }], ts: 1 });
+    store.upsertMessage({ id: 'm1', sessionId: 'a', role: 'user', parts: [{ type: 'text', text: '  fix   the\nlogin bug ' }], ts: 2 });
+    store.upsertMessage({ id: 'm2', sessionId: 'a', role: 'user', parts: [{ type: 'text', text: 'later' }], ts: 3 });
+    const list = store.listSessions({});
+    expect(list.find((x) => x.id === 'a')?.preview).toBe('fix the login bug');
+    expect('preview' in list.find((x) => x.id === 'b')!).toBe(false);
+    expect(store.getSession('a')?.preview).toBe('fix the login bug');
+  });
+
+  it('setPreview collapses whitespace and cuts long prompts', () => {
+    const store = setup();
+    store.insertSession(sessionFixture({ id: 'a' }));
+    store.setPreview('a', `hello ${'word '.repeat(100)}`);
+    const p = store.getSession('a')!.preview!;
+    expect(p.startsWith('hello word')).toBe(true);
+    expect(p.endsWith('…')).toBe(true);
+    store.setPreview('a', '   ');
+    expect(store.getSession('a')!.preview).toBe(p);
+  });
+});

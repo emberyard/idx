@@ -82,10 +82,10 @@ describe('the pickers show the preselected choice as checked', () => {
     await user.click(screen.getByRole('button', { name: 'Model: Fam B 4.6' }));
     expect(screen.getByRole('menuitemcheckbox', { name: /Fam B 4.6/ })).toHaveAttribute('aria-checked', 'true');
   });
-  it('model falls back to Default when nothing was ever picked', async () => {
+  it('model falls back to Auto when nothing was ever picked', async () => {
     const { user } = renderWithIdx(<ModelPicker />, { state: state({ model: null, mode: 'ask', profileId: 'personal' }) });
     await user.click(screen.getByRole('button', { name: /^Model:/ }));
-    expect(screen.getByRole('menuitemcheckbox', { name: /^Default/ })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('menuitemcheckbox', { name: /^Auto/ })).toHaveAttribute('aria-checked', 'true');
   });
   it('mode and profile', async () => {
     const { user } = renderWithIdx(<><ModePicker /><ProfilePicker /></>, { state: state({ model: null, mode: 'plan', profileId: 'work' }) });

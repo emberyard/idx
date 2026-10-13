@@ -83,7 +83,7 @@ describe('ToolStep: one readable step per tool (ticket 64, parity gap 8)', () =>
     expect(screen.getByText('Version 2 adds X.')).toBeInTheDocument();
     unmount();
     step({ name: 'WebSearch', input: { query: 'vite 8' }, output: 'Links: [{"title":"Vite 8 is out","url":"https://vite.dev/blog"}]\n\nSummary' });
-    expect(screen.getByText('1 results')).toBeInTheDocument();
+    expect(screen.getByText('1 result')).toBeInTheDocument();
     await user.click(header('WebSearch'));
     expect(screen.getByText('Vite 8 is out')).toBeInTheDocument();
     expect(screen.getByText('vite.dev')).toBeInTheDocument();

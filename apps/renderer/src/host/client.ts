@@ -59,6 +59,7 @@ export function layoutToWire(l: RendererLayout): PanelLayout {
     ...(l.drawerTerminals ? { drawerTerminals: { ...l.drawerTerminals } } : {}),
     ...(l.emptyHome ? { emptyHome: true } : {}),
     ...(l.nav ? { nav: { ...l.nav, expanded: [...l.nav.expanded] } } : {}),
+    ...(l.dedicatedProjectId ? { dedicatedProjectId: l.dedicatedProjectId } : {}),
   };
 }
 
@@ -103,7 +104,9 @@ export function layoutFromWire(w: PanelLayout | undefined): RendererLayout {
     ...(w?.nav && typeof w.nav === 'object' ? { nav: navFromSaved(w.nav) } : {}),
     ...(w?.terminalTabs !== undefined ? { terminals: terminalsFromWire(w.terminalTabs) ?? {} } : {}),
     ...(w?.drawerTerminals !== undefined ? { drawerTerminals: drawerTerminalsFromWire(w.drawerTerminals) ?? {} } : {}),
-    ...(!w || Object.keys(w).length === 0 ? { fresh: true as const } : {}),
+    ...(typeof w?.dedicatedProjectId === 'string' ? { dedicatedProjectId: w.dedicatedProjectId } : {}),
+    // ticket 76: main writes the role (and the chat to show) into a window it just made; that is still a fresh window.
+    ...(!w || Object.keys(w).every((k) => k === 'dedicatedProjectId' || k === 'activeSessionByProject') ? { fresh: true as const } : {}),
   };
 }
 const windowFromWire = (w: WireWindow): Window => ({ ...w, layout: layoutFromWire(w.layout) });
@@ -135,6 +138,7 @@ const T: Partial<Record<keyof RpcMap, Translator>> = {
   'account.delete': { result: ok },
   'session.setAccount': { params: (p: RpcMap['session.setAccount']['params']) => ({ id: p.sessionId, profileId: p.profileId, ...(p.meteredConsent ? { meteredConsent: true } : {}) }) },
   'project.rename': { params: (p: { projectId: string; name: string }) => ({ id: p.projectId, name: p.name }) },
+  'project.setPinned': { params: (p: { projectId: string; pinned: boolean }) => ({ id: p.projectId, pinned: p.pinned }) },
   'project.promote': { params: (p: { projectId: string; destDir: string }) => ({ id: p.projectId, destDir: p.destDir }) },
   'session.messages': {
     params: (p: RpcMap['session.messages']['params']) => ({

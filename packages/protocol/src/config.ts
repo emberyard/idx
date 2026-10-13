@@ -567,6 +567,8 @@ export const LAYOUT = {
 export const MODELS = {
   /** The CLI's alias for "its own default"; passing it means "don't pass --model". */
   defaultAlias: 'default',
+  /** The Gemini CLI's alias for "pick the best model per task" (its model list reports it as a row). */
+  autoAlias: 'auto',
   /** Host cache of the last list a Claude driver reported, under the data dir. */
   cacheFile: 'model-cache.json',
   /** Renderer localStorage key for the model last picked per project. */
@@ -580,6 +582,30 @@ export const MODELS = {
   probeMaxAgeMs: 24 * 60 * 60 * 1000,
   /** A probe that has not answered by then is abandoned; the picker falls back to the cache or "default". */
   probeTimeoutMs: 20_000,
+  /** ticket 76, model picker: one flat list per chat agent. Copy only; model ids always come from the CLI. */
+  autoLabel: 'Auto',
+  /** One line under Auto, per agent. `now` is the model the alias resolves to today, when known. */
+  autoHint: {
+    claude: (now: string | null) => (now ? `Claude Code picks (now ${now})` : 'Claude Code picks the model'),
+    gemini: () => 'Gemini CLI picks Pro or Flash per message',
+  },
+  /** Section label above the list: the provider of the chat's agent. */
+  providerLabel: { claude: 'Claude', gemini: 'Gemini' },
+  /** A CLI description longer than this is cut with an ellipsis. */
+  descriptionMaxChars: 56,
+  /**
+   * With no CLI description, a generic hint from tier words in the id (first match wins, so `lite` beats `flash`).
+   * Words, not model ids.
+   */
+  tierHints: [
+    ['lite', 'Fastest, lightest'],
+    ['mini', 'Fastest, lightest'],
+    ['flash', 'Fast'],
+    ['pro', 'Most capable'],
+  ] as readonly (readonly [string, string])[],
+  /** An id with this word gets this appended to its hint. */
+  previewWord: 'preview',
+  previewLabel: 'Preview',
 } as const;
 
 /**
@@ -694,6 +720,61 @@ export const RENDERER = {
   nav: { quickChatsVisible: 3, homeQuickChats: 5, projectChatsVisible: 8 },
   /** Radix of the renderer's local ids (`<prefix>-<time>-<n>`). */
   localIdRadix: 36,
+} as const;
+
+/**
+ * IDX-76 lists that scale to hundreds of projects and chats. The sidebar shows Pinned + Active (open in a window,
+ * waiting on you, working, or used in the last `activeDays`), capped; everything else is one "All projects…" /
+ * "Show all N chats…" away in a searchable browser. Long lists are virtualised (fixed row heights, px).
+ */
+export const LISTS = {
+  /** A project or chat counts as "active" when used within this many days. */
+  activeDays: 7,
+  /** Sidebar caps before "All projects…" / "Show all N chats…". Pinned rows are never capped. */
+  sidebarActiveProjects: 12,
+  sidebarProjectChats: 8,
+  sidebarQuickChats: 5,
+  /**
+   * Stable order: the sidebar never re-sorts under the pointer. A re-sort waits for genuinely new activity, then for
+   * this long with the pointer out of the sidebar and no key or click in it.
+   */
+  resortIdleMs: 4000,
+  /** Virtual lists: rows rendered above and below the viewport, and the viewport assumed before it is measured. */
+  overscanRows: 8,
+  fallbackViewportPx: 640,
+  /** Row heights (px) of the virtualised browsers; the rows set exactly this height. */
+  rowPx: { project: 52, chat: 56, compact: 36 },
+  /** Browser pages render at most this many rows before virtualising kicks in (small lists stay plain DOM). */
+  virtualizeOver: 60,
+  /** A quick chat's distinguishing preview (first user message) is cut to this many characters. */
+  previewChars: 80,
+} as const;
+
+/**
+ * IDX-76 caps for the lists outside the sidebar and project browser (⌘K, Waiting on you, terminal and browser tab
+ * strips, Accounts, Diagnostics errors). A list over its cap shows "Show all N"; one over `filterOver` gets a filter box.
+ */
+export const LIST_CAPS = {
+  /** ⌘K with an empty query: rows per group (a typed query ranks everything, up to RENDERER.paletteLimit). */
+  palette: { Projects: 8, Chats: 12, 'From terminal': 8, Commands: 60, Messages: 20 },
+  /** "Waiting on you" rows before "Show all N"; expanded, the rail scrolls inside this many rows. */
+  railRows: 5,
+  railExpandedRows: 12,
+  /** Tabs shown in a terminal or browser tab strip before the rest move into a "N more" menu. */
+  tabStrip: 8,
+  /** Accounts per provider in Settings, and on Home, before "Show all N". */
+  accounts: 8,
+  homeAccounts: 4,
+  /** Diagnostics errors before "Show all N". */
+  errors: 20,
+  /** Settings ▸ Archive: archived projects / chats listed before "Show all N" (a filter appears past `filterOver`). */
+  archive: 25,
+  /** A list longer than this gets a filter box. */
+  filterOver: 10,
+  /** Same-titled chats: a preview this short or shorter is still a useful tell. */
+  secondaryPreviewChars: 40,
+  /** A same-titled chat older than today but within this many days reads "Mon 14:20"; older reads "12 Oct". */
+  weekdayWithinDays: 7,
 } as const;
 
 /**
@@ -1228,6 +1309,8 @@ export const SHORTCUTS = [
   { id: 'palette.move', keys: ['up', 'down'], label: 'Move through results', scope: 'palette' },
   { id: 'palette.open', keys: ['enter'], label: 'Open the result', scope: 'palette' },
   { id: 'palette.close', keys: ['esc'], label: 'Close the palette', scope: 'palette' },
+  // IDX-76: in the project / chat browsers (and ⌘K's project rows): open the highlighted row in a new window.
+  { id: 'palette.openNewWindow', keys: ['mod+enter'], label: 'Open the result in a new window', scope: 'palette' },
   // Find bar (⌘F). Handled by chat/FindBar.tsx.
   { id: 'find.next', keys: ['enter'], label: 'Next match', scope: 'find' },
   { id: 'find.prev', keys: ['shift+enter'], label: 'Previous match', scope: 'find' },
@@ -1625,3 +1708,16 @@ export const OBSERVABILITY = {
   menuCommand: 'report-issue',
 } as const;
 export type TimingName = (typeof OBSERVABILITY.timings)[number];
+
+// ---------------------------------------------------------------------------------------------------------------
+// ticket 76 (menus): floating menus, keyboard navigation and the flat model picker.
+// ---------------------------------------------------------------------------------------------------------------
+
+/** Menus and listboxes: keyboard paging and type-ahead. */
+export const MENUS = {
+  /** PageUp / PageDown move the active item by this many rows. */
+  pageStep: 8,
+  /** Type-ahead letters typed within this window build one prefix ("so" jumps to "Sonnet…"). */
+  typeaheadResetMs: 700,
+} as const;
+

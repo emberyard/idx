@@ -19,3 +19,4 @@ export * from './Tabs';
 export * from './ResizeHandle';
 export * from './Truncate';
 export * from './presence';
+export * from './VirtualList';

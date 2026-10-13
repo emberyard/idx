@@ -101,6 +101,8 @@ export function registerCoreHandlers(
   server.handle('project.unarchive', (p) => s.projects.unarchive(p.id));
   server.handle('project.saveAsProject', (p) => s.projects.saveAsProject(p.id));
   server.handle('project.rename', (p) => s.projects.rename(p.id, p.name));
+  server.handle('project.setPinned', (p) => s.projects.setPinned(p.id, p.pinned));
+  server.handle('project.reorderPinned', (p) => s.projects.reorderPinned(p.ids));
 
   server.handle('session.list', (p) => s.sessions.list(p));
   server.handle('session.create', (p) => s.sessions.create(p));

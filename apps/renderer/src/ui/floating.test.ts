@@ -4,7 +4,7 @@ import { placeFloating } from './floating';
 const vp = { width: 1000, height: 800 };
 it('places below the anchor, aligned to start', () => {
   const r = placeFloating({ left: 100, top: 100, width: 80, height: 32 }, { width: 200, height: 100 }, { side: 'bottom', align: 'start', viewport: vp });
-  expect(r).toEqual({ left: 100, top: 138, side: 'bottom' });
+  expect(r).toEqual({ left: 100, top: 138, side: 'bottom', maxHeight: 800 - 8 - 138 });
 });
 it('flips to top when there is no room below', () => {
   const r = placeFloating({ left: 100, top: 750, width: 80, height: 32 }, { width: 200, height: 100 }, { side: 'bottom', align: 'start', viewport: vp });
@@ -14,4 +14,39 @@ it('flips to top when there is no room below', () => {
 it('clamps inside the viewport margin', () => {
   const r = placeFloating({ left: 950, top: 100, width: 40, height: 32 }, { width: 200, height: 100 }, { side: 'bottom', align: 'start', viewport: vp });
   expect(r.left).toBe(1000 - 8 - 200);
+});
+
+// ticket 76: collision-aware placement.
+it('flips up from a bottom-edge control (composer) and caps to the room above', () => {
+  const a = { left: 100, top: 760, width: 80, height: 28 };
+  const r = placeFloating(a, { width: 200, height: 300 }, { side: 'bottom', align: 'start', viewport: vp });
+  expect(r.side).toBe('top');
+  expect(r.maxHeight).toBe(760 - 6 - 8);
+  expect(r.top).toBe(760 - 6 - 300);
+});
+it('keeps the preferred side when it fits', () => {
+  const r = placeFloating({ left: 100, top: 400, width: 80, height: 32 }, { width: 200, height: 300 }, { side: 'top', align: 'start', viewport: vp });
+  expect(r.side).toBe('top');
+  expect(r.top).toBe(400 - 6 - 300);
+});
+it('when neither side fits, takes the side with more room and caps maxHeight to it', () => {
+  const short = { width: 1000, height: 400 };
+  const below = placeFloating({ left: 100, top: 100, width: 80, height: 32 }, { width: 200, height: 600 }, { side: 'top', align: 'start', viewport: short });
+  expect(below.side).toBe('bottom');
+  expect(below.maxHeight).toBe(400 - 8 - (132 + 6));
+  expect(below.top).toBe(138);
+  const above = placeFloating({ left: 100, top: 300, width: 80, height: 32 }, { width: 200, height: 600 }, { side: 'bottom', align: 'start', viewport: short });
+  expect(above.side).toBe('top');
+  expect(above.maxHeight).toBe(300 - 6 - 8);
+  // Capped to the room: top edge sits at the viewport margin, never off-screen.
+  expect(above.top).toBe(8);
+});
+it('shifts inside the viewport on the left edge and when wider than the viewport', () => {
+  expect(placeFloating({ left: 2, top: 100, width: 40, height: 32 }, { width: 200, height: 100 }, { side: 'bottom', align: 'end', viewport: vp }).left).toBe(8);
+  expect(placeFloating({ left: 100, top: 100, width: 40, height: 32 }, { width: 2000, height: 100 }, { side: 'bottom', align: 'start', viewport: vp }).left).toBe(8);
+});
+it('maxHeight is never negative for an anchor at the very edge', () => {
+  const r = placeFloating({ left: 100, top: 0, width: 80, height: 800 }, { width: 200, height: 100 }, { side: 'bottom', align: 'start', viewport: vp });
+  expect(r.maxHeight).toBe(0);
+  expect(r.top).toBeGreaterThanOrEqual(8);
 });

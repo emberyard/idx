@@ -207,7 +207,7 @@ it('the tab menu is keyboard-operable: Shift+F10 / the Menu key open it, arrows 
   expect(tab).toHaveFocus();
   fireEvent.keyDown(tab, { key: 'ContextMenu' });
   await screen.findByRole('menu', { name: 'Project tab' });
-  await user.keyboard('{ArrowDown}{ArrowDown}{Enter}'); // Open in own window, Rename, Reveal in Finder
+  await user.keyboard('{ArrowDown}{ArrowDown}{Enter}'); // Open in new window, Rename, Reveal in Finder
   expect(pm().revealInFinder).toHaveBeenCalledWith('/sb/seven');
 });
 it('Polish A: the × closes the tab without archiving it; middle-click does too', async () => {
