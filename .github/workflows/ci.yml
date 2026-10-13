@@ -30,7 +30,10 @@ jobs:
             echo "::error::PR title must contain a Jira key like IDX-83: $PR_TITLE"; exit 1
           fi
 
-  gate:
+  # Shared setup is ~15 s (pnpm store comes from the actions cache keyed on pnpm-lock.yaml), so the slow work is split
+  # across parallel jobs instead of one serial job. Electron/electron-builder binaries are never downloaded in CI
+  # (lazy fetch, packaging only happens on the self-hosted Mac), and tsc/vite finish in seconds, so nothing else to cache.
+  check:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -49,12 +52,48 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
 
-      # Desktop tests mock or type-import electron only; nothing opens a display, so no xvfb.
       - name: Typecheck
         run: pnpm typecheck
 
-      - name: Test
-        run: pnpm test
+      # Everything except the renderer (226 s of the old 320 s gate): that one is sharded in its own jobs below.
+      - name: Test (all packages except the renderer)
+        run: pnpm -r --if-present --filter '!@idx/renderer' test
 
       - name: Build
         run: pnpm build
+
+  # Renderer tests (jsdom, 149 files) are the long pole, so they run as parallel shards.
+  renderer-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      # Desktop tests mock or type-import electron only; nothing opens a display, so no xvfb.
+      - name: Test renderer (shard ${{ matrix.shard }}/4)
+        run: pnpm --filter @idx/renderer exec vitest run --shard=${{ matrix.shard }}/4
+
+  # The required status check. Stays named "gate" (branch protection) and is green only when every job above is.
+  # Release reads this check run on the tagged commit to skip a duplicate test run (scripts/release-gate-status.sh).
+  gate:
+    needs: [check, renderer-test]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: All gate jobs passed
+        env:
+          RESULTS: ${{ needs.check.result }} ${{ needs.renderer-test.result }}
+        run: |
+          echo "check/renderer-test: $RESULTS"
+          [ "$RESULTS" = "success success" ]

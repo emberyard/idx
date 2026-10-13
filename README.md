@@ -68,11 +68,18 @@ has no signing identity.
 
 ## Release
 
-1. Bump `apps/desktop/package.json` `version`.
-2. Push a tag `v<that version>`.
-3. `.github/workflows/release.yml` runs on the self-hosted macOS ARM64 runner: gate, then
-   `package:release --publish always`. That signs, notarizes and publishes to the public `emberyard/idx-releases`
-   repo, which installed apps poll through electron-updater.
+No separate bump PR. The version bump rides in the LAST fix PR of the release (all `package.json` versions, plus the
+status line in `CLAUDE.md`), so squash-merging that PR puts the release version on `main` in one commit.
+
+1. In the last fix PR, bump `version` in every `package.json` (the Release workflow fails if `apps/desktop` differs from the tag).
+2. Wait for CI on the squash commit on `main` to finish green (the `gate` check).
+3. Tag that commit and push the tag: `git tag v<version> <sha> && git push origin v<version>`.
+4. `.github/workflows/release.yml` runs on the self-hosted macOS ARM64 runner: install, typecheck, build, then the
+   tests only if CI's `gate` is not already green on the tagged commit (`scripts/release-gate-status.sh`; it waits up
+   to 8 min for a still-running gate). Then it signs, notarizes and staples, uploads sequentially and publishes to the
+   public `emberyard/idx-releases` repo, which installed apps poll through electron-updater.
+
+Branch protection is untouched: nothing pushes to `main` except through a PR with `gate` and `ticket-key`.
 
 Secrets on the repo, by name: `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `CSC_LINK`, `CSC_KEY_PASSWORD`,
 `GH_PAT` (write access to `emberyard/idx-releases`).
@@ -86,7 +93,8 @@ pnpm typecheck && pnpm test && pnpm build
 ```
 
 Run it before every commit. CI (`.github/workflows/ci.yml`) runs the same on ubuntu-latest for pushes to
-`main` and for pull requests.
+`main` and for pull requests, as parallel jobs (`check`: typecheck, non-renderer tests, build; `renderer-test`: 4
+vitest shards) behind one required wrapper check named `gate` (about 3 min wall-clock, down from about 5.5).
 
 ## Live tests
 
