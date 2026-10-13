@@ -1,10 +1,12 @@
 /** The renderer's single config entry point (subpath import `#config`); everything comes from @idx/protocol. */
 export {
-  PRODUCT_NAME, APP_ID, RENDERER, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, QUICK_CHAT_NAME_PREFIX, QUICK_CHAT_ID_LENGTH, SANDBOX_CLEANUP_MAX_DAYS, MODELS, URGENT_ATTENTION_KINDS,
+  PRODUCT_NAME, APP_ID, RENDERER, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, QUICK_CHAT_NAME_PREFIX, QUICK_CHAT_ID_LENGTH, SANDBOX_CLEANUP_MAX_DAYS, MODELS, URGENT_ATTENTION_KINDS,
   PERMISSION_MODES, PERMISSION_MODE_IDS, DEFAULT_PERMISSION_MODE, permissionModeInfo, PERMISSION_ANSWER, LAYOUT, PERF, HISTORY, LIFECYCLE, AGENT_ACTIVITY, CLAUDE_CLI, SHORTCUTS, SHORTCUT_SCOPE_LABELS, shortcutInfo, keysFor, EDITORS, EDITOR_IDS, SYSTEM_EDITOR_LABEL, editorLabel, OPEN_IN, GEMINI_SIGN_IN, FILES_PANEL, COMPOSER, ABOUT, UPDATE_PILL, UNITS, DAY_MS, SEARCH, MCP, SECRETS, TERMINAL_CHATS, PHONE_ACCESS, GEMINI_CLI, GEMINI_ERRORS, GEMINI_AUTH_LABELS,
   BROWSER, BROWSER_DEVICES, BROWSER_THROTTLE,
 } from '@idx/protocol/config';
 export { DATA_REMOVAL } from '@idx/protocol/config-desktop';
+export { OBSERVABILITY } from '@idx/protocol/config';
+export type { TimingName } from '@idx/protocol/config';
 export type { PhoneAccessDefault, ShortcutId, ShortcutInfo, ShortcutScope, EditorChoice, EditorId, GeminiSignIn, OpenInTarget } from '@idx/protocol/config';
 
 /** ticket 63: renderer-only keys and copy for terminal parity. */

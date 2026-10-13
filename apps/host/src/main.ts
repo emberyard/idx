@@ -4,6 +4,10 @@ import { defaultDrivers, defaultModelProbe } from './drivers.js';
 import { installLastResortHandlers } from './last-resort.js';
 import { readFirstLine } from './secrets/stdin-token.js';
 import { startHost } from './start-host.js';
+import { hostObservability } from './observability.js';
+import { HOST_VERSION } from './version.js';
+import { idxPaths, idxPathsFromRoot } from '@idx/protocol/config';
+import { homedir } from 'node:os';
 
 // Switch test (13 Oct): never inherit a Claude Code session's identity (IDX started from inside one); every Claude this
 // host starts (chats, terminals, the model probe) gets a clean env and keeps its transcript.
@@ -16,7 +20,9 @@ const secretsProviderToken = process.env[ENV_SECRETS_PROVIDER_STDIN] === '1'
   : undefined;
 delete process.env[ENV_SECRETS_PROVIDER_STDIN];
 const dataDir = process.env[ENV_DATA_DIR];
-installLastResortHandlers(process, (message, extra) => { console.error(`[idx-host] ${message}`, extra ?? ''); });
+// IDX-67: structured, rotated, redacted host log (`logs/host.jsonl`) and error records (`diagnostics/errors.jsonl`).
+const obs = hostObservability(dataDir ? idxPathsFromRoot(dataDir) : idxPaths(homedir()), HOST_VERSION);
+installLastResortHandlers(process, obs.log, obs.record);
 
 // IDX-46: the Claude driver spawns whatever `claude` the host resolved; with the real driver every Claude launch
 // first checks that one exists (the fake driver needs none).
@@ -27,6 +33,7 @@ const host = await startHost({
   ...(process.env[ENV_FAKE_DRIVER] === '1' ? {} : { claudeDefaults: () => readClaudeDefaults(), checkTranscripts: true }),
   modelProbe: ({ claudeCli, paths }) => defaultModelProbe(process.env, { ensureClaude: () => claudeCli.ensure(), cwd: paths.root }),
   secretsProviderToken, ...(dataDir ? { dataDir } : {}),
+  log: obs.log, errors: obs.errors,
 });
 // The only stdout line. The desktop supervisor matches on pid; the token is read from the 0600 lockfile, never printed.
 process.stdout.write(`${JSON.stringify({ type: 'ready', port: host.port, pid: process.pid })}\n`);

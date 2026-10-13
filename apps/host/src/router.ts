@@ -1,4 +1,4 @@
-import { PROTOCOL_VERSION } from '@idx/protocol/config';
+import { PROTOCOL_VERSION, UNITS } from '@idx/protocol/config';
 import type { RpcServer } from '@idx/protocol/rpc/server';
 import type { AttentionService } from './attention/attention-service.js';
 import type { ClaudeCliService } from './claude/cli-service.js';
@@ -10,6 +10,9 @@ import type { SessionService } from './sessions/session-service.js';
 import type { SettingsService } from './settings/settings-service.js';
 import type { WindowService } from './windows/window-service.js';
 import type { ViewService } from './views/view-service.js';
+import type { MetricsService } from './metrics/metrics-service.js';
+import { sdkVersions } from './util/package-versions.js';
+import { statSync } from 'node:fs';
 
 export interface HostServices {
   profiles: ProfileService;
@@ -22,6 +25,8 @@ export interface HostServices {
   secrets: SecretStore;
   claudeCli: ClaudeCliService;
   geminiCli: GeminiCliService;
+  /** IDX-67 (optional so older test wiring keeps compiling; startHost always passes it). */
+  metrics?: MetricsService | undefined;
 }
 
 const ok = { ok: true as const };
@@ -29,8 +34,27 @@ const ok = { ok: true as const };
 export function registerCoreHandlers(
   server: Pick<RpcServer, 'handle'>,
   s: HostServices,
-  info: { version: string; now: () => number },
+  info: { version: string; now: () => number; terminals?: () => number; dbPath?: string },
 ): void {
+  // IDX-67: Settings ▸ Diagnostics and the Report bundle. Counts and versions only, never content.
+  server.handle('diagnostics.info', () => {
+    const all = s.sessions.list({ includeArchived: true });
+    const mem = process.memoryUsage();
+    let dbBytes = 0;
+    if (info.dbPath) for (const suffix of ['', '-wal']) { try { dbBytes += statSync(info.dbPath + suffix).size; } catch { /* absent */ } }
+    return {
+      hostVersion: info.version, protocol: PROTOCOL_VERSION, nodeVersion: process.versions.node, pid: process.pid,
+      uptimeMs: Math.round(process.uptime() * UNITS.secondMs),
+      memory: { rssBytes: mem.rss, heapUsedBytes: mem.heapUsed },
+      sessions: { total: all.length, live: s.sessions.liveCount(), working: all.filter((x) => x.status === 'working').length },
+      terminals: info.terminals?.() ?? 0,
+      sdk: sdkVersions(),
+      dbBytes,
+    };
+  });
+  server.handle('metrics.week', (p) => s.metrics?.week(p.days) ?? { days: [], timings: {} });
+  server.handle('metrics.record', (p) => { s.metrics?.timing(p.timing, p.ms); return ok; });
+
   server.handle('host.ping', () => ({ pong: true as const, ts: info.now() }));
   server.handle('host.version', () => ({ version: info.version, protocol: PROTOCOL_VERSION }));
   server.handle('profile.list', () => s.profiles.listPublic());
@@ -59,6 +83,7 @@ export function registerCoreHandlers(
   });
   server.handle('project.open', (p) => s.projects.open(p.id));
   server.handle('project.unarchive', (p) => s.projects.unarchive(p.id));
+  server.handle('project.saveAsProject', (p) => s.projects.saveAsProject(p.id));
   server.handle('project.rename', (p) => s.projects.rename(p.id, p.name));
 
   server.handle('session.list', (p) => s.sessions.list(p));

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { MenuItemConstructorOptions } from 'electron';
 import type { MenuCommand } from '../../shared/bridge';
-import { ABOUT, SHORTCUTS, shortcutAccelerator } from '@idx/protocol/config';
+import { ABOUT, OBSERVABILITY, SHORTCUTS, shortcutAccelerator } from '@idx/protocol/config';
 import { DATA_REMOVAL, HELP_MENU } from '@idx/protocol/config-desktop';
 import { buildAppMenuTemplate } from './app-menu';
 
@@ -40,11 +40,13 @@ describe('buildAppMenuTemplate', () => {
     run('Cmd+L');
     expect(sent).toEqual(['prev-project', 'next-project', 'focus-composer']);
   });
-  it('Go › Home ⌘⇧H sends go-home (IDX-25), first in the Go menu', () => {
+  it('Go › Home ⌘0 sends go-home (IDX-25, ⌘0 since IDX-66; ⌘⇧H stays a renderer key), first in the Go menu', () => {
     const { sent, items, run } = setup();
-    run('Cmd+Shift+H');
+    run('Cmd+0');
     expect(sent).toEqual(['go-home']);
-    expect(items.find((i) => i.accelerator === 'Cmd+Shift+H')?.label).toBe('Home');
+    expect(items.find((i) => i.accelerator === 'Cmd+0')?.label).toBe('Home');
+    // Actual Size moved off ⌘0.
+    expect(items.find((i) => i.role === 'resetZoom')?.accelerator).toBe('Cmd+Shift+0');
     const go = buildAppMenuTemplate(setup().deps).find((m) => m.label === 'Go');
     expect((go?.submenu as MenuItemConstructorOptions[])[0]?.label).toBe('Home');
   });
@@ -98,15 +100,16 @@ describe('Chat menu session actions (IDX-22)', () => {
 });
 
 describe('Help menu (IDX-41)', () => {
-  it('exists, last, and opens the website, release notes and the issue tracker', () => {
-    const { deps } = setup();
+  it('exists, last, and opens the website and release notes; Report an Issue… opens the local report (IDX-67)', () => {
+    const { deps, sent } = setup();
     const top = buildAppMenuTemplate(deps);
     const help = top.at(-1);
     expect(help?.role).toBe('help');
     const items = (help?.submenu as MenuItemConstructorOptions[]).filter((i) => i.type !== 'separator');
     expect(items.map((i) => i.label)).toEqual(['IDX Website', 'Release Notes', 'Report an Issue…', 'Uninstall IDX…']);
     for (const i of items.slice(0, 3)) (i.click as () => void)();
-    expect(deps.openExternal.mock.calls.map(([u]) => u)).toEqual([ABOUT.siteUrl, HELP_MENU.releaseNotesUrl, ABOUT.issuesUrl]);
+    expect(deps.openExternal.mock.calls.map(([u]) => u)).toEqual([ABOUT.siteUrl, HELP_MENU.releaseNotesUrl]);
+    expect(sent).toEqual([OBSERVABILITY.menuCommand]);
   });
 
   it('Uninstall IDX… opens Settings ▸ Data & privacy (IDX-51)', () => {

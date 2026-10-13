@@ -14,14 +14,16 @@ export function createLazyRegistry(client: HostClient): TerminalRegistry {
     loading ??= import('./default-registry.js').then((m) => (real = m.createDefaultRegistry(client)));
     return loading;
   };
-  const lazy: Pick<TerminalRegistry, 'has' | 'attach' | 'detach' | 'fitAndSync' | 'applyAppearance' | 'dispose'> = {
+  const lazy: Pick<TerminalRegistry, 'has' | 'attach' | 'detach' | 'fitAndSync' | 'applyAppearance' | 'dispose' | 'rerun'> = {
     has: (id) => real?.has(id) ?? false,
     attach: async (container, p) => (await load()).attach(container, p),
     // Before the module loads nothing is mounted, so there is nothing to detach, size or restyle.
     detach: (id, lease) => real?.detach(id, lease),
     fitAndSync: (id) => real?.fitAndSync(id),
     applyAppearance: (a) => real?.applyAppearance(a),
-    dispose: (id) => real?.dispose(id),
+    // A tab closed before any terminal mounted still has a PTY / saved output on the host: load, then close it.
+    dispose: (id) => { if (real) real.dispose(id); else void load().then((r) => r.dispose(id)) },
+    rerun: async (id) => { await (await load()).rerun(id) },
   };
   return lazy as TerminalRegistry;
 }

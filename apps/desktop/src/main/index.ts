@@ -1,8 +1,12 @@
-import { BrowserWindow, Menu, app, dialog, ipcMain, nativeTheme, powerMonitor, safeStorage, screen, shell } from 'electron';
-import { createWriteStream, mkdirSync, readFileSync } from 'node:fs';
+import { BrowserWindow, Menu, app, crashReporter, dialog, ipcMain, nativeTheme, powerMonitor, safeStorage, screen, shell } from 'electron';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { arch, cpus, freemem, homedir, release, totalmem, uptime as osUptime } from 'node:os';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { join } from 'node:path';
-import { ENV_SECRETS_PROVIDER_STDIN, SECRETS, idxPathsFromRoot, scrubClaudeSessionEnv } from '@idx/protocol/config';
+import { DATA_PERMISSIONS, ENV_SECRETS_PROVIDER_STDIN, OBSERVABILITY, SECRETS, UNITS, idxPathsFromRoot, scrubClaudeSessionEnv } from '@idx/protocol/config';
+import { MainObservability } from './obs/main-obs';
+import { buildBundle, previewOf } from './obs/bundle';
+import { writeZip } from '@idx/protocol/zip';
 import { runtimeIdentity } from './identity';
 import * as C from '@idx/protocol/config-desktop';
 import { windowBackground } from '@idx/tokens';
@@ -61,10 +65,25 @@ app.setPath('userData', resolveDataDir({ appData: app.getPath('appData'), flavor
 
 registerFileSchemePrivileged(); // before ready
 
+// IDX-67: crash reports stay on this Mac (never uploaded), in the data folder; started before any renderer exists.
+app.setPath('crashDumps', join(app.getPath('userData'), OBSERVABILITY.crashes.dir));
+crashReporter.start({ uploadToServer: false, compress: true, productName: PRODUCT_NAME });
+
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   void main();
+}
+
+/** IDX-67: the supervisor, once it exists (Diagnostics shows its pid). */
+let supervisorRef: HostSupervisor | undefined;
+
+/** A host call that gives up after `ms` (the bundle never hangs on a stuck host). */
+function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error(`${what} timed out`)), ms);
+    p.then((v) => { clearTimeout(t); resolve(v); }, (e: unknown) => { clearTimeout(t); reject(e instanceof Error ? e : new Error(String(e))); });
+  });
 }
 
 /** IDX-7 dev test hook: the notification click path (set once it exists). */
@@ -79,10 +98,43 @@ async function main(): Promise<void> {
   mkdirSync(join(userData, 'logs'), { recursive: true });
   const clipboardImageDir = join(userData, C.CLIPBOARD_IMAGE_DIR);
   mkdirSync(clipboardImageDir, { recursive: true });
-  const logFile = createWriteStream(join(userData, 'logs', 'main.log'), { flags: 'a' });
-  setLogSink((line) => { logFile.write(`${line}\n`); });
+  // IDX-67: one rotated, redacted JSON-lines log (logs/main.jsonl), shared error records, crash dumps, host restarts.
+  const obs = new MainObservability({
+    dataDir: userData, home: homedir(), version: app.getVersion(),
+    app: { name: PRODUCT_NAME, version: app.getVersion(), flavor: FLAVOR, packaged: app.isPackaged },
+    runtime: { electron: process.versions.electron, chrome: process.versions.chrome, node: process.versions.node, v8: process.versions.v8 },
+    os: { platform: process.platform, release: release(), arch: arch() },
+    uptimeMs: () => process.uptime() * UNITS.secondMs,
+    rssBytes: () => process.memoryUsage().rss,
+    hostPid: () => supervisorRef?.currentPid,
+    echo: (line, level) => { if (level === 'error') console.error(line); else if (level === 'warn') console.warn(line); else console.log(line); },
+  });
+  const scoped = new Map<string, ReturnType<MainObservability['logger']>>();
+  setLogSink((scope, level, msg) => {
+    let l = scoped.get(scope);
+    if (!l) { l = obs.logger(scope); scoped.set(scope, l); }
+    l(level, msg);
+  });
   const log = createLogger('main');
   if (SCRUBBED_ENV.length > 0) log('info', `removed inherited Claude Code session env: ${SCRUBBED_ENV.join(', ')}`);
+  // A main-process bug is recorded and noticed; the app keeps running (Electron's default is a blocking dialog).
+  process.on('uncaughtException', (err) => { log('error', `uncaught exception: ${err instanceof Error ? err.message : String(err)}`); obs.fault('uncaught', err); });
+  process.on('unhandledRejection', (reason) => { log('error', `unhandled rejection: ${reason instanceof Error ? reason.message : String(reason)}`); obs.fault('unhandledRejection', reason); });
+  const scanDumps = (): void => { try { obs.scanCrashDumps(); } catch (err) { log('warn', `crash dump scan failed: ${String(err)}`); } };
+  scanDumps();
+  // Helpers ending while the app quits are not failures (Electron reports them as 'killed').
+  let quitting = false;
+  app.on('will-quit', () => { quitting = true; });
+  app.on('render-process-gone', (_e, _wc, details) => {
+    if (quitting) return;
+    obs.processGone('renderer', details.reason, details.exitCode, true);
+    setTimeout(scanDumps, C.OBS_DUMP_SCAN_DELAY_MS);
+  });
+  app.on('child-process-gone', (_e, details) => {
+    if (quitting) return;
+    obs.processGone(details.type === 'GPU' ? 'gpu' : details.type.toLowerCase(), details.reason, details.exitCode, details.type === 'GPU');
+    setTimeout(scanDumps, C.OBS_DUMP_SCAN_DELAY_MS);
+  });
 
   const lockPath = idxPathsFromRoot(userData).lockfile;
   const providerTokenFile = join(userData, SECRETS.providerTokenFile);
@@ -108,6 +160,7 @@ async function main(): Promise<void> {
       ping: (endpoint) => pingHost(endpoint, C.HOST_PING_TIMEOUT_MS, protocolClientFactory),
       now: Date.now,
       log: createLogger('host'),
+      onDown: (reason, pid) => { obs.hostDown(reason, pid); },
     },
     {
       baseMs: C.HOST_RESTART_BASE_MS, maxMs: C.HOST_RESTART_MAX_MS, stableResetMs: C.HOST_STABLE_RESET_MS,
@@ -116,6 +169,7 @@ async function main(): Promise<void> {
     },
   );
 
+  supervisorRef = supervisor;
   // IDX-49: a Mac sleep pauses the host watchdog (and re-checks the socket on wake); it never restarts the host.
   wireSleepWake({ power: powerMonitor, supervisor, host, socketCheckMs: C.HOST_RESUME_SOCKET_CHECK_MS, log: createLogger('power') });
   // Live test hook (dev builds only, opt-in by env): lets a scratch instance fire the real powerMonitor events.
@@ -186,6 +240,53 @@ async function main(): Promise<void> {
 
   const browserStateFile = join(userData, C.BROWSER_STATE_FILE);
   const saveBrowserState = debounced((state: SavedBrowser) => { writeBrowserState(browserStateFile, state, log); }, C.BROWSER_STATE_SAVE_DEBOUNCE_MS);
+  obs.onNotice((n) => { windows.broadcast(IPC.obsNotice, n); });
+  // IDX-67 Help ▸ Report an Issue…: built in main (it can read the logs and ask the host); saved, never uploaded.
+  const bundleDeps = {
+    obs,
+    host: (method: Parameters<HostConnection['request']>[0], params: unknown) => withTimeout(host.request(method, params), C.OBS_HOST_CALL_TIMEOUT_MS, method),
+    home: homedir(),
+    now: () => new Date(),
+    system: () => ({
+      platform: process.platform, release: release(), arch: arch(), cpu: cpus()[0]?.model ?? 'unknown', cpuCount: cpus().length,
+      memoryBytes: totalmem(), freeMemoryBytes: freemem(), uptimeS: Math.round(osUptime()), locale: app.getLocale(),
+    }),
+  };
+  // Dev builds may redirect it (live checks); a redirected save is not revealed (no Finder window from a hidden run).
+  const downloadsOverride = FLAVOR === 'dev' ? process.env[C.ENV_DOWNLOADS_DIR] : undefined;
+  const downloadsDir = (): string => downloadsOverride || app.getPath('downloads');
+  const obsIpc = {
+    diagnostics: () => obs.diagnostics(),
+    clearErrors: () => { obs.errors.clear(); },
+    startupMs: () => obs.claimStartup(),
+    bundlePreview: async (note: string) => { const b = await buildBundle(bundleDeps, note); return previewOf(b.fileName, b.entries); },
+    bundleSave: async (note: string) => {
+      try {
+        const b = await buildBundle(bundleDeps, note);
+        const dir = downloadsDir();
+        mkdirSync(dir, { recursive: true });
+        const path = join(dir, b.fileName);
+        writeFileSync(path, writeZip(b.entries), { mode: DATA_PERMISSIONS.fileMode });
+        if (!downloadsOverride) shell.showItemInFolder(path);
+        log('info', `diagnostics bundle saved (${b.entries.length} files)`);
+        return { ok: true as const, path };
+      } catch (err) {
+        return { ok: false as const, message: err instanceof Error ? err.message : String(err) };
+      }
+    },
+    revealLogs: () => { void shell.openPath(join(userData, 'logs')); },
+    report: (windowId: string, r: { component: string; kind: string; message: string; stack?: string | undefined }) => { obs.rendererError(windowId, r, false); },
+  };
+  if (FLAVOR === 'dev' && process.env[C.ENV_TEST_OBS_HOOK] === '1') {
+    (globalThis as { __idxObs?: unknown }).__idxObs = {
+      rejectMain: (msg: string) => { void Promise.reject(new Error(msg)); },
+      throwMain: (msg: string) => { setTimeout(() => { throw new Error(msg); }, 0); },
+      hostPid: () => supervisor.currentPid,
+      diagnostics: () => obs.diagnostics(),
+      saveBundle: (note: string) => obsIpc.bundleSave(note),
+    };
+  }
+
   const browser = new BrowserManager({
     createView: createElectronView,
     hostFor: (id) => { const w = factory.browserWindow(id); return w ? windowViewHost(w) : undefined; },
@@ -389,7 +490,7 @@ async function main(): Promise<void> {
   let quitConfirmed = false;
   let quitAsking = false;
   app.on('before-quit', (event) => {
-    if (shutdown.done) return;
+    if (shutdown.done) { quitting = true; return; }
     event.preventDefault();
     if (quitAsking) return;
     if (!quitConfirmed) {
@@ -400,6 +501,7 @@ async function main(): Promise<void> {
       });
       return;
     }
+    quitting = true;
     void shutdown.run().finally(() => { app.quit(); });
   });
   app.on('window-all-closed', () => { /* macOS: stay alive; the host keeps sessions running */ });
@@ -459,6 +561,7 @@ async function main(): Promise<void> {
       isTrusted: (url) => isTrustedRendererUrl(url, renderer),
       resolveWindowId: (sender) => { const w = BrowserWindow.fromWebContents(sender); return w ? windows.findByNativeId(w.id) : undefined; },
       log: createLogger('ipc'),
+      obs: obsIpc,
     }),
     installMenu: () => Menu.setApplicationMenu(Menu.buildFromTemplate(buildAppMenuTemplate({
       appName: PRODUCT_NAME,

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { Id, PanelLayout, ViewSpec } from '@idx/protocol/schemas';
-import { BROWSER, BROWSER_THROTTLE, COMPOSER, EDITOR_IDS, type BrowserThrottleId } from '@idx/protocol/config';
+import { BROWSER, BROWSER_THROTTLE, COMPOSER, EDITOR_IDS, OBSERVABILITY, type BrowserThrottleId } from '@idx/protocol/config';
 import { IPC_LIMITS } from '@idx/protocol/config-desktop';
 import { IPC } from '../../shared/ipc';
 
@@ -46,6 +46,15 @@ export const BrowserCommandSchema = z.discriminatedUnion('type', [
 ]);
 
 export const EditorSchema = z.enum([...EDITOR_IDS, 'default']);
+
+/** IDX-67: a renderer error report. Lengths are capped here; main redacts before anything is written. */
+export const ObsReportSchema = z.strictObject({
+  component: z.string().min(1).max(OBSERVABILITY.errors.componentMaxChars),
+  kind: z.enum(['boundary', 'onerror', 'unhandledRejection']),
+  message: z.string().max(OBSERVABILITY.errors.messageMaxChars * 4),
+  stack: z.string().max(OBSERVABILITY.errors.stackMaxChars * 2).optional(),
+});
+const BundleNote = z.string().max(OBSERVABILITY.bundle.noteMaxChars);
 
 /**
  * Argument tuple per renderer → main channel. Every renderer-supplied value is parsed here before use;
@@ -97,6 +106,13 @@ export const IPC_ARGS = {
   [IPC.viewDock]: z.tuple([Id.max(IPC_LIMITS.idChars)]),
   [IPC.viewDockWindow]: z.tuple([]),
   [IPC.viewFocus]: z.tuple([Id.max(IPC_LIMITS.idChars)]),
+  [IPC.obsDiagnostics]: z.tuple([]),
+  [IPC.obsClearErrors]: z.tuple([]),
+  [IPC.obsStartup]: z.tuple([]),
+  [IPC.obsBundlePreview]: z.tuple([BundleNote]),
+  [IPC.obsBundleSave]: z.tuple([BundleNote]),
+  [IPC.obsRevealLogs]: z.tuple([]),
+  [IPC.obsReport]: z.tuple([ObsReportSchema]),
 } as const;
 
 export type IpcChannel = keyof typeof IPC_ARGS;

@@ -1,5 +1,7 @@
 import { spawn } from 'node:child_process';
-import { createWriteStream, mkdirSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
+import { OBSERVABILITY } from '@idx/protocol/config';
+import { RotatingFile } from '@idx/protocol/log-file';
 import { dirname } from 'node:path';
 import type { HostCommand } from '../paths';
 import type { ChildLike } from './supervisor';
@@ -26,10 +28,13 @@ export interface HostSpawner {
   tail(): string[];
 }
 
-/** Spawns the host with stdout/stderr appended to a log file. Spawn errors surface as the child's 'error'. */
+/**
+ * Spawns the host with stdout/stderr appended to a log file, rotated by size and age (IDX-67, OBSERVABILITY.log).
+ * Spawn errors surface as the child's 'error'.
+ */
 export function createHostSpawner(logPath: string, tailLines: number): HostSpawner {
   mkdirSync(dirname(logPath), { recursive: true });
-  const out = createWriteStream(logPath, { flags: 'a' });
+  const out = new RotatingFile(logPath, OBSERVABILITY.log);
   let tail = new LineTail(tailLines);
   return {
     spawn(cmd) {
@@ -43,8 +48,11 @@ export function createHostSpawner(logPath: string, tailLines: number): HostSpawn
       // Always listen: an unhandled 'error' (ENOENT/EACCES) would crash the main process.
       child.on('error', (err) => { current.push(`spawn error: ${err.message}\n`); });
       for (const stream of [child.stdout, child.stderr]) {
-        stream?.on('data', (b: Buffer) => { current.push(b.toString('utf8')); });
-        stream?.pipe(out, { end: false });
+        stream?.on('data', (b: Buffer) => {
+          const text = b.toString('utf8');
+          current.push(text);
+          out.append(text.replace(/\n$/, ''));
+        });
       }
       return child;
     },

@@ -28,6 +28,8 @@ export interface SupervisorDeps {
   ping(endpoint: HostEndpoint): Promise<boolean>;
   now(): number;
   log: Log;
+  /** IDX-67: the host went down unexpectedly (crash, kill, unresponsive) and a restart is scheduled. */
+  onDown?: ((reason: string, pid: number | undefined) => void) | undefined;
 }
 
 export interface SupervisorOptions {
@@ -208,6 +210,7 @@ export class HostSupervisor {
       child = this.deps.spawn(this.deps.command());
     } catch (err) {
       this.deps.log('error', `host spawn threw: ${String(err)}`);
+      try { this.deps.onDown?.('spawn threw', undefined); } catch { /* observability never breaks the restart */ }
       this.scheduleRestart('spawn threw');
       return;
     }
@@ -236,6 +239,7 @@ export class HostSupervisor {
     this.child = null;
     this.stopPing();
     if (this.stopping) return;
+    try { this.deps.onDown?.(reason, child.pid); } catch { /* observability never breaks the restart */ }
     this.scheduleRestart(reason);
   }
 
@@ -309,7 +313,9 @@ export class HostSupervisor {
     this.stopPing();
     this.misses = 0;
     if (this.child) { this.child.kill('SIGKILL'); return; } // onExit → scheduleRestart
+    const adopted = this.adoptedPid ?? undefined;
     if (this.adoptedPid !== null) { this.deps.killPid(this.adoptedPid, 'SIGKILL'); this.adoptedPid = null; }
+    try { this.deps.onDown?.('unresponsive adopted host', adopted); } catch { /* observability never breaks the restart */ }
     this.scheduleRestart('unresponsive adopted host');
   }
 

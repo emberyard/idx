@@ -280,6 +280,11 @@ export class HostConnection implements HostApi {
     }
   }
 
+  /** IDX-67: a raw host call (the diagnostics bundle); throws when the host is not connected. */
+  request(method: MethodName, params: unknown): Promise<unknown> {
+    return this.call(method, params);
+  }
+
   private async call(method: MethodName, params: unknown): Promise<unknown> {
     if (!this.client) throw new Error(`host not connected (${method})`);
     return this.client.call(method, params);

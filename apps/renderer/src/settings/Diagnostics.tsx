@@ -1,0 +1,206 @@
+import { ChevronDown, ChevronRight, FileArchive, FolderOpen, RefreshCw, ShieldCheck } from 'lucide-react';
+import { type ReactNode, useState } from 'react';
+import { OBSERVABILITY, PERF } from '#config';
+import { groupPrefix, sumPrefix, type MetricsWeek } from '@idx/protocol/observability';
+import { preload, type MainDiagnostics } from '../host/preload';
+import { formatBytes, formatDuration, formatTokens, formatUsd } from '../lib/format';
+import { productName } from '../lib/productName';
+import { useAsync } from '../lib/useAsync';
+import { openReport } from '../obs/obs';
+import { useClient } from '../store/context';
+import { AsyncBoundary, Badge, Button, EmptyState, SkeletonList, toast } from '../ui';
+import { Card, Row } from './parts';
+
+type ErrorRecord = MainDiagnostics['errors'][number];
+
+const settle = <T,>(p: Promise<T>): Promise<T | null> => p.catch(() => null);
+
+/**
+ * ticket 67 Settings ▸ Diagnostics: versions, host health, budgets vs measured timings, disk use, "Your week" (aggregate
+ * counts only) and the recent error records. Everything here is local; nothing is sent anywhere.
+ */
+export function Diagnostics() {
+  const client = useClient();
+  const data = useAsync(async () => {
+    const [main, host, claude, gemini, week] = await Promise.all([
+      preload().obs.diagnostics(),
+      settle(client.call('diagnostics.info', {})),
+      settle(client.call('claude.check', {})),
+      settle(client.call('gemini.check', {})),
+      settle(client.call('metrics.week', {})),
+    ]);
+    return { main, host, claude, gemini, week };
+  }, [client]);
+  const d = data.data;
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="flex flex-1 items-center gap-1.5 text-xs text-muted-foreground"><ShieldCheck aria-hidden className="size-icon" />Stays on this Mac. No chats, prompts or file contents are recorded.</p>
+        <Button size="sm" variant="outline" onClick={data.retry}><RefreshCw aria-hidden />Refresh</Button>
+        <Button size="sm" variant="outline" onClick={() => void preload().obs.revealLogs()}><FolderOpen aria-hidden />Show logs</Button>
+        <Button size="sm" onClick={openReport}><FileArchive aria-hidden />Report an issue…</Button>
+      </div>
+      <AsyncBoundary status={data.status} error={data.error} isEmpty={false} onRetry={data.retry} errorTitle="Diagnostics didn't load" empty={null}
+        skeleton={<SkeletonList rows={4} label="Loading diagnostics" />}>
+        {d ? (
+          <>
+            <Section title="Your week"><YourWeek week={d.week} errorsThisWeek={d.main.errorsThisWeek} /></Section>
+            <Section title="Versions">
+              <Card>
+                <Row label={d.main.app.name} compact><Value>{d.main.app.version}{d.main.app.packaged ? '' : ' (not packaged)'}</Value></Row>
+                <Row label="Background service" compact><Value>{d.host ? `${d.host.hostVersion} · protocol ${d.host.protocol} · Node ${d.host.nodeVersion}` : 'Not reachable'}</Value></Row>
+                <Row label="Electron" compact><Value>{`${d.main.runtime.electron} · Chromium ${d.main.runtime.chrome} · Node ${d.main.runtime.node}`}</Value></Row>
+                <Row label="Claude Code" description={d.claude?.path} compact><Value>{d.claude?.found ? d.claude.version ?? 'found' : 'Not found'}</Value></Row>
+                <Row label="Gemini CLI" description={d.gemini?.path} compact><Value>{d.gemini?.found ? d.gemini.version ?? 'found' : 'Not found'}</Value></Row>
+                {Object.entries(d.host?.sdk ?? {}).map(([name, v]) => <Row key={name} label={name} compact><Value>{v}</Value></Row>)}
+                <Row label="macOS" compact><Value>{`${d.main.os.release} · ${d.main.os.arch}`}</Value></Row>
+              </Card>
+            </Section>
+            <Section title="Health">
+              <Card>
+                <Row label="Background service" description={d.main.host.lastDown ? `Last stopped ${new Date(d.main.host.lastDown.ts).toLocaleString()}: ${d.main.host.lastDown.reason}` : undefined} compact>
+                  <Value>{d.host ? `up ${formatDuration(d.host.uptimeMs)} · ${formatBytes(d.host.memory.rssBytes)} · pid ${d.host.pid}` : 'Not reachable'}</Value>
+                </Row>
+                <Row label="Restarts since launch" compact><Value>{String(d.main.host.restarts)}</Value></Row>
+                <Row label="Chats" compact><Value>{d.host ? `${d.host.sessions.live} running · ${d.host.sessions.working} working · ${d.host.sessions.total} total` : '—'}</Value></Row>
+                <Row label="Terminals open" compact><Value>{d.host ? String(d.host.terminals) : '—'}</Value></Row>
+                <Row label="App process" compact><Value>{`up ${formatDuration(d.main.main.uptimeMs)} · ${formatBytes(d.main.main.rssBytes)}`}</Value></Row>
+                <Row label="Crash reports kept" description={`In ${OBSERVABILITY.crashes.dir}/ inside the data folder; never uploaded.`} compact><Value>{String(d.main.crashDumps)}</Value></Row>
+              </Card>
+            </Section>
+            <Section title="Performance"><Performance week={d.week} startupMs={d.main.startupMs} /></Section>
+            <Section title="Disk">
+              <Card>
+                <Row label="Data folder" description={d.main.dataDir} compact><Value>{formatBytes(d.main.disk.totalBytes)}</Value></Row>
+                {d.main.disk.parts.filter((p) => p.bytes > 0).map((p) => <Row key={p.label} label={p.label} compact><Value>{formatBytes(p.bytes)}</Value></Row>)}
+              </Card>
+            </Section>
+            <Section title={`Recent errors (${d.main.errors.length})`}>
+              <RecentErrors errors={d.main.errors} onCleared={data.retry} />
+            </Section>
+          </>
+        ) : null}
+      </AsyncBoundary>
+    </div>
+  );
+}
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return <section className="flex flex-col gap-2"><h2 className="text-sm font-medium text-muted-foreground">{title}</h2>{children}</section>;
+}
+const Value = ({ children }: { children: ReactNode }) => <span className="shrink-0 text-right font-mono text-xs tabular-nums text-muted-foreground">{children}</span>;
+
+/** Budgets (PERF.budgets) next to the latest and average measured values. */
+function Performance({ week, startupMs }: { week: MetricsWeek | null; startupMs: number | null }) {
+  const t = week?.timings ?? {};
+  const rows: Array<{ id: string; label: string; budget: number | null; last: number | null; avg: number | null; n: number }> = [
+    { id: 'startup', label: 'Startup → usable', budget: PERF.budgets.interactiveMs, last: t.startup?.lastMs ?? startupMs, avg: t.startup?.avgMs ?? null, n: t.startup?.count ?? 0 },
+    { id: 'chatSwitch', label: 'Chat switch', budget: PERF.budgets.chatSwitchMs, last: t.chatSwitch?.lastMs ?? null, avg: t.chatSwitch?.avgMs ?? null, n: t.chatSwitch?.count ?? 0 },
+    { id: 'firstToken', label: 'First token (send → first words)', budget: null, last: t.firstToken?.lastMs ?? null, avg: t.firstToken?.avgMs ?? null, n: t.firstToken?.count ?? 0 },
+  ];
+  return (
+    <Card>
+      {rows.map((r) => {
+        const over = r.budget !== null && r.last !== null && r.last > r.budget;
+        return (
+          <Row key={r.id} label={r.label} description={`${r.budget === null ? 'No budget (depends on the model)' : `Budget ${r.budget} ms`}${r.n ? ` · ${r.n} measured this week, average ${r.avg} ms` : ''}`} compact>
+            <span className="flex items-center gap-2">
+              {r.last === null ? <Value>not measured yet</Value> : <Value>{`${r.last} ms`}</Value>}
+              {r.budget !== null && r.last !== null ? <Badge tone={over ? 'warning' : 'success'}>{over ? 'Over' : 'OK'}</Badge> : null}
+            </span>
+          </Row>
+        );
+      })}
+    </Card>
+  );
+}
+
+/** Seven days of aggregate counts (never content): what you did, what it cost, Claude vs Gemini. */
+function YourWeek({ week, errorsThisWeek }: { week: MetricsWeek | null; errorsThisWeek: number }) {
+  if (!week) return <EmptyState compact icon={RefreshCw} title="Usage isn't available" description="The background service didn't answer. Try Refresh." />;
+  const prompts = groupPrefix(week, 'prompts.');
+  const chats = groupPrefix(week, 'chats.started.');
+  const tools = Object.entries(groupPrefix(week, 'tools.')).sort((a, b) => b[1] - a[1]).slice(0, OBSERVABILITY.metrics.topToolsShown);
+  const cost = groupPrefix(week, 'cost.');
+  const tokensIn = groupPrefix(week, 'tokens.in.');
+  const tokensOut = groupPrefix(week, 'tokens.out.');
+  const models = [...new Set([...Object.keys(cost), ...Object.keys(tokensIn)])];
+  // Recorded errors this calendar week (main counts every kept record) plus chats that failed.
+  const errorCount = errorsThisWeek + sumPrefix(week, 'errors.');
+  const perDay = week.days.map((d) => ({ day: d.day, n: Object.entries(d.values).filter(([k]) => k.startsWith('prompts.')).reduce((s, [, v]) => s + v, 0) }));
+  const peak = Math.max(1, ...perDay.map((d) => d.n));
+  const stat = (label: string, value: string, hint?: string) => (
+    <div className="flex min-w-0 flex-col gap-0.5 rounded-lg border border-border bg-card px-3 py-2">
+      <span className="text-xs text-muted-foreground">{label}</span>
+      <span className="text-lg font-semibold tabular-nums">{value}</span>
+      {hint ? <span className="truncate text-2xs text-subtle-foreground">{hint}</span> : null}
+    </div>
+  );
+  const split = (m: Record<string, number>) => Object.entries(m).map(([k, v]) => `${k} ${v}`).join(' · ');
+  return (
+    <div className="flex flex-col gap-3" data-testid="your-week">
+      <div className="grid grid-cols-2 gap-2 @lg:grid-cols-4">
+        {stat('Prompts', String(sumPrefix(week, 'prompts.')), split(prompts) || undefined)}
+        {stat('Chats started', String(sumPrefix(week, 'chats.started.')), split(chats) || undefined)}
+        {stat('Turns', String(sumPrefix(week, 'turns.')))}
+        {stat('Project switches', String(sumPrefix(week, 'projectSwitches')))}
+        {stat('Approvals', String(sumPrefix(week, 'approvals')), `${sumPrefix(week, 'denials')} denied`)}
+        {stat('Errors', String(errorCount))}
+        {stat('Tokens', formatTokens(Object.values(tokensIn).reduce((a, b) => a + b, 0) + Object.values(tokensOut).reduce((a, b) => a + b, 0)))}
+        {stat('Cost (estimate)', formatUsd(Object.values(cost).reduce((a, b) => a + b, 0)), 'API-equivalent, not a bill')}
+      </div>
+      <div aria-label="Prompts per day" role="img" className="flex h-row-slim items-end gap-1">
+        {perDay.map((d) => (
+          <div key={d.day} title={`${d.day}: ${d.n} prompts`} className="flex-1 rounded-sm bg-subtle-foreground" style={{ height: `${Math.max(OBSERVABILITY.metrics.barMinPercent, (d.n / peak) * 100)}%` }} />
+        ))}
+      </div>
+      {tools.length > 0 || models.length > 0 ? (
+        <Card>
+          {tools.length > 0 ? <Row label="Top tools" compact><Value>{tools.map(([n, v]) => `${n} ${v}`).join(' · ')}</Value></Row> : null}
+          {models.map((m) => (
+            <Row key={m} label={`Model: ${m}`} compact>
+              <Value>{`${formatTokens(tokensIn[m] ?? 0)} in · ${formatTokens(tokensOut[m] ?? 0)} out · ${formatUsd(cost[m] ?? 0)}`}</Value>
+            </Row>
+          ))}
+        </Card>
+      ) : null}
+    </div>
+  );
+}
+
+function RecentErrors({ errors, onCleared }: { errors: ErrorRecord[]; onCleared: () => void }) {
+  const [open, setOpen] = useState<string | null>(null);
+  if (errors.length === 0) return <EmptyState compact icon={ShieldCheck} title="No errors recorded" description={`${productName()} keeps the last ${OBSERVABILITY.errors.maxRecords} for ${OBSERVABILITY.errors.retentionDays} days.`} />;
+  const clear = async () => {
+    await preload().obs.clearErrors().then(onCleared, (e: unknown) => toast({ title: "Couldn't clear errors", description: e instanceof Error ? e.message : String(e), tone: 'error' }));
+  };
+  return (
+    <div className="flex flex-col gap-2">
+      <Card>
+        <ul aria-label="Recent errors">
+          {errors.map((e) => {
+            const expanded = open === e.id;
+            return (
+              <li key={e.id} className="border-b border-border last:border-b-0">
+                <button type="button" aria-expanded={expanded} onClick={() => setOpen(expanded ? null : e.id)}
+                  className="flex w-full items-start gap-2 px-4 py-2 text-left hover:bg-sidebar-row-hover">
+                  {expanded ? <ChevronDown aria-hidden className="mt-0.5 size-icon shrink-0" /> : <ChevronRight aria-hidden className="mt-0.5 size-icon shrink-0" />}
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm">{e.message}</span>
+                    <span className="block text-2xs text-muted-foreground">{`${new Date(e.lastTs ?? e.ts).toLocaleString()} · ${e.component} · ${e.kind}${e.count > 1 ? ` · ×${e.count}` : ''}`}</span>
+                  </span>
+                </button>
+                {expanded ? (
+                  <pre aria-label="Error details" className="mx-4 mb-3 max-h-licence-text-max overflow-auto whitespace-pre-wrap rounded-lg border border-border bg-well p-3 font-mono text-2xs text-well-foreground">
+                    {[`version ${e.version}`, `first ${new Date(e.ts).toISOString()}`, ...Object.entries(e.context).map(([k, v]) => `${k} ${v}`), '', e.stack ?? '(no stack)'].join('\n')}
+                  </pre>
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
+      </Card>
+      <div className="flex justify-end"><Button size="sm" variant="ghost" onClick={() => void clear()}>Clear errors</Button></div>
+    </div>
+  );
+}

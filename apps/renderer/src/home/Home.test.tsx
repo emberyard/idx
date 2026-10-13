@@ -69,8 +69,11 @@ describe('Home (IDX-25)', () => {
 
   it('⌘⇧H comes from the shortcut table (native Go menu + ⌘K) and goes Home: tabs kept, none active, last-used draft', async () => {
     const row = shortcutInfo('home.go');
-    expect(row).toMatchObject({ keys: ['mod+shift+h'], menu: 'go', command: 'go-home' });
+    // ticket 66: ⌘0 is Home's key (the native Go ▸ Home accelerator); ⌘⇧H still works.
+    expect(row).toMatchObject({ keys: ['mod+0', 'mod+shift+h'], menu: 'go', command: 'go-home' });
     expect(SHORTCUTS.filter((s) => s.keys.some((k) => k === 'mod+shift+h'))).toHaveLength(1);
+    // Unique among app-wide keys. IDX-65's page-scoped ⌘0 (actual size) only fires in main while a browser page has focus.
+    expect(SHORTCUTS.filter((s) => s.scope === 'app' && s.keys.some((k) => k === 'mod+0'))).toHaveLength(1);
     expect(shortcutForMenuCommand('go-home')).toEqual({ id: 'home.go' });
     usePrefs.getState().update({ lastMode: 'plan', lastModel: 'sonnet', lastProfileId: 'work' });
     const { store } = renderWithIdx(<><Shortcuts /><ChatView /></>, { state: {
