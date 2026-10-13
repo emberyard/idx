@@ -10,7 +10,7 @@ import { modeForProject, rememberMode } from './modes';
 import { usePrefs } from '../theme/prefs';
 import { profileForProject, rememberProfile } from './profiles';
 import { preferredModel, rememberModel } from '../composer/modelPrefs';
-import { nextAttention, poppedSession, quickChatConversations, selectActiveSessionId, stripOrder, windowPlaces } from './selectors';
+import { nextAttention, poppedSession, quickChatConversations, sessionLabel, selectActiveSessionId, stripOrder, windowPlaces } from './selectors';
 import type { ResizablePart } from '../shell/layout';
 import type { ClosedEntry, DiffTarget, IdxStore, NavState, PaletteScope, SettingsSection, TerminalTab } from './store';
 
@@ -780,7 +780,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       const timer = setTimeout(() => void commitArchive(sessionId), RENDERER.toastDurationMs);
       pendingArchives.set(sessionId, timer);
       toast({
-        title: `Archived ${sess.title}`,
+        title: `Archived ${sessionLabel(sess)}`,
         action: {
           label: 'Undo',
           onClick: () => {

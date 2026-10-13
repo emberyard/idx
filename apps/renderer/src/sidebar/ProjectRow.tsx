@@ -7,7 +7,7 @@ import { cn } from '../lib/cn';
 import { isContextMenuKey } from '../lib/dom';
 import { formatAge, formatShortcut } from '../lib/format';
 import { useActions, useIdx } from '../store/context';
-import { chatWaiting, projectChats, projectSummary, selectActiveSessionId } from '../store/selectors';
+import { chatWaiting, projectLabel, projectChats, projectSummary, selectActiveSessionId } from '../store/selectors';
 import { Badge, type MenuEntry, StatusGlyph, Truncate } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
 import { PROJECT_MIME } from '../shell/drag';
@@ -77,7 +77,7 @@ export function ProjectRow({ project, now }: { project: Project; now: number }) 
             onContextMenu={(e) => { e.preventDefault(); setMenuOpen(true); }}
             onKeyDown={(e) => { if (isContextMenuKey(e)) { e.preventDefault(); setMenuOpen(true); } }}
             className="flex min-h-row-slim min-w-0 flex-1 items-center gap-1.5 py-1.5 pr-2.5 text-left">
-            <Truncate text={project.name} className="text-sm font-medium text-sidebar-foreground" />
+            <Truncate text={projectLabel(project)} className="text-sm font-medium text-sidebar-foreground" />
             {status ? <StatusGlyph kind={status.kind} label={status.label} /> : null}
             <span className="ml-auto flex min-w-13 shrink-0 items-center justify-end gap-1 text-xs tabular-nums text-sidebar-muted-foreground transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0">
               {summary.waiting > 0 ? <Badge tone="warning"><span aria-label={`${summary.waiting} waiting on you`}>{summary.waiting}</span></Badge> : formatAge(now - summary.lastAt)}

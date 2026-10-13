@@ -127,7 +127,7 @@ export function CommandPalette() {
     const session = sessions[h.sessionId];
     if (!session) return [];
     return [{
-      id: `message:${h.messageId}`, group: 'Messages', label: h.snippet, hint: `${session.title} · ${placeOf(projects[h.projectId])}`,
+      id: `message:${h.messageId}`, group: 'Messages', label: h.snippet, hint: `${sessionLabel(session)} · ${placeOf(projects[h.projectId])}`,
       recency: h.ts, running: false,
       run: () => void actions.revealMessage({ projectId: h.projectId, sessionId: h.sessionId, messageId: h.messageId, ts: h.ts }),
     }];

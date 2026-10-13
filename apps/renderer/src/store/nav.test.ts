@@ -6,7 +6,7 @@ import { makeMessage, makeProject, makeSession, textPart } from '../test/fixture
 import { createActions } from './actions';
 import { hydrate } from './hydrate';
 import { DEFAULT_NAV, navFromSaved } from './nav';
-import { homeProjectList, projectSummary, sessionLabel } from './selectors';
+import { homeProjectList, projectLabel, projectSummary, sessionLabel } from './selectors';
 import { createIdxStore } from './store';
 
 const ready = { status: 'ready' as const, error: null };
@@ -156,6 +156,15 @@ describe('ticket 66: selectors', () => {
     expect(homeProjectList(s, '', 'recent').map((p) => p.project.id)).toEqual(['b', 'a']);
     expect(homeProjectList(s, '', 'name').map((p) => p.project.id)).toEqual(['a', 'b']);
     expect(homeProjectList(s, 'SITE', 'recent').map((p) => p.project.id)).toEqual(['b']);
+  });
+  it('last activity is the newest chat, even when an older chat is pinned', () => {
+    const st = { ...s, sessions: { old: makeSession({ id: 'old', projectId: 'a', lastEventAt: 100, pinned: true }), fresh: makeSession({ id: 'fresh', projectId: 'a', lastEventAt: 9999 }) } };
+    expect(projectSummary(st, projects.a).lastAt).toBe(9999);
+  });
+  it('a project saved from an untitled quick chat never shows its chat-<id> name', () => {
+    expect(projectLabel(makeProject({ name: 'chat-abc234', kind: 'repo' }))).toBe('Untitled project');
+    expect(projectLabel(makeProject({ name: 'chat-abc234', kind: 'sandbox' }))).toBe('New chat');
+    expect(projectLabel(makeProject({ name: 'site', kind: 'repo' }))).toBe('site');
   });
   it('a legacy "New session" title reads "New chat"', () => {
     expect(sessionLabel({ title: 'New session' })).toBe('New chat');

@@ -127,9 +127,12 @@ export function isListedSession(x: Session, projects: Record<string, Project>, p
 export const SANDBOX_PLACE = 'Quick chat';
 /** A quick chat still carrying its generated `chat-<id>` name (no prompt has titled it yet). */
 const PLACEHOLDER_NAME = new RegExp(`^${QUICK_CHAT_NAME_PREFIX}-[a-z0-9]{${QUICK_CHAT_ID_LENGTH}}$`);
-export const hasPlaceholderName = (p: Pick<Project, 'kind' | 'name'> | undefined): boolean => p?.kind === 'sandbox' && PLACEHOLDER_NAME.test(p.name);
+export const hasPlaceholderName = (p: Pick<Project, 'kind' | 'name'> | undefined): boolean => p !== undefined && PLACEHOLDER_NAME.test(p.name);
 /** ticket 59/61: what to call a project on screen; an untitled quick chat is "New chat", never its folder id. */
-export const projectLabel = (p: Pick<Project, 'kind' | 'name'> | undefined): string => (p && hasPlaceholderName(p) ? DEFAULT_SESSION_TITLE : p?.name ?? '');
+export const projectLabel = (p: Pick<Project, 'kind' | 'name'> | undefined): string =>
+  (p && hasPlaceholderName(p) ? (p.kind === 'sandbox' ? DEFAULT_SESSION_TITLE : UNTITLED_PROJECT) : p?.name ?? '');
+/** ticket 66: a project saved from an untitled quick chat still carries `chat-<id>`; never shown as such. */
+export const UNTITLED_PROJECT = 'Untitled project';
 export const placeOf = (p: Project | undefined): string => (p?.kind === 'sandbox' ? SANDBOX_PLACE : p?.name ?? '');
 
 export function homeRecents(s: Pick<IdxState, 'sessions' | 'projects' | 'pendingArchive'>, limit: number): Session[] {
@@ -234,7 +237,7 @@ export function projectSummary(s: Pick<IdxState, 'sessions' | 'pendingArchive' |
   const waiting = new Set(s.attention.filter((a) => a.projectId === project.id && URGENT.has(a.kind) && ids.has(a.sessionId)).map((a) => a.sessionId));
   for (const x of chats) if (x.status === 'needs_you' || x.status === 'error') waiting.add(x.id);
   const working = chats.some((x) => x.status === 'working');
-  const lastAt = Math.max(project.lastOpenedAt, project.createdAt, chats[0]?.lastEventAt ?? 0);
+  const lastAt = Math.max(project.lastOpenedAt, project.createdAt, ...chats.map((x) => x.lastEventAt));
   return { project, status: waiting.size > 0 ? 'waiting' : working ? 'working' : 'idle', waiting: waiting.size, chats: chats.length, lastAt };
 }
 /** True for a chat waiting on you: its status, or an urgent attention item for it. */
@@ -256,7 +259,7 @@ export function sidebarProjects(projects: Record<string, Project>): Project[] {
 export function homeProjectList(s: Pick<IdxState, 'projects' | 'sessions' | 'pendingArchive' | 'attention'>, filter: string, sort: 'recent' | 'name'): ProjectSummary[] {
   const q = filter.trim().toLowerCase();
   return sidebarProjects(s.projects)
-    .filter((p) => !q || p.name.toLowerCase().includes(q) || p.path.toLowerCase().includes(q))
+    .filter((p) => !q || projectLabel(p).toLowerCase().includes(q) || p.path.toLowerCase().includes(q))
     .map((p) => projectSummary(s, p))
-    .sort(sort === 'name' ? (a, b) => a.project.name.localeCompare(b.project.name) : (a, b) => b.lastAt - a.lastAt);
+    .sort(sort === 'name' ? (a, b) => projectLabel(a.project).localeCompare(projectLabel(b.project)) : (a, b) => b.lastAt - a.lastAt);
 }

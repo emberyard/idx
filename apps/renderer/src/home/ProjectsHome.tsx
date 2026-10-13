@@ -9,7 +9,7 @@ import { OPEN_OWN_WINDOW } from '../sidebar/RowActions';
 import { glyphFor } from '../sidebar/status';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadAllSessions } from '../store/hydrate';
-import { type ChatRow, chatTitle, homeProjectList, isProjectBusy, type ProjectSummary, sidebarChats } from '../store/selectors';
+import { type ChatRow, chatTitle, projectLabel, homeProjectList, isProjectBusy, type ProjectSummary, sidebarChats } from '../store/selectors';
 import type { HomeSort } from '../store/store';
 import { Button, IconButton, SkeletonList, StatusGlyph, Tooltip, Truncate } from '../ui';
 
@@ -40,7 +40,7 @@ function ProjectItem({ p, now }: { p: ProjectSummary; now: number }) {
         {glyph ? <StatusGlyph kind={glyph.kind} label={glyph.label} /> : <Folder aria-hidden className="size-icon text-muted-foreground" />}
       </span>
       <button type="button" data-home-item onClick={() => void actions.openChat(p.project.id)} className="flex min-w-0 flex-1 flex-col gap-0.5 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ring">
-        <Truncate text={p.project.name} className="text-sm font-medium text-foreground" />
+        <Truncate text={projectLabel(p.project)} className="text-sm font-medium text-foreground" />
         <span title={p.project.path} className="min-w-0 truncate text-xs text-muted-foreground">{shortPath(p.project.path)}</span>
       </button>
       <span className="hidden shrink-0 flex-col items-end gap-0.5 text-xs tabular-nums @md:flex">
@@ -50,7 +50,7 @@ function ProjectItem({ p, now }: { p: ProjectSummary; now: number }) {
       <div className="flex shrink-0 items-center gap-1">
         <Button size="xs" variant="outline" onClick={() => void actions.openChat(p.project.id)}>Open</Button>
         <Tooltip label={OPEN_OWN_WINDOW}>
-          <IconButton label={`${OPEN_OWN_WINDOW}: ${p.project.name}`} size="xs" variant="ghost-muted" onClick={() => void actions.openProjectWindow(p.project.id)}><ExternalLink /></IconButton>
+          <IconButton label={`${OPEN_OWN_WINDOW}: ${projectLabel(p.project)}`} size="xs" variant="ghost-muted" onClick={() => void actions.openProjectWindow(p.project.id)}><ExternalLink /></IconButton>
         </Tooltip>
       </div>
     </li>

@@ -239,7 +239,11 @@ export class SessionService {
   unarchive(id: string): Session {
     const session = this.get(id);
     if (this.deps.projects.get(session.projectId).archived) this.deps.projects.unarchive(session.projectId);
-    return session.archived ? this.update(id, { archived: false }) : session;
+    if (!session.archived) return session;
+    const restored = this.update(id, { archived: false });
+    // IDX-66: a restored chat next to another one in a quick chat makes it a project (one quick chat = one conversation).
+    this.keepQuickChatSingle(session.projectId, session.kind);
+    return restored;
   }
 
   /** Settings ▸ Connections (audit Later): MCP servers of `id` when it runs, else of the most recent running Claude session. */

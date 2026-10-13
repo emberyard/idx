@@ -106,10 +106,11 @@ export function applySandboxCleanup(projects: ProjectService, settings: Settings
  */
 export function applyNavMigration(projects: ProjectService, db: Db, log: Log): void {
   try {
-    const converted = projects.convertMultiChatSandboxes();
-    if (converted.length > 0) log(`saved ${converted.length} multi-chat quick chat(s) as projects in place: ${converted.map((p) => p.name).join(', ')}`);
+    // Titles first, so a converted untitled quick chat can take its first chat's real title.
     const renamed = retitleUntitledChats(db);
     if (renamed > 0) log(`titled ${renamed} untitled chat(s) from their first prompt`);
+    const converted = projects.convertMultiChatSandboxes();
+    if (converted.length > 0) log(`saved ${converted.length} multi-chat quick chat(s) as projects in place: ${converted.map((p) => p.name).join(', ')}`);
   } catch (err) {
     log('quick-chat migration failed', err);
   }

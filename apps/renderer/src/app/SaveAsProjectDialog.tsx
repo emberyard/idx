@@ -18,14 +18,14 @@ export function SaveAsProjectDialog() {
   const reason = ask?.then === 'new-chat' ? 'A quick chat holds one conversation. To start another chat next to it, save it as a project.'
     : ask && typeof ask.then === 'object' ? 'A quick chat holds one conversation. To fork it, save it as a project first.'
     : 'A project can hold several chats. Its files stay where they are.';
-  const after = ask?.then === 'new-chat' ? ' and start a chat' : ask && typeof ask.then === 'object' ? ' and fork' : '';
+  const primaryLabel = ask?.then === 'new-chat' ? 'Save and start a chat' : ask && typeof ask.then === 'object' ? 'Save and fork' : 'Save as project';
   return (
     <Dialog open={ask !== null} onOpenChange={(o) => { if (!o) void actions.answerSaveAsProject('cancel'); }}
       title={SAVE_AS_PROJECT_TITLE} description={`“${name}”. ${reason}`} initialFocusRef={primary}>
       <div className="flex items-center gap-2 p-4">
         <Button variant="ghost" className="mr-auto" onClick={() => void actions.answerSaveAsProject('move')}>Move to a folder…</Button>
         <Button variant="outline" onClick={() => void actions.answerSaveAsProject('cancel')}>Cancel</Button>
-        <Button ref={primary} onClick={() => void actions.answerSaveAsProject('in-place')}>Save as project{after}</Button>
+        <Button ref={primary} onClick={() => void actions.answerSaveAsProject('in-place')}>{primaryLabel}</Button>
       </div>
     </Dialog>
   );

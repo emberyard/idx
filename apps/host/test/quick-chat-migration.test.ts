@@ -121,3 +121,30 @@ describe('IDX-66 safety net: a second chat in a quick chat makes it a project', 
     }
   });
 });
+
+describe('IDX-66 verifier findings', () => {
+  it('restoring an archived chat next to another one in a quick chat saves it as a project', async () => {
+    const { makeSessionEnv } = await import('./session-env.js');
+    const senv = makeSessionEnv();
+    try {
+      const { project, session } = await senv.sessions.quickStart({});
+      senv.deps.db.prepare('UPDATE sessions SET archived = 1 WHERE id = ?').run(session.id);
+      await senv.sessions.create({ projectId: project.id, kind: 'claude' });
+      expect(senv.projects.get(project.id).kind).toBe('sandbox');
+      senv.sessions.unarchive(session.id);
+      expect(senv.projects.get(project.id)).toMatchObject({ kind: 'repo', path: project.path });
+    } finally {
+      senv.cleanup();
+    }
+  });
+
+  it('startup: titles are fixed before conversion, so an untitled multi-chat quick chat takes a real chat title', async () => {
+    const { applyNavMigration } = await import('../src/start-host.js');
+    const { projects, session, db } = setup();
+    const p = await projects.createSandbox();
+    session(p.id, 'New session', { prompt: 'Refactor the parser' });
+    session(p.id, 'New session', { prompt: 'and its tests' });
+    applyNavMigration(projects, db, () => undefined);
+    expect(projects.get(p.id)).toMatchObject({ kind: 'repo', name: 'Refactor the parser' });
+  });
+});
