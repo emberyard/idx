@@ -84,7 +84,7 @@ export class TranscriptMapper {
   constructor(sessionId: string, now: () => number) {
     this.#sessionId = sessionId;
     this.#now = now;
-    this.#activity = new ActivityMapper(now);
+    this.#activity = new ActivityMapper(now, sessionId);
   }
 
   /** The CLI process ended: running tasks are marked stopped, transient activity cleared. */

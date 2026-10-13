@@ -155,7 +155,7 @@ describe('recorded parity transcripts render as readable steps', () => {
     const plan = container.querySelector('[data-tool-step="ExitPlanMode"]')!;
     expect(plan).toHaveAttribute('data-status', 'error');
     expect(await within(plan as HTMLElement).findByRole('heading', { name: 'Context' }, { timeout: 5000 })).toBeInTheDocument();
-    expect(plan).toHaveTextContent('The user denied this action.');
+    expect(plan).toHaveTextContent('You denied this.'); // design review: plain words, not the instruction sent to Claude
   });
   it('session C: Bash with its real output', async () => {
     const user = userEvent.setup();

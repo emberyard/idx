@@ -1,4 +1,4 @@
-import { RENDERER } from '#config';
+import { PERMISSION_ANSWER, RENDERER } from '#config';
 import { ChevronRight, Code } from 'lucide-react';
 import { createContext, useContext, useMemo, useState } from 'react';
 import { cn } from '../lib/cn';
@@ -150,12 +150,26 @@ function StepFact({ call }: { call: ToolCall }) {
   return null;
 }
 
+/**
+ * A deny from the permission card comes back as the tool's error: the SDK's instruction to Claude plus the user's reason. The
+ * step shows the reason in plain words (null: not a deny from the card; '' : denied with no reason).
+ */
+export function deniedReason(output: string): string | null {
+  const t = output.trim();
+  if (t === PERMISSION_ANSWER.denyDefault) return '';
+  const at = t.indexOf(PERMISSION_ANSWER.denyReasonPrefix);
+  return at < 0 ? null : t.slice(at + PERMISSION_ANSWER.denyReasonPrefix.length).trim();
+}
+
 /** What opens under a step. */
 export function ToolDetail({ call, status }: { call: ToolCall; status: StepStatus }) {
   const { name, input, output, isError } = call;
   const rel = useRel();
   const err = status === 'error';
-  const result = output !== null && output.trim() !== '' ? <OutputBlock text={output} error={err} label={err ? 'Error' : 'Result'} /> : null;
+  const denied = err && output !== null ? deniedReason(output) : null;
+  const result = denied !== null
+    ? <p data-denied className="text-xs text-error-foreground">{denied ? `You denied this: ${denied}` : 'You denied this.'}</p>
+    : output !== null && output.trim() !== '' ? <OutputBlock text={output} error={err} label={err ? 'Error' : 'Result'} /> : null;
   if (name === 'Bash') {
     const description = str(input, 'description');
     const out = bashOutput(output);

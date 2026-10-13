@@ -213,6 +213,10 @@ export class SessionStore {
   }
 
   /** True once the session has been prompted (the provider then has a transcript to resume). */
+  hasMessage(id: string): boolean {
+    return this.stmt('SELECT 1 FROM messages WHERE id = ?').get(id) !== undefined;
+  }
+
   hasUserMessage(sessionId: string): boolean {
     return this.db.prepare("SELECT 1 FROM messages WHERE session_id = ? AND role = 'user' LIMIT 1").get(sessionId) !== undefined;
   }
