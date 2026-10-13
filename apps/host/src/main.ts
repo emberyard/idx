@@ -1,9 +1,14 @@
-import { ENV_DATA_DIR, ENV_FAKE_DRIVER, ENV_SECRETS_PROVIDER_STDIN, SECRETS } from '@idx/protocol/config';
+import { ENV_DATA_DIR, ENV_FAKE_DRIVER, ENV_SECRETS_PROVIDER_STDIN, SECRETS, scrubClaudeSessionEnv } from '@idx/protocol/config';
 import { readClaudeDefaults } from './claude/user-settings.js';
 import { defaultDrivers, defaultModelProbe } from './drivers.js';
 import { installLastResortHandlers } from './last-resort.js';
 import { readFirstLine } from './secrets/stdin-token.js';
 import { startHost } from './start-host.js';
+
+// Switch test (13 Oct): never inherit a Claude Code session's identity (IDX started from inside one); every Claude this
+// host starts (chats, terminals, the model probe) gets a clean env and keeps its transcript.
+const scrubbed = scrubClaudeSessionEnv(process.env);
+if (scrubbed.length > 0) console.error(`[idx-host] removed inherited Claude Code session env: ${scrubbed.join(', ')}`);
 
 // IDX-34: the desktop's one-time provider token arrives on stdin (never in env, where `ps eww` would show it).
 const secretsProviderToken = process.env[ENV_SECRETS_PROVIDER_STDIN] === '1'
@@ -19,7 +24,7 @@ const host = await startHost({
   drivers: ({ claudeCli }) => defaultDrivers(process.env, { claudeExecutable: () => claudeCli.currentPath() }),
   claudePreflight: process.env[ENV_FAKE_DRIVER] !== '1',
   // IDX-63: new chats start like a terminal `claude` (defaultMode, thinking summaries, Remote Control at startup).
-  ...(process.env[ENV_FAKE_DRIVER] === '1' ? {} : { claudeDefaults: () => readClaudeDefaults() }),
+  ...(process.env[ENV_FAKE_DRIVER] === '1' ? {} : { claudeDefaults: () => readClaudeDefaults(), checkTranscripts: true }),
   modelProbe: ({ claudeCli, paths }) => defaultModelProbe(process.env, { ensureClaude: () => claudeCli.ensure(), cwd: paths.root }),
   secretsProviderToken, ...(dataDir ? { dataDir } : {}),
 });

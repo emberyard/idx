@@ -1,5 +1,6 @@
 import type { ModelInfo, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { ModelOption } from '@idx/protocol/driver';
+import { CLAUDE_SESSION_ENV } from '@idx/protocol/config';
 import { AsyncQueue } from './async-queue.js';
 import { mergeEnv } from './options.js';
 import { realQuery, type QueryFn } from './transport.js';
@@ -40,7 +41,7 @@ export async function probeClaudeModels(i: ModelProbeInput): Promise<ModelOption
       persistSession: false,
       strictMcpConfig: true,
       mcpServers: {},
-      env: mergeEnv(i.baseEnv, i.profileEnv ?? {}, i.clientApp),
+      env: probeEnv(i),
     },
   });
   // Drain the message stream so the SDK never blocks on back-pressure; it ends when the query closes.
@@ -58,4 +59,11 @@ export async function probeClaudeModels(i: ModelProbeInput): Promise<ModelOption
     q.close();
     await Promise.race([drain, new Promise((r) => setTimeout(r, 1_000))]);
   }
+}
+
+/** The probe runs no turn and asks for no transcript: the persistence override (set for real chats) is left off. */
+function probeEnv(i: ModelProbeInput): Record<string, string | undefined> {
+  const env = mergeEnv(i.baseEnv, i.profileEnv ?? {}, i.clientApp);
+  delete env[CLAUDE_SESSION_ENV.forcePersistence];
+  return env;
 }

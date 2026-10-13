@@ -97,7 +97,7 @@ describe('IDX-62 activity mapping — compaction, retries, limits', () => {
 
   it('a hook that blocks (exit 2) is a warning row with its reason', () => {
     const evs = run([sys('hook_response', { hook_id: 'h1', hook_name: 'PreToolUse:Bash', hook_event: 'PreToolUse', output: '', stdout: '', stderr: 'rm -rf is not allowed', exit_code: 2, outcome: 'success' })]);
-    expect(notices(evs)[0]).toMatchObject({ id: 'hook:h1', part: { tone: 'warning', title: 'Blocked by PreToolUse hook', detail: 'PreToolUse:Bash\nrm -rf is not allowed' } });
+    expect(notices(evs)[0]).toMatchObject({ id: 'hook:idx-s1:h1', part: { tone: 'warning', title: 'Blocked by PreToolUse hook', detail: 'PreToolUse:Bash\nrm -rf is not allowed' } });
     expect(notices(evs)[0]!.deferred).toBeUndefined();
   });
 
@@ -124,5 +124,15 @@ describe('IDX-62 activity mapping — compaction, retries, limits', () => {
     expect(run([sys('task_notification', { task_id: 'amb', status: 'completed', output_file: '/x', summary: 's' })], m)).toEqual([]);
     run([sys('task_started', { task_id: 'b1', description: 'npm test', task_type: 'local_bash', is_backgrounded: true })], m);
     expect(m.endRunningTasks('Claude Code exited')).toEqual([{ kind: 'task', part: expect.objectContaining({ taskId: 'b1', status: 'stopped', error: 'Claude Code exited' }) }]);
+  });
+});
+
+describe('hook rows are unique per chat (switch test: "Message id collision: hook:…")', () => {
+  it('the same SessionStart hook in two chats gives two ids; the same chat keeps one id across restarts', () => {
+    const msg = sys('hook_response', { hook_id: 'x', hook_name: 'SessionStart:startup', hook_event: 'SessionStart', output: '{"systemMessage":"same"}', stdout: '', stderr: '', exit_code: 0, outcome: 'success' });
+    const idOf = (sid: string) => new TranscriptMapper(sid, () => 1).handle(msg).filter((e) => e.kind === 'notice').map((e) => (e as { id: string }).id)[0];
+    expect(idOf('chat-a')).toBeDefined();
+    expect(idOf('chat-a')).not.toBe(idOf('chat-b'));
+    expect(idOf('chat-a')).toBe(idOf('chat-a'));
   });
 });
