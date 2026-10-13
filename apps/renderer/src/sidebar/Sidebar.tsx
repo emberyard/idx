@@ -169,7 +169,7 @@ function FocusedProjectChats({ projectId }: { projectId: string }) {
   const sections = useMemo(() => chatSections(chats, { attention }, activeSession, now, { days: LISTS.activeDays, cap: LISTS.sidebarProjectChats, dayMs: DAY_MS }),
     [chats, attention, activeSession, now]);
   const byId = useMemo(() => new Map(chats.map((x) => [x.id, x])), [chats]);
-  const pinnedIds = sections.pinned.map((x) => x.id);
+  const pinnedIds = useStableOrder(useMemo(() => sections.pinned.map((x) => x.id), [sections.pinned]));
   const order = useStableOrder(useMemo(() => sections.active.map((x) => x.id), [sections.active]));
   const row = (id: string) => {
     const x = byId.get(id);

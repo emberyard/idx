@@ -1,4 +1,4 @@
-import { RENDERER } from '#config';
+import { LIST_CAPS, RENDERER } from '#config';
 import { Archive as ArchiveIcon, FolderClosed, MessageSquare } from 'lucide-react';
 import { useState } from 'react';
 import type { Project, Session } from '../host/rpc';
@@ -7,6 +7,7 @@ import { useAsync } from '../lib/useAsync';
 import { useNow } from '../lib/useNow';
 import { useClient, useIdxStore } from '../store/context';
 import { AsyncBoundary, Badge, Button, EmptyState, SkeletonList, toast } from '../ui';
+import { ListFilter, ShowAllButton, useCappedList } from '../ui/ListControls';
 
 interface Archived { projects: Project[]; sessions: Session[]; names: Record<string, string> }
 
@@ -28,6 +29,9 @@ const rowClass = 'flex min-h-row-slim items-center gap-3 border-b border-border 
  * Settings ▸ Archive: archived projects and sessions, newest first, each with Restore. Restore puts the item back
  * where it was (strip recents, sidebar) without opening it; a session also brings back its archived project.
  */
+const projectText = (p: Project): string => `${p.name} ${p.path}`;
+const sessionText = (x: Session): string => x.title;
+
 export function ArchiveSettings() {
   const client = useClient();
   const store = useIdxStore();
@@ -36,6 +40,9 @@ export function ArchiveSettings() {
   const [restored, setRestored] = useState<ReadonlySet<string>>(new Set());
   const projects = (data.data?.projects ?? []).filter((p) => !restored.has(p.id));
   const sessions = (data.data?.sessions ?? []).filter((s) => !restored.has(s.id));
+  // ticket 76: hundreds of archived items: capped with "Show all N", and a filter past LIST_CAPS.filterOver.
+  const projectList = useCappedList(projects, { cap: LIST_CAPS.archive, text: projectText });
+  const chatList = useCappedList(sessions, { cap: LIST_CAPS.archive, text: sessionText });
   const names = data.data?.names ?? {};
   const hide = (...ids: string[]) => setRestored((r) => new Set([...r, ...ids]));
   const fail = (what: string) => (e: unknown) => toast({ title: `Couldn't restore ${what}`, description: e instanceof Error ? e.message : String(e), tone: 'error' });
@@ -63,9 +70,10 @@ export function ArchiveSettings() {
         <section className="flex flex-col gap-2">
           <h2 className="text-sm font-medium text-muted-foreground">Projects</h2>
           <div className="rounded-xl border border-border bg-card">
+            {projectList.filterable ? <ListFilter className="m-2" value={projectList.query} onChange={projectList.setQuery} label="Filter archived projects" /> : null}
             {projects.length === 0 ? <p className="px-4 py-3 text-sm text-muted-foreground">No archived projects</p> : (
               <ul aria-label="Archived projects">
-                {projects.map((p) => (
+                {projectList.shown.map((p) => (
                   <li key={p.id} className={rowClass}>
                     <FolderClosed aria-hidden className="size-icon shrink-0 text-muted-foreground" />
                     <div className="min-w-0 flex-1">
@@ -78,14 +86,16 @@ export function ArchiveSettings() {
                 ))}
               </ul>
             )}
+            <ShowAllButton list={projectList} noun="projects" />
           </div>
         </section>
         <section className="flex flex-col gap-2">
           <h2 className="text-sm font-medium text-muted-foreground">Chats</h2>
           <div className="rounded-xl border border-border bg-card">
+            {chatList.filterable ? <ListFilter className="m-2" value={chatList.query} onChange={chatList.setQuery} label="Filter archived chats" /> : null}
             {sessions.length === 0 ? <p className="px-4 py-3 text-sm text-muted-foreground">No archived chats</p> : (
               <ul aria-label="Archived chats">
-                {sessions.map((x) => (
+                {chatList.shown.map((x) => (
                   <li key={x.id} className={rowClass}>
                     <MessageSquare aria-hidden className="size-icon shrink-0 text-muted-foreground" />
                     <div className="min-w-0 flex-1">
@@ -97,6 +107,7 @@ export function ArchiveSettings() {
                 ))}
               </ul>
             )}
+            <ShowAllButton list={chatList} noun="chats" />
           </div>
         </section>
       </div>

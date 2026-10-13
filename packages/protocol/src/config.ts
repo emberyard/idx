@@ -727,6 +727,8 @@ export const LIST_CAPS = {
   homeAccounts: 4,
   /** Diagnostics errors before "Show all N". */
   errors: 20,
+  /** Settings ▸ Archive: archived projects / chats listed before "Show all N" (a filter appears past `filterOver`). */
+  archive: 25,
   /** A list longer than this gets a filter box. */
   filterOver: 10,
   /** Same-titled chats: a preview this short or shorter is still a useful tell. */

@@ -169,3 +169,15 @@ describe('ticket 76 browser dialog', () => {
     expect(store.getState().nav.homeFilter).toBe('zzz');
   });
 });
+
+describe('ticket 76 verifier fixes', () => {
+  it('quick chats are ordered by activity, never by the last click (lastOpenedAt)', async () => {
+    const { sidebarChats } = await import('../store/selectors');
+    const projects = {
+      a: makeProject({ id: 'a', kind: 'sandbox', createdAt: 1, lastOpenedAt: 1 }),
+      b: makeProject({ id: 'b', kind: 'sandbox', createdAt: 1, lastOpenedAt: now + 5000 }), // just clicked
+    };
+    const sessions = { sa: makeSession({ id: 'sa', projectId: 'a', lastEventAt: now }), sb: makeSession({ id: 'sb', projectId: 'b', lastEventAt: now - 60_000 }) };
+    expect(sidebarChats({ projects, sessions, pendingArchive: {} }).map((r) => r.project.id)).toEqual(['a', 'b']);
+  });
+});

@@ -11,7 +11,7 @@ import { modeForProject, rememberMode } from './modes';
 import { usePrefs } from '../theme/prefs';
 import { profileForProject, rememberProfile, sortProfiles } from './profiles';
 import { preferredModel, rememberModel } from '../composer/modelPrefs';
-import { byPinRank, nextAttention, poppedSession, quickChatConversations, sessionLabel, selectActiveSessionId, stripOrder, windowPlaces } from './selectors';
+import { byPinRank, focusedProjectId, nextAttention, poppedSession, quickChatConversations, sessionLabel, selectActiveSessionId, stripOrder, windowPlaces } from './selectors';
 import type { ResizablePart } from '../shell/layout';
 import type { BrowserSpec, ClosedEntry, DiffTarget, IdxStore, NavState, PaletteScope, SettingsSection, TerminalTab } from './store';
 
@@ -238,6 +238,14 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     if (!get().sessionsLoad[projectId]) await loadSessions(client, store, projectId);
   };
 
+  /**
+   * ticket 76 the one open rule for paths that open a place directly (⌘K message hits and terminal chats, ⌘⇧U, Add
+   * folder): true when the project belongs in this window (already here, or main said "here"); false when main focused
+   * another window or opened a new one for it (with `sessionId` in front).
+   */
+  const placeHere = async (projectId: string, sessionId?: string): Promise<boolean> =>
+    get().windowProjectIds.includes(projectId) || (await preload().openPlace(projectId, sessionId ? { sessionId } : {})).here;
+
   /** A pick on the blank composer applies to the session it creates; the one after starts from the resolved mode again. */
   const resetDraftMode = (projectId: string) => set((s) => ({ draft: { ...s.draft, mode: modeForProject(projectId) } }));
 
@@ -450,13 +458,25 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     }
   };
 
-  const goHome = () => set((s) => ({
+  // ticket 76: a project's own window stays on its project: Home (⌘⇧H, ⌘N with no prompt, ⌘W on a blank chat) is that
+  // project's blank new chat there, never the all-projects Home.
+  const goHome = () => set((s) => {
+    const own = focusedProjectId(s);
+    if (own) {
+      return {
+        activeProjectId: own, view: 'chat' as const, composerFocus: s.composerFocus + 1,
+        activeSessionByProject: { ...s.activeSessionByProject, [own]: null },
+        draft: { ...s.draft, profileId: profileForProject(s.profiles, own) ?? s.draft.profileId, model: preferredModel(own), mode: modeForProject(own) },
+      };
+    }
+    return {
     activeProjectId: null,
     windowProjectIds: windowPlaces(s.windowProjectIds, s.projects, s.pinnedChats, null),
     view: 'chat',
     composerFocus: s.composerFocus + 1,
     draft: { profileId: profileForProject(s.profiles, null) ?? s.draft.profileId, model: preferredModel(null), mode: modeForProject(null) },
-  }));
+    };
+  });
 
   const withSession = (fn: (id: string) => Promise<unknown>) => async () => {
     const id = selectActiveSessionId(get());
@@ -868,6 +888,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       // ticket 7: a hit in a popped-out chat is shown in its own window (focused), never reopened here.
       const popped = poppedSession(get(), projectId, sessionId);
       if (popped) { void preload().views.focus(popped.id); return; }
+      if (!(await placeHere(projectId, sessionId))) return;
       void openProject(projectId);
       selectSession(projectId, sessionId);
       if (await loadUntilMessage(client, store, sessionId, messageId, ts)) {
@@ -923,6 +944,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       const popped = poppedSession(get(), chat.projectId, sessionId);
       if (popped) { void preload().views.focus(popped.id); return; }
       if (get().projects[chat.projectId]?.kind === 'sandbox') { await api.openChat(chat.projectId, sessionId); return; }
+      if (!(await placeHere(chat.projectId, sessionId))) return;
       void openProject(chat.projectId);
       selectSession(chat.projectId, sessionId);
     },
@@ -1006,6 +1028,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       const p = await client.call('project.create', { path }).catch(fail("Couldn't add folder"));
       if (p) {
         set((s) => ({ projects: { ...s.projects, [p.id]: p } }));
+        // ticket 76: a folder added from a project window opens in its own new window (an already-open one is focused).
+        if (!(await placeHere(p.id))) return;
         await openProject(p.id);
       }
     },
@@ -1041,8 +1065,12 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     jumpToNextAttention() {
       const next = nextAttention(get().attention, selectActiveSessionId(get()));
       if (!next) return;
-      if (get().activeProjectId !== next.projectId) void openProject(next.projectId);
-      selectSession(next.projectId, next.sessionId);
+      // ticket 76: the chat waiting on you may live in another window: same open rule as everywhere else.
+      void (async () => {
+        if (!(await placeHere(next.projectId, next.sessionId))) return;
+        if (get().activeProjectId !== next.projectId) void openProject(next.projectId);
+        selectSession(next.projectId, next.sessionId);
+      })();
     },
     async dismissAttention(sessionId) {
       const before = get().attention;

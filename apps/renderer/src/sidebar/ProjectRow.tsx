@@ -56,8 +56,9 @@ export function ProjectRow({ project, now, pin }: { project: Project; now: numbe
     [chats, attention, activeSession, now]);
   const byId = useMemo(() => new Map(chats.map((x) => [x.id, x])), [chats]);
   // Pin / Unpin is a deliberate move (applies at once); activity re-sorts wait (stableOrder).
+  const pinnedOrder = useStableOrder(useMemo(() => sections.pinned.map((x) => x.id), [sections.pinned]));
   const order = useStableOrder(useMemo(() => sections.active.map((x) => x.id), [sections.active]));
-  const shown = [...sections.pinned.map((x) => x.id), ...order].flatMap((id) => { const x = byId.get(id); return x ? [x] : []; });
+  const shown = [...pinnedOrder, ...order].flatMap((id) => { const x = byId.get(id); return x ? [x] : []; });
   const open = () => { actions.toggleExpanded(project.id, true); void actions.openChat(project.id); };
   // Waiting: the count badge says it (no second marker); working: the dot.
   const status = summary.status === 'working' ? { kind: 'working' as const, label: 'Working' } : null;

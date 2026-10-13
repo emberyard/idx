@@ -81,7 +81,7 @@ export function windowPlaces(ids: readonly string[], projects: Record<string, Pr
 }
 
 /** One row of the sidebar's Chats list (D1): a quick-chat sandbox, its newest session and when it last moved. */
-export interface ChatRow { project: Project; session: Session | undefined; lastAt: number }
+export interface ChatRow { project: Project; session: Session | undefined; lastAt: number; /** ticket 76: sort key (never bumped by a click). */ activity?: number }
 /** Every live sandbox, newest activity first (Claude Desktop Recents). Pinned or not; sessions mid-Undo are skipped. */
 export function sidebarChats(s: Pick<IdxState, 'projects' | 'sessions' | 'pendingArchive'>): ChatRow[] {
   const newest = new Map<string, Session>();
@@ -94,9 +94,10 @@ export function sidebarChats(s: Pick<IdxState, 'projects' | 'sessions' | 'pendin
     .filter((p) => p.kind === 'sandbox' && !p.archived)
     .map((project) => {
       const session = newest.get(project.id);
-      return { project, session, lastAt: Math.max(project.lastOpenedAt, project.createdAt, session?.lastEventAt ?? 0) };
+      return { project, session, lastAt: Math.max(project.lastOpenedAt, project.createdAt, session?.lastEventAt ?? 0), activity: Math.max(project.createdAt, session?.lastEventAt ?? 0) };
     })
-    .sort((a, b) => b.lastAt - a.lastAt || b.project.createdAt - a.project.createdAt);
+    // ticket 76: ordered by genuine activity (a chat event, or creation), never by the last click.
+    .sort((a, b) => b.activity - a.activity || b.project.createdAt - a.project.createdAt);
 }
 /** A chat's display title: its newest session's title, else the sandbox name. */
 export const chatTitle = (row: Pick<ChatRow, 'project' | 'session'>): string => {
