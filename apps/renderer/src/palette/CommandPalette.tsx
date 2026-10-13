@@ -1,4 +1,4 @@
-import { LIST_CAPS, RENDERER, SEARCH, type ShortcutId, shortcutInfo, TERMINAL_CHATS } from '#config';
+import { keysFor, LIST_CAPS, RENDERER, SEARCH, type ShortcutId, shortcutInfo, TERMINAL_CHATS } from '#config';
 import type { SessionSearchHit, TerminalChat } from '../host/rpc';
 import { relativeAge } from '../lib/format';
 import { preload } from '../host/preload';
@@ -45,6 +45,7 @@ export function CommandPalette() {
         hint: p.kind === 'sandbox' ? SANDBOX_CHAT_HINT : p.path, recency: p.lastOpenedAt,
         running: isProjectBusy(st, p.id) !== null,
         run: () => void actions.openChat(p.id),
+        runNewWindow: () => void (p.kind === 'sandbox' && chat?.session ? actions.popOut({ kind: 'session', projectId: p.id, ref: { sessionId: chat.session.id } }) : actions.openProjectWindow(p.id)),
       };
     });
     // Same rule as Home: sessions of archived projects are not offered (opening one would un-archive it).
@@ -61,6 +62,7 @@ export function CommandPalette() {
         // ticket 76: the one open rule (focus the window that has it, else here / a new window).
         void actions.openChat(x.projectId, x.id);
       },
+      runNewWindow: () => void actions.popOut({ kind: 'session', projectId: x.projectId, ref: { sessionId: x.id } }),
     }));
     const cmd = (id: string, label: string, run: () => void, keys?: string): PaletteItem =>
       ({ id: `cmd:${id}`, group: 'Commands', label, recency: 0, running: false, run, ...(keys ? { keys } : {}) });
@@ -164,10 +166,10 @@ export function CommandPalette() {
   const activeId = results.some((r) => r.id === active) ? active : results[0]?.id ?? null;
 
   const close = () => { actions.setPaletteOpen(false); setQuery(''); setActive(null); };
-  const run = (id: string) => { const it = results.find((r) => r.id === id); close(); it?.run(); };
+  const run = (id: string, newWindow = false) => { const it = results.find((r) => r.id === id); close(); if (newWindow && it?.runNewWindow) it.runNewWindow(); else it?.run(); };
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setActive(moveActive(results, activeId, e.key === 'ArrowDown' ? 1 : -1)); }
-    else if (e.key === 'Enter' && activeId) { e.preventDefault(); run(activeId); }
+    else if (e.key === 'Enter' && activeId) { e.preventDefault(); run(activeId, e.metaKey); }
   };
 
   return (
@@ -186,6 +188,7 @@ export function CommandPalette() {
       <footer className="flex h-control items-center gap-3 border-t border-border px-4 text-xs text-muted-foreground">
         <span className="flex items-center gap-1"><Kbd keys="up" /><Kbd keys="down" /> Move</span>
         <span className="flex items-center gap-1"><Kbd keys="enter" /> Open</span>
+        <span className="flex items-center gap-1"><Kbd keys={keysFor('palette.openNewWindow')} /> Open in new window</span>
         <span className="flex items-center gap-1"><Kbd keys="esc" /> Close</span>
         {!query.trim() && searchable > 0 ? <span data-testid="palette-more" className="ml-auto tabular-nums">{`Type to search ${searchable} more`}</span> : null}
       </footer>

@@ -154,3 +154,18 @@ describe('ticket 76 sidebar windows', () => {
     expect(within(screen.getByRole('list', { name: 'Pinned projects' })).getAllByRole('listitem')).toHaveLength(1);
   });
 });
+
+describe('ticket 76 browser dialog', () => {
+  it('each open starts with an empty search (Home keeps its own persisted filter)', async () => {
+    const s = seed(5, 5);
+    const { user, store } = renderWithIdx(<BrowserDialog />, { state: { ...ready, ...s, nav: { expanded: [], quickOpen: false, quickAll: false, homeSort: 'recent', homeFilter: 'zzz' } } });
+    act(() => store.getState() && store.setState({ browser: { kind: 'projects' } }));
+    const box = await screen.findByRole('searchbox', { name: 'Search projects' });
+    expect(box).toHaveValue('');
+    await user.type(box, 'project-001');
+    act(() => store.setState({ browser: null }));
+    act(() => store.setState({ browser: { kind: 'projects' } }));
+    expect(await screen.findByRole('searchbox', { name: 'Search projects' })).toHaveValue('');
+    expect(store.getState().nav.homeFilter).toBe('zzz');
+  });
+});

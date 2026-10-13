@@ -10,6 +10,8 @@ export interface PaletteItem {
   recency: number;
   running: boolean;
   run: () => void;
+  /** ticket 76: ⌘↵ opens the result in a new window (projects and chats). */
+  runNewWindow?: () => void;
 }
 const GROUP_ORDER = { Projects: 0, Chats: 1, 'From terminal': 2, Commands: 3, Messages: 4 } as const;
 const recencyBoost = (recency: number, now: number) => (recency > 0 ? Math.max(0, RENDERER.paletteRecencyMaxBoost - (now - recency) / DAY_MS) : 0);

@@ -1,5 +1,5 @@
 import { act, screen } from '@testing-library/react';
-import { expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { useShortcuts } from '../keys/shortcuts';
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { makeProject, makeSession } from '../test/fixtures';
@@ -151,4 +151,13 @@ it('ticket 76: 500 projects and 300 "hi" chats stay bounded per group, still off
   expect(hit).toHaveTextContent('refactor the billing page');
   await user.keyboard('{Enter}');
   expect(store.getState().activeSessionByProject.p7).toBe('s7');
+});
+
+describe('ticket 76 palette', () => {
+  it('offers All projects… and ⌘↵ opens a project result in a new window', async () => {
+    const { user } = renderWithIdx(<CommandPalette />, { state: { paletteOpen: true, projects: { p9: makeProject({ id: 'p9', name: 'zeta-infra', kind: 'repo', path: '/code/zeta' }) } } });
+    await user.keyboard('zeta-infra');
+    await user.keyboard('{Meta>}{Enter}{/Meta}');
+    expect(pm().openPlace).toHaveBeenCalledWith('p9', { newWindow: true });
+  });
 });

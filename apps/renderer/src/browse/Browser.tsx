@@ -100,7 +100,7 @@ function ProjectBrowserRow({ i, now, active, where, onOpen, onHover }: {
       </span>
       <div className="flex shrink-0 items-center gap-1">
         <Button size="xs" variant="outline" onClick={() => onOpen(false)}>{where === 'elsewhere' ? 'Focus' : 'Open'}</Button>
-        <Tooltip label={OPEN_NEW_WINDOW} keys="cmd+enter">
+        <Tooltip label={OPEN_NEW_WINDOW} keys={keysFor('palette.openNewWindow')}>
           <IconButton label={`${OPEN_NEW_WINDOW}: ${name}`} size="xs" variant="ghost-muted" onClick={() => onOpen(true)}><ExternalLink /></IconButton>
         </Tooltip>
         <Tooltip label={i.project.pinned ? 'Unpin' : 'Pin to sidebar'}>
@@ -117,7 +117,7 @@ function ProjectBrowserRow({ i, now, active, where, onOpen, onHover }: {
  * 500 projects scroll at frame rate. Each row: Open (Focus when another window shows it), Open in new window (⌘↵), Pin.
  * Used in the "All projects…" dialog (⌘K, the sidebar, a project window's switcher) and inline on Home.
  */
-export function ProjectBrowserList({ onDone, autoFocus = false, className }: { onDone?: () => void; autoFocus?: boolean; className?: string }) {
+export function ProjectBrowserList({ onDone, autoFocus = false, className, persist = false }: { onDone?: () => void; autoFocus?: boolean; className?: string; /** Home: search and sort persist in the window's nav; the dialog starts fresh. */ persist?: boolean }) {
   const actions = useActions();
   const now = useNow(RENDERER.ageTickMs);
   const projects = useIdx((s) => s.projects);
@@ -127,8 +127,14 @@ export function ProjectBrowserList({ onDone, autoFocus = false, className }: { o
   const here = useIdx((s) => s.windowProjectIds);
   const myId = useIdx((s) => s.windowId);
   const openByWindow = useIdx((s) => s.openByWindow);
-  const query = useIdx((s) => s.nav.homeFilter);
-  const sort: BrowserSort = useIdx((s) => s.nav.homeSort);
+  const savedQuery = useIdx((s) => s.nav.homeFilter);
+  const savedSort: BrowserSort = useIdx((s) => s.nav.homeSort);
+  const [localQuery, setLocalQuery] = useState('');
+  const [localSort, setLocalSort] = useState<BrowserSort>('recent');
+  const query = persist ? savedQuery : localQuery;
+  const sort = persist ? savedSort : localSort;
+  const setQuery = (q: string) => (persist ? actions.setNav({ homeFilter: q }) : setLocalQuery(q));
+  const setSort = (v: BrowserSort) => (persist ? actions.setNav({ homeSort: v }) : setLocalSort(v));
   const infos = useMemo(() => projectInfos({ projects, sessions, pendingArchive, attention }), [projects, sessions, pendingArchive, attention]);
   const list = useMemo(() => browseProjects(infos, query, sort), [infos, query, sort]);
   const elsewhere = useMemo(() => new Set(Object.entries(openByWindow).filter(([w]) => w !== myId).flatMap(([, ids]) => ids)), [openByWindow, myId]);
@@ -142,8 +148,8 @@ export function ProjectBrowserList({ onDone, autoFocus = false, className }: { o
   const keys = useListKeys(list.length, handle, open);
   return (
     <div className={cn('@container flex min-h-0 flex-col', className)} data-project-browser>
-      <ListHeader label="projects" query={query} setQuery={(q) => actions.setNav({ homeFilter: q })} sort={sort} setSort={(s) => actions.setNav({ homeSort: s })}
-        onKeyDown={(e) => { if (e.key === 'Escape' && query) { e.stopPropagation(); actions.setNav({ homeFilter: '' }); return; } keys.onKeyDown(e); }}
+      <ListHeader label="projects" query={query} setQuery={setQuery} sort={sort} setSort={setSort}
+        onKeyDown={(e) => { if (e.key === 'Escape' && query) { e.stopPropagation(); setQuery(''); return; } keys.onKeyDown(e); }}
         autoFocus={autoFocus} count={list.length} />
       {list.length === 0 ? (
         <p role="status" className="px-4 py-6 text-sm text-muted-foreground">{infos.length === 0 ? 'No projects yet. Add a folder to start one.' : `No project matches “${query.trim()}”.`}</p>
@@ -210,7 +216,7 @@ function ChatBrowserRow({ c, now, active, onOpen, onHover, quick, siblings }: {
       <span className="w-13 shrink-0 text-right text-xs tabular-nums text-subtle-foreground">{formatAge(now - c.lastAt)}</span>
       <div className="flex shrink-0 items-center gap-0.5">
         <Button size="xs" variant="outline" onClick={() => onOpen(false)} disabled={c.archived}>Open</Button>
-        <Tooltip label={OPEN_NEW_WINDOW} keys="cmd+enter">
+        <Tooltip label={OPEN_NEW_WINDOW} keys={keysFor('palette.openNewWindow')}>
           <IconButton label={`${OPEN_NEW_WINDOW}: ${c.title}`} size="xs" variant="ghost-muted" disabled={c.archived || !c.session} onClick={() => onOpen(true)}><ExternalLink /></IconButton>
         </Tooltip>
         <Tooltip label={c.pinned ? 'Unpin' : quick ? 'Pin to strip' : 'Pin'}>
@@ -342,7 +348,7 @@ export function BrowserDialog() {
     <Dialog open={spec !== null} onOpenChange={(o) => { if (!o) close(); }} title={title} placement="top" className="max-w-browser">
       {spec ? <BrowserBody spec={spec} onDone={close} /> : null}
       <footer className="flex h-control items-center gap-3 border-t border-border px-4 text-xs text-muted-foreground">
-        <span>↑↓ Move</span><span>↵ Open</span><span>{formatShortcut('cmd+enter')} {OPEN_NEW_WINDOW}</span>
+        <span>↑↓ Move</span><span>↵ Open</span><span>{formatShortcut(keysFor('palette.openNewWindow'))} {OPEN_NEW_WINDOW}</span>
         {spec?.kind === 'projects' ? <span className="ml-auto">{formatShortcut(keysFor('project.open'))} Add folder</span> : null}
       </footer>
     </Dialog>

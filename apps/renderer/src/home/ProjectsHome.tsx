@@ -103,7 +103,7 @@ export const ProjectsHome = forwardRef<ProjectsHomeHandle>(function ProjectsHome
         </div>
         {firstLoad ? <SkeletonList rows={3} rowClassName="h-session-card" label="Loading projects" /> : null}
         {/* ticket 76: the same project browser as "All projects…", inline: search, sort, virtualised for hundreds. */}
-        {!firstLoad && totalProjects > 0 ? <ProjectBrowserList className="h-home-list rounded-xl border border-border bg-card" /> : null}
+        {!firstLoad && totalProjects > 0 ? <ProjectBrowserList persist className="h-home-list rounded-xl border border-border bg-card" /> : null}
         {!firstLoad && totalProjects === 0 ? <p className="px-1 text-sm text-muted-foreground">No projects yet. Add a folder, or save a quick chat as a project.</p> : null}
       </section>
       {chats.length > 0 ? (
