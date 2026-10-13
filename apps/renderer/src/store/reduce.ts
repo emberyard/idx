@@ -99,6 +99,9 @@ export function activeFrom(w: { projectIds: readonly string[]; activeProjectId: 
 
 export function applyWindowChanged(s: IdxState, w: IdxWindow): Partial<IdxState> {
   if (w.id !== s.windowId) return {};
+  // ticket 86: a view window's record holds no projects by design (its view says what it shows). Main rewrites that record
+  // whenever the pop-out is moved or resized; adopting it would clear the front project and show Home in the pop-out.
+  if (s.windowKind === 'view' || w.kind === 'view') return {};
   return adoptWindowState(s, w);
 }
 

@@ -21,6 +21,10 @@ import { glyphFor } from '../sidebar/status';
 function useFrontView(view: View | undefined) {
   const store = useIdxStore();
   const client = useClient();
+  // ticket 86: re-asserted whenever the front drifts from the view (not only when the view changes), so nothing that
+  // touches this window's front project (a window record echo, a reconnect) can leave the pop-out on Home.
+  const drifted = useIdx((s) => !!view && (s.activeProjectId !== view.projectId
+    || (!!view.ref.sessionId && s.activeSessionByProject[view.projectId] !== view.ref.sessionId)));
   useEffect(() => {
     if (!view) return;
     const p = view.projectId;
@@ -33,7 +37,7 @@ function useFrontView(view: View | undefined) {
     }));
     if (!store.getState().sessionsLoad[p]) void loadSessions(client, store, p);
     if (sessionId && !store.getState().messagesLoad[sessionId]) void loadMessages(client, store, sessionId);
-  }, [view, store, client]);
+  }, [view, drifted, store, client]);
 }
 
 function ViewBody({ view }: { view: View }) {
