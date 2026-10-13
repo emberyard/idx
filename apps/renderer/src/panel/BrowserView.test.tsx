@@ -2,10 +2,31 @@ import { getPreloadMock as pm } from '../test/preloadMock';
 import { act, screen } from '@testing-library/react';
 import { renderWithIdx } from '../test/render';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
-import type { BrowserState } from '../host/preload';
+import { useState } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { BrowserState, BrowserTab, DevServer } from '../host/preload';
 import { useOverlayStore } from '../ui';
 import { BrowserView, normalizeUrl } from './BrowserView';
+
+const tab = (over: Partial<BrowserTab> = {}): BrowserTab => ({
+  id: 't1', url: 'http://localhost:3000/', title: 'Dev', active: true, isLoading: false, canGoBack: false, canGoForward: false,
+  favicon: null, zoom: 1, device: null, throttle: 'none', devtools: null, errors: 0, warnings: 0, find: null, poppedWindowId: null, ...over,
+});
+const state = (tabs: BrowserTab[], recent: string[] = []): BrowserState => ({ tabs, canGoBack: false, canGoForward: false, loading: false, recent });
+
+let push: (s: BrowserState) => void = () => {};
+const BOX = { x: 600, y: 120, width: 500, height: 700 };
+let rect = { ...BOX };
+beforeEach(() => {
+  push = () => {};
+  vi.mocked(pm().browser.onState).mockImplementation((_p, cb) => { push = cb; return () => {}; });
+  rect = { ...BOX };
+  // jsdom has no layout: the native view's placeholder box reports a real rect.
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    return (this.dataset.testid === 'native-view-host' ? { ...rect, left: rect.x, top: rect.y, right: rect.x + rect.width, bottom: rect.y + rect.height, toJSON: () => ({}) } : { x: 0, y: 0, width: 0, height: 0, left: 0, top: 0, right: 0, bottom: 0, toJSON: () => ({}) }) as DOMRect;
+  });
+});
+afterEach(() => { vi.restoreAllMocks(); });
 
 describe('BrowserView', () => {
   it('normalizes addresses without inventing a search engine', () => {
@@ -13,37 +34,149 @@ describe('BrowserView', () => {
     expect(normalizeUrl('https://x.dev')).toBe('https://x.dev');
     expect(normalizeUrl('example.com/a')).toBe('https://example.com/a');
   });
-  it('mounts the native view, hides under overlays and on unmount', () => {
+
+  it('ticket 65: no page = the start page (dev servers one click, recents, address/search), never about:blank', async () => {
+    const servers: DevServer[] = [{ url: 'http://localhost:5173', port: 5173, pid: 4100, process: 'node' }];
+    vi.mocked(pm().browser.devServers).mockResolvedValue(servers);
+    renderWithIdx(<BrowserView projectId="p1" />);
+    act(() => push(state([], ['http://localhost:5173/about'])));
+    expect(screen.getByTestId('browser-start')).toBeInTheDocument();
+    expect(screen.queryByTestId('native-view-host')).toBeNull();
+    await userEvent.click(await screen.findByRole('button', { name: /localhost:5173.*node · 4100/ }));
+    expect(pm().browser.newTab).toHaveBeenCalledWith('p1', 'http://localhost:5173');
+    expect(screen.getByRole('button', { name: 'localhost:5173/about' })).toBeInTheDocument();
+    await userEvent.type(screen.getByRole('textbox', { name: 'Search or enter address' }), 'how to center a div{Enter}');
+    expect(pm().browser.newTab).toHaveBeenLastCalledWith('p1', 'how to center a div');
+  });
+
+  it('a new tab shows the start page; a server that starts appears live', async () => {
+    let live: (s: DevServer[]) => void = () => {};
+    vi.mocked(pm().browser.onDevServers).mockImplementation((_p, cb) => { live = cb; return () => {}; });
+    renderWithIdx(<BrowserView projectId="p1" />);
+    act(() => push(state([tab({ url: '', title: '' })])));
+    expect(screen.getByRole('tab', { name: 'New tab' })).toBeInTheDocument();
+    expect(screen.getByText(/No dev server is running/)).toBeInTheDocument();
+    act(() => live([{ url: 'http://localhost:8080', port: 8080, pid: 7, process: 'python3' }]));
+    await userEvent.click(screen.getByRole('button', { name: /localhost:8080/ }));
+    expect(pm().browser.navigateTab).toHaveBeenCalledWith('t1', 'http://localhost:8080');
+  });
+
+  it('places the native view only while the page shows; hides under overlays and on unmount', () => {
     const { unmount } = renderWithIdx(<BrowserView projectId="p1" />);
-    expect(pm().browser.show).toHaveBeenCalledWith('p1', { x: 0, y: 0, width: 0, height: 0 });
+    act(() => push(state([tab()])));
+    expect(pm().browser.setBounds).toHaveBeenCalledWith('p1', { x: 600, y: 120, width: 500, height: 700 });
     act(() => useOverlayStore.getState().push());
     expect(pm().browser.hide).toHaveBeenCalledWith('p1');
     act(() => useOverlayStore.getState().pop());
     unmount();
     expect(pm().browser.hide).toHaveBeenCalledTimes(2);
   });
-  it('shows empty state, then tabs from host state; navigates on Enter', async () => {
-    let push: (s: BrowserState) => void = () => {};
-    vi.mocked(pm().browser.onState).mockImplementation((_p, cb) => { push = cb; return () => {}; });
-    renderWithIdx(<BrowserView projectId="p1" />);
-    expect(screen.getByRole('status')).toHaveTextContent('No page open');
-    act(() => push({ tabs: [{ id: 't1', url: 'http://localhost:3000', title: 'Dev', active: true }], canGoBack: false, canGoForward: false, loading: false }));
-    expect(screen.getByRole('tab', { name: 'Dev' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('button', { name: 'Back' })).toBeDisabled();
-    const addr = screen.getByRole('textbox', { name: 'Address' });
-    await userEvent.clear(addr);
-    await userEvent.type(addr, 'localhost:5173{Enter}');
-    expect(pm().browser.navigate).toHaveBeenCalledWith('p1', 'http://localhost:5173');
-    await userEvent.click(screen.getByRole('button', { name: 'Open in default browser' }));
-    expect(pm().openExternal).toHaveBeenCalledWith('http://localhost:3000');
-  });
-});
 
-it('with no page, the empty state is centred over a full-height body (no lighter block stopping partway)', () => {
-  renderWithIdx(<BrowserView projectId="p1" />);
-  const body = screen.getByTestId('browser-body');
-  expect(body).toHaveClass('flex-1');
-  expect(body).toContainElement(screen.getByTestId('native-view-host'));
-  expect(body).toContainElement(screen.getByText('No page open'));
-  expect(screen.getByText('No page open').closest('.absolute')).toHaveClass('inset-0');
+  it('v0.1.6 regression: page showing -> New chat (another project in front) -> the page is hidden and never re-placed', () => {
+    let front: (p: string) => void = () => {};
+    function Panel() { const [p, setP] = useState('p1'); front = setP; return <BrowserView projectId={p} />; }
+    renderWithIdx(<Panel />);
+    act(() => push(state([tab()])));
+    expect(pm().browser.setBounds).toHaveBeenLastCalledWith('p1', expect.anything());
+    vi.mocked(pm().browser.setBounds).mockClear();
+    act(() => front('p-new-chat'));
+    expect(pm().browser.hide).toHaveBeenCalledWith('p1');
+    expect(pm().browser.setBounds).not.toHaveBeenCalledWith('p1', expect.anything());
+  });
+
+  it('hides when its box has no size (collapsed panel) or the window is hidden (minimized)', () => {
+    renderWithIdx(<BrowserView projectId="p1" />);
+    act(() => push(state([tab()])));
+    rect = { x: 0, y: 0, width: 0, height: 0 };
+    act(() => { window.dispatchEvent(new Event('resize')); });
+    expect(pm().browser.hide).toHaveBeenCalledWith('p1');
+    rect = { ...BOX };
+    act(() => { window.dispatchEvent(new Event('resize')); });
+    vi.mocked(pm().browser.hide).mockClear();
+    const vis = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+    expect(pm().browser.hide).toHaveBeenCalledWith('p1');
+    vis.mockRestore();
+  });
+
+  it('toolbar: history, hard reload, device toolbar, zoom, console badge, DevTools, find, throttling', async () => {
+    renderWithIdx(<BrowserView projectId="p1" />);
+    act(() => push(state([tab({ canGoBack: true, errors: 2, warnings: 1, zoom: 1.25 })])));
+    await userEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(pm().browser.backTab).toHaveBeenCalledWith('t1');
+    expect(screen.getByRole('button', { name: 'Forward' })).toBeDisabled();
+    expect(screen.getByTestId('console-errors')).toHaveTextContent('2');
+    expect(screen.getByTestId('console-warnings')).toHaveTextContent('1');
+    await userEvent.click(screen.getByRole('button', { name: 'Reset zoom' }));
+    expect(pm().browser.command).toHaveBeenCalledWith('t1', { type: 'zoom', dir: 'reset' });
+    await userEvent.click(screen.getByRole('button', { name: 'Device toolbar' }));
+    expect(pm().browser.command).toHaveBeenCalledWith('t1', { type: 'device', device: expect.objectContaining({ id: 'iphone', width: 390, mobile: true, touch: true }) });
+    await userEvent.click(screen.getByRole('button', { name: 'Developer tools' }));
+    await userEvent.click(screen.getByRole('menuitemcheckbox', { name: /Docked at the bottom/ }));
+    expect(pm().browser.command).toHaveBeenCalledWith('t1', { type: 'devtools', mode: 'bottom' });
+    await userEvent.click(screen.getByRole('button', { name: 'More browser actions' }));
+    await userEvent.click(screen.getByRole('menuitemcheckbox', { name: /Slow 3G/ }));
+    expect(pm().browser.command).toHaveBeenCalledWith('t1', { type: 'throttle', id: 'slow3g' });
+    await userEvent.click(screen.getByRole('button', { name: 'More browser actions' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: /Find in page/ }));
+    await userEvent.type(screen.getByRole('textbox', { name: 'Find in page' }), 'abc');
+    expect(pm().browser.command).toHaveBeenLastCalledWith('t1', { type: 'find', text: 'abc', forward: true, next: false });
+    await userEvent.keyboard('{Enter}');
+    expect(pm().browser.command).toHaveBeenLastCalledWith('t1', { type: 'find', text: 'abc', forward: true, next: true });
+    await userEvent.click(screen.getByRole('button', { name: /Console: 2 errors/ }));
+    expect(screen.getByRole('region', { name: 'Console' })).toBeInTheDocument();
+  });
+
+  it('device toolbar: custom W×H, rotate, close', async () => {
+    renderWithIdx(<BrowserView projectId="p1" />);
+    act(() => push(state([tab({ device: { id: 'iphone', width: 390, height: 844, dpr: 3, mobile: true, touch: true, rotated: false } })])));
+    await userEvent.click(screen.getByRole('button', { name: 'Rotate' }));
+    expect(pm().browser.command).toHaveBeenLastCalledWith('t1', { type: 'device', device: expect.objectContaining({ width: 844, height: 390, rotated: true }) });
+    const w = screen.getByRole('textbox', { name: 'Width' });
+    await userEvent.clear(w);
+    await userEvent.type(w, '500{Enter}');
+    expect(pm().browser.command).toHaveBeenLastCalledWith('t1', { type: 'device', device: expect.objectContaining({ id: 'custom-iphone', width: 500, height: 844 }) });
+    await userEvent.click(screen.getByRole('button', { name: 'Close device toolbar' }));
+    expect(pm().browser.command).toHaveBeenLastCalledWith('t1', { type: 'device', device: null });
+  });
+
+  it('keys from the focused page open find / focus the address (main forwards them)', () => {
+    let ui: (e: { projectId: string; tabId: string; action: 'find' | 'address' | 'device' }) => void = () => {};
+    vi.mocked(pm().browser.onUi).mockImplementation((cb) => { ui = cb; return () => {}; });
+    renderWithIdx(<BrowserView projectId="p1" />);
+    act(() => push(state([tab()])));
+    act(() => ui({ projectId: 'p1', tabId: 't1', action: 'find' }));
+    expect(screen.getByRole('textbox', { name: 'Find in page' })).toHaveFocus();
+    act(() => ui({ projectId: 'p1', tabId: 't1', action: 'address' }));
+    expect(screen.getByRole('textbox', { name: 'Address' })).toHaveFocus();
+  });
+
+  it('screenshots (visible and full page) attach to the chat; pop out; favicon and title in the tab', async () => {
+    vi.mocked(pm().browser.captureFull).mockResolvedValue('/data/screenshots/full.png');
+    vi.mocked(pm().views.popOut).mockResolvedValue({ ok: true, windowId: 'v1', existing: false });
+    const { store } = renderWithIdx(<BrowserView projectId="p1" />);
+    act(() => push(state([tab({ favicon: 'data:image/png;base64,AAAA' })])));
+    expect(screen.getByRole('tab', { name: 'Dev' }).previousSibling).toHaveAttribute('src', 'data:image/png;base64,AAAA');
+    await userEvent.click(screen.getByRole('button', { name: 'Attach page screenshot to chat' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: /full page/ }));
+    expect(pm().browser.captureFull).toHaveBeenCalledWith('t1');
+    void store;
+    await userEvent.click(screen.getByRole('button', { name: 'Pop out browser tab' }));
+    expect(pm().views.popOut).toHaveBeenCalledWith({ kind: 'browser', projectId: 'p1', ref: { tabId: 't1' } });
+  });
+
+  it('a popped-out tab shows a stub (Go there / Dock back) and no native view in the project window', () => {
+    renderWithIdx(<BrowserView projectId="p1" />, { state: { views: { v9: { id: 'v9', kind: 'browser', projectId: 'p1', ref: { tabId: 't1' }, windowId: 'w2', homeWindowId: 'w1', createdAt: 1 } } } as never });
+    act(() => push(state([tab({ poppedWindowId: 'w2' })])));
+    expect(screen.getByText('This tab is open in its own window')).toBeInTheDocument();
+    expect(screen.queryByTestId('native-view-host')).toBeNull();
+  });
+
+  it('in a view window it shows just its tab and places it with placeTab', () => {
+    renderWithIdx(<BrowserView projectId="p1" tabId="t2" />);
+    act(() => push(state([tab(), tab({ id: 't2', active: false, title: 'Other', url: 'https://x.dev/' })])));
+    expect(screen.queryByRole('tablist')).toBeNull();
+    expect(pm().browser.placeTab).toHaveBeenCalledWith('t2', { x: 600, y: 120, width: 500, height: 700 });
+    expect(screen.getByRole('textbox', { name: 'Address' })).toHaveValue('https://x.dev/');
+  });
 });

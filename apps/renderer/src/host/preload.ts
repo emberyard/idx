@@ -6,21 +6,22 @@
 // ---------- Bridge (subsystem C) ----------
 import type {
   BundlePreview, BundleSaveResult, MainDiagnostics, ObsNotice, ObsReport,
-  BrowserTab as BridgeTab, DataPlan, DockedView, PopOutOutcome, ViewSpec, IdxBridge, MenuCommand, PreparedAttachment, UpdateStatus as BridgeUpdate, WindowState,
+  BrowserCommand, BrowserTab as BridgeTab, BrowserTabsEvent, BrowserUiRequest, ConsoleEntry, DataPlan, DevServer, DeviceMode, DockedView, PopOutOutcome, ViewSpec, IdxBridge, MenuCommand, PreparedAttachment, UpdateStatus as BridgeUpdate, WindowState,
 } from '@idx/desktop/bridge';
 import { PRODUCT_NAME, type EditorChoice, type EditorId } from '#config';
 import { layoutFromWire, layoutToWire } from './client';
 import type { PanelLayout, RendererLayout } from './rpc';
 
-export type { DockedView, IdxBridge, MenuCommand, PopOutOutcome, ViewSpec, BundlePreview, BundleSaveResult, MainDiagnostics, ObsNotice, ObsReport };
+export type { BrowserCommand, BrowserUiRequest, ConsoleEntry, DevServer, DeviceMode, DockedView, IdxBridge, MenuCommand, PopOutOutcome, ViewSpec, BundlePreview, BundleSaveResult, MainDiagnostics, ObsNotice, ObsReport };
 
 // ---------- Renderer-facing contract ----------
 export interface Bounds { x: number; y: number; width: number; height: number }
 export type MoveTarget =
   | { kind: 'new-window'; screenX: number; screenY: number }
   | { kind: 'window'; windowId: string; index: number };
-export interface BrowserTab { id: string; url: string; title: string; active: boolean }
-export interface BrowserState { tabs: BrowserTab[]; canGoBack: boolean; canGoForward: boolean; loading: boolean }
+/** ticket 65: the full tab main reports (favicon, zoom, device, console counts, find, popped-out window). */
+export type BrowserTab = Omit<BridgeTab, 'projectId'>;
+export interface BrowserState { tabs: BrowserTab[]; canGoBack: boolean; canGoForward: boolean; loading: boolean; recent: string[] }
 export type UpdateStatus =
   | { state: 'idle' | 'checking' | 'none' }
   | { state: 'available' | 'downloading'; version: string }
@@ -109,6 +110,19 @@ export interface IdxPreload {
     onState(projectId: string, cb: (s: BrowserState) => void): () => void;
     /** PNG of the active tab saved under the screenshots folder (attachable); null when there is no page or it failed. */
     capture(projectId: string): Promise<string | null>;
+    /** ticket 65 tab-level: a popped-out window places its one tab (null hides it). */
+    placeTab(tabId: string, bounds: Bounds | null): void;
+    command(tabId: string, cmd: BrowserCommand): Promise<void>;
+    console(tabId: string): Promise<ConsoleEntry[]>;
+    captureFull(tabId: string): Promise<string | null>;
+    captureTab(tabId: string): Promise<string | null>;
+    navigateTab(tabId: string, url: string): void;
+    backTab(tabId: string): void;
+    forwardTab(tabId: string): void;
+    reloadTab(tabId: string): void;
+    devServers(projectId: string): Promise<DevServer[]>;
+    onDevServers(projectId: string, cb: (servers: DevServer[]) => void): () => void;
+    onUi(cb: (e: BrowserUiRequest) => void): () => void;
   };
   /** ticket 67: local diagnostics, error reports, the Report bundle. Nothing leaves the Mac. */
   obs: {
@@ -145,19 +159,21 @@ export function updateFromBridge(s: BridgeUpdate): UpdateStatus {
   }
 }
 
-const toState = (tabs: BridgeTab[]): BrowserState => {
-  const active = tabs.find((t) => t.active);
+const toState = (e: Pick<BrowserTabsEvent, 'tabs' | 'recent'>): BrowserState => {
+  const active = e.tabs.find((t) => t.active);
   return {
-    tabs: tabs.map(({ id, url, title, active: a }) => ({ id, url, title, active: a })),
+    tabs: e.tabs.map(({ projectId: _p, ...t }) => t),
     canGoBack: active?.canGoBack ?? false,
     canGoForward: active?.canGoForward ?? false,
     loading: active?.isLoading ?? false,
+    recent: e.recent,
   };
 };
 
 export function adaptBridge(b: IdxBridge): IdxPreload {
   const tabsByProject = new Map<string, BridgeTab[]>();
   b.browser.onTabs((e) => tabsByProject.set(e.projectId, e.tabs));
+  const quiet = (p: Promise<unknown>): void => { p.catch(() => {}); };
   const activeTab = (projectId: string) => tabsByProject.get(projectId)?.find((t) => t.active)?.id;
   const onActive = (projectId: string, fn: (tabId: string) => Promise<void>) => {
     const id = activeTab(projectId);
@@ -165,7 +181,7 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
   };
   const show = (projectId: string, bounds: Bounds) => {
     void b.browser.setPanel(projectId, bounds);
-    void b.browser.list(projectId).then((tabs) => tabsByProject.set(projectId, tabs));
+    void b.browser.list(projectId).then((e) => tabsByProject.set(projectId, e.tabs));
   };
   return {
     windowId: b.windowId,
@@ -223,9 +239,21 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
       closeTab: (_p, tabId) => void b.browser.close(tabId),
       capture: async (projectId) => { const id = activeTab(projectId); return id ? b.browser.capture(id) : null; },
       onState: (projectId, cb) => {
-        void b.browser.list(projectId).then((tabs) => { tabsByProject.set(projectId, tabs); cb(toState(tabs)); });
-        return b.browser.onTabs((e) => { if (e.projectId === projectId) cb(toState(e.tabs)); });
+        quiet(b.browser.list(projectId).then((e) => { tabsByProject.set(projectId, e.tabs); cb(toState(e)); }));
+        return b.browser.onTabs((e) => { if (e.projectId === projectId) cb(toState(e)); });
       },
+      placeTab: (tabId, bounds) => quiet(b.browser.setTabPanel(tabId, bounds)),
+      command: (tabId, cmd) => b.browser.command(tabId, cmd),
+      console: (tabId) => b.browser.console(tabId),
+      captureFull: (tabId) => b.browser.captureFull(tabId),
+      captureTab: (tabId) => b.browser.capture(tabId),
+      navigateTab: (tabId, url) => quiet(b.browser.navigate(tabId, url)),
+      backTab: (tabId) => quiet(b.browser.back(tabId)),
+      forwardTab: (tabId) => quiet(b.browser.forward(tabId)),
+      reloadTab: (tabId) => quiet(b.browser.reload(tabId)),
+      devServers: (projectId) => b.browser.devServers(projectId).catch(() => []),
+      onDevServers: (projectId, cb) => b.browser.onDevServers((e) => { if (e.projectId === projectId) cb(e.servers); }),
+      onUi: (cb) => b.browser.onUi(cb),
     },
     obs: {
       diagnostics: () => b.obs.diagnostics(),

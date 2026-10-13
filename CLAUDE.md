@@ -6,4 +6,5 @@
 - All constants in `packages/protocol/src/config.ts`.
 - Gate before every commit: `pnpm typecheck && pnpm test && pnpm build`.
 - Conventional commits. Small commits. No generated artefacts, screenshots or data in the repo.
+- Status: v0.1.7 live; v0.1.8 features sit in open PRs. Agents must never run a real sign-in (`claude /login`, `gemini`, `agy`, `gcloud auth`); use fake CLIs and fixtures.
 - Yantra source for salvage only: `../desktop` (read, port behaviour + tests; never copy UI).

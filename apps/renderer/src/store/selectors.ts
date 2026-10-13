@@ -166,8 +166,9 @@ export function windowTitle(s: Pick<IdxState, 'activeProjectId' | 'activeSession
 }
 
 /** ticket 7: the one-placement key of a view (same rule as the host's `viewTargetKey`). */
-export function viewKey(v: { kind: string; projectId: string; ref: { sessionId?: string | undefined; terminalId?: string | undefined; path?: string | undefined } }): string {
+export function viewKey(v: { kind: string; projectId: string; ref: { sessionId?: string | undefined; terminalId?: string | undefined; path?: string | undefined; tabId?: string | undefined } }): string {
   switch (v.kind) {
+    case 'browser': return `browser:${v.ref.tabId ?? ''}`;
     case 'session': return `session:${v.ref.sessionId ?? ''}`;
     case 'terminal': return `terminal:${v.ref.terminalId ?? ''}`;
     case 'diff': return `diff:${v.projectId}`;
@@ -195,7 +196,8 @@ export const myViews = (s: Pick<IdxState, 'views' | 'windowId'>): View[] => Obje
 export function viewWindowTitle(s: Pick<IdxState, 'projects' | 'sessions'>, v: View, productName: string): string {
   const project = s.projects[v.projectId];
   const label = v.kind === 'session' ? (s.sessions[v.ref.sessionId ?? '']?.title.trim() || 'Chat')
-    : v.kind === 'terminal' ? 'Terminal' : v.kind === 'diff' ? 'Diff' : (v.ref.path?.split('/').pop() ?? 'File');
+    : v.kind === 'terminal' ? 'Terminal' : v.kind === 'diff' ? 'Diff' : v.kind === 'browser' ? 'Browser'
+    : (v.ref.path?.split('/').pop() ?? 'File');
   if (!project) return `${label} — ${productName}`;
   return project.kind === 'sandbox' && v.kind === 'session' ? label : `${label} — ${project.name}`;
 }

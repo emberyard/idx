@@ -1,3 +1,4 @@
+import { useOverlayStore } from './overlay';
 import { RENDERER } from '#config';
 import { CircleAlert, CircleCheck, Info, TriangleAlert, X } from 'lucide-react';
 import { create } from 'zustand';
@@ -40,9 +41,12 @@ const TINT = { neutral: 'text-muted-foreground', success: 'text-success-foregrou
 export function ToastViewport() {
   const items = useToasts((s) => s.items);
   const dismiss = useToasts((s) => s.dismiss);
+  // A native browser page draws over any HTML: while one is on screen, toasts sit just left of it.
+  const nativeLeft = useOverlayStore((s) => s.nativeLeft);
   return (
     // Clear of the window edge and of the header row below the top bar.
-    <div aria-live="polite" className="pointer-events-none fixed right-3 top-[calc(var(--idx-size-topbar)+var(--idx-size-row-slim))] z-50 mt-3 flex w-toast flex-col gap-2">
+    <div aria-live="polite" style={nativeLeft !== null ? { right: `calc(100vw - ${nativeLeft}px + var(--spacing) * 3)` } : undefined}
+      className="pointer-events-none fixed right-3 top-[calc(var(--idx-size-topbar)+var(--idx-size-row-slim))] z-50 mt-3 flex w-toast flex-col gap-2">
       {items.map((t) => {
         const tone = t.tone ?? 'neutral';
         const Icon = ICON[tone];

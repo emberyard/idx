@@ -642,8 +642,6 @@ export const RENDERER = {
   paletteRecencyMaxBoost: 5,
   /** Composer toolbar: flex-shrink weights that make the chips give way one at a time (profile, model, mode). */
   toolbarShrinkSteps: [1_000_000, 1_000, 1],
-  /** Dev-server autodetect (audit Later): terminal output kept per terminal so a URL split across chunks is still found. */
-  devServerTailChars: 512,
   /**
    * Decision D1 (IDX-37): quick chats (⌘N sandboxes) live in the sidebar's "Chats" list, newest first; the strip holds
    * folders plus chats pinned to it. The list shows this many rows before "Show all N chats…".
@@ -778,12 +776,6 @@ export function editorLabel(choice: EditorChoice): string {
   return choice === 'default' ? SYSTEM_EDITOR_LABEL : EDITORS.find((e) => e.id === choice)?.label ?? SYSTEM_EDITOR_LABEL;
 }
 
-/**
- * How a Gemini profile signs in (Settings ▸ Profiles). Google's terms pass (Confluence 224723366): the Gemini CLI
- * is API-key only for individuals, and the Antigravity FAQ says wrapping `agy` in third-party apps is not supported
- * under consumer plans. So the API key is the primary, default path (setting it switches the driver to `gemini`);
- * the `agy` login still works but is labelled and listed second.
- */
 /** Files panel (audit Next): the filter box lists the whole project once (host caps at FILES.treeMaxEntries). */
 export const FILES_PANEL = {
   /** `files.tree` depth for the filter's one-shot listing (the host's max). */
@@ -827,12 +819,93 @@ export const ABOUT = {
   devBuildLabel: 'development build',
 } as const;
 
+/**
+ * IDX-70 — Antigravity CLI (`agy`) in the chat view: the terms gate, re-verified live on 2026-10-13.
+ *
+ * - FAQ (https://antigravity.google/docs/faq/), "Can I use Antigravity CLI headless mode in third-party coding agents
+ *   or automate account switching?": "Antigravity CLI headless mode (`agy -p`) is intended for direct scripting and CI
+ *   workflows. Wrapping `agy` inside third-party coding agents or applications, or automating account rotation, is
+ *   not supported under consumer plans."
+ * - Same FAQ: "Using third-party software, tools, or services to access Antigravity is a violation of our Terms of
+ *   Service … Such actions can result in suspension or termination of your account." (recommends "a Gemini
+ *   Enterprise or Google AI Studio API key").
+ * - Antigravity Additional Terms §6 (https://antigravity.google/terms/): "You must not abuse, harm, interfere with, or
+ *   disrupt the Service. This includes, but is not limited to, using the Service in connection with products not
+ *   provided by us. Using third party software, tools, or services to access the Service (e.g. using OpenClaw with
+ *   Antigravity OAuth) is a breach of this Agreement." The same terms say Gemini Enterprise (Google Cloud), Gemini
+ *   Enterprise for Business and Google Workspace users are "subject to the terms of use accepted or signed by your
+ *   administrator" instead.
+ * - Enterprise docs (https://antigravity.google/docs/enterprise/): business sign-in ("Business account" → Google
+ *   Cloud SSO / Workforce Identity Federation, or ADC via `AGY_ADC_AUTH=true`) is "subject to the Google Cloud Terms
+ *   of Service".
+ * - Counterpoint, NOT official policy: a Google AI Developers Forum moderator (staff badge, 2026-09-30,
+ *   https://discuss.ai.google.dev/t/185992) wrote that spawning the unmodified `agy` binary locally as a single-user
+ *   child process with its documented headless flags "is a supported use of the CLI". The follow-up asking for an
+ *   official confirmation is unanswered and the FAQ above was unchanged on 2026-10-13.
+ *
+ * Decision (b): the chat view runs `agy` only for a profile that declares a business sign-in (Gemini Enterprise /
+ * Google Cloud / Workspace). A consumer (free, Google One, AI Pro/Ultra) `agy` login stays terminal-only.
+ * `consumerChatAllowed` is the single switch to flip if Google's FAQ changes.
+ */
+export const AGY_CHAT = {
+  binaryName: 'agy',
+  /** Explicit path override for the host process (mirrors IDX_GEMINI_PATH). */
+  envPath: 'IDX_AGY_PATH',
+  consumerChatAllowed: false,
+  /** Profile env (not a secret) that declares the account type of the profile's `agy` sign-in. */
+  accountEnv: 'IDX_AGY_ACCOUNT',
+  businessValue: 'business',
+  /** agy's own switch for ADC (headless enterprise) sign-in; it implies a business account. */
+  adcEnv: 'AGY_ADC_AUTH',
+  /**
+   * agy 1.3.3 `--help` + antigravity.google/docs/cli/headless: one NDJSON message per stdin line runs a turn
+   * ({"event":"user","message":{"content":"…"}}), events come back as NDJSON. No `-p`: with -p agy ignores stdin.
+   * Slash commands end a stream-json session (exit 2), so they are disabled and stay terminal-only.
+   */
+  streamArgs: ['--output-format', 'stream-json', '--input-format', 'stream-json', '--disable-slash-commands'] as readonly string[],
+  versionArgs: ['--version'] as readonly string[],
+  /** `agy models` lists models, or says "Please sign in…" without starting a sign-in (safe pre-flight). */
+  modelsArgs: ['models', '--output-format', 'json'] as readonly string[],
+  probeTimeoutMs: 15_000,
+  /**
+   * A signed-out headless agy prints a Google OAuth URL on stderr and waits for a code on stdin (verified
+   * 2026-10-13, these exact line starts). IDX never spawns agy before `agy models` lists models (signed in), and
+   * kills it on any of these lines as a backstop, so a chat can never start or complete a sign-in. Anchored so an
+   * unrelated "Authentication required" (e.g. an MCP server) does not end a healthy chat. Sign-in happens only in
+   * the terminal ("Sign in" on Home).
+   */
+  authPromptPattern: '^\\s*(Authentication required\\. Please visit the URL to log in|Waiting for authentication \\(timeout|Or, paste the authorization code)',
+  /** No `init` yet and no auth prompt after this long: agy is past auth and reading stdin. */
+  readySettleMs: 1500,
+  /** Grace after SIGTERM before SIGKILL. */
+  killGraceMs: 2000,
+  quietHintMs: 20_000,
+  quietHint: 'Still waiting on Antigravity. Stop ends the turn.',
+  /** Shown on a tool agy refused because headless runs cannot ask (shell commands without an allow rule). */
+  deniedTitle: 'Antigravity skipped an action it needs approval for',
+  deniedBody: 'agy runs without prompts here, so it skipped this. Allow it to re-run the turn with approvals on, or open the chat in the terminal to approve each step.',
+  copy: {
+    consumerTerminalOnly: 'Antigravity chats with a personal Google account open in the terminal. Google does not support running agy inside other apps on consumer plans.',
+    businessChat: 'Antigravity business account: chats open in the chat view.',
+    signedOut: 'Antigravity CLI is installed but not signed in.',
+    /** Settings ▸ Accounts, on a Gemini sign-in account: declares agy's sign-in a business one (IDX_AGY_ACCOUNT). */
+    businessToggle: 'Antigravity sign-in is a business account',
+    businessToggleHint: 'Gemini Enterprise, Google Cloud or Workspace: agy chats open in the chat view and your administrator\'s terms apply. Leave off for a personal Google account; those chats stay in the terminal.',
+  },
+} as const;
+
+/**
+ * How a Gemini profile signs in (Settings ▸ Profiles). The API key is the primary, default path (setting it switches
+ * the driver to `gemini`). A personal `agy` login stays terminal-only and a business one runs in the chat view
+ * (AGY_CHAT above has the evidence).
+ */
 export const GEMINI_SIGN_IN = {
   envKey: 'GEMINI_API_KEY',
   defaultMethod: 'api-key',
   methods: [
     { id: 'api-key', label: 'Gemini API key (recommended by Google)', description: 'Runs the gemini CLI with your own key from Google AI Studio.' },
-    { id: 'agy', label: 'Antigravity login — not supported by Google for third-party apps under consumer plans', description: 'Uses the agy sign-in on this Mac. It keeps working here, but Google does not support it for third-party apps on consumer plans.' },
+    { id: 'agy-business', label: 'Antigravity — business account (Gemini Enterprise, Google Cloud or Workspace)', description: 'Runs agy in the chat view. Your administrator\'s terms apply. Sign in to agy with "Business account" first.' },
+    { id: 'agy', label: 'Antigravity — personal Google account (terminal only)', description: 'Opens agy in the built-in terminal. Google does not support running agy inside other apps on consumer plans, so these chats stay in the terminal.' },
   ],
 } as const;
 export type GeminiSignIn = (typeof GEMINI_SIGN_IN.methods)[number]['id'];
@@ -896,6 +969,8 @@ export const GEMINI_ERRORS = {
   network: 'Couldn\'t reach Gemini. Check your connection and send again.',
   exited: 'Gemini CLI stopped unexpectedly.',
   timeout: 'Gemini CLI did not answer in time.',
+  agy_not_signed_in: 'Antigravity isn\'t signed in. Use Sign in on Home: it opens agy in the terminal, where you choose "Business account".',
+  agy_exited: 'Antigravity CLI stopped unexpectedly.',
 } as const;
 export type GeminiErrorCode = keyof typeof GEMINI_ERRORS;
 
@@ -951,10 +1026,11 @@ export const GEMINI_STATUS_MARKERS = {
  * Where a key works. `app` keys are global (native menu + window keydown); the rest only work inside
  * that surface and are listed in Settings ▸ Shortcuts for discoverability.
  */
-export type ShortcutScope = 'app' | 'composer' | 'permission' | 'palette' | 'find';
+export type ShortcutScope = 'app' | 'composer' | 'permission' | 'palette' | 'find' | 'browser';
 /** Settings ▸ Shortcuts group headings, in display order. */
 export const SHORTCUT_SCOPE_LABELS: Readonly<Record<ShortcutScope, string>> = {
   app: 'Everywhere', composer: 'Composer', permission: 'Permission cards', palette: 'In the ⌘K palette', find: 'In the find bar',
+  browser: 'In the Browser panel',
 };
 /** Native menu the key's item lives in. */
 export type ShortcutMenu = 'app' | 'file' | 'edit' | 'view' | 'chat' | 'go';
@@ -983,6 +1059,65 @@ export interface ShortcutInfo {
  * ⌘⇧V (paste last screenshot) vs Edit ▸ Paste and Match Style: the role's macOS accelerator is
  * ⌥⇧⌘V (Electron 44 menu-item-roles.ts), so the two never collide; the menu pins it explicitly.
  */
+/** IDX-65 device toolbar presets: CSS viewport size, device pixel ratio, mobile (meta viewport + mobile UA) and touch. */
+export const BROWSER_DEVICES = [
+  { id: 'iphone-se', label: 'iPhone SE', group: 'phone', width: 375, height: 667, dpr: 2, mobile: true, touch: true },
+  { id: 'iphone', label: 'iPhone 6.1″', group: 'phone', width: 390, height: 844, dpr: 3, mobile: true, touch: true },
+  { id: 'iphone-max', label: 'iPhone 6.7″', group: 'phone', width: 430, height: 932, dpr: 3, mobile: true, touch: true },
+  { id: 'android', label: 'Android', group: 'phone', width: 412, height: 915, dpr: 2.625, mobile: true, touch: true },
+  { id: 'android-small', label: 'Android compact', group: 'phone', width: 360, height: 800, dpr: 3, mobile: true, touch: true },
+  { id: 'ipad-mini', label: 'iPad mini', group: 'tablet', width: 768, height: 1024, dpr: 2, mobile: true, touch: true },
+  { id: 'ipad-pro', label: 'iPad Pro 11″', group: 'tablet', width: 834, height: 1194, dpr: 2, mobile: true, touch: true },
+  { id: 'laptop', label: 'Laptop', group: 'desktop', width: 1366, height: 768, dpr: 1, mobile: false, touch: false },
+  { id: 'desktop', label: 'Desktop', group: 'desktop', width: 1920, height: 1080, dpr: 1, mobile: false, touch: false },
+  { id: '4k', label: '4K', group: 'desktop', width: 3840, height: 2160, dpr: 1, mobile: false, touch: false },
+] as const;
+export type BrowserDevicePreset = (typeof BROWSER_DEVICES)[number];
+/** Network throttling presets (Chrome DevTools' values): latency ms, throughput bytes/s (-1 = unthrottled). */
+export const BROWSER_THROTTLE = [
+  { id: 'none', label: 'No throttling', offline: false, latency: 0, down: -1, up: -1 },
+  { id: 'fast3g', label: 'Fast 3G', offline: false, latency: 563, down: 180_000, up: 84_375 },
+  { id: 'slow3g', label: 'Slow 3G', offline: false, latency: 2_000, down: 50_000, up: 50_000 },
+  { id: 'offline', label: 'Offline', offline: true, latency: 0, down: 0, up: 0 },
+] as const;
+export type BrowserThrottleId = (typeof BROWSER_THROTTLE)[number]['id'];
+export const BROWSER = {
+  /** Page zoom steps (Chrome's), as factors. */
+  zoomSteps: [0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5],
+  /** Console messages kept per tab for the log drawer (oldest dropped). */
+  consoleMax: 200,
+  /** Recent URLs kept per project for the start page. */
+  recentMax: 12,
+  /** Custom device size limits (CSS px). */
+  deviceMin: 120,
+  deviceMax: 7_680,
+  /** Docked DevTools take this share of the panel's height. */
+  devtoolsDockShare: 0.42,
+  /** Full-page screenshots stop at this height (CSS px); Chrome's own limit is 16 384 device px. */
+  fullPageMaxHeight: 16_000,
+  /** Input limits: a page title, a console message, a find query, a device preset id; device pixel ratio range. */
+  titleMaxChars: 1_000,
+  consoleMessageMaxChars: 4_000,
+  findMaxChars: 1_000,
+  deviceIdMaxChars: 64,
+  dprMin: 0.5,
+  dprMax: 5,
+  /** Screen orientation angle CDP reports for a rotated (landscape) device. */
+  landscapeAngle: 90,
+  /** DevTools close events this soon after IDX switched or closed DevTools itself are not the user closing them. */
+  devtoolsSwitchGraceMs: 1_000,
+  /** Touch points a touch-emulated device reports. */
+  maxTouchPoints: 5,
+  /** A favicon bigger than this is not shown (bytes). */
+  faviconMaxBytes: 65_536,
+  /** Mobile user agents for the device toolbar. */
+  userAgent: {
+    ios: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',
+    ipad: 'Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',
+    android: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36',
+  },
+} as const;
+
 export const SHORTCUTS = [
   { id: 'palette', keys: ['mod+k'], label: 'Command palette', scope: 'app', menu: 'view', menuLabel: 'Command Palette…', command: 'command-palette' },
   { id: 'chat.new', keys: ['mod+n'], label: 'New chat', scope: 'app', menu: 'file', menuLabel: 'New Chat', command: 'new-chat' },
@@ -1057,6 +1192,19 @@ export const SHORTCUTS = [
   { id: 'find.next', keys: ['enter'], label: 'Next match', scope: 'find' },
   { id: 'find.prev', keys: ['shift+enter'], label: 'Previous match', scope: 'find' },
   { id: 'find.close', keys: ['esc'], label: 'Close find', scope: 'find' },
+  // IDX-65 Browser panel. Handled by main while the page has focus (the page's own keys never see them) and by the panel
+  // toolbar while it has focus. ⌘F / ⌘+ / ⌘− / ⌘0 here act on the page, not the transcript or the app's zoom.
+  { id: 'browser.find', keys: ['mod+f'], label: 'Find in page', scope: 'browser' },
+  { id: 'browser.zoomIn', keys: ['mod+plus', 'mod+='], label: 'Zoom the page in', scope: 'browser' },
+  { id: 'browser.zoomOut', keys: ['mod+-'], label: 'Zoom the page out', scope: 'browser' },
+  { id: 'browser.zoomReset', keys: ['mod+0'], label: 'Page at actual size', scope: 'browser' },
+  { id: 'browser.reload', keys: ['mod+r'], label: 'Reload the page', scope: 'browser' },
+  { id: 'browser.hardReload', keys: ['mod+shift+r'], label: 'Hard reload (skip the cache)', scope: 'browser' },
+  { id: 'browser.devtools', keys: ['mod+alt+i'], label: 'Developer tools', scope: 'browser' },
+  { id: 'browser.device', keys: ['mod+shift+m'], label: 'Device toolbar', scope: 'browser' },
+  { id: 'browser.address', keys: ['mod+l'], label: 'Focus the address field', scope: 'browser' },
+  { id: 'browser.back', keys: ['mod+['], label: 'Back', scope: 'browser' },
+  { id: 'browser.forward', keys: ['mod+]'], label: 'Forward', scope: 'browser' },
 ] as const satisfies readonly ShortcutInfo[];
 
 export type ShortcutId = (typeof SHORTCUTS)[number]['id'];

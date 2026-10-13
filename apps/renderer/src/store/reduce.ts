@@ -60,7 +60,9 @@ export function applySessionEvent(s: IdxState, ev: SessionEvent): Partial<IdxSta
       const sess = s.sessions[ev.sessionId];
       // A chat that stopped working has nothing left to retry or compact.
       const activity = ev.status !== 'working' && s.activity[ev.sessionId] ? { activity: withoutKey(s.activity, ev.sessionId) } : {};
-      return sess ? { sessions: { ...s.sessions, [ev.sessionId]: { ...sess, status: ev.status } }, ...activity } : activity;
+      // The stop reason travels with the status (the composer shows it): keep it live, not only after a reload.
+      const lastError = ev.status === 'error' ? (ev.error ?? sess?.lastError) : undefined;
+      return sess ? { sessions: { ...s.sessions, [ev.sessionId]: { ...sess, status: ev.status, lastError } }, ...activity } : activity;
     }
     case 'activity':
       return { activity: ev.activity.kind === 'none' ? withoutKey(s.activity, ev.sessionId) : { ...s.activity, [ev.sessionId]: ev.activity } };

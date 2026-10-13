@@ -1,5 +1,8 @@
-import type { BrowserTab } from '../../shared/bridge';
+import { BROWSER } from '@idx/protocol/config';
+import type { BrowserCommand, BrowserTab, BrowserTabsEvent, ConsoleEntry, DeviceMode, DevToolsMode, FindState, ThrottleId } from '../../shared/bridge';
 import type { Rect, Size } from '../windows/bounds';
+import type { BrowserKeyAction } from './browser-keys';
+import { nextZoom, tabLayout } from './browser-layout';
 import { hasBlockedScheme, isNavigableInPanel, isPageOpenableUrl, normalizeAddress, partitionFor } from './url';
 import { clampViewRect } from './view-bounds';
 
@@ -13,51 +16,132 @@ export interface ViewHandle {
   goBack(): void;
   goForward(): void;
   reload(): void;
-  setBounds(r: Rect): void;
-  /** PNG of what the page shows now. */
+  hardReload(): void;
+  /** Places the page (and docked DevTools, when open). */
+  setBounds(page: Rect, devtools: Rect | null): void;
+  /** PNG of what the page shows now (device mode: at the device's full resolution). */
   capture(): Promise<Buffer>;
+  /** PNG of the whole page, beyond the viewport. */
+  captureFull(): Promise<Buffer>;
+  setZoom(factor: number): void;
+  find(text: string, forward: boolean, next: boolean): void;
+  stopFind(): void;
+  /** Device emulation (CDP): null = off. `scale` fits the device viewport into the panel. */
+  setDevice(device: DeviceMode | null, scale: number): void;
+  setThrottle(id: ThrottleId): void;
+  /** Opens / closes DevTools; 'bottom' docks a DevTools view under the page (the host attaches it with the page). */
+  setDevTools(mode: DevToolsMode | null): void;
   destroy(): void;
 }
-export interface ViewCallbacks { onChange(): void; onOpenUrl(url: string): void }
+export interface ViewCallbacks {
+  onChange(): void;
+  onOpenUrl(url: string): void;
+  onNavigated(url: string): void;
+  onConsole(entry: ConsoleEntry): void;
+  onFavicon(dataUrl: string | null): void;
+  onFound(r: { active: number; matches: number }): void;
+  onKey(action: BrowserKeyAction): void;
+  /** DevTools were closed from their own UI (the detached window's close button). */
+  onDevToolsClosed(): void;
+}
 export interface ViewHost {
   attach(v: ViewHandle): void;
   detach(v: ViewHandle): void;
   contentSize(): Size;
   zoomFactor(): number;
 }
+/** What persists per project (IDX-65): tabs (url, title, zoom, device, throttle), the active tab, recent URLs. */
+export interface SavedTab { id: string; url: string; title: string; zoom: number; device: DeviceMode | null; throttle: ThrottleId }
+export interface SavedProject { tabs: SavedTab[]; activeId: string | null; recent: string[] }
+export type SavedBrowser = Record<string, SavedProject>;
+
 export interface BrowserDeps {
   createView(partition: string, cb: ViewCallbacks): ViewHandle;
   hostFor(windowId: string): ViewHost | undefined;
-  emitTabs(projectId: string, tabs: BrowserTab[]): void;
+  /** `windowIds`: the project's window plus any view window a tab of it is popped out into. */
+  emitTabs(e: BrowserTabsEvent, extraWindowIds: string[]): void;
   newId(): string;
   searchUrl: string;
   homeUrl: string;
   topInset: number;
+  /** Persisted state at startup. */
+  saved?: SavedBrowser;
+  persist?(state: SavedBrowser): void;
+  /** A page-focused key the panel UI handles, or pop-out / dock-back. */
+  onKey?(projectId: string, tabId: string, action: BrowserKeyAction): void;
+  /** A tab closed (a popped-out tab's view window and host row must go with it). */
+  onTabClosed?(projectId: string, tabId: string): void;
+  /** Coalesces bursty emits (console spam); default runs at once. */
+  defer?(fn: () => void): void;
 }
 
-interface Tab { id: string; projectId: string; view: ViewHandle }
+interface Tab {
+  id: string;
+  projectId: string;
+  /** Created on first show (restored and start-page tabs load nothing until then). */
+  view: ViewHandle | null;
+  /** '' = start page. The view's URL wins once it exists. */
+  url: string;
+  title: string;
+  favicon: string | null;
+  zoom: number;
+  device: DeviceMode | null;
+  throttle: ThrottleId;
+  devtools: DevToolsMode | null;
+  console: ConsoleEntry[];
+  errors: number;
+  warnings: number;
+  find: FindState | null;
+  /** Device-mode scale last sent to the view (re-sent when the panel size changes it). */
+  scale: number;
+  /** The view was asked to load `url` (a restored tab loads on first show). */
+  loaded: boolean;
+}
 interface Placement { windowId: string; rect: Rect }
 
 export class BrowserManager {
   private readonly tabs = new Map<string, Tab>();
   private readonly order = new Map<string, string[]>();
   private readonly active = new Map<string, string>();
+  private readonly recent = new Map<string, string[]>();
   private readonly placement = new Map<string, Placement>();
+  /** Popped-out tabs: tabId → its view window's box. They never show in the project panel. */
+  private readonly popped = new Map<string, Placement>();
   private readonly attached = new Map<string, string>(); // tabId → windowId it is a child view of
+  private readonly pendingEmit = new Set<string>();
 
-  constructor(private readonly d: BrowserDeps) {}
+  constructor(private readonly d: BrowserDeps) {
+    for (const [projectId, p] of Object.entries(d.saved ?? {})) {
+      try { partitionFor(projectId); } catch { continue; }
+      const ids: string[] = [];
+      for (const s of p.tabs) {
+        if (this.tabs.has(s.id)) continue;
+        this.tabs.set(s.id, this.blank(s.id, projectId, { url: s.url, title: s.title, zoom: s.zoom, device: s.device, throttle: s.throttle }));
+        ids.push(s.id);
+      }
+      this.order.set(projectId, ids);
+      const act = p.activeId && ids.includes(p.activeId) ? p.activeId : ids[0];
+      if (act) this.active.set(projectId, act);
+      this.recent.set(projectId, [...p.recent].slice(0, BROWSER.recentMax));
+    }
+  }
 
+  private blank(id: string, projectId: string, s: Partial<Tab> = {}): Tab {
+    return {
+      id, projectId, view: null, url: '', title: '', favicon: null, zoom: 1, device: null, throttle: 'none', devtools: null,
+      console: [], errors: 0, warnings: 0, find: null, scale: 1, loaded: false, ...s,
+    };
+  }
+
+  /** A new tab: on the start page unless given an address. */
   openTab(projectId: string, input?: string): string {
+    partitionFor(projectId); // validates the id
     const id = this.d.newId();
-    const view = this.d.createView(partitionFor(projectId), {
-      onChange: () => this.emit(projectId),
-      // Defence in depth: the native handler already filters, but a page may only ever open http(s) tabs.
-      onOpenUrl: (url) => { if (isPageOpenableUrl(url)) this.openTab(projectId, url); },
-    });
-    this.tabs.set(id, { id, projectId, view });
+    this.tabs.set(id, this.blank(id, projectId));
     this.order.set(projectId, [...(this.order.get(projectId) ?? []), id]);
-    view.load(input === undefined || hasBlockedScheme(input) ? this.d.homeUrl : normalizeAddress(input, this.d.searchUrl));
+    if (input !== undefined && input.trim() !== '' && !hasBlockedScheme(input)) this.navigate(id, input);
     this.activate(id);
+    this.persist();
     return id;
   }
 
@@ -67,13 +151,15 @@ export class BrowserManager {
     this.active.set(t.projectId, tabId);
     this.sync(t.projectId);
     this.emit(t.projectId);
+    this.persist();
   }
 
   closeTab(tabId: string): void {
     const t = this.tabs.get(tabId);
     if (!t) return;
     this.detachTab(tabId);
-    t.view.destroy();
+    const wasPopped = this.popped.delete(tabId);
+    t.view?.destroy();
     this.tabs.delete(tabId);
     const ids = this.order.get(t.projectId) ?? [];
     const idx = ids.indexOf(tabId);
@@ -86,6 +172,10 @@ export class BrowserManager {
     }
     this.sync(t.projectId);
     this.emit(t.projectId);
+    this.persist();
+    // Always told (a popped window may still be opening): main drops the tab's view row and its window.
+    void wasPopped;
+    this.d.onTabClosed?.(t.projectId, tabId);
   }
 
   list(projectId: string): BrowserTab[] {
@@ -94,8 +184,17 @@ export class BrowserManager {
       const t = this.tabs.get(id);
       if (!t) return [];
       const v = t.view;
-      return [{ id, projectId, url: v.url(), title: v.title(), isLoading: v.loading(), canGoBack: v.canGoBack(), canGoForward: v.canGoForward(), active: id === activeId }];
+      return [{
+        id, projectId, url: this.urlOf(t), title: v ? v.title() || t.title : t.title,
+        isLoading: v?.loading() ?? false, canGoBack: v?.canGoBack() ?? false, canGoForward: v?.canGoForward() ?? false,
+        active: id === activeId, favicon: t.favicon, zoom: t.zoom, device: t.device, throttle: t.throttle, devtools: t.devtools,
+        errors: t.errors, warnings: t.warnings, find: t.find, poppedWindowId: this.popped.get(id)?.windowId ?? null,
+      }];
     });
+  }
+
+  state(projectId: string): BrowserTabsEvent {
+    return { projectId, tabs: this.list(projectId), recent: [...(this.recent.get(projectId) ?? [])] };
   }
 
   projectOf(tabId: string): string | undefined { return this.tabs.get(tabId)?.projectId; }
@@ -105,17 +204,78 @@ export class BrowserManager {
     if (!t || hasBlockedScheme(input)) return;
     const url = normalizeAddress(input, this.d.searchUrl);
     if (!isNavigableInPanel(url)) return;
-    t.view.load(url);
+    t.url = url;
+    t.loaded = true;
+    this.ensureView(t).load(url);
+    this.sync(t.projectId);
+    this.emit(t.projectId);
   }
 
   back(tabId: string): void { const v = this.tabs.get(tabId)?.view; if (v?.canGoBack()) v.goBack(); }
   forward(tabId: string): void { const v = this.tabs.get(tabId)?.view; if (v?.canGoForward()) v.goForward(); }
-  reload(tabId: string): void { this.tabs.get(tabId)?.view.reload(); }
-  /** "Attach page screenshot to chat" (audit Later): PNG of the tab; null for an unknown tab or a failed capture. */
+  reload(tabId: string): void { this.tabs.get(tabId)?.view?.reload(); }
+
+  /** "Attach page screenshot to chat": PNG of the tab; null for an unknown tab, the start page or a failed capture. */
   async capture(tabId: string): Promise<Buffer | null> {
     const v = this.tabs.get(tabId)?.view;
     if (!v) return null;
     try { return await v.capture(); } catch { return null; }
+  }
+
+  async captureFull(tabId: string): Promise<Buffer | null> {
+    const v = this.tabs.get(tabId)?.view;
+    if (!v) return null;
+    try { return await v.captureFull(); } catch { return null; }
+  }
+
+  consoleOf(tabId: string): ConsoleEntry[] { return [...(this.tabs.get(tabId)?.console ?? [])]; }
+
+  /** IDX-65 page-level actions. `openIn` is main's (shell), handled by the caller. */
+  command(tabId: string, cmd: BrowserCommand): void {
+    const t = this.tabs.get(tabId);
+    if (!t) return;
+    switch (cmd.type) {
+      case 'zoom':
+        t.zoom = nextZoom(t.zoom, cmd.dir);
+        t.view?.setZoom(t.zoom);
+        break;
+      case 'find':
+        if (cmd.text === '') { t.view?.stopFind(); t.find = null; break; }
+        t.find = { text: cmd.text, active: t.find?.text === cmd.text ? t.find.active : 0, matches: t.find?.text === cmd.text ? t.find.matches : 0 };
+        t.view?.find(cmd.text, cmd.forward, cmd.next);
+        break;
+      case 'stopFind':
+        t.view?.stopFind();
+        t.find = null;
+        break;
+      case 'hardReload':
+        t.view?.hardReload();
+        break;
+      case 'devtools':
+        if (!t.view) break;
+        t.devtools = cmd.mode;
+        this.detachTab(tabId); // re-attached below with (or without) its DevTools view
+        t.view.setDevTools(cmd.mode);
+        break;
+      case 'device':
+        t.device = cmd.device;
+        t.scale = -1; // force the view to take the new emulation on the next sync
+        break;
+      case 'throttle':
+        t.throttle = cmd.id;
+        t.view?.setThrottle(cmd.id);
+        break;
+      case 'clearConsole':
+        t.console = [];
+        t.errors = 0;
+        t.warnings = 0;
+        break;
+      case 'openIn':
+        return;
+    }
+    this.sync(t.projectId);
+    this.emit(t.projectId);
+    this.persist();
   }
 
   setPanel(windowId: string, projectId: string, rect: Rect | null): void {
@@ -130,13 +290,60 @@ export class BrowserManager {
     this.sync(projectId);
   }
 
+  /**
+   * Hide is always honoured from the window that placed the panel, even when the project already left that window
+   * (v0.1.6 bug: a hide that failed the ownership check left the page drawn over Home).
+   */
+  clearPanel(windowId: string, projectId: string): void {
+    if (this.placement.get(projectId)?.windowId !== windowId) return;
+    this.placement.delete(projectId);
+    this.sync(projectId);
+  }
+
+  /**
+   * The window's front project changed (another project, a new chat, Home = null): only the front project's panel
+   * may show a page. Main enforces it so a missed renderer hide can never leave a native view over other UI.
+   */
+  onWindowFront(windowId: string, activeProjectId: string | null): void {
+    for (const [pid, p] of [...this.placement]) {
+      if (p.windowId === windowId && pid !== activeProjectId) { this.placement.delete(pid); this.sync(pid); }
+    }
+  }
+
+  /** Native views attached to a window right now (diagnostics and tests). */
+  attachedIn(windowId: string): string[] { return [...this.attached].filter(([, w]) => w === windowId).map(([id]) => id); }
+
+  /** IDX-65 pop-out: a view window shows exactly this tab; null = it stopped (docked back, window closing). */
+  setTabPanel(windowId: string, tabId: string, rect: Rect | null): void {
+    const t = this.tabs.get(tabId);
+    if (!t) return;
+    const was = this.popped.get(tabId);
+    if (rect === null) {
+      if (was?.windowId !== windowId) return;
+      this.popped.delete(tabId);
+    } else {
+      this.popped.set(tabId, { windowId, rect });
+    }
+    this.sync(t.projectId);
+    if (!was !== !this.popped.get(tabId)) this.emit(t.projectId);
+  }
+
   onWindowResized(windowId: string): void {
     for (const [pid, p] of this.placement) if (p.windowId === windowId) this.sync(pid);
+    for (const [tabId, p] of this.popped) if (p.windowId === windowId) { const pid = this.projectOf(tabId); if (pid) this.sync(pid); }
   }
 
   onWindowClosed(windowId: string): void {
     for (const [pid, p] of [...this.placement]) if (p.windowId === windowId) this.placement.delete(pid);
     for (const [tabId, w] of [...this.attached]) if (w === windowId) this.attached.delete(tabId); // window gone, views went with it
+    const projects = new Set<string>();
+    for (const [tabId, p] of [...this.popped]) {
+      if (p.windowId !== windowId) continue;
+      this.popped.delete(tabId);
+      const pid = this.projectOf(tabId);
+      if (pid) projects.add(pid);
+    }
+    for (const pid of projects) { this.sync(pid); this.emit(pid); }
   }
 
   onProjectMoved(projectId: string): void {
@@ -148,6 +355,92 @@ export class BrowserManager {
     for (const id of [...(this.order.get(projectId) ?? [])]) this.closeTab(id);
     this.order.delete(projectId);
     this.placement.delete(projectId);
+    this.recent.delete(projectId);
+    this.persist();
+  }
+
+  /** Projects with saved or open tabs (dev-server scans and restore). */
+  projects(): string[] { return [...this.order.keys()]; }
+
+  /** What persists: every project's tabs, active tab and recents. */
+  snapshot(): SavedBrowser {
+    const out: SavedBrowser = {};
+    for (const [projectId, ids] of this.order) {
+      const tabs = ids.flatMap((id) => {
+        const t = this.tabs.get(id);
+        return t ? [{ id, url: this.urlOf(t), title: t.view?.title() || t.title, zoom: t.zoom, device: t.device, throttle: t.throttle }] : [];
+      });
+      const recent = this.recent.get(projectId) ?? [];
+      if (tabs.length === 0 && recent.length === 0) continue;
+      out[projectId] = { tabs, activeId: this.active.get(projectId) ?? null, recent: [...recent] };
+    }
+    return out;
+  }
+
+  private urlOf(t: Tab): string {
+    const u = t.view?.url() ?? '';
+    // A view that has not committed its first navigation yet still reports the address it was asked for.
+    return u !== '' && u !== this.d.homeUrl ? u : t.url;
+  }
+
+  private ensureView(t: Tab): ViewHandle {
+    if (t.view) return t.view;
+    const projectId = t.projectId;
+    const view = this.d.createView(partitionFor(projectId), {
+      onChange: () => { this.emit(projectId); this.persist(); },
+      // Defence in depth: the native handler already filters, but a page may only ever open http(s) tabs.
+      onOpenUrl: (url) => { if (isPageOpenableUrl(url)) this.openTab(projectId, url); },
+      onNavigated: (url) => this.noteVisit(t, url),
+      onConsole: (e) => {
+        t.console.push(e);
+        if (t.console.length > BROWSER.consoleMax) t.console.splice(0, t.console.length - BROWSER.consoleMax);
+        if (e.level === 'error') t.errors += 1;
+        else if (e.level === 'warning') t.warnings += 1;
+        else return;
+        this.emitSoon(projectId);
+      },
+      onFavicon: (f) => { t.favicon = f; this.emitSoon(projectId); },
+      onFound: (r) => { if (t.find) { t.find = { ...t.find, ...r }; this.emit(projectId); } },
+      onKey: (action) => this.onKey(t, action),
+      onDevToolsClosed: () => {
+        if (t.devtools === null) return;
+        t.devtools = null;
+        this.detachTab(t.id);
+        this.sync(projectId);
+        this.emit(projectId);
+      },
+    });
+    t.view = view;
+    if (t.zoom !== 1) view.setZoom(t.zoom);
+    if (t.throttle !== 'none') view.setThrottle(t.throttle);
+    t.scale = -1;
+    return view;
+  }
+
+  private onKey(t: Tab, action: BrowserKeyAction): void {
+    switch (action) {
+      case 'zoomIn': this.command(t.id, { type: 'zoom', dir: 'in' }); return;
+      case 'zoomOut': this.command(t.id, { type: 'zoom', dir: 'out' }); return;
+      case 'zoomReset': this.command(t.id, { type: 'zoom', dir: 'reset' }); return;
+      case 'reload': this.reload(t.id); return;
+      case 'hardReload': this.command(t.id, { type: 'hardReload' }); return;
+      case 'devtools': this.command(t.id, { type: 'devtools', mode: t.devtools ? null : 'bottom' }); return;
+      case 'back': this.back(t.id); return;
+      case 'forward': this.forward(t.id); return;
+      default: this.d.onKey?.(t.projectId, t.id, action);
+    }
+  }
+
+  private noteVisit(t: Tab, url: string): void {
+    t.url = url;
+    if (/^https?:/i.test(url)) {
+      const list = [url, ...(this.recent.get(t.projectId) ?? []).filter((u) => u !== url)].slice(0, BROWSER.recentMax);
+      this.recent.set(t.projectId, list);
+    }
+    // A new page has its own find results and console.
+    t.find = null;
+    this.emit(t.projectId);
+    this.persist();
   }
 
   private sync(projectId: string): void {
@@ -156,16 +449,23 @@ export class BrowserManager {
     for (const tabId of this.order.get(projectId) ?? []) {
       const t = this.tabs.get(tabId);
       if (!t) continue;
-      if (!place || tabId !== activeId) { this.detachTab(tabId); continue; }
-      const host = this.d.hostFor(place.windowId);
-      const r = host ? clampViewRect(place.rect, host.contentSize(), this.d.topInset, host.zoomFactor()) : null;
+      const pop = this.popped.get(tabId);
+      const where = pop ?? (tabId === activeId ? place : undefined);
+      // The start page is drawn by the panel itself: no native view over it.
+      if (!where || (t.view === null && t.url === '')) { this.detachTab(tabId); continue; }
+      const host = this.d.hostFor(where.windowId);
+      const r = host ? clampViewRect(where.rect, host.contentSize(), this.d.topInset, host.zoomFactor()) : null;
       if (!host || !r) { this.detachTab(tabId); continue; }
-      if (this.attached.get(tabId) !== place.windowId) {
+      const view = this.ensureView(t);
+      if (!t.loaded && t.url !== '') { t.loaded = true; view.load(t.url); } // a restored tab loads on first show
+      const lay = tabLayout(r, t.device, t.devtools);
+      if (t.scale !== lay.scale) { view.setDevice(t.device, lay.scale); t.scale = lay.scale; }
+      if (this.attached.get(tabId) !== where.windowId) {
         this.detachTab(tabId);
-        host.attach(t.view);
-        this.attached.set(tabId, place.windowId);
+        host.attach(view);
+        this.attached.set(tabId, where.windowId);
       }
-      t.view.setBounds(r);
+      view.setBounds(lay.page, lay.devtools);
     }
   }
 
@@ -174,11 +474,22 @@ export class BrowserManager {
     if (windowId === undefined) return;
     const t = this.tabs.get(tabId);
     const host = this.d.hostFor(windowId);
-    if (t && host) host.detach(t.view);
+    if (t?.view && host) host.detach(t.view);
     this.attached.delete(tabId);
   }
 
-  private emit(projectId: string): void {
-    this.d.emitTabs(projectId, this.list(projectId));
+  private emitSoon(projectId: string): void {
+    if (!this.d.defer) { this.emit(projectId); return; }
+    if (this.pendingEmit.has(projectId)) return;
+    this.pendingEmit.add(projectId);
+    this.d.defer(() => { this.pendingEmit.delete(projectId); this.emit(projectId); });
   }
+
+  private emit(projectId: string): void {
+    const extra = new Set<string>();
+    for (const [tabId, p] of this.popped) if (this.tabs.get(tabId)?.projectId === projectId) extra.add(p.windowId);
+    this.d.emitTabs(this.state(projectId), [...extra]);
+  }
+
+  private persist(): void { this.d.persist?.(this.snapshot()); }
 }

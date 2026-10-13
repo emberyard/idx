@@ -419,6 +419,10 @@ exports[`toCss > is stable 1`] = `
   --idx-size-panel: 540px;
   --idx-size-panel-min: 320px;
   --idx-size-file-tree: 240px;
+  --idx-size-device-dim: 64px;
+  --idx-size-console-drawer: 200px;
+  --idx-size-browser-start: 560px;
+  --idx-size-browser-tab-max: 180px;
   --idx-size-find-input: 200px;
   --idx-size-find-count: 72px;
   --idx-size-palette: 560px;
@@ -595,6 +599,10 @@ exports[`toCss > is stable 1`] = `
   --spacing-panel: var(--idx-size-panel);
   --spacing-panel-min: var(--idx-size-panel-min);
   --spacing-file-tree: var(--idx-size-file-tree);
+  --spacing-device-dim: var(--idx-size-device-dim);
+  --spacing-console-drawer: var(--idx-size-console-drawer);
+  --spacing-browser-start: var(--idx-size-browser-start);
+  --spacing-browser-tab-max: var(--idx-size-browser-tab-max);
   --spacing-find-input: var(--idx-size-find-input);
   --spacing-find-count: var(--idx-size-find-count);
   --spacing-palette: var(--idx-size-palette);

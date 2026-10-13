@@ -69,7 +69,7 @@ export function sanitizePrefs(raw: unknown): Prefs {
     lastProfileId: typeof r.lastProfileId === 'string' && r.lastProfileId.length > 0 ? r.lastProfileId : null,
     editor: isEditor(r.editor) ? r.editor : null,
     geminiSignIn: isRecord(r.geminiSignIn)
-      ? Object.fromEntries(Object.entries(r.geminiSignIn).filter((e): e is [string, GeminiSignIn] => e[1] === 'api-key' || e[1] === 'agy'))
+      ? Object.fromEntries(Object.entries(r.geminiSignIn).filter((e): e is [string, GeminiSignIn] => e[1] === 'api-key' || e[1] === 'agy' || e[1] === 'agy-business'))
       : {},
   };
 }

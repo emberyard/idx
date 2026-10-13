@@ -130,7 +130,6 @@ export interface IdxState {
   /** A message to bring into view and highlight (⌘K message hit); `nonce` makes a repeat count. */
   transcriptTarget: { sessionId: string; messageId: string; nonce: number } | null;
   /** Dev-server URL last printed in each project's terminals (audit Later); `dismissed` until a different URL shows up. */
-  devServers: Record<string, { url: string; dismissed: boolean }>;
   /** Sessions archived in the UI whose host call waits out the Undo window; hidden from the sidebar. */
   pendingArchive: Record<string, true>;
   /** Prompts on their way to the host, per session: a chat with one in flight is no longer empty (the composer docks). */
@@ -196,7 +195,6 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     phone: {},
     composerAttach: null,
     transcriptTarget: null,
-    devServers: {},
     pendingArchive: {},
     sending: {},
     startingChat: false,

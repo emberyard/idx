@@ -5,7 +5,7 @@ import { useActions } from '../store/context';
 import { Button, EmptyState, useEnterMotion } from '../ui';
 import { cn } from '../lib/cn';
 
-const WHAT: Record<View['kind'], string> = { session: 'This chat', terminal: 'This terminal', diff: 'The diff', file: 'This file' };
+const WHAT: Record<View['kind'], string> = { session: 'This chat', terminal: 'This terminal', diff: 'The diff', file: 'This file', browser: 'This browser tab' };
 
 /**
  * ticket 7: what a project window shows in place of a view that is popped out into its own window. One window per view

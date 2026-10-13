@@ -405,12 +405,12 @@ export const TerminalLaunch = z.discriminatedUnion('type', [
 export type TerminalLaunch = z.infer<typeof TerminalLaunch>;
 
 /**
- * IDX-7 (Confluence 224657557, option B): a view is one session, terminal, diff or file, with a stable id, owned by
+ * IDX-7 (Confluence 224657557, option B): a view is one session, terminal, diff, file or browser tab (IDX-65), with a stable id, owned by
  * the host. A window only places views. Phase 1 keeps a row only for a view that is popped out of its project
  * window (`windowId` = its view window); no row = the view is at home in its project window. Hard rule: one row per
  * target (`viewTargetKey`), so a view is never in two windows at once.
  */
-export const ViewKind = z.enum(['session', 'terminal', 'diff', 'file']);
+export const ViewKind = z.enum(['session', 'terminal', 'diff', 'file', 'browser']);
 export type ViewKind = z.infer<typeof ViewKind>;
 export const ViewRef = z.object({
   sessionId: Id.optional(),
@@ -419,11 +419,13 @@ export const ViewRef = z.object({
   launch: TerminalLaunch.optional(),
   /** Project-relative path of a file view. */
   path: z.string().min(1).optional(),
+  /** IDX-65: the browser tab a browser view shows (tab ids persist across relaunch). */
+  tabId: Id.optional(),
 });
 export type ViewRef = z.infer<typeof ViewRef>;
 export const ViewSpec = z.object({ kind: ViewKind, projectId: Id, ref: ViewRef }).refine(
   (v) => viewTargetKey(v) !== null,
-  { message: 'a session view needs ref.sessionId, a terminal view ref.terminalId and a file view ref.path' },
+  { message: 'a session view needs ref.sessionId, a terminal view ref.terminalId, a file view ref.path and a browser view ref.tabId' },
 );
 export type ViewSpec = z.infer<typeof ViewSpec>;
 export const View = z.object({
@@ -440,12 +442,13 @@ export const View = z.object({
 export type View = z.infer<typeof View>;
 
 /** The one-placement key: two views with the same key are the same thing. null = the spec names no target. */
-export function viewTargetKey(v: { kind: ViewKind; projectId: string; ref: { sessionId?: string | undefined; terminalId?: string | undefined; path?: string | undefined } }): string | null {
+export function viewTargetKey(v: { kind: ViewKind; projectId: string; ref: { sessionId?: string | undefined; terminalId?: string | undefined; path?: string | undefined; tabId?: string | undefined } }): string | null {
   switch (v.kind) {
     case 'session': return v.ref.sessionId ? `session:${v.ref.sessionId}` : null;
     case 'terminal': return v.ref.terminalId ? `terminal:${v.ref.terminalId}` : null;
     case 'diff': return `diff:${v.projectId}`;
     case 'file': return v.ref.path ? `file:${v.projectId}:${normalizeViewPath(v.ref.path)}` : null;
+    case 'browser': return v.ref.tabId ? `browser:${v.ref.tabId}` : null;
   }
 }
 
@@ -599,6 +602,17 @@ export const GeminiCheck = z.object({
   authDetail: z.string().optional(),
   /** Antigravity CLI (`agy`) is installed: Gemini can still open in the terminal. */
   agyFound: z.boolean(),
+  /**
+   * IDX-70: the Antigravity pre-flight. `chat` = this profile's agy chats run in the chat view (business sign-in);
+   * `terminal` = they open in the terminal (personal Google account: Google does not support agy inside other apps on
+   * consumer plans). `signedIn` comes from `agy models` (no sign-in flow); absent = unknown.
+   */
+  agy: z.object({
+    path: z.string().optional(),
+    version: z.string().optional(),
+    where: z.enum(['chat', 'terminal']),
+    signedIn: z.boolean().optional(),
+  }).optional(),
   ignoredPath: z.string().optional(),
   tried: z.array(z.string()),
   error: z.string().optional(),

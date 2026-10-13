@@ -7,6 +7,7 @@ import { ChatView } from '../app/ChatView';
 import { SessionHeader } from '../chat/SessionHeader';
 import { ErrorBoundary } from '../app/ErrorBoundary';
 import { useShortcuts } from '../keys/shortcuts';
+import { BrowserView } from '../panel/BrowserView';
 import { DiffView } from '../panel/DiffView';
 import { FilePreview } from '../panel/FilePreview';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
@@ -50,6 +51,10 @@ function ViewBody({ view }: { view: View }) {
       );
     case 'diff':
       return <div className="flex min-h-0 flex-1 flex-col"><DiffView projectId={view.projectId} /></div>;
+    case 'browser':
+      return view.ref.tabId
+        ? <div className="flex min-h-0 flex-1 flex-col"><BrowserView projectId={view.projectId} tabId={view.ref.tabId} /></div>
+        : null;
     case 'file':
       return view.ref.path && cwd
         ? <div className="flex min-h-0 flex-1 flex-col overflow-auto"><FilePreview root={cwd} path={view.ref.path} /></div>

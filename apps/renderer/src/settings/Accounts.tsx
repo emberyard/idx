@@ -1,4 +1,4 @@
-import { ACCOUNT_KINDS, ACCOUNT_KIND_INFO, ACCOUNTS, PRODUCT_NAME, type AccountKindId } from '#config';
+import { ACCOUNT_KINDS, ACCOUNT_KIND_INFO, ACCOUNTS, AGY_CHAT, PRODUCT_NAME, type AccountKindId } from '#config';
 import { ChevronDown, Plus } from 'lucide-react';
 import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import type { AccountConfig, AccountStatus, Profile } from '../host/rpc';
@@ -56,6 +56,30 @@ const FIELDS: Record<AccountKindId, Field[]> = {
 };
 
 const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+
+/** Gemini accounts that sign in with Google (not a key or Vertex): agy can use the same login (ticket 70). */
+const AGY_KINDS: readonly AccountKindId[] = ['gemini-default', 'gemini-google'];
+
+/**
+ * Ticket 70 in Accounts: whether this account's Antigravity sign-in is a business one. Stored as host-visible profile env
+ * (not a secret); the host runs agy in the chat view only when it is set, else agy stays in the terminal.
+ */
+export function AgyBusinessToggle({ account, onChanged }: { account: Profile; onChanged(): void }) {
+  const client = useClient();
+  const on = AGY_CHAT.accountEnv in account.env;
+  const set = (want: boolean) =>
+    client.call('profile.setEnv', { profileId: account.id, name: AGY_CHAT.accountEnv, value: want ? AGY_CHAT.businessValue : null }).then(onChanged,
+      (e: unknown) => toast({ title: "The account type wasn't saved", description: errText(e), tone: 'error' }));
+  return (
+    <label data-testid="agy-business-toggle" className="flex cursor-pointer items-start gap-2 text-xs">
+      <input type="checkbox" className="mt-0.5 accent-primary" checked={on} onChange={(e) => void set(e.target.checked)} aria-label={AGY_CHAT.copy.businessToggle} />
+      <span className="flex flex-col gap-0.5">
+        <span className="text-foreground">{AGY_CHAT.copy.businessToggle}</span>
+        <span className="text-muted-foreground">{AGY_CHAT.copy.businessToggleHint}</span>
+      </span>
+    </label>
+  );
+}
 
 /** The fields of one account type, as a form. Secret fields never show a value; typing one replaces it. */
 function ConfigFields({ kind, values, saved, onChange }: {
@@ -210,6 +234,7 @@ function AccountRow({ account, status, checking, onCheck, onChanged }: {
             <Input aria-label="Account name" value={name} maxLength={ACCOUNTS.labelMax} onChange={(e) => setName(e.target.value)} />
           </label>
           <ConfigFields kind={kind} values={values} saved={account.config} onChange={(k, v) => setValues((cur) => ({ ...cur, [k]: v }))} />
+          {AGY_KINDS.includes(kind) ? <AgyBusinessToggle account={account} onChanged={onChanged} /> : null}
           <div className="flex items-center gap-2">
             <Button size="sm" onClick={() => void save()}>Save</Button>
             {builtIn ? null : <Button size="sm" variant="ghost-muted" onClick={() => setRemoving(true)}>Remove…</Button>}
