@@ -88,7 +88,7 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
           // ticket 69: a tab from before a relaunch never runs its launch again by itself (the host offers it instead).
           const open: OpenSpec = { projectId, cwd, ...RENDERER.terminalInitial, ...(t.launch ? { launch: t.launch } : {}), ...(t.restored ? { restore: true } : {}) };
           return (
-            <div key={t.id} role="tabpanel" hidden={t.id !== current} className={cn('absolute inset-0 flex flex-col', popped[t.id] ? 'bg-background' : 'bg-well p-2')}>
+            <div key={t.id} role="tabpanel" hidden={t.id !== current} className={cn('absolute inset-0 flex flex-col', popped[t.id] ? 'bg-background' : 'bg-well p-3')}>
               {popped[t.id] ? <PoppedOutStub view={popped[t.id]!} /> : <TerminalView terminalId={t.id} open={open} visible={t.id === current} />}
             </div>
           );

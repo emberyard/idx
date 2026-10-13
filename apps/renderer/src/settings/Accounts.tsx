@@ -151,7 +151,7 @@ function AddAccount({ onAdded }: { onAdded(p: Profile): void }) {
     <>
       <Button size="sm" variant="outline" onClick={() => setOpen(true)}><Plus />Add account</Button>
       <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (!o) reset(); }} title="Add an account" initialFocusRef={first}>
-        <form aria-label="Add an account" onSubmit={(e) => void submit(e)} className="flex flex-col gap-3 px-4 pb-4">
+        <form aria-label="Add an account" onSubmit={(e) => void submit(e)} className="flex flex-col gap-3 p-4">
           <DropdownMenu label="Account type" align="start"
             entries={addable.map((k) => ({
               kind: 'item', id: k, label: ACCOUNT_KIND_INFO[k].label, checked: k === kind,

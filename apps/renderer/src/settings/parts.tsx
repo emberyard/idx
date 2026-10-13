@@ -13,7 +13,7 @@ export function Row({ label, description, compact = false, children }: { label: 
         stack ? 'flex-col items-start gap-2' : 'items-center')}>
       <div className={cn('min-w-0', stack ? 'w-full' : 'flex-1')}>
         <p className="text-sm font-medium">{label}</p>
-        {description ? <p className="text-xs text-muted-foreground">{description}</p> : null}
+        {description ? <p className="text-xs break-words text-muted-foreground">{description}</p> : null}
       </div>
       {children}
     </div>

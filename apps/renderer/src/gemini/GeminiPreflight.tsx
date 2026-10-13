@@ -73,7 +73,7 @@ export function AgyPreflightLine({ agy }: { agy: NonNullable<GeminiCheck['agy']>
   ) : null;
   if (agy.signedIn === false) {
     return (
-      <div data-testid="agy-preflight" data-state="signed-out" className="mt-2 flex flex-col gap-1.5 text-xs">
+      <div data-testid="agy-preflight" data-state="signed-out" className="mt-2 flex flex-col items-center gap-1.5 text-xs">
         <p className="flex items-center gap-1.5 text-warning-foreground">
           <TriangleAlert aria-hidden className="size-icon-sm shrink-0" />
           <span>{label}: {AGY_CHAT.copy.signedOut}</span>
@@ -84,7 +84,7 @@ export function AgyPreflightLine({ agy }: { agy: NonNullable<GeminiCheck['agy']>
     );
   }
   return (
-    <div data-testid="agy-preflight" data-state={agy.signedIn === true ? 'signed-in' : 'unknown'} data-where={agy.where} className="mt-1 flex flex-col gap-1 text-xs text-muted-foreground">
+    <div data-testid="agy-preflight" data-state={agy.signedIn === true ? 'signed-in' : 'unknown'} data-where={agy.where} className="mt-1 flex flex-col items-center gap-1 text-xs text-muted-foreground">
       <p className="flex items-center gap-1.5">
         <CircleCheck aria-hidden className="size-icon-sm text-success-foreground" />
         <span>{label}{agy.signedIn === true ? ' · signed in' : ''}</span>

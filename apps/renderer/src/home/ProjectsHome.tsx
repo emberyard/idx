@@ -167,8 +167,8 @@ export const ProjectsHome = forwardRef<ProjectsHomeHandle>(function ProjectsHome
         ) : null}
       </section>
       {chats.length > 0 ? (
-        <section aria-label="Quick chats" className="flex flex-col gap-1">
-          <h2 className="px-2.5 text-xs font-medium text-muted-foreground">Quick chats</h2>
+        <section aria-label="Quick chats" className="flex flex-col gap-2">
+          <h2 className="text-sm font-medium text-foreground">Quick chats</h2>
           <ul aria-label="Quick chats" className="flex flex-col gap-0.5">
             {shownChats.map((r) => <QuickChatItem key={r.project.id} row={r} now={now} />)}
           </ul>

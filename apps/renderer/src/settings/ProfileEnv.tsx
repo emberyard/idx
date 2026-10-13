@@ -6,6 +6,8 @@ import { Button, Input, toast } from '../ui';
 /** A shell-style variable name (what the profile's Claude process can read). */
 export const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 export const PROFILE_ENV_HELP = "Added to this profile's Claude process and the MCP servers it starts. Applies to chats started after you save.";
+/** The same help for a Gemini account: its variables go to that account's Gemini CLI, not to a Claude process. */
+export const PROFILE_ENV_HELP_GEMINI = "Added to this profile's Gemini CLI and the MCP servers it starts. Applies to chats started after you save.";
 
 /**
  * Settings ▸ Profiles: a Claude profile's own environment variables (e.g. an MCP server's API key). Values go to the
@@ -58,7 +60,7 @@ export function ProfileEnvEditor({ profile, onSaved }: { profile: Profile; onSav
         <Button type="submit" size="sm" variant="outline" aria-label="Save variable" disabled={busy || !trimmed || badName || !value}>Save</Button>
       </form>
       {badName ? <p role="alert" className="text-xs text-error-foreground">Use letters, digits and _ only, not starting with a digit.</p> : null}
-      <p className="text-xs text-muted-foreground">{PROFILE_ENV_HELP}</p>
+      <p className="text-xs text-muted-foreground">{profile.provider === 'gemini' ? PROFILE_ENV_HELP_GEMINI : PROFILE_ENV_HELP}</p>
     </div>
   );
 }
