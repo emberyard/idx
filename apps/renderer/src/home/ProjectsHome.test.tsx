@@ -27,43 +27,44 @@ const sessions = {
 const state = { ...ready, projects, sessions, attention: [makeAttention({ sessionId: 'b2', projectId: 'p2', kind: 'permission' })] };
 
 describe('Projects home (ticket 66)', () => {
-  it('lists every project by recent activity with live status, chat count, last activity, Open and Open in own window', async () => {
+  it('ticket 76: lists every project (the shared project browser) by recent activity with status, chat count, Open and Open in new window', async () => {
     const { user, store } = renderWithIdx(<ProjectsHome />, { state });
-    const list = screen.getByRole('list', { name: 'Projects' });
-    const rows = within(list).getAllByRole('listitem');
-    expect(rows.map((r) => r.getAttribute('data-home-project'))).toEqual(['p1', 'p2', 'p3']);
+    const list = screen.getByRole('listbox', { name: 'Projects' });
+    const rows = within(list).getAllByRole('option');
+    expect(rows.map((r) => r.getAttribute('data-browser-project'))).toEqual(['p1', 'p2', 'p3']);
     expect(rows[0]).toHaveTextContent('Working');
     expect(rows[0]).toHaveTextContent('1 chat');
     expect(rows[1]).toHaveTextContent('Waiting on you');
     expect(rows[1]).toHaveTextContent('2 chats');
     expect(rows[2]).toHaveTextContent('Idle');
-    await user.click(within(rows[1]!).getByRole('button', { name: 'Open in own window: website' }));
-    expect(pm().moveProject).toHaveBeenCalledWith('p2', expect.objectContaining({ kind: 'new-window' }));
+    await user.click(within(rows[1]!).getByRole('button', { name: 'Open in new window: website' }));
+    expect(pm().openPlace).toHaveBeenCalledWith('p2', { newWindow: true });
     await user.click(within(rows[2]!).getByRole('button', { name: 'Open' }));
     await waitFor(() => expect(store.getState().activeProjectId).toBe('p3'));
   });
 
-  it('sort and filter persist in the window nav state', async () => {
+  it('sort and search persist in the window nav state', async () => {
     const { user, store } = renderWithIdx(<ProjectsHome />, { state });
+    const ids = () => within(screen.getByRole('listbox', { name: 'Projects' })).getAllByRole('option').map((r) => r.getAttribute('data-browser-project'));
     await user.click(screen.getByRole('radio', { name: 'Name' }));
     expect(store.getState().nav.homeSort).toBe('name');
-    expect(within(screen.getByRole('list', { name: 'Projects' })).getAllByRole('listitem').map((r) => r.getAttribute('data-home-project'))).toEqual(['p3', 'p1', 'p2']);
-    await user.type(screen.getByRole('searchbox', { name: 'Filter projects and quick chats' }), 'site');
+    expect(ids()).toEqual(['p3', 'p1', 'p2']);
+    await user.click(screen.getByRole('radio', { name: 'Status' }));
+    expect(ids()[0]).toBe('p2'); // waiting on you first
+    await user.type(screen.getByRole('searchbox', { name: 'Search projects' }), 'site');
     expect(store.getState().nav.homeFilter).toBe('site');
-    expect(within(screen.getByRole('list', { name: 'Projects' })).getAllByRole('listitem').map((r) => r.getAttribute('data-home-project'))).toEqual(['p2']);
+    expect(ids()).toEqual(['p2']);
   });
 
-  it('quick chats: one row per quick chat (deduped), each with its time; untitled reads "New chat", never "New session"', async () => {
-    const { user } = renderWithIdx(<ProjectsHome />, { state });
+  it('quick chats: one row per quick chat, each with its time; same-titled "hi" chats are told apart; Show all opens the browser', async () => {
+    const { user, store } = renderWithIdx(<ProjectsHome />, { state });
     const list = screen.getByRole('list', { name: 'Quick chats' });
     const rows = within(list).getAllByRole('listitem');
     expect(rows).toHaveLength(5);
     expect(rows.map((r) => r.getAttribute('data-home-quick-chat'))).toEqual(['c1', 'c2', 'c3', 'c4', 'c5']);
     for (const r of rows) expect(r.textContent).toMatch(/\d+[smhd]|now/);
     expect(screen.queryByText('New session')).toBeNull();
-    await user.click(screen.getByRole('button', { name: 'Show all 6' }));
-    const all = within(screen.getByRole('list', { name: 'Quick chats' })).getAllByRole('listitem');
-    expect(all).toHaveLength(6);
-    expect(within(all.find((r) => r.getAttribute('data-home-quick-chat') === 'c6')!).getByText('New chat')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Show all 6 quick chats…' }));
+    expect(store.getState().browser).toEqual({ kind: 'chats', projectId: null });
   });
 });

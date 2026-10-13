@@ -1,20 +1,19 @@
 import { ACCOUNTS, MODELS, PERMISSION_MODES, permissionModeInfo } from '#config';
 import { ChevronDown, Cpu, ShieldCheck, ShieldOff, UserRound } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import type { ModelInfo, PermissionMode, Profile } from '../host/rpc';
+import type { PermissionMode, Profile } from '../host/rpc';
 import { AccountIcon, MeteredConfirm } from '../accounts/parts';
 import { autoLabel, planOf, useAccountMeta } from '../accounts/meta';
 import { consentedIn, isMetered, kindInfo } from '../store/profiles';
 import { cn } from '../lib/cn';
-import { useAsync } from '../lib/useAsync';
-import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
+import { useActions, useIdx } from '../store/context';
 import { bypassConfirmed, confirmBypass } from '../store/modes';
 import { useClaudeDefaults } from '../store/claudeDefaults';
 import { usePrefs } from '../theme/prefs';
 import { selectActiveSessionId } from '../store/selectors';
 import { Button, DropdownMenu, type MenuEntry } from '../ui';
 import { BypassConfirm } from './BypassConfirm';
-import { groupModels, modelLabel } from './models';
+import { buildModelMenu, isAutoChoice, modelLabel, useChatModels } from './models';
 
 const chip = 'h-control-sm gap-1 px-2 text-muted-foreground';
 /**
@@ -29,63 +28,37 @@ type PickerRole = keyof typeof SHRINK;
 const chipFor = (role: PickerRole) => `${chip} ${SHRINK[role]} min-w-(--picker-min)`;
 const ChipLabel = ({ children }: { children: string }) => <span data-picker-label className="truncate">{children}</span>;
 
-const modelItem = (m: ModelInfo, current: string, onSelect: (v: string) => void): MenuEntry => ({
-  kind: 'item', id: m.value, label: m.displayName, checked: m.value === current,
-  ...(m.description ? { description: m.description } : {}),
-  onSelect: () => onSelect(m.value),
-});
-
 /**
- * Model picker: Default (Recommended), then the newest model of each family, then
- * "More models ›" with everything else. All from the host's list (live session, else its cache);
- * nothing about models is written in the renderer.
+ * Model picker (ticket 76): one flat list, no nested levels. A section label names the chat agent's provider; the
+ * first row is Auto (the agent picks, explained in one line), then every other model with a short description.
+ * The list comes from `useChatModels()` (the one seam), already scoped to the chat's agent and account.
  */
 export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
-  const client = useClient();
   const actions = useActions();
-  const store = useIdxStore();
-  const sessionId = useIdx(selectActiveSessionId);
   const current = useIdx((s) => { const id = selectActiveSessionId(s); return (id ? s.sessions[id]?.model : null) ?? s.draft.model ?? MODELS.defaultAlias; });
-  const models = useIdx((s) => s.models);
-  const [view, setView] = useState<'main' | 'more'>('main');
-  const draftProfileId = useIdx((s) => s.draft.profileId);
-  // Gemini parity: the list belongs to the chat's CLI. A Gemini chat/draft must not keep showing Claude's models.
-  const gemini = useIdx((s) => { const id = selectActiveSessionId(s); return id ? s.sessions[id]?.kind === 'gemini' : s.profiles.find((p) => p.id === s.draft.profileId)?.provider === 'gemini'; });
-  const load = useAsync(async () => {
-    const list = await client.call('session.models', sessionId ? { sessionId } : gemini && draftProfileId ? { profileId: draftProfileId } : {});
-    if (list.length > 0 || gemini) store.setState({ models: list });
-    return list;
-  }, [sessionId, draftProfileId, gemini]);
-  const groups = useMemo(() => groupModels(models), [models]);
-  const pick = (value: string) => { setView('main'); void actions.setModel(value); };
+  const { models, provider, status } = useChatModels();
+  const menu = useMemo(() => buildModelMenu(models, provider), [models, provider]);
+  const pick = (value: string) => { void actions.setModel(value); };
   const label = modelLabel(current, models);
-  const isDefault = current === MODELS.defaultAlias || current === groups.default?.value;
-  const defaultName = groups.default ? modelLabel(MODELS.defaultAlias, models) : null;
 
-  const main: MenuEntry[] = [
+  const entries: MenuEntry[] = [
+    { kind: 'label', id: 'provider', label: menu.providerLabel },
     {
-      kind: 'item', id: MODELS.defaultAlias, label: 'Default', checked: isDefault,
-      description: defaultName ? `Recommended · ${defaultName}` : 'Recommended',
-      onSelect: () => pick(groups.default?.value ?? MODELS.defaultAlias),
+      kind: 'item', id: `auto:${menu.auto.value}`, label: menu.auto.label, checked: isAutoChoice(current, menu),
+      ...(menu.auto.description ? { description: menu.auto.description } : {}),
+      onSelect: () => pick(menu.auto.value),
     },
+    ...menu.rows.map((r): MenuEntry => ({
+      kind: 'item', id: r.value, label: r.label, checked: r.value === current,
+      ...(r.description ? { description: r.description } : {}),
+      onSelect: () => pick(r.value),
+    })),
   ];
-  if (groups.latest.length > 0) main.push({ kind: 'separator', id: 'sep-latest' }, ...groups.latest.map((m) => modelItem(m, current, pick)));
-  if (Object.keys(groups.more).length > 0) {
-    main.push({ kind: 'separator', id: 'sep-more' }, { kind: 'item', id: 'more', label: 'More models ›', keepOpen: true, onSelect: () => setView('more') });
-  }
   if (models.length === 0) {
-    main.push({ kind: 'label', id: 'none', label: load.status === 'error' ? "Models didn't load" : load.status === 'ready' ? 'Other models appear once a chat starts' : 'Loading models…' });
+    entries.push({ kind: 'label', id: 'none', label: status === 'error' ? "Models didn't load" : status === 'ready' ? 'Other models appear once a chat starts' : 'Loading models…' });
   }
-  const more: MenuEntry[] = [
-    { kind: 'item', id: 'back', label: '‹ Back', keepOpen: true, onSelect: () => setView('main') },
-    ...Object.entries(groups.more).flatMap(([family, list]): MenuEntry[] => [
-      { kind: 'label', id: `fam-${family}`, label: family },
-      ...list.map((m) => modelItem(m, current, pick)),
-    ]),
-  ];
   return (
-    <DropdownMenu label="Model" side="top" entries={view === 'more' ? more : main}
-      onOpenChange={(o) => { if (!o) setView('main'); }}
+    <DropdownMenu label="Model" side="top" entries={entries}
       trigger={(p) => {
         const name = label === MODELS.unknownLabel ? label : `Model: ${label}`;
         return (

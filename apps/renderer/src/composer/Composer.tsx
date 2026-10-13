@@ -12,7 +12,7 @@ import { ClaudeSetupNotice } from '../claude/ClaudeSetupNotice';
 import { GeminiSetupNotice } from '../gemini/GeminiSetupNotice';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { EMPTY_MESSAGES } from '../store/store';
-import { IconButton, type ListboxOption, moveActive, optionDomId, StatusGlyph, Tooltip } from '../ui';
+import { IconButton, jumpActive, type ListboxOption, moveActive, optionDomId, StatusGlyph, Tooltip } from '../ui';
 import { otherChatWorking } from '../store/selectors';
 import { preload } from '../host/preload';
 import { useShortcuts } from '../keys/shortcuts';
@@ -234,6 +234,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (menuOpen && trigger) {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setActiveOpt(moveActive(menuOptions, activeOpt, e.key === 'ArrowDown' ? 1 : -1)); return; }
+      if (e.key === 'PageDown' || e.key === 'PageUp') { e.preventDefault(); setActiveOpt(jumpActive(menuOptions, activeOpt, e.key === 'PageDown' ? 'pageDown' : 'pageUp')); return; }
       if ((e.key === 'Enter' || e.key === 'Tab') && activeOpt) { e.preventDefault(); const opt = menuOptions.find((o) => o.id === activeOpt); if (opt) complete(trigger.kind === '@' ? `@${opt.id}` : `/${opt.id}`); return; }
       // Nothing to pick ("No matching …"): the menu closes and Enter does what it does without one (send).
       if (e.key === 'Enter' && !activeOpt) setTrigger(null);

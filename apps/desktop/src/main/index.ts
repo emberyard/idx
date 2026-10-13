@@ -393,20 +393,15 @@ async function main(): Promise<void> {
       else focusSessionInProject(projectId, sessionId);
     });
   };
+  // IDX-76: notifications and the Dock follow the same open rule as every other surface (WindowManager.openPlace).
   const focusSessionInProject = (projectId: string, sessionId: string): void => {
-    let wid = windows.focusProject(projectId);
-    if (wid === undefined) {
-      const target = windows.focused() ?? windows.first();
-      const state = target === undefined ? undefined : windows.getState(target);
-      if (target !== undefined && state) {
-        windows.update(target, { projectIds: [...state.projectIds, projectId], activeProjectId: projectId });
-        windows.focus(target);
-        wid = target;
-      } else {
-        wid = windows.openNew([projectId]);
-      }
-    }
-    windows.send(wid, IPC.focusSession, { projectId, sessionId });
+    const from = windows.defaultOpener();
+    const r = windows.openPlace(projectId, from, { sessionId });
+    if (!r.here) return; // focused where it was (session sent), or a new window that opens on the chat
+    const state = windows.getState(r.windowId);
+    if (state && !state.projectIds.includes(projectId)) windows.update(r.windowId, { projectIds: [...state.projectIds, projectId], activeProjectId: projectId });
+    windows.focus(r.windowId);
+    windows.send(r.windowId, IPC.focusSession, { projectId, sessionId });
   };
 
   const attention = new AttentionNotifier({

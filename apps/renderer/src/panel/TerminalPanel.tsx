@@ -5,7 +5,8 @@ import { useShallow } from 'zustand/react/shallow';
 import type { IdxState } from '../store/store';
 import { PoppedOutStub } from '../views/PoppedOutStub';
 import { type ComponentProps, useState } from 'react';
-import { GEMINI_CLI, RENDERER } from '#config';
+import { GEMINI_CLI, LIST_CAPS, RENDERER } from '#config';
+import { splitTabs, TabOverflowMenu } from '../ui/TabOverflow';
 import { cn } from '../lib/cn';
 import { basename } from '../lib/fileUrl';
 import { useActions, useIdx } from '../store/context';
@@ -58,6 +59,8 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
     return out;
   }));
   const currentTab = tabs.find((t) => t.id === current);
+  // ticket 76: many terminals = the first few as tabs (the current one always among them) and the rest in "N more".
+  const strip = splitTabs(tabs.map((tab, i) => ({ id: tab.id, tab, i })), current, LIST_CAPS.tabStrip);
 
   if (tabs.length === 0 || !current) {
     return (
@@ -68,12 +71,13 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div role="tablist" aria-label="Terminals" className="flex items-center gap-1 overflow-x-auto px-2 py-1">
-        {tabs.map((t, i) => (
+        {strip.visible.map(({ tab: t, i }) => (
           <div key={t.id} className={cn('flex h-control-xs shrink-0 items-center rounded-md text-xs', t.id === current ? 'bg-hover text-foreground' : 'text-muted-foreground')}>
             <button type="button" role="tab" aria-selected={t.id === current} onClick={() => setActive(t.id)} className="h-full px-2">{labels[i]}</button>
             <IconButton label={`Close ${labels[i]}`} size="xs" variant="ghost-muted" onClick={() => { actions.closeTerminal(projectId, t.id); registry.dispose(t.id); }}><X /></IconButton>
           </div>
         ))}
+        <TabOverflowMenu label="More terminals" tabs={strip.overflow.map(({ id, i }) => ({ id, label: labels[i] ?? '' }))} onSelect={setActive} />
         <IconButton label="New terminal tab" size="xs" variant="ghost-muted" onClick={() => void actions.openTerminal()}><Plus /></IconButton>
         <div className="flex-1" />
         {currentTab && !popped[currentTab.id] ? (

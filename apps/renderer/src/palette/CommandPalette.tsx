@@ -1,4 +1,4 @@
-import { RENDERER, SEARCH, type ShortcutId, shortcutInfo, TERMINAL_CHATS } from '#config';
+import { keysFor, LIST_CAPS, RENDERER, SEARCH, type ShortcutId, shortcutInfo, TERMINAL_CHATS } from '#config';
 import type { SessionSearchHit, TerminalChat } from '../host/rpc';
 import { relativeAge } from '../lib/format';
 import { preload } from '../host/preload';
@@ -10,6 +10,7 @@ import { isListedSession, isProjectBusy, placeOf, poppedSession, projectLabel, S
 import { useTheme } from '../theme/theme';
 import { Dialog, Kbd, Listbox, moveActive, optionDomId } from '../ui';
 import { type PaletteItem, rankPalette } from './palette';
+import { distinctChatLabel } from '../store/chatTitles';
 
 const LIST_ID = 'palette-list';
 /** D1: how ⌘K labels a quick chat (they have no strip tab unless pinned). */
@@ -44,19 +45,24 @@ export function CommandPalette() {
         hint: p.kind === 'sandbox' ? SANDBOX_CHAT_HINT : p.path, recency: p.lastOpenedAt,
         running: isProjectBusy(st, p.id) !== null,
         run: () => void actions.openChat(p.id),
+        runNewWindow: () => void (p.kind === 'sandbox' && chat?.session ? actions.popOut({ kind: 'session', projectId: p.id, ref: { sessionId: chat.session.id } }) : actions.openProjectWindow(p.id)),
       };
     });
     // Same rule as Home: sessions of archived projects are not offered (opening one would un-archive it).
+    // ticket 76: fifty chats called "hi" are told apart by their first prompt, else by when they were last used.
+    const secondary = distinctChatLabel(listed);
     const sessionItems = listed.map((x): PaletteItem => ({
-      id: `session:${x.id}`, group: 'Chats', label: sessionLabel(x), hint: placeOf(projects[x.projectId]), recency: x.lastEventAt,
+      id: `session:${x.id}`, group: 'Chats', label: sessionLabel(x), recency: x.lastEventAt,
+      hint: [placeOf(projects[x.projectId]), secondary.get(x.id) ?? (x.preview && x.preview !== sessionLabel(x) ? x.preview : '')].filter(Boolean).join(' · '),
       running: x.status === 'working' || x.status === 'needs_you',
       run: () => {
         // ticket 7: a chat popped out into its own window is focused there, never reopened here.
         const popped = poppedSession(store.getState(), x.projectId, x.id);
         if (popped) { void preload().views.focus(popped.id); return; }
-        if (projects[x.projectId]?.kind === 'sandbox') { void actions.openChat(x.projectId, x.id); return; }
-        void actions.openProject(x.projectId); actions.selectSession(x.projectId, x.id);
+        // ticket 76: the one open rule (focus the window that has it, else here / a new window).
+        void actions.openChat(x.projectId, x.id);
       },
+      runNewWindow: () => void actions.popOut({ kind: 'session', projectId: x.projectId, ref: { sessionId: x.id } }),
     }));
     const cmd = (id: string, label: string, run: () => void, keys?: string): PaletteItem =>
       ({ id: `cmd:${id}`, group: 'Commands', label, recency: 0, running: false, run, ...(keys ? { keys } : {}) });
@@ -90,6 +96,10 @@ export function CommandPalette() {
       // ticket 66: the project in front, alone in a new window.
       ...(active && active.kind !== 'sandbox' ? [cmd('project-window', 'Open this project in its own window', () => void actions.openProjectWindow(active.id))] : []),
       ...(active?.kind === 'sandbox' ? [cmd('promote-sandbox', 'Save this quick chat as a project…', () => actions.openSaveAsProject(active.id))] : []),
+      // ticket 76: every project, searchable and sortable (also from the sidebar, Home and a project window's switcher).
+      cmd('all-projects', 'All projects…', () => actions.openBrowser({ kind: 'projects' })),
+      cmd('all-quick-chats', 'All quick chats…', () => actions.openBrowser({ kind: 'chats', projectId: null })),
+      ...(active && active.kind !== 'sandbox' ? [cmd('all-chats', `All chats in ${active.name}…`, () => actions.openBrowser({ kind: 'chats', projectId: active.id }))] : []),
       cmd('files', 'Show files', () => actions.openPanel('files')),
       cmd('browser', 'Show browser', () => actions.openPanel('browser')),
       cmd('diff', 'Show diff', () => actions.openPanel('diff')),
@@ -150,14 +160,16 @@ export function CommandPalette() {
     }));
   }, [terminalChats, projects, actions]);
   const ranked = useMemo(() => [...items, ...terminalItems], [items, terminalItems]);
-  const results = useMemo(() => [...rankPalette(ranked, query, Date.now(), RENDERER.paletteLimit), ...messageItems], [ranked, query, messageItems]);
+  // ticket 76: no query = a few of each group (hundreds of chats never push Commands out); the footer says how many more.
+  const results = useMemo(() => [...rankPalette(ranked, query, Date.now(), RENDERER.paletteLimit, LIST_CAPS.palette), ...messageItems.slice(0, LIST_CAPS.palette.Messages)], [ranked, query, messageItems]);
+  const searchable = ranked.length - results.filter((r) => r.group !== 'Messages').length;
   const activeId = results.some((r) => r.id === active) ? active : results[0]?.id ?? null;
 
   const close = () => { actions.setPaletteOpen(false); setQuery(''); setActive(null); };
-  const run = (id: string) => { const it = results.find((r) => r.id === id); close(); it?.run(); };
+  const run = (id: string, newWindow = false) => { const it = results.find((r) => r.id === id); close(); if (newWindow && it?.runNewWindow) it.runNewWindow(); else it?.run(); };
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setActive(moveActive(results, activeId, e.key === 'ArrowDown' ? 1 : -1)); }
-    else if (e.key === 'Enter' && activeId) { e.preventDefault(); run(activeId); }
+    else if (e.key === 'Enter' && activeId) { e.preventDefault(); run(activeId, e.metaKey); }
   };
 
   return (
@@ -176,7 +188,9 @@ export function CommandPalette() {
       <footer className="flex h-control items-center gap-3 border-t border-border px-4 text-xs text-muted-foreground">
         <span className="flex items-center gap-1"><Kbd keys="up" /><Kbd keys="down" /> Move</span>
         <span className="flex items-center gap-1"><Kbd keys="enter" /> Open</span>
+        <span className="flex items-center gap-1"><Kbd keys={keysFor('palette.openNewWindow')} /> Open in new window</span>
         <span className="flex items-center gap-1"><Kbd keys="esc" /> Close</span>
+        {!query.trim() && searchable > 0 ? <span data-testid="palette-more" className="ml-auto tabular-nums">{`Type to search ${searchable} more`}</span> : null}
       </footer>
     </Dialog>
   );

@@ -1,0 +1,16 @@
+import type { Session } from '../host/rpc';
+import { chatPreview, chatSecondary as secondaryOf, compactTime } from '../store/chatTitles';
+
+/** A chat's preview (first user message, from the host's `preview`). */
+export const previewOf = (x: Session | undefined): string => (x ? chatPreview(x) : '');
+
+/**
+ * ticket 76: the second line that tells chats apart ("hi", "hi"…): the preview when it says more than the title, else
+ * (only for a title shared with other rows) a compact time. A unique title with nothing more to say gets none.
+ */
+export function chatSecondary(c: { title: string; session: Session | undefined; lastAt: number }, now: number, duplicate: boolean): string {
+  const row = { id: c.session?.id ?? c.title, title: c.title, preview: c.session?.preview, lastEventAt: c.lastAt };
+  const s = secondaryOf(row, now);
+  if (duplicate) return s;
+  return s === compactTime(c.lastAt, now) ? '' : s;
+}

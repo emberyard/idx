@@ -3,10 +3,10 @@ import type { DragEvent, Ref } from 'react';
 import { cn } from '../lib/cn';
 import { DropdownMenu, IconButton, type MenuEntry, Tooltip } from '../ui';
 
-export const OPEN_OWN_WINDOW = 'Open in own window';
+export const OPEN_OWN_WINDOW = 'Open in new window';
 
 /**
- * ticket 66: a sidebar / home row's hover actions: "Open in own window" (visible on hover and keyboard focus) and the ⋯ menu
+ * ticket 66: a sidebar / home row's hover actions: "Open in new window" (visible on hover and keyboard focus) and the ⋯ menu
  * (also the row's right-click menu). Opacity only (design language §7.0).
  */
 export function RowActions({ label, onOpenWindow, menuOpen, onMenuOpenChange, entries, dotsRef, className }: {

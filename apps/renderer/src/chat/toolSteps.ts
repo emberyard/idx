@@ -1,5 +1,5 @@
 import { RENDERER, UNITS } from '#config';
-import { formatDuration } from '../lib/format';
+import { formatDuration, plural } from '../lib/format';
 import type { ToolCall } from './timeline';
 
 /*
@@ -65,7 +65,7 @@ export function toolSummary(name: string, input: unknown, rel: (p: string) => st
     case 'AskUserQuestion': return str(questions(input)[0], 'question') ?? '';
     case 'TodoWrite': {
       const todos = obj(input).todos;
-      return Array.isArray(todos) ? `${todos.length} ${todos.length === 1 ? 'item' : 'items'}` : '';
+      return Array.isArray(todos) ? plural(todos.length, 'item') : '';
     }
     case 'Skill': return str(input, 'skill') ?? str(input, 'command') ?? '';
     case 'ToolSearch': return str(input, 'query') ?? '';
@@ -147,8 +147,8 @@ export function matchCount(name: string, output: string | null, input?: unknown)
   return plural(lines.length, 'file'); // files_with_matches (the default) lists one path per line
 }
 
-/** "1 file" · "3 files" · "1 match" · "2 matches". */
-export const plural = (n: number, unit: string): string => `${n} ${n === 1 ? unit : /(ch|sh|s|x)$/.test(unit) ? `${unit}es` : `${unit}s`}`;
+/** "1 file" · "3 files" · "1 match" · "2 matches" (the shared helper, re-exported for tool steps). */
+export { plural };
 
 /** Bash: the exit code. A failed command's result starts "Exit code N"; a successful one exits 0. */
 export function bashExit(output: string | null, isError: boolean): number | null {

@@ -180,3 +180,18 @@ describe('BrowserView', () => {
     expect(screen.getByRole('textbox', { name: 'Address' })).toHaveValue('https://x.dev/');
   });
 });
+
+describe('ticket 76: many browser tabs', () => {
+  it('300 tabs: the strip shows a bounded few (the active one included) and "N more" lists and selects the rest', async () => {
+    renderWithIdx(<BrowserView projectId="p1" />);
+    const tabs = Array.from({ length: 300 }, (_, i) => tab({ id: `t${i}`, title: `Page ${i}`, active: i === 250 }));
+    act(() => push(state(tabs)));
+    const strip = screen.getByRole('tablist', { name: 'Browser tabs' });
+    const shown = strip.querySelectorAll('[role="tab"]');
+    expect(shown.length).toBeLessThanOrEqual(10);
+    expect([...shown].map((t) => t.textContent)).toContain('Page 250');
+    await userEvent.click(screen.getByRole('button', { name: /More browser tabs: \d+ more/ }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Page 100' }));
+    expect(pm().browser.selectTab).toHaveBeenCalledWith('p1', 't100');
+  });
+});

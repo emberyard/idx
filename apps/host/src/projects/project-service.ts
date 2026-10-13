@@ -26,7 +26,8 @@ const toProject = (r: ProjectRow): Project => ({
   kind: r.kind,
   createdAt: r.created_at,
   lastOpenedAt: r.last_opened_at,
-  pinned: r.pinned === 1,
+  pinned: r.pinned > 0,
+  ...(r.pinned > 0 ? { pinRank: r.pinned } : {}),
   archived: r.archived === 1,
 });
 
@@ -35,7 +36,7 @@ export class ProjectService {
 
   list(opts: { includeArchived?: boolean | undefined } = {}): Project[] {
     const where = opts.includeArchived ? '' : 'WHERE archived = 0';
-    const rows = this.deps.db.prepare(`SELECT * FROM projects ${where} ORDER BY pinned DESC, last_opened_at DESC, rowid DESC`).all() as ProjectRow[];
+    const rows = this.deps.db.prepare(`SELECT * FROM projects ${where} ORDER BY (pinned > 0) DESC, pinned ASC, last_opened_at DESC, rowid DESC`).all() as ProjectRow[];
     return rows.map(toProject);
   }
 
@@ -77,6 +78,29 @@ export class ProjectService {
     this.get(id);
     this.deps.db.prepare('UPDATE projects SET archived = 0 WHERE id = ?').run(id);
     return this.changed(id);
+  }
+
+  /** IDX-76: `pinned` holds the rank (1 = top of Pinned); pinning appends to the end of the order. */
+  setPinned(id: string, pinned: boolean): Project {
+    const cur = this.get(id);
+    if (cur.pinned === pinned) return cur;
+    if (pinned) {
+      const max = (this.deps.db.prepare('SELECT MAX(pinned) AS m FROM projects').get() as { m: number | null }).m ?? 0;
+      this.deps.db.prepare('UPDATE projects SET pinned = ? WHERE id = ?').run(max + 1, id);
+    } else {
+      this.deps.db.prepare('UPDATE projects SET pinned = 0 WHERE id = ?').run(id);
+    }
+    return this.changed(id);
+  }
+
+  /** IDX-76: rewrites the Pinned order (top first). Pinned projects left out keep their place after the listed ones. */
+  reorderPinned(ids: readonly string[]): Project[] {
+    const pinned = (this.deps.db.prepare('SELECT id FROM projects WHERE pinned > 0 ORDER BY pinned ASC, rowid ASC').all() as { id: string }[]).map((r) => r.id);
+    const set = new Set(pinned);
+    const order = [...ids.filter((id, i) => set.has(id) && ids.indexOf(id) === i), ...pinned.filter((id) => !ids.includes(id))];
+    const upd = this.deps.db.prepare('UPDATE projects SET pinned = ? WHERE id = ?');
+    order.forEach((id, i) => upd.run(i + 1, id));
+    return order.map((id) => this.changed(id));
   }
 
   /** Display name only; the folder is not moved. A renamed sandbox is never auto-titled again. */

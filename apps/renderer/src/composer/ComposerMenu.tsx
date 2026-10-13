@@ -1,10 +1,11 @@
 import { COMPOSER } from '#config';
 import { File, Folder, SquareSlash, SquareTerminal } from 'lucide-react';
-import { useEffect, useMemo } from 'react';
+import { size } from '@idx/tokens';
+import { useEffect, useMemo, useRef } from 'react';
 import type { SlashCommand } from '../host/rpc';
 import { useAsync } from '../lib/useAsync';
 import { useClient, useIdx } from '../store/context';
-import { Listbox, type ListboxOption, SkeletonList } from '../ui';
+import { Listbox, type ListboxOption, SkeletonList, useAvailableHeight } from '../ui';
 import { flattenEntries, isTerminalOnly, rankCommands, rankPaths, type Trigger } from './trigger';
 
 export const COMPOSER_MENU_ID = 'composer-menu';
@@ -29,6 +30,10 @@ export interface ComposerMenuProps {
  */
 export function ComposerMenu({ trigger, projectId, sessionId, activeId, onActiveChange, onOptions, onSelect, onCommands }: ComposerMenuProps) {
   const client = useClient();
+  const box = useRef<HTMLDivElement>(null);
+  // ticket 76: in a short window the room above the composer can be less than the cap; the list scrolls inside it.
+  const room = useAvailableHeight(box, 'top');
+  const maxHeight = room === null ? undefined : Math.min(room, Number.parseFloat(size['composer-max']));
   const root = useIdx((s) => (projectId ? s.projects[projectId]?.path ?? '' : ''));
   const isAt = trigger.kind === '@';
   const files = useAsync(
@@ -69,7 +74,7 @@ export function ComposerMenu({ trigger, projectId, sessionId, activeId, onActive
     : (commands.data?.length === 0 && !trigger.query ? 'Commands appear once a chat has started' : 'No matching commands');
 
   return (
-    <div className="glass absolute inset-x-0 bottom-full z-30 mb-2 max-h-composer-max overflow-y-auto rounded-xl border border-border shadow-menu">
+    <div ref={box} style={{ maxHeight }} className="glass absolute inset-x-0 bottom-full z-30 mb-2 max-h-composer-max overflow-y-auto overscroll-contain rounded-xl border border-border shadow-menu">
       {source.status === 'loading' && !source.data ? (
         <div className="p-2"><SkeletonList rows={3} rowClassName="h-menu-item" label="Loading suggestions" /></div>
       ) : source.status === 'error' ? (

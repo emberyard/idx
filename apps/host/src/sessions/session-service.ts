@@ -780,6 +780,7 @@ export class SessionService {
   private titleFromFirstPrompt(id: string, text: string): void {
     this.guard(id, 'auto-title', () => {
       const session = this.get(id);
+      this.store.setPreview(id, text);
       this.deps.projects.autoTitle(session.projectId, text);
       const title = titleFromPrompt(text);
       if (title && (session.title === DEFAULT_SESSION_TITLE || LEGACY_DEFAULT_SESSION_TITLES.includes(session.title))) this.update(id, { title });

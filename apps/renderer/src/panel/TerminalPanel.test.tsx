@@ -77,3 +77,12 @@ it('ticket 69: closing a tab closes its PTY (and saved output) on the host; a re
   await waitFor(() => expect(client.calls.find((c) => (c.method as string) === 'terminal.close')?.params).toEqual({ terminalId: 'r1' }));
   expect(store.getState().terminals.p1).toEqual([]);
 });
+
+it('ticket 76: 40 terminals keep a bounded tab strip with the rest under "N more"', () => {
+  const { store } = setup();
+  act(() => store.setState({ terminals: { p1: Array.from({ length: 40 }, (_, i) => ({ id: `term-${i}` })) } }));
+  const tabs = screen.getAllByRole('tab');
+  expect(tabs.length).toBeLessThanOrEqual(10);
+  expect(tabs.at(-1)).toHaveAttribute('aria-selected', 'true'); // the newest (current) tab stays in the strip
+  expect(screen.getByRole('button', { name: /More terminals: \d+ more/ })).toBeInTheDocument();
+});

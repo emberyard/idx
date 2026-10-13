@@ -14,6 +14,7 @@ import { AsyncBoundary, Dialog, DropdownMenu, Button, EmptyState, IconButton, Sk
 import { projectRelative } from '../chat/paths';
 import { type DiffLine, parsePatch, toSplitRows, turnsWithChanges } from './diff';
 import { diffNum, diffTone } from './DiffLines';
+import { plural } from '../lib/format';
 
 const tone = diffTone;
 const num = diffNum;
@@ -152,7 +153,7 @@ function ProjectDiff({ projectId }: { projectId: string }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex h-control items-center gap-2 border-b border-border px-2">
-        <DropdownMenu label="Turn" entries={turns.map((t, i) => ({ kind: 'item', id: t.messageId, label: `Turn ${i + 1} · ${t.files} files`, checked: t.messageId === messageId, onSelect: () => setPicked(t.messageId) }))}
+        <DropdownMenu label="Turn" entries={turns.map((t, i) => ({ kind: 'item', id: t.messageId, label: `Turn ${i + 1} · ${plural(t.files, 'file')}`, checked: t.messageId === messageId, onSelect: () => setPicked(t.messageId) }))}
           trigger={(p) => <Button {...p} size="xs" variant="ghost">{turnIndex === turns.length - 1 ? 'Latest turn' : `Turn ${turnIndex + 1}`}</Button>} />
         <div className="flex-1" />
         <Tabs label="Diff layout" value={mode} onValueChange={setMode} items={[{ value: 'unified', label: 'Unified' }, { value: 'split', label: 'Split' }]} />
@@ -191,7 +192,7 @@ function DiffEnd({ files }: { files: readonly { add: number; del: number }[] }) 
     <div data-testid="diff-end" className="flex flex-col items-center gap-1 px-4 py-8 text-center text-xs text-subtle-foreground">
       <FileDiff aria-hidden className="size-icon-sm" />
       <p>
-        End of changes · {files.length} {files.length === 1 ? 'file' : 'files'} ·{' '}
+        End of changes · {plural(files.length, 'file')} ·{' '}
         <span className="tabular-nums text-success-foreground">+{add}</span>{' '}
         <span className="tabular-nums text-error-foreground">−{del}</span>
       </p>

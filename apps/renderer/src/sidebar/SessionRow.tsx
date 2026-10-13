@@ -45,7 +45,7 @@ function sessionMenu(session: Session, actions: ReturnType<typeof useActions>, r
     ...(poppedViewId
       ? [{ kind: 'item', id: 'go-to-window', label: 'Go to its window', icon: PictureInPicture2, onSelect: () => void preload().views.focus(poppedViewId) } satisfies MenuEntry,
         { kind: 'item', id: 'dock-back', label: 'Dock back', icon: ArrowDownToLine, onSelect: () => void actions.dockBack(poppedViewId) } satisfies MenuEntry]
-      : [{ kind: 'item', id: 'pop-out', label: 'Open in own window', icon: PictureInPicture2,
+      : [{ kind: 'item', id: 'pop-out', label: 'Open in new window', icon: PictureInPicture2,
           onSelect: () => void actions.popOut({ kind: 'session', projectId: session.projectId, ref: { sessionId: session.id } }) } satisfies MenuEntry]),
     { kind: 'separator', id: 'sep-archive' },
     { kind: 'item', id: 'archive', label: 'Archive', icon: Archive, onSelect: () => actions.archiveSession(session.id) },

@@ -6,12 +6,13 @@ import { useClient, useIdx } from '../store/context';
 import { selectActiveSessionId } from '../store/selectors';
 import { AsyncBoundary, Badge, type BadgeTone, Button, EmptyState, SkeletonList } from '../ui';
 import { Card } from './parts';
+import { plural } from '../lib/format';
 
 const TONE: Readonly<Record<string, BadgeTone>> = { connected: 'success', failed: 'error', 'needs-auth': 'warning' };
 
 function detail(s: McpServer): string {
   if (s.error) return s.error;
-  const tools = s.toolCount === 1 ? '1 tool' : `${s.toolCount} tools`;
+  const tools = plural(s.toolCount, 'tool');
   return [s.scope, s.status === 'connected' ? tools : null, s.serverVersion ? `v${s.serverVersion}` : null].filter(Boolean).join(' · ');
 }
 

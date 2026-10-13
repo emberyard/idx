@@ -20,6 +20,8 @@ export const Project = z.object({
   createdAt: Timestamp,
   lastOpenedAt: Timestamp,
   pinned: z.boolean(),
+  /** IDX-76: a pinned project's place in the manual Pinned order (1 = top). Absent when not pinned. */
+  pinRank: z.number().int().positive().optional(),
   archived: z.boolean(),
 });
 export type Project = z.infer<typeof Project>;
@@ -177,6 +179,8 @@ export const Session = z.object({
   archived: z.boolean(),
   /** IDX-63: per-chat phone access (Remote Control). Absent = follow Settings ▸ Chats default. */
   phoneAccess: z.boolean().optional(),
+  /** IDX-76: the first user message, whitespace-collapsed and cut to LISTS.previewChars (tells same-titled chats apart). */
+  preview: z.string().optional(),
 });
 export type Session = z.infer<typeof Session>;
 
