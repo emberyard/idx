@@ -628,9 +628,12 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       set((s) => {
         const cur = s.pinnedChats ?? [];
         if (pinned) {
+          // ticket 76: a quick chat another window holds is never pulled in by pinning (main would move it): it is pinned
+          // here and gets its tab the next time it opens here.
+          const elsewhere = Object.entries(s.openByWindow).some(([w, ids]) => w !== s.windowId && ids.includes(projectId));
           return {
             pinnedChats: cur.includes(projectId) ? cur : [...cur, projectId],
-            windowProjectIds: s.windowProjectIds.includes(projectId) ? s.windowProjectIds : [...s.windowProjectIds, projectId],
+            windowProjectIds: s.windowProjectIds.includes(projectId) || elsewhere ? s.windowProjectIds : [...s.windowProjectIds, projectId],
           };
         }
         const next = cur.filter((id) => id !== projectId);

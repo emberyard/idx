@@ -118,6 +118,13 @@ describe('actions', () => {
     actions.jumpToNextAttention();
     await vi.waitFor(() => expect(store.getState().activeSessionByProject.p1).toBe('s9'));
   });
+  it('ticket 76: pinning a quick chat another window holds never pulls it into this window', () => {
+    const { store, actions } = setup(null);
+    store.setState((s) => ({ projects: { ...s.projects, c9: makeProject({ id: 'c9', kind: 'sandbox' }) }, openByWindow: { [s.windowId]: s.windowProjectIds, other: ['c9'] } }));
+    actions.pinChat('c9', true);
+    expect(store.getState().pinnedChats).toContain('c9');
+    expect(store.getState().windowProjectIds).not.toContain('c9');
+  });
   it('ticket 76: Home (⌘⇧H, ⌘N with no prompt) in a project window is that project\'s blank chat, not the all-projects Home', async () => {
     const { store, actions } = setup(null);
     store.setState({ dedicatedProjectId: 'p1', windowProjectIds: ['p1'], activeProjectId: 'p1' });

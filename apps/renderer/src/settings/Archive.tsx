@@ -86,6 +86,7 @@ export function ArchiveSettings() {
                 ))}
               </ul>
             )}
+            {projectList.query && projectList.matching === 0 ? <p role="status" className="px-4 py-3 text-sm text-muted-foreground">No archived projects match “{projectList.query.trim()}”.</p> : null}
             <ShowAllButton list={projectList} noun="projects" />
           </div>
         </section>
@@ -107,6 +108,7 @@ export function ArchiveSettings() {
                 ))}
               </ul>
             )}
+            {chatList.query && chatList.matching === 0 ? <p role="status" className="px-4 py-3 text-sm text-muted-foreground">No archived chats match “{chatList.query.trim()}”.</p> : null}
             <ShowAllButton list={chatList} noun="chats" />
           </div>
         </section>
