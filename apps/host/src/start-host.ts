@@ -13,7 +13,8 @@ import type { HostDeps, Log } from './context.js';
 import { openDatabase, type Db } from './db/database.js';
 import { releaseLock, reserveLock, writeLock } from './lockfile.js';
 import { ProfileService } from './profiles/profile-service.js';
-import { AccountService, type EnvRun } from './accounts/account-service.js';
+import { AccountService, type AccountProbe, type EnvRun, type FetchFn } from './accounts/account-service.js';
+import { AccountMetaStore } from './accounts/account-meta.js';
 import { retitleUntitledChats } from './projects/chat-titles.js';
 import { ProjectService } from './projects/project-service.js';
 import { loadInsecureKey } from './secrets/insecure-key.js';
@@ -53,6 +54,10 @@ export interface StartHostOptions {
   claudeSessions?: SessionStoreFns | undefined;
   /** Cold-start model list (no session needed); gets the host's `claude` resolver. Absent = the cache only. */
   modelProbe?: ((ctx: { claudeCli: ClaudeCliService; paths: IdxPaths }) => () => Promise<ModelOption[]>) | undefined;
+  /** IDX-78: per-account model list + accountInfo() (Settings ▸ Accounts, the picker's host API). Absent = none. */
+  accountProbe?: ((ctx: { claudeCli: ClaudeCliService; paths: IdxPaths }) => AccountProbe) | undefined;
+  /** IDX-78: the custom endpoint "Check" fetch (tests). */
+  accountFetch?: FetchFn | undefined;
   /** Tests: a resolver with injected filesystem / shell. */
   claudeCli?: ClaudeCliService | undefined;
   /** IDX-38: injectable Gemini CLI finder (tests). */
@@ -192,9 +197,13 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const settings = new SettingsService(deps);
   const claudeCli = options.claudeCli ?? new ClaudeCliService({ setting: () => settings.get().claudePath, log });
   const geminiCli = options.geminiCli ?? new GeminiCliService({ setting: () => settings.get().geminiPath, log });
+  const accountProbe = options.accountProbe?.({ claudeCli, paths });
   const accounts = new AccountService({
     profiles, now, log, claudePath: () => claudeCli.ensure(), geminiPath: () => geminiCli.path(),
     ...(options.accountRun ? { run: options.accountRun } : {}),
+    meta: new AccountMetaStore(paths.root, log),
+    ...(accountProbe ? { probe: accountProbe } : {}),
+    ...(options.accountFetch ? { fetch: options.accountFetch } : {}),
   });
   accountsRef = accounts;
   const given = typeof options.drivers === 'function' ? options.drivers({ claudeCli }) : options.drivers;
@@ -208,6 +217,11 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     ...(options.checkTranscripts ? { checkTranscripts: true } : {}),
     ...(options.claudeSessions ? { claudeSessions: options.claudeSessions } : {}),
     metrics,
+    accountSignals: {
+      usage: (profileId, info) => { const u = accounts.recordUsage(profileId, info); if (u) deps.broadcast('account.usage', u); },
+      account: (profileId, info) => { accounts.recordAccountInfo(profileId, info); },
+      models: (profileId, list, source) => { accounts.recordModels(profileId, list, source); },
+    },
     recordError: (message, sessionId) => { errors.add({ component: 'host.session', kind: 'session', message, context: { sessionId } }); },
   });
   applyNavMigration(projects, db, log);

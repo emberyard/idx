@@ -33,7 +33,19 @@ const isSecretField = (k: string): boolean => ACCOUNTS.secretFields.includes(k);
 const CONFIG_KEYS = new Set<string>([
   'configDir', 'secureStorageDir', 'geminiHome', 'apiKey', 'awsProfile', 'awsAccessKeyId', 'awsSecretAccessKey', 'awsSessionToken',
   'awsBearerToken', 'region', 'gcpProject', 'gcpCredentialsFile', 'googleApiKey', 'model', 'opusModel', 'sonnetModel', 'haikuModel',
+  'baseUrl', 'authToken', 'authHeader', 'models', 'endpointMode',
 ]);
+/** IDX-78: config fields with a fixed set of values. */
+const ENUM_KEYS: Record<string, readonly string[]> = { authHeader: ACCOUNTS.custom.authHeaders, endpointMode: ACCOUNTS.custom.modes };
+const checkEnum = (k: string, v: string): void => {
+  const allowed = ENUM_KEYS[k];
+  if (allowed && !allowed.includes(v)) throw conflict(`${k} must be one of: ${allowed.join(', ')}`);
+};
+/** The plain (non-secret) config of a stored row, for metered checks. */
+const plainOf = (c: StoredConfig): { endpointMode?: string; baseUrl?: string } => ({
+  ...(typeof c.endpointMode === 'string' ? { endpointMode: c.endpointMode } : {}),
+  ...(typeof c.baseUrl === 'string' ? { baseUrl: c.baseUrl } : {}),
+});
 const kindOf = (r: ProfileRow): AccountKindId =>
   (ACCOUNT_KINDS as readonly string[]).includes(r.kind) ? (r.kind as AccountKindId) : r.provider === 'gemini' ? 'gemini-default' : 'claude-default';
 
@@ -71,7 +83,7 @@ export class ProfileService {
   /** Billed per token: by kind, or because the account's extra variables carry a metered credential (names only). */
   isMetered(id: string): boolean {
     const r = this.row(id);
-    return meteredAccount(kindOf(r), Object.keys(parseEnv(r.env)));
+    return meteredAccount(kindOf(r), Object.keys(parseEnv(r.env)), plainOf(parseEnv(r.config)));
   }
 
   /** The provider's built-in "your setup" account (never metered): what a chat falls back to, never a metered one. */
@@ -126,7 +138,10 @@ export class ProfileService {
   async update(id: string, patch: { label?: string | undefined; config?: Record<string, string | null> | undefined }): Promise<Profile> {
     this.row(id);
     const config = patch.config ?? {};
-    for (const k of Object.keys(config)) if (!CONFIG_KEYS.has(k)) throw conflict(`Unknown account setting: ${k}`);
+    for (const [k, v] of Object.entries(config)) {
+      if (!CONFIG_KEYS.has(k)) throw conflict(`Unknown account setting: ${k}`);
+      if (v !== null && v.trim() !== '') checkEnum(k, v.trim());
+    }
     if (Object.entries(config).some(([k, v]) => v !== null && v.trim() !== '' && isSecretField(k))) await this.secrets.whenUnlocked(SECRETS.saveWaitMs);
     this.deps.db.transaction(() => {
       const r = this.row(id);
@@ -265,7 +280,7 @@ export class ProfileService {
     const out: Record<string, string> = {};
     for (const [k, v] of Object.entries(config)) {
       if (!CONFIG_KEYS.has(k)) throw conflict(`Unknown account setting: ${k}`);
-      if (typeof v === 'string' && v.trim() !== '') out[k] = v.trim();
+      if (typeof v === 'string' && v.trim() !== '') { checkEnum(k, v.trim()); out[k] = v.trim(); }
     }
     return out;
   }
@@ -281,7 +296,7 @@ export class ProfileService {
     const config = parseEnv(r.config);
     const kind = kindOf(r);
     const mask = (v: StoredEnvValue): string => (isRef(v) ? (this.secrets.hint(v.ref) ?? REDACTED) : maskEnvValue(v));
-    const metered = meteredAccount(kind, Object.keys(env));
+    const metered = meteredAccount(kind, Object.keys(env), plainOf(config));
     const consented = metered
       ? (this.deps.db.prepare('SELECT project_id FROM account_consents WHERE profile_id = ?').all(r.id) as Array<{ project_id: string }>).map((x) => x.project_id)
       : [];

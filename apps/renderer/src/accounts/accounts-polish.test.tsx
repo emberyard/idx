@@ -1,0 +1,113 @@
+import { act, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
+import { ACCOUNTS } from '#config';
+import type { AccountUsage, Profile } from '../host/rpc';
+import { SettingsView } from '../settings/SettingsView';
+import { createFakeHost } from '../test/fakeHost';
+import { makeProfile, makeSession } from '../test/fixtures';
+import { renderWithIdx } from '../test/render';
+import { useAccountMeta } from './meta';
+import { UsageWarning } from './UsageWarning';
+
+const FUTURE = Date.now() + 3 * 3_600_000;
+const usage = (id: string, five: number, week: number): AccountUsage => ({
+  accountId: id, current: 'five_hour', status: five >= ACCOUNTS.usage.warnAtPercent ? 'allowed_warning' : 'allowed', updatedAt: 1,
+  windows: [{ id: 'five_hour', percent: five, resetsAt: FUTURE }, { id: 'seven_day', percent: week, resetsAt: FUTURE }],
+});
+
+function host(extra: Record<string, (p: never) => unknown> = {}) {
+  const list: Profile[] = [
+    makeProfile({ id: 'personal', label: 'Personal', kind: 'claude-default' }),
+    makeProfile({ id: 'gemini', label: 'Gemini', provider: 'gemini', kind: 'gemini-default' }),
+  ];
+  return {
+    list,
+    client: createFakeHost({
+      'profile.list': () => list,
+      'secrets.status': () => ({ state: 'keychain', sealed: false, keyRequested: false }),
+      'account.status': (p: { id: string }) => (p.id === 'personal'
+        ? { id: 'personal', state: 'signed-in', detail: 'Claude Max · me@example.com', checkedAt: 1, details: { plan: 'Max', email: 'me@example.com' } }
+        : { id: p.id, state: 'not-signed-in', checkedAt: 1 }),
+      'account.update': (p: { id: string; label?: string }) => {
+        const a = list.find((x) => x.id === p.id)!;
+        if (p.label) a.label = p.label;
+        return a;
+      },
+      'account.usage': () => [usage('personal', 42, 61)],
+      'account.details': () => [],
+      'account.create': (p: { kind: Profile['kind']; label: string; config?: Record<string, string> }) => {
+        const made = makeProfile({ id: 'c1', label: p.label, kind: p.kind, metered: p.config?.endpointMode !== 'local', config: { ...p.config, authToken: '••••' } });
+        list.push(made);
+        return made;
+      },
+      'account.checkEndpoint': () => ({ ok: true, url: 'http://localhost:11434/api/tags', models: ['qwen3-coder:latest', 'gpt-oss:20b'], detail: 'Reachable · 2 models listed' }),
+      ...extra,
+    } as never),
+  };
+}
+const open = (client: ReturnType<typeof createFakeHost>) => renderWithIdx(<SettingsView />, { client, state: { view: 'settings', settingsSection: 'profiles' } });
+
+afterEach(() => useAccountMeta.setState({ details: {}, usage: {}, loaded: false }));
+
+describe('ticket 78: Settings ▸ Accounts polish', () => {
+  it('renames a built-in account in place; the plan auto label stays as the subtitle; the usage meter shows each window', async () => {
+    const { client } = host();
+    const { user } = open(client);
+    const row = (await screen.findByText('Personal', { selector: '[data-testid="account-name"]' })).closest('[data-account]') as HTMLElement;
+    expect(await within(row).findByTestId('account-auto-label')).toHaveTextContent('Claude · Max · me@example.com');
+    expect(await within(row).findByRole('meter', { name: 'Current session usage' })).toHaveAttribute('aria-valuenow', '42');
+    expect(within(row).getByRole('meter', { name: 'This week usage' })).toHaveAttribute('aria-valuenow', '61');
+    await user.click(within(row).getByRole('button', { name: 'Rename Personal' }));
+    const field = within(row).getByRole('textbox', { name: 'Rename Personal' });
+    await user.clear(field);
+    await user.type(field, 'Personal Max 20x{Enter}');
+    expect(client.calls).toContainEqual({ method: 'account.update', params: { id: 'personal', label: 'Personal Max 20x' } });
+  });
+
+  it('a signed-in account shows "Signed in" with Switch account / Sign out (the CLI\'s own logout); a signed-out one shows Sign in', async () => {
+    const { client } = host();
+    const { user, store } = renderWithIdx(<SettingsView />, { client, state: { view: 'settings', settingsSection: 'profiles', activeProjectId: 'p1' } });
+    const signedIn = await screen.findByRole('button', { name: 'Signed in: Personal' });
+    expect(screen.queryByRole('button', { name: 'Sign in Personal' })).toBeNull();
+    expect(await screen.findByRole('button', { name: 'Sign in Gemini' })).toBeInTheDocument();
+    await user.click(signedIn);
+    expect(await screen.findByRole('menuitem', { name: /Switch account/ })).toBeInTheDocument();
+    await user.click(screen.getByRole('menuitem', { name: /Sign out/ }));
+    await waitFor(() => expect(store.getState().terminals.p1?.at(-1)?.launch).toEqual({ type: 'account-login', accountId: 'personal', logout: true }));
+  });
+
+  it('adds a custom endpoint from the Ollama preset: Check lists the served models, "Use these" fills Models, Local is not metered', async () => {
+    const { client } = host();
+    const { user } = open(client);
+    await user.click(await screen.findByRole('button', { name: 'Add account' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Add an account' });
+    await user.click(within(dialog).getByRole('button', { name: /^Account type:/ }));
+    await user.click(await screen.findByRole('menuitemcheckbox', { name: /Custom endpoint/ }));
+    await user.click(within(dialog).getByRole('button', { name: 'Ollama (local)' }));
+    expect(within(dialog).getByText(/Ollama 0\.14 or later/)).toBeInTheDocument();
+    expect(within(dialog).getByLabelText('Base URL')).toHaveValue('http://localhost:11434');
+    expect(within(dialog).getByRole('radio', { name: 'Local (free)' })).toBeChecked();
+    expect(within(dialog).getByRole('radio', { name: 'Authorization: Bearer' })).toBeChecked();
+    await user.click(within(dialog).getByRole('button', { name: 'Check' }));
+    expect(await within(dialog).findByTestId('endpoint-check')).toHaveTextContent('Reachable · 2 models listed');
+    expect(client.calls).toContainEqual({ method: 'account.checkEndpoint', params: { baseUrl: 'http://localhost:11434', authToken: 'ollama', authHeader: 'bearer' } });
+    await user.click(within(dialog).getByRole('button', { name: 'Use these' }));
+    expect(within(dialog).getByLabelText('Models')).toHaveValue('qwen3-coder:latest, gpt-oss:20b');
+    await user.click(within(dialog).getByRole('button', { name: 'Add' }));
+    expect(client.calls).toContainEqual({ method: 'account.create', params: { kind: 'claude-custom', label: 'Custom endpoint (gateway / local models)', config: {
+      baseUrl: 'http://localhost:11434', authToken: 'ollama', endpointMode: 'local', authHeader: 'bearer', models: 'qwen3-coder:latest, gpt-oss:20b',
+    } } });
+  });
+});
+
+describe('ticket 78: the calm usage warning near the composer', () => {
+  it('appears at ≥80% of a window with the reset time, and not below', () => {
+    const s = makeSession({ id: 's1', profileId: 'personal' });
+    const profiles = [makeProfile({ id: 'personal', label: 'Personal', kind: 'claude-default' })];
+    useAccountMeta.setState({ usage: { personal: usage('personal', 79, 50) } });
+    renderWithIdx(<UsageWarning profileId="personal" />, { state: { sessions: { s1: s }, profiles } });
+    expect(screen.queryByTestId('usage-warning')).toBeNull();
+    act(() => useAccountMeta.setState({ usage: { personal: usage('personal', 84, 50) } }));
+    expect(screen.getByTestId('usage-warning')).toHaveTextContent(/Personal has used 84% of its current session limit\. Resets in (2|3) h/);
+  });
+});

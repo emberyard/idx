@@ -24,6 +24,8 @@ export function makeSessionEnv(opts: {
   claudeDefaults?: SessionServiceDeps['claudeDefaults']; settings?: SessionServiceDeps['settings']; claudeSessions?: SessionServiceDeps['claudeSessions']; checkTranscripts?: boolean;
   /** IDX-67 */
   permissionPrefix?: string; metrics?: SessionServiceDeps['metrics'];
+  /** IDX-78 */
+  accountSignals?: SessionServiceDeps['accountSignals'];
 } = {}): SessionEnv {
   const env = makeTestEnv();
   const made: FakeDriver[] = [];
@@ -44,6 +46,7 @@ export function makeSessionEnv(opts: {
     ...(opts.claudeDefaults ? { claudeDefaults: opts.claudeDefaults } : {}), ...(opts.settings ? { settings: opts.settings } : {}), ...(opts.checkTranscripts ? { checkTranscripts: true } : {}),
     ...(opts.claudeSessions ? { claudeSessions: opts.claudeSessions } : {}),
     ...(opts.metrics ? { metrics: opts.metrics } : {}),
+    ...(opts.accountSignals ? { accountSignals: opts.accountSignals } : {}),
   });
   const project = projects.create({ path: env.root });
   return {

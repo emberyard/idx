@@ -5,7 +5,7 @@ describe('package exports', () => {
   it('exposes the driver, errors and session helpers', () => {
     expect(Object.keys(pkg).sort()).toEqual([
       'ClaudeDriver', 'DriverStartError', 'DriverStateError', 'UnknownPermissionError', 'UnsupportedImageError',
-      'listClaudeSessions', 'loadClaudeHistory', 'probeClaudeModels', 'realSessionFns', 'toModelOption', 'transcriptMark',
+      'listClaudeSessions', 'loadClaudeHistory', 'probeClaudeAccount', 'probeClaudeModels', 'realSessionFns', 'toModelOption', 'transcriptMark',
     ]);
   });
 });

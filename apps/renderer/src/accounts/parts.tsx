@@ -1,7 +1,8 @@
 import { ACCOUNTS, type AccountKindId } from '#config';
-import { Cloud, KeyRound, Sparkles, UserRound, Users, type LucideIcon } from 'lucide-react';
+import { Cloud, KeyRound, Server, Sparkles, UserRound, Users, type LucideIcon } from 'lucide-react';
 import { useRef } from 'react';
-import type { AccountStatus, Profile } from '../host/rpc';
+import type { AccountStatus, AccountUsage, Profile } from '../host/rpc';
+import { resetText, windowInfo } from './meta';
 import { cn } from '../lib/cn';
 import { Badge, Button, Dialog } from '../ui';
 import { kindInfo } from '../store/profiles';
@@ -12,6 +13,7 @@ const ICONS: Record<AccountKindId, LucideIcon> = {
   'claude-subscription': Users, 'gemini-google': Users,
   'claude-api-key': KeyRound, 'gemini-api-key': KeyRound,
   'claude-bedrock': Cloud, 'claude-vertex': Cloud, 'gemini-vertex': Cloud,
+  'claude-custom': Server,
 };
 export const accountKind = (p: Pick<Profile, 'kind' | 'provider'>): AccountKindId => p.kind ?? (p.provider === 'gemini' ? 'gemini-default' : 'claude-default');
 export const AccountIcon = ({ account, className }: { account: Pick<Profile, 'kind' | 'provider'>; className?: string }) => {
@@ -20,6 +22,40 @@ export const AccountIcon = ({ account, className }: { account: Pick<Profile, 'ki
 };
 
 export const MeteredBadge = () => <Badge tone="warning">{ACCOUNTS.copy.meteredBadge}</Badge>;
+/** ticket 78: a custom endpoint the user marked "Local (free)" on a local address. */
+export const LocalBadge = () => <Badge>{ACCOUNTS.copy.localBadge}</Badge>;
+
+const meterTone = (p: number): string => (p >= 100 ? 'bg-error-foreground' : p >= ACCOUNTS.usage.warnAtPercent ? 'bg-warning-foreground' : 'bg-success-foreground');
+
+/**
+ * ticket 78: an account's usage, as Claude last reported it (5-hour window, weekly…): one small bar per window with its
+ * percentage and reset time. Nothing when the CLI has not reported any.
+ */
+export function UsageMeter({ usage, className }: { usage: AccountUsage | undefined; className?: string }) {
+  const now = Date.now();
+  const rows = (usage?.windows ?? []).filter((w) => w.percent !== undefined && (w.resetsAt === undefined || w.resetsAt > now));
+  if (rows.length === 0) return null;
+  return (
+    <div data-testid="usage-meter" className={cn('flex flex-col gap-1', className)}>
+      {rows.map((w) => {
+        const p = Math.min(100, w.percent ?? 0);
+        const reset = resetText(w.resetsAt, now);
+        const name = windowInfo(w.id).label;
+        return (
+          <div key={w.id} data-usage-window={w.id} className="flex items-center gap-2 text-2xs text-muted-foreground">
+            <span className="w-28 shrink-0 truncate">{name}</span>
+            <span role="meter" aria-label={`${name} usage`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={p}
+              className="relative h-1 min-w-12 flex-1 overflow-hidden rounded-full bg-muted">
+              <span className={cn('absolute inset-y-0 left-0 rounded-full', meterTone(w.percent ?? 0))} style={{ width: `${p}%` }} />
+            </span>
+            <span className="shrink-0 tabular-nums">{w.percent}%</span>
+            {reset ? <span className="hidden shrink-0 sm:inline">{ACCOUNTS.copy.usageResets} {reset}</span> : null}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 
 const STATE_LABEL: Record<AccountStatus['state'], string> = {
   'signed-in': ACCOUNTS.copy.signedIn, 'not-signed-in': ACCOUNTS.copy.notSignedIn, expired: ACCOUNTS.copy.expired,

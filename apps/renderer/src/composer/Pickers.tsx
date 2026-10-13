@@ -3,6 +3,7 @@ import { ChevronDown, Cpu, ShieldCheck, ShieldOff, UserRound } from 'lucide-reac
 import { useMemo, useState } from 'react';
 import type { ModelInfo, PermissionMode, Profile } from '../host/rpc';
 import { AccountIcon, MeteredConfirm } from '../accounts/parts';
+import { autoLabel, planOf, useAccountMeta } from '../accounts/meta';
 import { consentedIn, isMetered, kindInfo } from '../store/profiles';
 import { cn } from '../lib/cn';
 import { useAsync } from '../lib/useAsync';
@@ -148,7 +149,10 @@ export function ProfilePicker({ compact = false }: { compact?: boolean } = {}) {
   const profileId = useIdx((s) => { const id = selectActiveSessionId(s); return (id ? s.sessions[id]?.profileId : null) ?? s.draft.profileId; });
   const [confirming, setConfirming] = useState<Profile | null>(null);
   const current = profiles.find((p) => p.id === profileId);
-  const label = current?.label ?? 'No account';
+  // ticket 78: name plus the plan the CLI reports ("Personal · Max"); the menu rows show the auto label.
+  const metaDetails = useAccountMeta((s) => s.details);
+  const plan = current ? planOf(metaDetails[current.id]) : undefined;
+  const label = current ? `${current.label}${plan ? ` · ${plan}` : ''}` : 'No account';
   const choose = (p: Profile) => {
     if (isMetered(p) && !consentedIn(p, projectId) && consentFor !== p.id) { setConfirming(p); return; }
     actions.setDraftProfile(p.id);
@@ -162,7 +166,7 @@ export function ProfilePicker({ compact = false }: { compact?: boolean } = {}) {
     for (const p of list) {
       entries.push({
         kind: 'item', id: p.id, label: p.label, checked: p.id === profileId,
-        description: `${kindInfo(p).label}${isMetered(p) ? ` · ${ACCOUNTS.copy.meteredBadge}` : ''}`,
+        description: `${metaDetails[p.id] ? autoLabel(p, metaDetails[p.id]) : kindInfo(p).label}${isMetered(p) ? ` · ${ACCOUNTS.copy.meteredBadge}` : ''}`,
         onSelect: () => choose(p),
       });
     }

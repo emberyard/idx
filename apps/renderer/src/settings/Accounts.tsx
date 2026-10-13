@@ -1,12 +1,14 @@
 import { ACCOUNT_KINDS, ACCOUNT_KIND_INFO, ACCOUNTS, AGY_CHAT, PRODUCT_NAME, type AccountKindId } from '#config';
-import { ChevronDown, Plus } from 'lucide-react';
+import { ChevronDown, Pencil, Plus } from 'lucide-react';
 import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import type { AccountConfig, AccountStatus, Profile } from '../host/rpc';
 import { cn } from '../lib/cn';
 import { useActions, useClient, useIdx } from '../store/context';
 import { isMetered, kindInfo } from '../store/profiles';
-import { Button, Dialog, DropdownMenu, Input, toast } from '../ui';
-import { AccountIcon, MeteredBadge, StatusLine, accountKind } from '../accounts/parts';
+import { Button, Dialog, DropdownMenu, IconButton, Input, Tooltip, toast } from '../ui';
+import { InlineEdit } from '../ui/InlineEdit';
+import { AccountIcon, LocalBadge, MeteredBadge, StatusLine, UsageMeter, accountKind } from '../accounts/parts';
+import { autoLabel, rememberStatus, useAccountMeta, useAccountMetaFeed } from '../accounts/meta';
 import { ProfileEnvEditor } from './ProfileEnv';
 import { ResetSavedKeys, SecretsNote, canSaveIn, useSecretsStatus } from './GeminiSignIn';
 import { Card } from './parts';
@@ -46,6 +48,15 @@ const FIELDS: Record<AccountKindId, Field[]> = {
   'gemini-google': [
     { key: 'gcpProject', label: 'Google Cloud project', hint: 'GOOGLE_CLOUD_PROJECT, for Code Assist Standard / Enterprise.' },
     { key: 'geminiHome', label: 'Use an existing Gemini home folder', advanced: true, hint: `GEMINI_CLI_HOME. Empty = ${PRODUCT_NAME} keeps one for this account.` },
+  ],
+  // ticket 78: baseUrl / authToken / models here; the preset, Local-vs-Gateway and header type are CustomEndpointFields.
+  'claude-custom': [
+    { key: 'baseUrl', label: 'Base URL', placeholder: ACCOUNTS.custom.copy.baseUrlPlaceholder, hint: ACCOUNTS.custom.copy.baseUrlHint },
+    { key: 'authToken', label: 'Token', secret: true, placeholder: 'optional', hint: 'Sent as the header chosen below. Saved encrypted like other keys.' },
+    { key: 'models', label: 'Models', placeholder: ACCOUNTS.custom.copy.modelsPlaceholder, hint: 'Model ids the endpoint serves, comma separated. The first is the default (ANTHROPIC_MODEL).' },
+    { key: 'opusModel', label: 'Opus alias model id', advanced: true, hint: 'ANTHROPIC_DEFAULT_OPUS_MODEL. Empty = the first model.' },
+    { key: 'sonnetModel', label: 'Sonnet alias model id', advanced: true, hint: 'ANTHROPIC_DEFAULT_SONNET_MODEL. Empty = the first model.' },
+    { key: 'haikuModel', label: 'Haiku alias / background model id', advanced: true, hint: 'ANTHROPIC_DEFAULT_HAIKU_MODEL (also background tasks). Empty = the first model.' },
   ],
   'gemini-vertex': [
     { key: 'gcpProject', label: 'Google Cloud project', placeholder: 'my-project' },
@@ -87,8 +98,8 @@ export function AgyBusinessToggle({ account, onChanged }: { account: Profile; on
 }
 
 /** The fields of one account type, as a form. Secret fields never show a value; typing one replaces it. */
-function ConfigFields({ kind, values, saved, onChange }: {
-  kind: AccountKindId; values: Record<string, string>; saved?: AccountConfig | undefined; onChange(key: string, v: string): void;
+function ConfigFields({ kind, values, saved, onChange, accountId }: {
+  kind: AccountKindId; values: Record<string, string>; saved?: AccountConfig | undefined; onChange(key: string, v: string): void; accountId?: string | undefined;
 }) {
   const [advanced, setAdvanced] = useState(false);
   const fields = FIELDS[kind];
@@ -97,6 +108,7 @@ function ConfigFields({ kind, values, saved, onChange }: {
   if (fields.length === 0) return null;
   return (
     <div className="flex flex-col gap-2">
+      {kind === 'claude-custom' ? <CustomEndpointFields values={values} saved={saved} onChange={onChange} accountId={accountId} /> : null}
       {visible.map((f) => (
         <label key={f.key} className="flex flex-col gap-1 text-xs text-muted-foreground">
           <span className="text-foreground">{f.label}</span>
@@ -110,6 +122,88 @@ function ConfigFields({ kind, values, saved, onChange }: {
         <button type="button" className="self-start text-xs text-muted-foreground underline decoration-muted-foreground/50 underline-offset-2" onClick={() => setAdvanced(true)}>
           Advanced…
         </button>
+      ) : null}
+    </div>
+  );
+}
+
+const CUSTOM = ACCOUNTS.custom;
+const choice = (values: Record<string, string>, saved: AccountConfig | undefined, k: 'endpointMode' | 'authHeader', dflt: string): string =>
+  values[k] ?? saved?.[k] ?? dflt;
+
+/**
+ * ticket 78: the custom endpoint's preset (Ollama / LiteLLM), Local-vs-Gateway, which header carries the token, and
+ * "Check" (GETs only this base URL's model list / health; never the vendor's own API).
+ */
+function CustomEndpointFields({ values, saved, onChange, accountId }: {
+  values: Record<string, string>; saved?: AccountConfig | undefined; onChange(key: string, v: string): void; accountId?: string | undefined;
+}) {
+  const client = useClient();
+  const [preset, setPreset] = useState<string | null>(null);
+  const [check, setCheck] = useState<{ busy: boolean; text?: string; ok?: boolean; models?: string[] }>({ busy: false });
+  const mode = choice(values, saved, 'endpointMode', 'gateway');
+  const header = choice(values, saved, 'authHeader', 'bearer');
+  const help = CUSTOM.presets.find((p) => p.id === preset)?.help;
+  const apply = (id: string) => {
+    const p = CUSTOM.presets.find((x) => x.id === id);
+    if (!p) return;
+    setPreset(id);
+    onChange('baseUrl', p.baseUrl);
+    if (p.authToken) onChange('authToken', p.authToken);
+    onChange('endpointMode', p.mode);
+    onChange('authHeader', p.authHeader);
+  };
+  const run = () => {
+    setCheck({ busy: true });
+    const typed = (k: string): string => (values[k] ?? '').trim();
+    const params: { id?: string; baseUrl?: string; authToken?: string; authHeader?: string } = { authHeader: header };
+    if (accountId) params.id = accountId;
+    if (typed('baseUrl') !== '' || !accountId) params.baseUrl = typed('baseUrl');
+    if (typed('authToken') !== '') params.authToken = typed('authToken');
+    client.call('account.checkEndpoint', params).then(
+      (r) => setCheck({ busy: false, ok: r.ok, text: r.detail, models: r.models }),
+      (e: unknown) => setCheck({ busy: false, ok: false, text: errText(e) }),
+    );
+  };
+  const listed = check.models ?? [];
+  return (
+    <div data-testid="custom-endpoint" className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+        <span className="text-foreground">Preset</span>
+        {CUSTOM.presets.map((p) => (
+          <Button key={p.id} type="button" size="xs" variant={preset === p.id ? 'secondary' : 'outline'} aria-pressed={preset === p.id} onClick={() => apply(p.id)}>{p.label}</Button>
+        ))}
+      </div>
+      {help ? <p className="text-xs text-muted-foreground">{help}</p> : null}
+      <div role="radiogroup" aria-label="Billing" className="flex flex-wrap items-center gap-3 text-xs">
+        {CUSTOM.copy.modes.map(([v, label, hint]) => (
+          <label key={v} className="flex cursor-pointer items-center gap-1.5" title={hint}>
+            <input type="radio" name="endpointMode" className="accent-primary" checked={mode === v} onChange={() => onChange('endpointMode', v)} aria-label={label} />
+            <span className="text-foreground">{label}</span>
+          </label>
+        ))}
+      </div>
+      <p className="text-2xs text-muted-foreground">{CUSTOM.copy.localRule}</p>
+      <div role="radiogroup" aria-label="Token header" className="flex flex-wrap items-center gap-3 text-xs">
+        {CUSTOM.copy.headers.map(([v, label, hint]) => (
+          <label key={v} className="flex cursor-pointer items-center gap-1.5" title={hint}>
+            <input type="radio" name="authHeader" className="accent-primary" checked={header === v} onChange={() => onChange('authHeader', v)} aria-label={label} />
+            <span className="text-foreground">{label}</span>
+          </label>
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="button" size="xs" variant="outline" disabled={check.busy} onClick={run}>{check.busy ? 'Checking…' : 'Check'}</Button>
+        {check.text ? (
+          <span role="status" data-testid="endpoint-check" data-ok={check.ok || undefined} className={cn('text-xs', check.ok ? 'text-success-foreground' : 'text-warning-foreground')}>{check.text}</span>
+        ) : null}
+      </div>
+      {listed.length > 0 ? (
+        <p className="text-2xs text-muted-foreground">
+          Served: {listed.slice(0, 8).join(', ')}{listed.length > 8 ? '…' : ''}
+          {' · '}
+          <button type="button" className="underline decoration-muted-foreground/50 underline-offset-2" onClick={() => onChange('models', listed.join(', '))}>Use these</button>
+        </p>
       ) : null}
     </div>
   );
@@ -192,8 +286,23 @@ function AccountRow({ account, status, checking, onCheck, onChanged }: {
   const [values, setValues] = useState<Record<string, string>>({});
   const [name, setName] = useState(account.label);
   const [removing, setRemoving] = useState(false);
+  const [renaming, setRenaming] = useState(false);
   const cancelRemove = useRef<HTMLButtonElement>(null);
   const builtIn = !info.addable;
+  const details = useAccountMeta((s) => s.details[account.id]);
+  const usage = useAccountMeta((s) => s.usage[account.id]);
+  const signedIn = status?.state === 'signed-in' || (status?.state === 'configured' && info.signIn);
+  const rename = async (next: string | null) => {
+    setRenaming(false);
+    if (next === null) return;
+    try {
+      await client.call('account.update', { id: account.id, label: next });
+      setName(next);
+      onChanged();
+    } catch (e) {
+      toast({ title: "The name wasn't saved", description: errText(e), tone: 'error' });
+    }
+  };
   const save = async () => {
     try {
       const config: Record<string, string | null> = {};
@@ -222,12 +331,37 @@ function AccountRow({ account, status, checking, onCheck, onChanged }: {
       <div className="flex items-center gap-3">
         <AccountIcon account={account} />
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <p className="flex items-center gap-2 text-sm font-medium"><span className="truncate">{account.label}</span>{isMetered(account) ? <MeteredBadge /> : null}</p>
-          <p className="truncate text-xs text-muted-foreground">{info.label}{account.folder ? ` · ${account.folder}` : ''}</p>
+          <p className="flex min-w-0 items-center gap-2 text-sm font-medium">
+            {renaming
+              ? <InlineEdit value={account.label} label={`Rename ${account.label}`} onDone={(n) => void rename(n)} className="min-w-0 flex-1 rounded-sm bg-muted px-1 text-sm" />
+              : <span data-testid="account-name" className="truncate">{account.label}</span>}
+            {renaming ? null : (
+              <Tooltip label="Rename">
+                <IconButton label={`Rename ${account.label}`} size="xs" variant="ghost-muted" onClick={() => setRenaming(true)}><Pencil /></IconButton>
+              </Tooltip>
+            )}
+            {isMetered(account) ? <MeteredBadge /> : kind === 'claude-custom' ? <LocalBadge /> : null}
+          </p>
+          {/* ticket 78: what the CLI reports (plan, email, project); the user's name above always wins. */}
+          <p data-testid="account-auto-label" className="truncate text-xs text-muted-foreground" title={info.label}>
+            {autoLabel(account, details)}{account.folder ? ` · ${account.folder}` : ''}
+          </p>
           <StatusLine status={status} pending={checking} />
+          <UsageMeter usage={usage} className="mt-1 max-w-md" />
         </div>
         <div className="flex shrink-0 items-center gap-1">
-          {info.signIn ? <Button size="sm" variant="outline" aria-label={`Sign in ${account.label}`} onClick={() => void actions.signInAccount(account.id)}>Sign in</Button> : null}
+          {info.signIn && signedIn ? (
+            <DropdownMenu label={`${account.label} sign-in`} align="end"
+              entries={[
+                { kind: 'item', id: 'switch', label: ACCOUNTS.copy.switchAccount, description: 'Runs the CLI\'s own sign-in again', onSelect: () => void actions.signInAccount(account.id) },
+                ...(info.provider === 'claude'
+                  ? [{ kind: 'item' as const, id: 'out', label: ACCOUNTS.copy.signOut, description: 'Runs `claude auth logout` for this account', onSelect: () => void actions.signOutAccount(account.id) }]
+                  : []),
+              ]}
+              trigger={(p) => <Button {...p} size="sm" variant="ghost" aria-label={`${ACCOUNTS.copy.signedIn}: ${account.label}`}>{ACCOUNTS.copy.signedIn}<ChevronDown /></Button>} />
+          ) : info.signIn ? (
+            <Button size="sm" variant="outline" aria-label={`Sign in ${account.label}`} disabled={checking && !status} onClick={() => void actions.signInAccount(account.id)}>{ACCOUNTS.copy.signIn}</Button>
+          ) : null}
           <Button size="sm" variant="ghost" disabled={checking} aria-label={`Check ${account.label}`} onClick={onCheck}>Check</Button>
           <Button size="sm" variant="ghost" aria-expanded={editing} aria-label={`${editing ? 'Close' : 'Edit'} ${account.label}`} onClick={() => setEditing((v) => !v)}>{editing ? 'Close' : 'Edit'}</Button>
         </div>
@@ -238,7 +372,7 @@ function AccountRow({ account, status, checking, onCheck, onChanged }: {
             <span className="text-foreground">Name</span>
             <Input aria-label="Account name" value={name} maxLength={ACCOUNTS.labelMax} onChange={(e) => setName(e.target.value)} />
           </label>
-          <ConfigFields kind={kind} values={values} saved={account.config} onChange={(k, v) => setValues((cur) => ({ ...cur, [k]: v }))} />
+          <ConfigFields kind={kind} values={values} saved={account.config} accountId={account.id} onChange={(k, v) => setValues((cur) => ({ ...cur, [k]: v }))} />
           {AGY_KINDS.includes(kind) ? <AgyBusinessToggle account={account} onChanged={onChanged} /> : null}
           <div className="flex items-center gap-2">
             <Button size="sm" onClick={() => void save()}>Save</Button>
@@ -269,12 +403,13 @@ export function Accounts() {
   const actions = useActions();
   const client = useClient();
   const accounts = useIdx((s) => s.profiles);
+  useAccountMetaFeed(client);
   const [statuses, setStatuses] = useState<Record<string, AccountStatus>>({});
   const [checking, setChecking] = useState<Record<string, boolean>>({});
   const check = useCallback((id: string) => {
     setChecking((c) => ({ ...c, [id]: true }));
     client.call('account.status', { id }).then(
-      (st) => setStatuses((cur) => ({ ...cur, [id]: st })),
+      (st) => { rememberStatus(st); setStatuses((cur) => ({ ...cur, [id]: st })); },
       () => undefined,
     ).finally(() => setChecking((c) => ({ ...c, [id]: false })));
   }, [client]);

@@ -84,9 +84,9 @@ describe('buildAccountEnv: the exact env change per account type', () => {
     expect(childEnv(host, env('claude-default'))).toEqual(host); // zero setup: untouched
   });
 
-  it('metered = API key, Bedrock, Vertex (both CLIs); the defaults and sign-ins are not', () => {
+  it('metered = API key, Bedrock, Vertex (both CLIs) and a custom endpoint by default; the defaults and sign-ins are not', () => {
     expect(ACCOUNT_KINDS.filter((k) => ACCOUNT_KIND_INFO[k].metered).sort())
-      .toEqual(['claude-api-key', 'claude-bedrock', 'claude-vertex', 'gemini-api-key', 'gemini-vertex']);
+      .toEqual(['claude-api-key', 'claude-bedrock', 'claude-custom', 'claude-vertex', 'gemini-api-key', 'gemini-vertex']);
   });
 
   it('the sign-in line runs the CLI itself under env(1): unset first, only non-secret assignments', () => {
@@ -251,7 +251,10 @@ describe('IDX never reads a Claude/Gemini login token', () => {
     const sub = await profiles.create('claude-subscription', 'Work');
     const g = await profiles.create('gemini-google', 'School');
     const bed = await profiles.create('claude-bedrock', 'AWS', { awsProfile: 'x' });
-    expect(await accounts.status(sub.id)).toEqual({ id: sub.id, checkedAt: 5, state: 'signed-in', detail: 'Claude Max · w@example.com' });
+    expect(await accounts.status(sub.id)).toEqual({
+      id: sub.id, checkedAt: 5, state: 'signed-in', detail: 'Claude Max · w@example.com',
+      details: { plan: 'Max', email: 'w@example.com', authMethod: 'Claude subscription' },
+    });
     expect(runs).toEqual([{ file: '/fake/claude', args: CLAUDE_CLI.authStatusArgs, env: { PATH: '/bin', CLAUDE_CONFIG_DIR: join(t.root, 'accounts', sub.id, 'claude'), NO_COLOR: '1' } }]);
     expect((await accounts.status(g.id)).state).toBe('not-signed-in');
     expect(reads).toEqual([join(t.root, 'accounts', g.id, 'gemini-home', '.gemini', 'settings.json')]);

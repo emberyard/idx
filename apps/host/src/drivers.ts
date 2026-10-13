@@ -1,4 +1,5 @@
-import { ClaudeDriver, probeClaudeModels } from '@idx/adapter-claude';
+import { ClaudeDriver, probeClaudeAccount, probeClaudeModels } from '@idx/adapter-claude';
+import type { AccountProbe } from './accounts/account-service.js';
 import { ENV_FAKE_DRIVER, FAKE_DRIVER_PERMISSION_PROMPT } from '@idx/protocol/config';
 import { MODELS } from '@idx/protocol/config';
 import type { DriverRegistry, ModelOption } from '@idx/protocol/driver';
@@ -36,5 +37,21 @@ export function defaultModelProbe(
   const cfg = claudeDriverConfig({ env });
   return async () => probeClaudeModels({
     claudeExecutable: await ctx.ensureClaude(), cwd: ctx.cwd, baseEnv: { ...env }, clientApp: cfg.clientApp, timeoutMs: MODELS.probeTimeoutMs,
+  });
+}
+
+/**
+ * IDX-78: the model list + accountInfo() of one account (its LaunchEnv), with no session and no turn. The fake list
+ * under `IDX_FAKE_DRIVER=1`.
+ */
+export function defaultAccountProbe(
+  env: Readonly<Record<string, string | undefined>>,
+  ctx: { ensureClaude: () => Promise<string>; cwd: string },
+): AccountProbe {
+  if (env[ENV_FAKE_DRIVER] === '1') return () => Promise.resolve({ models: FAKE_DEV_MODELS });
+  const cfg = claudeDriverConfig({ env });
+  return async (launch) => probeClaudeAccount({
+    claudeExecutable: await ctx.ensureClaude(), cwd: ctx.cwd, baseEnv: { ...env }, profileEnv: launch.env, envUnset: launch.unset,
+    clientApp: cfg.clientApp, timeoutMs: MODELS.probeTimeoutMs,
   });
 }

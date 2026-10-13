@@ -3,7 +3,7 @@ import { OBSERVABILITY, PERMISSION_ANSWER, SEARCH } from '../config.js';
 import { DiagnosticsInfo, MetricsWeek } from '../observability.js';
 import {
   Attention, Bounds, ClaudeCheck, ClaudeDefaults, PhoneState, TerminalChat, McpServer, HostSettings, FileDiff, FileEntry, ModelInfo, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, PermissionMode, GeminiCheck,
-  Account, AccountConfig, AccountKind, AccountLabel, AccountStatus, Profile, Project, Role, SecretsStatus, Session, ShellEnvStatus, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow, View, ViewSpec, WindowKind,
+  Account, AccountConfig, AccountDetails, AccountKind, AccountLabel, AccountStatus, AccountUsage, Profile, Project, Role, SecretsStatus, Session, ShellEnvStatus, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow, View, ViewSpec, WindowKind,
 } from './entities.js';
 
 /** One `session.search` hit: a message whose text matched, with a one-line snippet around the first match. */
@@ -103,6 +103,27 @@ export const methods = {
   'account.delete': { params: ById, result: Ok },
   /** Safe status check (never reads a token file). */
   'account.status': { params: ById, result: AccountStatus },
+  /** IDX-78: the last usage each Claude account reported (from its own rate_limit_events; never polled). */
+  'account.usage': { params: Empty, result: z.array(AccountUsage) },
+  /** IDX-78: the last known plan / email / org per account (from its CLI), for labels before a check runs. */
+  'account.details': { params: Empty, result: z.array(z.object({ accountId: Id, details: AccountDetails })) },
+  /**
+   * IDX-78 host API for the composer's model picker: the models one account offers. Claude subscription / API key: the
+   * SDK's supportedModels() under that account's env; Bedrock / Vertex / custom endpoint: the ids saved on the account
+   * (no cloud call); Gemini: its CLI's ACP list (last seen). `source` says which.
+   */
+  'account.models': {
+    params: ById,
+    result: z.object({ models: z.array(ModelInfo), source: z.enum(['cli', 'configured', 'acp', 'cache', 'none']), detail: z.string().optional() }),
+  },
+  /**
+   * IDX-78 "Check" for a custom endpoint: GETs only the given (or saved) base URL's model list / health path. Never an
+   * Anthropic host. `id` = use the saved account's URL and token; the other fields override (unsaved form values).
+   */
+  'account.checkEndpoint': {
+    params: z.object({ id: Id.optional(), baseUrl: z.string().max(2048).optional(), authToken: z.string().max(4096).optional(), authHeader: z.string().max(20).optional() }),
+    result: z.object({ ok: z.boolean(), url: z.string(), status: z.number().int().optional(), models: z.array(z.string()), detail: z.string() }),
+  },
   /** One-time confirm of a metered account for a project. */
   'account.consent': { params: z.object({ id: Id, projectId: ProjectId }), result: Account },
   /** IDX-68 "Continue with another account…": the chat's next turn runs on this account (never automatic). */
