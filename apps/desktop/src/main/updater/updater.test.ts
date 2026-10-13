@@ -138,6 +138,8 @@ describe('UpdaterController', () => {
     expect(updaterLogLevel('error', 'Error: Error: No published versions on GitHub\n    at GitHubProvider.getLatestVersion')).toBeNull();
     expect(updaterLogLevel('error', 'Error: Code signature did not pass validation')).toBe('error');
     expect(updaterLogLevel('info', 'Checking for update')).toBe('info');
+    // a differential-download fallback is benign (the full zip is downloaded and verified): INFO, not ERROR
+    expect(updaterLogLevel('error', 'Cannot download differentially, fallback to full download: Error: sha512 checksum mismatch, expected x, got y')).toBe('info');
   });
 });
 

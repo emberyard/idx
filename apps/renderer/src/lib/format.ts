@@ -46,3 +46,12 @@ export function formatShortcut(keys: string): string {
     .map((k) => GLYPH[k] ?? (k.length === 1 ? k.toUpperCase() : k))
     .join('');
 }
+
+/** ticket 67: 512 B · 4.2 KB · 18.6 MB · 1.2 GB (binary units, as Finder's previews; one decimal). */
+export function formatBytes(n: number): string {
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let v = Math.max(0, n);
+  let i = 0;
+  while (v >= UNITS.kb && i < units.length - 1) { v /= UNITS.kb; i++; }
+  return i === 0 ? `${Math.round(v)} B` : `${v.toFixed(1).replace(/\.0$/, '')} ${units[i]}`;
+}

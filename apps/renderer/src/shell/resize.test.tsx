@@ -139,7 +139,7 @@ describe('panel resize → terminal', () => {
     const resizes: Array<[string, number, number]> = [];
     const transport: TerminalTransport = {
       open: async (p) => ({ terminalId: p.terminalId ?? 't1', replay: '', replayEnd: 0, cols: p.cols, rows: p.rows, reattached: false }),
-      write: () => {}, resize: (id, c, r) => { resizes.push([id, c, r]); }, close: () => {},
+      write: () => {}, resize: (id, c, r) => { resizes.push([id, c, r]); }, close: () => {}, rerun: async () => {},
       onEvent: () => () => {},
     };
     const registry = new TerminalRegistry({ transport, createTerminal: () => ({ term, fit }), loadRenderer: () => ({ release: () => {} }), fontsReady: async () => {} });

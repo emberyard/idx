@@ -684,6 +684,21 @@ export const TERMINAL = {
   maxWebglContexts: 8,
   fontsGateTimeoutMs: 2000,
   maxPartialLineChars: 1_000_000,
+  /**
+   * IDX-69: terminal tabs and recent scrollback survive a relaunch (data folder `terminals/`, one owner-only file per
+   * tab). Scrollback is bounded by `scrollbackLines` above and by `persistMaxChars`; written `persistDebounceMs` after
+   * output settles and flushed on quit. Records older than `persistMaxAgeDays` or beyond the newest `persistMaxEntries`
+   * are swept at host start; "Remove all IDX data" deletes the folder with the rest of the data.
+   */
+  persistDirName: 'terminals',
+  persistDebounceMs: 1500,
+  persistMaxChars: 2_000_000,
+  persistMaxAgeDays: 30,
+  persistMaxEntries: 200,
+  /** The password-prompt heuristic looks at this much of the newest output. */
+  persistPromptTailChars: 400,
+  /** Best-effort probes at save time (shell cwd via lsof, getpass state via stty); a slow probe never blocks a save. */
+  persistProbeTimeoutMs: 1000,
 } as const
 
 export const CLAUDE_SESSION_POLL = {
@@ -1177,3 +1192,93 @@ export const DMG_LAYOUT = {
   app: { x: 180, y: 206 },
   applications: { x: 480, y: 206 },
 } as const;
+
+/**
+ * IDX-67 observability phase 1 (IDX-14 design, Confluence 224657592): local only, nothing ever leaves the Mac.
+ * Structured logs, error records, per-day usage aggregates and the diagnostics bundle. Never content: no prompt or
+ * answer text, no file contents, no secrets; paths are shown with the home folder as `~`.
+ */
+export const OBSERVABILITY = {
+  /** JSON-lines logs under `<data>/logs/`: rotated at this size, keeping this many old files, none older than maxAgeDays. */
+  log: {
+    maxBytes: 10 * 1024 * 1024,
+    maxFiles: 5,
+    maxAgeDays: 14,
+    mainFile: 'main.jsonl',
+    hostFile: 'host.jsonl',
+    /** The host's raw stdout/stderr (native crashes, early boot output) is rotated with the same limits. */
+    hostRawFile: 'host.log',
+    /** One log line's message is cut to this many characters (after redaction). */
+    messageMaxChars: 2000,
+  },
+  /** Error records: `<data>/diagnostics/errors.jsonl`, appended by main and host, compacted by main at start. */
+  errors: {
+    dir: 'diagnostics',
+    file: 'errors.jsonl',
+    maxRecords: 500,
+    retentionDays: 30,
+    /** Settings ▸ Diagnostics lists this many, newest first. */
+    shown: 50,
+    messageMaxChars: 500,
+    stackMaxChars: 4000,
+    /** The same error (component + message) repeating faster than this is counted on the last record, not re-added. */
+    dedupeWindowMs: 10_000,
+    /** Repeats of one error are written as a single count line at most this often. */
+    bumpFlushMs: 1_000,
+    /** Renderer → main reports are capped per window per minute (a render loop must not flood the disk). */
+    rendererReportsPerMinute: 20,
+    rendererBudgetWindowMs: 60_000,
+    /** A renderer's component label (an ErrorBoundary's `label`). */
+    componentMaxChars: 60,
+    /** Repeat keys remembered per process for the dedupe window (oldest half dropped beyond this). */
+    dedupeKeysMax: 200,
+    /** Minidump file names remembered so a dump is reported once. */
+    dumpsSeenMax: 200,
+  },
+  /** Electron crashpad minidumps, kept (never uploaded) under `<data>/crashes`. */
+  crashes: { dir: 'crashes', maxDumps: 20 },
+  /** Per-day aggregates in the host database; never content. */
+  metrics: {
+    retentionDays: 90,
+    weekDays: 7,
+    /** Tool and model names are stored as keys; anything else (or longer) becomes `other`. */
+    namePattern: /^[A-Za-z0-9._:@/-]{1,80}$/,
+    /** First-token latency is only counted when the first delta arrives within this long of the send. */
+    firstTokenMaxMs: 10 * 60_000,
+    /** Messages remembered per session so a re-delivered message is never counted twice. */
+    seenMessagesMax: 2000,
+    /** Settings ▸ Diagnostics ▸ Your week: tools listed, and the shortest bar of the prompts-per-day strip (%). */
+    topToolsShown: 5,
+    barMinPercent: 4,
+  },
+  /** In-app timings the renderer reports (the budgets are PERF.budgets). */
+  timings: ['startup', 'chatSwitch', 'firstToken'] as const,
+  /** Help ▸ Report an Issue…: a zip in ~/Downloads (nothing is uploaded). */
+  bundle: {
+    namePrefix: 'IDX-diagnostics',
+    /** The newest part of each log file that goes in (bytes, per file). */
+    logTailBytes: 512 * 1024,
+    /** "What happened" text the user types. */
+    noteMaxChars: 4000,
+    /** The Report dialog previews this many characters of each file. */
+    previewChars: 4000,
+    /** Days of usage counts that go in. */
+    metricsDays: 30,
+  },
+  /** The calm in-app notice for a user-visible failure. */
+  notice: {
+    title: (where: string) => `Something went wrong in ${where}`,
+    detailsLabel: 'Details',
+    reportLabel: 'Report…',
+  },
+  /** Human names for components in notices and Diagnostics. */
+  components: {
+    main: 'the app',
+    host: 'the background service',
+    renderer: 'this window',
+    gpu: 'graphics',
+    crash: 'a crash',
+  } as Record<string, string>,
+  menuCommand: 'report-issue',
+} as const;
+export type TimingName = (typeof OBSERVABILITY.timings)[number];

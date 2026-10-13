@@ -22,6 +22,8 @@ export function makeSessionEnv(opts: {
   autoReply?: boolean; configure?: (d: FakeDriver) => void; claudeCli?: SessionServiceDeps['claudeCli'];
   /** IDX-63 */
   claudeDefaults?: SessionServiceDeps['claudeDefaults']; settings?: SessionServiceDeps['settings']; claudeSessions?: SessionServiceDeps['claudeSessions']; checkTranscripts?: boolean;
+  /** IDX-67 */
+  permissionPrefix?: string; metrics?: SessionServiceDeps['metrics'];
 } = {}): SessionEnv {
   const env = makeTestEnv();
   const made: FakeDriver[] = [];
@@ -31,7 +33,7 @@ export function makeSessionEnv(opts: {
   const attention = new AttentionService(env.deps);
   const drivers: DriverRegistry = {
     claude: (sessionId) => {
-      const d = new FakeDriver(sessionId, { autoReply: opts.autoReply ?? false, now: env.deps.now });
+      const d = new FakeDriver(sessionId, { autoReply: opts.autoReply ?? false, now: env.deps.now, ...(opts.permissionPrefix ? { permissionPrefix: opts.permissionPrefix } : {}) });
       opts.configure?.(d);
       made.push(d);
       return d;
@@ -41,6 +43,7 @@ export function makeSessionEnv(opts: {
     ...env.deps, drivers, projects, profiles, attention, ...(opts.claudeCli ? { claudeCli: opts.claudeCli } : {}),
     ...(opts.claudeDefaults ? { claudeDefaults: opts.claudeDefaults } : {}), ...(opts.settings ? { settings: opts.settings } : {}), ...(opts.checkTranscripts ? { checkTranscripts: true } : {}),
     ...(opts.claudeSessions ? { claudeSessions: opts.claudeSessions } : {}),
+    ...(opts.metrics ? { metrics: opts.metrics } : {}),
   });
   const project = projects.create({ path: env.root });
   return {

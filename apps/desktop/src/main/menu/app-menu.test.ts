@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { MenuItemConstructorOptions } from 'electron';
 import type { MenuCommand } from '../../shared/bridge';
-import { ABOUT, SHORTCUTS, shortcutAccelerator } from '@idx/protocol/config';
+import { ABOUT, OBSERVABILITY, SHORTCUTS, shortcutAccelerator } from '@idx/protocol/config';
 import { DATA_REMOVAL, HELP_MENU } from '@idx/protocol/config-desktop';
 import { buildAppMenuTemplate } from './app-menu';
 
@@ -100,15 +100,16 @@ describe('Chat menu session actions (IDX-22)', () => {
 });
 
 describe('Help menu (IDX-41)', () => {
-  it('exists, last, and opens the website, release notes and the issue tracker', () => {
-    const { deps } = setup();
+  it('exists, last, and opens the website and release notes; Report an Issue… opens the local report (IDX-67)', () => {
+    const { deps, sent } = setup();
     const top = buildAppMenuTemplate(deps);
     const help = top.at(-1);
     expect(help?.role).toBe('help');
     const items = (help?.submenu as MenuItemConstructorOptions[]).filter((i) => i.type !== 'separator');
     expect(items.map((i) => i.label)).toEqual(['IDX Website', 'Release Notes', 'Report an Issue…', 'Uninstall IDX…']);
     for (const i of items.slice(0, 3)) (i.click as () => void)();
-    expect(deps.openExternal.mock.calls.map(([u]) => u)).toEqual([ABOUT.siteUrl, HELP_MENU.releaseNotesUrl, ABOUT.issuesUrl]);
+    expect(deps.openExternal.mock.calls.map(([u]) => u)).toEqual([ABOUT.siteUrl, HELP_MENU.releaseNotesUrl]);
+    expect(sent).toEqual([OBSERVABILITY.menuCommand]);
   });
 
   it('Uninstall IDX… opens Settings ▸ Data & privacy (IDX-51)', () => {

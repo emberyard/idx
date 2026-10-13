@@ -27,6 +27,11 @@ import { reapOrphans } from './sessions/orphans.js';
 import { ViewService } from './views/view-service.js';
 
 import { HOST_VERSION } from './version.js';
+import { MetricsService } from './metrics/metrics-service.js';
+import { ErrorStore } from '@idx/protocol/log-file';
+import { OBSERVABILITY } from '@idx/protocol/config';
+import { describeError } from '@idx/protocol/observability';
+import { join } from 'node:path';
 import { GeminiCliService } from './gemini/gemini-cli-service.js';
 import type { ClaudeDefaults } from '@idx/protocol/schemas';
 import type { SessionStoreFns } from '@idx/adapter-claude';
@@ -63,6 +68,8 @@ export interface StartHostOptions {
   insecureSecrets?: boolean | undefined;
   /** The provider token the spawning desktop wrote to stdin (main.ts reads it; it is never in the env). */
   secretsProviderToken?: string | undefined;
+  /** IDX-67: where host error records go (main.ts passes the one its last-resort handlers use). */
+  errors?: ErrorStore | undefined;
 }
 
 export interface HostContext {
@@ -78,6 +85,8 @@ export interface HostContext {
   readonly subsystemE: SubsystemE;
   readonly claudeCli: ClaudeCliService;
   readonly geminiCli: GeminiCliService;
+  readonly metrics: MetricsService;
+  readonly errors: ErrorStore;
 }
 
 export interface RunningHost {
@@ -94,7 +103,7 @@ export interface RunningHost {
 export function applySandboxCleanup(projects: ProjectService, settings: SettingsService, log: Log): void {
   try {
     const archived = projects.archiveIdleSandboxes(settings.get().sandboxCleanupDays);
-    if (archived.length > 0) log(`archived ${archived.length} idle sandbox(es): ${archived.map((p) => p.name).join(', ')}`);
+    if (archived.length > 0) log(`archived ${archived.length} idle sandbox(es): ${archived.map((p) => p.id).join(', ')}`);
   } catch (err) {
     log('sandbox cleanup failed', err);
   }
@@ -127,6 +136,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
 
   let db: ReturnType<typeof openDatabase>;
   let server: RpcServer;
+  const errors = options.errors ?? new ErrorStore(join(paths.root, OBSERVABILITY.errors.dir, OBSERVABILITY.errors.file), { version: HOST_VERSION, home: homedir(), now });
   const token = randomBytes(HOST_TOKEN_BYTES).toString('hex');
   try {
     db = openDatabase(paths.db);
@@ -137,7 +147,11 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   try {
     server = await startRpcServer({
       host: HOST_BIND_ADDRESS, port: options.port ?? HOST_PORT, token,
-      onError: (err) => log('rpc handler failed', err),
+      onError: (err) => {
+        log('rpc handler failed', err);
+        // IDX-67: an unexpected handler failure (not a typed RpcError the UI already explains) is an error record.
+        errors.add({ component: 'host', kind: 'rpc', ...describeError(err, homedir()) });
+      },
     });
   } catch (err) {
     db.close();
@@ -163,7 +177,9 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   secrets.unlockInsecure();
   const projects = new ProjectService(deps);
   const views = new ViewService(deps);
-  const windows = new WindowService(deps, views);
+  const metrics = new MetricsService(db, now);
+  try { metrics.prune(); } catch (err) { log('metrics prune failed', err); }
+  const windows = new WindowService(deps, views, () => { metrics.count('projectSwitches'); });
   const attention = new AttentionService(deps);
   const settings = new SettingsService(deps);
   const claudeCli = options.claudeCli ?? new ClaudeCliService({ setting: () => settings.get().claudePath, log });
@@ -178,20 +194,26 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     ...(options.claudeDefaults ? { claudeDefaults: options.claudeDefaults } : {}),
     ...(options.checkTranscripts ? { checkTranscripts: true } : {}),
     ...(options.claudeSessions ? { claudeSessions: options.claudeSessions } : {}),
+    metrics,
+    recordError: (message, sessionId) => { errors.add({ component: 'host.session', kind: 'session', message, context: { sessionId } }); },
   });
   applyNavMigration(projects, db, log);
   applySandboxCleanup(projects, settings, log);
-  registerCoreHandlers(server, { profiles, projects, windows, views, attention, sessions, settings, secrets, claudeCli, geminiCli }, { version: HOST_VERSION, now });
+  let terminalCount = (): number => 0;
+  registerCoreHandlers(server, { profiles, projects, windows, views, attention, sessions, settings, secrets, claudeCli, geminiCli, metrics }, {
+    version: HOST_VERSION, now, terminals: () => terminalCount(), dbPath: paths.db,
+  });
   const subsystemE = registerSubsystemE(subsystemEContextFrom({
     deps, server, profiles, projects, sessions, version: HOST_VERSION,
     // IDX-38: real CLIs → Gemini chats over ACP; the fake-driver/test host keeps terminal-only Gemini.
     ...(options.claudePreflight ? { geminiCli } : {}),
   }, options.subsystemE));
+  terminalCount = () => subsystemE.terminals.count;
   for (const [kind, factory] of Object.entries(subsystemE.drivers) as Array<[keyof DriverRegistry, DriverRegistry[keyof DriverRegistry]]>) {
     if (factory && drivers[kind] === undefined) drivers[kind] = factory; // an explicitly passed driver wins
   }
 
-  const context: HostContext = { deps, server, profiles, projects, windows, attention, sessions, settings, secrets, subsystemE, claudeCli, geminiCli };
+  const context: HostContext = { deps, server, profiles, projects, windows, attention, sessions, settings, secrets, subsystemE, claudeCli, geminiCli, metrics, errors };
   try {
     await options.register?.(context);
     writeLock(paths.lockfile, { pid: process.pid, port: server.port, token, version: HOST_VERSION, protocol: PROTOCOL_VERSION, startedAt: now() });

@@ -1,4 +1,5 @@
 import { CLAUDE_CLI, GEMINI_CLI, LIFECYCLE, RENDERER } from '#config';
+import { markChatSwitch } from '../obs/obs';
 import type { Project, Session } from '../host/rpc';
 import type { AttachmentRef, HostClient, PanelTab, PermissionAnswerExtra, PermissionDecision, PermissionMode, PhoneState, TerminalChat } from '../host/rpc';
 import { type DockedView, preload, type ViewSpec } from '../host/preload';
@@ -206,6 +207,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     // ticket 7: a chat popped out into another window is shown there (focused), never opened here as a second copy.
     const popped = poppedSession(get(), projectId, sessionId);
     if (popped) { void preload().views.focus(popped.id); return; }
+    if (sessionId && get().activeSessionByProject[projectId] !== sessionId) markChatSwitch(sessionId);
     set((s) => ({ activeSessionByProject: { ...s.activeSessionByProject, [projectId]: sessionId }, view: 'chat' }));
     if (sessionId && !get().messagesLoad[sessionId]) void loadMessages(client, store, sessionId);
   };
@@ -381,6 +383,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       nav: s.nav,
       // Polish A: the chat in front per tab (and the one a closed tab had), so a relaunch opens exactly that chat.
       activeSessionByProject: activeChats(s),
+      // ticket 69: terminal tabs and drawer terminals come back after a relaunch (the host restores their output).
+      terminals: s.terminals, drawerTerminals: s.drawerTerminals,
       // Polish A: a window whose tabs were all closed is still open (on Home) and restores after ⌘Q.
       ...(s.windowProjectIds.length === 0 ? { emptyHome: true as const } : {}),
     },
