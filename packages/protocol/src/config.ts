@@ -306,6 +306,46 @@ export const CLAUDE_PARITY = {
 } as const;
 
 /** IDX-63: terminal chats (Claude Code conversations IDX did not start) offered for import. */
+/**
+ * IDX-77: one writer per chat between the chat view and a terminal, and reading back what a terminal wrote.
+ * Store paths are relative to the CLI's home (GEMINI_CLI_HOME / HOME of the chat's account, else the user's home).
+ */
+export const CHAT_SYNC = {
+  bannerTitle: 'Continuing in terminal',
+  returnLabel: 'Return to chat',
+  bannerDetail: 'One place at a time: this chat is open in a terminal tab. Return to chat closes that tab and brings its turns here.',
+  /** Host refusal when something tries to write while the terminal holds the chat. */
+  lockedMessage: 'This chat is continuing in the terminal. Return to chat first.',
+  composerPlaceholder: 'Continuing in terminal',
+  /** Marker copy (renderer): `Updated from terminal · N new messages`. */
+  markerPrefix: 'Updated from terminal',
+  /** agy keeps conversations encrypted (agy 1.3.3: conversations/<id>.pb, ~8 bits/byte), so only the change is known. */
+  agyHiddenNote: "Antigravity keeps its history encrypted, so IDX can't show these turns here. Open in terminal to read them.",
+  /** The terminal went on from an earlier point than the chat (a /rewind or an older --resume): two branches exist. */
+  forkTitle: 'The terminal continued from an earlier point',
+  forkDetail: 'The chat above and the terminal turns below are two branches. New messages continue the terminal branch.',
+  forkKeepChat: 'Continue the chat branch instead',
+  /** Gemini CLI 0.63.0 storage (packages/core Storage + ChatRecordingService). */
+  gemini: {
+    dir: '.gemini',
+    tmpDir: 'tmp',
+    chatsDir: 'chats',
+    projectsFile: 'projects.json',
+    projectRootFile: '.project_root',
+    filePrefix: 'session-',
+    /** isIgnoredUserContent(): user records the CLI itself drops on resume. */
+    ignoredUserPrefixes: ['/', '?', '<session_context>', '<hook_context>'] as readonly string[],
+  },
+  agy: {
+    conversationDirs: ['.gemini/antigravity-cli/conversations', '.gemini/antigravity/conversations'] as readonly string[],
+    conversationExt: '.pb',
+    metadataFile: '.gemini/antigravity-cli/cache/conversation_metadata.json',
+  },
+  /** Live follow: a visible terminal's writes reach the chat view after this quiet time. */
+  followDebounceMs: 400,
+  followPollMs: 1500,
+} as const;
+
 export const TERMINAL_CHATS = {
   /** Rows listed per project (newest first). */
   listLimit: 30,

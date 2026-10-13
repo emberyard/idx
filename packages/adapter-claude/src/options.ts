@@ -52,6 +52,8 @@ export interface BuildOptionsInput {
   sessionId?: string | undefined;
   resume?: string | undefined;
   fork?: boolean | undefined;
+  /** IDX-77: SDK `resumeSessionAt` (a fork that keeps an earlier branch). */
+  resumeAt?: string | undefined;
   canUseTool: NonNullable<Options['canUseTool']>;
   /** Called synchronously before a file tool writes, so the host can snapshot the old content. */
   onFileWillChange?: ((path: string, toolUseId: string) => void) | undefined;
@@ -110,6 +112,7 @@ export function buildQueryOptions(i: BuildOptionsInput): Options {
   if (i.model !== undefined && i.model !== 'default') options.model = i.model;
   if (i.resume !== undefined) options.resume = i.resume;
   if (i.fork === true) options.forkSession = true;
+  if (i.resumeAt !== undefined && i.resume !== undefined) options.resumeSessionAt = i.resumeAt;
   if (i.sessionId !== undefined) options.sessionId = i.sessionId;
   return options;
 }

@@ -165,6 +165,10 @@ export const methods = {
   'session.send': { params: z.object({ id: Id, input: UserInput }), result: z.object({ messageId: Id }) },
   'session.interrupt': { params: ById, result: Ok },
   /** IDX-63: withdraw a queued message (cancel, or take it back to edit). `cancelled: false` = already delivered. */
+  /** IDX-77: end a terminal handoff: close that terminal tab, read back its turns, restart the chat's CLI. */
+  'session.returnToChat': { params: ById, result: Session },
+  /** IDX-77: a terminal branched the chat; keep the chat's branch instead (a new chat forked at the chat's last turn). */
+  'session.keepChatBranch': { params: z.object({ id: Id, messageId: Id }), result: Session },
   'session.cancelQueued': { params: z.object({ id: Id, messageId: Id }), result: z.object({ cancelled: z.boolean() }) },
   /** IDX-63: turn phone access (Remote Control) on/off for one chat; remembered on the chat. */
   'session.setPhoneAccess': { params: z.object({ id: Id, enabled: z.boolean() }), result: PhoneState },

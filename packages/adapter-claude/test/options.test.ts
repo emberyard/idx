@@ -66,6 +66,11 @@ describe('buildQueryOptions', () => {
   it('rejects sessionId + resume without fork (SDK rule)', () => {
     expect(() => buildQueryOptions({ ...base, resume: 's-1', sessionId: 's-2' })).toThrow(/forkSession/);
   });
+
+  it('IDX-77 resumeAt: a fork that keeps an earlier branch passes resumeSessionAt (never without resume)', () => {
+    expect(buildQueryOptions({ ...base, resume: 's-1', fork: true, sessionId: 's-2', resumeAt: 'u-9' })).toMatchObject({ resume: 's-1', forkSession: true, resumeSessionAt: 'u-9' });
+    expect(buildQueryOptions({ ...base, resumeAt: 'u-9' }).resumeSessionAt).toBeUndefined();
+  });
   it('registers a PreToolUse hook for file tools that reports the path before the write happens', async () => {
     const seen: Array<[string, string]> = [];
     const o = buildQueryOptions({ ...base, onFileWillChange: (path, toolUseId) => { seen.push([path, toolUseId]); } });
