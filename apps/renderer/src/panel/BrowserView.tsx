@@ -46,8 +46,14 @@ function Favicon({ tab }: { tab: BrowserTab }) {
 export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; tabId?: string }) {
   const api = preload().browser;
   const [state, setState] = useState<BrowserState>(EMPTY);
+  /** IDX-87: main has told us this project's tabs (until then the start page is a placeholder, not a new tab). */
+  const [known, setKnown] = useState(false);
   // A different project: its own tabs only (never a frame of the previous project's page).
-  useEffect(() => { setState(EMPTY); return api.onState(projectId, setState); }, [api, projectId]);
+  useEffect(() => {
+    setState(EMPTY);
+    setKnown(false);
+    return api.onState(projectId, (next) => { setState(next); setKnown(true); });
+  }, [api, projectId]);
   const active = (onlyTab ? state.tabs.find((t) => t.id === onlyTab) : state.tabs.find((t) => t.active)) ?? null;
   const [address, setAddress] = useState('');
   useEffect(() => setAddress(active?.url ?? ''), [active?.url, active?.id]);
@@ -96,6 +102,10 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
 
   const page = !!active && active.url !== '';
   const showNative = page && !popped;
+  // IDX-87: the start page has no address field of its own; a new tab (or an empty panel) puts the caret in the
+  // toolbar's address bar, as the start page's own field used to.
+  const startShown = known && (!active || !page);
+  useEffect(() => { if (startShown) addressRef.current?.focus(); }, [startShown, active?.id]);
   const throttleLabel = BROWSER_THROTTLE.find((t) => t.id === (active?.throttle ?? 'none'))?.label ?? '';
   const more: MenuEntry[] = useMemo(() => !active ? [] : [
     { kind: 'label', id: 'zoom-label', label: `Zoom ${Math.round(active.zoom * 100)}%` },

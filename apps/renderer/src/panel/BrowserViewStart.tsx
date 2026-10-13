@@ -1,23 +1,16 @@
-import { Clock, Globe, Search, Server } from 'lucide-react';
-import { useState } from 'react';
+import { Clock, Globe, Server } from 'lucide-react';
 import type { DevServer } from '../host/preload';
-import { Input } from '../ui';
 import { hostPort } from './devServer';
 
 /**
- * ticket 65 start page (a new tab, instead of about:blank): the project's running dev servers one click away, its recent
- * URLs, and an address / search field. Calm: one column, hairline rows, no chrome of its own.
+ * ticket 65 start page (a new tab, instead of about:blank): the project's running dev servers one click away and its
+ * recent URLs. Calm: one column, hairline rows, no chrome of its own. IDX-87: no address field of its own; the
+ * toolbar's address bar (focused when this page shows, ⌘L) is the one place to type a URL or a search.
  */
 export function BrowserStartPage({ servers, recent, onOpen }: { servers: DevServer[]; recent: string[]; onOpen: (url: string) => void }) {
-  const [q, setQ] = useState('');
   return (
     <div data-testid="browser-start" className="absolute inset-0 overflow-auto bg-background">
       <div className="mx-auto flex max-w-browser-start flex-col gap-6 px-4 py-8">
-        <form role="search" onSubmit={(e) => { e.preventDefault(); if (q.trim()) onOpen(q.trim()); }}
-          className="flex items-center gap-2">
-          <Search aria-hidden className="size-icon shrink-0 text-muted-foreground" />
-          <Input aria-label="Search or enter address" autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search or enter address" />
-        </form>
         <section aria-label="Dev servers" className="flex flex-col gap-1">
           <h2 className="px-2 text-xs font-medium text-subtle-foreground">Running in this project</h2>
           {servers.length === 0 ? (
