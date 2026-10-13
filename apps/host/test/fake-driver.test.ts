@@ -37,12 +37,12 @@ describe('FakeDriver', () => {
     expect(seen.statuses).toEqual([]);
   });
 
-  it('auto-replies: working, assistant echo, then done or needs_you(question)', async () => {
+  it('auto-replies: working, assistant echo, then done (IDX-101: a "?" is done too)', async () => {
     const d = new FakeDriver('s1', { autoReply: true });
     const seen = record(d);
     await d.send({ text: 'done?' });
     expect(seen.messages.map((m) => m.role)).toEqual(['user', 'assistant']);
-    expect(seen.statuses).toEqual([{ status: 'working' }, { status: 'needs_you', attention: 'question' }]);
+    expect(seen.statuses).toEqual([{ status: 'working' }, { status: 'done', attention: 'done' }]);
     await d.send({ text: 'ok' });
     expect(seen.statuses.at(-1)).toEqual({ status: 'done', attention: 'done' });
     expect(d.status).toBe('done');

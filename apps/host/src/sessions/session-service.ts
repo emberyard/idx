@@ -922,11 +922,11 @@ export class SessionService {
     const ids = this.store.listSessions({ includeArchived: true })
       .filter((s) => s.status === 'working' && !this.live.has(s.id)).map((s) => s.id).sort();
     for (const id of ids) this.setStatus(id, 'idle');
-    // IDX-93: Gemini chats an older IDX left "waiting on you" only because the reply ended with "?" (no card pending)
-    // finished their turn: they settle to done, so they no longer count as waiting.
+    // IDX-93 / IDX-101: chats (Gemini, and Claude since IDX-101) an older IDX left "waiting on you" only because the reply
+    // ended with "?" (no card pending) finished their turn: they settle to done, so they no longer count as waiting.
     const questions = new Set(this.deps.attention.list().filter((a) => a.kind === 'question').map((a) => a.sessionId));
     for (const s of this.store.listSessions({ includeArchived: true })) {
-      if (s.kind === 'gemini' && s.status === 'needs_you' && questions.has(s.id) && !this.live.has(s.id) && this.store.pendingPermissions(s.id).length === 0) {
+      if (s.kind !== 'shell' && s.status === 'needs_you' && questions.has(s.id) && !this.live.has(s.id) && this.store.pendingPermissions(s.id).length === 0) {
         this.setStatus(s.id, 'done');
       }
     }

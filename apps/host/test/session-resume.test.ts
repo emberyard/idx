@@ -168,7 +168,7 @@ describe('eager resume', () => {
     expect(env.sessions.get(b.id).status).toBe('idle');
   });
 
-  it('IDX-93: settles a Gemini chat left "waiting" by a reply that ended with "?" to done; Claude and real asks stay', async () => {
+  it('IDX-93 / IDX-101: settles Gemini and Claude chats left "waiting" by a reply that ended with "?" to done; real asks stay', async () => {
     env = makeSessionEnv();
     const gem = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
     const claude = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
@@ -181,7 +181,8 @@ describe('eager resume', () => {
     env.sessions.settleOrphans();
     expect(env.sessions.get(gem.id).status).toBe('done');
     expect(env.attention.list().find((a) => a.sessionId === gem.id)?.kind).toBe('done');
-    expect(env.sessions.get(claude.id).status).toBe('needs_you');
+    expect(env.sessions.get(claude.id).status).toBe('done');
+    expect(env.attention.list().find((a) => a.sessionId === claude.id)?.kind).toBe('done');
     expect(env.sessions.get(asking.id).status).toBe('needs_you');
   });
 

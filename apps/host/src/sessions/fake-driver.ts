@@ -9,7 +9,7 @@ import type {
 
 export interface FakeDriverOptions {
   kind?: SessionDriver['kind'] | undefined;
-  /** Reply to every send with working → assistant echo → done / needs_you(question). */
+  /** Reply to every send with working → assistant echo → done (IDX-101: a "?" is done too; permissionPrefix waits). */
   autoReply?: boolean | undefined;
   /** A prompt starting with this asks a Bash permission instead of echoing (dev runs: live approval checks). */
   permissionPrefix?: string | undefined;
@@ -121,9 +121,7 @@ export class FakeDriver implements SessionDriver {
         parts: [{ type: 'text', text: `echo: ${input.text}` }], ts: this.now(),
       });
       this.fakeEdit(input.text);
-      this.setStatus(input.text.trim().endsWith('?')
-        ? { status: 'needs_you', attention: 'question' }
-        : { status: 'done', attention: 'done' });
+      this.setStatus({ status: 'done', attention: 'done' });
     }
     return { messageId: id };
   }
