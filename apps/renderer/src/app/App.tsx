@@ -16,7 +16,6 @@ import { SettingsView } from '../settings/SettingsView';
 import { AppShell } from '../shell/AppShell';
 import { ProjectStrip } from '../shell/ProjectStrip';
 import { TopBar } from '../shell/TopBar';
-import { NeedsYouRail } from '../sidebar/NeedsYouRail';
 import { Sidebar } from '../sidebar/Sidebar';
 import { IdxProvider, useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { hydrate, loadSessions, refresh } from '../store/hydrate';
@@ -28,6 +27,7 @@ import { createIdxStore, type IdxStore } from '../store/store';
 import { usePrefs } from '../theme/prefs';
 import { Button, EmptyState, Skeleton, ToastViewport } from '../ui';
 import { ChatView } from './ChatView';
+import { SaveAsProjectDialog } from './SaveAsProjectDialog';
 import { ErrorBoundary } from './ErrorBoundary';
 import { useDevServerWatch } from '../panel/devServer';
 import { useGlobalShortcuts } from './useGlobalShortcuts';
@@ -151,7 +151,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
     <>
       <AppShell
         topBar={<TopBar strip={<ProjectStrip />} />}
-        sidebar={view === 'settings' ? <SettingsNav /> : <Sidebar rail={<NeedsYouRail />} />}
+        sidebar={view === 'settings' ? <SettingsNav /> : <Sidebar />}
         main={view === 'settings' ? <SettingsView /> : <><ChatView /><TerminalDrawer /></>}
         panel={projectId ? (
           <ErrorBoundary label="This panel">
@@ -170,6 +170,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
         </div>
       ) : null}
       <CommandPalette />
+      <SaveAsProjectDialog />
       <ReportIssueDialog />
       <ToastViewport />
     </>

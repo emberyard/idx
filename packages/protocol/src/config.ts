@@ -623,6 +623,11 @@ export const RENDERER = {
    * folders plus chats pinned to it. The list shows this many rows before "Show all N chats…".
    */
   chatsList: { visible: 8 },
+  /**
+   * IDX-66 project-first navigation. `quickChatsVisible`: the sidebar's Quick chats section shows this many (plus any
+   * waiting on you) until "Show all". `homeQuickChats`: quick chats listed on the projects home before "Show all".
+   */
+  nav: { quickChatsVisible: 3, homeQuickChats: 5, projectChatsVisible: 8 },
   /** Radix of the renderer's local ids (`<prefix>-<time>-<n>`). */
   localIdRadix: 36,
 } as const;
@@ -992,15 +997,17 @@ export const SHORTCUTS = [
   { id: 'session.copyTranscript', keys: ['mod+shift+m'], label: 'Copy the transcript (Markdown)', scope: 'app', menu: 'chat', menuLabel: 'Copy Transcript', command: 'copy-transcript' },
   { id: 'transcript.find', keys: ['mod+f'], label: 'Find in the transcript', scope: 'app', menu: 'chat', menuLabel: 'Find in Transcript…', command: 'find-in-transcript' },
   { id: 'transcript.jumpLatest', keys: ['mod+shift+l'], label: 'Jump to the latest message', scope: 'app', menu: 'chat', menuLabel: 'Jump to Latest', command: 'jump-to-latest' },
-  // IDX-25: Home = no project in front (a centred composer + recents). Tabs stay in the strip.
-  { id: 'home.go', keys: ['mod+shift+h'], label: 'Go home', scope: 'app', menu: 'go', menuLabel: 'Home', command: 'go-home' },
+  // IDX-66: Home = the projects home (every project with its status, plus a quick-chat composer). ⌘0 is its key (the
+  // Claude Desktop / browser "first place" slot); ⌘⇧H, its key before IDX-66, still works. Tabs stay in the strip.
+  { id: 'home.go', keys: ['mod+0', 'mod+shift+h'], label: 'Projects home', scope: 'app', menu: 'go', menuLabel: 'Home', command: 'go-home' },
   { id: 'attention.next', keys: ['mod+shift+u'], label: 'Next chat waiting on you', scope: 'app', menu: 'go', menuLabel: 'Next Needs You', command: 'next-needs-you' },
   { id: 'project.prev', keys: ['mod+shift+['], label: 'Previous project tab', scope: 'app', menu: 'go', menuLabel: 'Previous Project', command: 'prev-project' },
   { id: 'project.next', keys: ['mod+shift+]'], label: 'Next project tab', scope: 'app', menu: 'go', menuLabel: 'Next Project', command: 'next-project' },
   { id: 'session.prev', keys: ['mod+alt+up'], label: 'Previous chat in the sidebar', scope: 'app', menu: 'go', menuLabel: 'Previous Chat', command: 'prev-session' },
   { id: 'session.next', keys: ['mod+alt+down'], label: 'Next chat in the sidebar', scope: 'app', menu: 'go', menuLabel: 'Next Chat', command: 'next-session' },
   { id: 'project.switch', keys: ['mod+1…9'], label: 'Switch to project 1–9', scope: 'app', menu: 'go' },
-  { id: 'view.zoomReset', keys: ['mod+0'], label: 'Actual size', scope: 'app', menu: 'view' },
+  // IDX-66: ⌘0 went to Home; Actual size moved to ⌘⇧0 (still View ▸ Actual Size).
+  { id: 'view.zoomReset', keys: ['mod+shift+0'], label: 'Actual size', scope: 'app', menu: 'view' },
   { id: 'view.zoomIn', keys: ['mod+plus'], label: 'Zoom in', scope: 'app', menu: 'view' },
   { id: 'view.zoomOut', keys: ['mod+-'], label: 'Zoom out', scope: 'app', menu: 'view' },
   { id: 'view.fullscreen', keys: ['ctrl+mod+f'], label: 'Full screen', scope: 'app', menu: 'view' },

@@ -1,13 +1,14 @@
 import { resumeCommand } from '../lib/resumeCommand';
 import { preload } from '../host/preload';
-import { poppedSession } from '../store/selectors';
+import { poppedSession, sessionLabel } from '../store/selectors';
+import { dragOutProps, RowActions } from './RowActions';
 import type { Session } from '../host/rpc';
-import { Archive, ArrowDownToLine, Copy, Ellipsis, GitFork, Pencil, PictureInPicture2, Pin, PinOff, SquareTerminal } from 'lucide-react';
+import { Archive, ArrowDownToLine, Copy, GitFork, Pencil, PictureInPicture2, Pin, PinOff, SquareTerminal } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { isContextMenuKey } from '../lib/dom';
 import { formatAge } from '../lib/format';
-import { DropdownMenu, IconButton, type MenuEntry, StatusGlyph, toast, Truncate } from '../ui';
+import { type MenuEntry, StatusGlyph, toast, Truncate } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
 import { glyphFor } from './status';
 import { usePreferredModel } from '../composer/modelPrefs';
@@ -56,7 +57,6 @@ export function SessionRow({ session, active, slim = false, now, onSelect }: { s
   const g = glyphFor(session.status);
   const models = useIdx((s) => s.models);
   const profileModel = useIdx((s) => s.profiles.find((p) => p.id === session.profileId)?.model ?? null);
-  const finished = session.status === 'done';
   const projectModel = usePreferredModel(session.projectId);
   const actions = useActions();
   const poppedViewId = useIdx((s) => poppedSession(s, session.projectId, session.id)?.id ?? null);
@@ -72,7 +72,7 @@ export function SessionRow({ session, active, slim = false, now, onSelect }: { s
     return (
       <div className="flex min-h-row-slim items-center px-1">
         <InlineEdit
-          value={session.title}
+          value={sessionLabel(session)}
           label="Rename chat"
           className="w-full"
           onDone={(title) => {
@@ -84,12 +84,16 @@ export function SessionRow({ session, active, slim = false, now, onSelect }: { s
       </div>
     );
   }
+  const popOut = () => (poppedViewId ? void preload().views.focus(poppedViewId) : void actions.popOut({ kind: 'session', projectId: session.projectId, ref: { sessionId: session.id } }));
+  const title = sessionLabel(session);
   return (
-    <div className="group relative" data-menu-open={menuOpen || undefined}>
+    <div className="group relative" data-menu-open={menuOpen || undefined} data-chat-row={session.id}>
       <button
         type="button"
         aria-current={active || undefined}
         onClick={onSelect}
+        // ticket 66: drag the chat out of the window to open it in its own window.
+        {...dragOutProps(title, popOut)}
         onContextMenu={(e) => { e.preventDefault(); setMenuOpen(true); }}
         onKeyDown={(e) => { if (isContextMenuKey(e)) { e.preventDefault(); setMenuOpen(true); } }}
         className={cn(
@@ -99,11 +103,10 @@ export function SessionRow({ session, active, slim = false, now, onSelect }: { s
       >
         <span className="flex min-w-0 items-center gap-1.5">
           <StatusGlyph kind={g.kind} label={g.label} />
-          <Truncate text={session.title} className={cn('text-sm font-medium', slim ? 'text-sidebar-muted-foreground' : 'text-sidebar-foreground')} />
-          {finished ? <span className="shrink-0 text-xs text-sidebar-subtle-foreground">finished</span> : null}
+          <Truncate text={title} className={cn('text-sm font-medium', slim ? 'text-sidebar-muted-foreground' : 'text-sidebar-foreground')} />
           {poppedViewId ? <PictureInPicture2 aria-label="Open in its own window" className="size-icon-status shrink-0 text-sidebar-muted-foreground" /> : null}
           {/* The ⋯ fades in over the time on hover (opacity only, design language §8). */}
-          <span className="ml-auto flex shrink-0 items-center gap-1 text-xs tabular-nums text-sidebar-muted-foreground transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0">
+          <span className="ml-auto flex min-w-13 shrink-0 items-center justify-end gap-1 text-xs tabular-nums text-sidebar-muted-foreground transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0">
             {session.pinned ? <Pin aria-label="Pinned" className="size-icon-status" /> : null}
             {formatAge(now - session.lastEventAt)}
           </span>
@@ -118,28 +121,9 @@ export function SessionRow({ session, active, slim = false, now, onSelect }: { s
           </span>
         ) : null}
       </button>
-      <DropdownMenu
-        label="Chat actions"
-        align="end"
-        open={menuOpen}
-        onOpenChange={setMenuOpen}
-        entries={menuOpen ? sessionMenu(session, actions, () => setRenaming(true), poppedViewId, () => handoff.confirm(() => void actions.openTerminal(session.id))) : []}
-        trigger={(p) => (
-          <IconButton
-            {...p}
-            ref={(el: HTMLButtonElement | null) => { p.ref(el); dots.current = el; }}
-            label="Chat actions"
-            size="xs"
-            variant="ghost-muted"
-            className={cn(
-              'absolute right-1.5 top-1.5 opacity-0 transition-quick group-hover:opacity-100 focus-visible:opacity-100',
-              menuOpen && 'opacity-100',
-            )}
-          >
-            <Ellipsis />
-          </IconButton>
-        )}
-      />
+      <RowActions label="Chat actions" menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots} className="top-1.5"
+        onOpenWindow={popOut}
+        entries={() => sessionMenu(session, actions, () => setRenaming(true), poppedViewId, () => handoff.confirm(() => void actions.openTerminal(session.id)))} />
       {handoff.dialog}
     </div>
   );

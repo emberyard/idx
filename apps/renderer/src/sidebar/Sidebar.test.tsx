@@ -5,135 +5,151 @@ import { getPreloadMock as pm } from '../test/preloadMock';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
+import { DEFAULT_NAV } from '../store/nav';
+import { SaveAsProjectDialog } from '../app/SaveAsProjectDialog';
 import { Sidebar } from './Sidebar';
 
-// recentLoad ready: the Chats list's one cross-project session.list is not what these tests watch.
-const base = { activeProjectId: 'p1', windowProjectIds: ['p1'], projects: { p1: makeProject({ id: 'p1', name: 'idx', kind: 'repo' }) }, recentLoad: { status: 'ready' as const, error: null } };
+const now = Date.now();
+// recentLoad ready: the sidebar's one cross-project session.list is not what these tests watch.
+const ready = { recentLoad: { status: 'ready' as const, error: null } };
+const projects = {
+  p1: makeProject({ id: 'p1', name: 'idx', kind: 'repo', path: '/code/idx', lastOpenedAt: 30 }),
+  p2: makeProject({ id: 'p2', name: 'website', kind: 'repo', path: '/code/website', lastOpenedAt: 20 }),
+  c1: makeProject({ id: 'c1', name: 'Quick one', kind: 'sandbox', lastOpenedAt: 10 }),
+};
+const sessions = {
+  a: makeSession({ id: 'a', projectId: 'p1', title: 'Fix login', lastEventAt: now - 1000 }),
+  b: makeSession({ id: 'b', projectId: 'p1', title: 'Write docs', lastEventAt: now, status: 'working' }),
+  c: makeSession({ id: 'c', projectId: 'p2', title: 'Hero copy', lastEventAt: now - 5000, status: 'needs_you' }),
+  q: makeSession({ id: 'q', projectId: 'c1', title: 'Quick one', lastEventAt: now - 2000 }),
+};
+const base = { ...ready, projects, sessions, activeProjectId: null, windowProjectIds: [] as string[] };
 
-describe('Sidebar states', () => {
-  it('loading', () => {
-    renderWithIdx(<Sidebar />, { state: { ...base, sessionsLoad: { p1: { status: 'loading', error: null } } } });
-    expect(screen.getByRole('status', { name: 'Loading chats' })).toBeInTheDocument();
+describe('Sidebar (ticket 66): project-first', () => {
+  it('Home first, then every project (not quick chats), then a collapsed Quick chats section; no status groups', () => {
+    renderWithIdx(<Sidebar />, { state: base });
+    expect(screen.getByRole('button', { name: /Home/ })).toHaveAttribute('aria-current', 'true');
+    const list = screen.getByRole('list', { name: 'Projects' });
+    expect(within(list).getAllByRole('listitem').map((li) => li.getAttribute('data-project-row'))).toEqual(['p1', 'p2']);
+    for (const old of ['Idle', 'Settled', 'Working', 'Needs you', 'Chats in this quick chat']) expect(screen.queryByText(old, { exact: true })).toBeNull();
+    const quick = screen.getByRole('button', { name: /Quick chats/ });
+    expect(quick).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('button', { name: /Quick one/ })).toBeNull();
   });
-  it('error with retry', async () => {
-    const client = createFakeHost();
-    const { user } = renderWithIdx(<Sidebar />, { client, state: { ...base, sessionsLoad: { p1: { status: 'error', error: 'host gone' } } } });
-    expect(screen.getByRole('alert')).toHaveTextContent('host gone');
-    await user.click(screen.getByRole('button', { name: 'Try again' }));
-    expect(client.calls[0]).toEqual({ method: 'session.list', params: { projectId: 'p1' } });
+
+  it('a project with chats waiting on you shows a count badge, collapsed', () => {
+    renderWithIdx(<Sidebar />, { state: base });
+    const row = screen.getByRole('button', { name: /^website/ });
+    expect(within(row).getAllByLabelText('1 waiting on you')).toHaveLength(1); // the count badge (no second marker)
   });
-  it('empty', () => {
-    renderWithIdx(<Sidebar />, { state: { ...base, sessionsLoad: { p1: { status: 'ready', error: null } } } });
-    expect(screen.getByRole('status')).toHaveTextContent('No chats in this project yet');
+
+  it('the chevron expands a project in place: chats newest first with dots, and + New chat in this project', async () => {
+    const { user, store } = renderWithIdx(<Sidebar />, { state: base });
+    await user.click(screen.getByRole('button', { name: 'Expand idx' }));
+    expect(store.getState().nav.expanded).toEqual(['p1']);
+    const row = screen.getByRole('button', { name: 'Collapse idx' }).closest('li')!;
+    const titles = within(row).getAllByRole('button').map((b) => b.textContent ?? '').filter((t) => /Fix login|Write docs/.test(t));
+    expect(titles[0]).toMatch(/Write docs/);
+    expect(titles[1]).toMatch(/Fix login/);
+    expect(within(row).getAllByLabelText('Working').length).toBeGreaterThanOrEqual(1);
+    expect(within(row).getByRole('button', { name: /New chat in this project/ })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Collapse idx' }));
+    expect(store.getState().nav.expanded).toEqual([]);
   });
-  it('populated: groups in order, Settled collapsed, click selects', async () => {
-    const now = Date.now();
-    const sessions = {
-      a: makeSession({ id: 'a', projectId: 'p1', title: 'Fix login', status: 'needs_you', lastEventAt: now }),
-      b: makeSession({ id: 'b', projectId: 'p1', title: 'Write docs', status: 'working', lastEventAt: now }),
-      c: makeSession({ id: 'c', projectId: 'p1', title: 'Old spike', status: 'done', lastEventAt: now - 3 * 86_400_000 }),
-    };
-    const { user, store } = renderWithIdx(<Sidebar />, { state: { ...base, sessions, sessionsLoad: { p1: { status: 'ready', error: null } } } });
-    const headers = screen.getAllByRole('button', { expanded: true }).map((b) => b.textContent);
-    expect(headers).toEqual(['Needs you (1)', 'Working (1)']);
-    const settled = screen.getByRole('button', { name: 'Settled (1)' });
-    expect(settled).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByText('Old spike')).toBeNull();
-    await user.click(settled);
-    expect(screen.getByText('Old spike')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /Fix login/ }));
-    expect(store.getState().activeSessionByProject.p1).toBe('a');
+
+  it('the project in front is expanded; clicking a chat opens that chat', async () => {
+    const { user, store } = renderWithIdx(<Sidebar />, { state: { ...base, activeProjectId: 'p1', windowProjectIds: ['p1'], activeSessionByProject: { p1: 'a' }, nav: { ...DEFAULT_NAV, expanded: ['p1'] } } });
     expect(screen.getByRole('button', { name: /Fix login/ })).toHaveAttribute('aria-current', 'true');
+    await user.click(screen.getByRole('button', { name: /Write docs/ }));
+    expect(store.getState().activeSessionByProject.p1).toBe('b');
   });
-  it('session rows name the model only when it is not the default (from the cached list, never a hardcoded id)', () => {
-    const now = Date.now();
-    const sessions = {
-      a: makeSession({ id: 'a', projectId: 'p1', title: 'Uses default', lastEventAt: now }),
-      b: makeSession({ id: 'b', projectId: 'p1', title: 'Picked one', model: 'fam-b', lastEventAt: now }),
-    };
-    const models = [
-      { value: 'default', displayName: 'Default (recommended)', resolvedModel: 'fam-a-5-5', isDefault: true },
-      { value: 'fam-a', displayName: 'Fam A 5.5', resolvedModel: 'fam-a-5-5' },
-      { value: 'fam-b', displayName: 'Fam B 4.6', resolvedModel: 'fam-b-4-6' },
-    ];
-    renderWithIdx(<Sidebar />, { state: { ...base, sessions, models, sessionsLoad: { p1: { status: 'ready', error: null } } } });
-    expect(screen.getByRole('button', { name: /Uses default/ })).not.toHaveTextContent('Fam A 5.5');
-    expect(screen.getByRole('button', { name: /Picked one/ })).toHaveTextContent('Fam B 4.6');
+
+  it('every project and chat row has a visible Open in own window action', async () => {
+    const { user } = renderWithIdx(<Sidebar />, { state: { ...base, nav: { ...DEFAULT_NAV, expanded: ['p1'], quickOpen: true } } });
+    const projectRow = screen.getByRole('button', { name: /^website/ }).closest('[data-menu-open], .group')!;
+    await user.click(within(projectRow as HTMLElement).getByRole('button', { name: 'Open in own window' }));
+    expect(pm().moveProject).toHaveBeenCalledWith('p2', expect.objectContaining({ kind: 'new-window' }));
+    const chat = screen.getByRole('button', { name: /Fix login/ }).parentElement!;
+    await user.click(within(chat).getByRole('button', { name: 'Open in own window' }));
+    expect(pm().views.popOut).toHaveBeenCalledWith({ kind: 'session', projectId: 'p1', ref: { sessionId: 'a' } });
+    const quick = screen.getByRole('button', { name: /Quick one/ }).parentElement!;
+    await user.click(within(quick).getByRole('button', { name: 'Open in own window' }));
+    expect(pm().views.popOut).toHaveBeenCalledWith({ kind: 'session', projectId: 'c1', ref: { sessionId: 'q' } });
   });
-  it('before any list was cached a default session says nothing about its model', () => {
-    const sessions = { a: makeSession({ id: 'a', projectId: 'p1', title: 'Fresh', lastEventAt: Date.now() }) };
-    renderWithIdx(<Sidebar />, { state: { ...base, sessions, sessionsLoad: { p1: { status: 'ready', error: null } } } });
-    expect(screen.getByRole('button', { name: /Fresh/ })).not.toHaveTextContent('Model: default');
+
+  it('a project open in another window comes forward there instead of moving', async () => {
+    vi.mocked(pm().focusProjectElsewhere).mockResolvedValueOnce(true);
+    const { user } = renderWithIdx(<Sidebar />, { state: base });
+    vi.mocked(pm().moveProject).mockClear();
+    const projectRow = screen.getByRole('button', { name: /^idx/ }).closest('.group')!;
+    await user.click(within(projectRow as HTMLElement).getByRole('button', { name: 'Open in own window' }));
+    await waitFor(() => expect(pm().focusProjectElsewhere).toHaveBeenCalledWith('p1'));
+    expect(pm().moveProject).not.toHaveBeenCalled();
   });
-  it('a finished session sits in Idle (or Settled) with a subtle "finished" marker, not under Needs you', async () => {
-    const now = Date.now();
-    const sessions = {
-      a: makeSession({ id: 'a', projectId: 'p1', title: 'Recent win', status: 'done', lastEventAt: now }),
-      b: makeSession({ id: 'b', projectId: 'p1', title: 'Old win', status: 'done', lastEventAt: now - 3 * 86_400_000 }),
-    };
-    const { user } = renderWithIdx(<Sidebar />, { state: { ...base, sessions, sessionsLoad: { p1: { status: 'ready', error: null } } } });
-    expect(screen.queryByRole('button', { name: /Needs you/ })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Idle (1)' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Recent win/ })).toHaveTextContent('finished');
-    await user.click(screen.getByRole('button', { name: 'Settled (1)' }));
-    expect(screen.getByRole('button', { name: /Old win/ })).toHaveTextContent('finished');
+
+  it('dragging a project row out starts main\'s tear-off (a new window on drop outside)', () => {
+    renderWithIdx(<Sidebar />, { state: base });
+    const row = screen.getByRole('button', { name: /^website/ });
+    const dataTransfer = { setData: vi.fn(), effectAllowed: '' };
+    fireEvent.dragStart(row, { dataTransfer });
+    expect(pm().drag.start).toHaveBeenCalledWith('p2');
+    fireEvent.dragEnd(row, { dataTransfer });
+    expect(pm().drag.end).toHaveBeenCalled();
   });
 });
 
-describe('Sidebar: quick chats live in a Chats list (D1)', () => {
-  const chats = {
-    p1: makeProject({ id: 'p1', name: 'idx', kind: 'repo' }),
-    ...Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`c${i}`, makeProject({ id: `c${i}`, name: `chat-${i}`, kind: 'sandbox', createdAt: i, lastOpenedAt: i })])),
+describe('Sidebar (ticket 66): Quick chats', () => {
+  const many = () => {
+    const ps: Record<string, ReturnType<typeof makeProject>> = {};
+    const ss: Record<string, ReturnType<typeof makeSession>> = {};
+    for (let i = 0; i < 6; i++) {
+      ps[`c${i}`] = makeProject({ id: `c${i}`, name: `Chat ${i}`, kind: 'sandbox', lastOpenedAt: 0, createdAt: 0 });
+      ss[`s${i}`] = makeSession({ id: `s${i}`, projectId: `c${i}`, title: `Chat ${i}`, lastEventAt: now - i * 1000 });
+    }
+    return { projects: ps, sessions: ss };
   };
-  const chatSessions = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`s${i}`, makeSession({ id: `s${i}`, projectId: `c${i}`, title: `Chat ${i}`, lastEventAt: i,
-    status: i === 9 ? 'working' as const : 'idle' as const })]));
-  const state = { ...base, projects: chats, sessions: chatSessions, recentLoad: { status: 'ready' as const, error: null }, sessionsLoad: { p1: { status: 'ready' as const, error: null } } };
 
-  it('newest first with status dots; "Show all" reveals the rest; a row opens the chat without a strip tab', async () => {
-    const { user, store } = renderWithIdx(<Sidebar />, { state });
-    const list = screen.getByRole('list', { name: 'Chats' });
-    const titles = within(list).getAllByRole('button', { name: /Chat \d/ }).map((b) => b.textContent?.match(/Chat \d/)?.[0]);
-    expect(titles).toEqual(['Chat 9', 'Chat 8', 'Chat 7', 'Chat 6', 'Chat 5', 'Chat 4', 'Chat 3', 'Chat 2'].slice(0, RENDERER.chatsList.visible));
-    expect(within(list).getAllByRole('img', { name: 'Working' })).toHaveLength(1);
-    await user.click(screen.getByRole('button', { name: 'Show all 10 chats…' }));
-    expect(within(list).getAllByRole('button', { name: /Chat \d/ })).toHaveLength(10);
-    await user.click(within(list).getByRole('button', { name: /Chat 3/ }));
-    expect(store.getState().activeProjectId).toBe('c3');
-    expect(store.getState().activeSessionByProject.c3).toBe('s3');
-    expect(store.getState().pinnedChats).toEqual([]);
+  it('opens to the last few, newest first, with Show all; open/closed and Show all persist in nav', async () => {
+    const { user, store } = renderWithIdx(<Sidebar />, { state: { ...ready, ...many() } });
+    await user.click(screen.getByRole('button', { name: /Quick chats/ }));
+    expect(store.getState().nav.quickOpen).toBe(true);
+    const rows = () => within(screen.getByRole('list', { name: 'Quick chats' })).getAllByRole('listitem').map((li) => li.getAttribute('data-quick-chat'));
+    expect(rows()).toEqual(['c0', 'c1', 'c2'].slice(0, RENDERER.nav.quickChatsVisible));
+    await user.click(screen.getByRole('button', { name: 'Show all 6' }));
+    expect(store.getState().nav.quickAll).toBe(true);
+    expect(rows()).toHaveLength(6);
   });
-  it('a chat with more than one session (⌘T, Fork) keeps its session list and New session above the Chats list', () => {
-    const two = { ...chatSessions, x1: makeSession({ id: 'x1', projectId: 'c9', title: 'Older in c9', lastEventAt: Date.now() - 1000 }) };
-    renderWithIdx(<Sidebar />, { state: { ...state, sessions: two, activeProjectId: 'c9', sessionsLoad: { c9: { status: 'ready' as const, error: null } } } });
-    expect(screen.getByRole('button', { name: 'New chat in this project' })).toBeInTheDocument();
-    expect(screen.getAllByText('Older in c9').length).toBeGreaterThan(0);
-    expect(screen.getByRole('list', { name: 'Chats' })).toBeInTheDocument();
-    // IDX-54: listed once. The header is not the chat's title again, and the Chats list leaves out the chat in front.
-    expect(screen.getByText('Chats in this quick chat')).toBeInTheDocument();
-    expect(screen.queryByText('chat-9')).toBeNull();
-    expect(within(screen.getByRole('list', { name: 'Chats' })).queryByRole('button', { name: /Chat 9/ })).toBeNull();
-    expect(within(screen.getByRole('list', { name: 'Chats' })).getAllByRole('button', { name: /Chat 8/ }).length).toBeGreaterThan(0);
+
+  it('collapsed, a quick chat waiting on you is still listed and counted', () => {
+    const st = many();
+    st.sessions.s5 = { ...st.sessions.s5!, status: 'needs_you' };
+    renderWithIdx(<Sidebar />, { state: { ...ready, ...st } });
+    expect(screen.getByRole('button', { name: /Quick chats/ })).toHaveTextContent('1 waiting');
+    expect(within(screen.getByRole('list', { name: 'Quick chats' })).getAllByRole('listitem').map((li) => li.getAttribute('data-quick-chat'))).toEqual(['c5']);
   });
-  it('the chat in front is the selected row; its menu pins it to the strip, unpins it and promotes it', async () => {
-    vi.mocked(pm().pickFolder).mockResolvedValueOnce('/Users/me/Code');
-    const client = createFakeHost({ 'project.promote': (p) => makeProject({ id: p.projectId, name: 'notes', kind: 'repo', path: '/Users/me/Code/notes' }) });
-    const { user, store } = renderWithIdx(<Sidebar />, { client, state: { ...state, activeProjectId: 'c9', windowProjectIds: ['p1', 'c9'], activeSessionByProject: { c9: 's9' } } });
-    const row = within(screen.getByRole('list', { name: 'Chats' })).getByRole('button', { name: /Chat 9/ });
+
+  it('untitled chats read "New chat", never "New session"', () => {
+    renderWithIdx(<Sidebar />, { state: { ...ready, nav: { ...DEFAULT_NAV, quickOpen: true, expanded: ['p1'] },
+      projects: { c1: makeProject({ id: 'c1', name: 'chat-abc234', kind: 'sandbox' }), p1: projects.p1 },
+      sessions: { q: makeSession({ id: 'q', projectId: 'c1', title: 'New session' }), a: makeSession({ id: 'a', projectId: 'p1', title: 'New session' }) } } });
+    expect(screen.queryByText('New session')).toBeNull();
+    expect(screen.getAllByText('New chat').length).toBeGreaterThanOrEqual(3); // the nav item, the quick chat and the project's chat
+  });
+
+  it('a quick chat\'s menu pins it to the strip and Save as project… asks (in place keeps the folder)', async () => {
+    const client = createFakeHost({ 'project.saveAsProject': (p) => makeProject({ id: p.projectId, name: 'Quick one', kind: 'repo' }) });
+    const { user, store } = renderWithIdx(<><Sidebar /><SaveAsProjectDialog /></>, { client, state: { ...base, activeProjectId: 'c1', windowProjectIds: ['c1'], activeSessionByProject: { c1: 'q' } } });
+    const row = screen.getByRole('button', { name: /Quick one/ });
     expect(row).toHaveAttribute('aria-current', 'true');
     fireEvent.contextMenu(row);
     await user.click(await screen.findByRole('menuitem', { name: 'Pin to strip' }));
-    expect(store.getState().pinnedChats).toEqual(['c9']);
-    expect(within(row).getByLabelText('Pinned to strip')).toBeInTheDocument();
-    fireEvent.contextMenu(row);
-    await user.click(await screen.findByRole('menuitem', { name: 'Unpin from strip' }));
-    expect(store.getState().pinnedChats).toEqual([]);
+    expect(store.getState().pinnedChats).toEqual(['c1']);
     fireEvent.contextMenu(row);
     await user.click(await screen.findByRole('menuitem', { name: 'Save as project…' }));
-    await waitFor(() => expect(client.calls.find((c) => c.method === 'project.promote')?.params).toEqual({ projectId: 'c9', destDir: '/Users/me/Code' }));
-  });
-  it('a real project has neither', () => {
-    renderWithIdx(<Sidebar />, { state: { ...base, projects: { p1: makeProject({ id: 'p1', name: 'idx', kind: 'repo' }) } } });
-    expect(screen.queryByText('Sandbox')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Save as project…' })).toBeNull();
+    await user.click(within(await screen.findByRole('dialog', { name: 'Save as project?' })).getByRole('button', { name: 'Save as project' }));
+    await waitFor(() => expect(store.getState().projects.c1?.kind).toBe('repo'));
+    expect(client.calls.find((c) => c.method === 'project.saveAsProject')?.params).toEqual({ projectId: 'c1' });
+    expect(store.getState().pinnedChats).toEqual([]);
+    expect(store.getState().nav.expanded).toContain('c1');
   });
 });

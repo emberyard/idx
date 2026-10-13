@@ -2,6 +2,7 @@ import { RENDERER } from '#config';
 import type {
   EventMap, FileContent, FileNode, HostClient, PanelLayout, PanelTab, RendererLayout, RpcMap, SessionEvent, TerminalLaunch, Window, WireWindow,
 } from './rpc';
+import { navFromSaved } from '../store/nav';
 import { createRpcClient, RpcErrorCode, type RpcClient, type WebSocketLike } from '@idx/protocol/rpc';
 
 /** ticket 46: the host found no usable `claude` CLI (start, quick start or send). The UI offers install / set path. */
@@ -57,6 +58,7 @@ export function layoutToWire(l: RendererLayout): PanelLayout {
     ...(l.terminals ? { terminalTabs: Object.fromEntries(Object.entries(l.terminals).map(([pid, tabs]) => [pid, tabs.map((t) => (t.launch ? { id: t.id, launch: t.launch } : { id: t.id }))])) } : {}),
     ...(l.drawerTerminals ? { drawerTerminals: { ...l.drawerTerminals } } : {}),
     ...(l.emptyHome ? { emptyHome: true } : {}),
+    ...(l.nav ? { nav: { ...l.nav, expanded: [...l.nav.expanded] } } : {}),
   };
 }
 
@@ -98,6 +100,7 @@ export function layoutFromWire(w: PanelLayout | undefined): RendererLayout {
     drawer: { open: w?.drawerOpen === true, height: drawerHeightFromSaved(w?.drawerHeight) },
     ...(w?.activeSessionByProject ? { activeSessionByProject: { ...w.activeSessionByProject } } : {}),
     ...(w?.emptyHome === true ? { emptyHome: true as const } : {}),
+    ...(w?.nav && typeof w.nav === 'object' ? { nav: navFromSaved(w.nav) } : {}),
     ...(w?.terminalTabs !== undefined ? { terminals: terminalsFromWire(w.terminalTabs) ?? {} } : {}),
     ...(w?.drawerTerminals !== undefined ? { drawerTerminals: drawerTerminalsFromWire(w.drawerTerminals) ?? {} } : {}),
     ...(!w || Object.keys(w).length === 0 ? { fresh: true as const } : {}),
@@ -127,6 +130,7 @@ const T: Partial<Record<keyof RpcMap, Translator>> = {
   'project.open': { params: (p: { projectId: string }) => ({ id: p.projectId }) },
   'project.archive': { params: (p: { projectId: string }) => ({ id: p.projectId }) },
   'project.unarchive': { params: (p: { projectId: string }) => ({ id: p.projectId }) },
+  'project.saveAsProject': { params: (p: { projectId: string }) => ({ id: p.projectId }) },
   'profile.setEnv': { params: (p: { profileId: string; name: string; value: string | null }) => ({ id: p.profileId, name: p.name, value: p.value }) },
   'project.rename': { params: (p: { projectId: string; name: string }) => ({ id: p.projectId, name: p.name }) },
   'project.promote': { params: (p: { projectId: string; destDir: string }) => ({ id: p.projectId, destDir: p.destDir }) },

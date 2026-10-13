@@ -53,6 +53,8 @@ export interface RendererLayout {
   drawerTerminals?: Record<string, string>;
   /** Polish A: the window has no tabs (it is on Home) but is open: restore it after ⌘Q. */
   emptyHome?: true;
+  /** ticket 66: sidebar expansion, Quick chats section, projects home sort and filter. */
+  nav?: { expanded: string[]; quickOpen: boolean; quickAll: boolean; homeSort: 'recent' | 'name'; homeFilter: string };
   /** The saved layout was empty: a window main just created (e.g. a tab moved to a new window), never saved by a renderer. */
   fresh?: true;
 }
@@ -77,6 +79,7 @@ export interface RpcMap {
   'project.list': { params: { includeArchived?: boolean }; result: Project[] };
   /** Settings ▸ Archive ▸ Restore: un-archive without opening (no tab, no lastOpenedAt bump). */
   'project.unarchive': { params: { projectId: string }; result: Project };
+  'project.saveAsProject': { params: { projectId: string }; result: Project };
   'project.create': { params: { path: string }; result: Project };
   'project.createSandbox': { params: Empty; result: Project };
   'project.open': { params: { projectId: string }; result: Project };

@@ -114,6 +114,8 @@ export const methods = {
   'project.open': { params: ByProjectId, result: Project },
   /** IDX addition (Settings ▸ Archive): un-archive only; unlike project.open it does not count as opening. */
   'project.unarchive': { params: ByProjectId, result: Project },
+  /** IDX-66: a quick chat becomes a project in place (its folder stays put) so it can hold several chats. */
+  'project.saveAsProject': { params: ByProjectId, result: Project },
 
   'session.list': {
     params: z.object({ projectId: ProjectId.optional(), includeArchived: z.boolean().optional() }),

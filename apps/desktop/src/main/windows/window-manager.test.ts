@@ -122,6 +122,15 @@ describe('WindowManager moves', () => {
     expect(calls).toContain('register:new-1');
   });
 
+  it('IDX-66: opens a project no window holds alone in a new window (sidebar "Open in own window")', async () => {
+    const { wm } = await restored();
+    const r = wm.moveProject('p-closed', 'new');
+    expect(r.ok).toBe(true);
+    const id = (r as { windowId: string }).windowId;
+    expect(wm.getState(id)).toMatchObject({ projectIds: ['p-closed'], activeProjectId: 'p-closed' });
+    expect(wm.moveProject('p-closed-2', 'w1')).toMatchObject({ ok: false });
+  });
+
   it('refuses to tear off the only project of a window', async () => {
     const { wm } = await restored();
     expect(wm.moveProject('p3', 'new')).toEqual({ ok: false, reason: 'project is the only one in its window' });

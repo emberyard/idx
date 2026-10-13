@@ -3,7 +3,7 @@ import { existsSync, statSync } from 'node:fs';
 import { mkdir, rm } from 'node:fs/promises';
 import { basename, isAbsolute, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
-import { DAY_MS } from '@idx/protocol/config';
+import { DAY_MS, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, QUICK_CHAT_ID_LENGTH, QUICK_CHAT_NAME_PREFIX } from '@idx/protocol/config';
 import type { Project, ProjectKind } from '@idx/protocol/schemas';
 import type { HostDeps } from '../context.js';
 import { conflict, invalid, notFound } from '../errors.js';
@@ -11,6 +11,8 @@ import { newId } from '../util/ids.js';
 import { isSandboxPath, quickChatFolderName, quickChatName, moveDir, sandboxSlug, titleFromPrompt, uniqueChildPath } from './sandbox.js';
 
 const execFileAsync = promisify(execFile);
+/** A quick chat still carrying its generated `chat-<id>` name. */
+const QUICK_CHAT_PLACEHOLDER = new RegExp(`^${QUICK_CHAT_NAME_PREFIX}-[a-z0-9]{${QUICK_CHAT_ID_LENGTH}}$`);
 
 interface ProjectRow {
   id: string; name: string; path: string; kind: ProjectKind;
@@ -167,6 +169,44 @@ export class ProjectService {
     await moveDir(project.path, dest);
     this.deps.db.prepare("UPDATE projects SET path = ?, kind = 'repo', auto_named = 0 WHERE id = ?").run(dest, project.id);
     return this.changed(project.id);
+  }
+
+  /**
+   * IDX-66: one quick chat = one conversation. "Save as project…" in place: the quick chat becomes a project, its folder
+   * stays exactly where it is (Claude Code resumes by folder, so every conversation in it keeps working) and it may now
+   * hold several chats. An untitled one takes its first chat's title. Idempotent: a project is returned unchanged.
+   */
+  saveAsProject(id: string): Project {
+    const project = this.get(id);
+    if (project.kind !== 'sandbox') return project;
+    const name = QUICK_CHAT_PLACEHOLDER.test(project.name) ? this.firstChatTitle(id) ?? project.name : project.name;
+    this.deps.db.prepare("UPDATE projects SET kind = 'repo', auto_named = 0, name = ? WHERE id = ?").run(name, id);
+    return this.changed(id);
+  }
+
+  /** Conversations (not terminals, not archived) a project holds. */
+  chatCount(id: string): number {
+    const row = this.deps.db.prepare("SELECT COUNT(*) AS n FROM sessions WHERE project_id = ? AND archived = 0 AND kind != 'shell'").get(id) as { n: number };
+    return row.n;
+  }
+
+  /**
+   * IDX-66 migration (every start, idempotent): a quick chat holding more than one conversation (⌘T / Fork before IDX-66)
+   * becomes a project in place. Nothing moves or is deleted; archived quick chats are converted too, so a restore from
+   * Settings ▸ Archive never brings back a multi-conversation quick chat. Returns the converted projects.
+   */
+  convertMultiChatSandboxes(): Project[] {
+    const rows = this.deps.db.prepare(`
+      SELECT p.id FROM projects p
+      WHERE p.kind = 'sandbox'
+        AND (SELECT COUNT(*) FROM sessions s WHERE s.project_id = p.id AND s.archived = 0 AND s.kind != 'shell') > 1
+      ORDER BY p.created_at`).all() as Array<{ id: string }>;
+    return rows.map((r) => this.saveAsProject(r.id));
+  }
+
+  private firstChatTitle(id: string): string | undefined {
+    const rows = this.deps.db.prepare("SELECT title FROM sessions WHERE project_id = ? AND kind != 'shell' ORDER BY created_at").all(id) as Array<{ title: string }>;
+    return rows.map((r) => r.title.trim()).find((t) => t && t !== DEFAULT_SESSION_TITLE && !LEGACY_DEFAULT_SESSION_TITLES.includes(t));
   }
 
   protected insert(p: { name: string; path: string; kind: ProjectKind; autoNamed?: boolean }): Project {
