@@ -1,19 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { classify, endsWithQuestion, TurnTracker } from '../src/turn.js';
+import { classify, TurnTracker } from '../src/turn.js';
 import { errorResult, result } from './fixtures/builders.js';
 
 const ctx = { interrupted: false, durationMs: 192_000, summaryId: 'turn:x', sessionId: 'idx-s1', now: 5 };
 
 describe('turn', () => {
-  it('detects trailing questions, ignoring markdown wrappers', () => {
-    expect(endsWithQuestion('Which DB should I use?')).toBe(true);
-    expect(endsWithQuestion('**Proceed?**  ')).toBe(true);
-    expect(endsWithQuestion('Done.')).toBe(false);
-  });
   it('classifies per spec §6', () => {
-    const base = { interrupted: false, lastText: 'Done.', assistantError: undefined };
+    const base = { interrupted: false, assistantError: undefined };
     expect(classify(result(), base)).toEqual({ status: 'done', attention: 'done' });
-    expect(classify(result(), { ...base, lastText: 'Shall I continue?' })).toEqual({ status: 'needs_you', attention: 'question' });
     expect(classify(errorResult(['boom']), base)).toEqual({ status: 'error', attention: 'error', detail: 'boom' });
     expect(classify(result(), { ...base, assistantError: 'rate_limit' })).toEqual({ status: 'error', attention: 'error', detail: 'rate_limit' });
     expect(classify(errorResult(['x']), { ...base, interrupted: true })).toEqual({ status: 'idle' });
@@ -40,12 +34,13 @@ describe('turn', () => {
     t.finish(result(), ctx);
     expect(t.finish(result(), ctx).summary).toBeUndefined();
   });
-  it('uses only text after the last tool call for question detection', () => {
-    const t = new TurnTracker();
-    t.observe({ kind: 'assistantText', text: 'Should I look?' });
-    t.observe({ kind: 'toolUse', id: 'a', name: 'Read', input: {} });
-    t.observe({ kind: 'assistantText', text: 'Fixed it.' });
-    expect(t.finish(result(), ctx).outcome.status).toBe('done');
+  it('IDX-101: a reply ending in "?" (plain, bold, after tools) finishes as done, never waiting on you', () => {
+    for (const text of ['Shall I continue?', '**Want me to proceed?**  ', 'Which DB should I use?']) {
+      const t = new TurnTracker();
+      t.observe({ kind: 'toolUse', id: 'a', name: 'Read', input: {} });
+      t.observe({ kind: 'assistantText', text });
+      expect(t.finish(result(), ctx).outcome).toEqual({ status: 'done', attention: 'done' });
+    }
   });
   it('IDX-30: carries the turn\'s tokens, time and cost (turn = delta of the CLI\'s running total) in a usage part', () => {
     const t = new TurnTracker();

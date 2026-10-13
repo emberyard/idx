@@ -62,7 +62,7 @@ export interface IdxPreload {
    * ticket 76 the one open rule (main decides): focus the window holding the project; else `here` (this is a main window,
    * open it as a tab); else a new project window. `newWindow` forces a new window for a project open nowhere.
    */
-  openPlace(projectId: string, opts?: { newWindow?: boolean; sessionId?: string }): Promise<{ here: boolean }>;
+  openPlace(projectId: string, opts?: { newWindow?: boolean; sessionId?: string; newChat?: boolean }): Promise<{ here: boolean }>;
   /** Opens an empty new window (File › New Window ⌘⇧N). */
   newWindow(): Promise<void>;
   /** Polish A: reopens the last window the user closed this run; false when there is none. */
@@ -106,6 +106,8 @@ export interface IdxPreload {
   onHost(cb: (host: { port: number; token: string }) => void): () => void;
   onMenuCommand(cb: (command: MenuCommand) => void): () => void;
   onFocusSession(cb: (target: { projectId: string; sessionId: string }) => void): () => void;
+  /** ticket 104: another window asked this one to start a new chat in its project. */
+  onNewChatIn(cb: (target: { projectId: string }) => void): () => void;
   browser: {
     show(projectId: string, bounds: Bounds): void;
     setBounds(projectId: string, bounds: Bounds): void;
@@ -216,7 +218,8 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
     },
     async newWindow() { await b.window.openNew(); },
     reopenClosedWindow: () => b.window.reopenClosed().catch(() => false),
-    closeThisWindow: () => window.close(),
+    // ticket 53: through main (the close button's path: a pop-out docks back, a closed window can be reopened).
+    closeThisWindow: () => { if (b.window.closeSelf) void b.window.closeSelf().catch(() => window.close()); else window.close(); },
     async openExternal(url) { await b.shell.openExternal(url); },
     revealInFinder: (abs) => b.shell.revealInFinder(abs),
     async openInEditor(abs, editor) { await b.shell.openInEditor(abs, editor); },
@@ -236,6 +239,7 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
     onHost: (cb) => b.onHost((h) => cb({ port: h.port, token: h.token })),
     onMenuCommand: (cb) => b.onMenuCommand(cb),
     onFocusSession: (cb) => b.onFocusSession(cb),
+    onNewChatIn: (cb) => (b.onNewChatIn ? b.onNewChatIn(cb) : () => {}),
     browser: {
       show,
       setBounds: (projectId, bounds) => void b.browser.setPanel(projectId, bounds),

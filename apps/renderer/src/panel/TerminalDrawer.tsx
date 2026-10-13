@@ -54,7 +54,7 @@ function DrawerBody({ rootRef: root, projectId, terminalId, cwd, name, height, w
   const b = drawerBounds(windowHeight);
   const h = clamp(height, b);
   return (
-    <div ref={root} role="region" aria-label="Terminal drawer" data-testid="terminal-drawer" style={{ height: h }}
+    <div ref={root} role="region" aria-label="Terminal drawer" data-close-pane="drawer" data-testid="terminal-drawer" style={{ height: h }}
       className={cn('relative flex shrink-0 flex-col border-t border-border bg-background', enter)}>
       <ResizeHandle orientation="horizontal" label="Resize terminal drawer" direction={-1} value={h} min={b.min} max={b.max}
         defaultValue={LAYOUT.drawer.default} onChange={actions.setDrawerHeight} onDragChange={actions.setResizing}

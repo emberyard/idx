@@ -33,12 +33,13 @@ describe('ClaudeDriver status', () => {
     expect(seen.messages.some((m) => m.role === 'system')).toBe(false);
     await driver.stop();
   });
-  it('turn ending in a question → needs_you(question)', async () => {
+  it('IDX-101: a turn whose reply ends in a question finishes as done (only real prompts wait on you)', async () => {
     const { driver, seen } = makeDriver(new FakeTransport(askingQuestion()));
     await driver.start(startOpts);
     await driver.send({ text: 'set up a db' });
-    await until(() => driver.status === 'needs_you', 'question');
-    expect(seen.statuses.at(-1)).toEqual({ status: 'needs_you', attention: 'question' });
+    await until(() => driver.status === 'done', 'done');
+    expect(seen.statuses.at(-1)).toEqual({ status: 'done', attention: 'done' });
+    expect(seen.statuses.some((s) => s.status === 'needs_you')).toBe(false);
     await driver.stop();
   });
   it('error result → error with detail', async () => {

@@ -104,22 +104,24 @@ describe('⌘W and closing tabs (IDX-25)', () => {
     });
     return { store, actions: createActions(createFakeHost(), store) };
   };
-  it('on the last tab ⌘W closes the session view first, then goes Home (the tab is kept, nothing archived)', () => {
+  it('IDX-53 on the last tab ⌘W closes the chat view, the panel, then the tab: Home (nothing archived; ⌘⇧T brings it back)', async () => {
     const { store, actions } = setup(['p1']);
-    actions.closeSession();
+    await actions.closeFocused('main');
     expect(store.getState().activeProjectId).toBe('p1');
     expect(store.getState().activeSessionByProject.p1).toBeNull();
+    expect(store.getState().rightPanel.open).toBe(true);
+    await actions.closeFocused('main');
     expect(store.getState().rightPanel.open).toBe(false);
-    actions.closeSession();
+    await actions.closeFocused('main');
     expect(store.getState().activeProjectId).toBeNull();
-    expect(store.getState().windowProjectIds).toEqual(['p1']);
     expect(store.getState().projects.p1?.archived).toBe(false);
+    await actions.reopenClosed();
+    expect(store.getState().windowProjectIds).toEqual(['p1']);
   });
-  it('with other tabs open ⌘W never goes Home', () => {
+  it('with other tabs open ⌘W on a tab goes to its neighbour, never Home', async () => {
     const { store, actions } = setup(['p1', 'p2']);
-    actions.closeSession();
-    actions.closeSession();
-    expect(store.getState().activeProjectId).toBe('p1');
+    for (let i = 0; i < 3; i++) await actions.closeFocused('main');
+    expect(store.getState().activeProjectId).toBe('p2');
   });
   it('archiving the last tab removes it from the window and lands on Home; Undo puts it back in front', async () => {
     const { useToasts } = await import('../ui/Toast');

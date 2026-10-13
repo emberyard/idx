@@ -7,6 +7,7 @@ import { ChatView } from '../app/ChatView';
 import { SessionHeader } from '../chat/SessionHeader';
 import { ErrorBoundary } from '../app/ErrorBoundary';
 import { useShortcuts } from '../keys/shortcuts';
+import { preload } from '../host/preload';
 import { BrowserView } from '../panel/BrowserView';
 import { DiffView } from '../panel/DiffView';
 import { FilePreview } from '../panel/FilePreview';
@@ -89,6 +90,8 @@ export function ViewWindow() {
   const working = useIdx((s) => { const id = selectActiveSessionId(s); return id ? s.sessions[id]?.status === 'working' : false; });
   useShortcuts({
     'view.dockBack': () => void actions.dockBack(),
+    // ticket 53: ⌘W in a pop-out closes the pop-out window (its view docks back; a chat keeps running).
+    'close.focused': () => preload().closeThisWindow(),
     'composer.focus': () => actions.focusComposer(),
     'turn.stop': () => { if (working) void actions.interrupt(); },
   });

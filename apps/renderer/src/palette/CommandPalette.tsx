@@ -91,7 +91,7 @@ export function CommandPalette() {
       ...(active?.kind === 'sandbox' ? [stripPinnedCmd(active.id)] : []),
       sc('composer.focus', 'Focus the message box', () => actions.focusComposer()),
       sc('composer.pasteScreenshot', 'Attach latest screenshot', () => { runShortcut('composer.pasteScreenshot'); }),
-      sc('session.close', 'Close chat view', () => actions.closeSession()),
+      sc('close.focused', 'Close the chat, panel or tab in focus', () => void actions.closeFocused('main')),
       ...(turnRunning ? [sc('turn.stop', 'Stop the running turn', () => void actions.interrupt())] : []),
       ...(active ? [cmd('reveal-project', 'Reveal project in Finder', () => void preload().revealInFinder(active.path))] : []),
       // ticket 66: the project in front, alone in a new window.

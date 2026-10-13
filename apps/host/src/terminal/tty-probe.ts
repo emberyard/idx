@@ -33,6 +33,13 @@ export function createTtyProbe(exec: Run = run): TtyProbe {
       const line = out.split('\n').find((l) => l.startsWith('n/'))
       return line ? line.slice(1) : null
     },
+    async foreground(pid) {
+      // IDX-53: the tty's foreground process group differs from the shell's own while a command runs.
+      const [tpgid, pgid] = (await exec('/bin/ps', ['-o', 'tpgid=,pgid=', '-p', String(pid)])).trim().split(/\s+/).map(Number)
+      if (!tpgid || tpgid <= 0 || tpgid === pgid) return null
+      const comm = (await exec('/bin/ps', ['-o', 'comm=', '-p', String(tpgid)]).catch(() => '')).trim()
+      return comm ? (comm.split('/').at(-1) ?? comm).replace(/^-/, '') : 'a command'
+    },
     async secretInput(pid) {
       const path = await tty(pid)
       if (!path) return false

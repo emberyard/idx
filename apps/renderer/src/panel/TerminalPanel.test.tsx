@@ -39,7 +39,7 @@ it('hands a session to the CLI, keeps tabs mounted and closes them', async () =>
   expect(screen.getAllByTestId('terminal-view')).toHaveLength(2);
   await waitFor(() => expect(client.calls.some((c) => (c.params as { launch?: unknown }).launch !== undefined)).toBe(true));
   await user.click(screen.getByRole('button', { name: 'Close Claude' }));
-  expect(store.getState().terminals.p1).toHaveLength(1);
+  await waitFor(() => expect(store.getState().terminals.p1).toHaveLength(1));
 });
 
 it('names tabs by the project or "Claude" for a handoff; repeats get a number', async () => {
@@ -85,4 +85,20 @@ it('ticket 76: 40 terminals keep a bounded tab strip with the rest under "N more
   expect(tabs.length).toBeLessThanOrEqual(10);
   expect(tabs.at(-1)).toHaveAttribute('aria-selected', 'true'); // the newest (current) tab stays in the strip
   expect(screen.getByRole('button', { name: /More terminals: \d+ more/ })).toBeInTheDocument();
+});
+
+it('IDX-53: closing a tab whose shell runs a command asks first (Cancel keeps it); at the prompt it closes at once', async () => {
+  const { user, client, store } = setup();
+  await act(async () => { store.setState({ terminals: { p1: [{ id: 'a' }, { id: 'b' }] } }); });
+  client.handlers['terminal.foreground' as never] = ((p: { terminalId: string }) => ({ command: p.terminalId === 'b' ? 'npm' : null })) as never;
+  await user.click(screen.getByRole('button', { name: 'Close idx 2' }));
+  expect(await screen.findByRole('dialog', { name: 'Close idx 2?' })).toHaveTextContent('npm is still running in this terminal');
+  await user.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(store.getState().terminals.p1?.map((t) => t.id)).toEqual(['a', 'b']);
+  await user.click(screen.getByRole('button', { name: 'Close idx 2' }));
+  await user.click(await screen.findByRole('button', { name: 'Close terminal' }));
+  await waitFor(() => expect(store.getState().terminals.p1?.map((t) => t.id)).toEqual(['a']));
+  expect(store.getState().closedTabs.at(-1)).toEqual({ kind: 'terminal', projectId: 'p1' });
+  await user.click(screen.getByRole('button', { name: 'Close idx' }));
+  await waitFor(() => expect(store.getState().terminals.p1).toEqual([]));
 });

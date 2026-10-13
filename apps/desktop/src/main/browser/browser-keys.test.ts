@@ -16,6 +16,9 @@ describe('browserKeyAction (IDX-65)', () => {
     expect(browserKeyAction(k('ˆ', { meta: true, alt: true }, 'KeyI'))).toBe('devtools');
     expect(browserKeyAction(k('˜', { meta: true, alt: true }, 'KeyN'))).toBe('popOut');
     expect(browserKeyAction(k('l', { meta: true }))).toBe('address');
+    // IDX-53: ⌘W in the page closes that tab (never the page's own handler, never the window).
+    expect(browserKeyAction(k('w', { meta: true }))).toBe('close');
+    expect(browserKeyAction(k('w', { meta: true, shift: true }))).toBeNull();
   });
   it('leaves everything else (and key-ups) to the page', () => {
     expect(browserKeyAction(k('f'))).toBeNull();

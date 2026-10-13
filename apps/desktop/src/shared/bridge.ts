@@ -73,7 +73,8 @@ export type BrowserCommand =
   | { type: 'clearConsole' }
   | { type: 'openIn'; app: 'default' | 'chrome' };
 /** A browser shortcut pressed while the page had focus that the panel's UI handles (find bar, address field, device toolbar). */
-export interface BrowserUiRequest { projectId: string; tabId: string; action: 'find' | 'address' | 'device' }
+/** IDX-53: `close` = ⌘W in the page (the tab closes; in a pop-out window, that window). */
+export interface BrowserUiRequest { projectId: string; tabId: string; action: 'find' | 'address' | 'device' | 'close' }
 
 
 export type ProjectSlot = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
@@ -163,9 +164,15 @@ export interface IdxBridge {
      * IDX-76 the one open rule: focus the window that has the project; else open it here when this is a main window
      * (`here: true`, the renderer adds the tab); else a new window for it. `newWindow` forces a new window.
      */
-    openPlace(projectId: string, opts?: { newWindow?: boolean; sessionId?: string }): Promise<{ here: boolean; windowId: string }>;
+    /** IDX-104: `newChat` = the window that ends up holding the project (not this one) starts a new chat there. */
+    openPlace(projectId: string, opts?: { newWindow?: boolean; sessionId?: string; newChat?: boolean }): Promise<{ here: boolean; windowId: string }>;
     /** Polish A: reopens the last window the user closed this run (true), or false when there is none. */
     reopenClosed(): Promise<boolean>;
+    /**
+     * IDX-53: closes this window through main, exactly like its close button. A renderer `window.close()` skips the
+     * window's `close` event, so a pop-out never docked back and a project window left no ⌘⇧T record.
+     */
+    closeSelf(): Promise<void>;
     /** Pops the native project-tab context menu ("Move to Window ›"). */
     showProjectMenu(projectId: string): Promise<void>;
     onState(cb: (state: WindowState) => void): Unsubscribe;
@@ -269,6 +276,8 @@ export interface IdxBridge {
   };
   onMenuCommand(cb: (command: MenuCommand) => void): Unsubscribe;
   onFocusSession(cb: (target: { projectId: string; sessionId: string }) => void): Unsubscribe;
+  /** IDX-104: another window asked for a new chat in this window's project (held until the app subscribes). */
+  onNewChatIn(cb: (target: { projectId: string }) => void): Unsubscribe;
 }
 
 declare global {

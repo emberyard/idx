@@ -78,7 +78,9 @@ function useDesktopSignals() {
     });
     // ticket 7: a popped-out view came home to this window: bring its session / tab forward.
     const offDocked = preload().views.onDocked((v) => { void actions.adoptDockedView(v); });
-    return () => { offFocus(); offWindow(); offDocked(); };
+    // ticket 104: "New chat in this project" from another window: the chat starts here, composer focused.
+    const offNewChat = preload().onNewChatIn(({ projectId }) => { void actions.startNewChatHere(projectId); });
+    return () => { offFocus(); offWindow(); offDocked(); offNewChat(); };
   }, [actions, client, store]);
 }
 

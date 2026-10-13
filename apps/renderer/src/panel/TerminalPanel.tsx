@@ -4,12 +4,14 @@ import { poppedElsewhere, projectLabel } from '../store/selectors';
 import { useShallow } from 'zustand/react/shallow';
 import type { IdxState } from '../store/store';
 import { PoppedOutStub } from '../views/PoppedOutStub';
-import { type ComponentProps, useState } from 'react';
+import { type ComponentProps, useEffect, useRef, useState } from 'react';
 import { GEMINI_CLI, LIST_CAPS, RENDERER } from '#config';
 import { splitTabs, TabOverflowMenu } from '../ui/TabOverflow';
 import { cn } from '../lib/cn';
 import { basename } from '../lib/fileUrl';
-import { useActions, useIdx } from '../store/context';
+import { useActions, useClient, useIdx } from '../store/context';
+import { type PanelCloseResult, registerPanelCloser } from '../store/closeFocused';
+import { Dialog } from '../ui/Dialog';
 import { EMPTY_TERMINALS, type TerminalTab } from '../store/store';
 import { TerminalView, useTerminalRegistry } from '../terminal';
 import { Button, EmptyState, IconButton } from '../ui';
@@ -59,13 +61,51 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
     return out;
   }));
   const currentTab = tabs.find((t) => t.id === current);
+  const client = useClient();
+  // ticket 53: closing a tab whose shell runs a command (npm, a server, a build) asks first; closing stops it.
+  const [ask, setAsk] = useState<{ id: string; label: string; command: string; closePanel: boolean } | null>(null);
+  const closeBtn = useRef<HTMLButtonElement>(null);
+  const doClose = (id: string, closePanel: boolean) => {
+    actions.closeTerminal(projectId, id);
+    registry.dispose(id);
+    actions.noteClosed({ kind: 'terminal', projectId });
+    if (closePanel) { actions.closePanel(); actions.focusComposer(); }
+  };
+  /** × and ⌘W: `viaKey` closes the panel with its last tab (× leaves the empty panel, as before). */
+  const requestClose = async (id: string, viaKey: boolean): Promise<PanelCloseResult> => {
+    const last = tabs.length <= 1;
+    const r = await client.call('terminal.foreground', { terminalId: id }).catch(() => null);
+    if (r?.command) {
+      setAsk({ id, label: labels[tabs.findIndex((t) => t.id === id)] ?? 'Terminal', command: r.command, closePanel: viaKey && last });
+      return 'pending';
+    }
+    doClose(id, false);
+    return last ? 'last' : 'closed';
+  };
+  const closeCurrent = useRef<() => Promise<PanelCloseResult>>(async () => 'none');
+  // A tab popped out into its own window is closed there (⌘W in that window), never from here: the panel goes instead.
+  closeCurrent.current = async () => (current && !popped[current] ? requestClose(current, true) : 'none');
+  useEffect(() => registerPanelCloser('terminal', () => closeCurrent.current()), []);
+  const confirmDialog = (
+    <Dialog open={ask !== null} onOpenChange={(o) => { if (!o) setAsk(null); }} initialFocusRef={closeBtn}
+      title={`Close ${ask?.label ?? 'terminal'}?`}
+      description={`${ask?.command ?? 'A command'} is still running in this terminal. Closing the tab stops it.`}>
+      <div className="flex items-center justify-end gap-2 p-4">
+        <Button variant="outline" onClick={() => setAsk(null)}>Cancel</Button>
+        <Button ref={closeBtn} onClick={() => { const a = ask; setAsk(null); if (a) doClose(a.id, a.closePanel); }}>Close terminal</Button>
+      </div>
+    </Dialog>
+  );
   // ticket 76: many terminals = the first few as tabs (the current one always among them) and the rest in "N more".
   const strip = splitTabs(tabs.map((tab, i) => ({ id: tab.id, tab, i })), current, LIST_CAPS.tabStrip);
 
   if (tabs.length === 0 || !current) {
     return (
-      <EmptyState icon={SquareTerminal} title="No terminal yet" description="Opens in the project folder."
-        action={<Button size="sm" onClick={() => void actions.openTerminal()}>New terminal</Button>} />
+      <>
+        <EmptyState icon={SquareTerminal} title="No terminal yet" description="Opens in the project folder."
+          action={<Button size="sm" onClick={() => void actions.openTerminal()}>New terminal</Button>} />
+        {confirmDialog}
+      </>
     );
   }
   return (
@@ -74,7 +114,7 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
         {strip.visible.map(({ tab: t, i }) => (
           <div key={t.id} className={cn('flex h-control-xs shrink-0 items-center rounded-md text-xs', t.id === current ? 'bg-hover text-foreground' : 'text-muted-foreground')}>
             <button type="button" role="tab" aria-selected={t.id === current} onClick={() => setActive(t.id)} className="h-full px-2">{labels[i]}</button>
-            <IconButton label={`Close ${labels[i]}`} size="xs" variant="ghost-muted" onClick={() => { actions.closeTerminal(projectId, t.id); registry.dispose(t.id); }}><X /></IconButton>
+            <IconButton label={`Close ${labels[i]}`} size="xs" variant="ghost-muted" onClick={() => void requestClose(t.id, false)}><X /></IconButton>
           </div>
         ))}
         <TabOverflowMenu label="More terminals" tabs={strip.overflow.map(({ id, i }) => ({ id, label: labels[i] ?? '' }))} onSelect={setActive} />
@@ -98,6 +138,7 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
           );
         })}
       </div>
+      {confirmDialog}
     </div>
   );
 }

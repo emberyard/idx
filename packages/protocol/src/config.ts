@@ -750,6 +750,8 @@ export const RENDERER = {
   filePickerLimit: 50,
   paletteLimit: 40,
   terminalInitial: { cols: 80, rows: 24 },
+  /** IDX-104: a window asked (from another window) to start a new chat waits at most this long for its own boot. */
+  newChatInBootWaitMs: 30_000,
   terminalOnlyCommands: ['login', 'logout', 'plugin', 'hooks', 'memory', 'voice', 'vim', 'theme', 'config', 'doctor'],
   fileUrlScheme: 'idx-file',
   storage: { theme: 'idx.theme', prefs: 'idx.prefs', updateDismissed: 'idx.update.dismissed', windowsTipDismissed: 'idx.tip.windows' },
@@ -1349,14 +1351,17 @@ export const SHORTCUTS = [
   { id: 'window.new', keys: ['mod+shift+n'], label: 'New window', scope: 'app', menu: 'file', menuLabel: 'New Window' },
   { id: 'project.open', keys: ['mod+o'], label: 'Add folder as project', scope: 'app', menu: 'file', menuLabel: 'Add Folder as Project…', command: 'open-project' },
   /**
-   * ⌘W (decision D3 pending): closes the session VIEW, never data. Deselects the session and collapses
-   * the right panel (back to the project's empty composer); in Settings it closes Settings. On the only
-   * tab with nothing left to close it goes Home (IDX-25; the tab stays in the strip). Nothing is archived
-   * or deleted, so it is safe to press by habit. Labelled for exactly that until D3 lands.
+   * ⌘W (decision D3, IDX-53): closes whatever has focus, like a browser or VS Code, and never deletes anything. In a
+   * project window: Settings → the focused tab in the focused pane (a Browser tab; a Terminal tab, asking first while a
+   * command runs) → that pane (Files / Diff panel, the terminal drawer; a panel whose last tab closed goes with it) → the
+   * chat in front (it keeps running) → the drawer, then the panel → the project tab → a project's own window once it holds
+   * nothing. A main window stops at Home (never closes, never quits). A pop-out window closes (its view docks back).
+   * ⌘⇧T reopens the last closed chat, panel, tab or window. Order in full: renderer store/closeFocused.ts.
    */
-  { id: 'session.close', keys: ['mod+w'], label: 'Close chat view', scope: 'app', menu: 'file', menuLabel: 'Close Chat View', command: 'close-session-view' },
+  { id: 'close.focused', keys: ['mod+w'], label: 'Close the focused tab, panel or window', scope: 'app', menu: 'file', menuLabel: 'Close', command: 'close-focused' },
   { id: 'window.close', keys: ['mod+shift+w'], label: 'Close window', scope: 'app', menu: 'file' },
-  // Polish A (IDX-60): the last closed tab or popped-out view in this window; with none, the last closed window.
+  // Polish A (IDX-60) + IDX-53: the last thing ⌘W closed in this window (chat, panel, drawer, Browser or Terminal tab,
+  // project tab, popped-out view); with none, the last closed window.
   { id: 'tab.reopen', keys: ['mod+shift+t'], label: 'Reopen closed tab or window', scope: 'app', menu: 'file', menuLabel: 'Reopen Closed Tab', command: 'reopen-closed' },
   { id: 'settings.open', keys: ['mod+,'], label: 'Settings', scope: 'app', menu: 'app', menuLabel: 'Settings…', command: 'settings' },
   { id: 'composer.pasteScreenshot', keys: ['mod+shift+v'], label: 'Attach latest screenshot', scope: 'app', menu: 'edit', menuLabel: 'Paste Last Screenshot', command: 'paste-last-screenshot' },

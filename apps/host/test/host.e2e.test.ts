@@ -71,10 +71,11 @@ describe('host end-to-end', () => {
     const session = await a.call('session.create', { projectId: project.id, kind: 'claude' });
     await a.call('session.send', { id: session.id, input: { text: 'ready?' } });
 
-    await waitFor(() => (statuses.includes('needs_you') ? true : undefined));
-    expect(statuses).toEqual(['working', 'needs_you']);
+    // IDX-101: a reply ending in "?" finishes the turn (done), it does not wait on the user.
+    await waitFor(() => (statuses.includes('done') ? true : undefined));
+    expect(statuses).toEqual(['working', 'done']);
     const items = await waitFor(() => attention.at(-1)?.items);
-    expect(items).toEqual([expect.objectContaining({ sessionId: session.id, kind: 'question' })]);
+    expect(items).toEqual([expect.objectContaining({ sessionId: session.id, kind: 'done' })]);
     const history = await b.call('session.messages', { id: session.id });
     expect(history.messages.map((m) => m.role)).toEqual(['user', 'assistant']);
   });

@@ -6,6 +6,15 @@ import { ABOUT, DATA_REMOVAL, RENDERER, OBSERVABILITY } from '#config';
 import { preload } from '../host/preload';
 import { selectActiveSessionId, sidebarSessionIds, stripOrder } from '../store/selectors';
 import { useOverlayStore } from '../ui/overlay';
+import { paneOf } from '../store/closeFocused';
+
+/** ticket 53: the element ⌘W acts on: the focused one, else the last one clicked (a click on plain text focuses nothing). */
+let lastPointer: Element | null = null;
+export function focusedPaneNow(): ReturnType<typeof paneOf> {
+  const a = document.activeElement;
+  const el = a && a !== document.body ? a : lastPointer?.isConnected ? lastPointer : null;
+  return paneOf(el);
+}
 
 /** Text inputs, selects and contenteditables (incl. the terminal's xterm textarea) keep Esc for themselves. */
 const isEditable = (t: EventTarget | null): boolean =>
@@ -52,7 +61,8 @@ export function useGlobalShortcuts() {
     'chat.new': () => void actions.newChat(),
     'home.go': () => actions.goHome(),
     'session.new': () => void actions.newSession(),
-    'session.close': () => actions.closeSession(),
+    // ticket 53 (D3): ⌘W closes what has focus (store/closeFocused.ts). An open dialog or menu keeps it (Esc closes those).
+    'close.focused': () => { if (useOverlayStore.getState().count === 0) void actions.closeFocused(focusedPaneNow()); },
     'tab.reopen': () => void actions.reopenClosed(),
     'settings.open': () => actions.openSettings(),
     'project.open': () => void actions.addFolder(),
@@ -74,6 +84,11 @@ export function useGlobalShortcuts() {
       if (id) void actions.openProject(id);
     },
   });
+  useEffect(() => {
+    const onDown = (e: PointerEvent) => { lastPointer = e.target instanceof Element ? e.target : null; };
+    window.addEventListener('pointerdown', onDown, true);
+    return () => window.removeEventListener('pointerdown', onDown, true);
+  }, []);
   // Esc stops the turn from anywhere that does not own Esc itself: not in a text field (the composer
   // handles its own Esc), not while a dialog/menu is open, not when a surface already consumed it.
   useEffect(() => {

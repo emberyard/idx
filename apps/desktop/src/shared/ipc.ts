@@ -9,6 +9,8 @@ export const IPC = {
   windowFocusProject: 'idx:window:focus-project',
   windowOpenPlace: 'idx:window:open-place',
   windowReopenClosed: 'idx:window:reopen-closed',
+  /** IDX-53: the asking window closes as if the user clicked its close button (main's close path: dock back, ⌘⇧T record). */
+  windowCloseSelf: 'idx:window:close-self',
   windowProjectMenu: 'idx:window:project-menu',
   browserOpen: 'idx:browser:open',
   browserClose: 'idx:browser:close',
@@ -62,6 +64,8 @@ export const IPC = {
   hostChanged: 'idx:host:changed',
   menuCommand: 'idx:menu:command',
   focusSession: 'idx:focus-session',
+  /** IDX-104: start a new chat in this window's project (asked for from another window). */
+  newChatIn: 'idx:new-chat-in',
   browserTabs: 'idx:browser:tabs',
   browserDevServersChanged: 'idx:browser:dev-servers-changed',
   browserUi: 'idx:browser:ui',

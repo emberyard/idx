@@ -3,20 +3,20 @@ import type { DriverMessage, FileChange, Part, StatusEvent } from '@idx/protocol
 import { aggregate, changeFor, isFileTool } from './files-changed.js';
 import type { MapperEvent } from './mapper.js';
 
-export function endsWithQuestion(text: string): boolean {
-  return text.trim().replace(/[\s*_`)\]"'\u201d\u2019]+$/u, '').endsWith('?');
-}
-
+/**
+ * How a finished turn ends. IDX-101 (same rule as Gemini, IDX-93): a reply that ends with "?" is a finished turn
+ * (done), never "waiting on you". Waiting means a real prompt only: a permission, an AskUserQuestion or a plan
+ * approval, which arrive as permission requests (driver `onRequest`), never from the reply's wording.
+ */
 export function classify(
   result: SDKResultMessage,
-  s: { interrupted: boolean; lastText: string; assistantError: string | undefined },
+  s: { interrupted: boolean; assistantError: string | undefined },
 ): StatusEvent {
   if (s.interrupted) return { status: 'idle' };
   if (result.subtype !== 'success') return { status: 'error', attention: 'error', detail: result.errors.join('\n') || result.subtype };
   if (result.is_error || s.assistantError !== undefined) {
     return { status: 'error', attention: 'error', detail: s.assistantError ?? result.result };
   }
-  if (endsWithQuestion(s.lastText)) return { status: 'needs_you', attention: 'question' };
   return { status: 'done', attention: 'done' };
 }
 
@@ -26,7 +26,6 @@ export class TurnTracker {
   #uses = new Map<string, { name: string; input: unknown }>();
   #changes: FileChange[] = [];
   #toolCount = 0;
-  #lastText = '';
   #assistantError: string | undefined;
   /** The CLI's running cost estimate at the previous result (its total is cumulative per query()). */
   #lastTotalCost = 0;
@@ -38,7 +37,6 @@ export class TurnTracker {
         // A subagent's edits count as files changed by the turn; its tool calls are the subagent card's, not ours.
         if (ev.sub === true) break;
         this.#toolCount += 1;
-        this.#lastText = '';
         break;
       case 'toolResult': {
         const use = this.#uses.get(ev.id);
@@ -47,9 +45,6 @@ export class TurnTracker {
         if (change) this.#changes.push(change);
         break;
       }
-      case 'assistantText':
-        this.#lastText = ev.text;
-        break;
       case 'assistantError':
         this.#assistantError = ev.code;
         break;
@@ -89,11 +84,10 @@ export class TurnTracker {
     if (files.length > 0) parts.push({ type: 'files_changed', files });
     const usage = this.#usage(result, ctx.durationMs);
     if (usage) parts.push(usage);
-    const outcome = classify(result, { interrupted: ctx.interrupted, lastText: this.#lastText, assistantError: this.#assistantError });
+    const outcome = classify(result, { interrupted: ctx.interrupted, assistantError: this.#assistantError });
     this.#uses = new Map();
     this.#changes = [];
     this.#toolCount = 0;
-    this.#lastText = '';
     this.#assistantError = undefined;
     const summary: DriverMessage | undefined = parts.length > 0
       ? { id: ctx.summaryId, sessionId: ctx.sessionId, role: 'system', parts, ts: ctx.now }

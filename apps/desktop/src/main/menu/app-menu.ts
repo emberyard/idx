@@ -55,7 +55,7 @@ export function buildAppMenuTemplate(d: AppMenuDeps): MenuItemConstructorOptions
         sep,
         sc('tab.reopen'),
         sep,
-        sc('session.close'),
+        sc('close.focused'),
         { role: 'close', accelerator: accel('window.close') },
       ],
     },

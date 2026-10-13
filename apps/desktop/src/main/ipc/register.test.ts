@@ -90,6 +90,25 @@ describe('registerIpc', () => {
     await call(IPC.windowOpenPlace, ev(), 'p9', { newWindow: true });
     expect(d.windows.openPlace).toHaveBeenLastCalledWith('p9', 'w1', { newWindow: true });
   });
+  it('IDX-53: close-self closes the asking window through main (the close button path), never another one', async () => {
+    const { d, call, ev } = setup();
+    const closeWindow = vi.fn();
+    (d as { closeWindow?: unknown }).closeWindow = closeWindow;
+    await call(IPC.windowCloseSelf, ev());
+    expect(closeWindow).toHaveBeenCalledWith('w1');
+  });
+  it('IDX-104: newChat asks the window that holds the project to start the chat there (never the asking window)', async () => {
+    const { d, call, ev } = setup();
+    const newChatIn = vi.fn();
+    (d as { newChatIn?: unknown }).newChatIn = newChatIn;
+    expect(await call(IPC.windowOpenPlace, ev(), 'p2', { newChat: true })).toEqual({ windowId: 'w2', here: false });
+    expect(newChatIn).toHaveBeenCalledWith('w2', 'p2', false);
+    newChatIn.mockClear();
+    await call(IPC.windowOpenPlace, ev(), 'p1', { newChat: true }); // already here: the asking window starts it itself
+    expect(newChatIn).not.toHaveBeenCalled();
+    await call(IPC.windowOpenPlace, ev(), 'p2', {}); // no newChat: focus only, as before
+    expect(newChatIn).not.toHaveBeenCalled();
+  });
   it('drag sends never throw into the main process', () => {
     const { d, call, ev } = setup();
     call(IPC.dragStart, ev(), 'p1');

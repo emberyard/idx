@@ -1,4 +1,4 @@
-import { BrowserWindow, Menu, app, crashReporter, dialog, ipcMain, nativeTheme, powerMonitor, safeStorage, screen, shell } from 'electron';
+import { BrowserWindow, Menu, app, crashReporter, dialog, ipcMain, nativeTheme, powerMonitor, safeStorage, screen, shell, webContents } from 'electron';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { arch, cpus, freemem, homedir, release, totalmem, uptime as osUptime } from 'node:os';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -232,6 +232,14 @@ async function main(): Promise<void> {
       browserState: (projectId: string) => browser.state(projectId),
       devServers: (projectId: string) => devScanner.current(projectId),
       browserPages: () => debugPages(),
+      // IDX-53 live check: a key pressed in a Browser page (as the OS sends it: main's before-input-event sees it first).
+      pageKey: (url: string, keyCode: string, modifiers: string[]) => {
+        const wc = webContents.getAllWebContents().find((w) => !w.isDestroyed() && w.getURL() === url);
+        if (!wc) return false;
+        wc.sendInputEvent({ type: 'keyDown', keyCode, modifiers: modifiers as never });
+        wc.sendInputEvent({ type: 'keyUp', keyCode, modifiers: modifiers as never });
+        return true;
+      },
       // Late-bound (declared below): the notification / Dock path, and a clean quit for the restart check.
       focusSession: (projectId: string, sessionId: string) => { hookFocusSession?.(projectId, sessionId); },
       quit: () => { app.quit(); },
@@ -319,11 +327,13 @@ async function main(): Promise<void> {
         void host.viewList().then((all) => { const v = all.find((x) => x.kind === 'browser' && x.ref.tabId === tabId); if (v) void views.dock(v.id); });
         return;
       }
-      if (action !== 'find' && action !== 'address' && action !== 'device') return;
+      if (action !== 'find' && action !== 'address' && action !== 'device' && action !== 'close') return;
       const targets = new Set<string>();
       const wid = windows.windowOf(projectId);
       if (wid) targets.add(wid);
       void browserViewWindow(tabId).then((pop) => {
+        // IDX-53: ⌘W goes to the one window showing the page: its pop-out window when popped out, else the project's.
+        if (action === 'close' && pop) targets.clear();
         if (pop) targets.add(pop);
         for (const t of targets) windows.send(t, IPC.browserUi, { projectId, tabId, action });
       });
@@ -544,6 +554,14 @@ async function main(): Promise<void> {
       captureTab: (tabId) => saveClipboardImageTo(clipboardImageDir, () => browser.capture(tabId)),
       captureFullTab: (tabId) => saveClipboardImageTo(clipboardImageDir, () => browser.captureFull(tabId)),
       browserViewWindow,
+      closeWindow: (wid) => { factory.browserWindow(wid)?.close(); },
+      // IDX-104: a window main just opened gets the request once its page has loaded (the preload holds it until the app
+      // subscribes); a window already up gets it now.
+      newChatIn: (wid, projectId, fresh) => {
+        const deliver = (): void => windows.send(wid, IPC.newChatIn, { projectId });
+        const wc = fresh ? factory.browserWindow(wid)?.webContents : undefined;
+        if (wc) wc.once('did-finish-load', deliver); else deliver();
+      },
       devServers: (projectId) => devScanner.current(projectId),
       openInChrome: async (url) => {
         if ((await execText('open', ['-a', C.CHROME_APP_NAME, url], C.SHELL_TIMEOUT_MS.openEditor, true)) === null) await shell.openExternal(url);
