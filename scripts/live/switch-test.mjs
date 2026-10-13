@@ -12,12 +12,13 @@
 //      same window; Go there; Dock back; closing a pop-out docks it back;
 //   4. relaunch: the pop-out comes back on its chat, survives a move/resize, Go there and Dock back still work.
 // Exit 0 only when every check passes. Results (JSON) and CDP captures go to outDir (default: a temp folder).
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { STATE, clickButton, hostRpc, launch, log, rendererFor, results, sleep, until } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-switch-'));
+mkdirSync(OUT, { recursive: true });
 const DIR = mkdtempSync(join(tmpdir(), 'idx-switch-scratch-'));
 const PORTS = { cdp: 9471, inspector: 9472 };
 const { list, check } = results();
