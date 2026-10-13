@@ -29,6 +29,7 @@ function setup() {
       state: vi.fn((projectId: string) => ({ projectId, tabs: [], recent: [] })), clearPanel: vi.fn(), onWindowFront: vi.fn(),
       setTabPanel: vi.fn(), command: vi.fn(), consoleOf: vi.fn(() => []),
     },
+    views: { popOut: vi.fn(async () => ({ ok: true as const, windowId: 'v1', existing: false })), dock: vi.fn(async () => undefined), dockWindow: vi.fn(async () => {}), focusView: vi.fn(async () => true) },
     browserViewWindow: vi.fn(async (tabId: string) => (tabId === 't2' ? 'w1' : undefined)),
     devServers: vi.fn(() => [{ url: 'http://localhost:5173', port: 5173, pid: 9, process: 'node' }]),
     updater: { check: vi.fn(), install: vi.fn(async () => {}), getStatus: vi.fn(() => ({ phase: 'idle' as const })) },
@@ -120,6 +121,14 @@ describe('registerIpc', () => {
     expect(() => call(IPC.browserCommand, ev(), 't1', { type: 'zoom', dir: 'sideways' })).toThrow(/invalid arguments/);
     expect(() => call(IPC.browserCommand, ev(), 't1', { type: 'device', device: { id: 'x', width: 10, height: 10, dpr: 1, mobile: true, touch: true, rotated: false } })).toThrow(/invalid arguments/);
     expect(call(IPC.browserDevServers, ev(), 'p1')).toEqual([expect.objectContaining({ port: 5173 })]);
+  });
+  it('IDX-65: a browser pop-out may only name a tab of that same project', () => {
+    const { d, call, ev } = setup();
+    // t2 belongs to p2 (not in this window's p1): popping it out "as p1" is refused before it reaches the views.
+    expect(() => call(IPC.viewPopOut, ev(), { kind: 'browser', projectId: 'p1', ref: { tabId: 't2' } })).toThrow(/not in this project/);
+    expect(d.views!.popOut).not.toHaveBeenCalled();
+    call(IPC.viewPopOut, ev(), { kind: 'browser', projectId: 'p1', ref: { tabId: 't1' } });
+    expect(d.views!.popOut).toHaveBeenCalledWith('w1', { kind: 'browser', projectId: 'p1', ref: { tabId: 't1' } });
   });
   it('openExternal only allows safe schemes', async () => {
     const { d, call, ev } = setup();

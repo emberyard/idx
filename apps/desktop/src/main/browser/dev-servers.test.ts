@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DEV_SERVER } from '@idx/protocol/config-desktop';
-import { attribute, DevServerScanner, parseCwds, parseListeners, parseProcs, scanDevServers, type ScannerDeps } from './dev-servers';
+import { attribute, DevServerScanner, isInspectorPort, parseCwds, parseListeners, parseProcs, scanDevServers, type ScannerDeps } from './dev-servers';
 
 const PROJECT = '/Users/r/code/shop';
 const PARENT = '/Users/r/code'; // a folder above the project: the claude-mem worker's cwd lived in one like it
@@ -84,7 +84,7 @@ describe('scanDevServers', () => {
       return LSOF;
     },
     // postgres does not speak HTTP
-    probe: async (port) => port !== 5432,
+    probe: async (port) => (port === 5432 ? null : 'http'),
     projects: () => [{ id: 'shop', path: PROJECT }],
     ownPids: () => new Set([IDX, HOST]),
     ignoreCommands: DEV_SERVER.ignoreCommands,
@@ -113,5 +113,39 @@ describe('scanDevServers', () => {
     await s.tick();
     expect(emit).toHaveBeenLastCalledWith('shop', [expect.objectContaining({ port: 8080 })]);
     expect(s.current('shop').map((x) => x.port)).toEqual([8080]);
+  });
+});
+
+describe('verifier follow-ups (IDX-65)', () => {
+  const base = { procs: parseProcs(PS), ignoreCommands: DEV_SERVER.ignoreCommands, ownPids: new Set([IDX, HOST]), maxAncestors: 4 };
+  it('a project whose own folder is named claude-mem still has its servers', () => {
+    const root = '/Users/r/code/claude-mem-app';
+    const procs = new Map([[10, { ppid: 1, command: `node ${root}/node_modules/.bin/vite` }]]);
+    const got = attribute({ ...base, procs, listeners: [{ pid: 10, port: 5173 }], cwds: new Map([[10, root]]), projects: [{ id: 'cm', path: root }] });
+    expect(got.map((c) => c.port)).toEqual([5173]);
+  });
+  it('node --inspect ports are debugger endpoints, not dev servers', () => {
+    expect(isInspectorPort('node --inspect=127.0.0.1:4571 server.js', 4571)).toBe(true);
+    expect(isInspectorPort('node --inspect server.js', 9229)).toBe(true);
+    expect(isInspectorPort('node --inspect=127.0.0.1:4571 server.js', 3000)).toBe(false);
+    expect(isInspectorPort('node server.js', 9229)).toBe(false);
+    const procs = new Map([[10, { ppid: 1, command: 'node --inspect=4571 server.js' }]]);
+    const got = attribute({ ...base, procs, listeners: [{ pid: 10, port: 4571 }, { pid: 10, port: 3000 }], cwds: new Map([[10, PROJECT]]), projects: [{ id: 'shop', path: PROJECT }] });
+    expect(got.map((c) => c.port)).toEqual([3000]);
+  });
+  it('HTTPS-only dev servers are listed with an https URL; a known server is not probed again', async () => {
+    const probe = vi.fn(async (port: number) => (port === 8080 ? 'https' as const : port === 5432 ? null : 'http' as const));
+    const d: ScannerDeps = {
+      exec: async (file, args) => (file === 'ps' ? PS : args.includes('cwd') ? [...CWDS].flatMap(([p, c]) => [`p${p}`, 'fcwd', `n${c}`]).join('\n') : LSOF),
+      probe, projects: () => [{ id: 'shop', path: PROJECT }], ownPids: () => new Set([IDX, HOST]),
+      ignoreCommands: DEV_SERVER.ignoreCommands, maxAncestors: 4, emit: vi.fn(),
+    };
+    const first = await scanDevServers(d);
+    expect(first.get('shop')!.find((s) => s.port === 8080)!.url).toBe('https://localhost:8080');
+    const known = new Map(first.get('shop')!.map((s) => [`shop:${s.port}:${s.pid}`, s]));
+    probe.mockClear();
+    const again = await scanDevServers(d, known);
+    expect(probe).toHaveBeenCalledTimes(1); // only postgres, never verified
+    expect(again.get('shop')).toEqual(first.get('shop'));
   });
 });

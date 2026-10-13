@@ -66,6 +66,7 @@ function setup(saved?: SavedBrowser) {
     ...(saved ? { saved } : {}),
     persist: (st) => persisted.push(st),
     onKey: (_p, tabId, a) => keys.push(`${tabId}:${a}`),
+    onTabClosed: (_p, tabId) => keys.push(`${tabId}:closed`),
   });
   return { bm, views, hosts, emitted, persisted, keys };
 }
@@ -285,6 +286,13 @@ describe('IDX-65 pop-out', () => {
     bm.onWindowClosed('v1');
     expect(hosts.w1!.children.has(views[0]!)).toBe(true);
     expect(bm.list('p1')[0]!.poppedWindowId).toBeNull();
+  });
+  it('closing a popped-out tab tells main (its view window and row must go: no orphan window)', () => {
+    const { bm, keys } = setup();
+    const id = bm.openTab('p1', 'a.dev');
+    bm.setTabPanel('v1', id, { x: 0, y: 0, width: 600, height: 800 });
+    bm.closeTab(id);
+    expect(keys).toContain(`${id}:closed`);
   });
 });
 

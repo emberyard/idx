@@ -981,6 +981,8 @@ export const BROWSER = {
   dprMax: 5,
   /** Screen orientation angle CDP reports for a rotated (landscape) device. */
   landscapeAngle: 90,
+  /** DevTools close events this soon after IDX switched or closed DevTools itself are not the user closing them. */
+  devtoolsSwitchGraceMs: 1_000,
   /** Touch points a touch-emulated device reports. */
   maxTouchPoints: 5,
   /** A favicon bigger than this is not shown (bytes). */

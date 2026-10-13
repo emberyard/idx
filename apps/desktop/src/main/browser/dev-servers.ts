@@ -1,3 +1,4 @@
+import { DEV_SERVER } from '@idx/protocol/config-desktop';
 import type { DevServer } from '../../shared/bridge';
 
 /**
@@ -91,23 +92,32 @@ export function attribute(i: AttributeInput): Candidate[] {
   for (const l of i.listeners) {
     if (i.ownPids.has(l.pid)) continue;
     const command = i.procs.get(l.pid)?.command ?? '';
-    if (i.ignoreCommands.some((s) => command.includes(s))) continue;
+    if (isInspectorPort(command, l.port)) continue; // `node --inspect`: a debugger endpoint, not a web app
     let project: ProjectRoot | undefined;
+    let fromDaemon = false;
     for (const pid of lineage(l.pid, i.procs, i.ownPids, i.maxAncestors)) {
-      const cmd = i.procs.get(pid)?.command ?? '';
-      if (pid !== l.pid && i.ignoreCommands.some((s) => cmd.includes(s))) break; // spawned by a tool daemon
       const cwd = i.cwds.get(pid);
-      if (cwd === undefined) continue;
-      project = roots.find((r) => isInside(cwd, r.path));
-      if (project) break;
+      const hit = cwd === undefined ? undefined : roots.find((r) => isInside(cwd, r.path));
+      // A tool daemon (pattern in its command line, not merely in the project's own folder name) never counts.
+      const cmd = i.procs.get(pid)?.command ?? '';
+      const bare = roots.reduce((c, r) => c.split(r.path).join(''), cmd);
+      if (i.ignoreCommands.some((s) => bare.includes(s))) { fromDaemon = true; break; }
+      if (hit) { project = hit; break; }
     }
-    if (!project) continue;
+    if (!project || fromDaemon) continue;
     const key = `${project.id}:${l.port}`;
     if (seen.has(key)) continue;
     seen.add(key);
     out.push({ projectId: project.id, port: l.port, pid: l.pid, command });
   }
   return out.sort((a, b) => a.port - b.port);
+}
+
+/** `node --inspect[=host:]port` (default 9229) listens for a debugger; that port is never a dev server. */
+export function isInspectorPort(command: string, port: number): boolean {
+  const m = /--inspect(?:-brk|-wait)?(?:=(?:[^\s:]*:)?(\d+))?(?=\s|$)/.exec(command);
+  if (!m) return false;
+  return port === (m[1] ? Number(m[1]) : DEV_SERVER.inspectorDefaultPort);
 }
 
 /** A short process name for the start page ("node", "python3", "bun"). */
@@ -119,8 +129,8 @@ export function processLabel(command: string): string {
 export interface ScannerDeps {
   /** Runs a command with a timeout; resolves stdout ('' on any failure: lsof exits 1 when it finds nothing). */
   exec(file: string, args: string[]): Promise<string>;
-  /** True when something answers HTTP on the port (any status). */
-  probe(port: number): Promise<boolean>;
+  /** The scheme a port answers HTTP on ('http' / 'https'), or null when it does not speak HTTP. */
+  probe(port: number): Promise<'http' | 'https' | null>;
   projects(): ProjectRoot[];
   ownPids(): Set<number> | Promise<Set<number>>;
   ignoreCommands: readonly string[];
@@ -129,7 +139,7 @@ export interface ScannerDeps {
 }
 
 /** One scan: listeners → attributed → HTTP-verified, grouped by project. */
-export async function scanDevServers(d: ScannerDeps): Promise<Map<string, DevServer[]>> {
+export async function scanDevServers(d: ScannerDeps, known: ReadonlyMap<string, DevServer> = new Map()): Promise<Map<string, DevServer[]>> {
   const projects = d.projects();
   const result = new Map<string, DevServer[]>(projects.map((p) => [p.id, []]));
   if (projects.length === 0) return result;
@@ -141,10 +151,16 @@ export async function scanDevServers(d: ScannerDeps): Promise<Map<string, DevSer
   for (const l of listeners) for (const p of lineage(l.pid, procs, own, d.maxAncestors)) pids.add(p);
   const cwds = pids.size ? parseCwds(await d.exec('lsof', ['-a', '-d', 'cwd', '-p', [...pids].join(','), '-Fn'])) : new Map<number, string>();
   const cands = attribute({ listeners, procs, cwds, projects, ignoreCommands: d.ignoreCommands, ownPids: own, maxAncestors: d.maxAncestors });
-  const ok = await Promise.all(cands.map((c) => d.probe(c.port)));
+  // A server verified before and still listening (same pid) is not probed again: a slow server never flaps.
+  const keyOf = (c: Candidate) => `${c.projectId}:${c.port}:${c.pid}`;
+  const scheme = await Promise.all(cands.map(async (c) => {
+    const k = known.get(keyOf(c));
+    return k ? (k.url.startsWith('https:') ? 'https' : 'http') : d.probe(c.port);
+  }));
   cands.forEach((c, i) => {
-    if (!ok[i]) return;
-    result.get(c.projectId)?.push({ url: `http://localhost:${c.port}`, port: c.port, pid: c.pid, process: processLabel(c.command) });
+    const s = scheme[i];
+    if (!s) return;
+    result.get(c.projectId)?.push({ url: `${s}://localhost:${c.port}`, port: c.port, pid: c.pid, process: processLabel(c.command) });
   });
   return result;
 }
@@ -175,7 +191,9 @@ export class DevServerScanner {
     if (this.running) return;
     this.running = true;
     try {
-      const next = await scanDevServers(this.d);
+      const known = new Map<string, DevServer>();
+      for (const [pid, list] of this.last) for (const s of list) known.set(`${pid}:${s.port}:${s.pid}`, s);
+      const next = await scanDevServers(this.d, known);
       for (const [pid, list] of next) {
         if (!sameList(this.last.get(pid), list)) this.d.emit(pid, list);
       }

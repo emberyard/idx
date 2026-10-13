@@ -105,8 +105,10 @@ export const BROWSER_EMIT_COALESCE_MS = 60;
 export const DEV_SERVER = {
   scanIntervalMs: 3_000,
   execTimeoutMs: 2_500,
-  probeTimeoutMs: 800,
+  probeTimeoutMs: 2_000,
   maxAncestors: 4,
+  /** `node --inspect` with no port listens here: a debugger endpoint, never a dev server. */
+  inspectorDefaultPort: 9229,
   /** lsof / ps output cap (bytes). */
   execMaxBytes: 8_388_608,
   ignoreCommands: ['/.claude/plugins/', 'claude-mem', '/.claude/hooks/'],

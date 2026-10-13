@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
 import { request } from 'node:http';
+import { request as requestTls } from 'node:https';
 import { DEV_SERVER } from '@idx/protocol/config-desktop';
 
 /** stdout of a command; '' (or null with `nullOnError`) on failure or timeout. lsof exits 1 when nothing matches. */
@@ -14,16 +15,22 @@ export function execText(file: string, args: string[], timeoutMs: number, nullOn
   });
 }
 
-/** True when something on localhost:<port> answers HTTP at all (any status: 404 / 405 still mean a web server). */
-export function probeHttp(port: number, timeoutMs: number): Promise<boolean> {
-  const one = (host: string): Promise<boolean> => new Promise((resolve) => {
-    const req = request({ host, port, method: 'HEAD', path: '/', timeout: timeoutMs }, (res) => { res.resume(); resolve(true); });
+/**
+ * The scheme localhost:<port> answers HTTP on, any status (404 / 405 still mean a web server): plain HTTP first, then
+ * HTTPS (local dev certificates are self-signed, so the certificate is not checked: nothing is sent or trusted).
+ */
+export async function probeHttp(port: number, timeoutMs: number): Promise<'http' | 'https' | null> {
+  const one = (host: string, tls: boolean): Promise<boolean> => new Promise((resolve) => {
+    const opts = { host, port, method: 'HEAD', path: '/', timeout: timeoutMs, ...(tls ? { rejectUnauthorized: false } : {}) };
+    const req = (tls ? requestTls : request)(opts, (res) => { res.resume(); resolve(true); });
     req.on('timeout', () => { req.destroy(); resolve(false); });
     req.on('error', () => resolve(false));
     req.end();
   });
   // Vite and friends may bind only ::1 or only 127.0.0.1.
-  return one('127.0.0.1').then((ok) => ok || one('::1'));
+  if (await one('127.0.0.1', false) || await one('::1', false)) return 'http';
+  if (await one('127.0.0.1', true) || await one('::1', true)) return 'https';
+  return null;
 }
 
 /** Trailing-edge debounce with an explicit flush (quit). */

@@ -69,6 +69,8 @@ export interface BrowserDeps {
   persist?(state: SavedBrowser): void;
   /** A page-focused key the panel UI handles, or pop-out / dock-back. */
   onKey?(projectId: string, tabId: string, action: BrowserKeyAction): void;
+  /** A tab closed (a popped-out tab's view window and host row must go with it). */
+  onTabClosed?(projectId: string, tabId: string): void;
   /** Coalesces bursty emits (console spam); default runs at once. */
   defer?(fn: () => void): void;
 }
@@ -156,7 +158,7 @@ export class BrowserManager {
     const t = this.tabs.get(tabId);
     if (!t) return;
     this.detachTab(tabId);
-    this.popped.delete(tabId);
+    const wasPopped = this.popped.delete(tabId);
     t.view?.destroy();
     this.tabs.delete(tabId);
     const ids = this.order.get(t.projectId) ?? [];
@@ -171,6 +173,9 @@ export class BrowserManager {
     this.sync(t.projectId);
     this.emit(t.projectId);
     this.persist();
+    // Always told (a popped window may still be opening): main drops the tab's view row and its window.
+    void wasPopped;
+    this.d.onTabClosed?.(t.projectId, tabId);
   }
 
   list(projectId: string): BrowserTab[] {

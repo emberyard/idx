@@ -29,7 +29,7 @@ export function BrowserDeviceBar({ device, onChange }: { device: DeviceMode; onC
   const commit = () => {
     const width = clampDim(Number(w) || device.width);
     const height = clampDim(Number(h) || device.height);
-    if (width !== device.width || height !== device.height) onChange({ ...device, id: 'custom', width, height });
+    if (width !== device.width || height !== device.height) onChange({ ...device, id: device.id.startsWith('custom') ? device.id : `custom-${device.id}`, width, height });
     else { setW(String(width)); setH(String(height)); }
   };
   return (

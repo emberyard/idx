@@ -202,7 +202,12 @@ export function registerIpc(ipc: IpcLike, d: IpcDeps): void {
   // IDX-7: only the window that holds a project pops its views out; any window may dock or find a view.
   const views = d.views;
   if (views) {
-    handle(IPC.viewPopOut, (e, [spec]) => views.popOut(own(e, spec.projectId), spec));
+    handle(IPC.viewPopOut, (e, [spec]) => {
+      const windowId = own(e, spec.projectId);
+      // A browser view may only name a tab of that same project (no taking over another project's tab).
+      if (spec.kind === 'browser' && d.browser.projectOf(spec.ref.tabId ?? '') !== spec.projectId) throw new Error('browser tab is not in this project');
+      return views.popOut(windowId, spec);
+    });
     handle(IPC.viewDock, async (e, [viewId]) => { who(e); await views.dock(viewId); });
     handle(IPC.viewDockWindow, (e) => views.dockWindow(who(e)));
     handle(IPC.viewFocus, (e, [viewId]) => { who(e); return views.focusView(viewId); });

@@ -135,7 +135,7 @@ describe('BrowserView', () => {
     const w = screen.getByRole('textbox', { name: 'Width' });
     await userEvent.clear(w);
     await userEvent.type(w, '500{Enter}');
-    expect(pm().browser.command).toHaveBeenLastCalledWith('t1', { type: 'device', device: expect.objectContaining({ id: 'custom', width: 500, height: 844 }) });
+    expect(pm().browser.command).toHaveBeenLastCalledWith('t1', { type: 'device', device: expect.objectContaining({ id: 'custom-iphone', width: 500, height: 844 }) });
     await userEvent.click(screen.getByRole('button', { name: 'Close device toolbar' }));
     expect(pm().browser.command).toHaveBeenLastCalledWith('t1', { type: 'device', device: null });
   });

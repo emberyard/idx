@@ -202,6 +202,12 @@ async function main(): Promise<void> {
     saved: readBrowserState(browserStateFile, log),
     persist: (state) => saveBrowserState(state),
     defer: (fn) => { setTimeout(fn, C.BROWSER_EMIT_COALESCE_MS); },
+    // A closed tab that was popped out: its view window and host row go too (never an empty orphan window).
+    onTabClosed: (_projectId, tabId) => {
+      void host.viewList().then((all) => {
+        for (const v of all) if (v.kind === 'browser' && v.ref.tabId === tabId) void views.dock(v.id);
+      }).catch(() => {});
+    },
     onKey: (projectId, tabId, action) => {
       if (action === 'popOut') {
         const home = windows.windowOf(projectId);

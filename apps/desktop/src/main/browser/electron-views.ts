@@ -1,4 +1,5 @@
-import { WebContentsView, session, type BrowserWindow, type WebContents } from 'electron';
+import { BrowserWindow, WebContentsView, session, type WebContents } from 'electron';
+import { ENV_HIDE_WINDOWS, VIEW_WINDOW } from '@idx/protocol/config-desktop';
 import { BROWSER, BROWSER_THROTTLE } from '@idx/protocol/config';
 import type { DeviceMode, DevToolsMode, ThrottleId } from '../../shared/bridge';
 import type { Rect } from '../windows/bounds';
@@ -6,7 +7,7 @@ import type { ViewCallbacks, ViewHandle, ViewHost } from './browser-manager';
 import { browserKeyAction } from './browser-keys';
 import { isPageNavigationAllowed, isPageOpenableUrl } from './url';
 
-interface Native { page: WebContentsView; devtools: WebContentsView | null }
+interface Native { page: WebContentsView; devtools: WebContentsView | null; devtoolsWindow: BrowserWindow | null }
 const nativeViews = new WeakMap<ViewHandle, Native>();
 const livePages = new Set<WebContents>();
 /** Dev live checks: each page's URL, real zoom factor and whether a CDP session is attached. */
@@ -41,15 +42,16 @@ function cdp(wc: WebContents) {
   };
 }
 
+/** The UA family follows the preset a device started from ('custom-android' keeps Android). */
 const uaFor = (d: DeviceMode): string =>
-  d.id.startsWith('android') ? BROWSER.userAgent.android : d.id.startsWith('ipad') ? BROWSER.userAgent.ipad : BROWSER.userAgent.ios;
+  d.id.includes('android') ? BROWSER.userAgent.android : d.id.includes('ipad') ? BROWSER.userAgent.ipad : BROWSER.userAgent.ios;
 
 export function createElectronView(partition: string, cb: ViewCallbacks): ViewHandle {
   hardenPartition(partition);
   const page = new WebContentsView({
     webPreferences: { partition, sandbox: true, contextIsolation: true, nodeIntegration: false },
   });
-  const native: Native = { page, devtools: null };
+  const native: Native = { page, devtools: null, devtoolsWindow: null };
   const wc = page.webContents;
   const debug = cdp(wc);
   livePages.add(wc);
@@ -92,7 +94,10 @@ export function createElectronView(partition: string, cb: ViewCallbacks): ViewHa
     event.preventDefault(); // neither the page nor the app menu (⌘F would open the transcript's find) gets it
     cb.onKey(action);
   });
-  wc.on('devtools-closed', () => cb.onDevToolsClosed());
+  // Closed for real only if no DevTools are open a tick later: switching docked ↔ window closes the old ones first
+  // (and tearing down the docked view fires its own close), which is not the user closing DevTools.
+  let switchedAt = 0;
+  wc.on('devtools-closed', () => { if (Date.now() - switchedAt > BROWSER.devtoolsSwitchGraceMs) cb.onDevToolsClosed(); });
   wc.on('will-navigate', (event) => { if (!isPageNavigationAllowed(wc.getURL(), event.url)) event.preventDefault(); });
   wc.setWindowOpenHandler(({ url }) => {
     if (isPageOpenableUrl(url)) cb.onOpenUrl(url);
@@ -117,9 +122,12 @@ export function createElectronView(partition: string, cb: ViewCallbacks): ViewHa
       return;
     }
     const d = device;
+    // Page zoom in device mode, as browser zoom does it: fewer CSS px across, more device px per CSS px.
+    const w = Math.round(d.width / zoom);
+    const h = Math.round(d.height / zoom);
     await step('Emulation.setDeviceMetricsOverride', {
-      width: d.width, height: d.height, deviceScaleFactor: d.dpr, mobile: d.mobile, scale,
-      screenWidth: d.width, screenHeight: d.height,
+      width: w, height: h, deviceScaleFactor: d.dpr * zoom, mobile: d.mobile, scale: scale * zoom,
+      screenWidth: w, screenHeight: h,
       screenOrientation: d.rotated ? { type: 'landscapePrimary', angle: BROWSER.landscapeAngle } : { type: 'portraitPrimary', angle: 0 },
     });
     await step('Emulation.setTouchEmulationEnabled', { enabled: d.touch, maxTouchPoints: d.touch ? BROWSER.maxTouchPoints : 1 });
@@ -196,19 +204,37 @@ export function createElectronView(partition: string, cb: ViewCallbacks): ViewHa
     },
     setDevTools: (mode: DevToolsMode | null) => {
       if (wc.isDestroyed()) return;
+      switchedAt = Date.now();
       if (wc.isDevToolsOpened()) wc.closeDevTools();
       if (native.devtools) { native.devtools.webContents.close(); native.devtools = null; }
+      if (native.devtoolsWindow) { const w = native.devtoolsWindow; native.devtoolsWindow = null; if (!w.isDestroyed()) w.destroy(); }
+      // Both modes host DevTools in a WebContents we own (Electron's own modes are for a window's page, and once a
+      // page's DevTools were bound to a custom host they cannot fall back to Electron's window): docked = a view under
+      // the page, window = our own window.
       if (mode === 'bottom') {
-        // Docked DevTools of a WebContentsView: a second view hosts them (Electron's docked modes are for a window's own page).
         native.devtools = new WebContentsView();
         wc.setDevToolsWebContents(native.devtools.webContents);
         wc.openDevTools({ mode: 'detach', activate: false });
       } else if (mode === 'detach') {
-        wc.openDevTools({ mode: 'detach', title: wc.getTitle() || wc.getURL() });
+        const w = new BrowserWindow({
+          ...VIEW_WINDOW.defaultSize, title: `DevTools — ${wc.getTitle() || wc.getURL()}`,
+          show: process.env[ENV_HIDE_WINDOWS] !== '1',
+        });
+        native.devtoolsWindow = w;
+        // The user closing the window closes DevTools (reported once DevTools are really gone).
+        w.on('closed', () => {
+          if (native.devtoolsWindow !== w) return; // we closed it ourselves (switch / close)
+          native.devtoolsWindow = null;
+          if (!wc.isDestroyed() && wc.isDevToolsOpened()) wc.closeDevTools();
+          cb.onDevToolsClosed();
+        });
+        wc.setDevToolsWebContents(w.webContents);
+        wc.openDevTools({ mode: 'detach' });
       }
     },
     destroy: () => {
       if (native.devtools && !native.devtools.webContents.isDestroyed()) native.devtools.webContents.close();
+      if (native.devtoolsWindow && !native.devtoolsWindow.isDestroyed()) native.devtoolsWindow.destroy();
       if (!wc.isDestroyed()) wc.close();
     },
   };
