@@ -65,6 +65,8 @@ export interface TerminalServiceDeps {
 export interface TtyProbe {
   cwd(pid: number): Promise<string | null>
   secretInput(pid: number): Promise<boolean>
+  /** IDX-53: the command in the shell's foreground (`npm`, `sleep`…), or null at the prompt. */
+  foreground?(pid: number): Promise<string | null>
 }
 
 /** Extra open options for in-host callers (drivers). Not exposed over RPC. */
@@ -231,6 +233,17 @@ export class TerminalService {
     // Other windows attached to this terminal must drop it; the PTY's own late exit is ignored (#onExit guard).
     this.#deps.emit('terminal.exit', { terminalId: id, exitCode: null, closed: true })
     this.#ended(id)
+  }
+
+  /**
+   * IDX-53: what runs in the tab's foreground, so closing it can warn first ("npm is still running"). Null at the prompt,
+   * for an exited or unknown tab, or when the probe cannot tell (closing never waits on a failed probe).
+   */
+  async foreground(id: string): Promise<string | null> {
+    const e = this.#terms.get(id)
+    const probe = this.#deps.probe
+    if (!e || !probe?.foreground) return null
+    return probe.foreground(e.pty.pid).catch(() => null)
   }
 
   /** IDX-67: open PTYs (Settings ▸ Diagnostics). */

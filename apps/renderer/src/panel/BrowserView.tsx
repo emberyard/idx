@@ -7,6 +7,7 @@ import { type Bounds, type BrowserState, type BrowserTab, preload } from '../hos
 import { cn } from '../lib/cn';
 import { poppedElsewhere } from '../store/selectors';
 import { useActions, useIdx } from '../store/context';
+import { type PanelCloseResult, registerPanelCloser } from '../store/closeFocused';
 import { Button, DropdownMenu, EmptyState, IconButton, Input, type MenuEntry, Tooltip, toast } from '../ui';
 import { BrowserConsoleDrawer } from './BrowserViewConsole';
 import { BrowserDeviceBar, presetMode } from './BrowserViewDevice';
@@ -80,7 +81,18 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
     if (e.action === 'find') openFind();
     else if (e.action === 'address') { addressRef.current?.focus(); addressRef.current?.select(); }
     else if (e.action === 'device') toggleDevice();
-  }), [api, projectId, active?.id, openFind, toggleDevice]);
+    // ticket 53: ⌘W in the page closes this tab (the panel's focus chain); a pop-out window closes itself.
+    else if (e.action === 'close') { if (onlyTab) preload().closeThisWindow(); else void actions.closeFocused('panel'); }
+  }), [api, projectId, active?.id, openFind, toggleDevice, onlyTab, actions]);
+  // ticket 53: ⌘W with the panel in focus closes the tab in front (⌘⇧T reopens its URL); the last one takes the panel along.
+  const closeActive = useRef<() => Promise<PanelCloseResult>>(async () => 'none');
+  closeActive.current = async () => {
+    if (!active || popped) return 'none';
+    api.closeTab(projectId, active.id);
+    actions.noteClosed({ kind: 'browser', projectId, url: active.url });
+    return state.tabs.length <= 1 ? 'last' : 'closed';
+  };
+  useEffect(() => (onlyTab ? undefined : registerPanelCloser('browser', () => closeActive.current())), [onlyTab]);
   useEffect(() => { if (!active?.find) setFindOpen((o) => o && !!active); }, [active]);
 
   const attach = async (full: boolean) => {

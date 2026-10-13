@@ -88,7 +88,7 @@ function OverlaySidebar({ children }: { children: ReactNode }) {
 function PanelAside({ placement, maximized, width, children }: { placement: 'dock' | 'overlay'; maximized: boolean; width: number; children: ReactNode }) {
   const enter = useEnterMotion('animate-panel-in');
   return (
-    <aside aria-label="Panel" data-placement={placement} data-maximized={maximized} style={maximized ? undefined : { width }}
+    <aside aria-label="Panel" data-close-pane="panel" data-placement={placement} data-maximized={maximized} style={maximized ? undefined : { width }}
       className={cn('flex flex-col border-border bg-background', enter, maximized ? 'relative flex-1' : 'shrink-0 border-l',
         !maximized && (placement === 'dock' ? 'relative' : 'absolute inset-y-0 right-0 z-30 shadow-menu'))}>
       {children}

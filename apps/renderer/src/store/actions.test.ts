@@ -46,16 +46,70 @@ describe('actions', () => {
     expect(store.getState().activeSessionByProject.p2).toBe('new');
     expect(store.getState().composerFocus).toBeGreaterThan(focus);
   });
-  it('⌘W closes the session view: deselects the session and collapses the right panel; in Settings it closes Settings', () => {
+  it('IDX-53 ⌘W in the chat: Settings, then the chat view, the drawer, the panel, then the project tab; ⌘⇧T undoes each', async () => {
     const { store, actions } = setup('idle');
-    store.setState({ rightPanel: { open: true, tab: 'diff' } });
-    actions.closeSession();
-    expect(store.getState().activeSessionByProject.p1).toBeNull();
-    expect(store.getState().rightPanel).toEqual({ open: false, tab: 'diff' });
-    store.setState({ view: 'settings', activeSessionByProject: { p1: 's1' } });
-    actions.closeSession();
-    expect(store.getState().view).toBe('chat');
+    store.setState((s) => ({ view: 'settings', rightPanel: { open: true, tab: 'diff' }, drawer: { ...s.drawer, open: true },
+      projects: { ...s.projects, p2: makeProject({ id: 'p2', kind: 'repo' }) }, windowProjectIds: ['p1', 'p2'] }));
+    const steps: string[] = [];
+    for (let i = 0; i < 5; i++) steps.push(await actions.closeFocused('main'));
+    expect(steps).toEqual(['settings', 'chat', 'drawer', 'panel', 'project']);
+    expect(store.getState().activeSessionByProject.p1).toBeNull(); // deselected, never archived
+    expect(store.getState().sessions.s1?.archived).toBeFalsy();
+    expect(store.getState().windowProjectIds).toEqual(['p2']);
+    expect(store.getState().activeProjectId).toBe('p2');
+    // ⌘⇧T brings them back newest first: the tab, the panel, the drawer, the chat.
+    await actions.reopenClosed();
+    expect(store.getState().windowProjectIds).toEqual(['p1', 'p2']);
+    expect(store.getState().activeProjectId).toBe('p1');
+    await actions.reopenClosed();
+    expect(store.getState().rightPanel).toEqual({ open: true, tab: 'diff' });
+    await actions.reopenClosed();
+    expect(store.getState().drawer.open).toBe(true);
+    await actions.reopenClosed();
     expect(store.getState().activeSessionByProject.p1).toBe('s1');
+  });
+  it('IDX-53 ⌘W with focus in the panel or drawer closes that pane first, the chat stays', async () => {
+    const { store, actions } = setup('idle');
+    store.setState((s) => ({ rightPanel: { open: true, tab: 'files' }, drawer: { ...s.drawer, open: true } }));
+    expect(await actions.closeFocused('panel')).toBe('panel');
+    expect(store.getState().rightPanel.open).toBe(false);
+    expect(await actions.closeFocused('drawer')).toBe('drawer');
+    expect(store.getState().drawer.open).toBe(false);
+    expect(store.getState().activeSessionByProject.p1).toBe('s1');
+  });
+  it('IDX-53 ⌘W on a Browser / Terminal panel asks that panel to close its tab; the last one takes the panel along', async () => {
+    const { registerPanelCloser } = await import('./closeFocused');
+    const { store, actions } = setup('idle');
+    store.setState({ rightPanel: { open: true, tab: 'terminal' } });
+    const results = ['closed', 'last'] as const;
+    let n = 0;
+    const off = registerPanelCloser('terminal', async () => results[n++]!);
+    await actions.closeFocused('panel');
+    expect(store.getState().rightPanel.open).toBe(true); // other tabs remain
+    await actions.closeFocused('panel');
+    expect(store.getState().rightPanel.open).toBe(false); // that was the last one
+    off();
+    // A pending close (it asked first) changes nothing yet.
+    store.setState({ rightPanel: { open: true, tab: 'terminal' } });
+    const off2 = registerPanelCloser('terminal', async () => 'pending');
+    await actions.closeFocused('panel');
+    expect(store.getState().rightPanel.open).toBe(true);
+    off2();
+  });
+  it('IDX-53 a main window stops at Home (never closes); a project window closes once its project tab is gone', async () => {
+    const { store, actions } = setup(null);
+    expect(await actions.closeFocused('main')).toBe('project');
+    expect(store.getState().activeProjectId).toBeNull();
+    expect(store.getState().windowProjectIds).toEqual([]);
+    expect(await actions.closeFocused('main')).toBe('none');
+    expect(pm().closeThisWindow).not.toHaveBeenCalled();
+    store.setState({ dedicatedProjectId: 'p1', windowProjectIds: ['p1'], activeProjectId: 'p1' });
+    expect(await actions.closeFocused('main')).toBe('project');
+    expect(pm().closeThisWindow).toHaveBeenCalledTimes(1);
+    // A pop-out window closes itself (its view docks back).
+    store.setState({ windowKind: 'view' });
+    expect(await actions.closeFocused('main')).toBe('window');
+    expect(pm().closeThisWindow).toHaveBeenCalledTimes(2);
   });
   it('creates a session on first send', async () => {
     const { host, store, actions } = setup(null);
@@ -276,13 +330,13 @@ describe('actions', () => {
     await actions.promoteProject('c2');
     expect(stripOrder(store.getState())).toEqual(['p1', 'c2']);
   });
-  it('D3 unchanged: ⌘W on an unpinned chat with no session goes Home only when it would have been the only tab', () => {
+  it('IDX-53: ⌘W on an unpinned quick chat with no conversation in front closes it like a tab (a neighbour, else Home)', async () => {
     const { store, actions } = setup(null);
     store.setState((s) => ({ projects: { ...s.projects, c1: makeProject({ id: 'c1', kind: 'sandbox' }) }, activeProjectId: 'c1', windowProjectIds: ['p1', 'c1'], activeSessionByProject: { c1: null } }));
-    actions.closeSession();
-    expect(store.getState().activeProjectId).toBe('c1');
-    store.setState({ windowProjectIds: ['c1'] });
-    actions.closeSession();
+    await actions.closeFocused('main');
+    expect(store.getState().activeProjectId).toBe('p1');
+    store.setState({ windowProjectIds: ['c1'], activeProjectId: 'c1' });
+    await actions.closeFocused('main');
     expect(store.getState().activeProjectId).toBeNull();
   });
   it('does not echo window state while booting', () => {

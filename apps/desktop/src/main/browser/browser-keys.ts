@@ -3,16 +3,18 @@ import { SHORTCUTS, type ShortcutId } from '@idx/protocol/config';
 /** What main sees of a key press in a page (Electron `Input`). */
 export interface KeyInput { type: string; key: string; code?: string; meta: boolean; shift: boolean; alt: boolean; control: boolean }
 
-/** Browser keys main handles while the page has focus, plus the IDX-7 pop-out / dock-back keys. */
+/** Browser keys main handles while the page has focus, plus the IDX-7 pop-out / dock-back keys and IDX-53 ⌘W. */
 export type BrowserKeyAction =
   | 'find' | 'zoomIn' | 'zoomOut' | 'zoomReset' | 'reload' | 'hardReload' | 'devtools' | 'device' | 'address' | 'back' | 'forward'
-  | 'popOut' | 'dockBack';
+  | 'popOut' | 'dockBack' | 'close';
 
 const ACTIONS: ReadonlyArray<[ShortcutId, BrowserKeyAction]> = [
   ['browser.find', 'find'], ['browser.zoomIn', 'zoomIn'], ['browser.zoomOut', 'zoomOut'], ['browser.zoomReset', 'zoomReset'],
   ['browser.hardReload', 'hardReload'], ['browser.reload', 'reload'], ['browser.devtools', 'devtools'], ['browser.device', 'device'],
   ['browser.address', 'address'], ['browser.back', 'back'], ['browser.forward', 'forward'],
   ['view.popOut', 'popOut'], ['view.dockBack', 'dockBack'],
+  // IDX-53: ⌘W in the page closes that tab (main tells the panel; a popped-out tab's window closes).
+  ['close.focused', 'close'],
 ];
 
 const KEY_NAME: Record<string, string[]> = { plus: ['+', '='], '-': ['-', '_'], '=': ['=', '+'] };

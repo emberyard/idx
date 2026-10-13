@@ -106,7 +106,7 @@ export interface IdxPreload {
   onHost(cb: (host: { port: number; token: string }) => void): () => void;
   onMenuCommand(cb: (command: MenuCommand) => void): () => void;
   onFocusSession(cb: (target: { projectId: string; sessionId: string }) => void): () => void;
-  /** IDX-104: another window asked this one to start a new chat in its project. */
+  /** ticket 104: another window asked this one to start a new chat in its project. */
   onNewChatIn(cb: (target: { projectId: string }) => void): () => void;
   browser: {
     show(projectId: string, bounds: Bounds): void;

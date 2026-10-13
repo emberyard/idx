@@ -319,11 +319,13 @@ async function main(): Promise<void> {
         void host.viewList().then((all) => { const v = all.find((x) => x.kind === 'browser' && x.ref.tabId === tabId); if (v) void views.dock(v.id); });
         return;
       }
-      if (action !== 'find' && action !== 'address' && action !== 'device') return;
+      if (action !== 'find' && action !== 'address' && action !== 'device' && action !== 'close') return;
       const targets = new Set<string>();
       const wid = windows.windowOf(projectId);
       if (wid) targets.add(wid);
       void browserViewWindow(tabId).then((pop) => {
+        // IDX-53: ⌘W goes to the one window showing the page: its pop-out window when popped out, else the project's.
+        if (action === 'close' && pop) targets.clear();
         if (pop) targets.add(pop);
         for (const t of targets) windows.send(t, IPC.browserUi, { projectId, tabId, action });
       });

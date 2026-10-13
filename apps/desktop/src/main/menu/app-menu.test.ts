@@ -20,7 +20,7 @@ describe('buildAppMenuTemplate', () => {
   it('routes shortcuts to renderer commands', () => {
     const { sent, run } = setup();
     for (const a of ['Cmd+N', 'Cmd+T', 'Cmd+O', 'Cmd+W', 'Cmd+,', 'Cmd+K', 'Cmd+B', 'Cmd+Shift+U', 'Cmd+Shift+V', 'Cmd+3']) run(a);
-    expect(sent).toEqual(['new-chat', 'new-session', 'open-project', 'close-session-view', 'settings', 'command-palette', 'toggle-sidebar', 'next-needs-you', 'paste-last-screenshot', 'select-project-3']);
+    expect(sent).toEqual(['new-chat', 'new-session', 'open-project', 'close-focused', 'settings', 'command-palette', 'toggle-sidebar', 'next-needs-you', 'paste-last-screenshot', 'select-project-3']);
   });
   it('⌘J toggles the right panel from the View menu, so it works while the Browser view has focus', () => {
     const { sent, items, run } = setup();
@@ -50,11 +50,12 @@ describe('buildAppMenuTemplate', () => {
     const go = buildAppMenuTemplate(setup().deps).find((m) => m.label === 'Go');
     expect((go?.submenu as MenuItemConstructorOptions[])[0]?.label).toBe('Home');
   });
-  it('⌘W is labelled for what it does: File › Close Chat View', () => {
+  it('IDX-53: ⌘W is File › Close (closes what has focus); ⌘⇧W stays Close Window', () => {
     const { sent, items, run } = setup();
     run('Cmd+W');
-    expect(sent).toEqual(['close-session-view']);
-    expect(items.find((i) => i.accelerator === 'Cmd+W')?.label).toBe('Close Chat View');
+    expect(sent).toEqual(['close-focused']);
+    expect(items.find((i) => i.accelerator === 'Cmd+W')?.label).toBe('Close');
+    expect(items.find((i) => i.accelerator === 'Cmd+Shift+W')?.role).toBe('close');
   });
   it('About IDX opens Settings ▸ About in the renderer, not the bare native panel (IDX-33)', () => {
     const { sent, items } = setup();

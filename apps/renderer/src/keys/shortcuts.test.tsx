@@ -21,7 +21,7 @@ it('maps ⌘1–9 to indices', () => {
 });
 it('declares the spec keyboard map', () => {
   const byId = Object.fromEntries(SHORTCUTS.map((s) => [s.id, s.keys[0]]));
-  expect(byId).toMatchObject({ 'chat.new': 'mod+n', palette: 'mod+k', 'attention.next': 'mod+shift+u', 'session.new': 'mod+t', 'session.close': 'mod+w', 'settings.open': 'mod+,', 'composer.pasteScreenshot': 'mod+shift+v' });
+  expect(byId).toMatchObject({ 'chat.new': 'mod+n', palette: 'mod+k', 'attention.next': 'mod+shift+u', 'session.new': 'mod+t', 'close.focused': 'mod+w', 'settings.open': 'mod+,', 'composer.pasteScreenshot': 'mod+shift+v' });
 });
 it('⌘N fires New chat (keyboard and the native File › New Chat menu item); ⌘T stays New session', () => {
   let fire: (c: MenuCommand) => void = () => {};

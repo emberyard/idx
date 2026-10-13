@@ -41,7 +41,13 @@ export interface Draft {
  */
 export type ClosedEntry =
   | { kind: 'tab'; projectId: string; index: number; pinned: boolean; sessionId: string | null }
-  | { kind: 'view'; spec: { kind: PoppedView['kind']; projectId: string; ref: PoppedView['ref'] } };
+  | { kind: 'view'; spec: { kind: PoppedView['kind']; projectId: string; ref: PoppedView['ref'] } }
+  // ticket 53: what ⌘W closed inside a project (⌘⇧T brings it back; a terminal comes back as a fresh shell in the project).
+  | { kind: 'chat'; projectId: string; sessionId: string }
+  | { kind: 'panel'; projectId: string | null; tab: PanelTab }
+  | { kind: 'drawer'; projectId: string }
+  | { kind: 'browser'; projectId: string; url: string }
+  | { kind: 'terminal'; projectId: string };
 
 export const EMPTY_MESSAGES: readonly Message[] = Object.freeze([]);
 export const EMPTY_QUEUE: readonly QueuedPrompt[] = Object.freeze([]);

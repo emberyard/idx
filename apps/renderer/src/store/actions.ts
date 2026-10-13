@@ -12,6 +12,7 @@ import { modeForProject, rememberMode } from './modes';
 import { usePrefs } from '../theme/prefs';
 import { profileForProject, rememberProfile, sortProfiles } from './profiles';
 import { preferredModel, rememberModel } from '../composer/modelPrefs';
+import { closePanelTab, type CloseStep, type FocusPane, nextClose } from './closeFocused';
 import { byPinRank, closesOnArchive, focusedProjectId, nextAttention, poppedSession, quickChatConversations, sessionLabel, selectActiveSessionId, stripOrder, windowPlaces } from './selectors';
 import type { ResizablePart } from '../shell/layout';
 import type { BrowserSpec, ClosedEntry, DiffTarget, IdxStore, NavState, PaletteScope, SettingsSection, TerminalTab } from './store';
@@ -84,8 +85,10 @@ export interface Actions {
    * when the Undo window closes, so Undo never has to restart a turn. dispose() flushes it.
    */
   archiveSession(sessionId: string): void;
-  /** ⌘W: deselect the session and collapse the right panel (or leave Settings). Never archives. */
-  closeSession(): void;
+  /** ticket 53 ⌘W: closes what has focus, one step of the chain in store/closeFocused.ts. Never deletes anything. */
+  closeFocused(pane: FocusPane): Promise<CloseStep['do']>;
+  /** ticket 53: a Browser or Terminal tab the user closed, so ⌘⇧T can bring it back. */
+  noteClosed(entry: ClosedEntry): void;
   /** Back to the chat with the composer focused (⌘L). */
   focusComposer(): void;
   /** Appends `text` (e.g. `@src/a.ts`) to the composer and focuses it. */
@@ -118,7 +121,7 @@ export interface Actions {
   /** ticket 66: a new chat in this project (focuses the project's window when another window holds it). */
   newChatInProject(projectId: string): Promise<void>;
   /**
-   * IDX-104: another window asked for a new chat in `projectId`, which this window holds: once this window has booted,
+   * ticket 104: another window asked for a new chat in `projectId`, which this window holds: once this window has booted,
    * the project comes to the front with a new chat and the caret in its composer.
    */
   startNewChatHere(projectId: string): Promise<void>;
@@ -242,7 +245,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     if (sessionId && !get().messagesLoad[sessionId]) void loadMessages(client, store, sessionId);
   };
 
-  /** IDX-104: resolves true once this window has booted (false after RENDERER.newChatInBootWaitMs or a boot error). */
+  /** ticket 104: resolves true once this window has booted (false after RENDERER.newChatInBootWaitMs or a boot error). */
   const booted = (): Promise<boolean> => new Promise((resolve) => {
     if (get().boot.status === 'ready') { resolve(true); return; }
     const done = (ok: boolean) => { clearTimeout(timer); off(); resolve(ok); };
@@ -483,6 +486,33 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   });
   const pushClosed = (e: ClosedEntry) => set((s) => ({ closedTabs: [...s.closedTabs, e].slice(-LIFECYCLE.closedTabsMax) }));
 
+  /**
+   * ticket 53 ⌘⇧T for what ⌘W closed inside a project: the chat, panel, drawer, Browser tab (same URL) or Terminal tab (a
+   * fresh shell in the project; the old one was stopped). False when it cannot come back (project or chat archived, or
+   * the project now lives in another window: that window comes forward with the chat instead).
+   */
+  const reopenInside = async (e: Exclude<ClosedEntry, { kind: 'tab' } | { kind: 'view' }>): Promise<boolean> => {
+    const projectId = e.projectId;
+    if (projectId !== null) {
+      const p = get().projects[projectId];
+      if (!p || p.archived) return false;
+      if (e.kind === 'chat' && (!get().sessions[e.sessionId] || get().sessions[e.sessionId]?.archived)) return false;
+      if (!(await placeHere(projectId, e.kind === 'chat' ? e.sessionId : undefined))) return true;
+      if (get().activeProjectId !== projectId) await openProject(projectId);
+    }
+    switch (e.kind) {
+      case 'chat': selectSession(e.projectId, e.sessionId); break;
+      case 'panel': set({ view: 'chat', rightPanel: { open: true, tab: e.tab } }); break;
+      case 'drawer': if (!get().drawer.open) api.toggleDrawer(); break;
+      case 'browser':
+        preload().browser.newTab(e.projectId, e.url || undefined);
+        set({ view: 'chat', rightPanel: { open: true, tab: 'browser' } });
+        break;
+      case 'terminal': await api.openTerminal(); break;
+    }
+    return true;
+  };
+
   const putSession = (x: Session) => set((s) => ({ sessions: { ...s.sessions, [x.id]: x } }));
   const unhide = (sessionId: string) => set((s) => {
     const { [sessionId]: _gone, ...rest } = s.pendingArchive;
@@ -633,7 +663,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     },
     openSaveAsProject: (projectId) => set({ saveAsProject: { projectId, then: 'none' } }),
     async newChatInProject(projectId) {
-      // ticket 76: same open rule as every other surface. IDX-104: a project shown in another window (or opened in a new
+      // ticket 76: same open rule as every other surface. ticket 104: a project shown in another window (or opened in a new
       // one) gets its new chat THERE: main asks that window to start it (startNewChatHere), not only to come forward.
       if (!get().windowProjectIds.includes(projectId) && !(await preload().openPlace(projectId, { newChat: true })).here) return;
       await openProject(projectId);
@@ -840,6 +870,48 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         else goHome();
       }
     },
+    async closeFocused(pane) {
+      const step = nextClose(get(), pane);
+      const focusComposer = () => set((s) => ({ composerFocus: s.composerFocus + 1 }));
+      switch (step.do) {
+        case 'window':
+          preload().closeThisWindow();
+          break;
+        case 'settings':
+          set({ view: 'chat' });
+          break;
+        case 'panelTab': {
+          const r = await closePanelTab(step.tab);
+          if (r === 'none') pushClosed({ kind: 'panel', projectId: step.projectId, tab: step.tab });
+          if (r === 'none' || r === 'last') { api.closePanel(); focusComposer(); }
+          break;
+        }
+        case 'panel':
+          pushClosed({ kind: 'panel', projectId: step.projectId, tab: get().rightPanel.tab });
+          api.closePanel();
+          focusComposer();
+          break;
+        case 'drawer':
+          pushClosed({ kind: 'drawer', projectId: step.projectId });
+          set((s) => ({ drawer: { ...s.drawer, open: false } }));
+          focusComposer();
+          break;
+        case 'chat':
+          pushClosed({ kind: 'chat', projectId: step.projectId, sessionId: step.sessionId });
+          selectSession(step.projectId, null);
+          set({ view: 'chat' });
+          focusComposer();
+          break;
+        case 'project':
+          api.closeProject(step.projectId);
+          if (step.closeWindow) preload().closeThisWindow();
+          break;
+        case 'none':
+          break;
+      }
+      return step.do;
+    },
+    noteClosed: (entry) => pushClosed(entry),
     async reopenClosed() {
       for (;;) {
         const s = get();
@@ -851,6 +923,10 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
           if (!p || p.archived) continue;
           await popOut({ kind: entry.spec.kind, projectId: entry.spec.projectId, ref: entry.spec.ref } as Parameters<typeof popOut>[0]);
           return;
+        }
+        if (entry.kind !== 'tab') {
+          if (await reopenInside(entry)) return;
+          continue;
         }
         const p = get().projects[entry.projectId];
         if (!p || p.archived) continue; // archived since: Settings ▸ Archive brings it back, not ⌘⇧T
@@ -940,17 +1016,6 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
           },
         },
       });
-    },
-    closeSession: () => {
-      if (get().view === 'settings') { set({ view: 'chat' }); return; }
-      const p = get().activeProjectId;
-      const st = get();
-      // Nothing left to close on the only tab (no session, panel shut): ⌘W goes Home. The tab stays in the strip.
-      // D1: an unpinned chat in front counts as the tab it used to be, so ⌘W behaves exactly as before (D3 open).
-      const places = stripOrder(st).length + (p && !stripOrder(st).includes(p) ? 1 : 0);
-      if (p && !selectActiveSessionId(st) && !st.rightPanel.open && places <= 1) { goHome(); return; }
-      if (p) selectSession(p, null);
-      set((s) => (s.rightPanel.open ? { rightPanel: { ...s.rightPanel, open: false } } : {}));
     },
     focusComposer: () => set((s) => ({ view: 'chat', composerFocus: s.composerFocus + 1 })),
     async revealMessage({ projectId, sessionId, messageId, ts }) {

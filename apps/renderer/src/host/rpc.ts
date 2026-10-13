@@ -79,6 +79,8 @@ export type TerminalLaunch =
 type Empty = Record<string, never>;
 
 export interface RpcMap {
+  /** ticket 53: the command running in a terminal tab's foreground (null at the prompt): ⌘W / × ask before stopping it. */
+  'terminal.foreground': { params: { terminalId: string }; result: { command: string | null } };
   /** `includeArchived`: Settings ▸ Archive; every other caller lists live projects only. */
   'project.list': { params: { includeArchived?: boolean }; result: Project[] };
   /** Settings ▸ Archive ▸ Restore: un-archive without opening (no tab, no lastOpenedAt bump). */

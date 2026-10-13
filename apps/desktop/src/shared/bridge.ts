@@ -73,7 +73,8 @@ export type BrowserCommand =
   | { type: 'clearConsole' }
   | { type: 'openIn'; app: 'default' | 'chrome' };
 /** A browser shortcut pressed while the page had focus that the panel's UI handles (find bar, address field, device toolbar). */
-export interface BrowserUiRequest { projectId: string; tabId: string; action: 'find' | 'address' | 'device' }
+/** IDX-53: `close` = ⌘W in the page (the tab closes; in a pop-out window, that window). */
+export interface BrowserUiRequest { projectId: string; tabId: string; action: 'find' | 'address' | 'device' | 'close' }
 
 
 export type ProjectSlot = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;

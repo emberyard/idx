@@ -21,6 +21,12 @@ describe.skipIf(process.env.IDX_LIVE !== '1')('live tty probe', () => {
       await vi.waitFor(async () => expect(await probe.secretInput(pty.pid)).toBe(true), { timeout: 5000 })
       pty.write('abc\r')
       await vi.waitFor(async () => expect(await probe.secretInput(pty.pid)).toBe(false), { timeout: 5000 })
+      // IDX-53: a running command is in the foreground; back at the prompt there is none.
+      expect(await probe.foreground!(pty.pid)).toBeNull()
+      pty.write('sleep 30\r')
+      await vi.waitFor(async () => expect(await probe.foreground!(pty.pid)).toBe('sleep'), { timeout: 5000 })
+      pty.write('\x03')
+      await vi.waitFor(async () => expect(await probe.foreground!(pty.pid)).toBeNull(), { timeout: 5000 })
     } finally {
       pty.kill()
     }
