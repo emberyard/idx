@@ -29,3 +29,17 @@ describe('ticket 70 in Accounts: the business Antigravity sign-in is declared on
     await waitFor(() => expect(client.calls.find((c) => c.method === 'profile.setEnv')?.params).toEqual({ profileId: 'g2', name: AGY_CHAT.accountEnv, value: null }));
   });
 });
+
+describe('ticket 70 toggle: a quick second click is not lost', () => {
+  it('on then off before the profile refresh lands sends business, then null', async () => {
+    const gemini = makeProfile({ id: 'g3', label: 'Google', provider: 'gemini', kind: 'gemini-google', env: {} });
+    const client = createFakeHost({ 'profile.setEnv': () => gemini });
+    const { user } = renderWithIdx(<AgyBusinessToggle account={gemini} onChanged={() => undefined} />, { client });
+    const box = screen.getByRole('checkbox', { name: AGY_CHAT.copy.businessToggle });
+    await user.click(box);
+    expect(box).toBeChecked();
+    await user.click(box);
+    expect(box).not.toBeChecked();
+    await waitFor(() => expect(client.calls.filter((c) => c.method === 'profile.setEnv').map((c) => (c.params as { value: string | null }).value)).toEqual([AGY_CHAT.businessValue, null]));
+  });
+});

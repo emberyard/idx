@@ -54,7 +54,7 @@ export function ResetSavedKeys({ onReset }: { onReset(): void }) {
     else toast({ title: "Saved keys weren't reset", description: r.message, tone: 'error' });
   };
   return (
-    <div className="flex justify-end px-4 py-3">
+    <div className="flex justify-end py-3">
       <Button size="sm" variant="outline" onClick={() => setOpen(true)}>{SECRETS.copy.resetLabel}</Button>
       <Dialog open={open} onOpenChange={setOpen} title={SECRETS.copy.resetTitle} description={SECRETS.copy.resetBody} initialFocusRef={cancel}>
         <div className="flex justify-end gap-2 p-4">

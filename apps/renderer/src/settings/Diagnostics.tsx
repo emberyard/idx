@@ -125,6 +125,9 @@ function Performance({ week, startupMs }: { week: MetricsWeek | null; startupMs:
 }
 
 /** Seven days of aggregate counts (never content): what you did, what it cost, Claude vs Gemini. */
+/** A local `YYYY-MM-DD` day key as a short weekday ("Mon"). */
+const weekday = (day: string) => new Date(`${day}T00:00:00`).toLocaleDateString(undefined, { weekday: 'short' });
+
 function YourWeek({ week, errorsThisWeek }: { week: MetricsWeek | null; errorsThisWeek: number }) {
   if (!week) return <EmptyState compact icon={RefreshCw} title="Usage isn't available" description="The background service didn't answer. Try Refresh." />;
   const prompts = groupPrefix(week, 'prompts.');
@@ -158,10 +161,18 @@ function YourWeek({ week, errorsThisWeek }: { week: MetricsWeek | null; errorsTh
         {stat('Tokens', formatTokens(Object.values(tokensIn).reduce((a, b) => a + b, 0) + Object.values(tokensOut).reduce((a, b) => a + b, 0)))}
         {stat('Cost (estimate)', formatUsd(Object.values(cost).reduce((a, b) => a + b, 0)), 'API-equivalent, not a bill')}
       </div>
-      <div aria-label="Prompts per day" role="img" className="flex h-row-slim items-end gap-1">
-        {perDay.map((d) => (
-          <div key={d.day} title={`${d.day}: ${d.n} prompts`} className="flex-1 rounded-sm bg-subtle-foreground" style={{ height: `${Math.max(OBSERVABILITY.metrics.barMinPercent, (d.n / peak) * 100)}%` }} />
-        ))}
+      {/* Each day is a quiet track with its fill and a weekday under it, so empty days read as "0", not as a broken rule. */}
+      <div className="flex flex-col gap-1">
+        <div aria-label="Prompts per day" role="img" className="flex h-row-slim items-end gap-1">
+          {perDay.map((d) => (
+            <div key={d.day} title={`${d.day}: ${d.n} prompts`} className="flex h-full flex-1 items-end rounded-sm bg-muted">
+              <div className="w-full rounded-sm bg-subtle-foreground" style={{ height: `${d.n > 0 ? Math.max(OBSERVABILITY.metrics.barMinPercent, (d.n / peak) * 100) : 0}%` }} />
+            </div>
+          ))}
+        </div>
+        <div aria-hidden className="flex gap-1 text-2xs text-subtle-foreground">
+          {perDay.map((d) => <span key={d.day} className="flex-1 text-center">{weekday(d.day)}</span>)}
+        </div>
       </div>
       {tools.length > 0 || models.length > 0 ? (
         <Card>
