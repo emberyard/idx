@@ -13,7 +13,7 @@ import { AsyncBoundary, Badge, Button, EmptyState, SkeletonList, toast } from '.
 import { Card, Row } from './parts';
 import { UsageMeter } from '../accounts/parts';
 import { autoLabel, useAccountMeta, useAccountMetaFeed } from '../accounts/meta';
-import { ListFilter, ShowAllButton, useCappedList } from '../ui/ListControls';
+import { ListFilter, NoMatches, ShowAllButton, useCappedList } from '../ui/ListControls';
 
 const errorText = (e: ErrorRecord): string => `${e.message} ${e.component} ${e.kind}`;
 
@@ -229,6 +229,7 @@ function RecentErrors({ errors, onCleared }: { errors: ErrorRecord[]; onCleared:
     <div className="flex flex-col gap-2">
       {list.filterable ? <ListFilter label="Filter errors" value={list.query} onChange={list.setQuery} /> : null}
       <Card>
+        <NoMatches list={list} noun="errors" />
         <ul aria-label="Recent errors">
           {list.shown.map((e) => {
             const expanded = open === e.id;

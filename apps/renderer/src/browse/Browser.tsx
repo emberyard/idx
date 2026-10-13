@@ -10,7 +10,7 @@ import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadAllSessions } from '../store/hydrate';
 import { browseProjects, type BrowserSort, type ChatRow, chatTitle, projectInfos, type ProjectInfo, projectLabel, sessionLabel, sidebarChats } from '../store/selectors';
 import type { BrowserSpec } from '../store/store';
-import { Badge, Button, Dialog, IconButton, StatusGlyph, Tooltip, Truncate, VirtualList, type VirtualListHandle } from '../ui';
+import { Badge, Button, Dialog, IconButton, Segmented, StatusGlyph, Tooltip, Truncate, VirtualList, type VirtualListHandle } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
 import { chatSecondary, previewOf } from './chatLabel';
 
@@ -44,14 +44,7 @@ function ListHeader({ label, query, setQuery, sort, setSort, onKeyDown, extra, a
           className="h-control-sm w-full rounded-md border border-input bg-background pl-7 pr-2 text-sm text-foreground transition-quick placeholder:text-subtle-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
       </label>
       <span className="text-xs tabular-nums text-subtle-foreground" aria-live="polite">{count}</span>
-      <div role="radiogroup" aria-label={`Sort ${label}`} className="flex rounded-md bg-input/40 p-0.5">
-        {SORTS.map((o) => (
-          <button key={o.id} type="button" role="radio" aria-checked={sort === o.id} onClick={() => setSort(o.id)}
-            className={cn('h-control-xs rounded-sm px-2 text-xs transition-quick', sort === o.id ? 'bg-background text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground')}>
-            {o.label}
-          </button>
-        ))}
-      </div>
+      <Segmented label={`Sort ${label}`} value={sort} onValueChange={setSort} options={SORTS.map((o) => ({ value: o.id, label: o.label }))} />
       {extra}
     </div>
   );
@@ -79,6 +72,8 @@ function ProjectBrowserRow({ i, now, active, where, onOpen, onHover }: {
   const actions = useActions();
   const glyph = i.status === 'waiting' ? { kind: 'approval' as const, label: statusText(i) } : i.status === 'working' ? glyphFor('working') : null;
   const name = projectLabel(i.project);
+  // ticket 82: the project already in front of this window needs no Open (↵ and a click on the row still go to it).
+  const current = useIdx((s) => s.activeProjectId === i.project.id && where === 'here');
   return (
     <div role="option" aria-selected={active} data-browser-project={i.project.id} data-active={active || undefined} onMouseEnter={onHover}
       className="group flex h-full items-center gap-3 rounded-md px-3 transition-quick data-[active]:bg-hover">
@@ -94,12 +89,13 @@ function ProjectBrowserRow({ i, now, active, where, onOpen, onHover }: {
       </button>
       <span className="hidden shrink-0 flex-col items-end gap-0.5 text-xs tabular-nums @md:flex">
         <span className={cn(i.status === 'waiting' ? 'text-warning-foreground' : 'text-subtle-foreground')}>
-          {where === 'elsewhere' ? 'Open in another window' : where === 'here' ? 'Open here' : statusText(i)}
+          {where === 'elsewhere' ? 'Open in another window' : current ? 'Current project' : where === 'here' ? 'Open here' : statusText(i)}
         </span>
         <span className="text-subtle-foreground">{i.chats === 1 ? '1 chat' : `${i.chats} chats`} · {formatAge(now - i.lastAt)}</span>
       </span>
       <div className="flex shrink-0 items-center gap-1">
-        <Button size="xs" variant="outline" onClick={() => onOpen(false)}>{where === 'elsewhere' ? 'Focus' : 'Open'}</Button>
+        <Button size="xs" variant="outline" aria-hidden={current || undefined} tabIndex={current ? -1 : undefined} className={cn(current && 'invisible')}
+          onClick={() => onOpen(false)}>{where === 'elsewhere' ? 'Focus' : 'Open'}</Button>
         <Tooltip label={OPEN_NEW_WINDOW} keys={keysFor('palette.openNewWindow')}>
           <IconButton label={`${OPEN_NEW_WINDOW}: ${name}`} size="xs" variant="ghost-muted" onClick={() => onOpen(true)}><ExternalLink /></IconButton>
         </Tooltip>
@@ -357,7 +353,8 @@ export function BrowserDialog() {
 
 function BrowserBody({ spec, onDone }: { spec: BrowserSpec; onDone(): void }) {
   return (
-    <div className="flex h-browser-list min-h-0 flex-col">
+    // ticket 82: at most browser-list tall, and only as tall as the rows when a filter leaves a few.
+    <div className="flex max-h-browser-list min-h-0 flex-col">
       {spec.kind === 'projects' ? <ProjectBrowserList onDone={onDone} autoFocus className="min-h-0 flex-1" /> : <ChatBrowserList projectId={spec.projectId} onDone={onDone} autoFocus />}
     </div>
   );
