@@ -1246,7 +1246,7 @@ export const SHORTCUTS = [
   { id: 'chat.new', keys: ['mod+n'], label: 'New chat', scope: 'app', menu: 'file', menuLabel: 'New Chat', command: 'new-chat' },
   { id: 'session.new', keys: ['mod+t'], label: 'New chat in this project', scope: 'app', menu: 'file', menuLabel: 'New Chat in Project', command: 'new-session' },
   { id: 'window.new', keys: ['mod+shift+n'], label: 'New window', scope: 'app', menu: 'file', menuLabel: 'New Window' },
-  { id: 'project.open', keys: ['mod+o'], label: 'Open project folder', scope: 'app', menu: 'file', menuLabel: 'Open Project…', command: 'open-project' },
+  { id: 'project.open', keys: ['mod+o'], label: 'Add folder as project', scope: 'app', menu: 'file', menuLabel: 'Add Folder as Project…', command: 'open-project' },
   /**
    * ⌘W (decision D3 pending): closes the session VIEW, never data. Deselects the session and collapses
    * the right panel (back to the project's empty composer); in Settings it closes Settings. On the only

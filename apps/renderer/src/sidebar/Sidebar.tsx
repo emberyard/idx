@@ -4,6 +4,7 @@ import { ChevronDown, Folder, FolderPlus, House, LayoutList, Settings, SquarePen
 import { type ReactNode, useEffect, useMemo, useRef } from 'react';
 import { cn } from '../lib/cn';
 import { formatShortcut } from '../lib/format';
+import { useFolderDrop } from '../lib/useFolderDrop';
 import { useNow } from '../lib/useNow';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadAllSessions } from '../store/hydrate';
@@ -44,12 +45,16 @@ export function Sidebar({ rail }: { rail?: ReactNode }) {
   const hold = useSidebarHold(ref);
   const scroller = useRef<HTMLDivElement>(null);
   const scrollFade = useEdgeFadeY(scroller);
+  // ticket 99: a folder dragged from Finder onto the sidebar becomes a project.
+  const folderDrop = useFolderDrop();
   // Every project's chats (status dots, counts, expansion): one cross-project list, shared with Home.
   useEffect(() => { if (store.getState().recentLoad.status === 'idle') void loadAllSessions(client, store); }, [client, store]);
   return (
     <SidebarHold.Provider value={hold}>
       <nav ref={ref} aria-label="Sidebar" data-home={onHome || undefined} data-window-role={focused ? 'project' : 'main'}
-        className="surface-grain flex h-full w-full flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground">
+        data-folder-drop={folderDrop.over || undefined} {...folderDrop.handlers}
+        className={cn('surface-grain flex h-full w-full flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground',
+          folderDrop.over && 'ring-2 ring-inset ring-ring/60')}>
         {focused ? <ProjectSwitcher projectId={focused} /> : (
           <div className="flex flex-col gap-0.5 px-2 pt-2">
             <NavItem icon={<House aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="Home" keys={keysFor('home.go')} current={onHome} onClick={() => actions.goHome()} />
@@ -119,12 +124,12 @@ function ProjectSections() {
       ) : null}
       <section aria-label="Active" className="flex flex-col gap-0.5">
         <SectionHeader label={pinned.length > 0 ? 'Active' : 'Projects'}>
-          <Tooltip label="Add a project folder" keys={keysFor('project.open')}>
-            <IconButton label="Add a project folder" size="xs" variant="ghost-muted" onClick={() => void actions.addFolder()}><FolderPlus /></IconButton>
+          <Tooltip label="Add folder as project" keys={keysFor('project.open')}>
+            <IconButton label="Add folder as project" size="xs" variant="ghost-muted" onClick={() => void actions.addFolder()}><FolderPlus /></IconButton>
           </Tooltip>
         </SectionHeader>
         {sections.total === 0 ? (
-          <p className="px-2.5 py-1 text-xs text-sidebar-subtle-foreground">Add a folder to start a project ({formatShortcut(keysFor('project.open'))}).</p>
+          <p className="px-2.5 py-1 text-xs text-sidebar-subtle-foreground">Add a folder to start a project ({formatShortcut(keysFor('project.open'))}), or drop one here.</p>
         ) : active.length === 0 ? (
           <p className="px-2.5 py-1 text-xs text-sidebar-subtle-foreground">Nothing active in the last {LISTS.activeDays} days.</p>
         ) : (

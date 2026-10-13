@@ -5,6 +5,7 @@ import { ProjectBrowserList } from '../browse/Browser';
 import { cn } from '../lib/cn';
 import { formatAge } from '../lib/format';
 import { useReadingWidth } from '../lib/readingWidth';
+import { useFolderDrop } from '../lib/useFolderDrop';
 import { useNow } from '../lib/useNow';
 import { OPEN_OWN_WINDOW } from '../sidebar/RowActions';
 import { glyphFor } from '../sidebar/status';
@@ -91,20 +92,23 @@ export const ProjectsHome = forwardRef<ProjectsHomeHandle>(function ProjectsHome
   };
   const firstLoad = load.status !== 'ready' && load.status !== 'error' && Object.keys(sessions).length === 0;
   const nothing = totalProjects === 0 && chats.length === 0 && !filter;
+  // ticket 99: a folder dropped on Projects becomes a project (elsewhere on Home a drop attaches to the quick chat).
+  const folderDrop = useFolderDrop();
 
   return (
     <div ref={box} onKeyDown={onKeyDown} className={cn('@container mx-auto flex w-full flex-col gap-6 px-gutter pt-2 pb-8', width)}>
-      <section aria-label="Projects" className="flex flex-col gap-2">
+      <section aria-label="Projects" data-folder-drop={folderDrop.over || undefined} {...folderDrop.handlers}
+        className={cn('-m-2 flex flex-col gap-2 rounded-xl p-2', folderDrop.over && 'ring-2 ring-ring/60')}>
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="mr-auto text-sm font-medium text-foreground">Projects{totalProjects > 0 ? <span className="ml-1.5 tabular-nums text-subtle-foreground">{totalProjects}</span> : null}</h2>
-          <Tooltip label="Add a project folder" keys={keysFor('project.open')}>
+          <Tooltip label="Add folder as project" keys={keysFor('project.open')}>
             <Button size="xs" variant="outline" onClick={() => void actions.addFolder()}><FolderPlus aria-hidden />Add folder</Button>
           </Tooltip>
         </div>
         {firstLoad ? <SkeletonList rows={3} rowClassName="h-session-card" label="Loading projects" /> : null}
         {/* ticket 76: the same project browser as "All projects…", inline: search, sort, virtualised for hundreds. */}
         {!firstLoad && totalProjects > 0 ? <ProjectBrowserList persist className="h-home-list rounded-xl border border-border bg-card" /> : null}
-        {!firstLoad && totalProjects === 0 ? <p className="px-1 text-sm text-muted-foreground">No projects yet. Add a folder, or save a quick chat as a project.</p> : null}
+        {!firstLoad && totalProjects === 0 ? <p className="px-1 text-sm text-muted-foreground">No projects yet. Add a folder (or drop one here), or save a quick chat as a project.</p> : null}
       </section>
       {chats.length > 0 ? (
         <section aria-label="Quick chats" className="flex flex-col gap-2">

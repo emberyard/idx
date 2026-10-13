@@ -79,9 +79,10 @@ export function CommandPalette() {
     const commands = [
       sc('chat.new', 'New chat', () => void actions.newChat()),
       sc('home.go', 'Projects home', () => actions.goHome()),
-      sc('session.new', 'New chat in this project', () => void actions.newSession()),
+      // ticket 99: only with a project in front (on Home it would have nothing to add a chat to).
+      ...(active ? [sc('session.new', 'New chat in this project', () => void actions.newSession())] : []),
       sc('window.new', 'New window', () => void preload().newWindow()),
-      sc('project.open', 'Add a folder as project', () => void actions.addFolder()),
+      sc('project.open', 'Add folder as project…', () => void actions.addFolder()),
       sc('attention.next', 'Jump to the next chat waiting on you', () => actions.jumpToNextAttention()),
       sc('sidebar.toggle', 'Toggle sidebar', () => actions.toggleSidebar()),
       sc('panel.toggle', 'Toggle right panel', () => actions.togglePanel()),
