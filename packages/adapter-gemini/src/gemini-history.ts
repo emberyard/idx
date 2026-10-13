@@ -14,6 +14,10 @@ import type { DriverMessage, Part } from '@idx/protocol/driver'
  * - JSONL records (loadConversationRecord): a header `{sessionId, projectHash, …}`; message records `{id, type, …}`
  *   (a repeated id replaces the earlier one in place); `{$set: {…}}` metadata, where `$set.messages` replaces the whole
  *   list; `{$rewindTo: id}` drops that message and everything after it (unknown id: drops all).
+ * - IDX-107, Gemini CLI 0.64.0 (createJsonlRecordAccumulator, google-gemini/gemini-cli#29568): history rewrites
+ *   (compression, setHistory, rollbacks) are no longer a `$set.messages` checkpoint but `{$patch: {id?, content?,
+ *   toolCalls?, updates?, removeIds?, orderIds?}}`, applied in that order: content / tool `result` patches on known
+ *   ids, removals, then `orderIds` moves those ids (in that order) after every id it does not name.
  */
 export interface GeminiToolCallRecord {
   id: string
@@ -35,7 +39,41 @@ export interface GeminiRecord {
 export interface GeminiConversation { sessionId: string | undefined; records: GeminiRecord[] }
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
-const isRecord = (v: unknown): v is GeminiRecord => isObj(v) && typeof v.id === 'string' && typeof v.type === 'string'
+const isRecord = (v: unknown): v is GeminiRecord => isObj(v) && typeof v.id === 'string' && typeof v.type === 'string' && !('$patch' in v)
+
+/** One message patch (0.64.0 applySinglePatch): new `content`, and new `result`s for tool calls the record already has. */
+function patchMessage(map: Map<string, GeminiRecord>, p: Record<string, unknown>): void {
+  if (typeof p.id !== 'string') return
+  const existing = map.get(p.id)
+  if (!existing) return
+  const next: GeminiRecord = { ...existing }
+  if ('content' in p && p.content !== undefined) next.content = p.content
+  if (Array.isArray(p.toolCalls) && existing.type === 'gemini' && existing.toolCalls) {
+    next.toolCalls = existing.toolCalls.map((tc) => {
+      const tp = (p.toolCalls as unknown[]).find((x): x is Record<string, unknown> => isObj(x) && x.id === tc.id)
+      return tp && 'result' in tp ? { ...tc, result: tp.result } : tc
+    })
+  }
+  map.set(p.id, next) // same key: keeps its position
+}
+
+/** A `$patch` record, in the CLI's order: the top-level patch, `updates`, `removeIds`, then `orderIds`. */
+function applyPatch(map: Map<string, GeminiRecord>, patch: Record<string, unknown>): void {
+  patchMessage(map, patch)
+  if (Array.isArray(patch.updates)) for (const u of patch.updates) if (isObj(u)) patchMessage(map, u)
+  if (Array.isArray(patch.removeIds)) for (const id of patch.removeIds) if (typeof id === 'string') map.delete(id)
+  if (Array.isArray(patch.orderIds)) {
+    const ordered: Array<[string, GeminiRecord]> = []
+    for (const id of patch.orderIds) {
+      const m = typeof id === 'string' ? map.get(id) : undefined
+      if (m && !ordered.some(([k]) => k === id)) ordered.push([id as string, m])
+    }
+    const named = new Set(ordered.map(([k]) => k))
+    const rest = [...map].filter(([k]) => !named.has(k))
+    map.clear()
+    for (const [k, v] of [...rest, ...ordered]) map.set(k, v)
+  }
+}
 
 /** The conversation as the CLI itself would load it on `--resume` (same record rules, in file order). */
 export function parseGeminiConversation(text: string): GeminiConversation {
@@ -60,6 +98,8 @@ export function parseGeminiConversation(text: string): GeminiConversation {
       let found = false
       for (const id of [...map.keys()]) { if (id === r.$rewindTo) found = true; if (found) map.delete(id) }
       if (!found) map.clear()
+    } else if (isObj(r.$patch)) {
+      applyPatch(map, r.$patch)
     } else if (isRecord(r)) {
       map.set(r.id, r)
     } else if (isObj(r.$set)) {

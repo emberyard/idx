@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
-  agyConversationMark, findGeminiSessionFile, geminiRecordsToMessages, newGeminiRecords, parseGeminiConversation, readGeminiSnapshot,
+  agyConversationMark, findGeminiSessionFile, geminiRecordsToMessages, isConversationRecord, newGeminiRecords, parseGeminiConversation, readGeminiSnapshot,
 } from './gemini-history.js'
 
 const SID = '81daf9f6-c460-4cf5-ae3c-e74112e41015'
@@ -56,6 +56,85 @@ describe('parseGeminiConversation (gemini 0.63.0 record rules)', () => {
 
   it('an unknown $rewindTo id clears everything (as the CLI does)', () => {
     const c = parseGeminiConversation([j({ sessionId: SID, projectHash: 'p' }), j({ id: 'u1', type: 'user', content: 'x' }), j({ $rewindTo: 'nope' })].join('\n'))
+    expect(c.records).toEqual([])
+  })
+})
+
+/**
+ * IDX-107: what the REAL gemini 0.64.0 wrote (live run, model calls served by a local fake) when it compressed the
+ * history: the kept turns re-recorded under new ids, then `$patch.removeIds` for the old ones (0.63 wrote `$set.messages`).
+ * Text shortened; ids, record order and shapes as written.
+ */
+const COMPRESSED_064 = [
+  j({ sessionId: SID, projectHash: 'abc', startTime: 't', lastUpdated: 't', kind: 'main' }),
+  j({ id: 'ctx', timestamp: 't', type: 'user', content: [{ text: '<session_context>\nThis is the Gemini CLI.' }] }),
+  j({ $set: { lastUpdated: 't' } }),
+  j({ id: 'u1', timestamp: 't', type: 'user', content: [{ text: 'first question' }] }),
+  j({ id: 'a1', timestamp: 't', type: 'gemini', content: 'Hello 1', thoughts: [] }),
+  j({ id: 'u2', timestamp: 't', type: 'user', content: [{ text: 'second question' }] }),
+  j({ id: 'a2', timestamp: 't', type: 'gemini', content: 'Hello 2', thoughts: [] }),
+  j({ id: 'u3', timestamp: 't', type: 'user', content: [{ text: 'BIGCTX please' }] }),
+  j({ id: 'a3', timestamp: 't', type: 'gemini', content: 'Hello 3', thoughts: [] }),
+  j({ $set: { sessionId: SID } }),
+  j({ id: 's1', timestamp: 't', type: 'user', content: [{ text: 'state snapshot' }] }),
+  j({ id: 's2', timestamp: 't', type: 'gemini', content: [{ text: 'Got it. Thanks for the additional context!' }] }),
+  j({ id: 'k2', timestamp: 't', type: 'user', content: [{ text: 'second question' }] }),
+  j({ id: 'k3', timestamp: 't', type: 'gemini', content: [{ text: 'Hello 2' }] }),
+  j({ id: 'k4', timestamp: 't', type: 'user', content: [{ text: 'BIGCTX please' }] }),
+  j({ id: 'k5', timestamp: 't', type: 'gemini', content: [{ text: 'Hello 3' }] }),
+  j({ $patch: { removeIds: ['u1', 'a1', 'u2', 'a2', 'u3', 'a3'] } }),
+  j({ $set: { lastUpdated: 't' } }),
+  j({ id: 'u4', timestamp: 't', type: 'user', content: [{ text: 'after compress' }] }),
+  j({ id: 'a4', timestamp: 't', type: 'gemini', content: 'Hello 4', thoughts: [] }),
+].join('\n')
+
+describe('parseGeminiConversation (gemini 0.64.0 $patch records, IDX-107)', () => {
+  it('reads the real compressed session as the CLI does: removed turns gone, no duplicates', () => {
+    const c = parseGeminiConversation(COMPRESSED_064)
+    expect(c.sessionId).toBe(SID)
+    // Same list the CLI replayed on session/load in the live run.
+    expect(c.records.map((r) => r.id)).toEqual(['ctx', 's1', 's2', 'k2', 'k3', 'k4', 'k5', 'u4', 'a4'])
+  })
+
+  it('a reader that knew the pre-compression turns sees a fork, not duplicated turns', () => {
+    const before = parseGeminiConversation(COMPRESSED_064.split('\n').slice(0, 9).join('\n')).records.filter(isConversationRecord)
+    const ids = before.map((r) => r.id)
+    const after = parseGeminiConversation(COMPRESSED_064).records.filter(isConversationRecord)
+    const r = newGeminiRecords(after, { lastModified: 1, fileSize: 1, leaf: ids.at(-1)!, ids }, 0)
+    expect(r.fork).toBe(true)
+    expect(r.fresh.filter((x) => x.type === 'user').map((x) => x.content)).not.toContainEqual([{ text: 'first question' }])
+  })
+
+  it('updates: new content and tool results on known ids; unknown ids are ignored; positions kept', () => {
+    const c = parseGeminiConversation([
+      j({ id: 'u1', type: 'user', content: [{ text: '' }] }),
+      j({ id: 'a1', type: 'gemini', content: 'x', toolCalls: [{ id: 't1', name: 'read_file', status: 'success' }, { id: 't2', name: 'grep', status: 'success' }] }),
+      j({ $patch: { updates: [
+        { id: 'u1', content: [{ text: 'Please continue.' }] },
+        { id: 'a1', toolCalls: [{ id: 't2', result: [{ functionResponse: { response: { output: 'found 3' } } }] }] },
+        { id: 'nope', content: 'ignored' },
+      ] } }),
+      j({ $patch: { id: 'a1', content: 'y' } }),
+    ].join('\n'))
+    expect(c.records.map((r) => r.id)).toEqual(['u1', 'a1'])
+    expect(c.records[0]!.content).toEqual([{ text: 'Please continue.' }])
+    expect(c.records[1]!.content).toBe('y')
+    expect(c.records[1]!.toolCalls?.map((t) => t.result)).toEqual([undefined, [{ functionResponse: { response: { output: 'found 3' } } }]])
+    const tool = geminiRecordsToMessages(c.records, 's', 0).find((m) => m.role === 'tool' && m.id === 'tool:t2')
+    expect(tool?.parts[0]).toMatchObject({ output: 'found 3' })
+  })
+
+  it('orderIds: named ids move to the end in that order, the rest keep theirs (CLI semantics)', () => {
+    const c = parseGeminiConversation([
+      j({ id: 'a', type: 'user', content: 'a' }), j({ id: 'b', type: 'gemini', content: 'b' }),
+      j({ id: 'c', type: 'user', content: 'c' }), j({ id: 'd', type: 'gemini', content: 'd' }),
+      j({ $patch: { removeIds: ['b'], orderIds: ['d', 'c', 'zzz', 'd'] } }),
+    ].join('\n'))
+    expect(c.records.map((r) => r.id)).toEqual(['a', 'd', 'c'])
+  })
+
+  it('a $patch line is never taken for a message, even with id and type keys', () => {
+    const c = parseGeminiConversation([j({ id: 'a', type: 'user', content: 'a' }), j({ id: 'x', type: 'user', $patch: { removeIds: ['a'] } })].join('\n'))
     expect(c.records).toEqual([])
   })
 })
