@@ -749,6 +749,8 @@ export const ABOUT = {
  */
 export const AGY_CHAT = {
   binaryName: 'agy',
+  /** Explicit path override for the host process (mirrors IDX_GEMINI_PATH). */
+  envPath: 'IDX_AGY_PATH',
   consumerChatAllowed: false,
   /** Profile env (not a secret) that declares the account type of the profile's `agy` sign-in. */
   accountEnv: 'IDX_AGY_ACCOUNT',

@@ -11,7 +11,7 @@ import type { Log } from '../context.js';
 
 const GEMINI_SPEC: CliSpec = { binaryName: GEMINI_CLI.binaryName, envPath: GEMINI_CLI.envPath, candidateDirs: GEMINI_CLI.candidateDirs };
 /** Antigravity CLI (`agy`): the chat view for a business sign-in (IDX-70), else the terminal. */
-const AGY_SPEC: CliSpec = { binaryName: AGY_CHAT.binaryName, envPath: '', candidateDirs: GEMINI_CLI.candidateDirs };
+const AGY_SPEC: CliSpec = { binaryName: AGY_CHAT.binaryName, envPath: AGY_CHAT.envPath, candidateDirs: GEMINI_CLI.candidateDirs };
 
 /**
  * IDX-70 terms gate (evidence in AGY_CHAT): agy runs in the chat view only for a profile that declares a business
