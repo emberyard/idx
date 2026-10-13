@@ -126,7 +126,7 @@ export function applyNavMigration(projects: ProjectService, db: Db, log: Log): v
     const renamed = retitleUntitledChats(db);
     if (renamed > 0) log(`titled ${renamed} untitled chat(s) from their first prompt`);
     const converted = projects.convertMultiChatSandboxes();
-    if (converted.length > 0) log(`saved ${converted.length} multi-chat quick chat(s) as projects in place: ${converted.map((p) => p.name).join(', ')}`);
+    if (converted.length > 0) log(`saved ${converted.length} multi-chat quick chat(s) as projects in place`); // IDX-67: names come from prompts, never logged
   } catch (err) {
     log('quick-chat migration failed', err);
   }

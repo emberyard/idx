@@ -66,10 +66,15 @@ const AGY_KINDS: readonly AccountKindId[] = ['gemini-default', 'gemini-google'];
  */
 export function AgyBusinessToggle({ account, onChanged }: { account: Profile; onChanged(): void }) {
   const client = useClient();
-  const on = AGY_CHAT.accountEnv in account.env;
-  const set = (want: boolean) =>
+  const saved = AGY_CHAT.accountEnv in account.env;
+  // Optimistic: the box follows the click at once (a second click before the profile refresh lands must not resend the old value).
+  const [on, setOn] = useState(saved);
+  useEffect(() => setOn(saved), [saved]);
+  const set = (want: boolean) => {
+    setOn(want);
     client.call('profile.setEnv', { profileId: account.id, name: AGY_CHAT.accountEnv, value: want ? AGY_CHAT.businessValue : null }).then(onChanged,
-      (e: unknown) => toast({ title: "The account type wasn't saved", description: errText(e), tone: 'error' }));
+      (e: unknown) => { setOn(saved); toast({ title: "The account type wasn't saved", description: errText(e), tone: 'error' }); });
+  };
   return (
     <label data-testid="agy-business-toggle" className="flex cursor-pointer items-start gap-2 text-xs">
       <input type="checkbox" className="mt-0.5 accent-primary" checked={on} onChange={(e) => void set(e.target.checked)} aria-label={AGY_CHAT.copy.businessToggle} />
