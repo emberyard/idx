@@ -32,7 +32,8 @@ jobs:
           if [ "$TAG" != "$PKG" ]; then echo "tag v$TAG != apps/desktop version $PKG"; exit 1; fi
 
       - name: Gate
-        run: pnpm typecheck && pnpm test && pnpm build
+        # Runs on the Mac Studio (self-hosted): one package at a time, 3 vitest workers, so a release never overloads it.
+        run: pnpm typecheck && pnpm -r --workspace-concurrency=1 --if-present test -- --maxWorkers=3 && pnpm build
 
       # ROOT CAUSE of the 0.1.3 partial release (run 38164472397): electron-builder uploads artifacts in parallel and
       # each uploader lazily "get-or-creates" the release (list releases, none found, create). Two of them raced, one
