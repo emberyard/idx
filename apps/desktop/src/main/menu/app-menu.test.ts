@@ -40,11 +40,13 @@ describe('buildAppMenuTemplate', () => {
     run('Cmd+L');
     expect(sent).toEqual(['prev-project', 'next-project', 'focus-composer']);
   });
-  it('Go › Home ⌘⇧H sends go-home (IDX-25), first in the Go menu', () => {
+  it('Go › Home ⌘0 sends go-home (IDX-25, ⌘0 since IDX-66; ⌘⇧H stays a renderer key), first in the Go menu', () => {
     const { sent, items, run } = setup();
-    run('Cmd+Shift+H');
+    run('Cmd+0');
     expect(sent).toEqual(['go-home']);
-    expect(items.find((i) => i.accelerator === 'Cmd+Shift+H')?.label).toBe('Home');
+    expect(items.find((i) => i.accelerator === 'Cmd+0')?.label).toBe('Home');
+    // Actual Size moved off ⌘0.
+    expect(items.find((i) => i.role === 'resetZoom')?.accelerator).toBe('Cmd+Shift+0');
     const go = buildAppMenuTemplate(setup().deps).find((m) => m.label === 'Go');
     expect((go?.submenu as MenuItemConstructorOptions[])[0]?.label).toBe('Home');
   });

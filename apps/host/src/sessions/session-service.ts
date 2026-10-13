@@ -186,6 +186,7 @@ export class SessionService {
       createdAt: now, updatedAt: now, lastEventAt: now, pinned: false, archived: false,
     };
     this.store.insertSession(session);
+    this.keepQuickChatSingle(project.id, session.kind);
     this.emit(session.id, { type: 'session', session: this.get(session.id) });
     try {
       await this.launch(session, { kind: 'start' });
@@ -387,6 +388,7 @@ export class SessionService {
     for (const c of history.checkpoints) this.store.setCheckpoint(c.messageId, c.checkpointId);
     // The mark also tells resume that this conversation exists even if it shows no user text (image-only, commands).
     this.store.setTranscriptMark(session.id, mark ?? { lastModified: info.lastModified, fileSize: info.fileSize ?? 0, leaf: null });
+    this.keepQuickChatSingle(project.id, session.kind);
     const out = this.get(session.id);
     this.emit(session.id, { type: 'session', session: out });
     return out;
@@ -621,6 +623,7 @@ export class SessionService {
     };
     this.store.insertSession(session);
     this.store.copyMessages(source.id, session.id);
+    this.keepQuickChatSingle(session.projectId, session.kind);
     // IDX-62: the fork's CLI never ran the source's tasks; copied "running" rows would never end.
     this.store.stopStaleTasks('Not part of this fork', this.deps.now(), session.id);
     this.emit(session.id, { type: 'session', session: this.get(session.id) });
@@ -696,6 +699,16 @@ export class SessionService {
   }
 
   // ---- internals ----
+
+  /**
+   * IDX-66: one quick chat = one conversation. A second chat landing in a quick chat anyway (an older client's ⌘T, Fork, a
+   * terminal import) saves it as a project in place, so the sidebar never shows a quick chat holding several chats.
+   */
+  private keepQuickChatSingle(projectId: string, kind: SessionKind): void {
+    if (kind === 'shell') return;
+    const project = this.deps.projects.get(projectId);
+    if (project.kind === 'sandbox' && this.deps.projects.chatCount(projectId) > 1) this.deps.projects.saveAsProject(projectId);
+  }
 
   /** First prompt: names a default-named sandbox (every window sees it via project.changed) and an untitled session. */
   private titleFromFirstPrompt(id: string, text: string): void {

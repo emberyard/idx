@@ -10,9 +10,10 @@ import { startRpcServer, type RpcServer } from '@idx/protocol/rpc/server';
 import { AttentionService } from './attention/attention-service.js';
 import { ClaudeCliService } from './claude/cli-service.js';
 import type { HostDeps, Log } from './context.js';
-import { openDatabase } from './db/database.js';
+import { openDatabase, type Db } from './db/database.js';
 import { releaseLock, reserveLock, writeLock } from './lockfile.js';
 import { ProfileService } from './profiles/profile-service.js';
+import { retitleUntitledChats } from './projects/chat-titles.js';
 import { ProjectService } from './projects/project-service.js';
 import { loadInsecureKey } from './secrets/insecure-key.js';
 import { SecretStore } from './secrets/secret-store.js';
@@ -97,6 +98,21 @@ export function applySandboxCleanup(projects: ProjectService, settings: Settings
   }
 }
 
+/**
+ * IDX-66 startup sweep (idempotent, never blocks startup): a quick chat with several conversations becomes a project in
+ * place, and chats still titled "New session" take their first prompt as title. Nothing is moved or deleted.
+ */
+export function applyNavMigration(projects: ProjectService, db: Db, log: Log): void {
+  try {
+    const converted = projects.convertMultiChatSandboxes();
+    if (converted.length > 0) log(`saved ${converted.length} multi-chat quick chat(s) as projects in place: ${converted.map((p) => p.name).join(', ')}`);
+    const renamed = retitleUntitledChats(db);
+    if (renamed > 0) log(`titled ${renamed} untitled chat(s) from their first prompt`);
+  } catch (err) {
+    log('quick-chat migration failed', err);
+  }
+}
+
 export async function startHost(options: StartHostOptions = {}): Promise<RunningHost> {
   const paths = options.dataDir ? idxPathsFromRoot(options.dataDir) : idxPaths(homedir());
   const now = options.now ?? Date.now;
@@ -159,6 +175,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     ...(options.claudeDefaults ? { claudeDefaults: options.claudeDefaults } : {}),
     ...(options.claudeSessions ? { claudeSessions: options.claudeSessions } : {}),
   });
+  applyNavMigration(projects, db, log);
   applySandboxCleanup(projects, settings, log);
   registerCoreHandlers(server, { profiles, projects, windows, views, attention, sessions, settings, secrets, claudeCli, geminiCli }, { version: HOST_VERSION, now });
   const subsystemE = registerSubsystemE(subsystemEContextFrom({
