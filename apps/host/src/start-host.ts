@@ -13,7 +13,7 @@ import type { HostDeps, Log } from './context.js';
 import { openDatabase, type Db } from './db/database.js';
 import { releaseLock, reserveLock, writeLock } from './lockfile.js';
 import { ProfileService } from './profiles/profile-service.js';
-import { AccountService, type AccountProbe, type EnvRun, type FetchFn } from './accounts/account-service.js';
+import { AccountService, type AccountProbe, type AccountServiceDeps, type EnvRun, type FetchFn } from './accounts/account-service.js';
 import { AccountMetaStore } from './accounts/account-meta.js';
 import { retitleUntitledChats } from './projects/chat-titles.js';
 import { ProjectService } from './projects/project-service.js';
@@ -58,6 +58,8 @@ export interface StartHostOptions {
   accountProbe?: ((ctx: { claudeCli: ClaudeCliService; paths: IdxPaths }) => AccountProbe) | undefined;
   /** IDX-78: the custom endpoint "Check" fetch (tests). */
   accountFetch?: FetchFn | undefined;
+  /** IDX-98: a Gemini account's catalog with no chat (initialize + session/new, no prompt); gets the resolved `gemini`. Absent = none. */
+  geminiProbe?: ((ctx: { geminiCli: GeminiCliService; paths: IdxPaths }) => NonNullable<AccountServiceDeps['geminiProbe']>) | undefined;
   /** Tests: a resolver with injected filesystem / shell. */
   claudeCli?: ClaudeCliService | undefined;
   /** IDX-38: injectable Gemini CLI finder (tests). */
@@ -203,6 +205,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     ...(options.accountRun ? { run: options.accountRun } : {}),
     meta: new AccountMetaStore(paths.root, log),
     ...(accountProbe ? { probe: accountProbe } : {}),
+    ...(options.geminiProbe ? { geminiProbe: options.geminiProbe({ geminiCli, paths }) } : {}),
     ...(options.accountFetch ? { fetch: options.accountFetch } : {}),
   });
   accountsRef = accounts;
@@ -220,7 +223,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     accountSignals: {
       usage: (profileId, info) => { const u = accounts.recordUsage(profileId, info); if (u) deps.broadcast('account.usage', u); },
       account: (profileId, info) => { accounts.recordAccountInfo(profileId, info); },
-      models: (profileId, list, source) => { accounts.recordModels(profileId, list, source); },
+      models: (profileId, list, source, modes) => { accounts.recordModels(profileId, list, source, modes); },
     },
     recordError: (message, sessionId) => { errors.add({ component: 'host.session', kind: 'session', message, context: { sessionId } }); },
   });
@@ -255,6 +258,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   }
 
   void sessions.refreshModelsIfStale();
+  // IDX-98: every account's model + mode lists warm in the background, so a new chat's menus are ready before a send.
+  void accounts.warm().catch((err: unknown) => { log('account model warm-up failed', err); });
   const orphans = sessions.settleOrphans();
   if (orphans.length > 0) log(`settled ${orphans.length} session(s) left working by the previous host`);
   const eagerCount = options.eagerResume ?? EAGER_RESUME_COUNT;

@@ -15,7 +15,7 @@ import { freshUsage, mergeRateLimit, type AccountMetaStore } from './account-met
 /** IDX-78: what one model probe under an account's env reports (models + the SDK's accountInfo()). */
 export interface AccountProbeResult { models: ModelOption[]; account?: Record<string, unknown> | undefined }
 export type AccountProbe = (launch: LaunchEnv) => Promise<AccountProbeResult>;
-export interface AccountModels { models: ModelInfo[]; source: 'cli' | 'configured' | 'acp' | 'cache' | 'none'; detail?: string | undefined }
+export interface AccountModels { models: ModelInfo[]; source: 'cli' | 'configured' | 'acp' | 'cache' | 'none'; detail?: string | undefined; modes?: string[] | undefined }
 export interface EndpointCheck { ok: boolean; url: string; status?: number | undefined; models: string[]; detail: string }
 export type FetchFn = (url: string, init: { method: string; headers: Record<string, string>; redirect: 'manual'; signal: AbortSignal }) =>
   Promise<{ status: number; text(): Promise<string> }>;
@@ -55,6 +55,11 @@ export interface AccountServiceDeps {
   probe?: AccountProbe | undefined;
   /** IDX-78: the endpoint "Check" (tests pass a fake). */
   fetch?: FetchFn | undefined;
+  /**
+   * IDX-98: a Gemini account's catalog with no chat (`initialize` + `session/new`, no prompt, no tokens) under its env.
+   * Absent = Gemini lists are only learnt from running chats.
+   */
+  geminiProbe?: ((launch: LaunchEnv) => Promise<{ models: ModelInfo[]; modes: string[] }>) | undefined;
 }
 
 /**
@@ -181,9 +186,66 @@ export class AccountService {
   }
 
   /** IDX-78: a model list a running CLI reported for this account (Claude supportedModels / Gemini ACP). */
-  recordModels(id: string, list: ModelInfo[], source: 'cli' | 'acp'): void {
+  recordModels(id: string, list: ModelInfo[], source: 'cli' | 'acp', modes?: readonly string[]): void {
     if (list.length === 0 || !this.d.meta) return;
-    this.d.meta.patch(id, { models: { list, source, at: this.d.now() } });
+    const keep = modes && modes.length > 0 ? [...modes] : this.d.meta.get(id).models?.modes;
+    this.d.meta.patch(id, { models: { list, source, at: this.d.now(), ...(keep ? { modes: keep } : {}) } });
+  }
+
+  /** IDX-98: an account's sign-in changed: its remembered list may belong to the old one. */
+  forgetModels(id: string): void {
+    if (this.d.meta?.get(id).models) this.d.meta.patch(id, { models: undefined });
+  }
+
+  /** IDX-98: one probe per account at a time (a second caller shares it). */
+  readonly #probing = new Map<string, Promise<void>>();
+
+  /** Runs `fn` once per account at a time; failures are logged, never thrown. */
+  #refresh(id: string, fn: () => Promise<void>): Promise<void> {
+    const running = this.#probing.get(id);
+    if (running) return running;
+    const p = Promise.resolve().then(fn).catch((e: unknown) => { this.d.log?.(`account ${id}: model list probe failed`, e); })
+      .finally(() => { this.#probing.delete(id); });
+    this.#probing.set(id, p);
+    return p;
+  }
+
+  /** IDX-98: true while an account's catalog probe runs. */
+  probing(id: string): boolean { return this.#probing.has(id); }
+
+  #probeGemini(id: string): Promise<void> {
+    return this.#refresh(id, async () => {
+      const probe = this.d.geminiProbe;
+      if (!probe) return;
+      const r = await probe(await this.d.profiles.resolveLaunch(id));
+      this.recordModels(id, r.models, 'acp', r.modes);
+    });
+  }
+
+  #probeClaude(id: string): Promise<void> {
+    return this.#refresh(id, async () => {
+      const probe = this.d.probe;
+      if (!probe) return;
+      const r = await probe(await this.d.profiles.resolveLaunch(id));
+      this.recordModels(id, r.models.map(toInfo), 'cli');
+      if (r.account) this.recordAccountInfo(id, r.account);
+    });
+  }
+
+  /**
+   * IDX-98: warms every account's model list in the background (host start, an added or changed account): one no-turn
+   * probe per account whose list is missing or older than `ACCOUNTS.usage.modelsTtlMs`, one account at a time. Saved-id
+   * accounts (custom endpoint, Bedrock, Vertex) need none; the built-in Claude account has its own cold-start probe.
+   */
+  async warm(ids?: readonly string[]): Promise<void> {
+    for (const p of this.d.profiles.list()) {
+      if (ids && !ids.includes(p.id)) continue;
+      const kind = this.d.profiles.kind(p.id);
+      if (kind === 'claude-default' || kind === 'claude-custom' || kind === 'claude-bedrock' || kind === 'claude-vertex') continue;
+      const cached = this.d.meta?.get(p.id).models;
+      if (cached && this.d.now() - cached.at < ACCOUNTS.usage.modelsTtlMs) continue;
+      await (ACCOUNT_KIND_INFO[kind].provider === 'gemini' ? this.#probeGemini(p.id) : this.#probeClaude(p.id));
+    }
   }
 
   /**
@@ -204,24 +266,23 @@ export class AccountService {
       const ids = [...new Set([c.model, c.opusModel, c.sonnetModel, c.haikuModel].filter((v): v is string => typeof v === 'string' && v.trim() !== ''))];
       return { models: configured(ids), source: 'configured', ...(ids.length ? {} : { detail: 'No model ids saved; the CLI picks its default. Add them under Advanced.' }) };
     }
-    const cached = this.d.meta?.get(id).models;
-    if (ACCOUNT_KIND_INFO[kind].provider === 'gemini') {
-      return cached ? { models: cached.list, source: 'acp' } : { models: [], source: 'none', detail: 'Gemini lists its models once a chat on this account starts' };
+    const fresh = (c: { at: number } | undefined): boolean => c !== undefined && this.d.now() - c.at < ACCOUNTS.usage.modelsTtlMs;
+    const read = () => this.d.meta?.get(id).models;
+    const gemini = ACCOUNT_KIND_INFO[kind].provider === 'gemini';
+    const refresh = (): Promise<void> => (gemini ? this.#probeGemini(id) : this.#probeClaude(id));
+    const canProbe = gemini ? this.d.geminiProbe !== undefined : this.d.probe !== undefined;
+    let cached = read();
+    if (cached) {
+      // IDX-98: a known list answers at once; a stale one is refreshed in the background (the picker never waits).
+      if (!fresh(cached) && canProbe) void refresh();
+      return { models: cached.list, source: gemini ? 'acp' : fresh(cached) ? cached.source : 'cache', ...(cached.modes ? { modes: cached.modes } : {}) };
     }
-    if (cached && cached.source === 'cli' && this.d.now() - cached.at < ACCOUNTS.usage.modelsTtlMs) return { models: cached.list, source: 'cli' };
-    if (!this.d.probe) return cached ? { models: cached.list, source: 'cache' } : { models: [], source: 'none' };
-    try {
-      const launch = await this.d.profiles.resolveLaunch(id);
-      const r = await this.d.probe(launch);
-      const list = r.models.map(toInfo);
-      this.recordModels(id, list, 'cli');
-      if (r.account) this.recordAccountInfo(id, r.account);
-      return { models: list, source: 'cli' };
-    } catch (e) {
-      this.d.log?.(`account ${id}: model list probe failed`, e);
-      const why = e instanceof Error ? e.message : String(e);
-      return cached ? { models: cached.list, source: 'cache', detail: why } : { models: [], source: 'none', detail: why };
-    }
+    if (!canProbe) return { models: [], source: 'none', ...(gemini ? { detail: 'Gemini CLI has not listed its models yet' } : {}) };
+    // Nothing known yet: this one waits for the (no-turn) probe; the menu shows its loading row meanwhile.
+    await refresh();
+    cached = read();
+    if (cached) return { models: cached.list, source: gemini ? 'acp' : 'cli', ...(cached.modes ? { modes: cached.modes } : {}) };
+    return { models: [], source: 'none', detail: gemini ? 'Gemini CLI did not list its models (is it signed in?)' : 'The CLI did not list its models' };
   }
 
   /**

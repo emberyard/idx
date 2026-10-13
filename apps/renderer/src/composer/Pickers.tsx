@@ -1,12 +1,12 @@
-import { ACCOUNTS, MODELS, PERMISSION_MODES, permissionModeInfo } from '#config';
+import { ACCOUNTS, DEFAULT_PERMISSION_MODE, MODELS, PERMISSION_MODES, geminiPermissionModes, permissionModeInfo } from '#config';
 import { ChevronDown, Cpu, Plus, ShieldCheck, ShieldOff, UserRound } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { PermissionMode, Profile } from '../host/rpc';
 import { AccountIcon, MeteredConfirm } from '../accounts/parts';
 import { autoLabel, planOf, useAccountMeta } from '../accounts/meta';
 import { consentedIn, isMetered, kindInfo } from '../store/profiles';
 import { cn } from '../lib/cn';
-import { useActions, useIdx } from '../store/context';
+import { useActions, useIdx, useIdxStore } from '../store/context';
 import { bypassConfirmed, confirmBypass } from '../store/modes';
 import { useClaudeDefaults } from '../store/claudeDefaults';
 import { usePrefs } from '../theme/prefs';
@@ -14,7 +14,7 @@ import { selectActiveSessionId } from '../store/selectors';
 import { Button, DropdownMenu, type MenuEntry } from '../ui';
 import { BypassConfirm } from './BypassConfirm';
 import { CustomModelDialog } from './CustomModelDialog';
-import { buildModelMenu, isAutoChoice, modelLabel, useChatModels } from './models';
+import { buildModelMenu, isAutoChoice, modelLabel, useChatAgent, useChatModels } from './models';
 
 const chip = 'h-control-sm gap-1 px-2 text-muted-foreground';
 /**
@@ -42,7 +42,15 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
   const pick = (value: string) => { void actions.setModel(value); };
   const label = modelLabel(current, models);
   const [customOpen, setCustomOpen] = useState(false);
-  // IDX-97: typing an id the CLI does not list is offered on Gemini accounts only.
+  const store = useIdxStore();
+  const hasSession = useIdx((s) => selectActiveSessionId(s) !== null);
+  // ticket 98: a new chat keeps only a model its agent offers: after a switch (Claude ↔ Gemini, or another account) a pick
+  // the new list lacks falls back to Auto. Never for a live chat (its model is the session's).
+  useEffect(() => {
+    if (hasSession || status !== 'ready' || models.length === 0 || isAutoChoice(current, menu)) return;
+    if (!menu.rows.some((r) => r.value === current)) store.setState((s) => ({ draft: { ...s.draft, model: null } }));
+  }, [hasSession, status, models, current, menu, store]);
+  // ticket 97: typing an id the CLI does not list is offered on Gemini accounts only.
   const customAccount = provider === 'gemini' && account?.provider === 'gemini' ? account : undefined;
 
   const entries: MenuEntry[] = [
@@ -59,7 +67,10 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
     })),
   ];
   if (models.length === 0) {
-    entries.push({ kind: 'label', id: 'none', label: status === 'error' ? "Models didn't load" : status === 'ready' ? 'Other models appear once a chat starts' : 'Loading models…' });
+    // ticket 98: only with nothing known at all; a cached list is shown while the host refreshes it.
+    entries.push(status === 'loading'
+      ? { kind: 'label', id: 'none', label: MODELS.loadingLabel, busy: true }
+      : { kind: 'label', id: 'none', label: status === 'error' ? MODELS.errorLabel : MODELS.emptyLabel });
   }
   const customRows = menu.rows.filter((r) => r.custom);
   if (customAccount) {
@@ -73,6 +84,8 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
   return (
     <>
     <DropdownMenu label="Model" side="top" entries={entries}
+      // ticket 97: the host drops a typed id Gemini rejected; opening the menu picks that up.
+      onOpenChange={(o) => { if (o && customAccount) void actions.refreshProfile(customAccount.id); }}
       trigger={(p) => {
         const name = label === MODELS.unknownLabel ? label : `Model: ${label}`;
         return (
@@ -107,6 +120,14 @@ export function ModePicker() {
   const alwaysBypass = usePrefs((p) => p.alwaysBypass);
   const fromSettings = !hasChat && !alwaysBypass ? claudeMode : null;
   const [confirming, setConfirming] = useState(false);
+  // ticket 98: a Gemini chat offers only the modes its CLI really has (from its own availableModes when known).
+  const { gemini } = useChatAgent();
+  const agentModes = useIdx((s) => s.agentModes);
+  const allowed = useMemo(() => (gemini ? geminiPermissionModes(agentModes ?? undefined) : PERMISSION_MODES.map((m) => m.id)), [gemini, agentModes]);
+  const store = useIdxStore();
+  useEffect(() => {
+    if (!hasChat && !allowed.includes(mode)) store.setState((s) => ({ draft: { ...s.draft, mode: DEFAULT_PERMISSION_MODE } }));
+  }, [hasChat, allowed, mode, store]);
   const info = permissionModeInfo(mode);
   const title = `Mode: ${info.label}${fromSettings === mode ? ` (${FROM_CLAUDE_SETTINGS})` : ''}`;
   // Bypass has no keyboard shortcut and asks once per project before it applies.
@@ -117,7 +138,7 @@ export function ModePicker() {
   return (
     <>
       <DropdownMenu label="Permission mode" side="top"
-        entries={PERMISSION_MODES.map((m) => ({
+        entries={PERMISSION_MODES.filter((m) => allowed.includes(m.id) || m.id === mode).map((m) => ({
           kind: 'item', id: m.id, label: m.label, description: m.id === fromSettings ? `${m.description} · ${FROM_CLAUDE_SETTINGS}` : m.description,
           checked: m.id === mode, destructive: m.dangerous, onSelect: () => choose(m.id),
         }))}
@@ -177,7 +198,7 @@ export function ProfilePicker({ compact = false }: { compact?: boolean } = {}) {
           <Button {...p} disabled={locked} title={title}
             aria-label={`Account: ${label}`} variant="ghost" data-picker="profile" data-metered={metered || undefined} data-locked={locked || undefined}
             className={cn(chipFor('profile'), metered && 'text-warning-foreground [&_svg]:text-warning-foreground')}>
-            {/* IDX-94: fixed once the chat exists (no chevron, not clickable) but still named: an icon alone says nothing
+            {/* ticket 94: fixed once the chat exists (no chevron, not clickable) but still named: an icon alone says nothing
                 (Gemini's is a generic sparkle). Only a compact slab drops the label, like the model chip. */}
             {current ? <AccountIcon account={current} className={cn(metered && 'text-warning-foreground')} /> : <UserRound />}
             {compact ? null : <ChipLabel>{label}</ChipLabel>}{locked ? null : <ChevronDown />}

@@ -76,6 +76,10 @@ export interface IdxState {
   profiles: Profile[];
   /** Last model list the host served (live session or its cache); names models in the picker and sidebar. */
   models: ModelInfo[];
+  /** ticket 98: the account `models` belongs to (null = the host's shared list), so a switch never shows the old agent's list. */
+  modelsAccount: string | null;
+  /** ticket 98: the agent's own session mode ids for that account (Gemini ACP availableModes); null = not reported. */
+  agentModes: string[] | null;
   queued: Record<string, QueuedPrompt[]>;
   terminals: Record<string, TerminalTab[]>;
   draft: Draft;
@@ -181,6 +185,8 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     attention: [],
     profiles: [],
     models: [],
+    modelsAccount: null,
+    agentModes: null,
     queued: {},
     terminals: {},
     draft: { model: null, mode: 'ask', profileId: null },

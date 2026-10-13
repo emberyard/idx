@@ -121,7 +121,7 @@ describe('IDX-78 AccountService: names, auto label, usage, per-account models, C
     if (server) await new Promise<void>((r) => server!.close(() => r()));
     server = undefined;
   });
-  const setup = (o: { probe?: AccountProbe; fetch?: FetchFn; run?: ConstructorParameters<typeof AccountService>[0]['run'] } = {}) => {
+  const setup = (o: { probe?: AccountProbe; fetch?: FetchFn; run?: ConstructorParameters<typeof AccountService>[0]['run']; geminiProbe?: ConstructorParameters<typeof AccountService>[0]['geminiProbe'] } = {}) => {
     t = makeTestEnv();
     const secrets = unlockedSecrets(t.deps);
     const profiles = new ProfileService(t.deps, secrets);
@@ -131,6 +131,7 @@ describe('IDX-78 AccountService: names, auto label, usage, per-account models, C
       profiles, now: () => clock, meta, claudePath: async () => '/fake/claude', geminiPath: async () => '/fake/gemini',
       env: { PATH: '/bin' }, home: join(t.root, 'home'), readText: async () => { throw new Error('absent'); },
       ...(o.probe ? { probe: o.probe } : {}), ...(o.fetch ? { fetch: o.fetch } : {}), ...(o.run ? { run: o.run } : {}),
+      ...(o.geminiProbe ? { geminiProbe: o.geminiProbe } : {}),
     });
     return { profiles, accounts, meta, secrets, tick: (ms: number) => { clock += ms; } };
   };
@@ -199,6 +200,59 @@ describe('IDX-78 AccountService: names, auto label, usage, per-account models, C
     expect((await accounts.models(g.id)).source).toBe('none');
     accounts.recordModels(g.id, [{ value: 'gemini-x', displayName: 'Gemini X' }], 'acp');
     expect(await accounts.models(g.id)).toEqual({ source: 'acp', models: [{ value: 'gemini-x', displayName: 'Gemini X' }] });
+  });
+
+  it('IDX-98: Gemini lists come from a no-turn probe: awaited only with no cache, then served at once and refreshed when stale', async () => {
+    const launches: Array<Record<string, string>> = [];
+    let gen = 1;
+    let release: () => void = () => undefined;
+    let gate: Promise<void> = Promise.resolve();
+    const geminiProbe = async (launch: { env: Record<string, string> }) => {
+      launches.push(launch.env);
+      await gate;
+      return { models: [{ value: 'auto', displayName: 'Auto' }, { value: `g-${gen}`, displayName: `g-${gen}` }], modes: ['default', 'autoEdit', 'yolo'] };
+    };
+    const { profiles, accounts, tick } = setup({ geminiProbe });
+    const g = await profiles.create('gemini-api-key', 'Key', { apiKey: 'AIza-k' });
+    // No cache: the first call waits for the probe and gets models + modes.
+    expect(await accounts.models(g.id)).toEqual({ source: 'acp', models: [{ value: 'auto', displayName: 'Auto' }, { value: 'g-1', displayName: 'g-1' }], modes: ['default', 'autoEdit', 'yolo'] });
+    expect(launches[0]?.GEMINI_API_KEY).toBe('AIza-k');
+    // Fresh: no second probe.
+    await accounts.models(g.id);
+    expect(launches).toHaveLength(1);
+    // Stale: answered from the cache at once while ONE background probe (shared by concurrent callers) refreshes it.
+    tick(ACCOUNTS.usage.modelsTtlMs + 1);
+    gen = 2;
+    gate = new Promise((r) => { release = r; });
+    expect((await accounts.models(g.id)).models.map((m) => m.value)).toEqual(['auto', 'g-1']);
+    expect((await accounts.models(g.id)).models.map((m) => m.value)).toEqual(['auto', 'g-1']);
+    expect(accounts.probing(g.id)).toBe(true);
+    for (let i = 0; i < 100 && launches.length < 2; i++) await new Promise((r) => setTimeout(r, 5));
+    expect(launches).toHaveLength(2);
+    release();
+    for (let i = 0; i < 100 && accounts.probing(g.id); i++) await new Promise((r) => setTimeout(r, 5));
+    expect((await accounts.models(g.id)).models.map((m) => m.value)).toEqual(['auto', 'g-2']);
+  });
+
+  it('IDX-98: warm() probes each account with no fresh list once (saved-id kinds and the built-in Claude account need none)', async () => {
+    const claudeProbes: string[] = [];
+    const geminiProbes: string[] = [];
+    const { profiles, accounts } = setup({
+      probe: async (launch) => { claudeProbes.push(launch.env.CLAUDE_CONFIG_DIR ?? ''); return { models: [{ value: 'sonnet', displayName: 'Sonnet', description: '', supportsAutoMode: false }] }; },
+      geminiProbe: async () => { geminiProbes.push('x'); return { models: [{ value: 'auto', displayName: 'Auto' }], modes: ['default'] }; },
+    });
+    await profiles.create('claude-subscription', 'Work');
+    await profiles.create('claude-custom', 'Local', { baseUrl: 'http://localhost:1', models: 'm' });
+    await accounts.warm();
+    expect(claudeProbes).toHaveLength(1);
+    expect(geminiProbes).toHaveLength(1); // the built-in Gemini account
+    await accounts.warm();
+    expect(claudeProbes).toHaveLength(1);
+    expect(geminiProbes).toHaveLength(1);
+    // A sign-in change forgets the list; the next warm-up probes again.
+    accounts.forgetModels('gemini');
+    await accounts.warm(['gemini']);
+    expect(geminiProbes).toHaveLength(2);
   });
 
   it('IDX-97: a Gemini account keeps typed model ids in its `models` field (plain, survives a restart); Claude accounts give none', async () => {

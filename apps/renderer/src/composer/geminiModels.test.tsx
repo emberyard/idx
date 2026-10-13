@@ -1,6 +1,6 @@
-import { MODELS } from '#config';
+import { MODELS, PERMISSION_MODE_IDS, geminiPermissionModes, permissionModeInfo } from '#config';
 import { screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Profile } from '../host/rpc';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProfile, makeProject, makeSession } from '../test/fixtures';
@@ -110,5 +110,71 @@ describe('Gemini model menu (IDX-92 names, IDX-97 custom ids)', () => {
     expect(nextCustomList(['a', 'b'], { remove: 'a' })).toEqual(['b']);
     expect(savedCustomModels({ provider: 'gemini', config: { models: 'x, y,x' } })).toEqual(['x', 'y']);
     expect(savedCustomModels({ provider: 'claude', config: { models: 'x' } })).toEqual([]);
+  });
+});
+
+describe('ticket 98: a new chat shows the chosen agent’s real models and modes before any message', () => {
+  const claudeList = [
+    { value: 'default', displayName: 'Default (recommended)', resolvedModel: 'fam-a-5-5', isDefault: true },
+    { value: 'fam-a', displayName: 'Fam A 5.5', resolvedModel: 'fam-a-5-5' },
+    { value: 'fam-b', displayName: 'Fam B 4.6' },
+  ];
+  const gem = makeProfile({ id: 'gemini', label: 'Gemini', provider: 'gemini', kind: 'gemini-default' });
+  const draftState = (profileId: string, model: string | null = null, mode: 'ask' | 'auto' = 'ask') => ({
+    activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1' }) }, activeSessionByProject: { p1: null }, sessions: {},
+    profiles: [makeProfile({ id: 'personal', label: 'Personal' }), gem],
+    draft: { model, mode, profileId },
+  });
+  type Catalog = { models: typeof GEM_LIST; source: 'acp'; modes: string[] };
+  const host = (gemini: () => Catalog | Promise<Catalog> = () => ({ models: GEM_LIST, source: 'acp', modes: ['default', 'autoEdit', 'yolo', 'plan'] })) => createFakeHost({
+    'account.models': async (p: { id: string }) => (p.id === 'gemini' ? gemini() : { models: claudeList, source: 'cli' as const }),
+    'session.models': () => [],
+  });
+  const modeLabels = () => screen.getAllByRole('menuitemcheckbox').map((e) => e.firstElementChild?.firstElementChild?.textContent);
+
+  it('Gemini picked on a blank composer: its models and only its modes; switching to Claude swaps both at once', async () => {
+    const { user, store } = renderWithIdx(<Composer />, { client: host(), state: draftState('personal', 'fam-b', 'auto') });
+    await user.click(await screen.findByRole('button', { name: 'Model: Fam B 4.6' }));
+    expect(screen.getByRole('menuitemcheckbox', { name: /^Fam A 5\.5/ })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    // Pick Gemini in the account menu.
+    await user.click(screen.getByRole('button', { name: /^Account: Personal/ }));
+    await user.click(screen.getByRole('menuitemcheckbox', { name: /^Gemini/ }));
+    // The Claude pick is not a Gemini model: back to Auto; Claude's "auto" mode has no Gemini twin: back to Ask.
+    await vi.waitFor(() => expect(store.getState().draft).toMatchObject({ model: null, mode: 'ask', profileId: 'gemini' }));
+    await user.click(await screen.findByRole('button', { name: 'Model: Auto' }));
+    expect(screen.getByRole('menuitemcheckbox', { name: /Gemini 3\.1 Pro · Preview/ })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitemcheckbox', { name: /Fam A/ })).toBeNull();
+    expect(document.body.textContent).not.toMatch(/after start|once a chat starts/i);
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('button', { name: /^Mode:/ }));
+    expect(modeLabels()).toEqual(geminiPermissionModes(['default', 'autoEdit', 'yolo', 'plan']).map((id) => permissionModeInfo(id).label));
+    expect(modeLabels()).not.toContain(permissionModeInfo('auto').label);
+    await user.keyboard('{Escape}');
+    // And back to Claude: Claude's list and every mode.
+    await user.click(screen.getByRole('button', { name: /^Account: Gemini/ }));
+    await user.click(screen.getByRole('menuitemcheckbox', { name: /^Personal/ }));
+    await user.click(await screen.findByRole('button', { name: /^Model: / }));
+    expect(await screen.findByRole('menuitemcheckbox', { name: /^Fam A 5\.5/ })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitemcheckbox', { name: /Gemini 3\.1/ })).toBeNull();
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('button', { name: /^Mode:/ }));
+    expect(modeLabels()).toHaveLength(PERMISSION_MODE_IDS.length);
+  });
+
+  it('plan is offered only when the CLI reports it', async () => {
+    const { user } = renderWithIdx(<Composer />, { client: host(() => ({ models: GEM_LIST, source: 'acp' as const, modes: ['default', 'autoEdit', 'yolo'] })), state: draftState('gemini') });
+    await screen.findByRole('button', { name: 'Model: Auto' });
+    await vi.waitFor(() => expect(screen.getByRole('button', { name: /^Mode:/ })).toBeInTheDocument());
+    await user.click(screen.getByRole('button', { name: /^Mode:/ }));
+    await vi.waitFor(() => expect(modeLabels()).not.toContain(permissionModeInfo('plan').label));
+  });
+
+  it('with nothing known yet the menu shows a short loading row (the probe is still running)', async () => {
+    const { user } = renderWithIdx(<Composer />, { client: host(() => new Promise<Catalog>(() => undefined)), state: draftState('gemini') });
+    await user.click(await screen.findByRole('button', { name: /^Model:/ }));
+    const row = screen.getByRole('status');
+    expect(row).toHaveTextContent(MODELS.loadingLabel);
+    expect(row.querySelector('[data-busy]')).not.toBeNull();
   });
 });

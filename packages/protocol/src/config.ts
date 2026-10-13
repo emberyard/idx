@@ -577,6 +577,10 @@ export const MODELS = {
   prefsStorageKey: 'idx.modelByProject',
   /** Shown when no list has ever been seen. */
   unknownLabel: 'Model: default',
+  /** IDX-98: menu rows while no list is known yet / when the agent reported none / when loading failed. */
+  loadingLabel: 'Loading models…',
+  emptyLabel: 'No models listed',
+  errorLabel: "Models didn't load",
   /**
    * Cold start (11 Oct open item): with no cached list, or one older than this, the host asks the CLI for its list
    * at startup without starting a session (no turn, no tokens). A live session refreshes the cache anyway.
@@ -659,6 +663,17 @@ export const MODELS = {
     },
   },
 } as const;
+
+/**
+ * IDX-98: the IDX permission modes a Gemini chat offers: those with a real gemini mode (no `detail` fallback), and only
+ * modes the CLI reported (`availableModes` ids) when a report is known.
+ */
+export function geminiPermissionModes(reported: readonly string[] | undefined): PermissionModeId[] {
+  return PERMISSION_MODE_IDS.filter((id) => {
+    const m = GEMINI_CLI.acpModes[id];
+    return m.detail === undefined && (reported === undefined || reported.includes(m.modeId));
+  });
+}
 
 /** IDX-97: model ids saved as one comma/newline separated field, in the order typed, de-duplicated, capped. */
 export function parseModelIds(text: string | undefined, max: number): string[] {
@@ -1120,6 +1135,21 @@ export const GEMINI_CLI = {
   versionArgs: ['--version'] as readonly string[],
   versionTimeoutMs: 8000,
   acpArgs: ['--acp'] as readonly string[],
+  /**
+   * IDX mode → gemini ACP session mode (gemini 0.63.0 `buildAvailableModes`: default, autoEdit, yolo, plan when plan is
+   * enabled). `detail` = no matching gemini mode, the nearest one is used; those IDX modes are not offered for Gemini
+   * (IDX-98: the mode menu shows only what the agent really has).
+   */
+  acpModes: {
+    ask: { modeId: 'default' },
+    'accept-edits': { modeId: 'autoEdit' },
+    plan: { modeId: 'plan' },
+    auto: { modeId: 'autoEdit', detail: 'Gemini has no classifier mode; using Auto Edit (edits auto-approved, other tools ask).' },
+    'dont-ask': { modeId: 'default', detail: 'Gemini has no deny-unless-allowed mode; using Default (asks before tools).' },
+    bypass: { modeId: 'yolo' },
+  } as Readonly<Record<PermissionModeId, { readonly modeId: string; readonly detail?: string }>>,
+  /** IDX-98: the empty folder the no-turn model probe runs in (`initialize` + `session/new`, then closed), under the data root. */
+  probeDirName: 'gemini-probe',
   /** ACP protocol version IDX speaks (ACP v1; gemini 0.63.0 answers 1). */
   acpProtocolVersion: 1,
   /** initialize + session/new|load must answer within this; a hung CLI is reported, not waited on forever. */

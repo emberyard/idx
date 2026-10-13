@@ -62,6 +62,8 @@ export class GeminiSession implements SessionDriver {
   async setMode(mode: IdxPermissionMode): Promise<void> { await this.#inner?.setMode(mode) }
   async stop(): Promise<void> { await this.#inner?.stop() }
   async supportedModels(): Promise<ModelOption[]> { return this.#inner instanceof GeminiDriver || this.#inner === null ? [] : this.#inner.supportedModels() }
+  /** IDX-98: the ACP session's mode ids (none for agy / the terminal). */
+  async supportedModes(): Promise<string[]> { return this.#inner instanceof GeminiAcpDriver ? this.#inner.supportedModes() : [] }
   async supportedCommands(): Promise<CommandInfo[]> { return this.#inner instanceof GeminiDriver || this.#inner === null ? [] : this.#inner.supportedCommands() }
 
   async #pick(opts: StartOptions, providerSessionId: string | undefined): Promise<SessionDriver> {

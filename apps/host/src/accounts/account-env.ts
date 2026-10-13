@@ -226,3 +226,12 @@ export function buildAccountEnv(i: AccountEnvInput): LaunchEnv {
   return { env, unset: [...new Set(without(unsetFrom, env))] };
 }
 
+
+/**
+ * IDX-97: Gemini answered that it does not know this model (an id typed in the model menu). Only a failure that names
+ * the id and says not found / unsupported / invalid counts; quota, network or auth failures never do.
+ */
+export function isUnknownModelError(message: string, model: string): boolean {
+  if (model.trim() === '' || !message.toLowerCase().includes(model.toLowerCase())) return false;
+  return /not[ _]found|\b404\b|not supported|unsupported|unknown model|invalid model|does not exist/i.test(message);
+}

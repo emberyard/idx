@@ -5,14 +5,14 @@ import type { Profile } from '../host/rpc';
 import { accountKind } from '../accounts/parts';
 import { Button, Dialog, IconButton, Input } from '../ui';
 
-/** IDX-97: the plain billing line under the input, by how the account pays for messages. */
+/** ticket 97: the plain billing line under the input, by how the account pays for messages. */
 export function customModelNote(account: Pick<Profile, 'kind' | 'provider'>): string {
   const kind = accountKind(account);
   const N = MODELS.custom.note;
   return kind === 'gemini-api-key' ? N.apiKey : kind === 'gemini-vertex' ? N.cloud : N.other;
 }
 
-/** IDX-97: the ids to save after adding / removing one (order kept, de-duplicated, capped like the host). */
+/** ticket 97: the ids to save after adding / removing one (order kept, de-duplicated, capped like the host). */
 export function nextCustomList(saved: readonly string[], change: { add?: string; remove?: string }): string[] {
   const out = saved.filter((id) => id !== change.remove);
   if (change.add !== undefined && !out.includes(change.add)) out.push(change.add);
@@ -20,7 +20,7 @@ export function nextCustomList(saved: readonly string[], change: { add?: string;
 }
 
 /**
- * IDX-97: type a model id the Gemini CLI does not list (yet). It is saved on the account and then picked exactly like a
+ * ticket 97: type a model id the Gemini CLI does not list (yet). It is saved on the account and then picked exactly like a
  * listed model. Basic checks only; whether Gemini knows the id shows on the first message.
  */
 export function CustomModelDialog({ open, account, saved, listed, onClose, onSave }: {

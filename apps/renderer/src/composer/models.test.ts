@@ -90,9 +90,9 @@ describe('buildModelMenu', () => {
     ]);
   });
   it('IDX-92: a release sorts before its preview; versions compare numerically; unknown shapes follow in CLI order', () => {
-    const ids = ['other-model', `${B}-3-pro-preview`, `${B}-10-flash`, `${B}-3-pro`, `${B}-9.10-flash`, `${B}-9.9-flash`];
+    const ids = ['other-model', `${B}-9-argon`, `${B}-3-pro-preview`, `${B}-10-flash`, `${B}-3-pro`, `${B}-9.10-flash`, `${B}-9.9-flash`];
     const menu = buildModelMenu(ids.map((id) => m(id, id)), 'gemini');
-    expect(menu.rows.map((r) => r.value)).toEqual([`${B}-3-pro`, `${B}-3-pro-preview`, `${B}-10-flash`, `${B}-9.10-flash`, `${B}-9.9-flash`, 'other-model']);
+    expect(menu.rows.map((r) => r.value)).toEqual([`${B}-3-pro`, `${B}-3-pro-preview`, `${B}-10-flash`, `${B}-9.10-flash`, `${B}-9.9-flash`, `${B}-9-argon`, 'other-model']);
     expect(menu.rows.at(-1)).toEqual({ value: 'other-model', label: 'other-model' });
   });
   it('truncates a long CLI description', () => {
@@ -123,6 +123,15 @@ describe('modelLabel', () => {
   });
 });
 
+describe('custom ids in the Gemini menu (IDX-97)', () => {
+  it('saved ids the CLI does not list come after the list, friendly-named, marked custom; listed ones are not repeated', () => {
+    const menu = buildModelMenu([m(MODELS.autoAlias, 'Auto'), m(`${B}-2.5-pro`, `${B}-2.5-pro`)], 'gemini', [`${B}-4-argon`, `${B}-2.5-pro`, 'odd.id:v1']);
+    expect(menu.rows.map((r) => [r.label, r.custom === true])).toEqual([['Gemini 2.5 Pro', false], ['Gemini 4 Argon', true], ['odd.id:v1', true]]);
+    expect(menu.rows[1]?.description).toBe(`${MODELS.custom.rowHint} · \`${B}-4-argon\``);
+    expect(modelLabel(`${B}-4-argon`, [])).toBe('Gemini 4 Argon');
+  });
+});
+
 describe('geminiModelName (IDX-92)', () => {
   it('names <brand>-<version>-<tier>[-<suffix>] ids and rejects every other shape', () => {
     expect(geminiModelName(`${B}-3.1-pro-preview`)).toEqual({ label: 'Gemini 3.1 Pro · Preview', tier: 'pro', version: [3, 1], preview: true });
@@ -131,6 +140,9 @@ describe('geminiModelName (IDX-92)', () => {
     expect(geminiModelName(`${B}-3.1-pro-preview-customtools`)?.label).toBe('Gemini 3.1 Pro · Preview · Custom tools');
     expect(geminiModelName(`${B}-2.5-flash-lite-preview-06-17`)?.label).toBe('Gemini 2.5 Flash-Lite · Preview 06-17');
     expect(geminiModelName(`${B}-4-pro-thinking`)?.label).toBe('Gemini 4 Pro · Thinking');
-    for (const id of ['auto', 'gemma-4-31b-it', `${B}-pro`, `${B}-2.5-ultra`, `${B}-embedding-001`, `${B}-3-pro_x`, 'g-2.5-pro', '']) expect(geminiModelName(id)).toBeNull();
+    // A word that is not a known tier still names the model (a new family before the CLI lists it).
+    expect(geminiModelName(`${B}-4-argon`)).toEqual({ label: 'Gemini 4 Argon', tier: '', version: [4], preview: false });
+    expect(geminiModelName(`${B}-4-argon-preview`)?.label).toBe('Gemini 4 Argon · Preview');
+    for (const id of ['auto', 'gemma-4-31b-it', `${B}-pro`, `${B}-embedding-001`, `${B}-3-pro_x`, `${B}-3-4x`, 'g-2.5-pro', '']) expect(geminiModelName(id)).toBeNull();
   });
 });

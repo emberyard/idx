@@ -1,6 +1,10 @@
 import { ClaudeDriver, probeClaudeAccount, probeClaudeModels } from '@idx/adapter-claude';
-import type { AccountProbe } from './accounts/account-service.js';
-import { ENV_FAKE_DRIVER, FAKE_DRIVER_PERMISSION_PROMPT } from '@idx/protocol/config';
+import { mkdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import { probeGeminiCatalog } from '@idx/adapter-gemini';
+import type { AccountProbe, AccountServiceDeps } from './accounts/account-service.js';
+import type { LaunchEnv } from './accounts/account-env.js';
+import { ENV_FAKE_DRIVER, FAKE_DRIVER_PERMISSION_PROMPT, GEMINI_CLI } from '@idx/protocol/config';
 import { MODELS } from '@idx/protocol/config';
 import type { DriverRegistry, ModelOption } from '@idx/protocol/driver';
 import { claudeDriverConfig } from './claude-config.js';
@@ -54,4 +58,22 @@ export function defaultAccountProbe(
     claudeExecutable: await ctx.ensureClaude(), cwd: ctx.cwd, baseEnv: { ...env }, profileEnv: launch.env, envUnset: launch.unset,
     clientApp: cfg.clientApp, timeoutMs: MODELS.probeTimeoutMs,
   });
+}
+
+/**
+ * IDX-98: one Gemini account's model + mode lists with no chat: `gemini --acp` under the account's env, `initialize`,
+ * `session/new` in an empty folder under the data root, then closed. No prompt is sent (no tokens).
+ */
+export function defaultGeminiProbe(
+  env: Readonly<Record<string, string | undefined>>,
+  ctx: { geminiPath: () => Promise<string>; dataRoot: string },
+): NonNullable<AccountServiceDeps['geminiProbe']> {
+  return async (launch: LaunchEnv) => {
+    const cwd = join(ctx.dataRoot, GEMINI_CLI.probeDirName);
+    await mkdir(cwd, { recursive: true });
+    const r = await probeGeminiCatalog({
+      geminiPath: ctx.geminiPath, cwd, baseEnv: { ...env }, profileEnv: launch.env, envUnset: launch.unset, timeoutMs: MODELS.probeTimeoutMs,
+    });
+    return { models: r.models.map((m) => ({ value: m.value, displayName: m.displayName, ...(m.description ? { description: m.description } : {}) })), modes: r.modes };
+  };
 }

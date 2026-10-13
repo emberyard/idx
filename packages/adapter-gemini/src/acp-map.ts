@@ -1,4 +1,4 @@
-import { GEMINI_ERRORS, type GeminiErrorCode } from '@idx/protocol/config'
+import { GEMINI_CLI, GEMINI_ERRORS, type GeminiErrorCode } from '@idx/protocol/config'
 import type { FileChange, IdxPermissionMode, PermissionAnswer } from '@idx/protocol/driver'
 import type { AcpPermissionOption, AcpPermissionOutcome, AcpToolCall, AcpToolCallContent } from './acp-types.js'
 
@@ -107,14 +107,7 @@ export function permissionOutcome(options: AcpPermissionOption[], answer: Permis
  * IDX permission modes → gemini ACP session modes (`session/new` lists default | autoEdit | yolo | plan).
  * Gemini has no classifier or deny-unless-allowed mode: those fall back to the nearest SAFER mode.
  */
-export const ACP_MODE: Record<IdxPermissionMode, { modeId: string; detail?: string }> = {
-  ask: { modeId: 'default' },
-  'accept-edits': { modeId: 'autoEdit' },
-  plan: { modeId: 'plan' },
-  auto: { modeId: 'autoEdit', detail: 'Gemini has no classifier mode; using Auto Edit (edits auto-approved, other tools ask).' },
-  'dont-ask': { modeId: 'default', detail: 'Gemini has no deny-unless-allowed mode; using Default (asks before tools).' },
-  bypass: { modeId: 'yolo' },
-}
+export const ACP_MODE: Record<IdxPermissionMode, { modeId: string; detail?: string }> = GEMINI_CLI.acpModes
 
 /** gemini 0.63 refuses autoEdit/yolo (and "always") in an untrusted folder; IDX then approves on its side. */
 export const isUntrustedFolderError = (message: string): boolean => /untrusted folder/i.test(message)

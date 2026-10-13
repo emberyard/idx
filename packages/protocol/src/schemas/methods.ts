@@ -114,7 +114,11 @@ export const methods = {
    */
   'account.models': {
     params: ById,
-    result: z.object({ models: z.array(ModelInfo), source: z.enum(['cli', 'configured', 'acp', 'cache', 'none']), detail: z.string().optional() }),
+    result: z.object({
+      models: z.array(ModelInfo), source: z.enum(['cli', 'configured', 'acp', 'cache', 'none']), detail: z.string().optional(),
+      /** IDX-98: the agent's own session mode ids as its CLI reported them (Gemini ACP `availableModes`); absent = not known. */
+      modes: z.array(z.string().min(1).max(64)).max(32).optional(),
+    }),
   },
   /**
    * IDX-78 "Check" for a custom endpoint: GETs only the given (or saved) base URL's model list / health path. Never an

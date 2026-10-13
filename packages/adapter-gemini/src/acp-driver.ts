@@ -76,6 +76,8 @@ export class GeminiAcpDriver implements SessionDriver {
   #model: string | undefined
   #mode: IdxPermissionMode = 'ask'
   #models: AcpModelInfo[] = []
+  /** IDX-98: the session mode ids gemini reported (`session/new|load` → modes.availableModes). */
+  #modes: string[] = []
   #currentModel: string | undefined
   #commands: CommandInfo[] = []
   #version = ''
@@ -185,6 +187,9 @@ export class GeminiAcpDriver implements SessionDriver {
     return this.#models.map((m) => ({ value: m.modelId, displayName: m.name, description: m.description ?? '', supportsAutoMode: false }))
   }
 
+  /** IDX-98: gemini's own session mode ids (`availableModes`); [] before it has started. */
+  async supportedModes(): Promise<string[]> { return [...this.#modes] }
+
   /** Slash commands the CLI advertised (`available_commands_update`). */
   async supportedCommands(): Promise<CommandInfo[]> { return this.#commands }
 
@@ -271,6 +276,7 @@ export class GeminiAcpDriver implements SessionDriver {
       this.#acpSessionId = setup.sessionId
     }
     this.#models = setup.models?.availableModels ?? []
+    this.#modes = (setup.modes?.availableModes ?? []).map((m) => m.id)
     this.#currentModel = setup.models?.currentModelId
     this.#providerSessionId = encodeProviderId('gemini', this.#acpSessionId)
     this.events.emit('providerSession', { providerSessionId: this.#providerSessionId })
