@@ -190,6 +190,8 @@ export const size = {
   'device-dim': '64px', 'console-drawer': '200px', 'browser-start': '560px', 'browser-tab-max': '180px',
   /** Transcript find bar (⌘F): the query field and the "n of m" counter. */
   'find-input': '200px', 'find-count': '72px',
+  /** IDX-76 project / chat browser: dialog width and the list's height (the list virtualises inside it). */
+  browser: '720px', 'browser-list': '60vh', 'home-list': '480px',
   palette: '560px', dialog: '480px', toast: '320px', 'tooltip-max': '280px',
   /** IDX-62: the Running tray (background tasks and subagents of a chat). */
   tray: '380px', 'tray-list-max': '360px',

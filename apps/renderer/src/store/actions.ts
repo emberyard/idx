@@ -11,9 +11,9 @@ import { modeForProject, rememberMode } from './modes';
 import { usePrefs } from '../theme/prefs';
 import { profileForProject, rememberProfile, sortProfiles } from './profiles';
 import { preferredModel, rememberModel } from '../composer/modelPrefs';
-import { nextAttention, poppedSession, quickChatConversations, sessionLabel, selectActiveSessionId, stripOrder, windowPlaces } from './selectors';
+import { byPinRank, nextAttention, poppedSession, quickChatConversations, sessionLabel, selectActiveSessionId, stripOrder, windowPlaces } from './selectors';
 import type { ResizablePart } from '../shell/layout';
-import type { ClosedEntry, DiffTarget, IdxStore, NavState, PaletteScope, SettingsSection, TerminalTab } from './store';
+import type { BrowserSpec, ClosedEntry, DiffTarget, IdxStore, NavState, PaletteScope, SettingsSection, TerminalTab } from './store';
 
 export type SendMode = 'send' | 'queue' | 'redirect';
 /**
@@ -106,6 +106,12 @@ export interface Actions {
    * window holds it, opens) into a new window; the only project of this window just comes to the front here.
    */
   openProjectWindow(projectId: string): Promise<void>;
+  /** ticket 76: show the project browser / a chat browser (null closes it). */
+  openBrowser(spec: BrowserSpec | null): void;
+  /** ticket 76: pin a project (to the end of Pinned) or unpin it; shown at once, restored if the host refuses. */
+  pinProject(projectId: string, pinned: boolean): Promise<void>;
+  /** ticket 76: move a pinned project up (-1) or down (+1) in Pinned's manual order. */
+  movePinnedProject(projectId: string, delta: -1 | 1): Promise<void>;
   /** ticket 66: ask how to save this quick chat as a project (the chat's ⋯ menu, ⌘K). */
   openSaveAsProject(projectId: string): void;
   /** ticket 66: a new chat in this project (focuses the project's window when another window holds it). */
@@ -392,6 +398,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     layout: {
       sidebarOpen: s.sidebarOpen, rightPanel: s.rightPanel, sizes: s.sizes, drawer: s.drawer, ...(s.pinnedChats ? { pinnedChats: s.pinnedChats } : {}),
       nav: s.nav,
+      ...(s.dedicatedProjectId ? { dedicatedProjectId: s.dedicatedProjectId } : {}),
       // Polish A: the chat in front per tab (and the one a closed tab had), so a relaunch opens exactly that chat.
       activeSessionByProject: activeChats(s),
       // ticket 69: terminal tabs and drawer terminals come back after a relaunch (the host restores their output).
@@ -528,15 +535,42 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
           await preload().moveProject(projectId, offset);
           return;
         }
-        if (await preload().focusProjectElsewhere(projectId)) return;
-        await preload().moveProject(projectId, offset);
+        // ticket 76: open in another window → focus it; open nowhere → a new project window (never a tab here).
+        await preload().openPlace(projectId, { newWindow: true });
       } catch (e) {
         fail("Couldn't open a new window")(e);
       }
     },
+    openBrowser: (spec) => set({ browser: spec, ...(spec ? { paletteOpen: false } : {}) }),
+    async pinProject(projectId, pinned) {
+      const before = get().projects[projectId];
+      if (!before) return;
+      const rank = pinned ? Math.max(0, ...Object.values(get().projects).map((p) => p.pinRank ?? 0)) + 1 : undefined;
+      const { pinRank: _r, ...rest } = before;
+      set((s) => ({ projects: { ...s.projects, [projectId]: { ...rest, pinned, ...(rank ? { pinRank: rank } : {}) } } }));
+      try {
+        const p = await client.call('project.setPinned', { projectId, pinned });
+        if (p) set((s) => ({ projects: { ...s.projects, [p.id]: p } }));
+      } catch (e) {
+        set((s) => ({ projects: { ...s.projects, [projectId]: before } }));
+        fail(pinned ? "Couldn't pin the project" : "Couldn't unpin the project")(e);
+      }
+    },
+    async movePinnedProject(projectId, delta) {
+      const order = Object.values(get().projects).filter((p) => p.pinned && !p.archived && p.kind !== 'sandbox').sort(byPinRank).map((p) => p.id);
+      const at = order.indexOf(projectId);
+      const to = at + delta;
+      if (at < 0 || to < 0 || to >= order.length) return;
+      order.splice(at, 1);
+      order.splice(to, 0, projectId);
+      set((s) => ({ projects: { ...s.projects, ...Object.fromEntries(order.map((id, i) => [id, { ...s.projects[id]!, pinRank: i + 1 }])) } }));
+      const out = await client.call('project.reorderPinned', { ids: order }).catch(fail("Couldn't reorder pinned projects"));
+      if (out) set((s) => ({ projects: { ...s.projects, ...Object.fromEntries(out.map((p) => [p.id, p])) } }));
+    },
     openSaveAsProject: (projectId) => set({ saveAsProject: { projectId, then: 'none' } }),
     async newChatInProject(projectId) {
-      if (!get().windowProjectIds.includes(projectId) && await preload().focusProjectElsewhere(projectId)) return;
+      // ticket 76: same open rule as every other surface; a project shown in another window gets its new chat there.
+      if (!get().windowProjectIds.includes(projectId) && !(await preload().openPlace(projectId)).here) return;
       await openProject(projectId);
       await newSession();
     },
@@ -587,7 +621,12 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       // ticket 7: the chat (asked for, or the one in front of it) is popped out: focus its window instead.
       const popped = poppedSession(get(), projectId, sessionId ?? get().activeSessionByProject[projectId] ?? null);
       if (popped) { void preload().views.focus(popped.id); return; }
-      if (!get().windowProjectIds.includes(projectId) && await preload().focusProjectElsewhere(projectId)) return;
+      // ticket 76 the one open rule (main decides): in this window → here; open elsewhere → that window comes forward;
+      // else here when this is a main window, or a new window when this is one project's own window.
+      if (!get().windowProjectIds.includes(projectId)) {
+        const r = await preload().openPlace(projectId, sessionId ? { sessionId } : {});
+        if (!r.here) return;
+      }
       void openProject(projectId);
       const st = get();
       const target = sessionId ?? (st.activeSessionByProject[projectId] ? undefined

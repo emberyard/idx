@@ -302,3 +302,72 @@ describe('Polish A verifier follow-ups', () => {
     expect(s.wm.canReopenClosed()).toBe(false);
   });
 });
+
+describe('IDX-76 window roles and the one open rule', () => {
+  const two = async () => {
+    const s = setup([win('w1', ['p1', 'p2'], 'p1')], [proj('p1'), proj('p2'), proj('p3'), proj('p4')]);
+    await s.wm.restore();
+    return s;
+  };
+  it('a restored ordinary window is main; "Open in own window" makes a project window that holds the role in its layout', async () => {
+    const { wm } = await two();
+    expect(wm.roleOf('w1')).toBe('main');
+    const out = wm.moveProject('p2', 'new');
+    expect(out.ok).toBe(true);
+    const id = (out as { windowId: string }).windowId;
+    expect(wm.roleOf(id)).toBe('project');
+    expect(wm.getState(id)?.layout).toEqual({ dedicatedProjectId: 'p2' });
+    expect(wm.moveProject('p4', 'new')).toMatchObject({ ok: true });
+  });
+  it('the role survives a renderer layout save that does not mention it', async () => {
+    const { wm } = await two();
+    const id = (wm.moveProject('p2', 'new') as { windowId: string }).windowId;
+    wm.update(id, { layout: { nav: { expanded: [] } } });
+    expect(wm.getState(id)?.layout).toEqual({ nav: { expanded: [] }, dedicatedProjectId: 'p2' });
+    expect(wm.roleOf(id)).toBe('project');
+  });
+  it('rule 1: a project open anywhere is focused, never duplicated (here when it is the asking window)', async () => {
+    const { wm, handle } = await two();
+    const pw = (wm.moveProject('p2', 'new') as { windowId: string }).windowId;
+    handle(pw).focusedFlag = false;
+    expect(wm.openPlace('p2', 'w1', { sessionId: 's9' })).toEqual({ windowId: pw, here: false });
+    expect(handle(pw).focusedFlag).toBe(true);
+    expect(handle(pw).sent).toContainEqual([IPC.focusSession, { projectId: 'p2', sessionId: 's9' }]);
+    expect(wm.openPlace('p1', 'w1')).toEqual({ windowId: 'w1', here: true });
+    expect(wm.openPlace('p2', 'w1', { newWindow: true }).windowId).toBe(pw);
+  });
+  it('rule 2: from a main window a project open nowhere opens here (as a tab)', async () => {
+    const { wm, created } = await two();
+    const before = created.length;
+    expect(wm.openPlace('p3', 'w1')).toEqual({ windowId: 'w1', here: true });
+    expect(created.length).toBe(before);
+  });
+  it('rule 3: from a project window it opens in a NEW project window that comes forward, carrying the chat to show', async () => {
+    const { wm, handle } = await two();
+    const pw = (wm.moveProject('p2', 'new') as { windowId: string }).windowId;
+    const r = wm.openPlace('p3', pw, { sessionId: 's3' });
+    expect(r.here).toBe(false);
+    expect(r.windowId).not.toBe(pw);
+    expect(wm.roleOf(r.windowId)).toBe('project');
+    expect(wm.getState(r.windowId)).toMatchObject({ projectIds: ['p3'], layout: { dedicatedProjectId: 'p3', activeSessionByProject: { p3: 's3' } } });
+    expect(handle(r.windowId).focusedFlag).toBe(true);
+    expect(wm.getState(pw)?.projectIds).toEqual(['p2']);
+  });
+  it('"Open in new window" forces a new window even from main; dragging a second project into a project window makes it main', async () => {
+    const { wm } = await two();
+    const r = wm.openPlace('p3', 'w1', { newWindow: true });
+    expect(r.here).toBe(false);
+    expect(wm.roleOf(r.windowId)).toBe('project');
+    wm.moveProject('p1', r.windowId);
+    expect(wm.roleOf(r.windowId)).toBe('main');
+  });
+  it('notifications: defaultOpener is the focused window, else the first main window', async () => {
+    const { wm, handle } = await two();
+    const pw = (wm.moveProject('p2', 'new') as { windowId: string }).windowId;
+    handle(pw).focusedFlag = false;
+    handle('w1').focusedFlag = false;
+    expect(wm.defaultOpener()).toBe('w1');
+    handle(pw).focusedFlag = true;
+    expect(wm.defaultOpener()).toBe(pw);
+  });
+});

@@ -20,6 +20,8 @@ export const Project = z.object({
   createdAt: Timestamp,
   lastOpenedAt: Timestamp,
   pinned: z.boolean(),
+  /** IDX-76: a pinned project's place in the manual Pinned order (1 = top). Absent when not pinned. */
+  pinRank: z.number().int().positive().optional(),
   archived: z.boolean(),
 });
 export type Project = z.infer<typeof Project>;

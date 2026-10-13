@@ -60,6 +60,14 @@ export interface WindowHint { id: string; bounds: Rect }
 const markClosed = (layout: unknown): Record<string, unknown> => ({ ...(layout && typeof layout === 'object' ? layout as Record<string, unknown> : {}), [CLOSED_MARK]: true });
 export const CLOSED_MARK = 'closedByUser';
 
+/** IDX-76: the layout key that marks a window as one project's own window. */
+export const DEDICATED_KEY = 'dedicatedProjectId';
+const dedicatedOf = (r: SavedWindow): string | undefined => {
+  const l = r.layout as Record<string, unknown> | null | undefined;
+  const id = l && typeof l === 'object' ? l[DEDICATED_KEY] : undefined;
+  return typeof id === 'string' && r.projectIds.includes(id) ? id : undefined;
+};
+
 const toState = (r: SavedWindow): WindowState => ({ id: r.id, projectIds: [...r.projectIds], activeProjectId: r.activeProjectId, layout: r.layout });
 
 export class WindowManager {
@@ -142,13 +150,14 @@ export class WindowManager {
     return undefined;
   }
 
-  openNew(projectIds: string[] = [], bounds?: Rect): string {
+  openNew(projectIds: string[] = [], bounds?: Rect, opts: { dedicated?: boolean; sessionId?: string } = {}): string {
     const free = projectIds.filter((p) => {
       const owner = this.model.windowOf(p);
       if (owner) this.d.log('info', `openNew: ${p} already open in ${owner}; not duplicated`);
       return owner === undefined;
     });
-    const record = this.freshRecord(free, bounds ?? this.cascadeBounds());
+    const record = this.freshRecord(free, bounds ?? this.cascadeBounds(), opts.dedicated && free.length === 1 ? free[0] : undefined);
+    if (opts.sessionId && free[0]) record.layout = { ...(record.layout as Record<string, unknown> | null ?? {}), activeSessionByProject: { [free[0]]: opts.sessionId } };
     this.createFrom(record);
     void this.register(record);
     return record.id;
@@ -257,7 +266,7 @@ export class WindowManager {
       if (to !== 'new') return { ok: false, reason: `project ${projectId} is not open in any window` };
       const at = opts.at;
       const base = this.cascadeBounds();
-      const target = this.openNew([projectId], at && base ? { ...base, x: at.x - TEAR_OFF_GRAB.x, y: at.y - TEAR_OFF_GRAB.y } : base);
+      const target = this.openNew([projectId], at && base ? { ...base, x: at.x - TEAR_OFF_GRAB.x, y: at.y - TEAR_OFF_GRAB.y } : base, { dedicated: true });
       this.focus(target);
       return { ok: true, windowId: target };
     }
@@ -277,9 +286,10 @@ export class WindowManager {
       const bounds = opts.at
         ? { x: opts.at.x - TEAR_OFF_GRAB.x, y: opts.at.y - TEAR_OFF_GRAB.y, width: b.width, height: b.height }
         : { ...b, x: b.x + CASCADE_PX, y: b.y + CASCADE_PX };
-      target = this.openNew([projectId], bounds);
+      target = this.openNew([projectId], bounds, { dedicated: true });
     } else {
       this.model.attachProject(to, projectId, opts.index);
+      this.clearDedicated(to); // IDX-76: a second project dragged in makes it an ordinary (main) window
       target = to;
       this.afterChange(to);
     }
@@ -297,6 +307,12 @@ export class WindowManager {
     for (const p of patch.projectIds ?? []) {
       const owner = this.model.windowOf(p);
       if (owner !== undefined && owner !== windowId) this.moveProject(p, windowId);
+    }
+    // IDX-76: the renderer's layout never drops the window's role (main set it when it made the window).
+    const keep = this.model.get(windowId);
+    const role = keep ? dedicatedOf(keep) : undefined;
+    if (role !== undefined && patch.layout !== undefined && patch.layout !== null && typeof patch.layout === 'object' && !(DEDICATED_KEY in (patch.layout as object))) {
+      patch = { ...patch, layout: { ...(patch.layout as Record<string, unknown>), [DEDICATED_KEY]: role } };
     }
     const r = this.model.patch(windowId, patch);
     this.schedule(windowId);
@@ -398,12 +414,64 @@ export class WindowManager {
     }
   }
 
-  private freshRecord(projectIds: string[], bounds?: Rect): SavedWindow {
+  private freshRecord(projectIds: string[], bounds?: Rect, dedicatedProjectId?: string): SavedWindow {
     const areas = this.d.factory.workAreas();
     const b = bounds
       ? clampWindowBounds(bounds, areas, WINDOW_MIN_SIZE, TOP_BAR_HEIGHT_PX)
       : defaultWindowBounds(areas[0] ?? FALLBACK_AREA, WINDOW_MIN_SIZE, LAYOUT.window.defaultFraction);
-    return { id: this.d.newId(), bounds: b, projectIds: [...projectIds], activeProjectId: projectIds[0] ?? null, layout: null };
+    // IDX-76: a window made for one project ("Open in own window", a tab torn off) is that project's window; the role
+    // lives in the layout so it persists with the record and comes back on relaunch.
+    return { id: this.d.newId(), bounds: b, projectIds: [...projectIds], activeProjectId: projectIds[0] ?? null, layout: dedicatedProjectId ? { [DEDICATED_KEY]: dedicatedProjectId } : null };
+  }
+
+  /**
+   * IDX-76 window role: 'project' when the window was made for one project and still holds it, else 'main' (the full
+   * Pinned/Active sidebar). View windows are neither and report 'view'.
+   */
+  roleOf(windowId: string): 'main' | 'project' | 'view' | undefined {
+    const r = this.model.get(windowId);
+    if (!r) return undefined;
+    if (isViewWindow(r)) return 'view';
+    return dedicatedOf(r) !== undefined ? 'project' : 'main';
+  }
+
+  /**
+   * IDX-76 THE open rule (sidebar, project browser, ⌘K, Home, notifications all come here):
+   * 1. the project is open in a window → focus that window and project (`here` when it is the asking window);
+   * 2. else the asking window is a main window → `here`: the renderer opens it as a tab in place;
+   * 3. else (a project window, a view window, or no window) → a NEW window for the project, which comes to the front.
+   * `newWindow` forces 3 for a project open nowhere ("Open in new window"); an open project is focused, never duplicated.
+   */
+  openPlace(projectId: string, from: string | undefined, opts: { newWindow?: boolean; sessionId?: string } = {}): { windowId: string; here: boolean } {
+    const owner = this.model.windowOf(projectId);
+    if (owner !== undefined) {
+      if (owner !== from) {
+        this.focusProject(projectId);
+        if (opts.sessionId) this.send(owner, IPC.focusSession, { projectId, sessionId: opts.sessionId });
+      }
+      return { windowId: owner, here: owner === from };
+    }
+    if (!opts.newWindow && from !== undefined && this.roleOf(from) === 'main') return { windowId: from, here: true };
+    // The new window's renderer is not loaded yet: the chat to show rides in its record (hydrate reads it).
+    const id = this.openNew([projectId], this.cascadeBounds(), { dedicated: true, ...(opts.sessionId ? { sessionId: opts.sessionId } : {}) });
+    this.focus(id);
+    return { windowId: id, here: false };
+  }
+
+  private clearDedicated(windowId: string): void {
+    const r = this.model.get(windowId);
+    const l = r?.layout as Record<string, unknown> | null | undefined;
+    if (!r || !l || typeof l !== 'object' || !(DEDICATED_KEY in l)) return;
+    const { [DEDICATED_KEY]: _gone, ...rest } = l;
+    this.model.patch(windowId, { layout: rest });
+  }
+
+  /** IDX-76: a notification or Dock click has no asking window: the focused one, else the first main window. */
+  defaultOpener(): string | undefined {
+    const f = this.focused();
+    if (f !== undefined) return f;
+    for (const id of this.handles.keys()) if (this.roleOf(id) === 'main') return id;
+    return undefined;
   }
 
   private createFrom(w: SavedWindow): void {

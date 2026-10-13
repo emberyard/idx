@@ -21,7 +21,7 @@ export interface IpcLike {
 }
 
 export interface IpcDeps {
-  windows: Pick<WindowManager, 'getState' | 'update' | 'moveProject' | 'openNew' | 'windowOf' | 'focusProject' | 'reopenClosed'>;
+  windows: Pick<WindowManager, 'getState' | 'update' | 'moveProject' | 'openNew' | 'windowOf' | 'focusProject' | 'reopenClosed' | 'openPlace'>;
   drag: Pick<DragCoordinator, 'start' | 'drop' | 'end'>;
   /** IDX-7 pop-out / dock back (absent in tests that predate it). */
   views?: Pick<ViewController, 'popOut' | 'dock' | 'dockWindow' | 'focusView'>;
@@ -126,6 +126,13 @@ export function registerIpc(ipc: IpcLike, d: IpcDeps): void {
     const owner = d.windows.windowOf(projectId);
     if (owner === undefined || owner === me) return false;
     return d.windows.focusProject(projectId) !== undefined;
+  });
+  // IDX-76: the one open rule (sidebar, project browser, ⌘K, Home): see WindowManager.openPlace.
+  handle(IPC.windowOpenPlace, (e, [projectId, opts]) => {
+    return d.windows.openPlace(projectId, who(e), {
+      ...(opts.newWindow === true ? { newWindow: true } : {}),
+      ...(opts.sessionId !== undefined ? { sessionId: opts.sessionId } : {}),
+    });
   });
   // Polish A: ⌘⇧T with no closed tab left in this window brings back the last closed window (true when one came back).
   handle(IPC.windowReopenClosed, async (e) => { who(e); return (await d.windows.reopenClosed()) !== undefined; });

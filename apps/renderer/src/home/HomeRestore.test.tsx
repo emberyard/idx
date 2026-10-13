@@ -60,7 +60,8 @@ describe('restore (IDX-25)', () => {
     expect(screen.getByRole('navigation', { name: 'Sidebar' })).toHaveAttribute('data-home');
     expect(screen.queryAllByRole('tab')).toHaveLength(0);
     // ticket 66: Home lists every project with its chat count; the sidebar lists it too.
-    expect(await screen.findAllByRole('list', { name: 'Projects' })).toHaveLength(2);
+    expect(await screen.findByRole('listbox', { name: 'Projects' })).toBeInTheDocument(); // ticket 76: Home's project browser
+    expect(await screen.findByRole('button', { name: /All projects…/ })).toBeInTheDocument(); // older projects: one click away
     expect(await screen.findByText('1 chat', { exact: false })).toBeInTheDocument();
   });
   it('App: a window with projects shows its project, not Home', async () => {

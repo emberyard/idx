@@ -5,6 +5,7 @@ import { createHostClient, type ReconnectingHostClient, untypedClient } from '..
 import { preload } from '../host/preload';
 import type { HostClient } from '../host/rpc';
 import { CommandPalette } from '../palette/CommandPalette';
+import { BrowserDialog } from '../browse/Browser';
 import { BrowserView } from '../panel/BrowserView';
 import { DiffView } from '../panel/DiffView';
 import { FilesView } from '../panel/FilesView';
@@ -168,6 +169,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
         </div>
       ) : null}
       <CommandPalette />
+      <BrowserDialog />
       <SaveAsProjectDialog />
       <ReportIssueDialog />
       <ToastViewport />

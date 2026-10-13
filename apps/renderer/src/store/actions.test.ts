@@ -210,7 +210,7 @@ describe('actions', () => {
       projects: { ...s.projects, c1: makeProject({ id: 'c1', kind: 'sandbox' }) },
       sessions: { a: makeSession({ id: 'a', projectId: 'c1', lastEventAt: 1 }), b: makeSession({ id: 'b', projectId: 'c1', lastEventAt: 2 }) },
     }));
-    vi.mocked(pm().focusProjectElsewhere).mockResolvedValueOnce(true);
+    vi.mocked(pm().openPlace).mockResolvedValueOnce({ here: false });
     await actions.openChat('c1');
     expect(store.getState().activeProjectId).toBe('p1');
     expect(host.calls.some((c) => c.method === 'project.open')).toBe(false);

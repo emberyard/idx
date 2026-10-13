@@ -90,6 +90,10 @@ export function CommandPalette() {
       // ticket 66: the project in front, alone in a new window.
       ...(active && active.kind !== 'sandbox' ? [cmd('project-window', 'Open this project in its own window', () => void actions.openProjectWindow(active.id))] : []),
       ...(active?.kind === 'sandbox' ? [cmd('promote-sandbox', 'Save this quick chat as a project…', () => actions.openSaveAsProject(active.id))] : []),
+      // ticket 76: every project, searchable and sortable (also from the sidebar, Home and a project window's switcher).
+      cmd('all-projects', 'All projects…', () => actions.openBrowser({ kind: 'projects' })),
+      cmd('all-quick-chats', 'All quick chats…', () => actions.openBrowser({ kind: 'chats', projectId: null })),
+      ...(active && active.kind !== 'sandbox' ? [cmd('all-chats', `All chats in ${active.name}…`, () => actions.openBrowser({ kind: 'chats', projectId: active.id }))] : []),
       cmd('files', 'Show files', () => actions.openPanel('files')),
       cmd('browser', 'Show browser', () => actions.openPanel('browser')),
       cmd('diff', 'Show diff', () => actions.openPanel('diff')),

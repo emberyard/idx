@@ -1,5 +1,5 @@
-import { keysFor, RENDERER } from '#config';
-import { Archive, ChevronRight, FolderOpen, Pencil, Plus } from 'lucide-react';
+import { DAY_MS, keysFor, LISTS } from '#config';
+import { Archive, ArrowDown, ArrowUp, ChevronRight, ExternalLink, FolderOpen, Pencil, Pin, PinOff, Plus } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import type { Project } from '../host/rpc';
 import { preload } from '../host/preload';
@@ -7,17 +7,24 @@ import { cn } from '../lib/cn';
 import { isContextMenuKey } from '../lib/dom';
 import { formatAge, formatShortcut } from '../lib/format';
 import { useActions, useIdx } from '../store/context';
-import { chatWaiting, projectLabel, projectChats, projectSummary, selectActiveSessionId } from '../store/selectors';
+import { chatSections, projectLabel, projectChats, projectSummary, selectActiveSessionId } from '../store/selectors';
 import { Badge, type MenuEntry, StatusGlyph, Truncate } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
 import { PROJECT_MIME } from '../shell/drag';
 import { RowActions } from './RowActions';
 import { SessionRow } from './SessionRow';
+import { useStableOrder } from './stableOrder';
 
-function projectMenu(p: Project, actions: ReturnType<typeof useActions>, rename: () => void): MenuEntry[] {
+export function projectMenu(p: Project, actions: ReturnType<typeof useActions>, rename: () => void, pin?: { first: boolean; last: boolean }): MenuEntry[] {
   return [
     { kind: 'item', id: 'new-chat', label: 'New chat in this project', icon: Plus, keys: keysFor('session.new'),
       onSelect: () => void actions.newChatInProject(p.id) },
+    { kind: 'item', id: 'new-window', label: 'Open in new window', icon: ExternalLink, onSelect: () => void actions.openProjectWindow(p.id) },
+    p.pinned
+      ? { kind: 'item', id: 'unpin', label: 'Unpin', icon: PinOff, onSelect: () => void actions.pinProject(p.id, false) }
+      : { kind: 'item', id: 'pin', label: 'Pin to top', icon: Pin, onSelect: () => void actions.pinProject(p.id, true) },
+    ...(p.pinned && pin && !pin.first ? [{ kind: 'item' as const, id: 'pin-up', label: 'Move up', icon: ArrowUp, onSelect: () => void actions.movePinnedProject(p.id, -1) }] : []),
+    ...(p.pinned && pin && !pin.last ? [{ kind: 'item' as const, id: 'pin-down', label: 'Move down', icon: ArrowDown, onSelect: () => void actions.movePinnedProject(p.id, 1) }] : []),
     { kind: 'item', id: 'rename', label: 'Rename…', icon: Pencil, onSelect: rename },
     { kind: 'item', id: 'reveal', label: 'Reveal in Finder', icon: FolderOpen, onSelect: () => void preload().revealInFinder(p.path) },
     { kind: 'separator', id: 'sep-archive' },
@@ -31,7 +38,7 @@ function projectMenu(p: Project, actions: ReturnType<typeof useActions>, rename:
  * Hover: "Open in own window" and ⋯. Dragging the row out of the window opens the project in a new window (main tracks
  * the drop like a strip tab's tear-off).
  */
-export function ProjectRow({ project, now }: { project: Project; now: number }) {
+export function ProjectRow({ project, now, pin }: { project: Project; now: number; pin?: { first: boolean; last: boolean } }) {
   const actions = useActions();
   const expanded = useIdx((s) => s.nav.expanded.includes(project.id));
   const active = useIdx((s) => s.activeProjectId === project.id && s.view === 'chat');
@@ -41,12 +48,16 @@ export function ProjectRow({ project, now }: { project: Project; now: number }) 
   const attention = useIdx((s) => s.attention);
   const summary = useMemo(() => projectSummary({ sessions, pendingArchive: pending, attention }, project), [sessions, pending, attention, project]);
   const chats = useMemo(() => (expanded ? projectChats({ sessions, pendingArchive: pending }, project.id) : []), [expanded, sessions, pending, project.id]);
-  const [all, setAll] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const dots = useRef<HTMLButtonElement | null>(null);
-  const max = RENDERER.nav.projectChatsVisible;
-  const shown = all ? chats : chats.filter((x, i) => i < max || x.id === activeSession || chatWaiting({ attention }, x));
+  // ticket 76: pinned chats, then active ones (capped); the rest are in the chat browser. Order never moves under the pointer.
+  const sections = useMemo(() => chatSections(chats, { attention }, activeSession, now, { days: LISTS.activeDays, cap: LISTS.sidebarProjectChats, dayMs: DAY_MS }),
+    [chats, attention, activeSession, now]);
+  const byId = useMemo(() => new Map(chats.map((x) => [x.id, x])), [chats]);
+  // Pin / Unpin is a deliberate move (applies at once); activity re-sorts wait (stableOrder).
+  const order = useStableOrder(useMemo(() => sections.active.map((x) => x.id), [sections.active]));
+  const shown = [...sections.pinned.map((x) => x.id), ...order].flatMap((id) => { const x = byId.get(id); return x ? [x] : []; });
   const open = () => { actions.toggleExpanded(project.id, true); void actions.openChat(project.id); };
   // Waiting: the count badge says it (no second marker); working: the dot.
   const status = summary.status === 'working' ? { kind: 'working' as const, label: 'Working' } : null;
@@ -85,7 +96,7 @@ export function ProjectRow({ project, now }: { project: Project; now: number }) 
           </button>
         </div>
         <RowActions label="Project actions" menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots} className="top-1.5"
-          onOpenWindow={() => void actions.openProjectWindow(project.id)} entries={() => projectMenu(project, actions, () => setRenaming(true))} />
+          onOpenWindow={() => void actions.openProjectWindow(project.id)} entries={() => projectMenu(project, actions, () => setRenaming(true), pin)} />
       </div>
       {expanded ? (
         <div className="ml-3 flex flex-col gap-0.5 border-l border-sidebar-border pl-1">
@@ -93,12 +104,7 @@ export function ProjectRow({ project, now }: { project: Project; now: number }) 
             <SessionRow key={x.id} session={x} now={now} active={active && activeSession === x.id}
               onSelect={() => void actions.openChat(project.id, x.id)} />
           ))}
-          {chats.length > max ? (
-            <button type="button" onClick={() => setAll(!all)}
-              className="self-start rounded-md px-2.5 py-1 text-xs text-sidebar-muted-foreground transition-quick hover:bg-sidebar-row-hover hover:text-sidebar-foreground">
-              {all ? 'Show fewer' : `Show all ${chats.length} chats`}
-            </button>
-          ) : null}
+          {chats.length > shown.length ? <ShowAllChats projectId={project.id} total={chats.length} /> : null}
           <button type="button" data-new-chat-in={project.id}
             title={`New chat in this project (${formatShortcut(keysFor('session.new'))})`}
             onClick={() => void actions.newChatInProject(project.id)}
@@ -108,5 +114,16 @@ export function ProjectRow({ project, now }: { project: Project; now: number }) 
         </div>
       ) : null}
     </li>
+  );
+}
+
+/** ticket 76: opens the chat browser for this project (or for quick chats when `projectId` is null). */
+export function ShowAllChats({ projectId, total }: { projectId: string | null; total: number }) {
+  const actions = useActions();
+  return (
+    <button type="button" data-show-all-chats={projectId ?? 'quick'} onClick={() => actions.openBrowser({ kind: 'chats', projectId })}
+      className="self-start rounded-md px-2.5 py-1 text-xs text-sidebar-muted-foreground transition-quick hover:bg-sidebar-row-hover hover:text-sidebar-foreground">
+      {total === 1 ? 'Show 1 chat…' : `Show all ${total} chats…`}
+    </button>
   );
 }

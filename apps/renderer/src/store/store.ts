@@ -142,10 +142,20 @@ export interface IdxState {
   paletteScope: PaletteScope;
   /** ticket 66: sidebar expansion, Quick chats section and the projects home's sort and filter (persisted per window). */
   nav: NavState;
+  /**
+   * ticket 76 window role: the project this window was made for ("Open in own window", a tab torn off). While the window
+   * still holds it, the sidebar shows only that project; null = a main window (full Pinned / Active sidebar).
+   */
+  dedicatedProjectId: string | null;
+  /** ticket 76: the projects each window holds (host `window.list` + `window.changed`): "open in any window" for Active. */
+  openByWindow: Record<string, string[]>;
+  /** ticket 76: the project browser or a chat browser (a project's chats, or quick chats when `projectId` is null). */
+  browser: BrowserSpec | null;
   /** ticket 66: the "Save as project…" dialog is asking about this quick chat. */
   saveAsProject: SaveAsProjectAsk | null;
 }
 export type PaletteScope = 'all' | 'recent';
+export type BrowserSpec = { kind: 'projects' } | { kind: 'chats'; projectId: string | null };
 export type IdxStore = StoreApi<IdxState>;
 
 export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): IdxStore {
@@ -202,6 +212,9 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     paletteScope: 'all',
     nav: DEFAULT_NAV,
     saveAsProject: null,
+    dedicatedProjectId: null,
+    openByWindow: {},
+    browser: null,
     ...init,
   }));
 }
