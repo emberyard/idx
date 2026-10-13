@@ -5,6 +5,11 @@ on:
     tags:
       - 'v*'
 
+# checks:read lets the gate-status step read CI's "gate" check on the tagged commit (IDX-105).
+permissions:
+  contents: read
+  checks: read
+
 jobs:
   build-mac:
     runs-on: [self-hosted, macOS, ARM64]
@@ -20,7 +25,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: pnpm
+          # No `cache: pnpm`: the self-hosted Mac keeps its pnpm store, Electron (~/Library/Caches/electron) and
+          # electron-builder caches between runs, so the actions cache would only add a download and an upload (IDX-105).
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -31,9 +37,23 @@ jobs:
           PKG="$(node -p "require('./apps/desktop/package.json').version")"
           if [ "$TAG" != "$PKG" ]; then echo "tag v$TAG != apps/desktop version $PKG"; exit 1; fi
 
-      - name: Gate
-        # Runs on the Mac Studio (self-hosted): one package at a time, 3 vitest workers, so a release never overloads it.
-        run: pnpm typecheck && pnpm -r --workspace-concurrency=1 --if-present test -- --maxWorkers=3 && pnpm build
+      # IDX-105: typecheck + build are always needed for packaging. The test suite already ran in CI's "gate" check when
+      # this commit landed on main, so it is only re-run here when that check is not green (red, missing, not on main,
+      # or still running after the wait). Runs on the Mac Studio: one package at a time, 3 vitest workers.
+      - name: Typecheck and build
+        run: pnpm typecheck && pnpm build
+
+      - name: Tests (skipped when CI gate is already green on this commit)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERDICT="$(bash scripts/release-gate-status.sh "$GITHUB_SHA" 480)"
+          if [ "$VERDICT" = "green" ]; then
+            echo "CI gate already green on $GITHUB_SHA, skipping the duplicate test run"
+          else
+            echo "no green CI gate on $GITHUB_SHA ($VERDICT), running the full test suite"
+            pnpm -r --workspace-concurrency=1 --if-present test -- --maxWorkers=3
+          fi
 
       # ROOT CAUSE of the 0.1.3 partial release (run 38164472397): electron-builder uploads artifacts in parallel and
       # each uploader lazily "get-or-creates" the release (list releases, none found, create). Two of them raced, one
