@@ -174,3 +174,11 @@ it('ticket 69: terminal tabs and drawer terminals round-trip through the window 
   expect(junk.terminals).toEqual({ p1: [{ id: 'ok' }] });
   expect(junk.drawerTerminals).toEqual({ p2: 'term-z' });
 });
+
+it('ticket 115: a chat\'s own terminal tab keeps its place in the chat column across a relaunch (wire round trip)', () => {
+  const launch = { type: 'claude-handoff' as const, sessionId: 's1', remoteControl: false };
+  const wire = layoutToWire({ sidebarOpen: true, rightPanel: { open: false, tab: 'terminal' }, terminals: { p1: [{ id: 't1', launch, inChat: true }, { id: 't2' }] } } as never);
+  expect(layoutFromWire(wire).terminals).toEqual({ p1: [{ id: 't1', launch, inChat: true }, { id: 't2' }] });
+  // Only a chat handoff can sit in the chat column (a hand-edited record cannot put a shell there).
+  expect(layoutFromWire({ terminalTabs: { p1: [{ id: 't3', inChat: true }] } } as never).terminals).toEqual({ p1: [{ id: 't3' }] });
+});

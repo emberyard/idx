@@ -74,3 +74,18 @@ describe('ticket 115: Claude chats as a terminal', () => {
     expect(await screen.findByTestId('chat-terminal')).toBeInTheDocument();
   });
 });
+
+describe('ticket 115: ⌥⌘T twice', () => {
+  it('makes two terminal chats (a chat already in a terminal is never reused as "blank")', async () => {
+    let n = 0;
+    const client = createFakeHost({ 'session.create': (p) => makeSession({ id: `n${++n}`, projectId: p.projectId, kind: p.kind }) });
+    const store = createIdxStore('w1', base);
+    const actions = createActions(client, store);
+    const a = await actions.newClaudeTerminal();
+    store.setState((s) => ({ messagesLoad: { ...s.messagesLoad, n1: { status: 'ready', error: null } } }));
+    const b = await actions.newClaudeTerminal();
+    expect([a?.id, b?.id]).toEqual(['n1', 'n2']);
+    expect(chatTerminalTab(store.getState(), 'p1', 'n2')).toBeDefined();
+    actions.dispose();
+  });
+});

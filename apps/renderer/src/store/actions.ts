@@ -10,6 +10,7 @@ import { toast } from '../ui/Toast';
 import { loadMessages, loadSessions, loadUntilMessage } from './hydrate';
 import { modeForProject, rememberMode } from './modes';
 import { type ChatSurface, surfaceForProject, usePrefs } from '../theme/prefs';
+import { chatTerminalTab } from '../chat/ChatTerminal';
 import { profileForProject, rememberProfile, sortProfiles } from './profiles';
 import { preferredModel, rememberModel } from '../composer/modelPrefs';
 import { closePanelTab, type CloseStep, type FocusPane, nextClose } from './closeFocused';
@@ -343,8 +344,10 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     const kind = s.profiles.find((p) => p.id === s.draft.profileId)?.provider ?? 'claude';
     // ticket 115: Claude chats of a "Terminal" project open as the real CLI (Gemini chats keep the chat view).
     const inTerminal = kind === 'claude' && (opts.as ?? surfaceForProject(s.activeProjectId)) === 'terminal';
-    // ⌘T on a blank session reuses it instead of piling up empty "New session" rows.
-    const blank = emptyActiveSession();
+    // ⌘T on a blank session reuses it instead of piling up empty "New session" rows. ticket 115: a chat running in a
+    // terminal is never blank here (its conversation lives in the CLI, not in this window's messages).
+    const maybeBlank = emptyActiveSession();
+    const blank = maybeBlank && !maybeBlank.handoff && !chatTerminalTab(s, maybeBlank.projectId, maybeBlank.id) ? maybeBlank : null;
     if (blank && inTerminal && blank.kind === 'claude') { await openChatTerminal(blank.id); return blank; }
     if (blank && !inTerminal) {
       set((st) => ({ view: 'chat', composerFocus: st.composerFocus + 1 }));

@@ -34,6 +34,7 @@ import { ErrorBoundary } from './ErrorBoundary';
 import { useGlobalShortcuts } from './useGlobalShortcuts';
 import { useReconnectNotice } from './useReconnectNotice';
 import { productName } from '../lib/productName';
+import { DevTestHook } from './DevTestHook';
 import { runShortcut, shortcutForKey, shortcutForMenuCommand, type ShortcutId } from '../keys/shortcuts';
 import { ViewWindow } from '../views/ViewWindow';
 import { useObservability } from '../obs/useObservability';
@@ -245,6 +246,7 @@ function Wired({ client, store: injectedStore, queued }: { client: HostClient; s
   return (
     <IdxProvider store={store} client={client}>
       <TerminalRegistryProvider registry={terminals}>
+        <DevTestHook />
         <div data-testid="app-root" className="h-full">
           {store.getState().windowKind === 'view' ? <ViewRoot /> : <Root queued={queued} />}
         </div>

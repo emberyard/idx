@@ -50,7 +50,7 @@ export interface RendererLayout {
   /** Polish A: the chat in front of each tab; restored on relaunch, and read by the host to resume those first. */
   activeSessionByProject?: Record<string, string>;
   /** ticket 69: each project's terminal tabs and its drawer terminal, so a relaunch brings them back (host restores output). */
-  terminals?: Record<string, Array<{ id: string; launch?: TerminalLaunch }>>;
+  terminals?: Record<string, Array<{ id: string; launch?: TerminalLaunch; inChat?: true }>>;
   drawerTerminals?: Record<string, string>;
   /** Polish A: the window has no tabs (it is on Home) but is open: restore it after ⌘Q. */
   emptyHome?: true;
