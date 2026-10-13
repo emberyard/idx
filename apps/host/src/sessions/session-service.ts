@@ -2,6 +2,7 @@ import { homedir } from 'node:os';
 import { loginEnvReady } from '../env/login-shell.js';
 import { join } from 'node:path';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
+import { accountCustomModels, isUnknownModelError } from '../accounts/account-env.js';
 import { listClaudeSessions, loadClaudeHistory, realSessionFns, transcriptMark, type SessionStoreFns } from '@idx/adapter-claude';
 import { agyConversationMark, decodeProviderId, findGeminiSessionFile, geminiRecordsToMessages, newGeminiRecords, readGeminiSnapshot, type StoreMark } from '@idx/adapter-gemini';
 import { ACCOUNTS, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, SEARCH, GEMINI_CLI, CHAT_SYNC } from '@idx/protocol/config';
@@ -65,7 +66,8 @@ export interface SessionServiceDeps extends HostDeps {
   readonly accountSignals?: {
     usage(profileId: string, info: unknown): void;
     account(profileId: string, info: Record<string, unknown>): void;
-    models(profileId: string, list: ModelInfo[], source: 'cli' | 'acp'): void;
+    /** IDX-98: `modes` = the agent's own session mode ids (Gemini ACP), when known. */
+    models(profileId: string, list: ModelInfo[], source: 'cli' | 'acp', modes?: readonly string[]): void;
   } | undefined;
   /** IDX-67: a chat's CLI failed (an error record; ids only, the message is redacted by the store). */
   readonly recordError?: ((message: string, sessionId: string) => void) | undefined;
@@ -181,6 +183,10 @@ const isClaude = (d: SessionDriver): d is ClaudeSessionDriver =>
 type Catalog = Pick<ClaudeSessionDriver, 'supportedModels' | 'supportedCommands'>;
 const hasCatalog = (d: SessionDriver): d is SessionDriver & Catalog =>
   typeof (d as Partial<Catalog>).supportedModels === 'function' && typeof (d as Partial<Catalog>).supportedCommands === 'function';
+
+/** IDX-98: a driver that reports its agent's own session modes (Gemini over ACP). */
+const hasModes = (d: SessionDriver): d is SessionDriver & { supportedModes(): Promise<string[]> } =>
+  typeof (d as { supportedModes?: unknown }).supportedModes === 'function';
 
 /** What a permission answer can carry besides the decision (IDX-64). */
 export interface AnswerExtra {
@@ -566,7 +572,8 @@ export class SessionService {
       // IDX-38: Gemini's models come from its running CLI only; the cache holds Claude's.
       if (session.kind !== 'claude') {
         const list = driver && hasCatalog(driver) ? (await driver.supportedModels()).map(toModelInfo) : [];
-        this.deps.accountSignals?.models(session.profileId, list, 'acp');
+        const modes = driver && hasModes(driver) ? await driver.supportedModes() : undefined;
+        this.deps.accountSignals?.models(session.profileId, list, 'acp', modes);
         return list;
       }
       if (driver && isClaude(driver)) {
@@ -915,6 +922,14 @@ export class SessionService {
     const ids = this.store.listSessions({ includeArchived: true })
       .filter((s) => s.status === 'working' && !this.live.has(s.id)).map((s) => s.id).sort();
     for (const id of ids) this.setStatus(id, 'idle');
+    // IDX-93: Gemini chats an older IDX left "waiting on you" only because the reply ended with "?" (no card pending)
+    // finished their turn: they settle to done, so they no longer count as waiting.
+    const questions = new Set(this.deps.attention.list().filter((a) => a.kind === 'question').map((a) => a.sessionId));
+    for (const s of this.store.listSessions({ includeArchived: true })) {
+      if (s.kind === 'gemini' && s.status === 'needs_you' && questions.has(s.id) && !this.live.has(s.id) && this.store.pendingPermissions(s.id).length === 0) {
+        this.setStatus(s.id, 'done');
+      }
+    }
     // IDX-62: tasks (subagents, background shells) died with the previous host's CLIs.
     for (const m of this.store.stopStaleTasks('IDX restarted', this.deps.now())) {
       if (!this.live.has(m.sessionId)) this.emit(m.sessionId, { type: 'message', message: m });
@@ -958,6 +973,24 @@ export class SessionService {
   private async ensureCli(kind: SessionKind): Promise<string | undefined> {
     if (kind === 'gemini') { await this.deps.geminiCli?.ensure(); return undefined; }
     return kind === 'claude' && this.deps.claudeCli ? this.deps.claudeCli.ensure() : undefined;
+  }
+
+  /**
+   * IDX-97: a typed model id stays saved on its Gemini account until Gemini rejects it: a failure naming the id as
+   * unknown removes it (so the saved list holds ids that worked, or have not been tried yet). Never throws.
+   */
+  private async forgetRejectedModel(sessionId: string, message: string): Promise<void> {
+    try {
+      const s = this.store.getSession(sessionId);
+      if (!s || s.kind !== 'gemini' || !s.model || !isUnknownModelError(message, s.model)) return;
+      const saved = accountCustomModels(this.deps.profiles.get(s.profileId));
+      if (!saved.includes(s.model)) return;
+      const rest = saved.filter((id) => id !== s.model);
+      await this.deps.profiles.update(s.profileId, { config: { models: rest.length > 0 ? rest.join(', ') : null } });
+      this.deps.log(`session ${sessionId}: gemini rejected model ${s.model}; removed it from the account's saved ids`);
+    } catch (err) {
+      this.deps.log(`session ${sessionId}: could not update saved model ids`, err);
+    }
   }
 
   /** IDX-68: a chat on a metered account is never woken by IDX on its own (no eager resume at startup). */
@@ -1074,6 +1107,7 @@ export class SessionService {
         this.deps.recordError?.(f.message, sessionId);
         this.setStatus(sessionId, 'error', { attention: 'error', error: f.message });
         this.setPhone(sessionId, { status: 'off' }); // the CLI (and its Remote Control link) is gone
+        void this.forgetRejectedModel(sessionId, f.message);
       }),
       on('fileWillChange', (e) => { this.snapshots.fileWillChange(sessionId, e.path); }),
       on('activity', (activity) => { this.emit(sessionId, { type: 'activity', activity }); }),

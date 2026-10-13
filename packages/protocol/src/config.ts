@@ -577,6 +577,10 @@ export const MODELS = {
   prefsStorageKey: 'idx.modelByProject',
   /** Shown when no list has ever been seen. */
   unknownLabel: 'Model: default',
+  /** IDX-98: menu rows while no list is known yet / when the agent reported none / when loading failed. */
+  loadingLabel: 'Loading models…',
+  emptyLabel: 'No models listed',
+  errorLabel: "Models didn't load",
   /**
    * Cold start (11 Oct open item): with no cached list, or one older than this, the host asks the CLI for its list
    * at startup without starting a session (no turn, no tokens). A live session refreshes the cache anyway.
@@ -608,7 +612,89 @@ export const MODELS = {
   /** An id with this word gets this appended to its hint. */
   previewWord: 'preview',
   previewLabel: 'Preview',
+  /**
+   * IDX-92: friendly Gemini names from the id's SHAPE, `<brand>-<version>-<tier>[-<suffix>]` (e.g. "Gemini 3.1 Pro ·
+   * Preview"). Words only, never a model id or list: ids still come from the CLI; an id of any other shape keeps its
+   * raw name. Tiers are listed strongest first (menu order); within a tier the newest version comes first.
+   */
+  gemini: {
+    brands: [['gemini', 'Gemini']] as readonly (readonly [string, string])[],
+    tiers: [['pro', 'Pro'], ['flash-lite', 'Flash-Lite'], ['flash', 'Flash']] as readonly (readonly [string, string])[],
+    /** Menu order of the tiers (words from `tiers`). */
+    tierOrder: ['pro', 'flash', 'flash-lite'] as readonly string[],
+    /** Suffix words with a nicer label; any other word is capitalised. */
+    suffixLabels: { preview: 'Preview', customtools: 'Custom tools', exp: 'Experimental', latest: 'Latest' } as Readonly<Record<string, string>>,
+    /** Only the first (newest) row of the strongest tier gets this hint. */
+    topHint: 'Most capable',
+    /** Hints for the other tiers (by tier word); a tier without one gets none. */
+    tierHints: { flash: 'Fast', 'flash-lite': 'Fastest, lightest' } as Readonly<Record<string, string>>,
+    /** Joins name parts and description parts. */
+    separator: ' · ',
+  },
+  /**
+   * IDX-97: a model id typed into the Gemini model menu (one the CLI does not list yet), saved on the account
+   * (`AccountConfig.models`, comma separated) and passed to the CLI exactly like a listed one (ACP session/set_model).
+   */
+  custom: {
+    menuItem: 'Custom model id…',
+    menuLabel: 'Custom',
+    rowHint: 'Custom',
+    dialogTitle: 'Use a custom model id',
+    inputLabel: 'Model id',
+    placeholder: 'e.g. a model your CLI does not list yet',
+    save: 'Use this model',
+    remove: 'Remove',
+    savedLabel: 'Saved on this account',
+    /** Under the input, by how the account is billed. */
+    note: {
+      apiKey: 'Gemini may not know this id; then the message fails. Messages are billed to this account’s API key.',
+      cloud: 'Gemini may not know this id; then the message fails. Messages are billed to this account’s Google Cloud project.',
+      other: 'Gemini may not know this id; then the message fails. Messages count against this account.',
+    },
+    maxChars: 128,
+    /** Letters, digits and . _ - : / @ only; no spaces. */
+    pattern: '^[A-Za-z0-9][A-Za-z0-9._:/@-]*$',
+    errors: {
+      empty: 'Enter a model id',
+      spaces: 'A model id has no spaces',
+      chars: 'Use letters, digits and . _ - : / @ only',
+      long: 'That id is too long',
+      listed: 'That model is already in the list',
+    },
+  },
 } as const;
+
+/**
+ * IDX-98: the IDX permission modes a Gemini chat offers: those with a real gemini mode (no `detail` fallback), and only
+ * modes the CLI reported (`availableModes` ids) when a report is known.
+ */
+export function geminiPermissionModes(reported: readonly string[] | undefined): PermissionModeId[] {
+  return PERMISSION_MODE_IDS.filter((id) => {
+    const m = GEMINI_CLI.acpModes[id];
+    return m.detail === undefined && (reported === undefined || reported.includes(m.modeId));
+  });
+}
+
+/** IDX-97: model ids saved as one comma/newline separated field, in the order typed, de-duplicated, capped. */
+export function parseModelIds(text: string | undefined, max: number): string[] {
+  const out: string[] = [];
+  for (const raw of (text ?? '').split(/[,\n]/)) {
+    const m = raw.trim();
+    if (m !== '' && !out.includes(m)) out.push(m);
+  }
+  return out.slice(0, max);
+}
+
+/** IDX-97: basic checks on a typed model id (trim, non-empty, no spaces, plausible characters, length). */
+export function checkModelId(raw: string): { ok: true; id: string } | { ok: false; error: string } {
+  const C = MODELS.custom;
+  const id = raw.trim();
+  if (id === '') return { ok: false, error: C.errors.empty };
+  if (/\s/.test(id)) return { ok: false, error: C.errors.spaces };
+  if (id.length > C.maxChars) return { ok: false, error: C.errors.long };
+  if (!new RegExp(C.pattern).test(id)) return { ok: false, error: C.errors.chars };
+  return { ok: true, id };
+}
 
 /**
  * Attention kinds that mean "waiting on you": the Needs-you rail, ⌘⇧U and the Dock badge count only
@@ -1049,6 +1135,21 @@ export const GEMINI_CLI = {
   versionArgs: ['--version'] as readonly string[],
   versionTimeoutMs: 8000,
   acpArgs: ['--acp'] as readonly string[],
+  /**
+   * IDX mode → gemini ACP session mode (gemini 0.63.0 `buildAvailableModes`: default, autoEdit, yolo, plan when plan is
+   * enabled). `detail` = no matching gemini mode, the nearest one is used; those IDX modes are not offered for Gemini
+   * (IDX-98: the mode menu shows only what the agent really has).
+   */
+  acpModes: {
+    ask: { modeId: 'default' },
+    'accept-edits': { modeId: 'autoEdit' },
+    plan: { modeId: 'plan' },
+    auto: { modeId: 'autoEdit', detail: 'Gemini has no classifier mode; using Auto Edit (edits auto-approved, other tools ask).' },
+    'dont-ask': { modeId: 'default', detail: 'Gemini has no deny-unless-allowed mode; using Default (asks before tools).' },
+    bypass: { modeId: 'yolo' },
+  } as Readonly<Record<PermissionModeId, { readonly modeId: string; readonly detail?: string }>>,
+  /** IDX-98: the empty folder the no-turn model probe runs in (`initialize` + `session/new`, then closed), under the data root. */
+  probeDirName: 'gemini-probe',
   /** ACP protocol version IDX speaks (ACP v1; gemini 0.63.0 answers 1). */
   acpProtocolVersion: 1,
   /** initialize + session/new|load must answer within this; a hung CLI is reported, not waited on forever. */

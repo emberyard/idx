@@ -50,7 +50,6 @@ interface Turn {
 interface Proc { p: AcpProcess; stderr: string; ready: boolean; queue: string[]; settle: ReturnType<typeof setTimeout> | undefined; dead: boolean; skipPermissions: boolean }
 
 const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e))
-const endsWithQuestion = (t: string): boolean => t.trim().replace(/[\s*_`)\]"'”’]+$/u, '').endsWith('?')
 const AUTH_PROMPT = new RegExp(AGY_CHAT.authPromptPattern, 'i')
 const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/
 
@@ -481,7 +480,7 @@ export class AgyStreamDriver implements SessionDriver {
     }
     const denied = describeDenied(result.denied_actions)
     if (denied.length > 0 && this.#mode !== 'plan') { this.#askRetry(turn, denied); return }
-    if (endsWithQuestion(turn.lastText)) { this.#setStatus('needs_you', undefined, 'question'); return }
+    // IDX-93: a finished reply is done, even one ending with "?"; only the approval card above waits on the user.
     this.#setStatus('done')
   }
 

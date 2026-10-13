@@ -3,6 +3,7 @@
  * so a host started with no flags serves terminal.*, files.* and runs Gemini sessions. `profile.list` stays A's (router).
  */
 import { DAY_MS, DATA_PERMISSIONS, DEFAULT_PROFILE_ID, TERMINAL } from '@idx/protocol/config';
+import { accountCustomModels } from './accounts/account-env.js';
 import type { AccountService } from './accounts/account-service.js';
 import type { DriverRegistry } from '@idx/protocol/driver';
 import type { RpcServer } from '@idx/protocol/rpc/server';
@@ -151,6 +152,7 @@ export function subsystemEContextFrom(
     ...(host.geminiCli ? { geminiAcp: {
       path: () => host.geminiCli!.path(), choose: (env: Record<string, string>) => host.geminiCli!.choose(env), clientVersion: host.version,
       agyPath: () => host.geminiCli!.agyPath(), agyModels: () => host.geminiCli!.agyModels(),
+      customModelsFor: (sessionId: string) => accountCustomModels(host.profiles.get(host.sessions.get(sessionId).profileId)),
     } } : {}),
     ...extra,
   };

@@ -7,7 +7,8 @@ import type { AccountDetails, AccountUsage, ModelInfo, UsageWindow } from '@idx/
 interface Entry {
   details?: AccountDetails | undefined;
   usage?: AccountUsage | undefined;
-  models?: { list: ModelInfo[]; source: 'cli' | 'acp'; at: number } | undefined;
+  /** IDX-98: `modes` = the agent's own session mode ids (Gemini ACP availableModes), when it reported them. */
+  models?: { list: ModelInfo[]; source: 'cli' | 'acp'; at: number; modes?: string[] | undefined } | undefined;
 }
 
 const USAGE_STATUS = ['allowed', 'allowed_warning', 'rejected'] as const;

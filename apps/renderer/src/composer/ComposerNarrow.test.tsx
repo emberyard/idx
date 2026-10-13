@@ -49,8 +49,8 @@ describe('Composer toolbar structure', () => {
       const c = toolbar.querySelector(`[data-picker="${role}"]`);
       expect(c).toHaveClass(cls);
       expect(c).toHaveClass('min-w-(--picker-min)');
-      // The profile chip is icon-only once the session exists (its label is checked on a draft below).
-      if (role !== 'profile') expect(c?.querySelector('[data-picker-label]')).toHaveClass('truncate');
+      // IDX-94: every chip keeps its label, the fixed profile chip of a started chat included.
+      expect(c?.querySelector('[data-picker-label]')).toHaveClass('truncate');
     }
     cleanup();
     renderWithIdx(<Composer />, { state: { ...state, activeSessionByProject: {}, draft: { model: null, mode: 'ask' as const, profileId: 'personal' } } });

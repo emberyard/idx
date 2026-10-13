@@ -67,8 +67,17 @@ export function registerCoreHandlers(
   server.handle('profile.list', () => s.profiles.listPublic());
   server.handle('profile.setEnv', (p) => s.profiles.setEnv(p.id, p.name, p.value));
   // IDX-68 Accounts.
-  server.handle('account.create', (p) => s.profiles.create(p.kind, p.label, p.config));
-  server.handle('account.update', (p) => s.profiles.update(p.id, { label: p.label, config: p.config }));
+  // IDX-98: a new account, or one whose sign-in settings changed, gets its model list warmed in the background.
+  server.handle('account.create', async (p) => {
+    const a = await s.profiles.create(p.kind, p.label, p.config);
+    void s.accounts?.warm([a.id]);
+    return a;
+  });
+  server.handle('account.update', async (p) => {
+    const a = await s.profiles.update(p.id, { label: p.label, config: p.config });
+    if (Object.keys(p.config ?? {}).some((k) => k !== 'models')) { s.accounts?.forgetModels(p.id); void s.accounts?.warm([p.id]); }
+    return a;
+  });
   server.handle('account.delete', (p) => { s.profiles.delete(p.id); s.accounts?.forget(p.id); return ok; });
   server.handle('account.consent', (p) => s.profiles.consent(p.id, p.projectId));
   server.handle('account.status', (p) => {

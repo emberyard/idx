@@ -168,6 +168,23 @@ describe('eager resume', () => {
     expect(env.sessions.get(b.id).status).toBe('idle');
   });
 
+  it('IDX-93: settles a Gemini chat left "waiting" by a reply that ended with "?" to done; Claude and real asks stay', async () => {
+    env = makeSessionEnv();
+    const gem = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    const claude = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    const asking = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    await env.sessions.stopAll();
+    env.deps.db.prepare("UPDATE sessions SET kind = 'gemini' WHERE id IN (?, ?)").run(gem.id, asking.id);
+    for (const s of [gem, claude]) env.attention.sync({ id: s.id, projectId: env.projectId, status: 'needs_you' }, false, 'question');
+    env.attention.sync({ id: asking.id, projectId: env.projectId, status: 'needs_you' }, true, 'permission');
+    env.deps.db.prepare("UPDATE sessions SET status = 'needs_you' WHERE id IN (?, ?, ?)").run(gem.id, claude.id, asking.id);
+    env.sessions.settleOrphans();
+    expect(env.sessions.get(gem.id).status).toBe('done');
+    expect(env.attention.list().find((a) => a.sessionId === gem.id)?.kind).toBe('done');
+    expect(env.sessions.get(claude.id).status).toBe('needs_you');
+    expect(env.sessions.get(asking.id).status).toBe('needs_you');
+  });
+
   it('settleOrphans leaves a session whose driver is running alone', async () => {
     env = makeSessionEnv();
     const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });

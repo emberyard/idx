@@ -171,6 +171,30 @@ describe('GeminiAcpDriver (recorded gemini 0.63.0 exchange)', () => {
     expect(t.r.errors).toEqual([])
   })
 
+  it('IDX-93: a reply that ends with "?" finishes as done, not waiting on you', async () => {
+    const A = (dir: 'in' | 'out', msg: Record<string, unknown>): FixtureLine => ({ proc: 'A', dir, msg: { jsonrpc: '2.0', ...msg } })
+    const chunk = (text: string) => A('in', { method: 'session/update', params: { sessionId: SID, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } } } })
+    const lines: FixtureLine[] = [
+      { ...FIXTURE[0]! }, { ...FIXTURE[1]! }, A('out', { id: 2, method: 'session/new' }), { ...FIXTURE[3]! },
+      A('out', { id: 3, method: 'session/prompt' }),
+      chunk('Hello! How can I help you today?'),
+      A('in', { id: 3, result: { stopReason: 'end_turn', _meta: { quota: { token_count: { input_tokens: 10, output_tokens: 8 } } } } }),
+      A('out', { id: 4, method: 'session/prompt' }),
+      chunk('**Want me to continue?**  '),
+      A('in', { id: 4, result: { stopReason: 'end_turn' } }),
+    ]
+    const t = rig(lines, ['A'])
+    await t.driver.start({ cwd: CWD, mode: 'ask', profileEnv: {} })
+    await t.driver.send({ text: 'hi' })
+    await until(() => last(t.statuses) === 'done', 'turn 1 end')
+    expect(t.statuses.at(-1)).toEqual({ status: 'done', attention: 'done' })
+    await t.driver.send({ text: 'more' })
+    await until(() => t.statuses.filter((s) => s.status === 'done').length === 2, 'turn 2 end')
+    expect(t.statuses.some((s) => s.status === 'needs_you' || s.attention === 'question')).toBe(false)
+    expect(t.r.errors).toEqual([])
+    await t.driver.stop()
+  })
+
   it('refuses to fork and to resume an agy chat', async () => {
     const t = rig()
     await expect(t.driver.resume({ cwd: CWD, mode: 'ask', profileEnv: {}, providerSessionId: `gemini:${SID}`, fork: true })).rejects.toThrow(/forked/)
@@ -244,6 +268,21 @@ describe('GeminiAcpDriver (recorded gemini 0.63.0 exchange)', () => {
       await d.send({ text: 'WRITE' })
       await until(() => r.sent.some((m) => m.method === undefined), 'auto answer')
       expect(perms).toEqual([])
+      expect(r.errors).toEqual([])
+      await d.stop()
+    })
+
+    it('IDX-97: a custom id saved on the account goes to gemini by session/set_model, at start and when switched', async () => {
+      const r = replay([...head, out(3, 'session/set_model'), res(3, {}), out(4, 'session/set_model'), res(4, {})], ['A'])
+      const custom = ['my-new-model-x']
+      const d = new GeminiAcpDriver('s1', { geminiPath: () => '/g', spawn: r.spawn, customModelsFor: (sid) => (sid === 's1' ? custom : []) })
+      await d.start({ cwd: CWD, mode: 'ask', model: 'my-new-model-x', profileEnv: {} })
+      expect(r.spawns[0]!.args).toEqual(['--acp']) // never a --model flag: the same path as a listed model
+      custom.push('another-x')
+      await d.setModel('another-x')
+      await d.setModel('not-saved-anywhere') // neither listed nor saved: never sent
+      const sets = r.sent.filter((m) => m.method === 'session/set_model').map((m) => (m.params as { modelId: string }).modelId)
+      expect(sets).toEqual(['my-new-model-x', 'another-x'])
       expect(r.errors).toEqual([])
       await d.stop()
     })

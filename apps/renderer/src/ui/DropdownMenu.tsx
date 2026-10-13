@@ -1,6 +1,6 @@
 import { MENUS } from '#config';
 import type { LucideIcon } from 'lucide-react';
-import { Check } from 'lucide-react';
+import { Check, LoaderCircle } from 'lucide-react';
 import { type KeyboardEvent, type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { useFloating } from './floating';
@@ -13,7 +13,7 @@ import { usePresence } from './presence';
 export type MenuEntry =
   | { kind: 'item'; id: string; label: string; description?: string; icon?: LucideIcon; keys?: string; disabled?: boolean; destructive?: boolean; checked?: boolean; /** Leave the menu open (e.g. to switch to a sub-list). */ keepOpen?: boolean; onSelect: () => void }
   | { kind: 'separator'; id: string }
-  | { kind: 'label'; id: string; label: string };
+  | { kind: 'label'; id: string; label: string; /** ticket 98: a quiet pulsing glyph (e.g. a list still loading). */ busy?: boolean };
 
 /**
  * Type-ahead: letters typed within `MENUS.typeaheadResetMs` build a prefix; the first label (after the active one,
@@ -138,7 +138,13 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
           >
             {entries.map((e) => {
               if (e.kind === 'separator') return <div key={e.id} role="separator" className="my-1 h-px bg-border" />;
-              if (e.kind === 'label') return <div key={e.id} className="px-2 py-1 text-xs font-medium text-subtle-foreground">{e.label}</div>;
+              if (e.kind === 'label') {
+                return (
+                  <div key={e.id} role={e.busy ? 'status' : undefined} className="flex items-center gap-2 px-2 py-1 text-xs font-medium text-subtle-foreground">
+                    {e.busy ? <LoaderCircle aria-hidden data-busy className="size-icon-sm shrink-0 animate-pulse-status" /> : null}{e.label}
+                  </div>
+                );
+              }
               const idx = items.indexOf(e);
               const Icon = e.icon;
               return (

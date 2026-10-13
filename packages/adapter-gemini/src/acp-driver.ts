@@ -25,6 +25,11 @@ export interface GeminiAcpDeps {
   newId?: (() => string) | undefined
   now?: (() => number) | undefined
   profileModelFor?: ((sessionId: string) => string | undefined) | undefined
+  /**
+   * IDX-97: model ids the user typed for this chat's account (not in the CLI's list yet). They are passed exactly like
+   * a listed model (ACP session/set_model, which gemini 0.63 accepts as any string); nothing else unlisted ever is.
+   */
+  customModelsFor?: ((sessionId: string) => readonly string[]) | undefined
   handshakeTimeoutMs?: number | undefined
   replayQuietMs?: number | undefined
   quietHintMs?: number | undefined
@@ -39,7 +44,6 @@ const defaultReadImage = async (path: string) => ({ data: (await readFile(path))
 const defaultWrite = async (path: string, content: string) => { await mkdir(dirname(path), { recursive: true }); await writeFile(path, content, 'utf8') }
 const defaultIsFile = async (path: string) => { try { return (await stat(path)).isFile() } catch { return false } }
 const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e))
-const endsWithQuestion = (t: string): boolean => t.trim().replace(/[\s*_`)\]"'”’]+$/u, '').endsWith('?')
 const MODE_ECHO = new RegExp(GEMINI_CLI.modeEchoPattern)
 
 interface Turn {
@@ -48,7 +52,6 @@ interface Turn {
   tools: Map<string, AcpToolCall>
   toolCount: number
   changes: FileChange[]
-  lastText: string
   interrupted: boolean
   quiet: ReturnType<typeof setTimeout> | undefined
   done: Promise<void>
@@ -73,6 +76,8 @@ export class GeminiAcpDriver implements SessionDriver {
   #model: string | undefined
   #mode: IdxPermissionMode = 'ask'
   #models: AcpModelInfo[] = []
+  /** IDX-98: the session mode ids gemini reported (`session/new|load` → modes.availableModes). */
+  #modes: string[] = []
   #currentModel: string | undefined
   #commands: CommandInfo[] = []
   #version = ''
@@ -126,7 +131,7 @@ export class GeminiAcpDriver implements SessionDriver {
     const prompt = await this.#promptBlocks(input.text, images)
     let finish: () => void = () => undefined
     const turn: Turn = {
-      startedAt: now(), open: undefined, tools: new Map(), toolCount: 0, changes: [], lastText: '', interrupted: false, quiet: undefined,
+      startedAt: now(), open: undefined, tools: new Map(), toolCount: 0, changes: [], interrupted: false, quiet: undefined,
       done: new Promise<void>((r) => { finish = r }),
     }
     this.#turn = turn
@@ -160,7 +165,7 @@ export class GeminiAcpDriver implements SessionDriver {
   async setModel(model: string | undefined): Promise<void> {
     this.#model = model
     if (!this.running || model === undefined || model === this.#currentModel) return
-    if (this.#models.length > 0 && !this.#models.some((m) => m.modelId === model)) {
+    if (this.#models.length > 0 && !this.#allowed(model)) {
       this.events.emit('status', { status: this.#status, detail: `Gemini has no model "${model}"; kept ${this.#currentModel ?? 'its default'}.` })
       return
     }
@@ -181,6 +186,9 @@ export class GeminiAcpDriver implements SessionDriver {
   async supportedModels(): Promise<ModelOption[]> {
     return this.#models.map((m) => ({ value: m.modelId, displayName: m.name, description: m.description ?? '', supportsAutoMode: false }))
   }
+
+  /** IDX-98: gemini's own session mode ids (`availableModes`); [] before it has started. */
+  async supportedModes(): Promise<string[]> { return [...this.#modes] }
 
   /** Slash commands the CLI advertised (`available_commands_update`). */
   async supportedCommands(): Promise<CommandInfo[]> { return this.#commands }
@@ -268,12 +276,13 @@ export class GeminiAcpDriver implements SessionDriver {
       this.#acpSessionId = setup.sessionId
     }
     this.#models = setup.models?.availableModels ?? []
+    this.#modes = (setup.modes?.availableModes ?? []).map((m) => m.id)
     this.#currentModel = setup.models?.currentModelId
     this.#providerSessionId = encodeProviderId('gemini', this.#acpSessionId)
     this.events.emit('providerSession', { providerSessionId: this.#providerSessionId })
     await this.#applyMode(setup.modes?.currentModeId)
     if (model !== undefined && this.#currentModel !== model) {
-      if (this.#models.some((m) => m.modelId === model)) await this.setModel(model)
+      if (this.#allowed(model)) await this.setModel(model)
       else this.#model = undefined
     }
     this.events.emit('init', {
@@ -408,7 +417,6 @@ export class GeminiAcpDriver implements SessionDriver {
     if (last && last.type === kind) parts[parts.length - 1] = { type: kind, text: last.text + text }
     else parts.push({ type: kind, text })
     turn.open = { ...open, parts, partial: true }
-    if (kind === 'text') turn.lastText = (parts.at(-1) as { text: string }).text
     this.events.emit('delta', { messageId: open.id, kind, text })
   }
 
@@ -433,7 +441,6 @@ export class GeminiAcpDriver implements SessionDriver {
     const now = this.#d.now ?? Date.now
     const open = turn.open ?? { id: `gemini-msg:${(this.#d.newId ?? randomUUID)()}`, sessionId: this.sessionId, role: 'assistant' as const, parts: [], ts: now() }
     turn.open = undefined
-    turn.lastText = ''
     this.events.emit('message', { ...open, parts: [...open.parts, { type: 'tool_use', id: t.toolCallId, name, input }], partial: false })
     return t
   }
@@ -495,7 +502,8 @@ export class GeminiAcpDriver implements SessionDriver {
       this.#setStatus('done', result.stopReason === 'max_tokens' ? 'Stopped at the output token limit.' : 'Stopped at the turn limit.')
       return
     }
-    if (endsWithQuestion(turn.lastText)) { this.#setStatus('needs_you', undefined, 'question'); return }
+    // IDX-93: a finished reply is done, even one that ends with "?". "Waiting on you" is only a real ask (a permission
+    // card); gemini sends those as session/request_permission, never as prose.
     this.#setStatus('done')
   }
 
@@ -535,6 +543,11 @@ export class GeminiAcpDriver implements SessionDriver {
   #require(): AcpConnection {
     if (!this.#conn || this.#conn.closed) throw new Error('gemini session is not running')
     return this.#conn
+  }
+
+  /** A model gemini listed, or one the user saved on this chat's account (IDX-97). */
+  #allowed(model: string): boolean {
+    return this.#models.some((m) => m.modelId === model) || (this.#d.customModelsFor?.(this.sessionId) ?? []).includes(model)
   }
 
   #handshakeMs(): number { return this.#d.handshakeTimeoutMs ?? GEMINI_CLI.handshakeTimeoutMs }
