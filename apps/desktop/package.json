@@ -18,7 +18,7 @@
     "dmg:background": "node scripts/dmg-background.ts",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
-    "package:dir": "node scripts/third-party-notices.ts && electron-vite build && IDX_BUILD_FLAVOR=dev CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder --mac zip --arm64 --publish never -c.mac.identity=null -c.mac.notarize=false",
+    "package:dir": "pnpm -w run build && IDX_BUILD_FLAVOR=dev CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder --mac zip --arm64 --publish never -c.mac.identity=null -c.mac.notarize=false",
     "package:release": "node scripts/third-party-notices.ts && electron-vite build && IDX_BUILD_FLAVOR=prod electron-builder --mac --arm64"
   },
   "dependencies": {
