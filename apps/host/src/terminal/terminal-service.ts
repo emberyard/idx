@@ -60,6 +60,18 @@ export interface TerminalServiceDeps {
   store?: Pick<TerminalStore, 'save' | 'load' | 'delete'> | undefined
   /** IDX-69: best-effort live probes of a shell (its cwd; whether its tty is reading a password). */
   probe?: TtyProbe | undefined
+  /** IDX-116: Claude Code hooks for the `claude` a tab runs (absent = no hooks, e.g. tests). */
+  hooks?: TerminalHooks | undefined
+}
+
+/** IDX-116: the hook server as the terminal service sees it. */
+export interface TerminalHooks {
+  settingsPath(): string | null
+  tokenFor(terminalId: string): string
+  /** The tab ended: its token stops working, its state is dropped. */
+  forget(terminalId: string): void
+  /** The user typed in the tab. */
+  input(terminalId: string): void
 }
 
 export interface TtyProbe {
@@ -140,7 +152,7 @@ export class TerminalService {
     const plan: LaunchPlan = saved
       ? { cwd: saved.cwd, profileId: p.profileId, launchLine: undefined, captureClaude: false }
       : offerOnly ? { cwd: p.cwd, profileId: p.profileId, launchLine: undefined, captureClaude: false }
-        : await planLaunch(p, this.#deps, newId)
+        : await planLaunch(p, this.#launchDeps(), newId)
     const id = newId
     const launch = saved ? saved.launch as TerminalLaunch | undefined : p.launch?.type === 'shell' ? undefined : p.launch
     let e: Entry
@@ -167,7 +179,7 @@ export class TerminalService {
     const launch = e?.restored?.launch
     if (!e || !launch) return
     e.restored = undefined
-    const plan = await planLaunch({ terminalId: id, projectId: e.projectId, cwd: e.cwd, cols: e.cols, rows: e.rows, launch }, this.#deps, id)
+    const plan = await planLaunch({ terminalId: id, projectId: e.projectId, cwd: e.cwd, cols: e.cols, rows: e.rows, launch }, this.#launchDeps(), id)
     if (plan.launchLine === undefined || this.#terms.get(id) !== e) return
     // IDX-68: the restored tab's account env goes on the line, as for a fresh launch.
     const line = withAccountEnv(plan.launchLine, e.unset, Object.fromEntries(Object.entries(e.env).filter(([k]) => ACCOUNTS.nonSecretEnv.includes(k))))
@@ -203,8 +215,17 @@ export class TerminalService {
   write(id: string, data: string): void {
     const e = this.#terms.get(id)
     if (!e) return
-    e.pty.write(data)
+    writeChunked(e.pty, data)
     for (const l of e.inputL) l(data)
+    this.#deps.hooks?.input(id)
+  }
+
+  /** IDX-116: Claude Code in this tab started (or `/clear`ed into) a conversation: a restored tab resumes that one. */
+  claudeSession(id: string, providerSessionId: string): void {
+    const e = this.#terms.get(id)
+    if (!e || e.launch?.type !== 'claude' || e.launch.resumeId === providerSessionId) return
+    e.launch = { ...e.launch, resumeId: providerSessionId }
+    this.#scheduleSave(e)
   }
 
   resize(id: string, cols: number, rows: number): void {
@@ -252,6 +273,11 @@ export class TerminalService {
 
   #now(): number { return (this.#deps.now ?? Date.now)() }
 
+  #launchDeps(): LaunchDeps {
+    const hooks = this.#deps.hooks
+    return hooks ? { ...this.#deps, claudeSettings: () => hooks.settingsPath() } : this.#deps
+  }
+
   #result(e: Entry, reattached: boolean): TerminalOpenResult {
     return {
       terminalId: e.id, replay: e.scrollback.snapshot(), replayEnd: e.total, cols: e.cols, rows: e.rows, reattached,
@@ -266,6 +292,8 @@ export class TerminalService {
     const ptyEnv = buildPtyEnv({ base: this.#deps.baseEnv ?? process.env, projectEnv: loadEnvFile(cwd), profileEnv: env, unset, projectPath: plan.cwd, terminalId: id })
     // `claude` typed here is never a child of another Claude Code session, and keeps its transcript (13 Oct).
     scrubClaudeSessionEnv(ptyEnv)
+    // IDX-116: the tab's hook token (headers of IDX's HTTP hooks read it from the env; never on a command line).
+    if (this.#deps.hooks?.settingsPath()) ptyEnv.IDX_HOOK_TOKEN = this.#deps.hooks.tokenFor(id)
     // Spawned at the caller's (or last-known) size: never 80x24 by default (Yantra Bug #7).
     const pty = this.#deps.spawn({ file: this.#deps.shell ?? TERMINAL.defaultShell, args: ['--login'], cwd, cols, rows, env: ptyEnv })
     const now = this.#now()
@@ -386,6 +414,7 @@ export class TerminalService {
   }
 
   #ended(id: string): void {
+    this.#deps.hooks?.forget(id)
     try { this.#deps.onEnded?.(id) } catch { /* a listener never breaks the terminal */ }
   }
 
@@ -394,5 +423,21 @@ export class TerminalService {
     for (const t of e.timers) clearTimeout(t)
     e.timers = []
     if (e.saveTimer !== null) { clearTimeout(e.saveTimer); e.saveTimer = null }
+  }
+}
+
+/**
+ * IDX-115: a large paste goes to the PTY in slices, so the shell's line discipline (and a TUI reading it) is never handed
+ * megabytes in one write; node-pty queues the slices in order.
+ */
+export function writeChunked(pty: Pick<PtyLike, 'write'>, data: string, max: number = TERMINAL.writeChunkChars): void {
+  if (data.length <= max) { pty.write(data); return }
+  for (let i = 0; i < data.length; i += max) {
+    let end = Math.min(i + max, data.length)
+    // Never split a surrogate pair across two writes.
+    const c = data.charCodeAt(end - 1)
+    if (end < data.length && c >= 0xd800 && c <= 0xdbff) end--
+    pty.write(data.slice(i, end))
+    i = end - max
   }
 }

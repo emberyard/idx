@@ -2,7 +2,8 @@
  * Subsystem E entry point (terminals, files, Gemini driver). `startHost` calls `registerSubsystemE(subsystemEContextFrom(host))`
  * so a host started with no flags serves terminal.*, files.* and runs Gemini sessions. `profile.list` stays A's (router).
  */
-import { DAY_MS, DATA_PERMISSIONS, DEFAULT_PROFILE_ID, TERMINAL } from '@idx/protocol/config';
+import { CLAUDE_HOOKS, DAY_MS, DATA_PERMISSIONS, DEFAULT_PROFILE_ID, TERMINAL } from '@idx/protocol/config';
+import { ClaudeHookServer, HookSignals, type HookSignal } from './terminal/claude-hooks.js';
 import { accountCustomModels } from './accounts/account-env.js';
 import type { AccountService } from './accounts/account-service.js';
 import type { DriverRegistry } from '@idx/protocol/driver';
@@ -45,6 +46,8 @@ export interface SubsystemEContext {
   /** Paths of the registered projects: the only roots files.* may touch (path jail). */
   projectRoots(): readonly string[];
   onClaudeSession?: ((terminalId: string, providerSessionId: string) => void) | undefined;
+  /** IDX-116: Claude Code's hook signals from a terminal tab (the chat it holds shows them). */
+  onTerminalSignal?: ((terminalId: string, signal: HookSignal) => void) | undefined;
   log?: Log | undefined;
   /** IDX-69: the data folder; terminal tabs are saved under `terminals/` (absent = tabs are not saved, e.g. tests). */
   dataDir?: string | undefined;
@@ -90,8 +93,22 @@ export function registerSubsystemE(ctx: SubsystemEContext): SubsystemE {
   } catch (err) {
     log('saved terminals sweep failed', err);
   }
+  // IDX-116: hooks only where a data folder exists (the real host); tests that want them pass dataDir.
+  let terminalsRef: TerminalService | null = null;
+  const signals = new HookSignals((terminalId, signal) => {
+    if (signal.kind === 'session') terminalsRef?.claudeSession(terminalId, signal.providerSessionId);
+    try { ctx.onTerminalSignal?.(terminalId, signal); } catch (err) { log('terminal signal failed', err); }
+  });
+  const hookServer = ctx.dataDir === undefined ? null : new ClaudeHookServer((e) => signals.event(e));
+  if (hookServer) void hookServer.start(join(ctx.dataDir!, CLAUDE_HOOKS.settingsFile)).catch((err: unknown) => log('claude hook server failed to start (terminal claude runs without IDX hooks)', err));
   const terminals = new TerminalService({
     store,
+    ...(hookServer ? { hooks: {
+      settingsPath: () => hookServer.settingsPath,
+      tokenFor: (id: string) => hookServer.tokenFor(id),
+      forget: (id: string) => { hookServer.revoke(id); signals.forget(id); },
+      input: (id: string) => signals.input(id),
+    } } : {}),
     // Real probes only for real PTYs (a test's fake pid must never be looked up on this Mac).
     probe: ctx.probe ?? (store && !ctx.spawn ? createTtyProbe() : undefined),
     spawn: ctx.spawn ?? nodePtySpawn,
@@ -104,6 +121,7 @@ export function registerSubsystemE(ctx: SubsystemEContext): SubsystemE {
     onEnded: ctx.onTerminalEnded,
     onClaudeSession: ctx.onClaudeSession,
   });
+  terminalsRef = terminals;
   const files = new FilesService();
   const watcher = new FilesWatcher((e) => ctx.server.broadcast('files.changed', e), undefined, log);
 
@@ -128,7 +146,7 @@ export function registerSubsystemE(ctx: SubsystemEContext): SubsystemE {
     drivers: {
       gemini: createGeminiDriverFactory(terminals, { projectIdFor: ctx.projectIdFor, profileModelFor: ctx.profileModelFor }, ctx.geminiAcp),
     },
-    async dispose() { terminals.shutdown(); await watcher.closeAll(); },
+    async dispose() { terminals.shutdown(); hookServer?.close(); await watcher.closeAll(); },
   };
 }
 
@@ -141,6 +159,7 @@ export function subsystemEContextFrom(
     server: host.server,
     pauseChatForHandoff: (sessionId, terminalId) => host.sessions.pauseForHandoff(sessionId, terminalId),
     onTerminalEnded: (terminalId) => host.sessions.terminalEnded(terminalId),
+    onTerminalSignal: (terminalId, signal) => host.sessions.terminalSignal(terminalId, signal),
     profileEnv: (profileId) => host.profiles.resolveEnv(profileId ?? DEFAULT_PROFILE_ID),
     profileEnvUnset: async (profileId) => (await host.profiles.resolveLaunch(profileId ?? DEFAULT_PROFILE_ID)).unset,
     checkConsent: (profileId, projectId) => host.profiles.requireConsent(profileId ?? DEFAULT_PROFILE_ID, projectId, false),

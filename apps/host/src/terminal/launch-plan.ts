@@ -13,6 +13,8 @@ export interface LaunchDeps {
    * files cannot change which account signs in. Secrets never go on a command line.
    */
   accountLogin?: ((accountId: string, logout?: boolean) => Promise<{ file: string; args: readonly string[]; assign: Record<string, string>; unset: readonly string[] }>) | undefined
+  /** IDX-116: the hooks settings file for `claude --settings` (null/absent = claude runs without IDX hooks). */
+  claudeSettings?: (() => string | null) | undefined
 }
 
 /**
@@ -36,13 +38,14 @@ export function accountLoginLine(l: { file: string; args: readonly string[]; ass
 
 export async function planLaunch(p: TerminalOpenParams, deps: LaunchDeps, terminalId: string | undefined = p.terminalId): Promise<LaunchPlan> {
   const launch = p.launch ?? { type: 'shell' as const }
+  const settingsPath = deps.claudeSettings?.() ?? undefined
   switch (launch.type) {
     case 'shell':
       return { cwd: p.cwd, profileId: p.profileId, launchLine: undefined, captureClaude: false }
     case 'claude':
       return {
         cwd: p.cwd, profileId: p.profileId,
-        launchLine: buildClaudeLaunchCommand({ resumeId: launch.resumeId, remoteControl: launch.remoteControl }),
+        launchLine: buildClaudeLaunchCommand({ resumeId: launch.resumeId, remoteControl: launch.remoteControl, settingsPath }),
         captureClaude: launch.resumeId === undefined,
       }
     case 'claude-handoff': {
@@ -57,7 +60,8 @@ export async function planLaunch(p: TerminalOpenParams, deps: LaunchDeps, termin
       }
       return {
         cwd: t.cwd, profileId: t.profileId ?? p.profileId,
-        launchLine: buildClaudeLaunchCommand({ resumeId: t.providerSessionId, remoteControl: launch.remoteControl }),
+        // IDX-115: a chat with nothing said yet starts its conversation under the id IDX picked.
+        launchLine: buildClaudeLaunchCommand({ ...(t.fresh ? { sessionId: t.providerSessionId } : { resumeId: t.providerSessionId }), remoteControl: launch.remoteControl, settingsPath }),
         captureClaude: false,
       }
     }
