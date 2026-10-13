@@ -8,6 +8,7 @@ import { ENV_FAKE_DRIVER, FAKE_DRIVER_PERMISSION_PROMPT, GEMINI_CLI } from '@idx
 import { MODELS } from '@idx/protocol/config';
 import type { DriverRegistry, ModelOption } from '@idx/protocol/driver';
 import { claudeDriverConfig } from './claude-config.js';
+import { loginEnvReady } from './env/login-shell.js';
 import { FAKE_DEV_COMMANDS, FAKE_DEV_MODELS, FakeDriver } from './sessions/fake-driver.js';
 
 /**
@@ -69,6 +70,7 @@ export function defaultGeminiProbe(
   ctx: { geminiPath: () => Promise<string>; dataRoot: string },
 ): NonNullable<AccountServiceDeps['geminiProbe']> {
   return async (launch: LaunchEnv) => {
+    await loginEnvReady(); // IDX-96: the warm-up runs at startup; `{ ...env }` below must be the merged login env
     const cwd = join(ctx.dataRoot, GEMINI_CLI.probeDirName);
     await mkdir(cwd, { recursive: true });
     const r = await probeGeminiCatalog({
