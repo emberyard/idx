@@ -47,10 +47,12 @@ export function GeminiSetupNotice({ kind, check, onRetry, retryLabel = 'Try agai
   const signIn = kind === 'signed-out' ? [GEMINI_FREE_KEY_NOTE, GEMINI_WORK_SIGN_IN_NOTE, GEMINI_FREE_PLANS_NOTE] : [];
   const lines = [why ?? detail, agy, ...signIn].filter((x) => x !== undefined && x !== null && x !== '');
   return (
+    // ticket 88: a calm card (card surface, hairline border, ink title); amber is only the small glyph. A Gemini setup gap
+    // is advice next to a working Claude, not an alarm, and the amber wash read loud on the light theme's ivory.
     <div role="alert" data-testid="gemini-setup-notice" data-kind={kind}
-      className={cn('flex flex-col gap-2 rounded-xl border border-warning-border bg-warning-surface px-3 py-2.5 text-sm', className)}>
-      <p className="flex items-start gap-2 font-medium text-warning-foreground">
-        <TriangleAlert aria-hidden className="mt-0.5 size-icon-sm shrink-0" />
+      className={cn('flex flex-col gap-2 rounded-xl border border-border bg-card px-3 py-2.5 text-sm text-foreground', className)}>
+      <p className="flex items-start gap-2 font-medium text-foreground">
+        <TriangleAlert aria-hidden data-testid="gemini-setup-glyph" className="mt-0.5 size-icon-sm shrink-0 text-warning-foreground" />
         <span>{title}</span>
       </p>
       {lines.map((l, i) => <div key={i} className="text-xs text-muted-foreground">{l}</div>)}
