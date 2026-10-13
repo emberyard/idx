@@ -97,6 +97,28 @@ describe('ClaudeDriver — IDX-62 agent activity', () => {
     await driver.stop();
   });
 
+  it('IDX-80: a context answer with missing numbers is skipped, never emitted', async () => {
+    const t = new FakeTransport({ ...backgroundThenAutoTurn(), context: { percentage: 12 } as never });
+    const { driver, seen } = makeDriver(t);
+    await driver.start(startOpts);
+    await driver.send({ text: 'go' });
+    await until(() => t.last.calls.some((c) => c.method === 'getContextUsage'), 'context asked');
+    await until(() => seen.statuses.some((s) => s.status === 'done'), 'turn done');
+    await new Promise((r) => setTimeout(r, 20));
+    expect(seen.messages.some((m) => m.id.startsWith('context:'))).toBe(false);
+    await driver.stop();
+  });
+
+  it('IDX-80: a missing percentage is derived from the token counts', async () => {
+    const t = new FakeTransport({ ...backgroundThenAutoTurn(), context: { totalTokens: 50000, maxTokens: 200000 } as never });
+    const { driver, seen } = makeDriver(t);
+    await driver.start(startOpts);
+    await driver.send({ text: 'go' });
+    await until(() => seen.messages.some((m) => m.id.startsWith('context:')), 'context');
+    expect(seen.messages.find((m) => m.id.startsWith('context:'))?.parts).toEqual([{ type: 'context', usedTokens: 50000, maxTokens: 200000, percentage: 25 }]);
+    await driver.stop();
+  });
+
   it('marks still-running tasks stopped when the chat closes', async () => {
     const t = new FakeTransport(backgroundThenAutoTurn());
     const { driver, seen } = makeDriver(t);

@@ -249,7 +249,9 @@ export function chatTasks(messages: readonly Message[]): TaskPart[] {
 /** ticket 62: the newest context-window reading, if any. */
 export function latestContext(messages: readonly Message[]): Extract<Part, { type: 'context' }> | null {
   for (let i = messages.length - 1; i >= 0; i--) {
-    const c = messages[i]!.parts.find((p): p is Extract<Part, { type: 'context' }> => p.type === 'context');
+    // ticket 80: a reading without usable numbers is skipped (the meter shows the previous one).
+    const c = messages[i]!.parts.find((p): p is Extract<Part, { type: 'context' }> =>
+      p.type === 'context' && Number.isFinite(p.usedTokens) && Number.isFinite(p.maxTokens) && Number.isFinite(p.percentage));
     if (c) return c;
   }
   return null;
