@@ -170,4 +170,50 @@ describe('the view window (ticket 7)', () => {
     await act(async () => { store.setState({ views: {} }); });
     expect(getPreloadMock().views.dockThisWindow).toHaveBeenCalled();
   });
+
+  // IDX-86: moving or resizing a pop-out made main rewrite its (project-less) window record; the echo cleared the
+  // front project and the pop-out showed Home ("Ask something quick") instead of the chat.
+  it('IDX-86: an echo of the view window\'s own record never sends it to Home', async () => {
+    const vw = { id: 'vw1', kind: 'view' as const, bounds: { x: 0, y: 0, width: 1, height: 1 }, projectIds: [] as string[], activeProjectId: null, layout: null } as never;
+    const client = createFakeHost({
+      'project.list': () => [makeProject({ id: 'p1', name: 'idx', kind: 'repo', path: '/work/idx' })],
+      'window.list': () => [vw, { id: 'w1', bounds: { x: 0, y: 0, width: 1, height: 1 }, projectIds: ['p1'], activeProjectId: 'p1', layout: {} } as never],
+      'view.list': () => [chatView()],
+      'session.list': () => [makeSession({ id: 's1', projectId: 'p1', title: 'Fix login' })],
+    });
+    const store = createIdxStore('vw1', { windowKind: 'view' });
+    const off = await hydrate(client, store);
+    renderWithIdx(<ViewWindow />, { store, client });
+    await waitFor(() => expect(store.getState().activeProjectId).toBe('p1'));
+    await act(async () => { client.emit('window.changed', { window: { ...(vw as object), bounds: { x: 40, y: 40, width: 1, height: 1 } } } as never); });
+    expect(store.getState().activeProjectId).toBe('p1');
+    expect(store.getState().activeSessionByProject.p1).toBe('s1');
+    expect(document.querySelector('[data-home]')).toBeNull();
+    expect(screen.getByTestId('view-window')).toHaveAttribute('data-view-kind', 'session');
+    off();
+  });
+
+  it('IDX-86: a pop-out whose front drifts away from its view (any cause) puts its chat back in front', async () => {
+    const store = createIdxStore('vw1', { ...base(), activeProjectId: null, windowProjectIds: [], windowKind: 'view', views: { v1: chatView() } });
+    renderWithIdx(<ViewWindow />, { store });
+    await waitFor(() => expect(store.getState().activeProjectId).toBe('p1'));
+    await act(async () => { store.setState({ activeProjectId: null, windowProjectIds: [] }); });
+    await waitFor(() => expect(store.getState().activeProjectId).toBe('p1'));
+    await act(async () => { store.setState((s) => ({ activeSessionByProject: { ...s.activeSessionByProject, p1: 's2' } })); });
+    await waitFor(() => expect(store.getState().activeSessionByProject.p1).toBe('s1'));
+    expect(document.querySelector('[data-home]')).toBeNull();
+  });
+
+  it('IDX-86: a project window still adopts its own record (moves in and out keep working)', async () => {
+    const client = createFakeHost({
+      'project.list': () => [makeProject({ id: 'p1', kind: 'repo' }), makeProject({ id: 'p2', kind: 'repo' })],
+      'window.list': () => [{ id: 'w1', bounds: { x: 0, y: 0, width: 1, height: 1 }, projectIds: ['p1', 'p2'], activeProjectId: 'p1', layout: {} } as never],
+    });
+    const store = createIdxStore('w1');
+    const off = await hydrate(client, store);
+    client.emit('window.changed', { window: { id: 'w1', bounds: { x: 0, y: 0, width: 1, height: 1 }, projectIds: ['p2'], activeProjectId: 'p2', layout: {} } } as never);
+    expect(store.getState().windowProjectIds).toEqual(['p2']);
+    expect(store.getState().activeProjectId).toBe('p2');
+    off();
+  });
 });
