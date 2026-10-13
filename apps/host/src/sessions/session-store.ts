@@ -9,10 +9,21 @@ interface SessionRow {
   id: string; project_id: string; profile_id: string; kind: SessionKind; title: string; status: SessionStatus;
   provider_session_id: string | null; model: string | null; permission_mode: PermissionMode | null; last_error: string | null;
   created_at: number; updated_at: number; last_event_at: number; pinned: number; archived: number;
-  phone_access?: number | null; transcript_mark?: string | null;
+  phone_access?: number | null; transcript_mark?: string | null; handoff?: string | null;
 }
 /** IDX-63: where a chat's Claude transcript stood when IDX last wrote to it. */
-export interface StoredTranscriptMark { lastModified: number; fileSize: number; leaf: string | null; rows?: number | undefined }
+export interface StoredTranscriptMark { lastModified: number; fileSize: number; leaf: string | null; rows?: number | undefined; ids?: string[] | undefined }
+/** IDX-77: the chat is continuing in a terminal. */
+export interface StoredHandoff { terminalId?: string | undefined; since: number }
+const parseHandoff = (raw: string | null | undefined): StoredHandoff | undefined => {
+  if (!raw) return undefined;
+  try {
+    const h = JSON.parse(raw) as Partial<StoredHandoff>;
+    return typeof h.since === 'number' ? { since: h.since, ...(typeof h.terminalId === 'string' && h.terminalId ? { terminalId: h.terminalId } : {}) } : undefined;
+  } catch {
+    return undefined;
+  }
+};
 interface MessageRow { id: string; session_id: string; role: Role; parts: string; ts: number; checkpoint_id: string | null; parent_tool_use_id?: string | null }
 interface PermissionRow {
   id: string; session_id: string; tool: string; input: string; suggestions: string | null;
@@ -52,6 +63,7 @@ function toSession(r: SessionRow): Session {
     createdAt: r.created_at, updatedAt: r.updated_at, lastEventAt: r.last_event_at,
     pinned: r.pinned === 1, archived: r.archived === 1,
     ...(r.phone_access === null || r.phone_access === undefined ? {} : { phoneAccess: r.phone_access === 1 }),
+    ...(parseHandoff(r.handoff) ? { handoff: parseHandoff(r.handoff)! } : {}),
   };
 }
 
@@ -106,6 +118,18 @@ export class SessionStore {
     const s = this.getSession(id);
     if (!s) throw new Error(`Unknown session ${id}`);
     return s;
+  }
+
+  /** IDX-77: set (or clear) the terminal handoff lock. */
+  setHandoff(id: string, handoff: StoredHandoff | undefined): void {
+    this.db.prepare('UPDATE sessions SET handoff = ? WHERE id = ?').run(handoff === undefined ? null : JSON.stringify(handoff), id);
+  }
+
+  /** IDX-77: the chat a terminal tab holds, if any. */
+  findByHandoffTerminal(terminalId: string): Session | undefined {
+    const rows = this.db.prepare('SELECT * FROM sessions WHERE handoff IS NOT NULL').all() as SessionRow[];
+    const row = rows.find((r) => parseHandoff(r.handoff)?.terminalId === terminalId);
+    return row ? toSession(row) : undefined;
   }
 
   /** IDX-63: the transcript mark (not part of the wire Session). */
@@ -217,6 +241,11 @@ export class SessionStore {
     return this.stmt('SELECT 1 FROM messages WHERE id = ?').get(id) !== undefined;
   }
 
+  /** IDX-77: user turns the chat shows (aligns a store that IDX holds no mark for). */
+  countUserMessages(sessionId: string): number {
+    return (this.db.prepare("SELECT COUNT(*) AS n FROM messages WHERE session_id = ? AND role = 'user'").get(sessionId) as { n: number }).n;
+  }
+
   hasUserMessage(sessionId: string): boolean {
     return this.db.prepare("SELECT 1 FROM messages WHERE session_id = ? AND role = 'user' LIMIT 1").get(sessionId) !== undefined;
   }
@@ -246,10 +275,23 @@ export class SessionStore {
   }
 
   /** Copies history into a fork with ids `${to}:${old}`. Checkpoints belong to the source and are not copied. */
-  copyMessages(fromSessionId: string, toSessionId: string): void {
+  /** `beforeMessageId` (IDX-77): only the rows stored before that one (a chat's own branch, above a terminal's). */
+  copyMessages(fromSessionId: string, toSessionId: string, beforeMessageId?: string): void {
+    if (beforeMessageId === undefined) {
+      this.db.prepare(`INSERT INTO messages (id, session_id, role, parts, ts, parent_tool_use_id)
+        SELECT ? || ':' || id, ?, role, parts, ts, parent_tool_use_id FROM messages WHERE session_id = ? ORDER BY ts, rowid`)
+        .run(toSessionId, toSessionId, fromSessionId);
+      return;
+    }
     this.db.prepare(`INSERT INTO messages (id, session_id, role, parts, ts, parent_tool_use_id)
-      SELECT ? || ':' || id, ?, role, parts, ts, parent_tool_use_id FROM messages WHERE session_id = ? ORDER BY ts, rowid`)
-      .run(toSessionId, toSessionId, fromSessionId);
+      SELECT ? || ':' || id, ?, role, parts, ts, parent_tool_use_id FROM messages
+      WHERE session_id = ? AND rowid < (SELECT rowid FROM messages WHERE id = ? AND session_id = ?) ORDER BY ts, rowid`)
+      .run(toSessionId, toSessionId, fromSessionId, beforeMessageId, fromSessionId);
+  }
+
+  getMessage(id: string): Message | undefined {
+    const row = this.db.prepare('SELECT * FROM messages WHERE id = ?').get(id) as MessageRow | undefined;
+    return row ? toMessage(row) : undefined;
   }
 
   insertPermission(p: Permission): void {

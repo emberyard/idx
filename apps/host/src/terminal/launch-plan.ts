@@ -5,7 +5,8 @@ import type { HandoffTarget } from '../sessions/session-service.js'
 export type { HandoffTarget }
 export interface LaunchPlan { cwd: string; profileId: string | undefined; launchLine: string | undefined; captureClaude: boolean }
 export interface LaunchDeps {
-  pauseChatForHandoff(sessionId: string): Promise<HandoffTarget>
+  /** IDX-77: `terminalId` = the tab that will hold the chat (Return to chat / closing it unlocks the chat). */
+  pauseChatForHandoff(sessionId: string, terminalId?: string): Promise<HandoffTarget>
   /**
    * IDX-68: an account's CLI sign-in. `assign` holds only non-secret vars (config folders, flags) and `unset` the
    * inherited ones that would outrank the account; both are also put on the command line, so a login shell's rc
@@ -33,7 +34,7 @@ export function accountLoginLine(l: { file: string; args: readonly string[]; ass
   return buildExecLine('/usr/bin/env', [...l.unset.flatMap((k) => ['-u', k]), ...Object.entries(l.assign).map(([k, v]) => `${k}=${v}`), l.file, ...l.args])
 }
 
-export async function planLaunch(p: TerminalOpenParams, deps: LaunchDeps): Promise<LaunchPlan> {
+export async function planLaunch(p: TerminalOpenParams, deps: LaunchDeps, terminalId: string | undefined = p.terminalId): Promise<LaunchPlan> {
   const launch = p.launch ?? { type: 'shell' as const }
   switch (launch.type) {
     case 'shell':
@@ -46,12 +47,13 @@ export async function planLaunch(p: TerminalOpenParams, deps: LaunchDeps): Promi
       }
     case 'claude-handoff': {
       // One-writer rule (spec §6): the chat driver is paused before the terminal resumes the session.
-      const t = await deps.pauseChatForHandoff(launch.sessionId)
+      const t = await deps.pauseChatForHandoff(launch.sessionId, terminalId)
       if (t.kind === 'gemini') {
         // `gemini:<uuid>` → gemini --resume; an Antigravity chat (`agy:<uuid>`) → agy --conversation.
         const m = /^(gemini|agy):(.+)$/.exec(t.providerSessionId)
         const [bin, flag] = m?.[1] === 'agy' ? ['agy', '--conversation'] : ['gemini', '--resume']
-        return { cwd: t.cwd, profileId: t.profileId ?? p.profileId, launchLine: buildExecLine(bin, [flag, m?.[2] ?? t.providerSessionId]), captureClaude: false }
+        // IDX-77: the resolved binary of the chat when known (same install = same session store).
+        return { cwd: t.cwd, profileId: t.profileId ?? p.profileId, launchLine: buildExecLine(t.cliPath ?? bin, [flag, m?.[2] ?? t.providerSessionId]), captureClaude: false }
       }
       return {
         cwd: t.cwd, profileId: t.profileId ?? p.profileId,

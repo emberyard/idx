@@ -112,6 +112,8 @@ export function registerCoreHandlers(
     await s.sessions.interrupt(p.id);
     return ok;
   });
+  server.handle('session.returnToChat', (p) => s.sessions.returnToChat(p.id));
+  server.handle('session.keepChatBranch', (p) => s.sessions.keepChatBranch(p.id, p.messageId));
   server.handle('session.cancelQueued', (p) => s.sessions.cancelQueued(p.id, p.messageId));
   server.handle('session.setPhoneAccess', (p) => s.sessions.setPhoneAccess(p.id, p.enabled));
   server.handle('session.phoneState', (p) => s.sessions.phoneState(p.id));

@@ -43,7 +43,9 @@ export interface TerminalServiceDeps {
   checkConsent?: ((profileId: string | undefined, projectId: string) => void) | undefined
   /** IDX-68: what an account's "Sign in" runs (`account-login` launches). */
   accountLogin?: LaunchDeps['accountLogin']
-  pauseChatForHandoff(sessionId: string): Promise<HandoffTarget>
+  pauseChatForHandoff(sessionId: string, terminalId?: string): Promise<HandoffTarget>
+  /** IDX-77: a tab closed or its process exited for good (a chat it held comes back). */
+  onEnded?: ((terminalId: string) => void) | undefined
   onClaudeSession?: ((terminalId: string, providerSessionId: string) => void) | undefined
   onDimsChanged?: ((terminalId: string, cols: number, rows: number) => void) | undefined
   home?: string | undefined
@@ -124,6 +126,8 @@ export class TerminalService {
       const live = this.#terms.get(p.terminalId)
       if (live) return this.#result(live, true)
     }
+    // IDX-77: the id is fixed before planning, so a handoff knows which tab holds its chat.
+    const newId = p.terminalId ?? randomUUID()
     const persist = o.persist === true && this.#deps.store !== undefined
     const saved = persist && p.terminalId !== undefined ? this.#deps.store!.load(p.terminalId, this.#now()) : null
     // IDX-69: a saved tab comes back as a fresh shell in its saved folder; its old command is never re-run here.
@@ -132,11 +136,11 @@ export class TerminalService {
     const plan: LaunchPlan = saved
       ? { cwd: saved.cwd, profileId: p.profileId, launchLine: undefined, captureClaude: false }
       : offerOnly ? { cwd: p.cwd, profileId: p.profileId, launchLine: undefined, captureClaude: false }
-        : await planLaunch(p, this.#deps)
+        : await planLaunch(p, this.#deps, newId)
     if (o.env === undefined) this.#deps.checkConsent?.(plan.profileId, p.projectId)
     const env = o.env ?? await this.#deps.profileEnv(plan.profileId)
     const unset = o.env !== undefined ? (o.envUnset ?? []) : (await this.#deps.profileEnvUnset?.(plan.profileId) ?? [])
-    const id = p.terminalId ?? randomUUID()
+    const id = newId
     const raced = this.#terms.get(id)
     if (raced) return this.#result(raced, true)
     const launch = saved ? saved.launch as TerminalLaunch | undefined : p.launch?.type === 'shell' ? undefined : p.launch
@@ -152,7 +156,7 @@ export class TerminalService {
     const launch = e?.restored?.launch
     if (!e || !launch) return
     e.restored = undefined
-    const plan = await planLaunch({ terminalId: id, projectId: e.projectId, cwd: e.cwd, cols: e.cols, rows: e.rows, launch }, this.#deps)
+    const plan = await planLaunch({ terminalId: id, projectId: e.projectId, cwd: e.cwd, cols: e.cols, rows: e.rows, launch }, this.#deps, id)
     if (plan.launchLine === undefined || this.#terms.get(id) !== e) return
     // IDX-68: the restored tab's account env goes on the line, as for a fresh launch.
     const line = withAccountEnv(plan.launchLine, e.unset, Object.fromEntries(Object.entries(e.env).filter(([k]) => ACCOUNTS.nonSecretEnv.includes(k))))
@@ -217,6 +221,7 @@ export class TerminalService {
     e.pty.kill()
     // Other windows attached to this terminal must drop it; the PTY's own late exit is ignored (#onExit guard).
     this.#deps.emit('terminal.exit', { terminalId: id, exitCode: null, closed: true })
+    this.#ended(id)
   }
 
   /** IDX-67: open PTYs (Settings ▸ Diagnostics). */
@@ -355,6 +360,11 @@ export class TerminalService {
     this.#dispose(e)
     this.#deps.emit('terminal.exit', { terminalId: e.id, exitCode: x.exitCode, ...(x.signal === undefined ? {} : { signal: x.signal }) })
     for (const l of e.exitL) l(x)
+    this.#ended(e.id)
+  }
+
+  #ended(id: string): void {
+    try { this.#deps.onEnded?.(id) } catch { /* a listener never breaks the terminal */ }
   }
 
   #dispose(e: Entry): void {

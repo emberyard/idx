@@ -132,8 +132,23 @@ describe('TerminalService', () => {
     const pauseChatForHandoff = vi.fn(async () => ({ providerSessionId: 'prov-7', cwd: '/proj' }))
     const svc = make({ pauseChatForHandoff })
     await svc.open({ ...params, launch: { type: 'claude-handoff', sessionId: 's1', remoteControl: true } })
-    expect(pauseChatForHandoff).toHaveBeenCalledWith('s1')
+    expect(pauseChatForHandoff).toHaveBeenCalledWith('s1', 't1') // IDX-77: the tab that will hold the chat
     await vi.waitFor(() => expect(last().written).toEqual(['command claude --resume prov-7 --remote-control\r']))
+  })
+
+  it('IDX-77: a handoff without a requested id still names its tab; close and exit report the tab ended (once each)', async () => {
+    const pauseChatForHandoff = vi.fn(async () => ({ providerSessionId: 'prov-7', cwd: '/proj' }))
+    const ended: string[] = []
+    const svc = make({ pauseChatForHandoff, onEnded: (id) => ended.push(id) })
+    const { terminalId: _omit, ...noId } = params
+    const r = await svc.open({ ...noId, launch: { type: 'claude-handoff', sessionId: 's1', remoteControl: false } })
+    expect(pauseChatForHandoff).toHaveBeenCalledWith('s1', r.terminalId)
+    svc.close(r.terminalId)
+    expect(ended).toEqual([r.terminalId])
+    await svc.open({ ...params, terminalId: 't2' })
+    clock += 10_000
+    last().emitExit(0)
+    expect(ended).toEqual([r.terminalId, 't2'])
   })
 
   it('openHandle exposes data, input and exit', async () => {
@@ -194,7 +209,7 @@ describe('TerminalService persistence (IDX-69)', () => {
     // Reattach (window reload) still says restored, until Resume is used.
     expect((await second.open(params, { persist: true })).restored).toBeDefined()
     await second.rerun('t1')
-    expect(pause).toHaveBeenCalledWith('s1')
+    expect(pause).toHaveBeenCalledWith('s1', 't1')
     expect(last().written).toEqual(['command claude --resume prov-1\r'])
     expect((await second.open(params, { persist: true })).restored).toBeUndefined()
     await second.rerun('t1')

@@ -211,4 +211,8 @@ export const migrations: readonly string[] = [
   ALTER TABLE views_v10 RENAME TO views;
   CREATE INDEX views_window ON views(window_id);
   `,
+  // v11 (IDX-77): a chat handed to a terminal stays locked until Return to chat (JSON {terminalId?, since}; NULL = none).
+  `
+  ALTER TABLE sessions ADD COLUMN handoff TEXT;
+  `,
 ];
