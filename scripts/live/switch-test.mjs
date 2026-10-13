@@ -165,6 +165,20 @@ try {
   await sleep(1500);
   const vs2 = await host.call('view.list', {});
   check('closing a pop-out window docks its chat back', !vs2.some((v) => v.ref.sessionId === q.session.id) && !(await windowIds(run.main)).has(bId), { views: vs2.length });
+  // ---------- many project tabs (the 15-tab blank window found during the v0.1.13 checks) ----------
+  for (let i = 1; i <= 16; i++) {
+    const p = await mkProject(`tab-${String(i).padStart(2, '0')}-with-a-long-project-name`);
+    await M.eval(`(() => { const b = [...document.querySelectorAll('button')].find((x) => /^Search/.test(x.getAttribute('aria-label') || '')); b?.click(); })()`);
+    await sleep(300);
+    await M.send('Input.insertText', { text: p.path.split('/').at(-1) });
+    await sleep(300);
+    await M.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+    await M.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+    await sleep(400);
+  }
+  await sleep(800);
+  const strip = await M.eval(`({ len: document.body.innerText.length, tabs: document.querySelectorAll('[role=tablist][aria-label="Projects"] [role=tab]').length, more: document.querySelector('button[aria-label^="More project tabs"]')?.innerText.trim() ?? null })`);
+  check('many project tabs: the window stays rendered and offers "N more"', strip.len > 0 && strip.tabs >= 16 && /\d+ more/.test(strip.more ?? ''), strip);
   host.close();
   await run.close();
   run = undefined;

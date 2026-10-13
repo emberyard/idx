@@ -63,24 +63,38 @@ export function ProjectStrip() {
     const start = el.scrollLeft > 1;
     const end = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
     setFade(start && end ? 'both' : start ? 'start' : end ? 'end' : 'none');
-    // ticket 90: a tab is "hidden" when any part of it lies outside the strip's box (the scroller clips it).
-    const box = el.getBoundingClientRect();
-    const out: string[] = [];
-    for (const pid of orderedRef.current) {
-      const r = tabs.current[pid]?.getBoundingClientRect();
-      if (r && r.width > 0 && (r.left < box.left - 1 || r.right > box.right + 1)) out.push(pid);
-    }
-    setHidden((prev) => (prev.length === out.length && prev.every((x, i) => x === out[i]) ? prev : out));
   }, []);
   useLayoutEffect(updateFade);
+  // ticket 90: a tab is "hidden" when any part of it lies outside the strip's box (the scroller clips it). Measured at
+  // most once per frame, on scroll / resize / tab-set changes, never from its own render: the "N more" button takes
+  // strip width, so measuring after every render fed back into itself (React "maximum update depth", blank window).
+  const hiddenFrame = useRef(0);
+  const measureHidden = useCallback(() => {
+    if (hiddenFrame.current) return;
+    hiddenFrame.current = requestAnimationFrame(() => {
+      hiddenFrame.current = 0;
+      const el = list.current;
+      if (!el) return;
+      const box = el.getBoundingClientRect();
+      const out: string[] = [];
+      for (const pid of orderedRef.current) {
+        const r = tabs.current[pid]?.getBoundingClientRect();
+        if (r && r.width > 0 && (r.left < box.left - 1 || r.right > box.right + 1)) out.push(pid);
+      }
+      setHidden((prev) => (prev.length === out.length && prev.every((x, i) => x === out[i]) ? prev : out));
+    });
+  }, []);
+  useEffect(() => () => { if (hiddenFrame.current) cancelAnimationFrame(hiddenFrame.current); }, []);
+  const orderKey = ordered.join(',');
+  useEffect(() => { measureHidden(); }, [orderKey, measureHidden]);
   useEffect(() => {
     const el = list.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
     // ticket 82: when the window narrows, the tab in front stays in view (it used to scroll out to the right).
-    const ro = new ResizeObserver(() => { updateFade(); activeTab.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); });
+    const ro = new ResizeObserver(() => { updateFade(); measureHidden(); activeTab.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); });
     ro.observe(el);
     return () => ro.disconnect();
-  }, [updateFade]);
+  }, [updateFade, measureHidden]);
   // The active tab is always scrolled into view (opening a project, switching with ⌘1…9).
   const activeTab = useRef<HTMLElement | null>(null);
   useEffect(() => {
@@ -154,7 +168,7 @@ export function ProjectStrip() {
         role="tablist"
         aria-label="Projects"
         data-fade={fade === 'none' ? undefined : fade}
-        onScroll={updateFade}
+        onScroll={() => { updateFade(); measureHidden(); }}
         onWheel={onWheel}
         // The scroller clips overflow on both axes: a breathing inset (cancelled by the negative margin) keeps
         // a focused tab's ring whole.

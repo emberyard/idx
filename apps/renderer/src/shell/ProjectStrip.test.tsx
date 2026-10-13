@@ -1,5 +1,5 @@
 import { getPreloadMock as pm } from '../test/preloadMock';
-import { createEvent, fireEvent, screen, within } from '@testing-library/react';
+import { createEvent, fireEvent, waitFor, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { installResizeObserver } from '../test/resizeObserver';
 import { makeProject, makeSession } from '../test/fixtures';
@@ -246,7 +246,7 @@ describe('ticket 90: "N more" menu for tabs out of view', () => {
       const strip = screen.getByRole('tablist', { name: 'Projects' });
       layout(strip);
       fireEvent.scroll(strip);
-      const more = screen.getByRole('button', { name: 'More project tabs: 2 more' });
+      const more = await screen.findByRole('button', { name: 'More project tabs: 2 more' });
       expect(more).toHaveTextContent('2 more');
       expect(more).toHaveAttribute('aria-haspopup', 'menu');
       expect(more).toHaveClass('app-no-drag');
@@ -260,7 +260,7 @@ describe('ticket 90: "N more" menu for tabs out of view', () => {
       strip.scrollLeft = 220;
       layout(strip);
       fireEvent.scroll(strip);
-      expect(screen.getByRole('button', { name: 'More project tabs: 3 more' })).toBeInTheDocument();
+      expect(await screen.findByRole('button', { name: 'More project tabs: 3 more' })).toBeInTheDocument();
     } finally {
       Element.prototype.scrollIntoView = orig;
     }
@@ -271,26 +271,45 @@ describe('ticket 90: "N more" menu for tabs out of view', () => {
     const strip = screen.getByRole('tablist', { name: 'Projects' });
     layout(strip);
     fireEvent.scroll(strip);
-    screen.getByRole('button', { name: /More project tabs/ }).focus();
+    (await screen.findByRole('button', { name: /More project tabs/ })).focus();
     await user.keyboard('{Enter}');
     await screen.findByRole('menu', { name: 'More project tabs' });
     await user.keyboard('{ArrowDown}{Enter}');
     expect(client.calls).toContainEqual(expect.objectContaining({ method: 'project.open', params: expect.objectContaining({ projectId: 'e' }) }));
   });
 
-  it('recomputes on resize (ResizeObserver): a wider strip shows every tab and drops the button', () => {
+  it('recomputes on resize (ResizeObserver): a wider strip shows every tab and drops the button', async () => {
     const ro = installResizeObserver();
     try {
       renderWithIdx(<ProjectStrip />, { state: many });
       const strip = screen.getByRole('tablist', { name: 'Projects' });
       layout(strip, 300);
       ro.resizeAll(300);
-      expect(screen.getByRole('button', { name: 'More project tabs: 2 more' })).toBeInTheDocument();
+      expect(await screen.findByRole('button', { name: 'More project tabs: 2 more' })).toBeInTheDocument();
       layout(strip, 600);
       ro.resizeAll(600);
-      expect(screen.queryByRole('button', { name: /More project tabs/ })).toBeNull();
+      await waitFor(() => expect(screen.queryByRole('button', { name: /More project tabs/ })).toBeNull());
     } finally {
       ro.restore();
+    }
+  });
+
+  it('never loops on its own button: the strip width depends on the button (the live 15-tab blank window)', async () => {
+    const errors: unknown[] = [];
+    const onError = (e: ErrorEvent) => { errors.push(e.error); };
+    window.addEventListener('error', onError);
+    try {
+      renderWithIdx(<ProjectStrip />, { state: many });
+      const strip = screen.getByRole('tablist', { name: 'Projects' });
+      const rect = (left: number, w: number) => ({ left, right: left + w, width: w, top: 0, bottom: 28, height: 28, x: left, y: 0, toJSON: () => ({}) }) as DOMRect;
+      // Worst case feedback: with the button the strip is wide enough for every tab, without it two tabs are clipped.
+      strip.getBoundingClientRect = () => rect(0, screen.queryByRole('button', { name: /More project tabs/ }) ? 500 : 300);
+      screen.getAllByRole('tab').forEach((t, i) => { t.getBoundingClientRect = () => rect(i * 100, 100); });
+      for (let i = 0; i < 6; i++) { fireEvent.scroll(strip); await new Promise((r) => setTimeout(r, 20)); }
+      expect(screen.getByRole('tablist', { name: 'Projects' })).toBeInTheDocument(); // still rendered, no update-depth crash
+      expect(errors).toEqual([]);
+    } finally {
+      window.removeEventListener('error', onError);
     }
   });
 });
