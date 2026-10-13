@@ -13,7 +13,7 @@ import { Composer } from '../composer/Composer';
 import { cn } from '../lib/cn';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { HomeHero } from '../home/HomeHero';
-import { HomeRecents, type HomeRecentsHandle } from '../home/HomeRecents';
+import { ProjectsHome, type ProjectsHomeHandle } from '../home/ProjectsHome';
 import { poppedSession, selectActiveSessionId } from '../store/selectors';
 import { PoppedOutStub } from '../views/PoppedOutStub';
 import { EMPTY_MESSAGES, EMPTY_PERMISSIONS } from '../store/store';
@@ -67,7 +67,7 @@ export function ChatView() {
   useEffect(() => { setFindOpen(false); }, [sessionId]);
   // Home: no project in front of this window. The cursor waits in the composer, as in a fresh chat.
   const home = !projectId;
-  const recents = useRef<HomeRecentsHandle>(null);
+  const recents = useRef<ProjectsHomeHandle>(null);
   useEffect(() => { if (home) actions.focusComposer(); }, [home, actions]);
   const centred = home || empty;
   // Polish A: docking moves the composer with a transform (no layout shift), not an animated flex-grow.
@@ -108,9 +108,10 @@ export function ChatView() {
       ) : null}
       {/* A popped-out chat shows this row in its title bar (ViewWindow), not twice. */}
       {centred || inViewWindow ? null : <SessionHeader />}
-      <div className="relative flex min-h-0 flex-1 basis-0 flex-col">
+      {/* ticket 66: on the projects home the quick-chat composer sits near the top; the projects list fills the space below. */}
+      <div className={cn('relative flex min-h-0 flex-col', home ? 'flex-none' : 'flex-1 basis-0')}>
         {!centred && findOpen ? <FindBar key={find} scope={scroller} version={messages} onClose={() => { setFindOpen(false); actions.focusComposer(); }} /> : null}
-        <div ref={scroller} data-transcript-scroller className={cn('min-h-0 flex-1 basis-0 overflow-y-auto', centred && 'flex flex-col justify-end')}>
+        <div ref={scroller} data-transcript-scroller className={cn('min-h-0 overflow-y-auto', home ? 'flex-none pt-8' : 'flex-1 basis-0', centred && 'flex flex-col justify-end')}>
           {home ? <HomeHero /> : empty ? <NewChatHero project={project} /> : <ErrorBoundary label="The transcript"><Transcript sessionId={sessionId} /></ErrorBoundary>}
           {!centred && follow.showJump ? <JumpToLatest onJump={follow.jump} /> : null}
         </div>
@@ -121,7 +122,7 @@ export function ChatView() {
       </div>
       <div ref={below} data-testid="chat-below" aria-hidden={home ? undefined : true}
         className={cn('min-h-0 basis-0', centred ? 'grow' : 'grow-0', home && 'overflow-y-auto')}>
-        {home ? <HomeRecents ref={recents} /> : null}
+        {home ? <ProjectsHome ref={recents} /> : null}
       </div>
     </div>
   );

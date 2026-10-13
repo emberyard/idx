@@ -52,14 +52,16 @@ describe('restore (IDX-25)', () => {
     expect(store.getState().windowProjectIds).toEqual(['p1', 'p2']);
     expect(store.getState().activeProjectId).toBe('p2');
   });
-  it('App: nothing to restore → Home with recents, the rail-only sidebar and an empty strip', async () => {
+  it('App: nothing to restore → the projects home, the project-first sidebar and an empty strip', async () => {
     mockMatchMedia(() => true);
     render(<App client={host([])} store={createIdxStore('w1')} />);
     expect(await screen.findByRole('heading', { name: HOME_TITLE })).toBeInTheDocument();
     expect(screen.queryByText('No projects yet')).toBeNull();
     expect(screen.getByRole('navigation', { name: 'Sidebar' })).toHaveAttribute('data-home');
     expect(screen.queryAllByRole('tab')).toHaveLength(0);
-    expect(await screen.findByRole('button', { name: /Refactor store/ })).toBeInTheDocument();
+    // ticket 66: Home lists every project with its chat count; the sidebar lists it too.
+    expect(await screen.findAllByRole('list', { name: 'Projects' })).toHaveLength(2);
+    expect(await screen.findByText('1 chat', { exact: false })).toBeInTheDocument();
   });
   it('App: a window with projects shows its project, not Home', async () => {
     mockMatchMedia(() => true);

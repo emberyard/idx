@@ -6,7 +6,7 @@ import { runShortcut } from '../keys/shortcuts';
 import { Search } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
-import { isListedSession, isProjectBusy, placeOf, poppedSession, projectLabel, SANDBOX_PLACE, selectActiveSessionId, sidebarChats } from '../store/selectors';
+import { isListedSession, isProjectBusy, placeOf, poppedSession, projectLabel, SANDBOX_PLACE, selectActiveSessionId, sidebarChats, sessionLabel } from '../store/selectors';
 import { useTheme } from '../theme/theme';
 import { Dialog, Kbd, Listbox, moveActive, optionDomId } from '../ui';
 import { type PaletteItem, rankPalette } from './palette';
@@ -43,12 +43,12 @@ export function CommandPalette() {
         id: `project:${p.id}`, group: 'Projects', label: projectLabel(p),
         hint: p.kind === 'sandbox' ? SANDBOX_CHAT_HINT : p.path, recency: p.lastOpenedAt,
         running: isProjectBusy(st, p.id) !== null,
-        run: () => void (chat ? actions.openChat(p.id) : actions.openProject(p.id)),
+        run: () => void actions.openChat(p.id),
       };
     });
     // Same rule as Home: sessions of archived projects are not offered (opening one would un-archive it).
     const sessionItems = listed.map((x): PaletteItem => ({
-      id: `session:${x.id}`, group: 'Chats', label: x.title, hint: placeOf(projects[x.projectId]), recency: x.lastEventAt,
+      id: `session:${x.id}`, group: 'Chats', label: sessionLabel(x), hint: placeOf(projects[x.projectId]), recency: x.lastEventAt,
       running: x.status === 'working' || x.status === 'needs_you',
       run: () => {
         // ticket 7: a chat popped out into its own window is focused there, never reopened here.
@@ -72,7 +72,7 @@ export function CommandPalette() {
       : cmd('pin-strip', 'Pin this chat to the strip', () => actions.pinChat(id, true)));
     const commands = [
       sc('chat.new', 'New chat', () => void actions.newChat()),
-      sc('home.go', 'Go home', () => actions.goHome()),
+      sc('home.go', 'Projects home', () => actions.goHome()),
       sc('session.new', 'New chat in this project', () => void actions.newSession()),
       sc('window.new', 'New window', () => void preload().newWindow()),
       sc('project.open', 'Add a folder as project', () => void actions.addFolder()),
@@ -87,7 +87,9 @@ export function CommandPalette() {
       sc('session.close', 'Close chat view', () => actions.closeSession()),
       ...(turnRunning ? [sc('turn.stop', 'Stop the running turn', () => void actions.interrupt())] : []),
       ...(active ? [cmd('reveal-project', 'Reveal project in Finder', () => void preload().revealInFinder(active.path))] : []),
-      ...(active?.kind === 'sandbox' ? [cmd('promote-sandbox', 'Save this quick chat as a project…', () => void actions.promoteProject(active.id))] : []),
+      // ticket 66: the project in front, alone in a new window.
+      ...(active && active.kind !== 'sandbox' ? [cmd('project-window', 'Open this project in its own window', () => void actions.openProjectWindow(active.id))] : []),
+      ...(active?.kind === 'sandbox' ? [cmd('promote-sandbox', 'Save this quick chat as a project…', () => actions.openSaveAsProject(active.id))] : []),
       cmd('files', 'Show files', () => actions.openPanel('files')),
       cmd('browser', 'Show browser', () => actions.openPanel('browser')),
       cmd('diff', 'Show diff', () => actions.openPanel('diff')),

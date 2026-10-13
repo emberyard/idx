@@ -4,6 +4,7 @@ import type { AttachmentRef, AttentionItem, ConnectionStatus, PanelTab, Permissi
 import { LAYOUT } from '#config';
 import { errorMessage } from '../lib/useAsync';
 import { DEFAULT_SIZES, type LayoutSizes } from '../shell/layout';
+import { DEFAULT_NAV, type NavState } from './nav';
 
 /** Paged transcript history (bottom-first): whether older pages exist and whether one is loading. */
 export interface History { hasMore: boolean; loadingOlder: boolean }
@@ -16,6 +17,9 @@ export const READY: Load = { status: 'ready', error: null };
 export const failed = (e: unknown): Load => ({ status: 'error', error: errorMessage(e) });
 
 export type View = 'chat' | 'settings';
+export { DEFAULT_NAV, navFromSaved, type HomeSort, type NavState } from './nav';
+/** ticket 66: ⌘T or Fork in a quick chat asks to save it as a project first (one quick chat = one conversation). */
+export interface SaveAsProjectAsk { projectId: string; then: 'none' | 'new-chat' | { fork: string } }
 export type SettingsSection = 'general' | 'permissions' | 'appearance' | 'profiles' | 'connections' | 'shortcuts' | 'archive' | 'data' | 'about' | 'notices';
 export interface QueuedPrompt { id: string; text: string; attachments: AttachmentRef[] }
 /** `path` (project-relative) scrolls Diff to that file; set by a changed-files row. */
@@ -129,6 +133,10 @@ export interface IdxState {
   recentLoad: Load;
   /** ⌘K over everything, or only projects and chats ("Open recent…" on Home). */
   paletteScope: PaletteScope;
+  /** ticket 66: sidebar expansion, Quick chats section and the projects home's sort and filter (persisted per window). */
+  nav: NavState;
+  /** ticket 66: the "Save as project…" dialog is asking about this quick chat. */
+  saveAsProject: SaveAsProjectAsk | null;
 }
 export type PaletteScope = 'all' | 'recent';
 export type IdxStore = StoreApi<IdxState>;
@@ -186,6 +194,8 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     startingChat: false,
     recentLoad: IDLE,
     paletteScope: 'all',
+    nav: DEFAULT_NAV,
+    saveAsProject: null,
     ...init,
   }));
 }

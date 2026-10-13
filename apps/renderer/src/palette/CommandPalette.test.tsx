@@ -85,7 +85,8 @@ it('Reveal in Finder, Save as project and New window', async () => {
   act(() => store.setState({ paletteOpen: true }));
   await search(user, 'save this quick chat');
   await user.keyboard('{Enter}');
-  expect(pm().pickFolder).toHaveBeenCalled();
+  // ticket 66: it asks first (in place, or move to a folder).
+  expect(store.getState().saveAsProject).toEqual({ projectId: 'p1', then: 'none' });
   act(() => store.setState({ paletteOpen: true }));
   const win = await search(user, 'new window');
   expect(win).toHaveTextContent('⌘⇧N');
