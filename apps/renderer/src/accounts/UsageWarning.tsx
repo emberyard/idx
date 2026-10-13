@@ -27,7 +27,7 @@ export function UsageWarning({ profileId, sessionId = null }: { profileId: strin
     <p role="status" data-testid="usage-warning" className="mb-2 flex items-center gap-1.5 px-1 text-xs text-muted-foreground">
       <Gauge aria-hidden className="size-icon-sm shrink-0 text-warning-foreground" />
       <span className="min-w-0 truncate">
-        {ACCOUNTS.copy.usageWarning(account.label, windowInfo(top.id).label, Math.min(100, top.percent))}
+        {ACCOUNTS.copy.usageWarning(account.label, windowInfo(top.id).short, Math.min(100, top.percent))}
         {reset ? ` ${ACCOUNTS.copy.usageResets} ${reset}.` : ''}
       </span>
     </p>

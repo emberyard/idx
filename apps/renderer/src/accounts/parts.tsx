@@ -48,7 +48,7 @@ export function UsageMeter({ usage, className }: { usage: AccountUsage | undefin
               className="relative h-1 min-w-12 flex-1 overflow-hidden rounded-full bg-muted">
               <span className={cn('absolute inset-y-0 left-0 rounded-full', meterTone(w.percent ?? 0))} style={{ width: `${p}%` }} />
             </span>
-            <span className="shrink-0 tabular-nums">{w.percent}%</span>
+            <span className="w-9 shrink-0 text-right tabular-nums">{w.percent}%</span>
             {reset ? <span className="hidden shrink-0 sm:inline">{ACCOUNTS.copy.usageResets} {reset}</span> : null}
           </div>
         );

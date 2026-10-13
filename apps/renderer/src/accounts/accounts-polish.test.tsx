@@ -108,7 +108,10 @@ describe('ticket 78: the calm usage warning near the composer', () => {
     renderWithIdx(<UsageWarning profileId="personal" />, { state: { sessions: { s1: s }, profiles } });
     expect(screen.queryByTestId('usage-warning')).toBeNull();
     act(() => useAccountMeta.setState({ usage: { personal: usage('personal', 84, 50) } }));
-    expect(screen.getByTestId('usage-warning')).toHaveTextContent(/Personal has used 84% of its current session limit\. Resets in (2|3) h/);
+    expect(screen.getByTestId('usage-warning')).toHaveTextContent(/Personal has used 84% of its 5-hour limit\. Resets in (2|3) h/);
+    // ticket 81: the weekly window reads as a plain phrase, never "its this week limit".
+    act(() => useAccountMeta.setState({ usage: { personal: usage('personal', 10, 90) } }));
+    expect(screen.getByTestId('usage-warning')).toHaveTextContent(/Personal has used 90% of its weekly limit\./);
   });
 
   it('stays quiet while this chat\'s own limit banner says the same thing', () => {

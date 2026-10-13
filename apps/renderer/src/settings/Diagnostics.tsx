@@ -116,7 +116,7 @@ function AccountUsage() {
     <Card>
       {rows.map((p) => (
         <Row key={p.id} label={p.label} description={`${autoLabel(p, details[p.id])} · reported ${new Date(usage[p.id]!.updatedAt).toLocaleString()}`}>
-          <UsageMeter usage={usage[p.id]} className="w-full min-w-48" />
+          <UsageMeter usage={usage[p.id]} className="w-1/2 min-w-48 shrink-0" />
         </Row>
       ))}
     </Card>
