@@ -137,14 +137,21 @@ export class TerminalService {
       ? { cwd: saved.cwd, profileId: p.profileId, launchLine: undefined, captureClaude: false }
       : offerOnly ? { cwd: p.cwd, profileId: p.profileId, launchLine: undefined, captureClaude: false }
         : await planLaunch(p, this.#deps, newId)
-    if (o.env === undefined) this.#deps.checkConsent?.(plan.profileId, p.projectId)
-    const env = o.env ?? await this.#deps.profileEnv(plan.profileId)
-    const unset = o.env !== undefined ? (o.envUnset ?? []) : (await this.#deps.profileEnvUnset?.(plan.profileId) ?? [])
     const id = newId
-    const raced = this.#terms.get(id)
-    if (raced) return this.#result(raced, true)
     const launch = saved ? saved.launch as TerminalLaunch | undefined : p.launch?.type === 'shell' ? undefined : p.launch
-    const e = this.#spawn(id, p.projectId, plan, env, unset, p.cols, p.rows, undefined, { persist, launch, saved })
+    let e: Entry
+    try {
+      if (o.env === undefined) this.#deps.checkConsent?.(plan.profileId, p.projectId)
+      const env = o.env ?? await this.#deps.profileEnv(plan.profileId)
+      const unset = o.env !== undefined ? (o.envUnset ?? []) : (await this.#deps.profileEnvUnset?.(plan.profileId) ?? [])
+      const raced = this.#terms.get(id)
+      if (raced) return this.#result(raced, true)
+      e = this.#spawn(id, p.projectId, plan, env, unset, p.cols, p.rows, undefined, { persist, launch, saved })
+    } catch (err) {
+      // IDX-77: a handoff already locked its chat to this tab; a tab that never started must not hold it.
+      if (!this.#terms.has(id)) this.#ended(id)
+      throw err
+    }
     if (offerOnly) e.restored = { savedAt: this.#now(), launch }
     if (persist) this.#write(e) // a tab that never prints still comes back
     return this.#result(e, false)

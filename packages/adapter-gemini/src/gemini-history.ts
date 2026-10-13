@@ -1,4 +1,4 @@
-import { readdir, readFile, stat } from 'node:fs/promises'
+import { readdir, readFile, realpath, stat } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { CHAT_SYNC } from '@idx/protocol/config'
 import type { DriverMessage, Part } from '@idx/protocol/driver'
@@ -40,8 +40,8 @@ const isRecord = (v: unknown): v is GeminiRecord => isObj(v) && typeof v.id === 
 /** The conversation as the CLI itself would load it on `--resume` (same record rules, in file order). */
 export function parseGeminiConversation(text: string): GeminiConversation {
   const trimmed = text.trimStart()
-  // Legacy single-JSON session file (`session-….json`): { sessionId, messages: [...] }.
-  if (trimmed.startsWith('{') && !trimmed.includes('\n')) {
+  // Legacy single-JSON session file (`session-….json`, often pretty-printed): { sessionId, messages: [...] }.
+  if (trimmed.startsWith('{')) {
     try {
       const j: unknown = JSON.parse(trimmed)
       if (isObj(j) && Array.isArray(j.messages)) {
@@ -138,18 +138,21 @@ const readJson = async (file: string): Promise<unknown> => { try { return JSON.p
 async function projectTempDirs(home: string, cwd: string): Promise<string[]> {
   const g = CHAT_SYNC.gemini
   const tmp = join(home, g.dir, g.tmpDir)
-  const want = resolve(cwd)
+  // The CLI keys by its process.cwd(), which the OS reports with symlinks resolved; IDX may hold the linked path.
+  const wants = [...new Set([resolve(cwd), await realpath(cwd).catch(() => resolve(cwd))])]
   const out: string[] = []
   const reg = await readJson(join(home, g.dir, g.projectsFile))
-  const slug = isObj(reg) && isObj(reg.projects) ? reg.projects[want] : undefined
-  if (typeof slug === 'string' && slug && !slug.includes('/')) out.push(join(tmp, slug))
+  for (const want of wants) {
+    const slug = isObj(reg) && isObj(reg.projects) ? reg.projects[want] : undefined
+    if (typeof slug === 'string' && slug && !slug.includes('/') && !out.includes(join(tmp, slug))) out.push(join(tmp, slug))
+  }
   let entries: string[] = []
   try { entries = await readdir(tmp) } catch { return out }
   for (const e of entries) {
     const dir = join(tmp, e)
     if (out.includes(dir)) continue
     try {
-      if ((await readFile(join(dir, g.projectRootFile), 'utf8')).trim() === want) out.push(dir)
+      if (wants.includes((await readFile(join(dir, g.projectRootFile), 'utf8')).trim())) out.push(dir)
     } catch { /* not a project dir */ }
   }
   return out
