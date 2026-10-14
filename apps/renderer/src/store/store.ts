@@ -5,6 +5,7 @@ import { LAYOUT } from '#config';
 import { errorMessage } from '../lib/useAsync';
 import { DEFAULT_SIZES, type LayoutSizes } from '../shell/layout';
 import { DEFAULT_NAV, type NavState } from './nav';
+import type { ColumnsState } from './columns';
 
 /** Paged transcript history (bottom-first): whether older pages exist and whether one is loading. */
 export interface History { hasMore: boolean; loadingOlder: boolean }
@@ -74,6 +75,13 @@ export interface IdxState {
   sessions: Record<string, Session>;
   sessionsLoad: Record<string, Load>;
   activeSessionByProject: Record<string, string | null>;
+  /**
+   * ticket 217: a project's chat columns (only projects with two or more; absent = one chat, as before). The slot at `focus`
+   * is always `activeSessionByProject`; see store/columns.ts. Persisted per window with the layout.
+   */
+  columns: Record<string, ColumnsState>;
+  /** ticket 217: how many chat columns the front project's area has room for now (1 = columns off or too narrow). Measured, never persisted. */
+  columnFit: number;
   messages: Record<string, Message[]>;
   messagesLoad: Record<string, Load>;
   history: Record<string, History>;
@@ -189,6 +197,8 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     sessions: {},
     sessionsLoad: {},
     activeSessionByProject: {},
+    columns: {},
+    columnFit: 1,
     messages: {},
     messagesLoad: {},
     history: {},

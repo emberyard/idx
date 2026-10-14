@@ -30,6 +30,12 @@ describe('IDX-53 ⌘W focus chain', () => {
     expect(nextClose({ ...base, activeProjectId: null, windowProjectIds: [] }, 'main').do).toBe('none');
     expect(nextClose({ ...base, activeProjectId: null, windowProjectIds: [], dedicatedProjectId: 'p1' }, 'main').do).toBe('window');
   });
+  it('ticket 217: with chat columns on screen ⌘W closes the focused column, the last column closes the chat', () => {
+    const cols = { columns: { p1: { slots: ['s1', 's2'], focus: 1 } }, columnFit: 2 };
+    expect(nextClose({ ...base, ...cols, activeSessionByProject: { p1: 's2' } }, 'main')).toEqual({ do: 'column', projectId: 'p1', index: 1 });
+    expect(nextClose({ ...base, ...cols, columnFit: 1 }, 'main').do).toBe('chat'); // columns do not fit now: one chat in front
+    expect(nextClose({ ...base, columns: { p1: { slots: ['s1'], focus: 0 } }, columnFit: 2 }, 'main').do).toBe('chat');
+  });
   it('paneOf reads the nearest data-close-pane (anything else is the main pane)', () => {
     document.body.innerHTML = '<aside data-close-pane="panel"><button id="a"></button></aside><div data-close-pane="drawer"><textarea id="b"></textarea></div><input id="c">';
     expect(paneOf(document.getElementById('a'))).toBe('panel');

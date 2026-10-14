@@ -16,6 +16,7 @@ import { preferredModel, rememberModel } from '../composer/modelPrefs';
 import { closePanelTab, type CloseStep, type FocusPane, nextClose } from './closeFocused';
 import { byPinRank, closesOnArchive, focusedProjectId, isListedProject, isQuickChat, isSandbox, nextAttention, poppedSession, projectChats, projectLabel, sessionLabel, selectActiveSessionId, stripOrder, windowPlaces } from './selectors';
 import type { ResizablePart } from '../shell/layout';
+import { columnsFromSaved, columnsOf, columnsToSaved, reconcileColumns, visibleSlots, withChatInColumn, withoutColumn } from './columns';
 import type { BrowserSpec, ClosedEntry, DiffTarget, Draft, IdxStore, NavState, PaletteScope, SettingsSection, TerminalTab } from './store';
 
 export type SendMode = 'send' | 'queue' | 'redirect';
@@ -100,6 +101,22 @@ export interface Actions {
   noteClosed(entry: ClosedEntry): void;
   /** Back to the chat with the composer focused (⌘L). */
   focusComposer(): void;
+  /** ticket 217: open a chat of the front project in a new column beside the focused one (a chat already in a column is just focused). Without room for two columns it opens as usual. */
+  openInColumn(sessionId: string): void;
+  /** ticket 217: bring a chat of the front project into view: focus its column, else open it in a new column when there is room, else open it as usual. */
+  showChat(sessionId: string): void;
+  /** ticket 217 ⌥⌘C: a new (draft) chat in a new column, composer focused. Without room for columns it is New chat. */
+  newColumn(): void;
+  /** ticket 217: close a column (default: the focused one). The chat keeps running and stays in the sidebar; the last column never closes. */
+  closeColumn(index?: number): void;
+  /** ticket 217: make column `index` the focused one (a pointer or caret went into it); `composer` also puts the caret in its composer (the keyboard path). */
+  focusColumn(index: number, opts?: { composer?: boolean }): void;
+  /** ticket 217 ⌥⌘← / ⌥⌘→: the neighbouring column on screen takes focus, caret in its composer. */
+  moveColumnFocus(dir: -1 | 1): void;
+  /** ticket 217: the front project's column widths (relative weights, one per column; undefined = equal). */
+  setColumnWeights(weights: number[] | undefined): void;
+  /** ticket 217: how many columns the area has room for (measured by the columns view). */
+  setColumnFit(fit: number): void;
   /** Appends `text` (e.g. `@src/a.ts`) to the composer and focuses it. */
   mentionInComposer(text: string): void;
   /** Adds files to the composer's attachments (Browser ▸ Attach page screenshot) and focuses it. */
@@ -530,6 +547,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       ...(s.dedicatedProjectId ? { dedicatedProjectId: s.dedicatedProjectId } : {}),
       // Polish A: the chat in front per tab (and the one a closed tab had), so a relaunch opens exactly that chat.
       activeSessionByProject: activeChats(s),
+      // ticket 217: a project's chat columns, remembered per window (only projects with two or more).
+      ...(Object.keys(columnsToSaved(s.columns)).length > 0 ? { chatColumns: columnsToSaved(s.columns) } : {}),
       // ticket 69: terminal tabs and drawer terminals come back after a relaunch (the host restores their output).
       terminals: s.terminals, drawerTerminals: s.drawerTerminals,
       // Polish A: a window whose tabs were all closed is still open (on Home) and restores after ⌘Q.
@@ -546,6 +565,30 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     if (key === lastWindow) return;
     lastWindow = key;
     void preload().persistWindow(state).catch(() => {});
+  });
+
+  // ticket 217: a project's chat columns follow the chat in front and which chats still exist: a sidebar click, New chat, an
+  // archive or a restore changes the focused slot; an archived or popped-out chat leaves its column.
+  const unsubColumns = store.subscribe((s, prev) => {
+    if (s.boot.status !== 'ready' || s.windowKind === 'view') return;
+    if (s.activeSessionByProject === prev.activeSessionByProject && s.sessions === prev.sessions && s.columns === prev.columns
+      && s.windowProjectIds === prev.windowProjectIds && s.views === prev.views && s.pendingArchive === prev.pendingArchive
+      && s.sessionsLoad === prev.sessionsLoad && s.boot === prev.boot) return;
+    let next = s.columns;
+    for (const pid of Object.keys(s.columns)) {
+      if (!s.windowProjectIds.includes(pid)) continue;
+      const loaded = s.sessionsLoad[pid]?.status === 'ready';
+      const valid = loaded ? (id: string): boolean => {
+        const x = s.sessions[id];
+        return x !== undefined && x.projectId === pid && !x.archived && !s.pendingArchive[id] && poppedSession(s, pid, id) === null;
+      } : null;
+      const cur = s.columns[pid];
+      const r = reconcileColumns(cur, s.activeSessionByProject[pid] ?? null, valid);
+      if (r === cur) continue;
+      if (next === s.columns) next = { ...s.columns };
+      if (r.slots.length <= 1) delete next[pid]; else next[pid] = r;
+    }
+    if (next !== s.columns) store.setState({ columns: next });
   });
 
   // Polish A: a popped-out view of this window that went away (window closed or docked back) can be popped out again.
@@ -631,6 +674,28 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     draft: { ...draftDefaults(s, null) },
     };
   });
+
+  /**
+   * ticket 217: take `chat` out of the project's columns (the slot at `at`, else the one showing `chat`) and focus its
+   * neighbour. False when the project is not in columns, or the chat is not in one (the caller does the single-chat thing).
+   */
+  const closeColumnOf = (projectId: string, chat: string | null, at?: number): boolean => {
+    const s = get();
+    const cols = s.columns[projectId];
+    if (!cols || cols.slots.length < 2) return false;
+    const index = at ?? cols.slots.indexOf(chat);
+    if (index < 0) return false;
+    const next = withoutColumn(cols, index);
+    const front = next.slots[next.focus] ?? null;
+    if (front) markChatSwitch(front);
+    set((st) => ({
+      columns: next.slots.length > 1 ? { ...st.columns, [projectId]: next } : Object.fromEntries(Object.entries(st.columns).filter(([k]) => k !== projectId)),
+      activeSessionByProject: { ...st.activeSessionByProject, [projectId]: front },
+      view: 'chat',
+    }));
+    if (front && !get().messagesLoad[front]) void loadMessages(client, store, front);
+    return true;
+  };
 
   const withSession = (fn: (id: string) => Promise<unknown>) => async () => {
     const id = selectActiveSessionId(get());
@@ -974,6 +1039,9 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
           set((s) => ({ drawer: { ...s.drawer, open: false } }));
           focusComposer();
           break;
+        case 'column':
+          api.closeColumn(step.index);
+          break;
         case 'chat':
           pushClosed({ kind: 'chat', projectId: step.projectId, sessionId: step.sessionId });
           // ticket 157: a closed chat frees its CLI (unless it is busy); ⌘⇧T and the next message resume the conversation.
@@ -1070,7 +1138,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       if (!sess || pendingArchives.has(sessionId)) return;
       const wasActive = get().activeSessionByProject[sess.projectId] === sessionId;
       set((s) => ({ pendingArchive: { ...s.pendingArchive, [sessionId]: true } }));
-      if (wasActive) selectSession(sess.projectId, null);
+      // ticket 217: an archived chat in a column closes that column (the neighbour takes focus) instead of leaving a blank one.
+      if (wasActive && !closeColumnOf(sess.projectId, sessionId)) selectSession(sess.projectId, null);
       const timer = setTimeout(() => void commitArchive(sessionId), RENDERER.archiveToastMs);
       pendingArchives.set(sessionId, timer);
       toast({
@@ -1092,6 +1161,89 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       });
     },
     focusComposer: () => set((s) => ({ view: 'chat', composerFocus: s.composerFocus + 1 })),
+    openInColumn(sessionId) {
+      const s = get();
+      const pid = s.activeProjectId;
+      const sess = s.sessions[sessionId];
+      if (!pid || !sess || sess.projectId !== pid) return;
+      if (s.columnFit < 2 || poppedSession(s, pid, sessionId)) { selectSession(pid, sessionId); return; }
+      const cols = withChatInColumn(columnsOf(s.columns, pid, s.activeSessionByProject[pid] ?? null), sessionId);
+      if (sessionId !== s.activeSessionByProject[pid]) markChatSwitch(sessionId);
+      openedDrafts.delete(pid);
+      set((st) => ({ columns: { ...st.columns, [pid]: cols }, activeSessionByProject: { ...st.activeSessionByProject, [pid]: sessionId }, view: 'chat', composerFocus: st.composerFocus + 1 }));
+      if (!get().messagesLoad[sessionId]) void loadMessages(client, store, sessionId);
+    },
+    showChat(sessionId) {
+      const s = get();
+      const pid = s.activeProjectId;
+      const sess = s.sessions[sessionId];
+      if (!pid || !sess || sess.projectId !== pid) { if (sess) void api.openChat(sess.projectId, sessionId); return; }
+      const cols = s.columns[pid];
+      const at = cols ? cols.slots.indexOf(sessionId) : -1;
+      if (at >= 0 && visibleSlots(cols!, s.columnFit).includes(at)) { api.focusColumn(at, { composer: true }); return; }
+      if (s.columnFit >= 2) { api.openInColumn(sessionId); return; }
+      selectSession(pid, sessionId);
+    },
+    newColumn() {
+      const s = get();
+      const pid = s.activeProjectId;
+      if (!pid) { void newChat(); return; }
+      if (s.columnFit < 2) { void newSession(); return; }
+      const cols = withChatInColumn(columnsOf(s.columns, pid, s.activeSessionByProject[pid] ?? null), null);
+      set((st) => ({ columns: { ...st.columns, [pid]: cols } }));
+      void newSession();
+    },
+    closeColumn(index) {
+      const s = get();
+      const pid = s.activeProjectId;
+      if (!pid) return;
+      const cols = columnsOf(s.columns, pid, s.activeSessionByProject[pid] ?? null);
+      const at = index ?? cols.focus;
+      const closed = cols.slots[at];
+      if (cols.slots.length <= 1) return;
+      if (closed) {
+        pushClosed({ kind: 'chat', projectId: pid, sessionId: closed });
+        // Like ⌘W on a single chat: a closed chat frees its CLI (unless busy); the next message resumes it.
+        void client.call('session.release', { sessionId: closed }).catch(() => undefined);
+      }
+      closeColumnOf(pid, closed ?? null, at);
+      set((st) => ({ composerFocus: st.composerFocus + 1 }));
+    },
+    focusColumn(index, opts) {
+      const s = get();
+      const pid = s.activeProjectId;
+      if (!pid) return;
+      const cols = columnsOf(s.columns, pid, s.activeSessionByProject[pid] ?? null);
+      const chat = cols.slots[index];
+      if (chat === undefined) return;
+      if (index !== cols.focus) {
+        if (chat) markChatSwitch(chat);
+        set((st) => ({ columns: { ...st.columns, [pid]: { ...cols, focus: index } }, activeSessionByProject: { ...st.activeSessionByProject, [pid]: chat }, view: 'chat' }));
+        if (chat && !get().messagesLoad[chat]) void loadMessages(client, store, chat);
+      }
+      if (opts?.composer) set((st) => ({ composerFocus: st.composerFocus + 1 }));
+    },
+    moveColumnFocus(dir) {
+      const s = get();
+      const pid = s.activeProjectId;
+      if (!pid) return;
+      const cols = columnsOf(s.columns, pid, s.activeSessionByProject[pid] ?? null);
+      const shown = visibleSlots(cols, s.columnFit);
+      if (shown.length < 2) return;
+      const at = shown.indexOf(cols.focus);
+      api.focusColumn(shown[(at + dir + shown.length) % shown.length]!, { composer: true });
+    },
+    setColumnWeights(weights) {
+      const s = get();
+      const pid = s.activeProjectId;
+      const cols = pid ? s.columns[pid] : undefined;
+      if (!pid || !cols) return;
+      const next = { slots: cols.slots, focus: cols.focus, ...(weights && weights.length === cols.slots.length ? { weights } : {}) };
+      set((st) => ({ columns: { ...st.columns, [pid]: next } }));
+    },
+    setColumnFit(fit) {
+      if (get().columnFit !== fit) set({ columnFit: fit });
+    },
     async revealMessage({ projectId, sessionId, messageId, ts }) {
       // ticket 7: a hit in a popped-out chat is shown in its own window (focused), never reopened here.
       const popped = poppedSession(get(), projectId, sessionId);
@@ -1355,6 +1507,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         void commitArchive(id);
       }
       unsubLayout();
+      unsubColumns();
       unsubViews();
     },
   };

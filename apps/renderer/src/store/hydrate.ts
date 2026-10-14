@@ -10,6 +10,7 @@ import { profileForProject, sortProfiles } from './profiles';
 import { createSessionEventQueue } from './eventQueue';
 import { applyProjectChanged, applySessionEvents, applyWindowChanged } from './reduce';
 import { failed, navFromSaved, type History, type IdxState, type IdxStore, LOADING, READY } from './store';
+import { columnsFromSaved } from './columns';
 import { closesOnArchive, isQuickChat, selectActiveSessionId, windowPlaces } from './selectors';
 import { loadClaudeDefaults, useClaudeDefaults } from './claudeDefaults';
 
@@ -250,6 +251,8 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
       ...(me?.layout?.drawerTerminals ? { drawerTerminals: Object.fromEntries(Object.entries(me.layout.drawerTerminals).filter(([id]) => known.has(id))) } : {}),
       // Polish A: the chat that was in front of each tab (selection restore). A chat archived since is dropped below.
       ...(me?.layout?.activeSessionByProject ? { activeSessionByProject: savedChats(me.layout.activeSessionByProject, windowProjectIds) } : {}),
+      // ticket 217: the chat columns each project had (validated; a chat gone since is dropped once the lists have loaded).
+      ...(me?.layout?.chatColumns ? { columns: columnsFromSaved(me.layout.chatColumns, windowProjectIds) } : {}),
       draft: { ...get().draft, profileId: profileForProject(profiles, activeProjectId), mode: modeForProject(activeProjectId), model: preferredModel(activeProjectId) },
       connection: 'open',
     });

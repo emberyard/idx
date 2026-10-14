@@ -38,6 +38,7 @@ export function CommandPalette() {
   const projects = useIdx((s) => s.projects);
   const sessions = useIdx((s) => s.sessions);
   const store = useIdxStore();
+  const columnsOk = useIdx((s) => s.columnFit >= 2);
   const actions = useActions();
   const terminalRegistry = useOptionalTerminalRegistry();
   const setTheme = useTheme((t) => t.setPreference);
@@ -91,6 +92,7 @@ export function CommandPalette() {
       },
       runNewWindow: () => void actions.popOut({ kind: 'session', projectId: x.projectId, ref: { sessionId: x.id } }),
       runBringHere: () => void actions.openChat(x.projectId, x.id, 'bringHere'),
+      ...(x.projectId === st.activeProjectId && st.columnFit >= 2 ? { runInColumn: () => actions.openInColumn(x.id) } : {}),
     }));
     const cmd = (id: string, label: string, run: () => void, keys?: string): PaletteItem =>
       ({ id: `cmd:${id}`, group: 'Commands', label, recency: 0, running: false, run, ...(keys ? { keys } : {}) });
@@ -222,17 +224,18 @@ export function CommandPalette() {
   const activeId = results.some((r) => r.id === active) ? active : results[0]?.id ?? null;
 
   const close = () => { actions.setPaletteOpen(false); setQuery(''); setActive(null); };
-  const run = (id: string, mode: 'default' | 'newWindow' | 'bringHere' = 'default') => {
+  const run = (id: string, mode: 'default' | 'newWindow' | 'bringHere' | 'column' = 'default') => {
     const it = results.find((r) => r.id === id);
     close();
     if (mode === 'default') hintShortcut(it?.keys, it?.label ?? '');
     if (mode === 'newWindow' && it?.runNewWindow) it.runNewWindow();
     else if (mode === 'bringHere' && it?.runBringHere) it.runBringHere();
+    else if (mode === 'column' && it?.runInColumn) it.runInColumn();
     else it?.run();
   };
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setActive(moveActive(results, activeId, e.key === 'ArrowDown' ? 1 : -1)); }
-    else if (e.key === 'Enter' && activeId) { e.preventDefault(); run(activeId, e.metaKey ? 'newWindow' : e.altKey ? 'bringHere' : 'default'); }
+    else if (e.key === 'Enter' && activeId) { e.preventDefault(); run(activeId, e.metaKey ? 'newWindow' : e.altKey ? 'bringHere' : e.shiftKey ? 'column' : 'default'); }
   };
 
   // ticket 218: a narrow palette keeps the three hints that matter (Move, Open, Close) and drops the rest instead of wrapping them.
@@ -257,6 +260,7 @@ export function CommandPalette() {
         <span className="flex items-center gap-1"><Kbd keys="enter" /> Open</span>
         {showHint(LAYOUT.paletteFooter.newWindow) ? <span title="Open in new window" className="flex items-center gap-1"><Kbd keys={keysFor('palette.openNewWindow')} /> New window</span> : null}
         {showHint(LAYOUT.paletteFooter.bringHere) ? <span className="flex items-center gap-1"><Kbd keys={keysFor('palette.bringHere')} /> Bring here</span> : null}
+        {columnsOk ? <span className="flex items-center gap-1"><Kbd keys={keysFor('palette.openInColumn')} /> New column</span> : null}
         <span className="flex items-center gap-1"><Kbd keys="esc" /> Close</span>
         {!query.trim() && searchable > 0 && showHint(LAYOUT.paletteFooter.more) ? <span data-testid="palette-more" className="ml-auto tabular-nums">{`Type to search ${searchable} more`}</span> : null}
       </footer>

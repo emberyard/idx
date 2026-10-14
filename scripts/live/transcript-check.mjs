@@ -25,7 +25,9 @@ import { hostRpc, launch, log, rendererFor, results, ROOT, sleep, until } from '
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-transcript-'));
 mkdirSync(OUT, { recursive: true });
 const DIR = mkdtempSync(join(tmpdir(), 'idx-transcript-scratch-'));
-const PORTS = { cdp: 9491, inspector: 9492 };
+// IDX_LIVE_PORT_OFFSET: a second live run at the same time (another agent) shifts every debug port.
+const PORT_OFFSET = Number(process.env.IDX_LIVE_PORT_OFFSET ?? 0);
+const PORTS = { cdp: 9491 + PORT_OFFSET, inspector: 9492 + PORT_OFFSET };
 const { list, check } = results();
 const ckey = (p) => p.replace(/[^a-zA-Z0-9]/g, '-'); // Claude Code's projects key
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEklEQVR4nGNgYGD4z8DAwMAAAAD/AwEAkZ6m0wAAAABJRU5ErkJggg==', 'base64');

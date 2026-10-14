@@ -26,12 +26,13 @@ export type CloseStep =
   | { do: 'panelTab'; projectId: string; tab: 'browser' | 'terminal' }
   | { do: 'panel'; projectId: string | null }
   | { do: 'drawer'; projectId: string }
+  | { do: 'column'; projectId: string; index: number }
   | { do: 'chat'; projectId: string; sessionId: string }
   | { do: 'project'; projectId: string; closeWindow: boolean }
   | { do: 'none' };
 
 type ChainState = Pick<IdxState, 'windowKind' | 'view' | 'rightPanel' | 'drawer' | 'activeProjectId' | 'activeSessionByProject'
-  | 'windowProjectIds' | 'dedicatedProjectId'>;
+  | 'windowProjectIds' | 'dedicatedProjectId'> & Partial<Pick<IdxState, 'columns' | 'columnFit'>>;
 
 export function nextClose(s: ChainState, pane: FocusPane): CloseStep {
   if (s.windowKind === 'view') return { do: 'window' };
@@ -48,6 +49,9 @@ export function nextClose(s: ChainState, pane: FocusPane): CloseStep {
     if (s.dedicatedProjectId !== null && s.windowProjectIds.length === 0) return { do: 'window' };
     return s.rightPanel.open ? { do: 'panel', projectId: null } : { do: 'none' };
   }
+  // ticket 217: with chat columns on screen ⌘W closes the focused column (its chat keeps running); the last one closes the chat as before.
+  const cols = s.columns?.[p];
+  if (cols && cols.slots.length > 1 && (s.columnFit ?? 1) >= 2) return { do: 'column', projectId: p, index: cols.focus };
   const sessionId = selectActiveSessionId(s as IdxState);
   if (sessionId) return { do: 'chat', projectId: p, sessionId };
   if (s.drawer.open) return { do: 'drawer', projectId: p };

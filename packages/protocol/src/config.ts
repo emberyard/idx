@@ -652,7 +652,7 @@ export const LAYOUT = {
    * past ~100 characters reads worse, so the extra width goes to the sidebar (chat titles stop truncating) and to the
    * right panel (Files / Diff / Terminal beside the chat). Only an undragged size follows these; a dragged one wins.
    */
-  wide: { minWidth: 2200, sidebarDefault: 300, panelDefaultFraction: 0.4, /** a brand-new window at least this wide (real px) opens with the right panel docked */ autoPanelMinWidth: 2400 },
+  wide: { minWidth: 2200, sidebarDefault: 300, /** IDX-217: 0.3 (was 0.4) so a 4K window (2560 CSS px at 1.5x) still has room for two chat columns beside the docked panel */ panelDefaultFraction: 0.3, /** a brand-new window at least this wide (real px) opens with the right panel docked */ autoPanelMinWidth: 2400 },
   /*
    * IDX-18: below `sidebar.default + mainMin + rightPanel.min` the three columns cannot all sit side by side; the
    * sidebar docks only at or above `breakpoints.wide` (tokens), and a right panel that would push the chat column
@@ -699,6 +699,16 @@ export const LAYOUT = {
    * window; max is a fraction of the main column's height so the transcript and composer always keep room.
    */
   drawer: { min: 120, default: 236, maxFraction: 0.6 },
+  /**
+   * IDX-217: chat columns. A project's window shows up to `max` live chats side by side (a row of columns, same project), a
+   * `railWidth` approvals rail beside them, and the sidebar rows get a preview line. Every number is in CSS px after the
+   * Display size zoom (so a 3840-wide window at 1.5x counts as 2560). A column is only shown when it stays at least
+   * `minWidth` wide (about 100 characters at the reading size is the most a line should hold; 640 is the least that
+   * reads comfortably): between two widths the count steps down, the columns themselves resize continuously.
+   * The rail needs room for two columns beside it, else its content moves to the "Needs you" sheet. A divider never leaves
+   * a column under `minWidth`.
+   */
+  columns: { max: 3, minWidth: 640, railWidth: 320, /** a column header also holds the close button and the "Needs you" badge or sheet: its chip thresholds (headerModelChipMinWidth and the other two) count this much less width */ headerExtraPx: 160 },
   /** IDX-15: a Files panel narrower than this shows the preview in place of the tree, with a back control (below the default panel width, so the default splits). */
   filesSplitMinWidth: 520,
 } as const;
@@ -1674,6 +1684,11 @@ export const SHORTCUTS = [
   { id: 'project.next', keys: ['mod+shift+]'], label: 'Next project tab', scope: 'app', menu: 'go', menuLabel: 'Next Project', command: 'next-project' },
   { id: 'session.prev', keys: ['mod+alt+up'], label: 'Previous chat in the sidebar', scope: 'app', menu: 'go', menuLabel: 'Previous Chat', command: 'prev-session' },
   { id: 'session.next', keys: ['mod+alt+down'], label: 'Next chat in the sidebar', scope: 'app', menu: 'go', menuLabel: 'Next Chat', command: 'next-session' },
+  // IDX-217: chat columns (2-3 chats of the project side by side on a wide window). ⌥⌘C, ⌥⌘← and ⌥⌘→ were free in the app and are not
+  // macOS-wide shortcuts. Opening a chat in a column from the keyboard: ⇧↵ in ⌘K / ⌘P (palette.openInColumn); ⌘W closes the focused column.
+  { id: 'column.new', keys: ['mod+alt+c'], label: 'New chat in a new column', scope: 'app', menu: 'chat', menuLabel: 'New Chat in New Column', command: 'new-column' },
+  { id: 'column.prev', keys: ['mod+alt+left'], label: 'Focus the column on the left', scope: 'app', menu: 'go', menuLabel: 'Previous Column', command: 'prev-column' },
+  { id: 'column.next', keys: ['mod+alt+right'], label: 'Focus the column on the right', scope: 'app', menu: 'go', menuLabel: 'Next Column', command: 'next-column' },
   { id: 'project.switch', keys: ['mod+1…9'], label: 'Switch to project 1–9', scope: 'app', menu: 'go' },
   // IDX-66: ⌘0 went to Home; Actual size moved to ⌘⇧0 (still View ▸ Actual Size).
   // IDX-211: these three drive Settings > Appearance > Display size for the focused window (not Electron's own zoom).
@@ -1701,6 +1716,8 @@ export const SHORTCUTS = [
   { id: 'palette.openNewWindow', keys: ['mod+enter'], label: 'Open the result in a new window', scope: 'palette' },
   // IDX-165: same rows: a project or chat open in another window MOVES into this one (one project, one window).
   { id: 'palette.bringHere', keys: ['alt+enter'], label: 'Bring the result into this window', scope: 'palette' },
+  // IDX-217: a chat result opens in a new column beside the one in focus (a wide window; else it simply opens).
+  { id: 'palette.openInColumn', keys: ['shift+enter'], label: 'Open the chat in a new column', scope: 'palette' },
   // Find bar (⌘F). Handled by chat/FindBar.tsx.
   { id: 'find.next', keys: ['enter'], label: 'Next match', scope: 'find' },
   { id: 'find.prev', keys: ['shift+enter'], label: 'Previous match', scope: 'find' },
@@ -1751,12 +1768,12 @@ export const SHORTCUT_GUIDE: Readonly<Record<ShortcutId, ShortcutGuideInfo>> = {
   'composer.focus': G('chat'), 'session.rename': G('chat'), 'session.fork': G('chat'), 'session.archive': G('chat'),
   'answer.copy': G('chat'), 'session.copyTranscript': G('chat'), 'transcript.find': G('chat', true), 'transcript.jumpLatest': G('chat'),
   'attention.next': G('project'), 'project.prev': G('project'), 'project.next': G('project'), 'project.quickSwitch': G('project'), 'project.recent': G('project'), 'project.recentBack': G('project'), 'session.prev': G('project'),
-  'session.next': G('project'), 'project.switch': G('project', true), 'view.zoomReset': G('windows'), 'view.zoomIn': G('windows', true),
+  'session.next': G('project'), 'column.new': G('chat'), 'column.prev': G('project'), 'column.next': G('project'), 'project.switch': G('project', true), 'view.zoomReset': G('windows'), 'view.zoomIn': G('windows', true),
   'view.zoomOut': G('windows', true), 'view.fullscreen': G('windows', true),
   'composer.send': G('chat'), 'composer.redirect': G('chat'), 'composer.newline': G('chat'), 'composer.history': G('chat'),
   'composer.mention': G('chat'), 'composer.command': G('chat'), 'composer.menu': G('chat'),
   'permission.allow': G('chat'), 'permission.always': G('chat'), 'permission.deny': G('chat'),
-  'palette.move': G('everywhere'), 'palette.open': G('everywhere'), 'palette.close': G('everywhere'), 'palette.openNewWindow': G('everywhere'), 'palette.bringHere': G('everywhere'),
+  'palette.move': G('everywhere'), 'palette.open': G('everywhere'), 'palette.close': G('everywhere'), 'palette.openNewWindow': G('everywhere'), 'palette.bringHere': G('everywhere'), 'palette.openInColumn': G('everywhere'),
   'find.next': G('chat'), 'find.prev': G('chat'), 'find.close': G('chat'),
   'browser.find': G('browser', true), 'browser.zoomIn': G('browser', true), 'browser.zoomOut': G('browser', true), 'browser.zoomReset': G('browser', true),
   'browser.reload': G('browser', true), 'browser.hardReload': G('browser', true), 'browser.devtools': G('browser', true), 'browser.device': G('browser'),
@@ -1881,7 +1898,7 @@ export function projectSlotKeys(n: number): string {
 /** Electron accelerator for a `mod+shift+k` combo (`mod` → Cmd, `alt` → Alt as Electron recommends). */
 export function shortcutAccelerator(keys: string): string {
   const MOD: Record<string, string> = { mod: 'Cmd', shift: 'Shift', alt: 'Alt', ctrl: 'Ctrl' };
-  const KEY: Record<string, string> = { esc: 'Escape', enter: 'Return', up: 'Up', down: 'Down', plus: 'Plus', tab: 'Tab', backspace: 'Backspace' };
+  const KEY: Record<string, string> = { esc: 'Escape', enter: 'Return', up: 'Up', down: 'Down', left: 'Left', right: 'Right', plus: 'Plus', tab: 'Tab', backspace: 'Backspace' };
   const parts = keys.split('+');
   const key = parts.at(-1) ?? '';
   return [...parts.slice(0, -1).map((m) => MOD[m] ?? m), KEY[key] ?? (key.length === 1 ? key.toUpperCase() : key)].join('+');

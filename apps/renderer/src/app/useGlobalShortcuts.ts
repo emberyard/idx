@@ -110,6 +110,10 @@ export function useGlobalShortcuts() {
     // ticket 109: an empty sandbox project, opened like any project.
     'sandbox.new': () => void actions.newSandbox(),
     'claude.terminal': () => void actions.newClaudeTerminal(),
+    // ticket 217: chat columns.
+    'column.new': () => actions.newColumn(),
+    'column.prev': () => actions.moveColumnFocus(-1),
+    'column.next': () => actions.moveColumnFocus(1),
     // ticket 53 (D3): ⌘W closes what has focus (store/closeFocused.ts). An open dialog or menu keeps it (Esc closes those).
     'close.focused': () => { if (useOverlayStore.getState().count === 0) void actions.closeFocused(focusedPaneNow()); },
     'tab.reopen': () => void actions.reopenClosed(),

@@ -16,7 +16,7 @@ import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { HomeHero } from '../home/HomeHero';
 import { ProjectsHome, type ProjectsHomeHandle } from '../home/ProjectsHome';
 import { poppedSession } from '../store/selectors';
-import { useChatFocused, useChatSessionId } from '../store/chatScope';
+import { useChatFocused, useChatScope, useChatSessionId } from '../store/chatScope';
 import { PoppedOutStub } from '../views/PoppedOutStub';
 import { EMPTY_MESSAGES, EMPTY_PERMISSIONS } from '../store/store';
 import { type DragEvent, useEffect, useRef, useState } from 'react';
@@ -35,6 +35,7 @@ export function ChatView() {
   const sessionId = useChatSessionId();
   // ticket 217: in a chat column only the focused one owns the window keys (else Fork would run once per column).
   const focused = useChatFocused();
+  const multi = (useChatScope()?.columns ?? 1) > 1;
   const inViewWindow = useIdx((s) => s.windowKind === 'view');
   const empty = useEmptyChat(sessionId);
   const actions = useActions();
@@ -125,7 +126,7 @@ export function ChatView() {
         </div>
       ) : null}
       {/* A popped-out chat shows this row in its title bar (ViewWindow), not twice. */}
-      {centred || inViewWindow ? null : <SessionHeader />}
+      {(centred && !multi) || inViewWindow ? null : <SessionHeader />}
       {/* ticket 66: on the projects home the quick-chat composer sits near the top; the projects list fills the space below. */}
       <div className={cn('relative flex min-h-0 flex-col', home ? 'flex-none' : 'flex-1 basis-0')}>
         {!centred && findOpen ? <FindBar key={find} scope={scroller} version={messages} onClose={() => { setFindOpen(false); actions.focusComposer(); }} /> : null}

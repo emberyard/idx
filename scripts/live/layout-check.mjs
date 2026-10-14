@@ -29,7 +29,9 @@ import { hostRpc, launch, log, rendererFor, results, sleep, until } from './lib.
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-layout-'));
 mkdirSync(OUT, { recursive: true });
 const DIR = mkdtempSync(join(tmpdir(), 'idx-layout-scratch-'));
-const PORTS = { cdp: 9483, inspector: 9484 };
+// IDX_LIVE_PORT_OFFSET: a second live run at the same time (another agent) shifts every debug port.
+const PORT_OFFSET = Number(process.env.IDX_LIVE_PORT_OFFSET ?? 0);
+const PORTS = { cdp: 9483 + PORT_OFFSET, inspector: 9484 + PORT_OFFSET };
 const { list, check } = results();
 const SIZES = [[360, 640], [520, 760], [700, 500], [900, 520], [1280, 720], [1920, 1080], [3840, 2160], [5000, 1000]];
 const LONG = 'Averyveryverylongprojectnamewithoutanyspacesatall'.repeat(4);

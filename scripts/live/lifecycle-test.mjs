@@ -36,7 +36,9 @@ const CAP = opt('--cap', AUTO ? 10 : 6); // auto: what the budget below computes
 const CHECK_MS = 2000;
 const FAKE_MB = 60;
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-lifecycle-scratch-')));
-const PORTS = { cdp: 9491, inspector: 9492 };
+// IDX_LIVE_PORT_OFFSET: a second live run at the same time (another agent) shifts every debug port.
+const PORT_OFFSET = Number(process.env.IDX_LIVE_PORT_OFFSET ?? 0);
+const PORTS = { cdp: 9491 + PORT_OFFSET, inspector: 9492 + PORT_OFFSET };
 const { list, check } = results();
 const numbers = { chats: CHATS, idleMs: IDLE_MS, cap: CAP, fakeCliMb: FAKE_MB, auto: AUTO };
 // Automatic mode: a pretend Mac (4000 MB, 3000 MB available, 100 MB per chat) and fast timings, re-read from this file at every refresh.

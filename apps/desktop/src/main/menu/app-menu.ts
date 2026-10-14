@@ -107,6 +107,7 @@ export function buildAppMenuTemplate(d: AppMenuDeps): MenuItemConstructorOptions
       submenu: [
         sc('composer.focus'),
         sc('turn.stop'),
+        sc('column.new'),
         sep,
         sc('session.rename'),
         sc('session.fork'),
@@ -129,6 +130,8 @@ export function buildAppMenuTemplate(d: AppMenuDeps): MenuItemConstructorOptions
         sc('project.quickSwitch'),
         sc('session.prev'),
         sc('session.next'),
+        sc('column.prev'),
+        sc('column.next'),
         sep,
         ...SLOTS.map((n): MenuItemConstructorOptions => ({ label: `Project ${n}`, accelerator: shortcutAccelerator(projectSlotKeys(n)), click: () => d.send(`select-project-${n}`) })),
       ],

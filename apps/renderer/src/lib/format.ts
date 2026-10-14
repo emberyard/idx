@@ -39,7 +39,7 @@ export function formatAge(ms: number): string {
   return `${Math.floor(h / perDay)}d`;
 }
 
-const GLYPH: Record<string, string> = { mod: '⌘', shift: '⇧', alt: '⌥', ctrl: '⌃', enter: '↵', up: '↑', down: '↓', esc: 'Esc', tab: '⇥', plus: '+', backspace: '⌫' };
+const GLYPH: Record<string, string> = { mod: '⌘', shift: '⇧', alt: '⌥', ctrl: '⌃', enter: '↵', up: '↑', down: '↓', left: '←', right: '→', esc: 'Esc', tab: '⇥', plus: '+', backspace: '⌫' };
 export function formatShortcut(keys: string): string {
   return keys
     .split('+')

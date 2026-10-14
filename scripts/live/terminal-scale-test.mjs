@@ -27,7 +27,9 @@ mkdirSync(OUT, { recursive: true });
 const TABS = opt('--tabs-per-window', 40);
 const CLAUDES = opt('--claude-per-window', 10);
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-terms-scratch-')));
-const PORTS = { cdp: 9481, inspector: 9482 };
+// IDX_LIVE_PORT_OFFSET: a second live run at the same time (another agent) shifts every debug port.
+const PORT_OFFSET = Number(process.env.IDX_LIVE_PORT_OFFSET ?? 0);
+const PORTS = { cdp: 9481 + PORT_OFFSET, inspector: 9482 + PORT_OFFSET };
 const FAKE_LOG = join(DIR, 'fake-claude.jsonl');
 const { list, check } = results();
 const numbers = {};

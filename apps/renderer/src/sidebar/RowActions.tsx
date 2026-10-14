@@ -1,17 +1,21 @@
-import { Ellipsis, ExternalLink } from 'lucide-react';
+import { Columns2, Ellipsis, ExternalLink } from 'lucide-react';
 import type { DragEvent, MouseEvent, Ref } from 'react';
 import { cn } from '../lib/cn';
+import { CHAT_DRAG_MIME } from '../store/columns';
 import { DropdownMenu, IconButton, type MenuEntry, Tooltip } from '../ui';
 
 export const OPEN_OWN_WINDOW = 'Open in new window';
+export const OPEN_NEW_COLUMN = 'Open in new column';
 
 /**
  * ticket 66: a sidebar / home row's hover actions: "Open in new window" (visible on hover and keyboard focus) and the ⋯ menu
  * (also the row's right-click menu). Opacity only (design language §7.0).
  */
-export function RowActions({ label, onOpenWindow, menuOpen, onMenuOpenChange, entries, dotsRef, className }: {
+export function RowActions({ label, onOpenWindow, onOpenColumn, menuOpen, onMenuOpenChange, entries, dotsRef, className }: {
   label: string;
   onOpenWindow?: (() => void) | undefined;
+  /** ticket 217: a chat row on a wide window: open it in a new column beside the chat in focus. */
+  onOpenColumn?: (() => void) | undefined;
   menuOpen: boolean;
   onMenuOpenChange(open: boolean): void;
   entries: () => MenuEntry[];
@@ -21,6 +25,11 @@ export function RowActions({ label, onOpenWindow, menuOpen, onMenuOpenChange, en
   return (
     <div className={cn('absolute right-1 top-1 flex items-center gap-0.5 opacity-0 transition-quick group-hover:opacity-100 focus-within:opacity-100',
       menuOpen && 'opacity-100', className)}>
+      {onOpenColumn ? (
+        <Tooltip label={OPEN_NEW_COLUMN}>
+          <IconButton label={OPEN_NEW_COLUMN} size="xs" variant="ghost-muted" onClick={onOpenColumn}><Columns2 /></IconButton>
+        </Tooltip>
+      ) : null}
       {onOpenWindow ? (
         <Tooltip label={OPEN_OWN_WINDOW}>
           <IconButton label={OPEN_OWN_WINDOW} size="xs" variant="ghost-muted" onClick={onOpenWindow}><ExternalLink /></IconButton>
@@ -58,7 +67,7 @@ const disarm = (e: { currentTarget: EventTarget | null }) => { if (e.currentTarg
  */
 export { disarm as disarmDrag };
 
-export function dragOutProps(title: string, onOut: () => void) {
+export function dragOutProps(title: string, onOut: () => void, chatId?: string) {
   let left = false;
   const onLeave = (e: globalThis.DragEvent) => {
     if (e.relatedTarget === null && (e.clientX <= 0 || e.clientY <= 0 || e.clientX >= window.innerWidth || e.clientY >= window.innerHeight)) left = true;
@@ -70,6 +79,8 @@ export function dragOutProps(title: string, onOut: () => void) {
       left = false;
       e.dataTransfer.effectAllowed = 'move';
       e.dataTransfer.setData('text/plain', title);
+      // ticket 217: dropped on the chat area of a wide window, the chat opens in a new column.
+      if (chatId) e.dataTransfer.setData(CHAT_DRAG_MIME, chatId);
       document.addEventListener('dragleave', onLeave);
       document.addEventListener('dragenter', onEnter);
     },
