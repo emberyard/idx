@@ -8,7 +8,7 @@ import { plural } from '../lib/format';
 import { uid } from '../lib/uid';
 import { toast } from '../ui/Toast';
 import { loadMessages, loadSessions, loadUntilMessage } from './hydrate';
-import { modeForProject, rememberMode } from './modes';
+import { modeForProject, pickMode, rememberMode } from './modes';
 import { type ChatSurface, surfaceForProject, usePrefs } from '../theme/prefs';
 import { chatTerminalTab } from '../chat/ChatTerminal';
 import { profileForProject, rememberProfile, sortProfiles } from './profiles';
@@ -1155,7 +1155,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       const sessionOnly = usePrefs.getState().alwaysBypass && selectActiveSessionId(get()) !== null;
       if (!sessionOnly) set((s) => ({ draft: { ...s.draft, mode } }));
       const projectId = get().activeProjectId;
-      rememberMode(projectId, mode);
+      pickMode(projectId, mode);
       await withSession((sessionId) => client.call('session.setMode', { sessionId, mode }).catch(fail("Couldn't switch mode")))();
     },
     setDraftProfile: (profileId) => {

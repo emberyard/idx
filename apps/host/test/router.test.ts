@@ -69,9 +69,9 @@ describe('registerCoreHandlers', () => {
     await expect(call('shellEnv.refresh', {})).rejects.toMatchObject({ code: RpcErrorCode.NotFound });
   });
 
-  it('registers every method except terminal.*, files.* and yantra.* (IDX-114: its own module)', () => {
+  it('registers every method except terminal.*, files.*, yantra.*, trust.* and permissions.* (own modules)', () => {
     const { handlers } = wire();
-    const expected = Object.keys(methods).filter((m) => !m.startsWith('terminal.') && !m.startsWith('files.') && !m.startsWith('yantra.')).sort();
+    const expected = Object.keys(methods).filter((m) => !m.startsWith('terminal.') && !m.startsWith('files.') && !m.startsWith('yantra.') && !m.startsWith('trust.') && !m.startsWith('permissions.')).sort();
     expect([...handlers.keys()].sort()).toEqual(expected);
   });
 

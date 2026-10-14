@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import type { PermissionMode } from '../host/rpc';
 import { SettingsView } from '../settings/SettingsView';
 import { createActions } from '../store/actions';
-import { modeForProject, rememberMode } from '../store/modes';
+import { TRUST_LEVELS, trustLevelMode, trustLevelOfMode } from '#config';
+import { bypassConfirmed, globalTrust, modeForProject, pickMode, rememberMode, setGlobalTrust, setProjectTrust } from '../store/modes';
 import { createIdxStore } from '../store/store';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProfile, makeProject, makeSession } from '../test/fixtures';
@@ -79,40 +80,90 @@ describe('Always use Bypass (IDX-26)', () => {
     expect(chip).toHaveClass('text-error-foreground');
   });
 
-  it('Settings ▸ Permissions: the first switch-on shows the one-time sheet (Cancel keeps it off); later switches apply directly', async () => {
+  it('Settings ▸ Trust & permissions: the first Full access shows the one-time sheet (Cancel keeps it off); later switches apply directly', async () => {
+    usePrefs.getState().update({ defaultMode: 'ask' });
     const { user, store } = renderWithIdx(<SettingsView />, { state: { view: 'settings', settingsSection: 'permissions', draft: { model: null, mode: 'ask', profileId: null } } });
-    expect(screen.getByRole('heading', { name: 'Permissions' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Trust & permissions' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Default permission mode: Ask first' })).toBeInTheDocument();
-    const group = screen.getByRole('tablist', { name: 'Always use Bypass' });
-    expect(within(group).getByRole('tab', { name: 'Off' })).toHaveAttribute('aria-selected', 'true');
+    const group = screen.getByRole('tablist', { name: 'Trust level' });
+    expect(within(group).getByRole('tab', { name: 'Careful' })).toHaveAttribute('aria-selected', 'true');
 
-    await user.click(within(group).getByRole('tab', { name: 'On' }));
-    const sheet = screen.getByRole('dialog', { name: 'Always use Bypass?' });
-    expect(sheet).toHaveTextContent('Runs every tool without asking');
+    await user.click(within(group).getByRole('tab', { name: 'Full access' }));
+    const sheet = screen.getByRole('dialog', { name: /Turn on Full access\?/ });
+    expect(sheet).toHaveTextContent('without asking');
     expect(sheet).toHaveTextContent('folders you trust');
     expect(within(sheet).getByRole('button', { name: 'Cancel' })).toHaveFocus();
     await user.click(within(sheet).getByRole('button', { name: 'Cancel' }));
     expect(usePrefs.getState().alwaysBypass).toBe(false);
 
-    await user.click(within(group).getByRole('tab', { name: 'On' }));
-    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Enable' }));
+    await user.click(within(group).getByRole('tab', { name: 'Full access' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Turn on' }));
     expect(usePrefs.getState()).toMatchObject({ alwaysBypass: true, alwaysBypassIntroduced: true });
     expect(JSON.parse(localStorage.getItem('idx.prefs') ?? '{}')).toMatchObject({ alwaysBypass: true });
+    store.setState((s) => ({ draft: { ...s.draft, mode: modeForProject(s.activeProjectId) } }));
     expect(store.getState().draft.mode).toBe('bypass');
 
-    await user.click(within(group).getByRole('tab', { name: 'Off' }));
-    expect(usePrefs.getState().alwaysBypass).toBe(false);
-    await user.click(within(group).getByRole('tab', { name: 'On' }));
+    await user.click(within(group).getByRole('tab', { name: 'Balanced' }));
+    expect(usePrefs.getState()).toMatchObject({ alwaysBypass: false, defaultMode: 'accept-edits' });
+    await user.click(within(group).getByRole('tab', { name: 'Full access' }));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(usePrefs.getState().alwaysBypass).toBe(true);
   });
 
   it('with it on, picking Bypass as the Settings default skips the confirm too', async () => {
-    usePrefs.getState().update({ alwaysBypass: true });
+    usePrefs.getState().update({ alwaysBypass: true, defaultMode: 'ask' });
     const { user } = renderWithIdx(<SettingsView />, { state: { view: 'settings', settingsSection: 'permissions' } });
     await user.click(screen.getByRole('button', { name: 'Default permission mode: Ask first' }));
     await user.click(screen.getByRole('menuitemcheckbox', { name: /Bypass/ }));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(usePrefs.getState().defaultMode).toBe('bypass');
+  });
+});
+
+describe('Trust levels (ticket 169)', () => {
+  it('map to the CLI modes and a fresh install is Balanced', () => {
+    expect(DEFAULT_PREFS.defaultMode).toBe('accept-edits');
+    expect(trustLevelMode('careful')).toBe('ask');
+    expect(trustLevelMode('balanced')).toBe('accept-edits');
+    expect(trustLevelMode('full')).toBe('bypass');
+    expect(trustLevelOfMode('plan')).toBeNull();
+    expect(TRUST_LEVELS.balanced).toMatchObject({ claude: 'acceptEdits', gemini: 'auto_edit' });
+    expect(TRUST_LEVELS.full.claude).toBe('bypassPermissions');
+  });
+
+  it('a project level beats Full access and every remembered mode, and persists across a reload', () => {
+    usePrefs.getState().update({ alwaysBypass: true, modeByProject: { p1: 'plan' } });
+    setProjectTrust('p1', 'careful');
+    expect(modeForProject('p1')).toBe('ask');
+    expect(modeForProject('p2')).toBe('bypass');
+    expect(sanitizePrefs(JSON.parse(localStorage.getItem('idx.prefs') ?? '{}')).trustByProject).toEqual({ p1: 'careful' });
+    expect(usePrefs.getState().modeByProject.p1).toBeUndefined(); // a deliberate project pick replaces the old memory
+    setProjectTrust('p1', null);
+    expect(modeForProject('p1')).toBe('bypass');
+  });
+
+  it('a project set to Full access needs no further Bypass confirm; junk trust values are dropped', () => {
+    setProjectTrust('p1', 'full');
+    expect(bypassConfirmed('p1')).toBe(true);
+    expect(sanitizePrefs({ trustByProject: { a: 'full', b: 'root', c: 5 } }).trustByProject).toEqual({ a: 'full' });
+  });
+
+  it('Remember for this project: on, a composer pick becomes the project default and drops an older level; off, it stays with the chat', () => {
+    setProjectTrust('p1', 'full');
+    usePrefs.getState().update({ rememberModeChoice: false });
+    pickMode('p1', 'plan');
+    expect(usePrefs.getState()).toMatchObject({ modeByProject: {}, trustByProject: { p1: 'full' } });
+    usePrefs.getState().update({ rememberModeChoice: true });
+    pickMode('p1', 'plan');
+    expect(usePrefs.getState()).toMatchObject({ modeByProject: { p1: 'plan' }, trustByProject: {} });
+    expect(modeForProject('p1')).toBe('plan');
+  });
+
+  it('setGlobalTrust: Full is Always use Bypass; the other two set the default mode', () => {
+    setGlobalTrust('full');
+    expect(globalTrust()).toBe('full');
+    setGlobalTrust('careful');
+    expect(usePrefs.getState()).toMatchObject({ alwaysBypass: false, defaultMode: 'ask' });
+    expect(globalTrust()).toBe('careful');
   });
 });

@@ -1,3 +1,5 @@
+import { AGY_MODE, GEMINI_MODE } from '@idx/adapter-gemini'
+import { CLAUDE_TERMINAL_MODE } from '@idx/protocol/config'
 import { buildClaudeLaunchCommand, buildExecLine, shellQuote } from '@idx/salvage-pty'
 import type { TerminalOpenParams } from '@idx/protocol'
 import type { HandoffTarget } from '../sessions/session-service.js'
@@ -56,12 +58,14 @@ export async function planLaunch(p: TerminalOpenParams, deps: LaunchDeps, termin
         const m = /^(gemini|agy):(.+)$/.exec(t.providerSessionId)
         const [bin, flag] = m?.[1] === 'agy' ? ['agy', '--conversation'] : ['gemini', '--resume']
         // IDX-77: the resolved binary of the chat when known (same install = same session store).
-        return { cwd: t.cwd, profileId: t.profileId ?? p.profileId, launchLine: buildExecLine(t.cliPath ?? bin, [flag, m?.[2] ?? t.providerSessionId]), captureClaude: false }
+        // ticket 169: the chat's mode as the CLI's own flags (Gemini --approval-mode; agy --mode / --dangerously-skip-permissions).
+        const modeArgs = t.permissionMode ? (m?.[1] === 'agy' ? AGY_MODE : GEMINI_MODE)[t.permissionMode].args : []
+        return { cwd: t.cwd, profileId: t.profileId ?? p.profileId, launchLine: buildExecLine(t.cliPath ?? bin, [flag, m?.[2] ?? t.providerSessionId, ...modeArgs]), captureClaude: false }
       }
       return {
         cwd: t.cwd, profileId: t.profileId ?? p.profileId,
         // IDX-115: a chat with nothing said yet starts its conversation under the id IDX picked.
-        launchLine: buildClaudeLaunchCommand({ ...(t.fresh ? { sessionId: t.providerSessionId } : { resumeId: t.providerSessionId }), remoteControl: launch.remoteControl, settingsPath }),
+        launchLine: buildClaudeLaunchCommand({ ...(t.fresh ? { sessionId: t.providerSessionId } : { resumeId: t.providerSessionId }), remoteControl: launch.remoteControl, settingsPath, ...(t.permissionMode ? { permissionMode: CLAUDE_TERMINAL_MODE[t.permissionMode] } : {}) }),
         captureClaude: false,
       }
     }

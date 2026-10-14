@@ -1,4 +1,4 @@
-import { ACCOUNTS, DEFAULT_PERMISSION_MODE, MODELS, PERMISSION_MODES, geminiPermissionModes, permissionModeInfo } from '#config';
+import { ACCOUNTS, DEFAULT_PERMISSION_MODE, MODELS, PERMISSION_MODES, TRUST, geminiPermissionModes, permissionModeInfo } from '#config';
 import { ChevronDown, Cpu, Plus, ShieldCheck, ShieldOff, UserRound } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { PermissionMode, Profile } from '../host/rpc';
@@ -121,6 +121,7 @@ export function ModePicker() {
   // ticket 63: a chat not started yet begins in Claude Code's own default mode (like the terminal); say where it came from.
   const claudeMode = useClaudeDefaults((d) => d.defaults?.permissionMode ?? null);
   const alwaysBypass = usePrefs((p) => p.alwaysBypass);
+  const rememberChoice = usePrefs((p) => p.rememberModeChoice);
   const fromSettings = !hasChat && !alwaysBypass ? claudeMode : null;
   const [confirming, setConfirming] = useState(false);
   // ticket 98: a Gemini chat offers only the modes its CLI really has (from its own availableModes when known).
@@ -141,10 +142,17 @@ export function ModePicker() {
   return (
     <>
       <DropdownMenu label="Permission mode" side="top"
-        entries={PERMISSION_MODES.filter((m) => allowed.includes(m.id) || m.id === mode).map((m) => ({
-          kind: 'item', id: m.id, label: m.label, description: m.id === fromSettings ? `${m.description} · ${FROM_CLAUDE_SETTINGS}` : m.description,
-          checked: m.id === mode, destructive: m.dangerous, onSelect: () => choose(m.id),
-        }))}
+        entries={[
+          ...PERMISSION_MODES.filter((m) => allowed.includes(m.id) || m.id === mode).map((m): MenuEntry => ({
+            kind: 'item', id: m.id, label: m.label, description: m.id === fromSettings ? `${m.description} · ${FROM_CLAUDE_SETTINGS}` : m.description,
+            checked: m.id === mode, destructive: m.dangerous, onSelect: () => choose(m.id),
+          })),
+          // ticket 169: on = a pick also becomes the project's default for new chats; off = this chat only.
+          ...(projectId && !alwaysBypass ? [
+            { kind: 'separator', id: 'remember-sep' } as MenuEntry,
+            { kind: 'item', id: 'remember', label: TRUST.rememberChoice, description: rememberChoice ? 'On: new chats here start in this mode' : 'Off: this chat only', keepOpen: true, onSelect: () => usePrefs.getState().update({ rememberModeChoice: !rememberChoice }) } as MenuEntry,
+          ] : []),
+        ]}
         trigger={(p) => (
           <Button {...p} aria-label={`Mode: ${info.label}`} title={title} variant="ghost" data-picker="mode" className={cn(chipFor('mode'), info.dangerous && 'text-error-foreground [&_svg]:text-error-foreground')}>
             {info.dangerous ? <ShieldOff /> : <ShieldCheck />}<ChipLabel>{info.label}</ChipLabel><ChevronDown />

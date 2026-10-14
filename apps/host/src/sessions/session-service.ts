@@ -172,6 +172,8 @@ export interface HandoffTarget {
   cliPath?: string | undefined;
   /** IDX-115: no transcript exists yet: the terminal starts the conversation with `claude --session-id <id>`. */
   fresh?: boolean | undefined;
+  /** ticket 169: the chat's current permission mode (live, including mid-chat changes) so the terminal starts in it. */
+  permissionMode?: PermissionMode | undefined;
 }
 
 const isClaudeDriver = (d: SessionDriver): d is ClaudeSessionDriver =>
@@ -833,7 +835,8 @@ export class SessionService {
     this.update(id, {});
     this.startFollow(id);
     this.deps.log(`session ${id}: continuing in terminal${terminalId ? ` ${terminalId}` : ''}`);
-    return target;
+    const mode = this.get(id).permissionMode;
+    return mode ? { ...target, permissionMode: mode } : target;
   }
 
   /** IDX-77: Return to chat closes the terminal that holds a chat; wired by the host once terminals exist. */

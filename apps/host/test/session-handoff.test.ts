@@ -42,7 +42,7 @@ describe('SessionService.pauseForHandoff', () => {
     const s = await sessions.create({ projectId, kind: 'claude' });
     const t = await sessions.pauseForHandoff(s.id);
     expect(made[0]?.pauses).toBe(1);
-    expect(t).toEqual({ providerSessionId: `fake-${s.id}`, cwd: env.root, profileId: 'personal' });
+    expect(t).toEqual({ providerSessionId: `fake-${s.id}`, cwd: env.root, profileId: 'personal', permissionMode: 'ask' });
     expect(sessions.get(s.id).status).toBe('idle');
     await sessions.pauseForHandoff(s.id);
     expect(made[0]?.pauses).toBe(1); // already paused: no second pause, still hands off
