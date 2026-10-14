@@ -29,6 +29,24 @@ export class TurnTracker {
   #assistantError: string | undefined;
   /** The CLI's running cost estimate at the previous result (its total is cumulative per query()). */
   #lastTotalCost = 0;
+  /** IDX-155: the model of the turn's last main-thread assistant message. */
+  #model: string | undefined;
+
+  /** IDX-155: a main-thread assistant message's `message.model` (synthetic error replies are not a model). */
+  noteModel(model: unknown): void {
+    if (typeof model === 'string' && model !== '' && !model.startsWith('<')) this.#model = model;
+  }
+
+  /** IDX-155: the turn's model: the one that answered, else the result's busiest model (most output tokens). */
+  #turnModel(result: SDKResultMessage): string | undefined {
+    if (this.#model !== undefined) return this.#model;
+    let best: string | undefined;
+    let most = -1;
+    for (const [id, m] of Object.entries(result.modelUsage ?? {})) {
+      if (n(m.outputTokens) > most) { most = n(m.outputTokens); best = id; }
+    }
+    return best;
+  }
 
   observe(ev: MapperEvent): void {
     switch (ev.kind) {
@@ -63,6 +81,7 @@ export class TurnTracker {
     const models = Object.values(result.modelUsage ?? {});
     const modelIn = models.reduce((s, m) => s + n(m.inputTokens) + n(m.cacheReadInputTokens) + n(m.cacheCreationInputTokens), 0);
     const modelOut = models.reduce((s, m) => s + n(m.outputTokens), 0);
+    const model = this.#turnModel(result);
     return {
       type: 'usage',
       inputTokens: n(u['input_tokens']) + n(u['cache_read_input_tokens']) + n(u['cache_creation_input_tokens']),
@@ -71,6 +90,7 @@ export class TurnTracker {
       costUsd,
       totalCostUsd: total,
       totalTokens: modelIn + modelOut,
+      ...(model === undefined ? {} : { model }),
     };
   }
 
@@ -89,6 +109,7 @@ export class TurnTracker {
     this.#changes = [];
     this.#toolCount = 0;
     this.#assistantError = undefined;
+    this.#model = undefined;
     const summary: DriverMessage | undefined = parts.length > 0
       ? { id: ctx.summaryId, sessionId: ctx.sessionId, role: 'system', parts, ts: ctx.now }
       : undefined;

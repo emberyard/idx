@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { DriverMessage, DriverPermission, StatusEvent } from '@idx/protocol/driver'
-import { GeminiAcpDriver } from './acp-driver.js'
+import { GeminiAcpDriver, turnModel } from './acp-driver.js'
 import { loadFixture, replay, type FixtureLine } from './acp-replay.js'
 
 /** Recorded 2026-10-13 from the real gemini 0.63.0 `--acp` (model calls served by a local stub; see the PR). */
@@ -68,7 +68,7 @@ describe('GeminiAcpDriver (recorded gemini 0.63.0 exchange)', () => {
     expect(summary.parts).toEqual(expect.arrayContaining([
       expect.objectContaining({ type: 'worked', toolCount: 1 }),
       { type: 'files_changed', files: [{ path: `${CWD}/hello.txt`, add: 1, del: 0 }] },
-      expect.objectContaining({ type: 'usage', inputTokens: 240, outputTokens: 24, costUsd: 0 }),
+      expect.objectContaining({ type: 'usage', inputTokens: 240, outputTokens: 24, costUsd: 0, model: 'gemini-2.5-pro' }),
     ]))
     const reply = [...t.messages.values()].filter((m) => m.role === 'assistant').map((m) => m.parts.map((x) => ('text' in x ? x.text : x.type)).join(''))
     expect(reply).toEqual(['tool_use', 'Done: write_file finished.'])
@@ -298,5 +298,14 @@ describe('GeminiAcpDriver (recorded gemini 0.63.0 exchange)', () => {
       expect(last(st)).toBe('idle')
       await d.stop()
     })
+  })
+})
+
+describe('turnModel (IDX-155)', () => {
+  it('names the model with the most output tokens, never auto; nothing when none is reported', () => {
+    expect(turnModel([{ model: 'g-small', token_count: { output_tokens: 2 } }, { model: 'g-big', token_count: { output_tokens: 9 } }])).toBe('g-big')
+    expect(turnModel([{ model: 'auto', token_count: { output_tokens: 50 } }, { model: 'g-1', token_count: { output_tokens: 1 } }])).toBe('g-1')
+    expect(turnModel([])).toBeUndefined()
+    expect(turnModel(undefined)).toBeUndefined()
   })
 })

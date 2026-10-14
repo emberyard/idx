@@ -655,6 +655,14 @@ export const MODELS = {
   },
   /** Section label above the list: the provider of the chat's agent. */
   providerLabel: { claude: 'Claude', gemini: 'Gemini' },
+  /**
+   * IDX-155: the quiet transcript line when the user switches a chat's model or account after it has turns
+   * (a `notice` kind `info`). Never on chat start.
+   */
+  switched: {
+    idPrefix: 'notice:switch:',
+    title: (model: string, account: string) => `Switched to ${model} · ${account}`,
+  },
   /** A CLI description longer than this is cut with an ellipsis. */
   descriptionMaxChars: 56,
   /**
