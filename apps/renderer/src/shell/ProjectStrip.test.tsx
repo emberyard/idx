@@ -164,9 +164,11 @@ it('tab menu: Reveal in Finder, Open in editor and Open terminal here act on tha
   const { user, store } = renderWithIdx(<ProjectStrip />, { state: withPath });
   await menuFor(/sandbox-7/);
   // ticket 113: the same "Open in" group as every other place menu.
+  await user.click(screen.getByRole('menuitem', { name: 'Open in' })); // ticket 204: the targets open in place
   await user.click(screen.getByRole('menuitem', { name: /^Finder/ }));
   expect(pm().revealInFinder).toHaveBeenCalledWith('/sb/seven');
   await menuFor(/sandbox-7/);
+  await user.click(screen.getByRole('menuitem', { name: 'Open in' }));
   await user.click(await screen.findByRole('menuitem', { name: /^Cursor/ }));
   expect(pm().openInEditor).toHaveBeenCalledWith('/sb/seven', 'cursor');
   await menuFor(/sandbox-7/);
