@@ -1732,9 +1732,18 @@ export class SessionService {
       history.messages.forEach((m, i) => { if (known_.has(m.id)) lastKnown = i; });
       const fresh = history.messages.slice(lastKnown + 1).filter((m) => !known_.has(m.id));
       this.store.setTranscriptMark(id, mark);
+      // IDX-145: only conversation turns (a prompt, a reply, a tool step) are "added outside IDX". The CLI's own lines
+      // after IDX's turn (a slash command's output, `!` bash, memory notes) are shown quietly in place: no "Updated
+      // from terminal" marker, no restart (the compaction rows themselves never reach here: loadClaudeHistory skips them).
+      const turns = fresh.filter((m) => m.role !== 'system');
+      if (turns.length === 0 && fresh.length > 0) {
+        for (const m of fresh) this.emit(id, { type: 'message', message: this.store.upsertMessage({ id: m.id, sessionId: id, role: m.role, parts: m.parts, ts: now }) });
+        return false;
+      }
       if (fresh.length === 0) {
         // Shorter than before (a terminal /rewind): nothing to show, but a running CLI holds the longer history.
-        const rewound = known.rows !== undefined && mark.rows !== undefined && mark.rows < known.rows;
+        // A compaction also shortens the chain; that is not a rewind (IDX-145).
+        const rewound = !history.compacted && known.rows !== undefined && mark.rows !== undefined && mark.rows < known.rows;
         if (rewound && entry && !entry.paused) {
           this.deps.log(`session ${id}: transcript rewound outside IDX; restarting its Claude process`);
           await this.stop(id);
@@ -1746,13 +1755,13 @@ export class SessionService {
       // Checked against the whole main chain (not the mark's bounded tail). A compaction drops the rows before its
       // boundary from the chain without branching: not a fork.
       const chainRows = await (fns ?? realSessionFns).getSessionMessages(session.providerSessionId, { dir });
-      const compacted = chainRows.some((r) => (r as { type: string }).type === 'system');
+      const compacted = history.compacted || chainRows.some((r) => (r as { type: string }).type === 'system');
       // A branch from an earlier point shares a prefix with what the chat had; a chain sharing nothing was rewritten
       // (compaction), not branched.
       const knownIds = new Set(known.ids ?? []);
       const sharesPrefix = knownIds.size === 0 || chainRows.some((r) => knownIds.has(r.uuid));
       const fork = known.leaf !== null && !compacted && sharesPrefix && !chainRows.some((r) => r.uuid === known.leaf);
-      this.showSynced(id, fresh, { count: fresh.length, key: o.markerKey ?? mark.leaf ?? String(now), now, fork, ...(fork && known.leaf ? { chatLeaf: known.leaf } : {}) });
+      this.showSynced(id, fresh, { count: turns.length, key: o.markerKey ?? mark.leaf ?? String(now), now, fork, ...(fork && known.leaf ? { chatLeaf: known.leaf } : {}) });
       for (const c of history.checkpoints) if (!known_.has(c.messageId)) this.store.setCheckpoint(c.messageId, c.checkpointId);
       this.deps.log(`session ${id}: ${fresh.length} message(s) added outside IDX${fork ? ' (from an earlier point)' : ''}; reloaded before continuing`);
       if (entry && !entry.paused) await this.stop(id);

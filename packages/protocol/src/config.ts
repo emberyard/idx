@@ -1776,6 +1776,45 @@ export const AGENT_ACTIVITY = {
 } as const;
 
 /**
+ * IDX-144: the XML-ish wrappers Claude Code writes into user-role transcript rows that are not the user's words. Read
+ * from the CLI itself (Claude Code 2.1.x bundle: `w8e` bash/local-command tags, `d4` display-stripped tags), not guessed.
+ * A row made only of these is the CLI's own bookkeeping: a slash command echo, its output, `!` bash mode, `#` memory, a
+ * background-task note or injected context. IDX renders them as calm system lines (or not at all), never as raw tags.
+ */
+export const CLI_MARKUP = {
+  /** A slash command the user ran (`/compact`, `/model opus`): shown as the prompt "/name args". */
+  command: { name: 'command-name', message: 'command-message', args: 'command-args', contents: 'command-contents', skill: 'skill-format' },
+  /** Output of a local slash command; stderr = the command failed. */
+  localStdout: 'local-command-stdout',
+  localStderr: 'local-command-stderr',
+  /** The CLI's note to the model that the next rows are a local command: never shown. */
+  localCaveat: 'local-command-caveat',
+  /** `!` bash mode: the command and its output. */
+  bash: { input: 'bash-input', stdout: 'bash-stdout', stderr: 'bash-stderr', exitCode: 'bash-exit-code' },
+  /** `#` memory: a line the user saved to CLAUDE.md. */
+  memoryInput: 'user-memory-input',
+  /** Context the CLI injects as a user row (never the user's words): a row made only of these is hidden. */
+  hidden: [
+    'system-reminder', 'system_reminder', 'task-notification', 'tick', 'channel', 'teammate-message', 'cross-session-message',
+    'agent-message', 'fetched-web-content', 'coordinator-relay', 'mcp-resource-update', 'mcp-polling-update', 'user-prompt-submit-hook',
+    'post-tool-use-hook', 'persisted-output', 'function_results', 'tool_use_error', 'sandbox_violations', 'total_tokens',
+    'remote-review', 'remote-review-progress', 'slack-ping', 'slack-tag-message', 'ide_selection', 'ide_opened_file', 'fork-boilerplate',
+  ] as readonly string[],
+  /** What /compact prints; the compaction notice already says it. */
+  compactOutput: /^\s*Compacted\b/,
+  /** The CLI's "no content" stdout (nothing worth a line). */
+  emptyOutput: ['(no content)', ''] as readonly string[],
+  /** Output lines longer than this go into the notice's detail; the title keeps the first line. */
+  titleMaxChars: 200,
+  copy: {
+    commandFailed: (name: string) => `${name} failed`,
+    commandOutput: (name: string) => `${name}`,
+    bashRan: (cmd: string) => `Ran ! ${cmd}`,
+    memorySaved: 'Saved to memory',
+  },
+} as const;
+
+/**
  * IDX-50: the DMG window. electron-builder sizes the window from the 1x background (`background` + its `@2x`
  * sibling, merged into a HiDPI tiff by dmg-builder), so `window` is the background's 1x size in points. Icon
  * centres are in the same space; the background art (scripts/dmg-background.ts) is drawn around them.

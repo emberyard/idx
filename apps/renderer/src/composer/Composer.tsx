@@ -49,9 +49,12 @@ function takeDraft(store: IdxStore, key: string): SavedDraft | null {
   return saved;
 }
 
-/** Home and an empty sandbox are a fresh chat; in a project the composer asks for a change. */
+/**
+ * Home and an empty sandbox are a fresh chat. ticket 149: a chat under way is asked, not only told to change code ("Describe
+ * the change" read oddly in a sandbox chat about screenshots).
+ */
 const composerPlaceholder = (emptySandbox: boolean): string =>
-  emptySandbox ? 'Start a chat · @ for files · / for commands' : 'Describe the change · @ for files · / for commands';
+  emptySandbox ? 'Start a chat · @ for files · / for commands' : 'Ask or describe a change · @ for files · / for commands';
 
 /**
  * `onLeave` (Home): ↓ with the caret at the end, or ↑ at the start, hands the keyboard to the list below;

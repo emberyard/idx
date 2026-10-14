@@ -11,15 +11,16 @@ import { FilesChangedCard } from './FilesChangedCard';
 import { LazyMarkdown as Markdown } from './LazyMarkdown';
 import { StreamingMarkdown } from './StreamingMarkdown';
 import type { TimelineItem } from './timeline';
+import { useMetered } from './usage';
 import { WorkRow } from './WorkRow';
 import { plural } from '../lib/format';
 
 type WorkItem = Extract<TimelineItem, { kind: 'work' }>;
 
 /** Only a running turn ticks ("Working for 12s"); settled rows never re-render on the clock. */
-function LiveWorkRow({ item }: { item: WorkItem }) {
+function LiveWorkRow({ item, metered }: { item: WorkItem; metered: boolean }) {
   const now = useNow(RENDERER.clockTickMs);
-  return <WorkRow item={item} now={now} />;
+  return <WorkRow item={item} now={now} metered={metered} />;
 }
 
 interface RowProps {
@@ -50,7 +51,7 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
   return (
     <div data-queued className={cn('flex flex-col items-end gap-1', enter && 'animate-message-in')}>
       <div data-bubble className="flex min-w-0 max-w-bubble-max flex-col gap-2 rounded-2xl border border-dashed border-border px-3.5 py-2.5 text-prose text-muted-foreground">
-        <BubbleAttachments paths={item.images} />
+        <BubbleAttachments paths={item.images} names={item.imageNames} />
         {item.text ? <p className="whitespace-pre-wrap wrap-anywhere">{item.text}</p> : null}
       </div>
       <div className="flex items-center gap-1 text-xs text-muted-foreground">
@@ -98,21 +99,23 @@ function SyncedDivider({ item, sessionId }: { item: Extract<TimelineItem, { kind
 
 function Row({ item, sessionId, latest, enter: enterProp }: RowProps) {
   const [enter] = useState(enterProp === true);
+  const metered = useMetered(sessionId);
   switch (item.kind) {
     case 'synced':
       return <SyncedDivider item={item} sessionId={sessionId} />;
     case 'user':
       if (item.queued) return <QueuedBubble item={item} sessionId={sessionId} enter={enter} />;
       return (
-        <div className={cn('flex justify-end', enter && 'animate-message-in')}>
+        // ticket 149: prompts sent back to back (queued while Claude worked, answered together) sit close as one group.
+        <div data-user-row className={cn('flex justify-end [[data-user-row]+&]:-mt-4', enter && 'animate-message-in')}>
           <div data-bubble className="flex min-w-0 max-w-bubble-max flex-col gap-2 rounded-2xl bg-message px-3.5 py-2.5 text-prose">
-            <BubbleAttachments paths={item.images} />
+            <BubbleAttachments paths={item.images} names={item.imageNames} />
             {item.text ? <p className="whitespace-pre-wrap wrap-anywhere">{item.text}</p> : null}
           </div>
         </div>
       );
     case 'work':
-      return item.live ? <LiveWorkRow item={item} /> : <WorkRow item={item} now={0} />;
+      return item.live ? <LiveWorkRow item={item} metered={metered} /> : <WorkRow item={item} now={0} metered={metered} />;
     case 'text':
       // Only a reply that is streaming fades in. A row that mounts finished (a whole answer arriving at once,
       // history, switching sessions) renders at full opacity: `stream-in` starts from 0 on every mount.
@@ -136,7 +139,7 @@ function Row({ item, sessionId, latest, enter: enterProp }: RowProps) {
     case 'agent':
       return <SubagentCard item={item} sessionId={sessionId} />;
     case 'notice':
-      return <NoticeRow part={item.part} />;
+      return <NoticeRow part={item.part} group={item.group} />;
   }
 }
 
@@ -147,7 +150,8 @@ export function sameRow(a: TimelineItem, b: TimelineItem): boolean {
     return a.id === b.id && a.text === b.text && a.streaming === b.streaming
       && a.answer?.markdown === b.answer?.markdown && a.answer?.promptId === b.answer?.promptId && a.answer?.usage === b.answer?.usage;
   }
-  if (a.kind === 'user' && b.kind === 'user') return a.id === b.id && a.queued === b.queued && a.text === b.text && a.images.join('\n') === b.images.join('\n');
+  if (a.kind === 'user' && b.kind === 'user') return a.id === b.id && a.queued === b.queued && a.text === b.text && a.images.join('\n') === b.images.join('\n') && (a.imageNames ?? []).join('\n') === (b.imageNames ?? []).join('\n');
+  if (a.kind === 'notice' && b.kind === 'notice') return a.id === b.id && a.part === b.part && a.group === b.group;
   if (a.kind === 'synced' && b.kind === 'synced') return a.id === b.id && a.count === b.count && a.note === b.note && a.fork === b.fork && a.branchable === b.branchable;
   return false;
 }

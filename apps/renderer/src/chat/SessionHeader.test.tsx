@@ -50,8 +50,9 @@ describe('SessionHeader', () => {
     const usage = { type: 'usage' as const, inputTokens: 7000, outputTokens: 300, durationMs: 43000, costUsd: 0, totalCostUsd: 0, totalTokens: 7300 };
     const { user } = renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: g },
       messages: { s1: [makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', parts: [textPart('Hi.'), usage as never] })] } } });
-    expect(screen.getByTestId('session-usage')).toHaveTextContent('7.3k tokens');
-    expect(screen.getByTestId('session-usage').textContent).not.toContain('$');
+    // ticket 147: a Gemini sign-in is not metered: no running total chip at all (and never a "$").
+    expect(screen.queryByTestId('session-usage')).toBeNull();
+    expect(document.body.textContent).not.toContain('$');
     const menu = await openMenu(user);
     const labels = within(menu).getAllByRole('menuitem').map((m) => m.textContent ?? '');
     expect(labels.some((l) => l.startsWith('Fork'))).toBe(false);

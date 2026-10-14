@@ -14,7 +14,7 @@ import { chatSections, projectLabel, projectChats, projectSummary, selectActiveS
 import { Badge, StatusGlyph, Truncate } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
 import { PROJECT_MIME } from '../shell/drag';
-import { RowActions } from './RowActions';
+import { RowActions, disarmDrag, pressToDrag } from './RowActions';
 import { SessionRow } from './SessionRow';
 import { useStableOrder } from './stableOrder';
 
@@ -64,15 +64,15 @@ export function ProjectRow({ project, now, pin }: { project: Project; now: numbe
     <li className="flex flex-col" data-project-row={project.id} data-expanded={expanded || undefined}>
       <div className="group relative" data-menu-open={menuOpen || undefined}>
         <div className={cn('flex min-h-row-slim items-center rounded-md transition-quick', active && !activeSession ? 'bg-sidebar-row-active' : 'hover:bg-sidebar-row-hover')}>
-          <button type="button" aria-expanded={expanded} aria-label={expanded ? `Collapse ${project.name}` : `Expand ${project.name}`}
+          <button type="button" aria-expanded={expanded} aria-label={expanded ? `Collapse ${projectLabel(project)}` : `Expand ${projectLabel(project)}`}
             onClick={() => actions.toggleExpanded(project.id)}
             className="flex h-row-slim w-6 shrink-0 items-center justify-center rounded-md text-sidebar-muted-foreground transition-quick hover:text-sidebar-foreground">
             <ChevronRight aria-hidden className={cn('size-icon-sm transition-quick', expanded && 'rotate-90')} />
           </button>
-          <button type="button" aria-current={active || undefined} onClick={open}
-            draggable
+          <button type="button" data-project-open aria-current={active || undefined} onClick={open}
+            {...pressToDrag}
             onDragStart={(e) => { e.dataTransfer.setData(PROJECT_MIME, project.id); e.dataTransfer.effectAllowed = 'move'; preload().drag.start(project.id); }}
-            onDragEnd={() => preload().drag.end()}
+            onDragEnd={(e) => { disarmDrag(e); preload().drag.end(); }}
             onContextMenu={(e) => { e.preventDefault(); setMenuOpen(true); }}
             onKeyDown={(e) => { if (isContextMenuKey(e)) { e.preventDefault(); setMenuOpen(true); } }}
             className="flex min-h-row-slim min-w-0 flex-1 items-center gap-1.5 py-1.5 pr-2.5 text-left">
@@ -94,7 +94,7 @@ export function ProjectRow({ project, now, pin }: { project: Project; now: numbe
               onSelect={() => void actions.openChat(project.id, x.id)} />
           ))}
           {chats.length > shown.length ? <ShowAllChats projectId={project.id} total={chats.length} /> : null}
-          <button type="button" data-new-chat-in={project.id}
+          <button type="button" data-new-chat-in={project.id} aria-label={`New chat in ${projectLabel(project)}`}
             title={`New chat in this ${placeNoun(project)} (${formatShortcut(keysFor('session.new'))})`}
             onClick={() => void actions.newChatInProject(project.id)}
             className="flex h-control-sm items-center gap-1.5 rounded-md px-2.5 text-xs text-sidebar-muted-foreground transition-quick hover:bg-sidebar-row-hover hover:text-sidebar-foreground">

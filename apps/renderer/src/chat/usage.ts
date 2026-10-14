@@ -1,5 +1,6 @@
 import type { Message, Part } from '../host/rpc';
 import { formatDuration, formatTokens, formatUsd } from '../lib/format';
+import { useIdx } from '../store/context';
 
 export type Usage = Extract<Part, { type: 'usage' }>;
 
@@ -10,13 +11,22 @@ export type Usage = Extract<Part, { type: 'usage' }>;
 export const hasCost = (u: Pick<Usage, 'costUsd' | 'totalCostUsd'>): boolean => u.costUsd !== 0 || u.totalCostUsd !== 0;
 
 /**
- * "7k in · 300 out · 43s · ≈ $0.05" for a turn (the cost is the CLI's API-equivalent estimate; omitted when none).
- * ticket 155: `modelLabel` (the turn's model, by name) leads the line: "Opus · 7k in · …".
+ * "Opus · 7k in · 300 out · 43s · ≈ $0.05" for a turn. ticket 155: `modelLabel` (the turn's model, by name) leads the
+ * line. ticket 147: the "≈ $" (the CLI's API-equivalent estimate) only for a metered account (API key, Bedrock, Vertex,
+ * gateway): on a subscription the turn is included in the plan and a dollar figure would read like a bill.
  */
-export function usageLine(u: Usage, opts: { modelLabel?: string | undefined } = {}): string {
+export function usageLine(u: Usage, opts: { metered?: boolean | undefined; modelLabel?: string | undefined } = {}): string {
   const base = `${formatTokens(u.inputTokens)} in · ${formatTokens(u.outputTokens)} out · ${formatDuration(u.durationMs)}`;
-  const line = hasCost(u) ? `${base} · ≈ ${formatUsd(u.costUsd)}` : base;
+  const line = opts.metered === true && hasCost(u) ? `${base} · ≈ ${formatUsd(u.costUsd)}` : base;
   return opts.modelLabel ? `${opts.modelLabel} · ${line}` : line;
+}
+
+/** ticket 147: the chat's account is billed per token (ACCOUNT_KIND_INFO / the host's metered check). Unknown = not. */
+export function useMetered(sessionId: string | null | undefined): boolean {
+  return useIdx((s) => {
+    const profileId = sessionId ? s.sessions[sessionId]?.profileId : undefined;
+    return profileId !== undefined && s.profiles.some((p) => p.id === profileId && p.metered === true);
+  });
 }
 
 /** The newest turn's usage: its running totals are the session's (the CLI reports them cumulatively). */

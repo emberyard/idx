@@ -49,16 +49,19 @@ function LiveStep({ entries, now }: { entries: WorkEntry[]; now: number }) {
   );
 }
 
-export function WorkRow({ item, now }: { item: Extract<TimelineItem, { kind: 'work' }>; now: number }) {
+export function WorkRow({ item, now, metered = false }: { item: Extract<TimelineItem, { kind: 'work' }>; now: number; metered?: boolean | undefined }) {
   const [open, setOpen] = useState(false);
+  // ticket 149: a turn whose only work was thinking "Thought", not "Worked · 1 step".
+  const thoughtOnly = item.entries.length > 0 && item.entries.every((e) => e.kind === 'thinking');
   const modelLabel = useTurnModelLabel(item.usage?.model);
   const label = item.live
     ? `Working for ${formatDuration(now - item.startedAt)}`
+    : thoughtOnly ? (item.durationMs !== null ? `Thought for ${formatDuration(item.durationMs)}` : 'Thought')
     : item.durationMs !== null ? `Worked for ${formatDuration(item.durationMs)}` : `Worked · ${plural(item.entries.length, 'step')}`;
   return (
     <div className="border-b border-border/60">
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} disabled={item.entries.length === 0}
-        title={item.usage && !item.live ? usageLine(item.usage, { modelLabel }) : undefined}
+        title={item.usage && !item.live ? usageLine(item.usage, { metered, modelLabel }) : undefined}
         className="flex h-control-sm w-full min-w-0 items-center gap-1 text-sm text-muted-foreground transition-quick hover:text-foreground">
         <span className={cn('shrink-0', item.live && 'animate-pulse-status')}>{label}</span>
         {item.live ? <LiveStep entries={item.entries} now={now} /> : null}

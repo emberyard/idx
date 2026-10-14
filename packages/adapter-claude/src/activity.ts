@@ -1,5 +1,6 @@
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
-import { AGENT_ACTIVITY } from '@idx/protocol/config';
+import { classifyUserText } from '@idx/protocol/cli-markup';
+import { AGENT_ACTIVITY, CLI_MARKUP } from '@idx/protocol/config';
 import type { ActivityShape, NoticePartShape, TaskPartShape, TaskStatusShape } from '@idx/protocol/driver';
 
 /**
@@ -69,7 +70,8 @@ function hookNotice(m: Obj): NoticePartShape | undefined {
     return { type: 'notice', kind: 'hook', tone: 'warning', title: `Blocked by ${event} hook`, ...(detail ? { detail: clip(`${name}\n${detail}`, max) } : { detail: name }) };
   }
   const sys = str(out?.systemMessage);
-  if (sys) return { type: 'notice', kind: 'hook', tone: 'info', title: clip(firstLine(sys), AGENT_ACTIVITY.taskSummaryMaxChars), detail: clip(`${name}\n${sys}`, max) };
+  // IDX-146: a markdown heading ("# claude-mem status") is a title, not raw '#'.
+  if (sys) return { type: 'notice', kind: 'hook', tone: 'info', title: clip(firstLine(sys).replace(/^#{1,6}\s+/, ''), AGENT_ACTIVITY.taskSummaryMaxChars), detail: clip(`${name}\n${sys}`, max) };
   if (m.outcome === 'error') {
     return { type: 'notice', kind: 'hook', tone: 'error', title: `${event} hook error`, detail: clip(`${name}${stderr ? `\n${stderr}` : ''}`, max) };
   }
@@ -121,11 +123,23 @@ export class ActivityMapper {
         const content = str(m.content);
         if (!content || m.level === 'info') return [];
         const said = /^\S+ says: ([\s\S]*)$/.exec(content)?.[1];
-        if (said !== undefined && this.#hookMessages.has(clip(firstLine(said), AGENT_ACTIVITY.taskSummaryMaxChars))) return [];
+        if (said !== undefined && this.#hookMessages.has(clip(firstLine(said).replace(/^#{1,6}\s+/, ''), AGENT_ACTIVITY.taskSummaryMaxChars))) return [];
         return [{ kind: 'notice', id: `info:${str(m.uuid) ?? this.#now()}`, part: {
           type: 'notice', kind: 'info', title: clip(firstLine(content), AGENT_ACTIVITY.taskSummaryMaxChars),
           ...(content.includes('\n') ? { detail: clip(content, AGENT_ACTIVITY.noticeDetailMaxChars) } : {}),
           tone: m.level === 'warning' ? 'warning' : 'info',
+        } }];
+      }
+      case 'local_command_output': {
+        // IDX-144: a local slash command's output (/cost, /model…): a calm line, never raw tags; /compact's own
+        // "Compacted" is said by the compaction notice already.
+        const content = str(m.content);
+        if (!content) return [];
+        const cli = classifyUserText(content.includes('<') ? content : `<${CLI_MARKUP.localStdout}>${content}</${CLI_MARKUP.localStdout}>`);
+        if (cli.kind !== 'notice') return [];
+        return [{ kind: 'notice', id: `local:${str(m.uuid) ?? this.#now()}`, part: {
+          type: 'notice', kind: 'info', title: cli.title, ...(cli.detail ? { detail: clip(cli.detail, AGENT_ACTIVITY.noticeDetailMaxChars) } : {}),
+          ...(cli.tone === 'error' ? { tone: 'error' as const } : {}),
         } }];
       }
       case 'hook_started': case 'hook_progress': case 'thinking_tokens': case 'notification': case 'session_state_changed':
