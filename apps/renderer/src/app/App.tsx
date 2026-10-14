@@ -31,6 +31,7 @@ import { Button, EmptyState, Skeleton, ToastViewport } from '../ui';
 import { ChatView } from './ChatView';
 import { ImportFromTerminal } from '../shell/ImportTerminalDialog';
 import { ErrorBoundary } from './ErrorBoundary';
+import { useTruncationTitles } from '../lib/useTruncationTitles';
 import { useGlobalShortcuts } from './useGlobalShortcuts';
 import { useReconnectNotice } from './useReconnectNotice';
 import { productName } from '../lib/productName';
@@ -44,6 +45,7 @@ function useHydration() {
   const client = useClient();
   const store = useIdxStore();
   const [nonce, setNonce] = useState(0);
+  useTruncationTitles();
   useEffect(() => {
     let cancelled = false;
     let off: () => void = () => {};
