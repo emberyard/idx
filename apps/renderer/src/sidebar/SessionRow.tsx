@@ -143,7 +143,7 @@ export function SessionRow({ session, active, slim = false, now, onSelect }: { s
         ) : null}
       </button>
       <RowActions label="Chat actions" menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots} className="top-1.5"
-        onOpenWindow={popOut} onOpenColumn={openColumn ?? undefined}
+        onOpenWindow={popOut}
         entries={() => sessionMenu(session, actions, () => setRenaming(true), poppedViewId, () => handoff.confirm(() => void actions.openTerminal(session.id)), active, openColumn)} />
       {handoff.dialog}
     </div>
