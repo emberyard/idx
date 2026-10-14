@@ -1,4 +1,4 @@
-import { createContext, type ReactNode, useContext, useEffect, useMemo } from 'react';
+import { createContext, type ReactNode, useContext, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { useStore } from 'zustand';
 import type { HostClient } from '../host/rpc';
 import { type Actions, createActions } from './actions';
@@ -22,3 +22,9 @@ export const useIdx = <T,>(selector: (s: IdxState) => T): T => useStore(useCtx()
 export const useActions = (): Actions => useCtx().actions;
 export const useClient = (): HostClient => useCtx().client;
 export const useIdxStore = (): IdxStore => useCtx().store;
+const noSubscribe = (): (() => void) => () => undefined;
+/** ticket 155: a store read that yields `fallback` outside an IdxProvider (leaf rows rendered on their own). */
+export function useIdxOr<T>(selector: (s: IdxState) => T, fallback: T): T {
+  const store = useContext(IdxContext)?.store;
+  return useSyncExternalStore(store ? store.subscribe : noSubscribe, () => (store ? selector(store.getState()) : fallback));
+}

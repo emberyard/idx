@@ -1,5 +1,6 @@
 import { Brain, ChevronRight } from 'lucide-react';
 import { useState } from 'react';
+import { useTurnModelLabel } from '../composer/models';
 import { cn } from '../lib/cn';
 import { formatDuration, plural } from '../lib/format';
 import type { TimelineItem, WorkEntry } from './timeline';
@@ -49,13 +50,14 @@ function LiveStep({ entries, now }: { entries: WorkEntry[]; now: number }) {
 
 export function WorkRow({ item, now }: { item: Extract<TimelineItem, { kind: 'work' }>; now: number }) {
   const [open, setOpen] = useState(false);
+  const modelLabel = useTurnModelLabel(item.usage?.model);
   const label = item.live
     ? `Working for ${formatDuration(now - item.startedAt)}`
     : item.durationMs !== null ? `Worked for ${formatDuration(item.durationMs)}` : `Worked · ${plural(item.entries.length, 'step')}`;
   return (
     <div className="border-b border-border/60">
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} disabled={item.entries.length === 0}
-        title={item.usage && !item.live ? usageLine(item.usage) : undefined}
+        title={item.usage && !item.live ? usageLine(item.usage, { modelLabel }) : undefined}
         className="flex h-control-sm w-full min-w-0 items-center gap-1 text-sm text-muted-foreground transition-quick hover:text-foreground">
         <span className={cn('shrink-0', item.live && 'animate-pulse-status')}>{label}</span>
         {item.live ? <LiveStep entries={item.entries} now={now} /> : null}

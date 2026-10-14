@@ -466,7 +466,8 @@ export class AgyStreamDriver implements SessionDriver {
       if (delta.input > 0 || delta.output > 0) {
         this.#totalTokens += delta.input + delta.output
         // agy reports no cost; 0 = not reported (the chat omits it).
-        parts.push({ type: 'usage', inputTokens: delta.input, outputTokens: delta.output, durationMs, costUsd: 0, totalCostUsd: 0, totalTokens: this.#totalTokens })
+        // IDX-155: the model agy was started with (absent = its own default; the host fills the chat's model).
+        parts.push({ type: 'usage', inputTokens: delta.input, outputTokens: delta.output, durationMs, costUsd: 0, totalCostUsd: 0, totalTokens: this.#totalTokens, ...(this.#model ? { model: this.#model } : {}) })
       }
       if (parts.length > 0) this.events.emit('message', { id: `turn:${this.#id()}`, sessionId: this.sessionId, role: 'system', parts, ts: now() })
     })

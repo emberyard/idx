@@ -1,8 +1,9 @@
 import { ACCOUNTS, MODELS, parseModelIds, type EarlyModel } from '#config';
+import { geminiModelName, type GeminiName } from '@idx/protocol/model-names';
 import type { ModelInfo, Profile } from '../host/rpc';
 import { useMemo } from 'react';
 import { useAsync } from '../lib/useAsync';
-import { useClient, useIdx, useIdxStore } from '../store/context';
+import { useClient, useIdx, useIdxOr, useIdxStore } from '../store/context';
 import { selectActiveSessionId } from '../store/selectors';
 
 /**
@@ -59,43 +60,8 @@ export function tierHint(id: string): string | null {
   return [tier, preview].filter(Boolean).join(' · ') || null;
 }
 
-/** ticket 92: what a Gemini-shaped id (`<brand>-<version>-<tier>[-<suffix>]`) says about itself. */
-export interface GeminiName { label: string; tier: string; version: number[]; preview: boolean }
-
-const titleCase = (w: string): string => (w === '' ? w : `${w[0]!.toUpperCase()}${w.slice(1)}`);
-
-/**
- * ticket 92: a friendly name from a Gemini id's shape: `<brand>-3.1-pro-preview` → "Gemini 3.1 Pro · Preview". Pure; reads
- * only words from `MODELS.gemini`. Null for any other shape (the caller keeps the raw id).
- */
-export function geminiModelName(id: string): GeminiName | null {
-  const G = MODELS.gemini;
-  const clean = id.trim().toLowerCase();
-  for (const [word, brand] of G.brands) {
-    if (!clean.startsWith(`${word}-`)) continue;
-    const rest = clean.slice(word.length + 1);
-    const v = /^(\d+(?:\.\d+)*)-(.+)$/.exec(rest);
-    if (!v || v[1] === undefined || v[2] === undefined) return null;
-    // Longest tier word first, so `flash-lite` is never read as `flash` + suffix `lite`.
-    const known = [...G.tiers].sort((a, b) => b[0].length - a[0].length).find(([t]) => v[2] === t || v[2]!.startsWith(`${t}-`));
-    // Any other leading word names the model (`<brand>-4-argon` → "Gemini 4 Argon"); it sorts after the known tiers.
-    const first = v[2].split('-')[0]!;
-    if (!known && !/^[a-z][a-z0-9]*$/.test(first)) return null;
-    const tier: readonly [string, string] = known ?? ['', titleCase(first)];
-    const head = known ? known[0] : first;
-    const suffix = v[2] === head ? [] : v[2].slice(head.length + 1).split('-').filter((w) => w !== '');
-    if (suffix.some((w) => !/^[a-z0-9]+$/.test(w))) return null;
-    // Trailing number groups (a date like `06-05`) stay together on the word before them.
-    const words: string[] = [];
-    for (const w of suffix) {
-      if (/^\d+$/.test(w) && words.length > 0) words[words.length - 1] = `${words[words.length - 1]}${/\d$/.test(words[words.length - 1]!) ? '-' : ' '}${w}`;
-      else words.push(G.suffixLabels[w] ?? titleCase(w));
-    }
-    const label = [`${brand} ${v[1]} ${tier[1]}`, ...words].join(G.separator);
-    return { label, tier: tier[0], version: v[1].split('.').map(Number), preview: suffix.includes(MODELS.previewWord) };
-  }
-  return null;
-}
+// ticket 155: the Gemini name shape moved to the protocol package so the host names models the same way.
+export { geminiModelName, type GeminiName } from '@idx/protocol/model-names';
 
 /** The name a row shows: the CLI's own name, unless it is just the raw id and the id has a known shape (ticket 92). */
 export function displayNameOf(m: Pick<ModelInfo, 'value' | 'displayName'>): string {
@@ -203,6 +169,16 @@ export function modelLabel(model: string | null | undefined, models: readonly Mo
   const hit = models.find((m) => m.value === model) ?? models.find((m) => !isDefaultModel(m) && m.resolvedModel === model);
   // ticket 92: a raw Gemini id reads as its friendly name; a custom id (ticket 97) too when it has that shape.
   return hit ? (isDefaultModel(hit) ? hit.displayName : displayNameOf(hit)) : (geminiModelName(model)?.label ?? model);
+}
+
+const NO_MODELS: readonly ModelInfo[] = [];
+/**
+ * ticket 155: the name of the model a turn ran on (its usage `model`), from the chat's list: an alias or a resolved id
+ * reads as the CLI's name, a Gemini id by its shape, anything else as the id. Undefined when the turn recorded none.
+ */
+export function useTurnModelLabel(model: string | undefined): string | undefined {
+  const models = useIdxOr((s) => s.models, NO_MODELS);
+  return model ? modelLabel(model, models) : undefined;
 }
 
 /**
