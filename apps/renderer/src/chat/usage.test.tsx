@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { Message, Part } from '../host/rpc';
-import { makeMessage, makeProject, makeSession, textPart } from '../test/fixtures';
+import { makeMessage, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { formatTokens, formatUsd } from '../lib/format';
 import { latestUsage, usageLine } from './usage';
@@ -30,20 +30,37 @@ describe('usage on the Worked row and the session total (audit Next)', () => {
     const items = buildTimeline(turn(1, usage()), false);
     const work = items.find((i) => i.kind === 'work');
     expect(work && work.kind === 'work' ? work.usage : null).toMatchObject({ inputTokens: 7000, costUsd: 0.05 });
-    expect(usageLine(usage() as Extract<Part, { type: 'usage' }>)).toBe('7k in · 300 out · 43s · ≈ $0.05');
-    render(<WorkRow item={work as Extract<typeof items[number], { kind: 'work' }>} now={0} />);
+    // ticket 147: dollars only on a metered account; a subscription turn is included in the plan.
+    expect(usageLine(usage() as Extract<Part, { type: 'usage' }>, { metered: true })).toBe('7k in · 300 out · 43s · ≈ $0.05');
+    expect(usageLine(usage() as Extract<Part, { type: 'usage' }>)).toBe('7k in · 300 out · 43s');
+    const { unmount } = render(<WorkRow item={work as Extract<typeof items[number], { kind: 'work' }>} now={0} metered />);
     expect(screen.getByRole('button', { name: /Worked for 43s/ })).toHaveAttribute('title', '7k in · 300 out · 43s · ≈ $0.05');
+    unmount();
+    render(<WorkRow item={work as Extract<typeof items[number], { kind: 'work' }>} now={0} />);
+    expect(screen.getByRole('button', { name: /Worked for 43s/ })).toHaveAttribute('title', '7k in · 300 out · 43s');
   });
-  it('the header shows the session running total from the newest turn', () => {
+  it('metered account: the header shows the running cost; the summed tokens are labelled "processed", not context', () => {
     const messages = [...turn(1, usage()), ...turn(2, usage({ costUsd: 0.03, totalCostUsd: 0.08, totalTokens: 15_700 }))];
     expect(latestUsage(messages)).toMatchObject({ totalCostUsd: 0.08 });
     renderWithIdx(<SessionHeader />, { state: {
       activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1' }) }, activeSessionByProject: { p1: 's1' },
-      sessions: { s1: makeSession({ id: 's1', projectId: 'p1' }) }, messages: { s1: messages },
+      sessions: { s1: makeSession({ id: 's1', projectId: 'p1', profileId: 'key' }) }, messages: { s1: messages },
+      profiles: [makeProfile({ id: 'key', kind: 'claude-api-key', metered: true })],
     } });
     const total = screen.getByTestId('session-usage');
-    expect(total).toHaveTextContent('≈ $0.08 · 15.7k tokens');
+    expect(total).toHaveTextContent('≈ $0.08');
     expect(total.getAttribute('title')).toMatch(/estimate/i);
+    expect(total.getAttribute('title')).toMatch(/15\.7k tokens processed across all turns/);
+  });
+  it('ticket 147: a subscription (Max/Pro/Team) chat shows no dollar figure and no cumulative total', () => {
+    const messages = [...turn(1, usage({ costUsd: 0.18, totalCostUsd: 0.85, totalTokens: 587_374 }))];
+    renderWithIdx(<SessionHeader />, { state: {
+      activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1' }) }, activeSessionByProject: { p1: 's1' },
+      sessions: { s1: makeSession({ id: 's1', projectId: 'p1', profileId: 'personal' }) }, messages: { s1: messages },
+      profiles: [makeProfile({ id: 'personal', kind: 'claude-default', metered: false })],
+    } });
+    expect(screen.queryByTestId('session-usage')).toBeNull();
+    expect(document.body.textContent).not.toMatch(/\$0\.85|587/);
   });
   it('no usage yet: no total', () => {
     renderWithIdx(<SessionHeader />, { state: {
@@ -66,8 +83,11 @@ describe('usage on text-only turns (no Worked row)', () => {
     expect(items.some((i) => i.kind === 'work')).toBe(false);
     const answer = items.find((i) => i.kind === 'text' && i.answer)?.kind === 'text' ? (items.find((i) => i.kind === 'text' && i.answer) as Extract<typeof items[number], { kind: 'text' }>).answer : undefined;
     expect(answer?.usage).toMatchObject({ costUsd: 0.01 });
-    renderWithIdx(<AnswerActions sessionId="s1" answer={answer!} latest />, { state: { sessions: { s1: makeSession({ id: 's1' }) } } });
+    const { unmount } = renderWithIdx(<AnswerActions sessionId="s1" answer={answer!} latest />, { state: { sessions: { s1: makeSession({ id: 's1', profileId: 'key' }) }, profiles: [makeProfile({ id: 'key', metered: true })] } });
     expect(screen.getByTestId('answer-usage')).toHaveTextContent('7k in · 300 out · 3s · ≈ $0.01');
+    unmount();
+    renderWithIdx(<AnswerActions sessionId="s1" answer={answer!} latest />, { state: { sessions: { s1: makeSession({ id: 's1' }) } } });
+    expect(screen.getByTestId('answer-usage').textContent).toBe('7k in · 300 out · 3s');
     const withWork = buildTimeline(turn(1, usage()), false).find((i) => i.kind === 'text' && i.answer);
     expect(withWork?.kind === 'text' ? withWork.answer?.usage : 'x').toBeUndefined();
   });

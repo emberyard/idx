@@ -196,7 +196,7 @@ describe('Gemini parity: helpers', () => {
   const u = { type: 'usage', inputTokens: 7000, outputTokens: 300, durationMs: 43000, totalTokens: 7300 } as const;
   it('usage line omits the cost when the CLI gave none, keeps it otherwise', () => {
     expect(usageLine({ ...u, costUsd: 0, totalCostUsd: 0 } as Usage)).not.toContain('$');
-    expect(usageLine({ ...u, costUsd: 0.05, totalCostUsd: 0.05 } as Usage)).toContain('≈ $');
+    expect(usageLine({ ...u, costUsd: 0.05, totalCostUsd: 0.05 } as Usage, { metered: true })).toContain('≈ $');
   });
   it('resume commands per CLI', () => {
     expect(resumeCommand({ kind: 'claude', providerSessionId: 'abc' })).toBe('claude --resume abc');

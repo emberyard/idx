@@ -53,6 +53,9 @@ export interface DropdownMenuProps {
   align?: 'start' | 'end';
 }
 
+/** ticket 143: the menu open right now (its close), app-wide. */
+const openMenu: { current: (() => void) | null } = { current: null };
+
 export function DropdownMenu({ label, entries, trigger, anchorRef, open: openProp, onOpenChange, side = 'bottom', align = 'start' }: DropdownMenuProps) {
   const [openState, setOpenState] = useState(false);
   const open = openProp ?? openState;
@@ -73,6 +76,16 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
   const initial = Math.max(0, items.findIndex((i) => i.checked));
   useEffect(() => { setActive(initial); }, [itemKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const typeahead = useRef({ text: '', at: 0 });
+
+  // ticket 143: one menu at a time. Opening a menu (right-click on another row, a shortcut, the keyboard menu key) closes
+  // whichever was open, so two row menus never stack over the sidebar.
+  useEffect(() => {
+    if (!open) return;
+    const close = () => setOpen(false);
+    openMenu.current?.();
+    openMenu.current = close;
+    return () => { if (openMenu.current === close) openMenu.current = null; };
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!open) return;
