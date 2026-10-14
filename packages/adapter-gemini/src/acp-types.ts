@@ -65,5 +65,5 @@ export type AcpStopReason = 'end_turn' | 'max_tokens' | 'max_turn_requests' | 'r
 export interface AcpPromptResult {
   stopReason: AcpStopReason
   /** gemini 0.63: `_meta.quota.token_count` + per-model `model_usage`. */
-  _meta?: { quota?: { token_count?: { input_tokens?: number; output_tokens?: number }; model_usage?: Array<{ model: string }> } }
+  _meta?: { quota?: { token_count?: { input_tokens?: number; output_tokens?: number }; model_usage?: Array<{ model: string; token_count?: { input_tokens?: number; output_tokens?: number } }> } }
 }

@@ -6,7 +6,7 @@ export {
   BROWSER, BROWSER_DEVICES, BROWSER_THROTTLE, LISTS, LIST_CAPS,
   MENUS, YANTRA_IMPORT, parseModelIds, checkModelId, geminiPermissionModes, geminiVersionStatus,
 } from '@idx/protocol/config';
-export type { AccountKindInfo, AccountKindId } from '@idx/protocol/config';
+export type { AccountKindInfo, AccountKindId, EarlyModel } from '@idx/protocol/config';
 export { DATA_REMOVAL } from '@idx/protocol/config-desktop';
 export { OBSERVABILITY } from '@idx/protocol/config';
 export type { TimingName } from '@idx/protocol/config';

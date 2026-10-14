@@ -249,6 +249,13 @@ export const UsagePart = z.object({
   costUsd: z.number().nonnegative(),
   totalCostUsd: z.number().nonnegative(),
   totalTokens: z.number().int().nonnegative(),
+  /**
+   * IDX-155: the model that answered this turn, as its CLI reported it (Claude: the main thread's assistant
+   * `message.model`; Gemini: the model the driver ran), else the chat's model when the turn ended. Absent on older turns.
+   */
+  model: z.string().min(1).optional(),
+  /** IDX-155: the account (profile id) the turn ran on, stamped by the host. Absent on older turns. */
+  profileId: z.string().min(1).optional(),
 });
 export const FileChange = z.object({
   path: z.string().min(1),

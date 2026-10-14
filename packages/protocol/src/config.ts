@@ -624,6 +624,9 @@ export const LAYOUT = {
  * Model catalogue (IDX-10). No model ids or versions live here: the list always comes from the CLI's
  * `supportedModels()` and is cached by the host so the picker works before a session starts.
  */
+/** IDX-153: one curated "early" model (see MODELS.early). */
+export interface EarlyModel { id: string; name: string; note?: string }
+
 export const MODELS = {
   /** The CLI's alias for "its own default"; passing it means "don't pass --model". */
   defaultAlias: 'default',
@@ -655,6 +658,14 @@ export const MODELS = {
   },
   /** Section label above the list: the provider of the chat's agent. */
   providerLabel: { claude: 'Claude', gemini: 'Gemini' },
+  /**
+   * IDX-155: the quiet transcript line when the user switches a chat's model or account after it has turns
+   * (a `notice` kind `info`). Never on chat start.
+   */
+  switched: {
+    idPrefix: 'notice:switch:',
+    title: (model: string, account: string) => `Switched to ${model} · ${account}`,
+  },
   /** A CLI description longer than this is cut with an ellipsis. */
   descriptionMaxChars: 56,
   /**
@@ -693,6 +704,19 @@ export const MODELS = {
    * IDX-97: a model id typed into the Gemini model menu (one the CLI does not list yet), saved on the account
    * (`AccountConfig.models`, comma separated) and passed to the CLI exactly like a listed one (ACP session/set_model).
    */
+  /**
+   * IDX-153: publicly available models the CLI's own list may not carry yet, so nobody types ids. Curated here (the one
+   * place a model id may be written); verified live against the vendor's model docs on 2026-10-14. A row is dropped
+   * automatically once the CLI lists the same id (dedupe by id). `name` is the vendor's display name.
+   */
+  early: {
+    tag: 'Early',
+    gemini: [
+      // https://ai.google.dev/gemini-api/docs/models: "Gemini 4 Argon", model id `gemini-4-argon`.
+      { id: 'gemini-4-argon', name: 'Gemini 4 Argon', note: 'Flagship reasoning model' },
+    ] as readonly EarlyModel[],
+    claude: [] as readonly EarlyModel[],
+  },
   custom: {
     menuItem: 'Custom model id…',
     menuLabel: 'Custom',

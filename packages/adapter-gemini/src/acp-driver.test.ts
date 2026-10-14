@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { DriverMessage, DriverPermission, StatusEvent } from '@idx/protocol/driver'
-import { GeminiAcpDriver } from './acp-driver.js'
+import { GeminiAcpDriver, turnModel } from './acp-driver.js'
 import { loadFixture, replay, type FixtureLine } from './acp-replay.js'
 
 /** Recorded 2026-10-13 from the real gemini 0.63.0 `--acp` (model calls served by a local stub; see the PR). */
@@ -68,7 +68,7 @@ describe('GeminiAcpDriver (recorded gemini 0.63.0 exchange)', () => {
     expect(summary.parts).toEqual(expect.arrayContaining([
       expect.objectContaining({ type: 'worked', toolCount: 1 }),
       { type: 'files_changed', files: [{ path: `${CWD}/hello.txt`, add: 1, del: 0 }] },
-      expect.objectContaining({ type: 'usage', inputTokens: 240, outputTokens: 24, costUsd: 0 }),
+      expect.objectContaining({ type: 'usage', inputTokens: 240, outputTokens: 24, costUsd: 0, model: 'gemini-2.5-pro' }),
     ]))
     const reply = [...t.messages.values()].filter((m) => m.role === 'assistant').map((m) => m.parts.map((x) => ('text' in x ? x.text : x.type)).join(''))
     expect(reply).toEqual(['tool_use', 'Done: write_file finished.'])
@@ -195,6 +195,28 @@ describe('GeminiAcpDriver (recorded gemini 0.63.0 exchange)', () => {
     await t.driver.stop()
   })
 
+  it('IDX-154: thought chunks that each open with a **Subject** heading are separated by a paragraph break (delta and message agree)', async () => {
+    const A = (dir: 'in' | 'out', msg: Record<string, unknown>): FixtureLine => ({ proc: 'A', dir, msg: { jsonrpc: '2.0', ...msg } })
+    const thought = (text: string) => A('in', { method: 'session/update', params: { sessionId: SID, update: { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text } } } })
+    const lines: FixtureLine[] = [
+      { ...FIXTURE[0]! }, { ...FIXTURE[1]! }, A('out', { id: 2, method: 'session/new' }), { ...FIXTURE[3]! },
+      A('out', { id: 3, method: 'session/prompt' }),
+      thought('**Reviewing the CV**\n\nI am reading the general summary.'),
+      thought('**Assessing Core Competencies**\n\nNext I look at skills.'),
+      thought('**Drafting** the reply'),
+      A('in', { id: 3, result: { stopReason: 'end_turn' } }),
+    ]
+    const t = rig(lines, ['A'])
+    await t.driver.start({ cwd: CWD, mode: 'ask', profileEnv: {} })
+    await t.driver.send({ text: 'hi' })
+    await until(() => last(t.statuses) === 'done', 'turn end')
+    const want = '**Reviewing the CV**\n\nI am reading the general summary.\n\n**Assessing Core Competencies**\n\nNext I look at skills.\n\n**Drafting** the reply'
+    expect(t.deltas.join('')).toBe(want)
+    const thinking = [...t.messages.values()].flatMap((m) => m.parts).filter((p) => p.type === 'thinking')
+    expect(thinking.map((p) => (p as { text: string }).text).join('')).toBe(want)
+    await t.driver.stop()
+  })
+
   it('refuses to fork and to resume an agy chat', async () => {
     const t = rig()
     await expect(t.driver.resume({ cwd: CWD, mode: 'ask', profileEnv: {}, providerSessionId: `gemini:${SID}`, fork: true })).rejects.toThrow(/forked/)
@@ -298,5 +320,14 @@ describe('GeminiAcpDriver (recorded gemini 0.63.0 exchange)', () => {
       expect(last(st)).toBe('idle')
       await d.stop()
     })
+  })
+})
+
+describe('turnModel (IDX-155)', () => {
+  it('names the model with the most output tokens, never auto; nothing when none is reported', () => {
+    expect(turnModel([{ model: 'g-small', token_count: { output_tokens: 2 } }, { model: 'g-big', token_count: { output_tokens: 9 } }])).toBe('g-big')
+    expect(turnModel([{ model: 'auto', token_count: { output_tokens: 50 } }, { model: 'g-1', token_count: { output_tokens: 1 } }])).toBe('g-1')
+    expect(turnModel([])).toBeUndefined()
+    expect(turnModel(undefined)).toBeUndefined()
   })
 })

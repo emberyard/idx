@@ -10,6 +10,7 @@ import type {
 } from '@idx/protocol/driver'
 import { realAcpSpawn, type AcpProcess, type AcpSpawn } from './acp-connection.js'
 import { aggregateChanges, classifyGeminiError, lineDelta } from './acp-map.js'
+import { thoughtSeparator } from './thought-join.js'
 import {
   AGY_STREAM_MODE, EDIT_TOOLS, agyToolOutput, agyUserLine, describeDenied, parseAgyLine, parseAgyModels, presentAgyTool,
   usageDelta, type AgyEvent, type AgyResult, type AgyStepUpdate,
@@ -429,6 +430,7 @@ export class AgyStreamDriver implements SessionDriver {
     const open = turn.open ?? { id: `agy-msg:${this.#id()}`, sessionId: this.sessionId, role: 'assistant' as const, parts: [], ts: now() }
     const parts = open.parts.slice()
     const last = parts.at(-1)
+    if (kind === 'thinking' && last?.type === 'thinking') text = thoughtSeparator(last.text, text) + text
     if (last && last.type === kind) parts[parts.length - 1] = { type: kind, text: last.text + text }
     else parts.push({ type: kind, text })
     turn.open = { ...open, parts, partial: true }
@@ -464,7 +466,8 @@ export class AgyStreamDriver implements SessionDriver {
       if (delta.input > 0 || delta.output > 0) {
         this.#totalTokens += delta.input + delta.output
         // agy reports no cost; 0 = not reported (the chat omits it).
-        parts.push({ type: 'usage', inputTokens: delta.input, outputTokens: delta.output, durationMs, costUsd: 0, totalCostUsd: 0, totalTokens: this.#totalTokens })
+        // IDX-155: the model agy was started with (absent = its own default; the host fills the chat's model).
+        parts.push({ type: 'usage', inputTokens: delta.input, outputTokens: delta.output, durationMs, costUsd: 0, totalCostUsd: 0, totalTokens: this.#totalTokens, ...(this.#model ? { model: this.#model } : {}) })
       }
       if (parts.length > 0) this.events.emit('message', { id: `turn:${this.#id()}`, sessionId: this.sessionId, role: 'system', parts, ts: now() })
     })

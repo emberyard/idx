@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { dirname, extname, isAbsolute } from 'node:path'
-import { GEMINI_CLI, GEMINI_ERRORS } from '@idx/protocol/config'
+import { GEMINI_CLI, GEMINI_ERRORS, MODELS } from '@idx/protocol/config'
 import type {
   CommandInfo, DriverEvents, DriverMessage, DriverPermission, FileChange, IdxPermissionMode, ModelOption, Part,
   PermissionAnswer, ResumeOptions, SendInput, SessionDriver, SessionStatus, StartOptions,
@@ -13,6 +13,7 @@ import type {
   AcpContentBlock, AcpInitializeResult, AcpModelInfo, AcpPermissionOutcome, AcpPromptResult, AcpRequestPermission,
   AcpSessionSetup, AcpSessionUpdate, AcpToolCall,
 } from './acp-types.js'
+import { thoughtSeparator } from './thought-join.js'
 import { decodeProviderId, encodeProviderId } from './backends.js'
 
 export interface GeminiAcpDeps {
@@ -414,6 +415,7 @@ export class GeminiAcpDriver implements SessionDriver {
     const open = turn.open ?? { id: `gemini-msg:${(this.#d.newId ?? randomUUID)()}`, sessionId: this.sessionId, role: 'assistant' as const, parts: [], ts: now() }
     const parts = open.parts.slice()
     const last = parts.at(-1)
+    if (kind === 'thinking' && last?.type === 'thinking') text = thoughtSeparator(last.text, text) + text
     if (last && last.type === kind) parts[parts.length - 1] = { type: kind, text: last.text + text }
     else parts.push({ type: kind, text })
     turn.open = { ...open, parts, partial: true }
@@ -485,7 +487,9 @@ export class GeminiAcpDriver implements SessionDriver {
       const outputTokens = tc.output_tokens ?? 0
       this.#totalTokens += inputTokens + outputTokens
       // The Gemini CLI reports no cost; 0 means "not reported" (the chat omits it).
-      parts.push({ type: 'usage', inputTokens, outputTokens, durationMs, costUsd: 0, totalCostUsd: 0, totalTokens: this.#totalTokens })
+      // IDX-155: the model that answered: the busiest of the turn's `model_usage`, else the chat's explicit model.
+      const model = turnModel(result?._meta?.quota?.model_usage) ?? [this.#currentModel, this.#model].find((m) => m && m !== MODELS.autoAlias)
+      parts.push({ type: 'usage', inputTokens, outputTokens, durationMs, costUsd: 0, totalCostUsd: 0, totalTokens: this.#totalTokens, ...(model ? { model } : {}) })
     }
     if (parts.length > 0) this.events.emit('message', { id: `turn:${(this.#d.newId ?? randomUUID)()}`, sessionId: this.sessionId, role: 'system', parts, ts: now() })
     if (this.#stopping) return
@@ -557,4 +561,15 @@ export class GeminiAcpDriver implements SessionDriver {
     const att = attention ?? (s === 'needs_you' ? 'permission' : s === 'done' ? 'done' : s === 'error' ? 'error' : undefined)
     this.events.emit('status', { status: s, ...(att ? { attention: att } : {}), ...(detail ? { detail } : {}) })
   }
+}
+
+/** IDX-155: the model that did most of a turn's work (most output tokens) from gemini's per-model usage; never `auto`. */
+export function turnModel(usage: ReadonlyArray<{ model: string; token_count?: { output_tokens?: number } }> | undefined): string | undefined {
+  let best: string | undefined
+  let most = -1
+  for (const u of usage ?? []) {
+    const out = u.token_count?.output_tokens ?? 0
+    if (u.model && u.model !== MODELS.autoAlias && out > most) { most = out; best = u.model }
+  }
+  return best
 }
