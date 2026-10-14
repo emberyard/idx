@@ -2,7 +2,7 @@ import { PHONE_ACCESS, SANDBOX_CLEANUP_DEFAULT_DAYS } from '@idx/protocol/config
 import { HostSettings } from '@idx/protocol/schemas';
 import type { HostDeps } from '../context.js';
 
-const DEFAULTS: HostSettings = { sandboxCleanupDays: SANDBOX_CLEANUP_DEFAULT_DAYS, claudePath: '', phoneAccessDefault: PHONE_ACCESS.defaultChoice, tidyEmptyChats: true };
+const DEFAULTS: HostSettings = { sandboxCleanupDays: SANDBOX_CLEANUP_DEFAULT_DAYS, claudePath: '', phoneAccessDefault: PHONE_ACCESS.defaultChoice, tidyEmptyChats: false };
 type Key = keyof HostSettings;
 
 /** Host-applied settings, one JSON value per key in the `settings` table; unknown or invalid rows fall back to defaults. */
@@ -26,6 +26,14 @@ export class SettingsService {
       if (parsed.success && parsed.data !== undefined) (out as Record<Key, unknown>)[key] = parsed.data;
     }
     return out;
+  }
+
+  /** IDX-192: true the first time it is asked for `name`, false ever after (a one-time migration marker in the settings table). */
+  firstTime(name: string): boolean {
+    const key = `once:${name}`;
+    if (this.deps.db.prepare('SELECT 1 FROM settings WHERE key = ?').get(key) !== undefined) return false;
+    this.deps.db.prepare('INSERT INTO settings (key, value) VALUES (?, ?)').run(key, 'true');
+    return true;
   }
 
   set(patch: { [K in Key]?: HostSettings[K] | undefined }): HostSettings {

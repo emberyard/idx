@@ -53,12 +53,12 @@ function SandboxCleanup() {
   );
 }
 
-/** ticket 191: the empty-chat tidy-up (blank chats that never got a message), on by default. */
+/** ticket 191: the empty-chat tidy-up (blank chats that never got a message), off by default. */
 function TidyEmptyChats() {
   const client = useClient();
   const C = SANDBOX_CLEANUP_COPY;
   const settings = useAsync(() => client.call('settings.get', {}), []);
-  const on = settings.data?.tidyEmptyChats ?? true;
+  const on = settings.data?.tidyEmptyChats ?? false;
   return (
     <Row label={C.tidyLabel} description={C.tidyHelp}>
       <input type="checkbox" className="accent-primary" aria-label={C.tidyLabel} checked={on} disabled={settings.status !== 'ready'}

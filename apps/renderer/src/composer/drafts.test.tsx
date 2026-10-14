@@ -38,6 +38,18 @@ describe('per-chat drafts', () => {
     expect(screen.getByRole('button', { name: 'Remove Pasted text' })).toBeInTheDocument();
   });
 
+  it('IDX-192: archiving a chat keeps its draft; Restore brings the text and attachment back', async () => {
+    draftMemory.set('s2', { text: 'unsent thought', attachments: [{ kind: 'image', path: '/tmp/y.png', name: 'y.png' }] }, true);
+    const { store, unmount } = renderWithIdx(<div />, { state });
+    act(() => store.setState((s) => ({ sessions: { ...s.sessions, s2: { ...s.sessions.s2!, archived: true } } })));
+    expect(localStorage.getItem(`${LIFECYCLE.draftKeyPrefix}s2`)).toContain('unsent thought');
+    act(() => store.setState((s) => ({ sessions: { ...s.sessions, s2: { ...s.sessions.s2!, archived: false } } })));
+    unmount();
+    renderWithIdx(<Composer />, { state: { ...state, activeSessionByProject: { p1: 's2' } } });
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('unsent thought');
+    expect(screen.getByRole('button', { name: 'Remove y.png' })).toBeInTheDocument();
+  });
+
   it('typing is saved after the debounce; an emptied draft removes its entry', async () => {
     const { user, unmount } = renderWithIdx(<Composer />, { state });
     await user.type(screen.getByRole('textbox', { name: 'Message' }), 'keep me');
