@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { SHORTCUTS, type ShortcutId } from '#config';
+import { recordKeyUse, recordMenuUse } from './hints';
 import { type MenuCommand, preload } from '../host/preload';
 
 export { SHORTCUTS };
@@ -75,6 +76,7 @@ export function useShortcuts(handlers: Handlers): void {
       const digit = matchProjectDigit(e);
       if (digit !== null && h['project.switch']) {
         e.preventDefault();
+        recordKeyUse('project.switch');
         h['project.switch'](digit);
         return;
       }
@@ -83,6 +85,7 @@ export function useShortcuts(handlers: Handlers): void {
         if (!fn || s.scope !== 'app' || s.id === 'project.switch') continue;
         if (s.keys.some((k) => isChord(k) && matchShortcut(e, k))) {
           e.preventDefault();
+          recordKeyUse(s.id);
           fn();
           return;
         }
@@ -91,7 +94,10 @@ export function useShortcuts(handlers: Handlers): void {
     window.addEventListener('keydown', onKey, true);
     const offMenu = preload().onMenuCommand((c) => {
       const hit = shortcutForMenuCommand(c);
-      if (hit) ref.current[hit.id]?.(hit.index);
+      if (hit) {
+        recordMenuUse(hit.id, SHORTCUTS.find((s) => s.id === hit.id)?.keys[0]);
+        ref.current[hit.id]?.(hit.index);
+      }
     });
     return () => {
       window.removeEventListener('keydown', onKey, true);

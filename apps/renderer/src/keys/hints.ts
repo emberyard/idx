@@ -1,40 +1,113 @@
-import { SHORTCUT_LEARNING } from '#config';
+import { SHORTCUT_LEARNING, type ShortcutId, shortcutInfo } from '#config';
 import { formatShortcut } from '../lib/format';
 import { usePrefs } from '../theme/prefs';
-import { toast } from '../ui/Toast';
+import { toast, useToasts } from '../ui/Toast';
+import { idForCombo, recordClick, recordKey, resetLearn, setMuted } from './hintEngine';
+import { useLearn } from './learnStore';
 
-/** Local calendar day, `YYYY-MM-DD`. */
-export function dayKey(now: number): string {
-  const d = new Date(now);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
+const H = SHORTCUT_LEARNING.hints;
 
-type Seen = Record<string, string>;
 /** Only chords are worth a tip: a bare Esc or Enter is not something to learn. */
 export const isHintable = (keys: string): boolean => keys.includes('+') && !keys.includes('…');
 
-/** True when `combo` has not been hinted on `day` yet. Pure: the caller stores the result. */
-export function shouldHint(seen: Seen, combo: string, day: string, enabled: boolean): boolean {
-  return enabled && isHintable(combo) && seen[combo] !== day;
+// ---- the calm-moment check: not while typing, not while a chat is waiting on the user ----
+let lastTypedAt = 0;
+let attentionProbe: () => boolean = () => false;
+/** The app registers how to tell that a chat is waiting on the user (the store is not global). Returns the unregister. */
+export function setHintAttentionProbe(fn: () => boolean): () => void {
+  attentionProbe = fn;
+  return () => { attentionProbe = () => false; };
+}
+const isEditable = (el: EventTarget | null): boolean =>
+  el instanceof HTMLElement && (el.isContentEditable || el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && !['button', 'checkbox', 'radio', 'submit'].includes(el.type)));
+if (typeof window !== 'undefined') {
+  window.addEventListener('keydown', (e) => {
+    if (!e.metaKey && !e.ctrlKey && e.key.length === 1 && isEditable(e.target)) lastTypedAt = Date.now();
+  }, true);
+}
+const busy = (now: number): boolean => now - lastTypedAt < H.typingQuietMs || attentionProbe();
+
+// ---- the same use seen twice (two mounted handlers, a menu command plus its key) counts once ----
+const recent = new Map<string, number>();
+function fresh(kind: 'click' | 'key', id: ShortcutId, now: number): boolean {
+  const k = `${kind}:${id}`;
+  const prev = recent.get(k);
+  recent.set(k, now);
+  return prev === undefined || now < prev || now - prev >= H.dedupeMs;
 }
 
-function readSeen(): Seen {
-  try {
-    const v: unknown = JSON.parse(localStorage.getItem(SHORTCUT_LEARNING.hintSeenKey) ?? '{}');
-    return typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Seen) : {};
-  } catch { return {}; }
+let hintToast: { id: string; off: () => void } | null = null;
+function closeHint(): void { hintToast?.off(); hintToast = null; }
+
+export function muteShortcut(id: ShortcutId, muted = true): void {
+  const l = useLearn.getState();
+  l.set(setMuted(l.state, id, muted));
+}
+export function turnOffAllHints(): void {
+  usePrefs.getState().update({ showShortcutHints: false });
+  toast({ title: SHORTCUT_LEARNING.copy.allOffDone, durationMs: H.dismissMs });
+}
+export function resetShortcutHints(): void {
+  useLearn.getState().set(resetLearn());
+  toast({ title: SHORTCUT_LEARNING.copy.resetDone });
+}
+
+function showHint(id: ShortcutId, keys: string): void {
+  const C = SHORTCUT_LEARNING.copy;
+  closeHint();
+  const toastId = toast({
+    title: C.tip(shortcutInfo(id).label, formatShortcut(keys)),
+    placement: 'bottom',
+    durationMs: H.dismissMs,
+    action: { label: C.dontShowAgain, onClick: () => muteShortcut(id) },
+    secondaryAction: { label: C.turnOffAll, onClick: turnOffAllHints },
+  });
+  // Esc dismisses it without taking focus; the key still does its normal job elsewhere.
+  const onKey = (e: KeyboardEvent): void => { if (e.key === 'Escape') { useToasts.getState().dismiss(toastId); closeHint(); } };
+  window.addEventListener('keydown', onKey, true);
+  const timer = window.setTimeout(closeHint, H.dismissMs);
+  hintToast = { id: toastId, off: () => { window.removeEventListener('keydown', onKey, true); window.clearTimeout(timer); } };
 }
 
 /**
- * ticket 167: the button or menu item you just clicked has a key: say so once, quietly, at most once per key per day.
- * `keys` comes from the SHORTCUTS table (the same string the menu or tooltip already shows).
+ * ticket 183: a button, menu item or ⌘K row with a key was used. Counts it; once the count reaches the next threshold
+ * (3, 8, 20, 50), shows one calm tip, never twice within the cooldown, never while typing. `keys` comes from the
+ * SHORTCUTS table (the same string the menu or tooltip already shows). Returns whether a tip showed.
  */
-export function hintShortcut(keys: string | undefined, what: string, now: number = Date.now()): boolean {
-  if (!keys) return false;
-  const day = dayKey(now);
-  const seen = readSeen();
-  if (!shouldHint(seen, keys, day, usePrefs.getState().showShortcutHints)) return false;
-  try { localStorage.setItem(SHORTCUT_LEARNING.hintSeenKey, JSON.stringify({ ...seen, [keys]: day })); } catch { /* storage unavailable: hint again later */ }
-  toast({ title: `Shortcut: ${formatShortcut(keys)}`, description: what });
-  return true;
+export function hintShortcut(keys: string | undefined, _what?: string, now: number = Date.now()): boolean {
+  if (!keys || !isHintable(keys)) return false;
+  const id = idForCombo(keys);
+  if (!id || !fresh('click', id, now)) return false;
+  const l = useLearn.getState();
+  const { state, hint } = recordClick(l.state, id, { enabled: usePrefs.getState().showShortcutHints, busy: busy(now), now });
+  l.set(state);
+  if (hint) showHint(id, keys);
+  return hint;
+}
+
+/** The user pressed the shortcut itself. Twice and it is learned: no more tips for it. */
+export function recordKeyUse(id: ShortcutId, now: number = Date.now()): void {
+  if (!fresh('key', id, now)) return;
+  const l = useLearn.getState();
+  l.set(recordKey(l.state, id));
+}
+
+/** True when the key for `id` was pressed in the last moment (its native menu command arrives right after). */
+export const keyJustUsed = (id: ShortcutId, now: number = Date.now()): boolean => {
+  const t = recent.get(`key:${id}`);
+  return t !== undefined && now - t < H.dedupeMs;
+};
+
+/**
+ * A native menu command for `id`. The menu owns the accelerator, so a key press can arrive here instead of as a
+ * keydown: a chord pressed in the last moment is the keyboard, otherwise it is a click in the menu bar.
+ */
+export function recordMenuUse(id: ShortcutId, keys: string | undefined, now: number = Date.now()): void {
+  if (keyJustUsed(id, now)) return;
+  if (now - lastChordAt < H.dedupeMs) { recordKeyUse(id, now); return; }
+  hintShortcut(keys, undefined, now);
+}
+let lastChordAt = 0;
+if (typeof window !== 'undefined') {
+  window.addEventListener('keydown', (e) => { if ((e.metaKey || e.ctrlKey) && e.key.length > 0) lastChordAt = Date.now(); }, true);
 }

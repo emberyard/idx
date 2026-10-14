@@ -1,7 +1,8 @@
 import { useEdgeFadeY } from '../lib/useEdgeFade';
+import { openShortcutsGuide } from '../keys/guideStore';
 import { hintShortcut } from '../keys/hints';
-import { DAY_MS, keysFor, LISTS, RENDERER } from '#config';
-import { Archive, ChevronDown, FlaskConical, FolderPlus, House, LayoutList, Settings, SquarePen } from 'lucide-react';
+import { DAY_MS, keysFor, LISTS, RENDERER, SHORTCUT_LEARNING } from '#config';
+import { Archive, ChevronDown, FlaskConical, FolderPlus, House, Keyboard, LayoutList, Settings, SquarePen } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useRef } from 'react';
 import { useArchive } from '../archive/useArchive';
 import { cn } from '../lib/cn';
@@ -11,7 +12,7 @@ import { useNow } from '../lib/useNow';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadAllSessions } from '../store/hydrate';
 import { chatSections, focusedProjectId, projectChats, projectLabel, selectActiveSessionId, sidebarSections } from '../store/selectors';
-import { IconButton, Tooltip, Truncate } from '../ui';
+import { Button, IconButton, Tooltip, Truncate } from '../ui';
 import { PlaceIcon } from '../shell/PlaceIcon';
 import { placeNoun } from '../shell/placeMenu';
 import { ChatsList } from './ChatsList';
@@ -76,9 +77,15 @@ export function Sidebar({ rail }: { rail?: ReactNode }) {
         </div>
         <WindowsTip />
         <ArchivedEntry />
-        <footer className="flex h-control items-center px-2 pb-2">
+        <footer className="flex h-control items-center gap-1 px-2 pb-2">
           <Tooltip label="Settings" keys={keysFor('settings.open')}>
             <IconButton label="Settings" size="sm" variant="ghost-muted" onClick={() => actions.openSettings()}><Settings /></IconButton>
+          </Tooltip>
+          {/* ticket 183: the guide is always one click away. Footer next to Settings: rarely used, so out of the way of the daily controls and no risk of a misclick. */}
+          <Tooltip label="All keyboard shortcuts" keys={keysFor('shortcuts.guide')}>
+            <Button size="sm" variant="ghost-muted" data-testid="shortcuts-button" onClick={() => openShortcutsGuide()}>
+              <Keyboard aria-hidden />{SHORTCUT_LEARNING.copy.shortcutsButton}
+            </Button>
           </Tooltip>
         </footer>
       </nav>

@@ -1773,11 +1773,30 @@ export function shortcutCollisions(id: ShortcutId): readonly string[] {
 
 /** Shortcut learning aids (IDX-167): the quiet once-a-day hint, and the notes Rahul leaves on keys that feel wrong. */
 export const SHORTCUT_LEARNING = {
-  /** localStorage: `{ [combo]: 'YYYY-MM-DD' }` of the last day a hint toast showed for that combo. */
-  hintSeenKey: 'idx.shortcuts.hintSeen',
   /** localStorage: `{ [shortcutId]: { note, at } }`. */
   notesKey: 'idx.shortcuts.notes',
   noteMaxChars: 2_000,
+  /** ticket 183: the adaptive hint engine (apps/renderer/src/keys/hintEngine.ts). Every knob is here. */
+  hints: {
+    /** localStorage: per-shortcut click / key / shown counts, learned and muted ids. Local only, never sent anywhere. */
+    stateKey: 'idx.shortcuts.learning',
+    /** Click-path uses at which a hint is due: the first at 3, then at growing gaps. One entry per hint. */
+    clickThresholds: [3, 8, 20, 50],
+    /** Never more than this many hints for one shortcut (also capped by `clickThresholds`). */
+    maxPerShortcut: 4,
+    /** At most one hint in this window, across all shortcuts. */
+    cooldownMs: 600_000,
+    /** Keyboard uses after which a shortcut counts as learned and is never hinted again. */
+    learnedAfterKeyUses: 2,
+    /** The hint toast stays this long. */
+    dismissMs: 6_000,
+    /** No hint within this long of the last key typed in a text field. */
+    typingQuietMs: 3_000,
+    /** The same use reported twice inside this window (menu + key, two mounted handlers) counts once. */
+    dedupeMs: 400,
+    /** "Learn these next" lists at most this many rows. */
+    learnNextCount: 5,
+  },
   copy: {
     title: 'Keyboard shortcuts',
     search: 'Search shortcuts',
@@ -1794,8 +1813,26 @@ export const SHORTCUT_LEARNING = {
     noNotes: 'No notes yet',
     reportConflict: 'Report conflict',
     hintsLabel: 'Show shortcut hints',
-    hintsDescription: 'A small tip the first time each day you use a button or menu that has a key.',
+    hintsDescription: 'A quiet tip once you have used a button or menu that has a key a few times. Stops for a key you have learned.',
     openGuide: 'Open the shortcuts guide',
+    tip: (what: string, keys: string) => `Tip: ${what} with ${keys}`,
+    dontShowAgain: "Don't show again",
+    turnOffAll: 'Turn off all hints',
+    resetHints: 'Reset shortcut hints',
+    resetHintsDescription: 'Forget which shortcuts you have learned or muted and start counting again.',
+    resetDone: 'Shortcut hints reset',
+    allOffDone: 'Shortcut hints are off. Turn them back on in Settings ▸ General.',
+    learnNextTitle: 'Learn these next',
+    learnNextBlurb: 'The actions you click most that have a key',
+    learnNextEmpty: 'Click around as usual: the actions you use most with the mouse will be listed here.',
+    tryIt: 'Try it',
+    clickedTimes: (n: number) => `clicked ${n} time${n === 1 ? '' : 's'}`,
+    learned: 'Learned',
+    muted: 'Hints off',
+    unmute: 'Hint again',
+    mute: "Don't hint",
+    shortcutsButton: 'Shortcuts',
+    homePointer: (keys: string) => `Every key is in the Shortcuts guide: ${keys}, or the keyboard button at the bottom of the sidebar.`,
   },
 } as const;
 type WithCommand = Extract<(typeof SHORTCUTS)[number], { command: string }>;

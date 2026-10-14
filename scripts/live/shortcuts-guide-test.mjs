@@ -8,7 +8,10 @@
 //   2. the guide is searchable and lists the focused group first;
 //   3. a "Feels wrong" note is saved, and is still there after a full relaunch;
 //   4. a menu (the project actions menu) and the sidebar buttons show their key from the table;
-//   5. a click on a button that has a key shows the key once (toast), and not a second time the same day.
+//   5. (IDX-183) adaptive hints: 2 clicks and 2 key presses of a button's shortcut = learned, 6 more clicks never hint it;
+//      3 clicks of another one = exactly one bottom tip with its key, more clicks = no spam; "Don't show again" is
+//      stored and still there after a relaunch; the guide's "Learn these next" lists the clicked action and a learned
+//      one shows its tick.
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -112,13 +115,80 @@ try {
   const navs = await c.eval(`[...document.querySelectorAll('button')].map((b) => b.textContent).filter((t) => /⌘/.test(t))`);
   check('sidebar Home and New chat show ⌘0 and ⌘N', navs.includes('Home⌘0') && navs.includes('New chat⌘N'), navs);
 
-  // 5. once-a-day hint toast
-  const toasts = () => c.eval(`[...document.querySelectorAll('[role="status"]')].map((t) => t.textContent).filter((t) => t.startsWith('Shortcut:'))`);
-  await c.eval(`localStorage.removeItem('idx.shortcuts.hintSeen')`);
-  const toggled = async () => click(c, `document.querySelector('button[aria-label="Toggle sidebar"]')`);
-  await toggled(); await sleep(500); await toggled(); await sleep(500);
-  const t = await toasts();
-  check('clicking a button with a key shows its key once, then not again the same day', t.length === 1 && t[0].includes('⌘B'), t);
+  // 5. adaptive hints (IDX-183). A page-side recorder keeps every tip that ever appeared (they auto-dismiss).
+  await c.eval(`localStorage.removeItem('idx.shortcuts.learning'); window.__tips = []; new MutationObserver(() => { for (const t of document.querySelectorAll('[data-toast-region="bottom"] [role="status"]')) { const x = t.textContent; if (!window.__tips.includes(x)) window.__tips.push(x); } }).observe(document.body, { childList: true, subtree: true, characterData: true }); true`);
+  const tips = () => c.eval('window.__tips.slice()');
+  const state = async () => JSON.parse((await c.eval(`localStorage.getItem('idx.shortcuts.learning')`)) ?? '{}');
+  const press = async (btn, n) => { for (let i = 0; i < n; i++) { await click(c, `document.querySelector('button[aria-label="${btn}"]')`); await sleep(600); } };
+  const keys = async (k, code, vk, n) => { for (let i = 0; i < n; i++) { await key(c, k, code, vk, META); await sleep(600); } };
+
+  // 5a. learned: 2 clicks, 2 key presses (⌘J), then 6 more clicks: never a tip, though 3 clicks would have given one
+  await press('Toggle right panel', 2);
+  await keys('j', 'KeyJ', 74, 2);
+  await press('Toggle right panel', 6);
+  let st = await state();
+  check('⌘J: 8 clicks + 2 key presses counted, marked learned, no tip', st.clicks?.['panel.toggle'] === 8 && st.keys?.['panel.toggle'] === 2 && st.learned?.['panel.toggle'] === true && (await tips()).length === 0, JSON.stringify(st));
+
+  // 5b. a click-first user: 2 clicks quiet, 3rd shows one tip with the key, 5 more clicks no more
+  await press('Toggle sidebar', 2);
+  check('2 clicks on Toggle sidebar: no tip yet', (await tips()).length === 0, await tips());
+  await press('Toggle sidebar', 1);
+  const t1 = await tips();
+  check('the 3rd click shows one bottom tip with ⌘B', t1.length === 1 && t1[0].includes('⌘B') && t1[0].startsWith('Tip:'), t1);
+  await c.shot(join(OUT, 'hint-tip.png'));
+  const noFocus = await c.eval(`!document.querySelector('[data-toast-region="bottom"]')?.contains(document.activeElement)`);
+  check('the tip does not take focus', noFocus);
+  await press('Toggle sidebar', 5);
+  check('more clicks do not repeat it', (await tips()).length === 1, await tips());
+
+  // 5c. guide: Learn these next lists the clicked action; the learned one shows its tick
+  await key(c, '/', 'Slash', 191, META);
+  await until('guide', () => guideOpen(c), 5000);
+  const nextRows = await c.eval(`[...document.querySelectorAll('[data-testid="learn-next"] li')].map((l) => l.getAttribute('data-learn'))`);
+  check('Learn these next lists Toggle sidebar and not the learned ⌘J', nextRows.includes('sidebar.toggle') && !nextRows.includes('panel.toggle'), nextRows);
+  check('the learned row shows its tick', await c.eval(`!!document.querySelector('li[data-shortcut="panel.toggle"] [data-testid="learned"]')`));
+  await c.shot(join(OUT, 'guide-learn-next.png'));
+  await closeGuide(c);
+
+  // 5d. Don't show again: stored, and still there after a relaunch
+  await c.eval(`(() => { const s = JSON.parse(localStorage.getItem('idx.shortcuts.learning')); s.lastShownAt = 0; localStorage.setItem('idx.shortcuts.learning', JSON.stringify(s)); return true; })()`);
+  await sleep(100);
+  c.close(); await run.close(); run = undefined;
+  await until('debug port free (2)', async () => { try { await fetch(`http://127.0.0.1:${PORTS.cdp}/json/version`); return false; } catch { return true; } }, 15000);
+  run = await launch(DIR, PORTS);
+  const win3 = await until('window after relaunch 2', async () => (await run.main.eval('__idxWindows.list()'))[0]);
+  c = await rendererFor(PORTS, win3.id);
+  await sleep(1500);
+  st = await state();
+  check('counts and learned survive a relaunch', st.clicks?.['sidebar.toggle'] === 8 && st.learned?.['panel.toggle'] === true && st.shown?.['sidebar.toggle'] === 1, JSON.stringify(st));
+  await c.eval(`window.__tips = []; new MutationObserver(() => { for (const t of document.querySelectorAll('[data-toast-region="bottom"] [role="status"]')) { const x = t.textContent; if (!window.__tips.includes(x)) window.__tips.push(x); } }).observe(document.body, { childList: true, subtree: true, characterData: true }); true`);
+  await press('Toggle sidebar', 1); // the 2nd hint (at 8) was held back by the 10 min cooldown; it is still due, so the next click shows it
+  const t2 = await tips();
+  check('after the relaunch the held-back 2nd hint shows on the next click', t2.length === 1 && t2[0].includes('⌘B'), t2);
+  check('the tip offers Don\'t show again and Turn off all hints', await c.eval(`(() => { const t = document.querySelector('[data-toast-region="bottom"]')?.textContent ?? ''; return t.includes("Don't show again") && t.includes('Turn off all hints'); })()`));
+  await click(c, `[...document.querySelectorAll('[data-toast-region="bottom"] button')].find((b) => b.textContent === "Don't show again")`);
+  await sleep(300);
+  st = await state();
+  check("Don't show again is stored for that shortcut", st.muted?.['sidebar.toggle'] === true, JSON.stringify(st.muted));
+  c.close(); await run.close(); run = undefined;
+  await until('debug port free (3)', async () => { try { await fetch(`http://127.0.0.1:${PORTS.cdp}/json/version`); return false; } catch { return true; } }, 15000);
+  run = await launch(DIR, PORTS);
+  const win4 = await until('window after relaunch 3', async () => (await run.main.eval('__idxWindows.list()'))[0]);
+  c = await rendererFor(PORTS, win4.id);
+  await sleep(1500);
+  st = await state();
+  check("Don't show again is still there after a relaunch", st.muted?.['sidebar.toggle'] === true, JSON.stringify(st.muted));
+  await key(c, '/', 'Slash', 191, META);
+  await until('guide', () => guideOpen(c), 5000);
+  check('the guide row says Hints off', await c.eval(`!!document.querySelector('li[data-shortcut="sidebar.toggle"] [data-testid="muted"]')`));
+  await closeGuide(c);
+
+  // 6. where the guide lives (the sidebar was toggled an odd number of times above)
+  if (!(await c.eval(`!!document.querySelector('footer [data-testid="shortcuts-button"]')`))) { await key(c, 'b', 'KeyB', 66, META); await sleep(600); }
+  check('a Shortcuts button sits in the sidebar footer', await c.eval(`!!document.querySelector('footer [data-testid="shortcuts-button"]')`));
+  await click(c, `document.querySelector('[data-testid="shortcuts-button"]')`);
+  check('the Shortcuts button opens the guide', await until('button→guide', () => guideOpen(c), 5000).catch(() => false));
+  await closeGuide(c);
 } catch (err) {
   check('run completed', false, String(err?.stack ?? err));
 } finally {

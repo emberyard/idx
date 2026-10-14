@@ -6,10 +6,11 @@ import { useActions, useIdxStore } from '../store/context';
 import { ABOUT, DATA_REMOVAL, DOCK_MENU, RENDERER, OBSERVABILITY } from '#config';
 import { openYantraPicker } from '../yantra-import/YantraPicker';
 import { preload } from '../host/preload';
-import { selectActiveSessionId, sidebarSessionIds, stripOrder } from '../store/selectors';
+import { isWaitingOnYou, selectActiveSessionId, sidebarSessionIds, stripOrder } from '../store/selectors';
 import { useOverlayStore } from '../ui/overlay';
 import { paneOf } from '../store/closeFocused';
 import { openShortcutsGuide } from '../keys/guideStore';
+import { setHintAttentionProbe } from '../keys/hints';
 import type { ShortcutGuideGroup } from '#config';
 import type { IdxState } from '../store/store';
 
@@ -88,6 +89,8 @@ export function useGlobalShortcuts() {
     const id = at < 0 ? order.at(dir === 1 ? 0 : -1) : order[(at + dir + order.length) % order.length];
     if (id) actions.selectSession(projectId, id);
   };
+  // ticket 183: no shortcut tip while a chat is waiting on you.
+  useEffect(() => setHintAttentionProbe(() => store.getState().attention.some(isWaitingOnYou)), [store]);
   // App menu ▸ About is not a key: it opens Settings ▸ About.
   useEffect(() => preload().onMenuCommand((c) => {
     if (c === ABOUT.menuCommand) actions.openSettings('about');
