@@ -139,11 +139,16 @@ describe('IDX-30 archive routes', () => {
   it('session.unarchive restores an archived session (not live) and un-archives its project; project.unarchive restores a project', async () => {
     const { call } = wire();
     const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    const placed = env.sessions.get(s.id).lastEventAt;
+    env.tick(60_000);
     await call('session.archive', { id: s.id });
+    expect(env.sessions.get(s.id)).toMatchObject({ archived: true, archivedReason: 'you', archivedAt: expect.any(Number) });
+    expect(env.sessions.get(s.id).lastEventAt).toBe(placed); // ticket 174: archiving is not activity (Restore puts it back in place)
     env.projects.archive(env.projectId);
     expect(env.sessions.list({ projectId: env.projectId }).map((x) => x.id)).toEqual([]);
     const restored = methods['session.unarchive'].result.parse(await call('session.unarchive', { id: s.id }));
     expect(restored).toMatchObject({ id: s.id, archived: false, status: 'idle' });
+    expect(restored.archivedAt).toBeUndefined();
     expect(env.sessions.isLive(s.id)).toBe(false);
     expect(env.projects.get(env.projectId).archived).toBe(false);
     expect(env.sessions.list({ projectId: env.projectId }).map((x) => x.id)).toEqual([s.id]);

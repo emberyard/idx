@@ -21,7 +21,8 @@
     "live:lifecycle": "node scripts/live/lifecycle-test.mjs",
     "live:dock": "node scripts/live/dock-menu-test.mjs",
     "live:shortcuts": "node scripts/live/shortcuts-guide-test.mjs",
-    "live:trust": "node scripts/live/trust-test.mjs"
+    "live:trust": "node scripts/live/trust-test.mjs",
+    "live:archive": "node scripts/live/archive-check.mjs"
   },
   "devDependencies": {
     "typescript": "7.0.2",

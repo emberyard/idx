@@ -1,8 +1,9 @@
 import { useEdgeFadeY } from '../lib/useEdgeFade';
 import { hintShortcut } from '../keys/hints';
 import { DAY_MS, keysFor, LISTS, RENDERER } from '#config';
-import { ChevronDown, FlaskConical, FolderPlus, House, LayoutList, Settings, SquarePen } from 'lucide-react';
+import { Archive, ChevronDown, FlaskConical, FolderPlus, House, LayoutList, Settings, SquarePen } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useRef } from 'react';
+import { useArchive } from '../archive/useArchive';
 import { cn } from '../lib/cn';
 import { formatShortcut } from '../lib/format';
 import { useFolderDrop } from '../lib/useFolderDrop';
@@ -74,6 +75,7 @@ export function Sidebar({ rail }: { rail?: ReactNode }) {
           </div>
         </div>
         <WindowsTip />
+        <ArchivedEntry />
         <footer className="flex h-control items-center px-2 pb-2">
           <Tooltip label="Settings" keys={keysFor('settings.open')}>
             <IconButton label="Settings" size="sm" variant="ghost-muted" onClick={() => actions.openSettings()}><Settings /></IconButton>
@@ -81,6 +83,31 @@ export function Sidebar({ rail }: { rail?: ReactNode }) {
         </footer>
       </nav>
     </SidebarHold.Provider>
+  );
+}
+
+/** ticket 174: archived things are hidden, never deleted: this entry (always there, with the count) is where they are. */
+function ArchivedEntry() {
+  const actions = useActions();
+  const current = useIdx((s) => s.view === 'archive');
+  const store = useIdxStore();
+  const entries = useArchive().data?.entries;
+  const count = entries?.length ?? 0;
+  useEffect(() => {
+    if (!entries) return;
+    const byProject: Record<string, number> = {};
+    for (const e of entries) if (e.kind === 'session') byProject[e.projectId] = (byProject[e.projectId] ?? 0) + 1;
+    store.setState({ archiveByProject: byProject });
+  }, [entries, store]);
+  return (
+    <div className="px-2 pb-1">
+      <button type="button" data-archived-entry aria-current={current || undefined} onClick={() => actions.openArchive()}
+        className={cn('flex h-control-sm w-full items-center gap-2 rounded-md px-2.5 text-left text-xs text-sidebar-muted-foreground transition-quick hover:bg-sidebar-row-hover hover:text-sidebar-foreground',
+          current && 'bg-sidebar-row-active text-sidebar-foreground')}>
+        <Archive aria-hidden className="size-icon-sm shrink-0" />
+        <span className="flex-1">Archived <span className="tabular-nums text-sidebar-subtle-foreground">({count})</span></span>
+      </button>
+    </div>
   );
 }
 

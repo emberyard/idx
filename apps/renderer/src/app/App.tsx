@@ -7,6 +7,8 @@ import { preload } from '../host/preload';
 import type { HostClient } from '../host/rpc';
 import { CommandPalette } from '../palette/CommandPalette';
 import { ShortcutsGuide } from '../keys/ShortcutsGuide';
+import { ArchivePage } from '../archive/ArchivePage';
+import { useIdleArchiveNotice } from '../archive/useIdleArchiveNotice';
 import { ChatsPage } from '../browse/Browser';
 import { BrowserView } from '../panel/BrowserView';
 import { DiffView } from '../panel/DiffView';
@@ -112,6 +114,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
   useGlobalShortcuts();
   useDesktopSignals();
   useObservability();
+  useIdleArchiveNotice();
   // the native title names the chat and project, so the Window menu and ⌘` can tell windows apart.
   const title = useIdx((s) => windowTitle(s, productName()));
   useEffect(() => { document.title = title; }, [title]);
@@ -157,7 +160,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <AppShell
         topBar={<TopBar strip={<ProjectStrip />} />}
         sidebar={view === 'settings' ? <SettingsNav /> : <Sidebar />}
-        main={view === 'settings' ? <SettingsView /> : view === 'chats' ? <ChatsPage /> : <><ChatView /><TerminalDrawer /></>}
+        main={view === 'settings' ? <SettingsView /> : view === 'chats' ? <ChatsPage /> : view === 'archive' ? <ArchivePage /> : <><ChatView /><TerminalDrawer /></>}
         // ticket 82: Settings is a full page; the project's right panel (terminal, files…) stays shut there instead of
         // squeezing it. It comes back as it was on Back to chats.
         panel={projectId && view !== 'settings' ? (

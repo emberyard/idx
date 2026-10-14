@@ -123,6 +123,7 @@ export interface RunningHost {
 export function applySandboxCleanup(projects: ProjectService, settings: SettingsService, log: Log): void {
   try {
     const archived = projects.archiveIdleSandboxes(settings.get().sandboxCleanupDays);
+    projects.noteIdleSweep(archived.length);
     if (archived.length > 0) log(`archived ${archived.length} idle sandbox(es): ${archived.map((p) => p.id).join(', ')}`);
   } catch (err) {
     log('sandbox cleanup failed', err);

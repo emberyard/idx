@@ -366,11 +366,12 @@ export class SessionService {
   }
 
   async archive(id: string): Promise<Session> {
-    this.get(id);
+    // ticket 174: archiving is not activity: the chat keeps its place in every list, so Restore puts it back where it was.
+    const { lastEventAt } = this.get(id);
     this.stopFollow(id); // IDX-77: an archived chat is not followed (the lock stays until its terminal ends)
     await this.stop(id);
     this.setStatus(id, 'idle');
-    return this.update(id, { archived: true });
+    return this.update(id, { archived: true, archivedAt: this.deps.now(), archivedReason: 'you', lastEventAt });
   }
 
   /** Settings ▸ Archive ▸ Restore. Not resumed here: the next send resumes it. A hidden project comes back with it. */
@@ -378,7 +379,7 @@ export class SessionService {
     const session = this.get(id);
     if (this.deps.projects.get(session.projectId).archived) this.deps.projects.unarchive(session.projectId);
     if (!session.archived) return session;
-    const restored = this.update(id, { archived: false });
+    const restored = this.update(id, { archived: false, archivedAt: undefined, archivedReason: undefined });
     if (restored.handoff) this.startFollow(id);
     // IDX-110: a restored chat next to another one in a quick chat lists it under Projects.
     this.graduateIfMany(session.projectId, session.kind);

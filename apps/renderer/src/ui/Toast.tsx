@@ -14,6 +14,8 @@ export interface ToastInput {
   action?: { label: string; onClick: () => void };
   /** ticket 67: a second, quieter action (e.g. "Report…" next to "Details"). */
   secondaryAction?: { label: string; onClick: () => void };
+  /** ticket 174: stay this long (ms) instead of `RENDERER.toastDurationMs`. */
+  durationMs?: number;
 }
 interface ToastItem extends ToastInput { id: string; /** Playing its exit (ticket 61) before it is removed. */ leaving?: boolean }
 
@@ -22,7 +24,7 @@ export const useToasts = create<{ items: ToastItem[]; push(t: ToastInput): strin
   push(t) {
     const id = uid('toast');
     set({ items: [...get().items, { ...t, id }] });
-    window.setTimeout(() => get().dismiss(id), RENDERER.toastDurationMs);
+    window.setTimeout(() => get().dismiss(id), t.durationMs ?? RENDERER.toastDurationMs);
     return id;
   },
   dismiss(id) {

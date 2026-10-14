@@ -486,7 +486,7 @@ describe('session quick actions', () => {
       expect(store.getState().pendingArchive).toEqual({ s1: true });
       expect(store.getState().activeSessionByProject.p1).toBeNull();
       expect(host.calls).toHaveLength(0);
-      await vi.advanceTimersByTimeAsync(RENDERER.toastDurationMs);
+      await vi.advanceTimersByTimeAsync(RENDERER.archiveToastMs);
       expect(host.calls).toEqual([{ method: 'session.archive', params: { sessionId: 's1' } }]);
       expect(store.getState().sessions.s1?.archived).toBe(true);
       expect(store.getState().pendingArchive).toEqual({});
@@ -507,6 +507,26 @@ describe('session quick actions', () => {
       expect(host.calls.filter((c) => c.method === 'session.archive')).toHaveLength(0);
       expect(store.getState().pendingArchive).toEqual({});
       expect(store.getState().activeSessionByProject.p1).toBe('s1');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it('ticket 174: the toast stays 8 s, offers Undo and View archived, and View archived archives now and opens the page', async () => {
+    vi.useFakeTimers();
+    try {
+      const { useToasts } = await import('../ui/Toast');
+      const { host, store, actions } = setup('idle');
+      host.handlers['session.archive'] = (p) => makeSession({ id: p.sessionId, projectId: 'p1', archived: true });
+      actions.archiveSession('s1');
+      const t = useToasts.getState().items.at(-1);
+      expect(t?.durationMs).toBe(RENDERER.archiveToastMs);
+      expect(t?.action?.label).toBe('Undo');
+      expect(t?.secondaryAction?.label).toBe('View archived');
+      t?.secondaryAction?.onClick();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(store.getState().view).toBe('archive');
+      expect(host.calls).toEqual([{ method: 'session.archive', params: { sessionId: 's1' } }]);
+      expect(store.getState().archiveRev).toBeGreaterThan(0);
     } finally {
       vi.useRealTimers();
     }

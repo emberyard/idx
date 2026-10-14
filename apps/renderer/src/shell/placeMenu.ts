@@ -1,9 +1,9 @@
 import { TRUST, TRUST_LEVELS, keysFor } from '#config';
-import { Archive, ArrowDown, ArrowUp, ExternalLink, FolderInput, Import, Pencil, Pin, PinOff, Plus, ShieldCheck, SquareTerminal, Trash2, X } from 'lucide-react';
+import { Archive, ArchiveRestore, ArrowDown, ArrowUp, ExternalLink, FolderInput, Import, Pencil, Pin, PinOff, Plus, ShieldCheck, SquareTerminal, Trash2, X } from 'lucide-react';
 import type { Project } from '../host/rpc';
 import type { Actions } from '../store/actions';
 import { projectTrust } from '../store/modes';
-import { isSandbox } from '../store/selectors';
+import { isSandbox, projectLabel } from '../store/selectors';
 import { useTrustDialog } from '../settings/TrustSettings';
 import type { MenuEntry } from '../ui';
 
@@ -59,5 +59,8 @@ export function placeMenu(p: Project, actions: Actions, o: PlaceMenuOptions): Me
     sandbox
       ? { kind: 'item', id: 'discard', label: 'Discard sandbox', description: 'Moves it to the Archive', icon: Trash2, onSelect: () => void actions.discardProject(p.id) }
       : { kind: 'item', id: 'archive', label: 'Archive project', description: 'Hide everywhere; the folder is kept', icon: Archive, onSelect: () => void actions.archiveProject(p.id) },
+    // ticket 174: archived chats are hidden, never deleted: the project's own menu says how many and where.
+    { kind: 'item', id: 'archived-chats', label: `Archived chats in this ${noun}${actions.archivedCount(p.id) > 0 ? ` (${actions.archivedCount(p.id)})` : ''}`, icon: ArchiveRestore,
+      onSelect: () => actions.openArchive({ query: projectLabel(p) }) },
   ];
 }

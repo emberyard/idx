@@ -187,6 +187,10 @@ export interface Actions {
   openDiff(target: DiffTarget): void;
   openSettings(section?: SettingsSection): void;
   closeSettings(): void;
+  /** ticket 174: the in-window Archive page (sidebar ▸ Archived, ⌘K ▸ Show archived, the toast's View archived). */
+  openArchive(opts?: { query?: string }): void;
+  /** ticket 174: archived chats in a project (for its menu). */
+  archivedCount(projectId: string): number;
   /** `scope: 'recent'` limits ⌘K to projects and chats (Home's "Open recent…"). */
   setPaletteOpen(open: boolean, scope?: PaletteScope): void;
   /**
@@ -577,12 +581,18 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     return { pendingArchive: rest };
   });
   const pendingArchives = new Map<string, ReturnType<typeof setTimeout>>();
+  const flushArchive = async (sessionId: string) => {
+    const t = pendingArchives.get(sessionId);
+    if (t !== undefined) { clearTimeout(t); await commitArchive(sessionId); }
+  };
+  const bumpArchive = () => set((s) => ({ archiveRev: s.archiveRev + 1 }));
   const commitArchive = async (sessionId: string) => {
     pendingArchives.delete(sessionId);
     try {
       const s = await client.call('session.archive', { sessionId });
       if (s) putSession(s);
       else { const cur = get().sessions[sessionId]; if (cur) putSession({ ...cur, archived: true }); }
+      bumpArchive();
     } catch (e) {
       fail("Couldn't archive the chat")(e);
     } finally {
@@ -836,6 +846,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       if (closesOnArchive(get(), projectId)) {
         try {
           await client.call('project.archive', { projectId });
+          bumpArchive();
         } catch (e) {
           fail("Couldn't archive the project")(e);
           return;
@@ -866,6 +877,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       try {
         const p = await client.call('project.archive', { projectId });
         if (p) set((s) => ({ projects: { ...s.projects, [p.id]: p } }));
+        bumpArchive();
       } catch (e) {
         set((s) => ({ projects: { ...s.projects, [projectId]: before }, ...(wasActive ? { activeProjectId: projectId } : {}) }));
         putBack();
@@ -875,16 +887,18 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       const sandbox = isSandbox(before);
       toast({
         // ticket 108: one word per kind. A sandbox is discarded to the Archive (deleted only from Settings ▸ Archive).
-        title: sandbox ? `Discarded ${projectLabel(before)}` : `Archived ${projectLabel(before)}`,
-        description: sandbox ? 'Moved to the Archive with its chats and files. Delete it for good in Settings ▸ Archive.' : 'Hidden from your lists. The folder is kept.',
+        title: sandbox ? `Discarded “${projectLabel(before)}”` : `Archived “${projectLabel(before)}”`,
+        description: sandbox ? 'Moved to the Archive with its chats and files. Delete it for good from the Archive page.' : 'Hidden from your lists. The folder is kept.',
+        durationMs: RENDERER.archiveToastMs,
+        secondaryAction: { label: 'View archived', onClick: () => api.openArchive() },
         action: {
           label: 'Undo',
           onClick: () => {
             set((s) => ({ projects: { ...s.projects, [projectId]: { ...(s.projects[projectId] ?? before), archived: false } } }));
             putBack();
             // project.open un-archives on the host; reselect only if it was the tab in front.
-            if (wasActive) void openProject(projectId);
-            else void client.call('project.open', { projectId }).catch(fail("Couldn't restore the project"));
+            if (wasActive) void openProject(projectId).then(bumpArchive);
+            else void client.call('project.open', { projectId }).then(bumpArchive, fail("Couldn't restore the project"));
           },
         },
       });
@@ -1026,10 +1040,13 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       const wasActive = get().activeSessionByProject[sess.projectId] === sessionId;
       set((s) => ({ pendingArchive: { ...s.pendingArchive, [sessionId]: true } }));
       if (wasActive) selectSession(sess.projectId, null);
-      const timer = setTimeout(() => void commitArchive(sessionId), RENDERER.toastDurationMs);
+      const timer = setTimeout(() => void commitArchive(sessionId), RENDERER.archiveToastMs);
       pendingArchives.set(sessionId, timer);
       toast({
-        title: `Archived ${sessionLabel(sess)}`,
+        title: `Archived “${sessionLabel(sess)}”`,
+        description: 'Hidden, not deleted. Find it under Archived at the bottom of the sidebar.',
+        durationMs: RENDERER.archiveToastMs,
+        secondaryAction: { label: 'View archived', onClick: () => api.openArchive() },
         action: {
           label: 'Undo',
           onClick: () => {
@@ -1218,6 +1235,12 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     openDiff: (target) => set({ diffTarget: target, rightPanel: { open: true, tab: 'diff' } }),
     openSettings: (section) => set((s) => ({ view: 'settings', settingsSection: section ?? s.settingsSection })),
     closeSettings: () => set({ view: 'chat' }),
+    archivedCount: (projectId) => get().archiveByProject[projectId] ?? 0,
+    openArchive(opts) {
+      // A chat still inside its Undo window is archived on the host now, so the page lists it.
+      for (const id of [...pendingArchives.keys()]) void flushArchive(id);
+      set({ view: 'archive', paletteOpen: false, archiveQuery: opts?.query ?? '' });
+    },
     setPaletteOpen: (paletteOpen, scope = 'all') => set({ paletteOpen, paletteScope: paletteOpen ? scope : 'all' }),
     async newSandbox(opts) {
       const p = await client.call('project.createSandbox', { asProject: true, ...(opts?.gitInit === false ? { gitInit: false } : {}) }).catch(fail("Couldn't create the sandbox"));

@@ -858,6 +858,8 @@ export const UPDATE_PILL = {
 export const RENDERER = {
   settleAfterMs: 24 * 60 * 60 * 1000,
   toastDurationMs: 5000,
+  /** IDX-174: the "Archived · Undo · View archived" toast stays this long; a chat's host archive waits it out (Undo). */
+  archiveToastMs: 8000,
   tooltipDelayMs: 500,
   /** IDX-61: panels, the drawer and the sidebar slide in only when opened this long after the window loaded (never at launch or restore). */
   motionSettleMs: 1000,
@@ -968,7 +970,7 @@ export const LISTS = {
  */
 export const LIST_CAPS = {
   /** ⌘K with an empty query: rows per group (a typed query ranks everything, up to RENDERER.paletteLimit). */
-  palette: { Projects: 8, Chats: 12, 'From terminal': 8, Commands: 60, Messages: 20 },
+  palette: { Projects: 8, Chats: 12, 'From terminal': 8, Commands: 60, Messages: 20, Archived: 8 },
   /** "Waiting on you" rows before "Show all N"; expanded, the rail scrolls inside this many rows. */
   railRows: 5,
   railExpandedRows: 12,
