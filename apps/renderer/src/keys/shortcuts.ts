@@ -51,6 +51,7 @@ export function matchProjectDigit(e: KeyLike): number | null {
 }
 
 type Handlers = Partial<Record<ShortcutId, (index?: number) => void>>;
+const NO_HANDLERS: Handlers = {};
 /** Mounted `useShortcuts` handler sets, newest last, so ⌘K can run a key's handler without a key press. */
 const mounted: { current: Handlers }[] = [];
 
@@ -66,9 +67,13 @@ export function runShortcut(id: ShortcutId, index?: number): boolean {
   return false;
 }
 
-export function useShortcuts(handlers: Handlers): void {
-  const ref = useRef(handlers);
-  ref.current = handlers;
+/**
+ * `enabled: false` (ticket 217: a chat column that is not the focused one) keeps the hook mounted but inert, so a key bound
+ * by every column's view (Fork, Archive, Find…) runs once, in the focused column, not once per column.
+ */
+export function useShortcuts(handlers: Handlers, enabled = true): void {
+  const ref = useRef<Handlers>(handlers);
+  ref.current = enabled ? handlers : NO_HANDLERS;
   useEffect(() => {
     mounted.push(ref);
     const onKey = (e: KeyboardEvent) => {

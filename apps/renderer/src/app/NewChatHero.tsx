@@ -1,6 +1,7 @@
 import { PRODUCT_NAME } from '#config';
 import type { Project } from '../host/rpc';
-import { isQuickChat, isSandbox, projectLabel, selectActiveSessionId } from '../store/selectors';
+import { isQuickChat, isSandbox, projectLabel } from '../store/selectors';
+import { useChatSessionId } from '../store/chatScope';
 import { useActions, useIdx } from '../store/context';
 import { Button } from '../ui';
 
@@ -12,9 +13,10 @@ export function NewChatHero({ project }: { project: Project | undefined }) {
   const quick = isQuickChat(project);
   const actions = useActions();
   // ticket 115: a blank Claude chat can run as the real CLI instead (same chat; Chat | Terminal in its header later).
-  const blankClaude = useIdx((s) => { const id = selectActiveSessionId(s); return id ? s.sessions[id]?.kind === 'claude' ? id : null : null; });
+  const chatId = useChatSessionId();
+  const blankClaude = useIdx((s) => (chatId && s.sessions[chatId]?.kind === 'claude' ? chatId : null));
   // ticket 166: a draft with a Claude account can run as the real CLI too (a Gemini draft has no terminal chat).
-  const draftClaude = useIdx((s) => selectActiveSessionId(s) === null && s.activeProjectId !== null && s.profiles.find((p) => p.id === s.draft.profileId)?.provider === 'claude');
+  const draftClaude = useIdx((s) => chatId === null && s.activeProjectId !== null && s.profiles.find((p) => p.id === s.draft.profileId)?.provider === 'claude');
   return (
     <div className="mx-auto flex w-full max-w-chat flex-col items-center gap-1 px-gutter pb-5 text-center">
       <h1 className="text-xl font-semibold text-foreground">{quick || !project ? 'Start a chat' : `Start a chat in ${projectLabel(project)}`}</h1>
