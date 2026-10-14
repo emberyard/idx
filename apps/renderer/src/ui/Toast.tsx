@@ -16,6 +16,8 @@ export interface ToastInput {
   secondaryAction?: { label: string; onClick: () => void };
   /** ticket 174: stay this long (ms) instead of `RENDERER.toastDurationMs`. */
   durationMs?: number;
+  /** ticket 183: 'bottom' = a calm tip near the bottom edge (shortcut hints); default is the top-right stack. */
+  placement?: 'top' | 'bottom';
 }
 interface ToastItem extends ToastInput { id: string; /** Playing its exit (ticket 61) before it is removed. */ leaving?: boolean }
 
@@ -45,35 +47,44 @@ export function ToastViewport() {
   const dismiss = useToasts((s) => s.dismiss);
   // A native browser page draws over any HTML: while one is on screen, toasts sit just left of it.
   const nativeLeft = useOverlayStore((s) => s.nativeLeft);
+  const style = nativeLeft !== null ? { right: `calc(100vw - ${nativeLeft}px + var(--spacing) * 3)` } : undefined;
+  const view = (list: ToastItem[]) => list.map((t) => <ToastCard key={t.id} t={t} onDismiss={dismiss} />);
   return (
-    // Clear of the window edge and of the header row below the top bar.
-    <div aria-live="polite" style={nativeLeft !== null ? { right: `calc(100vw - ${nativeLeft}px + var(--spacing) * 3)` } : undefined}
-      className="pointer-events-none fixed right-3 top-[calc(var(--idx-size-topbar)+var(--idx-size-row-slim))] z-50 mt-3 flex w-toast flex-col gap-2">
-      {items.map((t) => {
-        const tone = t.tone ?? 'neutral';
-        const Icon = ICON[tone];
-        return (
-          <div key={t.id} role="status" data-closing={t.leaving || undefined}
-            className="glass pointer-events-auto flex animate-toast-in gap-2.5 rounded-xl border border-border p-3 shadow-menu data-[closing]:pointer-events-none data-[closing]:animate-toast-out">
-            <Icon aria-hidden className={cn('mt-0.5 size-icon shrink-0', TINT[tone])} />
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium">{t.title}</p>
-              {t.description ? <p className="text-xs text-muted-foreground">{t.description}</p> : null}
-              {t.action || t.secondaryAction ? (
-                <div className="mt-2 flex gap-2">
-                  {t.action ? (
-                    <Button size="xs" variant="outline" onClick={() => { t.action?.onClick(); dismiss(t.id); }}>{t.action.label}</Button>
-                  ) : null}
-                  {t.secondaryAction ? (
-                    <Button size="xs" variant="ghost" onClick={() => { t.secondaryAction?.onClick(); dismiss(t.id); }}>{t.secondaryAction.label}</Button>
-                  ) : null}
-                </div>
-              ) : null}
-            </div>
-            <IconButton label="Dismiss" size="xs" variant="ghost-muted" onClick={() => dismiss(t.id)}><X /></IconButton>
+    <>
+      {/* Clear of the window edge and of the header row below the top bar. */}
+      <div aria-live="polite" style={style}
+        className="pointer-events-none fixed right-3 top-[calc(var(--idx-size-topbar)+var(--idx-size-row-slim))] z-50 mt-3 flex w-toast flex-col gap-2">
+        {view(items.filter((t) => t.placement !== 'bottom'))}
+      </div>
+      <div aria-live="polite" style={style} data-toast-region="bottom" className="pointer-events-none fixed bottom-3 right-3 z-50 flex w-toast flex-col gap-2">
+        {view(items.filter((t) => t.placement === 'bottom'))}
+      </div>
+    </>
+  );
+}
+
+function ToastCard({ t, onDismiss }: { t: ToastItem; onDismiss: (id: string) => void }) {
+  const tone = t.tone ?? 'neutral';
+  const Icon = ICON[tone];
+  return (
+    <div role="status" data-closing={t.leaving || undefined}
+      className="glass pointer-events-auto flex animate-toast-in gap-2.5 rounded-xl border border-border p-3 shadow-menu data-[closing]:pointer-events-none data-[closing]:animate-toast-out">
+      <Icon aria-hidden className={cn('mt-0.5 size-icon shrink-0', TINT[tone])} />
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-medium">{t.title}</p>
+        {t.description ? <p className="text-xs text-muted-foreground">{t.description}</p> : null}
+        {t.action || t.secondaryAction ? (
+          <div className="mt-2 flex gap-2">
+            {t.action ? (
+              <Button size="xs" variant="outline" onClick={() => { t.action?.onClick(); onDismiss(t.id); }}>{t.action.label}</Button>
+            ) : null}
+            {t.secondaryAction ? (
+              <Button size="xs" variant="ghost" onClick={() => { t.secondaryAction?.onClick(); onDismiss(t.id); }}>{t.secondaryAction.label}</Button>
+            ) : null}
           </div>
-        );
-      })}
+        ) : null}
+      </div>
+      <IconButton label="Dismiss" size="xs" variant="ghost-muted" onClick={() => onDismiss(t.id)}><X /></IconButton>
     </div>
   );
 }

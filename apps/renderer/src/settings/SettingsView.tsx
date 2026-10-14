@@ -1,5 +1,6 @@
 import { DATA_REMOVAL, TRUST, SHORTCUT_LEARNING, type EditorChoice, PHONE_ACCESS, type PhoneAccessDefault, LAYOUT, PERMISSION_MODES, editorLabel, PRODUCT_NAME, SANDBOX_CLEANUP_MAX_DAYS, SHORTCUTS, SHORTCUT_SCOPE_LABELS, type ShortcutScope, permissionModeInfo } from '#config';
 import { openShortcutsGuide } from '../keys/guideStore';
+import { resetShortcutHints } from '../keys/hints';
 import { BypassConfirm } from '../composer/BypassConfirm';
 import { About, Notices } from './About';
 import { ArchiveSettings } from './Archive';
@@ -169,6 +170,9 @@ function General() {
       <Row label={SHORTCUT_LEARNING.copy.hintsLabel} description={SHORTCUT_LEARNING.copy.hintsDescription}>
         <Tabs label={SHORTCUT_LEARNING.copy.hintsLabel} value={prefs.showShortcutHints ? 'on' : 'off'} onValueChange={(v) => prefs.update({ showShortcutHints: v === 'on' })}
           items={[{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }]} />
+      </Row>
+      <Row label={SHORTCUT_LEARNING.copy.resetHints} description={SHORTCUT_LEARNING.copy.resetHintsDescription}>
+        <Button size="sm" variant="outline" onClick={resetShortcutHints}>{SHORTCUT_LEARNING.copy.resetHints}</Button>
       </Row>
       <ClaudeCodePath />
       <GeminiCliPath />

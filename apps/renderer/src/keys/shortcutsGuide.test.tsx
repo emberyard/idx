@@ -6,43 +6,85 @@ import { usePrefs } from '../theme/prefs';
 import { useToasts } from '../ui/Toast';
 import { DropdownMenu } from '../ui';
 import { useShortcutsGuide, openShortcutsGuide } from './guideStore';
-import { dayKey, hintShortcut, shouldHint } from './hints';
+import { hintShortcut, recordKeyUse, resetShortcutHints } from './hints';
+import { useLearn } from './learnStore';
+import { EMPTY_LEARN } from './hintEngine';
 import { loadNotes, notesAsText, sanitizeNotes, saveNote } from './notes';
 import { matchesGuide, ShortcutsGuide } from './ShortcutsGuide';
 
 beforeEach(() => {
   localStorage.clear();
+  useLearn.setState({ state: EMPTY_LEARN });
   useToasts.setState({ items: [] });
   useShortcutsGuide.setState({ open: false, focus: null });
   usePrefs.setState({ showShortcutHints: true });
 });
 
-describe('shortcut hints (IDX-167)', () => {
-  it('shows a key once per day per shortcut, and again the next day', () => {
-    const t0 = new Date(2026, 9, 14, 10).getTime();
-    expect(hintShortcut('mod+shift+d', 'Fork the chat', t0)).toBe(true);
-    expect(hintShortcut('mod+shift+d', 'Fork the chat', t0 + 3_600_000)).toBe(false);
-    expect(hintShortcut('mod+shift+e', 'Rename the chat', t0)).toBe(true);
-    expect(hintShortcut('mod+shift+d', 'Fork the chat', t0 + 86_400_000)).toBe(true);
-    expect(useToasts.getState().items.map((i) => i.title)).toEqual(['Shortcut: ⌘⇧D', 'Shortcut: ⌘⇧E', 'Shortcut: ⌘⇧D']);
+describe('shortcut hints (IDX-183)', () => {
+  const t0 = new Date(2026, 9, 14, 10).getTime();
+  const tips = () => useToasts.getState().items.map((i) => i.title);
+  it('stays quiet for the first two clicks, tips on the third, and not again on the next ones', () => {
+    expect(hintShortcut('mod+w', 'Close', t0)).toBe(false);
+    expect(hintShortcut('mod+w', 'Close', t0 + 1_000_000)).toBe(false);
+    expect(hintShortcut('mod+w', 'Close', t0 + 2_000_000)).toBe(true);
+    for (let i = 3; i < 7; i++) expect(hintShortcut('mod+w', 'Close', t0 + 3_000_000 + i * 1_000_000)).toBe(false);
+    expect(tips()).toEqual(['Tip: Close the focused tab, panel or window with ⌘W']);
+    expect(useToasts.getState().items[0]?.placement).toBe('bottom');
+  });
+  it('two keyboard uses mark it learned: no tip at all afterwards', () => {
+    recordKeyUse('close.focused', t0);
+    recordKeyUse('close.focused', t0 + 1_000);
+    for (let i = 0; i < 6; i++) hintShortcut('mod+w', 'Close', t0 + 1_000_000 * (i + 1));
+    expect(tips()).toEqual([]);
+  });
+  it('Don\'t show again mutes that shortcut and persists in storage; Turn off all hints flips the master toggle', () => {
+    for (let i = 0; i < 3; i++) hintShortcut('mod+w', 'Close', t0 + i * 1_000);
+    const item = useToasts.getState().items[0];
+    act(() => item?.action?.onClick());
+    expect(JSON.parse(localStorage.getItem(SHORTCUT_LEARNING.hints.stateKey) ?? '{}').muted).toEqual({ 'close.focused': true });
+    useToasts.setState({ items: [] });
+    for (let i = 0; i < 60; i++) hintShortcut('mod+w', 'Close', t0 + 1_000_000 * (i + 1));
+    expect(tips()).toEqual([]);
+    for (let i = 0; i < 3; i++) hintShortcut('mod+n', 'New', t0 + 9e9 + i * 1_000);
+    act(() => useToasts.getState().items.find((x) => x.secondaryAction)?.secondaryAction?.onClick());
+    expect(usePrefs.getState().showShortcutHints).toBe(false);
   });
   it('the Settings toggle turns it off; bare keys are never hinted', () => {
     usePrefs.setState({ showShortcutHints: false });
-    expect(hintShortcut('mod+k', 'Search', 1)).toBe(false);
+    for (let i = 0; i < 5; i++) hintShortcut('mod+k', 'Search', t0 + i * 1e7);
     usePrefs.setState({ showShortcutHints: true });
-    expect(hintShortcut('esc', 'Close', 1)).toBe(false);
-    expect(hintShortcut(undefined, 'x', 1)).toBe(false);
-    expect(useToasts.getState().items).toHaveLength(0);
-    expect(shouldHint({}, 'mod+k', dayKey(1), true)).toBe(true);
+    for (let i = 0; i < 5; i++) { hintShortcut('esc', 'Close', 1); hintShortcut(undefined, 'x', 1); }
+    expect(tips()).toEqual([]);
   });
-  it('a menu item with a key shows it and hints it once when picked', async () => {
+  it('a menu item with a key shows it, counts its use, and tips on the third pick', async () => {
+    let clock = t0;
+    vi.spyOn(Date, 'now').mockImplementation(() => (clock += 1_000));
     render(<DropdownMenu label="m" entries={[{ kind: 'item', id: 'fork', label: 'Fork', keys: 'mod+shift+d', onSelect: () => {} }]}
       trigger={(p) => <button {...p}>open</button>} />);
-    await userEvent.click(screen.getByText('open'));
-    const item = screen.getByRole('menuitem', { name: /Fork/ });
-    expect(within(item).getByText('⌘⇧D')).toBeInTheDocument();
-    await userEvent.click(item);
-    expect(useToasts.getState().items.map((i) => i.description)).toEqual(['Fork']);
+    for (let i = 0; i < 3; i++) {
+      await userEvent.click(screen.getByText('open'));
+      const item = screen.getByRole('menuitem', { name: /Fork/ });
+      expect(within(item).getByText('⌘⇧D')).toBeInTheDocument();
+      await userEvent.click(item);
+    }
+    expect(tips()).toEqual(['Tip: Fork the chat with ⌘⇧D']);
+    vi.restoreAllMocks();
+  });
+  it('Reset shortcut hints starts counting again', () => {
+    for (let i = 0; i < 3; i++) hintShortcut('mod+w', 'Close', t0 + i * 1_000);
+    resetShortcutHints();
+    expect(useLearn.getState().state.clicks).toEqual({});
+  });
+  it('the guide lists the clicked action under Learn these next, with a learned tick once used by keyboard', () => {
+    for (let i = 0; i < 4; i++) hintShortcut('mod+n', 'New chat', t0 + i * 1e7);
+    render(<ShortcutsGuide />);
+    act(() => openShortcutsGuide());
+    const next = screen.getByTestId('learn-next');
+    expect(within(next).getByText(/New chat/)).toBeInTheDocument();
+    expect(within(next).getByText(/clicked 4 times/)).toBeInTheDocument();
+    act(() => { recordKeyUse('chat.new', t0 + 5e7); recordKeyUse('chat.new', t0 + 6e7); });
+    expect(screen.queryByTestId('learn-next')?.querySelector('[data-learn="chat.new"]')).toBeNull();
+    expect(within(document.querySelector('[data-shortcut="chat.new"]') as HTMLElement).getByTestId('learned')).toBeInTheDocument();
   });
 });
 
@@ -63,7 +105,7 @@ describe('ShortcutsGuide', () => {
     render(<ShortcutsGuide />);
     act(() => openShortcutsGuide('browser'));
     const dialog = await screen.findByRole('dialog', { name: 'Keyboard shortcuts' });
-    const groups = within(dialog).getAllByRole('heading', { level: 3 }).map((h) => h.textContent ?? '');
+    const groups = within(dialog).getAllByRole('heading', { level: 3 }).map((h) => h.textContent ?? '').filter((t) => !t.startsWith('Learn these next'));
     expect(groups[0]).toMatch(/^Browser/);
     expect(dialog.querySelectorAll('li[data-shortcut]').length).toBe(SHORTCUTS.length);
     await userEvent.type(within(dialog).getByRole('textbox', { name: 'Search shortcuts' }), 'fork');

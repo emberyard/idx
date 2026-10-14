@@ -1,8 +1,13 @@
 import { PRODUCT_NAME, SHORTCUT_GUIDE, SHORTCUT_GUIDE_GROUPS, SHORTCUT_LEARNING, MAC_SYSTEM_SHORTCUTS, SHORTCUTS, type ShortcutGuideGroup, type ShortcutId, shortcutCollisions, shortcutsInGuideGroup } from '#config';
 import { useMemo, useState } from 'react';
 import { formatShortcut } from '../lib/format';
+import { Check } from 'lucide-react';
 import { Button, Dialog, Input, Kbd, Tabs, toast } from '../ui';
 import { useShortcutsGuide } from './guideStore';
+import { learnNext } from './hintEngine';
+import { muteShortcut } from './hints';
+import { useLearn } from './learnStore';
+import { runShortcut } from './shortcuts';
 import { loadNotes, notesAsText, saveNote, type ShortcutNotes } from './notes';
 
 const C = SHORTCUT_LEARNING.copy;
@@ -23,6 +28,10 @@ function RowView({ s, notes, onNotes }: { s: Row; notes: ShortcutNotes; onNotes:
   const [text, setText] = useState('');
   const note = notes[s.id];
   const collisions = shortcutCollisions(s.id);
+  const learn = useLearn((l) => l.state);
+  const learned = learn.learned[s.id] === true;
+  const muted = learn.muted[s.id] === true;
+  const clicked = learn.clicks[s.id] ?? 0;
   const begin = (prefill: string) => { setText(note?.note ?? prefill); setEditing(true); };
   const commit = () => { onNotes(saveNote(s.id, text)); setEditing(false); };
   return (
@@ -30,6 +39,9 @@ function RowView({ s, notes, onNotes }: { s: Row; notes: ShortcutNotes; onNotes:
       <div className="flex items-center gap-3">
         <span className="min-w-0 flex-1 text-sm">{s.label}</span>
         {SHORTCUT_GUIDE[s.id].standard ? <span className="text-xs text-subtle-foreground">Mac</span> : null}
+        {learned ? <span data-testid="learned" className="inline-flex items-center gap-0.5 text-xs text-success-foreground"><Check aria-hidden className="size-icon-sm" />{C.learned}</span> : null}
+        {muted && !learned ? <span data-testid="muted" className="text-xs text-subtle-foreground">{C.muted}</span> : null}
+        {!learned && (muted || clicked > 0) ? <Button size="xs" variant="ghost-muted" onClick={() => muteShortcut(s.id, !muted)}>{muted ? C.unmute : C.mute}</Button> : null}
         <span role="group" aria-label={`${s.label} keys`} className="flex shrink-0 items-center gap-1">{s.keys.map((k) => <Kbd key={k} keys={k} />)}</span>
         <Button size="xs" variant="ghost-muted" aria-expanded={editing} onClick={() => (editing ? setEditing(false) : begin(''))}>{note ? 'Edit note' : C.feelsWrong}</Button>
       </div>
@@ -54,6 +66,31 @@ function RowView({ s, notes, onNotes }: { s: Row; notes: ShortcutNotes; onNotes:
 }
 
 /** Help ▸ Keyboard Shortcuts, ⌘/ and ⌘K: every key, by area, searchable, with a quiet way to say "this feels wrong". */
+function LearnNext({ onTry }: { onTry: (id: ShortcutId) => void }) {
+  const state = useLearn((l) => l.state);
+  const rows = learnNext(state);
+  return (
+    <section aria-label={C.learnNextTitle} data-testid="learn-next" className="flex flex-col gap-1">
+      <h3 className="px-4 text-xs font-medium text-muted-foreground">{C.learnNextTitle} <span className="font-normal text-subtle-foreground">· {C.learnNextBlurb}</span></h3>
+      {rows.length === 0 ? <p className="mx-4 text-xs text-muted-foreground">{C.learnNextEmpty}</p> : (
+        <ul className="mx-4 rounded-xl border border-border bg-card">
+          {rows.map(({ id, clicks }) => {
+            const info = SHORTCUTS.find((x) => x.id === id);
+            if (!info) return null;
+            return (
+              <li key={id} data-learn={id} className="flex items-center gap-3 border-b border-border px-4 py-1.5 last:border-b-0">
+                <span className="min-w-0 flex-1 text-sm">{info.label} <span className="text-xs text-subtle-foreground">· {C.clickedTimes(clicks)}</span></span>
+                <span role="group" aria-label={`${info.label} keys`} className="flex shrink-0 items-center gap-1">{info.keys.map((k) => <Kbd key={k} keys={k} />)}</span>
+                <Button size="xs" variant="outline" onClick={() => onTry(id)}>{C.tryIt}</Button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 export function ShortcutsGuide() {
   const open = useShortcutsGuide((s) => s.open);
   const focus = useShortcutsGuide((s) => s.focus);
@@ -66,6 +103,11 @@ export function ShortcutsGuide() {
     g,
     rows: shortcutsInGuideGroup(g).filter((s) => matchesGuide(s, query) && (kind === 'all' || (kind === 'standard') === (SHORTCUT_GUIDE[s.id].standard === true))),
   })).filter((x) => x.rows.length > 0);
+  const tryIt = (id: ShortcutId) => {
+    setOpen(false);
+    // After the dialog has closed, so the action lands on the app, not on the guide.
+    window.setTimeout(() => { if (!runShortcut(id)) toast({ title: C.tip(SHORTCUTS.find((x) => x.id === id)?.label ?? '', formatShortcut(SHORTCUTS.find((x) => x.id === id)?.keys[0] ?? '')) }); }, 0);
+  };
   const noteCount = Object.keys(notes).length;
   const copy = () => {
     void navigator.clipboard.writeText(notesAsText(loadNotes())).then(() => toast({ title: C.copiedNotes }), () => toast({ title: 'Could not copy', tone: 'error' }));
@@ -81,6 +123,7 @@ export function ShortcutsGuide() {
           <Tabs label="Show" value={kind} onValueChange={setKind}
             items={[{ value: 'all', label: 'All' }, { value: 'standard', label: C.standardTitle }, { value: 'idx', label: C.idxTitle }]} />
         </div>
+        {query.trim() === '' && kind === 'all' ? <LearnNext onTry={tryIt} /> : null}
         {sections.map(({ g, rows }) => (
           <section key={g} aria-label={SHORTCUT_GUIDE_GROUPS[g].label} data-group={g} className="flex flex-col gap-1">
             <h3 className="px-4 text-xs font-medium text-muted-foreground">{SHORTCUT_GUIDE_GROUPS[g].label} <span className="font-normal text-subtle-foreground">· {SHORTCUT_GUIDE_GROUPS[g].blurb}</span></h3>
