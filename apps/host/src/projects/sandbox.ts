@@ -1,6 +1,6 @@
 import { cp, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { AUTO_TITLE_MAX_CHARS, QUICK_CHAT_FOLDER_SLUG_MAX, QUICK_CHAT_FOLDER_WORDS, QUICK_CHAT_ID_LENGTH, QUICK_CHAT_NAME_PREFIX, SANDBOX_SLUG_MAX } from '@idx/protocol/config';
+import { QUICK_CHAT_FOLDER_SLUG_MAX, QUICK_CHAT_FOLDER_WORDS, QUICK_CHAT_ID_LENGTH, QUICK_CHAT_NAME_PREFIX, SANDBOX_SLUG_MAX } from '@idx/protocol/config';
 
 export function sandboxSlug(name: string): string {
   const slug = name
@@ -42,10 +42,10 @@ export function quickChatFolderName(prompt: string, now: Date, random: () => num
 }
 
 /**
- * A project name from a first prompt: whitespace collapsed, at most AUTO_TITLE_MAX_CHARS, cut at a
+ * A whitespace-collapsed excerpt of a prompt, at most `max` characters (the list preview; titles use chat-title.ts), cut at a
  * word boundary when one is reasonably close, with an ellipsis when cut. Empty when there is no text.
  */
-export function titleFromPrompt(text: string, max = AUTO_TITLE_MAX_CHARS): string {
+export function titleFromPrompt(text: string, max: number): string {
   const flat = text.replace(/\s+/g, ' ').trim();
   if (flat.length <= max) return flat;
   const cut = flat.slice(0, max);

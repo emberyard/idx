@@ -7,8 +7,8 @@ import { moveClaudeStore, moveGeminiStore } from '../projects/keep-stores.js';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import { accountCustomModels, isUnknownModelError } from '../accounts/account-env.js';
 import { listClaudeSessions, loadClaudeHistory, realSessionFns, transcriptMark, type SessionStoreFns } from '@idx/adapter-claude';
-import { agyConversationMark, decodeProviderId, findGeminiSessionFile, geminiRecordsToMessages, newGeminiRecords, readGeminiSnapshot, type StoreMark } from '@idx/adapter-gemini';
-import { CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, SEARCH, GEMINI_CLI, CHAT_SYNC, PHONE_ACCESS } from '@idx/protocol/config';
+import { agyConversationMark, decodeProviderId, findGeminiSessionFile, geminiRecordsToMessages, newGeminiRecords, readGeminiSnapshot, readGeminiSummary, type StoreMark } from '@idx/adapter-gemini';
+import { CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, SEARCH, GEMINI_CLI, CHAT_SYNC, PHONE_ACCESS } from '@idx/protocol/config';
 import type {
   ClaudeSessionDriver, DriverEvents, DriverFactory, DriverMessage, DriverPermission, DriverRegistry, SendInput, SessionDriver, StartOptions,
 } from '@idx/protocol/driver';
@@ -24,7 +24,8 @@ import type { HostDeps } from '../context.js';
 import { conflict, invalid, notFound } from '../errors.js';
 import type { ProfileService } from '../profiles/profile-service.js';
 import type { ProjectService } from '../projects/project-service.js';
-import { quickChatName, titleFromPrompt } from '../projects/sandbox.js';
+import { quickChatName } from '../projects/sandbox.js';
+import { cliTitle, importedTitle, shortTitle, titleParts } from '../projects/chat-title.js';
 import { newId } from '../util/ids.js';
 import { DeltaBatcher } from './delta-batcher.js';
 import { ModelCache, toModelInfo } from './model-cache.js';
@@ -357,7 +358,8 @@ export class SessionService {
 
   rename(id: string, title: string): Session {
     this.get(id);
-    return this.update(id, { title: title.trim() });
+    // IDX-180: a rename is the user's word: no first prompt and no CLI title ever replaces it.
+    return this.update(id, { title: title.trim(), titleSource: 'user', titleFull: undefined });
   }
 
   setPinned(id: string, pinned: boolean): Session {
@@ -439,7 +441,7 @@ export class SessionService {
       if (session.kind === 'gemini') this.sentSinceMark.set(id, [...(this.sentSinceMark.get(id) ?? []), input.text]);
       const sent = await driver.send(toSendInput(input));
       this.deps.metrics?.count(`prompts.${session.kind}`);
-      if (first) this.titleFromFirstPrompt(id, input.text);
+      if (first) this.titleFromFirstPrompt(id, input.text, input.images);
       return sent;
     } catch (err) {
       this.setStatus(id, 'error', { error: `Send failed: ${errorMessage(err)}` });
@@ -506,7 +508,7 @@ export class SessionService {
         const held = this.store.findByProviderSession(r.providerSessionId);
         if (opts.recentOnly && (held !== undefined || r.lastModified < since)) continue;
         out.push({
-          providerSessionId: r.providerSessionId, title: r.title || DEFAULT_SESSION_TITLE, lastModified: r.lastModified, projectId: project.id,
+          providerSessionId: r.providerSessionId, title: cliTitle(r.title)?.title || DEFAULT_SESSION_TITLE, lastModified: r.lastModified, projectId: project.id,
           ...(r.gitBranch ? { gitBranch: r.gitBranch } : {}), ...(r.firstPrompt ? { firstPrompt: r.firstPrompt } : {}),
           ...(held ? { sessionId: held.id } : {}),
         });
@@ -533,7 +535,7 @@ export class SessionService {
     const mark = await transcriptMark(providerSessionId, { dir: project.path, fns });
     const session: Session = {
       id, projectId: project.id, profileId: DEFAULT_PROFILE_ID, kind: 'claude',
-      title: (info.customTitle ?? info.summary).trim().slice(0, TERMINAL_CHATS.titleMax) || DEFAULT_SESSION_TITLE, status: 'idle',
+      ...importedTitle(info.customTitle, info.summary), status: 'idle',
       providerSessionId, permissionMode: permissionMode ?? this.claudeDefaults().permissionMode ?? 'ask',
       createdAt: info.createdAt ?? now, updatedAt: now, lastEventAt: now, pinned: false, archived: false,
     };
@@ -1226,14 +1228,55 @@ export class SessionService {
   }
 
   /** First prompt: names a default-named sandbox (every window sees it via project.changed) and an untitled session. */
-  private titleFromFirstPrompt(id: string, text: string): void {
+  private titleFromFirstPrompt(id: string, text: string, images?: readonly string[] | undefined): void {
     this.guard(id, 'auto-title', () => {
       const session = this.get(id);
       this.store.setPreview(id, text);
-      this.deps.projects.autoTitle(session.projectId, text);
-      const title = titleFromPrompt(text);
-      if (title && (session.title === DEFAULT_SESSION_TITLE || LEGACY_DEFAULT_SESSION_TITLES.includes(session.title))) this.update(id, { title });
+      this.deps.projects.autoTitle(session.projectId, text, images);
+      const title = shortTitle(text, { images });
+      if (title && (session.title === DEFAULT_SESSION_TITLE || LEGACY_DEFAULT_SESSION_TITLES.includes(session.title))) {
+        this.update(id, { title, titleSource: 'auto-local', titleFull: titleParts(text, { images }).full });
+      }
     });
+  }
+
+  /**
+   * IDX-180: the CLI names its own chats as part of normal operation (Claude Code writes an `ai-title` record to the
+   * transcript; Gemini writes a session `summary`). Once it has, that title replaces the locally cleaned one: read from the
+   * CLI's store, so it costs nothing and fails soft. A user rename is never replaced. Never throws.
+   */
+  private scheduleCliTitle(id: string): void {
+    void this.refreshCliTitle(id);
+    for (const ms of CHAT_TITLE.cliRecheckMs) setTimeout(() => { void this.refreshCliTitle(id); }, ms).unref();
+  }
+
+  async refreshCliTitle(id: string): Promise<void> {
+    try {
+      const session = this.store.getSession(id);
+      if (!session?.providerSessionId || session.titleSource === 'user') return;
+      let raw: string | undefined;
+      if (session.kind === 'claude') {
+        const dir = this.deps.projects.get(session.projectId).path;
+        raw = (await (this.deps.claudeSessions ?? realSessionFns).getSessionInfo(session.providerSessionId, { dir }))?.customTitle;
+      } else if (session.kind === 'gemini') {
+        const { backend, id: uuid } = decodeProviderId(session.providerSessionId);
+        if (backend === 'agy') return;
+        const file = await findGeminiSessionFile({ home: await this.storeHome(session, false), cwd: this.deps.projects.get(session.projectId).path, sessionId: uuid });
+        raw = file ? await readGeminiSummary(file) : undefined;
+      }
+      this.applyCliTitle(id, raw);
+    } catch (err) {
+      this.deps.log(`reading the CLI title for ${id} failed`, err);
+    }
+  }
+
+  private applyCliTitle(id: string, raw: string | undefined): void {
+    const session = this.store.getSession(id);
+    const t = raw ? cliTitle(raw) : undefined;
+    if (!session || session.titleSource === 'user' || !t) return;
+    if (session.title === t.title && session.titleSource === 'cli' && session.titleFull === t.full) return;
+    this.update(id, { title: t.title, titleSource: 'cli', titleFull: t.full });
+    this.deps.projects.retitleSandbox(session.projectId, session.title, t.title);
   }
 
   private async ensureCli(kind: SessionKind): Promise<string | undefined> {
@@ -1362,7 +1405,10 @@ export class SessionService {
         const was = this.store.getSession(sessionId)?.status;
         this.setStatus(sessionId, st.status, { attention: st.attention, error: st.detail });
         // IDX-63: a turn IDX ran is over: remember where the transcript stands (outside changes show as a moved leaf).
-        if (was === 'working' && st.status !== 'working') void this.recordMark(sessionId, st.status !== 'error');
+        if (was === 'working' && st.status !== 'working') {
+          void this.recordMark(sessionId, st.status !== 'error');
+          this.scheduleCliTitle(sessionId);
+        }
       }),
       on('messageRemoved', (r) => { this.emit(sessionId, { type: 'message_removed', messageId: r.id }); }),
       on('providerSession', (e) => { this.update(sessionId, { providerSessionId: e.providerSessionId }); }),

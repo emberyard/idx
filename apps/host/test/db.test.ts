@@ -70,8 +70,9 @@ describe('database', () => {
     expect(migrate(db)).toBe(migrations.length);
     const cols = (t: string): string[] => (db.prepare(`PRAGMA table_info(${t})`).all() as Array<{ name: string }>).map((c) => c.name);
     // IDX-62 (v7), IDX-63 (v8), IDX-68 accounts (v9), IDX-65 browser views (v10), IDX-76 preview (v11), IDX-77 handoff (v12)
-    // and IDX-110 quick (v13) land, in that order.
-    expect(migrations.length).toBe(14);
+    // IDX-110 quick (v13), IDX-174 archive reason (v14) and IDX-180 title source (v15) land, in that order.
+    expect(migrations.length).toBe(15);
+    expect(cols('sessions')).toEqual(expect.arrayContaining(['title_source', 'title_full']));
     expect(cols('projects')).toContain('quick');
     expect(cols('profiles')).toEqual(expect.arrayContaining(['kind', 'config']));
     expect(cols('messages')).toContain('parent_tool_use_id');

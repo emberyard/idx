@@ -86,9 +86,9 @@ function TitleEditor({ initial, onDone, className }: { initial: string; onDone: 
  * project / title (click to rename), the session's cost so far, and the session menu (⋯, also on the title's chevron).
  * The model and mode live only in the composer (ticket 58: shown once).
  */
-type HeaderFields = Pick<Session, 'projectId' | 'title' | 'providerSessionId' | 'pinned' | 'kind'> & { handedOff: boolean };
+type HeaderFields = Pick<Session, 'projectId' | 'title' | 'titleFull' | 'providerSessionId' | 'pinned' | 'kind'> & { handedOff: boolean };
 function headerFields(s: Session | undefined): HeaderFields | undefined {
-  return s && { projectId: s.projectId, title: s.title, providerSessionId: s.providerSessionId, pinned: s.pinned, kind: s.kind, handedOff: s.handoff !== undefined };
+  return s && { projectId: s.projectId, title: s.title, titleFull: s.titleFull, providerSessionId: s.providerSessionId, pinned: s.pinned, kind: s.kind, handedOff: s.handoff !== undefined };
 }
 
 /**
@@ -191,13 +191,14 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
         {place ? <Truncate text={projectLabel(place)} className="max-w-1/3 shrink-0 text-muted-foreground" /> : null}
         {place ? <span aria-hidden className="text-muted-foreground">/</span> : null}
         {editing ? (
-          <TitleEditor className={noDrag} initial={title} onDone={(next) => { setEditing(false); if (next !== null) void sa.renameSession(sessionId, next); }} />
+          // ticket 180: the field opens with the FULL text behind a shortened title; leaving it as is renames nothing.
+          <TitleEditor className={noDrag} initial={session.titleFull ?? title} onDone={(next) => { setEditing(false); if (next !== null && next.trim() !== (session.titleFull ?? title)) void sa.renameSession(sessionId, next); }} />
         ) : (
           <Tooltip label="Rename" keys={keysFor('session.rename')} side="bottom" className="min-w-0">
             {/* A long title ellipsizes (full text on hover) so the menu chevron and chips stay on screen. */}
             <button type="button" aria-label={`Rename chat: ${title}`} onClick={() => setEditing(true)}
               className={cn('inline-flex h-control-xs min-w-0 items-center rounded-md px-1 font-medium text-foreground/90 transition-quick hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', noDrag)}>
-              <Truncate text={title} />
+              <Truncate text={title} full={session.titleFull} />
             </button>
           </Tooltip>
         )}

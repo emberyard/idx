@@ -107,7 +107,7 @@ describe('IDX-108/110 sandbox normalisation (every start, idempotent)', () => {
     const term = session(p.id, 'New session', { kind: 'shell' });
     expect(retitleUntitledChats(db)).toBe(3);
     const title = (id: string) => (db.prepare('SELECT title FROM sessions WHERE id = ?').get(id) as { title: string }).title;
-    expect(title(withPrompt)).toBe('hi there');
+    expect(title(withPrompt)).toBe('Hi there');
     expect(title(noPrompt)).toBe(DEFAULT_SESSION_TITLE);
     expect(title(defaultWithPrompt)).toBe('Explain the build');
     expect(title(titled)).toBe('My title');

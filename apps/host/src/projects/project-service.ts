@@ -9,7 +9,8 @@ import type { ArchiveReason, Project, ProjectKind } from '@idx/protocol/schemas'
 import type { HostDeps } from '../context.js';
 import { conflict, invalid, notFound } from '../errors.js';
 import { newId } from '../util/ids.js';
-import { isSandboxPath, quickChatFolderName, quickChatName, moveDir, sandboxSlug, titleFromPrompt, uniqueChildPath } from './sandbox.js';
+import { isSandboxPath, quickChatFolderName, quickChatName, moveDir, sandboxSlug, uniqueChildPath } from './sandbox.js';
+import { shortTitle } from './chat-title.js';
 
 const execFileAsync = promisify(execFile);
 /** A quick chat still carrying its generated `chat-<id>` name. */
@@ -123,13 +124,20 @@ export class ProjectService {
    * First prompt of a sandbox that still has its generated name: the prompt names it (once).
    * Returns the renamed project, or undefined when nothing changed.
    */
-  autoTitle(id: string, text: string): Project | undefined {
+  autoTitle(id: string, text: string, images?: readonly string[] | undefined): Project | undefined {
     const row = this.deps.db.prepare('SELECT kind, auto_named FROM projects WHERE id = ?').get(id) as Pick<ProjectRow, 'kind' | 'auto_named'> | undefined;
     if (!row || row.kind !== 'sandbox' || row.auto_named !== 1) return undefined;
-    const title = titleFromPrompt(text);
+    const title = shortTitle(text, { images });
     if (!title) return undefined;
     this.deps.db.prepare('UPDATE projects SET name = ?, auto_named = 0 WHERE id = ?').run(title, id);
     return this.changed(id);
+  }
+
+  /** IDX-180: a quick chat's folder name follows its chat when the CLI's own title replaces the local one (never a user-chosen name). */
+  retitleSandbox(id: string, from: string, to: string): Project | undefined {
+    if (!to || from === to) return undefined;
+    const r = this.deps.db.prepare("UPDATE projects SET name = ? WHERE id = ? AND kind = 'sandbox' AND name = ?").run(to, id, from);
+    return r.changes > 0 ? this.changed(id) : undefined;
   }
 
   /**

@@ -102,8 +102,38 @@ export const QUICK_CHAT_ID_LENGTH = 6;
  */
 export const QUICK_CHAT_FOLDER_WORDS = 5;
 export const QUICK_CHAT_FOLDER_SLUG_MAX = 40;
-/** Auto-title: the first user message of a default-named sandbox names it, cut to this many characters. */
-export const AUTO_TITLE_MAX_CHARS = 40;
+/**
+ * IDX-180 chat naming. A chat's title is SHORT and clean, never the user's sentence. Order of authority: the user's
+ * rename ('user') > the CLI's own generated title ('cli', read for free from its transcript, never a model call of
+ * ours) > a title cleaned locally from the first message ('auto-local'). The full text stays in `titleFull` for tooltips.
+ */
+export const CHAT_TITLE = {
+  /** Display width cut-off; a CJK or full-width character counts as `wideWeight` (so ~22 CJK characters). */
+  maxWidth: 44,
+  wideWeight: 2,
+  /** A first sentence shorter than this takes the next one(s) too ("Hi." / "Quick question."). */
+  minSentenceWidth: 16,
+  /** Cut at a word boundary only when it keeps at least this share of the width; otherwise cut mid-word. */
+  wordCutShare: 0.55,
+  ellipsis: '…',
+  /** The full (uncut) cleaned text kept for the tooltip and the rename field. */
+  fullMaxChars: 300,
+  /** Nothing usable in the first message: the chat is named for what it carried. */
+  imageOnly: 'Image chat',
+  screenshotOnly: 'Screenshot',
+  fileOnly: 'File chat',
+  codeOnly: 'Code snippet',
+  /** First word kept lowercase when it is a tool/brand name (sentence case would turn "npm" into "Npm"). */
+  keepLowercase: ['npm', 'pnpm', 'yarn', 'git', 'gh', 'pip', 'brew', 'eslint', 'vite', 'iOS', 'macOS', 'iPhone', 'iPad', 'ssh', 'curl', 'sudo', 'docker', 'kubectl', 'tsc', 'vitest', 'jest', 'node', 'deno', 'bun'],
+  /** After a turn ends, re-read the CLI's own title after these delays (ms): Claude writes it a moment after the first reply. */
+  cliRecheckMs: [4_000, 20_000],
+  /**
+   * The one-time startup sweep classifies chats from before IDX-180. A title counts as auto-made only when it EQUALS what an
+   * older build produced from a first prompt (whitespace-collapsed, cut to `legacyMax`; a terminal import cut to `importMax`);
+   * anything else is treated as the user's own and never touched.
+   */
+  migration: { promptsChecked: 5, legacyMax: 40, importMax: 120 },
+} as const;
 /** Host setting default: archive sandboxes idle this many days at host start (0 = never). */
 export const SANDBOX_CLEANUP_DEFAULT_DAYS = 14;
 export const SANDBOX_CLEANUP_MAX_DAYS = 3650;
