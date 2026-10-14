@@ -1,4 +1,5 @@
 import { AGENT_ACTIVITY } from '#config';
+import { classifyUserText } from '@idx/protocol/cli-markup';
 import type { Usage } from './usage';
 import type { Message, Part } from '../host/rpc';
 
@@ -16,7 +17,7 @@ export type TaskPart = Extract<Part, { type: 'task' }>;
 export type NoticePart = Extract<Part, { type: 'notice' }>;
 export type TimelineItem =
   /** `queued` (ticket 63): sent mid-turn, not yet delivered to Claude; always shown last, editable / cancellable. */
-  | { kind: 'user'; id: string; text: string; images: string[]; queued?: true }
+  | { kind: 'user'; id: string; text: string; images: string[]; queued?: true; /** ticket 148: a name per image ("Screenshot 2"). */ imageNames?: string[] }
   /** ticket 63: "Updated from terminal": the turns after it were read back from a terminal session. */
   | { kind: 'synced'; id: string; count: number; note?: string | undefined; fork?: boolean | undefined; branchable?: boolean | undefined }
   | { kind: 'work'; id: string; durationMs: number | null; startedAt: number; entries: WorkEntry[]; live: boolean; usage?: Usage }
@@ -25,7 +26,7 @@ export type TimelineItem =
   /** ticket 62: a subagent (Agent tool call) with its live task state and its own nested steps. */
   | { kind: 'agent'; id: string; call: ToolCall; task: TaskPart | null; steps: WorkEntry[]; live: boolean }
   /** ticket 62: a quiet system row (background task finished, compaction, hook, limit, info). */
-  | { kind: 'notice'; id: string; part: NoticePart };
+  | { kind: 'notice'; id: string; part: NoticePart; /** ticket 146: consecutive hook lines folded into this one row. */ group?: NoticePart[] };
 
 /** Set on the last prose of a finished turn: the whole answer as markdown and the prompt it answers. */
 /** `usage` only on turns with no work row (text-only), where "Worked for…" cannot carry it. */
@@ -143,12 +144,35 @@ function sameRefs(a: readonly Message[], b: readonly Message[]): boolean {
   return true;
 }
 
-function userItem(m: Message): TimelineItem {
+/** ticket 148: a pasted image is saved as `<uuid>.png`: that id is no name for a person. */
+const GENERATED_NAME = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.[a-z0-9]+$/i;
+const baseName = (path: string) => path.split(/[\\/]/).pop() ?? path;
+/**
+ * ticket 148: what each image in the chat is called: its file name when it has a real one (a file dropped in), else
+ * "Screenshot N", numbered through the chat in the order they were sent (stable: earlier rows never renumber).
+ */
+export function imageNames(messages: readonly Message[]): Map<string, string> {
+  const names = new Map<string, string>();
+  let n = 0;
+  for (const m of messages) {
+    if (m.role !== 'user') continue;
+    for (const p of m.parts) {
+      if (p.type !== 'image' || names.has(p.path)) continue;
+      const base = baseName(p.path);
+      names.set(p.path, GENERATED_NAME.test(base) ? `Screenshot ${++n}` : base);
+    }
+  }
+  return names;
+}
+
+function userItem(m: Message, names?: ReadonlyMap<string, string>): TimelineItem {
+  const images = m.parts.flatMap((p) => (p.type === 'image' ? [p.path] : []));
   return {
     kind: 'user',
     id: m.id,
     text: m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n'),
-    images: m.parts.flatMap((p) => (p.type === 'image' ? [p.path] : [])),
+    images,
+    ...(images.length > 0 && names ? { imageNames: images.map((p) => names.get(p) ?? baseName(p)) } : {}),
     ...(m.queued ? { queued: true as const } : {}),
   };
 }
@@ -171,7 +195,7 @@ function sideDeps(g: Group, side: Side, taskMsgs: ReadonlyMap<string, Message>):
   return deps;
 }
 
-function groupItems(g: Group, live: boolean, side: Side, taskMsgs: ReadonlyMap<string, Message>): TimelineItem[] {
+function groupItems(g: Group, live: boolean, side: Side, taskMsgs: ReadonlyMap<string, Message>, names: ReadonlyMap<string, string>): TimelineItem[] {
   const key = g.prompt ?? g.msgs[0];
   if (!key) return [];
   const deps = sideDeps(g, side, taskMsgs);
@@ -180,13 +204,60 @@ function groupItems(g: Group, live: boolean, side: Side, taskMsgs: ReadonlyMap<s
   const turn: Turn = { startedAt: g.startedAt, promptId: g.prompt?.id ?? null, parts: [] };
   for (const m of g.msgs) for (const part of m.parts) turn.parts.push({ part, messageId: m.id, ts: m.ts });
   // The key is the prompt object itself, so a cached prompt item is still current when only the reply changed.
-  const prompt = g.prompt ? (hit?.items[0]?.kind === 'user' ? hit.items[0] : userItem(g.prompt)) : null;
+  const prompt = g.prompt ? (hit?.items[0]?.kind === 'user' ? hit.items[0] : userItem(g.prompt, names)) : null;
   const items = [...(prompt ? [prompt] : []), ...foldTurn(turn, live, side)];
   turnCache.set(key, { startedAt: g.startedAt, msgs: g.msgs, deps, live, items });
   return items;
 }
 
-export function buildTimeline(messages: readonly Message[], working: boolean): TimelineItem[] {
+/**
+ * ticket 144/145: a user row the CLI wrote for itself (stored by v0.1.16 and earlier as a plain user message: a slash
+ * command's `<local-command-stdout>`, `!` bash, injected context) is read the way the host now reads it: a calm notice
+ * line, the bare command, or nothing. Same object out for an ordinary prompt (the turn memo stays valid).
+ */
+const cliRowCache = new WeakMap<Message, Message | null>();
+function readCliRow(m: Message): Message | null {
+  if (m.role !== 'user' || m.queued || !m.parts.some((p) => p.type === 'text' && p.text.includes('<'))) return m;
+  const hit = cliRowCache.get(m);
+  if (hit !== undefined) return hit;
+  const text = m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n');
+  const cli = classifyUserText(text);
+  const others = m.parts.filter((p) => p.type !== 'text');
+  let out: Message | null;
+  if (cli.kind === 'prompt') out = cli.text === text ? m : { ...m, parts: [{ type: 'text', text: cli.text }, ...others] };
+  else if (cli.kind === 'command') out = { ...m, parts: [{ type: 'text', text: cli.text }, ...others] };
+  else if (cli.kind === 'hidden') out = others.length > 0 ? { ...m, parts: others } : null;
+  else out = { ...m, role: 'system', parts: [{ type: 'notice', kind: 'info', title: cli.title, ...(cli.detail ? { detail: cli.detail } : {}), ...(cli.tone === 'error' ? { tone: 'error' as const } : {}) }] };
+  cliRowCache.set(m, out);
+  return out;
+}
+
+/**
+ * ticket 145: an "Updated from terminal" marker written by v0.1.16 for rows that were only the CLI's own lines (e.g. the
+ * output of /compact run in the chat). Its rows carry the marker's timestamp; when none of them is a turn, the marker goes.
+ */
+function emptySyncMarkers(raw: readonly Message[], read: readonly (Message | null)[]): Set<string> {
+  const out = new Set<string>();
+  raw.forEach((m, i) => {
+    if (syncedPart(m)?.type !== 'synced') return;
+    let rows = 0; let turns = 0;
+    for (let j = i + 1; j < raw.length; j++) {
+      const r = raw[j]!;
+      if (r.ts !== m.ts || syncedPart(r)) break;
+      rows += 1;
+      const shown = read[j];
+      if (shown && shown.role !== 'system') turns += 1;
+    }
+    if (rows > 0 && turns === 0) out.add(m.id);
+  });
+  return out;
+}
+
+export function buildTimeline(raw: readonly Message[], working: boolean): TimelineItem[] {
+  const read = raw.map(readCliRow);
+  const hiddenMarkers = emptySyncMarkers(raw, read);
+  const messages = read.filter((m): m is Message => m !== null && !hiddenMarkers.has(m.id));
+  const names = imageNames(raw);
   const groups: (Group | { synced: TimelineItem })[] = [];
   const queued: Message[] = [];
   const children = new Map<string, Message[]>();
@@ -229,14 +300,38 @@ export function buildTimeline(messages: readonly Message[], working: boolean): T
   const out: TimelineItem[] = [];
   groups.forEach((grp, i) => {
     if ('synced' in grp) out.push(grp.synced);
-    else out.push(...groupItems(grp, i === lastTurn && working, side, taskMsgs));
+    else out.push(...groupItems(grp, i === lastTurn && working, side, taskMsgs, names));
   });
+  foldHookNotices(out);
   for (const m of queued) {
     let item = queuedCache.get(m);
-    if (!item) { item = userItem(m); queuedCache.set(m, item); }
+    if (!item) { item = userItem(m, names); queuedCache.set(m, item); }
     out.push(item);
   }
   return out;
+}
+
+/**
+ * ticket 146: hook output is context for Claude, not conversation: a run of hook lines (SessionStart prints several at
+ * every start, resume and compaction) folds into one quiet, expandable row. A hook that blocked stays its own row.
+ */
+const isQuietHook = (i: TimelineItem): i is Extract<TimelineItem, { kind: 'notice' }> => i.kind === 'notice' && i.part.kind === 'hook' && i.part.tone !== 'warning';
+const hookGroupCache = new WeakMap<NoticePart, { parts: NoticePart[]; item: TimelineItem }>();
+function foldHookNotices(items: TimelineItem[]): void {
+  for (let i = 0; i < items.length; i++) {
+    const first = items[i]!;
+    if (!isQuietHook(first)) continue;
+    let j = i + 1;
+    while (j < items.length && isQuietHook(items[j]!)) j++;
+    if (j - i < 2) continue;
+    const parts = items.slice(i, j).map((x) => (x as Extract<TimelineItem, { kind: 'notice' }>).part);
+    // Same parts as last build = the same row object (the row memo holds).
+    const hit = hookGroupCache.get(first.part);
+    const item = hit && hit.parts.length === parts.length && hit.parts.every((p, k) => p === parts[k])
+      ? hit.item : { kind: 'notice' as const, id: first.id, part: first.part, group: parts };
+    hookGroupCache.set(first.part, { parts, item });
+    items.splice(i, j - i, item);
+  }
 }
 
 /** ticket 62: every task of the chat (subagents, background shells, monitors), newest first. */

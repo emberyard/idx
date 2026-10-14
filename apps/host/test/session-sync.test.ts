@@ -251,6 +251,64 @@ describe('IDX-77 Claude fork', () => {
   });
 });
 
+describe('IDX-145 CLI-internal rows are not terminal turns', () => {
+  const at = (n: number) => ({ lastModified: n, fileSize: n * 10, cwd: env.root }) as unknown as SDKSessionInfo;
+  // Shapes as the Agent SDK's getSessionMessages returns them after a /compact (flags from Rahul's v0.1.16 transcript).
+  const flagged = (r: SessionMessage, flags: Record<string, unknown>) => ({ ...r, ...flags }) as SessionMessage;
+
+  it('/compact run in IDX: no "Updated from terminal" marker, no raw <local-command-stdout>, no restart', async () => {
+    const projectId = setup();
+    const s = await sessions.create({ projectId, kind: 'claude' });
+    const pid = made[0]!.providerSessionId!;
+    transcripts.set(pid, { info: { ...at(1), sessionId: pid, summary: 'c' }, rows: [crow('user', 'u1', 'hi'), crow('assistant', 'a1', 'hello')] });
+    await sessions.send(s.id, { text: 'hi' });
+    made[0]!.events.emit('status', { status: 'working' });
+    made[0]!.events.emit('status', { status: 'done' });
+    await new Promise((r) => setTimeout(r, 20)); // mark at a1
+    await sessions.send(s.id, { text: '/compact' });
+    const compactId = sessions.messages(s.id, { limit: 500 }).messages.filter((m) => m.role === 'user').at(-1)!.id;
+    // The CLI compacted: the chain now starts at its summary, then the command echo (IDX's own prompt) and its output.
+    transcripts.set(pid, { info: { ...at(9), sessionId: pid, summary: 'c' }, rows: [
+      flagged(crow('user', 'sum', 'This session is being continued from a previous conversation that ran out of context.'), { isCompactSummary: true, is_meta: true }),
+      flagged(crow('user', compactId, '<command-name>/compact</command-name>\n            <command-message>compact</command-message>\n            <command-args></command-args>'), { isCompletedLocalCommand: true }),
+      flagged(crow('user', 'out1', '<local-command-stdout>Compacted </local-command-stdout>'), { isCompletedLocalCommand: true }),
+    ] });
+    made[0]!.events.emit('status', { status: 'working' });
+    made[0]!.events.emit('status', { status: 'done' });
+    await new Promise((r) => setTimeout(r, 20));
+    await sessions.send(s.id, { text: 'next' }); // the pre-send check reads the store again
+    expect(synced(s.id)).toHaveLength(0);
+    expect(texts(s.id).some((t) => t.includes('local-command') || t.includes('being continued'))).toBe(false);
+    expect(made[0]!.calls.some((c) => c.method === 'stop')).toBe(false);
+    expect(made).toHaveLength(1);
+  });
+
+  it('a terminal turn after a local command still counts only the turn (the command output is a quiet line)', async () => {
+    const projectId = setup();
+    const s = await sessions.create({ projectId, kind: 'claude' });
+    const pid = made[0]!.providerSessionId!;
+    transcripts.set(pid, { info: { ...at(1), sessionId: pid, summary: 'c' }, rows: [crow('user', 'u1', 'hi'), crow('assistant', 'a1', 'hello')] });
+    await sessions.send(s.id, { text: 'hi' });
+    made[0]!.events.emit('status', { status: 'working' });
+    made[0]!.events.emit('status', { status: 'done' });
+    await new Promise((r) => setTimeout(r, 20));
+    transcripts.set(pid, { info: { ...at(9), sessionId: pid, summary: 'c' }, rows: [crow('user', 'u1', 'hi'), crow('assistant', 'a1', 'hello'),
+      flagged(crow('user', 'cav', '<local-command-caveat>Caveat: …</local-command-caveat>'), { is_meta: true }),
+      crow('user', 'c1', '<command-name>/model</command-name>\n<command-message>model</command-message>\n<command-args>opus</command-args>'),
+      crow('user', 'o1', '<local-command-stdout>Set model to \u001b[1mOpus\u001b[22m</local-command-stdout>'),
+      crow('user', 'u2', 'from the terminal'), crow('assistant', 'a2', 'ok')] });
+    await sessions.send(s.id, { text: 'back' });
+    const marks = synced(s.id);
+    expect(marks).toHaveLength(1);
+    // The fake CLI stores IDX's own turn under other ids, so u1/a1 read back too: 5 turns; the output line is not one.
+    expect(marks[0]!.parts[0]).toMatchObject({ type: 'synced', count: 5 });
+    const all = sessions.messages(s.id, { limit: 500 }).messages;
+    expect(all.find((m) => m.id === 'c1')?.parts[0]).toMatchObject({ type: 'text', text: '/model opus' });
+    expect(all.find((m) => m.id === 'o1')).toMatchObject({ role: 'system', parts: [{ type: 'notice', kind: 'info', title: 'Set model to Opus' }] });
+    expect(all.some((m) => m.id === 'cav')).toBe(false);
+  });
+});
+
 describe('IDX-77 live follow (terminal visible beside the chat)', () => {
   const tick = (id: string) => (sessions as unknown as { followTick(id: string): Promise<void> }).followTick(id);
   const settle = (file: string) => { const past = new Date(Date.now() - 5_000); utimesSync(file, past, past); };

@@ -60,11 +60,11 @@ describe('ticket 63: "Updated from terminal" marker', () => {
   it('an empty thinking block leaves no row; a summary shows as a collapsed Thinking step', async () => {
     const reply = makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', parts: [{ type: 'thinking', text: '' }, textPart('Hello.')], ts: 2 });
     const { unmount } = renderWithIdx(<Transcript sessionId="s1" />, { state: state([prompt, reply], 'idle') });
-    expect(screen.queryByText(/Worked/)).toBeNull();
+    expect(screen.queryByText(/Worked|Thought/)).toBeNull();
     unmount();
     const thought = { ...reply, parts: [{ type: 'thinking' as const, text: 'Checking the files first' }, textPart('Hello.')] };
     const { user } = renderWithIdx(<Transcript sessionId="s1" />, { state: state([prompt, thought], 'idle') });
-    await user.click(screen.getByRole('button', { name: /Worked/ }));
+    await user.click(screen.getByRole('button', { name: /^Thought/ })); // ticket 149: thinking only = "Thought"
     await user.click(screen.getByRole('button', { name: 'Thinking' }));
     expect(screen.getByText('Checking the files first')).toBeInTheDocument();
   });
