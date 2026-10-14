@@ -2,9 +2,9 @@ import { keysFor, type ShortcutId } from '#config';
 import { resumeCommand } from '../lib/resumeCommand';
 import { preload } from '../host/preload';
 import { poppedSession, sessionLabel } from '../store/selectors';
-import { dragOutProps, RowActions } from './RowActions';
+import { dragOutProps, OPEN_NEW_COLUMN, RowActions } from './RowActions';
 import type { Session } from '../host/rpc';
-import { Archive, ArrowDownToLine, Copy, GitFork, Pencil, PictureInPicture2, Pin, PinOff, SquareTerminal } from 'lucide-react';
+import { Archive, ArrowDownToLine, Columns2, Copy, GitFork, Pencil, PictureInPicture2, Pin, PinOff, SquareTerminal } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { isContextMenuKey } from '../lib/dom';
@@ -25,7 +25,7 @@ const copy = (text: string, what: string) => {
 };
 
 /** The row's quick actions: the same menu from the hover ⋯ and from a right-click. */
-function sessionMenu(session: Session, actions: ReturnType<typeof useActions>, rename: () => void, poppedViewId: string | null, openInTerminal: () => void, inFront: boolean): MenuEntry[] {
+function sessionMenu(session: Session, actions: ReturnType<typeof useActions>, rename: () => void, poppedViewId: string | null, openInTerminal: () => void, inFront: boolean, openColumn: (() => void) | null): MenuEntry[] {
   /** The chat keys act on the chat in front, so only its row shows them. */
   const k = (id: ShortcutId): { keys?: string } => (inFront ? { keys: keysFor(id) } : {});
   const claude = session.kind === 'claude';
@@ -33,6 +33,8 @@ function sessionMenu(session: Session, actions: ReturnType<typeof useActions>, r
   // Gemini parity: a Gemini session hands off to `gemini --resume` once it has a provider id; Fork stays Claude-only.
   const terminal = claude || (session.kind === 'gemini' && session.providerSessionId !== undefined);
   return [
+    // ticket 217: on a wide window, beside the chat in focus (the window's keys follow the new column).
+    ...(openColumn ? [{ kind: 'item', id: 'open-column', label: OPEN_NEW_COLUMN, icon: Columns2, onSelect: openColumn } satisfies MenuEntry, { kind: 'separator', id: 'sep-column' } satisfies MenuEntry] : []),
     { kind: 'item', id: 'rename', label: 'Rename…', icon: Pencil, ...k('session.rename'), onSelect: rename },
     { kind: 'item', id: 'pin', label: session.pinned ? 'Unpin' : 'Pin', icon: session.pinned ? PinOff : Pin,
       onSelect: () => void actions.setPinned(session.id, !session.pinned) },
@@ -63,6 +65,9 @@ export function SessionRow({ session, active, slim = false, now, onSelect }: { s
   const projectModel = usePreferredModel(session.projectId);
   const actions = useActions();
   const poppedViewId = useIdx((s) => poppedSession(s, session.projectId, session.id)?.id ?? null);
+  // ticket 217: the chat is of the project in front and the window has room for columns.
+  const canColumn = useIdx((s) => s.columnFit >= 2 && s.activeProjectId === session.projectId && s.view === 'chat');
+  const openColumn = canColumn ? () => actions.openInColumn(session.id) : null;
   const dots = useRef<HTMLButtonElement | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
@@ -98,7 +103,7 @@ export function SessionRow({ session, active, slim = false, now, onSelect }: { s
         // ticket 180: double-click the title to rename it (Enter saves, Esc cancels).
         onDoubleClick={() => setRenaming(true)}
         // ticket 66: drag the chat out of the window to open it in its own window.
-        {...dragOutProps(title, popOut)}
+        {...dragOutProps(title, popOut, canColumn ? session.id : undefined)}
         onContextMenu={(e) => { e.preventDefault(); setMenuOpen(true); }}
         onKeyDown={(e) => { if (isContextMenuKey(e)) { e.preventDefault(); setMenuOpen(true); } }}
         className={cn(
@@ -129,8 +134,8 @@ export function SessionRow({ session, active, slim = false, now, onSelect }: { s
         ) : null}
       </button>
       <RowActions label="Chat actions" menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots} className="top-1.5"
-        onOpenWindow={popOut}
-        entries={() => sessionMenu(session, actions, () => setRenaming(true), poppedViewId, () => handoff.confirm(() => void actions.openTerminal(session.id)), active)} />
+        onOpenWindow={popOut} onOpenColumn={openColumn ?? undefined}
+        entries={() => sessionMenu(session, actions, () => setRenaming(true), poppedViewId, () => handoff.confirm(() => void actions.openTerminal(session.id)), active, openColumn)} />
       {handoff.dialog}
     </div>
   );

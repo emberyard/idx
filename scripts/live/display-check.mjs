@@ -28,7 +28,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { AUDIT, CATS } from './layout-audit.mjs';
 import { ROOT, hostRpc, launch, log, rendererFor, results, sleep, until } from './lib.mjs';
-import { MIN_TARGET_PX, MIN_TEXT_PX } from '../../packages/protocol/src/config.ts';
+import { LAYOUT, MIN_TARGET_PX, MIN_TEXT_PX } from '../../packages/protocol/src/config.ts';
 
 const args = process.argv.slice(2);
 const flag = (f) => args.includes(f);
@@ -347,6 +347,137 @@ try {
       await key('Escape'); await M.eval(`document.querySelector('button[aria-label="Toggle sidebar"]')?.click()`); await sleep(400);
     }
     await reset();
+  }
+
+  // Chat columns (ticket 217): 1, 2 and 3 columns of one project, two live sessions at once, Claude and Gemini together, keys,
+  // focus, menus, approvals, remembered per window, and the width plan. Wide windows only keep columns that stay >= LAYOUT.columns.minWidth.
+  const COLS = LAYOUT.columns;
+  const setW = async (w, h) => { await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:${w},height:${h}})`); await sleep(900); };
+  const T = (code) => M.eval(`(() => { const t = window.__idxTest; const s = t.getState(); ${code} })()`);
+  const colState = () => T(`const p = s.activeProjectId; return JSON.stringify({ cols: s.columns[p] ?? null, active: s.activeSessionByProject[p] ?? null, fit: s.columnFit, w: innerWidth })`).then(JSON.parse);
+  const colDom = () => M.eval(`JSON.stringify([...document.querySelectorAll('[data-chat-column]')].map((c) => { const r = c.getBoundingClientRect(); return { i: +c.dataset.chatColumn, focused: !!c.dataset.focused, w: Math.round(r.width), l: Math.round(r.left), r: Math.round(r.right), composers: c.querySelectorAll('textarea[aria-label=Message]').length, header: !!c.querySelector('header'), text: c.querySelector('[role=log]')?.innerText.slice(-60) ?? '' }; }))`).then(JSON.parse);
+  const setCols = (slots, focus) => T(`const p = s.activeProjectId; t.setState({ columns: { ...s.columns, [p]: { slots: ${JSON.stringify(slots)}, focus: ${focus} } }, activeSessionByProject: { ...s.activeSessionByProject, [p]: ${JSON.stringify(slots[focus] ?? null)} } }); return true`);
+  const act = (fn, ...a) => M.eval(`window.__idxTest.actions.${fn}(${a.map((x) => JSON.stringify(x)).join(',')})`);
+  const auditNow = async () => {
+    await M.eval(AUDIT);
+    const r = await M.eval('JSON.stringify({ out: window.__la(), menus: [...document.querySelectorAll("[role=menu]")].map((m) => { const b = m.getBoundingClientRect(); return b.width > 0 && !(b.left >= -1 && b.right <= innerWidth + 1 && b.bottom <= innerHeight + 1 && b.top >= 0); }).filter(Boolean).length })').then(JSON.parse);
+    return [...CATS.filter((c) => c !== 'glass').flatMap((c) => r.out[c].slice(0, 2).map((x) => `${c}: ${x}`)), ...(r.menus ? [`menu outside the window x${r.menus}`] : [])];
+  };
+  if (!SWEEP_ONLY) {
+    await M.send('Emulation.setDeviceMetricsOverride', { width: 0, height: 0, deviceScaleFactor: 1, mobile: false });
+    await reset();
+    const pid = main.id;
+    const mk = async (text) => { const x = await host.call('session.create', { projectId: pid, kind: 'claude' }); await host.call('session.send', { id: x.id, input: { text } }); return x.id; };
+    const cA = await mk('column chat A'); const cB = await mk('column chat B');
+    await sleep(600);
+    await openChat('chat-claude');
+    if (await M.eval(`window.__idxTest.getState().rightPanel.open`)) await act('togglePanel');
+    const shot = async (name, w, h) => { if (!flag('--shots') && w < 1920) return; const r = await M.send('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 0, width: w, height: h, scale: Math.min(1, 2200 / w) } }).catch(() => null); if (r) writeFileSync(join(OUT, `columns-${name}.png`), Buffer.from(r.data, 'base64')); };
+    const state = (n, slots) => `${n} column${n > 1 ? 's' : ''}`;
+    const LAYOUTS = [[1, 1280, 800], [2, 1920, 1080], [3, 3840, 2160]];
+    for (const [n, w, h] of LAYOUTS) {
+      await setW(w, h);
+      await setCols(n === 1 ? ['chat-claude'] : n === 2 ? ['chat-claude', 'chat-gemini'] : ['chat-claude', cA, 'chat-gemini'], 0);
+      if (n === 1) await T(`const p = s.activeProjectId; const c = { ...s.columns }; delete c[p]; t.setState({ columns: c }); return 1`);
+      await sleep(700);
+      const st = await colState(); const dom = await colDom();
+      check(`columns ${state(n)} @${w}: ${n} chat view(s) on screen, fit ${st.fit}`, dom.length === n && st.fit >= n, { dom: dom.length, fit: st.fit });
+      check(`columns ${state(n)}: every column at least ${COLS.minWidth}px wide, side by side without overlap`, dom.every((c, i) => (n === 1 || c.w >= COLS.minWidth - 1) && (i === 0 || c.l >= dom[i - 1].r - 1)), dom.map((c) => `${c.l}-${c.r}`));
+      check(`columns ${state(n)}: one focused column, each with its own composer and header`, dom.filter((c) => c.focused).length === 1 && dom.every((c) => c.composers === 1 && c.header), dom.map((c) => [c.focused, c.composers, c.header]));
+      const bad = await auditNow();
+      check(`columns ${state(n)}: no overflow, clipping, overlap, covered or squeezed control`, bad.length === 0, bad.slice(0, 4));
+      await shot(`${n}-col`, w, h);
+    }
+    // 3 columns at 3840: keys, focus, menus.
+    await setW(3840, 2160);
+    await setCols(['chat-claude', cA, 'chat-gemini'], 0); await sleep(500);
+    await act('focusColumn', 0, { composer: true }); await sleep(300);
+    const inFocused = () => M.eval(`(() => { const c = document.activeElement?.closest('[data-chat-column]'); return c ? { col: +c.dataset.chatColumn, focused: !!c.dataset.focused, tag: document.activeElement.tagName } : null })()`);
+    check('columns: the caret is in the focused column composer', JSON.stringify(await inFocused()) === JSON.stringify({ col: 0, focused: true, tag: 'TEXTAREA' }), await inFocused());
+    await key('ArrowRight', 'metaKey: true, altKey: true,'); await sleep(300);
+    let st = await colState();
+    check('columns: Cmd+Opt+Right moves focus one column right, caret follows, the store focus follows', st.cols?.focus === 1 && st.active === cA && (await inFocused())?.col === 1, { st, f: await inFocused() });
+    await key('ArrowLeft', 'metaKey: true, altKey: true,'); await key('ArrowLeft', 'metaKey: true, altKey: true,'); await sleep(300);
+    st = await colState();
+    check('columns: Cmd+Opt+Left wraps to the last column', st.cols?.focus === 2, st.cols?.focus);
+    // Pointing into another column focuses it before the click acts: type in column 1 without any other step.
+    await M.eval(`document.querySelector('[data-chat-column="0"] textarea[aria-label=Message]')?.focus()`); await sleep(300);
+    st = await colState();
+    check('columns: focusing a column composer (tab or click) makes it the focused column', st.cols?.focus === 0 && st.active === 'chat-claude', st);
+    // Menus anchor in a column other than the first.
+    await act('focusColumn', 1); await sleep(300);
+    const menuOf = async (sel) => { await M.eval(`document.querySelector(${JSON.stringify(sel)})?.click()`); await sleep(400); const r = await M.eval(`(() => { const m = document.querySelector('[role=menu]'); const t = document.querySelector('[aria-expanded=true]'); if (!m || !t) return null; const a = m.getBoundingClientRect(); const b = t.getBoundingClientRect(); return { inside: a.left >= -1 && a.right <= innerWidth + 1 && a.top >= 0 && a.bottom <= innerHeight + 1, near: Math.abs(a.top - b.bottom) < 80 || Math.abs(a.bottom - b.top) < 80, overlapX: a.left < b.right && a.right > b.left }; })()`); await key('Escape'); await sleep(200); return r; };
+    const m1 = await menuOf('[data-chat-column="1"] button[aria-label="More chat actions"]');
+    check('columns: the chat menu of column 2 anchors to its trigger inside the window', m1 && m1.inside && m1.near && m1.overlapX, m1);
+    const m2 = await menuOf('[data-chat-column="2"] [data-pickers] button');
+    check('columns: the model picker of column 3 (Gemini) anchors to its trigger', m2 && m2.inside && m2.near && m2.overlapX, m2);
+    // Claude and Gemini together: each column's pickers show its own agent.
+    const chips = await M.eval(`JSON.stringify([...document.querySelectorAll('[data-chat-column]')].map((c) => c.querySelector('[data-pickers]')?.innerText.replace(/\\s+/g, ' ')))`).then(JSON.parse);
+    check('columns: Claude and Gemini chats side by side show their own model and account chips', chips.length === 3 && chips[0] !== chips[2] && chips[0] === chips[1], chips);
+    // Two live sessions streaming at once: each column keeps its own transcript while both take a message every beat.
+    await act('focusColumn', 0); await sleep(200);
+    const live2 = []; const heap0 = await M.eval('performance.memory?.usedJSHeapSize ?? 0');
+    for (let i = 0; i < 8; i++) {
+      await Promise.all(['chat-claude', cA].map((id, k) => host.call('session.send', { id, input: { text: `beat ${i} from ${k === 0 ? 'one' : 'two'}` } }).catch((e) => live2.push(String(e)))));
+      await sleep(250);
+    }
+    await sleep(800);
+    const dom3 = await colDom();
+    check('columns: two live chats streaming at once each show their own latest message', /beat 7 from one/.test(dom3[0].text) && /beat 7 from two/.test(dom3[1].text) && !/from two/.test(dom3[0].text), dom3.map((c) => c.text));
+    check('columns: sends to two chats at once did not error', live2.length === 0, live2.slice(0, 2));
+    const focusAfter = await colState();
+    check('columns: streaming in the other columns never moves focus or the caret', focusAfter.cols?.focus === 0, focusAfter.cols?.focus);
+    // Approvals in two columns at once: the card of the unfocused column neither takes focus nor answers a key press.
+    await Promise.all([cA, cB].map((id) => host.call('session.send', { id, input: { text: '!permission echo columns' } })));
+    await setCols(['chat-claude', cA, cB], 0); await sleep(1200);
+    const cards = await M.eval(`JSON.stringify([...document.querySelectorAll('[data-chat-column]')].map((c) => ({ i: +c.dataset.chatColumn, cards: c.querySelectorAll('section[role=group][aria-label]').length, pending: !!c.querySelector('[data-testid=column-pending]') })))`).then(JSON.parse);
+    check('columns: a pending approval in an unfocused column shows as a badge on its header', cards[1].pending && cards[2].pending && !cards[0].pending, cards);
+    await act('focusColumn', 1); await sleep(500);
+    const focusedCard = await M.eval(`(() => { const c = document.activeElement?.closest('[data-chat-column]'); return c ? +c.dataset.chatColumn : null })()`);
+    check('columns: the focused column pending card takes keyboard focus, the other column card does not', focusedCard === 1, focusedCard);
+    await key('1'); await sleep(900);
+    const after = await T(`return JSON.stringify({ a: (s.permissions['${cA}'] ?? []).length, b: (s.permissions['${cB}'] ?? []).length })`).then(JSON.parse);
+    check('columns: pressing 1 (Allow once) answers only the focused column approval', after.a === 0 && after.b === 1, after);
+    await act('focusColumn', 2); await sleep(400); await key('1'); await sleep(800);
+    // ⌘W closes the focused column, the chat keeps running; New column adds a draft; fit steps the row.
+    await act('focusColumn', 2); await key('w', 'metaKey: true,'); await sleep(600);
+    st = await colState();
+    check('columns: Cmd+W closes the focused column (the chat is not archived)', st.cols?.slots.length === 2 && !(await T(`return !!s.sessions['${cB}']?.archived`)), st.cols);
+    await key('c', 'metaKey: true, altKey: true,'); await sleep(700);
+    st = await colState();
+    check('columns: Cmd+Opt+C opens a new chat in a new column (a draft, composer focused)', st.cols?.slots.length === 3 && st.cols.slots[st.cols.focus] === null && (await inFocused())?.tag === 'TEXTAREA', { st, f: await inFocused() });
+    // Remembered per window: written with the layout, restored from it.
+    const saved = await T(`return JSON.stringify(s.columns)`);
+    check('columns: the row is remembered with the window layout', saved.includes('chat-claude') && saved.includes(cA), saved.slice(0, 160));
+    // Width plan: the row steps down continuously as the window narrows (3 -> 2 -> 1), never under the column minimum.
+    await setCols(['chat-claude', cA, 'chat-gemini'], 1);
+    const plan = [];
+    for (let w = 3840; w >= 960; w -= 240) {
+      await setW(w, Math.round((w * 9) / 16)); await sleep(450);
+      const d = await colDom(); const sz = await colState();
+      plan.push([w, d.length]);
+      if (!(d.length >= 1 && d.every((c) => d.length === 1 || c.w >= COLS.minWidth - 1) && d.some((c) => c.focused) && d.length <= COLS.max)) check(`columns plan @${w}: columns >= ${COLS.minWidth}px, the focused one stays`, false, { d, sz });
+    }
+    check('columns plan: the count only steps down as the window narrows', plan.every((p, i) => i === 0 || p[1] <= plan[i - 1][1]) && plan[0][1] === 3 && plan.at(-1)[1] === 1, plan);
+    await setW(1920, 1080);
+    // Divider drag: share width between columns 1 and 2, never under the minimum; double click resets.
+    await setCols(['chat-claude', cA], 0); await sleep(500);
+    const before = await colDom();
+    const div = await M.eval(`(() => { const b = document.querySelector('[role=separator][aria-label^="Resize chat columns"]')?.getBoundingClientRect(); return b ? { x: b.left + b.width / 2, y: b.top + b.height / 2 } : null; })()`);
+    if (div) {
+      const z = await M.eval('outerWidth / innerWidth');
+      const mouse = (type, x, y) => M.send('Input.dispatchMouseEvent', { type, x: x * z, y: y * z, button: 'left', buttons: 1, clickCount: 1 });
+      await mouse('mousePressed', div.x, div.y); await mouse('mouseMoved', div.x + 120, div.y); await mouse('mouseMoved', div.x + 200, div.y); await M.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: (div.x + 200) * z, y: div.y * z, button: 'left' });
+      await sleep(400);
+      const moved = await colDom();
+      check('columns: dragging the divider gives the left column more width and the right less, none under the minimum', moved[0].w > before[0].w + 100 && moved[1].w < before[1].w - 100 && moved[1].w >= COLS.minWidth - 1, { before: before.map((c) => c.w), moved: moved.map((c) => c.w) });
+    } else check('columns: a divider exists between two columns', false, null);
+    await setCols(['chat-claude'], 0);
+    await T(`const p = s.activeProjectId; const c = { ...s.columns }; delete c[p]; t.setState({ columns: c }); return 1`);
+    await reset();
+    // Resource look: renderer heap with 3 live columns stays modest next to one chat.
+    const heap1 = await M.eval('performance.memory?.usedJSHeapSize ?? 0');
+    check('columns: renderer heap after 3 streaming columns stays under 400 MB', heap1 === 0 || heap1 < 400 * 1024 * 1024, { before: Math.round(heap0 / 1048576), after: Math.round(heap1 / 1048576) });
   }
 
   // Display size behaviour (ticket 211): Auto by width, keys, the setting, per window.

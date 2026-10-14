@@ -1,7 +1,7 @@
 import { keysFor, LAYOUT } from '#config';
 import { useElementWidth } from '../lib/useElementWidth';
 import { formatShortcut } from '../lib/format';
-import { Archive, ArrowDownToLine, ChevronDown, Copy, Ellipsis, GitFork, Pencil, PictureInPicture2, Pin, PinOff, Smartphone, SquareTerminal } from 'lucide-react';
+import { Archive, ArrowDownToLine, ChevronDown, Copy, Ellipsis, GitFork, Pencil, PictureInPicture2, Pin, PinOff, Smartphone, SquareTerminal, X } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { useShortcuts } from '../keys/shortcuts';
 import { copyText } from '../lib/clipboard';
@@ -12,7 +12,7 @@ import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import type { IdxState } from '../store/store';
 import { fullHistory } from '../store/hydrate';
 import { hasPlaceholderName, isQuickChat, projectLabel, sessionLabel } from '../store/selectors';
-import { useChatFocused, useChatSessionId } from '../store/chatScope';
+import { useChatFocused, useChatScope, useChatSessionId } from '../store/chatScope';
 import { PIN_AVAILABLE, useSessionActions } from '../store/sessionActions';
 import { type ChatSurface, setProjectSurface, usePrefs } from '../theme/prefs';
 import { useChatTerminalTab } from './ChatTerminal';
@@ -83,6 +83,16 @@ function TitleEditor({ initial, onDone, className }: { initial: string; onDone: 
   );
 }
 
+/** ticket 217: ✕ on a column's header: closes the column, not the chat (it keeps running and stays in the sidebar; ⌘⇧T brings it back). */
+function CloseColumn({ column, className }: { column: number; className?: string | undefined }) {
+  const actions = useActions();
+  return (
+    <Tooltip label="Close column" keys={keysFor('close.focused')} side="bottom">
+      <IconButton label="Close column" size="xs" variant="ghost-muted" className={className} onClick={() => actions.closeColumn(column)}><X /></IconButton>
+    </Tooltip>
+  );
+}
+
 /**
  * The slim row at the top of the chat column (decision D2 pending; Settings ▸ General can hide it):
  * project / title (click to rename), the session's cost so far, and the session menu (⋯, also on the title's chevron).
@@ -99,9 +109,13 @@ function headerFields(s: Session | undefined): HeaderFields | undefined {
  * of the window drag region.
  */
 export function SessionHeader({ embedded = false }: { embedded?: boolean } = {}) {
-  const enabled = usePrefs((p) => p.sessionHeader) || embedded;
+  const scope = useChatScope();
+  // ticket 217: in chat columns the header says which chat each column is, so it is always shown there.
+  const multi = (scope?.columns ?? 1) > 1;
+  const enabled = usePrefs((p) => p.sessionHeader) || embedded || multi;
   const sessionId = useChatSessionId();
   const focused = useChatFocused();
+  const pendingHere = useIdx((s) => (sessionId ? s.permissions[sessionId]?.length ?? 0 : 0));
   // Only the fields this row shows: a session's lastEventAt/updatedAt change on every message, and a
   // re-render per message would re-measure the truncated title (a forced layout) for nothing.
   const session = useIdx(useShallow((s: IdxState) => headerFields(sessionId ? s.sessions[sessionId] : undefined)));
@@ -139,6 +153,15 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
   // ticket 218: a crowded header gives up its chips in order (Continue on phone's label, account, model) so the title keeps room.
   const rowRef = useRef<HTMLElement>(null);
   const rowW = useElementWidth(rowRef);
+  // A draft column (a new chat nobody has sent into yet) still needs its close control.
+  if (multi && enabled && !sessionId && !embedded) {
+    return (
+      <header aria-label="Chat" data-draft-column className="flex h-row-slim shrink-0 items-center gap-2 border-b border-border px-3">
+        <span className="min-w-0 flex-1 truncate text-sm font-medium text-muted-foreground">New chat</span>
+        {scope ? <CloseColumn column={scope.column} /> : null}
+      </header>
+    );
+  }
   if (!enabled || !session || !sessionId) return null;
 
   const noDrag = embedded ? 'app-no-drag' : undefined;
@@ -149,7 +172,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
   const title = sessionLabel(session);
   // A quick chat's sandbox is named after its first prompt, i.e. the chat title: "x / x" says nothing twice.
   // An untitled quick chat has no place to show either (its generated `chat-<id>` is a folder id, not a name).
-  const place = project && !(isQuickChat(project) && (project.name === title || hasPlaceholderName(project))) ? project : undefined;
+  const place = project && !multi && !(isQuickChat(project) && (project.name === title || hasPlaceholderName(project))) ? project : undefined;
   // The view holds only the loaded pages; the copy fetches the rest so it is still the whole transcript.
   const copyTranscript = () => {
     void fullHistory(client, store, sessionId).then((messages) => copyText(transcriptMarkdown(title, messages), 'Transcript'));
@@ -214,6 +237,11 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
           </IconButton>
         )}
       </div>
+      {multi && !focused && pendingHere > 0 ? (
+        <span data-testid="column-pending" className={cn(chip, 'shrink-0 bg-warning-surface text-warning-foreground')} title="This chat is waiting on you">
+          Needs you{pendingHere > 1 ? ` (${pendingHere})` : ''}
+        </span>
+      ) : null}
       {/* ticket 147: the running cost only for a metered account (API key, Bedrock, Vertex, gateway). On a subscription the
           chat is included in the plan: no dollar figure, and the context meter beside this says what is in context.
           totalTokens is every turn's input + output summed (each turn re-sends the conversation), so it is labelled
@@ -249,6 +277,8 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
       {/* ticket 58: no model / mode chips here — the composer right below shows (and changes) both. */}
       <DropdownMenu label="Chat" align="end" entries={entries} anchorRef={menuAnchor} open={menuOpen} onOpenChange={setMenuOpen}
         trigger={(p) => <Button {...p} aria-label="More chat actions" size="xs" variant="ghost-muted" className={cn('size-control-xs px-0', noDrag)}><Ellipsis /></Button>} />
+      {/* Far end, away from the chat menu: closing a column never touches the chat (it keeps running). */}
+      {multi && scope ? <CloseColumn column={scope.column} className="ml-1" /> : null}
       {handoff.dialog}
     </Row>
   );

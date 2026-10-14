@@ -173,6 +173,11 @@ function General() {
         <Tabs label="Chat width" value={prefs.chatWidth} onValueChange={(v) => prefs.update({ chatWidth: v })}
           items={[{ value: 'normal', label: 'Normal' }, { value: 'wide', label: 'Wide' }, { value: 'full', label: 'Full' }]} />
       </Row>
+      {/* ticket 217 */}
+      <Row label="Chat columns" description={`On a wide window, show 2 or 3 chats of a project side by side. A column is only shown while it stays at least ${LAYOUT.columns.minWidth} px wide; narrower windows show one chat.`}>
+        <Tabs label="Chat columns" value={prefs.chatColumns ? 'on' : 'off'} onValueChange={(v) => prefs.update({ chatColumns: v === 'on' })}
+          items={[{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }]} />
+      </Row>
       <Row label="Chat header" description="The row above the transcript with the title, cost and chat menu.">
         <Tabs label="Chat header" value={prefs.sessionHeader ? 'show' : 'hide'} onValueChange={(v) => prefs.update({ sessionHeader: v === 'show' })}
           items={[{ value: 'show', label: 'Show' }, { value: 'hide', label: 'Hide' }]} />

@@ -434,6 +434,8 @@ export const PanelLayout = z.looseObject({
   /** IDX-13: the composer text area's max height (px), dragged by its top edge. Clamped by the renderer (config LAYOUT). */
   composerMaxHeight: z.number().positive().optional(),
   activeSessionByProject: z.record(z.string(), z.string()).optional(),
+  /** IDX-217: a project's chat columns (`{ slots: (chatId | null)[], focus, weights? }`); the renderer validates the shape. */
+  chatColumns: z.record(z.string(), z.unknown()).optional(),
 });
 export type PanelLayout = z.infer<typeof PanelLayout>;
 /** IDX-7: a project window (strip, sidebar, panel) or a view window (one popped-out view, slim chrome). */

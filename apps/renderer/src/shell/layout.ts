@@ -78,3 +78,32 @@ export function drawerBounds(columnHeight: number): Bounds {
 export function drawerHeightFromSaved(v: unknown): number {
   return typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.max(LAYOUT.drawer.min, Math.round(v)) : LAYOUT.drawer.default;
 }
+
+/**
+ * ticket 217: what a project's chat area (everything between the sidebar and the right panel) holds at this width. `fit` = how
+ * many chat columns stay at least `LAYOUT.columns.minWidth` wide (1 when columns are off or the width is not measured yet);
+ * `rail` = the approvals rail has its own `railWidth` beside at least two such columns, else its content moves to the sheet.
+ * The count steps down as the window narrows; the columns themselves resize continuously in between.
+ */
+export function columnPlan(width: number | null, enabled: boolean): { fit: number; rail: boolean } {
+  const { max, minWidth, railWidth } = LAYOUT.columns;
+  if (!enabled || width === null) return { fit: 1, rail: false };
+  const plain = Math.min(max, Math.max(1, Math.floor(width / minWidth)));
+  if (plain >= 2 && width - railWidth >= 2 * minWidth) return { fit: Math.min(max, Math.max(2, Math.floor((width - railWidth) / minWidth))), rail: true };
+  return { fit: plain, rail: false };
+}
+
+/**
+ * ticket 217: new weights after the divider between columns `i` and `i + 1` moves so column `i` is `leftPx` wide. `startPx` are
+ * the shown columns' widths when the drag began (so a long drag does not compound); only that pair changes, and a column
+ * never goes under `LAYOUT.columns.minWidth`.
+ */
+export function dragWeights(weights: readonly number[], startPx: readonly number[], i: number, leftPx: number): number[] {
+  const pair = (startPx[i] ?? 0) + (startPx[i + 1] ?? 0);
+  const left = Math.min(Math.max(leftPx, LAYOUT.columns.minWidth), Math.max(LAYOUT.columns.minWidth, pair - LAYOUT.columns.minWidth));
+  const unit = (weights[i] ?? 1) / Math.max(1, startPx[i] ?? 1);
+  const next = [...weights];
+  next[i] = left * unit;
+  next[i + 1] = (pair - left) * unit;
+  return next;
+}

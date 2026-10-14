@@ -57,12 +57,14 @@ export interface Prefs {
   displaySize: DisplaySizeId;
   /** ticket 211: a window's own Display size (absent = follow the global one), by window id. */
   displaySizeByWindow: Record<string, DisplaySizeId>;
+  /** ticket 217: Settings ▸ General ▸ Chat columns: 2-3 chats of a project side by side on a wide window (on by default; only where each stays wide enough). */
+  chatColumns: boolean;
 }
 export const DEFAULT_PREFS: Prefs = {
   defaultMode: trustLevelMode(DEFAULT_TRUST_LEVEL), defaultProfileId: null, chatWidth: 'normal', sessionHeader: true, profileByProject: {}, modeByProject: {}, bypassConfirmed: {}, alwaysBypass: false, alwaysBypassIntroduced: false,
   lastModel: null, lastMode: null, lastProfileId: null, editor: null, geminiSignIn: {},
   chatSurface: 'chat', chatSurfaceByProject: {}, autoResumeClaude: true, showShortcutHints: true, trustByProject: {}, rememberModeChoice: true, permissionsIntroSeen: false, permissionsSeenGranted: {}, permissionsDriftHidden: {},
-  displaySize: DISPLAY.default, displaySizeByWindow: {},
+  displaySize: DISPLAY.default, displaySizeByWindow: {}, chatColumns: true,
 };
 const isTrust = (v: unknown): v is TrustLevelId => typeof v === 'string' && (TRUST_LEVEL_IDS as readonly string[]).includes(v);
 const isDisplaySize = (v: unknown): v is DisplaySizeId => typeof v === 'string' && (DISPLAY_SIZE_IDS as readonly string[]).includes(v);
@@ -110,6 +112,7 @@ export function sanitizePrefs(raw: unknown): Prefs {
     permissionsSeenGranted: trueMap(r.permissionsSeenGranted),
     permissionsDriftHidden: trueMap(r.permissionsDriftHidden),
     displaySize: isDisplaySize(r.displaySize) ? r.displaySize : DISPLAY.default,
+    chatColumns: r.chatColumns !== false,
     displaySizeByWindow: isRecord(r.displaySizeByWindow) ? Object.fromEntries(Object.entries(r.displaySizeByWindow).filter((e): e is [string, DisplaySizeId] => isDisplaySize(e[1]))) : {},
   };
 }
@@ -129,11 +132,11 @@ export const usePrefs = create<Prefs & { update(p: Partial<Prefs>): void }>((set
   update(p) {
     const {
       defaultMode, defaultProfileId, chatWidth, sessionHeader, profileByProject, modeByProject, bypassConfirmed, alwaysBypass, alwaysBypassIntroduced,
-      lastModel, lastMode, lastProfileId, editor, geminiSignIn, chatSurface, chatSurfaceByProject, autoResumeClaude, showShortcutHints, trustByProject, rememberModeChoice, permissionsIntroSeen, permissionsSeenGranted, permissionsDriftHidden, displaySize, displaySizeByWindow,
+      lastModel, lastMode, lastProfileId, editor, geminiSignIn, chatSurface, chatSurfaceByProject, autoResumeClaude, showShortcutHints, trustByProject, rememberModeChoice, permissionsIntroSeen, permissionsSeenGranted, permissionsDriftHidden, displaySize, displaySizeByWindow, chatColumns,
     } = { ...get(), ...p };
     const next: Prefs = {
       defaultMode, defaultProfileId, chatWidth, sessionHeader, profileByProject, modeByProject, bypassConfirmed, alwaysBypass, alwaysBypassIntroduced,
-      lastModel, lastMode, lastProfileId, editor, geminiSignIn, chatSurface, chatSurfaceByProject, autoResumeClaude, showShortcutHints, trustByProject, rememberModeChoice, permissionsIntroSeen, permissionsSeenGranted, permissionsDriftHidden, displaySize, displaySizeByWindow,
+      lastModel, lastMode, lastProfileId, editor, geminiSignIn, chatSurface, chatSurfaceByProject, autoResumeClaude, showShortcutHints, trustByProject, rememberModeChoice, permissionsIntroSeen, permissionsSeenGranted, permissionsDriftHidden, displaySize, displaySizeByWindow, chatColumns,
     };
     localStorage.setItem(RENDERER.storage.prefs, JSON.stringify(next));
     set(next);

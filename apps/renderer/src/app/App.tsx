@@ -34,7 +34,7 @@ import { ProjectTrustDialog, TrustEffects } from '../settings/TrustSettings';
 import { createIdxStore, type IdxStore } from '../store/store';
 import { usePrefs } from '../theme/prefs';
 import { Button, EmptyState, Skeleton, ToastViewport } from '../ui';
-import { ChatView } from './ChatView';
+import { ChatColumns } from './ChatColumns';
 import { ImportFromTerminal } from '../shell/ImportTerminalDialog';
 import { UnlockPrompt } from '../shell/WindowLock';
 import { ErrorBoundary } from './ErrorBoundary';
@@ -172,7 +172,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <AppShell
         topBar={<TopBar strip={<ProjectStrip />} />}
         sidebar={view === 'settings' ? <SettingsNav /> : <Sidebar />}
-        main={view === 'settings' ? <SettingsView /> : view === 'chats' ? <ChatsPage /> : view === 'archive' ? <ArchivePage /> : <><ChatView /><TerminalDrawer /></>}
+        main={view === 'settings' ? <SettingsView /> : view === 'chats' ? <ChatsPage /> : view === 'archive' ? <ArchivePage /> : <><ChatColumns /><TerminalDrawer /></>}
         // ticket 82: Settings is a full page; the project's right panel (terminal, files…) stays shut there instead of
         // squeezing it. It comes back as it was on Back to chats.
         panel={projectId && view !== 'settings' ? (

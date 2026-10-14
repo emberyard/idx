@@ -50,6 +50,8 @@ export interface RendererLayout {
   drawer?: { open: boolean; height: number };
   /** Polish A: the chat in front of each tab; restored on relaunch, and read by the host to resume those first. */
   activeSessionByProject?: Record<string, string>;
+  /** ticket 217: a project's chat columns (slots, focus, weights), by project id. */
+  chatColumns?: Record<string, { slots: (string | null)[]; focus: number; weights?: number[] }>;
   /** ticket 69: each project's terminal tabs and its drawer terminal, so a relaunch brings them back (host restores output). */
   terminals?: Record<string, Array<{ id: string; launch?: TerminalLaunch; inChat?: true }>>;
   drawerTerminals?: Record<string, string>;
