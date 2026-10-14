@@ -24,6 +24,17 @@ if (!process.env.FAKE_GEMINI_CHILD) {
   const send = (o) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...o }) + '\n');
   // ticket 166: the model each session runs (like the real CLI: starts on `auto`, session/set_model changes it, any id taken).
   const current = new Map();
+  // IDX-218: a prompt `!permission <command>` asks the client (session/request_permission) the way the real CLI does for a
+  // shell tool, waits for the answer, then replies with it, so the approval card of a Gemini chat can be shown live.
+  const asked = new Map();
+  let askId = 9000;
+  const askPermission = (sessionId, command) => new Promise((resolve) => {
+    const id = ++askId;
+    asked.set(id, resolve);
+    send({ id, method: 'session/request_permission', params: { sessionId,
+      options: [{ optionId: 'proceed_always', name: 'Allow for this session', kind: 'allow_always' }, { optionId: 'proceed_once', name: 'Allow', kind: 'allow_once' }, { optionId: 'cancel', name: 'Reject', kind: 'reject_once' }],
+      toolCall: { toolCallId: `run_shell_command__run_shell_command_${Date.now()}_0`, status: 'pending', title: command, kind: 'execute', content: [] } } });
+  });
   const modelOf = (sid) => current.get(sid) ?? 'auto';
   const setup = (sessionId) => ({
     sessionId,
@@ -34,7 +45,8 @@ if (!process.env.FAKE_GEMINI_CHILD) {
   createInterface({ input: process.stdin }).on('line', (line) => {
     let m;
     try { m = JSON.parse(line); } catch { return; }
-    if (m.id === undefined || !m.method) return; // answers to our (none) requests, notifications
+    if (m.id !== undefined && !m.method) { asked.get(m.id)?.(m.result); asked.delete(m.id); return; } // IDX-218: the answer to our permission request
+    if (m.id === undefined || !m.method) return; // notifications
     const p = m.params ?? {};
     switch (m.method) {
       case 'initialize':
@@ -59,6 +71,13 @@ if (!process.env.FAKE_GEMINI_CHILD) {
         break;
       case 'session/prompt': {
         const text = (p.prompt ?? []).map((b) => b?.text ?? '').join('');
+        if (text.startsWith('!permission')) {
+          void askPermission(p.sessionId, text.slice('!permission'.length).trim() || 'true').then((a) => {
+            send({ method: 'session/update', params: { sessionId: p.sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `permission ${a?.outcome === 'selected' ? a.optionId : 'cancelled'}` } } } });
+            send({ id: m.id, result: { stopReason: 'end_turn' } });
+          });
+          break;
+        }
         // Auto routes to a real model per turn (reported in the response's model_usage, like the real CLI's ACP agent).
         const ran = modelOf(p.sessionId) === 'auto' ? 'fake-gemini-flash' : modelOf(p.sessionId);
         send({ method: 'session/update', params: { sessionId: p.sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `fake gemini reply to: ${text.slice(0, 60)}` } } } });

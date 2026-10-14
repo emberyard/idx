@@ -51,7 +51,7 @@ export class Cdp {
     const id = ++this.n;
     this.ws.send(JSON.stringify({ id, method, params }));
     return new Promise((r, j) => {
-      const t = setTimeout(() => j(new Error(`timeout ${method}`)), 20000);
+      const t = setTimeout(() => j(new Error(`timeout ${method}`)), 60000); // a 4K page with hundreds of rows can take a while under load
       this.wait.set(id, (d) => { clearTimeout(t); d.error ? j(new Error(`${method}: ${d.error.message}`)) : r(d.result); });
     });
   }

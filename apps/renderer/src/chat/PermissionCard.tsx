@@ -4,7 +4,7 @@ import { type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useEffect, us
 import { cn } from '../lib/cn';
 import type { Permission, PermissionAnswerExtra, PermissionDecision, PermissionMode } from '../host/rpc';
 import { isEditableTarget } from '../lib/dom';
-import { useActions } from '../store/context';
+import { useActions, useIdx } from '../store/context';
 import { useClaudeDefaults } from '../store/claudeDefaults';
 import { Button, Kbd, StatusGlyph } from '../ui';
 import { LazyMarkdown as Markdown } from './LazyMarkdown';
@@ -171,20 +171,24 @@ function ToolPermissionCard({ permission, active, enter }: { permission: Permiss
   const note = rawNote && rawNote.trim() !== toolSummary(permission.tool, permission.input).trim() ? rawNote : null;
   const mcp = mcpName(permission.tool);
   const name = permission.displayName ?? (mcp ? toolTitle(permission.tool) : permission.tool);
+  // ticket 218: a Gemini chat's card names Gemini, and a title that is only the command (Gemini sends the command as its title)
+  // is not repeated above the same command in the body.
+  const agent = useIdx((s) => (s.sessions[permission.sessionId]?.kind === 'gemini' ? 'Gemini' : 'Claude'));
+  const title = permission.title && permission.title.trim() !== toolSummary(permission.tool, permission.input).trim() ? permission.title : `Allow ${name}?`;
   return (
     <CardShell label="Permission request" tone="warning" enter={enter} icon={<ShieldAlert aria-hidden className="size-icon" />}
-      title={permission.title ?? `Allow ${name}?`}>
+      title={title}>
       {note ? <p className="mt-1 text-sm text-muted-foreground">{note}</p> : null}
       <PermissionBody permission={permission} />
       <div className="mt-3 flex flex-wrap gap-2">
         <Button ref={allowRef} size="sm" onClick={() => answer('allow')}>Allow once <Kbd keys={KEYS.allow} tone="on-primary" /></Button>
         {allowAlways ? <Button size="sm" variant="outline" onClick={() => answer('always')}>Always allow <Kbd keys={KEYS.always} /></Button> : null}
         <Button size="sm" variant="ghost" onClick={() => answer('deny')}>Deny <Kbd keys={KEYS.deny} /></Button>
-        {!reason ? <Button size="sm" variant="ghost-muted" aria-expanded={false} onClick={() => setReason(true)}>Deny and tell Claude why…</Button> : null}
+        {!reason ? <Button size="sm" variant="ghost-muted" aria-expanded={false} onClick={() => setReason(true)}>Deny and tell {agent} why…</Button> : null}
       </div>
       <AutoAllowNote at={permission.autoAllowAt} />
       {reason ? (
-        <ReasonBox label="Tell Claude why, or what to do instead" placeholder="e.g. Don't delete it, archive it instead" submitLabel="Deny"
+        <ReasonBox label={`Tell ${agent} why, or what to do instead`} placeholder="e.g. Don't delete it, archive it instead" submitLabel="Deny"
           onSubmit={(t) => answer('deny', { message: denyMessage(t) })} onClose={() => { setReason(false); allowRef.current?.focus({ focusVisible: false }); }} />
       ) : null}
     </CardShell>

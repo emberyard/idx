@@ -1,6 +1,6 @@
 import { fireEvent, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { makePermission } from '../test/fixtures';
+import { makePermission, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { autoModeAvailable, PermissionCard } from './PermissionCard';
 import { useClaudeDefaults } from '../store/claudeDefaults';
@@ -38,6 +38,16 @@ it('uses the driver title and hides Always when the tool does not allow it', () 
   expect(screen.queryByRole('button', { name: /Always allow/ })).toBeNull();
   fireEvent.keyDown(window, { key: '2' });
   expect(client.calls).toHaveLength(0);
+});
+
+// ticket 218: Gemini sends the command as the card's title; the card says Allow Bash? and names Gemini, not Claude.
+it('a Gemini chat: the card does not repeat the command as its title and says "tell Gemini"', async () => {
+  const g = makePermission({ id: 'g1', sessionId: 'gs', tool: 'Bash', input: { command: 'sudo rm -rf x' }, title: 'sudo rm -rf x' });
+  const { user } = renderWithIdx(<PermissionCard permission={g} active />, { state: { sessions: { gs: makeSession({ id: 'gs', kind: 'gemini' }) } } });
+  const card = screen.getByRole('group', { name: 'Permission request' });
+  expect(within(card).getByText('Allow Bash?')).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Deny and tell Gemini why…' }));
+  expect(screen.getByRole('textbox', { name: /Tell Gemini why/ })).toBeInTheDocument();
 });
 
 // ---- ticket 64 (parity gap 4): deny with reason, plan approval, AskUserQuestion ----
