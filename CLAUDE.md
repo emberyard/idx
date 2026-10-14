@@ -1,6 +1,7 @@
 # IDX — agent notes
 
 - Read `docs/superpowers/specs/2026-10-11-idx-spec.md` first; it is the contract.
+- Product (Rahul, 14 Oct 2026): private and closed; open source undecided, a separate ticket owns the licence (do not edit `LICENSE` or `package.json` `license` fields in other work). "IDX" is a working name: never hardcode it in UI or docs prose where `PRODUCT_NAME` fits, and never claim it is final. Positioning: a cockpit for agentic-AI power users over your own Claude Code and Gemini CLI. 4K-first display work is in progress.
 - Design values come from `docs/design/design-language.md` + `packages/tokens`. Never hardcode colours/sizes in components.
 - Never hardcode model IDs; use the SDK's `supportedModels()` (the one curated exception is `MODELS.early` in config.ts, dated and verified against the vendor docs).
 - All constants in `packages/protocol/src/config.ts`.
