@@ -388,6 +388,7 @@ export class SessionService {
    * blank "New chat" rows v0.1.17/18 left behind; a new chat is a draft now, so none are made. A live one is stopped first.
    */
   async archiveEmptyChats(idleMs: number = Number(process.env[CHAT_PROCESSES.envEmptyChatIdleMs]) || CHAT_PROCESSES.emptyChatIdleMs): Promise<string[]> {
+    if (this.deps.settings?.get().tidyEmptyChats === false) return []; // IDX-191: Settings > General > Tidy up empty chats
     const ids = this.store.emptyChatIds(this.deps.now() - idleMs);
     const done: string[] = [];
     for (const id of ids) {

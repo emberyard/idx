@@ -26,10 +26,21 @@ describe('ticket 176 empty chat sweep', () => {
     env.sessions.setPinned(pinned.id, true);
     const terminal = await env.sessions.create({ projectId: env.projectId, kind: 'claude', deferStart: true });
     env.deps.db.prepare("INSERT INTO windows (id, bounds, project_ids, layout, updated_at) VALUES ('w1', '{}', '[]', ?, 1)").run(JSON.stringify({ terminals: { [env.projectId]: [{ id: 't1', launch: { type: 'claude-handoff', sessionId: terminal.id } }] } }));
+    // IDX-191: the chat in front (or popped out) is named in a layout: someone may be typing its first message.
+    const front = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    env.deps.db.prepare("INSERT INTO windows (id, bounds, project_ids, layout, updated_at) VALUES ('w2', '{}', '[]', ?, 1)").run(JSON.stringify({ activeSessionByProject: { [env.projectId]: front.id } }));
     env.tick(5 * 60_000);
     const young = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
     env.tick(IDLE);
     expect(await env.sessions.archiveEmptyChats(IDLE)).toEqual([]);
-    for (const s of [talked, pinned, terminal, young]) expect(env.sessions.get(s.id).archived).toBe(false);
+    for (const s of [talked, pinned, terminal, young, front]) expect(env.sessions.get(s.id).archived).toBe(false);
+  });
+
+  it('IDX-191: Settings > Tidy up empty chats off means nothing is archived', async () => {
+    env = makeSessionEnv({ settings: { get: () => ({ sandboxCleanupDays: 0, tidyEmptyChats: false }) } });
+    const blank = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    env.tick(IDLE + 1);
+    expect(await env.sessions.archiveEmptyChats(IDLE)).toEqual([]);
+    expect(env.sessions.get(blank.id).archived).toBe(false);
   });
 });

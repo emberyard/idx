@@ -134,9 +134,24 @@ export const CHAT_TITLE = {
    */
   migration: { promptsChecked: 5, legacyMax: 40, importMax: 120 },
 } as const;
-/** Host setting default: archive sandboxes idle this many days at host start (0 = never). */
-export const SANDBOX_CLEANUP_DEFAULT_DAYS = 14;
+/**
+ * Host setting default: archive sandboxes idle this many days at host start (0 = never). IDX-191: Never. Nothing is cleaned
+ * up unless the person chooses it, because "people would assume it exists, then suddenly see it's gone".
+ */
+export const SANDBOX_CLEANUP_DEFAULT_DAYS = 0;
 export const SANDBOX_CLEANUP_MAX_DAYS = 3650;
+/** The default before IDX-191. Database migration v16 clears a stored value of exactly this (see migrations.ts). */
+export const SANDBOX_CLEANUP_LEGACY_DEFAULT_DAYS = 14;
+/** Settings > General > "Archive idle sandboxes after": Never first; a saved custom number is added to the list. */
+export const SANDBOX_CLEANUP_CHOICES: readonly number[] = [0, 14, 30, 90, 180, 365];
+export const SANDBOX_CLEANUP_COPY = {
+  label: 'Archive idle sandboxes after',
+  never: 'Never',
+  neverHelp: 'Sandboxes stay until you archive or discard them.',
+  daysHelp: (days: number) => `At startup, sandboxes idle for ${days} days are archived (pinned ones never). Their files are kept, and you can restore them from Archive.`,
+  tidyLabel: 'Tidy up empty chats',
+  tidyHelp: 'Archive blank chats that never got a message after 10 minutes idle. They show in Archive as "auto-archived: empty chat" and can be restored.',
+} as const;
 /**
  * IDX-108 Keep as project: the folder dialog starts in the first of these (relative to home) that exists, else home.
  * IDX-109 New sandbox: its folder is `<date>-<SANDBOX_FOLDER_WORD>-<id>` until the first prompt names the project.

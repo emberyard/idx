@@ -242,4 +242,11 @@ export const migrations: readonly string[] = [
   ALTER TABLE sessions ADD COLUMN title_source TEXT;
   ALTER TABLE sessions ADD COLUMN title_full TEXT;
   `,
+  // v16 (IDX-191): sandbox clean-up is Never by default. Before this the default was 14 days. The default was never written
+  // to this table (SettingsService.set stores only keys the person changed), so a stored 14 can only be a leftover from
+  // changing the number and back. It is cleared once, so the person reads the new default (Never); any other number was an
+  // explicit choice and stays. A person who really wants 14 days picks it again from the list (a later pick is kept).
+  `
+  DELETE FROM settings WHERE key = 'sandboxCleanupDays' AND value = '14';
+  `,
 ];

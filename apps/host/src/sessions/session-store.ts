@@ -293,8 +293,9 @@ export class SessionStore {
 
   /**
    * ticket 176: ids of chat-view sessions that never got a message and have sat idle since before `idleBefore`: no
-   * message of any role, not pinned or archived, not working, no terminal handoff, and not the chat of any window's
-   * terminal tab (a Claude terminal chat has no messages until its CLI writes some).
+   * message of any role, not pinned or archived, not working, no terminal handoff, and not named anywhere in a
+   * window's layout: neither a terminal tab (a Claude terminal chat has no messages until its CLI writes some) nor the chat
+   * in front or popped out (IDX-191: someone may be typing the first message into it).
    */
   emptyChatIds(idleBefore: number): string[] {
     const rows = this.db.prepare(`
@@ -302,7 +303,7 @@ export class SessionStore {
       WHERE s.archived = 0 AND s.pinned = 0 AND s.kind != 'shell' AND s.handoff IS NULL AND s.status NOT IN ('working', 'needs_you')
         AND s.last_event_at < ? AND s.updated_at < ?
         AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.session_id = s.id)
-        AND NOT EXISTS (SELECT 1 FROM windows w WHERE instr(w.layout, '"sessionId":"' || s.id || '"') > 0)`)
+        AND NOT EXISTS (SELECT 1 FROM windows w WHERE instr(w.layout, '"' || s.id || '"') > 0)`)
       .all(idleBefore, idleBefore) as Array<{ id: string }>;
     return rows.map((r) => r.id);
   }

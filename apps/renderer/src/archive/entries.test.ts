@@ -23,6 +23,7 @@ describe('ticket 174 buildArchive', () => {
 
   it('says why: auto-archived (with the idle days), by you, or just archived for items from before it was recorded', () => {
     expect(reasonText({ reason: 'idle' }, 14)).toBe('auto-archived: idle 14 days');
+    expect(reasonText({ reason: 'empty' })).toBe('auto-archived: empty chat');
     expect(reasonText({ reason: 'you' })).toBe('archived by you');
     expect(reasonText({ reason: null })).toBe('archived');
   });

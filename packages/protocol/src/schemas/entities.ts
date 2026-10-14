@@ -653,6 +653,8 @@ export const HostSettings = z.object({
   approvalTimeoutSec: z.number().int().min(0).max(APPROVALS.timeout.maxSec).refine((n) => n === 0 || n >= APPROVALS.timeout.minSec).optional(),
   /** ticket 190: also allow CAUTION requests on timeout, only while no window is focused. */
   approvalCautionWhenAway: z.boolean().optional(),
+  /** IDX-191: archive chats that never got a message after they sat idle (Settings > General). Absent = on. */
+  tidyEmptyChats: z.boolean().optional(),
   /** ticket 190: rule ids the user wants to be asked about every time ("Always ask for this kind"). */
   approvalAlwaysAsk: z.array(z.string().max(64)).max(100).optional(),
 });

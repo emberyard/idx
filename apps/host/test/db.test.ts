@@ -71,7 +71,7 @@ describe('database', () => {
     const cols = (t: string): string[] => (db.prepare(`PRAGMA table_info(${t})`).all() as Array<{ name: string }>).map((c) => c.name);
     // IDX-62 (v7), IDX-63 (v8), IDX-68 accounts (v9), IDX-65 browser views (v10), IDX-76 preview (v11), IDX-77 handoff (v12)
     // IDX-110 quick (v13), IDX-174 archive reason (v14) and IDX-180 title source (v15) land, in that order.
-    expect(migrations.length).toBe(15);
+    expect(migrations.length).toBe(16);
     expect(cols('sessions')).toEqual(expect.arrayContaining(['title_source', 'title_full']));
     expect(cols('projects')).toContain('quick');
     expect(cols('profiles')).toEqual(expect.arrayContaining(['kind', 'config']));
@@ -105,6 +105,39 @@ describe('database', () => {
     expect(() => db.exec(`INSERT INTO views VALUES ('v3', 'browser', 'p1', '{}', 'browser:t1', 'w4', NULL, 3)`)).toThrow(/UNIQUE/);
     expect(() => db.exec(`INSERT INTO views VALUES ('v4', 'nope', 'p1', '{}', 'x', 'w4', NULL, 3)`)).toThrow(/CHECK/);
     db.close();
+  });
+
+  it('IDX-191: v16 moves an old stored 14-day clean-up to the Never default, once, and keeps any other explicit number', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'idx-cleanup-'));
+    try {
+      const make = (name: string, value: string | null): string => {
+        const file = join(dir, name);
+        const db = new Database(file);
+        db.pragma('foreign_keys = ON');
+        for (let v = 0; v < 15; v++) db.exec(migrations[v]!);
+        db.pragma('user_version = 15');
+        db.exec("INSERT INTO settings (key, value) VALUES ('claudePath', '\"/opt/claude\"')");
+        if (value !== null) db.prepare("INSERT INTO settings (key, value) VALUES ('sandboxCleanupDays', ?)").run(value);
+        db.close();
+        return file;
+      };
+      const read = (file: string): Record<string, string> => {
+        const db = openDatabase(file);
+        const rows = db.prepare('SELECT key, value FROM settings').all() as Array<{ key: string; value: string }>;
+        db.close();
+        return Object.fromEntries(rows.map((r) => [r.key, r.value]));
+      };
+      expect(read(make('stored14.db', '14'))).toEqual({ claudePath: '"/opt/claude"' }); // the old default: gone, so it reads as Never
+      expect(read(make('stored30.db', '30'))).toEqual({ claudePath: '"/opt/claude"', sandboxCleanupDays: '30' }); // explicit: kept
+      expect(read(make('stored0.db', '0'))).toEqual({ claudePath: '"/opt/claude"', sandboxCleanupDays: '0' });
+      expect(read(make('never-set.db', null))).toEqual({ claudePath: '"/opt/claude"' });
+      // Once: a 14 chosen after the upgrade is an explicit choice and survives later starts.
+      const file = join(dir, 'stored14.db');
+      const db = openDatabase(file);
+      db.prepare("INSERT INTO settings (key, value) VALUES ('sandboxCleanupDays', '14')").run();
+      db.close();
+      expect(read(file).sandboxCleanupDays).toBe('14');
+    } finally { rmSync(dir, { recursive: true, force: true }); }
   });
 
   it('a v0.1.6 database (v6) upgrades through v7 and v8 and keeps its rows', () => {
