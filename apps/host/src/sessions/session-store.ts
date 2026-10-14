@@ -307,6 +307,17 @@ export class SessionStore {
     return rows.map((r) => r.id);
   }
 
+  /** ticket 187: the newest turn usage of a chat (its real and requested model, account), the baseline of "Switched to …". */
+  lastUsage(sessionId: string): { ts: number; model?: string; requestedModel?: string; profileId?: string } | undefined {
+    const rows = this.db.prepare(`SELECT ts, parts FROM messages WHERE session_id = ? AND parts LIKE '%"type":"usage"%' ORDER BY ts DESC, rowid DESC LIMIT 3`).all(sessionId) as Array<{ ts: number; parts: string }>;
+    for (const r of rows) {
+      const u = (JSON.parse(r.parts) as Array<Record<string, unknown>>).find((p) => p.type === 'usage');
+      if (!u) continue;
+      return { ts: r.ts, ...(typeof u.model === 'string' ? { model: u.model } : {}), ...(typeof u.requestedModel === 'string' ? { requestedModel: u.requestedModel } : {}), ...(typeof u.profileId === 'string' ? { profileId: u.profileId } : {}) };
+    }
+    return undefined;
+  }
+
   hasUserMessage(sessionId: string): boolean {
     return this.db.prepare("SELECT 1 FROM messages WHERE session_id = ? AND role = 'user' LIMIT 1").get(sessionId) !== undefined;
   }

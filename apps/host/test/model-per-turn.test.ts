@@ -56,7 +56,7 @@ describe('IDX-155 model and account per turn', () => {
     expect(u).not.toHaveProperty('model');
   });
 
-  it('adds a quiet "Switched to …" line on a real model change after the chat has turns, never before', async () => {
+  it('ticket 187: model changes between messages write ONE net "Switched to …" line with the next message, none when it ends where it began', async () => {
     env = makeSessionEnv();
     const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
     const d = env.lastDriver();
@@ -65,27 +65,38 @@ describe('IDX-155 model and account per turn', () => {
       { value: 'alias-a', displayName: 'Alpha', description: '', resolvedModel: 'model-a-1' },
       { value: 'alias-b', displayName: 'Beta', description: '', resolvedModel: 'model-b-2' },
     ] as never;
-    await env.sessions.setModel(s.id, 'alias-a'); // no turns yet: chat start, no line
+    await env.sessions.setModel(s.id, 'alias-a'); // no turns yet: chat start
+    await env.sessions.send(s.id, { text: 'hi' }); // first message: no line
+    d.events.emit('message', turn('turn:1', s.id, { model: 'model-a-1' }));
     expect(notices(env, s.id)).toEqual([]);
-    await env.sessions.send(s.id, { text: 'hi' });
-    await env.sessions.setModel(s.id, 'alias-a'); // same model: no line
-    expect(notices(env, s.id)).toEqual([]);
+    // three quick changes, ending where they began: nothing to say
     await env.sessions.setModel(s.id, 'alias-b');
+    await env.sessions.setModel(s.id, 'default');
+    await env.sessions.setModel(s.id, 'alias-a');
+    await env.sessions.send(s.id, { text: 'again' });
+    expect(notices(env, s.id)).toEqual([]);
+    d.events.emit('message', turn('turn:2', s.id, { model: 'model-a-1' }));
+    // three quick changes ending somewhere else: one line, at the next message, naming where it ended
+    await env.sessions.setModel(s.id, 'alias-b');
+    await env.sessions.setModel(s.id, 'default');
+    await env.sessions.setModel(s.id, 'alias-b');
+    expect(notices(env, s.id)).toEqual([]); // nothing yet
     const label = env.profiles.get(s.profileId).label;
+    await env.sessions.send(s.id, { text: 'third' });
     expect(notices(env, s.id)).toEqual([{ type: 'notice', kind: 'info', title: `Switched to Beta · ${label}` }]);
-    await env.sessions.setModel(s.id, 'default'); // the agent default names what it resolves to today
-    expect(notices(env, s.id).at(-1)?.title).toBe(`Switched to Beta · ${label}`);
-    await env.sessions.setModel(s.id, 'model-unlisted-9'); // unknown id: kept as is
-    expect(notices(env, s.id).at(-1)?.title).toBe(`Switched to model-unlisted-9 · ${label}`);
-    expect(notices(env, s.id)).toHaveLength(3);
+    await env.sessions.send(s.id, { text: 'queued while it works' }); // still one line
+    expect(notices(env, s.id)).toHaveLength(1);
   });
 
-  it('names the new account when the chat moves to another account', async () => {
+  it('names the new account at the next message when the chat moved to another account', async () => {
     env = makeSessionEnv();
     const work = await env.profiles.create('claude-subscription', 'Work Max');
     const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
     await env.sessions.send(s.id, { text: 'hi' });
+    env.lastDriver().events.emit('message', turn('turn:1', s.id, { model: 'model-a-1' }));
     await env.sessions.setAccount(s.id, work.id);
+    expect(notices(env, s.id)).toEqual([]);
+    await env.sessions.send(s.id, { text: 'next' });
     expect(notices(env, s.id).map((n) => n.title)).toEqual(['Switched to Auto · Work Max']);
     // The turn after the move records the new account.
     env.lastDriver().events.emit('message', turn('turn:after', s.id));

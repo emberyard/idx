@@ -15,6 +15,8 @@
 //   6. Claude with a picked model: the fake Claude was started with --model <that id> and answered as it.
 //   5b/6b. (IDX-176) a started Gemini chat shows Auto, never another agent's remembered model; blank legacy chats are archived
 //      with reason "empty" while chats with messages stay.
+//   6a. (IDX-187) every reply has a visible footer (brief when the model repeats), the header summary lists models used,
+//      and several chip changes between messages write one net "Switched to" line (none when they end where they began).
 //   7. Quit: zero fake-CLI processes remain.
 // Exit 0 only when every check passes. Results (JSON) go to outDir.
 import { execFileSync } from 'node:child_process';
@@ -197,6 +199,29 @@ try {
   check('Claude: the turn was answered by the chip\'s model', answered?.model === 'fake-large', answered);
   check('Claude: kind is what the chips said', s3.kind === 'claude' && s3.model === 'fake-large', s3);
   check('exactly four sessions in the end (nothing from the abandoned drafts)', (await allSessions()).length === 4, (await allSessions()).map((s) => s.title));
+
+  // ---------- 6a. ticket 187: footers on every reply, models-used summary, ONE net "Switched to" line ----------
+  await M.eval(`(() => { const b = document.querySelector('[data-chat-row="${s2.id}"] button'); if (b) b.click(); return !!b; })()`);
+  await until('auto chat open', () => M.eval(`/hello auto/i.test(document.body.innerText) && !!document.querySelector('[data-testid=answer-usage]')`), 8000);
+  const footer = await M.eval(`(() => { const f = document.querySelector('[data-testid=answer-usage]'); return { text: f.textContent, hidden: !!f.closest('.opacity-0') }; })()`);
+  check('footer: every reply shows "<model> · in · out · time", visible without hover; Auto reads "Auto → <model>"', /^Auto → fake-gemini-flash · \d+ in · \d+ out · /i.test(footer.text) && !footer.hidden, footer);
+  await clickButton(M, '^Model: Auto → ');
+  const summary = await until('models summary', () => M.eval(`(() => { const m = document.querySelector('[role=menu]'); return m ? m.innerText.replace(/\\s+/g, ' ') : null; })()`), 4000);
+  check('header summary lists the model used with replies, time and tokens', /fake-gemini-flash · 1 reply/i.test(summary), summary);
+  await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+  await sleep(300);
+  const switched = () => M.eval(`(document.body.innerText.match(/Switched to /g) || []).length`);
+  await pick(M, 'model', 'fake-gemini-pro'); await pick(M, 'model', 'fake-gemini-flash'); await pick(M, 'model', '^Auto'); // ends where it began
+  await sendText(M, 'second message');
+  await until('second reply', () => M.eval(`document.querySelectorAll('[data-testid=answer-usage]').length >= 2`), 10000);
+  check('three chip changes that end on Auto: no "Switched to" line at all', (await switched()) === 0, await switched());
+  const brief = await M.eval(`[...document.querySelectorAll('[data-testid=answer-usage]')].map((f) => f.textContent)`);
+  check('same model twice: the second footer is brief ("N out · Ns")', /^\d+ out · /.test(brief[1] ?? ''), brief);
+  await pick(M, 'model', 'fake-gemini-pro'); await pick(M, 'model', 'fake-gemini-flash'); await pick(M, 'model', 'fake-gemini-pro');
+  check('...and nothing is written while only the chips change', (await switched()) === 0);
+  await sendText(M, 'third message');
+  await until('third reply', () => M.eval(`document.querySelectorAll('[data-testid=answer-usage]').length >= 3`), 10000);
+  check('then exactly ONE "Switched to" line, with the next message', (await switched()) === 1, await M.eval(`document.body.innerText.match(/Switched to [^\\n]*/g)`));
 
   // ---------- 6b. ticket 176: legacy blank chats are archived, reversibly, with the reason; talked-in chats stay ----------
   const blanks = [];

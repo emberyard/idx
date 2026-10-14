@@ -115,7 +115,7 @@ function Row({ item, sessionId, latest, enter: enterProp }: RowProps) {
         </div>
       );
     case 'work':
-      return item.live ? <LiveWorkRow item={item} metered={metered} /> : <WorkRow item={item} now={0} metered={metered} />;
+      return item.live ? <LiveWorkRow item={item} metered={metered} /> : <WorkRow item={item} now={0} metered={metered} sessionId={sessionId} />;
     case 'text':
       // Only a reply that is streaming fades in. A row that mounts finished (a whole answer arriving at once,
       // history, switching sessions) renders at full opacity: `stream-in` starts from 0 on every mount.
@@ -148,7 +148,7 @@ export function sameRow(a: TimelineItem, b: TimelineItem): boolean {
   if (a === b) return true;
   if (a.kind === 'text' && b.kind === 'text') {
     return a.id === b.id && a.text === b.text && a.streaming === b.streaming
-      && a.answer?.markdown === b.answer?.markdown && a.answer?.promptId === b.answer?.promptId && a.answer?.usage === b.answer?.usage;
+      && a.answer?.markdown === b.answer?.markdown && a.answer?.promptId === b.answer?.promptId && a.answer?.usage === b.answer?.usage && a.answer?.sameModel === b.answer?.sameModel;
   }
   if (a.kind === 'user' && b.kind === 'user') return a.id === b.id && a.queued === b.queued && a.text === b.text && a.images.join('\n') === b.images.join('\n') && (a.imageNames ?? []).join('\n') === (b.imageNames ?? []).join('\n');
   if (a.kind === 'notice' && b.kind === 'notice') return a.id === b.id && a.part === b.part && a.group === b.group;

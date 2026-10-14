@@ -462,6 +462,7 @@ export class SessionService {
     const driver = this.requireLive(id);
     this.touch(id);
     const first = !this.store.hasUserMessage(id);
+    if (!first) await this.noteSwitch(id);
     try {
       if (session.status !== 'working') this.sentAt.set(id, this.deps.now());
       if (session.kind === 'gemini') this.sentSinceMark.set(id, [...(this.sentSinceMark.get(id) ?? []), input.text]);
@@ -615,7 +616,6 @@ export class SessionService {
     const before = this.get(id);
     await this.usableDriver(id)?.setModel(model);
     const after = this.update(id, { model });
-    if (!sameModel(before.model, model)) await this.noteSwitch(id);
     return after;
   }
 
@@ -624,10 +624,21 @@ export class SessionService {
    * model or account after it has turns (never on chat start). Names come from the chat's own model list (never
    * probed for this); an unknown id stays as is. Best effort: never fails the switch.
    */
+  private readonly notedSwitch = new Map<string, string>();
   private async noteSwitch(id: string): Promise<void> {
     try {
       const session = this.store.getSession(id);
       if (!session || !this.store.hasUserMessage(id)) return;
+      // ticket 187: only the NET change since the last reply counts (three quick chip changes that end where they began
+      // say nothing), and the line comes with the next message, once. The baseline is the last reply's own record.
+      const last = this.store.lastUsage(id);
+      if (!last) return;
+      const modelMoved = last.requestedModel !== undefined && !sameModel(session.model, last.requestedModel);
+      const accountMoved = last.profileId !== undefined && last.profileId !== session.profileId;
+      if (!modelMoved && !accountMoved) return;
+      const key = `${session.model ?? ''}|${session.profileId}|${last.ts}`;
+      if (this.notedSwitch.get(id) === key) return;
+      this.notedSwitch.set(id, key);
       const model = modelName(session.model, await this.knownModels(id));
       const title = MODELS.switched.title(model, this.deps.profiles.get(session.profileId).label);
       const message: Message = {
@@ -781,11 +792,7 @@ export class SessionService {
     if (session.profileId === profileId) return session;
     await this.stop(id);
     this.update(id, { profileId });
-    try {
-      return await this.resume(id);
-    } finally {
-      await this.noteSwitch(id); // IDX-155: the account changed even if the new CLI failed to start
-    }
+    return this.resume(id); // ticket 187: the switch line is written once, with the next message (net change)
   }
 
   resume(id: string, opts: { quietIfCliMissing?: boolean } = {}): Promise<Session> {

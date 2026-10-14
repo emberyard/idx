@@ -21,6 +21,33 @@ export function usageLine(u: Usage, opts: { metered?: boolean | undefined; model
   return opts.modelLabel ? `${opts.modelLabel} · ${line}` : line;
 }
 
+/** ticket 187: the quiet repeat of a footer whose model is the same as the one before: "35 out · 2s" (cost still shown when metered). */
+export function usageBriefLine(u: Usage, opts: { metered?: boolean | undefined } = {}): string {
+  const base = `${formatTokens(u.outputTokens)} out · ${formatDuration(u.durationMs)}`;
+  return opts.metered === true && hasCost(u) ? `${base} · ≈ ${formatUsd(u.costUsd)}` : base;
+}
+
+export interface ModelUse { model: string; replies: number; ms: number; inputTokens: number; outputTokens: number; costUsd: number }
+/**
+ * ticket 187: the models a chat has used, from its loaded turns (model, time, tokens, cost are already on each turn's usage):
+ * per real model, newest used first. Turns without a model (read back from a terminal) are not counted: never a wrong model.
+ */
+export function modelsUsed(messages: readonly Message[]): ModelUse[] {
+  const by = new Map<string, ModelUse>();
+  const order: string[] = [];
+  for (const m of messages) {
+    for (const p of m.parts) {
+      if (p.type !== 'usage' || !p.model) continue;
+      const cur = by.get(p.model) ?? { model: p.model, replies: 0, ms: 0, inputTokens: 0, outputTokens: 0, costUsd: 0 };
+      by.set(p.model, { ...cur, replies: cur.replies + 1, ms: cur.ms + p.durationMs, inputTokens: cur.inputTokens + p.inputTokens, outputTokens: cur.outputTokens + p.outputTokens, costUsd: cur.costUsd + p.costUsd });
+      const at = order.indexOf(p.model);
+      if (at >= 0) order.splice(at, 1);
+      order.unshift(p.model);
+    }
+  }
+  return order.map((k) => by.get(k)!);
+}
+
 /** ticket 147: the chat's account is billed per token (ACCOUNT_KIND_INFO / the host's metered check). Unknown = not. */
 export function useMetered(sessionId: string | null | undefined): boolean {
   return useIdx((s) => {
