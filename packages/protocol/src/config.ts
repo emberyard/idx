@@ -86,6 +86,12 @@ export const SANDBOX_SLUG_MAX = 60;
 export const DEFAULT_PROFILE_ID = 'personal';
 /** A chat's title until its first prompt names it. Older chats may still carry LEGACY_DEFAULT_SESSION_TITLES. */
 export const DEFAULT_SESSION_TITLE = 'New chat';
+/**
+ * IDX-159: native window titles (Window menu, ⌘`, Mission Control, the Dock's window list). A project window is the
+ * project's name, a sandbox project is "Sandbox · <name>", a pop-out chat is the chat's title, the main window is the
+ * product name. Main truncates to `maxChars` and numbers duplicates ("IDX", "IDX 2"), never "Untitled".
+ */
+export const WINDOW_TITLE = { sandbox: 'Sandbox', sandboxPrefix: 'Sandbox · ', maxChars: 60, chatFallback: 'Chat' } as const;
 export const LEGACY_DEFAULT_SESSION_TITLES: readonly string[] = ['New session'];
 /** Quick chats (project-less chats) are sandboxes named `<prefix>-<short id>` until the first prompt titles them. */
 export const QUICK_CHAT_NAME_PREFIX = 'chat';
