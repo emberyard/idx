@@ -1,6 +1,6 @@
 import { breakpoints } from '@idx/tokens';
 import { RENDERER } from '#config';
-import { createContext, type ReactNode, useContext, useEffect, useState } from 'react';
+import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
 import { useMediaQuery } from '../lib/useMediaQuery';
 import { useWindowSize } from '../lib/useWindowSize';
 import { useActions, useIdx } from '../store/context';
@@ -21,6 +21,7 @@ export function AppShell({ topBar, sidebar, main, panel }: { topBar: ReactNode; 
   const actions = useActions();
   const { width: windowWidth } = useWindowSize();
   const [overlayOpen, setOverlayOpen] = useState(false);
+  useCloseOverlayOnNavigate(setOverlayOpen);
   // Swapping to / from Settings or across the wide breakpoint re-mounts surfaces that were already open: no replay.
   useQuietOnChange(useIdx((s) => s.view));
   useQuietOnChange(wide);
@@ -75,6 +76,23 @@ export function AppShell({ topBar, sidebar, main, panel }: { topBar: ReactNode; 
       </div>
     </ShellContext.Provider>
   );
+}
+
+/**
+ * A narrow window shows the sidebar (or the Settings list) as a drawer over the page. Picking a destination in it (a Settings
+ * section, a chat, Back to chats) is the end of that drawer's job: leave it open and it covers the page it just opened
+ * (the Rename / radio controls of Settings under the Settings list). Opening Settings from the drawer is the one exception:
+ * the Settings list is then the thing to pick from, so it stays.
+ */
+function useCloseOverlayOnNavigate(setOverlayOpen: (o: boolean) => void) {
+  const where = useIdx((s) => (s.view === 'settings' ? `settings:${s.settingsSection}` : `chat:${s.activeSessionByProject[s.activeProjectId ?? ''] ?? ''}`));
+  const prev = useRef(where);
+  useEffect(() => {
+    const was = prev.current;
+    prev.current = where;
+    if (was === where || (!was.startsWith('settings:') && where.startsWith('settings:'))) return;
+    setOverlayOpen(false);
+  }, [where, setOverlayOpen]);
 }
 
 /** The docked sidebar's content eases in from its edge when the sidebar is shown (⌘B); the column itself snaps. */

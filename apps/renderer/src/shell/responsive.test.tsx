@@ -10,7 +10,7 @@ import { mockMatchMedia } from '../test/media';
 import { renderWithIdx } from '../test/render';
 import { installResizeObserver } from '../test/resizeObserver';
 import { usePrefs } from '../theme/prefs';
-import { AppShell } from './AppShell';
+import { AppShell, useShell } from './AppShell';
 import { defaultPanelWidth } from './layout';
 
 /**
@@ -119,6 +119,29 @@ describe('right panel: tab labels collapse to icons on a narrow panel', () => {
     ro.resizeAll(LAYOUT.panelTabLabelsMinWidth);
     expect(screen.getByRole('tab', { name: 'Terminal' })).toHaveTextContent('Terminal');
     expect(screen.getByRole('tab', { name: 'Terminal' })).not.toHaveAttribute('title');
+  });
+});
+
+describe('shell: the narrow-window drawer closes once a destination is picked', () => {
+  const Open = () => { const { overlayOpen, setOverlayOpen } = useShell(); return <button type="button" onClick={() => setOverlayOpen(!overlayOpen)}>drawer</button>; };
+  const shell = <AppShell topBar={<Open />} sidebar={<nav aria-label="Drawer">list</nav>} main={<div>page</div>} panel={null} />;
+  const drawer = () => screen.queryByRole('navigation', { name: 'Drawer' });
+  it('a Settings section picked in the drawer closes it, so it no longer covers the page', async () => {
+    mockMatchMedia(() => false);
+    const { store, user } = renderWithIdx(shell, { state: { ...ready, view: 'settings', settingsSection: 'general' } });
+    await user.click(screen.getByRole('button', { name: 'drawer' }));
+    expect(drawer()).not.toBeNull();
+    act(() => store.setState({ view: 'settings', settingsSection: 'profiles' }));
+    expect(drawer()).toBeNull();
+  });
+  it('Back to chats closes it; opening Settings from the drawer keeps it (the list is what to pick from)', async () => {
+    mockMatchMedia(() => false);
+    const { store, user } = renderWithIdx(shell, { state: { ...ready, ...chat } });
+    await user.click(screen.getByRole('button', { name: 'drawer' }));
+    act(() => store.setState({ view: 'settings' }));
+    expect(drawer()).not.toBeNull();
+    act(() => store.setState({ view: 'chat' }));
+    expect(drawer()).toBeNull();
   });
 });
 
