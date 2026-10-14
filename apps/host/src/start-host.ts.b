@@ -1,0 +1,375 @@
+import { randomBytes } from 'node:crypto';
+import { chmodSync, mkdirSync } from 'node:fs';
+import { homedir } from 'node:os';
+import {
+  DATA_PERMISSIONS, EAGER_RESUME_COUNT, ENV_INSECURE_SECRETS, HOST_BIND_ADDRESS, HOST_PORT, HOST_TOKEN_BYTES, PROTOCOL_VERSION,
+  idxPaths, idxPathsFromRoot, hostUrl, type IdxPaths,
+} from '@idx/protocol/config';
+import type { DriverRegistry, ModelOption } from '@idx/protocol/driver';
+import { startRpcServer, type RpcServer } from '@idx/protocol/rpc/server';
+import { AttentionService } from './attention/attention-service.js';
+import { ClaudeCliService } from './claude/cli-service.js';
+import type { HostDeps, Log } from './context.js';
+import { openDatabase, type Db } from './db/database.js';
+import { releaseLock, reserveLock, writeLock } from './lockfile.js';
+import { ProfileService } from './profiles/profile-service.js';
+import { AccountService, type AccountProbe, type AccountServiceDeps, type EnvRun, type FetchFn } from './accounts/account-service.js';
+import { AccountMetaStore } from './accounts/account-meta.js';
+import { retitleUntitledChats, shortenAutoTitles } from './projects/chat-titles.js';
+import { ProjectService } from './projects/project-service.js';
+import { loadInsecureKey } from './secrets/insecure-key.js';
+import { SecretStore } from './secrets/secret-store.js';
+import { registerCoreHandlers } from './router.js';
+import { registerYantraImport } from './yantra-import/index.js';
+import { registerTrust } from './trust/index.js';
+import { ApprovalService } from './approvals/approval-service.js';
+import { realpathSync } from 'node:fs';
+import { SessionService } from './sessions/session-service.js';
+import { SettingsService } from './settings/settings-service.js';
+import { registerSubsystemE, subsystemEContextFrom, type SubsystemE, type SubsystemEContext } from './subsystem-e.js';
+import { WindowService } from './windows/window-service.js';
+import { visibleSessionIds } from './sessions/visible-sessions.js';
+import { reapOrphans } from './sessions/orphans.js';
+import { ChildRegistry } from './proc/child-registry.js';
+import { ResourceBudget, simFromEnv } from './proc/resource-budget.js';
+import type { ChatLifecycleSettings } from './sessions/chat-lifecycle.js';
+import { children } from '@idx/protocol/proc';
+import { ViewService } from './views/view-service.js';
+
+import { HOST_VERSION } from './version.js';
+import { MetricsService } from './metrics/metrics-service.js';
+import { ErrorStore } from '@idx/protocol/log-file';
+import { APPROVALS, CHAT_PROCESSES, OBSERVABILITY, UNITS } from '@idx/protocol/config';
+import { describeError } from '@idx/protocol/observability';
+import { join } from 'node:path';
+import { GeminiCliService } from './gemini/gemini-cli-service.js';
+import type { ShellEnvService } from './env/shell-env.js';
+import type { ClaudeDefaults } from '@idx/protocol/schemas';
+import type { SessionStoreFns } from '@idx/adapter-claude';
+
+export interface StartHostOptions {
+  dataDir?: string | undefined;
+  port?: number | undefined;
+  /** A registry, or a builder that gets the host's `claude` resolver (IDX-46) for the real Claude driver. */
+  drivers?: DriverRegistry | ((ctx: { claudeCli: ClaudeCliService }) => DriverRegistry) | undefined;
+  /** IDX-46: check that a `claude` CLI exists before every Claude launch (the daemon with the real driver). */
+  claudePreflight?: boolean | undefined;
+  /** IDX-63: what new chats inherit from ~/.claude/settings.json (the daemon with the real driver). */
+  claudeDefaults?: (() => ClaudeDefaults) | undefined;
+  /** Real CLI runs: warn when a chat's transcript is not being written. */
+  checkTranscripts?: boolean | undefined;
+  /** IDX-63: Claude transcript access for terminal chats; the real SDK functions when absent. */
+  claudeSessions?: SessionStoreFns | undefined;
+  /** Cold-start model list (no session needed); gets the host's `claude` resolver. Absent = the cache only. */
+  modelProbe?: ((ctx: { claudeCli: ClaudeCliService; paths: IdxPaths }) => () => Promise<ModelOption[]>) | undefined;
+  /** IDX-78: per-account model list + accountInfo() (Settings ▸ Accounts, the picker's host API). Absent = none. */
+  accountProbe?: ((ctx: { claudeCli: ClaudeCliService; paths: IdxPaths }) => AccountProbe) | undefined;
+  /** IDX-78: the custom endpoint "Check" fetch (tests). */
+  accountFetch?: FetchFn | undefined;
+  /** IDX-98: a Gemini account's catalog with no chat (initialize + session/new, no prompt); gets the resolved `gemini`. Absent = none. */
+  geminiProbe?: ((ctx: { geminiCli: GeminiCliService; paths: IdxPaths }) => NonNullable<AccountServiceDeps['geminiProbe']>) | undefined;
+  /** Tests: a resolver with injected filesystem / shell. */
+  claudeCli?: ClaudeCliService | undefined;
+  /** IDX-38: injectable Gemini CLI finder (tests). */
+  geminiCli?: GeminiCliService | undefined;
+  /** The login-shell env main.ts merged into process.env (Settings ▸ Refresh re-runs it). Absent = not managed. */
+  shellEnv?: ShellEnvService | undefined;
+  eagerResume?: number | undefined;
+  register?: ((ctx: HostContext) => void | Promise<void>) | undefined;
+  /** Subsystem E (terminals, files, Gemini driver) is always on; tests may inject a fake PTY spawner. */
+  subsystemE?: Partial<Pick<SubsystemEContext, 'spawn' | 'exec' | 'onClaudeSession'>> | undefined;
+  log?: Log | undefined;
+  now?: (() => number) | undefined;
+  /**
+   * Tests/CLI without the desktop: unlock the secret store with a key file next to idx.db instead of waiting for the
+   * desktop's keychain key (IDX-34). Defaults to `IDX_INSECURE_SECRETS=1`; the app never sets it.
+   */
+  insecureSecrets?: boolean | undefined;
+  /** The provider token the spawning desktop wrote to stdin (main.ts reads it; it is never in the env). */
+  secretsProviderToken?: string | undefined;
+  /** IDX-68 tests: runs `claude auth status` for account checks (default: the real CLI with the account's env). */
+  accountRun?: EnvRun | undefined;
+  /** IDX-67: where host error records go (main.ts passes the one its last-resort handlers use). */
+  errors?: ErrorStore | undefined;
+}
+
+export interface HostContext {
+  readonly deps: HostDeps;
+  readonly server: RpcServer;
+  readonly profiles: ProfileService;
+  readonly accounts: AccountService;
+  readonly projects: ProjectService;
+  readonly windows: WindowService;
+  readonly attention: AttentionService;
+  readonly sessions: SessionService;
+  readonly settings: SettingsService;
+  readonly secrets: SecretStore;
+  readonly subsystemE: SubsystemE;
+  readonly claudeCli: ClaudeCliService;
+  readonly geminiCli: GeminiCliService;
+  readonly metrics: MetricsService;
+  readonly errors: ErrorStore;
+}
+
+export interface RunningHost {
+  readonly port: number;
+  readonly token: string;
+  readonly url: string;
+  readonly paths: IdxPaths;
+  readonly context: HostContext;
+  readonly eagerResume: Promise<void>;
+  close(): Promise<void>;
+}
+
+/** Startup sweep: archive (never delete) sandboxes idle longer than the user's setting. Never blocks startup. */
+export function applySandboxCleanup(projects: ProjectService, settings: SettingsService, log: Log): void {
+  try {
+    const archived = projects.archiveIdleSandboxes(settings.get().sandboxCleanupDays);
+    projects.noteIdleSweep(archived.length);
+    if (archived.length > 0) log(`archived ${archived.length} idle sandbox(es): ${archived.map((p) => p.id).join(', ')}`);
+  } catch (err) {
+    log('sandbox cleanup failed', err);
+  }
+}
+
+/**
+ * IDX-66/108 startup sweep (idempotent, never blocks startup): sandboxes are normalised (ProjectService.normalizeSandboxes)
+ * and chats still titled "New session" take their first prompt as title. Nothing is moved or deleted.
+ */
+export function applyNavMigration(projects: ProjectService, db: Db, log: Log): void {
+  try {
+    // Titles first, so a converted untitled quick chat can take its first chat's real title.
+    const renamed = retitleUntitledChats(db);
+    if (renamed > 0) log(`titled ${renamed} untitled chat(s) from their first prompt`);
+    const titles = shortenAutoTitles(db); // IDX-180: long auto titles shortened for display (full text kept); renames untouched
+    if (titles.shortened > 0 || titles.projects > 0) log(`shortened ${titles.shortened} chat title(s) and ${titles.projects} sandbox name(s) (${titles.classified} classified)`);
+    // IDX-108/110: sandboxes "saved in place" become sandbox projects; multi-chat or pinned quick chats show under Projects.
+    const changed = projects.normalizeSandboxes();
+    if (changed.length > 0) log(`listed ${changed.length} sandbox(es) under Projects`); // IDX-67: names come from prompts, never logged
+  } catch (err) {
+    log('quick-chat migration failed', err);
+  }
+}
+
+export async function startHost(options: StartHostOptions = {}): Promise<RunningHost> {
+  const paths = options.dataDir ? idxPathsFromRoot(options.dataDir) : idxPaths(homedir());
+  const now = options.now ?? Date.now;
+  const log: Log = options.log ?? ((message, extra) => { console.error(`[idx-host] ${message}`, extra ?? ''); });
+  for (const dir of [paths.root, paths.sandboxes, paths.logs]) mkdirSync(dir, { recursive: true, mode: DATA_PERMISSIONS.dirMode });
+  // Owner-only data folder, also when an older build or Electron created it with the default 0755.
+  for (const dir of [paths.root, paths.logs]) chmodSync(dir, DATA_PERMISSIONS.dirMode);
+  reserveLock(paths.lockfile);
+
+  let db: ReturnType<typeof openDatabase>;
+  let server: RpcServer;
+  const errors = options.errors ?? new ErrorStore(join(paths.root, OBSERVABILITY.errors.dir, OBSERVABILITY.errors.file), { version: HOST_VERSION, home: homedir(), now });
+  const token = randomBytes(HOST_TOKEN_BYTES).toString('hex');
+  try {
+    db = openDatabase(paths.db);
+  } catch (err) {
+    releaseLock(paths.lockfile);
+    throw err;
+  }
+  try {
+    server = await startRpcServer({
+      host: HOST_BIND_ADDRESS, port: options.port ?? HOST_PORT, token,
+      onError: (err) => {
+        log('rpc handler failed', err);
+        // IDX-67: an unexpected handler failure (not a typed RpcError the UI already explains) is an error record.
+        errors.add({ component: 'host', kind: 'rpc', ...describeError(err, homedir()) });
+      },
+    });
+  } catch (err) {
+    db.close();
+    releaseLock(paths.lockfile);
+    throw err;
+  }
+
+  const deps: HostDeps = { db, paths, now, log, broadcast: (event, payload) => server.broadcast(event, payload) };
+  const insecure = options.insecureSecrets ?? process.env[ENV_INSECURE_SECRETS] === '1';
+  if (insecure) log(`${ENV_INSECURE_SECRETS}: profile secrets use a key file next to the database, not the keychain`);
+  let profilesRef: ProfileService | null = null;
+  const secrets = new SecretStore(deps, {
+    providerToken: options.secretsProviderToken,
+    insecureKey: insecure ? loadInsecureKey(paths.root) : undefined,
+    hasPlaintext: () => profilesRef?.hasPlaintext() ?? false,
+  });
+  let accountsRef: AccountService | null = null;
+  const profiles = new ProfileService(deps, secrets, { prepareFolder: async (a) => { await accountsRef?.prepareFolder(a); } });
+  profilesRef = profiles;
+  secrets.onUnlock(() => {
+    const moved = profiles.encryptPlaintext();
+    if (moved > 0) log(`moved ${moved} plaintext profile value(s) into the encrypted secret store`);
+  });
+  secrets.unlockInsecure();
+  const projects = new ProjectService(deps);
+  const views = new ViewService(deps);
+  const metrics = new MetricsService(db, now);
+  try { metrics.prune(); } catch (err) { log('metrics prune failed', err); }
+  const windows = new WindowService(deps, views, () => { metrics.count('projectSwitches'); });
+  const attention = new AttentionService(deps);
+  const settings = new SettingsService(deps);
+  const claudeCli = options.claudeCli ?? new ClaudeCliService({ setting: () => settings.get().claudePath, log });
+  const geminiCli = options.geminiCli ?? new GeminiCliService({ setting: () => settings.get().geminiPath, log });
+  const accountProbe = options.accountProbe?.({ claudeCli, paths });
+  const accounts = new AccountService({
+    profiles, now, log, claudePath: () => claudeCli.ensure(), geminiPath: () => geminiCli.path(),
+    ...(options.accountRun ? { run: options.accountRun } : {}),
+    meta: new AccountMetaStore(paths.root, log),
+    ...(accountProbe ? { probe: accountProbe } : {}),
+    ...(options.geminiProbe ? { geminiProbe: options.geminiProbe({ geminiCli, paths }) } : {}),
+    ...(options.accountFetch ? { fetch: options.accountFetch } : {}),
+  });
+  accountsRef = accounts;
+  const given = typeof options.drivers === 'function' ? options.drivers({ claudeCli }) : options.drivers;
+  // Mutable on purpose: subsystem E adds its drivers after the services exist (SessionService keeps this reference).
+  const drivers: DriverRegistry = { ...given };
+  const modelProbe = options.modelProbe?.({ claudeCli, paths });
+  // IDX-164: the live-chat limit and the Automatic idle stop come from the machine's memory, read once now and then every few seconds.
+  const budget = new ResourceBudget({ log: (m) => log(m), sim: simFromEnv(process.env[CHAT_PROCESSES.envBudgetSimFile]) });
+  await budget.refresh().catch(() => undefined);
+  const lifecycle = chatLifecycle(settings, budget);
+  // ticket 179: smart approvals; `allow` is wired once the session service exists.
+  let allowOnce: (sessionId: string, permissionId: string) => Promise<unknown> = () => Promise.reject(new Error('not ready'));
+  const approvals = new ApprovalService({
+    now, log, settings, home: homedir(), file: join(paths.root, APPROVALS.logFile),
+    session: (id) => { try { const s = sessionsRef?.get(id); const p = s ? projects.get(s.projectId) : undefined; return s && p ? { cwd: p.path, mode: s.permissionMode ?? 'ask' } : undefined; } catch { return undefined; } },
+    resolvePath: realOrSelf,
+    allow: (sid, pid) => allowOnce(sid, pid),
+  });
+  let sessionsRef: SessionService | null = null;
+  const sessions = new SessionService({
+    ...deps, drivers, approvals, projects, profiles, attention, settings, ...(options.claudePreflight ? { claudeCli, geminiCli } : {}), ...(modelProbe ? { modelProbe } : {}),
+    // IDX-63: real Claude settings only where a real CLI runs (tests and fake-driver runs pass their own or none).
+    ...(options.claudeDefaults ? { claudeDefaults: options.claudeDefaults } : {}),
+    ...(options.checkTranscripts ? { checkTranscripts: true } : {}),
+    ...(options.claudeSessions ? { claudeSessions: options.claudeSessions } : {}),
+    metrics,
+    accountSignals: {
+      usage: (profileId, info) => { const u = accounts.recordUsage(profileId, info); if (u) deps.broadcast('account.usage', u); },
+      account: (profileId, info) => { accounts.recordAccountInfo(profileId, info); },
+      models: (profileId, list, source, modes) => { accounts.recordModels(profileId, list, source, modes); },
+    },
+    recordError: (message, sessionId) => { errors.add({ component: 'host.session', kind: 'session', message, context: { sessionId } }); },
+    lifecycle,
+  });
+  sessionsRef = sessions;
+  allowOnce = (sid, pid) => sessions.answerPermission(sid, pid, 'allow');
+  applyNavMigration(projects, db, log);
+  applySandboxCleanup(projects, settings, log);
+  let terminalCount = (): number => 0;
+  registerCoreHandlers(server, { profiles, accounts, projects, windows, views, attention, sessions, settings, secrets, claudeCli, geminiCli, metrics, shellEnv: options.shellEnv }, {
+    version: HOST_VERSION, now, terminals: () => terminalCount(), dbPath: paths.db,
+  });
+  // IDX-114 (temporary): Pick projects from Yantra (read-only on Yantra). One line to remove once Rahul is off Yantra.
+  registerYantraImport(server, { projects, log });
+  // IDX-169/170: folder pre-trust for the CLIs, Always-allow rules, macOS permission guide.
+  registerTrust(server, { projects, log, approvals: { setFocus: (w, f, s) => approvals.setFocus(w, f, s), entries: () => approvals.entries(), settings } });
+  const subsystemE = registerSubsystemE(subsystemEContextFrom({
+    deps, server, profiles, accounts, projects, sessions, version: HOST_VERSION,
+    // IDX-38: real CLIs → Gemini chats over ACP; the fake-driver/test host keeps terminal-only Gemini.
+    ...(options.claudePreflight ? { geminiCli } : {}),
+  }, options.subsystemE));
+  terminalCount = () => subsystemE.terminals.count;
+  // IDX-77: Return to chat closes the terminal tab that holds the chat.
+  sessions.setHandoffTerminals({ close: (id) => subsystemE.terminals.close(id), has: (id) => subsystemE.terminals.has(id) });
+  for (const [kind, factory] of Object.entries(subsystemE.drivers) as Array<[keyof DriverRegistry, DriverRegistry[keyof DriverRegistry]]>) {
+    if (factory && drivers[kind] === undefined) drivers[kind] = factory; // an explicitly passed driver wins
+  }
+
+  const context: HostContext = { deps, server, profiles, accounts, projects, windows, attention, sessions, settings, secrets, subsystemE, claudeCli, geminiCli, metrics, errors };
+  try {
+    await options.register?.(context);
+    writeLock(paths.lockfile, { pid: process.pid, port: server.port, token, version: HOST_VERSION, protocol: PROTOCOL_VERSION, startedAt: now() });
+  } catch (err) {
+    await subsystemE.dispose();
+    await server.close();
+    db.close();
+    releaseLock(paths.lockfile);
+    throw err;
+  }
+
+  // IDX-158: a previous host that died hard left its process groups recorded; stop them before anything starts.
+  const childRegistry = new ChildRegistry({ path: join(paths.root, CHAT_PROCESSES.childrenFile), log: (m) => log(m) });
+  const reapedGroups = childRegistry.start().catch((err: unknown) => { log('child reap failed', err); return []; });
+  budget.start(envNumber(CHAT_PROCESSES.envCheckIntervalMs));
+  sessions.startLifecycle(envNumber(CHAT_PROCESSES.envCheckIntervalMs) ?? CHAT_PROCESSES.checkIntervalMs);
+  void sessions.refreshModelsIfStale();
+  // IDX-98: every account's model + mode lists warm in the background, so a new chat's menus are ready before a send.
+  void accounts.warm().catch((err: unknown) => { log('account model warm-up failed', err); });
+  const orphans = sessions.settleOrphans();
+  if (orphans.length > 0) log(`settled ${orphans.length} session(s) left working by the previous host`);
+  const eagerCount = options.eagerResume ?? EAGER_RESUME_COUNT;
+  // Polish A: CLIs a hard-killed previous host left running are stopped before any chat resumes (one CLI per chat).
+  const providerIds = new Set(sessions.list({ includeArchived: true }).flatMap((s) => (s.providerSessionId ? [s.providerSessionId] : [])));
+  const reaped = Promise.all([reapedGroups, reapOrphans(providerIds, { log: (m) => log(m) })]);
+  // IDX-157: only the chats on screen start at launch (at most the live cap); every other chat starts on its first send.
+  const onScreen = visibleSessionIds(windows.list(), views.list()).slice(0, lifecycle.maxLive());
+  const eagerResume: Promise<void> = options.eagerResume === 0
+    ? reaped.then(() => undefined)
+    : reaped.then(() => sessions.resumeRecent(eagerCount, undefined, onScreen)).then(() => undefined, (err: unknown) => { log('eager resume failed', err); });
+
+  let closed = false;
+  return {
+    port: server.port,
+    token,
+    url: hostUrl(server.port, token),
+    paths,
+    context,
+    eagerResume,
+    async close() {
+      if (closed) return;
+      closed = true;
+      await eagerResume;
+      // IDX-158: chats stop cleanly while there is time; then every group still running (terminals, stragglers) ends.
+      await Promise.race([sessions.stopAll(), new Promise((r) => { setTimeout(r, CHAT_PROCESSES.quitStopWaitMs).unref?.(); })]);
+      await subsystemE.dispose();
+      await children.killAll(CHAT_PROCESSES.quitKillGraceMs);
+      childRegistry.stop();
+      budget.stop();
+      await server.close();
+      releaseLock(paths.lockfile);
+      db.close();
+    },
+  };
+}
+
+/** IDX-157: a positive integer from the env (test-only overrides of the lifecycle timings), else undefined. */
+function envNumber(name: string): number | undefined {
+  const v = Number(process.env[name]);
+  return Number.isFinite(v) && v > 0 ? Math.floor(v) : undefined;
+}
+
+/**
+ * IDX-164: the limits come from the machine's real memory (ResourceBudget, refreshed every few seconds); the idle stop is
+ * the user's explicit Settings ▸ Diagnostics choice when there is one, else Automatic (follows free memory). Env overrides
+ * (tests) win over both.
+ */
+function chatLifecycle(settings: SettingsService, budget: ResourceBudget): ChatLifecycleSettings {
+  const chosen = (): number | undefined => {
+    const m = settings.get().chatIdleStopMinutes;
+    return m === undefined || m === CHAT_PROCESSES.idleStopAutomatic ? undefined : m;
+  };
+  return {
+    idleStopMs: () => envNumber(CHAT_PROCESSES.envIdleStopMs) ?? (chosen() ?? budget.current().idleAutoMinutes) * UNITS.minuteMs,
+    maxLive: () => envNumber(CHAT_PROCESSES.envMaxLive) ?? budget.current().maxLive,
+    view: () => {
+      const b = budget.current();
+      return { automatic: chosen() === undefined, pressure: b.pressure, totalBytes: b.totalBytes, availableBytes: b.availableBytes, perChatBytes: b.perChatBytes, maxBytes: b.maxBytes };
+    },
+  };
+}
+
+/** The real path of an absolute path; a path that does not exist yet resolves through its nearest existing folder. */
+function realOrSelf(p: string): string {
+  let cur = p;
+  const rest: string[] = [];
+  for (let i = 0; i < APPROVALS.maxPathDepth; i++) {
+    try { return [realpathSync(cur), ...rest.reverse()].join('/').replace('//', '/'); } catch { /* go up */ }
+    const slash = cur.lastIndexOf('/');
+    if (slash <= 0) return p;
+    rest.push(cur.slice(slash + 1));
+    cur = cur.slice(0, slash);
+  }
+  return p;
+}

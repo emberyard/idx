@@ -1,0 +1,2567 @@
+/**
+ * Every IDX constant lives here (CLAUDE.md rule).
+ * Browser-safe: must not import node built-ins (enforced by test/surface.test.ts).
+ */
+
+/** Front-facing product name. Everything user-visible reads this; never hardcode the display name. */
+export const PRODUCT_NAME = 'IDX';
+/** Software codename / bundle id. Not user-visible. */
+export const APP_ID = 'dev.emberyard.idx';
+/** Data folder name under ~/Library/Application Support. Fixed codename so renaming the product never moves data. */
+export const DATA_DIR_NAME = 'IDX';
+
+/**
+ * Build flavour (IDX-41). Dev builds (`electron-vite dev`, the unsigned `package:dir` build) are a separate app
+ * identity so they can never be mistaken for, or share data / the single-instance lock / Keychain entries with, the
+ * signed app: "IDX Dev", `<APP_ID>.dev`, `<DATA_DIR_NAME>-dev`, and a DEV-badged icon. Prod stays exactly
+ * PRODUCT_NAME / APP_ID / DATA_DIR_NAME.
+ */
+export type BuildFlavor = 'prod' | 'dev';
+/** Set by the package scripts (`dev` for package:dir, `prod` for package:release). Anything but `dev` is prod. */
+export const ENV_BUILD_FLAVOR = 'IDX_BUILD_FLAVOR';
+export const DEV_IDENTITY_SUFFIX = { productName: ' Dev', appId: '.dev', dataDirName: '-dev' } as const;
+export interface AppIdentity { flavor: BuildFlavor; productName: string; appId: string; dataDirName: string }
+export function appIdentity(flavor: BuildFlavor): AppIdentity {
+  if (flavor !== 'dev') return { flavor: 'prod', productName: PRODUCT_NAME, appId: APP_ID, dataDirName: DATA_DIR_NAME };
+  return {
+    flavor: 'dev',
+    productName: `${PRODUCT_NAME}${DEV_IDENTITY_SUFFIX.productName}`,
+    appId: `${APP_ID}${DEV_IDENTITY_SUFFIX.appId}`,
+    dataDirName: `${DATA_DIR_NAME}${DEV_IDENTITY_SUFFIX.dataDirName}`,
+  };
+}
+/** Package time: the flavour the build scripts asked for. Only an exact `dev` makes a dev build. */
+export function buildFlavorFromEnv(env: Record<string, string | undefined>): BuildFlavor {
+  return env[ENV_BUILD_FLAVOR] === 'dev' ? 'dev' : 'prod';
+}
+/** Run time: unpackaged (electron-vite dev) is dev; a packaged app is whatever its bundle id says. */
+export function runtimeFlavor(o: { isPackaged: boolean; bundleId: string | undefined }): BuildFlavor {
+  if (!o.isPackaged) return 'dev';
+  return o.bundleId === appIdentity('dev').appId ? 'dev' : 'prod';
+}
+
+/**
+ * IDX-41: app icon per build flavour, relative to apps/desktop. Prod is the IDX-16 Icon Composer bundle; dev is the
+ * same glyph with an amber DEV badge (`devDockPng` is set as the Dock icon at run time under electron-vite dev, where
+ * the bundle is Electron.app's).
+ */
+export const APP_ICON = {
+  prod: { bundle: 'build/icon.icon', icns: 'build/icon.icns' },
+  dev: { bundle: 'build/icon-dev.icon', icns: 'build/icon-dev.icns', dockPng: 'build/icon-dev.png' },
+} as const;
+
+/**
+ * IDX-52: `electron-vite dev` runs a private copy of Electron.app renamed to "IDX Dev" (name, DEV icon, own bundle
+ * id), so ⌘Tab, the menu bar, the Dock and Activity Monitor never say "Electron". Made by scripts/dev-app.ts
+ * (predev; idempotent; writes only under apps/desktop/node_modules). The executable stays `Electron`, which keeps
+ * `app.isPackaged` false (Electron derives it from the executable name) and the helper apps findable.
+ */
+export const DEV_ELECTRON_APP = {
+  /** Relative to apps/desktop. Inside node_modules: never committed, removed with a clean install. */
+  dir: 'node_modules/.idx-dev',
+  /** Copied into the bundle's Resources and named by CFBundleIconFile. */
+  iconFile: 'idx-dev.icns',
+  /** Appended to the dev identity's app id: unlike any packaged build (prod or `package:dir` IDX Dev). */
+  bundleIdSuffix: '.electron-vite',
+  /** Records what the copy was made from; a match skips the work. */
+  stampFile: 'idx-dev-stamp.json',
+} as const;
+
+export const PROTOCOL_VERSION = 1;
+
+export const HOST_BIND_ADDRESS = '127.0.0.1';
+/** 0 = the OS picks a free port; the real port is published in the lockfile. */
+export const HOST_PORT = 0;
+export const RENDERER_DEV_PORT = 5733;
+
+/**
+ * Spec §8, revised by IDX-157: how many chats beyond the ones on screen resume eagerly on host start. 0: a chat's CLI
+ * starts when you send to it (or it is on screen in a restored window), never just because it was recent. Each eager
+ * resume held a 400-500 MB CLI that nobody was using (8 at once on Rahul's Mac, 14 Oct).
+ */
+export const EAGER_RESUME_COUNT = 0;
+export const RPC_TIMEOUT_MS = 30_000;
+export const MESSAGE_PAGE_SIZE = 200;
+export const SANDBOX_SLUG_MAX = 60;
+export const DEFAULT_PROFILE_ID = 'personal';
+/** A chat's title until its first prompt names it. Older chats may still carry LEGACY_DEFAULT_SESSION_TITLES. */
+export const DEFAULT_SESSION_TITLE = 'New chat';
+/**
+ * IDX-159: native window titles (Window menu, ⌘`, Mission Control, the Dock's window list). A project window is the
+ * project's name, a sandbox project is "Sandbox · <name>", a pop-out chat is the chat's title, the main window is the
+ * product name. Main truncates to `maxChars` and numbers duplicates ("IDX", "IDX 2"), never "Untitled".
+ */
+export const WINDOW_TITLE = { sandbox: 'Sandbox', sandboxPrefix: 'Sandbox · ', maxChars: 60, chatFallback: 'Chat' } as const;
+export const LEGACY_DEFAULT_SESSION_TITLES: readonly string[] = ['New session'];
+/** Quick chats (project-less chats) are sandboxes named `<prefix>-<short id>` until the first prompt titles them. */
+export const QUICK_CHAT_NAME_PREFIX = 'chat';
+export const QUICK_CHAT_ID_LENGTH = 6;
+/**
+ * IDX-61 (Rahul, option A, T3-style): a quick chat started from a prompt gets a readable folder,
+ * `<YYYY-MM-DD>-<first words>-<short id>`: at most this many words, the slug cut to this many characters.
+ */
+export const QUICK_CHAT_FOLDER_WORDS = 5;
+export const QUICK_CHAT_FOLDER_SLUG_MAX = 40;
+/**
+ * IDX-180 chat naming. A chat's title is SHORT and clean, never the user's sentence. Order of authority: the user's
+ * rename ('user') > the CLI's own generated title ('cli', read for free from its transcript, never a model call of
+ * ours) > a title cleaned locally from the first message ('auto-local'). The full text stays in `titleFull` for tooltips.
+ */
+export const CHAT_TITLE = {
+  /** Display width cut-off; a CJK or full-width character counts as `wideWeight` (so ~22 CJK characters). */
+  maxWidth: 44,
+  wideWeight: 2,
+  /** A first sentence shorter than this takes the next one(s) too ("Hi." / "Quick question."). */
+  minSentenceWidth: 16,
+  /** Cut at a word boundary only when it keeps at least this share of the width; otherwise cut mid-word. */
+  wordCutShare: 0.55,
+  ellipsis: '…',
+  /** The full (uncut) cleaned text kept for the tooltip and the rename field. */
+  fullMaxChars: 300,
+  /** Nothing usable in the first message: the chat is named for what it carried. */
+  imageOnly: 'Image chat',
+  screenshotOnly: 'Screenshot',
+  fileOnly: 'File chat',
+  codeOnly: 'Code snippet',
+  /** First word kept lowercase when it is a tool/brand name (sentence case would turn "npm" into "Npm"). */
+  keepLowercase: ['npm', 'pnpm', 'yarn', 'git', 'gh', 'pip', 'brew', 'eslint', 'vite', 'iOS', 'macOS', 'iPhone', 'iPad', 'ssh', 'curl', 'sudo', 'docker', 'kubectl', 'tsc', 'vitest', 'jest', 'node', 'deno', 'bun'],
+  /** After a turn ends, re-read the CLI's own title after these delays (ms): Claude writes it a moment after the first reply. */
+  cliRecheckMs: [4_000, 20_000],
+  /**
+   * The one-time startup sweep classifies chats from before IDX-180. A title counts as auto-made only when it EQUALS what an
+   * older build produced from a first prompt (whitespace-collapsed, cut to `legacyMax`; a terminal import cut to `importMax`);
+   * anything else is treated as the user's own and never touched.
+   */
+  migration: { promptsChecked: 5, legacyMax: 40, importMax: 120 },
+} as const;
+/** Host setting default: archive sandboxes idle this many days at host start (0 = never). */
+export const SANDBOX_CLEANUP_DEFAULT_DAYS = 14;
+export const SANDBOX_CLEANUP_MAX_DAYS = 3650;
+/**
+ * IDX-108 Keep as project: the folder dialog starts in the first of these (relative to home) that exists, else home.
+ * IDX-109 New sandbox: its folder is `<date>-<SANDBOX_FOLDER_WORD>-<id>` until the first prompt names the project.
+ */
+export const SANDBOX_KEEP_DEFAULT_DIRS: readonly string[] = ['code'];
+export const SANDBOX_FOLDER_WORD = 'sandbox';
+/**
+ * IDX-108 Keep as project moves the CLIs' session stores with the folder (host projects/keep-stores.ts has the layouts,
+ * read from Claude Code 2.1.283–2.1.296 / Agent SDK 0.3.296 and Gemini CLI 0.64.0).
+ */
+export const KEEP_STORES = {
+  /** Claude Code: `<config dir>/projects/<key>`; a key longer than this is cut and hashed (CLI/SDK `bt()`). */
+  claudeProjectsDir: 'projects',
+  claudeKeyMax: 200,
+  claudeKeyHashRadix: 36,
+  claudeMemoryDir: 'memory',
+  /** The user's Claude config folder (relative to home) when CLAUDE_CONFIG_DIR is not set. */
+  claudeDefaultConfigDir: '.claude',
+  /** A transcript's first lines carry its `cwd`. */
+  headLines: 20,
+  /** Something already at the destination is set aside as `<name>.superseded-<epoch ms>` (the CLI's own rule). */
+  supersededInfix: '.superseded-',
+  dirMode: 0o700,
+  /** Gemini CLI: `<home>/.gemini/projects.json` and the per-slug `.project_root` markers in these areas. */
+  geminiRegistry: 'projects.json',
+  geminiMarker: '.project_root',
+  geminiMarkedAreas: ['tmp', 'history'] as readonly string[],
+} as const;
+/**
+ * Unit conversions (IDX-35 constants lint): the only place 1000, 60, 24 and 1024 are spelled. Sizes, durations and
+ * limits below are written in these units where it reads better.
+ */
+export const UNITS = {
+  secondMs: 1000,
+  secondsPerMinute: 60,
+  minutesPerHour: 60,
+  hoursPerDay: 24,
+  minuteMs: 60_000,
+  /** Bytes in a KB as Finder shows file sizes in previews (binary). */
+  kb: 1024,
+  thousand: 1000,
+  million: 1_000_000,
+} as const;
+export const DAY_MS = UNITS.hoursPerDay * UNITS.minutesPerHour * UNITS.minuteMs;
+/** Highest TCP port; a host lockfile naming a port above it is corrupt. */
+export const MAX_TCP_PORT = 65_535;
+/** The host lockfile (it carries the WebSocket token) is readable by the user only. */
+export const HOST_LOCKFILE_MODE = 0o600;
+/** Bytes of entropy in the host's WebSocket token. */
+export const HOST_TOKEN_BYTES = 32;
+
+export const ENV_DATA_DIR = 'IDX_DATA_DIR';
+export const ENV_FAKE_DRIVER = 'IDX_FAKE_DRIVER';
+/** `IDX_FAKE_DRIVER=1` runs: a prompt starting with this asks a Bash permission (live checks of the approval flow). */
+export const FAKE_DRIVER_PERMISSION_PROMPT = '!permission';
+/**
+ * Tests/CI only (IDX-34): `1` lets a host without the desktop keep profile secrets under a key file next to idx.db
+ * (`SECRETS.insecureKeyFile`), i.e. NOT protected by the OS keychain. The app never sets it.
+ */
+export const ENV_INSECURE_SECRETS = 'IDX_INSECURE_SECRETS';
+/**
+ * IDX-34: `1` tells the host that desktop main writes the provider token (a random one-time secret per spawn) as the
+ * first line of its stdin. `secrets.provide` / `secrets.reset` must carry that token, so a window (which also holds the
+ * host token) can never install or wipe the secrets key. The token itself is never in any env (`ps eww` shows a
+ * process's launch environment), host.json or a log; only this flag is.
+ */
+export const ENV_SECRETS_PROVIDER_STDIN = 'IDX_SECRETS_PROVIDER_STDIN';
+
+/**
+ * Profile secrets (IDX-34). Env values are AES-256-GCM ciphertext in idx.db's `secrets` table; the 32-byte data key
+ * lives only in the host's memory. Desktop main keeps it wrapped by Electron safeStorage (macOS: a key in the login
+ * Keychain) in `keyFile` and hands it over only when the host asks (a saved key is needed, or one is being saved), so a
+ * data folder with no secrets never touches the Keychain.
+ */
+export const SECRETS = {
+  algorithm: 'aes-256-gcm',
+  keyBytes: 32,
+  ivBytes: 12,
+  /** AES-GCM authentication tag length. */
+  tagBytes: 16,
+  /** `secret_meta` row whose value (sealed `checkPlaintext`, AAD = the row key) proves a later key is the same key. */
+  checkKey: 'check',
+  checkPlaintext: 'idx-secrets-v1',
+  /** The wrapped data key (safeStorage ciphertext), in the data root next to idx.db. Owner-only. */
+  keyFile: 'secrets.key',
+  /**
+   * The current host's provider token, owner-only, so a desktop that adopts a running host (after a crash) can still
+   * provide. Rewritten at every host spawn. Not host.json: windows get that file's token, never this one.
+   */
+  providerTokenFile: 'secrets.provider',
+  providerTokenBytes: 32,
+  /** The host gives up reading the token from stdin after this long (it then runs with no provider). */
+  providerStdinTimeoutMs: 5_000,
+  /** IDX_INSECURE_SECRETS=1 only: the raw data key, in the data root. */
+  insecureKeyFile: 'secrets.insecure.key',
+  fileMode: 0o600,
+  /** A session start waits this long for the desktop to unlock the store before failing with `copy.locked`. */
+  unlockWaitMs: 15_000,
+  /** Saving a key waits this long: the first save may show a Keychain prompt the user has to answer. */
+  saveWaitMs: 120_000,
+  copy: {
+    keychain: 'Stored in your Keychain',
+    insecure: 'Stored with a test key next to the database (IDX_INSECURE_SECRETS=1), not in your Keychain.',
+    locked: 'Saved keys are locked until the IDX app connects. Open IDX and try again.',
+    /** Full sentences desktop main sends with `secrets.provide { unavailable }`; shown as is. */
+    reasonNoEncryption: 'IDX cannot reach the system keychain on this computer, so it will not save keys.',
+    reasonBasicText: 'There is no system secret service on this computer (Electron would fall back to a hard-coded password), so IDX will not save keys.',
+    reasonUnreadable: "IDX's key could not be read from the Keychain (access was denied, or this data folder came from another Mac or user). Use Reset saved keys… below to start over.",
+    reasonKeyFileMissing: "IDX's key file (secrets.key) is missing, so the keys saved earlier cannot be opened. Use Reset saved keys… below to start over.",
+    mismatch: "The key in your Keychain doesn't open the keys IDX saved earlier. Use Reset saved keys… below to start over.",
+    noProvider: 'Only the IDX app can unlock or reset saved keys.',
+    resetLabel: 'Reset saved keys…',
+    resetTitle: 'Reset saved keys?',
+    resetBody: 'This deletes every saved key (for example GEMINI_API_KEY) from every profile and starts a new key store. You will need to enter the keys again.',
+    resetConfirm: 'Reset saved keys',
+    resetDone: 'Saved keys were reset',
+  },
+} as const;
+
+/**
+ * Owner-only permissions for the data folder and what the host writes into it (open item from 11 Oct: idx.db was
+ * 0644). The folder holds chats, per-turn file copies and encrypted profile secrets, so other local users get nothing.
+ */
+export const DATA_PERMISSIONS = { dirMode: 0o700, fileMode: 0o600 } as const;
+
+export interface IdxPaths {
+  readonly root: string;
+  readonly db: string;
+  readonly lockfile: string;
+  readonly sandboxes: string;
+  readonly logs: string;
+}
+
+const joinPath = (...parts: string[]): string => parts.join('/').replace(/\/{2,}/g, '/');
+
+export function idxPathsFromRoot(root: string): IdxPaths {
+  const r = root.length > 1 ? root.replace(/\/+$/, '') : root;
+  return {
+    root: r,
+    db: joinPath(r, 'idx.db'),
+    lockfile: joinPath(r, 'host.json'),
+    sandboxes: joinPath(r, 'sandboxes'),
+    logs: joinPath(r, 'logs'),
+  };
+}
+
+export function idxPaths(home: string): IdxPaths {
+  return idxPathsFromRoot(joinPath(home, 'Library', 'Application Support', DATA_DIR_NAME));
+}
+
+export function hostUrl(port: number, token: string): string {
+  return `ws://${HOST_BIND_ADDRESS}:${port}/?token=${encodeURIComponent(token)}`;
+}
+
+// ---- Claude driver (plan B: the host passes these into the adapter; the adapter bakes in no defaults) ----
+
+/** Default `claude` location, relative to the user's home. Expanded at runtime by `claudeExecutable()`. */
+export const CLAUDE_EXECUTABLE_HOME_RELATIVE = '.local/bin/claude';
+export const ENV_CLAUDE_PATH = 'IDX_CLAUDE_PATH';
+/** Slash commands (no leading slash) that only work in the terminal UI; they trigger the pause → terminal handoff. */
+export const CLAUDE_TERMINAL_ONLY_COMMANDS: readonly string[] = [
+  'login', 'logout', 'plugin', 'hooks', 'memory', 'voice', 'vim', 'theme', 'statusline', 'terminal-setup', 'ide',
+  'btw', 'add-dir', 'release-notes', 'bug', 'help', 'upgrade', 'privacy-settings', 'install-github-app',
+];
+/** How long `pause()` waits for a running turn to finish before closing the query. */
+export const CLAUDE_PAUSE_GRACE_MS = 5000;
+
+/**
+ * IDX-63 terminal parity. How IDX starts a Claude chat so it behaves like `claude` in a terminal, and how it keeps
+ * terminal and IDX in step on the same conversation.
+ */
+/**
+ * Claude Code session markers (switch test, 13 Oct). IDX launched from inside a Claude Code session (`open -a IDX` run
+ * by an agent) inherits that session's identity: children then think they are its subagents/children ("Transcript
+ * saving is off — inherited CLAUDE_CODE_CHILD_SESSION marker") and could reach the parent's messaging socket. These are
+ * removed from IDX's own env at startup (desktop main and host), before anything is spawned. Names checked against the
+ * CLI 2.1.295 binary. User configuration is kept: CLAUDE_CONFIG_DIR, CLAUDE_SECURESTORAGE_CONFIG_DIR, ANTHROPIC_*,
+ * CLAUDE_CODE_USE_BEDROCK / _VERTEX, AWS_*, model / effort / limit settings.
+ */
+export const CLAUDE_SESSION_ENV = {
+  names: [
+    'CLAUDECODE', 'CLAUDE_PID', 'CLAUDE_CODE_ENTRYPOINT', 'CLAUDE_CODE_EXECPATH',
+    'CLAUDE_CODE_SESSION_ID', 'CLAUDE_CODE_SESSION_ACCESS_TOKEN', 'CLAUDE_CODE_SESSION_ATTENDED', 'CLAUDE_CODE_SESSION_KIND',
+    'CLAUDE_CODE_SESSION_NAME', 'CLAUDE_CODE_SESSION_ORIGIN', 'CLAUDE_CODE_CHILD_SESSION', 'CLAUDE_CODE_HOST_SESSION_ID',
+    'CLAUDE_CODE_CLOUD_SESSION_ID', 'CLAUDE_CODE_RESUME_FROM_SESSION', 'CLAUDE_CODE_PROJECTS_SESSION', 'CLAUDE_CODE_TMUX_SESSION',
+    'CLAUDE_CODE_SDK_HAS_HOST_AUTH_REFRESH', 'CLAUDE_CODE_SDK_HAS_OAUTH_REFRESH', 'CLAUDE_CODE_SDK_READS_SESSION_STATE',
+    'CLAUDE_CODE_REMOTE', 'CLAUDE_CODE_REMOTE_SESSION_ID', 'CLAUDE_CODE_REMOTE_SESSION_UUID', 'CLAUDE_CODE_REMOTE_SESSION_ORIGIN',
+    'CLAUDE_AGENT_SDK_CLIENT_APP',
+  ],
+  /** Whole families that only ever describe the running session (bridge, messaging socket, workflow run). */
+  prefixes: ['CLAUDE_CODE_MESSAGING_', 'CLAUDE_CODE_BRIDGE_', 'CLAUDE_CODE_WORKFLOW_'],
+  /**
+   * The CLI's own override (its warning: "restart with CLAUDE_CODE_FORCE_SESSION_PERSISTENCE=1 to keep future
+   * transcripts"). Rahul (13 Oct): work must always persist, so every Claude IDX starts gets it (chats and terminals).
+   */
+  forcePersistence: 'CLAUDE_CODE_FORCE_SESSION_PERSISTENCE',
+} as const;
+
+export const isClaudeSessionEnv = (name: string): boolean =>
+  (CLAUDE_SESSION_ENV.names as readonly string[]).includes(name) || CLAUDE_SESSION_ENV.prefixes.some((p) => name.startsWith(p));
+
+/**
+ * Removes the session markers from `env` in place, sets the persistence override, and returns the names removed (for
+ * the log; never values). Run once at desktop and host startup, before anything is spawned.
+ */
+export function scrubClaudeSessionEnv(env: Record<string, string | undefined>): string[] {
+  const removed: string[] = [];
+  for (const name of Object.keys(env)) {
+    if (isClaudeSessionEnv(name)) { delete env[name]; removed.push(name); }
+  }
+  env[CLAUDE_SESSION_ENV.forcePersistence] = '1';
+  return removed.sort();
+}
+
+/** Rahul (13 Oct): a chat whose transcript Claude Code is not writing says so; it never fails silently. */
+export const TRANSCRIPT_CHECK = {
+  notSavedTitle: "Claude Code isn't saving this chat",
+  notSavedDetail: 'No transcript was written for the last turn, so this chat cannot be resumed or opened in a terminal later. '
+    + 'Restart the app; if it keeps happening, check that CLAUDE_CODE_FORCE_SESSION_PERSISTENCE is not overridden in your profile env.',
+} as const;
+
+export const CLAUDE_PARITY = {
+  /** CLI env flag: emit `system/session_state_changed` (idle/running), the authoritative "turn is over" signal. */
+  envEmitSessionState: 'CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS',
+  /** CLI flag: how thinking reaches the stream. Without it the API sends empty (omitted) thinking blocks. */
+  thinkingDisplayArg: 'thinking-display',
+  /** `showThinkingSummaries` unset in the user's settings → IDX still shows summaries (an empty thinking row helps no one). */
+  defaultThinkingDisplay: 'summarized',
+  /** Delivery priority of a message sent while a turn runs: folded into that turn at the next tool boundary (terminal Enter). */
+  queuedPriority: 'next',
+  /** CLI idle while IDX still counts a sent message as waiting: after this long it was dropped (never stuck "Working"). */
+  idleGraceMs: 3000,
+  /** The user's Claude settings file, relative to home (read for `permissions.defaultMode` etc.; never written). */
+  userSettingsHomeRelative: '.claude/settings.json',
+} as const;
+
+/** IDX-63: terminal chats (Claude Code conversations IDX did not start) offered for import. */
+/**
+ * IDX-77: one writer per chat between the chat view and a terminal, and reading back what a terminal wrote.
+ * Store paths are relative to the CLI's home (GEMINI_CLI_HOME / HOME of the chat's account, else the user's home).
+ */
+export const CHAT_SYNC = {
+  bannerTitle: 'Continuing in terminal',
+  returnLabel: 'Return to chat',
+  bannerDetail: 'One place at a time: this chat is open in a terminal tab. Return to chat closes that tab and brings its turns here.',
+  /** Host refusal when something tries to write while the terminal holds the chat. */
+  lockedMessage: 'This chat is continuing in the terminal. Return to chat first.',
+  composerPlaceholder: 'Continuing in terminal',
+  /** Marker copy (renderer): `Updated from terminal · N new messages`. */
+  markerPrefix: 'Updated from terminal',
+  /** agy keeps conversations encrypted (agy 1.3.3: conversations/<id>.pb, ~8 bits/byte), so only the change is known. */
+  agyHiddenNote: "Antigravity keeps its history encrypted, so IDX can't show these turns here. Open in terminal to read them.",
+  /** The terminal went on from an earlier point than the chat (a /rewind or an older --resume): two branches exist. */
+  forkTitle: 'The terminal continued from an earlier point',
+  forkDetail: 'The chat above and the terminal turns below are two branches. New messages continue the terminal branch.',
+  forkKeepChat: 'Continue the chat branch instead',
+  /** Gemini CLI 0.63.0 storage (packages/core Storage + ChatRecordingService). */
+  gemini: {
+    dir: '.gemini',
+    tmpDir: 'tmp',
+    chatsDir: 'chats',
+    projectsFile: 'projects.json',
+    projectRootFile: '.project_root',
+    filePrefix: 'session-',
+    /** isIgnoredUserContent(): user records the CLI itself drops on resume. */
+    ignoredUserPrefixes: ['/', '?', '<session_context>', '<hook_context>'] as readonly string[],
+  },
+  agy: {
+    conversationDirs: ['.gemini/antigravity-cli/conversations', '.gemini/antigravity/conversations'] as readonly string[],
+    conversationExt: '.pb',
+    metadataFile: '.gemini/antigravity-cli/cache/conversation_metadata.json',
+  },
+  /** Live follow: a visible terminal's writes reach the chat view after this quiet time. */
+  followDebounceMs: 400,
+  followPollMs: 1500,
+} as const;
+
+export const TERMINAL_CHATS = {
+  /** Rows listed per project (newest first). */
+  listLimit: 30,
+  /** ⌘K "From terminal" section: newest rows across all projects. */
+  paletteLimit: 8,
+  /** Only chats touched in the last N days are offered automatically (older ones: project menu ▸ Import, full list). */
+  recentDays: 14,
+  /** Rows read per folder before filtering out chats IDX already holds (so IDX's own chats never hide terminal ones). */
+  scanLimit: 200,
+  /** Longest chat title taken from a transcript's summary. */
+  titleMax: 120,
+} as const;
+
+/**
+ * IDX-114 Pick projects from Yantra. TEMPORARY: lives only until Rahul is fully off Yantra; delete this block with
+ * `apps/host/src/yantra-import/`, `apps/renderer/src/yantra-import/` and `packages/protocol/src/schemas/yantra-import.ts`.
+ * Yantra's project list is only ever read (never written; Yantra is never launched); folders are linked in place.
+ */
+export const YANTRA_IMPORT = {
+  /** Yantra's data folder, relative to home. `envDir` (an absolute path) overrides it: tests and the scratch live check. */
+  dataDir: 'Library/Application Support/yantra',
+  envDir: 'IDX_YANTRA_DIR',
+  /** Yantra's project library; a file Yantra is mid-way through rewriting is read from its newest backup. */
+  libraryFile: 'library.json',
+  stateFile: 'yantra-state.json',
+  backupSuffix: '.bak.1',
+  /** Most paths `yantra.add` takes in one call. */
+  maxAdd: 1000,
+  copy: {
+    menu: 'From Yantra…',
+    command: 'Add projects from Yantra…',
+    title: 'Add projects from Yantra',
+    promise: 'Links your folders; nothing is copied or changed.',
+    search: 'Search Yantra projects',
+    missing: 'folder missing',
+    already: `Already in ${PRODUCT_NAME}`,
+    sandbox: 'Sandbox',
+    openAfter: 'Open after adding',
+    settingsLabel: 'Projects from Yantra',
+    settingsDescription: 'Pick folders you used in Yantra and add them here under the same names. Yantra is only read.',
+  },
+} as const;
+
+/** IDX-63: phone access (Claude Code Remote Control) for an IDX chat. */
+export const PHONE_ACCESS = {
+  /** Settings ▸ Chats default. `follow-claude` = the user's `remoteControlAtStartup` from ~/.claude/settings.json. */
+  defaults: ['follow-claude', 'on', 'off'] as const,
+  /** Off: a phone session is created only when the user turns it on for a chat (stored explicit choices are kept). */
+  defaultChoice: 'off',
+  /**
+   * Every `claude` IDX starts carries this `--settings` layer (flag layer = outranks ~/.claude/settings.json), so the
+   * user's own global `remoteControlAtStartup: true` can't register a phone session behind IDX's back. IDX itself
+   * turns Remote Control on, with a name, only for chats that want it.
+   */
+  startupOverride: { remoteControlAtStartup: false },
+  /** Remote session title: `<project> — <chat title>`; a chat without its own title yet lets the CLI name it from the prompt. */
+  nameSeparator: ' — ',
+  /** Terminal handoff flag used by the fallback "Continue on phone". */
+  terminalFlag: '--remote-control',
+} as const;
+export type PhoneAccessDefault = (typeof PHONE_ACCESS.defaults)[number];
+const CLAUDE_CLIENT_APP_PREFIX = 'idx';
+
+/** Path of the `claude` CLI: `$IDX_CLAUDE_PATH` when set, else `<home>/.local/bin/claude`. Pure (browser-safe). */
+export function claudeExecutable(home: string, env: Readonly<Record<string, string | undefined>>): string {
+  const override = env[ENV_CLAUDE_PATH];
+  return override ? override : joinPath(home, CLAUDE_EXECUTABLE_HOME_RELATIVE);
+}
+
+/**
+ * IDX-46/47: where and how the host finds the `claude` CLI, and how it checks it before the first chat.
+ * Resolution order: Settings ▸ Claude Code path, then `$IDX_CLAUDE_PATH`, then the user's login-shell PATH (a GUI
+ * app does not inherit it), then `candidateDirs` (and every `nvmVersionsDir/<version>/bin`, newest first).
+ * CLI facts verified 2026-10-11 against Claude Code 2.1.295 (`claude --help`, `claude auth status --help`,
+ * `claude auth login --help`) and code.claude.com/docs/en/setup.
+ */
+export const CLAUDE_CLI = {
+  binaryName: 'claude',
+  /** Searched after the setting, the env override and the login shell. `~/` is the user's home. */
+  candidateDirs: [
+    '~/.local/bin', // native installer (manages ~/.local/bin/claude)
+    '~/.claude/local', // older local installs
+    '/opt/homebrew/bin', // Homebrew (Apple silicon), incl. `brew install --cask claude-code`
+    '/usr/local/bin', // Homebrew (Intel) and system npm
+    '~/.npm-global/bin', // npm global with a per-user prefix
+    '~/.volta/bin',
+    '~/.bun/bin',
+  ] as readonly string[],
+  /** `$NPM_CONFIG_PREFIX/bin` is searched too when that variable is set. */
+  npmPrefixEnv: 'NPM_CONFIG_PREFIX',
+  /** nvm keeps one `bin` per Node version under here; each is searched, newest version first. */
+  nvmVersionsDir: '~/.nvm/versions/node',
+  /** The login shell when `$SHELL` is unset. */
+  fallbackShell: '/bin/zsh',
+  /** A slow or hanging shell rc (prompts, network) must not hold the first chat hostage. */
+  loginShellTimeoutMs: 5000,
+  /** `claude --version` → "2.1.295 (Claude Code)". */
+  versionArgs: ['--version'] as readonly string[],
+  versionTimeoutMs: 8000,
+  /** `claude auth status --json` → `{ loggedIn, authMethod, … }`; exits 1 when signed out. */
+  authStatusArgs: ['auth', 'status', '--json'] as readonly string[],
+  authTimeoutMs: 8000,
+  /** Run in the built-in terminal by Home's "Sign in" (opens the browser sign-in). */
+  loginArgs: ['auth', 'login'] as readonly string[],
+  /** IDX-78 Settings ▸ Accounts ▸ Sign out: the CLI's own logout, in the built-in terminal with the account's env. */
+  logoutArgs: ['auth', 'logout'] as readonly string[],
+  installDocsUrl: 'https://code.claude.com/docs/en/setup',
+  /** Shown inline in the composer and on Home when no usable `claude` was found. */
+  notFoundMessage: 'Claude Code not found — install it or set its path in Settings',
+  /** Max length of the Settings path field. */
+  pathMaxLength: 4096,
+} as const;
+
+/**
+ * Login-shell environment (Dock launch fix). A GUI app started from the Dock/Finder gets launchd's PATH
+ * (`/usr/bin:/bin:/usr/sbin:/sbin`), so every child (chats → Claude's Bash tool, terminals, Gemini, the model probe)
+ * could not find node / pnpm / brew / gh. Like VS Code and `shell-env`, the host asks `$SHELL -ilc` for its `env` once
+ * at startup (and again on Settings ▸ Refresh) and merges it into its own env before anything is spawned.
+ */
+export const LOGIN_ENV = {
+  /** A slow rc file (prompts, network, plugin managers) must not hold the host start: the desktop waits 20 s for ready. */
+  timeoutMs: 10_000,
+  /** Output cap for the `env` dump (rc banners included). */
+  maxOutputBytes: 4 * 1024 * 1024,
+  /** Printed around `env -0`; a random suffix per call keeps rc noise (and any echo of the command) out of the parse. */
+  markerPrefix: '__IDX_LOGIN_ENV_',
+  /** Taken from the login shell even when the host already has a value: pure user configuration. */
+  loginWinsNames: ['LANG'] as readonly string[],
+  loginWinsPrefixes: ['NVM_', 'HOMEBREW_', 'LC_'] as readonly string[],
+  /** Never taken from the login shell: IDX's own and Electron's switches (whatever IDX set explicitly stays). */
+  protectedNames: ['IDX'] as readonly string[],
+  protectedPrefixes: ['IDX_', 'ELECTRON_'] as readonly string[],
+  /** Describe the probe shell itself, not the user's setup. */
+  skipNames: ['_', 'SHLVL', 'PWD', 'OLDPWD', 'TERM', 'PS1', 'PS2', 'PS3', 'PS4', 'PROMPT', 'RPROMPT', 'COLUMNS', 'LINES'] as readonly string[],
+  skipPrefixes: ['TERM_SESSION_', 'SHELL_SESSION_', 'ITERM_'] as readonly string[],
+  /** When the login shell fails: these lead PATH (if they exist), then CLAUDE_CLI.candidateDirs, then the current PATH. */
+  fallbackLeadDirs: ['/opt/homebrew/bin', '/usr/local/bin'] as readonly string[],
+} as const;
+
+/** Expands a leading `~/` of a `CLAUDE_CLI` path against `home`. Pure (browser-safe). */
+export function expandHome(path: string, home: string): string {
+  return path === '~' ? home : path.startsWith('~/') ? joinPath(home, path.slice(2)) : path;
+}
+
+/** SDK `clientApp` tag, `idx/<host version>`. */
+export function claudeClientApp(hostVersion: string): string {
+  return `${CLAUDE_CLIENT_APP_PREFIX}/${hostVersion}`;
+}
+
+// ---- Permission answers, plan approval, questions (IDX-64, parity gap 4) ----
+
+/**
+ * What a permission card can send back besides allow/deny. A deny's reason goes to Claude as the SDK's
+ * `PermissionResult.message`; plan approval switches the mode the way the terminal's plan prompt does
+ * (permission-modes docs, "Review and approve a plan").
+ */
+export const PERMISSION_ANSWER = {
+  messageMaxChars: 4000,
+  /** The deny message when the user gave no reason (SDK requires a message on deny). */
+  denyDefault: 'The user denied this action.',
+  /** Prefix on a "Deny and tell Claude why…" reason, so Claude reads it as the user's instruction. */
+  denyReasonPrefix: "The user doesn't want to proceed with this tool use. The tool use was rejected (nothing ran or changed). To tell you how to proceed, the user said:",
+  /** "Keep planning": the plan is rejected and Claude stays in plan mode; the feedback (if any) follows. */
+  keepPlanning: 'The user wants to keep planning and did not approve this plan yet.',
+  keepPlanningFeedbackPrefix: 'Change this before presenting the plan again:',
+  /**
+   * Plan approval choices, in terminal order. `mode` is the IDX mode the chat switches to. `auto` is offered only
+   * when auto mode is available (Claude Code's own default mode is auto, or the CLI suggests it), like the terminal.
+   */
+  planChoices: [
+    { id: 'auto', label: 'Approve and use auto mode', mode: 'auto' },
+    { id: 'auto-edits', label: 'Approve and auto-accept edits', mode: 'accept-edits' },
+    { id: 'manual', label: 'Approve and ask for each edit', mode: 'ask' },
+    { id: 'keep', label: 'Keep planning', mode: null },
+  ],
+  /** Number keys for the plan choices (up to four when auto mode is offered), in order. */
+  planKeys: ['1', '2', '3', '4'],
+  /** AskUserQuestion: the free-text choice every question gets (the SDK says not to put "Other" in options). */
+  otherLabel: 'Other',
+} as const;
+
+// ---- Permission modes (IDX-12) ----
+
+/** Every IDX permission mode, wire values. Persisted in SQLite (`sessions.permission_mode`) and renderer prefs. */
+export const PERMISSION_MODE_IDS = ['ask', 'accept-edits', 'plan', 'auto', 'dont-ask', 'bypass'] as const;
+export type PermissionModeId = (typeof PERMISSION_MODE_IDS)[number];
+export const DEFAULT_PERMISSION_MODE: PermissionModeId = 'ask';
+
+export interface PermissionModeInfo {
+  readonly id: PermissionModeId;
+  /** Picker / Settings label. */
+  readonly label: string;
+  /** The word on a sidebar session row. */
+  readonly word: string;
+  /** One line, from the Agent SDK 0.3.296 `PermissionMode` docs (sdk.d.ts `Options.permissionMode`). */
+  readonly description: string;
+  /** Runs tools without any approval: danger styling and a confirm-once-per-project dialog. */
+  readonly dangerous: boolean;
+}
+
+/** Picker order (Rahul, IDX-12): Ask first, Accept edits, Auto, Don't ask, Plan only, Bypass. */
+export const PERMISSION_MODES: readonly PermissionModeInfo[] = [
+  { id: 'ask', label: 'Ask first', word: 'ask', description: 'Prompts before dangerous operations', dangerous: false },
+  { id: 'accept-edits', label: 'Accept edits', word: 'accept edits', description: 'Auto-accepts file edits; asks for the rest', dangerous: false },
+  { id: 'auto', label: 'Auto', word: 'auto', description: 'A classifier approves or denies each call; asks when unsure', dangerous: false },
+  { id: 'dont-ask', label: "Don't ask", word: "don't ask", description: 'Never prompts; denies anything not pre-approved', dangerous: false },
+  { id: 'plan', label: 'Plan only', word: 'plan', description: 'Plans without executing tools', dangerous: false },
+  { id: 'bypass', label: 'Bypass', word: 'bypass', description: 'Bypasses all permission checks', dangerous: true },
+];
+
+export function permissionModeInfo(id: PermissionModeId): PermissionModeInfo {
+  return PERMISSION_MODES.find((m) => m.id === id) ?? PERMISSION_MODES[0]!;
+}
+
+// ---- Layout sizes (IDX-13). Pixel values; components read these, never literals. ----
+
+export const LAYOUT = {
+  /** Left sidebar width. Default matches the `sidebar` size token (spec §9: 256px). */
+  sidebar: { min: 200, max: 420, default: 256 },
+  /** Right panel width; max is a fraction of the window width. Default matches the `panel` size token. */
+  rightPanel: { min: 320, maxFraction: 0.6, default: 540, defaultFraction: 0.35 },
+  /** The chat column never gets narrower than this when the panel or sidebar grows. */
+  mainMin: 360,
+  /*
+   * IDX-18: below `sidebar.default + mainMin + rightPanel.min` the three columns cannot all sit side by side; the
+   * sidebar docks only at or above `breakpoints.wide` (tokens), and a right panel that would push the chat column
+   * under `mainMin` floats over the chat instead of squeezing it.
+   */
+  /** IDX-18: a composer slab narrower than this shows the model and profile pickers as icon-only chips (name on hover). */
+  composerCompactMaxWidth: 480,
+  /** IDX-18: a top bar narrower than this shows "New chat" and "Search" as icon-only buttons (name on hover). */
+  topBarCompactMaxWidth: 600,
+  /** IDX-18: a right-panel header narrower than this shows its tabs icon-only (name on hover and to screen readers). */
+  panelTabLabelsMinWidth: 420,
+  /** IDX-18: a Settings page narrower than this stacks each row's control under its label (one column). */
+  settingsSplitMinWidth: 560,
+  /**
+   * IDX-18: window size. The minimum width is a half-screen window on a 1440-wide display and fits the chat column
+   * beside a minimum right panel (`mainMin + rightPanel.min`); the first-launch size is `defaultFraction` of the
+   * display's work area, centred, never under the minimum.
+   */
+  window: { minWidth: 720, minHeight: 480, defaultFraction: 0.8 },
+  /** Composer text area max height (drag its top edge); max is a fraction of the viewport height. Default = `composer-max` token. */
+  composer: { min: 72, maxFraction: 0.5, default: 320 },
+  /** Arrow-key nudge of a focused resize handle. The hit area is the `resize-handle` size token. */
+  handleNudge: 16,
+  /**
+   * Decision D5 (IDX-37): the terminal drawer under the chat (⌃`). Height in px, dragged by its top edge and saved per
+   * window; max is a fraction of the main column's height so the transcript and composer always keep room.
+   */
+  drawer: { min: 120, default: 236, maxFraction: 0.6 },
+  /** IDX-15: a Files panel narrower than this shows the preview in place of the tree, with a back control (below the default panel width, so the default splits). */
+  filesSplitMinWidth: 520,
+} as const;
+
+/**
+ * Model catalogue (IDX-10). No model ids or versions live here: the list always comes from the CLI's
+ * `supportedModels()` and is cached by the host so the picker works before a session starts.
+ */
+/** IDX-153: one curated "early" model (see MODELS.early). */
+export interface EarlyModel { id: string; name: string; note?: string }
+
+export const MODELS = {
+  /** The CLI's alias for "its own default"; passing it means "don't pass --model". */
+  defaultAlias: 'default',
+  /** The Gemini CLI's alias for "pick the best model per task" (its model list reports it as a row). */
+  autoAlias: 'auto',
+  /** Host cache of the last list a Claude driver reported, under the data dir. */
+  cacheFile: 'model-cache.json',
+  /** Renderer localStorage key for the model last picked per project. */
+  prefsStorageKey: 'idx.modelByProject',
+  /** Shown when no list has ever been seen. */
+  unknownLabel: 'Model: default',
+  /** IDX-98: menu rows while no list is known yet / when the agent reported none / when loading failed. */
+  loadingLabel: 'Loading models…',
+  emptyLabel: 'No models listed',
+  errorLabel: "Models didn't load",
+  /**
+   * Cold start (11 Oct open item): with no cached list, or one older than this, the host asks the CLI for its list
+   * at startup without starting a session (no turn, no tokens). A live session refreshes the cache anyway.
+   */
+  probeMaxAgeMs: 24 * 60 * 60 * 1000,
+  /** A probe that has not answered by then is abandoned; the picker falls back to the cache or "default". */
+  probeTimeoutMs: 20_000,
+  /** ticket 76, model picker: one flat list per chat agent. Copy only; model ids always come from the CLI. */
+  autoLabel: 'Auto',
+  /** One line under Auto, per agent. `now` is the model the alias resolves to today, when known. */
+  autoHint: {
+    claude: (now: string | null) => (now ? `Claude Code picks (now ${now})` : 'Claude Code picks the model'),
+    gemini: () => 'Gemini CLI picks Pro or Flash per message',
+  },
+  /** Section label above the list: the provider of the chat's agent. */
+  providerLabel: { claude: 'Claude', gemini: 'Gemini' },
+  /**
+   * IDX-155: the quiet transcript line when the user switches a chat's model or account after it has turns
+   * (a `notice` kind `info`). Never on chat start.
+   */
+  switched: {
+    idPrefix: 'notice:switch:',
+    title: (model: string, account: string) => `Switched to ${model} · ${account}`,
+  },
+  /** A CLI description longer than this is cut with an ellipsis. */
+  descriptionMaxChars: 56,
+  /**
+   * With no CLI description, a generic hint from tier words in the id (first match wins, so `lite` beats `flash`).
+   * Words, not model ids.
+   */
+  tierHints: [
+    ['lite', 'Fastest, lightest'],
+    ['mini', 'Fastest, lightest'],
+    ['flash', 'Fast'],
+    ['pro', 'Most capable'],
+  ] as readonly (readonly [string, string])[],
+  /** An id with this word gets this appended to its hint. */
+  previewWord: 'preview',
+  previewLabel: 'Preview',
+  /**
+   * IDX-92: friendly Gemini names from the id's SHAPE, `<brand>-<version>-<tier>[-<suffix>]` (e.g. "Gemini 3.1 Pro ·
+   * Preview"). Words only, never a model id or list: ids still come from the CLI; an id of any other shape keeps its
+   * raw name. Tiers are listed strongest first (menu order); within a tier the newest version comes first.
+   */
+  gemini: {
+    brands: [['gemini', 'Gemini']] as readonly (readonly [string, string])[],
+    tiers: [['pro', 'Pro'], ['flash-lite', 'Flash-Lite'], ['flash', 'Flash']] as readonly (readonly [string, string])[],
+    /** Menu order of the tiers (words from `tiers`). */
+    tierOrder: ['pro', 'flash', 'flash-lite'] as readonly string[],
+    /** Suffix words with a nicer label; any other word is capitalised. */
+    suffixLabels: { preview: 'Preview', customtools: 'Custom tools', exp: 'Experimental', latest: 'Latest' } as Readonly<Record<string, string>>,
+    /** Only the first (newest) row of the strongest tier gets this hint. */
+    topHint: 'Most capable',
+    /** Hints for the other tiers (by tier word); a tier without one gets none. */
+    tierHints: { flash: 'Fast', 'flash-lite': 'Fastest, lightest' } as Readonly<Record<string, string>>,
+    /** Joins name parts and description parts. */
+    separator: ' · ',
+  },
+  /**
+   * IDX-97: a model id typed into the Gemini model menu (one the CLI does not list yet), saved on the account
+   * (`AccountConfig.models`, comma separated) and passed to the CLI exactly like a listed one (ACP session/set_model).
+   */
+  /**
+   * IDX-153: publicly available models the CLI's own list may not carry yet, so nobody types ids. Curated here (the one
+   * place a model id may be written); verified live against the vendor's model docs on 2026-10-14. A row is dropped
+   * automatically once the CLI lists the same id (dedupe by id). `name` is the vendor's display name.
+   */
+  early: {
+    tag: 'Early',
+    gemini: [
+      // https://ai.google.dev/gemini-api/docs/models: "Gemini 4 Argon", model id `gemini-4-argon`.
+      { id: 'gemini-4-argon', name: 'Gemini 4 Argon', note: 'Flagship reasoning model' },
+    ] as readonly EarlyModel[],
+    claude: [] as readonly EarlyModel[],
+  },
+  custom: {
+    menuItem: 'Custom model id…',
+    menuLabel: 'Custom',
+    rowHint: 'Custom',
+    dialogTitle: 'Use a custom model id',
+    inputLabel: 'Model id',
+    placeholder: 'e.g. a model your CLI does not list yet',
+    save: 'Use this model',
+    remove: 'Remove',
+    savedLabel: 'Saved on this account',
+    /** Under the input, by how the account is billed. */
+    note: {
+      apiKey: 'Gemini may not know this id; then the message fails. Messages are billed to this account’s API key.',
+      cloud: 'Gemini may not know this id; then the message fails. Messages are billed to this account’s Google Cloud project.',
+      other: 'Gemini may not know this id; then the message fails. Messages count against this account.',
+    },
+    maxChars: 128,
+    /** Letters, digits and . _ - : / @ only; no spaces. */
+    pattern: '^[A-Za-z0-9][A-Za-z0-9._:/@-]*$',
+    errors: {
+      empty: 'Enter a model id',
+      spaces: 'A model id has no spaces',
+      chars: 'Use letters, digits and . _ - : / @ only',
+      long: 'That id is too long',
+      listed: 'That model is already in the list',
+    },
+  },
+} as const;
+
+/**
+ * IDX-98: the IDX permission modes a Gemini chat offers: those with a real gemini mode (no `detail` fallback), and only
+ * modes the CLI reported (`availableModes` ids) when a report is known.
+ */
+export function geminiPermissionModes(reported: readonly string[] | undefined): PermissionModeId[] {
+  return PERMISSION_MODE_IDS.filter((id) => {
+    const m = GEMINI_CLI.acpModes[id];
+    return m.detail === undefined && (reported === undefined || reported.includes(m.modeId));
+  });
+}
+
+/** IDX-97: model ids saved as one comma/newline separated field, in the order typed, de-duplicated, capped. */
+/** Numeric `major.minor.patch` of a version string ("0.65.0-preview.0" → [0, 65, 0]), or null. */
+const versionParts = (v: string): number[] | null => {
+  const m = /^(\d+)\.(\d+)\.(\d+)/.exec(v.trim().replace(/^v/, ''));
+  return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+};
+
+/**
+ * IDX-107: where an installed Gemini CLI version sits against GEMINI_CLI.verified. A pre-release of the verified `max`
+ * (e.g. "0.64.0-nightly…") counts as verified; "0.65.0-preview.0" is newer. `unknown` when the version doesn't parse.
+ */
+export function geminiVersionStatus(version: string | undefined, range: { min: string; max: string } = GEMINI_CLI.verified): 'verified' | 'newer' | 'older' | 'unknown' {
+  const v = version === undefined ? null : versionParts(version);
+  const lo = versionParts(range.min);
+  const hi = versionParts(range.max);
+  if (!v || !lo || !hi) return 'unknown';
+  const cmp = (a: number[], b: number[]) => a[0]! - b[0]! || a[1]! - b[1]! || a[2]! - b[2]!;
+  if (cmp(v, hi) > 0) return 'newer';
+  if (cmp(v, lo) < 0) return 'older';
+  return 'verified';
+}
+
+export function parseModelIds(text: string | undefined, max: number): string[] {
+  const out: string[] = [];
+  for (const raw of (text ?? '').split(/[,\n]/)) {
+    const m = raw.trim();
+    if (m !== '' && !out.includes(m)) out.push(m);
+  }
+  return out.slice(0, max);
+}
+
+/** IDX-97: basic checks on a typed model id (trim, non-empty, no spaces, plausible characters, length). */
+export function checkModelId(raw: string): { ok: true; id: string } | { ok: false; error: string } {
+  const C = MODELS.custom;
+  const id = raw.trim();
+  if (id === '') return { ok: false, error: C.errors.empty };
+  if (/\s/.test(id)) return { ok: false, error: C.errors.spaces };
+  if (id.length > C.maxChars) return { ok: false, error: C.errors.long };
+  if (!new RegExp(C.pattern).test(id)) return { ok: false, error: C.errors.chars };
+  return { ok: true, id };
+}
+
+/**
+ * Attention kinds that mean "waiting on you": the Needs-you rail, ⌘⇧U and the Dock badge count only
+ * these. `done` stays an attention item (it drives the "Finished" notification) but never waits on you.
+ */
+export const URGENT_ATTENTION_KINDS = ['permission', 'question', 'error'] as const;
+
+/** Per-turn diffs (IDX-10): before/after snapshots of the files a turn touched, under `<data>/<dirName>`. */
+export const DIFFS = {
+  dirName: 'turn-snapshots',
+  /** Files larger than this are listed as "too large", never copied. */
+  maxFileBytes: 1024 * 1024,
+  maxFilesPerTurn: 200,
+  /** Oldest turns beyond this are pruned per session. */
+  maxTurnsPerSession: 100,
+  contextLines: 3,
+  /** Bytes scanned for a NUL to call a file binary. */
+  binarySniffBytes: 8192,
+  gitTimeoutMs: 10_000,
+  /** Output caps for the git probes: a one-line answer (rev-parse), `cat-file -e`, and `status --porcelain` of a large repo. */
+  gitLineMaxBytes: 64 * 1024,
+  gitProbeMaxBytes: 1024,
+  gitStatusMaxBytes: 64 * 1024 * 1024,
+} as const;
+
+/** Renderer behaviour constants (subsystem D). Visual values live in @idx/tokens. */
+/**
+ * IDX-48: a downloaded update shows a calm pill in every window's top bar (not only Settings ▸ About). Dismissing it
+ * hides it for that version only; a newer download shows it again.
+ */
+export const UPDATE_PILL = {
+  /** IDX-58: the button already says Restart; the label only names what is ready (no "Restart … Restart"). */
+  label: (version: string) => `Update ${version} ready`,
+  restart: 'Restart',
+  restarting: 'Restarting…',
+  dismiss: 'Not now',
+} as const;
+
+/** IDX-182: how many per-project accent colours exist (tokens `project-1`…, `PROJECT_ACCENT_HUES`); a project's slot comes from its id. */
+export const PROJECT_ACCENT = { count: 7, hashSeed: 2166136261, hashPrime: 16777619 } as const;
+
+export const RENDERER = {
+  settleAfterMs: 24 * 60 * 60 * 1000,
+  toastDurationMs: 5000,
+  /** IDX-174: the "Archived · Undo · View archived" toast stays this long; a chat's host archive waits it out (Undo). */
+  archiveToastMs: 8000,
+  tooltipDelayMs: 500,
+  /** IDX-61: panels, the drawer and the sidebar slide in only when opened this long after the window loaded (never at launch or restore). */
+  motionSettleMs: 1000,
+  /** ticket 61: surfaces mounting within this long of a Settings swap or breakpoint flip are re-mounts, not openings: no enter motion. */
+  motionQuietMs: 50,
+  clockTickMs: 1000,
+  /** Refresh of relative ages ("3h", "6d") in lists such as Settings ▸ Archive. */
+  ageTickMs: 30_000,
+  /** The transcript follows new output while scrolled within this distance (px) of the bottom; further up shows "Jump to latest". */
+  followLatestPx: 48,
+  historyLimit: 200,
+  filePickerLimit: 50,
+  paletteLimit: 40,
+  terminalInitial: { cols: 80, rows: 24 },
+  /** IDX-104: a window asked (from another window) to start a new chat waits at most this long for its own boot. */
+  newChatInBootWaitMs: 30_000,
+  terminalOnlyCommands: ['login', 'logout', 'plugin', 'hooks', 'memory', 'voice', 'vim', 'theme', 'config', 'doctor'],
+  fileUrlScheme: 'idx-file',
+  storage: { theme: 'idx.theme', prefs: 'idx.prefs', updateDismissed: 'idx.update.dismissed', windowsTipDismissed: 'idx.tip.windows' },
+  /**
+   * `quietMs` (IDX-49): a dropped host socket (e.g. after the Mac wakes) reconnects silently; "Reconnecting to the
+   * host…" shows only when it is still down after this long.
+   */
+  reconnect: { baseMs: 500, maxMs: 5000, quietMs: 4000 },
+  /** "Move to <window>" names a window after this many of its projects, then "+N". */
+  windowLabelNames: 2,
+  /** "Copy resume command" on a Claude session: this, a space, then its provider session id. */
+  resumeCommand: 'claude --resume',
+  /** Home (IDX-25): how many recent chats (sessions across every project and sandbox) and folders it lists. */
+  home: { recentLimit: 12, projectLimit: 6 },
+  /** A tool call's one-line summary (raw input JSON when the tool has no known field) is cut to this many characters. */
+  toolSummaryMaxChars: 160,
+  /** IDX-64 tool steps: output previews show this many lines (head) before "Show more". */
+  toolOutputPreviewLines: 12,
+  /** …and never more than this many characters before "Show more" (one huge line). */
+  toolOutputPreviewChars: 2000,
+  /** "Show more" renders at most this many characters; longer output says how much was left out. */
+  toolOutputMaxChars: 100_000,
+  /** Inline Edit/Write diffs show this many lines before "Show more". */
+  toolDiffPreviewLines: 16,
+  /** Above this many lines of old+new text an Edit diff is not computed inline (LCS cost); it shows sizes instead. */
+  toolDiffMaxLines: 2000,
+  /** A running step shows its elapsed time once it has run this long. */
+  toolElapsedShownAfterMs: 1000,
+  /** Step times under this read with one decimal ("2.3s"); longer ones as "1m 5s". */
+  toolElapsedDecimalBelowMs: 10_000,
+  /** Inline Edit diffs keep this many unchanged lines around each change. */
+  toolDiffContextLines: 3,
+  /** An MCP / unknown tool's header shows at most this many `name value` arguments. */
+  toolSummaryPairs: 3,
+  /** WebSearch steps list at most this many result links. */
+  toolSearchLinksShown: 8,
+  /** A project dragged out from the strip menu opens its new window this far (px) down and right of this one. */
+  newWindowOffsetPx: 40,
+  /** Costs above zero but under this show as "<$0.01" (they would round to $0.00). */
+  costShownMinUsd: 0.005,
+  /** Fuzzy match weights (⌘K, @ files): a match at the start, after a separator, right after the previous match; minus this per skipped character. */
+  fuzzy: { prefixBonus: 10, wordStartBonus: 8, consecutiveBonus: 5, gapPenalty: 0.1 },
+  /** ⌘K ranks recent items up by at most this many points, one point less per day of age. */
+  paletteRecencyMaxBoost: 5,
+  /** Composer toolbar: flex-shrink weights that make the chips give way one at a time (profile, model, mode). */
+  toolbarShrinkSteps: [1_000_000, 1_000, 1],
+  /**
+   * Decision D1 (IDX-37): quick chats (⌘N sandboxes) live in the sidebar's "Chats" list, newest first; the strip holds
+   * folders plus chats pinned to it. The list shows this many rows before "Show all N chats…".
+   */
+  chatsList: { visible: 8 },
+  /**
+   * IDX-66 project-first navigation. `quickChatsVisible`: the sidebar's Quick chats section shows this many (plus any
+   * waiting on you) until "Show all". `homeQuickChats`: quick chats listed on the projects home before "Show all".
+   */
+  nav: { quickChatsVisible: 3, homeQuickChats: 5, projectChatsVisible: 8 },
+  /** Radix of the renderer's local ids (`<prefix>-<time>-<n>`). */
+  localIdRadix: 36,
+} as const;
+
+/**
+ * IDX-76 lists that scale to hundreds of projects and chats. The sidebar shows Pinned + Active (open in a window,
+ * waiting on you, working, or used in the last `activeDays`), capped; everything else is one "All projects…" /
+ * "Show all N chats…" away in a searchable browser. Long lists are virtualised (fixed row heights, px).
+ */
+export const LISTS = {
+  /** A project or chat counts as "active" when used within this many days. */
+  activeDays: 7,
+  /** Sidebar caps before "All projects…" / "Show all N chats…". Pinned rows are never capped. */
+  sidebarActiveProjects: 12,
+  sidebarProjectChats: 8,
+  sidebarQuickChats: 5,
+  /**
+   * Stable order: the sidebar never re-sorts under the pointer. A re-sort waits for genuinely new activity, then for
+   * this long with the pointer out of the sidebar and no key or click in it.
+   */
+  resortIdleMs: 4000,
+  /** Virtual lists: rows rendered above and below the viewport, and the viewport assumed before it is measured. */
+  overscanRows: 8,
+  fallbackViewportPx: 640,
+  /** Row heights (px) of the virtualised browsers; the rows set exactly this height. */
+  rowPx: { project: 52, chat: 56, compact: 36 },
+  /** Browser pages render at most this many rows before virtualising kicks in (small lists stay plain DOM). */
+  virtualizeOver: 60,
+  /** A quick chat's distinguishing preview (first user message) is cut to this many characters. */
+  previewChars: 80,
+} as const;
+
+/**
+ * IDX-76 caps for the lists outside the sidebar and project browser (⌘K, Waiting on you, terminal and browser tab
+ * strips, Accounts, Diagnostics errors). A list over its cap shows "Show all N"; one over `filterOver` gets a filter box.
+ */
+export const LIST_CAPS = {
+  /** ⌘K with an empty query: rows per group (a typed query ranks everything, up to RENDERER.paletteLimit). */
+  palette: { Projects: 8, Chats: 12, 'From terminal': 8, Commands: 60, Messages: 20, Archived: 8 },
+  /** "Waiting on you" rows before "Show all N"; expanded, the rail scrolls inside this many rows. */
+  railRows: 5,
+  railExpandedRows: 12,
+  /** Tabs shown in a terminal or browser tab strip before the rest move into a "N more" menu. */
+  tabStrip: 8,
+  /** Accounts per provider in Settings, and on Home, before "Show all N". */
+  accounts: 8,
+  homeAccounts: 4,
+  /** Diagnostics errors before "Show all N". */
+  errors: 20,
+  /** Settings ▸ Archive: archived projects / chats listed before "Show all N" (a filter appears past `filterOver`). */
+  archive: 25,
+  /** A list longer than this gets a filter box. */
+  filterOver: 10,
+  /** Same-titled chats: a preview this short or shorter is still a useful tell. */
+  secondaryPreviewChars: 40,
+  /** A same-titled chat older than today but within this many days reads "Mon 14:20"; older reads "12 Oct". */
+  weekdayWithinDays: 7,
+} as const;
+
+/**
+ * IDX-45 composer input: smart paste, attachments, `/` and `@` menus. Image limits follow Anthropic's vision docs
+ * (platform.claude.com/docs/en/build-with-claude/vision, read 2026-10-11): 10 MB base64 per image on the API, 8000 px
+ * max, the newest models see at most a 2576 px long edge, and only PNG / JPEG / GIF / WebP are accepted.
+ */
+export const COMPOSER = {
+  /**
+   * A paste over either limit becomes a "Pasted text" chip (sent as a fenced block) instead of inline text. Lines
+   * decide for code and logs; the character limit is high because Wispr Flow dictation arrives as one long pasted
+   * paragraph that belongs inline.
+   */
+  pasteInlineMaxChars: 5000,
+  pasteInlineMaxLines: 12,
+  /** Characters of the first line a collapsed pasted-text chip shows. */
+  pastePreviewChars: 60,
+  /** A pasted block of at most this many lines that are all absolute paths becomes file attachments. */
+  pastePathsMaxLines: 20,
+  /** Attachments per message (images + files + pasted text). */
+  maxAttachments: 20,
+  /** Any attached file larger than this is refused (the CLI reads non-image files itself; this guards mistakes). */
+  maxFileBytes: 50 * 1024 * 1024,
+  maxFileLabel: '50 MB',
+  /** Images Claude accepts as they are; anything else (HEIC, TIFF, BMP…) is converted to PNG by the desktop first. */
+  imageExtensions: ['png', 'jpg', 'jpeg', 'gif', 'webp'],
+  /** Images the desktop can convert (macOS decoders) before sending. */
+  convertibleImageExtensions: ['heic', 'heif', 'tif', 'tiff', 'bmp', 'avif'],
+  /** Longer edges are scaled down to this before sending (the model would downscale anyway; this keeps payloads small). */
+  imageMaxLongEdgePx: 2576,
+  /** Raw bytes above this are re-encoded/scaled even when the edge fits (10 MB base64 ≈ 7.5 MB raw; keep headroom). */
+  imageMaxBytes: 5 * 1024 * 1024,
+  /** `@` menu: one-shot project listing depth (the host's max) and how many matches show. */
+  mentionDepth: 8,
+  mentionLimit: 50,
+  /** `/` menu: how many commands show. */
+  commandLimit: 80,
+  /** Host cache of the last `/` command list per project (and the last one seen anywhere), under the data dir. */
+  commandCacheFile: 'command-cache.json',
+} as const;
+
+// ---- Subsystem E: terminals, Claude session capture, files, Gemini ----
+
+export const TERMINAL = {
+  scrollbackLines: 5000,
+  flushMs: 16,
+  quickDeathMs: 3000,
+  launchDelayMs: 500,
+  defaultCols: 80,
+  defaultRows: 24,
+  defaultShell: '/bin/zsh',
+  maxWebglContexts: 8,
+  fontsGateTimeoutMs: 2000,
+  maxPartialLineChars: 1_000_000,
+  /** IDX-115: a paste larger than this goes to the PTY in slices (order kept). */
+  writeChunkChars: 16_384,
+  /**
+   * IDX-69: terminal tabs and recent scrollback survive a relaunch (data folder `terminals/`, one owner-only file per
+   * tab). Scrollback is bounded by `scrollbackLines` above and by `persistMaxChars`; written `persistDebounceMs` after
+   * output settles and flushed on quit. Records older than `persistMaxAgeDays` or beyond the newest `persistMaxEntries`
+   * are swept at host start; "Remove all IDX data" deletes the folder with the rest of the data.
+   */
+  persistDirName: 'terminals',
+  persistDebounceMs: 1500,
+  persistMaxChars: 2_000_000,
+  persistMaxAgeDays: 30,
+  /** IDX-117: Yantra users had 220 terminal tabs open; keep room for that and more. */
+  persistMaxEntries: 1000,
+  /** The password-prompt heuristic looks at this much of the newest output. */
+  persistPromptTailChars: 400,
+  /** Best-effort probes at save time (shell cwd via lsof, getpass state via stty); a slow probe never blocks a save. */
+  persistProbeTimeoutMs: 1000,
+} as const
+
+/**
+ * IDX-116: Claude Code hooks for the `claude` IDX runs in a terminal tab (`--settings <dataDir>/claudeHooksFile`, merged
+ * with the user's own settings and hooks). They post to the host on 127.0.0.1 with the tab's id and a per-tab token.
+ * Only a permission or question dialog makes a chat need you; `idle_prompt` and terminal bells never do.
+ */
+export const CLAUDE_HOOKS = {
+  settingsFile: 'claude-hooks.json',
+  path: '/claude-hook',
+  events: ['SessionStart', 'UserPromptSubmit', 'Notification', 'PostToolUse', 'PostToolUseFailure', 'Stop', 'StopFailure'],
+  /** Claude Code waits on an HTTP hook: a dead host costs at most this per event. */
+  timeoutSec: 2,
+  /** A Stop event carries the whole last answer. */
+  bodyMax: 8_000_000,
+  messageMax: 300,
+  /** Length caps for the other fields IDX reads from a hook body (ids, names). */
+  fieldMax: 128,
+  /** Bytes of randomness in a tab's hook token. */
+  tokenBytes: 24,
+  /** Notification types that need you (permission dialog → 'permission', the rest → 'question'). */
+  permissionTypes: ['permission_prompt'],
+  questionTypes: ['elicitation_dialog', 'elicitation_url_dialog', 'agent_needs_input'],
+  /**
+   * A prompt becomes "needs you" only if it is still open after this long: one answered at once (or auto-approved by
+   * another hook) never flashes the rail or a notification.
+   */
+  promptSettleMs: 1_500,
+} as const;
+
+export const CLAUDE_SESSION_POLL = {
+  sessionsSubdir: '.claude/sessions',
+  initialDelayMs: 3000,
+  intervalMs: 2000,
+  maxAttempts: 15,
+  startSkewMs: 15_000,
+} as const
+
+export const FILES = {
+  readMaxBytes: 2 * 1024 * 1024,
+  treeMaxEntries: 5000,
+  watchDebounceMs: 100,
+  binarySniffBytes: 8192,
+  editorAppName: 'Cursor',
+  defaultIgnores: ['.git', 'node_modules', 'dist', 'out', 'build', '.next', '.turbo', 'coverage', '.cache', '.DS_Store'],
+} as const
+
+/**
+ * "Open in…" editors (audit D4). The desktop shell lists the ones installed (Spotlight by bundle id, else
+ * /Applications/<app>.app) and Settings ▸ General picks the default; the first installed one wins until then.
+ * `cli` is tried first when on PATH, then `open -a <app>`.
+ */
+export const EDITORS = [
+  { id: 'cursor', label: 'Cursor', app: 'Cursor', bundleId: 'com.todesktop.230313mzl4w4u92', cli: 'cursor' },
+  { id: 'vscode', label: 'VS Code', app: 'Visual Studio Code', bundleId: 'com.microsoft.VSCode', cli: 'code' },
+  { id: 'zed', label: 'Zed', app: 'Zed', bundleId: 'dev.zed.Zed', cli: 'zed' },
+  { id: 'sublime', label: 'Sublime Text', app: 'Sublime Text', bundleId: 'com.sublimetext.4', cli: 'subl' },
+  { id: 'xcode', label: 'Xcode', app: 'Xcode', bundleId: 'com.apple.dt.Xcode', cli: 'xed' },
+] as const;
+export type EditorId = (typeof EDITORS)[number]['id'];
+export const EDITOR_IDS = EDITORS.map((e) => e.id) as [EditorId, ...EditorId[]];
+/** An editor choice: one of EDITORS, or the file type's macOS default app. */
+export type EditorChoice = EditorId | 'default';
+export const SYSTEM_EDITOR_LABEL = 'System default';
+/**
+ * Decision D4 (IDX-37, Rahul 2026-10-12): the "Open in…" group on the file and session menus, in this order. Only
+ * installed editors show; `finder` is Reveal in Finder (always there). Detected editors missing from this list
+ * (e.g. Sublime Text) stay in the Settings picker but not in the menus. `defaultEditor` is the plain "Open" until
+ * Settings ▸ General picks another; when it is not installed the first installed editor in `menuOrder` wins.
+ */
+export const OPEN_IN = {
+  menuOrder: ['cursor', 'finder', 'vscode', 'zed', 'xcode'] as const satisfies readonly (EditorId | 'finder')[],
+  defaultEditor: 'cursor' as EditorId,
+  finderLabel: 'Finder',
+  groupLabel: 'Open in',
+} as const;
+export type OpenInTarget = (typeof OPEN_IN.menuOrder)[number];
+export function editorLabel(choice: EditorChoice): string {
+  return choice === 'default' ? SYSTEM_EDITOR_LABEL : EDITORS.find((e) => e.id === choice)?.label ?? SYSTEM_EDITOR_LABEL;
+}
+
+/** Files panel (audit Next): the filter box lists the whole project once (host caps at FILES.treeMaxEntries). */
+export const FILES_PANEL = {
+  /** `files.tree` depth for the filter's one-shot listing (the host's max). */
+  filterDepth: 8,
+  /** Matches shown; the rest are a narrower query away. */
+  filterMaxResults: 200,
+  /** Shown above the matches when the listing stopped at the host's entry cap (FILES.treeMaxEntries) or at filterDepth. */
+  filterCappedNotice: 'Searched part of this project only (too many files or folders too deep). Narrow the query or browse the tree.',
+} as const;
+
+/**
+ * IDX-151 / IDX-152: links and file paths in assistant messages. A plain click on a web link opens it in the project's
+ * Browser panel (its persistent `persist:project-<id>` session, so a sign-in there sticks); ⌘-click opens the default
+ * browser. A path Claude mentions is a link only when it plausibly is a file: a known extension, a path shape, and (inside
+ * the project) a file that exists.
+ */
+export const CHAT_LINKS = {
+  /** Extensions a mentioned path must end in to be a link (lower case, no dot). */
+  fileExtensions: [
+    'html', 'htm', 'md', 'mdx', 'markdown', 'txt', 'log', 'csv', 'tsv', 'json', 'jsonl', 'yaml', 'yml', 'toml', 'xml', 'ini',
+    'png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'heic', 'avif', 'bmp', 'ico', 'pdf', 'mp4', 'mov', 'webm', 'm4v', 'mp3', 'wav',
+    'js', 'mjs', 'cjs', 'ts', 'tsx', 'jsx', 'mts', 'cts', 'css', 'scss', 'py', 'sh', 'zsh', 'rb', 'go', 'rs', 'swift', 'kt', 'java',
+    'c', 'h', 'cpp', 'hpp', 'cs', 'php', 'sql', 'vue', 'svelte', 'lock', 'patch', 'diff', 'ipynb',
+  ],
+  /** Opened in the Browser panel (as file://), not the Files viewer. */
+  browserExtensions: ['html', 'htm'],
+  /** Sent files with these extensions show as a thumbnail. */
+  imageExtensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'heic', 'avif', 'bmp'],
+  /** A bare file name in prose (no folder) is a link only for these: things Claude makes for the user to look at. */
+  bareNameExtensions: ['html', 'htm', 'png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'pdf', 'md', 'csv', 'mp4', 'mov'],
+  /** Longer strings are never treated as paths. */
+  maxPathLength: 400,
+  /** A folder listing used for the "does this file exist" check is reused this long. */
+  existsCacheMs: 10_000,
+  /** The Claude CLI tool that sends files to the user (input `files`, `caption`, `display`). */
+  sendFileTool: 'SendUserFile',
+  /** Menu and button labels. */
+  openInPanel: 'Open in panel',
+  openInBrowser: 'Open in browser',
+  copyLink: 'Copy link',
+  openFile: 'Open',
+  copyPath: 'Copy path',
+  revealInFinder: 'Reveal in Finder',
+} as const;
+
+/** Desktop attention (notifications, Dock). */
+export const ATTENTION = {
+  /** A permission notification's "Tool: command" line is cut to this many characters. */
+  permissionLineMax: 120,
+  /**
+   * IDX-116 de-spam (Yantra: 76,425 alerts in 11 days). One chat notifies at most once per `notifyCooldownMs`; across
+   * all chats at most `notifyBurstMax` per `notifyBurstWindowMs`, and what is held back becomes one summary
+   * ("3 more chats need you") at the end of the window. The rail, badge and Dock menu always stay exact.
+   */
+  notifyCooldownMs: 60_000,
+  notifyBurstMax: 3,
+  notifyBurstWindowMs: 60_000,
+  /** The held-back summary never fires sooner than this. */
+  notifySummaryMinDelayMs: 1_000,
+} as const;
+
+/**
+ * About and licences (IDX-33). The three sentences are verbatim from the terms pass (Confluence 224723366,
+ * "Terms & compliance — IDX", site copy + footer), with the display name from PRODUCT_NAME.
+ * P1 (IDX-37, Rahul 2026-10-12): the app's own source licence is Apache-2.0 (repo-root LICENSE). The repo stays
+ * private until a separate decision; About shows the licence and its text either way.
+ */
+export const ABOUT = {
+  /** Shown in About and on the macOS bundle (MAC_BUNDLE_INFO.copyright reads this). */
+  copyright: 'Copyright © 2026 emberyard',
+  licence: { spdx: 'Apache-2.0', name: 'Apache License 2.0', url: 'https://www.apache.org/licenses/LICENSE-2.0' },
+  /** Native app menu ▸ About sends this renderer command: it opens Settings ▸ About (not the bare native panel). */
+  menuCommand: 'show-about',
+  siteUrl: 'https://emberyard.github.io/idx-site/',
+  termsUrl: 'https://emberyard.github.io/idx-site/legal/terms/',
+  privacyUrl: 'https://emberyard.github.io/idx-site/legal/privacy/',
+  /** The source repo is private; the public release feed takes issues. */
+  issuesUrl: 'https://github.com/emberyard/idx-releases/issues',
+  bringYourOwn: `Bring your own Claude Code. ${PRODUCT_NAME} runs the Claude Code you already installed and signed in to. Your usage is billed by Anthropic to your own account.`,
+  gemini: `Gemini: use a Gemini API key (recommended by Google). ${PRODUCT_NAME} also includes a built-in terminal for any CLI you have installed.`,
+  independence: `${PRODUCT_NAME} is an independent product by emberyard, not affiliated with, endorsed by, or sponsored by Anthropic or Google. Claude is a trademark of Anthropic PBC; Gemini and Antigravity are trademarks of Google LLC.`,
+  /** Electron's Chromium + Node.js notices; packaging copies it into Contents/Resources (scripts/after-pack.ts). */
+  runtimeLicencesFile: 'LICENSES.chromium.html',
+  /** Shown before the build commit; the commit comes from the renderer build (`git rev-parse --short HEAD`). */
+  buildLabel: 'Build',
+  devBuildLabel: 'development build',
+} as const;
+
+/**
+ * IDX-70 — Antigravity CLI (`agy`) in the chat view: the terms gate, re-verified live on 2026-10-13.
+ *
+ * - FAQ (https://antigravity.google/docs/faq/), "Can I use Antigravity CLI headless mode in third-party coding agents
+ *   or automate account switching?": "Antigravity CLI headless mode (`agy -p`) is intended for direct scripting and CI
+ *   workflows. Wrapping `agy` inside third-party coding agents or applications, or automating account rotation, is
+ *   not supported under consumer plans."
+ * - Same FAQ: "Using third-party software, tools, or services to access Antigravity is a violation of our Terms of
+ *   Service … Such actions can result in suspension or termination of your account." (recommends "a Gemini
+ *   Enterprise or Google AI Studio API key").
+ * - Antigravity Additional Terms §6 (https://antigravity.google/terms/): "You must not abuse, harm, interfere with, or
+ *   disrupt the Service. This includes, but is not limited to, using the Service in connection with products not
+ *   provided by us. Using third party software, tools, or services to access the Service (e.g. using OpenClaw with
+ *   Antigravity OAuth) is a breach of this Agreement." The same terms say Gemini Enterprise (Google Cloud), Gemini
+ *   Enterprise for Business and Google Workspace users are "subject to the terms of use accepted or signed by your
+ *   administrator" instead.
+ * - Enterprise docs (https://antigravity.google/docs/enterprise/): business sign-in ("Business account" → Google
+ *   Cloud SSO / Workforce Identity Federation, or ADC via `AGY_ADC_AUTH=true`) is "subject to the Google Cloud Terms
+ *   of Service".
+ * - Counterpoint, NOT official policy: a Google AI Developers Forum moderator (staff badge, 2026-09-30,
+ *   https://discuss.ai.google.dev/t/185992) wrote that spawning the unmodified `agy` binary locally as a single-user
+ *   child process with its documented headless flags "is a supported use of the CLI". The follow-up asking for an
+ *   official confirmation is unanswered and the FAQ above was unchanged on 2026-10-13.
+ *
+ * Decision (b): the chat view runs `agy` only for a profile that declares a business sign-in (Gemini Enterprise /
+ * Google Cloud / Workspace). A consumer (free, Google One, AI Pro/Ultra) `agy` login stays terminal-only.
+ * `consumerChatAllowed` is the single switch to flip if Google's FAQ changes.
+ */
+export const AGY_CHAT = {
+  binaryName: 'agy',
+  /** Explicit path override for the host process (mirrors IDX_GEMINI_PATH). */
+  envPath: 'IDX_AGY_PATH',
+  consumerChatAllowed: false,
+  /** Profile env (not a secret) that declares the account type of the profile's `agy` sign-in. */
+  accountEnv: 'IDX_AGY_ACCOUNT',
+  businessValue: 'business',
+  /** agy's own switch for ADC (headless enterprise) sign-in; it implies a business account. */
+  adcEnv: 'AGY_ADC_AUTH',
+  /**
+   * agy 1.3.3 `--help` + antigravity.google/docs/cli/headless: one NDJSON message per stdin line runs a turn
+   * ({"event":"user","message":{"content":"…"}}), events come back as NDJSON. No `-p`: with -p agy ignores stdin.
+   * Slash commands end a stream-json session (exit 2), so they are disabled and stay terminal-only.
+   */
+  streamArgs: ['--output-format', 'stream-json', '--input-format', 'stream-json', '--disable-slash-commands'] as readonly string[],
+  versionArgs: ['--version'] as readonly string[],
+  /** `agy models` lists models, or says "Please sign in…" without starting a sign-in (safe pre-flight). */
+  modelsArgs: ['models', '--output-format', 'json'] as readonly string[],
+  probeTimeoutMs: 15_000,
+  /**
+   * A signed-out headless agy prints a Google OAuth URL on stderr and waits for a code on stdin (verified
+   * 2026-10-13, these exact line starts). IDX never spawns agy before `agy models` lists models (signed in), and
+   * kills it on any of these lines as a backstop, so a chat can never start or complete a sign-in. Anchored so an
+   * unrelated "Authentication required" (e.g. an MCP server) does not end a healthy chat. Sign-in happens only in
+   * the terminal ("Sign in" on Home).
+   */
+  authPromptPattern: '^\\s*(Authentication required\\. Please visit the URL to log in|Waiting for authentication \\(timeout|Or, paste the authorization code)',
+  /** No `init` yet and no auth prompt after this long: agy is past auth and reading stdin. */
+  readySettleMs: 1500,
+  /** Grace after SIGTERM before SIGKILL. */
+  killGraceMs: 2000,
+  quietHintMs: 20_000,
+  quietHint: 'Still waiting on Antigravity. Stop ends the turn.',
+  /** Shown on a tool agy refused because headless runs cannot ask (shell commands without an allow rule). */
+  deniedTitle: 'Antigravity skipped an action it needs approval for',
+  deniedBody: 'agy runs without prompts here, so it skipped this. Allow it to re-run the turn with approvals on, or open the chat in the terminal to approve each step.',
+  copy: {
+    consumerTerminalOnly: 'Antigravity chats with a personal Google account open in the terminal. Google does not support running agy inside other apps on consumer plans.',
+    businessChat: 'Antigravity business account: chats open in the chat view.',
+    signedOut: 'Antigravity CLI is installed but not signed in.',
+    /** Settings ▸ Accounts, on a Gemini sign-in account: declares agy's sign-in a business one (IDX_AGY_ACCOUNT). */
+    businessToggle: 'Antigravity sign-in is a business account',
+    businessToggleHint: 'Gemini Enterprise, Google Cloud or Workspace: agy chats open in the chat view and your administrator\'s terms apply. Leave off for a personal Google account; those chats stay in the terminal.',
+  },
+} as const;
+
+/**
+ * How a Gemini profile signs in (Settings ▸ Profiles). The API key is the primary, default path (setting it switches
+ * the driver to `gemini`). A personal `agy` login stays terminal-only and a business one runs in the chat view
+ * (AGY_CHAT above has the evidence).
+ */
+export const GEMINI_SIGN_IN = {
+  envKey: 'GEMINI_API_KEY',
+  defaultMethod: 'api-key',
+  methods: [
+    { id: 'api-key', label: 'Gemini API key (recommended by Google)', description: 'Runs the gemini CLI with your own key from Google AI Studio.' },
+    { id: 'agy-business', label: 'Antigravity — business account (Gemini Enterprise, Google Cloud or Workspace)', description: 'Runs agy in the chat view. Your administrator\'s terms apply. Sign in to agy with "Business account" first.' },
+    { id: 'agy', label: 'Antigravity — personal Google account (terminal only)', description: 'Opens agy in the built-in terminal. Google does not support running agy inside other apps on consumer plans, so these chats stay in the terminal.' },
+  ],
+} as const;
+export type GeminiSignIn = (typeof GEMINI_SIGN_IN.methods)[number]['id'];
+
+/**
+ * IDX-38: the `gemini` CLI (Gemini CLI, @google/gemini-cli) driven over the Agent Client Protocol (`gemini --acp`,
+ * JSON-RPC over stdio). Verified against gemini 0.63.0 + ACP protocol v1 on 2026-10-13: initialize → authMethods
+ * (oauth-personal | gemini-api-key | vertex-ai | gateway), session/new|load|prompt|cancel|set_mode|set_model,
+ * session/request_permission, session/update (agent_message_chunk, agent_thought_chunk, tool_call, tool_call_update,
+ * available_commands_update, user_message_chunk on load). Docs: geminicli.com/docs, agentclientprotocol.com.
+ */
+export const GEMINI_CLI = {
+  binaryName: 'gemini',
+  /** Searched after the setting, the env override and the login shell (same places npm/Homebrew put CLIs). */
+  candidateDirs: ['~/.local/bin', '/opt/homebrew/bin', '/usr/local/bin', '~/.npm-global/bin', '~/.volta/bin', '~/.bun/bin'] as readonly string[],
+  /** Explicit path override for the host process (mirrors IDX_CLAUDE_PATH). */
+  envPath: 'IDX_GEMINI_PATH',
+  versionArgs: ['--version'] as readonly string[],
+  versionTimeoutMs: 8000,
+  acpArgs: ['--acp'] as readonly string[],
+  /**
+   * IDX-107: the Gemini CLI releases IDX was verified against (ACP handshake, session/new|load, models/modes, the
+   * session store and the turn/permission events, live against the real CLI). `max` moves only with a recorded
+   * `packages/adapter-gemini/src/fixtures/gemini-<max>-acp.jsonl` from that version (a unit test holds them together).
+   * A newer installed CLI still runs; Settings ▸ Diagnostics shows `newerNotice`.
+   */
+  verified: { min: '0.63.0', max: '0.64.0' },
+  newerNotice: 'Newer than the Gemini CLI versions {product} was checked with (up to {max}). It should keep working; if a Gemini chat misbehaves, Report an issue.',
+  /**
+   * IDX mode → gemini ACP session mode (gemini 0.63.0 `buildAvailableModes`: default, autoEdit, yolo, plan when plan is
+   * enabled). `detail` = no matching gemini mode, the nearest one is used; those IDX modes are not offered for Gemini
+   * (IDX-98: the mode menu shows only what the agent really has).
+   */
+  acpModes: {
+    ask: { modeId: 'default' },
+    'accept-edits': { modeId: 'autoEdit' },
+    plan: { modeId: 'plan' },
+    auto: { modeId: 'autoEdit', detail: 'Gemini has no classifier mode; using Auto Edit (edits auto-approved, other tools ask).' },
+    'dont-ask': { modeId: 'default', detail: 'Gemini has no deny-unless-allowed mode; using Default (asks before tools).' },
+    bypass: { modeId: 'yolo' },
+  } as Readonly<Record<PermissionModeId, { readonly modeId: string; readonly detail?: string }>>,
+  /** IDX-98: the empty folder the no-turn model probe runs in (`initialize` + `session/new`, then closed), under the data root. */
+  probeDirName: 'gemini-probe',
+  /** ACP protocol version IDX speaks (ACP v1; gemini 0.63.0 answers 1). */
+  acpProtocolVersion: 1,
+  /** initialize + session/new|load must answer within this; a hung CLI is reported, not waited on forever. */
+  handshakeTimeoutMs: 30_000,
+  /**
+   * session/load replays the transcript as session/update notifications AFTER its response, then sends
+   * available_commands_update. Updates in between are history IDX already has; drop them until that marker,
+   * or this long after the load answered (an older CLI may never send the marker).
+   */
+  replayQuietMs: 3000,
+  /**
+   * gemini retries a rate-limited (429) request quietly with backoff — measured ~5.7 min over 10 attempts before the
+   * turn fails. After this long with no update in a turn, the status says so instead of looking stuck.
+   */
+  quietHintMs: 20_000,
+  quietHint: 'Still waiting on Gemini. It retries quietly when it is rate-limited; Stop ends the turn.',
+  /** Grace after SIGTERM before SIGKILL when a session stops. */
+  killGraceMs: 2000,
+  /** IDX-157: a stop waits for the exit at most killGraceMs + this (the SIGKILL lands at killGraceMs). */
+  stopWaitExtraMs: 1000,
+  /** gemini echoes mode switches as agent text (`[MODE_UPDATE] plan`) outside a turn; never shown. */
+  modeEchoPattern: '^\\[MODE_UPDATE\\]',
+  /** Settings files read for the selected auth type only (never token files). Relative to the Gemini home. */
+  settingsFile: '.gemini/settings.json',
+  /** Env var that relocates the Gemini home (the CLI joins `.gemini` onto it); IDX honours it when it reads settings. */
+  homeEnv: 'GEMINI_CLI_HOME',
+  apiKeyEnv: 'GEMINI_API_KEY',
+  vertexEnv: ['GOOGLE_GENAI_USE_VERTEXAI', 'GOOGLE_CLOUD_PROJECT', 'GOOGLE_APPLICATION_CREDENTIALS'] as readonly string[],
+  installDocsUrl: 'https://geminicli.com/docs/get-started/installation/',
+  authDocsUrl: 'https://geminicli.com/docs/get-started/authentication/',
+  /** Google AI Studio: a free Gemini API key (free tier: Flash models, daily request cap; geminicli.com quota page). */
+  apiKeyUrl: 'https://aistudio.google.com/apikey',
+  /** Run in the built-in terminal by "Sign in": the CLI's own first-run auth picker (Google's flow, not IDX's). */
+  signInArgs: [] as readonly string[],
+  notFoundMessage: 'Gemini CLI not found — install it or set its path in Settings',
+  pathMaxLength: 4096,
+} as const;
+
+/** User-facing Gemini failure copy, keyed by the cause IDX recognised (driver `failure.code`). Calm and specific. */
+export const GEMINI_ERRORS = {
+  not_signed_in: 'Gemini isn\'t signed in. Add a free API key from Google AI Studio in Settings ▸ Profiles, or sign in from Home.',
+  quota: 'Gemini\'s quota or rate limit was reached. Wait a minute and send again, or use a key with a higher limit.',
+  network: 'Couldn\'t reach Gemini. Check your connection and send again.',
+  exited: 'Gemini CLI stopped unexpectedly.',
+  timeout: 'Gemini CLI did not answer in time.',
+  agy_not_signed_in: 'Antigravity isn\'t signed in. Use Sign in on Home: it opens agy in the terminal, where you choose "Business account".',
+  agy_exited: 'Antigravity CLI stopped unexpectedly.',
+} as const;
+export type GeminiErrorCode = keyof typeof GEMINI_ERRORS;
+
+/** Home pre-flight labels for each detected sign-in state. */
+export const GEMINI_AUTH_LABELS = {
+  'api-key': 'API key',
+  'google-login': 'Google sign-in',
+  vertex: 'Vertex AI',
+  gateway: 'API gateway',
+  none: 'not signed in',
+} as const;
+export type GeminiAuthState = keyof typeof GEMINI_AUTH_LABELS;
+
+export const GEMINI = {
+  idleMs: 1500,
+  tickMs: 250,
+  windowChars: 2048,
+  agyLastConversations: '.gemini/antigravity-cli/cache/last_conversations.json',
+  agyPollIntervalMs: 1000,
+  agyPollMaxAttempts: 30,
+  /** Deterministic terminal id for a Gemini session's PTY, so any window can reattach to it. */
+  terminalIdPrefix: 'gemini-',
+} as const
+
+/**
+ * PTY status markers for the Gemini-family CLIs, as regex sources (compiled case-insensitive).
+ * `needsYou` = waiting for approval, `working` = a turn is running, `idlePrompt` = the input box
+ * is back (empty = rely on quiet time alone). Edit here when a CLI changes its wording.
+ * gemini: strings verified in the @google/gemini-cli 0.62.0 bundle.
+ * agy: strings verified in the agy 1.3.3 binary; the docs (antigravity.google/docs/cli/reference)
+ * only document the y / n approve keys (confirm.yes / confirm.no), not the prompt text.
+ */
+export const GEMINI_STATUS_MARKERS = {
+  gemini: {
+    needsYou: ['Waiting for user confirmation', 'Allow execution', 'Apply this change', 'Do you want to proceed'],
+    working: ['esc to cancel'],
+    idlePrompt: ['Type your message'],
+  },
+  agy: {
+    needsYou: [
+      'Run this command\\?', 'Allow (creation of|access to) this (file|URL)\\?', 'Allow sandbox bypass',
+      'Allow administrator elevation\\?', 'Do you want to proceed\\?', 'Yes, allow (tool call|access|creation)',
+      'Yes, accept this change',
+    ],
+    working: ['esc to cancel', 'esc to interrupt generation', 'Thinking\\.\\.\\.'],
+    idlePrompt: [],
+  },
+} as const satisfies Record<string, { needsYou: readonly string[]; working: readonly string[]; idlePrompt: readonly string[] }>;
+
+// ---- Keyboard shortcuts (IDX-20) ----
+
+/**
+ * Where a key works. `app` keys are global (native menu + window keydown); the rest only work inside
+ * that surface and are listed in Settings ▸ Shortcuts for discoverability.
+ */
+export type ShortcutScope = 'app' | 'composer' | 'permission' | 'palette' | 'find' | 'browser';
+/** Settings ▸ Shortcuts group headings, in display order. */
+export const SHORTCUT_SCOPE_LABELS: Readonly<Record<ShortcutScope, string>> = {
+  app: 'Everywhere', composer: 'Composer', permission: 'Permission cards', palette: 'In the ⌘K palette', find: 'In the find bar',
+  browser: 'In the Browser panel',
+};
+/** Native menu the key's item lives in. */
+export type ShortcutMenu = 'app' | 'file' | 'edit' | 'view' | 'chat' | 'go' | 'help';
+
+export interface ShortcutInfo {
+  readonly id: string;
+  /** `mod+shift+k` form (`mod` = ⌘). The first combo is the native menu accelerator. */
+  readonly keys: readonly string[];
+  /** Sentence-case label: Settings ▸ Shortcuts and ⌘K. */
+  readonly label: string;
+  readonly scope: ShortcutScope;
+  /** Native menu placement. Omitted for keys that only live inside a surface. */
+  readonly menu?: ShortcutMenu;
+  /** Title-case native menu item label. */
+  readonly menuLabel?: string;
+  /** Renderer command the menu item sends (preload `onMenuCommand`); omitted when main or an Electron role handles it. */
+  readonly command?: string;
+}
+
+/**
+ * The one shortcut table. The native menu, the renderer key handler, ⌘K hints and Settings ▸ Shortcuts
+ * all read it, so a key is never shown in one place and bound differently in another. Every `app`
+ * key with a menu has a native menu item (macOS HIG), which also makes it work while a native view
+ * (the Browser panel) has focus.
+ *
+ * ⌘⇧V (paste last screenshot) vs Edit ▸ Paste and Match Style: the role's macOS accelerator is
+ * ⌥⇧⌘V (Electron 44 menu-item-roles.ts), so the two never collide; the menu pins it explicitly.
+ */
+/** IDX-65 device toolbar presets: CSS viewport size, device pixel ratio, mobile (meta viewport + mobile UA) and touch. */
+export const BROWSER_DEVICES = [
+  { id: 'iphone-se', label: 'iPhone SE', group: 'phone', width: 375, height: 667, dpr: 2, mobile: true, touch: true },
+  { id: 'iphone', label: 'iPhone 6.1″', group: 'phone', width: 390, height: 844, dpr: 3, mobile: true, touch: true },
+  { id: 'iphone-max', label: 'iPhone 6.7″', group: 'phone', width: 430, height: 932, dpr: 3, mobile: true, touch: true },
+  { id: 'android', label: 'Android', group: 'phone', width: 412, height: 915, dpr: 2.625, mobile: true, touch: true },
+  { id: 'android-small', label: 'Android compact', group: 'phone', width: 360, height: 800, dpr: 3, mobile: true, touch: true },
+  { id: 'ipad-mini', label: 'iPad mini', group: 'tablet', width: 768, height: 1024, dpr: 2, mobile: true, touch: true },
+  { id: 'ipad-pro', label: 'iPad Pro 11″', group: 'tablet', width: 834, height: 1194, dpr: 2, mobile: true, touch: true },
+  { id: 'laptop', label: 'Laptop', group: 'desktop', width: 1366, height: 768, dpr: 1, mobile: false, touch: false },
+  { id: 'desktop', label: 'Desktop', group: 'desktop', width: 1920, height: 1080, dpr: 1, mobile: false, touch: false },
+  { id: '4k', label: '4K', group: 'desktop', width: 3840, height: 2160, dpr: 1, mobile: false, touch: false },
+] as const;
+export type BrowserDevicePreset = (typeof BROWSER_DEVICES)[number];
+/** Network throttling presets (Chrome DevTools' values): latency ms, throughput bytes/s (-1 = unthrottled). */
+export const BROWSER_THROTTLE = [
+  { id: 'none', label: 'No throttling', offline: false, latency: 0, down: -1, up: -1 },
+  { id: 'fast3g', label: 'Fast 3G', offline: false, latency: 563, down: 180_000, up: 84_375 },
+  { id: 'slow3g', label: 'Slow 3G', offline: false, latency: 2_000, down: 50_000, up: 50_000 },
+  { id: 'offline', label: 'Offline', offline: true, latency: 0, down: 0, up: 0 },
+] as const;
+export type BrowserThrottleId = (typeof BROWSER_THROTTLE)[number]['id'];
+export const BROWSER = {
+  /** Page zoom steps (Chrome's), as factors. */
+  zoomSteps: [0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5],
+  /** Console messages kept per tab for the log drawer (oldest dropped). */
+  consoleMax: 200,
+  /** Recent URLs kept per project for the start page. */
+  recentMax: 12,
+  /** Custom device size limits (CSS px). */
+  deviceMin: 120,
+  deviceMax: 7_680,
+  /** Docked DevTools take this share of the panel's height. */
+  devtoolsDockShare: 0.42,
+  /** Full-page screenshots stop at this height (CSS px); Chrome's own limit is 16 384 device px. */
+  fullPageMaxHeight: 16_000,
+  /** Input limits: a page title, a console message, a find query, a device preset id; device pixel ratio range. */
+  titleMaxChars: 1_000,
+  consoleMessageMaxChars: 4_000,
+  findMaxChars: 1_000,
+  deviceIdMaxChars: 64,
+  dprMin: 0.5,
+  dprMax: 5,
+  /** Screen orientation angle CDP reports for a rotated (landscape) device. */
+  landscapeAngle: 90,
+  /** DevTools close events this soon after IDX switched or closed DevTools itself are not the user closing them. */
+  devtoolsSwitchGraceMs: 1_000,
+  /** Touch points a touch-emulated device reports. */
+  maxTouchPoints: 5,
+  /** A favicon bigger than this is not shown (bytes). */
+  faviconMaxBytes: 65_536,
+  /** Mobile user agents for the device toolbar. */
+  userAgent: {
+    ios: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',
+    ipad: 'Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',
+    android: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36',
+  },
+} as const;
+
+export const SHORTCUTS = [
+  { id: 'palette', keys: ['mod+k'], label: 'Command palette', scope: 'app', menu: 'view', menuLabel: 'Command Palette…', command: 'command-palette' },
+  // IDX-167: the shortcuts guide (Help ▸ Keyboard Shortcuts, ⌘K). ⌘/ is free in the app and in macOS; the composer's bare `/` is a slash command, not this chord.
+  { id: 'shortcuts.guide', keys: ['mod+/'], label: 'Keyboard shortcuts', scope: 'app', menu: 'help', menuLabel: 'Keyboard Shortcuts', command: 'shortcuts-guide' },
+  { id: 'chat.new', keys: ['mod+n'], label: 'New chat', scope: 'app', menu: 'file', menuLabel: 'New Chat', command: 'new-chat' },
+  { id: 'session.new', keys: ['mod+t'], label: 'New chat in this project', scope: 'app', menu: 'file', menuLabel: 'New Chat in Project', command: 'new-session' },
+  // IDX-109: an empty sandbox project (IDX owns its folder). ⌃⌘N was free in the app and is not a macOS-wide shortcut (Finder's
+  // "New Folder with Selection" applies only in Finder); ⌘⇧N is New window and ⌥⌘N is Pop out.
+  { id: 'sandbox.new', keys: ['ctrl+mod+n'], label: 'New sandbox', scope: 'app', menu: 'file', menuLabel: 'New Sandbox', command: 'new-sandbox' },
+  // IDX-115: the real `claude` CLI in a terminal, as a chat of this project (Chat ↔ Terminal switch in the chat row). ⌥⌘T was free.
+  { id: 'claude.terminal', keys: ['mod+alt+t'], label: 'New Claude chat in a terminal', scope: 'app', menu: 'file', menuLabel: 'New Claude Terminal', command: 'new-claude-terminal' },
+  { id: 'window.new', keys: ['mod+shift+n'], label: 'New window', scope: 'app', menu: 'file', menuLabel: 'New Window' },
+  { id: 'project.open', keys: ['mod+o'], label: 'Add folder as project', scope: 'app', menu: 'file', menuLabel: 'Add Folder as Project…', command: 'open-project' },
+  /**
+   * ⌘W (decision D3, IDX-53): closes whatever has focus, like a browser or VS Code, and never deletes anything. In a
+   * project window: Settings → the focused tab in the focused pane (a Browser tab; a Terminal tab, asking first while a
+   * command runs) → that pane (Files / Diff panel, the terminal drawer; a panel whose last tab closed goes with it) → the
+   * chat in front (it keeps running) → the drawer, then the panel → the project tab → a project's own window once it holds
+   * nothing. A main window stops at Home (never closes, never quits). A pop-out window closes (its view docks back).
+   * ⌘⇧T reopens the last closed chat, panel, tab or window. Order in full: renderer store/closeFocused.ts.
+   */
+  { id: 'close.focused', keys: ['mod+w'], label: 'Close the focused tab, panel or window', scope: 'app', menu: 'file', menuLabel: 'Close', command: 'close-focused' },
+  { id: 'window.close', keys: ['mod+shift+w'], label: 'Close window', scope: 'app', menu: 'file' },
+  // Polish A (IDX-60) + IDX-53: the last thing ⌘W closed in this window (chat, panel, drawer, Browser or Terminal tab,
+  // project tab, popped-out view); with none, the last closed window.
+  { id: 'tab.reopen', keys: ['mod+shift+t'], label: 'Reopen closed tab or window', scope: 'app', menu: 'file', menuLabel: 'Reopen Closed Tab', command: 'reopen-closed' },
+  { id: 'settings.open', keys: ['mod+,'], label: 'Settings', scope: 'app', menu: 'app', menuLabel: 'Settings…', command: 'settings' },
+  { id: 'composer.pasteScreenshot', keys: ['mod+shift+v'], label: 'Attach latest screenshot', scope: 'app', menu: 'edit', menuLabel: 'Paste Last Screenshot', command: 'paste-last-screenshot' },
+  { id: 'edit.pasteMatchStyle', keys: ['mod+alt+shift+v'], label: 'Paste and match style', scope: 'app', menu: 'edit' },
+  { id: 'sidebar.toggle', keys: ['mod+b'], label: 'Toggle sidebar', scope: 'app', menu: 'view', menuLabel: 'Toggle Sidebar', command: 'toggle-sidebar' },
+  { id: 'panel.toggle', keys: ['mod+j'], label: 'Toggle right panel', scope: 'app', menu: 'view', menuLabel: 'Toggle Right Panel', command: 'toggle-panel' },
+  // Audit Later: the panel takes the chat column's width (the chat stays mounted); again restores. Opens a closed panel.
+  { id: 'panel.maximize', keys: ['mod+shift+j'], label: 'Maximize or restore the right panel', scope: 'app', menu: 'view', menuLabel: 'Maximize Right Panel', command: 'maximize-panel' },
+  // Decision D5 (IDX-37): a quick terminal under the chat, in the session's project folder. Esc stays with the shell; ⌃` again (hide) or ⌘L (composer.focus) returns to the composer.
+  { id: 'drawer.toggle', keys: ['ctrl+`'], label: 'Toggle terminal drawer', scope: 'app', menu: 'view', menuLabel: 'Toggle Terminal Drawer', command: 'toggle-terminal-drawer' },
+  // IDX-7: pop the chat (or the right panel's terminal / diff / file) out into its own window, and dock it back. ⌥⌘N and
+  // ⌥⌘B were free; ⌘⇧D is Fork and ⌥⌘D is the macOS Dock toggle (Confluence 224657557 §5).
+  { id: 'view.popOut', keys: ['mod+alt+n'], label: 'Pop out to a new window', scope: 'app', menu: 'view', menuLabel: 'Pop Out to New Window', command: 'pop-out' },
+  { id: 'view.dockBack', keys: ['mod+alt+b'], label: 'Dock back to the project window', scope: 'app', menu: 'view', menuLabel: 'Dock Back', command: 'dock-back' },
+  { id: 'turn.stop', keys: ['mod+.', 'esc'], label: 'Stop the running turn', scope: 'app', menu: 'chat', menuLabel: 'Stop Turn', command: 'stop-turn' },
+  { id: 'composer.focus', keys: ['mod+l'], label: 'Focus the message box', scope: 'app', menu: 'chat', menuLabel: 'Focus Message Box', command: 'focus-composer' },
+  // Session and transcript actions (IDX-22). Bound where the chat lives; ⌘⇧C is the audit's "copy last answer".
+  { id: 'session.rename', keys: ['mod+shift+e'], label: 'Rename the chat', scope: 'app', menu: 'chat', menuLabel: 'Rename Chat…', command: 'rename-session' },
+  { id: 'session.fork', keys: ['mod+shift+d'], label: 'Fork the chat', scope: 'app', menu: 'chat', menuLabel: 'Fork Chat', command: 'fork-session' },
+  // IDX-21: hides the session at once with a 5s Undo; the host archive (stops the driver) waits out the Undo.
+  { id: 'session.archive', keys: ['mod+shift+backspace'], label: 'Archive the chat', scope: 'app', menu: 'chat', menuLabel: 'Archive Chat', command: 'archive-session' },
+  { id: 'answer.copy', keys: ['mod+shift+c'], label: 'Copy the last answer (Markdown)', scope: 'app', menu: 'chat', menuLabel: 'Copy Last Answer', command: 'copy-last-answer' },
+  { id: 'session.copyTranscript', keys: ['mod+shift+m'], label: 'Copy the transcript (Markdown)', scope: 'app', menu: 'chat', menuLabel: 'Copy Transcript', command: 'copy-transcript' },
+  { id: 'transcript.find', keys: ['mod+f'], label: 'Find in the transcript', scope: 'app', menu: 'chat', menuLabel: 'Find in Transcript…', command: 'find-in-transcript' },
+  { id: 'transcript.jumpLatest', keys: ['mod+shift+l'], label: 'Jump to the latest message', scope: 'app', menu: 'chat', menuLabel: 'Jump to Latest', command: 'jump-to-latest' },
+  // IDX-66: Home = the projects home (every project with its status, plus a quick-chat composer). ⌘0 is its key (the
+  // Claude Desktop / browser "first place" slot); ⌘⇧H, its key before IDX-66, still works. Tabs stay in the strip.
+  { id: 'home.go', keys: ['mod+0', 'mod+shift+h'], label: 'Projects home', scope: 'app', menu: 'go', menuLabel: 'Home', command: 'go-home' },
+  { id: 'attention.next', keys: ['mod+shift+u'], label: 'Next chat waiting on you', scope: 'app', menu: 'go', menuLabel: 'Next Needs You', command: 'next-needs-you' },
+  { id: 'project.prev', keys: ['mod+shift+['], label: 'Previous project tab', scope: 'app', menu: 'go', menuLabel: 'Previous Project', command: 'prev-project' },
+  // IDX-182: the quick switcher (VS Code / Cursor / Linear habit): fuzzy projects and chats, open ones marked. ⌘P was free.
+  { id: 'project.quickSwitch', keys: ['mod+p'], label: 'Switch project or chat', scope: 'app', menu: 'go', menuLabel: 'Switch Project…', command: 'quick-switch' },
+  // IDX-182: ⌃Tab walks this window's projects by recent use (hold ⌃ and keep pressing), ⌃⇧Tab walks back.
+  { id: 'project.recent', keys: ['ctrl+tab'], label: 'Next recent project', scope: 'app' },
+  { id: 'project.recentBack', keys: ['ctrl+shift+tab'], label: 'Previous recent project', scope: 'app' },
+  { id: 'project.next', keys: ['mod+shift+]'], label: 'Next project tab', scope: 'app', menu: 'go', menuLabel: 'Next Project', command: 'next-project' },
+  { id: 'session.prev', keys: ['mod+alt+up'], label: 'Previous chat in the sidebar', scope: 'app', menu: 'go', menuLabel: 'Previous Chat', command: 'prev-session' },
+  { id: 'session.next', keys: ['mod+alt+down'], label: 'Next chat in the sidebar', scope: 'app', menu: 'go', menuLabel: 'Next Chat', command: 'next-session' },
+  { id: 'project.switch', keys: ['mod+1…9'], label: 'Switch to project 1–9', scope: 'app', menu: 'go' },
+  // IDX-66: ⌘0 went to Home; Actual size moved to ⌘⇧0 (still View ▸ Actual Size).
+  { id: 'view.zoomReset', keys: ['mod+shift+0'], label: 'Actual size', scope: 'app', menu: 'view' },
+  { id: 'view.zoomIn', keys: ['mod+plus'], label: 'Zoom in', scope: 'app', menu: 'view' },
+  { id: 'view.zoomOut', keys: ['mod+-'], label: 'Zoom out', scope: 'app', menu: 'view' },
+  { id: 'view.fullscreen', keys: ['ctrl+mod+f'], label: 'Full screen', scope: 'app', menu: 'view' },
+  // Composer (the message box). Handled by Composer/logic.ts; listed here so Settings shows them.
+  { id: 'composer.send', keys: ['enter'], label: 'Send (queues while a turn runs)', scope: 'composer' },
+  { id: 'composer.redirect', keys: ['mod+enter'], label: 'Redirect: stop the turn and send now', scope: 'composer' },
+  { id: 'composer.newline', keys: ['shift+enter'], label: 'New line', scope: 'composer' },
+  { id: 'composer.history', keys: ['up', 'down'], label: 'Previous / next prompt', scope: 'composer' },
+  { id: 'composer.mention', keys: ['@'], label: 'Mention a file', scope: 'composer' },
+  { id: 'composer.command', keys: ['/'], label: 'Slash command', scope: 'composer' },
+  { id: 'composer.menu', keys: ['up', 'down', 'enter', 'tab', 'esc'], label: 'In the @ and / menus: move, pick, close', scope: 'composer' },
+  // Permission cards (window-level, ignored while typing in a text field). Handled by chat/PermissionCard.tsx.
+  { id: 'permission.allow', keys: ['1'], label: 'Allow once', scope: 'permission' },
+  { id: 'permission.always', keys: ['2'], label: 'Always allow', scope: 'permission' },
+  { id: 'permission.deny', keys: ['3'], label: 'Deny', scope: 'permission' },
+  // ⌘K palette.
+  { id: 'palette.move', keys: ['up', 'down'], label: 'Move through results', scope: 'palette' },
+  { id: 'palette.open', keys: ['enter'], label: 'Open the result', scope: 'palette' },
+  { id: 'palette.close', keys: ['esc'], label: 'Close the palette', scope: 'palette' },
+  // IDX-76: in the project / chat browsers (and ⌘K's project rows): open the highlighted row in a new window.
+  { id: 'palette.openNewWindow', keys: ['mod+enter'], label: 'Open the result in a new window', scope: 'palette' },
+  // IDX-165: same rows: a project or chat open in another window MOVES into this one (one project, one window).
+  { id: 'palette.bringHere', keys: ['alt+enter'], label: 'Bring the result into this window', scope: 'palette' },
+  // Find bar (⌘F). Handled by chat/FindBar.tsx.
+  { id: 'find.next', keys: ['enter'], label: 'Next match', scope: 'find' },
+  { id: 'find.prev', keys: ['shift+enter'], label: 'Previous match', scope: 'find' },
+  { id: 'find.close', keys: ['esc'], label: 'Close find', scope: 'find' },
+  // IDX-65 Browser panel. Handled by main while the page has focus (the page's own keys never see them) and by the panel
+  // toolbar while it has focus. ⌘F / ⌘+ / ⌘− / ⌘0 here act on the page, not the transcript or the app's zoom.
+  { id: 'browser.find', keys: ['mod+f'], label: 'Find in page', scope: 'browser' },
+  { id: 'browser.zoomIn', keys: ['mod+plus', 'mod+='], label: 'Zoom the page in', scope: 'browser' },
+  { id: 'browser.zoomOut', keys: ['mod+-'], label: 'Zoom the page out', scope: 'browser' },
+  { id: 'browser.zoomReset', keys: ['mod+0'], label: 'Page at actual size', scope: 'browser' },
+  { id: 'browser.reload', keys: ['mod+r'], label: 'Reload the page', scope: 'browser' },
+  { id: 'browser.hardReload', keys: ['mod+shift+r'], label: 'Hard reload (skip the cache)', scope: 'browser' },
+  { id: 'browser.devtools', keys: ['mod+alt+i'], label: 'Developer tools', scope: 'browser' },
+  { id: 'browser.device', keys: ['mod+shift+m'], label: 'Device toolbar', scope: 'browser' },
+  { id: 'browser.address', keys: ['mod+l'], label: 'Focus the address field', scope: 'browser' },
+  { id: 'browser.back', keys: ['mod+['], label: 'Back', scope: 'browser' },
+  { id: 'browser.forward', keys: ['mod+]'], label: 'Forward', scope: 'browser' },
+] as const satisfies readonly ShortcutInfo[];
+
+export type ShortcutId = (typeof SHORTCUTS)[number]['id'];
+
+// ---- Shortcuts guide (IDX-167). Every SHORTCUTS row must have a row here (typed Record: a new key fails the build until it has one). ----
+
+export type ShortcutGuideGroup = 'everywhere' | 'chat' | 'project' | 'terminal' | 'browser' | 'files' | 'windows';
+/** Guide headings, in display order. */
+export const SHORTCUT_GUIDE_GROUPS: Readonly<Record<ShortcutGuideGroup, { label: string; blurb: string }>> = {
+  everywhere: { label: 'Everywhere', blurb: 'Work in any window' },
+  chat: { label: 'Chat', blurb: 'Writing, reading and managing a chat' },
+  project: { label: 'Project', blurb: 'Moving between projects and chats' },
+  terminal: { label: 'Terminal', blurb: 'The terminal drawer and Claude in a terminal' },
+  browser: { label: 'Browser', blurb: 'While the Browser panel has focus' },
+  files: { label: 'Files and panels', blurb: 'The right-hand panel (Files, Diff, Browser, Terminal)' },
+  windows: { label: 'Windows', blurb: 'Windows, pop-outs, zoom and full screen' },
+};
+export interface ShortcutGuideInfo {
+  readonly group: ShortcutGuideGroup;
+  /** The key and its meaning match what Mac users expect of that key, so it is listed in "Standard on a Mac". */
+  readonly standard?: true;
+}
+const G = (group: ShortcutGuideGroup, standard?: true): ShortcutGuideInfo => (standard ? { group, standard } : { group });
+export const SHORTCUT_GUIDE: Readonly<Record<ShortcutId, ShortcutGuideInfo>> = {
+  palette: G('everywhere'), 'shortcuts.guide': G('everywhere'), 'settings.open': G('everywhere', true), 'close.focused': G('everywhere', true),
+  'tab.reopen': G('everywhere', true), 'edit.pasteMatchStyle': G('everywhere', true), 'home.go': G('project'),
+  'chat.new': G('chat', true), 'session.new': G('project', true), 'sandbox.new': G('project'), 'claude.terminal': G('terminal'),
+  'window.new': G('windows'), 'project.open': G('project', true), 'window.close': G('windows', true),
+  'composer.pasteScreenshot': G('chat'), 'sidebar.toggle': G('everywhere'), 'panel.toggle': G('files'), 'panel.maximize': G('files'),
+  'drawer.toggle': G('terminal'), 'view.popOut': G('windows'), 'view.dockBack': G('windows'), 'turn.stop': G('chat', true),
+  'composer.focus': G('chat'), 'session.rename': G('chat'), 'session.fork': G('chat'), 'session.archive': G('chat'),
+  'answer.copy': G('chat'), 'session.copyTranscript': G('chat'), 'transcript.find': G('chat', true), 'transcript.jumpLatest': G('chat'),
+  'attention.next': G('project'), 'project.prev': G('project'), 'project.next': G('project'), 'project.quickSwitch': G('project'), 'project.recent': G('project'), 'project.recentBack': G('project'), 'session.prev': G('project'),
+  'session.next': G('project'), 'project.switch': G('project', true), 'view.zoomReset': G('windows'), 'view.zoomIn': G('windows', true),
+  'view.zoomOut': G('windows', true), 'view.fullscreen': G('windows', true),
+  'composer.send': G('chat'), 'composer.redirect': G('chat'), 'composer.newline': G('chat'), 'composer.history': G('chat'),
+  'composer.mention': G('chat'), 'composer.command': G('chat'), 'composer.menu': G('chat'),
+  'permission.allow': G('chat'), 'permission.always': G('chat'), 'permission.deny': G('chat'),
+  'palette.move': G('everywhere'), 'palette.open': G('everywhere'), 'palette.close': G('everywhere'), 'palette.openNewWindow': G('everywhere'), 'palette.bringHere': G('everywhere'),
+  'find.next': G('chat'), 'find.prev': G('chat'), 'find.close': G('chat'),
+  'browser.find': G('browser', true), 'browser.zoomIn': G('browser', true), 'browser.zoomOut': G('browser', true), 'browser.zoomReset': G('browser', true),
+  'browser.reload': G('browser', true), 'browser.hardReload': G('browser', true), 'browser.devtools': G('browser', true), 'browser.device': G('browser'),
+  'browser.address': G('browser', true), 'browser.back': G('browser', true), 'browser.forward': G('browser', true),
+};
+/** Rows of the guide in display order for one group (the table's own order inside a group). */
+export function shortcutsInGuideGroup(group: ShortcutGuideGroup): readonly (typeof SHORTCUTS)[number][] {
+  return SHORTCUTS.filter((s) => SHORTCUT_GUIDE[s.id].group === group);
+}
+
+/** Keys macOS itself owns in every app; IDX handles them with menu roles (Quit, Hide, Minimize), not through SHORTCUTS. */
+export const MAC_SYSTEM_SHORTCUTS = [
+  { keys: 'mod+q', label: 'Quit', handled: true },
+  { keys: 'mod+h', label: 'Hide the app', handled: true },
+  { keys: 'mod+alt+h', label: 'Hide other apps', handled: true },
+  { keys: 'mod+m', label: 'Minimize the window', handled: true },
+  { keys: 'mod+`', label: 'Switch between this app\'s windows', handled: false },
+  { keys: 'mod+tab', label: 'Switch app', handled: false },
+  { keys: 'mod+space', label: 'Spotlight', handled: false },
+  { keys: 'mod+shift+3', label: 'Screenshot', handled: false },
+  { keys: 'mod+shift+4', label: 'Screenshot', handled: false },
+  { keys: 'mod+shift+5', label: 'Screenshot', handled: false },
+  { keys: 'mod+alt+d', label: 'Show or hide the Dock', handled: false },
+  { keys: 'mod+alt+esc', label: 'Force quit', handled: false },
+  { keys: 'ctrl+mod+space', label: 'Emoji and symbols', handled: false },
+  { keys: 'ctrl+mod+q', label: 'Lock screen', handled: false },
+] as const;
+const isChordKeys = (keys: string): boolean => /(^|\+)(mod|ctrl)\+/.test(keys);
+/** What a shortcut collides with: a macOS-wide key, or another IDX key with the same chord that works on another surface. */
+export function shortcutCollisions(id: ShortcutId): readonly string[] {
+  const me = shortcutInfo(id);
+  const out: string[] = [];
+  for (const k of me.keys.filter(isChordKeys)) {
+    for (const m of MAC_SYSTEM_SHORTCUTS) if (m.keys === k) out.push(`macOS: ${m.label}`);
+    for (const o of SHORTCUTS) if (o.id !== id && (o.keys as readonly string[]).includes(k)) out.push(`${o.label} (${SHORTCUT_GUIDE[o.id].group === 'browser' ? 'when the Browser panel has focus' : 'elsewhere in the app'})`);
+  }
+  return out;
+}
+
+/** Shortcut learning aids (IDX-167): the quiet once-a-day hint, and the notes Rahul leaves on keys that feel wrong. */
+export const SHORTCUT_LEARNING = {
+  /** localStorage: `{ [combo]: 'YYYY-MM-DD' }` of the last day a hint toast showed for that combo. */
+  hintSeenKey: 'idx.shortcuts.hintSeen',
+  /** localStorage: `{ [shortcutId]: { note, at } }`. */
+  notesKey: 'idx.shortcuts.notes',
+  noteMaxChars: 2_000,
+  copy: {
+    title: 'Keyboard shortcuts',
+    search: 'Search shortcuts',
+    standardTitle: 'Standard on a Mac',
+    standardBlurb: 'Keys every Mac user already expects',
+    idxTitle: `Specific to ${PRODUCT_NAME}`,
+    focusNote: (group: string) => `You are in ${group}: its keys are listed first.`,
+    feelsWrong: 'Feels wrong',
+    notePlaceholder: 'What feels wrong about this key?',
+    saveNote: 'Save note',
+    removeNote: 'Remove note',
+    copyNotes: 'Copy my shortcut notes',
+    copiedNotes: 'Notes copied',
+    noNotes: 'No notes yet',
+    reportConflict: 'Report conflict',
+    hintsLabel: 'Show shortcut hints',
+    hintsDescription: 'A small tip the first time each day you use a button or menu that has a key.',
+    openGuide: 'Open the shortcuts guide',
+  },
+} as const;
+type WithCommand = Extract<(typeof SHORTCUTS)[number], { command: string }>;
+/** Renderer commands the native menu sends for shortcut items. */
+export type ShortcutMenuCommand = WithCommand['command'];
+
+export function shortcutInfo(id: ShortcutId): ShortcutInfo {
+  return SHORTCUTS.find((s) => s.id === id)!;
+}
+
+/** The primary combo for a shortcut (e.g. tooltips, Kbd hints). Every key literal lives in SHORTCUTS. */
+export function keysFor(id: ShortcutId): string {
+  return shortcutInfo(id).keys[0] ?? '';
+}
+
+/** `project.switch` is one row for ⌘1…⌘9 ("mod+1…9"); this is the combo for slot `n` (1-9). */
+export function projectSlotKeys(n: number): string {
+  return keysFor('project.switch').replace('1…9', String(n));
+}
+
+/** Electron accelerator for a `mod+shift+k` combo (`mod` → Cmd, `alt` → Alt as Electron recommends). */
+export function shortcutAccelerator(keys: string): string {
+  const MOD: Record<string, string> = { mod: 'Cmd', shift: 'Shift', alt: 'Alt', ctrl: 'Ctrl' };
+  const KEY: Record<string, string> = { esc: 'Escape', enter: 'Return', up: 'Up', down: 'Down', plus: 'Plus', tab: 'Tab', backspace: 'Backspace' };
+  const parts = keys.split('+');
+  const key = parts.at(-1) ?? '';
+  return [...parts.slice(0, -1).map((m) => MOD[m] ?? m), KEY[key] ?? (key.length === 1 ? key.toUpperCase() : key)].join('+');
+}
+
+// ---- Performance budgets (IDX-19). Measured in docs/perf/perf-report.md. ----
+
+export const PERF = {
+  /** Host: streaming text deltas of one message inside this window leave as a single `delta` event (≈ one frame). */
+  deltaBatchMs: 16,
+  /** Host: eager resumes on start run at most this many at a time (each one spawns a CLI process). */
+  eagerResumeConcurrency: 2,
+  /** Renderer: deltas are applied once per animation frame; this timer flushes them when rAF is throttled (hidden window). */
+  deltaFlushFallbackMs: 100,
+  /**
+   * Polish A (IDX-60) budgets, measured on a hidden scratch instance (CDP + main-process timers). Numbers and method:
+   * docs/perf/perf-report.md ("Pass 2"). `perf-budgets.test.ts` guards the ones a unit test can see.
+   */
+  budgets: {
+    /** Process spawn → first contentful paint of the first window. */
+    firstPaintMs: 800,
+    /** Process spawn → hydrated UI with a usable composer. */
+    interactiveMs: 1200,
+    /** Click a session row → its transcript's last row painted. */
+    chatSwitchMs: 100,
+    /**
+     * Keydown in the composer → the next painted frame, p95, with a 2,000-message chat open. Measured to the next
+     * vsync, so one 60 Hz frame (16.7 ms) is the floor; the budget is one frame plus slack.
+     */
+    keystrokeP95Ms: 20,
+    /** Click → a 2,000-message chat's last row painted. */
+    openLongChatMs: 150,
+    /** ⌘⇧N / pop-out → the new window hydrated. */
+    windowOpenMs: 600,
+    /** Cumulative layout shift of one flow (launch, chat switch, streaming, panel open, composer growing). */
+    layoutShift: 0.01,
+  },
+} as const;
+
+/**
+ * Polish A (IDX-60): tab and window lifecycle. Closing a tab or a window never stops a chat or archives anything;
+ * ⌘⇧T brings back the last closed tab or popped-out view in this window, then the last closed window.
+ */
+export const LIFECYCLE = {
+  /** Closed tabs / views remembered per window (oldest dropped first). */
+  closedTabsMax: 25,
+  /** Closed windows remembered per app run. */
+  closedWindowsMax: 10,
+  /** Composer drafts are written to local storage this long after the last keystroke. */
+  draftSaveDebounceMs: 400,
+  /** A saved draft or scroll position older than this is dropped at launch. */
+  restoreMaxAgeMs: 30 * 24 * 60 * 60 * 1000,
+  /** Local-storage key prefixes (one entry per chat, so windows never overwrite each other's). */
+  draftKeyPrefix: 'idx.draft.',
+  scrollKeyPrefix: 'idx.scroll.',
+  /** Host start: the process list read to find a previous host's orphaned Claude CLIs is capped at this many bytes. */
+  orphanScanMaxBytes: 16 * 1024 * 1024,
+  /** Concurrent-edit hint: another chat in the same folder counts as "working at the same time" while working. */
+  concurrentHint: 'Another chat is also working in this folder',
+} as const;
+
+/**
+ * IDX-157 / IDX-158: the chat process lifecycle. A chat's CLI (`claude` stream-json, `gemini --acp`) is a 500 MB
+ * process; IDX runs one only while it is useful, like a terminal session that lives while its tab is open.
+ * - Starts when you send to the chat (or it is on screen in a restored window); never just because it was recent.
+ * - Stops after the idle time (Settings ▸ Diagnostics: Automatic by default, or 5 min to Never), never mid-turn, while a permission or question
+ *   waits, while a background task or subagent runs, or while phone access is on.
+ * - Resumes on the next send with the same conversation (Claude `--resume <id>`, Gemini ACP `session/load`).
+ * - IDX-164: how many run at once, and how long an idle one waits, come from the Mac's real memory (`budget`), not a
+ *   fixed number: starting one over the limit stops the least recently used idle one (a busy one never).
+ * - Every CLI runs in its own process group; a stop, close, archive, driver error, host exit or app quit ends the whole
+ *   group (grandchildren too). A crashed host's groups are reaped at the next start from `childrenFile`.
+ */
+export const CHAT_PROCESSES = {
+  /** Settings ▸ Diagnostics value meaning "Automatic (recommended)": the idle time follows free memory. Absent = Automatic too. */
+  idleStopAutomatic: -1,
+  /** Choices offered in Settings ▸ Diagnostics after Automatic (minutes; 0 = never). */
+  idleStopMinutesChoices: [5, 10, 30, 60, 0] as readonly number[],
+  idleStopMinutesMax: 24 * 60,
+  /**
+   * IDX-164: the resource budget for live chat CLIs, recomputed every `refreshMs` from the machine's real state.
+   *   room      = min(totalRam x usePct, available + whatChatsUseNow - reserve)      reserve = max(minFreeGb, totalRam x keepFreePct)
+   *   maxLive   = clamp(floor(room / memoryPerChat), floorChats, ceilingChats)
+   * `available` is macOS free + inactive + speculative pages (vm_stat), not os.freemem() (free pages only, near zero on a
+   * healthy Mac). `memoryPerChat` is the measured average of the live chat CLIs (ps), else the estimate below.
+   * Memory pressure (macOS kern.memorystatus_vm_pressure_level; warn only while less than `warnHonourBelowFreePct` of RAM is available): warn halves the limit, critical drops it to the floor,
+   * and idle chats stop sooner; a busy chat is never stopped.
+   */
+  budget: {
+    usePct: 0.25,
+    keepFreePct: 0.15,
+    minFreeGb: 3,
+    floorChats: 4,
+    ceilingChats: 64,
+    /** Also at most this many live chats per CPU core (busy chats run in parallel); the floor still wins. */
+    maxChatsPerCore: 4,
+    /** Measured on a Mac, spawn to ready with no prompt: Claude 505 MB (with the user's MCP servers; 295 MB bare), Gemini 500 MB (CLI + relaunched node + children). */
+    estimateMbClaude: 500,
+    estimateMbGemini: 500,
+    /** A measured average below this fraction of the Claude estimate is ignored (a chat still loading would inflate the limit). */
+    measuredMinFraction: 0.5,
+    /** Pressure "warn" counts only while available memory is below this share of total RAM (on a big Mac the OS can say warn with half the RAM free); "critical" always counts. */
+    warnHonourBelowFreePct: 0.25,
+    /** Pressure "warn": the limit is multiplied by this; "critical": the floor applies. */
+    warnLimitFactor: 0.5,
+    /** Automatic idle stop: `idleAutoMinMinutes` when free memory is down to the reserve, `idleAutoMaxMinutes` at `idleAutoFullAtFreePct` free or more, in between in steps. */
+    idleAutoMinMinutes: 5,
+    idleAutoMaxMinutes: 60,
+    idleAutoFullAtFreePct: 0.5,
+    idleAutoStepMinutes: 5,
+    /** Automatic idle stop under pressure: warn / critical. */
+    idleWarnMinutes: 5,
+    idleCriticalMinutes: 1,
+    /** How often the budget is recomputed. */
+    refreshMs: 15_000,
+    /** Reading vm_stat / sysctl / ps: each gets this long. */
+    readTimeoutMs: 4000,
+  },
+  /** How often the host looks for idle chats. */
+  checkIntervalMs: 30_000,
+  /** SIGTERM → SIGKILL grace when a process group is stopped. */
+  killGraceMs: 3000,
+  /** Poll step while waiting for a group to exit. */
+  killPollMs: 50,
+  /** Host exit / app quit: chats get this long to stop cleanly, then every group left gets `quitKillGraceMs` (SIGTERM → SIGKILL). The sum stays under the desktop's HOST_STOP_GRACE_MS. */
+  quitStopWaitMs: 2000,
+  quitKillGraceMs: 1500,
+  /** The host's record of the process groups it started (data root), read at the next start to reap a crash's leftovers. */
+  childrenFile: 'children.json',
+  /** `ps` output read for Diagnostics memory and the reaper, capped at this many bytes. */
+  psMaxBytes: 16 * 1024 * 1024,
+  /** Settings ▸ Diagnostics refreshes "Running now" this often while it is open. */
+  diagnosticsRefreshMs: 5000,
+  /** Test-only env overrides (the live lifecycle check cannot wait 10 minutes). */
+  envIdleStopMs: 'IDX_CHAT_IDLE_STOP_MS',
+  envMaxLive: 'IDX_CHAT_MAX_LIVE',
+  envCheckIntervalMs: 'IDX_CHAT_CHECK_INTERVAL_MS',
+  /** Test-only: a JSON file `{ system?: { totalMb, availableMb, pressure, perChatMb }, config?: partial budget }` re-read at every refresh, to pretend another machine. */
+  envBudgetSimFile: 'IDX_CHAT_BUDGET_SIM_FILE',
+} as const;
+
+/** Settings ▸ Connections (audit Later): words for the MCP statuses the Claude CLI reports; unknown ones show as-is. */
+export const MCP = {
+  statusLabels: { connected: 'Connected', failed: 'Failed', 'needs-auth': 'Needs sign-in', pending: 'Starting', disabled: 'Disabled' } as Readonly<Record<string, string>>,
+} as const;
+
+/**
+ * Full-text session search (IDX-35, audit Later): ⌘K matches message text across every listed session, not only titles.
+ * The host matches user and assistant text parts (case-insensitive substring), newest first, one hit per message.
+ */
+export const SEARCH = {
+  minQueryChars: 2,
+  maxQueryChars: 200,
+  defaultLimit: 20,
+  maxLimit: 100,
+  /** Characters of context kept on each side of the match in a hit's snippet. */
+  snippetRadiusChars: 48,
+  /** ⌘K waits this long after the last keystroke before asking the host. */
+  debounceMs: 150,
+  /** Opening a message hit highlights its row this long. */
+  revealHighlightMs: 2000,
+  /** Opening a hit loads at most this many older history pages to reach it. */
+  revealMaxPages: 50,
+} as const;
+
+/** Transcript history (IDX-19): loaded bottom-first, one page at a time, older pages as the reader scrolls up. */
+export const HISTORY = {
+  /** Messages per page; the first page is the newest this many. */
+  pageSize: 60,
+  /** Fetch the previous page when the scroller is within this many px of its top. */
+  loadOlderPx: 600,
+  /** The first page shows a skeleton only if it takes longer than this. */
+  skeletonDelayMs: 150,
+  /** Copy-transcript fetches the not-yet-loaded history in pages this big (host max is 1000). */
+  exportPageSize: 1000,
+} as const;
+
+/**
+ * IDX-62: agent activity (subagents, background tasks, context, compaction, retries, limits, hook messages).
+ */
+export const AGENT_ACTIVITY = {
+  /** SDK tool names that start a subagent (renamed Task → Agent; both are matched). */
+  subagentTools: ['Agent', 'Task'],
+  /** getContextUsage detail after each turn: 'summary' answers from the last response's usage, no extra API calls. */
+  contextDetail: 'summary',
+  /** The context meter turns warning-toned at this percentage, error-toned at the second. */
+  contextWarnPercent: 70,
+  contextAlertPercent: 90,
+  /** Finished tasks the Running tray keeps listing under the running ones. */
+  trayRecentFinished: 6,
+  /** Hook output / detail kept on a notice (characters). */
+  noticeDetailMaxChars: 4000,
+  /** A task summary shown on a card or tray row (characters). */
+  taskSummaryMaxChars: 240,
+  /** The slash command "Compact now" sends. */
+  compactCommand: '/compact',
+  /** Clock tick of a settled card / closed tray (nothing on it moves; one slow tick keeps the hook cheap). */
+  idleTickMs: 60_000,
+  /** The usage-limit banner re-checks whether its window has reset this often. */
+  limitTickMs: 30_000,
+} as const;
+
+/**
+ * IDX-144: the XML-ish wrappers Claude Code writes into user-role transcript rows that are not the user's words. Read
+ * from the CLI itself (Claude Code 2.1.x bundle: `w8e` bash/local-command tags, `d4` display-stripped tags), not guessed.
+ * A row made only of these is the CLI's own bookkeeping: a slash command echo, its output, `!` bash mode, `#` memory, a
+ * background-task note or injected context. IDX renders them as calm system lines (or not at all), never as raw tags.
+ */
+export const CLI_MARKUP = {
+  /** A slash command the user ran (`/compact`, `/model opus`): shown as the prompt "/name args". */
+  command: { name: 'command-name', message: 'command-message', args: 'command-args', contents: 'command-contents', skill: 'skill-format' },
+  /** Output of a local slash command; stderr = the command failed. */
+  localStdout: 'local-command-stdout',
+  localStderr: 'local-command-stderr',
+  /** The CLI's note to the model that the next rows are a local command: never shown. */
+  localCaveat: 'local-command-caveat',
+  /** `!` bash mode: the command and its output. */
+  bash: { input: 'bash-input', stdout: 'bash-stdout', stderr: 'bash-stderr', exitCode: 'bash-exit-code' },
+  /** `#` memory: a line the user saved to CLAUDE.md. */
+  memoryInput: 'user-memory-input',
+  /** Context the CLI injects as a user row (never the user's words): a row made only of these is hidden. */
+  hidden: [
+    'system-reminder', 'system_reminder', 'task-notification', 'tick', 'channel', 'teammate-message', 'cross-session-message',
+    'agent-message', 'fetched-web-content', 'coordinator-relay', 'mcp-resource-update', 'mcp-polling-update', 'user-prompt-submit-hook',
+    'post-tool-use-hook', 'persisted-output', 'function_results', 'tool_use_error', 'sandbox_violations', 'total_tokens',
+    'remote-review', 'remote-review-progress', 'slack-ping', 'slack-tag-message', 'ide_selection', 'ide_opened_file', 'fork-boilerplate',
+  ] as readonly string[],
+  /** What /compact prints; the compaction notice already says it. */
+  compactOutput: /^\s*Compacted\b/,
+  /** The CLI's "no content" stdout (nothing worth a line). */
+  emptyOutput: ['(no content)', ''] as readonly string[],
+  /** Output lines longer than this go into the notice's detail; the title keeps the first line. */
+  titleMaxChars: 200,
+  copy: {
+    commandFailed: (name: string) => `${name} failed`,
+    commandOutput: (name: string) => `${name}`,
+    bashRan: (cmd: string) => `Ran ! ${cmd}`,
+    memorySaved: 'Saved to memory',
+  },
+} as const;
+
+/**
+ * IDX-50: the DMG window. electron-builder sizes the window from the 1x background (`background` + its `@2x`
+ * sibling, merged into a HiDPI tiff by dmg-builder), so `window` is the background's 1x size in points. Icon
+ * centres are in the same space; the background art (scripts/dmg-background.ts) is drawn around them.
+ */
+export const DMG_LAYOUT = {
+  background: 'build/background.png',
+  backgroundRetina: 'build/background@2x.png',
+  window: { width: 660, height: 400 },
+  iconSize: 104,
+  iconTextSize: 12,
+  app: { x: 180, y: 206 },
+  applications: { x: 480, y: 206 },
+} as const;
+
+// ---- IDX-68 Accounts (Settings ▸ Accounts; a "profile" on the wire and in the DB) ----
+
+/**
+ * Every account type. `*-default` = the user's existing setup (plain `claude` / `gemini` with the host env): zero
+ * setup, never changes the env. Sources (re-checked 13 Oct 2026): code.claude.com/docs/en/authentication,
+ * /amazon-bedrock, /google-vertex-ai; Gemini CLI 0.63.0 source (GEMINI_CLI_HOME, GEMINI_FORCE_FILE_STORAGE,
+ * GEMINI_DEFAULT_AUTH_TYPE) and geminicli.com auth docs.
+ */
+export const ACCOUNT_KINDS = [
+  'claude-default', 'claude-subscription', 'claude-api-key', 'claude-bedrock', 'claude-vertex', 'claude-custom',
+  'gemini-default', 'gemini-api-key', 'gemini-google', 'gemini-vertex',
+] as const;
+export type AccountKindId = (typeof ACCOUNT_KINDS)[number];
+
+export interface AccountKindInfo {
+  readonly provider: 'claude' | 'gemini';
+  readonly label: string;
+  readonly description: string;
+  /** Billed per token (API key, Bedrock, Vertex): never auto-selected, never a fallback, one confirm per project. */
+  readonly metered: boolean;
+  /** Has a CLI sign-in flow IDX can run in its terminal (the CLI's own login; IDX never sees the token). */
+  readonly signIn: boolean;
+  /** Users add these in Settings; the two defaults always exist and cannot be added or removed. */
+  readonly addable: boolean;
+}
+
+export const ACCOUNT_KIND_INFO: Record<AccountKindId, AccountKindInfo> = {
+  'claude-default': { provider: 'claude', label: 'Claude (your setup)', description: 'Whatever plain `claude` uses on this Mac.', metered: false, signIn: true, addable: false },
+  'claude-subscription': { provider: 'claude', label: 'Claude subscription', description: 'Another Pro / Max / Team login, kept in its own Claude Code config folder.', metered: false, signIn: true, addable: true },
+  'claude-api-key': { provider: 'claude', label: 'Claude API key', description: 'A Claude Console API key. Billed per token.', metered: true, signIn: false, addable: true },
+  'claude-bedrock': { provider: 'claude', label: 'Claude via Amazon Bedrock', description: 'Your AWS account. Billed per token by AWS.', metered: true, signIn: false, addable: true },
+  'claude-vertex': { provider: 'claude', label: "Claude via Google Cloud (Vertex)", description: 'Your Google Cloud project. Billed per token by Google.', metered: true, signIn: false, addable: true },
+  // IDX-78: any Anthropic-compatible endpoint (an LLM gateway, LiteLLM, or local models through Ollama). Metered unless
+  // the user marks it "Local (free)" (config.endpointMode); see meteredAccount.
+  'claude-custom': { provider: 'claude', label: 'Custom endpoint (gateway / local models)', description: 'An Anthropic-compatible URL: an LLM gateway, a LiteLLM proxy, or local models through Ollama.', metered: true, signIn: false, addable: true },
+  'gemini-default': { provider: 'gemini', label: 'Gemini (your setup)', description: 'Whatever plain `gemini` uses on this Mac.', metered: false, signIn: true, addable: false },
+  'gemini-api-key': { provider: 'gemini', label: 'Gemini API key', description: 'A Google AI Studio key. Billed per token beyond the free tier.', metered: true, signIn: false, addable: true },
+  'gemini-google': { provider: 'gemini', label: 'Gemini Google sign-in', description: 'A Google work or school account (Code Assist Standard / Enterprise), kept in its own Gemini folder.', metered: false, signIn: true, addable: true },
+  'gemini-vertex': { provider: 'gemini', label: 'Gemini via Google Cloud (Vertex)', description: 'Your Google Cloud project. Billed per token by Google.', metered: true, signIn: false, addable: true },
+};
+
+export const ACCOUNTS = {
+  /** Built-in default accounts (ids kept from the old profiles: `personal`, `gemini`). */
+  defaultIds: { claude: 'personal', gemini: 'gemini' } as const,
+  /** Where IDX keeps per-account CLI folders, under the IDX data root. */
+  dirName: 'accounts',
+  claudeDirName: 'claude',
+  geminiHomeName: 'gemini-home',
+  /** The user's default Claude Code config folder (relative to home) when CLAUDE_CONFIG_DIR is not set. */
+  claudeDefaultConfigRelative: '.claude',
+  /** Shared into an IDX-made Claude config folder from the user's own, so chat history and resume work across accounts. */
+  claudeSharedSubdirs: ['projects'] as readonly string[],
+  /** Same for an IDX-made Gemini home: its chats (session/load) live under `.gemini/tmp`. */
+  geminiSharedSubdirs: ['.gemini/tmp'] as readonly string[],
+  labelMax: 60,
+  /** Secret config fields: sealed in the secret store like profile env values (never shown back). */
+  secretFields: ['apiKey', 'awsAccessKeyId', 'awsSecretAccessKey', 'awsSessionToken', 'awsBearerToken', 'googleApiKey', 'authToken'] as readonly string[],
+  env: {
+    claudeConfigDir: 'CLAUDE_CONFIG_DIR',
+    claudeSecureStorage: 'CLAUDE_SECURESTORAGE_CONFIG_DIR',
+    anthropicApiKey: 'ANTHROPIC_API_KEY',
+    anthropicAuthToken: 'ANTHROPIC_AUTH_TOKEN',
+    anthropicBaseUrl: 'ANTHROPIC_BASE_URL',
+    useBedrock: 'CLAUDE_CODE_USE_BEDROCK',
+    useVertex: 'CLAUDE_CODE_USE_VERTEX',
+    geminiHome: 'GEMINI_CLI_HOME',
+    geminiFileStorage: 'GEMINI_FORCE_FILE_STORAGE',
+    geminiAuthType: 'GEMINI_DEFAULT_AUTH_TYPE',
+    geminiApiKey: 'GEMINI_API_KEY',
+    googleVertex: 'GOOGLE_GENAI_USE_VERTEXAI',
+  },
+  /**
+   * Inherited variables that would win over (or mix with) an account's own sign-in, removed from its CLI's env.
+   * Claude precedence (docs): cloud provider > ANTHROPIC_AUTH_TOKEN > ANTHROPIC_API_KEY > apiKeyHelper >
+   * CLAUDE_CODE_OAUTH_TOKEN > ANTHROPIC_PROFILE / federation > /login.
+   */
+  claudeCredentialEnv: [
+    'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY', 'CLAUDE_CODE_USE_MANTLE',
+    'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_PROFILE',
+    'ANTHROPIC_FEDERATION_RULE_ID', 'ANTHROPIC_ORGANIZATION_ID',
+    // Endpoint / header overrides would send this account's credential somewhere else.
+    'ANTHROPIC_BASE_URL', 'ANTHROPIC_BEDROCK_BASE_URL', 'ANTHROPIC_VERTEX_BASE_URL', 'ANTHROPIC_CUSTOM_HEADERS',
+  ] as readonly string[],
+  /** Only a subscription account replaces these (its own login folder / Keychain slot); other kinds keep the user's. */
+  claudeLoginDirEnv: ['CLAUDE_CONFIG_DIR', 'CLAUDE_SECURESTORAGE_CONFIG_DIR'] as readonly string[],
+  awsCredentialEnv: [
+    'AWS_PROFILE', 'AWS_DEFAULT_PROFILE', 'AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY', 'AWS_SESSION_TOKEN', 'AWS_BEARER_TOKEN_BEDROCK',
+    'AWS_ROLE_ARN', 'AWS_WEB_IDENTITY_TOKEN_FILE',
+  ] as readonly string[],
+  /** A cloud account pins its own models (ids differ per provider); inherited pins would point at another provider. */
+  claudeModelPinEnv: ['ANTHROPIC_MODEL', 'ANTHROPIC_DEFAULT_OPUS_MODEL', 'ANTHROPIC_DEFAULT_SONNET_MODEL', 'ANTHROPIC_DEFAULT_HAIKU_MODEL', 'ANTHROPIC_SMALL_FAST_MODEL'] as readonly string[],
+  /**
+   * Extra variables that make ANY account bill per token (so it is treated as metered: badge, confirm, never a
+   * default). Names only; values are never inspected.
+   */
+  meteredEnv: [
+    'ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY',
+    'CLAUDE_CODE_USE_MANTLE', 'AWS_BEARER_TOKEN_BEDROCK', 'GEMINI_API_KEY', 'GOOGLE_API_KEY', 'GOOGLE_GENAI_USE_VERTEXAI',
+  ] as readonly string[],
+  /** Non-secret account vars that may go on a command line (sign-in, terminal launches). */
+  nonSecretEnv: [
+    'CLAUDE_CONFIG_DIR', 'CLAUDE_SECURESTORAGE_CONFIG_DIR', 'GEMINI_CLI_HOME', 'GEMINI_FORCE_FILE_STORAGE', 'GEMINI_DEFAULT_AUTH_TYPE',
+    'GOOGLE_CLOUD_PROJECT', 'GOOGLE_CLOUD_LOCATION', 'GOOGLE_GENAI_USE_VERTEXAI', 'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX',
+    'AWS_PROFILE', 'AWS_REGION', 'CLOUD_ML_REGION', 'ANTHROPIC_VERTEX_PROJECT_ID',
+  ] as readonly string[],
+  claudeVertexEnv: ['CLOUD_ML_REGION', 'ANTHROPIC_VERTEX_PROJECT_ID'] as readonly string[],
+  claudeModelEnv: { model: 'ANTHROPIC_MODEL', opus: 'ANTHROPIC_DEFAULT_OPUS_MODEL', sonnet: 'ANTHROPIC_DEFAULT_SONNET_MODEL', haiku: 'ANTHROPIC_DEFAULT_HAIKU_MODEL' } as const,
+  geminiCredentialEnv: [
+    'GEMINI_API_KEY', 'GOOGLE_API_KEY', 'GOOGLE_GENAI_USE_VERTEXAI', 'GOOGLE_GENAI_USE_GCA', 'GOOGLE_GEMINI_BASE_URL', 'GEMINI_CLI_HOME',
+    'GEMINI_FORCE_FILE_STORAGE', 'GEMINI_DEFAULT_AUTH_TYPE', 'GOOGLE_CLOUD_PROJECT', 'GOOGLE_CLOUD_LOCATION',
+  ] as readonly string[],
+  /**
+   * In ACP mode the Gemini CLI picks its auth from `security.auth.selectedType` in its settings (falling back to an API
+   * key), not from env (Gemini CLI 0.63.0 source). So every Gemini account IDX manages gets its own GEMINI_CLI_HOME whose
+   * settings file names its auth type. IDX writes only that key, in its own folder (never a token, never ~/.gemini).
+   */
+  geminiSettingsRelative: '.gemini/settings.json',
+  /** Gemini CLI AuthType values (GEMINI_DEFAULT_AUTH_TYPE). */
+  geminiAuthTypes: { apiKey: 'gemini-api-key', google: 'oauth-personal', vertex: 'vertex-ai' } as const,
+  /**
+   * IDX-78 "Custom endpoint" (docs re-read live 13 Oct 2026: code.claude.com/docs/en/llm-gateway-connect,
+   * /llm-gateway-protocol, /model-config, /env-vars; ollama.com/blog/claude). Claude Code gets ANTHROPIC_BASE_URL plus
+   * the credential in ANTHROPIC_AUTH_TOKEN (`Authorization: Bearer`, the docs' default) or ANTHROPIC_API_KEY
+   * (`x-api-key`). The first model id becomes ANTHROPIC_MODEL and what the opus/sonnet/haiku aliases resolve to
+   * (ANTHROPIC_DEFAULT_*_MODEL; haiku also runs background tasks), so nothing asks the endpoint for a Claude model it
+   * does not serve. ANTHROPIC_SMALL_FAST_MODEL is deprecated (env-vars) and never set.
+   */
+  custom: {
+    /**
+     * Sent when the user gives no token, so the CLI never falls back to (and sends) the user's claude.ai login to a
+     * non-Anthropic host. Local servers ignore it.
+     */
+    placeholderToken: 'idx-no-token',
+    authHeaders: ['bearer', 'x-api-key'] as const,
+    modes: ['local', 'gateway'] as const,
+    /** "Check": GET these under the base URL, first answer wins (Anthropic-format model list, Ollama tags, health). */
+    checkPaths: ['/v1/models', '/api/tags', '/health'] as readonly string[],
+    checkTimeoutMs: 4000,
+    /** Check answers bigger than this are cut (a misconfigured URL can serve a whole web page). */
+    checkMaxBytes: 256 * 1024,
+    modelsMax: 50,
+    /** "Check" never calls these (the account exists to reach something else; Anthropic is the default account's job). */
+    blockedHostSuffixes: ['anthropic.com', 'claude.ai', 'claude.com'] as readonly string[],
+    presets: [
+      {
+        id: 'ollama', label: 'Ollama (local)', baseUrl: 'http://localhost:11434', authToken: 'ollama', mode: 'local', authHeader: 'bearer',
+        help: 'Ollama 0.14 or later speaks the Anthropic Messages API. Pull a coding model with at least 32K context (for example `ollama pull qwen3-coder`) and list its name under Models. The token is the literal word "ollama".',
+      },
+      {
+        id: 'litellm', label: 'LiteLLM proxy', baseUrl: 'http://localhost:4000', authToken: '', mode: 'gateway', authHeader: 'bearer',
+        help: "A LiteLLM proxy's Anthropic-format endpoint. Use one of its virtual keys as the token; model ids are the model_name entries of its config. Billed by whatever it forwards to.",
+      },
+    ] as ReadonlyArray<{ id: string; label: string; baseUrl: string; authToken: string; mode: 'local' | 'gateway'; authHeader: 'bearer' | 'x-api-key'; help: string }>,
+    /**
+     * "Local (free)" counts only for: these host NAMES, or an IP literal (checked with net.isIP first, so a name such as
+     * 10.evil.com never matches) in loopback / RFC 1918 / link-local / IPv6 ULA ranges.
+     */
+    localHostnames: [/^localhost$/, /\.localhost$/, /\.local$/] as readonly RegExp[],
+    localIpv4: [/^127\./, /^10\./, /^192\.168\./, /^172\.(1[6-9]|2\d|3[01])\./, /^169\.254\./] as readonly RegExp[],
+    localIpv6: [/^::1$/, /^f[cd][0-9a-f]{2}:/, /^fe80:/] as readonly RegExp[],
+    /** HTTP status ranges the Check reads. */
+    http: { okMin: 200, okMax: 299, redirectMin: 300, redirectMax: 399, refused: [401, 403] as readonly number[] },
+    modelIdMax: 200,
+    copy: {
+      baseUrlPlaceholder: 'http://localhost:11434',
+      baseUrlHint: 'ANTHROPIC_BASE_URL: an Anthropic-compatible (Messages API) address.',
+      modelsPlaceholder: 'qwen3-coder, gpt-oss:20b',
+      localNote: 'Free while the base URL is on this Mac or your network.',
+      localRule: 'Local counts only for a local address (localhost, 127.0.0.1, your network); any other URL follows the metered rules.',
+      modes: [
+        ['local', 'Local (free)', 'A server on this Mac or your network. Never marked metered.'],
+        ['gateway', 'Gateway (metered)', 'Billed per token: badge, never picked on its own, one confirm per project.'],
+      ] as ReadonlyArray<readonly ['local' | 'gateway', string, string]>,
+      headers: [
+        ['bearer', 'Authorization: Bearer', 'ANTHROPIC_AUTH_TOKEN (the default; Ollama and most gateways)'],
+        ['x-api-key', 'x-api-key', 'ANTHROPIC_API_KEY'],
+      ] as ReadonlyArray<readonly ['bearer' | 'x-api-key', string, string]>,
+    },
+  },
+  /**
+   * IDX-78 usage per account, from Claude's own `rate_limit_event`s (never a poll: IDX calls no API to learn usage).
+   * Real events (parity fixture 13 Oct, SDK 0.3.296) carry `rateLimitType` + `resetsAt` (epoch s) and per-window
+   * `unifiedWindows.{five_hour,seven_day,…}.utilization` (0–1); older ones `utilization` at the top level.
+   */
+  usage: {
+    warnAtPercent: 80,
+    /** IDX-82: from here the meter turns red (nearly out), so 81% and 96% no longer share one amber. */
+    criticalAtPercent: 95,
+    /** Percent is clamped here (a bad report must not draw a huge bar or overflow the schema). */
+    percentMax: 1000,
+    percent: 100,
+    overageStatusMax: 40,
+    /** Window ids in display order, with their names. */
+    windows: [
+      { id: 'five_hour', label: 'Current session', short: '5-hour' },
+      { id: 'seven_day', label: 'This week', short: 'Weekly' },
+      { id: 'seven_day_opus', label: 'This week · Opus', short: 'Weekly Opus' },
+      { id: 'seven_day_sonnet', label: 'This week · Sonnet', short: 'Weekly Sonnet' },
+      { id: 'seven_day_overage_included', label: 'This week', short: 'Weekly' },
+      { id: 'overage', label: 'Extra usage', short: 'Extra usage' },
+    ] as ReadonlyArray<{ id: string; label: string; short: string }>,
+    /** Where IDX keeps the last known plan + usage per account (`<data>/accounts/<file>`, 0600; no secrets). */
+    metaFile: 'account-meta.json',
+    /** Per-account model lists asked of the CLI are reused for this long. */
+    modelsTtlMs: 6 * 60 * 60 * 1000,
+  },
+  copy: {
+    meteredBadge: 'Metered',
+    localBadge: 'Local',
+    switchAccount: 'Switch account',
+    signOut: 'Sign out',
+    signIn: 'Sign in',
+    usageWarning: (name: string, window: string, percent: number) => `${name} has used ${percent}% of its ${window.toLowerCase()} limit.`,
+    usageResets: 'Resets',
+    noUsageYet: 'Usage shows after the first reply on this account.',
+    meteredTitle: (name: string) => `Use ${name} in this project?`,
+    meteredBody: `This account is billed per token. ${PRODUCT_NAME} never picks it on its own or falls back to it; it is used only for chats you start with it.`,
+    meteredConfirm: 'Use it here',
+    meteredRequired: 'This account is billed per token. Confirm it once for this project in the account picker first.',
+    continueWith: 'Continue with another account…',
+    signedIn: 'Signed in',
+    notSignedIn: 'Not signed in',
+    expired: 'Sign-in expired',
+    configured: 'Configured',
+    incomplete: 'Needs details',
+    unknown: 'Not checked',
+  },
+} as const;
+/**
+ * IDX-67 observability phase 1 (IDX-14 design, Confluence 224657592): local only, nothing ever leaves the Mac.
+ * Structured logs, error records, per-day usage aggregates and the diagnostics bundle. Never content: no prompt or
+ * answer text, no file contents, no secrets; paths are shown with the home folder as `~`.
+ */
+export const OBSERVABILITY = {
+  /** JSON-lines logs under `<data>/logs/`: rotated at this size, keeping this many old files, none older than maxAgeDays. */
+  log: {
+    maxBytes: 10 * 1024 * 1024,
+    maxFiles: 5,
+    maxAgeDays: 14,
+    mainFile: 'main.jsonl',
+    hostFile: 'host.jsonl',
+    /** The host's raw stdout/stderr (native crashes, early boot output) is rotated with the same limits. */
+    hostRawFile: 'host.log',
+    /**
+     * IDX-82: when this version first ran (`{ version, since }`, in the logs folder). Report an Issue leaves out log lines
+     * written before it, so a bundle never carries lines from an earlier build (older builds logged more detail).
+     */
+    versionSinceFile: 'version-since.json',
+    /** One log line's message is cut to this many characters (after redaction). */
+    messageMaxChars: 2000,
+  },
+  /** Error records: `<data>/diagnostics/errors.jsonl`, appended by main and host, compacted by main at start. */
+  errors: {
+    dir: 'diagnostics',
+    file: 'errors.jsonl',
+    maxRecords: 500,
+    retentionDays: 30,
+    /** Settings ▸ Diagnostics lists this many, newest first. */
+    shown: 50,
+    messageMaxChars: 500,
+    stackMaxChars: 4000,
+    /** The same error (component + message) repeating faster than this is counted on the last record, not re-added. */
+    dedupeWindowMs: 10_000,
+    /** Repeats of one error are written as a single count line at most this often. */
+    bumpFlushMs: 1_000,
+    /** Renderer → main reports are capped per window per minute (a render loop must not flood the disk). */
+    rendererReportsPerMinute: 20,
+    rendererBudgetWindowMs: 60_000,
+    /** A renderer's component label (an ErrorBoundary's `label`). */
+    componentMaxChars: 60,
+    /** Repeat keys remembered per process for the dedupe window (oldest half dropped beyond this). */
+    dedupeKeysMax: 200,
+    /** Minidump file names remembered so a dump is reported once. */
+    dumpsSeenMax: 200,
+  },
+  /** Electron crashpad minidumps, kept (never uploaded) under `<data>/crashes`. */
+  crashes: { dir: 'crashes', maxDumps: 20 },
+  /** Per-day aggregates in the host database; never content. */
+  metrics: {
+    retentionDays: 90,
+    weekDays: 7,
+    /** Tool and model names are stored as keys; anything else (or longer) becomes `other`. */
+    namePattern: /^[A-Za-z0-9._:@/-]{1,80}$/,
+    /** First-token latency is only counted when the first delta arrives within this long of the send. */
+    firstTokenMaxMs: 10 * 60_000,
+    /** Messages remembered per session so a re-delivered message is never counted twice. */
+    seenMessagesMax: 2000,
+    /** Settings ▸ Diagnostics ▸ Your week: tools listed, and the shortest bar of the prompts-per-day strip (%). */
+    topToolsShown: 5,
+    barMinPercent: 4,
+  },
+  /** In-app timings the renderer reports (the budgets are PERF.budgets). */
+  timings: ['startup', 'chatSwitch', 'firstToken'] as const,
+  /** Help ▸ Report an Issue…: a zip in ~/Downloads (nothing is uploaded). */
+  bundle: {
+    namePrefix: 'IDX-diagnostics',
+    /** The newest part of each log file that goes in (bytes, per file). */
+    logTailBytes: 512 * 1024,
+    /** "What happened" text the user types. */
+    noteMaxChars: 4000,
+    /** The Report dialog previews this many characters of each file. */
+    previewChars: 4000,
+    /** Days of usage counts that go in. */
+    metricsDays: 30,
+  },
+  /** The calm in-app notice for a user-visible failure. */
+  notice: {
+    title: (where: string) => `Something went wrong in ${where}`,
+    detailsLabel: 'Details',
+    reportLabel: 'Report…',
+  },
+  /** Human names for components in notices and Diagnostics. */
+  components: {
+    main: 'the app',
+    host: 'the background service',
+    renderer: 'this window',
+    gpu: 'graphics',
+    crash: 'a crash',
+  } as Record<string, string>,
+  menuCommand: 'report-issue',
+} as const;
+export type TimingName = (typeof OBSERVABILITY.timings)[number];
+
+// ---------------------------------------------------------------------------------------------------------------
+// ticket 76 (menus): floating menus, keyboard navigation and the flat model picker.
+// ---------------------------------------------------------------------------------------------------------------
+
+/** Menus and listboxes: keyboard paging and type-ahead. */
+export const MENUS = {
+  /** PageUp / PageDown move the active item by this many rows. */
+  pageStep: 8,
+  /** Type-ahead letters typed within this window build one prefix ("so" jumps to "Sonnet…"). */
+  typeaheadResetMs: 700,
+} as const;
+
+
+// ---- Trust & permissions (IDX-169, IDX-170) ----
+
+export const TRUST_LEVEL_IDS = ['careful', 'balanced', 'full'] as const;
+export type TrustLevelId = (typeof TRUST_LEVEL_IDS)[number];
+/** A new install asks for the risky things only: edits inside the project are accepted. */
+export const DEFAULT_TRUST_LEVEL: TrustLevelId = 'balanced';
+
+/**
+ * The one control Settings ▸ Trust & permissions and a project's Trust menu offer. A level is a plain-words name for an
+ * IDX permission mode; the CLI-specific mapping (Claude acceptEdits / bypassPermissions, Gemini auto_edit / yolo) is the
+ * existing mode table (`toSdkMode`, `GEMINI_CLI.acpModes`). Verified: Claude Code 2.1.295, Gemini CLI 0.64.0.
+ */
+export const TRUST_LEVELS: Readonly<Record<TrustLevelId, {
+  readonly label: string; readonly summary: string; readonly mode: PermissionModeId; readonly claude: string; readonly gemini: string;
+}>> = {
+  careful: { label: 'Careful', summary: 'Asks before every risky step.', mode: 'ask', claude: 'default', gemini: 'default' },
+  balanced: { label: 'Balanced', summary: 'Accepts file edits inside the project; asks for commands and anything outside it.', mode: 'accept-edits', claude: 'acceptEdits', gemini: 'auto_edit' },
+  full: { label: 'Full access', summary: 'Never asks in your projects.', mode: 'bypass', claude: 'bypassPermissions', gemini: 'yolo (Gemini only allows it in a trusted folder; IDX trusts the folder)' },
+};
+
+/**
+ * ticket 169: IDX mode → `claude --permission-mode` value for a terminal (claude 2.1.295 --help choices: acceptEdits, auto,
+ * bypassPermissions, manual, dontAsk, plan). Ask first is `manual`: without a flag a terminal falls back to the user's own
+ * global default, which is how a Bypass chat once opened in Auto.
+ */
+export const CLAUDE_TERMINAL_MODE: Readonly<Record<PermissionModeId, string>> = {
+  ask: 'manual', 'accept-edits': 'acceptEdits', plan: 'plan', auto: 'auto', 'dont-ask': 'dontAsk', bypass: 'bypassPermissions',
+};
+
+export function trustLevelMode(level: TrustLevelId): PermissionModeId { return TRUST_LEVELS[level].mode; }
+/** The level a mode is exactly equal to, or null for Plan / Auto / Don't ask (shown as "Custom"). */
+export function trustLevelOfMode(mode: PermissionModeId): TrustLevelId | null {
+  return TRUST_LEVEL_IDS.find((l) => TRUST_LEVELS[l].mode === mode) ?? null;
+}
+
+export const TRUST = {
+  section: 'Trust & permissions',
+  fullRisk: 'Full access runs every command and edits any file without asking. Use it only in folders you trust.',
+  fullConfirmTitle: 'Turn on Full access?',
+  rememberChoice: 'Remember for this project',
+  projectMenuLabel: 'Trust',
+  /** The Claude config file with `projects[<folder>].hasTrustDialogAccepted` (under CLAUDE_CONFIG_DIR when set, else home). */
+  claudeStateFile: '.claude.json',
+  claudeTrustKey: 'hasTrustDialogAccepted',
+  /** Gemini CLI 0.64: `<GEMINI_CLI_HOME or home>/.gemini/trustedFolders.json`, `{ "<folder>": "TRUST_FOLDER" }`. */
+  geminiTrustFile: ['.gemini', 'trustedFolders.json'] as readonly string[],
+  geminiTrustValue: 'TRUST_FOLDER',
+  /** Project-local rules Claude Code keeps when "Always allow" is picked (SDK `localSettings` destination). */
+  claudeLocalSettings: ['.claude', 'settings.local.json'] as readonly string[],
+  backupSuffix: '.idx-backup',
+  /** A rewritten file keeps its permission bits (these); a new one gets DATA_PERMISSIONS.fileMode. */
+  permBits: 0o777,
+  /** Privacy & Security panes (System Settings URL scheme), the only ones IDX links to. */
+  panes: {
+    fullDisk: { label: 'Full Disk Access', url: 'x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles' },
+    files: { label: 'Files & Folders', url: 'x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders' },
+    notifications: { label: 'Notifications', url: 'x-apple.systempreferences:com.apple.Notifications-Settings.extension' },
+    privacy: { label: 'Privacy & Security', url: 'x-apple.systempreferences:com.apple.preference.security' },
+  },
+  /** A path only a process with Full Disk Access can list; denied silently, FDA never shows a prompt. */
+  fullDiskProbe: ['Library', 'Safari'] as readonly string[],
+  guide: {
+    title: 'macOS permissions',
+    best: 'The one fix: give IDX Full Disk Access once. macOS then stops asking about Desktop, Documents, Downloads and drives, for IDX and for the Claude and Gemini programs it starts.',
+    granted: 'Full Disk Access is on.',
+    notGranted: 'Full Disk Access is off.',
+    unknown: 'Could not tell whether Full Disk Access is on.',
+    never: 'IDX never asks for Screen Recording, Camera, Microphone, Accessibility or Automation.',
+    open: 'Open Full Disk Access',
+    openPrivacy: 'Open Privacy & Security',
+    introTitle: 'Fewer macOS prompts',
+    introBody: 'macOS asks the first time an app reads Desktop, Documents, Downloads or a drive. Give IDX Full Disk Access once and those questions stop.',
+    skip: 'Skip for now',
+  },
+} as const;
+
+// ---- Smart approvals (IDX-179): the risk judge's rules, the timeout, and the log ----
+
+export const APPROVAL_LEVELS = ['safe', 'caution', 'serious'] as const;
+export type ApprovalLevel = (typeof APPROVAL_LEVELS)[number];
+
+export const APPROVALS = {
+  section: 'Approvals',
+  /** "If I don't answer within N seconds": 0 = Never. The default answer is the judge's. */
+  timeout: { defaultSec: 30, minSec: 5, maxSec: 120, never: 0, choices: [5, 10, 15, 30, 60, 90, 120, 0] as readonly number[] },
+  /** A CAUTION request is allowed on timeout only when no IDX window is focused AND this is on. Off by default. */
+  cautionWhenAway: false,
+  /** While CAUTION waits for the user to leave, the window state is looked at this often. */
+  cautionRecheckMs: 5000,
+  /** One second: the countdown tick and the seconds-to-ms factor. */
+  secondMs: 1000,
+  logShown: 50,
+  logLineChars: 80,
+  logMax: 200,
+  maxPathDepth: 64,
+  logFile: 'approvals.jsonl',
+  copy: {
+    timeoutLabel: 'If I don’t answer',
+    timeoutHelp: 'Safe requests are allowed after this long and the chat goes on. Serious ones always wait for you.',
+    cautionLabel: 'Allow cautious requests when I’m away',
+    cautionHelp: 'Only when no IDX window is in focus. Off: they wait for you.',
+    never: 'Never',
+    countdown: (s: number) => `auto-allowing in ${s} s`,
+    alwaysAsk: 'Always ask for this kind',
+    askedAlready: 'Always asked',
+    empty: 'Nothing judged yet.',
+  },
+  /** Tool aliases: Gemini CLI names → the Claude tool they behave like. */
+  toolAlias: {
+    run_shell_command: 'Bash', read_file: 'Read', read_many_files: 'Read', list_directory: 'LS', glob: 'Glob', search_file_content: 'Grep',
+    write_file: 'Write', replace: 'Edit', google_web_search: 'WebSearch', web_fetch: 'WebFetch',
+  } as Readonly<Record<string, string>>,
+  /** Tools that only read (the path argument, if any, is checked for credentials). */
+  readTools: ['Read', 'Glob', 'Grep', 'LS', 'NotebookRead', 'TodoRead'],
+  writeTools: ['Write', 'Edit', 'MultiEdit', 'NotebookEdit'],
+  /** Tools with no side effect outside the chat. */
+  internalTools: ['TodoWrite', 'Task', 'Agent', 'WebSearch', 'EnterPlanMode', 'Skill', 'ToolSearch', 'BashOutput', 'KillShell', 'KillBash', 'TaskOutput', 'TaskStop'],
+  /** A question or a plan is for the user, never answered by the judge. */
+  contentTools: ['AskUserQuestion', 'ExitPlanMode'],
+  pathKeys: ['file_path', 'notebook_path', 'path', 'absolute_path', 'dir_path', 'directory'],
+  /** A path (lower-cased, resolved) containing any of these is a credential or a safeguard. */
+  credentialDirs: ['/.ssh/', '/.aws/', '/.gnupg/', '/library/keychains/', '/.kube/', '/.docker/config', '/.config/gcloud/', '/.config/gh/', '/.config/claude-vault/', '/.azure/', '/.config/claude-sheets/'],
+  credentialFiles: '^(\\.netrc|\\.npmrc|\\.pypirc|\\.git-credentials|\\.atlassian-token|.*\\.pem|.*\\.p12|id_(rsa|ed25519|ecdsa)(\\.pub)?|credentials(\\.json)?|secrets?\\.(json|ya?ml|env)|\\.env(\\..+)?)$',
+  credentialFileOk: '^\\.env\\.(example|sample|template)$',
+  safeguardPaths: ['/.claude/settings', '/.claude/hooks', '/.git/hooks/', '/.claude/agents/'],
+  dotfiles: ['.zshrc', '.zprofile', '.zshenv', '.bashrc', '.bash_profile', '.profile', '.gitconfig'],
+  scratchRoots: ['/tmp/', '/private/tmp/', '/var/folders/', '/private/var/folders/'],
+  cliScratchDirs: ['.claude', '.gemini'],
+  /** Commands that only read; their path arguments are checked for credentials. */
+  readCommands: ['ls', 'cat', 'head', 'tail', 'wc', 'grep', 'rg', 'egrep', 'fgrep', 'sort', 'uniq', 'diff', 'echo', 'printf', 'pwd', 'which', 'type', 'stat', 'file', 'du', 'df', 'date', 'whoami', 'uname', 'tree', 'jq', 'cut', 'tr', 'basename', 'dirname', 'realpath', 'readlink', 'cd', 'true', 'false', 'test', '[', 'export', 'set', 'unset', 'sleep', 'id', 'hostname', 'less', 'more', 'column', 'comm', 'paste', 'nl', 'od', 'hexdump', 'xxd', 'md5', 'shasum', 'sha256sum', 'cksum', 'seq', 'expr', 'bc', 'ps', 'lsof', 'pgrep', 'fd', 'ag', 'exa', 'eza', 'bat'],
+  /** `<runner> <script>` that only builds, tests, lints or formats inside the project. */
+  devRunners: ['npm', 'pnpm', 'yarn', 'bun', 'npx', 'cargo', 'go', 'make', 'swift', 'xcodebuild', 'gradle', 'mvn', 'pytest', 'vitest', 'jest', 'tsc', 'eslint', 'prettier', 'ruff', 'black', 'mypy', 'tsx', 'turbo', 'nx', 'biome', 'oxlint', 'rustfmt', 'playwright', 'maestro'],
+  devSubcommands: ['run', 'test', 'build', 'lint', 'format', 'fmt', 'typecheck', 'check', 'vet', 'clippy', 'tsc', 'vitest', 'jest', 'prettier', 'eslint', 'biome', 'tsx', 'turbo', 'playwright', 'exec', 'bench', 'doc', 'ci', 'dev', 'start', 'watch', 'why', 'list', 'ls', 'outdated', 'audit', 'info', 'version', '-v', '--version'],
+  installSubcommands: ['install', 'i', 'add', 'ci', 'update', 'up', 'remove', 'rm', 'uninstall', 'link', 'fetch'],
+  gitSafe: ['status', 'diff', 'log', 'show', 'branch', 'add', 'commit', 'checkout', 'switch', 'restore', 'stash', 'merge', 'rebase', 'tag', 'blame', 'describe', 'rev-parse', 'ls-files', 'shortlog', 'cherry-pick', 'mv', 'rm', 'worktree', 'fetch', 'remote', 'config', 'apply', 'reflog', 'grep', 'init', 'bisect', 'show-ref', 'rev-list', 'name-rev', 'for-each-ref', 'revert', 'ls-tree', 'cat-file', 'symbolic-ref'],
+  /** Always SERIOUS as the command word; the value is the rule id. */
+  seriousCommands: {
+    sudo: 'sudo', doas: 'sudo', su: 'sudo', visudo: 'sudo', mkfs: 'system.settings', diskutil: 'system.settings', dd: 'system.settings', launchctl: 'system.settings', defaults: 'system.settings',
+    scutil: 'system.settings', networksetup: 'system.settings', systemsetup: 'system.settings', pmset: 'system.settings', csrutil: 'system.settings', spctl: 'system.settings',
+    osascript: 'system.settings', shutdown: 'system.settings', reboot: 'system.settings', kill: 'system.settings', killall: 'system.settings', pkill: 'system.settings', crontab: 'system.settings', chflags: 'system.settings',
+    security: 'keychain', gpg: 'keychain', ssh: 'ssh', scp: 'ssh', sftp: 'ssh', 'ssh-add': 'ssh', 'ssh-keygen': 'ssh',
+    aws: 'cloud.spend', gcloud: 'cloud.spend', az: 'cloud.spend', doctl: 'cloud.spend', fly: 'cloud.spend', flyctl: 'cloud.spend', modal: 'cloud.spend', terraform: 'cloud.spend', pulumi: 'cloud.spend',
+    stripe: 'cloud.spend', kubectl: 'cloud.spend', helm: 'cloud.spend', vercel: 'publish', netlify: 'publish', wrangler: 'publish', firebase: 'publish', heroku: 'publish', mail: 'send', sendmail: 'send',
+  } as Readonly<Record<string, string>>,
+  /** `<cmd> <sub>` pairs that publish or send. */
+  publishPairs: ['npm publish', 'pnpm publish', 'yarn publish', 'cargo publish', 'docker push', 'gh release', 'gh pr merge', 'gh issue comment', 'gh pr comment', 'gh api', 'twine upload', 'gh repo delete', 'gh repo create', 'gh workflow run', 'gh pr create', 'gh issue create'],
+  /** MCP tool names: after the server prefix, these verbs read; these spend, send or delete. */
+  mcpReadVerb: '^(get|list|search|find|read|query|fetch|view|describe|show|lookup|resolve|check|status|whoami|info|download|analy[sz]e)([_-]|$)',
+  mcpSeriousVerb: '(send|post|publish|pay|charge|purchase|buy|delete|remove|trash|destroy|deploy|transfer|refund|invoice|generate|run_python|exec|sandbox_exec|share|invite|cancel|spawn|create_website|participate|subscribe|tiktok)',
+  moveManyArgs: 6,
+  /** Recursive deletes of these inside the project are routine clean-ups. */
+  disposableDirs: ['node_modules', 'dist', 'build', 'out', '.next', '.turbo', 'target', '.cache', 'coverage', '__pycache__', '.pytest_cache', '.vite', '.parcel-cache', 'tmp', '.tmp', 'DerivedData', '.gradle'],
+} as const;

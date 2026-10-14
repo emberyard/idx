@@ -1,0 +1,298 @@
+import { APPROVALS, type ApprovalLevel } from './config.js';
+
+/**
+ * IDX-179: the risk judge. Pure: it reads a tool request and says how risky it is, with a rule id and a reason. Every
+ * list it consults is in config (`APPROVALS`). Paths are resolved by `resolvePath` (symlinks followed by the host).
+ * Unknown is never SAFE: an unrecognised command or tool is CAUTION.
+ */
+export interface Judgement { level: ApprovalLevel; ruleId: string; reason: string }
+export interface JudgeContext {
+  cwd: string;
+  home: string;
+  /** Absolute path → real path (symlinks resolved). Default: unchanged. */
+  resolvePath?: ((p: string) => string) | undefined;
+}
+
+const RANK: Record<ApprovalLevel, number> = { safe: 0, caution: 1, serious: 2 };
+const j = (level: ApprovalLevel, ruleId: string, reason: string): Judgement => ({ level, ruleId, reason });
+const worst = (a: Judgement, b: Judgement): Judgement => (a.ruleId === 'bash.noop' || RANK[b.level] > RANK[a.level] ? b : a);
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const credFile = new RegExp(APPROVALS.credentialFiles, 'i');
+const credOk = new RegExp(APPROVALS.credentialFileOk, 'i');
+
+type Zone = 'credential' | 'safeguard' | 'dotfile' | 'project' | 'scratch' | 'cli-scratch' | 'home' | 'outside' | 'unknown';
+
+function normalize(p: string): string {
+  const out: string[] = [];
+  for (const part of p.split('/')) {
+    if (part === '' || part === '.') continue;
+    if (part === '..') out.pop(); else out.push(part);
+  }
+  return '/' + out.join('/');
+}
+
+export function zoneOf(raw: string, ctx: JudgeContext): Zone {
+  if (/\$|`|\*|\?|\{/.test(raw.replace(/^\$HOME(?=\/|$)/, ''))) return raw.includes('*') || raw.includes('?') ? zoneOfGlob(raw, ctx) : 'unknown';
+  let p = raw.replace(/^\$HOME(?=\/|$)/, ctx.home).replace(/^~(?=\/|$)/, ctx.home);
+  if (p.startsWith('~')) return 'unknown';
+  p = normalize(p.startsWith('/') ? p : `${ctx.cwd}/${p}`);
+  p = (ctx.resolvePath ?? ((x) => x))(p);
+  const low = p.toLowerCase() + '/';
+  const base = p.split('/').pop() ?? '';
+  if (APPROVALS.credentialDirs.some((d) => low.includes(d)) || (credFile.test(base) && !credOk.test(base))) return 'credential';
+  if (APPROVALS.safeguardPaths.some((d) => low.includes(d))) return 'safeguard';
+  if (p.startsWith(ctx.home + '/') && (APPROVALS.dotfiles as readonly string[]).includes(base) && p === `${ctx.home}/${base}`) return 'dotfile';
+  const inside = (root: string): boolean => p === root || p.startsWith(root.endsWith('/') ? root : root + '/');
+  if (inside(ctx.cwd)) return 'project';
+  if (APPROVALS.scratchRoots.some((r) => p.startsWith(r) || p + '/' === r)) return 'scratch';
+  if (APPROVALS.cliScratchDirs.some((d) => inside(`${ctx.home}/${d}`))) return 'cli-scratch';
+  if (inside(ctx.home)) return 'home';
+  return 'outside';
+}
+/** A glob is judged by the directory part before the first wildcard. */
+function zoneOfGlob(raw: string, ctx: JudgeContext): Zone {
+  const cut = raw.search(/[*?{]/);
+  const dir = raw.slice(0, cut).replace(/[^/]*$/, '') || '.';
+  return zoneOf(dir, ctx);
+}
+
+function readPath(path: string, ctx: JudgeContext): Judgement {
+  const z = zoneOf(path, ctx);
+  if (z === 'credential') return j('serious', 'read.credential', `Reads a credential or secret file: ${path}`);
+  if (z === 'unknown') return j('caution', 'read.unknown', `Reads a path that can't be resolved: ${path}`);
+  return j('safe', 'read.safe', 'Only reads');
+}
+
+function writePath(path: string, ctx: JudgeContext, del = false): Judgement {
+  switch (zoneOf(path, ctx)) {
+    case 'credential': return j('serious', 'write.credential', `Touches a credential or secret: ${path}`);
+    case 'safeguard': return j('serious', 'write.safeguard', `Changes a safeguard (settings or hooks): ${path}`);
+    case 'dotfile': return j('serious', 'write.dotfile', `Changes a shell start-up file: ${path}`);
+    case 'project': return j('safe', del ? 'delete.project' : 'write.project', 'Inside the project');
+    case 'scratch': return j('safe', 'write.scratch', 'Scratch or temp file');
+    case 'cli-scratch': return del ? j('serious', 'delete.outside', `Deletes outside the project: ${path}`) : j('caution', 'write.cli-scratch', 'Writes in the agent’s own folder');
+    case 'home': return del ? j('serious', 'delete.outside', `Deletes outside the project: ${path}`) : j('caution', 'write.home', `Writes outside the project, in your home folder: ${path}`);
+    case 'outside': return j('serious', del ? 'delete.outside' : 'write.outside', `Outside your home folder: ${path}`);
+    default: return j('caution', 'write.unknown', `Writes a path that can't be resolved: ${path}`);
+  }
+}
+
+// ---- Bash ----
+
+interface Segment { words: string[]; redirects: string[] }
+
+/** Splits a command line into simple commands (quotes respected) and pulls out `>` targets. */
+export function splitCommand(cmd: string): { segments: Segment[]; substitution: boolean; pipeToShell: boolean } {
+  const segments: Segment[] = [];
+  let words: string[] = [];
+  let redirects: string[] = [];
+  let cur = '';
+  let has = false;
+  let quote: string | null = null;
+  let substitution = false;
+  let pendingRedirect = false;
+  const endWord = (): void => {
+    if (!has) return;
+    if (pendingRedirect) { redirects.push(cur); pendingRedirect = false; } else words.push(cur);
+    cur = ''; has = false;
+  };
+  const endSegment = (): void => { endWord(); if (words.length > 0 || redirects.length > 0) segments.push({ words, redirects }); words = []; redirects = []; };
+  for (let i = 0; i < cmd.length; i++) {
+    const c = cmd[i]!;
+    if (quote) {
+      if (c === quote) quote = null;
+      else if (c === '\\' && quote === '"' && i + 1 < cmd.length) { cur += cmd[++i]; }
+      else { if (quote === '"' && (c === '`' || (c === '$' && cmd[i + 1] === '('))) substitution = true; cur += c; }
+      continue;
+    }
+    if (c === '\'' || c === '"') { quote = c; has = true; continue; }
+    if (c === '\\' && i + 1 < cmd.length) { cur += cmd[++i]; has = true; continue; }
+    if (c === '`' || (c === '$' && cmd[i + 1] === '(')) substitution = true;
+    if (c === '\n' || c === ';') { endSegment(); continue; }
+    if (c === '&' && cmd[i + 1] === '&') { endSegment(); i++; continue; }
+    if (c === '|') { endSegment(); if (cmd[i + 1] === '|') i++; continue; }
+    if (c === '&') { if (cmd[i + 1] === '>') { /* &> file */ endWord(); pendingRedirect = true; i++; continue; } endSegment(); continue; }
+    if (c === '>' || (c === '<' && cmd[i + 1] === '<')) {
+      const digit = /^\d$/.test(cur) && has; // 2> file
+      if (digit) { cur = ''; has = false; } else endWord();
+      if (c === '<') { while (cmd[i + 1] === '<') i++; continue; }
+      if (cmd[i + 1] === '>') i++;
+      if (cmd[i + 1] === '&') { i++; while (/[\d-]/.test(cmd[i + 1] ?? '')) i++; continue; }
+      pendingRedirect = true;
+      continue;
+    }
+    if (c === ' ' || c === '\t') { endWord(); continue; }
+    cur += c; has = true;
+  }
+  endSegment();
+  // curl … | sh
+  const pipeToShell = /\b(curl|wget)\b[^|;&]*\|\s*(sudo\s+)?(ba|z|da|k)?sh\b/.test(cmd);
+  return { segments, substitution, pipeToShell };
+}
+
+const isFlag = (w: string): boolean => w.startsWith('-') && w.length > 1;
+const hasFlag = (words: string[], ...f: string[]): boolean => words.some((w) => f.includes(w) || (f.some((x) => x.length === 2) && /^-[a-zA-Z]+$/.test(w) && f.some((x) => x.length === 2 && w.includes(x[1]!))));
+const pathArgs = (words: string[]): string[] => words.slice(1).filter((w) => !isFlag(w));
+
+function segment(seg: Segment, ctx: JudgeContext): Judgement {
+  let words = [...seg.words];
+  while (words.length > 0 && /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[0]!)) words.shift();
+  while (words.length > 0 && ['env', 'time', 'nohup', 'command', 'exec', 'nice', 'caffeinate'].includes(words[0]!)) {
+    words.shift();
+    while (words.length > 0 && (isFlag(words[0]!) || /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[0]!))) words.shift();
+  }
+  let out = j('safe', 'bash.noop', 'Nothing to run');
+  for (const r of seg.redirects) if (r !== '/dev/null' && !r.startsWith('&')) out = worst(out, writePath(r, ctx));
+  if (words.length === 0) return out;
+  const cmd = words[0]!.split('/').pop()!;
+  const sub = words[1] ?? '';
+  const serious = APPROVALS.seriousCommands[cmd];
+  if (serious !== undefined) return worst(out, j('serious', serious, `${cmd}: ${serious === 'sudo' ? 'runs with admin rights' : serious === 'ssh' ? 'uses remote access and your keys' : serious === 'keychain' ? 'touches the keychain' : serious === 'cloud.spend' ? 'cloud calls can spend money' : serious === 'publish' ? 'publishes' : serious === 'send' ? 'sends a message' : 'changes system settings'}`));
+  if (APPROVALS.publishPairs.some((pp) => `${cmd} ${words.slice(1).join(' ')}`.startsWith(pp))) return worst(out, j('serious', 'publish', `${cmd} ${sub} publishes or posts`));
+  if (cmd === 'git') {
+    const gsub = words.slice(1).find((w) => !isFlag(w)) ?? '';
+    if (gsub === 'push') return worst(out, hasFlag(words, '--force', '-f', '--force-with-lease', '--mirror', '--delete') || words.some((w) => w.startsWith('+') || w.startsWith('--force'))
+      ? j('serious', 'force-push', 'Force-push can overwrite shared history') : j('caution', 'git.push', 'Sends commits to a remote'));
+    if (gsub === 'reset' && words.includes('--hard')) return worst(out, j('caution', 'git.destructive', 'Throws away uncommitted work'));
+    if (gsub === 'clean') return worst(out, j('caution', 'git.destructive', 'Deletes untracked files'));
+    if (gsub === 'config' && words.includes('--global')) return worst(out, j('caution', 'git.config', 'Changes your global git settings'));
+    if (gsub === 'pull' || gsub === 'clone' || gsub === 'fetch') return worst(out, gsub === 'fetch' ? j('safe', 'git.local', 'git fetch') : j('caution', 'git.network', `git ${gsub} reaches the network`));
+    if ((APPROVALS.gitSafe as readonly string[]).includes(gsub) || gsub === '') return worst(out, j('safe', 'git.local', 'Local git work'));
+    return worst(out, j('caution', 'bash.unknown', `git ${gsub}`));
+  }
+  if (cmd === 'rm' || cmd === 'rmdir' || cmd === 'unlink' || cmd === 'trash') {
+    const recursive = hasFlag(words, '-r', '-R', '--recursive');
+    let r = j('safe', 'delete.project', 'Deletes inside the project');
+    const targets = pathArgs(words);
+    if (targets.length === 0) return worst(out, j('caution', 'bash.unknown', 'rm without a target'));
+    for (const t of targets) {
+      const z = zoneOf(t, ctx);
+      let each: Judgement;
+      if (z === 'project') {
+        const base = t.replace(/\/+$/, '').split('/').pop() ?? '';
+        const wild = /[*?]/.test(t);
+        const root = normalize(t.startsWith('/') ? t : `${ctx.cwd}/${t}`) === ctx.cwd;
+        each = root || t === '.' || t === '..' ? j('serious', 'delete.outside', 'Deletes the whole project folder')
+          : recursive && !(APPROVALS.disposableDirs as readonly string[]).includes(base) ? j('caution', 'delete.recursive-project', `Recursive delete: ${t}`)
+          : wild && recursive ? j('caution', 'delete.recursive-project', `Recursive delete: ${t}`) : j('safe', 'delete.project', 'Inside the project');
+      } else each = writePath(t, ctx, true);
+      r = worst(r, each);
+    }
+    return worst(out, r);
+  }
+  if (['mkdir', 'touch', 'cp', 'mv', 'ln', 'tee', 'install', 'chmod', 'chown', 'truncate', 'rsync', 'ditto'].includes(cmd) || (cmd === 'sed' && hasFlag(words, '-i')) || (cmd === 'perl' && hasFlag(words, '-i'))) {
+    let r = j('safe', 'write.project', 'Inside the project');
+    const targets = pathArgs(words).filter((w) => !(cmd === 'chmod' && /^[0-7ugoa+=-]/.test(w) && !w.includes('/')) && !(cmd === 'sed' && !w.includes('/') && !w.includes('.')));
+    for (const t of targets) r = worst(r, writePath(t, ctx));
+    if ((cmd === 'chmod' || cmd === 'chown') && hasFlag(words, '-R') && RANK[r.level] > 0) r = worst(r, j('serious', 'system.settings', 'Recursive permission change outside the project'));
+    if ((cmd === 'mv' || cmd === 'cp') && (targets.length > APPROVALS.moveManyArgs || targets.some((t) => /[*?]/.test(t)))) r = worst(r, j('caution', 'move.many', 'Moves or copies many files'));
+    if (cmd === 'rsync' && words.some((w) => /^[\w.-]+@[\w.-]+:|^[\w.-]+:\//.test(w))) r = worst(r, j('serious', 'ssh', 'rsync to a remote machine'));
+    return worst(out, r);
+  }
+  if (cmd === 'curl' || cmd === 'wget') {
+    const sends = words.some((w) => ['-d', '--data', '--data-raw', '--data-binary', '--data-urlencode', '-F', '--form', '-T', '--upload-file', '-u', '--user'].includes(w) || /^-X$/.test(w) && /^(POST|PUT|PATCH|DELETE)$/i.test(words[words.indexOf(w) + 1] ?? '') || w === '--post-data' || w === '--post-file');
+    return worst(out, sends ? j('serious', 'net.post', `${cmd} sends data or credentials`) : j('caution', 'net.fetch', `${cmd} fetches from the network`));
+  }
+  if ((APPROVALS.readCommands as readonly string[]).includes(cmd) || ((cmd === 'sed' || cmd === 'awk' || cmd === 'perl' || cmd === 'find' || cmd === 'xargs') && false)) {
+    let r = j('safe', 'read.safe', 'Only reads');
+    for (const t of pathArgs(words)) if (t.includes('/') || t.startsWith('.') || t.startsWith('~')) r = worst(r, readPath(t, ctx));
+    return worst(out, r);
+  }
+  if (cmd === 'sed' || cmd === 'awk' || cmd === 'cut') {
+    let r = j('safe', 'read.safe', 'Only reads');
+    for (const t of pathArgs(words)) if (t.includes('/')) r = worst(r, readPath(t, ctx));
+    return worst(out, r);
+  }
+  if (cmd === 'find') {
+    if (words.some((w) => ['-delete', '-exec', '-execdir', '-ok'].includes(w))) return worst(out, j('caution', 'bash.unknown', 'find that deletes or runs commands'));
+    let r = j('safe', 'read.safe', 'Only reads');
+    for (const t of pathArgs(words).filter((w) => w.includes('/') || w === '.')) r = worst(r, readPath(t, ctx));
+    return worst(out, r);
+  }
+  if (cmd === 'xargs') return worst(out, j('caution', 'bash.unknown', 'xargs runs other commands'));
+  if ((APPROVALS.devRunners as readonly string[]).includes(cmd)) {
+    const subc = words.slice(1).find((w) => !isFlag(w)) ?? '';
+    if (['npm', 'pnpm', 'yarn', 'bun'].includes(cmd) && (APPROVALS.installSubcommands as readonly string[]).includes(subc)) {
+      return worst(out, words.includes('-g') || words.includes('--global') || words.includes('global')
+        ? j('caution', 'pkg.global', 'Global install') : j('safe', 'pkg.install', 'Package install inside the project'));
+    }
+    if (cmd === 'npx' || (cmd === 'pnpm' && subc === 'dlx') || (cmd === 'bun' && subc === 'x')) {
+      const tool = (cmd === 'npx' ? words.slice(1) : words.slice(2)).find((w) => !isFlag(w)) ?? '';
+      return worst(out, (APPROVALS.devRunners as readonly string[]).includes(tool) || (APPROVALS.devSubcommands as readonly string[]).includes(tool)
+        ? j('safe', 'dev.run', `Runs ${tool}`) : j('caution', 'bash.script', `npx runs ${tool || 'a downloaded program'}`));
+    }
+    if (['publish', 'login', 'logout', 'whoami', 'token', 'adduser', 'owner', 'access'].includes(subc)) return worst(out, subc === 'publish' ? j('serious', 'publish', 'Publishes a package') : j('caution', 'bash.unknown', `${cmd} ${subc}`));
+    if (cmd === 'cargo' && subc === 'install') return worst(out, j('caution', 'pkg.global', 'cargo install is global'));
+    if (cmd === 'go' && ['install', 'get', 'mod', 'work', 'generate'].includes(subc)) return worst(out, j('safe', 'dev.run', `go ${subc}`));
+    if (['pytest', 'vitest', 'jest', 'tsc', 'eslint', 'prettier', 'ruff', 'black', 'mypy', 'tsx', 'turbo', 'nx', 'biome', 'oxlint', 'rustfmt', 'playwright', 'maestro', 'make', 'swift', 'xcodebuild', 'gradle', 'mvn'].includes(cmd)
+      || (APPROVALS.devSubcommands as readonly string[]).includes(subc) || subc === '') return worst(out, j('safe', 'dev.run', `${cmd} ${subc}`.trim()));
+    return worst(out, j('caution', 'bash.unknown', `${cmd} ${subc}`));
+  }
+  if (cmd === 'pip' || cmd === 'pip3' || cmd === 'uv' || cmd === 'poetry' || cmd === 'bundle' || cmd === 'gem') {
+    return worst(out, sub === 'install' || sub === 'add' || sub === 'sync' ? j('caution', 'pkg.global', `${cmd} ${sub}: may install outside the project`) : j('safe', 'dev.run', `${cmd} ${sub}`.trim()));
+  }
+  if (cmd === 'brew' || cmd === 'apt' || cmd === 'apt-get' || cmd === 'port') return worst(out, j('caution', 'pkg.global', `${cmd} installs system-wide`));
+  if (cmd === 'node' || cmd === 'python' || cmd === 'python3' || cmd === 'bash' || cmd === 'sh' || cmd === 'zsh' || cmd === 'ruby' || cmd === 'deno' || cmd.startsWith('./') || words[0]!.startsWith('./')) {
+    return worst(out, j('caution', 'bash.script', `Runs a program: ${words.slice(0, 2).join(' ')}`));
+  }
+  return worst(out, j('caution', 'bash.unknown', `Unrecognised command: ${cmd}`));
+}
+
+export function judgeBash(command: string, ctx: JudgeContext): Judgement {
+  const { segments, substitution, pipeToShell } = splitCommand(command);
+  if (pipeToShell) return j('serious', 'pipe-to-shell', 'Downloads a script and runs it');
+  let out = j('safe', 'bash.noop', 'Nothing to run');
+  for (const s of segments) out = worst(out, segment(s, ctx));
+  if (segments.length === 0) return j('caution', 'bash.unknown', 'Empty command');
+  if (substitution && out.level === 'safe') out = j('caution', 'bash.substitution', 'Contains a command substitution that can’t be read ahead');
+  return out;
+}
+
+// ---- Entry point ----
+
+const firstPaths = (input: Record<string, unknown>): string[] => {
+  const out: string[] = [];
+  for (const k of APPROVALS.pathKeys) { const v = input[k]; if (typeof v === 'string' && v !== '') out.push(v); }
+  if (Array.isArray(input.paths)) for (const v of input.paths) if (typeof v === 'string') out.push(v);
+  if (Array.isArray(input.edits)) for (const e of input.edits) if (isObj(e) && typeof e.file_path === 'string') out.push(e.file_path);
+  return out;
+};
+
+/** Judges one tool request by the CLI's own tool name and arguments. */
+export function judgeTool(rawTool: string, rawInput: unknown, ctx: JudgeContext): Judgement {
+  const input = isObj(rawInput) ? rawInput : {};
+  const tool = APPROVALS.toolAlias[rawTool] ?? rawTool;
+  if ((APPROVALS.contentTools as readonly string[]).includes(tool)) return j('serious', 'content.needs-you', 'A question or plan for you');
+  if (tool === 'Bash') return typeof input.command === 'string' ? judgeBash(input.command, ctx) : j('caution', 'bash.unknown', 'No command to read');
+  if ((APPROVALS.readTools as readonly string[]).includes(tool)) {
+    let out = j('safe', 'read.safe', 'Only reads');
+    for (const p of firstPaths(input)) out = worst(out, readPath(p, ctx));
+    return out;
+  }
+  if ((APPROVALS.writeTools as readonly string[]).includes(tool)) {
+    const paths = firstPaths(input);
+    if (paths.length === 0) return j('caution', 'write.unknown', 'No file path to read');
+    let out = j('safe', 'write.project', 'Inside the project');
+    for (const p of paths) out = worst(out, writePath(p, ctx));
+    return out;
+  }
+  if (tool === 'WebFetch') return j('caution', 'web.fetch', 'Fetches a web page');
+  if ((APPROVALS.internalTools as readonly string[]).includes(tool)) return j('safe', 'agent.internal', 'No effect outside the chat');
+  const mcp = /^mcp__([^_]+(?:_[^_]+)*?)__(.+)$/.exec(rawTool);
+  if (mcp) {
+    const name = mcp[2]!;
+    if (new RegExp(APPROVALS.mcpSeriousVerb, 'i').test(name)) return j('serious', 'mcp.serious', `${mcp[1]}: ${name} can send, spend or delete`);
+    if (new RegExp(APPROVALS.mcpReadVerb, 'i').test(name)) return j('safe', 'mcp.read', `${mcp[1]}: ${name} only reads`);
+    return j('caution', 'mcp.write', `${mcp[1]}: ${name} may change something`);
+  }
+  return j('caution', 'tool.unknown', `Unrecognised tool: ${rawTool}`);
+}
+
+/** One line for the log and the card ("npm test", "Edit src/a.ts"). */
+export function summarizeTool(tool: string, input: unknown): string {
+  const i = isObj(input) ? input : {};
+  const cmd = typeof i.command === 'string' ? i.command : undefined;
+  const path = firstPaths(i)[0];
+  const text = cmd ?? (path ? `${tool} ${path}` : tool);
+  return text.length > 160 ? text.slice(0, 157) + '…' : text;
+}

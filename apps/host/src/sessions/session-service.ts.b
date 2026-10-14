@@ -1,0 +1,2001 @@
+import { randomUUID } from 'node:crypto';
+import { realpathSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { loginEnvReady } from '../env/login-shell.js';
+import { basename, dirname, join } from 'node:path';
+import { moveClaudeStore, moveGeminiStore } from '../projects/keep-stores.js';
+import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
+import { accountCustomModels, isUnknownModelError } from '../accounts/account-env.js';
+import { listClaudeSessions, loadClaudeHistory, realSessionFns, transcriptMark, type SessionStoreFns } from '@idx/adapter-claude';
+import { agyConversationMark, decodeProviderId, findGeminiSessionFile, geminiRecordsToMessages, newGeminiRecords, readGeminiSnapshot, readGeminiSummary, type StoreMark } from '@idx/adapter-gemini';
+import { CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, SEARCH, GEMINI_CLI, CHAT_SYNC, PHONE_ACCESS } from '@idx/protocol/config';
+import type {
+  ClaudeSessionDriver, DriverEvents, DriverFactory, DriverMessage, DriverPermission, DriverRegistry, SendInput, SessionDriver, StartOptions,
+} from '@idx/protocol/driver';
+import type {
+  AttentionKind, FileDiff, Message, ModelInfo, Permission, Project, PermissionDecision, PermissionMode, PermissionResolution, Session, SessionEvent, SessionKind,
+  SessionStatus, UserInput,
+  SessionSearchHit, McpServer, ClaudeDefaults, HostSettings, PhoneState, TerminalChat,
+} from '@idx/protocol/schemas';
+import type { AttentionService } from '../attention/attention-service.js';
+import type { GeminiCliService } from '../gemini/gemini-cli-service.js';
+import type { ApprovalService } from '../approvals/approval-service.js';
+import { claudeNotFoundError, isClaudeNotFound, type ClaudeCliService } from '../claude/cli-service.js';
+import type { HostDeps } from '../context.js';
+import { conflict, invalid, notFound } from '../errors.js';
+import type { ProfileService } from '../profiles/profile-service.js';
+import type { ProjectService } from '../projects/project-service.js';
+import { quickChatName } from '../projects/sandbox.js';
+import { cliTitle, importedTitle, shortTitle, titleParts } from '../projects/chat-title.js';
+import { newId } from '../util/ids.js';
+import { DeltaBatcher } from './delta-batcher.js';
+import { ModelCache, toModelInfo } from './model-cache.js';
+import { geminiModelName } from '@idx/protocol/model-names';
+import { CommandCache } from './command-cache.js';
+import type { SlashCommand } from '@idx/protocol/schemas';
+import type { CommandInfo, ModelOption } from '@idx/protocol/driver';
+
+/** Driver `CommandInfo` → protocol `SlashCommand` (empty hints dropped; the terminal-only flag kept for the menu). */
+const toSlashCommands = (list: readonly CommandInfo[]): SlashCommand[] => list.map((c) => ({
+  name: c.name, description: c.description, ...(c.argumentHint ? { argumentHint: c.argumentHint } : {}), ...(c.terminalOnly ? { terminalOnly: true } : {}),
+}));
+import { TurnSnapshots } from './turn-snapshots.js';
+import { procContext, type ChildKind } from '@idx/protocol/proc';
+import { pickStops, type ChatLifecycleSettings, type LiveChatState } from './chat-lifecycle.js';
+import { SessionStore, type SessionPatch } from './session-store.js';
+import type { MetricsService } from '../metrics/metrics-service.js';
+import { OBSERVABILITY } from '@idx/protocol/config';
+
+export interface SessionServiceDeps extends HostDeps {
+  readonly drivers: DriverRegistry;
+  readonly projects: ProjectService;
+  readonly profiles: ProfileService;
+  readonly attention: AttentionService;
+  /** IDX-46: when set, every Claude launch first checks a `claude` CLI exists (absent in tests with fake drivers). */
+  readonly claudeCli?: Pick<ClaudeCliService, 'ensure'> | undefined;
+  /** IDX-38: when set, every Gemini session first checks a way to run it exists (gemini, or agy in the terminal). */
+  readonly geminiCli?: (Pick<GeminiCliService, 'ensure'> & Partial<Pick<GeminiCliService, 'path' | 'agyPath'>>) | undefined;
+  /** Asks the CLI for its model list without a session (cold-start picker). Absent in tests that don't need it. */
+  readonly modelProbe?: (() => Promise<ModelOption[]>) | undefined;
+  /** IDX-63: the user's Claude settings (~/.claude/settings.json), read at each chat start. Absent = none set. */
+  readonly claudeDefaults?: (() => ClaudeDefaults) | undefined;
+  /** Warn in a chat whose transcript Claude Code is not writing (real CLI only; a fake driver writes none). */
+  readonly checkTranscripts?: boolean | undefined;
+  /** IDX-63: host settings (phone access default). */
+  readonly settings?: { get(): HostSettings } | undefined;
+  /** IDX-63: Claude transcript access (terminal chats, history, change marks); the real SDK functions when absent. */
+  readonly claudeSessions?: SessionStoreFns | undefined;
+  /** IDX-67: per-day aggregate usage counters (never content). Absent in tests that don't check them. */
+  readonly metrics?: Pick<MetricsService, 'count' | 'timing'> | undefined;
+  /**
+   * IDX-78: per-account signals from a chat's CLI (usage from rate_limit_events, accountInfo(), the model list),
+   * keyed by the chat's account. Absent in tests that don't check them.
+   */
+  readonly accountSignals?: {
+    usage(profileId: string, info: unknown): void;
+    account(profileId: string, info: Record<string, unknown>): void;
+    /** IDX-98: `modes` = the agent's own session mode ids (Gemini ACP), when known. */
+    models(profileId: string, list: ModelInfo[], source: 'cli' | 'acp', modes?: readonly string[]): void;
+  } | undefined;
+  /** IDX-67: a chat's CLI failed (an error record; ids only, the message is redacted by the store). */
+  readonly recordError?: ((message: string, sessionId: string) => void) | undefined;
+  /** IDX-77: home used to find Gemini/agy stores when the chat's account sets none (tests: a temp dir). */
+  readonly home?: string | undefined;
+  /** IDX-157: idle stop (ms; 0 = never) and the live cap, read at each check (Settings may change the first). */
+  readonly lifecycle?: ChatLifecycleSettings | undefined;
+  /** ticket 179: smart approvals (judge, timeout, away). Absent in tests that don't check them. */
+  readonly approvals?: Pick<ApprovalService, 'plan' | 'resolved'> | undefined;
+}
+
+/** IDX-77: one read-back. `markerKey` groups a handoff's turns under one marker; `minQuietMs` skips a store mid-write. */
+interface SyncOpts {
+  markerKey?: string | undefined; minQuietMs?: number | undefined;
+  /** Turn-end mark: the prompts IDX itself sent this turn (their records and replies are IDX's, not outside rows). */
+  ownPrompts?: readonly string[] | undefined;
+  /** Called from IDX's own turn end: the CLI is still current, never restarted for rows it wrote itself. */
+  atTurnEnd?: boolean | undefined;
+}
+
+/**
+ * IDX-77: the records of IDX's own turn(s) in a Gemini store read: each user record whose text IDX sent (once each)
+ * and the replies that follow it. What remains was written by someone else.
+ */
+function withoutOwnTurn<R extends { type: string; content?: unknown }>(records: readonly R[], ownPrompts: readonly string[]): R[] {
+  const left = ownPrompts.map((t) => t.trim()).filter((t) => t !== '');
+  const same = (a: string, b: string): boolean => a === b || (a !== '' && (a.startsWith(b) || b.startsWith(a)));
+  const text = (c: unknown): string => (typeof c === 'string' ? c : Array.isArray(c) ? c.map((p) => (typeof p === 'object' && p !== null && typeof (p as { text?: unknown }).text === 'string' && (p as { thought?: unknown }).thought !== true ? (p as { text: string }).text : '')).join('') : '');
+  const out: R[] = [];
+  let own = false;
+  for (const r of records) {
+    if (r.type === 'user') {
+      const t = text(r.content).trim();
+      const i = left.findIndex((x) => same(x, t));
+      own = i >= 0;
+      if (own) left.splice(i, 1);
+    }
+    if (!own) out.push(r);
+  }
+  return out;
+}
+
+/** IDX-77: the terminal tabs a handoff runs in (wired once the terminal service exists). */
+export interface HandoffTerminals { close(terminalId: string): void; has(terminalId: string): boolean }
+
+const NO_CLAUDE_DEFAULTS: ClaudeDefaults = { permissionMode: null, remoteControlAtStartup: false, showThinkingSummaries: true };
+
+/** IDX-63 optional Claude-driver extras (the fake driver may not have them). */
+type QueueDriver = SessionDriver & { cancelQueued(messageId: string): Promise<boolean> };
+type PhoneDriver = SessionDriver & { setRemoteControl(enabled: boolean, name?: string): Promise<{ enabled: boolean; sessionUrl?: string | undefined }> };
+const canQueue = (d: SessionDriver): d is QueueDriver => typeof (d as Partial<QueueDriver>).cancelQueued === 'function';
+const canPhone = (d: SessionDriver): d is PhoneDriver => typeof (d as Partial<PhoneDriver>).setRemoteControl === 'function';
+
+export interface CreateSessionInput {
+  projectId: string;
+  kind: SessionKind;
+  profileId?: string | undefined;
+  title?: string | undefined;
+  model?: string | undefined;
+  permissionMode?: PermissionMode | undefined;
+  /** IDX-68: the user just confirmed this metered account for the project. */
+  meteredConsent?: boolean | undefined;
+  /** IDX-115: no CLI starts now (the chat opens in a terminal tab, which runs `claude --session-id`). */
+  deferStart?: boolean | undefined;
+}
+
+/** How to bring a driver up: fresh, or from a provider transcript (optionally forked). */
+type LaunchFrom = { kind: 'start' } | { kind: 'resume'; providerSessionId: string; fork: boolean; at?: string | undefined };
+
+interface LiveDriver {
+  driver: SessionDriver;
+  detach: () => void;
+  /** Coalesces this driver's streaming deltas (PERF.deltaBatchMs); flushed before any other event of the session. */
+  deltas: DeltaBatcher;
+  /** Set by the contract's `paused` event (terminal handoff); cleared by a successful resume. */
+  paused: boolean;
+  /** IDX-46: the `claude` this driver spawns; a driver built for another path is replaced on the next launch. */
+  cliPath?: string | undefined;
+}
+
+interface StatusDetail {
+  attention?: AttentionKind | undefined;
+  error?: string | undefined;
+}
+
+/** IDX-116: Claude Code's hook events in a terminal tab, reduced to what a chat shows. */
+export type TerminalClaudeSignal =
+  | { kind: 'session'; providerSessionId: string; source?: string | undefined }
+  | { kind: 'working' | 'permission' | 'question' | 'done' | 'seen' }
+  | { kind: 'error'; message?: string | undefined };
+
+/** Where a paused chat session continues in a terminal (`claude --resume <providerSessionId>` in `cwd`). */
+export interface HandoffTarget {
+  providerSessionId: string; cwd: string; profileId?: string | undefined;
+  /** IDX-38: which CLI resumes it in the terminal (absent = claude). */
+  kind?: 'claude' | 'gemini' | undefined;
+  /** IDX-77: the same CLI binary the chat runs (Settings path first), so both write to the same store. */
+  cliPath?: string | undefined;
+  /** IDX-115: no transcript exists yet: the terminal starts the conversation with `claude --session-id <id>`. */
+  fresh?: boolean | undefined;
+  /** ticket 169: the chat's current permission mode (live, including mid-chat changes) so the terminal starts in it. */
+  permissionMode?: PermissionMode | undefined;
+}
+
+const isClaudeDriver = (d: SessionDriver): d is ClaudeSessionDriver =>
+  d.kind === 'claude' && typeof (d as Partial<ClaudeSessionDriver>).pause === 'function';
+
+const errorMessage = (err: unknown): string => (err instanceof Error ? err.message : String(err));
+/** `lastError` for a failed launch. A missing CLI reads the same everywhere, with no misleading "Resume failed". */
+/** The SDK's own "no such binary" failures, raised if the CLI vanishes between the check and the spawn. */
+const SDK_MISSING_BINARY = /native binary not found|pathToClaudeCodeExecutable|spawn .*ENOENT|ENOENT.*claude/i;
+/** Eager resume: Claude chats, and Gemini chats over ACP (an `agy:` chat is terminal-only, never spawned unasked). */
+const eagerResumable = (s: Session): boolean => !!s.providerSessionId && (s.kind === 'claude' || (s.kind === 'gemini' && s.providerSessionId.startsWith('gemini:')));
+const isGeminiNotFound = (err: unknown): boolean => err instanceof RpcError && err.code === RpcErrorCode.GeminiNotFound;
+const launchError = (verb: string, err: unknown): string => (isClaudeNotFound(err) ? CLAUDE_CLI.notFoundMessage
+  : isGeminiNotFound(err) ? GEMINI_CLI.notFoundMessage : `${verb} failed: ${errorMessage(err)}`);
+
+/** Protocol `UserInput` → contract `SendInput`. */
+const toSendInput = (input: UserInput): SendInput => ({
+  text: input.text,
+  ...(input.images === undefined || input.images.length === 0 ? {} : { imagePaths: input.images }),
+  ...(input.delivery === 'redirect' ? { redirect: true } : {}),
+});
+
+/** IDX-155: "let the agent pick" (Claude's `default`, Gemini's `auto`) is not a model of its own. */
+const isAgentDefault = (model: string): boolean => model === MODELS.defaultAlias || model === MODELS.autoAlias;
+const sameModel = (a: string | undefined, b: string | undefined): boolean =>
+  a === b || ((a === undefined || isAgentDefault(a)) && (b === undefined || isAgentDefault(b)));
+
+/**
+ * IDX-155: a model's display name from the chat's list (the CLI's own names; a Gemini-shaped id by its shape). The
+ * agent's default reads as the model it resolves to today when the list says, else "Auto"; an unknown id stays as is.
+ */
+function modelName(model: string | undefined, list: readonly ModelInfo[]): string {
+  if (model === undefined || isAgentDefault(model)) {
+    const def = list.find((m) => m.isDefault === true || isAgentDefault(m.value));
+    const twin = def?.resolvedModel ? list.find((m) => m !== def && m.resolvedModel === def.resolvedModel) : undefined;
+    return twin?.displayName ?? MODELS.autoLabel;
+  }
+  const hit = list.find((m) => m.value === model) ?? list.find((m) => m.resolvedModel === model && !isAgentDefault(m.value));
+  const name = hit && hit.displayName !== '' && hit.displayName !== hit.value ? hit.displayName : undefined;
+  return name ?? geminiModelName(model)?.label ?? hit?.displayName ?? model;
+}
+
+/** Only Claude drivers expose the SDK's command/model catalogues. */
+const isClaude = (d: SessionDriver): d is ClaudeSessionDriver =>
+  d.kind === 'claude' && typeof (d as Partial<ClaudeSessionDriver>).supportedModels === 'function';
+/** IDX-38: any driver that reports its own model and command lists (Claude, Gemini over ACP). */
+type Catalog = Pick<ClaudeSessionDriver, 'supportedModels' | 'supportedCommands'>;
+const hasCatalog = (d: SessionDriver): d is SessionDriver & Catalog =>
+  typeof (d as Partial<Catalog>).supportedModels === 'function' && typeof (d as Partial<Catalog>).supportedCommands === 'function';
+
+/** IDX-98: a driver that reports its agent's own session modes (Gemini over ACP). */
+const hasModes = (d: SessionDriver): d is SessionDriver & { supportedModes(): Promise<string[]> } =>
+  typeof (d as { supportedModes?: unknown }).supportedModes === 'function';
+
+/** What a permission answer can carry besides the decision (IDX-64). */
+export interface AnswerExtra {
+  message?: string | undefined;
+  answers?: Record<string, string | string[]> | undefined;
+  mode?: PermissionMode | undefined;
+}
+
+export class SessionService {
+  private readonly store: SessionStore;
+  private readonly live = new Map<string, LiveDriver>();
+  /** IDX-67: send time per session until its first streamed token (first-token latency). */
+  private readonly sentAt = new Map<string, number>();
+  /** IDX-67: completed message ids already counted (a re-delivered message is never counted twice). */
+  private readonly counted = new Set<string>();
+  /** IDX-46: why the last launch of a session failed, so `send` can rethrow a typed error (e.g. ClaudeNotFound). */
+  private readonly launchErrors = new Map<string, unknown>();
+  /**
+   * Polish A: one launch per session at a time. Eager resume, a send and a pop-out can all ask for the same session
+   * while its CLI is still spawning; without this each one passed `needsLaunch` and spawned its own driver, and the
+   * map kept only the last (the earlier CLI processes ran on, orphaned). Later callers wait for the same promise.
+   */
+  private readonly resuming = new Map<string, Promise<Session>>();
+  private readonly modelCache: ModelCache;
+  private readonly commandCache: CommandCache;
+  private probing: Promise<ModelInfo[]> | null = null;
+  /** IDX-63: phone access (Remote Control) per running chat. */
+  private readonly phone = new Map<string, PhoneState>();
+  private readonly phoneApplying = new Map<string, Promise<PhoneState>>();
+  /** IDX-77: a mark being recorded after IDX's own turn; a sync waits for it (IDX's turn is never read back as new). */
+  private readonly marking = new Map<string, Promise<void>>();
+  private terminals: HandoffTerminals | undefined;
+  /** IDX-77 live follow: rows read back during the current handoff (refreshed in place as the terminal finishes them). */
+  private readonly followed = new Map<string, Set<string>>();
+  private readonly followTimers = new Map<string, ReturnType<typeof setInterval>>();
+  private readonly following = new Set<string>();
+  /** IDX-77: read-backs of a chat run one at a time (a follow tick racing Return never counts rows twice). */
+  private readonly syncChain = new Map<string, Promise<unknown>>();
+  /** IDX-77: one handoff decision per chat at a time (two quick "Open in terminal" clicks never make two writers). */
+  private readonly handoffChain = new Map<string, Promise<unknown>>();
+  /** IDX-77: prompts IDX sent since the chat's last store mark (Gemini: tells IDX's own turn from outside rows). */
+  private readonly sentSinceMark = new Map<string, string[]>();
+  readonly snapshots: TurnSnapshots;
+  /** IDX-157: when each chat was last used (send, an event from its CLI, a start); idle = now minus this. */
+  private readonly lastUsed = new Map<string, number>();
+  /** IDX-157: chats being stopped for the lifecycle (idle, cap, release): their stop never changes the chat's status. */
+  private readonly quietStops = new Set<string>();
+  private lifecycleTimer: ReturnType<typeof setInterval> | null = null;
+
+  constructor(private readonly deps: SessionServiceDeps) {
+    this.store = new SessionStore(deps.db);
+    this.modelCache = new ModelCache(join(deps.paths.root, MODELS.cacheFile), deps.now);
+    this.commandCache = new CommandCache(join(deps.paths.root, COMPOSER.commandCacheFile));
+    this.snapshots = new TurnSnapshots(join(deps.paths.root, DIFFS.dirName), deps.log);
+  }
+
+  list(opts: { projectId?: string | undefined; includeArchived?: boolean | undefined } = {}): Session[] {
+    return this.store.listSessions(opts);
+  }
+
+  get(id: string): Session {
+    const s = this.store.getSession(id);
+    if (!s) throw notFound('session', id);
+    return s;
+  }
+
+  /** IDX-67: chats with a running CLI process. */
+  liveCount(): number {
+    return this.live.size;
+  }
+
+  isLive(id: string): boolean {
+    return this.live.has(id);
+  }
+
+  async create(raw: CreateSessionInput): Promise<Session> {
+    const input = { ...raw, kind: this.kindFor(raw.kind, raw.profileId) };
+    this.factoryFor(input.kind);
+    // IDX-46: no Claude Code → a typed error before anything is recorded, so the UI keeps the prompt and says how to fix it.
+    await this.ensureCli(input.kind);
+    const project = this.deps.projects.get(input.projectId);
+    const profile = this.deps.profiles.get(input.profileId ?? DEFAULT_PROFILE_ID);
+    // IDX-68: a metered account runs only where the user confirmed it (never picked by IDX on its own).
+    this.deps.profiles.requireConsent(profile.id, project.id, input.meteredConsent);
+    const now = this.deps.now();
+    const session: Session = {
+      id: newId(), projectId: project.id, profileId: profile.id, kind: input.kind,
+      title: input.title?.trim() || DEFAULT_SESSION_TITLE, status: 'idle',
+      ...(input.model === undefined ? {} : { model: input.model }),
+      // IDX-63: like a terminal `claude`, a new chat starts in the user's `permissions.defaultMode`.
+      permissionMode: input.permissionMode ?? (input.kind === 'claude' ? this.claudeDefaults().permissionMode : null) ?? 'ask',
+      createdAt: now, updatedAt: now, lastEventAt: now, pinned: false, archived: false,
+    };
+    this.store.insertSession(session);
+    this.graduateIfMany(project.id, session.kind);
+    this.deps.metrics?.count(`chats.started.${session.kind}`);
+    this.emit(session.id, { type: 'session', session: this.get(session.id) });
+    if (input.deferStart === true) return this.get(session.id);
+    try {
+      await this.launch(session, { kind: 'start' });
+    } catch (err) {
+      return this.setStatus(session.id, 'error', { error: launchError('Start', err) });
+    }
+    return this.get(session.id);
+  }
+
+  /**
+   * A project-less chat: a fresh sandbox (generated `chat-<id>` name, titled later by the first prompt)
+   * plus a Claude session in it. Params are validated before anything is created; if the session cannot
+   * be recorded, the sandbox is discarded so a failed call leaves nothing behind.
+   */
+  async quickStart(input: Omit<CreateSessionInput, 'projectId' | 'kind' | 'title'> & { firstPrompt?: string | undefined } = {}): Promise<{ project: Project; session: Session }> {
+    const { firstPrompt, ...sessionInput } = input;
+    const kind = this.kindFor('claude', sessionInput.profileId); // IDX-38: a Gemini profile starts a Gemini chat
+    this.factoryFor(kind);
+    // IDX-68: a new quick chat's folder has no confirms yet; a metered account needs this request's confirm.
+    if (sessionInput.profileId && this.deps.profiles.isMetered(sessionInput.profileId) && sessionInput.meteredConsent !== true) throw conflict(ACCOUNTS.copy.meteredRequired);
+    await this.ensureCli(kind); // before the sandbox exists: a missing CLI leaves nothing behind
+    const project = await this.deps.projects.createSandbox({ name: quickChatName(), autoNamed: true, firstPrompt });
+    try {
+      const session = await this.create({ ...sessionInput, projectId: project.id, kind });
+      return { project: this.deps.projects.get(project.id), session };
+    } catch (err) {
+      await this.deps.projects.discardSandbox(project.id).catch((e: unknown) => this.deps.log(`quick start rollback failed for ${project.id}`, e));
+      throw err;
+    }
+  }
+
+  rename(id: string, title: string): Session {
+    this.get(id);
+    // IDX-180: a rename is the user's word: no first prompt and no CLI title ever replaces it.
+    return this.update(id, { title: title.trim(), titleSource: 'user', titleFull: undefined });
+  }
+
+  setPinned(id: string, pinned: boolean): Session {
+    this.get(id);
+    return this.update(id, { pinned });
+  }
+
+  async archive(id: string): Promise<Session> {
+    // ticket 174: archiving is not activity: the chat keeps its place in every list, so Restore puts it back where it was.
+    const { lastEventAt } = this.get(id);
+    this.stopFollow(id); // IDX-77: an archived chat is not followed (the lock stays until its terminal ends)
+    await this.stop(id);
+    this.setStatus(id, 'idle');
+    return this.update(id, { archived: true, archivedAt: this.deps.now(), archivedReason: 'you', lastEventAt });
+  }
+
+  /** Settings ▸ Archive ▸ Restore. Not resumed here: the next send resumes it. A hidden project comes back with it. */
+  unarchive(id: string): Session {
+    const session = this.get(id);
+    if (this.deps.projects.get(session.projectId).archived) this.deps.projects.unarchive(session.projectId);
+    if (!session.archived) return session;
+    const restored = this.update(id, { archived: false, archivedAt: undefined, archivedReason: undefined });
+    if (restored.handoff) this.startFollow(id);
+    // IDX-110: a restored chat next to another one in a quick chat lists it under Projects.
+    this.graduateIfMany(session.projectId, session.kind);
+    return restored;
+  }
+
+  /** Settings ▸ Connections (audit Later): MCP servers of `id` when it runs, else of the most recent running Claude session. */
+  async mcpStatus(id: string | undefined): Promise<{ sessionId: string | null; servers: McpServer[] }> {
+    const candidates = [...(id ? [id] : []), ...this.store.listSessions({}).map((s) => s.id).filter((s) => s !== id)];
+    for (const sid of candidates) {
+      const driver = this.usableDriver(sid);
+      if (driver && isClaude(driver)) return { sessionId: sid, servers: await driver.mcpServers() };
+    }
+    return { sessionId: null, servers: [] };
+  }
+
+  /** Full-text search over message text (⌘K, audit Later). */
+  search(query: string, limit?: number): SessionSearchHit[] {
+    return this.store.searchMessages(query, { limit: limit ?? SEARCH.defaultLimit, radius: SEARCH.snippetRadiusChars });
+  }
+
+  messages(id: string, opts: { beforeTs?: number | undefined; beforeId?: string | undefined; limit?: number | undefined } = {}): { messages: Message[]; pendingPermissions: Permission[] } {
+    this.get(id);
+    return {
+      messages: this.store.listMessages(id, { beforeTs: opts.beforeTs, beforeId: opts.beforeId, limit: opts.limit ?? MESSAGE_PAGE_SIZE }),
+      pendingPermissions: this.store.pendingPermissions(id),
+    };
+  }
+
+  /**
+   * Hands the turn to the driver. The driver emits the user message itself (contract id rule:
+   * user message id = the returned `messageId`), so the host persists it from that event.
+   * A session that is not live is resumed first.
+   */
+  async send(id: string, input: UserInput): Promise<{ messageId: string }> {
+    const session = this.get(id);
+    if (session.archived) throw conflict('Session is archived');
+    // IDX-77: one writer at a time: while the chat continues in a terminal, IDX never writes to it.
+    if (session.handoff) throw conflict(CHAT_SYNC.lockedMessage);
+    // IDX-63/77: never write on top of turns a terminal (or another app) added; reload them first (and restart a stale CLI).
+    await this.syncFromStore(id);
+    // IDX-77: a baseline before IDX's first turn, so rows another writer adds during it are read back at turn end.
+    if (session.kind === 'claude' && session.providerSessionId && this.store.getTranscriptMark(id) === undefined) await this.recordMark(id);
+    if (this.needsLaunch(id)) {
+      const resumed = await this.resume(id);
+      if (this.needsLaunch(id)) {
+        const cause = this.launchErrors.get(id);
+        if (isClaudeNotFound(cause)) throw cause;
+        throw conflict(resumed.lastError ?? 'Session could not be resumed');
+      }
+    }
+    const driver = this.requireLive(id);
+    this.touch(id);
+    const first = !this.store.hasUserMessage(id);
+    try {
+      if (session.status !== 'working') this.sentAt.set(id, this.deps.now());
+      if (session.kind === 'gemini') this.sentSinceMark.set(id, [...(this.sentSinceMark.get(id) ?? []), input.text]);
+      const sent = await driver.send(toSendInput(input));
+      this.deps.metrics?.count(`prompts.${session.kind}`);
+      if (first) this.titleFromFirstPrompt(id, input.text, input.images);
+      return sent;
+    } catch (err) {
+      this.setStatus(id, 'error', { error: `Send failed: ${errorMessage(err)}` });
+      throw err;
+    }
+  }
+
+  /** IDX-63: withdraw a queued message before Claude takes it. False = already delivered (or nothing to cancel). */
+  async cancelQueued(id: string, messageId: string): Promise<{ cancelled: boolean }> {
+    this.get(id);
+    const driver = this.usableDriver(id);
+    if (!driver || !canQueue(driver)) return { cancelled: false };
+    return { cancelled: await driver.cancelQueued(messageId) };
+  }
+
+  /** IDX-63: phone access of a chat as the running CLI last reported it. */
+  phoneState(id: string): PhoneState {
+    this.get(id);
+    return this.phone.get(id) ?? { status: 'off' };
+  }
+
+  /** IDX-63: remember the per-chat choice and apply it (a chat that isn't running is resumed: the phone needs its CLI). */
+  async setPhoneAccess(id: string, enabled: boolean): Promise<PhoneState> {
+    if (enabled && this.get(id).handoff) throw conflict(CHAT_SYNC.lockedMessage); // IDX-77: before anything is stored
+    this.update(id, { phoneAccess: enabled });
+    if (enabled && this.needsLaunch(id)) {
+      await this.resume(id); // the launch turns phone access on itself (the chat now wants it): don't ask twice
+      const inFlight = this.phoneApplying.get(id);
+      if (inFlight) return inFlight;
+      const now = this.phone.get(id);
+      if (now && now.status !== 'error') return now;
+    }
+    return this.applyPhone(id, enabled);
+  }
+
+  /** IDX-63: what the user's Claude settings say (never throws). */
+  claudeDefaults(): ClaudeDefaults {
+    try {
+      return this.deps.claudeDefaults?.() ?? NO_CLAUDE_DEFAULTS;
+    } catch (err) {
+      this.deps.log('reading Claude settings failed', err);
+      return NO_CLAUDE_DEFAULTS;
+    }
+  }
+
+  /**
+   * IDX-63: Claude Code conversations in a project's folder (all IDX projects when none is given), newest first.
+   * `recentOnly` = the automatic list (⌘K): touched in the last TERMINAL_CHATS.recentDays and not already in IDX.
+   */
+  async terminalChats(opts: { projectId?: string | undefined; limit?: number | undefined; recentOnly?: boolean | undefined } = {}): Promise<TerminalChat[]> {
+    const projects = opts.projectId ? [this.deps.projects.get(opts.projectId)] : this.deps.projects.list();
+    const limit = opts.limit ?? TERMINAL_CHATS.listLimit;
+    const since = this.deps.now() - TERMINAL_CHATS.recentDays * DAY_MS;
+    const out: TerminalChat[] = [];
+    for (const project of projects) {
+      let rows: Awaited<ReturnType<typeof listClaudeSessions>>;
+      try {
+        rows = await listClaudeSessions({ dir: project.path, limit: Math.max(limit, TERMINAL_CHATS.scanLimit) }, this.deps.claudeSessions);
+      } catch (err) {
+        this.deps.log(`listing terminal chats for ${project.path} failed`, err);
+        continue;
+      }
+      for (const r of rows) {
+        const held = this.store.findByProviderSession(r.providerSessionId);
+        if (opts.recentOnly && (held !== undefined || r.lastModified < since)) continue;
+        out.push({
+          providerSessionId: r.providerSessionId, title: cliTitle(r.title)?.title || DEFAULT_SESSION_TITLE, lastModified: r.lastModified, projectId: project.id,
+          ...(r.gitBranch ? { gitBranch: r.gitBranch } : {}), ...(r.firstPrompt ? { firstPrompt: r.firstPrompt } : {}),
+          ...(held ? { sessionId: held.id } : {}),
+        });
+      }
+    }
+    return out.sort((a, b) => b.lastModified - a.lastModified).slice(0, limit);
+  }
+
+  /**
+   * IDX-63: open a terminal chat in IDX. Its history is read from the transcript; nothing runs until the next send,
+   * which resumes the same conversation (no fork). A conversation IDX already holds returns that chat.
+   */
+  async importTerminal(projectId: string, providerSessionId: string, permissionMode?: PermissionMode | undefined): Promise<Session> {
+    const held = this.store.findByProviderSession(providerSessionId);
+    if (held) return held.archived ? this.unarchive(held.id) : held;
+    const project = this.deps.projects.get(projectId);
+    const fns = this.deps.claudeSessions;
+    const info = await (fns ?? realSessionFns).getSessionInfo(providerSessionId, { dir: project.path });
+    if (info === undefined) throw notFound('terminal chat', providerSessionId);
+    const now = this.deps.now();
+    const id = newId();
+    // Read everything before recording the chat: a failed read leaves nothing behind (a retry imports cleanly).
+    const history = await loadClaudeHistory(providerSessionId, id, { dir: project.path, now: () => now, ...(fns ? { fns } : {}) });
+    const mark = await transcriptMark(providerSessionId, { dir: project.path, fns });
+    const session: Session = {
+      id, projectId: project.id, profileId: DEFAULT_PROFILE_ID, kind: 'claude',
+      ...importedTitle(info.customTitle, info.summary), status: 'idle',
+      providerSessionId, permissionMode: permissionMode ?? this.claudeDefaults().permissionMode ?? 'ask',
+      createdAt: info.createdAt ?? now, updatedAt: now, lastEventAt: now, pinned: false, archived: false,
+    };
+    this.store.insertSession(session);
+    for (const m of history.messages) this.store.upsertMessage({ id: m.id, sessionId: session.id, role: m.role, parts: m.parts, ts: m.ts });
+    for (const c of history.checkpoints) this.store.setCheckpoint(c.messageId, c.checkpointId);
+    // The mark also tells resume that this conversation exists even if it shows no user text (image-only, commands).
+    this.store.setTranscriptMark(session.id, mark ?? { lastModified: info.lastModified, fileSize: info.fileSize ?? 0, leaf: null });
+    this.graduateIfMany(project.id, session.kind);
+    const out = this.get(session.id);
+    this.emit(session.id, { type: 'session', session: out });
+    return out;
+  }
+
+  async interrupt(id: string): Promise<void> {
+    this.get(id);
+    await this.usableDriver(id)?.interrupt();
+  }
+
+  /** IDX-62: stop one task (subagent, background shell, monitor) of a running Claude chat. */
+  async stopTask(id: string, taskId: string): Promise<void> {
+    this.get(id);
+    const driver = this.requireLive(id);
+    if (!isClaude(driver)) throw conflict('Only Claude chats run tasks');
+    await driver.stopTask(taskId);
+  }
+
+  /**
+   * RPC `{ decision, message?, answers?, mode? }` → contract `PermissionAnswer`. `message` is a deny's reason,
+   * `answers` an AskUserQuestion reply, `mode` a plan approval's switch (IDX-64): the driver sends it to the SDK
+   * with the allow, and the chat's stored mode follows so the picker shows it.
+   */
+  async answerPermission(id: string, permissionId: string, decision: PermissionDecision, extra: AnswerExtra = {}): Promise<Permission> {
+    const permission = this.store.getPermission(permissionId);
+    if (!permission || permission.sessionId !== id) throw notFound('permission', permissionId);
+    if (permission.resolvedAs !== undefined) throw conflict('Permission already answered');
+    const driver = this.requireLive(id);
+    driver.answerPermission(permissionId, decision === 'deny'
+      ? { decision, ...(extra.message ? { message: extra.message } : {}) }
+      : decision === 'allow'
+        ? { decision, ...(extra.answers ? { answers: extra.answers } : {}), ...(extra.mode ? { mode: extra.mode } : {}) }
+        : { decision });
+    if (decision === 'allow' && extra.mode) this.update(id, { permissionMode: extra.mode });
+    // The driver normally echoes `permissionResolved`; resolve here too in case it does not.
+    const resolved = this.onPermissionResolved(id, permissionId, decision);
+    if (!resolved) throw notFound('permission', permissionId);
+    return resolved;
+  }
+
+  async setModel(id: string, model: string): Promise<Session> {
+    const before = this.get(id);
+    await this.usableDriver(id)?.setModel(model);
+    const after = this.update(id, { model });
+    if (!sameModel(before.model, model)) await this.noteSwitch(id);
+    return after;
+  }
+
+  /**
+   * IDX-155: "Switched to Opus · Personal Max", a quiet notice in the transcript when the user changes the chat's
+   * model or account after it has turns (never on chat start). Names come from the chat's own model list (never
+   * probed for this); an unknown id stays as is. Best effort: never fails the switch.
+   */
+  private async noteSwitch(id: string): Promise<void> {
+    try {
+      const session = this.store.getSession(id);
+      if (!session || !this.store.hasUserMessage(id)) return;
+      const model = modelName(session.model, await this.knownModels(id));
+      const title = MODELS.switched.title(model, this.deps.profiles.get(session.profileId).label);
+      const message: Message = {
+        id: `${MODELS.switched.idPrefix}${newId()}`, sessionId: id, role: 'system', ts: this.deps.now(),
+        parts: [{ type: 'notice', kind: 'info', title }],
+      };
+      this.emit(id, { type: 'message', message: this.store.upsertMessage(message) });
+    } catch (err) {
+      this.deps.log(`session ${id}: switch notice failed`, err);
+    }
+  }
+
+  /** IDX-155: the chat's model list without waiting on a probe: its running CLI's, else (Claude) the cached one. */
+  private async knownModels(id: string): Promise<ModelInfo[]> {
+    const driver = this.usableDriver(id);
+    if (driver && hasCatalog(driver)) {
+      const live = await driver.supportedModels().then((l) => l.map(toModelInfo), () => []);
+      if (live.length > 0) return live;
+    }
+    return this.get(id).kind === 'claude' ? this.modelCache.read() : [];
+  }
+
+  /**
+   * `/` menu (subsystem D, IDX-45): the live driver's `supportedCommands()`; while the session is not running (or
+   * there is none yet) the last list this project's sessions reported, else the last list seen anywhere.
+   */
+  async commands(projectId: string | undefined, id: string | undefined): Promise<SlashCommand[]> {
+    const session = id ? this.get(id) : undefined;
+    const project = session?.projectId ?? projectId;
+    const driver = id ? this.usableDriver(id) : undefined;
+    if (driver && !isClaude(driver) && hasCatalog(driver)) return toSlashCommands(await driver.supportedCommands());
+    if (session && session.kind !== 'claude') return []; // the cache holds Claude's commands
+    if (driver && isClaude(driver) && project) {
+      const live = toSlashCommands(await driver.supportedCommands());
+      this.commandCache.write(project, live);
+      if (live.length > 0) return live;
+    }
+    return this.commandCache.read(project);
+  }
+
+  /**
+   * Model picker + sidebar names: the live driver's `supportedModels()` when the session runs (and the
+   * cache is refreshed from it); otherwise the last list any Claude driver reported (IDX-10).
+   */
+  async models(id: string | undefined, profileId?: string | undefined): Promise<ModelInfo[]> {
+    // IDX-38: a Gemini draft (no chat yet) has no model list until its CLI runs; never offer Claude's aliases.
+    if (!id && profileId && this.deps.profiles.get(profileId).provider === 'gemini') return [];
+    if (id) {
+      const session = this.get(id);
+      const driver = this.usableDriver(id);
+      // IDX-38: Gemini's models come from its running CLI only; the cache holds Claude's.
+      if (session.kind !== 'claude') {
+        const list = driver && hasCatalog(driver) ? (await driver.supportedModels()).map(toModelInfo) : [];
+        const modes = driver && hasModes(driver) ? await driver.supportedModes() : undefined;
+        this.deps.accountSignals?.models(session.profileId, list, 'acp', modes);
+        return list;
+      }
+      if (driver && isClaude(driver)) {
+        const live = (await driver.supportedModels()).map(toModelInfo);
+        this.deps.accountSignals?.models(session.profileId, live, 'cli');
+        // The shared cold-start cache is the default account's list; another account's would mislead it.
+        if (session.profileId === this.deps.profiles.defaultFor('claude')) this.modelCache.write(live);
+        if (live.length > 0) return live;
+      }
+    }
+    const cached = this.modelCache.read();
+    // Nothing ever seen (first launch): wait for the CLI's own list instead of showing only "default".
+    return cached.length > 0 || !this.deps.modelProbe ? cached : this.probeModels();
+  }
+
+  /** Startup: probe the CLI's model list when the cache is missing or older than MODELS.probeMaxAgeMs. Never throws. */
+  refreshModelsIfStale(): Promise<ModelInfo[]> {
+    if (!this.deps.modelProbe || this.modelCache.ageMs() < MODELS.probeMaxAgeMs) return Promise.resolve(this.modelCache.read());
+    return this.probeModels();
+  }
+
+  /** One probe at a time; a failure is logged and the cache (possibly empty) stands. */
+  private probeModels(): Promise<ModelInfo[]> {
+    const probe = this.deps.modelProbe;
+    if (!probe) return Promise.resolve(this.modelCache.read());
+    // Promise.resolve().then: a probe that throws synchronously, or a cache write that fails (EISDIR, ENOSPC),
+    // lands in the catch like any other failure, so this never rejects.
+    this.probing ??= Promise.resolve()
+      .then(() => probe())
+      .then((list) => { this.modelCache.write(list.map(toModelInfo)); })
+      .catch((err: unknown) => { this.deps.log('model list probe failed', err); })
+      .then(() => this.modelCache.read())
+      .finally(() => { this.probing = null; });
+    return this.probing;
+  }
+
+  /** Per-turn unified diffs; `messageId` is the turn summary carrying `files_changed`. */
+  async diff(sessionId: string, messageId: string): Promise<FileDiff[]> {
+    const session = this.get(sessionId);
+    const diffs = await this.snapshots.diff(sessionId, messageId, this.deps.projects.get(session.projectId).path);
+    if (diffs === null) throw notFound('diff', messageId);
+    return diffs;
+  }
+
+  /** Revert a file (or one hunk) of a turn to its pre-turn content (audit Later). Never overwrites later edits. */
+  async revert(sessionId: string, messageId: string, path: string, hunk?: number): Promise<{ path: string; reverted: 'file' | 'hunk' }> {
+    const session = this.get(sessionId);
+    const r = await this.snapshots.revert(sessionId, messageId, this.deps.projects.get(session.projectId).path, path, hunk);
+    if (r.ok) return { path, reverted: r.reverted };
+    if (r.reason === 'not_found') throw notFound(hunk === undefined ? 'file in this turn' : 'hunk in this turn', hunk === undefined ? path : `${path}#${hunk}`);
+    if (r.reason === 'changed') throw conflict(`${path} changed after this turn; revert it by hand`);
+    throw invalid(`${path} has no pre-turn copy to revert to`);
+  }
+
+  /** Fire-and-forget after a successful launch: remember the CLI's list for the next cold start. */
+  private captureModels(driver: SessionDriver, projectId: string, profileId?: string): void {
+    if (!isClaude(driver)) return;
+    driver.supportedModels().then(
+      (list) => {
+        const infos = list.map(toModelInfo);
+        if (profileId !== undefined) this.deps.accountSignals?.models(profileId, infos, 'cli');
+        // IDX-78: the shared cold-start cache is the default account's; another account's list stays with it.
+        if (profileId === undefined || profileId === this.deps.profiles.defaultFor('claude')) this.modelCache.write(infos);
+      },
+      (err: unknown) => this.deps.log('model list capture failed', err),
+    );
+    driver.supportedCommands().then(
+      (list) => this.commandCache.write(projectId, toSlashCommands(list)),
+      (err: unknown) => this.deps.log('command list capture failed', err),
+    );
+  }
+
+  async setMode(id: string, mode: PermissionMode): Promise<Session> {
+    this.get(id);
+    await this.usableDriver(id)?.setMode(mode);
+    return this.update(id, { permissionMode: mode });
+  }
+
+  /**
+   * Brings a session's driver back. No-op when it is live and healthy. A dead (status `error`) or
+   * paused driver is resumed on the same instance. A session that was never prompted has no
+   * transcript yet, so it is started fresh. Failure never throws: the session shows
+   * "Resume failed" (status `error`) instead of silently becoming something else.
+   */
+  /**
+   * IDX-68 "Continue with another account…": the user moves this chat to another account of the same CLI (never
+   * automatic, never a silent fallback). A metered target needs a confirm for the project. The running driver stops;
+   * the chat resumes on the new account (its transcript is shared into IDX-made account folders).
+   */
+  async setAccount(id: string, profileId: string, meteredConsent?: boolean): Promise<Session> {
+    const session = this.get(id);
+    if (session.handoff) throw conflict(CHAT_SYNC.lockedMessage); // IDX-77: before anything changes
+    const target = this.deps.profiles.get(profileId);
+    if (session.kind === 'shell' || target.provider !== session.kind) throw conflict(`${target.label} is not a ${session.kind === 'gemini' ? 'Gemini' : 'Claude'} account`);
+    this.deps.profiles.requireConsent(profileId, session.projectId, meteredConsent);
+    if (session.profileId === profileId) return session;
+    await this.stop(id);
+    this.update(id, { profileId });
+    try {
+      return await this.resume(id);
+    } finally {
+      await this.noteSwitch(id); // IDX-155: the account changed even if the new CLI failed to start
+    }
+  }
+
+  resume(id: string, opts: { quietIfCliMissing?: boolean } = {}): Promise<Session> {
+    const inFlight = this.resuming.get(id);
+    if (inFlight) return inFlight;
+    const p = this.resumeOnce(id, opts).finally(() => { if (this.resuming.get(id) === p) this.resuming.delete(id); });
+    this.resuming.set(id, p);
+    return p;
+  }
+
+  private async resumeOnce(id: string, opts: { quietIfCliMissing?: boolean }): Promise<Session> {
+    const session = this.get(id);
+    if (session.archived) throw conflict('Session is archived');
+    // IDX-77: a chat held by a terminal is not started by IDX (eager resume skips it quietly; anything else says why).
+    if (session.handoff) {
+      if (opts.quietIfCliMissing) return session;
+      throw conflict(CHAT_SYNC.lockedMessage);
+    }
+    if (!this.needsLaunch(id)) return session;
+    const hadPending = this.expirePendingPermissions(id);
+    await this.syncFromStore(id);
+    const from: LaunchFrom = session.providerSessionId && (this.store.hasUserMessage(id) || this.store.getTranscriptMark(id) !== undefined)
+      ? { kind: 'resume', providerSessionId: session.providerSessionId, fork: false }
+      : { kind: 'start' };
+    try {
+      await this.launch(session, from);
+    } catch (err) {
+      // Host start with no Claude Code: the session never ran, so it is not an error to flag on every row (IDX-46).
+      if (opts.quietIfCliMissing && isClaudeNotFound(err)) return session.status === 'working' ? this.setStatus(id, 'idle') : this.get(id);
+      // IDX-38: eager resume of a Gemini chat that cannot start (no CLI, not signed in) stays quiet too; a send says why.
+      if (opts.quietIfCliMissing && (isGeminiNotFound(err) || session.kind === 'gemini')) {
+        this.deps.log(`eager resume of gemini chat ${id} skipped: ${errorMessage(err)}`);
+        return this.setStatus(id, session.status === 'working' || session.status === 'error' ? 'idle' : session.status);
+      }
+      // A never-prompted session is started, not resumed: say so (IDX-46).
+      return this.setStatus(id, 'error', { error: launchError(from.kind === 'start' ? 'Start' : 'Resume', err) });
+    }
+    const entry = this.live.get(id);
+    if (entry) entry.paused = false;
+    const stale = session.status === 'working' || session.status === 'error' || (session.status === 'needs_you' && hadPending);
+    return stale ? this.setStatus(id, 'idle') : this.get(id);
+  }
+
+  /**
+   * One-writer rule (spec §6): pauses the chat driver so a terminal can `claude --resume` the same
+   * provider session. A session with no live driver is already safe to hand off. The driver's
+   * `paused` event marks the entry paused; `resume()` later brings the chat back on the same instance.
+   */
+  pauseForHandoff(id: string, terminalId?: string): Promise<HandoffTarget> {
+    const prev = this.handoffChain.get(id) ?? Promise.resolve();
+    const p = prev.catch(() => undefined).then(() => this.pauseForHandoffLocked(id, terminalId));
+    const tail = p.catch(() => undefined).finally(() => { if (this.handoffChain.get(id) === tail) this.handoffChain.delete(id); });
+    this.handoffChain.set(id, tail);
+    return p;
+  }
+
+  private async pauseForHandoffLocked(id: string, terminalId?: string): Promise<HandoffTarget> {
+    const held = this.get(id).handoff;
+    // One terminal per chat: a second tab on a chat another live tab holds would be a second writer.
+    if (held?.terminalId && held.terminalId !== terminalId && this.terminals?.has(held.terminalId)) {
+      throw conflict('This chat is already open in another terminal tab');
+    }
+    const target = await this.pauseForHandoffOnce(id);
+    // A turn IDX was running when the terminal took over: its rows in the store are IDX's own, not the terminal's.
+    if (this.sentSinceMark.has(id)) await this.recordMark(id);
+    // IDX-77: catch up first (anything written outside since IDX's last turn), so the read-back after the terminal
+    // starts from exactly what the chat shows now; then lock the chat until Return to chat.
+    await this.syncFromStore(id);
+    // No store state known yet (nothing on disk, or a chat from before IDX-77): an empty baseline, so whatever the
+    // terminal writes is read back instead of becoming the first sighting.
+    if (this.get(id).kind === 'gemini' && this.store.getTranscriptMark(id) === undefined) {
+      this.store.setTranscriptMark(id, { lastModified: 0, fileSize: 0, leaf: null, rows: 0, ids: [] });
+    }
+    const prior = this.get(id).handoff;
+    this.store.setHandoff(id, { since: prior?.since ?? this.deps.now(), ...(terminalId ? { terminalId } : {}) });
+    this.update(id, {});
+    this.startFollow(id);
+    this.deps.log(`session ${id}: continuing in terminal${terminalId ? ` ${terminalId}` : ''}`);
+    const mode = this.get(id).permissionMode;
+    return mode ? { ...target, permissionMode: mode } : target;
+  }
+
+  /** IDX-77: Return to chat closes the terminal that holds a chat; wired by the host once terminals exist. */
+  setHandoffTerminals(t: HandoffTerminals): void {
+    this.terminals = t;
+    // A relaunch while chats were handed off: they stay locked, and the chat view keeps following their terminal store.
+    for (const s of this.store.listSessions({ includeArchived: true })) if (s.handoff) this.startFollow(s.id);
+  }
+
+  /**
+   * IDX-77: the end of a terminal handoff (Return to chat, or that terminal tab closed/exited). The lock clears, the
+   * terminal (if still running) is closed so it stops writing, the turns it added are read back from the agent's own
+   * store behind an "Updated from terminal" marker, and the chat's CLI restarts from that latest state.
+   */
+  async returnToChat(id: string, opts: { terminalClosed?: boolean } = {}): Promise<Session> {
+    const session = this.get(id);
+    const h = session.handoff;
+    if (h) {
+      this.stopFollow(id);
+      // Unlocked at once (no await before it): the tab is gone or about to be; the read-back follows.
+      this.store.setHandoff(id, undefined);
+      this.update(id, {});
+      if (h.terminalId && !opts.terminalClosed) {
+        try { this.terminals?.close(h.terminalId); } catch (err) { this.deps.log(`closing terminal ${h.terminalId} failed`, err); }
+      }
+      this.deps.log(`session ${id}: back from terminal`);
+    }
+    // After the terminal is closed: whatever it flushed on exit (same handoff marker).
+    await this.syncFromStore(id, h ? { markerKey: `handoff-${h.since}` } : {});
+    this.followed.delete(id);
+    const after = this.get(id);
+    if (after.archived || !h) return after;
+    const entry = this.live.get(id);
+    // A CLI still running from before the handoff holds the old history: restart it from the store.
+    if (entry && !entry.paused) await this.stop(id);
+    if (!eagerResumable(after) || !(this.store.hasUserMessage(id) || this.store.getTranscriptMark(id) !== undefined)) return after;
+    return this.resume(id, { quietIfCliMissing: true });
+  }
+
+  /**
+   * IDX-116: what Claude Code running in the terminal tab that holds a chat reported through IDX's hooks. Only real
+   * prompts (a permission or a question dialog) make the chat need you; a finished turn is "done" (never urgent).
+   * Tabs that hold no chat are ignored here. Never throws.
+   */
+  terminalSignal(terminalId: string, signal: TerminalClaudeSignal): void {
+    try {
+      const s = this.store.findByHandoffTerminal(terminalId);
+      if (!s || s.archived) return;
+      switch (signal.kind) {
+        case 'session':
+          // `/clear` (or a fork) in the terminal starts another conversation: the chat follows it, so a later Resume
+          // or Return to chat opens what the terminal shows now, never the stale id (Yantra's resume bug).
+          if (s.kind === 'claude' && signal.providerSessionId !== s.providerSessionId && (signal.source === 'clear' || signal.source === 'fork')) {
+            this.store.setTranscriptMark(s.id, { lastModified: 0, fileSize: 0, leaf: null, rows: 0, ids: [] });
+            this.update(s.id, { providerSessionId: signal.providerSessionId });
+          }
+          return;
+        case 'working': if (s.status !== 'working') this.setStatus(s.id, 'working'); return;
+        case 'permission': this.setStatus(s.id, 'needs_you', { attention: 'permission' }); return;
+        case 'question': this.setStatus(s.id, 'needs_you', { attention: 'question' }); return;
+        case 'done': if (s.status !== 'done') this.setStatus(s.id, 'done'); return;
+        case 'error': this.setStatus(s.id, 'error', { attention: 'error', error: signal.message ?? 'Claude Code stopped with an error' }); return;
+        // Typing in the tab: the prompt or finished turn there has been seen (an Esc'd prompt sends no later hook).
+        case 'seen': if (s.status === 'done' || s.status === 'error' || s.status === 'needs_you') this.setStatus(s.id, 'idle'); return;
+      }
+    } catch (err) {
+      this.deps.log(`terminal signal ${signal.kind} for ${terminalId} failed`, err);
+    }
+  }
+
+  /** IDX-77: a terminal tab closed or its CLI exited: the chat it held (if any) comes back. Never throws. */
+  terminalEnded(terminalId: string): void {
+    const s = this.store.findByHandoffTerminal(terminalId);
+    if (!s) return;
+    void this.returnToChat(s.id, { terminalClosed: true }).catch((err: unknown) => this.deps.log(`return to chat for ${s.id} failed`, err));
+  }
+
+  /**
+   * IDX-77: a terminal continued from an earlier point (a fork). Keep the chat's own branch instead: a new chat that
+   * forks the conversation at the chat branch's newest entry, with the rows shown above the marker.
+   */
+  async keepChatBranch(id: string, markerId: string): Promise<Session> {
+    const source = this.get(id);
+    const marker = this.store.getMessage(markerId);
+    const part = marker?.sessionId === id ? marker.parts.find((p) => p.type === 'synced') : undefined;
+    if (!part || part.type !== 'synced' || !part.fork || !part.chatLeaf || source.kind !== 'claude' || !source.providerSessionId) {
+      throw conflict('This chat has no earlier branch to continue');
+    }
+    return this.forkFrom(source, { at: part.chatLeaf, before: markerId, title: source.title });
+  }
+
+  private async pauseForHandoffOnce(id: string): Promise<HandoffTarget> {
+    const session = this.get(id);
+    if (session.kind === 'gemini') return this.stopForGeminiTerminal(id);
+    if (session.kind !== 'claude') throw invalid(`Only Claude and Gemini sessions can be opened in a terminal (this one is ${session.kind})`);
+    const project = this.deps.projects.get(session.projectId);
+    const entry = this.live.get(id);
+    if (entry && !entry.paused && isClaudeDriver(entry.driver)) {
+      const info = await entry.driver.pause();
+      entry.paused = true;
+      return { providerSessionId: info.providerSessionId, cwd: info.cwd, profileId: session.profileId };
+    }
+    if (entry && !entry.paused) await this.stop(id);
+    const latest = this.get(id);
+    // IDX-115: a chat with nothing said yet starts in the terminal under an id IDX picks (`claude --session-id`), so the
+    // chat, its terminal tab and a later Resume all know the conversation from the first keystroke.
+    if (!latest.providerSessionId) {
+      if (this.store.hasUserMessage(id)) throw conflict('Session has no provider session to open in a terminal yet');
+      const providerSessionId = randomUUID();
+      this.update(id, { providerSessionId });
+      return { providerSessionId, cwd: project.path, profileId: latest.profileId, fresh: true };
+    }
+    // Picked by IDX but never written (nothing typed in the terminal yet): `--resume` would find no conversation.
+    if (!this.store.hasUserMessage(id) && this.store.getTranscriptMark(id) === undefined && !(await this.transcriptExists(latest.providerSessionId, project.path))) {
+      return { providerSessionId: latest.providerSessionId, cwd: project.path, profileId: latest.profileId, fresh: true };
+    }
+    return { providerSessionId: latest.providerSessionId, cwd: project.path, profileId: latest.profileId };
+  }
+
+  private async transcriptExists(providerSessionId: string, dir: string): Promise<boolean> {
+    try {
+      return (await (this.deps.claudeSessions ?? realSessionFns).getSessionInfo(providerSessionId, { dir })) !== undefined;
+    } catch {
+      return true; // unknown: resume and let the CLI say so, never start a second conversation under the same id
+    }
+  }
+
+  /**
+   * IDX-38 "Open Gemini in terminal": gemini --acp has no pause, so the chat driver stops (one writer) and the terminal
+   * runs `gemini --resume <id>` on the same session file; sending from the chat later reloads it (session/load).
+   */
+  private async stopForGeminiTerminal(id: string): Promise<HandoffTarget> {
+    if (this.live.has(id)) await this.stop(id);
+    const latest = this.get(id);
+    if (!latest.providerSessionId) throw conflict('Session has no provider session to open in a terminal yet');
+    // IDX-77: the terminal runs the binary the chat runs (a login shell's PATH may find another install, whose store differs).
+    const agy = latest.providerSessionId.startsWith('agy:');
+    let cliPath: string | undefined;
+    try { cliPath = agy ? await this.deps.geminiCli?.agyPath?.() : await this.deps.geminiCli?.path?.(); } catch { cliPath = undefined; }
+    return { providerSessionId: latest.providerSessionId, cwd: this.deps.projects.get(latest.projectId).path, profileId: latest.profileId, kind: 'gemini', ...(cliPath ? { cliPath } : {}) };
+  }
+
+  async fork(id: string): Promise<Session> {
+    const source = this.get(id);
+    if (!source.providerSessionId || !this.store.hasUserMessage(id)) throw conflict('Session has no provider history to fork yet');
+    return this.forkFrom(source, { title: `${source.title} (fork)` });
+  }
+
+  private async forkFrom(source: Session, o: { title: string; at?: string | undefined; before?: string | undefined }): Promise<Session> {
+    if (!source.providerSessionId) throw conflict('Session has no provider history to fork yet');
+    this.factoryFor(source.kind);
+    const now = this.deps.now();
+    const session: Session = {
+      id: newId(), projectId: source.projectId, profileId: source.profileId, kind: source.kind,
+      title: o.title, status: 'idle',
+      ...(source.model === undefined ? {} : { model: source.model }),
+      ...(source.permissionMode === undefined ? {} : { permissionMode: source.permissionMode }),
+      createdAt: now, updatedAt: now, lastEventAt: now, pinned: false, archived: false,
+    };
+    this.store.insertSession(session);
+    this.store.copyMessages(source.id, session.id, o.before);
+    this.graduateIfMany(session.projectId, session.kind);
+    // IDX-62: the fork's CLI never ran the source's tasks; copied "running" rows would never end.
+    this.store.stopStaleTasks('Not part of this fork', this.deps.now(), session.id);
+    this.emit(session.id, { type: 'session', session: this.get(session.id) });
+    try {
+      await this.launch(session, { kind: 'resume', providerSessionId: source.providerSessionId, fork: true, ...(o.at ? { at: o.at } : {}) });
+    } catch (err) {
+      return this.setStatus(session.id, 'error', { error: launchError('Fork', err) });
+    }
+    return this.get(session.id);
+  }
+
+  /**
+   * Spec §8: on host start the N most recent Claude sessions resume eagerly, at most
+   * `concurrency` at a time (each resume spawns a CLI process; all at once spikes startup CPU).
+   */
+  async resumeRecent(count: number, concurrency: number = PERF.eagerResumeConcurrency, first: readonly string[] = []): Promise<Session[]> {
+    const candidates = this.resumeOrder(count, first);
+    const out: Session[] = new Array<Session>(candidates.length);
+    let next = 0;
+    const worker = async (): Promise<void> => {
+      while (next < candidates.length) {
+        const i = next++;
+        out[i] = await this.resume(candidates[i]!.id, { quietIfCliMissing: true });
+      }
+    };
+    await Promise.all(Array.from({ length: Math.max(1, Math.min(concurrency, candidates.length)) }, worker));
+    return out;
+  }
+
+  /**
+   * Polish A: the eager set in launch order. Chats on screen in a restored window (`first`, in window order) go before
+   * the most recent ones, whatever their age; then the N most recent fill the rest. Unknown, archived, non-Claude or
+   * never-prompted ids in `first` are skipped (nothing to resume).
+   */
+  resumeOrder(count: number, first: readonly string[] = []): Session[] {
+    const seen = new Set<string>();
+    const out: Session[] = [];
+    for (const id of first) {
+      const s = this.store.getSession(id);
+      if (!s || seen.has(id) || s.archived || s.handoff || !eagerResumable(s) || this.meteredQuiet(s)) continue;
+      seen.add(id);
+      out.push(s);
+    }
+    for (const s of this.store.recentResumable(['claude', 'gemini'], count).filter((x) => !x.handoff && eagerResumable(x) && !this.meteredQuiet(x))) {
+      if (out.length >= Math.max(count, seen.size)) break;
+      if (!seen.has(s.id)) { seen.add(s.id); out.push(s); }
+    }
+    return out;
+  }
+
+  /**
+   * A session stored as `working` with no live driver was cut off by a previous host exit; nothing is
+   * running it, so it would pulse "Working…" forever. Settles those to idle (host start). Returns their ids.
+   */
+  settleOrphans(): string[] {
+    const ids = this.store.listSessions({ includeArchived: true })
+      .filter((s) => s.status === 'working' && !this.live.has(s.id)).map((s) => s.id).sort();
+    for (const id of ids) this.setStatus(id, 'idle');
+    // IDX-93 / IDX-101: chats (Gemini, and Claude since IDX-101) an older IDX left "waiting on you" only because the reply
+    // ended with "?" (no card pending) finished their turn: they settle to done, so they no longer count as waiting.
+    const questions = new Set(this.deps.attention.list().filter((a) => a.kind === 'question').map((a) => a.sessionId));
+    for (const s of this.store.listSessions({ includeArchived: true })) {
+      if (s.kind !== 'shell' && s.status === 'needs_you' && questions.has(s.id) && !this.live.has(s.id) && this.store.pendingPermissions(s.id).length === 0) {
+        this.setStatus(s.id, 'done');
+      }
+    }
+    // IDX-62: tasks (subagents, background shells) died with the previous host's CLIs.
+    for (const m of this.store.stopStaleTasks('IDX restarted', this.deps.now())) {
+      if (!this.live.has(m.sessionId)) this.emit(m.sessionId, { type: 'message', message: m });
+    }
+    return ids;
+  }
+
+  async stopProject(projectId: string): Promise<void> {
+    const ids = [...this.live.keys()].filter((id) => this.store.getSession(id)?.projectId === projectId);
+    await Promise.all(ids.map((id) => this.stop(id)));
+  }
+
+  /**
+   * IDX-108 Keep as project: the project's folder moved from `from` to `to` (its chats already stopped). Every CLI store
+   * a chat of it ran in follows (projects/keep-stores.ts): Claude Code transcripts in each config folder its accounts
+   * use, and Gemini CLI's registry in each Gemini home. Antigravity (agy) keeps conversations by id, not by folder.
+   */
+  async moveSessionStores(projectId: string, from: string, to: string): Promise<{ claude: number; gemini: number }> {
+    const chats = this.store.listSessions({ projectId, includeArchived: true }).filter((s) => s.kind !== 'shell');
+    // The old folder is gone: its realpath is its parent's realpath plus its name (what the CLI computed when it ran).
+    const oldReal = join(realpathSync(dirname(from)), basename(from)).normalize('NFC');
+    const newReal = realpathSync(to).normalize('NFC');
+    const claudeRoots = new Set<string>();
+    const geminiDirs = new Set<string>();
+    for (const s of chats) {
+      if (s.kind === 'claude') {
+        const root = join(await this.claudeConfigDir(s), KEEP_STORES.claudeProjectsDir);
+        try { claudeRoots.add(realpathSync(root)); } catch { /* never ran here */ }
+      } else if (s.kind === 'gemini' && (!s.providerSessionId || decodeProviderId(s.providerSessionId).backend !== 'agy')) {
+        geminiDirs.add(join(await this.storeHome(s, false), CHAT_SYNC.gemini.dir));
+      }
+    }
+    let claude = 0;
+    for (const root of claudeRoots) claude += (await moveClaudeStore(root, oldReal, newReal, this.deps.now())).moved.length;
+    let gemini = 0;
+    for (const dir of geminiDirs) if (await moveGeminiStore(dir, from, to)) gemini++;
+    this.deps.log(`keep: moved ${claude} Claude transcript(s) and ${gemini} Gemini registr(y/ies) for ${projectId}`);
+    return { claude, gemini };
+  }
+
+  /** IDX-108: the Claude Code config folder a chat's account runs with (CLAUDE_CONFIG_DIR of its env, else ~/.claude). */
+  private async claudeConfigDir(session: Session): Promise<string> {
+    let env: Record<string, string> = {};
+    let unset: readonly string[] = [];
+    try { ({ env, unset } = await this.deps.profiles.resolveLaunch(session.profileId)); } catch { /* a locked secret store: default */ }
+    const own = env.CLAUDE_CONFIG_DIR ?? (unset.includes('CLAUDE_CONFIG_DIR') ? undefined : process.env.CLAUDE_CONFIG_DIR);
+    return own || join(this.deps.home ?? homedir(), KEEP_STORES.claudeDefaultConfigDir);
+  }
+
+  async stopAll(): Promise<void> {
+    this.stopLifecycle();
+    for (const id of [...this.followTimers.keys()]) this.stopFollow(id);
+    await Promise.all([...this.live.keys()].map((id) => this.stop(id)));
+  }
+
+  // ---- IDX-157: chat process lifecycle ----
+
+  /** Starts the idle check (host start). Idempotent. */
+  startLifecycle(intervalMs: number = CHAT_PROCESSES.checkIntervalMs): void {
+    if (this.lifecycleTimer || !this.deps.lifecycle) return;
+    this.lifecycleTimer = setInterval(() => { void this.lifecycleTick(); }, intervalMs);
+    this.lifecycleTimer.unref?.();
+  }
+
+  /** The idle stop and cap in effect (Diagnostics shows them). */
+  lifecycleSettings(): ChatLifecycleSettings {
+    return this.deps.lifecycle ?? { idleStopMs: () => 0, maxLive: () => CHAT_PROCESSES.budget.ceilingChats };
+  }
+
+  stopLifecycle(): void {
+    if (this.lifecycleTimer) clearInterval(this.lifecycleTimer);
+    this.lifecycleTimer = null;
+  }
+
+  /** Chats whose CLI runs now (not paused for a terminal, not dead), with what keeps each one from stopping. */
+  liveChats(): LiveChatState[] {
+    const now = this.deps.now();
+    const out: LiveChatState[] = [];
+    for (const [id, entry] of this.live) {
+      if (entry.paused || entry.driver.status === 'error') continue;
+      const lastUsed = this.lastUsed.get(id) ?? now;
+      out.push({ id, lastUsed, idleMs: Math.max(0, now - lastUsed), busy: this.busyReason(id) });
+    }
+    return out;
+  }
+
+  /**
+   * One idle check: stops chats idle for longer than the setting, then any over the cap (least recently used first).
+   * Never one that is busy. Returns the ids it stopped.
+   */
+  async lifecycleTick(): Promise<string[]> {
+    const lc = this.deps.lifecycle;
+    if (!lc) return [];
+    const plan = pickStops(this.liveChats(), { idleStopMs: lc.idleStopMs(), maxLive: lc.maxLive() });
+    for (const id of plan.idle) await this.quietStop(id, 'idle');
+    for (const id of plan.overCap) await this.quietStop(id, 'over the cap');
+    return [...plan.idle, ...plan.overCap];
+  }
+
+  /** After a start: over the cap, the least recently used idle chat(s) stop (never `keep`, never a busy one). */
+  async enforceCap(keep: string): Promise<string[]> {
+    const lc = this.deps.lifecycle;
+    if (!lc) return [];
+    const plan = pickStops(this.liveChats().filter((c) => c.id !== keep), { idleStopMs: 0, maxLive: Math.max(0, lc.maxLive() - 1) });
+    for (const id of plan.overCap) await this.quietStop(id, 'over the cap');
+    return plan.overCap;
+  }
+
+  /**
+   * Settings ▸ Diagnostics "Stop", and a chat closed with ⌘W (`force` false: a busy chat keeps running and stops once
+   * idle). The conversation is kept; the next message resumes it.
+   */
+  async release(id: string, opts: { force?: boolean } = {}): Promise<{ stopped: boolean; reason?: string | undefined }> {
+    this.get(id);
+    if (!this.live.has(id)) return { stopped: false, reason: 'not running' };
+    const busy = this.busyReason(id);
+    if (busy && !opts.force) return { stopped: false, reason: busy };
+    const working = this.get(id).status === 'working';
+    await this.quietStop(id, opts.force ? 'stopped from Diagnostics' : 'chat closed');
+    if (working) this.setStatus(id, 'idle');
+    return { stopped: true };
+  }
+
+  /** Why a live chat must not be stopped now; undefined when it may. */
+  private busyReason(id: string): string | undefined {
+    const s = this.store.getSession(id);
+    const entry = this.live.get(id);
+    if (!s || !entry) return undefined;
+    if (this.resuming.has(id)) return 'starting';
+    if (s.status === 'working' || entry.driver.status === 'working') return 'working';
+    if (this.store.pendingPermissions(id).length > 0) return 'waiting for you';
+    if (this.store.hasRunningTasks(id)) return 'background task running';
+    if (this.phone.get(id)?.status === 'on') return 'phone access on';
+    if (this.followTimers.has(id) || this.handoffChain.has(id)) return 'in a terminal';
+    return undefined;
+  }
+
+  private touch(id: string): void { this.lastUsed.set(id, this.deps.now()); }
+
+  /** A lifecycle stop: the whole process group ends, the chat's status and history stay as they are. */
+  private async quietStop(id: string, why: string): Promise<void> {
+    if (!this.live.has(id)) return;
+    this.quietStops.add(id);
+    try {
+      await this.stop(id);
+      this.deps.log(`session ${id}: CLI stopped (${why}); the next message resumes it`);
+    } finally {
+      this.quietStops.delete(id);
+    }
+  }
+
+  // ---- internals ----
+
+  /** IDX-110: a quick chat that gets a second conversation (⌘T, Fork, a restore, a terminal import) shows under Projects. */
+  private graduateIfMany(projectId: string, kind: SessionKind): void {
+    if (kind === 'shell') return;
+    this.deps.projects.graduateIfMany(projectId);
+  }
+
+  /** First prompt: names a default-named sandbox (every window sees it via project.changed) and an untitled session. */
+  private titleFromFirstPrompt(id: string, text: string, images?: readonly string[] | undefined): void {
+    this.guard(id, 'auto-title', () => {
+      const session = this.get(id);
+      this.store.setPreview(id, text);
+      this.deps.projects.autoTitle(session.projectId, text, images);
+      const title = shortTitle(text, { images });
+      if (title && (session.title === DEFAULT_SESSION_TITLE || LEGACY_DEFAULT_SESSION_TITLES.includes(session.title))) {
+        this.update(id, { title, titleSource: 'auto-local', titleFull: titleParts(text, { images }).full });
+      }
+    });
+  }
+
+  /**
+   * IDX-180: the CLI names its own chats as part of normal operation (Claude Code writes an `ai-title` record to the
+   * transcript; Gemini writes a session `summary`). Once it has, that title replaces the locally cleaned one: read from the
+   * CLI's store, so it costs nothing and fails soft. A user rename is never replaced. Never throws.
+   */
+  private scheduleCliTitle(id: string): void {
+    void this.refreshCliTitle(id);
+    for (const ms of CHAT_TITLE.cliRecheckMs) setTimeout(() => { void this.refreshCliTitle(id); }, ms).unref();
+  }
+
+  async refreshCliTitle(id: string): Promise<void> {
+    try {
+      const session = this.store.getSession(id);
+      if (!session?.providerSessionId || session.titleSource === 'user') return;
+      let raw: string | undefined;
+      if (session.kind === 'claude') {
+        const dir = this.deps.projects.get(session.projectId).path;
+        raw = (await (this.deps.claudeSessions ?? realSessionFns).getSessionInfo(session.providerSessionId, { dir }))?.customTitle;
+      } else if (session.kind === 'gemini') {
+        const { backend, id: uuid } = decodeProviderId(session.providerSessionId);
+        if (backend === 'agy') return;
+        const file = await findGeminiSessionFile({ home: await this.storeHome(session, false), cwd: this.deps.projects.get(session.projectId).path, sessionId: uuid });
+        raw = file ? await readGeminiSummary(file) : undefined;
+      }
+      this.applyCliTitle(id, raw);
+    } catch (err) {
+      this.deps.log(`reading the CLI title for ${id} failed`, err);
+    }
+  }
+
+  private applyCliTitle(id: string, raw: string | undefined): void {
+    const session = this.store.getSession(id);
+    const t = raw ? cliTitle(raw) : undefined;
+    if (!session || session.titleSource === 'user' || !t) return;
+    if (session.title === t.title && session.titleSource === 'cli' && session.titleFull === t.full) return;
+    this.update(id, { title: t.title, titleSource: 'cli', titleFull: t.full });
+    this.deps.projects.retitleSandbox(session.projectId, session.title, t.title);
+  }
+
+  private async ensureCli(kind: SessionKind): Promise<string | undefined> {
+    if (kind === 'gemini') { await this.deps.geminiCli?.ensure(); return undefined; }
+    return kind === 'claude' && this.deps.claudeCli ? this.deps.claudeCli.ensure() : undefined;
+  }
+
+  /**
+   * IDX-97: a typed model id stays saved on its Gemini account until Gemini rejects it: a failure naming the id as
+   * unknown removes it (so the saved list holds ids that worked, or have not been tried yet). Never throws.
+   */
+  private async forgetRejectedModel(sessionId: string, message: string): Promise<void> {
+    try {
+      const s = this.store.getSession(sessionId);
+      if (!s || s.kind !== 'gemini' || !s.model || !isUnknownModelError(message, s.model)) return;
+      const saved = accountCustomModels(this.deps.profiles.get(s.profileId));
+      if (!saved.includes(s.model)) return;
+      const rest = saved.filter((id) => id !== s.model);
+      await this.deps.profiles.update(s.profileId, { config: { models: rest.length > 0 ? rest.join(', ') : null } });
+      this.deps.log(`session ${sessionId}: gemini rejected model ${s.model}; removed it from the account's saved ids`);
+    } catch (err) {
+      this.deps.log(`session ${sessionId}: could not update saved model ids`, err);
+    }
+  }
+
+  /** IDX-68: a chat on a metered account is never woken by IDX on its own (no eager resume at startup). */
+  private meteredQuiet(s: Session): boolean {
+    try { return this.deps.profiles.isMetered(s.profileId); } catch { return false; }
+  }
+
+  /** IDX-38: a chat follows its profile's provider (a Gemini profile never runs Claude). */
+  private kindFor(kind: SessionKind, profileId: string | undefined): SessionKind {
+    if (kind !== 'claude') return kind;
+    return this.deps.profiles.get(profileId ?? DEFAULT_PROFILE_ID).provider === 'gemini' ? 'gemini' : kind;
+  }
+
+  private factoryFor(kind: SessionKind): DriverFactory {
+    const factory = this.deps.drivers[kind];
+    if (!factory) throw invalid(`No driver registered for ${kind} sessions`);
+    return factory;
+  }
+
+  /**
+   * Starts or resumes the session's driver. An existing live entry (a dead or paused driver) is
+   * reused: the contract allows `resume()` on the same instance. A freshly created driver that
+   * fails is discarded; a reused one is kept so a later retry can try it again.
+   */
+  private async launch(session: Session, from: LaunchFrom): Promise<void> {
+    try {
+      await this.launchOnce(session, from);
+      this.launchErrors.delete(session.id);
+    } catch (err) {
+      const cause = this.deps.claudeCli && session.kind === 'claude' && !isClaudeNotFound(err) && SDK_MISSING_BINARY.test(errorMessage(err))
+        ? claudeNotFoundError({ found: false, signedIn: null, tried: [], error: errorMessage(err) })
+        : err;
+      this.launchErrors.set(session.id, cause);
+      throw cause;
+    }
+  }
+
+  private async launchOnce(session: Session, from: LaunchFrom): Promise<void> {
+    await loginEnvReady(); // IDX-96: every driver (Claude, Gemini ACP, agy) spawns with the merged login env
+    const cliPath = await this.ensureCli(session.kind);
+    let existing = this.live.get(session.id);
+    if (existing && cliPath !== undefined && existing.cliPath !== cliPath) {
+      // The CLI moved (Settings ▸ Claude Code path, or a fresh install): a new driver spawns the new one.
+      await this.stop(session.id);
+      existing = undefined;
+    }
+    const entry = existing ?? this.attach(session.id, this.factoryFor(session.kind)(session.id));
+    entry.cliPath = cliPath;
+    const project = this.deps.projects.get(session.projectId);
+    const opts: StartOptions = {
+      cwd: project.path,
+      mode: session.permissionMode ?? 'ask',
+      ...(session.model === undefined ? {} : { model: session.model }),
+      profileEnv: {},
+    };
+    // IDX-63: thinking summaries like the terminal (`showThinkingSummaries`; summaries unless turned off).
+    if (session.kind === 'claude' && this.claudeDefaults().showThinkingSummaries) opts.thinkingDisplay = CLAUDE_PARITY.defaultThinkingDisplay;
+    try {
+      // IDX-68 defence in depth: every launch (start, resume, fork, eager) re-checks a metered account's confirm.
+      this.deps.profiles.requireConsent(session.profileId, session.projectId, false);
+      // Decrypted only here, for the spawn (IDX-34); a locked or unavailable secret store fails the launch.
+      const launchEnv = await this.deps.profiles.resolveLaunch(session.profileId);
+      opts.profileEnv = launchEnv.env;
+      opts.envUnset = launchEnv.unset;
+      // IDX-157/158: the CLI this spawns is labelled with the chat (Settings ▸ Diagnostics ▸ Running now).
+      // IDX-157: make room first, so the cap holds even while this one starts.
+      if (!existing) await this.enforceCap(session.id);
+      const ctx = { sessionId: session.id, kind: (session.kind === 'gemini' ? 'gemini' : 'claude') as ChildKind };
+      if (from.kind === 'resume') await procContext.run(ctx, () => entry.driver.resume({ ...opts, providerSessionId: from.providerSessionId, fork: from.fork, ...(from.at ? { resumeAt: from.at } : {}) }));
+      else await procContext.run(ctx, () => entry.driver.start(opts));
+      this.touch(session.id);
+      this.captureModels(entry.driver, session.projectId, session.profileId);
+      if (this.wantsPhone(this.get(session.id))) void this.applyPhone(session.id, true);
+    } catch (err) {
+      if (!existing) {
+        entry.detach();
+        this.live.delete(session.id);
+      }
+      throw err;
+    }
+  }
+
+  /** Subscribes the host to every contract event of a driver; `detach` removes exactly these listeners. */
+  private attach(sessionId: string, driver: SessionDriver): LiveDriver {
+    const ev = driver.events;
+    const deltas = new DeltaBatcher((d) => this.deps.broadcast('session.event', { sessionId, event: d }), PERF.deltaBatchMs);
+    const entry: LiveDriver = { driver, detach: () => undefined, paused: false, deltas };
+    const on = <K extends keyof DriverEvents>(name: K, apply: (...args: DriverEvents[K]) => void): (() => void) => {
+      const listener = (...args: DriverEvents[K]): void => this.guard(sessionId, name, () => apply(...args));
+      // EventEmitter<T>'s overloads cannot be satisfied through a generic K; the listener type is exact per K.
+      ev.on(name, listener as never);
+      return () => { ev.off(name, listener as never); };
+    };
+    const offs = [
+      on('message', (m) => { this.touch(sessionId); this.onMessage(sessionId, m); }),
+      on('delta', (d) => { this.firstToken(sessionId); deltas.push(d); }),
+      on('permission', (p) => this.onPermission(sessionId, p)),
+      on('permissionResolved', (r) => this.onPermissionResolved(sessionId, r.id, r.resolvedAs)),
+      on('status', (st) => {
+        // IDX-157: a lifecycle stop leaves the chat as it was ("done" stays done); it only frees the process.
+        if (this.quietStops.has(sessionId)) return;
+        this.touch(sessionId);
+        const was = this.store.getSession(sessionId)?.status;
+        this.setStatus(sessionId, st.status, { attention: st.attention, error: st.detail });
+        // IDX-63: a turn IDX ran is over: remember where the transcript stands (outside changes show as a moved leaf).
+        if (was === 'working' && st.status !== 'working') {
+          void this.recordMark(sessionId, st.status !== 'error');
+          this.scheduleCliTitle(sessionId);
+        }
+      }),
+      on('messageRemoved', (r) => { this.emit(sessionId, { type: 'message_removed', messageId: r.id }); }),
+      on('providerSession', (e) => { this.update(sessionId, { providerSessionId: e.providerSessionId }); }),
+      on('init', (info) => {
+        this.deps.log(`session ${sessionId}: claude ${info.claudeCodeVersion}, model ${info.model}`);
+        this.syncGeminiModel(sessionId, info.model);
+      }),
+      on('checkpoint', (c) => {
+        const message = this.store.setCheckpoint(c.messageId, c.checkpointId);
+        if (message?.sessionId === sessionId) this.emit(sessionId, { type: 'message', message });
+      }),
+      on('paused', () => {
+        entry.paused = true;
+        this.setStatus(sessionId, 'idle');
+        this.setPhone(sessionId, { status: 'off' });
+      }),
+      on('failure', (f) => {
+        if (this.quietStops.has(sessionId)) return;
+        this.deps.metrics?.count('errors.session');
+        this.deps.recordError?.(f.message, sessionId);
+        this.setStatus(sessionId, 'error', { attention: 'error', error: f.message });
+        this.setPhone(sessionId, { status: 'off' }); // the CLI (and its Remote Control link) is gone
+        void this.forgetRejectedModel(sessionId, f.message);
+      }),
+      on('fileWillChange', (e) => { this.snapshots.fileWillChange(sessionId, e.path); }),
+      on('activity', (activity) => { this.emit(sessionId, { type: 'activity', activity }); }),
+      // IDX-78: the chat's account learns its usage / plan from this CLI (never polled).
+      on('usage', (info) => { this.deps.accountSignals?.usage(this.get(sessionId).profileId, info); }),
+      on('account', (info) => { this.deps.accountSignals?.account(this.get(sessionId).profileId, info); }),
+    ];
+    entry.detach = () => { for (const off of offs) off(); deltas.flush(); deltas.dispose(); };
+    this.live.set(sessionId, entry);
+    return entry;
+  }
+
+  /** `message` events are upserts by id; partial (still streaming) ones are broadcast only. */
+  private onMessage(sessionId: string, m: DriverMessage): void {
+    const message: Message = {
+      id: m.id, sessionId, role: m.role, parts: this.stampUsage(sessionId, m.parts), ts: m.ts,
+      ...(m.queued ? { queued: true } : {}),
+      ...(m.parentToolUseId ? { parentToolUseId: m.parentToolUseId } : {}),
+    };
+    // Partial (streaming) and queued (not yet delivered, IDX-63) messages are shown, never stored.
+    const out = m.partial || m.queued ? message : this.store.upsertMessage(message);
+    this.store.updateSession(sessionId, { lastEventAt: this.deps.now() });
+    this.emit(sessionId, { type: 'message', message: out });
+    if (!m.partial && !m.queued) { this.trackTurn(sessionId, out); this.countMessage(sessionId, out); }
+  }
+
+  /**
+   * IDX-155: a turn's usage records the account it ran on and its model: the one the CLI reported, else the chat's
+   * explicit model at that turn (an "agent picks" alias is not a model and is left out).
+   */
+  private stampUsage(sessionId: string, parts: DriverMessage['parts']): DriverMessage['parts'] {
+    if (!parts.some((p) => p.type === 'usage')) return parts;
+    const session = this.store.getSession(sessionId);
+    if (!session) return parts;
+    const chatModel = session.model !== undefined && !isAgentDefault(session.model) ? session.model : undefined;
+    return parts.map((p) => {
+      if (p.type !== 'usage') return p;
+      const model = p.model ?? chatModel;
+      // ticket 166: the request stays beside the real model (the chip's value, an agent-picks alias included).
+      const requestedModel = p.requestedModel ?? session.model ?? (session.kind === 'gemini' ? MODELS.autoAlias : MODELS.defaultAlias);
+      return { ...p, profileId: p.profileId ?? session.profileId, ...(model === undefined ? {} : { model }), ...(requestedModel === undefined ? {} : { requestedModel }) };
+    });
+  }
+
+  /**
+   * ticket 166: a Gemini chat shows the model its CLI really runs. The CLI takes a model by set_model; when it did not
+   * take the chat's one (not listed, refused), the chat's model becomes what runs, so the chip never names a model that is
+   * not answering. (Claude keeps its alias: the SDK reports a resolved id for it, not a refusal.)
+   */
+  private syncGeminiModel(sessionId: string, running: string): void {
+    const s = this.store.getSession(sessionId);
+    if (!s || s.kind !== 'gemini' || running === '' || s.model === undefined || isAgentDefault(s.model) || s.model === running) return;
+    this.deps.log(`session ${sessionId}: gemini runs ${running}, not ${s.model}; the chat now shows ${running}`);
+    this.update(sessionId, { model: running });
+  }
+
+  /** IDX-67: send → first streamed token, once per send (a missing delta stream records nothing). */
+  private firstToken(sessionId: string): void {
+    const t0 = this.sentAt.get(sessionId);
+    if (t0 === undefined || !this.deps.metrics) return;
+    this.sentAt.delete(sessionId);
+    const ms = this.deps.now() - t0;
+    if (ms <= OBSERVABILITY.metrics.firstTokenMaxMs) this.deps.metrics.timing('firstToken', ms);
+  }
+
+  /** IDX-67: tool calls by name, and a turn's tokens and cost by model, from a completed message. Names only. */
+  private countMessage(sessionId: string, message: Message): void {
+    const metrics = this.deps.metrics;
+    if (!metrics || message.role === 'user' || this.counted.has(message.id)) return;
+    this.counted.add(message.id);
+    if (this.counted.size > OBSERVABILITY.metrics.seenMessagesMax) {
+      const oldest = this.counted.values().next().value;
+      if (oldest !== undefined) this.counted.delete(oldest);
+    }
+    const session = this.store.getSession(sessionId);
+    for (const part of message.parts) {
+      if (part.type === 'tool_use') metrics.count(`tools.${part.name}`);
+      else if (part.type === 'usage') {
+        // IDX-155: split by the model that answered the turn (stamped above), else the chat's, else the agent's default.
+        const model = part.model ?? session?.model ?? MODELS.defaultAlias;
+        metrics.count(`turns.${session?.kind ?? 'unknown'}`);
+        metrics.count(`tokens.in.${model}`, part.inputTokens);
+        metrics.count(`tokens.out.${model}`, part.outputTokens);
+        metrics.count(`cost.${model}`, part.costUsd);
+      }
+    }
+  }
+
+  /**
+   * Per-turn snapshots: a user message opens a turn; the summary's `files_changed` closes it. Once the
+   * snapshots are stored the summary is re-emitted with `diff: true` so the UI offers "Open diff".
+   */
+  private trackTurn(sessionId: string, message: Message): void {
+    if (message.role === 'user') {
+      const session = this.store.getSession(sessionId);
+      // beginTurn keeps a turn that already captured files, so a queued message folded mid-turn doesn't reset it,
+      // and a late one (delivered after the previous result) opens its own turn.
+      if (session) this.snapshots.beginTurn(sessionId, this.deps.projects.get(session.projectId).path);
+      return;
+    }
+    const part = message.parts.find((p) => p.type === 'files_changed');
+    if (!part || part.type !== 'files_changed' || part.diff === true) return;
+    void this.snapshots.finishTurn(sessionId, message.id, part.files.map((f) => f.path)).then((ok) => {
+      if (!ok) return;
+      const parts = message.parts.map((p) => (p.type === 'files_changed' ? { ...p, diff: true } : p));
+      const updated = this.store.upsertMessage({ ...message, parts });
+      this.emit(sessionId, { type: 'message', message: updated });
+    }).catch((err: unknown) => this.deps.log(`turn diff for ${sessionId} failed`, err));
+  }
+
+  private onPermission(sessionId: string, p: DriverPermission): void {
+    const permission: Permission = {
+      id: p.id, sessionId, tool: p.tool, input: p.input, suggestions: p.suggestions, ts: this.deps.now(),
+      toolUseId: p.toolUseId, allowAlways: p.allowAlways, defaultToNo: p.defaultToNo, isQuestion: p.isQuestion,
+      ...(p.title === undefined ? {} : { title: p.title }),
+      ...(p.description === undefined ? {} : { description: p.description }),
+      ...(p.displayName === undefined ? {} : { displayName: p.displayName }),
+      ...(p.blockedPath === undefined ? {} : { blockedPath: p.blockedPath }),
+      ...(p.decisionReason === undefined ? {} : { decisionReason: p.decisionReason }),
+    };
+    this.store.insertPermission(permission);
+    // ticket 179: the judge decides whether this waits, counts down or is answered at once; a failure never blocks the card.
+    let plan: { autoAllowAt?: number } = {};
+    try { plan = this.deps.approvals?.plan(sessionId, permission) ?? {}; } catch (err) { this.deps.log(`approvals plan failed for ${sessionId}`, err); }
+    this.emit(sessionId, { type: 'permission', permission: plan.autoAllowAt === undefined ? permission : { ...permission, autoAllowAt: plan.autoAllowAt } });
+    this.setStatus(sessionId, 'needs_you', { attention: 'permission' });
+  }
+
+  /** Resolves a pending row once; returns the stored permission (resolved or not). */
+  private onPermissionResolved(sessionId: string, permissionId: string, resolution: PermissionResolution): Permission | undefined {
+    const current = this.store.getPermission(permissionId);
+    if (!current || current.sessionId !== sessionId) return undefined;
+    if (current.resolvedAs !== undefined) return current;
+    const resolved = this.store.resolvePermission(permissionId, resolution);
+    this.deps.approvals?.resolved(permissionId, resolution);
+    if (resolution === 'deny') this.deps.metrics?.count('denials');
+    else if (resolution !== 'cancelled') this.deps.metrics?.count('approvals');
+    this.emit(sessionId, { type: 'permission', permission: resolved });
+    return resolved;
+  }
+
+  /** A driver event that fails to apply is logged and never crashes the host. */
+  private guard(sessionId: string, event: string, fn: () => void): void {
+    try {
+      fn();
+    } catch (err) {
+      this.deps.log(`failed to apply ${event} for session ${sessionId}`, err);
+    }
+  }
+
+  /** Not live, paused for a terminal, or dead (the contract driver reports `error` once its process is gone). */
+  private needsLaunch(id: string): boolean {
+    const entry = this.live.get(id);
+    return !entry || entry.paused || entry.driver.status === 'error';
+  }
+
+  /** Resolves every still-pending permission as `deny` (they died with the old process). Returns whether any existed. */
+  private expirePendingPermissions(id: string): boolean {
+    const pending = this.store.pendingPermissions(id);
+    for (const p of pending) this.emit(id, { type: 'permission', permission: this.store.resolvePermission(p.id, 'deny') });
+    return pending.length > 0;
+  }
+
+  /** The live driver when it can take commands (not paused, not dead). */
+  private usableDriver(id: string): SessionDriver | undefined {
+    return this.needsLaunch(id) ? undefined : this.live.get(id)?.driver;
+  }
+
+  private requireLive(id: string): SessionDriver {
+    const driver = this.usableDriver(id);
+    if (!driver) throw conflict('Session is not running; resume it first');
+    return driver;
+  }
+
+  private async stop(id: string): Promise<void> {
+    const entry = this.live.get(id);
+    if (!entry) return;
+    this.live.delete(id);
+    this.setPhone(id, { status: 'off' });
+    try {
+      // Still attached while it stops, so its last messages (tasks it marks stopped, a flushed reply) are persisted.
+      await entry.driver.stop();
+    } catch (err) {
+      this.deps.log(`driver stop failed for ${id}`, err);
+    } finally {
+      entry.detach();
+    }
+  }
+
+  /** IDX-63: per-chat choice, else Settings ▸ phone access default (`follow-claude` = `remoteControlAtStartup`). */
+  private wantsPhone(session: Session): boolean {
+    if (session.kind !== 'claude') return false;
+    if (session.phoneAccess !== undefined) return session.phoneAccess;
+    const choice = this.deps.settings?.get().phoneAccessDefault ?? PHONE_ACCESS.defaultChoice;
+    return choice === 'on' || (choice === 'follow-claude' && this.claudeDefaults().remoteControlAtStartup);
+  }
+
+  private applyPhone(id: string, enabled: boolean): Promise<PhoneState> {
+    const p = this.applyPhoneOnce(id, enabled).finally(() => { if (this.phoneApplying.get(id) === p) this.phoneApplying.delete(id); });
+    this.phoneApplying.set(id, p);
+    return p;
+  }
+
+  private async applyPhoneOnce(id: string, enabled: boolean): Promise<PhoneState> {
+    const driver = this.usableDriver(id);
+    if (!driver || !canPhone(driver)) {
+      return this.setPhone(id, enabled ? { status: 'error', error: 'Phone access needs a running Claude chat' } : { status: 'off' });
+    }
+    if (enabled) this.setPhone(id, { status: 'connecting' });
+    try {
+      const r = await driver.setRemoteControl(enabled, enabled ? this.phoneName(id) : undefined);
+      return this.setPhone(id, r.enabled ? { status: 'on', ...(r.sessionUrl ? { url: r.sessionUrl } : {}) } : { status: 'off' });
+    } catch (err) {
+      this.deps.log(`phone access for ${id} failed`, err);
+      return this.setPhone(id, { status: 'error', error: errorMessage(err) });
+    }
+  }
+
+  /** Remote session title: `<project> — <chat title>`. An untitled chat gets none, so the CLI names it from the prompt instead of a junk label. */
+  private phoneName(id: string): string | undefined {
+    const s = this.get(id);
+    const title = s.title.trim();
+    if (!title || title === DEFAULT_SESSION_TITLE || LEGACY_DEFAULT_SESSION_TITLES.includes(title)) return undefined;
+    let project = '';
+    try { project = this.deps.projects.get(s.projectId).name.trim(); } catch { /* title alone */ }
+    return project && project !== title ? `${project}${PHONE_ACCESS.nameSeparator}${title}` : title;
+  }
+
+  private setPhone(id: string, state: PhoneState): PhoneState {
+    const before = this.phone.get(id) ?? { status: 'off' };
+    if (state.status === 'off') this.phone.delete(id);
+    else this.phone.set(id, state);
+    if (before.status !== state.status || before.url !== state.url || before.error !== state.error) {
+      if (this.store.getSession(id)) this.emit(id, { type: 'phone', phone: state });
+    }
+    return state;
+  }
+
+  /** IDX-63/77: remember where the chat's store stands now (after IDX wrote to it). Never throws. */
+  private recordMark(id: string, turnOk = false): Promise<void> {
+    const prev = this.marking.get(id) ?? Promise.resolve();
+    const p = prev.then(() => this.recordMarkOnce(id, turnOk)).finally(() => { if (this.marking.get(id) === p) this.marking.delete(id); });
+    this.marking.set(id, p);
+    return p;
+  }
+
+  private async recordMarkOnce(id: string, turnOk: boolean): Promise<void> {
+    const session = this.store.getSession(id);
+    if (!session?.providerSessionId) return;
+    if (session.kind === 'gemini') {
+      // IDX-77: never adopt rows another writer added during IDX's turn into the mark silently: IDX's own prompts
+      // (and the replies after them) are its turn; anything else is read back like a terminal turn.
+      const own = this.sentSinceMark.get(id) ?? [];
+      this.sentSinceMark.delete(id);
+      try {
+        if (this.store.getTranscriptMark(id) !== undefined) await this.syncFromGemini(id, { ownPrompts: own, atTurnEnd: true });
+        else {
+          const now = await this.geminiStoreState(session);
+          if (now) this.store.setTranscriptMark(id, now.mark);
+        }
+      } catch (err) {
+        this.deps.log(`store mark for ${id} failed`, err);
+      }
+      return;
+    }
+    if (session.kind !== 'claude') return;
+    try {
+      // IDX-77: a turn IDX ran is over. Rows another writer added meanwhile are read back, never folded into the mark.
+      const before = this.store.getTranscriptMark(id);
+      if (before !== undefined) {
+        await this.syncFromTranscript(id, { atTurnEnd: true });
+        if (this.store.getTranscriptMark(id) !== before) return;
+      }
+      const dir = this.deps.projects.get(session.projectId).path;
+      const mark = await transcriptMark(session.providerSessionId, { dir, known: this.store.getTranscriptMark(id), fns: this.deps.claudeSessions });
+      if (mark) this.store.setTranscriptMark(id, mark);
+      // Rahul (13 Oct): nothing is ever silently not saved. A finished turn with no transcript on disk = Claude Code
+      // is not persisting this chat: say so in the chat, once.
+      else if (turnOk && this.deps.checkTranscripts === true) this.warnNotSaved(id, session.providerSessionId);
+    } catch (err) {
+      this.deps.log(`transcript mark for ${id} failed`, err);
+    }
+  }
+
+  private warnNotSaved(id: string, providerSessionId: string): void {
+    const msgId = `notice:not-saved:${providerSessionId}`;
+    if (this.store.hasMessage(msgId)) return;
+    const message: Message = {
+      id: msgId, sessionId: id, role: 'system', ts: this.deps.now(),
+      parts: [{ type: 'notice', kind: 'info', tone: 'error', title: TRANSCRIPT_CHECK.notSavedTitle, detail: TRANSCRIPT_CHECK.notSavedDetail }],
+    };
+    this.deps.log(`session ${id}: Claude Code wrote no transcript for ${providerSessionId}`);
+    this.emit(id, { type: 'message', message: this.store.upsertMessage(message) });
+  }
+
+  /**
+   * IDX-63 one-writer safety: before IDX resumes or sends, check whether the chat's transcript moved since IDX last
+   * wrote to it (a terminal `claude --resume` added turns). If so, show those turns after an "Updated from terminal"
+   * marker and stop a still-running CLI (it holds the old history in memory), so the next launch resumes from the
+   * transcript instead of forking it. Returns whether anything was added. Never throws.
+   */
+  private syncFromStore(id: string, o: SyncOpts = {}): Promise<boolean> {
+    const prev = this.syncChain.get(id) ?? Promise.resolve();
+    const p = prev.catch(() => undefined).then(() => this.syncFromStoreOnce(id, o));
+    const tail = p.catch(() => undefined).finally(() => { if (this.syncChain.get(id) === tail) this.syncChain.delete(id); });
+    this.syncChain.set(id, tail);
+    return p;
+  }
+
+  private async syncFromStoreOnce(id: string, o: SyncOpts = {}): Promise<boolean> {
+    await this.marking.get(id);
+    const s = this.get(id);
+    // While (or right after) a terminal holds the chat, everything it added goes under one marker for that handoff.
+    const opts: SyncOpts = { ...o, ...(o.markerKey === undefined && s.handoff ? { markerKey: `handoff-${s.handoff.since}` } : {}) };
+    if (s.kind === 'claude') return this.syncFromTranscript(id, opts);
+    if (s.kind === 'gemini' && s.providerSessionId) return this.syncFromGemini(id, opts);
+    return false;
+  }
+
+  /**
+   * IDX-77 live follow: while a terminal holds the chat, its turns appear in the chat view (read-only) as they land.
+   * A cheap poll of the agent's own store (mtime/size first; content only when it changed), applied only once the
+   * store has been quiet for CHAT_SYNC.followDebounceMs so a turn mid-write is never shown half-parsed.
+   */
+  private startFollow(id: string): void {
+    if (this.followTimers.has(id)) return;
+    const t = setInterval(() => { void this.followTick(id); }, CHAT_SYNC.followPollMs);
+    t.unref?.();
+    this.followTimers.set(id, t);
+  }
+
+  private stopFollow(id: string): void {
+    const t = this.followTimers.get(id);
+    if (t) clearInterval(t);
+    this.followTimers.delete(id);
+  }
+
+  private async followTick(id: string): Promise<void> {
+    if (this.following.has(id)) return;
+    const s = this.store.getSession(id);
+    if (!s?.handoff) { this.stopFollow(id); return; }
+    // IDX-117: a chat whose terminal tab has not started since a relaunch cannot change: no reads for it (100+ tabs).
+    if (s.handoff.terminalId && this.terminals && !this.terminals.has(s.handoff.terminalId)) return;
+    this.following.add(id);
+    try {
+      await this.syncFromStore(id, { minQuietMs: CHAT_SYNC.followDebounceMs });
+    } finally {
+      this.following.delete(id);
+    }
+  }
+
+  /** IDX-77: rows to refresh in place (shown during this handoff, possibly half-written then). */
+  private followSet(id: string): Set<string> {
+    let set = this.followed.get(id);
+    if (!set) { set = new Set(); this.followed.set(id, set); }
+    return set;
+  }
+
+  /** IDX-77: where a Gemini chat's store lives for this chat's account (GEMINI_CLI_HOME / HOME of its env). */
+  private async storeHome(session: Session, agy: boolean): Promise<string> {
+    let env: Record<string, string> = {};
+    let unset: readonly string[] = [];
+    try { ({ env, unset } = await this.deps.profiles.resolveLaunch(session.profileId)); } catch { /* a locked secret store: default home */ }
+    // Same precedence the CLI sees: the account's env, else what it inherits from IDX (unless the account removes it).
+    const inherited = (k: string): string | undefined => (unset.includes(k) ? undefined : process.env[k]);
+    const keys = agy ? ['HOME'] : [GEMINI_CLI.homeEnv, 'HOME'];
+    for (const k of keys) if (env[k]) return env[k]!;
+    if (this.deps.home) return this.deps.home;
+    for (const k of keys) { const v = inherited(k); if (v) return v; }
+    return homedir();
+  }
+
+  /**
+   * IDX-77: the store state of a Gemini chat. gemini CLI: the session JSONL (records + mark); agy: its encrypted
+   * conversation file and step count (mark only). Undefined = nothing on disk yet.
+   */
+  private async geminiStoreState(session: Session): Promise<{ mark: StoreMark } | undefined> {
+    if (!session.providerSessionId) return undefined;
+    const { backend, id: uuid } = decodeProviderId(session.providerSessionId);
+    const home = await this.storeHome(session, backend === 'agy');
+    if (backend === 'agy') {
+      const mark = await agyConversationMark(home, uuid);
+      return mark ? { mark } : undefined;
+    }
+    const file = await findGeminiSessionFile({ home, cwd: this.deps.projects.get(session.projectId).path, sessionId: uuid });
+    if (!file) return undefined;
+    const snap = await readGeminiSnapshot(file);
+    return snap ? { mark: snap.mark } : undefined;
+  }
+
+  /**
+   * IDX-77 one-writer safety for Gemini chats (gemini CLI and agy), like Claude's below: before IDX resumes or sends,
+   * and on Return to chat, compare the CLI's own store with where it stood after IDX's last turn. Turns written
+   * elsewhere (a terminal, another app) are shown behind the "Updated from terminal" marker and a CLI holding the old
+   * history is stopped, so the next launch loads the latest state instead of forking it. Never throws.
+   */
+  private async syncFromGemini(id: string, o: SyncOpts = {}): Promise<boolean> {
+    const session = this.get(id);
+    const entry = this.live.get(id);
+    if (entry && !entry.paused && (entry.driver.status === 'working' || entry.driver.status === 'needs_you')) return false;
+    try {
+      const known = this.store.getTranscriptMark(id) as StoreMark | undefined;
+      const { backend, id: uuid } = decodeProviderId(session.providerSessionId!);
+      const now = this.deps.now();
+      if (backend === 'agy') {
+        const mark = await agyConversationMark(await this.storeHome(session, true), uuid);
+        if (!mark) return false;
+        const same = known && known.lastModified === mark.lastModified && known.fileSize === mark.fileSize && known.leaf === mark.leaf;
+        if (same) return false;
+        this.store.setTranscriptMark(id, mark);
+        // First sighting (a chat from before IDX-77): nothing to compare with yet.
+        if (!known) return false;
+        const steps = Math.max(0, (mark.rows ?? 0) - (known.rows ?? 0));
+        this.showSynced(id, [], { count: steps, note: CHAT_SYNC.agyHiddenNote, key: o.markerKey ?? `${mark.leaf ?? ''}:${mark.fileSize}`, now });
+        this.deps.log(`session ${id}: Antigravity conversation changed outside IDX; restarting before continuing`);
+        if (entry && !entry.paused) await this.stop(id);
+        return true;
+      }
+      const file = await findGeminiSessionFile({ home: await this.storeHome(session, false), cwd: this.deps.projects.get(session.projectId).path, sessionId: uuid });
+      if (!file) return false;
+      const snap = await readGeminiSnapshot(file, known);
+      if (!snap || snap.mark === known) return false;
+      if (o.minQuietMs !== undefined && Date.now() - snap.mark.lastModified < o.minQuietMs) return false; // mid-write: next tick
+      let { fresh, fork } = newGeminiRecords(snap.records, known, this.store.countUserMessages(id));
+      const own = o.ownPrompts ?? this.sentSinceMark.get(id);
+      if (own && own.length > 0) fresh = withoutOwnTurn(fresh, own);
+      this.store.setTranscriptMark(id, snap.mark);
+      this.sentSinceMark.delete(id);
+      // Rows shown earlier in this handoff that the terminal has since finished (tool results, longer text).
+      const followed = this.followed.get(id);
+      const refresh = followed ? geminiRecordsToMessages(snap.records.filter((r) => followed.has(`gemini-file:${r.id}`) && !fresh.includes(r)), id, now) : [];
+      for (const m of refresh) this.emit(id, { type: 'message', message: this.store.upsertMessage({ id: m.id, sessionId: id, role: m.role, parts: m.parts, ts: this.store.getMessage(m.id)?.ts ?? now }) });
+      if (fresh.length === 0 && !fork) return refresh.length > 0;
+      const rows = geminiRecordsToMessages(fresh, id, now);
+      this.showSynced(id, rows, { count: rows.length, fork, key: o.markerKey ?? snap.mark.leaf ?? String(now), now });
+      this.deps.log(`session ${id}: ${rows.length} message(s) added outside IDX${fork ? ' (from an earlier point)' : ''}; reloaded before continuing`);
+      if (entry && !entry.paused) await this.stop(id);
+      return true;
+    } catch (err) {
+      this.deps.log(`store check for ${id} failed`, err);
+      return false;
+    }
+  }
+
+  /** IDX-63/77: the "Updated from terminal" marker, then the rows read back (stored, so they survive a relaunch). */
+  private showSynced(id: string, rows: ReadonlyArray<{ id: string; role: Message['role']; parts: Message['parts'] }>,
+    o: { count: number; key: string; now: number; note?: string | undefined; fork?: boolean | undefined; chatLeaf?: string | undefined }): void {
+    const markerId = `synced:${o.key}`;
+    // One marker per handoff: a later batch of the same handoff adds to it (fork/branch flags stick once set).
+    const prev = this.store.getMessage(markerId)?.parts.find((p) => p.type === 'synced');
+    const was = prev?.type === 'synced' ? prev : undefined;
+    const fork = o.fork === true || was?.fork === true;
+    const chatLeaf = o.chatLeaf ?? was?.chatLeaf;
+    const marker: Message = {
+      id: markerId, sessionId: id, role: 'system', ts: this.store.getMessage(markerId)?.ts ?? o.now,
+      parts: [{ type: 'synced', source: 'terminal', count: (was?.count ?? 0) + o.count, ...(o.note ? { note: o.note } : {}), ...(fork ? { fork: true } : {}), ...(chatLeaf ? { chatLeaf } : {}) }],
+    };
+    this.emit(id, { type: 'message', message: this.store.upsertMessage(marker) });
+    const followed = this.get(id).handoff ? this.followSet(id) : undefined;
+    for (const m of rows) {
+      followed?.add(m.id);
+      this.emit(id, { type: 'message', message: this.store.upsertMessage({ id: m.id, sessionId: id, role: m.role, parts: m.parts, ts: o.now }) });
+    }
+    this.update(id, { lastEventAt: o.now });
+  }
+
+  private async syncFromTranscript(id: string, o: SyncOpts = {}): Promise<boolean> {
+    const session = this.get(id);
+    if (session.kind !== 'claude' || !session.providerSessionId) return false;
+    if (!this.store.hasUserMessage(id) && this.store.getTranscriptMark(id) === undefined) return false;
+    const entry = this.live.get(id);
+    if (entry && !entry.paused && (entry.driver.status === 'working' || entry.driver.status === 'needs_you')) return false;
+    try {
+      const dir = this.deps.projects.get(session.projectId).path;
+      const known = this.store.getTranscriptMark(id);
+      const fns = this.deps.claudeSessions;
+      const mark = await transcriptMark(session.providerSessionId, { dir, known, fns });
+      if (!mark) return false;
+      if (!known || mark === known || mark.leaf === known.leaf) {
+        if (mark !== known) this.store.setTranscriptMark(id, mark);
+        return false;
+      }
+      if (o.minQuietMs !== undefined && Date.now() - mark.lastModified < o.minQuietMs) return false; // mid-write: next tick
+      const now = this.deps.now();
+      const history = await loadClaudeHistory(session.providerSessionId, id, { dir, now: () => now, ...(fns ? { fns } : {}) });
+      const known_ = this.store.knownMessageIds(id, history.messages.map((m) => m.id));
+      // IDX-77: rows shown earlier in this handoff that grew since (more content blocks of the same reply).
+      const followed = this.followed.get(id);
+      for (const m of followed ? history.messages.filter((x) => followed.has(x.id)) : []) {
+        this.emit(id, { type: 'message', message: this.store.upsertMessage({ id: m.id, sessionId: id, role: m.role, parts: m.parts, ts: this.store.getMessage(m.id)?.ts ?? now }) });
+      }
+      // Only what comes after the newest message IDX already shows (older rows IDX hides, e.g. the CLI's
+      // "[Request interrupted…]" notes, are not new).
+      let lastKnown = -1;
+      history.messages.forEach((m, i) => { if (known_.has(m.id)) lastKnown = i; });
+      const fresh = history.messages.slice(lastKnown + 1).filter((m) => !known_.has(m.id));
+      this.store.setTranscriptMark(id, mark);
+      // IDX-145: only conversation turns (a prompt, a reply, a tool step) are "added outside IDX". The CLI's own lines
+      // after IDX's turn (a slash command's output, `!` bash, memory notes) are shown quietly in place: no "Updated
+      // from terminal" marker, no restart (the compaction rows themselves never reach here: loadClaudeHistory skips them).
+      const turns = fresh.filter((m) => m.role !== 'system');
+      if (turns.length === 0 && fresh.length > 0) {
+        for (const m of fresh) this.emit(id, { type: 'message', message: this.store.upsertMessage({ id: m.id, sessionId: id, role: m.role, parts: m.parts, ts: now }) });
+        return false;
+      }
+      if (fresh.length === 0) {
+        // Shorter than before (a terminal /rewind): nothing to show, but a running CLI holds the longer history.
+        // A compaction also shortens the chain; that is not a rewind (IDX-145).
+        const rewound = !history.compacted && known.rows !== undefined && mark.rows !== undefined && mark.rows < known.rows;
+        if (rewound && entry && !entry.paused) {
+          this.deps.log(`session ${id}: transcript rewound outside IDX; restarting its Claude process`);
+          await this.stop(id);
+        }
+        return false;
+      }
+      // IDX-77: the chat's newest entry is no longer on the main chain = the terminal went on from an earlier point
+      // (a /rewind, or a resume of an older state): two branches. Both stay visible; the user can keep the chat's.
+      // Checked against the whole main chain (not the mark's bounded tail). A compaction drops the rows before its
+      // boundary from the chain without branching: not a fork.
+      const chainRows = await (fns ?? realSessionFns).getSessionMessages(session.providerSessionId, { dir });
+      const compacted = history.compacted || chainRows.some((r) => (r as { type: string }).type === 'system');
+      // A branch from an earlier point shares a prefix with what the chat had; a chain sharing nothing was rewritten
+      // (compaction), not branched.
+      const knownIds = new Set(known.ids ?? []);
+      const sharesPrefix = knownIds.size === 0 || chainRows.some((r) => knownIds.has(r.uuid));
+      const fork = known.leaf !== null && !compacted && sharesPrefix && !chainRows.some((r) => r.uuid === known.leaf);
+      this.showSynced(id, fresh, { count: turns.length, key: o.markerKey ?? mark.leaf ?? String(now), now, fork, ...(fork && known.leaf ? { chatLeaf: known.leaf } : {}) });
+      for (const c of history.checkpoints) if (!known_.has(c.messageId)) this.store.setCheckpoint(c.messageId, c.checkpointId);
+      this.deps.log(`session ${id}: ${fresh.length} message(s) added outside IDX${fork ? ' (from an earlier point)' : ''}; reloaded before continuing`);
+      if (entry && !entry.paused) await this.stop(id);
+      return true;
+    } catch (err) {
+      this.deps.log(`transcript check for ${id} failed`, err);
+      return false;
+    }
+  }
+
+  private update(id: string, patch: SessionPatch): Session {
+    const session = this.store.updateSession(id, { ...patch, updatedAt: this.deps.now() });
+    this.emit(id, { type: 'session', session });
+    return session;
+  }
+
+  private setStatus(id: string, status: SessionStatus, detail: StatusDetail = {}): Session {
+    const before = this.get(id);
+    const now = this.deps.now();
+    const lastError = status === 'error' ? (detail.error ?? before.lastError) : undefined;
+    const session = this.store.updateSession(id, { status, lastError, updatedAt: now, lastEventAt: now });
+    if (before.status !== status || before.lastError !== session.lastError) {
+      this.emit(id, {
+        type: 'status', status,
+        ...(detail.attention === undefined ? {} : { attention: detail.attention }),
+        ...(session.lastError === undefined ? {} : { error: session.lastError }),
+      });
+    }
+    this.deps.attention.sync(session, this.store.pendingPermissions(id).length > 0, detail.attention);
+    return session;
+  }
+
+  private emit(sessionId: string, event: SessionEvent): void {
+    this.live.get(sessionId)?.deltas.flush();
+    this.deps.broadcast('session.event', { sessionId, event });
+  }
+}

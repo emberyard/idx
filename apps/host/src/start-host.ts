@@ -22,6 +22,8 @@ import { SecretStore } from './secrets/secret-store.js';
 import { registerCoreHandlers } from './router.js';
 import { registerYantraImport } from './yantra-import/index.js';
 import { registerTrust } from './trust/index.js';
+import { ApprovalService } from './approvals/approval-service.js';
+import { realpathSync } from 'node:fs';
 import { SessionService } from './sessions/session-service.js';
 import { SettingsService } from './settings/settings-service.js';
 import { registerSubsystemE, subsystemEContextFrom, type SubsystemE, type SubsystemEContext } from './subsystem-e.js';
@@ -37,7 +39,7 @@ import { ViewService } from './views/view-service.js';
 import { HOST_VERSION } from './version.js';
 import { MetricsService } from './metrics/metrics-service.js';
 import { ErrorStore } from '@idx/protocol/log-file';
-import { CHAT_PROCESSES, OBSERVABILITY, UNITS } from '@idx/protocol/config';
+import { APPROVALS, CHAT_PROCESSES, OBSERVABILITY, UNITS } from '@idx/protocol/config';
 import { describeError } from '@idx/protocol/observability';
 import { join } from 'node:path';
 import { GeminiCliService } from './gemini/gemini-cli-service.js';
@@ -227,8 +229,17 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const budget = new ResourceBudget({ log: (m) => log(m), sim: simFromEnv(process.env[CHAT_PROCESSES.envBudgetSimFile]) });
   await budget.refresh().catch(() => undefined);
   const lifecycle = chatLifecycle(settings, budget);
+  // ticket 190: smart approvals; `allow` is wired once the session service exists.
+  let allowOnce: (sessionId: string, permissionId: string) => Promise<unknown> = () => Promise.reject(new Error('not ready'));
+  const approvals = new ApprovalService({
+    now, log, settings, home: homedir(), file: join(paths.root, APPROVALS.logFile),
+    session: (id) => { try { const s = sessionsRef?.get(id); const p = s ? projects.get(s.projectId) : undefined; return s && p ? { cwd: p.path, mode: s.permissionMode ?? 'ask' } : undefined; } catch { return undefined; } },
+    resolvePath: realOrSelf,
+    allow: (sid, pid) => allowOnce(sid, pid),
+  });
+  let sessionsRef: SessionService | null = null;
   const sessions = new SessionService({
-    ...deps, drivers, projects, profiles, attention, settings, ...(options.claudePreflight ? { claudeCli, geminiCli } : {}), ...(modelProbe ? { modelProbe } : {}),
+    ...deps, drivers, approvals, projects, profiles, attention, settings, ...(options.claudePreflight ? { claudeCli, geminiCli } : {}), ...(modelProbe ? { modelProbe } : {}),
     // IDX-63: real Claude settings only where a real CLI runs (tests and fake-driver runs pass their own or none).
     ...(options.claudeDefaults ? { claudeDefaults: options.claudeDefaults } : {}),
     ...(options.checkTranscripts ? { checkTranscripts: true } : {}),
@@ -242,6 +253,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     recordError: (message, sessionId) => { errors.add({ component: 'host.session', kind: 'session', message, context: { sessionId } }); },
     lifecycle,
   });
+  sessionsRef = sessions;
+  allowOnce = (sid, pid) => sessions.answerPermission(sid, pid, 'allow');
   applyNavMigration(projects, db, log);
   applySandboxCleanup(projects, settings, log);
   let terminalCount = (): number => 0;
@@ -251,7 +264,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   // IDX-114 (temporary): Pick projects from Yantra (read-only on Yantra). One line to remove once Rahul is off Yantra.
   registerYantraImport(server, { projects, log });
   // IDX-169/170: folder pre-trust for the CLIs, Always-allow rules, macOS permission guide.
-  registerTrust(server, { projects, log });
+  registerTrust(server, { projects, log, approvals: { setFocus: (w, f, s) => approvals.setFocus(w, f, s), entries: () => approvals.entries(), settings } });
   const subsystemE = registerSubsystemE(subsystemEContextFrom({
     deps, server, profiles, accounts, projects, sessions, version: HOST_VERSION,
     // IDX-38: real CLIs → Gemini chats over ACP; the fake-driver/test host keeps terminal-only Gemini.
@@ -346,4 +359,18 @@ function chatLifecycle(settings: SettingsService, budget: ResourceBudget): ChatL
       return { automatic: chosen() === undefined, pressure: b.pressure, totalBytes: b.totalBytes, availableBytes: b.availableBytes, perChatBytes: b.perChatBytes, maxBytes: b.maxBytes };
     },
   };
+}
+
+/** The real path of an absolute path; a path that does not exist yet resolves through its nearest existing folder. */
+function realOrSelf(p: string): string {
+  let cur = p;
+  const rest: string[] = [];
+  for (let i = 0; i < APPROVALS.maxPathDepth; i++) {
+    try { return [realpathSync(cur), ...rest.reverse()].join('/').replace('//', '/'); } catch { /* go up */ }
+    const slash = cur.lastIndexOf('/');
+    if (slash <= 0) return p;
+    rest.push(cur.slice(slash + 1));
+    cur = cur.slice(0, slash);
+  }
+  return p;
 }

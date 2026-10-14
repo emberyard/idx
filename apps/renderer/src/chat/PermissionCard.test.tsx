@@ -221,3 +221,11 @@ describe('question card follow-ups (verifier)', () => {
     expect(screen.getByRole('checkbox', { name: /Outro/ })).toBeChecked(); // question 1 answered, so keys moved to question 2
   });
 });
+
+it('ticket 190: a quiet countdown only when the judge will allow it; none for a request that waits', () => {
+  const { unmount } = renderWithIdx(<PermissionCard permission={{ ...perm, autoAllowAt: Date.now() + 24_000 }} active />);
+  expect(screen.getByRole('timer')).toHaveTextContent(/auto-allowing in 2[34] s/);
+  unmount();
+  renderWithIdx(<PermissionCard permission={perm} active />);
+  expect(screen.queryByRole('timer')).toBeNull();
+});
