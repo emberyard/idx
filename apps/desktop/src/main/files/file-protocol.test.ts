@@ -96,6 +96,23 @@ describe('planFileResponse', () => {
     expect((await plan(toIdxFileUrl('/root/dir.png'))).status).toBe(403);
     expect((await plan('idx-file://evil/root/a.mp4')).status).toBe(403);
   });
+  it('ticket 224 root cause: a picture outside the served folders (macOS screenshot temp dir, the CLI\'s own /private/tmp images) is refused, so attaching must copy it into one', async () => {
+    const tmp = '/private/var/folders/ab/T/TemporaryItems/NSIRD_screencaptureui_x/Screenshot 2026-10-14 at 8.43.11\u202fPM.png';
+    const cli = '/private/tmp/claude-501/-Users-r-proj/sess/images/1.png';
+    const both = { ...deps, roots: async () => ['/root'], realpath: async (p: string) => p, stat: async () => ({ isFile: true, size: 5 }) };
+    expect((await planFileResponse({ url: toIdxFileUrl(tmp), rangeHeader: null, ...both })).status).toBe(403);
+    expect((await planFileResponse({ url: toIdxFileUrl(cli), rangeHeader: null, ...both })).status).toBe(403);
+    // the copy under the app folder, same odd name, is served
+    const stored = '/root/screenshots/ab12cd/Screenshot 2026-10-14 at 8.43.11\u202fPM (2).png';
+    const ok = await planFileResponse({ url: toIdxFileUrl(stored), rangeHeader: null, ...both });
+    expect(ok).toMatchObject({ status: 200, path: stored, headers: { 'Content-Type': 'image/png' } });
+    expect(parseIdxFileUrl(toIdxFileUrl(stored))).toBe(stored);
+  });
+  it('a file that vanishes or cannot be read between the check and the read answers 404 / 403 (never a hung request)', async () => {
+    const vanish = (code: string) => planFileResponse({ url: toIdxFileUrl('/root/a.mp4'), rangeHeader: null, ...deps, stat: async () => { throw Object.assign(new Error(code), { code }); } });
+    expect((await vanish('ENOENT')).status).toBe(404);
+    expect((await vanish('EPERM')).status).toBe(403);
+  });
   it('404 for a missing file', async () => {
     expect((await plan(toIdxFileUrl('/root/gone.png'))).status).toBe(404);
   });

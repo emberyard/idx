@@ -1092,6 +1092,15 @@ export const COMPOSER = {
   imageMaxLongEdgePx: 2576,
   /** Raw bytes above this are re-encoded/scaled even when the edge fits (10 MB base64 ≈ 7.5 MB raw; keep headroom). */
   imageMaxBytes: 5 * 1024 * 1024,
+  /**
+   * IDX-224: every attached image is COPIED here (`<data dir>/<this>/<hash>/<name>`; a pasted one is `<uuid>.png`; an image from the
+   * CLI's own record is `<this>/<sha256>.<ext>`), so chats, resume and previews never depend on where the file came from.
+   */
+  imageStoreDir: 'screenshots',
+  /** Characters of the content hash that name an attached image's folder in the store. */
+  imageStoreHashChars: 16,
+  /** Bytes of an image kept from the CLI's own session record: refused above this (a corrupt row must not fill the disk). */
+  historyImageMaxBytes: 50 * 1024 * 1024,
   /** `@` menu: one-shot project listing depth (the host's max) and how many matches show. */
   mentionDepth: 8,
   mentionLimit: 50,

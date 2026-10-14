@@ -223,6 +223,11 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
     if (handedOff) return; // ticket 77: the terminal holds this chat (the text stays for after Return to chat)
     const body = text.trim();
     if (!body && att.items.length === 0) return;
+    // ticket 224: a picture that could not be read is never silently left out of the message: fix it (Retry) or remove it first.
+    if (att.failed.length > 0) {
+      toast({ title: `${att.failed[0]!.name} didn't attach`, description: 'Retry it or remove it, then send.', tone: 'warning' });
+      return;
+    }
     const termCmd = att.texts.length === 0 ? terminalCommand(body, terminalNames.current) : null;
     if (termCmd) {
       setText('');
@@ -350,7 +355,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
           <ComposerMenu trigger={trigger} projectId={projectId} sessionId={sessionId} activeId={activeOpt}
             onActiveChange={setActiveOpt} onOptions={onOptions} onSelect={complete} onCommands={onCommands} />
         ) : null}
-        <AttachmentStrip items={att.items} onRemove={att.remove} onInline={(a) => {
+        <AttachmentStrip items={att.items} onRemove={att.remove} onReplace={att.replace} onInline={(a) => {
           att.remove(a.id);
           setText((t) => `${t}${t && !/\s$/.test(t) ? '\n' : ''}${a.text}`);
           box.current?.focus();

@@ -1,14 +1,17 @@
 import { ClipboardList, FileText, Folder, X } from 'lucide-react';
 import { useState } from 'react';
 import { IconButton } from '../ui';
-import type { Attachment, TextAttachment } from './attachments';
+import { ImageChip } from '../chat/ImageChip';
+import { attachmentFromPath, type Attachment, type TextAttachment } from './attachments';
 import { plural } from '../lib/format';
 
 const PREVIEW_ID = 'composer-paste-preview';
 
-export function AttachmentStrip({ items, onRemove, onInline }: {
+export function AttachmentStrip({ items, onRemove, onReplace, onInline }: {
   items: Attachment[];
   onRemove: (id: string) => void;
+  /** ticket 224: Retry found the picture again: the chip now points at the new copy. */
+  onReplace?: (id: string, next: Attachment) => void;
   /** Pasted text back into the message box (the chip goes away). */
   onInline?: (a: TextAttachment) => void;
 }) {
@@ -19,7 +22,7 @@ export function AttachmentStrip({ items, onRemove, onInline }: {
     <div className="flex flex-col gap-2 px-3 pt-3">
       <ul aria-label="Attachments" className="flex flex-wrap gap-2">
         {items.map((a) => (
-          <li key={a.id} data-kind={a.kind} className="group relative flex max-w-full items-center gap-1.5 rounded-lg border border-border bg-card pr-1 text-xs">
+          <li key={a.id} data-kind={a.kind} className={a.kind === 'image' ? 'group relative flex max-w-full items-center text-xs' : 'group relative flex max-w-full items-center gap-1.5 rounded-lg border border-border bg-card pr-1 text-xs'}>
             {a.kind === 'text' ? (
               <button
                 type="button"
@@ -34,8 +37,9 @@ export function AttachmentStrip({ items, onRemove, onInline }: {
                 <span className="shrink-0 text-muted-foreground">{a.lines} lines</span>
                 <span className="min-w-0 truncate font-mono text-subtle-foreground">{a.preview}</span>
               </button>
-            ) : a.previewUrl ? (
-              <img src={a.previewUrl} alt={a.name} title={a.path} className="size-attachment rounded-lg object-cover" />
+            ) : a.kind === 'image' ? (
+              <ImageChip path={a.path} name={a.name} source={a.source} failed={a.error} onRemove={() => onRemove(a.id)}
+                onRecovered={(r) => onReplace?.(a.id, attachmentFromPath(r.path, 'image', a.name, a.source))} />
             ) : (
               <span title={a.path} className="flex h-control-sm min-w-0 items-center gap-1.5 pl-2">
                 {a.kind === 'dir'
@@ -44,7 +48,7 @@ export function AttachmentStrip({ items, onRemove, onInline }: {
                 <span className="truncate">{a.name}{a.kind === 'dir' ? '/' : ''}</span>
               </span>
             )}
-            <IconButton label={`Remove ${a.name}`} size="xs" variant="ghost-muted" onClick={() => { if (open === a.id) setOpen(null); onRemove(a.id); }}><X /></IconButton>
+            {a.kind === 'image' ? null : <IconButton label={`Remove ${a.name}`} size="xs" variant="ghost-muted" onClick={() => { if (open === a.id) setOpen(null); onRemove(a.id); }}><X /></IconButton>}
           </li>
         ))}
       </ul>

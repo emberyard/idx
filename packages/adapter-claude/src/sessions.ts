@@ -67,10 +67,23 @@ export function isCliInternalRow(row: object): boolean {
   return r.isCompactSummary === true || r.isMeta === true || r.is_meta === true;
 }
 
+/** IDX-224: the base64 image blocks of a user row, in order (the CLI keeps pasted screenshots in its record this way). */
+export function imageBlocks(content: unknown): Array<{ mediaType: string; data: string }> {
+  if (!Array.isArray(content)) return [];
+  return content.flatMap((b) => {
+    if (!isObj(b) || b.type !== 'image' || !isObj(b.source) || b.source.type !== 'base64') return [];
+    const { media_type: mediaType, data } = b.source;
+    return typeof mediaType === 'string' && typeof data === 'string' && data.length > 0 ? [{ mediaType, data }] : [];
+  });
+}
+
+/** Saves image bytes somewhere durable (the host's image folder) and returns the path; null when it cannot. */
+export type SaveImage = (bytes: Buffer, mediaType: string) => Promise<string | null>;
+
 export async function loadClaudeHistory(
   providerSessionId: string,
   sessionId: string,
-  opts: { now?: () => number; fns?: SessionStoreFns; dir?: string | undefined } = {},
+  opts: { now?: () => number; fns?: SessionStoreFns; dir?: string | undefined; saveImage?: SaveImage | undefined } = {},
 ): Promise<ClaudeHistory> {
   const fns = opts.fns ?? realSessionFns;
   const now = opts.now ?? Date.now;
@@ -105,7 +118,19 @@ export async function loadClaudeHistory(
         continue;
       }
       const text = userText(msg.content);
-      if (text.length === 0) continue;
+      // IDX-224: images the person sent live in the CLI's record as base64; they become files in IDX's folder, so a chat
+      // opened from the terminal (or resumed) shows its screenshots instead of silently dropping them.
+      const images: Part[] = [];
+      for (const img of opts.saveImage ? imageBlocks(msg.content) : []) {
+        const path = await opts.saveImage!(Buffer.from(img.data, 'base64'), img.mediaType).catch(() => null);
+        if (path) images.push({ type: 'image', path });
+      }
+      if (text.length === 0 && images.length === 0) continue;
+      if (text.length === 0) {
+        messages.push({ id: row.uuid, sessionId, role: 'user', ts: now(), parts: images });
+        checkpoints.push({ messageId: row.uuid, checkpointId: row.uuid });
+        continue;
+      }
       // IDX-144: the CLI's own rows (a slash command's output, `!` bash, `#` memory, injected context) are calm
       // system lines or nothing, never a user bubble with raw tags.
       const cli = classifyUserText(text);
@@ -116,7 +141,7 @@ export async function loadClaudeHistory(
         }] });
         continue;
       }
-      messages.push({ id: row.uuid, sessionId, role: 'user', ts: now(), parts: [{ type: 'text', text: cli.text }] });
+      messages.push({ id: row.uuid, sessionId, role: 'user', ts: now(), parts: [{ type: 'text', text: cli.text }, ...images] });
       checkpoints.push({ messageId: row.uuid, checkpointId: row.uuid });
     }
   }

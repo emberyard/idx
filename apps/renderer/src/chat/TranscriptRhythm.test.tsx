@@ -64,7 +64,7 @@ describe('transcript rhythm (IDX-27)', () => {
     expect(bubble).toHaveClass('max-w-bubble-max', 'rounded-2xl', 'text-prose');
     const chips = within(bubble).getByRole('list', { name: 'Attached images' });
     const thumb = chips.querySelector('img') as HTMLImageElement;
-    expect(thumb).toHaveClass('size-attachment', 'object-cover');
+    expect(thumb).toHaveClass('h-attachment', 'object-contain');
     expect(thumb.getAttribute('src')).toBe('idx-file://local/Users/r/Shots/a%20b.png');
     expect(within(chips).getByText('a b.png')).toBeInTheDocument();
     expect(bubble.querySelectorAll('img')).toHaveLength(1);

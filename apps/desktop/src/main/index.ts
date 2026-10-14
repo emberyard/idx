@@ -437,7 +437,8 @@ async function main(): Promise<void> {
       previewRoots = await realRoots([...paths, await screenshotFolder(), clipboardImageDir]);
     } catch (err) { log('warn', `project.list failed: ${String(err)}`); }
   };
-  installFileProtocol(async () => previewRoots);
+  // IDX-224: IDX's own image folder is always served, even before (or without) a project list: it holds every attached image.
+  installFileProtocol(async () => [...previewRoots, ...(await realRoots([clipboardImageDir]))]);
   host.onEvent('project.changed', () => { void refreshNames(); void refreshYantra(); });
 
   hookFocusSession = (p, sid) => focusSession(p, sid);

@@ -4,7 +4,7 @@
  * Browser-safe: no node built-ins.
  */
 
-import { ABOUT, LAYOUT, RENDERER_DEV_PORT } from './config.js';
+import { ABOUT, COMPOSER, LAYOUT, RENDERER_DEV_PORT } from './config.js';
 
 // PRODUCT_NAME, APP_ID, DATA_DIR_NAME, ENV_DATA_DIR, HOST_BIND_ADDRESS, hostUrl() and the lockfile path
 // (idxPathsFromRoot) live in config.ts; only desktop-specific values are here.
@@ -148,7 +148,23 @@ export const BROWSER_SEARCH_URL = 'https://duckduckgo.com/?q=';
 export const SCREENSHOT_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 export const SCREENSHOT_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp'] as const;
 /** Pasted clipboard images are written as PNG under `<data dir>/<this>/<uuid>.png` (and previewable). */
-export const CLIPBOARD_IMAGE_DIR = 'screenshots';
+export const CLIPBOARD_IMAGE_DIR = COMPOSER.imageStoreDir;
+/**
+ * IDX-224: byte offsets of the pixel size in an image header, so a size is read without decoding (nativeImage reports points
+ * for a `@2x` file name and cannot read some files). `minBytes` is how many leading bytes the format needs.
+ */
+export const IMAGE_HEADER = {
+  png: { minBytes: 24, width: 16, height: 20 },
+  gif: { minBytes: 10, width: 6, height: 8 },
+  bmp: { minBytes: 26, width: 18, height: 22 },
+  /** RIFF/WEBP: the chunk name sits at 12; VP8X (24-bit width-1 / height-1), VP8L (14-bit packed), VP8 (lossy, 14-bit). */
+  webp: { minBytes: 30, chunk: 12, vp8x: { width: 24, height: 27 }, vp8l: 21, mask14: 0x3fff, bits14: 14, vp8: { width: 26, height: 28 } },
+  /** JPEG: after FFD8, segments `FF <marker> <len16> …`; a start-of-frame segment holds height at +5 and width at +7. */
+  jpeg: { prefix: 0xff, soi: 0xd8, tem: 0x01, rstFirst: 0xd0, rstLast: 0xd7, minBytes: 4, firstSegment: 2, frameHeight: 5, frameWidth: 7, segmentOverhead: 2, lengthAt: 2, scanTail: 9 },
+} as const;
+/** JPEG start-of-frame markers (hex, one byte each) and the PNG signature. */
+export const IMAGE_SOF_MARKERS = 'c0c1c2c3c5c6c7c9cacbcdcecf';
+export const PNG_SIGNATURE_HEX = '89504e470d0a1a0a';
 /** electron-updater's "the release feed has no published release yet" error: an expected state, logged as INFO. */
 export const UPDATE_NO_RELEASE = { code: 'ERR_UPDATER_NO_PUBLISHED_VERSIONS', message: 'No published versions' } as const;
 

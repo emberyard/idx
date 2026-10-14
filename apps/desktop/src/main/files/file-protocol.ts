@@ -110,7 +110,12 @@ export async function planFileResponse(d: FilePlanDeps): Promise<FilePlan> {
   // Type comes from the file actually served: a `.png` symlink to an `.html` file must not pass.
   const type = contentTypeFor(real);
   if (type === null) return deny(HTTP_STATUS.forbidden);
-  const st = await d.stat(real);
+  let st: { isFile: boolean; size: number };
+  try {
+    st = await d.stat(real);
+  } catch (err) {
+    return deny((err as { code?: unknown } | null)?.code === 'ENOENT' ? HTTP_STATUS.notFound : HTTP_STATUS.forbidden); // gone or unreadable: an answer, not a hung request
+  }
   if (!st.isFile) return deny(HTTP_STATUS.forbidden); // no directory listing
   const range = parseRange(d.rangeHeader, st.size);
   if (range === 'invalid') return { status: HTTP_STATUS.rangeNotSatisfiable, headers: { ...BASE_HEADERS, 'Content-Range': `bytes */${st.size}` } };
