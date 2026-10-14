@@ -18,7 +18,8 @@ export function AccountChip({ sessionId, className }: { sessionId: string; class
   const details = useAccountMeta((s) => (profileId ? s.details[profileId] : undefined));
   const usage = useAccountMeta((s) => (profileId ? s.usage[profileId] : undefined));
   const hasAdded = useIdx((s) => s.profiles.some((p) => !builtIn.has(p.id)));
-  if (!account || (!hasAdded && builtIn.has(account.id) && !details?.plan)) return null;
+  // ticket 156: Gemini never reports a plan, so waiting for one would hide its account for good: a Gemini chat always names it.
+  if (!account || (!hasAdded && builtIn.has(account.id) && !details?.plan && account.provider !== 'gemini')) return null;
   const metered = isMetered(account);
   const plan = planOf(details);
   const top = topWindow(usage);

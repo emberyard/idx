@@ -3,6 +3,8 @@ import { useState } from 'react';
 import { cn } from '../lib/cn';
 import { formatDuration, plural } from '../lib/format';
 import type { TimelineItem, WorkEntry } from './timeline';
+import { LazyMarkdown as Markdown } from './LazyMarkdown';
+import { thinkingMarkdown } from './thinkingMarkdown';
 import { ToolStep } from './ToolStep';
 import { formatElapsed, stepElapsed, stepStatus } from './toolSteps';
 import { toolIcon, toolSummary } from './tools';
@@ -23,7 +25,7 @@ export function Entry({ entry, live = false, now = 0 }: { entry: WorkEntry; live
         <span className="shrink-0 font-medium">Thinking</span>
         {!empty ? <ChevronRight aria-hidden className={cn('size-icon-sm shrink-0 text-muted-foreground transition-quick', open && 'rotate-90')} /> : null}
       </button>
-      {open ? <p className="mb-2 ml-6 whitespace-pre-wrap text-sm text-muted-foreground">{entry.text}</p> : null}
+      {open ? <div className="mb-2 ml-6 text-sm text-muted-foreground"><Markdown text={thinkingMarkdown(entry.text)} /></div> : null}
     </div>
   );
 }
