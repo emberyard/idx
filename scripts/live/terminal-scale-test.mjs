@@ -18,7 +18,7 @@ import { execFileSync } from 'node:child_process';
 import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, STATE, hostRpc, launch, log, rendererFor, results, sleep, until } from './lib.mjs';
+import { ROOT, STATE, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until } from './lib.mjs';
 
 const args = process.argv.slice(2);
 const opt = (name, d) => { const i = args.indexOf(name); return i >= 0 ? Number(args[i + 1]) : d; };
@@ -296,7 +296,9 @@ try {
   check('run completed', false, String(err?.stack ?? err));
 } finally {
   await teardown();
-  try { execFileSync('pkill', ['-f', DIR]); } catch { /* none left */ }
+  // IDX-158: anything of this run still alive is a leak (spawn-helpers stuck before their exec included); killed and failed.
+  const left = killLeftovers(DIR);
+  check('teardown: no process of this run (shell, claude, spawn-helper) outlives it', left.length === 0, left.map((r) => r.command.slice(0, 120)));
   writeFileSync(join(OUT, 'terminal-scale-results.json'), JSON.stringify({ numbers, checks: list }, null, 2));
   try { appendFileSync(join(OUT, 'fake-claude.jsonl'), readFileSync(FAKE_LOG, 'utf8')); } catch { /* none */ }
   rmSync(DIR, { recursive: true, force: true });

@@ -13,7 +13,8 @@
     "./config-desktop": { "@idx/source": "./src/config-desktop.ts", "types": "./dist/config-desktop.d.ts", "default": "./dist/config-desktop.js" },
     "./observability": { "@idx/source": "./src/observability.ts", "types": "./dist/observability.d.ts", "default": "./dist/observability.js" },
     "./log-file": { "@idx/source": "./src/log-file.ts", "types": "./dist/log-file.d.ts", "default": "./dist/log-file.js" },
-    "./zip": { "@idx/source": "./src/zip.ts", "types": "./dist/zip.d.ts", "default": "./dist/zip.js" }
+    "./zip": { "@idx/source": "./src/zip.ts", "types": "./dist/zip.d.ts", "default": "./dist/zip.js" },
+    "./proc": { "@idx/source": "./src/proc.ts", "types": "./dist/proc.d.ts", "default": "./dist/proc.js" }
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",

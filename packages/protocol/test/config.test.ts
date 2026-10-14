@@ -21,12 +21,12 @@ describe('config', () => {
     expect(idxPathsFromRoot('/tmp/x/').sandboxes).toBe('/tmp/x/sandboxes');
   });
 
-  it('pins identity, loopback binding, ephemeral port and N=8 eager resume', () => {
+  it('pins identity, loopback binding, ephemeral port and no eager resume beyond the chats on screen (IDX-157)', () => {
     expect(APP_ID).toBe('dev.emberyard.idx');
     expect(PRODUCT_NAME).toBe('IDX');
     expect(HOST_BIND_ADDRESS).toBe('127.0.0.1');
     expect(HOST_PORT).toBe(0);
-    expect(EAGER_RESUME_COUNT).toBe(8);
+    expect(EAGER_RESUME_COUNT).toBe(0);
   });
 
   it('builds an authenticated ws url', () => {

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ACCOUNT_KINDS, ACCOUNTS, CLAUDE_CLI, PERMISSION_MODE_IDS, PHONE_ACCESS, SANDBOX_CLEANUP_MAX_DAYS, GEMINI_CLI } from '../config.js';
+import { ACCOUNT_KINDS, ACCOUNTS, CLAUDE_CLI, PERMISSION_MODE_IDS, PHONE_ACCESS, SANDBOX_CLEANUP_MAX_DAYS, GEMINI_CLI, CHAT_PROCESSES } from '../config.js';
 
 export const Id = z.string().min(1);
 /**
@@ -618,8 +618,40 @@ export const HostSettings = z.object({
   geminiPath: z.string().max(GEMINI_CLI.pathMaxLength).optional(),
   /** IDX-63: phone access for new chats; absent = follow-claude. */
   phoneAccessDefault: z.enum(PHONE_ACCESS.defaults).optional(),
+  /** IDX-157: a chat's CLI stops after this many idle minutes (0 = never); absent = CHAT_PROCESSES.idleStopMinutesDefault. */
+  chatIdleStopMinutes: z.number().int().min(0).max(CHAT_PROCESSES.idleStopMinutesMax).optional(),
 });
 export type HostSettings = z.infer<typeof HostSettings>;
+
+/** IDX-157: one live process group IDX started (Settings ▸ Diagnostics ▸ Running now). Never content. */
+export const RunningProcess = z.object({
+  pid: z.number().int(),
+  kind: z.enum(['claude', 'gemini', 'agy', 'probe', 'pty', 'other']),
+  sessionId: z.string().optional(),
+  title: z.string().optional(),
+  projectName: z.string().optional(),
+  /** Resident memory of every process in the group (the CLI plus its children). */
+  rssBytes: z.number().nonnegative(),
+  processCount: z.number().int().nonnegative(),
+  startedAt: z.number(),
+  /** Chats: time since last use; absent for probes and terminals. */
+  idleMs: z.number().nonnegative().optional(),
+  /** Chats: why it keeps running now (working, waiting for you…); absent = it stops once idle. */
+  busy: z.string().optional(),
+});
+export type RunningProcess = z.infer<typeof RunningProcess>;
+export const RunningProcesses = z.object({
+  /** Chat CLIs and model probes (terminal shells are summed in `terminals`). */
+  processes: z.array(RunningProcess),
+  terminals: z.object({ count: z.number().int().nonnegative(), rssBytes: z.number().nonnegative() }),
+  totalRssBytes: z.number().nonnegative(),
+  /** The idle stop in effect (minutes, 0 = never) and the live cap. */
+  idleStopMinutes: z.number().nonnegative(),
+  maxLive: z.number().int().positive(),
+});
+export type RunningProcesses = z.infer<typeof RunningProcesses>;
+export const ReleaseResult = z.object({ stopped: z.boolean(), reason: z.string().optional() });
+export type ReleaseResult = z.infer<typeof ReleaseResult>;
 
 /** Where the `claude` CLI was found (IDX-46 resolution order). */
 export const ClaudeCliSource = z.enum(['setting', 'env', 'login-shell', 'common']);

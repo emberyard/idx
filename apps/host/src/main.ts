@@ -6,6 +6,7 @@ import { defaultAccountProbe, defaultDrivers, defaultGeminiProbe, defaultModelPr
 import { installLastResortHandlers } from './last-resort.js';
 import { readFirstLine } from './secrets/stdin-token.js';
 import { startHost } from './start-host.js';
+import { children } from '@idx/protocol/proc';
 import { hostObservability } from './observability.js';
 import { HOST_VERSION } from './version.js';
 import { idxPaths, idxPathsFromRoot } from '@idx/protocol/config';
@@ -50,8 +51,12 @@ const host = await startHost({
 // The only stdout line. The desktop supervisor matches on pid; the token is read from the 0600 lockfile, never printed.
 process.stdout.write(`${JSON.stringify({ type: 'ready', port: host.port, pid: process.pid })}\n`);
 
-const shutdown = (): void => {
+// IDX-158: last resort if the host exits without close() (an uncaught error path): no CLI group outlives it.
+process.on('exit', () => { children.killAllNow(); });
+
+const shutdown = (signal: string): void => {
+  obs.log(`host stopping (${signal})`);
   void host.close().finally(() => process.exit(0));
 };
-process.on('SIGTERM', shutdown);
-process.on('SIGINT', shutdown);
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));

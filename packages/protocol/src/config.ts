@@ -74,8 +74,12 @@ export const HOST_BIND_ADDRESS = '127.0.0.1';
 export const HOST_PORT = 0;
 export const RENDERER_DEV_PORT = 5733;
 
-/** Spec §8: the N most recent Claude sessions resume eagerly on host start. */
-export const EAGER_RESUME_COUNT = 8;
+/**
+ * Spec §8, revised by IDX-157: how many chats beyond the ones on screen resume eagerly on host start. 0: a chat's CLI
+ * starts when you send to it (or it is on screen in a restored window), never just because it was recent. Each eager
+ * resume held a 400-500 MB CLI that nobody was using (8 at once on Rahul's Mac, 14 Oct).
+ */
+export const EAGER_RESUME_COUNT = 0;
 export const RPC_TIMEOUT_MS = 30_000;
 export const MESSAGE_PAGE_SIZE = 200;
 export const SANDBOX_SLUG_MAX = 60;
@@ -1298,6 +1302,8 @@ export const GEMINI_CLI = {
   quietHint: 'Still waiting on Gemini. It retries quietly when it is rate-limited; Stop ends the turn.',
   /** Grace after SIGTERM before SIGKILL when a session stops. */
   killGraceMs: 2000,
+  /** IDX-157: a stop waits for the exit at most killGraceMs + this (the SIGKILL lands at killGraceMs). */
+  stopWaitExtraMs: 1000,
   /** gemini echoes mode switches as agent text (`[MODE_UPDATE] plan`) outside a turn; never shown. */
   modeEchoPattern: '^\\[MODE_UPDATE\\]',
   /** Settings files read for the selected auth type only (never token files). Relative to the Gemini home. */
@@ -1653,6 +1659,46 @@ export const LIFECYCLE = {
   orphanScanMaxBytes: 16 * 1024 * 1024,
   /** Concurrent-edit hint: another chat in the same folder counts as "working at the same time" while working. */
   concurrentHint: 'Another chat is also working in this folder',
+} as const;
+
+/**
+ * IDX-157 / IDX-158: the chat process lifecycle. A chat's CLI (`claude` stream-json, `gemini --acp`) is a 400-500 MB
+ * process; IDX runs one only while it is useful, like a terminal session that lives while its tab is open.
+ * - Starts when you send to the chat (or it is on screen in a restored window); never just because it was recent.
+ * - Stops after `idleStopMinutesDefault` idle (Settings ▸ Diagnostics), never mid-turn, while a permission or question
+ *   waits, while a background task or subagent runs, or while phone access is on.
+ * - Resumes on the next send with the same conversation (Claude `--resume <id>`, Gemini ACP `session/load`).
+ * - At most `maxLive` run at once: starting another stops the least recently used idle one (a busy one never).
+ * - Every CLI runs in its own process group; a stop, close, archive, driver error, host exit or app quit ends the whole
+ *   group (grandchildren too). A crashed host's groups are reaped at the next start from `childrenFile`.
+ */
+export const CHAT_PROCESSES = {
+  /** Idle chats stop after this many minutes (Settings ▸ Diagnostics may change it; 0 = never). */
+  idleStopMinutesDefault: 10,
+  /** Choices offered in Settings ▸ Diagnostics (minutes; 0 = never). */
+  idleStopMinutesChoices: [5, 10, 30, 60, 0] as readonly number[],
+  idleStopMinutesMax: 24 * 60,
+  /** Live chat processes at most; over it, the least recently used idle one stops. */
+  maxLive: 6,
+  /** How often the host looks for idle chats. */
+  checkIntervalMs: 30_000,
+  /** SIGTERM → SIGKILL grace when a process group is stopped. */
+  killGraceMs: 3000,
+  /** Poll step while waiting for a group to exit. */
+  killPollMs: 50,
+  /** Host exit / app quit: chats get this long to stop cleanly, then every group left gets `quitKillGraceMs` (SIGTERM → SIGKILL). The sum stays under the desktop's HOST_STOP_GRACE_MS. */
+  quitStopWaitMs: 2000,
+  quitKillGraceMs: 1500,
+  /** The host's record of the process groups it started (data root), read at the next start to reap a crash's leftovers. */
+  childrenFile: 'children.json',
+  /** `ps` output read for Diagnostics memory and the reaper, capped at this many bytes. */
+  psMaxBytes: 16 * 1024 * 1024,
+  /** Settings ▸ Diagnostics refreshes "Running now" this often while it is open. */
+  diagnosticsRefreshMs: 5000,
+  /** Test-only env overrides (the live lifecycle check cannot wait 10 minutes). */
+  envIdleStopMs: 'IDX_CHAT_IDLE_STOP_MS',
+  envMaxLive: 'IDX_CHAT_MAX_LIVE',
+  envCheckIntervalMs: 'IDX_CHAT_CHECK_INTERVAL_MS',
 } as const;
 
 /** Settings ▸ Connections (audit Later): words for the MCP statuses the Claude CLI reports; unknown ones show as-is. */

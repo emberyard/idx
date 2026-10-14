@@ -165,3 +165,21 @@ export const STATE = `(() => ({
 
 /** Clicks the first button whose label or text matches `re` (a RegExp source string). */
 export const clickButton = (c, re) => c.eval(`(() => { const b = [...document.querySelectorAll('button')].find((b) => new RegExp(${JSON.stringify(re)}).test((b.getAttribute('aria-label') || b.innerText || '').trim())); if (b) b.click(); return !!b; })()`);
+
+/**
+ * IDX-158: processes a live run left behind: anything whose command line names the scratch `dir`, and node-pty
+ * spawn-helpers of this checkout (a helper whose parent exits before its exec blocks forever opening the pty, ppid 1:
+ * that is how helpers outlived deleted worktrees). Each one found is SIGKILLed (with its group) and returned, so a run
+ * can fail on it. Never touches processes outside this checkout and scratch dir.
+ */
+export function killLeftovers(dir) {
+  const rows = execFileSync('ps', ['-axo', 'pid=,pgid=,command='], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
+    .split('\n').map((l) => /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(l)).filter(Boolean)
+    .map((m) => ({ pid: Number(m[1]), pgid: Number(m[2]), command: m[3] }))
+    .filter((r) => r.pid !== process.pid && (r.command.includes(dir) || (r.command.includes('spawn-helper') && r.command.includes(ROOT))));
+  for (const r of rows) {
+    try { if (r.pgid !== process.pid && r.pgid > 1) process.kill(-r.pgid, 'SIGKILL'); } catch { /* gone */ }
+    try { process.kill(r.pid, 'SIGKILL'); } catch { /* gone */ }
+  }
+  return rows;
+}

@@ -21,7 +21,9 @@ const ADDED_METHODS = ['account.create', 'account.update', 'account.delete', 'ac
   'view.list', 'view.open', 'view.move', 'view.close', 'view.locate',
   'session.stopTask', 'terminal.rerun', 'terminal.foreground',
   // IDX-114 (temporary): Pick projects from Yantra.
-  'yantra.detect', 'yantra.projects', 'yantra.add'];
+  'yantra.detect', 'yantra.projects', 'yantra.add',
+  // IDX-157: chat process lifecycle.
+  'processes.list', 'processes.stop', 'session.release'];
 const SPEC_EVENTS = ['session.event', 'terminal.data', 'attention.changed', 'project.changed', 'files.changed'];
 
 describe('rpc contract', () => {

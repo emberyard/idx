@@ -1,4 +1,4 @@
-import { spawn as nodeSpawn } from 'node:child_process'
+import { spawnGroup } from '@idx/protocol/proc'
 import { createInterface } from 'node:readline'
 import type { Readable, Writable } from 'node:stream'
 
@@ -14,8 +14,12 @@ export interface AcpProcess {
 }
 export type AcpSpawn = (file: string, args: readonly string[], o: { cwd: string; env: Record<string, string> }) => AcpProcess
 
+/**
+ * IDX-158: its own process group (gemini relaunches itself as a child `node`; agy may spawn helpers), so `kill`
+ * reaches the whole tree and the host can reap it after a crash.
+ */
 export const realAcpSpawn: AcpSpawn = (file, args, o) =>
-  nodeSpawn(file, [...args], { cwd: o.cwd, env: o.env, stdio: ['pipe', 'pipe', 'pipe'] })
+  spawnGroup(file, [...args], { cwd: o.cwd, env: o.env, stdio: ['pipe', 'pipe', 'pipe'] }) as unknown as AcpProcess
 
 /** A JSON-RPC error answered by the agent (code + message as sent). */
 export class AcpRequestError extends Error {
@@ -53,6 +57,9 @@ export class AcpConnection {
   readonly #pending = new Map<number, { resolve(v: unknown): void; reject(e: Error): void; timer: ReturnType<typeof setTimeout> | undefined }>()
   #stderr = ''
   #closed = false
+  #exited!: () => void
+  /** IDX-157: resolves once the agent process has exited (or failed to start). */
+  readonly exited: Promise<void> = new Promise((r) => { this.#exited = r })
 
   constructor(proc: AcpProcess, handlers: AcpHandlers) {
     this.#proc = proc
@@ -60,8 +67,8 @@ export class AcpConnection {
     createInterface({ input: proc.stdout }).on('line', (line) => this.#onLine(line))
     proc.stderr?.on('data', (d: Buffer | string) => { this.#stderr = (this.#stderr + String(d)).slice(-STDERR_KEEP) })
     proc.stdin.on('error', () => undefined) // EPIPE after the agent exits; the exit handler reports it
-    proc.on('error', (err) => this.#close(err.message, null, null))
-    proc.on('exit', (code, signal) => this.#close(undefined, code, signal))
+    proc.on('error', (err) => { this.#close(err.message, null, null); this.#exited() })
+    proc.on('exit', (code, signal) => { this.#close(undefined, code, signal); this.#exited() })
   }
 
   get closed(): boolean { return this.#closed }

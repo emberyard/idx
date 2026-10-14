@@ -1,5 +1,6 @@
 import { getSessionInfo, getSessionMessages, listSessions, query as sdkQuery } from '@anthropic-ai/claude-agent-sdk';
-import type { Options, Query, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
+import type { Options, Query, SDKMessage, SDKUserMessage, SpawnedProcess, SpawnOptions } from '@anthropic-ai/claude-agent-sdk';
+import { spawnGroup } from '@idx/protocol/proc';
 
 export type QueryHandle = AsyncIterable<SDKMessage> &
   Pick<Query, 'interrupt' | 'setPermissionMode' | 'setModel' | 'supportedModels' | 'supportedCommands' | 'mcpServerStatus' | 'rewindFiles' | 'initializationResult' | 'close' | 'stopTask' | 'getContextUsage'> & Partial<Pick<Query, 'accountInfo'>> &
@@ -18,7 +19,29 @@ export interface QueryRuntimeExtras {
 
 export type QueryFn = (params: { prompt: AsyncIterable<SDKUserMessage>; options: Options }) => QueryHandle;
 
-export const realQuery: QueryFn = (params) => sdkQuery(params) as Query & QueryRuntimeExtras;
+/**
+ * IDX-158: the CLI in its own process group (its MCP servers and tool shells with it), tracked by the host. The SDK's
+ * own spawner reads stderr for its exit messages; with a custom one that tail is gone, so it goes to `options.stderr`
+ * (the driver keeps it for its failure text) and the pipe is always drained.
+ */
+export function groupSpawner(onStderr: ((data: string) => void) | undefined): (o: SpawnOptions) => SpawnedProcess {
+  return (o) => {
+    const env: Record<string, string> = {};
+    for (const [k, v] of Object.entries(o.env)) if (typeof v === 'string') env[k] = v;
+    const child = spawnGroup(o.command, o.args, { ...(o.cwd ? { cwd: o.cwd } : {}), env, stdio: ['pipe', 'pipe', 'pipe'] });
+    child.stderr?.setEncoding('utf8');
+    child.stderr?.on('data', (d: string) => { try { onStderr?.(d); } catch { /* a listener never breaks the pipe */ } });
+    // The SDK's graceful close (stdin EOF, ~2 s) runs first; this signal fires after it (group SIGTERM).
+    const abort = (): void => { child.kill('SIGTERM'); };
+    if (o.signal.aborted) abort(); else o.signal.addEventListener('abort', abort, { once: true });
+    return child as unknown as SpawnedProcess;
+  };
+}
+
+export const realQuery: QueryFn = (params) => sdkQuery({
+  ...params,
+  options: params.options.spawnClaudeCodeProcess ? params.options : { ...params.options, spawnClaudeCodeProcess: groupSpawner(params.options.stderr) },
+}) as Query & QueryRuntimeExtras;
 
 export interface SessionStoreFns {
   listSessions: typeof listSessions;

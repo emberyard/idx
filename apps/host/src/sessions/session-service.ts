@@ -8,7 +8,7 @@ import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import { accountCustomModels, isUnknownModelError } from '../accounts/account-env.js';
 import { listClaudeSessions, loadClaudeHistory, realSessionFns, transcriptMark, type SessionStoreFns } from '@idx/adapter-claude';
 import { agyConversationMark, decodeProviderId, findGeminiSessionFile, geminiRecordsToMessages, newGeminiRecords, readGeminiSnapshot, type StoreMark } from '@idx/adapter-gemini';
-import { ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, SEARCH, GEMINI_CLI, CHAT_SYNC } from '@idx/protocol/config';
+import { CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, SEARCH, GEMINI_CLI, CHAT_SYNC } from '@idx/protocol/config';
 import type {
   ClaudeSessionDriver, DriverEvents, DriverFactory, DriverMessage, DriverPermission, DriverRegistry, SendInput, SessionDriver, StartOptions,
 } from '@idx/protocol/driver';
@@ -37,6 +37,8 @@ const toSlashCommands = (list: readonly CommandInfo[]): SlashCommand[] => list.m
   name: c.name, description: c.description, ...(c.argumentHint ? { argumentHint: c.argumentHint } : {}), ...(c.terminalOnly ? { terminalOnly: true } : {}),
 }));
 import { TurnSnapshots } from './turn-snapshots.js';
+import { procContext, type ChildKind } from '@idx/protocol/proc';
+import { pickStops, type LiveChatState } from './chat-lifecycle.js';
 import { SessionStore, type SessionPatch } from './session-store.js';
 import type { MetricsService } from '../metrics/metrics-service.js';
 import { OBSERVABILITY } from '@idx/protocol/config';
@@ -76,6 +78,8 @@ export interface SessionServiceDeps extends HostDeps {
   readonly recordError?: ((message: string, sessionId: string) => void) | undefined;
   /** IDX-77: home used to find Gemini/agy stores when the chat's account sets none (tests: a temp dir). */
   readonly home?: string | undefined;
+  /** IDX-157: idle stop (ms; 0 = never) and the live cap, read at each check (Settings may change the first). */
+  readonly lifecycle?: { idleStopMs(): number; maxLive(): number } | undefined;
 }
 
 /** IDX-77: one read-back. `markerKey` groups a handoff's turns under one marker; `minQuietMs` skips a store mid-write. */
@@ -243,6 +247,11 @@ export class SessionService {
   /** IDX-77: prompts IDX sent since the chat's last store mark (Gemini: tells IDX's own turn from outside rows). */
   private readonly sentSinceMark = new Map<string, string[]>();
   readonly snapshots: TurnSnapshots;
+  /** IDX-157: when each chat was last used (send, an event from its CLI, a start); idle = now minus this. */
+  private readonly lastUsed = new Map<string, number>();
+  /** IDX-157: chats being stopped for the lifecycle (idle, cap, release): their stop never changes the chat's status. */
+  private readonly quietStops = new Set<string>();
+  private lifecycleTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor(private readonly deps: SessionServiceDeps) {
     this.store = new SessionStore(deps.db);
@@ -399,6 +408,7 @@ export class SessionService {
       }
     }
     const driver = this.requireLive(id);
+    this.touch(id);
     const first = !this.store.hasUserMessage(id);
     try {
       if (session.status !== 'working') this.sentAt.set(id, this.deps.now());
@@ -1044,8 +1054,105 @@ export class SessionService {
   }
 
   async stopAll(): Promise<void> {
+    this.stopLifecycle();
     for (const id of [...this.followTimers.keys()]) this.stopFollow(id);
     await Promise.all([...this.live.keys()].map((id) => this.stop(id)));
+  }
+
+  // ---- IDX-157: chat process lifecycle ----
+
+  /** Starts the idle check (host start). Idempotent. */
+  startLifecycle(intervalMs: number = CHAT_PROCESSES.checkIntervalMs): void {
+    if (this.lifecycleTimer || !this.deps.lifecycle) return;
+    this.lifecycleTimer = setInterval(() => { void this.lifecycleTick(); }, intervalMs);
+    this.lifecycleTimer.unref?.();
+  }
+
+  /** The idle stop and cap in effect (Diagnostics shows them). */
+  lifecycleSettings(): { idleStopMs(): number; maxLive(): number } {
+    return this.deps.lifecycle ?? { idleStopMs: () => 0, maxLive: () => CHAT_PROCESSES.maxLive };
+  }
+
+  stopLifecycle(): void {
+    if (this.lifecycleTimer) clearInterval(this.lifecycleTimer);
+    this.lifecycleTimer = null;
+  }
+
+  /** Chats whose CLI runs now (not paused for a terminal, not dead), with what keeps each one from stopping. */
+  liveChats(): LiveChatState[] {
+    const now = this.deps.now();
+    const out: LiveChatState[] = [];
+    for (const [id, entry] of this.live) {
+      if (entry.paused || entry.driver.status === 'error') continue;
+      const lastUsed = this.lastUsed.get(id) ?? now;
+      out.push({ id, lastUsed, idleMs: Math.max(0, now - lastUsed), busy: this.busyReason(id) });
+    }
+    return out;
+  }
+
+  /**
+   * One idle check: stops chats idle for longer than the setting, then any over the cap (least recently used first).
+   * Never one that is busy. Returns the ids it stopped.
+   */
+  async lifecycleTick(): Promise<string[]> {
+    const lc = this.deps.lifecycle;
+    if (!lc) return [];
+    const plan = pickStops(this.liveChats(), { idleStopMs: lc.idleStopMs(), maxLive: lc.maxLive() });
+    for (const id of plan.idle) await this.quietStop(id, 'idle');
+    for (const id of plan.overCap) await this.quietStop(id, 'over the cap');
+    return [...plan.idle, ...plan.overCap];
+  }
+
+  /** After a start: over the cap, the least recently used idle chat(s) stop (never `keep`, never a busy one). */
+  async enforceCap(keep: string): Promise<string[]> {
+    const lc = this.deps.lifecycle;
+    if (!lc) return [];
+    const plan = pickStops(this.liveChats().filter((c) => c.id !== keep), { idleStopMs: 0, maxLive: Math.max(0, lc.maxLive() - 1) });
+    for (const id of plan.overCap) await this.quietStop(id, 'over the cap');
+    return plan.overCap;
+  }
+
+  /**
+   * Settings ▸ Diagnostics "Stop", and a chat closed with ⌘W (`force` false: a busy chat keeps running and stops once
+   * idle). The conversation is kept; the next message resumes it.
+   */
+  async release(id: string, opts: { force?: boolean } = {}): Promise<{ stopped: boolean; reason?: string | undefined }> {
+    this.get(id);
+    if (!this.live.has(id)) return { stopped: false, reason: 'not running' };
+    const busy = this.busyReason(id);
+    if (busy && !opts.force) return { stopped: false, reason: busy };
+    const working = this.get(id).status === 'working';
+    await this.quietStop(id, opts.force ? 'stopped from Diagnostics' : 'chat closed');
+    if (working) this.setStatus(id, 'idle');
+    return { stopped: true };
+  }
+
+  /** Why a live chat must not be stopped now; undefined when it may. */
+  private busyReason(id: string): string | undefined {
+    const s = this.store.getSession(id);
+    const entry = this.live.get(id);
+    if (!s || !entry) return undefined;
+    if (this.resuming.has(id)) return 'starting';
+    if (s.status === 'working' || entry.driver.status === 'working') return 'working';
+    if (this.store.pendingPermissions(id).length > 0) return 'waiting for you';
+    if (this.store.hasRunningTasks(id)) return 'background task running';
+    if (this.phone.get(id)?.status === 'on') return 'phone access on';
+    if (this.followTimers.has(id) || this.handoffChain.has(id)) return 'in a terminal';
+    return undefined;
+  }
+
+  private touch(id: string): void { this.lastUsed.set(id, this.deps.now()); }
+
+  /** A lifecycle stop: the whole process group ends, the chat's status and history stay as they are. */
+  private async quietStop(id: string, why: string): Promise<void> {
+    if (!this.live.has(id)) return;
+    this.quietStops.add(id);
+    try {
+      await this.stop(id);
+      this.deps.log(`session ${id}: CLI stopped (${why}); the next message resumes it`);
+    } finally {
+      this.quietStops.delete(id);
+    }
   }
 
   // ---- internals ----
@@ -1152,8 +1259,13 @@ export class SessionService {
       const launchEnv = await this.deps.profiles.resolveLaunch(session.profileId);
       opts.profileEnv = launchEnv.env;
       opts.envUnset = launchEnv.unset;
-      if (from.kind === 'resume') await entry.driver.resume({ ...opts, providerSessionId: from.providerSessionId, fork: from.fork, ...(from.at ? { resumeAt: from.at } : {}) });
-      else await entry.driver.start(opts);
+      // IDX-157/158: the CLI this spawns is labelled with the chat (Settings ▸ Diagnostics ▸ Running now).
+      // IDX-157: make room first, so the cap holds even while this one starts.
+      if (!existing) await this.enforceCap(session.id);
+      const ctx = { sessionId: session.id, kind: (session.kind === 'gemini' ? 'gemini' : 'claude') as ChildKind };
+      if (from.kind === 'resume') await procContext.run(ctx, () => entry.driver.resume({ ...opts, providerSessionId: from.providerSessionId, fork: from.fork, ...(from.at ? { resumeAt: from.at } : {}) }));
+      else await procContext.run(ctx, () => entry.driver.start(opts));
+      this.touch(session.id);
       this.captureModels(entry.driver, session.projectId, session.profileId);
       if (this.wantsPhone(this.get(session.id))) void this.applyPhone(session.id, true);
     } catch (err) {
@@ -1177,11 +1289,14 @@ export class SessionService {
       return () => { ev.off(name, listener as never); };
     };
     const offs = [
-      on('message', (m) => this.onMessage(sessionId, m)),
+      on('message', (m) => { this.touch(sessionId); this.onMessage(sessionId, m); }),
       on('delta', (d) => { this.firstToken(sessionId); deltas.push(d); }),
       on('permission', (p) => this.onPermission(sessionId, p)),
       on('permissionResolved', (r) => this.onPermissionResolved(sessionId, r.id, r.resolvedAs)),
       on('status', (st) => {
+        // IDX-157: a lifecycle stop leaves the chat as it was ("done" stays done); it only frees the process.
+        if (this.quietStops.has(sessionId)) return;
+        this.touch(sessionId);
         const was = this.store.getSession(sessionId)?.status;
         this.setStatus(sessionId, st.status, { attention: st.attention, error: st.detail });
         // IDX-63: a turn IDX ran is over: remember where the transcript stands (outside changes show as a moved leaf).
@@ -1200,6 +1315,7 @@ export class SessionService {
         this.setPhone(sessionId, { status: 'off' });
       }),
       on('failure', (f) => {
+        if (this.quietStops.has(sessionId)) return;
         this.deps.metrics?.count('errors.session');
         this.deps.recordError?.(f.message, sessionId);
         this.setStatus(sessionId, 'error', { attention: 'error', error: f.message });

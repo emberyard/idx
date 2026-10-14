@@ -122,7 +122,25 @@ describe('fork', () => {
 });
 
 describe('eager resume', () => {
-  it(`resumes only the ${EAGER_RESUME_COUNT} most recent non-archived claude sessions`, async () => {
+  it('IDX-157: by default (EAGER_RESUME_COUNT = 0) no recent chat starts; only chats on screen do', async () => {
+    expect(EAGER_RESUME_COUNT).toBe(0);
+    env = makeSessionEnv();
+    const ids: string[] = [];
+    for (let i = 0; i < 4; i++) {
+      env.tick(10);
+      const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+      await env.sessions.send(s.id, { text: 'hi' });
+      ids.push(s.id);
+    }
+    await env.sessions.stopAll();
+    const before = env.made.length;
+    expect(await env.sessions.resumeRecent(EAGER_RESUME_COUNT)).toEqual([]);
+    expect(env.made.length).toBe(before);
+    const onScreen = await env.sessions.resumeRecent(EAGER_RESUME_COUNT, undefined, [ids[1]!]);
+    expect(onScreen.map((s) => s.id)).toEqual([ids[1]]);
+  });
+
+  it('resumes only the N most recent non-archived claude sessions when asked for N', async () => {
     env = makeSessionEnv();
     const ids: string[] = [];
     for (let i = 0; i < 10; i++) {
@@ -132,7 +150,7 @@ describe('eager resume', () => {
     await env.sessions.archive(ids[9]!);
     await env.sessions.stopAll();
     const before = env.made.length;
-    const resumed = await env.sessions.resumeRecent(EAGER_RESUME_COUNT);
+    const resumed = await env.sessions.resumeRecent(8);
     expect(resumed.map((s) => s.id)).toEqual(ids.slice(1, 9).reverse());
     expect(env.made.length - before).toBe(8);
   });

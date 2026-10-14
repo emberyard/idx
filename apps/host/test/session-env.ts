@@ -26,6 +26,8 @@ export function makeSessionEnv(opts: {
   permissionPrefix?: string; metrics?: SessionServiceDeps['metrics'];
   /** IDX-78 */
   accountSignals?: SessionServiceDeps['accountSignals'];
+  /** IDX-157 */
+  lifecycle?: SessionServiceDeps['lifecycle'];
 } = {}): SessionEnv {
   const env = makeTestEnv();
   const made: FakeDriver[] = [];
@@ -47,6 +49,7 @@ export function makeSessionEnv(opts: {
     ...(opts.claudeSessions ? { claudeSessions: opts.claudeSessions } : {}),
     ...(opts.metrics ? { metrics: opts.metrics } : {}),
     ...(opts.accountSignals ? { accountSignals: opts.accountSignals } : {}),
+    ...(opts.lifecycle ? { lifecycle: opts.lifecycle } : {}),
   });
   const project = projects.create({ path: env.root });
   return {
