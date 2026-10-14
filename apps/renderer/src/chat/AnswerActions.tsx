@@ -1,5 +1,6 @@
 import { Check, Copy, GitFork, RotateCcw } from 'lucide-react';
 import { useState } from 'react';
+import { useTurnModelLabel } from '../composer/models';
 import { cn } from '../lib/cn';
 import { useIdx } from '../store/context';
 import { useSessionActions } from '../store/sessionActions';
@@ -18,6 +19,7 @@ export function AnswerActions({ sessionId, answer, latest }: { sessionId: string
   const canFork = useIdx((s) => s.sessions[sessionId]?.providerSessionId !== undefined);
   const [copied, setCopied] = useState(false);
   const metered = useMetered(sessionId);
+  const modelLabel = useTurnModelLabel(answer.usage?.model);
   const copy = () => {
     void navigator.clipboard.writeText(answer.markdown).then(() => setCopied(true), () => setCopied(false));
   };
@@ -47,7 +49,7 @@ export function AnswerActions({ sessionId, answer, latest }: { sessionId: string
       </Tooltip>
       {/* Text-only turns have no "Worked for…" row, so their usage sits here, quiet, with the other answer actions. */}
       {answer.usage ? (
-        <span data-testid="answer-usage" className="ml-1 text-xs tabular-nums text-muted-foreground">{usageLine(answer.usage, { metered })}</span>
+        <span data-testid="answer-usage" className="ml-1 text-xs tabular-nums text-muted-foreground">{usageLine(answer.usage, { metered, modelLabel })}</span>
       ) : null}
     </div>
   );
