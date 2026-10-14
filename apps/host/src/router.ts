@@ -136,7 +136,7 @@ export function registerCoreHandlers(
   });
   server.handle('project.open', (p) => s.projects.open(p.id));
   server.handle('project.unarchive', (p) => s.projects.unarchive(p.id));
-  server.handle('archive.takeNotice', () => ({ idleSandboxes: s.projects.takeIdleSweepCount() }));
+  server.handle('archive.takeNotice', () => ({ idleSandboxes: s.projects.takeIdleSweepCount(), emptyChats: s.sessions.takeEmptySweepCount() }));
   server.handle('project.saveAsProject', (p) => s.projects.saveAsProject(p.id));
   server.handle('project.rename', (p) => s.projects.rename(p.id, p.name));
   server.handle('project.setPinned', (p) => s.projects.setPinned(p.id, p.pinned));

@@ -17,7 +17,7 @@ export interface ArchiveEntry {
   where: string;
   /** When it was archived; null for items archived before the host recorded it (then `lastAt` stands in). */
   archivedAt: number | null;
-  reason: 'you' | 'idle' | null;
+  reason: 'you' | 'idle' | 'empty' | null;
   lastAt: number;
   project?: Project;
   session?: Session;
@@ -59,6 +59,7 @@ export function buildArchive(projects: readonly Project[], sessions: readonly Se
 /** "auto-archived: idle 14 days" or "archived by you"; an item from before the host kept this says only that it is archived. */
 export function reasonText(e: Pick<ArchiveEntry, 'reason'>, idleDays?: number): string {
   if (e.reason === 'idle') return idleDays && idleDays > 0 ? `auto-archived: idle ${idleDays} days` : 'auto-archived: idle';
+  if (e.reason === 'empty') return 'auto-archived: empty chat';
   return e.reason === 'you' ? 'archived by you' : 'archived';
 }
 

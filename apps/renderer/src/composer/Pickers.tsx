@@ -14,7 +14,7 @@ import { selectActiveSessionId } from '../store/selectors';
 import { Button, DropdownMenu, type MenuEntry } from '../ui';
 import { BypassConfirm } from './BypassConfirm';
 import { CustomModelDialog, nextCustomList } from './CustomModelDialog';
-import { buildModelMenu, isAutoChoice, modelLabel, useChatAgent, useChatModels } from './models';
+import { buildModelMenu, chipModel, isAutoChoice, modelLabel, useChatAgent, useChatModels } from './models';
 
 const chip = 'h-control-sm gap-1 px-2 text-muted-foreground';
 /**
@@ -36,7 +36,7 @@ const ChipLabel = ({ children }: { children: string }) => <span data-picker-labe
  */
 export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
   const actions = useActions();
-  const current = useIdx((s) => { const id = selectActiveSessionId(s); return (id ? s.sessions[id]?.model : null) ?? s.draft.model ?? MODELS.defaultAlias; });
+  const current = useIdx(chipModel);
   const { models, provider, status, account, custom } = useChatModels();
   const menu = useMemo(() => buildModelMenu(models, provider, custom), [models, provider, custom]);
   const pick = (value: string) => { void actions.setModel(value); };
