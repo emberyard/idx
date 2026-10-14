@@ -35,6 +35,28 @@ describe('sessions', () => {
     ]);
     expect(h.checkpoints).toEqual([{ messageId: 'u1', checkpointId: 'u1' }]);
   });
+  it('IDX-224 imports the images a person sent from the CLI record (base64 blocks) as files; the meta source note stays hidden', async () => {
+    const png = Buffer.from('\x89PNG\r\n\x1a\nDATA', 'latin1');
+    const b64 = png.toString('base64');
+    const rows = [
+      row('user', 'u1', { role: 'user', content: [{ type: 'text', text: 'can you see this' }, { type: 'image', source: { type: 'base64', media_type: 'image/png', data: b64 } }] }),
+      { ...row('user', 'u1m', { role: 'user', content: [{ type: 'text', text: '[Image: source: /private/tmp/claude-501/x/images/1.png]' }] }), isMeta: true } as SessionMessage,
+      row('user', 'u2', { role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: b64 } }] }),
+      row('user', 'u3', { role: 'user', content: [{ type: 'text', text: 'broken' }, { type: 'image', source: { type: 'url', url: 'https://x/y.png' } }] }),
+    ];
+    const fns = { listSessions: vi.fn(), getSessionInfo: vi.fn(), getSessionMessages: vi.fn(async () => rows) } as unknown as SessionStoreFns;
+    const saveImage = vi.fn(async (bytes: Buffer, type: string) => `/data/screenshots/${bytes.length}.${type.split('/')[1]}`);
+    const h = await loadClaudeHistory('p1', 'idx-s1', { fns, now: () => 9, saveImage });
+    expect(saveImage).toHaveBeenCalledTimes(2);
+    expect(saveImage.mock.calls[0]![0].equals(png)).toBe(true);
+    expect(h.messages.map((m) => m.parts)).toEqual([
+      [{ type: 'text', text: 'can you see this' }, { type: 'image', path: `/data/screenshots/${png.length}.png` }],
+      [{ type: 'image', path: `/data/screenshots/${png.length}.jpeg` }],
+      [{ type: 'text', text: 'broken' }],
+    ]);
+    // without a saver (older callers) nothing about text rows changes
+    expect((await loadClaudeHistory('p1', 'idx-s1', { fns, now: () => 9 })).messages.map((m) => m.parts.length)).toEqual([1, 1]);
+  });
   it('IDX-63 transcriptMark: leaf = newest main-chain uuid; an unchanged file is not read again', async () => {
     const rows = [row('user', 'u1', { role: 'user', content: 'hi' }), row('assistant', 'a1', { id: 'm1', content: [] })];
     const getSessionMessages = vi.fn(async () => rows);

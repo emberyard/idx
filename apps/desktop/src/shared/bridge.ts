@@ -7,8 +7,9 @@ export type { EditorChoice, EditorId };
 export type Unsubscribe = () => void;
 /** IDX-45 `shell.prepareAttachments` result per path (`sendPath` differs from `path` when an image was re-encoded). */
 export type PreparedAttachment =
-  | { path: string; ok: true; kind: 'image' | 'file' | 'dir'; sendPath: string; size: number }
-  | { path: string; ok: false; reason: 'missing' | 'too-large' | 'unsupported-image' | 'unreadable-image' };
+  /** IDX-224: an image is a copy under IDX's own folder (`sendPath`), with its real pixel size once known. */
+  | { path: string; ok: true; kind: 'image' | 'file' | 'dir'; sendPath: string; size: number; width?: number; height?: number }
+  | { path: string; ok: false; reason: 'missing' | 'too-large' | 'unsupported-image' | 'unreadable-image' | 'not-permitted' | 'unreadable' };
 export interface Point { x: number; y: number }
 /** IDX-108: the folder dialog's purpose and words. `keep` starts in ~/code (else ~). */
 export interface PickFolderOptions { purpose?: 'add' | 'keep' | undefined; title?: string | undefined; buttonLabel?: string | undefined }

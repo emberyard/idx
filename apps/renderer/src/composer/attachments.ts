@@ -12,7 +12,13 @@ import type { SavedAttachment } from '../store/restoreMemory';
 import { plural } from '../lib/format';
 
 export type Attachment =
-  | { id: string; kind: 'image' | 'file' | 'dir'; path: string; name: string; previewUrl: string | null }
+  | {
+    id: string; kind: 'image' | 'file' | 'dir'; path: string; name: string; previewUrl: string | null;
+    /** ticket 224: the file as the person attached it; Retry reads it again into the app's folder (`path` is the copy). */
+    source?: string | undefined;
+    /** ticket 224: why this one could not be attached: shown as an error chip (file name, reason, Retry / Remove), never sent. */
+    error?: string | undefined;
+  }
   /** a long paste, kept out of the text box and sent as a fenced block. */
   | { id: string; kind: 'text'; path: null; name: string; previewUrl: null; text: string; lines: number; preview: string };
 export type PathAttachment = Extract<Attachment, { path: string }>;
@@ -24,8 +30,8 @@ const IMAGE_EXT = new RegExp(`\\.(${[...COMPOSER.imageExtensions, ...COMPOSER.co
 export const kindFor = (name: string, mime: string): 'image' | 'file' =>
   mime.startsWith('image/') || IMAGE_EXT.test(name) ? 'image' : 'file';
 
-export function attachmentFromPath(path: string, kind: 'image' | 'file' | 'dir' = kindFor(path, '')): PathAttachment {
-  return { id: uid('att'), path, name: basename(path), kind, previewUrl: kind === 'image' ? fileUrl(path) : null };
+export function attachmentFromPath(path: string, kind: 'image' | 'file' | 'dir' = kindFor(path, ''), name: string = basename(path), source?: string): PathAttachment {
+  return { id: uid('att'), path, name, kind, previewUrl: kind === 'image' ? fileUrl(path) : null, ...(source === undefined ? {} : { source }) };
 }
 
 export function textAttachment(text: string): TextAttachment {
@@ -58,8 +64,10 @@ export async function pathsFromFiles(
   return { paths, skipped };
 }
 
-const REASONS: Record<Extract<PreparedAttachment, { ok: false }>['reason'], string> = {
-  missing: 'not found',
+export const REASONS: Record<Extract<PreparedAttachment, { ok: false }>['reason'], string> = {
+  missing: 'not found (moved or deleted)',
+  'not-permitted': 'macOS did not allow reading it: drag it from Finder, or paste it',
+  unreadable: "couldn't be read",
   'too-large': `over ${COMPOSER.maxFileLabel}`,
   'unsupported-image': 'image format not supported',
   'unreadable-image': "image couldn't be read",
@@ -70,12 +78,17 @@ export function fromPrepared(results: readonly PreparedAttachment[]): { ok: Path
   const ok: PathAttachment[] = [];
   const refused: string[] = [];
   for (const r of results) {
+    const name = CLIPBOARD_NAME.test(basename(r.path)) ? 'Pasted image' : basename(r.path);
     // Clipboard images are saved as `<uuid>.png`: show them as what they are.
-    if (r.ok) ok.push({ ...attachmentFromPath(r.sendPath, r.kind), name: CLIPBOARD_NAME.test(basename(r.path)) ? 'Pasted image' : basename(r.path) });
+    if (r.ok) ok.push({ ...attachmentFromPath(r.sendPath, r.kind), name, ...(r.kind === 'image' ? { source: r.path } : {}) });
+    // ticket 224: a picture that could not be read stays in the strip as an error chip (name, reason, Retry / Remove).
+    else if (isImageName(r.path)) ok.push({ id: uid('att'), kind: 'image', path: r.path, name, previewUrl: null, source: r.path, error: REASONS[r.reason] });
     else refused.push(`${basename(r.path)}: ${REASONS[r.reason]}`);
   }
   return { ok, refused };
 }
+
+const isImageName = (path: string): boolean => IMAGE_EXT.test(path);
 
 export function useAttachments() {
   const [items, setItems] = useState<Attachment[]>([]);
@@ -124,16 +137,19 @@ export function useAttachments() {
   const clear = useCallback(() => { itemsRef.current = []; setItems([]); }, []);
   /** Polish A: swap in another chat's saved attachments (switching chats, relaunch restore). */
   const reset = useCallback((list: readonly Attachment[]) => { const next = [...list]; itemsRef.current = next; setItems(next); }, []);
-  const refs = useMemo<AttachmentRef[]>(() => items.flatMap((a) => (a.kind === 'text' ? [] : [{ path: a.path, kind: a.kind === 'image' ? 'image' as const : 'file' as const }])), [items]);
+  /** ticket 224: Retry / re-found: this chip now points at the new copy (or carries the new reason). */
+  const replace = useCallback((id: string, next: Attachment) => setItems((cur) => { const out = cur.map((a) => (a.id === id ? { ...next, id } : a)); itemsRef.current = out; return out; }), []);
+  const failed = useMemo(() => items.filter((a): a is PathAttachment => a.kind !== 'text' && a.error !== undefined), [items]);
+  const refs = useMemo<AttachmentRef[]>(() => items.flatMap((a) => (a.kind === 'text' || a.error !== undefined ? [] : [{ path: a.path, kind: a.kind === 'image' ? 'image' as const : 'file' as const }])), [items]);
   const texts = useMemo(() => items.filter((a): a is TextAttachment => a.kind === 'text'), [items]);
   /** The message text with every pasted-text attachment appended in its own fence. */
   const compose = useCallback((body: string) => composeMessage(body, texts), [texts]);
-  return { items, itemsRef, add, addPaths, addFiles, addText, remove, clear, reset, refs, texts, compose };
+  return { items, itemsRef, add, addPaths, addFiles, addText, remove, clear, reset, replace, failed, refs, texts, compose };
 }
 
 /** Polish A: attachments ↔ their saved form (previews are rebuilt from the path; pasted text from its text). */
 export function saveAttachments(list: readonly Attachment[]): SavedAttachment[] {
-  return list.map((a) => (a.kind === 'text' ? { kind: 'text' as const, name: a.name, text: a.text } : { kind: a.kind, path: a.path, name: a.name }));
+  return list.filter((a) => a.kind === 'text' || a.error === undefined).map((a) => (a.kind === 'text' ? { kind: 'text' as const, name: a.name, text: a.text } : { kind: a.kind, path: a.path, name: a.name }));
 }
 export function loadAttachments(list: readonly SavedAttachment[]): Attachment[] {
   return list.map((a) => (a.kind === 'text' ? { ...textAttachment(a.text), name: a.name } : { ...attachmentFromPath(a.path, a.kind), name: a.name }));

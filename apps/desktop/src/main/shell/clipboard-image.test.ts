@@ -3,7 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { pickImageType, saveClipboardImage } from './clipboard-image';
+import { isPngBytes, pickImageType, saveClipboardImage } from './clipboard-image';
 
 let root = '';
 afterEach(() => { if (root) rmSync(root, { recursive: true, force: true }); });
@@ -34,5 +34,13 @@ describe('saveClipboardImage', () => {
     expect(pickImageType(['image/tiff', 'image/png'])).toBe('image/png');
     expect(pickImageType(['text/plain', 'image/tiff'])).toBe('image/tiff');
     expect(pickImageType(['text/plain'])).toBeNull();
+  });
+  it('ticket 224: macOS pasteboard names count (a TIFF-only copy), and PNG is judged by its bytes, not its label', () => {
+    expect(pickImageType(['public.tiff', 'text/plain'])).toBe('public.tiff');
+    expect(pickImageType(['public.tiff', 'public.png'])).toBe('public.png');
+    expect(pickImageType(['public.file-url'])).toBeNull();
+    expect(isPngBytes(Buffer.from('89504e470d0a1a0a00', 'hex'))).toBe(true);
+    expect(isPngBytes(Buffer.from('49492a00', 'hex'))).toBe(false); // TIFF behind an image/png label
+    expect(isPngBytes(new Uint8Array())).toBe(false);
   });
 });

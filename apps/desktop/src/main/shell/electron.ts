@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { accessSync, constants as fsConstants } from 'node:fs';
 import { randomUUID } from 'node:crypto';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { clipboard, dialog, nativeImage, shell, type BrowserWindow } from 'electron';
 import type { EditorChoice, PickFolderOptions } from '../../shared/bridge';
 import { detectEditors, findOnPath, openInEditor } from './editor';
@@ -16,7 +16,9 @@ import { COMPOSER } from '@idx/protocol/config';
 import { keepDefaultDir } from './keep-dir';
 import { prepareAttachments, type ImageInfo, type PreparedAttachment } from './attachments';
 import { findLastScreenshot, parseScreencaptureLocation, type DirEntry } from './screenshots';
-import { pickImageType, saveClipboardImage } from './clipboard-image';
+import { isPngBytes, pickImageType, saveClipboardImage } from './clipboard-image';
+import { storeImage } from './attachment-store';
+import { pixelSize } from './image-header';
 import { runtimeLicencesPath } from './licences';
 
 const run = promisify(execFile);
@@ -102,10 +104,10 @@ async function readClipboardPng(): Promise<Buffer | null> {
   for (const item of await clipboard.read()) {
     const type = pickImageType(item.types);
     if (type === null) continue;
-    const blob = await item.getType(type);
+    const blob = await item.getType(type).catch(() => null);
     if (!(blob instanceof Blob)) continue;
     const bytes = Buffer.from(await blob.arrayBuffer());
-    if (type === 'image/png') return bytes;
+    if (isPngBytes(bytes)) return bytes; // judged by content: a type label can lie (TIFF behind image/png)
     const img = nativeImage.createFromBuffer(bytes);
     return img.isEmpty() ? null : img.toPNG();
   }
@@ -132,6 +134,9 @@ export async function openRuntimeLicences(): Promise<boolean> {
 
 /** Image size via nativeImage, else `sips` (HEIC/AVIF and other formats nativeImage may not decode). */
 async function imageSize(path: string): Promise<ImageInfo | null> {
+  // IDX-224: the header gives the true pixel size (nativeImage reports points for a `@2x` name); decoders are the fallback.
+  const fromHeader = pixelSize(await readFile(path).catch(() => new Uint8Array()));
+  if (fromHeader) return fromHeader;
   const img = nativeImage.createFromPath(path);
   if (!img.isEmpty()) return img.getSize();
   const { stdout } = await run('sips', ['-g', 'pixelWidth', '-g', 'pixelHeight', path], { timeout: SHELL_TIMEOUT_MS.sips });
@@ -156,6 +161,7 @@ async function reencode(path: string, maxEdge: number | null, outPng: string): P
 export function prepareAttachmentsIn(dir: string, paths: readonly string[]): Promise<PreparedAttachment[]> {
   return prepareAttachments(paths, {
     stat: async (p) => { const s = await stat(p); return { isDirectory: s.isDirectory(), size: s.size }; },
+    store: (p) => storeImage(p, dir),
     imageSize,
     reencode,
     outDir: dir,

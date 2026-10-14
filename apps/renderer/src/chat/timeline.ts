@@ -148,7 +148,7 @@ function sameRefs(a: readonly Message[], b: readonly Message[]): boolean {
 }
 
 /** ticket 148: a pasted image is saved as `<uuid>.png`: that id is no name for a person. */
-const GENERATED_NAME = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.[a-z0-9]+$/i;
+const GENERATED_NAME = /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{64})\.[a-z0-9]+$/i; // a clipboard paste (uuid) or an image from the CLI's record (sha256)
 const baseName = (path: string) => path.split(/[\\/]/).pop() ?? path;
 /**
  * ticket 148: what each image in the chat is called: its file name when it has a real one (a file dropped in), else

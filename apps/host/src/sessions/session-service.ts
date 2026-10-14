@@ -6,7 +6,8 @@ import { basename, dirname, join } from 'node:path';
 import { moveClaudeStore, moveGeminiStore } from '../projects/keep-stores.js';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import { accountCustomModels, isUnknownModelError } from '../accounts/account-env.js';
-import { listClaudeSessions, loadClaudeHistory, realSessionFns, transcriptMark, type SessionStoreFns } from '@idx/adapter-claude';
+import { listClaudeSessions, loadClaudeHistory, realSessionFns, transcriptMark, type SaveImage, type SessionStoreFns } from '@idx/adapter-claude';
+import { historyImageSaver } from './history-images.js';
 import { agyConversationMark, decodeProviderId, findGeminiSessionFile, geminiRecordsToMessages, newGeminiRecords, readGeminiSnapshot, readGeminiSummary, type StoreMark } from '@idx/adapter-gemini';
 import { CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, SEARCH, GEMINI_CLI, CHAT_SYNC, PHONE_ACCESS, INTERRUPT } from '@idx/protocol/config';
 import type {
@@ -274,6 +275,8 @@ export class SessionService {
   /** IDX-77: prompts IDX sent since the chat's last store mark (Gemini: tells IDX's own turn from outside rows). */
   private readonly sentSinceMark = new Map<string, string[]>();
   readonly snapshots: TurnSnapshots;
+  /** IDX-224: images from the CLI's own record are saved under the data dir's image folder. */
+  private readonly saveHistoryImage: SaveImage;
   /** IDX-157: when each chat was last used (send, an event from its CLI, a start); idle = now minus this. */
   private readonly lastUsed = new Map<string, number>();
   /** IDX-157: chats being stopped for the lifecycle (idle, cap, release): their stop never changes the chat's status. */
@@ -285,6 +288,7 @@ export class SessionService {
     this.modelCache = new ModelCache(join(deps.paths.root, MODELS.cacheFile), deps.now);
     this.commandCache = new CommandCache(join(deps.paths.root, COMPOSER.commandCacheFile));
     this.snapshots = new TurnSnapshots(join(deps.paths.root, DIFFS.dirName), deps.log);
+    this.saveHistoryImage = historyImageSaver(join(deps.paths.root, COMPOSER.imageStoreDir));
   }
 
   list(opts: { projectId?: string | undefined; includeArchived?: boolean | undefined } = {}): Session[] {
@@ -564,7 +568,7 @@ export class SessionService {
     const now = this.deps.now();
     const id = newId();
     // Read everything before recording the chat: a failed read leaves nothing behind (a retry imports cleanly).
-    const history = await loadClaudeHistory(providerSessionId, id, { dir: project.path, now: () => now, ...(fns ? { fns } : {}) });
+    const history = await loadClaudeHistory(providerSessionId, id, { dir: project.path, now: () => now, saveImage: this.saveHistoryImage, ...(fns ? { fns } : {}) });
     const mark = await transcriptMark(providerSessionId, { dir: project.path, fns });
     const session: Session = {
       id, projectId: project.id, profileId: DEFAULT_PROFILE_ID, kind: 'claude',
@@ -1971,7 +1975,7 @@ export class SessionService {
       }
       if (o.minQuietMs !== undefined && Date.now() - mark.lastModified < o.minQuietMs) return false; // mid-write: next tick
       const now = this.deps.now();
-      const history = await loadClaudeHistory(session.providerSessionId, id, { dir, now: () => now, ...(fns ? { fns } : {}) });
+      const history = await loadClaudeHistory(session.providerSessionId, id, { dir, now: () => now, saveImage: this.saveHistoryImage, ...(fns ? { fns } : {}) });
       const known_ = this.store.knownMessageIds(id, history.messages.map((m) => m.id));
       // IDX-77: rows shown earlier in this handoff that grew since (more content blocks of the same reply).
       const followed = this.followed.get(id);

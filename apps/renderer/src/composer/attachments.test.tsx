@@ -37,7 +37,7 @@ describe('attachments', () => {
       { path: '/x/huge.zip', ok: false, reason: 'too-large' },
     ]);
     expect(r.ok.map((a) => [a.name, a.path, a.kind])).toEqual([['Shot.heic', '/data/screenshots/u.png', 'image']]);
-    expect(r.refused).toEqual(['gone.txt: not found', `huge.zip: over ${COMPOSER.maxFileLabel}`]);
+    expect(r.refused).toEqual(['gone.txt: not found (moved or deleted)', `huge.zip: over ${COMPOSER.maxFileLabel}`]);
     const clip = fromPrepared([{ path: '/d/screenshots/0b5c6f3e-1d2a-4c3b-9e8f-7a6b5c4d3e2f.png', ok: true, kind: 'image', sendPath: '/d/screenshots/0b5c6f3e-1d2a-4c3b-9e8f-7a6b5c4d3e2f.png', size: 1 }]);
     expect(clip.ok[0]?.name).toBe('Pasted image');
   });

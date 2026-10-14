@@ -14,7 +14,9 @@ export interface ImageInfo { width: number; height: number }
 
 export interface PrepareDeps {
   stat(path: string): Promise<{ isDirectory: boolean; size: number } | null>;
-  /** Decoded size of an image, or null when macOS cannot decode it. */
+  /** IDX-224: copies an image's bytes into IDX's own folder (idempotent); throws the fs error when the source cannot be read. */
+  store(path: string): Promise<string>;
+  /** Decoded size of an image, or null when it cannot be decoded. */
   imageSize(path: string): Promise<ImageInfo | null>;
   /** Writes a re-encoded copy, scaled down to `maxEdge` when given (never up); returns its path (null on failure). */
   reencode(path: string, maxEdge: number | null, outPath: string): Promise<string | null>;
@@ -36,22 +38,40 @@ export function imagePlan(e: string, size: number, info: ImageInfo): 'as-is' | '
   return 'as-is';
 }
 
+type Failure = Extract<PreparedAttachment, { ok: false }>['reason'];
+
+/** Why reading a file failed, from the fs error code (macOS answers EPERM for a screenshot in a protected temp folder). */
+export function readFailure(err: unknown): Failure {
+  const code = (err as { code?: unknown } | null)?.code;
+  if (code === 'ENOENT' || code === 'ENOTDIR') return 'missing';
+  if (code === 'EPERM' || code === 'EACCES') return 'not-permitted';
+  return 'unreadable';
+}
+
 export async function prepareAttachment(path: string, d: PrepareDeps): Promise<PreparedAttachment> {
-  const st = await d.stat(path).catch(() => null);
+  const st = await d.stat(path).catch((err: unknown) => (readFailure(err) === 'not-permitted' ? 'denied' as const : null));
+  if (st === 'denied') return { path, ok: false, reason: 'not-permitted' };
   if (!st) return { path, ok: false, reason: 'missing' };
   if (st.isDirectory) return { path, ok: true, kind: 'dir', sendPath: path, size: 0 };
   if (!isImagePath(path)) {
     if (st.size > COMPOSER.maxFileBytes) return { path, ok: false, reason: 'too-large' };
     return { path, ok: true, kind: 'file', sendPath: path, size: st.size };
   }
-  const info = await d.imageSize(path).catch(() => null);
+  // IDX-224: the bytes are copied into IDX's folder FIRST; everything after (size, re-encode, preview, send) reads that copy.
+  let stored: string;
+  try {
+    stored = await d.store(path);
+  } catch (err) {
+    return { path, ok: false, reason: readFailure(err) };
+  }
+  const info = await d.imageSize(stored).catch(() => null);
   if (!info) return { path, ok: false, reason: isIn(COMPOSER.imageExtensions, ext(path)) ? 'unreadable-image' : 'unsupported-image' };
-  if (imagePlan(ext(path), st.size, info) === 'as-is') return { path, ok: true, kind: 'image', sendPath: path, size: st.size };
+  if (imagePlan(ext(path), st.size, info) === 'as-is') return { path, ok: true, kind: 'image', sendPath: stored, size: st.size, ...info };
   const scale = Math.max(info.width, info.height) > COMPOSER.imageMaxLongEdgePx ? COMPOSER.imageMaxLongEdgePx : null;
-  const out = await d.reencode(path, scale, join(d.outDir, `${d.newId()}.png`)).catch(() => null);
+  const out = await d.reencode(stored, scale, join(d.outDir, `${d.newId()}.png`)).catch(() => null);
   if (!out) return { path, ok: false, reason: 'unsupported-image' };
   const outSt = await d.stat(out).catch(() => null);
-  return { path, ok: true, kind: 'image', sendPath: out, size: outSt?.size ?? 0 };
+  return { path, ok: true, kind: 'image', sendPath: out, size: outSt?.size ?? 0, ...(scale === null ? info : fitWithin(info, scale)) };
 }
 
 export function prepareAttachments(paths: readonly string[], d: PrepareDeps): Promise<PreparedAttachment[]> {
