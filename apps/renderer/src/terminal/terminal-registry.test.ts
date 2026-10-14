@@ -199,6 +199,31 @@ describe('multi-window PTY size', () => {
     await A.r.attach(box(), params)
     expect([host.cols, host.rows]).toEqual([50, 10]) // A's open result said 70x20, so A synced its 50x10
   })
+  it('IDX-181 redraw: repaints, then nudges the PTY one column narrower and back (SIGWINCH at an unchanged size)', async () => {
+    await reg.attach(box(), params)
+    transport.resizes.length = 0
+    const clears = terms[0]!.atlasClears; const refreshes = terms[0]!.refreshes
+    expect(reg.redraw('t1')).toBe(true)
+    expect(terms[0]!.atlasClears).toBe(clears + 1)
+    expect(terms[0]!.refreshes).toBe(refreshes + 1)
+    expect(transport.resizes).toEqual([['t1', 119, 40], ['t1', 120, 40]])
+    // the host-known size is the real one again: the next refit at 120x40 sends nothing
+    reg.fitAndSync('t1')
+    expect(transport.resizes).toHaveLength(2)
+  })
+  it('IDX-181 redraw: a terminal not on screen in this window is left alone', async () => {
+    const c = box()
+    await reg.attach(c, params)
+    transport.resizes.length = 0
+    c.remove()
+    expect(reg.redraw('t1')).toBe(false)
+    expect(reg.redraw('nope')).toBe(false)
+    expect(reg.redrawVisible()).toBe(0)
+    expect(transport.resizes).toEqual([])
+  })
+  it('IDX-181 inspect: xterm size, host size, and attachment (for the live scatter check)', async () => {
+    expect(reg.inspect('t1')).toBeNull()
+    await reg.attach(box(), params)
+    expect(reg.inspect('t1')).toMatchObject({ cols: 120, rows: 40, hostCols: 120, hostRows: 40, attached: true, alt: false })
+  })
 })
-
-void vi

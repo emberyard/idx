@@ -1,4 +1,4 @@
-import { Bot, PictureInPicture2, Plus, SquareTerminal, X } from 'lucide-react';
+import { Bot, PictureInPicture2, Plus, RefreshCw, SquareTerminal, X } from 'lucide-react';
 import type { View } from '../host/rpc';
 import { poppedElsewhere, projectLabel } from '../store/selectors';
 import { useShallow } from 'zustand/react/shallow';
@@ -130,6 +130,11 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
           <IconButton label="New Claude chat in a terminal" size="xs" variant="ghost-muted" onClick={() => void actions.newClaudeTerminal()}><Bot /></IconButton>
         </Tooltip>
         <div className="flex-1" />
+        {currentTab && !popped[currentTab.id] ? (
+          <Tooltip label="Redraw terminal (if the screen looks scattered)">
+            <IconButton label="Redraw terminal" size="xs" variant="ghost-muted" onClick={() => registry.redraw(currentTab.id)}><RefreshCw /></IconButton>
+          </Tooltip>
+        ) : null}
         {currentTab && !popped[currentTab.id] ? (
           <Tooltip label="Pop out to new window" keys={keysFor('view.popOut')}>
             <IconButton label="Pop out terminal" size="xs" variant="ghost-muted"

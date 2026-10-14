@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { productName } from '../lib/productName';
 import { useActions, useIdxStore } from '../store/context';
+import { useTerminalRegistry } from '../terminal';
 
 /**
  * ticket 117 live checks (`pnpm live:terminals`): a Dev build exposes this window's store and actions to CDP, as
@@ -9,11 +10,13 @@ import { useActions, useIdxStore } from '../store/context';
 export function DevTestHook() {
   const store = useIdxStore();
   const actions = useActions();
+  const terminals = useTerminalRegistry();
   useEffect(() => {
     if (!productName().endsWith(' Dev')) return undefined;
-    const w = window as { __idxTest?: unknown };
+    const w = window as { __idxTest?: unknown; __idxTerm?: unknown };
     w.__idxTest = { getState: store.getState, setState: store.setState, actions };
-    return () => { delete w.__idxTest; };
-  }, [store, actions]);
+    w.__idxTerm = { inspect: (id: string) => terminals.inspect(id), fit: (id: string) => terminals.fitAndSync(id), redraw: (id: string) => terminals.redraw(id), redrawVisible: () => terminals.redrawVisible() };
+    return () => { delete w.__idxTest; delete w.__idxTerm; };
+  }, [store, actions, terminals]);
   return null;
 }

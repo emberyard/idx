@@ -5,7 +5,7 @@
  * so xterm loads on the first terminal mount; tests that need the eager registry import
  * `./default-registry` directly.
  */
-export { TerminalRegistryProvider, useTerminalRegistry } from './TerminalRegistryContext.js';
+export { TerminalRegistryProvider, useOptionalTerminalRegistry, useTerminalRegistry } from './TerminalRegistryContext.js';
 export { TerminalView, type TerminalViewProps } from './TerminalView.js';
 export { OpenInTerminalButton, type OpenInTerminalButtonProps } from './OpenInTerminalButton.js';
 export type { TerminalRegistry } from './terminal-registry.js';

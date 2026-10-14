@@ -20,7 +20,18 @@ export interface XtermLike {
   options: { theme?: unknown; fontFamily?: string | undefined; fontSize?: number | undefined }
   /** ticket 115: keys xterm would otherwise send as-is (false = handled here). Optional for test doubles. */
   attachCustomKeyEventHandler?(h: (e: KeyboardEvent) => boolean): void
+  /** Read-only view of the screen, for `inspect` (live checks). Optional for test doubles. */
+  readonly buffer?: { readonly active: { readonly type: string; readonly viewportY: number; getLine(y: number): { readonly length: number; translateToString(trimRight?: boolean): string; getCell(x: number): { getChars(): string; getWidth(): number } | undefined } | undefined } }
 }
+
+/** Cells used up to the last printed one (a wide character counts 2), like a line's trimmed length. */
+function usedCells(l: { readonly length: number; getCell(x: number): { getChars(): string; getWidth(): number } | undefined }): number {
+  for (let x = l.length - 1; x >= 0; x--) { const c = l.getCell(x); if (c && c.getChars() !== '') return x + Math.max(1, c.getWidth()) }
+  return 0
+}
+
+/** What a live check can see of one terminal: xterm's size, the size the host's PTY has, and the visible rows. */
+export interface TerminalInspection { cols: number; rows: number; hostCols: number | null; hostRows: number | null; attached: boolean; alt: boolean; lines: string[]; widths: number[] }
 
 /**
  * ticket 115: what the terminal needs from the app for files: a dropped file's path, and the clipboard image saved to a file
@@ -127,6 +138,40 @@ export class TerminalRegistry {
     this.#syncPtySize(e)
   }
 
+  /** Read-only, for live checks (Dev builds expose it as `__idxTerm.inspect`): is xterm's size the PTY's, and what is on screen. */
+  inspect(id: string): TerminalInspection | null {
+    const e = this.#entries.get(id)
+    if (!e) return null
+    const b = e.term.buffer?.active
+    const lines: string[] = []
+    const widths: number[] = []
+    if (b) for (let y = 0; y < e.term.rows; y++) { const l = b.getLine(b.viewportY + y); lines.push(l?.translateToString(true) ?? ''); widths.push(l ? usedCells(l) : 0) }
+    return { cols: e.term.cols, rows: e.term.rows, hostCols: e.hostSize?.cols ?? null, hostRows: e.hostSize?.rows ?? null, attached: e.root.isConnected, alt: b?.type === 'alternate', lines, widths }
+  }
+
+  /**
+   * "Redraw terminal" (manual fallback for a screen that looks scattered): refit, repaint every row from the buffer
+   * (dropping glyphs rasterized for an older surface or size), then make the program inside repaint itself: the PTY is
+   * resized one column narrower and back, which delivers SIGWINCH even when the size did not change. Never touches the
+   * buffer or scrollback. Returns false when the terminal is not on screen in this window.
+   */
+  redraw(id: string): boolean {
+    const e = this.#entries.get(id)
+    if (!e || !e.root.isConnected) return false
+    this.fitAndSync(id)
+    e.term.clearTextureAtlas()
+    e.term.refresh(0, e.term.rows - 1)
+    this.#syncPtySize(e, true)
+    return true
+  }
+
+  /** Every terminal on screen in this window (the ⌘K "Redraw terminal" command: it does not need to know which surface). */
+  redrawVisible(): number {
+    let n = 0
+    for (const e of this.#entries.values()) if (this.redraw(e.id)) n++
+    return n
+  }
+
   applyAppearance(a: TerminalAppearance): void {
     for (const e of this.#entries.values()) {
       e.term.options.theme = a.theme
@@ -214,12 +259,13 @@ export class TerminalRegistry {
     this.#syncPtySize(e) // reattached PTY may live at another window's size
   }
 
-  #syncPtySize(e: Entry): void {
+  /** `nudge` (Redraw terminal only): also go one column narrower first, so the program gets SIGWINCH at an unchanged size. */
+  #syncPtySize(e: Entry, nudge = false): void {
     if (!e.ready) return
     const { cols, rows } = e.term
-    if (e.hostSize && e.hostSize.cols === cols && e.hostSize.rows === rows) return
+    if (!nudge && e.hostSize && e.hostSize.cols === cols && e.hostSize.rows === rows) return
     e.hostSize = { cols, rows }
-    this.#deps.transport.resize(e.id, cols, rows)
+    for (const c of nudge && cols > 2 ? [cols - 1, cols] : [cols]) this.#deps.transport.resize(e.id, c, rows)
   }
 
   #write(e: Entry, ev: TerminalStreamEvent): void {

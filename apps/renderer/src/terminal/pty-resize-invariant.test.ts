@@ -61,7 +61,9 @@ describe('PTY-resize invariant', () => {
     expect(returns[1]).toMatch(/e\.hostSize/)
     expect(returns[1]).toMatch(/e\.hostSize\.cols === cols/)
     expect(returns[1]).toMatch(/e\.hostSize\.rows === rows/)
-    expect(body.join('\n')).toMatch(/transport\.resize\(e\.id, cols, rows\)/)
+    // IDX-181: only an explicit Redraw terminal (`nudge`) goes through a narrower size first; the target is always cols x rows.
+    expect(returns[1]).toMatch(/^\s*if \(!nudge && e\.hostSize/)
+    expect(body.join('\n')).toMatch(/\[cols - 1, cols\] : \[cols\]\) this\.#deps\.transport\.resize\(e\.id, c, rows\)/)
   })
 
   it('the host-known size is updated from every terminal.resized broadcast and from the open result; no per-window cache exists', () => {
