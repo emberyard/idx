@@ -9,6 +9,7 @@ import { preload } from '../host/preload';
 import { isWaitingOnYou, selectActiveSessionId, sidebarSessionIds, stripOrder } from '../store/selectors';
 import { useOverlayStore } from '../ui/overlay';
 import { paneOf } from '../store/closeFocused';
+import { resetDisplaySize, stepDisplaySize } from '../display/useDisplaySize';
 import { openShortcutsGuide } from '../keys/guideStore';
 import { setHintAttentionProbe } from '../keys/hints';
 import type { ShortcutGuideGroup } from '#config';
@@ -121,6 +122,10 @@ export function useGlobalShortcuts() {
     'view.popOut': () => void actions.popOutChat(),
     'view.dockBack': () => void actions.dockBack(),
     'sidebar.toggle': () => actions.toggleSidebar(),
+    // ticket 211: Display size for this window.
+    'view.zoomIn': () => stepDisplaySize(1),
+    'view.zoomOut': () => stepDisplaySize(-1),
+    'view.zoomReset': () => resetDisplaySize(),
     'turn.stop': stopTurn,
     'composer.focus': () => actions.focusComposer(),
     'project.prev': () => cycleProject(-1),

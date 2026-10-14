@@ -58,6 +58,8 @@ export interface IdxPreload {
   moveProject(projectId: string, target: MoveTarget): Promise<void>;
   /** ticket 165: lock this window to its one project (opt-in) or unlock it. */
   setWindowLocked(locked: boolean): Promise<boolean>;
+  /** ticket 211: page zoom of this window (Display size); resolves to the factor main applied (1 when the bridge has none). */
+  setDisplayZoom(factor: number): Promise<number>;
   /** ticket 165: project windows with their lock ("Move to Window" lists). */
   listWindows(): Promise<Array<{ id: string; projectIds: string[]; locked: boolean }>>;
   /** ticket 165: a move or Bring Here targeted this locked window. */
@@ -224,6 +226,7 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
       await b.window.moveProject(projectId, target.kind === 'new-window' ? 'new' : target.windowId, ...(target.kind === 'window' && target.unlock ? [{ unlock: true }] : []));
     },
     async newWindow() { await b.window.openNew(); },
+    setDisplayZoom: (factor) => (b.display ? b.display.setZoom(factor).catch(() => 1) : Promise.resolve(1)),
     setWindowLocked: (locked) => (b.window.setLocked ? b.window.setLocked(locked).then((r) => r.ok).catch(() => false) : Promise.resolve(false)),
     listWindows: () => (b.window.list ? b.window.list().catch(() => []) : Promise.resolve([])),
     onUnlockPrompt: (cb) => (b.window.onUnlockPrompt ? b.window.onUnlockPrompt(cb) : () => {}),

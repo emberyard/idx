@@ -57,6 +57,7 @@ const bridge: IdxBridge = {
   windowKind: args.kind ?? 'project',
   platform: process.platform,
   onHost: (cb) => hostUpdates.subscribe(cb),
+  display: { setZoom: (factor) => invoke<number>(IPC.displaySetZoom, factor) },
   window: {
     getState: () => invoke<WindowState | null>(IPC.windowGetState),
     update: (patch: WindowPatch) => invoke<void>(IPC.windowUpdate, patch),

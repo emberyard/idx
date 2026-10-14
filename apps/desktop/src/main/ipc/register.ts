@@ -1,5 +1,6 @@
 import type { IpcMainEvent, IpcMainInvokeEvent, WebContents } from 'electron';
 import type { BridgeBootstrap, EditorChoice, EditorId, PickFolderOptions } from '../../shared/bridge';
+import { DISPLAY } from '@idx/protocol/config';
 import { IPC } from '../../shared/ipc';
 import type { BrowserManager } from '../browser/browser-manager';
 import { isSafeExternalUrl } from '../browser/url';
@@ -150,6 +151,11 @@ export function registerIpc(ipc: IpcLike, d: IpcDeps): void {
   // Polish A: ⌘⇧T with no closed tab left in this window brings back the last closed window (true when one came back).
   handle(IPC.windowReopenClosed, async (e) => { who(e); return (await d.windows.reopenClosed()) !== undefined; });
   handle(IPC.windowCloseSelf, (e) => { d.closeWindow?.(who(e)); });
+  handle(IPC.displaySetZoom, (e, [factor]) => {
+    const f = Math.min(DISPLAY.max, Math.max(DISPLAY.min, factor));
+    e.sender.setZoomFactor(f);
+    return f;
+  });
   handle(IPC.windowProjectMenu, (e, [projectId]) => { d.showProjectMenu(own(e, projectId), projectId); });
 
   safeOn(IPC.dragStart, (e, [projectId]) => { d.drag.start(own(e, projectId), projectId); });

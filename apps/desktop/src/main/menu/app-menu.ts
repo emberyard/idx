@@ -91,10 +91,12 @@ export function buildAppMenuTemplate(d: AppMenuDeps): MenuItemConstructorOptions
         sc('view.popOut'),
         sc('view.dockBack'),
         sep,
-        // Role defaults, pinned from the table so Settings ▸ Shortcuts can't drift from the menu.
-        { role: 'resetZoom', accelerator: accel('view.zoomReset') },
-        { role: 'zoomIn', accelerator: accel('view.zoomIn') },
-        { role: 'zoomOut', accelerator: accel('view.zoomOut') },
+        // IDX-211: Display size, not Electron's raw page zoom: the renderer steps its setting (per window) and main applies it.
+        sc('view.zoomReset'),
+        sc('view.zoomIn'),
+        // ⌘= is the unshifted twin of ⌘+ (US layouts): a hidden item keeps it working while a native view has focus.
+        { label: 'Zoom In', accelerator: shortcutAccelerator(shortcutInfo('view.zoomIn').keys[1] ?? ''), visible: false, click: () => d.send('display-bigger') },
+        sc('view.zoomOut'),
         sep,
         { role: 'togglefullscreen', accelerator: accel('view.fullscreen') },
         ...(d.isDev ? [sep, { role: 'reload' } as MenuItemConstructorOptions, { role: 'toggleDevTools' } as MenuItemConstructorOptions] : []),

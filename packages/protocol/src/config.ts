@@ -1667,9 +1667,10 @@ export const SHORTCUTS = [
   { id: 'session.next', keys: ['mod+alt+down'], label: 'Next chat in the sidebar', scope: 'app', menu: 'go', menuLabel: 'Next Chat', command: 'next-session' },
   { id: 'project.switch', keys: ['mod+1…9'], label: 'Switch to project 1–9', scope: 'app', menu: 'go' },
   // IDX-66: ⌘0 went to Home; Actual size moved to ⌘⇧0 (still View ▸ Actual Size).
-  { id: 'view.zoomReset', keys: ['mod+shift+0'], label: 'Actual size', scope: 'app', menu: 'view' },
-  { id: 'view.zoomIn', keys: ['mod+plus'], label: 'Zoom in', scope: 'app', menu: 'view' },
-  { id: 'view.zoomOut', keys: ['mod+-'], label: 'Zoom out', scope: 'app', menu: 'view' },
+  // IDX-211: these three drive Settings > Appearance > Display size for the focused window (not Electron's own zoom).
+  { id: 'view.zoomReset', keys: ['mod+shift+0'], label: 'Display size: back to the setting', scope: 'app', menu: 'view', menuLabel: 'Actual Size', command: 'display-reset' },
+  { id: 'view.zoomIn', keys: ['mod+plus', 'mod+='], label: 'Display size: bigger', scope: 'app', menu: 'view', menuLabel: 'Zoom In', command: 'display-bigger' },
+  { id: 'view.zoomOut', keys: ['mod+-'], label: 'Display size: smaller', scope: 'app', menu: 'view', menuLabel: 'Zoom Out', command: 'display-smaller' },
   { id: 'view.fullscreen', keys: ['ctrl+mod+f'], label: 'Full screen', scope: 'app', menu: 'view' },
   // Composer (the message box). Handled by Composer/logic.ts; listed here so Settings shows them.
   { id: 'composer.send', keys: ['enter'], label: 'Send (queues while a turn runs)', scope: 'composer' },
@@ -2620,4 +2621,44 @@ export const APPROVALS = {
   moveManyArgs: 6,
   /** Recursive deletes of these inside the project are routine clean-ups. */
   disposableDirs: ['node_modules', 'dist', 'build', 'out', '.next', '.turbo', 'target', '.cache', 'coverage', '__pycache__', '.pytest_cache', '.vite', '.parcel-cache', 'tmp', '.tmp', 'DerivedData', '.gradle'],
+} as const;
+
+/** IDX-211 minimum sizes the display live check (pnpm live:display) enforces, in effective px (CSS px x display zoom). */
+export const MIN_TEXT_PX = 12;
+export const MIN_TARGET_PX = 24;
+
+/**
+ * IDX-211 Display size (Settings > Appearance). The whole window is zoomed (Electron page zoom, applied by main), so
+ * text, rows, icons, hit targets and radii scale together and every px in the app stays one design unit. `auto` picks
+ * a scale from the window's real width (CSS px x current zoom, so the pick never feeds back on itself): macOS scaled
+ * modes already fold the display's density into window DIPs, so a 1920-wide window is left alone and only a window
+ * wider than a laptop gets bigger. `hysteresis` stops a window dragged along a threshold from flipping back and forth.
+ */
+export const DISPLAY_SIZE_IDS = ['auto', 'compact', 'default', 'comfortable', 'large', 'xlarge'] as const;
+export type DisplaySizeId = (typeof DISPLAY_SIZE_IDS)[number];
+export const DISPLAY = {
+  default: 'auto' as DisplaySizeId,
+  /** Zoom factor per fixed size (Default = 1: the design size). */
+  scale: { compact: 0.9, default: 1, comfortable: 1.15, large: 1.3, xlarge: 1.5 } as Readonly<Record<Exclude<DisplaySizeId, 'auto'>, number>>,
+  /** The sizes ⌘+ / ⌘- walk through, smallest first. */
+  steps: ['compact', 'default', 'comfortable', 'large', 'xlarge'] as readonly Exclude<DisplaySizeId, 'auto'>[],
+  /** Auto: the first row whose `minWidth` (unzoomed window width, px) the window reaches. */
+  auto: [{ minWidth: 3200, size: 'xlarge' }, { minWidth: 2400, size: 'comfortable' }] as readonly { minWidth: number; size: Exclude<DisplaySizeId, 'auto'> }[],
+  autoFallback: 'default' as Exclude<DisplaySizeId, 'auto'>,
+  hysteresis: 80,
+  /** Hard limits for any factor handed to the window (a bad stored value can never make the app unusable). */
+  min: 0.7,
+  max: 2,
+  labels: { auto: 'Auto', compact: 'Compact', default: 'Default', comfortable: 'Comfortable', large: 'Large', xlarge: 'Extra large' } as Readonly<Record<DisplaySizeId, string>>,
+  copy: {
+    section: 'Display size',
+    hint: 'Scales text, rows and controls together. Auto picks from the window width: bigger on a 4K or wide window, unchanged on a laptop.',
+    thisWindow: 'This window',
+    sameEverywhere: 'Same as everywhere',
+    toast: (label: string) => `Display size: ${label}`,
+  },
+  /** Event the renderer fires after a zoom change so native views (the Browser panel) re-place themselves. */
+  settledEvent: 'resize',
+  /** After the last resize event, the pick is re-checked once this long after (a drag's final width). */
+  settleMs: 200,
 } as const;

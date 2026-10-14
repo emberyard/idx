@@ -1,4 +1,4 @@
-import { DATA_REMOVAL, TRUST, SHORTCUT_LEARNING, type EditorChoice, PHONE_ACCESS, type PhoneAccessDefault, LAYOUT, PERMISSION_MODES, editorLabel, PRODUCT_NAME, SANDBOX_CLEANUP_CHOICES, SANDBOX_CLEANUP_COPY, SHORTCUTS, SHORTCUT_SCOPE_LABELS, type ShortcutScope, permissionModeInfo } from '#config';
+import { DATA_REMOVAL, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, TRUST, SHORTCUT_LEARNING, type EditorChoice, PHONE_ACCESS, type PhoneAccessDefault, LAYOUT, PERMISSION_MODES, editorLabel, PRODUCT_NAME, SANDBOX_CLEANUP_CHOICES, SANDBOX_CLEANUP_COPY, SHORTCUTS, SHORTCUT_SCOPE_LABELS, type ShortcutScope, permissionModeInfo } from '#config';
 import { openShortcutsGuide } from '../keys/guideStore';
 import { resetShortcutHints } from '../keys/hints';
 import { BypassConfirm } from '../composer/BypassConfirm';
@@ -26,7 +26,7 @@ import { modeForProject } from '../store/modes';
 import { loadClaudeDefaults, useClaudeDefaults } from '../store/claudeDefaults';
 import { usePrefs } from '../theme/prefs';
 import { type ThemePreference, useTheme } from '../theme/theme';
-import { AsyncBoundary, Badge, Button, Dialog, DropdownMenu, EmptyState, Input, Kbd, SkeletonList, Tabs, toast } from '../ui';
+import { AsyncBoundary, Badge, Button, Dialog, DropdownMenu, EmptyState, Input, Kbd, Segmented, SkeletonList, Tabs, toast } from '../ui';
 
 
 /** Host setting (ticket 191): never by default. When a number is chosen the host archives (never deletes) sandboxes idle that long at startup. */
@@ -198,10 +198,42 @@ const SCHEMES: { value: ThemePreference; label: string; icon: typeof Sun; previe
   { value: 'light', label: 'Light', icon: Sun, preview: 'light' },
   { value: 'dark', label: 'Dark', icon: Moon, preview: 'dark' },
 ];
+/** ticket 211: how big the whole window draws (text, rows, controls). Auto follows the window width. */
+function DisplaySize() {
+  const size = usePrefs((p) => p.displaySize);
+  const byWindow = usePrefs((p) => p.displaySizeByWindow);
+  const update = usePrefs((p) => p.update);
+  const windowId = preload().windowId;
+  const own = byWindow[windowId] ?? 'same';
+  const options = DISPLAY_SIZE_IDS.map((id) => ({ value: id, label: DISPLAY.labels[id] }));
+  const setOwn = (v: string) => {
+    const rest = { ...byWindow };
+    if (v === 'same') delete rest[windowId]; else rest[windowId] = v as DisplaySizeId;
+    update({ displaySizeByWindow: rest });
+  };
+  return (
+    <section aria-label={DISPLAY.copy.section} className="flex flex-col gap-2">
+      <h2 className="text-sm font-medium text-muted-foreground">{DISPLAY.copy.section}</h2>
+      <Card>
+        <Row label="Everywhere" description={DISPLAY.copy.hint}>
+          <Segmented label="Display size" value={size} onValueChange={(v) => update({ displaySize: v as DisplaySizeId })} options={options} />
+        </Row>
+        <Row label={DISPLAY.copy.thisWindow} description="Only this window. ⌘+ and ⌘− set it; ⌘⇧0 clears it.">
+          <Segmented label="Display size, this window" value={own} onValueChange={setOwn} options={[{ value: 'same', label: DISPLAY.copy.sameEverywhere }, ...options]} />
+        </Row>
+      </Card>
+    </section>
+  );
+}
+
 function Appearance() {
   const pref = useTheme((t) => t.preference);
   const set = useTheme((t) => t.setPreference);
   return (
+    <div className="flex flex-col gap-6">
+    <DisplaySize />
+    <section aria-label="Color scheme" className="flex flex-col gap-2">
+    <h2 className="text-sm font-medium text-muted-foreground">Color scheme</h2>
     <div role="radiogroup" aria-label="Color scheme" className="grid grid-cols-3 gap-3">
       {SCHEMES.map((s) => (
         <label key={s.value} className={cn('flex cursor-pointer flex-col gap-2 rounded-xl border p-2', pref === s.value ? 'border-ring' : 'border-border')}>
@@ -219,6 +251,8 @@ function Appearance() {
           </span>
         </label>
       ))}
+    </div>
+    </section>
     </div>
   );
 }

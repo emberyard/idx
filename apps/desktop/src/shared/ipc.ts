@@ -16,6 +16,8 @@ export const IPC = {
   /** IDX-53: the asking window closes as if the user clicked its close button (main's close path: dock back, ⌘⇧T record). */
   windowCloseSelf: 'idx:window:close-self',
   windowProjectMenu: 'idx:window:project-menu',
+  /** IDX-211: the asking window's page zoom (Display size). Main clamps it and answers with the factor it applied. */
+  displaySetZoom: 'idx:display:set-zoom',
   browserOpen: 'idx:browser:open',
   browserClose: 'idx:browser:close',
   browserActivate: 'idx:browser:activate',

@@ -10,7 +10,8 @@ export {
 export type { TrustLevelId } from '@idx/protocol/config';
 export type { AccountKindInfo, AccountKindId, EarlyModel } from '@idx/protocol/config';
 export { DATA_REMOVAL, DOCK_MENU } from '@idx/protocol/config-desktop';
-export { OBSERVABILITY } from '@idx/protocol/config';
+export { OBSERVABILITY, DISPLAY, DISPLAY_SIZE_IDS } from '@idx/protocol/config';
+export type { DisplaySizeId } from '@idx/protocol/config';
 export type { TimingName } from '@idx/protocol/config';
 export type { PhoneAccessDefault, ShortcutGuideGroup, ShortcutId, ShortcutInfo, ShortcutScope, EditorChoice, EditorId, GeminiSignIn, OpenInTarget } from '@idx/protocol/config';
 
