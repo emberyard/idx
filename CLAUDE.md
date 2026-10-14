@@ -12,5 +12,5 @@
 - Dock menu check (live, hidden scratch IDX Dev, test hook): `pnpm build && pnpm live:dock [outDir]`. Reads the Dock menu main builds (Waiting → Pinned → Recent → actions), its live updates, the one open rule (⌥-click = new window) and window titles (IDX-159). Run it before a release that touches the Dock, attention or window titles.
 - Gemini CLI versions IDX is verified against: `GEMINI_CLI.verified` (IDX-107). After a CLI release, run it live against a local fake Gemini server (fake key, scratch `GEMINI_CLI_HOME`), record `packages/adapter-gemini/src/fixtures/gemini-<v>-acp.jsonl`, then move `max`; the unit guard ties the two. Diagnostics notes a newer installed CLI.
 - Conventional commits. Small commits. No generated artefacts, screenshots or data in the repo.
-- Status: v0.1.17 live. Agents must never run a real sign-in (`claude /login`, `gemini`, `agy`, `gcloud auth`); use fake CLIs and fixtures.
+- Status: v0.1.18 live. Agents must never run a real sign-in (`claude /login`, `gemini`, `agy`, `gcloud auth`); use fake CLIs and fixtures.
 - Yantra source for salvage only: `../desktop` (read, port behaviour + tests; never copy UI).
