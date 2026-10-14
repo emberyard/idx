@@ -1,7 +1,7 @@
 # IDX
 
 A macOS desktop app that hosts every AI coding session (Claude Code first) per project, chat-first,
-and survives restarts. Successor to Yantra. Current release: v0.1.19 (13 Oct 2026, signed, notarized, auto-updating). The display name is the `PRODUCT_NAME` constant in
+and survives restarts. Successor to Yantra. Current release: v0.1.21 (14 Oct 2026, signed, notarized, auto-updating). The display name is the `PRODUCT_NAME` constant in
 `packages/protocol/src/config.ts`; the codename `idx` is fixed (`@idx/*`, `dev.emberyard.idx`).
 
 ## Repo layout

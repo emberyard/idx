@@ -19,5 +19,5 @@
 - Smart approvals check (live, hidden scratch IDX Dev, real Claude driver on `scripts/live/fake-claude-perm.mjs`, focus reported over RPC): `pnpm build && pnpm live:approvals [outDir]`. Full access never asks; away = SAFE answered at once; in focus = card then the timeout allows SAFE; SERIOUS held and never blocks another chat; CAUTION only with the away rule; log + Always ask (IDX-190). The judge's rules are `APPROVALS` in config.ts; run it before a release that touches permissions.
 - Gemini CLI versions IDX is verified against: `GEMINI_CLI.verified` (IDX-107). After a CLI release, run it live against a local fake Gemini server (fake key, scratch `GEMINI_CLI_HOME`), record `packages/adapter-gemini/src/fixtures/gemini-<v>-acp.jsonl`, then move `max`; the unit guard ties the two. Diagnostics notes a newer installed CLI.
 - Conventional commits. Small commits. No generated artefacts, screenshots or data in the repo.
-- Status: v0.1.20 live. Agents must never run a real sign-in (`claude /login`, `gemini`, `agy`, `gcloud auth`); use fake CLIs and fixtures.
+- Status: v0.1.21 live. Agents must never run a real sign-in (`claude /login`, `gemini`, `agy`, `gcloud auth`); use fake CLIs and fixtures.
 - Yantra source for salvage only: `../desktop` (read, port behaviour + tests; never copy UI).
