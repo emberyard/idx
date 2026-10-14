@@ -1,6 +1,7 @@
 import { useOverlayStore } from './overlay';
 import { RENDERER } from '#config';
 import { CircleAlert, CircleCheck, Info, TriangleAlert, X } from 'lucide-react';
+import { useLayoutEffect, useState } from 'react';
 import { create } from 'zustand';
 import { cn } from '../lib/cn';
 import { uid } from '../lib/uid';
@@ -42,9 +43,34 @@ export const toast = (t: ToastInput): string => useToasts.getState().push(t);
 const ICON = { neutral: Info, success: CircleCheck, warning: TriangleAlert, error: CircleAlert } as const;
 const TINT = { neutral: 'text-muted-foreground', success: 'text-success-foreground', warning: 'text-warning-foreground', error: 'text-error-foreground' } as const;
 
+/**
+ * ticket 218: a calm tip never sits on the composer's Send / Attach row (it did in short windows, where the bottom-right
+ * corner IS that row). While one shows, it floats just above the chat's composer, right-aligned with it; with no
+ * composer on screen it stays in the corner. Measured on show, on resize and when the composer grows.
+ */
+function useAboveComposer(active: boolean): { bottom: number; right: number } | null {
+  const [pos, set] = useState<{ bottom: number; right: number } | null>(null);
+  useLayoutEffect(() => {
+    const slot = active ? document.querySelector<HTMLElement>('[data-testid=composer-slot]') : null;
+    if (!slot) { set(null); return undefined; }
+    const measure = () => {
+      const r = slot.getBoundingClientRect();
+      const next = { bottom: Math.round(window.innerHeight - r.top), right: Math.max(0, Math.round(window.innerWidth - r.right)) };
+      set((prev) => (prev && prev.bottom === next.bottom && prev.right === next.right ? prev : next));
+    };
+    measure();
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    ro?.observe(slot);
+    window.addEventListener('resize', measure);
+    return () => { ro?.disconnect(); window.removeEventListener('resize', measure); };
+  }, [active]);
+  return pos;
+}
+
 export function ToastViewport() {
   const items = useToasts((s) => s.items);
   const dismiss = useToasts((s) => s.dismiss);
+  const aboveComposer = useAboveComposer(items.some((t) => t.placement === 'bottom'));
   // A native browser page draws over any HTML: while one is on screen, toasts sit just left of it.
   const nativeLeft = useOverlayStore((s) => s.nativeLeft);
   const style = nativeLeft !== null ? { right: `calc(100vw - ${nativeLeft}px + var(--spacing) * 3)` } : undefined;
@@ -56,7 +82,8 @@ export function ToastViewport() {
         className="pointer-events-none fixed right-3 top-[calc(var(--idx-size-topbar)+var(--idx-size-row-slim))] z-50 mt-3 flex w-toast flex-col gap-2">
         {view(items.filter((t) => t.placement !== 'bottom'))}
       </div>
-      <div aria-live="polite" style={style} data-toast-region="bottom" className="pointer-events-none fixed bottom-3 right-3 z-50 flex w-toast flex-col gap-2">
+      <div aria-live="polite" data-toast-region="bottom" className="pointer-events-none fixed bottom-3 right-3 z-50 flex w-toast flex-col gap-2"
+        style={nativeLeft === null && aboveComposer ? { bottom: `calc(${aboveComposer.bottom}px + var(--spacing) * 2)`, right: aboveComposer.right } : style}>
         {view(items.filter((t) => t.placement === 'bottom'))}
       </div>
     </>
