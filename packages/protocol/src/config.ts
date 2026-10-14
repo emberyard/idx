@@ -660,8 +660,12 @@ export const LAYOUT = {
    */
   /** IDX-18: a composer slab narrower than this shows the model and profile pickers as icon-only chips (name on hover). */
   composerCompactMaxWidth: 480,
-  /** IDX-18: a top bar narrower than this shows "New chat" and "Search" as icon-only buttons (name on hover). */
-  topBarCompactMaxWidth: 600,
+  /**
+   * IDX-18: a top bar narrower than this shows "New chat" and "Search" as icon-only buttons (name on hover). IDX-218: 720,
+   * not 600: with labels the bar needs about 704px (traffic-light inset, the name chip and strip minimums, the window
+   * buttons), which is the smallest window; at Display size Large that window is only 554px wide in CSS px.
+   */
+  topBarCompactMaxWidth: 720,
   /** IDX-18: a right-panel header narrower than this shows its tabs icon-only (name on hover and to screen readers). */
   panelTabLabelsMinWidth: 420,
   /** IDX-18: a Settings page narrower than this stacks each row's control under its label (one column). */

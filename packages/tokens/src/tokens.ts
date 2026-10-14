@@ -215,6 +215,11 @@ export const size = {
   /** Project strip: a tab ellipsizes down to this before the strip scrolls; hidden overflow fades out over this width. */
   'strip-tab-min': '96px', 'strip-fade': '24px',
   /**
+   * IDX-189 top bar room: the active project's name chip may shrink to `switcher-min` and the tab strip never below
+   * `strip-min` ("N more" and "+" plus a sliver of the front tab), so a 200-character name can no longer push the strip's buttons out of the bar.
+   */
+  'switcher-min': '80px', 'strip-min': '120px',
+  /**
    * IDX-82 usage meter columns (window name | bar | percent | resets): fixed, so every meter's bar starts and ends at
    * the same x in a card and across cards, whatever the window name or reset text says.
    */
