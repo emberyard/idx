@@ -48,6 +48,7 @@ describe('Gemini model menu (IDX-92 names, IDX-97 custom ids)', () => {
     const rows = screen.getAllByRole('menuitemcheckbox').map((e) => e.firstElementChild?.textContent ?? '');
     expect(rows.slice(1)).toEqual([
       'Gemini 3.1 Pro · Preview', 'Gemini 2.5 Pro', 'Gemini 3.8 Flash', 'Gemini 3 Flash · Preview', 'Gemini 3.5 Flash-Lite',
+      ...MODELS.early.gemini.map((e) => e.name), // IDX-153: built-in early models follow the CLI's list
     ].map((n) => expect.stringContaining(n) as unknown as string));
     expect(screen.getByRole('menuitemcheckbox', { name: /Gemini 3\.1 Pro · Preview/ })).toHaveTextContent('Most capable');
     expect(screen.getByRole('menuitemcheckbox', { name: /Gemini 2\.5 Pro/ })).not.toHaveTextContent('Most capable');
@@ -74,6 +75,31 @@ describe('Gemini model menu (IDX-92 names, IDX-97 custom ids)', () => {
     // It stays in the menu, under Custom, for this account.
     await user.click(await screen.findByRole('button', { name: /^Model: / }));
     expect(screen.getByRole('menuitemcheckbox', { name: /my-new-model-x/ })).toBeInTheDocument();
+  });
+
+  it('IDX-153: the built-in early model carries the Early tag and is picked like a listed one', async () => {
+    const { user, client } = setup(keyAccount);
+    await user.click(await screen.findByRole('button', { name: 'Model: Auto' }));
+    const early = MODELS.early.gemini[0]!;
+    const row = screen.getByRole('menuitemcheckbox', { name: new RegExp(early.name) });
+    expect(row).toHaveTextContent(MODELS.early.tag);
+    expect(screen.getByRole('menuitemcheckbox', { name: /Gemini 2\.5 Pro/ })).not.toHaveTextContent(MODELS.early.tag);
+    await user.click(row);
+    expect(client.calls.at(-1)).toEqual({ method: 'session.setModel', params: { sessionId: 's1', model: early.id } });
+  });
+
+  it('IDX-153: a custom entry has a remove (x) in the menu; it is saved off the account and gone', async () => {
+    const withCustom = { ...keyAccount, config: { models: 'my-new-model-x, other-y' } };
+    const { user, client } = setup(withCustom);
+    await user.click(await screen.findByRole('button', { name: 'Model: Auto' }));
+    expect(screen.getByRole('menuitemcheckbox', { name: /other-y/ })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: `${MODELS.custom.remove} my-new-model-x` }));
+    expect(client.calls).toContainEqual({ method: 'account.update', params: { id: 'gk', config: { models: 'other-y' } } });
+    expect(client.calls.some((c) => c.method === 'session.setModel')).toBe(false); // removing never picks the row
+    // The menu stays open and the row is gone.
+    expect(await screen.findByRole('menu', { name: 'Model' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitemcheckbox', { name: /my-new-model-x/ })).toBeNull();
+    expect(screen.getByRole('menuitemcheckbox', { name: /other-y/ })).toBeInTheDocument();
   });
 
   it('IDX-94: a started Gemini quick chat names its account on the fixed account chip', async () => {

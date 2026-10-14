@@ -46,6 +46,7 @@ function PhoneChip({ phone, className }: { phone: PhoneState | undefined; classN
 }
 import { ContextMeter, RunningTray } from './ChatStatus';
 import { AccountChip } from '../accounts/AccountChip';
+import { HeaderModelChip } from './HeaderModelChip';
 
 const chip = 'inline-flex h-control-xs min-w-0 shrink items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground [&_svg]:size-icon-sm [&_svg]:shrink-0';
 
@@ -212,6 +213,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
             } else if (v === 'chat' && chatTerm) void actions.returnToChat(sessionId);
           }} />
       ) : null}
+      <HeaderModelChip sessionId={sessionId} className={noDrag} />
       <AccountChip sessionId={sessionId} className={noDrag} />
       <PhoneChip phone={phone} className={noDrag} />
       {/* ticket 62: background tasks / subagents of this chat, and how full its context window is. */}

@@ -1,4 +1,4 @@
-import { ACCOUNTS, MODELS, parseModelIds } from '#config';
+import { ACCOUNTS, MODELS, parseModelIds, type EarlyModel } from '#config';
 import { geminiModelName, type GeminiName } from '@idx/protocol/model-names';
 import type { ModelInfo, Profile } from '../host/rpc';
 import { useMemo } from 'react';
@@ -43,7 +43,7 @@ export const isDefaultModel = (m: ModelInfo): boolean => m.isDefault === true ||
 
 export type ModelProvider = keyof typeof MODELS.providerLabel;
 
-export interface ModelRow { value: string; label: string; description?: string; /** ticket 97: typed by the user, saved on the account. */ custom?: boolean }
+export interface ModelRow { value: string; label: string; description?: string; /** ticket 97: typed by the user, saved on the account. */ custom?: boolean; /** ticket 153: built-in early model (shows the Early tag). */ early?: boolean }
 /** The model picker, flat: the auto row (always), then every other model. */
 export interface ModelMenu { provider: ModelProvider; providerLabel: string; auto: ModelRow; rows: ModelRow[] }
 
@@ -97,7 +97,7 @@ function orderModels(list: readonly ModelInfo[]): ModelInfo[] {
  * The flat model menu for one agent. The list is already scoped to the chat's agent and account by the host
  * (`session.models`); nothing about models is written here except the aliases and copy in config.
  */
-export function buildModelMenu(models: readonly ModelInfo[], provider: ModelProvider, custom: readonly string[] = []): ModelMenu {
+export function buildModelMenu(models: readonly ModelInfo[], provider: ModelProvider, custom: readonly string[] = [], early: readonly EarlyModel[] = MODELS.early[provider]): ModelMenu {
   const def = models.find(isDefaultModel);
   const now = provider === 'claude' ? defaultName(models) : null;
   const auto: ModelRow = {
@@ -113,6 +113,13 @@ export function buildModelMenu(models: readonly ModelInfo[], provider: ModelProv
   // ticket 97: ids the user typed for this account that the CLI does not list (yet), after the listed ones.
   const listed = new Set(models.map((m) => m.value));
   const sep = MODELS.gemini.separator;
+  // ticket 153: built-in early models the CLI does not list (same id → the CLI's row wins). They sit with the listed rows.
+  for (const e of early) {
+    if (listed.has(e.id) || e.id === auto.value) continue;
+    listed.add(e.id);
+    rows.push({ value: e.id, label: e.name, description: [e.note, `\`${e.id}\``].filter(Boolean).join(sep), early: true });
+  }
+  // A saved custom id that the CLI or the built-in list now carries is shown once, there (`listed`).
   for (const id of custom) {
     if (listed.has(id) || id === auto.value) continue;
     listed.add(id);

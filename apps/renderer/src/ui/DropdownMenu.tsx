@@ -1,8 +1,9 @@
 import { MENUS } from '#config';
 import type { LucideIcon } from 'lucide-react';
-import { Check, LoaderCircle } from 'lucide-react';
+import { Check, LoaderCircle, X } from 'lucide-react';
 import { type KeyboardEvent, type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
+import { Badge } from './Badge';
 import { useFloating } from './floating';
 import { InlineCode } from './InlineCode';
 import { Kbd } from './Kbd';
@@ -11,7 +12,7 @@ import { Portal } from './Portal';
 import { usePresence } from './presence';
 
 export type MenuEntry =
-  | { kind: 'item'; id: string; label: string; description?: string; icon?: LucideIcon; keys?: string; disabled?: boolean; destructive?: boolean; checked?: boolean; /** Leave the menu open (e.g. to switch to a sub-list). */ keepOpen?: boolean; onSelect: () => void }
+  | { kind: 'item'; id: string; label: string; description?: string; icon?: LucideIcon; keys?: string; disabled?: boolean; destructive?: boolean; checked?: boolean; /** Leave the menu open (e.g. to switch to a sub-list). */ keepOpen?: boolean; /** ticket 153: small tag after the label (e.g. Early). */ tag?: string; /** ticket 153: a trailing × that runs this and leaves the menu open. */ onRemove?: () => void; removeLabel?: string; onSelect: () => void }
   | { kind: 'separator'; id: string }
   | { kind: 'label'; id: string; label: string; /** ticket 98: a quiet pulsing glyph (e.g. a list still loading). */ busy?: boolean };
 
@@ -165,12 +166,17 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
                 >
                   {Icon ? <Icon aria-hidden /> : null}
                   <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="truncate">{e.label}</span>
+                    <span className="flex min-w-0 items-center gap-1.5"><span className="truncate">{e.label}</span>{e.tag ? <Badge>{e.tag}</Badge> : null}</span>
                     {/* ticket 82: a long description wraps inside the capped menu width instead of pushing the menu off-screen. */}
                     {e.description ? <span className="text-xs text-pretty text-muted-foreground"><InlineCode text={e.description} /></span> : null}
                   </span>
                   {e.checked ? <Check aria-hidden /> : null}
                   {e.keys ? <Kbd keys={e.keys} /> : null}
+                  {e.onRemove ? (
+                    <button type="button" aria-label={e.removeLabel ?? 'Remove'} title={e.removeLabel ?? 'Remove'} data-testid={`remove:${e.id}`}
+                      className="grid size-control-xs shrink-0 place-items-center rounded-sm hover:bg-hover"
+                      onClick={(ev) => { ev.stopPropagation(); e.onRemove?.(); }}><X aria-hidden /></button>
+                  ) : null}
                 </div>
               );
             })}
