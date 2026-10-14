@@ -163,3 +163,18 @@ describe('ticket 76 palette', () => {
     expect(pm().openPlace).toHaveBeenCalledWith('p9', { newWindow: true });
   });
 });
+
+it('ticket 182 quick switcher (⌘P): projects and chats only, pinned first, open ones say where', async () => {
+  const st = {
+    ...state, paletteScope: 'switch' as const, windowId: 'w1',
+    openByWindow: { w1: ['p1'], w2: ['p3'] },
+    projects: { ...state.projects, p3: makeProject({ id: 'p3', name: 'notes', lastOpenedAt: 0, pinned: true }) },
+  };
+  renderWithIdx(<CommandPalette />, { state: st });
+  expect(screen.getByRole('textbox', { name: 'Switch to a project or chat' })).toBeInTheDocument();
+  expect(screen.queryByRole('group', { name: 'Commands' })).toBeNull();
+  const opts = screen.getAllByRole('option');
+  expect(opts[0]).toHaveTextContent('notes');
+  expect(opts[0]).toHaveTextContent('Open in another window');
+  expect(screen.getByRole('option', { name: /idx/ })).toHaveTextContent('Open here');
+});

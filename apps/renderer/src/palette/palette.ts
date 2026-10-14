@@ -12,6 +12,8 @@ export interface PaletteItem {
   run: () => void;
   /** ticket 76: ⌘↵ opens the result in a new window (projects and chats). */
   runNewWindow?: () => void;
+  /** ticket 182: pinned rows come first in their group (the quick switcher). */
+  pinned?: boolean;
   /** ticket 174: shown as a tag after the label (an archived item says so). */
   tag?: string;
   /** ticket 165: ⌥↵ brings the result here (a project open in another window MOVES into this one). */
@@ -28,7 +30,7 @@ const recencyBoost = (recency: number, now: number) => (recency > 0 ? Math.max(0
 export function rankPalette(items: readonly PaletteItem[], query: string, now: number, limit: number, groupCaps?: Partial<Record<PaletteItem['group'], number>>): PaletteItem[] {
   if (!query.trim()) {
     const sorted = [...items]
-      .sort((a, b) => GROUP_ORDER[a.group] - GROUP_ORDER[b.group] || Number(b.running) - Number(a.running) || b.recency - a.recency);
+      .sort((a, b) => GROUP_ORDER[a.group] - GROUP_ORDER[b.group] || Number(b.pinned ?? false) - Number(a.pinned ?? false) || Number(b.running) - Number(a.running) || b.recency - a.recency);
     if (!groupCaps) return sorted.slice(0, limit);
     const seen = new Map<PaletteItem['group'], number>();
     return sorted.filter((i) => {
@@ -40,7 +42,7 @@ export function rankPalette(items: readonly PaletteItem[], query: string, now: n
   return items
     .map((i) => ({ i, s: fuzzyScore(query, `${i.label} ${i.hint ?? ''}`) }))
     .filter((x): x is { i: PaletteItem; s: number } => x.s !== null)
-    .map((x) => ({ i: x.i, s: x.s + (x.i.running ? 5 : 0) + recencyBoost(x.i.recency, now) }))
+    .map((x) => ({ i: x.i, s: x.s + (x.i.running ? 5 : 0) + (x.i.pinned ? 3 : 0) + recencyBoost(x.i.recency, now) }))
     .sort((a, b) => b.s - a.s)
     .slice(0, limit)
     .map((x) => x.i);

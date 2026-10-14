@@ -1,4 +1,5 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
+import { nextRecent, recentOrder, touchMru } from '../lib/recentCycle';
 import { openReport } from '../obs/obs';
 import { useShortcuts } from '../keys/shortcuts';
 import { useActions, useIdxStore } from '../store/context';
@@ -50,6 +51,32 @@ export function useGlobalShortcuts() {
     const id = at < 0 ? order.at(dir === 1 ? 0 : -1) : order[(at + dir + order.length) % order.length];
     if (id && id !== st.activeProjectId) void actions.openProject(id);
   };
+  /** ticket 182: ⌃Tab / ⌃⇧Tab walk this window's projects by recent use; releasing ⌃ ends the walk. */
+  const walk = useRef<{ snapshot: string[]; cursor: number } | null>(null);
+  const mru = useRef<string[]>([]);
+  const cycleRecent = (dir: 1 | -1) => {
+    const st = store.getState();
+    const tabs = stripOrder(st);
+    if (tabs.length < 2) return;
+    if (!walk.current) walk.current = { snapshot: recentOrder(mru.current, tabs), cursor: 0 };
+    const w = walk.current;
+    const from = st.activeProjectId ? w.snapshot.indexOf(st.activeProjectId) : -1;
+    w.cursor = nextRecent(w.snapshot.length, from < 0 ? 0 : w.cursor, dir);
+    const id = w.snapshot[w.cursor];
+    if (id) void actions.openProject(id);
+  };
+  useEffect(() => {
+    const touch = (id: string | null) => { if (id) mru.current = touchMru(mru.current, id); };
+    touch(store.getState().activeProjectId);
+    const off = store.subscribe((s, prev) => { if (s.activeProjectId !== prev.activeProjectId && !walk.current) touch(s.activeProjectId); });
+    const up = (e: KeyboardEvent) => {
+      if (e.key !== 'Control' || !walk.current) return;
+      walk.current = null;
+      touch(store.getState().activeProjectId);
+    };
+    window.addEventListener('keyup', up, true);
+    return () => { off(); window.removeEventListener('keyup', up, true); };
+  }, [store]);
   /** Previous/next session in sidebar order (needs you, working, idle, settled), wrapping at the ends. */
   const cycleSession = (dir: 1 | -1) => {
     const st = store.getState();
@@ -95,6 +122,9 @@ export function useGlobalShortcuts() {
     'composer.focus': () => actions.focusComposer(),
     'project.prev': () => cycleProject(-1),
     'project.next': () => cycleProject(1),
+    'project.quickSwitch': () => actions.setPaletteOpen(true, 'switch'),
+    'project.recent': () => cycleRecent(1),
+    'project.recentBack': () => cycleRecent(-1),
     'session.prev': () => cycleSession(-1),
     'session.next': () => cycleSession(1),
     'project.switch': (i) => {

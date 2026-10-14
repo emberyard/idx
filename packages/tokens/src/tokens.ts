@@ -36,6 +36,7 @@ export const COLOR_ROLES = [
   'syntax-keyword', 'syntax-string', 'syntax-comment', 'syntax-function', 'syntax-constant',
   'syntax-parameter', 'syntax-punctuation',
   'backdrop',
+  'project-1', 'project-2', 'project-3', 'project-4', 'project-5', 'project-6', 'project-7',
 ] as const;
 export type ColorRole = (typeof COLOR_ROLES)[number];
 
@@ -73,6 +74,13 @@ const onWellLight = {
   'syntax-punctuation': n(0.42, 0.008),
 } as const;
 
+/**
+ * Per-project accents (IDX-182): seven calm hues that tell projects apart at a glance (a dot, never a fill). Hue 270–320
+ * is skipped on purpose (no purple); chroma stays low so they sit next to the ink palette without shouting.
+ */
+export const PROJECT_ACCENT_HUES = [28, 62, 105, 150, 192, 232, 352] as const;
+const projectAccents = (l: number, c: number) => Object.fromEntries(PROJECT_ACCENT_HUES.map((h, i) => [`project-${i + 1}`, oklch(l, c, h)])) as Record<`project-${1 | 2 | 3 | 4 | 5 | 6 | 7}`, string>;
+
 export const colors: Record<ThemeName, Record<ColorRole, string>> = {
   light: {
     /* Ivory paper. Deep enough (L .972) that a white card still steps ≥1.08:1 off it. */
@@ -102,6 +110,7 @@ export const colors: Record<ThemeName, Record<ColorRole, string>> = {
     well: n(0.99, 0.004),
     ...onWellLight,
     backdrop: n(0.3, 0.02, 0.16),
+    ...projectAccents(0.62, 0.1),
   },
   dark: {
     /* Warm charcoal, stepped: well < sidebar < background < card < popover < message. */
@@ -131,6 +140,7 @@ export const colors: Record<ThemeName, Record<ColorRole, string>> = {
     ...onWellDark,
     /* Dims (not just blurs) what is behind a dialog, so the palette lifts off a mid-dark window. */
     backdrop: n(0.13, 0.005, 0.55),
+    ...projectAccents(0.76, 0.095),
   },
 };
 

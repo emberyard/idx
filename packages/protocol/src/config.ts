@@ -885,6 +885,9 @@ export const UPDATE_PILL = {
   dismiss: 'Not now',
 } as const;
 
+/** IDX-182: how many per-project accent colours exist (tokens `project-1`…, `PROJECT_ACCENT_HUES`); a project's slot comes from its id. */
+export const PROJECT_ACCENT = { count: 7, hashSeed: 2166136261, hashPrime: 16777619 } as const;
+
 export const RENDERER = {
   settleAfterMs: 24 * 60 * 60 * 1000,
   toastDurationMs: 5000,
@@ -1639,6 +1642,11 @@ export const SHORTCUTS = [
   { id: 'home.go', keys: ['mod+0', 'mod+shift+h'], label: 'Projects home', scope: 'app', menu: 'go', menuLabel: 'Home', command: 'go-home' },
   { id: 'attention.next', keys: ['mod+shift+u'], label: 'Next chat waiting on you', scope: 'app', menu: 'go', menuLabel: 'Next Needs You', command: 'next-needs-you' },
   { id: 'project.prev', keys: ['mod+shift+['], label: 'Previous project tab', scope: 'app', menu: 'go', menuLabel: 'Previous Project', command: 'prev-project' },
+  // IDX-182: the quick switcher (VS Code / Cursor / Linear habit): fuzzy projects and chats, open ones marked. ⌘P was free.
+  { id: 'project.quickSwitch', keys: ['mod+p'], label: 'Switch project or chat', scope: 'app', menu: 'go', menuLabel: 'Switch Project…', command: 'quick-switch' },
+  // IDX-182: ⌃Tab walks this window's projects by recent use (hold ⌃ and keep pressing), ⌃⇧Tab walks back.
+  { id: 'project.recent', keys: ['ctrl+tab'], label: 'Next recent project', scope: 'app' },
+  { id: 'project.recentBack', keys: ['ctrl+shift+tab'], label: 'Previous recent project', scope: 'app' },
   { id: 'project.next', keys: ['mod+shift+]'], label: 'Next project tab', scope: 'app', menu: 'go', menuLabel: 'Next Project', command: 'next-project' },
   { id: 'session.prev', keys: ['mod+alt+up'], label: 'Previous chat in the sidebar', scope: 'app', menu: 'go', menuLabel: 'Previous Chat', command: 'prev-session' },
   { id: 'session.next', keys: ['mod+alt+down'], label: 'Next chat in the sidebar', scope: 'app', menu: 'go', menuLabel: 'Next Chat', command: 'next-session' },
@@ -1717,7 +1725,7 @@ export const SHORTCUT_GUIDE: Readonly<Record<ShortcutId, ShortcutGuideInfo>> = {
   'drawer.toggle': G('terminal'), 'view.popOut': G('windows'), 'view.dockBack': G('windows'), 'turn.stop': G('chat', true),
   'composer.focus': G('chat'), 'session.rename': G('chat'), 'session.fork': G('chat'), 'session.archive': G('chat'),
   'answer.copy': G('chat'), 'session.copyTranscript': G('chat'), 'transcript.find': G('chat', true), 'transcript.jumpLatest': G('chat'),
-  'attention.next': G('project'), 'project.prev': G('project'), 'project.next': G('project'), 'session.prev': G('project'),
+  'attention.next': G('project'), 'project.prev': G('project'), 'project.next': G('project'), 'project.quickSwitch': G('project'), 'project.recent': G('project'), 'project.recentBack': G('project'), 'session.prev': G('project'),
   'session.next': G('project'), 'project.switch': G('project', true), 'view.zoomReset': G('windows'), 'view.zoomIn': G('windows', true),
   'view.zoomOut': G('windows', true), 'view.fullscreen': G('windows', true),
   'composer.send': G('chat'), 'composer.redirect': G('chat'), 'composer.newline': G('chat'), 'composer.history': G('chat'),

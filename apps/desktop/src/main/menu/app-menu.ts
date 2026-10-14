@@ -124,6 +124,7 @@ export function buildAppMenuTemplate(d: AppMenuDeps): MenuItemConstructorOptions
         sep,
         sc('project.prev'),
         sc('project.next'),
+        sc('project.quickSwitch'),
         sc('session.prev'),
         sc('session.next'),
         sep,
