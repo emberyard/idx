@@ -121,6 +121,7 @@ export class FakeDriver implements SessionDriver {
         parts: [{ type: 'text', text: `echo: ${input.text}` }], ts: this.now(),
       });
       this.fakeEdit(input.text);
+      this.fakeSendFiles(input.text);
       this.setStatus({ status: 'done', attention: 'done' });
     }
     return { messageId: id };
@@ -187,6 +188,29 @@ export class FakeDriver implements SessionDriver {
     this.events.emit('message', {
       id: `turn:${randomUUID()}`, sessionId: this.sessionId, role: 'system',
       parts: [{ type: 'worked', durationMs: 1, toolCount: 1 }, { type: 'files_changed', files: [{ path, add: 1, del: 0 }] }], ts: this.now(),
+    });
+  }
+
+  /**
+   * IDX-152 `sendfile <path> [path…]` (dev runs and tests): the CLI's SendUserFile tool call and its result, as a real
+   * session records them (input `{ files, status, display }`, result "N files delivered to user."), then a turn summary.
+   */
+  private fakeSendFiles(text: string): void {
+    const m = /^sendfile\s+(.+)$/.exec(text.trim());
+    if (!m) return;
+    const files = m[1]!.split(/\s+/);
+    const toolId = `tu-${randomUUID()}`;
+    this.events.emit('message', {
+      id: `a-${randomUUID()}`, sessionId: this.sessionId, role: 'assistant',
+      parts: [{ type: 'tool_use', id: toolId, name: 'SendUserFile', input: { files, status: 'normal', display: 'render', caption: 'Fake sent files' } }], ts: this.now(),
+    });
+    this.events.emit('message', {
+      id: `u-${randomUUID()}`, sessionId: this.sessionId, role: 'user',
+      parts: [{ type: 'tool_result', id: toolId, output: `${files.length} files delivered to user.`, isError: false }], ts: this.now(),
+    });
+    this.events.emit('message', {
+      id: `turn:${randomUUID()}`, sessionId: this.sessionId, role: 'system',
+      parts: [{ type: 'worked', durationMs: 1, toolCount: 1 }], ts: this.now(),
     });
   }
 
