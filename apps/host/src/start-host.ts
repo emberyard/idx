@@ -15,7 +15,7 @@ import { releaseLock, reserveLock, writeLock } from './lockfile.js';
 import { ProfileService } from './profiles/profile-service.js';
 import { AccountService, type AccountProbe, type AccountServiceDeps, type EnvRun, type FetchFn } from './accounts/account-service.js';
 import { AccountMetaStore } from './accounts/account-meta.js';
-import { retitleUntitledChats } from './projects/chat-titles.js';
+import { retitleUntitledChats, shortenAutoTitles } from './projects/chat-titles.js';
 import { ProjectService } from './projects/project-service.js';
 import { loadInsecureKey } from './secrets/insecure-key.js';
 import { SecretStore } from './secrets/secret-store.js';
@@ -139,6 +139,8 @@ export function applyNavMigration(projects: ProjectService, db: Db, log: Log): v
     // Titles first, so a converted untitled quick chat can take its first chat's real title.
     const renamed = retitleUntitledChats(db);
     if (renamed > 0) log(`titled ${renamed} untitled chat(s) from their first prompt`);
+    const titles = shortenAutoTitles(db); // IDX-180: long auto titles shortened for display (full text kept); renames untouched
+    if (titles.shortened > 0 || titles.projects > 0) log(`shortened ${titles.shortened} chat title(s) and ${titles.projects} sandbox name(s) (${titles.classified} classified)`);
     // IDX-108/110: sandboxes "saved in place" become sandbox projects; multi-chat or pinned quick chats show under Projects.
     const changed = projects.normalizeSandboxes();
     if (changed.length > 0) log(`listed ${changed.length} sandbox(es) under Projects`); // IDX-67: names come from prompts, never logged

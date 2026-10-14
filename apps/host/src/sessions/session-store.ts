@@ -13,7 +13,7 @@ interface SessionRow {
   provider_session_id: string | null; model: string | null; permission_mode: PermissionMode | null; last_error: string | null;
   created_at: number; updated_at: number; last_event_at: number; pinned: number; archived: number;
   archived_at?: number | null; archived_reason?: ArchiveReason | null;
-  phone_access?: number | null; transcript_mark?: string | null; preview?: string | null; handoff?: string | null;
+  title_source?: string | null; title_full?: string | null; phone_access?: number | null; transcript_mark?: string | null; preview?: string | null; handoff?: string | null;
 }
 /** IDX-63: where a chat's Claude transcript stood when IDX last wrote to it. */
 export interface StoredTranscriptMark { lastModified: number; fileSize: number; leaf: string | null; rows?: number | undefined; ids?: string[] | undefined }
@@ -47,7 +47,7 @@ function permissionMeta(p: Permission): PermissionMeta | null {
 }
 
 const COLUMNS = {
-  title: 'title', status: 'status', providerSessionId: 'provider_session_id', model: 'model',
+  title: 'title', titleSource: 'title_source', titleFull: 'title_full', status: 'status', providerSessionId: 'provider_session_id', model: 'model',
   permissionMode: 'permission_mode', lastError: 'last_error', updatedAt: 'updated_at', lastEventAt: 'last_event_at',
   pinned: 'pinned', archived: 'archived', archivedAt: 'archived_at', archivedReason: 'archived_reason', profileId: 'profile_id', phoneAccess: 'phone_access',
 } as const;
@@ -60,6 +60,8 @@ const toSqlValue = (v: unknown): string | number | null =>
 function toSession(r: SessionRow): Session {
   return {
     id: r.id, projectId: r.project_id, profileId: r.profile_id, kind: r.kind, title: r.title, status: r.status,
+    ...(r.title_source === 'user' || r.title_source === 'cli' || r.title_source === 'auto-local' ? { titleSource: r.title_source } : {}),
+    ...(r.title_full ? { titleFull: r.title_full } : {}),
     ...(r.provider_session_id === null ? {} : { providerSessionId: r.provider_session_id }),
     ...(r.model === null ? {} : { model: r.model }),
     ...(r.permission_mode === null ? {} : { permissionMode: r.permission_mode }),

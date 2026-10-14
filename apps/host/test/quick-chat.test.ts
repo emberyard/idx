@@ -15,11 +15,11 @@ describe('quick chat naming', () => {
     expect(quickChatName()).toMatch(/^chat-[a-z2-9]{6}$/);
     expect(quickChatName(() => 0)).toBe('chat-aaaaaa');
   });
-  it('titles from the first prompt: whitespace collapsed, cut at a word near 40 chars', () => {
-    expect(titleFromPrompt('  fix the\n login   bug ')).toBe('fix the login bug');
-    expect(titleFromPrompt('Refactor the session service so that quick chats get a title')).toBe('Refactor the session service so that…');
-    expect(titleFromPrompt('x'.repeat(50))).toBe(`${'x'.repeat(40)}…`);
-    expect(titleFromPrompt('   ')).toBe('');
+  it('excerpts a prompt (the list preview and the legacy title): whitespace collapsed, cut at a word near the max', () => {
+    expect(titleFromPrompt('  fix the\n login   bug ', 40)).toBe('fix the login bug');
+    expect(titleFromPrompt('Refactor the session service so that quick chats get a title', 40)).toBe('Refactor the session service so that…');
+    expect(titleFromPrompt('x'.repeat(50), 40)).toBe(`${'x'.repeat(40)}…`);
+    expect(titleFromPrompt('   ', 40)).toBe('');
   });
 });
 
@@ -181,7 +181,7 @@ describe('SessionService: quick start and first-prompt titles', () => {
     env = makeSessionEnv({ autoReply: true });
     const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude', title: 'New session' });
     await env.sessions.send(s.id, { text: 'hello there' });
-    expect(env.sessions.get(s.id).title).toBe('hello there');
+    expect(env.sessions.get(s.id).title).toBe('Hello there');
   });
 
   it('leaves real projects alone on the first prompt', async () => {

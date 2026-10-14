@@ -236,4 +236,10 @@ export const migrations: readonly string[] = [
   ALTER TABLE sessions ADD COLUMN archived_at INTEGER;
   ALTER TABLE sessions ADD COLUMN archived_reason TEXT;
   `,
+  // v15 (IDX-180): who set a chat's title (user | cli | auto-local; NULL = not yet classified by the startup sweep) and the
+  // uncut text behind a shortened auto title. Additive: no title is rewritten here.
+  `
+  ALTER TABLE sessions ADD COLUMN title_source TEXT;
+  ALTER TABLE sessions ADD COLUMN title_full TEXT;
+  `,
 ];

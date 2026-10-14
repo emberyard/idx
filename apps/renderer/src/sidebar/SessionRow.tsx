@@ -95,6 +95,8 @@ export function SessionRow({ session, active, slim = false, now, onSelect }: { s
         type="button"
         aria-current={active || undefined}
         onClick={onSelect}
+        // ticket 180: double-click the title to rename it (Enter saves, Esc cancels).
+        onDoubleClick={() => setRenaming(true)}
         // ticket 66: drag the chat out of the window to open it in its own window.
         {...dragOutProps(title, popOut)}
         onContextMenu={(e) => { e.preventDefault(); setMenuOpen(true); }}
@@ -106,7 +108,7 @@ export function SessionRow({ session, active, slim = false, now, onSelect }: { s
       >
         <span className="flex min-w-0 items-center gap-1.5">
           <StatusGlyph kind={g.kind} label={g.label} />
-          <Truncate text={title} className={cn('text-sm font-medium', slim ? 'text-sidebar-muted-foreground' : 'text-sidebar-foreground')} />
+          <Truncate text={title} full={session.titleFull} className={cn('text-sm font-medium', slim ? 'text-sidebar-muted-foreground' : 'text-sidebar-foreground')} />
           {poppedViewId ? <PictureInPicture2 aria-label="Open in its own window" className="size-icon-status shrink-0 text-sidebar-muted-foreground" /> : null}
           {/* ticket 82: the chat is continuing in a terminal (ticket 77 handoff); the composer says so too. */}
           {session.handoff ? <SquareTerminal aria-label="Continuing in terminal" data-handoff className="size-icon-status shrink-0 text-sidebar-muted-foreground" /> : null}

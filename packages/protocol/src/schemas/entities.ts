@@ -178,7 +178,12 @@ export const Session = z.object({
   projectId: ProjectId,
   profileId: Id,
   kind: SessionKind,
+  /** IDX-180: always the SHORT display title (one line); never the user's sentence. */
   title: z.string(),
+  /** IDX-180: who set `title`. user (a rename) > cli (the CLI's own generated title) > auto-local (cleaned from the first message). Absent = not yet classified. */
+  titleSource: z.enum(['auto-local', 'cli', 'user']).optional(),
+  /** IDX-180: the uncut text behind an auto/cli title (tooltip, rename field). Absent when the title is the whole text. */
+  titleFull: z.string().optional(),
   status: SessionStatus,
   providerSessionId: z.string().min(1).optional(),
   model: z.string().min(1).optional(),
