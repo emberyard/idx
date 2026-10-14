@@ -119,7 +119,8 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
     }, () => undefined);
     return () => { live = false; };
   }, [startedId, enabled, client, store]);
-  const menuAnchor = useRef<HTMLDivElement>(null);
+  // ticket 161: the element that opened the Chat menu (the title chevron); the ⋯ button anchors itself as the menu's trigger.
+  const menuAnchor = useRef<HTMLElement | null>(null);
   // ⌘⇧E (shortcut table): rename lives where the title is, so it works while this row is shown.
   useShortcuts({ 'session.rename': () => { if (sessionId) setEditing(true); } });
   if (!enabled || !session || !sessionId) return null;
@@ -176,7 +177,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
     // Embedded in a window's <header> it is a group: a nested <header> would be a second banner landmark.
     <Row aria-label="Chat" role={embedded ? 'group' : undefined} data-embedded={embedded || undefined}
       className={embedded ? 'flex min-w-0 flex-1 items-center gap-2' : 'flex h-row-slim shrink-0 items-center gap-2 border-b border-border px-3'}>
-      <div ref={menuAnchor} className="flex min-w-0 flex-1 items-center gap-1 text-sm">
+      <div className="flex min-w-0 flex-1 items-center gap-1 text-sm">
         {place ? <Truncate text={projectLabel(place)} className="max-w-1/3 shrink-0 text-muted-foreground" /> : null}
         {place ? <span aria-hidden className="text-muted-foreground">/</span> : null}
         {editing ? (
@@ -191,7 +192,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
           </Tooltip>
         )}
         {editing ? null : (
-          <IconButton label="Chat menu" size="xs" variant="ghost-muted" className={noDrag} aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>
+          <IconButton label="Chat menu" size="xs" variant="ghost-muted" className={noDrag} aria-haspopup="menu" aria-expanded={menuOpen} onClick={(e) => { menuAnchor.current = e.currentTarget; setMenuOpen(!menuOpen); }}>
             <ChevronDown />
           </IconButton>
         )}

@@ -1,7 +1,7 @@
 import { MENUS } from '#config';
 import type { LucideIcon } from 'lucide-react';
 import { Check, LoaderCircle, X } from 'lucide-react';
-import { type KeyboardEvent, type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from 'react';
+import { type KeyboardEvent, type ReactNode, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { Badge } from './Badge';
 import { useFloating } from './floating';
@@ -65,7 +65,15 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
     onOpenChange?.(o);
   }, [onOpenChange]);
   const triggerEl = useRef<HTMLElement | null>(null);
-  const anchor = anchorRef ?? triggerEl;
+  // ticket 161: the menu hangs under the element that OPENED it. `anchorRef` is only for menus opened without this trigger
+  // (a right-click, a keyboard menu key, a shortcut); passing a wider container (a header's title area) as `anchorRef` while
+  // the ⋯ button was the trigger put the menu at the container's edge, mid-window, instead of under the button.
+  const viaTrigger = useRef(false);
+  if (!open) viaTrigger.current = false;
+  const anchor = useMemo<RefObject<HTMLElement | null>>(() => ({
+    get current() { return (viaTrigger.current ? triggerEl.current : null) ?? anchorRef?.current ?? triggerEl.current; },
+    set current(_: HTMLElement | null) { /* read-only view */ },
+  }), [anchorRef]);
   const menu = useRef<HTMLDivElement>(null);
   const { mounted, closing } = usePresence(open);
   const pos = useFloating(anchor, menu, mounted, { side, align });
@@ -77,6 +85,8 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
   const initial = Math.max(0, items.findIndex((i) => i.checked));
   useEffect(() => { setActive(initial); }, [itemKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const typeahead = useRef({ text: '', at: 0 });
+  // ticket 162: in a menu where rows have icons, a row without one keeps the icon column, so labels line up.
+  const anyIcon = entries.some((e) => e.kind === 'item' && e.icon);
 
   // ticket 143: one menu at a time. Opening a menu (right-click on another row, a shortcut, the keyboard menu key) closes
   // whichever was open, so two row menus never stack over the sidebar.
@@ -93,7 +103,8 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
     setActive(initial);
     menu.current?.focus();
     const onDown = (e: MouseEvent) => {
-      if (!menu.current?.contains(e.target as Node) && !anchor.current?.contains(e.target as Node)) setOpen(false);
+      const t = e.target as Node;
+      if (!menu.current?.contains(t) && !anchor.current?.contains(t) && !triggerEl.current?.contains(t)) setOpen(false);
     };
     document.addEventListener('mousedown', onDown);
     return () => document.removeEventListener('mousedown', onDown);
@@ -135,7 +146,7 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
         ref: (el) => { triggerEl.current = el; },
         'aria-haspopup': 'menu',
         'aria-expanded': open,
-        onClick: () => setOpen(!open),
+        onClick: () => { viaTrigger.current = true; setOpen(!open); },
       })}
       {mounted ? (
         <Portal>
@@ -177,7 +188,7 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
                     e.disabled && 'opacity-(--idx-effect-disabled-opacity)',
                   )}
                 >
-                  {Icon ? <Icon aria-hidden /> : null}
+                  {Icon ? <Icon aria-hidden /> : anyIcon ? <span aria-hidden className="size-icon shrink-0" /> : null}
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span className="flex min-w-0 items-center gap-1.5"><span className="truncate">{e.label}</span>{e.tag ? <Badge>{e.tag}</Badge> : null}</span>
                     {/* ticket 82: a long description wraps inside the capped menu width instead of pushing the menu off-screen. */}
