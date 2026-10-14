@@ -44,6 +44,7 @@ describe('ticket 115: Claude chats as a terminal', () => {
     expect(client.calls.filter((c) => c.method === 'session.create').at(-1)?.params).toMatchObject({ deferStart: true });
     store.setState({ activeSessionByProject: {} });
     await actions.newSession({ as: 'chat' });
+    await actions.send({ text: 'hi', attachments: [], mode: 'send' });
     expect(client.calls.filter((c) => c.method === 'session.create').at(-1)?.params).not.toHaveProperty('deferStart');
     actions.dispose();
   });

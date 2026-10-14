@@ -26,6 +26,27 @@ describe('IDX-155 model and account per turn', () => {
     expect(usageOf(stored.find((m) => m.id === 'turn:2'))).toMatchObject({ model: 'm-alias', profileId: s.profileId });
   });
 
+  it('ticket 166: the turn keeps the REAL model and, beside it, what the chat asked for (an agent-picks alias too)', async () => {
+    env = makeSessionEnv();
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude', model: 'm-alias' });
+    const auto = await env.sessions.create({ projectId: env.projectId, kind: 'claude', model: 'auto' });
+    env.lastDriver().events.emit('message', turn('turn:r', auto.id, { model: 'real-model-3' }));
+    expect(usageOf(env.sessions.messages(auto.id).messages.find((m) => m.id === 'turn:r'))).toMatchObject({ model: 'real-model-3', requestedModel: 'auto' });
+    env.made[0]!.events.emit('message', turn('turn:q', s.id, { model: 'real-model-4' }));
+    expect(usageOf(env.sessions.messages(s.id).messages.find((m) => m.id === 'turn:q'))).toMatchObject({ model: 'real-model-4', requestedModel: 'm-alias' });
+  });
+
+  it('ticket 166: a Gemini chat shows the model its CLI really runs when the CLI did not take the chat\'s pick', async () => {
+    env = makeSessionEnv({ gemini: true });
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'gemini', model: 'refused-model' });
+    env.lastDriver().events.emit('init', { providerSessionId: 'g:1', model: 'auto', permissionMode: 'ask', claudeCodeVersion: '0', slashCommands: [], terminalSlashCommands: [], capabilities: [] });
+    expect(env.sessions.get(s.id).model).toBe('auto');
+    // a pick the CLI took stays
+    const t = await env.sessions.create({ projectId: env.projectId, kind: 'gemini', model: 'taken-model' });
+    env.lastDriver().events.emit('init', { providerSessionId: 'g:2', model: 'taken-model', permissionMode: 'ask', claudeCodeVersion: '0', slashCommands: [], terminalSlashCommands: [], capabilities: [] });
+    expect(env.sessions.get(t.id).model).toBe('taken-model');
+  });
+
   it('leaves the model out when the chat runs on the agent default and the CLI named none', async () => {
     env = makeSessionEnv();
     const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });

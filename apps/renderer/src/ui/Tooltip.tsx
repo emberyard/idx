@@ -2,6 +2,7 @@ import { cn } from '../lib/cn';
 import { RENDERER } from '#config';
 import { cloneElement, type ReactElement, useEffect, useId, useRef, useState } from 'react';
 import { useFloating } from './floating';
+import { hintShortcut } from '../keys/hints';
 import { Kbd } from './Kbd';
 import { Portal } from './Portal';
 
@@ -30,7 +31,7 @@ export function Tooltip({ label, keys, side = 'top', className, children }: { la
     setOpen(false);
   };
   return (
-    <span ref={anchor} className={cn('inline-flex', className)} onPointerEnter={() => show(true)} onPointerLeave={hide} onFocus={() => show(false)} onBlur={hide}>
+    <span ref={anchor} className={cn('inline-flex', className)} onPointerEnter={() => show(true)} onPointerLeave={hide} onFocus={() => show(false)} onBlur={hide} onClick={keys ? () => { hintShortcut(keys, label); } : undefined}>
       {cloneElement(children, { 'aria-describedby': open ? id : undefined })}
       {open ? (
         <Portal>

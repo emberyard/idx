@@ -94,9 +94,8 @@ describe('ticket 99: creating a project', () => {
 describe('ticket 99: creating a chat', () => {
   it('New chat in this project puts the caret in the new chat', async () => {
     const { store, actions } = setup({ activeProjectId: 'p1', windowProjectIds: ['p1'], projects: { p1: makeProject({ id: 'p1', kind: 'repo' }) } });
-    const s = await actions.newSession();
-    expect(s?.id).toBe('new');
-    expect(store.getState().activeSessionByProject.p1).toBe('new');
+    expect(await actions.newSession()).toBeNull(); // ticket 166: a draft, the session comes with the first send
+    expect(store.getState().activeSessionByProject.p1 ?? null).toBeNull();
     expect(store.getState().composerFocus).toBe(1);
   });
 

@@ -44,7 +44,7 @@ const SIM = join(DIR, 'budget-sim.json');
 const PRESSURE_IDLE_S = 8;
 const sim = (system) => writeFileSync(SIM, JSON.stringify({
   system: { totalMb: 4000, availableMb: 3000, perChatMb: 100, cpuCount: 24, pressure: 'normal', ...system },
-  config: { minFreeGb: 0.1, keepFreePct: 0.1, floorChats: 2, idleAutoMinMinutes: 0.2, idleAutoStepMinutes: 0, idleWarnMinutes: PRESSURE_IDLE_S / 60, idleCriticalMinutes: PRESSURE_IDLE_S / 60 },
+  config: { minFreeGb: 0.1, keepFreePct: 0.1, floorChats: 2, warnHonourBelowFreePct: 0.9, idleAutoMinMinutes: 0.2, idleAutoStepMinutes: 0, idleWarnMinutes: PRESSURE_IDLE_S / 60, idleCriticalMinutes: PRESSURE_IDLE_S / 60 },
 }));
 if (AUTO) sim({});
 

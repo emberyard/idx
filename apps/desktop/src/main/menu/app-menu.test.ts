@@ -107,10 +107,12 @@ describe('Help menu (IDX-41)', () => {
     const help = top.at(-1);
     expect(help?.role).toBe('help');
     const items = (help?.submenu as MenuItemConstructorOptions[]).filter((i) => i.type !== 'separator');
-    expect(items.map((i) => i.label)).toEqual(['IDX Website', 'Release Notes', 'Report an Issue…', 'Uninstall IDX…']);
-    for (const i of items.slice(0, 3)) (i.click as () => void)();
+    expect(items.map((i) => i.label)).toEqual(['Keyboard Shortcuts', 'IDX Website', 'Release Notes', 'Report an Issue…', 'Uninstall IDX…']);
+    // IDX-167: the shortcuts guide is the first Help item, with its key from the table.
+    expect(items[0]?.accelerator).toBe('Cmd+/');
+    for (const i of items.slice(0, 4)) (i.click as () => void)();
     expect(deps.openExternal.mock.calls.map(([u]) => u)).toEqual([ABOUT.siteUrl, HELP_MENU.releaseNotesUrl]);
-    expect(sent).toEqual([OBSERVABILITY.menuCommand]);
+    expect(sent).toEqual(['shortcuts-guide', OBSERVABILITY.menuCommand]);
   });
 
   it('Uninstall IDX… opens Settings ▸ Data & privacy (IDX-51)', () => {

@@ -37,6 +37,41 @@ describe('planLaunch', () => {
       { pauseChatForHandoff: async () => ({ providerSessionId: 'gemini:0e8b714c-9727-4e29-aab7-a45a93f9b6e0', cwd: '/p', kind: 'gemini', cliPath: '/opt/g/gemini' }) })
     expect(g.launchLine).toBe("exec command '/opt/g/gemini' '--resume' '0e8b714c-9727-4e29-aab7-a45a93f9b6e0'")
   })
+  describe('ticket 169: the chat\'s permission mode reaches the terminal', () => {
+    const handoff = (permissionMode: 'ask' | 'accept-edits' | 'plan' | 'auto' | 'dont-ask' | 'bypass' | undefined, providerSessionId: string, kind?: 'gemini') =>
+      planLaunch({ ...base, launch: { type: 'claude-handoff', sessionId: 's1' } },
+        { pauseChatForHandoff: async () => ({ providerSessionId, cwd: '/p', ...(kind ? { kind } : {}), ...(permissionMode ? { permissionMode } : {}) }) })
+    it.each([
+      ['ask', 'manual'], ['accept-edits', 'acceptEdits'], ['plan', 'plan'], ['auto', 'auto'], ['dont-ask', 'dontAsk'], ['bypass', 'bypassPermissions'],
+    ] as const)('claude %s → --permission-mode %s (a Bypass chat never opens in Auto)', async (mode, flag) => {
+      expect((await handoff(mode, 'prov-1')).launchLine).toBe(`command claude --resume prov-1 --permission-mode ${flag}`)
+    })
+    it('a fresh chat started in the terminal gets the flag with --session-id too', async () => {
+      const p = await planLaunch({ ...base, launch: { type: 'claude-handoff', sessionId: 's1' } },
+        { pauseChatForHandoff: async () => ({ providerSessionId: 'new-1', cwd: '/p', fresh: true, permissionMode: 'bypass' }) })
+      expect(p.launchLine).toBe('command claude --session-id new-1 --permission-mode bypassPermissions')
+    })
+    it('the flags keep the phone-access flag and IDX hooks working together', async () => {
+      const p = await planLaunch({ ...base, launch: { type: 'claude-handoff', sessionId: 's1', remoteControl: true } },
+        { pauseChatForHandoff: async () => ({ providerSessionId: 'x-1', cwd: '/p', permissionMode: 'accept-edits' }), claudeSettings: () => '/s.json' })
+      expect(p.launchLine).toBe("command claude --settings '/s.json' --resume x-1 --permission-mode acceptEdits --remote-control")
+    })
+    it('no known mode: no flag (the CLI keeps the user\'s own default)', async () => {
+      expect((await handoff(undefined, 'prov-1')).launchLine).toBe('command claude --resume prov-1')
+    })
+    const G = '0e8b714c-9727-4e29-aab7-a45a93f9b6e0'
+    it.each([
+      ['ask', ''], ['accept-edits', " '--approval-mode' 'auto_edit'"], ['plan', " '--approval-mode' 'plan'"],
+      ['auto', " '--approval-mode' 'auto_edit'"], ['dont-ask', ''], ['bypass', " '--approval-mode' 'yolo'"],
+    ] as const)('gemini %s → approval mode flags', async (mode, flags) => {
+      expect((await handoff(mode, `gemini:${G}`, 'gemini')).launchLine).toBe(`exec command 'gemini' '--resume' '${G}'${flags}`)
+    })
+    it.each([
+      ['ask', ''], ['accept-edits', " '--mode' 'accept-edits'"], ['plan', " '--mode' 'plan'"], ['bypass', " '--dangerously-skip-permissions'"],
+    ] as const)('antigravity %s', async (mode, flags) => {
+      expect((await handoff(mode, `agy:${G}`, 'gemini')).launchLine).toBe(`exec command 'agy' '--conversation' '${G}'${flags}`)
+    })
+  })
   it('command: exec line', async () => {
     const p = await planLaunch({ ...base, launch: { type: 'command', file: 'gemini', args: ['--resume', 'u'] } }, noHandoff)
     expect(p.launchLine).toBe("exec command 'gemini' '--resume' 'u'")

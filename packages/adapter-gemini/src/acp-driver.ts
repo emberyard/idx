@@ -15,6 +15,7 @@ import type {
 } from './acp-types.js'
 import { thoughtSeparator } from './thought-join.js'
 import { decodeProviderId, encodeProviderId } from './backends.js'
+import { isAutoModel } from '@idx/protocol/model-names'
 
 export interface GeminiAcpDeps {
   /** The `gemini` executable to spawn (host: the resolved path, Settings override first). */
@@ -163,18 +164,33 @@ export class GeminiAcpDriver implements SessionDriver {
     if (this.#turn && this.#permissions.size === 0) this.#setStatus('working')
   }
 
+  /**
+   * ticket 166: a model the chat is asked to switch to is either applied or refused out loud (a throw), so the host never
+   * records a chip value the CLI did not take. Before the CLI runs it is only remembered (applied at launch).
+   */
   async setModel(model: string | undefined): Promise<void> {
     this.#model = model
-    if (!this.running || model === undefined || model === this.#currentModel) return
+    if (!this.running || model === undefined) return
+    if (!(await this.#applyModel(model))) {
+      this.#model = this.#currentModel
+      throw new Error(`Gemini kept ${this.#currentModel ?? 'its current model'}; it did not accept "${model}".`)
+    }
+  }
+
+  /** session/set_model; false (with a status detail) when this CLI lists no such model or refuses it. */
+  async #applyModel(model: string): Promise<boolean> {
+    if (model === this.#currentModel) return true
     if (this.#models.length > 0 && !this.#allowed(model)) {
       this.events.emit('status', { status: this.#status, detail: `Gemini has no model "${model}"; kept ${this.#currentModel ?? 'its default'}.` })
-      return
+      return false
     }
     try {
       await this.#conn!.request('session/set_model', { sessionId: this.#acpSessionId, modelId: model }, this.#handshakeMs())
       this.#currentModel = model
+      return true
     } catch (e) {
       this.events.emit('status', { status: this.#status, detail: `Gemini kept its current model: ${errMsg(e)}` })
+      return false
     }
   }
 
@@ -288,8 +304,8 @@ export class GeminiAcpDriver implements SessionDriver {
     this.events.emit('providerSession', { providerSessionId: this.#providerSessionId })
     await this.#applyMode(setup.modes?.currentModeId)
     if (model !== undefined && this.#currentModel !== model) {
-      if (this.#allowed(model)) await this.setModel(model)
-      else this.#model = undefined
+      // The init event below carries the model the CLI really runs: the host shows that, never a refused pick.
+      if (!(await this.#applyModel(model))) this.#model = undefined
     }
     this.events.emit('init', {
       providerSessionId: this.#providerSessionId, model: this.#currentModel ?? model ?? '', permissionMode: this.#mode,
@@ -493,7 +509,7 @@ export class GeminiAcpDriver implements SessionDriver {
       this.#totalTokens += inputTokens + outputTokens
       // The Gemini CLI reports no cost; 0 means "not reported" (the chat omits it).
       // IDX-155: the model that answered: the busiest of the turn's `model_usage`, else the chat's explicit model.
-      const model = turnModel(result?._meta?.quota?.model_usage) ?? [this.#currentModel, this.#model].find((m) => m && m !== MODELS.autoAlias)
+      const model = turnModel(result?._meta?.quota?.model_usage) ?? [this.#currentModel, this.#model].find((m) => m && !isAutoModel(m))
       parts.push({ type: 'usage', inputTokens, outputTokens, durationMs, costUsd: 0, totalCostUsd: 0, totalTokens: this.#totalTokens, ...(model ? { model } : {}) })
     }
     if (parts.length > 0) this.events.emit('message', { id: `turn:${(this.#d.newId ?? randomUUID)()}`, sessionId: this.sessionId, role: 'system', parts, ts: now() })
@@ -554,9 +570,13 @@ export class GeminiAcpDriver implements SessionDriver {
     return this.#conn
   }
 
-  /** A model gemini listed, or one the user saved on this chat's account (IDX-97). */
+  /**
+   * A model gemini listed, one the user saved on this chat's account (IDX-97), or a built-in early model (ticket 153: the
+   * picker offers it before the CLI lists it; set_model takes any id, so dropping it here made the chip lie, ticket 166).
+   */
   #allowed(model: string): boolean {
     return this.#models.some((m) => m.modelId === model) || (this.#d.customModelsFor?.(this.sessionId) ?? []).includes(model)
+      || MODELS.early.gemini.some((e) => e.id === model)
   }
 
   #handshakeMs(): number { return this.#d.handshakeTimeoutMs ?? GEMINI_CLI.handshakeTimeoutMs }
@@ -574,7 +594,7 @@ export function turnModel(usage: ReadonlyArray<{ model: string; token_count?: { 
   let most = -1
   for (const u of usage ?? []) {
     const out = u.token_count?.output_tokens ?? 0
-    if (u.model && u.model !== MODELS.autoAlias && out > most) { most = out; best = u.model }
+    if (u.model && !isAutoModel(u.model) && out > most) { most = out; best = u.model }
   }
   return best
 }

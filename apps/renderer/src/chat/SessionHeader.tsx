@@ -28,7 +28,7 @@ import type { PhoneState } from '../host/rpc';
 
 /**
  * ticket 63: phone access (Claude Code Remote Control) of the chat in front. Quiet chip: on = opens the claude.ai/code
- * link; connecting = dimmed; error = warning tone, the reason in its tooltip. Off shows nothing.
+ * link; connecting = dimmed; error = warning tone, the reason in its tooltip. Off shows the one-click "Continue on phone" button instead.
  */
 function PhoneChip({ phone, className }: { phone: PhoneState | undefined; className?: string | undefined }) {
   if (!phone || phone.status === 'off') return null;
@@ -40,7 +40,17 @@ function PhoneChip({ phone, className }: { phone: PhoneState | undefined; classN
       disabled={phone.status !== 'on' || !url} onClick={() => { if (url) void preload().openExternal(url); }}
       className={cn(chip, 'shrink-0 transition-quick hover:bg-hover hover:text-foreground disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
         phone.status === 'connecting' && 'text-subtle-foreground', phone.status === 'error' && 'text-warning-foreground', className)}>
-      <Smartphone aria-hidden />Phone
+      <Smartphone aria-hidden />{phone.status === 'on' ? 'Phone on' : 'Phone'}
+    </button>
+  );
+}
+
+/** Phone access is off by default: one click turns it on for this chat (the menu's "Allow phone access" does the same). */
+function PhoneConnect({ onConnect, className }: { onConnect: () => void; className?: string | undefined }) {
+  return (
+    <button type="button" data-testid="phone-connect" title="Open this chat in the Claude app on your phone" aria-label="Continue on phone" onClick={onConnect}
+      className={cn(chip, 'shrink-0 transition-quick hover:bg-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', className)}>
+      <Smartphone aria-hidden />Continue on phone
     </button>
   );
 }
@@ -139,17 +149,17 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
     void fullHistory(client, store, sessionId).then((messages) => copyText(transcriptMarkdown(title, messages), 'Transcript'));
   };
   const entries: MenuEntry[] = [
-    { kind: 'item', id: 'rename', label: 'Rename', icon: Pencil, onSelect: () => setEditing(true) },
+    { kind: 'item', id: 'rename', label: 'Rename', icon: Pencil, keys: keysFor('session.rename'), onSelect: () => setEditing(true) },
     { kind: 'item', id: 'pin', label: session.pinned ? 'Unpin' : 'Pin', icon: session.pinned ? PinOff : Pin, disabled: !PIN_AVAILABLE, ...(PIN_AVAILABLE ? {} : { description: 'Not available yet' }), onSelect: () => void sa.pinSession(sessionId, !session.pinned) },
     // Gemini parity: Fork is Claude-only (the host forks Claude history).
-    ...(session.kind === 'claude' ? [{ kind: 'item', id: 'fork', label: 'Fork', icon: GitFork, disabled: !started, description: started ? 'Copy into a new chat' : 'Nothing to fork yet', onSelect: () => void sa.forkSession(sessionId) } satisfies MenuEntry] : []),
-    { kind: 'item', id: 'archive', label: 'Archive', icon: Archive, onSelect: () => void sa.archiveSession(sessionId) },
+    ...(session.kind === 'claude' ? [{ kind: 'item', id: 'fork', label: 'Fork', icon: GitFork, keys: keysFor('session.fork'), disabled: !started, description: started ? 'Copy into a new chat' : 'Nothing to fork yet', onSelect: () => void sa.forkSession(sessionId) } satisfies MenuEntry] : []),
+    { kind: 'item', id: 'archive', label: 'Archive', icon: Archive, keys: keysFor('session.archive'), onSelect: () => void sa.archiveSession(sessionId) },
     { kind: 'separator', id: 'sep-1' },
-    { kind: 'item', id: 'copy', label: 'Copy transcript (Markdown)', icon: Copy, onSelect: copyTranscript },
+    { kind: 'item', id: 'copy', label: 'Copy transcript (Markdown)', icon: Copy, keys: keysFor('session.copyTranscript'), onSelect: copyTranscript },
     // ticket 7: pop the chat out into its own window (composer and approvals go with it), or, there, dock it back.
     inViewWindow
-      ? { kind: 'item', id: 'dock-back', label: 'Dock back', icon: ArrowDownToLine, description: formatShortcut(keysFor('view.dockBack')), onSelect: () => void actions.dockBack() }
-      : { kind: 'item', id: 'pop-out', label: 'Pop out to new window', icon: PictureInPicture2, description: formatShortcut(keysFor('view.popOut')),
+      ? { kind: 'item', id: 'dock-back', label: 'Dock back', icon: ArrowDownToLine, keys: keysFor('view.dockBack'), onSelect: () => void actions.dockBack() }
+      : { kind: 'item', id: 'pop-out', label: 'Pop out to new window', icon: PictureInPicture2, keys: keysFor('view.popOut'),
         onSelect: () => void actions.popOut({ kind: 'session', projectId: session.projectId, ref: { sessionId } }) },
     // ticket 63: phone access is Claude Code Remote Control, so Claude chats only.
     ...(session.kind === 'claude' ? [
@@ -183,7 +193,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
         {editing ? (
           <TitleEditor className={noDrag} initial={title} onDone={(next) => { setEditing(false); if (next !== null) void sa.renameSession(sessionId, next); }} />
         ) : (
-          <Tooltip label="Rename" side="bottom" className="min-w-0">
+          <Tooltip label="Rename" keys={keysFor('session.rename')} side="bottom" className="min-w-0">
             {/* A long title ellipsizes (full text on hover) so the menu chevron and chips stay on screen. */}
             <button type="button" aria-label={`Rename chat: ${title}`} onClick={() => setEditing(true)}
               className={cn('inline-flex h-control-xs min-w-0 items-center rounded-md px-1 font-medium text-foreground/90 transition-quick hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', noDrag)}>
@@ -222,6 +232,8 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
       <HeaderModelChip sessionId={sessionId} className={noDrag} />
       <AccountChip sessionId={sessionId} className={noDrag} />
       <PhoneChip phone={phone} className={noDrag} />
+      {session.kind === 'claude' && started && !session.handedOff && (!phone || phone.status === 'off')
+        ? <PhoneConnect className={noDrag} onConnect={() => void actions.setPhoneAccess(sessionId, true)} /> : null}
       {/* ticket 62: background tasks / subagents of this chat, and how full its context window is. */}
       <span className={cn('flex shrink-0 items-center gap-0.5', noDrag)}>
         <RunningTray sessionId={sessionId} />

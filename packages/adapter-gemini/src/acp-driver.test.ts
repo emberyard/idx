@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { DriverMessage, DriverPermission, StatusEvent } from '@idx/protocol/driver'
+import { MODELS } from '@idx/protocol/config'
 import { GeminiAcpDriver, turnModel } from './acp-driver.js'
 import { loadFixture, replay, type FixtureLine } from './acp-replay.js'
 
@@ -302,10 +303,34 @@ describe('GeminiAcpDriver (recorded gemini 0.63.0 exchange)', () => {
       expect(r.spawns[0]!.args).toEqual(['--acp']) // never a --model flag: the same path as a listed model
       custom.push('another-x')
       await d.setModel('another-x')
-      await d.setModel('not-saved-anywhere') // neither listed nor saved: never sent
+      await expect(d.setModel('not-saved-anywhere')).rejects.toThrow(/did not accept/) // neither listed nor saved: never sent, and said out loud (ticket 166)
       const sets = r.sent.filter((m) => m.method === 'session/set_model').map((m) => (m.params as { modelId: string }).modelId)
       expect(sets).toEqual(['my-new-model-x', 'another-x'])
       expect(r.errors).toEqual([])
+      await d.stop()
+    })
+
+    it('ticket 166: a built-in early model the picker offers (not in the CLI list) is applied, not silently dropped', async () => {
+      const early = MODELS.early.gemini[0]!.id
+      const r = replay([...head, out(3, 'session/set_model'), res(3, {})], ['A'])
+      const inits: Array<{ model: string }> = []
+      const d = new GeminiAcpDriver('s1', { geminiPath: () => '/g', spawn: r.spawn })
+      d.events.on('init', (i) => inits.push(i))
+      await d.start({ cwd: CWD, mode: 'ask', model: early, profileEnv: {} })
+      const sets = r.sent.filter((m) => m.method === 'session/set_model').map((m) => (m.params as { modelId: string }).modelId)
+      expect(sets).toEqual([early]) // the request the fake server saw is the chip's value
+      expect(inits[0]?.model).toBe(early)
+      await d.stop()
+    })
+
+    it('ticket 166: a pick the CLI does not take is reported as what runs (init), and a later switch throws', async () => {
+      const r = replay([...head], ['A'])
+      const inits: Array<{ model: string }> = []
+      const d = new GeminiAcpDriver('s1', { geminiPath: () => '/g', spawn: r.spawn })
+      d.events.on('init', (i) => inits.push(i))
+      await d.start({ cwd: CWD, mode: 'ask', model: 'unlisted-model', profileEnv: {} })
+      expect(r.sent.some((m) => m.method === 'session/set_model')).toBe(false)
+      expect(inits[0]?.model).toBe('auto') // the CLI's own current model, not the refused request
       await d.stop()
     })
 
@@ -327,6 +352,8 @@ describe('turnModel (IDX-155)', () => {
   it('names the model with the most output tokens, never auto; nothing when none is reported', () => {
     expect(turnModel([{ model: 'g-small', token_count: { output_tokens: 2 } }, { model: 'g-big', token_count: { output_tokens: 9 } }])).toBe('g-big')
     expect(turnModel([{ model: 'auto', token_count: { output_tokens: 50 } }, { model: 'g-1', token_count: { output_tokens: 1 } }])).toBe('g-1')
+    // ticket 166: the router aliases (0.64 bundle: auto-gemini-3, auto-gemini-2.5) are never the model that answered
+    expect(turnModel([{ model: 'auto-gemini-3', token_count: { output_tokens: 50 } }])).toBeUndefined()
     expect(turnModel([])).toBeUndefined()
     expect(turnModel(undefined)).toBeUndefined()
   })

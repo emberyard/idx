@@ -5,7 +5,7 @@ import { useShallow } from 'zustand/react/shallow';
 import type { IdxState } from '../store/store';
 import { PoppedOutStub } from '../views/PoppedOutStub';
 import { type ComponentProps, useEffect, useRef, useState } from 'react';
-import { GEMINI_CLI, LIST_CAPS, RENDERER } from '#config';
+import { GEMINI_CLI, keysFor, LIST_CAPS, RENDERER } from '#config';
 import { splitTabs, TabOverflowMenu } from '../ui/TabOverflow';
 import { cn } from '../lib/cn';
 import { basename } from '../lib/fileUrl';
@@ -14,7 +14,7 @@ import { type PanelCloseResult, registerPanelCloser } from '../store/closeFocuse
 import { Dialog } from '../ui/Dialog';
 import { EMPTY_TERMINALS, type TerminalTab } from '../store/store';
 import { TerminalView, useTerminalRegistry } from '../terminal';
-import { Button, EmptyState, IconButton } from '../ui';
+import { Button, EmptyState, IconButton, Tooltip } from '../ui';
 import { usePrefs } from '../theme/prefs';
 
 type OpenSpec = ComponentProps<typeof TerminalView>['open'];
@@ -126,13 +126,17 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
         <TabOverflowMenu label="More terminals" tabs={strip.overflow.map(({ id, i }) => ({ id, label: labels[i] ?? '' }))} onSelect={setActive} />
         <IconButton label="New terminal tab" size="xs" variant="ghost-muted" onClick={() => void actions.openTerminal()}><Plus /></IconButton>
         {/* ticket 115: one click: a Claude chat running the real CLI, in the chat column (⌥⌘T). */}
-        <IconButton label="New Claude chat in a terminal" size="xs" variant="ghost-muted" onClick={() => void actions.newClaudeTerminal()}><Bot /></IconButton>
+        <Tooltip label="New Claude chat in a terminal" keys={keysFor('claude.terminal')}>
+          <IconButton label="New Claude chat in a terminal" size="xs" variant="ghost-muted" onClick={() => void actions.newClaudeTerminal()}><Bot /></IconButton>
+        </Tooltip>
         <div className="flex-1" />
         {currentTab && !popped[currentTab.id] ? (
-          <IconButton label="Pop out terminal" size="xs" variant="ghost-muted"
-            onClick={() => void actions.popOut({ kind: 'terminal', projectId, ref: { terminalId: currentTab.id, ...(currentTab.launch ? { launch: currentTab.launch } : {}) } })}>
-            <PictureInPicture2 />
-          </IconButton>
+          <Tooltip label="Pop out to new window" keys={keysFor('view.popOut')}>
+            <IconButton label="Pop out terminal" size="xs" variant="ghost-muted"
+              onClick={() => void actions.popOut({ kind: 'terminal', projectId, ref: { terminalId: currentTab.id, ...(currentTab.launch ? { launch: currentTab.launch } : {}) } })}>
+              <PictureInPicture2 />
+            </IconButton>
+          </Tooltip>
         ) : null}
       </div>
       <div className="relative min-h-0 flex-1">

@@ -5,7 +5,7 @@ import { mkdir, rm } from 'node:fs/promises';
 import { basename, isAbsolute, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { DAY_MS, SANDBOX_FOLDER_WORD, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, QUICK_CHAT_ID_LENGTH, QUICK_CHAT_NAME_PREFIX } from '@idx/protocol/config';
-import type { Project, ProjectKind } from '@idx/protocol/schemas';
+import type { ArchiveReason, Project, ProjectKind } from '@idx/protocol/schemas';
 import type { HostDeps } from '../context.js';
 import { conflict, invalid, notFound } from '../errors.js';
 import { newId } from '../util/ids.js';
@@ -18,6 +18,7 @@ const QUICK_CHAT_PLACEHOLDER = new RegExp(`^${QUICK_CHAT_NAME_PREFIX}-[a-z0-9]{$
 interface ProjectRow {
   id: string; name: string; path: string; kind: ProjectKind;
   created_at: number; last_opened_at: number; pinned: number; archived: number; auto_named: number; quick: number;
+  archived_at?: number | null; archived_reason?: ArchiveReason | null;
 }
 
 const toProject = (r: ProjectRow): Project => ({
@@ -30,6 +31,8 @@ const toProject = (r: ProjectRow): Project => ({
   pinned: r.pinned > 0,
   ...(r.pinned > 0 ? { pinRank: r.pinned } : {}),
   archived: r.archived === 1,
+  ...(r.archived === 1 && r.archived_at ? { archivedAt: r.archived_at } : {}),
+  ...(r.archived === 1 && r.archived_reason ? { archivedReason: r.archived_reason } : {}),
   quick: r.kind === 'sandbox' && r.quick === 1,
 });
 
@@ -66,20 +69,20 @@ export class ProjectService {
 
   open(id: string): Project {
     this.get(id);
-    this.deps.db.prepare('UPDATE projects SET last_opened_at = ?, archived = 0 WHERE id = ?').run(this.deps.now(), id);
+    this.deps.db.prepare('UPDATE projects SET last_opened_at = ?, archived = 0, archived_at = NULL, archived_reason = NULL WHERE id = ?').run(this.deps.now(), id);
     return this.changed(id);
   }
 
-  archive(id: string): Project {
+  archive(id: string, reason: ArchiveReason = 'you'): Project {
     this.get(id);
-    this.deps.db.prepare('UPDATE projects SET archived = 1 WHERE id = ?').run(id);
+    this.deps.db.prepare('UPDATE projects SET archived = 1, archived_at = ?, archived_reason = ? WHERE id = ?').run(this.deps.now(), reason, id);
     return this.changed(id);
   }
 
   /** Settings ▸ Archive ▸ Restore: un-archive without touching lastOpenedAt (that is project.open). */
   unarchive(id: string): Project {
     this.get(id);
-    this.deps.db.prepare('UPDATE projects SET archived = 0 WHERE id = ?').run(id);
+    this.deps.db.prepare('UPDATE projects SET archived = 0, archived_at = NULL, archived_reason = NULL WHERE id = ?').run(id);
     return this.changed(id);
   }
 
@@ -142,8 +145,13 @@ export class ProjectService {
       WHERE p.kind = 'sandbox' AND p.archived = 0 AND p.pinned = 0
         AND MAX(p.last_opened_at, COALESCE((SELECT MAX(s.last_event_at) FROM sessions s WHERE s.project_id = p.id), 0)) < ?`)
       .all(cutoff) as Array<{ id: string }>;
-    return rows.map((r) => this.archive(r.id));
+    return rows.map((r) => this.archive(r.id, 'idle'));
   }
+
+  private idleSweepCount = 0;
+  /** IDX-174: what the startup sweep archived, handed out once so the app can say so (nothing disappears silently). */
+  noteIdleSweep(n: number): void { this.idleSweepCount += n; }
+  takeIdleSweepCount(): number { const n = this.idleSweepCount; this.idleSweepCount = 0; return n; }
 
   /** Undo of a sandbox created moments ago (quick start rollback): drops the row and its folder. */
   async discardSandbox(id: string): Promise<void> {

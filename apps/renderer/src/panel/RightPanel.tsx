@@ -32,7 +32,7 @@ export function RightPanel({ views }: { views: Record<PanelTab, ReactNode> }) {
         <Tabs label="Panel" variant="underline" idBase="panel" items={TABS} value={tab} iconOnly={iconOnly} onValueChange={(t) => actions.openPanel(t)} />
         <div className="flex-1" />
         {tab === 'diff' && projectId && !diffPopped ? (
-          <Tooltip label="Pop out to new window">
+          <Tooltip label="Pop out to new window" keys={keysFor('view.popOut')}>
             <IconButton label="Pop out diff" size="sm" variant="ghost-muted" onClick={() => void actions.popOut({ kind: 'diff', projectId, ref: sessionId ? { sessionId } : {} })}><PictureInPicture2 /></IconButton>
           </Tooltip>
         ) : null}
@@ -41,7 +41,9 @@ export function RightPanel({ views }: { views: Record<PanelTab, ReactNode> }) {
             {maximized ? <Minimize2 /> : <Maximize2 />}
           </IconButton>
         </Tooltip>
-        <IconButton label="Close panel" size="sm" variant="ghost-muted" onClick={() => actions.closePanel()}><X /></IconButton>
+        <Tooltip label="Close panel" keys={keysFor('panel.toggle')}>
+          <IconButton label="Close panel" size="sm" variant="ghost-muted" onClick={() => actions.closePanel()}><X /></IconButton>
+        </Tooltip>
       </div>
       <div role="tabpanel" id={`panel-panel-${tab}`} aria-labelledby={`panel-tab-${tab}`} className="flex min-h-0 flex-1 flex-col">
         {views[tab]}

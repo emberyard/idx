@@ -1,7 +1,7 @@
 import { isAbsolute, resolve } from 'node:path';
 import type { HookCallback, Options, PermissionMode } from '@anthropic-ai/claude-agent-sdk';
 import type { IdxPermissionMode } from '@idx/protocol/driver';
-import { CLAUDE_PARITY, CLAUDE_SESSION_ENV, isClaudeSessionEnv } from '@idx/protocol/config';
+import { CLAUDE_PARITY, PHONE_ACCESS, CLAUDE_SESSION_ENV, isClaudeSessionEnv } from '@idx/protocol/config';
 import { askModeGuardHook } from './edit-guard.js';
 import { FILE_TOOLS } from './files-changed.js';
 import { isObj } from './mapper.js';
@@ -89,6 +89,8 @@ export function buildQueryOptions(i: BuildOptionsInput): Options {
     pathToClaudeCodeExecutable: i.claudeExecutable,
     systemPrompt: { type: 'preset', preset: 'claude_code' },
     settingSources: ['user', 'project', 'local'],
+    // Flag layer: outranks the user's global remoteControlAtStartup (see PHONE_ACCESS.startupOverride).
+    settings: { ...PHONE_ACCESS.startupOverride },
     includePartialMessages: true,
     // IDX-62: hook_* messages for every hook (not only SessionStart), so a hook that blocks a tool shows as a row.
     includeHookEvents: true,

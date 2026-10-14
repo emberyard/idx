@@ -1,5 +1,5 @@
 import type {
-  SessionSearchHit,
+  ArchiveReason, SessionSearchHit,
   Message, Permission, PermissionMode, PermissionResolution, Role, Session, SessionKind, SessionStatus,
 } from '@idx/protocol/schemas';
 import { Part } from '@idx/protocol/schemas';
@@ -12,6 +12,7 @@ interface SessionRow {
   id: string; project_id: string; profile_id: string; kind: SessionKind; title: string; status: SessionStatus;
   provider_session_id: string | null; model: string | null; permission_mode: PermissionMode | null; last_error: string | null;
   created_at: number; updated_at: number; last_event_at: number; pinned: number; archived: number;
+  archived_at?: number | null; archived_reason?: ArchiveReason | null;
   phone_access?: number | null; transcript_mark?: string | null; preview?: string | null; handoff?: string | null;
 }
 /** IDX-63: where a chat's Claude transcript stood when IDX last wrote to it. */
@@ -48,7 +49,7 @@ function permissionMeta(p: Permission): PermissionMeta | null {
 const COLUMNS = {
   title: 'title', status: 'status', providerSessionId: 'provider_session_id', model: 'model',
   permissionMode: 'permission_mode', lastError: 'last_error', updatedAt: 'updated_at', lastEventAt: 'last_event_at',
-  pinned: 'pinned', archived: 'archived', profileId: 'profile_id', phoneAccess: 'phone_access',
+  pinned: 'pinned', archived: 'archived', archivedAt: 'archived_at', archivedReason: 'archived_reason', profileId: 'profile_id', phoneAccess: 'phone_access',
 } as const;
 
 export type SessionPatch = { [K in keyof typeof COLUMNS]?: Session[K] | undefined };
@@ -65,6 +66,8 @@ function toSession(r: SessionRow): Session {
     ...(r.last_error === null ? {} : { lastError: r.last_error }),
     createdAt: r.created_at, updatedAt: r.updated_at, lastEventAt: r.last_event_at,
     pinned: r.pinned === 1, archived: r.archived === 1,
+    ...(r.archived === 1 && r.archived_at ? { archivedAt: r.archived_at } : {}),
+    ...(r.archived === 1 && r.archived_reason ? { archivedReason: r.archived_reason } : {}),
     ...(r.phone_access === null || r.phone_access === undefined ? {} : { phoneAccess: r.phone_access === 1 }),
     ...(r.preview ? { preview: r.preview } : {}),
     ...(parseHandoff(r.handoff) ? { handoff: parseHandoff(r.handoff)! } : {}),

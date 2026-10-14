@@ -16,8 +16,10 @@ describe('ticket 63: Settings ▸ General ▸ Phone access for new chats', () =>
       'settings.set': (p) => { saved = { ...saved, ...p }; return { sandboxCleanupDays: 14, ...saved }; },
     });
     const { user } = renderWithIdx(<SettingsView />, { client, state: { view: 'settings', settingsSection: 'general' } });
-    const trigger = await screen.findByRole('button', { name: 'Phone access for new chats: Follow Claude Code (on)' });
+    // Default is Off (nothing chosen yet), even though Claude Code's own setting is on.
+    const trigger = await screen.findByRole('button', { name: 'Phone access for new chats: Off' });
     await user.click(trigger);
+    expect(screen.getByRole('menuitemcheckbox', { name: 'Follow Claude Code (on)' })).toBeInTheDocument();
     await user.click(screen.getByRole('menuitemcheckbox', { name: 'On' }));
     expect(client.calls).toContainEqual({ method: 'settings.set', params: { phoneAccessDefault: 'on' } });
     expect(await screen.findByRole('button', { name: 'Phone access for new chats: On' })).toBeInTheDocument();

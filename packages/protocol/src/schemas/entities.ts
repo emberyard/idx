@@ -12,6 +12,10 @@ export const Timestamp = z.number().int().nonnegative();
 
 export const ProjectKind = z.enum(['repo', 'sandbox']);
 export type ProjectKind = z.infer<typeof ProjectKind>;
+/** IDX-174: 'you' = archived by the user; 'idle' = the startup sweep archived an idle sandbox. */
+export const ArchiveReason = z.enum(['you', 'idle']);
+export type ArchiveReason = z.infer<typeof ArchiveReason>;
+
 export const Project = z.object({
   id: ProjectId,
   name: z.string().min(1),
@@ -23,6 +27,9 @@ export const Project = z.object({
   /** IDX-76: a pinned project's place in the manual Pinned order (1 = top). Absent when not pinned. */
   pinRank: z.number().int().positive().optional(),
   archived: z.boolean(),
+  /** IDX-174: when it was archived and why. Absent = archived before the host recorded it. */
+  archivedAt: Timestamp.optional(),
+  archivedReason: ArchiveReason.optional(),
   /**
    * IDX-110: a sandbox (kind 'sandbox', a folder IDX owns) still listed under Quick chats: one chat, never pinned or kept.
    * It shows as a Sandbox under Projects once it has a second chat or is pinned, and never goes back. Always false for a
@@ -183,6 +190,9 @@ export const Session = z.object({
   lastEventAt: Timestamp,
   pinned: z.boolean(),
   archived: z.boolean(),
+  /** IDX-174: when it was archived and why. Absent = archived before the host recorded it. */
+  archivedAt: Timestamp.optional(),
+  archivedReason: ArchiveReason.optional(),
   /** IDX-63: per-chat phone access (Remote Control). Absent = follow Settings ▸ Chats default. */
   phoneAccess: z.boolean().optional(),
   /** IDX-76: the first user message, whitespace-collapsed and cut to LISTS.previewChars (tells same-titled chats apart). */
@@ -254,6 +264,11 @@ export const UsagePart = z.object({
    * `message.model`; Gemini: the model the driver ran), else the chat's model when the turn ended. Absent on older turns.
    */
   model: z.string().min(1).optional(),
+  /**
+   * ticket 166: what the chat asked for when the turn started (the chip: an alias like `auto`/`default` or an id), kept
+   * beside the real `model` so the footer can say "Auto → <model>" and an audit can see a request that was not honoured.
+   */
+  requestedModel: z.string().min(1).optional(),
   /** IDX-155: the account (profile id) the turn ran on, stamped by the host. Absent on older turns. */
   profileId: z.string().min(1).optional(),
 });

@@ -1,4 +1,4 @@
-import { FILES_PANEL, LAYOUT } from '#config';
+import { FILES_PANEL, keysFor, LAYOUT } from '#config';
 import { AtSign, ChevronLeft, Code, Copy, File, FolderOpen, FolderTree, PictureInPicture2, Search } from 'lucide-react';
 import { poppedElsewhere } from '../store/selectors';
 import { PoppedOutStub } from '../views/PoppedOutStub';
@@ -144,7 +144,7 @@ export function FilesView({ projectId }: { projectId: string }) {
                   <IconButton label={`Open in ${editor.label}`} size="xs" variant="ghost-muted" onClick={() => editor.open(abs)}><Code /></IconButton>
                 </Tooltip>
                 {filePopped ? null : (
-                  <Tooltip label="Pop out to new window" side="bottom">
+                  <Tooltip label="Pop out to new window" keys={keysFor('view.popOut')} side="bottom">
                     <IconButton label="Pop out file" size="xs" variant="ghost-muted" onClick={() => void actions.popOut({ kind: 'file', projectId, ref: { path: selected } })}><PictureInPicture2 /></IconButton>
                   </Tooltip>
                 )}

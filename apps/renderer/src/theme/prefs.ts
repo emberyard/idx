@@ -1,4 +1,4 @@
-import { DEFAULT_PERMISSION_MODE, EDITOR_IDS, type EditorChoice, type GeminiSignIn, PERMISSION_MODE_IDS, RENDERER } from '#config';
+import { DEFAULT_TRUST_LEVEL, EDITOR_IDS, TRUST_LEVEL_IDS, type TrustLevelId, trustLevelMode, type EditorChoice, type GeminiSignIn, PERMISSION_MODE_IDS, RENDERER } from '#config';
 import { create } from 'zustand';
 import type { PermissionMode } from '../host/rpc';
 
@@ -41,12 +41,21 @@ export interface Prefs {
   chatSurfaceByProject: Record<string, ChatSurface>;
   /** ticket 117: a Claude terminal restored after a relaunch resumes its conversation when it is first shown (off = offer Resume). */
   autoResumeClaude: boolean;
+  /** ticket 167: Settings ▸ General ▸ Show shortcut hints (a quiet once-a-day tip when a button or menu has a key). */
+  showShortcutHints: boolean;
+  /** ticket 169: a project's own Trust level (project menu ▸ Trust). Beats Always use Bypass and the remembered mode; absent = follow Settings. */
+  trustByProject: Record<string, TrustLevelId>;
+  /** ticket 169: the mode picker's "Remember for this project" checkbox. */
+  rememberModeChoice: boolean;
+  /** ticket 170: the first-run macOS permissions explanation was shown (or skipped) once. */
+  permissionsIntroSeen: boolean;
 }
 export const DEFAULT_PREFS: Prefs = {
-  defaultMode: DEFAULT_PERMISSION_MODE, defaultProfileId: null, chatWidth: 'normal', sessionHeader: true, profileByProject: {}, modeByProject: {}, bypassConfirmed: {}, alwaysBypass: false, alwaysBypassIntroduced: false,
+  defaultMode: trustLevelMode(DEFAULT_TRUST_LEVEL), defaultProfileId: null, chatWidth: 'normal', sessionHeader: true, profileByProject: {}, modeByProject: {}, bypassConfirmed: {}, alwaysBypass: false, alwaysBypassIntroduced: false,
   lastModel: null, lastMode: null, lastProfileId: null, editor: null, geminiSignIn: {},
-  chatSurface: 'chat', chatSurfaceByProject: {}, autoResumeClaude: true,
+  chatSurface: 'chat', chatSurfaceByProject: {}, autoResumeClaude: true, showShortcutHints: true, trustByProject: {}, rememberModeChoice: true, permissionsIntroSeen: false,
 };
+const isTrust = (v: unknown): v is TrustLevelId => typeof v === 'string' && (TRUST_LEVEL_IDS as readonly string[]).includes(v);
 const isSurface = (v: unknown): v is ChatSurface => v === 'chat' || v === 'terminal';
 
 const MODES: ReadonlySet<string> = new Set(PERMISSION_MODE_IDS);
@@ -84,6 +93,10 @@ export function sanitizePrefs(raw: unknown): Prefs {
     chatSurface: isSurface(r.chatSurface) ? r.chatSurface : DEFAULT_PREFS.chatSurface,
     chatSurfaceByProject: isRecord(r.chatSurfaceByProject) ? Object.fromEntries(Object.entries(r.chatSurfaceByProject).filter((e): e is [string, ChatSurface] => isSurface(e[1]))) : {},
     autoResumeClaude: r.autoResumeClaude !== false,
+    showShortcutHints: r.showShortcutHints !== false,
+    trustByProject: isRecord(r.trustByProject) ? Object.fromEntries(Object.entries(r.trustByProject).filter((e): e is [string, TrustLevelId] => isTrust(e[1]))) : {},
+    rememberModeChoice: r.rememberModeChoice !== false,
+    permissionsIntroSeen: r.permissionsIntroSeen === true,
   };
 }
 
@@ -100,11 +113,11 @@ export const usePrefs = create<Prefs & { update(p: Partial<Prefs>): void }>((set
   update(p) {
     const {
       defaultMode, defaultProfileId, chatWidth, sessionHeader, profileByProject, modeByProject, bypassConfirmed, alwaysBypass, alwaysBypassIntroduced,
-      lastModel, lastMode, lastProfileId, editor, geminiSignIn, chatSurface, chatSurfaceByProject, autoResumeClaude,
+      lastModel, lastMode, lastProfileId, editor, geminiSignIn, chatSurface, chatSurfaceByProject, autoResumeClaude, showShortcutHints, trustByProject, rememberModeChoice, permissionsIntroSeen,
     } = { ...get(), ...p };
     const next: Prefs = {
       defaultMode, defaultProfileId, chatWidth, sessionHeader, profileByProject, modeByProject, bypassConfirmed, alwaysBypass, alwaysBypassIntroduced,
-      lastModel, lastMode, lastProfileId, editor, geminiSignIn, chatSurface, chatSurfaceByProject, autoResumeClaude,
+      lastModel, lastMode, lastProfileId, editor, geminiSignIn, chatSurface, chatSurfaceByProject, autoResumeClaude, showShortcutHints, trustByProject, rememberModeChoice, permissionsIntroSeen,
     };
     localStorage.setItem(RENDERER.storage.prefs, JSON.stringify(next));
     set(next);

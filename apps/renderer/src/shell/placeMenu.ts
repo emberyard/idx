@@ -1,8 +1,10 @@
-import { keysFor } from '#config';
-import { Archive, ArrowDown, ArrowUp, ExternalLink, FolderInput, Import, Pencil, Pin, PinOff, Plus, SquareTerminal, Trash2, X } from 'lucide-react';
+import { TRUST, TRUST_LEVELS, keysFor } from '#config';
+import { Archive, ArchiveRestore, ArrowDown, ArrowUp, ExternalLink, FolderInput, Import, Pencil, Pin, PinOff, Plus, ShieldCheck, SquareTerminal, Trash2, X } from 'lucide-react';
 import type { Project } from '../host/rpc';
 import type { Actions } from '../store/actions';
-import { isSandbox } from '../store/selectors';
+import { projectTrust } from '../store/modes';
+import { isSandbox, projectLabel } from '../store/selectors';
+import { useTrustDialog } from '../settings/TrustSettings';
 import type { MenuEntry } from '../ui';
 
 /** ticket 113: what a place is called in its menus ("New chat in this sandbox"). A quick chat is a sandbox too. */
@@ -20,6 +22,11 @@ export interface PlaceMenuOptions {
   /** The strip's Close (this window only); other surfaces have no tab to close. */
   close?: (() => void) | undefined;
 }
+
+const trustWord = (projectId: string): string => {
+  const { level, own } = projectTrust(projectId);
+  return `${level ? TRUST_LEVELS[level].label : 'Custom'}${own ? '' : ' · Settings'}`;
+};
 
 /**
  * ticket 113: THE menu of a place (a folder project, a sandbox project or a quick chat), the same entries in the same order on
@@ -42,6 +49,7 @@ export function placeMenu(p: Project, actions: Actions, o: PlaceMenuOptions): Me
     ...(p.pinned && o.pin && !o.pin.last ? [{ kind: 'item' as const, id: 'pin-down', label: 'Move down', icon: ArrowDown, onSelect: () => void actions.movePinnedProject(p.id, 1) }] : []),
     { kind: 'item', id: 'rename', label: 'Rename…', icon: Pencil, onSelect: o.rename },
     { kind: 'item', id: 'terminal', label: 'Open terminal here', icon: SquareTerminal, onSelect: () => void actions.openTerminalIn(p.id) },
+    { kind: 'item', id: 'trust', label: `${TRUST.projectMenuLabel}…`, description: trustWord(p.id), icon: ShieldCheck, onSelect: () => useTrustDialog.getState().open(p.id) },
     { kind: 'item', id: 'import-terminal', label: 'Import from terminal…', icon: Import, onSelect: () => actions.openImport(p.id) },
     ...(sandbox ? [{ kind: 'item' as const, id: 'keep', label: 'Keep as project…', description: 'Move its folder where you choose; chats come along', icon: FolderInput, onSelect: () => void actions.keepProject(p.id) }] : []),
     { kind: 'separator', id: 'sep-open-in' },
@@ -51,5 +59,8 @@ export function placeMenu(p: Project, actions: Actions, o: PlaceMenuOptions): Me
     sandbox
       ? { kind: 'item', id: 'discard', label: 'Discard sandbox', description: 'Moves it to the Archive', icon: Trash2, onSelect: () => void actions.discardProject(p.id) }
       : { kind: 'item', id: 'archive', label: 'Archive project', description: 'Hide everywhere; the folder is kept', icon: Archive, onSelect: () => void actions.archiveProject(p.id) },
+    // ticket 174: archived chats are hidden, never deleted: the project's own menu says how many and where.
+    { kind: 'item', id: 'archived-chats', label: `Archived chats in this ${noun}${actions.archivedCount(p.id) > 0 ? ` (${actions.archivedCount(p.id)})` : ''}`, icon: ArchiveRestore,
+      onSelect: () => actions.openArchive({ query: projectLabel(p) }) },
   ];
 }

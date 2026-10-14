@@ -8,7 +8,7 @@ import { plural } from '../lib/format';
 import { uid } from '../lib/uid';
 import { toast } from '../ui/Toast';
 import { loadMessages, loadSessions, loadUntilMessage } from './hydrate';
-import { modeForProject, rememberMode } from './modes';
+import { modeForProject, pickMode, rememberMode } from './modes';
 import { type ChatSurface, surfaceForProject, usePrefs } from '../theme/prefs';
 import { chatTerminalTab } from '../chat/ChatTerminal';
 import { profileForProject, rememberProfile, sortProfiles } from './profiles';
@@ -16,7 +16,7 @@ import { preferredModel, rememberModel } from '../composer/modelPrefs';
 import { closePanelTab, type CloseStep, type FocusPane, nextClose } from './closeFocused';
 import { byPinRank, closesOnArchive, focusedProjectId, isListedProject, isQuickChat, isSandbox, nextAttention, poppedSession, projectChats, projectLabel, sessionLabel, selectActiveSessionId, stripOrder, windowPlaces } from './selectors';
 import type { ResizablePart } from '../shell/layout';
-import type { BrowserSpec, ClosedEntry, DiffTarget, IdxStore, NavState, PaletteScope, SettingsSection, TerminalTab } from './store';
+import type { BrowserSpec, ClosedEntry, DiffTarget, Draft, IdxStore, NavState, PaletteScope, SettingsSection, TerminalTab } from './store';
 
 export type SendMode = 'send' | 'queue' | 'redirect';
 /**
@@ -187,6 +187,10 @@ export interface Actions {
   openDiff(target: DiffTarget): void;
   openSettings(section?: SettingsSection): void;
   closeSettings(): void;
+  /** ticket 174: the in-window Archive page (sidebar ▸ Archived, ⌘K ▸ Show archived, the toast's View archived). */
+  openArchive(opts?: { query?: string }): void;
+  /** ticket 174: archived chats in a project (for its menu). */
+  archivedCount(projectId: string): number;
   /** `scope: 'recent'` limits ⌘K to projects and chats (Home's "Open recent…"). */
   setPaletteOpen(open: boolean, scope?: PaletteScope): void;
   /**
@@ -253,7 +257,20 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     ...(lastFailure instanceof Error ? { error: lastFailure.message } : {}),
   });
 
+  /**
+   * ticket 166: what a new chat's chips start at: the account last used in this project (else Settings), that agent's model
+   * last used here, the mode last used here. Nothing comes from another chat: this is memory per project, not the chat in front.
+   */
+  const draftDefaults = (s: ReturnType<typeof get>, projectId: string | null): Pick<Draft, 'profileId' | 'model' | 'mode'> => {
+    const profileId = profileForProject(s.profiles, projectId) ?? s.draft.profileId;
+    return { profileId, model: preferredModel(projectId, s.profiles.find((p) => p.id === profileId)?.provider), mode: modeForProject(projectId) };
+  };
+
+  /** Projects whose blank composer was opened on purpose (New chat): its first send starts a new chat, never continues a quick chat's only one. */
+  const openedDrafts = new Set<string>();
+
   const selectSession = (projectId: string, sessionId: string | null) => {
+    if (sessionId) openedDrafts.delete(projectId);
     // ticket 7: a chat popped out into another window is shown there (focused), never opened here as a second copy.
     const popped = poppedSession(get(), projectId, sessionId);
     if (popped) { void preload().views.focus(popped.id); return; }
@@ -279,7 +296,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       // ticket 66: the project in front is expanded in the sidebar (a quick chat has no list to expand).
       ...(!isQuickChat(s.projects[projectId]) && !s.nav.expanded.includes(projectId) ? { nav: { ...s.nav, expanded: [...s.nav.expanded, projectId] } } : {}),
       view: 'chat',
-      draft: { ...s.draft, profileId: profileForProject(s.profiles, projectId) ?? s.draft.profileId, model: preferredModel(projectId), mode: modeForProject(projectId) },
+      draft: { ...s.draft, ...draftDefaults(s, projectId) },
       // A quick chat joins the window only while in front; it never gets a strip tab (a sandbox project does).
       windowProjectIds: windowPlaces(s.windowProjectIds, s.projects, projectId),
     }));
@@ -309,16 +326,6 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   /** A pick on the blank composer applies to the session it creates; the one after starts from the resolved mode again. */
   const resetDraftMode = (projectId: string) => set((s) => ({ draft: { ...s.draft, mode: modeForProject(projectId) } }));
 
-  /** The active session when it is still blank (history loaded, no messages, nothing queued). */
-  const emptyActiveSession = (): Session | null => {
-    const s = get();
-    const id = selectActiveSessionId(s);
-    const sess = id ? s.sessions[id] : undefined;
-    if (!id || !sess || sess.archived || sess.status === 'working') return null;
-    if (s.messagesLoad[id]?.status !== 'ready') return null;
-    return (s.messages[id]?.length ?? 0) === 0 && (s.queued[id]?.length ?? 0) === 0 ? sess : null;
-  };
-
   /**
    * ticket 115: the chat's terminal in the chat column. A tab that already holds it (this window's panel, or one restored after a
    * relaunch) moves there; otherwise a new tab runs `claude --resume` (or `--session-id` for a chat with nothing said yet).
@@ -340,23 +347,35 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     set({ view: 'chat' });
   };
 
+  /**
+   * ticket 166: A new chat is a draft until the first send. This only opens the blank composer (no host session, no CLI, no row);
+   * `createSession` runs when the first message is sent. A project that opens Claude in a terminal still starts that
+   * terminal at once (the CLI is the chat; nothing to type first).
+   */
   const newSession = async (opts: { as?: ChatSurface } = {}): Promise<Session | null> => {
     const s = get();
     // ticket 99: ⌘T on Home has no project to add a chat to: it is New chat (the composer, ready to type), never nothing.
     if (!s.activeProjectId) { goHome(); return null; }
-    if (!s.draft.profileId) return null;
+    const kind = s.profiles.find((p) => p.id === s.draft.profileId)?.provider ?? 'claude';
+    const inTerminal = kind === 'claude' && (opts.as ?? surfaceForProject(s.activeProjectId)) === 'terminal';
+    if (inTerminal) return createSession({ as: 'terminal' });
+    const pid = s.activeProjectId;
+    openedDrafts.add(pid);
+    if (s.activeSessionByProject[pid] == null && s.view === 'chat') { set((st) => ({ composerFocus: st.composerFocus + 1 })); return null; } // already a draft
+    set((st) => ({
+      activeSessionByProject: { ...st.activeSessionByProject, [pid]: null }, view: 'chat', composerFocus: st.composerFocus + 1,
+      draft: { ...st.draft, ...draftDefaults(st, pid) },
+    }));
+    return null;
+  };
+
+  /** The first send of a draft (or a terminal chat): the session with exactly the chips' values. */
+  const createSession = async (opts: { as?: ChatSurface } = {}): Promise<Session | null> => {
+    const s = get();
+    if (!s.activeProjectId || !s.draft.profileId) return null;
     const kind = s.profiles.find((p) => p.id === s.draft.profileId)?.provider ?? 'claude';
     // ticket 115: Claude chats of a "Terminal" project open as the real CLI (Gemini chats keep the chat view).
     const inTerminal = kind === 'claude' && (opts.as ?? surfaceForProject(s.activeProjectId)) === 'terminal';
-    // ⌘T on a blank session reuses it instead of piling up empty "New session" rows. ticket 115: a chat running in a
-    // terminal is never blank here (its conversation lives in the CLI, not in this window's messages).
-    const maybeBlank = emptyActiveSession();
-    const blank = maybeBlank && !maybeBlank.handoff && !chatTerminalTab(s, maybeBlank.projectId, maybeBlank.id) ? maybeBlank : null;
-    if (blank && inTerminal && blank.kind === 'claude') { await openChatTerminal(blank.id); return blank; }
-    if (blank && !inTerminal) {
-      set((st) => ({ view: 'chat', composerFocus: st.composerFocus + 1 }));
-      return blank;
-    }
     try {
       const session = await client.call('session.create', {
         projectId: s.activeProjectId,
@@ -368,10 +387,11 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         // ticket 115: no SDK process: the terminal's `claude --session-id` starts the conversation.
         ...(inTerminal ? { deferStart: true } : {}),
       });
+      openedDrafts.delete(session.projectId);
       set((st) => ({ sessions: { ...st.sessions, [session.id]: session }, messagesLoad: { ...st.messagesLoad, [session.id]: { status: 'ready', error: null } } }));
       rememberProfile(session.projectId, session.profileId);
       if (session.permissionMode) rememberMode(session.projectId, session.permissionMode);
-      if (session.model) rememberModel(session.projectId, session.model);
+      if (session.model) rememberModel(session.projectId, session.model, session.kind);
       resetDraftMode(session.projectId);
       if (inTerminal) { await openChatTerminal(session.id); return session; }
       selectSession(session.projectId, session.id);
@@ -430,7 +450,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       // ticket 68: a Home confirm covers this one quick chat (its own new project), never the next.
       set((st) => ({ draft: { ...st.draft, consentFor: null } }));
       if (session.permissionMode) rememberMode(project.id, session.permissionMode);
-      if (session.model) rememberModel(project.id, session.model);
+      if (session.model) rememberModel(project.id, session.model, session.kind);
       resetDraftMode(project.id);
       await openProject(project.id);
       selectSession(project.id, session.id);
@@ -467,13 +487,13 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     let sessionId = selectActiveSessionId(get());
     // ticket 110: a quick chat is one conversation until you add another; with its view closed (⌘W), typing continues it.
     const front = get().activeProjectId;
-    if (!sessionId && front && isQuickChat(get().projects[front])) {
+    if (!sessionId && front && isQuickChat(get().projects[front]) && !openedDrafts.has(front)) {
       const only = projectChats(get(), front)[0];
       if (only) { selectSession(front, only.id); sessionId = only.id; }
     }
     if (!sessionId) {
       // On Home (no project in front) the first message starts a sandbox chat; in a project, a session.
-      const created = get().activeProjectId ? await newSession({ as: 'chat' }) : await startChat(text);
+      const created = get().activeProjectId ? await createSession({ as: 'chat' }) : await startChat(text);
       if (!created) return notSent();
       sessionId = created.id;
     }
@@ -561,12 +581,18 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     return { pendingArchive: rest };
   });
   const pendingArchives = new Map<string, ReturnType<typeof setTimeout>>();
+  const flushArchive = async (sessionId: string) => {
+    const t = pendingArchives.get(sessionId);
+    if (t !== undefined) { clearTimeout(t); await commitArchive(sessionId); }
+  };
+  const bumpArchive = () => set((s) => ({ archiveRev: s.archiveRev + 1 }));
   const commitArchive = async (sessionId: string) => {
     pendingArchives.delete(sessionId);
     try {
       const s = await client.call('session.archive', { sessionId });
       if (s) putSession(s);
       else { const cur = get().sessions[sessionId]; if (cur) putSession({ ...cur, archived: true }); }
+      bumpArchive();
     } catch (e) {
       fail("Couldn't archive the chat")(e);
     } finally {
@@ -582,7 +608,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       return {
         activeProjectId: own, view: 'chat' as const, composerFocus: s.composerFocus + 1,
         activeSessionByProject: { ...s.activeSessionByProject, [own]: null },
-        draft: { ...s.draft, profileId: profileForProject(s.profiles, own) ?? s.draft.profileId, model: preferredModel(own), mode: modeForProject(own) },
+        draft: { ...s.draft, ...draftDefaults(s, own) },
       };
     }
     return {
@@ -590,7 +616,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     windowProjectIds: windowPlaces(s.windowProjectIds, s.projects, null),
     view: 'chat',
     composerFocus: s.composerFocus + 1,
-    draft: { profileId: profileForProject(s.profiles, null) ?? s.draft.profileId, model: preferredModel(null), mode: modeForProject(null) },
+    draft: { ...draftDefaults(s, null) },
     };
   });
 
@@ -820,6 +846,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       if (closesOnArchive(get(), projectId)) {
         try {
           await client.call('project.archive', { projectId });
+          bumpArchive();
         } catch (e) {
           fail("Couldn't archive the project")(e);
           return;
@@ -850,6 +877,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       try {
         const p = await client.call('project.archive', { projectId });
         if (p) set((s) => ({ projects: { ...s.projects, [p.id]: p } }));
+        bumpArchive();
       } catch (e) {
         set((s) => ({ projects: { ...s.projects, [projectId]: before }, ...(wasActive ? { activeProjectId: projectId } : {}) }));
         putBack();
@@ -859,16 +887,18 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       const sandbox = isSandbox(before);
       toast({
         // ticket 108: one word per kind. A sandbox is discarded to the Archive (deleted only from Settings ▸ Archive).
-        title: sandbox ? `Discarded ${projectLabel(before)}` : `Archived ${projectLabel(before)}`,
-        description: sandbox ? 'Moved to the Archive with its chats and files. Delete it for good in Settings ▸ Archive.' : 'Hidden from your lists. The folder is kept.',
+        title: sandbox ? `Discarded “${projectLabel(before)}”` : `Archived “${projectLabel(before)}”`,
+        description: sandbox ? 'Moved to the Archive with its chats and files. Delete it for good from the Archive page.' : 'Hidden from your lists. The folder is kept.',
+        durationMs: RENDERER.archiveToastMs,
+        secondaryAction: { label: 'View archived', onClick: () => api.openArchive() },
         action: {
           label: 'Undo',
           onClick: () => {
             set((s) => ({ projects: { ...s.projects, [projectId]: { ...(s.projects[projectId] ?? before), archived: false } } }));
             putBack();
             // project.open un-archives on the host; reselect only if it was the tab in front.
-            if (wasActive) void openProject(projectId);
-            else void client.call('project.open', { projectId }).catch(fail("Couldn't restore the project"));
+            if (wasActive) void openProject(projectId).then(bumpArchive);
+            else void client.call('project.open', { projectId }).then(bumpArchive, fail("Couldn't restore the project"));
           },
         },
       });
@@ -1010,10 +1040,13 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       const wasActive = get().activeSessionByProject[sess.projectId] === sessionId;
       set((s) => ({ pendingArchive: { ...s.pendingArchive, [sessionId]: true } }));
       if (wasActive) selectSession(sess.projectId, null);
-      const timer = setTimeout(() => void commitArchive(sessionId), RENDERER.toastDurationMs);
+      const timer = setTimeout(() => void commitArchive(sessionId), RENDERER.archiveToastMs);
       pendingArchives.set(sessionId, timer);
       toast({
-        title: `Archived ${sessionLabel(sess)}`,
+        title: `Archived “${sessionLabel(sess)}”`,
+        description: 'Hidden, not deleted. Find it under Archived at the bottom of the sidebar.',
+        durationMs: RENDERER.archiveToastMs,
+        secondaryAction: { label: 'View archived', onClick: () => api.openArchive() },
         action: {
           label: 'Undo',
           onClick: () => {
@@ -1124,17 +1157,22 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     answerPermission: (sessionId, permissionId, decision, extra = {}) =>
       client.call('session.answerPermission', { sessionId, permissionId, decision, ...extra }).catch(fail("Answer wasn't delivered")),
     async setModel(model) {
-      set((s) => ({ draft: { ...s.draft, model } }));
-      const projectId = get().activeProjectId;
-      rememberModel(projectId, model);
-      await withSession((sessionId) => client.call('session.setModel', { sessionId, model }).catch(fail("Couldn't switch model")))();
+      const st = get();
+      const sessionId = selectActiveSessionId(st);
+      const projectId = st.activeProjectId;
+      const profileId = (sessionId ? st.sessions[sessionId]?.profileId : null) ?? st.draft.profileId;
+      const remember = () => { set((s) => ({ draft: { ...s.draft, model } })); rememberModel(projectId, model, st.profiles.find((p) => p.id === profileId)?.provider); };
+      if (!sessionId) { remember(); return; }
+      // ticket 166: a started chat's pick counts once the CLI took it (a refusal leaves the chat's model, with a toast saying so).
+      const ok = await client.call('session.setModel', { sessionId, model }).then(() => true, (e: unknown) => { fail("Couldn't switch model")(e); return false; });
+      if (ok) remember();
     },
     async setMode(mode) {
       // Always use Bypass: switching a running session is for that session only; the next new one still starts in Bypass.
       const sessionOnly = usePrefs.getState().alwaysBypass && selectActiveSessionId(get()) !== null;
       if (!sessionOnly) set((s) => ({ draft: { ...s.draft, mode } }));
       const projectId = get().activeProjectId;
-      rememberMode(projectId, mode);
+      pickMode(projectId, mode);
       await withSession((sessionId) => client.call('session.setMode', { sessionId, mode }).catch(fail("Couldn't switch mode")))();
     },
     setDraftProfile: (profileId) => {
@@ -1197,6 +1235,12 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     openDiff: (target) => set({ diffTarget: target, rightPanel: { open: true, tab: 'diff' } }),
     openSettings: (section) => set((s) => ({ view: 'settings', settingsSection: section ?? s.settingsSection })),
     closeSettings: () => set({ view: 'chat' }),
+    archivedCount: (projectId) => get().archiveByProject[projectId] ?? 0,
+    openArchive(opts) {
+      // A chat still inside its Undo window is archived on the host now, so the page lists it.
+      for (const id of [...pendingArchives.keys()]) void flushArchive(id);
+      set({ view: 'archive', paletteOpen: false, archiveQuery: opts?.query ?? '' });
+    },
     setPaletteOpen: (paletteOpen, scope = 'all') => set({ paletteOpen, paletteScope: paletteOpen ? scope : 'all' }),
     async newSandbox(opts) {
       const p = await client.call('project.createSandbox', { asProject: true, ...(opts?.gitInit === false ? { gitInit: false } : {}) }).catch(fail("Couldn't create the sandbox"));

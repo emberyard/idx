@@ -26,6 +26,8 @@ export function makeSessionEnv(opts: {
   permissionPrefix?: string; metrics?: SessionServiceDeps['metrics'];
   /** IDX-78 */
   accountSignals?: SessionServiceDeps['accountSignals'];
+  /** ticket 166: also register a (fake) gemini driver. */
+  gemini?: boolean;
   /** IDX-157 */
   lifecycle?: SessionServiceDeps['lifecycle'];
 } = {}): SessionEnv {
@@ -42,6 +44,11 @@ export function makeSessionEnv(opts: {
       made.push(d);
       return d;
     },
+    ...(opts.gemini ? { gemini: (sessionId: string) => {
+      const d = new FakeDriver(sessionId, { kind: 'gemini', autoReply: false, now: env.deps.now });
+      made.push(d);
+      return d;
+    } } : {}),
   };
   const sessions = new SessionService({
     ...env.deps, drivers, projects, profiles, attention, ...(opts.claudeCli ? { claudeCli: opts.claudeCli } : {}),
