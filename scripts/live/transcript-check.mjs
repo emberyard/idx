@@ -43,6 +43,8 @@ try {
   host.close();
   await run.close();
   run = undefined;
+  // The first app's DevTools port must be free before the relaunch binds it again.
+  await until('debug port free', async () => { try { await fetch(`http://127.0.0.1:${PORTS.cdp}/json/version`); return false; } catch { return true; } }, 15000);
 
   // ---------- seed (the v0.1.16 shapes) ----------
   const db = new DatabaseSync(join(DIR, 'data', 'idx.db'));
@@ -129,7 +131,7 @@ try {
     rows[1].focus(); rows[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'ContextMenu', bubbles: true }));
     await new Promise((r) => setTimeout(r, 300));
     const n = document.querySelectorAll('[role=menu]').length;
-    document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); // closes it (as a click outside)
     await new Promise((r) => setTimeout(r, 300));
     return n;
   })()`);
