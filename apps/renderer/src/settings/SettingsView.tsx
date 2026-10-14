@@ -1,4 +1,4 @@
-import { DATA_REMOVAL, TRUST, SHORTCUT_LEARNING, type EditorChoice, PHONE_ACCESS, type PhoneAccessDefault, LAYOUT, PERMISSION_MODES, editorLabel, PRODUCT_NAME, SANDBOX_CLEANUP_MAX_DAYS, SHORTCUTS, SHORTCUT_SCOPE_LABELS, type ShortcutScope, permissionModeInfo } from '#config';
+import { DATA_REMOVAL, TRUST, SHORTCUT_LEARNING, type EditorChoice, PHONE_ACCESS, type PhoneAccessDefault, LAYOUT, PERMISSION_MODES, editorLabel, PRODUCT_NAME, SANDBOX_CLEANUP_CHOICES, SANDBOX_CLEANUP_COPY, SHORTCUTS, SHORTCUT_SCOPE_LABELS, type ShortcutScope, permissionModeInfo } from '#config';
 import { openShortcutsGuide } from '../keys/guideStore';
 import { resetShortcutHints } from '../keys/hints';
 import { BypassConfirm } from '../composer/BypassConfirm';
@@ -29,37 +29,44 @@ import { type ThemePreference, useTheme } from '../theme/theme';
 import { AsyncBoundary, Badge, Button, Dialog, DropdownMenu, EmptyState, Input, Kbd, SkeletonList, Tabs, toast } from '../ui';
 
 
-/** Host setting: the host archives (never deletes) sandboxes idle this long when it starts. */
+/** Host setting (ticket 191): never by default. When a number is chosen the host archives (never deletes) sandboxes idle that long at startup. */
 function SandboxCleanup() {
   const client = useClient();
+  const C = SANDBOX_CLEANUP_COPY;
   const settings = useAsync(() => client.call('settings.get', {}), []);
-  const [draft, setDraft] = useState<string | null>(null);
-  const saved = settings.data?.sandboxCleanupDays;
-  const value = draft ?? (saved === undefined ? '' : String(saved));
-  const commit = async () => {
-    if (draft === null) return;
-    const days = Number(draft);
-    if (!Number.isInteger(days) || days < 0 || days > SANDBOX_CLEANUP_MAX_DAYS) {
-      toast({ title: `Enter a whole number of days from 0 to ${SANDBOX_CLEANUP_MAX_DAYS}`, tone: 'warning' });
-      setDraft(null);
-      return;
-    }
-    if (days !== saved) {
-      await client.call('settings.set', { sandboxCleanupDays: days }).then(settings.retry, (e: unknown) => {
-        toast({ title: "Setting wasn't saved", description: e instanceof Error ? e.message : String(e), tone: 'error' });
-      });
-    }
-    setDraft(null);
+  const saved = settings.data?.sandboxCleanupDays ?? 0;
+  const label = (d: number) => (d === 0 ? C.never : `${d} days`);
+  const choices = SANDBOX_CLEANUP_CHOICES.includes(saved) ? SANDBOX_CLEANUP_CHOICES : [...SANDBOX_CLEANUP_CHOICES, saved].sort((x, y) => x - y);
+  const choose = (days: number) => {
+    if (days === saved) return;
+    void client.call('settings.set', { sandboxCleanupDays: days }).then(settings.retry, (e: unknown) => {
+      toast({ title: "Setting wasn't saved", description: e instanceof Error ? e.message : String(e), tone: 'error' });
+    });
   };
   return (
-    <Row label="Sandbox cleanup" description="At startup, archive quick chats and sandboxes idle for this many days (pinned ones never). 0 = never. Their files are kept until you delete them in Archive.">
-      <label className="flex items-center gap-2 text-sm text-muted-foreground">
-        <Input type="number" inputMode="numeric" min={0} max={SANDBOX_CLEANUP_MAX_DAYS} aria-label="Archive sandboxes idle for (days)"
-          className="w-20 text-right tabular-nums" disabled={settings.status !== 'ready'} value={value}
-          onChange={(e) => setDraft(e.target.value)} onBlur={() => void commit()}
-          onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
-        days
-      </label>
+    <Row label={C.label} description={saved === 0 ? C.neverHelp : C.daysHelp(saved)}>
+      <DropdownMenu label={C.label} align="end"
+        entries={choices.map((d) => ({ kind: 'item' as const, id: String(d), label: label(d), checked: d === saved, onSelect: () => choose(d) }))}
+        trigger={(p) => <Button {...p} variant="outline" size="sm" disabled={settings.status !== 'ready'}
+          aria-label={`${C.label}: ${label(saved)}`}>{label(saved)}<ChevronDown /></Button>} />
+    </Row>
+  );
+}
+
+/** ticket 191: the empty-chat tidy-up (blank chats that never got a message), on by default. */
+function TidyEmptyChats() {
+  const client = useClient();
+  const C = SANDBOX_CLEANUP_COPY;
+  const settings = useAsync(() => client.call('settings.get', {}), []);
+  const on = settings.data?.tidyEmptyChats ?? true;
+  return (
+    <Row label={C.tidyLabel} description={C.tidyHelp}>
+      <input type="checkbox" className="accent-primary" aria-label={C.tidyLabel} checked={on} disabled={settings.status !== 'ready'}
+        onChange={(e) => {
+          void client.call('settings.set', { tidyEmptyChats: e.target.checked }).then(settings.retry, (err: unknown) => {
+            toast({ title: "Setting wasn't saved", description: err instanceof Error ? err.message : String(err), tone: 'error' });
+          });
+        }} />
     </Row>
   );
 }
@@ -181,6 +188,7 @@ function General() {
       <PhoneAccessDefaultRow />
       <DefaultEditor />
       <SandboxCleanup />
+      <TidyEmptyChats />
     </Card>
   );
 }

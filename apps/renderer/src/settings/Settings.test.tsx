@@ -72,22 +72,30 @@ describe('Settings', () => {
     expect(bypass).toHaveClass('text-error-foreground');
     expect(bypass).not.toHaveClass('text-foreground'); // cn() drops the variant's colour: no CSS-order fight
   });
-  it('sandbox cleanup: shows the host setting and saves a new day count on blur; rejects junk', async () => {
-    let days = 14;
+  it('sandbox cleanup (IDX-191): Never is the default and says so; a number is a choice from the list, a saved custom one stays listed', async () => {
+    let days = 0;
     const client = createFakeHost({ 'settings.get': () => ({ sandboxCleanupDays: days }), 'settings.set': (p) => { days = p.sandboxCleanupDays ?? days; return { sandboxCleanupDays: days }; } });
     const { user } = renderWithIdx(ui, { client, state: { view: 'settings' } });
-    expect(screen.getByText('Sandbox cleanup')).toBeInTheDocument();
-    const input = screen.getByRole('spinbutton', { name: 'Archive sandboxes idle for (days)' });
-    await waitFor(() => expect(input).toHaveValue(14));
-    await user.clear(input);
-    await user.type(input, '0{Enter}');
-    expect(client.calls.find((c) => c.method === 'settings.set')?.params).toEqual({ sandboxCleanupDays: 0 });
-    await waitFor(() => expect(input).toHaveValue(0));
-    await user.clear(input);
-    await user.type(input, '1.5');
-    await user.tab();
-    expect(client.calls.filter((c) => c.method === 'settings.set')).toHaveLength(1);
-    await waitFor(() => expect(input).toHaveValue(0));
+    expect(screen.getByText('Archive idle sandboxes after')).toBeInTheDocument();
+    expect(screen.getByText('Sandboxes stay until you archive or discard them.')).toBeInTheDocument();
+    const trigger = await screen.findByRole('button', { name: 'Archive idle sandboxes after: Never' });
+    await user.click(trigger);
+    const items = screen.getAllByRole('menuitemcheckbox');
+    expect(items.map((i) => i.textContent?.trim())[0]).toBe('Never');
+    expect(items[0]).toHaveAttribute('aria-checked', 'true');
+    await user.click(screen.getByRole('menuitemcheckbox', { name: '30 days' }));
+    expect(client.calls.find((c) => c.method === 'settings.set')?.params).toEqual({ sandboxCleanupDays: 30 });
+    await screen.findByRole('button', { name: 'Archive idle sandboxes after: 30 days' });
+  });
+  it('tidy up empty chats (IDX-191): on by default, can be turned off', async () => {
+    let on: boolean | undefined;
+    const client = createFakeHost({ 'settings.get': () => ({ sandboxCleanupDays: 0, ...(on === undefined ? {} : { tidyEmptyChats: on }) }), 'settings.set': (p) => { on = p.tidyEmptyChats ?? on; return { sandboxCleanupDays: 0, ...(on === undefined ? {} : { tidyEmptyChats: on }) }; } });
+    const { user } = renderWithIdx(ui, { client, state: { view: 'settings' } });
+    const box = await screen.findByRole('checkbox', { name: 'Tidy up empty chats' });
+    await waitFor(() => expect(box).toBeChecked());
+    await user.click(box);
+    expect(client.calls.find((c) => c.method === 'settings.set')?.params).toEqual({ tidyEmptyChats: false });
+    await waitFor(() => expect(box).not.toBeChecked());
   });
   it('appearance radio sets the theme', async () => {
     const { user } = renderWithIdx(ui, { state: { view: 'settings', settingsSection: 'appearance' } });

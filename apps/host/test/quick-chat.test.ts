@@ -110,16 +110,16 @@ describe('SettingsService', () => {
   it('defaults, merges partial updates, persists, and ignores bad rows', () => {
     env = makeTestEnv();
     const settings = new SettingsService(env.deps);
-    expect(settings.get()).toEqual({ sandboxCleanupDays: SANDBOX_CLEANUP_DEFAULT_DAYS, claudePath: '', phoneAccessDefault: 'off' });
-    expect(settings.set({ sandboxCleanupDays: 0 })).toEqual({ sandboxCleanupDays: 0, claudePath: '', phoneAccessDefault: 'off' });
-    expect(new SettingsService(env.deps).get()).toEqual({ sandboxCleanupDays: 0, claudePath: '', phoneAccessDefault: 'off' });
+    expect(settings.get()).toEqual({ sandboxCleanupDays: SANDBOX_CLEANUP_DEFAULT_DAYS, claudePath: '', phoneAccessDefault: 'off', tidyEmptyChats: true });
+    expect(settings.set({ sandboxCleanupDays: 30 })).toEqual({ sandboxCleanupDays: 30, claudePath: '', phoneAccessDefault: 'off', tidyEmptyChats: true });
+    expect(new SettingsService(env.deps).get()).toEqual({ sandboxCleanupDays: 30, claudePath: '', phoneAccessDefault: 'off', tidyEmptyChats: true });
     expect(() => settings.set({ sandboxCleanupDays: -2 })).toThrow();
     env.deps.db.prepare("UPDATE settings SET value = '\"x\"' WHERE key = 'sandboxCleanupDays'").run();
-    expect(settings.get()).toEqual({ sandboxCleanupDays: SANDBOX_CLEANUP_DEFAULT_DAYS, claudePath: '', phoneAccessDefault: 'off' });
+    expect(settings.get()).toEqual({ sandboxCleanupDays: SANDBOX_CLEANUP_DEFAULT_DAYS, claudePath: '', phoneAccessDefault: 'off', tidyEmptyChats: true });
     // IDX-47: the Claude Code path round-trips and clears back to automatic.
     expect(settings.set({ claudePath: '/opt/homebrew/bin/claude' }).claudePath).toBe('/opt/homebrew/bin/claude');
     expect(new SettingsService(env.deps).get().claudePath).toBe('/opt/homebrew/bin/claude');
-    expect(settings.set({ claudePath: '', phoneAccessDefault: 'off' }).claudePath).toBe('');
+    expect(settings.set({ claudePath: '', phoneAccessDefault: 'off', tidyEmptyChats: true }).claudePath).toBe('');
   });
 
   it('startup cleanup applies the setting', async () => {
