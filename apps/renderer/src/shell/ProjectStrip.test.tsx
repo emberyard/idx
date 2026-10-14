@@ -146,12 +146,12 @@ it('Archive hides the tab (folder untouched), switches away from it, and Undo br
   const { useToasts } = await import('../ui/Toast');
   const { user, client, store } = renderWithIdx(<ProjectStrip />, { state });
   await menuFor(/^idx/);
-  await user.click(screen.getByRole('menuitem', { name: /^Archive/ }));
+  await user.click(screen.getByRole('menuitem', { name: /^Archive project/ }));
   expect(client.calls).toContainEqual({ method: 'project.archive', params: { projectId: 'p1' } });
   expect(screen.queryByRole('tab', { name: /^idx/ })).toBeNull();
   expect(store.getState().activeProjectId).toBe('p2');
   const t = useToasts.getState().items.at(-1);
-  expect(t?.title).toBe('Archived idx');
+  expect(t?.title).toBe('Archived “idx”');
   expect(t?.action?.label).toBe('Undo');
   t?.action?.onClick();
   await screen.findByRole('tab', { name: /^idx/ });

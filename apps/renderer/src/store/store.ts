@@ -17,7 +17,7 @@ export const READY: Load = { status: 'ready', error: null };
 export const failed = (e: unknown): Load => ({ status: 'error', error: errorMessage(e) });
 
 /** ticket 112: 'chats' = the in-window All chats page of a project (or of quick chats); non-modal, ⌘W / Esc go back. */
-export type View = 'chat' | 'settings' | 'chats';
+export type View = 'chat' | 'settings' | 'chats' | 'archive';
 export { DEFAULT_NAV, navFromSaved, type HomeSort, type NavState } from './nav';
 
 export type SettingsSection = 'general' | 'permissions' | 'appearance' | 'profiles' | 'connections' | 'shortcuts' | 'archive' | 'data' | 'diagnostics' | 'about' | 'notices';
@@ -159,6 +159,12 @@ export interface IdxState {
   chatsFor: string | null;
   /** ticket 63 / ticket 113: the project whose terminal chats the Import dialog lists (any place's menu opens it). */
   importFor: string | null;
+  /** ticket 174: bumped whenever something is archived, restored or deleted: the Archive page, its sidebar count and ⌘K reload. */
+  archiveRev: number;
+  /** ticket 174: archived chats per project (kept fresh by the sidebar's Archived entry): the project menu's "Archived chats (N)". */
+  archiveByProject: Record<string, number>;
+  /** ticket 174: a search the Archive page opens with (the project menu's "Archived chats in this project"). */
+  archiveQuery: string;
 }
 export type PaletteScope = 'all' | 'recent';
 export type BrowserSpec = { kind: 'projects' } | { kind: 'chats'; projectId: string | null };
@@ -222,6 +228,9 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     openByWindow: {},
     chatsFor: null,
     importFor: null,
+    archiveRev: 0,
+    archiveByProject: {},
+    archiveQuery: '',
     ...init,
   }));
 }

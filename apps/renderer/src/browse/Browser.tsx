@@ -3,6 +3,8 @@ import { Archive, ArchiveRestore, ArrowLeft, ExternalLink, Pencil, Pin, PinOff, 
 import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import type { Project, Session } from '../host/rpc';
 import { cn } from '../lib/cn';
+import { projectEntry, sessionEntry } from '../archive/entries';
+import { useArchiveOps } from '../archive/useArchive';
 import { formatAge, formatShortcut } from '../lib/format';
 import { useNow } from '../lib/useNow';
 import { glyphFor } from '../sidebar/status';
@@ -178,6 +180,7 @@ function ChatBrowserRow({ c, now, active, onOpen, onHover, quick, siblings }: {
   const actions = useActions();
   const client = useClient();
   const [renaming, setRenaming] = useState(false);
+  const ops = useArchiveOps();
   const g = c.session ? glyphFor(c.session.status) : glyphFor('idle');
   const secondary = chatSecondary({ title: c.title, session: c.session, lastAt: c.lastAt }, now, (siblings.get(c.title) ?? 0) > 1);
   if (renaming) {
@@ -191,9 +194,9 @@ function ChatBrowserRow({ c, now, active, onOpen, onHover, quick, siblings }: {
     );
   }
   const archive = () => {
-    if (quick) void (c.archived ? client.call('project.unarchive', { projectId: c.projectId }) : actions.archiveProject(c.projectId));
+    if (quick) void (c.archived ? ops.restore([projectEntry(c.project)]) : actions.archiveProject(c.projectId));
     else if (c.session) {
-      if (c.archived) void client.call('session.unarchive', { sessionId: c.session.id });
+      if (c.archived) void ops.restore([sessionEntry(c.session, c.project)]);
       else actions.archiveSession(c.session.id);
     }
   };
@@ -248,6 +251,7 @@ export function ChatBrowserList({ projectId, onDone, autoFocus = false }: { proj
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<BrowserSort>('recent');
   const [archived, setArchived] = useState(false);
+  const archiveRev = useIdx((s) => s.archiveRev);
   // ticket 112: All / Waiting on you / Working (a page of hundreds needs more than a search box).
   const [status, setStatus] = useState<StatusFilter>('all');
   const [archivedRows, setArchivedRows] = useState<ChatItem[] | null>(null);
@@ -275,7 +279,7 @@ export function ChatBrowserList({ projectId, onDone, autoFocus = false }: { proj
       }
     })();
     return () => { live = false; };
-  }, [archived, quick, projectId, client, projects]);
+  }, [archived, quick, projectId, client, projects, archiveRev]);
 
   const live: ChatItem[] = useMemo(() => {
     if (quick) {
@@ -321,6 +325,11 @@ export function ChatBrowserList({ projectId, onDone, autoFocus = false }: { proj
             className={cn('flex h-control-xs items-center gap-1 rounded-md px-2 text-xs transition-quick', archived ? 'bg-hover text-foreground' : 'text-muted-foreground hover:text-foreground')}>
             <Archive aria-hidden className="size-icon-sm" />Archived
           </button>
+          {archived ? (
+            <button type="button" onClick={() => actions.openArchive()} className="flex h-control-xs items-center rounded-md px-2 text-xs text-muted-foreground transition-quick hover:text-foreground">
+              Open the Archive page
+            </button>
+          ) : null}
         </>)} />
       {list.length === 0 ? (
         <p role="status" className="px-4 py-6 text-sm text-muted-foreground">
