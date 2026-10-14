@@ -170,7 +170,7 @@ export interface IdxState {
   /** ticket 174: a search the Archive page opens with (the project menu's "Archived chats in this project"). */
   archiveQuery: string;
 }
-export type PaletteScope = 'all' | 'recent';
+export type PaletteScope = 'all' | 'recent' | 'switch';
 export type BrowserSpec = { kind: 'projects' } | { kind: 'chats'; projectId: string | null };
 export type IdxStore = StoreApi<IdxState>;
 

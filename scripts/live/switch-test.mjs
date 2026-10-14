@@ -473,6 +473,31 @@ try {
     await sleep(1500); // the persister settles
   }
 
+  // ---------- ticket 182: which project am I in, and switching ----------
+  {
+    const sw = await M.eval(`(() => { const b = document.querySelector('[data-project-switcher]'); const d = b?.querySelector('[data-accent-dot]'); return b ? { text: b.innerText.trim(), dot: d?.style.backgroundColor ?? '', chevron: !!b.querySelector('svg') } : null; })()`);
+    check('switcher: the header names the project in front with an accent dot and a chevron', !!sw && sw.text.length > 0 && /--idx-project-[1-7]/.test(sw.dot) && sw.chevron, sw);
+    const key = (type) => M.send('Input.dispatchKeyEvent', { type, key: 'p', code: 'KeyP', modifiers: 4, windowsVirtualKeyCode: 80 });
+    await key('rawKeyDown'); await key('keyUp');
+    const opened = await until('quick switcher', () => M.eval(`!!document.querySelector('input[aria-label="Switch to a project or chat"]')`), 4000).catch(() => false);
+    const rows = await M.eval(`[...document.querySelectorAll('[role=option]')].length`);
+    check('⌘P opens the quick switcher (projects and chats)', opened && rows > 0, { opened, rows });
+    await M.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    await M.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    await sleep(400);
+    await M.eval(`document.querySelector('[data-project-switcher]')?.click()`);
+    const viaButton = await until('switcher via button', () => M.eval(`!!document.querySelector('input[aria-label="Switch to a project or chat"]')`), 4000).catch(() => false);
+    check('the header switcher button opens the same quick switcher', viaButton);
+    await M.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    await M.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    await sleep(300);
+    const menu = await M.eval(`(async () => { document.querySelector('button[aria-label="Window: move this project, lock"]')?.click(); await new Promise((r) => setTimeout(r, 400)); return [...document.querySelectorAll('[role=menuitem]')].map((x) => x.innerText.replace(/\\s+/g, ' ').trim()); })()`);
+    check('window menu: Move to windows, New window and Lock are in the header', menu.some((t) => /New window/.test(t)) && menu.some((t) => /Lock window|Unlock window/.test(t)), menu);
+    await M.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    await M.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    await sleep(300);
+  }
+
   // ---------- many project tabs (the 15-tab blank window found during the v0.1.13 checks) ----------
   for (let i = 1; i <= 16; i++) {
     const p = await mkProject(`tab-${String(i).padStart(2, '0')}-with-a-long-project-name`);

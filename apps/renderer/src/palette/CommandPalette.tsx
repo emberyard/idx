@@ -13,6 +13,7 @@ import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { useOptionalTerminalRegistry } from '../terminal';
 import { isListedSession, isProjectBusy, isQuickChat, isSandbox, placeOf, poppedSession, projectLabel, SANDBOX_LABEL, SANDBOX_PLACE, selectActiveSessionId, sessionLabel } from '../store/selectors';
 import { placeNoun } from '../shell/placeMenu';
+import { PlaceIcon } from '../shell/PlaceIcon';
 import { useTheme } from '../theme/theme';
 import { Dialog, Kbd, Listbox, moveActive, optionDomId } from '../ui';
 import { type PaletteItem, rankPalette } from './palette';
@@ -29,7 +30,10 @@ export const SANDBOX_PROJECT_HINT = SANDBOX_LABEL;
 export function CommandPalette() {
   const yantra = useYantraFound(); // ticket 114 (temporary)
   const open = useIdx((s) => s.paletteOpen);
-  const recentOnly = useIdx((s) => s.paletteScope === 'recent');
+  const scope = useIdx((s) => s.paletteScope);
+  const recentOnly = scope === 'recent' || scope === 'switch';
+  const openByWindow = useIdx((s) => s.openByWindow);
+  const myWindow = useIdx((s) => s.windowId);
   const projects = useIdx((s) => s.projects);
   const sessions = useIdx((s) => s.sessions);
   const store = useIdxStore();
@@ -151,10 +155,21 @@ export function CommandPalette() {
       cmd('theme-light', 'Appearance: light', () => setTheme('light')),
       cmd('theme-system', 'Appearance: match system', () => setTheme('system')),
     ];
+    if (scope === 'switch') {
+      // ticket 182: the quick switcher: pinned projects first, then recent; every open project says where it is open.
+      const where = (projectId: string): string | undefined => {
+        const w = Object.entries(openByWindow).find(([, ids]) => ids.includes(projectId))?.[0];
+        return w === undefined ? undefined : w === myWindow ? 'Open here' : 'Open in another window';
+      };
+      return [
+        ...projectItems.map((i) => { const p = projects[i.id.slice('project:'.length)]; const tag = where(p?.id ?? ''); return { ...i, ...(p?.pinned ? { pinned: true } : {}), ...(tag ? { tag } : {}) }; }),
+        ...sessionItems.map((i) => { const s = sessions[i.id.slice('session:'.length)]; const tag = s ? where(s.projectId) : undefined; return { ...i, ...(tag ? { tag } : {}) }; }),
+      ];
+    }
     return recentOnly ? [...projectItems, ...sessionItems] : [...projectItems, ...sessionItems, ...commands];
     // `open`: the active project/session are read from the store each time the palette opens.
-  }, [open, recentOnly, projects, sessions, store, actions, setTheme, yantra, archiveCount]);
-  const prompt = recentOnly ? 'Open a recent project or chat' : 'Search projects, chats and commands';
+  }, [open, recentOnly, scope, openByWindow, myWindow, projects, sessions, store, actions, setTheme, yantra, archiveCount]);
+  const prompt = scope === 'switch' ? 'Switch to a project or chat' : recentOnly ? 'Open a recent project or chat' : 'Search projects, chats and commands';
 
   // Full-text search over message text (audit Later): asked of the host after a pause, listed under the ranked items.
   const client = useClient();
@@ -230,7 +245,7 @@ export function CommandPalette() {
       </div>
       <div className="max-h-composer-max overflow-y-auto">
         <Listbox id={LIST_ID} label="Results" activeId={activeId} onActiveChange={setActive} onSelect={run} emptyText="No matches"
-          options={results.map((r) => ({ id: r.id, label: r.label, group: r.group, ...(r.hint ? { description: r.hint } : {}), ...(r.keys ? { keys: r.keys } : {}), ...(r.tag ? { tag: r.tag } : {}) }))} />
+          options={results.map((r) => ({ id: r.id, label: r.label, group: r.group, ...(r.id.startsWith('project:') && projects[r.id.slice(8)] ? { icon: <PlaceIcon project={projects[r.id.slice(8)]} className="size-icon-sm" /> } : {}), ...(r.hint ? { description: r.hint } : {}), ...(r.keys ? { keys: r.keys } : {}), ...(r.tag ? { tag: r.tag } : {}) }))} />
       </div>
       <footer className="flex h-control items-center gap-3 border-t border-border px-4 text-xs text-muted-foreground">
         <span className="flex items-center gap-1"><Kbd keys="up" /><Kbd keys="down" /> Move</span>

@@ -126,3 +126,27 @@ describe('⌘⇧J maximizes the right panel (audit Later)', () => {
     expect(store.getState().rightPanel.open).toBe(true);
   });
 });
+
+describe('ticket 182 ⌘P and ⌃Tab', () => {
+  const projects = { a: makeProject({ id: 'a', kind: 'repo' }), b: makeProject({ id: 'b', kind: 'repo' }), c: makeProject({ id: 'c', kind: 'repo' }) };
+  const strip = { projects, windowProjectIds: ['a', 'b', 'c'], activeProjectId: 'a' };
+  it('⌘P opens the quick switcher scope of the palette', () => {
+    const { store } = renderWithIdx(<Probe />, { state: strip });
+    fireEvent.keyDown(window, { key: 'p', metaKey: true });
+    expect(store.getState()).toMatchObject({ paletteOpen: true, paletteScope: 'switch' });
+  });
+  it('⌃Tab toggles to the previous project; holding ⌃ walks older ones; releasing ⌃ ends the walk', () => {
+    const { store } = renderWithIdx(<Probe />, { state: strip });
+    const ctrlTab = (shift = false) => fireEvent.keyDown(window, { key: 'Tab', ctrlKey: true, shiftKey: shift });
+    fireEvent.keyDown(window, { key: '}', code: 'BracketRight', metaKey: true, shiftKey: true }); // a → b (b is now most recent)
+    expect(store.getState().activeProjectId).toBe('b');
+    ctrlTab();
+    expect(store.getState().activeProjectId).toBe('a'); // the previous one
+    ctrlTab();
+    expect(store.getState().activeProjectId).toBe('c'); // still holding ⌃: the next older
+    fireEvent.keyUp(window, { key: 'Control' });
+    ctrlTab();
+    expect(store.getState().activeProjectId).toBe('b'); // new walk from c (now the most recent): b is the one before it
+    fireEvent.keyUp(window, { key: 'Control' });
+  });
+});
