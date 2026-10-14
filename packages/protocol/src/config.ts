@@ -1636,6 +1636,8 @@ export const SHORTCUTS = [
   { id: 'palette.close', keys: ['esc'], label: 'Close the palette', scope: 'palette' },
   // IDX-76: in the project / chat browsers (and ⌘K's project rows): open the highlighted row in a new window.
   { id: 'palette.openNewWindow', keys: ['mod+enter'], label: 'Open the result in a new window', scope: 'palette' },
+  // IDX-165: same rows: a project or chat open in another window MOVES into this one (one project, one window).
+  { id: 'palette.bringHere', keys: ['alt+enter'], label: 'Bring the result into this window', scope: 'palette' },
   // Find bar (⌘F). Handled by chat/FindBar.tsx.
   { id: 'find.next', keys: ['enter'], label: 'Next match', scope: 'find' },
   { id: 'find.prev', keys: ['shift+enter'], label: 'Previous match', scope: 'find' },

@@ -24,6 +24,9 @@ export type SendMode = 'send' | 'queue' | 'redirect';
  * `cliMissing` = the host found no Claude Code (or, Gemini parity, no Gemini CLI), shown inline with install / set-path actions instead of a toast.
  */
 export type SendResult = { sent: true } | { sent: false; cliMissing: boolean; error?: string };
+/** ticket 165: how an open is placed: default (focus if open, else a tab here), newWindow (⌘↵ / ⌘-click), bringHere (⌥↵ / ⌥-click). */
+export type OpenMode = 'default' | 'newWindow' | 'bringHere';
+
 export interface Actions {
   /** ticket 7: pop a view out into its own window (one window per view: popping it again jumps to it). */
   popOut(spec: ViewSpec): Promise<void>;
@@ -53,7 +56,7 @@ export interface Actions {
    * ticket 76 the one open rule, for every place (folder, sandbox, quick chat): open in another window → that window comes
    * forward; else here (a main window) or in a new window (a project's own window). Selects `sessionId`, else its newest.
    */
-  openChat(projectId: string, sessionId?: string): Promise<void>;
+  openChat(projectId: string, sessionId?: string, mode?: OpenMode): Promise<void>;
   /** Decision D5: ⌃` shows / hides the terminal drawer under the chat (in the project folder); hiding refocuses the composer. */
   toggleDrawer(): void;
   /** The drawer's terminal for this project, created on first use (the drawer asks when it shows a project without one). */
@@ -116,6 +119,15 @@ export interface Actions {
    * window holds it, opens) into a new window; the only project of this window just comes to the front here.
    */
   openProjectWindow(projectId: string): Promise<void>;
+  /** ticket 165: Bring Here (⌥↵ / ⌥-click): a project open in another window MOVES into this one (never copied); a locked window asks to unlock. */
+  bringProjectHere(projectId: string): Promise<void>;
+  /** ticket 165: lock this window to its one project (opt-in) or unlock it; refreshes the lock map. */
+  setWindowLocked(locked: boolean): Promise<void>;
+  /** ticket 165: the project the unlock question is about (null closes it). */
+  askUnlock(projectId: string | null): void;
+  /** ticket 165: "Unlock and move": unlocks this window and takes the project. */
+  unlockAndMove(projectId: string): Promise<void>;
+  refreshWindowLocks(): Promise<void>;
   /** ticket 113: "Open terminal here" from any place's menu (same open rule; another window holding it comes forward). */
   openTerminalIn(projectId: string): Promise<void>;
   /** ticket 63 / ticket 113: the Import from terminal… dialog for this project (null closes it). */
@@ -762,14 +774,33 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     newClaudeTerminal: () => newSession({ as: 'terminal' }),
     openChatTerminal,
     newChat,
-    async openChat(projectId, sessionId) {
+    async bringProjectHere(projectId) {
+      if (get().windowProjectIds.includes(projectId)) { await openProject(projectId); return; }
+      const r = await preload().openPlace(projectId, { mode: 'bringHere' });
+      if (r.here) await openProject(projectId);
+    },
+    async setWindowLocked(locked) {
+      if (!(await preload().setWindowLocked(locked))) { fail(locked ? "Couldn't lock this window" : "Couldn't unlock this window")(new Error('refused')); return; }
+      await api.refreshWindowLocks();
+    },
+    askUnlock: (projectId) => set({ unlockFor: projectId }),
+    async unlockAndMove(projectId) {
+      set({ unlockFor: null });
+      await preload().moveProject(projectId, { kind: 'window', windowId: get().windowId, index: Number.MAX_SAFE_INTEGER, unlock: true });
+      await api.refreshWindowLocks();
+    },
+    async refreshWindowLocks() {
+      const ws = await preload().listWindows();
+      set({ windowLocks: Object.fromEntries(ws.map((w) => [w.id, w.locked])) });
+    },
+    async openChat(projectId, sessionId, mode) {
       // ticket 7: the chat (asked for, or the one in front of it) is popped out: focus its window instead.
       const popped = poppedSession(get(), projectId, sessionId ?? get().activeSessionByProject[projectId] ?? null);
       if (popped) { void preload().views.focus(popped.id); return; }
       // ticket 76 the one open rule (main decides): in this window → here; open elsewhere → that window comes forward;
       // else here when this is a main window, or a new window when this is one project's own window.
       if (!get().windowProjectIds.includes(projectId)) {
-        const r = await preload().openPlace(projectId, sessionId ? { sessionId } : {});
+        const r = await preload().openPlace(projectId, { ...(sessionId ? { sessionId } : {}), ...(mode && mode !== 'default' ? { mode } : {}) });
         if (!r.here) return;
       }
       void openProject(projectId);

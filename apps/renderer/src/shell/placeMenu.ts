@@ -1,10 +1,13 @@
 import { TRUST, TRUST_LEVELS, keysFor } from '#config';
-import { Archive, ArchiveRestore, ArrowDown, ArrowUp, ExternalLink, FolderInput, Import, Pencil, Pin, PinOff, Plus, ShieldCheck, SquareTerminal, Trash2, X } from 'lucide-react';
+import { Archive, ArchiveRestore, ArrowDown, ArrowUp, ArrowRightToLine, AppWindow, ExternalLink, FolderInput, Import, Lock, Pencil, Pin, PinOff, Plus, ShieldCheck, SquareTerminal, Trash2, X } from 'lucide-react';
 import type { Project } from '../host/rpc';
+import { preload } from '../host/preload';
 import type { Actions } from '../store/actions';
 import { projectTrust } from '../store/modes';
 import { isSandbox, projectLabel } from '../store/selectors';
 import { useTrustDialog } from '../settings/TrustSettings';
+import type { IdxState } from '../store/store';
+import { windowLabel } from './windowLabel';
 import type { MenuEntry } from '../ui';
 
 /** ticket 113: what a place is called in its menus ("New chat in this sandbox"). A quick chat is a sandbox too. */
@@ -17,8 +20,8 @@ export interface PlaceMenuOptions {
   pin?: { first: boolean; last: boolean } | undefined;
   /** D4 "Open in" entries for the folder (Finder and installed editors). */
   openIn(absPath: string): MenuEntry[];
-  /** Surface-only entries placed after "Open in new window" (the strip's "Move to <window>"). */
-  windowEntries?: MenuEntry[] | undefined;
+  /** ticket 165: where else this project can go (open elsewhere → Bring Here; other windows → Move to Window). */
+  places?: PlaceTargets | undefined;
   /** The strip's Close (this window only); other surfaces have no tab to close. */
   close?: (() => void) | undefined;
 }
@@ -27,6 +30,17 @@ const trustWord = (projectId: string): string => {
   const { level, own } = projectTrust(projectId);
   return `${level ? TRUST_LEVELS[level].label : 'Custom'}${own ? '' : ' · Settings'}`;
 };
+
+export interface PlaceTargets { elsewhere: boolean; windows: Array<{ id: string; label: string; locked: boolean }> }
+
+/** ticket 165: the windows a project can move to (not this one), and whether it is open in another window now. */
+export function placeTargets(s: Pick<IdxState, 'openByWindow' | 'windowLocks' | 'windowId' | 'projects'>, projectId: string): PlaceTargets {
+  const entries = Object.entries(s.openByWindow);
+  return {
+    elsewhere: entries.some(([w, ids]) => w !== s.windowId && ids.includes(projectId)),
+    windows: entries.flatMap(([w, ids], i) => (w === s.windowId || ids.includes(projectId) ? [] : [{ id: w, label: windowLabel(ids, s.projects, i + 1), locked: s.windowLocks[w] === true }])),
+  };
+}
 
 /**
  * ticket 113: THE menu of a place (a folder project, a sandbox project or a quick chat), the same entries in the same order on
@@ -39,8 +53,10 @@ export function placeMenu(p: Project, actions: Actions, o: PlaceMenuOptions): Me
   const sandbox = isSandbox(p);
   return [
     { kind: 'item', id: 'new-chat', label: `New chat in this ${noun}`, icon: Plus, keys: keysFor('session.new'), onSelect: () => void actions.newChatInProject(p.id) },
-    { kind: 'item', id: 'new-window', label: 'Open in new window', icon: ExternalLink, onSelect: () => void actions.openProjectWindow(p.id) },
-    ...(o.windowEntries ?? []),
+    { kind: 'item', id: 'new-window', label: 'Open in new window', icon: ExternalLink, keys: keysFor('palette.openNewWindow'), onSelect: () => void actions.openProjectWindow(p.id) },
+    ...(o.places?.elsewhere ? [{ kind: 'item' as const, id: 'bring-here', label: 'Bring here', description: 'Moves it into this window', icon: ArrowRightToLine, keys: keysFor('palette.bringHere'), onSelect: () => void actions.bringProjectHere(p.id) }] : []),
+    ...(o.places?.windows ?? []).map((w): MenuEntry => ({ kind: 'item', id: `move-${w.id}`, label: `Move to ${w.label}`, icon: w.locked ? Lock : AppWindow, ...(w.locked ? { description: 'Locked: asks to unlock' } : {}),
+      onSelect: () => void preload().moveProject(p.id, { kind: 'window', windowId: w.id, index: Number.MAX_SAFE_INTEGER }) })),
     { kind: 'separator', id: 'sep-pin' },
     p.pinned
       ? { kind: 'item', id: 'unpin', label: 'Unpin', icon: PinOff, onSelect: () => void actions.pinProject(p.id, false) }

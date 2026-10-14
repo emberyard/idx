@@ -9,6 +9,10 @@ export const IPC = {
   windowFocusProject: 'idx:window:focus-project',
   windowOpenPlace: 'idx:window:open-place',
   windowReopenClosed: 'idx:window:reopen-closed',
+  /** IDX-165: lock a window to its one project (opt-in) or unlock it. */
+  windowSetLocked: 'idx:window:set-locked',
+  /** IDX-165: project windows with their lock, for the "Move to Window" lists. */
+  windowList: 'idx:window:list',
   /** IDX-53: the asking window closes as if the user clicked its close button (main's close path: dock back, ⌘⇧T record). */
   windowCloseSelf: 'idx:window:close-self',
   windowProjectMenu: 'idx:window:project-menu',
@@ -64,6 +68,8 @@ export const IPC = {
   hostChanged: 'idx:host:changed',
   menuCommand: 'idx:menu:command',
   focusSession: 'idx:focus-session',
+  /** IDX-165: this window is locked; ask its user "Unlock this window to add it?" (a move or Bring Here targeted it). */
+  unlockPrompt: 'idx:window:unlock-prompt',
   /** IDX-104: start a new chat in this window's project (asked for from another window). */
   newChatIn: 'idx:new-chat-in',
   browserTabs: 'idx:browser:tabs',

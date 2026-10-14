@@ -166,7 +166,14 @@ export function homeProjects(projects: Record<string, Project>, limit: number): 
  * nothing open the product name. Never "Untitled…": an unnamed place falls back to its chat's title. Main cuts long
  * titles and numbers duplicates.
  */
-export function windowTitle(s: Pick<IdxState, 'activeProjectId' | 'activeSessionByProject' | 'projects' | 'sessions'>, productName: string): string {
+export function windowTitle(s: Pick<IdxState, 'activeProjectId' | 'activeSessionByProject' | 'projects' | 'sessions'> & { windowProjectIds?: readonly string[] }, productName: string): string {
+  const base = windowTitleOf(s, productName);
+  // ticket 165: a window of several projects reads "A + 2 more" (the active one first, the rest are tabs).
+  const others = (s.windowProjectIds ?? []).filter((id) => id !== s.activeProjectId && s.projects[id] && !s.projects[id]!.archived && !isQuickChat(s.projects[id])).length;
+  return s.activeProjectId && others > 0 ? `${base} + ${others} more` : base;
+}
+
+function windowTitleOf(s: Pick<IdxState, 'activeProjectId' | 'activeSessionByProject' | 'projects' | 'sessions'>, productName: string): string {
   const project = s.activeProjectId ? s.projects[s.activeProjectId] : undefined;
   if (!project) return productName;
   const sessionId = s.activeSessionByProject[project.id];
