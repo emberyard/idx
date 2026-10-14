@@ -1,6 +1,6 @@
 import { LAYOUT, RENDERER } from '#config';
 import type {
-  EventMap, FileContent, FileNode, HostClient, PanelLayout, PanelTab, RendererLayout, RpcMap, SessionEvent, TerminalLaunch, Window, WireWindow,
+  EventMap, FileContent, FileNode, HostClient, PanelLayout, PanelTab, RendererLayout, RewindMode, RpcMap, SessionEvent, TerminalLaunch, Window, WireWindow,
 } from './rpc';
 import { navFromSaved } from '../store/nav';
 import { createRpcClient, RpcErrorCode, type RpcClient, type WebSocketLike } from '@idx/protocol/rpc';
@@ -186,6 +186,8 @@ const T: Partial<Record<keyof RpcMap, Translator>> = {
   'session.release': { params: (p: { sessionId: string }) => ({ id: p.sessionId }) },
   'session.unarchive': { params: (p: { sessionId: string }) => ({ id: p.sessionId }) },
   'session.fork': { params: (p: { sessionId: string }) => ({ id: p.sessionId }) },
+  'session.rewindPlan': { params: (p: { sessionId: string; messageId: string }) => ({ id: p.sessionId, messageId: p.messageId }) },
+  'session.rewind': { params: (p: { sessionId: string; messageId: string; mode: RewindMode }) => ({ id: p.sessionId, messageId: p.messageId, mode: p.mode }) },
   'session.setPinned': { params: (p: { sessionId: string; pinned: boolean }) => ({ id: p.sessionId, pinned: p.pinned }) },
   'files.tree': {
     params: (p: { root: string; dir?: string; depth?: number }) => ({ root: p.root, dir: p.dir ?? '', depth: p.depth ?? 1 }),

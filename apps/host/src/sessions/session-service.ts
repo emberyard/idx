@@ -9,14 +9,14 @@ import { accountCustomModels, isUnknownModelError } from '../accounts/account-en
 import { listClaudeSessions, loadClaudeHistory, realSessionFns, transcriptMark, type SaveImage, type SessionStoreFns } from '@idx/adapter-claude';
 import { historyImageSaver } from './history-images.js';
 import { agyConversationMark, decodeProviderId, findGeminiSessionFile, geminiRecordsToMessages, newGeminiRecords, readGeminiSnapshot, readGeminiSummary, type StoreMark } from '@idx/adapter-gemini';
-import { CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, SEARCH, GEMINI_CLI, CHAT_SYNC, PHONE_ACCESS, INTERRUPT } from '@idx/protocol/config';
+import { REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, SEARCH, GEMINI_CLI, CHAT_SYNC, PHONE_ACCESS, INTERRUPT } from '@idx/protocol/config';
 import type {
   ClaudeSessionDriver, DriverEvents, DriverFactory, DriverMessage, DriverPermission, DriverRegistry, SendInput, SessionDriver, StartOptions,
 } from '@idx/protocol/driver';
 import type {
   AttentionKind, FileDiff, Message, ModelInfo, Permission, Project, PermissionDecision, PermissionMode, PermissionResolution, Session, SessionEvent, SessionKind,
   SessionStatus, UserInput,
-  SessionSearchHit, McpServer, ClaudeDefaults, HostSettings, PhoneState, TerminalChat,
+  SessionSearchHit, McpServer, ClaudeDefaults, HostSettings, PhoneState, TerminalChat, RewindMode, RewindPlan, RewindResult,
 } from '@idx/protocol/schemas';
 import type { AttentionService } from '../attention/attention-service.js';
 import type { GeminiCliService } from '../gemini/gemini-cli-service.js';
@@ -1042,7 +1042,107 @@ export class SessionService {
     return this.forkFrom(source, { title: `${source.title} (fork)` });
   }
 
-  private async forkFrom(source: Session, o: { title: string; at?: string | undefined; before?: string | undefined }): Promise<Session> {
+  // ---- IDX-227: Rewind ----
+
+  private rewindTarget(id: string, messageId: string): { session: Session; message: Message; prompt: string } {
+    const session = this.get(id);
+    const message = this.store.getMessage(messageId);
+    if (!message || message.sessionId !== id || message.role !== 'user') throw invalid('Rewind needs one of this chat\'s own prompts');
+    const prompt = message.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim();
+    return { session, message, prompt };
+  }
+
+  /** What Rewind can do at this prompt. Changes nothing (the file restore is a dry run). */
+  async rewindPlan(id: string, messageId: string): Promise<RewindPlan> {
+    const { session, message, prompt } = this.rewindTarget(id, messageId);
+    const base = { messageId, prompt, promptAt: message.ts, retentionDays: REWIND.retentionDays };
+    const none = { filesChanged: [] as string[], insertions: 0, deletions: 0 };
+    if (session.kind !== 'claude') {
+      const reason = session.kind === 'gemini' ? REWIND.copy.geminiUnavailable : 'Rewind needs a Claude or Gemini chat';
+      return { ...base, provider: 'gemini', code: { available: false, reason, ...none }, conversation: { available: false, reason }, terminalFallback: session.kind === 'gemini', };
+    }
+    const conversation = session.providerSessionId ? { available: true } : { available: false, reason: REWIND.copy.noConversation };
+    const code = await this.rewindCodePlan(session, message);
+    return { ...base, provider: 'claude', code, conversation, terminalFallback: false };
+  }
+
+  private async rewindCodePlan(session: Session, message: Message): Promise<RewindPlan['code']> {
+    const none = { filesChanged: [] as string[], insertions: 0, deletions: 0 };
+    const off = (reason: string): RewindPlan['code'] => ({ available: false, reason, ...none });
+    if (!message.checkpointId) return off(REWIND.copy.noCheckpoint);
+    if (session.handoff) return off(REWIND.copy.terminalHeld);
+    if (session.archived) return off(REWIND.copy.archived);
+    try {
+      if (this.needsLaunch(session.id)) await this.resume(session.id);
+      const driver = this.requireLive(session.id) as Partial<ClaudeSessionDriver>;
+      if (typeof driver.rewindFiles !== 'function') return off(REWIND.copy.noCheckpoint);
+      const r = await driver.rewindFiles(message.checkpointId, { dryRun: true });
+      if (!r.canRewind) return off(/no file checkpoint/i.test(r.error ?? '') ? REWIND.copy.swept : (r.error ?? REWIND.copy.swept));
+      return { available: true, filesChanged: r.filesChanged, insertions: r.insertions, deletions: r.deletions };
+    } catch (err) {
+      return off(/no file checkpoint/i.test(errorMessage(err)) ? REWIND.copy.swept : errorMessage(err));
+    }
+  }
+
+  /** The newest transcript entry before this prompt on the main chain (where the new chat resumes), undefined for the first prompt. */
+  private async rewindResumeAt(session: Session, message: Message): Promise<string | undefined> {
+    const project = this.deps.projects.get(session.projectId);
+    const rows = await (this.deps.claudeSessions ?? realSessionFns).getSessionMessages(session.providerSessionId!, { dir: project.path });
+    const target = message.checkpointId ?? message.id;
+    const at = rows.findIndex((r) => r.uuid === target || r.uuid === message.id);
+    if (at < 0) throw conflict(REWIND.copy.gonePrompt);
+    for (let i = at - 1; i >= 0; i--) if (rows[i]!.parent_tool_use_id === null) return rows[i]!.uuid;
+    return undefined;
+  }
+
+  private rewindNotice(sessionId: string, n: { title: string; detail?: string | undefined; link?: { id: string; label: string } | undefined }): void {
+    const message: Message = {
+      id: `${REWIND.noticeIdPrefix}${newId()}`, sessionId, role: 'system', ts: this.deps.now(),
+      parts: [{ type: 'notice', kind: 'rewind', title: n.title, ...(n.detail ? { detail: n.detail } : {}), ...(n.link ? { linkSessionId: n.link.id, linkLabel: n.link.label } : {}) }],
+    };
+    this.emit(sessionId, { type: 'message', message: this.store.upsertMessage(message) });
+  }
+
+  /** Rewind to a prompt: files (Claude's checkpoint), conversation (a new chat forked there; this chat is kept), or both. */
+  async rewind(id: string, messageId: string, mode: RewindMode): Promise<RewindResult> {
+    const { session, message, prompt } = this.rewindTarget(id, messageId);
+    if (session.kind !== 'claude') throw conflict(REWIND.copy.geminiUnavailable);
+    if (session.status === 'working') throw conflict(REWIND.copy.working);
+    const wantCode = mode !== 'conversation';
+    const wantChat = mode !== 'code';
+    if (wantChat && !session.providerSessionId) throw conflict(REWIND.copy.noConversation);
+    // Files first: if they cannot be restored nothing has changed yet (no half-rewind).
+    let filesRestored = 0;
+    if (wantCode) {
+      const plan = await this.rewindCodePlan(session, message);
+      if (!plan.available) throw conflict(plan.reason ?? REWIND.copy.noCheckpoint);
+      const r = await (this.requireLive(id) as ClaudeSessionDriver).rewindFiles(message.checkpointId!);
+      if (!r.canRewind) throw conflict(/no file checkpoint/i.test(r.error ?? '') ? REWIND.copy.swept : (r.error ?? REWIND.copy.swept));
+      filesRestored = r.filesChanged.length;
+    }
+    const quote = prompt.length > REWIND.quoteChars ? `${prompt.slice(0, REWIND.quoteChars).trimEnd()}…` : prompt || 'an earlier prompt';
+    const when = new Date(this.deps.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    if (!wantChat) {
+      this.rewindNotice(id, { title: REWIND.copy.noticeCodeOnly(quote), detail: filesRestored === 0 ? REWIND.copy.noFiles : REWIND.copy.noticeDetail(when, filesRestored) });
+      return { mode, session: this.get(id), previousSessionId: id, prompt, filesRestored };
+    }
+    let fork: Session;
+    try {
+      const at = await this.rewindResumeAt(session, message);
+      fork = await this.forkFrom(session, { title: `${session.title}${REWIND.titleSuffix}`, before: message.id, ...(at ? { at } : { fresh: true }) });
+    } catch (err) {
+      if (filesRestored > 0) this.rewindNotice(id, { title: REWIND.copy.noticeCodeOnly(quote), detail: REWIND.copy.noticeDetail(when, filesRestored) });
+      throw err;
+    }
+    this.rewindNotice(fork.id, {
+      title: REWIND.copy.notice(quote), detail: REWIND.copy.noticeDetail(when, wantCode ? filesRestored : null),
+      link: { id, label: REWIND.copy.noticeFrom(session.title) },
+    });
+    this.rewindNotice(id, { title: REWIND.copy.noticeContinued, detail: when, link: { id: fork.id, label: fork.title } });
+    return { mode, session: this.get(fork.id), previousSessionId: id, prompt, filesRestored };
+  }
+
+  private async forkFrom(source: Session, o: { title: string; at?: string | undefined; before?: string | undefined; fresh?: boolean | undefined }): Promise<Session> {
     if (!source.providerSessionId) throw conflict('Session has no provider history to fork yet');
     this.factoryFor(source.kind);
     const now = this.deps.now();
@@ -1054,13 +1154,14 @@ export class SessionService {
       createdAt: now, updatedAt: now, lastEventAt: now, pinned: false, archived: false,
     };
     this.store.insertSession(session);
-    this.store.copyMessages(source.id, session.id, o.before);
+    // IDX-227: a rewind to the very first prompt starts the new chat empty (no earlier history to continue from).
+    if (!o.fresh) this.store.copyMessages(source.id, session.id, o.before);
     this.graduateIfMany(session.projectId, session.kind);
     // IDX-62: the fork's CLI never ran the source's tasks; copied "running" rows would never end.
     this.store.stopStaleTasks('Not part of this fork', this.deps.now(), session.id);
     this.emit(session.id, { type: 'session', session: this.get(session.id) });
     try {
-      await this.launch(session, { kind: 'resume', providerSessionId: source.providerSessionId, fork: true, ...(o.at ? { at: o.at } : {}) });
+      await this.launch(session, o.fresh ? { kind: 'start' } : { kind: 'resume', providerSessionId: source.providerSessionId, fork: true, ...(o.at ? { at: o.at } : {}) });
     } catch (err) {
       return this.setStatus(session.id, 'error', { error: launchError('Fork', err) });
     }

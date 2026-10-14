@@ -2233,6 +2233,57 @@ export const INTERRUPT = {
 } as const;
 
 /**
+ * IDX-227: Rewind. Go back to an earlier prompt: restore files, the conversation (a new chat forked there; the old chat
+ * stays), or both. Claude only (its checkpoints); Gemini's chat view has none (see `geminiUnavailable`).
+ * Keys: ↵ on a prompt row's "Rewind to here" or the /rewind command; Esc Esc (idle, empty message box) opens the panel;
+ * while a turn runs Esc keeps meaning "Stop this turn?" (INTERRUPT), so the two never compete.
+ */
+export const REWIND = {
+  /** Claude Code sweeps file snapshots after about this long (its `cleanupPeriodDays`, default 30). */
+  retentionDays: 30,
+  /** "/rewind" and Esc Esc list this many of the latest prompts. */
+  recentPrompts: 20,
+  /** Two Esc presses this close together (idle, empty message box) open the panel. */
+  doubleEscMs: 600,
+  titleSuffix: ' (rewound)',
+  noticeIdPrefix: 'rewind:',
+  command: { name: 'rewind', description: 'Go back to an earlier prompt: restore files, the conversation, or both' },
+  copy: {
+    menuItem: 'Rewind to here',
+    panelTitle: 'Rewind to this prompt',
+    both: 'Restore code and conversation',
+    bothDetail: 'Files go back to how they were before this prompt, and a new chat continues from here. This chat stays as it is.',
+    conversation: 'Restore conversation only',
+    conversationDetail: 'A new chat continues from here. Your files stay as they are. This chat stays as it is.',
+    code: 'Restore code only',
+    codeDetail: 'Files go back to how they were before this prompt. The conversation stays as it is.',
+    cancel: 'Never mind',
+    previewTitle: 'Files that would change',
+    previewNone: 'No files would change.',
+    notTracked: 'Not undone: changes made by commands the agent ran, by subagents, or outside the agent, and linked files.',
+    retention: (days: number) => `Restore points are kept for about ${days} days.`,
+    noCheckpoint: 'No code restore: no restore point was saved for this prompt.',
+    swept: 'No code restore: this restore point is gone (older than about 30 days, or already cleaned up).',
+    terminalHeld: 'No code restore: this chat is open in a terminal. Use /rewind there, or bring the chat back first.',
+    archived: 'No code restore: restore the chat from the archive first.',
+    working: 'Stop the running turn first.',
+    noConversation: 'No conversation restore: this chat has no saved history yet.',
+    gonePrompt: 'This prompt is no longer in the saved conversation.',
+    noFiles: 'No files needed restoring.',
+    geminiUnavailable: 'Gemini checkpoints are not available in chat view; open in terminal and use /restore.',
+    continueInTerminal: 'Continue in terminal',
+    notice: (prompt: string) => `Rewound to “${prompt}”`,
+    noticeDetail: (time: string, files: number | null) => (files === null ? time : `${time} · ${files === 1 ? '1 file' : `${files} files`} restored`),
+    noticeCodeOnly: (prompt: string) => `Restored files to before “${prompt}”`,
+    noticeFrom: (title: string) => `Earlier chat kept: ${title}`,
+    noticeContinued: 'Continued from here in a new chat',
+    openOther: 'Open',
+  },
+  /** How many characters of the prompt a notice quotes. */
+  quoteChars: 60,
+} as const;
+
+/**
  * IDX-50: the DMG window. electron-builder sizes the window from the 1x background (`background` + its `@2x`
  * sibling, merged into a HiDPI tiff by dmg-builder), so `window` is the background's 1x size in points. Icon
  * centres are in the same space; the background art (scripts/dmg-background.ts) is drawn around them.

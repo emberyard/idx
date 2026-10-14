@@ -23,6 +23,36 @@ export const SessionSearchHit = z.object({
 });
 export type SessionSearchHit = z.output<typeof SessionSearchHit>;
 
+/** IDX-227: Rewind. `both` = files + a new chat forked at the prompt; `conversation` = the fork only; `code` = files only. */
+export const RewindMode = z.enum(['both', 'conversation', 'code']);
+export type RewindMode = z.output<typeof RewindMode>;
+export const RewindPlan = z.object({
+  messageId: Id,
+  /** The prompt's text (goes back into the message box after a conversation rewind). */
+  prompt: z.string(),
+  promptAt: Timestamp,
+  provider: z.enum(['claude', 'gemini']),
+  /** Files: what a restore would change (a dry run). `reason` is plain words, present when unavailable. */
+  code: z.object({
+    available: z.boolean(), reason: z.string().optional(),
+    filesChanged: z.array(z.string()), insertions: z.number().int().nonnegative(), deletions: z.number().int().nonnegative(),
+  }),
+  conversation: z.object({ available: z.boolean(), reason: z.string().optional() }),
+  /** Gemini chat view cannot rewind: offer "Continue in terminal" (`/restore` there). */
+  terminalFallback: z.boolean(),
+  retentionDays: z.number().int().positive(),
+});
+export type RewindPlan = z.output<typeof RewindPlan>;
+export const RewindResult = z.object({
+  mode: RewindMode,
+  /** The chat to show: the new fork after a conversation rewind, else the same chat. */
+  session: Session,
+  previousSessionId: Id,
+  prompt: z.string(),
+  filesRestored: z.number().int().nonnegative(),
+});
+export type RewindResult = z.output<typeof RewindResult>;
+
 export interface MethodSpec {
   readonly params: z.ZodType;
   readonly result: z.ZodType;
@@ -211,6 +241,10 @@ export const methods = {
   },
   'session.resume': { params: ById, result: Session },
   'session.fork': { params: ById, result: Session },
+  /** IDX-227: what Rewind to this prompt can do (a dry run of the file restore included); changes nothing. */
+  'session.rewindPlan': { params: z.object({ id: Id, messageId: Id }), result: RewindPlan },
+  /** IDX-227: rewind to this prompt: files, conversation (a new chat forked there), or both. */
+  'session.rewind': { params: z.object({ id: Id, messageId: Id, mode: RewindMode }), result: RewindResult },
   'session.send': { params: z.object({ id: Id, input: UserInput }), result: z.object({ messageId: Id }) },
   'session.interrupt': { params: ById.extend({ redirect: z.boolean().optional() }), result: Ok },
   /** IDX-63: withdraw a queued message (cancel, or take it back to edit). `cancelled: false` = already delivered. */
