@@ -340,7 +340,7 @@ function AccountRow({ account, status, checking, onCheck, onChanged }: {
           <p className="flex min-h-control-sm min-w-0 items-center gap-2 text-sm font-medium">
             {renaming
               ? <InlineEdit value={account.label} label={`Rename ${account.label}`} onDone={(n) => void rename(n)} className="min-w-0 flex-1 rounded-sm bg-muted px-1 text-sm" />
-              : <span data-testid="account-name" className="truncate">{account.label}</span>}
+              : <span data-testid="account-name" className="truncate" title={account.label}>{account.label}</span>}
             {renaming ? null : (
               <Tooltip label="Rename">
                 <IconButton label={`Rename ${account.label}`} size="xs" variant="ghost-muted" onClick={() => setRenaming(true)}><Pencil /></IconButton>

@@ -90,7 +90,7 @@ export function StatusLine({ status, pending = false, omit }: { status: AccountS
   return (
     <span data-account-state={status.state} className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
       <span aria-hidden className={cn('size-1.5 shrink-0 rounded-full', STATE_TONE[status.state])} />
-      <span className="truncate">{STATE_LABEL[status.state]}{detailWithout(status.detail, omit) ? ` · ${detailWithout(status.detail, omit)}` : ''}</span>
+      <span className="truncate" title={`${STATE_LABEL[status.state]}${status.detail ? ` · ${status.detail}` : ''}`}>{STATE_LABEL[status.state]}{detailWithout(status.detail, omit) ? ` · ${detailWithout(status.detail, omit)}` : ''}</span>
     </span>
   );
 }
