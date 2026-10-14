@@ -7,7 +7,7 @@ chat-first (a terminal tab is always one click away), and survives restarts. Suc
 **Status of the product (14 Oct 2026):** private and closed. Open source is undecided (a separate ticket owns the licence;
 this README does not state one). "IDX" is a working name, not final: UI strings read `PRODUCT_NAME`, so a rename is one
 constant. 4K-first display work (two 4K screens, many windows) is in progress.
-Current release line: v0.1.24 (14 Oct 2026, signed, notarized, auto-updating). The display name is the `PRODUCT_NAME` constant in
+Current release line: v0.1.25 (14 Oct 2026, signed, notarized, auto-updating). The display name is the `PRODUCT_NAME` constant in
 `packages/protocol/src/config.ts`; the codename `idx` is fixed (`@idx/*`, `dev.emberyard.idx`).
 
 ## Repo layout
