@@ -125,6 +125,7 @@ try {
     peakLive = Math.max(peakLive, liveChatGroups().length);
   }
   numbers.openChatsMs = Date.now() - t0;
+  const lastUse = Date.now(); // the last reply: the newest chat's idle clock starts here
   await sleep(1500);
   clearInterval(watch);
   const after = await sample('afterChats', run);
@@ -143,7 +144,6 @@ try {
   check('Diagnostics: Stop frees that chat\'s CLI (its whole group)', stop.stopped && !ps().some((r) => r.pgid === victim.pid), { stop, pid: victim.pid });
 
   // ================= 3. idle stop =================
-  const lastUse = Date.now();
   let emptyAt = null;
   for (;;) {
     const n = liveChatGroups().length;
@@ -189,8 +189,14 @@ try {
     const p = await run.main.eval('__idxWindows.hostPid()').catch(() => null);
     return p && p !== hostPid ? p : null;
   }, 45_000);
-  host = await rpc(DIR);
-  await until('new host answers', () => host.call('host.ping', {}).then(() => true), 20_000);
+  // The killed host's lockfile may still name its old port until the new one writes its own: retry the connect.
+  host = await until('new host answers', async () => {
+    const lock = JSON.parse(readFileSync(join(DIR, 'data', 'host.json'), 'utf8'));
+    if (lock.pid !== newPid) return null;
+    const h = await rpc(DIR);
+    await h.call('host.ping', {}, 5000);
+    return h;
+  }, 30_000);
   const leftover = await until('old groups gone', () => { const l = ps().filter((r) => doomed.has(r.pgid)); return l.length === 0 ? [] : null; }, 20_000).catch(() => ps().filter((r) => doomed.has(r.pgid)));
   numbers.afterHostKill = { oldHost: hostPid, newHost: newPid, leftover: leftover.length };
   check('kill -9 host: after the next start no process of the old host\'s chat groups remains', leftover.length === 0, leftover.map((r) => r.command.slice(0, 120)));
