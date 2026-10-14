@@ -12,3 +12,8 @@ export function useTerminalRegistry(): TerminalRegistry {
   if (!r) throw new Error('TerminalRegistryProvider missing')
   return r
 }
+
+/** For surfaces that may render without a terminal registry (the command palette in tests, a window with no terminals). */
+export function useOptionalTerminalRegistry(): TerminalRegistry | null {
+  return useContext(Ctx)
+}

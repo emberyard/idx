@@ -1,5 +1,5 @@
 import { keysFor, LAYOUT, RENDERER } from '#config';
-import { Maximize2, SquareTerminal, X } from 'lucide-react';
+import { Maximize2, RefreshCw, SquareTerminal, X } from 'lucide-react';
 import { type RefObject, useEffect, useRef } from 'react';
 import { basename } from '../lib/fileUrl';
 import { formatShortcut } from '../lib/format';
@@ -7,7 +7,7 @@ import { useWindowSize } from '../lib/useWindowSize';
 import { clamp, drawerBounds } from '../shell/layout';
 import { useActions, useIdx } from '../store/context';
 import { projectLabel } from '../store/selectors';
-import { TerminalView } from '../terminal';
+import { TerminalView, useTerminalRegistry } from '../terminal';
 import { IconButton, ResizeHandle, Tooltip, useEnterMotion } from '../ui';
 import { cn } from '../lib/cn';
 
@@ -50,6 +50,7 @@ export function TerminalDrawer() {
 function DrawerBody({ rootRef: root, projectId, terminalId, cwd, name, height, windowHeight }:
   { rootRef: RefObject<HTMLDivElement | null>; projectId: string; terminalId: string; cwd: string; name: string; height: number; windowHeight: number }) {
   const actions = useActions();
+  const registry = useTerminalRegistry();
   const enter = useEnterMotion('animate-drawer-in');
   const b = drawerBounds(windowHeight);
   const h = clamp(height, b);
@@ -63,6 +64,9 @@ function DrawerBody({ rootRef: root, projectId, terminalId, cwd, name, height, w
         <SquareTerminal aria-hidden className="size-icon-sm text-muted-foreground" />
         <span className="min-w-0 truncate text-xs font-medium text-foreground">{name}</span>
         <span className="ml-auto text-xs text-muted-foreground">{formatShortcut(keysFor('drawer.toggle'))} to hide · {formatShortcut(keysFor('composer.focus'))} to the chat</span>
+        <Tooltip label="Redraw terminal (if the screen looks scattered)">
+          <IconButton label="Redraw terminal" size="xs" variant="ghost-muted" onClick={() => registry.redraw(terminalId)}><RefreshCw /></IconButton>
+        </Tooltip>
         <Tooltip label="Move to the right panel">
           <IconButton label="Move terminal to the right panel" size="xs" variant="ghost-muted" onClick={() => actions.moveDrawerToPanel()}><Maximize2 /></IconButton>
         </Tooltip>

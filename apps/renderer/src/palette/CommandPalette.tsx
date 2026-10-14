@@ -10,6 +10,7 @@ import { focusGroupNow } from '../app/useGlobalShortcuts';
 import { Search } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
+import { useOptionalTerminalRegistry } from '../terminal';
 import { isListedSession, isProjectBusy, isQuickChat, isSandbox, placeOf, poppedSession, projectLabel, SANDBOX_LABEL, SANDBOX_PLACE, selectActiveSessionId, sessionLabel } from '../store/selectors';
 import { placeNoun } from '../shell/placeMenu';
 import { useTheme } from '../theme/theme';
@@ -33,6 +34,7 @@ export function CommandPalette() {
   const sessions = useIdx((s) => s.sessions);
   const store = useIdxStore();
   const actions = useActions();
+  const terminalRegistry = useOptionalTerminalRegistry();
   const setTheme = useTheme((t) => t.setPreference);
   const [query, setQuery] = useState('');
   const [active, setActive] = useState<string | null>(null);
@@ -133,6 +135,8 @@ export function CommandPalette() {
       cmd('browser', 'Show browser', () => actions.openPanel('browser')),
       cmd('diff', 'Show diff', () => actions.openPanel('diff')),
       cmd('terminal', 'New terminal', () => void actions.openTerminal()),
+      // ticket 181: manual fallback for a terminal whose screen looks scattered (a TUI drawn for the wrong size).
+      ...(terminalRegistry ? [cmd('terminal-redraw', 'Redraw terminal', () => { terminalRegistry.redrawVisible(); })] : []),
       // ticket 7: pop-out / dock back, from ⌘K too.
       ...(sessionPopped ? [sc('view.dockBack', 'Dock back the chat', () => void actions.dockBack())]
         : activeSession ? [sc('view.popOut', 'Open this chat in its own window', () => void actions.popOutChat())] : []),

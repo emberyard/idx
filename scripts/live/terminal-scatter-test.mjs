@@ -1,0 +1,163 @@
+#!/usr/bin/env node
+// IDX-181 terminal "scatter" check: a full-screen TUI (scripts/live/fake-tui.mjs: cursor-up redraws, alternate screen,
+// absolute positioning, box drawing, CJK, emoji, redraw on SIGWINCH) in terminal tabs, through everything that changes a
+// terminal's size or visibility. After each step: xterm's cols/rows == the PTY's (the size the TUI itself reports in its
+// frame title) and the frame read back from xterm's buffer is whole. A hidden scratch IDX Dev, CDP only, never the
+// user's data or screen:  node scripts/live/terminal-scatter-test.mjs [--explore]
+import { mkdirSync, mkdtempSync, realpathSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until } from './lib.mjs';
+
+const EXPLORE = process.argv.includes('--explore');
+const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-scatter-')));
+const PORTS = { cdp: 9491, inspector: 9492 };
+const TUI = join(ROOT, 'scripts/live/fake-tui.mjs');
+const { list, check } = results();
+const act = (c, expr) => c.eval(`(async () => { const a = window.__idxTest.actions; const s = window.__idxTest.getState(); return ${expr}; })()`);
+const st = (c, expr) => c.eval(`(() => { const s = window.__idxTest.getState(); return ${expr}; })()`);
+const inspect = (c, id) => c.eval(`window.__idxTerm.inspect(${JSON.stringify(id)})`);
+const ready = (c) => until("window ready", () => c.eval(`!!window.__idxTest && !!window.__idxTerm && !!document.querySelector("[data-placement], [data-home]") && !document.querySelector("[aria-label^=Starting]")`), 30000).catch(async (e) => { throw new Error(e.message + " " + JSON.stringify(await c.eval("[!!window.__idxTest, !!window.__idxTerm, document.body.innerText.slice(0,200)]").catch((x) => String(x)))); });
+
+/** Is the screen read from xterm a whole frame of the size the TUI drew for? Returns '' when whole, else why not. */
+export function screenProblems(i, mode) {
+  if (!i) return 'no terminal';
+  const why = [];
+  if (i.hostCols !== i.cols || i.hostRows !== i.rows) why.push(`xterm ${i.cols}x${i.rows} != host PTY ${i.hostCols}x${i.hostRows}`);
+  const L = i.lines;
+  const fi = L.map((l, n) => (/FRAME \d+ \d+x\d+/.test(l) ? n : -1)).filter((n) => n >= 0);
+  if (fi.length === 0) return [...why, 'no frame on screen'].join('; ');
+  const last = fi.at(-1);
+  const m = /FRAME \d+ (\d+)x(\d+)/.exec(L[last]);
+  if (Number(m[1]) !== i.cols || Number(m[2]) !== i.rows) why.push(`TUI drew for ${m[1]}x${m[2]}, xterm is ${i.cols}x${i.rows}`);
+  if (mode === 'alt') {
+    if (!i.alt) why.push('not on the alternate screen');
+    if (last !== 0 || !L[0].startsWith('╭') || !L[0].endsWith('╮')) why.push(`top border misplaced (row ${last})`);
+    if (!L[i.rows - 1].startsWith('╰') || !L[i.rows - 1].endsWith('╯')) why.push('bottom border misplaced');
+    for (let y = 1; y < i.rows - 1; y++) if (!L[y].startsWith('│') || !L[y].endsWith('│') || i.widths[y] !== i.cols) { why.push(`row ${y} not framed: ${JSON.stringify(L[y] ?? "").slice(0, 60)}`); break; }
+  } else {
+    if (!L[last].startsWith('╭') || !L[last].endsWith('╮') || i.widths[last] !== i.cols) why.push(`top border broken: ${JSON.stringify(L[last] ?? "").slice(0, 80)} (${i.widths[last]} cells of ${i.cols})`);
+    let y = last + 1;
+    while (y < L.length && L[y].startsWith('│')) { if (!L[y].endsWith('│') || i.widths[y] !== i.cols) why.push(`row ${y} lost its right border / wrong width ${i.widths[y]} of ${i.cols}: ${JSON.stringify(L[y] ?? "").slice(0, 60)}`); y++; }
+    if (!(L[y] ?? '').startsWith('╰') || !L[y].endsWith('╯')) why.push(`bottom border missing/broken at row ${y}: ${JSON.stringify(L[y] ?? "").slice(0, 60)}`);
+    if (fi.length > 1) why.push(`${fi.length} frames on screen (old ones not erased)`);
+  }
+  return why.join('; ');
+}
+
+/** Waits up to `ms` for a whole screen; passes with the detail of the last problem when it never gets there. */
+async function settle(c, id, mode, ms = 4000) {
+  const end = Date.now() + ms; let p = '';
+  for (;;) {
+    p = screenProblems(await inspect(c, id), mode);
+    if (!p || Date.now() > end) return p;
+    await sleep(150);
+  }
+}
+const verify = async (c, name, id, mode, ms) => {
+  const p = await settle(c, id, mode, ms);
+  check(name, EXPLORE ? true : p === '', p ? { problem: p } : undefined);
+  if (EXPLORE && p) log('  PROBLEM', name, '->', p);
+  if (EXPLORE && p) { const i = await inspect(c, id); log(i ? `${i.cols}x${i.rows} host ${i.hostCols}x${i.hostRows} alt=${i.alt}\n` + i.lines.map((l, n) => `${String(n).padStart(2)}|${l}`).join('\n') : 'no inspection'); }
+};
+
+let run;
+const teardown = async () => { try { await run?.close(); } catch { /* gone */ } };
+try {
+  run = await launch(DIR, PORTS, { PATH: `${process.env.PATH}` });
+  const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
+  const W = await rendererFor(PORTS, first.id);
+  await ready(W);
+  const host = await hostRpc(DIR);
+  const path = join(DIR, 'projects', 'alpha'); mkdirSync(path, { recursive: true });
+  const project = await host.call('project.create', { path });
+  await act(W, `a.openProject(${JSON.stringify(project.id)})`);
+  await sleep(500);
+  const setBounds = (b) => run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, ${JSON.stringify(b)})`);
+    const d = (await run.main.eval('__idxWindows.displays()'))[0].workArea;
+  const base = { x: d.x + 40, y: d.y + 40, width: 1400, height: 900 };
+  await setBounds(base); await sleep(600);
+
+  /** A tab running the fake TUI. `hiddenFirst`: the PTY is started (80x24, as a handoff/restore would) before any view exists. */
+  const addTab = async (id, mode, show = true) => {
+    await host.call('terminal.open', { terminalId: id, projectId: project.id, cwd: path, cols: 80, rows: 24 });
+    await host.call('terminal.write', { terminalId: id, data: `exec ${JSON.stringify(process.execPath)} ${JSON.stringify(TUI)}${mode === 'alt' ? ' --alt' : ''}\r` });
+    await sleep(500);
+    await W.eval(`window.__idxTest.setState((s) => ({ terminals: { ...s.terminals, [${JSON.stringify(project.id)}]: [...(s.terminals[${JSON.stringify(project.id)}] ?? []), { id: ${JSON.stringify(id)} }] }, rightPanel: { open: ${show}, tab: 'terminal' } }))`);
+  };
+  const clickTab = (n) => W.eval(`(() => { const t = document.querySelectorAll('[role=tablist][aria-label=Terminals] [role=tab]')[${n}]; t?.click(); return !!t; })()`);
+
+  const typeInto = (id, data) => host.call('terminal.write', { terminalId: id, data });
+  const redraws = () => W.eval(`window.__idxTerm.redrawVisible()`);
+  const ghost = process.argv.includes('--ghost'); // informational: a TUI that does not clear on resize (reflow ghosts)
+
+  // 1. A tab created hidden (its PTY started at 80x24 before any view existed), then one visible alt-screen tab.
+  await addTab('scat-inline', 'inline');
+  await addTab('scat-alt', 'alt');
+  await verify(W, 'visible alt-screen TUI: whole, xterm == PTY size', 'scat-alt', 'alt');
+
+  // 2. The tab created hidden is shown for the first time (its replay was drawn for another size).
+  await clickTab(0);
+  await verify(W, 'tab created hidden, first shown: whole (inline TUI)', 'scat-inline', 'inline');
+
+  // 3. Resize the window while a tab is hidden, then show it.
+  await clickTab(1); await sleep(300);
+  await setBounds({ ...base, width: 1100, height: 760 }); await sleep(600);
+  await clickTab(0);
+  await verify(W, 'inline tab shown after the window shrank while it was hidden', 'scat-inline', 'inline');
+  await clickTab(1);
+  await verify(W, 'alt tab shown after the window shrank while it was hidden', 'scat-alt', 'alt');
+
+  // 4. Resize while visible, in steps like a drag.
+  for (const w of [1000, 900, 1200, 1400]) { await setBounds({ ...base, width: w, height: 800 }); await sleep(120); }
+  await verify(W, 'alt tab after a drag-resize of the window', 'scat-alt', 'alt');
+  await clickTab(0);
+  for (const w of [1000, 800, 1300]) { await setBounds({ ...base, width: w, height: 700 }); await sleep(120); }
+  await verify(W, 'inline tab after a drag-resize of the window', 'scat-inline', 'inline');
+
+  // 5. Switch back and forth quickly.
+  for (let k = 0; k < 12; k++) { await clickTab(k % 2); await sleep(40); }
+  await clickTab(0);
+  await verify(W, 'inline tab after 12 quick switches', 'scat-inline', 'inline');
+  await clickTab(1);
+  await verify(W, 'alt tab after 12 quick switches', 'scat-alt', 'alt');
+
+  // 6. The same terminal moves between surfaces: right panel -> drawer (its own shell) and back is a different terminal,
+  //    so move the drawer's terminal into the panel (⤢) and check it fits its new home.
+  await act(W, 'a.toggleDrawer()');
+  const drawerId = await until('drawer terminal', () => st(W, `s.drawerTerminals[${JSON.stringify(project.id)}] ?? null`));
+  await until('drawer terminal attached', async () => (await inspect(W, drawerId))?.attached);
+  await typeInto(drawerId, `exec ${JSON.stringify(process.execPath)} ${JSON.stringify(TUI)} --alt\r`);
+  await verify(W, 'drawer: alt-screen TUI whole, xterm == PTY size', drawerId, 'alt');
+  await act(W, 'a.moveDrawerToPanel()');
+  await sleep(300); await clickTab(2);
+  await until('moved terminal attached', async () => (await inspect(W, drawerId))?.attached);
+  await verify(W, 'drawer terminal moved to the right panel: whole, xterm == PTY size', drawerId, 'alt');
+  await setBounds({ ...base, width: 900, height: 650 }); await sleep(400);
+  await verify(W, 'moved terminal after the window shrank', drawerId, 'alt');
+
+  // 7. Redraw terminal: a misdrawn screen (junk over the frame) is repainted by the TUI itself (SIGWINCH at an unchanged size).
+  await clickTab(1);
+  await until('alt tab in front', async () => (await inspect(W, 'scat-alt'))?.attached);
+  await typeInto('scat-alt', 'x');
+  const junk = await until('junk on screen', async () => (await inspect(W, 'scat-alt'))?.lines.some((l) => l.includes('#####')));
+  await sleep(800); // a TUI does not heal itself: the junk stays
+  check('a misdrawn screen is not whole (the premise of the redraw check)', junk && screenProblems(await inspect(W, 'scat-alt'), 'alt') !== '');
+  const before = await inspect(W, 'scat-alt');
+  const n = await redraws();
+  check('Redraw terminal (⌘K command) reaches the terminals on screen', n >= 1, { redrawn: n });
+  await verify(W, 'after Redraw terminal: the TUI repainted itself, whole', 'scat-alt', 'alt');
+  const after = await inspect(W, 'scat-alt');
+  check('Redraw terminal keeps the size (xterm == PTY) and the alternate screen', after.cols === before.cols && after.rows === before.rows && after.hostCols === after.cols && after.alt, { before: [before.cols, before.rows], after: [after.cols, after.rows] });
+  if (ghost) log('--ghost: inline TUI without clear-on-resize left ghosts by design; not asserted');
+} catch (err) {
+  console.error(err);
+  check('the run completed', false, String(err?.message ?? err).slice(0, 300));
+} finally {
+  await teardown();
+  const left = killLeftovers(DIR);
+  check('teardown: no process of this run outlives it', left.length === 0, left.map((r) => r.command.slice(0, 80)));
+  const failed = list.filter((r) => !r.ok);
+  log(`${list.length - failed.length}/${list.length} checks passed`);
+  process.exitCode = failed.length === 0 ? 0 : 1;
+}
