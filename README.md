@@ -1,12 +1,18 @@
 # IDX
 
-A macOS desktop app that hosts every AI coding session (Claude Code first) per project, chat-first,
-and survives restarts. Successor to Yantra. Current release: v0.1.21 (14 Oct 2026, signed, notarized, auto-updating). The display name is the `PRODUCT_NAME` constant in
+A macOS desktop app: a cockpit for agentic-AI power users, running over your own Claude Code and Gemini CLI
+(bring your own CLIs and accounts). It is per-project and multi-window: every AI coding session lives in its project,
+chat-first (a terminal tab is always one click away), and survives restarts. Successor to Yantra.
+
+**Status of the product (14 Oct 2026):** private and closed. Open source is undecided (a separate ticket owns the licence;
+this README does not state one). "IDX" is a working name, not final: UI strings read `PRODUCT_NAME`, so a rename is one
+constant. 4K-first display work (two 4K screens, many windows) is in progress.
+Current release line: v0.1.21 (14 Oct 2026, signed, notarized, auto-updating). The display name is the `PRODUCT_NAME` constant in
 `packages/protocol/src/config.ts`; the codename `idx` is fixed (`@idx/*`, `dev.emberyard.idx`).
 
 ## Repo layout
 
-pnpm workspace (`apps/*`, `packages/*`, `packages/salvage/*`). Everything below is on `main` except features still in open PRs (accounts, diagnostics, terminal restore, project-first navigation, Browser v2, Antigravity chat view).
+pnpm workspace (`apps/*`, `packages/*`, `packages/salvage/*`). Everything below is on `main` (no open feature PRs).
 
 | Path | What it is |
 |---|---|
@@ -15,17 +21,17 @@ pnpm workspace (`apps/*`, `packages/*`, `packages/salvage/*`). Everything below 
 | `apps/renderer` | React UI loaded by every window (subsystem D). |
 | `packages/protocol` | zod schemas, RPC methods/events, RPC client/server, and all config constants (`config.ts`). |
 | `packages/adapter-claude` | Claude Code driver via the Agent SDK, using the installed `claude` CLI. |
-| `packages/adapter-gemini` | Gemini CLI over ACP in the chat view (v0.1.7), with the terminal as fallback; the Antigravity `agy` stream-json driver is in review and is business-accounts-only. |
+| `packages/adapter-gemini` | Gemini CLI over ACP in the chat view, with the terminal as fallback; the Antigravity `agy` stream-json driver (chat view for business accounts only). Verified Gemini CLI range: `GEMINI_CLI.verified` (0.63 to 0.64; 0.65 preview is reported as newer). |
 | `packages/tokens` | Design tokens (OKLCH tokens for both themes, with contrast tests). |
-| `packages/salvage/pty` | PTY manager ported from Yantra (subsystem E). |
+| `packages/salvage/pty` | PTY manager ported from Yantra (terminals, subsystem E). |
 
 ## Prerequisites
 
 - macOS on Apple Silicon.
 - Node 22 (`.nvmrc`). With nvm: `export PATH="$HOME/.nvm/versions/node/v22.22.2/bin:$PATH"`.
 - pnpm 12. The exact version is in the root `package.json` `packageManager` field (`corepack enable` picks it up).
-- Claude Code CLI at `~/.local/bin/claude`, already logged in (`claude` once in a terminal).
-- Optional: `gemini` CLI (paid, API-key or company plans; Google ended free personal use in the CLI on 18 Jun 2026) or `agy` (Antigravity; chat view only for business accounts, personal logins stay in the terminal).
+- Claude Code CLI (verified against 2.1.295 / 2.1.296), already logged in (`claude` once in a terminal). IDX finds it from Settings ▸ Claude Code path, `$IDX_CLAUDE_PATH`, your login-shell PATH, then the usual install folders (`~/.local/bin/claude` for the native installer).
+- Optional: `gemini` CLI (API-key or company plans; Google ended free personal use in the CLI on 18 Jun 2026) or `agy` (Antigravity; chat view only for business accounts, personal logins stay in the terminal). Agents and tests never run a real sign-in; they use the fake CLIs in `scripts/live`.
 
 ```sh
 pnpm install
@@ -86,17 +92,52 @@ Secrets on the repo, by name: `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `CSC_LI
 
 Updater rule (from Yantra): `autoInstallOnAppQuit = false`, and install only via `quitAndInstall(true, true)`.
 
+Before a release: run the live checks that match what changed (`CLAUDE.md` lists which; `live:switch` always), on a
+build of the release commit.
+
+After it publishes, verify the installed app **read-only**: `scripts/post-install-check.sh` (version, Gatekeeper,
+notarization, stapling, which executable runs, LaunchServices registrations; it never launches or signals the app).
+Before restarting a running IDX onto the new version, look at its database read-only
+(`sqlite3 -readonly "$HOME/Library/Application Support/IDX/idx.db"`, for example `PRAGMA integrity_check;` and
+`PRAGMA user_version;`). Migrations are append-only and run on the first start of the new version, so this is the last
+look at the pre-upgrade file. Never write to, copy over or delete the live data folder.
+
 ## The gate
 
 ```sh
 pnpm typecheck && pnpm test && pnpm build
 ```
 
+(Run them as separate commands when you want a clear failure point; `pnpm test -- --maxWorkers=3` keeps a busy Mac usable.)
+
 Run it before every commit. CI (`.github/workflows/ci.yml`) runs the same on ubuntu-latest for pushes to
 `main` and for pull requests, as parallel jobs (`check`: typecheck, non-renderer tests, build; `renderer-test`: 4
 vitest shards) behind one required wrapper check named `gate` (about 3 min wall-clock, down from about 5.5).
 
-## Live tests
+## Live checks (scratch app, fake CLIs)
+
+Release-time checks that drive a hidden scratch `IDX Dev` (fresh data dir and HOME, fake drivers, CDP only; never your
+data, Keychain or screen). Run `pnpm build` first, then any of them, each as `pnpm live:<name> [outDir]`. The root
+`package.json` lists them; `CLAUDE.md` says which release-time changes need which.
+
+| Command | What it checks |
+|---|---|
+| `live:switch` | startup, chat switching, pop-out, the ⌘W chain, sandboxes, window placement (grouping, lock, Move to Window, Bring Here) |
+| `live:menus` | every menu, tooltip and list stays inside the window, next to its trigger |
+| `live:layout` | hostile content and size matrix: no overflow, clipping, overlap |
+| `live:draft` | a new chat is a draft until the first send; the chips' model reaches the CLI |
+| `live:lifecycle` | chat CLIs start on send, stop when idle, no orphans, memory budget |
+| `live:terminals` | 120 terminals across 3 windows: hooks, paste, flood, relaunch, SIGKILL relaunch |
+| `live:scatter` | terminal/TUI size and visibility |
+| `live:titles` | short chat names, CLI title upgrade, rename always wins |
+| `live:archive` | archive, toast, Archive page, restore in place |
+| `live:shortcuts` | shortcuts guide and adaptive hints |
+| `live:approvals` | smart approvals: risk judge, timeout default, away auto-allow, log |
+| `live:trust` | Careful / Balanced / Full access and pre-trust |
+| `live:transcript` | transcript shapes (migrated sandboxes, screenshots, /compact, hooks) |
+| `live:dock` | the Dock menu and window titles |
+
+## Live tests against real services
 
 Tests that talk to real services are skipped unless `IDX_LIVE=1`. Run them per package, for example:
 
@@ -109,8 +150,9 @@ your logged-in account, which spends tokens.
 
 ## Profiles, storage, lockfile
 
-- Profiles are env maps applied to a session's provider process. `personal` = Claude with no extra env (seeded).
-  A Gemini profile uses `gemini` over ACP (or `agy`, terminal-only unless it is a business account). Settings ▸ Accounts replaces Profiles once PR #28 ships.
+- Accounts (Settings ▸ Accounts; stored as `profiles`) are env maps applied to a session's provider process. `personal` = Claude
+  with no extra env (seeded). Account kinds include Claude, Gemini, `agy` (terminal-only unless a business account) and
+  Custom endpoint (an AI gateway or local models such as Ollama).
 - SQLite database: `<data>/idx.db` (projects, sessions, windows, profiles, message cache). Claude transcripts
   stay in `~/.claude/projects`.
 - `<data>/host.json` is the host lockfile, mode `0600`: `{ pid, port, token, version, protocol, startedAt }`.
@@ -119,7 +161,7 @@ your logged-in account, which spends tokens.
 
 ## Where secrets live
 
-Profile env values (e.g. `GEMINI_API_KEY` from Settings ▸ Profiles) are never stored as plaintext in `idx.db` (IDX-34).
+Account env values (e.g. `GEMINI_API_KEY` from Settings ▸ Accounts) are never stored as plaintext in `idx.db` (IDX-34).
 
 - **In `idx.db`:** `profiles.env` holds `{ "NAME": { "kind": "secret", "ref": "<uuid>" } }`. The value is AES-256-GCM
   ciphertext in the `secrets` table (the row id is the AAD), plus the masked hint the UI already shows (`••••56`).
@@ -147,7 +189,7 @@ Profile env values (e.g. `GEMINI_API_KEY` from Settings ▸ Profiles) are never 
 - **Fail closed:** if `safeStorage` is unavailable (or on Linux it would use the `basic_text` backend, i.e. a hard-coded
   password), the host refuses to save secrets and Settings shows why. Nothing falls back to plaintext.
 - **Lost or foreign key:** if `secrets.key` was deleted, comes from another Mac or user, or the Keychain item is gone,
-  the host stays `unavailable` and never adopts a newly made key over the keys it already holds. Settings ▸ Profiles
+  the host stays `unavailable` and never adopts a newly made key over the keys it already holds. Settings ▸ Accounts
   shows **Reset saved keys…**: after a confirmation, main calls `secrets.reset` (the host deletes every sealed value,
   the key check and every profile env ref) and deletes `secrets.key`; the next save makes a new key. The old keys
   cannot be recovered without their key, so you enter them again.
@@ -156,6 +198,11 @@ Profile env values (e.g. `GEMINI_API_KEY` from Settings ▸ Profiles) are never 
 - **Tests / CLI without the desktop:** `IDX_INSECURE_SECRETS=1` makes the host use a raw key in
   `<data>/secrets.insecure.key` (`0600`). Anyone who can read the data folder can read the secrets; the app never sets it.
   A host started without a provider token (and without this flag) can read no secrets and save none.
+
+## Licence status
+
+IDX is private and proprietary: all rights reserved (see `LICENSE`; `package.json` says `UNLICENSED`). It is not open
+source. The licence may change: whether to open it is undecided, and nothing public should say otherwise until it is.
 
 ## Uninstall
 

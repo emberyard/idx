@@ -1,0 +1,114 @@
+import { act, screen, waitFor, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { PERMISSIONS } from '#config';
+import { createFakeHost } from '../test/fakeHost';
+import { getPreloadMock } from '../test/preloadMock';
+import { renderWithIdx } from '../test/render';
+import { usePrefs } from '../theme/prefs';
+import { DriftBanner, PermissionsCenter, PermissionsIntro, PermissionsWatcher, usePermissions } from './Permissions';
+
+type Status = 'granted' | 'denied' | 'not-asked' | 'unknown';
+/** A fake macOS: statuses in a map, `grant` flips one, nothing real is touched. */
+function fakeMac(initial: Record<string, Status> = {}) {
+  const status: Record<string, Status> = { ...initial };
+  const calls: string[] = [];
+  const p = getPreloadMock().permissions;
+  (p.list as unknown as { mockImplementation(f: () => Promise<unknown>): void }).mockImplementation(async () => PERMISSIONS.defs.map((d) => ({ id: d.id, status: status[d.id] ?? 'not-asked' })));
+  (p.grant as unknown as { mockImplementation(f: (id: string) => Promise<unknown>): void }).mockImplementation(async (id: string) => { calls.push(`grant:${id}`); status[id] = 'granted'; return { id, status: 'granted' }; });
+  (p.openPane as unknown as { mockImplementation(f: (id: string) => Promise<boolean>): void }).mockImplementation(async (id: string) => { calls.push(`pane:${id}`); return true; });
+  return { status, calls };
+}
+
+beforeEach(() => { usePermissions.setState({ states: {}, loaded: false }); });
+
+describe('Settings ▸ Mac permissions (IDX-209)', () => {
+  it('lists the three groups with plain-words status, explains inheritance, and Grant now asks only when pressed', async () => {
+    const mac = fakeMac({ fullDisk: 'granted' });
+    const { user } = renderWithIdx(<PermissionsCenter />);
+    const row = await screen.findByText('Notifications');
+    expect(row).toBeInTheDocument();
+    expect(screen.getByText(PERMISSIONS.inheritance)).toBeInTheDocument();
+    for (const g of ['Recommended', 'Optional', 'IDX never asks for']) expect(screen.getByRole('heading', { name: g })).toBeInTheDocument();
+    expect(mac.calls).toEqual([]); // reading statuses asked nothing
+    const fda = document.querySelector('[data-perm-row="fullDisk"]') as HTMLElement;
+    expect(within(fda).getByText('Granted')).toBeInTheDocument();
+    expect(within(fda).queryByRole('button', { name: /Grant now/ })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Grant now: Notifications' }));
+    await waitFor(() => expect(mac.calls).toEqual(['grant:notifications']));
+    await waitFor(() => expect(within(document.querySelector('[data-perm-row="notifications"]') as HTMLElement).getByText('Granted')).toBeInTheDocument());
+    await user.click(within(fda).getByRole('button', { name: 'Open System Settings: Full Disk Access' }));
+    expect(mac.calls.at(-1)).toBe('pane:fullDisk');
+    const screenRec = document.querySelector('[data-perm-row="screenRecording"]') as HTMLElement;
+    expect(within(screenRec).queryByRole('button', { name: /Grant now/ })).toBeNull();
+  });
+
+  it('Automation guard defaults off and saves to the host setting', async () => {
+    fakeMac();
+    const client = createFakeHost({ 'settings.get': () => ({ sandboxCleanupDays: 0 }), 'settings.set': (p) => ({ sandboxCleanupDays: 0, ...p }) });
+    const { user } = renderWithIdx(<PermissionsCenter />, { client });
+    const box = await screen.findByRole('checkbox', { name: PERMISSIONS.automationGuard.label });
+    await waitFor(() => expect(box).not.toBeDisabled());
+    expect(box).not.toBeChecked();
+    await user.click(box);
+    expect(client.calls.find((c) => c.method === 'settings.set')?.params).toEqual({ agentsControlMacApps: true });
+  });
+
+  it('Set up all recommended explains each step before its prompt, is skippable, and finishes', async () => {
+    const mac = fakeMac();
+    const { user } = renderWithIdx(<PermissionsCenter />);
+    await screen.findByText('Notifications');
+    await user.click(screen.getByRole('button', { name: 'Set up all recommended' }));
+    let dlg = await screen.findByRole('dialog');
+    expect(within(dlg).getByText(/\(1 of 5\): Full Disk Access/)).toBeInTheDocument();
+    expect(within(dlg).getByText(PERMISSIONS.setup.pane)).toBeInTheDocument();
+    expect(mac.calls).toEqual([]); // explained first, nothing asked yet
+    await user.click(within(dlg).getByRole('button', { name: 'Skip this one' }));
+    dlg = await screen.findByRole('dialog');
+    expect(within(dlg).getByText(/\(2 of 5\): Notifications/)).toBeInTheDocument();
+    expect(within(dlg).getByText(PERMISSIONS.setup.prompt)).toBeInTheDocument();
+    expect(mac.calls).toEqual([]);
+    await user.click(within(dlg).getByRole('button', { name: 'Grant now' }));
+    await waitFor(() => expect(mac.calls).toEqual(['grant:notifications']));
+    await user.click(await within(dlg).findByRole('button', { name: 'Next' }));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Stop for now' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(usePrefs.getState().permissionsIntroSeen).toBe(true);
+  });
+
+  it('first run offers the walk once; Skip is remembered and it does not come back', async () => {
+    fakeMac();
+    const { user } = renderWithIdx(<><PermissionsWatcher /><PermissionsIntro /></>);
+    const dlg = await screen.findByRole('dialog', { name: PERMISSIONS.setup.title });
+    await user.click(within(dlg).getByRole('button', { name: 'Skip for now' }));
+    expect(usePrefs.getState().permissionsIntroSeen).toBe(true);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('first run stays away when everything recommended is already granted', async () => {
+    fakeMac({ fullDisk: 'granted', notifications: 'granted', 'files.desktop': 'granted', 'files.documents': 'granted', 'files.downloads': 'granted' });
+    renderWithIdx(<><PermissionsWatcher /><PermissionsIntro /></>);
+    await act(async () => {});
+    await waitFor(() => expect(usePermissions.getState().loaded).toBe(true));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+describe('Drift banner (IDX-209)', () => {
+  it('appears when a permission seen granted is revoked, fixes in one click, and can be dismissed', async () => {
+    const mac = fakeMac({ fullDisk: 'granted', accessibility: 'granted' });
+    const { user } = renderWithIdx(<><PermissionsWatcher /><DriftBanner /></>);
+    await waitFor(() => expect(usePrefs.getState().permissionsSeenGranted).toEqual({ fullDisk: true, accessibility: true }));
+    expect(document.querySelector('[data-perm-drift]')).toBeNull();
+    mac.status.fullDisk = 'denied'; // a macOS update resets it
+    mac.status.accessibility = 'denied';
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    const banner = await screen.findByRole('status');
+    expect(within(banner).getByText('2 permissions were turned off')).toBeInTheDocument();
+    await user.click(within(banner).getByRole('button', { name: 'Fix: Full Disk Access' }));
+    expect(mac.calls).toEqual(['pane:fullDisk']);
+    await user.click(within(banner).getByRole('button', { name: 'Dismiss' }));
+    expect(document.querySelector('[data-perm-drift]')).toBeNull();
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    expect(document.querySelector('[data-perm-drift]')).toBeNull();
+  });
+});

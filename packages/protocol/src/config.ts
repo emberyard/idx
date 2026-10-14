@@ -136,12 +136,11 @@ export const CHAT_TITLE = {
 } as const;
 /**
  * Host setting default: archive sandboxes idle this many days at host start (0 = never). IDX-191: Never. Nothing is cleaned
- * up unless the person chooses it, because "people would assume it exists, then suddenly see it's gone".
+ * up unless the person chooses it, because "people would assume it exists, then suddenly see it's gone". Before IDX-191
+ * the default was 14 days; database migration v16 (migrations.ts) clears a stored value of exactly 14.
  */
 export const SANDBOX_CLEANUP_DEFAULT_DAYS = 0;
 export const SANDBOX_CLEANUP_MAX_DAYS = 3650;
-/** The default before IDX-191. Database migration v16 clears a stored value of exactly this (see migrations.ts). */
-export const SANDBOX_CLEANUP_LEGACY_DEFAULT_DAYS = 14;
 /** Settings > General > "Archive idle sandboxes after": Never first; a saved custom number is added to the list. */
 export const SANDBOX_CLEANUP_CHOICES: readonly number[] = [0, 14, 30, 90, 180, 365];
 export const SANDBOX_CLEANUP_COPY = {
@@ -438,8 +437,6 @@ export const TERMINAL_CHATS = {
   recentDays: 14,
   /** Rows read per folder before filtering out chats IDX already holds (so IDX's own chats never hide terminal ones). */
   scanLimit: 200,
-  /** Longest chat title taken from a transcript's summary. */
-  titleMax: 120,
 } as const;
 
 /**
@@ -486,8 +483,6 @@ export const PHONE_ACCESS = {
   startupOverride: { remoteControlAtStartup: false },
   /** Remote session title: `<project> — <chat title>`; a chat without its own title yet lets the CLI name it from the prompt. */
   nameSeparator: ' — ',
-  /** Terminal handoff flag used by the fallback "Continue on phone". */
-  terminalFlag: '--remote-control',
 } as const;
 export type PhoneAccessDefault = (typeof PHONE_ACCESS.defaults)[number];
 const CLAUDE_CLIENT_APP_PREFIX = 'idx';
@@ -502,7 +497,7 @@ export function claudeExecutable(home: string, env: Readonly<Record<string, stri
  * IDX-46/47: where and how the host finds the `claude` CLI, and how it checks it before the first chat.
  * Resolution order: Settings ▸ Claude Code path, then `$IDX_CLAUDE_PATH`, then the user's login-shell PATH (a GUI
  * app does not inherit it), then `candidateDirs` (and every `nvmVersionsDir/<version>/bin`, newest first).
- * CLI facts verified 2026-10-11 against Claude Code 2.1.295 (`claude --help`, `claude auth status --help`,
+ * CLI facts verified 2026-10-14 against Claude Code 2.1.295 and 2.1.296 (`claude --help`, `claude auth status --help`,
  * `claude auth login --help`) and code.claude.com/docs/en/setup.
  */
 export const CLAUDE_CLI = {
@@ -765,10 +760,6 @@ export const MODELS = {
     separator: ' · ',
   },
   /**
-   * IDX-97: a model id typed into the Gemini model menu (one the CLI does not list yet), saved on the account
-   * (`AccountConfig.models`, comma separated) and passed to the CLI exactly like a listed one (ACP session/set_model).
-   */
-  /**
    * IDX-153: publicly available models the CLI's own list may not carry yet, so nobody types ids. Curated here (the one
    * place a model id may be written); verified live against the vendor's model docs on 2026-10-14. A row is dropped
    * automatically once the CLI lists the same id (dedupe by id). `name` is the vendor's display name.
@@ -781,6 +772,10 @@ export const MODELS = {
     ] as readonly EarlyModel[],
     claude: [] as readonly EarlyModel[],
   },
+  /**
+   * IDX-97: a model id typed into the Gemini model menu (one the CLI does not list yet), saved on the account
+   * (`AccountConfig.models`, comma separated) and passed to the CLI exactly like a listed one (ACP session/set_model).
+   */
   custom: {
     menuItem: 'Custom model id…',
     menuLabel: 'Custom',
@@ -919,7 +914,6 @@ export const RENDERER = {
   /** The transcript follows new output while scrolled within this distance (px) of the bottom; further up shows "Jump to latest". */
   followLatestPx: 48,
   historyLimit: 200,
-  filePickerLimit: 50,
   paletteLimit: 40,
   terminalInitial: { cols: 80, rows: 24 },
   /** IDX-104: a window asked (from another window) to start a new chat waits at most this long for its own boot. */
@@ -960,7 +954,7 @@ export const RENDERER = {
   toolSummaryPairs: 3,
   /** WebSearch steps list at most this many result links. */
   toolSearchLinksShown: 8,
-  /** A project dragged out from the strip menu opens its new window this far (px) down and right of this one. */
+  /** A project dragged out of the project strip into a new window opens it this far (px) down and right of this one. */
   newWindowOffsetPx: 40,
   /** Costs above zero but under this show as "<$0.01" (they would round to $0.00). */
   costShownMinUsd: 0.005,
@@ -970,11 +964,6 @@ export const RENDERER = {
   paletteRecencyMaxBoost: 5,
   /** Composer toolbar: flex-shrink weights that make the chips give way one at a time (profile, model, mode). */
   toolbarShrinkSteps: [1_000_000, 1_000, 1],
-  /**
-   * Decision D1 (IDX-37): quick chats (⌘N sandboxes) live in the sidebar's "Chats" list, newest first; the strip holds
-   * folders plus chats pinned to it. The list shows this many rows before "Show all N chats…".
-   */
-  chatsList: { visible: 8 },
   /**
    * IDX-66 project-first navigation. `quickChatsVisible`: the sidebar's Quick chats section shows this many (plus any
    * waiting on you) until "Show all". `homeQuickChats`: quick chats listed on the projects home before "Show all".
@@ -1254,13 +1243,13 @@ export const ATTENTION = {
 /**
  * About and licences (IDX-33). The three sentences are verbatim from the terms pass (Confluence 224723366,
  * "Terms & compliance — IDX", site copy + footer), with the display name from PRODUCT_NAME.
- * P1 (IDX-37, Rahul 2026-10-12): the app's own source licence is Apache-2.0 (repo-root LICENSE). The repo stays
- * private until a separate decision; About shows the licence and its text either way.
+ * IDX-212 (Rahul 2026-10-14): IDX is private and proprietary ("All rights reserved", repo-root LICENSE, package.json
+ * UNLICENSED). Open source is undecided; do not describe IDX as open source anywhere. About shows the notice and its text.
  */
 export const ABOUT = {
   /** Shown in About and on the macOS bundle (MAC_BUNDLE_INFO.copyright reads this). */
-  copyright: 'Copyright © 2026 emberyard',
-  licence: { spdx: 'Apache-2.0', name: 'Apache License 2.0', url: 'https://www.apache.org/licenses/LICENSE-2.0' },
+  copyright: 'Copyright © 2026 Rahul Soni',
+  licence: { spdx: 'UNLICENSED', name: 'All rights reserved' },
   /** Native app menu ▸ About sends this renderer command: it opens Settings ▸ About (not the bare native panel). */
   menuCommand: 'show-about',
   siteUrl: 'https://emberyard.github.io/idx-site/',
@@ -1359,8 +1348,6 @@ export const AGY_CHAT = {
  * (AGY_CHAT above has the evidence).
  */
 export const GEMINI_SIGN_IN = {
-  envKey: 'GEMINI_API_KEY',
-  defaultMethod: 'api-key',
   methods: [
     { id: 'api-key', label: 'Gemini API key (recommended by Google)', description: 'Runs the gemini CLI with your own key from Google AI Studio.' },
     { id: 'agy-business', label: 'Antigravity — business account (Gemini Enterprise, Google Cloud or Workspace)', description: 'Runs agy in the chat view. Your administrator\'s terms apply. Sign in to agy with "Business account" first.' },
@@ -1371,7 +1358,7 @@ export type GeminiSignIn = (typeof GEMINI_SIGN_IN.methods)[number]['id'];
 
 /**
  * IDX-38: the `gemini` CLI (Gemini CLI, @google/gemini-cli) driven over the Agent Client Protocol (`gemini --acp`,
- * JSON-RPC over stdio). Verified against gemini 0.63.0 + ACP protocol v1 on 2026-10-13: initialize → authMethods
+ * JSON-RPC over stdio). Verified against gemini 0.63.0 and 0.64.0 + ACP protocol v1 (0.64.0 re-checked 2026-10-14; 0.65 is a preview, newer than `verified`): initialize → authMethods
  * (oauth-personal | gemini-api-key | vertex-ai | gateway), session/new|load|prompt|cancel|set_mode|set_model,
  * session/request_permission, session/update (agent_message_chunk, agent_thought_chunk, tool_call, tool_call_update,
  * available_commands_update, user_message_chunk on load). Docs: geminicli.com/docs, agentclientprotocol.com.
@@ -1435,9 +1422,7 @@ export const GEMINI_CLI = {
   /** Env var that relocates the Gemini home (the CLI joins `.gemini` onto it); IDX honours it when it reads settings. */
   homeEnv: 'GEMINI_CLI_HOME',
   apiKeyEnv: 'GEMINI_API_KEY',
-  vertexEnv: ['GOOGLE_GENAI_USE_VERTEXAI', 'GOOGLE_CLOUD_PROJECT', 'GOOGLE_APPLICATION_CREDENTIALS'] as readonly string[],
   installDocsUrl: 'https://geminicli.com/docs/get-started/installation/',
-  authDocsUrl: 'https://geminicli.com/docs/get-started/authentication/',
   /** Google AI Studio: a free Gemini API key (free tier: Flash models, daily request cap; geminicli.com quota page). */
   apiKeyUrl: 'https://aistudio.google.com/apikey',
   /** Run in the built-in terminal by "Sign in": the CLI's own first-run auth picker (Google's flow, not IDX's). */
@@ -1483,7 +1468,7 @@ export const GEMINI = {
  * PTY status markers for the Gemini-family CLIs, as regex sources (compiled case-insensitive).
  * `needsYou` = waiting for approval, `working` = a turn is running, `idlePrompt` = the input box
  * is back (empty = rely on quiet time alone). Edit here when a CLI changes its wording.
- * gemini: strings verified in the @google/gemini-cli 0.62.0 bundle.
+ * gemini: strings verified in the @google/gemini-cli 0.64.0 bundle (2026-10-14).
  * agy: strings verified in the agy 1.3.3 binary; the docs (antigravity.google/docs/cli/reference)
  * only document the y / n approve keys (confirm.yes / confirm.no), not the prompt text.
  */
@@ -1993,7 +1978,7 @@ export const CHAT_PROCESSES = {
   },
   /** How often the host looks for idle chats. */
   checkIntervalMs: 30_000,
-  /** ticket 176: a chat with no message that sat idle this long is archived (reason "empty"). */
+  /** ticket 176 / IDX-192: with Settings ▸ Diagnostics ▸ Tidy up empty chats on (off by default), a chat with no message that sat idle this long is archived (reason "empty"). */
   emptyChatIdleMs: 10 * 60_000,
   /** SIGTERM → SIGKILL grace when a process group is stopped. */
   killGraceMs: 3000,
@@ -2536,7 +2521,7 @@ export const TRUST = {
     granted: 'Full Disk Access is on.',
     notGranted: 'Full Disk Access is off.',
     unknown: 'Could not tell whether Full Disk Access is on.',
-    never: 'IDX never asks for Screen Recording, Camera, Microphone, Accessibility or Automation.',
+    never: 'IDX never asks for Screen Recording, Input Monitoring, Contacts, Calendars, Photos or Location. Settings ▸ Permissions lists everything else.',
     open: 'Open Full Disk Access',
     openPrivacy: 'Open Privacy & Security',
     introTitle: 'Fewer macOS prompts',
@@ -2544,6 +2529,143 @@ export const TRUST = {
     skip: 'Skip for now',
   },
 } as const;
+
+// ---- Permissions center (IDX-209): every macOS permission IDX or its agents may touch, in plain words ----
+
+export const PERMISSION_STATUSES = ['granted', 'denied', 'not-asked', 'unknown'] as const;
+export type PermissionStatus = (typeof PERMISSION_STATUSES)[number];
+export type PermissionGroup = 'recommended' | 'optional' | 'never';
+/** `prompt` = a deliberate click makes macOS show its own question; `pane` = only System Settings can change it. */
+export type PermissionHow = 'prompt' | 'pane';
+/** `live` = read without any prompt; `remembered` = macOS gives no way to read it, IDX keeps the answer it saw; `none` = unknowable. */
+export type PermissionDetect = 'live' | 'remembered' | 'none';
+export interface PermissionDef {
+  id: string;
+  group: PermissionGroup;
+  name: string;
+  /** What it lets agents and IDX do, in plain words. */
+  enables: string;
+  how: PermissionHow;
+  detect: PermissionDetect;
+  /** Key into `PERMISSIONS.panes`; null = nothing to open. */
+  pane: string | null;
+  /** One-line advice. */
+  advice: string;
+  risk: string;
+  /** Recommended setting for a careful user / for the maximum mode. */
+  careful: 'grant' | 'skip';
+  max: 'grant' | 'skip';
+  /** Part of "Set up all recommended" (in this order). */
+  setup?: boolean;
+  /** Automation only: the app being controlled (bundle name used in the prompt). */
+  target?: string;
+}
+
+const P = (d: PermissionDef): PermissionDef => d;
+export const PERMISSIONS = {
+  section: 'Mac permissions',
+  intro: 'These are the things macOS keeps behind a question. IDX asks only when you press a button here, and explains each one first. Nothing on this page changes by itself.',
+  inheritance: 'Agents run inside IDX, so they act with IDX\'s permissions. Granting one here gives every agent that power, in every project. Grant only what you want agents to be able to do.',
+  groups: {
+    recommended: { title: 'Recommended', help: 'Make everyday work quiet: fewer surprise questions from macOS.' },
+    optional: { title: 'Optional', help: 'Only if you want agents to do these things.' },
+    never: { title: 'IDX never asks for', help: 'Shown so you can see them. IDX does not need them and never triggers them.' },
+  },
+  status: { granted: 'Granted', denied: 'Not granted', 'not-asked': 'Not asked yet', unknown: 'Unknown' } as Record<PermissionStatus, string>,
+  buttons: { grant: 'Grant now', openSettings: 'Open System Settings', recheck: 'Check again' },
+  /** Fixed System Settings destinations (the renderer sends an id, never a URL). Panes marked 🟡 in the Confluence map are best-effort deep links. */
+  panes: {
+    fullDisk: 'x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles',
+    files: 'x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders',
+    notifications: 'x-apple.systempreferences:com.apple.Notifications-Settings.extension',
+    automation: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Automation',
+    accessibility: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility',
+    screenRecording: 'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture',
+    inputMonitoring: 'x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent',
+    camera: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Camera',
+    microphone: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone',
+    localNetwork: 'x-apple.systempreferences:com.apple.preference.security?Privacy_LocalNetwork',
+    contacts: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Contacts',
+    calendars: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars',
+    photos: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Photos',
+    location: 'x-apple.systempreferences:com.apple.preference.security?Privacy_LocationServices',
+    loginItems: 'x-apple.systempreferences:com.apple.LoginItems-Settings.extension',
+    firewall: 'x-apple.systempreferences:com.apple.Network-Settings.extension',
+    privacy: 'x-apple.systempreferences:com.apple.preference.security',
+  } as Record<string, string>,
+  /** The folder a `files.*` row reads once, on a click, to make macOS ask (relative to the home folder). */
+  folders: { 'files.desktop': 'Desktop', 'files.documents': 'Documents', 'files.downloads': 'Downloads' } as Record<string, string>,
+  /** Apps the Automation rows can target. `process` = the name `pgrep -x` sees (a not-running app is never launched by IDX). */
+  automationApps: {
+    'automation.systemEvents': { app: 'System Events', process: 'System Events' },
+    'automation.finder': { app: 'Finder', process: 'Finder' },
+    'automation.terminal': { app: 'Terminal', process: 'Terminal' },
+    'automation.chrome': { app: 'Google Chrome', process: 'Google Chrome' },
+  } as Record<string, { app: string; process: string }>,
+  /** osascript error numbers: -1743 = not allowed, -600 = the app is not running. */
+  osascript: { denied: '-1743', notRunning: '-600', timeoutMs: 20_000 },
+  /** Longest permission id the bridge accepts, and the timeout of the quick read-only probes (pgrep, socketfilterfw). */
+  idMax: 64,
+  probeTimeoutMs: 3000,
+  /** Local Network is asked by a first connection to a private-range address; this port is only ever dialled once, on a click. */
+  localNetworkProbe: { port: 9, timeoutMs: 1500 },
+  /** Re-check cadence for drift while a window stays focused (no prompts; reads only). */
+  driftRecheckMs: 60_000,
+  driftBanner: {
+    title: (n: number) => (n === 1 ? 'A permission was turned off' : `${n} permissions were turned off`),
+    body: 'These were on before and macOS now says no (a macOS update or System Settings can do that). Agents lose that ability until it is back.',
+    fix: 'Fix',
+    dismiss: 'Dismiss',
+  },
+  setup: {
+    title: 'Set up permissions',
+    intro: 'IDX can ask macOS for the recommended permissions now, one at a time, so nothing surprises you later. Each step explains what will happen before the macOS question appears. You can skip any step or stop and continue later from Settings ▸ Mac permissions.',
+    start: 'Start',
+    skipStep: 'Skip this one',
+    stop: 'Stop for now',
+    next: 'Next',
+    done: 'All set',
+    doneBody: 'You can change any of this later in Settings ▸ Mac permissions.',
+    willHappen: 'What happens when you press the button',
+    prompt: 'macOS will show its own question. Choose Allow.',
+    pane: 'System Settings will open. Switch IDX on in the list, then come back.',
+  },
+  automationGuard: {
+    label: 'Let agents control other Mac apps (AppleScript)',
+    help: 'Off: IDX tells agents not to use osascript or System Events, blocks the attempt, and records it in Diagnostics. On: agents may try, and macOS asks you once per app.',
+    /** Appended to Claude\'s system prompt while the guard is off. */
+    promptNote: 'Do not run osascript, AppleScript, JXA or anything that controls other Mac apps (System Events, Finder, Terminal, browsers). The user has switched this off in IDX because each attempt opens a macOS permission pop-up. Use shell commands and file tools instead, or say what you would have scripted and ask the user.',
+    blockedReason: 'IDX: controlling other Mac apps is turned off (Settings ▸ Mac permissions ▸ "Let agents control other Mac apps"). Use shell commands or file tools instead.',
+    /** A Bash command that scripts other apps. */
+    commandPattern: /(^|[\s;&|`(])(?:\/usr\/bin\/)?(?:osascript|osacompile|jxa)\b|\bopen\s+-a\s+["']?System Events|\btell\s+application\s+["']System Events/i,
+    diagnosticsLine: (blocked: boolean) => `automation guard: an agent tried osascript (${blocked ? 'blocked' : 'allowed'})`,
+  },
+  defs: [
+    P({ id: 'fullDisk', group: 'recommended', name: 'Full Disk Access', enables: 'Lets IDX and every agent read and write anywhere you can, including Desktop, Documents, Downloads and drives, without macOS asking folder by folder.', how: 'pane', detect: 'live', pane: 'fullDisk', advice: 'The one switch that removes most pop-ups. Press the button, then switch IDX on in the list.', risk: 'Agents can read any file you can read, including private ones. Combine with a careful trust level if that worries you.', careful: 'skip', max: 'grant', setup: true }),
+    P({ id: 'notifications', group: 'recommended', name: 'Notifications', enables: 'Lets IDX tell you when a chat needs you or finishes, even while you are in another app.', how: 'prompt', detect: 'remembered', pane: 'notifications', advice: 'Turn on, so you never have to watch a chat.', risk: 'None beyond banners appearing.', careful: 'grant', max: 'grant', setup: true }),
+    P({ id: 'files.desktop', group: 'recommended', name: 'Desktop folder', enables: 'Lets IDX and agents list and read your Desktop. Not needed if Full Disk Access is on.', how: 'prompt', detect: 'remembered', pane: 'files', advice: 'Needed only if you skip Full Disk Access and keep projects on the Desktop.', risk: 'Agents can see what is on your Desktop.', careful: 'skip', max: 'grant', setup: true }),
+    P({ id: 'files.documents', group: 'recommended', name: 'Documents folder', enables: 'Lets IDX and agents list and read your Documents. Not needed if Full Disk Access is on.', how: 'prompt', detect: 'remembered', pane: 'files', advice: 'Needed only if you skip Full Disk Access and keep projects in Documents.', risk: 'Agents can see your documents.', careful: 'skip', max: 'grant', setup: true }),
+    P({ id: 'files.downloads', group: 'recommended', name: 'Downloads folder', enables: 'Lets IDX and agents list and read your Downloads. Not needed if Full Disk Access is on.', how: 'prompt', detect: 'remembered', pane: 'files', advice: 'Useful when you ask an agent to work on a file you just downloaded.', risk: 'Agents can see your downloads.', careful: 'skip', max: 'grant', setup: true }),
+    P({ id: 'automation.systemEvents', group: 'optional', name: 'Control System Events', enables: 'Lets agents click, type and read the screen\'s menus through AppleScript (osascript). This is what caused the "control System Events" pop-up.', how: 'prompt', detect: 'remembered', pane: 'automation', advice: 'Leave off unless you want agents to drive Mac apps. If you turn it on, also switch on "Let agents control other Mac apps" below.', risk: 'High: System Events can press buttons in any app and read what apps show.', careful: 'skip', max: 'grant', target: 'System Events' }),
+    P({ id: 'automation.finder', group: 'optional', name: 'Control Finder', enables: 'Lets agents move, trash and reveal files through Finder, and read Finder windows.', how: 'prompt', detect: 'remembered', pane: 'automation', advice: 'Skip unless you want agents to manage files through Finder.', risk: 'Medium: Finder can move or trash files.', careful: 'skip', max: 'grant', target: 'Finder' }),
+    P({ id: 'automation.terminal', group: 'optional', name: 'Control Terminal', enables: 'Lets agents open and type into Terminal windows.', how: 'prompt', detect: 'remembered', pane: 'automation', advice: 'Skip. IDX has its own terminals.', risk: 'High: anything typed into Terminal runs as you.', careful: 'skip', max: 'grant', target: 'Terminal' }),
+    P({ id: 'automation.chrome', group: 'optional', name: 'Control Google Chrome', enables: 'Lets agents read and drive Chrome tabs through AppleScript. Chrome must be open when you press the button.', how: 'prompt', detect: 'remembered', pane: 'automation', advice: 'Skip. IDX has its own browser with a safer remote-control path.', risk: 'High: Chrome tabs hold your logged-in sessions.', careful: 'skip', max: 'grant', target: 'Google Chrome' }),
+    P({ id: 'accessibility', group: 'optional', name: 'Accessibility', enables: 'Lets an app press keys and clicks for you. Only needed by tools that drive other apps with the keyboard and mouse.', how: 'prompt', detect: 'live', pane: 'accessibility', advice: 'Skip unless a tool you use asks for it.', risk: 'High: a program with Accessibility can control any app and read what you type into it.', careful: 'skip', max: 'grant' }),
+    P({ id: 'camera', group: 'optional', name: 'Camera', enables: 'Lets a web page open in IDX\'s built-in browser use the camera. Agents and chats never use it.', how: 'prompt', detect: 'live', pane: 'camera', advice: 'Grant only if you test video calls in the built-in browser.', risk: 'Any page you allow in the built-in browser can see the camera.', careful: 'skip', max: 'grant' }),
+    P({ id: 'microphone', group: 'optional', name: 'Microphone', enables: 'Lets a web page open in IDX\'s built-in browser use the microphone. Agents and chats never use it.', how: 'prompt', detect: 'live', pane: 'microphone', advice: 'Grant only if you test voice features in the built-in browser.', risk: 'Any page you allow in the built-in browser can hear you.', careful: 'skip', max: 'grant' }),
+    P({ id: 'localNetwork', group: 'optional', name: 'Local Network', enables: 'Lets IDX and agents reach other devices on your home or office network (a dev server on another machine, a NAS, a phone).', how: 'prompt', detect: 'none', pane: 'localNetwork', advice: 'Grant if you work with machines on your network. macOS will not tell IDX the answer, so the status stays Unknown.', risk: 'Agents can talk to devices on your network.', careful: 'skip', max: 'grant' }),
+    P({ id: 'volumes', group: 'optional', name: 'Removable and network drives', enables: 'Lets IDX and agents use USB drives, SD cards and network shares. Full Disk Access does not cover network shares.', how: 'pane', detect: 'none', pane: 'files', advice: 'macOS asks the first time a drive is used. Pre-grant it in System Settings if you want no surprise.', risk: 'Agents can read whatever is on the drive.', careful: 'skip', max: 'grant' }),
+    P({ id: 'loginItem', group: 'optional', name: 'Open at login', enables: 'Starts IDX when you sign in to your Mac so chats and the phone link are ready.', how: 'prompt', detect: 'live', pane: 'loginItems', advice: 'Turn on if IDX is always part of your day.', risk: 'None. macOS shows a banner that a login item was added.', careful: 'skip', max: 'grant' }),
+    P({ id: 'firewall', group: 'optional', name: 'Firewall: incoming connections', enables: 'When the Mac firewall is on, macOS asks "accept incoming connections?" whenever a dev server an agent starts begins listening. That question names node, not IDX, and unsigned tools ask again each time.', how: 'pane', detect: 'live', pane: 'firewall', advice: 'IDX cannot answer these for node. To stop them, add node as allowed in the firewall options, or keep dev servers on localhost.', risk: 'Allowing node means anything running under node may accept connections from the network.', careful: 'skip', max: 'skip' }),
+    P({ id: 'screenRecording', group: 'never', name: 'Screen Recording', enables: 'Would let an app see everything on your screen. IDX captures only its own windows over the debugging channel and never needs this.', how: 'pane', detect: 'live', pane: 'screenRecording', advice: 'Leave off.', risk: 'Very high: the whole screen, including passwords on display.', careful: 'skip', max: 'skip' }),
+    P({ id: 'inputMonitoring', group: 'never', name: 'Input Monitoring', enables: 'Would let an app watch every key you press in every app.', how: 'pane', detect: 'none', pane: 'inputMonitoring', advice: 'Leave off.', risk: 'Very high: a keylogger\'s power.', careful: 'skip', max: 'skip' }),
+    P({ id: 'contacts', group: 'never', name: 'Contacts', enables: 'Would let an app read your address book.', how: 'pane', detect: 'none', pane: 'contacts', advice: 'Leave off.', risk: 'Private data of other people.', careful: 'skip', max: 'skip' }),
+    P({ id: 'calendars', group: 'never', name: 'Calendars', enables: 'Would let an app read and change your calendar.', how: 'pane', detect: 'none', pane: 'calendars', advice: 'Leave off.', risk: 'Private schedule data.', careful: 'skip', max: 'skip' }),
+    P({ id: 'photos', group: 'never', name: 'Photos', enables: 'Would let an app read your photo library.', how: 'pane', detect: 'none', pane: 'photos', advice: 'Leave off.', risk: 'Private photos.', careful: 'skip', max: 'skip' }),
+    P({ id: 'location', group: 'never', name: 'Location', enables: 'Would let an app know where you are.', how: 'pane', detect: 'none', pane: 'location', advice: 'Leave off.', risk: 'Physical whereabouts.', careful: 'skip', max: 'skip' }),
+  ],
+} as const;
+export type PermissionId = (typeof PERMISSIONS.defs)[number]['id'];
 
 // ---- Smart approvals (IDX-190): the risk judge's rules, the timeout, and the log ----
 

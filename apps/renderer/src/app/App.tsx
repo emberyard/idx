@@ -29,7 +29,8 @@ import { projectLabel, windowTitle } from '../store/selectors';
 import { createLazyRegistry, TerminalRegistryProvider } from '../terminal';
 import { modeForProject } from '../store/modes';
 import { FocusReporter } from '../settings/ApprovalSettings';
-import { PermissionsIntro, ProjectTrustDialog, TrustEffects } from '../settings/TrustSettings';
+import { DriftBanner, PermissionsIntro, PermissionsWatcher } from '../settings/Permissions';
+import { ProjectTrustDialog, TrustEffects } from '../settings/TrustSettings';
 import { createIdxStore, type IdxStore } from '../store/store';
 import { usePrefs } from '../theme/prefs';
 import { Button, EmptyState, Skeleton, ToastViewport } from '../ui';
@@ -197,7 +198,9 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <ShortcutsGuide />
       <YantraPickerHost />
       <ProjectTrustDialog />
+      <PermissionsWatcher />
       <PermissionsIntro />
+      <DriftBanner />
       <TrustEffects />
       <FocusReporter />
       <ToastViewport />

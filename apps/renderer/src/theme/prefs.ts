@@ -49,6 +49,10 @@ export interface Prefs {
   rememberModeChoice: boolean;
   /** ticket 170: the first-run macOS permissions explanation was shown (or skipped) once. */
   permissionsIntroSeen: boolean;
+  /** ticket 209: permissions seen granted (read live), so a later revoke shows as drift. */
+  permissionsSeenGranted: Record<string, true>;
+  /** ticket 209: drift the user dismissed; cleared when that permission is granted again. */
+  permissionsDriftHidden: Record<string, true>;
   /** ticket 211: Settings ▸ Appearance ▸ Display size, for every window. */
   displaySize: DisplaySizeId;
   /** ticket 211: a window's own Display size (absent = follow the global one), by window id. */
@@ -57,7 +61,7 @@ export interface Prefs {
 export const DEFAULT_PREFS: Prefs = {
   defaultMode: trustLevelMode(DEFAULT_TRUST_LEVEL), defaultProfileId: null, chatWidth: 'normal', sessionHeader: true, profileByProject: {}, modeByProject: {}, bypassConfirmed: {}, alwaysBypass: false, alwaysBypassIntroduced: false,
   lastModel: null, lastMode: null, lastProfileId: null, editor: null, geminiSignIn: {},
-  chatSurface: 'chat', chatSurfaceByProject: {}, autoResumeClaude: true, showShortcutHints: true, trustByProject: {}, rememberModeChoice: true, permissionsIntroSeen: false,
+  chatSurface: 'chat', chatSurfaceByProject: {}, autoResumeClaude: true, showShortcutHints: true, trustByProject: {}, rememberModeChoice: true, permissionsIntroSeen: false, permissionsSeenGranted: {}, permissionsDriftHidden: {},
   displaySize: DISPLAY.default, displaySizeByWindow: {},
 };
 const isTrust = (v: unknown): v is TrustLevelId => typeof v === 'string' && (TRUST_LEVEL_IDS as readonly string[]).includes(v);
@@ -103,10 +107,14 @@ export function sanitizePrefs(raw: unknown): Prefs {
     trustByProject: isRecord(r.trustByProject) ? Object.fromEntries(Object.entries(r.trustByProject).filter((e): e is [string, TrustLevelId] => isTrust(e[1]))) : {},
     rememberModeChoice: r.rememberModeChoice !== false,
     permissionsIntroSeen: r.permissionsIntroSeen === true,
+    permissionsSeenGranted: trueMap(r.permissionsSeenGranted),
+    permissionsDriftHidden: trueMap(r.permissionsDriftHidden),
     displaySize: isDisplaySize(r.displaySize) ? r.displaySize : DISPLAY.default,
     displaySizeByWindow: isRecord(r.displaySizeByWindow) ? Object.fromEntries(Object.entries(r.displaySizeByWindow).filter((e): e is [string, DisplaySizeId] => isDisplaySize(e[1]))) : {},
   };
 }
+
+const trueMap = (v: unknown): Record<string, true> => (isRecord(v) ? Object.fromEntries(Object.entries(v).filter(([, x]) => x === true).map(([k]) => [k, true as const])) : {});
 
 function load(): Prefs {
   try {
@@ -121,11 +129,11 @@ export const usePrefs = create<Prefs & { update(p: Partial<Prefs>): void }>((set
   update(p) {
     const {
       defaultMode, defaultProfileId, chatWidth, sessionHeader, profileByProject, modeByProject, bypassConfirmed, alwaysBypass, alwaysBypassIntroduced,
-      lastModel, lastMode, lastProfileId, editor, geminiSignIn, chatSurface, chatSurfaceByProject, autoResumeClaude, showShortcutHints, trustByProject, rememberModeChoice, permissionsIntroSeen, displaySize, displaySizeByWindow,
+      lastModel, lastMode, lastProfileId, editor, geminiSignIn, chatSurface, chatSurfaceByProject, autoResumeClaude, showShortcutHints, trustByProject, rememberModeChoice, permissionsIntroSeen, permissionsSeenGranted, permissionsDriftHidden, displaySize, displaySizeByWindow,
     } = { ...get(), ...p };
     const next: Prefs = {
       defaultMode, defaultProfileId, chatWidth, sessionHeader, profileByProject, modeByProject, bypassConfirmed, alwaysBypass, alwaysBypassIntroduced,
-      lastModel, lastMode, lastProfileId, editor, geminiSignIn, chatSurface, chatSurfaceByProject, autoResumeClaude, showShortcutHints, trustByProject, rememberModeChoice, permissionsIntroSeen, displaySize, displaySizeByWindow,
+      lastModel, lastMode, lastProfileId, editor, geminiSignIn, chatSurface, chatSurfaceByProject, autoResumeClaude, showShortcutHints, trustByProject, rememberModeChoice, permissionsIntroSeen, permissionsSeenGranted, permissionsDriftHidden, displaySize, displaySizeByWindow,
     };
     localStorage.setItem(RENDERER.storage.prefs, JSON.stringify(next));
     set(next);

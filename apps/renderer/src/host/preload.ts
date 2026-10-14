@@ -6,12 +6,13 @@
 // ---------- Bridge (subsystem C) ----------
 import type {
   BundlePreview, BundleSaveResult, MainDiagnostics, ObsNotice, ObsReport,
-  BrowserCommand, BrowserTab as BridgeTab, BrowserTabsEvent, BrowserUiRequest, ConsoleEntry, DataPlan, DevServer, DeviceMode, DockedView, PopOutOutcome, ViewSpec, IdxBridge, MenuCommand, PreparedAttachment, UpdateStatus as BridgeUpdate, WindowState,
+  BrowserCommand, BrowserTab as BridgeTab, BrowserTabsEvent, BrowserUiRequest, ConsoleEntry, DataPlan, DevServer, DeviceMode, DockedView, PopOutOutcome, ViewSpec, IdxBridge, MenuCommand, PermissionState, PreparedAttachment, UpdateStatus as BridgeUpdate, WindowState,
 } from '@idx/desktop/bridge';
 import { PRODUCT_NAME, type EditorChoice, type EditorId } from '#config';
 import { layoutFromWire, layoutToWire } from './client';
 import type { PanelLayout, RendererLayout } from './rpc';
 
+export type { PermissionState };
 export type { BrowserCommand, BrowserUiRequest, ConsoleEntry, DevServer, DeviceMode, DockedView, IdxBridge, MenuCommand, PopOutOutcome, ViewSpec, BundlePreview, BundleSaveResult, MainDiagnostics, ObsNotice, ObsReport };
 
 // ---------- Renderer-facing contract ----------
@@ -89,6 +90,8 @@ export interface IdxPreload {
   openRuntimeLicences(): Promise<boolean>;
   /** Settings ▸ Reset saved keys… (through main, which alone may reset the host's secret store). */
   resetSavedKeys(): Promise<{ ok: true } | { ok: false; message: string }>;
+  /** ticket 209 Settings ▸ Mac permissions. `list` only reads; `grant` may make macOS ask (call it from a button only). */
+  permissions: { list(): Promise<PermissionState[]>; grant(id: string): Promise<PermissionState>; openPane(id: string): Promise<boolean> };
   /** Settings ▸ Data & privacy: exactly what "Remove all data" deletes (main decides; no paths go back). */
   dataPlan(): Promise<DataPlan>;
   /** Quits the app, then main's detached cleanup removes `dataPlan()` and the Keychain item. */
@@ -239,6 +242,7 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
     listEditors: () => b.shell.listEditors(),
     openRuntimeLicences: () => b.shell.openRuntimeLicences(),
     resetSavedKeys: () => b.secrets.reset(),
+    permissions: { list: () => b.permissions.list(), grant: (id) => b.permissions.grant(id), openPane: (id) => b.permissions.openPane(id) },
     dataPlan: () => b.data.plan(),
     removeAllData: () => b.data.removeAllAndQuit(),
     pickFolder: (opts) => b.shell.pickFolder(opts),

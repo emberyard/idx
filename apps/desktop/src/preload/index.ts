@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron';
 import { parseBridgeArgs } from '../shared/bridge-args';
 import type {
-  PreparedAttachment,
+  PreparedAttachment, PermissionState,
   BundlePreview, BundleSaveResult, MainDiagnostics, ObsNotice, ObsReport,
   BridgeBootstrap, BrowserCommand, PickFolderOptions, BrowserTabsEvent, BrowserUiRequest, ConsoleEntry, DevServer, DockedView, PopOutOutcome, ViewSpec, DataPlan, EditorId, HostInfo, IdxBridge, MenuCommand, MoveOutcome, PanelRect, Unsubscribe, UpdateStatus, WindowPatch, WindowState,
 } from '../shared/bridge';
@@ -123,6 +123,11 @@ const bridge: IdxBridge = {
   },
   secrets: {
     reset: () => invoke<{ ok: true } | { ok: false; message: string }>(IPC.secretsReset),
+  },
+  permissions: {
+    list: () => invoke<PermissionState[]>(IPC.permList),
+    grant: (id) => invoke<PermissionState>(IPC.permGrant, id),
+    openPane: (id) => invoke<boolean>(IPC.permOpenPane, id),
   },
   data: {
     plan: () => invoke<DataPlan>(IPC.dataPlan),

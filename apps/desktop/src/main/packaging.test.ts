@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ABOUT, DMG_LAYOUT } from '@idx/protocol/config';
+import { MAC_BUNDLE_INFO } from '@idx/protocol/config-desktop';
 import { colors } from '@idx/tokens';
 import { describe, expect, it } from 'vitest';
 import config, { PACKAGE_EXCLUDES } from '../../electron-builder.ts';
@@ -47,15 +48,15 @@ describe('packaging: notification actions (IDX-30)', () => {
   });
 });
 
-describe('packaging: the app\'s own licence (P1, IDX-37)', () => {
+describe('packaging: the app\'s own licence (IDX-212: proprietary, not open source)', () => {
   const repo = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..');
-  it('the repo root has the standard Apache-2.0 LICENSE with the app\'s copyright line', () => {
+  it('the repo root has the proprietary All rights reserved LICENSE with the app\'s copyright line', () => {
     const text = readFileSync(join(repo, 'LICENSE'), 'utf8');
-    expect(text).toMatch(/^\s*Apache License\s+Version 2\.0, January 2004/);
-    expect(text).toContain('TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION');
-    expect(text).toContain('END OF TERMS AND CONDITIONS');
     expect(text).toContain(ABOUT.copyright);
-    expect(ABOUT.licence.spdx).toBe('Apache-2.0');
+    expect(text).toContain('All rights reserved');
+    expect(text).toContain('not open source');
+    expect(text).not.toMatch(/Apache|Permission is hereby granted/i);
+    expect(ABOUT.licence.spdx).toBe('UNLICENSED');
   });
   it('the root and the shipped desktop package.json declare it; the bundle copyright is the same string', () => {
     for (const p of ['package.json', 'apps/desktop/package.json']) {
@@ -79,7 +80,33 @@ describe('packaging: Info.plist strings the user sees (IDX-41)', () => {
       expect(info[key]).toMatch(/built-in browser/);
       expect(info[key]).not.toMatch(/^This app needs access/);
     }
-    expect(config.copyright).toMatch(/emberyard/);
+    expect(config.copyright).toMatch(/Rahul Soni/);
+  });
+});
+
+describe('packaging: permission strings and entitlements (IDX-209)', () => {
+  const desktop = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+  const entitlements = readFileSync(join(desktop, 'build/entitlements.mac.plist'), 'utf8');
+  it('carries a plain-words usage string for every question macOS can ask in IDX\'s name', () => {
+    const info = config.mac?.extendInfo as Record<string, string>;
+    for (const key of ['NSAppleEventsUsageDescription', 'NSDesktopFolderUsageDescription', 'NSDocumentsFolderUsageDescription', 'NSDownloadsFolderUsageDescription',
+      'NSRemovableVolumesUsageDescription', 'NSNetworkVolumesUsageDescription', 'NSLocalNetworkUsageDescription']) {
+      expect(info[key], key).toMatch(/\bIDX\b/);
+      expect(info[key]!.length, key).toBeGreaterThan(30);
+      expect(info[key], key).not.toMatch(/^This app/);
+    }
+    expect(info.NSAppleEventsUsageDescription).toMatch(/only when you allow it/);
+  });
+  it('the entitlements file has exactly the declared keys, all true (hardened runtime + notarization)', () => {
+    const keys = [...entitlements.matchAll(/<key>([^<]+)<\/key>\s*<true\/>/g)].map((m) => m[1]);
+    expect(keys.sort()).toEqual([...MAC_BUNDLE_INFO.entitlements].sort());
+    expect(entitlements).toContain('com.apple.security.automation.apple-events');
+  });
+  it('the build stays hardened and notarized, and signs the helpers with the same entitlements', () => {
+    expect(config.mac?.hardenedRuntime).toBe(true);
+    expect(config.mac?.notarize).toBe(true);
+    expect(config.mac?.entitlements).toBe('build/entitlements.mac.plist');
+    expect(config.mac?.entitlementsInherit).toBe('build/entitlements.mac.plist');
   });
 });
 

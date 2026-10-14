@@ -1,4 +1,4 @@
-import { DATA_REMOVAL, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, TRUST, SHORTCUT_LEARNING, type EditorChoice, PHONE_ACCESS, type PhoneAccessDefault, LAYOUT, PERMISSION_MODES, editorLabel, PRODUCT_NAME, SANDBOX_CLEANUP_CHOICES, SANDBOX_CLEANUP_COPY, SHORTCUTS, SHORTCUT_SCOPE_LABELS, type ShortcutScope, permissionModeInfo } from '#config';
+import { DATA_REMOVAL, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, PERMISSIONS, TRUST, SHORTCUT_LEARNING, type EditorChoice, PHONE_ACCESS, type PhoneAccessDefault, LAYOUT, PERMISSION_MODES, editorLabel, PRODUCT_NAME, SANDBOX_CLEANUP_CHOICES, SANDBOX_CLEANUP_COPY, SHORTCUTS, SHORTCUT_SCOPE_LABELS, type ShortcutScope, permissionModeInfo } from '#config';
 import { openShortcutsGuide } from '../keys/guideStore';
 import { resetShortcutHints } from '../keys/hints';
 import { BypassConfirm } from '../composer/BypassConfirm';
@@ -11,7 +11,8 @@ import { DataPrivacy } from './DataPrivacy';
 import { Diagnostics } from './Diagnostics';
 import { Card, Row, StackContext } from './parts';
 import { ApprovalRows } from './ApprovalSettings';
-import { AllowRules, MacGuide, TrustLevelRow } from './TrustSettings';
+import { PermissionsCenter } from './Permissions';
+import { AllowRules, TrustLevelRow } from './TrustSettings';
 import { Accounts } from './Accounts';
 import { ChevronDown, Monitor, Moon, Sun, UserRound } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -150,7 +151,7 @@ function Permissions() {
         <ApprovalRows />
       </Card>
       <section className="flex flex-col gap-2"><h2 className={h}>Always allowed</h2><AllowRules /></section>
-      <section className="flex flex-col gap-2"><h2 className={h}>{TRUST.guide.title}</h2><MacGuide /></section>
+      <section className="flex flex-col gap-2"><h2 className={h}>{PERMISSIONS.section}</h2><PermissionsCenter /></section>
     </>
   );
 }

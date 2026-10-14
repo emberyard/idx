@@ -2,8 +2,8 @@
   "name": "idx",
   "private": true,
   "version": "0.1.21",
-  "license": "Apache-2.0",
-  "description": "IDX — chat-first cockpit for Claude Code and agent sessions across projects",
+  "license": "UNLICENSED",
+  "description": "IDX — per-project, multi-window, chat-first cockpit over Claude Code and Gemini CLI",
   "type": "module",
   "packageManager": "pnpm@12.11.2",
   "engines": { "node": ">=22" },
@@ -26,8 +26,9 @@
     "live:trust": "node scripts/live/trust-test.mjs",
     "live:approvals": "node scripts/live/approvals-test.mjs",
     "live:archive": "node scripts/live/archive-check.mjs",
-    "live:display": "node --no-warnings scripts/live/display-check.mjs",
-    "live:titles": "node scripts/live/chat-titles-test.mjs"
+    "live:titles": "node scripts/live/chat-titles-test.mjs",
+    "live:permissions": "node scripts/live/permissions-test.mjs",
+    "live:display": "node --no-warnings scripts/live/display-check.mjs"
   },
   "devDependencies": {
     "typescript": "7.0.2",

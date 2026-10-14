@@ -44,7 +44,7 @@ import { procContext, type ChildKind } from '@idx/protocol/proc';
 import { pickStops, type ChatLifecycleSettings, type LiveChatState } from './chat-lifecycle.js';
 import { SessionStore, type SessionPatch } from './session-store.js';
 import type { MetricsService } from '../metrics/metrics-service.js';
-import { OBSERVABILITY } from '@idx/protocol/config';
+import { OBSERVABILITY, PERMISSIONS } from '@idx/protocol/config';
 
 export interface SessionServiceDeps extends HostDeps {
   readonly drivers: DriverRegistry;
@@ -1474,6 +1474,8 @@ export class SessionService {
         void this.forgetRejectedModel(sessionId, f.message);
       }),
       on('fileWillChange', (e) => { this.snapshots.fileWillChange(sessionId, e.path); }),
+      // IDX-209: a Diagnostics line for every osascript attempt (never the command itself: it may hold private text).
+      on('automationAttempt', (e) => { this.deps.log(PERMISSIONS.automationGuard.diagnosticsLine(e.blocked)); }),
       on('activity', (activity) => { this.emit(sessionId, { type: 'activity', activity }); }),
       // IDX-78: the chat's account learns its usage / plan from this CLI (never polled).
       on('usage', (info) => { this.deps.accountSignals?.usage(this.get(sessionId).profileId, info); }),

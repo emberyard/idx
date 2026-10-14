@@ -4,7 +4,7 @@ import { createFakeHost } from '../test/fakeHost';
 import { makeProject } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { usePrefs } from '../theme/prefs';
-import { AllowRules, MacGuide, PermissionsIntro, ProjectTrustDialog, TrustEffects, useTrustDialog } from './TrustSettings';
+import { AllowRules, ProjectTrustDialog, TrustEffects, useTrustDialog } from './TrustSettings';
 
 describe('Always allowed rules (ticket 169)', () => {
   it('lists the rules per project and removes one', async () => {
@@ -34,30 +34,6 @@ describe('Pre-trust (ticket 170)', () => {
     const { client } = renderWithIdx(<TrustEffects />, { state });
     await act(async () => {});
     expect(client.calls.some((c) => c.method === 'trust.folder')).toBe(false);
-  });
-});
-
-describe('macOS guide', () => {
-  it('shows the Full Disk Access state and opens only the fixed pane', async () => {
-    const client = createFakeHost({ 'permissions.macos': () => ({ platform: 'darwin', fullDisk: 'denied' }) });
-    const { user } = renderWithIdx(<MacGuide />, { client });
-    expect(await screen.findByText(/Full Disk Access is off/)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Open Full Disk Access' }));
-    expect(client.calls.at(-1)).toEqual({ method: 'permissions.openPane', params: { pane: 'fullDisk' } });
-  });
-  it('the first-run screen shows only when access is known to be off, and Skip is remembered', async () => {
-    const client = createFakeHost({ 'permissions.macos': () => ({ platform: 'darwin', fullDisk: 'denied' }) });
-    const { user } = renderWithIdx(<PermissionsIntro />, { client });
-    const dlg = await screen.findByRole('dialog', { name: 'Fewer macOS prompts' });
-    await user.click(within(dlg).getByRole('button', { name: 'Skip for now' }));
-    expect(usePrefs.getState().permissionsIntroSeen).toBe(true);
-    expect(screen.queryByRole('dialog')).toBeNull();
-  });
-  it('stays away when access is on or unknown', async () => {
-    const { client } = renderWithIdx(<PermissionsIntro />, {});
-    await act(async () => {});
-    expect(client.calls.some((c) => c.method === 'permissions.macos')).toBe(true);
-    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });
 

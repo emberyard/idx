@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { Id, PanelLayout, ViewSpec } from '@idx/protocol/schemas';
-import { BROWSER, BROWSER_THROTTLE, COMPOSER, EDITOR_IDS, OBSERVABILITY, type BrowserThrottleId } from '@idx/protocol/config';
+import { BROWSER, BROWSER_THROTTLE, COMPOSER, EDITOR_IDS, OBSERVABILITY, PERMISSIONS, type BrowserThrottleId } from '@idx/protocol/config';
 import { IPC_LIMITS } from '@idx/protocol/config-desktop';
 import { IPC } from '../../shared/ipc';
 
@@ -103,6 +103,9 @@ export const IPC_ARGS = {
   [IPC.listEditors]: z.tuple([]),
   [IPC.openRuntimeLicences]: z.tuple([]),
   [IPC.secretsReset]: z.tuple([]),
+  [IPC.permList]: z.tuple([]),
+  [IPC.permGrant]: z.tuple([z.string().min(1).max(PERMISSIONS.idMax)]),
+  [IPC.permOpenPane]: z.tuple([z.string().min(1).max(PERMISSIONS.idMax)]),
   [IPC.dataPlan]: z.tuple([]),
   [IPC.dataRemoveAll]: z.tuple([]),
   [IPC.updateCheck]: z.tuple([]),
