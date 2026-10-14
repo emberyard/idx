@@ -20,6 +20,7 @@ import { ProjectRow, ShowAllChats } from './ProjectRow';
 import { SessionRow } from './SessionRow';
 import { SidebarHold, useSidebarHold, useStableOrder } from './stableOrder';
 import { WindowsTip } from './WindowsTip';
+import { UpdateFooter } from '../shell/UpdateFooter';
 
 function NavItem({ icon, label, keys, current, onClick }: { icon: ReactNode; label: string; keys: string; current: boolean; onClick: () => void }) {
   return (
@@ -77,6 +78,7 @@ export function Sidebar({ rail }: { rail?: ReactNode }) {
         </div>
         <WindowsTip />
         <ArchivedEntry />
+        <UpdateFooter />
         <footer className="flex h-control items-center gap-1 px-2 pb-2">
           <Tooltip label="Settings" keys={keysFor('settings.open')}>
             <IconButton label="Settings" size="sm" variant="ghost-muted" onClick={() => actions.openSettings()}><Settings /></IconButton>

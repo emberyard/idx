@@ -169,7 +169,7 @@ export const PNG_SIGNATURE_HEX = '89504e470d0a1a0a';
 export const UPDATE_NO_RELEASE = { code: 'ERR_UPDATER_NO_PUBLISHED_VERSIONS', message: 'No published versions' } as const;
 
 // APP_ICON and DEV_ELECTRON_APP live in config.ts (scripts run by plain Node import them); re-exported here.
-export { APP_ICON, DEV_ELECTRON_APP } from './config.js';
+export { APP_ICON, DEV_ELECTRON_APP, UPDATE_NOTES_URL } from './config.js';
 
 /**
  * IDX-41: Info.plist strings macOS shows the user. Electron's defaults ("This app needs access to the camera",
@@ -205,6 +205,12 @@ export const MAC_BUNDLE_INFO = {
   ],
 } as const;
 
+/** IDX-226: a failure reason shown to the user is cut to this many characters. */
+export const UPDATE_REASON_MAX = 160;
+export const UPDATE_PREFS_FILE = 'update-prefs.json';
+/** IDX-226: the config key (in UPDATE_PREFS_FILE) holding the version the user chose to skip; only a newer one is offered again. */
+export const UPDATE_SKIPPED_KEY = 'update.skippedVersion';
+
 /** IDX-41: how update checks answer outside Settings (`name` = the running product name, `v` = a version). */
 export const UPDATE_NOTICE = {
   currentTitle: "You're up to date",
@@ -218,6 +224,17 @@ export const UPDATE_NOTICE = {
   readyBody: (name: string) => `Restart ${name} to finish updating.`,
   restartButton: 'Restart to Update',
   okButton: 'OK',
+  notesButton: 'Release Notes',
+  laterButton: 'Later',
+  skipButton: 'Skip This Version',
+  readyDialogBody: (name: string) => `Restart ${name} to finish updating.`,
+  /** The menu item follows the update state (IDX-226). */
+  menuCheck: 'Check for Updates…',
+  menuChecking: 'Checking for Updates…',
+  menuDownloading: (v: string, percent: number) => `Downloading ${v} (${percent}%)…`,
+  menuRestart: (v: string) => `Restart to Update to ${v}…`,
+  menuRetry: 'Retry Update Check…',
+  menuInstalling: 'Restarting to Update…',
 } as const;
 
 /**

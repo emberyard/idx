@@ -50,6 +50,7 @@ export const IPC = {
   dataRemoveAll: 'idx:data:remove-all',
   updateCheck: 'idx:update:check',
   updateInstall: 'idx:update:install',
+  updateSkip: 'idx:update:skip',
   updateGetStatus: 'idx:update:get-status',
   viewPopOut: 'idx:view:pop-out',
   viewDock: 'idx:view:dock',

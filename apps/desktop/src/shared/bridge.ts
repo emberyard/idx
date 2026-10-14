@@ -128,13 +128,19 @@ export type UpdateStatus =
   | { phase: 'idle' }
   | { phase: 'disabled'; reason: 'dev' }
   | { phase: 'checking' }
-  /** IDX-41: the last check found nothing newer (Settings ▸ About says "You're up to date."). */
-  | { phase: 'current' }
-  | { phase: 'available'; version: string }
-  | { phase: 'downloading'; percent: number }
-  | { phase: 'ready'; version: string }
+  /** IDX-41/226: the last check found nothing newer: the running version and when the check ended (epoch ms). */
+  | { phase: 'current'; version: string; checkedAt: number }
+  /** `replaces`: a downloaded older version that was dropped because this newer one appeared (IDX-226). */
+  | { phase: 'available'; version: string; replaces?: string }
+  | { phase: 'downloading'; version: string; percent: number; replaces?: string }
+  /**
+   * `skipped`: the user chose "Skip this version" (nothing nags, Restart stays in About / the menu); `checking`: a
+   * check the user asked for is running; `error`: that check failed (the downloaded update is still ready).
+   */
+  | { phase: 'ready'; version: string; skipped?: boolean; checking?: boolean; checkedAt?: number; error?: string }
   | { phase: 'installing'; version: string }
-  | { phase: 'error'; message: string };
+  /** `version`: the update whose download failed (Retry checks again). */
+  | { phase: 'error'; message: string; version?: string };
 
 /** IDX-209: one row of Settings ▸ Mac permissions. `detail` is a short plain-words note (why Unknown, what to do). */
 export interface PermissionState { id: string; status: PermissionStatus; detail?: string | undefined }
@@ -284,6 +290,8 @@ export interface IdxBridge {
   readonly update: {
     check(): Promise<void>;
     install(): Promise<void>;
+    /** IDX-226: "Skip this version": the ready update stops asking until an even newer one appears. */
+    skip(): Promise<void>;
     getStatus(): Promise<UpdateStatus>;
     onStatus(cb: (s: UpdateStatus) => void): Unsubscribe;
   };

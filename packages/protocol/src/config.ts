@@ -931,6 +931,34 @@ export const UPDATE_PILL = {
   dismiss: 'Not now',
 } as const;
 
+/**
+ * IDX-226: one wording for the update state in the sidebar footer, Settings ▸ About (and the app menu, see
+ * UPDATE_NOTICE). `at` = a clock time already formatted for the user.
+ */
+export const UPDATE_NOTES_URL = (version: string): string => `https://github.com/emberyard/idx-releases/releases/tag/v${version}`;
+
+export const UPDATE_UI = {
+  check: 'Check for updates',
+  checking: 'Checking for updates…',
+  retry: 'Retry',
+  restart: 'Restart to update',
+  skip: 'Skip this version',
+  notes: 'Release notes',
+  disabled: 'Updates are off in development builds.',
+  neverChecked: 'Not checked yet.',
+  upToDate: (v: string | undefined, at: string | undefined) => `You're up to date${v ? ` (version ${v})` : ''}${at ? `, checked ${at}` : ''}.`,
+  available: (v: string, replaces?: string) => (replaces ? `Newer version ${v} found; replacing ${replaces}. Starting download…` : `Version ${v} found. Starting download…`),
+  downloading: (v: string, percent?: number, replaces?: string) => {
+    const pct = percent === undefined ? '' : ` · ${percent}%`;
+    return replaces ? `Newer version ${v} found; downloading${pct}, replacing ${replaces}` : `Downloading ${v}${pct}`;
+  },
+  ready: (v: string) => `Version ${v} is ready.`,
+  readySkipped: (v: string) => `Version ${v} is downloaded; you skipped it. A newer one will be offered.`,
+  readyChecking: (v: string) => `Version ${v} is ready. Checking for a newer one…`,
+  readyCheckFailed: (v: string, reason: string) => `Version ${v} is ready. Couldn't check for a newer one: ${reason}`,
+  failed: (v: string | undefined, reason: string) => `Couldn't ${v ? `download ${v}` : 'check for updates'}: ${reason}`,
+} as const;
+
 /** IDX-182: how many per-project accent colours exist (tokens `project-1`…, `PROJECT_ACCENT_HUES`); a project's slot comes from its id. */
 export const PROJECT_ACCENT = { count: 7, hashSeed: 2166136261, hashPrime: 16777619 } as const;
 

@@ -37,7 +37,7 @@ export function UpdatePill({ compact = false }: { compact?: boolean }) {
     window.addEventListener('storage', on);
     return () => window.removeEventListener('storage', on);
   }, []);
-  if (status.state !== 'ready' || dismissed === status.version) return null;
+  if (status.state !== 'ready' || status.skipped || dismissed === status.version) return null;
   const { version } = status;
   const restart = async () => {
     setBusy(true);

@@ -43,6 +43,7 @@ import { wireSleepWake } from './power/sleep-wake';
 import { createShutdown, startApp } from './startup';
 import { electronUpdaterLike, resetNetwork } from './updater/electron';
 import { UpdaterController, type UpdateNotice } from './updater/updater';
+import { readSkippedVersion, writeSkippedVersion } from './updater/prefs';
 import { DragCoordinator } from './windows/drag';
 import { createElectronWindowFactory } from './windows/electron-window';
 import { WindowPersister } from './windows/persister';
@@ -504,14 +505,24 @@ async function main(): Promise<void> {
   // IDX-41: "Check for Updates…" answers like a Mac app; a downloaded update asks for a restart (it used to show
   // only inside Settings ▸ About, so a ready update went unnoticed).
   const N = C.UPDATE_NOTICE;
+  const updatePrefsFile = join(userData, C.UPDATE_PREFS_FILE);
   const notifyUpdate = (n: UpdateNotice): void => {
     if (n.kind === 'ready') {
       const restart = { label: N.restartButton, run: () => updater.install() };
-      showNotification({ title: N.readyTitle(PRODUCT_NAME, n.version), body: N.readyBody(PRODUCT_NAME) }, () => { void restart.run(); }, [restart]);
+      if (!n.manual) {
+        showNotification({ title: N.readyTitle(PRODUCT_NAME, n.version), body: N.readyBody(PRODUCT_NAME) }, () => { void restart.run(); }, [restart]);
+        return;
+      }
+      // The user asked: answer in a dialog (a notification can be missed), with the release notes one click away.
+      void dialog.showMessageBox({ type: 'info', message: N.readyTitle(PRODUCT_NAME, n.version), detail: N.readyDialogBody(PRODUCT_NAME), buttons: [N.restartButton, N.notesButton, N.laterButton], defaultId: 0, cancelId: 2 })
+        .then(({ response }) => {
+          if (response === 0) void restart.run();
+          else if (response === 1) void shell.openExternal(C.UPDATE_NOTES_URL(n.version));
+        });
       return;
     }
     if (n.kind === 'downloading') {
-      showNotification({ title: N.downloadingTitle(PRODUCT_NAME, n.version), body: N.downloadingBody }, () => {});
+      void dialog.showMessageBox({ type: 'info', message: N.downloadingTitle(PRODUCT_NAME, n.version), detail: N.downloadingBody, buttons: [N.okButton] });
       return;
     }
     const copy = n.kind === 'failed' ? { message: N.failedTitle, detail: n.message }
@@ -519,12 +530,17 @@ async function main(): Promise<void> {
         : { message: N.currentTitle, detail: N.currentBody(PRODUCT_NAME, app.getVersion()) };
     void dialog.showMessageBox({ type: n.kind === 'failed' ? 'warning' : 'info', ...copy, buttons: [N.okButton] });
   };
+  let menuInstalled = false;
+  let rebuildMenu: () => void = () => {};
   const updater = new UpdaterController({
     notify: notifyUpdate,
     updater: electronUpdaterLike(createLogger('updater')),
     // A dev build must never auto-update: the feed is prod's, and installing it would swap IDX Dev for IDX.
     isDev: FLAVOR === 'dev',
-    emit: (s) => windows.broadcast(IPC.updateStatus, s),
+    currentVersion: app.getVersion(),
+    skipStore: { get: () => readSkippedVersion(updatePrefsFile), set: (v) => writeSkippedVersion(updatePrefsFile, v) },
+    chatsWorking: async () => (await host.workingSessionTitles()).length > 0,
+    emit: (s) => { windows.broadcast(IPC.updateStatus, s); if (menuInstalled) rebuildMenu(); },
     resetNetwork,
     confirmRestart: () => confirmStopChats(C.UPDATE_RESTART_GUARD.confirmButton, C.UPDATE_RESTART_GUARD.detail),
     prepareForQuit: () => shutdown.run(),
@@ -635,16 +651,22 @@ async function main(): Promise<void> {
       log: createLogger('ipc'),
       obs: obsIpc,
     }),
-    installMenu: () => Menu.setApplicationMenu(Menu.buildFromTemplate(buildAppMenuTemplate({
-      appName: PRODUCT_NAME,
-      isDev: !app.isPackaged,
-      send: sendMenuCommand,
-      newWindow: () => { windows.openNew([]); },
-      reopenClosedWindow: () => { void windows.reopenClosed(); },
-      toggleWindowLock: () => { const f = windows.focused(); if (f !== undefined) windows.setLocked(f, !windows.isLocked(f)); },
-      checkForUpdates: () => updater.check({ manual: true }),
-      openExternal: (url) => { void shell.openExternal(url); },
-    }))),
+    installMenu: () => {
+      rebuildMenu = () => Menu.setApplicationMenu(Menu.buildFromTemplate(buildAppMenuTemplate({
+        appName: PRODUCT_NAME,
+        update: updater.getStatus(),
+        installUpdate: () => { void updater.install(); },
+        isDev: !app.isPackaged,
+        send: sendMenuCommand,
+        newWindow: () => { windows.openNew([]); },
+        reopenClosedWindow: () => { void windows.reopenClosed(); },
+        toggleWindowLock: () => { const f = windows.focused(); if (f !== undefined) windows.setLocked(f, !windows.isLocked(f)); },
+        checkForUpdates: () => updater.check({ manual: true }),
+        openExternal: (url) => { void shell.openExternal(url); },
+      })));
+      menuInstalled = true;
+      rebuildMenu();
+    },
   });
   if (!started) { app.quit(); return; }
   await Promise.all([refreshNames(), refreshYantra()]);

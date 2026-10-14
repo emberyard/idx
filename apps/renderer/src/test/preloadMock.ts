@@ -91,7 +91,7 @@ export function createPreloadMock(): IdxPreload {
       report: vi.fn(),
       onNotice: vi.fn(() => () => {}),
     },
-    update: { check: vi.fn(async () => {}), install: vi.fn(async () => {}), getStatus: vi.fn(async () => ({ state: 'idle' as const })), onStatus: vi.fn(() => () => {}) },
+    update: { check: vi.fn(async () => {}), install: vi.fn(async () => {}), skip: vi.fn(async () => {}), getStatus: vi.fn(async () => ({ state: 'idle' as const })), onStatus: vi.fn(() => () => {}) },
   };
 }
 

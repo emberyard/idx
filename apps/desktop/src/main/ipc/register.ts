@@ -34,7 +34,7 @@ export interface IpcDeps {
   /** IDX-65 "Open in Chrome" (`open -a`), falling back to the default browser. */
   openInChrome?(url: string): Promise<void>;
   captureFullTab?(tabId: string): Promise<string | null>;
-  updater: Pick<UpdaterController, 'check' | 'install' | 'getStatus'>;
+  updater: Pick<UpdaterController, 'check' | 'install' | 'skip' | 'getStatus'>;
   showProjectMenu(windowId: string, projectId: string): void;
   /**
    * IDX-104: "New chat in this project" asked from another window: the window holding the project starts it. `fresh` =
@@ -233,8 +233,10 @@ export function registerIpc(ipc: IpcLike, d: IpcDeps): void {
     d.dataRemoval ?? (await import('../uninstall/electron-data-removal')).electronDataRemoval(d.log);
   handle(IPC.dataPlan, async (e) => { who(e); return (await removal()).plan(); });
   handle(IPC.dataRemoveAll, async (e) => { who(e); return (await removal()).removeAllAndQuit(); });
-  handle(IPC.updateCheck, (e) => { who(e); d.updater.check(); });
+  // A check from About / Retry is the user's: it runs even when an update is ready, and answers in the status (no dialog).
+  handle(IPC.updateCheck, (e) => { who(e); d.updater.check({ manual: true, quiet: true }); });
   handle(IPC.updateInstall, (e) => { who(e); return d.updater.install(); });
+  handle(IPC.updateSkip, (e) => { who(e); d.updater.skip(); });
   handle(IPC.updateGetStatus, (e) => { who(e); return d.updater.getStatus(); });
 
   const obs = d.obs;

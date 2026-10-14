@@ -24,10 +24,15 @@ export type MoveTarget =
 export type BrowserTab = Omit<BridgeTab, 'projectId'>;
 export interface BrowserState { tabs: BrowserTab[]; canGoBack: boolean; canGoForward: boolean; loading: boolean; recent: string[] }
 export type UpdateStatus =
-  | { state: 'idle' | 'checking' | 'none' }
-  | { state: 'available' | 'downloading'; version: string }
-  | { state: 'ready'; version: string }
-  | { state: 'error'; message: string };
+  | { state: 'idle' | 'checking' | 'disabled' }
+  /** Up to date: the running version and when the check ended (epoch ms). */
+  | { state: 'none'; version?: string; checkedAt?: number }
+  /** `replaces`: an older downloaded version that this newer one displaces. */
+  | { state: 'available'; version: string; replaces?: string }
+  | { state: 'downloading'; version: string; percent?: number; replaces?: string }
+  /** `skipped`: the user chose "Skip this version"; `checking`: a user check is running; `error`: it failed (this update is still ready). */
+  | { state: 'ready'; version: string; skipped?: boolean; checking?: boolean; checkedAt?: number; error?: string }
+  | { state: 'error'; message: string; version?: string };
 
 export interface WindowSnapshot { projectIds: string[]; activeProjectId: string | null; layout: RendererLayout }
 
@@ -165,6 +170,8 @@ export interface IdxPreload {
     check(): Promise<void>;
     /** Resolves when the restart was declined (chats running) or failed; on success the app quits first. */
     install(): Promise<void>;
+    /** ticket 226: "Skip this version": the ready update stops asking until an even newer one appears. */
+    skip(): Promise<void>;
     /** the status right now (a window opened after the download must still offer "Restart to update"). */
     getStatus(): Promise<UpdateStatus>;
     onStatus(cb: (s: UpdateStatus) => void): () => void;
@@ -173,13 +180,15 @@ export interface IdxPreload {
 
 export function updateFromBridge(s: BridgeUpdate): UpdateStatus {
   switch (s.phase) {
-    case 'idle': case 'disabled': return { state: 'idle' };
+    case 'idle': return { state: 'idle' };
+    case 'disabled': return { state: 'disabled' };
     case 'checking': return { state: 'checking' };
-    case 'current': return { state: 'none' };
-    case 'available': return { state: 'available', version: s.version };
-    case 'downloading': return { state: 'downloading', version: '' };
-    case 'ready': case 'installing': return { state: 'ready', version: s.version };
-    case 'error': return { state: 'error', message: s.message };
+    case 'current': return { state: 'none', version: s.version, checkedAt: s.checkedAt };
+    case 'available': return { state: 'available', version: s.version, ...(s.replaces === undefined ? {} : { replaces: s.replaces }) };
+    case 'downloading': return { state: 'downloading', version: s.version, percent: s.percent, ...(s.replaces === undefined ? {} : { replaces: s.replaces }) };
+    case 'ready': return { state: 'ready', version: s.version, ...(s.skipped ? { skipped: true } : {}), ...(s.checking ? { checking: true } : {}), ...(s.checkedAt === undefined ? {} : { checkedAt: s.checkedAt }), ...(s.error === undefined ? {} : { error: s.error }) };
+    case 'installing': return { state: 'ready', version: s.version };
+    case 'error': return { state: 'error', message: s.message, ...(s.version === undefined ? {} : { version: s.version }) };
   }
 }
 
@@ -302,6 +311,7 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
     update: {
       check: () => b.update.check(),
       install: () => b.update.install(),
+      skip: () => b.update.skip(),
       getStatus: async () => updateFromBridge(await b.update.getStatus()),
       onStatus: (cb) => b.update.onStatus((s) => cb(updateFromBridge(s))),
     },

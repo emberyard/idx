@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { UpdateStatus } from '../../shared/bridge';
-import { UpdaterController, isNetworkError, isNoReleaseError, updaterLogLevel, type UpdateNotice, type UpdaterLike } from './updater';
+import { UpdaterController, isNetworkError, isNewerVersion, plainReason, isNoReleaseError, updaterLogLevel, type UpdateNotice, type UpdaterLike } from './updater';
 
 class FakeUpdater extends EventEmitter implements UpdaterLike {
   autoDownload = false;
@@ -16,7 +16,7 @@ function setup(isDev = false) {
   const statuses: UpdateStatus[] = [];
   const order: string[] = [];
   const deps = {
-    updater: u, isDev,
+    updater: u, isDev, currentVersion: '0.1.0', now: () => 1000,
     emit: (s: UpdateStatus) => { statuses.push(s); },
     resetNetwork: vi.fn(async () => {}),
     prepareForQuit: vi.fn(async () => { order.push('prepare'); }),
@@ -58,7 +58,7 @@ describe('UpdaterController', () => {
     u.emit('update-available', { version: '0.2.0' });
     u.emit('download-progress', { percent: 41.6 });
     u.emit('update-downloaded', { version: '0.2.0' });
-    expect(statuses).toEqual([{ phase: 'checking' }, { phase: 'available', version: '0.2.0' }, { phase: 'downloading', percent: 42 }, { phase: 'ready', version: '0.2.0' }]);
+    expect(statuses).toEqual([{ phase: 'checking' }, { phase: 'available', version: '0.2.0' }, { phase: 'downloading', version: '0.2.0', percent: 42 }, { phase: 'ready', version: '0.2.0', checkedAt: 1000 }]);
   });
 
   it('install: prepares for quit then quitAndInstall(true, true) after the delay', async () => {
@@ -91,7 +91,7 @@ describe('UpdaterController', () => {
     expect(deps.resetNetwork).toHaveBeenCalledTimes(3);
     expect(u.checkForUpdates).toHaveBeenCalledTimes(4);
     u.emit('error', new Error('net::ERR_FAILED'));
-    expect(statuses.at(-1)).toEqual({ phase: 'error', message: 'net::ERR_FAILED' });
+    expect(statuses.at(-1)).toEqual({ phase: 'error', message: "Couldn't reach the update server. Check your internet connection." });
   });
 
   it('surfaces non-network errors immediately', () => {
@@ -120,7 +120,7 @@ describe('UpdaterController', () => {
     expect(levels).toEqual(['info']);
     expect(deps.log.mock.calls[0]?.[1]).toMatch(/no published release/i);
     expect(statuses.some((st) => st.phase === 'error')).toBe(false);
-    expect(statuses.at(-1)).toEqual({ phase: 'current' });
+    expect(statuses.at(-1)).toEqual({ phase: 'current', version: '0.1.0', checkedAt: 1000 });
     expect(deps.resetNetwork).not.toHaveBeenCalled();
   });
 
@@ -150,7 +150,7 @@ describe('UpdaterController notices (IDX-41)', () => {
     await vi.advanceTimersByTimeAsync(5000);
     u.emit('checking-for-update');
     u.emit('update-not-available', { version: '0.1.0' });
-    expect(statuses.at(-1)).toEqual({ phase: 'current' });
+    expect(statuses.at(-1)).toEqual({ phase: 'current', version: '0.1.0', checkedAt: 1000 });
     expect(deps.notify).not.toHaveBeenCalled();
   });
 
@@ -174,7 +174,7 @@ describe('UpdaterController notices (IDX-41)', () => {
     u.emit('error', new Error('net::ERR_INTERNET_DISCONNECTED'));
     await vi.advanceTimersByTimeAsync(20000);
     u.emit('error', new Error('net::ERR_INTERNET_DISCONNECTED'));
-    expect(deps.notify).toHaveBeenCalledExactlyOnceWith({ kind: 'failed', message: 'net::ERR_INTERNET_DISCONNECTED' });
+    expect(deps.notify).toHaveBeenCalledExactlyOnceWith({ kind: 'failed', message: "Couldn't reach the update server. Check your internet connection." });
   });
 
   it('…or "downloading", then a downloaded update is announced once per version even from a background check', () => {
@@ -183,7 +183,7 @@ describe('UpdaterController notices (IDX-41)', () => {
     u.emit('update-available', { version: '0.2.0' });
     expect(deps.notify).toHaveBeenLastCalledWith({ kind: 'downloading', version: '0.2.0' });
     u.emit('update-downloaded', { version: '0.2.0' });
-    expect(deps.notify).toHaveBeenLastCalledWith({ kind: 'ready', version: '0.2.0' });
+    expect(deps.notify).toHaveBeenLastCalledWith({ kind: 'ready', version: '0.2.0', manual: false });
     u.emit('update-downloaded', { version: '0.2.0' });
     expect(deps.notify).toHaveBeenCalledTimes(2);
   });
@@ -196,15 +196,6 @@ describe('UpdaterController notices, verify-refute follow-ups (IDX-41)', () => {
     expect(deps.notify).toHaveBeenCalledExactlyOnceWith({ kind: 'disabled' });
     c.check();
     expect(deps.notify).toHaveBeenCalledOnce();
-  });
-
-  it('checking again once an update is ready repeats "ready" (not "downloading" then silence)', () => {
-    const { c, u, deps } = setup();
-    c.check();
-    u.emit('update-downloaded', { version: '1.2.0' });
-    c.check({ manual: true });
-    expect(deps.notify.mock.calls.map(([n]) => n)).toEqual([{ kind: 'ready', version: '1.2.0' }, { kind: 'ready', version: '1.2.0' }]);
-    expect(u.checkForUpdates).toHaveBeenCalledOnce();
   });
 
   it('a manual check that never reported back does not make the next scheduled check speak', async () => {
@@ -234,7 +225,7 @@ describe('UpdaterController restart guard (IDX-48)', () => {
     expect(confirm).toHaveBeenCalledOnce();
     expect(deps.prepareForQuit).not.toHaveBeenCalled();
     expect(u.quitAndInstall).not.toHaveBeenCalled();
-    expect(c.getStatus()).toEqual({ phase: 'ready', version: '0.2.0' });
+    expect(c.getStatus()).toEqual({ phase: 'ready', version: '0.2.0', checkedAt: 1000 });
   });
 
   it('confirmed: asks first, then shuts down and installs', async () => {
@@ -275,7 +266,181 @@ describe('UpdaterController install failure (IDX-48, verify-refute)', () => {
     const p = c.install();
     await vi.advanceTimersByTimeAsync(3000);
     await p;
-    expect(c.getStatus()).toEqual({ phase: 'ready', version: '0.2.0' });
+    expect(c.getStatus()).toEqual({ phase: 'ready', version: '0.2.0', checkedAt: 1000 });
     expect(u.quitAndInstall).not.toHaveBeenCalled();
+  });
+});
+
+describe('newest release replaces a downloaded one (IDX-226)', () => {
+  function withSkip(initial?: string, chatsWorking?: () => Promise<boolean>) {
+    const s = setup();
+    let skipped = initial;
+    const skipStore = { get: () => skipped, set: vi.fn((v: string) => { skipped = v; }) };
+    const c = new UpdaterController({ ...s.deps, skipStore, ...(chatsWorking ? { chatsWorking } : {}) });
+    c.check();
+    return { ...s, c, skipStore };
+  }
+  const phases = (st: UpdateStatus[]) => st.map((x) => ('version' in x ? `${x.phase}:${x.version}` : x.phase));
+
+  it('compares versions numerically, with pre-releases below the release', () => {
+    expect(isNewerVersion('0.1.24', '0.1.23')).toBe(true);
+    expect(isNewerVersion('0.1.9', '0.1.10')).toBe(false);
+    expect(isNewerVersion('0.2.0', '0.1.99')).toBe(true);
+    expect(isNewerVersion('0.1.23', '0.1.23')).toBe(false);
+    expect(isNewerVersion('0.1.24-beta.1', '0.1.24')).toBe(false);
+    expect(isNewerVersion('garbage', '0.1.0')).toBe(false);
+  });
+
+  it('ready 0.1.23, then 0.1.24 appears: 0.1.23 is dropped, 0.1.24 downloads, and becomes the ready one', () => {
+    const { c, u, statuses, deps } = withSkip();
+    u.emit('update-available', { version: '0.1.23' });
+    u.emit('update-downloaded', { version: '0.1.23' });
+    statuses.length = 0;
+    c.check(); // the 4-hourly check
+    u.emit('checking-for-update');
+    u.emit('update-available', { version: '0.1.24' });
+    expect(c.getStatus()).toEqual({ phase: 'available', version: '0.1.24', replaces: '0.1.23' });
+    u.emit('download-progress', { percent: 41.6 });
+    expect(c.getStatus()).toEqual({ phase: 'downloading', version: '0.1.24', percent: 42, replaces: '0.1.23' });
+    u.emit('update-downloaded', { version: '0.1.24' });
+    expect(c.getStatus()).toEqual({ phase: 'ready', version: '0.1.24', checkedAt: 1000 });
+    expect(phases(statuses)).not.toContain('ready:0.1.23'); // never offered again
+    expect(deps.notify.mock.calls.map(([n]) => n)).toEqual([{ kind: 'ready', version: '0.1.23', manual: false }, { kind: 'ready', version: '0.1.24', manual: false }]);
+  });
+
+  it('a check that finds the same ready version changes nothing and does not flicker or re-announce', () => {
+    const { c, u, statuses, deps } = withSkip();
+    u.emit('update-downloaded', { version: '0.1.23' });
+    statuses.length = 0;
+    c.check();
+    u.emit('checking-for-update');
+    u.emit('update-available', { version: '0.1.23' });
+    u.emit('download-progress', { percent: 100 });
+    u.emit('update-downloaded', { version: '0.1.23' });
+    expect(phases(statuses)).toEqual(['ready:0.1.23', 'ready:0.1.23']);
+    expect(deps.notify).toHaveBeenCalledOnce();
+  });
+
+  it('"Check for updates" with an update ready really checks (it used to just repeat "ready")', () => {
+    const { c, u, statuses } = withSkip();
+    u.emit('update-downloaded', { version: '0.1.23' });
+    u.checkForUpdates.mockClear();
+    c.check({ manual: true, quiet: true });
+    expect(u.checkForUpdates).toHaveBeenCalledOnce();
+    u.emit('checking-for-update');
+    expect(c.getStatus()).toMatchObject({ phase: 'ready', version: '0.1.23', checking: true });
+    u.emit('update-not-available', { version: '0.1.23' });
+    expect(c.getStatus()).toEqual({ phase: 'ready', version: '0.1.23', checkedAt: 1000 });
+    expect(statuses.some((x) => x.phase === 'checking')).toBe(false);
+  });
+
+  it('a menu check with nothing newer answers "ready" in a dialog; About / Retry checks answer only in the status', () => {
+    const { c, u, deps } = withSkip();
+    u.emit('update-downloaded', { version: '0.1.23' });
+    deps.notify.mockClear();
+    c.check({ manual: true, quiet: true });
+    u.emit('update-available', { version: '0.1.23' });
+    expect(deps.notify).not.toHaveBeenCalled();
+    c.check({ manual: true });
+    u.emit('update-available', { version: '0.1.23' });
+    expect(deps.notify).toHaveBeenCalledExactlyOnceWith({ kind: 'ready', version: '0.1.23', manual: true });
+  });
+
+  it('every check state is visible: checking, up to date (version + time), downloading with percent, failed with a plain reason, Retry', async () => {
+    const { c, u } = withSkip();
+    u.emit('checking-for-update');
+    expect(c.getStatus()).toEqual({ phase: 'checking' });
+    u.emit('update-not-available', {});
+    expect(c.getStatus()).toEqual({ phase: 'current', version: '0.1.0', checkedAt: 1000 });
+    c.check({ manual: true, quiet: true });
+    u.emit('update-available', { version: '0.2.0' });
+    u.emit('download-progress', { percent: 7 });
+    expect(c.getStatus()).toEqual({ phase: 'downloading', version: '0.2.0', percent: 7 });
+    u.emit('error', new Error('HTTP 503: Service Unavailable\n    at stack line'));
+    expect(c.getStatus()).toEqual({ phase: 'error', message: 'HTTP 503: Service Unavailable', version: '0.2.0' });
+    u.checkForUpdates.mockClear();
+    c.check({ manual: true, quiet: true }); // Retry
+    expect(u.checkForUpdates).toHaveBeenCalledOnce();
+  });
+
+  it('a menu check during a download says it is downloading and does not start a second check', () => {
+    const { c, u, deps } = withSkip();
+    u.emit('update-available', { version: '0.2.0' });
+    u.checkForUpdates.mockClear();
+    c.check({ manual: true });
+    expect(u.checkForUpdates).not.toHaveBeenCalled();
+    expect(deps.notify).toHaveBeenLastCalledWith({ kind: 'downloading', version: '0.2.0' });
+  });
+
+  it('a failed check while an update is ready keeps it installable and shows the reason', () => {
+    const { c, u } = withSkip();
+    u.emit('update-downloaded', { version: '0.1.23' });
+    c.check({ manual: true, quiet: true });
+    u.emit('error', new Error('Code signature did not pass validation'));
+    expect(c.getStatus()).toEqual({ phase: 'ready', version: '0.1.23', checkedAt: 1000, error: 'Code signature did not pass validation' });
+  });
+
+  it('Skip this version stores it, goes quiet, and offers only an even newer one', () => {
+    const { c, u, deps, skipStore } = withSkip();
+    u.emit('update-downloaded', { version: '0.1.23' });
+    deps.notify.mockClear();
+    c.skip();
+    expect(skipStore.set).toHaveBeenCalledWith('0.1.23');
+    expect(c.getStatus()).toMatchObject({ phase: 'ready', version: '0.1.23', skipped: true });
+    u.emit('update-downloaded', { version: '0.1.23' }); // re-verified later: still quiet
+    expect(deps.notify).not.toHaveBeenCalled();
+    u.emit('update-available', { version: '0.1.24' });
+    u.emit('update-downloaded', { version: '0.1.24' });
+    expect(c.getStatus()).toEqual({ phase: 'ready', version: '0.1.24', checkedAt: 1000 });
+    expect(deps.notify).toHaveBeenCalledExactlyOnceWith({ kind: 'ready', version: '0.1.24', manual: false });
+  });
+
+  it('a skip from an earlier launch holds: that version downloads silently', () => {
+    const { u, deps, c } = withSkip('0.1.23');
+    u.emit('update-downloaded', { version: '0.1.23' });
+    expect(c.getStatus()).toMatchObject({ skipped: true });
+    expect(deps.notify).not.toHaveBeenCalled();
+  });
+
+  it('skip does nothing unless an update is ready', () => {
+    const { c, skipStore } = withSkip();
+    c.skip();
+    expect(skipStore.set).not.toHaveBeenCalled();
+  });
+
+  it('never nags during a working chat: a background "ready" is not announced; a menu check is still answered', async () => {
+    const { c, u, deps } = withSkip(undefined, async () => true);
+    u.emit('update-downloaded', { version: '0.1.23' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(deps.notify).not.toHaveBeenCalled();
+    expect(c.getStatus()).toMatchObject({ phase: 'ready', version: '0.1.23' }); // still shown quietly
+    c.check({ manual: true });
+    u.emit('update-available', { version: '0.1.23' }); // the user asked and it is already here: answered at once
+    expect(deps.notify).toHaveBeenCalledExactlyOnceWith({ kind: 'ready', version: '0.1.23', manual: true });
+  });
+
+  it('with no chat working the background announcement goes out', async () => {
+    const { u, deps } = withSkip(undefined, async () => false);
+    u.emit('update-downloaded', { version: '0.1.23' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(deps.notify).toHaveBeenCalledOnce();
+  });
+
+  it('Restart to update on a working chat asks first (naming them) and a decline keeps the update ready', async () => {
+    const s = setup();
+    const confirmRestart = vi.fn(async () => false);
+    const c = new UpdaterController({ ...s.deps, confirmRestart });
+    c.check();
+    s.u.emit('update-downloaded', { version: '0.1.24' });
+    await c.install();
+    expect(confirmRestart).toHaveBeenCalledOnce();
+    expect(s.u.quitAndInstall).not.toHaveBeenCalled();
+    expect(c.getStatus()).toMatchObject({ phase: 'ready', version: '0.1.24' });
+  });
+
+  it('plain reasons: network trouble in words, other errors cut to their first line', () => {
+    expect(plainReason('net::ERR_INTERNET_DISCONNECTED')).toMatch(/internet connection/);
+    expect(plainReason('x'.repeat(300))).toHaveLength(160);
+    expect(plainReason('')).toBe('Unknown error.');
   });
 });
