@@ -298,7 +298,7 @@ try {
   await teardown();
   // IDX-158: anything of this run still alive is a leak (spawn-helpers stuck before their exec included); killed and failed.
   const left = killLeftovers(DIR);
-  check('teardown: no process of this run (shell, claude, spawn-helper) outlives it', left.length === 0, left.map((r) => r.command.slice(0, 120)));
+  check('teardown: no process of this run (shell, claude, spawn-helper) outlives it', left.length === 0, left.map((r) => `${r.pid} pgid=${r.pgid} ${r.command.slice(-260)}`));
   writeFileSync(join(OUT, 'terminal-scale-results.json'), JSON.stringify({ numbers, checks: list }, null, 2));
   try { appendFileSync(join(OUT, 'fake-claude.jsonl'), readFileSync(FAKE_LOG, 'utf8')); } catch { /* none */ }
   rmSync(DIR, { recursive: true, force: true });

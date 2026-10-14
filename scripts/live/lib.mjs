@@ -181,5 +181,6 @@ export function killLeftovers(dir) {
     try { if (r.pgid !== process.pid && r.pgid > 1) process.kill(-r.pgid, 'SIGKILL'); } catch { /* gone */ }
     try { process.kill(r.pid, 'SIGKILL'); } catch { /* gone */ }
   }
-  return rows;
+  // Electron's crashpad-handler exits on its own a moment after its app; it is not a leak of ours (IDX-195): killed above, not reported.
+  return rows.filter((r) => !/crashpad-handler/.test(r.command));
 }
