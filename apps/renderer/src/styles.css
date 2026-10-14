@@ -199,6 +199,9 @@
 @utility prose-idx {
   font-size: var(--idx-text-prose);
   line-height: var(--idx-leading-prose);
+  /* ticket 149: an unbroken long word, URL or path wraps instead of widening the transcript (code blocks scroll). */
+  overflow-wrap: anywhere;
+  min-width: 0;
   & > * + * { margin-top: var(--idx-size-prose-gap); }
   /* Code blocks (and anything else marked as a block) get a wider, symmetric margin than paragraphs. */
   & > [data-block] { margin-block: var(--idx-size-block-gap); }

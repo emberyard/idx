@@ -132,8 +132,13 @@ export const SANDBOX_LABEL = 'Sandbox';
 const PLACEHOLDER_NAME = new RegExp(`^${QUICK_CHAT_NAME_PREFIX}-[a-z0-9]{${QUICK_CHAT_ID_LENGTH}}$`);
 export const hasPlaceholderName = (p: Pick<Project, 'kind' | 'name'> | undefined): boolean => p !== undefined && PLACEHOLDER_NAME.test(p.name);
 /** ticket 59/61: what to call a project on screen; an untitled quick chat is "New chat", never its folder id. */
-export const projectLabel = (p: Pick<Project, 'kind' | 'name' | 'quick'> | undefined): string =>
-  (p && hasPlaceholderName(p) ? (isQuickChat(p) ? DEFAULT_SESSION_TITLE : p.kind === 'sandbox' ? UNTITLED_SANDBOX : UNTITLED_PROJECT) : p?.name ?? '');
+export const projectLabel = (p: Pick<Project, 'kind' | 'name' | 'quick'> | undefined): string => {
+  if (!p) return '';
+  // ticket 143: a placeholder or blank name (a migrated quick chat, a sandbox before its first prompt) still gets a name
+  // on screen: a row is never just its chevron.
+  if (hasPlaceholderName(p) || !p.name.trim()) return isQuickChat(p) ? DEFAULT_SESSION_TITLE : p.kind === 'sandbox' ? UNTITLED_SANDBOX : UNTITLED_PROJECT;
+  return p.name;
+};
 /** ticket 66: a project saved from an untitled quick chat still carries `chat-<id>`; never shown as such. */
 export const UNTITLED_PROJECT = 'Untitled project';
 /** ticket 109: a New sandbox before its first prompt names it. */

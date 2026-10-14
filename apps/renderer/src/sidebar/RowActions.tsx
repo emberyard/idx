@@ -1,5 +1,5 @@
 import { Ellipsis, ExternalLink } from 'lucide-react';
-import type { DragEvent, Ref } from 'react';
+import type { DragEvent, MouseEvent, Ref } from 'react';
 import { cn } from '../lib/cn';
 import { DropdownMenu, IconButton, type MenuEntry, Tooltip } from '../ui';
 
@@ -42,9 +42,22 @@ export function RowActions({ label, onOpenWindow, menuOpen, onMenuOpenChange, en
 }
 
 /**
+ * ticket 143: a sidebar row is draggable only while the mouse is pressed on it. Chromium leaves a draggable element's
+ * text out of a text selection, so a copy of the sidebar (⌘A, ⌘C: how Rahul shares a window) dropped every project and
+ * chat name and kept only the "New chat in this sandbox" rows. Armed on press, the drag works exactly as before.
+ */
+export const pressToDrag = {
+  onMouseDown: (e: MouseEvent<HTMLElement>) => { if (e.button === 0) e.currentTarget.draggable = true; },
+  onMouseUp: (e: MouseEvent<HTMLElement>) => { e.currentTarget.draggable = false; },
+};
+const disarm = (e: { currentTarget: EventTarget | null }) => { if (e.currentTarget instanceof HTMLElement) e.currentTarget.draggable = false; };
+
+/**
  * ticket 66: drag a chat row out of the window to open it in its own window. The drag counts as "out" when it left the
  * window (a document-level dragleave with no element under the pointer) and nothing inside took the drop.
  */
+export { disarm as disarmDrag };
+
 export function dragOutProps(title: string, onOut: () => void) {
   let left = false;
   const onLeave = (e: globalThis.DragEvent) => {
@@ -52,7 +65,7 @@ export function dragOutProps(title: string, onOut: () => void) {
   };
   const onEnter = () => { left = false; };
   return {
-    draggable: true,
+    ...pressToDrag,
     onDragStart: (e: DragEvent) => {
       left = false;
       e.dataTransfer.effectAllowed = 'move';
@@ -61,6 +74,7 @@ export function dragOutProps(title: string, onOut: () => void) {
       document.addEventListener('dragenter', onEnter);
     },
     onDragEnd: (e: DragEvent) => {
+      disarm(e);
       document.removeEventListener('dragleave', onLeave);
       document.removeEventListener('dragenter', onEnter);
       const outside = e.screenX < window.screenX || e.screenY < window.screenY

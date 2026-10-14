@@ -1,6 +1,6 @@
 import { ChevronDown, ChevronRight, FileArchive, FolderOpen, RefreshCw, ShieldCheck } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
-import { GEMINI_CLI, geminiVersionStatus, LIST_CAPS, OBSERVABILITY, PERF } from '#config';
+import { GEMINI_CLI, geminiVersionStatus, LIST_CAPS, MODELS, OBSERVABILITY, PERF } from '#config';
 import { groupPrefix, sumPrefix, type MetricsWeek } from '@idx/protocol/observability';
 import { preload, type MainDiagnostics } from '../host/preload';
 import type { GeminiCheck, ShellEnvStatus } from '../host/rpc';
@@ -9,6 +9,8 @@ import { productName } from '../lib/productName';
 import { useAsync } from '../lib/useAsync';
 import { openReport } from '../obs/obs';
 import { useClient, useIdx } from '../store/context';
+import { modelLabel } from '../composer/models';
+import type { ModelInfo } from '../host/rpc';
 import { AsyncBoundary, Badge, Button, EmptyState, SkeletonList, toast } from '../ui';
 import { Card, Row } from './parts';
 import { UsageMeter } from '../accounts/parts';
@@ -176,7 +178,30 @@ function Performance({ week, startupMs }: { week: MetricsWeek | null; startupMs:
 /** A local `YYYY-MM-DD` day key as a short weekday ("Mon"). */
 const weekday = (day: string) => new Date(`${day}T00:00:00`).toLocaleDateString(undefined, { weekday: 'short' });
 
+/** ticket 155: one row of "Your week" per model, by name: an alias and the id it resolves to share a row. */
+export interface ModelWeek { name: string; ids: string[]; tokensIn: number; tokensOut: number; cost: number }
+
+/** ticket 155: this week's tokens and cost split by the model that answered each turn (named from the chat's list). */
+export function usageByModel(week: MetricsWeek, models: readonly ModelInfo[]): ModelWeek[] {
+  const cost = groupPrefix(week, 'cost.');
+  const tokensIn = groupPrefix(week, 'tokens.in.');
+  const tokensOut = groupPrefix(week, 'tokens.out.');
+  const rows = new Map<string, ModelWeek>();
+  for (const id of new Set([...Object.keys(cost), ...Object.keys(tokensIn), ...Object.keys(tokensOut)])) {
+    // Turns on the agent's own pick that named no model were counted under its alias: "Auto", not today's default.
+    const name = id === MODELS.defaultAlias || id === MODELS.autoAlias ? MODELS.autoLabel : modelLabel(id, models);
+    const row = rows.get(name) ?? { name, ids: [], tokensIn: 0, tokensOut: 0, cost: 0 };
+    row.ids.push(id);
+    row.tokensIn += tokensIn[id] ?? 0;
+    row.tokensOut += tokensOut[id] ?? 0;
+    row.cost += cost[id] ?? 0;
+    rows.set(name, row);
+  }
+  return [...rows.values()].sort((a, b) => b.tokensIn + b.tokensOut - (a.tokensIn + a.tokensOut));
+}
+
 function YourWeek({ week, errorsThisWeek }: { week: MetricsWeek | null; errorsThisWeek: number }) {
+  const knownModels = useIdx((s) => s.models);
   if (!week) return <EmptyState compact icon={RefreshCw} title="Usage isn't available" description="The background service didn't answer. Try Refresh." />;
   const prompts = groupPrefix(week, 'prompts.');
   const chats = groupPrefix(week, 'chats.started.');
@@ -184,7 +209,7 @@ function YourWeek({ week, errorsThisWeek }: { week: MetricsWeek | null; errorsTh
   const cost = groupPrefix(week, 'cost.');
   const tokensIn = groupPrefix(week, 'tokens.in.');
   const tokensOut = groupPrefix(week, 'tokens.out.');
-  const models = [...new Set([...Object.keys(cost), ...Object.keys(tokensIn)])];
+  const models = usageByModel(week, knownModels);
   // Recorded errors this calendar week (main counts every kept record) plus chats that failed.
   const errorCount = errorsThisWeek + sumPrefix(week, 'errors.');
   const perDay = week.days.map((d) => ({ day: d.day, n: Object.entries(d.values).filter(([k]) => k.startsWith('prompts.')).reduce((s, [, v]) => s + v, 0) }));
@@ -226,8 +251,8 @@ function YourWeek({ week, errorsThisWeek }: { week: MetricsWeek | null; errorsTh
         <Card>
           {tools.length > 0 ? <Row label="Top tools" compact><Value>{tools.map(([n, v]) => `${n} ${v}`).join(' · ')}</Value></Row> : null}
           {models.map((m) => (
-            <Row key={m} label={`Model: ${m}`} compact>
-              <Value>{`${formatTokens(tokensIn[m] ?? 0)} in · ${formatTokens(tokensOut[m] ?? 0)} out · ${formatUsd(cost[m] ?? 0)}`}</Value>
+            <Row key={m.name} label={`Model: ${m.name}`} compact>
+              <Value>{`${formatTokens(m.tokensIn)} in · ${formatTokens(m.tokensOut)} out · ${formatUsd(m.cost)}`}</Value>
             </Row>
           ))}
         </Card>

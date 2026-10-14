@@ -1,8 +1,12 @@
 import { Brain, ChevronRight } from 'lucide-react';
 import { useState } from 'react';
+import { useTurnModelLabel } from '../composer/models';
 import { cn } from '../lib/cn';
 import { formatDuration, plural } from '../lib/format';
 import type { TimelineItem, WorkEntry } from './timeline';
+import { LazyMarkdown as Markdown } from './LazyMarkdown';
+import { SentFiles } from './SentFiles';
+import { thinkingMarkdown } from './thinkingMarkdown';
 import { ToolStep } from './ToolStep';
 import { formatElapsed, stepElapsed, stepStatus } from './toolSteps';
 import { toolIcon, toolSummary } from './tools';
@@ -23,7 +27,7 @@ export function Entry({ entry, live = false, now = 0 }: { entry: WorkEntry; live
         <span className="shrink-0 font-medium">Thinking</span>
         {!empty ? <ChevronRight aria-hidden className={cn('size-icon-sm shrink-0 text-muted-foreground transition-quick', open && 'rotate-90')} /> : null}
       </button>
-      {open ? <p className="mb-2 ml-6 whitespace-pre-wrap text-sm text-muted-foreground">{entry.text}</p> : null}
+      {open ? <div className="mb-2 ml-6 text-sm text-muted-foreground"><Markdown text={thinkingMarkdown(entry.text)} /></div> : null}
     </div>
   );
 }
@@ -45,21 +49,27 @@ function LiveStep({ entries, now }: { entries: WorkEntry[]; now: number }) {
   );
 }
 
-export function WorkRow({ item, now }: { item: Extract<TimelineItem, { kind: 'work' }>; now: number }) {
+export function WorkRow({ item, now, metered = false }: { item: Extract<TimelineItem, { kind: 'work' }>; now: number; metered?: boolean | undefined }) {
   const [open, setOpen] = useState(false);
+  // ticket 149: a turn whose only work was thinking "Thought", not "Worked · 1 step".
+  const thoughtOnly = item.entries.length > 0 && item.entries.every((e) => e.kind === 'thinking');
+  const modelLabel = useTurnModelLabel(item.usage?.model);
   const label = item.live
     ? `Working for ${formatDuration(now - item.startedAt)}`
+    : thoughtOnly ? (item.durationMs !== null ? `Thought for ${formatDuration(item.durationMs)}` : 'Thought')
     : item.durationMs !== null ? `Worked for ${formatDuration(item.durationMs)}` : `Worked · ${plural(item.entries.length, 'step')}`;
   return (
     <div className="border-b border-border/60">
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} disabled={item.entries.length === 0}
-        title={item.usage && !item.live ? usageLine(item.usage) : undefined}
+        title={item.usage && !item.live ? usageLine(item.usage, { metered, modelLabel }) : undefined}
         className="flex h-control-sm w-full min-w-0 items-center gap-1 text-sm text-muted-foreground transition-quick hover:text-foreground">
         <span className={cn('shrink-0', item.live && 'animate-pulse-status')}>{label}</span>
         {item.live ? <LiveStep entries={item.entries} now={now} /> : null}
         {item.entries.length > 0 ? <ChevronRight aria-hidden className={cn('size-icon-sm transition-quick', open && 'rotate-90')} /> : null}
       </button>
       {open ? <div data-steps className="pb-2">{item.entries.map((e, i) => <Entry key={i} entry={e} live={item.live} now={now} />)}</div> : null}
+      {/* ticket 152: files Claude sent show without opening the fold. */}
+      <SentFiles entries={item.entries} />
     </div>
   );
 }

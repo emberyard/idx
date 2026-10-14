@@ -628,6 +628,9 @@ export const LAYOUT = {
  * Model catalogue (IDX-10). No model ids or versions live here: the list always comes from the CLI's
  * `supportedModels()` and is cached by the host so the picker works before a session starts.
  */
+/** IDX-153: one curated "early" model (see MODELS.early). */
+export interface EarlyModel { id: string; name: string; note?: string }
+
 export const MODELS = {
   /** The CLI's alias for "its own default"; passing it means "don't pass --model". */
   defaultAlias: 'default',
@@ -659,6 +662,14 @@ export const MODELS = {
   },
   /** Section label above the list: the provider of the chat's agent. */
   providerLabel: { claude: 'Claude', gemini: 'Gemini' },
+  /**
+   * IDX-155: the quiet transcript line when the user switches a chat's model or account after it has turns
+   * (a `notice` kind `info`). Never on chat start.
+   */
+  switched: {
+    idPrefix: 'notice:switch:',
+    title: (model: string, account: string) => `Switched to ${model} · ${account}`,
+  },
   /** A CLI description longer than this is cut with an ellipsis. */
   descriptionMaxChars: 56,
   /**
@@ -697,6 +708,19 @@ export const MODELS = {
    * IDX-97: a model id typed into the Gemini model menu (one the CLI does not list yet), saved on the account
    * (`AccountConfig.models`, comma separated) and passed to the CLI exactly like a listed one (ACP session/set_model).
    */
+  /**
+   * IDX-153: publicly available models the CLI's own list may not carry yet, so nobody types ids. Curated here (the one
+   * place a model id may be written); verified live against the vendor's model docs on 2026-10-14. A row is dropped
+   * automatically once the CLI lists the same id (dedupe by id). `name` is the vendor's display name.
+   */
+  early: {
+    tag: 'Early',
+    gemini: [
+      // https://ai.google.dev/gemini-api/docs/models: "Gemini 4 Argon", model id `gemini-4-argon`.
+      { id: 'gemini-4-argon', name: 'Gemini 4 Argon', note: 'Flagship reasoning model' },
+    ] as readonly EarlyModel[],
+    claude: [] as readonly EarlyModel[],
+  },
   custom: {
     menuItem: 'Custom model id…',
     menuLabel: 'Custom',
@@ -1109,6 +1133,41 @@ export const FILES_PANEL = {
   filterMaxResults: 200,
   /** Shown above the matches when the listing stopped at the host's entry cap (FILES.treeMaxEntries) or at filterDepth. */
   filterCappedNotice: 'Searched part of this project only (too many files or folders too deep). Narrow the query or browse the tree.',
+} as const;
+
+/**
+ * IDX-151 / IDX-152: links and file paths in assistant messages. A plain click on a web link opens it in the project's
+ * Browser panel (its persistent `persist:project-<id>` session, so a sign-in there sticks); ⌘-click opens the default
+ * browser. A path Claude mentions is a link only when it plausibly is a file: a known extension, a path shape, and (inside
+ * the project) a file that exists.
+ */
+export const CHAT_LINKS = {
+  /** Extensions a mentioned path must end in to be a link (lower case, no dot). */
+  fileExtensions: [
+    'html', 'htm', 'md', 'mdx', 'markdown', 'txt', 'log', 'csv', 'tsv', 'json', 'jsonl', 'yaml', 'yml', 'toml', 'xml', 'ini',
+    'png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'heic', 'avif', 'bmp', 'ico', 'pdf', 'mp4', 'mov', 'webm', 'm4v', 'mp3', 'wav',
+    'js', 'mjs', 'cjs', 'ts', 'tsx', 'jsx', 'mts', 'cts', 'css', 'scss', 'py', 'sh', 'zsh', 'rb', 'go', 'rs', 'swift', 'kt', 'java',
+    'c', 'h', 'cpp', 'hpp', 'cs', 'php', 'sql', 'vue', 'svelte', 'lock', 'patch', 'diff', 'ipynb',
+  ],
+  /** Opened in the Browser panel (as file://), not the Files viewer. */
+  browserExtensions: ['html', 'htm'],
+  /** Sent files with these extensions show as a thumbnail. */
+  imageExtensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'heic', 'avif', 'bmp'],
+  /** A bare file name in prose (no folder) is a link only for these: things Claude makes for the user to look at. */
+  bareNameExtensions: ['html', 'htm', 'png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'pdf', 'md', 'csv', 'mp4', 'mov'],
+  /** Longer strings are never treated as paths. */
+  maxPathLength: 400,
+  /** A folder listing used for the "does this file exist" check is reused this long. */
+  existsCacheMs: 10_000,
+  /** The Claude CLI tool that sends files to the user (input `files`, `caption`, `display`). */
+  sendFileTool: 'SendUserFile',
+  /** Menu and button labels. */
+  openInPanel: 'Open in panel',
+  openInBrowser: 'Open in browser',
+  copyLink: 'Copy link',
+  openFile: 'Open',
+  copyPath: 'Copy path',
+  revealInFinder: 'Reveal in Finder',
 } as const;
 
 /** Desktop attention (notifications, Dock). */
@@ -1760,6 +1819,45 @@ export const AGENT_ACTIVITY = {
   idleTickMs: 60_000,
   /** The usage-limit banner re-checks whether its window has reset this often. */
   limitTickMs: 30_000,
+} as const;
+
+/**
+ * IDX-144: the XML-ish wrappers Claude Code writes into user-role transcript rows that are not the user's words. Read
+ * from the CLI itself (Claude Code 2.1.x bundle: `w8e` bash/local-command tags, `d4` display-stripped tags), not guessed.
+ * A row made only of these is the CLI's own bookkeeping: a slash command echo, its output, `!` bash mode, `#` memory, a
+ * background-task note or injected context. IDX renders them as calm system lines (or not at all), never as raw tags.
+ */
+export const CLI_MARKUP = {
+  /** A slash command the user ran (`/compact`, `/model opus`): shown as the prompt "/name args". */
+  command: { name: 'command-name', message: 'command-message', args: 'command-args', contents: 'command-contents', skill: 'skill-format' },
+  /** Output of a local slash command; stderr = the command failed. */
+  localStdout: 'local-command-stdout',
+  localStderr: 'local-command-stderr',
+  /** The CLI's note to the model that the next rows are a local command: never shown. */
+  localCaveat: 'local-command-caveat',
+  /** `!` bash mode: the command and its output. */
+  bash: { input: 'bash-input', stdout: 'bash-stdout', stderr: 'bash-stderr', exitCode: 'bash-exit-code' },
+  /** `#` memory: a line the user saved to CLAUDE.md. */
+  memoryInput: 'user-memory-input',
+  /** Context the CLI injects as a user row (never the user's words): a row made only of these is hidden. */
+  hidden: [
+    'system-reminder', 'system_reminder', 'task-notification', 'tick', 'channel', 'teammate-message', 'cross-session-message',
+    'agent-message', 'fetched-web-content', 'coordinator-relay', 'mcp-resource-update', 'mcp-polling-update', 'user-prompt-submit-hook',
+    'post-tool-use-hook', 'persisted-output', 'function_results', 'tool_use_error', 'sandbox_violations', 'total_tokens',
+    'remote-review', 'remote-review-progress', 'slack-ping', 'slack-tag-message', 'ide_selection', 'ide_opened_file', 'fork-boilerplate',
+  ] as readonly string[],
+  /** What /compact prints; the compaction notice already says it. */
+  compactOutput: /^\s*Compacted\b/,
+  /** The CLI's "no content" stdout (nothing worth a line). */
+  emptyOutput: ['(no content)', ''] as readonly string[],
+  /** Output lines longer than this go into the notice's detail; the title keeps the first line. */
+  titleMaxChars: 200,
+  copy: {
+    commandFailed: (name: string) => `${name} failed`,
+    commandOutput: (name: string) => `${name}`,
+    bashRan: (cmd: string) => `Ran ! ${cmd}`,
+    memorySaved: 'Saved to memory',
+  },
 } as const;
 
 /**

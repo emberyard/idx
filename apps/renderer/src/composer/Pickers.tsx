@@ -13,7 +13,7 @@ import { usePrefs } from '../theme/prefs';
 import { selectActiveSessionId } from '../store/selectors';
 import { Button, DropdownMenu, type MenuEntry } from '../ui';
 import { BypassConfirm } from './BypassConfirm';
-import { CustomModelDialog } from './CustomModelDialog';
+import { CustomModelDialog, nextCustomList } from './CustomModelDialog';
 import { buildModelMenu, isAutoChoice, modelLabel, useChatAgent, useChatModels } from './models';
 
 const chip = 'h-control-sm gap-1 px-2 text-muted-foreground';
@@ -63,6 +63,7 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
     ...menu.rows.filter((r) => !r.custom).map((r): MenuEntry => ({
       kind: 'item', id: r.value, label: r.label, checked: r.value === current,
       ...(r.description ? { description: r.description } : {}),
+      ...(r.early ? { tag: MODELS.early.tag } : {}),
       onSelect: () => pick(r.value),
     })),
   ];
@@ -77,7 +78,9 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
     entries.push({ kind: 'separator', id: 'sep-custom' });
     if (customRows.length > 0) entries.push({ kind: 'label', id: 'custom-head', label: MODELS.custom.menuLabel });
     for (const r of customRows) {
-      entries.push({ kind: 'item', id: `custom:${r.value}`, label: r.label, checked: r.value === current, ...(r.description ? { description: r.description } : {}), onSelect: () => pick(r.value) });
+      entries.push({ kind: 'item', id: `custom:${r.value}`, label: r.label, checked: r.value === current, ...(r.description ? { description: r.description } : {}), onSelect: () => pick(r.value),
+        // ticket 153: each custom entry can be removed right here; the list is saved on the account.
+        onRemove: () => { void actions.saveCustomModels(customAccount.id, nextCustomList(custom, { remove: r.value })); }, removeLabel: `${MODELS.custom.remove} ${r.value}` });
     }
     entries.push({ kind: 'item', id: 'custom:add', label: MODELS.custom.menuItem, icon: Plus, onSelect: () => setCustomOpen(true) });
   }

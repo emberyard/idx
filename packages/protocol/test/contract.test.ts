@@ -149,6 +149,14 @@ describe('rpc contract', () => {
     expect(methods['session.messages'].result.safeParse({ messages: [{ id: 't', sessionId: 's', role: 'system', ts: 1, parts: [{ ...u, costUsd: -1 }] }], pendingPermissions: [] }).success).toBe(false);
   });
 
+  it('IDX-155: a usage part may name its model and account; older turns without them still parse', () => {
+    const u = { type: 'usage', inputTokens: 1, outputTokens: 1, durationMs: 1, costUsd: 0, totalCostUsd: 0, totalTokens: 2, model: 'model-x-1', profileId: 'p1' };
+    const parse = (parts: unknown[]) => methods['session.messages'].result.safeParse({ messages: [{ id: 'turn:r', sessionId: 's', role: 'system', ts: 1, parts }], pendingPermissions: [] });
+    expect(parse([u]).success).toBe(true);
+    expect(parse([u]).data?.messages[0]?.parts[0]).toEqual(u);
+    expect(parse([{ ...u, model: '' }]).success).toBe(false);
+  });
+
   it('accepts every IDX-12 permission mode on create, quickStart and setMode; rejects unknown ones', () => {
     for (const mode of PERMISSION_MODE_IDS) {
       expect(methods['session.setMode'].params.parse({ id: 's', mode })).toEqual({ id: 's', mode });

@@ -1,7 +1,7 @@
 import { act, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { getPreloadMock as pm } from '../test/preloadMock';
-import { makeMessage, makeProject, makeSession, textPart } from '../test/fixtures';
+import { makeMessage, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { usePrefs } from '../theme/prefs';
 import { SessionHeader } from './SessionHeader';
@@ -28,14 +28,31 @@ const openMenu = async (user: ReturnType<typeof setup>['user']) => {
   return screen.getByRole('menu', { name: 'Chat' });
 };
 
+describe('IDX-156: Gemini chat header', () => {
+  const gem = makeSession({ id: 's1', projectId: 'p1', kind: 'gemini', title: 'hi', providerSessionId: 'gemini:abc', profileId: 'gemini', model: 'gemini-3.1-pro-preview' });
+  const profiles = [makeProfile({ id: 'gemini', label: 'Gemini', provider: 'gemini', kind: 'gemini-default' })];
+  it('shows the model and the account (no plan needed), and no Chat/Terminal switch', () => {
+    renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: gem }, profiles } });
+    const header = screen.getByRole('banner', { name: 'Chat' });
+    expect(within(header).getByTestId('model-chip')).toHaveTextContent(/Gemini 3\.1 Pro/i);
+    expect(within(header).getByTestId('account-chip')).toHaveTextContent('Gemini');
+    expect(within(header).queryByRole('radiogroup', { name: 'Show this chat as' })).toBeNull();
+  });
+  it('a Claude chat has no header model chip (its composer shows it)', () => {
+    renderWithIdx(<SessionHeader />, { state });
+    expect(screen.queryByTestId('model-chip')).toBeNull();
+  });
+});
+
 describe('SessionHeader', () => {
   it('Gemini parity: a Gemini session offers Open in terminal + `gemini --resume <uuid>`, never Fork; no "≈ $" when the CLI gave no cost', async () => {
     const g = makeSession({ id: 's1', projectId: 'p1', kind: 'gemini', title: 'Gem', providerSessionId: 'gemini:abc-123' });
     const usage = { type: 'usage' as const, inputTokens: 7000, outputTokens: 300, durationMs: 43000, costUsd: 0, totalCostUsd: 0, totalTokens: 7300 };
     const { user } = renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: g },
       messages: { s1: [makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', parts: [textPart('Hi.'), usage as never] })] } } });
-    expect(screen.getByTestId('session-usage')).toHaveTextContent('7.3k tokens');
-    expect(screen.getByTestId('session-usage').textContent).not.toContain('$');
+    // ticket 147: a Gemini sign-in is not metered: no running total chip at all (and never a "$").
+    expect(screen.queryByTestId('session-usage')).toBeNull();
+    expect(document.body.textContent).not.toContain('$');
     const menu = await openMenu(user);
     const labels = within(menu).getAllByRole('menuitem').map((m) => m.textContent ?? '');
     expect(labels.some((l) => l.startsWith('Fork'))).toBe(false);

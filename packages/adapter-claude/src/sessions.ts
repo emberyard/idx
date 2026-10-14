@@ -1,3 +1,4 @@
+import { classifyUserText } from '@idx/protocol/cli-markup';
 import type { DriverMessage, Part } from '@idx/protocol/driver';
 import { blockToPart, isObj, toolResultBlocks, userText } from './mapper.js';
 import { realSessionFns, type SessionStoreFns } from './transport.js';
@@ -49,7 +50,22 @@ export async function listClaudeSessions(
   }));
 }
 
-export interface ClaudeHistory { messages: DriverMessage[]; checkpoints: Array<{ messageId: string; checkpointId: string }> }
+export interface ClaudeHistory {
+  messages: DriverMessage[];
+  checkpoints: Array<{ messageId: string; checkpointId: string }>;
+  /** IDX-145: the main chain starts at a compaction (its summary row): fewer rows than before is not a rewind. */
+  compacted: boolean;
+}
+
+/**
+ * IDX-144/145: rows the CLI writes for itself, never part of the conversation the user sees: the compaction summary
+ * (`isCompactSummary`, sent to the model only) and meta rows (`isMeta` / the SDK's `is_meta`: the local-command
+ * caveat, image source notes, skill bodies). Flags as the SDK's getSessionMessages returns them (Agent SDK 0.3.x).
+ */
+export function isCliInternalRow(row: object): boolean {
+  const r = row as { isCompactSummary?: unknown; isMeta?: unknown; is_meta?: unknown; isVisibleInTranscriptOnly?: unknown };
+  return r.isCompactSummary === true || r.isMeta === true || r.is_meta === true;
+}
 
 export async function loadClaudeHistory(
   providerSessionId: string,
@@ -62,8 +78,11 @@ export async function loadClaudeHistory(
   const messages: DriverMessage[] = [];
   const checkpoints: ClaudeHistory['checkpoints'] = [];
   const assistantAt = new Map<string, number>();
+  let compacted = false;
   for (const row of rows) {
     if (row.parent_tool_use_id !== null) continue;
+    if ((row as { isCompactSummary?: unknown }).isCompactSummary === true) compacted = true;
+    if (isCliInternalRow(row)) continue;
     const msg = isObj(row.message) ? row.message : {};
     if (row.type === 'assistant') {
       const id = typeof msg.id === 'string' ? msg.id : row.uuid;
@@ -87,9 +106,19 @@ export async function loadClaudeHistory(
       }
       const text = userText(msg.content);
       if (text.length === 0) continue;
-      messages.push({ id: row.uuid, sessionId, role: 'user', ts: now(), parts: [{ type: 'text', text }] });
+      // IDX-144: the CLI's own rows (a slash command's output, `!` bash, `#` memory, injected context) are calm
+      // system lines or nothing, never a user bubble with raw tags.
+      const cli = classifyUserText(text);
+      if (cli.kind === 'hidden') continue;
+      if (cli.kind === 'notice') {
+        messages.push({ id: row.uuid, sessionId, role: 'system', ts: now(), parts: [{
+          type: 'notice', kind: 'info', title: cli.title, ...(cli.detail ? { detail: cli.detail } : {}), ...(cli.tone === 'error' ? { tone: 'error' as const } : {}),
+        }] });
+        continue;
+      }
+      messages.push({ id: row.uuid, sessionId, role: 'user', ts: now(), parts: [{ type: 'text', text: cli.text }] });
       checkpoints.push({ messageId: row.uuid, checkpointId: row.uuid });
     }
   }
-  return { messages, checkpoints };
+  return { messages, checkpoints, compacted };
 }

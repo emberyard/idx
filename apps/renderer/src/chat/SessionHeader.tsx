@@ -18,7 +18,7 @@ import { Segmented } from '../ui/Segmented';
 import { useOpenInEntries } from '../lib/editor';
 import { Button, DropdownMenu, IconButton, type MenuEntry, Tooltip, Truncate } from '../ui';
 import { transcriptMarkdown } from './transcriptMarkdown';
-import { hasCost, latestUsage } from './usage';
+import { hasCost, latestUsage, useMetered } from './usage';
 import { formatTokens, formatUsd } from '../lib/format';
 import { EMPTY_MESSAGES } from '../store/store';
 import { canHandOff, resumeCommand } from '../lib/resumeCommand';
@@ -46,6 +46,7 @@ function PhoneChip({ phone, className }: { phone: PhoneState | undefined; classN
 }
 import { ContextMeter, RunningTray } from './ChatStatus';
 import { AccountChip } from '../accounts/AccountChip';
+import { HeaderModelChip } from './HeaderModelChip';
 
 const chip = 'inline-flex h-control-xs min-w-0 shrink items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground [&_svg]:size-icon-sm [&_svg]:shrink-0';
 
@@ -93,6 +94,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
   const session = useIdx(useShallow((s: IdxState) => headerFields(sessionId ? s.sessions[sessionId] : undefined)));
   const project = useIdx((s) => (session ? s.projects[session.projectId] : undefined));
   const usage = useIdx((s) => latestUsage(sessionId ? s.messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
+  const metered = useMetered(sessionId);
   const store = useIdxStore();
   const client = useClient();
   const actions = useActions();
@@ -194,12 +196,16 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
           </IconButton>
         )}
       </div>
-      {usage ? (
+      {/* ticket 147: the running cost only for a metered account (API key, Bedrock, Vertex, gateway). On a subscription the
+          chat is included in the plan: no dollar figure, and the context meter beside this says what is in context.
+          totalTokens is every turn's input + output summed (each turn re-sends the conversation), so it is labelled
+          "processed", never shown as if it were the context size. */}
+      {usage && metered ? (
         <span data-testid="session-usage" className={cn(chip, 'tabular-nums')}
           title={hasCost(usage)
-            ? `This chat so far: ${formatTokens(usage.totalTokens)} tokens, ≈ ${formatUsd(usage.totalCostUsd)} (the CLI's API-equivalent estimate, not a bill). Each turn shows its share on hover: on Worked for…, or under a text-only answer.`
-            : `This chat so far: ${formatTokens(usage.totalTokens)} tokens (this CLI reports no cost estimate). Each turn shows its share on hover: on Worked for…, or under a text-only answer.`}>
-          {hasCost(usage) ? `≈ ${formatUsd(usage.totalCostUsd)} · ${formatTokens(usage.totalTokens)} tokens` : `${formatTokens(usage.totalTokens)} tokens`}
+            ? `This chat so far: ≈ ${formatUsd(usage.totalCostUsd)} (the CLI's API-equivalent estimate, not a bill). ${formatTokens(usage.totalTokens)} tokens processed across all turns: each turn re-sends the conversation, so this grows much faster than the context. Each turn shows its share on hover: on Worked for…, or under a text-only answer.`
+            : `This chat so far: ${formatTokens(usage.totalTokens)} tokens processed across all turns (this CLI reports no cost estimate). Each turn re-sends the conversation, so this grows much faster than the context.`}>
+          {hasCost(usage) ? `≈ ${formatUsd(usage.totalCostUsd)}` : `${formatTokens(usage.totalTokens)} processed`}
         </span>
       ) : null}
       {session.kind === 'claude' && !inViewWindow ? (
@@ -212,6 +218,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
             } else if (v === 'chat' && chatTerm) void actions.returnToChat(sessionId);
           }} />
       ) : null}
+      <HeaderModelChip sessionId={sessionId} className={noDrag} />
       <AccountChip sessionId={sessionId} className={noDrag} />
       <PhoneChip phone={phone} className={noDrag} />
       {/* ticket 62: background tasks / subagents of this chat, and how full its context window is. */}

@@ -117,17 +117,50 @@ export function resetLabel(at: number, now = Date.now()): string {
   return new Date(now).toDateString() === d.toDateString() ? time : `${d.toLocaleDateString([], { weekday: 'short' })} ${time}`;
 }
 
-function NoticeRowImpl({ part }: { part: NoticePart }) {
+/** ticket 146: a hook's title as a calm line: markdown heading marks off ("# claude-mem status" → "claude-mem status"). */
+export const hookTitle = (title: string): string => title.replace(/^#{1,6}\s+/, '').trim();
+/** ticket 146: "SessionStart" from a hook notice's detail ("SessionStart:compact\n…"), when it says. */
+const hookEvent = (p: NoticePart): string | null => /^([A-Za-z]+)(?::|\n|$)/.exec(p.detail ?? '')?.[1] ?? null;
+const titleOf = (p: NoticePart) => (p.kind === 'hook' ? hookTitle(p.title) : p.title);
+
+/**
+ * ticket 146: a run of hook lines as one quiet row: "SessionStart hooks · 3 messages · 1 error", expandable to each one
+ * (title and its output). Hook errors are muted here (a hook failing is not the chat failing); a block stays loud.
+ */
+function HookGroup({ parts }: { parts: NoticePart[] }) {
   const [open, setOpen] = useState(false);
-  const Icon = part.tone === 'error' || part.tone === 'warning' ? CircleAlert : noticeIcon[part.kind];
+  const events = new Set(parts.map(hookEvent));
+  const event = events.size === 1 ? [...events][0] : null;
+  const errors = parts.filter((p) => p.tone === 'error').length;
+  const label = `${event ? `${event} hooks` : 'Hooks'} · ${plural(parts.length - errors, 'message', 'messages')}${errors ? ` · ${plural(errors, 'error', 'errors')}` : ''}`;
+  return (
+    <div data-notice="hook" data-hook-group={parts.length} className="text-xs text-muted-foreground">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
+        className="flex min-h-control-xs w-full min-w-0 items-center gap-1.5 text-left transition-quick hover:text-foreground">
+        <Webhook aria-hidden className="size-icon-sm shrink-0" />
+        <span className="min-w-0 truncate">{label}</span>
+        <ChevronRight aria-hidden className={cn('size-icon-sm shrink-0 transition-quick', open && 'rotate-90')} />
+      </button>
+      {open ? <div className="ml-5 flex flex-col gap-0.5">{parts.map((p, i) => <NoticeRowImpl key={i} part={p} />)}</div> : null}
+    </div>
+  );
+}
+
+function NoticeRowImpl({ part, group }: { part: NoticePart; group?: NoticePart[] | undefined }) {
+  const [open, setOpen] = useState(false);
+  if (group && group.length > 1) return <HookGroup parts={group} />;
+  // ticket 146: a hook that errored is a muted line (details on click); only a hook that blocked is toned.
+  const quietHook = part.kind === 'hook' && part.tone === 'error';
+  const toned = !quietHook && (part.tone === 'error' || part.tone === 'warning');
+  const Icon = toned ? CircleAlert : noticeIcon[part.kind];
   const suffix = noticeSuffix(part);
   const detail = part.detail?.trim();
   return (
     <div data-notice={part.kind} className="text-xs text-muted-foreground">
       <button type="button" aria-expanded={detail ? open : undefined} disabled={!detail} onClick={() => setOpen(!open)}
         className="flex min-h-control-xs w-full min-w-0 items-center gap-1.5 text-left transition-quick enabled:hover:text-foreground disabled:cursor-default">
-        <Icon aria-hidden className={cn('size-icon-sm shrink-0', part.tone === 'error' && 'text-error-foreground', part.tone === 'warning' && 'text-warning-foreground')} />
-        <span className="min-w-0 truncate">{part.title}</span>
+        <Icon aria-hidden className={cn('size-icon-sm shrink-0', toned && part.tone === 'error' && 'text-error-foreground', toned && part.tone === 'warning' && 'text-warning-foreground')} />
+        <span className="min-w-0 truncate">{titleOf(part)}</span>
         {suffix ? <span className="shrink-0">· {suffix}</span> : null}
         {part.kind === 'task_done' && detail && !open ? <span className="min-w-0 truncate opacity-80">· {detail}</span> : null}
         {detail ? <ChevronRight aria-hidden className={cn('size-icon-sm shrink-0 transition-quick', open && 'rotate-90')} /> : null}

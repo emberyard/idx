@@ -28,6 +28,7 @@ import { quickChatName, titleFromPrompt } from '../projects/sandbox.js';
 import { newId } from '../util/ids.js';
 import { DeltaBatcher } from './delta-batcher.js';
 import { ModelCache, toModelInfo } from './model-cache.js';
+import { geminiModelName } from '@idx/protocol/model-names';
 import { CommandCache } from './command-cache.js';
 import type { SlashCommand } from '@idx/protocol/schemas';
 import type { CommandInfo, ModelOption } from '@idx/protocol/driver';
@@ -192,6 +193,26 @@ const toSendInput = (input: UserInput): SendInput => ({
   ...(input.images === undefined || input.images.length === 0 ? {} : { imagePaths: input.images }),
   ...(input.delivery === 'redirect' ? { redirect: true } : {}),
 });
+
+/** IDX-155: "let the agent pick" (Claude's `default`, Gemini's `auto`) is not a model of its own. */
+const isAgentDefault = (model: string): boolean => model === MODELS.defaultAlias || model === MODELS.autoAlias;
+const sameModel = (a: string | undefined, b: string | undefined): boolean =>
+  a === b || ((a === undefined || isAgentDefault(a)) && (b === undefined || isAgentDefault(b)));
+
+/**
+ * IDX-155: a model's display name from the chat's list (the CLI's own names; a Gemini-shaped id by its shape). The
+ * agent's default reads as the model it resolves to today when the list says, else "Auto"; an unknown id stays as is.
+ */
+function modelName(model: string | undefined, list: readonly ModelInfo[]): string {
+  if (model === undefined || isAgentDefault(model)) {
+    const def = list.find((m) => m.isDefault === true || isAgentDefault(m.value));
+    const twin = def?.resolvedModel ? list.find((m) => m !== def && m.resolvedModel === def.resolvedModel) : undefined;
+    return twin?.displayName ?? MODELS.autoLabel;
+  }
+  const hit = list.find((m) => m.value === model) ?? list.find((m) => m.resolvedModel === model && !isAgentDefault(m.value));
+  const name = hit && hit.displayName !== '' && hit.displayName !== hit.value ? hit.displayName : undefined;
+  return name ?? geminiModelName(model)?.label ?? hit?.displayName ?? model;
+}
 
 /** Only Claude drivers expose the SDK's command/model catalogues. */
 const isClaude = (d: SessionDriver): d is ClaudeSessionDriver =>
@@ -560,9 +581,42 @@ export class SessionService {
   }
 
   async setModel(id: string, model: string): Promise<Session> {
-    this.get(id);
+    const before = this.get(id);
     await this.usableDriver(id)?.setModel(model);
-    return this.update(id, { model });
+    const after = this.update(id, { model });
+    if (!sameModel(before.model, model)) await this.noteSwitch(id);
+    return after;
+  }
+
+  /**
+   * IDX-155: "Switched to Opus · Personal Max", a quiet notice in the transcript when the user changes the chat's
+   * model or account after it has turns (never on chat start). Names come from the chat's own model list (never
+   * probed for this); an unknown id stays as is. Best effort: never fails the switch.
+   */
+  private async noteSwitch(id: string): Promise<void> {
+    try {
+      const session = this.store.getSession(id);
+      if (!session || !this.store.hasUserMessage(id)) return;
+      const model = modelName(session.model, await this.knownModels(id));
+      const title = MODELS.switched.title(model, this.deps.profiles.get(session.profileId).label);
+      const message: Message = {
+        id: `${MODELS.switched.idPrefix}${newId()}`, sessionId: id, role: 'system', ts: this.deps.now(),
+        parts: [{ type: 'notice', kind: 'info', title }],
+      };
+      this.emit(id, { type: 'message', message: this.store.upsertMessage(message) });
+    } catch (err) {
+      this.deps.log(`session ${id}: switch notice failed`, err);
+    }
+  }
+
+  /** IDX-155: the chat's model list without waiting on a probe: its running CLI's, else (Claude) the cached one. */
+  private async knownModels(id: string): Promise<ModelInfo[]> {
+    const driver = this.usableDriver(id);
+    if (driver && hasCatalog(driver)) {
+      const live = await driver.supportedModels().then((l) => l.map(toModelInfo), () => []);
+      if (live.length > 0) return live;
+    }
+    return this.get(id).kind === 'claude' ? this.modelCache.read() : [];
   }
 
   /**
@@ -696,7 +750,11 @@ export class SessionService {
     if (session.profileId === profileId) return session;
     await this.stop(id);
     this.update(id, { profileId });
-    return this.resume(id);
+    try {
+      return await this.resume(id);
+    } finally {
+      await this.noteSwitch(id); // IDX-155: the account changed even if the new CLI failed to start
+    }
   }
 
   resume(id: string, opts: { quietIfCliMissing?: boolean } = {}): Promise<Session> {
@@ -1336,7 +1394,7 @@ export class SessionService {
   /** `message` events are upserts by id; partial (still streaming) ones are broadcast only. */
   private onMessage(sessionId: string, m: DriverMessage): void {
     const message: Message = {
-      id: m.id, sessionId, role: m.role, parts: m.parts, ts: m.ts,
+      id: m.id, sessionId, role: m.role, parts: this.stampUsage(sessionId, m.parts), ts: m.ts,
       ...(m.queued ? { queued: true } : {}),
       ...(m.parentToolUseId ? { parentToolUseId: m.parentToolUseId } : {}),
     };
@@ -1345,6 +1403,22 @@ export class SessionService {
     this.store.updateSession(sessionId, { lastEventAt: this.deps.now() });
     this.emit(sessionId, { type: 'message', message: out });
     if (!m.partial && !m.queued) { this.trackTurn(sessionId, out); this.countMessage(sessionId, out); }
+  }
+
+  /**
+   * IDX-155: a turn's usage records the account it ran on and its model: the one the CLI reported, else the chat's
+   * explicit model at that turn (an "agent picks" alias is not a model and is left out).
+   */
+  private stampUsage(sessionId: string, parts: DriverMessage['parts']): DriverMessage['parts'] {
+    if (!parts.some((p) => p.type === 'usage')) return parts;
+    const session = this.store.getSession(sessionId);
+    if (!session) return parts;
+    const chatModel = session.model !== undefined && !isAgentDefault(session.model) ? session.model : undefined;
+    return parts.map((p) => {
+      if (p.type !== 'usage') return p;
+      const model = p.model ?? chatModel;
+      return { ...p, profileId: p.profileId ?? session.profileId, ...(model === undefined ? {} : { model }) };
+    });
   }
 
   /** IDX-67: send → first streamed token, once per send (a missing delta stream records nothing). */
@@ -1366,10 +1440,11 @@ export class SessionService {
       if (oldest !== undefined) this.counted.delete(oldest);
     }
     const session = this.store.getSession(sessionId);
-    const model = session?.model ?? 'default';
     for (const part of message.parts) {
       if (part.type === 'tool_use') metrics.count(`tools.${part.name}`);
       else if (part.type === 'usage') {
+        // IDX-155: split by the model that answered the turn (stamped above), else the chat's, else the agent's default.
+        const model = part.model ?? session?.model ?? MODELS.defaultAlias;
         metrics.count(`turns.${session?.kind ?? 'unknown'}`);
         metrics.count(`tokens.in.${model}`, part.inputTokens);
         metrics.count(`tokens.out.${model}`, part.outputTokens);
@@ -1773,9 +1848,18 @@ export class SessionService {
       history.messages.forEach((m, i) => { if (known_.has(m.id)) lastKnown = i; });
       const fresh = history.messages.slice(lastKnown + 1).filter((m) => !known_.has(m.id));
       this.store.setTranscriptMark(id, mark);
+      // IDX-145: only conversation turns (a prompt, a reply, a tool step) are "added outside IDX". The CLI's own lines
+      // after IDX's turn (a slash command's output, `!` bash, memory notes) are shown quietly in place: no "Updated
+      // from terminal" marker, no restart (the compaction rows themselves never reach here: loadClaudeHistory skips them).
+      const turns = fresh.filter((m) => m.role !== 'system');
+      if (turns.length === 0 && fresh.length > 0) {
+        for (const m of fresh) this.emit(id, { type: 'message', message: this.store.upsertMessage({ id: m.id, sessionId: id, role: m.role, parts: m.parts, ts: now }) });
+        return false;
+      }
       if (fresh.length === 0) {
         // Shorter than before (a terminal /rewind): nothing to show, but a running CLI holds the longer history.
-        const rewound = known.rows !== undefined && mark.rows !== undefined && mark.rows < known.rows;
+        // A compaction also shortens the chain; that is not a rewind (IDX-145).
+        const rewound = !history.compacted && known.rows !== undefined && mark.rows !== undefined && mark.rows < known.rows;
         if (rewound && entry && !entry.paused) {
           this.deps.log(`session ${id}: transcript rewound outside IDX; restarting its Claude process`);
           await this.stop(id);
@@ -1787,13 +1871,13 @@ export class SessionService {
       // Checked against the whole main chain (not the mark's bounded tail). A compaction drops the rows before its
       // boundary from the chain without branching: not a fork.
       const chainRows = await (fns ?? realSessionFns).getSessionMessages(session.providerSessionId, { dir });
-      const compacted = chainRows.some((r) => (r as { type: string }).type === 'system');
+      const compacted = history.compacted || chainRows.some((r) => (r as { type: string }).type === 'system');
       // A branch from an earlier point shares a prefix with what the chat had; a chain sharing nothing was rewritten
       // (compaction), not branched.
       const knownIds = new Set(known.ids ?? []);
       const sharesPrefix = knownIds.size === 0 || chainRows.some((r) => knownIds.has(r.uuid));
       const fork = known.leaf !== null && !compacted && sharesPrefix && !chainRows.some((r) => r.uuid === known.leaf);
-      this.showSynced(id, fresh, { count: fresh.length, key: o.markerKey ?? mark.leaf ?? String(now), now, fork, ...(fork && known.leaf ? { chatLeaf: known.leaf } : {}) });
+      this.showSynced(id, fresh, { count: turns.length, key: o.markerKey ?? mark.leaf ?? String(now), now, fork, ...(fork && known.leaf ? { chatLeaf: known.leaf } : {}) });
       for (const c of history.checkpoints) if (!known_.has(c.messageId)) this.store.setCheckpoint(c.messageId, c.checkpointId);
       this.deps.log(`session ${id}: ${fresh.length} message(s) added outside IDX${fork ? ' (from an earlier point)' : ''}; reloaded before continuing`);
       if (entry && !entry.paused) await this.stop(id);

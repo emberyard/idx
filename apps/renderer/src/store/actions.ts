@@ -172,6 +172,10 @@ export interface Actions {
   /** ticket 78: the CLI's own sign-out for this account (`claude auth logout`), in a terminal tab. */
   signOutAccount(accountId: string): Promise<string | null>;
   openPanel(tab: PanelTab): void;
+  /** ticket 151: a web page (or a local file:// page) in a new tab of the project's Browser panel, in front. */
+  openUrlInPanel(projectId: string, url: string): void;
+  /** ticket 152: a project file (path relative to the project) in the Files panel's viewer, in front. */
+  openFileInPanel(projectId: string, path: string): void;
   togglePanel(): void;
   closePanel(): void;
   /** Maximize / restore the right panel; a closed panel opens maximized. */
@@ -1175,6 +1179,13 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     signInAccount: (accountId) => openLaunchTab({ type: 'account-login', accountId }),
     signOutAccount: (accountId) => openLaunchTab({ type: 'account-login', accountId, logout: true }),
     openPanel: (tab) => set({ rightPanel: { open: true, tab } }),
+    openUrlInPanel(projectId, url) {
+      preload().browser.newTab(projectId, url);
+      set({ rightPanel: { open: true, tab: 'browser' } });
+    },
+    openFileInPanel: (projectId, path) => set((st) => ({
+      rightPanel: { open: true, tab: 'files' }, fileTarget: { projectId, path, nonce: (st.fileTarget?.nonce ?? 0) + 1 },
+    })),
     togglePanel: () => set((s) => ({ rightPanel: { ...s.rightPanel, open: !s.rightPanel.open }, ...(s.rightPanel.open ? { panelMaximized: false } : {}) })),
     closePanel: () => set((s) => ({ rightPanel: { ...s.rightPanel, open: false }, panelMaximized: false })),
     toggleMaximizePanel: () => set((s) => (s.rightPanel.open

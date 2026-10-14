@@ -47,10 +47,23 @@ describe('turn', () => {
     const usage = { input_tokens: 1200, output_tokens: 300, cache_read_input_tokens: 5000, cache_creation_input_tokens: 800 } as never;
     const model = (inT: number, outT: number) => ({ m: { inputTokens: inT, outputTokens: outT, cacheReadInputTokens: 0, cacheCreationInputTokens: 0, webSearchRequests: 0, costUSD: 0, contextWindow: 1, maxOutputTokens: 1 } });
     const first = t.finish(result({ usage, total_cost_usd: 0.05, modelUsage: model(7000, 300) }), ctx).summary;
-    expect(first?.parts).toEqual([{ type: 'usage', inputTokens: 7000, outputTokens: 300, durationMs: 192_000, costUsd: 0.05, totalCostUsd: 0.05, totalTokens: 7300 }]);
+    expect(first?.parts).toEqual([{ type: 'usage', inputTokens: 7000, outputTokens: 300, durationMs: 192_000, costUsd: 0.05, totalCostUsd: 0.05, totalTokens: 7300, model: 'm' }]);
     const second = t.finish(result({ usage, total_cost_usd: 0.08, modelUsage: model(15000, 700) }), ctx).summary;
     expect(second?.parts[0]).toMatchObject({ type: 'usage', costUsd: 0.03, totalCostUsd: 0.08, totalTokens: 15700 });
     // A result without usage numbers (crash/startup error) adds nothing.
     expect(t.finish(result(), ctx).summary).toBeUndefined();
+  });
+  it('IDX-155: the usage part names the model that answered the turn (main thread), else the busiest in modelUsage', () => {
+    const usage = { input_tokens: 10, output_tokens: 5 } as never;
+    const mu = (out: Record<string, number>) => Object.fromEntries(Object.entries(out).map(([id, o]) => [id, { inputTokens: 1, outputTokens: o, cacheReadInputTokens: 0, cacheCreationInputTokens: 0, webSearchRequests: 0, costUSD: 0, contextWindow: 1, maxOutputTokens: 1 }]));
+    const t = new TurnTracker();
+    t.noteModel('model-a-1');
+    t.noteModel('<synthetic>');
+    t.noteModel('model-b-2');
+    expect(t.finish(result({ usage, modelUsage: mu({ small: 900, 'model-b-2': 5 }) }), ctx).summary?.parts[0]).toMatchObject({ model: 'model-b-2' });
+    // Reset per turn: without an assistant model the busiest model of the result is used.
+    expect(t.finish(result({ usage, modelUsage: mu({ small: 3, big: 40 }) }), ctx).summary?.parts[0]).toMatchObject({ model: 'big' });
+    // Nothing known: no model field at all.
+    expect(t.finish(result({ usage, modelUsage: {} }), ctx).summary?.parts[0]).not.toHaveProperty('model');
   });
 });
