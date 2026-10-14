@@ -19,9 +19,9 @@ export function ProjectSwitcher() {
   if (!project || view === 'settings') return null;
   const label = `${projectLabel(project)}: switch project`;
   return (
-    <Tooltip label="Switch project or chat" keys={keysFor('project.quickSwitch')}>
+    <Tooltip label="Switch project or chat" keys={keysFor('project.quickSwitch')} className="min-w-switcher-min max-w-sidebar">
       <button type="button" aria-label={label} data-project-switcher onClick={() => actions.setPaletteOpen(true, 'switch')}
-        className="app-no-drag inline-flex h-control-sm min-w-0 max-w-sidebar shrink-0 items-center gap-2 rounded-control px-2 text-base font-semibold text-foreground transition-quick hover:bg-hover">
+        className="app-no-drag inline-flex h-control-sm min-w-0 max-w-full flex-1 items-center gap-2 rounded-control px-2 text-base font-semibold text-foreground transition-quick hover:bg-hover">
         <span aria-hidden data-accent-dot className="size-2 shrink-0 rounded-full" style={{ backgroundColor: projectAccent(project.id) }} />
         <Truncate text={projectLabel(project)} />
         <ChevronDown aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />

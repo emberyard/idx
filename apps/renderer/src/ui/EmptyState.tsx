@@ -26,8 +26,8 @@ export function EmptyState({ icon: Icon, title, description, action, tone = 'neu
           <div className={cn(tile, '-ml-2 rotate-10 scale-84 opacity-60')} />
         </div>
       )}
-      <p className={cn(compact ? 'text-sm font-medium' : 'text-xl font-semibold', tone === 'error' ? 'text-error-foreground' : 'text-foreground')}>{title}</p>
-      {description ? <p className="max-w-dialog text-sm text-muted-foreground">{description}</p> : null}
+      <p className={cn('max-w-full [overflow-wrap:anywhere]', compact ? 'text-sm font-medium' : 'text-xl font-semibold', tone === 'error' ? 'text-error-foreground' : 'text-foreground')}>{title}</p>
+      {description ? <p className="max-w-dialog text-sm text-muted-foreground [overflow-wrap:anywhere]">{description}</p> : null}
       {action}
     </div>
   );

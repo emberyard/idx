@@ -19,7 +19,7 @@ export function NewChatHero({ project }: { project: Project | undefined }) {
   const draftClaude = useIdx((s) => chatId === null && s.activeProjectId !== null && s.profiles.find((p) => p.id === s.draft.profileId)?.provider === 'claude');
   return (
     <div className="mx-auto flex w-full max-w-chat flex-col items-center gap-1 px-gutter pb-5 text-center">
-      <h1 className="text-xl font-semibold text-foreground">{quick || !project ? 'Start a chat' : `Start a chat in ${projectLabel(project)}`}</h1>
+      <h1 className="max-w-full text-xl font-semibold text-foreground [overflow-wrap:anywhere]">{quick || !project ? 'Start a chat' : `Start a chat in ${projectLabel(project)}`}</h1>
       {quick ? <p className="text-sm text-muted-foreground">A quick chat, no folder needed. Keep it as a project any time.</p>
         : isSandbox(project) ? <p className="text-sm text-muted-foreground">A sandbox: {PRODUCT_NAME} keeps its folder. Keep it as a project to move it somewhere of yours.</p> : null}
       {draftClaude ? (

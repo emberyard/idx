@@ -34,7 +34,7 @@ export function TopBar({ strip }: { strip: ReactNode }) {
         </Button>
       </Tooltip>
       <ProjectSwitcher />
-      <div className="min-w-0 flex-1">{strip}</div>
+      <div className="min-w-strip-min flex-1">{strip}</div>
       {/* Update pill: in a very narrow bar only its buttons show (the label stays as its accessible name). */}
       <WindowMenuButton />
       <LockToggle />

@@ -99,6 +99,10 @@ try {
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   const M = await rendererFor(PORTS, first.id);
   await until('sidebar', () => M.eval(`document.querySelectorAll('[data-project-row]').length >= 3`));
+  // ticket 218: the first-run "Set up permissions" dialog sat over every screen of this run (audits skip dialogs, so the screens behind it were never judged); skip it.
+  await sleep(1500);
+  await M.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /^Skip for now/.test(b.innerText))?.click()`);
+  await sleep(500);
   const setSize = async (id, [w, h]) => { await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(id)}, {x:0,y:0,width:${w},height:${h}})`); await sleep(650); };
   const click = (C, re) => C.eval(`(() => { const b = [...document.querySelectorAll('button, [role=tab], a')].find((x) => new RegExp(${JSON.stringify(re)}, 'i').test((x.getAttribute('aria-label') || x.title || x.innerText || '').trim().split('\\n')[0])); if (b) b.click(); return !!b; })()`);
   await setSize(first.id, [1440, 900]);
@@ -150,6 +154,12 @@ try {
       await splitters('chat');
     }
   }
+  // ticket 218: an empty chat of the 200-character project (the hero title is an unbroken string)
+  await openChat('chat-long-0');
+  await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 't', metaKey: true, bubbles: true }))`);
+  await sleep(700);
+  check('seed: the new-chat hero shows the long project name', await M.eval(`/Start a chat in Avery/.test(document.body.innerText)`), await M.eval(`document.body.innerText.slice(0, 160).replace(/\\s+/g, ' ')`));
+  await sweep('new chat (200-char project)');
   await openChat('chat-fuzz');
   // right panels
   if (!(await M.eval(`!!document.querySelector('[role=tablist][aria-label=Panel]')`))) await click(M, 'Toggle right panel');

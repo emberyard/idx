@@ -55,7 +55,7 @@ export const AUDIT = `(() => {
         const clippedOut = (() => { for (let p = e.parentElement; p && p !== document.body; p = p.parentElement) { const ps = cs(p); if (/(hidden|auto|scroll|clip)/.test(ps.overflowX + ps.overflowY)) { const pr = R(p); if (cx < pr.left + 2 || cx > pr.right - 2 || cy < pr.top + 2 || cy > pr.bottom - 2) return true; } } return false; })();
         if (cx >= 0 && cy >= 0 && cx < vw && cy < vh && !clippedOut) {
           const top = document.elementFromPoint(cx, cy);
-          if (top && top !== e && !e.contains(top) && !top.contains(e) && !top.closest('[role=tooltip], [role=menu], [role=dialog], .dialog-backdrop, [data-sonner-toast], [data-toast]') && !(top.closest('label') && top.closest('label') === e.closest('label')) && cs(top).pointerEvents !== 'none' && ((top.textContent || '').trim() || /^(IMG|INPUT|BUTTON)$/.test(top.tagName))) out.covered.push(name(e) + ' under ' + name(top));
+          if (top && top !== e && !e.contains(top) && !top.contains(e) && !top.closest('[role=tooltip], [role=menu], [role=dialog], .dialog-backdrop, [data-sonner-toast], [data-toast], [data-placement=overlay]') && !(top.closest('label') && top.closest('label') === e.closest('label')) && cs(top).pointerEvents !== 'none' && ((top.textContent || '').trim() || /^(IMG|INPUT|BUTTON)$/.test(top.tagName))) out.covered.push(name(e) + ' under ' + name(top));
         }
       }
       if (e.querySelector('button, input, textarea, [role=tab]') && !e.closest('[role=menu], [role=dialog], [role=tooltip], .dialog-backdrop') && !/^(menu|dialog|tooltip)$/.test(e.getAttribute('role') || '')) {
