@@ -182,8 +182,9 @@ export const size = {
    * Transcript rhythm (IDX-27): `transcript` is the one gap between rows (turns, work folds, cards); `block-gap` above and below code
    * blocks and cards inside an answer; the user bubble tops out at `bubble-max` of the reading width; attachments in
    * a bubble are `attachment` thumbnails with the name capped at `attachment-name-max`; the preview fits `lightbox-*`.
+   * IDX-152: an image Claude sent shows as a thumbnail up to `sent-thumb` on its longer side.
    */
-  transcript: '24px', 'block-gap': '16px', 'bubble-max': '70%', 'attachment-name-max': '160px',
+  transcript: '24px', 'block-gap': '16px', 'bubble-max': '70%', 'attachment-name-max': '160px', 'sent-thumb': '160px',
   'lightbox-w': '90vw', 'lightbox-h': '80vh',
   panel: '540px', 'panel-min': '320px', 'file-tree': '240px',
   /** IDX-65 Browser panel: device W/H fields, the console drawer, the start page column, a tab title's cap. */
