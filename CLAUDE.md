@@ -9,5 +9,5 @@
 - Terminal scale test (live, hidden scratch IDX Dev, fake `claude` TUI on the shell PATH, CDP only): `pnpm build && pnpm live:terminals [outDir]`. 120 terminal tabs (30 Claude terminal chats) in 3 windows on the displays there are: hooks (permission needs you, spam never alerts), 1 MB paste, output flood, then clean relaunch and SIGKILL relaunch (windows/bounds, tabs, lazy start, `claude --resume` per chat in its folder, scrollback, memory). Run it before a release that touches terminals, restore or attention (IDX-117).
 - Gemini CLI versions IDX is verified against: `GEMINI_CLI.verified` (IDX-107). After a CLI release, run it live against a local fake Gemini server (fake key, scratch `GEMINI_CLI_HOME`), record `packages/adapter-gemini/src/fixtures/gemini-<v>-acp.jsonl`, then move `max`; the unit guard ties the two. Diagnostics notes a newer installed CLI.
 - Conventional commits. Small commits. No generated artefacts, screenshots or data in the repo.
-- Status: v0.1.15 live. Agents must never run a real sign-in (`claude /login`, `gemini`, `agy`, `gcloud auth`); use fake CLIs and fixtures.
+- Status: v0.1.16 live. Agents must never run a real sign-in (`claude /login`, `gemini`, `agy`, `gcloud auth`); use fake CLIs and fixtures.
 - Yantra source for salvage only: `../desktop` (read, port behaviour + tests; never copy UI).
