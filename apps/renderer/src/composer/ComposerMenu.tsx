@@ -76,7 +76,7 @@ export function ComposerMenu({ trigger, projectId, sessionId, activeId, onActive
   return (
     // ticket 82: opaque, not glass. It sits inside the composer slab, whose own backdrop blur is the backdrop root for
     // anything inside it, so a glass menu here could not blur what is behind it: text showed through, crisp, in dark.
-    <div ref={box} style={{ maxHeight }} className="bg-popover absolute inset-x-0 bottom-full z-30 mb-2 max-h-composer-max overflow-y-auto overscroll-contain rounded-xl border border-border shadow-menu">
+    <div ref={box} data-composer-menu style={{ maxHeight }} className="bg-popover absolute inset-x-0 bottom-full z-30 mb-2 max-h-composer-max overflow-y-auto overscroll-contain rounded-xl border border-border shadow-menu">
       {source.status === 'loading' && !source.data ? (
         <div className="p-2"><SkeletonList rows={3} rowClassName="h-menu-item" label="Loading suggestions" /></div>
       ) : source.status === 'error' ? (

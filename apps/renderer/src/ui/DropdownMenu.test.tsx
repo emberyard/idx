@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
@@ -104,4 +105,29 @@ it('typeaheadMatch: prefixes, cycling a repeated letter, reset after the window'
   expect(typeaheadMatch(labels, 2, cyc, 'b', t0 + 2)).toBe(1);
   expect(typeaheadMatch(labels, 1, cyc, 'z', t0 + MENUS.typeaheadResetMs * 2)).toBe(3);
   expect(typeaheadMatch(labels, 3, { text: '', at: 0 }, 'q', t0)).toBeNull();
+});
+
+it('ticket 161: a menu opened from its trigger hangs under that trigger, not under a wider anchorRef container', async () => {
+  const user = userEvent.setup();
+  const rect = (l: number, w: number) => ({ left: l, right: l + w, top: 50, bottom: 74, width: w, height: 24, x: l, y: 50, toJSON: () => ({}) }) as DOMRect;
+  const spy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    if (this.dataset.testid === 'wide') return rect(0, 600);
+    if (this.getAttribute('aria-label') === 'More') return rect(900, 24);
+    return rect(0, 0);
+  });
+  function Host() {
+    const wide = useRef<HTMLDivElement>(null);
+    return (
+      <div>
+        <div ref={wide} data-testid="wide" />
+        <DropdownMenu label="Chat" align="end" anchorRef={wide} entries={[{ kind: 'item', id: 'a', label: 'Alpha', onSelect: vi.fn() }]}
+          trigger={(p) => <Button {...p} aria-label="More">⋯</Button>} />
+      </div>
+    );
+  }
+  render(<Host />);
+  await user.click(screen.getByRole('button', { name: 'More' }));
+  const menu = screen.getByRole('menu');
+  expect(parseFloat(menu.style.left)).toBeGreaterThanOrEqual(900);
+  spy.mockRestore();
 });

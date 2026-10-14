@@ -45,7 +45,7 @@ describe('Gemini model menu (IDX-92 names, IDX-97 custom ids)', () => {
   it('lists friendly names in tier order with the raw id as secondary text', async () => {
     const { user } = setup(keyAccount);
     await user.click(await screen.findByRole('button', { name: 'Model: Auto' }));
-    const rows = screen.getAllByRole('menuitemcheckbox').map((e) => e.firstElementChild?.textContent ?? '');
+    const rows = screen.getAllByRole('menuitemcheckbox').map((e) => e.querySelector('.flex-1')?.textContent ?? '');
     expect(rows.slice(1)).toEqual([
       'Gemini 3.1 Pro · Preview', 'Gemini 2.5 Pro', 'Gemini 3.8 Flash', 'Gemini 3 Flash · Preview', 'Gemini 3.5 Flash-Lite',
       ...MODELS.early.gemini.map((e) => e.name), // IDX-153: built-in early models follow the CLI's list

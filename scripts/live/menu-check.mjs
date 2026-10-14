@@ -1,0 +1,274 @@
+#!/usr/bin/env node
+// Menu / popover anchoring live check (IDX-161): run before a release, after `pnpm build`.
+//
+//   node scripts/live/menu-check.mjs [outDir]      (pnpm live:menus)
+//
+// Hidden scratch IDX Dev (fake driver, scratch data dir and HOME, CDP only; never the user's data, Keychain or screen).
+// Opens EVERY menu / popover / tooltip / context menu it can reach and asserts, from the real layout:
+//   - the floating box is fully inside the window;
+//   - it sits next to its trigger (a few px gap, above / below / beside, never covering it);
+//   - for above / below placements the trigger's centre lies over the box (so a menu for a button at the far right never
+//     lands mid-window: the IDX-161 "chat ⋯ opens in the middle of the chat" bug class).
+// Triggers are found generically (every `aria-haspopup`, every row's right-click, tooltips on icon buttons, links, the
+// composer lists, ⌘K) in: the main window (chat, Settings, panels), a project window, a chat pop-out, and at 900x520,
+// 1440x900 and 3840x2160, with the chat scrolled. Captures (both themes for the chat menu) and results JSON go to outDir.
+// Exit 0 only when every check passes.
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { hostRpc, launch, log, rendererFor, results, sleep, until } from './lib.mjs';
+
+const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-menus-'));
+mkdirSync(OUT, { recursive: true });
+const DIR = mkdtempSync(join(tmpdir(), 'idx-menus-scratch-'));
+const PORTS = { cdp: 9481, inspector: 9482 };
+const { list, check } = results();
+const GAP_MAX = 14; // floatOffset is 6; allow for rounding and the top-bar clamp
+const SIZES = [{ name: '1440x900', width: 1440, height: 900 }, { name: '900x520', width: 900, height: 520 }, { name: '3840x2160', width: 3840, height: 2160 }];
+
+/** Page side: rect helper and the floating layer currently open. */
+const PAGE = `(() => {
+  if (window.__mc) return true;
+  const R = (e) => { const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; };
+  window.__mc = {
+    R,
+    floats: () => [...document.querySelectorAll('[role=menu], [role=tooltip], [role=dialog]:not([aria-modal=true]), [data-composer-menu]')].filter((e) => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden'),
+    visible: (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; },
+    close: async () => {
+      for (const t of [document.activeElement, document]) t?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+      await new Promise((r) => setTimeout(r, 260));
+    },
+  };
+  return true;
+})()`;
+
+/** Node side: is `f` (floating) well placed against `t` (trigger) in a vw x vh window? Returns a list of problems. */
+export function judge(f, t, vw, vh, { loose = false } = {}) {
+  const bad = [];
+  const e = 0.75;
+  if (f.l < -e || f.t < -e || f.r > vw + e || f.b > vh + e) bad.push(`outside window (${[f.l, f.t, f.r, f.b].map(Math.round)} in ${vw}x${vh})`);
+  if (!t) return bad;
+  const below = f.t >= t.b - 1; const above = f.b <= t.t + 1;
+  const right = f.l >= t.r - 1; const left = f.r <= t.l + 1;
+  if (!below && !above && !right && !left) { if (!loose) bad.push('covers its trigger'); return bad; }
+  const gap = below ? f.t - t.b : above ? t.t - f.b : right ? f.l - t.r : t.l - f.r;
+  if (gap > GAP_MAX) bad.push(`${Math.round(gap)}px from its trigger (${below ? 'below' : above ? 'above' : right ? 'right of' : 'left of'})`);
+  if (below || above) {
+    const cx = (t.l + t.r) / 2;
+    if (cx < f.l - 2 || cx > f.r + 2) bad.push(`not over its trigger horizontally (trigger centre ${Math.round(cx)}, box ${Math.round(f.l)}..${Math.round(f.r)})`);
+  } else {
+    const cy = (t.t + t.b) / 2;
+    if (cy < f.t - 2 || cy > f.b + 2) bad.push(`not beside its trigger vertically (trigger centre ${Math.round(cy)}, box ${Math.round(f.t)}..${Math.round(f.b)})`);
+  }
+  return bad;
+}
+
+/**
+ * Opens one thing: `ref` is a JS expression for the trigger element, `open` a JS expression (default `ref.click()`).
+ * The newest floating layer's box is judged against the trigger.
+ */
+async function probe(C, ctx, name, { ref, open, loose = false, expect = true, optional = false, wait = 450, shot }) {
+  const label = `${ctx.tag} ${name}`;
+  try {
+    await C.eval(PAGE);
+    const r = await C.eval(`(async () => {
+      const t = ${ref};
+      if (!t) return { missing: true };
+      t.scrollIntoView?.({ block: 'nearest' });
+      const tr = __mc.R(t);
+      ${open ?? 't.click();'}
+      await new Promise((r) => setTimeout(r, ${wait}));
+      const fl = __mc.floats();
+      const f = fl.at(-1);
+      return { t: tr, f: f ? __mc.R(f) : null, n: fl.length, vw: innerWidth, vh: innerHeight, role: f?.getAttribute('role') ?? null, label: f?.getAttribute('aria-label') ?? f?.innerText?.slice(0, 30) ?? null };
+    })()`);
+    if (r.missing) { if (!optional) check(`${label}: trigger exists`, false); else log('skip (not on screen at this size)', label); return null; }
+    if (!r.f) { if (expect) check(`${label}: opens`, false, { trigger: r.t }); await C.eval('__mc.close()'); return null; }
+    const bad = judge(r.f, r.t, r.vw, r.vh, { loose });
+    check(`${label}: anchored to its trigger and inside the window`, bad.length === 0, bad.length ? { problems: bad, trigger: r.t, box: r.f, role: r.role, label: r.label } : undefined);
+    if (shot) await C.shot(join(OUT, `${shot}.png`));
+    await C.eval('__mc.close()');
+    return r;
+  } catch (err) {
+    check(`${label}: probe ran`, false, String(err).slice(0, 200));
+    await C.eval('__mc.close()').catch(() => undefined);
+    return null;
+  }
+}
+
+/** Every `aria-haspopup` trigger on screen, one by one (re-queried each time: opening may re-render). */
+async function allMenus(C, ctx) {
+  await C.eval(PAGE);
+  const n = await C.eval(`[...document.querySelectorAll('[aria-haspopup="menu"]:not(:disabled)')].filter((e) => __mc.visible(e) || e.closest('[class*=opacity-0]')).length`);
+  for (let i = 0; i < n; i++) {
+    const sel = `[...document.querySelectorAll('[aria-haspopup="menu"]:not(:disabled)')].filter((e) => __mc.visible(e) || e.closest('[class*=opacity-0]'))[${i}]`;
+    const nm = await C.eval(`(() => { const e = ${sel}; return e ? (e.getAttribute('aria-label') || e.innerText || e.tagName).trim().slice(0, 40) : null; })()`);
+    if (nm === null) continue;
+    await probe(C, ctx, `menu "${nm}" (#${i})`, { ref: sel });
+  }
+  return n;
+}
+
+/** Tooltips: hover every icon-only button for the delay, judge the tooltip against it. */
+async function allTooltips(C, ctx, max = 40) {
+  await C.eval(PAGE);
+  const n = Math.min(max, await C.eval(`[...document.querySelectorAll('button[aria-label]')].filter((e) => __mc.visible(e)).length`));
+  for (let i = 0; i < n; i++) {
+    const sel = `[...document.querySelectorAll('button[aria-label]')].filter((e) => __mc.visible(e))[${i}]`;
+    const nm = await C.eval(`${sel}?.getAttribute('aria-label') ?? null`);
+    if (nm === null) continue;
+    await probe(C, ctx, `tooltip "${nm}" (#${i})`, { ref: sel, wait: 800, expect: false, loose: false,
+      open: `t.dispatchEvent(new PointerEvent('pointerover', { bubbles: true })); t.dispatchEvent(new PointerEvent('pointerenter', { bubbles: false })); t.focus();` });
+  }
+}
+
+const rowContext = (sel, key) => ({ optional: true, ref: `document.querySelector(${JSON.stringify(sel)})`, open: `t.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: ${key?.x ?? 'tr.l + 20'}, clientY: ${key?.y ?? 'tr.t + 8'} }));`, loose: true });
+
+let run;
+try {
+  // ---------- first launch: projects through the host ----------
+  run = await launch(DIR, PORTS);
+  let host = await hostRpc(DIR);
+  const { mkdirSync: mk, writeFileSync: wf } = await import('node:fs');
+  const mkProject = async (name) => { const path = join(DIR, 'projects', name); mk(path, { recursive: true }); wf(join(path, 'README.md'), '# hi\n'); wf(join(path, 'index.html'), '<h1>hi</h1>'); return host.call('project.create', { path }); };
+  const p1 = await mkProject('alpha');
+  const p2 = await mkProject('beta');
+  host.close();
+  await run.close();
+  run = undefined;
+  await until('debug port free', async () => { try { await fetch(`http://127.0.0.1:${PORTS.cdp}/json/version`); return false; } catch { return true; } }, 15000);
+
+  // ---------- seed: a long chat with a link and a file path, so the transcript scrolls ----------
+  const db = new DatabaseSync(join(DIR, 'data', 'idx.db'));
+  const now = Date.now();
+  const sess = (id, projectId, title) => db.prepare(`INSERT INTO sessions (id, project_id, profile_id, kind, title, status, provider_session_id, created_at, updated_at, last_event_at)
+    VALUES (?, ?, 'personal', 'claude', ?, 'idle', NULL, ?, ?, ?)`).run(id, projectId, title, now - 60_000, now - 60_000, now - 1000);
+  let ts = now - 50_000;
+  const msg = (sid, id, role, parts) => db.prepare('INSERT INTO messages (id, session_id, role, parts, ts) VALUES (?, ?, ?, ?, ?)').run(id, sid, role, JSON.stringify(parts), ts++);
+  sess('chat-a', p1.id, 'Menu anchor chat');
+  for (let i = 0; i < 24; i++) {
+    msg('chat-a', `u${i}`, 'user', [{ type: 'text', text: `Question ${i}: where is the thing?` }]);
+    msg('chat-a', `a${i}`, 'assistant', [{ type: 'text', text: i === 23 ? 'See https://example.com/docs and open README.md for the details.\n\n' + 'More text. '.repeat(30) : `Answer ${i}. ` + 'Some words here. '.repeat(40) }]);
+  }
+  sess('chat-b', p1.id, 'Second chat');
+  sess('chat-c', p2.id, 'Beta chat');
+  db.close();
+
+  // ---------- relaunch on the seeded data ----------
+  run = await launch(DIR, PORTS);
+  host = await hostRpc(DIR);
+  const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
+  const setSize = async (id, s) => { await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(id)}, {x:0,y:0,width:${s.width},height:${s.height}})`); await sleep(700); };
+  const M = await rendererFor(PORTS, first.id);
+  await until('sidebar', () => M.eval(`document.querySelectorAll('[data-project-row]').length >= 2`));
+  const theme = (C, t) => C.eval(`document.documentElement.dataset.theme = ${JSON.stringify(t)}`);
+  const openChat = async (C, id, project) => {
+    if (!(await C.eval(`!!document.querySelector('[data-chat-row="${id}"] button')`))) {
+      await C.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`);
+      await sleep(400);
+    }
+    await C.eval(`document.querySelector('[data-chat-row="${id}"] button')?.click()`);
+    await until('chat open', () => C.eval(`!!document.querySelector('[role=log]') && /Menu anchor chat|Beta chat|Second chat/.test(document.body.innerText)`), 8000).catch(() => undefined);
+    await sleep(500);
+  };
+  const scrollChat = (C, frac) => C.eval(`(() => { const log = document.querySelector('[role=log]'); const s = [...document.querySelectorAll('*')].find((e) => e.scrollHeight > e.clientHeight + 50 && /auto|scroll/.test(getComputedStyle(e).overflowY) && e.contains(log)); if (s) s.scrollTop = s.scrollHeight * ${frac}; return !!s; })()`);
+
+  await openChat(M, 'chat-a');
+  for (const size of SIZES) {
+    const ctx = { tag: `[main ${size.name}]` };
+    await setSize(first.id, size);
+    if (!(await M.eval(`!!document.querySelector('[role=log]')`))) await openChat(M, 'chat-a');
+    await scrollChat(M, 0.5);
+    await sleep(300);
+
+    // the reported bug: both Chat-menu triggers, dark and light
+    for (const t of ['dark', 'light']) {
+      await theme(M, t);
+      await probe(M, ctx, `chat title chevron (${t})`, { ref: `document.querySelector('[aria-label="Chat menu"]')`, shot: size.name === '1440x900' ? `chat-menu-chevron-${t}` : undefined });
+      await probe(M, ctx, `chat ⋯ button (${t})`, { ref: `document.querySelector('[aria-label="More chat actions"]')`, shot: size.name === '1440x900' ? `chat-menu-dots-${t}` : undefined });
+    }
+    await theme(M, 'dark');
+    const n = await allMenus(M, ctx);
+    check(`${ctx.tag} found menu triggers on screen`, n >= 5, { n, ...(n >= 5 ? {} : { screen: await M.eval(`document.body.innerText.slice(0, 160).replace(/\\s+/g, ' ')`) }) });
+    if (size.name !== '3840x2160') await allTooltips(M, ctx);
+
+    // context menus: sidebar project row, chat row; project strip tab
+    await probe(M, ctx, 'sidebar project row (right-click)', rowContext('[data-project-row] [data-project-open]'));
+    await probe(M, ctx, 'sidebar chat row (right-click)', rowContext('[data-chat-row="chat-a"] button'));
+    await probe(M, ctx, 'project strip tab (right-click)', rowContext('[data-project-tab], [role=tab]'));
+
+    // composer: model / mode / account chips open upward; slash and @ lists
+    const tx = `document.querySelector('[data-testid=composer-slot] textarea')`;
+    await probe(M, ctx, 'composer slash list', { optional: true, ref: tx, open: `t.focus(); const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set; set.call(t, '/'); t.setSelectionRange(1, 1); t.dispatchEvent(new Event('input', { bubbles: true }));`, loose: true });
+    await M.eval(`(() => { const t = ${tx}; if (!t) return; const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set; set.call(t, ''); t.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+
+    // links in the transcript
+    await scrollChat(M, 1);
+    await sleep(300);
+    await probe(M, ctx, 'chat link (right-click)', rowContext('[role=log] a[href^="https://example.com"]'));
+    await probe(M, ctx, 'file path in chat (right-click)', { ...rowContext('[role=log] [data-file-link], [role=log] button[data-path]'), expect: false });
+
+    // ⌘K palette: inside the window, near the top, centred
+    await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true, bubbles: true }))`);
+    await sleep(500);
+    const pal = await M.eval(`(() => { const d = document.querySelector('[role=dialog][aria-modal=true]'); if (!d) return null; const r = d.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, vw: innerWidth, vh: innerHeight }; })()`);
+    check(`${ctx.tag} ⌘K palette inside the window and centred`, !!pal && judge(pal, null, pal.vw, pal.vh).length === 0 && Math.abs((pal.l + pal.r) / 2 - pal.vw / 2) < 2, pal);
+    if (size.name === '1440x900') await M.shot(join(OUT, 'palette-dark.png'));
+    await M.eval('__mc.close()');
+
+  }
+
+  // ---------- panels (Files / Browser / Diff / Terminal) at 1440x900 ----------
+  await setSize(first.id, SIZES[0]);
+  await openChat(M, 'chat-a');
+  for (const panel of ['Files', 'Browser', 'Terminal', 'Changes']) {
+    const opened = await M.eval(`(() => { const b = [...document.querySelectorAll('button, [role=tab]')].find((x) => new RegExp('^' + ${JSON.stringify(panel)} + '$', 'i').test((x.getAttribute('aria-label') || x.innerText || '').trim())); if (b) b.click(); return !!b; })()`);
+    if (!opened) continue;
+    await sleep(700);
+    await allMenus(M, { tag: `[panel ${panel}]` });
+  }
+  // Settings
+  await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: ',', metaKey: true, bubbles: true }))`);
+  await sleep(800);
+  if (await M.eval(`/Accounts/.test(document.body.innerText)`)) await allMenus(M, { tag: '[settings 1440x900]' });
+  await openChat(M, 'chat-a');
+  // file tree row context menu
+  await M.eval(`[...document.querySelectorAll('button, [role=tab]')].find((x) => /^files$/i.test((x.getAttribute('aria-label') || x.innerText || '').trim()))?.click()`);
+  await sleep(800);
+  await probe(M, { tag: '[panel Files]' }, 'file row (right-click)', { ...rowContext('[role=tree] [role=treeitem], [data-file-row], li button[title*="README"]'), expect: false });
+
+  // ---------- project window and chat pop-out ----------
+  const ids = async () => new Set((await run.main.eval('__idxWindows.list()')).map((w) => w.id));
+  let before = await ids();
+  await M.eval(`window.idx.window.openPlace(${JSON.stringify(p2.id)}, { newWindow: true, sessionId: 'chat-c' })`);
+  const pwId = await until('project window', async () => (await run.main.eval('__idxWindows.list()')).find((w) => !before.has(w.id))?.id ?? null);
+  const PW = await rendererFor(PORTS, pwId);
+  await until('project window ready', () => PW.eval(`!!document.querySelector('[data-placement], [data-home]')`));
+  for (const size of SIZES.slice(0, 2)) {
+    await setSize(pwId, size);
+    await allMenus(PW, { tag: `[project window ${size.name}]` });
+  }
+  before = await ids();
+  await M.eval(`window.idx.views.popOut({ kind: 'session', projectId: ${JSON.stringify(p1.id)}, ref: { sessionId: 'chat-a' } })`);
+  const poId = await until('pop-out', async () => (await run.main.eval('__idxWindows.list()')).find((w) => !before.has(w.id))?.id ?? null);
+  const PO = await rendererFor(PORTS, poId);
+  await until('pop-out ready', () => PO.eval(`!!document.querySelector('[data-testid=view-window]') && !!document.querySelector('[role=log]')`), 15000).catch(() => undefined);
+  for (const size of SIZES.slice(0, 2)) {
+    await setSize(poId, size);
+    const ctx = { tag: `[pop-out ${size.name}]` };
+    await allMenus(PO, ctx);
+    await allTooltips(PO, ctx, 20);
+  }
+  host.close();
+} catch (err) {
+  check('harness ran to the end', false, String(err?.stack ?? err).slice(0, 600));
+  if (run) log('app output tail:', run.output().slice(-1500));
+} finally {
+  if (run) await run.close();
+}
+writeFileSync(join(OUT, 'menu-check.json'), JSON.stringify(list, null, 2));
+const passed = list.filter((r) => r.ok).length;
+log(`${passed}/${list.length} passed — results in ${OUT}`);
+process.exit(passed === list.length && list.length > 0 ? 0 : 1);

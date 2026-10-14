@@ -15,7 +15,8 @@
     "dev": "pnpm --filter @idx/desktop dev",
     "live:switch": "node scripts/live/switch-test.mjs",
     "live:terminals": "node scripts/live/terminal-scale-test.mjs",
-    "live:transcript": "node --no-warnings scripts/live/transcript-check.mjs"
+    "live:transcript": "node --no-warnings scripts/live/transcript-check.mjs",
+    "live:menus": "node --no-warnings scripts/live/menu-check.mjs"
   },
   "devDependencies": {
     "typescript": "7.0.2",
