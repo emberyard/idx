@@ -113,11 +113,11 @@ describe('one window per view (ticket 7)', () => {
 });
 
 describe('the view window (ticket 7)', () => {
-  it('shows the chat with its own composer, the title "chat — project" and Dock back', async () => {
+  it('shows the chat with its own composer, the chat title as the window title (IDX-159) and Dock back', async () => {
     const { user } = renderWithIdx(<ViewWindow />, {
       store: createIdxStore('vw1', { ...base(), activeProjectId: null, windowProjectIds: [], windowKind: 'view', views: { v1: chatView() } }),
     });
-    await waitFor(() => expect(document.title).toBe('Fix login — idx'));
+    await waitFor(() => expect(document.title).toBe('Fix login'));
     // ticket 58: the title shows once — the bar holds the session row (rename, menu); no second row under it.
     const banner = screen.getByRole('banner');
     expect(within(banner).getByRole('button', { name: 'Rename chat: Fix login' })).toBeInTheDocument();
@@ -147,6 +147,8 @@ describe('the view window (ticket 7)', () => {
     expect(viewWindowTitle(s, chatView({ kind: 'diff', ref: {} }), 'X')).toBe('Diff — idx');
     expect(viewWindowTitle(s, chatView({ kind: 'file', ref: { path: 'src/a.ts' } }), 'X')).toBe('a.ts — idx');
     expect(viewWindowTitle(s, chatView({ kind: 'browser', ref: { tabId: 't1' } }), 'X')).toBe('Browser — idx');
+    // IDX-159: an untitled pop-out chat is never blank or "Untitled".
+    expect(viewWindowTitle({ ...s, sessions: {} }, chatView(), 'X')).toBe('Chat — idx');
   });
 
   it('waits for its view to arrive (pop-out race) and then shows it', async () => {

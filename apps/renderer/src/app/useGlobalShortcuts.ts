@@ -2,7 +2,8 @@ import { useEffect } from 'react';
 import { openReport } from '../obs/obs';
 import { useShortcuts } from '../keys/shortcuts';
 import { useActions, useIdxStore } from '../store/context';
-import { ABOUT, DATA_REMOVAL, RENDERER, OBSERVABILITY } from '#config';
+import { ABOUT, DATA_REMOVAL, DOCK_MENU, RENDERER, OBSERVABILITY } from '#config';
+import { openYantraPicker } from '../yantra-import/YantraPicker';
 import { preload } from '../host/preload';
 import { selectActiveSessionId, sidebarSessionIds, stripOrder } from '../store/selectors';
 import { useOverlayStore } from '../ui/overlay';
@@ -54,6 +55,8 @@ export function useGlobalShortcuts() {
     if (c === ABOUT.menuCommand) actions.openSettings('about');
     else if (c === DATA_REMOVAL.menuCommand) actions.openSettings('data');
     else if (c === OBSERVABILITY.menuCommand) openReport();
+    // ticket 159: Dock ▸ Add Projects from Yantra… (shown only when Yantra data exists).
+    else if (c === DOCK_MENU.yantraCommand) openYantraPicker();
   }), [actions]);
   useShortcuts({
     palette: () => actions.setPaletteOpen(true),

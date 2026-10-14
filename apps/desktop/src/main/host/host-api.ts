@@ -6,7 +6,11 @@ import type { HostEndpoint } from './supervisor';
 
 export type AttentionKind = 'permission' | 'question' | 'done' | 'error';
 export interface AttentionItem { sessionId: string; projectId: string; kind: AttentionKind; since: string | number }
-export interface ProjectSummary { id: string; name: string; archived: boolean; path?: string }
+export interface ProjectSummary {
+  id: string; name: string; archived: boolean; path?: string;
+  /** IDX-159 (Dock menu): Pinned and Recent. Absent when the host sent none. */
+  kind?: 'repo' | 'sandbox'; quick?: boolean; pinned?: boolean; pinRank?: number; lastOpenedAt?: number;
+}
 export interface PendingPermission { id: string; tool: string; input: unknown }
 
 /** The slice of the protocol RPC client the desktop uses. Adapted from @idx/protocol/rpc in protocol-client.ts. */
@@ -37,6 +41,8 @@ export interface HostApi {
   viewLocate(q: { sessionId?: string; terminalId?: string }): Promise<ViewRecord | null>;
   attentionList(): Promise<AttentionItem[]>;
   projectList(): Promise<ProjectSummary[]>;
+  /** IDX-114/159: whether Yantra's project list exists here (the Dock's "Add Projects from Yantra…"). */
+  yantraFound(): Promise<boolean>;
   /** Live sessions' titles by id, every project (Dock rows). */
   sessionTitles(): Promise<Record<string, string>>;
   /** IDX-41: titles of chats mid-turn (status working), for the quit guard. */
@@ -120,6 +126,12 @@ function toProject(raw: unknown): ProjectSummary | null {
   if (typeof id !== 'string' || typeof name !== 'string') return null;
   const p: ProjectSummary = { id, name, archived: archived === true };
   if (typeof path === 'string' && path !== '') p.path = path;
+  const { kind, quick, pinned, pinRank, lastOpenedAt } = raw;
+  if (kind === 'repo' || kind === 'sandbox') p.kind = kind;
+  if (typeof quick === 'boolean') p.quick = quick;
+  if (typeof pinned === 'boolean') p.pinned = pinned;
+  if (typeof pinRank === 'number' && Number.isFinite(pinRank)) p.pinRank = pinRank;
+  if (typeof lastOpenedAt === 'number' && Number.isFinite(lastOpenedAt)) p.lastOpenedAt = lastOpenedAt;
   return p;
 }
 
@@ -220,6 +232,11 @@ export class HostConnection implements HostApi {
   }
   async projectList(): Promise<ProjectSummary[]> {
     return listFrom(await this.call('project.list', {}), 'projects').map(toProject).filter(notNull);
+  }
+
+  async yantraFound(): Promise<boolean> {
+    const r = await this.call('yantra.detect', {});
+    return isObj(r) && r['found'] === true;
   }
 
   async sessionTitles(): Promise<Record<string, string>> {

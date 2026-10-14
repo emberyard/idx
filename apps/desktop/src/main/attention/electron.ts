@@ -1,5 +1,5 @@
-import { Menu, Notification, app } from 'electron';
-import type { DockEntry } from './attention';
+import { Menu, type MenuItemConstructorOptions, Notification, app } from 'electron';
+import type { DockAction, DockRow } from './dock-menu';
 import type { NotifyAction } from './notifier';
 
 // Keep references until the user acts, or click handlers can be lost to GC.
@@ -21,13 +21,15 @@ export function setDockBadge(text: string): void {
   app.dock?.setBadge(text);
 }
 
-/** Dock menu: the sessions waiting on you (click focuses one), then New Window. */
-export function setDockMenu(entries: DockEntry[], d: { focus(projectId: string, sessionId: string): void; newWindow(): void; heading: string; newWindowLabel: string }): void {
+/**
+ * IDX-159: the Dock menu from its rows (dock-menu.ts). Electron has no ⌥ alternate items (MenuItem options, Electron
+ * 44 and main), so a project row reads the click's modifiers: ⌥-click opens it in a new window.
+ */
+export function setDockMenu(rows: DockRow[], run: (action: DockAction, opts: { newWindow: boolean }) => void): void {
   if (!app.dock) return;
-  app.dock.setMenu(Menu.buildFromTemplate([
-    ...(entries.length > 0
-      ? [{ label: d.heading, enabled: false }, ...entries.map((e) => ({ label: e.label, click: () => d.focus(e.projectId, e.sessionId) })), { type: 'separator' as const }]
-      : []),
-    { label: d.newWindowLabel, click: () => d.newWindow() },
-  ]));
+  app.dock.setMenu(Menu.buildFromTemplate(rows.map((r): MenuItemConstructorOptions => {
+    if (r.kind === 'separator') return { type: 'separator' };
+    if (r.kind === 'heading') return { label: r.label, enabled: false };
+    return { label: r.label, click: (_item, _win, event) => run(r.action, { newWindow: event.altKey === true }) };
+  })));
 }
