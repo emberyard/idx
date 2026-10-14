@@ -199,6 +199,11 @@ Account env values (e.g. `GEMINI_API_KEY` from Settings ▸ Accounts) are never 
   `<data>/secrets.insecure.key` (`0600`). Anyone who can read the data folder can read the secrets; the app never sets it.
   A host started without a provider token (and without this flag) can read no secrets and save none.
 
+## Licence status
+
+IDX is private and proprietary: all rights reserved (see `LICENSE`; `package.json` says `UNLICENSED`). It is not open
+source. The licence may change: whether to open it is undecided, and nothing public should say otherwise until it is.
+
 ## Uninstall
 
 Help ▸ **Uninstall IDX…** opens Settings ▸ Data & privacy, which lists every place IDX writes and offers

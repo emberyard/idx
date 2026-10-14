@@ -47,15 +47,15 @@ describe('packaging: notification actions (IDX-30)', () => {
   });
 });
 
-describe('packaging: the app\'s own licence (P1, IDX-37)', () => {
+describe('packaging: the app\'s own licence (IDX-212: proprietary, not open source)', () => {
   const repo = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..');
-  it('the repo root has the standard Apache-2.0 LICENSE with the app\'s copyright line', () => {
+  it('the repo root has the proprietary All rights reserved LICENSE with the app\'s copyright line', () => {
     const text = readFileSync(join(repo, 'LICENSE'), 'utf8');
-    expect(text).toMatch(/^\s*Apache License\s+Version 2\.0, January 2004/);
-    expect(text).toContain('TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION');
-    expect(text).toContain('END OF TERMS AND CONDITIONS');
     expect(text).toContain(ABOUT.copyright);
-    expect(ABOUT.licence.spdx).toBe('Apache-2.0');
+    expect(text).toContain('All rights reserved');
+    expect(text).toContain('not open source');
+    expect(text).not.toMatch(/Apache|Permission is hereby granted/i);
+    expect(ABOUT.licence.spdx).toBe('UNLICENSED');
   });
   it('the root and the shipped desktop package.json declare it; the bundle copyright is the same string', () => {
     for (const p of ['package.json', 'apps/desktop/package.json']) {
@@ -79,7 +79,7 @@ describe('packaging: Info.plist strings the user sees (IDX-41)', () => {
       expect(info[key]).toMatch(/built-in browser/);
       expect(info[key]).not.toMatch(/^This app needs access/);
     }
-    expect(config.copyright).toMatch(/emberyard/);
+    expect(config.copyright).toMatch(/Rahul Soni/);
   });
 });
 
