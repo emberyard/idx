@@ -34,7 +34,7 @@ function setup() {
     views: { popOut: vi.fn(async () => ({ ok: true as const, windowId: 'v1', existing: false })), dock: vi.fn(async () => undefined), dockWindow: vi.fn(async () => {}), focusView: vi.fn(async () => true) },
     browserViewWindow: vi.fn(async (tabId: string) => (tabId === 't2' ? 'w1' : undefined)),
     devServers: vi.fn(() => [{ url: 'http://localhost:5173', port: 5173, pid: 9, process: 'node' }]),
-    updater: { check: vi.fn(), install: vi.fn(async () => {}), getStatus: vi.fn(() => ({ phase: 'idle' as const })) },
+    updater: { check: vi.fn(), install: vi.fn(async () => {}), skip: vi.fn(), getStatus: vi.fn(() => ({ phase: 'idle' as const })) },
     showProjectMenu: vi.fn(),
     openExternal: vi.fn(async () => {}),
     pickFolder: vi.fn(async () => '/Users/r/code'),
@@ -257,6 +257,19 @@ describe('registerIpc', () => {
     expect(() => call(IPC.prepareAttachments, ev(), ['relative.txt'])).toThrow(/invalid arguments/);
     expect(() => call(IPC.prepareAttachments, ev(), [])).toThrow(/invalid arguments/);
     expect(() => call(IPC.prepareAttachments, ev(), Array.from({ length: 999 }, (_, i) => `/f${i}`))).toThrow(/invalid arguments/);
+  });
+});
+
+describe('registerIpc: updates (IDX-226)', () => {
+  it('a check from About / Retry is a user check that runs even when an update is ready, answered in the status', () => {
+    const { d, call, ev } = setup();
+    call(IPC.updateCheck, ev());
+    expect(d.updater.check).toHaveBeenCalledWith({ manual: true, quiet: true });
+  });
+  it('Skip this version reaches the updater', () => {
+    const { d, call, ev } = setup();
+    call(IPC.updateSkip, ev());
+    expect(d.updater.skip).toHaveBeenCalledOnce();
   });
 });
 

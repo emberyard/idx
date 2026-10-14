@@ -38,7 +38,8 @@ export function TopBar({ strip }: { strip: ReactNode }) {
       {/* Update pill: in a very narrow bar only its buttons show (the label stays as its accessible name). */}
       <WindowMenuButton />
       <LockToggle />
-      <UpdatePill compact={compact} />
+      {/* The sidebar footer carries the update state; with the sidebar hidden this pill keeps a ready update visible. */}
+      {sidebarShown ? null : <UpdatePill compact={compact} />}
       <button type="button" aria-label="Search projects, chats and commands" onClick={() => actions.setPaletteOpen(true)}
         title={compact ? 'Search (⌘K)' : undefined}
         className="app-no-drag inline-flex h-control-sm shrink-0 items-center gap-2 rounded-control border border-border px-2.5 text-sm text-muted-foreground transition-quick hover:bg-hover">

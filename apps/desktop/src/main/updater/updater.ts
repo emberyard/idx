@@ -1,5 +1,5 @@
 import type { UpdateStatus } from '../../shared/bridge';
-import { UPDATE_NO_RELEASE } from '@idx/protocol/config-desktop';
+import { UPDATE_NO_RELEASE, UPDATE_REASON_MAX } from '@idx/protocol/config-desktop';
 import type { Level, Log } from '../log';
 
 export type UpdaterEvent = 'checking-for-update' | 'update-available' | 'update-not-available' | 'download-progress' | 'update-downloaded' | 'error';
@@ -22,13 +22,21 @@ export type UpdateNotice =
   | { kind: 'disabled' }
   | { kind: 'downloading'; version: string }
   | { kind: 'failed'; message: string }
-  | { kind: 'ready'; version: string };
+  /** `manual`: the user asked (menu check): answer with a dialog; otherwise a quiet notification. */
+  | { kind: 'ready'; version: string; manual?: boolean };
 
 export interface UpdaterDeps {
   /** IDX-41: surfaces an UpdateNotice (dialog / notification). Optional so tests can leave it out. */
   notify?: (n: UpdateNotice) => void;
   updater: UpdaterLike;
   isDev: boolean;
+  /** IDX-226: the running app version (shown with "up to date"). */
+  currentVersion?: string;
+  now?: () => number;
+  /** IDX-226: the version the user skipped (config key `update.skippedVersion`). */
+  skipStore?: { get(): string | undefined; set(version: string): void };
+  /** IDX-226: true while any chat is mid-turn: a background "ready" is then never announced (the footer shows it quietly). */
+  chatsWorking?: () => Promise<boolean>;
   emit(s: UpdateStatus): void;
   resetNetwork(): Promise<void>;
   /**
@@ -71,6 +79,28 @@ export function updaterLogLevel(level: Level, msg: string): Level | null {
   return msg.includes(DIFF_FALLBACK_MESSAGE) ? 'info' : level;
 }
 
+/** Numeric dotted compare (pre-release suffixes sort below the plain version); false when either side is unparsable. */
+export function isNewerVersion(a: string, b: string): boolean {
+  const parse = (v: string): { n: number[]; pre: boolean } | null => {
+    const m = /^v?(\d+(?:\.\d+)*)(-[0-9A-Za-z.-]+)?(?:\+.*)?$/.exec(v.trim());
+    return m?.[1] ? { n: m[1].split('.').map(Number), pre: m[2] !== undefined } : null;
+  };
+  const x = parse(a); const y = parse(b);
+  if (!x || !y) return false;
+  for (let i = 0; i < Math.max(x.n.length, y.n.length); i++) {
+    const d = (x.n[i] ?? 0) - (y.n[i] ?? 0);
+    if (d !== 0) return d > 0;
+  }
+  return !x.pre && y.pre;
+}
+
+/** A reason a person can read: network trouble in plain words, otherwise the first line of the error (capped). */
+export function plainReason(message: string): string {
+  if (isNetworkError(message)) return "Couldn't reach the update server. Check your internet connection.";
+  const first = (message.split('\n')[0] ?? '').trim();
+  return first.length > UPDATE_REASON_MAX ? `${first.slice(0, UPDATE_REASON_MAX - 1)}…` : first || 'Unknown error.';
+}
+
 const versionOf = (info: unknown): string =>
   typeof info === 'object' && info !== null && typeof (info as { version?: unknown }).version === 'string' ? (info as { version: string }).version : 'unknown';
 const percentOf = (p: unknown): number =>
@@ -81,11 +111,16 @@ export class UpdaterController {
   private retries = 0;
   private noReleaseLogged = false;
   private initialized = false;
-  /** A check the user asked for (menu / About) is in flight: it ends with a notice either way. */
-  private manual = false;
+  /** A check the user asked for is in flight: 'dialog' (menu) ends with a notice, 'quiet' (About / Retry) only moves the status. */
+  private manual: false | 'dialog' | 'quiet' = false;
   private announced: string | undefined;
   /** A restart confirmation is on screen: further clicks wait for it. */
   private confirming = false;
+  /** The version downloaded and waiting for a restart (undefined while a newer one replaces it). */
+  private readyVersion: string | undefined;
+  /** The version being fetched right now, and the older ready one it replaces. */
+  private incoming: { version: string; replaces?: string } | undefined;
+  private checkedAt: number | undefined;
 
   constructor(private readonly d: UpdaterDeps) {}
 
@@ -98,24 +133,53 @@ export class UpdaterController {
     setInterval(() => this.background(), this.d.periodicMs);
   }
 
-  check(opts: { manual?: boolean } = {}): void {
+  /**
+   * IDX-226: a check ALWAYS runs, ready or not (it used to answer "ready" without looking, so a newer release never
+   * replaced a downloaded one). A user check shows its outcome: `manual: true` as a dialog (menu), `quiet: true` only
+   * in the status (About, Retry).
+   */
+  check(opts: { manual?: boolean; quiet?: boolean } = {}): void {
     if (this.d.isDev) {
       this.set({ phase: 'disabled', reason: 'dev' });
-      if (opts.manual) this.d.notify?.({ kind: 'disabled' }); // the menu item must never do nothing
+      if (opts.manual && !opts.quiet) this.d.notify?.({ kind: 'disabled' }); // the menu item must never do nothing
       return;
     }
-    // Already downloaded: asking again just repeats "ready" (re-checking would announce "downloading" and then nothing).
-    if (opts.manual && this.status.phase === 'ready') { this.d.notify?.({ kind: 'ready', version: this.status.version }); return; }
+    const mode = opts.manual ? (opts.quiet ? 'quiet' : 'dialog') : false;
+    const phase = this.status.phase;
+    // A download or install is already under way: asking again only reports it.
+    if (phase === 'available' || phase === 'downloading' || phase === 'installing') {
+      if (mode === 'dialog' && this.incoming) this.d.notify?.({ kind: 'downloading', version: this.incoming.version });
+      return;
+    }
     this.init();
-    if (opts.manual) this.manual = true;
+    if (mode) this.manual = mode;
     this.retries = 0;
     void this.run();
   }
 
   /** A scheduled check. A manual flag left by a check that never reported back must not make this one speak. */
   private background(): void {
-    if (this.status.phase !== 'checking') this.manual = false;
+    if (this.status.phase !== 'checking' && !(this.status.phase === 'ready' && this.status.checking)) this.manual = false;
     this.check();
+  }
+
+  /** "Skip this version": keeps the download, stops asking; only an even newer version is offered again. */
+  skip(): void {
+    if (this.status.phase !== 'ready') return;
+    const version = this.status.version;
+    this.d.skipStore?.set(version);
+    this.d.log('info', `update ${version} skipped by the user`);
+    this.set({ ...this.status, skipped: true });
+  }
+
+  private isSkipped(version: string): boolean {
+    const skipped = this.d.skipStore?.get();
+    return skipped !== undefined && !isNewerVersion(version, skipped);
+  }
+
+  private readyStatus(version: string, extra: { checking?: boolean; error?: string } = {}): UpdateStatus {
+    const skipped = this.isSkipped(version);
+    return { phase: 'ready', version, ...(skipped ? { skipped } : {}), ...(this.checkedAt === undefined ? {} : { checkedAt: this.checkedAt }), ...(extra.checking ? { checking: true } : {}), ...(extra.error === undefined ? {} : { error: extra.error }) };
   }
 
   async install(): Promise<void> {
@@ -137,7 +201,7 @@ export class UpdaterController {
     } catch (err) {
       // never leave a "Restart" button that does nothing: back to ready, so it can be tried again
       this.d.log('error', `update install failed: ${String(err)}`);
-      this.set({ phase: 'ready', version });
+      this.set(this.readyStatus(version));
     }
   }
 
@@ -148,23 +212,65 @@ export class UpdaterController {
     u.autoDownload = true;
     u.autoInstallOnAppQuit = false; // Yantra v0.27.4: both install paths racing → SIGTRAP
     u.allowDowngrade = false;
-    u.on('checking-for-update', () => this.set({ phase: 'checking' }));
+    u.on('checking-for-update', () => {
+      // A ready update stays visible through a background check; a user check shows "checking" on it.
+      if (this.readyVersion !== undefined) { if (this.manual) this.set(this.readyStatus(this.readyVersion, { checking: true })); return; }
+      this.set({ phase: 'checking' });
+    });
     u.on('update-available', (info) => {
       const version = versionOf(info);
-      this.set({ phase: 'available', version });
+      const ready = this.readyVersion;
+      if (ready !== undefined && !isNewerVersion(version, ready)) {
+        // The feed's newest is the one already downloaded (electron-updater re-announces it): nothing changes.
+        this.checkedAt = this.now();
+        this.set(this.readyStatus(ready));
+        this.answerManual({ kind: 'ready', version: ready, manual: true });
+        return;
+      }
+      if (ready !== undefined) this.d.log('info', `update ${version} appeared while ${ready} was ready: dropping ${ready}, downloading ${version}`);
+      this.readyVersion = undefined;
+      this.incoming = { version, ...(ready === undefined ? {} : { replaces: ready }) };
+      this.set({ phase: 'available', ...this.incoming });
       // A menu check hears "downloading" now and "ready" when it lands; it is not answered twice.
-      if (this.manual) { this.manual = false; this.d.notify?.({ kind: 'downloading', version }); }
+      if (this.manual) { const m = this.manual; this.manual = false; if (m === 'dialog') this.d.notify?.({ kind: 'downloading', version }); }
     });
-    u.on('update-not-available', () => { this.retries = 0; this.set({ phase: 'current' }); this.answerManual({ kind: 'current' }); });
-    u.on('download-progress', (p) => this.set({ phase: 'downloading', percent: Math.round(percentOf(p)) }));
+    u.on('update-not-available', () => {
+      this.retries = 0;
+      this.checkedAt = this.now();
+      if (this.readyVersion !== undefined) { this.set(this.readyStatus(this.readyVersion)); this.answerManual({ kind: 'ready', version: this.readyVersion, manual: true }); return; }
+      this.set({ phase: 'current', version: this.d.currentVersion ?? 'unknown', checkedAt: this.checkedAt });
+      this.answerManual({ kind: 'current' });
+    });
+    u.on('download-progress', (p) => {
+      if (this.readyVersion !== undefined) return; // re-verifying the update that is already here
+      this.set({ phase: 'downloading', version: this.incoming?.version ?? '', percent: Math.round(percentOf(p)), ...(this.incoming?.replaces === undefined ? {} : { replaces: this.incoming.replaces }) });
+    });
     u.on('update-downloaded', (info) => {
       this.retries = 0;
       const version = versionOf(info);
-      this.set({ phase: 'ready', version });
+      this.readyVersion = version;
+      this.incoming = undefined;
+      this.checkedAt = this.now();
+      const manual = this.manual;
       this.manual = false;
-      if (this.announced !== version) { this.announced = version; this.d.notify?.({ kind: 'ready', version }); }
+      this.set(this.readyStatus(version));
+      if (this.announced === version || this.isSkipped(version)) return;
+      this.announced = version;
+      this.announceReady(version, manual === 'dialog');
     });
     u.on('error', (err) => this.onError(err));
+  }
+
+  private now(): number { return (this.d.now ?? Date.now)(); }
+
+  /** A downloaded update is announced once per version, and never while a chat is working (the footer shows it quietly). */
+  private announceReady(version: string, manual: boolean): void {
+    const tell = (): void => this.d.notify?.({ kind: 'ready', version, manual });
+    if (manual || !this.d.chatsWorking) { tell(); return; }
+    this.d.chatsWorking().then((busy) => {
+      if (busy) this.d.log('info', `update ${version} ready; not announced while chats are working`);
+      else tell();
+    }, () => tell()); // no answer from the host: announce
   }
 
   private async run(): Promise<void> {
@@ -182,7 +288,9 @@ export class UpdaterController {
       if (!this.noReleaseLogged) this.d.log('info', 'updater: no published release yet; nothing to update to');
       this.noReleaseLogged = true;
       this.retries = 0;
-      this.set({ phase: 'current' });
+      this.checkedAt = this.now();
+      if (this.readyVersion !== undefined) { this.set(this.readyStatus(this.readyVersion)); return; }
+      this.set({ phase: 'current', version: this.d.currentVersion ?? 'unknown', checkedAt: this.checkedAt });
       this.answerManual({ kind: 'current' });
       return;
     }
@@ -194,15 +302,18 @@ export class UpdaterController {
       return;
     }
     this.retries = 0;
-    this.set({ phase: 'error', message });
-    this.answerManual({ kind: 'failed', message });
+    const reason = plainReason(message);
+    if (this.readyVersion !== undefined) this.set(this.readyStatus(this.readyVersion, { error: reason })); // the downloaded update is still there
+    else this.set({ phase: 'error', message: reason, ...(this.incoming ? { version: this.incoming.version } : {}) });
+    this.answerManual({ kind: 'failed', message: reason });
   }
 
   /** Tell the user how a check they asked for ended (background checks stay quiet). */
   private answerManual(n: UpdateNotice): void {
-    if (!this.manual) return;
+    const m = this.manual;
+    if (!m) return;
     this.manual = false;
-    this.d.notify?.(n);
+    if (m === 'dialog') this.d.notify?.(n);
   }
 
   private set(s: UpdateStatus): void {

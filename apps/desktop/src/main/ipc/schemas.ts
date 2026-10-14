@@ -110,6 +110,7 @@ export const IPC_ARGS = {
   [IPC.dataRemoveAll]: z.tuple([]),
   [IPC.updateCheck]: z.tuple([]),
   [IPC.updateInstall]: z.tuple([]),
+  [IPC.updateSkip]: z.tuple([]),
   [IPC.updateGetStatus]: z.tuple([]),
   [IPC.viewPopOut]: z.tuple([ViewSpec]),
   [IPC.viewDock]: z.tuple([Id.max(IPC_LIMITS.idChars)]),

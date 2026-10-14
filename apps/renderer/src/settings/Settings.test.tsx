@@ -142,4 +142,29 @@ describe('Settings', () => {
     await user.click(screen.getByRole('button', { name: 'Restart to update' }));
     expect(pm().update.install).toHaveBeenCalled();
   });
+  it('about gives visible feedback in every update state, and Check stays available when an update is ready (IDX-226)', async () => {
+    let push: (s: UpdateStatus) => void = () => {};
+    vi.mocked(pm().update.onStatus).mockImplementation((cb) => { push = cb; return () => {}; });
+    const { user } = renderWithIdx(ui, { state: { view: 'settings', settingsSection: 'about' } });
+    await screen.findByText('0.0.0-test');
+    act(() => push({ state: 'checking' }));
+    expect(screen.getAllByText('Checking for updates…')).toHaveLength(2); // the sentence and the disabled button
+    expect(screen.getByRole('button', { name: 'Checking for updates…' })).toBeDisabled();
+    act(() => push({ state: 'none', version: '0.1.22', checkedAt: Date.now() }));
+    expect(screen.getByText(/You're up to date \(version 0\.1\.22\), checked/)).toBeInTheDocument();
+    act(() => push({ state: 'downloading', version: '0.1.24', percent: 41 }));
+    expect(screen.getByText('Downloading 0.1.24 · 41%')).toBeInTheDocument();
+    act(() => push({ state: 'error', message: 'Offline' }));
+    expect(screen.getByText("Couldn't check for updates: Offline")).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(pm().update.check).toHaveBeenCalled();
+    act(() => push({ state: 'ready', version: '0.1.23' }));
+    vi.mocked(pm().update.check).mockClear();
+    await user.click(screen.getByRole('button', { name: 'Check for updates' }));
+    expect(pm().update.check).toHaveBeenCalledOnce();
+    act(() => push({ state: 'ready', version: '0.1.23', skipped: true }));
+    expect(screen.getByText(/you skipped it/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Restart to update' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Skip this version' })).toBeNull();
+  });
 });

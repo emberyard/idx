@@ -70,6 +70,15 @@ describe('UpdatePill (IDX-48)', () => {
     expect(screen.queryByRole('status')).toBeNull();
   });
 
+  it('a skipped version (IDX-226) shows no pill; a newer one does', async () => {
+    const { push } = withStatus({ state: 'ready', version: '0.2.0', skipped: true });
+    render(<UpdatePill />);
+    await act(async () => {});
+    expect(screen.queryByRole('status')).toBeNull();
+    push({ state: 'ready', version: '0.3.0' });
+    expect(screen.getByRole('status', { name: UPDATE_PILL.label('0.3.0') })).toBeTruthy();
+  });
+
   it('a very narrow window keeps the pill (buttons only, label as its name)', async () => {
     withStatus({ state: 'ready', version: '0.2.0' });
     render(<UpdatePill compact />);

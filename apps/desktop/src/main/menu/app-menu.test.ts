@@ -3,7 +3,7 @@ import type { MenuItemConstructorOptions } from 'electron';
 import type { MenuCommand } from '../../shared/bridge';
 import { ABOUT, OBSERVABILITY, SHORTCUTS, shortcutAccelerator } from '@idx/protocol/config';
 import { DATA_REMOVAL, HELP_MENU } from '@idx/protocol/config-desktop';
-import { buildAppMenuTemplate } from './app-menu';
+import { buildAppMenuTemplate, updateMenuItem } from './app-menu';
 
 const flat = (items: MenuItemConstructorOptions[]): MenuItemConstructorOptions[] =>
   items.flatMap((i) => [i, ...(Array.isArray(i.submenu) ? flat(i.submenu) : [])]);
@@ -126,5 +126,27 @@ describe('Help menu (IDX-41)', () => {
     const item = (help?.submenu as MenuItemConstructorOptions[]).find((i) => i.label === 'Uninstall IDX…');
     (item?.click as () => void)();
     expect(sent).toEqual([DATA_REMOVAL.menuCommand]);
+  });
+});
+
+describe('update item follows the update state (IDX-226)', () => {
+  it('says the same as the sidebar footer and About', () => {
+    expect(updateMenuItem(undefined)).toEqual({ label: 'Check for Updates…', enabled: true, action: 'check' });
+    expect(updateMenuItem({ phase: 'current', version: '0.1.22', checkedAt: 1 }).label).toBe('Check for Updates…');
+    expect(updateMenuItem({ phase: 'checking' })).toEqual({ label: 'Checking for Updates…', enabled: false, action: 'none' });
+    expect(updateMenuItem({ phase: 'downloading', version: '0.1.24', percent: 41 }).label).toBe('Downloading 0.1.24 (41%)…');
+    expect(updateMenuItem({ phase: 'ready', version: '0.1.24' })).toEqual({ label: 'Restart to Update to 0.1.24…', enabled: true, action: 'install' });
+    expect(updateMenuItem({ phase: 'ready', version: '0.1.24', checking: true }).enabled).toBe(false);
+    expect(updateMenuItem({ phase: 'error', message: 'x' })).toEqual({ label: 'Retry Update Check…', enabled: true, action: 'check' });
+  });
+  it('a ready update restarts from the menu; otherwise the item checks', () => {
+    const installUpdate = vi.fn();
+    const deps = { appName: 'IDX', isDev: false, send: vi.fn(), newWindow: vi.fn(), reopenClosedWindow: vi.fn(), toggleWindowLock: vi.fn(), checkForUpdates: vi.fn(), openExternal: vi.fn(), installUpdate };
+    const find = (update: Parameters<typeof updateMenuItem>[0]) => flat(buildAppMenuTemplate({ ...deps, ...(update ? { update } : {}) })).find((i) => /Update/.test(String(i.label)));
+    (find({ phase: 'ready', version: '0.1.24' })?.click as () => void)();
+    expect(installUpdate).toHaveBeenCalledOnce();
+    expect(deps.checkForUpdates).not.toHaveBeenCalled();
+    (find({ phase: 'idle' })?.click as () => void)();
+    expect(deps.checkForUpdates).toHaveBeenCalledOnce();
   });
 });

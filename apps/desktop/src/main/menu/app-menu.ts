@@ -1,7 +1,7 @@
 import type { MenuItemConstructorOptions } from 'electron';
-import { DATA_REMOVAL, HELP_MENU } from '@idx/protocol/config-desktop';
+import { DATA_REMOVAL, HELP_MENU, UPDATE_NOTICE } from '@idx/protocol/config-desktop';
 import { ABOUT, OBSERVABILITY, projectSlotKeys, type ShortcutId, shortcutAccelerator, shortcutInfo } from '@idx/protocol/config';
-import type { MenuCommand, ProjectSlot } from '../../shared/bridge';
+import type { MenuCommand, ProjectSlot, UpdateStatus } from '../../shared/bridge';
 
 export interface AppMenuDeps {
   appName: string;
@@ -13,7 +13,24 @@ export interface AppMenuDeps {
   /** Ticket 165: Window ▸ Lock Window to Its Project (toggles the focused window's opt-in lock). */
   toggleWindowLock(): void;
   checkForUpdates(): void;
+  /** IDX-226: the update state the item shows, and the action when an update is ready (default: a plain check item). */
+  update?: UpdateStatus;
+  installUpdate?(): void;
   openExternal(url: string): void;
+}
+
+/** IDX-226: the app-menu item follows the update state, so the menu says the same as the sidebar footer and About. */
+export function updateMenuItem(s: UpdateStatus | undefined): { label: string; enabled: boolean; action: 'check' | 'install' | 'none' } {
+  const N = UPDATE_NOTICE;
+  switch (s?.phase) {
+    case 'checking': return { label: N.menuChecking, enabled: false, action: 'none' };
+    case 'available': return { label: N.menuDownloading(s.version, 0), enabled: false, action: 'none' };
+    case 'downloading': return { label: N.menuDownloading(s.version, s.percent), enabled: false, action: 'none' };
+    case 'ready': return s.checking ? { label: N.menuChecking, enabled: false, action: 'none' } : { label: N.menuRestart(s.version), enabled: true, action: 'install' };
+    case 'installing': return { label: N.menuInstalling, enabled: false, action: 'none' };
+    case 'error': return { label: N.menuRetry, enabled: true, action: 'check' };
+    default: return { label: N.menuCheck, enabled: true, action: 'check' };
+  }
 }
 
 const SLOTS: readonly ProjectSlot[] = [1, 2, 3, 4, 5, 6, 7, 8, 9];
@@ -34,7 +51,10 @@ export function buildAppMenuTemplate(d: AppMenuDeps): MenuItemConstructorOptions
       submenu: [
         // IDX-33: Settings ▸ About (version, build, notices, the non-affiliation line), not the bare native panel.
         { label: `About ${d.appName}`, click: () => d.send(ABOUT.menuCommand) },
-        { label: 'Check for Updates…', click: () => d.checkForUpdates() },
+        (() => {
+          const u = updateMenuItem(d.update);
+          return { label: u.label, enabled: u.enabled, click: () => { if (u.action === 'install' && d.installUpdate) d.installUpdate(); else d.checkForUpdates(); } };
+        })(),
         sep,
         sc('settings.open'),
         sep,

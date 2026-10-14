@@ -8,6 +8,8 @@ import { useActions, useClient } from '../store/context';
 import { AsyncBoundary, Badge, Button, EmptyState, IconButton, Input, SkeletonList, toast } from '../ui';
 import { Card, Row } from './parts';
 import { useUpdateStatus } from '../shell/UpdatePill';
+import { UpdateControls } from '../shell/UpdateControls';
+import { describeUpdate } from '../shell/updateText';
 
 /** Set by the renderer build from `git rev-parse --short HEAD` (vite.config.ts); empty in a tree without git. */
 const BUILD_COMMIT: string = import.meta.env.VITE_BUILD_COMMIT ?? '';
@@ -68,13 +70,8 @@ export function About() {
           </div>
         </Row>
         <Row label="Host"><span className="text-sm tabular-nums">{host.data?.version ?? '…'}</span></Row>
-        <Row label="Updates" description={
-          status.state === 'ready' ? `Version ${status.version} is ready.` :
-          status.state === 'available' || status.state === 'downloading' ? `Downloading ${status.version || 'update'}…` :
-          status.state === 'error' ? status.message : status.state === 'none' ? "You're up to date." : undefined}>
-          {status.state === 'ready'
-            ? <Button size="sm" onClick={() => void preload().update.install()}>Restart to update</Button>
-            : <Button size="sm" variant="outline" disabled={status.state === 'checking'} onClick={() => void preload().update.check()}>Check for updates</Button>}
+        <Row label="Updates" description={describeUpdate(status).text}>
+          <UpdateControls status={status} withCheck />
         </Row>
       </Card>
       <Card>
