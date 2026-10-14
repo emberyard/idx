@@ -114,12 +114,14 @@ describe('ticket 78: the calm usage warning near the composer', () => {
     expect(screen.getByTestId('usage-warning')).toHaveTextContent(/Personal has used 90% of its weekly limit\./);
   });
 
-  it('stays quiet while this chat\'s own limit banner says the same thing', () => {
+  it('shows Claude\'s own limit warning once, not also the account line (ticket 222)', () => {
     const s = makeSession({ id: 's1', profileId: 'personal' });
     const profiles = [makeProfile({ id: 'personal', label: 'Personal', kind: 'claude-default' })];
     const limit = makeMessage({ id: 'l1', sessionId: 's1', role: 'system', parts: [{ type: 'notice', kind: 'limit', title: 'Approaching your 5-hour limit · 86% used', limitStatus: 'allowed_warning', resetsAt: FUTURE, tone: 'warning' }] });
     useAccountMeta.setState({ usage: { personal: usage('personal', 86, 50) } });
     renderWithIdx(<UsageWarning profileId="personal" sessionId="s1" />, { state: { sessions: { s1: s }, profiles, messages: { s1: [limit] } } });
-    expect(screen.queryByTestId('usage-warning')).toBeNull();
+    expect(screen.getAllByTestId('usage-warning')).toHaveLength(1);
+    expect(screen.getByTestId('usage-warning')).toHaveTextContent('Approaching your 5-hour limit · 86% used');
+    expect(screen.getByTestId('usage-warning')).not.toHaveTextContent('Personal has used');
   });
 });

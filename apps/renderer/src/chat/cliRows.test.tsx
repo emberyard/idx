@@ -79,7 +79,7 @@ describe('ticket 146: hook output is a quiet, collapsed notice', () => {
     const { container } = renderWithIdx(<Transcript sessionId="s1" />, { state: state(msgs) });
     const group = container.querySelector('[data-hook-group]')!;
     expect(group).toHaveAttribute('data-hook-group', '2');
-    const toggle = within(group as HTMLElement).getByRole('button', { name: 'SessionStart hooks · 1 message · 1 error' });
+    const toggle = within(group as HTMLElement).getByRole('button', { name: 'SessionStart hooks · 1 message · SessionStart:compact reported a problem' });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     expect(container.querySelector('[data-bubble]')?.textContent).toBe('go'); // never a bubble
     fireEvent.click(toggle);

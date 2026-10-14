@@ -229,8 +229,12 @@
   & ul { list-style: disc; padding-left: 1.25em; }
   & ol { list-style: decimal; padding-left: 1.25em; }
   & blockquote { border-left: var(--idx-size-focus-ring) solid var(--idx-border); padding-left: 0.75em; color: var(--idx-muted-foreground); }
-  & table { border-collapse: collapse; }
-  & th, & td { border: var(--idx-size-hairline) solid var(--idx-border); padding: 0.25em 0.5em; }
+  /* ticket 222: columns keep their words whole (a long unbroken value scrolls the table, it does not shred the cell). */
+  & table { border-collapse: collapse; min-width: 100%; }
+  & th, & td { border: var(--idx-size-hairline) solid var(--idx-border); padding: 0.25em 0.5em; overflow-wrap: normal; word-break: normal; vertical-align: top; text-align: start; }
+  & th { font-weight: 600; background: var(--idx-muted); white-space: nowrap; }
+  & th[align='center'], & td[align='center'] { text-align: center; }
+  & th[align='right'], & td[align='right'] { text-align: end; }
   & hr { border-color: var(--idx-border); }
 }
 

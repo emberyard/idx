@@ -9,6 +9,13 @@ import { remarkFilePaths } from './remarkFilePaths';
 const INLINE_CODE = 'rounded-sm border border-border bg-hover px-1 py-px font-mono text-code-inline';
 
 const components: Components = {
+  // ticket 222: a markdown table is a real, aligned table that scrolls sideways when it is wider than the transcript (never squeezed
+  // into broken text, never widening the page).
+  table: ({ children }) => (
+    <div data-block data-table tabIndex={0} role="region" aria-label="Table" className="max-w-full overflow-x-auto overscroll-x-contain rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/70">
+      <table>{children}</table>
+    </div>
+  ),
   pre: ({ children }) => <>{children}</>,
   code({ className, children }) {
     const lang = /language-([\w+-]+)/.exec(className ?? '')?.[1];
