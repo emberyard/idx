@@ -11,7 +11,7 @@ import { runtimeIdentity } from './identity';
 import * as C from '@idx/protocol/config-desktop';
 import { windowBackground } from '@idx/tokens';
 import { IPC } from '../shared/ipc';
-import { DOCK_MENU } from './attention/attention';
+import { DockMenuController, type DockAction, type DockRow } from './attention/dock-menu';
 import { setDockBadge, setDockMenu, showNotification } from './attention/electron';
 import { AttentionNotifier } from './attention/notifier';
 import { BrowserManager, type SavedBrowser } from './browser/browser-manager';
@@ -30,6 +30,7 @@ import { isTrustedRendererUrl } from './ipc/trusted';
 import { createLogger, setLogSink } from './log';
 import { buildAppMenuTemplate } from './menu/app-menu';
 import { routeMenuCommand } from './menu/route-command';
+import type { MenuCommand } from '../shared/bridge';
 import { readBundleId, resolveDataDir, resolveHostCommand, resolveRendererEntry } from './paths';
 import { installFileProtocol, realRoots, registerFileSchemePrivileged } from './files/electron';
 import { lastScreenshotPath, listInstalledEditors, openPathInEditor, openRuntimeLicences, pickFolder, revealInFinder, saveClipboardImageTo, screenshotFolder, prepareAttachmentsIn } from './shell/electron';
@@ -88,6 +89,8 @@ function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
 
 /** IDX-7 dev test hook: the notification click path (set once it exists). */
 let hookFocusSession: ((projectId: string, sessionId: string) => void) | undefined;
+/** IDX-159 live check: the Dock menu as built, and a row's click (by index, ⌥ or not). */
+let hookDock: { rows(): DockRow[]; click(index: number, alt: boolean): boolean } | undefined;
 
 async function main(): Promise<void> {
   await app.whenReady();
@@ -226,6 +229,8 @@ async function main(): Promise<void> {
       close: (id: string) => { factory.browserWindow(id)?.close(); },
       setBounds: (id: string, b: { x: number; y: number; width: number; height: number }) => { factory.browserWindow(id)?.setBounds(b); },
       webContentsId: (id: string) => factory.browserWindow(id)?.webContents.id,
+      // IDX-159: the native title (what the Dock's window list shows).
+      title: (id: string) => factory.browserWindow(id)?.getTitle(),
       // IDX-65 live checks: native views on a window (the page must never outlive its panel), browser state, dev servers.
       nativeChildren: (id: string) => factory.browserWindow(id)?.contentView.children.length,
       browserAttached: (id: string) => browser.attachedIn(id),
@@ -242,6 +247,8 @@ async function main(): Promise<void> {
       },
       // Late-bound (declared below): the notification / Dock path, and a clean quit for the restart check.
       focusSession: (projectId: string, sessionId: string) => { hookFocusSession?.(projectId, sessionId); },
+      dockRows: () => hookDock?.rows() ?? null,
+      dockClick: (index: number, alt: boolean) => hookDock?.click(index, alt) ?? false,
       quit: () => { app.quit(); },
       // IDX-117 scale check: displays (window placement) and process memory (Electron's own processes).
       displays: () => screen.getAllDisplays().map((d) => ({ id: d.id, bounds: d.bounds, workArea: d.workArea, scaleFactor: d.scaleFactor })),
@@ -383,6 +390,32 @@ async function main(): Promise<void> {
     graceMs: C.DRAG_DROP_GRACE_MS,
   });
 
+  // A renderer command from a native menu (app menu, Dock): the focused window, else one brought forward or opened.
+  const sendMenuCommand = (cmd: MenuCommand): void => routeMenuCommand(cmd, {
+    focused: () => windows.focused(),
+    first: () => windows.first(),
+    focus: (id) => windows.focus(id),
+    openNew: () => windows.openNew([]),
+    whenLoaded: (id, run) => { factory.browserWindow(id)?.webContents.once('did-finish-load', run); },
+    send: (id, c) => windows.send(id, IPC.menuCommand, c),
+  });
+  // IDX-159: the Dock menu, rebuilt (debounced) from attention, the project list and the Yantra check.
+  const dock = new DockMenuController((rows) => setDockMenu(rows, (action, o) => runDockAction(action, o.newWindow)));
+  const refreshYantra = async (): Promise<void> => {
+    dock.update({ yantra: await host.yantraFound().catch(() => false) });
+  };
+  const runDockAction = (a: DockAction, newWindow: boolean): void => {
+    switch (a.type) {
+      case 'session': focusSession(a.projectId, a.sessionId); return;
+      case 'project': openProjectFromDock(a.projectId, newWindow); return;
+      case 'command': sendMenuCommand(a.command); return;
+      case 'newWindow': windows.openNew([]); return;
+    }
+  };
+  hookDock = {
+    rows: () => dock.last,
+    click: (index, alt) => { const r = dock.last[index]; if (r?.kind !== 'item') return false; runDockAction(r.action, alt); return true; },
+  };
   const projectNames = new Map<string, string>();
   // idx-file:// allowlist: project roots (from the host) + the screenshot folder, realpath'd and cached.
   let previewRoots: string[] = [];
@@ -390,6 +423,7 @@ async function main(): Promise<void> {
     try {
       const projects = await host.projectList();
       for (const p of projects) projectNames.set(p.id, p.name);
+      dock.update({ projects });
       projectRoots = await Promise.all(projects.flatMap((p) => (!p.archived && p.path !== undefined ? [{ id: p.id, path: p.path }] : []))
         .map(async (r) => ({ id: r.id, path: (await realRoots([r.path]))[0] ?? r.path })));
       const paths = projects.flatMap((p) => (!p.archived && p.path !== undefined ? [p.path] : []));
@@ -397,7 +431,7 @@ async function main(): Promise<void> {
     } catch (err) { log('warn', `project.list failed: ${String(err)}`); }
   };
   installFileProtocol(async () => previewRoots);
-  host.onEvent('project.changed', () => { void refreshNames(); });
+  host.onEvent('project.changed', () => { void refreshNames(); void refreshYantra(); });
 
   hookFocusSession = (p, sid) => focusSession(p, sid);
   // IDX-7: a popped-out session is focused where it is (its view window), never reopened in a project window.
@@ -418,10 +452,22 @@ async function main(): Promise<void> {
     windows.send(r.windowId, IPC.focusSession, { projectId, sessionId });
   };
 
+  // IDX-159: a Dock project row follows the ONE open rule: open somewhere = focus it there; else the main window
+  // takes it, or a new window does (⌥-click: always a new window when it is open nowhere).
+  const openProjectFromDock = (projectId: string, newWindow: boolean): void => {
+    const from = windows.defaultOpener();
+    const r = windows.openPlace(projectId, from, { newWindow });
+    if (!r.here) return;
+    const state = windows.getState(r.windowId);
+    if (state && !state.projectIds.includes(projectId)) windows.update(r.windowId, { projectIds: [...state.projectIds, projectId], activeProjectId: projectId });
+    else windows.focusProject(projectId);
+    windows.focus(r.windowId);
+  };
+
   const attention = new AttentionNotifier({
     list: () => host.attentionList(),
     setBadge: setDockBadge,
-    setDock: (entries) => setDockMenu(entries, { focus: focusSession, newWindow: () => { windows.openNew([]); }, heading: DOCK_MENU.heading, newWindowLabel: DOCK_MENU.newWindow }),
+    setDock: (waiting) => dock.update({ waiting }),
     notify: showNotification,
     sessionTitles: () => host.sessionTitles(),
     pendingPermission: (sessionId) => host.pendingPermission(sessionId),
@@ -583,14 +629,7 @@ async function main(): Promise<void> {
     installMenu: () => Menu.setApplicationMenu(Menu.buildFromTemplate(buildAppMenuTemplate({
       appName: PRODUCT_NAME,
       isDev: !app.isPackaged,
-      send: (cmd) => routeMenuCommand(cmd, {
-        focused: () => windows.focused(),
-        first: () => windows.first(),
-        focus: (id) => windows.focus(id),
-        openNew: () => windows.openNew([]),
-        whenLoaded: (id, run) => { factory.browserWindow(id)?.webContents.once('did-finish-load', run); },
-        send: (id, c) => windows.send(id, IPC.menuCommand, c),
-      }),
+      send: sendMenuCommand,
       newWindow: () => { windows.openNew([]); },
       reopenClosedWindow: () => { void windows.reopenClosed(); },
       checkForUpdates: () => updater.check({ manual: true }),
@@ -598,5 +637,6 @@ async function main(): Promise<void> {
     }))),
   });
   if (!started) { app.quit(); return; }
-  await refreshNames();
+  await Promise.all([refreshNames(), refreshYantra()]);
+  dock.flush();
 }

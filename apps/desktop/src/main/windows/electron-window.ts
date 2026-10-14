@@ -4,6 +4,7 @@ import { isTrustedRendererUrl } from '../ipc/trusted';
 import type { RendererEntry } from '../paths';
 import type { WindowFactory, WindowHandle } from './window-manager';
 import { buildWindowOptions } from './window-options';
+import { finalTitles } from './window-title';
 
 export function createElectronWindowFactory(o: {
   preloadPath: string;
@@ -15,6 +16,12 @@ export function createElectronWindowFactory(o: {
   hidden?: boolean;
 }): WindowFactory & { browserWindow(windowId: string): BrowserWindow | undefined } {
   const wins = new Map<string, BrowserWindow>();
+  // IDX-159: the page's own title per window; the native title is the deduped, cut version (window-title.ts).
+  const pageTitles = new Map<string, string>();
+  const retitle = (): void => {
+    const titles = finalTitles([...pageTitles].filter(([id]) => wins.has(id)).map(([id, title]) => ({ id, title })));
+    for (const [id, t] of titles) { const w = wins.get(id); if (w && !w.isDestroyed() && w.getTitle() !== t) w.setTitle(t); }
+  };
   return {
     create(windowId, bounds, kind) {
       const opts = buildWindowOptions({ bounds, preloadPath: o.preloadPath, windowId, backgroundColor: o.background(), ...(o.title === undefined ? {} : { title: o.title }), ...(kind === 'view' ? { kind } : {}) });
@@ -23,8 +30,9 @@ export function createElectronWindowFactory(o: {
       if (o.hidden) opts.paintWhenInitiallyHidden = true;
       const win = new BrowserWindow(opts);
       wins.set(windowId, win);
-      win.on('closed', () => { wins.delete(windowId); });
+      win.on('closed', () => { wins.delete(windowId); pageTitles.delete(windowId); retitle(); });
       const wc = win.webContents;
+      wc.on('page-title-updated', (event, title) => { event.preventDefault(); pageTitles.set(windowId, title); retitle(); });
       wc.on('will-navigate', (event) => {
         if (isTrustedRendererUrl(event.url, o.renderer)) return;
         event.preventDefault();

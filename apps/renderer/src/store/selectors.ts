@@ -1,4 +1,4 @@
-import { DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, QUICK_CHAT_ID_LENGTH, QUICK_CHAT_NAME_PREFIX, URGENT_ATTENTION_KINDS } from '#config';
+import { DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, QUICK_CHAT_ID_LENGTH, QUICK_CHAT_NAME_PREFIX, URGENT_ATTENTION_KINDS, WINDOW_TITLE } from '#config';
 import type { Project, Session, View } from '../host/rpc';
 import type { AttentionItem } from '../host/rpc';
 import type { IdxState } from './store';
@@ -161,19 +161,20 @@ export function homeProjects(projects: Record<string, Project>, limit: number): 
 }
 
 /**
- * Native window title: what the Window menu, ⌘` and Mission Control show, so several windows can be told
- * apart. "<chat> — <project>" for a repo, the chat alone for a sandbox, the project alone before a chat is open, and
- * the product name when nothing is.
+ * Native window title: what the Window menu, ⌘`, Mission Control and the Dock's window list show (ticket 159). A project
+ * window is the project's name, a sandbox project "Sandbox · <name>", a quick chat its chat's title, and a window with
+ * nothing open the product name. Never "Untitled…": an unnamed place falls back to its chat's title. Main cuts long
+ * titles and numbers duplicates.
  */
 export function windowTitle(s: Pick<IdxState, 'activeProjectId' | 'activeSessionByProject' | 'projects' | 'sessions'>, productName: string): string {
   const project = s.activeProjectId ? s.projects[s.activeProjectId] : undefined;
   if (!project) return productName;
   const sessionId = s.activeSessionByProject[project.id];
-  const session = sessionId ? s.sessions[sessionId] : undefined;
-  const chat = session?.title.trim();
+  const chat = (sessionId ? s.sessions[sessionId] : undefined)?.title.trim() ?? '';
+  const named = hasPlaceholderName(project) ? '' : project.name.trim();
   if (isQuickChat(project)) return chat || productName;
-  const name = projectLabel(project);
-  return chat ? `${chat} — ${name}` : name;
+  if (project.kind === 'sandbox') return named || chat ? `${WINDOW_TITLE.sandboxPrefix}${named || chat}` : WINDOW_TITLE.sandbox;
+  return named || chat || productName;
 }
 
 /** ticket 7: the one-placement key of a view (same rule as the host's `viewTargetKey`). */
@@ -206,11 +207,14 @@ export const myViews = (s: Pick<IdxState, 'views' | 'windowId'>): View[] => Obje
 /** ticket 7: a view window's title, "chat — project" ("Terminal — project", "a.ts — project"…). */
 export function viewWindowTitle(s: Pick<IdxState, 'projects' | 'sessions'>, v: View, productName: string): string {
   const project = s.projects[v.projectId];
-  const label = v.kind === 'session' ? (s.sessions[v.ref.sessionId ?? '']?.title.trim() || 'Chat')
+  // ticket 159: a popped-out chat is its chat's title alone (the Dock lists it by that); untitled = "Chat — <place>".
+  const chat = v.kind === 'session' ? s.sessions[v.ref.sessionId ?? '']?.title.trim() : undefined;
+  if (chat) return chat;
+  const label = v.kind === 'session' ? WINDOW_TITLE.chatFallback
     : v.kind === 'terminal' ? 'Terminal' : v.kind === 'diff' ? 'Diff' : v.kind === 'browser' ? 'Browser'
     : (v.ref.path?.split('/').pop() ?? 'File');
   if (!project) return `${label} — ${productName}`;
-  return isQuickChat(project) && v.kind === 'session' ? label : `${label} — ${projectLabel(project)}`;
+  return `${label} — ${isQuickChat(project) ? productName : projectLabel(project)}`;
 }
 
 /**

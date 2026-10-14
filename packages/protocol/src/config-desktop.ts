@@ -74,6 +74,31 @@ export const HOST_FIRST_READY_TIMEOUT_MS = 20_000;
 export const HOST_OUTPUT_TAIL_LINES = 20;
 /** Dock badge shows "99+" above this. */
 export const DOCK_BADGE_MAX = 99;
+/**
+ * IDX-159: the Dock icon's right-click menu (Mac-app pattern: Safari/Slack/VS Code). Groups, separated: Waiting on
+ * you (N), Pinned, Recent, then actions; macOS adds the open windows itself. Rows are capped and titles cut short;
+ * the menu is rebuilt `debounceMs` after attention, project or Yantra state changes.
+ */
+export const DOCK_MENU = {
+  waitingMax: 5,
+  pinnedMax: 5,
+  recentMax: 5,
+  labelMax: 40,
+  debounceMs: 250,
+  copy: {
+    waiting: (n: number) => `Waiting on you (${n})`,
+    allWaiting: 'All waiting…',
+    pinned: 'Pinned',
+    recent: 'Recent',
+    newChat: 'New Chat',
+    newSandbox: 'New Sandbox',
+    search: 'Search…',
+    newWindow: 'New Window',
+    yantra: 'Add Projects from Yantra…',
+  },
+  /** Renderer command for "Add Projects from Yantra…" (opens the IDX-114 picker). */
+  yantraCommand: 'add-from-yantra',
+} as const;
 /** A window must keep at least this much (px) on screen to stay grabbable; smaller placements re-centre. */
 export const WINDOW_MIN_GRAB_PX = { width: 100, height: 20 } as const;
 /** A torn-off project window opens with the cursor this far (px) into its top bar. */

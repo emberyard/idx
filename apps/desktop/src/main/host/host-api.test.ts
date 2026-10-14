@@ -59,6 +59,20 @@ describe('HostConnection', () => {
     expect(await host.projectList()).toEqual([{ id: 'p1', name: 'One', archived: false, path: '/code/one' }, { id: 'p2', name: 'Two', archived: false }]);
   });
 
+  it('IDX-159: project.list carries what the Dock needs (kind, pinned, order, last opened); yantra.detect', async () => {
+    const c = fakeClient({
+      'project.list': [{ id: 'p1', name: 'One', archived: false, kind: 'sandbox', quick: false, pinned: true, pinRank: 2, lastOpenedAt: 7 }, { id: 'p2', name: 'Two', kind: 'x', pinRank: 'no' }],
+      'yantra.detect': { found: true },
+    });
+    const host = new HostConnection(() => c, 1000);
+    host.connect(EP);
+    expect(await host.projectList()).toEqual([
+      { id: 'p1', name: 'One', archived: false, kind: 'sandbox', quick: false, pinned: true, pinRank: 2, lastOpenedAt: 7 },
+      { id: 'p2', name: 'Two', archived: false },
+    ]);
+    expect(await host.yantraFound()).toBe(true);
+  });
+
   it('IDX-30: oldest pending permission of a session, and Allow once on exactly that permission', async () => {
     const c = fakeClient({
       'session.messages': { messages: [], pendingPermissions: [{ id: 'perm1', sessionId: 's1', tool: 'Bash', input: { command: 'ls' }, ts: 1 }, { id: 'perm2', tool: 'Edit', input: {} }] },
