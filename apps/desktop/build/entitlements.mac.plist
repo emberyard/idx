@@ -8,5 +8,13 @@
     <true/>
     <key>com.apple.security.cs.allow-dyld-environment-variables</key>
     <true/>
+    <!-- IDX-209: without this the hardened runtime refuses every Apple Event with error -1743 and macOS never shows the Automation question. -->
+    <key>com.apple.security.automation.apple-events</key>
+    <true/>
+    <!-- Camera/microphone for web pages in the built-in browser (the usage strings are in config-desktop.ts MAC_BUNDLE_INFO). -->
+    <key>com.apple.security.device.camera</key>
+    <true/>
+    <key>com.apple.security.device.audio-input</key>
+    <true/>
   </dict>
 </plist>

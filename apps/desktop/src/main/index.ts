@@ -1,4 +1,5 @@
-import { BrowserWindow, Menu, app, crashReporter, dialog, ipcMain, nativeTheme, powerMonitor, safeStorage, screen, shell, webContents } from 'electron';
+import { BrowserWindow, Menu, Notification, app, crashReporter, dialog, ipcMain, nativeTheme, powerMonitor, safeStorage, screen, shell, systemPreferences, webContents } from 'electron';
+import { createPermissions } from './permissions';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { arch, cpus, freemem, homedir, release, totalmem, uptime as osUptime } from 'node:os';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -607,6 +608,7 @@ async function main(): Promise<void> {
       listEditors: listInstalledEditors,
       openRuntimeLicences,
       resetSavedKeys: () => secretsProvider.reset(),
+      permissions: createPermissions({ systemPreferences, app, Notification, openExternal: (url) => shell.openExternal(url), home: homedir(), flavor: FLAVOR, env: process.env, userData }),
       captureTab: (tabId) => saveClipboardImageTo(clipboardImageDir, () => browser.capture(tabId)),
       captureFullTab: (tabId) => saveClipboardImageTo(clipboardImageDir, () => browser.captureFull(tabId)),
       browserViewWindow,

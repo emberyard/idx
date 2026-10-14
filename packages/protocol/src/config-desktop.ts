@@ -168,7 +168,25 @@ export const MAC_BUNDLE_INFO = {
     NSAudioCaptureUsageDescription: 'A web page open in the built-in browser wants to capture audio.',
     NSBluetoothAlwaysUsageDescription: 'A web page open in the built-in browser wants to connect to a Bluetooth device.',
     NSBluetoothPeripheralUsageDescription: 'A web page open in the built-in browser wants to connect to a Bluetooth device.',
+    // IDX-209: plain words for the questions macOS asks in IDX's name. Without these macOS shows its generic text, or
+    // (Apple Events, Local Network) never asks at all and silently refuses.
+    NSAppleEventsUsageDescription: 'IDX lets your agents control other Mac apps, such as System Events, only when you allow it in Settings.',
+    NSDesktopFolderUsageDescription: 'IDX and your agents need to read your Desktop folder when a project or file lives there.',
+    NSDocumentsFolderUsageDescription: 'IDX and your agents need to read your Documents folder when a project or file lives there.',
+    NSDownloadsFolderUsageDescription: 'IDX and your agents need to read your Downloads folder when you ask them to work on a downloaded file.',
+    NSRemovableVolumesUsageDescription: 'IDX and your agents need to read a USB drive or SD card when a project or file lives on it.',
+    NSNetworkVolumesUsageDescription: 'IDX and your agents need to read a network drive when a project or file lives on it.',
+    NSLocalNetworkUsageDescription: 'IDX and your agents need to reach other devices on your network, such as a dev server on another computer.',
   },
+  /** IDX-209: hardened-runtime entitlements the signed app must carry (build/entitlements.mac.plist; tested in packaging.test.ts). */
+  entitlements: [
+    'com.apple.security.cs.allow-jit',
+    'com.apple.security.cs.allow-unsigned-executable-memory',
+    'com.apple.security.cs.allow-dyld-environment-variables',
+    'com.apple.security.automation.apple-events',
+    'com.apple.security.device.camera',
+    'com.apple.security.device.audio-input',
+  ],
 } as const;
 
 /** IDX-41: how update checks answer outside Settings (`name` = the running product name, `v` = a version). */

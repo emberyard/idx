@@ -57,6 +57,8 @@ export interface IpcDeps {
   openRuntimeLicences(): Promise<boolean>;
   /** IDX-34 Settings ▸ Reset saved keys… (main holds the provider token, windows never do). */
   resetSavedKeys(): Promise<{ ok: true } | { ok: false; message: string }>;
+  /** IDX-209 Mac permissions (absent in tests that predate it). */
+  permissions?: import('../permissions/fake').PermissionApi;
   /** IDX-51 Remove all IDX data…; defaults to the Electron implementation (loaded on first use). */
   dataRemoval?: DataRemoval;
   /** Host endpoint (null while booting) + app version for the preload; a refused sender gets null. */
@@ -215,6 +217,12 @@ export function registerIpc(ipc: IpcLike, d: IpcDeps): void {
   handle(IPC.listEditors, (e) => { who(e); return d.listEditors(); });
   handle(IPC.openRuntimeLicences, (e) => { who(e); return d.openRuntimeLicences(); });
   handle(IPC.secretsReset, (e) => { who(e); return d.resetSavedKeys(); });
+  const perms = d.permissions;
+  if (perms) {
+    handle(IPC.permList, (e) => { who(e); return perms.list(); });
+    handle(IPC.permGrant, (e, [id]) => { who(e); return perms.grant(id); });
+    handle(IPC.permOpenPane, (e, [id]) => { who(e); return perms.openPane(id); });
+  }
   const removal = async (): Promise<DataRemoval> =>
     d.dataRemoval ?? (await import('../uninstall/electron-data-removal')).electronDataRemoval(d.log);
   handle(IPC.dataPlan, async (e) => { who(e); return (await removal()).plan(); });

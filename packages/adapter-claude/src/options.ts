@@ -1,7 +1,7 @@
 import { isAbsolute, resolve } from 'node:path';
 import type { HookCallback, Options, PermissionMode } from '@anthropic-ai/claude-agent-sdk';
 import type { IdxPermissionMode } from '@idx/protocol/driver';
-import { CLAUDE_PARITY, PHONE_ACCESS, CLAUDE_SESSION_ENV, isClaudeSessionEnv } from '@idx/protocol/config';
+import { CLAUDE_PARITY, PERMISSIONS, PHONE_ACCESS, CLAUDE_SESSION_ENV, isClaudeSessionEnv } from '@idx/protocol/config';
 import { askModeGuardHook } from './edit-guard.js';
 import { FILE_TOOLS } from './files-changed.js';
 import { isObj } from './mapper.js';
@@ -57,6 +57,34 @@ export interface BuildOptionsInput {
   canUseTool: NonNullable<Options['canUseTool']>;
   /** Called synchronously before a file tool writes, so the host can snapshot the old content. */
   onFileWillChange?: ((path: string, toolUseId: string) => void) | undefined;
+  /**
+   * IDX-209 Automation guard. Undefined = no guard (older callers, tests). A function = checked at every Bash call, so
+   * flipping the setting takes effect in a running chat; while it says false the agent is told not to script other Mac
+   * apps (system prompt note, read at chat start) and an attempt is denied and reported.
+   */
+  macAutomationAllowed?: (() => boolean) | undefined;
+  onAutomationAttempt?: ((command: string, blocked: boolean) => void) | undefined;
+}
+
+/** True when a Bash command scripts other Mac apps (osascript and friends). */
+export const scriptsOtherApps = (command: string): boolean => PERMISSIONS.automationGuard.commandPattern.test(command);
+
+/**
+ * IDX-209: PreToolUse hook for Bash. macOS attributes every Apple Event a child sends to IDX (the responsible process),
+ * so one `osascript` from an agent opens "IDX wants access to control System Events". While the guard is on, the command
+ * never runs; the agent gets the reason and the attempt is reported for Diagnostics.
+ */
+export function automationGuardHook(allowed: () => boolean, report?: (command: string, blocked: boolean) => void): HookCallback {
+  return async (input) => {
+    if (input.hook_event_name !== 'PreToolUse') return { continue: true };
+    const inp = isObj(input.tool_input) ? input.tool_input : {};
+    const command = typeof inp.command === 'string' ? inp.command : '';
+    if (!scriptsOtherApps(command)) return { continue: true };
+    const ok = allowed();
+    try { report?.(command, !ok); } catch { /* reporting is a convenience */ }
+    if (ok) return { continue: true };
+    return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: PERMISSIONS.automationGuard.blockedReason } };
+  };
 }
 
 /**
@@ -87,7 +115,9 @@ export function buildQueryOptions(i: BuildOptionsInput): Options {
   const options: Options = {
     cwd: i.cwd,
     pathToClaudeCodeExecutable: i.claudeExecutable,
-    systemPrompt: { type: 'preset', preset: 'claude_code' },
+    systemPrompt: i.macAutomationAllowed !== undefined && !i.macAutomationAllowed()
+      ? { type: 'preset', preset: 'claude_code', append: PERMISSIONS.automationGuard.promptNote }
+      : { type: 'preset', preset: 'claude_code' },
     settingSources: ['user', 'project', 'local'],
     // Flag layer: outranks the user's global remoteControlAtStartup (see PHONE_ACCESS.startupOverride).
     settings: { ...PHONE_ACCESS.startupOverride },
@@ -111,6 +141,9 @@ export function buildQueryOptions(i: BuildOptionsInput): Options {
   const fileHooks: HookCallback[] = [askModeGuardHook(i.cwd)];
   if (i.onFileWillChange !== undefined) fileHooks.push(fileWillChangeHook(i.cwd, i.onFileWillChange));
   options.hooks = { PreToolUse: [{ matcher: [...FILE_TOOLS].join('|'), hooks: fileHooks }] };
+  if (i.macAutomationAllowed !== undefined) {
+    options.hooks.PreToolUse?.push({ matcher: 'Bash', hooks: [automationGuardHook(i.macAutomationAllowed, i.onAutomationAttempt)] });
+  }
   if (i.model !== undefined && i.model !== 'default') options.model = i.model;
   if (i.resume !== undefined) options.resume = i.resume;
   if (i.fork === true) options.forkSession = true;

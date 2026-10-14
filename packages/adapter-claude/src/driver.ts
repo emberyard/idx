@@ -25,6 +25,8 @@ export interface ClaudeDriverConfig {
   newId?: (() => UUID) | undefined;
   now?: (() => number) | undefined;
   readFile?: ReadFileFn | undefined;
+  /** IDX-209 Automation guard: read at every Bash call. Absent = no guard. */
+  macAutomationAllowed?: (() => boolean) | undefined;
 }
 
 export class DriverStateError extends Error { name = 'DriverStateError'; }
@@ -324,6 +326,8 @@ export class ClaudeDriver implements ClaudeSessionDriver {
       profileEnv: opts.profileEnv, envUnset: opts.envUnset, clientApp: this.#cfg.clientApp, model: opts.model, mode: opts.mode,
       sessionId: ids.sessionId, resume: ids.resume, fork: ids.fork, resumeAt: ids.resumeAt, canUseTool: this.#broker.canUseTool,
       onFileWillChange: (path, toolUseId) => { this.events.emit('fileWillChange', { path, toolUseId }); },
+      macAutomationAllowed: this.#cfg.macAutomationAllowed,
+      onAutomationAttempt: (command, blocked) => { this.events.emit('automationAttempt', { command, blocked }); },
     }), stderr: (d: string) => { this.#stderrTail = (this.#stderrTail + d).slice(-STDERR_TAIL_CHARS); } } });
     const live: Live = { q, input };
     this.#live = live;

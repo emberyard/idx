@@ -1,0 +1,244 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { create } from 'zustand';
+import { PERMISSIONS, type PermissionDef, type PermissionGroup, type PermissionStatus } from '#config';
+import { preload, type PermissionState } from '../host/preload';
+import { errorMessage, useAsync } from '../lib/useAsync';
+import { useClient } from '../store/context';
+import { usePrefs } from '../theme/prefs';
+import { Badge, Button, Dialog, toast, type BadgeTone } from '../ui';
+import { Row } from './parts';
+import { canGrant, defsIn, fixFor, reconcile, sameKeys, setupSteps, statusOf, type States } from './permissionsModel';
+
+const TONE: Record<PermissionStatus, BadgeTone> = { granted: 'success', denied: 'warning', 'not-asked': 'neutral', unknown: 'neutral' };
+
+interface PermissionStore {
+  states: States;
+  loaded: boolean;
+  /** Reads every status (never a macOS question) and updates the "seen granted" memory used for drift. */
+  refresh(): Promise<void>;
+  /** The user pressed Grant now. */
+  grant(id: string): Promise<void>;
+  openPane(id: string): Promise<void>;
+}
+
+export const usePermissions = create<PermissionStore>((set, get) => ({
+  states: {}, loaded: false,
+  async refresh() {
+    let list: PermissionState[];
+    try { list = await preload().permissions.list(); } catch { return; }
+    const states: States = Object.fromEntries(list.map((s) => [s.id, { status: s.status, detail: s.detail }]));
+    set({ states, loaded: true });
+    const p = usePrefs.getState();
+    const r = reconcile(states, p.permissionsSeenGranted, p.permissionsDriftHidden);
+    if (!sameKeys(r.seen, p.permissionsSeenGranted) || !sameKeys(r.hidden, p.permissionsDriftHidden)) usePrefs.getState().update({ permissionsSeenGranted: r.seen, permissionsDriftHidden: r.hidden });
+  },
+  async grant(id) {
+    try {
+      const s = await preload().permissions.grant(id);
+      set({ states: { ...get().states, [id]: { status: s.status, detail: s.detail } } });
+    } catch (e) {
+      toast({ title: "That didn't work", description: errorMessage(e), tone: 'error' });
+    }
+    await get().refresh();
+  },
+  async openPane(id) {
+    try { await preload().permissions.openPane(id); } catch (e) { toast({ title: "Couldn't open System Settings", description: errorMessage(e), tone: 'error' }); }
+  },
+}));
+
+/** Re-reads the statuses at start, when the window gains focus, and now and then while it stays focused. Mount once. */
+export function PermissionsWatcher() {
+  const refresh = usePermissions((s) => s.refresh);
+  useEffect(() => {
+    void refresh();
+    const onFocus = (): void => { void refresh(); };
+    window.addEventListener('focus', onFocus);
+    const t = window.setInterval(() => { if (document.hasFocus()) void refresh(); }, PERMISSIONS.driftRecheckMs);
+    return () => { window.removeEventListener('focus', onFocus); window.clearInterval(t); };
+  }, [refresh]);
+  return null;
+}
+
+// ---- The list ----
+
+function PermRow({ def }: { def: PermissionDef }) {
+  const s = usePermissions((st) => st.states[def.id]);
+  const grant = usePermissions((st) => st.grant);
+  const openPane = usePermissions((st) => st.openPane);
+  const status = s?.status ?? 'unknown';
+  const B = PERMISSIONS.buttons;
+  return (
+    <li data-perm-row={def.id} data-status={status} className="flex flex-col gap-1.5 border-b border-border px-4 py-3 last:border-b-0">
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="min-w-0 flex-1 text-sm font-medium">{def.name}</p>
+        <Badge tone={TONE[status]}>{PERMISSIONS.status[status]}</Badge>
+      </div>
+      <p className="text-xs break-words text-muted-foreground">{def.enables}</p>
+      {s?.detail ? <p className="text-xs break-words text-muted-foreground" data-perm-detail>{s.detail}</p> : null}
+      <p className="text-xs break-words"><span className="font-medium">Advice: </span>{def.advice}</p>
+      <p className="text-xs break-words text-muted-foreground"><span className="font-medium">Risk: </span>{def.risk}</p>
+      <div className="flex flex-wrap gap-2 pt-1">
+        {canGrant(def, status) ? <Button size="sm" data-perm-grant={def.id} aria-label={`${B.grant}: ${def.name}`} onClick={() => { void grant(def.id); }}>{B.grant}</Button> : null}
+        {def.pane !== null ? <Button size="sm" variant="outline" data-perm-pane={def.id} aria-label={`${B.openSettings}: ${def.name}`} onClick={() => { void openPane(def.id); }}>{B.openSettings}</Button> : null}
+      </div>
+    </li>
+  );
+}
+
+function Group({ group }: { group: PermissionGroup }) {
+  const g = PERMISSIONS.groups[group];
+  return (
+    <section className="flex flex-col gap-2" data-perm-group={group}>
+      <h2 className="text-sm font-medium text-muted-foreground">{g.title}</h2>
+      <p className="text-xs text-muted-foreground">{g.help}</p>
+      <ul className="rounded-xl border border-border bg-card">{defsIn(group).map((d) => <PermRow key={d.id} def={d} />)}</ul>
+    </section>
+  );
+}
+
+/** Settings ▸ Mac permissions: the explanation, the guard, the setup button and the three groups. */
+export function PermissionsCenter() {
+  const loaded = usePermissions((s) => s.loaded);
+  const refresh = usePermissions((s) => s.refresh);
+  const states = usePermissions((s) => s.states);
+  const steps = useMemo(() => setupSteps(states), [states]);
+  const [setup, setSetup] = useState(false);
+  useEffect(() => { void refresh(); }, [refresh]);
+  return (
+    <div className="flex flex-col gap-4" data-perm-center>
+      <p className="text-xs text-muted-foreground">{PERMISSIONS.intro}</p>
+      <p className="rounded-lg border border-border bg-card px-3 py-2 text-xs" data-perm-inheritance>{PERMISSIONS.inheritance}</p>
+      <div className="flex items-center gap-2">
+        <Button size="sm" disabled={!loaded || steps.length === 0} onClick={() => setSetup(true)}>Set up all recommended</Button>
+        <Button size="sm" variant="ghost" onClick={() => { void refresh(); }}>{PERMISSIONS.buttons.recheck}</Button>
+        {loaded && steps.length === 0 ? <span className="text-xs text-muted-foreground">Nothing left to set up.</span> : null}
+      </div>
+      <AutomationGuardRow />
+      {(['recommended', 'optional', 'never'] as const).map((g) => <Group key={g} group={g} />)}
+      <SetupFlow open={setup} onClose={() => setSetup(false)} />
+    </div>
+  );
+}
+
+// ---- Automation guard ----
+
+export function AutomationGuardRow() {
+  const client = useClient();
+  const settings = useAsync(() => client.call('settings.get', {}), [client]);
+  const on = settings.data?.agentsControlMacApps ?? false;
+  const G = PERMISSIONS.automationGuard;
+  return (
+    <div className="rounded-xl border border-border bg-card" data-automation-guard>
+      <Row label={G.label} description={G.help}>
+        <input type="checkbox" className="accent-primary" aria-label={G.label} checked={on} disabled={settings.status !== 'ready'}
+          onChange={(e) => {
+            void client.call('settings.set', { agentsControlMacApps: e.target.checked }).then(settings.retry, (err: unknown) => {
+              toast({ title: "Setting wasn't saved", description: errorMessage(err), tone: 'error' });
+            });
+          }} />
+      </Row>
+    </div>
+  );
+}
+
+// ---- "Set up all recommended" ----
+
+/** Walks the recommended permissions one at a time, explaining each BEFORE its macOS question can appear. */
+export function SetupFlow({ open, onClose }: { open: boolean; onClose(): void }) {
+  const S = PERMISSIONS.setup;
+  const grant = usePermissions((s) => s.grant);
+  const openPane = usePermissions((s) => s.openPane);
+  const refresh = usePermissions((s) => s.refresh);
+  const states = usePermissions((s) => s.states);
+  // The step list is fixed when the walk starts (a granted step must not vanish under the reader's eyes).
+  const [queue, setQueue] = useState<PermissionDef[] | null>(null);
+  const [i, setI] = useState(0);
+  const [acted, setActed] = useState(false);
+  const first = useRef<HTMLButtonElement>(null);
+  useEffect(() => { if (open) { setQueue(setupSteps(usePermissions.getState().states)); setI(0); setActed(false); } else setQueue(null); }, [open]);
+  if (!open || queue === null) return null;
+  const def = queue[i];
+  const finish = (): void => { usePrefs.getState().update({ permissionsIntroSeen: true }); onClose(); };
+  const advance = (): void => { setActed(false); setI((n) => n + 1); void refresh(); };
+  if (!def) {
+    return (
+      <Dialog open onOpenChange={(o) => { if (!o) finish(); }} title={S.done} description={S.doneBody} initialFocusRef={first}>
+        <div className="flex justify-end p-4" data-setup-done><Button ref={first} onClick={finish}>Close</Button></div>
+      </Dialog>
+    );
+  }
+  const status = statusOf(states, def.id);
+  const prompt = def.how === 'prompt';
+  return (
+    <Dialog open onOpenChange={(o) => { if (!o) finish(); }} title={`${S.title} (${i + 1} of ${queue.length}): ${def.name}`} description={def.enables} initialFocusRef={first}>
+      <div className="flex flex-col gap-2 px-4 pt-1 text-xs" data-setup-step={def.id}>
+        <p><span className="font-medium">{S.willHappen}: </span>{prompt ? S.prompt : S.pane}</p>
+        <p><span className="font-medium">Advice: </span>{def.advice}</p>
+        <p className="text-muted-foreground"><span className="font-medium">Risk: </span>{def.risk}</p>
+        {acted ? <p data-setup-result>Now: {PERMISSIONS.status[status]}.</p> : null}
+      </div>
+      <div className="flex flex-wrap justify-between gap-2 p-4">
+        <Button variant="ghost" onClick={finish}>{S.stop}</Button>
+        <div className="flex gap-2">
+          {!acted ? <Button variant="outline" onClick={advance}>{S.skipStep}</Button> : null}
+          {acted
+            ? <Button ref={first} data-setup-next onClick={advance}>{S.next}</Button>
+            : <Button ref={first} data-setup-go onClick={() => { setActed(true); void (prompt ? grant(def.id) : openPane(def.id)); }}>{prompt ? PERMISSIONS.buttons.grant : PERMISSIONS.buttons.openSettings}</Button>}
+        </div>
+      </div>
+    </Dialog>
+  );
+}
+
+/** First run: one calm screen offering the walk. Skipping, finishing or stopping is remembered; it never returns unless asked. */
+export function PermissionsIntro() {
+  const seen = usePrefs((p) => p.permissionsIntroSeen);
+  const loaded = usePermissions((s) => s.loaded);
+  const states = usePermissions((s) => s.states);
+  const steps = useMemo(() => setupSteps(states), [states]);
+  const [walking, setWalking] = useState(false);
+  const skip = useRef<HTMLButtonElement>(null);
+  const S = PERMISSIONS.setup;
+  const hasMac = useMemo(() => steps.length > 0, [steps]);
+  if (seen || !loaded || (!hasMac && !walking)) return null;
+  if (walking) return <SetupFlow open onClose={() => setWalking(false)} />;
+  return (
+    <Dialog open onOpenChange={(o) => { if (!o) usePrefs.getState().update({ permissionsIntroSeen: true }); }} title={S.title} description={S.intro} initialFocusRef={skip}>
+      <div className="flex justify-end gap-2 p-4" data-perm-intro>
+        <Button ref={skip} variant="outline" onClick={() => usePrefs.getState().update({ permissionsIntroSeen: true })}>Skip for now</Button>
+        <Button onClick={() => setWalking(true)}>{S.start}</Button>
+      </div>
+    </Dialog>
+  );
+}
+
+// ---- Drift ----
+
+/** A calm banner when something that was on is now off. One click fixes it (asks again, or opens the right page). */
+export function DriftBanner() {
+  const states = usePermissions((s) => s.states);
+  const seen = usePrefs((p) => p.permissionsSeenGranted);
+  const hidden = usePrefs((p) => p.permissionsDriftHidden);
+  const grant = usePermissions((s) => s.grant);
+  const openPane = usePermissions((s) => s.openPane);
+  const drift = useMemo(() => reconcile(states, seen, hidden).drift, [states, seen, hidden]);
+  const D = PERMISSIONS.driftBanner;
+  if (drift.length === 0) return null;
+  const dismiss = (): void => usePrefs.getState().update({ permissionsDriftHidden: { ...hidden, ...Object.fromEntries(drift.map((d) => [d.id, true as const])) } });
+  return (
+    <div role="status" data-perm-drift className="fixed right-3 bottom-14 z-50 flex max-w-sm flex-col gap-2 rounded-xl border border-border bg-warning-surface p-3 text-xs text-warning-foreground shadow-lg">
+      <p className="text-sm font-medium">{D.title(drift.length)}</p>
+      <p>{D.body}</p>
+      <ul className="flex flex-col gap-1">
+        {drift.map((d) => (
+          <li key={d.id} className="flex items-center gap-2" data-drift-id={d.id}>
+            <span className="min-w-0 flex-1 truncate">{d.name}</span>
+            <Button size="sm" variant="outline" data-drift-fix={d.id} aria-label={`${D.fix}: ${d.name}`}
+              onClick={() => { void (fixFor(d, statusOf(states, d.id)) === 'grant' ? grant(d.id) : openPane(d.id)); }}>{D.fix}</Button>
+          </li>
+        ))}
+      </ul>
+      <div className="flex justify-end"><Button size="sm" variant="ghost" data-drift-dismiss onClick={dismiss}>{D.dismiss}</Button></div>
+    </div>
+  );
+}
