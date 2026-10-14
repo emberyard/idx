@@ -1750,7 +1750,7 @@ export const CHAT_PROCESSES = {
    *   maxLive   = clamp(floor(room / memoryPerChat), floorChats, ceilingChats)
    * `available` is macOS free + inactive + speculative pages (vm_stat), not os.freemem() (free pages only, near zero on a
    * healthy Mac). `memoryPerChat` is the measured average of the live chat CLIs (ps), else the estimate below.
-   * Memory pressure (macOS kern.memorystatus_vm_pressure_level): warn halves the limit, critical drops it to the floor,
+   * Memory pressure (macOS kern.memorystatus_vm_pressure_level; warn only while less than `warnHonourBelowFreePct` of RAM is available): warn halves the limit, critical drops it to the floor,
    * and idle chats stop sooner; a busy chat is never stopped.
    */
   budget: {
@@ -1766,6 +1766,8 @@ export const CHAT_PROCESSES = {
     estimateMbGemini: 500,
     /** A measured average below this fraction of the Claude estimate is ignored (a chat still loading would inflate the limit). */
     measuredMinFraction: 0.5,
+    /** Pressure "warn" counts only while available memory is below this share of total RAM (on a big Mac the OS can say warn with half the RAM free); "critical" always counts. */
+    warnHonourBelowFreePct: 0.25,
     /** Pressure "warn": the limit is multiplied by this; "critical": the floor applies. */
     warnLimitFactor: 0.5,
     /** Automatic idle stop: `idleAutoMinMinutes` when free memory is down to the reserve, `idleAutoMaxMinutes` at `idleAutoFullAtFreePct` free or more, in between in steps. */

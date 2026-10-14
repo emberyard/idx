@@ -51,6 +51,9 @@ export const defaultBudgetConfig = (): BudgetConfig => ({ ...CHAT_PROCESSES.budg
 
 export function computeBudget(i: BudgetInput, cfg: BudgetConfig = defaultBudgetConfig()): Budget {
   const { machine: m } = i;
+  // The OS can say "warn" on a large Mac with half its RAM free; that is not a shortage. Critical always counts.
+  const freeShare = m.totalBytes > 0 ? m.availableBytes / m.totalBytes : 0;
+  const pressure: Pressure = m.pressure === 'warn' && freeShare >= cfg.warnHonourBelowFreePct ? 'normal' : m.pressure;
   const used = i.liveChats.reduce((n, c) => n + c.rssBytes, 0);
   const estimate = (kind: string): number => (kind === 'gemini' ? cfg.estimateMbGemini : cfg.estimateMbClaude) * MB;
   // The average of what live chats really use; with none running, the estimate for the agent (Claude, the larger, when unknown).
@@ -62,8 +65,8 @@ export function computeBudget(i: BudgetInput, cfg: BudgetConfig = defaultBudgetC
   const byCpu = Math.max(1, m.cpuCount) * cfg.maxChatsPerCore;
   const ceiling = Math.max(cfg.floorChats, Math.min(cfg.ceilingChats, byCpu));
   let maxLive = clamp(Math.floor(roomBytes / Math.max(1, perChatBytes)), cfg.floorChats, ceiling);
-  if (m.pressure === 'warn') maxLive = Math.max(cfg.floorChats, Math.floor(maxLive * cfg.warnLimitFactor));
-  else if (m.pressure === 'critical') maxLive = cfg.floorChats;
+  if (pressure === 'warn') maxLive = Math.max(cfg.floorChats, Math.floor(maxLive * cfg.warnLimitFactor));
+  else if (pressure === 'critical') maxLive = cfg.floorChats;
 
   // Automatic idle stop: the more memory is free beyond the reserve, the longer an idle chat may stay (cheap to keep, costly to reload).
   const freeFraction = m.totalBytes > 0 ? m.availableBytes / m.totalBytes : 0;
@@ -71,10 +74,10 @@ export function computeBudget(i: BudgetInput, cfg: BudgetConfig = defaultBudgetC
   const t = clamp((freeFraction - lo) / Math.max(1e-9, cfg.idleAutoFullAtFreePct - lo), 0, 1);
   let idle = cfg.idleAutoMinMinutes + t * (cfg.idleAutoMaxMinutes - cfg.idleAutoMinMinutes);
   if (cfg.idleAutoStepMinutes > 0) idle = Math.max(cfg.idleAutoMinMinutes, Math.round(idle / cfg.idleAutoStepMinutes) * cfg.idleAutoStepMinutes);
-  if (m.pressure === 'warn') idle = Math.min(idle, cfg.idleWarnMinutes);
-  else if (m.pressure === 'critical') idle = Math.min(idle, cfg.idleCriticalMinutes);
+  if (pressure === 'warn') idle = Math.min(idle, cfg.idleWarnMinutes);
+  else if (pressure === 'critical') idle = Math.min(idle, cfg.idleCriticalMinutes);
 
-  return { maxLive, perChatBytes, maxBytes: maxLive * perChatBytes, idleAutoMinutes: idle, pressure: m.pressure, totalBytes: m.totalBytes, availableBytes: m.availableBytes, reserveBytes };
+  return { maxLive, perChatBytes, maxBytes: maxLive * perChatBytes, idleAutoMinutes: idle, pressure, totalBytes: m.totalBytes, availableBytes: m.availableBytes, reserveBytes };
 }
 
 // ---------- reading the machine ----------
