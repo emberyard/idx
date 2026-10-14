@@ -1,7 +1,7 @@
 import { keysFor, LAYOUT } from '#config';
 import { useElementWidth } from '../lib/useElementWidth';
 import { formatShortcut } from '../lib/format';
-import { Archive, ArrowDownToLine, ChevronDown, Copy, Ellipsis, GitFork, Pencil, PictureInPicture2, Pin, PinOff, Smartphone, SquareTerminal, X } from 'lucide-react';
+import { Archive, ArrowDownToLine, ChevronDown, Copy, Ellipsis, GitFork, Pencil, PictureInPicture2, Pin, PinOff, Smartphone, ShieldAlert, SquareTerminal, X } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { useShortcuts } from '../keys/shortcuts';
 import { copyText } from '../lib/clipboard';
@@ -153,7 +153,9 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
   useShortcuts({ 'session.rename': () => { if (sessionId) setEditing(true); } }, focused);
   // ticket 218: a crowded header gives up its chips in order (Continue on phone's label, account, model) so the title keeps room.
   const rowRef = useRef<HTMLElement>(null);
-  const rowW = useElementWidth(rowRef);
+  const rowRaw = useElementWidth(rowRef);
+  // ticket 217: a column header also holds the close button and the Needs you badge: its chips give way sooner.
+  const rowW = rowRaw === null ? null : rowRaw - (multi ? LAYOUT.columns.headerExtraPx : 0);
   // A draft column (a new chat nobody has sent into yet) still needs its close control.
   if (multi && enabled && !sessionId && !embedded) {
     return (
@@ -239,8 +241,9 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
         )}
       </div>
       {multi && !focused && pendingHere > 0 ? (
-        <span data-testid="column-pending" className={cn(chip, 'shrink-0 bg-warning-surface text-warning-foreground')} title="This chat is waiting on you">
-          Needs you{pendingHere > 1 ? ` (${pendingHere})` : ''}
+        // Icon and count only: a column header is crowded, and the title must keep its room.
+        <span data-testid="column-pending" role="img" aria-label={`Waiting on you (${pendingHere})`} className={cn(chip, 'shrink-0 gap-0.5 bg-warning-surface px-1 tabular-nums text-warning-foreground')} title="This chat is waiting on you">
+          <ShieldAlert aria-hidden />{pendingHere}
         </span>
       ) : null}
       {/* ticket 147: the running cost only for a metered account (API key, Bedrock, Vertex, gateway). On a subscription the
