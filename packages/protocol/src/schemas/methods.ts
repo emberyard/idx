@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { OBSERVABILITY, PERMISSION_ANSWER, SEARCH } from '../config.js';
 import { DiagnosticsInfo, MetricsWeek } from '../observability.js';
 import {
+  RunningProcesses, ReleaseResult,
   Attention, Bounds, ClaudeCheck, ClaudeDefaults, PhoneState, TerminalChat, McpServer, HostSettings, FileDiff, FileEntry, ModelInfo, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, PermissionMode, GeminiCheck,
   Account, AccountConfig, AccountDetails, AccountKind, AccountLabel, AccountStatus, AccountUsage, Profile, Project, Role, SecretsStatus, Session, ShellEnvStatus, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow, View, ViewSpec, WindowKind,
 } from './entities.js';
@@ -372,6 +373,12 @@ export const methods = {
   'metrics.week': { params: z.object({ days: z.number().int().min(1).max(OBSERVABILITY.metrics.retentionDays).optional() }), result: MetricsWeek },
   /** IDX-67: an in-app timing measured outside the host (startup, chat switch). */
   'metrics.record': { params: z.object({ timing: z.enum(OBSERVABILITY.timings), ms: z.number().finite().nonnegative().max(3_600_000) }), result: Ok },
+  /** IDX-157: the CLI processes IDX runs now, with memory and idle time (Settings ▸ Diagnostics ▸ Running now). */
+  'processes.list': { params: Empty, result: RunningProcesses },
+  /** IDX-157: stop one chat's CLI now (Diagnostics "Stop"); the conversation is kept and the next message resumes it. */
+  'processes.stop': { params: z.object({ sessionId: z.string().min(1) }), result: ReleaseResult },
+  /** IDX-157: the chat was closed (⌘W): its CLI stops unless it is busy (then it stops once idle). */
+  'session.release': { params: ById, result: ReleaseResult },
   /** IDX-114 (temporary): Pick projects from Yantra. */
   ...yantraImportMethods,
 } as const satisfies Record<string, MethodSpec>;

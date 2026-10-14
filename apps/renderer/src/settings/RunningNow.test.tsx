@@ -1,0 +1,38 @@
+import { screen, waitFor, within } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { createFakeHost } from '../test/fakeHost';
+import { renderWithIdx } from '../test/render';
+import { RunningNow } from './RunningNow';
+
+const MB = 1024 * 1024;
+
+describe('Settings ▸ Diagnostics ▸ Running now (ticket 157)', () => {
+  it('lists each CLI with chat, agent, memory and idle time; Stop frees one; the idle setting saves', async () => {
+    let stopped: string | null = null;
+    let idle = 10;
+    const client = createFakeHost({
+      'processes.list': () => ({
+        processes: [
+          { pid: 10, kind: 'claude', sessionId: 's1', title: 'Fix the build', projectName: 'idx', rssBytes: 450 * MB, processCount: 2, startedAt: 1, idleMs: 125_000 },
+          { pid: 11, kind: 'gemini', sessionId: 's2', title: 'Plan', projectName: 'site', rssBytes: 390 * MB, processCount: 2, startedAt: 1, idleMs: 0, busy: 'working' },
+        ],
+        terminals: { count: 3, rssBytes: 30 * MB },
+        totalRssBytes: 870 * MB, idleStopMinutes: idle, maxLive: 6,
+      }),
+      'processes.stop': (p) => { stopped = p.sessionId; return { stopped: true }; },
+      'settings.set': (p) => { idle = p.chatIdleStopMinutes ?? idle; return { sandboxCleanupDays: 14, chatIdleStopMinutes: idle }; },
+    });
+    const { user } = renderWithIdx(<RunningNow />, { client });
+    const panel = await screen.findByTestId('running-now');
+    expect(within(panel).getByText('Fix the build')).toBeInTheDocument();
+    expect(within(panel).getByText(/Claude Code · idx · idle 2m 5s · 2 processes/)).toBeInTheDocument();
+    expect(within(panel).getByText(/Gemini CLI · site · working/)).toBeInTheDocument();
+    expect(within(panel).getByText('450 MB')).toBeInTheDocument();
+    expect(within(panel).getByText('Terminal tabs (3)')).toBeInTheDocument();
+    expect(screen.getByTestId('running-total')).toHaveTextContent('870 MB');
+    await user.click(screen.getByRole('button', { name: 'Stop Fix the build' }));
+    await waitFor(() => expect(stopped).toBe('s1'));
+    await user.click(screen.getByRole('radio', { name: '30 min' }));
+    await waitFor(() => expect(idle).toBe(30));
+  });
+});

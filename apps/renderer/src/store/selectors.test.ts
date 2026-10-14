@@ -101,22 +101,30 @@ describe('sidebarChats (D1)', () => {
   });
 });
 
-describe('windowTitle (IDX-41)', () => {
+describe('windowTitle (IDX-41, IDX-159)', () => {
   const repo = makeProject({ id: 'p1', name: 'idx', kind: 'repo' });
   const box = makeProject({ id: 'p2', name: 'chat-ab12cd', kind: 'sandbox' });
+  const kept = makeProject({ id: 'p3', name: 'dmg-notes', kind: 'sandbox', quick: false });
+  const keptUnnamed = makeProject({ id: 'p4', name: 'chat-zz99yy', kind: 'sandbox', quick: false });
   const s1 = makeSession({ id: 's1', projectId: 'p1', title: 'Fix the updater' });
   const s2 = makeSession({ id: 's2', projectId: 'p2', title: 'Explain DMG layouts' });
-  const base = { projects: { p1: repo, p2: box }, sessions: { s1, s2 }, activeSessionByProject: {} as Record<string, string | null> };
+  const s4 = makeSession({ id: 's4', projectId: 'p4', title: 'Try a layout' });
+  const base = { projects: { p1: repo, p2: box, p3: kept, p4: keptUnnamed }, sessions: { s1, s2, s4 }, activeSessionByProject: {} as Record<string, string | null> };
 
-  it('is the product name when no project is active', () => {
+  it('is the product name when no project is active (the main window)', () => {
     expect(windowTitle({ ...base, activeProjectId: null }, 'IDX')).toBe('IDX');
   });
-  it('is "<chat> — <project>" for a repo chat, the project alone before a chat opens', () => {
-    expect(windowTitle({ ...base, activeProjectId: 'p1', activeSessionByProject: { p1: 's1' } }, 'IDX')).toBe('Fix the updater — idx');
+  it('is the project name for a project window, whichever chat is open (the Dock lists windows by it)', () => {
+    expect(windowTitle({ ...base, activeProjectId: 'p1', activeSessionByProject: { p1: 's1' } }, 'IDX')).toBe('idx');
     expect(windowTitle({ ...base, activeProjectId: 'p1' }, 'IDX')).toBe('idx');
   });
-  it('is the chat alone for a sandbox (its folder name means nothing), else the product name', () => {
+  it('is the chat alone for a quick chat (its folder name means nothing), else the product name', () => {
     expect(windowTitle({ ...base, activeProjectId: 'p2', activeSessionByProject: { p2: 's2' } }, 'IDX')).toBe('Explain DMG layouts');
     expect(windowTitle({ ...base, activeProjectId: 'p2' }, 'IDX')).toBe('IDX');
+  });
+  it('is "Sandbox · <name>" for a sandbox project, never "Untitled"', () => {
+    expect(windowTitle({ ...base, activeProjectId: 'p3' }, 'IDX')).toBe('Sandbox · dmg-notes');
+    expect(windowTitle({ ...base, activeProjectId: 'p4', activeSessionByProject: { p4: 's4' } }, 'IDX')).toBe('Sandbox · Try a layout');
+    expect(windowTitle({ ...base, activeProjectId: 'p4' }, 'IDX')).toBe('Sandbox');
   });
 });

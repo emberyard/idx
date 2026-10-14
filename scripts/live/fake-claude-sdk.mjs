@@ -1,0 +1,81 @@
+#!/usr/bin/env node
+// A fake `claude` for the lifecycle check (IDX-157/158): speaks the Agent SDK's stream-json protocol (initialize,
+// user messages with replay, assistant reply, result) well enough for IDX's real Claude driver, never signs in, never
+// calls a model. It mimics what matters for process lifecycle:
+//  - memory: holds FAKE_CLI_MB (default 60) MB of touched memory, so RSS looks like a real CLI's share;
+//  - a grandchild: starts one child `node` (like an MCP server) that only exits when its group is killed;
+//  - a transcript in $CLAUDE_CONFIG_DIR|$HOME/.claude/projects (the format the Agent SDK reads), keyed by session id.
+// Every start is appended to $FAKE_CLAUDE_LOG (args, pid, session id, resume or new).
+import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { appendFileSync, mkdirSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { createInterface } from 'node:readline';
+
+const argv = process.argv.slice(2);
+if (argv.includes('--version')) { process.stdout.write('2.1.295 (Claude Code)\n'); process.exit(0); }
+if (argv[0] === 'auth') { process.stdout.write(JSON.stringify({ loggedIn: true, authMethod: 'claude.ai', email: 'fake@example.invalid' }) + '\n'); process.exit(0); }
+
+const flag = (name) => {
+  const eq = argv.find((a) => a.startsWith(`${name}=`));
+  if (eq) return eq.slice(name.length + 1);
+  const i = argv.indexOf(name);
+  return i >= 0 ? argv[i + 1] : undefined;
+};
+const resume = flag('--resume');
+const sessionId = resume ?? flag('--session-id') ?? randomUUID();
+const cwd = process.cwd();
+const log = (o) => { if (process.env.FAKE_CLAUDE_LOG) appendFileSync(process.env.FAKE_CLAUDE_LOG, JSON.stringify({ t: Date.now(), pid: process.pid, ...o }) + '\n'); };
+const ballast = Buffer.alloc(Number(process.env.FAKE_CLI_MB ?? 60) * 1024 * 1024, 1);
+const helper = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1 << 30)'], { stdio: 'ignore' });
+log({ event: 'start', sessionId, mode: resume ? 'resume' : 'new', helperPid: helper.pid, args: argv.filter((a) => !a.startsWith('--settings')) });
+
+const projDir = join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'projects', cwd.replace(/[^A-Za-z0-9]/g, '-'));
+let parent = null;
+const writeTurn = (userUuid, prompt, msgId, reply) => {
+  mkdirSync(projDir, { recursive: true });
+  const ts = new Date().toISOString();
+  const base = { sessionId, cwd, timestamp: ts, isSidechain: false, userType: 'external', version: '2.1.295' };
+  const u = { ...base, type: 'user', uuid: userUuid, parentUuid: parent, message: { role: 'user', content: prompt } };
+  const a = { ...base, type: 'assistant', uuid: randomUUID(), parentUuid: userUuid, message: { id: msgId, type: 'message', role: 'assistant', model: 'fake', content: [{ type: 'text', text: reply }], stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1 } } };
+  parent = a.uuid;
+  appendFileSync(join(projDir, `${sessionId}.jsonl`), JSON.stringify(u) + '\n' + JSON.stringify(a) + '\n');
+};
+
+const send = (o) => process.stdout.write(JSON.stringify(o) + '\n');
+const state = (s) => { if (process.env.CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS) send({ type: 'system', subtype: 'session_state_changed', state: s, session_id: sessionId, uuid: randomUUID() }); };
+const models = [{ value: 'default', displayName: 'Default', description: 'Fake default' }, { value: 'fake-large', displayName: 'Fake Large', description: 'Fake' }];
+let inited = false;
+const text = (content) => (typeof content === 'string' ? content : Array.isArray(content) ? content.map((b) => (b?.type === 'text' ? b.text : '')).join('') : '');
+
+createInterface({ input: process.stdin }).on('line', (line) => {
+  let m;
+  try { m = JSON.parse(line); } catch { return; }
+  if (m.type === 'control_request') {
+    const sub = m.request?.subtype;
+    const response = sub === 'initialize'
+      ? { commands: [], agents: [], output_style: 'default', available_output_styles: ['default'], models, account: { email: 'fake@example.invalid', subscriptionType: 'max' } }
+      : {};
+    send({ type: 'control_response', response: { subtype: 'success', request_id: m.request_id, response } });
+    return;
+  }
+  if (m.type !== 'user') return;
+  if (!inited) {
+    inited = true;
+    send({ type: 'system', subtype: 'init', session_id: sessionId, model: 'fake-large', permissionMode: 'default', claude_code_version: '2.1.295', slash_commands: [], tools: [], mcp_servers: [], cwd, apiKeySource: 'none', output_style: 'default', uuid: randomUUID() });
+  }
+  state('running');
+  const uuid = m.uuid ?? randomUUID();
+  send({ type: 'user', message: m.message, parent_tool_use_id: null, session_id: sessionId, uuid, isReplay: true });
+  const prompt = text(m.message?.content);
+  const reply = `fake reply to: ${prompt.slice(0, 60)}`;
+  const msgId = `msg_${randomUUID()}`;
+  writeTurn(uuid, prompt, msgId, reply);
+  send({ type: 'assistant', message: { id: msgId, type: 'message', role: 'assistant', model: 'fake-large', content: [{ type: 'text', text: reply }], stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1 } }, parent_tool_use_id: null, session_id: sessionId, uuid: randomUUID() });
+  send({ type: 'result', subtype: 'success', is_error: false, duration_ms: 5, duration_api_ms: 5, num_turns: 1, result: reply, session_id: sessionId, total_cost_usd: 0, usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 }, modelUsage: {}, permission_denials: [], uuid: randomUUID() });
+  state('idle');
+  log({ event: 'turn', sessionId, prompt: prompt.slice(0, 80) });
+}).on('close', () => { log({ event: 'eof', sessionId }); process.exit(0); });
+process.on('SIGTERM', () => { log({ event: 'sigterm', sessionId }); process.exit(143); });
+void ballast;

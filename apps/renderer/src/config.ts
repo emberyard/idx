@@ -4,10 +4,10 @@ export {
   PERMISSION_MODES, PERMISSION_MODE_IDS, DEFAULT_PERMISSION_MODE, permissionModeInfo, PERMISSION_ANSWER, LAYOUT, PERF, HISTORY, LIFECYCLE, AGENT_ACTIVITY, CLAUDE_CLI, SHORTCUTS, SHORTCUT_SCOPE_LABELS, shortcutInfo, keysFor, EDITORS, EDITOR_IDS, SYSTEM_EDITOR_LABEL, editorLabel, OPEN_IN, GEMINI_SIGN_IN, FILES_PANEL, CHAT_LINKS, COMPOSER, ABOUT, UPDATE_PILL, UNITS, DAY_MS, SEARCH, MCP, SECRETS, TERMINAL_CHATS, PHONE_ACCESS, GEMINI_CLI, GEMINI_ERRORS, GEMINI_AUTH_LABELS, AGY_CHAT, CHAT_SYNC,
   ACCOUNTS, ACCOUNT_KINDS, ACCOUNT_KIND_INFO,
   BROWSER, BROWSER_DEVICES, BROWSER_THROTTLE, LISTS, LIST_CAPS,
-  MENUS, YANTRA_IMPORT, parseModelIds, checkModelId, geminiPermissionModes, geminiVersionStatus,
+  MENUS, YANTRA_IMPORT, WINDOW_TITLE, CHAT_PROCESSES, parseModelIds, checkModelId, geminiPermissionModes, geminiVersionStatus,
 } from '@idx/protocol/config';
 export type { AccountKindInfo, AccountKindId, EarlyModel } from '@idx/protocol/config';
-export { DATA_REMOVAL } from '@idx/protocol/config-desktop';
+export { DATA_REMOVAL, DOCK_MENU } from '@idx/protocol/config-desktop';
 export { OBSERVABILITY } from '@idx/protocol/config';
 export type { TimingName } from '@idx/protocol/config';
 export type { PhoneAccessDefault, ShortcutId, ShortcutInfo, ShortcutScope, EditorChoice, EditorId, GeminiSignIn, OpenInTarget } from '@idx/protocol/config';

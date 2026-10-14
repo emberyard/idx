@@ -1,6 +1,6 @@
 {
   "name": "@idx/protocol",
-  "version": "0.1.17",
+  "version": "0.1.18",
   "private": true,
   "type": "module",
   "exports": {
@@ -15,7 +15,8 @@
     "./log-file": { "@idx/source": "./src/log-file.ts", "types": "./dist/log-file.d.ts", "default": "./dist/log-file.js" },
     "./cli-markup": { "@idx/source": "./src/cli-markup.ts", "types": "./dist/cli-markup.d.ts", "default": "./dist/cli-markup.js" },
     "./model-names": { "@idx/source": "./src/model-names.ts", "types": "./dist/model-names.d.ts", "default": "./dist/model-names.js" },
-    "./zip": { "@idx/source": "./src/zip.ts", "types": "./dist/zip.d.ts", "default": "./dist/zip.js" }
+    "./zip": { "@idx/source": "./src/zip.ts", "types": "./dist/zip.d.ts", "default": "./dist/zip.js" },
+    "./proc": { "@idx/source": "./src/proc.ts", "types": "./dist/proc.d.ts", "default": "./dist/proc.js" }
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",

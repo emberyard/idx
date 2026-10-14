@@ -59,4 +59,3 @@ export function dockEntries(items: readonly AttentionItem[], projectName: (id: s
 }
 
 export const NOTIFY_ACTION = { allowOnce: 'Allow once', open: 'Open' } as const;
-export const DOCK_MENU = { heading: 'Waiting on you', newWindow: 'New Window' } as const;

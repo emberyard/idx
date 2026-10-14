@@ -12,6 +12,7 @@ import type { ProjectService } from './projects/project-service.js';
 import type { SecretStore } from './secrets/secret-store.js';
 import type { SessionService } from './sessions/session-service.js';
 import type { SettingsService } from './settings/settings-service.js';
+import { runningProcesses } from './proc/running.js';
 import type { WindowService } from './windows/window-service.js';
 import type { ViewService } from './views/view-service.js';
 import type { MetricsService } from './metrics/metrics-service.js';
@@ -144,6 +145,22 @@ export function registerCoreHandlers(
   server.handle('session.create', (p) => s.sessions.create(p));
   server.handle('session.quickStart', (p) => s.sessions.quickStart(p));
   server.handle('session.resume', (p) => s.sessions.resume(p.id));
+  // IDX-157: chat process lifecycle (Diagnostics ▸ Running now; ⌘W on a chat frees its CLI unless it is busy).
+  server.handle('session.release', (p) => s.sessions.release(p.id));
+  server.handle('processes.stop', (p) => s.sessions.release(p.sessionId, { force: true }));
+  server.handle('processes.list', () => runningProcesses({
+    chat: (id) => {
+      try {
+        const x = s.sessions.get(id);
+        let projectName: string | undefined;
+        try { projectName = s.projects.get(x.projectId).name; } catch { /* gone */ }
+        return { title: x.title, projectName };
+      } catch { return undefined; }
+    },
+    live: () => s.sessions.liveChats(),
+    idleStopMs: () => s.sessions.lifecycleSettings().idleStopMs(),
+    maxLive: () => s.sessions.lifecycleSettings().maxLive(),
+  }));
   server.handle('session.fork', (p) => s.sessions.fork(p.id));
   server.handle('session.send', (p) => s.sessions.send(p.id, p.input));
   server.handle('session.interrupt', async (p) => {

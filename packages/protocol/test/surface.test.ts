@@ -14,7 +14,7 @@ describe('public surface', () => {
   it('exposes schemas, rpc, config and driver namespaces without the node server', () => {
     expect(P.schemas.Project).toBeDefined();
     expect(P.rpc.createRpcClient).toBeTypeOf('function');
-    expect(P.config.EAGER_RESUME_COUNT).toBe(8);
+    expect(P.config.EAGER_RESUME_COUNT).toBe(0);
     expect(P.PRODUCT_NAME).toBe('IDX');
     expect(P.methods['host.ping']).toBeDefined();
     expect(P.Part.parse({ type: 'text', text: 'x' })).toEqual({ type: 'text', text: 'x' });

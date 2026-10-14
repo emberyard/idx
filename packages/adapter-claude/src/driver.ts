@@ -33,6 +33,9 @@ export class DriverStartError extends Error { name = 'DriverStartError'; }
 type State = 'new' | 'running' | 'paused' | 'stopped' | 'dead';
 interface Live { q: QueryHandle; input: AsyncQueue<SDKUserMessage> }
 const errorMessage = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+/** IDX-158: stderr kept per CLI, and how much of it a failure shows. */
+const STDERR_TAIL_CHARS = 4000;
+const STDERR_TAIL_SHOWN = 600;
 
 export class ClaudeDriver implements ClaudeSessionDriver {
   readonly kind = 'claude' as const;
@@ -62,6 +65,8 @@ export class ClaudeDriver implements ClaudeSessionDriver {
   #undelivered = new Map<string, { message: DriverMessage; queued: boolean }>();
   #lastOutcome: StatusEvent = { status: 'idle' };
   #idleTimer: ReturnType<typeof setTimeout> | undefined;
+  /** IDX-158: the CLI's last stderr (the group spawner hands it here); appended to exit failures that lack it. */
+  #stderrTail = '';
   #turnStartedAt = 0;
   #pendingCheckpoints: string[] = [];
   #turn = new TurnTracker();
@@ -312,13 +317,14 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     this.#autoTurn = false;
     this.#deferredNotices = [];
     this.#pendingCheckpoints = [];
+    this.#stderrTail = '';
     const input = new AsyncQueue<SDKUserMessage>();
-    const q = this.#query({ prompt: input, options: buildQueryOptions({
+    const q = this.#query({ prompt: input, options: { ...buildQueryOptions({
       cwd: opts.cwd, claudeExecutable: this.#cfg.claudeExecutable, baseEnv: this.#cfg.baseEnv, thinkingDisplay: opts.thinkingDisplay,
       profileEnv: opts.profileEnv, envUnset: opts.envUnset, clientApp: this.#cfg.clientApp, model: opts.model, mode: opts.mode,
       sessionId: ids.sessionId, resume: ids.resume, fork: ids.fork, resumeAt: ids.resumeAt, canUseTool: this.#broker.canUseTool,
       onFileWillChange: (path, toolUseId) => { this.events.emit('fileWillChange', { path, toolUseId }); },
-    }) });
+    }), stderr: (d: string) => { this.#stderrTail = (this.#stderrTail + d).slice(-STDERR_TAIL_CHARS); } } });
     const live: Live = { q, input };
     this.#live = live;
     this.#state = 'running';
@@ -334,7 +340,9 @@ export class ClaudeDriver implements ClaudeSessionDriver {
       input.close();
       q.close();
       await this.#pump;
-      throw this.#startFailure(`Claude failed to start: ${errorMessage(err)}`);
+      const tail = this.#stderrTail.trim();
+      const why = errorMessage(err);
+      throw this.#startFailure(`Claude failed to start: ${why}${tail && !why.includes('stderr:') ? `. stderr: ${tail.slice(-STDERR_TAIL_SHOWN)}` : ''}`);
     }
     this.#setStatus({ status: 'idle' });
   }
@@ -544,6 +552,8 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     this.#flushOpenMessage();
     this.#endTasks('Claude Code exited');
     this.#autoTurn = false;
+    const tail = this.#stderrTail.trim();
+    if (tail && !message.includes('stderr:')) message = `${message}. stderr: ${tail.slice(-STDERR_TAIL_SHOWN)}`;
     this.events.emit('failure', { message });
     this.#setStatus({ status: 'error', attention: 'error', detail: message });
   }

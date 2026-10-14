@@ -204,6 +204,11 @@ export class GeminiAcpDriver implements SessionDriver {
     const t = setTimeout(() => conn.kill('SIGKILL'), GEMINI_CLI.killGraceMs)
     t.unref?.()
     this.#setStatus('idle')
+    // IDX-157: stop means gone: wait for the exit (SIGKILL after the grace), bounded so a stuck fake never hangs a stop.
+    let bound: ReturnType<typeof setTimeout> | undefined
+    await Promise.race([conn.exited, new Promise<void>((r) => { bound = setTimeout(r, GEMINI_CLI.killGraceMs + GEMINI_CLI.stopWaitExtraMs) })])
+    if (bound) clearTimeout(bound)
+    clearTimeout(t)
   }
 
   // ---- launch ----

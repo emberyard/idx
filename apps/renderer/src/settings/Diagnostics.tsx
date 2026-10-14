@@ -14,6 +14,7 @@ import type { ModelInfo } from '../host/rpc';
 import { AsyncBoundary, Badge, Button, EmptyState, SkeletonList, toast } from '../ui';
 import { Card, Row } from './parts';
 import { UsageMeter } from '../accounts/parts';
+import { RunningNow } from './RunningNow';
 import { autoLabel, useAccountMeta, useAccountMetaFeed } from '../accounts/meta';
 import { ListFilter, NoMatches, ShowAllButton, useCappedList } from '../ui/ListControls';
 
@@ -80,6 +81,7 @@ export function Diagnostics() {
                 <Row label="Crash reports kept" description={`In ${OBSERVABILITY.crashes.dir}/ inside the data folder; never uploaded.`} compact><Value>{String(d.main.crashDumps)}</Value></Row>
               </Card>
             </Section>
+            <Section title="Running now"><RunningNow /></Section>
             <Section title="Account usage"><AccountUsage /></Section>
             <Section title="Performance"><Performance week={d.week} startupMs={d.main.startupMs} /></Section>
             <Section title="Disk">
