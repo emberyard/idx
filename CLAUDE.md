@@ -18,5 +18,5 @@
 - Archive check (live, hidden scratch IDX Dev, fake driver, CDP only): `pnpm build && pnpm live:archive`. Idle sandbox swept at startup -> one-time notice -> Archive page shows it with its reason; archive a chat -> toast (Undo, View archived) -> page -> Restore -> back at its old place, sidebar count follows (ticket 174). Run it before a release that touches archive, restore or the sidebar footer.
 - Gemini CLI versions IDX is verified against: `GEMINI_CLI.verified` (IDX-107). After a CLI release, run it live against a local fake Gemini server (fake key, scratch `GEMINI_CLI_HOME`), record `packages/adapter-gemini/src/fixtures/gemini-<v>-acp.jsonl`, then move `max`; the unit guard ties the two. Diagnostics notes a newer installed CLI.
 - Conventional commits. Small commits. No generated artefacts, screenshots or data in the repo.
-- Status: v0.1.19 live. Agents must never run a real sign-in (`claude /login`, `gemini`, `agy`, `gcloud auth`); use fake CLIs and fixtures.
+- Status: v0.1.20 live. Agents must never run a real sign-in (`claude /login`, `gemini`, `agy`, `gcloud auth`); use fake CLIs and fixtures.
 - Yantra source for salvage only: `../desktop` (read, port behaviour + tests; never copy UI).
