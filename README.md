@@ -1,7 +1,12 @@
 # IDX
 
-A macOS desktop app: a per-project, multi-window cockpit over Claude Code and Gemini CLI. Every AI coding session
-lives in its project, chat-first (a terminal tab is always one click away), and survives restarts. Successor to Yantra.
+A macOS desktop app: a cockpit for agentic-AI power users, running over your own Claude Code and Gemini CLI
+(bring your own CLIs and accounts). It is per-project and multi-window: every AI coding session lives in its project,
+chat-first (a terminal tab is always one click away), and survives restarts. Successor to Yantra.
+
+**Status of the product (14 Oct 2026):** private and closed. Open source is undecided (a separate ticket owns the licence;
+this README does not state one). "IDX" is a working name, not final: UI strings read `PRODUCT_NAME`, so a rename is one
+constant. 4K-first display work (two 4K screens, many windows) is in progress.
 Current release line: v0.1.21 (14 Oct 2026, signed, notarized, auto-updating). The display name is the `PRODUCT_NAME` constant in
 `packages/protocol/src/config.ts`; the codename `idx` is fixed (`@idx/*`, `dev.emberyard.idx`).
 
