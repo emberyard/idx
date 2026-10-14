@@ -121,7 +121,7 @@ function ArchivedEntry() {
 function SectionHeader({ label, children }: { label: string; children?: ReactNode }) {
   return (
     <div className="flex h-control-sm items-center gap-1 pl-2.5 pr-1">
-      <h2 className="flex-1 text-xs font-medium text-sidebar-muted-foreground">{label}</h2>
+      <h2 className="group-label flex-1 text-sidebar-muted-foreground">{label}</h2>
       {children}
     </div>
   );

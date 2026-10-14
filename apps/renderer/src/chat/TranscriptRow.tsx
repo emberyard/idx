@@ -107,7 +107,7 @@ function Row({ item, sessionId, latest, enter: enterProp }: RowProps) {
       if (item.queued) return <QueuedBubble item={item} sessionId={sessionId} enter={enter} />;
       return (
         // ticket 149: prompts sent back to back (queued while Claude worked, answered together) sit close as one group.
-        <div data-user-row className={cn('flex justify-end [[data-user-row]+&]:-mt-4', enter && 'animate-message-in')}>
+        <div data-user-row className={cn('flex justify-end not-first:mt-4 [[data-user-row]+&]:-mt-4', enter && 'animate-message-in')}>
           <div data-bubble className="flex min-w-0 max-w-bubble-max flex-col gap-2 rounded-2xl bg-message px-3.5 py-2.5 text-prose">
             <BubbleAttachments paths={item.images} names={item.imageNames} />
             {item.text ? <p className="whitespace-pre-wrap wrap-anywhere">{item.text}</p> : null}

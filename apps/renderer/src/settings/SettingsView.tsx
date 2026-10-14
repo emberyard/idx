@@ -142,7 +142,7 @@ function DefaultMode() {
 }
 
 function Permissions() {
-  const h = 'text-sm font-medium text-muted-foreground';
+  const h = 'section-title';
   return (
     <>
       <Card>
@@ -214,7 +214,7 @@ function DisplaySize() {
   };
   return (
     <section aria-label={DISPLAY.copy.section} className="flex flex-col gap-2">
-      <h2 className="text-sm font-medium text-muted-foreground">{DISPLAY.copy.section}</h2>
+      <h2 className="section-title">{DISPLAY.copy.section}</h2>
       <Card>
         <Row label="Everywhere" description={DISPLAY.copy.hint}>
           <Segmented label="Display size" value={size} onValueChange={(v) => update({ displaySize: v as DisplaySizeId })} options={options} />
@@ -234,7 +234,7 @@ function Appearance() {
     <div className="flex flex-col gap-6">
     <DisplaySize />
     <section aria-label="Color scheme" className="flex flex-col gap-2">
-    <h2 className="text-sm font-medium text-muted-foreground">Color scheme</h2>
+    <h2 className="section-title">Color scheme</h2>
     <div role="radiogroup" aria-label="Color scheme" className="grid grid-cols-3 gap-3">
       {SCHEMES.map((s) => (
         <label key={s.value} className={cn('flex cursor-pointer flex-col gap-2 rounded-xl border p-2', pref === s.value ? 'border-ring' : 'border-border')}>
@@ -266,7 +266,7 @@ function Shortcuts() {
       <div><Button variant="outline" onClick={() => openShortcutsGuide()}>{SHORTCUT_LEARNING.copy.openGuide}</Button></div>
       {scopes.map((scope) => (
         <section key={scope} className="flex flex-col gap-2">
-          <h2 className="text-sm font-medium text-muted-foreground">{SHORTCUT_SCOPE_LABELS[scope]}</h2>
+          <h2 className="section-title">{SHORTCUT_SCOPE_LABELS[scope]}</h2>
           <Card>
             {SHORTCUTS.filter((s) => s.scope === scope).map((s) => (
               <Row key={s.id} label={s.label} compact>
