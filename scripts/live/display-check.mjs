@@ -594,6 +594,7 @@ try {
     const failures = {};
     let audits = 0;
     for (const [w, h, i] of sizes) {
+      if (Date.now() - lastProgress > 60000) { lastProgress = Date.now(); log(`progress: ${Math.round((Date.now() - t0) / 60000)} min in, sweep size ${sizes.findIndex((z) => z[0] === w && z[1] === h && z[2] === i) + 1}/${sizes.length} (${w}x${h}), ${audits} audits, ${Object.keys(failures).length} failing`); }
       await setWin(w, h);
       for (const dpr of i % 4 === 0 ? [1, 2] : [1]) {
         await M.send('Emulation.setDeviceMetricsOverride', { width: 0, height: 0, deviceScaleFactor: dpr, mobile: false });
