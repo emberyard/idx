@@ -38,14 +38,31 @@ describe('chat budget maths (IDX-164)', () => {
     expect(b.idleAutoMinutes).toBe(CHAT_PROCESSES.budget.idleAutoMinMinutes);
   });
 
-  it('memory pressure: warn halves the limit and shortens the idle time, critical drops to the floor', () => {
-    const ample = computeBudget({ machine: mac(192, 96, 'normal', 24), liveChats: none });
-    const warn = computeBudget({ machine: mac(192, 96, 'warn', 24), liveChats: none });
+  it('memory pressure: warn (with low available memory) halves the limit and shortens the idle time, critical drops to the floor', () => {
+    const ample = computeBudget({ machine: mac(192, 96, 'normal', 24), liveChats: none }, { ...defaultBudgetConfig(), warnHonourBelowFreePct: 0.9 });
+    const warn = computeBudget({ machine: mac(192, 96, 'warn', 24), liveChats: none }, { ...defaultBudgetConfig(), warnHonourBelowFreePct: 0.9 });
     const crit = computeBudget({ machine: mac(192, 96, 'critical', 24), liveChats: none });
     expect(warn.maxLive).toBe(ample.maxLive / 2);
     expect(warn.idleAutoMinutes).toBe(CHAT_PROCESSES.budget.idleWarnMinutes);
     expect(crit.maxLive).toBe(CHAT_PROCESSES.budget.floorChats);
     expect(crit.idleAutoMinutes).toBe(CHAT_PROCESSES.budget.idleCriticalMinutes);
+  });
+
+  it('warn counts only when available memory is also low (below 25% of RAM); critical always counts', () => {
+    // Rahul's Mac: the OS says warn with half the RAM free. Not a shortage: nothing changes.
+    const calm = computeBudget({ machine: mac(192, 96, 'normal', 24), liveChats: none });
+    const warnRich = computeBudget({ machine: mac(192, 96, 'warn', 24), liveChats: none });
+    expect(warnRich.maxLive).toBe(calm.maxLive);
+    expect(warnRich.idleAutoMinutes).toBe(calm.idleAutoMinutes);
+    expect(warnRich.pressure).toBe('normal');
+    // Same warn with 20% free is real.
+    const warnLow = computeBudget({ machine: mac(192, 38, 'warn', 24), liveChats: none });
+    expect(warnLow.pressure).toBe('warn');
+    expect(warnLow.idleAutoMinutes).toBe(CHAT_PROCESSES.budget.idleWarnMinutes);
+    expect(warnLow.maxLive).toBeLessThan(computeBudget({ machine: mac(192, 38, 'normal', 24), liveChats: none }).maxLive);
+    // The knob moves the line; critical ignores it.
+    expect(computeBudget({ machine: mac(192, 96, 'warn', 24), liveChats: none }, { ...defaultBudgetConfig(), warnHonourBelowFreePct: 0.6 }).pressure).toBe('warn');
+    expect(computeBudget({ machine: mac(192, 96, 'critical', 24), liveChats: none }).maxLive).toBe(CHAT_PROCESSES.budget.floorChats);
   });
 
   it('CPU: a 2-core machine is capped at 8 live chats however much memory it has; the floor still wins', () => {
@@ -100,13 +117,13 @@ describe('reading the machine', () => {
   });
   it('ResourceBudget refreshes from the machine and the live chats, and a sim file can pretend another machine', async () => {
     let machine = mac(192, 96, 'normal', 24);
-    let sim: { system?: { pressure?: 'warn' } } | undefined;
+    let sim: { system?: { pressure?: 'warn'; availableMb?: number } } | undefined;
     const b = new ResourceBudget({ machine: async () => machine, chats: async () => [{ kind: 'claude', rssBytes: GB }], sim: () => sim as never });
     const first = await b.refresh();
     expect(first.maxLive).toBe(48);
     expect(b.current()).toBe(first);
-    sim = { system: { pressure: 'warn' } };
-    expect((await b.refresh()).maxLive).toBe(24);
+    sim = { system: { pressure: 'warn', availableMb: 30 * 1024 } };
+    expect((await b.refresh()).maxLive).toBeLessThan(first.maxLive);
     machine = mac(16, 6, 'normal', 8);
     sim = undefined;
     expect((await b.refresh()).maxLive).toBe(CHAT_PROCESSES.budget.floorChats);
