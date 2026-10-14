@@ -10,7 +10,7 @@ import { useActions, useIdx, useIdxStore } from '../store/context';
 import { bypassConfirmed, confirmBypass } from '../store/modes';
 import { useClaudeDefaults } from '../store/claudeDefaults';
 import { usePrefs } from '../theme/prefs';
-import { selectActiveSessionId } from '../store/selectors';
+import { useChatSessionId } from '../store/chatScope';
 import { Button, DropdownMenu, type MenuEntry } from '../ui';
 import { BypassConfirm } from './BypassConfirm';
 import { CustomModelDialog, nextCustomList } from './CustomModelDialog';
@@ -36,14 +36,15 @@ const ChipLabel = ({ children }: { children: string }) => <span data-picker-labe
  */
 export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
   const actions = useActions();
-  const current = useIdx(chipModel);
+  const chatId = useChatSessionId();
+  const current = useIdx((s) => chipModel(s, chatId));
   const { models, provider, status, account, custom } = useChatModels();
   const menu = useMemo(() => buildModelMenu(models, provider, custom), [models, provider, custom]);
   const pick = (value: string) => { void actions.setModel(value); };
   const label = modelLabel(current, models);
   const [customOpen, setCustomOpen] = useState(false);
   const store = useIdxStore();
-  const hasSession = useIdx((s) => selectActiveSessionId(s) !== null);
+  const hasSession = chatId !== null;
   // ticket 98: a new chat keeps only a model its agent offers: after a switch (Claude ↔ Gemini, or another account) a pick
   // the new list lacks falls back to Auto. Never for a live chat (its model is the session's).
   useEffect(() => {
@@ -116,8 +117,9 @@ export const FROM_CLAUDE_SETTINGS = 'from Claude Code settings';
 export function ModePicker() {
   const actions = useActions();
   const projectId = useIdx((s) => s.activeProjectId);
-  const mode = useIdx((s) => { const id = selectActiveSessionId(s); return (id ? s.sessions[id]?.permissionMode : null) ?? s.draft.mode; });
-  const hasChat = useIdx((s) => selectActiveSessionId(s) !== null);
+  const chatId = useChatSessionId();
+  const mode = useIdx((s) => (chatId ? s.sessions[chatId]?.permissionMode : null) ?? s.draft.mode);
+  const hasChat = chatId !== null;
   // ticket 63: a chat not started yet begins in Claude Code's own default mode (like the terminal); say where it came from.
   const claudeMode = useClaudeDefaults((d) => d.defaults?.permissionMode ?? null);
   const alwaysBypass = usePrefs((p) => p.alwaysBypass);
@@ -174,8 +176,9 @@ export function ProfilePicker({ compact = false }: { compact?: boolean } = {}) {
   const profiles = useIdx((s) => s.profiles);
   const projectId = useIdx((s) => s.activeProjectId);
   const consentFor = useIdx((s) => s.draft.consentFor ?? null);
-  const locked = useIdx((s) => selectActiveSessionId(s) !== null);
-  const profileId = useIdx((s) => { const id = selectActiveSessionId(s); return (id ? s.sessions[id]?.profileId : null) ?? s.draft.profileId; });
+  const chatId = useChatSessionId();
+  const locked = chatId !== null;
+  const profileId = useIdx((s) => (chatId ? s.sessions[chatId]?.profileId : null) ?? s.draft.profileId);
   const [confirming, setConfirming] = useState<Profile | null>(null);
   const current = profiles.find((p) => p.id === profileId);
   // ticket 78: name plus the plan the CLI reports ("Personal · Max"); the menu rows show the auto label.

@@ -4,7 +4,7 @@ import type { ModelInfo, Profile } from '../host/rpc';
 import { useMemo } from 'react';
 import { useAsync } from '../lib/useAsync';
 import { useClient, useIdx, useIdxOr, useIdxStore } from '../store/context';
-import { selectActiveSessionId } from '../store/selectors';
+import { useChatSessionId } from '../store/chatScope';
 
 /**
  * Model catalogue shaping. Everything derives from the list the CLI reports at runtime
@@ -43,8 +43,9 @@ function compareVersions(a: number[] | null, b: number[] | null): number {
  * has none (a Gemini chat on Auto has no model of its own): never the draft's, which may hold the other agent's remembered pick
  * (a Gemini chat showing Claude's "sonnet"). Only a chat that does not exist yet reads the draft.
  */
-export function chipModel(s: { sessions: Record<string, { model?: string | null | undefined; kind?: string } | undefined>; draft: { model: string | null }; activeProjectId: string | null; activeSessionByProject: Record<string, string | null> }): string {
-  const id = s.activeProjectId ? s.activeSessionByProject[s.activeProjectId] ?? null : null;
+export function chipModel(s: { sessions: Record<string, { model?: string | null | undefined; kind?: string } | undefined>; draft: { model: string | null }; activeProjectId: string | null; activeSessionByProject: Record<string, string | null> }, chatId?: string | null): string {
+  // ticket 217: a chat column passes its own chat (null = its draft); without one the focused chat is read, as before.
+  const id = chatId !== undefined ? chatId : s.activeProjectId ? s.activeSessionByProject[s.activeProjectId] ?? null : null;
   const session = id ? s.sessions[id] : undefined;
   if (session) return session.model ?? (session.kind === 'gemini' ? MODELS.autoAlias : MODELS.defaultAlias);
   return s.draft.model ?? MODELS.defaultAlias;
@@ -222,9 +223,10 @@ export const savedCustomModels = (account: Pick<Profile, 'provider' | 'config'> 
 
 /** ticket 98: the chat's account (live session's, else the draft's) and whether its agent is Gemini. */
 export function useChatAgent(): { accountId: string | null; gemini: boolean } {
-  const accountId = useIdx((s) => { const id = selectActiveSessionId(s); return (id ? s.sessions[id]?.profileId : null) ?? s.draft.profileId ?? null; });
+  const id = useChatSessionId();
+  const accountId = useIdx((s) => (id ? s.sessions[id]?.profileId : null) ?? s.draft.profileId ?? null);
   // Gemini parity: the list belongs to the chat's CLI. A Gemini chat/draft must not keep showing Claude's models.
-  const gemini = useIdx((s) => { const id = selectActiveSessionId(s); return id ? s.sessions[id]?.kind === 'gemini' : s.profiles.find((p) => p.id === s.draft.profileId)?.provider === 'gemini'; });
+  const gemini = useIdx((s) => (id ? s.sessions[id]?.kind === 'gemini' : s.profiles.find((p) => p.id === s.draft.profileId)?.provider === 'gemini'));
   return { accountId, gemini };
 }
 
@@ -235,7 +237,7 @@ export function useChatModels(): {
 } {
   const client = useClient();
   const store = useIdxStore();
-  const sessionId = useIdx(selectActiveSessionId);
+  const sessionId = useChatSessionId();
   const models = useIdx((s) => s.models);
   const draftProfileId = useIdx((s) => s.draft.profileId);
   const { accountId, gemini } = useChatAgent();

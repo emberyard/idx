@@ -14,7 +14,8 @@ import { cn } from '../lib/cn';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { HomeHero } from '../home/HomeHero';
 import { ProjectsHome, type ProjectsHomeHandle } from '../home/ProjectsHome';
-import { poppedSession, selectActiveSessionId } from '../store/selectors';
+import { poppedSession } from '../store/selectors';
+import { useChatFocused, useChatSessionId } from '../store/chatScope';
 import { PoppedOutStub } from '../views/PoppedOutStub';
 import { EMPTY_MESSAGES, EMPTY_PERMISSIONS } from '../store/store';
 import { type DragEvent, useEffect, useRef, useState } from 'react';
@@ -30,7 +31,9 @@ import { ChatTerminal, useChatTerminalTab } from '../chat/ChatTerminal';
 export function ChatView() {
   const projectId = useIdx((s) => s.activeProjectId);
   const project = useIdx((s) => (s.activeProjectId ? s.projects[s.activeProjectId] : undefined));
-  const sessionId = useIdx(selectActiveSessionId);
+  const sessionId = useChatSessionId();
+  // ticket 217: in a chat column only the focused one owns the window keys (else Fork would run once per column).
+  const focused = useChatFocused();
   const inViewWindow = useIdx((s) => s.windowKind === 'view');
   const empty = useEmptyChat(sessionId);
   const actions = useActions();
@@ -61,7 +64,7 @@ export function ChatView() {
     'transcript.jumpLatest': () => follow.jump(),
     // ⌘F again while open re-focuses the field (the bar remounts on the nonce).
     'transcript.find': () => { if (sessionId && !empty) setFind((n) => n + 1); },
-  });
+  }, focused);
   const [find, setFind] = useState(0);
   const [findOpen, setFindOpen] = useState(false);
   useEffect(() => { setFindOpen(find > 0); }, [find]);

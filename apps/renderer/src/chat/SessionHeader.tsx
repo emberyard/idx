@@ -10,7 +10,8 @@ import type { Session } from '../host/rpc';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import type { IdxState } from '../store/store';
 import { fullHistory } from '../store/hydrate';
-import { hasPlaceholderName, isQuickChat, projectLabel, selectActiveSessionId, sessionLabel } from '../store/selectors';
+import { hasPlaceholderName, isQuickChat, projectLabel, sessionLabel } from '../store/selectors';
+import { useChatFocused, useChatSessionId } from '../store/chatScope';
 import { PIN_AVAILABLE, useSessionActions } from '../store/sessionActions';
 import { type ChatSurface, setProjectSurface, usePrefs } from '../theme/prefs';
 import { useChatTerminalTab } from './ChatTerminal';
@@ -98,7 +99,8 @@ function headerFields(s: Session | undefined): HeaderFields | undefined {
  */
 export function SessionHeader({ embedded = false }: { embedded?: boolean } = {}) {
   const enabled = usePrefs((p) => p.sessionHeader) || embedded;
-  const sessionId = useIdx(selectActiveSessionId);
+  const sessionId = useChatSessionId();
+  const focused = useChatFocused();
   // Only the fields this row shows: a session's lastEventAt/updatedAt change on every message, and a
   // re-render per message would re-measure the truncated title (a forced layout) for nothing.
   const session = useIdx(useShallow((s: IdxState) => headerFields(sessionId ? s.sessions[sessionId] : undefined)));
@@ -132,7 +134,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
   // ticket 161: the element that opened the Chat menu (the title chevron); the ⋯ button anchors itself as the menu's trigger.
   const menuAnchor = useRef<HTMLElement | null>(null);
   // ⌘⇧E (shortcut table): rename lives where the title is, so it works while this row is shown.
-  useShortcuts({ 'session.rename': () => { if (sessionId) setEditing(true); } });
+  useShortcuts({ 'session.rename': () => { if (sessionId) setEditing(true); } }, focused);
   if (!enabled || !session || !sessionId) return null;
 
   const noDrag = embedded ? 'app-no-drag' : undefined;

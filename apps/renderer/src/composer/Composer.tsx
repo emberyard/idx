@@ -14,6 +14,7 @@ import { useActions, useIdx, useIdxStore } from '../store/context';
 import { EMPTY_MESSAGES } from '../store/store';
 import { Button, IconButton, jumpActive, type ListboxOption, moveActive, optionDomId, StatusGlyph, Tooltip } from '../ui';
 import { isQuickChat, otherChatWorking } from '../store/selectors';
+import { useChatFocused, useChatScope, useChatSessionId } from '../store/chatScope';
 import { preload } from '../host/preload';
 import { useShortcuts } from '../keys/shortcuts';
 import { toast } from '../ui';
@@ -63,7 +64,10 @@ const composerPlaceholder = (emptySandbox: boolean): string =>
 export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boolean } = {}) {
   const actions = useActions();
   const projectId = useIdx((s) => s.activeProjectId);
-  const sessionId = useIdx((s) => (s.activeProjectId ? s.activeSessionByProject[s.activeProjectId] ?? null : null));
+  const sessionId = useChatSessionId();
+  // ticket 217: with chat columns every column has a composer; the store-wide nudges (focus, insert, attach) are for the focused one.
+  const focused = useChatFocused();
+  const inColumn = useChatScope() !== null;
   // The chat header carries the Running tray and context meter; a hidden header (main window only) moves them here.
   const headerShown = usePrefs((p) => p.sessionHeader);
   const statusHere = useIdx((s) => !headerShown && s.windowKind !== 'view');
@@ -104,15 +108,15 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   const hintFits = useHintFits(toolbar);
   const compact = useNarrowerThan(toolbar, LAYOUT.composerCompactMaxWidth);
   const readingWidth = useReadingWidth();
-  useEffect(() => { if (focusNonce > 0) box.current?.focus(); }, [focusNonce]);
+  useEffect(() => { if (focusNonce > 0 && focused) box.current?.focus(); }, [focusNonce, focused]);
   // Files ▸ Mention in chat: append once, then clear so a remounted composer never re-applies it.
   const insert = useIdx((s) => s.composerInsert);
   const idxStore = useIdxStore();
   useEffect(() => {
-    if (!insert) return;
+    if (!insert || !focused) return;
     setText((t) => `${t}${t && !/\s$/.test(t) ? ' ' : ''}${insert.text} `);
     idxStore.setState({ composerInsert: null });
-  }, [insert, idxStore]);
+  }, [insert, focused, idxStore]);
 
   const att = useAttachments();
   const attachmentRefs = att.refs;
@@ -156,6 +160,8 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   const put = useIdx((s) => s.composerPut);
   useEffect(() => {
     if (!put) return;
+    // ticket 217: in a column only the composer that owns the key takes it (the others leave it for that composer).
+    if (inColumn && put.key !== draftKey.current) return;
     idxStore.setState({ composerPut: null });
     if (put.key === draftKey.current) { setText((now) => (now.trim() ? `${put.text}\n${now}` : put.text)); return; }
     // Another chat is in front (or this one is not shown): park it for that chat's composer.
@@ -163,15 +169,15 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
       const now = s.composerDrafts[put.key] ?? draftMemory.get(put.key)?.text ?? '';
       return { composerDrafts: { ...s.composerDrafts, [put.key]: now.trim() ? `${put.text}\n${now}` : put.text } };
     });
-  }, [put, idxStore]);
+  }, [put, inColumn, idxStore]);
   // Browser ▸ Attach page screenshot: add once, then clear (same contract as composerInsert).
   const attach = useIdx((s) => s.composerAttach);
   const addPaths = att.addPaths;
   useEffect(() => {
-    if (!attach) return;
+    if (!attach || !focused) return;
     idxStore.setState({ composerAttach: null });
     if (attach.paths.length > 0 || attach.skipped) void addPaths(attach.paths, attach.skipped ?? 0);
-  }, [attach, addPaths, idxStore]);
+  }, [attach, focused, addPaths, idxStore]);
   const clearAttachments = att.clear;
   const fileInput = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
@@ -183,7 +189,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
         else toast({ title: 'No recent screenshot found', tone: 'warning' });
       });
     },
-  });
+  }, focused);
   const [trigger, setTrigger] = useState<Trigger | null>(null);
   const [menuOptions, setMenuOptions] = useState<ListboxOption[]>([]);
   const [activeOpt, setActiveOpt] = useState<string | null>(null);
@@ -292,7 +298,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
               onRetry={() => { idxStore.setState({ claudeNotice: null }); if (text.trim() || att.items.length > 0) void submit('send'); else void actions.retrySession(); }} />
           : <ClaudeSetupNotice kind="missing" className="mb-2" detail={claudeNotice.detail}
               onRetry={() => { idxStore.setState({ claudeNotice: null }); if (text.trim() || att.items.length > 0) void submit('send'); else void actions.retrySession(); }} />
-      ) : concurrent ? (
+      ) : concurrent && !inColumn ? (
         <p role="status" data-testid="concurrent-hint" className="mb-2 flex items-center gap-1.5 px-1 text-xs text-muted-foreground">
           <StatusGlyph kind="working" label="Working" />{LIFECYCLE.concurrentHint}
         </p>

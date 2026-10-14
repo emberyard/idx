@@ -16,6 +16,7 @@ import { buildTimeline } from './timeline';
 import { TranscriptRow } from './TranscriptRow';
 import { useDelayedFlag, useHistoryPaging } from './useHistoryPaging';
 import { chatSwitchPainted } from '../obs/obs';
+import { useChatFocused } from '../store/chatScope';
 
 export function Transcript({ sessionId }: { sessionId: string | null }) {
   const client = useClient();
@@ -26,6 +27,8 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
   const pending = useIdx((s) => (sessionId ? s.permissions[sessionId] ?? EMPTY_PERMISSIONS : EMPTY_PERMISSIONS));
   const working = useIdx((s) => (sessionId ? s.sessions[sessionId]?.status === 'working' : false));
   const width = useReadingWidth();
+  // ticket 217: a pending card takes keyboard focus and the 1/2/3 keys only in the focused column.
+  const focused = useChatFocused();
   const history = useIdx((s) => (sessionId ? s.history[sessionId] ?? NO_HISTORY : NO_HISTORY));
   const items = useMemo(() => buildTimeline(messages, working), [messages, working]);
   const logRef = useRef<HTMLDivElement>(null);
@@ -95,7 +98,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
         <h2 className="sr-only">Transcript</h2>
         {items.map((item) => <TranscriptRow key={item.id} item={item} sessionId={sessionId} latest={item.id === lastAnswerId} enter={seen !== null && !seen.has(item.id)} />)}
         {working ? <ActivityLine sessionId={sessionId} /> : null}
-        {pending.map((p, i) => <PermissionCard key={p.id} permission={p} active={i === 0} enter={seen !== null && !seen.has(p.id)} />)}
+        {pending.map((p, i) => <PermissionCard key={p.id} permission={p} active={i === 0 && focused} enter={seen !== null && !seen.has(p.id)} />)}
       </div>
       </ChatLinksProvider>
       </ProjectRootContext.Provider>
