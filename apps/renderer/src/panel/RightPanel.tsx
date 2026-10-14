@@ -2,7 +2,7 @@ import { FileDiff, FolderTree, Globe, Maximize2, Minimize2, PictureInPicture2, S
 import { poppedElsewhere, selectActiveSessionId } from '../store/selectors';
 import { keysFor, LAYOUT } from '#config';
 import { type ReactNode, useRef } from 'react';
-import { useNarrowerThan } from '../lib/useElementWidth';
+import { useElementWidth } from '../lib/useElementWidth';
 import type { PanelTab } from '../host/rpc';
 import { useActions, useIdx } from '../store/context';
 import { IconButton, Tabs, Tooltip } from '../ui';
@@ -23,12 +23,14 @@ export function RightPanel({ views }: { views: Record<PanelTab, ReactNode> }) {
   const sessionId = useIdx(selectActiveSessionId);
   const diffPopped = useIdx((s) => (s.activeProjectId ? poppedElsewhere(s, { kind: 'diff', projectId: s.activeProjectId, ref: {} }) !== null : false));
   const header = useRef<HTMLDivElement>(null);
-  // a narrow panel shows icon-only tabs instead of clipping the last label off its edge.
-  const iconOnly = useNarrowerThan(header, LAYOUT.panelTabLabelsMinWidth);
+  // a narrow panel steps down instead of clipping the last label off its edge: every label, then the selected tab's only
+  // (ticket 218), then icons only. The thresholds count the buttons on the right (the Diff tab has one more).
+  const headerW = useElementWidth(header);
+  const iconOnly = headerW === null || headerW >= LAYOUT.panelTabLabelsMinWidth ? false : headerW >= LAYOUT.panelActiveLabelMinWidth ? 'inactive' : true;
   return (
     <>
       {/* ticket 59: the same row height as the chat header beside it, so the two hairlines line up across the window. */}
-      <div ref={header} data-icon-tabs={iconOnly || undefined} className="flex h-row-slim shrink-0 items-center gap-2 border-b border-border px-2">
+      <div ref={header} data-icon-tabs={iconOnly === true || undefined} className="flex h-row-slim shrink-0 items-center gap-2 border-b border-border px-2">
         <Tabs label="Panel" variant="underline" idBase="panel" items={TABS} value={tab} iconOnly={iconOnly} onValueChange={(t) => actions.openPanel(t)} />
         <div className="flex-1" />
         {tab === 'diff' && projectId && !diffPopped ? (

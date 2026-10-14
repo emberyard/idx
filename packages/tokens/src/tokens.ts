@@ -219,6 +219,8 @@ export const size = {
    * `strip-min` ("N more" and "+" plus a sliver of the front tab), so a 200-character name can no longer push the strip's buttons out of the bar.
    */
   'switcher-min': '80px', 'strip-min': '120px',
+  /** Settings rows: a label column keeps this much width; a control that does not fit beside it wraps under it. */
+  'row-label-min': '176px',
   /**
    * IDX-82 usage meter columns (window name | bar | percent | resets): fixed, so every meter's bar starts and ends at
    * the same x in a card and across cards, whatever the window name or reset text says.

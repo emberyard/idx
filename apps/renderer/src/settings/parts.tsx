@@ -10,8 +10,9 @@ export function Row({ label, description, compact = false, children }: { label: 
   return (
     <div data-row-layout={stack ? 'stack' : 'split'}
       className={cn('flex gap-4 border-b border-border px-4 last:border-b-0', compact ? 'min-h-row-slim py-1.5' : 'min-h-session-card py-3',
-        stack ? 'flex-col items-start gap-2' : 'items-center')}>
-      <div className={cn('min-w-0', stack ? 'w-full' : 'flex-1')}>
+        stack ? 'flex-col items-start gap-2' : 'flex-wrap items-center gap-y-2')}>
+      {/* ticket 218: wide controls (the Display size choices) drop under their label when they do not fit beside it. */}
+      <div className={cn(stack ? 'w-full min-w-0' : 'min-w-row-label-min flex-1')}>
         <p className="text-sm font-medium">{label}</p>
         {description ? <p className="text-xs break-words text-muted-foreground">{description}</p> : null}
       </div>

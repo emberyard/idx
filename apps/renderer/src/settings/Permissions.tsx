@@ -5,7 +5,7 @@ import { preload, type PermissionState } from '../host/preload';
 import { errorMessage, useAsync } from '../lib/useAsync';
 import { useClient } from '../store/context';
 import { usePrefs } from '../theme/prefs';
-import { Badge, Button, Dialog, toast, type BadgeTone } from '../ui';
+import { Badge, Button, Check, Dialog, toast, type BadgeTone } from '../ui';
 import { Row } from './parts';
 import { canGrant, defsIn, fixFor, reconcile, sameKeys, setupSteps, statusOf, type States } from './permissionsModel';
 
@@ -130,7 +130,7 @@ export function AutomationGuardRow() {
   return (
     <div className="rounded-xl border border-border bg-card" data-automation-guard>
       <Row label={G.label} description={G.help}>
-        <input type="checkbox" className="accent-primary" aria-label={G.label} checked={on} disabled={settings.status !== 'ready'}
+        <Check aria-label={G.label} checked={on} disabled={settings.status !== 'ready'}
           onChange={(e) => {
             void client.call('settings.set', { agentsControlMacApps: e.target.checked }).then(settings.retry, (err: unknown) => {
               toast({ title: "Setting wasn't saved", description: errorMessage(err), tone: 'error' });

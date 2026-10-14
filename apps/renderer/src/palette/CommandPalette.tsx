@@ -1,7 +1,8 @@
 import { openYantraPicker, useYantraFound } from '../yantra-import/YantraPicker';
-import { keysFor, LIST_CAPS, RENDERER, SEARCH, type ShortcutId, shortcutInfo, TERMINAL_CHATS, YANTRA_IMPORT } from '#config';
+import { keysFor, LAYOUT, LIST_CAPS, RENDERER, SEARCH, type ShortcutId, shortcutInfo, TERMINAL_CHATS, YANTRA_IMPORT } from '#config';
 import type { SessionSearchHit, TerminalChat } from '../host/rpc';
 import { relativeAge } from '../lib/format';
+import { useElementWidth } from '../lib/useElementWidth';
 import { preload } from '../host/preload';
 import { runShortcut } from '../keys/shortcuts';
 import { openShortcutsGuide } from '../keys/guideStore';
@@ -234,26 +235,30 @@ export function CommandPalette() {
     else if (e.key === 'Enter' && activeId) { e.preventDefault(); run(activeId, e.metaKey ? 'newWindow' : e.altKey ? 'bringHere' : 'default'); }
   };
 
+  // ticket 218: a narrow palette keeps the three hints that matter (Move, Open, Close) and drops the rest instead of wrapping them.
+  const footer = useRef<HTMLElement>(null);
+  const footerW = useElementWidth(footer);
+  const showHint = (min: number) => footerW === null || footerW >= min;
   return (
     <Dialog open={open} onOpenChange={(o) => !o && close()} title="Command palette" hideTitle placement="top" className="max-w-palette" initialFocusRef={input}>
-      <div className="flex h-control items-center gap-2 border-b border-border px-4">
+      <div className="flex h-control shrink-0 items-center gap-2 border-b border-border px-4">
         <Search aria-hidden className="size-icon text-muted-foreground" />
         <input ref={input} aria-label={prompt} placeholder={prompt}
           aria-controls={LIST_ID} aria-activedescendant={activeId ? optionDomId(LIST_ID, activeId) : undefined}
           value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={onKeyDown}
           className="h-full flex-1 bg-transparent text-sm outline-none placeholder:text-subtle-foreground" />
       </div>
-      <div className="max-h-composer-max overflow-y-auto">
+      <div className="min-h-0 max-h-composer-max flex-1 overflow-y-auto overscroll-contain">
         <Listbox id={LIST_ID} label="Results" activeId={activeId} onActiveChange={setActive} onSelect={run} emptyText="No matches"
           options={results.map((r) => ({ id: r.id, label: r.label, group: r.group, ...(r.id.startsWith('project:') && projects[r.id.slice(8)] ? { icon: <PlaceIcon project={projects[r.id.slice(8)]} className="size-icon-sm" /> } : {}), ...(r.hint ? { description: r.hint } : {}), ...(r.keys ? { keys: r.keys } : {}), ...(r.tag ? { tag: r.tag } : {}) }))} />
       </div>
-      <footer className="flex h-control items-center gap-3 border-t border-border px-4 text-xs text-muted-foreground">
+      <footer ref={footer} className="flex h-control shrink-0 items-center gap-3 overflow-hidden whitespace-nowrap border-t border-border px-4 text-xs text-muted-foreground">
         <span className="flex items-center gap-1"><Kbd keys="up" /><Kbd keys="down" /> Move</span>
         <span className="flex items-center gap-1"><Kbd keys="enter" /> Open</span>
-        <span className="flex items-center gap-1"><Kbd keys={keysFor('palette.openNewWindow')} /> Open in new window</span>
-        <span className="flex items-center gap-1"><Kbd keys={keysFor('palette.bringHere')} /> Bring here</span>
+        {showHint(LAYOUT.paletteFooter.newWindow) ? <span title="Open in new window" className="flex items-center gap-1"><Kbd keys={keysFor('palette.openNewWindow')} /> New window</span> : null}
+        {showHint(LAYOUT.paletteFooter.bringHere) ? <span className="flex items-center gap-1"><Kbd keys={keysFor('palette.bringHere')} /> Bring here</span> : null}
         <span className="flex items-center gap-1"><Kbd keys="esc" /> Close</span>
-        {!query.trim() && searchable > 0 ? <span data-testid="palette-more" className="ml-auto tabular-nums">{`Type to search ${searchable} more`}</span> : null}
+        {!query.trim() && searchable > 0 && showHint(LAYOUT.paletteFooter.more) ? <span data-testid="palette-more" className="ml-auto tabular-nums">{`Type to search ${searchable} more`}</span> : null}
       </footer>
     </Dialog>
   );

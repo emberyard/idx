@@ -469,6 +469,7 @@ exports[`toCss > is stable 1`] = `
   --idx-size-strip-fade: 24px;
   --idx-size-switcher-min: 80px;
   --idx-size-strip-min: 120px;
+  --idx-size-row-label-min: 176px;
   --idx-size-meter-label: 112px;
   --idx-size-meter-bar-min: 48px;
   --idx-size-meter-pct: 36px;
@@ -667,6 +668,7 @@ exports[`toCss > is stable 1`] = `
   --spacing-strip-fade: var(--idx-size-strip-fade);
   --spacing-switcher-min: var(--idx-size-switcher-min);
   --spacing-strip-min: var(--idx-size-strip-min);
+  --spacing-row-label-min: var(--idx-size-row-label-min);
   --spacing-meter-label: var(--idx-size-meter-label);
   --spacing-meter-bar-min: var(--idx-size-meter-bar-min);
   --spacing-meter-pct: var(--idx-size-meter-pct);

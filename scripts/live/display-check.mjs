@@ -21,7 +21,7 @@
 // (720x480 minimum up to 1440x900) at Display size Compact, Default and Large; every screen also gets the layout audit (spill,
 // overlap, covered controls, clipping), the Claude AND Gemini approval cards are on screen (a real card, not an auto-allowed one),
 // and a shortcut-tip toast is checked against the composer's Send/Attach row in short windows.
-// --no-sweep skips the continuous sweep; --shots saves a PNG per screen; --quick runs 3 sizes at DPR 1 only; --report lists size-matrix findings without failing; --sweep-only skips the matrix; --no-assert never fails (audit mode).
+// --focus adds a keyboard-focus audit; --no-sweep skips the continuous sweep; --shots saves a PNG per screen; --quick runs 3 sizes at DPR 1 only; --report lists size-matrix findings without failing; --sweep-only skips the matrix; --no-assert never fails (audit mode).
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -117,6 +117,22 @@ const MEASURE = `(() => {
   return { vw, vh, zoom, chars, sizes, small, low, targets, clipped: [...new Set(clipped)].slice(0, 6), page, column, sidebar: side ? Math.round(side.getBoundingClientRect().width) : null, menus };
 })()`;
 
+/** In the page: controls that show nothing when keyboard-focused (no ring, outline or fill change): a keyboard user would lose their place. */
+const FOCUS_AUDIT = `(() => {
+  const vis = (e) => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none' && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth; };
+  const snap = (e) => { const s = getComputedStyle(e); return [s.outlineStyle, s.outlineWidth, s.boxShadow, s.backgroundColor, s.borderColor, s.color, s.textDecorationLine].join('|'); };
+  const name = (e) => (e.tagName.toLowerCase() + '[' + (e.getAttribute('aria-label') || e.getAttribute('title') || e.innerText || e.className || '').toString().trim().slice(0, 28).replace(/\\s+/g, ' ') + ']');
+  const out = []; const prev = document.activeElement;
+  const st = document.createElement('style'); st.textContent = '*, *::before, *::after { transition: none !important; animation: none !important; }'; document.head.appendChild(st);
+  for (const e of [...document.querySelectorAll('button, [role=tab], [role=radio], [role=switch], a[href], input:not([type=hidden]), textarea, select, summary, [tabindex="0"]')].slice(0, 400)) {
+    if (!vis(e) || e.disabled || e.closest('[aria-hidden=true], .sr-only, .xterm, [data-no-audit]') || e.getAttribute('tabindex') === '-1') continue;
+    const before = snap(e); e.focus({ focusVisible: true }); const after = snap(e); e.blur();
+    if (before === after) out.push(name(e));
+  }
+  st.remove(); prev?.focus?.();
+  return [...new Set(out)];
+})()`;
+
 const LONG_MD = [
   '## What I found', '',
   'The session list reads from three places. **Two of them agree**, the third (the sidebar cache) lags by one event, which is why a chat can appear twice for a moment after it is renamed.', '',
@@ -185,6 +201,7 @@ try {
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   const M = await rendererFor(PORTS, first.id);
   await until('sidebar', () => M.eval(`document.querySelectorAll('[data-project-row]').length >= 3`));
+  await M.send('Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => undefined); // a hidden window is never "focused": without this :focus-visible never applies
   await M.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
   await M.eval(`document.documentElement.dataset.theme = 'dark'`);
   // Real approval cards (a SERIOUS command is never auto-answered; focus is reported so nothing is judged "away").
@@ -220,7 +237,7 @@ try {
   const settleOverlay = async () => {
     if (await M.eval(`!!document.querySelector('nav[aria-label=Sidebar]') && !document.querySelector('[data-testid=sidebar-column]')`)) { await click('^Toggle sidebar$'); await sleep(400); }
   };
-  const reset = async () => { await key('Escape'); if (!(await click('^Back to chats')) && (await M.eval(`!!document.querySelector('nav[aria-label=Settings]')`))) { await click('^Toggle sidebar$'); await sleep(400); await click('^Back to chats'); } await sleep(300); await key('Escape'); await M.eval(`document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))`); await click('^Turn off all hints$'); await sleep(200); };
+  const reset = async () => { await key('Escape'); if (!(await click('^Back to chats')) && (await M.eval(`!!document.querySelector('[data-settings-layout]')`))) { await click('^Toggle sidebar$'); await sleep(400); await click('^Back to chats'); } await sleep(300); await key('Escape'); await M.eval(`document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))`); await click('^Turn off all hints$'); await sleep(200); };
   const settingsPage = (label) => async () => { await key(',', 'metaKey: true,'); await sleep(600); await click(`^${label}`); await sleep(500); };
   const PAGES = flag('--quick') ? ['Appearance'] : ['General', 'Trust', 'Appearance', 'Accounts', 'Connections', 'Shortcuts', 'Archive', 'Data', 'Diagnostics', 'About'];
   /** An approval card of the open chat: the tool card with its Allow / Deny buttons (not an auto-allowed note). */
@@ -253,6 +270,7 @@ try {
     .then((r) => CATS.filter((c) => c !== 'glass').flatMap((c) => [...new Set(r.out[c])].slice(0, 2).map((x) => `${c}: ${x}`)));
 
   const all = {};
+  const focusAll = {};
   const agg = {};
   for (const theme of THEMES) {
     await setTheme(theme);
@@ -276,6 +294,7 @@ try {
             }
             if (m.error) { check(`${id} ${screen}: measured`, false, m.error); continue; }
             const layout = await layoutAudit().catch((e) => [`audit failed: ${e}`]);
+            if (flag('--focus')) { const nofocus = await M.eval(FOCUS_AUDIT).catch((e) => [`focus audit failed: ${e}`]); if (nofocus.length) { focusAll[`${id} ${screen}`] = nofocus; layout.push(`focus: ${nofocus.length} control(s) show nothing on keyboard focus: ${nofocus.slice(0, 3).join(', ')}`); } }
             const smallN = Object.values(m.small).reduce((s, v) => s + v.n, 0);
             const tgt = Object.values(m.targets).reduce((s, v) => s + v.n, 0);
             const low = Object.values(m.low).reduce((s, v) => s + v.n, 0);
@@ -397,6 +416,7 @@ try {
     await M.send('Emulation.setDeviceMetricsOverride', { width: 0, height: 0, deviceScaleFactor: 1, mobile: false });
   }
   writeFileSync(join(OUT, 'display-metrics.json'), JSON.stringify(all, null, 2));
+  if (flag('--focus')) writeFileSync(join(OUT, 'focus-findings.json'), JSON.stringify(focusAll, null, 2));
   console.log('\nScreens with an issue (count of size x DPR combos):');
   for (const [s, v] of Object.entries(agg)) console.log(`  ${s.padEnd(22)} small-text:${v.small} targets:${v.targets} contrast:${v.low} clipped:${v.clipped} page-scroll:${v.page} menus:${v.menus} layout:${v.layout}`);
   host.close();

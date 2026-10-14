@@ -27,7 +27,7 @@ import { modeForProject } from '../store/modes';
 import { loadClaudeDefaults, useClaudeDefaults } from '../store/claudeDefaults';
 import { usePrefs } from '../theme/prefs';
 import { type ThemePreference, useTheme } from '../theme/theme';
-import { AsyncBoundary, Badge, Button, Dialog, DropdownMenu, EmptyState, Input, Kbd, Segmented, SkeletonList, Tabs, toast } from '../ui';
+import { AsyncBoundary, Badge, Button, Check, Dialog, DropdownMenu, EmptyState, Input, Kbd, Segmented, SkeletonList, Tabs, toast } from '../ui';
 
 
 /** Host setting (ticket 191): never by default. When a number is chosen the host archives (never deletes) sandboxes idle that long at startup. */
@@ -62,7 +62,7 @@ function TidyEmptyChats() {
   const on = settings.data?.tidyEmptyChats ?? false;
   return (
     <Row label={C.tidyLabel} description={C.tidyHelp}>
-      <input type="checkbox" className="accent-primary" aria-label={C.tidyLabel} checked={on} disabled={settings.status !== 'ready'}
+      <Check aria-label={C.tidyLabel} checked={on} disabled={settings.status !== 'ready'}
         onChange={(e) => {
           void client.call('settings.set', { tidyEmptyChats: e.target.checked }).then(settings.retry, (err: unknown) => {
             toast({ title: "Setting wasn't saved", description: err instanceof Error ? err.message : String(err), tone: 'error' });
