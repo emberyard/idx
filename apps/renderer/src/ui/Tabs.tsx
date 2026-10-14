@@ -10,8 +10,12 @@ export interface TabsProps<V extends string> {
   onValueChange: (v: V) => void;
   variant?: 'segmented' | 'underline';
   idBase?: string;
-  /** Show only each tab's icon; its label becomes the accessible name and the hover title (a narrow header). */
-  iconOnly?: boolean;
+  /**
+   * Show only each tab's icon; its label becomes the accessible name and the hover title (a narrow header).
+   * `'inactive'` (ticket 218): the selected tab keeps its label, the others show their icon only (a header that is
+   * nearly wide enough), so the step from labels to icons is gradual instead of one jump.
+   */
+  iconOnly?: boolean | 'inactive';
 }
 
 export function Tabs<V extends string>({ label, items, value, onValueChange, variant = 'segmented', idBase, iconOnly = false }: TabsProps<V>) {
@@ -32,6 +36,7 @@ export function Tabs<V extends string>({ label, items, value, onValueChange, var
       {items.map((t) => {
         const selected = t.value === value;
         const Icon = t.icon;
+        const iconsOnly = !!Icon && (iconOnly === true || (iconOnly === 'inactive' && !selected));
         return (
           <button
             key={t.value}
@@ -41,8 +46,8 @@ export function Tabs<V extends string>({ label, items, value, onValueChange, var
             id={idBase ? `${idBase}-tab-${t.value}` : undefined}
             aria-controls={idBase ? `${idBase}-panel-${t.value}` : undefined}
             aria-selected={selected}
-            aria-label={iconOnly && Icon ? t.label : undefined}
-            title={iconOnly && Icon ? t.label : undefined}
+            aria-label={iconsOnly ? t.label : undefined}
+            title={iconsOnly ? t.label : undefined}
             tabIndex={selected ? 0 : -1}
             onClick={() => onValueChange(t.value)}
             className={cn(
@@ -53,7 +58,7 @@ export function Tabs<V extends string>({ label, items, value, onValueChange, var
             )}
           >
             {Icon ? <Icon aria-hidden /> : null}
-            {iconOnly && Icon ? null : t.label}
+            {iconsOnly ? null : t.label}
           </button>
         );
       })}

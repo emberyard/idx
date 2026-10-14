@@ -1,4 +1,5 @@
-import { keysFor } from '#config';
+import { keysFor, LAYOUT } from '#config';
+import { useElementWidth } from '../lib/useElementWidth';
 import { formatShortcut } from '../lib/format';
 import { Archive, ArrowDownToLine, ChevronDown, Copy, Ellipsis, GitFork, Pencil, PictureInPicture2, Pin, PinOff, Smartphone, SquareTerminal } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
@@ -47,11 +48,11 @@ function PhoneChip({ phone, className }: { phone: PhoneState | undefined; classN
 }
 
 /** Phone access is off by default: one click turns it on for this chat (the menu's "Allow phone access" does the same). */
-function PhoneConnect({ onConnect, className }: { onConnect: () => void; className?: string | undefined }) {
+function PhoneConnect({ onConnect, className, iconOnly = false }: { onConnect: () => void; className?: string | undefined; iconOnly?: boolean }) {
   return (
     <button type="button" data-testid="phone-connect" title="Open this chat in the Claude app on your phone" aria-label="Continue on phone" onClick={onConnect}
       className={cn(chip, 'shrink-0 transition-quick hover:bg-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', className)}>
-      <Smartphone aria-hidden />Continue on phone
+      <Smartphone aria-hidden />{iconOnly ? null : 'Continue on phone'}
     </button>
   );
 }
@@ -135,6 +136,9 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
   const menuAnchor = useRef<HTMLElement | null>(null);
   // ⌘⇧E (shortcut table): rename lives where the title is, so it works while this row is shown.
   useShortcuts({ 'session.rename': () => { if (sessionId) setEditing(true); } }, focused);
+  // ticket 218: a crowded header gives up its chips in order (Continue on phone's label, account, model) so the title keeps room.
+  const rowRef = useRef<HTMLElement>(null);
+  const rowW = useElementWidth(rowRef);
   if (!enabled || !session || !sessionId) return null;
 
   const noDrag = embedded ? 'app-no-drag' : undefined;
@@ -187,7 +191,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
 
   return (
     // Embedded in a window's <header> it is a group: a nested <header> would be a second banner landmark.
-    <Row aria-label="Chat" role={embedded ? 'group' : undefined} data-embedded={embedded || undefined}
+    <Row ref={rowRef as never} aria-label="Chat" role={embedded ? 'group' : undefined} data-embedded={embedded || undefined}
       className={embedded ? 'flex min-w-0 flex-1 items-center gap-2' : 'flex h-row-slim shrink-0 items-center gap-2 border-b border-border px-3'}>
       <div className="flex min-w-0 flex-1 items-center gap-1 text-sm">
         {place ? <Truncate text={projectLabel(place)} className="max-w-1/3 shrink-0 text-muted-foreground" /> : null}
@@ -232,11 +236,11 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
             } else if (v === 'chat' && chatTerm) void actions.returnToChat(sessionId);
           }} />
       ) : null}
-      <HeaderModelChip sessionId={sessionId} className={noDrag} />
-      <AccountChip sessionId={sessionId} className={noDrag} />
+      {rowW === null || rowW >= LAYOUT.headerModelChipMinWidth ? <HeaderModelChip sessionId={sessionId} className={noDrag} /> : null}
+      {rowW === null || rowW >= LAYOUT.headerAccountChipMinWidth ? <AccountChip sessionId={sessionId} className={noDrag} /> : null}
       <PhoneChip phone={phone} className={noDrag} />
       {session.kind === 'claude' && started && !session.handedOff && (!phone || phone.status === 'off')
-        ? <PhoneConnect className={noDrag} onConnect={() => void actions.setPhoneAccess(sessionId, true)} /> : null}
+        ? <PhoneConnect className={noDrag} iconOnly={rowW !== null && rowW < LAYOUT.headerPhoneLabelMinWidth} onConnect={() => void actions.setPhoneAccess(sessionId, true)} /> : null}
       {/* ticket 62: background tasks / subagents of this chat, and how full its context window is. */}
       <span className={cn('flex shrink-0 items-center gap-0.5', noDrag)}>
         <RunningTray sessionId={sessionId} />

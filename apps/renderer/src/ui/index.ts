@@ -1,6 +1,7 @@
 export * from './Button';
 export * from './Input';
 export * from './Kbd';
+export * from './Check';
 export * from './Badge';
 export * from './Skeleton';
 export * from './EmptyState';

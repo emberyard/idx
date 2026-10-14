@@ -102,7 +102,7 @@ export function ClaudeCodePath() {
           // ticket 82: the PATH (often 1000+ characters) is one click away, one entry per line in a capped scroll well,
           // instead of a wall of wrapped text that pushed the row's label to the middle of the page.
           <details data-testid="shell-env-status" data-source={shell.source} className="group w-full text-xs">
-            <summary className={cn('cursor-pointer select-none text-right', shell.source === 'fallback' ? 'text-warning-foreground' : 'text-muted-foreground hover:text-foreground')}>
+            <summary className={cn('inline-block cursor-pointer select-none py-1 text-right', shell.source === 'fallback' ? 'text-warning-foreground' : 'text-muted-foreground hover:text-foreground')}>
               {shellEnvLine(shell)}
             </summary>
             <pre aria-label="Tools PATH" className="mt-1 max-h-licence-text-max overflow-auto rounded-lg border border-border bg-well p-2 font-mono text-2xs text-well-foreground">

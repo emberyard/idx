@@ -666,8 +666,20 @@ export const LAYOUT = {
    * buttons), which is the smallest window; at Display size Large that window is only 554px wide in CSS px.
    */
   topBarCompactMaxWidth: 720,
-  /** IDX-18: a right-panel header narrower than this shows its tabs icon-only (name on hover and to screen readers). */
-  panelTabLabelsMinWidth: 420,
+  /**
+   * IDX-18: a right-panel header narrower than this stops showing every tab's label; IDX-218: first only the selected tab
+   * keeps its label, and under `panelActiveLabelMinWidth` all tabs are icon-only (name on hover and to screen readers).
+   * Measured: four labels plus the pop-out, maximize and close buttons need about 470px at the default text size.
+   */
+  panelTabLabelsMinWidth: 480,
+  panelActiveLabelMinWidth: 340,
+  /**
+   * IDX-218: the chat header drops, in this order as it narrows, the "Continue on phone" label, the account chip, then the
+   * model chip, so the title and the chat menu never get squeezed to a few pixels (they did at Display size Large).
+   */
+  headerPhoneLabelMinWidth: 640, headerAccountChipMinWidth: 540, headerModelChipMinWidth: 460,
+  /** IDX-218: a command palette footer shows Move, Open and Close always, and each of these hints from this width up (it wrapped them). */
+  paletteFooter: { newWindow: 380, more: 540, bringHere: 640 },
   /** IDX-18: a Settings page narrower than this stacks each row's control under its label (one column). */
   settingsSplitMinWidth: 560,
   /** IDX-204: the sidebar's windows tip card starts collapsed to its title in a window shorter than this (the user's own choice wins). */
