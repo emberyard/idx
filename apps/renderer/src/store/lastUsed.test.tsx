@@ -61,7 +61,7 @@ describe('new-session preselection: project last → global last → default', (
       draft: { model: 'fam-b', mode: 'plan', profileId: 'work' }, boot: { status: 'ready', error: null },
     });
     const actions = createActions(host, store);
-    await actions.newSession();
+    await actions.send({ text: 'hi', attachments: [], mode: 'send' });
     expect(usePrefs.getState()).toMatchObject({ lastModel: 'fam-b', lastMode: 'plan', lastProfileId: 'work' });
     await actions.openProject('p9'); // never used: falls back to the global last
     expect(store.getState().draft).toEqual({ model: 'fam-b', mode: 'plan', profileId: 'work' });

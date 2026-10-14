@@ -37,13 +37,14 @@ describe('actions', () => {
     store.setState((s) => ({ boot: { status: 'loading', error: null }, projects: { ...s.projects, p2: makeProject({ id: 'p2', kind: 'repo' }) }, windowProjectIds: ['p1', 'p2'] }));
     const pending = actions.startNewChatHere('p2');
     await Promise.resolve();
-    expect(host.calls.some((c) => c.method === 'session.create')).toBe(false); // still booting: waits
+    expect(store.getState().activeProjectId).not.toBe('p2'); // still booting: waits
     const focus = store.getState().composerFocus;
     store.setState({ boot: { status: 'ready', error: null } });
     await pending;
-    expect(host.calls.find((c) => c.method === 'session.create')?.params).toMatchObject({ projectId: 'p2' });
+    // ticket 166: a draft, nothing created until the first send
+    expect(host.calls.some((c) => c.method === 'session.create')).toBe(false);
     expect(store.getState().activeProjectId).toBe('p2');
-    expect(store.getState().activeSessionByProject.p2).toBe('new');
+    expect(store.getState().activeSessionByProject.p2 ?? null).toBeNull();
     expect(store.getState().composerFocus).toBeGreaterThan(focus);
   });
   it('IDX-53 ⌘W in the chat: Settings, then the chat view, the drawer, the panel, then the project tab; ⌘⇧T undoes each', async () => {
@@ -424,27 +425,22 @@ describe('archiveProject', () => {
     expect(store.getState().activeProjectId).toBeNull();
   });
 });
-describe('newSession reuses an empty active session (no pile of empty rows)', () => {
-  it('⌘T on a session with no messages keeps it, focuses the composer and creates nothing', async () => {
+describe('ticket 166: a new chat is a draft until the first send', () => {
+  it('⌘T opens a blank draft in front of the chat: no host call, focus on the composer', async () => {
     const { host, store, actions } = setup('idle');
-    store.setState({ messages: { s1: [] }, messagesLoad: { s1: { status: 'ready', error: null } } });
-    const s = await actions.newSession();
-    expect(s?.id).toBe('s1');
+    expect(await actions.newSession()).toBeNull();
     expect(host.calls).toHaveLength(0);
-    expect(store.getState().activeSessionByProject.p1).toBe('s1');
+    expect(store.getState().activeSessionByProject.p1).toBeNull();
     expect(store.getState().composerFocus).toBe(1);
+    await actions.newSession(); // already a draft: still nothing created
+    expect(host.calls).toHaveLength(0);
   });
-  it('creates a new one when the active session has messages, or its history is not loaded yet', async () => {
+  it('the first send creates the session once, with the draft values', async () => {
     const { host, store, actions } = setup('idle');
-    store.setState({ messagesLoad: { s1: { status: 'loading', error: null } } });
-    expect((await actions.newSession())?.id).toBe('new');
-    store.setState({
-      activeSessionByProject: { p1: 's1' },
-      messages: { s1: [makeMessage({ role: 'user', parts: [textPart('hi')], sessionId: 's1' })] },
-      messagesLoad: { s1: { status: 'ready', error: null } },
-    });
-    expect((await actions.newSession())?.id).toBe('new');
-    expect(host.calls.filter((c) => c.method === 'session.create')).toHaveLength(2);
+    await actions.newSession();
+    await actions.send({ text: 'hi', attachments: [], mode: 'send' });
+    expect(host.calls.filter((c) => c.method === 'session.create')).toHaveLength(1);
+    expect(store.getState().activeSessionByProject.p1).toBe('new');
   });
 });
 describe('dismissAttention', () => {

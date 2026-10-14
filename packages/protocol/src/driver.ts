@@ -27,7 +27,7 @@ export type Part =
   /** IDX-30: tokens, time and cost of the turn (see schemas UsagePart). */
   | { type: 'usage'; inputTokens: number; outputTokens: number; durationMs: number; costUsd: number; totalCostUsd: number; totalTokens: number;
       /** IDX-155: the model that answered (as the CLI reported it); the host stamps `profileId` and fills a missing model. */
-      model?: string; profileId?: string }
+      model?: string; /** ticket 166: the chat's chip value when the turn started. */ requestedModel?: string; profileId?: string }
   /** `diff` is set by the host once it holds before/after snapshots for this turn. */
   | { type: 'files_changed'; files: FileChange[]; diff?: boolean | undefined }
   /** IDX-63: "Updated from terminal" marker; `count` = messages the terminal added (see schemas SyncedPart). */

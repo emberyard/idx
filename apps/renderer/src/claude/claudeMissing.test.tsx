@@ -152,9 +152,9 @@ describe('verifier regressions', () => {
     const client = createFakeHost({ 'session.create': () => Promise.reject(notFound()) });
     const store = createIdxStore('w1', inProject);
     const actions = createActions(client, store);
-    await actions.newSession();
+    await actions.send({ text: 'hi', attachments: [], mode: 'send' });
     expect(store.getState().claudeNotice).toEqual({ key: 'p1' });
-    expect(spy.mock.calls.some(([t]) => t.title === CLAUDE_CLI.notFoundMessage)).toBe(true);
+    expect(spy.mock.calls.some(([t]) => t.title === CLAUDE_CLI.notFoundMessage)).toBe(false); // in a send the composer shows it inline
     actions.dispose();
   });
 

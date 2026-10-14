@@ -254,6 +254,11 @@ export const UsagePart = z.object({
    * `message.model`; Gemini: the model the driver ran), else the chat's model when the turn ended. Absent on older turns.
    */
   model: z.string().min(1).optional(),
+  /**
+   * ticket 166: what the chat asked for when the turn started (the chip: an alias like `auto`/`default` or an id), kept
+   * beside the real `model` so the footer can say "Auto → <model>" and an audit can see a request that was not honoured.
+   */
+  requestedModel: z.string().min(1).optional(),
   /** IDX-155: the account (profile id) the turn ran on, stamped by the host. Absent on older turns. */
   profileId: z.string().min(1).optional(),
 });
