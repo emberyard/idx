@@ -657,6 +657,8 @@ export const HostSettings = z.object({
   tidyEmptyChats: z.boolean().optional(),
   /** ticket 190: rule ids the user wants to be asked about every time ("Always ask for this kind"). */
   approvalAlwaysAsk: z.array(z.string().max(64)).max(100).optional(),
+  /** IDX-209 Automation guard: agents may script other Mac apps (osascript). Absent = off (new installs). */
+  agentsControlMacApps: z.boolean().optional(),
 });
 export type HostSettings = z.infer<typeof HostSettings>;
 

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ABOUT, DMG_LAYOUT } from '@idx/protocol/config';
+import { MAC_BUNDLE_INFO } from '@idx/protocol/config-desktop';
 import { colors } from '@idx/tokens';
 import { describe, expect, it } from 'vitest';
 import config, { PACKAGE_EXCLUDES } from '../../electron-builder.ts';
@@ -80,6 +81,32 @@ describe('packaging: Info.plist strings the user sees (IDX-41)', () => {
       expect(info[key]).not.toMatch(/^This app needs access/);
     }
     expect(config.copyright).toMatch(/emberyard/);
+  });
+});
+
+describe('packaging: permission strings and entitlements (IDX-209)', () => {
+  const desktop = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+  const entitlements = readFileSync(join(desktop, 'build/entitlements.mac.plist'), 'utf8');
+  it('carries a plain-words usage string for every question macOS can ask in IDX\'s name', () => {
+    const info = config.mac?.extendInfo as Record<string, string>;
+    for (const key of ['NSAppleEventsUsageDescription', 'NSDesktopFolderUsageDescription', 'NSDocumentsFolderUsageDescription', 'NSDownloadsFolderUsageDescription',
+      'NSRemovableVolumesUsageDescription', 'NSNetworkVolumesUsageDescription', 'NSLocalNetworkUsageDescription']) {
+      expect(info[key], key).toMatch(/\bIDX\b/);
+      expect(info[key]!.length, key).toBeGreaterThan(30);
+      expect(info[key], key).not.toMatch(/^This app/);
+    }
+    expect(info.NSAppleEventsUsageDescription).toMatch(/only when you allow it/);
+  });
+  it('the entitlements file has exactly the declared keys, all true (hardened runtime + notarization)', () => {
+    const keys = [...entitlements.matchAll(/<key>([^<]+)<\/key>\s*<true\/>/g)].map((m) => m[1]);
+    expect(keys.sort()).toEqual([...MAC_BUNDLE_INFO.entitlements].sort());
+    expect(entitlements).toContain('com.apple.security.automation.apple-events');
+  });
+  it('the build stays hardened and notarized, and signs the helpers with the same entitlements', () => {
+    expect(config.mac?.hardenedRuntime).toBe(true);
+    expect(config.mac?.notarize).toBe(true);
+    expect(config.mac?.entitlements).toBe('build/entitlements.mac.plist');
+    expect(config.mac?.entitlementsInherit).toBe('build/entitlements.mac.plist');
   });
 });
 

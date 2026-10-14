@@ -38,7 +38,7 @@ setLoginEnvReady(shellEnv.refresh());
 // IDX-46: the Claude driver spawns whatever `claude` the host resolved; with the real driver every Claude launch
 // first checks that one exists (the fake driver needs none).
 const host = await startHost({
-  drivers: ({ claudeCli }) => defaultDrivers(process.env, { claudeExecutable: () => claudeCli.currentPath() }),
+  drivers: ({ claudeCli, settings }) => defaultDrivers(process.env, { claudeExecutable: () => claudeCli.currentPath(), macAutomationAllowed: () => settings.get().agentsControlMacApps === true }),
   claudePreflight: process.env[ENV_FAKE_DRIVER] !== '1',
   // IDX-63: new chats start like a terminal `claude` (defaultMode, thinking summaries, Remote Control at startup).
   ...(process.env[ENV_FAKE_DRIVER] === '1' ? {} : { claudeDefaults: () => readClaudeDefaults(), checkTranscripts: true }),

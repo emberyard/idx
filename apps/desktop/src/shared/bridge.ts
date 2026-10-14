@@ -1,5 +1,6 @@
 import type { ABOUT, BrowserThrottleId, EditorChoice, EditorId, ShortcutMenuCommand } from '@idx/protocol/config';
 import type { DATA_REMOVAL, DOCK_MENU } from '@idx/protocol/config-desktop';
+import type { PermissionStatus } from '@idx/protocol/config';
 import type { OBSERVABILITY } from '@idx/protocol/config';
 import type { ErrorRecord } from '@idx/protocol/observability';
 export type { EditorChoice, EditorId };
@@ -134,6 +135,9 @@ export type UpdateStatus =
   | { phase: 'installing'; version: string }
   | { phase: 'error'; message: string };
 
+/** IDX-209: one row of Settings ▸ Mac permissions. `detail` is a short plain-words note (why Unknown, what to do). */
+export interface PermissionState { id: string; status: PermissionStatus; detail?: string | undefined }
+
 /** Exposed by the preload as `window.idx`. Every window gets the same API. */
 export interface IdxBridge {
   /** False when the window opened before the host was ready: connect on the first `onHost` instead. */
@@ -258,6 +262,15 @@ export interface IdxBridge {
   readonly secrets: {
     /** Settings ▸ Reset saved keys…: main wipes every saved key on the host and deletes the wrapped key file. */
     reset(): Promise<{ ok: true } | { ok: false; message: string }>;
+  };
+  /**
+   * IDX-209 Mac permissions. `list` only reads (never a macOS question). `grant` is the one call that may make macOS ask;
+   * call it only from a button the user pressed. `openPane` opens the fixed System Settings page of that row.
+   */
+  readonly permissions: {
+    list(): Promise<PermissionState[]>;
+    grant(id: string): Promise<PermissionState>;
+    openPane(id: string): Promise<boolean>;
   };
   /** IDX-51 Settings ▸ Data & privacy. Takes no paths from the renderer: main decides what is removed. */
   readonly data: {

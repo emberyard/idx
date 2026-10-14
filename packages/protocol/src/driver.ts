@@ -186,6 +186,8 @@ export type DriverEvents = {
    * work (e.g. snapshot the old content) before returning. Optional: drivers without hooks never emit it.
    */
   fileWillChange: [{ path: string; toolUseId: string }];
+  /** IDX-209: an agent tried to script other Mac apps (osascript); `blocked` = the Automation guard stopped it. Claude only. */
+  automationAttempt: [{ command: string; blocked: boolean }];
   /** IDX-63: a queued user message was withdrawn before delivery (cancel/edit, pause); the host drops it. */
   messageRemoved: [{ id: string }];
   /** IDX-62: transient activity (retrying, compacting, cleared). Optional: drivers that know none never emit it. */

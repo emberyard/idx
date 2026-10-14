@@ -28,6 +28,9 @@ export function createPreloadMock(): IdxPreload {
     openInEditor: vi.fn(async () => {}),
     listEditors: vi.fn(async (): Promise<EditorId[]> => ['cursor']),
     openRuntimeLicences: vi.fn(async () => true),
+    permissions: {
+      list: vi.fn(async () => []), grant: vi.fn(async (id: string) => ({ id, status: 'granted' as const })), openPane: vi.fn(async () => true),
+    },
     resetSavedKeys: vi.fn(async (): Promise<{ ok: true } | { ok: false; message: string }> => ({ ok: true })),
     dataPlan: vi.fn(async (): Promise<DataPlan> => ({
       productName: 'IDX',
