@@ -1,0 +1,46 @@
+import { INTERRUPT } from '#config';
+import { CircleStop } from 'lucide-react';
+import { useState } from 'react';
+import { useIdx } from '../store/context';
+import { useSessionActions } from '../store/sessionActions';
+import { Button } from '../ui';
+import type { Message } from '../host/rpc';
+
+/** Messages that carry state, not conversation: they do not count as "something came after the stop". */
+const isQuietMessage = (m: Message) => m.parts.length > 0 && m.parts.every((p) => ['context', 'task', 'worked', 'usage', 'files_changed'].includes(p.type));
+
+/**
+ * ticket 221: a turn the user stopped: one quiet row ("Stopped by you"), never the CLI's raw "[Request interrupted by user]".
+ * Everything the turn did stays above it. While nothing came after the stop, one click carries on (Continue, in the same
+ * session) or sends the last prompt again (Retry).
+ */
+export function StoppedRow({ sessionId, messageId }: { sessionId: string; messageId: string }) {
+  const sa = useSessionActions();
+  const [busy, setBusy] = useState(false);
+  const state = useIdx((s) => {
+    if (s.sessions[sessionId]?.status === 'working') return null;
+    const ms = s.messages[sessionId] ?? [];
+    for (let i = ms.length - 1; i >= 0; i--) {
+      const m = ms[i]!;
+      if (isQuietMessage(m)) continue;
+      if (m.id !== messageId) return null;
+      for (let j = i - 1; j >= 0; j--) if (ms[j]!.role === 'user' && !ms[j]!.queued && !ms[j]!.parts.some((p) => p.type === 'tool_result')) return ms[j]!.id;
+      return '';
+    }
+    return null;
+  });
+  const run = (go: () => Promise<boolean>) => { setBusy(true); void go().finally(() => setBusy(false)); };
+  return (
+    <div data-notice="stopped" className="flex min-h-control-xs flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+      <CircleStop aria-hidden className="size-icon-sm shrink-0" />
+      <span>{INTERRUPT.copy.stoppedRow}</span>
+      <span className="hidden sm:inline">· {INTERRUPT.copy.stoppedDetail}</span>
+      {state !== null ? (
+        <span className="flex items-center gap-1">
+          <Button size="xs" variant="ghost-muted" disabled={busy} data-action="continue" onClick={() => run(() => sa.continueTurn(sessionId))}>{INTERRUPT.copy.continue}</Button>
+          {state !== '' ? <Button size="xs" variant="ghost-muted" disabled={busy} data-action="retry" onClick={() => run(() => sa.retryPrompt(sessionId, state))}>{INTERRUPT.copy.retry}</Button> : null}
+        </span>
+      ) : null}
+    </div>
+  );
+}

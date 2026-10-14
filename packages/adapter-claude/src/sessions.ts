@@ -1,4 +1,5 @@
 import { classifyUserText } from '@idx/protocol/cli-markup';
+import { INTERRUPT } from '@idx/protocol/config';
 import type { DriverMessage, Part } from '@idx/protocol/driver';
 import { blockToPart, isObj, toolResultBlocks, userText } from './mapper.js';
 import { realSessionFns, type SessionStoreFns } from './transport.js';
@@ -110,6 +111,11 @@ export async function loadClaudeHistory(
       // system lines or nothing, never a user bubble with raw tags.
       const cli = classifyUserText(text);
       if (cli.kind === 'hidden') continue;
+      // IDX-221: a turn stopped in the terminal: the same quiet row IDX shows for its own Stop.
+      if (cli.kind === 'interrupt') {
+        messages.push({ id: row.uuid, sessionId, role: 'system', ts: now(), parts: [{ type: 'notice', kind: 'stopped', title: INTERRUPT.copy.stoppedRow }] });
+        continue;
+      }
       if (cli.kind === 'notice') {
         messages.push({ id: row.uuid, sessionId, role: 'system', ts: now(), parts: [{
           type: 'notice', kind: 'info', title: cli.title, ...(cli.detail ? { detail: cli.detail } : {}), ...(cli.tone === 'error' ? { tone: 'error' as const } : {}),

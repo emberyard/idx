@@ -336,7 +336,7 @@ export type TaskPart = z.infer<typeof TaskPart>;
  * IDX-62: a quiet system row: a background task finished, the conversation was compacted, a hook spoke or blocked,
  * a usage limit, or an informational line from Claude Code.
  */
-export const NoticeKind = z.enum(['task_done', 'compact', 'hook', 'limit', 'info']);
+export const NoticeKind = z.enum(['task_done', 'compact', 'hook', 'limit', 'info', 'stopped']);
 export type NoticeKind = z.infer<typeof NoticeKind>;
 export const NoticePart = z.object({
   type: z.literal('notice'),

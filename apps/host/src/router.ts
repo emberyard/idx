@@ -166,7 +166,7 @@ export function registerCoreHandlers(
   server.handle('session.fork', (p) => s.sessions.fork(p.id));
   server.handle('session.send', (p) => s.sessions.send(p.id, p.input));
   server.handle('session.interrupt', async (p) => {
-    await s.sessions.interrupt(p.id);
+    await s.sessions.interrupt(p.id, p.redirect === true);
     return ok;
   });
   server.handle('session.returnToChat', (p) => s.sessions.returnToChat(p.id));

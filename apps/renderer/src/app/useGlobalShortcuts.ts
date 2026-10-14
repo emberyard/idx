@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { nextRecent, recentOrder, touchMru } from '../lib/recentCycle';
 import { openReport } from '../obs/obs';
 import { useShortcuts } from '../keys/shortcuts';
+import { useRequestStop } from '../composer/useRequestStop';
 import { useActions, useIdxStore } from '../store/context';
 import { ABOUT, DATA_REMOVAL, DOCK_MENU, RENDERER, OBSERVABILITY } from '#config';
 import { openYantraPicker } from '../yantra-import/YantraPicker';
@@ -37,6 +38,7 @@ const isEditable = (t: EventTarget | null): boolean =>
 
 export function useGlobalShortcuts() {
   const actions = useActions();
+  const requestStop = useRequestStop();
   const store = useIdxStore();
   /** Interrupts the active session only while its turn runs (a stray key never sends a host call). */
   const stopTurn = () => {
@@ -155,7 +157,8 @@ export function useGlobalShortcuts() {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented || e.metaKey || e.shiftKey || e.altKey || e.ctrlKey) return;
       if (isEditable(e.target) || useOverlayStore.getState().count > 0) return;
-      stopTurn();
+      const id = selectActiveSessionId(store.getState());
+      if (id) requestStop(id); // ticket 221: asks first (⌘. below stops at once)
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);

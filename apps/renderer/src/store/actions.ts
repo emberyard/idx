@@ -530,7 +530,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     const working = get().sessions[sessionId]?.status === 'working';
     // ticket 63: 'queue' (Enter mid-turn) goes straight to the host, which folds it into the running turn at the next tool
     // boundary like the terminal does; until then it shows as a queued bubble (Message.queued) that can be edited or cancelled.
-    if (working && mode === 'redirect') await client.call('session.interrupt', { sessionId }).catch(fail("Couldn't interrupt"));
+    if (working && mode === 'redirect') await client.call('session.interrupt', { sessionId, redirect: true }).catch(fail("Couldn't interrupt"));
     return (await sendNow(sessionId, text, attachments)) ? { sent: true } : notSent();
   };
 

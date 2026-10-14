@@ -212,7 +212,7 @@ export const methods = {
   'session.resume': { params: ById, result: Session },
   'session.fork': { params: ById, result: Session },
   'session.send': { params: z.object({ id: Id, input: UserInput }), result: z.object({ messageId: Id }) },
-  'session.interrupt': { params: ById, result: Ok },
+  'session.interrupt': { params: ById.extend({ redirect: z.boolean().optional() }), result: Ok },
   /** IDX-63: withdraw a queued message (cancel, or take it back to edit). `cancelled: false` = already delivered. */
   /** IDX-77: end a terminal handoff: close that terminal tab, read back its turns, restart the chat's CLI. */
   'session.returnToChat': { params: ById, result: Session },

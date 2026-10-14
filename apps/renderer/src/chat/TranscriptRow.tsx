@@ -9,6 +9,7 @@ import { AnswerActions } from './AnswerActions';
 import { BubbleAttachments } from './BubbleAttachments';
 import { FilesChangedCard } from './FilesChangedCard';
 import { LazyMarkdown as Markdown } from './LazyMarkdown';
+import { StoppedRow } from './StoppedRow';
 import { StreamingMarkdown } from './StreamingMarkdown';
 import type { TimelineItem } from './timeline';
 import { useMetered } from './usage';
@@ -139,7 +140,7 @@ function Row({ item, sessionId, latest, enter: enterProp }: RowProps) {
     case 'agent':
       return <SubagentCard item={item} sessionId={sessionId} />;
     case 'notice':
-      return <NoticeRow part={item.part} group={item.group} />;
+      return item.part.kind === 'stopped' ? <StoppedRow sessionId={sessionId} messageId={item.id.replace(/-notice$/, '')} /> : <NoticeRow part={item.part} group={item.group} />;
   }
 }
 

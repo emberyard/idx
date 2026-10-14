@@ -1,4 +1,4 @@
-import { DATA_REMOVAL, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, PERMISSIONS, TRUST, SHORTCUT_LEARNING, type EditorChoice, PHONE_ACCESS, type PhoneAccessDefault, LAYOUT, PERMISSION_MODES, editorLabel, PRODUCT_NAME, SANDBOX_CLEANUP_CHOICES, SANDBOX_CLEANUP_COPY, SHORTCUTS, SHORTCUT_SCOPE_LABELS, type ShortcutScope, permissionModeInfo } from '#config';
+import { DATA_REMOVAL, INTERRUPT, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, PERMISSIONS, TRUST, SHORTCUT_LEARNING, type EditorChoice, PHONE_ACCESS, type PhoneAccessDefault, LAYOUT, PERMISSION_MODES, editorLabel, PRODUCT_NAME, SANDBOX_CLEANUP_CHOICES, SANDBOX_CLEANUP_COPY, SHORTCUTS, SHORTCUT_SCOPE_LABELS, type ShortcutScope, permissionModeInfo } from '#config';
 import { openShortcutsGuide } from '../keys/guideStore';
 import { resetShortcutHints } from '../keys/hints';
 import { BypassConfirm } from '../composer/BypassConfirm';
@@ -176,6 +176,11 @@ function General() {
       {/* ticket 217 */}
       <Row label="Chat columns" description={`On a wide window, show 2 or 3 chats of a project side by side. A column is only shown while it stays at least ${LAYOUT.columns.minWidth} px wide; narrower windows show one chat.`}>
         <Tabs label="Chat columns" value={prefs.chatColumns ? 'on' : 'off'} onValueChange={(v) => prefs.update({ chatColumns: v === 'on' })}
+          items={[{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }]} />
+      </Row>
+      {/* ticket 221 */}
+      <Row label={INTERRUPT.setting.label} description={INTERRUPT.setting.description}>
+        <Tabs label={INTERRUPT.setting.label} value={prefs.stopWithSingleEsc ? 'on' : 'off'} onValueChange={(v) => prefs.update({ stopWithSingleEsc: v === 'on' })}
           items={[{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }]} />
       </Row>
       <Row label="Chat header" description="The row above the transcript with the title, cost and chat menu.">

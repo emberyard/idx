@@ -1,4 +1,4 @@
-import { CLI_MARKUP } from './config.js';
+import { CLI_MARKUP, INTERRUPT } from './config.js';
 
 /**
  * IDX-144: what a user-role transcript row really is. Claude Code writes its own bookkeeping as user rows wrapped in
@@ -12,6 +12,8 @@ export type CliRow =
   | { kind: 'command'; text: string }
   /** CLI output worth a calm system line (local command output, `!` bash, `#` memory). */
   | { kind: 'notice'; title: string; detail?: string | undefined; tone: 'info' | 'error' }
+  /** IDX-221: the CLI's "[Request interrupted by user]" note: the user stopped a turn. */
+  | { kind: 'interrupt' }
   /** Bookkeeping with nothing to show (the local-command caveat, /compact's "Compacted", empty output, context). */
   | { kind: 'hidden' };
 
@@ -40,6 +42,7 @@ function outputNotice(out: string, error: boolean): CliRow {
 /** What a user-role row's text is (see CliRow). Plain prompts come back unchanged. */
 export function classifyUserText(raw: string): CliRow {
   const text = raw;
+  if (INTERRUPT.cliNote.test(text)) return { kind: 'interrupt' };
   if (!text.includes('<')) return { kind: 'prompt', text };
   if (tagText(text, CLI_MARKUP.localCaveat) !== null) return { kind: 'hidden' };
   const name = tagText(text, CLI_MARKUP.command.name);

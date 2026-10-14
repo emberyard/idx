@@ -13,6 +13,7 @@ function setup(state = {}) {
     forkSession: vi.fn(async () => makeSession({ id: 's2', projectId: 'p1' })),
     archiveSession: vi.fn(),
     setPinned: vi.fn(async () => {}),
+    withdrawQueued: vi.fn(async () => true),
   };
   return { host, store, actions, sa: createSessionActions(host, store, actions) };
 }
