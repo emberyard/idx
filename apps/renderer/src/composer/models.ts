@@ -38,6 +38,18 @@ function compareVersions(a: number[] | null, b: number[] | null): number {
   return 0;
 }
 
+/**
+ * ticket 176: the value the model chip shows. A STARTED chat shows its own model, or its agent's own "pick for me" alias when it
+ * has none (a Gemini chat on Auto has no model of its own): never the draft's, which may hold the other agent's remembered pick
+ * (a Gemini chat showing Claude's "sonnet"). Only a chat that does not exist yet reads the draft.
+ */
+export function chipModel(s: { sessions: Record<string, { model?: string | null | undefined; kind?: string } | undefined>; draft: { model: string | null }; activeProjectId: string | null; activeSessionByProject: Record<string, string | null> }): string {
+  const id = s.activeProjectId ? s.activeSessionByProject[s.activeProjectId] ?? null : null;
+  const session = id ? s.sessions[id] : undefined;
+  if (session) return session.model ?? (session.kind === 'gemini' ? MODELS.autoAlias : MODELS.defaultAlias);
+  return s.draft.model ?? MODELS.defaultAlias;
+}
+
 /** The agent's own "pick for me" row: Claude Code's `default` alias, or the Gemini CLI's `auto`. */
 export const isDefaultModel = (m: ModelInfo): boolean => m.isDefault === true || m.value === MODELS.defaultAlias || m.value === MODELS.autoAlias;
 
@@ -168,7 +180,10 @@ export function modelLabel(model: string | null | undefined, models: readonly Mo
   if (!model || model === MODELS.defaultAlias) return defaultName(models) ?? MODELS.unknownLabel;
   const hit = models.find((m) => m.value === model) ?? models.find((m) => !isDefaultModel(m) && m.resolvedModel === model);
   // ticket 92: a raw Gemini id reads as its friendly name; a custom id (ticket 97) too when it has that shape.
-  return hit ? (isDefaultModel(hit) ? hit.displayName : displayNameOf(hit)) : (geminiModelName(model)?.label ?? model);
+  if (hit) return isDefaultModel(hit) ? hit.displayName : displayNameOf(hit);
+  // Gemini's Auto reads "Auto" even before its list has loaded; a bare alias never shows in lower case (ticket 176).
+  if (model === MODELS.autoAlias) return MODELS.autoLabel;
+  return geminiModelName(model)?.label ?? (/^[a-z]+$/.test(model) ? `${model[0]!.toUpperCase()}${model.slice(1)}` : model);
 }
 
 const NO_MODELS: readonly ModelInfo[] = [];

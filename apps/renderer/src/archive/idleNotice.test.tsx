@@ -12,14 +12,20 @@ function Probe() { useIdleArchiveNotice(); return null; }
 describe('ticket 174: nothing disappears silently', () => {
   it('says once how many idle sandboxes were archived, with a View action that opens the Archive', async () => {
     useToasts.setState({ items: [] });
-    const { store } = renderWithIdx(<Probe />, { client: createFakeHost({ 'archive.takeNotice': () => ({ idleSandboxes: 3 }) }), state: { boot: { status: 'ready' } as never } });
+    const { store } = renderWithIdx(<Probe />, { client: createFakeHost({ 'archive.takeNotice': () => ({ idleSandboxes: 3, emptyChats: 0 }) }), state: { boot: { status: 'ready' } as never } });
     await waitFor(() => expect(useToasts.getState().items.map((t) => t.title)).toEqual(['3 idle sandboxes archived']));
     useToasts.getState().items[0]!.action!.onClick();
     expect(store.getState().view).toBe('archive');
   });
+  it('ticket 176: says how many empty chats were archived, with View', async () => {
+    useToasts.setState({ items: [] });
+    renderWithIdx(<Probe />, { client: createFakeHost({ 'archive.takeNotice': () => ({ idleSandboxes: 0, emptyChats: 4 }) }), state: { boot: { status: 'ready' } as never } });
+    await waitFor(() => expect(useToasts.getState().items.map((t) => t.title)).toEqual(['4 empty chats archived']));
+    expect(useToasts.getState().items[0]!.action?.label).toBe('View');
+  });
   it('is silent when nothing was archived', async () => {
     useToasts.setState({ items: [] });
-    const client = createFakeHost({ 'archive.takeNotice': () => ({ idleSandboxes: 0 }) });
+    const client = createFakeHost({ 'archive.takeNotice': () => ({ idleSandboxes: 0, emptyChats: 0 }) });
     renderWithIdx(<Probe />, { client, state: { boot: { status: 'ready' } as never } });
     await waitFor(() => expect(client.calls.some((c) => c.method === 'archive.takeNotice')).toBe(true));
     expect(useToasts.getState().items).toEqual([]);

@@ -87,7 +87,7 @@ export interface RpcMap {
   /** Settings ▸ Archive ▸ Restore: un-archive without opening (no tab, no lastOpenedAt bump). */
   'project.unarchive': { params: { projectId: string }; result: Project };
   /** ticket 174: the one-time "N idle sandboxes archived" notice (the first window to ask gets the count, then 0). */
-  'archive.takeNotice': { params: Empty; result: { idleSandboxes: number } };
+  'archive.takeNotice': { params: Empty; result: { idleSandboxes: number; emptyChats: number } };
   'project.create': { params: { path: string }; result: Project };
   /** ticket 109: `asProject` = New sandbox (listed under Projects); omitted = a quick chat's sandbox. `gitInit` defaults on. */
   'project.createSandbox': { params: { asProject?: boolean; gitInit?: boolean }; result: Project };

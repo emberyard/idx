@@ -1,4 +1,5 @@
 import { LIFECYCLE } from '#config';
+import { chipModel } from '../composer/models';
 import { screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { Composer } from '../composer/Composer';
@@ -86,6 +87,22 @@ describe('ticket 166: draft lifecycle', () => {
     expect(creates[0]?.params).toMatchObject({ projectId: 'p1', profileId: 'gem', kind: 'gemini', model: 'gemini-x', permissionMode: 'plan' });
     expect(host.calls.find((c) => c.method === 'session.send')?.params).toMatchObject({ sessionId: 'n1', text: 'hello' });
     expect(store.getState().activeSessionByProject.p1).toBe('n1');
+  });
+
+  it('ticket 176: Claude draft with a remembered model, switched to Gemini, sent: the started chat shows its own model (Auto), and Full access maps to the mode', async () => {
+    const { host, store, actions } = setup();
+    usePrefs.getState().update({ trustByProject: { p1: 'full' } });
+    await actions.openProject('p1');
+    await actions.setModel('sonnet'); // Claude's remembered pick in this project
+    actions.setDraftProfile('gem');
+    expect(store.getState().draft).toMatchObject({ profileId: 'gem', model: null, mode: 'bypass' });
+    await actions.send({ text: 'hi', attachments: [], mode: 'send' });
+    const params = host.calls.find((c) => c.method === 'session.create')?.params as Record<string, unknown>;
+    expect(params).toMatchObject({ kind: 'gemini', permissionMode: 'bypass' });
+    expect(params).not.toHaveProperty('model'); // nothing from Claude reaches Gemini
+    const s = store.getState();
+    expect(chipModel(s)).toBe('auto'); // the draft still says "sonnet" for Claude; the started chat does not read it
+    expect(s.draft.model).toBeNull();
   });
 
   it('persist text: what was typed in the draft is written, comes back on the next mount, and the draft is no chat', async () => {

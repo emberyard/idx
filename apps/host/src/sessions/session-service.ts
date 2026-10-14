@@ -376,6 +376,32 @@ export class SessionService {
     return this.update(id, { archived: true, archivedAt: this.deps.now(), archivedReason: 'you', lastEventAt });
   }
 
+  private emptySweepCount = 0;
+  /** ticket 176: what the sweeps archived, handed out once so the app can say so (nothing disappears silently). */
+  takeEmptySweepCount(): number { const n = this.emptySweepCount; this.emptySweepCount = 0; return n; }
+
+  /**
+   * ticket 176: a chat with ZERO messages that sat idle for `idleMs` is archived (reversible, reason "empty"). These are the
+   * blank "New chat" rows v0.1.17/18 left behind; a new chat is a draft now, so none are made. A live one is stopped first.
+   */
+  async archiveEmptyChats(idleMs: number = Number(process.env[CHAT_PROCESSES.envEmptyChatIdleMs]) || CHAT_PROCESSES.emptyChatIdleMs): Promise<string[]> {
+    const ids = this.store.emptyChatIds(this.deps.now() - idleMs);
+    const done: string[] = [];
+    for (const id of ids) {
+      try {
+        const { lastEventAt } = this.get(id);
+        this.stopFollow(id);
+        await this.stop(id);
+        this.update(id, { archived: true, archivedAt: this.deps.now(), archivedReason: 'empty', lastEventAt });
+        done.push(id);
+      } catch (err) {
+        this.deps.log(`empty chat ${id} not archived`, err);
+      }
+    }
+    this.emptySweepCount += done.length;
+    return done;
+  }
+
   /** Settings ▸ Archive ▸ Restore. Not resumed here: the next send resumes it. A hidden project comes back with it. */
   unarchive(id: string): Session {
     const session = this.get(id);
@@ -1159,6 +1185,7 @@ export class SessionService {
    * Never one that is busy. Returns the ids it stopped.
    */
   async lifecycleTick(): Promise<string[]> {
+    await this.archiveEmptyChats().catch(() => []); // ticket 176
     const lc = this.deps.lifecycle;
     if (!lc) return [];
     const plan = pickStops(this.liveChats(), { idleStopMs: lc.idleStopMs(), maxLive: lc.maxLive() });

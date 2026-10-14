@@ -1940,6 +1940,8 @@ export const CHAT_PROCESSES = {
   },
   /** How often the host looks for idle chats. */
   checkIntervalMs: 30_000,
+  /** ticket 176: a chat with no message that sat idle this long is archived (reason "empty"). */
+  emptyChatIdleMs: 10 * 60_000,
   /** SIGTERM → SIGKILL grace when a process group is stopped. */
   killGraceMs: 3000,
   /** Poll step while waiting for a group to exit. */
@@ -1957,6 +1959,8 @@ export const CHAT_PROCESSES = {
   envIdleStopMs: 'IDX_CHAT_IDLE_STOP_MS',
   envMaxLive: 'IDX_CHAT_MAX_LIVE',
   envCheckIntervalMs: 'IDX_CHAT_CHECK_INTERVAL_MS',
+  /** Live checks only: how long a message-less chat sits before it is archived (ticket 176). */
+  envEmptyChatIdleMs: 'IDX_EMPTY_CHAT_IDLE_MS',
   /** Test-only: a JSON file `{ system?: { totalMb, availableMb, pressure, perChatMb }, config?: partial budget }` re-read at every refresh, to pretend another machine. */
   envBudgetSimFile: 'IDX_CHAT_BUDGET_SIM_FILE',
 } as const;

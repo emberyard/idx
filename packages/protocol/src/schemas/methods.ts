@@ -176,7 +176,7 @@ export const methods = {
   /** IDX addition (Settings ▸ Archive): un-archive only; unlike project.open it does not count as opening. */
   'project.unarchive': { params: ByProjectId, result: Project },
   /** IDX-174: how many idle sandboxes the startup sweep archived, once (the first caller gets it, then 0): the one-time notice. */
-  'archive.takeNotice': { params: Empty, result: z.object({ idleSandboxes: z.number().int().nonnegative() }) },
+  'archive.takeNotice': { params: Empty, result: z.object({ idleSandboxes: z.number().int().nonnegative(), emptyChats: z.number().int().nonnegative() }) },
   /** IDX-110: a quick chat shows as a Sandbox under Projects from now on (folder untouched). Idempotent. */
   'project.saveAsProject': { params: ByProjectId, result: Project },
   /** IDX-76: pin (to the end of the Pinned order) or unpin a project. */

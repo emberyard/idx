@@ -14,6 +14,15 @@ export function useIdleArchiveNotice(): void {
   useEffect(() => {
     if (!ready) return;
     client.call('archive.takeNotice', {}).then((r) => {
+      const empty = r?.emptyChats ?? 0;
+      if (empty > 0) {
+        toast({
+          title: empty === 1 ? '1 empty chat archived' : `${empty} empty chats archived`,
+          description: 'Chats that never got a message. Hidden, not deleted: restore them from Archived.',
+          durationMs: RENDERER.archiveToastMs,
+          action: { label: 'View', onClick: () => actions.openArchive() },
+        });
+      }
       const n = r?.idleSandboxes ?? 0;
       if (n <= 0) return;
       toast({

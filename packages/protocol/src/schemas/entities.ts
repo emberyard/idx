@@ -12,8 +12,8 @@ export const Timestamp = z.number().int().nonnegative();
 
 export const ProjectKind = z.enum(['repo', 'sandbox']);
 export type ProjectKind = z.infer<typeof ProjectKind>;
-/** IDX-174: 'you' = archived by the user; 'idle' = the startup sweep archived an idle sandbox. */
-export const ArchiveReason = z.enum(['you', 'idle']);
+/** IDX-174: 'you' = archived by the user; 'idle' = the startup sweep archived an idle sandbox; 'empty' (IDX-176) = a chat that never got a message. */
+export const ArchiveReason = z.enum(['you', 'idle', 'empty']);
 export type ArchiveReason = z.infer<typeof ArchiveReason>;
 
 export const Project = z.object({

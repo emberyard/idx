@@ -13,6 +13,8 @@
 //      the fake Gemini saw session/set_model with that id; the turn footer data keeps the real and the requested model.
 //   5. Gemini on Auto: the fake routes per turn; the usage keeps the REAL model and `requestedModel: auto`.
 //   6. Claude with a picked model: the fake Claude was started with --model <that id> and answered as it.
+//   5b/6b. (IDX-176) a started Gemini chat shows Auto, never another agent's remembered model; blank legacy chats are archived
+//      with reason "empty" while chats with messages stay.
 //   7. Quit: zero fake-CLI processes remain.
 // Exit 0 only when every check passes. Results (JSON) go to outDir.
 import { execFileSync } from 'node:child_process';
@@ -45,6 +47,7 @@ writeFileSync(GEMINI_LOG, '');
 const readLog = (f) => readFileSync(f, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
 const ENV = {
   IDX_FAKE_DRIVER: '0', IDX_CLAUDE_PATH: join(BIN, 'claude'), IDX_GEMINI_PATH: join(BIN, 'gemini'),
+  IDX_EMPTY_CHAT_IDLE_MS: '4000', IDX_CHAT_CHECK_INTERVAL_MS: '1000',
   GEMINI_API_KEY: 'fake-key-never-sent', FAKE_CLAUDE_LOG: CLAUDE_LOG, FAKE_GEMINI_LOG: GEMINI_LOG, FAKE_CLI_MB: '20',
 };
 /** Chat CLIs running now (a fake claude, or a fake gemini parent/child); a model-list probe is short and exits. */
@@ -148,7 +151,7 @@ try {
   await sleep(600);
   const usage1 = (await host.call('session.messages', { id: s1.id })).messages.flatMap((m) => m.parts).find((p) => p.type === 'usage');
   check('usage keeps the real model and the requested one', usage1?.model === early.model && usage1?.requestedModel === early.model, usage1);
-  check('the sidebar row appears only now, titled by the first message', await until('row', () => M.eval(`[...document.querySelectorAll('[data-chat-row]')].some((e) => /hello early/.test(e.innerText))`), 8000).catch(() => false));
+  check('the sidebar row appears only now, titled by the first message', await until('row', () => M.eval(`[...document.querySelectorAll('[data-chat-row]')].some((e) => /hello early/i.test(e.innerText))`), 8000).catch(() => false));
 
   // ---------- 5. Gemini on Auto ----------
   check('New chat (Gemini, Auto)', await newChatIn(M, alpha.id));
@@ -163,6 +166,20 @@ try {
   check('Auto: the fake routed it and IDX stored the REAL model with requested=auto', t2.requested === 'auto' && usage2?.model === t2.ran && usage2?.requestedModel === 'auto' && t2.ran !== 'auto', { t2, usage2 });
   check('Auto: the footer reads "Auto → <model>"', await M.eval(`/Auto → /.test(document.body.innerText) || [...document.querySelectorAll('[title]')].some((e) => /Auto → /.test(e.getAttribute('title')))`), await M.eval('document.body.innerText.slice(0, 300)'));
 
+  // ---------- 5b. ticket 176: a started Gemini chat never shows the other agent's remembered model ----------
+  check('New chat (Claude pick remembered, then Gemini without picking a model)', await newChatIn(M, alpha.id));
+  await sleep(700);
+  await pick(M, 'profile', claudeAcct.label);
+  await pick(M, 'model', 'Fake Large'); // Claude's remembered model in this project
+  await pick(M, 'profile', geminiAcct.label);
+  const draftChip = await chip(M, 'model');
+  await sendText(M, 'hello gemini no model');
+  const s2b = await until('session without a model', async () => (await allSessions()).find((s) => ![s1.id, s2.id].includes(s.id) && s.kind === 'gemini'), 15000);
+  await sleep(800);
+  const startedChip = await chip(M, 'model');
+  check('draft switched to Gemini shows Gemini\'s model, started chat shows Auto (never "Fake Large" / a raw alias)', /Auto/.test(draftChip ?? '') && startedChip === 'Model: Auto', { draftChip, startedChip, model: s2b.model });
+  check('started chat: account chip is locked with a reason, model and mode chips are editable', !(await chipEnabled(M, 'profile')) && (await chipEnabled(M, 'model')) && (await chipEnabled(M, 'mode')) && /fixed for this chat/.test(await M.eval(`document.querySelector('[data-picker=profile]').title`)));
+
   // ---------- 6. Claude with a picked model ----------
   check('New chat (Claude)', await newChatIn(M, alpha.id));
   await sleep(700);
@@ -170,7 +187,7 @@ try {
   await pick(M, 'model', 'Fake Large');
   const claudeChip = await chip(M, 'model');
   await sendText(M, 'hello claude');
-  const s3 = await until('third session', async () => (await allSessions()).find((s) => ![s1.id, s2.id].includes(s.id)), 15000);
+  const s3 = await until('third session', async () => (await allSessions()).find((s) => ![s1.id, s2.id, s2b.id].includes(s.id)), 15000);
   await until('claude turn', () => readLog(CLAUDE_LOG).find((e) => e.event === 'turn'), 10000);
   // The chat's CLI (the startup probe is the one without --permission-mode) got the chip's model and mode as flags.
   const start = readLog(CLAUDE_LOG).find((e) => e.event === 'start' && (e.args ?? []).some((a) => a.startsWith('--permission-mode')));
@@ -179,7 +196,19 @@ try {
   const answered = readLog(CLAUDE_LOG).find((e) => e.event === 'turn' && e.model);
   check('Claude: the turn was answered by the chip\'s model', answered?.model === 'fake-large', answered);
   check('Claude: kind is what the chips said', s3.kind === 'claude' && s3.model === 'fake-large', s3);
-  check('exactly three sessions in the end (nothing from the abandoned drafts)', (await allSessions()).length === 3, (await allSessions()).map((s) => s.title));
+  check('exactly four sessions in the end (nothing from the abandoned drafts)', (await allSessions()).length === 4, (await allSessions()).map((s) => s.title));
+
+  // ---------- 6b. ticket 176: legacy blank chats are archived, reversibly, with the reason; talked-in chats stay ----------
+  const blanks = [];
+  for (let i = 0; i < 2; i++) blanks.push(await host.call('session.create', { projectId: beta.id, kind: 'claude', profileId: claudeAcct.id }));
+  const archived = await until('blank chats archived', async () => {
+    const all = await host.call('session.list', { includeArchived: true });
+    const mine = all.filter((s) => blanks.some((b) => b.id === s.id));
+    return mine.length === 2 && mine.every((s) => s.archived) ? mine : null;
+  }, 30000);
+  check('empty chats (zero messages, idle) are archived with reason "empty"', archived.every((s) => s.archivedReason === 'empty'), archived.map((s) => s.archivedReason));
+  const live = (await allSessions()).filter((s) => !s.archived);
+  check('chats that have messages are never swept', live.length === 4, live.map((s) => s.title));
   await M.shot(join(OUT, 'draft-check-final.png'));
 } catch (err) {
   check('run completed', false, String(err?.stack ?? err));
