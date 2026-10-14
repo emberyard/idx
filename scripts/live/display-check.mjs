@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Display / readability live check (IDX-211): run before a release that touches type, spacing or layout, after `pnpm build`.
+// Display / readability live check (ticket 211): run before a release that touches type, spacing or layout, after `pnpm build`.
 //
 //   node scripts/live/display-check.mjs [outDir] [--shots] [--quick] [--no-assert]      (pnpm live:display)
 //
@@ -14,11 +14,13 @@
 //   contrast  text under 4.5:1 against its real background (3:1 for 18px+ text)
 //   column    reading width vs the chat column on wide windows (dead space)
 //   menus     an open menu stays inside the window
-// --shots saves a PNG per screen; --quick runs 3 sizes at DPR 1 only; --strict makes the size matrix assert; --no-assert never fails (audit mode).
+// The continuous sweep (every width and height in 80px steps) runs unless --quick (add --sweep to force it).
+// --shots saves a PNG per screen; --quick runs 3 sizes at DPR 1 only; --report lists size-matrix findings without failing; --sweep-only skips the matrix; --no-assert never fails (audit mode).
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { AUDIT, CATS } from './layout-audit.mjs';
 import { hostRpc, launch, log, rendererFor, results, sleep, until } from './lib.mjs';
 import { MIN_TARGET_PX, MIN_TEXT_PX } from '../../packages/protocol/src/config.ts';
 
@@ -29,8 +31,9 @@ mkdirSync(OUT, { recursive: true });
 const DIR = mkdtempSync(join(tmpdir(), 'idx-display-scratch-'));
 const PORTS = { cdp: 9493, inspector: 9494 };
 const { list, check } = results();
-const SIZES = flag('--quick') ? [[3840, 2160], [1920, 1080], [1280, 800]] : [[3840, 2160], [2560, 1440], [1920, 1080], [1440, 900], [1280, 800]];
-const STRICT = flag('--strict'); // the size matrix is report-only until it is clean (the display behaviour checks always assert)
+const SWEEP_ONLY = flag('--sweep-only');
+const SIZES = SWEEP_ONLY ? [] : flag('--quick') ? [[3840, 2160], [1920, 1080], [1280, 800]] : [[3840, 2160], [2560, 1440], [1920, 1080], [1440, 900], [1280, 800]];
+const STRICT = !flag('--report'); // the size matrix asserts (--report: list findings without failing)
 const DPRS = flag('--quick') ? [1] : [1, 2];
 
 /** In the page: everything measured for one screen. Returns plain JSON. */
@@ -165,7 +168,7 @@ try {
     await M.eval(`document.querySelector('[data-chat-row="${id}"] button')?.click()`);
     await sleep(900);
   };
-  const reset = async () => { await key('Escape'); await click('^Back to chats'); await sleep(300); await key('Escape'); await sleep(150); };
+  const reset = async () => { await key('Escape'); await click('^Back to chats'); await sleep(300); await key('Escape'); await M.eval(`document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))`); await click('^Turn off all hints$'); await sleep(200); };
   const SCREENS = [
     ['home', async () => { await click('^Home$'); await sleep(500); }],
     ['claude-chat', async () => { await openChat('chat-claude'); await M.eval(`(() => { const l = document.querySelector('[role=log]'); const s = [...document.querySelectorAll('*')].find((e) => l && e.contains(l) && e.scrollHeight > e.clientHeight + 50 && /auto|scroll/.test(getComputedStyle(e).overflowY)); if (s) s.scrollTop = s.scrollHeight * 0.45; })()`); await sleep(400); }],
@@ -212,9 +215,10 @@ try {
     }
   }
 
-  // Display size behaviour (IDX-211): Auto by width, keys, the setting, per window.
+  // Display size behaviour (ticket 211): Auto by width, keys, the setting, per window.
   const zoomNow = () => M.eval('outerWidth / innerWidth');
   const setWin = async (w, h) => { await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:${w},height:${h}})`); await sleep(900); };
+  if (!SWEEP_ONLY) {
   await M.send('Emulation.setDeviceMetricsOverride', { width: 0, height: 0, deviceScaleFactor: 1, mobile: false });
   await reset();
   await setWin(1920, 1080);
@@ -235,6 +239,48 @@ try {
   check('display: Settings > Display size Large applies 1.3x', Math.abs((await zoomNow()) - 1.3) < 0.01, await zoomNow());
   await M.eval(`[...document.querySelectorAll('[role=radiogroup][aria-label="Display size"] [role=radio]')].find((r) => /Auto/.test(r.innerText || r.getAttribute('aria-label')))?.click()`); await sleep(600);
   await reset();
+  }
+
+  // Continuous sweep (ticket 211): the window dragged through every width in 80px steps (16:9 from 720x480 to 3840x2160), then
+  // every height in 80px steps at a fixed width, on three screens, at DPR 1 and 2 (every 4th step at DPR 2). Each size audits the
+  // real layout (page scroll, off-screen content, clipped text, spill, overlap, squeezed or covered controls) and menu anchoring.
+  if (!flag('--quick') || flag('--sweep')) {
+    await M.eval(AUDIT);
+    const audit = async () => {
+      const r = await M.eval('JSON.stringify({ vw: innerWidth, out: window.__la(), menus: [...document.querySelectorAll("[role=menu]")].map((m) => { const b = m.getBoundingClientRect(); return b.width > 0 && !(b.left >= -1 && b.right <= innerWidth + 1 && b.bottom <= innerHeight + 1 && b.top >= 0); }).filter(Boolean).length })').then(JSON.parse);
+      const bad = CATS.filter((c) => c !== 'glass').flatMap((c) => r.out[c].slice(0, 2).map((x) => `${c}: ${x}`));
+      return { vw: r.vw, bad: r.menus ? [...bad, `menu outside the window x${r.menus}`] : bad };
+    };
+    const SWEEP_SCREENS = [
+      ['chat + panel', async () => { await openChat('chat-claude'); if (!(await M.eval(`!!document.querySelector('[role=tablist][aria-label=Panel]')`))) await click('Toggle right panel'); await sleep(250); }],
+      ['home', async () => { await click('^Home$'); await sleep(250); }],
+      ['project menu', async () => { await openChat('chat-claude'); await M.eval(`(() => { const r = document.querySelector('[data-project-open]'); const b = r?.getBoundingClientRect(); r?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: b.left + 20, clientY: b.top + 8 })); })()`); await sleep(250); }],
+    ];
+    const sizes = [];
+    for (let w = 720, i = 0; w <= 3840; w += 80, i++) sizes.push([w, Math.max(480, Math.min(2160, Math.round((w * 9) / 16))), i]);
+    for (let h = 480, i = 0; h <= 2160; h += 80, i++) sizes.push([1440, h, i]);
+    const failures = {};
+    let audits = 0;
+    for (const [w, h, i] of sizes) {
+      await setWin(w, h);
+      for (const dpr of i % 4 === 0 ? [1, 2] : [1]) {
+        await M.send('Emulation.setDeviceMetricsOverride', { width: 0, height: 0, deviceScaleFactor: dpr, mobile: false });
+        for (const [name, go] of SWEEP_SCREENS) {
+          await reset(); await go().catch(() => undefined);
+          if (await click('^Turn off all hints$')) await sleep(250); // a shortcut tip is a toast over the composer: not the layout under test
+          const a = await audit(); audits++;
+          if (a.bad.length) {
+            failures[`${name} ${w}x${h}@${dpr}`] = a.bad;
+            if (Object.keys(failures).length <= 12) { const r = await M.send('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 0, width: w, height: h, scale: Math.min(1, 1600 / w) } }).catch(() => null); if (r) writeFileSync(join(OUT, `sweep-fail-${name.replace(/\W+/g, '-')}-${w}x${h}.png`), Buffer.from(r.data, 'base64')); }
+          }
+        }
+      }
+    }
+    check(`sweep: ${sizes.length} sizes, ${audits} audits: no overflow, clipping, overlap or misplaced menu`, Object.keys(failures).length === 0, Object.fromEntries(Object.entries(failures).slice(0, 6)));
+    writeFileSync(join(OUT, 'sweep-failures.json'), JSON.stringify(failures, null, 2));
+    for (const [k, v] of Object.entries(failures).slice(0, 12)) log('SWEEP', k, JSON.stringify(v).slice(0, 220));
+    await M.send('Emulation.setDeviceMetricsOverride', { width: 0, height: 0, deviceScaleFactor: 1, mobile: false });
+  }
   writeFileSync(join(OUT, 'display-metrics.json'), JSON.stringify(all, null, 2));
   console.log('\nScreens with an issue (count of size x DPR combos):');
   for (const [s, v] of Object.entries(agg)) console.log(`  ${s.padEnd(22)} small-text:${v.small} targets:${v.targets} contrast:${v.low} clipped:${v.clipped} page-scroll:${v.page} menus:${v.menus}`);

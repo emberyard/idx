@@ -1,7 +1,7 @@
 import { LAYOUT } from '#config';
 import { size } from '@idx/tokens';
 import { describe, expect, it } from 'vitest';
-import { composerBounds, DEFAULT_SIZES, defaultPanelWidth, overlayPanelWidth, panelBounds, panelPlacement, sidebarBounds, sizesFromSaved } from './layout';
+import { composerBounds, DEFAULT_SIZES, defaultPanelWidth, overlayPanelWidth, panelBounds, panelPlacement, sidebarBounds, sidebarWidthFor, sizesFromSaved } from './layout';
 
 const px = (v: string) => Number.parseInt(v, 10);
 
@@ -37,7 +37,7 @@ describe('layout bounds (config LAYOUT)', () => {
 describe('responsive panel', () => {
   it('an undragged panel is 35% of the window, within its bounds', () => {
     expect(defaultPanelWidth(1440, 256)).toBe(Math.round(1440 * LAYOUT.rightPanel.defaultFraction));
-    expect(defaultPanelWidth(3440, 256)).toBe(1204);
+    expect(defaultPanelWidth(3440, 256)).toBe(1376); // wide: 40%
     expect(defaultPanelWidth(1280, 256)).toBe(448);
     expect(defaultPanelWidth(900, 0)).toBe(LAYOUT.rightPanel.min); // 315 → the minimum
     expect(defaultPanelWidth(940, 256)).toBe(940 - 256 - LAYOUT.mainMin); // capped so the chat keeps mainMin
@@ -54,5 +54,15 @@ describe('responsive panel', () => {
     expect(overlayPanelWidth(900, 626)).toBe(626);
     expect(overlayPanelWidth(200, 626)).toBe(LAYOUT.rightPanel.min);
     expect(overlayPanelWidth(540, 300)).toBe(300);
+  });
+});
+
+describe('wide windows (ticket 211)', () => {
+  it('an undragged sidebar is wider and the panel default is a bigger share on a wide window; a dragged sidebar wins', () => {
+    expect(sidebarWidthFor(DEFAULT_SIZES.sidebar, 1440)).toBe(DEFAULT_SIZES.sidebar);
+    expect(sidebarWidthFor(DEFAULT_SIZES.sidebar, 2560)).toBe(LAYOUT.wide.sidebarDefault);
+    expect(sidebarWidthFor(320, 2560)).toBe(320);
+    expect(defaultPanelWidth(2560, 300)).toBe(Math.round(2560 * LAYOUT.wide.panelDefaultFraction));
+    expect(defaultPanelWidth(1440, 256)).toBe(Math.round(1440 * LAYOUT.rightPanel.defaultFraction));
   });
 });

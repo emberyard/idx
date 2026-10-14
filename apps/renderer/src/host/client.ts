@@ -1,4 +1,4 @@
-import { RENDERER } from '#config';
+import { LAYOUT, RENDERER } from '#config';
 import type {
   EventMap, FileContent, FileNode, HostClient, PanelLayout, PanelTab, RendererLayout, RpcMap, SessionEvent, TerminalLaunch, Window, WireWindow,
 } from './rpc';
@@ -96,8 +96,11 @@ function drawerTerminalsFromWire(v: unknown): Record<string, string> | undefined
 export function layoutFromWire(w: PanelLayout | undefined): RendererLayout {
   const tab: PanelTab = w?.rightPanel ?? w?.rightPanelTab ?? 'files';
   const pinned = Array.isArray(w?.pinnedChats) ? w.pinnedChats.filter((x): x is string => typeof x === 'string') : undefined;
+  const fresh = !w || Object.keys(w).every((k) => k === 'dedicatedProjectId' || k === 'activeSessionByProject');
+  // ticket 211: a brand-new window on a wide screen opens with the panel docked beside the chat (it never reopens one the user closed).
+  const wideOpen = fresh && typeof window !== 'undefined' && window.outerWidth >= LAYOUT.wide.autoPanelMinWidth;
   return {
-    sidebarOpen: !(w?.sidebarCollapsed ?? false), rightPanel: { open: w?.rightPanel != null, tab }, sizes: sizesFromSaved(w ?? {}),
+    sidebarOpen: !(w?.sidebarCollapsed ?? false), rightPanel: { open: w?.rightPanel != null || wideOpen, tab }, sizes: sizesFromSaved(w ?? {}),
     ...(pinned ? { pinnedChats: pinned } : {}),
     drawer: { open: w?.drawerOpen === true, height: drawerHeightFromSaved(w?.drawerHeight) },
     ...(w?.activeSessionByProject ? { activeSessionByProject: { ...w.activeSessionByProject } } : {}),
@@ -107,7 +110,7 @@ export function layoutFromWire(w: PanelLayout | undefined): RendererLayout {
     ...(w?.drawerTerminals !== undefined ? { drawerTerminals: drawerTerminalsFromWire(w.drawerTerminals) ?? {} } : {}),
     ...(typeof w?.dedicatedProjectId === 'string' ? { dedicatedProjectId: w.dedicatedProjectId } : {}),
     // ticket 76: main writes the role (and the chat to show) into a window it just made; that is still a fresh window.
-    ...(!w || Object.keys(w).every((k) => k === 'dedicatedProjectId' || k === 'activeSessionByProject') ? { fresh: true as const } : {}),
+    ...(fresh ? { fresh: true as const } : {}),
   };
 }
 const windowFromWire = (w: WireWindow): Window => ({ ...w, layout: layoutFromWire(w.layout) });

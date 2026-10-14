@@ -6,7 +6,7 @@ import { useWindowSize } from '../lib/useWindowSize';
 import { useActions, useIdx } from '../store/context';
 import { markMotionSettled, ResizeHandle, useEnterMotion, useQuietOnChange } from '../ui';
 import { cn } from '../lib/cn';
-import { clamp, DEFAULT_SIZES, defaultPanelWidth, overlayPanelWidth, panelBounds, panelPlacement, sidebarBounds } from './layout';
+import { clamp, DEFAULT_SIZES, defaultPanelWidth, overlayPanelWidth, panelBounds, panelPlacement, sidebarBounds, sidebarWidthFor } from './layout';
 
 interface ShellCtx { wide: boolean; overlayOpen: boolean; setOverlayOpen(o: boolean): void }
 const ShellContext = createContext<ShellCtx>({ wide: true, overlayOpen: false, setOverlayOpen: () => {} });
@@ -29,7 +29,7 @@ export function AppShell({ topBar, sidebar, main, panel }: { topBar: ReactNode; 
   // Spec §9: the sidebar collapses under the `wide` breakpoint; its handle goes with it.
   const sidebarDocked = wide && sidebarOpen;
   const sb = sidebarBounds();
-  const sidebarWidth = clamp(sizes.sidebar, sb);
+  const sidebarWidth = sidebarWidthFor(sizes.sidebar, windowWidth);
   const docked = sidebarDocked ? sidebarWidth : 0;
   const pb = panelBounds(windowWidth, docked);
   const panelDefault = defaultPanelWidth(windowWidth, docked);
