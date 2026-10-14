@@ -2,8 +2,25 @@
 // Belt and braces on top of IDX_HIDE_WINDOWS: no Dock icon, no notification and no visible pixel ever reaches the
 // user's displays while a live check runs. Never used by the real app.
 if (process.type === 'browser') setImmediate(() => {
-  const { app, Notification } = require('electron');
+  const { app, Notification, dialog, BrowserWindow } = require('electron');
   Notification.prototype.show = function show() {};
+  // ticket 222: a hidden window does not hide a NATIVE dialog (the quit-while-working confirm once appeared on the user's
+  // screen). In a scratch run no dialog is ever shown: each call is recorded (globalThis.__idxNativeDialogs, read and
+  // asserted by lib.mjs) and answered with the safe choice (the cancel button, else the default, else nothing picked).
+  const seen = (globalThis.__idxNativeDialogs = []);
+  const note = (kind, args) => {
+    const o = args.find((a) => a && typeof a === 'object' && !(a instanceof BrowserWindow)) ?? {};
+    seen.push({ kind, type: o.type ?? null, message: o.message ?? o.title ?? null, detail: o.detail ?? null, buttons: o.buttons ?? null });
+    return o;
+  };
+  const answer = (o) => ({ response: Number.isInteger(o.cancelId) ? o.cancelId : Number.isInteger(o.defaultId) ? o.defaultId : 0, checkboxChecked: false });
+  dialog.showMessageBox = async (...a) => answer(note('showMessageBox', a));
+  dialog.showMessageBoxSync = (...a) => answer(note('showMessageBoxSync', a)).response;
+  dialog.showOpenDialog = async (...a) => { note('showOpenDialog', a); return { canceled: true, filePaths: [] }; };
+  dialog.showOpenDialogSync = (...a) => { note('showOpenDialogSync', a); return undefined; };
+  dialog.showSaveDialog = async (...a) => { note('showSaveDialog', a); return { canceled: true, filePath: '' }; };
+  dialog.showSaveDialogSync = (...a) => { note('showSaveDialogSync', a); return undefined; };
+  dialog.showErrorBox = (title, content) => { seen.push({ kind: 'showErrorBox', type: 'error', message: title, detail: content, buttons: null }); };
   app.on('browser-window-created', (_e, win) => {
     try { win.setOpacity(0); win.setIgnoreMouseEvents(true); } catch { /* window already gone */ }
   });

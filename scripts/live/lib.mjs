@@ -112,7 +112,30 @@ export async function launch(dir, ports, extraEnv = {}) {
     .catch((err) => { app.kill('SIGKILL'); server.close(); throw new Error(`${err.message}\napp output: ${out.slice(-1500)}`); });
   const main = await Cdp.open(target.webSocketDebuggerUrl);
   await until('windows hook', () => main.eval('typeof globalThis.__idxWindows === "object"'));
+  /**
+   * ticket 222: nothing of a scratch run may reach the user's screen. Native dialogs are stubbed (stealth.cjs) and recorded;
+   * `screenGuard()` returns what leaked: any native dialog not listed in `allow` (a substring of its message), and any window
+   * that is visible and not transparent. Every harness reads it at teardown (close()), which fails the run (exit code 1).
+   */
+  const screenGuard = async (allow = []) => {
+    const r = await main.eval(`(() => { const { BrowserWindow } = process.mainModule.require('electron'); return { dialogs: globalThis.__idxNativeDialogs ?? [], visible: BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed() && w.isVisible() && w.getOpacity() > 0).map((w) => w.getTitle()) }; })()`).catch(() => ({ dialogs: [], visible: [] }));
+    const dialogs = r.dialogs.filter((d) => !allow.some((a) => String(d.message ?? '').includes(a)));
+    return { dialogs, visible: r.visible, allDialogs: r.dialogs };
+  };
   const close = async () => {
+    // Teardown never needs the quit-while-working confirm: stop every working chat first, then check nothing leaked.
+    try {
+      const host = await hostRpc(dir);
+      const all = await host.call('session.list', {}).catch(() => []);
+      for (const sess of Array.isArray(all) ? all : []) if (sess?.status === 'working') await host.call('session.interrupt', { id: sess.id }).catch(() => null);
+      host.close();
+    } catch { /* host not up */ }
+    const leaked = await screenGuard(extraEnv.IDX_LIVE_ALLOW_DIALOGS ? extraEnv.IDX_LIVE_ALLOW_DIALOGS.split('|') : [app.__allowDialogs ?? ''].filter(Boolean));
+    const quitAsked = leaked.allDialogs.filter((d) => /still working/.test(String(d.message ?? ''))).length;
+    if (leaked.dialogs.length > 0 || leaked.visible.length > 0) {
+      console.error('FAIL screen guard: a scratch run tried to show something on the real screen', JSON.stringify({ dialogs: leaked.dialogs, visible: leaked.visible }));
+      process.exitCode = 1;
+    } else if (quitAsked > 0) console.error('note: quit confirm was auto-answered (cancel)');
     try { await main.send('Runtime.evaluate', { expression: '__idxWindows.quit()' }); } catch { /* quitting */ }
     main.close();
     for (let i = 0; i < 40 && app.exitCode === null && app.signalCode === null; i++) await sleep(250);
@@ -121,7 +144,7 @@ export async function launch(dir, ports, extraEnv = {}) {
     if (app.exitCode === null && app.signalCode === null) app.kill('SIGKILL');
     server.close();
   };
-  return { app, main, t0, output: () => out, close, ports };
+  return { app, main, t0, output: () => out, close, ports, screenGuard };
 }
 
 /** The renderer page of IDX window `windowId` (its `window.idx.windowId`). */
