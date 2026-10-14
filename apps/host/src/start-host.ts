@@ -21,6 +21,7 @@ import { loadInsecureKey } from './secrets/insecure-key.js';
 import { SecretStore } from './secrets/secret-store.js';
 import { registerCoreHandlers } from './router.js';
 import { registerYantraImport } from './yantra-import/index.js';
+import { registerTrust } from './trust/index.js';
 import { SessionService } from './sessions/session-service.js';
 import { SettingsService } from './settings/settings-service.js';
 import { registerSubsystemE, subsystemEContextFrom, type SubsystemE, type SubsystemEContext } from './subsystem-e.js';
@@ -122,6 +123,7 @@ export interface RunningHost {
 export function applySandboxCleanup(projects: ProjectService, settings: SettingsService, log: Log): void {
   try {
     const archived = projects.archiveIdleSandboxes(settings.get().sandboxCleanupDays);
+    projects.noteIdleSweep(archived.length);
     if (archived.length > 0) log(`archived ${archived.length} idle sandbox(es): ${archived.map((p) => p.id).join(', ')}`);
   } catch (err) {
     log('sandbox cleanup failed', err);
@@ -246,6 +248,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   });
   // IDX-114 (temporary): Pick projects from Yantra (read-only on Yantra). One line to remove once Rahul is off Yantra.
   registerYantraImport(server, { projects, log });
+  // IDX-169/170: folder pre-trust for the CLIs, Always-allow rules, macOS permission guide.
+  registerTrust(server, { projects, log });
   const subsystemE = registerSubsystemE(subsystemEContextFrom({
     deps, server, profiles, accounts, projects, sessions, version: HOST_VERSION,
     // IDX-38: real CLIs → Gemini chats over ACP; the fake-driver/test host keeps terminal-only Gemini.

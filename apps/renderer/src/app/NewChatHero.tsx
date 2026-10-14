@@ -13,12 +13,16 @@ export function NewChatHero({ project }: { project: Project | undefined }) {
   const actions = useActions();
   // ticket 115: a blank Claude chat can run as the real CLI instead (same chat; Chat | Terminal in its header later).
   const blankClaude = useIdx((s) => { const id = selectActiveSessionId(s); return id ? s.sessions[id]?.kind === 'claude' ? id : null : null; });
+  // ticket 166: a draft with a Claude account can run as the real CLI too (a Gemini draft has no terminal chat).
+  const draftClaude = useIdx((s) => selectActiveSessionId(s) === null && s.activeProjectId !== null && s.profiles.find((p) => p.id === s.draft.profileId)?.provider === 'claude');
   return (
     <div className="mx-auto flex w-full max-w-chat flex-col items-center gap-1 px-gutter pb-5 text-center">
       <h1 className="text-xl font-semibold text-foreground">{quick || !project ? 'Start a chat' : `Start a chat in ${projectLabel(project)}`}</h1>
       {quick ? <p className="text-sm text-muted-foreground">A quick chat, no folder needed. Keep it as a project any time.</p>
         : isSandbox(project) ? <p className="text-sm text-muted-foreground">A sandbox: {PRODUCT_NAME} keeps its folder. Keep it as a project to move it somewhere of yours.</p> : null}
-      {blankClaude ? (
+      {draftClaude ? (
+        <Button size="sm" variant="ghost-muted" onClick={() => void actions.newClaudeTerminal()}>Start in the Claude terminal instead</Button>
+      ) : blankClaude ? (
         <Button size="sm" variant="ghost-muted" onClick={() => void actions.openChatTerminal(blankClaude)}>Open in the Claude terminal instead</Button>
       ) : null}
     </div>

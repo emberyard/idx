@@ -17,6 +17,8 @@ import { useTheme } from '../theme/theme';
 import { Dialog, Kbd, Listbox, moveActive, optionDomId } from '../ui';
 import { type PaletteItem, rankPalette } from './palette';
 import { distinctChatLabel } from '../store/chatTitles';
+import { type ArchiveEntry, matchesArchive, reasonText } from '../archive/entries';
+import { type ArchiveData, loadArchive, useArchiveOps } from '../archive/useArchive';
 
 const LIST_ID = 'palette-list';
 /** D1: how ⌘K labels a quick chat (it has no strip tab). */
@@ -38,6 +40,18 @@ export function CommandPalette() {
   const [active, setActive] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
 
+  // ticket 174: archived items are hidden everywhere else; ⌘K finds them (tagged Archived) and Enter restores and opens one.
+  const client0 = useClient();
+  const archiveOps = useArchiveOps();
+  const [archive, setArchive] = useState<ArchiveData | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    loadArchive(client0).then((d) => { if (live) setArchive(d); }, () => { if (live) setArchive(null); });
+    return () => { live = false; };
+  }, [client0, open]);
+  const archiveCount = archive?.entries.length ?? 0;
+
   const items = useMemo<PaletteItem[]>(() => {
     const st = store.getState();
     // D1: quick chats have no strip tab; ⌘K labels them "Quick chat" and opening one selects its newest session.
@@ -54,6 +68,7 @@ export function CommandPalette() {
       running: isProjectBusy(st, p.id) !== null,
       run: () => void actions.openChat(p.id),
       runNewWindow: () => void actions.openProjectWindow(p.id),
+      runBringHere: () => void actions.bringProjectHere(p.id),
     }));
     // Same rule as Home: sessions of archived projects are not offered (opening one would un-archive it).
     // ticket 76: fifty chats called "hi" are told apart by their first prompt, else by when they were last used.
@@ -70,6 +85,7 @@ export function CommandPalette() {
         void actions.openChat(x.projectId, x.id);
       },
       runNewWindow: () => void actions.popOut({ kind: 'session', projectId: x.projectId, ref: { sessionId: x.id } }),
+      runBringHere: () => void actions.openChat(x.projectId, x.id, 'bringHere'),
     }));
     const cmd = (id: string, label: string, run: () => void, keys?: string): PaletteItem =>
       ({ id: `cmd:${id}`, group: 'Commands', label, recency: 0, running: false, run, ...(keys ? { keys } : {}) });
@@ -109,6 +125,7 @@ export function CommandPalette() {
       ] : []),
       ...(active ? [cmd('import-terminal', 'Import chats from terminal…', () => actions.openImport(active.id))] : []),
       // ticket 76: every project, searchable and sortable (also from the sidebar, Home and a project window's switcher).
+      cmd('show-archived', archiveCount > 0 ? `Show archived (${archiveCount})` : 'Show archived', () => actions.openArchive()),
       cmd('all-projects', 'All projects…', () => actions.openBrowser({ kind: 'projects' })),
       // ticket 114 (temporary): only when Yantra data is on this Mac.
       ...(yantra ? [cmd('yantra-pick', YANTRA_IMPORT.copy.command, openYantraPicker)] : []),
@@ -135,7 +152,7 @@ export function CommandPalette() {
     ];
     return recentOnly ? [...projectItems, ...sessionItems] : [...projectItems, ...sessionItems, ...commands];
     // `open`: the active project/session are read from the store each time the palette opens.
-  }, [open, recentOnly, projects, sessions, store, actions, setTheme, yantra]);
+  }, [open, recentOnly, projects, sessions, store, actions, setTheme, yantra, archiveCount]);
   const prompt = recentOnly ? 'Open a recent project or chat' : 'Search projects, chats and commands';
 
   // Full-text search over message text (audit Later): asked of the host after a pause, listed under the ranked items.
@@ -176,17 +193,29 @@ export function CommandPalette() {
       run: () => void actions.openTerminalChat(t),
     }));
   }, [terminalChats, projects, actions]);
-  const ranked = useMemo(() => [...items, ...terminalItems], [items, terminalItems]);
+  const archivedItems = useMemo(() => (query.trim() ? (archive?.entries ?? []).filter((e) => matchesArchive(e, query)).map((e: ArchiveEntry): PaletteItem => ({
+    id: `archived:${e.key}`, group: 'Archived', label: e.title, tag: 'Archived',
+    hint: `${e.where} · ${reasonText(e, archive?.idleDays)} · Enter restores`, recency: e.archivedAt ?? e.lastAt, running: false,
+    run: () => void archiveOps.restore([e], { open: true }),
+  })) : []), [archive, query, archiveOps]);
+  const ranked = useMemo(() => [...items, ...terminalItems, ...archivedItems], [items, terminalItems, archivedItems]);
   // ticket 76: no query = a few of each group (hundreds of chats never push Commands out); the footer says how many more.
   const results = useMemo(() => [...rankPalette(ranked, query, Date.now(), RENDERER.paletteLimit, LIST_CAPS.palette), ...messageItems.slice(0, LIST_CAPS.palette.Messages)], [ranked, query, messageItems]);
   const searchable = ranked.length - results.filter((r) => r.group !== 'Messages').length;
   const activeId = results.some((r) => r.id === active) ? active : results[0]?.id ?? null;
 
   const close = () => { actions.setPaletteOpen(false); setQuery(''); setActive(null); };
-  const run = (id: string, newWindow = false) => { const it = results.find((r) => r.id === id); close(); if (!newWindow) hintShortcut(it?.keys, it?.label ?? ''); if (newWindow && it?.runNewWindow) it.runNewWindow(); else it?.run(); };
+  const run = (id: string, mode: 'default' | 'newWindow' | 'bringHere' = 'default') => {
+    const it = results.find((r) => r.id === id);
+    close();
+    if (mode === 'default') hintShortcut(it?.keys, it?.label ?? '');
+    if (mode === 'newWindow' && it?.runNewWindow) it.runNewWindow();
+    else if (mode === 'bringHere' && it?.runBringHere) it.runBringHere();
+    else it?.run();
+  };
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setActive(moveActive(results, activeId, e.key === 'ArrowDown' ? 1 : -1)); }
-    else if (e.key === 'Enter' && activeId) { e.preventDefault(); run(activeId, e.metaKey); }
+    else if (e.key === 'Enter' && activeId) { e.preventDefault(); run(activeId, e.metaKey ? 'newWindow' : e.altKey ? 'bringHere' : 'default'); }
   };
 
   return (
@@ -200,12 +229,13 @@ export function CommandPalette() {
       </div>
       <div className="max-h-composer-max overflow-y-auto">
         <Listbox id={LIST_ID} label="Results" activeId={activeId} onActiveChange={setActive} onSelect={run} emptyText="No matches"
-          options={results.map((r) => ({ id: r.id, label: r.label, group: r.group, ...(r.hint ? { description: r.hint } : {}), ...(r.keys ? { keys: r.keys } : {}) }))} />
+          options={results.map((r) => ({ id: r.id, label: r.label, group: r.group, ...(r.hint ? { description: r.hint } : {}), ...(r.keys ? { keys: r.keys } : {}), ...(r.tag ? { tag: r.tag } : {}) }))} />
       </div>
       <footer className="flex h-control items-center gap-3 border-t border-border px-4 text-xs text-muted-foreground">
         <span className="flex items-center gap-1"><Kbd keys="up" /><Kbd keys="down" /> Move</span>
         <span className="flex items-center gap-1"><Kbd keys="enter" /> Open</span>
         <span className="flex items-center gap-1"><Kbd keys={keysFor('palette.openNewWindow')} /> Open in new window</span>
+        <span className="flex items-center gap-1"><Kbd keys={keysFor('palette.bringHere')} /> Bring here</span>
         <span className="flex items-center gap-1"><Kbd keys="esc" /> Close</span>
         {!query.trim() && searchable > 0 ? <span data-testid="palette-more" className="ml-auto tabular-nums">{`Type to search ${searchable} more`}</span> : null}
       </footer>

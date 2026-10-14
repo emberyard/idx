@@ -1,7 +1,7 @@
 {
   "name": "idx",
   "private": true,
-  "version": "0.1.18",
+  "version": "0.1.19",
   "license": "Apache-2.0",
   "description": "IDX — chat-first cockpit for Claude Code and agent sessions across projects",
   "type": "module",
@@ -14,13 +14,17 @@
     "lint": "pnpm -r --if-present lint",
     "dev": "pnpm --filter @idx/desktop dev",
     "live:switch": "node scripts/live/switch-test.mjs",
+    "live:draft": "node --no-warnings scripts/live/draft-check.mjs",
     "live:terminals": "node scripts/live/terminal-scale-test.mjs",
     "live:scatter": "node scripts/live/terminal-scatter-test.mjs",
     "live:transcript": "node --no-warnings scripts/live/transcript-check.mjs",
+    "live:layout": "node --no-warnings scripts/live/layout-check.mjs",
     "live:menus": "node --no-warnings scripts/live/menu-check.mjs",
     "live:lifecycle": "node scripts/live/lifecycle-test.mjs",
     "live:dock": "node scripts/live/dock-menu-test.mjs",
-    "live:shortcuts": "node scripts/live/shortcuts-guide-test.mjs"
+    "live:shortcuts": "node scripts/live/shortcuts-guide-test.mjs",
+    "live:trust": "node scripts/live/trust-test.mjs",
+    "live:archive": "node scripts/live/archive-check.mjs"
   },
   "devDependencies": {
     "typescript": "7.0.2",

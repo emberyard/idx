@@ -13,8 +13,11 @@ function read(): Record<string, string> {
   }
 }
 
-export function modelForProject(projectId: string | null): string | null {
-  return projectId ? read()[projectId] ?? null : null;
+/** ticket 166: Gemini's pick is kept apart (`<project>#gemini`): a model id belongs to one CLI and never crosses to the other. */
+const keyFor = (projectId: string, provider?: string): string => (provider === 'gemini' ? `${projectId}#gemini` : projectId);
+
+export function modelForProject(projectId: string | null, provider?: string): string | null {
+  return projectId ? read()[keyFor(projectId, provider)] ?? null : null;
 }
 
 const listeners = new Set<() => void>();
@@ -29,16 +32,17 @@ const subscribe = (cb: () => void) => {
  * Model preselected for a new session: the project's last pick, else the model last used anywhere,
  * else `null` (the CLI default).
  */
-export function preferredModel(projectId: string | null): string | null {
+export function preferredModel(projectId: string | null, provider?: string): string | null {
+  if (provider === 'gemini') return modelForProject(projectId, provider);
   return modelForProject(projectId) ?? usePrefs.getState().lastModel;
 }
 
 /** Records a pick (or a session started with an explicit model): globally, and for the project when there is one. */
-export function rememberModel(projectId: string | null, model: string): void {
-  if (usePrefs.getState().lastModel !== model) usePrefs.getState().update({ lastModel: model });
+export function rememberModel(projectId: string | null, model: string, provider?: string): void {
+  if (provider !== 'gemini' && usePrefs.getState().lastModel !== model) usePrefs.getState().update({ lastModel: model });
   if (!projectId) { for (const cb of listeners) cb(); return; }
   try {
-    localStorage.setItem(MODELS.prefsStorageKey, JSON.stringify({ ...read(), [projectId]: model }));
+    localStorage.setItem(MODELS.prefsStorageKey, JSON.stringify({ ...read(), [keyFor(projectId, provider)]: model }));
   } catch {
     // storage unavailable: the choice still applies to this window's draft
   }

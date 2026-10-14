@@ -20,7 +20,7 @@ export function AnswerActions({ sessionId, answer, latest }: { sessionId: string
   const canFork = useIdx((s) => s.sessions[sessionId]?.providerSessionId !== undefined);
   const [copied, setCopied] = useState(false);
   const metered = useMetered(sessionId);
-  const modelLabel = useTurnModelLabel(answer.usage?.model);
+  const modelLabel = useTurnModelLabel(answer.usage);
   const copy = () => {
     void navigator.clipboard.writeText(answer.markdown).then(() => setCopied(true), () => setCopied(false));
   };

@@ -7,7 +7,24 @@ const copy = (w: SavedWindow): SavedWindow => ({ ...w, bounds: { ...w.bounds }, 
 export class WindowModel {
   private readonly records = new Map<string, SavedWindow>();
 
-  upsert(w: SavedWindow): void { this.records.set(w.id, copy(w)); }
+  /**
+   * One project, one window (IDX-165): a project another window already holds is dropped from the incoming record, so
+   * no path (restore, a racing drop, a stale renderer patch) can ever put it in two. Returns the dropped ids.
+   */
+  upsert(w: SavedWindow): string[] {
+    const dropped = w.projectIds.filter((p) => this.heldElsewhere(p, w.id));
+    const rec = copy(w);
+    if (dropped.length > 0) {
+      rec.projectIds = rec.projectIds.filter((p) => !dropped.includes(p));
+      if (rec.activeProjectId !== null && !rec.projectIds.includes(rec.activeProjectId)) rec.activeProjectId = rec.projectIds[0] ?? null;
+    }
+    this.records.set(w.id, rec);
+    return dropped;
+  }
+  private heldElsewhere(projectId: string, except: string): boolean {
+    for (const [id, r] of this.records) if (id !== except && r.projectIds.includes(projectId)) return true;
+    return false;
+  }
   get(id: string): SavedWindow | undefined { const r = this.records.get(id); return r ? copy(r) : undefined; }
   remove(id: string): void { this.records.delete(id); }
   all(): SavedWindow[] { return [...this.records.values()].map(copy); }
@@ -25,7 +42,7 @@ export class WindowModel {
   patch(id: string, p: WindowPatch): SavedWindow | undefined {
     const r = this.records.get(id);
     if (!r) return undefined;
-    if (p.projectIds !== undefined) r.projectIds = [...new Set(p.projectIds)];
+    if (p.projectIds !== undefined) r.projectIds = [...new Set(p.projectIds)].filter((x) => !this.heldElsewhere(x, id));
     if (p.activeProjectId !== undefined) r.activeProjectId = p.activeProjectId;
     if (p.layout !== undefined) r.layout = p.layout;
     if (r.activeProjectId !== null && !r.projectIds.includes(r.activeProjectId)) r.activeProjectId = r.projectIds[0] ?? null;
@@ -45,6 +62,7 @@ export class WindowModel {
   attachProject(windowId: string, projectId: string, index?: number): void {
     const r = this.records.get(windowId);
     if (!r) return;
+    for (const [id, o] of this.records) if (id !== windowId && o.projectIds.includes(projectId)) this.detachProject(projectId);
     const without = r.projectIds.filter((p) => p !== projectId);
     const at = index === undefined ? without.length : Math.max(0, Math.min(index, without.length));
     without.splice(at, 0, projectId);

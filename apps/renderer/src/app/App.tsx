@@ -7,6 +7,8 @@ import { preload } from '../host/preload';
 import type { HostClient } from '../host/rpc';
 import { CommandPalette } from '../palette/CommandPalette';
 import { ShortcutsGuide } from '../keys/ShortcutsGuide';
+import { ArchivePage } from '../archive/ArchivePage';
+import { useIdleArchiveNotice } from '../archive/useIdleArchiveNotice';
 import { ChatsPage } from '../browse/Browser';
 import { BrowserView } from '../panel/BrowserView';
 import { DiffView } from '../panel/DiffView';
@@ -26,12 +28,15 @@ import { adoptWindowState } from '../store/reduce';
 import { projectLabel, windowTitle } from '../store/selectors';
 import { createLazyRegistry, TerminalRegistryProvider } from '../terminal';
 import { modeForProject } from '../store/modes';
+import { PermissionsIntro, ProjectTrustDialog, TrustEffects } from '../settings/TrustSettings';
 import { createIdxStore, type IdxStore } from '../store/store';
 import { usePrefs } from '../theme/prefs';
 import { Button, EmptyState, Skeleton, ToastViewport } from '../ui';
 import { ChatView } from './ChatView';
 import { ImportFromTerminal } from '../shell/ImportTerminalDialog';
+import { UnlockPrompt } from '../shell/WindowLock';
 import { ErrorBoundary } from './ErrorBoundary';
+import { useTruncationTitles } from '../lib/useTruncationTitles';
 import { useGlobalShortcuts } from './useGlobalShortcuts';
 import { useReconnectNotice } from './useReconnectNotice';
 import { productName } from '../lib/productName';
@@ -45,6 +50,7 @@ function useHydration() {
   const client = useClient();
   const store = useIdxStore();
   const [nonce, setNonce] = useState(0);
+  useTruncationTitles();
   useEffect(() => {
     let cancelled = false;
     let off: () => void = () => {};
@@ -83,7 +89,10 @@ function useDesktopSignals() {
     const offDocked = preload().views.onDocked((v) => { void actions.adoptDockedView(v); });
     // ticket 104: "New chat in this project" from another window: the chat starts here, composer focused.
     const offNewChat = preload().onNewChatIn(({ projectId }) => { void actions.startNewChatHere(projectId); });
-    return () => { offFocus(); offWindow(); offDocked(); offNewChat(); };
+    // ticket 165: a move or Bring Here targeted this locked window; and the lock map follows the windows.
+    const offUnlock = preload().onUnlockPrompt(({ projectId }) => { actions.askUnlock(projectId); });
+    void actions.refreshWindowLocks().catch(() => {});
+    return () => { offFocus(); offWindow(); offDocked(); offNewChat(); offUnlock(); };
   }, [actions, client, store]);
 }
 
@@ -111,6 +120,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
   useGlobalShortcuts();
   useDesktopSignals();
   useObservability();
+  useIdleArchiveNotice();
   // the native title names the chat and project, so the Window menu and ⌘` can tell windows apart.
   const title = useIdx((s) => windowTitle(s, productName()));
   useEffect(() => { document.title = title; }, [title]);
@@ -131,6 +141,9 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
   const reconnecting = useReconnectNotice(connection);
   const view = useIdx((s) => s.view);
   const projectId = useIdx((s) => s.activeProjectId);
+  const windowsKey = useIdx((s) => Object.keys(s.openByWindow).sort().join(','));
+  const lockActions = useActions();
+  useEffect(() => { void lockActions.refreshWindowLocks().catch(() => {}); }, [windowsKey, lockActions]);
 
   if (boot.status === 'idle' || boot.status === 'loading') {
     return (
@@ -156,7 +169,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <AppShell
         topBar={<TopBar strip={<ProjectStrip />} />}
         sidebar={view === 'settings' ? <SettingsNav /> : <Sidebar />}
-        main={view === 'settings' ? <SettingsView /> : view === 'chats' ? <ChatsPage /> : <><ChatView /><TerminalDrawer /></>}
+        main={view === 'settings' ? <SettingsView /> : view === 'chats' ? <ChatsPage /> : view === 'archive' ? <ArchivePage /> : <><ChatView /><TerminalDrawer /></>}
         // ticket 82: Settings is a full page; the project's right panel (terminal, files…) stays shut there instead of
         // squeezing it. It comes back as it was on Back to chats.
         panel={projectId && view !== 'settings' ? (
@@ -177,9 +190,13 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       ) : null}
       <CommandPalette />
       <ImportFromTerminal />
+      <UnlockPrompt />
       <ReportIssueDialog />
       <ShortcutsGuide />
       <YantraPickerHost />
+      <ProjectTrustDialog />
+      <PermissionsIntro />
+      <TrustEffects />
       <ToastViewport />
     </>
   );

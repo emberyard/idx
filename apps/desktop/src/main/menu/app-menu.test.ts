@@ -10,7 +10,7 @@ const flat = (items: MenuItemConstructorOptions[]): MenuItemConstructorOptions[]
 
 function setup(isDev = false) {
   const sent: MenuCommand[] = [];
-  const deps = { appName: 'IDX', isDev, send: (c: MenuCommand) => { sent.push(c); }, newWindow: vi.fn(), reopenClosedWindow: vi.fn(), checkForUpdates: vi.fn(), openExternal: vi.fn() };
+  const deps = { appName: 'IDX', isDev, send: (c: MenuCommand) => { sent.push(c); }, newWindow: vi.fn(), reopenClosedWindow: vi.fn(), toggleWindowLock: vi.fn(), checkForUpdates: vi.fn(), openExternal: vi.fn() };
   const items = flat(buildAppMenuTemplate(deps));
   const run = (accel: string): void => { (items.find((i) => i.accelerator === accel)?.click as (() => void) | undefined)?.(); };
   return { sent, deps, items, run };

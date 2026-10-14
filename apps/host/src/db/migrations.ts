@@ -229,4 +229,11 @@ export const migrations: readonly string[] = [
   UPDATE projects SET quick = 1 WHERE kind = 'sandbox' AND pinned = 0
     AND (SELECT COUNT(*) FROM sessions s WHERE s.project_id = projects.id AND s.archived = 0 AND s.kind != 'shell') <= 1;
   `,
+  // v14 (IDX-174): when and why something was archived ('you' | 'idle'), so the Archive page can say. NULL = before this.
+  `
+  ALTER TABLE projects ADD COLUMN archived_at INTEGER;
+  ALTER TABLE projects ADD COLUMN archived_reason TEXT;
+  ALTER TABLE sessions ADD COLUMN archived_at INTEGER;
+  ALTER TABLE sessions ADD COLUMN archived_reason TEXT;
+  `,
 ];

@@ -858,6 +858,8 @@ export const UPDATE_PILL = {
 export const RENDERER = {
   settleAfterMs: 24 * 60 * 60 * 1000,
   toastDurationMs: 5000,
+  /** IDX-174: the "Archived · Undo · View archived" toast stays this long; a chat's host archive waits it out (Undo). */
+  archiveToastMs: 8000,
   tooltipDelayMs: 500,
   /** IDX-61: panels, the drawer and the sidebar slide in only when opened this long after the window loaded (never at launch or restore). */
   motionSettleMs: 1000,
@@ -968,7 +970,7 @@ export const LISTS = {
  */
 export const LIST_CAPS = {
   /** ⌘K with an empty query: rows per group (a typed query ranks everything, up to RENDERER.paletteLimit). */
-  palette: { Projects: 8, Chats: 12, 'From terminal': 8, Commands: 60, Messages: 20 },
+  palette: { Projects: 8, Chats: 12, 'From terminal': 8, Commands: 60, Messages: 20, Archived: 8 },
   /** "Waiting on you" rows before "Show all N"; expanded, the rail scrolls inside this many rows. */
   railRows: 5,
   railExpandedRows: 12,
@@ -1634,6 +1636,8 @@ export const SHORTCUTS = [
   { id: 'palette.close', keys: ['esc'], label: 'Close the palette', scope: 'palette' },
   // IDX-76: in the project / chat browsers (and ⌘K's project rows): open the highlighted row in a new window.
   { id: 'palette.openNewWindow', keys: ['mod+enter'], label: 'Open the result in a new window', scope: 'palette' },
+  // IDX-165: same rows: a project or chat open in another window MOVES into this one (one project, one window).
+  { id: 'palette.bringHere', keys: ['alt+enter'], label: 'Bring the result into this window', scope: 'palette' },
   // Find bar (⌘F). Handled by chat/FindBar.tsx.
   { id: 'find.next', keys: ['enter'], label: 'Next match', scope: 'find' },
   { id: 'find.prev', keys: ['shift+enter'], label: 'Previous match', scope: 'find' },
@@ -1689,7 +1693,7 @@ export const SHORTCUT_GUIDE: Readonly<Record<ShortcutId, ShortcutGuideInfo>> = {
   'composer.send': G('chat'), 'composer.redirect': G('chat'), 'composer.newline': G('chat'), 'composer.history': G('chat'),
   'composer.mention': G('chat'), 'composer.command': G('chat'), 'composer.menu': G('chat'),
   'permission.allow': G('chat'), 'permission.always': G('chat'), 'permission.deny': G('chat'),
-  'palette.move': G('everywhere'), 'palette.open': G('everywhere'), 'palette.close': G('everywhere'), 'palette.openNewWindow': G('everywhere'),
+  'palette.move': G('everywhere'), 'palette.open': G('everywhere'), 'palette.close': G('everywhere'), 'palette.openNewWindow': G('everywhere'), 'palette.bringHere': G('everywhere'),
   'find.next': G('chat'), 'find.prev': G('chat'), 'find.close': G('chat'),
   'browser.find': G('browser', true), 'browser.zoomIn': G('browser', true), 'browser.zoomOut': G('browser', true), 'browser.zoomReset': G('browser', true),
   'browser.reload': G('browser', true), 'browser.hardReload': G('browser', true), 'browser.devtools': G('browser', true), 'browser.device': G('browser'),
@@ -2369,3 +2373,79 @@ export const MENUS = {
   typeaheadResetMs: 700,
 } as const;
 
+
+// ---- Trust & permissions (IDX-169, IDX-170) ----
+
+export const TRUST_LEVEL_IDS = ['careful', 'balanced', 'full'] as const;
+export type TrustLevelId = (typeof TRUST_LEVEL_IDS)[number];
+/** A new install asks for the risky things only: edits inside the project are accepted. */
+export const DEFAULT_TRUST_LEVEL: TrustLevelId = 'balanced';
+
+/**
+ * The one control Settings ▸ Trust & permissions and a project's Trust menu offer. A level is a plain-words name for an
+ * IDX permission mode; the CLI-specific mapping (Claude acceptEdits / bypassPermissions, Gemini auto_edit / yolo) is the
+ * existing mode table (`toSdkMode`, `GEMINI_CLI.acpModes`). Verified: Claude Code 2.1.295, Gemini CLI 0.64.0.
+ */
+export const TRUST_LEVELS: Readonly<Record<TrustLevelId, {
+  readonly label: string; readonly summary: string; readonly mode: PermissionModeId; readonly claude: string; readonly gemini: string;
+}>> = {
+  careful: { label: 'Careful', summary: 'Asks before every risky step.', mode: 'ask', claude: 'default', gemini: 'default' },
+  balanced: { label: 'Balanced', summary: 'Accepts file edits inside the project; asks for commands and anything outside it.', mode: 'accept-edits', claude: 'acceptEdits', gemini: 'auto_edit' },
+  full: { label: 'Full access', summary: 'Never asks in your projects.', mode: 'bypass', claude: 'bypassPermissions', gemini: 'yolo (Gemini only allows it in a trusted folder; IDX trusts the folder)' },
+};
+
+/**
+ * ticket 169: IDX mode → `claude --permission-mode` value for a terminal (claude 2.1.295 --help choices: acceptEdits, auto,
+ * bypassPermissions, manual, dontAsk, plan). Ask first is `manual`: without a flag a terminal falls back to the user's own
+ * global default, which is how a Bypass chat once opened in Auto.
+ */
+export const CLAUDE_TERMINAL_MODE: Readonly<Record<PermissionModeId, string>> = {
+  ask: 'manual', 'accept-edits': 'acceptEdits', plan: 'plan', auto: 'auto', 'dont-ask': 'dontAsk', bypass: 'bypassPermissions',
+};
+
+export function trustLevelMode(level: TrustLevelId): PermissionModeId { return TRUST_LEVELS[level].mode; }
+/** The level a mode is exactly equal to, or null for Plan / Auto / Don't ask (shown as "Custom"). */
+export function trustLevelOfMode(mode: PermissionModeId): TrustLevelId | null {
+  return TRUST_LEVEL_IDS.find((l) => TRUST_LEVELS[l].mode === mode) ?? null;
+}
+
+export const TRUST = {
+  section: 'Trust & permissions',
+  fullRisk: 'Full access runs every command and edits any file without asking. Use it only in folders you trust.',
+  fullConfirmTitle: 'Turn on Full access?',
+  rememberChoice: 'Remember for this project',
+  projectMenuLabel: 'Trust',
+  /** The Claude config file with `projects[<folder>].hasTrustDialogAccepted` (under CLAUDE_CONFIG_DIR when set, else home). */
+  claudeStateFile: '.claude.json',
+  claudeTrustKey: 'hasTrustDialogAccepted',
+  /** Gemini CLI 0.64: `<GEMINI_CLI_HOME or home>/.gemini/trustedFolders.json`, `{ "<folder>": "TRUST_FOLDER" }`. */
+  geminiTrustFile: ['.gemini', 'trustedFolders.json'] as readonly string[],
+  geminiTrustValue: 'TRUST_FOLDER',
+  /** Project-local rules Claude Code keeps when "Always allow" is picked (SDK `localSettings` destination). */
+  claudeLocalSettings: ['.claude', 'settings.local.json'] as readonly string[],
+  backupSuffix: '.idx-backup',
+  /** A rewritten file keeps its permission bits (these); a new one gets DATA_PERMISSIONS.fileMode. */
+  permBits: 0o777,
+  /** Privacy & Security panes (System Settings URL scheme), the only ones IDX links to. */
+  panes: {
+    fullDisk: { label: 'Full Disk Access', url: 'x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles' },
+    files: { label: 'Files & Folders', url: 'x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders' },
+    notifications: { label: 'Notifications', url: 'x-apple.systempreferences:com.apple.Notifications-Settings.extension' },
+    privacy: { label: 'Privacy & Security', url: 'x-apple.systempreferences:com.apple.preference.security' },
+  },
+  /** A path only a process with Full Disk Access can list; denied silently, FDA never shows a prompt. */
+  fullDiskProbe: ['Library', 'Safari'] as readonly string[],
+  guide: {
+    title: 'macOS permissions',
+    best: 'The one fix: give IDX Full Disk Access once. macOS then stops asking about Desktop, Documents, Downloads and drives, for IDX and for the Claude and Gemini programs it starts.',
+    granted: 'Full Disk Access is on.',
+    notGranted: 'Full Disk Access is off.',
+    unknown: 'Could not tell whether Full Disk Access is on.',
+    never: 'IDX never asks for Screen Recording, Camera, Microphone, Accessibility or Automation.',
+    open: 'Open Full Disk Access',
+    openPrivacy: 'Open Privacy & Security',
+    introTitle: 'Fewer macOS prompts',
+    introBody: 'macOS asks the first time an app reads Desktop, Documents, Downloads or a drive. Give IDX Full Disk Access once and those questions stop.',
+    skip: 'Skip for now',
+  },
+} as const;

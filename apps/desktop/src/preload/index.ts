@@ -60,7 +60,10 @@ const bridge: IdxBridge = {
   window: {
     getState: () => invoke<WindowState | null>(IPC.windowGetState),
     update: (patch: WindowPatch) => invoke<void>(IPC.windowUpdate, patch),
-    moveProject: (projectId, to) => invoke<MoveOutcome>(IPC.windowMoveProject, projectId, to),
+    moveProject: (projectId, to, opts) => invoke<MoveOutcome>(IPC.windowMoveProject, projectId, to, ...(opts ? [opts] : [])),
+    setLocked: (locked) => invoke<{ ok: boolean; reason?: string }>(IPC.windowSetLocked, locked),
+    list: () => invoke<Array<{ id: string; projectIds: string[]; locked: boolean }>>(IPC.windowList),
+    onUnlockPrompt: (cb) => subscribe<{ projectId: string }>(IPC.unlockPrompt, cb),
     openNew: (projectIds = []) => invoke<string>(IPC.windowOpenNew, projectIds),
     focusProject: (projectId) => invoke<boolean>(IPC.windowFocusProject, projectId),
     openPlace: (projectId, opts) => invoke<{ here: boolean; windowId: string }>(IPC.windowOpenPlace, projectId, opts ?? {}),

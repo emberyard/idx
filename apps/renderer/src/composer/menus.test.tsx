@@ -99,7 +99,7 @@ describe('composer menus', () => {
     // IDX-94: once the session exists the chip is fixed (disabled, no chevron) but keeps the account name.
     expect(profile).toHaveTextContent('Personal');
     expect(profile).toHaveAttribute('data-locked', 'true');
-    expect(profile.getAttribute('title')).toBe('Account: Personal (fixed for this chat)');
+    expect(profile.getAttribute('title')).toBe('Account: Personal (fixed for this chat: a conversation stays on the account it started with; start a new chat to use another)');
   });
   it('before the first send the profile chip shows its name and can change', async () => {
     renderWithIdx(<Composer />, { client: host(), state: { ...state(), activeSessionByProject: {} } });

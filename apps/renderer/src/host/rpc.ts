@@ -86,6 +86,8 @@ export interface RpcMap {
   'project.list': { params: { includeArchived?: boolean }; result: Project[] };
   /** Settings ▸ Archive ▸ Restore: un-archive without opening (no tab, no lastOpenedAt bump). */
   'project.unarchive': { params: { projectId: string }; result: Project };
+  /** ticket 174: the one-time "N idle sandboxes archived" notice (the first window to ask gets the count, then 0). */
+  'archive.takeNotice': { params: Empty; result: { idleSandboxes: number } };
   'project.create': { params: { path: string }; result: Project };
   /** ticket 109: `asProject` = New sandbox (listed under Projects); omitted = a quick chat's sandbox. `gitInit` defaults on. */
   'project.createSandbox': { params: { asProject?: boolean; gitInit?: boolean }; result: Project };
@@ -219,6 +221,11 @@ export interface RpcMap {
   /** Where saved keys live: `keychain` on macOS once the app has unlocked the host. */
   'secrets.status': { params: Empty; result: SecretsStatus };
   /** ticket 114 (temporary): Pick projects from Yantra; see yantra-import/. */
+  'trust.folder': { params: { projectId: string }; result: { claude: 'trusted' | 'already' | 'skipped' | 'error'; gemini: 'trusted' | 'already' | 'skipped' | 'error' } };
+  'trust.rules': { params: Empty; result: { rules: Array<{ projectId: string; projectName: string; rule: string }> } };
+  'trust.removeRule': { params: { projectId: string; rule: string }; result: { removed: boolean } };
+  'permissions.macos': { params: Empty; result: { platform: string; fullDisk: 'granted' | 'denied' | 'unknown' } };
+  'permissions.openPane': { params: { pane: 'fullDisk' | 'files' | 'notifications' | 'privacy' }; result: { ok: true } };
   'yantra.detect': { params: Empty; result: { found: boolean } };
   'yantra.projects': { params: Empty; result: { found: boolean; projects: YantraProject[] } };
   'yantra.add': { params: { paths: string[] }; result: { added: Project[]; already: Project[]; skipped: Array<{ path: string; reason: string }> } };

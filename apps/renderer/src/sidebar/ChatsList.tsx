@@ -14,7 +14,7 @@ import { chatSecondary } from '../browse/chatLabel';
 import { preload } from '../host/preload';
 import { useOpenInEntries } from '../lib/editor';
 import { PROJECT_MIME } from '../shell/drag';
-import { placeMenu } from '../shell/placeMenu';
+import { placeMenu, placeTargets } from '../shell/placeMenu';
 import { ShowAllChats } from './ProjectRow';
 import { RowActions, disarmDrag, pressToDrag } from './RowActions';
 import { useStableOrder } from './stableOrder';
@@ -26,6 +26,7 @@ import { glyphFor } from './status';
  */
 function ChatRowView({ row, active, now, onOpen, duplicate }: { row: ChatRow; active: boolean; now: number; onOpen: () => void; duplicate: boolean }) {
   const actions = useActions();
+  const store = useIdxStore();
   const openIn = useOpenInEntries();
   const busy = useIdx((s) => isProjectBusy(s, row.project.id));
   const [menuOpen, setMenuOpen] = useState(false);
@@ -65,7 +66,7 @@ function ChatRowView({ row, active, now, onOpen, duplicate }: { row: ChatRow; ac
         </span>
       </button>
       <RowActions label="Chat actions" menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots} className="top-1.5"
-        onOpenWindow={openWindow} entries={() => placeMenu(row.project, actions, { rename: () => setRenaming(true), openIn })} />
+        onOpenWindow={openWindow} entries={() => placeMenu(row.project, actions, { rename: () => setRenaming(true), openIn, places: placeTargets(store.getState(), row.project.id) })} />
     </li>
   );
 }

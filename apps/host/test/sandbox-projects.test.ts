@@ -136,6 +136,23 @@ describe('IDX-108/109 sandbox projects', () => {
     expect(projects.get(pinned.id).archived).toBe(false);
   });
 
+  it('ticket 174: archive records when and why; the idle sweep says "idle"; restore clears both; the notice is handed out once', async () => {
+    const projects = new ProjectService(env.deps);
+    const mine = await projects.createSandbox({ asProject: true });
+    const idle = await projects.createSandbox({ asProject: true });
+    expect(projects.archive(mine.id)).toMatchObject({ archived: true, archivedReason: 'you', archivedAt: expect.any(Number) });
+    env.tick(30 * 86_400_000);
+    projects.noteIdleSweep(projects.archiveIdleSandboxes(14).length);
+    expect(projects.get(idle.id)).toMatchObject({ archived: true, archivedReason: 'idle' });
+    expect(projects.get(mine.id)).toMatchObject({ archivedReason: 'you' });
+    expect(projects.takeIdleSweepCount()).toBe(1);
+    expect(projects.takeIdleSweepCount()).toBe(0);
+    const back = projects.unarchive(idle.id);
+    expect(back.archived).toBe(false);
+    expect(back.archivedAt).toBeUndefined();
+    expect(back.archivedReason).toBeUndefined();
+  });
+
   it('delete (Settings ▸ Archive): only archived; a sandbox loses its folder and chats, a repo keeps its folder', async () => {
     const projects = new ProjectService(env.deps);
     const sandbox = await projects.createSandbox({ asProject: true });

@@ -146,12 +146,12 @@ it('Archive hides the tab (folder untouched), switches away from it, and Undo br
   const { useToasts } = await import('../ui/Toast');
   const { user, client, store } = renderWithIdx(<ProjectStrip />, { state });
   await menuFor(/^idx/);
-  await user.click(screen.getByRole('menuitem', { name: /^Archive/ }));
+  await user.click(screen.getByRole('menuitem', { name: /^Archive project/ }));
   expect(client.calls).toContainEqual({ method: 'project.archive', params: { projectId: 'p1' } });
   expect(screen.queryByRole('tab', { name: /^idx/ })).toBeNull();
   expect(store.getState().activeProjectId).toBe('p2');
   const t = useToasts.getState().items.at(-1);
-  expect(t?.title).toBe('Archived idx');
+  expect(t?.title).toBe('Archived “idx”');
   expect(t?.action?.label).toBe('Undo');
   t?.action?.onClick();
   await screen.findByRole('tab', { name: /^idx/ });
@@ -189,14 +189,13 @@ it('ticket 108: Keep as project… and Discard are offered for sandboxes only; a
 
 it('Move to … names other windows after their projects, not "Window 2"', async () => {
   const st = { ...state, projects: { ...state.projects, p3: mkp({ id: 'p3', name: 'site' }), p4: mkp({ id: 'p4', name: 'notes' }) } };
-  const win = (id: string, projectIds: string[]) => ({ id, bounds: { x: 0, y: 0, width: 1, height: 1 }, projectIds, activeProjectId: null, layout: { sidebarOpen: true, rightPanel: { open: false, tab: 'files' as const } } });
-  const { user, client } = renderWithIdx(<ProjectStrip />, { state: st });
-  client.handlers['window.list'] = () => [win('w1', ['p1', 'p2']), win('w2', ['p3', 'p4']), win('w3', [])];
+  const { user } = renderWithIdx(<ProjectStrip />, { state: { ...st, openByWindow: { w1: ['p1', 'p2'], w2: ['p3', 'p4'], w3: [] }, windowLocks: { w3: true } } });
   await menuFor(/sandbox-7/);
   await user.click(await screen.findByRole('menuitem', { name: 'Move to site, notes' }));
   expect(pm().moveProject).toHaveBeenCalledWith('p2', { kind: 'window', windowId: 'w2', index: Number.MAX_SAFE_INTEGER });
   await menuFor(/sandbox-7/);
-  expect(await screen.findByRole('menuitem', { name: 'Move to Window 3' })).toBeInTheDocument();
+  // ticket 165: a locked window is listed too (with a lock; moving there asks to unlock).
+  expect(await screen.findByRole('menuitem', { name: /Move to Window 3/ })).toBeInTheDocument();
 });
 
 it('the tab menu is keyboard-operable: Shift+F10 / the Menu key open it, arrows + Enter pick, Esc returns to the tab', async () => {

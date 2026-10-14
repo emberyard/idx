@@ -172,6 +172,8 @@ export interface HandoffTarget {
   cliPath?: string | undefined;
   /** IDX-115: no transcript exists yet: the terminal starts the conversation with `claude --session-id <id>`. */
   fresh?: boolean | undefined;
+  /** ticket 169: the chat's current permission mode (live, including mid-chat changes) so the terminal starts in it. */
+  permissionMode?: PermissionMode | undefined;
 }
 
 const isClaudeDriver = (d: SessionDriver): d is ClaudeSessionDriver =>
@@ -364,11 +366,12 @@ export class SessionService {
   }
 
   async archive(id: string): Promise<Session> {
-    this.get(id);
+    // ticket 174: archiving is not activity: the chat keeps its place in every list, so Restore puts it back where it was.
+    const { lastEventAt } = this.get(id);
     this.stopFollow(id); // IDX-77: an archived chat is not followed (the lock stays until its terminal ends)
     await this.stop(id);
     this.setStatus(id, 'idle');
-    return this.update(id, { archived: true });
+    return this.update(id, { archived: true, archivedAt: this.deps.now(), archivedReason: 'you', lastEventAt });
   }
 
   /** Settings ▸ Archive ▸ Restore. Not resumed here: the next send resumes it. A hidden project comes back with it. */
@@ -376,7 +379,7 @@ export class SessionService {
     const session = this.get(id);
     if (this.deps.projects.get(session.projectId).archived) this.deps.projects.unarchive(session.projectId);
     if (!session.archived) return session;
-    const restored = this.update(id, { archived: false });
+    const restored = this.update(id, { archived: false, archivedAt: undefined, archivedReason: undefined });
     if (restored.handoff) this.startFollow(id);
     // IDX-110: a restored chat next to another one in a quick chat lists it under Projects.
     this.graduateIfMany(session.projectId, session.kind);
@@ -833,7 +836,8 @@ export class SessionService {
     this.update(id, {});
     this.startFollow(id);
     this.deps.log(`session ${id}: continuing in terminal${terminalId ? ` ${terminalId}` : ''}`);
-    return target;
+    const mode = this.get(id).permissionMode;
+    return mode ? { ...target, permissionMode: mode } : target;
   }
 
   /** IDX-77: Return to chat closes the terminal that holds a chat; wired by the host once terminals exist. */
@@ -1362,7 +1366,10 @@ export class SessionService {
       }),
       on('messageRemoved', (r) => { this.emit(sessionId, { type: 'message_removed', messageId: r.id }); }),
       on('providerSession', (e) => { this.update(sessionId, { providerSessionId: e.providerSessionId }); }),
-      on('init', (info) => this.deps.log(`session ${sessionId}: claude ${info.claudeCodeVersion}, model ${info.model}`)),
+      on('init', (info) => {
+        this.deps.log(`session ${sessionId}: claude ${info.claudeCodeVersion}, model ${info.model}`);
+        this.syncGeminiModel(sessionId, info.model);
+      }),
       on('checkpoint', (c) => {
         const message = this.store.setCheckpoint(c.messageId, c.checkpointId);
         if (message?.sessionId === sessionId) this.emit(sessionId, { type: 'message', message });
@@ -1417,8 +1424,22 @@ export class SessionService {
     return parts.map((p) => {
       if (p.type !== 'usage') return p;
       const model = p.model ?? chatModel;
-      return { ...p, profileId: p.profileId ?? session.profileId, ...(model === undefined ? {} : { model }) };
+      // ticket 166: the request stays beside the real model (the chip's value, an agent-picks alias included).
+      const requestedModel = p.requestedModel ?? session.model ?? (session.kind === 'gemini' ? MODELS.autoAlias : MODELS.defaultAlias);
+      return { ...p, profileId: p.profileId ?? session.profileId, ...(model === undefined ? {} : { model }), ...(requestedModel === undefined ? {} : { requestedModel }) };
     });
+  }
+
+  /**
+   * ticket 166: a Gemini chat shows the model its CLI really runs. The CLI takes a model by set_model; when it did not
+   * take the chat's one (not listed, refused), the chat's model becomes what runs, so the chip never names a model that is
+   * not answering. (Claude keeps its alias: the SDK reports a resolved id for it, not a refusal.)
+   */
+  private syncGeminiModel(sessionId: string, running: string): void {
+    const s = this.store.getSession(sessionId);
+    if (!s || s.kind !== 'gemini' || running === '' || s.model === undefined || isAgentDefault(s.model) || s.model === running) return;
+    this.deps.log(`session ${sessionId}: gemini runs ${running}, not ${s.model}; the chat now shows ${running}`);
+    this.update(sessionId, { model: running });
   }
 
   /** IDX-67: send → first streamed token, once per send (a missing delta stream records nothing). */

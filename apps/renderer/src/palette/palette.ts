@@ -3,7 +3,7 @@ import { fuzzyScore } from '../lib/fuzzy';
 
 export interface PaletteItem {
   id: string;
-  group: 'Projects' | 'Chats' | 'From terminal' | 'Commands' | 'Messages';
+  group: 'Projects' | 'Chats' | 'From terminal' | 'Commands' | 'Messages' | 'Archived';
   label: string;
   hint?: string;
   keys?: string;
@@ -12,8 +12,12 @@ export interface PaletteItem {
   run: () => void;
   /** ticket 76: ⌘↵ opens the result in a new window (projects and chats). */
   runNewWindow?: () => void;
+  /** ticket 174: shown as a tag after the label (an archived item says so). */
+  tag?: string;
+  /** ticket 165: ⌥↵ brings the result here (a project open in another window MOVES into this one). */
+  runBringHere?: () => void;
 }
-const GROUP_ORDER = { Projects: 0, Chats: 1, 'From terminal': 2, Commands: 3, Messages: 4 } as const;
+const GROUP_ORDER = { Projects: 0, Chats: 1, 'From terminal': 2, Commands: 3, Messages: 4, Archived: 5 } as const;
 const recencyBoost = (recency: number, now: number) => (recency > 0 ? Math.max(0, RENDERER.paletteRecencyMaxBoost - (now - recency) / DAY_MS) : 0);
 
 /**

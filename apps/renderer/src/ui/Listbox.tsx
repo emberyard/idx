@@ -1,9 +1,10 @@
 import { MENUS } from '#config';
 import { type ReactNode, useEffect } from 'react';
 import { cn } from '../lib/cn';
+import { Badge } from './Badge';
 import { Kbd } from './Kbd';
 
-export interface ListboxOption { id: string; label: string; description?: string; icon?: ReactNode; keys?: string; group?: string }
+export interface ListboxOption { id: string; label: string; description?: string; icon?: ReactNode; keys?: string; group?: string; /** ticket 174: a small tag after the label (e.g. Archived). */ tag?: string }
 
 export function moveActive(options: readonly ListboxOption[], activeId: string | null, delta: number): string | null {
   if (options.length === 0) return null;
@@ -59,6 +60,7 @@ export function Listbox({ id, label, options, activeId, onActiveChange, onSelect
             >
               {o.icon}
               <span className={o.description ? 'min-w-0 max-w-3/5 shrink-0 truncate' : 'min-w-0 flex-1 truncate'}>{o.label}</span>
+              {o.tag ? <Badge>{o.tag}</Badge> : null}
               {o.description ? <span className="min-w-0 flex-1 truncate text-right text-xs text-muted-foreground">{o.description}</span> : null}
               {o.keys ? <Kbd keys={o.keys} /> : null}
             </div>

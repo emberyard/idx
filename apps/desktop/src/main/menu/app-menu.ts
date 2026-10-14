@@ -10,6 +10,8 @@ export interface AppMenuDeps {
   newWindow(): void;
   /** Polish A: Window ▸ Reopen Closed Window. */
   reopenClosedWindow(): void;
+  /** Ticket 165: Window ▸ Lock Window to Its Project (toggles the focused window's opt-in lock). */
+  toggleWindowLock(): void;
   checkForUpdates(): void;
   openExternal(url: string): void;
 }
@@ -136,6 +138,7 @@ export function buildAppMenuTemplate(d: AppMenuDeps): MenuItemConstructorOptions
         { role: 'zoom' },
         sep,
         { label: 'Reopen Closed Window', click: () => d.reopenClosedWindow() },
+        { label: 'Lock Window to Its Project', click: () => d.toggleWindowLock() },
         sep,
         { role: 'front' },
       ],

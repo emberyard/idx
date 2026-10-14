@@ -14,7 +14,8 @@ export interface PickFolderOptions { purpose?: 'add' | 'keep' | undefined; title
 export interface PanelRect { x: number; y: number; width: number; height: number }
 export interface WindowState { id: string; projectIds: string[]; activeProjectId: string | null; layout: unknown }
 export interface WindowPatch { projectIds?: string[] | undefined; activeProjectId?: string | null | undefined; layout?: unknown }
-export type MoveOutcome = { ok: true; windowId: string } | { ok: false; reason: string };
+/** `needsUnlock`: the target window is locked; main asked its user to unlock (IDX-165). */
+export type MoveOutcome = { ok: true; windowId: string } | { ok: false; reason: string; needsUnlock?: true; windowId?: string };
 /** IDX-7: what can be popped out of a project window (protocol `ViewSpec`). */
 export type ViewKind = 'session' | 'terminal' | 'diff' | 'file' | 'browser';
 export interface ViewRef { sessionId?: string | undefined; terminalId?: string | undefined; launch?: unknown; path?: string | undefined; tabId?: string | undefined }
@@ -158,7 +159,13 @@ export interface IdxBridge {
     /** The only way the renderer persists projectIds / activeProjectId / layout. */
     update(patch: WindowPatch): Promise<void>;
     /** "Move to window" (menu or programmatic). Use 'new' to tear off into a new window. */
-    moveProject(projectId: string, to: string | 'new'): Promise<MoveOutcome>;
+    moveProject(projectId: string, to: string | 'new', opts?: { unlock?: boolean }): Promise<MoveOutcome>;
+    /** IDX-165: lock this window to its one project (opt-in), or unlock it. */
+    setLocked(locked: boolean): Promise<{ ok: boolean; reason?: string }>;
+    /** IDX-165: project windows, newest state, with their lock (the "Move to Window" lists). */
+    list(): Promise<Array<{ id: string; projectIds: string[]; locked: boolean }>>;
+    /** IDX-165: a move or Bring Here targeted this locked window: ask to unlock. */
+    onUnlockPrompt(cb: (p: { projectId: string }) => void): Unsubscribe;
     openNew(projectIds?: string[]): Promise<string>;
     /** Brings forward the other window that holds this project (true), or false when none does. Never moves it. */
     focusProject(projectId: string): Promise<boolean>;
@@ -167,7 +174,7 @@ export interface IdxBridge {
      * (`here: true`, the renderer adds the tab); else a new window for it. `newWindow` forces a new window.
      */
     /** IDX-104: `newChat` = the window that ends up holding the project (not this one) starts a new chat there. */
-    openPlace(projectId: string, opts?: { newWindow?: boolean; sessionId?: string; newChat?: boolean }): Promise<{ here: boolean; windowId: string }>;
+    openPlace(projectId: string, opts?: { mode?: 'default' | 'newWindow' | 'bringHere'; newWindow?: boolean; sessionId?: string; newChat?: boolean }): Promise<{ here: boolean; windowId: string }>;
     /** Polish A: reopens the last window the user closed this run (true), or false when there is none. */
     reopenClosed(): Promise<boolean>;
     /**

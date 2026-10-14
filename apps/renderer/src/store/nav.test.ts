@@ -34,8 +34,8 @@ describe('ticket 108/110: a quick chat is a project: ⌘T and Fork just work', (
   it('⌘T starts a second chat right away (no dialog); the host lists the quick chat under Projects', async () => {
     const { store, host, actions } = quickChatSetup();
     // The tab in front is the quick chat's only (non-blank) chat: ⌘T adds another one.
-    const made = await actions.newSession();
-    expect(made?.id).toBe('new');
+    await actions.newSession();
+    await actions.send({ text: 'hi', attachments: [], mode: 'send' });
     expect(host.calls.find((c) => c.method === 'session.create')?.params).toMatchObject({ projectId: 'c1' });
     expect(store.getState().activeSessionByProject.c1).toBe('new');
     expect(host.calls.map((c) => c.method)).not.toContain('project.saveAsProject');
@@ -72,6 +72,8 @@ describe('ticket 108/110: a quick chat is a project: ⌘T and Fork just work', (
     const { store, host, actions } = quickChatSetup();
     store.setState((s) => ({ projects: { c1: { ...s.projects.c1!, kind: 'repo' } } }));
     await actions.newSession();
+    expect(host.calls.some((c) => c.method === 'session.create')).toBe(false); // a draft until the first send
+    await actions.send({ text: 'hi', attachments: [], mode: 'send' });
     expect(host.calls.some((c) => c.method === 'session.create')).toBe(true);
     actions.dispose();
   });

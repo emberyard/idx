@@ -5,11 +5,11 @@ import type { Project } from '../host/rpc';
 import { preload } from '../host/preload';
 import { useOpenInEntries } from '../lib/editor';
 import { SandboxBadge } from '../shell/PlaceIcon';
-import { placeMenu, placeNoun } from '../shell/placeMenu';
+import { placeMenu, placeNoun, placeTargets } from '../shell/placeMenu';
 import { cn } from '../lib/cn';
 import { isContextMenuKey } from '../lib/dom';
 import { formatAge, formatShortcut } from '../lib/format';
-import { useActions, useIdx } from '../store/context';
+import { useActions, useIdx, useIdxStore } from '../store/context';
 import { chatSections, projectLabel, projectChats, projectSummary, selectActiveSessionId } from '../store/selectors';
 import { Badge, StatusGlyph, Truncate } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
@@ -26,6 +26,7 @@ import { useStableOrder } from './stableOrder';
  */
 export function ProjectRow({ project, now, pin }: { project: Project; now: number; pin?: { first: boolean; last: boolean } }) {
   const actions = useActions();
+  const store = useIdxStore();
   const openIn = useOpenInEntries();
   const expanded = useIdx((s) => s.nav.expanded.includes(project.id));
   const active = useIdx((s) => s.activeProjectId === project.id && s.view === 'chat');
@@ -46,7 +47,13 @@ export function ProjectRow({ project, now, pin }: { project: Project; now: numbe
   const pinnedOrder = useStableOrder(useMemo(() => sections.pinned.map((x) => x.id), [sections.pinned]));
   const order = useStableOrder(useMemo(() => sections.active.map((x) => x.id), [sections.active]));
   const shown = [...pinnedOrder, ...order].flatMap((id) => { const x = byId.get(id); return x ? [x] : []; });
-  const open = () => { actions.toggleExpanded(project.id, true); void actions.openChat(project.id); };
+  // ticket 165: ⌘-click opens it in a new window, ⌥-click brings it here (it moves; one project, one window).
+  const open = (e: { metaKey: boolean; altKey: boolean }) => {
+    if (e.metaKey) { void actions.openProjectWindow(project.id); return; }
+    if (e.altKey) { void actions.bringProjectHere(project.id); return; }
+    actions.toggleExpanded(project.id, true);
+    void actions.openChat(project.id);
+  };
   // Waiting: the count badge says it (no second marker); working: the dot.
   const status = summary.status === 'working' ? { kind: 'working' as const, label: 'Working' } : null;
   if (renaming) {
@@ -85,7 +92,7 @@ export function ProjectRow({ project, now, pin }: { project: Project; now: numbe
           </button>
         </div>
         <RowActions label="Project actions" menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots} className="top-1.5"
-          onOpenWindow={() => void actions.openProjectWindow(project.id)} entries={() => placeMenu(project, actions, { rename: () => setRenaming(true), pin, openIn })} />
+          onOpenWindow={() => void actions.openProjectWindow(project.id)} entries={() => placeMenu(project, actions, { rename: () => setRenaming(true), pin, openIn, places: placeTargets(store.getState(), project.id) })} />
       </div>
       {expanded ? (
         <div className="ml-3 flex flex-col gap-0.5 border-l border-sidebar-border pl-1">

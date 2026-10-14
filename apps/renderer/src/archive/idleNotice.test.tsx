@@ -1,0 +1,36 @@
+import { waitFor } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { createFakeHost } from '../test/fakeHost';
+import { renderWithIdx } from '../test/render';
+import { useToasts } from '../ui/Toast';
+import { placeMenu } from '../shell/placeMenu';
+import { makeProject } from '../test/fixtures';
+import { useIdleArchiveNotice } from './useIdleArchiveNotice';
+
+function Probe() { useIdleArchiveNotice(); return null; }
+
+describe('ticket 174: nothing disappears silently', () => {
+  it('says once how many idle sandboxes were archived, with a View action that opens the Archive', async () => {
+    useToasts.setState({ items: [] });
+    const { store } = renderWithIdx(<Probe />, { client: createFakeHost({ 'archive.takeNotice': () => ({ idleSandboxes: 3 }) }), state: { boot: { status: 'ready' } as never } });
+    await waitFor(() => expect(useToasts.getState().items.map((t) => t.title)).toEqual(['3 idle sandboxes archived']));
+    useToasts.getState().items[0]!.action!.onClick();
+    expect(store.getState().view).toBe('archive');
+  });
+  it('is silent when nothing was archived', async () => {
+    useToasts.setState({ items: [] });
+    const client = createFakeHost({ 'archive.takeNotice': () => ({ idleSandboxes: 0 }) });
+    renderWithIdx(<Probe />, { client, state: { boot: { status: 'ready' } as never } });
+    await waitFor(() => expect(client.calls.some((c) => c.method === 'archive.takeNotice')).toBe(true));
+    expect(useToasts.getState().items).toEqual([]);
+  });
+  it("the project's own menu has Archived chats in this project (N)", () => {
+    const calls: unknown[] = [];
+    const actions = { archivedCount: () => 4, openArchive: (o: unknown) => calls.push(o) } as never;
+    const p = makeProject({ id: 'p1', name: 'site', kind: 'repo' });
+    const entry = placeMenu(p, actions, { rename: () => undefined, openIn: () => [] }).find((e) => e.kind === 'item' && e.id === 'archived-chats');
+    expect(entry).toMatchObject({ label: 'Archived chats in this project (4)' });
+    (entry as { onSelect(): void }).onSelect();
+    expect(calls).toEqual([{ query: 'site' }]);
+  });
+});

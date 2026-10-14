@@ -133,7 +133,7 @@ describe('IDX-115/116 chats in a terminal tab', () => {
     const plan = await planLaunch({ terminalId: 'term-1', projectId, cwd: env.root, cols: 80, rows: 24, launch: { type: 'claude-handoff', sessionId: s.id } },
       { pauseChatForHandoff: (id, tid) => sessions.pauseForHandoff(id, tid), claudeSettings: () => '/a b/claude-hooks.json' });
     // Still nothing written under that id: start it again (never `--resume` an empty conversation).
-    expect(plan.launchLine).toBe(`command claude --settings '/a b/claude-hooks.json' --session-id ${t.providerSessionId}`);
+    expect(plan.launchLine).toBe(`command claude --settings '/a b/claude-hooks.json' --session-id ${t.providerSessionId} --permission-mode manual`);
   });
 
   it('hook signals drive the chat: permission needs you, answering works, done, typing clears; /clear moves the id', async () => {

@@ -24,6 +24,7 @@ const flag = (name) => {
   return i >= 0 ? argv[i + 1] : undefined;
 };
 const resume = flag('--resume');
+const MODEL = flag('--model') ?? 'fake-large'; // ticket 166: answers as the model it was started with
 const sessionId = resume ?? flag('--session-id') ?? randomUUID();
 const cwd = process.cwd();
 const log = (o) => { if (process.env.FAKE_CLAUDE_LOG) appendFileSync(process.env.FAKE_CLAUDE_LOG, JSON.stringify({ t: Date.now(), pid: process.pid, ...o }) + '\n'); };
@@ -54,6 +55,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   try { m = JSON.parse(line); } catch { return; }
   if (m.type === 'control_request') {
     const sub = m.request?.subtype;
+    log({ event: 'control', subtype: sub, model: m.request?.model, mode: m.request?.mode }); // ticket 166: what IDX asked for
     const response = sub === 'initialize'
       ? { commands: [], agents: [], output_style: 'default', available_output_styles: ['default'], models, account: { email: 'fake@example.invalid', subscriptionType: 'max' } }
       : {};
@@ -63,7 +65,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   if (m.type !== 'user') return;
   if (!inited) {
     inited = true;
-    send({ type: 'system', subtype: 'init', session_id: sessionId, model: 'fake-large', permissionMode: 'default', claude_code_version: '2.1.295', slash_commands: [], tools: [], mcp_servers: [], cwd, apiKeySource: 'none', output_style: 'default', uuid: randomUUID() });
+    send({ type: 'system', subtype: 'init', session_id: sessionId, model: MODEL, permissionMode: 'default', claude_code_version: '2.1.295', slash_commands: [], tools: [], mcp_servers: [], cwd, apiKeySource: 'none', output_style: 'default', uuid: randomUUID() });
   }
   state('running');
   const uuid = m.uuid ?? randomUUID();
@@ -72,10 +74,10 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   const reply = `fake reply to: ${prompt.slice(0, 60)}`;
   const msgId = `msg_${randomUUID()}`;
   writeTurn(uuid, prompt, msgId, reply);
-  send({ type: 'assistant', message: { id: msgId, type: 'message', role: 'assistant', model: 'fake-large', content: [{ type: 'text', text: reply }], stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1 } }, parent_tool_use_id: null, session_id: sessionId, uuid: randomUUID() });
+  send({ type: 'assistant', message: { id: msgId, type: 'message', role: 'assistant', model: MODEL, content: [{ type: 'text', text: reply }], stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1 } }, parent_tool_use_id: null, session_id: sessionId, uuid: randomUUID() });
   send({ type: 'result', subtype: 'success', is_error: false, duration_ms: 5, duration_api_ms: 5, num_turns: 1, result: reply, session_id: sessionId, total_cost_usd: 0, usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 }, modelUsage: {}, permission_denials: [], uuid: randomUUID() });
   state('idle');
-  log({ event: 'turn', sessionId, prompt: prompt.slice(0, 80) });
+  log({ event: 'turn', sessionId, prompt: prompt.slice(0, 80), model: MODEL });
 }).on('close', () => { log({ event: 'eof', sessionId }); process.exit(0); });
 process.on('SIGTERM', () => { log({ event: 'sigterm', sessionId }); process.exit(143); });
 void ballast;

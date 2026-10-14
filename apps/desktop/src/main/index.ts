@@ -225,6 +225,12 @@ async function main(): Promise<void> {
   if (FLAVOR === 'dev' && process.env[C.ENV_TEST_WINDOWS_HOOK] === '1') {
     (globalThis as { __idxWindows?: unknown }).__idxWindows = {
       list: () => windows.describe(),
+      // Ticket 165 placement checks: the one open rule, moves, the lock, and each window's projects.
+      place: (projectId: string, from: string, mode: 'default' | 'newWindow' | 'bringHere') => windows.openPlace(projectId, from, { mode }),
+      move: (projectId: string, to: string, unlock = false) => windows.moveProject(projectId, to, unlock ? { unlock: true } : {}),
+      setLocked: (id: string, on: boolean) => windows.setLocked(id, on),
+      adopt: (id: string, projectId: string) => { const st = windows.getState(id); if (st && !st.projectIds.includes(projectId)) windows.update(id, { projectIds: [...st.projectIds, projectId], activeProjectId: projectId }); },
+      placement: () => windows.list(),
       views: () => host.viewList(),
       close: (id: string) => { factory.browserWindow(id)?.close(); },
       setBounds: (id: string, b: { x: number; y: number; width: number; height: number }) => { factory.browserWindow(id)?.setBounds(b); },
@@ -533,7 +539,7 @@ async function main(): Promise<void> {
     if (!win) return;
     const template = buildProjectMenu({
       currentWindowId: windowId,
-      windows: all.map((w, i) => ({ id: w.id, label: windowLabel(i, w.projectIds.map((p) => projectNames.get(p) ?? p)) })),
+      windows: all.map((w, i) => ({ id: w.id, locked: w.locked, label: windowLabel(i, w.projectIds.map((p) => projectNames.get(p) ?? p)) })),
       projectCountInCurrent: all.find((w) => w.id === windowId)?.projectIds.length ?? 0,
       move: (to) => { windows.moveProject(projectId, to); },
     });
@@ -632,6 +638,7 @@ async function main(): Promise<void> {
       send: sendMenuCommand,
       newWindow: () => { windows.openNew([]); },
       reopenClosedWindow: () => { void windows.reopenClosed(); },
+      toggleWindowLock: () => { const f = windows.focused(); if (f !== undefined) windows.setLocked(f, !windows.isLocked(f)); },
       checkForUpdates: () => updater.check({ manual: true }),
       openExternal: (url) => { void shell.openExternal(url); },
     }))),

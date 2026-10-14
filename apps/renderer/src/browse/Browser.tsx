@@ -2,7 +2,10 @@ import { DAY_MS, keysFor, LISTS, RENDERER } from '#config';
 import { Archive, ArchiveRestore, ArrowLeft, ExternalLink, Pencil, Pin, PinOff, Search } from 'lucide-react';
 import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import type { Project, Session } from '../host/rpc';
+import type { OpenMode } from '../store/actions';
 import { cn } from '../lib/cn';
+import { projectEntry, sessionEntry } from '../archive/entries';
+import { useArchiveOps } from '../archive/useArchive';
 import { formatAge, formatShortcut } from '../lib/format';
 import { useNow } from '../lib/useNow';
 import { glyphFor } from '../sidebar/status';
@@ -54,7 +57,7 @@ function ListHeader({ label, query, setQuery, sort, setSort, onKeyDown, extra, a
 }
 
 /** Arrow keys move the highlighted row (wrapping), ↵ opens it, ⌘↵ opens it in a new window. */
-function useListKeys(count: number, list: React.RefObject<VirtualListHandle | null>, open: (i: number, newWindow: boolean) => void) {
+function useListKeys(count: number, list: React.RefObject<VirtualListHandle | null>, open: (i: number, mode: OpenMode) => void) {
   const [active, setActive] = useState(0);
   useEffect(() => { if (active >= count) setActive(Math.max(0, count - 1)); }, [count, active]);
   const move = (i: number) => { setActive(i); list.current?.scrollToIndex(i); };
@@ -64,13 +67,13 @@ function useListKeys(count: number, list: React.RefObject<VirtualListHandle | nu
     else if (e.key === 'ArrowUp') { e.preventDefault(); move((active - 1 + count) % count); }
     else if (e.key === 'PageDown') { e.preventDefault(); move(Math.min(count - 1, active + LISTS.overscanRows)); }
     else if (e.key === 'PageUp') { e.preventDefault(); move(Math.max(0, active - LISTS.overscanRows)); }
-    else if (e.key === 'Enter') { e.preventDefault(); open(active, e.metaKey); }
+    else if (e.key === 'Enter') { e.preventDefault(); open(active, e.metaKey ? 'newWindow' : e.altKey ? 'bringHere' : 'default'); }
   };
   return { active, setActive, onKeyDown };
 }
 
 function ProjectBrowserRow({ i, now, active, where, onOpen, onHover }: {
-  i: ProjectInfo; now: number; active: boolean; where: 'here' | 'elsewhere' | null; onOpen(newWindow: boolean): void; onHover(): void;
+  i: ProjectInfo; now: number; active: boolean; where: 'here' | 'elsewhere' | null; onOpen(mode: OpenMode): void; onHover(): void;
 }) {
   const actions = useActions();
   const glyph = i.status === 'waiting' ? { kind: 'approval' as const, label: statusText(i) } : i.status === 'working' ? glyphFor('working') : null;
@@ -83,7 +86,7 @@ function ProjectBrowserRow({ i, now, active, where, onOpen, onHover }: {
       <span className="flex size-icon shrink-0 items-center justify-center">
         {glyph ? <StatusGlyph kind={glyph.kind} label={glyph.label} /> : <PlaceIcon project={i.project} className="size-icon text-muted-foreground" />}
       </span>
-      <button type="button" tabIndex={-1} onClick={(e) => onOpen(e.metaKey)} className="flex min-w-0 flex-1 flex-col gap-0.5 text-left outline-none">
+      <button type="button" tabIndex={-1} onClick={(e) => onOpen(e.metaKey ? 'newWindow' : e.altKey ? 'bringHere' : 'default')} className="flex min-w-0 flex-1 flex-col gap-0.5 text-left outline-none">
         <span className="flex min-w-0 items-center gap-1.5">
           <Truncate text={name} className="text-sm font-medium text-foreground" />
           <SandboxBadge project={i.project} />
@@ -99,9 +102,9 @@ function ProjectBrowserRow({ i, now, active, where, onOpen, onHover }: {
       </span>
       <div className="flex shrink-0 items-center gap-1">
         <Button size="xs" variant="outline" aria-hidden={current || undefined} tabIndex={current ? -1 : undefined} className={cn(current && 'invisible')}
-          onClick={() => onOpen(false)}>{where === 'elsewhere' ? 'Focus' : 'Open'}</Button>
+          onClick={() => onOpen('default')}>{where === 'elsewhere' ? 'Focus' : 'Open'}</Button>
         <Tooltip label={OPEN_NEW_WINDOW} keys={keysFor('palette.openNewWindow')}>
-          <IconButton label={`${OPEN_NEW_WINDOW}: ${name}`} size="xs" variant="ghost-muted" onClick={() => onOpen(true)}><ExternalLink /></IconButton>
+          <IconButton label={`${OPEN_NEW_WINDOW}: ${name}`} size="xs" variant="ghost-muted" onClick={() => onOpen('newWindow')}><ExternalLink /></IconButton>
         </Tooltip>
         <Tooltip label={i.project.pinned ? 'Unpin' : 'Pin to sidebar'}>
           <IconButton label={`${i.project.pinned ? 'Unpin' : 'Pin'}: ${name}`} size="xs" variant="ghost-muted"
@@ -139,11 +142,11 @@ export function ProjectBrowserList({ onDone, autoFocus = false, className, persi
   const list = useMemo(() => browseProjects(infos, query, sort), [infos, query, sort]);
   const elsewhere = useMemo(() => new Set(Object.entries(openByWindow).filter(([w]) => w !== myId).flatMap(([, ids]) => ids)), [openByWindow, myId]);
   const handle = useRef<VirtualListHandle>(null);
-  const open = (idx: number, newWindow: boolean) => {
+  const open = (idx: number, mode: OpenMode) => {
     const p = list[idx]?.project;
     if (!p) return;
     onDone?.();
-    void (newWindow ? actions.openProjectWindow(p.id) : actions.openChat(p.id));
+    void (mode === 'newWindow' ? actions.openProjectWindow(p.id) : mode === 'bringHere' ? actions.bringProjectHere(p.id) : actions.openChat(p.id));
   };
   const keys = useListKeys(list.length, handle, open);
   return (
@@ -173,11 +176,12 @@ interface ChatItem { id: string; projectId: string; session: Session | undefined
 const agentOf = (x: Session | undefined): string => (x?.kind === 'gemini' ? 'Gemini' : 'Claude');
 
 function ChatBrowserRow({ c, now, active, onOpen, onHover, quick, siblings }: {
-  c: ChatItem; now: number; active: boolean; onOpen(newWindow: boolean): void; onHover(): void; quick: boolean; siblings: ReadonlyMap<string, number>;
+  c: ChatItem; now: number; active: boolean; onOpen(mode: OpenMode): void; onHover(): void; quick: boolean; siblings: ReadonlyMap<string, number>;
 }) {
   const actions = useActions();
   const client = useClient();
   const [renaming, setRenaming] = useState(false);
+  const ops = useArchiveOps();
   const g = c.session ? glyphFor(c.session.status) : glyphFor('idle');
   const secondary = chatSecondary({ title: c.title, session: c.session, lastAt: c.lastAt }, now, (siblings.get(c.title) ?? 0) > 1);
   if (renaming) {
@@ -191,9 +195,9 @@ function ChatBrowserRow({ c, now, active, onOpen, onHover, quick, siblings }: {
     );
   }
   const archive = () => {
-    if (quick) void (c.archived ? client.call('project.unarchive', { projectId: c.projectId }) : actions.archiveProject(c.projectId));
+    if (quick) void (c.archived ? ops.restore([projectEntry(c.project)]) : actions.archiveProject(c.projectId));
     else if (c.session) {
-      if (c.archived) void client.call('session.unarchive', { sessionId: c.session.id });
+      if (c.archived) void ops.restore([sessionEntry(c.session, c.project)]);
       else actions.archiveSession(c.session.id);
     }
   };
@@ -205,7 +209,7 @@ function ChatBrowserRow({ c, now, active, onOpen, onHover, quick, siblings }: {
     <div role="option" aria-selected={active} data-browser-chat={c.id} data-active={active || undefined} onMouseEnter={onHover}
       className={cn('group flex h-full items-center gap-3 rounded-md px-3 transition-quick data-[active]:bg-hover', c.archived && 'opacity-(--idx-effect-disabled-opacity)')}>
       <span className="flex size-icon shrink-0 items-center justify-center"><StatusGlyph kind={g.kind} label={g.label} /></span>
-      <button type="button" tabIndex={-1} onClick={(e) => onOpen(e.metaKey)} className="flex min-w-0 flex-1 flex-col gap-0.5 text-left outline-none">
+      <button type="button" tabIndex={-1} onClick={(e) => onOpen(e.metaKey ? 'newWindow' : e.altKey ? 'bringHere' : 'default')} className="flex min-w-0 flex-1 flex-col gap-0.5 text-left outline-none">
         <span className="flex min-w-0 items-center gap-1.5">
           <Truncate text={c.title} className="text-sm font-medium text-foreground" />
           {c.pinned ? <Pin aria-label="Pinned" className="size-icon-status shrink-0 text-subtle-foreground" /> : null}
@@ -215,9 +219,9 @@ function ChatBrowserRow({ c, now, active, onOpen, onHover, quick, siblings }: {
       <Badge>{agentOf(c.session)}</Badge>
       <span className="w-13 shrink-0 text-right text-xs tabular-nums text-subtle-foreground">{formatAge(now - c.lastAt)}</span>
       <div className="flex shrink-0 items-center gap-0.5">
-        <Button size="xs" variant="outline" onClick={() => onOpen(false)} disabled={c.archived}>Open</Button>
+        <Button size="xs" variant="outline" onClick={() => onOpen('default')} disabled={c.archived}>Open</Button>
         <Tooltip label={OPEN_NEW_WINDOW} keys={keysFor('palette.openNewWindow')}>
-          <IconButton label={`${OPEN_NEW_WINDOW}: ${c.title}`} size="xs" variant="ghost-muted" disabled={c.archived || !c.session} onClick={() => onOpen(true)}><ExternalLink /></IconButton>
+          <IconButton label={`${OPEN_NEW_WINDOW}: ${c.title}`} size="xs" variant="ghost-muted" disabled={c.archived || !c.session} onClick={() => onOpen('newWindow')}><ExternalLink /></IconButton>
         </Tooltip>
         <Tooltip label={c.pinned ? 'Unpin' : 'Pin'}>
           <IconButton label={`${c.pinned ? 'Unpin' : 'Pin'}: ${c.title}`} size="xs" variant="ghost-muted" disabled={c.archived} onClick={pin}>{c.pinned ? <PinOff /> : <Pin />}</IconButton>
@@ -248,6 +252,7 @@ export function ChatBrowserList({ projectId, onDone, autoFocus = false }: { proj
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<BrowserSort>('recent');
   const [archived, setArchived] = useState(false);
+  const archiveRev = useIdx((s) => s.archiveRev);
   // ticket 112: All / Waiting on you / Working (a page of hundreds needs more than a search box).
   const [status, setStatus] = useState<StatusFilter>('all');
   const [archivedRows, setArchivedRows] = useState<ChatItem[] | null>(null);
@@ -275,7 +280,7 @@ export function ChatBrowserList({ projectId, onDone, autoFocus = false }: { proj
       }
     })();
     return () => { live = false; };
-  }, [archived, quick, projectId, client, projects]);
+  }, [archived, quick, projectId, client, projects, archiveRev]);
 
   const live: ChatItem[] = useMemo(() => {
     if (quick) {
@@ -302,11 +307,12 @@ export function ChatBrowserList({ projectId, onDone, autoFocus = false }: { proj
   }, [all, query, sort, status]);
   const siblings = useMemo(() => { const m = new Map<string, number>(); for (const c of all) m.set(c.title, (m.get(c.title) ?? 0) + 1); return m; }, [all]);
 
-  const open = (idx: number, newWindow: boolean) => {
+  const open = (idx: number, mode: OpenMode) => {
     const c = list[idx];
     if (!c || c.archived) return;
     onDone?.();
-    if (newWindow && c.session) void actions.popOut({ kind: 'session', projectId: c.projectId, ref: { sessionId: c.session.id } });
+    if (mode === 'bringHere') void actions.openChat(c.projectId, quick ? undefined : c.session?.id, 'bringHere');
+    else if (mode === 'newWindow' && c.session) void actions.popOut({ kind: 'session', projectId: c.projectId, ref: { sessionId: c.session.id } });
     else void actions.openChat(c.projectId, quick ? undefined : c.session?.id);
   };
   const keys = useListKeys(list.length, handle, open);
@@ -321,6 +327,11 @@ export function ChatBrowserList({ projectId, onDone, autoFocus = false }: { proj
             className={cn('flex h-control-xs items-center gap-1 rounded-md px-2 text-xs transition-quick', archived ? 'bg-hover text-foreground' : 'text-muted-foreground hover:text-foreground')}>
             <Archive aria-hidden className="size-icon-sm" />Archived
           </button>
+          {archived ? (
+            <button type="button" onClick={() => actions.openArchive()} className="flex h-control-xs items-center rounded-md px-2 text-xs text-muted-foreground transition-quick hover:text-foreground">
+              Open the Archive page
+            </button>
+          ) : null}
         </>)} />
       {list.length === 0 ? (
         <p role="status" className="px-4 py-6 text-sm text-muted-foreground">
@@ -371,7 +382,7 @@ export function ChatsPage() {
         <ChatBrowserList key={projectId ?? 'quick'} projectId={projectId} onDone={() => undefined} autoFocus />
       </div>
       <footer className="flex flex-wrap items-center gap-3 px-1 text-xs text-muted-foreground">
-        <span>↑↓ Move</span><span>↵ Open</span><span>{formatShortcut(keysFor('palette.openNewWindow'))} {OPEN_NEW_WINDOW}</span>
+        <span>↑↓ Move</span><span>↵ Open</span><span>{formatShortcut(keysFor('palette.bringHere'))} Bring here</span><span>{formatShortcut(keysFor('palette.openNewWindow'))} {OPEN_NEW_WINDOW}</span>
         <span>{formatShortcut(keysFor('close.focused'))} Back</span>
       </footer>
     </section>

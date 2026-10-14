@@ -42,6 +42,7 @@ describe('profiles', () => {
     expect(store.getState().draft.profileId).toBe('gemini'); // no pick in p2 yet: the last one used anywhere
     actions.setDraftProfile('bedrock');
     await actions.newSession();
+    await actions.send({ text: 'hi', attachments: [], mode: 'send' });
     expect(host.calls.find((c) => c.method === 'session.create')?.params).toMatchObject({ projectId: 'p2', profileId: 'bedrock' });
 
     await actions.openProject('p1');
