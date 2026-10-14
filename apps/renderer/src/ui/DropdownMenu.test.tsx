@@ -131,3 +131,31 @@ it('ticket 161: a menu opened from its trigger hangs under that trigger, not und
   expect(parseFloat(menu.style.left)).toBeGreaterThanOrEqual(900);
   spy.mockRestore();
 });
+
+// ticket 204: a row with a submenu opens its entries in place (Back row first); the menu stays open until a target is chosen.
+it('a submenu row opens its targets in place; ← and Back return; choosing a target closes the menu', async () => {
+  const user = userEvent.setup();
+  const reveal = vi.fn();
+  const entries: MenuEntry[] = [
+    { kind: 'item', id: 'copy', label: 'Copy path', onSelect: vi.fn() },
+    { kind: 'item', id: 'open-in', label: 'Open in', onSelect: () => undefined, submenu: [
+      { kind: 'item', id: 'cursor', label: 'Cursor', onSelect: vi.fn() },
+      { kind: 'item', id: 'finder', label: 'Finder', onSelect: reveal },
+    ] },
+  ];
+  render(<DropdownMenu label="File" entries={entries} trigger={(p) => <Button {...p}>More</Button>} />);
+  await user.click(screen.getByRole('button', { name: 'More' }));
+  const labels = () => screen.getAllByRole('menuitem').map((m) => m.textContent);
+  expect(labels()).toEqual(['Copy path', 'Open in']);
+  await user.click(screen.getByRole('menuitem', { name: 'Open in' }));
+  expect(screen.getByRole('menu', { name: 'File' })).toBeInTheDocument();
+  expect(labels()).toEqual(['Open in', 'Cursor', 'Finder']); // Back row, then the targets
+  expect(activeLabel()).toBe('Cursor'); // the first target is active, not Back
+  await user.keyboard('{ArrowLeft}');
+  expect(labels()).toEqual(['Copy path', 'Open in']);
+  await user.keyboard('{ArrowDown}{ArrowRight}{ArrowDown}{Enter}');
+  expect(reveal).toHaveBeenCalledOnce();
+  expect(screen.queryByRole('menu')).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'More' }));
+  expect(labels()).toEqual(['Copy path', 'Open in']); // reopened at the top level
+});

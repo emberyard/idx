@@ -3,7 +3,7 @@ import { useEffect } from 'react';
 import { create } from 'zustand';
 import { preload } from '../host/preload';
 import { usePrefs } from '../theme/prefs';
-import { Code, FolderOpen } from 'lucide-react';
+import { Code, ExternalLink, FolderOpen } from 'lucide-react';
 import type { MenuEntry } from '../ui/DropdownMenu';
 
 interface InstalledEditors {
@@ -47,17 +47,22 @@ export function openInTargets(installed: readonly EditorId[] | null): OpenInTarg
 }
 export const openInLabel = (t: OpenInTarget): string => (t === 'finder' ? OPEN_IN.finderLabel : editorLabel(t));
 
-/** The "Open in" group for a file or folder menu (D4): a label, then each target; the plain "Open" editor says Default. */
+/**
+ * The "Open in" entry of a file or folder menu (D4; ticket 204): ONE row that opens its targets in place, so the menu stays
+ * short however many editors are installed. The target for the plain "Open" says Default.
+ */
 export function useOpenInEntries(): (absPath: string) => MenuEntry[] {
   const editor = useEditor();
   const list = useInstalledEditors((s) => s.list);
   return (absPath) => [
-    { kind: 'label', id: 'open-in', label: OPEN_IN.groupLabel },
-    ...openInTargets(list).map((t): MenuEntry => ({
-      kind: 'item', id: `open-in-${t}`, label: openInLabel(t), icon: t === 'finder' ? FolderOpen : Code,
-      ...(t === editor.choice ? { description: 'Default' } : {}),
-      onSelect: () => (t === 'finder' ? void preload().revealInFinder(absPath) : void preload().openInEditor(absPath, t)),
-    })),
+    {
+      kind: 'item', id: 'open-in', label: OPEN_IN.groupLabel, icon: ExternalLink, onSelect: () => undefined,
+      submenu: openInTargets(list).map((t): MenuEntry => ({
+        kind: 'item', id: `open-in-${t}`, label: openInLabel(t), icon: t === 'finder' ? FolderOpen : Code,
+        ...(t === editor.choice ? { description: 'Default' } : {}),
+        onSelect: () => (t === 'finder' ? void preload().revealInFinder(absPath) : void preload().openInEditor(absPath, t)),
+      })),
+    },
   ];
 }
 

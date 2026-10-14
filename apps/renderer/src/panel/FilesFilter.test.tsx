@@ -73,17 +73,18 @@ describe('Files panel: row context menu (audit Next)', () => {
     const row = await screen.findByRole('treeitem', { name: 'README.md' });
     fireEvent.contextMenu(row);
     const menu = await screen.findByRole('menu', { name: 'File' });
-    expect(within(menu).getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['OpenCursor', 'Copy path', 'Mention in chat', 'CursorDefault', 'Finder']);
+    expect(within(menu).getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['OpenCursor', 'Copy path', 'Mention in chat', 'Open in']);
     await user.click(within(menu).getByRole('menuitem', { name: 'Mention in chat' }));
     expect(store.getState().composerInsert).toMatchObject({ text: '@README.md' });
     fireEvent.contextMenu(row);
     await user.click(await screen.findByRole('menuitem', { name: 'Copy path' }));
     await waitFor(async () => expect(await navigator.clipboard.readText()).toBe('/work/idx/README.md'));
     fireEvent.contextMenu(row);
+    await user.click(await screen.findByRole('menuitem', { name: 'Open in' })); // ticket 204: the targets open in place
     await user.click(await screen.findByRole('menuitem', { name: 'Finder' }));
     expect(pm().revealInFinder).toHaveBeenCalledWith('/work/idx/README.md');
     fireEvent.contextMenu(row);
-    await user.click(await screen.findByRole('menuitem', { name: /^Open/ }));
+    await user.click(await screen.findByRole('menuitem', { name: /^OpenCursor/ }));
     expect(pm().openInEditor).toHaveBeenCalledWith('/work/idx/README.md', 'cursor');
   });
 
@@ -93,8 +94,9 @@ describe('Files panel: row context menu (audit Next)', () => {
     const row = await screen.findByRole('treeitem', { name: 'README.md' });
     fireEvent.contextMenu(row);
     const menu = await screen.findByRole('menu', { name: 'File' });
-    expect(within(menu).getByText('Open in')).toBeInTheDocument();
-    expect(within(menu).getAllByRole('menuitem').slice(3).map((m) => m.textContent)).toEqual(['CursorDefault', 'Finder', 'VS Code', 'Zed', 'Xcode']);
+    await user.click(within(menu).getByRole('menuitem', { name: 'Open in' }));
+    // a Back row (named for the group) comes first, then every target
+    expect(within(menu).getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Open in', 'CursorDefault', 'Finder', 'VS Code', 'Zed', 'Xcode']);
     await user.click(within(menu).getByRole('menuitem', { name: 'Zed' }));
     expect(pm().openInEditor).toHaveBeenCalledWith('/work/idx/README.md', 'zed');
     useInstalledEditors.setState({ list: null, loading: false });

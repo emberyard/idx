@@ -666,6 +666,8 @@ export const LAYOUT = {
   panelTabLabelsMinWidth: 420,
   /** IDX-18: a Settings page narrower than this stacks each row's control under its label (one column). */
   settingsSplitMinWidth: 560,
+  /** IDX-204: the sidebar's windows tip card starts collapsed to its title in a window shorter than this (the user's own choice wins). */
+  windowsTipMinHeight: 720,
   /**
    * IDX-18: window size. The minimum width is a half-screen window on a 1440-wide display and fits the chat column
    * beside a minimum right panel (`mainMin + rightPanel.min`); the first-launch size is `defaultFraction` of the
@@ -926,7 +928,7 @@ export const RENDERER = {
   newChatInBootWaitMs: 30_000,
   terminalOnlyCommands: ['login', 'logout', 'plugin', 'hooks', 'memory', 'voice', 'vim', 'theme', 'config', 'doctor'],
   fileUrlScheme: 'idx-file',
-  storage: { theme: 'idx.theme', prefs: 'idx.prefs', updateDismissed: 'idx.update.dismissed', windowsTipDismissed: 'idx.tip.windows' },
+  storage: { theme: 'idx.theme', prefs: 'idx.prefs', updateDismissed: 'idx.update.dismissed', windowsTipDismissed: 'idx.tip.windows', windowsTipCollapsed: 'idx.tip.windows.collapsed' },
   /**
    * `quietMs` (IDX-49): a dropped host socket (e.g. after the Mac wakes) reconnects silently; "Reconnecting to the
    * host…" shows only when it is still down after this long.

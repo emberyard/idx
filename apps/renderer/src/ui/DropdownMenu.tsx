@@ -1,6 +1,6 @@
 import { MENUS } from '#config';
 import type { LucideIcon } from 'lucide-react';
-import { Check, LoaderCircle, X } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, LoaderCircle, X } from 'lucide-react';
 import { type KeyboardEvent, type ReactNode, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { Badge } from './Badge';
@@ -13,7 +13,7 @@ import { Portal } from './Portal';
 import { usePresence } from './presence';
 
 export type MenuEntry =
-  | { kind: 'item'; id: string; label: string; description?: string; icon?: LucideIcon; keys?: string; disabled?: boolean; destructive?: boolean; checked?: boolean; /** Leave the menu open (e.g. to switch to a sub-list). */ keepOpen?: boolean; /** ticket 153: small tag after the label (e.g. Early). */ tag?: string; /** ticket 153: a trailing × that runs this and leaves the menu open. */ onRemove?: () => void; removeLabel?: string; onSelect: () => void }
+  | { kind: 'item'; id: string; label: string; description?: string; icon?: LucideIcon; keys?: string; disabled?: boolean; destructive?: boolean; checked?: boolean; /** Leave the menu open (e.g. to switch to a sub-list). */ keepOpen?: boolean; /** ticket 153: small tag after the label (e.g. Early). */ tag?: string; /** ticket 153: a trailing × that runs this and leaves the menu open. */ onRemove?: () => void; removeLabel?: string; /** ticket 204: opens these entries in place of the menu's own (a Back row first; ← goes back), e.g. the Open in targets. */ submenu?: MenuEntry[]; onSelect: () => void }
   | { kind: 'separator'; id: string }
   | { kind: 'label'; id: string; label: string; /** ticket 98: a quiet pulsing glyph (e.g. a list still loading). */ busy?: boolean };
 
@@ -78,16 +78,29 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
   const menu = useRef<HTMLDivElement>(null);
   const { mounted, closing } = usePresence(open);
   const pos = useFloating(anchor, menu, mounted, { side, align });
-  const items = entries.filter((e): e is Extract<MenuEntry, { kind: 'item' }> => e.kind === 'item' && !e.disabled);
+  // ticket 204: one level of drill-down inside the same popup (no flyout to place), so it anchors and scrolls like the menu itself.
+  const [sub, setSub] = useState<{ label: string; entries: MenuEntry[] } | null>(null);
+  useEffect(() => { if (!open) setSub(null); }, [open]);
+  const shown = useMemo<MenuEntry[]>(() => (sub
+    ? [{ kind: 'item', id: '__back', label: sub.label, icon: ChevronLeft, keepOpen: true, onSelect: () => setSub(null) }, { kind: 'separator', id: '__back-sep' }, ...sub.entries]
+    : entries), [sub, entries]);
+  const items = shown.filter((e): e is Extract<MenuEntry, { kind: 'item' }> => e.kind === 'item' && !e.disabled);
   const [active, setActive] = useState(0);
   useOverlayRegistration(open);
   const itemKey = items.map((i) => i.id).join('\n');
   // Opens on the checked item when there is one (the current model, mode…), else the first.
-  const initial = Math.max(0, items.findIndex((i) => i.checked));
+  const initial = Math.max(sub ? 1 : 0, items.findIndex((i) => i.checked));
   useEffect(() => { setActive(initial); }, [itemKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const typeahead = useRef({ text: '', at: 0 });
   // ticket 162: in a menu where rows have icons, a row without one keeps the icon column, so labels line up.
-  const anyIcon = entries.some((e) => e.kind === 'item' && e.icon);
+  const anyIcon = shown.some((e) => e.kind === 'item' && e.icon);
+  /** Runs a row: a submenu row opens its entries in place, any other row closes the menu (unless keepOpen) and acts. */
+  const choose = (it: Extract<MenuEntry, { kind: 'item' }>) => {
+    if (it.submenu) { setSub({ label: it.label, entries: it.submenu }); return; }
+    if (!it.keepOpen) close(true);
+    it.onSelect();
+    hintShortcut(it.keys, it.label);
+  };
 
   // ticket 143: one menu at a time. Opening a menu (right-click on another row, a shortcut, the keyboard menu key) closes
   // whichever was open, so two row menus never stack over the sidebar.
@@ -131,7 +144,9 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
     else if (e.key === 'End') { e.preventDefault(); setActive(last); }
     else if (e.key === 'PageDown') { e.preventDefault(); setActive((i) => Math.min(last, i + MENUS.pageStep)); }
     else if (e.key === 'PageUp') { e.preventDefault(); setActive((i) => Math.max(0, i - MENUS.pageStep)); }
-    else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); const it = items[active]; if (it) { if (!it.keepOpen) close(true); it.onSelect(); hintShortcut(it.keys, it.label); } }
+    else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); const it = items[active]; if (it) choose(it); }
+    else if (e.key === 'ArrowRight' && items[active]?.submenu) { e.preventDefault(); choose(items[active]!); }
+    else if (e.key === 'ArrowLeft' && sub) { e.preventDefault(); setSub(null); }
     else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true); }
     else if (e.key === 'Tab') close(false);
     else if (e.key.length === 1 && e.key !== ' ' && !e.metaKey && !e.ctrlKey && !e.altKey) {
@@ -162,7 +177,7 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
             style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, maxHeight: pos?.maxHeight, maxWidth: pos ? `min(var(--idx-size-menu-max), ${pos.maxWidth}px)` : undefined, visibility: pos ? 'visible' : 'hidden' }}
             className="glass app-no-drag fixed z-50 min-w-menu-min animate-popup-in overflow-y-auto overscroll-contain rounded-lg border border-border p-1 text-sm shadow-menu outline-none data-[closing]:pointer-events-none data-[closing]:animate-popup-out"
           >
-            {entries.map((e) => {
+            {shown.map((e) => {
               if (e.kind === 'separator') return <div key={e.id} role="separator" className="my-1 h-px bg-border" />;
               if (e.kind === 'label') {
                 return (
@@ -181,7 +196,7 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
                   aria-disabled={e.disabled || undefined}
                   data-active={idx === active || undefined}
                   onMouseEnter={() => idx >= 0 && setActive(idx)}
-                  onClick={() => { if (!e.disabled) { if (!e.keepOpen) close(true); e.onSelect(); hintShortcut(e.keys, e.label); } }}
+                  onClick={() => { if (!e.disabled) choose(e); }}
                   className={cn(
                     'flex min-h-menu-item cursor-default items-center gap-2 rounded-sm px-2 py-1 transition-quick',
                     'data-[active]:bg-hover [&_svg]:size-icon [&_svg]:text-muted-foreground',
@@ -196,6 +211,7 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
                     {e.description ? <span className="text-xs text-pretty text-muted-foreground"><InlineCode text={e.description} /></span> : null}
                   </span>
                   {e.checked ? <Check aria-hidden /> : null}
+                  {e.submenu ? <ChevronRight aria-hidden /> : null}
                   {e.keys ? <Kbd keys={e.keys} /> : null}
                   {e.onRemove ? (
                     <button type="button" aria-label={e.removeLabel ?? 'Remove'} title={e.removeLabel ?? 'Remove'} data-testid={`remove:${e.id}`}

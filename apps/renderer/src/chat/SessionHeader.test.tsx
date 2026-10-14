@@ -97,7 +97,7 @@ describe('SessionHeader', () => {
     const { user, client } = setup();
     const menu = await openMenu(user);
     expect(within(menu).getAllByRole('menuitem').map((m) => m.textContent?.split(/(?<=[a-z])(?=[A-Z])/)[0])).toEqual([
-      'Rename⌘⇧E', 'Pin', 'Fork', 'Archive⌘⇧⌫', 'Copy transcript (Markdown)⌘⇧M', 'Pop out to new window⌘⌥N', 'Continue on phone via terminal', 'Open in terminal', 'Copy resume command', 'Cursor', 'Finder',
+      'Rename⌘⇧E', 'Pin', 'Fork', 'Archive⌘⇧⌫', 'Copy transcript (Markdown)⌘⇧M', 'Pop out to new window⌘⌥N', 'Continue on phone via terminal', 'Open in terminal', 'Copy resume command', 'Open in',
     ]);
     const pin = within(menu).getByRole('menuitem', { name: /Pin/ });
     expect(pin).not.toHaveAttribute('aria-disabled');
@@ -120,7 +120,8 @@ describe('SessionHeader', () => {
     on('session.archive', () => ({ ...s1, archived: true }));
     await user.click(within(await openMenu(user)).getByRole('menuitem', { name: /Copy transcript/ }));
     expect(await navigator.clipboard.readText()).toBe('# Add farewell\n\n## You\n\nhi\n\n## Claude\n\nHello.\n');
-    await user.click(within(await openMenu(user)).getByRole('menuitem', { name: /^Finder/ }));
+    await user.click(within(await openMenu(user)).getByRole('menuitem', { name: 'Open in' })); // ticket 204: the targets open in place
+    await user.click(within(screen.getByRole('menu', { name: 'Chat' })).getByRole('menuitem', { name: /^Finder/ }));
     expect(pm().revealInFinder).toHaveBeenCalledWith('/Users/r/site');
     await user.click(within(await openMenu(user)).getByRole('menuitem', { name: /Open in terminal/ }));
     // ticket 63: a heads-up first (one writer at a time).

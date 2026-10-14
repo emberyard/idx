@@ -29,6 +29,7 @@ describe('FilesView', () => {
     const client = createFakeHost({ 'files.tree': () => tree, 'files.read': () => ({ kind: 'text', text: 'x' }) });
     const { user } = renderWithIdx(<FilesView projectId="p1" />, { client, state });
     await user.click(await screen.findByRole('treeitem', { name: 'README.md' }));
+    await user.keyboard('{Shift}'); // keyboard focus shows a tooltip; focus handed back after a mouse click does not (ticket 204)
     for (const name of ['Reveal in Finder', 'Open in Cursor', 'Copy path']) {
       act(() => screen.getByRole('button', { name }).focus());
       expect(screen.getByRole('tooltip')).toHaveTextContent(name);

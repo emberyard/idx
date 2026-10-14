@@ -6,6 +6,16 @@ import { hintShortcut } from '../keys/hints';
 import { Kbd } from './Kbd';
 import { Portal } from './Portal';
 
+/**
+ * ticket 204: a menu hands focus back to its button when it closes; after a mouse click that must not pop the button's
+ * tooltip up (it lingered until the next click). So focus shows a tooltip only when the last input was not a pointer.
+ */
+let pointerLast = false;
+if (typeof window !== 'undefined') {
+  window.addEventListener('pointerdown', () => { pointerLast = true; }, true);
+  window.addEventListener('keydown', () => { pointerLast = false; }, true);
+}
+
 /** `className` styles the anchor wrapper, e.g. `min-w-0` so a truncating trigger can shrink inside a flex row. */
 export function Tooltip({ label, keys, side = 'top', className, children }: { label: string; keys?: string; side?: 'top' | 'bottom'; className?: string; children: ReactElement<Record<string, unknown>> }) {
   const [open, setOpen] = useState(false);
@@ -18,8 +28,11 @@ export function Tooltip({ label, keys, side = 'top', className, children }: { la
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    // ticket 218: a press anywhere (a menu row, the sidebar) ends it: it used to stay over whatever opened next
+    const onDown = () => setOpen(false);
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('pointerdown', onDown, true);
+    return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('pointerdown', onDown, true); };
   }, [open]);
   const show = (delayed: boolean) => {
     window.clearTimeout(timer.current);
@@ -31,7 +44,7 @@ export function Tooltip({ label, keys, side = 'top', className, children }: { la
     setOpen(false);
   };
   return (
-    <span ref={anchor} className={cn('inline-flex', className)} onPointerEnter={() => show(true)} onPointerLeave={hide} onFocus={() => show(false)} onBlur={hide} onClick={keys ? () => { hintShortcut(keys, label); } : undefined}>
+    <span ref={anchor} className={cn('inline-flex', className)} onPointerEnter={() => show(true)} onPointerLeave={hide} onPointerDown={hide} onFocus={() => { if (!pointerLast) show(false); }} onBlur={hide} onClick={keys ? () => { hintShortcut(keys, label); } : undefined}>
       {cloneElement(children, { 'aria-describedby': open ? id : undefined })}
       {open ? (
         <Portal>
@@ -43,7 +56,7 @@ export function Tooltip({ label, keys, side = 'top', className, children }: { la
             className="pointer-events-none fixed z-50 flex overflow-hidden animate-tooltip-in items-center gap-1.5 rounded-md bg-foreground px-2 py-1 text-xs text-background shadow-menu"
           >
             {label}
-            {keys ? <Kbd keys={keys} /> : null}
+            {keys ? <Kbd keys={keys} tone="on-inverse" /> : null}
           </div>
         </Portal>
       ) : null}
