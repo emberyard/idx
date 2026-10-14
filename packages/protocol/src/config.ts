@@ -2369,3 +2369,70 @@ export const MENUS = {
   typeaheadResetMs: 700,
 } as const;
 
+
+// ---- Trust & permissions (IDX-169, IDX-170) ----
+
+export const TRUST_LEVEL_IDS = ['careful', 'balanced', 'full'] as const;
+export type TrustLevelId = (typeof TRUST_LEVEL_IDS)[number];
+/** A new install asks for the risky things only: edits inside the project are accepted. */
+export const DEFAULT_TRUST_LEVEL: TrustLevelId = 'balanced';
+
+/**
+ * The one control Settings ▸ Trust & permissions and a project's Trust menu offer. A level is a plain-words name for an
+ * IDX permission mode; the CLI-specific mapping (Claude acceptEdits / bypassPermissions, Gemini auto_edit / yolo) is the
+ * existing mode table (`toSdkMode`, `GEMINI_CLI.acpModes`). Verified: Claude Code 2.1.295, Gemini CLI 0.64.0.
+ */
+export const TRUST_LEVELS: Readonly<Record<TrustLevelId, {
+  readonly label: string; readonly summary: string; readonly mode: PermissionModeId; readonly claude: string; readonly gemini: string;
+}>> = {
+  careful: { label: 'Careful', summary: 'Asks before every risky step.', mode: 'ask', claude: 'default', gemini: 'default' },
+  balanced: { label: 'Balanced', summary: 'Accepts file edits inside the project; asks for commands and anything outside it.', mode: 'accept-edits', claude: 'acceptEdits', gemini: 'auto_edit' },
+  full: { label: 'Full access', summary: 'Never asks in your projects.', mode: 'bypass', claude: 'bypassPermissions', gemini: 'yolo (Gemini only allows it in a trusted folder; IDX trusts the folder)' },
+};
+
+export function trustLevelMode(level: TrustLevelId): PermissionModeId { return TRUST_LEVELS[level].mode; }
+/** The level a mode is exactly equal to, or null for Plan / Auto / Don't ask (shown as "Custom"). */
+export function trustLevelOfMode(mode: PermissionModeId): TrustLevelId | null {
+  return TRUST_LEVEL_IDS.find((l) => TRUST_LEVELS[l].mode === mode) ?? null;
+}
+
+export const TRUST = {
+  section: 'Trust & permissions',
+  fullRisk: 'Full access runs every command and edits any file without asking. Use it only in folders you trust.',
+  fullConfirmTitle: 'Turn on Full access?',
+  rememberChoice: 'Remember for this project',
+  projectMenuLabel: 'Trust',
+  /** The Claude config file with `projects[<folder>].hasTrustDialogAccepted` (under CLAUDE_CONFIG_DIR when set, else home). */
+  claudeStateFile: '.claude.json',
+  claudeTrustKey: 'hasTrustDialogAccepted',
+  /** Gemini CLI 0.64: `<GEMINI_CLI_HOME or home>/.gemini/trustedFolders.json`, `{ "<folder>": "TRUST_FOLDER" }`. */
+  geminiTrustFile: ['.gemini', 'trustedFolders.json'] as readonly string[],
+  geminiTrustValue: 'TRUST_FOLDER',
+  /** Project-local rules Claude Code keeps when "Always allow" is picked (SDK `localSettings` destination). */
+  claudeLocalSettings: ['.claude', 'settings.local.json'] as readonly string[],
+  backupSuffix: '.idx-backup',
+  /** A rewritten file keeps its permission bits (these); a new one gets DATA_PERMISSIONS.fileMode. */
+  permBits: 0o777,
+  /** Privacy & Security panes (System Settings URL scheme), the only ones IDX links to. */
+  panes: {
+    fullDisk: { label: 'Full Disk Access', url: 'x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles' },
+    files: { label: 'Files & Folders', url: 'x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders' },
+    notifications: { label: 'Notifications', url: 'x-apple.systempreferences:com.apple.Notifications-Settings.extension' },
+    privacy: { label: 'Privacy & Security', url: 'x-apple.systempreferences:com.apple.preference.security' },
+  },
+  /** A path only a process with Full Disk Access can list; denied silently, FDA never shows a prompt. */
+  fullDiskProbe: ['Library', 'Safari'] as readonly string[],
+  guide: {
+    title: 'macOS permissions',
+    best: 'The one fix: give IDX Full Disk Access once. macOS then stops asking about Desktop, Documents, Downloads and drives, for IDX and for the Claude and Gemini programs it starts.',
+    granted: 'Full Disk Access is on.',
+    notGranted: 'Full Disk Access is off.',
+    unknown: 'Could not tell whether Full Disk Access is on.',
+    never: 'IDX never asks for Screen Recording, Camera, Microphone, Accessibility or Automation.',
+    open: 'Open Full Disk Access',
+    openPrivacy: 'Open Privacy & Security',
+    introTitle: 'Fewer macOS prompts',
+    introBody: 'macOS asks the first time an app reads Desktop, Documents, Downloads or a drive. Give IDX Full Disk Access once and those questions stop.',
+    skip: 'Skip for now',
+  },
+} as const;

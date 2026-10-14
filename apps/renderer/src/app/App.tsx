@@ -26,6 +26,7 @@ import { adoptWindowState } from '../store/reduce';
 import { projectLabel, windowTitle } from '../store/selectors';
 import { createLazyRegistry, TerminalRegistryProvider } from '../terminal';
 import { modeForProject } from '../store/modes';
+import { PermissionsIntro, ProjectTrustDialog, TrustEffects } from '../settings/TrustSettings';
 import { createIdxStore, type IdxStore } from '../store/store';
 import { usePrefs } from '../theme/prefs';
 import { Button, EmptyState, Skeleton, ToastViewport } from '../ui';
@@ -180,6 +181,9 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <ReportIssueDialog />
       <ShortcutsGuide />
       <YantraPickerHost />
+      <ProjectTrustDialog />
+      <PermissionsIntro />
+      <TrustEffects />
       <ToastViewport />
     </>
   );

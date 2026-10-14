@@ -1,4 +1,4 @@
-import { DATA_REMOVAL, SHORTCUT_LEARNING, type EditorChoice, PHONE_ACCESS, type PhoneAccessDefault, LAYOUT, PERMISSION_MODES, editorLabel, PRODUCT_NAME, SANDBOX_CLEANUP_MAX_DAYS, SHORTCUTS, SHORTCUT_SCOPE_LABELS, type ShortcutScope, permissionModeInfo } from '#config';
+import { DATA_REMOVAL, TRUST, SHORTCUT_LEARNING, type EditorChoice, PHONE_ACCESS, type PhoneAccessDefault, LAYOUT, PERMISSION_MODES, editorLabel, PRODUCT_NAME, SANDBOX_CLEANUP_MAX_DAYS, SHORTCUTS, SHORTCUT_SCOPE_LABELS, type ShortcutScope, permissionModeInfo } from '#config';
 import { openShortcutsGuide } from '../keys/guideStore';
 import { BypassConfirm } from '../composer/BypassConfirm';
 import { About, Notices } from './About';
@@ -9,6 +9,7 @@ import { Connections } from './Connections';
 import { DataPrivacy } from './DataPrivacy';
 import { Diagnostics } from './Diagnostics';
 import { Card, Row, StackContext } from './parts';
+import { AllowRules, MacGuide, TrustLevelRow } from './TrustSettings';
 import { Accounts } from './Accounts';
 import { ChevronDown, Monitor, Moon, Sun, UserRound } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -114,7 +115,7 @@ function DefaultMode() {
   const current = permissionModeInfo(prefs.defaultMode);
   return (
     <Row label="Default permission mode"
-      description={prefs.alwaysBypass ? 'Not used while Always use Bypass is on.' : 'Used for new chats in projects without a mode of their own.'}>
+      description={prefs.alwaysBypass ? 'Not used while Full access is on.' : 'Advanced. Exact mode for new chats in projects without a level of their own; the Trust level above sets it for you.'}>
       <DropdownMenu label="Default permission mode" align="end"
         entries={PERMISSION_MODES.map((m) => ({
           kind: 'item', id: m.id, label: m.label, description: m.description, checked: m.id === prefs.defaultMode, destructive: m.dangerous,
@@ -130,49 +131,17 @@ function DefaultMode() {
   );
 }
 
-/**
- * Always use Bypass: every new session (New chat, ⌘T, Home, quick start) starts in Bypass and the confirm is
- * skipped; the composer chip still switches one session. The first switch-on explains it once.
- */
-function AlwaysBypass() {
-  const prefs = usePrefs();
-  const store = useIdxStore();
-  const [introducing, setIntroducing] = useState(false);
-  const cancel = useRef<HTMLButtonElement>(null);
-  const enable = () => {
-    prefs.update({ alwaysBypass: true, alwaysBypassIntroduced: true });
-    // A blank composer picks it up at once; a running session keeps its own mode.
-    store.setState((s) => ({ draft: { ...s.draft, mode: 'bypass' } }));
-  };
-  const set = (on: boolean) => {
-    if (!on) { prefs.update({ alwaysBypass: false }); store.setState((s) => ({ draft: { ...s.draft, mode: modeForProject(s.activeProjectId) } })); return; }
-    if (prefs.alwaysBypass) return;
-    if (prefs.alwaysBypassIntroduced) enable(); else setIntroducing(true);
-  };
-  return (
-    <Row label="Always use Bypass" description="Every new chat starts in Bypass, without asking. Switch a single chat from the composer.">
-      <Tabs label="Always use Bypass" value={prefs.alwaysBypass ? 'on' : 'off'} onValueChange={(v) => set(v === 'on')}
-        items={[{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }]} />
-      <Dialog open={introducing} onOpenChange={(o) => { if (!o) setIntroducing(false); }} title="Always use Bypass?" initialFocusRef={cancel}>
-        <div className="flex flex-col gap-1 px-4 pt-1 text-sm text-muted-foreground">
-          <p>Runs every tool without asking, in every new chat.</p>
-          <p>Use it only in folders you trust.</p>
-        </div>
-        <div className="flex justify-end gap-2 p-4">
-          <Button ref={cancel} variant="outline" onClick={() => setIntroducing(false)}>Cancel</Button>
-          <Button variant="destructive" onClick={() => { setIntroducing(false); enable(); }}>Enable</Button>
-        </div>
-      </Dialog>
-    </Row>
-  );
-}
-
 function Permissions() {
+  const h = 'text-sm font-medium text-muted-foreground';
   return (
-    <Card>
-      <DefaultMode />
-      <AlwaysBypass />
-    </Card>
+    <>
+      <Card>
+        <TrustLevelRow />
+        <DefaultMode />
+      </Card>
+      <section className="flex flex-col gap-2"><h2 className={h}>Always allowed</h2><AllowRules /></section>
+      <section className="flex flex-col gap-2"><h2 className={h}>{TRUST.guide.title}</h2><MacGuide /></section>
+    </>
   );
 }
 
@@ -264,7 +233,7 @@ function Shortcuts() {
   );
 }
 
-const TITLES = { general: 'General', permissions: 'Permissions', appearance: 'Appearance', profiles: 'Accounts', connections: 'Connections', shortcuts: 'Shortcuts', archive: 'Archive', data: DATA_REMOVAL.copy.section, diagnostics: 'Diagnostics', about: 'About', notices: 'Third-party notices' } as const;
+const TITLES = { general: 'General', permissions: TRUST.section, appearance: 'Appearance', profiles: 'Accounts', connections: 'Connections', shortcuts: 'Shortcuts', archive: 'Archive', data: DATA_REMOVAL.copy.section, diagnostics: 'Diagnostics', about: 'About', notices: 'Third-party notices' } as const;
 const BODY = { general: General, permissions: Permissions, appearance: Appearance, profiles: Accounts, connections: Connections, shortcuts: Shortcuts, archive: ArchiveSettings, data: DataPrivacy, diagnostics: Diagnostics, about: About, notices: Notices } as const;
 
 export function SettingsView() {

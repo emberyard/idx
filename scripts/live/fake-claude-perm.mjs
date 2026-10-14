@@ -1,0 +1,69 @@
+#!/usr/bin/env node
+// A fake `claude` for the trust check (ticket 169/170): speaks the Agent SDK's stream-json like fake-claude-sdk.mjs, and
+// decides whether a tool would ASK the way the real CLI's permission modes do: bypassPermissions never asks, acceptEdits
+// asks for Bash but not Edit, default/anything else asks for both. An ask is a real `can_use_tool` control request; the
+// outcome (asked / ran without asking, with the mode in force) goes to $FAKE_CLAUDE_LOG. At start it also logs whether
+// $HOME/.claude.json (or $CLAUDE_CONFIG_DIR/.claude.json) marks its cwd `hasTrustDialogAccepted` (the TUI would show its
+// trust dialog when not). Prompts: `!bash` and `!edit` run that tool; anything else is a plain reply. Never signs in.
+import { randomUUID } from 'node:crypto';
+import { appendFileSync, existsSync, readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { createInterface } from 'node:readline';
+
+const argv = process.argv.slice(2);
+if (argv.includes('--version')) { process.stdout.write('2.1.295 (Claude Code)\n'); process.exit(0); }
+if (argv[0] === 'auth') { process.stdout.write(JSON.stringify({ loggedIn: true, authMethod: 'claude.ai', email: 'fake@example.invalid' }) + '\n'); process.exit(0); }
+const flag = (n) => { const eq = argv.find((a) => a.startsWith(`${n}=`)); if (eq) return eq.slice(n.length + 1); const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : undefined; };
+const sessionId = flag('--resume') ?? flag('--session-id') ?? randomUUID();
+const cwd = process.cwd();
+let mode = flag('--permission-mode') ?? 'default';
+const log = (o) => { if (process.env.FAKE_CLAUDE_LOG) appendFileSync(process.env.FAKE_CLAUDE_LOG, JSON.stringify({ t: Date.now(), pid: process.pid, ...o }) + '\n'); };
+let trusted = false;
+try {
+  const file = join(process.env.CLAUDE_CONFIG_DIR || homedir(), '.claude.json');
+  if (existsSync(file)) trusted = JSON.parse(readFileSync(file, 'utf8')).projects?.[cwd]?.hasTrustDialogAccepted === true;
+} catch { /* unreadable: not trusted */ }
+log({ event: 'start', sessionId, cwd, mode, trusted, args: argv });
+
+const send = (o) => process.stdout.write(JSON.stringify(o) + '\n');
+const waiting = new Map();
+const ask = (tool, input) => new Promise((resolve) => {
+  const id = randomUUID();
+  waiting.set(id, resolve);
+  send({ type: 'control_request', request_id: id, request: { subtype: 'can_use_tool', tool_name: tool, input, tool_use_id: `tu_${id}` } });
+});
+const text = (c) => (typeof c === 'string' ? c : Array.isArray(c) ? c.map((b) => (b?.type === 'text' ? b.text : '')).join('') : '');
+let inited = false;
+
+createInterface({ input: process.stdin }).on('line', async (line) => {
+  let m;
+  try { m = JSON.parse(line); } catch { return; }
+  if (m.type === 'control_response') { waiting.get(m.response?.request_id)?.(m.response?.response ?? {}); waiting.delete(m.response?.request_id); return; }
+  if (m.type === 'control_request') {
+    if (m.request?.subtype === 'set_permission_mode') { mode = m.request.mode; log({ event: 'mode', mode }); }
+    const response = m.request?.subtype === 'initialize'
+      ? { commands: [], agents: [], output_style: 'default', available_output_styles: ['default'], models: [{ value: 'default', displayName: 'Default', description: 'Fake' }], account: { email: 'fake@example.invalid', subscriptionType: 'max' } }
+      : {};
+    send({ type: 'control_response', response: { subtype: 'success', request_id: m.request_id, response } });
+    return;
+  }
+  if (m.type !== 'user') return;
+  if (!inited) {
+    inited = true;
+    send({ type: 'system', subtype: 'init', session_id: sessionId, model: 'default', permissionMode: mode, claude_code_version: '2.1.295', slash_commands: [], tools: [], mcp_servers: [], cwd, apiKeySource: 'none', output_style: 'default', uuid: randomUUID() });
+  }
+  const prompt = text(m.message?.content).trim();
+  const tool = prompt.startsWith('!bash') ? 'Bash' : prompt.startsWith('!edit') ? 'Edit' : null;
+  if (tool) {
+    const asks = mode !== 'bypassPermissions' && !(mode === 'acceptEdits' && tool === 'Edit');
+    if (asks) {
+      const answer = await ask(tool, tool === 'Bash' ? { command: 'ls' } : { file_path: join(cwd, 'a.txt'), old_string: 'a', new_string: 'b' });
+      log({ event: 'asked', tool, mode, behavior: answer.behavior ?? 'cancelled' });
+    } else log({ event: 'ran', tool, mode });
+  }
+  const reply = `fake reply to: ${prompt.slice(0, 40)}`;
+  const msgId = `msg_${randomUUID()}`;
+  send({ type: 'assistant', message: { id: msgId, type: 'message', role: 'assistant', model: 'default', content: [{ type: 'text', text: reply }], stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1 } }, parent_tool_use_id: null, session_id: sessionId, uuid: randomUUID() });
+  send({ type: 'result', subtype: 'success', is_error: false, duration_ms: 5, duration_api_ms: 5, num_turns: 1, result: reply, session_id: sessionId, total_cost_usd: 0, usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 }, uuid: randomUUID() });
+}).on('close', () => process.exit(0));

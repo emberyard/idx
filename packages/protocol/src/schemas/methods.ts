@@ -7,6 +7,7 @@ import {
   Account, AccountConfig, AccountDetails, AccountKind, AccountLabel, AccountStatus, AccountUsage, Profile, Project, Role, SecretsStatus, Session, ShellEnvStatus, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow, View, ViewSpec, WindowKind,
 } from './entities.js';
 import { yantraImportMethods } from './yantra-import.js';
+import { trustMethods } from './trust.js';
 
 /** One `session.search` hit: a message whose text matched, with a one-line snippet around the first match. */
 export const SessionSearchHit = z.object({
@@ -381,6 +382,8 @@ export const methods = {
   'session.release': { params: ById, result: ReleaseResult },
   /** IDX-114 (temporary): Pick projects from Yantra. */
   ...yantraImportMethods,
+  /** IDX-169/170: trust levels' folder trust, Always-allow rules, macOS permission guide. */
+  ...trustMethods,
 } as const satisfies Record<string, MethodSpec>;
 
 export type MethodName = keyof typeof methods;

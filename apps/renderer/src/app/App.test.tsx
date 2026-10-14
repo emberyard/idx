@@ -71,7 +71,7 @@ describe('App', () => {
     expect(box).toHaveFocus();
     await act(async () => { fireEvent.change(box, { target: { value: 'fix the login redirect' } }); });
     await act(async () => { fireEvent.keyDown(box, { key: 'Enter' }); });
-    expect(client.calls.find((c) => c.method === 'session.quickStart')?.params).toMatchObject({ permissionMode: 'ask', firstPrompt: 'fix the login redirect' });
+    expect(client.calls.find((c) => c.method === 'session.quickStart')?.params).toMatchObject({ permissionMode: 'accept-edits', firstPrompt: 'fix the login redirect' });
     expect(store.getState().activeProjectId).toBe('chat1');
     expect(store.getState().activeSessionByProject.chat1).toBe('sq');
     expect(client.calls.some((c) => c.method === 'session.send')).toBe(true);

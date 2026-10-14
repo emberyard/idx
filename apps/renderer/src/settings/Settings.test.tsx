@@ -58,14 +58,14 @@ describe('Settings', () => {
   });
   it('default permission mode offers every mode; Bypass confirms first', async () => {
     const { user } = renderWithIdx(ui, { state: { view: 'settings' } });
-    await user.click(screen.getByRole('button', { name: 'Permissions' }));
-    await user.click(screen.getByRole('button', { name: 'Default permission mode: Ask first' }));
-    expect(screen.getAllByRole('menuitemcheckbox')).toHaveLength(6);
-    await user.click(screen.getByRole('menuitemcheckbox', { name: /Accept edits/ }));
-    expect(usePrefs.getState().defaultMode).toBe('accept-edits');
+    await user.click(screen.getByRole('button', { name: 'Trust & permissions' }));
     await user.click(screen.getByRole('button', { name: 'Default permission mode: Accept edits' }));
+    expect(screen.getAllByRole('menuitemcheckbox')).toHaveLength(6);
+    await user.click(screen.getByRole('menuitemcheckbox', { name: /Ask first/ }));
+    expect(usePrefs.getState().defaultMode).toBe('ask');
+    await user.click(screen.getByRole('button', { name: 'Default permission mode: Ask first' }));
     await user.click(screen.getByRole('menuitemcheckbox', { name: /Bypass/ }));
-    expect(usePrefs.getState().defaultMode).toBe('accept-edits');
+    expect(usePrefs.getState().defaultMode).toBe('ask');
     await user.click(screen.getByRole('button', { name: 'Bypass' }));
     expect(usePrefs.getState().defaultMode).toBe('bypass');
     const bypass = screen.getByRole('button', { name: 'Default permission mode: Bypass' });

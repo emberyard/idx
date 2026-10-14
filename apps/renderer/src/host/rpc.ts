@@ -219,6 +219,11 @@ export interface RpcMap {
   /** Where saved keys live: `keychain` on macOS once the app has unlocked the host. */
   'secrets.status': { params: Empty; result: SecretsStatus };
   /** ticket 114 (temporary): Pick projects from Yantra; see yantra-import/. */
+  'trust.folder': { params: { projectId: string }; result: { claude: 'trusted' | 'already' | 'skipped' | 'error'; gemini: 'trusted' | 'already' | 'skipped' | 'error' } };
+  'trust.rules': { params: Empty; result: { rules: Array<{ projectId: string; projectName: string; rule: string }> } };
+  'trust.removeRule': { params: { projectId: string; rule: string }; result: { removed: boolean } };
+  'permissions.macos': { params: Empty; result: { platform: string; fullDisk: 'granted' | 'denied' | 'unknown' } };
+  'permissions.openPane': { params: { pane: 'fullDisk' | 'files' | 'notifications' | 'privacy' }; result: { ok: true } };
   'yantra.detect': { params: Empty; result: { found: boolean } };
   'yantra.projects': { params: Empty; result: { found: boolean; projects: YantraProject[] } };
   'yantra.add': { params: { paths: string[] }; result: { added: Project[]; already: Project[]; skipped: Array<{ path: string; reason: string }> } };
