@@ -316,11 +316,12 @@ try {
     const countDelta = async () => (await host.call('session.list', { projectId: p4.id })).filter((x) => !x.archived).length;
     const n0 = await countDelta();
     const r4 = await M.eval(`window.idx.window.openPlace(${JSON.stringify(p4.id)}, { newChat: true })`);
-    await until('new chat in delta window', async () => (await countDelta()) === n0 + 1, 8000).catch(() => null);
+    // ticket 166: a new chat is a draft until the first send: THAT window shows the blank draft, and no session exists yet.
+    await until('draft in delta window', async () => /Start a chat in delta/.test((await DW.eval(STATE)).text), 8000).catch(() => null);
     await sleep(600);
     const dwSt = await DW.eval(STATE);
-    check('New chat for a project open in another window: started in THAT window, composer focused (IDX-104)',
-      !r4.here && (await countDelta()) === n0 + 1 && !(await transcriptHas(DW, 'echo: Delta chat five')) && dwSt.composer && await composerFocused(DW),
+    check('New chat for a project open in another window: the draft opens in THAT window, composer focused, nothing created (IDX-104, 166)',
+      !r4.here && (await countDelta()) === n0 && /Start a chat in delta/.test(dwSt.text) && !(await transcriptHas(DW, 'echo: Delta chat five')) && dwSt.composer && await composerFocused(DW),
       { here: r4.here, n: await countDelta(), n0, st: dwSt, focused: await composerFocused(DW) });
     check('…and the asking window stays as it was', !(await transcriptHas(M, 'echo: Delta chat five')) && !(await windowIds(run.main)).has('none'));
 

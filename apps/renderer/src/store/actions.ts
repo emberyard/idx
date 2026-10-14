@@ -16,7 +16,7 @@ import { preferredModel, rememberModel } from '../composer/modelPrefs';
 import { closePanelTab, type CloseStep, type FocusPane, nextClose } from './closeFocused';
 import { byPinRank, closesOnArchive, focusedProjectId, isListedProject, isQuickChat, isSandbox, nextAttention, poppedSession, projectChats, projectLabel, sessionLabel, selectActiveSessionId, stripOrder, windowPlaces } from './selectors';
 import type { ResizablePart } from '../shell/layout';
-import type { BrowserSpec, ClosedEntry, DiffTarget, IdxStore, NavState, PaletteScope, SettingsSection, TerminalTab } from './store';
+import type { BrowserSpec, ClosedEntry, DiffTarget, Draft, IdxStore, NavState, PaletteScope, SettingsSection, TerminalTab } from './store';
 
 export type SendMode = 'send' | 'queue' | 'redirect';
 /**
@@ -253,7 +253,20 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     ...(lastFailure instanceof Error ? { error: lastFailure.message } : {}),
   });
 
+  /**
+   * ticket 166: what a new chat's chips start at: the account last used in this project (else Settings), that agent's model
+   * last used here, the mode last used here. Nothing comes from another chat: this is memory per project, not the chat in front.
+   */
+  const draftDefaults = (s: ReturnType<typeof get>, projectId: string | null): Pick<Draft, 'profileId' | 'model' | 'mode'> => {
+    const profileId = profileForProject(s.profiles, projectId) ?? s.draft.profileId;
+    return { profileId, model: preferredModel(projectId, s.profiles.find((p) => p.id === profileId)?.provider), mode: modeForProject(projectId) };
+  };
+
+  /** Projects whose blank composer was opened on purpose (New chat): its first send starts a new chat, never continues a quick chat's only one. */
+  const openedDrafts = new Set<string>();
+
   const selectSession = (projectId: string, sessionId: string | null) => {
+    if (sessionId) openedDrafts.delete(projectId);
     // ticket 7: a chat popped out into another window is shown there (focused), never opened here as a second copy.
     const popped = poppedSession(get(), projectId, sessionId);
     if (popped) { void preload().views.focus(popped.id); return; }
@@ -279,7 +292,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       // ticket 66: the project in front is expanded in the sidebar (a quick chat has no list to expand).
       ...(!isQuickChat(s.projects[projectId]) && !s.nav.expanded.includes(projectId) ? { nav: { ...s.nav, expanded: [...s.nav.expanded, projectId] } } : {}),
       view: 'chat',
-      draft: { ...s.draft, profileId: profileForProject(s.profiles, projectId) ?? s.draft.profileId, model: preferredModel(projectId), mode: modeForProject(projectId) },
+      draft: { ...s.draft, ...draftDefaults(s, projectId) },
       // A quick chat joins the window only while in front; it never gets a strip tab (a sandbox project does).
       windowProjectIds: windowPlaces(s.windowProjectIds, s.projects, projectId),
     }));
@@ -309,16 +322,6 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   /** A pick on the blank composer applies to the session it creates; the one after starts from the resolved mode again. */
   const resetDraftMode = (projectId: string) => set((s) => ({ draft: { ...s.draft, mode: modeForProject(projectId) } }));
 
-  /** The active session when it is still blank (history loaded, no messages, nothing queued). */
-  const emptyActiveSession = (): Session | null => {
-    const s = get();
-    const id = selectActiveSessionId(s);
-    const sess = id ? s.sessions[id] : undefined;
-    if (!id || !sess || sess.archived || sess.status === 'working') return null;
-    if (s.messagesLoad[id]?.status !== 'ready') return null;
-    return (s.messages[id]?.length ?? 0) === 0 && (s.queued[id]?.length ?? 0) === 0 ? sess : null;
-  };
-
   /**
    * ticket 115: the chat's terminal in the chat column. A tab that already holds it (this window's panel, or one restored after a
    * relaunch) moves there; otherwise a new tab runs `claude --resume` (or `--session-id` for a chat with nothing said yet).
@@ -340,23 +343,35 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     set({ view: 'chat' });
   };
 
+  /**
+   * ticket 166: A new chat is a draft until the first send. This only opens the blank composer (no host session, no CLI, no row);
+   * `createSession` runs when the first message is sent. A project that opens Claude in a terminal still starts that
+   * terminal at once (the CLI is the chat; nothing to type first).
+   */
   const newSession = async (opts: { as?: ChatSurface } = {}): Promise<Session | null> => {
     const s = get();
     // ticket 99: ⌘T on Home has no project to add a chat to: it is New chat (the composer, ready to type), never nothing.
     if (!s.activeProjectId) { goHome(); return null; }
-    if (!s.draft.profileId) return null;
+    const kind = s.profiles.find((p) => p.id === s.draft.profileId)?.provider ?? 'claude';
+    const inTerminal = kind === 'claude' && (opts.as ?? surfaceForProject(s.activeProjectId)) === 'terminal';
+    if (inTerminal) return createSession({ as: 'terminal' });
+    const pid = s.activeProjectId;
+    openedDrafts.add(pid);
+    if (s.activeSessionByProject[pid] == null && s.view === 'chat') { set((st) => ({ composerFocus: st.composerFocus + 1 })); return null; } // already a draft
+    set((st) => ({
+      activeSessionByProject: { ...st.activeSessionByProject, [pid]: null }, view: 'chat', composerFocus: st.composerFocus + 1,
+      draft: { ...st.draft, ...draftDefaults(st, pid) },
+    }));
+    return null;
+  };
+
+  /** The first send of a draft (or a terminal chat): the session with exactly the chips' values. */
+  const createSession = async (opts: { as?: ChatSurface } = {}): Promise<Session | null> => {
+    const s = get();
+    if (!s.activeProjectId || !s.draft.profileId) return null;
     const kind = s.profiles.find((p) => p.id === s.draft.profileId)?.provider ?? 'claude';
     // ticket 115: Claude chats of a "Terminal" project open as the real CLI (Gemini chats keep the chat view).
     const inTerminal = kind === 'claude' && (opts.as ?? surfaceForProject(s.activeProjectId)) === 'terminal';
-    // ⌘T on a blank session reuses it instead of piling up empty "New session" rows. ticket 115: a chat running in a
-    // terminal is never blank here (its conversation lives in the CLI, not in this window's messages).
-    const maybeBlank = emptyActiveSession();
-    const blank = maybeBlank && !maybeBlank.handoff && !chatTerminalTab(s, maybeBlank.projectId, maybeBlank.id) ? maybeBlank : null;
-    if (blank && inTerminal && blank.kind === 'claude') { await openChatTerminal(blank.id); return blank; }
-    if (blank && !inTerminal) {
-      set((st) => ({ view: 'chat', composerFocus: st.composerFocus + 1 }));
-      return blank;
-    }
     try {
       const session = await client.call('session.create', {
         projectId: s.activeProjectId,
@@ -368,10 +383,11 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         // ticket 115: no SDK process: the terminal's `claude --session-id` starts the conversation.
         ...(inTerminal ? { deferStart: true } : {}),
       });
+      openedDrafts.delete(session.projectId);
       set((st) => ({ sessions: { ...st.sessions, [session.id]: session }, messagesLoad: { ...st.messagesLoad, [session.id]: { status: 'ready', error: null } } }));
       rememberProfile(session.projectId, session.profileId);
       if (session.permissionMode) rememberMode(session.projectId, session.permissionMode);
-      if (session.model) rememberModel(session.projectId, session.model);
+      if (session.model) rememberModel(session.projectId, session.model, session.kind);
       resetDraftMode(session.projectId);
       if (inTerminal) { await openChatTerminal(session.id); return session; }
       selectSession(session.projectId, session.id);
@@ -430,7 +446,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       // ticket 68: a Home confirm covers this one quick chat (its own new project), never the next.
       set((st) => ({ draft: { ...st.draft, consentFor: null } }));
       if (session.permissionMode) rememberMode(project.id, session.permissionMode);
-      if (session.model) rememberModel(project.id, session.model);
+      if (session.model) rememberModel(project.id, session.model, session.kind);
       resetDraftMode(project.id);
       await openProject(project.id);
       selectSession(project.id, session.id);
@@ -467,13 +483,13 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     let sessionId = selectActiveSessionId(get());
     // ticket 110: a quick chat is one conversation until you add another; with its view closed (⌘W), typing continues it.
     const front = get().activeProjectId;
-    if (!sessionId && front && isQuickChat(get().projects[front])) {
+    if (!sessionId && front && isQuickChat(get().projects[front]) && !openedDrafts.has(front)) {
       const only = projectChats(get(), front)[0];
       if (only) { selectSession(front, only.id); sessionId = only.id; }
     }
     if (!sessionId) {
       // On Home (no project in front) the first message starts a sandbox chat; in a project, a session.
-      const created = get().activeProjectId ? await newSession({ as: 'chat' }) : await startChat(text);
+      const created = get().activeProjectId ? await createSession({ as: 'chat' }) : await startChat(text);
       if (!created) return notSent();
       sessionId = created.id;
     }
@@ -582,7 +598,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       return {
         activeProjectId: own, view: 'chat' as const, composerFocus: s.composerFocus + 1,
         activeSessionByProject: { ...s.activeSessionByProject, [own]: null },
-        draft: { ...s.draft, profileId: profileForProject(s.profiles, own) ?? s.draft.profileId, model: preferredModel(own), mode: modeForProject(own) },
+        draft: { ...s.draft, ...draftDefaults(s, own) },
       };
     }
     return {
@@ -590,7 +606,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     windowProjectIds: windowPlaces(s.windowProjectIds, s.projects, null),
     view: 'chat',
     composerFocus: s.composerFocus + 1,
-    draft: { profileId: profileForProject(s.profiles, null) ?? s.draft.profileId, model: preferredModel(null), mode: modeForProject(null) },
+    draft: { ...draftDefaults(s, null) },
     };
   });
 
@@ -1124,10 +1140,15 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     answerPermission: (sessionId, permissionId, decision, extra = {}) =>
       client.call('session.answerPermission', { sessionId, permissionId, decision, ...extra }).catch(fail("Answer wasn't delivered")),
     async setModel(model) {
-      set((s) => ({ draft: { ...s.draft, model } }));
-      const projectId = get().activeProjectId;
-      rememberModel(projectId, model);
-      await withSession((sessionId) => client.call('session.setModel', { sessionId, model }).catch(fail("Couldn't switch model")))();
+      const st = get();
+      const sessionId = selectActiveSessionId(st);
+      const projectId = st.activeProjectId;
+      const profileId = (sessionId ? st.sessions[sessionId]?.profileId : null) ?? st.draft.profileId;
+      const remember = () => { set((s) => ({ draft: { ...s.draft, model } })); rememberModel(projectId, model, st.profiles.find((p) => p.id === profileId)?.provider); };
+      if (!sessionId) { remember(); return; }
+      // ticket 166: a started chat's pick counts once the CLI took it (a refusal leaves the chat's model, with a toast saying so).
+      const ok = await client.call('session.setModel', { sessionId, model }).then(() => true, (e: unknown) => { fail("Couldn't switch model")(e); return false; });
+      if (ok) remember();
     },
     async setMode(mode) {
       // Always use Bypass: switching a running session is for that session only; the next new one still starts in Bypass.

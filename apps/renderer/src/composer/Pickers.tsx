@@ -193,7 +193,7 @@ export function ProfilePicker({ compact = false }: { compact?: boolean } = {}) {
     }
   }
   const metered = current ? isMetered(current) : false;
-  const title = `Account: ${label}${metered ? ` (${ACCOUNTS.copy.meteredBadge.toLowerCase()})` : ''}${locked ? ' (fixed for this chat)' : ''}`;
+  const title = `Account: ${label}${metered ? ` (${ACCOUNTS.copy.meteredBadge.toLowerCase()})` : ''}${locked ? ' (fixed for this chat: a conversation stays on the account it started with; start a new chat to use another)' : ''}`;
   return (
     <>
       <DropdownMenu label="Account" side="top" entries={entries}

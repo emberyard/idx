@@ -53,7 +53,7 @@ export function WorkRow({ item, now, metered = false }: { item: Extract<Timeline
   const [open, setOpen] = useState(false);
   // ticket 149: a turn whose only work was thinking "Thought", not "Worked · 1 step".
   const thoughtOnly = item.entries.length > 0 && item.entries.every((e) => e.kind === 'thinking');
-  const modelLabel = useTurnModelLabel(item.usage?.model);
+  const modelLabel = useTurnModelLabel(item.usage);
   const label = item.live
     ? `Working for ${formatDuration(now - item.startedAt)}`
     : thoughtOnly ? (item.durationMs !== null ? `Thought for ${formatDuration(item.durationMs)}` : 'Thought')

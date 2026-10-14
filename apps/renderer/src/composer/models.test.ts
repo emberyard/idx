@@ -2,7 +2,7 @@ import { MODELS } from '#config';
 import { describe, expect, it } from 'vitest';
 import type { ModelInfo } from '../host/rpc';
 import { nextCustomList } from './CustomModelDialog';
-import { buildModelMenu, geminiModelName, isAutoChoice, modelLabel, parseModelId, tierHint } from './models';
+import { buildModelMenu, geminiModelName, isAutoChoice, modelLabel, parseModelId, tierHint, turnModelText } from './models';
 
 /** The brand word from config (IDX-92 names come from the id's shape, never a list). */
 const B = MODELS.gemini.brands[0]![0];
@@ -176,5 +176,24 @@ describe('early models and dedupe (IDX-153)', () => {
     const ids = MODELS.early.gemini.map((e) => e.id);
     expect(new Set(ids).size).toBe(ids.length);
     for (const e of MODELS.early.gemini) expect(e.name).not.toBe('');
+  });
+});
+
+describe('ticket 166: the turn footer names the model that really answered', () => {
+  const G = MODELS.gemini.brands[0]![0];
+  const list = [{ value: MODELS.autoAlias, displayName: 'Auto' }, { value: `${G}-3.8-flash`, displayName: `${G}-3.8-flash` }, { value: `${G}-3.1-pro-preview`, displayName: `${G}-3.1-pro-preview` }];
+  it('Gemini on Auto says "Auto → <model>"', () => {
+    expect(turnModelText({ model: `${G}-3.8-flash`, requestedModel: MODELS.autoAlias }, list, 'gemini')).toBe('Auto → Gemini 3.8 Flash');
+    expect(turnModelText({ model: `${G}-3.8-flash`, requestedModel: 'auto-gemini-3' }, list, 'gemini')).toBe('Auto → Gemini 3.8 Flash');
+  });
+  it('an explicit pick that ran is just its name; one that did not shows both', () => {
+    expect(turnModelText({ model: `${G}-3.8-flash`, requestedModel: `${G}-3.8-flash` }, list, 'gemini')).toBe('Gemini 3.8 Flash');
+    expect(turnModelText({ model: `${G}-3.8-flash`, requestedModel: `${G}-3.1-pro-preview` }, list, 'gemini')).toBe('Gemini 3.1 Pro · Preview → Gemini 3.8 Flash');
+  });
+  it('Claude on its default alias shows only the model; no model recorded shows nothing', () => {
+    const claude = [{ value: 'default', displayName: 'Default', resolvedModel: 'fam-a-5-5', isDefault: true }, { value: 'fam-a', displayName: 'Fam A 5.5', resolvedModel: 'fam-a-5-5' }];
+    expect(turnModelText({ model: 'fam-a-5-5', requestedModel: 'default' }, claude, 'claude')).toBe('Fam A 5.5');
+    expect(turnModelText({ model: 'fam-a-5-5', requestedModel: 'fam-a' }, claude, 'claude')).toBe('Fam A 5.5'); // the alias resolves to the same model
+    expect(turnModelText({ requestedModel: 'auto' }, list, 'gemini')).toBeUndefined();
   });
 });

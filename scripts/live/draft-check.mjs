@@ -1,0 +1,196 @@
+#!/usr/bin/env node
+// New-chat draft check (ticket 166): live, hidden, scratch. Run after `pnpm build`:
+//
+//   node scripts/live/draft-check.mjs [outDir]
+//
+// A hidden scratch IDX Dev with the REAL chat drivers pointed at fake CLIs (scripts/live/fake-claude-sdk.mjs and
+// fake-gemini-acp.mjs, which log the model each request used). Driven through the real window over CDP; never the user's
+// data, Keychain, CLIs or screen. "A new chat is a draft until the first send":
+//   1. New chat in a project: nothing is created (no session in the host, no CLI process, no fake-CLI start).
+//   2. The agent, model and mode chips change freely, several times; still nothing created.
+//   3. Abandon (open another project): still nothing, in any list, on the host or as a process.
+//   4. New chat again, choose Gemini + an early model + Plan, send: exactly ONE session with exactly those values, and
+//      the fake Gemini saw session/set_model with that id; the turn footer data keeps the real and the requested model.
+//   5. Gemini on Auto: the fake routes per turn; the usage keeps the REAL model and `requestedModel: auto`.
+//   6. Claude with a picked model: the fake Claude was started with --model <that id> and answered as it.
+//   7. Quit: zero fake-CLI processes remain.
+// Exit 0 only when every check passes. Results (JSON) go to outDir.
+import { execFileSync } from 'node:child_process';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { ROOT, clickButton, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until } from './lib.mjs';
+
+const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-draft-'));
+mkdirSync(OUT, { recursive: true });
+const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-draft-scratch-')));
+const PORTS = { cdp: 9511, inspector: 9512 };
+const { list, check } = results();
+
+// ---------- fake CLIs ----------
+const BIN = join(DIR, 'bin');
+mkdirSync(BIN, { recursive: true });
+mkdirSync(join(DIR, 'home'), { recursive: true });
+const install = (name, src) => {
+  const body = readFileSync(join(ROOT, 'scripts/live', src), 'utf8').replace(/^#!.*\n/, '');
+  writeFileSync(join(BIN, name), `#!${process.execPath}\n${body}`);
+  chmodSync(join(BIN, name), 0o755);
+};
+install('claude', 'fake-claude-sdk.mjs');
+install('gemini', 'fake-gemini-acp.mjs');
+const CLAUDE_LOG = join(DIR, 'fake-claude.jsonl');
+const GEMINI_LOG = join(DIR, 'fake-gemini.jsonl');
+writeFileSync(CLAUDE_LOG, '');
+writeFileSync(GEMINI_LOG, '');
+const readLog = (f) => readFileSync(f, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+const ENV = {
+  IDX_FAKE_DRIVER: '0', IDX_CLAUDE_PATH: join(BIN, 'claude'), IDX_GEMINI_PATH: join(BIN, 'gemini'),
+  GEMINI_API_KEY: 'fake-key-never-sent', FAKE_CLAUDE_LOG: CLAUDE_LOG, FAKE_GEMINI_LOG: GEMINI_LOG, FAKE_CLI_MB: '20',
+};
+/** Chat CLIs running now (a fake claude, or a fake gemini parent/child); a model-list probe is short and exits. */
+const cliProcs = () => execFileSync('ps', ['-axo', 'pid=,command='], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
+  .split('\n').filter((l) => l.includes(`${BIN}/`) && !l.includes('--version') && !l.includes('auth status') && !l.includes(' ps '));
+const chatStarts = () => [...readLog(CLAUDE_LOG).filter((e) => e.event === 'start' && !(e.args ?? []).includes('--version')), ...readLog(GEMINI_LOG).filter((e) => e.event === 'start')];
+
+// ---------- UI helpers ----------
+const chip = (M, kind) => M.eval(`document.querySelector('[data-picker=${kind}]')?.getAttribute('aria-label') ?? null`);
+const chipEnabled = (M, kind) => M.eval(`(() => { const b = document.querySelector('[data-picker=${kind}]'); return !!b && !b.disabled; })()`);
+/** Opens a chip's menu and clicks the first row whose text matches `re`. */
+async function pick(M, kind, re) {
+  await M.eval(`document.querySelector('[data-picker=${kind}]').click()`);
+  const ok = await until(`${kind} menu row ${re}`, () => M.eval(`(() => { const r = [...document.querySelectorAll('[role^=menuitem]')].find((e) => new RegExp(${JSON.stringify(re)}).test(e.innerText)); if (r) { r.click(); return true; } return false; })()`), 6000);
+  await sleep(250);
+  return ok;
+}
+const rows = (M, kind) => M.eval(`(async () => { document.querySelector('[data-picker=${kind}]').click(); await new Promise((r) => setTimeout(r, 400)); const t = [...document.querySelectorAll('[role^=menuitem]')].map((e) => e.innerText.replace(/\\s+/g, ' ')); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await new Promise((r) => setTimeout(r, 200)); return t; })()`);
+async function sendText(M, text) {
+  await M.eval(`document.querySelector('textarea[aria-label=Message]').focus()`);
+  await M.send('Input.insertText', { text });
+  await sleep(200);
+  await M.eval(`document.querySelector('button[aria-label=Send]').click()`);
+}
+const newChatIn = (M, projectId) => M.eval(`(() => { const b = document.querySelector('[data-new-chat-in="${projectId}"]'); if (b) b.click(); return !!b; })()`);
+
+let run;
+let host;
+try {
+  run = await launch(DIR, PORTS, ENV);
+  host = await hostRpc(DIR);
+  const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
+  const M = await rendererFor(PORTS, first.id);
+  await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-home], [data-placement]')`));
+  await sleep(4000); // the startup model-list probe runs and exits
+
+  const mk = async (name) => { const path = join(DIR, 'projects', name); mkdirSync(path, { recursive: true }); return host.call('project.create', { path }); };
+  const alpha = await mk('alpha');
+  const beta = await mk('beta');
+  const profiles = await host.call('profile.list', {});
+  const claudeAcct = profiles.find((p) => p.provider === 'claude');
+  const geminiAcct = profiles.find((p) => p.provider === 'gemini');
+  log('accounts', claudeAcct?.label, geminiAcct?.label);
+  const allSessions = async () => (await host.call('session.list', { includeArchived: true })).filter((s) => s.kind !== 'shell');
+  const baseStarts = chatStarts().length;
+
+  await until('alpha in sidebar', async () => (await clickButton(M, '^Expand alpha$')) || M.eval(`!!document.querySelector('[data-new-chat-in="${alpha.id}"]')`), 10000);
+  await sleep(400);
+
+  // ---------- 1. New chat = a draft ----------
+  check('New chat: the sidebar button exists', await newChatIn(M, alpha.id));
+  await until('draft composer', () => M.eval(`!!document.querySelector('textarea[aria-label=Message]') && !!document.querySelector('[data-picker=profile]')`));
+  await sleep(1500);
+  check('draft: no session on the host', (await allSessions()).length === 0, await allSessions());
+  check('draft: no chat CLI process and no fake-CLI start', cliProcs().length === 0 && chatStarts().length === baseStarts, { procs: cliProcs(), starts: chatStarts().length - baseStarts });
+  check('draft: account, model and mode chips are all editable', (await chipEnabled(M, 'profile')) && (await chipEnabled(M, 'model')) && (await chipEnabled(M, 'mode')), await Promise.all(['profile', 'model', 'mode'].map((k) => chip(M, k))));
+
+  // ---------- 2. edit the chips several times ----------
+  const labels = [];
+  const note = async (what) => labels.push({ what, profile: await chip(M, 'profile'), model: await chip(M, 'model'), mode: await chip(M, 'mode') });
+  await note('start');
+  await pick(M, 'profile', geminiAcct.label);
+  await note('→ Gemini');
+  const geminiRows = await rows(M, 'model');
+  check('draft → Gemini: the model list is Gemini\'s (Auto + early), none of Claude\'s', geminiRows.some((r) => /Auto/.test(r)) && !geminiRows.some((r) => /Fake Large/.test(r)), geminiRows);
+  await pick(M, 'mode', 'Plan');
+  await note('→ Plan');
+  await pick(M, 'profile', claudeAcct.label);
+  await note('→ Claude');
+  const claudeRows = await rows(M, 'model');
+  check('draft → Claude: the model list is Claude\'s, none of Gemini\'s', claudeRows.length > 0 && !claudeRows.some((r) => /gemini/i.test(r)), claudeRows);
+  await pick(M, 'profile', geminiAcct.label);
+  await pick(M, 'mode', 'Ask');
+  await note('→ Gemini again');
+  check('draft: chips follow every switch (no blank or stale chip)', labels.every((l) => l.profile && l.model && l.mode) && labels[2].mode !== labels[0].mode, labels);
+  check('draft after several switches: still nothing created', (await allSessions()).length === 0 && cliProcs().length === 0 && chatStarts().length === baseStarts);
+
+  // ---------- 3. abandon ----------
+  await clickButton(M, '^Expand beta$');
+  await sleep(300);
+  check('abandon: New chat in another project, then back', (await newChatIn(M, beta.id)) && (await sleep(600), await newChatIn(M, alpha.id)));
+  await sleep(1500);
+  check('abandon: nothing on the host, no process, no fake-CLI start', (await allSessions()).length === 0 && cliProcs().length === 0 && chatStarts().length === baseStarts, { sessions: await allSessions() });
+  check('abandon: the sidebar lists no chat rows', await M.eval(`document.querySelectorAll('[data-chat-row]').length === 0`));
+
+  // ---------- 4. Gemini + an early model + Plan, then send ----------
+  const lastGeminiProfile = await chip(M, 'profile');
+  check('New chat again starts from the last choice here (Gemini)', new RegExp(geminiAcct.label).test(lastGeminiProfile ?? ''), lastGeminiProfile);
+  await pick(M, 'model', 'Early');
+  await pick(M, 'mode', 'Plan');
+  const chipsBefore = { profile: await chip(M, 'profile'), model: await chip(M, 'model'), mode: await chip(M, 'mode') };
+  await sendText(M, 'hello early');
+  const s1 = await until('one session', async () => { const l = await allSessions(); return l.length === 1 ? l[0] : null; }, 15000);
+  const early = (await host.call('session.get', { id: s1.id }).catch(() => s1));
+  const setModel = await until('fake gemini set_model', () => readLog(GEMINI_LOG).find((e) => e.event === 'set_model'), 10000);
+  check('send: exactly one session, Gemini, with the chips\' model and mode', s1.kind === 'gemini' && s1.permissionMode === 'plan' && !!early.model && early.model !== 'auto', { s1, chipsBefore });
+  check('send: the fake Gemini server saw the chip\'s model in session/set_model', setModel.modelId === early.model, { saw: setModel.modelId, chip: early.model });
+  await until('gemini turn', () => readLog(GEMINI_LOG).find((e) => e.event === 'turn'), 10000);
+  const t1 = readLog(GEMINI_LOG).find((e) => e.event === 'turn');
+  check('send: the turn ran on the chip\'s model', t1.requested === early.model && t1.ran === early.model, t1);
+  await sleep(600);
+  const usage1 = (await host.call('session.messages', { id: s1.id })).messages.flatMap((m) => m.parts).find((p) => p.type === 'usage');
+  check('usage keeps the real model and the requested one', usage1?.model === early.model && usage1?.requestedModel === early.model, usage1);
+  check('the sidebar row appears only now, titled by the first message', await until('row', () => M.eval(`[...document.querySelectorAll('[data-chat-row]')].some((e) => /hello early/.test(e.innerText))`), 8000).catch(() => false));
+
+  // ---------- 5. Gemini on Auto ----------
+  check('New chat (Gemini, Auto)', await newChatIn(M, alpha.id));
+  await sleep(700);
+  await pick(M, 'model', '^Auto');
+  await sendText(M, 'hello auto');
+  const s2 = await until('second session', async () => (await allSessions()).find((s) => s.id !== s1.id), 15000);
+  await until('auto turn', () => readLog(GEMINI_LOG).filter((e) => e.event === 'turn').length >= 2, 10000);
+  const t2 = readLog(GEMINI_LOG).filter((e) => e.event === 'turn')[1];
+  await sleep(600);
+  const usage2 = (await host.call('session.messages', { id: s2.id })).messages.flatMap((m) => m.parts).find((p) => p.type === 'usage');
+  check('Auto: the fake routed it and IDX stored the REAL model with requested=auto', t2.requested === 'auto' && usage2?.model === t2.ran && usage2?.requestedModel === 'auto' && t2.ran !== 'auto', { t2, usage2 });
+  check('Auto: the footer reads "Auto → <model>"', await M.eval(`/Auto → /.test(document.body.innerText) || [...document.querySelectorAll('[title]')].some((e) => /Auto → /.test(e.getAttribute('title')))`), await M.eval('document.body.innerText.slice(0, 300)'));
+
+  // ---------- 6. Claude with a picked model ----------
+  check('New chat (Claude)', await newChatIn(M, alpha.id));
+  await sleep(700);
+  await pick(M, 'profile', claudeAcct.label);
+  await pick(M, 'model', 'Fake Large');
+  const claudeChip = await chip(M, 'model');
+  await sendText(M, 'hello claude');
+  const s3 = await until('third session', async () => (await allSessions()).find((s) => ![s1.id, s2.id].includes(s.id)), 15000);
+  await until('claude turn', () => readLog(CLAUDE_LOG).find((e) => e.event === 'turn'), 10000);
+  // The chat's CLI (the startup probe is the one without --permission-mode) got the chip's model and mode as flags.
+  const start = readLog(CLAUDE_LOG).find((e) => e.event === 'start' && (e.args ?? []).some((a) => a.startsWith('--permission-mode')));
+  const argv = start?.args ?? [];
+  check('Claude: the fake CLI was started with the chip\'s model and mode', argv.includes('--model=fake-large') && argv.includes('--permission-mode=plan'), { argv, claudeChip });
+  const answered = readLog(CLAUDE_LOG).find((e) => e.event === 'turn' && e.model);
+  check('Claude: the turn was answered by the chip\'s model', answered?.model === 'fake-large', answered);
+  check('Claude: kind is what the chips said', s3.kind === 'claude' && s3.model === 'fake-large', s3);
+  check('exactly three sessions in the end (nothing from the abandoned drafts)', (await allSessions()).length === 3, (await allSessions()).map((s) => s.title));
+  await M.shot(join(OUT, 'draft-check-final.png'));
+} catch (err) {
+  check('run completed', false, String(err?.stack ?? err));
+} finally {
+  try { host?.close(); } catch { /* gone */ }
+  if (run) await run.close().catch(() => {});
+  await sleep(1500);
+  const left = killLeftovers(DIR);
+  check('quit: no fake-CLI process left behind', left.length === 0, left.map((r) => r.command.slice(0, 120)));
+  writeFileSync(join(OUT, 'draft-check-results.json'), JSON.stringify({ list }, null, 2));
+  const failed = list.filter((r) => !r.ok);
+  log(failed.length === 0 ? `ALL ${list.length} CHECKS PASSED` : `${failed.length} FAILED of ${list.length}`);
+  process.exit(failed.length === 0 ? 0 : 1);
+}

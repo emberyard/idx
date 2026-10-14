@@ -41,3 +41,13 @@ export function geminiModelName(id: string): GeminiName | null {
   }
   return null;
 }
+
+/**
+ * ticket 166: "the agent picks" ids are never the model that answered: Claude's `default`, and Gemini's `auto` or the
+ * router aliases `auto-<family>` (the 0.64 bundle lists `auto-gemini-3` / `auto-gemini-2.5`; a turn that never got the
+ * router's resolved model reports one of them as its model).
+ */
+export function isAutoModel(id: string | undefined): boolean {
+  if (id === undefined || id === '') return true;
+  return id === MODELS.defaultAlias || id === MODELS.autoAlias || id.startsWith(`${MODELS.autoAlias}-`);
+}

@@ -1,5 +1,5 @@
 import { ACCOUNTS, MODELS, parseModelIds, type EarlyModel } from '#config';
-import { geminiModelName, type GeminiName } from '@idx/protocol/model-names';
+import { geminiModelName, isAutoModel, type GeminiName } from '@idx/protocol/model-names';
 import type { ModelInfo, Profile } from '../host/rpc';
 import { useMemo } from 'react';
 import { useAsync } from '../lib/useAsync';
@@ -101,7 +101,7 @@ export function buildModelMenu(models: readonly ModelInfo[], provider: ModelProv
   const def = models.find(isDefaultModel);
   const now = provider === 'claude' ? defaultName(models) : null;
   const auto: ModelRow = {
-    value: def?.value ?? MODELS.defaultAlias,
+    value: def?.value ?? (provider === 'gemini' ? MODELS.autoAlias : MODELS.defaultAlias), // an agent's own alias, never the other CLI's
     label: MODELS.autoLabel,
     description: provider === 'claude' ? MODELS.autoHint.claude(now) : MODELS.autoHint.gemini(),
   };
@@ -173,12 +173,25 @@ export function modelLabel(model: string | null | undefined, models: readonly Mo
 
 const NO_MODELS: readonly ModelInfo[] = [];
 /**
- * ticket 155: the name of the model a turn ran on (its usage `model`), from the chat's list: an alias or a resolved id
- * reads as the CLI's name, a Gemini id by its shape, anything else as the id. Undefined when the turn recorded none.
+ * ticket 155/166: the model a turn really ran on, by name; when the chat asked for something else it says so quietly:
+ * "Auto → Gemini 3.8 Flash" (Gemini's Auto picks per turn), or "<asked for> → <ran on>" for a pick the CLI did not honour.
+ * Claude's default alias is a steady choice, so it shows just the model. Undefined when the turn recorded no model.
  */
-export function useTurnModelLabel(model: string | undefined): string | undefined {
+export function turnModelText(usage: { model?: string | undefined; requestedModel?: string | undefined } | undefined, models: readonly ModelInfo[], provider: ModelProvider): string | undefined {
+  const real = usage?.model;
+  if (!real) return undefined;
+  const ran = modelLabel(real, models);
+  const asked = usage.requestedModel;
+  if (!asked || asked === real) return ran;
+  if (isAutoModel(asked)) return provider === 'gemini' ? `${MODELS.autoLabel} → ${ran}` : ran;
+  const was = modelLabel(asked, models);
+  return was === ran ? ran : `${was} → ${ran}`;
+}
+
+export function useTurnModelLabel(usage: { model?: string | undefined; requestedModel?: string | undefined; profileId?: string | undefined } | undefined): string | undefined {
   const models = useIdxOr((s) => s.models, NO_MODELS);
-  return model ? modelLabel(model, models) : undefined;
+  const gemini = useIdxOr((s) => s.profiles.find((p) => p.id === usage?.profileId)?.provider === 'gemini', false);
+  return turnModelText(usage, models, gemini ? 'gemini' : 'claude');
 }
 
 /**

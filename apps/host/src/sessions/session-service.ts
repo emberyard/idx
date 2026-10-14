@@ -1362,7 +1362,10 @@ export class SessionService {
       }),
       on('messageRemoved', (r) => { this.emit(sessionId, { type: 'message_removed', messageId: r.id }); }),
       on('providerSession', (e) => { this.update(sessionId, { providerSessionId: e.providerSessionId }); }),
-      on('init', (info) => this.deps.log(`session ${sessionId}: claude ${info.claudeCodeVersion}, model ${info.model}`)),
+      on('init', (info) => {
+        this.deps.log(`session ${sessionId}: claude ${info.claudeCodeVersion}, model ${info.model}`);
+        this.syncGeminiModel(sessionId, info.model);
+      }),
       on('checkpoint', (c) => {
         const message = this.store.setCheckpoint(c.messageId, c.checkpointId);
         if (message?.sessionId === sessionId) this.emit(sessionId, { type: 'message', message });
@@ -1417,8 +1420,22 @@ export class SessionService {
     return parts.map((p) => {
       if (p.type !== 'usage') return p;
       const model = p.model ?? chatModel;
-      return { ...p, profileId: p.profileId ?? session.profileId, ...(model === undefined ? {} : { model }) };
+      // ticket 166: the request stays beside the real model (the chip's value, an agent-picks alias included).
+      const requestedModel = p.requestedModel ?? session.model ?? (session.kind === 'gemini' ? MODELS.autoAlias : MODELS.defaultAlias);
+      return { ...p, profileId: p.profileId ?? session.profileId, ...(model === undefined ? {} : { model }), ...(requestedModel === undefined ? {} : { requestedModel }) };
     });
+  }
+
+  /**
+   * ticket 166: a Gemini chat shows the model its CLI really runs. The CLI takes a model by set_model; when it did not
+   * take the chat's one (not listed, refused), the chat's model becomes what runs, so the chip never names a model that is
+   * not answering. (Claude keeps its alias: the SDK reports a resolved id for it, not a refusal.)
+   */
+  private syncGeminiModel(sessionId: string, running: string): void {
+    const s = this.store.getSession(sessionId);
+    if (!s || s.kind !== 'gemini' || running === '' || s.model === undefined || isAgentDefault(s.model) || s.model === running) return;
+    this.deps.log(`session ${sessionId}: gemini runs ${running}, not ${s.model}; the chat now shows ${running}`);
+    this.update(sessionId, { model: running });
   }
 
   /** IDX-67: send → first streamed token, once per send (a missing delta stream records nothing). */

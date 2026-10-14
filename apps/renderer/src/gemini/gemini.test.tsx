@@ -152,10 +152,10 @@ describe('Gemini parity: sessions and a missing Gemini CLI', () => {
     const client = createFakeHost({ 'session.create': (p) => makeSession({ id: 'n1', projectId: p.projectId, kind: p.kind }) });
     const store = createIdxStore('w1', { ...withGemini, activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1', kind: 'repo' }) } });
     const actions = createActions(client, store);
-    await actions.newSession();
+    await actions.send({ text: 'hi', attachments: [], mode: 'send' });
     expect(client.calls.find((c) => c.method === 'session.create')?.params).toMatchObject({ profileId: 'gem', kind: 'gemini' });
     store.setState((s) => ({ draft: { ...s.draft, profileId: 'personal' }, activeSessionByProject: {} }));
-    await actions.newSession();
+    await actions.send({ text: 'hi', attachments: [], mode: 'send' });
     expect(client.calls.filter((c) => c.method === 'session.create')[1]?.params).toMatchObject({ profileId: 'personal', kind: 'claude' });
     actions.dispose();
   });
@@ -184,10 +184,10 @@ describe('Gemini parity: sessions and a missing Gemini CLI', () => {
     const client = createFakeHost({ 'session.create': () => Promise.reject(notFound()) });
     const store = createIdxStore('w1', { ...withGemini, activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1', kind: 'repo' }) } });
     const actions = createActions(client, store);
-    await actions.newSession();
+    await actions.send({ text: 'hi', attachments: [], mode: 'send' });
     expect(store.getState().claudeNotice).toEqual({ key: 'p1', cli: 'gemini' });
     expect(store.getState().claudeCheckNonce).toBe(1);
-    expect(spy.mock.calls.some(([t]) => t.title === GEMINI_CLI.notFoundMessage)).toBe(true);
+    expect(spy.mock.calls.some(([t]) => t.title === GEMINI_CLI.notFoundMessage)).toBe(false); // in a send the composer shows it inline
     actions.dispose();
   });
 });

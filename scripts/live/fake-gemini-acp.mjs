@@ -22,10 +22,13 @@ if (!process.env.FAKE_GEMINI_CHILD) {
 } else {
   const ballast = Buffer.alloc(Number(process.env.FAKE_CLI_MB ?? 60) * 1024 * 1024, 1);
   const send = (o) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...o }) + '\n');
+  // ticket 166: the model each session runs (like the real CLI: starts on `auto`, session/set_model changes it, any id taken).
+  const current = new Map();
+  const modelOf = (sid) => current.get(sid) ?? 'auto';
   const setup = (sessionId) => ({
     sessionId,
     modes: { availableModes: [{ id: 'default', name: 'Default' }, { id: 'autoEdit', name: 'Auto Edit' }, { id: 'yolo', name: 'YOLO' }, { id: 'plan', name: 'Plan' }], currentModeId: 'default' },
-    models: { availableModels: [{ modelId: 'fake-gemini-pro', name: 'fake-gemini-pro' }, { modelId: 'fake-gemini-flash', name: 'fake-gemini-flash' }], currentModelId: 'fake-gemini-pro' },
+    models: { availableModels: [{ modelId: 'auto', name: 'Auto' }, { modelId: 'fake-gemini-pro', name: 'fake-gemini-pro' }, { modelId: 'fake-gemini-flash', name: 'fake-gemini-flash' }], currentModelId: modelOf(sessionId) },
   });
   const commands = (sessionId) => send({ method: 'session/update', params: { sessionId, update: { sessionUpdate: 'available_commands_update', availableCommands: [{ name: 'memory', description: 'Manage memory.' }] } } });
   createInterface({ input: process.stdin }).on('line', (line) => {
@@ -49,11 +52,18 @@ if (!process.env.FAKE_GEMINI_CHILD) {
         send({ id: m.id, result: setup(p.sessionId) });
         commands(p.sessionId); // like the real CLI: the commands update follows (and ends) the history replay
         break;
+      case 'session/set_model':
+        current.set(p.sessionId, p.modelId);
+        log({ event: 'set_model', sessionId: p.sessionId, modelId: p.modelId });
+        send({ id: m.id, result: {} });
+        break;
       case 'session/prompt': {
         const text = (p.prompt ?? []).map((b) => b?.text ?? '').join('');
+        // Auto routes to a real model per turn (reported in the response's model_usage, like the real CLI's ACP agent).
+        const ran = modelOf(p.sessionId) === 'auto' ? 'fake-gemini-flash' : modelOf(p.sessionId);
         send({ method: 'session/update', params: { sessionId: p.sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `fake gemini reply to: ${text.slice(0, 60)}` } } } });
-        send({ id: m.id, result: { stopReason: 'end_turn' } });
-        log({ event: 'turn', sessionId: p.sessionId });
+        send({ id: m.id, result: { stopReason: 'end_turn', _meta: { quota: { token_count: { input_tokens: 5, output_tokens: 3 }, model_usage: [{ model: ran, token_count: { input_tokens: 5, output_tokens: 3 } }] } } } });
+        log({ event: 'turn', sessionId: p.sessionId, requested: modelOf(p.sessionId), ran });
         break;
       }
       default:
