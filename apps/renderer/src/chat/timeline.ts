@@ -20,7 +20,7 @@ export type TimelineItem =
   | { kind: 'user'; id: string; text: string; images: string[]; queued?: true; /** ticket 148: a name per image ("Screenshot 2"). */ imageNames?: string[] }
   /** ticket 63: "Updated from terminal": the turns after it were read back from a terminal session. */
   | { kind: 'synced'; id: string; count: number; note?: string | undefined; fork?: boolean | undefined; branchable?: boolean | undefined }
-  | { kind: 'work'; id: string; durationMs: number | null; startedAt: number; entries: WorkEntry[]; live: boolean; usage?: Usage }
+  | { kind: 'work'; id: string; durationMs: number | null; startedAt: number; entries: WorkEntry[]; live: boolean; usage?: Usage; /** ticket 187: a finished turn with no prose answer (tool-only, error, thought only): its footer sits under this row. */ footer?: true; sameModel?: true }
   | { kind: 'text'; id: string; text: string; streaming: boolean; answer?: Answer }
   | { kind: 'files'; id: string; messageId: string; files: ChangedFile[]; diff: boolean }
   /** ticket 62: a subagent (Agent tool call) with its live task state and its own nested steps. */
@@ -29,8 +29,8 @@ export type TimelineItem =
   | { kind: 'notice'; id: string; part: NoticePart; /** ticket 146: consecutive hook lines folded into this one row. */ group?: NoticePart[] };
 
 /** Set on the last prose of a finished turn: the whole answer as markdown and the prompt it answers. */
-/** `usage` only on turns with no work row (text-only), where "Worked for…" cannot carry it. */
-export interface Answer { markdown: string; promptId: string | null; usage?: Usage }
+/** ticket 187: `usage` on every finished answer (with or without a work row): its footer is always visible. `sameModel`: the previous footer named the same model, so this one leaves the name out. */
+export interface Answer { markdown: string; promptId: string | null; usage?: Usage; sameModel?: true }
 interface Turn { startedAt: number; promptId: string | null; parts: { part: Part; messageId: string; ts: number }[] }
 /** ticket 62: what the turn needs besides its own messages: subagent steps by Agent call, and task state by tool call. */
 interface Side { children: ReadonlyMap<string, readonly Message[]>; tasks: ReadonlyMap<string, TaskPart> }
@@ -121,9 +121,12 @@ function foldTurn(turn: Turn, live: boolean, side: Side): TimelineItem[] {
   if (live && last?.kind === 'text') last.streaming = true;
   const prose = items.filter((i): i is Extract<TimelineItem, { kind: 'text' }> => i.kind === 'text');
   const final = prose.at(-1);
-  const usage = lastWork < 0 ? parts.find((p) => p.part.type === 'usage')?.part : undefined;
+  const usage = parts.find((p) => p.part.type === 'usage')?.part;
   if (!live && final) {
     final.answer = { markdown: prose.map((p) => p.text.trim()).join('\n\n'), promptId: turn.promptId, ...(usage?.type === 'usage' ? { usage } : {}) };
+  } else if (!live && !final && usage?.type === 'usage') {
+    const work = items.find((i): i is Extract<TimelineItem, { kind: 'work' }> => i.kind === 'work');
+    if (work) work.footer = true;
   }
   return items;
 }
@@ -303,12 +306,37 @@ export function buildTimeline(raw: readonly Message[], working: boolean): Timeli
     else out.push(...groupItems(grp, i === lastTurn && working, side, taskMsgs, names));
   });
   foldHookNotices(out);
+  markRepeatedModels(out);
   for (const m of queued) {
     let item = queuedCache.get(m);
     if (!item) { item = userItem(m, names); queuedCache.set(m, item); }
     out.push(item);
   }
   return out;
+}
+
+/**
+ * ticket 187: every finished reply carries a quiet footer (model · tokens · time). One that names the same model as the
+ * footer before it leaves the name and the input out ("35 out · 2s"); the name comes back when the model changes.
+ * Items are shared with the per-turn memo, so a repeat is a copy (cached per source item and never mutated).
+ */
+const quietCache = new WeakMap<TimelineItem, TimelineItem>();
+const footerUsage = (i: TimelineItem): Usage | undefined => (i.kind === 'text' ? i.answer?.usage : i.kind === 'work' && i.footer ? i.usage : undefined);
+function markRepeatedModels(out: TimelineItem[]): void {
+  let prev: string | undefined;
+  out.forEach((item, idx) => {
+    const u = footerUsage(item);
+    if (!u) return;
+    const same = u.model !== undefined && u.model === prev;
+    prev = u.model;
+    if (!same) return;
+    let quiet = quietCache.get(item);
+    if (!quiet) {
+      quiet = item.kind === 'text' && item.answer ? { ...item, answer: { ...item.answer, sameModel: true as const } } : { ...item, sameModel: true as const } as TimelineItem;
+      quietCache.set(item, quiet);
+    }
+    out[idx] = quiet;
+  });
 }
 
 /**

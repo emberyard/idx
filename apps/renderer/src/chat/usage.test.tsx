@@ -72,7 +72,7 @@ describe('usage on the Worked row and the session total (audit Next)', () => {
 });
 
 describe('usage on text-only turns (no Worked row)', () => {
-  it('the answer carries the turn usage and its action row shows it; turns with a work row do not repeat it', async () => {
+  it('the answer carries the turn usage and its action row shows it; turns with a work row carry it too (ticket 187: every reply has a footer)', async () => {
     const { AnswerActions } = await import('./AnswerActions');
     const textOnly: Message[] = [
       makeMessage({ id: 'u9', sessionId: 's1', role: 'user', parts: [textPart('hi')], ts: 1 }),
@@ -89,6 +89,6 @@ describe('usage on text-only turns (no Worked row)', () => {
     renderWithIdx(<AnswerActions sessionId="s1" answer={answer!} latest />, { state: { sessions: { s1: makeSession({ id: 's1' }) } } });
     expect(screen.getByTestId('answer-usage').textContent).toBe('7k in · 300 out · 3s');
     const withWork = buildTimeline(turn(1, usage()), false).find((i) => i.kind === 'text' && i.answer);
-    expect(withWork?.kind === 'text' ? withWork.answer?.usage : 'x').toBeUndefined();
+    expect(withWork?.kind === 'text' ? withWork.answer?.usage : 'x').toMatchObject({ inputTokens: 7000 });
   });
 });

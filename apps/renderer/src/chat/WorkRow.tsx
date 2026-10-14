@@ -11,6 +11,7 @@ import { ToolStep } from './ToolStep';
 import { formatElapsed, stepElapsed, stepStatus } from './toolSteps';
 import { toolIcon, toolSummary } from './tools';
 import { usageLine } from './usage';
+import { TurnFooter } from './TurnFooter';
 
 /** One entry of a work fold (also a subagent's nested steps, ticket 62). `live`/`now` drive a running step's status and time. */
 export function Entry({ entry, live = false, now = 0 }: { entry: WorkEntry; live?: boolean; now?: number }) {
@@ -49,7 +50,7 @@ function LiveStep({ entries, now }: { entries: WorkEntry[]; now: number }) {
   );
 }
 
-export function WorkRow({ item, now, metered = false }: { item: Extract<TimelineItem, { kind: 'work' }>; now: number; metered?: boolean | undefined }) {
+export function WorkRow({ item, now, metered = false, sessionId }: { item: Extract<TimelineItem, { kind: 'work' }>; now: number; metered?: boolean | undefined; sessionId?: string | undefined }) {
   const [open, setOpen] = useState(false);
   // ticket 149: a turn whose only work was thinking "Thought", not "Worked · 1 step".
   const thoughtOnly = item.entries.length > 0 && item.entries.every((e) => e.kind === 'thinking');
@@ -70,6 +71,8 @@ export function WorkRow({ item, now, metered = false }: { item: Extract<Timeline
       {open ? <div data-steps className="pb-2">{item.entries.map((e, i) => <Entry key={i} entry={e} live={item.live} now={now} />)}</div> : null}
       {/* ticket 152: files Claude sent show without opening the fold. */}
       <SentFiles entries={item.entries} />
+      {/* ticket 187: a finished turn with no prose (tool-only, thought only, an error) keeps its footer here. */}
+      {item.footer && item.usage && sessionId && !item.live ? <TurnFooter sessionId={sessionId} usage={item.usage} sameModel={item.sameModel === true} className="block py-1" /> : null}
     </div>
   );
 }
