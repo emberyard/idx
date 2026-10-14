@@ -158,7 +158,7 @@ export function geminiRecordsToMessages(records: readonly GeminiRecord[], sessio
       continue
     }
     const parts: Part[] = []
-    const thinking = (r.thoughts ?? []).map((t) => [t.subject ? `**${t.subject}**` : '', t.description ?? ''].filter(Boolean).join(' ')).filter(Boolean).join('\n\n')
+    const thinking = (r.thoughts ?? []).map((t) => [t.subject ? `**${t.subject}**` : '', t.description ?? ''].filter(Boolean).join('\n\n')).filter(Boolean).join('\n\n')
     if (thinking) parts.push({ type: 'thinking', text: thinking })
     const text = contentText(r.content, false)
     if (text.trim()) parts.push({ type: 'text', text })

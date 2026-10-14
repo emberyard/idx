@@ -195,6 +195,28 @@ describe('GeminiAcpDriver (recorded gemini 0.63.0 exchange)', () => {
     await t.driver.stop()
   })
 
+  it('IDX-154: thought chunks that each open with a **Subject** heading are separated by a paragraph break (delta and message agree)', async () => {
+    const A = (dir: 'in' | 'out', msg: Record<string, unknown>): FixtureLine => ({ proc: 'A', dir, msg: { jsonrpc: '2.0', ...msg } })
+    const thought = (text: string) => A('in', { method: 'session/update', params: { sessionId: SID, update: { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text } } } })
+    const lines: FixtureLine[] = [
+      { ...FIXTURE[0]! }, { ...FIXTURE[1]! }, A('out', { id: 2, method: 'session/new' }), { ...FIXTURE[3]! },
+      A('out', { id: 3, method: 'session/prompt' }),
+      thought('**Reviewing the CV**\n\nI am reading the general summary.'),
+      thought('**Assessing Core Competencies**\n\nNext I look at skills.'),
+      thought('**Drafting** the reply'),
+      A('in', { id: 3, result: { stopReason: 'end_turn' } }),
+    ]
+    const t = rig(lines, ['A'])
+    await t.driver.start({ cwd: CWD, mode: 'ask', profileEnv: {} })
+    await t.driver.send({ text: 'hi' })
+    await until(() => last(t.statuses) === 'done', 'turn end')
+    const want = '**Reviewing the CV**\n\nI am reading the general summary.\n\n**Assessing Core Competencies**\n\nNext I look at skills.\n\n**Drafting** the reply'
+    expect(t.deltas.join('')).toBe(want)
+    const thinking = [...t.messages.values()].flatMap((m) => m.parts).filter((p) => p.type === 'thinking')
+    expect(thinking.map((p) => (p as { text: string }).text).join('')).toBe(want)
+    await t.driver.stop()
+  })
+
   it('refuses to fork and to resume an agy chat', async () => {
     const t = rig()
     await expect(t.driver.resume({ cwd: CWD, mode: 'ask', profileEnv: {}, providerSessionId: `gemini:${SID}`, fork: true })).rejects.toThrow(/forked/)
