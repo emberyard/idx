@@ -2,6 +2,7 @@
   "name": "@idx/adapter-claude",
   "version": "0.1.21",
   "private": true,
+  "description": "IDX Claude Code driver (Agent SDK over the installed claude CLI)",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",

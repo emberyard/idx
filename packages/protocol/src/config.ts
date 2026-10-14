@@ -136,12 +136,11 @@ export const CHAT_TITLE = {
 } as const;
 /**
  * Host setting default: archive sandboxes idle this many days at host start (0 = never). IDX-191: Never. Nothing is cleaned
- * up unless the person chooses it, because "people would assume it exists, then suddenly see it's gone".
+ * up unless the person chooses it, because "people would assume it exists, then suddenly see it's gone". Before IDX-191
+ * the default was 14 days; database migration v16 (migrations.ts) clears a stored value of exactly 14.
  */
 export const SANDBOX_CLEANUP_DEFAULT_DAYS = 0;
 export const SANDBOX_CLEANUP_MAX_DAYS = 3650;
-/** The default before IDX-191. Database migration v16 clears a stored value of exactly this (see migrations.ts). */
-export const SANDBOX_CLEANUP_LEGACY_DEFAULT_DAYS = 14;
 /** Settings > General > "Archive idle sandboxes after": Never first; a saved custom number is added to the list. */
 export const SANDBOX_CLEANUP_CHOICES: readonly number[] = [0, 14, 30, 90, 180, 365];
 export const SANDBOX_CLEANUP_COPY = {
@@ -438,8 +437,6 @@ export const TERMINAL_CHATS = {
   recentDays: 14,
   /** Rows read per folder before filtering out chats IDX already holds (so IDX's own chats never hide terminal ones). */
   scanLimit: 200,
-  /** Longest chat title taken from a transcript's summary. */
-  titleMax: 120,
 } as const;
 
 /**
@@ -486,8 +483,6 @@ export const PHONE_ACCESS = {
   startupOverride: { remoteControlAtStartup: false },
   /** Remote session title: `<project> — <chat title>`; a chat without its own title yet lets the CLI name it from the prompt. */
   nameSeparator: ' — ',
-  /** Terminal handoff flag used by the fallback "Continue on phone". */
-  terminalFlag: '--remote-control',
 } as const;
 export type PhoneAccessDefault = (typeof PHONE_ACCESS.defaults)[number];
 const CLAUDE_CLIENT_APP_PREFIX = 'idx';
@@ -502,7 +497,7 @@ export function claudeExecutable(home: string, env: Readonly<Record<string, stri
  * IDX-46/47: where and how the host finds the `claude` CLI, and how it checks it before the first chat.
  * Resolution order: Settings ▸ Claude Code path, then `$IDX_CLAUDE_PATH`, then the user's login-shell PATH (a GUI
  * app does not inherit it), then `candidateDirs` (and every `nvmVersionsDir/<version>/bin`, newest first).
- * CLI facts verified 2026-10-11 against Claude Code 2.1.295 (`claude --help`, `claude auth status --help`,
+ * CLI facts verified 2026-10-14 against Claude Code 2.1.295 and 2.1.296 (`claude --help`, `claude auth status --help`,
  * `claude auth login --help`) and code.claude.com/docs/en/setup.
  */
 export const CLAUDE_CLI = {
@@ -765,10 +760,6 @@ export const MODELS = {
     separator: ' · ',
   },
   /**
-   * IDX-97: a model id typed into the Gemini model menu (one the CLI does not list yet), saved on the account
-   * (`AccountConfig.models`, comma separated) and passed to the CLI exactly like a listed one (ACP session/set_model).
-   */
-  /**
    * IDX-153: publicly available models the CLI's own list may not carry yet, so nobody types ids. Curated here (the one
    * place a model id may be written); verified live against the vendor's model docs on 2026-10-14. A row is dropped
    * automatically once the CLI lists the same id (dedupe by id). `name` is the vendor's display name.
@@ -781,6 +772,10 @@ export const MODELS = {
     ] as readonly EarlyModel[],
     claude: [] as readonly EarlyModel[],
   },
+  /**
+   * IDX-97: a model id typed into the Gemini model menu (one the CLI does not list yet), saved on the account
+   * (`AccountConfig.models`, comma separated) and passed to the CLI exactly like a listed one (ACP session/set_model).
+   */
   custom: {
     menuItem: 'Custom model id…',
     menuLabel: 'Custom',
@@ -919,7 +914,6 @@ export const RENDERER = {
   /** The transcript follows new output while scrolled within this distance (px) of the bottom; further up shows "Jump to latest". */
   followLatestPx: 48,
   historyLimit: 200,
-  filePickerLimit: 50,
   paletteLimit: 40,
   terminalInitial: { cols: 80, rows: 24 },
   /** IDX-104: a window asked (from another window) to start a new chat waits at most this long for its own boot. */
@@ -960,7 +954,7 @@ export const RENDERER = {
   toolSummaryPairs: 3,
   /** WebSearch steps list at most this many result links. */
   toolSearchLinksShown: 8,
-  /** A project dragged out from the strip menu opens its new window this far (px) down and right of this one. */
+  /** A project dragged out of the project strip into a new window opens it this far (px) down and right of this one. */
   newWindowOffsetPx: 40,
   /** Costs above zero but under this show as "<$0.01" (they would round to $0.00). */
   costShownMinUsd: 0.005,
@@ -970,11 +964,6 @@ export const RENDERER = {
   paletteRecencyMaxBoost: 5,
   /** Composer toolbar: flex-shrink weights that make the chips give way one at a time (profile, model, mode). */
   toolbarShrinkSteps: [1_000_000, 1_000, 1],
-  /**
-   * Decision D1 (IDX-37): quick chats (⌘N sandboxes) live in the sidebar's "Chats" list, newest first; the strip holds
-   * folders plus chats pinned to it. The list shows this many rows before "Show all N chats…".
-   */
-  chatsList: { visible: 8 },
   /**
    * IDX-66 project-first navigation. `quickChatsVisible`: the sidebar's Quick chats section shows this many (plus any
    * waiting on you) until "Show all". `homeQuickChats`: quick chats listed on the projects home before "Show all".
@@ -1359,8 +1348,6 @@ export const AGY_CHAT = {
  * (AGY_CHAT above has the evidence).
  */
 export const GEMINI_SIGN_IN = {
-  envKey: 'GEMINI_API_KEY',
-  defaultMethod: 'api-key',
   methods: [
     { id: 'api-key', label: 'Gemini API key (recommended by Google)', description: 'Runs the gemini CLI with your own key from Google AI Studio.' },
     { id: 'agy-business', label: 'Antigravity — business account (Gemini Enterprise, Google Cloud or Workspace)', description: 'Runs agy in the chat view. Your administrator\'s terms apply. Sign in to agy with "Business account" first.' },
@@ -1371,7 +1358,7 @@ export type GeminiSignIn = (typeof GEMINI_SIGN_IN.methods)[number]['id'];
 
 /**
  * IDX-38: the `gemini` CLI (Gemini CLI, @google/gemini-cli) driven over the Agent Client Protocol (`gemini --acp`,
- * JSON-RPC over stdio). Verified against gemini 0.63.0 + ACP protocol v1 on 2026-10-13: initialize → authMethods
+ * JSON-RPC over stdio). Verified against gemini 0.63.0 and 0.64.0 + ACP protocol v1 (0.64.0 re-checked 2026-10-14; 0.65 is a preview, newer than `verified`): initialize → authMethods
  * (oauth-personal | gemini-api-key | vertex-ai | gateway), session/new|load|prompt|cancel|set_mode|set_model,
  * session/request_permission, session/update (agent_message_chunk, agent_thought_chunk, tool_call, tool_call_update,
  * available_commands_update, user_message_chunk on load). Docs: geminicli.com/docs, agentclientprotocol.com.
@@ -1435,9 +1422,7 @@ export const GEMINI_CLI = {
   /** Env var that relocates the Gemini home (the CLI joins `.gemini` onto it); IDX honours it when it reads settings. */
   homeEnv: 'GEMINI_CLI_HOME',
   apiKeyEnv: 'GEMINI_API_KEY',
-  vertexEnv: ['GOOGLE_GENAI_USE_VERTEXAI', 'GOOGLE_CLOUD_PROJECT', 'GOOGLE_APPLICATION_CREDENTIALS'] as readonly string[],
   installDocsUrl: 'https://geminicli.com/docs/get-started/installation/',
-  authDocsUrl: 'https://geminicli.com/docs/get-started/authentication/',
   /** Google AI Studio: a free Gemini API key (free tier: Flash models, daily request cap; geminicli.com quota page). */
   apiKeyUrl: 'https://aistudio.google.com/apikey',
   /** Run in the built-in terminal by "Sign in": the CLI's own first-run auth picker (Google's flow, not IDX's). */
@@ -1483,7 +1468,7 @@ export const GEMINI = {
  * PTY status markers for the Gemini-family CLIs, as regex sources (compiled case-insensitive).
  * `needsYou` = waiting for approval, `working` = a turn is running, `idlePrompt` = the input box
  * is back (empty = rely on quiet time alone). Edit here when a CLI changes its wording.
- * gemini: strings verified in the @google/gemini-cli 0.62.0 bundle.
+ * gemini: strings verified in the @google/gemini-cli 0.64.0 bundle (2026-10-14).
  * agy: strings verified in the agy 1.3.3 binary; the docs (antigravity.google/docs/cli/reference)
  * only document the y / n approve keys (confirm.yes / confirm.no), not the prompt text.
  */
@@ -1992,7 +1977,7 @@ export const CHAT_PROCESSES = {
   },
   /** How often the host looks for idle chats. */
   checkIntervalMs: 30_000,
-  /** ticket 176: a chat with no message that sat idle this long is archived (reason "empty"). */
+  /** ticket 176 / IDX-192: with Settings ▸ Diagnostics ▸ Tidy up empty chats on (off by default), a chat with no message that sat idle this long is archived (reason "empty"). */
   emptyChatIdleMs: 10 * 60_000,
   /** SIGTERM → SIGKILL grace when a process group is stopped. */
   killGraceMs: 3000,

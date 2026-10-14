@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.21",
   "license": "Apache-2.0",
-  "description": "IDX — chat-first cockpit for Claude Code and agent sessions across projects",
+  "description": "IDX — per-project, multi-window, chat-first cockpit over Claude Code and Gemini CLI",
   "type": "module",
   "packageManager": "pnpm@12.11.2",
   "engines": { "node": ">=22" },
