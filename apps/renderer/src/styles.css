@@ -145,6 +145,21 @@
   &[data-fade=end], &[data-fade=both] { --fade-end: var(--idx-size-strip-fade); }
   mask-image: linear-gradient(to bottom, transparent, black var(--fade-start), black calc(100% - var(--fade-end)), transparent);
 }
+/* ticket 211: one section heading (Settings, Diagnostics, Archive): firmer than the muted body, clearly above a row label. */
+@utility section-title {
+  font-size: var(--idx-text-sm);
+  line-height: var(--idx-leading-sm);
+  font-weight: 600;
+  color: var(--idx-foreground-strong);
+}
+/* ticket 211: a group label in the sidebar (Projects, Active, Pinned): small caps-weight meta, never the same weight as a row. */
+@utility group-label {
+  font-size: var(--idx-text-xs);
+  line-height: var(--idx-leading-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
 @utility app-drag { -webkit-app-region: drag; }
 @utility app-no-drag { -webkit-app-region: no-drag; }
 /* The one card shape in the transcript: changed files and permission requests (colours set per card). */

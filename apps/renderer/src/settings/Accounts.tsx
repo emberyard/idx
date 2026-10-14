@@ -412,7 +412,7 @@ function ProviderAccounts({ provider, accounts, row }: { provider: 'claude' | 'g
   const name = provider === 'claude' ? 'Claude' : 'Gemini';
   return (
     <section className="flex flex-col gap-2">
-      <h2 className={cn('text-sm font-medium text-muted-foreground')}>{name}</h2>
+      <h2 className="section-title">{name}</h2>
       {list.filterable ? <ListFilter label={`Filter ${name} accounts`} value={list.query} onChange={list.setQuery} /> : null}
       <Card><NoMatches list={list} noun={`${name} accounts`} />{list.shown.map(row)}</Card>
       <ShowAllButton list={list} noun="accounts" />

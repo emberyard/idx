@@ -15,7 +15,7 @@ exports[`toCss > is stable 1`] = `
   --idx-secondary: oklch(0.3 0.02 85 / 0.045);
   --idx-muted: oklch(0.3 0.02 85 / 0.06);
   --idx-muted-foreground: oklch(0.5 0.012 85);
-  --idx-subtle-foreground: oklch(0.58 0.012 85);
+  --idx-subtle-foreground: oklch(0.52 0.012 85);
   --idx-hover: oklch(0.3 0.02 85 / 0.065);
   --idx-message: oklch(0.935 0.011 85);
   --idx-border: oklch(0.87 0.012 85);
@@ -39,7 +39,7 @@ exports[`toCss > is stable 1`] = `
   --idx-sidebar: oklch(0.946 0.01 85);
   --idx-sidebar-foreground: oklch(0.27 0.0075 85);
   --idx-sidebar-muted-foreground: oklch(0.44 0.012 85);
-  --idx-sidebar-subtle-foreground: oklch(0.55 0.012 85);
+  --idx-sidebar-subtle-foreground: oklch(0.5 0.012 85);
   --idx-sidebar-border: oklch(0.87 0.012 85);
   --idx-sidebar-row-hover: oklch(0.3 0.02 85 / 0.06);
   --idx-sidebar-row-active: oklch(1 0 85);
@@ -136,8 +136,8 @@ exports[`toCss > is stable 1`] = `
   --idx-primary-hover: oklch(0.85 0.01 85);
   --idx-secondary: oklch(0.95 0.01 85 / 0.05);
   --idx-muted: oklch(0.95 0.01 85 / 0.07);
-  --idx-muted-foreground: oklch(0.75 0.011 85);
-  --idx-subtle-foreground: oklch(0.63 0.011 85);
+  --idx-muted-foreground: oklch(0.78 0.011 85);
+  --idx-subtle-foreground: oklch(0.73 0.011 85);
   --idx-hover: oklch(0.95 0.01 85 / 0.07);
   --idx-message: oklch(0.33 0.0065 85);
   --idx-border: oklch(0.95 0.01 85 / 0.11);
@@ -161,7 +161,7 @@ exports[`toCss > is stable 1`] = `
   --idx-sidebar: oklch(0.19 0.005 85);
   --idx-sidebar-foreground: oklch(0.92 0.008 85);
   --idx-sidebar-muted-foreground: oklch(0.74 0.011 85);
-  --idx-sidebar-subtle-foreground: oklch(0.6 0.011 85);
+  --idx-sidebar-subtle-foreground: oklch(0.68 0.011 85);
   --idx-sidebar-border: oklch(0.95 0.01 85 / 0.09);
   --idx-sidebar-row-hover: oklch(0.232 0.005 85);
   --idx-sidebar-row-active: oklch(0.275 0.005 85);
@@ -259,8 +259,8 @@ exports[`toCss > is stable 1`] = `
     --idx-primary-hover: oklch(0.85 0.01 85);
     --idx-secondary: oklch(0.95 0.01 85 / 0.05);
     --idx-muted: oklch(0.95 0.01 85 / 0.07);
-    --idx-muted-foreground: oklch(0.75 0.011 85);
-    --idx-subtle-foreground: oklch(0.63 0.011 85);
+    --idx-muted-foreground: oklch(0.78 0.011 85);
+    --idx-subtle-foreground: oklch(0.73 0.011 85);
     --idx-hover: oklch(0.95 0.01 85 / 0.07);
     --idx-message: oklch(0.33 0.0065 85);
     --idx-border: oklch(0.95 0.01 85 / 0.11);
@@ -284,7 +284,7 @@ exports[`toCss > is stable 1`] = `
     --idx-sidebar: oklch(0.19 0.005 85);
     --idx-sidebar-foreground: oklch(0.92 0.008 85);
     --idx-sidebar-muted-foreground: oklch(0.74 0.011 85);
-    --idx-sidebar-subtle-foreground: oklch(0.6 0.011 85);
+    --idx-sidebar-subtle-foreground: oklch(0.68 0.011 85);
     --idx-sidebar-border: oklch(0.95 0.01 85 / 0.09);
     --idx-sidebar-row-hover: oklch(0.232 0.005 85);
     --idx-sidebar-row-active: oklch(0.275 0.005 85);
@@ -374,22 +374,22 @@ exports[`toCss > is stable 1`] = `
 :root {
   --idx-font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   --idx-font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
-  --idx-text-3xs: 10px;
+  --idx-text-3xs: 11px;
   --idx-leading-3xs: 14px;
-  --idx-text-2xs: 11px;
+  --idx-text-2xs: 12px;
   --idx-leading-2xs: 16px;
   --idx-text-xs: 12px;
   --idx-leading-xs: 16px;
-  --idx-text-code-inline: 12px;
-  --idx-leading-code-inline: 16px;
+  --idx-text-code-inline: 13px;
+  --idx-leading-code-inline: 18px;
   --idx-text-code: 13px;
   --idx-leading-code: 20px;
   --idx-text-sm: 14px;
   --idx-leading-sm: 20px;
-  --idx-text-prompt: 14px;
-  --idx-leading-prompt: 22px;
-  --idx-text-prose: 14px;
-  --idx-leading-prose: 22.75px;
+  --idx-text-prompt: 15px;
+  --idx-leading-prompt: 24px;
+  --idx-text-prose: 15px;
+  --idx-leading-prose: 24px;
   --idx-text-base: 16px;
   --idx-leading-base: 24px;
   --idx-text-lg: 18px;

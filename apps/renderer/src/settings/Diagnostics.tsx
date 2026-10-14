@@ -147,7 +147,7 @@ function AccountUsage() {
 }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
-  return <section className="flex flex-col gap-2"><h2 className="text-sm font-medium text-muted-foreground">{title}</h2>{children}</section>;
+  return <section className="flex flex-col gap-2"><h2 className="section-title">{title}</h2>{children}</section>;
 }
 const Value = ({ children }: { children: ReactNode }) => <span className="shrink-0 text-right font-mono text-xs tabular-nums text-muted-foreground">{children}</span>;
 

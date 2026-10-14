@@ -105,7 +105,7 @@ function Group({ group, entries, picked, toggle, now, idleDays, busy, onRestore,
   if (entries.length === 0) return null;
   return (
     <section aria-label={group} className="flex flex-col gap-2">
-      <h2 className="text-sm font-medium text-muted-foreground">{group} <span className="tabular-nums">· {entries.length}</span></h2>
+      <h2 className="section-title">{group} <span className="tabular-nums">· {entries.length}</span></h2>
       <div className="rounded-xl border border-border bg-card">
         <ul aria-label={`Archived ${group.toLowerCase()}`}>
           {list.shown.map((e) => (
