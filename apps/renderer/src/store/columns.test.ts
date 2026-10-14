@@ -81,10 +81,13 @@ describe('ticket 217 chat columns: the width plan', () => {
     expect(columnPlan(minWidth * 9, true).fit).toBe(max);
   });
   it('the rail only takes width that still leaves two readable columns beside it', () => {
-    expect(columnPlan(2 * minWidth + railWidth - 1, true).rail).toBe(false);
-    const p = columnPlan(2 * minWidth + railWidth, true);
+    expect(columnPlan(2 * minWidth + railWidth - 1, true, true).rail).toBe(false);
+    const p = columnPlan(2 * minWidth + railWidth, true, true);
     expect(p).toEqual({ fit: 2, rail: true });
-    expect(columnPlan(3 * minWidth + railWidth, true)).toEqual({ fit: 3, rail: true });
+    expect(columnPlan(3 * minWidth + railWidth, true, true)).toEqual({ fit: 3, rail: true });
+  });
+  it('without a rail the whole area is for columns', () => {
+    expect(columnPlan(3 * minWidth, true)).toEqual({ fit: 3, rail: false });
   });
   it('a divider drag changes only its pair and keeps both columns readable', () => {
     const w = dragWeights([1, 1, 1], [800, 800, 800], 0, 900);

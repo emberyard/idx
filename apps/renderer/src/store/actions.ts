@@ -103,6 +103,8 @@ export interface Actions {
   focusComposer(): void;
   /** ticket 217: open a chat of the front project in a new column beside the focused one (a chat already in a column is just focused). Without room for two columns it opens as usual. */
   openInColumn(sessionId: string): void;
+  /** ticket 217: bring a chat of the front project into view: focus its column, else open it in a new column when there is room, else open it as usual. */
+  showChat(sessionId: string): void;
   /** ticket 217 ⌥⌘C: a new (draft) chat in a new column, composer focused. Without room for columns it is New chat. */
   newColumn(): void;
   /** ticket 217: close a column (default: the focused one). The chat keeps running and stays in the sidebar; the last column never closes. */
@@ -1170,6 +1172,17 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       openedDrafts.delete(pid);
       set((st) => ({ columns: { ...st.columns, [pid]: cols }, activeSessionByProject: { ...st.activeSessionByProject, [pid]: sessionId }, view: 'chat', composerFocus: st.composerFocus + 1 }));
       if (!get().messagesLoad[sessionId]) void loadMessages(client, store, sessionId);
+    },
+    showChat(sessionId) {
+      const s = get();
+      const pid = s.activeProjectId;
+      const sess = s.sessions[sessionId];
+      if (!pid || !sess || sess.projectId !== pid) { if (sess) void api.openChat(sess.projectId, sessionId); return; }
+      const cols = s.columns[pid];
+      const at = cols ? cols.slots.indexOf(sessionId) : -1;
+      if (at >= 0 && visibleSlots(cols!, s.columnFit).includes(at)) { api.focusColumn(at, { composer: true }); return; }
+      if (s.columnFit >= 2) { api.openInColumn(sessionId); return; }
+      selectSession(pid, sessionId);
     },
     newColumn() {
       const s = get();

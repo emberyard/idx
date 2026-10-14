@@ -82,14 +82,14 @@ export function drawerHeightFromSaved(v: unknown): number {
 /**
  * ticket 217: what a project's chat area (everything between the sidebar and the right panel) holds at this width. `fit` = how
  * many chat columns stay at least `LAYOUT.columns.minWidth` wide (1 when columns are off or the width is not measured yet);
- * `rail` = the approvals rail has its own `railWidth` beside at least two such columns, else its content moves to the sheet.
+ * `rail` (only when `withRail`: the approvals rail is shown) = the approvals rail has its own `railWidth` beside at least two such columns, else its content moves to the sheet.
  * The count steps down as the window narrows; the columns themselves resize continuously in between.
  */
-export function columnPlan(width: number | null, enabled: boolean): { fit: number; rail: boolean } {
+export function columnPlan(width: number | null, enabled: boolean, withRail = false): { fit: number; rail: boolean } {
   const { max, minWidth, railWidth } = LAYOUT.columns;
   if (!enabled || width === null) return { fit: 1, rail: false };
   const plain = Math.min(max, Math.max(1, Math.floor(width / minWidth)));
-  if (plain >= 2 && width - railWidth >= 2 * minWidth) return { fit: Math.min(max, Math.max(2, Math.floor((width - railWidth) / minWidth))), rail: true };
+  if (withRail && plain >= 2 && width - railWidth >= 2 * minWidth) return { fit: Math.min(max, Math.max(2, Math.floor((width - railWidth) / minWidth))), rail: true };
   return { fit: plain, rail: false };
 }
 

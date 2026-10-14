@@ -21,7 +21,9 @@ const DIR = mkdtempSync(join(tmpdir(), 'idx-dock-scratch-'));
 const YANTRA = join(DIR, 'yantra');
 mkdirSync(YANTRA, { recursive: true });
 writeFileSync(join(YANTRA, 'library.json'), '{"projects":[]}');
-const PORTS = { cdp: 9481, inspector: 9482 };
+// IDX_LIVE_PORT_OFFSET: a second live run at the same time (another agent) shifts every debug port.
+const PORT_OFFSET = Number(process.env.IDX_LIVE_PORT_OFFSET ?? 0);
+const PORTS = { cdp: 9481 + PORT_OFFSET, inspector: 9482 + PORT_OFFSET };
 const { list, check } = results();
 const labels = (rows) => rows.map((r) => (r.kind === 'separator' ? '—' : r.label));
 

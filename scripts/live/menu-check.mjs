@@ -22,7 +22,9 @@ import { hostRpc, launch, log, rendererFor, results, sleep, until } from './lib.
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-menus-'));
 mkdirSync(OUT, { recursive: true });
 const DIR = mkdtempSync(join(tmpdir(), 'idx-menus-scratch-'));
-const PORTS = { cdp: 9481, inspector: 9482 };
+// IDX_LIVE_PORT_OFFSET: a second live run at the same time (another agent) shifts every debug port.
+const PORT_OFFSET = Number(process.env.IDX_LIVE_PORT_OFFSET ?? 0);
+const PORTS = { cdp: 9481 + PORT_OFFSET, inspector: 9482 + PORT_OFFSET };
 const { list, check } = results();
 const GAP_MAX = 14; // floatOffset is 6; allow for rounding and the top-bar clamp
 const SIZES = [{ name: '1440x900', width: 1440, height: 900 }, { name: '900x520', width: 900, height: 520 }, { name: '3840x2160', width: 3840, height: 2160 }];

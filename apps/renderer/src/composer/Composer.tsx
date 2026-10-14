@@ -108,7 +108,14 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   const hintFits = useHintFits(toolbar);
   const compact = useNarrowerThan(toolbar, LAYOUT.composerCompactMaxWidth);
   const readingWidth = useReadingWidth();
-  useEffect(() => { if (focusNonce > 0 && focused) box.current?.focus(); }, [focusNonce, focused]);
+  // Only a NEW nudge (or this composer mounting after one) takes the caret: a column becoming the focused one because a menu
+  // or the pointer went into it must not pull the caret out of that menu.
+  const seenNonce = useRef(0);
+  useEffect(() => {
+    const fresh = focusNonce !== seenNonce.current;
+    seenNonce.current = focusNonce;
+    if (fresh && focusNonce > 0 && focused) box.current?.focus();
+  }, [focusNonce, focused]);
   // Files ▸ Mention in chat: append once, then clear so a remounted composer never re-applies it.
   const insert = useIdx((s) => s.composerInsert);
   const idxStore = useIdxStore();

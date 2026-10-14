@@ -17,6 +17,8 @@ export interface ChatScope {
   /** 0-based slot of this view and how many chat views are on screen (1 = no columns). */
   column: number;
   columns: number;
+  /** The approvals rail is docked beside the columns (else its list is the "Needs you" sheet in the focused column's header). */
+  rail: boolean;
 }
 
 const ChatScopeContext = createContext<ChatScope | null>(null);

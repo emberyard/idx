@@ -20,7 +20,9 @@ import { ROOT, hostRpc, killLeftovers, launch, log, results, sleep, until } from
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-trust-'));
 mkdirSync(OUT, { recursive: true });
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-trust-scratch-')));
-const PORTS = { cdp: 9501, inspector: 9502 };
+// IDX_LIVE_PORT_OFFSET: a second live run at the same time (another agent) shifts every debug port.
+const PORT_OFFSET = Number(process.env.IDX_LIVE_PORT_OFFSET ?? 0);
+const PORTS = { cdp: 9501 + PORT_OFFSET, inspector: 9502 + PORT_OFFSET };
 const { list, check } = results();
 const { TRUST_LEVELS } = await import(pathToFileURL(join(ROOT, 'packages/protocol/dist/config.js')).href);
 

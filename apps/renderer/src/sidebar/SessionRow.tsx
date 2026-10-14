@@ -1,4 +1,4 @@
-import { keysFor, type ShortcutId } from '#config';
+import { keysFor, LAYOUT, LISTS, type ShortcutId } from '#config';
 import { resumeCommand } from '../lib/resumeCommand';
 import { preload } from '../host/preload';
 import { poppedSession, sessionLabel } from '../store/selectors';
@@ -13,7 +13,8 @@ import { type MenuEntry, StatusGlyph, toast, Truncate } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
 import { glyphFor } from './status';
 import { usePreferredModel } from '../composer/modelPrefs';
-import { rowDetail } from './rowDetail';
+import { previewLine, rowDetail } from './rowDetail';
+import { useMediaQuery } from '../lib/useMediaQuery';
 import { useActions, useIdx } from '../store/context';
 import { useOpenInTerminalConfirm } from '../chat/OpenInTerminalConfirm';
 
@@ -72,6 +73,9 @@ export function SessionRow({ session, active, slim = false, now, onSelect }: { s
   const [menuOpen, setMenuOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const handoff = useOpenInTerminalConfirm();
+  // ticket 217: a wide window (the sidebar is wider too) gives each chat a second line: what it is doing, or how it ended.
+  const wide = useMediaQuery(`(min-width: ${LAYOUT.wide.minWidth}px)`);
+  const preview = useIdx((s) => (wide && !slim ? previewLine(session, s.messages[session.id], s.permissions[session.id], LISTS.previewChars) : ''));
   const detail = useMemo(
     () => (slim ? [] : rowDetail(session, { models, projectModel, profileModel })),
     [slim, session, models, projectModel, profileModel],
@@ -123,6 +127,11 @@ export function SessionRow({ session, active, slim = false, now, onSelect }: { s
             {formatAge(now - session.lastEventAt)}
           </span>
         </span>
+        {preview ? (
+          <span data-preview className="flex min-w-0 items-center gap-1.5 pl-3.5">
+            <Truncate text={preview} className={cn('min-w-0 flex-1 text-xs', session.status === 'needs_you' ? 'text-warning-foreground' : 'text-sidebar-muted-foreground')} />
+          </span>
+        ) : null}
         {detail.length > 0 ? (
           <span data-detail className="flex min-w-0 pl-3.5">
             <Truncate text={detail.map((d) => d.text).join(' · ')} className="text-xs text-sidebar-muted-foreground">

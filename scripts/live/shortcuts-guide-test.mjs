@@ -20,7 +20,9 @@ import { hostRpc, launch, log, rendererFor, results, sleep, until } from './lib.
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-shortcuts-'));
 mkdirSync(OUT, { recursive: true });
 const DIR = mkdtempSync(join(tmpdir(), 'idx-shortcuts-scratch-'));
-const PORTS = { cdp: 9471, inspector: 9472, renderer: 9475 };
+// IDX_LIVE_PORT_OFFSET: a second live run at the same time (another agent) shifts every debug port.
+const PORT_OFFSET = Number(process.env.IDX_LIVE_PORT_OFFSET ?? 0);
+const PORTS = { cdp: 9471 + PORT_OFFSET, inspector: 9472 + PORT_OFFSET, renderer: 9475 + PORT_OFFSET };
 const { list, check } = results();
 const META = 4;
 
