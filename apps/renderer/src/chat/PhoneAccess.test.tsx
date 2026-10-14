@@ -30,6 +30,18 @@ describe('ticket 63: phone access in the chat header', () => {
     expect(store.getState().phone.s1).toEqual({ status: 'off' });
     expect(screen.queryByTestId('phone-chip')).toBeNull();
   });
+  it('off: a one-click "Continue on phone" button turns it on for this chat; not shown before the first reply', async () => {
+    const client = createFakeHost({ 'session.phoneState': () => ({ status: 'off' }), 'session.setPhoneAccess': () => ({ status: 'on', url: 'https://claude.ai/code/abc' }) });
+    const { user } = renderWithIdx(<SessionHeader />, { client, state: state() });
+    await user.click(await screen.findByTestId('phone-connect'));
+    expect(client.calls).toContainEqual({ method: 'session.setPhoneAccess', params: { sessionId: 's1', enabled: true } });
+    expect(await screen.findByTestId('phone-chip')).toHaveTextContent('Phone on');
+    expect(screen.queryByTestId('phone-connect')).toBeNull();
+  });
+  it('no connect button before the first reply', () => {
+    renderWithIdx(<SessionHeader />, { state: state(false) });
+    expect(screen.queryByTestId('phone-connect')).toBeNull();
+  });
   it('the chip opens the claude.ai link in the browser', async () => {
     const client = createFakeHost({ 'session.phoneState': () => ({ status: 'on', url: 'https://claude.ai/code/abc' }) });
     const { user } = renderWithIdx(<SessionHeader />, { client, state: state() });

@@ -83,7 +83,7 @@ function PhoneAccessDefaultRow() {
     });
   };
   return (
-    <Row label="Phone access for new chats" description="Lets you follow and answer a chat from the Claude app on your phone.">
+    <Row label="Phone access for new chats" description="Off by default. Turn it on for one chat from its header (Continue on phone) to follow and answer it from the Claude app.">
       <DropdownMenu label="Phone access for new chats" align="end"
         entries={PHONE_ACCESS.defaults.map((v) => ({ kind: 'item', id: v, label: labels[v], checked: v === current, onSelect: () => choose(v) }))}
         trigger={(p) => <Button {...p} variant="outline" size="sm" disabled={settings.status === 'loading' && !settings.data}

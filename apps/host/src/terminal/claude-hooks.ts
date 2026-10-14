@@ -2,7 +2,7 @@ import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { chmodSync, writeFileSync } from 'node:fs'
 import { createServer, type IncomingMessage, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { CLAUDE_HOOKS, DATA_PERMISSIONS } from '@idx/protocol/config'
+import { CLAUDE_HOOKS, PHONE_ACCESS, DATA_PERMISSIONS } from '@idx/protocol/config'
 
 /**
  * IDX-116: Claude Code's own hook events, posted by the `claude` IDX runs in a terminal tab. The tab's `claude` gets
@@ -25,7 +25,8 @@ export function hookSettings(url: string): Record<string, unknown> {
     headers: { Authorization: 'Bearer $IDX_HOOK_TOKEN', 'X-IDX-Terminal': '$IDX_TERMINAL_ID' },
     allowedEnvVars: ['IDX_HOOK_TOKEN', 'IDX_TERMINAL_ID'],
   }
-  return { hooks: Object.fromEntries(CLAUDE_HOOKS.events.map((e) => [e, [{ hooks: [hook] }]])) }
+  // Flag layer: a tab's `claude` must not register a phone session from the user's global setting; `--remote-control` still can.
+  return { ...PHONE_ACCESS.startupOverride, hooks: Object.fromEntries(CLAUDE_HOOKS.events.map((e) => [e, [{ hooks: [hook] }]])) }
 }
 
 const str = (v: unknown, max: number): string | undefined => (typeof v === 'string' ? v.slice(0, max) : undefined)

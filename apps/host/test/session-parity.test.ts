@@ -132,6 +132,24 @@ describe('IDX-63 phone access', () => {
     expect(await env.sessions.setPhoneAccess(s.id, true)).toEqual({ status: 'error', error: 'not signed in to claude.ai' });
   });
 
+  it('IDX-phone: with nothing chosen the default is Off, even when Claude has remoteControlAtStartup on', async () => {
+    env = makeSessionEnv({ claudeDefaults: defaults({ remoteControlAtStartup: true }), settings: { get: () => ({ sandboxCleanupDays: 14 }) } as { get(): HostSettings } });
+    await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    await new Promise((r) => setImmediate(r));
+    expect(env.lastDriver().calls.some((c) => c.method === 'setRemoteControl')).toBe(false);
+  });
+
+  it('IDX-phone: turning it on names the remote session "<project> — <title>"; an untitled chat sends no name', async () => {
+    env = makeSessionEnv({ settings: settings('off') });
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    await env.sessions.setPhoneAccess(s.id, true);
+    expect(env.lastDriver().calls.filter((c) => c.method === 'setRemoteControl').at(-1)?.args).toEqual([true, undefined]);
+    env.sessions.rename(s.id, 'Fix login bug');
+    await env.sessions.setPhoneAccess(s.id, true);
+    const name = env.lastDriver().calls.filter((c) => c.method === 'setRemoteControl').at(-1)?.args[1];
+    expect(name).toMatch(/ — Fix login bug$/);
+  });
+
   it('Settings "off" beats remoteControlAtStartup', async () => {
     env = makeSessionEnv({ claudeDefaults: defaults({ remoteControlAtStartup: true }), settings: settings('off') });
     await env.sessions.create({ projectId: env.projectId, kind: 'claude' });

@@ -431,7 +431,16 @@ export const YANTRA_IMPORT = {
 export const PHONE_ACCESS = {
   /** Settings ▸ Chats default. `follow-claude` = the user's `remoteControlAtStartup` from ~/.claude/settings.json. */
   defaults: ['follow-claude', 'on', 'off'] as const,
-  defaultChoice: 'follow-claude',
+  /** Off: a phone session is created only when the user turns it on for a chat (stored explicit choices are kept). */
+  defaultChoice: 'off',
+  /**
+   * Every `claude` IDX starts carries this `--settings` layer (flag layer = outranks ~/.claude/settings.json), so the
+   * user's own global `remoteControlAtStartup: true` can't register a phone session behind IDX's back. IDX itself
+   * turns Remote Control on, with a name, only for chats that want it.
+   */
+  startupOverride: { remoteControlAtStartup: false },
+  /** Remote session title: `<project> — <chat title>`; a chat without its own title yet lets the CLI name it from the prompt. */
+  nameSeparator: ' — ',
   /** Terminal handoff flag used by the fallback "Continue on phone". */
   terminalFlag: '--remote-control',
 } as const;
