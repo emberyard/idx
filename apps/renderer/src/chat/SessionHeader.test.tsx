@@ -1,7 +1,7 @@
 import { act, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { getPreloadMock as pm } from '../test/preloadMock';
-import { makeMessage, makeProject, makeSession, textPart } from '../test/fixtures';
+import { makeMessage, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { usePrefs } from '../theme/prefs';
 import { SessionHeader } from './SessionHeader';
@@ -27,6 +27,22 @@ const openMenu = async (user: ReturnType<typeof setup>['user']) => {
   await user.click(screen.getByRole('button', { name: 'More chat actions' }));
   return screen.getByRole('menu', { name: 'Chat' });
 };
+
+describe('IDX-156: Gemini chat header', () => {
+  const gem = makeSession({ id: 's1', projectId: 'p1', kind: 'gemini', title: 'hi', providerSessionId: 'gemini:abc', profileId: 'gemini', model: 'gemini-3.1-pro-preview' });
+  const profiles = [makeProfile({ id: 'gemini', label: 'Gemini', provider: 'gemini', kind: 'gemini-default' })];
+  it('shows the model and the account (no plan needed), and no Chat/Terminal switch', () => {
+    renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: gem }, profiles } });
+    const header = screen.getByRole('banner', { name: 'Chat' });
+    expect(within(header).getByTestId('model-chip')).toHaveTextContent(/Gemini 3\.1 Pro/i);
+    expect(within(header).getByTestId('account-chip')).toHaveTextContent('Gemini');
+    expect(within(header).queryByRole('radiogroup', { name: 'Show this chat as' })).toBeNull();
+  });
+  it('a Claude chat has no header model chip (its composer shows it)', () => {
+    renderWithIdx(<SessionHeader />, { state });
+    expect(screen.queryByTestId('model-chip')).toBeNull();
+  });
+});
 
 describe('SessionHeader', () => {
   it('Gemini parity: a Gemini session offers Open in terminal + `gemini --resume <uuid>`, never Fork; no "≈ $" when the CLI gave no cost', async () => {

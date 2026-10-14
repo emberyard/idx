@@ -27,6 +27,21 @@ const REAL = [
   ] }),
 ].join('\n')
 
+describe('ticket 154: thinking in history is paragraph-separated markdown', () => {
+  it('a subject heading and its description are separate paragraphs, and so are the thoughts', () => {
+    const recs = [
+      j({ sessionId: SID, projectHash: 'abc', startTime: 't', lastUpdated: 't', kind: 'main' }),
+      j({ id: 'u1', timestamp: 't', type: 'user', content: [{ text: 'hi' }] }),
+      j({ id: 'a1', timestamp: 't', type: 'gemini', content: 'Hello', thoughts: [
+        { subject: 'Reviewing the CV', description: 'General summary.' }, { subject: 'Assessing Core Competencies', description: 'Skills next.' },
+      ] }),
+    ].join('\n')
+    const msgs = geminiRecordsToMessages(parseGeminiConversation(recs).records, 's1', 5)
+    const thinking = msgs.flatMap((m) => m.parts).find((p) => p.type === 'thinking')
+    expect(thinking).toMatchObject({ text: '**Reviewing the CV**\n\nGeneral summary.\n\n**Assessing Core Competencies**\n\nSkills next.' })
+  })
+})
+
 const dirs: string[] = []
 const temp = (): string => { const d = mkdtempSync(join(tmpdir(), 'idx77-')); dirs.push(d); return d }
 afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }) })

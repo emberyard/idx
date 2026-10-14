@@ -13,6 +13,7 @@ import type {
   AcpContentBlock, AcpInitializeResult, AcpModelInfo, AcpPermissionOutcome, AcpPromptResult, AcpRequestPermission,
   AcpSessionSetup, AcpSessionUpdate, AcpToolCall,
 } from './acp-types.js'
+import { thoughtSeparator } from './thought-join.js'
 import { decodeProviderId, encodeProviderId } from './backends.js'
 
 export interface GeminiAcpDeps {
@@ -414,6 +415,7 @@ export class GeminiAcpDriver implements SessionDriver {
     const open = turn.open ?? { id: `gemini-msg:${(this.#d.newId ?? randomUUID)()}`, sessionId: this.sessionId, role: 'assistant' as const, parts: [], ts: now() }
     const parts = open.parts.slice()
     const last = parts.at(-1)
+    if (kind === 'thinking' && last?.type === 'thinking') text = thoughtSeparator(last.text, text) + text
     if (last && last.type === kind) parts[parts.length - 1] = { type: kind, text: last.text + text }
     else parts.push({ type: kind, text })
     turn.open = { ...open, parts, partial: true }
