@@ -625,8 +625,8 @@ export const HostSettings = z.object({
   geminiPath: z.string().max(GEMINI_CLI.pathMaxLength).optional(),
   /** IDX-63: phone access for new chats; absent = follow-claude. */
   phoneAccessDefault: z.enum(PHONE_ACCESS.defaults).optional(),
-  /** IDX-157: a chat's CLI stops after this many idle minutes (0 = never); absent = CHAT_PROCESSES.idleStopMinutesDefault. */
-  chatIdleStopMinutes: z.number().int().min(0).max(CHAT_PROCESSES.idleStopMinutesMax).optional(),
+  /** IDX-157: a chat's CLI stops after this many idle minutes (0 = never); -1 or absent = Automatic (IDX-164: follows free memory). */
+  chatIdleStopMinutes: z.number().int().min(CHAT_PROCESSES.idleStopAutomatic).max(CHAT_PROCESSES.idleStopMinutesMax).optional(),
 });
 export type HostSettings = z.infer<typeof HostSettings>;
 
@@ -655,6 +655,16 @@ export const RunningProcesses = z.object({
   /** The idle stop in effect (minutes, 0 = never) and the live cap. */
   idleStopMinutes: z.number().nonnegative(),
   maxLive: z.number().int().positive(),
+  /** IDX-164: where those two come from. `automatic` = the idle time follows free memory (the user picked no number). */
+  budget: z.object({
+    automatic: z.boolean(),
+    pressure: z.enum(['normal', 'warn', 'critical']),
+    totalBytes: z.number().nonnegative(),
+    availableBytes: z.number().nonnegative(),
+    perChatBytes: z.number().nonnegative(),
+    /** maxLive x perChatBytes: what the limit may use. */
+    maxBytes: z.number().nonnegative(),
+  }),
 });
 export type RunningProcesses = z.infer<typeof RunningProcesses>;
 export const ReleaseResult = z.object({ stopped: z.boolean(), reason: z.string().optional() });

@@ -39,7 +39,7 @@ const toSlashCommands = (list: readonly CommandInfo[]): SlashCommand[] => list.m
 }));
 import { TurnSnapshots } from './turn-snapshots.js';
 import { procContext, type ChildKind } from '@idx/protocol/proc';
-import { pickStops, type LiveChatState } from './chat-lifecycle.js';
+import { pickStops, type ChatLifecycleSettings, type LiveChatState } from './chat-lifecycle.js';
 import { SessionStore, type SessionPatch } from './session-store.js';
 import type { MetricsService } from '../metrics/metrics-service.js';
 import { OBSERVABILITY } from '@idx/protocol/config';
@@ -80,7 +80,7 @@ export interface SessionServiceDeps extends HostDeps {
   /** IDX-77: home used to find Gemini/agy stores when the chat's account sets none (tests: a temp dir). */
   readonly home?: string | undefined;
   /** IDX-157: idle stop (ms; 0 = never) and the live cap, read at each check (Settings may change the first). */
-  readonly lifecycle?: { idleStopMs(): number; maxLive(): number } | undefined;
+  readonly lifecycle?: ChatLifecycleSettings | undefined;
 }
 
 /** IDX-77: one read-back. `markerKey` groups a handoff's turns under one marker; `minQuietMs` skips a store mid-write. */
@@ -1127,8 +1127,8 @@ export class SessionService {
   }
 
   /** The idle stop and cap in effect (Diagnostics shows them). */
-  lifecycleSettings(): { idleStopMs(): number; maxLive(): number } {
-    return this.deps.lifecycle ?? { idleStopMs: () => 0, maxLive: () => CHAT_PROCESSES.maxLive };
+  lifecycleSettings(): ChatLifecycleSettings {
+    return this.deps.lifecycle ?? { idleStopMs: () => 0, maxLive: () => CHAT_PROCESSES.budget.ceilingChats };
   }
 
   stopLifecycle(): void {

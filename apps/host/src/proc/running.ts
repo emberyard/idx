@@ -1,6 +1,7 @@
 import { CHAT_PROCESSES, UNITS } from '@idx/protocol/config';
 import { children, type TrackedChild } from '@idx/protocol/proc';
 import type { RunningProcess, RunningProcesses } from '@idx/protocol/schemas';
+import type { ChatLifecycleSettings } from '../sessions/chat-lifecycle.js';
 import { readPs, type PsRow } from './child-registry.js';
 
 /** What Running now needs from the chats (session-service + project names). */
@@ -9,6 +10,8 @@ export interface RunningDeps {
   live(): ReadonlyArray<{ id: string; idleMs: number; busy?: string | undefined }>;
   idleStopMs(): number;
   maxLive(): number;
+  /** IDX-164: where the two come from (the resource budget); absent in tests that do not model it. */
+  view?: ChatLifecycleSettings['view'];
   ps?: () => Promise<PsRow[]>;
   list?: () => TrackedChild[];
 }
@@ -49,6 +52,7 @@ export async function runningProcesses(d: RunningDeps): Promise<RunningProcesses
     processes, terminals,
     totalRssBytes: processes.reduce((n, p) => n + p.rssBytes, 0) + terminals.rssBytes,
     idleStopMinutes: d.idleStopMs() / UNITS.minuteMs,
-    maxLive: d.maxLive() || CHAT_PROCESSES.maxLive,
+    maxLive: d.maxLive() || CHAT_PROCESSES.budget.floorChats,
+    budget: d.view?.() ?? { automatic: false, pressure: 'normal', totalBytes: 0, availableBytes: 0, perChatBytes: 0, maxBytes: 0 },
   };
 }

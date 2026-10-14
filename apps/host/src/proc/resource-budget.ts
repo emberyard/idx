@@ -1,0 +1,191 @@
+import { execFile } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { cpus, freemem, totalmem } from 'node:os';
+import { CHAT_PROCESSES, UNITS } from '@idx/protocol/config';
+import { children } from '@idx/protocol/proc';
+import { readPs, type PsRow } from './child-registry.js';
+
+/**
+ * IDX-164: how many chat CLIs may stay live, and how long an idle one waits, from the machine's real memory.
+ * `computeBudget` is pure (tested on its own); `ResourceBudget` reads the machine and keeps the latest answer.
+ */
+export type Pressure = 'normal' | 'warn' | 'critical';
+export type BudgetConfig = {
+  -readonly [K in keyof typeof CHAT_PROCESSES.budget]: number;
+};
+
+export interface MachineState {
+  totalBytes: number;
+  /** Memory a new process could use without squeezing others: macOS free + inactive + speculative pages. */
+  availableBytes: number;
+  pressure: Pressure;
+  cpuCount: number;
+}
+
+export interface BudgetInput {
+  machine: MachineState;
+  /** Resident memory of each live chat CLI group (the CLI plus its children), with its agent. */
+  liveChats: ReadonlyArray<{ kind: string; rssBytes: number }>;
+  /** Overrides the measured average (tests, simulated machine). */
+  perChatBytes?: number | undefined;
+}
+
+export interface Budget {
+  maxLive: number;
+  perChatBytes: number;
+  /** maxLive x perChatBytes. */
+  maxBytes: number;
+  /** Idle minutes for Automatic mode at this moment. */
+  idleAutoMinutes: number;
+  pressure: Pressure;
+  totalBytes: number;
+  availableBytes: number;
+  reserveBytes: number;
+}
+
+const MB = UNITS.kb * UNITS.kb;
+const GB = MB * UNITS.kb;
+const clamp = (n: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, n));
+
+export const defaultBudgetConfig = (): BudgetConfig => ({ ...CHAT_PROCESSES.budget });
+
+export function computeBudget(i: BudgetInput, cfg: BudgetConfig = defaultBudgetConfig()): Budget {
+  const { machine: m } = i;
+  const used = i.liveChats.reduce((n, c) => n + c.rssBytes, 0);
+  const estimate = (kind: string): number => (kind === 'gemini' ? cfg.estimateMbGemini : cfg.estimateMbClaude) * MB;
+  // The average of what live chats really use; with none running, the estimate for the agent (Claude, the larger, when unknown).
+  const perChatBytes = i.perChatBytes ?? (i.liveChats.length > 0 ? Math.max(used / i.liveChats.length, cfg.measuredMinFraction * estimate('claude')) : estimate('claude'));
+  const reserveBytes = Math.max(cfg.minFreeGb * GB, m.totalBytes * cfg.keepFreePct);
+  // What chats may use: a share of the RAM, and no more than what is free once the chats already running are counted
+  // in (they sit outside `available`) and the reserve is left alone.
+  const roomBytes = Math.max(0, Math.min(m.totalBytes * cfg.usePct, m.availableBytes + used - reserveBytes));
+  const byCpu = Math.max(1, m.cpuCount) * cfg.maxChatsPerCore;
+  const ceiling = Math.max(cfg.floorChats, Math.min(cfg.ceilingChats, byCpu));
+  let maxLive = clamp(Math.floor(roomBytes / Math.max(1, perChatBytes)), cfg.floorChats, ceiling);
+  if (m.pressure === 'warn') maxLive = Math.max(cfg.floorChats, Math.floor(maxLive * cfg.warnLimitFactor));
+  else if (m.pressure === 'critical') maxLive = cfg.floorChats;
+
+  // Automatic idle stop: the more memory is free beyond the reserve, the longer an idle chat may stay (cheap to keep, costly to reload).
+  const freeFraction = m.totalBytes > 0 ? m.availableBytes / m.totalBytes : 0;
+  const lo = reserveBytes / Math.max(1, m.totalBytes);
+  const t = clamp((freeFraction - lo) / Math.max(1e-9, cfg.idleAutoFullAtFreePct - lo), 0, 1);
+  let idle = cfg.idleAutoMinMinutes + t * (cfg.idleAutoMaxMinutes - cfg.idleAutoMinMinutes);
+  if (cfg.idleAutoStepMinutes > 0) idle = Math.max(cfg.idleAutoMinMinutes, Math.round(idle / cfg.idleAutoStepMinutes) * cfg.idleAutoStepMinutes);
+  if (m.pressure === 'warn') idle = Math.min(idle, cfg.idleWarnMinutes);
+  else if (m.pressure === 'critical') idle = Math.min(idle, cfg.idleCriticalMinutes);
+
+  return { maxLive, perChatBytes, maxBytes: maxLive * perChatBytes, idleAutoMinutes: idle, pressure: m.pressure, totalBytes: m.totalBytes, availableBytes: m.availableBytes, reserveBytes };
+}
+
+// ---------- reading the machine ----------
+
+const run = (file: string, args: string[], timeoutMs: number): Promise<string> => new Promise((resolve) => {
+  execFile(file, args, { timeout: timeoutMs }, (err, stdout) => resolve(err ? '' : String(stdout)));
+});
+
+/** macOS `vm_stat` → bytes of free + inactive + speculative pages (the page size is in its first line: 16 KB on Apple silicon). */
+export function parseVmStat(out: string): number | undefined {
+  const size = /page size of (\d+) bytes/.exec(out)?.[1];
+  const pages = (name: string): number => Number(new RegExp(`^Pages ${name}:\\s+(\\d+)`, 'm').exec(out)?.[1] ?? Number.NaN);
+  const n = pages('free') + pages('inactive') + pages('speculative');
+  return size && Number.isFinite(n) ? n * Number(size) : undefined;
+}
+
+/** macOS `kern.memorystatus_vm_pressure_level`: 1 normal, 2 warn, 4 critical. */
+export function parsePressureLevel(out: string): Pressure {
+  const n = Number(out.trim());
+  return n >= 4 ? 'critical' : n >= 2 ? 'warn' : 'normal';
+}
+
+export async function readMachine(timeoutMs: number = CHAT_PROCESSES.budget.readTimeoutMs): Promise<MachineState> {
+  const totalBytes = totalmem();
+  const cpuCount = cpus().length || 1;
+  if (process.platform === 'darwin') {
+    const [vm, level] = await Promise.all([run('vm_stat', [], timeoutMs), run('sysctl', ['-n', 'kern.memorystatus_vm_pressure_level'], timeoutMs)]);
+    return { totalBytes, cpuCount, availableBytes: parseVmStat(vm) ?? freemem(), pressure: level ? parsePressureLevel(level) : 'normal' };
+  }
+  let availableBytes = freemem();
+  if (process.platform === 'linux') {
+    try {
+      const kb = /^MemAvailable:\s+(\d+) kB/m.exec(readFileSync('/proc/meminfo', 'utf8'))?.[1];
+      if (kb) availableBytes = Number(kb) * UNITS.kb;
+    } catch { /* keep os.freemem() */ }
+  }
+  return { totalBytes, cpuCount, availableBytes, pressure: 'normal' };
+}
+
+/** Resident memory of each chat CLI group IDX started (Claude, Gemini, Antigravity), from `ps`. */
+export async function readChatMemory(ps: () => Promise<PsRow[]> = readPs, list: typeof children.list = () => children.list()): Promise<Array<{ kind: string; rssBytes: number }>> {
+  const rows = await ps();
+  const byGroup = new Map<number, number>();
+  for (const r of rows) byGroup.set(r.pgid, (byGroup.get(r.pgid) ?? 0) + r.rssKb * UNITS.kb);
+  const out: Array<{ kind: string; rssBytes: number }> = [];
+  for (const c of list()) {
+    if (!c.sessionId || c.kind === 'pty' || c.kind === 'probe') continue;
+    const rss = byGroup.get(c.pid);
+    if (rss !== undefined) out.push({ kind: c.kind, rssBytes: rss });
+  }
+  return out;
+}
+
+/** Test-only: pretend another machine (env `IDX_CHAT_BUDGET_SIM_FILE`, a JSON file re-read at each refresh). */
+export interface BudgetSim { system?: { totalMb?: number; availableMb?: number; pressure?: Pressure; cpuCount?: number; perChatMb?: number }; config?: Partial<BudgetConfig> }
+
+export interface ResourceBudgetDeps {
+  machine?: () => Promise<MachineState>;
+  chats?: () => Promise<Array<{ kind: string; rssBytes: number }>>;
+  /** Re-read at each refresh; may change the machine or config while the host runs. */
+  sim?: (() => BudgetSim | undefined) | undefined;
+  log?: (m: string) => void;
+}
+
+/** Keeps the latest budget; `current()` is synchronous so the lifecycle check and the start path never wait on `vm_stat`. */
+export class ResourceBudget {
+  private latest: Budget;
+  private timer: ReturnType<typeof setInterval> | null = null;
+  private lastLogged = '';
+  constructor(private readonly deps: ResourceBudgetDeps = {}) {
+    // Until the first read: the machine's RAM with the reserve and share assumed free, the estimate per chat.
+    const cfg = defaultBudgetConfig();
+    const total = totalmem();
+    this.latest = computeBudget({ machine: { totalBytes: total, availableBytes: total * (cfg.keepFreePct + cfg.usePct), pressure: 'normal', cpuCount: cpus().length || 1 }, liveChats: [] }, cfg);
+  }
+
+  current(): Budget { return this.latest; }
+
+  async refresh(): Promise<Budget> {
+    const sim = this.deps.sim?.();
+    const cfg = { ...defaultBudgetConfig(), ...(sim?.config ?? {}) };
+    const [real, chats] = await Promise.all([(this.deps.machine ?? readMachine)(), (this.deps.chats ?? readChatMemory)()]);
+    const s = sim?.system;
+    const machine: MachineState = {
+      totalBytes: s?.totalMb !== undefined ? s.totalMb * MB : real.totalBytes,
+      availableBytes: s?.availableMb !== undefined ? s.availableMb * MB : real.availableBytes,
+      pressure: s?.pressure ?? real.pressure,
+      cpuCount: s?.cpuCount ?? real.cpuCount,
+    };
+    this.latest = computeBudget({ machine, liveChats: chats, perChatBytes: s?.perChatMb !== undefined ? s.perChatMb * MB : undefined }, cfg);
+    const b = this.latest;
+    const line = `chat budget: up to ${b.maxLive} live (${Math.round(b.perChatBytes / MB)} MB each), idle stop ${b.idleAutoMinutes} min, ${Math.round(b.availableBytes / GB)} of ${Math.round(b.totalBytes / GB)} GB available, pressure ${b.pressure}`;
+    if (line !== this.lastLogged) { this.lastLogged = line; this.deps.log?.(line); }
+    return b;
+  }
+
+  /** `intervalMs` defaults to config; the live lifecycle test passes its fast check interval. */
+  start(intervalMs: number = CHAT_PROCESSES.budget.refreshMs): void {
+    if (this.timer) return;
+    this.timer = setInterval(() => { void this.refresh().catch(() => undefined); }, intervalMs);
+    this.timer.unref?.();
+  }
+
+  stop(): void {
+    if (this.timer) clearInterval(this.timer);
+    this.timer = null;
+  }
+}
+
+/** Reads the JSON sim file named by the env var, or undefined (missing, unreadable, or not set). */
+export function simFromEnv(path: string | undefined): (() => BudgetSim | undefined) | undefined {
+  if (!path) return undefined;
+  return () => { try { return JSON.parse(readFileSync(path, 'utf8')) as BudgetSim; } catch { return undefined; } };
+}

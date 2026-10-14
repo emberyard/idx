@@ -160,6 +160,7 @@ export function registerCoreHandlers(
     live: () => s.sessions.liveChats(),
     idleStopMs: () => s.sessions.lifecycleSettings().idleStopMs(),
     maxLive: () => s.sessions.lifecycleSettings().maxLive(),
+    ...(s.sessions.lifecycleSettings().view ? { view: () => s.sessions.lifecycleSettings().view!() } : {}),
   }));
   server.handle('session.fork', (p) => s.sessions.fork(p.id));
   server.handle('session.send', (p) => s.sessions.send(p.id, p.input));

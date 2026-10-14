@@ -7,7 +7,20 @@ import { Button, Segmented, toast } from '../ui';
 import { Card, Row } from './parts';
 
 const AGENT: Record<RunningProcess['kind'], string> = { claude: 'Claude Code', gemini: 'Gemini CLI', agy: 'Antigravity', probe: 'Model list check', pty: 'Terminal', other: 'Process' };
+const AUTO = String(CHAT_PROCESSES.idleStopAutomatic);
+const gbWords = (n: number): string => (n >= UNITS.kb ** 3 ? `${Math.round(n / UNITS.kb ** 3)} GB` : formatBytes(n));
 const minutesLabel = (m: number): string => (m === 0 ? 'Never' : m < UNITS.minutesPerHour ? `${m} min` : `${m / UNITS.minutesPerHour} h`);
+
+/** ticket 164: the limit and the idle time in plain words, from the machine's memory. */
+export function budgetSentence(d: RunningProcesses): string {
+  const b = d.budget;
+  const idle = d.idleStopMinutes === 0 ? 'Idle chats never stop on their own.' : `Idle chats stop after ${minutesLabel(d.idleStopMinutes)}`;
+  const tail = d.idleStopMinutes === 0 ? idle
+    : b.pressure !== 'normal' ? `${idle} because memory is tight right now.`
+    : b.automatic ? `${idle} while memory is plentiful.` : `${idle}.`;
+  if (b.totalBytes <= 0) return `At most ${d.maxLive} chats run at once; starting another stops the one used longest ago. ${tail}`;
+  return `Up to ${d.maxLive} chats can stay live on this Mac (using about ${gbWords(b.maxBytes)} of ${gbWords(b.totalBytes)}). ${tail}`;
+}
 
 /**
  * ticket 157 Settings ▸ Diagnostics ▸ Running now: each CLI process the app runs, with its chat, agent, memory (the CLI and its
@@ -50,7 +63,8 @@ export function RunningNow() {
 
   if (!data) return <p className="text-xs text-muted-foreground">{failed ? 'The background service did not answer.' : 'Reading…'}</p>;
   const idle = data.idleStopMinutes;
-  const choices = CHAT_PROCESSES.idleStopMinutesChoices.includes(idle) ? CHAT_PROCESSES.idleStopMinutesChoices : [...CHAT_PROCESSES.idleStopMinutesChoices, idle];
+  const auto = data.budget.automatic;
+  const choices = auto || CHAT_PROCESSES.idleStopMinutesChoices.includes(idle) ? CHAT_PROCESSES.idleStopMinutesChoices : [...CHAT_PROCESSES.idleStopMinutesChoices, idle];
   return (
     <div className="flex flex-col gap-2" data-testid="running-now">
       <Card>
@@ -74,12 +88,12 @@ export function RunningNow() {
             <span className="shrink-0 text-right font-mono text-xs tabular-nums text-muted-foreground">{formatBytes(data.terminals.rssBytes)}</span>
           </Row>
         ) : null}
-        <Row label="Total" description={`At most ${data.maxLive} chats run at once; starting another stops the one used longest ago.`} compact>
+        <Row label="Total" description={budgetSentence(data)} compact>
           <span className="shrink-0 text-right font-mono text-xs tabular-nums text-muted-foreground" data-testid="running-total">{formatBytes(data.totalRssBytes)}</span>
         </Row>
-        <Row label="Stop idle chats after" description="Never mid-turn, while it waits for you or runs a background task. The next message resumes it." compact>
-          <Segmented label="Stop idle chats after" value={String(idle)} onValueChange={(v) => void setIdle(Number(v))}
-            options={choices.map((m) => ({ value: String(m), label: minutesLabel(m) }))} />
+        <Row label="Stop idle chats after" description="Never mid-turn, while it waits for you or runs a background task. The next message resumes it. Your choice always wins over Automatic." compact>
+          <Segmented label="Stop idle chats after" value={auto ? AUTO : String(idle)} onValueChange={(v) => void setIdle(Number(v))}
+            options={[{ value: AUTO, label: 'Automatic (recommended)' }, ...choices.map((m) => ({ value: String(m), label: minutesLabel(m) }))]} />
         </Row>
       </Card>
     </div>
