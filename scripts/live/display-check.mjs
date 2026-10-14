@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Display / readability live check (ticket 211): run before a release that touches type, spacing or layout, after `pnpm build`.
 //
-//   node scripts/live/display-check.mjs [outDir] [--shots] [--quick] [--no-assert] [--theme=dark|light|both] [--small]   (pnpm live:display)
+//   node scripts/live/display-check.mjs [outDir] [--shots] [--quick] [--no-assert] [--theme=dark|light|both] [--small] [--screens=a,b,settings-drawer] [--matrix-only] [--sizes=WxH,..] [--zooms=Compact,..]   (pnpm live:display)
 //
 // Hidden scratch IDX Dev (fake driver, scratch data dir and HOME, CDP only; never the user's data, Keychain or screen).
 // Seeds 14 projects, a long Claude transcript (thinking, tool calls, long output, a changed-files card, notices, a
@@ -62,6 +62,9 @@ const SMALL_SIZES = [[720, 480], [800, 480], [900, 600], [1024, 680], [1280, 800
 const ZOOMS = SMALL ? (args.find((a) => a.startsWith('--zooms='))?.slice(8).split(',') ?? ['Compact', 'Default', 'Large']) : [null];
 const SIZES_ARG = args.find((a) => a.startsWith('--sizes='))?.slice(8).split(',').map((z) => z.split('x').map(Number)); // e.g. --sizes=1920x1080,1280x800
 const SIZES = SWEEP_ONLY ? [] : SIZES_ARG ?? (SMALL ? SMALL_SIZES : flag('--quick') ? [[3840, 2160], [1920, 1080], [1280, 800]] : [[3840, 2160], [2560, 1440], [1920, 1080], [1440, 900], [1280, 800]]);
+const ONLY_SCREENS = args.find((a) => a.startsWith('--screens='))?.slice(10).split(','); // e.g. --screens=settings-accounts,settings-appearance (a fast bisect run)
+const MATRIX_ONLY = Symbol('matrix-only'); // --matrix-only: stop after the size matrix and the Settings drawer check (a fast run)
+const t0 = Date.now(); let lastProgress = t0;
 const STRICT = !flag('--report'); // the size matrix asserts (--report: list findings without failing)
 const DPRS = flag('--quick') || SMALL ? [1] : [1, 2];
 
@@ -238,7 +241,8 @@ try {
     if (await M.eval(`!!document.querySelector('nav[aria-label=Sidebar]') && !document.querySelector('[data-testid=sidebar-column]')`)) { await click('^Toggle sidebar$'); await sleep(400); }
   };
   const reset = async () => { await key('Escape'); if (!(await click('^Back to chats')) && (await M.eval(`!!document.querySelector('[data-settings-layout]')`))) { await click('^Toggle sidebar$'); await sleep(400); await click('^Back to chats'); } await sleep(300); await key('Escape'); await M.eval(`document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))`); await click('^Turn off all hints$'); await sleep(200); };
-  const settingsPage = (label) => async () => { await key(',', 'metaKey: true,'); await sleep(600); await click(`^${label}`); await sleep(500); };
+  // In a narrow window the Settings list is a drawer: open it, pick the section, and (IDX app fix) it closes itself again.
+  const settingsPage = (label) => async () => { await key(',', 'metaKey: true,'); await sleep(600); await clickNav(`^${label}`); await sleep(300); };
   const PAGES = flag('--quick') ? ['Appearance'] : ['General', 'Trust', 'Appearance', 'Accounts', 'Connections', 'Shortcuts', 'Archive', 'Data', 'Diagnostics', 'About'];
   /** An approval card of the open chat: the tool card with its Allow / Deny buttons (not an auto-allowed note). */
   const cardUp = () => M.eval(`(() => { const bs = [...document.querySelectorAll('button')]; return bs.some((b) => /^Allow once/i.test(b.innerText.trim())) && bs.some((b) => /^Deny\\b/i.test(b.innerText.trim())); })()`);
@@ -261,7 +265,7 @@ try {
     ...PAGES.map((p) => [`settings-${p.toLowerCase()}`, settingsPage(p)]),
   ];
   const setDisplay = async (name) => {
-    await reset(); await key(',', 'metaKey: true,'); await sleep(600); await click('^Appearance'); await sleep(400);
+    await reset(); await key(',', 'metaKey: true,'); await sleep(600); await clickNav('^Appearance'); await sleep(400);
     await M.eval(`[...document.querySelectorAll('[role=radiogroup][aria-label="Display size"] [role=radio]')].find((r) => /^${name}/i.test((r.innerText || r.getAttribute('aria-label') || '').trim()))?.click()`);
     await sleep(700); await reset();
   };
@@ -271,7 +275,7 @@ try {
 
   const all = {};
   const focusAll = {};
-  const agg = {};
+  const agg = (globalThis.__agg = {});
   for (const theme of THEMES) {
     await setTheme(theme);
     for (const zoomName of ZOOMS) {
@@ -284,6 +288,8 @@ try {
           await sleep(400);
           const id = `${THEMES.length > 1 || theme !== 'dark' ? `${theme}-` : ''}${zoomName ? `${zoomName.toLowerCase()}-` : ''}${w}x${h}@${dpr}`; all[id] = {};
           for (const [screen, go, opt] of SCREENS) {
+            if (ONLY_SCREENS && !ONLY_SCREENS.includes(screen)) continue;
+            if (Date.now() - lastProgress > 60000) { lastProgress = Date.now(); log(`progress: ${Math.round((Date.now() - t0) / 60000)} min in, at ${id} ${screen}, ${list.filter((r) => r.ok).length} pass / ${list.filter((r) => !r.ok).length} fail so far`); }
             await reset(); await go().catch((e) => log('screen step failed', screen, String(e).slice(0, 120))); await settleOverlay();
             const m = await M.eval(MEASURE).catch((e) => ({ error: String(e) }));
             all[id][screen] = m;
@@ -313,6 +319,28 @@ try {
     }
   }
   await setTheme('dark');
+
+  // The Settings list in a narrow window is a drawer over the page: choosing a section (or Back to chats) must close it, or it
+  // covers the controls of the page it just opened ('covered: button[Rename ...] under nav[Settings]'). Fast: 720x480 only.
+  if (!SWEEP_ONLY && (!ONLY_SCREENS || ONLY_SCREENS.includes('settings-drawer'))) {
+    await M.send('Emulation.setDeviceMetricsOverride', { width: 0, height: 0, deviceScaleFactor: 1, mobile: false });
+    await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:720,height:480})`); await sleep(900);
+    await reset(); await key(',', 'metaKey: true,'); await sleep(600);
+    const navUp = (label) => M.eval(`(document.querySelector('nav[aria-label=${label}]')?.getBoundingClientRect().width ?? 0) > 0`);
+    if (!(await navUp('Settings'))) { await click('^Toggle sidebar$'); await sleep(400); }
+    check('narrow Settings: the section list opens as a drawer', await navUp('Settings'));
+    for (const label of ['Accounts', 'Shortcuts', 'Archive']) {
+      if (!(await navUp('Settings'))) { await click('^Toggle sidebar$'); await sleep(400); }
+      await click(`^${label}`); await sleep(500);
+      const bad = await layoutAudit().catch((e) => [`audit failed: ${e}`]);
+      check(`narrow Settings: choosing ${label} closes the drawer and covers nothing`, !(await navUp('Settings')) && bad.length === 0, { drawerStillOpen: await navUp('Settings'), bad: bad.slice(0, 2) });
+    }
+    if (!(await navUp('Settings'))) { await click('^Toggle sidebar$'); await sleep(400); }
+    await click('^Back to chats'); await sleep(500);
+    check('narrow Settings: Back to chats leaves no drawer open over the chat', !(await navUp('Sidebar')) && !(await navUp('Settings')));
+    await reset();
+  }
+  if (flag('--matrix-only')) throw MATRIX_ONLY;
 
   // Shortcut-tip toast (IDX-218): a tip must never cover the composer's Send / Attach row, in short windows too.
   if (!SWEEP_ONLY) {
@@ -592,6 +620,7 @@ try {
   for (const [s, v] of Object.entries(agg)) console.log(`  ${s.padEnd(22)} small-text:${v.small} targets:${v.targets} contrast:${v.low} clipped:${v.clipped} page-scroll:${v.page} menus:${v.menus} layout:${v.layout}`);
   host.close();
 } catch (err) {
+  if (err === MATRIX_ONLY) { console.log('\nScreens with an issue (count of size x DPR combos):'); for (const [sc, v] of Object.entries(globalThis.__agg ?? {})) console.log(`  ${sc.padEnd(22)} small-text:${v.small} targets:${v.targets} contrast:${v.low} clipped:${v.clipped} page-scroll:${v.page} menus:${v.menus} layout:${v.layout}`); } else
   check('harness ran to the end', false, String(err?.stack ?? err).slice(0, 600));
   if (run) log('app output tail:', run.output().slice(-1500));
 } finally {
