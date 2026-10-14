@@ -2,6 +2,7 @@
   "name": "@idx/salvage-pty",
   "version": "0.1.19",
   "private": true,
+  "description": "IDX PTY manager ported from Yantra (node-pty terminals)",
   "type": "module",
   "exports": {
     ".": { "@idx/source": "./src/index.ts", "types": "./dist/index.d.ts", "default": "./dist/index.js" },

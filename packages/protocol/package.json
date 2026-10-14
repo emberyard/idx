@@ -2,6 +2,7 @@
   "name": "@idx/protocol",
   "version": "0.1.21",
   "private": true,
+  "description": "IDX protocol: zod schemas, RPC methods and events, RPC client/server, and all config constants",
   "type": "module",
   "exports": {
     ".": { "@idx/source": "./src/index.ts", "types": "./dist/index.d.ts", "default": "./dist/index.js" },

@@ -2,6 +2,7 @@
   "name": "@idx/host",
   "version": "0.1.21",
   "private": true,
+  "description": "IDX host: long-lived Node daemon (projects, sessions, windows, attention, SQLite) behind a local JSON-RPC WebSocket",
   "type": "module",
   "main": "./dist/main.js",
   "exports": {
