@@ -164,6 +164,8 @@ export function registerCoreHandlers(
     ...(s.sessions.lifecycleSettings().view ? { view: () => s.sessions.lifecycleSettings().view!() } : {}),
   }));
   server.handle('session.fork', (p) => s.sessions.fork(p.id));
+  server.handle('session.rewindPlan', (p) => s.sessions.rewindPlan(p.id, p.messageId));
+  server.handle('session.rewind', (p) => s.sessions.rewind(p.id, p.messageId, p.mode));
   server.handle('session.send', (p) => s.sessions.send(p.id, p.input));
   server.handle('session.interrupt', async (p) => {
     await s.sessions.interrupt(p.id, p.redirect === true);

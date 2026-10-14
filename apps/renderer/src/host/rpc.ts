@@ -5,7 +5,8 @@
  */
 import type { DiagnosticsInfo, MetricsWeek } from '@idx/protocol/observability';
 import type { TimingName } from '#config';
-import type { PanelLayout as WirePanelLayout, AppWindow as ProtocolWindow, ApprovalEntry } from '@idx/protocol/schemas';
+import type { PanelLayout as WirePanelLayout, AppWindow as ProtocolWindow, ApprovalEntry, RewindMode, RewindPlan, RewindResult } from '@idx/protocol/schemas';
+export type { RewindMode, RewindPlan, RewindResult };
 export type { ApprovalEntry };
 
 export type {
@@ -177,6 +178,10 @@ export interface RpcMap {
   'session.unarchive': { params: { sessionId: string }; result: Session };
   /** A new session that continues from this one's provider history. */
   'session.fork': { params: { sessionId: string }; result: Session };
+  /** ticket 227: what Rewind to this prompt can do (dry run of the file restore); changes nothing. */
+  'session.rewindPlan': { params: { sessionId: string; messageId: string }; result: RewindPlan };
+  /** ticket 227: rewind to this prompt: files, conversation (a new chat forked there), or both. */
+  'session.rewind': { params: { sessionId: string; messageId: string; mode: RewindMode }; result: RewindResult };
   'session.setPinned': { params: { sessionId: string; pinned: boolean }; result: Session };
   'session.commands': { params: { projectId?: string; sessionId?: string }; result: SlashCommand[] };
   'session.models': { params: { profileId?: string; sessionId?: string }; result: ModelInfo[] };

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
-import { appendFileSync, realpathSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import type {
   CommandInfo, DriverEvents, McpServerInfo, DriverPermission, IdxPermissionMode, ModelOption, Part, PermissionAnswer, ResumeOptions, SendInput, SessionDriver,
@@ -16,6 +16,8 @@ export interface FakeDriverOptions {
   /** IDX-221: a prompt starting with this does a tool call and keeps running until interrupt() (live/unit checks of Stop and Esc). */
   holdPrefix?: string | undefined;
   now?: (() => number) | undefined;
+  /** IDX-227: every sent prompt is a file checkpoint (its id = the message id) and `edit <path>` snapshots the old bytes, so `rewindFiles` really restores them (hidden harness, tests). */
+  checkpoints?: boolean | undefined;
 }
 
 /** `IDX_FAKE_DRIVER=1` dev runs: a small synthetic `/` menu so the composer can be exercised without the CLI. */
@@ -71,6 +73,12 @@ export class FakeDriver implements SessionDriver {
   private readonly now: () => number;
   private readonly pending = new Set<string>();
   private current: StatusEvent = { status: 'idle' };
+  private readonly checkpointsOn: boolean;
+  /** Checkpoint ids in order; each holds the first-seen pre-edit content (null = the file did not exist) of every file edited under it. */
+  private readonly cpOrder: string[] = [];
+  private readonly snapshots = new Map<string, Map<string, string | null>>();
+  /** Tests: make `rewindFiles` answer this instead of restoring. */
+  rewindOverride: { canRewind: boolean; error?: string } | null = null;
   private provider: string | undefined;
 
   constructor(sessionId: string, opts: FakeDriverOptions = {}) {
@@ -80,6 +88,7 @@ export class FakeDriver implements SessionDriver {
     this.permissionPrefix = opts.permissionPrefix;
     this.holdPrefix = opts.holdPrefix;
     this.now = opts.now ?? Date.now;
+    this.checkpointsOn = opts.checkpoints === true;
   }
 
   get status(): SessionStatus {
@@ -120,6 +129,11 @@ export class FakeDriver implements SessionDriver {
       return { messageId: id };
     }
     this.events.emit('message', { id, sessionId: this.sessionId, role: 'user', parts, ts: this.now() });
+    if (this.checkpointsOn) {
+      this.cpOrder.push(id);
+      this.snapshots.set(id, new Map());
+      this.events.emit('checkpoint', { messageId: id, checkpointId: id });
+    }
     if (this.holdPrefix !== undefined && input.text.trim().startsWith(this.holdPrefix)) {
       this.held = true;
       this.heldToolId = `hold-${randomUUID()}`;
@@ -195,6 +209,30 @@ export class FakeDriver implements SessionDriver {
     }
   }
 
+  /** IDX-227: restores the bytes the files had before the edits made under `checkpointId` (and later ones). */
+  async rewindFiles(checkpointId: string, opts: { dryRun?: boolean | undefined } = {}): Promise<{ canRewind: boolean; error?: string | undefined; filesChanged: string[]; insertions: number; deletions: number }> {
+    this.record('rewindFiles', checkpointId, opts);
+    if (this.rewindOverride) return { filesChanged: [], insertions: 0, deletions: 0, ...this.rewindOverride };
+    const at = this.cpOrder.indexOf(checkpointId);
+    if (at < 0) return { canRewind: false, error: 'No file checkpoint found for this message.', filesChanged: [], insertions: 0, deletions: 0 };
+    const target = new Map<string, string | null>();
+    for (const cp of this.cpOrder.slice(at)) for (const [path, old] of this.snapshots.get(cp) ?? []) if (!target.has(path)) target.set(path, old);
+    const filesChanged: string[] = [];
+    let insertions = 0;
+    let deletions = 0;
+    const lines = (t: string | null): number => (t === null || t === '' ? 0 : t.split('\n').length);
+    for (const [path, old] of target) {
+      const now = existsSync(path) ? readFileSync(path, 'utf8') : null;
+      if (now === old) continue;
+      filesChanged.push(path);
+      deletions += Math.max(0, lines(now) - lines(old));
+      insertions += Math.max(0, lines(old) - lines(now));
+      if (opts.dryRun === true) continue;
+      if (old === null) rmSync(path, { force: true }); else writeFileSync(path, old);
+    }
+    return { canRewind: true, filesChanged, insertions, deletions };
+  }
+
   async setModel(model: string | undefined): Promise<void> { this.record('setModel', model); }
   async setMode(mode: IdxPermissionMode): Promise<void> { this.record('setMode', mode); }
   async stop(): Promise<void> { this.record('stop'); }
@@ -225,6 +263,9 @@ export class FakeDriver implements SessionDriver {
     }
     if (!path.startsWith(`${root}/`)) return;
     this.events.emit('fileWillChange', { path, toolUseId: `tu-${randomUUID()}` });
+    const cp = this.cpOrder.at(-1);
+    const snap = cp === undefined ? undefined : this.snapshots.get(cp);
+    if (snap && !snap.has(path)) snap.set(path, existsSync(path) ? readFileSync(path, 'utf8') : null);
     appendFileSync(path, `fake edit ${this.now()}\n`);
     this.events.emit('message', {
       id: `turn:${randomUUID()}`, sessionId: this.sessionId, role: 'system',
