@@ -1,4 +1,4 @@
-import { COMPOSER } from '#config';
+import { COMPOSER, REWIND } from '#config';
 import { File, Folder, SquareSlash, SquareTerminal } from 'lucide-react';
 import { size } from '@idx/tokens';
 import { useEffect, useMemo, useRef } from 'react';
@@ -44,7 +44,12 @@ export function ComposerMenu({ trigger, projectId, sessionId, activeId, onActive
     () => (isAt ? Promise.resolve([]) : client.call('session.commands', { ...(projectId ? { projectId } : {}), ...(sessionId ? { sessionId } : {}) })),
     [isAt, projectId, sessionId],
   );
-  useEffect(() => { if (commands.data) onCommands?.(commands.data); }, [commands.data, onCommands]);
+  // ticket 227: /rewind is the app's own (the SDK does not run it): listed whenever a chat is open, replacing the CLI's terminal-only entry.
+  const withRewind = useMemo<SlashCommand[] | null>(() => (commands.data ? [
+    ...commands.data.filter((c) => c.name !== REWIND.command.name),
+    ...(sessionId ? [{ name: REWIND.command.name, description: REWIND.command.description }] : []),
+  ] : null), [commands.data, sessionId]);
+  useEffect(() => { if (withRewind) onCommands?.(withRewind); }, [withRewind, onCommands]);
   const source = isAt ? files : commands;
 
   const options = useMemo<ListboxOption[]>(() => {
@@ -55,7 +60,7 @@ export function ComposerMenu({ trigger, projectId, sessionId, activeId, onActive
         icon: e.kind === 'dir' ? <Folder aria-hidden /> : <File aria-hidden />,
       }));
     }
-    return rankCommands(commands.data ?? [], trigger.query, COMPOSER.commandLimit).map((c) => {
+    return rankCommands(withRewind ?? [], trigger.query, COMPOSER.commandLimit).map((c) => {
       const terminal = isTerminalOnly(c);
       const hint = c.argumentHint ? ` ${c.argumentHint}` : '';
       return {
@@ -65,7 +70,7 @@ export function ComposerMenu({ trigger, projectId, sessionId, activeId, onActive
         icon: terminal ? <SquareTerminal aria-hidden /> : <SquareSlash aria-hidden />,
       };
     });
-  }, [isAt, trigger.query, files.data, commands.data]);
+  }, [isAt, trigger.query, files.data, withRewind]);
 
   useEffect(() => onOptions(options), [options, onOptions]);
 

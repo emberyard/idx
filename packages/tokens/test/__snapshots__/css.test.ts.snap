@@ -441,6 +441,7 @@ exports[`toCss > is stable 1`] = `
   --idx-size-lightbox-h: 80vh;
   --idx-size-panel: 540px;
   --idx-size-panel-min: 320px;
+  --idx-size-rewind-panel: 480px;
   --idx-size-file-tree: 240px;
   --idx-size-device-dim: 64px;
   --idx-size-console-drawer: 200px;
@@ -641,6 +642,7 @@ exports[`toCss > is stable 1`] = `
   --spacing-lightbox-h: var(--idx-size-lightbox-h);
   --spacing-panel: var(--idx-size-panel);
   --spacing-panel-min: var(--idx-size-panel-min);
+  --spacing-rewind-panel: var(--idx-size-rewind-panel);
   --spacing-file-tree: var(--idx-size-file-tree);
   --spacing-device-dim: var(--idx-size-device-dim);
   --spacing-console-drawer: var(--idx-size-console-drawer);

@@ -196,7 +196,7 @@ export const size = {
    */
   transcript: '24px', 'block-gap': '16px', 'bubble-max': '70%', 'attachment-name-max': '160px', 'attachment-max': '96px', 'sent-thumb': '160px',
   'lightbox-w': '90vw', 'lightbox-h': '80vh',
-  panel: '540px', 'panel-min': '320px', 'file-tree': '240px',
+  panel: '540px', 'panel-min': '320px', 'rewind-panel': '480px', 'file-tree': '240px',
   /** IDX-65 Browser panel: device W/H fields, the console drawer, the start page column, a tab title's cap. */
   'device-dim': '64px', 'console-drawer': '200px', 'browser-start': '560px', 'browser-tab-max': '180px',
   /** Transcript find bar (⌘F): the query field and the "n of m" counter. */

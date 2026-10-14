@@ -1,8 +1,10 @@
-import { CHAT_SYNC, RENDERER } from '#config';
+import { CHAT_SYNC, RENDERER, REWIND } from '#config';
+import { Undo2 } from 'lucide-react';
 import { memo, useState } from 'react';
 import { cn } from '../lib/cn';
 import { useActions } from '../store/context';
-import { Button } from '../ui';
+import { Button, IconButton } from '../ui';
+import { useRewind } from '../rewind/rewindStore';
 import { useNow } from '../lib/useNow';
 import { NoticeRow, SubagentCard } from './AgentActivity';
 import { AnswerActions } from './AnswerActions';
@@ -98,6 +100,17 @@ function SyncedDivider({ item, sessionId }: { item: Extract<TimelineItem, { kind
   );
 }
 
+/** ticket 227: "Rewind to here" beside a prompt, shown on hover or keyboard focus; it sits left of the bubble, never over its text. */
+function RewindButton({ sessionId, promptId }: { sessionId: string; promptId: string }) {
+  return (
+    <IconButton label={REWIND.copy.menuItem} title={REWIND.copy.menuItem} size="sm" variant="ghost-muted" data-testid="rewind-here"
+      className="shrink-0 opacity-0 transition-quick group-hover/user:opacity-100 focus-visible:opacity-100"
+      onClick={() => useRewind.getState().open(sessionId, promptId)}>
+      <Undo2 aria-hidden className="size-icon-sm" />
+    </IconButton>
+  );
+}
+
 function Row({ item, sessionId, latest, enter: enterProp }: RowProps) {
   const [enter] = useState(enterProp === true);
   const metered = useMetered(sessionId);
@@ -108,7 +121,8 @@ function Row({ item, sessionId, latest, enter: enterProp }: RowProps) {
       if (item.queued) return <QueuedBubble item={item} sessionId={sessionId} enter={enter} />;
       return (
         // ticket 149: prompts sent back to back (queued while Claude worked, answered together) sit close as one group.
-        <div data-user-row className={cn('flex justify-end not-first:mt-4 [[data-user-row]+&]:-mt-4', enter && 'animate-message-in')}>
+        <div data-user-row data-prompt-id={item.id} className={cn('group/user flex items-center justify-end gap-1 not-first:mt-4 [[data-user-row]+&]:-mt-4', enter && 'animate-message-in')}>
+          <RewindButton sessionId={sessionId} promptId={item.id} />
           <div data-bubble className="flex min-w-0 max-w-bubble-max flex-col gap-2 rounded-2xl bg-message px-3.5 py-2.5 text-prose">
             <BubbleAttachments paths={item.images} names={item.imageNames} />
             {item.text ? <p className="whitespace-pre-wrap wrap-anywhere">{item.text}</p> : null}

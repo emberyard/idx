@@ -1,4 +1,4 @@
-import { AGENT_ACTIVITY, QUIET_WORK, RENDERER } from '#config';
+import { AGENT_ACTIVITY, QUIET_WORK, RENDERER, REWIND } from '#config';
 import { Bot, ChevronRight, CircleAlert, CircleCheck, CircleStop, Gauge, Info, type LucideIcon, Minimize2, RotateCw, Square, Undo2, Webhook } from 'lucide-react';
 import { memo, useState } from 'react';
 import { cn } from '../lib/cn';
@@ -160,9 +160,26 @@ function HookGroup({ parts }: { parts: NoticePart[] }) {
   );
 }
 
+/** ticket 227: the record of a rewind: what it went back to and when, with the other branch one click away. */
+function RewindNotice({ part }: { part: NoticePart }) {
+  const actions = useActions();
+  const other = useIdx((s) => (part.linkSessionId ? s.sessions[part.linkSessionId] : undefined));
+  return (
+    <div data-notice="rewind" role="separator" aria-label={part.title} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+      <Undo2 aria-hidden className="size-icon-sm shrink-0" />
+      <span className="min-w-0 truncate font-medium text-foreground" title={part.title}>{part.title}</span>
+      {part.detail ? <span className="shrink-0">· {part.detail}</span> : null}
+      {other ? (
+        <Button size="xs" variant="ghost-muted" title={part.linkLabel} onClick={() => void actions.openChat(other.projectId, other.id)}>{REWIND.copy.openOther} “{other.title}”</Button>
+      ) : null}
+    </div>
+  );
+}
+
 function NoticeRowImpl({ part, group }: { part: NoticePart; group?: NoticePart[] | undefined }) {
   const [open, setOpen] = useState(false);
   if (group && group.length > 1) return <HookGroup parts={group} />;
+  if (part.kind === 'rewind') return <RewindNotice part={part} />;
   // ticket 146: a hook that errored is a muted line (details on click); only a hook that blocked is toned.
   const quietHook = part.kind === 'hook' && part.tone === 'error';
   const toned = !quietHook && (part.tone === 'error' || part.tone === 'warning');

@@ -20,6 +20,8 @@ import { useChatFocused, useChatScope, useChatSessionId } from '../store/chatSco
 import { PoppedOutStub } from '../views/PoppedOutStub';
 import { EMPTY_MESSAGES, EMPTY_PERMISSIONS } from '../store/store';
 import { type DragEvent, useEffect, useRef, useState } from 'react';
+import { RewindPanel } from '../rewind/RewindPanel';
+import { useRewind } from '../rewind/rewindStore';
 import { FindBar } from '../chat/FindBar';
 import { ErrorBoundary } from './ErrorBoundary';
 import { NewChatHero } from './NewChatHero';
@@ -40,6 +42,7 @@ export function ChatView() {
   const empty = useEmptyChat(sessionId);
   const actions = useActions();
   const scroller = useRef<HTMLDivElement>(null);
+  const chatRoot = useRef<HTMLDivElement>(null);
   // ticket 218: lines scrolled up under the header fade out over its strip instead of being cut by a hard edge, so the header
   // and the transcript never read as one block of text. Only the top edge fades (the bottom is the composer's).
   const topFade = useEdgeFadeY(scroller);
@@ -74,6 +77,8 @@ export function ChatView() {
   const [findOpen, setFindOpen] = useState(false);
   useEffect(() => { setFindOpen(find > 0); }, [find]);
   useEffect(() => { setFindOpen(false); }, [sessionId]);
+  // ticket 227: the Rewind panel belongs to the chat it was opened on; leaving the chat closes it.
+  useEffect(() => () => { if (useRewind.getState().sessionId === sessionId) useRewind.getState().close(); }, [sessionId]);
   // Home: no project in front of this window. The cursor waits in the composer, as in a fresh chat.
   const home = !projectId;
   const recents = useRef<ProjectsHomeHandle>(null);
@@ -113,7 +118,7 @@ export function ChatView() {
   }
   return (
     // `@container`: the reading width (`max-w-chat-fluid`) is a share of this column, not of the window.
-    <div data-placement={centred ? 'center' : 'dock'} data-home={home || undefined} className="@container relative flex min-h-0 flex-1 flex-col"
+    <div ref={chatRoot} data-placement={centred ? 'center' : 'dock'} data-home={home || undefined} className="@container relative flex min-h-0 flex-1 flex-col"
       onDragEnter={(e) => { if (hasFiles(e)) setDragDepth((d) => d + 1); }}
       onDragLeave={(e) => { if (hasFiles(e)) setDragDepth((d) => Math.max(0, d - 1)); }}
       onDragOver={(e) => { if (hasFiles(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } }}
@@ -137,6 +142,7 @@ export function ChatView() {
           {!centred && follow.showJump ? <JumpToLatest onJump={follow.jump} /> : null}
         </div>
       </div>
+      {!centred && sessionId ? <RewindPanel sessionId={sessionId} boundary={chatRoot} /> : null}
       {!centred && sessionId ? <LimitBanner sessionId={sessionId} /> : null}
       <div ref={composerSlot} data-testid="composer-slot">
         <Composer {...(home ? { onLeave: (dir: 'first' | 'last') => recents.current?.focusEdge(dir) ?? false } : {})} />

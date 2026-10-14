@@ -1,3 +1,5 @@
+import { REWIND } from '#config';
+import { useRewind } from '../rewind/rewindStore';
 import { openYantraPicker, useYantraFound } from '../yantra-import/YantraPicker';
 import { keysFor, LAYOUT, LIST_CAPS, RENDERER, SEARCH, type ShortcutId, shortcutInfo, TERMINAL_CHATS, YANTRA_IMPORT } from '#config';
 import type { SessionSearchHit, TerminalChat } from '../host/rpc';
@@ -153,6 +155,7 @@ export function CommandPalette() {
       sc('shortcuts.guide', 'Keyboard shortcuts', () => openShortcutsGuide(focusGroupNow(store.getState()))),
       sc('tab.reopen', 'Reopen closed tab or window', () => void actions.reopenClosed()),
       ...(activeSession ? [sc('session.rename', 'Rename chat', () => { runShortcut('session.rename'); })] : []),
+      ...(activeSession && !sessionPopped ? [cmd('rewind', `${REWIND.command.description}…`, () => useRewind.getState().open(activeSession))] : []),
       ...(activeSession ? [sc('transcript.find', 'Find in the transcript', () => { runShortcut('transcript.find'); })] : []),
       cmd('theme-dark', 'Appearance: dark', () => setTheme('dark')),
       cmd('theme-light', 'Appearance: light', () => setTheme('light')),
