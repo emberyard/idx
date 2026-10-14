@@ -28,7 +28,7 @@ const calls = () => { try { return readFileSync(`${FAKE}.calls`, 'utf8').split('
 const { list, check } = results();
 let run;
 const open = async () => {
-  run = await launch(DIR, PORTS, { IDX_PERMISSIONS_FAKE: FAKE });
+  run = await launch(DIR, PORTS, { IDX_PERMISSIONS_FAKE: FAKE, IDX_LIVE_FIRST_RUN: '1' });
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   return rendererFor(PORTS, first.id);
 };
