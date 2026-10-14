@@ -14,6 +14,7 @@
     "lint": "pnpm -r --if-present lint",
     "dev": "pnpm --filter @idx/desktop dev",
     "live:switch": "node scripts/live/switch-test.mjs",
+    "live:rewind": "node scripts/live/rewind-check.mjs",
     "live:draft": "node --no-warnings scripts/live/draft-check.mjs",
     "live:terminals": "node scripts/live/terminal-scale-test.mjs",
     "live:scatter": "node scripts/live/terminal-scatter-test.mjs",

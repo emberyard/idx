@@ -5,7 +5,7 @@ import { probeGeminiCatalog } from '@idx/adapter-gemini';
 import type { AccountProbe, AccountServiceDeps } from './accounts/account-service.js';
 import type { LaunchEnv } from './accounts/account-env.js';
 import { procContext } from '@idx/protocol/proc';
-import { ENV_FAKE_DRIVER, FAKE_DRIVER_HOLD_PROMPT, FAKE_DRIVER_PERMISSION_PROMPT, GEMINI_CLI } from '@idx/protocol/config';
+import { ENV_FAKE_CHECKPOINTS, ENV_FAKE_DRIVER, FAKE_DRIVER_HOLD_PROMPT, FAKE_DRIVER_PERMISSION_PROMPT, GEMINI_CLI } from '@idx/protocol/config';
 import { MODELS } from '@idx/protocol/config';
 import type { DriverRegistry, ModelOption } from '@idx/protocol/driver';
 import { claudeDriverConfig } from './claude-config.js';
@@ -22,7 +22,7 @@ export function defaultDrivers(
   opts: { claudeExecutable?: (() => string) | undefined; macAutomationAllowed?: (() => boolean) | undefined } = {},
 ): DriverRegistry {
   if (env[ENV_FAKE_DRIVER] === '1') {
-    return { claude: (sessionId) => Object.assign(new FakeDriver(sessionId, { autoReply: true, permissionPrefix: FAKE_DRIVER_PERMISSION_PROMPT, holdPrefix: FAKE_DRIVER_HOLD_PROMPT }), { commands: FAKE_DEV_COMMANDS, models: FAKE_DEV_MODELS }) };
+    return { claude: (sessionId) => Object.assign(new FakeDriver(sessionId, { autoReply: true, permissionPrefix: FAKE_DRIVER_PERMISSION_PROMPT, holdPrefix: FAKE_DRIVER_HOLD_PROMPT, checkpoints: env[ENV_FAKE_CHECKPOINTS] === '1' }), { commands: FAKE_DEV_COMMANDS, models: FAKE_DEV_MODELS }) };
   }
   const cfg = claudeDriverConfig({ env });
   return {

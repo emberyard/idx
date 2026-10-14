@@ -204,6 +204,8 @@ export const HOST_TOKEN_BYTES = 32;
 
 export const ENV_DATA_DIR = 'IDX_DATA_DIR';
 export const ENV_FAKE_DRIVER = 'IDX_FAKE_DRIVER';
+/** IDX-227: with the fake driver, every prompt is a real file checkpoint and `edit <file>` snapshots the old bytes (the live:rewind harness). */
+export const ENV_FAKE_CHECKPOINTS = 'IDX_FAKE_CHECKPOINTS';
 /** `IDX_FAKE_DRIVER=1` runs: a prompt starting with this asks a Bash permission (live checks of the approval flow). */
 export const FAKE_DRIVER_PERMISSION_PROMPT = '!permission';
 /** `IDX_FAKE_DRIVER=1` runs: a prompt starting with this does some tool work and then keeps running until it is stopped (live checks of Stop / Esc). */
