@@ -21,3 +21,11 @@ export function pickStops(live: readonly LiveChatState[], o: { idleStopMs: numbe
   const overCap = left.filter((c) => !c.busy).sort((a, b) => a.lastUsed - b.lastUsed).slice(0, excess).map((c) => c.id);
   return { idle, overCap };
 }
+
+/** What the lifecycle needs from settings and the resource budget (IDX-164): read at every check, never cached by the caller. */
+export interface ChatLifecycleSettings {
+  idleStopMs(): number;
+  maxLive(): number;
+  /** Where the two numbers come from, for Settings ▸ Diagnostics. */
+  view?(): { automatic: boolean; pressure: 'normal' | 'warn' | 'critical'; totalBytes: number; availableBytes: number; perChatBytes: number; maxBytes: number };
+}

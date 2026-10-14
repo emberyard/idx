@@ -1727,24 +1727,60 @@ export const LIFECYCLE = {
 } as const;
 
 /**
- * IDX-157 / IDX-158: the chat process lifecycle. A chat's CLI (`claude` stream-json, `gemini --acp`) is a 400-500 MB
+ * IDX-157 / IDX-158: the chat process lifecycle. A chat's CLI (`claude` stream-json, `gemini --acp`) is a 500 MB
  * process; IDX runs one only while it is useful, like a terminal session that lives while its tab is open.
  * - Starts when you send to the chat (or it is on screen in a restored window); never just because it was recent.
- * - Stops after `idleStopMinutesDefault` idle (Settings ▸ Diagnostics), never mid-turn, while a permission or question
+ * - Stops after the idle time (Settings ▸ Diagnostics: Automatic by default, or 5 min to Never), never mid-turn, while a permission or question
  *   waits, while a background task or subagent runs, or while phone access is on.
  * - Resumes on the next send with the same conversation (Claude `--resume <id>`, Gemini ACP `session/load`).
- * - At most `maxLive` run at once: starting another stops the least recently used idle one (a busy one never).
+ * - IDX-164: how many run at once, and how long an idle one waits, come from the Mac's real memory (`budget`), not a
+ *   fixed number: starting one over the limit stops the least recently used idle one (a busy one never).
  * - Every CLI runs in its own process group; a stop, close, archive, driver error, host exit or app quit ends the whole
  *   group (grandchildren too). A crashed host's groups are reaped at the next start from `childrenFile`.
  */
 export const CHAT_PROCESSES = {
-  /** Idle chats stop after this many minutes (Settings ▸ Diagnostics may change it; 0 = never). */
-  idleStopMinutesDefault: 10,
-  /** Choices offered in Settings ▸ Diagnostics (minutes; 0 = never). */
+  /** Settings ▸ Diagnostics value meaning "Automatic (recommended)": the idle time follows free memory. Absent = Automatic too. */
+  idleStopAutomatic: -1,
+  /** Choices offered in Settings ▸ Diagnostics after Automatic (minutes; 0 = never). */
   idleStopMinutesChoices: [5, 10, 30, 60, 0] as readonly number[],
   idleStopMinutesMax: 24 * 60,
-  /** Live chat processes at most; over it, the least recently used idle one stops. */
-  maxLive: 6,
+  /**
+   * IDX-164: the resource budget for live chat CLIs, recomputed every `refreshMs` from the machine's real state.
+   *   room      = min(totalRam x usePct, available + whatChatsUseNow - reserve)      reserve = max(minFreeGb, totalRam x keepFreePct)
+   *   maxLive   = clamp(floor(room / memoryPerChat), floorChats, ceilingChats)
+   * `available` is macOS free + inactive + speculative pages (vm_stat), not os.freemem() (free pages only, near zero on a
+   * healthy Mac). `memoryPerChat` is the measured average of the live chat CLIs (ps), else the estimate below.
+   * Memory pressure (macOS kern.memorystatus_vm_pressure_level): warn halves the limit, critical drops it to the floor,
+   * and idle chats stop sooner; a busy chat is never stopped.
+   */
+  budget: {
+    usePct: 0.25,
+    keepFreePct: 0.15,
+    minFreeGb: 3,
+    floorChats: 4,
+    ceilingChats: 64,
+    /** Also at most this many live chats per CPU core (busy chats run in parallel); the floor still wins. */
+    maxChatsPerCore: 4,
+    /** Measured on a Mac, spawn to ready with no prompt: Claude 505 MB (with the user's MCP servers; 295 MB bare), Gemini 500 MB (CLI + relaunched node + children). */
+    estimateMbClaude: 500,
+    estimateMbGemini: 500,
+    /** A measured average below this fraction of the Claude estimate is ignored (a chat still loading would inflate the limit). */
+    measuredMinFraction: 0.5,
+    /** Pressure "warn": the limit is multiplied by this; "critical": the floor applies. */
+    warnLimitFactor: 0.5,
+    /** Automatic idle stop: `idleAutoMinMinutes` when free memory is down to the reserve, `idleAutoMaxMinutes` at `idleAutoFullAtFreePct` free or more, in between in steps. */
+    idleAutoMinMinutes: 5,
+    idleAutoMaxMinutes: 60,
+    idleAutoFullAtFreePct: 0.5,
+    idleAutoStepMinutes: 5,
+    /** Automatic idle stop under pressure: warn / critical. */
+    idleWarnMinutes: 5,
+    idleCriticalMinutes: 1,
+    /** How often the budget is recomputed. */
+    refreshMs: 15_000,
+    /** Reading vm_stat / sysctl / ps: each gets this long. */
+    readTimeoutMs: 4000,
+  },
   /** How often the host looks for idle chats. */
   checkIntervalMs: 30_000,
   /** SIGTERM → SIGKILL grace when a process group is stopped. */
@@ -1764,6 +1800,8 @@ export const CHAT_PROCESSES = {
   envIdleStopMs: 'IDX_CHAT_IDLE_STOP_MS',
   envMaxLive: 'IDX_CHAT_MAX_LIVE',
   envCheckIntervalMs: 'IDX_CHAT_CHECK_INTERVAL_MS',
+  /** Test-only: a JSON file `{ system?: { totalMb, availableMb, pressure, perChatMb }, config?: partial budget }` re-read at every refresh, to pretend another machine. */
+  envBudgetSimFile: 'IDX_CHAT_BUDGET_SIM_FILE',
 } as const;
 
 /** Settings ▸ Connections (audit Later): words for the MCP statuses the Claude CLI reports; unknown ones show as-is. */

@@ -28,6 +28,8 @@ import { WindowService } from './windows/window-service.js';
 import { visibleSessionIds } from './sessions/visible-sessions.js';
 import { reapOrphans } from './sessions/orphans.js';
 import { ChildRegistry } from './proc/child-registry.js';
+import { ResourceBudget, simFromEnv } from './proc/resource-budget.js';
+import type { ChatLifecycleSettings } from './sessions/chat-lifecycle.js';
 import { children } from '@idx/protocol/proc';
 import { ViewService } from './views/view-service.js';
 
@@ -217,6 +219,10 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   // Mutable on purpose: subsystem E adds its drivers after the services exist (SessionService keeps this reference).
   const drivers: DriverRegistry = { ...given };
   const modelProbe = options.modelProbe?.({ claudeCli, paths });
+  // IDX-164: the live-chat limit and the Automatic idle stop come from the machine's memory, read once now and then every few seconds.
+  const budget = new ResourceBudget({ log: (m) => log(m), sim: simFromEnv(process.env[CHAT_PROCESSES.envBudgetSimFile]) });
+  await budget.refresh().catch(() => undefined);
+  const lifecycle = chatLifecycle(settings, budget);
   const sessions = new SessionService({
     ...deps, drivers, projects, profiles, attention, settings, ...(options.claudePreflight ? { claudeCli, geminiCli } : {}), ...(modelProbe ? { modelProbe } : {}),
     // IDX-63: real Claude settings only where a real CLI runs (tests and fake-driver runs pass their own or none).
@@ -230,7 +236,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       models: (profileId, list, source, modes) => { accounts.recordModels(profileId, list, source, modes); },
     },
     recordError: (message, sessionId) => { errors.add({ component: 'host.session', kind: 'session', message, context: { sessionId } }); },
-    lifecycle: chatLifecycle(settings),
+    lifecycle,
   });
   applyNavMigration(projects, db, log);
   applySandboxCleanup(projects, settings, log);
@@ -267,6 +273,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   // IDX-158: a previous host that died hard left its process groups recorded; stop them before anything starts.
   const childRegistry = new ChildRegistry({ path: join(paths.root, CHAT_PROCESSES.childrenFile), log: (m) => log(m) });
   const reapedGroups = childRegistry.start().catch((err: unknown) => { log('child reap failed', err); return []; });
+  budget.start(envNumber(CHAT_PROCESSES.envCheckIntervalMs));
   sessions.startLifecycle(envNumber(CHAT_PROCESSES.envCheckIntervalMs) ?? CHAT_PROCESSES.checkIntervalMs);
   void sessions.refreshModelsIfStale();
   // IDX-98: every account's model + mode lists warm in the background, so a new chat's menus are ready before a send.
@@ -278,7 +285,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const providerIds = new Set(sessions.list({ includeArchived: true }).flatMap((s) => (s.providerSessionId ? [s.providerSessionId] : [])));
   const reaped = Promise.all([reapedGroups, reapOrphans(providerIds, { log: (m) => log(m) })]);
   // IDX-157: only the chats on screen start at launch (at most the live cap); every other chat starts on its first send.
-  const onScreen = visibleSessionIds(windows.list(), views.list()).slice(0, chatMaxLive());
+  const onScreen = visibleSessionIds(windows.list(), views.list()).slice(0, lifecycle.maxLive());
   const eagerResume: Promise<void> = options.eagerResume === 0
     ? reaped.then(() => undefined)
     : reaped.then(() => sessions.resumeRecent(eagerCount, undefined, onScreen)).then(() => undefined, (err: unknown) => { log('eager resume failed', err); });
@@ -300,6 +307,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       await subsystemE.dispose();
       await children.killAll(CHAT_PROCESSES.quitKillGraceMs);
       childRegistry.stop();
+      budget.stop();
       await server.close();
       releaseLock(paths.lockfile);
       db.close();
@@ -313,12 +321,22 @@ function envNumber(name: string): number | undefined {
   return Number.isFinite(v) && v > 0 ? Math.floor(v) : undefined;
 }
 
-function chatMaxLive(): number { return envNumber(CHAT_PROCESSES.envMaxLive) ?? CHAT_PROCESSES.maxLive; }
-
-/** IDX-157: idle stop from Settings ▸ Diagnostics (minutes, 0 = never), the cap from config (env overrides for tests). */
-function chatLifecycle(settings: SettingsService): { idleStopMs(): number; maxLive(): number } {
+/**
+ * IDX-164: the limits come from the machine's real memory (ResourceBudget, refreshed every few seconds); the idle stop is
+ * the user's explicit Settings ▸ Diagnostics choice when there is one, else Automatic (follows free memory). Env overrides
+ * (tests) win over both.
+ */
+function chatLifecycle(settings: SettingsService, budget: ResourceBudget): ChatLifecycleSettings {
+  const chosen = (): number | undefined => {
+    const m = settings.get().chatIdleStopMinutes;
+    return m === undefined || m === CHAT_PROCESSES.idleStopAutomatic ? undefined : m;
+  };
   return {
-    idleStopMs: () => envNumber(CHAT_PROCESSES.envIdleStopMs) ?? (settings.get().chatIdleStopMinutes ?? CHAT_PROCESSES.idleStopMinutesDefault) * UNITS.minuteMs,
-    maxLive: chatMaxLive,
+    idleStopMs: () => envNumber(CHAT_PROCESSES.envIdleStopMs) ?? (chosen() ?? budget.current().idleAutoMinutes) * UNITS.minuteMs,
+    maxLive: () => envNumber(CHAT_PROCESSES.envMaxLive) ?? budget.current().maxLive,
+    view: () => {
+      const b = budget.current();
+      return { automatic: chosen() === undefined, pressure: b.pressure, totalBytes: b.totalBytes, availableBytes: b.availableBytes, perChatBytes: b.perChatBytes, maxBytes: b.maxBytes };
+    },
   };
 }

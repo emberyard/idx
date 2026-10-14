@@ -2,6 +2,7 @@
 // Chat process lifecycle test (IDX-157/158): live, hidden, scratch. Run after `pnpm build`:
 //
 //   node scripts/live/lifecycle-test.mjs [outDir] [--chats 20] [--idle-ms 20000] [--cap 6]
+//   node scripts/live/lifecycle-test.mjs [outDir] --auto      (IDX-164: no env cap or idle time; a simulated machine drives the budget)
 //
 // A hidden scratch IDX Dev with the REAL chat drivers pointed at fake CLIs (scripts/live/fake-claude-sdk.mjs speaks the
 // Agent SDK's stream-json, scripts/live/fake-gemini-acp.mjs speaks ACP as a parent + relaunched child pair). Each fake
@@ -14,6 +15,9 @@
 //   5. Diagnostics: processes.list shows each live CLI with its chat and memory; Stop frees one.
 //   6. kill -9 the host with chats live: after the supervisor's restart no process of the old host's groups remains.
 //   7. quit: zero CLI processes (and zero spawn-helpers of this checkout) remain.
+//   Automatic mode (--auto): the limit and the idle time come from the resource budget of a pretend 4 GB Mac written to a
+//   sim file: the cap is the computed one (10), an explicit idle setting wins over Automatic, idle chats stay while memory
+//   is plentiful, and flipping the sim to memory pressure sheds them (never a busy one).
 // Numbers (processes and MB at launch, after N chats, after the idle period) go to outDir/lifecycle-results.json.
 import { execFileSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -25,15 +29,24 @@ const args = process.argv.slice(2);
 const opt = (name, d) => { const i = args.indexOf(name); return i >= 0 ? Number(args[i + 1]) : d; };
 const OUT = args[0] && !args[0].startsWith('--') ? args[0] : mkdtempSync(join(tmpdir(), 'idx-lifecycle-'));
 mkdirSync(OUT, { recursive: true });
-const CHATS = opt('--chats', 20);
+const AUTO = args.includes('--auto');
+const CHATS = opt('--chats', AUTO ? 14 : 20);
 const IDLE_MS = opt('--idle-ms', 20_000);
-const CAP = opt('--cap', 6);
+const CAP = opt('--cap', AUTO ? 10 : 6); // auto: what the budget below computes (4000 MB x 25% / 100 MB)
 const CHECK_MS = 2000;
 const FAKE_MB = 60;
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-lifecycle-scratch-')));
 const PORTS = { cdp: 9491, inspector: 9492 };
 const { list, check } = results();
-const numbers = { chats: CHATS, idleMs: IDLE_MS, cap: CAP, fakeCliMb: FAKE_MB };
+const numbers = { chats: CHATS, idleMs: IDLE_MS, cap: CAP, fakeCliMb: FAKE_MB, auto: AUTO };
+// Automatic mode: a pretend Mac (4000 MB, 3000 MB available, 100 MB per chat) and fast timings, re-read from this file at every refresh.
+const SIM = join(DIR, 'budget-sim.json');
+const PRESSURE_IDLE_S = 8;
+const sim = (system) => writeFileSync(SIM, JSON.stringify({
+  system: { totalMb: 4000, availableMb: 3000, perChatMb: 100, cpuCount: 24, pressure: 'normal', ...system },
+  config: { minFreeGb: 0.1, keepFreePct: 0.1, floorChats: 2, idleAutoMinMinutes: 0.2, idleAutoStepMinutes: 0, idleWarnMinutes: PRESSURE_IDLE_S / 60, idleCriticalMinutes: PRESSURE_IDLE_S / 60 },
+}));
+if (AUTO) sim({});
 
 // ---------- fake CLIs (absolute node shebang: the scratch login shell has no nvm) ----------
 const BIN = join(DIR, 'bin');
@@ -54,7 +67,8 @@ const readLog = (f) => readFileSync(f, 'utf8').split('\n').filter(Boolean).map((
 const ENV = {
   IDX_FAKE_DRIVER: '0', IDX_CLAUDE_PATH: join(BIN, 'claude'), IDX_GEMINI_PATH: join(BIN, 'gemini'),
   GEMINI_API_KEY: 'fake-key-never-sent', FAKE_CLAUDE_LOG: CLAUDE_LOG, FAKE_GEMINI_LOG: GEMINI_LOG, FAKE_CLI_MB: String(FAKE_MB),
-  IDX_CHAT_IDLE_STOP_MS: String(IDLE_MS), IDX_CHAT_MAX_LIVE: String(CAP), IDX_CHAT_CHECK_INTERVAL_MS: String(CHECK_MS),
+  IDX_CHAT_CHECK_INTERVAL_MS: String(CHECK_MS),
+  ...(AUTO ? { IDX_CHAT_BUDGET_SIM_FILE: SIM } : { IDX_CHAT_IDLE_STOP_MS: String(IDLE_MS), IDX_CHAT_MAX_LIVE: String(CAP) }),
 };
 
 // ---------- process accounting: every group a fake CLI leads (claude pid; gemini parent pid) and all its members ----------
@@ -144,6 +158,38 @@ try {
   check('Diagnostics: Stop frees that chat\'s CLI (its whole group)', stop.stopped && !ps().some((r) => r.pgid === victim.pid), { stop, pid: victim.pid });
 
   // ================= 3. idle stop =================
+  if (AUTO) {
+    // Automatic: the budget decides. Plentiful memory keeps idle chats; an explicit Settings choice wins; pressure sheds.
+    const view = async () => host.call('processes.list', {});
+    const before = await view();
+    check('auto: Diagnostics reports the computed limit (10 = 25% of 4000 MB / 100 MB) and Automatic idle stop', before.maxLive === CAP && before.budget.automatic && before.budget.pressure === 'normal' && before.idleStopMinutes >= 0.2, { maxLive: before.maxLive, budget: before.budget, idle: before.idleStopMinutes });
+    await host.call('settings.set', { chatIdleStopMinutes: 30 });
+    const manual = await view();
+    check('auto: an explicit idle choice (30 min) wins over Automatic', manual.idleStopMinutes === 30 && !manual.budget.automatic, { idle: manual.idleStopMinutes, automatic: manual.budget.automatic });
+    await host.call('settings.set', { chatIdleStopMinutes: -1 });
+    check('auto: choosing Automatic again hands the idle time back to the budget', (await view()).budget.automatic, {});
+    const liveNow = liveChatGroups().length;
+    await sleep(IDLE_MS / 2 + CHECK_MS * 2); // longer than a minimum idle time would allow if memory were tight
+    check('auto: while memory is plentiful, idle chats stay alive', liveChatGroups().length === liveNow && liveNow > 0, { liveNow, after: liveChatGroups().length });
+    sim({ pressure: 'warn' }); // the host re-reads the file at each refresh
+    const shed = await until('pressure warn sheds chats down to the halved limit', () => (liveChatGroups().length <= CAP / 2 ? liveChatGroups().length : null), 15_000).catch(() => liveChatGroups().length);
+    numbers.afterPressureWarn = { live: liveChatGroups().length };
+    check(`auto: memory pressure (warn) sheds idle chats down to ${CAP / 2} at once`, typeof shed === 'number' && shed <= CAP / 2, { live: liveChatGroups().length });
+    const pressured = await view();
+    check('auto: Diagnostics shows the pressure and the shorter idle time', pressured.budget.pressure === 'warn' && pressured.maxLive === CAP / 2 && pressured.idleStopMinutes < 0.2, { maxLive: pressured.maxLive, idle: pressured.idleStopMinutes, pressure: pressured.budget.pressure });
+    let emptyAt = null;
+    const t = Date.now();
+    for (; Date.now() - t < (PRESSURE_IDLE_S + CHECK_MS * 3 + 10_000); await sleep(500)) {
+      if (liveChatGroups().length === 0 && cliProcesses().length === 0) { emptyAt = Date.now(); break; }
+    }
+    numbers.pressureIdleStopMs = emptyAt ? emptyAt - t : null;
+    await sample('afterIdle', run);
+    check('auto: under pressure every idle chat (and its grandchildren) stops within the short idle time', emptyAt !== null, { liveLeft: liveChatGroups().length });
+    sim({}); // memory recovers
+    await until('limit recovers', async () => (await view()).maxLive === CAP, 10_000).then(() => check('auto: when pressure ends the limit comes back', true, {}), (e) => check('auto: when pressure ends the limit comes back', false, String(e)));
+    const statuses0 = (await host.call('session.list', { projectId: project.id })).map((s) => s.status);
+    check('auto: a shed chat still reads as it did (done/idle, never error)', statuses0.every((s) => s === 'done' || s === 'idle'), [...new Set(statuses0)]);
+  } else {
   let emptyAt = null;
   for (;;) {
     const n = liveChatGroups().length;
@@ -157,6 +203,7 @@ try {
   check(`idle: every chat CLI (and its grandchildren) stops ${IDLE_MS / 1000}s after last use (within a check interval + grace)`, emptyAt !== null && emptyAt - lastUse >= IDLE_MS - CHECK_MS && emptyAt - lastUse <= IDLE_MS + CHECK_MS * 2 + 4000, { ...afterIdle, stoppedAfterMs: numbers.idleStopAfterMs });
   const statuses = (await host.call('session.list', { projectId: project.id })).map((s) => s.status);
   check('idle: a stopped chat still reads as it did (done/idle, never error)', statuses.every((s) => s === 'done' || s === 'idle'), [...new Set(statuses)]);
+  }
 
   // ================= 4. resume after stop =================
   for (const kind of ['claude', 'gemini']) {
