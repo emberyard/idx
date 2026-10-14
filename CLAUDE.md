@@ -16,5 +16,5 @@
 - Trust & permissions check (live, hidden scratch IDX Dev, scratch HOME, real Claude driver on `scripts/live/fake-claude-perm.mjs`, CDP/RPC only): `pnpm build && pnpm live:trust [outDir]`. Careful asks, Balanced accepts edits only, Full access never asks; pre-trust writes the scratch `.claude.json` / `trustedFolders.json` only (other keys kept, backup made) and the real `~/.claude.json` is not touched (IDX-169/170). Run it before a release that touches permission modes, trust or the project menu.
 - Gemini CLI versions IDX is verified against: `GEMINI_CLI.verified` (IDX-107). After a CLI release, run it live against a local fake Gemini server (fake key, scratch `GEMINI_CLI_HOME`), record `packages/adapter-gemini/src/fixtures/gemini-<v>-acp.jsonl`, then move `max`; the unit guard ties the two. Diagnostics notes a newer installed CLI.
 - Conventional commits. Small commits. No generated artefacts, screenshots or data in the repo.
-- Status: v0.1.18 live. Agents must never run a real sign-in (`claude /login`, `gemini`, `agy`, `gcloud auth`); use fake CLIs and fixtures.
+- Status: v0.1.19 live. Agents must never run a real sign-in (`claude /login`, `gemini`, `agy`, `gcloud auth`); use fake CLIs and fixtures.
 - Yantra source for salvage only: `../desktop` (read, port behaviour + tests; never copy UI).
