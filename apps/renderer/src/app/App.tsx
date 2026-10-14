@@ -28,6 +28,7 @@ import { adoptWindowState } from '../store/reduce';
 import { projectLabel, windowTitle } from '../store/selectors';
 import { createLazyRegistry, TerminalRegistryProvider } from '../terminal';
 import { modeForProject } from '../store/modes';
+import { FocusReporter } from '../settings/ApprovalSettings';
 import { PermissionsIntro, ProjectTrustDialog, TrustEffects } from '../settings/TrustSettings';
 import { createIdxStore, type IdxStore } from '../store/store';
 import { usePrefs } from '../theme/prefs';
@@ -197,6 +198,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <ProjectTrustDialog />
       <PermissionsIntro />
       <TrustEffects />
+      <FocusReporter />
       <ToastViewport />
     </>
   );

@@ -4,7 +4,7 @@
 // asks for Bash but not Edit, default/anything else asks for both. An ask is a real `can_use_tool` control request; the
 // outcome (asked / ran without asking, with the mode in force) goes to $FAKE_CLAUDE_LOG. At start it also logs whether
 // $HOME/.claude.json (or $CLAUDE_CONFIG_DIR/.claude.json) marks its cwd `hasTrustDialogAccepted` (the TUI would show its
-// trust dialog when not). Prompts: `!bash` and `!edit` run that tool; anything else is a plain reply. Never signs in.
+// trust dialog when not). Prompts: `!bash` (ls, safe), `!caution` (node build.js), `!sudo` (serious) and `!edit` run that tool; anything else is a plain reply. Never signs in.
 import { randomUUID } from 'node:crypto';
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -54,12 +54,13 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
     send({ type: 'system', subtype: 'init', session_id: sessionId, model: 'default', permissionMode: mode, claude_code_version: '2.1.295', slash_commands: [], tools: [], mcp_servers: [], cwd, apiKeySource: 'none', output_style: 'default', uuid: randomUUID() });
   }
   const prompt = text(m.message?.content).trim();
-  const tool = prompt.startsWith('!bash') ? 'Bash' : prompt.startsWith('!edit') ? 'Edit' : null;
+  const tool = /^!(bash|sudo|caution)/.test(prompt) ? 'Bash' : prompt.startsWith('!edit') ? 'Edit' : null;
+  const command = prompt.startsWith('!sudo') ? 'sudo rm -rf /tmp/x' : prompt.startsWith('!caution') ? 'node build.js' : 'ls';
   if (tool) {
     const asks = mode !== 'bypassPermissions' && !(mode === 'acceptEdits' && tool === 'Edit');
     if (asks) {
-      const answer = await ask(tool, tool === 'Bash' ? { command: 'ls' } : { file_path: join(cwd, 'a.txt'), old_string: 'a', new_string: 'b' });
-      log({ event: 'asked', tool, mode, behavior: answer.behavior ?? 'cancelled' });
+      const answer = await ask(tool, tool === 'Bash' ? { command } : { file_path: join(cwd, 'a.txt'), old_string: 'a', new_string: 'b' });
+      log({ event: 'asked', tool, command, mode, behavior: answer.behavior ?? 'cancelled' });
     } else log({ event: 'ran', tool, mode });
   }
   const reply = `fake reply to: ${prompt.slice(0, 40)}`;

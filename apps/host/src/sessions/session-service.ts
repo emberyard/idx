@@ -19,6 +19,7 @@ import type {
 } from '@idx/protocol/schemas';
 import type { AttentionService } from '../attention/attention-service.js';
 import type { GeminiCliService } from '../gemini/gemini-cli-service.js';
+import type { ApprovalService } from '../approvals/approval-service.js';
 import { claudeNotFoundError, isClaudeNotFound, type ClaudeCliService } from '../claude/cli-service.js';
 import type { HostDeps } from '../context.js';
 import { conflict, invalid, notFound } from '../errors.js';
@@ -82,6 +83,8 @@ export interface SessionServiceDeps extends HostDeps {
   readonly home?: string | undefined;
   /** IDX-157: idle stop (ms; 0 = never) and the live cap, read at each check (Settings may change the first). */
   readonly lifecycle?: ChatLifecycleSettings | undefined;
+  /** ticket 190: smart approvals (judge, timeout, away). Absent in tests that don't check them. */
+  readonly approvals?: Pick<ApprovalService, 'plan' | 'resolved'> | undefined;
 }
 
 /** IDX-77: one read-back. `markerKey` groups a handoff's turns under one marker; `minQuietMs` skips a store mid-write. */
@@ -1580,7 +1583,10 @@ export class SessionService {
       ...(p.decisionReason === undefined ? {} : { decisionReason: p.decisionReason }),
     };
     this.store.insertPermission(permission);
-    this.emit(sessionId, { type: 'permission', permission });
+    // ticket 190: the judge decides whether this waits, counts down or is answered at once; a failure never blocks the card.
+    let plan: { autoAllowAt?: number } = {};
+    try { plan = this.deps.approvals?.plan(sessionId, permission) ?? {}; } catch (err) { this.deps.log(`approvals plan failed for ${sessionId}`, err); }
+    this.emit(sessionId, { type: 'permission', permission: plan.autoAllowAt === undefined ? permission : { ...permission, autoAllowAt: plan.autoAllowAt } });
     this.setStatus(sessionId, 'needs_you', { attention: 'permission' });
   }
 
@@ -1590,6 +1596,7 @@ export class SessionService {
     if (!current || current.sessionId !== sessionId) return undefined;
     if (current.resolvedAs !== undefined) return current;
     const resolved = this.store.resolvePermission(permissionId, resolution);
+    this.deps.approvals?.resolved(permissionId, resolution);
     if (resolution === 'deny') this.deps.metrics?.count('denials');
     else if (resolution !== 'cancelled') this.deps.metrics?.count('approvals');
     this.emit(sessionId, { type: 'permission', permission: resolved });

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ACCOUNT_KINDS, ACCOUNTS, CLAUDE_CLI, PERMISSION_MODE_IDS, PHONE_ACCESS, SANDBOX_CLEANUP_MAX_DAYS, GEMINI_CLI, CHAT_PROCESSES } from '../config.js';
+import { ACCOUNT_KINDS, ACCOUNTS, CLAUDE_CLI, PERMISSION_MODE_IDS, PHONE_ACCESS, SANDBOX_CLEANUP_MAX_DAYS, GEMINI_CLI, CHAT_PROCESSES, APPROVALS } from '../config.js';
 
 export const Id = z.string().min(1);
 /**
@@ -410,6 +410,8 @@ export const Permission = z.object({
   allowAlways: z.boolean().optional(),
   defaultToNo: z.boolean().optional(),
   isQuestion: z.boolean().optional(),
+  /** ticket 190: when the judge will allow this request itself (a SAFE one, after the timeout); absent = it waits for the user. Not stored. */
+  autoAllowAt: Timestamp.optional(),
 });
 export type Permission = z.infer<typeof Permission>;
 
@@ -647,6 +649,12 @@ export const HostSettings = z.object({
   phoneAccessDefault: z.enum(PHONE_ACCESS.defaults).optional(),
   /** IDX-157: a chat's CLI stops after this many idle minutes (0 = never); -1 or absent = Automatic (IDX-164: follows free memory). */
   chatIdleStopMinutes: z.number().int().min(CHAT_PROCESSES.idleStopAutomatic).max(CHAT_PROCESSES.idleStopMinutesMax).optional(),
+  /** ticket 190: seconds before the judge answers a SAFE request for you (5-120; 0 = never). */
+  approvalTimeoutSec: z.number().int().min(0).max(APPROVALS.timeout.maxSec).refine((n) => n === 0 || n >= APPROVALS.timeout.minSec).optional(),
+  /** ticket 190: also allow CAUTION requests on timeout, only while no window is focused. */
+  approvalCautionWhenAway: z.boolean().optional(),
+  /** ticket 190: rule ids the user wants to be asked about every time ("Always ask for this kind"). */
+  approvalAlwaysAsk: z.array(z.string().max(64)).max(100).optional(),
 });
 export type HostSettings = z.infer<typeof HostSettings>;
 

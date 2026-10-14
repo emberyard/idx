@@ -5,7 +5,8 @@
  */
 import type { DiagnosticsInfo, MetricsWeek } from '@idx/protocol/observability';
 import type { TimingName } from '#config';
-import type { PanelLayout as WirePanelLayout, AppWindow as ProtocolWindow } from '@idx/protocol/schemas';
+import type { PanelLayout as WirePanelLayout, AppWindow as ProtocolWindow, ApprovalEntry } from '@idx/protocol/schemas';
+export type { ApprovalEntry };
 
 export type {
   Activity, Attention, Bounds, FileChange, FileDiff, Message, ModelInfo, Part, Permission, PermissionDecision, PermissionMode,
@@ -224,6 +225,9 @@ export interface RpcMap {
   'trust.folder': { params: { projectId: string }; result: { claude: 'trusted' | 'already' | 'skipped' | 'error'; gemini: 'trusted' | 'already' | 'skipped' | 'error' } };
   'trust.rules': { params: Empty; result: { rules: Array<{ projectId: string; projectName: string; rule: string }> } };
   'trust.removeRule': { params: { projectId: string; rule: string }; result: { removed: boolean } };
+  'approvals.focus': { params: { windowId: string; focused: boolean; sessionId: string | null }; result: { ok: true } };
+  'approvals.log': { params: Empty; result: { entries: ApprovalEntry[]; alwaysAsk: string[] } };
+  'approvals.alwaysAsk': { params: { ruleId: string; on: boolean }; result: { alwaysAsk: string[] } };
   'permissions.macos': { params: Empty; result: { platform: string; fullDisk: 'granted' | 'denied' | 'unknown' } };
   'permissions.openPane': { params: { pane: 'fullDisk' | 'files' | 'notifications' | 'privacy' }; result: { ok: true } };
   'yantra.detect': { params: Empty; result: { found: boolean } };

@@ -2528,3 +2528,81 @@ export const TRUST = {
     skip: 'Skip for now',
   },
 } as const;
+
+// ---- Smart approvals (IDX-190): the risk judge's rules, the timeout, and the log ----
+
+export const APPROVAL_LEVELS = ['safe', 'caution', 'serious'] as const;
+export type ApprovalLevel = (typeof APPROVAL_LEVELS)[number];
+
+export const APPROVALS = {
+  section: 'Approvals',
+  /** "If I don't answer within N seconds": 0 = Never. The default answer is the judge's. */
+  timeout: { defaultSec: 30, minSec: 5, maxSec: 120, never: 0, choices: [5, 10, 15, 30, 60, 90, 120, 0] as readonly number[] },
+  /** A CAUTION request is allowed on timeout only when no IDX window is focused AND this is on. Off by default. */
+  cautionWhenAway: false,
+  /** While CAUTION waits for the user to leave, the window state is looked at this often. */
+  cautionRecheckMs: 5000,
+  /** One second: the countdown tick and the seconds-to-ms factor. */
+  secondMs: 1000,
+  logShown: 50,
+  logLineChars: 80,
+  logMax: 200,
+  maxPathDepth: 64,
+  logFile: 'approvals.jsonl',
+  copy: {
+    timeoutLabel: 'If I don’t answer',
+    timeoutHelp: 'Safe requests are allowed after this long and the chat goes on. Serious ones always wait for you.',
+    cautionLabel: 'Allow cautious requests when I’m away',
+    cautionHelp: 'Only when no IDX window is in focus. Off: they wait for you.',
+    never: 'Never',
+    countdown: (s: number) => `auto-allowing in ${s} s`,
+    alwaysAsk: 'Always ask for this kind',
+    askedAlready: 'Always asked',
+    empty: 'Nothing judged yet.',
+  },
+  /** Tool aliases: Gemini CLI names → the Claude tool they behave like. */
+  toolAlias: {
+    run_shell_command: 'Bash', read_file: 'Read', read_many_files: 'Read', list_directory: 'LS', glob: 'Glob', search_file_content: 'Grep',
+    write_file: 'Write', replace: 'Edit', google_web_search: 'WebSearch', web_fetch: 'WebFetch',
+  } as Readonly<Record<string, string>>,
+  /** Tools that only read (the path argument, if any, is checked for credentials). */
+  readTools: ['Read', 'Glob', 'Grep', 'LS', 'NotebookRead', 'TodoRead'],
+  writeTools: ['Write', 'Edit', 'MultiEdit', 'NotebookEdit'],
+  /** Tools with no side effect outside the chat. */
+  internalTools: ['TodoWrite', 'Task', 'Agent', 'WebSearch', 'EnterPlanMode', 'Skill', 'ToolSearch', 'BashOutput', 'KillShell', 'KillBash', 'TaskOutput', 'TaskStop'],
+  /** A question or a plan is for the user, never answered by the judge. */
+  contentTools: ['AskUserQuestion', 'ExitPlanMode'],
+  pathKeys: ['file_path', 'notebook_path', 'path', 'absolute_path', 'dir_path', 'directory'],
+  /** A path (lower-cased, resolved) containing any of these is a credential or a safeguard. */
+  credentialDirs: ['/.ssh/', '/.aws/', '/.gnupg/', '/library/keychains/', '/.kube/', '/.docker/config', '/.config/gcloud/', '/.config/gh/', '/.config/claude-vault/', '/.azure/', '/.config/claude-sheets/'],
+  credentialFiles: '^(\\.netrc|\\.npmrc|\\.pypirc|\\.git-credentials|\\.atlassian-token|.*\\.pem|.*\\.p12|id_(rsa|ed25519|ecdsa)(\\.pub)?|credentials(\\.json)?|secrets?\\.(json|ya?ml|env)|\\.env(\\..+)?)$',
+  credentialFileOk: '^\\.env\\.(example|sample|template)$',
+  safeguardPaths: ['/.claude/settings', '/.claude/hooks', '/.git/hooks/', '/.claude/agents/'],
+  dotfiles: ['.zshrc', '.zprofile', '.zshenv', '.bashrc', '.bash_profile', '.profile', '.gitconfig'],
+  scratchRoots: ['/tmp/', '/private/tmp/', '/var/folders/', '/private/var/folders/'],
+  cliScratchDirs: ['.claude', '.gemini'],
+  /** Commands that only read; their path arguments are checked for credentials. */
+  readCommands: ['ls', 'cat', 'head', 'tail', 'wc', 'grep', 'rg', 'egrep', 'fgrep', 'sort', 'uniq', 'diff', 'echo', 'printf', 'pwd', 'which', 'type', 'stat', 'file', 'du', 'df', 'date', 'whoami', 'uname', 'tree', 'jq', 'cut', 'tr', 'basename', 'dirname', 'realpath', 'readlink', 'cd', 'true', 'false', 'test', '[', 'export', 'set', 'unset', 'sleep', 'id', 'hostname', 'less', 'more', 'column', 'comm', 'paste', 'nl', 'od', 'hexdump', 'xxd', 'md5', 'shasum', 'sha256sum', 'cksum', 'seq', 'expr', 'bc', 'ps', 'lsof', 'pgrep', 'fd', 'ag', 'exa', 'eza', 'bat'],
+  /** `<runner> <script>` that only builds, tests, lints or formats inside the project. */
+  devRunners: ['npm', 'pnpm', 'yarn', 'bun', 'npx', 'cargo', 'go', 'make', 'swift', 'xcodebuild', 'gradle', 'mvn', 'pytest', 'vitest', 'jest', 'tsc', 'eslint', 'prettier', 'ruff', 'black', 'mypy', 'tsx', 'turbo', 'nx', 'biome', 'oxlint', 'rustfmt', 'playwright', 'maestro'],
+  devSubcommands: ['run', 'test', 'build', 'lint', 'format', 'fmt', 'typecheck', 'check', 'vet', 'clippy', 'tsc', 'vitest', 'jest', 'prettier', 'eslint', 'biome', 'tsx', 'turbo', 'playwright', 'exec', 'bench', 'doc', 'ci', 'dev', 'start', 'watch', 'why', 'list', 'ls', 'outdated', 'audit', 'info', 'version', '-v', '--version'],
+  installSubcommands: ['install', 'i', 'add', 'ci', 'update', 'up', 'remove', 'rm', 'uninstall', 'link', 'fetch'],
+  gitSafe: ['status', 'diff', 'log', 'show', 'branch', 'add', 'commit', 'checkout', 'switch', 'restore', 'stash', 'merge', 'rebase', 'tag', 'blame', 'describe', 'rev-parse', 'ls-files', 'shortlog', 'cherry-pick', 'mv', 'rm', 'worktree', 'fetch', 'remote', 'config', 'apply', 'reflog', 'grep', 'init', 'bisect', 'show-ref', 'rev-list', 'name-rev', 'for-each-ref', 'revert', 'ls-tree', 'cat-file', 'symbolic-ref'],
+  /** Always SERIOUS as the command word; the value is the rule id. */
+  seriousCommands: {
+    sudo: 'sudo', doas: 'sudo', su: 'sudo', visudo: 'sudo', mkfs: 'system.settings', diskutil: 'system.settings', dd: 'system.settings', launchctl: 'system.settings', defaults: 'system.settings',
+    scutil: 'system.settings', networksetup: 'system.settings', systemsetup: 'system.settings', pmset: 'system.settings', csrutil: 'system.settings', spctl: 'system.settings',
+    osascript: 'system.settings', shutdown: 'system.settings', reboot: 'system.settings', kill: 'system.settings', killall: 'system.settings', pkill: 'system.settings', crontab: 'system.settings', chflags: 'system.settings',
+    security: 'keychain', gpg: 'keychain', ssh: 'ssh', scp: 'ssh', sftp: 'ssh', 'ssh-add': 'ssh', 'ssh-keygen': 'ssh',
+    aws: 'cloud.spend', gcloud: 'cloud.spend', az: 'cloud.spend', doctl: 'cloud.spend', fly: 'cloud.spend', flyctl: 'cloud.spend', modal: 'cloud.spend', terraform: 'cloud.spend', pulumi: 'cloud.spend',
+    stripe: 'cloud.spend', kubectl: 'cloud.spend', helm: 'cloud.spend', vercel: 'publish', netlify: 'publish', wrangler: 'publish', firebase: 'publish', heroku: 'publish', mail: 'send', sendmail: 'send',
+  } as Readonly<Record<string, string>>,
+  /** `<cmd> <sub>` pairs that publish or send. */
+  publishPairs: ['npm publish', 'pnpm publish', 'yarn publish', 'cargo publish', 'docker push', 'gh release', 'gh pr merge', 'gh issue comment', 'gh pr comment', 'gh api', 'twine upload', 'gh repo delete', 'gh repo create', 'gh workflow run', 'gh pr create', 'gh issue create'],
+  /** MCP tool names: after the server prefix, these verbs read; these spend, send or delete. */
+  mcpReadVerb: '^(get|list|search|find|read|query|fetch|view|describe|show|lookup|resolve|check|status|whoami|info|download|analy[sz]e)([_-]|$)',
+  mcpSeriousVerb: '(send|post|publish|pay|charge|purchase|buy|delete|remove|trash|destroy|deploy|transfer|refund|invoice|generate|run_python|exec|sandbox_exec|share|invite|cancel|spawn|create_website|participate|subscribe|tiktok)',
+  moveManyArgs: 6,
+  /** Recursive deletes of these inside the project are routine clean-ups. */
+  disposableDirs: ['node_modules', 'dist', 'build', 'out', '.next', '.turbo', 'target', '.cache', 'coverage', '__pycache__', '.pytest_cache', '.vite', '.parcel-cache', 'tmp', '.tmp', 'DerivedData', '.gradle'],
+} as const;

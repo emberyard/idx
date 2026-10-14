@@ -1,4 +1,4 @@
-import { PERMISSION_ANSWER, shortcutInfo } from '#config';
+import { APPROVALS, PERMISSION_ANSWER, shortcutInfo } from '#config';
 import { MessageCircleQuestion, ShieldAlert } from 'lucide-react';
 import { type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
@@ -136,6 +136,19 @@ export function PermissionCard({ permission, active, enter: enterProp = false }:
   return <ToolPermissionCard permission={permission} active={active} enter={enter} />;
 }
 
+/** ticket 190: a quiet countdown, only when the judge will allow this request itself (never for a serious one). */
+function AutoAllowNote({ at }: { at: number | undefined }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (at === undefined) return;
+    const t = setInterval(() => setNow(Date.now()), APPROVALS.secondMs);
+    return () => clearInterval(t);
+  }, [at]);
+  const left = at === undefined ? 0 : Math.ceil((at - now) / APPROVALS.secondMs);
+  if (at === undefined || left <= 0) return null;
+  return <p role="timer" data-auto-allow className="mt-2 text-xs text-muted-foreground">{APPROVALS.copy.countdown(left)}</p>;
+}
+
 function ToolPermissionCard({ permission, active, enter }: { permission: Permission; active: boolean; enter: boolean }) {
   const answer = useAnswer(permission);
   const allowRef = useRef<HTMLButtonElement>(null);
@@ -169,6 +182,7 @@ function ToolPermissionCard({ permission, active, enter }: { permission: Permiss
         <Button size="sm" variant="ghost" onClick={() => answer('deny')}>Deny <Kbd keys={KEYS.deny} /></Button>
         {!reason ? <Button size="sm" variant="ghost-muted" aria-expanded={false} onClick={() => setReason(true)}>Deny and tell Claude why…</Button> : null}
       </div>
+      <AutoAllowNote at={permission.autoAllowAt} />
       {reason ? (
         <ReasonBox label="Tell Claude why, or what to do instead" placeholder="e.g. Don't delete it, archive it instead" submitLabel="Deny"
           onSubmit={(t) => answer('deny', { message: denyMessage(t) })} onClose={() => { setReason(false); allowRef.current?.focus({ focusVisible: false }); }} />

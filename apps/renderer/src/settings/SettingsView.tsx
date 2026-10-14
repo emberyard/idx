@@ -10,6 +10,7 @@ import { Connections } from './Connections';
 import { DataPrivacy } from './DataPrivacy';
 import { Diagnostics } from './Diagnostics';
 import { Card, Row, StackContext } from './parts';
+import { ApprovalRows } from './ApprovalSettings';
 import { AllowRules, MacGuide, TrustLevelRow } from './TrustSettings';
 import { Accounts } from './Accounts';
 import { ChevronDown, Monitor, Moon, Sun, UserRound } from 'lucide-react';
@@ -139,6 +140,7 @@ function Permissions() {
       <Card>
         <TrustLevelRow />
         <DefaultMode />
+        <ApprovalRows />
       </Card>
       <section className="flex flex-col gap-2"><h2 className={h}>Always allowed</h2><AllowRules /></section>
       <section className="flex flex-col gap-2"><h2 className={h}>{TRUST.guide.title}</h2><MacGuide /></section>
