@@ -414,6 +414,7 @@ exports[`toCss > is stable 1`] = `
   --idx-size-block-gap: 16px;
   --idx-size-bubble-max: 70%;
   --idx-size-attachment-name-max: 160px;
+  --idx-size-sent-thumb: 160px;
   --idx-size-lightbox-w: 90vw;
   --idx-size-lightbox-h: 80vh;
   --idx-size-panel: 540px;
@@ -602,6 +603,7 @@ exports[`toCss > is stable 1`] = `
   --spacing-block-gap: var(--idx-size-block-gap);
   --spacing-bubble-max: var(--idx-size-bubble-max);
   --spacing-attachment-name-max: var(--idx-size-attachment-name-max);
+  --spacing-sent-thumb: var(--idx-size-sent-thumb);
   --spacing-lightbox-w: var(--idx-size-lightbox-w);
   --spacing-lightbox-h: var(--idx-size-lightbox-h);
   --spacing-panel: var(--idx-size-panel);

@@ -5,6 +5,7 @@ import { cn } from '../lib/cn';
 import { formatDuration, plural } from '../lib/format';
 import type { TimelineItem, WorkEntry } from './timeline';
 import { LazyMarkdown as Markdown } from './LazyMarkdown';
+import { SentFiles } from './SentFiles';
 import { thinkingMarkdown } from './thinkingMarkdown';
 import { ToolStep } from './ToolStep';
 import { formatElapsed, stepElapsed, stepStatus } from './toolSteps';
@@ -64,6 +65,8 @@ export function WorkRow({ item, now }: { item: Extract<TimelineItem, { kind: 'wo
         {item.entries.length > 0 ? <ChevronRight aria-hidden className={cn('size-icon-sm transition-quick', open && 'rotate-90')} /> : null}
       </button>
       {open ? <div data-steps className="pb-2">{item.entries.map((e, i) => <Entry key={i} entry={e} live={item.live} now={now} />)}</div> : null}
+      {/* ticket 152: files Claude sent show without opening the fold. */}
+      <SentFiles entries={item.entries} />
     </div>
   );
 }

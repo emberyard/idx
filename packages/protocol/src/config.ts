@@ -1131,6 +1131,41 @@ export const FILES_PANEL = {
   filterCappedNotice: 'Searched part of this project only (too many files or folders too deep). Narrow the query or browse the tree.',
 } as const;
 
+/**
+ * IDX-151 / IDX-152: links and file paths in assistant messages. A plain click on a web link opens it in the project's
+ * Browser panel (its persistent `persist:project-<id>` session, so a sign-in there sticks); ⌘-click opens the default
+ * browser. A path Claude mentions is a link only when it plausibly is a file: a known extension, a path shape, and (inside
+ * the project) a file that exists.
+ */
+export const CHAT_LINKS = {
+  /** Extensions a mentioned path must end in to be a link (lower case, no dot). */
+  fileExtensions: [
+    'html', 'htm', 'md', 'mdx', 'markdown', 'txt', 'log', 'csv', 'tsv', 'json', 'jsonl', 'yaml', 'yml', 'toml', 'xml', 'ini',
+    'png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'heic', 'avif', 'bmp', 'ico', 'pdf', 'mp4', 'mov', 'webm', 'm4v', 'mp3', 'wav',
+    'js', 'mjs', 'cjs', 'ts', 'tsx', 'jsx', 'mts', 'cts', 'css', 'scss', 'py', 'sh', 'zsh', 'rb', 'go', 'rs', 'swift', 'kt', 'java',
+    'c', 'h', 'cpp', 'hpp', 'cs', 'php', 'sql', 'vue', 'svelte', 'lock', 'patch', 'diff', 'ipynb',
+  ],
+  /** Opened in the Browser panel (as file://), not the Files viewer. */
+  browserExtensions: ['html', 'htm'],
+  /** Sent files with these extensions show as a thumbnail. */
+  imageExtensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'heic', 'avif', 'bmp'],
+  /** A bare file name in prose (no folder) is a link only for these: things Claude makes for the user to look at. */
+  bareNameExtensions: ['html', 'htm', 'png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'pdf', 'md', 'csv', 'mp4', 'mov'],
+  /** Longer strings are never treated as paths. */
+  maxPathLength: 400,
+  /** A folder listing used for the "does this file exist" check is reused this long. */
+  existsCacheMs: 10_000,
+  /** The Claude CLI tool that sends files to the user (input `files`, `caption`, `display`). */
+  sendFileTool: 'SendUserFile',
+  /** Menu and button labels. */
+  openInPanel: 'Open in panel',
+  openInBrowser: 'Open in browser',
+  copyLink: 'Copy link',
+  openFile: 'Open',
+  copyPath: 'Copy path',
+  revealInFinder: 'Reveal in Finder',
+} as const;
+
 /** Desktop attention (notifications, Dock). */
 export const ATTENTION = {
   /** A permission notification's "Tool: command" line is cut to this many characters. */
