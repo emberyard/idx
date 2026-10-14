@@ -28,6 +28,7 @@ try {
   mkdirSync(path, { recursive: true });
   writeFileSync(join(path, 'README.md'), '# hi\n');
   const alpha = await host.call('project.create', { path });
+  await host.call('settings.set', { sandboxCleanupDays: 14 }); // IDX-191: the default is Never; this check needs the sweep ON
   host.close();
   await run.close();
   run = undefined;

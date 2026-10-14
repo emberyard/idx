@@ -224,6 +224,7 @@ try {
   check('then exactly ONE "Switched to" line, with the next message', (await switched()) === 1, await M.eval(`document.body.innerText.match(/Switched to [^\\n]*/g)`));
 
   // ---------- 6b. ticket 176: legacy blank chats are archived, reversibly, with the reason; talked-in chats stay ----------
+  await host.call('settings.set', { tidyEmptyChats: true }); // IDX-192: the ongoing sweep is off by default; this check needs it ON
   const blanks = [];
   for (let i = 0; i < 2; i++) blanks.push(await host.call('session.create', { projectId: beta.id, kind: 'claude', profileId: claudeAcct.id }));
   const archived = await until('blank chats archived', async () => {
