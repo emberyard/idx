@@ -41,11 +41,13 @@ export interface Prefs {
   chatSurfaceByProject: Record<string, ChatSurface>;
   /** ticket 117: a Claude terminal restored after a relaunch resumes its conversation when it is first shown (off = offer Resume). */
   autoResumeClaude: boolean;
+  /** ticket 167: Settings ▸ General ▸ Show shortcut hints (a quiet once-a-day tip when a button or menu has a key). */
+  showShortcutHints: boolean;
 }
 export const DEFAULT_PREFS: Prefs = {
   defaultMode: DEFAULT_PERMISSION_MODE, defaultProfileId: null, chatWidth: 'normal', sessionHeader: true, profileByProject: {}, modeByProject: {}, bypassConfirmed: {}, alwaysBypass: false, alwaysBypassIntroduced: false,
   lastModel: null, lastMode: null, lastProfileId: null, editor: null, geminiSignIn: {},
-  chatSurface: 'chat', chatSurfaceByProject: {}, autoResumeClaude: true,
+  chatSurface: 'chat', chatSurfaceByProject: {}, autoResumeClaude: true, showShortcutHints: true,
 };
 const isSurface = (v: unknown): v is ChatSurface => v === 'chat' || v === 'terminal';
 
@@ -84,6 +86,7 @@ export function sanitizePrefs(raw: unknown): Prefs {
     chatSurface: isSurface(r.chatSurface) ? r.chatSurface : DEFAULT_PREFS.chatSurface,
     chatSurfaceByProject: isRecord(r.chatSurfaceByProject) ? Object.fromEntries(Object.entries(r.chatSurfaceByProject).filter((e): e is [string, ChatSurface] => isSurface(e[1]))) : {},
     autoResumeClaude: r.autoResumeClaude !== false,
+    showShortcutHints: r.showShortcutHints !== false,
   };
 }
 
@@ -100,11 +103,11 @@ export const usePrefs = create<Prefs & { update(p: Partial<Prefs>): void }>((set
   update(p) {
     const {
       defaultMode, defaultProfileId, chatWidth, sessionHeader, profileByProject, modeByProject, bypassConfirmed, alwaysBypass, alwaysBypassIntroduced,
-      lastModel, lastMode, lastProfileId, editor, geminiSignIn, chatSurface, chatSurfaceByProject, autoResumeClaude,
+      lastModel, lastMode, lastProfileId, editor, geminiSignIn, chatSurface, chatSurfaceByProject, autoResumeClaude, showShortcutHints,
     } = { ...get(), ...p };
     const next: Prefs = {
       defaultMode, defaultProfileId, chatWidth, sessionHeader, profileByProject, modeByProject, bypassConfirmed, alwaysBypass, alwaysBypassIntroduced,
-      lastModel, lastMode, lastProfileId, editor, geminiSignIn, chatSurface, chatSurfaceByProject, autoResumeClaude,
+      lastModel, lastMode, lastProfileId, editor, geminiSignIn, chatSurface, chatSurfaceByProject, autoResumeClaude, showShortcutHints,
     };
     localStorage.setItem(RENDERER.storage.prefs, JSON.stringify(next));
     set(next);

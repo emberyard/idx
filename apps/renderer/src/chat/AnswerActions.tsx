@@ -1,3 +1,4 @@
+import { keysFor } from '#config';
 import { Check, Copy, GitFork, RotateCcw } from 'lucide-react';
 import { useState } from 'react';
 import { useTurnModelLabel } from '../composer/models';
@@ -29,7 +30,7 @@ export function AnswerActions({ sessionId, answer, latest }: { sessionId: string
       className={cn('-ml-1.5 flex items-center gap-0.5 transition-quick',
         // Latest: in the flow under the prose. Older: laid over the row gap below, so hidden rows take no space.
         latest ? 'mt-1' : 'absolute left-0 top-full z-10 opacity-0 group-hover/answer:opacity-100 focus-within:opacity-100')}>
-      <Tooltip label={copied ? 'Copied' : 'Copy as Markdown'}>
+      <Tooltip label={copied ? 'Copied' : 'Copy as Markdown'} {...(latest ? { keys: keysFor('answer.copy') } : {})}>
         <IconButton label="Copy answer" size="sm" variant="ghost-muted" onClick={copy} onBlur={() => setCopied(false)}>
           {copied ? <Check /> : <Copy />}
         </IconButton>
@@ -42,7 +43,7 @@ export function AnswerActions({ sessionId, answer, latest }: { sessionId: string
           </IconButton>
         </Tooltip>
       ) : null}
-      <Tooltip label={canFork ? 'Fork the whole chat into a new one' : 'Nothing to fork yet'}>
+      <Tooltip label={canFork ? 'Fork the whole chat into a new one' : 'Nothing to fork yet'} {...(canFork ? { keys: keysFor('session.fork') } : {})}>
         <IconButton label="Fork chat" size="sm" variant="ghost-muted" disabled={!canFork} onClick={() => void sa.forkSession(sessionId)}>
           <GitFork />
         </IconButton>

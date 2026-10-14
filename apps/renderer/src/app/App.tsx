@@ -6,6 +6,7 @@ import { createHostClient, type ReconnectingHostClient, untypedClient } from '..
 import { preload } from '../host/preload';
 import type { HostClient } from '../host/rpc';
 import { CommandPalette } from '../palette/CommandPalette';
+import { ShortcutsGuide } from '../keys/ShortcutsGuide';
 import { ChatsPage } from '../browse/Browser';
 import { BrowserView } from '../panel/BrowserView';
 import { DiffView } from '../panel/DiffView';
@@ -177,6 +178,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <CommandPalette />
       <ImportFromTerminal />
       <ReportIssueDialog />
+      <ShortcutsGuide />
       <YantraPickerHost />
       <ToastViewport />
     </>

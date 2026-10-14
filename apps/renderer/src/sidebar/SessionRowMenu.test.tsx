@@ -34,7 +34,7 @@ describe('sidebar session row menu', () => {
       c: makeSession({ id: 'c', projectId: 'p1', kind: 'gemini', title: 'Fresh gem', lastEventAt: now - 2000 }),
     } } });
     const names = (m: HTMLElement) => within(m).getAllByRole('menuitem').map((i) => i.textContent);
-    expect(names(openVia('hover', 'Gem chat'))).toEqual(['Rename…', 'Pin', 'Copy chat ID', 'Copy resume command', 'Open in terminal', 'Open in new window', 'Archive']);
+    expect(names(openVia('hover', 'Gem chat'))).toEqual(['Rename…⌘⇧E', 'Pin', 'Copy chat ID', 'Copy resume command', 'Open in terminal', 'Open in new window⌘⌥N', 'Archive⌘⇧⌫']);
     await user.click(screen.getByRole('menuitem', { name: 'Copy resume command' }));
     expect(await navigator.clipboard.readText()).toBe('gemini --resume 1f2e-uuid');
     openVia('hover', 'Gem chat');
@@ -63,7 +63,7 @@ describe('sidebar session row menu', () => {
     fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
     const b = names(openVia('right-click', 'Fix login'));
     expect(a).toEqual(b);
-    expect(a).toEqual(['Rename…', 'Pin', 'Fork', 'Copy chat ID', 'Copy resume command', 'Open in terminal', 'Open in new window', 'Archive']);
+    expect(a).toEqual(['Rename…⌘⇧E', 'Pin', 'Fork⌘⇧D', 'Copy chat ID', 'Copy resume command', 'Open in terminal', 'Open in new window⌘⌥N', 'Archive⌘⇧⌫']);
   });
   it('is fully keyboard operable: arrows + Enter pick, Esc closes back to ⋯', async () => {
     const { user, client } = renderWithIdx(<Sidebar />, { state: state() });
@@ -80,7 +80,7 @@ describe('sidebar session row menu', () => {
   it('Rename… edits the title in place and saves through session.rename', async () => {
     const { user, client, store } = renderWithIdx(<Sidebar />, { state: state() });
     openVia('right-click', 'Write docs');
-    await user.click(screen.getByRole('menuitem', { name: 'Rename…' }));
+    await user.click(screen.getByRole('menuitem', { name: /^Rename…/ }));
     const box = screen.getByRole('textbox', { name: 'Rename chat' });
     expect(box).toHaveValue('Write docs');
     await user.keyboard('Docs pass{Enter}');

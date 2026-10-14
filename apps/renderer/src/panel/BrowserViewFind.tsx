@@ -2,6 +2,7 @@ import { keysFor } from '#config';
 import { ChevronDown, ChevronUp, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { BrowserTab } from '../host/preload';
+import { formatShortcut } from '../lib/format';
 import { IconButton, Input } from '../ui';
 
 /** ticket 65 find in page (⌘F while the page or panel has focus): Enter next, ⇧Enter previous, Esc closes. */
@@ -22,8 +23,8 @@ export function BrowserFindBar({ tab, focusNonce, onFind, onClose }: {
           else if (e.key === 'Escape') { e.preventDefault(); onClose(); }
         }} />
       <span role="status" className="shrink-0 px-1 text-xs tabular-nums text-muted-foreground">{f && text ? `${f.active}/${f.matches}` : ''}</span>
-      <IconButton label={`Previous match (${keysFor('find.prev')})`} size="xs" variant="ghost-muted" disabled={!text} onClick={() => onFind(text, false, true)}><ChevronUp /></IconButton>
-      <IconButton label={`Next match (${keysFor('find.next')})`} size="xs" variant="ghost-muted" disabled={!text} onClick={() => onFind(text, true, true)}><ChevronDown /></IconButton>
+      <IconButton label={`Previous match (${formatShortcut(keysFor('find.prev'))})`} size="xs" variant="ghost-muted" disabled={!text} onClick={() => onFind(text, false, true)}><ChevronUp /></IconButton>
+      <IconButton label={`Next match (${formatShortcut(keysFor('find.next'))})`} size="xs" variant="ghost-muted" disabled={!text} onClick={() => onFind(text, true, true)}><ChevronDown /></IconButton>
       <IconButton label="Close find" size="xs" variant="ghost-muted" onClick={onClose}><X /></IconButton>
     </div>
   );

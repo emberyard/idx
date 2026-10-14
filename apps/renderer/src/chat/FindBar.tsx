@@ -1,7 +1,8 @@
 import { keysFor } from '#config';
+import { formatShortcut } from '../lib/format';
 import { ChevronDown, ChevronUp, X } from 'lucide-react';
 import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
-import { IconButton, Input } from '../ui';
+import { IconButton, Input, Tooltip } from '../ui';
 import { findRanges, paintMatches } from './find';
 
 /**
@@ -36,9 +37,9 @@ export function FindBar({ scope, version, onClose }: { scope: RefObject<HTMLElem
       <span role="status" className="min-w-find-count px-1 text-center text-xs tabular-nums text-muted-foreground">
         {query.trim() ? (n === 0 ? 'No matches' : `${index + 1} of ${n}`) : ''}
       </span>
-      <IconButton label="Previous match" size="xs" variant="ghost-muted" disabled={n === 0} onClick={() => step(-1)}><ChevronUp /></IconButton>
-      <IconButton label="Next match" size="xs" variant="ghost-muted" disabled={n === 0} onClick={() => step(1)}><ChevronDown /></IconButton>
-      <IconButton label={`Close find (${keysFor('transcript.find')} reopens)`} size="xs" variant="ghost-muted" onClick={onClose}><X /></IconButton>
+      <Tooltip label="Previous match" keys={keysFor('find.prev')}><IconButton label="Previous match" size="xs" variant="ghost-muted" disabled={n === 0} onClick={() => step(-1)}><ChevronUp /></IconButton></Tooltip>
+      <Tooltip label="Next match" keys={keysFor('find.next')}><IconButton label="Next match" size="xs" variant="ghost-muted" disabled={n === 0} onClick={() => step(1)}><ChevronDown /></IconButton></Tooltip>
+      <IconButton label={`Close find (${formatShortcut(keysFor('transcript.find'))} reopens)`} size="xs" variant="ghost-muted" onClick={onClose}><X /></IconButton>
     </div>
   );
 }

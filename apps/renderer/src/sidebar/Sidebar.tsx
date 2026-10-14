@@ -1,4 +1,5 @@
 import { useEdgeFadeY } from '../lib/useEdgeFade';
+import { hintShortcut } from '../keys/hints';
 import { DAY_MS, keysFor, LISTS, RENDERER } from '#config';
 import { ChevronDown, FlaskConical, FolderPlus, House, LayoutList, Settings, SquarePen } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useRef } from 'react';
@@ -20,7 +21,7 @@ import { WindowsTip } from './WindowsTip';
 
 function NavItem({ icon, label, keys, current, onClick }: { icon: ReactNode; label: string; keys: string; current: boolean; onClick: () => void }) {
   return (
-    <button type="button" aria-current={current || undefined} onClick={onClick}
+    <button type="button" aria-current={current || undefined} onClick={() => { onClick(); hintShortcut(keys, label); }}
       className={cn('group flex h-row-slim w-full items-center gap-2 rounded-md px-2.5 text-left text-sm font-medium text-sidebar-foreground transition-quick',
         current ? 'bg-sidebar-row-active' : 'hover:bg-sidebar-row-hover')}>
       {icon}

@@ -1,0 +1,112 @@
+import { PRODUCT_NAME, SHORTCUT_GUIDE, SHORTCUT_GUIDE_GROUPS, SHORTCUT_LEARNING, MAC_SYSTEM_SHORTCUTS, SHORTCUTS, type ShortcutGuideGroup, type ShortcutId, shortcutCollisions, shortcutsInGuideGroup } from '#config';
+import { useMemo, useState } from 'react';
+import { formatShortcut } from '../lib/format';
+import { Button, Dialog, Input, Kbd, Tabs, toast } from '../ui';
+import { useShortcutsGuide } from './guideStore';
+import { loadNotes, notesAsText, saveNote, type ShortcutNotes } from './notes';
+
+const C = SHORTCUT_LEARNING.copy;
+type Kind = 'all' | 'standard' | 'idx';
+const GROUPS = Object.keys(SHORTCUT_GUIDE_GROUPS) as ShortcutGuideGroup[];
+type Row = (typeof SHORTCUTS)[number];
+
+/** A row matches when every word of the query is in its label, group name or key glyphs (⌘⇧D, "cmd shift d"). */
+export function matchesGuide(s: Row, query: string): boolean {
+  const q = query.trim().toLowerCase();
+  if (q === '') return true;
+  const hay = [s.label, SHORTCUT_GUIDE_GROUPS[SHORTCUT_GUIDE[s.id].group].label, ...s.keys.map(formatShortcut), ...s.keys.map((k) => k.replace(/mod/g, 'cmd command'))].join(' ').toLowerCase();
+  return q.split(/\s+/).every((w) => hay.includes(w));
+}
+
+function RowView({ s, notes, onNotes }: { s: Row; notes: ShortcutNotes; onNotes: (n: ShortcutNotes) => void }) {
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState('');
+  const note = notes[s.id];
+  const collisions = shortcutCollisions(s.id);
+  const begin = (prefill: string) => { setText(note?.note ?? prefill); setEditing(true); };
+  const commit = () => { onNotes(saveNote(s.id, text)); setEditing(false); };
+  return (
+    <li data-shortcut={s.id} className="flex flex-col gap-1 border-b border-border px-4 py-1.5 last:border-b-0">
+      <div className="flex items-center gap-3">
+        <span className="min-w-0 flex-1 text-sm">{s.label}</span>
+        {SHORTCUT_GUIDE[s.id].standard ? <span className="text-xs text-subtle-foreground">Mac</span> : null}
+        <span role="group" aria-label={`${s.label} keys`} className="flex shrink-0 items-center gap-1">{s.keys.map((k) => <Kbd key={k} keys={k} />)}</span>
+        <Button size="xs" variant="ghost-muted" aria-expanded={editing} onClick={() => (editing ? setEditing(false) : begin(''))}>{note ? 'Edit note' : C.feelsWrong}</Button>
+      </div>
+      {collisions.length > 0 ? (
+        <p data-testid="collision" className="flex items-center gap-2 text-xs text-muted-foreground">
+          <span className="min-w-0 flex-1">Same key as: {collisions.join('; ')}</span>
+          <Button size="xs" variant="ghost-muted" onClick={() => begin(`Conflict with ${collisions.join('; ')}. `)}>{C.reportConflict}</Button>
+        </p>
+      ) : null}
+      {note && !editing ? <p data-testid="note" className="text-xs text-muted-foreground">Note: {note.note}</p> : null}
+      {editing ? (
+        <div className="flex items-center gap-2">
+          <Input autoFocus value={text} maxLength={SHORTCUT_LEARNING.noteMaxChars} aria-label={`Note about ${s.label}`} placeholder={C.notePlaceholder}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commit(); } }} />
+          <Button size="xs" onClick={commit}>{C.saveNote}</Button>
+          {note ? <Button size="xs" variant="ghost-muted" onClick={() => { onNotes(saveNote(s.id, '')); setEditing(false); }}>{C.removeNote}</Button> : null}
+        </div>
+      ) : null}
+    </li>
+  );
+}
+
+/** Help ▸ Keyboard Shortcuts, ⌘/ and ⌘K: every key, by area, searchable, with a quiet way to say "this feels wrong". */
+export function ShortcutsGuide() {
+  const open = useShortcutsGuide((s) => s.open);
+  const focus = useShortcutsGuide((s) => s.focus);
+  const setOpen = useShortcutsGuide((s) => s.setOpen);
+  const [query, setQuery] = useState('');
+  const [kind, setKind] = useState<Kind>('all');
+  const [notes, setNotes] = useState<ShortcutNotes>(loadNotes);
+  const order = useMemo(() => (focus ? [focus, ...GROUPS.filter((g) => g !== focus)] : GROUPS), [focus]);
+  const sections = order.map((g) => ({
+    g,
+    rows: shortcutsInGuideGroup(g).filter((s) => matchesGuide(s, query) && (kind === 'all' || (kind === 'standard') === (SHORTCUT_GUIDE[s.id].standard === true))),
+  })).filter((x) => x.rows.length > 0);
+  const noteCount = Object.keys(notes).length;
+  const copy = () => {
+    void navigator.clipboard.writeText(notesAsText(loadNotes())).then(() => toast({ title: C.copiedNotes }), () => toast({ title: 'Could not copy', tone: 'error' }));
+  };
+  return (
+    <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (!o) { setQuery(''); setKind('all'); } }} title={C.title} placement="top" className="max-w-browser"
+      {...(focus ? { description: C.focusNote(SHORTCUT_GUIDE_GROUPS[focus].label) } : {})}>
+      <div className="flex min-h-0 flex-col gap-3 pb-4 pt-3">
+        <div className="flex items-center gap-2 px-4">
+          <Input autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder={C.search} aria-label={C.search} className="flex-1" />
+        </div>
+        <div className="flex items-center gap-2 px-4">
+          <Tabs label="Show" value={kind} onValueChange={setKind}
+            items={[{ value: 'all', label: 'All' }, { value: 'standard', label: C.standardTitle }, { value: 'idx', label: C.idxTitle }]} />
+        </div>
+        {sections.map(({ g, rows }) => (
+          <section key={g} aria-label={SHORTCUT_GUIDE_GROUPS[g].label} data-group={g} className="flex flex-col gap-1">
+            <h3 className="px-4 text-xs font-medium text-muted-foreground">{SHORTCUT_GUIDE_GROUPS[g].label} <span className="font-normal text-subtle-foreground">· {SHORTCUT_GUIDE_GROUPS[g].blurb}</span></h3>
+            <ul className="mx-4 rounded-xl border border-border bg-card">{rows.map((s) => <RowView key={s.id} s={s} notes={notes} onNotes={setNotes} />)}</ul>
+          </section>
+        ))}
+        {sections.length === 0 ? <p className="px-4 text-sm text-muted-foreground">No shortcut matches “{query}”.</p> : null}
+        {kind !== 'idx' && query.trim() === '' ? (
+          <section aria-label="Handled by macOS" className="flex flex-col gap-1">
+            <h3 className="px-4 text-xs font-medium text-muted-foreground">Handled by macOS <span className="font-normal text-subtle-foreground">· work in {PRODUCT_NAME} as in every Mac app</span></h3>
+            <ul className="mx-4 rounded-xl border border-border bg-card">
+              {MAC_SYSTEM_SHORTCUTS.filter((m) => m.handled).map((m) => (
+                <li key={m.keys} className="flex items-center gap-3 border-b border-border px-4 py-1.5 last:border-b-0">
+                  <span className="flex-1 text-sm">{m.label}</span><Kbd keys={m.keys} />
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+        <div className="flex items-center gap-2 px-4">
+          <p className="flex-1 text-xs text-muted-foreground">{noteCount === 0 ? C.noNotes : `${noteCount} note${noteCount === 1 ? '' : 's'} saved on this Mac`}</p>
+          <Button size="xs" variant="outline" disabled={noteCount === 0} onClick={copy}>{C.copyNotes}</Button>
+        </div>
+      </div>
+    </Dialog>
+  );
+}
+
+export type { ShortcutId };

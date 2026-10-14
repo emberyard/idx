@@ -143,6 +143,8 @@ export function buildAppMenuTemplate(d: AppMenuDeps): MenuItemConstructorOptions
     {
       role: 'help',
       submenu: [
+        sc('shortcuts.guide'),
+        sep,
         { label: HELP_MENU.website(d.appName), click: () => d.openExternal(ABOUT.siteUrl) },
         { label: HELP_MENU.releaseNotes, click: () => d.openExternal(HELP_MENU.releaseNotesUrl) },
         sep,

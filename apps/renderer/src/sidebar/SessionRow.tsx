@@ -1,3 +1,4 @@
+import { keysFor, type ShortcutId } from '#config';
 import { resumeCommand } from '../lib/resumeCommand';
 import { preload } from '../host/preload';
 import { poppedSession, sessionLabel } from '../store/selectors';
@@ -24,17 +25,19 @@ const copy = (text: string, what: string) => {
 };
 
 /** The row's quick actions: the same menu from the hover ⋯ and from a right-click. */
-function sessionMenu(session: Session, actions: ReturnType<typeof useActions>, rename: () => void, poppedViewId: string | null, openInTerminal: () => void): MenuEntry[] {
+function sessionMenu(session: Session, actions: ReturnType<typeof useActions>, rename: () => void, poppedViewId: string | null, openInTerminal: () => void, inFront: boolean): MenuEntry[] {
+  /** The chat keys act on the chat in front, so only its row shows them. */
+  const k = (id: ShortcutId): { keys?: string } => (inFront ? { keys: keysFor(id) } : {});
   const claude = session.kind === 'claude';
   const resume = resumeCommand(session);
   // Gemini parity: a Gemini session hands off to `gemini --resume` once it has a provider id; Fork stays Claude-only.
   const terminal = claude || (session.kind === 'gemini' && session.providerSessionId !== undefined);
   return [
-    { kind: 'item', id: 'rename', label: 'Rename…', icon: Pencil, onSelect: rename },
+    { kind: 'item', id: 'rename', label: 'Rename…', icon: Pencil, ...k('session.rename'), onSelect: rename },
     { kind: 'item', id: 'pin', label: session.pinned ? 'Unpin' : 'Pin', icon: session.pinned ? PinOff : Pin,
       onSelect: () => void actions.setPinned(session.id, !session.pinned) },
     // Fork needs provider history (the host refuses otherwise), same rule as the session header.
-    ...(claude && session.providerSessionId ? [{ kind: 'item', id: 'fork', label: 'Fork', icon: GitFork, onSelect: () => void actions.forkSession(session.id) } satisfies MenuEntry] : []),
+    ...(claude && session.providerSessionId ? [{ kind: 'item', id: 'fork', label: 'Fork', icon: GitFork, ...k('session.fork'), onSelect: () => void actions.forkSession(session.id) } satisfies MenuEntry] : []),
     { kind: 'separator', id: 'sep-copy' },
     { kind: 'item', id: 'copy-id', label: 'Copy chat ID', icon: Copy, onSelect: () => copy(session.id, 'Chat ID') },
     ...(resume
@@ -44,11 +47,11 @@ function sessionMenu(session: Session, actions: ReturnType<typeof useActions>, r
     // ticket 7: one window per chat. Popped out: go to it or dock it back; else pop it out.
     ...(poppedViewId
       ? [{ kind: 'item', id: 'go-to-window', label: 'Go to its window', icon: PictureInPicture2, onSelect: () => void preload().views.focus(poppedViewId) } satisfies MenuEntry,
-        { kind: 'item', id: 'dock-back', label: 'Dock back', icon: ArrowDownToLine, onSelect: () => void actions.dockBack(poppedViewId) } satisfies MenuEntry]
-      : [{ kind: 'item', id: 'pop-out', label: 'Open in new window', icon: PictureInPicture2,
+        { kind: 'item', id: 'dock-back', label: 'Dock back', icon: ArrowDownToLine, ...k('view.dockBack'), onSelect: () => void actions.dockBack(poppedViewId) } satisfies MenuEntry]
+      : [{ kind: 'item', id: 'pop-out', label: 'Open in new window', icon: PictureInPicture2, ...k('view.popOut'),
           onSelect: () => void actions.popOut({ kind: 'session', projectId: session.projectId, ref: { sessionId: session.id } }) } satisfies MenuEntry]),
     { kind: 'separator', id: 'sep-archive' },
-    { kind: 'item', id: 'archive', label: 'Archive', icon: Archive, onSelect: () => actions.archiveSession(session.id) },
+    { kind: 'item', id: 'archive', label: 'Archive', icon: Archive, ...k('session.archive'), onSelect: () => actions.archiveSession(session.id) },
   ];
 }
 
@@ -125,7 +128,7 @@ export function SessionRow({ session, active, slim = false, now, onSelect }: { s
       </button>
       <RowActions label="Chat actions" menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots} className="top-1.5"
         onOpenWindow={popOut}
-        entries={() => sessionMenu(session, actions, () => setRenaming(true), poppedViewId, () => handoff.confirm(() => void actions.openTerminal(session.id)))} />
+        entries={() => sessionMenu(session, actions, () => setRenaming(true), poppedViewId, () => handoff.confirm(() => void actions.openTerminal(session.id)), active)} />
       {handoff.dialog}
     </div>
   );

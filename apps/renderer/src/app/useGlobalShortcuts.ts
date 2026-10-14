@@ -8,6 +8,9 @@ import { preload } from '../host/preload';
 import { selectActiveSessionId, sidebarSessionIds, stripOrder } from '../store/selectors';
 import { useOverlayStore } from '../ui/overlay';
 import { paneOf } from '../store/closeFocused';
+import { openShortcutsGuide } from '../keys/guideStore';
+import type { ShortcutGuideGroup } from '#config';
+import type { IdxState } from '../store/store';
 
 /** ticket 53: the element ⌘W acts on: the focused one, else the last one clicked (a click on plain text focuses nothing). */
 let lastPointer: Element | null = null;
@@ -15,6 +18,14 @@ export function focusedPaneNow(): ReturnType<typeof paneOf> {
   const a = document.activeElement;
   const el = a && a !== document.body ? a : lastPointer?.isConnected ? lastPointer : null;
   return paneOf(el);
+}
+
+/** ticket 167: the guide lists first the keys of the area you are in: the terminal drawer, the right panel's tab, else the chat. */
+export function focusGroupNow(st: Pick<IdxState, 'rightPanel'>): ShortcutGuideGroup {
+  const pane = focusedPaneNow();
+  if (pane === 'drawer') return 'terminal';
+  if (pane === 'panel') return st.rightPanel.tab === 'browser' ? 'browser' : st.rightPanel.tab === 'terminal' ? 'terminal' : 'files';
+  return 'chat';
 }
 
 /** Text inputs, selects and contenteditables (incl. the terminal's xterm textarea) keep Esc for themselves. */
@@ -60,6 +71,7 @@ export function useGlobalShortcuts() {
   }), [actions]);
   useShortcuts({
     palette: () => actions.setPaletteOpen(true),
+    'shortcuts.guide': () => openShortcutsGuide(focusGroupNow(store.getState())),
     'attention.next': () => actions.jumpToNextAttention(),
     'chat.new': () => void actions.newChat(),
     'home.go': () => actions.goHome(),

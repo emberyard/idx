@@ -6,6 +6,7 @@ import { cn } from '../lib/cn';
 import { Badge } from './Badge';
 import { useFloating } from './floating';
 import { InlineCode } from './InlineCode';
+import { hintShortcut } from '../keys/hints';
 import { Kbd } from './Kbd';
 import { useOverlayRegistration } from './overlay';
 import { Portal } from './Portal';
@@ -130,7 +131,7 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
     else if (e.key === 'End') { e.preventDefault(); setActive(last); }
     else if (e.key === 'PageDown') { e.preventDefault(); setActive((i) => Math.min(last, i + MENUS.pageStep)); }
     else if (e.key === 'PageUp') { e.preventDefault(); setActive((i) => Math.max(0, i - MENUS.pageStep)); }
-    else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); const it = items[active]; if (it) { if (!it.keepOpen) close(true); it.onSelect(); } }
+    else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); const it = items[active]; if (it) { if (!it.keepOpen) close(true); it.onSelect(); hintShortcut(it.keys, it.label); } }
     else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true); }
     else if (e.key === 'Tab') close(false);
     else if (e.key.length === 1 && e.key !== ' ' && !e.metaKey && !e.ctrlKey && !e.altKey) {
@@ -180,7 +181,7 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
                   aria-disabled={e.disabled || undefined}
                   data-active={idx === active || undefined}
                   onMouseEnter={() => idx >= 0 && setActive(idx)}
-                  onClick={() => { if (!e.disabled) { if (!e.keepOpen) close(true); e.onSelect(); } }}
+                  onClick={() => { if (!e.disabled) { if (!e.keepOpen) close(true); e.onSelect(); hintShortcut(e.keys, e.label); } }}
                   className={cn(
                     'flex min-h-menu-item cursor-default items-center gap-2 rounded-sm px-2 py-1 transition-quick',
                     'data-[active]:bg-hover [&_svg]:size-icon [&_svg]:text-muted-foreground',

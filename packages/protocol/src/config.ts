@@ -1458,7 +1458,7 @@ export const SHORTCUT_SCOPE_LABELS: Readonly<Record<ShortcutScope, string>> = {
   browser: 'In the Browser panel',
 };
 /** Native menu the key's item lives in. */
-export type ShortcutMenu = 'app' | 'file' | 'edit' | 'view' | 'chat' | 'go';
+export type ShortcutMenu = 'app' | 'file' | 'edit' | 'view' | 'chat' | 'go' | 'help';
 
 export interface ShortcutInfo {
   readonly id: string;
@@ -1545,6 +1545,8 @@ export const BROWSER = {
 
 export const SHORTCUTS = [
   { id: 'palette', keys: ['mod+k'], label: 'Command palette', scope: 'app', menu: 'view', menuLabel: 'Command Palette…', command: 'command-palette' },
+  // IDX-167: the shortcuts guide (Help ▸ Keyboard Shortcuts, ⌘K). ⌘/ is free in the app and in macOS; the composer's bare `/` is a slash command, not this chord.
+  { id: 'shortcuts.guide', keys: ['mod+/'], label: 'Keyboard shortcuts', scope: 'app', menu: 'help', menuLabel: 'Keyboard Shortcuts', command: 'shortcuts-guide' },
   { id: 'chat.new', keys: ['mod+n'], label: 'New chat', scope: 'app', menu: 'file', menuLabel: 'New Chat', command: 'new-chat' },
   { id: 'session.new', keys: ['mod+t'], label: 'New chat in this project', scope: 'app', menu: 'file', menuLabel: 'New Chat in Project', command: 'new-session' },
   // IDX-109: an empty sandbox project (IDX owns its folder). ⌃⌘N was free in the app and is not a macOS-wide shortcut (Finder's
@@ -1643,6 +1645,108 @@ export const SHORTCUTS = [
 ] as const satisfies readonly ShortcutInfo[];
 
 export type ShortcutId = (typeof SHORTCUTS)[number]['id'];
+
+// ---- Shortcuts guide (IDX-167). Every SHORTCUTS row must have a row here (typed Record: a new key fails the build until it has one). ----
+
+export type ShortcutGuideGroup = 'everywhere' | 'chat' | 'project' | 'terminal' | 'browser' | 'files' | 'windows';
+/** Guide headings, in display order. */
+export const SHORTCUT_GUIDE_GROUPS: Readonly<Record<ShortcutGuideGroup, { label: string; blurb: string }>> = {
+  everywhere: { label: 'Everywhere', blurb: 'Work in any window' },
+  chat: { label: 'Chat', blurb: 'Writing, reading and managing a chat' },
+  project: { label: 'Project', blurb: 'Moving between projects and chats' },
+  terminal: { label: 'Terminal', blurb: 'The terminal drawer and Claude in a terminal' },
+  browser: { label: 'Browser', blurb: 'While the Browser panel has focus' },
+  files: { label: 'Files and panels', blurb: 'The right-hand panel (Files, Diff, Browser, Terminal)' },
+  windows: { label: 'Windows', blurb: 'Windows, pop-outs, zoom and full screen' },
+};
+export interface ShortcutGuideInfo {
+  readonly group: ShortcutGuideGroup;
+  /** The key and its meaning match what Mac users expect of that key, so it is listed in "Standard on a Mac". */
+  readonly standard?: true;
+}
+const G = (group: ShortcutGuideGroup, standard?: true): ShortcutGuideInfo => (standard ? { group, standard } : { group });
+export const SHORTCUT_GUIDE: Readonly<Record<ShortcutId, ShortcutGuideInfo>> = {
+  palette: G('everywhere'), 'shortcuts.guide': G('everywhere'), 'settings.open': G('everywhere', true), 'close.focused': G('everywhere', true),
+  'tab.reopen': G('everywhere', true), 'edit.pasteMatchStyle': G('everywhere', true), 'home.go': G('project'),
+  'chat.new': G('chat', true), 'session.new': G('project', true), 'sandbox.new': G('project'), 'claude.terminal': G('terminal'),
+  'window.new': G('windows'), 'project.open': G('project', true), 'window.close': G('windows', true),
+  'composer.pasteScreenshot': G('chat'), 'sidebar.toggle': G('everywhere'), 'panel.toggle': G('files'), 'panel.maximize': G('files'),
+  'drawer.toggle': G('terminal'), 'view.popOut': G('windows'), 'view.dockBack': G('windows'), 'turn.stop': G('chat', true),
+  'composer.focus': G('chat'), 'session.rename': G('chat'), 'session.fork': G('chat'), 'session.archive': G('chat'),
+  'answer.copy': G('chat'), 'session.copyTranscript': G('chat'), 'transcript.find': G('chat', true), 'transcript.jumpLatest': G('chat'),
+  'attention.next': G('project'), 'project.prev': G('project'), 'project.next': G('project'), 'session.prev': G('project'),
+  'session.next': G('project'), 'project.switch': G('project', true), 'view.zoomReset': G('windows'), 'view.zoomIn': G('windows', true),
+  'view.zoomOut': G('windows', true), 'view.fullscreen': G('windows', true),
+  'composer.send': G('chat'), 'composer.redirect': G('chat'), 'composer.newline': G('chat'), 'composer.history': G('chat'),
+  'composer.mention': G('chat'), 'composer.command': G('chat'), 'composer.menu': G('chat'),
+  'permission.allow': G('chat'), 'permission.always': G('chat'), 'permission.deny': G('chat'),
+  'palette.move': G('everywhere'), 'palette.open': G('everywhere'), 'palette.close': G('everywhere'), 'palette.openNewWindow': G('everywhere'),
+  'find.next': G('chat'), 'find.prev': G('chat'), 'find.close': G('chat'),
+  'browser.find': G('browser', true), 'browser.zoomIn': G('browser', true), 'browser.zoomOut': G('browser', true), 'browser.zoomReset': G('browser', true),
+  'browser.reload': G('browser', true), 'browser.hardReload': G('browser', true), 'browser.devtools': G('browser', true), 'browser.device': G('browser'),
+  'browser.address': G('browser', true), 'browser.back': G('browser', true), 'browser.forward': G('browser', true),
+};
+/** Rows of the guide in display order for one group (the table's own order inside a group). */
+export function shortcutsInGuideGroup(group: ShortcutGuideGroup): readonly (typeof SHORTCUTS)[number][] {
+  return SHORTCUTS.filter((s) => SHORTCUT_GUIDE[s.id].group === group);
+}
+
+/** Keys macOS itself owns in every app; IDX handles them with menu roles (Quit, Hide, Minimize), not through SHORTCUTS. */
+export const MAC_SYSTEM_SHORTCUTS = [
+  { keys: 'mod+q', label: 'Quit', handled: true },
+  { keys: 'mod+h', label: 'Hide the app', handled: true },
+  { keys: 'mod+alt+h', label: 'Hide other apps', handled: true },
+  { keys: 'mod+m', label: 'Minimize the window', handled: true },
+  { keys: 'mod+`', label: 'Switch between this app\'s windows', handled: false },
+  { keys: 'mod+tab', label: 'Switch app', handled: false },
+  { keys: 'mod+space', label: 'Spotlight', handled: false },
+  { keys: 'mod+shift+3', label: 'Screenshot', handled: false },
+  { keys: 'mod+shift+4', label: 'Screenshot', handled: false },
+  { keys: 'mod+shift+5', label: 'Screenshot', handled: false },
+  { keys: 'mod+alt+d', label: 'Show or hide the Dock', handled: false },
+  { keys: 'mod+alt+esc', label: 'Force quit', handled: false },
+  { keys: 'ctrl+mod+space', label: 'Emoji and symbols', handled: false },
+  { keys: 'ctrl+mod+q', label: 'Lock screen', handled: false },
+] as const;
+const isChordKeys = (keys: string): boolean => /(^|\+)(mod|ctrl)\+/.test(keys);
+/** What a shortcut collides with: a macOS-wide key, or another IDX key with the same chord that works on another surface. */
+export function shortcutCollisions(id: ShortcutId): readonly string[] {
+  const me = shortcutInfo(id);
+  const out: string[] = [];
+  for (const k of me.keys.filter(isChordKeys)) {
+    for (const m of MAC_SYSTEM_SHORTCUTS) if (m.keys === k) out.push(`macOS: ${m.label}`);
+    for (const o of SHORTCUTS) if (o.id !== id && (o.keys as readonly string[]).includes(k)) out.push(`${o.label} (${SHORTCUT_GUIDE[o.id].group === 'browser' ? 'when the Browser panel has focus' : 'elsewhere in the app'})`);
+  }
+  return out;
+}
+
+/** Shortcut learning aids (IDX-167): the quiet once-a-day hint, and the notes Rahul leaves on keys that feel wrong. */
+export const SHORTCUT_LEARNING = {
+  /** localStorage: `{ [combo]: 'YYYY-MM-DD' }` of the last day a hint toast showed for that combo. */
+  hintSeenKey: 'idx.shortcuts.hintSeen',
+  /** localStorage: `{ [shortcutId]: { note, at } }`. */
+  notesKey: 'idx.shortcuts.notes',
+  noteMaxChars: 2_000,
+  copy: {
+    title: 'Keyboard shortcuts',
+    search: 'Search shortcuts',
+    standardTitle: 'Standard on a Mac',
+    standardBlurb: 'Keys every Mac user already expects',
+    idxTitle: `Specific to ${PRODUCT_NAME}`,
+    focusNote: (group: string) => `You are in ${group}: its keys are listed first.`,
+    feelsWrong: 'Feels wrong',
+    notePlaceholder: 'What feels wrong about this key?',
+    saveNote: 'Save note',
+    removeNote: 'Remove note',
+    copyNotes: 'Copy my shortcut notes',
+    copiedNotes: 'Notes copied',
+    noNotes: 'No notes yet',
+    reportConflict: 'Report conflict',
+    hintsLabel: 'Show shortcut hints',
+    hintsDescription: 'A small tip the first time each day you use a button or menu that has a key.',
+    openGuide: 'Open the shortcuts guide',
+  },
+} as const;
 type WithCommand = Extract<(typeof SHORTCUTS)[number], { command: string }>;
 /** Renderer commands the native menu sends for shortcut items. */
 export type ShortcutMenuCommand = WithCommand['command'];

@@ -97,7 +97,7 @@ describe('SessionHeader', () => {
     const { user, client } = setup();
     const menu = await openMenu(user);
     expect(within(menu).getAllByRole('menuitem').map((m) => m.textContent?.split(/(?<=[a-z])(?=[A-Z])/)[0])).toEqual([
-      'Rename', 'Pin', 'Fork', 'Archive', 'Copy transcript (Markdown)', 'Pop out to new window⌘⌥N', 'Continue on phone via terminal', 'Open in terminal', 'Copy resume command', 'Cursor', 'Finder',
+      'Rename⌘⇧E', 'Pin', 'Fork', 'Archive⌘⇧⌫', 'Copy transcript (Markdown)⌘⇧M', 'Pop out to new window⌘⌥N', 'Continue on phone via terminal', 'Open in terminal', 'Copy resume command', 'Cursor', 'Finder',
     ]);
     const pin = within(menu).getByRole('menuitem', { name: /Pin/ });
     expect(pin).not.toHaveAttribute('aria-disabled');
