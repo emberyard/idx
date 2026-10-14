@@ -647,6 +647,12 @@ export const LAYOUT = {
   rightPanel: { min: 320, maxFraction: 0.6, default: 540, defaultFraction: 0.35 },
   /** The chat column never gets narrower than this when the panel or sidebar grows. */
   mainMin: 360,
+  /**
+   * ticket 211: a wide window (width in CSS px, after Display size zoom) does not stretch the reading column: a line
+   * past ~100 characters reads worse, so the extra width goes to the sidebar (chat titles stop truncating) and to the
+   * right panel (Files / Diff / Terminal beside the chat). Only an undragged size follows these; a dragged one wins.
+   */
+  wide: { minWidth: 2200, sidebarDefault: 300, panelDefaultFraction: 0.4, /** a brand-new window at least this wide (real px) opens with the right panel docked */ autoPanelMinWidth: 2400 },
   /*
    * IDX-18: below `sidebar.default + mainMin + rightPanel.min` the three columns cannot all sit side by side; the
    * sidebar docks only at or above `breakpoints.wide` (tokens), and a right panel that would push the chat column

@@ -23,9 +23,16 @@ export function panelBounds(windowWidth: number, sidebarWidth: number): Bounds {
   return { min, max: Math.max(min, max) };
 }
 
-/** an undragged panel is `rightPanel.defaultFraction` of the window, within its bounds. */
+/** an undragged panel is `rightPanel.defaultFraction` of the window (a bit more on a wide one), within its bounds. */
 export function defaultPanelWidth(windowWidth: number, sidebarWidth: number): number {
-  return clamp(windowWidth * LAYOUT.rightPanel.defaultFraction, panelBounds(windowWidth, sidebarWidth));
+  const fraction = windowWidth >= LAYOUT.wide.minWidth ? LAYOUT.wide.panelDefaultFraction : LAYOUT.rightPanel.defaultFraction;
+  return clamp(windowWidth * fraction, panelBounds(windowWidth, sidebarWidth));
+}
+
+/** ticket 211: the sidebar width: the dragged one, or on a wide window the wider default (never dragged = still the stock default). */
+export function sidebarWidthFor(stored: number, windowWidth: number): number {
+  const wide = windowWidth >= LAYOUT.wide.minWidth && stored === DEFAULT_SIZES.sidebar;
+  return clamp(wide ? LAYOUT.wide.sidebarDefault : stored, sidebarBounds());
 }
 
 /**
