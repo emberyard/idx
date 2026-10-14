@@ -1,4 +1,4 @@
-import { RENDERER, UNITS } from '#config';
+import { QUIET_WORK, RENDERER, UNITS } from '#config';
 import { formatDuration, plural } from '../lib/format';
 import type { ToolCall } from './timeline';
 
@@ -162,6 +162,26 @@ export function bashExit(output: string | null, isError: boolean): number | null
 export function bashOutput(output: string | null): string {
   if (!output) return '';
   return output.replace(/^Exit code \d+\n?/, '').replace(/^\(Bash completed with no output\)$/, '');
+}
+
+/**
+ * ticket 222: a Bash step's header line. The first meaningful line of the script (blank lines, `#!` and comments skipped),
+ * with a mark when more follows; never the whole script. The plain-language description (when Claude wrote one) is the
+ * detail's first line, not the header's, so two steps that say "Run tests" stay tellable apart by their command.
+ */
+export function bashHeadline(input: unknown): string {
+  const lines = (str(input, 'command') ?? '').split('\n').map((l) => l.trim());
+  const meaningful = lines.filter((l) => l !== '' && !l.startsWith('#') && !/^set\s+-/.test(l));
+  const first = meaningful[0] ?? lines.find((l) => l !== '') ?? '';
+  const more = meaningful.length > 1 || (meaningful.length === 0 && lines.filter((l) => l !== '').length > 1);
+  return `${first}${more ? QUIET_WORK.moreLinesMark : ''}`;
+}
+
+/** ticket 222: the text inside the CLI's `<tool_use_error>…</tool_use_error>` wrapper (a call that never ran), else null. */
+export function toolUseError(output: string | null): string | null {
+  if (output === null) return null;
+  const m = new RegExp(`^\\s*<${QUIET_WORK.toolErrorTag}>([\\s\\S]*?)</${QUIET_WORK.toolErrorTag}>\\s*$`).exec(output);
+  return m ? m[1]!.trim() : null;
 }
 
 export function stepStatus(call: ToolCall, live: boolean): StepStatus {

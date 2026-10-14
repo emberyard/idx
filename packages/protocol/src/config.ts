@@ -2149,6 +2149,24 @@ export const CLI_MARKUP = {
 } as const;
 
 /**
+ * IDX-222: quiet work blocks. A tool step's header says what it did in one line; the full script, failed-call text and
+ * hook output open on click. All wording and limits here.
+ */
+export const QUIET_WORK = {
+  /** A Bash script shows this many lines when opened; "Show more" for the rest. */
+  commandPreviewLines: 6,
+  /** The header's headline for a script with several lines: its first meaningful line, then this. */
+  moreLinesMark: ' …',
+  /** The CLI wraps a failed tool call's text in this tag; the call is retried by Claude, so it is not an error of the chat. */
+  toolErrorTag: 'tool_use_error',
+  toolFailed: 'Tool call failed, retried',
+  toolFailedDetailLabel: 'What the tool said',
+  /** A hook that reported a problem: calm wording, and where the hook lives (it is the user's own, not the app's). */
+  hookProblem: 'reported a problem',
+  hookSource: 'This hook comes from your Claude settings (~/.claude/settings.json or a .claude folder in the project), not from the app. The message below is the hook\'s own.',
+} as const;
+
+/**
  * IDX-221: stopping a running turn is never an accident. Esc on a turn that has been working a while (or has run tools)
  * opens a small confirm right above the composer (Enter = Stop, Esc = Keep going); ⌘. and the Stop button stop at once.
  * Settings ▸ General ▸ "Stop with a single Esc" (default off) skips the confirm, like the claude CLI.

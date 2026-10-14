@@ -1,4 +1,4 @@
-import { AGENT_ACTIVITY, RENDERER } from '#config';
+import { AGENT_ACTIVITY, QUIET_WORK, RENDERER } from '#config';
 import { Bot, ChevronRight, CircleAlert, CircleCheck, CircleStop, Gauge, Info, type LucideIcon, Minimize2, RotateCw, Square, Webhook } from 'lucide-react';
 import { memo, useState } from 'react';
 import { cn } from '../lib/cn';
@@ -121,7 +121,18 @@ export function resetLabel(at: number, now = Date.now()): string {
 export const hookTitle = (title: string): string => title.replace(/^#{1,6}\s+/, '').trim();
 /** ticket 146: "SessionStart" from a hook notice's detail ("SessionStart:compact\n…"), when it says. */
 const hookEvent = (p: NoticePart): string | null => /^([A-Za-z]+)(?::|\n|$)/.exec(p.detail ?? '')?.[1] ?? null;
-const titleOf = (p: NoticePart) => (p.kind === 'hook' ? hookTitle(p.title) : p.title);
+/** ticket 222: a hook notice's own name ("SessionStart:resume", the first line of its detail) and its message (the rest). */
+export const hookName = (p: NoticePart): string | null => {
+  const first = (p.detail ?? '').split('\n')[0]?.trim() ?? '';
+  return /^[A-Za-z]+(?::[\w-]+)?$/.test(first) ? first : null;
+};
+export const hookMessage = (p: NoticePart): string => {
+  const lines = (p.detail ?? '').split('\n');
+  return (hookName(p) !== null ? lines.slice(1) : lines).join('\n').trim();
+};
+/** A hook that failed reads as "SessionStart:resume reported a problem": the hook's name, calm words. */
+const isHookProblem = (p: NoticePart) => p.kind === 'hook' && p.tone === 'error';
+const titleOf = (p: NoticePart) => (isHookProblem(p) ? `${hookName(p) ?? 'A hook'} ${QUIET_WORK.hookProblem}` : p.kind === 'hook' ? hookTitle(p.title) : p.title);
 
 /**
  * ticket 146: a run of hook lines as one quiet row: "SessionStart hooks · 3 messages · 1 error", expandable to each one
@@ -131,8 +142,11 @@ function HookGroup({ parts }: { parts: NoticePart[] }) {
   const [open, setOpen] = useState(false);
   const events = new Set(parts.map(hookEvent));
   const event = events.size === 1 ? [...events][0] : null;
-  const errors = parts.filter((p) => p.tone === 'error').length;
-  const label = `${event ? `${event} hooks` : 'Hooks'} · ${plural(parts.length - errors, 'message', 'messages')}${errors ? ` · ${plural(errors, 'error', 'errors')}` : ''}`;
+  const problems = parts.filter(isHookProblem);
+  const errors = problems.length;
+  const names = [...new Set(problems.map((p) => hookName(p)).filter((n): n is string => n !== null))];
+  const messages = parts.length - errors;
+  const label = `${event ? `${event} hooks` : 'Hooks'}${messages > 0 ? ` · ${plural(messages, 'message', 'messages')}` : ''}${errors ? ` · ${names.length === 1 && errors === 1 ? `${names[0]} ${QUIET_WORK.hookProblem}` : `${plural(errors, 'hook', 'hooks')} ${QUIET_WORK.hookProblem}`}` : ''}`;
   return (
     <div data-notice="hook" data-hook-group={parts.length} className="text-xs text-muted-foreground">
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
@@ -154,7 +168,9 @@ function NoticeRowImpl({ part, group }: { part: NoticePart; group?: NoticePart[]
   const toned = !quietHook && (part.tone === 'error' || part.tone === 'warning');
   const Icon = toned ? CircleAlert : noticeIcon[part.kind];
   const suffix = noticeSuffix(part);
-  const detail = part.detail?.trim();
+  // ticket 222: a hook's problem opens to the hook's own message, and says the hook is the user's (their Claude settings).
+  const problem = isHookProblem(part);
+  const detail = (problem ? hookMessage(part) || part.detail : part.detail)?.trim();
   return (
     <div data-notice={part.kind} className="text-xs text-muted-foreground">
       <button type="button" aria-expanded={detail ? open : undefined} disabled={!detail} onClick={() => setOpen(!open)}
@@ -165,6 +181,7 @@ function NoticeRowImpl({ part, group }: { part: NoticePart; group?: NoticePart[]
         {part.kind === 'task_done' && detail && !open ? <span className="min-w-0 truncate opacity-80">· {detail}</span> : null}
         {detail ? <ChevronRight aria-hidden className={cn('size-icon-sm shrink-0 transition-quick', open && 'rotate-90')} /> : null}
       </button>
+      {open && problem ? <p data-hook-source className="mb-1 ml-5 text-xs text-muted-foreground">{QUIET_WORK.hookSource}</p> : null}
       {open && detail ? (
         <pre className="mb-1 ml-5 max-h-composer-max overflow-auto whitespace-pre-wrap rounded-md border border-well-border bg-well p-2 font-mono text-code-inline text-well-foreground">{detail}</pre>
       ) : null}

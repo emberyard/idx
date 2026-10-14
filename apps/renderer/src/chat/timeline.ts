@@ -45,7 +45,11 @@ const closesTurn = (m: Message) => m.role === 'system' && m.parts.some((p) => p.
 const isAgentCall = (p: Part, side: Side) => p.type === 'tool_use'
   && ((AGENT_ACTIVITY.subagentTools as readonly string[]).includes(p.name) || side.tasks.get(p.id)?.taskType === 'local_agent');
 /** A limit row that only says usage is available again clears the banner; it is not worth a row. */
-const shownNotice = (p: NoticePart) => !(p.kind === 'limit' && p.limitStatus === 'allowed');
+/**
+ * A limit row that only says usage is available again clears the banner; it is not worth a row. ticket 222: a limit WARNING
+ * ("Approaching your weekly limit") lives above the composer only (UsageWarning), never also inline; a reached limit stays inline.
+ */
+const shownNotice = (p: NoticePart) => !(p.kind === 'limit' && (p.limitStatus === 'allowed' || p.limitStatus === 'allowed_warning'));
 
 /**
  * Tool / thinking / note entries from a run of parts (a turn's work, or a subagent's steps). ticket 64: each call's
@@ -65,7 +69,13 @@ function workEntries(parts: readonly { part: Part; ts?: number }[], skip: (p: Pa
       const c = calls.get(part.id);
       if (c) { c.output = stringify(part.output); c.isError = part.isError; if (ts !== undefined) c.endedAt = ts; }
       if (ts !== undefined) lastResultAt = Math.max(lastResultAt, ts);
-    } else if (part.type === 'thinking') { if (part.text.trim()) entries.push({ kind: 'thinking', text: part.text }); }
+    } else if (part.type === 'thinking') {
+      if (!part.text.trim()) continue;
+      // ticket 222: thoughts with no step between them are ONE row (a model that thinks in several blocks is one thought).
+      const prev = entries.at(-1);
+      if (prev?.kind === 'thinking') entries[entries.length - 1] = { kind: 'thinking', text: `${prev.text.trimEnd()}\n\n${part.text.trimStart()}` };
+      else entries.push({ kind: 'thinking', text: part.text });
+    }
     else if (part.type === 'text' && part.text.trim()) entries.push({ kind: 'note', text: part.text });
   }
   return entries;

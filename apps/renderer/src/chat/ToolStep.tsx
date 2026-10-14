@@ -1,4 +1,4 @@
-import { PERMISSION_ANSWER, RENDERER } from '#config';
+import { PERMISSION_ANSWER, QUIET_WORK, RENDERER } from '#config';
 import { ChevronRight, Code } from 'lucide-react';
 import { createContext, useContext, useMemo, useState } from 'react';
 import { cn } from '../lib/cn';
@@ -11,8 +11,8 @@ import { projectRelative } from './paths';
 import type { ToolCall } from './timeline';
 import { toolIcon } from './tools';
 import {
-  bashExit, bashOutput, editPairs, EDIT_TOOLS, formatElapsed, keyValues, matchCount, mcpName, previewText, readRange, SEARCH_TOOLS,
-  searchLinks, type StepStatus, stepElapsed, stepStatus, str, todos, toolSummary, toolTitle,
+  bashExit, bashHeadline, bashOutput, editPairs, EDIT_TOOLS, formatElapsed, keyValues, matchCount, mcpName, previewText, readRange, SEARCH_TOOLS,
+  searchLinks, type StepStatus, stepElapsed, stepStatus, str, todos, toolSummary, toolTitle, toolUseError,
 } from './toolSteps';
 import { plural } from '../lib/format';
 
@@ -34,9 +34,9 @@ const useRel = () => {
 };
 
 /** Long text in a well: the head, then "Show more · N more lines". Errors read in the error colour. */
-export function OutputBlock({ text, error = false, label }: { text: string; error?: boolean; label?: string }) {
+export function OutputBlock({ text, error = false, label, lines = RENDERER.toolOutputPreviewLines }: { text: string; error?: boolean; label?: string; lines?: number }) {
   const [full, setFull] = useState(false);
-  const { head, hiddenLines, cut } = useMemo(() => previewText(text, RENDERER.toolOutputPreviewLines, RENDERER.toolOutputPreviewChars), [text]);
+  const { head, hiddenLines, cut } = useMemo(() => previewText(text, lines, RENDERER.toolOutputPreviewChars), [text, lines]);
   const shown = full ? text.slice(0, RENDERER.toolOutputMaxChars) : head;
   const omitted = full && text.length > RENDERER.toolOutputMaxChars ? text.length - RENDERER.toolOutputMaxChars : 0;
   return (
@@ -168,6 +168,9 @@ export function ToolDetail({ call, status }: { call: ToolCall; status: StepStatu
   const rel = useRel();
   const err = status === 'error';
   const denied = err && output !== null ? deniedReason(output) : null;
+  // ticket 222: a call that never ran (the CLI's tool_use_error): the tool's own words, calm, not an error of the chat.
+  const unrun = err && output !== null ? toolUseError(output) : null;
+  if (unrun !== null) return <OutputBlock text={unrun} label={QUIET_WORK.toolFailedDetailLabel} />;
   const result = denied !== null
     ? <p data-denied className="text-xs text-error-foreground">{denied ? `You denied this: ${denied}` : 'You denied this.'}</p>
     : output !== null && output.trim() !== '' ? <OutputBlock text={output} error={err} label={err ? 'Error' : 'Result'} /> : null;
@@ -177,7 +180,7 @@ export function ToolDetail({ call, status }: { call: ToolCall; status: StepStatu
     return (
       <div className="flex flex-col gap-2">
         {description ? <p className="text-sm text-muted-foreground">{description}</p> : null}
-        <OutputBlock text={`$ ${str(input, 'command') ?? ''}`} />
+        <OutputBlock text={`$ ${str(input, 'command') ?? ''}`} lines={QUIET_WORK.commandPreviewLines} />
         {out.trim() !== '' ? <OutputBlock text={out} error={err} label={err ? 'Output · failed' : 'Output'} /> : output !== null ? <p className="text-xs text-muted-foreground">No output</p> : null}
       </div>
     );
@@ -243,26 +246,28 @@ const FILE_TOOLS: readonly string[] = ['Read', ...EDIT_TOOLS];
 
 export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; now: number }) {
   const status = stepStatus(call, live);
-  const [open, setOpen] = useState(status === 'error' || EDIT_TOOLS.includes(call.name));
+  // ticket 222: a call that never ran is a quiet "Tool call failed, retried" row, closed until clicked.
+  const unrun = status === 'error' && toolUseError(call.output) !== null;
+  const [open, setOpen] = useState((status === 'error' && !unrun) || EDIT_TOOLS.includes(call.name));
   const rel = useRel();
   const Icon = toolIcon(call.name);
   const elapsed = stepElapsed(call, status, now);
   const mcp = mcpName(call.name);
   const filePath = FILE_TOOLS.includes(call.name) ? str(call.input, 'file_path') ?? str(call.input, 'notebook_path') : null;
   return (
-    <div data-tool-step={call.name} data-status={status} className="min-w-0">
+    <div data-tool-step={call.name} data-status={unrun ? 'retried' : status} className="min-w-0">
       <div className="flex min-w-0 items-center gap-1">
         <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
           className={cn('group/step flex min-w-0 flex-1 items-center gap-2 py-1 text-left text-sm hover:text-foreground', SOFT)}>
-          <Icon aria-hidden className={cn('size-icon shrink-0', status === 'error' ? 'text-error-foreground' : 'text-muted-foreground')} />
+          <Icon aria-hidden className={cn('size-icon shrink-0', status === 'error' && !unrun ? 'text-error-foreground' : 'text-muted-foreground')} />
           <span className="shrink-0 font-medium">{toolTitle(call.name, call.input)}</span>
           {mcp ? <span className="shrink-0 rounded-sm bg-muted px-1 text-xs text-muted-foreground">MCP</span> : null}
-          <span data-tool-summary className={cn('min-w-0 truncate text-muted-foreground', (call.name === 'Bash' || filePath) && 'font-mono text-code-inline')}>
-            {toolSummary(call.name, call.input, rel)}
+          <span data-tool-summary className={cn('min-w-0 truncate text-muted-foreground', !unrun && (call.name === 'Bash' || filePath) && 'font-mono text-code-inline')}>
+            {unrun ? QUIET_WORK.toolFailed : call.name === 'Bash' ? bashHeadline(call.input) : toolSummary(call.name, call.input, rel)}
           </span>
           <span className="flex-1" />
           <StepFact call={call} />
-          {status === 'error' ? <span data-failed className="shrink-0 text-xs text-error-foreground">failed</span> : null}
+          {status === 'error' && !unrun ? <span data-failed className="shrink-0 text-xs text-error-foreground">failed</span> : null}
           {status === 'running' ? (
             <span data-running className="flex shrink-0 items-center"><StatusGlyph kind="working" label="Running" /></span>
           ) : null}
