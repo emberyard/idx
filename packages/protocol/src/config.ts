@@ -206,6 +206,8 @@ export const ENV_DATA_DIR = 'IDX_DATA_DIR';
 export const ENV_FAKE_DRIVER = 'IDX_FAKE_DRIVER';
 /** `IDX_FAKE_DRIVER=1` runs: a prompt starting with this asks a Bash permission (live checks of the approval flow). */
 export const FAKE_DRIVER_PERMISSION_PROMPT = '!permission';
+/** `IDX_FAKE_DRIVER=1` runs: a prompt starting with this does some tool work and then keeps running until it is stopped (live checks of Stop / Esc). */
+export const FAKE_DRIVER_HOLD_PROMPT = '!hold';
 /**
  * Tests/CI only (IDX-34): `1` lets a host without the desktop keep profile secrets under a key file next to idx.db
  * (`SECRETS.insecureKeyFile`), i.e. NOT protected by the OS keychain. The app never sets it.
@@ -1660,7 +1662,9 @@ export const SHORTCUTS = [
   // ⌥⌘B were free; ⌘⇧D is Fork and ⌥⌘D is the macOS Dock toggle (Confluence 224657557 §5).
   { id: 'view.popOut', keys: ['mod+alt+n'], label: 'Pop out to a new window', scope: 'app', menu: 'view', menuLabel: 'Pop Out to New Window', command: 'pop-out' },
   { id: 'view.dockBack', keys: ['mod+alt+b'], label: 'Dock back to the project window', scope: 'app', menu: 'view', menuLabel: 'Dock Back', command: 'dock-back' },
-  { id: 'turn.stop', keys: ['mod+.', 'esc'], label: 'Stop the running turn', scope: 'app', menu: 'chat', menuLabel: 'Stop Turn', command: 'stop-turn' },
+  { id: 'turn.stop', keys: ['mod+.'], label: 'Stop the running turn', scope: 'app', menu: 'chat', menuLabel: 'Stop Turn', command: 'stop-turn' },
+  // IDX-221: Esc never stops a turn by accident: it opens "Stop this turn?" above the composer (↵ stops, Esc keeps going; with a message queued, S stops only). Settings ▸ General ▸ "Stop with a single Esc" skips the question.
+  { id: 'turn.stopAsk', keys: ['esc'], label: 'Ask to stop the running turn (↵ stops, Esc keeps going)', scope: 'app' },
   { id: 'composer.focus', keys: ['mod+l'], label: 'Focus the message box', scope: 'app', menu: 'chat', menuLabel: 'Focus Message Box', command: 'focus-composer' },
   // Session and transcript actions (IDX-22). Bound where the chat lives; ⌘⇧C is the audit's "copy last answer".
   { id: 'session.rename', keys: ['mod+shift+e'], label: 'Rename the chat', scope: 'app', menu: 'chat', menuLabel: 'Rename Chat…', command: 'rename-session' },
@@ -1764,7 +1768,7 @@ export const SHORTCUT_GUIDE: Readonly<Record<ShortcutId, ShortcutGuideInfo>> = {
   'chat.new': G('chat', true), 'session.new': G('project', true), 'sandbox.new': G('project'), 'claude.terminal': G('terminal'),
   'window.new': G('windows'), 'project.open': G('project', true), 'window.close': G('windows', true),
   'composer.pasteScreenshot': G('chat'), 'sidebar.toggle': G('everywhere'), 'panel.toggle': G('files'), 'panel.maximize': G('files'),
-  'drawer.toggle': G('terminal'), 'view.popOut': G('windows'), 'view.dockBack': G('windows'), 'turn.stop': G('chat', true),
+  'drawer.toggle': G('terminal'), 'view.popOut': G('windows'), 'view.dockBack': G('windows'), 'turn.stop': G('chat', true), 'turn.stopAsk': G('chat'),
   'composer.focus': G('chat'), 'session.rename': G('chat'), 'session.fork': G('chat'), 'session.archive': G('chat'),
   'answer.copy': G('chat'), 'session.copyTranscript': G('chat'), 'transcript.find': G('chat', true), 'transcript.jumpLatest': G('chat'),
   'attention.next': G('project'), 'project.prev': G('project'), 'project.next': G('project'), 'project.quickSwitch': G('project'), 'project.recent': G('project'), 'project.recentBack': G('project'), 'session.prev': G('project'),
@@ -2142,6 +2146,35 @@ export const CLI_MARKUP = {
     bashRan: (cmd: string) => `Ran ! ${cmd}`,
     memorySaved: 'Saved to memory',
   },
+} as const;
+
+/**
+ * IDX-221: stopping a running turn is never an accident. Esc on a turn that has been working a while (or has run tools)
+ * opens a small confirm right above the composer (Enter = Stop, Esc = Keep going); ⌘. and the Stop button stop at once.
+ * Settings ▸ General ▸ "Stop with a single Esc" (default off) skips the confirm, like the claude CLI.
+ */
+export const INTERRUPT = {
+  /** A turn that has run for less than this and has not started tool work stops at once on Esc. */
+  confirmAfterMs: 3000,
+  /** The Settings ▸ General row. */
+  setting: {
+    label: 'Stop with a single Esc',
+    description: 'Off: Esc on a running turn asks "Stop this turn?" first (↵ stops, Esc keeps going). On: Esc stops at once, like the claude CLI. ⌘. and the Stop button always stop at once.',
+  },
+  copy: {
+    title: 'Stop this turn?',
+    titleQueued: (n: number) => (n === 1 ? 'Stop and send your queued message?' : `Stop and send your ${n} queued messages?`),
+    stop: 'Stop', stopAndSend: 'Stop and send', stopOnly: 'Stop only', keepGoing: 'Keep going',
+    stopOnlyDetail: 'Your queued message goes back into the message box.',
+    stoppedRow: 'Stopped by you', stoppedDetail: 'Everything done so far is kept above.',
+    continue: 'Continue', retry: 'Retry last prompt',
+  },
+  /** The key that means "Stop only" in the queued variant (shown on its button). */
+  stopOnlyKey: 'S',
+  /** The plain prompt Continue sends in the same chat. */
+  continuePrompt: 'Continue',
+  /** The note the claude CLI writes into its transcript when a turn is stopped (user rows). */
+  cliNote: /^\s*\[Request interrupted by user(?: for tool use)?\]\s*$/,
 } as const;
 
 /**

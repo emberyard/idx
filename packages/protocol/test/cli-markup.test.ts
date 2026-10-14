@@ -37,3 +37,11 @@ describe('classifyUserText', () => {
     expect(classifyUserText('fix the header\n<system-reminder>ctx</system-reminder>')).toEqual({ kind: 'prompt', text: 'fix the header' });
   });
 });
+
+describe('IDX-221: the CLI note for a stopped turn', () => {
+  it('reads as an interrupt, never as a prompt', () => {
+    expect(classifyUserText('[Request interrupted by user]')).toEqual({ kind: 'interrupt' });
+    expect(classifyUserText('[Request interrupted by user for tool use]')).toEqual({ kind: 'interrupt' });
+    expect(classifyUserText('please explain [Request interrupted by user]')).toEqual({ kind: 'prompt', text: 'please explain [Request interrupted by user]' });
+  });
+});

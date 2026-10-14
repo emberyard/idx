@@ -13,6 +13,8 @@ export interface FakeDriverOptions {
   autoReply?: boolean | undefined;
   /** A prompt starting with this asks a Bash permission instead of echoing (dev runs: live approval checks). */
   permissionPrefix?: string | undefined;
+  /** IDX-221: a prompt starting with this does a tool call and keeps running until interrupt() (live/unit checks of Stop and Esc). */
+  holdPrefix?: string | undefined;
   now?: (() => number) | undefined;
 }
 
@@ -54,6 +56,11 @@ export class FakeDriver implements SessionDriver {
   failResume: Error | null = null;
   autoReply: boolean;
   private readonly permissionPrefix: string | undefined;
+  private readonly holdPrefix: string | undefined;
+  /** IDX-221: a held turn is running; messages sent meanwhile wait here (queued) until it is stopped. */
+  private held = false;
+  private readonly heldQueue: Array<{ id: string; parts: Part[] }> = [];
+  private heldToolId = '';
   /** Permissions asked by a permission-prefix prompt: answering one finishes that turn (like a real tool run). */
   private readonly finishOnAnswer = new Set<string>();
   /** What `supportedModels()` reports (tests set synthetic ids; never real model names). */
@@ -71,6 +78,7 @@ export class FakeDriver implements SessionDriver {
     this.kind = opts.kind ?? 'claude';
     this.autoReply = opts.autoReply ?? false;
     this.permissionPrefix = opts.permissionPrefix;
+    this.holdPrefix = opts.holdPrefix;
     this.now = opts.now ?? Date.now;
   }
 
@@ -106,7 +114,22 @@ export class FakeDriver implements SessionDriver {
       { type: 'text', text: input.text },
       ...(input.imagePaths ?? []).map((path): Part => ({ type: 'image', path })),
     ];
+    if (this.held) {
+      this.heldQueue.push({ id, parts });
+      this.events.emit('message', { id, sessionId: this.sessionId, role: 'user', parts, ts: this.now(), queued: true });
+      return { messageId: id };
+    }
     this.events.emit('message', { id, sessionId: this.sessionId, role: 'user', parts, ts: this.now() });
+    if (this.holdPrefix !== undefined && input.text.trim().startsWith(this.holdPrefix)) {
+      this.held = true;
+      this.heldToolId = `hold-${randomUUID()}`;
+      this.setStatus({ status: 'working' });
+      this.events.emit('message', {
+        id: `a-${randomUUID()}`, sessionId: this.sessionId, role: 'assistant', ts: this.now(),
+        parts: [{ type: 'text', text: 'Working on it.' }, { type: 'tool_use', id: this.heldToolId, name: 'Bash', input: { command: 'sleep 600' } }],
+      });
+      return { messageId: id };
+    }
     if (this.permissionPrefix !== undefined && input.text.trim().startsWith(this.permissionPrefix)) {
       this.setStatus({ status: 'working' });
       const pid = randomUUID();
@@ -127,13 +150,31 @@ export class FakeDriver implements SessionDriver {
     return { messageId: id };
   }
 
-  async interrupt(): Promise<void> { this.record('interrupt'); }
+  async interrupt(): Promise<void> {
+    this.record('interrupt');
+    if (!this.held) return;
+    this.held = false;
+    this.events.emit('message', {
+      id: `tool:${this.heldToolId}`, sessionId: this.sessionId, role: 'tool', ts: this.now(),
+      parts: [{ type: 'tool_result', id: this.heldToolId, output: '[Request interrupted by user for tool use]', isError: true }],
+    });
+    this.setStatus({ status: 'idle' });
+    // Like the claude CLI: what was queued runs as the next turn.
+    const next = this.heldQueue.splice(0);
+    if (next.length === 0) return;
+    this.setStatus({ status: 'working' });
+    for (const q of next) this.events.emit('message', { id: q.id, sessionId: this.sessionId, role: 'user', parts: q.parts, ts: this.now() });
+    this.events.emit('message', { id: `a-${randomUUID()}`, sessionId: this.sessionId, role: 'assistant', parts: [{ type: 'text', text: 'echo: queued' }], ts: this.now() });
+    this.setStatus({ status: 'done', attention: 'done' });
+  }
   /** IDX-63: what cancelQueued answers (tests). */
   cancelAnswer = false;
   /** IDX-63: the link setRemoteControl reports; `fail` makes it throw (tests). */
   remote: { url?: string | undefined; fail?: string | undefined } = {};
   async cancelQueued(messageId: string): Promise<boolean> {
     this.record('cancelQueued', messageId);
+    const at = this.heldQueue.findIndex((q) => q.id === messageId);
+    if (at >= 0) { this.heldQueue.splice(at, 1); this.events.emit('messageRemoved', { id: messageId }); return true; }
     if (this.cancelAnswer) this.events.emit('messageRemoved', { id: messageId });
     return this.cancelAnswer;
   }

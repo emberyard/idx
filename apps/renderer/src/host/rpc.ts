@@ -132,7 +132,7 @@ export interface RpcMap {
     params: { sessionId: string; text: string; attachments: AttachmentRef[]; delivery?: SendDelivery };
     result: void;
   };
-  'session.interrupt': { params: { sessionId: string }; result: void };
+  'session.interrupt': { params: { sessionId: string; redirect?: boolean }; result: void };
   /** ticket 77: end a terminal handoff (closes that tab, reads its turns back, restarts the chat's CLI). */
   'session.returnToChat': { params: { sessionId: string }; result: Session };
   /** ticket 77: a terminal branched the chat; continue the chat's own branch in a new chat. */

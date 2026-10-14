@@ -28,13 +28,18 @@ import { COMPOSER_MENU_ID, ComposerMenu } from './ComposerMenu';
 import { ModelPicker, ModePicker, ProfilePicker } from './Pickers';
 import { ContextMeter, RunningTray } from '../chat/ChatStatus';
 import { usePrefs } from '../theme/prefs';
+import { useOverlayStore } from '../ui/overlay';
+import { StopConfirm } from './StopConfirm';
+import { queuedMessages, useStopConfirm } from './stopState';
+import { useRequestStop } from './useRequestStop';
 import { useHintFits } from './toolbarFit';
 import { applyCompletion, detectTrigger, isTerminalOnly, terminalCommand, type Trigger } from './trigger';
 import type { SlashCommand } from '../host/rpc';
 import { HISTORY_IDLE, type HistoryState, historyStep, keyIntent, promptHistory } from './logic';
 
 const QUEUE_HINT = '↵ to queue · ⌘↵ to redirect';
-const STOP_TOOLTIP = `Stop (${shortcutInfo('turn.stop').keys.map(formatShortcut).join(' or ')})`;
+// ticket 221: the button and ⌘. stop at once; Esc asks first.
+const STOP_TOOLTIP = `Stop (${shortcutInfo('turn.stop').keys.map(formatShortcut).join(' or ')}) · Esc asks first`;
 
 /**
  * Polish A: a chat's draft when the composer shows it: text parked in the store (Settings round trip, a failed send)
@@ -104,6 +109,11 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   const [hist, setHist] = useState<HistoryState>(HISTORY_IDLE);
   const box = useRef<HTMLTextAreaElement>(null);
   const working = status === 'working';
+  // ticket 221: this chat's "Stop this turn?" confirm (it belongs to the column whose chat is running).
+  const confirmOpen = useStopConfirm((s) => sessionId !== null && s.sessionId === sessionId) && working;
+  const queuedCount = useIdx((s) => (sessionId ? queuedMessages(s.messages[sessionId] ?? EMPTY_MESSAGES).length : 0));
+  const requestStop = useRequestStop();
+  const focusBox = useCallback(() => { box.current?.focus({ preventScroll: true }); }, []);
   const toolbar = useRef<HTMLDivElement>(null);
   const hintFits = useHintFits(toolbar);
   const compact = useNarrowerThan(toolbar, LAYOUT.composerCompactMaxWidth);
@@ -261,7 +271,14 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
       if (e.key === 'Enter' && !activeOpt) setTrigger(null);
       if (e.key === 'Escape') { e.preventDefault(); setTrigger(null); return; }
     }
-    if (e.key === 'Escape' && working && !e.nativeEvent.isComposing) { e.preventDefault(); void actions.interrupt(); return; }
+    // ticket 221: Esc on a running turn asks first (or stops at once for a just-started turn / the single-Esc setting); with the confirm already open it is "Keep going".
+    // A dialog or popover that is open keeps Esc for itself.
+    if (e.key === 'Escape' && !e.nativeEvent.isComposing && sessionId && (working || confirmOpen)) {
+      if (!confirmOpen && useOverlayStore.getState().count > 0) return;
+      e.preventDefault();
+      requestStop(sessionId);
+      return;
+    }
     const el = e.currentTarget;
     if (onLeave && (e.key === 'ArrowDown' || e.key === 'ArrowUp') && !e.shiftKey && !e.metaKey && !e.altKey && !e.nativeEvent.isComposing) {
       const edge = e.key === 'ArrowDown' ? el.selectionStart === el.value.length : el.selectionEnd === 0;
@@ -323,6 +340,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
           )
       ) : null}
       <UsageWarning profileId={accountId} sessionId={sessionId} />
+      {confirmOpen && sessionId ? <StopConfirm sessionId={sessionId} queued={queuedCount} focusComposer={focusBox} /> : null}
       <form
         aria-label="Composer"
         onSubmit={onSubmit}

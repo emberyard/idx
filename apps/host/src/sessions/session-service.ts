@@ -8,7 +8,7 @@ import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import { accountCustomModels, isUnknownModelError } from '../accounts/account-env.js';
 import { listClaudeSessions, loadClaudeHistory, realSessionFns, transcriptMark, type SessionStoreFns } from '@idx/adapter-claude';
 import { agyConversationMark, decodeProviderId, findGeminiSessionFile, geminiRecordsToMessages, newGeminiRecords, readGeminiSnapshot, readGeminiSummary, type StoreMark } from '@idx/adapter-gemini';
-import { CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, SEARCH, GEMINI_CLI, CHAT_SYNC, PHONE_ACCESS } from '@idx/protocol/config';
+import { CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, SEARCH, GEMINI_CLI, CHAT_SYNC, PHONE_ACCESS, INTERRUPT } from '@idx/protocol/config';
 import type {
   ClaudeSessionDriver, DriverEvents, DriverFactory, DriverMessage, DriverPermission, DriverRegistry, SendInput, SessionDriver, StartOptions,
 } from '@idx/protocol/driver';
@@ -583,9 +583,20 @@ export class SessionService {
     return out;
   }
 
-  async interrupt(id: string): Promise<void> {
-    this.get(id);
+  /** IDX-221: chats the user stopped (Stop button, ⌘., Esc): the turn's end adds the quiet "Stopped by you" row. A redirect is not a stop. */
+  private readonly stopRequested = new Set<string>();
+
+  async interrupt(id: string, redirect = false): Promise<void> {
+    const session = this.get(id);
+    if (!redirect && session.status === 'working') this.stopRequested.add(id);
     await this.usableDriver(id)?.interrupt();
+  }
+
+  /** IDX-221: the turn the user stopped is over: say so in the transcript (everything it did stays above). */
+  private noteStopped(id: string): void {
+    const ts = this.deps.now();
+    const message: Message = { id: `stopped:${randomUUID()}`, sessionId: id, role: 'system', ts, parts: [{ type: 'notice', kind: 'stopped', title: INTERRUPT.copy.stoppedRow }] };
+    this.emit(id, { type: 'message', message: this.store.upsertMessage(message) });
   }
 
   /** IDX-62: stop one task (subagent, background shell, monitor) of a running Claude chat. */
@@ -1443,9 +1454,11 @@ export class SessionService {
         if (this.quietStops.has(sessionId)) return;
         this.touch(sessionId);
         const was = this.store.getSession(sessionId)?.status;
+        if (st.status === 'working' && was !== 'working') this.stopRequested.delete(sessionId);
         this.setStatus(sessionId, st.status, { attention: st.attention, error: st.detail });
         // IDX-63: a turn IDX ran is over: remember where the transcript stands (outside changes show as a moved leaf).
         if (was === 'working' && st.status !== 'working') {
+          if (this.stopRequested.delete(sessionId) && st.status === 'idle') this.noteStopped(sessionId);
           void this.recordMark(sessionId, st.status !== 'error');
           this.scheduleCliTitle(sessionId);
         }

@@ -59,7 +59,7 @@ export interface TaskPartShape {
 }
 export interface NoticePartShape {
   type: 'notice';
-  kind: 'task_done' | 'compact' | 'hook' | 'limit' | 'info';
+  kind: 'task_done' | 'compact' | 'hook' | 'limit' | 'info' | 'stopped';
   title: string;
   detail?: string | undefined;
   tone?: 'info' | 'warning' | 'error' | undefined;

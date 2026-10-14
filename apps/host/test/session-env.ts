@@ -19,7 +19,7 @@ export interface SessionEnv extends TestEnv {
 }
 
 export function makeSessionEnv(opts: {
-  autoReply?: boolean; configure?: (d: FakeDriver) => void; claudeCli?: SessionServiceDeps['claudeCli'];
+  autoReply?: boolean; holdPrefix?: string; configure?: (d: FakeDriver) => void; claudeCli?: SessionServiceDeps['claudeCli'];
   /** IDX-63 */
   claudeDefaults?: SessionServiceDeps['claudeDefaults']; settings?: SessionServiceDeps['settings']; claudeSessions?: SessionServiceDeps['claudeSessions']; checkTranscripts?: boolean;
   /** IDX-67 */
@@ -39,13 +39,13 @@ export function makeSessionEnv(opts: {
   const attention = new AttentionService(env.deps);
   const drivers: DriverRegistry = {
     claude: (sessionId) => {
-      const d = new FakeDriver(sessionId, { autoReply: opts.autoReply ?? false, now: env.deps.now, ...(opts.permissionPrefix ? { permissionPrefix: opts.permissionPrefix } : {}) });
+      const d = new FakeDriver(sessionId, { autoReply: opts.autoReply ?? false, now: env.deps.now, ...(opts.permissionPrefix ? { permissionPrefix: opts.permissionPrefix } : {}), ...(opts.holdPrefix ? { holdPrefix: opts.holdPrefix } : {}) });
       opts.configure?.(d);
       made.push(d);
       return d;
     },
     ...(opts.gemini ? { gemini: (sessionId: string) => {
-      const d = new FakeDriver(sessionId, { kind: 'gemini', autoReply: false, now: env.deps.now });
+      const d = new FakeDriver(sessionId, { kind: 'gemini', autoReply: false, now: env.deps.now, ...(opts.holdPrefix ? { holdPrefix: opts.holdPrefix } : {}) });
       made.push(d);
       return d;
     } } : {}),

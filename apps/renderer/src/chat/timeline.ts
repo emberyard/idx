@@ -1,4 +1,4 @@
-import { AGENT_ACTIVITY } from '#config';
+import { AGENT_ACTIVITY, INTERRUPT } from '#config';
 import { classifyUserText } from '@idx/protocol/cli-markup';
 import type { Usage } from './usage';
 import type { Message, Part } from '../host/rpc';
@@ -220,7 +220,7 @@ function groupItems(g: Group, live: boolean, side: Side, taskMsgs: ReadonlyMap<s
  */
 const cliRowCache = new WeakMap<Message, Message | null>();
 function readCliRow(m: Message): Message | null {
-  if (m.role !== 'user' || m.queued || !m.parts.some((p) => p.type === 'text' && p.text.includes('<'))) return m;
+  if (m.role !== 'user' || m.queued || !m.parts.some((p) => p.type === 'text' && (p.text.includes('<') || p.text.includes('[Request interrupted')))) return m;
   const hit = cliRowCache.get(m);
   if (hit !== undefined) return hit;
   const text = m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n');
@@ -229,6 +229,7 @@ function readCliRow(m: Message): Message | null {
   let out: Message | null;
   if (cli.kind === 'prompt') out = cli.text === text ? m : { ...m, parts: [{ type: 'text', text: cli.text }, ...others] };
   else if (cli.kind === 'command') out = { ...m, parts: [{ type: 'text', text: cli.text }, ...others] };
+  else if (cli.kind === 'interrupt') out = { ...m, role: 'system', parts: [{ type: 'notice', kind: 'stopped', title: INTERRUPT.copy.stoppedRow }] };
   else if (cli.kind === 'hidden') out = others.length > 0 ? { ...m, parts: others } : null;
   else out = { ...m, role: 'system', parts: [{ type: 'notice', kind: 'info', title: cli.title, ...(cli.detail ? { detail: cli.detail } : {}), ...(cli.tone === 'error' ? { tone: 'error' as const } : {}) }] };
   cliRowCache.set(m, out);
@@ -306,6 +307,7 @@ export function buildTimeline(raw: readonly Message[], working: boolean): Timeli
     else out.push(...groupItems(grp, i === lastTurn && working, side, taskMsgs, names));
   });
   foldHookNotices(out);
+  dropRepeatedStops(out);
   markRepeatedModels(out);
   for (const m of queued) {
     let item = queuedCache.get(m);
@@ -359,6 +361,14 @@ function foldHookNotices(items: TimelineItem[]): void {
       ? hit.item : { kind: 'notice' as const, id: first.id, part: first.part, group: parts };
     hookGroupCache.set(first.part, { parts, item });
     items.splice(i, j - i, item);
+  }
+}
+
+/** ticket 221: the app's own "Stopped by you" and the CLI's note for the same stop (after a read-back) are one row, not two. */
+function dropRepeatedStops(items: TimelineItem[]): void {
+  for (let i = items.length - 1; i > 0; i--) {
+    const a = items[i]!; const b = items[i - 1]!;
+    if (a.kind === 'notice' && a.part.kind === 'stopped' && b.kind === 'notice' && b.part.kind === 'stopped') items.splice(i - 1, 1);
   }
 }
 

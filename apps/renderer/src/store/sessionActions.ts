@@ -1,5 +1,7 @@
+import { INTERRUPT } from '#config';
 import { useMemo } from 'react';
-import type { AttachmentRef, HostClient, Session } from '../host/rpc';
+import { queuedMessages } from '../composer/stopState';
+import type { AttachmentRef, HostClient, Message, Session } from '../host/rpc';
 import { toast } from '../ui/Toast';
 import type { Actions } from './actions';
 import { useActions, useClient, useIdxStore } from './context';
@@ -43,9 +45,16 @@ export interface SessionActions {
   pinSession(sessionId: string, pinned: boolean): Promise<Session | null>;
   /** Sends the user prompt `promptId` again, text and images, as a new turn. */
   retryPrompt(sessionId: string, promptId: string): Promise<boolean>;
+  /**
+   * ticket 221: stop the running turn of `sessionId`. Messages queued meanwhile run next (like the claude CLI), unless
+   * `queued` is 'keep-in-box': they are taken back into that chat's message box first, so nothing is lost or sent.
+   */
+  stopTurn(sessionId: string, queued?: 'send' | 'keep-in-box'): Promise<void>;
+  /** ticket 221: after a stop, carry on in the same session with a plain "Continue". */
+  continueTurn(sessionId: string): Promise<boolean>;
 }
 
-type Delegates = Pick<Actions, 'renameSession' | 'forkSession' | 'archiveSession' | 'setPinned'>;
+type Delegates = Pick<Actions, 'renameSession' | 'forkSession' | 'archiveSession' | 'setPinned' | 'withdrawQueued'>;
 
 /**
  * One implementation per action: rename / fork / archive / pin live in `actions.ts` (typed RpcMap,
@@ -78,6 +87,26 @@ export function createSessionActions(client: HostClient, store: IdxStore, action
       const attachments: AttachmentRef[] = prompt.parts.flatMap((p) => (p.type === 'image' ? [{ path: p.path, kind: 'image' as const }] : []));
       return client.call('session.send', { sessionId, text, attachments }).then(() => true, (e: unknown) => {
         toast({ title: "Couldn't retry", description: e instanceof Error ? e.message : String(e), tone: 'error' });
+        return false;
+      });
+    },
+    async stopTurn(sessionId, queued = 'send') {
+      if (queued === 'keep-in-box') {
+        const waiting = queuedMessages(get().messages[sessionId] ?? []);
+        const words = (m: Message) => m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n');
+        const back: string[] = [];
+        // Only what was really taken back goes into the box; a message the turn already took stays with Claude.
+        for (const m of waiting) if (await actions.withdrawQueued(sessionId, m.id, false) && words(m)) back.push(words(m));
+        if (back.length > 0) store.setState((s) => ({ composerPut: { key: sessionId, text: back.join('\n'), nonce: (s.composerPut?.nonce ?? 0) + 1 } }));
+      }
+      await client.call('session.interrupt', { sessionId }).catch((e: unknown) => {
+        toast({ title: "Couldn't stop", description: e instanceof Error ? e.message : String(e), tone: 'error' });
+      });
+    },
+    async continueTurn(sessionId) {
+      if (get().sessions[sessionId]?.status === 'working') return false;
+      return client.call('session.send', { sessionId, text: INTERRUPT.continuePrompt, attachments: [] }).then(() => true, (e: unknown) => {
+        toast({ title: "Couldn't continue", description: e instanceof Error ? e.message : String(e), tone: 'error' });
         return false;
       });
     },

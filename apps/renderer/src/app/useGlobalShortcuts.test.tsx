@@ -4,6 +4,7 @@ import type { MenuCommand } from '../host/preload';
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
+import { useStopConfirm } from '../composer/stopState';
 import { useOverlayStore } from '../ui/overlay';
 import { useGlobalShortcuts } from './useGlobalShortcuts';
 
@@ -16,12 +17,14 @@ const state = (status: 'idle' | 'working') => ({
 const interrupts = (calls: { method: string }[]) => calls.filter((c) => c.method === 'session.interrupt').length;
 
 describe('stop a running turn from the keyboard', () => {
-  it('⌘. and Esc interrupt the active working session', () => {
+  it('⌘. stops the active working session at once; Esc only asks (ticket 221)', () => {
     const { client } = renderWithIdx(<Probe />, { state: state('working') });
     fireEvent.keyDown(window, { key: '.', metaKey: true });
     expect(interrupts(client.calls)).toBe(1);
     fireEvent.keyDown(document.body, { key: 'Escape' });
-    expect(interrupts(client.calls)).toBe(2);
+    expect(interrupts(client.calls)).toBe(1);
+    expect(useStopConfirm.getState().sessionId).toBe('s1');
+    useStopConfirm.getState().close();
   });
   it('the Chat › Stop Turn menu item interrupts too', () => {
     let fire: (c: MenuCommand) => void = () => {};
