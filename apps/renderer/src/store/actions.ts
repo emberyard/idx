@@ -1,6 +1,6 @@
-import { CLAUDE_CLI, GEMINI_CLI, LIFECYCLE, RENDERER } from '#config';
+import { CLAUDE_CLI, GEMINI_CLI, LIFECYCLE, RENDERER, REWIND } from '#config';
 import { markChatSwitch } from '../obs/obs';
-import type { Project, Session } from '../host/rpc';
+import type { Project, RewindMode, RewindResult, Session } from '../host/rpc';
 import type { AttachmentRef, HostClient, PanelTab, PermissionAnswerExtra, PermissionDecision, PermissionMode, PhoneState, TerminalChat } from '../host/rpc';
 import { type DockedView, preload, type ViewSpec } from '../host/preload';
 import { claudeNotFoundDetail, cliNotFound } from '../host/client';
@@ -90,6 +90,11 @@ export interface Actions {
   setPinned(sessionId: string, pinned: boolean): Promise<void>;
   /** session.fork, then opens the fork. */
   forkSession(sessionId: string): Promise<Session | null>;
+  /**
+   * ticket 227: Rewind to a prompt. A conversation rewind opens the new chat with the prompt back in its message box;
+   * a code-only rewind stays in the chat. Says what happened (files restored) or why it could not. Null on failure.
+   */
+  rewindTo(sessionId: string, messageId: string, mode: RewindMode): Promise<RewindResult | null>;
   /**
    * Hides the row at once with an Undo toast; `session.archive` (which stops the driver) is sent only
    * when the Undo window closes, so Undo never has to restart a turn. dispose() flushes it.
@@ -1130,6 +1135,24 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         return f;
       } catch (e) {
         fail("Couldn't fork the chat")(e);
+        return null;
+      }
+    },
+    async rewindTo(sessionId, messageId, mode) {
+      try {
+        const r = await client.call('session.rewind', { sessionId, messageId, mode });
+        putSession(r.session);
+        if (mode === 'code') {
+          toast({ title: r.filesRestored === 0 ? REWIND.copy.noFiles : `${r.filesRestored === 1 ? '1 file' : `${r.filesRestored} files`} restored`, tone: 'success' });
+          return r;
+        }
+        // No load state for the new chat: selectSession loads its copied history the normal way.
+        selectSession(r.session.projectId, r.session.id);
+        if (r.prompt) set((s) => ({ composerPut: { key: r.session.id, text: r.prompt, nonce: (s.composerPut?.nonce ?? 0) + 1 }, composerFocus: s.composerFocus + 1 }));
+        toast({ title: mode === 'both' ? `Rewound: ${r.filesRestored === 1 ? '1 file' : `${r.filesRestored} files`} restored, new chat open` : 'Rewound: new chat open', description: 'The earlier chat is kept.', tone: 'success' });
+        return r;
+      } catch (e) {
+        fail("Couldn't rewind")(e);
         return null;
       }
     },

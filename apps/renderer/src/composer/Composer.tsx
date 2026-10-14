@@ -1,4 +1,4 @@
-import { CHAT_SYNC, CLAUDE_CLI, GEMINI_CLI, GEMINI_ERRORS, LAYOUT, LIFECYCLE, RENDERER, shortcutInfo } from '#config';
+import { CHAT_SYNC, CLAUDE_CLI, GEMINI_CLI, GEMINI_ERRORS, LAYOUT, LIFECYCLE, RENDERER, REWIND, shortcutInfo } from '#config';
 import { ContinueWithAccount } from '../accounts/ContinueWithAccount';
 import { UsageWarning } from '../accounts/UsageWarning';
 import { formatShortcut } from '../lib/format';
@@ -29,6 +29,7 @@ import { ModelPicker, ModePicker, ProfilePicker } from './Pickers';
 import { ContextMeter, RunningTray } from '../chat/ChatStatus';
 import { usePrefs } from '../theme/prefs';
 import { useOverlayStore } from '../ui/overlay';
+import { useRewind } from '../rewind/rewindStore';
 import { StopConfirm } from './StopConfirm';
 import { queuedMessages, useStopConfirm } from './stopState';
 import { useRequestStop } from './useRequestStop';
@@ -228,6 +229,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
     requestAnimationFrame(() => box.current?.setSelectionRange(r.caret, r.caret));
   };
 
+  const lastEsc = useRef(0);
   const submit = async (mode: SendMode) => {
     if (startingChat) return; // keep the text; Send comes back once the new chat is in front
     if (handedOff) return; // ticket 77: the terminal holds this chat (the text stays for after Return to chat)
@@ -236,6 +238,13 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
     // ticket 224: a picture that could not be read is never silently left out of the message: fix it (Retry) or remove it first.
     if (att.failed.length > 0) {
       toast({ title: `${att.failed[0]!.name} didn't attach`, description: 'Retry it or remove it, then send.', tone: 'warning' });
+      return;
+    }
+    // ticket 227: /rewind is the app's own command (the SDK does not run it): it opens the Rewind panel for this chat's latest prompts.
+    if (att.texts.length === 0 && att.items.length === 0 && /^\/rewind\s*$/.test(body)) {
+      if (!sessionId) { toast({ title: 'Nothing to rewind yet', description: 'Send a prompt first.' }); return; }
+      setText('');
+      useRewind.getState().open(sessionId);
       return;
     }
     const termCmd = att.texts.length === 0 ? terminalCommand(body, terminalNames.current) : null;
@@ -283,6 +292,18 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
       e.preventDefault();
       requestStop(sessionId);
       return;
+    }
+    // ticket 227: Esc Esc on an idle chat with an empty message box opens Rewind (the claude CLI's key). While a turn runs Esc keeps
+    // meaning "Stop this turn?" (above), so the two never compete; an open dialog or menu keeps its own Esc.
+    if (e.key === 'Escape' && !e.nativeEvent.isComposing && sessionId && !working && !confirmOpen && text.length === 0 && att.items.length === 0) {
+      const now = Date.now();
+      const twice = now - lastEsc.current <= REWIND.doubleEscMs;
+      lastEsc.current = twice ? 0 : now;
+      if (twice && useOverlayStore.getState().count === 0 && (idxStore.getState().messages[sessionId] ?? []).some((m) => m.role === 'user')) {
+        e.preventDefault();
+        useRewind.getState().open(sessionId);
+        return;
+      }
     }
     const el = e.currentTarget;
     if (onLeave && (e.key === 'ArrowDown' || e.key === 'ArrowUp') && !e.shiftKey && !e.metaKey && !e.altKey && !e.nativeEvent.isComposing) {

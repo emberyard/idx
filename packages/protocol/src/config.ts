@@ -1745,6 +1745,8 @@ export const SHORTCUTS = [
   { id: 'composer.mention', keys: ['@'], label: 'Mention a file', scope: 'composer' },
   { id: 'composer.command', keys: ['/'], label: 'Slash command', scope: 'composer' },
   { id: 'composer.menu', keys: ['up', 'down', 'enter', 'tab', 'esc'], label: 'In the @ and / menus: move, pick, close', scope: 'composer' },
+  // IDX-227: Esc pressed twice on an idle chat with an empty message box opens Rewind (while a turn runs Esc asks to stop; /rewind and ⌘K do the same).
+  { id: 'rewind.open', keys: ['esc'], label: 'Press Esc twice (idle chat, empty message box) to rewind to an earlier prompt', scope: 'composer' },
   // Permission cards (window-level, ignored while typing in a text field). Handled by chat/PermissionCard.tsx.
   { id: 'permission.allow', keys: ['1'], label: 'Allow once', scope: 'permission' },
   { id: 'permission.always', keys: ['2'], label: 'Always allow', scope: 'permission' },
@@ -1812,7 +1814,7 @@ export const SHORTCUT_GUIDE: Readonly<Record<ShortcutId, ShortcutGuideInfo>> = {
   'session.next': G('project'), 'column.new': G('chat'), 'column.prev': G('project'), 'column.next': G('project'), 'project.switch': G('project', true), 'view.zoomReset': G('windows'), 'view.zoomIn': G('windows', true),
   'view.zoomOut': G('windows', true), 'view.fullscreen': G('windows', true),
   'composer.send': G('chat'), 'composer.redirect': G('chat'), 'composer.newline': G('chat'), 'composer.history': G('chat'),
-  'composer.mention': G('chat'), 'composer.command': G('chat'), 'composer.menu': G('chat'),
+  'composer.mention': G('chat'), 'composer.command': G('chat'), 'composer.menu': G('chat'), 'rewind.open': G('chat'),
   'permission.allow': G('chat'), 'permission.always': G('chat'), 'permission.deny': G('chat'),
   'palette.move': G('everywhere'), 'palette.open': G('everywhere'), 'palette.close': G('everywhere'), 'palette.openNewWindow': G('everywhere'), 'palette.bringHere': G('everywhere'), 'palette.openInColumn': G('everywhere'),
   'find.next': G('chat'), 'find.prev': G('chat'), 'find.close': G('chat'),
@@ -2281,6 +2283,9 @@ export const REWIND = {
   },
   /** How many characters of the prompt a notice quotes. */
   quoteChars: 60,
+  /** The panel quotes this much of the prompt, and lists this many files before "and N more". */
+  panelPromptChars: 160,
+  previewFiles: 6,
 } as const;
 
 /**
