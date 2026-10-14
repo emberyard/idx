@@ -125,7 +125,7 @@ try {
   })()`);
   check('1 sidebar: every project row shows a name (blank/generated → Untitled sandbox)', side.rows.length >= 3 && side.rows.every((r) => r.name && /proejct 1|Untitled sandbox/.test(r.name)), side.rows);
   check('1 sidebar: each "New chat in" row sits inside its own project group', side.rows.every((r) => r.addInOwnGroup), side.rows);
-  check('1 sidebar: a selection copy keeps project and chat names (no draggable rows at rest)', side.draggableAtRest === 0 && /proejct 1/.test(side.copy) && /can you see this/.test(side.copy), { draggableAtRest: side.draggableAtRest, copy: side.copy.slice(0, 300) });
+  check('1 sidebar: a selection copy keeps project and chat names (no draggable rows at rest)', side.draggableAtRest === 0 && /proejct 1/.test(side.copy) && /can you see this/i.test(side.copy), { draggableAtRest: side.draggableAtRest, copy: side.copy.slice(0, 300) });
   const menus = await M.eval(`(async () => {
     const rows = [...document.querySelectorAll('[data-project-open]')];
     rows[0].dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
@@ -140,8 +140,8 @@ try {
   check('1 sidebar: one row menu at a time', menus === 1, { menus });
   for (const t of ['light', 'dark']) { await theme(t); await sleep(250); await M.shot(join(OUT, `sidebar-${t}.png`)); }
 
-  // 2–6 on the pasted chat
-  await M.eval(`[...document.querySelectorAll('[data-chat-row] button')].find((b) => /can you see this/.test(b.innerText))?.click()`);
+  // 2–6 on the pasted chat (IDX-180/IDX-219: chat titles are shown capitalised, so the title is matched case-insensitively)
+  await M.eval(`[...document.querySelectorAll('[data-chat-row] button')].find((b) => /can you see this/i.test(b.innerText))?.click()`);
   await until('chat open', () => M.eval(`/Late-night|SessionStart hooks/.test(document.querySelector('[role=log]')?.innerText ?? '')`));
   await sleep(800);
   const chat = await M.eval(`(() => {

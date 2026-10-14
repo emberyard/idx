@@ -40,6 +40,10 @@ const seed = { numStartups: 3, theme: 'dark', projects: { '/elsewhere': { allowe
 writeFileSync(stateFile, JSON.stringify(seed, null, 2));
 const realState = join(homedir(), '.claude.json');
 const realBefore = existsSync(realState) ? statSync(realState).mtimeMs : null; // read-only stat, nothing is opened
+// IDX-219: the user's real IDX leaves its own `.idx-backup` there whenever it pre-trusts a folder, so "no backup" would fail on any
+// machine that runs IDX. What must hold is that THIS run neither created nor rewrote it: compare its mtime (null = absent) before/after.
+const backupMtime = () => (existsSync(realState + '.idx-backup') ? statSync(realState + '.idx-backup').mtimeMs : null);
+const realBackupBefore = backupMtime();
 
 let run;
 let host;
@@ -79,10 +83,12 @@ try {
     if (asked.asked) await host.call('session.answerPermission', { id: s.id, permissionId: asked.perm.id, decision: 'deny' });
     return asked.asked;
   };
-  check('Careful: a Bash call is asked', (await run1(careful, 'careful', '!bash')) === true);
+  // IDX-219: `!bash` runs `ls`, which smart approvals (IDX-179) rule SAFE and answer at once for an unfocused chat, so the card
+  // vanished before this poll saw it. `!sudo` is SERIOUS: smart approvals never answer it, so what is asked is what the trust level asks.
+  check('Careful: a Bash call is asked', (await run1(careful, 'careful', '!sudo')) === true);
   check('Balanced: an Edit is not asked', (await run1(balanced, 'balanced', '!edit')) === false);
-  check('Balanced: a Bash call is asked', (await run1(balanced, 'balanced', '!bash')) === true);
-  check('Full access: Bash is never asked', (await run1(full, 'full', '!bash')) === false);
+  check('Balanced: a Bash call is asked', (await run1(balanced, 'balanced', '!sudo')) === true);
+  check('Full access: Bash is never asked', (await run1(full, 'full', '!sudo')) === false);
   await sleep(500);
   const ev = events();
   const starts = ev.filter((e) => e.event === 'start');
@@ -104,7 +110,7 @@ try {
 
   // 3. the real files were not touched
   const realAfter = existsSync(realState) ? statSync(realState).mtimeMs : null;
-  check('the real ~/.claude.json was not touched and got no backup', realBefore === realAfter && !existsSync(realState + '.idx-backup'), { realBefore, realAfter });
+  check('the real ~/.claude.json was not touched and got no backup', realBefore === realAfter && backupMtime() === realBackupBefore, { realBefore, realAfter, backupBefore: realBackupBefore, backupAfter: backupMtime() });
 } catch (err) {
   check('run completed', false, String(err?.stack ?? err));
 } finally {

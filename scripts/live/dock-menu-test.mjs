@@ -40,7 +40,9 @@ try {
   await host.call('project.open', { id: beta.id });
   await host.call('project.setPinned', { id: gamma.id, pinned: true });
   const s1 = await host.call('session.create', { projectId: alpha.id, kind: 'claude', profileId: 'personal' });
-  await host.call('session.send', { id: s1.id, input: { text: '!permission pnpm test', attachments: [] } });
+  // IDX-219: smart approvals (IDX-179) answer SAFE requests for an unfocused chat at once (`pnpm test` is one), so the chat
+  // would never wait. A SERIOUS command is never auto-answered: it stays under "Waiting on you" until a person decides.
+  await host.call('session.send', { id: s1.id, input: { text: '!permission sudo rm -rf node_modules', attachments: [] } });
   await host.call('session.rename', { id: s1.id, title: 'Run the tests' }).catch(() => null);
 
   const rows = await until('dock menu with waiting + pinned', async () => {
