@@ -28,7 +28,7 @@ import type { PhoneState } from '../host/rpc';
 
 /**
  * ticket 63: phone access (Claude Code Remote Control) of the chat in front. Quiet chip: on = opens the claude.ai/code
- * link; connecting = dimmed; error = warning tone, the reason in its tooltip. Off shows nothing.
+ * link; connecting = dimmed; error = warning tone, the reason in its tooltip. Off shows the one-click "Continue on phone" button instead.
  */
 function PhoneChip({ phone, className }: { phone: PhoneState | undefined; className?: string | undefined }) {
   if (!phone || phone.status === 'off') return null;
@@ -40,7 +40,17 @@ function PhoneChip({ phone, className }: { phone: PhoneState | undefined; classN
       disabled={phone.status !== 'on' || !url} onClick={() => { if (url) void preload().openExternal(url); }}
       className={cn(chip, 'shrink-0 transition-quick hover:bg-hover hover:text-foreground disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
         phone.status === 'connecting' && 'text-subtle-foreground', phone.status === 'error' && 'text-warning-foreground', className)}>
-      <Smartphone aria-hidden />Phone
+      <Smartphone aria-hidden />{phone.status === 'on' ? 'Phone on' : 'Phone'}
+    </button>
+  );
+}
+
+/** Phone access is off by default: one click turns it on for this chat (the menu's "Allow phone access" does the same). */
+function PhoneConnect({ onConnect, className }: { onConnect: () => void; className?: string | undefined }) {
+  return (
+    <button type="button" data-testid="phone-connect" title="Open this chat in the Claude app on your phone" aria-label="Continue on phone" onClick={onConnect}
+      className={cn(chip, 'shrink-0 transition-quick hover:bg-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', className)}>
+      <Smartphone aria-hidden />Continue on phone
     </button>
   );
 }
@@ -222,6 +232,8 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
       <HeaderModelChip sessionId={sessionId} className={noDrag} />
       <AccountChip sessionId={sessionId} className={noDrag} />
       <PhoneChip phone={phone} className={noDrag} />
+      {session.kind === 'claude' && started && !session.handedOff && (!phone || phone.status === 'off')
+        ? <PhoneConnect className={noDrag} onConnect={() => void actions.setPhoneAccess(sessionId, true)} /> : null}
       {/* ticket 62: background tasks / subagents of this chat, and how full its context window is. */}
       <span className={cn('flex shrink-0 items-center gap-0.5', noDrag)}>
         <RunningTray sessionId={sessionId} />

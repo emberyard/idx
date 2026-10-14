@@ -1,6 +1,6 @@
 import type { ModelInfo, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { ModelOption } from '@idx/protocol/driver';
-import { CLAUDE_SESSION_ENV } from '@idx/protocol/config';
+import { CLAUDE_SESSION_ENV, PHONE_ACCESS } from '@idx/protocol/config';
 import { AsyncQueue } from './async-queue.js';
 import { mergeEnv } from './options.js';
 import { realQuery, type QueryFn } from './transport.js';
@@ -48,6 +48,7 @@ export async function probeClaudeAccount(i: ModelProbeInput): Promise<{ models: 
       cwd: i.cwd,
       pathToClaudeCodeExecutable: i.claudeExecutable,
       settingSources: ['user'],
+      settings: { ...PHONE_ACCESS.startupOverride },
       persistSession: false,
       strictMcpConfig: true,
       mcpServers: {},

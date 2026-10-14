@@ -8,7 +8,7 @@ import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import { accountCustomModels, isUnknownModelError } from '../accounts/account-env.js';
 import { listClaudeSessions, loadClaudeHistory, realSessionFns, transcriptMark, type SessionStoreFns } from '@idx/adapter-claude';
 import { agyConversationMark, decodeProviderId, findGeminiSessionFile, geminiRecordsToMessages, newGeminiRecords, readGeminiSnapshot, type StoreMark } from '@idx/adapter-gemini';
-import { CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, SEARCH, GEMINI_CLI, CHAT_SYNC } from '@idx/protocol/config';
+import { CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, SEARCH, GEMINI_CLI, CHAT_SYNC, PHONE_ACCESS } from '@idx/protocol/config';
 import type {
   ClaudeSessionDriver, DriverEvents, DriverFactory, DriverMessage, DriverPermission, DriverRegistry, SendInput, SessionDriver, StartOptions,
 } from '@idx/protocol/driver';
@@ -1554,7 +1554,7 @@ export class SessionService {
   private wantsPhone(session: Session): boolean {
     if (session.kind !== 'claude') return false;
     if (session.phoneAccess !== undefined) return session.phoneAccess;
-    const choice = this.deps.settings?.get().phoneAccessDefault ?? 'follow-claude';
+    const choice = this.deps.settings?.get().phoneAccessDefault ?? PHONE_ACCESS.defaultChoice;
     return choice === 'on' || (choice === 'follow-claude' && this.claudeDefaults().remoteControlAtStartup);
   }
 
@@ -1571,12 +1571,22 @@ export class SessionService {
     }
     if (enabled) this.setPhone(id, { status: 'connecting' });
     try {
-      const r = await driver.setRemoteControl(enabled, `${PRODUCT_NAME} · ${this.get(id).title}`);
+      const r = await driver.setRemoteControl(enabled, enabled ? this.phoneName(id) : undefined);
       return this.setPhone(id, r.enabled ? { status: 'on', ...(r.sessionUrl ? { url: r.sessionUrl } : {}) } : { status: 'off' });
     } catch (err) {
       this.deps.log(`phone access for ${id} failed`, err);
       return this.setPhone(id, { status: 'error', error: errorMessage(err) });
     }
+  }
+
+  /** Remote session title: `<project> — <chat title>`. An untitled chat gets none, so the CLI names it from the prompt instead of a junk label. */
+  private phoneName(id: string): string | undefined {
+    const s = this.get(id);
+    const title = s.title.trim();
+    if (!title || title === DEFAULT_SESSION_TITLE || LEGACY_DEFAULT_SESSION_TITLES.includes(title)) return undefined;
+    let project = '';
+    try { project = this.deps.projects.get(s.projectId).name.trim(); } catch { /* title alone */ }
+    return project && project !== title ? `${project}${PHONE_ACCESS.nameSeparator}${title}` : title;
   }
 
   private setPhone(id: string, state: PhoneState): PhoneState {
