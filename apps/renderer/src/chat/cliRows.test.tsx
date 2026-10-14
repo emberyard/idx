@@ -127,7 +127,7 @@ describe('ticket 143: every sidebar sandbox row has its name; the add-row sits u
     const rows = [...container.querySelectorAll('[data-project-row]')];
     expect(rows).toHaveLength(3);
     for (const li of rows) {
-      const label = li.querySelector('button[draggable]')?.textContent ?? '';
+      const label = li.querySelector('[data-project-open]')?.textContent ?? '';
       expect(label).toMatch(/proejct 1|Untitled sandbox/);
       // The add-row is inside this project's own group, after its header.
       const add = li.querySelector('[data-new-chat-in]')!;
@@ -140,11 +140,30 @@ describe('ticket 143: every sidebar sandbox row has its name; the add-row sits u
     const { container } = renderWithIdx(<Sidebar />, { state: {
       recentLoad: { status: 'ready', error: null }, projects, sessions, activeProjectId: null, windowProjectIds: [],
     } });
-    const rows = [...container.querySelectorAll('[data-project-row] button[draggable]')];
+    const rows = [...container.querySelectorAll('[data-project-open]')];
     fireEvent.contextMenu(rows[0]!);
     expect(screen.getAllByRole('menu')).toHaveLength(1);
     // A keyboard menu key on another row (no mousedown reaches the first menu).
     fireEvent.keyDown(rows[1]!, { key: 'ContextMenu' });
     expect(screen.getAllByRole('menu')).toHaveLength(1);
+  });
+});
+
+describe('ticket 143: a copy of the sidebar keeps the names (rows are draggable only while pressed)', () => {
+  it('no row is draggable at rest; pressing arms it, releasing disarms it; drag still starts', () => {
+    const projects = { a: makeProject({ id: 'a', name: 'proejct 1', kind: 'sandbox', quick: false, path: '/s/a' }) };
+    const sessions = { s1: makeSession({ id: 's1', projectId: 'a', title: 'can you see this', lastEventAt: Date.now() }) };
+    const { container } = renderWithIdx(<Sidebar />, { state: { recentLoad: { status: 'ready', error: null }, projects, sessions, activeProjectId: null, windowProjectIds: [], nav: { ...DEFAULT_NAV, expanded: ['a'] } } });
+    expect(container.querySelectorAll('nav [draggable=true]')).toHaveLength(0);
+    const row = container.querySelector('[data-project-open]') as HTMLElement;
+    fireEvent.mouseDown(row, { button: 0 });
+    expect(row.draggable).toBe(true);
+    fireEvent.mouseUp(row);
+    expect(row.draggable).toBe(false);
+    const chat = container.querySelector('[data-chat-row] button') as HTMLElement;
+    fireEvent.mouseDown(chat, { button: 0 });
+    expect(chat.draggable).toBe(true);
+    fireEvent.dragEnd(chat, { dataTransfer: { dropEffect: 'move' } });
+    expect(chat.draggable).toBe(false);
   });
 });

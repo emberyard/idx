@@ -16,7 +16,7 @@ import { useOpenInEntries } from '../lib/editor';
 import { PROJECT_MIME } from '../shell/drag';
 import { placeMenu } from '../shell/placeMenu';
 import { ShowAllChats } from './ProjectRow';
-import { RowActions } from './RowActions';
+import { RowActions, disarmDrag, pressToDrag } from './RowActions';
 import { useStableOrder } from './stableOrder';
 import { glyphFor } from './status';
 
@@ -50,9 +50,9 @@ function ChatRowView({ row, active, now, onOpen, duplicate }: { row: ChatRow; ac
   return (
     <li className="group relative" data-menu-open={menuOpen || undefined} data-quick-chat={row.project.id}>
       <button type="button" aria-current={active || undefined} onClick={onOpen}
-        draggable
+        {...pressToDrag}
         onDragStart={(e) => { e.dataTransfer.setData(PROJECT_MIME, row.project.id); e.dataTransfer.effectAllowed = 'move'; preload().drag.start(row.project.id); }}
-        onDragEnd={() => preload().drag.end()}
+        onDragEnd={(e) => { disarmDrag(e); preload().drag.end(); }}
         onContextMenu={(e) => { e.preventDefault(); setMenuOpen(true); }}
         onKeyDown={(e) => { if (isContextMenuKey(e)) { e.preventDefault(); setMenuOpen(true); } }}
         className={cn('flex min-h-row-slim w-full items-center gap-1.5 rounded-md px-2.5 py-1.5 text-left transition-quick',

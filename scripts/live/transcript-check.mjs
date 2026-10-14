@@ -1,0 +1,191 @@
+#!/usr/bin/env node
+// Transcript & sidebar live check (IDX-143..149): run before a release that touches the chat view, after `pnpm build`.
+//
+//   node scripts/live/transcript-check.mjs [outDir]
+//
+// Hidden scratch IDX Dev (fake driver, scratch data dir and HOME, CDP only; never the user's data, Keychain or screen).
+// Seeds the shapes Rahul's v0.1.16 window showed (content redacted): sandbox projects migrated from quick chats (one
+// blank name, one generated name), a chat with two pasted screenshots, SessionStart hook lines, /compact stored the
+// v0.1.16 way (raw <local-command-stdout> behind "Updated from terminal"), and a real Claude transcript after /compact
+// (packages/adapter-claude/test/fixtures/transcripts/compact-in-idx.jsonl) that the host reads back on send. Checks:
+//   1. sidebar: every project row has a name, the add-row is inside its own group, a selection copy keeps the names,
+//      one row menu at a time;
+//   2. no raw <local-command-*> / <command-name> text anywhere in the transcript;
+//   3. no "Updated from terminal" for the CLI's own rows, before or after the live read-back of the real transcript;
+//   4. hook lines are one collapsed quiet row, never a bubble;
+//   5. no "$" on a subscription chat (header or turns);
+//   6. pasted images read "Screenshot N", the thumbnail loads, a click enlarges it.
+// Captures (both themes) and results JSON go to outDir. Exit 0 only when every check passes.
+import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { hostRpc, launch, log, rendererFor, results, ROOT, sleep, until } from './lib.mjs';
+
+const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-transcript-'));
+mkdirSync(OUT, { recursive: true });
+const DIR = mkdtempSync(join(tmpdir(), 'idx-transcript-scratch-'));
+const PORTS = { cdp: 9491, inspector: 9492 };
+const { list, check } = results();
+const ckey = (p) => p.replace(/[^a-zA-Z0-9]/g, '-'); // Claude Code's projects key
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEklEQVR4nGNgYGD4z8DAwMAAAAD/AwEAkZ6m0wAAAABJRU5ErkJggg==', 'base64');
+const FIXTURE_ID = '0f3c9a59-7d1e-4c2b-9a8e-1f2d3c4b5a60';
+const COMPACT_PROMPT = '043e12aa-482b-4b3b-a62f-8560b57fbf81'; // the fixture's /compact command row = IDX's own prompt
+
+let run;
+try {
+  // ---------- first launch: real projects through the host ----------
+  run = await launch(DIR, PORTS);
+  let host = await hostRpc(DIR);
+  const named = await host.call('project.createSandbox', { asProject: true, name: 'proejct 1' });
+  const blank = await host.call('project.createSandbox', { asProject: true, name: 'blank' });
+  const generated = await host.call('project.createSandbox', { asProject: true, name: 'generated' });
+  host.close();
+  await run.close();
+  run = undefined;
+
+  // ---------- seed (the v0.1.16 shapes) ----------
+  const db = new DatabaseSync(join(DIR, 'data', 'idx.db'));
+  db.prepare("UPDATE projects SET name = '   ' WHERE id = ?").run(blank.id);
+  db.prepare("UPDATE projects SET name = 'chat-ab12cd' WHERE id = ?").run(generated.id);
+  const now = Date.now();
+  const shots = join(DIR, 'data', 'screenshots');
+  mkdirSync(shots, { recursive: true });
+  const s1 = join(shots, 'cc542bfe-d9cd-40cc-b1f7-47e6756211e3.png');
+  const s2 = join(shots, 'c56bdd0a-08c6-453c-9cca-250659c4c21d.png');
+  writeFileSync(s1, PNG); writeFileSync(s2, PNG);
+  const sess = (id, projectId, title, extra = {}) => db.prepare(`INSERT INTO sessions (id, project_id, profile_id, kind, title, status, provider_session_id, created_at, updated_at, last_event_at, transcript_mark)
+    VALUES (?, ?, 'personal', 'claude', ?, 'idle', ?, ?, ?, ?, ?)`).run(id, projectId, title, extra.provider ?? null, now - 60_000, now - 60_000, now - 1000, extra.mark ?? null);
+  let ts = now - 50_000;
+  const msg = (sessionId, id, role, parts) => db.prepare('INSERT INTO messages (id, session_id, role, parts, ts) VALUES (?, ?, ?, ?, ?)').run(id, sessionId, role, JSON.stringify(parts), ts++);
+  const usage = (n) => ({ type: 'usage', inputTokens: 56139, outputTokens: 288, durationMs: 5251, costUsd: 0.18, totalCostUsd: 0.18 * n, totalTokens: 57610 * n });
+  const hook = (title, tone, detail) => ({ type: 'notice', kind: 'hook', tone, title, detail });
+  // The chat Rahul pasted (v0.1.16 rows, words redacted).
+  sess('chat-a', named.id, 'can you see this');
+  msg('chat-a', 'u-1', 'user', [{ type: 'text', text: 'can you see this' }, { type: 'image', path: s1 }]);
+  msg('chat-a', 'msg-1', 'assistant', [{ type: 'text', text: 'Yes, a screenshot of a home page.' }]);
+  msg('chat-a', 'turn:1', 'system', [usage(1)]);
+  msg('chat-a', 'u-2', 'user', [{ type: 'text', text: 'this?' }, { type: 'image', path: s2 }]);
+  msg('chat-a', 'msg-2', 'assistant', [{ type: 'text', text: 'Yes, a portfolio site.' }]);
+  msg('chat-a', 'turn:2', 'system', [usage(2)]);
+  msg('chat-a', 'hook:a', 'system', [hook('Late-night session (after midnight). Redacted.', 'info', 'SessionStart:startup\nLate-night session')]);
+  msg('chat-a', 'hook:b', 'system', [hook('SessionStart hook error', 'error', 'SessionStart:resume\nHook output looks like a JSON object but is not valid JSON')]);
+  msg('chat-a', 'u-3', 'user', [{ type: 'text', text: '/compact' }]);
+  msg('chat-a', 'hook:c', 'system', [hook('SessionStart hook error', 'error', 'SessionStart:compact\nnot valid JSON')]);
+  msg('chat-a', 'hook:d', 'system', [hook('# claude-mem status', 'info', 'SessionStart:compact\n# claude-mem status\n\nredacted')]);
+  msg('chat-a', 'compact:1', 'system', [{ type: 'notice', kind: 'compact', title: 'Conversation compacted', preTokens: 75831, postTokens: 13285 }]);
+  msg('chat-a', 'turn:3', 'system', [usage(3)]);
+  const markerTs = ts;
+  db.prepare('INSERT INTO messages (id, session_id, role, parts, ts) VALUES (?, ?, ?, ?, ?)').run('synced:x', 'chat-a', 'system', JSON.stringify([{ type: 'synced', source: 'terminal', count: 1 }]), markerTs);
+  db.prepare('INSERT INTO messages (id, session_id, role, parts, ts) VALUES (?, ?, ?, ?, ?)').run('x', 'chat-a', 'user', JSON.stringify([{ type: 'text', text: '<local-command-stdout>Compacted </local-command-stdout>' }]), markerTs);
+  ts += 2;
+  msg('chat-a', 'u-4', 'user', [{ type: 'text', text: 'wow' }]);
+  msg('chat-a', 'u-5', 'user', [{ type: 'text', text: 'what can you do' }]);
+  msg('chat-a', 'msg-3', 'assistant', [{ type: 'thinking', text: 'Keep it short.' }, { type: 'text', text: 'Quite a lot. A long line follows: ' + 'averyveryverylongwordwithoutanybreaks'.repeat(8) }]);
+  msg('chat-a', 'turn:4', 'system', [usage(4)]);
+  // A chat whose real transcript (redacted fixture) was compacted by IDX's own /compact: read back live on send.
+  const projReal = realpathSync(named.path);
+  const tdir = join(DIR, 'home', '.claude', 'projects', ckey(projReal));
+  mkdirSync(tdir, { recursive: true });
+  copyFileSync(join(ROOT, 'packages/adapter-claude/test/fixtures/transcripts/compact-in-idx.jsonl'), join(tdir, `${FIXTURE_ID}.jsonl`));
+  const staleMark = JSON.stringify({ lastModified: 1, fileSize: 1, leaf: 'before-compact', rows: 40, ids: ['before-compact'] });
+  sess('chat-b', named.id, 'compacted in IDX', { provider: FIXTURE_ID, mark: staleMark });
+  msg('chat-b', 'b-1', 'user', [{ type: 'text', text: 'hello' }]);
+  msg('chat-b', 'b-2', 'assistant', [{ type: 'text', text: 'hi' }]);
+  msg('chat-b', COMPACT_PROMPT, 'user', [{ type: 'text', text: '/compact' }]);
+  for (const [i, p] of [[1, blank.id], [2, blank.id], [3, generated.id], [4, generated.id]]) sess(`other-${i}`, p, `chat ${i}`);
+  db.close();
+
+  // ---------- relaunch on the seeded data ----------
+  run = await launch(DIR, PORTS);
+  host = await hostRpc(DIR);
+  const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
+  await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1440,height:960})`);
+  const M = await rendererFor(PORTS, first.id);
+  await until('sidebar', () => M.eval(`document.querySelectorAll('[data-project-row]').length >= 3`));
+  const theme = (t) => M.eval(`document.documentElement.dataset.theme = ${JSON.stringify(t)}`);
+
+  // 1. sidebar
+  await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`);
+  await sleep(600);
+  const side = await M.eval(`(() => {
+    const rows = [...document.querySelectorAll('[data-project-row]')].map((li) => ({
+      name: li.querySelector('[data-project-open]')?.innerText.split('\\n')[0].trim() ?? '',
+      addInOwnGroup: li.querySelector('[data-new-chat-in]')?.getAttribute('data-new-chat-in') === li.getAttribute('data-project-row'),
+    }));
+    const nav = document.querySelector('nav[aria-label=Sidebar]');
+    const r = document.createRange(); r.selectNodeContents(nav);
+    const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+    const copy = sel.toString(); sel.removeAllRanges();
+    return { rows, copy, draggableAtRest: nav.querySelectorAll('[draggable=true]').length };
+  })()`);
+  check('1 sidebar: every project row shows a name (blank/generated → Untitled sandbox)', side.rows.length >= 3 && side.rows.every((r) => r.name && /proejct 1|Untitled sandbox/.test(r.name)), side.rows);
+  check('1 sidebar: each "New chat in" row sits inside its own project group', side.rows.every((r) => r.addInOwnGroup), side.rows);
+  check('1 sidebar: a selection copy keeps project and chat names (no draggable rows at rest)', side.draggableAtRest === 0 && /proejct 1/.test(side.copy) && /can you see this/.test(side.copy), { draggableAtRest: side.draggableAtRest, copy: side.copy.slice(0, 300) });
+  const menus = await M.eval(`(async () => {
+    const rows = [...document.querySelectorAll('[data-project-open]')];
+    rows[0].dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 300));
+    rows[1].focus(); rows[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'ContextMenu', bubbles: true }));
+    await new Promise((r) => setTimeout(r, 300));
+    const n = document.querySelectorAll('[role=menu]').length;
+    document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await new Promise((r) => setTimeout(r, 300));
+    return n;
+  })()`);
+  check('1 sidebar: one row menu at a time', menus === 1, { menus });
+  for (const t of ['light', 'dark']) { await theme(t); await sleep(250); await M.shot(join(OUT, `sidebar-${t}.png`)); }
+
+  // 2–6 on the pasted chat
+  await M.eval(`[...document.querySelectorAll('[data-chat-row] button')].find((b) => /can you see this/.test(b.innerText))?.click()`);
+  await until('chat open', () => M.eval(`/Late-night|SessionStart hooks/.test(document.querySelector('[role=log]')?.innerText ?? '')`));
+  await sleep(800);
+  const chat = await M.eval(`(() => {
+    const log = document.querySelector('[role=log]');
+    const text = log.innerText;
+    const header = document.querySelector('[data-testid=session-usage]')?.innerText ?? null;
+    const imgs = [...log.querySelectorAll('[aria-label="Attached images"] img')].map((i) => i.naturalWidth);
+    const bubbles = [...log.querySelectorAll('[data-bubble]')].map((b) => b.innerText);
+    const hookRow = log.querySelector('[data-hook-group]');
+    return { text, header, imgs, bubbles, hookGroup: hookRow?.getAttribute('data-hook-group') ?? null,
+      hookCollapsed: hookRow?.querySelector('button')?.getAttribute('aria-expanded') === 'false',
+      overflowX: log.scrollWidth > log.clientWidth + 1 };
+  })()`);
+  check('2 no raw CLI wrappers in the transcript', !/<\/?(local-command|command-name|command-message|bash-|system-reminder)/.test(chat.text), chat.text.slice(0, 200));
+  check('3 no "Updated from terminal" for the CLI\'s own rows (stored by v0.1.16)', !/Updated from terminal/.test(chat.text));
+  check('4 hook lines are one collapsed quiet row, never a bubble', chat.hookGroup !== null && chat.hookCollapsed && !chat.bubbles.some((b) => /SessionStart|claude-mem|Late-night/.test(b)), { hookGroup: chat.hookGroup, bubbles: chat.bubbles });
+  check('5 no "$" on a subscription chat (header and turns)', chat.header === null && !/\$\d/.test(chat.text), { header: chat.header });
+  check('6 pasted images read "Screenshot N" and their thumbnails load', /Screenshot 1/.test(chat.text) && /Screenshot 2/.test(chat.text) && !/cc542bfe/.test(chat.text) && chat.imgs.length === 2 && chat.imgs.every((w) => w > 0), { imgs: chat.imgs });
+  check('7 long unbroken lines do not widen the transcript', !chat.overflowX);
+  for (const t of ['light', 'dark']) {
+    await theme(t); await sleep(250);
+    await M.eval(`document.querySelector('[role=log]').closest('[data-scroll], .overflow-y-auto, [class*=overflow-y]')?.scrollTo(0, 0)`);
+    await sleep(250); await M.shot(join(OUT, `chat-top-${t}.png`));
+    await M.eval(`(() => { const s = [...document.querySelectorAll('*')].filter((e) => e.scrollHeight > e.clientHeight + 50 && /auto|scroll/.test(getComputedStyle(e).overflowY) && e.contains(document.querySelector('[role=log]'))); s.forEach((x) => { x.scrollTop = x.scrollHeight; }); })()`);
+    await sleep(250); await M.shot(join(OUT, `chat-bottom-${t}.png`));
+  }
+  await M.eval(`document.querySelector('[aria-label="Preview Screenshot 1"]')?.click()`);
+  await sleep(500);
+  const dialog = await M.eval(`(() => { const d = document.querySelector('[role=dialog]'); const i = d?.querySelector('img'); return d ? { title: d.innerText.split('\\n')[0], w: i?.naturalWidth ?? 0 } : null; })()`);
+  check('6 a click enlarges the image, titled with its friendly name', dialog?.title === 'Screenshot 1' && dialog.w > 0, dialog);
+  await M.shot(join(OUT, 'image-preview.png'));
+  await M.eval(`document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+
+  // 3 live: the real transcript after IDX's own /compact is read back on send: no marker, no raw output, no restart.
+  await host.call('session.send', { id: 'chat-b', input: { text: 'next', attachments: [] } });
+  await sleep(1200);
+  const b = await host.call('session.messages', { id: 'chat-b' });
+  const raw = JSON.stringify(b.messages);
+  check('3 live read-back after /compact: no "Updated from terminal" marker, no <local-command-stdout>, no summary row',
+    !b.messages.some((m) => m.parts.some((p) => p.type === 'synced')) && !/local-command|being continued/.test(raw), b.messages.map((m) => `${m.role}:${m.id}`));
+  host.close();
+} catch (err) {
+  check('harness ran to the end', false, String(err?.stack ?? err).slice(0, 600));
+  if (run) log('app output tail:', run.output().slice(-1500));
+} finally {
+  if (run) await run.close();
+}
+writeFileSync(join(OUT, 'transcript-check.json'), JSON.stringify(list, null, 2));
+const passed = list.filter((r) => r.ok).length;
+log(`${passed}/${list.length} passed — results in ${OUT}`);
+process.exit(passed === list.length && list.length > 0 ? 0 : 1);

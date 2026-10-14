@@ -47,7 +47,7 @@ describe('ticket 155 model per turn: footer', () => {
     expect(answer).toBeDefined();
     const state = { sessions: { s1: makeSession({ id: 's1' }) }, models };
     const { unmount } = renderWithIdx(<AnswerActions sessionId="s1" answer={answer!} latest />, { state });
-    expect(screen.getByTestId('answer-usage')).toHaveTextContent('Big · 21.8k in · 13 out · 6s · ≈ $0.01');
+    expect(screen.getByTestId('answer-usage')).toHaveTextContent('Big · 21.8k in · 13 out · 6s');
     unmount();
     const plain = answerOf(buildTimeline(turn(usage(), false), false));
     renderWithIdx(<AnswerActions sessionId="s1" answer={plain!} latest />, { state });

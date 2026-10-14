@@ -14,7 +14,7 @@ import { chatSections, projectLabel, projectChats, projectSummary, selectActiveS
 import { Badge, StatusGlyph, Truncate } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
 import { PROJECT_MIME } from '../shell/drag';
-import { RowActions } from './RowActions';
+import { RowActions, disarmDrag, pressToDrag } from './RowActions';
 import { SessionRow } from './SessionRow';
 import { useStableOrder } from './stableOrder';
 
@@ -69,10 +69,10 @@ export function ProjectRow({ project, now, pin }: { project: Project; now: numbe
             className="flex h-row-slim w-6 shrink-0 items-center justify-center rounded-md text-sidebar-muted-foreground transition-quick hover:text-sidebar-foreground">
             <ChevronRight aria-hidden className={cn('size-icon-sm transition-quick', expanded && 'rotate-90')} />
           </button>
-          <button type="button" aria-current={active || undefined} onClick={open}
-            draggable
+          <button type="button" data-project-open aria-current={active || undefined} onClick={open}
+            {...pressToDrag}
             onDragStart={(e) => { e.dataTransfer.setData(PROJECT_MIME, project.id); e.dataTransfer.effectAllowed = 'move'; preload().drag.start(project.id); }}
-            onDragEnd={() => preload().drag.end()}
+            onDragEnd={(e) => { disarmDrag(e); preload().drag.end(); }}
             onContextMenu={(e) => { e.preventDefault(); setMenuOpen(true); }}
             onKeyDown={(e) => { if (isContextMenuKey(e)) { e.preventDefault(); setMenuOpen(true); } }}
             className="flex min-h-row-slim min-w-0 flex-1 items-center gap-1.5 py-1.5 pr-2.5 text-left">
