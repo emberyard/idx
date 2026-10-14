@@ -1,7 +1,7 @@
 {
   "name": "@idx/desktop",
   "version": "0.1.21",
-  "license": "Apache-2.0",
+  "license": "UNLICENSED",
   "private": true,
   "type": "module",
   "description": "IDX desktop shell (Electron main + preload)",

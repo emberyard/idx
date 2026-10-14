@@ -1243,13 +1243,13 @@ export const ATTENTION = {
 /**
  * About and licences (IDX-33). The three sentences are verbatim from the terms pass (Confluence 224723366,
  * "Terms & compliance — IDX", site copy + footer), with the display name from PRODUCT_NAME.
- * P1 (IDX-37, Rahul 2026-10-12): the app's own source licence is Apache-2.0 (repo-root LICENSE). The repo stays
- * private until a separate decision; About shows the licence and its text either way.
+ * IDX-212 (Rahul 2026-10-14): IDX is private and proprietary ("All rights reserved", repo-root LICENSE, package.json
+ * UNLICENSED). Open source is undecided; do not describe IDX as open source anywhere. About shows the notice and its text.
  */
 export const ABOUT = {
   /** Shown in About and on the macOS bundle (MAC_BUNDLE_INFO.copyright reads this). */
-  copyright: 'Copyright © 2026 emberyard',
-  licence: { spdx: 'Apache-2.0', name: 'Apache License 2.0', url: 'https://www.apache.org/licenses/LICENSE-2.0' },
+  copyright: 'Copyright © 2026 Rahul Soni',
+  licence: { spdx: 'UNLICENSED', name: 'All rights reserved' },
   /** Native app menu ▸ About sends this renderer command: it opens Settings ▸ About (not the bare native panel). */
   menuCommand: 'show-about',
   siteUrl: 'https://emberyard.github.io/idx-site/',

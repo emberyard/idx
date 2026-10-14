@@ -34,13 +34,13 @@ describe('Settings ▸ About (IDX-33)', () => {
     expect(ABOUT.termsUrl).toBe('https://emberyard.github.io/idx-site/legal/terms/');
     expect(ABOUT.privacyUrl).toBe('https://emberyard.github.io/idx-site/legal/privacy/');
   });
-  it('P1 (IDX-37): shows the app\'s own Apache-2.0 licence and copyright, with the full text on demand', async () => {
+  it('IDX-212: shows the app\'s own proprietary notice and copyright, with the full text on demand', async () => {
     const { user } = renderWithIdx(ui, about);
-    expect(screen.getByText('Apache-2.0')).toBeInTheDocument();
-    expect(screen.getByText(new RegExp(`Apache License 2\\.0\\. ${ABOUT.copyright}`))).toBeInTheDocument();
+    expect(screen.getByText('UNLICENSED')).toBeInTheDocument();
+    expect(screen.getByText(new RegExp(`proprietary software, private beta use only\\. ${ABOUT.copyright}`))).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'View licence text' }));
-    await waitFor(() => expect(screen.getByTestId('app-licence-text')).toHaveTextContent('Apache License'));
-    expect(screen.getByTestId('app-licence-text')).toHaveTextContent('Version 2.0, January 2004');
+    await waitFor(() => expect(screen.getByTestId('app-licence-text')).toHaveTextContent('All rights reserved'));
+    expect(screen.getByTestId('app-licence-text')).toHaveTextContent('not open source');
     expect(screen.getByTestId('app-licence-text')).toHaveTextContent(ABOUT.copyright);
     await user.click(screen.getByRole('button', { name: 'Hide licence text' }));
     expect(screen.queryByTestId('app-licence-text')).toBeNull();
