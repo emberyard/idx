@@ -7,6 +7,8 @@ export interface ClaudeLaunchOptions {
   remoteControl?: boolean | undefined
   /** IDX-116: `--settings <file>` (IDX's hooks; merged with the user's settings by Claude Code). */
   settingsPath?: string | undefined
+  /** ticket 169: `--permission-mode <value>` (claude --help: acceptEdits, auto, bypassPermissions, manual, dontAsk, plan). */
+  permissionMode?: string | undefined
 }
 
 /**
@@ -23,6 +25,10 @@ export function buildClaudeLaunchCommand(o: ClaudeLaunchOptions = {}): string {
   } else if (o.sessionId !== undefined) {
     if (!SAFE_ID.test(o.sessionId)) throw new Error(`unsafe session id: ${o.sessionId}`)
     parts.push('--session-id', o.sessionId)
+  }
+  if (o.permissionMode !== undefined) {
+    if (!SAFE_ID.test(o.permissionMode)) throw new Error(`unsafe permission mode: ${o.permissionMode}`)
+    parts.push('--permission-mode', o.permissionMode)
   }
   if (o.remoteControl === true) parts.push('--remote-control')
   return parts.join(' ')

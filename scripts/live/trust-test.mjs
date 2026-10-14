@@ -42,7 +42,7 @@ const realBefore = existsSync(realState) ? statSync(realState).mtimeMs : null; /
 let run;
 let host;
 try {
-  run = await launch(DIR, PORTS, { IDX_FAKE_DRIVER: '0', IDX_CLAUDE_PATH: join(BIN, 'claude'), FAKE_CLAUDE_LOG: LOG });
+  run = await launch(DIR, PORTS, { IDX_FAKE_DRIVER: '0', IDX_CLAUDE_PATH: join(BIN, 'claude'), FAKE_CLAUDE_LOG: LOG, PATH: `${BIN}:/usr/bin:/bin:/usr/sbin:/sbin` });
   host = await hostRpc(DIR);
   await until('host ready', () => host.call('host.ping', {}).then(() => true), 20000);
 
@@ -89,6 +89,16 @@ try {
     trustedOf(balanced).every(Boolean) && trustedOf(full).every(Boolean) && trustedOf(careful).length > 0 && trustedOf(careful).every((t) => !t), { careful: trustedOf(careful), balanced: trustedOf(balanced), full: trustedOf(full) });
   check('modes reached the CLI: default / acceptEdits / bypassPermissions', starts.some((e) => e.cwd === careful.path && e.mode === 'default') && starts.some((e) => e.cwd === balanced.path && e.mode === 'acceptEdits') && starts.some((e) => e.cwd === full.path && e.mode === 'bypassPermissions'), starts.map((e) => [e.cwd.split('/').pop(), e.mode, (e.args ?? []).filter((a) => /permission|dangerous/.test(a)).join(' ')]));
   check('asks logged: careful Bash, balanced Bash only; none for full', ev.filter((e) => e.event === 'asked').map((e) => `${e.tool}/${e.mode}`).sort().join() === 'Bash/acceptEdits,Bash/default', ev.filter((e) => e.event === 'asked'));
+
+  // 2b. terminal handoff keeps the chat's CURRENT mode (ticket 169): a chat that started in Careful, switched to Bypass mid-chat
+  const hs = await host.call('session.create', { projectId: full.project.id, kind: 'claude', profileId: 'personal', permissionMode: 'ask' });
+  await host.call('session.send', { id: hs.id, input: { text: 'hello' } });
+  await until('handoff chat replied', async () => (await host.call('session.messages', { id: hs.id })).messages.some((x) => x.role === 'assistant'), 20000);
+  await host.call('session.setMode', { id: hs.id, mode: 'bypass' });
+  const before = events().filter((e) => e.event === 'start').length;
+  await host.call('terminal.open', { terminalId: 'term-handoff', projectId: full.project.id, cwd: full.path, cols: 100, rows: 30, launch: { type: 'claude-handoff', sessionId: hs.id } });
+  const tstart = await until('terminal claude started', async () => events().filter((e) => e.event === 'start').slice(before).find((e) => (e.args ?? []).includes('--resume')), 20000).catch(() => null);
+  check('Open in terminal: claude starts with --permission-mode bypassPermissions (the live mode), not the user default', !!tstart && tstart.args.join(' ').includes('--permission-mode bypassPermissions'), tstart?.args);
 
   // 3. the real files were not touched
   const realAfter = existsSync(realState) ? statSync(realState).mtimeMs : null;

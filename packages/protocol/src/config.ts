@@ -2390,6 +2390,15 @@ export const TRUST_LEVELS: Readonly<Record<TrustLevelId, {
   full: { label: 'Full access', summary: 'Never asks in your projects.', mode: 'bypass', claude: 'bypassPermissions', gemini: 'yolo (Gemini only allows it in a trusted folder; IDX trusts the folder)' },
 };
 
+/**
+ * ticket 169: IDX mode → `claude --permission-mode` value for a terminal (claude 2.1.295 --help choices: acceptEdits, auto,
+ * bypassPermissions, manual, dontAsk, plan). Ask first is `manual`: without a flag a terminal falls back to the user's own
+ * global default, which is how a Bypass chat once opened in Auto.
+ */
+export const CLAUDE_TERMINAL_MODE: Readonly<Record<PermissionModeId, string>> = {
+  ask: 'manual', 'accept-edits': 'acceptEdits', plan: 'plan', auto: 'auto', 'dont-ask': 'dontAsk', bypass: 'bypassPermissions',
+};
+
 export function trustLevelMode(level: TrustLevelId): PermissionModeId { return TRUST_LEVELS[level].mode; }
 /** The level a mode is exactly equal to, or null for Plan / Auto / Don't ask (shown as "Custom"). */
 export function trustLevelOfMode(mode: PermissionModeId): TrustLevelId | null {
