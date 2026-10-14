@@ -355,6 +355,11 @@ export class SessionStore {
     return p;
   }
 
+  /** IDX-157: a task row (subagent, background shell) of this chat is still running (its CLI must not be stopped). */
+  hasRunningTasks(sessionId: string): boolean {
+    return this.db.prepare(`SELECT 1 FROM messages WHERE session_id = ? AND (id LIKE 'task:%' OR id LIKE '%:task:%') AND parts LIKE '%"status":"running"%' LIMIT 1`).get(sessionId) !== undefined;
+  }
+
   pendingPermissions(sessionId: string): Permission[] {
     return (this.db.prepare('SELECT * FROM permissions WHERE session_id = ? AND resolved_as IS NULL ORDER BY ts, rowid').all(sessionId) as PermissionRow[]).map(toPermission);
   }

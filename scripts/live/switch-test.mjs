@@ -18,7 +18,7 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { STATE, clickButton, hostRpc, launch, log, rendererFor, results, sleep, until } from './lib.mjs';
+import { STATE, clickButton, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-switch-'));
 mkdirSync(OUT, { recursive: true });
@@ -463,6 +463,9 @@ try {
   if (run) log('app output tail:', run.output().slice(-1500));
 } finally {
   if (run) await run.close();
+  // IDX-158: anything of this run still alive is a leak (spawn-helpers stuck before their exec included).
+  const left = killLeftovers(DIR);
+  check('teardown: no process of this run outlives it', left.length === 0, left.map((r) => r.command.slice(0, 120)));
 }
 writeFileSync(join(OUT, 'switch-test.json'), JSON.stringify(list, null, 2));
 const passed = list.filter((r) => r.ok).length;

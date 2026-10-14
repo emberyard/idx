@@ -10,7 +10,7 @@ const mode = (f: string): number => statSync(f).mode & 0o777;
 
 describe('database', () => {
   it('resolves @idx/protocol from source', () => {
-    expect(EAGER_RESUME_COUNT).toBe(8);
+    expect(EAGER_RESUME_COUNT).toBe(0);
   });
 
   it('creates every table and seeds the personal profile', () => {

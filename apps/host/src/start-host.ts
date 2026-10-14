@@ -27,12 +27,14 @@ import { registerSubsystemE, subsystemEContextFrom, type SubsystemE, type Subsys
 import { WindowService } from './windows/window-service.js';
 import { visibleSessionIds } from './sessions/visible-sessions.js';
 import { reapOrphans } from './sessions/orphans.js';
+import { ChildRegistry } from './proc/child-registry.js';
+import { children } from '@idx/protocol/proc';
 import { ViewService } from './views/view-service.js';
 
 import { HOST_VERSION } from './version.js';
 import { MetricsService } from './metrics/metrics-service.js';
 import { ErrorStore } from '@idx/protocol/log-file';
-import { OBSERVABILITY } from '@idx/protocol/config';
+import { CHAT_PROCESSES, OBSERVABILITY, UNITS } from '@idx/protocol/config';
 import { describeError } from '@idx/protocol/observability';
 import { join } from 'node:path';
 import { GeminiCliService } from './gemini/gemini-cli-service.js';
@@ -228,6 +230,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       models: (profileId, list, source, modes) => { accounts.recordModels(profileId, list, source, modes); },
     },
     recordError: (message, sessionId) => { errors.add({ component: 'host.session', kind: 'session', message, context: { sessionId } }); },
+    lifecycle: chatLifecycle(settings),
   });
   applyNavMigration(projects, db, log);
   applySandboxCleanup(projects, settings, log);
@@ -261,6 +264,10 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     throw err;
   }
 
+  // IDX-158: a previous host that died hard left its process groups recorded; stop them before anything starts.
+  const childRegistry = new ChildRegistry({ path: join(paths.root, CHAT_PROCESSES.childrenFile), log: (m) => log(m) });
+  const reapedGroups = childRegistry.start().catch((err: unknown) => { log('child reap failed', err); return []; });
+  sessions.startLifecycle(envNumber(CHAT_PROCESSES.envCheckIntervalMs) ?? CHAT_PROCESSES.checkIntervalMs);
   void sessions.refreshModelsIfStale();
   // IDX-98: every account's model + mode lists warm in the background, so a new chat's menus are ready before a send.
   void accounts.warm().catch((err: unknown) => { log('account model warm-up failed', err); });
@@ -269,10 +276,12 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const eagerCount = options.eagerResume ?? EAGER_RESUME_COUNT;
   // Polish A: CLIs a hard-killed previous host left running are stopped before any chat resumes (one CLI per chat).
   const providerIds = new Set(sessions.list({ includeArchived: true }).flatMap((s) => (s.providerSessionId ? [s.providerSessionId] : [])));
-  const reaped = reapOrphans(providerIds, { log: (m) => log(m) });
-  const eagerResume: Promise<void> = eagerCount > 0
-    ? reaped.then(() => sessions.resumeRecent(eagerCount, undefined, visibleSessionIds(windows.list(), views.list()))).then(() => undefined, (err: unknown) => { log('eager resume failed', err); })
-    : reaped.then(() => undefined);
+  const reaped = Promise.all([reapedGroups, reapOrphans(providerIds, { log: (m) => log(m) })]);
+  // IDX-157: only the chats on screen start at launch (at most the live cap); every other chat starts on its first send.
+  const onScreen = visibleSessionIds(windows.list(), views.list()).slice(0, chatMaxLive());
+  const eagerResume: Promise<void> = options.eagerResume === 0
+    ? reaped.then(() => undefined)
+    : reaped.then(() => sessions.resumeRecent(eagerCount, undefined, onScreen)).then(() => undefined, (err: unknown) => { log('eager resume failed', err); });
 
   let closed = false;
   return {
@@ -286,11 +295,30 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       if (closed) return;
       closed = true;
       await eagerResume;
-      await sessions.stopAll();
+      // IDX-158: chats stop cleanly while there is time; then every group still running (terminals, stragglers) ends.
+      await Promise.race([sessions.stopAll(), new Promise((r) => { setTimeout(r, CHAT_PROCESSES.quitStopWaitMs).unref?.(); })]);
       await subsystemE.dispose();
+      await children.killAll(CHAT_PROCESSES.quitKillGraceMs);
+      childRegistry.stop();
       await server.close();
       releaseLock(paths.lockfile);
       db.close();
     },
+  };
+}
+
+/** IDX-157: a positive integer from the env (test-only overrides of the lifecycle timings), else undefined. */
+function envNumber(name: string): number | undefined {
+  const v = Number(process.env[name]);
+  return Number.isFinite(v) && v > 0 ? Math.floor(v) : undefined;
+}
+
+function chatMaxLive(): number { return envNumber(CHAT_PROCESSES.envMaxLive) ?? CHAT_PROCESSES.maxLive; }
+
+/** IDX-157: idle stop from Settings ▸ Diagnostics (minutes, 0 = never), the cap from config (env overrides for tests). */
+function chatLifecycle(settings: SettingsService): { idleStopMs(): number; maxLive(): number } {
+  return {
+    idleStopMs: () => envNumber(CHAT_PROCESSES.envIdleStopMs) ?? (settings.get().chatIdleStopMinutes ?? CHAT_PROCESSES.idleStopMinutesDefault) * UNITS.minuteMs,
+    maxLive: chatMaxLive,
   };
 }

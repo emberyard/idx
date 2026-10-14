@@ -1,0 +1,64 @@
+#!/usr/bin/env node
+// A fake `gemini` for the lifecycle check (IDX-157/158): `--version` answers a verified version; `--acp` behaves like the
+// real CLI's process pair: the parent relaunches itself as a child `node` (stdio inherited) and waits, and the child
+// speaks ACP (initialize, session/new|load, set_mode/set_model, prompt with one agent_message_chunk). Like the real
+// pair, a SIGTERM to the parent alone leaves the child running: only a process-group kill ends both.
+// Each child holds FAKE_CLI_MB (default 60) MB of touched memory. Starts are logged to $FAKE_GEMINI_LOG.
+import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { appendFileSync } from 'node:fs';
+import { createInterface } from 'node:readline';
+import { fileURLToPath } from 'node:url';
+
+const argv = process.argv.slice(2);
+if (argv.includes('--version')) { process.stdout.write('0.64.0\n'); process.exit(0); }
+const log = (o) => { if (process.env.FAKE_GEMINI_LOG) appendFileSync(process.env.FAKE_GEMINI_LOG, JSON.stringify({ t: Date.now(), pid: process.pid, ...o }) + '\n'); };
+
+if (!process.env.FAKE_GEMINI_CHILD) {
+  const child = spawn(process.execPath, ['--max-old-space-size=4096', fileURLToPath(import.meta.url), ...argv], { stdio: 'inherit', env: { ...process.env, FAKE_GEMINI_CHILD: '1' } });
+  log({ event: 'parent', childPid: child.pid });
+  child.on('exit', (code) => process.exit(code ?? 0));
+  // No SIGTERM forwarding (the worst case): the default action ends the parent and orphans the child.
+} else {
+  const ballast = Buffer.alloc(Number(process.env.FAKE_CLI_MB ?? 60) * 1024 * 1024, 1);
+  const send = (o) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...o }) + '\n');
+  const setup = (sessionId) => ({
+    sessionId,
+    modes: { availableModes: [{ id: 'default', name: 'Default' }, { id: 'autoEdit', name: 'Auto Edit' }, { id: 'yolo', name: 'YOLO' }, { id: 'plan', name: 'Plan' }], currentModeId: 'default' },
+    models: { availableModels: [{ modelId: 'fake-gemini-pro', name: 'fake-gemini-pro' }, { modelId: 'fake-gemini-flash', name: 'fake-gemini-flash' }], currentModelId: 'fake-gemini-pro' },
+  });
+  const commands = (sessionId) => send({ method: 'session/update', params: { sessionId, update: { sessionUpdate: 'available_commands_update', availableCommands: [{ name: 'memory', description: 'Manage memory.' }] } } });
+  createInterface({ input: process.stdin }).on('line', (line) => {
+    let m;
+    try { m = JSON.parse(line); } catch { return; }
+    if (m.id === undefined || !m.method) return; // answers to our (none) requests, notifications
+    const p = m.params ?? {};
+    switch (m.method) {
+      case 'initialize':
+        send({ id: m.id, result: { protocolVersion: 1, authMethods: [], agentInfo: { name: 'gemini-cli', title: 'Gemini CLI', version: '0.64.0' }, agentCapabilities: { loadSession: true, promptCapabilities: { image: true } } } });
+        break;
+      case 'session/new': {
+        const id = randomUUID();
+        log({ event: 'start', mode: 'new', sessionId: id });
+        send({ id: m.id, result: setup(id) });
+        commands(id);
+        break;
+      }
+      case 'session/load':
+        log({ event: 'start', mode: 'load', sessionId: p.sessionId });
+        send({ id: m.id, result: setup(p.sessionId) });
+        commands(p.sessionId); // like the real CLI: the commands update follows (and ends) the history replay
+        break;
+      case 'session/prompt': {
+        const text = (p.prompt ?? []).map((b) => b?.text ?? '').join('');
+        send({ method: 'session/update', params: { sessionId: p.sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `fake gemini reply to: ${text.slice(0, 60)}` } } } });
+        send({ id: m.id, result: { stopReason: 'end_turn' } });
+        log({ event: 'turn', sessionId: p.sessionId });
+        break;
+      }
+      default:
+        send({ id: m.id, result: {} });
+    }
+  }).on('close', () => process.exit(0));
+  void ballast;
+}

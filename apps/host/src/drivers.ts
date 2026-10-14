@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { probeGeminiCatalog } from '@idx/adapter-gemini';
 import type { AccountProbe, AccountServiceDeps } from './accounts/account-service.js';
 import type { LaunchEnv } from './accounts/account-env.js';
+import { procContext } from '@idx/protocol/proc';
 import { ENV_FAKE_DRIVER, FAKE_DRIVER_PERMISSION_PROMPT, GEMINI_CLI } from '@idx/protocol/config';
 import { MODELS } from '@idx/protocol/config';
 import type { DriverRegistry, ModelOption } from '@idx/protocol/driver';
@@ -40,9 +41,9 @@ export function defaultModelProbe(
 ): () => Promise<ModelOption[]> {
   if (env[ENV_FAKE_DRIVER] === '1') return () => Promise.resolve(FAKE_DEV_MODELS);
   const cfg = claudeDriverConfig({ env });
-  return async () => probeClaudeModels({
-    claudeExecutable: await ctx.ensureClaude(), cwd: ctx.cwd, baseEnv: { ...env }, clientApp: cfg.clientApp, timeoutMs: MODELS.probeTimeoutMs,
-  });
+  return async () => { const exe = await ctx.ensureClaude(); return asProbe(() => probeClaudeModels({
+    claudeExecutable: exe, cwd: ctx.cwd, baseEnv: { ...env }, clientApp: cfg.clientApp, timeoutMs: MODELS.probeTimeoutMs,
+  })); };
 }
 
 /**
@@ -55,10 +56,10 @@ export function defaultAccountProbe(
 ): AccountProbe {
   if (env[ENV_FAKE_DRIVER] === '1') return () => Promise.resolve({ models: FAKE_DEV_MODELS });
   const cfg = claudeDriverConfig({ env });
-  return async (launch) => probeClaudeAccount({
-    claudeExecutable: await ctx.ensureClaude(), cwd: ctx.cwd, baseEnv: { ...env }, profileEnv: launch.env, envUnset: launch.unset,
+  return async (launch) => { const exe = await ctx.ensureClaude(); return asProbe(() => probeClaudeAccount({
+    claudeExecutable: exe, cwd: ctx.cwd, baseEnv: { ...env }, profileEnv: launch.env, envUnset: launch.unset,
     clientApp: cfg.clientApp, timeoutMs: MODELS.probeTimeoutMs,
-  });
+  })); };
 }
 
 /**
@@ -73,9 +74,12 @@ export function defaultGeminiProbe(
     await loginEnvReady(); // IDX-96: the warm-up runs at startup; `{ ...env }` below must be the merged login env
     const cwd = join(ctx.dataRoot, GEMINI_CLI.probeDirName);
     await mkdir(cwd, { recursive: true });
-    const r = await probeGeminiCatalog({
+    const r = await asProbe(() => probeGeminiCatalog({
       geminiPath: ctx.geminiPath, cwd, baseEnv: { ...env }, profileEnv: launch.env, envUnset: launch.unset, timeoutMs: MODELS.probeTimeoutMs,
-    });
+    }));
     return { models: r.models.map((m) => ({ value: m.value, displayName: m.displayName, ...(m.description ? { description: m.description } : {}) })), modes: r.modes };
   };
 }
+
+/** IDX-157: a model-list probe is a short-lived CLI labelled `probe` (it exits when the list is read; never a chat). */
+function asProbe<T>(fn: () => Promise<T>): Promise<T> { return procContext.run({ kind: 'probe' }, fn); }

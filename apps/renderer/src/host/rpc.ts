@@ -13,8 +13,8 @@ export type {
 } from '@idx/protocol/schemas';
 import type { View } from '@idx/protocol/schemas';
 export type { View };
-import type { AccountConfig, AccountDetails, AccountKind, AccountStatus, AccountUsage, Activity, Attention, ClaudeCheck, ClaudeDefaults, FileDiff, HostSettings, McpServer, Message, ModelInfo, Permission, PermissionDecision, PermissionMode, PhoneState, Profile, Project, SecretsStatus, Session, SessionSearchHit, ShellEnvStatus, SlashCommand, TerminalChat, GeminiCheck, YantraProject } from '@idx/protocol/schemas';
-export type { AccountConfig, AccountDetails, AccountKind, AccountStatus, AccountUsage, ClaudeCheck, ClaudeDefaults, McpServer, PhoneState, SecretsStatus, SessionSearchHit, ShellEnvStatus, TerminalChat, GeminiCheck, YantraProject };
+import type { AccountConfig, AccountDetails, AccountKind, AccountStatus, AccountUsage, Activity, Attention, ClaudeCheck, ClaudeDefaults, FileDiff, HostSettings, McpServer, Message, ModelInfo, Permission, PermissionDecision, PermissionMode, PhoneState, Profile, Project, SecretsStatus, Session, SessionSearchHit, ShellEnvStatus, SlashCommand, TerminalChat, GeminiCheck, YantraProject, RunningProcesses, RunningProcess, ReleaseResult } from '@idx/protocol/schemas';
+export type { RunningProcesses, RunningProcess, ReleaseResult, AccountConfig, AccountDetails, AccountKind, AccountStatus, AccountUsage, ClaudeCheck, ClaudeDefaults, McpServer, PhoneState, SecretsStatus, SessionSearchHit, ShellEnvStatus, TerminalChat, GeminiCheck, YantraProject };
 
 /** Wire layout (A's loose object) plus the renderer's remembered panel tab. */
 export type PanelLayout = WirePanelLayout & {
@@ -145,6 +145,12 @@ export interface RpcMap {
   'claude.defaults': { params: Empty; result: ClaudeDefaults };
   /** ticket 67: host health and versions (Settings ▸ Diagnostics). */
   'diagnostics.info': { params: Empty; result: DiagnosticsInfo };
+  /** ticket 157: the CLI processes running now (Diagnostics ▸ Running now). */
+  'processes.list': { params: Empty; result: RunningProcesses };
+  /** ticket 157: stop one chat's CLI now; the next message resumes the same conversation. */
+  'processes.stop': { params: { sessionId: string }; result: ReleaseResult };
+  /** ticket 157: a chat was closed (⌘W): its CLI stops unless busy. */
+  'session.release': { params: { sessionId: string }; result: ReleaseResult };
   /** ticket 67: per-day aggregate usage counters and timing stats. */
   'metrics.week': { params: { days?: number }; result: MetricsWeek };
   /** ticket 67: an in-app timing (startup, chat switch). */

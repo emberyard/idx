@@ -1,0 +1,231 @@
+#!/usr/bin/env node
+// Chat process lifecycle test (IDX-157/158): live, hidden, scratch. Run after `pnpm build`:
+//
+//   node scripts/live/lifecycle-test.mjs [outDir] [--chats 20] [--idle-ms 20000] [--cap 6]
+//
+// A hidden scratch IDX Dev with the REAL chat drivers pointed at fake CLIs (scripts/live/fake-claude-sdk.mjs speaks the
+// Agent SDK's stream-json, scripts/live/fake-gemini-acp.mjs speaks ACP as a parent + relaunched child pair). Each fake
+// holds FAKE_CLI_MB of memory and has a grandchild, like the real CLIs. Never the user's data, Keychain, CLIs or screen.
+//   1. launch: nothing but the model-list probe runs (it exits).
+//   2. open N chats (Claude and Gemini), one prompt each: never more than the cap run at once.
+//   3. idle: every chat CLI stops within idle + check interval + grace; nothing of theirs (grandchildren) is left.
+//   4. resume: a stopped Claude chat and a stopped Gemini chat answer the next message in the same conversation
+//      (claude --resume <same id>, ACP session/load <same id>) with their history intact.
+//   5. Diagnostics: processes.list shows each live CLI with its chat and memory; Stop frees one.
+//   6. kill -9 the host with chats live: after the supervisor's restart no process of the old host's groups remains.
+//   7. quit: zero CLI processes (and zero spawn-helpers of this checkout) remain.
+// Numbers (processes and MB at launch, after N chats, after the idle period) go to outDir/lifecycle-results.json.
+import { execFileSync } from 'node:child_process';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { ROOT, hostRpc, killLeftovers, launch, log, results, sleep, until } from './lib.mjs';
+
+const args = process.argv.slice(2);
+const opt = (name, d) => { const i = args.indexOf(name); return i >= 0 ? Number(args[i + 1]) : d; };
+const OUT = args[0] && !args[0].startsWith('--') ? args[0] : mkdtempSync(join(tmpdir(), 'idx-lifecycle-'));
+mkdirSync(OUT, { recursive: true });
+const CHATS = opt('--chats', 20);
+const IDLE_MS = opt('--idle-ms', 20_000);
+const CAP = opt('--cap', 6);
+const CHECK_MS = 2000;
+const FAKE_MB = 60;
+const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-lifecycle-scratch-')));
+const PORTS = { cdp: 9491, inspector: 9492 };
+const { list, check } = results();
+const numbers = { chats: CHATS, idleMs: IDLE_MS, cap: CAP, fakeCliMb: FAKE_MB };
+
+// ---------- fake CLIs (absolute node shebang: the scratch login shell has no nvm) ----------
+const BIN = join(DIR, 'bin');
+mkdirSync(BIN, { recursive: true });
+mkdirSync(join(DIR, 'home'), { recursive: true });
+const install = (name, src) => {
+  const body = readFileSync(join(ROOT, 'scripts/live', src), 'utf8').replace(/^#!.*\n/, '');
+  writeFileSync(join(BIN, name), `#!${process.execPath}\n${body}`);
+  chmodSync(join(BIN, name), 0o755);
+};
+install('claude', 'fake-claude-sdk.mjs');
+install('gemini', 'fake-gemini-acp.mjs');
+const CLAUDE_LOG = join(DIR, 'fake-claude.jsonl');
+const GEMINI_LOG = join(DIR, 'fake-gemini.jsonl');
+writeFileSync(CLAUDE_LOG, '');
+writeFileSync(GEMINI_LOG, '');
+const readLog = (f) => readFileSync(f, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+const ENV = {
+  IDX_FAKE_DRIVER: '0', IDX_CLAUDE_PATH: join(BIN, 'claude'), IDX_GEMINI_PATH: join(BIN, 'gemini'),
+  GEMINI_API_KEY: 'fake-key-never-sent', FAKE_CLAUDE_LOG: CLAUDE_LOG, FAKE_GEMINI_LOG: GEMINI_LOG, FAKE_CLI_MB: String(FAKE_MB),
+  IDX_CHAT_IDLE_STOP_MS: String(IDLE_MS), IDX_CHAT_MAX_LIVE: String(CAP), IDX_CHAT_CHECK_INTERVAL_MS: String(CHECK_MS),
+};
+
+// ---------- process accounting: every group a fake CLI leads (claude pid; gemini parent pid) and all its members ----------
+const ps = () => execFileSync('ps', ['-axo', 'pid=,ppid=,pgid=,rss=,command='], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
+  .split('\n').map((l) => /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(.*)$/.exec(l)).filter(Boolean)
+  .map((m) => ({ pid: +m[1], ppid: +m[2], pgid: +m[3], rssKb: +m[4], command: m[5] }));
+/** Fake CLI processes and everything in their groups (grandchildren whose leader already exited too). */
+function cliProcesses() {
+  const rows = ps();
+  const leaders = new Set(rows.filter((r) => r.command.includes(`${BIN}/`)).map((r) => r.pgid));
+  for (const e of readLog(CLAUDE_LOG)) if (e.event === 'start') leaders.add(e.pid);
+  for (const e of readLog(GEMINI_LOG)) if (e.event === 'parent') leaders.add(e.pid);
+  return rows.filter((r) => leaders.has(r.pgid) || r.command.includes(`${BIN}/`));
+}
+const groupsOf = (rows) => new Set(rows.map((r) => r.pgid));
+async function sample(label, run) {
+  const rows = cliProcesses();
+  const hostPid = run ? await run.main.eval('__idxWindows.hostPid()').catch(() => null) : null;
+  const hostRow = hostPid ? ps().find((r) => r.pid === hostPid) : undefined;
+  const s = {
+    cliProcesses: rows.length, cliGroups: groupsOf(rows).size, cliMb: Math.round(rows.reduce((a, r) => a + r.rssKb, 0) / 1024),
+    hostMb: hostRow ? Math.round(hostRow.rssKb / 1024) : null,
+  };
+  numbers[label] = s;
+  log(label, JSON.stringify(s));
+  return s;
+}
+const liveChatGroups = () => {
+  // A chat group = a fake claude (stream-json) or a fake gemini parent; probes are short and excluded by their args.
+  const rows = cliProcesses();
+  return rows.filter((r) => r.pid === r.pgid && r.command.includes(`${BIN}/`) && !r.command.includes('--version') && !r.command.includes('auth status'));
+};
+
+let run;
+let host;
+/** Host RPC with a deadline: a call that never answers fails the run instead of hanging it. */
+const rpc = async (dir) => {
+  const h = await hostRpc(dir);
+  return { close: h.close, call: (m, p, ms = 30_000) => Promise.race([h.call(m, p), new Promise((_, j) => setTimeout(() => j(new Error(`${m}: no answer in ${ms} ms`)), ms))]) };
+};
+try {
+  // ================= 1. launch =================
+  run = await launch(DIR, PORTS, ENV);
+  host = await rpc(DIR);
+  await until('host ready', () => host.call('host.ping', {}).then(() => true), 20_000);
+  await sleep(4000); // the model-list probe runs and exits
+  log('host pid', await run.main.eval('__idxWindows.hostPid()').catch((e) => String(e)));
+  const atLaunch = await sample('atLaunch', run);
+  check('launch: no chat CLI runs at launch (only a probe may, and it exits)', liveChatGroups().length === 0, atLaunch);
+
+  // ================= 2. open N chats =================
+  const proj = join(DIR, 'projects', 'alpha');
+  mkdirSync(proj, { recursive: true });
+  const project = await host.call('project.create', { path: proj });
+  const chats = [];
+  let peakLive = 0;
+  const watch = setInterval(() => { peakLive = Math.max(peakLive, liveChatGroups().length); }, 200);
+  const t0 = Date.now();
+  for (let i = 0; i < CHATS; i++) {
+    const gemini = i % 4 === 3;
+    const s = await host.call('session.create', { projectId: project.id, kind: gemini ? 'gemini' : 'claude', ...(gemini ? { profileId: 'gemini' } : {}) });
+    await host.call('session.send', { id: s.id, input: { text: `hello ${i}` } });
+    await until(`reply in chat ${i}`, async () => {
+      const m = await host.call('session.messages', { id: s.id });
+      return m.messages.some((x) => x.role === 'assistant');
+    }, 30_000);
+    chats.push({ id: s.id, kind: gemini ? 'gemini' : 'claude' });
+    peakLive = Math.max(peakLive, liveChatGroups().length);
+  }
+  numbers.openChatsMs = Date.now() - t0;
+  const lastUse = Date.now(); // the last reply: the newest chat's idle clock starts here
+  await sleep(1500);
+  clearInterval(watch);
+  const after = await sample('afterChats', run);
+  numbers.peakLiveChatGroups = peakLive;
+  check(`cap: never more than ${CAP} chat CLIs at once while opening ${CHATS} chats`, peakLive <= CAP, { peakLive });
+  check(`cap: ${CAP} or fewer chat CLIs after ${CHATS} chats`, liveChatGroups().length <= CAP, after);
+
+  // ================= 5. Diagnostics: Running now (before the idle period empties it) =================
+  const running = await host.call('processes.list', {});
+  const chatRows = running.processes.filter((p) => p.sessionId);
+  numbers.runningNow = { rows: chatRows.length, totalMb: Math.round(running.totalRssBytes / 1048576), idleStopMinutes: running.idleStopMinutes, maxLive: running.maxLive };
+  check('Diagnostics: Running now lists each live chat CLI with its chat and memory', chatRows.length === liveChatGroups().length && chatRows.every((p) => p.title && p.rssBytes > FAKE_MB * 1048576 * 0.5 && p.processCount >= 2), running.processes.map((p) => ({ k: p.kind, t: p.title, mb: Math.round(p.rssBytes / 1048576), n: p.processCount })));
+  const victim = chatRows[0];
+  const stop = await host.call('processes.stop', { sessionId: victim.sessionId });
+  await sleep(500);
+  check('Diagnostics: Stop frees that chat\'s CLI (its whole group)', stop.stopped && !ps().some((r) => r.pgid === victim.pid), { stop, pid: victim.pid });
+
+  // ================= 3. idle stop =================
+  let emptyAt = null;
+  for (;;) {
+    const n = liveChatGroups().length;
+    if (n === 0 && cliProcesses().length === 0) { emptyAt = Date.now(); break; }
+    if (Date.now() - lastUse > IDLE_MS + CHECK_MS * 3 + 10_000) break;
+    if (Date.now() - lastUse < IDLE_MS - 2000 && n === 0) { check('idle: no chat stops before the idle time', false, { atMs: Date.now() - lastUse }); break; }
+    await sleep(500);
+  }
+  numbers.idleStopAfterMs = emptyAt ? emptyAt - lastUse : null;
+  const afterIdle = await sample('afterIdle', run);
+  check(`idle: every chat CLI (and its grandchildren) stops ${IDLE_MS / 1000}s after last use (within a check interval + grace)`, emptyAt !== null && emptyAt - lastUse >= IDLE_MS - CHECK_MS && emptyAt - lastUse <= IDLE_MS + CHECK_MS * 2 + 4000, { ...afterIdle, stoppedAfterMs: numbers.idleStopAfterMs });
+  const statuses = (await host.call('session.list', { projectId: project.id })).map((s) => s.status);
+  check('idle: a stopped chat still reads as it did (done/idle, never error)', statuses.every((s) => s === 'done' || s === 'idle'), [...new Set(statuses)]);
+
+  // ================= 4. resume after stop =================
+  for (const kind of ['claude', 'gemini']) {
+    const c = chats.find((x) => x.kind === kind);
+    const before = await host.call('session.list', { projectId: project.id }).then((l) => l.find((s) => s.id === c.id));
+    const msgsBefore = (await host.call('session.messages', { id: c.id })).messages.length;
+    const since = Date.now();
+    await host.call('session.send', { id: c.id, input: { text: `back again ${kind}` } });
+    const replied = await until(`resumed reply (${kind})`, async () => (await host.call('session.messages', { id: c.id })).messages.filter((m) => m.role === 'assistant').length >= 2, 30_000).then(() => true, () => false);
+    const afterS = await host.call('session.list', { projectId: project.id }).then((l) => l.find((s) => s.id === c.id));
+    const starts = readLog(kind === 'claude' ? CLAUDE_LOG : GEMINI_LOG).filter((e) => e.event === 'start' && e.t >= since);
+    const ok = starts.length === 1 && starts[0].mode === (kind === 'claude' ? 'resume' : 'load')
+      && afterS.providerSessionId === before.providerSessionId
+      && (kind === 'claude' ? starts[0].sessionId === before.providerSessionId : before.providerSessionId.endsWith(starts[0].sessionId));
+    const msgs = (await host.call('session.messages', { id: c.id })).messages;
+    const count = (role) => msgs.filter((m) => m.role === role).length;
+    check(`resume (${kind}): the next message resumes the same conversation, history intact`, replied && ok && count('user') === 2 && count('assistant') === 2,
+      { starts, provider: before.providerSessionId, msgsBefore, msgsAfter: msgs.length, roles: msgs.map((m) => m.role), status: afterS.status, lastError: afterS.lastError });
+  }
+
+  // ================= 6. kill -9 the host with chats live =================
+  for (const c of chats.slice(0, 3)) await host.call('session.send', { id: c.id, input: { text: 'keep me alive' } });
+  await sleep(1500);
+  const doomed = groupsOf(cliProcesses());
+  const hostPid = await run.main.eval('__idxWindows.hostPid()');
+  numbers.beforeHostKill = { groups: doomed.size, processes: cliProcesses().length };
+  host.close();
+  process.kill(hostPid, 'SIGKILL');
+  const newPid = await until('host restarted by the supervisor', async () => {
+    const p = await run.main.eval('__idxWindows.hostPid()').catch(() => null);
+    return p && p !== hostPid ? p : null;
+  }, 45_000);
+  // The killed host's lockfile may still name its old port until the new one writes its own: retry the connect.
+  host = await until('new host answers', async () => {
+    const lock = JSON.parse(readFileSync(join(DIR, 'data', 'host.json'), 'utf8'));
+    if (lock.pid !== newPid) return null;
+    const h = await rpc(DIR);
+    await h.call('host.ping', {}, 5000);
+    return h;
+  }, 30_000);
+  const leftover = await until('old groups gone', () => { const l = ps().filter((r) => doomed.has(r.pgid)); return l.length === 0 ? [] : null; }, 20_000).catch(() => ps().filter((r) => doomed.has(r.pgid)));
+  numbers.afterHostKill = { oldHost: hostPid, newHost: newPid, leftover: leftover.length };
+  check('kill -9 host: after the next start no process of the old host\'s chat groups remains', leftover.length === 0, leftover.map((r) => r.command.slice(0, 120)));
+
+  // ================= 7. quit =================
+  for (const c of chats.slice(3, 5)) await host.call('session.send', { id: c.id, input: { text: 'one more before quit' } });
+  await sleep(1500);
+  numbers.beforeQuit = { processes: cliProcesses().length };
+  host.close();
+  await run.close();
+  run = null;
+  await sleep(500);
+  const afterQuit = cliProcesses();
+  const helpers = ps().filter((r) => r.command.includes('spawn-helper') && r.command.includes(ROOT));
+  numbers.afterQuit = { cliProcesses: afterQuit.length, spawnHelpers: helpers.length };
+  check('quit: zero CLI processes (and no spawn-helper of this checkout) remain', afterQuit.length === 0 && helpers.length === 0, { cli: afterQuit.map((r) => r.command.slice(0, 120)), helpers: helpers.length });
+} catch (err) {
+  check('run completed', false, String(err?.stack ?? err));
+} finally {
+  try { host?.close(); } catch { /* gone */ }
+  try { await run?.close(); } catch { /* gone */ }
+  // Electron's helpers exit a moment after the main process; give them that moment before calling anything a leak.
+  for (let i = 0; i < 20 && ps().some((r) => r.command.includes(DIR)); i++) await sleep(250);
+  const left = killLeftovers(DIR);
+  if (left.length > 0) check('teardown: nothing of this run outlives it', false, left.map((r) => r.command.slice(0, 120)));
+  writeFileSync(join(OUT, 'lifecycle-results.json'), JSON.stringify({ numbers, checks: list }, null, 2));
+  if (args.includes('--keep')) log(`scratch kept: ${DIR}`); else rmSync(DIR, { recursive: true, force: true });
+}
+const failed = list.filter((c) => !c.ok);
+log(`numbers: ${JSON.stringify(numbers)}`);
+log(`${list.length - failed.length}/${list.length} checks passed; results in ${OUT}`);
+process.exit(failed.length === 0 ? 0 : 1);

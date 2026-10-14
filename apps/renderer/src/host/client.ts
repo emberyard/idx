@@ -178,6 +178,7 @@ const T: Partial<Record<keyof RpcMap, Translator>> = {
   'session.rename': { params: (p: { sessionId: string; title: string }) => ({ id: p.sessionId, title: p.title }) },
   'session.archive': { params: (p: { sessionId: string }) => ({ id: p.sessionId }) },
   'session.resume': { params: (p: { sessionId: string }) => ({ id: p.sessionId }) },
+  'session.release': { params: (p: { sessionId: string }) => ({ id: p.sessionId }) },
   'session.unarchive': { params: (p: { sessionId: string }) => ({ id: p.sessionId }) },
   'session.fork': { params: (p: { sessionId: string }) => ({ id: p.sessionId }) },
   'session.setPinned': { params: (p: { sessionId: string; pinned: boolean }) => ({ id: p.sessionId, pinned: p.pinned }) },

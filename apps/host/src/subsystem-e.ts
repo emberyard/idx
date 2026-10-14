@@ -10,6 +10,7 @@ import type { DriverRegistry } from '@idx/protocol/driver';
 import type { RpcServer } from '@idx/protocol/rpc/server';
 import { join } from 'node:path';
 import { nodePtySpawn, TerminalStore, type SpawnFn } from '@idx/salvage-pty';
+import { trackedPtySpawn } from './proc/child-registry.js';
 import type { Log } from './context.js';
 import { invalid } from './errors.js';
 import { FilesService, NotAFileError, PathOutsideRootError } from './files/files-service.js';
@@ -111,7 +112,8 @@ export function registerSubsystemE(ctx: SubsystemEContext): SubsystemE {
     } } : {}),
     // Real probes only for real PTYs (a test's fake pid must never be looked up on this Mac).
     probe: ctx.probe ?? (store && !ctx.spawn ? createTtyProbe() : undefined),
-    spawn: ctx.spawn ?? nodePtySpawn,
+    // IDX-158: real shells are tracked (reaped after a crash; a kill that does not take is followed by SIGKILL).
+    spawn: ctx.spawn ?? trackedPtySpawn(nodePtySpawn),
     emit: (event, payload) => ctx.server.broadcast(event, payload),
     profileEnv: (id) => ctx.profileEnv(id),
     profileEnvUnset: ctx.profileEnvUnset,

@@ -915,6 +915,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
           break;
         case 'chat':
           pushClosed({ kind: 'chat', projectId: step.projectId, sessionId: step.sessionId });
+          // ticket 157: a closed chat frees its CLI (unless it is busy); ⌘⇧T and the next message resume the conversation.
+          if (step.sessionId) void client.call('session.release', { sessionId: step.sessionId }).catch(() => undefined);
           selectSession(step.projectId, null);
           set({ view: 'chat' });
           focusComposer();

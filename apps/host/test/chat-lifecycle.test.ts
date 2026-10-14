@@ -1,0 +1,111 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { pickStops } from '../src/sessions/chat-lifecycle.js';
+import { makeSessionEnv, type SessionEnv } from './session-env.js';
+
+const MIN = 60_000;
+
+describe('IDX-157 pickStops (policy)', () => {
+  const c = (id: string, lastUsed: number, now: number, busy?: string) => ({ id, lastUsed, idleMs: now - lastUsed, ...(busy ? { busy } : {}) });
+
+  it('stops chats idle past the limit, never a busy one; 0 = never', () => {
+    const now = 100 * MIN;
+    const live = [c('a', now - 11 * MIN, now), c('b', now - 2 * MIN, now), c('w', now - 50 * MIN, now, 'working')];
+    expect(pickStops(live, { idleStopMs: 10 * MIN, maxLive: 6 })).toEqual({ idle: ['a'], overCap: [] });
+    expect(pickStops(live, { idleStopMs: 0, maxLive: 6 })).toEqual({ idle: [], overCap: [] });
+  });
+
+  it('over the cap: least recently used non-busy first; busy ones push the cap rather than stop', () => {
+    const now = 100 * MIN;
+    const live = [c('old', now - 9 * MIN, now), c('mid', now - 5 * MIN, now), c('new', now - MIN, now), c('busy', now - 30 * MIN, now, 'waiting for you')];
+    expect(pickStops(live, { idleStopMs: 10 * MIN, maxLive: 2 }).overCap).toEqual(['old', 'mid']);
+    expect(pickStops([c('x', 0, now, 'working'), c('y', 0, now, 'working')], { idleStopMs: 10 * MIN, maxLive: 1 }).overCap).toEqual([]);
+  });
+});
+
+describe('IDX-157 session lifecycle', () => {
+  let env: SessionEnv;
+  afterEach(() => env?.cleanup());
+  const make = (idleMin = 10, maxLive = 6) => makeSessionEnv({ autoReply: true, lifecycle: { idleStopMs: () => idleMin * MIN, maxLive: () => maxLive } });
+  const chat = async (text = 'hi') => {
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    await env.sessions.send(s.id, { text });
+    return s.id;
+  };
+
+  it('an idle chat stops after N minutes and resumes on the next send with the same conversation', async () => {
+    env = make();
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    expect(env.sessions.liveChats().map((c) => c.id)).toEqual([s.id]); // a new chat is one you just opened
+    await env.sessions.send(s.id, { text: 'one' });
+    const first = env.lastDriver();
+    const provider = env.sessions.get(s.id).providerSessionId;
+    env.tick(9 * MIN);
+    expect(await env.sessions.lifecycleTick()).toEqual([]);
+    env.tick(2 * MIN);
+    expect(await env.sessions.lifecycleTick()).toEqual([s.id]);
+    expect(first.calls.some((c) => c.method === 'stop')).toBe(true);
+    expect(env.sessions.isLive(s.id)).toBe(false);
+    expect(env.sessions.get(s.id).status).toBe('done'); // a lifecycle stop never changes how the chat reads
+    await env.sessions.send(s.id, { text: 'two' });
+    expect(env.lastDriver()).not.toBe(first);
+    expect(env.lastDriver().resumedFrom).toEqual({ providerSessionId: provider, fork: false });
+    expect(env.sessions.get(s.id).providerSessionId).toBe(provider);
+    const texts = env.sessions.messages(s.id).messages.filter((m) => m.role === 'user').map((m) => (m.parts[0] as { text: string }).text);
+    expect(texts).toEqual(['one', 'two']);
+  });
+
+  it('a quiet stop ignores the driver\'s own idle status (Gemini emits one): "done" stays done', async () => {
+    env = makeSessionEnv({ autoReply: true, lifecycle: { idleStopMs: () => MIN, maxLive: () => 6 }, configure: (d) => {
+      d.stop = async () => { d.calls.push({ method: 'stop', args: [] }); d.events.emit('status', { status: 'idle' }); };
+    } });
+    const id = await chat();
+    expect(env.sessions.get(id).status).toBe('done');
+    env.tick(2 * MIN);
+    await env.sessions.lifecycleTick();
+    expect(env.sessions.get(id).status).toBe('done');
+  });
+
+  it('never stops a chat mid-turn, waiting on a permission, or running a background task', async () => {
+    env = makeSessionEnv({ autoReply: false, permissionPrefix: '!', lifecycle: { idleStopMs: () => MIN, maxLive: () => 6 } });
+    const working = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    await env.sessions.send(working.id, { text: 'go' });
+    env.lastDriver().events.emit('status', { status: 'working' });
+    const asking = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    await env.sessions.send(asking.id, { text: '! rm -rf build' });
+    const tasking = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    await env.sessions.send(tasking.id, { text: 'bg' });
+    env.lastDriver().events.emit('message', { id: 'task:t1', sessionId: tasking.id, role: 'system', ts: env.deps.now(),
+      parts: [{ type: 'task', taskId: 't1', taskType: 'local_bash', description: 'watch', status: 'running', background: true, startedAt: env.deps.now() }] });
+    env.tick(30 * MIN);
+    expect(await env.sessions.lifecycleTick()).toEqual([]);
+    const busy = Object.fromEntries(env.sessions.liveChats().map((c) => [c.id, c.busy]));
+    expect(busy).toEqual({ [working.id]: 'working', [asking.id]: 'waiting for you', [tasking.id]: 'background task running' });
+  });
+
+  it('the cap: starting one more stops the least recently used idle chat', async () => {
+    env = make(60, 3);
+    const ids: string[] = [];
+    for (let i = 0; i < 3; i++) { env.tick(MIN); ids.push(await chat()); }
+    env.tick(MIN);
+    await env.sessions.send(ids[0]!, { text: 'touch the oldest' }); // now ids[1] is the least recently used
+    env.tick(MIN);
+    const fourth = await chat();
+    await new Promise((r) => setTimeout(r, 0));
+    const live = env.sessions.liveChats().map((c) => c.id).sort();
+    expect(live).toEqual([ids[0]!, ids[2]!, fourth].sort());
+    expect(env.sessions.get(ids[1]!).status).toBe('done');
+  });
+
+  it('release (⌘W): stops an idle chat, keeps a busy one; Diagnostics Stop forces it', async () => {
+    env = makeSessionEnv({ autoReply: false, lifecycle: { idleStopMs: () => 10 * MIN, maxLive: () => 6 } });
+    const id = (await env.sessions.create({ projectId: env.projectId, kind: 'claude' })).id;
+    await env.sessions.send(id, { text: 'x' });
+    env.lastDriver().events.emit('status', { status: 'working' });
+    expect(await env.sessions.release(id)).toEqual({ stopped: false, reason: 'working' });
+    expect(env.sessions.isLive(id)).toBe(true);
+    expect(await env.sessions.release(id, { force: true })).toEqual({ stopped: true });
+    expect(env.sessions.isLive(id)).toBe(false);
+    expect(env.sessions.get(id).status).toBe('idle');
+    expect(await env.sessions.release(id)).toEqual({ stopped: false, reason: 'not running' });
+  });
+});
