@@ -69,6 +69,7 @@ export const IPC_ARGS = {
   [IPC.windowList]: z.tuple([]),
   [IPC.windowOpenNew]: z.tuple([z.array(ProjectId).max(IPC_LIMITS.projectsPerWindow).optional()]),
   [IPC.windowProjectMenu]: z.tuple([ProjectId]),
+  [IPC.displaySetZoom]: z.tuple([z.number().finite()]),
   [IPC.windowFocusProject]: z.tuple([ProjectId]),
   [IPC.windowOpenPlace]: z.tuple([ProjectId, z.object({ mode: z.enum(['default', 'newWindow', 'bringHere']).optional(), newWindow: z.boolean().optional(), sessionId: z.string().min(1).optional(), newChat: z.boolean().optional() })]),
   [IPC.windowReopenClosed]: z.tuple([]),

@@ -158,6 +158,8 @@ export interface IdxBridge {
   readonly platform: string;
   /** Fires when the host restarted on a new port/token; reconnect with the new info. */
   onHost(cb: (host: HostInfo) => void): Unsubscribe;
+  /** IDX-211: Display size. Sets this window's page zoom (clamped by main); resolves to the factor applied. */
+  readonly display: { setZoom(factor: number): Promise<number> };
   readonly window: {
     getState(): Promise<WindowState | null>;
     /** The only way the renderer persists projectIds / activeProjectId / layout. */

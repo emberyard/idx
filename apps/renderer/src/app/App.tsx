@@ -44,6 +44,7 @@ import { useReconnectNotice } from './useReconnectNotice';
 import { productName } from '../lib/productName';
 import { DevTestHook } from './DevTestHook';
 import { runShortcut, shortcutForKey, shortcutForMenuCommand, type ShortcutId } from '../keys/shortcuts';
+import { useDisplaySize } from '../display/useDisplaySize';
 import { ViewWindow } from '../views/ViewWindow';
 import { useObservability } from '../obs/useObservability';
 import { ReportIssueDialog } from '../obs/ReportIssueDialog';
@@ -280,6 +281,7 @@ function Wired({ client, store: injectedStore, queued }: { client: HostClient; s
 }
 
 export function App({ client, store, connect = defaultConnect }: { client?: HostClient; store?: IdxStore; connect?: Connect } = {}) {
+  useDisplaySize(); // ticket 211: Display size: the window's page zoom, from Settings (every window kind, even while it starts)
   const [queued] = useState<Queued[]>(() => []);
   const [endpoint, setEndpoint] = useState<Endpoint | null>(() =>
     client || preload().hostReady === false ? null : { port: preload().hostPort, token: preload().hostToken });
