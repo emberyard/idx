@@ -74,10 +74,12 @@ has no signing identity.
 
 ## Release
 
-No separate bump PR. The version bump rides in the LAST fix PR of the release (all `package.json` versions, plus the
-status line in `CLAUDE.md`), so squash-merging that PR puts the release version on `main` in one commit.
+The version bump is its own small PR, as v0.1.21 and v0.1.22 did (`IDX-194`, `IDX-215`): feature and fix PRs never
+bump the version. When the fixes for a release are merged, one bump PR (titled with its own ticket key, for example
+`IDX-215 Release v0.1.22: version bump`) changes `version` in every `package.json` and the status line in `CLAUDE.md`,
+and is squash-merged like any other PR.
 
-1. In the last fix PR, bump `version` in every `package.json` (the Release workflow fails if `apps/desktop` differs from the tag).
+1. In the bump PR, set `version` in every `package.json` (the Release workflow fails if `apps/desktop` differs from the tag).
 2. Wait for CI on the squash commit on `main` to finish green (the `gate` check).
 3. Tag that commit and push the tag: `git tag v<version> <sha> && git push origin v<version>`.
 4. `.github/workflows/release.yml` runs on the self-hosted macOS ARM64 runner: install, typecheck, build, then the
