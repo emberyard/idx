@@ -155,6 +155,10 @@ export interface IdxState {
   dedicatedProjectId: string | null;
   /** ticket 76: the projects each window holds (host `window.list` + `window.changed`): "open in any window" for Active. */
   openByWindow: Record<string, string[]>;
+  /** ticket 165: which windows are locked to their one project (from main; for the "Move to Window" lists). */
+  windowLocks: Record<string, boolean>;
+  /** ticket 165: a move or Bring Here targeted this locked window: the project to ask about ("Unlock this window to add it?"). */
+  unlockFor: string | null;
   /** ticket 112: whose chats the All chats page lists (a project id, or null = quick chats) while `view` is 'chats'. */
   chatsFor: string | null;
   /** ticket 63 / ticket 113: the project whose terminal chats the Import dialog lists (any place's menu opens it). */
@@ -226,6 +230,8 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     nav: DEFAULT_NAV,
     dedicatedProjectId: null,
     openByWindow: {},
+    windowLocks: {},
+    unlockFor: null,
     chatsFor: null,
     importFor: null,
     archiveRev: 0,

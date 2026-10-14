@@ -117,6 +117,9 @@ describe('windowTitle (IDX-41, IDX-159)', () => {
   it('is the project name for a project window, whichever chat is open (the Dock lists windows by it)', () => {
     expect(windowTitle({ ...base, activeProjectId: 'p1', activeSessionByProject: { p1: 's1' } }, 'IDX')).toBe('idx');
     expect(windowTitle({ ...base, activeProjectId: 'p1' }, 'IDX')).toBe('idx');
+    // ticket 165: a group window reads "A + 2 more" (archived and quick chats do not count).
+    expect(windowTitle({ ...base, activeProjectId: 'p1', windowProjectIds: ['p1', 'p3', 'p4', 'p2'] }, 'IDX')).toBe('idx + 2 more');
+    expect(windowTitle({ ...base, activeProjectId: 'p1', windowProjectIds: ['p1'] }, 'IDX')).toBe('idx');
   });
   it('is the chat alone for a quick chat (its folder name means nothing), else the product name', () => {
     expect(windowTitle({ ...base, activeProjectId: 'p2', activeSessionByProject: { p2: 's2' } }, 'IDX')).toBe('Explain DMG layouts');

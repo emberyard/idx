@@ -14,6 +14,7 @@ function setup() {
   const owners: Record<string, string> = { p1: 'w1', p2: 'w2' };
   const d: IpcDeps = {
     windows: {
+      list: vi.fn(() => []), setLocked: vi.fn(() => ({ ok: true as const })),
       getState: vi.fn(() => undefined),
       update: vi.fn(),
       moveProject: vi.fn(() => ({ ok: true as const, windowId: 'w2' })),
@@ -71,7 +72,7 @@ describe('registerIpc', () => {
     call(IPC.windowUpdate, ev(), { activeProjectId: 'p1' });
     expect(d.windows.update).toHaveBeenCalledWith('w1', { activeProjectId: 'p1' });
     expect(call(IPC.windowMoveProject, ev(), 'p1', 'new')).toEqual({ ok: true, windowId: 'w2' });
-    expect(d.windows.moveProject).toHaveBeenCalledWith('p1', 'new');
+    expect(d.windows.moveProject).toHaveBeenCalledWith('p1', 'new', {});
     call(IPC.windowProjectMenu, ev(), 'p1');
     expect(d.showProjectMenu).toHaveBeenCalledWith('w1', 'p1');
   });
@@ -88,7 +89,10 @@ describe('registerIpc', () => {
     expect(await call(IPC.windowOpenPlace, ev(), 'p2', { sessionId: 's1' })).toEqual({ windowId: 'w2', here: false });
     expect(d.windows.openPlace).toHaveBeenCalledWith('p2', 'w1', { sessionId: 's1' });
     await call(IPC.windowOpenPlace, ev(), 'p9', { newWindow: true });
-    expect(d.windows.openPlace).toHaveBeenLastCalledWith('p9', 'w1', { newWindow: true });
+    await call(IPC.windowOpenPlace, ev(), 'p8', { mode: 'bringHere' });
+    expect(d.windows.openPlace).toHaveBeenLastCalledWith('p8', 'w1', { mode: 'bringHere' });
+    await call(IPC.windowOpenPlace, ev(), 'p9', { newWindow: true });
+    expect(d.windows.openPlace).toHaveBeenLastCalledWith('p9', 'w1', { mode: 'newWindow' });
   });
   it('IDX-53: close-self closes the asking window through main (the close button path), never another one', async () => {
     const { d, call, ev } = setup();

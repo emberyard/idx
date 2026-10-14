@@ -23,7 +23,8 @@ import { STATE, clickButton, hostRpc, killLeftovers, launch, log, rendererFor, r
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-switch-'));
 mkdirSync(OUT, { recursive: true });
 const DIR = mkdtempSync(join(tmpdir(), 'idx-switch-scratch-'));
-const PORTS = { cdp: 9471, inspector: 9472 };
+const PORT0 = Number(process.env.IDX_LIVE_PORT ?? 9471); // other agents run live tests at the same time: set IDX_LIVE_PORT to a free pair
+const PORTS = { cdp: PORT0, inspector: PORT0 + 1 };
 const { list, check } = results();
 const chatShown = (st, title) => !!st && st.view && st.viewKind === 'session' && !st.home && !st.quickHome && st.composer && st.text.includes(title);
 const ready = (c) => until('window ready', () => c.eval(`!!window.idx && (!!document.querySelector('[data-placement], [data-home], [data-testid=view-window]') || /open in its own window/i.test(document.body.innerText)) && !document.querySelector('[aria-label^="Starting"]')`))
@@ -52,6 +53,7 @@ const newWindowId = async (main, before) => until('new window', async () => (awa
 const windowIds = async (main) => new Set((await main.eval('__idxWindows.list()')).map((w) => w.id));
 
 let run;
+let placementExpected = null;
 try {
   // ---------- first launch ----------
   run = await launch(DIR, PORTS);
@@ -312,6 +314,8 @@ try {
     const dwId = await newWindowId(run.main, before);
     const DW = await rendererFor(PORTS, dwId);
     await ready(DW);
+    // Ticket 165: only a LOCKED project window closes with its last tab (an unlocked one stays on the empty state).
+    await run.main.eval(`__idxWindows.setLocked(${JSON.stringify(dwId)}, true)`);
     await sleep(800);
     const countDelta = async () => (await host.call('session.list', { projectId: p4.id })).filter((x) => !x.archived).length;
     const n0 = await countDelta();
@@ -331,7 +335,7 @@ try {
       await cmdWInPage(DW).catch(() => null);
       await sleep(700);
     }
-    check('⌘W in a project window ends by closing that window', !(await windowIds(run.main)).has(dwId));
+    check('⌘W in a LOCKED project window ends by closing that window', !(await windowIds(run.main)).has(dwId));
     const dSess = await sessionRow(p4.id, s4.id);
     check('…its chats are untouched (not archived)', dSess && !dSess.archived, dSess && { archived: dSess.archived });
 
@@ -414,6 +418,61 @@ try {
     await M.shot(join(OUT, 'sandbox-projects.png'));
   }
 
+  // ---------- placement (ticket 165): windows are containers, one project = one window, the lock is opt-in ----------
+  {
+    const W = (expr) => run.main.eval(expr);
+    const place = (pid, from, mode) => W(`__idxWindows.place(${JSON.stringify(pid)}, ${JSON.stringify(from)}, ${JSON.stringify(mode)})`);
+    const move = (pid, to, unlock = false) => W(`__idxWindows.move(${JSON.stringify(pid)}, ${JSON.stringify(to)}, ${unlock})`);
+    const wins = async () => Object.fromEntries((await W('__idxWindows.placement()')).map((w) => [w.id, w]));
+    const holders = async (pid) => Object.values(await wins()).filter((w) => w.projectIds.includes(pid)).map((w) => w.id);
+    const tabNames = (c) => c.eval(`[...document.querySelectorAll('[role=tablist][aria-label="Projects"] [role=tab]')].map((t) => t.innerText.trim())`);
+    const [pa, pb, pc, pd] = [await mkProject('place-a'), await mkProject('place-b'), await mkProject('place-c'), await mkProject('place-d')];
+    // 1. group two projects in one window: open nowhere + not locked = a tab here; the window title becomes "A + 1 more".
+    await W(`__idxWindows.adopt(${JSON.stringify(first.id)}, ${JSON.stringify(pa.id)})`);
+    const r1 = await place(pb.id, first.id, 'default');
+    await W(`__idxWindows.adopt(${JSON.stringify(first.id)}, ${JSON.stringify(pb.id)})`);
+    await sleep(800);
+    const names = await tabNames(M);
+    const title = await W(`__idxWindows.title(${JSON.stringify(first.id)})`);
+    check('placement: default open from an unlocked window = a tab here (two projects in one window, title "A + n more")',
+      r1.here === true && names.some((n) => /place-a/.test(n)) && names.some((n) => /place-b/.test(n)) && /\+ \d+ more$/.test(title ?? ''), { r1, names, title });
+    // 2. ⌘↵: a third project opens in a NEW window, unlocked.
+    const before = await windowIds(run.main);
+    const r2 = await place(pc.id, first.id, 'newWindow');
+    const w2 = r2.windowId;
+    check('placement: ⌘↵ opens in a new window that is NOT locked', r2.here === false && !before.has(w2) && (await W('__idxWindows.placement()')).find((w) => w.id === w2)?.locked === false, r2);
+    // 3. lock it: a default open from it goes to another new window; the locked window keeps only its project.
+    await W(`__idxWindows.setLocked(${JSON.stringify(w2)}, true)`);
+    const r3 = await place(pd.id, w2, 'default');
+    const w3 = r3.windowId;
+    const st3 = await wins();
+    check('placement: from a locked window a default open goes to a new window', r3.here === false && w3 !== w2 && st3[w2].projectIds.join() === pc.id && st3[w3].projectIds.join() === pd.id && st3[w2].locked === true, st3);
+    // 4. open elsewhere = focus (never a copy); moving into a locked window asks to unlock, in that window.
+    const r4 = await place(pc.id, first.id, 'default');
+    check('placement: a project open elsewhere is focused, never duplicated', r4.windowId === w2 && r4.here === false && (await holders(pc.id)).join() === w2, r4);
+    const W2 = await rendererFor(PORTS, w2);
+    await ready(W2);
+    const mv = await move(pb.id, w2);
+    const asked = await until('unlock question', () => W2.eval(`/Unlock this window to add it\\?/.test(document.body.innerText)`), 6000).catch(() => false);
+    check('placement: moving into a locked window asks "Unlock this window to add it?" and moves nothing', mv.ok === false && mv.needsUnlock === true && asked && (await holders(pb.id)).join() === first.id, { mv, asked });
+    await clickButton(W2, '^Unlock and move');
+    await sleep(1200);
+    const st4 = await wins();
+    check('placement: Unlock and move unlocks the window and moves the project; the source keeps its other tab', st4[w2].locked === false && st4[w2].projectIds.includes(pb.id) && st4[first.id].projectIds.includes(pa.id) && !st4[first.id].projectIds.includes(pb.id), st4);
+    // 5. Move to Window; Bring Here (a MOVE, not a copy); an emptied window stays open.
+    await move(pc.id, w3);
+    const r5 = await place(pd.id, first.id, 'bringHere');
+    const st5 = await wins();
+    check('placement: Move to Window and Bring Here MOVE (one holder each); the emptied-and-left window stays open',
+      r5.here === false && (await holders(pd.id)).join() === first.id && (await holders(pc.id)).join() === w3 && Object.keys(st5).includes(w3), st5);
+    await sleep(500);
+    check('placement: the group window now shows the brought tab', (await tabNames(M)).some((n) => /place-d/.test(n)), await tabNames(M));
+    // 6. lock the window that holds place-c; everything is recorded for the relaunch check.
+    await W(`__idxWindows.setLocked(${JSON.stringify(w3)}, true)`);
+    placementExpected = Object.fromEntries(Object.entries(await wins()).map(([id, w]) => [id, { projects: w.projectIds, locked: w.locked }]));
+    await sleep(1500); // the persister settles
+  }
+
   // ---------- many project tabs (the 15-tab blank window found during the v0.1.13 checks) ----------
   for (let i = 1; i <= 16; i++) {
     const p = await mkProject(`tab-${String(i).padStart(2, '0')}-with-a-long-project-name`);
@@ -439,6 +498,13 @@ try {
     return wins.find((w) => w.kind === 'view') ?? null;
   }, 20000).catch(() => null);
   check('relaunch: the pop-out window is restored', !!restored, await run.main.eval('__idxWindows.list()'));
+  if (placementExpected) {
+    const now = Object.fromEntries((await run.main.eval('__idxWindows.placement()')).map((w) => [w.id, { projects: w.projectIds, locked: w.locked }]));
+    const ok = Object.entries(placementExpected).every(([id, e]) => now[id] && now[id].locked === e.locked && e.projects.every((x) => now[id].projects.includes(x)));
+    check('relaunch: window groupings and the lock come back (ticket 165)', ok, { placementExpected, now });
+    const dup = Object.values(now).flatMap((w) => w.projects);
+    check('relaunch: no project is in two windows', new Set(dup).size === dup.length, now);
+  }
   if (restored) {
     const R = await rendererFor(PORTS, restored.id);
     await ready(R);
@@ -465,8 +531,9 @@ try {
 } finally {
   if (run) await run.close();
   // IDX-158: anything of this run still alive is a leak (spawn-helpers stuck before their exec included).
+  await sleep(2500); // Chromium's crashpad handler exits a moment after the app does
   const left = killLeftovers(DIR);
-  check('teardown: no process of this run outlives it', left.length === 0, left.map((r) => r.command.slice(0, 120)));
+  check('teardown: no process of this run outlives it', left.length === 0, left.map((r) => r.command.slice(-200)));
 }
 writeFileSync(join(OUT, 'switch-test.json'), JSON.stringify(list, null, 2));
 const passed = list.filter((r) => r.ok).length;

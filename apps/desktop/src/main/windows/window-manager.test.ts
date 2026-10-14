@@ -102,16 +102,16 @@ describe('WindowManager moves', () => {
     expect(calls.sort()).toEqual(['save:w1:p1', 'save:w3:p3,p2']);
   });
 
-  it('closes and empties (tombstones) a window emptied by a move', async () => {
-    const { wm, calls, handle } = await restored();
+  it('IDX-165: a window emptied by a move stays open on the empty state (nothing closes behind the user)', async () => {
+    const { wm, handle } = await restored();
     const events: string[] = [];
     wm.onEvent((e) => events.push(e.type));
     expect(wm.moveProject('p3', 'w1', { index: 0 })).toEqual({ ok: true, windowId: 'w1' });
-    expect(handle('w3').isDestroyed()).toBe(true);
-    expect(calls).toContain('save:w3:');
-    expect(wm.count()).toBe(1);
+    expect(handle('w3').isDestroyed()).toBe(false);
+    expect(wm.getState('w3')).toMatchObject({ projectIds: [], activeProjectId: null, layout: { emptyHome: true } });
+    expect(wm.count()).toBe(2);
     expect(wm.getState('w1')!.projectIds).toEqual(['p3', 'p1', 'p2']);
-    expect(events).toEqual(['project-moved', 'closed']);
+    expect(events).toEqual(['project-moved']);
   });
 
   it('tears a project off into a new window at the drop point', async () => {
@@ -140,7 +140,8 @@ describe('WindowManager moves', () => {
     const { wm, handle } = await restored();
     wm.update('w1', { projectIds: ['p1', 'p2', 'p3'], activeProjectId: 'p3' });
     expect(wm.getState('w1')).toMatchObject({ projectIds: ['p1', 'p2', 'p3'], activeProjectId: 'p3' });
-    expect(handle('w3').isDestroyed()).toBe(true);
+    expect(wm.getState('w3')?.projectIds).toEqual([]);
+    void handle;
   });
 });
 
@@ -196,8 +197,8 @@ describe('IDX-89 archiving a project closes its own project window', () => {
     const projects = [proj('p1'), proj('p2'), proj('p3')];
     const s = setup([win('w1', ['p1'])], projects);
     await s.wm.restore();
-    const pw = s.wm.openPlace('p3', 'w1', { newWindow: true }).windowId;
-    expect(s.wm.roleOf(pw)).toBe('project');
+    const pw = s.wm.openPlace('p3', 'w1', { mode: 'newWindow' }).windowId;
+    expect(s.wm.getState(pw)?.projectIds).toEqual(['p3']);
     s.calls.length = 0;
     // The renderer archives p3 on the host, then closes its window (window.close() → a user close).
     projects[2] = proj('p3', true);
@@ -205,7 +206,6 @@ describe('IDX-89 archiving a project closes its own project window', () => {
     await s.persister.flush();
     expect(s.calls).toContain(`save:${pw}:`);
     expect(s.wm.count()).toBe(1);
-    expect(s.wm.roleOf('w1')).toBe('main');
     expect(await s.wm.reopenClosed()).toBeUndefined();
     expect(s.wm.count()).toBe(1);
   });
@@ -323,30 +323,89 @@ describe('Polish A verifier follow-ups', () => {
   });
 });
 
-describe('IDX-76 window roles and the one open rule', () => {
+describe('IDX-165 placement: windows are containers, the lock is opt-in, one project = one window', () => {
   const two = async () => {
     const s = setup([win('w1', ['p1', 'p2'], 'p1')], [proj('p1'), proj('p2'), proj('p3'), proj('p4')]);
     await s.wm.restore();
     return s;
   };
-  it('a restored ordinary window is main; "Open in own window" makes a project window that holds the role in its layout', async () => {
-    const { wm } = await two();
-    expect(wm.roleOf('w1')).toBe('main');
-    const out = wm.moveProject('p2', 'new');
-    expect(out.ok).toBe(true);
-    const id = (out as { windowId: string }).windowId;
-    expect(wm.roleOf(id)).toBe('project');
-    expect(wm.getState(id)?.layout).toEqual({ dedicatedProjectId: 'p2' });
-    expect(wm.moveProject('p4', 'new')).toMatchObject({ ok: true });
-  });
-  it('the role survives a renderer layout save that does not mention it', async () => {
+  const holders = (wm: WindowManager, p: string): string[] => wm.list().filter((w) => w.projectIds.includes(p)).map((w) => w.id);
+
+  it('a window torn off or opened for a project is an ordinary UNLOCKED window', async () => {
     const { wm } = await two();
     const id = (wm.moveProject('p2', 'new') as { windowId: string }).windowId;
-    wm.update(id, { layout: { nav: { expanded: [] } } });
-    expect(wm.getState(id)?.layout).toEqual({ nav: { expanded: [] }, dedicatedProjectId: 'p2' });
-    expect(wm.roleOf(id)).toBe('project');
+    expect(wm.isLocked(id)).toBe(false);
+    expect(wm.getState(id)?.layout).toBeNull();
+    expect(wm.moveProject('p1', id)).toMatchObject({ ok: true }); // a second project can join it
+    expect(wm.getState(id)?.projectIds).toEqual(['p2', 'p1']);
   });
-  it('rule 1: a project open anywhere is focused, never duplicated (here when it is the asking window)', async () => {
+  it('windows saved before IDX-165 (with the old dedicated role) migrate UNLOCKED and the old key is dropped', async () => {
+    const saved: SavedWindow = { ...win('w1', ['p1']), layout: { dedicatedProjectId: 'p1', nav: { expanded: [] } } };
+    const s = setup([saved], [proj('p1'), proj('p2')]);
+    await s.wm.restore();
+    expect(s.wm.isLocked('w1')).toBe(false);
+    expect(s.wm.getState('w1')?.layout).toEqual({ nav: { expanded: [] } });
+    expect(s.wm.moveProject('p2', 'w1')).toMatchObject({ ok: false }); // p2 is not open anywhere: nothing to move
+  });
+  it('the lock is main\'s: needs exactly one project, survives a renderer layout save, and the renderer cannot set it', async () => {
+    const { wm } = await two();
+    expect(wm.setLocked('w1', true)).toMatchObject({ ok: false }); // two projects
+    const id = (wm.moveProject('p2', 'new') as { windowId: string }).windowId;
+    expect(wm.setLocked(id, true)).toEqual({ ok: true });
+    expect(wm.getState(id)?.layout).toEqual({ windowLocked: true, dedicatedProjectId: 'p2' });
+    wm.update(id, { layout: { nav: { expanded: [] } } });
+    expect(wm.isLocked(id)).toBe(true);
+    wm.update('w1', { layout: { windowLocked: true, dedicatedProjectId: 'p1' } });
+    expect(wm.isLocked('w1')).toBe(false);
+    expect(wm.setLocked(id, false)).toEqual({ ok: true });
+    expect(wm.isLocked(id)).toBe(false);
+  });
+  it('a lock does not outlive its one project (closing the tab, or moving it out, unlocks)', async () => {
+    const { wm } = await two();
+    const id = (wm.moveProject('p2', 'new') as { windowId: string }).windowId;
+    wm.setLocked(id, true);
+    wm.update(id, { projectIds: [] });
+    expect(wm.isLocked(id)).toBe(false);
+    wm.update(id, { projectIds: ['p2'] });
+    expect(wm.isLocked(id)).toBe(false);
+  });
+  it('a move into a locked window asks to unlock (nothing moves); unlock:true unlocks and moves', async () => {
+    const { wm, handle } = await two();
+    const id = (wm.moveProject('p2', 'new') as { windowId: string }).windowId;
+    wm.setLocked(id, true);
+    expect(wm.moveProject('p1', id)).toMatchObject({ ok: false, needsUnlock: true, windowId: id });
+    expect(handle(id).sent).toContainEqual([IPC.unlockPrompt, { projectId: 'p1' }]);
+    expect(holders(wm, 'p1')).toEqual(['w1']);
+    expect(wm.moveProject('p1', id, { unlock: true })).toMatchObject({ ok: true });
+    expect(wm.isLocked(id)).toBe(false);
+    expect(holders(wm, 'p1')).toEqual([id]);
+  });
+  it('moving a project out of a group leaves the other tabs untouched; an emptied window stays open on the empty state', async () => {
+    const { wm, created } = await two();
+    const n = created.length;
+    const id = (wm.moveProject('p2', 'new') as { windowId: string }).windowId;
+    expect(wm.getState('w1')).toMatchObject({ projectIds: ['p1'], activeProjectId: 'p1' });
+    wm.moveProject('p2', 'w1');
+    expect(wm.getState('w1')?.projectIds).toEqual(['p1', 'p2']);
+    wm.moveProject('p1', id);
+    wm.moveProject('p2', id);
+    expect(wm.getState('w1')).toMatchObject({ projectIds: [], activeProjectId: null, layout: { emptyHome: true } });
+    expect(created.length).toBe(n + 1);
+    expect(wm.count()).toBe(2);
+  });
+  it('GUARD: a project can never be in two windows, whatever path tries it (restore, racing patches, a stale record)', async () => {
+    const s = setup([win('w1', ['p1', 'p2']), win('w2', ['p2', 'p3'])], [proj('p1'), proj('p2'), proj('p3')]);
+    await s.wm.restore();
+    expect(holders(s.wm, 'p2')).toEqual(['w1']);
+    // a renderer patch claiming a project another window holds moves it (one holder), never copies it
+    s.wm.update('w2', { projectIds: ['p3', 'p1'] });
+    expect(holders(s.wm, 'p1')).toEqual(['w2']);
+    // the model itself refuses a second holder even when asked directly
+    const model = (s.wm as unknown as { model: { upsert(w: SavedWindow): string[]; windowOf(p: string): string | undefined } }).model;
+    expect(model.upsert({ ...win('w9', ['p3', 'p9']) })).toEqual(['p3']);
+    expect(holders(s.wm, 'p3')).toEqual(['w2']);
+  });
+  it('open elsewhere is focused by default; Bring Here MOVES it (never copies); open nowhere is a tab here', async () => {
     const { wm, handle } = await two();
     const pw = (wm.moveProject('p2', 'new') as { windowId: string }).windowId;
     handle(pw).focusedFlag = false;
@@ -354,34 +413,37 @@ describe('IDX-76 window roles and the one open rule', () => {
     expect(handle(pw).focusedFlag).toBe(true);
     expect(handle(pw).sent).toContainEqual([IPC.focusSession, { projectId: 'p2', sessionId: 's9' }]);
     expect(wm.openPlace('p1', 'w1')).toEqual({ windowId: 'w1', here: true });
-    expect(wm.openPlace('p2', 'w1', { newWindow: true }).windowId).toBe(pw);
-  });
-  it('rule 2: from a main window a project open nowhere opens here (as a tab)', async () => {
-    const { wm, created } = await two();
-    const before = created.length;
     expect(wm.openPlace('p3', 'w1')).toEqual({ windowId: 'w1', here: true });
-    expect(created.length).toBe(before);
+    const r = wm.openPlace('p2', 'w1', { mode: 'bringHere' });
+    expect(r).toEqual({ windowId: 'w1', here: false });
+    expect(holders(wm, 'p2')).toEqual(['w1']);
+    expect(wm.getState('w1')).toMatchObject({ activeProjectId: 'p2' });
   });
-  it('rule 3: from a project window it opens in a NEW project window that comes forward, carrying the chat to show', async () => {
+  it('a locked asking window sends a default open to a NEW (unlocked) window; Bring Here into it asks to unlock', async () => {
     const { wm, handle } = await two();
-    const pw = (wm.moveProject('p2', 'new') as { windowId: string }).windowId;
-    const r = wm.openPlace('p3', pw, { sessionId: 's3' });
+    const lw = (wm.moveProject('p2', 'new') as { windowId: string }).windowId;
+    wm.setLocked(lw, true);
+    const r = wm.openPlace('p3', lw, { sessionId: 's3' });
     expect(r.here).toBe(false);
-    expect(r.windowId).not.toBe(pw);
-    expect(wm.roleOf(r.windowId)).toBe('project');
-    expect(wm.getState(r.windowId)).toMatchObject({ projectIds: ['p3'], layout: { dedicatedProjectId: 'p3', activeSessionByProject: { p3: 's3' } } });
-    expect(handle(r.windowId).focusedFlag).toBe(true);
-    expect(wm.getState(pw)?.projectIds).toEqual(['p2']);
+    expect(r.windowId).not.toBe(lw);
+    expect(wm.isLocked(r.windowId)).toBe(false);
+    expect(wm.getState(r.windowId)).toMatchObject({ projectIds: ['p3'], layout: { activeSessionByProject: { p3: 's3' } } });
+    expect(holders(wm, 'p1')).toEqual(['w1']);
+    expect(wm.openPlace('p1', lw, { mode: 'bringHere' })).toEqual({ windowId: lw, here: false });
+    expect(handle(lw).sent).toContainEqual([IPC.unlockPrompt, { projectId: 'p1' }]);
+    expect(holders(wm, 'p1')).toEqual(['w1']);
   });
-  it('"Open in new window" forces a new window even from main; dragging a second project into a project window makes it main', async () => {
+  it('⌘↵ new window: open nowhere → new window; in a group → moved out; alone in its window → just focused', async () => {
     const { wm } = await two();
-    const r = wm.openPlace('p3', 'w1', { newWindow: true });
-    expect(r.here).toBe(false);
-    expect(wm.roleOf(r.windowId)).toBe('project');
-    wm.moveProject('p1', r.windowId);
-    expect(wm.roleOf(r.windowId)).toBe('main');
+    const a = wm.openPlace('p3', 'w1', { mode: 'newWindow' });
+    expect(a.here).toBe(false);
+    expect(wm.getState(a.windowId)?.projectIds).toEqual(['p3']);
+    const b = wm.openPlace('p2', 'w1', { mode: 'newWindow' });
+    expect(wm.getState(b.windowId)?.projectIds).toEqual(['p2']);
+    expect(wm.openPlace('p2', 'w1', { mode: 'newWindow' }).windowId).toBe(b.windowId);
+    expect(holders(wm, 'p2')).toEqual([b.windowId]);
   });
-  it('notifications: defaultOpener is the focused window, else the first main window', async () => {
+  it('notifications: defaultOpener is the focused project window, else the first project window', async () => {
     const { wm, handle } = await two();
     const pw = (wm.moveProject('p2', 'new') as { windowId: string }).windowId;
     handle(pw).focusedFlag = false;

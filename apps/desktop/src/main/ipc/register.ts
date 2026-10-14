@@ -21,7 +21,7 @@ export interface IpcLike {
 }
 
 export interface IpcDeps {
-  windows: Pick<WindowManager, 'getState' | 'update' | 'moveProject' | 'openNew' | 'windowOf' | 'focusProject' | 'reopenClosed' | 'openPlace'>;
+  windows: Pick<WindowManager, 'getState' | 'update' | 'moveProject' | 'openNew' | 'windowOf' | 'focusProject' | 'reopenClosed' | 'openPlace' | 'setLocked' | 'list'>;
   drag: Pick<DragCoordinator, 'start' | 'drop' | 'end'>;
   /** IDX-7 pop-out / dock back (absent in tests that predate it). */
   views?: Pick<ViewController, 'popOut' | 'dock' | 'dockWindow' | 'focusView'>;
@@ -124,7 +124,9 @@ export function registerIpc(ipc: IpcLike, d: IpcDeps): void {
     const front = d.windows.getState(id);
     if (front) d.browser.onWindowFront(id, front.activeProjectId);
   });
-  handle(IPC.windowMoveProject, (e, [projectId, to]) => { who(e); return d.windows.moveProject(projectId, to); });
+  handle(IPC.windowMoveProject, (e, [projectId, to, opts]) => { who(e); return d.windows.moveProject(projectId, to, opts?.unlock === true ? { unlock: true } : {}); });
+  handle(IPC.windowSetLocked, (e, [locked]) => d.windows.setLocked(who(e), locked));
+  handle(IPC.windowList, (e) => { who(e); return d.windows.list(); });
   handle(IPC.windowOpenNew, (e, [projectIds]) => { who(e); return d.windows.openNew(projectIds ?? []); });
   // D1: a quick chat from the shared Chats list that is in front in another window: bring that window forward instead
   // of moving the chat (a move would close a window that held only that chat). False when no other window has it.
@@ -138,7 +140,7 @@ export function registerIpc(ipc: IpcLike, d: IpcDeps): void {
   handle(IPC.windowOpenPlace, (e, [projectId, opts]) => {
     const fresh = d.windows.windowOf(projectId) === undefined;
     const r = d.windows.openPlace(projectId, who(e), {
-      ...(opts.newWindow === true ? { newWindow: true } : {}),
+      ...(opts.mode !== undefined ? { mode: opts.mode } : opts.newWindow === true ? { mode: 'newWindow' as const } : {}),
       ...(opts.sessionId !== undefined ? { sessionId: opts.sessionId } : {}),
     });
     // IDX-104: the chat starts in the window that holds the project (focused by openPlace), not only a focus.

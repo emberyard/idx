@@ -11,13 +11,13 @@ export function windowLabel(index: number, projectNames: string[]): string {
 
 export function buildProjectMenu(o: {
   currentWindowId: string;
-  windows: Array<{ id: string; label: string }>;
+  windows: Array<{ id: string; label: string; locked?: boolean }>;
   projectCountInCurrent: number;
   move(to: string | 'new'): void;
 }): MenuItemConstructorOptions[] {
   const others = o.windows.filter((w) => w.id !== o.currentWindowId);
   const submenu: MenuItemConstructorOptions[] = [
-    ...others.map((w): MenuItemConstructorOptions => ({ label: w.label, click: () => o.move(w.id) })),
+    ...others.map((w): MenuItemConstructorOptions => ({ label: w.locked ? `${w.label} (locked)` : w.label, click: () => o.move(w.id) })),
     ...(others.length > 0 ? [{ type: 'separator' } as MenuItemConstructorOptions] : []),
     { label: 'New Window', enabled: o.projectCountInCurrent > 1, click: () => o.move('new') },
   ];

@@ -34,6 +34,7 @@ import { usePrefs } from '../theme/prefs';
 import { Button, EmptyState, Skeleton, ToastViewport } from '../ui';
 import { ChatView } from './ChatView';
 import { ImportFromTerminal } from '../shell/ImportTerminalDialog';
+import { UnlockPrompt } from '../shell/WindowLock';
 import { ErrorBoundary } from './ErrorBoundary';
 import { useGlobalShortcuts } from './useGlobalShortcuts';
 import { useReconnectNotice } from './useReconnectNotice';
@@ -86,7 +87,10 @@ function useDesktopSignals() {
     const offDocked = preload().views.onDocked((v) => { void actions.adoptDockedView(v); });
     // ticket 104: "New chat in this project" from another window: the chat starts here, composer focused.
     const offNewChat = preload().onNewChatIn(({ projectId }) => { void actions.startNewChatHere(projectId); });
-    return () => { offFocus(); offWindow(); offDocked(); offNewChat(); };
+    // ticket 165: a move or Bring Here targeted this locked window; and the lock map follows the windows.
+    const offUnlock = preload().onUnlockPrompt(({ projectId }) => { actions.askUnlock(projectId); });
+    void actions.refreshWindowLocks().catch(() => {});
+    return () => { offFocus(); offWindow(); offDocked(); offNewChat(); offUnlock(); };
   }, [actions, client, store]);
 }
 
@@ -135,6 +139,9 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
   const reconnecting = useReconnectNotice(connection);
   const view = useIdx((s) => s.view);
   const projectId = useIdx((s) => s.activeProjectId);
+  const windowsKey = useIdx((s) => Object.keys(s.openByWindow).sort().join(','));
+  const lockActions = useActions();
+  useEffect(() => { void lockActions.refreshWindowLocks().catch(() => {}); }, [windowsKey, lockActions]);
 
   if (boot.status === 'idle' || boot.status === 'loading') {
     return (
@@ -181,6 +188,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       ) : null}
       <CommandPalette />
       <ImportFromTerminal />
+      <UnlockPrompt />
       <ReportIssueDialog />
       <ShortcutsGuide />
       <YantraPickerHost />

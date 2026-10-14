@@ -66,6 +66,7 @@ export function CommandPalette() {
       running: isProjectBusy(st, p.id) !== null,
       run: () => void actions.openChat(p.id),
       runNewWindow: () => void actions.openProjectWindow(p.id),
+      runBringHere: () => void actions.bringProjectHere(p.id),
     }));
     // Same rule as Home: sessions of archived projects are not offered (opening one would un-archive it).
     // ticket 76: fifty chats called "hi" are told apart by their first prompt, else by when they were last used.
@@ -82,6 +83,7 @@ export function CommandPalette() {
         void actions.openChat(x.projectId, x.id);
       },
       runNewWindow: () => void actions.popOut({ kind: 'session', projectId: x.projectId, ref: { sessionId: x.id } }),
+      runBringHere: () => void actions.openChat(x.projectId, x.id, 'bringHere'),
     }));
     const cmd = (id: string, label: string, run: () => void, keys?: string): PaletteItem =>
       ({ id: `cmd:${id}`, group: 'Commands', label, recency: 0, running: false, run, ...(keys ? { keys } : {}) });
@@ -199,10 +201,17 @@ export function CommandPalette() {
   const activeId = results.some((r) => r.id === active) ? active : results[0]?.id ?? null;
 
   const close = () => { actions.setPaletteOpen(false); setQuery(''); setActive(null); };
-  const run = (id: string, newWindow = false) => { const it = results.find((r) => r.id === id); close(); if (!newWindow) hintShortcut(it?.keys, it?.label ?? ''); if (newWindow && it?.runNewWindow) it.runNewWindow(); else it?.run(); };
+  const run = (id: string, mode: 'default' | 'newWindow' | 'bringHere' = 'default') => {
+    const it = results.find((r) => r.id === id);
+    close();
+    if (mode === 'default') hintShortcut(it?.keys, it?.label ?? '');
+    if (mode === 'newWindow' && it?.runNewWindow) it.runNewWindow();
+    else if (mode === 'bringHere' && it?.runBringHere) it.runBringHere();
+    else it?.run();
+  };
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setActive(moveActive(results, activeId, e.key === 'ArrowDown' ? 1 : -1)); }
-    else if (e.key === 'Enter' && activeId) { e.preventDefault(); run(activeId, e.metaKey); }
+    else if (e.key === 'Enter' && activeId) { e.preventDefault(); run(activeId, e.metaKey ? 'newWindow' : e.altKey ? 'bringHere' : 'default'); }
   };
 
   return (
@@ -222,6 +231,7 @@ export function CommandPalette() {
         <span className="flex items-center gap-1"><Kbd keys="up" /><Kbd keys="down" /> Move</span>
         <span className="flex items-center gap-1"><Kbd keys="enter" /> Open</span>
         <span className="flex items-center gap-1"><Kbd keys={keysFor('palette.openNewWindow')} /> Open in new window</span>
+        <span className="flex items-center gap-1"><Kbd keys={keysFor('palette.bringHere')} /> Bring here</span>
         <span className="flex items-center gap-1"><Kbd keys="esc" /> Close</span>
         {!query.trim() && searchable > 0 ? <span data-testid="palette-more" className="ml-auto tabular-nums">{`Type to search ${searchable} more`}</span> : null}
       </footer>

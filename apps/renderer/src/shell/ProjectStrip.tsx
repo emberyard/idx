@@ -1,19 +1,18 @@
 import { RENDERER } from '#config';
-import { AppWindow, ChevronDown, Plus, X } from 'lucide-react';
+import { ChevronDown, Plus, X } from 'lucide-react';
 import { type DragEvent, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type WheelEvent } from 'react';
 import { preload } from '../host/preload';
 import { cn } from '../lib/cn';
 import { useOpenInEntries } from '../lib/editor';
 import { isContextMenuKey } from '../lib/dom';
-import { useActions, useClient, useIdx } from '../store/context';
+import { useActions, useIdx, useIdxStore } from '../store/context';
 import { isProjectBusy, projectLabel, stripProjectIds } from '../store/selectors';
 import { DropdownMenu, IconButton, type MenuEntry, StatusGlyph, Truncate } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
 import { TabOverflowMenu } from '../ui/TabOverflow';
 import { indexFromPointer, PROJECT_MIME } from './drag';
-import { windowLabel } from './windowLabel';
 import { PlaceIcon } from './PlaceIcon';
-import { placeMenu } from './placeMenu';
+import { placeMenu, placeTargets } from './placeMenu';
 
 export function ProjectStrip() {
   const ids = useIdx((s) => s.windowProjectIds);
@@ -24,11 +23,10 @@ export function ProjectStrip() {
   const busy = useIdx((s) => ordered.map((id) => isProjectBusy(s, id)).join(','));
   const actions = useActions();
   const openIn = useOpenInEntries();
-  const client = useClient();
+  const store = useIdxStore();
   const tabs = useRef<Record<string, HTMLElement | null>>({});
   const menuAnchor = useRef<HTMLElement | null>(null);
   const [menuFor, setMenuFor] = useState<string | null>(null);
-  const [windows, setWindows] = useState<{ id: string; label: string }[]>([]);
   const [renaming, setRenaming] = useState<string | null>(null);
   // After an inline rename the tab takes focus back (keyboard users stay on the strip).
   const refocus = useRef<string | null>(null);
@@ -120,8 +118,7 @@ export function ProjectStrip() {
   const openMenu = async (projectId: string, el: HTMLElement) => {
     menuAnchor.current = el;
     setMenuFor(projectId);
-    const list = await client.call('window.list', {}).catch(() => []);
-    setWindows(list.flatMap((w, i) => (w.id === windowId ? [] : [{ id: w.id, label: windowLabel(w.projectIds, projects, i + 1) }])));
+    await actions.refreshWindowLocks().catch(() => {});
   };
   const menuProject = menuFor ? projects[menuFor] : undefined;
   // ticket 113: the same place menu as the sidebar and Home; the strip adds "Move to <window>" and Close (this window only).
@@ -129,8 +126,7 @@ export function ProjectStrip() {
     ? placeMenu(menuProject, actions, {
         rename: () => setRenaming(menuProject.id),
         openIn,
-        windowEntries: windows.map((w): MenuEntry => ({ kind: 'item', id: w.id, label: `Move to ${w.label}`, icon: AppWindow,
-          onSelect: () => void preload().moveProject(menuProject.id, { kind: 'window', windowId: w.id, index: Number.MAX_SAFE_INTEGER }) })),
+        places: placeTargets(store.getState(), menuProject.id),
         close: () => actions.closeProject(menuProject.id),
       })
     : [];
