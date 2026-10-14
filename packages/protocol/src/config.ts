@@ -150,7 +150,7 @@ export const SANDBOX_CLEANUP_COPY = {
   neverHelp: 'Sandboxes stay until you archive or discard them.',
   daysHelp: (days: number) => `At startup, sandboxes idle for ${days} days are archived (pinned ones never). Their files are kept, and you can restore them from Archive.`,
   tidyLabel: 'Tidy up empty chats',
-  tidyHelp: 'Archive blank chats that never got a message after 10 minutes idle. They show in Archive as "auto-archived: empty chat" and can be restored.',
+  tidyHelp: 'Also archive blank chats that sit idle (no message after 10 minutes). Off by default. They show in Archive as "auto-archived: empty chat" and can be restored.',
 } as const;
 /**
  * IDX-108 Keep as project: the folder dialog starts in the first of these (relative to home) that exists, else home.

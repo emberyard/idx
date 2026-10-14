@@ -293,7 +293,9 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const childRegistry = new ChildRegistry({ path: join(paths.root, CHAT_PROCESSES.childrenFile), log: (m) => log(m) });
   const reapedGroups = childRegistry.start().catch((err: unknown) => { log('child reap failed', err); return []; });
   budget.start(envNumber(CHAT_PROCESSES.envCheckIntervalMs));
-  void sessions.archiveEmptyChats().then((ids) => { if (ids.length > 0) log(`archived ${ids.length} empty chat(s) (never got a message)`); }, () => undefined); // ticket 176
+  // IDX-192: the v0.1.17/18 blank-chat leftovers are archived once (with the usual notice); after that only if the person opts in.
+  const emptyOnce = settings.firstTime('empty-chats-v1');
+  void sessions.archiveEmptyChats(undefined, { once: emptyOnce }).then((ids) => { if (ids.length > 0) log(`archived ${ids.length} empty chat(s) (never got a message)`); }, () => undefined); // ticket 176
   sessions.startLifecycle(envNumber(CHAT_PROCESSES.envCheckIntervalMs) ?? CHAT_PROCESSES.checkIntervalMs);
   void sessions.refreshModelsIfStale();
   // IDX-98: every account's model + mode lists warm in the background, so a new chat's menus are ready before a send.

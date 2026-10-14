@@ -387,8 +387,10 @@ export class SessionService {
    * ticket 176: a chat with ZERO messages that sat idle for `idleMs` is archived (reversible, reason "empty"). These are the
    * blank "New chat" rows v0.1.17/18 left behind; a new chat is a draft now, so none are made. A live one is stopped first.
    */
-  async archiveEmptyChats(idleMs: number = Number(process.env[CHAT_PROCESSES.envEmptyChatIdleMs]) || CHAT_PROCESSES.emptyChatIdleMs): Promise<string[]> {
-    if (this.deps.settings?.get().tidyEmptyChats === false) return []; // IDX-191: Settings > General > Tidy up empty chats
+  async archiveEmptyChats(idleMs: number = Number(process.env[CHAT_PROCESSES.envEmptyChatIdleMs]) || CHAT_PROCESSES.emptyChatIdleMs, opts: { once?: boolean } = {}): Promise<string[]> {
+    // IDX-192: the ongoing sweep is opt-in (Settings > General > Tidy up empty chats, off by default); `once` is the one-time
+    // migration of v0.1.17/18 leftovers. A chat holding an unsent draft is never created now, so nothing else should be blank.
+    if (!opts.once && this.deps.settings?.get().tidyEmptyChats !== true) return [];
     const ids = this.store.emptyChatIds(this.deps.now() - idleMs);
     const done: string[] = [];
     for (const id of ids) {
