@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { keysFor, projectSlotKeys, SHORTCUTS, shortcutAccelerator, shortcutInfo } from '../src/config.js';
+import { keysFor, projectSlotKeys, SHORTCUT_GUIDE, SHORTCUT_GUIDE_GROUPS, type ShortcutGuideGroup, SHORTCUTS, shortcutAccelerator, shortcutCollisions, shortcutInfo, shortcutsInGuideGroup } from '../src/config.js';
 
 describe('SHORTCUTS (IDX-20 single source of truth)', () => {
   it('ids are unique and every row has keys, a label and a scope', () => {
@@ -63,5 +63,36 @@ describe('session and transcript keys (IDX-22)', () => {
     const s = shortcutInfo('session.archive');
     expect(s).toMatchObject({ keys: ['mod+shift+backspace'], scope: 'app', menu: 'chat', command: 'archive-session' });
     expect(shortcutAccelerator('mod+shift+backspace')).toBe('Cmd+Shift+Backspace');
+  });
+});
+
+describe('shortcuts guide (IDX-167)', () => {
+  it('every SHORTCUTS row has a label, a scope and a guide row in a known group', () => {
+    for (const s of SHORTCUTS) {
+      expect(s.label.length, s.id).toBeGreaterThan(0);
+      expect(s.scope, s.id).toBeTruthy();
+      const g = SHORTCUT_GUIDE[s.id];
+      expect(g, s.id).toBeDefined();
+      expect(Object.keys(SHORTCUT_GUIDE_GROUPS), s.id).toContain(g.group);
+    }
+    // No guide row without a shortcut, and every shortcut is listed under exactly one group.
+    expect(Object.keys(SHORTCUT_GUIDE).sort()).toEqual(SHORTCUTS.map((s) => s.id).sort());
+    expect(Object.keys(SHORTCUT_GUIDE_GROUPS).flatMap((g) => shortcutsInGuideGroup(g as ShortcutGuideGroup)).length).toBe(SHORTCUTS.length);
+  });
+  it('⌘/ opens the guide from Help, and nothing else uses it', () => {
+    expect(shortcutInfo('shortcuts.guide')).toMatchObject({ keys: ['mod+/'], menu: 'help', command: 'shortcuts-guide', scope: 'app' });
+    expect(SHORTCUTS.filter((s) => (s.keys as readonly string[]).includes('mod+/')).map((s) => s.id)).toEqual(['shortcuts.guide']);
+  });
+  it('no IDX key collides with a macOS-wide key; the only shared chords are surface-specific (browser vs app)', () => {
+    const all = SHORTCUTS.flatMap((s) => shortcutCollisions(s.id).map((c) => `${s.id}: ${c}`));
+    expect(all.filter((c) => c.includes('macOS:'))).toEqual([]);
+    for (const c of all) expect(c, c).toMatch(/Browser panel|elsewhere/);
+  });
+  it('the standard-on-a-Mac keys are the ones Mac users expect', () => {
+    const std = SHORTCUTS.filter((s) => SHORTCUT_GUIDE[s.id].standard).map((s) => s.id);
+    for (const id of ['settings.open', 'close.focused', 'tab.reopen', 'transcript.find', 'browser.address'] as const) expect(std).toContain(id);
+    expect(shortcutInfo('settings.open').keys).toEqual(['mod+,']);
+    expect(shortcutInfo('close.focused').keys).toEqual(['mod+w']);
+    expect(shortcutInfo('browser.address').keys).toEqual(['mod+l']);
   });
 });

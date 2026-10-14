@@ -4,6 +4,9 @@ import type { SessionSearchHit, TerminalChat } from '../host/rpc';
 import { relativeAge } from '../lib/format';
 import { preload } from '../host/preload';
 import { runShortcut } from '../keys/shortcuts';
+import { openShortcutsGuide } from '../keys/guideStore';
+import { hintShortcut } from '../keys/hints';
+import { focusGroupNow } from '../app/useGlobalShortcuts';
 import { Search } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
@@ -118,6 +121,10 @@ export function CommandPalette() {
         : activeSession ? [sc('view.popOut', 'Open this chat in its own window', () => void actions.popOutChat())] : []),
       ...(active ? [cmd('pop-out-diff', 'Pop out the diff to a new window', () => void actions.popOut({ kind: 'diff', projectId: active.id, ref: activeSession ? { sessionId: activeSession } : {} }))] : []),
       sc('settings.open', 'Open settings', () => actions.openSettings()),
+      // ticket 167: every key-only action has a click path: the guide, reopen-closed and find-in-transcript were menu/key only.
+      sc('shortcuts.guide', 'Keyboard shortcuts', () => openShortcutsGuide(focusGroupNow(store.getState()))),
+      sc('tab.reopen', 'Reopen closed tab or window', () => void actions.reopenClosed()),
+      ...(activeSession ? [sc('transcript.find', 'Find in the transcript', () => { runShortcut('transcript.find'); })] : []),
       cmd('theme-dark', 'Appearance: dark', () => setTheme('dark')),
       cmd('theme-light', 'Appearance: light', () => setTheme('light')),
       cmd('theme-system', 'Appearance: match system', () => setTheme('system')),
@@ -172,7 +179,7 @@ export function CommandPalette() {
   const activeId = results.some((r) => r.id === active) ? active : results[0]?.id ?? null;
 
   const close = () => { actions.setPaletteOpen(false); setQuery(''); setActive(null); };
-  const run = (id: string, newWindow = false) => { const it = results.find((r) => r.id === id); close(); if (newWindow && it?.runNewWindow) it.runNewWindow(); else it?.run(); };
+  const run = (id: string, newWindow = false) => { const it = results.find((r) => r.id === id); close(); if (!newWindow) hintShortcut(it?.keys, it?.label ?? ''); if (newWindow && it?.runNewWindow) it.runNewWindow(); else it?.run(); };
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setActive(moveActive(results, activeId, e.key === 'ArrowDown' ? 1 : -1)); }
     else if (e.key === 'Enter' && activeId) { e.preventDefault(); run(activeId, e.metaKey); }

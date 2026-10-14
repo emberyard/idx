@@ -69,7 +69,7 @@ export class Cdp {
 }
 
 /** Serves the built renderer (apps/renderer/dist) on 127.0.0.1; the unpackaged app loads it via IDX_RENDERER_URL. */
-function serveRenderer() {
+function serveRenderer(port = 0) {
   const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.json': 'application/json' };
   const server = createServer((req, res) => {
     const rel = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^(\.\.[/\\])+/, '');
@@ -78,7 +78,7 @@ function serveRenderer() {
     res.writeHead(200, { 'content-type': types[extname(file)] ?? 'application/octet-stream' });
     res.end(readFileSync(file));
   });
-  return new Promise((r) => server.listen(0, '127.0.0.1', () => r(server)));
+  return new Promise((r) => server.listen(port, '127.0.0.1', () => r(server)));
 }
 
 /**
@@ -88,7 +88,7 @@ function serveRenderer() {
 export async function launch(dir, ports, extraEnv = {}) {
   if (!existsSync(join(DIST, 'index.html')) || !existsSync(join(DESKTOP, 'out/main/index.js'))) throw new Error('build first: pnpm build');
   const exec = execFileSync(process.execPath, ['scripts/dev-app.ts'], { cwd: DESKTOP, encoding: 'utf8' }).trim().split('\n').at(-1);
-  const server = await serveRenderer();
+  const server = await serveRenderer(ports.renderer ?? 0); // a fixed port keeps the page origin (so localStorage) across a relaunch
   for (const d of ['data', 'home']) mkdirSync(join(dir, d), { recursive: true });
   const env = {
     HOME: join(dir, 'home'), USER: process.env.USER ?? 'idx', SHELL: '/bin/zsh', TMPDIR: process.env.TMPDIR ?? '/tmp',

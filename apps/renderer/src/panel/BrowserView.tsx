@@ -185,7 +185,7 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
           </Button>
         </Tooltip>
         <DropdownMenu label="Developer tools" align="end" entries={[
-          { kind: 'item', id: 'dt-bottom', label: 'Docked at the bottom', checked: active?.devtools === 'bottom', disabled: !page, onSelect: () => cmd({ type: 'devtools', mode: 'bottom' }) },
+          { kind: 'item', id: 'dt-bottom', label: 'Docked at the bottom', keys: keysFor('browser.devtools'), checked: active?.devtools === 'bottom', disabled: !page, onSelect: () => cmd({ type: 'devtools', mode: 'bottom' }) },
           { kind: 'item', id: 'dt-window', label: 'In a separate window', checked: active?.devtools === 'detach', disabled: !page, onSelect: () => cmd({ type: 'devtools', mode: 'detach' }) },
           { kind: 'item', id: 'dt-close', label: 'Close developer tools', disabled: !active?.devtools, onSelect: () => cmd({ type: 'devtools', mode: null }) },
         ]} trigger={(p) => <IconButton {...p} label="Developer tools" size="sm" variant={active?.devtools ? 'secondary' : 'ghost-muted'} disabled={!page}><Bug /></IconButton>} />

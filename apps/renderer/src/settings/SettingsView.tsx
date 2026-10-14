@@ -1,4 +1,5 @@
-import { DATA_REMOVAL, type EditorChoice, PHONE_ACCESS, type PhoneAccessDefault, LAYOUT, PERMISSION_MODES, editorLabel, PRODUCT_NAME, SANDBOX_CLEANUP_MAX_DAYS, SHORTCUTS, SHORTCUT_SCOPE_LABELS, type ShortcutScope, permissionModeInfo } from '#config';
+import { DATA_REMOVAL, SHORTCUT_LEARNING, type EditorChoice, PHONE_ACCESS, type PhoneAccessDefault, LAYOUT, PERMISSION_MODES, editorLabel, PRODUCT_NAME, SANDBOX_CLEANUP_MAX_DAYS, SHORTCUTS, SHORTCUT_SCOPE_LABELS, type ShortcutScope, permissionModeInfo } from '#config';
+import { openShortcutsGuide } from '../keys/guideStore';
 import { BypassConfirm } from '../composer/BypassConfirm';
 import { About, Notices } from './About';
 import { ArchiveSettings } from './Archive';
@@ -196,6 +197,10 @@ function General() {
         <Tabs label="Chat header" value={prefs.sessionHeader ? 'show' : 'hide'} onValueChange={(v) => prefs.update({ sessionHeader: v === 'show' })}
           items={[{ value: 'show', label: 'Show' }, { value: 'hide', label: 'Hide' }]} />
       </Row>
+      <Row label={SHORTCUT_LEARNING.copy.hintsLabel} description={SHORTCUT_LEARNING.copy.hintsDescription}>
+        <Tabs label={SHORTCUT_LEARNING.copy.hintsLabel} value={prefs.showShortcutHints ? 'on' : 'off'} onValueChange={(v) => prefs.update({ showShortcutHints: v === 'on' })}
+          items={[{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }]} />
+      </Row>
       <ClaudeCodePath />
       <GeminiCliPath />
       <PhoneAccessDefaultRow />
@@ -240,6 +245,7 @@ function Shortcuts() {
   const scopes = Object.keys(SHORTCUT_SCOPE_LABELS) as ShortcutScope[];
   return (
     <div className="flex flex-col gap-6">
+      <div><Button variant="outline" onClick={() => openShortcutsGuide()}>{SHORTCUT_LEARNING.copy.openGuide}</Button></div>
       {scopes.map((scope) => (
         <section key={scope} className="flex flex-col gap-2">
           <h2 className="text-sm font-medium text-muted-foreground">{SHORTCUT_SCOPE_LABELS[scope]}</h2>
