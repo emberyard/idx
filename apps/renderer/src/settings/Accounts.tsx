@@ -1,4 +1,4 @@
-import { ACCOUNT_KINDS, ACCOUNT_KIND_INFO, ACCOUNTS, AGY_CHAT, LIST_CAPS, PRODUCT_NAME, type AccountKindId } from '#config';
+import { ACCOUNT_FEATURE_REASONS, ACCOUNT_KIND_FEATURES, ACCOUNT_KINDS, ACCOUNT_KIND_INFO, ACCOUNTS, AGY_CHAT, LIST_CAPS, PRODUCT_NAME, type AccountKindId } from '#config';
 import { ChevronDown, Pencil, Plus } from 'lucide-react';
 import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import type { AccountConfig, AccountDiagnosis, AccountStatus, Profile } from '../host/rpc';
@@ -387,7 +387,10 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
           ) : null}
           {sameEmailAs ? <span data-testid="account-same-email" className="text-xs text-muted-foreground">Same email as {sameEmailAs}. Each account keeps its own login, so this one still needs its own sign-in.</span> : null}
           {/* ticket 82: no usage bars for an account that is signed out or expired (they describe a login it no longer has). */}
-          {status?.state === 'not-signed-in' || status?.state === 'expired' ? null : <UsageMeter usage={usage} className="mt-1 max-w-md" />}
+          {status?.state === 'not-signed-in' || status?.state === 'expired' ? null
+            : !ACCOUNT_KIND_FEATURES[kind].planUsage
+              ? (account.provider === 'claude' ? <span data-testid="account-no-plan-usage" className="text-xs text-muted-foreground">{ACCOUNT_FEATURE_REASONS.planUsage}</span> : null)
+              : <UsageMeter usage={usage} asOf className="mt-1 max-w-md" />}
         </div>
         <div className="flex shrink-0 items-center gap-1">
           {info.signIn && signedIn ? (

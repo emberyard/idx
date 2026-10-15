@@ -9,6 +9,7 @@ export {
 } from '@idx/protocol/config';
 export type { PermissionModeId } from '@idx/protocol/config';
 export type { TrustLevelId, PermissionDef, PermissionGroup, PermissionStatus } from '@idx/protocol/config';
+export { ACCOUNT_KIND_FEATURES, ACCOUNT_FEATURE_REASONS } from '@idx/protocol/config';
 export type { AccountKindInfo, AccountKindId, EarlyModel } from '@idx/protocol/config';
 export { DATA_REMOVAL, DOCK_MENU } from '@idx/protocol/config-desktop';
 export { OBSERVABILITY, DISPLAY, DISPLAY_SIZE_IDS, CHAT_WIDTH, CHAT_WIDTH_IDS, FOLDS } from '@idx/protocol/config';

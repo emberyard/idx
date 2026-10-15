@@ -2499,6 +2499,21 @@ export const ACCOUNT_KIND_INFO: Record<AccountKindId, AccountKindInfo> = {
   'gemini-vertex': { provider: 'gemini', label: 'Gemini via Google Cloud (Vertex)', description: 'Your Google Cloud project. Billed per token by Google.', metered: true, signIn: false, addable: true },
 };
 
+/**
+ * IDX-198 per-feature account capabilities (minimal table; the account-folders design grows it). A control the active
+ * account cannot use is hidden or greyed with the one-line reason, never decided by a kind check inside a component.
+ * Sources (read 15 Oct 2026): Agent SDK 0.3.299 sdk.d.ts: `rate_limit_event` is "for claude.ai subscription users";
+ * `getUsage()` says plan limits do not apply to API key, Bedrock, Vertex and other sessions.
+ */
+export const ACCOUNT_KIND_FEATURES: Record<AccountKindId, { readonly planUsage: boolean }> = {
+  'claude-default': { planUsage: true }, 'claude-subscription': { planUsage: true },
+  'claude-api-key': { planUsage: false }, 'claude-bedrock': { planUsage: false }, 'claude-vertex': { planUsage: false }, 'claude-custom': { planUsage: false },
+  'gemini-default': { planUsage: false }, 'gemini-api-key': { planUsage: false }, 'gemini-google': { planUsage: false }, 'gemini-vertex': { planUsage: false },
+};
+export const ACCOUNT_FEATURE_REASONS = {
+  planUsage: 'This account has no 5-hour or weekly plan limit to show: it is billed per token, or its provider reports no plan usage.',
+} as const;
+
 export const ACCOUNTS = {
   /** Built-in default accounts (ids kept from the old profiles: `personal`, `gemini`). */
   defaultIds: { claude: 'personal', gemini: 'gemini' } as const,
@@ -2646,6 +2661,8 @@ export const ACCOUNTS = {
     warnAtPercent: 80,
     /** IDX-82: from here the meter turns red (nearly out), so 81% and 96% no longer share one amber. */
     criticalAtPercent: 95,
+    /** IDX-198: from here a window counts as reached even when no `rejected` status arrived yet. */
+    reachedAtPercent: 100,
     /** Percent is clamped here (a bad report must not draw a huge bar or overflow the schema). */
     percentMax: 1000,
     percent: 100,
@@ -2672,6 +2689,13 @@ export const ACCOUNTS = {
     signIn: 'Sign in',
     usageWarning: (name: string, window: string, percent: number) => `${name} has used ${percent}% of its ${window.toLowerCase()} limit.`,
     usageResets: 'Resets',
+    usageChipTitle: 'Plan usage',
+    usageAsOf: (time: string) => `As last reported at ${time}`,
+    usageAsOfNote: 'Claude reports usage while it works, so this is not live.',
+    usageApproaching: (window: string) => `Getting close to your ${window.toLowerCase()} limit.`,
+    usageReached: (window: string) => `You have reached your ${window.toLowerCase()} limit.`,
+    usageReachedNoReset: 'Work resumes when the limit resets.',
+    usageHealthy: (window: string, percent: number) => `${window} ${percent}% used`,
     noUsageYet: 'Usage shows after the first reply on this account.',
     meteredTitle: (name: string) => `Use ${name} in this project?`,
     meteredBody: `This account is billed per token. ${PRODUCT_NAME} never picks it on its own or falls back to it; it is used only for chats you start with it.`,
