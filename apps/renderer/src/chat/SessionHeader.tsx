@@ -1,8 +1,8 @@
-import { CHAT_STOP, DETAIL_LEVEL, GEMINI, keysFor, LAYOUT, SESSION_COPY } from '#config';
+import { CHAT_STOP, DETAIL_LEVEL, GEMINI, keysFor, LAYOUT, MCP, SESSION_COPY } from '#config';
 import { useClosingHelp, useStopChat } from './stopChat';
 import { useElementWidth } from '../lib/useElementWidth';
 import { formatShortcut } from '../lib/format';
-import { Archive, ArrowDownToLine, ChevronDown, ChevronsDownUp, Copy, Ellipsis, GitFork, MoveHorizontal, Pencil, PictureInPicture2, Pin, PinOff, PowerOff, Smartphone, ShieldAlert, SquareTerminal, X } from 'lucide-react';
+import { Archive, ArrowDownToLine, ChevronDown, ChevronsDownUp, Copy, Ellipsis, GitFork, MoveHorizontal, Pencil, PictureInPicture2, Pin, PinOff, Plug, PowerOff, Smartphone, ShieldAlert, SquareTerminal, X } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { useShortcuts } from '../keys/shortcuts';
 import { copyText } from '../lib/clipboard';
@@ -23,7 +23,8 @@ import { sessionCopyEntries, useSessionCopyPrefs } from './copySession';
 import { useIsAntigravityChat } from '../antigravity/AntigravityChat';
 import { Segmented } from '../ui/Segmented';
 import { useOpenInEntries } from '../lib/editor';
-import { Button, DropdownMenu, IconButton, type MenuEntry, Tooltip, Truncate } from '../ui';
+import { Button, Dialog, DropdownMenu, IconButton, type MenuEntry, Tooltip, Truncate } from '../ui';
+import { McpServers } from '../settings/McpServers';
 import { transcriptMarkdown } from './transcriptMarkdown';
 import { hasCost, latestUsage, useMetered } from './usage';
 import { formatTokens, formatUsd } from '../lib/format';
@@ -137,6 +138,8 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
   const inViewWindow = useIdx((s) => s.windowKind === 'view');
   const [editing, setEditing] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  // ticket 201: the chat's MCP servers (state, Reconnect, Turn on / off) in a small dialog.
+  const [mcpOpen, setMcpOpen] = useState(false);
   const handoff = useOpenInTerminalConfirm();
   const stopChat = useStopChat(); // ticket 232
   const closingHelp = useClosingHelp();
@@ -221,6 +224,8 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
       ? { kind: 'item', id: 'dock-back', label: 'Dock back', icon: ArrowDownToLine, keys: keysFor('view.dockBack'), onSelect: () => void actions.dockBack() }
       : { kind: 'item', id: 'pop-out', label: 'Pop out to new window', icon: PictureInPicture2, keys: keysFor('view.popOut'),
         onSelect: () => void actions.popOut({ kind: 'session', projectId: session.projectId, ref: { sessionId } }) },
+    // ticket 201: MCP servers are a Claude Code feature, so Claude chats only; the list needs the chat to be running.
+    ...(session.kind === 'claude' ? [{ kind: 'item', id: 'mcp', label: MCP.copy.menuEntry, icon: Plug, disabled: !live, description: live ? 'State, Reconnect, Turn on or off' : MCP.copy.needsRunning, onSelect: () => setMcpOpen(true) } satisfies MenuEntry] : []),
     // ticket 63: phone access is Claude Code Remote Control, so Claude chats only.
     ...(session.kind === 'claude' ? [
       { kind: 'item', id: 'phone', label: 'Allow phone access', icon: Smartphone, checked: phoneOn, disabled: !started || !phoneCap.enabled,
@@ -316,6 +321,11 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
       {/* Far end, away from the chat menu: closing a column never touches the chat (it keeps running). */}
       {multi && scope ? <CloseColumn column={scope.column} className="ml-1" /> : null}
       {handoff.dialog}
+      {mcpOpen ? (
+        <Dialog open onOpenChange={setMcpOpen} title={MCP.copy.title} description="The tool servers this chat's Claude Code has.">
+          <McpServers sessionId={sessionId} />
+        </Dialog>
+      ) : null}
     </Row>
   );
 }

@@ -746,6 +746,7 @@ export const McpServer = z.object({
   status: z.string().min(1),
   scope: z.string().optional(),
   toolCount: z.number().int().nonnegative(),
+  toolNames: z.array(z.string()).optional(),
   error: z.string().optional(),
   serverVersion: z.string().optional(),
 });

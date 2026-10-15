@@ -203,6 +203,9 @@ export interface RpcMap {
   'session.revert': { params: { sessionId: string; messageId: string; path: string; hunk?: number }; result: { path: string; reverted: 'file' | 'hunk' } };
   /** MCP servers of a running Claude session (this one if it runs); sessionId null = none runs. */
   'mcp.status': { params: { sessionId?: string }; result: { sessionId: string | null; servers: McpServer[] } };
+  /** ticket 201: SDK reconnectMcpServer / toggleMcpServer on a running chat; the fresh list comes back. */
+  'mcp.reconnect': { params: { sessionId: string; name: string }; result: { sessionId: string; servers: McpServer[] } };
+  'mcp.toggle': { params: { sessionId: string; name: string; enabled: boolean }; result: { sessionId: string; servers: McpServer[] } };
   /** Full-text search over message text in listed sessions (⌘K). */
   'session.search': { params: { query: string; limit?: number }; result: SessionSearchHit[] };
   /** One directory level (`dir` relative to the project root, '' = root). */

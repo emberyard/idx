@@ -86,6 +86,18 @@ describe('registerCoreHandlers', () => {
     expect(await call('mcp.status', { sessionId: 'not-running' })).toMatchObject({ sessionId: a.id });
   });
 
+  it('ticket 201: mcp.reconnect and mcp.toggle act on a running chat and return the fresh list; a failure comes back with the CLI reason', async () => {
+    const { call } = wire();
+    const a = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    await env.sessions.send(a.id, { text: 'hi' });
+    const d = env.lastDriver() as unknown as { mcp: unknown[]; mcpFail: string | null };
+    d.mcp = [{ name: 'figma', status: 'failed', toolCount: 0, error: 'boom' }, { name: 'github', status: 'connected', toolCount: 1 }];
+    expect(await call('mcp.reconnect', { sessionId: a.id, name: 'figma' })).toMatchObject({ sessionId: a.id, servers: [{ name: 'figma', status: 'connected' }, { name: 'github' }] });
+    expect(await call('mcp.toggle', { sessionId: a.id, name: 'github', enabled: false })).toMatchObject({ servers: [{ name: 'figma' }, { name: 'github', status: 'disabled' }] });
+    d.mcpFail = 'Server figma is not responding';
+    await expect(call('mcp.reconnect', { sessionId: a.id, name: 'figma' })).rejects.toThrow(/not responding/);
+  });
+
   it('session.search finds message text across sessions (audit Later)', async () => {
     const { call } = wire();
     const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });

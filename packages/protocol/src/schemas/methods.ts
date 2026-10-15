@@ -361,6 +361,10 @@ export const methods = {
     params: z.object({ sessionId: Id.optional() }),
     result: z.object({ sessionId: Id.nullable(), servers: z.array(McpServer) }),
   },
+  /** ticket 201: SDK `reconnectMcpServer`; resolves with the fresh list (the server's new state) or rejects with the CLI's reason. */
+  'mcp.reconnect': { params: z.object({ sessionId: Id, name: z.string().min(1) }), result: z.object({ sessionId: Id, servers: z.array(McpServer) }) },
+  /** ticket 201: SDK `toggleMcpServer`; same result. */
+  'mcp.toggle': { params: z.object({ sessionId: Id, name: z.string().min(1), enabled: z.boolean() }), result: z.object({ sessionId: Id, servers: z.array(McpServer) }) },
   /** IDX addition (audit Later): full-text search over message text in sessions that are not archived. */
   'session.search': {
     params: z.object({

@@ -270,6 +270,17 @@ export class FakeDriver implements SessionDriver {
   async supportedModels(): Promise<ModelOption[]> { return this.models; }
   async supportedCommands(): Promise<CommandInfo[]> { return this.commands; }
   async mcpServers(): Promise<McpServerInfo[]> { return this.mcp; }
+  mcpFail: string | null = null;
+  async reconnectMcpServer(name: string): Promise<void> {
+    this.record('reconnectMcpServer', name);
+    if (this.mcpFail) throw new Error(this.mcpFail);
+    this.mcp = this.mcp.map((s) => (s.name === name ? { ...s, status: 'connected', error: undefined } : s));
+  }
+  async toggleMcpServer(name: string, enabled: boolean): Promise<void> {
+    this.record('toggleMcpServer', name, enabled);
+    if (this.mcpFail) throw new Error(this.mcpFail);
+    this.mcp = this.mcp.map((s) => (s.name === name ? { ...s, status: enabled ? 'connected' : 'disabled' } : s));
+  }
   async stopTask(taskId: string): Promise<void> { this.record('stopTask', taskId); }
 
   /**
