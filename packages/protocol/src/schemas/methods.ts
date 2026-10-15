@@ -4,7 +4,7 @@ import { DiagnosticsInfo, MetricsWeek } from '../observability.js';
 import {
   RunningProcesses, ReleaseResult,
   Attention, Bounds, ClaudeCheck, ClaudeDefaults, PhoneState, TerminalChat, McpServer, HostSettings, FileDiff, FileEntry, ModelInfo, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, PermissionMode, GeminiCheck,
-  Account, AccountConfig, AccountDetails, AccountKind, AccountLabel, AccountStatus, AccountUsage, Profile, Project, Role, SecretsStatus, Session, ShellEnvStatus, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow, View, ViewSpec, WindowKind,
+  Account, AccountConfig, AccountDetails, AccountKind, AccountLabel, AccountStatus, AccountUsage, Profile, Project, Role, ReturnedMessage, SecretsStatus, Session, ShellEnvStatus, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow, View, ViewSpec, WindowKind,
 } from './entities.js';
 import { yantraImportMethods } from './yantra-import.js';
 import { trustMethods } from './trust.js';
@@ -252,6 +252,8 @@ export const methods = {
   'session.returnToChat': { params: ById, result: Session },
   /** IDX-77: a terminal branched the chat; keep the chat's branch instead (a new chat forked at the chat's last turn). */
   'session.keepChatBranch': { params: z.object({ id: Id, messageId: Id }), result: Session },
+  /** IDX-199: messages that never reached an agent (crash, quit): handed back once, then forgotten. One chat (`id`) or all. */
+  'session.takeReturned': { params: z.object({ id: Id.optional() }), result: z.array(z.object({ sessionId: Id, messages: z.array(ReturnedMessage) })) },
   'session.cancelQueued': { params: z.object({ id: Id, messageId: Id }), result: z.object({ cancelled: z.boolean() }) },
   /** IDX-63: turn phone access (Remote Control) on/off for one chat; remembered on the chat. */
   'session.setPhoneAccess': { params: z.object({ id: Id, enabled: z.boolean() }), result: PhoneState },

@@ -9,13 +9,13 @@ import { accountCustomModels, isUnknownModelError } from '../accounts/account-en
 import { listClaudeSessions, loadClaudeHistory, realSessionFns, transcriptMark, type SaveImage, type SessionStoreFns } from '@idx/adapter-claude';
 import { historyImageSaver } from './history-images.js';
 import { agyConversationMark, decodeProviderId, findGeminiSessionFile, geminiRecordsToMessages, newGeminiRecords, readGeminiSnapshot, readGeminiSummary, type StoreMark } from '@idx/adapter-gemini';
-import { REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, SEARCH, GEMINI_CLI, CHAT_SYNC, PHONE_ACCESS, INTERRUPT } from '@idx/protocol/config';
+import { REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, SEARCH, GEMINI_CLI, CHAT_SYNC, PHONE_ACCESS, INTERRUPT, SENDING } from '@idx/protocol/config';
 import type {
   ClaudeSessionDriver, DriverEvents, DriverFactory, DriverMessage, DriverPermission, DriverRegistry, SendInput, SessionDriver, StartOptions,
 } from '@idx/protocol/driver';
 import type {
   AttentionKind, FileDiff, Message, ModelInfo, Permission, Project, PermissionDecision, PermissionMode, PermissionResolution, Session, SessionEvent, SessionKind,
-  SessionStatus, UserInput,
+  SessionStatus, UserInput, ReturnedMessage,
   SessionSearchHit, McpServer, ClaudeDefaults, HostSettings, PhoneState, TerminalChat, RewindMode, RewindPlan, RewindResult,
 } from '@idx/protocol/schemas';
 import type { AttentionService } from '../attention/attention-service.js';
@@ -43,7 +43,7 @@ const toSlashCommands = (list: readonly CommandInfo[]): SlashCommand[] => list.m
 import { TurnSnapshots } from './turn-snapshots.js';
 import { procContext, type ChildKind } from '@idx/protocol/proc';
 import { pickStops, type ChatLifecycleSettings, type LiveChatState } from './chat-lifecycle.js';
-import { SessionStore, type SessionPatch } from './session-store.js';
+import { SessionStore, type OutboxEntry, type SessionPatch } from './session-store.js';
 import type { MetricsService } from '../metrics/metrics-service.js';
 import { OBSERVABILITY, PERMISSIONS } from '@idx/protocol/config';
 
@@ -199,6 +199,7 @@ const toSendInput = (input: UserInput): SendInput => ({
   text: input.text,
   ...(input.images === undefined || input.images.length === 0 ? {} : { imagePaths: input.images }),
   ...(input.delivery === 'redirect' ? { redirect: true } : {}),
+  ...(input.delivery === 'now' ? { now: true } : {}),
 });
 
 /** IDX-155: "let the agent pick" (Claude's `default`, Gemini's `auto`) is not a model of its own. */
@@ -282,6 +283,12 @@ export class SessionService {
   /** IDX-157: chats being stopped for the lifecycle (idle, cap, release): their stop never changes the chat's status. */
   private readonly quietStops = new Set<string>();
   private lifecycleTimer: ReturnType<typeof setInterval> | null = null;
+  /** IDX-199: queued messages the user withdrew: the driver's `messageRemoved` for them is not a loss. */
+  private readonly withdrawn = new Set<string>();
+  /** IDX-199: a chat whose held messages are being sent right now (one at a time, in order). */
+  private readonly dispatching = new Set<string>();
+  /** IDX-199: a redirect is in flight: held messages wait for ITS turn to end, they never jump in front of it. */
+  private readonly holdDispatch = new Set<string>();
 
   constructor(private readonly deps: SessionServiceDeps) {
     this.store = new SessionStore(deps.db);
@@ -441,10 +448,10 @@ export class SessionService {
 
   messages(id: string, opts: { beforeTs?: number | undefined; beforeId?: string | undefined; limit?: number | undefined } = {}): { messages: Message[]; pendingPermissions: Permission[] } {
     this.get(id);
-    return {
-      messages: this.store.listMessages(id, { beforeTs: opts.beforeTs, beforeId: opts.beforeId, limit: opts.limit ?? MESSAGE_PAGE_SIZE }),
-      pendingPermissions: this.store.pendingPermissions(id),
-    };
+    const page = this.store.listMessages(id, { beforeTs: opts.beforeTs, beforeId: opts.beforeId, limit: opts.limit ?? MESSAGE_PAGE_SIZE });
+    // IDX-199: what is still waiting for the agent shows after a reload too (it is not a stored message yet).
+    const waiting = opts.beforeTs === undefined && opts.beforeId === undefined ? this.store.outboxQueued(id).map((e) => this.queuedMessage(e)) : [];
+    return { messages: [...page, ...waiting], pendingPermissions: this.store.pendingPermissions(id) };
   }
 
   /**
@@ -473,6 +480,16 @@ export class SessionService {
     this.touch(id);
     const first = !this.store.hasUserMessage(id);
     if (!first) await this.noteSwitch(id);
+    // IDX-199: an agent that cannot take a message mid-turn (Gemini ACP: a second prompt aborts the running one) gets the message
+    // held by IDX, in order, and sent when its turn ends. Never pushed in (that would stop the turn), never shown as "sent now".
+    const delivery = input.delivery ?? 'queue';
+    const busy = this.get(id).status === 'working' || this.get(id).status === 'needs_you';
+    if (driver.midTurnInput !== true && delivery !== 'redirect' && (busy || this.store.outboxQueued(id, 'host').length > 0)) {
+      if (delivery === 'now') throw conflict(SENDING.geminiNowRefused);
+      return this.holdMessage(id, input);
+    }
+    const redirecting = delivery === 'redirect' && driver.midTurnInput !== true && busy;
+    if (redirecting) this.holdDispatch.add(id);
     try {
       if (session.status !== 'working') this.sentAt.set(id, this.deps.now());
       if (session.kind === 'gemini') this.sentSinceMark.set(id, [...(this.sentSinceMark.get(id) ?? []), input.text]);
@@ -483,15 +500,100 @@ export class SessionService {
     } catch (err) {
       this.setStatus(id, 'error', { error: `Send failed: ${errorMessage(err)}` });
       throw err;
+    } finally {
+      if (redirecting) this.holdDispatch.delete(id);
     }
+  }
+
+  /** IDX-199: keep a message for an agent that is busy and cannot read one now. Persisted at once; sent when the turn ends. */
+  private holdMessage(id: string, input: UserInput): { messageId: string } {
+    const messageId = randomUUID();
+    const ts = this.deps.now();
+    const images = input.images ?? [];
+    this.store.outboxAdd({ id: messageId, sessionId: id, text: input.text, images, delivery: 'queue', heldBy: 'host', state: 'queued', createdAt: ts });
+    this.emit(id, { type: 'message', message: this.queuedMessage(this.store.outboxGet(messageId)!) });
+    return { messageId };
+  }
+
+  /** IDX-199: an outbox entry as the transcript shows it (never stored as a message until the agent reads it). */
+  private queuedMessage(e: OutboxEntry): Message {
+    return {
+      id: e.id, sessionId: e.sessionId, role: 'user', ts: e.createdAt, queued: true, queuedAs: e.delivery === 'now' ? 'now' : 'next', heldBy: e.heldBy,
+      parts: [...(e.text.length > 0 ? [{ type: 'text' as const, text: e.text }] : []), ...e.images.map((path) => ({ type: 'image' as const, path }))],
+    };
+  }
+
+  /** IDX-199: the turn is over: send the next message IDX held, if any. The one after it goes when that turn ends. */
+  private async dispatchHeld(id: string): Promise<void> {
+    if (this.dispatching.has(id) || this.holdDispatch.has(id)) return;
+    const next = this.store.outboxQueued(id, 'host')[0];
+    const driver = this.usableDriver(id);
+    if (!next || !driver) return;
+    this.dispatching.add(id);
+    try {
+      // The row stays until the agent has the message, so a refusal hands it back in its original order.
+      this.emit(id, { type: 'message_removed', messageId: next.id });
+      try {
+        await driver.send({ text: next.text, ...(next.images.length > 0 ? { imagePaths: next.images } : {}) });
+        this.store.outboxRemove(next.id);
+        this.deps.metrics?.count(`prompts.${this.get(id).kind}`);
+      } catch (err) {
+        // The agent refused it: it goes back to the message box with the reason, with everything queued behind it.
+        this.returnQueued(id, `Send failed: ${errorMessage(err)}`);
+      }
+    } finally {
+      this.dispatching.delete(id);
+    }
+  }
+
+  /** IDX-199: tell the windows a message is back in play (they fetch it with `session.takeReturned`). */
+  private giveBack(sessionId: string, messageId: string): void {
+    const e = this.store.outboxGet(messageId);
+    if (e?.state === 'returned') this.emit(sessionId, { type: 'message_returned', message: { id: e.id, text: e.text, images: e.images, reason: e.reason ?? SENDING.returned.exited } });
+  }
+
+  /** IDX-199: everything still waiting for this chat never arrived (its agent went away): give it all back. */
+  private returnQueued(sessionId: string, reason: string): void {
+    for (const e of this.store.outboxQueued(sessionId)) {
+      if (!this.store.outboxReturn(e.id, reason)) continue;
+      this.emit(sessionId, { type: 'message_removed', messageId: e.id });
+      this.giveBack(sessionId, e.id);
+    }
+  }
+
+  /** IDX-199: messages that never reached an agent (crash, quit, refused), handed back once. */
+  takeReturned(id?: string): Array<{ sessionId: string; messages: ReturnedMessage[] }> {
+    if (id !== undefined) this.get(id);
+    const out = new Map<string, ReturnedMessage[]>();
+    for (const e of this.store.outboxTake(id)) {
+      if (!this.store.getSession(e.sessionId)) continue;
+      const list = out.get(e.sessionId) ?? [];
+      list.push({ id: e.id, text: e.text, images: e.images, reason: e.reason ?? SENDING.returned.exited });
+      out.set(e.sessionId, list);
+    }
+    return [...out].map(([sessionId, messages]) => ({ sessionId, messages }));
   }
 
   /** IDX-63: withdraw a queued message before Claude takes it. False = already delivered (or nothing to cancel). */
   async cancelQueued(id: string, messageId: string): Promise<{ cancelled: boolean }> {
     this.get(id);
+    // IDX-199: a message IDX itself holds is withdrawn here; one inside the agent's queue is withdrawn by the agent.
+    const held = this.store.outboxGet(messageId);
+    if (held?.heldBy === 'host' && held.sessionId === id && held.state === 'queued') {
+      this.store.outboxRemove(messageId);
+      this.emit(id, { type: 'message_removed', messageId });
+      return { cancelled: true };
+    }
     const driver = this.usableDriver(id);
     if (!driver || !canQueue(driver)) return { cancelled: false };
-    return { cancelled: await driver.cancelQueued(messageId) };
+    this.withdrawn.add(messageId);
+    try {
+      const cancelled = await driver.cancelQueued(messageId);
+      if (cancelled) this.store.outboxRemove(messageId);
+      return { cancelled };
+    } finally {
+      this.withdrawn.delete(messageId);
+    }
   }
 
   /** IDX-63: phone access of a chat as the running CLI last reported it. */
@@ -1215,6 +1317,8 @@ export class SessionService {
     const ids = this.store.listSessions({ includeArchived: true })
       .filter((s) => s.status === 'working' && !this.live.has(s.id)).map((s) => s.id).sort();
     for (const id of ids) this.setStatus(id, 'idle');
+    // IDX-199: nothing runs yet, so whatever was still waiting for an agent never arrived: it goes back to the message box.
+    this.store.outboxReturnAll(SENDING.returned.restart);
     // IDX-93 / IDX-101: chats (Gemini, and Claude since IDX-101) an older IDX left "waiting on you" only because the reply
     // ended with "?" (no card pending) finished their turn: they settle to done, so they no longer count as waiting.
     const questions = new Set(this.deps.attention.list().filter((a) => a.kind === 'question').map((a) => a.sessionId));
@@ -1583,6 +1687,9 @@ export class SessionService {
         const was = this.store.getSession(sessionId)?.status;
         if (st.status === 'working' && was !== 'working') this.stopRequested.delete(sessionId);
         this.setStatus(sessionId, st.status, { attention: st.attention, error: st.detail });
+        // IDX-199: the turn is over: what IDX held for an agent that cannot take a message mid-turn goes now; a dead agent gives it back.
+        if (st.status === 'error') this.returnQueued(sessionId, SENDING.returned.exited);
+        else if (st.status !== 'working' && st.status !== 'needs_you') void this.dispatchHeld(sessionId);
         // IDX-63: a turn IDX ran is over: remember where the transcript stands (outside changes show as a moved leaf).
         if (was === 'working' && st.status !== 'working') {
           if (this.stopRequested.delete(sessionId) && st.status === 'idle') this.noteStopped(sessionId);
@@ -1590,7 +1697,12 @@ export class SessionService {
           this.scheduleCliTitle(sessionId);
         }
       }),
-      on('messageRemoved', (r) => { this.emit(sessionId, { type: 'message_removed', messageId: r.id }); }),
+      on('messageRemoved', (r) => {
+        this.emit(sessionId, { type: 'message_removed', messageId: r.id });
+        // IDX-199: withdrawn by the user = gone; any other removal means the agent never read it: it comes back, never dropped.
+        if (this.withdrawn.has(r.id)) return;
+        if (this.store.outboxReturn(r.id, SENDING.returned.exited)) this.giveBack(sessionId, r.id);
+      }),
       on('providerSession', (e) => { this.update(sessionId, { providerSessionId: e.providerSessionId }); }),
       on('init', (info) => {
         this.deps.log(`session ${sessionId}: claude ${info.claudeCodeVersion}, model ${info.model}`);
@@ -1637,6 +1749,16 @@ export class SessionService {
       ...(m.parentToolUseId ? { parentToolUseId: m.parentToolUseId } : {}),
     };
     // Partial (streaming) and queued (not yet delivered, IDX-63) messages are shown, never stored.
+    if (m.queued) {
+      // IDX-199: written down the moment it is accepted, removed the moment the agent has read it.
+      const text = m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n');
+      const images = m.parts.flatMap((p) => (p.type === 'image' ? [p.path] : []));
+      this.store.outboxAdd({ id: m.id, sessionId, text, images, delivery: m.queuedAs === 'now' ? 'now' : 'queue', heldBy: 'cli', state: 'queued', createdAt: m.ts });
+      message.queuedAs = m.queuedAs ?? 'next';
+      message.heldBy = 'cli';
+    } else if (!m.partial && m.role === 'user') {
+      this.store.outboxRemove(m.id);
+    }
     const out = m.partial || m.queued ? message : this.store.upsertMessage(message);
     this.store.updateSession(sessionId, { lastEventAt: this.deps.now() });
     this.emit(sessionId, { type: 'message', message: out });

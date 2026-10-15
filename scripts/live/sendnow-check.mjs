@@ -1,0 +1,313 @@
+#!/usr/bin/env node
+// Send / Send now / Redirect check (ticket 199): live, hidden, scratch. Run after `pnpm build`:
+//
+//   node scripts/live/sendnow-check.mjs [outDir]
+//
+// A hidden scratch IDX Dev (scratch data dir and HOME) with the REAL chat drivers on fake CLIs: scripts/live/fake-claude-sendnow.mjs
+// (long turns; orders a mid-turn message by its priority exactly as the real CLI was measured to) and fake-gemini-acp.mjs (no
+// mid-turn input: a second prompt aborts the running one). Never the user's data, CLIs, Keychain or screen; no sign-in; no model.
+//   1. Send: a message sent during a long tool call is read in the SAME turn, at the tool boundary (priority next, one result).
+//   2. Send now: while a reply is being written it cuts in at once; while a tool runs it waits for the tool (nothing killed).
+//   3. Redirect kills the running tool and sends. A queued message can be withdrawn.
+//   4. Blocked: with an approval waiting, a typed message waits queued and approves nothing; once answered the agent reads it;
+//      Send now dismisses the card (never allows it) and sends. A stopped chat is resumed and then sent to.
+//   5. Nothing is lost: the CLI killed with a message unread, and the whole app killed with one unread, both hand it back.
+//   6. Gemini: the host holds the message (one prompt only reaches the CLI), refuses Send now with the reason, sends it when the turn ends.
+//   7. The window: hint text, ⌃↵ sends now, Enter with a card waiting asks first and sends nothing, a second Enter queues it.
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until } from './lib.mjs';
+
+const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-sendnow-'));
+mkdirSync(OUT, { recursive: true });
+const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-sendnow-scratch-')));
+// IDX_LIVE_PORT_OFFSET: a second live run at the same time (another agent) shifts every debug port.
+const PORT_OFFSET = Number(process.env.IDX_LIVE_PORT_OFFSET ?? 0);
+// A fixed renderer port keeps the page origin (so localStorage, where a handed-back message is saved) across the relaunch in section 5.
+const PORTS = { cdp: 9531 + PORT_OFFSET, inspector: 9532 + PORT_OFFSET, renderer: 9533 + PORT_OFFSET };
+const { list, check } = results();
+const TOOL_MS = 4000;
+const BIN = join(DIR, 'bin');
+mkdirSync(BIN, { recursive: true });
+mkdirSync(join(DIR, 'home'), { recursive: true });
+const install = (name, src) => {
+  writeFileSync(join(BIN, name), `#!${process.execPath}\n${readFileSync(join(ROOT, 'scripts/live', src), 'utf8').replace(/^#!.*\n/, '')}`);
+  chmodSync(join(BIN, name), 0o755);
+};
+install('claude', 'fake-claude-sendnow.mjs');
+install('gemini', 'fake-gemini-acp.mjs');
+const CLAUDE_LOG = join(DIR, 'fake-claude.jsonl');
+const GEMINI_LOG = join(DIR, 'fake-gemini.jsonl');
+writeFileSync(CLAUDE_LOG, '');
+writeFileSync(GEMINI_LOG, '');
+const readLog = (f) => readFileSync(f, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+// The fake CLIs log the provider's session id (`s.prov`, learned after the first send), not IDX's own chat id.
+const cl = (s) => readLog(CLAUDE_LOG).filter((e) => s.prov !== undefined && e.sessionId === s.prov);
+const gl = (s) => readLog(GEMINI_LOG).filter((e) => s.prov !== undefined && e.sessionId === s.prov.replace(/^gemini:/, ''));
+/** Every `session.event` the host broadcasts, kept (a second socket beside the window's own). */
+async function hostEvents(dir) {
+  const lock = JSON.parse(readFileSync(join(dir, 'data', 'host.json'), 'utf8'));
+  const ws = new WebSocket(`ws://127.0.0.1:${lock.port}/?token=${encodeURIComponent(lock.token)}`);
+  await new Promise((r, j) => { ws.addEventListener('open', r); ws.addEventListener('error', j); });
+  const seen = [];
+  ws.addEventListener('message', (m) => { try { const d = JSON.parse(m.data); if (d.method === 'session.event') seen.push(d.params); } catch { /* not json */ } });
+  return { seen, close: () => ws.close() };
+}
+const ENV = {
+  IDX_FAKE_DRIVER: '0', IDX_CLAUDE_PATH: join(BIN, 'claude'), IDX_GEMINI_PATH: join(BIN, 'gemini'), GEMINI_API_KEY: 'fake-key-never-sent',
+  FAKE_CLAUDE_LOG: CLAUDE_LOG, FAKE_GEMINI_LOG: GEMINI_LOG, FAKE_TOOL_MS: String(TOOL_MS), FAKE_STREAM_MS: '8000', FAKE_HOLD_MS: '25000', FAKE_CLI_MB: '20',
+  PATH: `${BIN}:/usr/bin:/bin:/usr/sbin:/sbin`,
+};
+
+let run;
+let host;
+try {
+  run = await launch(DIR, PORTS, ENV);
+  host = await hostRpc(DIR);
+  const events = await hostEvents(DIR);
+  await until('host ready', () => host.call('host.ping', {}).then(() => true), 20000);
+  let first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
+  let M = await rendererFor(PORTS, first.id);
+  await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-home], [data-placement]')`));
+  const path = join(DIR, 'projects', 'p');
+  mkdirSync(path, { recursive: true });
+  const project = await host.call('project.create', { path });
+  const profiles = await host.call('profile.list', {});
+  const geminiAcct = profiles.find((p) => p.provider === 'gemini');
+
+  const chat = (kind = 'claude', mode = 'ask') => host.call('session.create', { projectId: project.id, kind, ...(kind === 'gemini' && geminiAcct ? { profileId: geminiAcct.id } : { profileId: 'personal' }), permissionMode: mode });
+  const send = async (s, text, delivery) => {
+    const r = await host.call('session.send', { id: s.id, input: { text, ...(delivery ? { delivery } : {}) } });
+    if (s.prov === undefined) s.prov = await until('provider session id', async () => (await host.call('session.list', { projectId: project.id })).find((x) => x.id === s.id)?.providerSessionId, 15000);
+    return r;
+  };
+  const messages = async (s) => host.call('session.messages', { id: s.id });
+  const status = async (s) => (await host.call('session.list', { projectId: project.id })).find((x) => x.id === s.id)?.status;
+  const textOf = (m) => m.parts.map((p) => p.text ?? '').join('');
+  const queued = async (s) => (await messages(s)).messages.filter((m) => m.queued);
+  const turnEnded = (s, n = 1) => until(`${n} turn end(s)`, () => cl(s).filter((e) => e.event === 'end').length >= n, 30000);
+  const userLog = (s, t) => cl(s).find((e) => e.event === 'user' && e.text.startsWith(t));
+  const replayLog = (s, t) => cl(s).find((e) => e.event === 'replay' && e.text.startsWith(t));
+  const calm = async (s) => until('chat calm', async () => ['idle', 'done'].includes(await status(s)), 30000);
+
+  const openChat = async (id) => {
+    if (!(await M.eval(`!!document.querySelector('[data-chat-row="${id}"] button')`))) { await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`); await sleep(500); }
+    await until('chat row', () => M.eval(`!!document.querySelector('[data-chat-row="${id}"] button')`), 10000);
+    await M.eval(`document.querySelector('[data-chat-row="${id}"] button').click()`);
+    await sleep(900);
+  };
+  const press = async (key, modifiers = 0) => { await M.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key, code: key === 'Enter' ? 'Enter' : key, windowsVirtualKeyCode: key === 'Enter' ? 13 : 27, modifiers }); await M.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code: key === 'Enter' ? 'Enter' : key, windowsVirtualKeyCode: key === 'Enter' ? 13 : 27, modifiers }); };
+  const typeInto = async (text) => { await M.eval(`document.querySelector('textarea[aria-label=Message]').focus()`); await M.send('Input.insertText', { text }); await sleep(150); };
+  const CTRL = 2;
+  const draftText = () => M.eval(`document.querySelector('textarea[aria-label=Message]')?.value ?? null`);
+
+  // ---------- 1. Send: read in the same turn ----------
+  const a = await chat();
+  await send(a, '!long step');
+  await until('tool running', () => cl(a).some((e) => e.event === 'turn') && status(a).then((s) => s === 'working'));
+  const ta = Date.now();
+  await send(a, 'also add tests', 'queue');
+  const q1 = await queued(a);
+  check('Send mid-turn: it shows as a queued message held by the agent, sent as "next"', q1.length === 1 && q1[0].queuedAs === 'next' && q1[0].heldBy === 'cli' && textOf(q1[0]) === 'also add tests', q1);
+  check('Send mid-turn: the CLI got it with priority next, not now', userLog(a, 'also add tests')?.priority === 'next', userLog(a, 'also add tests'));
+  await turnEnded(a);
+  await calm(a);
+  const endA = cl(a).find((e) => e.event === 'end');
+  check('Send: read at the tool boundary of the SAME turn (one result for both messages)', endA?.how === 'done' && endA.folded.length === 1 && cl(a).filter((e) => e.event === 'end').length === 1 && cl(a).filter((e) => e.event === 'turn').length === 1, endA);
+  check('Send: it waited for the running tool, which finished (nothing killed)', cl(a).some((e) => e.event === 'tool' && e.how === 'finished') && !cl(a).some((e) => e.how === 'killed') && replayLog(a, 'also add tests').t - ta >= TOOL_MS - 2500, { waited: replayLog(a, 'also add tests').t - ta });
+  check('Send: once the agent read it the queued flag is gone and nothing is waiting', (await queued(a)).length === 0 && (await messages(a)).messages.filter((m) => m.role === 'user' && textOf(m) === 'also add tests').length === 1);
+  check('Send: the chat ended done, no "Stopped by you" row', (await status(a)) === 'done' && !(await messages(a)).messages.some((m) => m.parts.some((p) => p.type === 'notice' && p.kind === 'stopped')));
+
+  // ---------- 2. Send now ----------
+  const b = await chat();
+  await send(b, '!stream write a lot');
+  await until('stream turn', () => cl(b).some((e) => e.event === 'turn'));
+  await sleep(1000);
+  const tb = Date.now();
+  await send(b, 'change of plan', 'now');
+  await until('cut in', () => replayLog(b, 'change of plan'), 6000);
+  check('Send now while a reply is being written: cut in at once (seconds before the reply would have ended)', replayLog(b, 'change of plan').t - tb < 3500 && userLog(b, 'change of plan')?.priority === 'now' && cl(b).some((e) => e.event === 'now' && e.cut), { took: replayLog(b, 'change of plan').t - tb });
+  await calm(b);
+  check('Send now: the work written so far stays and the message was answered next', (await messages(b)).messages.some((m) => m.role === 'assistant' && /a long wri/.test(textOf(m))) && (await messages(b)).messages.some((m) => m.role === 'assistant' && /fake reply to: change of plan/.test(textOf(m))));
+  check('Send now: the chat is not marked "Stopped by you"', !(await messages(b)).messages.some((m) => m.parts.some((p) => p.type === 'notice' && p.kind === 'stopped')));
+
+  const c = await chat();
+  await send(c, '!long step');
+  await until('tool running', () => cl(c).some((e) => e.event === 'turn'));
+  const tc = Date.now();
+  await send(c, 'now please', 'now');
+  const qc = await queued(c);
+  check('Send now during a tool: shown as "sending now" until the agent takes it', qc.length === 1 && qc[0].queuedAs === 'now', qc);
+  await until('taken', () => replayLog(c, 'now please'), 15000);
+  check('Send now during a tool: the running tool is NOT killed; the message is read when it finishes, as the next turn', cl(c).some((e) => e.event === 'tool' && e.how === 'finished') && !cl(c).some((e) => e.how === 'killed') && cl(c).find((e) => e.event === 'end')?.how === 'cut', { waited: replayLog(c, 'now please').t - tc });
+  await calm(c);
+
+  // ---------- 3. Redirect, withdraw ----------
+  const d = await chat();
+  await send(d, '!long step');
+  await until('tool running', () => cl(d).some((e) => e.event === 'turn'));
+  const td = Date.now();
+  await host.call('session.interrupt', { id: d.id, redirect: true });
+  await send(d, 'stop that, do this instead', 'redirect');
+  await until('redirect taken', () => replayLog(d, 'stop that'), 8000);
+  check('Redirect: the running tool is killed at once and the message runs next', cl(d).some((e) => e.event === 'tool' && e.how === 'killed') && replayLog(d, 'stop that').t - td < 3500, { took: replayLog(d, 'stop that').t - td });
+  await calm(d);
+  check('Redirect is not a Stop: no "Stopped by you" row', !(await messages(d)).messages.some((m) => m.parts.some((p) => p.type === 'notice' && p.kind === 'stopped')));
+
+  const e = await chat();
+  await send(e, '!long step');
+  await until('tool running', () => cl(e).some((x) => x.event === 'turn'));
+  const { messageId } = await send(e, 'oops not this');
+  const w = await host.call('session.cancelQueued', { id: e.id, messageId });
+  check('a queued message can be withdrawn (the X) while the agent has not read it', w.cancelled === true && (await queued(e)).length === 0, w);
+  await turnEnded(e);
+  check('a withdrawn message is never read and never handed back', cl(e).find((x) => x.event === 'end')?.folded.length === 0 && (await host.call('session.takeReturned', { id: e.id })).length === 0);
+  await calm(e);
+
+  // ---------- 4. blocked by an approval ----------
+  const f = await chat();
+  await host.call('approvals.focus', { windowId: first.id, focused: true, sessionId: f.id });
+  await send(f, '!ask run something');
+  await until('card waits', async () => (await messages(f)).pendingPermissions.length === 1 && (await status(f)) === 'needs_you', 15000);
+  await send(f, 'use the staging folder', 'queue');
+  await sleep(600);
+  const fm = await messages(f);
+  check('approval waiting + a typed message: it waits queued behind the card, and nothing was approved by typing', fm.pendingPermissions.length === 1 && fm.messages.filter((m) => m.queued).length === 1 && !cl(f).some((x) => x.event === 'asked') && (await status(f)) === 'needs_you', { pending: fm.pendingPermissions.length });
+  await host.call('session.answerPermission', { id: f.id, permissionId: fm.pendingPermissions[0].id, decision: 'allow' });
+  await turnEnded(f);
+  await calm(f);
+  const endF = cl(f).find((x) => x.event === 'end');
+  check('after the user answers, the agent reads the message in the same turn (it was held, not lost)', cl(f).find((x) => x.event === 'asked')?.behavior === 'allow' && endF.folded.length === 1 && (await queued(f)).length === 0, endF);
+
+  const g = await chat();
+  await host.call('approvals.focus', { windowId: first.id, focused: true, sessionId: g.id });
+  await send(g, '!ask run something');
+  await until('card waits', async () => (await messages(g)).pendingPermissions.length === 1, 15000);
+  await send(g, 'skip that and do this', 'now');
+  await until('message taken', () => replayLog(g, 'skip that'), 8000);
+  await calm(g);
+  const gm = await messages(g);
+  check('Send now with an approval waiting: the card is dismissed (never allowed) and the message runs next', gm.pendingPermissions.length === 0 && cl(g).some((x) => x.event === 'now' && x.dismissed) && !cl(g).some((x) => x.event === 'asked' && x.behavior === 'allow'), cl(g).filter((x) => /now|asked/.test(x.event)));
+
+  // ---------- 4b. stopped chat ----------
+  await host.call('session.release', { id: a.id });
+  await sleep(1500);
+  const startsBefore = cl(a).filter((x) => x.event === 'start').length;
+  await send(a, 'back again', 'now');
+  await until('resumed and answered', async () => (await messages(a)).messages.some((m) => m.role === 'assistant' && /back again/.test(textOf(m))), 20000);
+  check('a stopped chat is resumed first, then the message is sent (no error, nothing lost)', cl(a).filter((x) => x.event === 'start').length === startsBefore + 1 && !['error'].includes(await status(a)));
+
+  // ---------- 5. nothing is ever lost ----------
+  // The window takes a handed-back message at once and saves it with that chat's draft (the host forgets it then), so what
+  // is checked is the event the host sent and the draft the chat opens with.
+  const h = await chat();
+  await send(h, '!long step');
+  await until('tool running', () => cl(h).some((x) => x.event === 'turn'));
+  await send(h, 'IMPORTANT: use staging');
+  process.kill(cl(h).filter((x) => x.event === 'start').at(-1).pid, 'SIGKILL');
+  const back = await until('handed back', () => events.seen.find((p) => p.sessionId === h.id && p.event?.type === 'message_returned'), 15000);
+  check('the CLI died with a message unread: the host hands it back with the text and a reason, not drops it', back.event.message.text === 'IMPORTANT: use staging' && /stopped|closed|exited/.test(back.event.message.reason), back.event);
+  await sleep(800);
+  check('...and the host forgot it once a window took it (handed back once)', (await host.call('session.takeReturned', { id: h.id })).length === 0 && (await queued(h)).length === 0);
+  await openChat(h.id);
+  check('...and it is in that chat\'s message box when the chat is opened', await until('draft', async () => (await draftText()) === 'IMPORTANT: use staging', 6000).then(() => true, async () => false), await draftText());
+
+  const i = await chat();
+  await send(i, '!long step');
+  await until('tool running', () => cl(i).some((x) => x.event === 'turn'));
+  await send(i, 'survive the crash');
+  const queuedAtCrash = (await queued(i)).length;
+  // The whole app dies (SIGKILL): nothing gets to clean up.
+  try { host.close(); events.close(); } catch { /* gone */ }
+  run.app.kill('SIGKILL');
+  await sleep(1500);
+  run.dropAfterCrash(); // frees the page server (the app is already gone)
+  killLeftovers(DIR);
+  run = await launch(DIR, PORTS, ENV);
+  host = await hostRpc(DIR);
+  await until('host ready again', () => host.call('host.ping', {}).then(() => true), 20000);
+  first = await until('first window again', async () => (await run.main.eval('__idxWindows.list()'))[0]);
+  M = await rendererFor(PORTS, first.id);
+  await until('window ready again', () => M.eval(`!!window.idx && !!document.querySelector('[data-home], [data-placement]')`));
+  await sleep(1500); // boot ends: the window asks the host for what never arrived and saves it with the chat's draft
+  await openChat(i.id);
+  check('the app was killed with a message unread: after the relaunch it is in that chat\'s message box (nothing silently dropped)', queuedAtCrash === 1 && await until('draft after relaunch', async () => (await draftText()) === 'survive the crash', 8000).then(() => true, () => false), { box: await draftText(), saved: await M.eval(`JSON.stringify(Object.fromEntries(Object.keys(localStorage).filter((k) => /draft/i.test(k)).map((k) => [k.slice(-6), localStorage.getItem(k).slice(0, 60)])))`), queuedAtCrash });
+  check('...and the host has nothing left to hand back', (await host.call('session.takeReturned', {})).length === 0);
+
+  // ---------- 6. Gemini ----------
+  if (geminiAcct) {
+    const gm1 = await chat('gemini', 'ask');
+    await send(gm1, '!hold a long job');
+    await until('gemini turn', () => gl(gm1).some((x) => x.event === 'prompt'), 15000);
+    await send(gm1, 'and then this');
+    await sleep(800);
+    const held = await queued(gm1);
+    check('Gemini: a message sent mid-turn is held by the app ("held until the turn ends"), not pushed to the CLI', held.length === 1 && held[0].heldBy === 'host' && gl(gm1).filter((x) => x.event === 'prompt').length === 1, { held: held.length, prompts: gl(gm1).filter((x) => x.event === 'prompt').length });
+    const refused = await send(gm1, 'right now', 'now').then(() => null, (err) => String(err.message));
+    check('Gemini: Send now is refused with the plain reason, nothing faked as sent', /Gemini can't take a message while it works/.test(refused ?? ''), refused);
+    await host.call('session.interrupt', { id: gm1.id });
+    await until('held message goes after the turn', () => gl(gm1).filter((x) => x.event === 'prompt').length === 2, 15000);
+    const prompts = gl(gm1).filter((x) => x.event === 'prompt');
+    check('Gemini: it reached the CLI only after the turn ended (it never aborted a running prompt)', prompts[1].text.startsWith('and then this') && prompts[1].abortedPrevious === false, prompts);
+    await calm(gm1);
+    check('Gemini: nothing left waiting; the message is in the transcript once', (await queued(gm1)).length === 0 && (await messages(gm1)).messages.filter((m) => m.role === 'user' && textOf(m) === 'and then this').length === 1);
+  } else check('Gemini account present', false);
+
+  // ---------- 7. the window ----------
+  const live = await chat();
+  await host.call('approvals.focus', { windowId: first.id, focused: true, sessionId: live.id });
+  await openChat(live.id);
+  await send(live, '!long step');
+  await until('working in the window', () => M.eval(`!!document.querySelector('[data-send-hint]')`), 10000);
+  check('window: while a turn runs the hint names Send, Send now and Redirect', await M.eval(`/send now/.test(document.querySelector('[data-send-hint]').innerText) && /redirect/.test(document.querySelector('[data-send-hint]').innerText)`), await M.eval(`document.querySelector('[data-send-hint]')?.innerText`));
+  await typeInto('from the window');
+  check('window: a Send now button appears with the typed text', await M.eval(`!!document.querySelector('button[aria-label="Send now"]') && !!document.querySelector('button[aria-label=Send]')`));
+  await press('Enter', CTRL);
+  await until('window ⌃↵ reached the CLI as now', () => userLog(live, 'from the window'), 8000);
+  check('window: ⌃↵ sends now (priority now) and empties the box', userLog(live, 'from the window').priority === 'now' && (await M.eval(`document.querySelector('textarea[aria-label=Message]').value`)) === '');
+  await calm(live);
+
+  const ask = await chat();
+  await host.call('approvals.focus', { windowId: first.id, focused: true, sessionId: ask.id });
+  await openChat(ask.id);
+  await send(ask, '!ask run something');
+  await until('card in the window', () => M.eval(`!!document.querySelector('[data-permission-card]')`), 15000);
+  await typeInto('use staging please');
+  await press('Enter');
+  await until('choice bar', () => M.eval(`!!document.querySelector('[data-testid=send-choice]')`), 5000);
+  await sleep(500);
+  check('window: Enter with a card waiting asks first; nothing was sent, the text and the keyboard stay in the box', !userLog(ask, 'use staging') && (await M.eval(`document.querySelector('textarea[aria-label=Message]').value`)) === 'use staging please' && (await M.eval(`document.activeElement === document.querySelector('textarea[aria-label=Message]')`)));
+  await press('Enter');
+  await until('queued behind the card', () => userLog(ask, 'use staging'), 8000);
+  check('window: a second Enter is "Send anyway": queued as next, the card still waits, nothing approved', userLog(ask, 'use staging').priority === 'next' && (await messages(ask)).pendingPermissions.length === 1 && !cl(ask).some((x) => x.event === 'asked'));
+  check('window: the queued message says it waits for the answer on the card', await until('state line', () => M.eval(`document.querySelector('[data-queued-state]')?.innerText ?? null`), 5000).then((t) => /Waiting for your answer on the card/.test(t), () => false));
+  await host.call('session.answerPermission', { id: ask.id, permissionId: (await messages(ask)).pendingPermissions[0].id, decision: 'deny' });
+  await calm(ask);
+  check('window: after the answer the message is "Seen" and nothing is left queued', await until('seen', () => M.eval(`!!document.querySelector('[data-seen]')`), 8000).then(() => true, () => false) && (await queued(ask)).length === 0);
+
+  if (geminiAcct) {
+    const gem = await chat('gemini', 'ask');
+    await openChat(gem.id);
+    await send(gem, '!hold another job');
+    await until('gemini hint', () => M.eval(`!!document.querySelector('[data-send-hint]')`), 10000);
+    check('window: the Gemini hint says Queue and Redirect only; there is no Send now', await M.eval(`!/send now/.test(document.querySelector('[data-send-hint]').innerText) && /queue/.test(document.querySelector('[data-send-hint]').innerText) && !document.querySelector('button[aria-label="Send now"]')`));
+    await host.call('session.interrupt', { id: gem.id });
+  }
+
+  const shot = await M.shot(join(OUT, 'sendnow-window.png')).catch(() => null);
+  log('screenshot (CDP only):', shot);
+} catch (err) {
+  check('run completed', false, String(err?.stack ?? err));
+} finally {
+  try { host?.close(); } catch { /* gone */ }
+  try { await run?.close(); } catch { /* gone */ }
+  await sleep(1000);
+  const left = killLeftovers(DIR);
+  if (left.length > 0) check('teardown: nothing of this run outlives it', false, left.map((r) => r.command.slice(0, 120)));
+  writeFileSync(join(OUT, 'sendnow-results.json'), JSON.stringify(list, null, 2));
+  rmSync(DIR, { recursive: true, force: true });
+}
+const failed = list.filter((c2) => !c2.ok);
+log(`${list.length - failed.length}/${list.length} checks passed; results in ${OUT}`);
+process.exit(failed.length === 0 ? 0 : 1);

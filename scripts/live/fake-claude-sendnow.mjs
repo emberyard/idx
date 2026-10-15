@@ -1,0 +1,166 @@
+#!/usr/bin/env node
+// A fake `claude` for the Send now check (ticket 199): speaks the Agent SDK's stream-json like fake-claude-sdk.mjs, but
+// runs LONG turns and orders a message sent mid-turn exactly as the real CLI does (measured 2026-10-15 against the real
+// binary, SDK 0.3.296, behind a local fake API: `priority: 'next'` waits for the running tool and is read in the SAME turn;
+// `priority: 'now'` cuts a reply being written at once, but lets a running tool finish; a pending approval is dismissed
+// (never approved); an interrupt kills the running tool). Prompts: `!long` (a tool call that runs $FAKE_TOOL_MS, default
+// 6000), `!stream` (a reply written over $FAKE_STREAM_MS, default 8000), `!ask` (a Bash approval the user must answer);
+// anything else answers at once. Every step is appended to $FAKE_CLAUDE_LOG. Never signs in, never calls a model.
+import { appendFileSync, mkdirSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { createInterface } from 'node:readline';
+
+const argv = process.argv.slice(2);
+if (argv.includes('--version')) { process.stdout.write('2.1.295 (Claude Code)\n'); process.exit(0); }
+if (argv[0] === 'auth') { process.stdout.write(JSON.stringify({ loggedIn: true, authMethod: 'claude.ai', email: 'fake@example.invalid' }) + '\n'); process.exit(0); }
+const flag = (n) => { const eq = argv.find((a) => a.startsWith(`${n}=`)); if (eq) return eq.slice(n.length + 1); const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : undefined; };
+const sessionId = flag('--resume') ?? flag('--session-id') ?? randomUUID();
+const cwd = process.cwd();
+const TOOL_MS = Number(process.env.FAKE_TOOL_MS ?? 6000);
+const STREAM_MS = Number(process.env.FAKE_STREAM_MS ?? 8000);
+const log = (o) => { if (process.env.FAKE_CLAUDE_LOG) appendFileSync(process.env.FAKE_CLAUDE_LOG, JSON.stringify({ t: Date.now(), pid: process.pid, sessionId, ...o }) + '\n'); };
+log({ event: 'start', sessionId, args: argv });
+
+const send = (o) => process.stdout.write(JSON.stringify(o) + '\n');
+const state = (s) => { if (process.env.CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS) send({ type: 'system', subtype: 'session_state_changed', state: s, session_id: sessionId, uuid: randomUUID() }); };
+const text = (c) => (typeof c === 'string' ? c : Array.isArray(c) ? c.map((b) => (b?.type === 'text' ? b.text : '')).join('') : '');
+const assistant = (content) => send({ type: 'assistant', message: { id: `msg_${randomUUID()}`, type: 'message', role: 'assistant', model: 'default', content, stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1 } }, parent_tool_use_id: null, session_id: sessionId, uuid: randomUUID() });
+const toolResult = (id, output, isError = false) => send({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: output, is_error: isError }] }, parent_tool_use_id: null, session_id: sessionId, uuid: randomUUID() });
+const result = (subtype, body) => send({ type: 'result', subtype, is_error: subtype !== 'success', duration_ms: 5, duration_api_ms: 5, num_turns: 1, ...(subtype === 'success' ? { result: body } : { errors: [] }), session_id: sessionId, total_cost_usd: 0, usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 }, modelUsage: {}, permission_denials: [], uuid: randomUUID() });
+const replay = (m) => { send({ type: 'user', message: m.message, parent_tool_use_id: null, session_id: sessionId, uuid: m.uuid, isReplay: true }); log({ event: 'replay', uuid: m.uuid, text: text(m.message?.content).slice(0, 60) }); };
+
+// A transcript in the format the Agent SDK reads (so a stopped chat can be resumed), like fake-claude-sdk.mjs.
+const projDir = join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'projects', cwd.replace(/[^A-Za-z0-9]/g, '-'));
+let parent = null;
+const writeTurn = (userUuid, prompt) => {
+  mkdirSync(projDir, { recursive: true });
+  const base = { sessionId, cwd, timestamp: new Date().toISOString(), isSidechain: false, userType: 'external', version: '2.1.295' };
+  const u = { ...base, type: 'user', uuid: userUuid, parentUuid: parent, message: { role: 'user', content: prompt } };
+  const a = { ...base, type: 'assistant', uuid: randomUUID(), parentUuid: userUuid, message: { id: `msg_${randomUUID()}`, type: 'message', role: 'assistant', model: 'fake', content: [{ type: 'text', text: `fake reply to: ${prompt.slice(0, 40)}` }], stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1 } } };
+  parent = a.uuid;
+  appendFileSync(join(projDir, `${sessionId}.jsonl`), JSON.stringify(u) + '\n' + JSON.stringify(a) + '\n');
+};
+
+/** The running turn: { phase: 'tool' | 'stream' | 'ask', toolId, timer, finish(how) } or null. */
+let turn = null;
+const inbox = []; // messages that arrived while a turn ran: { uuid, priority, message }
+let inited = false;
+const waiting = new Map(); // can_use_tool request id -> resolve
+
+function startTurn(m) {
+  if (!inited) {
+    inited = true;
+    send({ type: 'system', subtype: 'init', session_id: sessionId, model: 'default', permissionMode: 'default', claude_code_version: '2.1.295', slash_commands: [], tools: [], mcp_servers: [], cwd, apiKeySource: 'none', output_style: 'default', uuid: randomUUID() });
+  }
+  state('running');
+  replay(m);
+  const prompt = text(m.message?.content).trim();
+  log({ event: 'turn', prompt: prompt.slice(0, 60) });
+  writeTurn(m.uuid ?? randomUUID(), prompt);
+  const t = { phase: null, toolId: null, timer: null, folded: [], prompt, finish: null };
+  turn = t;
+  const end = (how, reply) => {
+    clearTimeout(t.timer);
+    if (turn !== t) return;
+    turn = null;
+    log({ event: 'end', how, prompt: prompt.slice(0, 40), folded: t.folded.map((f) => f.slice(0, 40)) });
+    if (how === 'interrupted') result('error_during_execution', undefined);
+    else result('success', reply);
+    next();
+  };
+  t.finish = end;
+  if (prompt.startsWith('!long')) {
+    t.phase = 'tool'; t.toolId = `toolu_${randomUUID()}`;
+    assistant([{ type: 'text', text: 'Running the long step.' }, { type: 'tool_use', id: t.toolId, name: 'Bash', input: { command: 'sleep 6', description: 'long step' } }]);
+    t.timer = setTimeout(() => {
+      // The tool finished. Messages sent with 'now' cut the turn here (the running tool was NOT killed); 'next' ones are read now, in this same turn.
+      toolResult(t.toolId, 'long step done'); log({ event: 'tool', how: 'finished' });
+      const cut = inbox.findIndex((x) => x.priority === 'now');
+      if (cut >= 0) { end('cut'); return; }
+      for (const x of inbox.splice(0).filter((y) => y.priority !== 'later')) { replay({ uuid: x.uuid, message: x.message }); t.folded.push(text(x.message?.content)); }
+      assistant([{ type: 'text', text: `done; read ${t.folded.length} message(s) mid-turn` }]);
+      end('done', 'done');
+    }, TOOL_MS);
+  } else if (prompt.startsWith('!stream')) {
+    t.phase = 'stream';
+    t.timer = setTimeout(() => { assistant([{ type: 'text', text: 'a long written reply' }]); end('done', 'a long written reply'); }, STREAM_MS);
+  } else if (prompt.startsWith('!ask')) {
+    t.phase = 'ask';
+    const id = randomUUID();
+    t.askId = id;
+    waiting.set(id, (answer) => {
+      waiting.delete(id);
+      if (turn !== t) return;
+      log({ event: 'asked', behavior: answer?.behavior ?? 'cancelled' });
+      toolResult(`toolu_${id}`, answer?.behavior === 'allow' ? 'ran' : 'denied');
+      for (const x of inbox.splice(0).filter((y) => y.priority !== 'later')) { replay({ uuid: x.uuid, message: x.message }); t.folded.push(text(x.message?.content)); }
+      assistant([{ type: 'text', text: `asked: ${answer?.behavior ?? 'cancelled'}; read ${t.folded.length} message(s)` }]);
+      end('done', 'done');
+    });
+    send({ type: 'control_request', request_id: id, request: { subtype: 'can_use_tool', tool_name: 'Bash', input: { command: 'sudo rm -rf /tmp/x' }, tool_use_id: `toolu_${id}` } });
+  } else {
+    const reply = `fake reply to: ${prompt.slice(0, 40)}`;
+    assistant([{ type: 'text', text: reply }]);
+    end('done', reply);
+  }
+}
+
+/** The turn is over: run whatever is waiting as the next turn(s); idle when nothing is. */
+function next() {
+  const m = inbox.shift();
+  if (m) { startTurn({ uuid: m.uuid, message: m.message }); return; }
+  state('idle');
+}
+
+/** A message with priority 'now' arrived while a turn runs. */
+function cutNow() {
+  const t = turn;
+  if (!t) return;
+  if (t.phase === 'tool') { log({ event: 'now', phase: 'tool', waitsForTool: true }); return; } // lets the running tool finish, then cuts (see above)
+  if (t.phase === 'stream') { assistant([{ type: 'text', text: 'a long wri' }]); log({ event: 'now', phase: 'stream', cut: true }); t.finish('cut'); return; }
+  if (t.phase === 'ask') {
+    // The pending approval is dismissed (never approved): the CLI cancels the control request and answers the tool call as aborted.
+    send({ type: 'control_cancel_request', request_id: t.askId });
+    waiting.delete(t.askId);
+    toolResult(`toolu_${t.askId}`, 'Tool permission request aborted', true);
+    log({ event: 'now', phase: 'ask', dismissed: true });
+    t.finish('cut');
+  }
+}
+
+createInterface({ input: process.stdin }).on('line', (line) => {
+  let m;
+  try { m = JSON.parse(line); } catch { return; }
+  if (m.type === 'control_response') { waiting.get(m.response?.request_id)?.(m.response?.response ?? {}); return; }
+  if (m.type === 'control_request') {
+    const sub = m.request?.subtype;
+    if (sub === 'interrupt') {
+      log({ event: 'interrupt', phase: turn?.phase ?? null });
+      if (turn?.phase === 'tool') { toolResult(turn.toolId, '[Request interrupted by user for tool use]', true); log({ event: 'tool', how: 'killed' }); }
+      if (turn?.phase === 'ask') { send({ type: 'control_cancel_request', request_id: turn.askId }); waiting.delete(turn.askId); }
+      turn?.finish('interrupted');
+    }
+    // cancel_async_message (the X on a queued message): withdrawn only while the CLI has not read it.
+    if (sub === 'cancel_async_message') {
+      const at = inbox.findIndex((x) => x.uuid === m.request.message_uuid);
+      if (at >= 0) inbox.splice(at, 1);
+      log({ event: 'cancel', uuid: m.request.message_uuid, cancelled: at >= 0 });
+      send({ type: 'control_response', response: { subtype: 'success', request_id: m.request_id, response: { cancelled: at >= 0 } } });
+      return;
+    }
+    const response = sub === 'initialize'
+      ? { commands: [], agents: [], output_style: 'default', available_output_styles: ['default'], models: [{ value: 'default', displayName: 'Default', description: 'Fake' }], account: { email: 'fake@example.invalid', subscriptionType: 'max' } }
+      : {};
+    send({ type: 'control_response', response: { subtype: 'success', request_id: m.request_id, response } });
+    return;
+  }
+  if (m.type !== 'user') return;
+  const priority = m.priority ?? 'next';
+  log({ event: 'user', uuid: m.uuid, priority: m.priority ?? null, text: text(m.message?.content).slice(0, 60), turnRunning: !!turn });
+  if (!turn) { startTurn(m); return; }
+  inbox.push({ uuid: m.uuid, priority, message: m.message });
+  if (priority === 'now') cutNow();
+}).on('close', () => { log({ event: 'eof' }); process.exit(0); });
+process.on('SIGTERM', () => { log({ event: 'sigterm' }); process.exit(143); });

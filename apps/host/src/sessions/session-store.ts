@@ -28,6 +28,16 @@ const parseHandoff = (raw: string | null | undefined): StoredHandoff | undefined
     return undefined;
   }
 };
+/** IDX-199: one message waiting in the outbox. */
+export interface OutboxEntry {
+  id: string; sessionId: string; text: string; images: string[]; delivery: 'queue' | 'now';
+  heldBy: 'cli' | 'host'; state: 'queued' | 'returned'; reason?: string | undefined; createdAt: number;
+}
+interface OutboxRow { id: string; session_id: string; text: string; images: string; delivery: 'queue' | 'now'; held_by: 'cli' | 'host'; state: 'queued' | 'returned'; reason: string | null; created_at: number }
+const outboxEntry = (r: OutboxRow): OutboxEntry => ({
+  id: r.id, sessionId: r.session_id, text: r.text, images: JSON.parse(r.images) as string[], delivery: r.delivery,
+  heldBy: r.held_by, state: r.state, ...(r.reason === null ? {} : { reason: r.reason }), createdAt: r.created_at,
+});
 interface MessageRow { id: string; session_id: string; role: Role; parts: string; ts: number; checkpoint_id: string | null; parent_tool_use_id?: string | null }
 interface PermissionRow {
   id: string; session_id: string; tool: string; input: string; suggestions: string | null;
@@ -317,6 +327,51 @@ export class SessionStore {
       return { ts: r.ts, ...(typeof u.model === 'string' ? { model: u.model } : {}), ...(typeof u.requestedModel === 'string' ? { requestedModel: u.requestedModel } : {}), ...(typeof u.profileId === 'string' ? { profileId: u.profileId } : {}) };
     }
     return undefined;
+  }
+
+  // ---- IDX-199 outbox: messages typed while a turn runs, until the agent has read them ----
+
+  outboxAdd(row: OutboxEntry): void {
+    this.db.prepare(`INSERT OR REPLACE INTO outbox (id, session_id, text, images, delivery, held_by, state, reason, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(row.id, row.sessionId, row.text, JSON.stringify(row.images), row.delivery, row.heldBy, row.state, row.reason ?? null, row.createdAt);
+  }
+
+  outboxGet(id: string): OutboxEntry | undefined {
+    const r = this.db.prepare('SELECT * FROM outbox WHERE id = ?').get(id) as OutboxRow | undefined;
+    return r ? outboxEntry(r) : undefined;
+  }
+
+  outboxRemove(id: string): boolean {
+    return this.db.prepare('DELETE FROM outbox WHERE id = ?').run(id).changes > 0;
+  }
+
+  /** Messages still waiting for a chat, oldest first (`heldBy` limits it to one holder). */
+  outboxQueued(sessionId: string, heldBy?: 'cli' | 'host'): OutboxEntry[] {
+    const rows = (heldBy === undefined
+      ? this.db.prepare("SELECT * FROM outbox WHERE session_id = ? AND state = 'queued' ORDER BY created_at, rowid").all(sessionId)
+      : this.db.prepare("SELECT * FROM outbox WHERE session_id = ? AND state = 'queued' AND held_by = ? ORDER BY created_at, rowid").all(sessionId, heldBy)) as OutboxRow[];
+    return rows.map(outboxEntry);
+  }
+
+  /** The agent never read it: keep it, marked returned with the reason, until the renderer takes it. */
+  outboxReturn(id: string, reason: string): OutboxEntry | undefined {
+    const info = this.db.prepare("UPDATE outbox SET state = 'returned', reason = ? WHERE id = ? AND state = 'queued'").run(reason, id);
+    return info.changes > 0 ? this.outboxGet(id) : undefined;
+  }
+
+  /** Startup: nothing runs yet, so whatever was waiting never arrived. Returns the chats that have something to hand back. */
+  outboxReturnAll(reason: string): void {
+    this.db.prepare("UPDATE outbox SET state = 'returned', reason = ? WHERE state = 'queued'").run(reason);
+  }
+
+  /** Hands back (and forgets) the returned messages of one chat, or of all. */
+  outboxTake(sessionId?: string): OutboxEntry[] {
+    const rows = (sessionId === undefined
+      ? this.db.prepare("SELECT * FROM outbox WHERE state = 'returned' ORDER BY created_at, rowid").all()
+      : this.db.prepare("SELECT * FROM outbox WHERE state = 'returned' AND session_id = ? ORDER BY created_at, rowid").all(sessionId)) as OutboxRow[];
+    const del = this.db.prepare('DELETE FROM outbox WHERE id = ?');
+    for (const r of rows) del.run(r.id);
+    return rows.map(outboxEntry);
   }
 
   hasUserMessage(sessionId: string): boolean {
