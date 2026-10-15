@@ -1,6 +1,7 @@
 import { startAccountMetaFeed } from '../accounts/meta';
 import { CHAT_STOP, HISTORY, SEARCH } from '#config';
 import { toast } from '../ui/Toast';
+import { draftMemory } from './restoreMemory';
 import { preloadMarkdown } from '../chat/LazyMarkdown';
 import { preload } from '../host/preload';
 import type { HostClient, Message, Project, SessionEvent } from '../host/rpc';
@@ -196,6 +197,11 @@ export async function takeReturned(client: HostClient, store: IdxStore, sessionI
     for (const g of groups) {
       if (g.messages.length === 0) continue;
       const text = g.messages.map((m) => [m.text, ...m.images.map((p) => `@${p}`)].filter((x) => x !== '').join('\n')).join('\n\n');
+      // Written down first (the host has already forgotten it): a chat that is not open, or a window that closes, still finds it.
+      const saved = draftMemory.get(g.sessionId);
+      const parked = store.getState().composerDrafts[g.sessionId];
+      const before = parked ?? saved?.text ?? '';
+      if (!before.includes(text)) draftMemory.set(g.sessionId, { text: before.trim() ? `${text}\n${before}` : text, attachments: saved?.attachments ?? [] }, true);
       store.setState((s) => ({ composerPut: { key: g.sessionId, text, nonce: (s.composerPut?.nonce ?? 0) + 1 } }));
       const reason = g.messages[0]!.reason;
       toast({ title: g.messages.length === 1 ? "A message didn't reach the agent" : `${g.messages.length} messages didn't reach the agent`, description: reason, tone: 'warning' });

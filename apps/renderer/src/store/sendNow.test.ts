@@ -5,6 +5,7 @@ import { makeMessage, makeSession, textPart } from '../test/fixtures';
 import { createActions } from './actions';
 import { takeReturned } from './hydrate';
 import { applySessionEvents } from './reduce';
+import { draftMemory } from './restoreMemory';
 import { createIdxStore } from './store';
 
 const working = () => createIdxStore('w1', {
@@ -69,6 +70,8 @@ describe('ticket 199: "Seen" and returned messages', () => {
     ] }];
     await takeReturned(host, store);
     expect(store.getState().composerPut).toMatchObject({ key: 's1', text: 'use staging\n@/tmp/a.png\n\nand keep logs' });
+    // The host has forgotten them now, so they are also saved with that chat's draft (a chat that is not open still finds them).
+    expect(draftMemory.get('s1')?.text).toBe('use staging\n@/tmp/a.png\n\nand keep logs');
     expect(host.calls).toContainEqual({ method: 'session.takeReturned', params: {} });
   });
   it('an unreachable host leaves the messages where they are (nothing thrown, nothing put)', async () => {

@@ -198,10 +198,12 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
     // ticket 217: in a column only the composer that owns the key takes it (the others leave it for that composer).
     if (inColumn && put.key !== draftKey.current) return;
     idxStore.setState({ composerPut: null });
-    if (put.key === draftKey.current) { setText((now) => (now.trim() ? `${put.text}\n${now}` : put.text)); return; }
+    // ticket 199: a message handed back by the host is already saved with that chat's draft: never added twice.
+    if (put.key === draftKey.current) { setText((now) => (now.includes(put.text) ? now : now.trim() ? `${put.text}\n${now}` : put.text)); return; }
     // Another chat is in front (or this one is not shown): park it for that chat's composer.
     idxStore.setState((s) => {
       const now = s.composerDrafts[put.key] ?? draftMemory.get(put.key)?.text ?? '';
+      if (now.includes(put.text)) return { composerDrafts: { ...s.composerDrafts, [put.key]: now } };
       return { composerDrafts: { ...s.composerDrafts, [put.key]: now.trim() ? `${put.text}\n${now}` : put.text } };
     });
   }, [put, inColumn, idxStore]);

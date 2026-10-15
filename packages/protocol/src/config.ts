@@ -416,16 +416,16 @@ export const SENDING = {
   state: {
     sent: 'Sent to the running turn · Claude will see it at its next step',
     sentNow: 'Sending now · Claude takes it next',
-    waitingCard: 'Waiting for your answer on the card · Claude sees it right after',
+    waitingCard: 'Waiting for your answer on the card · the agent reads it right after',
     held: 'Held until this turn ends · Gemini cannot take a message mid-turn',
     seen: 'Seen by Claude mid-turn',
   },
   /** The choice offered when a message is typed while an approval or a question is waiting. */
   blocked: {
-    approvalTitle: 'Claude is waiting for your answer on the card above.',
-    questionTitle: 'Claude is waiting for your answer to its question above.',
+    approvalTitle: 'The agent is waiting for your answer on the card above.',
+    questionTitle: 'The agent is waiting for your answer to its question above.',
     sendAnyway: 'Send anyway',
-    sendAnywayDetail: 'Claude sees it right after you answer. Nothing is approved.',
+    sendAnywayDetail: 'The agent reads it right after you answer. Nothing is approved.',
     answerFirst: 'Answer the card first',
     useAsAnswer: 'Use as the answer',
     useAsAnswerDetail: 'Sends your text as the answer to the question.',
