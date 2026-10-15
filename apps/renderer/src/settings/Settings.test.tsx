@@ -47,6 +47,7 @@ describe('Settings', () => {
   });
   it('general prefs persist', async () => {
     const { user } = renderWithIdx(ui, { state: { view: 'settings' } });
+    expect(screen.getAllByRole('tab', { name: /^(Auto|Narrow|Medium|Wide|Full)$/ }).map((t) => t.textContent)).toEqual(['Auto', 'Narrow', 'Medium', 'Wide', 'Full']);
     await user.click(screen.getByRole('tab', { name: 'Wide' }));
     expect(usePrefs.getState().chatWidth).toBe('wide');
   });

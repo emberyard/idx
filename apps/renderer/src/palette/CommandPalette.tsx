@@ -1,6 +1,7 @@
-import { CHAT_STOP, REWIND } from '#config';
+import { CHAT_STOP, CHAT_WIDTH, CHAT_WIDTH_IDS, REWIND } from '#config';
 import { useClosingHelp, useStopChat } from '../chat/stopChat';
 import { useRewind } from '../rewind/rewindStore';
+import { cycleChatWidth, setChatWidth, currentChatWidth } from '../lib/readingWidth';
 import { openYantraPicker, useYantraFound } from '../yantra-import/YantraPicker';
 import { keysFor, LAYOUT, LIST_CAPS, RENDERER, SEARCH, type ShortcutId, shortcutInfo, TERMINAL_CHATS, YANTRA_IMPORT } from '#config';
 import type { SessionSearchHit, TerminalChat } from '../host/rpc';
@@ -159,6 +160,12 @@ export function CommandPalette() {
       sc('tab.reopen', 'Reopen closed tab or window', () => void actions.reopenClosed()),
       ...(activeSession ? [sc('session.rename', 'Rename chat', () => { runShortcut('session.rename'); })] : []),
       ...(activeSession && !sessionPopped ? [cmd('rewind', `${REWIND.command.description}…`, () => useRewind.getState().open(activeSession))] : []),
+      // ticket 231: the chat width, by name or one step at a time (the width button in the chat header does the same).
+      sc('chat.width', CHAT_WIDTH.copy.command, () => { cycleChatWidth(st.activeProjectId); }),
+      ...CHAT_WIDTH_IDS.map((id) => cmd(`chat-width-${id}`, CHAT_WIDTH.copy.commandSet(CHAT_WIDTH.labels[id]), () => {
+        const { source } = currentChatWidth(st.activeProjectId);
+        setChatWidth(id, source === 'window' || !st.activeProjectId ? 'window' : 'project', st.activeProjectId);
+      })),
       // ticket 232: frees the chat's memory and keeps it in the list (only while its program runs); a busy chat asks first.
       ...(activeSession && st.live[activeSession] === true ? [cmd('stop-chat', CHAT_STOP.copy.palette, () => void stopChat(activeSession))] : []),
       cmd('closing-help', CHAT_STOP.closing.palette, () => closingHelp.show()),

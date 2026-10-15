@@ -1715,6 +1715,8 @@ export const SHORTCUTS = [
   { id: 'turn.stop', keys: ['mod+.'], label: 'Stop the running turn', scope: 'app', menu: 'chat', menuLabel: 'Stop Turn', command: 'stop-turn' },
   // IDX-221: Esc never stops a turn by accident: it opens "Stop this turn?" above the composer (↵ stops, Esc keeps going; with a message queued, S stops only). Settings ▸ General ▸ "Stop with a single Esc" skips the question.
   { id: 'turn.stopAsk', keys: ['esc'], label: 'Ask to stop the running turn (↵ stops, Esc keeps going)', scope: 'app' },
+  // IDX-231: steps the chat width (Auto, Narrow, Medium, Wide, Full) for the project in front. ⌃⌘W is free in the app and in macOS; ⌘W closes, so the extra ⌃ keeps the two apart.
+  { id: 'chat.width', keys: ['ctrl+mod+w'], label: 'Chat width: next size', scope: 'app', menu: 'chat', menuLabel: 'Chat Width: Next Size', command: 'next-chat-width' },
   { id: 'composer.focus', keys: ['mod+l'], label: 'Focus the message box', scope: 'app', menu: 'chat', menuLabel: 'Focus Message Box', command: 'focus-composer' },
   // Session and transcript actions (IDX-22). Bound where the chat lives; ⌘⇧C is the audit's "copy last answer".
   { id: 'session.rename', keys: ['mod+shift+e'], label: 'Rename the chat', scope: 'app', menu: 'chat', menuLabel: 'Rename Chat…', command: 'rename-session' },
@@ -1821,7 +1823,7 @@ export const SHORTCUT_GUIDE: Readonly<Record<ShortcutId, ShortcutGuideInfo>> = {
   'window.new': G('windows'), 'project.open': G('project', true), 'window.close': G('windows', true),
   'composer.pasteScreenshot': G('chat'), 'sidebar.toggle': G('everywhere'), 'panel.toggle': G('files'), 'panel.maximize': G('files'),
   'drawer.toggle': G('terminal'), 'view.popOut': G('windows'), 'view.dockBack': G('windows'), 'turn.stop': G('chat', true), 'turn.stopAsk': G('chat'),
-  'composer.focus': G('chat'), 'session.rename': G('chat'), 'session.fork': G('chat'), 'session.archive': G('chat'),
+  'composer.focus': G('chat'), 'chat.width': G('chat'), 'session.rename': G('chat'), 'session.fork': G('chat'), 'session.archive': G('chat'),
   'answer.copy': G('chat'), 'session.copyTranscript': G('chat'), 'transcript.find': G('chat', true), 'transcript.jumpLatest': G('chat'),
   'attention.next': G('project'), 'project.prev': G('project'), 'project.next': G('project'), 'project.quickSwitch': G('project'), 'project.recent': G('project'), 'project.recentBack': G('project'), 'session.prev': G('project'),
   'session.next': G('project'), 'column.new': G('chat'), 'column.prev': G('project'), 'column.next': G('project'), 'project.switch': G('project', true), 'view.zoomReset': G('windows'), 'view.zoomIn': G('windows', true),
@@ -2998,6 +3000,54 @@ export const APPROVALS = {
   moveManyArgs: 6,
   /** Recursive deletes of these inside the project are routine clean-ups. */
   disposableDirs: ['node_modules', 'dist', 'build', 'out', '.next', '.turbo', 'target', '.cache', 'coverage', '__pycache__', '.pytest_cache', '.vite', '.parcel-cache', 'tmp', '.tmp', 'DerivedData', '.gradle'],
+} as const;
+
+/**
+ * IDX-231 Chat width: how much of the chat column the transcript, the composer, tool blocks, tables and code use (they all share
+ * one reading column, so their edges line up). Five choices, named like Confluence's page widths:
+ *   Auto    the default. Same as Medium until the column is about 1550 px wide, then it keeps widening to `chat-auto-max`
+ *           (1200 px, about 170 characters of 15 px text per line as measured, the longest line Auto ever makes). Picks from the window and
+ *           from Display size (a 3840 window at 150% has 2560 CSS px), so a 4K window uses more of the screen without setup.
+ *   Narrow  736 px (`chat`), a fixed reading column.
+ *   Medium  what Normal was: 62% of the column, 736 to 960 px.
+ *   Wide    1152 px.
+ *   Full    the whole column, edge to edge (minus the gutters). Never capped.
+ * Which one applies, nearest first: this window's own pick, the project's remembered pick, the Settings default.
+ * `legacy` maps the stored values of older builds (Normal / Wide / Full): Normal was the untouched default and Medium's look,
+ * so it becomes Auto (identical below 1550 px); Wide and Full keep their meaning.
+ */
+export const CHAT_WIDTH_IDS = ['auto', 'narrow', 'medium', 'wide', 'full'] as const;
+export type ChatWidthId = (typeof CHAT_WIDTH_IDS)[number];
+export const CHAT_WIDTH = {
+  default: 'auto' as ChatWidthId,
+  /** The order the shortcut cycles through. */
+  cycle: ['auto', 'narrow', 'medium', 'wide', 'full'] as readonly ChatWidthId[],
+  labels: { auto: 'Auto', narrow: 'Narrow', medium: 'Medium', wide: 'Wide', full: 'Full' } as Readonly<Record<ChatWidthId, string>>,
+  hints: {
+    auto: 'Follows the window: wider on a big screen, never too long to read',
+    narrow: 'A fixed, narrow column',
+    medium: 'A comfortable column that grows a little with the window',
+    wide: 'A wide column',
+    full: 'The whole width of the chat',
+  } as Readonly<Record<ChatWidthId, string>>,
+  /** Stored by older builds: `normal` was the default, with Medium's look. */
+  legacy: { normal: 'auto' } as Readonly<Record<string, ChatWidthId>>,
+  /** The most characters a line of answer text may reach in Auto (15 px text at the 1200 px cap measures about 170); live:display checks it. */
+  autoMaxLineChars: 175,
+  copy: {
+    section: 'Chat width',
+    settingsHint: 'How much of the window the chat uses. Auto follows the window; Narrow, Medium, Wide and Full pin it. A project or a window can have its own (the width button in the chat header).',
+    menu: 'Chat width',
+    thisWindow: 'Only this window',
+    thisProject: 'Remember for this project',
+    useDefault: 'Use the Settings default',
+    command: 'Chat width: next size',
+    commandSet: (label: string) => `Chat width: ${label}`,
+    toast: (label: string, scope: string) => `Chat width: ${label} (${scope})`,
+    scopeProject: 'this project',
+    scopeWindow: 'this window',
+    scopeDefault: 'everywhere',
+  },
 } as const;
 
 /** IDX-211 minimum sizes the display live check (pnpm live:display) enforces, in effective px (CSS px x display zoom). */

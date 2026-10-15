@@ -133,10 +133,10 @@ export function ShortcutsGuide() {
         ))}
         {sections.length === 0 ? <p className="px-4 text-sm text-muted-foreground">No shortcut matches “{query}”.</p> : null}
         {query.trim() === '' && kind !== 'standard' ? (
-          <p data-testid="guide-stop-line" className="px-4 text-xs text-muted-foreground">
-            {CHAT_STOP.copy.guideLine}{' '}
-            <button type="button" className="underline underline-offset-2 hover:text-foreground" onClick={() => { setOpen(false); window.setTimeout(() => useClosingHelp.getState().show(), 0); }}>{CHAT_STOP.closing.menu}</button>
-          </p>
+          <div className="flex items-center gap-2 px-4">
+            <p data-testid="guide-stop-line" className="min-w-0 flex-1 text-xs text-muted-foreground">{CHAT_STOP.copy.guideLine}</p>
+            <Button size="xs" variant="outline" className="shrink-0" onClick={() => { setOpen(false); window.setTimeout(() => useClosingHelp.getState().show(), 0); }}>{CHAT_STOP.closing.menu}</Button>
+          </div>
         ) : null}
         {kind !== 'idx' && query.trim() === '' ? (
           <section aria-label="Handled by macOS" className="flex flex-col gap-1">
