@@ -4,7 +4,7 @@ import { cn } from '../lib/cn';
 import { foldMemory, useFoldMemory } from '../store/foldMemory';
 
 /**
- * IDX-245: the one fold pattern (design: Confluence "Folds and detail level"). A right chevron on the LEFT of the label that
+ * ticket 245: the one fold pattern (design: Confluence "Folds and detail level"). A right chevron on the LEFT of the label that
  * rotates down when open, one size; the WHOLE header row is the button (at least control-sm tall); its name is the visible label
  * (`aria-expanded` and `aria-controls` say the rest, never a "Collapse X" aria-label); actions (Open in editor, Stop, Revert) sit
  * beside the button, never inside it. Enter and Space work because it is a native button. Toggling keeps the clicked header at

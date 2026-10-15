@@ -2,8 +2,8 @@ import { FOLDS, LIFECYCLE } from '#config';
 import { useSyncExternalStore } from 'react';
 
 /**
- * IDX-245: what the user opened or closed by hand, per scope (a chat id for the transcript; a project id later for Files and
- * Diff). Only the user's own clicks are stored, as exceptions on top of each fold's default (and, from IDX-247, the chat's
+ * ticket 245: what the user opened or closed by hand, per scope (a chat id for the transcript; a project id later for Files and
+ * Diff). Only the user's own clicks are stored, as exceptions on top of each fold's default (and, from ticket 247, the chat's
  * Detail level). One local-storage entry per scope, written after a short debounce and on page hide; every access is guarded
  * (storage can be missing, full or blocked: the state then lives in memory for this run).
  *
