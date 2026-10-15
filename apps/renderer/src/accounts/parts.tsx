@@ -1,5 +1,5 @@
 import { ACCOUNTS, type AccountKindId } from '#config';
-import { Cloud, KeyRound, Server, Sparkles, UserRound, Users, type LucideIcon } from 'lucide-react';
+import { Cloud, KeyRound, Orbit, Server, Sparkles, UserRound, Users, type LucideIcon } from 'lucide-react';
 import { useRef } from 'react';
 import type { AccountStatus, AccountUsage, Profile } from '../host/rpc';
 import { resetText, windowInfo } from './meta';
@@ -14,6 +14,8 @@ const ICONS: Record<AccountKindId, LucideIcon> = {
   'claude-api-key': KeyRound, 'gemini-api-key': KeyRound,
   'claude-bedrock': Cloud, 'claude-vertex': Cloud, 'gemini-vertex': Cloud,
   'claude-custom': Server,
+  // ticket 275: Antigravity (a terminal agent): its own mark, so it is never mistaken for the Gemini CLI sparkle.
+  'antigravity-default': Orbit, 'antigravity-google': Orbit,
 };
 export const accountKind = (p: Pick<Profile, 'kind' | 'provider'>): AccountKindId => p.kind ?? (p.provider === 'gemini' ? 'gemini-default' : 'claude-default');
 export const AccountIcon = ({ account, className }: { account: Pick<Profile, 'kind' | 'provider'>; className?: string }) => {

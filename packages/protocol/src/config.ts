@@ -2396,6 +2396,57 @@ export const DMG_LAYOUT = {
   applications: { x: 480, y: 206 },
 } as const;
 
+/**
+ * IDX-275 — Antigravity CLI (`agy`) as a first-class agent, TERMINAL ONLY. Evidence read live on 2026-10-15:
+ * - Google FAQ (https://antigravity.google/docs/faq): "Using third-party software, tools, or services to access
+ *   Antigravity is a violation of our Terms of Service and severely degrades the experience for legitimate product
+ *   users." and "Antigravity CLI headless mode (`agy -p`) is intended for direct scripting and CI workflows. Wrapping
+ *   `agy` inside third-party coding agents or applications, or automating account rotation, is not supported under
+ *   consumer plans." and "To use a third-party coding agent with Gemini, we recommend using a Gemini Enterprise or
+ *   Google AI Studio API key."
+ * - Design rule: IDX hosts agy only as a terminal the user types into, like any terminal emulator. It never drives agy
+ *   (no -p, no stream-json, no typed prompts), never automates sign-in, never rotates or switches accounts, never calls
+ *   Antigravity's backend and never reads its credentials. `agy-terminal.test.ts` fails if a flag or path here breaks it.
+ * - Credentials: agy 1.3.3 keeps its login in the OS keyring (macOS Keychain) with a file fallback, and has no setting
+ *   that moves its state. Its state is under `$HOME/.gemini/antigravity-cli`. So an account is a separate `HOME`:
+ *   measured on this Mac, `security default-keychain` finds NO login keychain when HOME is a fresh folder, so agy there
+ *   cannot reach the shared Keychain entry (agy-pool, Linux: the file fallback is `antigravity-oauth-token`).
+ */
+export const ANTIGRAVITY = {
+  binaryName: 'agy',
+  /** The account folder (under accounts/<id>/) used as agy's HOME. */
+  homeName: 'agy-home',
+  /** Set on every Antigravity account's terminal env so the host routes the chat to the terminal, never the chat view. */
+  agentEnv: 'IDX_AGENT',
+  agentValue: 'antigravity',
+  /** Marks a terminal chat's provider session id (`agy:<conversation id>`), as the Gemini driver already stores it. */
+  faqUrl: 'https://antigravity.google/docs/faq',
+  termsUrl: 'https://antigravity.google/terms',
+  /** Entries of the real HOME linked into an account's HOME so git, ssh and the user's shared agy skills keep working. */
+  sharedFromHome: ['.gitconfig', '.ssh', '.gnupg', '.config', '.npmrc', '.gemini/config'] as readonly string[],
+  /** Where agy keeps its saved login when it cannot use the OS keyring (agy-pool README, Linux: unverified on macOS). Only its existence is looked at, never its content. */
+  tokenFileRelative: '.gemini/antigravity-cli/antigravity-oauth-token',
+  /** Labels only (nothing changes in how agy runs): which kind of Google account this is. */
+  googleAccountTypes: ['personal', 'workspace'] as readonly string[],
+  copy: {
+    agentLabel: 'Antigravity (Google)',
+    /** The one plain sentence under the agent everywhere (picker tooltip, Settings, empty state). */
+    explain: 'Opens Antigravity CLI in a terminal. You type to it; IDX does not automate it.',
+    boundary: 'Google does not allow wrapping agy inside other apps or switching accounts automatically on personal plans. IDX only hosts the terminal you type into. It never sends prompts for you, never signs in for you, never switches accounts for you and never talks to Antigravity itself.',
+    noRotation: 'IDX never rotates accounts for you, Google does not allow it. Pick the account for each project yourself.',
+    faqLink: 'Google\'s FAQ',
+    unknownCheck: 'IDX cannot check this. Run agy and look.',
+    signedInFolder: 'A saved sign-in is in this account\'s folder (IDX did not open it and cannot tell if it has expired).',
+    noSignInFile: 'No saved sign-in found in this account\'s folder. If you just signed in, IDX cannot see it: run agy and look.',
+    signInHint: 'Sign in opens agy in a terminal. Choose your Google account there; IDX never types for you.',
+    typeInTerminal: 'Type in the terminal. IDX does not send anything to Antigravity.',
+    resume: 'Resume in the terminal',
+    resumeHint: 'Runs agy --conversation <id> in a terminal, only when you click.',
+    notFound: 'Antigravity CLI (agy) was not found. Install it from antigravity.google, then try again.',
+    sandboxNote: 'Keychain-based helpers (for example git\'s osxkeychain credential helper) are not available inside this account\'s agy, because it has its own home folder. ssh keys and ~/.config are shared.',
+  },
+} as const;
+
 // ---- IDX-68 Accounts (Settings ▸ Accounts; a "profile" on the wire and in the DB) ----
 
 /**
@@ -2407,11 +2458,16 @@ export const DMG_LAYOUT = {
 export const ACCOUNT_KINDS = [
   'claude-default', 'claude-subscription', 'claude-api-key', 'claude-bedrock', 'claude-vertex', 'claude-custom',
   'gemini-default', 'gemini-api-key', 'gemini-google', 'gemini-vertex',
+  // IDX-275: Antigravity CLI (`agy`), hosted only as a terminal the user types into (ANTIGRAVITY above has the terms evidence).
+  'antigravity-default', 'antigravity-google',
 ] as const;
 export type AccountKindId = (typeof ACCOUNT_KINDS)[number];
 
 export interface AccountKindInfo {
+  /** What the account is stored as (profiles.provider). Antigravity accounts are stored as `gemini` (Google family). */
   readonly provider: 'claude' | 'gemini';
+  /** IDX-275: the agent the user picks (pickers, Settings groups). Same as `provider` except Antigravity. */
+  readonly agent: AgentChoice;
   readonly label: string;
   readonly description: string;
   /** Billed per token (API key, Bedrock, Vertex): never auto-selected, never a fallback, one confirm per project. */
@@ -2422,24 +2478,31 @@ export interface AccountKindInfo {
   readonly addable: boolean;
 }
 
+export type AgentChoice = 'claude' | 'gemini' | 'antigravity';
+export const AGENT_CHOICE_LABEL: Record<AgentChoice, string> = { claude: 'Claude', gemini: 'Gemini CLI', antigravity: 'Antigravity (Google)' };
+
 export const ACCOUNT_KIND_INFO: Record<AccountKindId, AccountKindInfo> = {
-  'claude-default': { provider: 'claude', label: 'Claude (your setup)', description: 'Whatever plain `claude` uses on this Mac.', metered: false, signIn: true, addable: false },
-  'claude-subscription': { provider: 'claude', label: 'Claude subscription', description: 'Another Pro / Max / Team login, kept in its own Claude Code config folder.', metered: false, signIn: true, addable: true },
-  'claude-api-key': { provider: 'claude', label: 'Claude API key', description: 'A Claude Console API key. Billed per token.', metered: true, signIn: false, addable: true },
-  'claude-bedrock': { provider: 'claude', label: 'Claude via Amazon Bedrock', description: 'Your AWS account. Billed per token by AWS.', metered: true, signIn: false, addable: true },
-  'claude-vertex': { provider: 'claude', label: "Claude via Google Cloud (Vertex)", description: 'Your Google Cloud project. Billed per token by Google.', metered: true, signIn: false, addable: true },
+  'claude-default': { provider: 'claude', agent: 'claude', label: 'Claude (your setup)', description: 'Whatever plain `claude` uses on this Mac.', metered: false, signIn: true, addable: false },
+  'claude-subscription': { provider: 'claude', agent: 'claude', label: 'Claude subscription', description: 'Another Pro / Max / Team login, kept in its own Claude Code config folder.', metered: false, signIn: true, addable: true },
+  'claude-api-key': { provider: 'claude', agent: 'claude', label: 'Claude API key', description: 'A Claude Console API key. Billed per token.', metered: true, signIn: false, addable: true },
+  'claude-bedrock': { provider: 'claude', agent: 'claude', label: 'Claude via Amazon Bedrock', description: 'Your AWS account. Billed per token by AWS.', metered: true, signIn: false, addable: true },
+  'claude-vertex': { provider: 'claude', agent: 'claude', label: "Claude via Google Cloud (Vertex)", description: 'Your Google Cloud project. Billed per token by Google.', metered: true, signIn: false, addable: true },
   // IDX-78: any Anthropic-compatible endpoint (an LLM gateway, LiteLLM, or local models through Ollama). Metered unless
   // the user marks it "Local (free)" (config.endpointMode); see meteredAccount.
-  'claude-custom': { provider: 'claude', label: 'Custom endpoint (gateway / local models)', description: 'An Anthropic-compatible URL: an LLM gateway, a LiteLLM proxy, or local models through Ollama.', metered: true, signIn: false, addable: true },
-  'gemini-default': { provider: 'gemini', label: 'Gemini (your setup)', description: 'Whatever plain `gemini` uses on this Mac.', metered: false, signIn: true, addable: false },
-  'gemini-api-key': { provider: 'gemini', label: 'Gemini API key', description: 'A Google AI Studio key. Billed per token beyond the free tier.', metered: true, signIn: false, addable: true },
-  'gemini-google': { provider: 'gemini', label: 'Gemini Google sign-in', description: 'A Google work or school account (Code Assist Standard / Enterprise), kept in its own Gemini folder.', metered: false, signIn: true, addable: true },
-  'gemini-vertex': { provider: 'gemini', label: 'Gemini via Google Cloud (Vertex)', description: 'Your Google Cloud project. Billed per token by Google.', metered: true, signIn: false, addable: true },
+  'claude-custom': { provider: 'claude', agent: 'claude', label: 'Custom endpoint (gateway / local models)', description: 'An Anthropic-compatible URL: an LLM gateway, a LiteLLM proxy, or local models through Ollama.', metered: true, signIn: false, addable: true },
+  'gemini-default': { provider: 'gemini', agent: 'gemini', label: 'Gemini (your setup)', description: 'Whatever plain `gemini` uses on this Mac.', metered: false, signIn: true, addable: false },
+  'gemini-api-key': { provider: 'gemini', agent: 'gemini', label: 'Gemini API key', description: 'A Google AI Studio key. Billed per token beyond the free tier.', metered: true, signIn: false, addable: true },
+  'gemini-google': { provider: 'gemini', agent: 'gemini', label: 'Gemini Google sign-in', description: 'A Google work or school account (Code Assist Standard / Enterprise), kept in its own Gemini folder.', metered: false, signIn: true, addable: true },
+  'gemini-vertex': { provider: 'gemini', agent: 'gemini', label: 'Gemini via Google Cloud (Vertex)', description: 'Your Google Cloud project. Billed per token by Google.', metered: true, signIn: false, addable: true },
+  'antigravity-default': { provider: 'gemini', agent: 'antigravity', label: 'Antigravity (your setup)', description: 'Whatever plain `agy` uses on this Mac. Opens in a terminal; you type to it.', metered: false, signIn: true, addable: false },
+  'antigravity-google': { provider: 'gemini', agent: 'antigravity', label: 'Antigravity Google sign-in', description: 'A personal or Workspace Google account, kept in its own folder so several can be signed in side by side. Opens in a terminal; you type to it.', metered: false, signIn: true, addable: true },
 };
 
 export const ACCOUNTS = {
   /** Built-in default accounts (ids kept from the old profiles: `personal`, `gemini`). */
   defaultIds: { claude: 'personal', gemini: 'gemini' } as const,
+  /** IDX-275: the built-in "Antigravity (your setup)" account (stored as a `gemini`-provider row; made on host start). */
+  antigravityDefaultId: 'antigravity',
   /** Where IDX keeps per-account CLI folders, under the IDX data root. */
   dirName: 'accounts',
   claudeDirName: 'claude',
@@ -2499,7 +2562,7 @@ export const ACCOUNTS = {
   nonSecretEnv: [
     'CLAUDE_CONFIG_DIR', 'CLAUDE_SECURESTORAGE_CONFIG_DIR', 'GEMINI_CLI_HOME', 'GEMINI_FORCE_FILE_STORAGE', 'GEMINI_DEFAULT_AUTH_TYPE',
     'GOOGLE_CLOUD_PROJECT', 'GOOGLE_CLOUD_LOCATION', 'GOOGLE_GENAI_USE_VERTEXAI', 'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX',
-    'AWS_PROFILE', 'AWS_REGION', 'CLOUD_ML_REGION', 'ANTHROPIC_VERTEX_PROJECT_ID',
+    'AWS_PROFILE', 'AWS_REGION', 'CLOUD_ML_REGION', 'ANTHROPIC_VERTEX_PROJECT_ID', 'HOME', 'IDX_AGENT',
   ] as readonly string[],
   claudeVertexEnv: ['CLOUD_ML_REGION', 'ANTHROPIC_VERTEX_PROJECT_ID'] as readonly string[],
   claudeModelEnv: { model: 'ANTHROPIC_MODEL', opus: 'ANTHROPIC_DEFAULT_OPUS_MODEL', sonnet: 'ANTHROPIC_DEFAULT_SONNET_MODEL', haiku: 'ANTHROPIC_DEFAULT_HAIKU_MODEL' } as const,

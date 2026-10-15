@@ -12,10 +12,11 @@ const rawEnv = (id: string): Record<string, unknown> =>
   JSON.parse((env.deps.db.prepare('SELECT env FROM profiles WHERE id = ?').get(id) as { env: string }).env) as Record<string, unknown>;
 
 describe('ProfileService', () => {
-  it('seeds exactly personal (Claude) and gemini, both with an empty env and no model', () => {
+  it('seeds exactly personal (Claude), gemini and antigravity (IDX-275), both with an empty env and no model', () => {
     env = makeTestEnv();
     const profiles = new ProfileService(env.deps, unlockedSecrets(env.deps));
     expect(profiles.list()).toEqual([
+      { id: 'antigravity', label: 'Antigravity', provider: 'gemini', env: {}, kind: 'antigravity-default', config: {}, metered: false, consentedProjects: [] },
       { id: 'gemini', label: 'Gemini', provider: 'gemini', env: {}, kind: 'gemini-default', config: {}, metered: false, consentedProjects: [] },
       { id: 'personal', label: 'Personal', provider: 'claude', env: {}, kind: 'claude-default', config: {}, metered: false, consentedProjects: [] },
     ]);

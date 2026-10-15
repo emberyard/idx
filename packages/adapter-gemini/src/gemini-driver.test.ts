@@ -174,3 +174,36 @@ describe('GeminiDriver (shared SessionDriver contract)', () => {
     await expect(d.send({ text: 'x' })).rejects.toThrow(/not running/)
   })
 })
+
+describe('IDX-275: agy is a terminal the user types into (passive status, nothing sent for them)', () => {
+  const agyStart = (home: string) => ({ cwd: '/proj', mode: 'ask' as const, profileEnv: { IDX_AGENT: 'antigravity', HOME: home } })
+
+  it('launches agy with no headless flag, in the account HOME, and refuses to type or press keys for the user', async () => {
+    const t = new FakeTerminals()
+    const d = new GeminiDriver('s1', { terminals: t, which: which('agy'), newId: () => U, tickMs: 5, home: '/real/home', agyPoll: { intervalMs: 5, maxAttempts: 1 } })
+    await d.start(agyStart('/acct/home'))
+    expect(t.reqs[0]?.req.launch).toEqual({ type: 'command', file: 'agy', args: [] })
+    expect(t.reqs[0]?.env).toEqual({ IDX_AGENT: 'antigravity', HOME: '/acct/home' })
+    await expect(d.send({ text: 'hello' })).rejects.toThrow(/Type in the terminal/)
+    await expect(d.interrupt()).rejects.toThrow(/Type in the terminal/)
+    expect(t.written).toEqual([])
+    await d.stop()
+  })
+
+  it('status is passive: alive = idle, a bell = needs you (cleared by any key), exit = done / error; screen text is never matched', async () => {
+    const t = new FakeTerminals()
+    const d = new GeminiDriver('s1', { terminals: t, which: which('agy'), newId: () => U, tickMs: 5, agyPoll: { intervalMs: 5, maxAttempts: 1 } })
+    const r = record(d)
+    await d.start(agyStart('/acct/home'))
+    t.out('Run this command? esc to cancel Thinking...') // the words the old matcher looked for
+    t.out('\x1b]0;title\x07') // a window-title sequence ends in BEL but is not a bell
+    expect(r.statuses.some((s) => s.status !== 'idle')).toBe(false)
+    t.out('\x07')
+    expect(r.statuses.at(-1)).toMatchObject({ status: 'needs_you' })
+    for (const l of t.input) l('anything the user types')
+    expect(r.statuses.at(-1)).toMatchObject({ status: 'idle' })
+    t.die(0)
+    expect(r.statuses.at(-1)).toMatchObject({ status: 'done' })
+    await d.stop()
+  })
+})
