@@ -86,6 +86,29 @@ describe('validateFolder (Claude)', () => {
   });
 });
 
+describe('validateFolder across both CLIs (independent refute findings)', () => {
+  it('a Claude account cannot take the Gemini default setup or a Gemini account\'s folder, and the other way round', async () => {
+    const { profiles, home } = setup();
+    const g = join(home, 'gem-acct');
+    mkdirSync(join(g, '.gemini'), { recursive: true });
+    await profiles.create('gemini-google', 'Gem', { geminiHome: g });
+    expect((await profiles.validateFolder('claude', join(home, '.gemini'))).ok).toBe(false);
+    expect((await profiles.validateFolder('claude', g)).ok).toBe(false);
+    expect((await profiles.validateFolder('gemini', join(home, '.claude'))).ok).toBe(false);
+    const c = join(home, '.claude-c');
+    mkdirSync(c);
+    await profiles.create('claude-subscription', 'Cl', { configDir: c });
+    expect((await profiles.validateFolder('gemini', c)).ok).toBe(false);
+  });
+
+  it('a path with `..` is refused as typed', async () => {
+    const { profiles, home } = setup();
+    const v = await profiles.validateFolder('claude', `${join(home, '.claude-x')}/../.claude`);
+    expect(v.ok).toBe(false);
+    expect(byId(v, 'plain')?.text).toMatch(/without '\.\.'/);
+  });
+});
+
 describe('validateFolder (Gemini)', () => {
   it('looks for .gemini inside; the default home is blocked; anywhere else in the home is allowed', async () => {
     const { profiles, home } = setup();
