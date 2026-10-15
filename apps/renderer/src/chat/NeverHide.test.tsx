@@ -1,0 +1,65 @@
+import { act, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { makeMessage, makePermission, makeSession, textPart } from '../test/fixtures';
+import { renderWithIdx } from '../test/render';
+
+vi.mock('shiki', () => ({ createCssVariablesTheme: () => ({}), codeToHtml: async (c: string) => `<pre>${c}</pre>` }));
+const { Transcript } = await import('./Transcript');
+
+const ready = { status: 'ready' as const, error: null };
+const state = (messages: ReturnType<typeof makeMessage>[], status: 'working' | 'idle' = 'idle', extra: object = {}) => ({
+  activeProjectId: 'p1', activeSessionByProject: { p1: 's1' },
+  sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status }) },
+  messages: { s1: messages }, messagesLoad: { s1: ready }, ...extra,
+});
+const use = (id: string, name: string, input: unknown) => ({ type: 'tool_use' as const, id, name, input });
+const res = (id: string, output: string, isError = false) => makeMessage({ id: `tool:${id}`, sessionId: 's1', role: 'tool', parts: [{ type: 'tool_result', id, output, isError }], ts: 3 });
+const user = makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart('go')], ts: 1 });
+const asst = (parts: ReturnType<typeof use>[]) => makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', parts, ts: 2 });
+const insideFold = (el: Element) => el.closest('[data-fold]') !== null;
+
+describe('never-hide rules (ticket 248)', () => {
+  it('the final answer, the changed-files card and a pending approval never sit inside a fold, with every fold closed', () => {
+    const msgs = [
+      user, asst([use('t1', 'Edit', { file_path: '/repo/a.ts', old_string: 'a', new_string: 'b' })]), res('t1', 'ok'),
+      makeMessage({ id: 'a2', sessionId: 's1', role: 'assistant', parts: [textPart('All done here.')], ts: 4 }),
+      makeMessage({ id: 'turn:1', sessionId: 's1', role: 'system', parts: [{ type: 'worked', durationMs: 5000, toolCount: 1 }, { type: 'files_changed', files: [{ path: '/repo/a.ts', add: 1, del: 1 }] }], ts: 5 }),
+    ];
+    renderWithIdx(<Transcript sessionId="s1" />, { state: state(msgs, 'idle', { permissions: { s1: [makePermission({ id: 'perm1', sessionId: 's1' })] } }) });
+    expect(screen.getByRole('button', { name: /^Worked for/ })).toHaveAttribute('aria-expanded', 'false');
+    expect(insideFold(screen.getByText('All done here.'))).toBe(false);
+    expect(document.querySelector('[data-answer]')).not.toBeNull();
+    expect(insideFold(screen.getByText(/1 changed file/))).toBe(false);
+    expect(insideFold(screen.getByText(/pnpm test/))).toBe(false);
+  });
+  it('a fold you closed stays closed while new steps and a failure stream in; one you opened stays open', async () => {
+    const first = [user, asst([use('t1', 'Bash', { command: 'ls' }), use('t2', 'Bash', { command: 'pnpm test' })]), res('t1', 'a')];
+    const { user: u, store } = renderWithIdx(<Transcript sessionId="s1" />, { state: state(first, 'working') });
+    const row = () => screen.getByRole('button', { name: /^Working for/ });
+    await u.click(row()); await u.click(row()); // open, then close by hand
+    expect(row()).toHaveAttribute('aria-expanded', 'false');
+    act(() => store.setState((s) => ({ messages: { s1: [...s.messages.s1!, res('t2', 'Exit code 1\nboom', true)] } })));
+    expect(row()).toHaveAttribute('aria-expanded', 'false'); // the failure does not open the block
+    expect(row()).toHaveTextContent('1 failed'); // it says so on the closed row, in place
+    await u.click(row());
+    const stepBtn = [...document.querySelectorAll('[data-tool-step] button[aria-expanded]')].find((b) => /pnpm test/.test(b.textContent ?? ''));
+    expect(stepBtn).toHaveAttribute('aria-expanded', 'true'); // the failed step opens with the block
+    act(() => store.setState((s) => ({ messages: { s1: [...s.messages.s1!, makeMessage({ id: 'a9', sessionId: 's1', role: 'assistant', parts: [use('t3', 'Bash', { command: 'pwd' })], ts: 9 })] } })));
+    expect(row()).toHaveAttribute('aria-expanded', 'true');
+  });
+  it('a failure that a later identical step fixed reads "failed, fixed" and muted, not red', () => {
+    const msgs = [user, asst([use('t1', 'Bash', { command: 'pnpm test' }), use('t2', 'Bash', { command: 'pnpm test' })]), res('t1', 'Exit code 1\nx', true), res('t2', 'ok'),
+      makeMessage({ id: 'turn:1', sessionId: 's1', role: 'system', parts: [{ type: 'worked', durationMs: 5000, toolCount: 2 }], ts: 6 })];
+    renderWithIdx(<Transcript sessionId="s1" />, { state: state(msgs) });
+    const row = screen.getByRole('button', { name: /^Worked for/ });
+    expect(row).toHaveTextContent('2 steps · 1 failed, fixed');
+    expect(row.querySelector('[data-failed-count="fixed"]')).not.toHaveClass('text-error-foreground');
+  });
+  it('a failed subagent shows its error on the closed header', () => {
+    const msgs = [user, asst([use('t1', 'Agent', { subagent_type: 'Explore', description: 'Look around', prompt: 'x' })]), res('t1', 'Agent crashed: out of context', true),
+      makeMessage({ id: 'turn:1', sessionId: 's1', role: 'system', parts: [{ type: 'worked', durationMs: 5000, toolCount: 1 }], ts: 6 })];
+    renderWithIdx(<Transcript sessionId="s1" />, { state: state(msgs) });
+    expect(screen.getByTestId('subagent-error')).toHaveTextContent('Agent crashed: out of context');
+    expect(screen.getByRole('button', { name: /Explore/ })).toHaveAttribute('aria-expanded', 'false');
+  });
+});
