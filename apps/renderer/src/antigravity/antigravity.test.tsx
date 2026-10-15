@@ -67,6 +67,6 @@ describe('ticket 275: the Antigravity note and start surface', () => {
     expect(client.calls).toEqual([]);
     await user.click(screen.getByRole('button', { name: ANTIGRAVITY.copy.resume }));
     expect(client.calls).toEqual([{ method: 'session.resume', params: { sessionId: 's9' } }]);
-    expect(client.calls.some((c) => c.method === 'session.send' || c.method === 'terminal.write')).toBe(false);
+    expect(client.calls.some((c) => (c.method as string) === 'session.send' || (c.method as string) === 'terminal.write')).toBe(false);
   });
 });
