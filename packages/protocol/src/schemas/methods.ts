@@ -4,7 +4,7 @@ import { DiagnosticsInfo, MetricsWeek } from '../observability.js';
 import {
   RunningProcesses, ReleaseResult,
   Attention, Bounds, ClaudeCheck, ClaudeDefaults, PhoneState, TerminalChat, McpServer, HostSettings, FileDiff, FileEntry, ModelInfo, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, PermissionMode, GeminiCheck,
-  Account, AccountConfig, AccountFolderState, AccountSharing, RetiredFolder, AccountDetails, AccountDiagnosis, AccountKind, AccountLabel, AccountStatus, AccountUsage, Profile, Project, Role, ReturnedMessage, SecretsStatus, Session, ShellEnvStatus, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow, View, ViewSpec, WindowKind,
+  Account, AccountConfig, AccountFolderState, AccountSharing, FolderValidation, RetiredFolder, AccountDetails, AccountDiagnosis, AccountKind, AccountLabel, AccountStatus, AccountUsage, Profile, Project, Role, ReturnedMessage, SecretsStatus, Session, ShellEnvStatus, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow, View, ViewSpec, WindowKind,
 } from './entities.js';
 import { yantraImportMethods } from './yantra-import.js';
 import { trustMethods } from './trust.js';
@@ -137,6 +137,8 @@ export const methods = {
    * the Mac's saved sign-in are never touched; the folder moves to the "Folders IDX no longer uses" list.
    */
   'account.delete': { params: ById, result: Ok },
+  /** Ticket 281: the checks for a folder the user already has, before it is used for an account (`selfId`: editing that account). */
+  'account.validateFolder': { params: z.object({ provider: z.enum(['claude', 'gemini']), path: z.string().max(4096), selfId: Id.optional() }), result: FolderValidation },
   /** Ticket 279 Share my setup: what the account inherits; pick the mode; put one link back (`replace` keeps a backup of a file in the way). */
   'account.sharing': { params: ById, result: AccountSharing },
   'account.setSharing': { params: z.object({ id: Id, mode: z.enum(['share', 'clean', 'selected']), selected: z.array(z.string()).optional() }), result: AccountSharing },

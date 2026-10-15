@@ -121,6 +121,14 @@ export const Profile = z.object({
 });
 export type Profile = z.infer<typeof Profile>;
 
+/** Ticket 281: the checks table for "Use an existing folder". `ok` = nothing blocks it (warnings allow). */
+export const FolderValidation = z.object({
+  path: z.string(),
+  ok: z.boolean(),
+  checks: z.array(z.object({ id: z.string(), state: z.enum(['ok', 'warn', 'block']), text: z.string() })),
+});
+export type FolderValidation = z.infer<typeof FolderValidation>;
+
 /** Ticket 279: "What this account inherits". `target` is the path inside the account's folder (absent for a settings layer). */
 export const AccountSharing = z.object({
   applicable: z.boolean(),

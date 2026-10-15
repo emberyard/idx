@@ -2956,6 +2956,35 @@ export const ACCOUNTS = {
       geminiLayerUnconfirmed: 'Whether servers and hooks from your settings load for this account is not confirmed yet.',
     },
   },
+  /**
+   * ticket 281 "Use an existing folder": what is checked before the app takes a folder the user already has (a Claude Code config
+   * folder such as ~/.claude-work, or a Gemini home). Names and times only; no file inside is opened. The CLI's own answer about
+   * which folder it reads (`claude auth status`: configDirectory) comes AFTER adding, from Check / Diagnose, because running the
+   * CLI in a folder lets it write there.
+   */
+  validate: {
+    /** Typing a path waits this long before the checks run. */
+    debounceMs: 250,
+    copy: {
+      exists: 'The folder exists.',
+      missing: 'That folder does not exist. Pick a folder that is already on your Mac.',
+      notFolder: 'That is a file, not a folder.',
+      looksClaude: 'Looks like a Claude Code folder.',
+      looksGemini: 'Looks like a Gemini home (it holds .gemini).',
+      empty: 'Empty folder: it is set up when you sign in.',
+      looksOther: (kind: 'Claude Code' | 'Gemini') => `It does not look like a ${kind} folder yet. You can still use it; nothing in it is changed.`,
+      free: 'No other account uses it.',
+      notDefault: 'It is not your default setup.',
+      inUse: 'A session may be using this folder right now. Close it first, or use the folder anyway.',
+      adopted: 'Used as it is: never moved, never deleted, nothing added except what the CLI writes itself.',
+      pick: 'Choose folder…',
+      pickTitle: 'Choose a Claude Code or Gemini folder you already use',
+      pasteLabel: 'Folder',
+      checking: 'Checking…',
+      heading: 'Use an existing folder',
+      hint: 'For a sign-in you already keep in a folder of its own, for example ~/.claude-work.',
+    },
+  },
   folder: {
     origins: ['idx-made', 'adopted'] as const,
     /**
