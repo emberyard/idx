@@ -69,6 +69,36 @@ describe('ClaudeDriver mid-turn messages (IDX-63)', () => {
     await driver.stop();
   });
 
+  it('IDX-199: Send (queue) is tagged next and Send now is tagged now; both show as queued until the CLI replays them', async () => {
+    expect(makeDriver(new FakeTransport(midTurnFold())).driver.midTurnInput).toBe(true);
+    for (const [now, priority] of [[false, 'next'], [true, 'now']] as const) {
+      const t = new FakeTransport(midTurnFold());
+      const { driver, seen } = makeDriver(t);
+      await driver.start(startOpts);
+      await driver.send({ text: 'list files' });
+      await until(() => hasToolUse(seen), 'tool use');
+      const second = await driver.send({ text: 'also say BANANA', ...(now ? { now: true } : {}) });
+      const queued = seen.messages.find((m) => m.id === second.messageId);
+      expect(queued).toMatchObject({ queued: true, queuedAs: now ? 'now' : 'next' });
+      expect(t.last.inputs[1]).toMatchObject({ uuid: second.messageId, priority });
+      await until(() => driver.status === 'done', 'done');
+      const delivered = seen.messages.filter((m) => m.id === second.messageId).at(-1);
+      expect(delivered?.queued).toBeUndefined();
+      expect(delivered?.queuedAs).toBeUndefined();
+      await driver.stop();
+    }
+  });
+
+  it('IDX-199: Send now on an idle chat is just a send (no priority, not queued)', async () => {
+    const t = new FakeTransport(idleWithoutResult());
+    const { driver, seen } = makeDriver(t);
+    await driver.start(startOpts);
+    const first = await driver.send({ text: 'hello', now: true });
+    expect(t.last.inputs[0]?.priority).toBeUndefined();
+    expect(seen.messages.find((m) => m.id === first.messageId)?.queued).toBeUndefined();
+    await driver.stop();
+  });
+
   it('a queued message that misses the turn runs as the next one; status stays working until that result', async () => {
     const t = new FakeTransport(lateFold());
     const { driver, seen } = makeDriver(t);

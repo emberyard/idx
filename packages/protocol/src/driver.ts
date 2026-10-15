@@ -93,6 +93,8 @@ export interface DriverMessage {
    * broadcasts it but does not persist it; once delivered the driver re-emits it without the flag.
    */
   queued?: boolean | undefined;
+  /** IDX-199: with `queued`: 'now' was sent as Send now (default 'next'). */
+  queuedAs?: 'next' | 'now' | undefined;
   /** IDX-62: a subagent's own step; the Agent tool call it runs under. */
   parentToolUseId?: string | undefined;
 }
@@ -216,7 +218,14 @@ export interface ResumeOptions extends StartOptions {
   /** IDX-77 (Claude, with fork): continue from this transcript entry, not the newest (SDK `resumeSessionAt`). */
   resumeAt?: string | undefined;
 }
-export interface SendInput { text: string; imagePaths?: string[] | undefined; redirect?: boolean | undefined }
+export interface SendInput {
+  text: string;
+  imagePaths?: string[] | undefined;
+  /** Stop the running turn (and any tool it runs), then send. */
+  redirect?: boolean | undefined;
+  /** IDX-199 Send now: the agent cuts the response it is writing and takes this next; a running tool finishes first. Needs `midTurnInput`. */
+  now?: boolean | undefined;
+}
 /** IDX-63: Remote Control (phone access) of a running chat. */
 export interface RemoteControlInfo { enabled: boolean; sessionUrl?: string | undefined }
 
@@ -226,6 +235,11 @@ export interface SessionDriver {
   readonly events: EventEmitter<DriverEvents>;
   readonly status: SessionStatus;
   readonly providerSessionId: string | undefined;
+  /**
+   * IDX-199: the agent takes a message while a turn runs (Claude: the CLI folds it in at the next step). False/absent = it cannot
+   * (Gemini ACP 0.64: a second `session/prompt` aborts the running one), so IDX holds the message until the turn ends.
+   */
+  readonly midTurnInput?: boolean | undefined;
   start(opts: StartOptions): Promise<void>;
   resume(opts: ResumeOptions): Promise<void>;
   send(input: SendInput): Promise<{ messageId: string }>;

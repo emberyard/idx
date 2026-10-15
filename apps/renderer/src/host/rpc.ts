@@ -69,7 +69,10 @@ export interface RendererLayout {
 export type Window = Omit<WireWindow, 'layout'> & { layout: RendererLayout };
 /** Attention carries an optional one-line `summary` for the rail. */
 export type AttentionItem = Attention;
-export type SendDelivery = 'queue' | 'redirect';
+/** ticket 199: Send (folds in at the agent's next step) / Send now (cuts the reply being written) / Redirect (stops everything, then sends). */
+export type SendDelivery = 'queue' | 'now' | 'redirect';
+/** ticket 199: a message that never reached the agent, handed back to the message box. */
+export interface ReturnedMessage { id: string; text: string; images: string[]; reason: string }
 /**
  * Subsystem E's terminal launch spec (claude handoff for terminal-only commands). Terminal RPC
  * itself is E's: it goes through `src/terminal` (E's transport), never through this map, so the
@@ -140,6 +143,8 @@ export interface RpcMap {
   'session.keepChatBranch': { params: { sessionId: string; messageId: string }; result: Session };
   /** ticket 63: withdraw a queued message (cancel, or take it back to edit). `cancelled: false` = it was already delivered. */
   'session.cancelQueued': { params: { sessionId: string; messageId: string }; result: { cancelled: boolean } };
+  /** ticket 199: messages that never reached an agent (crash, quit, refused), handed back once. One chat, or all. */
+  'session.takeReturned': { params: { sessionId?: string }; result: Array<{ sessionId: string; messages: ReturnedMessage[] }> };
   /** ticket 63: phone access (Claude Code Remote Control) for one chat. */
   'session.setPhoneAccess': { params: { sessionId: string; enabled: boolean }; result: PhoneState };
   'session.phoneState': { params: { sessionId: string }; result: PhoneState };
@@ -252,6 +257,8 @@ export type SessionEvent =
   | { sessionId: string; type: 'session'; session: Session }
   /** ticket 63: a queued message was withdrawn before Claude saw it. */
   | { sessionId: string; type: 'message_removed'; messageId: string }
+  /** ticket 199: a queued message never reached the agent; fetch it with `session.takeReturned`. */
+  | { sessionId: string; type: 'message_returned'; message: ReturnedMessage }
   /** ticket 63: the chat's phone access (Remote Control) changed. */
   | { sessionId: string; type: 'phone'; phone: PhoneState }
   /** ticket 232: the chat's CLI process started (live) or ended; `why` names a stop the host chose (idle, over the cap, …). */

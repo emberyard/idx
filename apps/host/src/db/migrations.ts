@@ -249,4 +249,21 @@ export const migrations: readonly string[] = [
   `
   DELETE FROM settings WHERE key = 'sandboxCleanupDays' AND value = '14';
   `,
+  // v17 (IDX-199): a message typed while a turn runs is written here the moment it is accepted and removed the moment the agent
+  // has read it, so a crash or quit can never lose it. 'queued' = waiting (held_by: 'cli' = inside the agent's own queue, 'host' =
+  // IDX holds it because the agent cannot take a message mid-turn); 'returned' = it never arrived: handed back to the message box once.
+  `
+  CREATE TABLE outbox (
+    id TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+    text TEXT NOT NULL,
+    images TEXT NOT NULL DEFAULT '[]',
+    delivery TEXT NOT NULL,
+    held_by TEXT NOT NULL CHECK (held_by IN ('cli','host')),
+    state TEXT NOT NULL CHECK (state IN ('queued','returned')),
+    reason TEXT,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX outbox_session ON outbox(session_id, created_at);
+  `,
 ];
