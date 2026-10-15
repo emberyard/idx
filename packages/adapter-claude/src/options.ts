@@ -55,6 +55,8 @@ export interface BuildOptionsInput {
   /** IDX-77: SDK `resumeSessionAt` (a fork that keeps an earlier branch). */
   resumeAt?: string | undefined;
   canUseTool: NonNullable<Options['canUseTool']>;
+  /** IDX-234: without it the SDK declines every MCP elicitation on its own. */
+  onElicitation?: Options['onElicitation'] | undefined;
   /** Called synchronously before a file tool writes, so the host can snapshot the old content. */
   onFileWillChange?: ((path: string, toolUseId: string) => void) | undefined;
   /**
@@ -135,6 +137,7 @@ export function buildQueryOptions(i: BuildOptionsInput): Options {
     // default"), so a live setMode('bypass') works; the session still starts in `permissionMode`.
     allowDangerouslySkipPermissions: true,
     canUseTool: i.canUseTool,
+    ...(i.onElicitation ? { onElicitation: i.onElicitation } : {}),
     env: mergeEnv(i.baseEnv, i.profileEnv, i.clientApp, i.envUnset),
   };
   // Ask-mode guard first (edit-guard.ts): "Ask first" asks before every edit, even when another hook says allow.

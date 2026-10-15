@@ -160,7 +160,7 @@ export class GeminiAcpDriver implements SessionDriver {
     this.#permissions.delete(permissionId)
     if (answer.decision === 'always') this.#alwaysAllowed.add(p.tool)
     p.resolve(permissionOutcome(p.options, answer))
-    this.events.emit('permissionResolved', { id: permissionId, resolvedAs: answer.decision })
+    this.events.emit('permissionResolved', { id: permissionId, resolvedAs: answer.decision === 'elicitation' ? 'cancelled' : answer.decision })
     if (this.#turn && this.#permissions.size === 0) this.#setStatus('working')
   }
 

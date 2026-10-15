@@ -512,7 +512,26 @@ export type PermissionDecision = z.infer<typeof PermissionDecision>;
 /** How a permission ended: a decision, or cancelled by the driver (turn interrupted, session ended, resume). */
 export const PermissionResolution = z.enum(['allow', 'deny', 'always', 'cancelled']);
 export type PermissionResolution = z.infer<typeof PermissionResolution>;
+/** IDX-234: an MCP server asking the user for input (form fields or a URL). Carried by a Permission whose tool is ELICITATION.tool. */
+export const ElicitationRequest = z.object({
+  serverName: z.string().min(1).max(200),
+  message: z.string().max(4000),
+  mode: z.enum(['form', 'url']),
+  url: z.string().max(4000).optional(),
+  elicitationId: z.string().max(200).optional(),
+  requestedSchema: z.record(z.string(), z.unknown()).optional(),
+  propertyOrder: z.array(z.string()).optional(),
+});
+export type ElicitationRequest = z.infer<typeof ElicitationRequest>;
+export const ElicitationValue = z.union([z.string(), z.number(), z.boolean(), z.array(z.string())]);
+export const ElicitationAnswer = z.object({
+  action: z.enum(['accept', 'decline', 'cancel']),
+  content: z.record(z.string(), ElicitationValue).optional(),
+});
+export type ElicitationAnswer = z.infer<typeof ElicitationAnswer>;
 export const Permission = z.object({
+  /** IDX-234: set for an MCP elicitation card. */
+  elicitation: ElicitationRequest.optional(),
   id: Id,
   sessionId: Id,
   tool: z.string().min(1),

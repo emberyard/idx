@@ -177,6 +177,7 @@ const T: Partial<Record<keyof RpcMap, Translator>> = {
     params: (p: RpcMap['session.answerPermission']['params']) => ({
       id: p.sessionId, permissionId: p.permissionId, decision: p.decision,
       ...(p.message ? { message: p.message } : {}), ...(p.answers ? { answers: p.answers } : {}), ...(p.mode ? { mode: p.mode } : {}),
+      ...(p.elicitation ? { elicitation: p.elicitation } : {}),
     }),
     result: ok,
   },

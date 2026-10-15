@@ -230,7 +230,7 @@ export class FakeDriver implements SessionDriver {
   answerPermission(permissionId: string, answer: PermissionAnswer): void {
     this.record('answerPermission', permissionId, answer);
     if (!this.pending.delete(permissionId)) return;
-    this.events.emit('permissionResolved', { id: permissionId, resolvedAs: answer.decision });
+    this.events.emit('permissionResolved', { id: permissionId, resolvedAs: answer.decision === 'elicitation' ? (answer.action === 'accept' ? 'allow' : answer.action === 'decline' ? 'deny' : 'cancelled') : answer.decision });
     if (this.pending.size === 0) this.setStatus({ status: 'working' });
     if (this.finishOnAnswer.delete(permissionId) && this.pending.size === 0) {
       // What was typed while the card was open is read right after the answer, in the same turn (nothing was approved by typing).
@@ -330,10 +330,11 @@ export class FakeDriver implements SessionDriver {
   // ---- test controls ----
 
   /** Emits a permission request and the needs_you(permission) status, as the real driver does. */
-  requestPermission(p: { id: string; tool: string; input?: Record<string, unknown> | undefined; isQuestion?: boolean | undefined }): DriverPermission {
+  requestPermission(p: { id: string; tool: string; input?: Record<string, unknown> | undefined; isQuestion?: boolean | undefined; elicitation?: DriverPermission['elicitation'] }): DriverPermission {
     const permission: DriverPermission = {
       id: p.id, sessionId: this.sessionId, tool: p.tool, input: p.input ?? {}, suggestions: [],
-      toolUseId: `tu-${p.id}`, allowAlways: true, defaultToNo: false, isQuestion: p.isQuestion ?? false,
+      toolUseId: `tu-${p.id}`, allowAlways: p.elicitation === undefined, defaultToNo: false, isQuestion: p.isQuestion ?? false,
+      ...(p.elicitation ? { elicitation: p.elicitation } : {}),
     };
     this.pending.add(p.id);
     this.events.emit('permission', permission);

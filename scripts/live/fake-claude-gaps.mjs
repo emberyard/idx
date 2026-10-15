@@ -49,6 +49,8 @@ const send = (o) => process.stdout.write(JSON.stringify(o) + '\n');
 const state = (s) => { if (process.env.CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS) send({ type: 'system', subtype: 'session_state_changed', state: s, session_id: sessionId, uuid: randomUUID() }); };
 const models = [{ value: 'default', displayName: 'Default', description: 'Fake default' }, { value: 'fake-large', displayName: 'Fake Large', description: 'Fake' }];
 let inited = false;
+/** control_requests we sent the host and wait on (request_id -> continuation). */
+const waiting = new Map();
 const text = (content) => (typeof content === 'string' ? content : Array.isArray(content) ? content.map((b) => (b?.type === 'text' ? b.text : '')).join('') : '');
 
 createInterface({ input: process.stdin }).on('line', (line) => {
@@ -63,6 +65,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
     send({ type: 'control_response', response: { subtype: 'success', request_id: m.request_id, response } });
     return;
   }
+  if (m.type === 'control_response') { const w = waiting.get(m.response?.request_id); if (w) { waiting.delete(m.response.request_id); w(m.response?.response ?? null); } return; }
   if (m.type !== 'user') return;
   if (!inited) {
     inited = true;
@@ -92,6 +95,19 @@ createInterface({ input: process.stdin }).on('line', (line) => {
     state('idle');
     log({ event: 'turn', sessionId, prompt: prompt.slice(0, 80), model: MODEL });
   };
+  // IDX-234: `!elicit` / `!elicit:url` makes the CLI ask the host for input (control_request subtype `elicitation`, sdk.d.ts
+  // SDKControlElicitationRequest) and finish the turn only when the host's control_response arrives; the answer is logged.
+  if (prompt.startsWith('!elicit')) {
+    const url = prompt.startsWith('!elicit:url');
+    const request_id = `el-${randomUUID()}`;
+    waiting.set(request_id, (response) => { log({ event: 'elicitation-answer', sessionId, response }); finish(`elicitation answered: ${JSON.stringify(response)}`); });
+    send({ type: 'control_request', request_id, request: url
+      ? { subtype: 'elicitation', mcp_server_name: 'figma', message: 'Sign in to Figma to continue', mode: 'url', url: 'https://www.figma.com/oauth?state=abc', elicitation_id: 'eid-1' }
+      : { subtype: 'elicitation', mcp_server_name: 'github', message: 'Which repository should the issue go in?', mode: 'form',
+          requested_schema: { type: 'object', properties: { repo: { type: 'string', title: 'Repository' }, draft: { type: 'boolean', title: 'Draft' }, labels: { type: 'array', title: 'Labels', items: { type: 'string', enum: ['bug', 'docs'] } } }, required: ['repo'] } } });
+    log({ event: 'elicitation-sent', sessionId, url });
+    return;
+  }
   finish(`fake reply to: ${prompt.slice(0, 60)}`);
 }).on('close', () => { log({ event: 'eof', sessionId }); process.exit(0); });
 process.on('SIGTERM', () => { log({ event: 'sigterm', sessionId }); process.exit(143); });

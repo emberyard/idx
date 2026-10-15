@@ -2,7 +2,7 @@
 // Belt and braces on top of IDX_HIDE_WINDOWS: no Dock icon, no notification and no visible pixel ever reaches the
 // user's displays while a live check runs. Never used by the real app.
 if (process.type === 'browser') setImmediate(() => {
-  const { app, Notification, dialog, BrowserWindow } = require('electron');
+  const { app, Notification, dialog, BrowserWindow, shell } = require('electron');
   Notification.prototype.show = function show() {};
   // ticket 222: a hidden window does not hide a NATIVE dialog (the quit-while-working confirm once appeared on the user's
   // screen). In a scratch run no dialog is ever shown: each call is recorded (globalThis.__idxNativeDialogs, read and
@@ -21,6 +21,9 @@ if (process.type === 'browser') setImmediate(() => {
   dialog.showSaveDialog = async (...a) => { note('showSaveDialog', a); return { canceled: true, filePath: '' }; };
   dialog.showSaveDialogSync = (...a) => { note('showSaveDialogSync', a); return undefined; };
   dialog.showErrorBox = (title, content) => { seen.push({ kind: 'showErrorBox', type: 'error', message: title, detail: content, buttons: null }); };
+  // IDX-234: no link ever opens the user's real browser from a scratch run; each is recorded (globalThis.__idxOpenedExternal).
+  const opened = (globalThis.__idxOpenedExternal = []);
+  shell.openExternal = async (url) => { opened.push(String(url)); };
   app.on('browser-window-created', (_e, win) => {
     try { win.setOpacity(0); win.setIgnoreMouseEvents(true); } catch { /* window already gone */ }
   });
