@@ -21,11 +21,13 @@ export function TerminalToolbar({ terminalId, ready }: { terminalId: string; rea
     const t = window.setInterval(read, TERMINAL_COPY.hintPollMs)
     return () => window.clearInterval(t)
   }, [registry, terminalId, ready])
+  // Controlled open state: opening re-renders this, so the entries ("Current selection" is off without a selection) are read fresh.
+  const [open, setOpen] = useState(false)
   const entries = terminalCopyEntries(registry, terminalId)
   return (
     <div role="toolbar" aria-label="Terminal" data-testid="terminal-toolbar" className="flex h-control-xs shrink-0 items-center justify-between gap-2 px-2 text-xs text-muted-foreground">
       <span data-testid="terminal-select-hint" className="min-w-0 truncate">{captured ? C.selectHint : ''}</span>
-      <DropdownMenu label="Copy" align="end" entries={entries}
+      <DropdownMenu label="Copy" align="end" entries={entries} open={open} onOpenChange={setOpen}
         trigger={(p) => (
           <Button {...p} size="xs" variant="ghost-muted" disabled={!ready} title={C.buttonHint} aria-label={C.menuLabel} data-testid="terminal-copy">
             <Copy aria-hidden />{C.button}<ChevronDown aria-hidden />

@@ -50,10 +50,11 @@ try {
   const toasts = () => W.eval('window.__toasts.slice()');
   const clickTab = (n) => W.eval(`(() => { const t = document.querySelectorAll('[role=tablist][aria-label=Terminals] [role=tab]')[${n}]; t?.click(); return !!t; })()`);
 
+  // The fake CLI is the terminal's own command (no shell line echoed, no prompt): the output is exactly what it prints.
   const addTab = async (id, args) => {
-    await host.call('terminal.open', { terminalId: id, projectId: project.id, cwd: path, cols: 80, rows: 24 });
-    await host.call('terminal.write', { terminalId: id, data: `exec ${JSON.stringify(process.execPath)} ${JSON.stringify(CLI)} ${args}\r` });
-    await W.eval(`window.__idxTest.setState((s) => ({ terminals: { ...s.terminals, [${JSON.stringify(project.id)}]: [...(s.terminals[${JSON.stringify(project.id)}] ?? []), { id: ${JSON.stringify(id)} }] }, rightPanel: { open: true, tab: 'terminal' } }))`);
+    const launch = { type: 'command', file: process.execPath, args: [CLI, ...args.split(' ').filter(Boolean)] };
+    await host.call('terminal.open', { terminalId: id, projectId: project.id, cwd: path, cols: 80, rows: 24, launch });
+    await W.eval(`window.__idxTest.setState((s) => ({ terminals: { ...s.terminals, [${JSON.stringify(project.id)}]: [...(s.terminals[${JSON.stringify(project.id)}] ?? []), { id: ${JSON.stringify(id)}, launch: ${JSON.stringify(launch)} }] }, rightPanel: { open: true, tab: 'terminal' } }))`);
   };
   const screenHas = (id, text) => until(`screen has ${text}`, async () => (await W.eval(`window.__idxTerm.inspect(${JSON.stringify(id)})`))?.lines.some((l) => l.includes(text)), 20000);
   const pick = async (label) => {
@@ -81,11 +82,11 @@ try {
   await pick('Whole scrollback');
   await until('clipboard written (whole)', async () => (await clip()).length >= 1, 8000);
   text = await lastClip();
-  check('whole scrollback ends with the same text (the shell line comes first)', text.endsWith(want) && !/\u001b/.test(text), text.slice(0, 120));
+  check('whole scrollback is the same text', text === want && !/\u001b/.test(text), text.slice(0, 120));
   await W.eval(`window.__clip.length = 0`);
   await key(W, 'o', 'KeyO', 79, META | SHIFT);
   await until('clipboard written (⌘⇧O)', async () => (await clip()).length >= 1, 8000);
-  check('⌘⇧O copies the whole scrollback of the terminal in front', (await lastClip()).endsWith(want));
+  check('⌘⇧O copies the whole scrollback of the terminal in front', (await lastClip()) === want);
   await W.eval(`window.__clip.length = 0`);
   await key(W, 'k', 'KeyK', 75, META);
   await until('palette', () => W.eval(`!!document.querySelector('[role=dialog] input')`), 5000);

@@ -136,6 +136,18 @@ describe('IDX-304 toolbar and keys', () => {
     expect(screen.getByTestId('terminal-select-hint').textContent).toBe(TERMINAL_COPY.copy.selectHint)
   })
 
+  it('Current selection is read fresh each time the menu opens (a selection made after the toolbar rendered counts)', async () => {
+    const sel = { selection: false }
+    const src = source('picked text', sel)
+    render(<TerminalRegistryProvider registry={registry(src)}><TerminalToolbar terminalId="t1" ready /></TerminalRegistryProvider>)
+    const open = async (): Promise<HTMLElement> => { fireEvent.click(screen.getByRole('button', { name: 'Copy terminal output' })); return screen.findByRole('menuitem', { name: /Current selection/ }) }
+    expect((await open()).getAttribute('aria-disabled')).toBe('true')
+    fireEvent.click(screen.getByRole('button', { name: 'Copy terminal output' })) // closes it
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+    sel.selection = true
+    expect((await open()).getAttribute('aria-disabled')).toBeNull()
+  })
+
   it('⌘⇧O copies the whole scrollback of the terminal in front', async () => {
     const src = source('from the front terminal')
     render(<TerminalRegistryProvider registry={registry(src)}><TerminalCopyKeys /></TerminalRegistryProvider>)
