@@ -19,7 +19,7 @@ const profiles = [
 ];
 afterEach(() => useAccountMeta.setState({ details: {}, usage: {}, loaded: false }));
 
-describe('IDX-198: the plan usage chip in the composer', () => {
+describe('ticket 198: the plan usage chip in the composer', () => {
   it('shows the fullest window quietly, and the panel lists every window, reset time and when it was last reported', async () => {
     useAccountMeta.setState({ usage: { personal: usage(42, 61) } });
     const { user } = renderWithIdx(<PlanUsageChip profileId="personal" />, { state: { profiles } });

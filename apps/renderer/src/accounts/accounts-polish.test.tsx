@@ -58,7 +58,7 @@ describe('ticket 78: Settings ▸ Accounts polish', () => {
     expect(await within(row).findByTestId('account-auto-label')).toHaveTextContent('Claude · Max · me@example.com');
     expect(await within(row).findByRole('meter', { name: 'Current session usage' })).toHaveAttribute('aria-valuenow', '42');
     expect(within(row).getByRole('meter', { name: 'This week usage' })).toHaveAttribute('aria-valuenow', '61');
-    expect(within(row).getByTestId('usage-asof')).toHaveTextContent(/^As last reported at /); // IDX-198
+    expect(within(row).getByTestId('usage-asof')).toHaveTextContent(/^As last reported at /); // ticket 198
     await user.click(within(row).getByRole('button', { name: 'Rename Personal' }));
     const field = within(row).getByRole('textbox', { name: 'Rename Personal' });
     await user.clear(field);
@@ -104,7 +104,7 @@ describe('ticket 78: Settings ▸ Accounts polish', () => {
   });
 });
 
-describe('IDX-198: accounts with no plan limit say why in one line', () => {
+describe('ticket 198: accounts with no plan limit say why in one line', () => {
   it('a per-token Claude account shows the reason instead of usage bars', async () => {
     const { client, list } = host({ 'account.status': (p: { id: string }) => ({ id: p.id, state: 'configured', checkedAt: 1 }) as never });
     list.push(makeProfile({ id: 'k', label: 'Work key', kind: 'claude-api-key', metered: true }));

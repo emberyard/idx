@@ -11,7 +11,7 @@ import { accountKind, meterTone } from './parts';
 const TONE_TEXT: Record<UsageTone, string | undefined> = { ok: undefined, approaching: 'text-warning-foreground', reached: 'text-error-foreground' };
 
 /**
- * IDX-198: the account's plan usage at a glance, in the composer's toolbar: "5-hour 42%" (the fullest window), amber
+ * ticket 198: the account's plan usage at a glance, in the composer's toolbar: "5-hour 42%" (the fullest window), amber
  * when close, red when reached. Click for every window with its reset time and when Claude last reported it. It shows
  * what the CLI last said (rate_limit_event), never a poll, so it says "as last reported". Quiet for an account with
  * no plan limit (API key, Bedrock, Vertex, Gemini; the capability table) and before the first report.

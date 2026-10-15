@@ -105,15 +105,14 @@ const isReached = (w: UsageWindowShape): boolean => w.status === 'rejected' || (
 const isApproaching = (w: UsageWindowShape): boolean => w.status === 'allowed_warning' || (w.percent !== undefined && w.percent >= ACCOUNTS.usage.warnAtPercent);
 
 /**
- * IDX-198: what the composer chip and Settings say about one account's plan usage, from the last report only. A window
+ * ticket 198: what the composer chip and Settings say about one account's plan usage, from the last report only. A window
  * past its reset time no longer counts (its old figure is stale); nothing usable returns undefined, and the chip hides.
  */
 export function usageGlance(u: AccountUsage | undefined, now = Date.now()): UsageGlance | undefined {
   if (!u) return undefined;
   const windows = u.windows.filter((w) => (w.percent !== undefined || w.status === 'rejected') && (w.resetsAt === undefined || w.resetsAt > now));
   if (windows.length === 0) return undefined;
-  const rank = (w: UsageWindowShape): number => (isReached(w) ? 2000 : 0) + (w.percent ?? 0);
-  const top = [...windows].sort((a, b) => rank(b) - rank(a))[0]!;
+  const top = [...windows].sort((a, b) => Number(isReached(b)) - Number(isReached(a)) || (b.percent ?? 0) - (a.percent ?? 0))[0]!;
   const tone: UsageTone = windows.some(isReached) ? 'reached' : windows.some(isApproaching) ? 'approaching' : 'ok';
   return { tone, top, windows };
 }
