@@ -47,8 +47,21 @@ const writeTurn = (userUuid, prompt, msgId, reply) => {
 
 const send = (o) => process.stdout.write(JSON.stringify(o) + '\n');
 const state = (s) => { if (process.env.CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS) send({ type: 'system', subtype: 'session_state_changed', state: s, session_id: sessionId, uuid: randomUUID() }); };
-const models = [{ value: 'default', displayName: 'Default', description: 'Fake default' }, { value: 'fake-large', displayName: 'Fake Large', description: 'Fake' }];
+// ticket 202: the default row supports effort (low..max minus xhigh) and fast mode, as the SDK's ModelInfo says.
+const models = [{ value: 'default', displayName: 'Default', description: 'Fake default', supportsEffort: true, supportedEffortLevels: ['low', 'medium', 'high', 'max'], supportsFastMode: true }, { value: 'fake-large', displayName: 'Fake Large', description: 'Fake' }];
+// ticket 201: three scripted MCP servers; `mcp_status` / `mcp_reconnect` / `mcp_toggle` control requests change them (sdk.d.ts
+// SDKControlMcpStatusRequest / ReconnectRequest / ToggleRequest; the status answer is `{ mcpServers: McpServerStatus[] }`).
+const mcpServers = [
+  { name: 'github', status: 'connected', scope: 'user', serverInfo: { name: 'github', version: '1.2.0' }, tools: [{ name: 'create_issue' }, { name: 'list_prs' }] },
+  { name: 'figma', status: 'failed', scope: 'user', error: 'spawn figma ENOENT' },
+  { name: 'linear', status: 'needs-auth', scope: 'project' },
+  { name: 'broken', status: 'failed', scope: 'user', error: 'still down' },
+];
+/** ticket 200: a foreground task the turn waits on; resolves the turn when it is moved to the background. */
+let fgTask = null;
 let inited = false;
+/** control_requests we sent the host and wait on (request_id -> continuation). */
+const waiting = new Map();
 const text = (content) => (typeof content === 'string' ? content : Array.isArray(content) ? content.map((b) => (b?.type === 'text' ? b.text : '')).join('') : '');
 
 createInterface({ input: process.stdin }).on('line', (line) => {
@@ -57,12 +70,34 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   if (m.type === 'control_request') {
     const sub = m.request?.subtype;
     log({ event: 'control', subtype: sub, model: m.request?.model, mode: m.request?.mode }); // ticket 166: what IDX asked for
+    if (sub === 'apply_flag_settings') { log({ event: 'apply_flag_settings', sessionId, settings: m.request.settings }); send({ type: 'control_response', response: { subtype: 'success', request_id: m.request_id, response: {} } }); return; }
+    if (sub === 'background_tasks') {
+      log({ event: 'background_tasks', sessionId, toolUseId: m.request.tool_use_id });
+      const moved = !m.request.tool_use_id || m.request.tool_use_id === 'toolu_bg1';
+      send({ type: 'control_response', response: { subtype: 'success', request_id: m.request_id, response: moved } });
+      if (moved && fgTask) {
+        send({ type: 'system', subtype: 'task_updated', task_id: 'bg1', patch: { is_backgrounded: true }, uuid: randomUUID(), session_id: sessionId });
+        send({ type: 'system', subtype: 'background_tasks_changed', tasks: [{ task_id: 'bg1', task_type: 'local_bash', description: 'sleep 600' }], uuid: randomUUID(), session_id: sessionId });
+        const done = fgTask; fgTask = null; done();
+      }
+      return;
+    }
+    if (sub === 'mcp_status') { send({ type: 'control_response', response: { subtype: 'success', request_id: m.request_id, response: { mcpServers } } }); return; }
+    if (sub === 'mcp_reconnect' || sub === 'mcp_toggle') {
+      const s = mcpServers.find((x) => x.name === m.request.serverName);
+      log({ event: sub, sessionId, name: m.request.serverName, enabled: m.request.enabled });
+      if (!s || (sub === 'mcp_reconnect' && s.name === 'broken')) { send({ type: 'control_response', response: { subtype: 'error', request_id: m.request_id, error: `Failed to reconnect ${m.request.serverName}: still down` } }); return; }
+      if (sub === 'mcp_reconnect') { s.status = 'connected'; delete s.error; } else s.status = m.request.enabled ? 'connected' : 'disabled';
+      send({ type: 'control_response', response: { subtype: 'success', request_id: m.request_id, response: {} } });
+      return;
+    }
     const response = sub === 'initialize'
-      ? { commands: [], agents: [], output_style: 'default', available_output_styles: ['default'], models, account: { email: 'fake@example.invalid', subscriptionType: 'max' } }
+      ? { commands: [], agents: [], output_style: 'default', available_output_styles: ['default', 'Explanatory'], models, account: { email: 'fake@example.invalid', subscriptionType: 'max' } }
       : {};
     send({ type: 'control_response', response: { subtype: 'success', request_id: m.request_id, response } });
     return;
   }
+  if (m.type === 'control_response') { const w = waiting.get(m.response?.request_id); if (w) { waiting.delete(m.response.request_id); w(m.response?.response ?? null); } return; }
   if (m.type !== 'user') return;
   if (!inited) {
     inited = true;
@@ -92,6 +127,41 @@ createInterface({ input: process.stdin }).on('line', (line) => {
     state('idle');
     log({ event: 'turn', sessionId, prompt: prompt.slice(0, 80), model: MODEL });
   };
+  // IDX-234: `!elicit` / `!elicit:url` makes the CLI ask the host for input (control_request subtype `elicitation`, sdk.d.ts
+  // SDKControlElicitationRequest) and finish the turn only when the host's control_response arrives; the answer is logged.
+  // ticket 243: `!todo` makes the agent keep a checklist with the task tools (sdk-tools.d.ts inputs; results carry tool_use_result
+  // shaped like TaskCreateOutput / TaskListOutput), updates it, then answers.
+  if (prompt.startsWith('!todo')) {
+    const toolCall = (name, input, toolResult, text) => {
+      const id = `toolu_${randomUUID().slice(0, 8)}`;
+      send({ type: 'assistant', message: { id: `msg_${randomUUID()}`, type: 'message', role: 'assistant', model: MODEL, content: [{ type: 'tool_use', id, name, input }], stop_reason: 'tool_use', usage: { input_tokens: 1, output_tokens: 1 } }, parent_tool_use_id: null, session_id: sessionId, uuid: randomUUID() });
+      send({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: text }] }, parent_tool_use_id: null, session_id: sessionId, uuid: randomUUID(), tool_use_result: toolResult });
+    };
+    toolCall('TaskCreate', { subject: 'Read the code', description: 'Read it', activeForm: 'Reading the code' }, { task: { id: '1', subject: 'Read the code' } }, 'Task #1 created successfully: Read the code');
+    toolCall('TaskCreate', { subject: 'Fix the bug', description: 'Fix it', activeForm: 'Fixing the bug' }, { task: { id: '2', subject: 'Fix the bug' } }, 'Task #2 created successfully: Fix the bug');
+    toolCall('TaskUpdate', { taskId: '1', status: 'completed' }, { success: true, taskId: '1', updatedFields: ['status'] }, 'Updated task #1 status');
+    toolCall('TaskUpdate', { taskId: '2', status: 'in_progress' }, { success: true, taskId: '2', updatedFields: ['status'] }, 'Updated task #2 status');
+    finish('checklist made');
+    return;
+  }
+  // ticket 200: `!task` starts a foreground shell task and waits on it; "Move to background" (control request background_tasks) ends the wait.
+  if (prompt.startsWith('!task')) {
+    send({ type: 'system', subtype: 'task_started', task_id: 'bg1', tool_use_id: 'toolu_bg1', description: 'sleep 600', task_type: 'local_bash', is_backgrounded: false, uuid: randomUUID(), session_id: sessionId });
+    fgTask = () => finish('the shell task now runs in the background');
+    log({ event: 'task-started', sessionId });
+    return;
+  }
+  if (prompt.startsWith('!elicit')) {
+    const url = prompt.startsWith('!elicit:url');
+    const request_id = `el-${randomUUID()}`;
+    waiting.set(request_id, (response) => { log({ event: 'elicitation-answer', sessionId, response }); finish(`elicitation answered: ${JSON.stringify(response)}`); });
+    send({ type: 'control_request', request_id, request: url
+      ? { subtype: 'elicitation', mcp_server_name: 'figma', message: 'Sign in to Figma to continue', mode: 'url', url: 'https://www.figma.com/oauth?state=abc', elicitation_id: 'eid-1' }
+      : { subtype: 'elicitation', mcp_server_name: 'github', message: 'Which repository should the issue go in?', mode: 'form',
+          requested_schema: { type: 'object', properties: { repo: { type: 'string', title: 'Repository' }, draft: { type: 'boolean', title: 'Draft' }, labels: { type: 'array', title: 'Labels', items: { type: 'string', enum: ['bug', 'docs'] } } }, required: ['repo'] } } });
+    log({ event: 'elicitation-sent', sessionId, url });
+    return;
+  }
   finish(`fake reply to: ${prompt.slice(0, 60)}`);
 }).on('close', () => { log({ event: 'eof', sessionId }); process.exit(0); });
 process.on('SIGTERM', () => { log({ event: 'sigterm', sessionId }); process.exit(143); });

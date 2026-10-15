@@ -9,6 +9,7 @@ export {
 } from '@idx/protocol/config';
 export type { PermissionModeId } from '@idx/protocol/config';
 export type { TrustLevelId, PermissionDef, PermissionGroup, PermissionStatus } from '@idx/protocol/config';
+export { ELICITATION, CHAT_OPTIONS, CHECKLIST } from '@idx/protocol/config';
 export type { AccountKindInfo, AccountKindId, AgentChoice, EarlyModel, AccountCapabilities, CapabilityCell, CapabilityId, CapabilityState, UsageStyle } from '@idx/protocol/config';
 export { DATA_REMOVAL, DOCK_MENU } from '@idx/protocol/config-desktop';
 export { SIDEBAR_NAV } from '@idx/protocol/config';
@@ -22,4 +23,6 @@ export const TERMINAL_PARITY_UI = {
   /** localStorage flag: the "Open in terminal?" heads-up was dismissed with Don't show again. */
   handoffConfirmSkipKey: 'idx.openInTerminal.skipConfirm',
 } as const;
-export { TERMINAL_COPY } from '@idx/protocol/config';
+export { SESSION_COPY, TERMINAL_COPY } from '@idx/protocol/config';
+export { OPEN_LINKS } from '@idx/protocol/config';
+export type { OpenLinkMode, OpenLinkWay } from '@idx/protocol/config';

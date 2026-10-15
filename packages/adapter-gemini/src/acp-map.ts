@@ -39,6 +39,19 @@ export function presentTool(t: AcpToolCall): { name: string; input: Record<strin
   return { name, input }
 }
 
+/**
+ * ticket 243: Gemini's checklist (the ACP `plan` update: the whole current plan every time, `content` + `status`
+ * pending|in_progress|completed; Gemini's own write_todos adds cancelled and blocked) as the chat's checklist step: a TodoWrite call
+ * and its result, under ids that stay the same for the whole turn, so each update replaces the last instead of adding a row.
+ */
+export function planAsTodos(planId: string, entries: ReadonlyArray<{ content: string; status: string }>, sessionId: string, ts: number): { use: { id: string; sessionId: string; role: 'assistant'; parts: Array<{ type: 'tool_use'; id: string; name: string; input: Record<string, unknown> }>; ts: number }; result: { id: string; sessionId: string; role: 'tool'; parts: Array<{ type: 'tool_result'; id: string; output: string; isError: boolean }>; ts: number } } {
+  const todos = entries.map((e) => ({ content: e.content, activeForm: e.content, status: e.status }))
+  return {
+    use: { id: planId, sessionId, role: 'assistant', parts: [{ type: 'tool_use', id: planId, name: 'TodoWrite', input: { todos } }], ts },
+    result: { id: `tool:${planId}`, sessionId, role: 'tool', parts: [{ type: 'tool_result', id: planId, output: '', isError: false }], ts },
+  }
+}
+
 /** Tool result text: text content and diffs (as `path: +a −d`), joined. */
 export function toolOutput(content: AcpToolCallContent[] | undefined): string {
   const out: string[] = []

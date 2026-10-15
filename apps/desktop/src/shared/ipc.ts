@@ -35,6 +35,8 @@ export const IPC = {
   browserDevServers: 'idx:browser:dev-servers',
   openExternal: 'idx:shell:open-external',
   pickFolder: 'idx:shell:pick-folder',
+  /** ticket 304: "Save as file…" of a terminal's text: a native save dialog (Desktop first), then the file. */
+  saveTextFile: 'idx:shell:save-text-file',
   pasteLastScreenshot: 'idx:shell:paste-last-screenshot',
   saveClipboardImage: 'idx:shell:save-clipboard-image',
   prepareAttachments: 'idx:shell:prepare-attachments',

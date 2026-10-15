@@ -1,6 +1,6 @@
 import { isAbsolute, resolve } from 'node:path';
 import type { HookCallback, Options, PermissionMode } from '@anthropic-ai/claude-agent-sdk';
-import type { IdxPermissionMode } from '@idx/protocol/driver';
+import type { ChatOptions, IdxPermissionMode } from '@idx/protocol/driver';
 import { CLAUDE_PARITY, PERMISSIONS, PHONE_ACCESS, CLAUDE_SESSION_ENV, isClaudeSessionEnv } from '@idx/protocol/config';
 import { askModeGuardHook } from './edit-guard.js';
 import { FILE_TOOLS } from './files-changed.js';
@@ -49,12 +49,16 @@ export interface BuildOptionsInput {
   mode: IdxPermissionMode;
   /** IDX-63: `--thinking-display`; undefined = the CLI default (thinking arrives empty). */
   thinkingDisplay?: 'summarized' | 'omitted' | undefined;
+  /** ticket 202: effort / fast mode / output style the chat starts with. */
+  chatOptions?: ChatOptions | undefined;
   sessionId?: string | undefined;
   resume?: string | undefined;
   fork?: boolean | undefined;
   /** IDX-77: SDK `resumeSessionAt` (a fork that keeps an earlier branch). */
   resumeAt?: string | undefined;
   canUseTool: NonNullable<Options['canUseTool']>;
+  /** IDX-234: without it the SDK declines every MCP elicitation on its own. */
+  onElicitation?: Options['onElicitation'] | undefined;
   /** Called synchronously before a file tool writes, so the host can snapshot the old content. */
   onFileWillChange?: ((path: string, toolUseId: string) => void) | undefined;
   /**
@@ -120,7 +124,9 @@ export function buildQueryOptions(i: BuildOptionsInput): Options {
       : { type: 'preset', preset: 'claude_code' },
     settingSources: ['user', 'project', 'local'],
     // Flag layer: outranks the user's global remoteControlAtStartup (see PHONE_ACCESS.startupOverride).
-    settings: { ...PHONE_ACCESS.startupOverride },
+    // ticket 202: fast mode and the output style ride the inline flag settings (session only, no file written).
+    settings: { ...PHONE_ACCESS.startupOverride, ...(i.chatOptions?.fastMode === undefined ? {} : { fastMode: i.chatOptions.fastMode }), ...(i.chatOptions?.outputStyle === undefined ? {} : { outputStyle: i.chatOptions.outputStyle }) },
+    ...(i.chatOptions?.effort === undefined ? {} : { effort: i.chatOptions.effort }),
     includePartialMessages: true,
     // IDX-62: hook_* messages for every hook (not only SessionStart), so a hook that blocks a tool shows as a row.
     includeHookEvents: true,
@@ -135,6 +141,7 @@ export function buildQueryOptions(i: BuildOptionsInput): Options {
     // default"), so a live setMode('bypass') works; the session still starts in `permissionMode`.
     allowDangerouslySkipPermissions: true,
     canUseTool: i.canUseTool,
+    ...(i.onElicitation ? { onElicitation: i.onElicitation } : {}),
     env: mergeEnv(i.baseEnv, i.profileEnv, i.clientApp, i.envUnset),
   };
   // Ask-mode guard first (edit-guard.ts): "Ask first" asks before every edit, even when another hook says allow.

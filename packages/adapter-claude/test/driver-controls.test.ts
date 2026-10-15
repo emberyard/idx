@@ -68,13 +68,38 @@ describe('ClaudeDriver controls', () => {
     expect(await driver.mcpServers()).toEqual([]);
     await driver.start(startOpts);
     const want = [
-      { name: 'github', status: 'connected', scope: 'user', toolCount: 2, serverVersion: '1.2.0' },
+      { name: 'github', status: 'connected', scope: 'user', toolCount: 2, toolNames: ['a', 'b'], serverVersion: '1.2.0' },
       { name: 'figma', status: 'failed', scope: 'plugin', toolCount: 0, error: 'spawn ENOENT' },
       { name: 'linear', status: 'needs-auth', toolCount: 0 },
     ];
     expect(await driver.mcpServers()).toEqual(want);
     await driver.stop();
     expect(await driver.mcpServers()).toEqual(want);
+  });
+  it('ticket 202: setChatOptions applies effort / fast mode / output style through applyFlagSettings (session only); the model list carries what the CLI said', async () => {
+    const t = new FakeTransport({ ...controls(), models: [{ value: 'm1', displayName: 'M1', description: '', supportsEffort: true, supportedEffortLevels: ['low', 'high'], supportsFastMode: true }, { value: 'm2', displayName: 'M2', description: '' }] });
+    const { driver } = makeDriver(t);
+    await expect(driver.setChatOptions({ effort: 'high' })).rejects.toThrow();
+    await driver.start(startOpts);
+    await driver.setChatOptions({ effort: 'high', fastMode: true });
+    await driver.setChatOptions({ effort: null, outputStyle: 'Explanatory' });
+    await driver.setChatOptions({});
+    expect(t.last.calls.filter((c) => c.method === 'applyFlagSettings').map((c) => c.args[0])).toEqual([{ effortLevel: 'high', fastMode: true }, { effortLevel: null, outputStyle: 'Explanatory' }]);
+    expect((await driver.chatOptionsInfo()).outputStyle).toBe('Explanatory');
+    const models = await driver.supportedModels();
+    expect(models[0]).toMatchObject({ supportsEffort: true, effortLevels: ['low', 'high'], supportsFastMode: true });
+    expect(models[1]).not.toHaveProperty('supportsEffort');
+    await driver.stop();
+  });
+  it('ticket 201: reconnectMcpServer and toggleMcpServer reach the SDK query by name; nothing runs before the CLI does', async () => {
+    const t = new FakeTransport(controls());
+    const { driver } = makeDriver(t);
+    await expect(driver.reconnectMcpServer('github')).rejects.toThrow();
+    await driver.start(startOpts);
+    await driver.reconnectMcpServer('github');
+    await driver.toggleMcpServer('figma', false);
+    expect(t.last.calls.filter((c) => c.method === 'reconnectMcpServer' || c.method === 'toggleMcpServer').map((c) => [c.method, ...c.args])).toEqual([['reconnectMcpServer', 'github'], ['toggleMcpServer', 'figma', false]]);
+    await driver.stop();
   });
   it('supportedCommands marks terminal-only commands from config and init', async () => {
     const { driver, seen } = makeDriver(new FakeTransport(controls()));
@@ -94,6 +119,20 @@ describe('ClaudeDriver controls', () => {
     const hook = t.last.options.hooks?.PreToolUse?.[0]?.hooks[1];
     await hook?.({ session_id: 'x', transcript_path: '/t', cwd: '/w', hook_event_name: 'PreToolUse', tool_name: 'Write', tool_input: { file_path: '/w/a.md' }, tool_use_id: 'tu9' }, 'tu9', { signal: new AbortController().signal });
     expect(seen).toEqual([{ path: '/w/a.md', toolUseId: 'tu9' }]);
+    await driver.stop();
+  });
+});
+
+describe('ticket 200: moveToBackground', () => {
+  it('forwards the tool call id (or none = all) to the SDK query; false when nothing matched', async () => {
+    const t = new FakeTransport(controls());
+    const { driver } = makeDriver(t);
+    await expect(driver.moveToBackground()).rejects.toThrow();
+    await driver.start(startOpts);
+    expect(await driver.moveToBackground('toolu_1')).toBe(true);
+    expect(await driver.moveToBackground()).toBe(true);
+    expect(await driver.moveToBackground('nope')).toBe(false);
+    expect(t.last.calls.filter((c) => c.method === 'backgroundTasks').map((c) => c.args)).toEqual([['toolu_1'], [undefined], ['nope']]);
     await driver.stop();
   });
 });

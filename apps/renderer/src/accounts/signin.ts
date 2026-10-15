@@ -1,4 +1,5 @@
 import { ACCOUNTS } from '#config';
+import { rememberSignInUrl } from '../links/classify';
 import { create } from 'zustand';
 import type { AccountStatus, HostClient, Profile } from '../host/rpc';
 import { uid } from '../lib/uid';
@@ -85,7 +86,7 @@ function watch(client: Pick<HostClient, 'call' | 'on'>, accountId: string, termi
     tail = (tail + p.data).slice(-ACCOUNTS.signIn.linkScanChars);
     const link = linkIn(tail);
     const cur = useSignIn.getState().byAccount[accountId];
-    if (link && cur?.terminalId === terminalId && cur.link !== link) patch(accountId, { link });
+    if (link && cur?.terminalId === terminalId && cur.link !== link) { rememberSignInUrl(link); patch(accountId, { link }); }
   });
   const offExit = client.on('terminal.exit', (p) => {
     if (p.terminalId !== terminalId) return;

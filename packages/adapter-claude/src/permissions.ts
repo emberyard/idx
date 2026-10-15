@@ -1,4 +1,5 @@
-import type { CanUseTool, PermissionResult, PermissionUpdate } from '@anthropic-ai/claude-agent-sdk';
+import type { CanUseTool, ElicitationRequest, ElicitationResult, OnElicitation, PermissionResult, PermissionUpdate } from '@anthropic-ai/claude-agent-sdk';
+import { ELICITATION } from '@idx/protocol/config';
 import type { DriverPermission, PermissionAnswer, PermissionResolution } from '@idx/protocol/driver';
 import { toSdkMode } from './options.js';
 
@@ -18,6 +19,7 @@ export function normalizeAnswers(answers: Record<string, string | string[]> | un
 
 const rememberKey = (tool: string, input: Record<string, unknown>): string => `${tool}\u0000${JSON.stringify(input)}`;
 
+const PERMISSION_DENIED = 'The user denied this action.';
 export class UnknownPermissionError extends Error { name = 'UnknownPermissionError'; }
 
 export interface BrokerHooks {
@@ -30,6 +32,8 @@ interface Pending {
   input: Record<string, unknown>;
   suggestions: PermissionUpdate[];
   resolve: (result: PermissionResult) => void;
+  /** IDX-234: set for an MCP elicitation; its answer is an ElicitationResult, not a PermissionResult. */
+  resolveElicitation?: ((result: ElicitationResult) => void) | undefined;
 }
 
 export class PermissionBroker {
@@ -69,10 +73,40 @@ export class PermissionBroker {
     return promise;
   };
 
+  /**
+   * IDX-234: the SDK's `onElicitation` (sdk.d.ts 0.3.299 `OnElicitation`). The request waits as a pending permission until the
+   * user answers (accept with the fields / decline / cancel); it is never answered by a rule, a timer or the judge. An abort
+   * (the CLI withdrew it) or the session ending resolves it as cancel.
+   */
+  readonly onElicitation: OnElicitation = (request: ElicitationRequest, options) => {
+    const id = options.requestId;
+    return new Promise<ElicitationResult>((resolve) => {
+      const permission: DriverPermission = {
+        id, sessionId: this.#sessionId, tool: ELICITATION.tool, input: {}, suggestions: [], toolUseId: request.elicitationId ?? id,
+        title: request.title, description: request.description, displayName: request.displayName ?? request.serverName,
+        allowAlways: false, defaultToNo: false, isQuestion: false,
+        elicitation: {
+          serverName: request.serverName, message: request.message, mode: request.mode === 'url' ? 'url' : 'form',
+          url: request.url, elicitationId: request.elicitationId, requestedSchema: request.requestedSchema,
+          propertyOrder: Object.keys((request.requestedSchema?.properties as Record<string, unknown> | undefined) ?? {}),
+        },
+      };
+      this.#pending.set(id, { permission, input: {}, suggestions: [], resolve: () => undefined, resolveElicitation: resolve });
+      options.signal.addEventListener('abort', () => this.#cancel(id, 'Request cancelled'), { once: true });
+      this.#hooks.onRequest(permission);
+    });
+  };
+
   answer(id: string, answer: PermissionAnswer): void {
     const entry = this.#pending.get(id);
     if (!entry) throw new UnknownPermissionError(`No pending permission ${id}`);
     this.#pending.delete(id);
+    if (entry.resolveElicitation) {
+      if (answer.decision !== 'elicitation') { entry.resolveElicitation({ action: 'cancel' }); this.#hooks.onResolved(id, 'cancelled'); return; }
+      entry.resolveElicitation(answer.action === 'accept' ? { action: 'accept', content: answer.content ?? {} } : { action: answer.action });
+      this.#hooks.onResolved(id, answer.action === 'accept' ? 'allow' : answer.action === 'decline' ? 'deny' : 'cancelled');
+      return;
+    }
     const { result, resolvedAs } = this.#toResult(entry, answer);
     entry.resolve(result);
     this.#hooks.onResolved(id, resolvedAs);
@@ -86,12 +120,15 @@ export class PermissionBroker {
     const entry = this.#pending.get(id);
     if (!entry) return;
     this.#pending.delete(id);
-    entry.resolve({ behavior: 'deny', message: reason, interrupt: true });
+    if (entry.resolveElicitation) entry.resolveElicitation({ action: 'cancel' });
+    else entry.resolve({ behavior: 'deny', message: reason, interrupt: true });
     this.#hooks.onResolved(id, 'cancelled');
   }
 
   #toResult(entry: Pending, answer: PermissionAnswer): { result: PermissionResult; resolvedAs: 'allow' | 'deny' | 'always' } {
     switch (answer.decision) {
+      case 'elicitation': // an elicitation answer on a tool request is a mistake of the caller: nothing is allowed
+        return { result: { behavior: 'deny', message: PERMISSION_DENIED }, resolvedAs: 'deny' };
       case 'deny':
         return { result: { behavior: 'deny', message: answer.message ?? 'The user denied this action.' }, resolvedAs: 'deny' };
       case 'allow': {

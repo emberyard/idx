@@ -230,7 +230,7 @@ export class FakeDriver implements SessionDriver {
   answerPermission(permissionId: string, answer: PermissionAnswer): void {
     this.record('answerPermission', permissionId, answer);
     if (!this.pending.delete(permissionId)) return;
-    this.events.emit('permissionResolved', { id: permissionId, resolvedAs: answer.decision });
+    this.events.emit('permissionResolved', { id: permissionId, resolvedAs: answer.decision === 'elicitation' ? (answer.action === 'accept' ? 'allow' : answer.action === 'decline' ? 'deny' : 'cancelled') : answer.decision });
     if (this.pending.size === 0) this.setStatus({ status: 'working' });
     if (this.finishOnAnswer.delete(permissionId) && this.pending.size === 0) {
       // What was typed while the card was open is read right after the answer, in the same turn (nothing was approved by typing).
@@ -270,7 +270,23 @@ export class FakeDriver implements SessionDriver {
   async supportedModels(): Promise<ModelOption[]> { return this.models; }
   async supportedCommands(): Promise<CommandInfo[]> { return this.commands; }
   async mcpServers(): Promise<McpServerInfo[]> { return this.mcp; }
+  /** ticket 202: what the CLI reports about styles / fast mode, and what was applied. */
+  chatInfo: { outputStyle?: string; availableOutputStyles: string[]; fastModeState?: 'off' | 'cooldown' | 'on'; fastModeDisabledReason?: string } = { availableOutputStyles: ['default', 'Explanatory'], outputStyle: 'default' };
+  async setChatOptions(o: { effort?: string | null | undefined; fastMode?: boolean | null | undefined; outputStyle?: string | null | undefined }): Promise<void> { this.record('setChatOptions', o); }
+  async chatOptionsInfo() { return this.chatInfo; }
+  mcpFail: string | null = null;
+  async reconnectMcpServer(name: string): Promise<void> {
+    this.record('reconnectMcpServer', name);
+    if (this.mcpFail) throw new Error(this.mcpFail);
+    this.mcp = this.mcp.map((s) => (s.name === name ? { ...s, status: 'connected', error: undefined } : s));
+  }
+  async toggleMcpServer(name: string, enabled: boolean): Promise<void> {
+    this.record('toggleMcpServer', name, enabled);
+    if (this.mcpFail) throw new Error(this.mcpFail);
+    this.mcp = this.mcp.map((s) => (s.name === name ? { ...s, status: enabled ? 'connected' : 'disabled' } : s));
+  }
   async stopTask(taskId: string): Promise<void> { this.record('stopTask', taskId); }
+  async moveToBackground(toolUseId?: string): Promise<boolean> { this.record('moveToBackground', toolUseId); return toolUseId !== 'nope'; }
 
   /**
    * `edit <relative path>` (dev runs and tests): appends a line to that file in the session folder the way a real
@@ -330,10 +346,11 @@ export class FakeDriver implements SessionDriver {
   // ---- test controls ----
 
   /** Emits a permission request and the needs_you(permission) status, as the real driver does. */
-  requestPermission(p: { id: string; tool: string; input?: Record<string, unknown> | undefined; isQuestion?: boolean | undefined }): DriverPermission {
+  requestPermission(p: { id: string; tool: string; input?: Record<string, unknown> | undefined; isQuestion?: boolean | undefined; elicitation?: DriverPermission['elicitation'] }): DriverPermission {
     const permission: DriverPermission = {
       id: p.id, sessionId: this.sessionId, tool: p.tool, input: p.input ?? {}, suggestions: [],
-      toolUseId: `tu-${p.id}`, allowAlways: true, defaultToNo: false, isQuestion: p.isQuestion ?? false,
+      toolUseId: `tu-${p.id}`, allowAlways: p.elicitation === undefined, defaultToNo: false, isQuestion: p.isQuestion ?? false,
+      ...(p.elicitation ? { elicitation: p.elicitation } : {}),
     };
     this.pending.add(p.id);
     this.events.emit('permission', permission);

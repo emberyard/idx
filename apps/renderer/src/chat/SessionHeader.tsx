@@ -1,8 +1,8 @@
-import { CHAT_STOP, DETAIL_LEVEL, GEMINI, keysFor, LAYOUT } from '#config';
+import { CHAT_STOP, DETAIL_LEVEL, GEMINI, keysFor, LAYOUT, MCP, SESSION_COPY } from '#config';
 import { useClosingHelp, useStopChat } from './stopChat';
 import { useElementWidth } from '../lib/useElementWidth';
 import { formatShortcut } from '../lib/format';
-import { Archive, ArrowDownToLine, ChevronDown, ChevronsDownUp, Copy, Ellipsis, GitFork, MoveHorizontal, Pencil, PictureInPicture2, Pin, PinOff, PowerOff, Smartphone, ShieldAlert, SquareTerminal, X } from 'lucide-react';
+import { Archive, ArrowDownToLine, ChevronDown, ChevronsDownUp, Copy, Ellipsis, GitFork, MoveHorizontal, Pencil, PictureInPicture2, Pin, PinOff, Plug, PowerOff, Smartphone, ShieldAlert, SquareTerminal, X } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { useShortcuts } from '../keys/shortcuts';
 import { copyText } from '../lib/clipboard';
@@ -19,10 +19,13 @@ import { PIN_AVAILABLE, useSessionActions } from '../store/sessionActions';
 import { type ChatSurface, setProjectSurface, usePrefs } from '../theme/prefs';
 import { useChatTerminalTab } from './ChatTerminal';
 import { terminalCopyEntries, useOptionalTerminalRegistry } from '../terminal';
+import { sessionCopyEntries, useSessionCopyPrefs } from './copySession';
 import { useIsAntigravityChat } from '../antigravity/AntigravityChat';
 import { Segmented } from '../ui/Segmented';
 import { useOpenInEntries } from '../lib/editor';
-import { Button, DropdownMenu, IconButton, type MenuEntry, Tooltip, Truncate } from '../ui';
+import { Button, Dialog, DropdownMenu, IconButton, type MenuEntry, Tooltip, Truncate } from '../ui';
+import { McpServers } from '../settings/McpServers';
+import { useChatOptionEntries } from '../composer/ChatOptionsPickers';
 import { transcriptMarkdown } from './transcriptMarkdown';
 import { hasCost, latestUsage, useMetered } from './usage';
 import { formatTokens, formatUsd } from '../lib/format';
@@ -60,7 +63,7 @@ function PhoneConnect({ onConnect, className, iconOnly = false, disabledReason }
     </button>
   );
 }
-import { ContextMeter, RunningTray } from './ChatStatus';
+import { ChecklistChip, ContextMeter, RunningTray } from './ChatStatus';
 import { NeedsYouSheet } from '../app/ApprovalsRail';
 import { ChatWidthButton, useChatWidthEntries } from './ChatWidthMenu';
 import { useDetailLevelEntries } from './DetailLevelMenu';
@@ -136,10 +139,13 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
   const inViewWindow = useIdx((s) => s.windowKind === 'view');
   const [editing, setEditing] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  // ticket 201: the chat's MCP servers (state, Reconnect, Turn on / off) in a small dialog.
+  const [mcpOpen, setMcpOpen] = useState(false);
   const handoff = useOpenInTerminalConfirm();
   const stopChat = useStopChat(); // ticket 232
   const closingHelp = useClosingHelp();
   const live = useIdx((s) => (sessionId ? s.live[sessionId] === true : false));
+  const chatOptionEntries = useChatOptionEntries(live);
   const widthEntries = useChatWidthEntries(); // ticket 231
   const detail = useDetailLevelEntries(sessionId); // ticket 247
   const phone = useIdx((s) => (sessionId ? s.phone[sessionId] : undefined));
@@ -149,6 +155,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
   const chatTerm = useChatTerminalTab(session?.projectId ?? null, sessionId);
   const agyChat = useIsAntigravityChat(sessionId);
   const terminals = useOptionalTerminalRegistry();
+  const copyTools = useSessionCopyPrefs((s) => s.tools);
   const surfaceDefault = usePrefs((p) => p.chatSurface);
   const projectSurface = usePrefs((p) => (session ? p.chatSurfaceByProject[session.projectId] : undefined));
   const startedId = session?.providerSessionId !== undefined ? sessionId : null;
@@ -205,6 +212,8 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
     { kind: 'item', id: 'archive', label: 'Archive', icon: Archive, keys: keysFor('session.archive'), onSelect: () => void sa.archiveSession(sessionId) },
     { kind: 'separator', id: 'sep-1' },
     { kind: 'item', id: 'copy', label: 'Copy transcript (Markdown)', icon: Copy, keys: keysFor('session.copyTranscript'), onSelect: copyTranscript },
+    // ticket 304: the session as Markdown from the CLI's own transcript (whole, last answer, last turns; tool work on request).
+    { kind: 'item', id: 'copy-session-md', label: SESSION_COPY.copy.menuLabel, icon: Copy, keys: keysFor('session.copyMarkdown'), submenu: sessionCopyEntries({ client, store, sessionId, title }, agyChat, copyTools), onSelect: () => undefined },
     // ticket 304: the terminal this chat is shown in (Terminal view, or Antigravity, which is only a terminal): its text, plain.
     ...(terminalId && terminals ? [{ kind: 'item', id: 'copy-terminal', label: 'Copy terminal output', icon: Copy, keys: keysFor('terminal.copyOutput'), submenu: terminalCopyEntries(terminals, terminalId), onSelect: () => undefined } satisfies MenuEntry] : []),
     // ticket 231: the same choices as the width button next to this menu.
@@ -217,6 +226,10 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
       ? { kind: 'item', id: 'dock-back', label: 'Dock back', icon: ArrowDownToLine, keys: keysFor('view.dockBack'), onSelect: () => void actions.dockBack() }
       : { kind: 'item', id: 'pop-out', label: 'Pop out to new window', icon: PictureInPicture2, keys: keysFor('view.popOut'),
         onSelect: () => void actions.popOut({ kind: 'session', projectId: session.projectId, ref: { sessionId } }) },
+    // ticket 202: fast mode and output style (Claude chats whose CLI offers them; nothing otherwise).
+    ...chatOptionEntries,
+    // ticket 201: MCP servers are a Claude Code feature, so Claude chats only; the list needs the chat to be running.
+    ...(session.kind === 'claude' ? [{ kind: 'item', id: 'mcp', label: MCP.copy.menuEntry, icon: Plug, disabled: !live, description: live ? 'State, Reconnect, Turn on or off' : MCP.copy.needsRunning, onSelect: () => setMcpOpen(true) } satisfies MenuEntry] : []),
     // ticket 63: phone access is Claude Code Remote Control, so Claude chats only.
     ...(session.kind === 'claude' ? [
       { kind: 'item', id: 'phone', label: 'Allow phone access', icon: Smartphone, checked: phoneOn, disabled: !started || !phoneCap.enabled,
@@ -299,6 +312,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
         ? <PhoneConnect disabledReason={phoneCap.enabled ? undefined : phoneCap.note} className={noDrag} iconOnly={rowW !== null && rowW < LAYOUT.headerPhoneLabelMinWidth} onConnect={() => void actions.setPhoneAccess(sessionId, true)} /> : null}
       {/* ticket 62: background tasks / subagents of this chat, and how full its context window is. */}
       <span className={cn('flex shrink-0 items-center gap-0.5', noDrag)}>
+        <ChecklistChip sessionId={sessionId} />
         <RunningTray sessionId={sessionId} />
         <ContextMeter sessionId={sessionId} />
       </span>
@@ -312,6 +326,11 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
       {/* Far end, away from the chat menu: closing a column never touches the chat (it keeps running). */}
       {multi && scope ? <CloseColumn column={scope.column} className="ml-1" /> : null}
       {handoff.dialog}
+      {mcpOpen ? (
+        <Dialog open onOpenChange={setMcpOpen} title={MCP.copy.title} description="The tool servers this chat's Claude Code has.">
+          <McpServers sessionId={sessionId} />
+        </Dialog>
+      ) : null}
     </Row>
   );
 }

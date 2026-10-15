@@ -21,13 +21,13 @@ export type Part =
   | { type: 'text'; text: string }
   | { type: 'image'; path: string }
   | { type: 'tool_use'; id: string; name: string; input: unknown }
-  | { type: 'tool_result'; id: string; output: string; isError: boolean }
+  | { type: 'tool_result'; id: string; output: string; isError: boolean; /** ticket 243 */ data?: unknown }
   | { type: 'thinking'; text: string }
   | { type: 'worked'; durationMs: number; toolCount: number }
   /** IDX-30: tokens, time and cost of the turn (see schemas UsagePart). */
   | { type: 'usage'; inputTokens: number; outputTokens: number; durationMs: number; costUsd: number; totalCostUsd: number; totalTokens: number;
       /** IDX-155: the model that answered (as the CLI reported it); the host stamps `profileId` and fills a missing model. */
-      model?: string; /** ticket 166: the chat's chip value when the turn started. */ requestedModel?: string; profileId?: string }
+      model?: string; /** ticket 166: the chat's chip value when the turn started. */ requestedModel?: string; profileId?: string; /** ticket 202 */ effort?: EffortId; fastMode?: boolean; outputStyle?: string }
   /** `diff` is set by the host once it holds before/after snapshots for this turn. */
   | { type: 'files_changed'; files: FileChange[]; diff?: boolean | undefined }
   /** IDX-63: "Updated from terminal" marker; `count` = messages the terminal added (see schemas SyncedPart). */
@@ -101,7 +101,23 @@ export interface DriverMessage {
 
 export type PermissionResolution = 'allow' | 'deny' | 'always' | 'cancelled';
 
+/** IDX-234: an MCP server's request for input (SDK `ElicitationRequest`), as the driver reports it. */
+export interface DriverElicitation {
+  serverName: string;
+  message: string;
+  mode: 'form' | 'url';
+  url?: string | undefined;
+  elicitationId?: string | undefined;
+  /** JSON Schema of the requested fields (form mode). */
+  requestedSchema?: Record<string, unknown> | undefined;
+  /** The server's own order of the schema's properties, when the SDK knows it. */
+  propertyOrder?: string[] | undefined;
+}
+export type DriverElicitationValue = string | number | boolean | string[];
+
 export interface DriverPermission {
+  /** IDX-234: set when this is an MCP elicitation, not a tool approval. */
+  elicitation?: DriverElicitation | undefined;
   id: string;
   sessionId: string;
   tool: string;
@@ -128,7 +144,9 @@ export type PermissionAnswer =
       mode?: IdxPermissionMode | undefined;
     }
   | { decision: 'always' }
-  | { decision: 'deny'; message?: string | undefined };
+  | { decision: 'deny'; message?: string | undefined }
+  /** IDX-234: the answer to an MCP elicitation (MCP `ElicitResult`). Never produced by a rule or a timer. */
+  | { decision: 'elicitation'; action: 'accept' | 'decline' | 'cancel'; content?: Record<string, DriverElicitationValue> | undefined };
 
 export interface StatusEvent { status: SessionStatus; attention?: AttentionKind | undefined; detail?: string | undefined }
 export interface DeltaEvent { messageId: string; kind: 'text' | 'thinking'; text: string }
@@ -140,9 +158,28 @@ export interface InitInfo {
   slashCommands: string[];
   terminalSlashCommands: string[];
   capabilities: string[];
+  /** ticket 202 (Claude system/init): the output style and fast-mode state the CLI reports. */
+  outputStyle?: string | undefined;
+  fastModeState?: 'off' | 'cooldown' | 'on' | undefined;
+  fastModeDisabledReason?: string | undefined;
+}
+/** ticket 202: a chat's Claude-only knobs (SDK effort, fast mode, output style); absent = the CLI's own default. */
+export type EffortId = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+export interface ChatOptions { effort?: EffortId | undefined; fastMode?: boolean | undefined; outputStyle?: string | undefined }
+/** ticket 202: what the running CLI reports about those knobs (system/init + initializationResult). */
+export interface ChatOptionsInfo {
+  outputStyle?: string | undefined;
+  availableOutputStyles: string[];
+  fastModeState?: 'off' | 'cooldown' | 'on' | undefined;
+  fastModeDisabledReason?: string | undefined;
+  effort?: EffortId | null | undefined;
 }
 export interface ModelOption {
   value: string;
+  /** ticket 202 (SDK ModelInfo): the model takes an effort level / has a fast mode. Absent = not reported = not offered. */
+  supportsEffort?: boolean | undefined;
+  effortLevels?: EffortId[] | undefined;
+  supportsFastMode?: boolean | undefined;
   displayName: string;
   description: string;
   supportsAutoMode: boolean;
@@ -157,6 +194,8 @@ export interface McpServerInfo {
   /** Where it is configured: user, project, local, plugin, claudeai, managed… (absent on older CLIs). */
   scope?: string | undefined;
   toolCount: number;
+  /** A few tool names, for the server's row (the first `MCP.toolNamesMax`). */
+  toolNames?: string[] | undefined;
   error?: string | undefined;
   serverVersion?: string | undefined;
 }
@@ -212,6 +251,8 @@ export interface StartOptions {
   envUnset?: readonly string[] | undefined;
   /** IDX-63: thinking display (`--thinking-display`); omitted = the CLI's own default (empty thinking blocks). */
   thinkingDisplay?: 'summarized' | 'omitted' | undefined;
+  /** ticket 202 (Claude): effort / fast mode / output style the chat starts with. */
+  chatOptions?: ChatOptions | undefined;
 }
 export interface ResumeOptions extends StartOptions {
   providerSessionId: string; fork?: boolean | undefined;
@@ -258,12 +299,25 @@ export interface ClaudeSessionDriver extends SessionDriver {
   supportedCommands(): Promise<CommandInfo[]>;
   /** MCP servers of the running CLI; [] until it has run. */
   mcpServers(): Promise<McpServerInfo[]>;
+  /** ticket 202: change effort / fast mode / output style of the running CLI (SDK applyFlagSettings: session only, no file written). `null` clears one back to the CLI default. */
+  setChatOptions(o: { effort?: EffortId | null | undefined; fastMode?: boolean | null | undefined; outputStyle?: string | null | undefined }): Promise<void>;
+  /** ticket 202: what the CLI reports about them; empty until it has started. */
+  chatOptionsInfo(): Promise<ChatOptionsInfo>;
+  /** IDX-201: SDK `reconnectMcpServer(name)`; throws when the CLI could not reconnect it. */
+  reconnectMcpServer(name: string): Promise<void>;
+  /** IDX-201: SDK `toggleMcpServer(name, enabled)` (disable keeps the config, enable connects it). */
+  toggleMcpServer(name: string, enabled: boolean): Promise<void>;
   /** IDX-63: withdraw a queued (not yet delivered) message. False when it was already delivered. */
   cancelQueued(messageId: string): Promise<boolean>;
   /** IDX-63: turn Remote Control on/off for the running CLI (the same control request the IDE extensions use). */
   setRemoteControl(enabled: boolean, name?: string | undefined): Promise<RemoteControlInfo>;
   /** IDX-62: stop one running task (SDK `stopTask`); a task_notification with status 'stopped' follows. */
   stopTask(taskId: string): Promise<void>;
+  /**
+   * ticket 200: SDK `backgroundTasks(toolUseId?)`, the Ctrl+B of the terminal: the running foreground task (or every one) keeps going in the
+   * background and the turn continues. True when at least one was moved. Throws when background tasks are switched off for the chat.
+   */
+  moveToBackground(toolUseId?: string | undefined): Promise<boolean>;
 }
 
 /** How the host instantiates drivers; adapters are registered by kind. */

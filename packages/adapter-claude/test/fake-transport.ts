@@ -146,6 +146,10 @@ export class FakeQuery implements QueryHandle {
     this.accountInfoCalls++;
     return Promise.resolve(this.#fixture.account ?? { email: 'me@example.com', subscriptionType: 'Claude Max', apiProvider: 'firstParty' });
   }
+  reconnectMcpServer(name: string): Promise<void> { this.calls.push({ method: 'reconnectMcpServer', args: [name] }); return Promise.resolve(); }
+  toggleMcpServer(name: string, enabled: boolean): Promise<void> { this.calls.push({ method: 'toggleMcpServer', args: [name, enabled] }); return Promise.resolve(); }
+  applyFlagSettings(...args: Parameters<QueryHandle['applyFlagSettings']>): Promise<void> { this.calls.push({ method: 'applyFlagSettings', args }); return Promise.resolve(); }
+  backgroundTasks(toolUseId?: string): Promise<boolean> { this.calls.push({ method: 'backgroundTasks', args: [toolUseId] }); return Promise.resolve(toolUseId !== 'nope'); }
   stopTask(taskId: string): Promise<void> { this.calls.push({ method: 'stopTask', args: [taskId] }); return Promise.resolve(); }
   getContextUsage(...args: Parameters<QueryHandle['getContextUsage']>): ReturnType<QueryHandle['getContextUsage']> {
     this.calls.push({ method: 'getContextUsage', args });

@@ -2,10 +2,11 @@ import { randomUUID, type UUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import type { ModelInfo, SDKMessage, SDKResultMessage, SDKUserMessage, SlashCommand } from '@anthropic-ai/claude-agent-sdk';
 import { AsyncQueue } from './async-queue.js';
-import type { ClaudeSessionDriver, CommandInfo, McpServerInfo, DriverEvents, DriverMessage, HandoffInfo, IdxPermissionMode, InitInfo, ModelOption, Part, PermissionAnswer, RemoteControlInfo, ResumeOptions, RewindOutcome, SendInput, SessionStatus, StartOptions, StatusEvent } from '@idx/protocol/driver';
+import type { ChatOptionsInfo, EffortId, ClaudeSessionDriver, CommandInfo, McpServerInfo, DriverEvents, DriverMessage, HandoffInfo, IdxPermissionMode, InitInfo, ModelOption, Part, PermissionAnswer, RemoteControlInfo, ResumeOptions, RewindOutcome, SendInput, SessionStatus, StartOptions, StatusEvent } from '@idx/protocol/driver';
 import { CLAUDE_PARITY } from '@idx/protocol/config';
 import { buildUserMessage, type ReadFileFn } from './images.js';
-import { AGENT_ACTIVITY } from '@idx/protocol/config';
+import { AGENT_ACTIVITY, MCP } from '@idx/protocol/config';
+import { modelExtras } from './model-probe.js';
 import type { MapperEvent } from './mapper.js';
 import { TranscriptMapper } from './mapper.js';
 import { buildQueryOptions, toSdkMode } from './options.js';
@@ -81,6 +82,8 @@ export class ClaudeDriver implements ClaudeSessionDriver {
   #models: ModelInfo[] = [];
   #commands: SlashCommand[] = [];
   #mcp: McpServerInfo[] = [];
+  #availableStyles: string[] = [];
+  #chatInfo: { outputStyle?: string | undefined; fastModeState?: 'off' | 'cooldown' | 'on' | undefined; fastModeDisabledReason?: string | undefined } = {};
   #terminalFromInit: string[] = [];
 
   constructor(cfg: ClaudeDriverConfig) {
@@ -208,6 +211,10 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     await this.#requireLive('stop a task').q.stopTask(taskId);
   }
 
+  async moveToBackground(toolUseId?: string): Promise<boolean> {
+    return this.#requireLive('move a task to the background').q.backgroundTasks(toolUseId);
+  }
+
   async setModel(model: string | undefined): Promise<void> {
     await this.#requireLive('set model').q.setModel(model);
   }
@@ -220,6 +227,7 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     if (this.#live) this.#models = await this.#live.q.supportedModels();
     return this.#models.map((m) => ({
       value: m.value, displayName: m.displayName, description: m.description, supportsAutoMode: m.supportsAutoMode === true,
+      ...modelExtras(m),
       ...(m.resolvedModel === undefined ? {} : { resolvedModel: m.resolvedModel }),
     }));
   }
@@ -234,12 +242,36 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     if (this.#live) {
       this.#mcp = (await this.#live.q.mcpServerStatus()).map((s) => ({
         name: s.name, status: s.status, toolCount: s.tools?.length ?? 0,
+        ...(s.tools && s.tools.length > 0 ? { toolNames: s.tools.slice(0, MCP.toolNamesMax).map((t) => t.name) } : {}),
         ...(s.scope ?? s.source ? { scope: s.scope ?? s.source } : {}),
         ...(s.error ? { error: s.error } : {}),
         ...(s.serverInfo?.version ? { serverVersion: s.serverInfo.version } : {}),
       }));
     }
     return this.#mcp;
+  }
+
+  /** ticket 202: effort / fast mode / output style of the running CLI. SDK applyFlagSettings: session-only, nothing is written to a file. */
+  async setChatOptions(o: { effort?: EffortId | null | undefined; fastMode?: boolean | null | undefined; outputStyle?: string | null | undefined }): Promise<void> {
+    const settings: Record<string, unknown> = {};
+    if (o.effort !== undefined) settings.effortLevel = o.effort;
+    if (o.fastMode !== undefined) settings.fastMode = o.fastMode;
+    if (o.outputStyle !== undefined) settings.outputStyle = o.outputStyle;
+    if (Object.keys(settings).length === 0) return;
+    await this.#requireLive('change effort, fast mode or output style').q.applyFlagSettings(settings);
+    if (o.outputStyle !== undefined) this.#chatInfo = { ...this.#chatInfo, outputStyle: o.outputStyle ?? undefined };
+  }
+
+  async chatOptionsInfo(): Promise<ChatOptionsInfo> {
+    return { availableOutputStyles: this.#availableStyles, ...this.#chatInfo };
+  }
+
+  async reconnectMcpServer(name: string): Promise<void> {
+    await this.#requireLive('reconnect an MCP server').q.reconnectMcpServer(name);
+  }
+
+  async toggleMcpServer(name: string, enabled: boolean): Promise<void> {
+    await this.#requireLive('switch an MCP server').q.toggleMcpServer(name, enabled);
   }
 
   #commandInfos(commands: SlashCommand[]): CommandInfo[] {
@@ -328,9 +360,9 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     this.#stderrTail = '';
     const input = new AsyncQueue<SDKUserMessage>();
     const q = this.#query({ prompt: input, options: { ...buildQueryOptions({
-      cwd: opts.cwd, claudeExecutable: this.#cfg.claudeExecutable, baseEnv: this.#cfg.baseEnv, thinkingDisplay: opts.thinkingDisplay,
+      cwd: opts.cwd, claudeExecutable: this.#cfg.claudeExecutable, baseEnv: this.#cfg.baseEnv, thinkingDisplay: opts.thinkingDisplay, chatOptions: opts.chatOptions,
       profileEnv: opts.profileEnv, envUnset: opts.envUnset, clientApp: this.#cfg.clientApp, model: opts.model, mode: opts.mode,
-      sessionId: ids.sessionId, resume: ids.resume, fork: ids.fork, resumeAt: ids.resumeAt, canUseTool: this.#broker.canUseTool,
+      sessionId: ids.sessionId, resume: ids.resume, fork: ids.fork, resumeAt: ids.resumeAt, canUseTool: this.#broker.canUseTool, onElicitation: this.#broker.onElicitation,
       onFileWillChange: (path, toolUseId) => { this.events.emit('fileWillChange', { path, toolUseId }); },
       macAutomationAllowed: this.#cfg.macAutomationAllowed,
       onAutomationAttempt: (command, blocked) => { this.events.emit('automationAttempt', { command, blocked }); },
@@ -342,6 +374,8 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     try {
       const init = await q.initializationResult();
       this.#models = init.models;
+      this.#availableStyles = init.available_output_styles ?? [];
+      if (init.output_style) this.#chatInfo = { ...this.#chatInfo, outputStyle: init.output_style };
       this.#commands = init.commands;
       this.#readAccount(q);
     } catch (err) {
@@ -545,6 +579,7 @@ export class ClaudeDriver implements ClaudeSessionDriver {
   }
 
   #onInit(info: InitInfo): void {
+    this.#chatInfo = { ...this.#chatInfo, ...(info.outputStyle ? { outputStyle: info.outputStyle } : {}), ...(info.fastModeState ? { fastModeState: info.fastModeState } : {}), ...(info.fastModeDisabledReason ? { fastModeDisabledReason: info.fastModeDisabledReason } : {}) };
     this.#terminalFromInit = info.terminalSlashCommands;
     this.#adoptProviderSessionId(info.providerSessionId);
     this.events.emit('init', info);

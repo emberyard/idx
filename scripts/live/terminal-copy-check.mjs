@@ -7,8 +7,9 @@
 // 2. a TUI-like tab (alternate screen, mouse reporting): "Visible screen only" is the TUI's screen, the Option-drag hint shows,
 //    the whole copy is the shell line then the screen;
 // 3. Select all + "Current selection" copies the text; 4. a 60,000-line flood: the copy is whole, says the terminal dropped older
-//    lines, and the page keeps painting (longest frame gap while copying).
-import { mkdirSync, mkdtempSync, realpathSync } from 'node:fs';
+//    lines, and the page keeps painting (longest frame gap while copying); 5. a fake `claude` as a terminal chat: Chat menu ▸ Copy session as
+//    Markdown (whole / last answer / last turns), ⌥⌘O, built from the CLI's own transcript the moment an answer lands.
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ROOT, hostRpc, launch, log, rendererFor, results, sleep, until } from './lib.mjs';
@@ -21,7 +22,16 @@ const PORT_OFFSET = Number(process.env.IDX_LIVE_PORT_OFFSET ?? 0);
 const PORTS = { cdp: 9511 + PORT_OFFSET, inspector: 9512 + PORT_OFFSET };
 const CLI = join(ROOT, 'scripts/live/fake-copy-output.mjs');
 const { list, check } = results();
-const META = 4, SHIFT = 8;
+// A fake `claude` first on the login shell's PATH (never signs in, never calls a model; it writes a real-format transcript).
+const BIN = join(DIR, 'bin');
+mkdirSync(BIN, { recursive: true });
+mkdirSync(join(DIR, 'home'), { recursive: true });
+writeFileSync(join(BIN, 'claude'), `#!/bin/sh\nexec "${process.execPath}" "${join(ROOT, 'scripts/live/fake-claude.mjs')}" "$@"\n`);
+chmodSync(join(BIN, 'claude'), 0o755);
+for (const rc of ['.zshenv', '.zprofile', '.zshrc']) writeFileSync(join(DIR, 'home', rc), `export PATH="${BIN}:$PATH"\n`);
+const SAVED = join(DIR, 'saved');
+const ENV = { IDX_TEST_SAVE_DIR: SAVED, FAKE_CLAUDE_LOG: join(DIR, 'fake-claude.jsonl'), PATH: `${BIN}:/usr/bin:/bin:/usr/sbin:/sbin` };
+const ALT = 1, META = 4, SHIFT = 8;
 const act = (c, expr) => c.eval(`(async () => { const a = window.__idxTest.actions; const s = window.__idxTest.getState(); return ${expr}; })()`);
 const key = async (c, k, code, vk, modifiers = 0) => {
   await c.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: k, code, windowsVirtualKeyCode: vk, modifiers });
@@ -32,7 +42,7 @@ const ready = (c) => until('window ready', () => c.eval(`!!window.__idxTest && !
 let run;
 let W;
 try {
-  run = await launch(DIR, PORTS, { PATH: `${process.env.PATH}` });
+  run = await launch(DIR, PORTS, ENV);
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   W = await rendererFor(PORTS, first.id);
   await ready(W);
@@ -78,6 +88,12 @@ try {
   const t1 = (await toasts()).join(' | ');
   check('toast names what was copied with line and character counts', /Copied last 500 lines/.test(t1) && new RegExp(`${EXPECTED.length} lines · ${want.length} characters`).test(t1), t1);
   check('toast shows the secrets notice (the output has a key-looking value) and the text is not altered', t1.includes('This may contain secrets: check before sharing') && text.includes('AKIAIOSFODNN7EXAMPLE'));
+  // Save as file… (the native dialog is skipped by IDX_TEST_SAVE_DIR in the scratch app)
+  check('menu pick: Save as file…', await pick('Save as file…'));
+  const saved = await until('saved file with the text', () => existsSync(SAVED) && readdirSync(SAVED).find((f) => /^terminal-output-\d{8}-\d{6}\.txt$/.test(f) && readFileSync(join(SAVED, f), 'utf8').length > 0), 8000).catch(() => null);
+  check('Save as file… wrote the whole scrollback as a .txt (same plain text)', !!saved && readFileSync(join(SAVED, saved), 'utf8') === want, saved);
+  await until('save toast', async () => (await toasts()).some((t) => t.startsWith('Saved terminal output')), 5000).catch(() => null);
+  check('the save toast names the file', (await toasts()).some((t) => t.startsWith('Saved terminal output') && t.includes('terminal-output-')));
   await W.eval(`window.__clip.length = 0`);
   await pick('Whole scrollback');
   await until('clipboard written (whole)', async () => (await clip()).length >= 1, 8000);
@@ -112,6 +128,14 @@ try {
   await clickTab(1);
   await until('alt tab shown', () => W.eval(`window.__idxTerm.inspect('copy-alt')?.attached === true`), 8000);
   await until('select hint shows (the program has the mouse)', () => W.eval(`[...document.querySelectorAll('[data-testid=terminal-select-hint]')].some((h) => h.offsetParent !== null && h.textContent.includes('Option-drag'))`), 8000).then(() => check('the Option-drag select hint shows while the program has the mouse', true), () => check('the Option-drag select hint shows while the program has the mouse', false));
+  // Edit ▸ Select All (⌘A) with the focus in the terminal selects its whole scrollback
+  await W.eval(`[...document.querySelectorAll('[data-testid=terminal-view] .xterm-helper-textarea')].find((t) => t.offsetParent !== null || t.closest('[data-testid=terminal-view]')?.offsetParent !== null)?.focus()`);
+  const accel = await run.main.eval(`(() => { const { Menu } = process.mainModule.require('electron'); const edit = Menu.getApplicationMenu().items.find((i) => i.label === 'Edit'); const it = edit.submenu.items.find((i) => i.label === 'Select All'); it.click(); return it.accelerator; })()`).catch((e) => String(e));
+  await sleep(500);
+  await W.eval(`window.__clip.length = 0`);
+  await pick('Current selection');
+  await until('clipboard (select all)', async () => (await clip()).length >= 1, 8000).catch(() => null);
+  check('Edit ▸ Select All (⌘A) in a terminal selects the whole scrollback', accel === 'CmdOrCtrl+A' && (await lastClip() ?? '').includes('TUI header') && (await lastClip() ?? '').includes('footer prompt >'), { accel, got: await lastClip() });
   await W.eval(`window.__clip.length = 0`);
   await pick('Visible screen only');
   await until('clipboard (alt screen)', async () => (await clip()).length >= 1, 8000);
@@ -141,6 +165,49 @@ try {
   log(`flood copy: ${lines.length} lines, ${text.length} chars, ${ms} ms, longest frame gap ${Math.round(gap)} ms`);
   check('flood: the page keeps painting while it copies (longest frame gap under 250 ms)', gap < 250, { gap });
   await W.shot(join(OUT, 'flood.png'));
+
+  // 5. Copy session as Markdown, from the CLI's own transcript (fake claude in the chat column as a terminal)
+  await W.eval(`window.__idxTest.setState({ rightPanel: { open: false, tab: 'files' } })`);
+  await act(W, `a.newClaudeTerminal()`);
+  const chatTerm = await until('chat terminal', () => W.eval(`document.querySelector('[data-testid=chat-terminal]')?.getAttribute('data-terminal-id') ?? null`), 30000);
+  await screenHas(chatTerm, '>');
+  const say = async (t, reply) => { await host.call('terminal.write', { terminalId: chatTerm, data: `${t}\r` }); await screenHas(chatTerm, reply); };
+  await say('first question', 'reply to: first question');
+  const chatMenu = async (...labels) => {
+    await W.eval(`document.querySelector('button[aria-label="More chat actions"]').click()`);
+    await until('chat menu', () => W.eval(`!!document.querySelector('[role=menu]')`), 5000);
+    for (const l of labels) {
+      const ok = await W.eval(`(() => { const i = [...document.querySelectorAll('[role=menuitem]')].find((m) => m.textContent.startsWith(${JSON.stringify(l)})); if (i) i.click(); return !!i; })()`);
+      if (!ok) return false;
+      await sleep(250);
+    }
+    return true;
+  };
+  const sessionMd = async (...labels) => {
+    await W.eval(`window.__clip.length = 0`);
+    const ok = await chatMenu(...labels);
+    await until(`clipboard (${labels.join(' > ')})`, async () => (await clip()).length >= 1, 10000).catch(() => null);
+    return ok ? await lastClip() : null;
+  };
+  let md = await sessionMd('Copy session as Markdown', 'Whole session');
+  check('Terminal view: Copy session as Markdown ▸ Whole session = the conversation from the CLI transcript', /^# .+\n\n## You\n\nfirst question\n\n## Claude\n\nreply to: first question\n$/.test(md ?? ''), md);
+  await say('second question', 'reply to: second question');
+  md = await sessionMd('Copy session as Markdown', 'Last answer');
+  check('Last answer == the answer that has just landed (the CLI transcript is read at that moment)', md === 'reply to: second question', md);
+  md = await sessionMd('Copy session as Markdown', 'Last turn');
+  check('Last turn = the second prompt and its answer only', /## You\n\nsecond question\n\n## Claude\n\nreply to: second question\n$/.test(md ?? '') && !md.includes('first question'), md);
+  md = await sessionMd('Copy session as Markdown', 'Last 3 turns');
+  check('Last 3 turns holds both turns', (md ?? '').includes('first question') && (md ?? '').includes('second question'), md);
+  await W.eval(`window.__clip.length = 0`);
+  await key(W, 'o', 'KeyO', 79, META | ALT);
+  await until('clipboard (⌥⌘O)', async () => (await clip()).length >= 1, 10000).catch(() => null);
+  check('⌥⌘O copies the whole session as Markdown', /first question[\s\S]*second question/.test((await lastClip()) ?? ''), await lastClip());
+  check('the session toast says what was copied', (await toasts()).some((t) => /Copied session as Markdown/.test(t)));
+  await W.eval(`document.querySelector('button[aria-label="More chat actions"]').click()`);
+  await until('chat menu again', () => W.eval(`!!document.querySelector('[role=menu]')`), 5000);
+  check('Chat menu in Terminal view also offers Copy terminal output', await W.eval(`[...document.querySelectorAll('[role=menuitem]')].some((m) => m.textContent.startsWith('Copy terminal output'))`));
+  await W.shot(join(OUT, 'chat-menu.png'));
+  await key(W, 'Escape', 'Escape', 27);
   host.close();
 } catch (e) {
   log('ERROR', e.stack ?? e);

@@ -84,7 +84,7 @@ export interface BrowserUiRequest { projectId: string; tabId: string; action: 'f
 
 export type ProjectSlot = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
 /** Native menu → renderer commands: one per `SHORTCUTS` row with a `command` (config.ts), plus the project slots. */
-export type MenuCommand = ShortcutMenuCommand | `select-project-${ProjectSlot}` | (typeof ABOUT)['menuCommand'] | (typeof DATA_REMOVAL)['menuCommand'] | (typeof OBSERVABILITY)['menuCommand'] | (typeof DOCK_MENU)['yantraCommand'];
+export type MenuCommand = ShortcutMenuCommand | 'select-all' | `select-project-${ProjectSlot}` | (typeof ABOUT)['menuCommand'] | (typeof DATA_REMOVAL)['menuCommand'] | (typeof OBSERVABILITY)['menuCommand'] | (typeof DOCK_MENU)['yantraCommand'];
 
 /** IDX-67: what main knows for Settings ▸ Diagnostics (the host's own half comes over RPC `diagnostics.info`). */
 export interface MainDiagnostics {
@@ -104,6 +104,7 @@ export interface MainDiagnostics {
 }
 export interface ObsNotice { id: string; component: string; where: string; message: string }
 export interface BundlePreview { fileName: string; files: Array<{ name: string; bytes: number; preview: string }>; totalBytes: number }
+export type SaveTextResult = { ok: true; path: string } | { ok: false; canceled: true } | { ok: false; canceled?: false; message: string };
 export type BundleSaveResult = { ok: true; path: string } | { ok: false; message: string };
 /** IDX-67 renderer error report. */
 export interface ObsReport { component: string; kind: 'boundary' | 'onerror' | 'unhandledRejection'; message: string; stack?: string | undefined }
@@ -246,6 +247,8 @@ export interface IdxBridge {
     openExternal(url: string): Promise<boolean>;
     /** Native folder picker on this window; null when cancelled. IDX-108: `purpose: 'keep'` starts in ~/code, else ~. */
     pickFolder(opts?: PickFolderOptions): Promise<string | null>;
+    /** ticket 304: native "Save as…" for text (a terminal's output): Desktop first. */
+    saveTextFile(suggestedName: string, text: string): Promise<SaveTextResult>;
     /** Absolute path of the newest screenshot (png/jpg/jpeg/webp, last 24h) in the macOS screenshot folder; null if none. */
     pasteLastScreenshot(): Promise<string | null>;
     /** Writes the clipboard image as `<data dir>/screenshots/<uuid>.png`; null when the clipboard has no image. */

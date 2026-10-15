@@ -31,7 +31,7 @@ describe('TranscriptMapper — assistant/system/result', () => {
   it('maps the init system message to InitInfo (session id capture)', () => {
     expect(mk().handle(init({ terminal_slash_commands: ['exit'], capabilities: ['interrupt_receipt_v1'] }))).toEqual([{ kind: 'init', info: {
       providerSessionId: SID, model: 'fixture-model', permissionMode: 'default', claudeCodeVersion: '2.1.296',
-      slashCommands: ['compact', 'login', 'exit'], terminalSlashCommands: ['exit'], capabilities: ['interrupt_receipt_v1'],
+      slashCommands: ['compact', 'login', 'exit'], terminalSlashCommands: ['exit'], capabilities: ['interrupt_receipt_v1'], outputStyle: 'default',
     } }]);
   });
   it('passes commands_changed and result through', () => {

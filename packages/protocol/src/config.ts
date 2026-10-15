@@ -644,6 +644,49 @@ export function claudeClientApp(hostVersion: string): string {
  * `PermissionResult.message`; plan approval switches the mode the way the terminal's plan prompt does
  * (permission-modes docs, "Review and approve a plan").
  */
+/**
+ * IDX-234 MCP elicitation: an MCP server asks the user for input mid-turn (form fields, or a URL to open). The SDK's
+ * `onElicitation` callback (sdk.d.ts 0.3.299 `OnElicitation`, `ElicitationRequest`: serverName, message, mode 'form'|'url',
+ * url, elicitationId, requestedSchema; result = MCP `ElicitResult`: action accept|decline|cancel + content of
+ * string|number|boolean|string[]) is the only way to answer; with no handler the SDK declines on its own. It is carried as a
+ * pending Permission whose `tool` is this sentinel, so it persists, shows in the Needs-you rail and works in columns like an
+ * approval, but the smart-approval judge and "Allow once" never touch it: only the person answers.
+ */
+export const ELICITATION = {
+  tool: 'mcp-elicitation',
+  /** A form with more fields than this is shown with the first ones and a note (a schema this big is not a form). */
+  maxFields: 30,
+  /** Field names that look like a secret: masked, with a warning (MCP spec, elicitation: servers MUST NOT ask for secrets in a form). */
+  secretNamePattern: 'pass(word|phrase)?|secret|token|api[-_ ]?key|credential',
+  /** Text answers are capped (MCP strings are bounded by the server's schema; this is the UI ceiling). */
+  textMaxChars: 4000,
+  /** A choice list longer than this becomes a select; shorter, radio buttons. */
+  radioMax: 4,
+  copy: {
+    title: (server: string) => `${server} needs some information`,
+    titleUrl: (server: string) => `${server} wants you to open a page`,
+    from: (server: string) => `From the ${server} tool server`,
+    submit: 'Submit',
+    decline: 'Decline',
+    cancel: 'Cancel',
+    declineHint: 'Tells the server you do not want to answer.',
+    cancelHint: 'Closes this without answering; the server may ask again.',
+    openPage: 'Open in my browser',
+    urlConsent: `Nothing opens until you choose. The page opens in your browser, never inside ${PRODUCT_NAME}, and ${PRODUCT_NAME} does not read it.`,
+    urlWarnIdn: 'This address uses unusual characters (it can imitate another site). Check it carefully.',
+    urlHost: 'Site',
+    secretWarn: 'Be careful: a tool server should not ask for a password or key in a form. Decline if you are unsure.',
+    required: 'Required',
+    noFields: 'This request has no fields to fill in.',
+    tooMany: (shown: number, total: number) => `Showing the first ${shown} of ${total} fields.`,
+    badUrl: 'The server sent a link IDX will not open (only web links are opened).',
+    yes: 'Yes',
+    no: 'No',
+    choose: 'Choose…',
+    needsYou: (server: string) => `${server} is asking for input`,
+  },
+} as const;
+
 export const PERMISSION_ANSWER = {
   messageMaxChars: 4000,
   /** The deny message when the user gave no reason (SDK requires a message on deny). */
@@ -1326,11 +1369,39 @@ export const TERMINAL_COPY = {
     },
     lastLabel: (n: number): string => `Last ${n.toLocaleString('en-US')} lines`,
     saveLabel: 'Save as file…',
+    saveHint: 'The whole scrollback as a .txt, for outputs too big to paste',
     selectAllLabel: 'Select all',
     nothing: 'Nothing to copy yet',
     capped: (limit: number): string => `The terminal only keeps its last ${limit.toLocaleString('en-US')} lines; older ones were already dropped.`,
     large: 'Large: pasting it into a chat may be slow or get cut off.',
     unavailable: 'No terminal is open in this window',
+  },
+} as const;
+
+/**
+ * IDX-304 (IDX-303 slice 1): "Copy session as Markdown", built from the CLI's own saved transcript (read-only). The same
+ * exporter as the chat's "Copy transcript (Markdown)"; the options pick how much and whether tool work is included.
+ */
+export const SESSION_COPY = {
+  /** "Last N turns" choices (a turn = one prompt and everything the agent did until the next prompt). */
+  lastTurns: [1, 3, 10],
+  /** Tool work in the export: inputs and outputs are cut to this many characters each, with a note of how many were left out. */
+  toolInputMaxChars: 1_000,
+  toolOutputMaxChars: 2_000,
+  /** localStorage (a per-viewer convenience): whether the menu's "Include tool work" is on. */
+  toolsPrefKey: 'idx.sessionCopy.tools',
+  copy: {
+    menuLabel: 'Copy session as Markdown',
+    paletteLabel: 'Copy session as Markdown',
+    whole: 'Whole session',
+    lastAnswer: 'Last answer',
+    lastTurns: (n: number): string => (n === 1 ? 'Last turn' : `Last ${n} turns`),
+    tools: 'Include tool work',
+    toolsHint: 'Commands run, files edited and their results (long outputs are cut)',
+    toolsOff: 'Conversation only',
+    agyNone: "Antigravity keeps its history encrypted: IDX can't read it. Use Copy terminal output.",
+    nothing: 'Nothing to copy yet',
+    cut: (n: number): string => `… (${n.toLocaleString('en-US')} more characters)`,
   },
 } as const;
 
@@ -1457,6 +1528,94 @@ export const CHAT_LINKS = {
   copyPath: 'Copy path',
   revealInFinder: 'Reveal in Finder',
 } as const;
+
+/**
+ * IDX-294: open links either way. Where a web link opens (the built-in Browser panel or the user's default browser) is a
+ * setting, remembered per site on request, and always one click the other way. Sign-in pages go to the user's own
+ * browser by themselves (embedded browsers are a poor place to sign in: no password manager, no passkeys, blocked by
+ * some providers), with a one-click way back.
+ *
+ * Precedence, strongest first: an explicit choice (menu, button, chooser) > the user's per-site memory > the sign-in
+ * rule below > the setting.
+ *
+ * `signIn` lists were checked against the vendors' own docs on 2026-10-15: Google (accounts.google.com/o/oauth2/v2/auth),
+ * GitHub (github.com/login/oauth/authorize, github.com/login/device), Microsoft Entra (login.microsoftonline.com/<tenant>/
+ * oauth2/v2.0/authorize), Apple (appleid.apple.com/auth/authorize, idmsa.apple.com), Okta (<org>.okta.com|oktapreview.com|
+ * okta-emea.com, /oauth2/v1/authorize), Claude Code login (claude.ai/oauth/authorize; Console on platform.claude.com).
+ * Auth0 tenants and AWS / Atlassian / Cognito hosts are by their public domain names.
+ */
+export const OPEN_LINKS = {
+  modes: ['panel', 'browser', 'ask'] as const,
+  default: 'panel',
+  labels: { panel: 'Built-in browser', browser: 'Default browser', ask: 'Ask each time' } as const,
+  copy: {
+    setting: 'Open links in',
+    settingHelp: 'Where a web link opens when you click it. Right-click any link, or press ⌘↵ on it, to open it the other way. Sign-in pages always open in your default browser.',
+    sitesLabel: 'Sites you chose',
+    sitesHelp: 'Links to these sites always open the way you chose. Remove one to follow the setting again.',
+    siteBrowser: 'your browser',
+    sitePanel: 'the built-in browser',
+    remove: 'Remove',
+    openInPanel: 'Open in built-in browser',
+    openInBrowser: 'Open in my browser',
+    copyLink: 'Copy link',
+    otherWayBrowser: 'Open in my browser',
+    otherWayPanel: 'Open in built-in browser',
+    alwaysBrowser: (host: string) => `Always open ${host} in my browser`,
+    alwaysPanel: (host: string) => `Always open ${host} in the built-in browser`,
+    forget: (host: string) => `Forget my choice for ${host}`,
+    authToast: 'Opened in your browser because this is a sign-in page',
+    authUndo: 'Open in built-in browser instead',
+    chooserTitle: 'Open this link',
+    chooserRemember: (host: string) => `Remember for ${host}`,
+    chooserPanel: 'Built-in browser',
+    chooserBrowser: 'My browser',
+    paletteOther: 'Open link in the other browser',
+    paletteNone: 'No link opened yet. Open one, then run this to open it the other way.',
+    panelOpenButton: 'Open in my browser',
+    loginWarning: 'This sign-in page may not work in an embedded browser: open it in your browser',
+    loginWarningAction: 'Open in my browser',
+  },
+  /** Whole hosts (and their sub-domains) that are sign-in or authorization pages. */
+  signInHostSuffixes: [
+    'accounts.google.com', 'login.microsoftonline.com', 'login.live.com', 'login.microsoft.com', 'appleid.apple.com', 'idmsa.apple.com',
+    'id.atlassian.com', 'auth.atlassian.com', 'signin.aws.amazon.com', 'amazoncognito.com', 'awsapps.com',
+    'okta.com', 'oktapreview.com', 'okta-emea.com', 'auth0.com',
+  ],
+  /** Host plus the path prefixes on it that are sign-in pages (the rest of the host is ordinary). */
+  signInHostPaths: [
+    { host: 'github.com', paths: ['/login', '/session', '/sessions'] },
+    { host: 'gitlab.com', paths: ['/users/sign_in', '/oauth/authorize'] },
+    { host: 'claude.ai', paths: ['/login', '/oauth', '/logout'] },
+    { host: 'platform.claude.com', paths: ['/login', '/oauth'] },
+    { host: 'console.anthropic.com', paths: ['/login', '/oauth'] },
+    { host: 'slack.com', paths: ['/oauth', '/signin'] },
+  ],
+  /**
+   * Paths that look like a sign-in or OAuth step on any non-local host (regular expression sources, tested against the
+   * lower-cased path). Local hosts are exempt: a developer opening the sign-in page of the app being built wants it in the panel.
+   */
+  signInPathPatterns: [
+    '^/(?:.*/)?oauth2?(?:/.*)?/(?:authorize|auth|device)(?:/|$)',
+    '^/(?:.*/)?openid-connect/auth(?:/|$)',
+    '^/(?:.*/)?(?:sign-?in|sign_in|log-?in|sso)(?:/|$)',
+    '^/(?:devicelogin|activate|device)(?:/|$)',
+  ],
+  /** An authorization request carries these query parameters. */
+  signInQueryAll: ['client_id', 'response_type'],
+  /** Or one of these (device-code approval pages). */
+  signInQueryAny: ['user_code', 'device_code'],
+  /** Hosts that are this machine or its local network: never moved out by the sign-in rule. */
+  localHostSuffixes: ['localhost', 'local', 'internal', 'lan'],
+  /** Private and loopback IPv4 ranges (regular expression sources). */
+  localAddressPatterns: ['^127\\.', '^10\\.', '^192\\.168\\.', '^172\\.(?:1[6-9]|2\\d|3[01])\\.', '^169\\.254\\.'],
+  /** Longest path shown in a toast or the chooser (the query string and fragment are never shown). */
+  redactedPathMax: 48,
+  /** The most per-site choices kept. */
+  maxSites: 200,
+} as const;
+export type OpenLinkMode = (typeof OPEN_LINKS.modes)[number];
+export type OpenLinkWay = 'panel' | 'browser';
 
 /** Desktop attention (notifications, Dock). */
 export const ATTENTION = {
@@ -1740,11 +1899,11 @@ export const GEMINI_STATUS_MARKERS = {
  * Where a key works. `app` keys are global (native menu + window keydown); the rest only work inside
  * that surface and are listed in Settings ▸ Shortcuts for discoverability.
  */
-export type ShortcutScope = 'app' | 'composer' | 'permission' | 'palette' | 'find' | 'browser';
+export type ShortcutScope = 'app' | 'composer' | 'permission' | 'palette' | 'find' | 'browser' | 'link';
 /** Settings ▸ Shortcuts group headings, in display order. */
 export const SHORTCUT_SCOPE_LABELS: Readonly<Record<ShortcutScope, string>> = {
   app: 'Everywhere', composer: 'Composer', permission: 'Permission cards', palette: 'In the ⌘K palette', find: 'In the find bar',
-  browser: 'In the Browser panel',
+  browser: 'In the Browser panel', link: 'On a link',
 };
 /** Native menu the key's item lives in. */
 export type ShortcutMenu = 'app' | 'file' | 'edit' | 'view' | 'chat' | 'go' | 'help';
@@ -1869,6 +2028,8 @@ export const SHORTCUTS = [
   { id: 'drawer.toggle', keys: ['ctrl+`'], label: 'Toggle terminal drawer', scope: 'app', menu: 'view', menuLabel: 'Toggle Terminal Drawer', command: 'toggle-terminal-drawer' },
   // IDX-304: copies the terminal in front as plain text (whole scrollback); the Copy… button and ⌘K offer the other choices. ⌘⇧O was free in the app and is not a macOS-wide shortcut.
   { id: 'terminal.copyOutput', keys: ['mod+shift+o'], label: 'Copy the terminal output (whole scrollback)', scope: 'app', menu: 'edit', menuLabel: 'Copy Terminal Output', command: 'copy-terminal-output' },
+  // IDX-304: the whole session as Markdown (the conversation; the menu and ⌘K add last answer, last turns and tool work). ⌥⌘O was free in the app and is not a macOS-wide shortcut.
+  { id: 'session.copyMarkdown', keys: ['mod+alt+o'], label: 'Copy the session as Markdown (whole session)', scope: 'app', menu: 'chat', menuLabel: 'Copy Session as Markdown', command: 'copy-session-markdown' },
   // IDX-7: pop the chat (or the right panel's terminal / diff / file) out into its own window, and dock it back. ⌥⌘N and
   // ⌥⌘B were free; ⌘⇧D is Fork and ⌥⌘D is the macOS Dock toggle (Confluence 224657557 §5).
   { id: 'view.popOut', keys: ['mod+alt+n'], label: 'Pop out to a new window', scope: 'app', menu: 'view', menuLabel: 'Pop Out to New Window', command: 'pop-out' },
@@ -1968,6 +2129,9 @@ export const SHORTCUTS = [
   { id: 'browser.address', keys: ['mod+l'], label: 'Focus the address field', scope: 'browser' },
   { id: 'browser.back', keys: ['mod+['], label: 'Back', scope: 'browser' },
   { id: 'browser.forward', keys: ['mod+]'], label: 'Forward', scope: 'browser' },
+  // IDX-294: a focused link (Tab to it). Enter opens it the way Settings > General > Open links in says; ⌘↵ the other way.
+  { id: 'link.open', keys: ['enter'], label: 'Open the link the way Settings says', scope: 'link' },
+  { id: 'link.otherWay', keys: ['mod+enter'], label: 'Open the link the other way (built-in browser or your browser)', scope: 'link' },
 ] as const satisfies readonly ShortcutInfo[];
 
 export type ShortcutId = (typeof SHORTCUTS)[number]['id'];
@@ -1997,7 +2161,7 @@ export const SHORTCUT_GUIDE: Readonly<Record<ShortcutId, ShortcutGuideInfo>> = {
   'chat.new': G('chat', true), 'session.new': G('project', true), 'sandbox.new': G('project'), 'claude.terminal': G('terminal'),
   'window.new': G('windows'), 'project.open': G('project', true), 'window.close': G('windows', true),
   'composer.pasteScreenshot': G('chat'), 'sidebar.toggle': G('everywhere'), 'panel.toggle': G('files'), 'panel.maximize': G('files'),
-  'terminal.copyOutput': G('terminal'), 'drawer.toggle': G('terminal'), 'view.popOut': G('windows'), 'view.dockBack': G('windows'), 'turn.stop': G('chat', true), 'turn.stopAsk': G('chat'),
+  'terminal.copyOutput': G('terminal'), 'session.copyMarkdown': G('chat'), 'drawer.toggle': G('terminal'), 'view.popOut': G('windows'), 'view.dockBack': G('windows'), 'turn.stop': G('chat', true), 'turn.stopAsk': G('chat'),
   'composer.focus': G('chat'), 'chat.width': G('chat'), 'folds.expandAll': G('chat'), 'folds.collapseAll': G('chat'), 'detail.cycle': G('chat'), 'session.rename': G('chat'), 'session.fork': G('chat'), 'session.archive': G('chat'),
   'answer.copy': G('chat'), 'session.copyTranscript': G('chat'), 'transcript.find': G('chat', true), 'transcript.jumpLatest': G('chat'),
   'attention.next': G('project'), 'project.prev': G('project'), 'project.next': G('project'), 'project.quickSwitch': G('project'), 'project.recent': G('project'), 'project.recentBack': G('project'), 'session.prev': G('project'),
@@ -2011,6 +2175,7 @@ export const SHORTCUT_GUIDE: Readonly<Record<ShortcutId, ShortcutGuideInfo>> = {
   'browser.find': G('browser', true), 'browser.zoomIn': G('browser', true), 'browser.zoomOut': G('browser', true), 'browser.zoomReset': G('browser', true),
   'browser.reload': G('browser', true), 'browser.hardReload': G('browser', true), 'browser.devtools': G('browser', true), 'browser.device': G('browser'),
   'browser.address': G('browser', true), 'browser.back': G('browser', true), 'browser.forward': G('browser', true),
+  'link.open': G('chat'), 'link.otherWay': G('chat'),
 };
 /** Rows of the guide in display order for one group (the table's own order inside a group). */
 export function shortcutsInGuideGroup(group: ShortcutGuideGroup): readonly (typeof SHORTCUTS)[number][] {
@@ -2023,6 +2188,8 @@ export const MAC_SYSTEM_SHORTCUTS = [
   { keys: 'mod+h', label: 'Hide the app', handled: true },
   { keys: 'mod+alt+h', label: 'Hide other apps', handled: true },
   { keys: 'mod+m', label: 'Minimize the window', handled: true },
+  // ticket 304: Edit ▸ Select All is a menu item (not a table row): in a terminal it selects the whole scrollback, elsewhere the page's text.
+  { keys: 'mod+a', label: 'Select all', handled: true },
   { keys: 'mod+`', label: 'Switch between this app\'s windows', handled: false },
   { keys: 'mod+tab', label: 'Switch app', handled: false },
   { keys: 'mod+space', label: 'Spotlight', handled: false },
@@ -2335,8 +2502,99 @@ export const CHAT_STOP = {
 } as const;
 
 /** Settings ▸ Connections (audit Later): words for the MCP statuses the Claude CLI reports; unknown ones show as-is. */
+/**
+ * ticket 202: effort, fast mode and output style of a Claude chat. Sources (sdk.d.ts 0.3.299, read 15 Oct 2026): `ModelInfo`
+ * carries `supportsEffort`, `supportedEffortLevels` ('low'|'medium'|'high'|'xhigh'|'max') and `supportsFastMode`; `Options.effort`
+ * sets the level at start; `Query.applyFlagSettings({ effortLevel, fastMode, outputStyle })` changes them mid-chat in the
+ * session-only flag layer (no settings file is written); `system/init` reports `output_style`, `fast_mode_state`
+ * (off|cooldown|on) and `fast_mode_disabled_reason`; `initializationResult().available_output_styles` lists the styles.
+ * Every control below is shown only where the CLI says the model supports it.
+ */
+export const CHAT_OPTIONS = {
+  effortLevels: [
+    { id: 'low', label: 'Low', help: 'Quickest. Fewest tokens.' },
+    { id: 'medium', label: 'Medium', help: 'A balance of speed and care.' },
+    { id: 'high', label: 'High', help: 'More careful thinking.' },
+    { id: 'xhigh', label: 'Extra high', help: 'Very careful. Uses noticeably more of your plan.' },
+    { id: 'max', label: 'Max', help: 'The most thinking. This chat only; uses the most of your plan.' },
+  ] as ReadonlyArray<{ id: 'low' | 'medium' | 'high' | 'xhigh' | 'max'; label: string; help: string }>,
+  /** localStorage: the effort / fast mode / output style last chosen per project (a per-viewer convenience). */
+  prefsStorageKey: 'idx.chatOptionsByProject',
+  effortDefault: 'Default',
+  effortDefaultHelp: "The model's own default for this account.",
+  effortTitle: 'Thinking effort',
+  fastTitle: 'Fast mode',
+  fastHelp: 'Faster replies from the same model, at a higher price per token.',
+  /** `fast_mode_disabled_reason` → one plain line. Unknown reasons use `fastUnavailable`. */
+  fastReasons: {
+    free: 'Fast mode is not part of a free plan.',
+    preference: 'Fast mode is switched off in your Claude settings.',
+    extra_usage_disabled: 'Fast mode needs extra usage, which is off for this account.',
+    network_error: "Fast mode couldn't be checked (no connection).",
+    not_first_party: 'Fast mode works only with Anthropic itself, not through Bedrock, Vertex or a gateway.',
+    disabled_by_env: 'Fast mode is switched off by an environment setting.',
+    model_not_allowed: 'This model has no fast mode.',
+    sdk_opt_in_required: 'Fast mode needs to be turned on for each chat.',
+    pending: 'Fast mode is still being checked.',
+  } as Readonly<Record<string, string>>,
+  fastUnavailable: "Fast mode isn't available right now.",
+  fastCooldown: 'Fast mode is paused for a while after a rate limit; replies run at normal speed.',
+  styleTitle: 'Output style',
+  styleDefault: 'default',
+  styleHelp: "How Claude words its answers. The styles come from your Claude Code setup.",
+  styleLabel: (id: string): string => (id === 'default' ? 'Default' : id),
+  /** Per-turn record: "High effort · Fast". */
+  turnEffort: (label: string): string => `${label} effort`,
+  turnFast: 'Fast',
+  turnStyle: (label: string): string => `${label} style`,
+  appliedToast: (what: string): string => `${what} applies from the next reply`,
+} as const;
+
+/**
+ * ticket 243: the agent's own checklist. Claude's task tools (tools-reference, read 15 Oct 2026: TaskCreate / TaskGet / TaskList /
+ * TaskUpdate, "Permission required: No"; TodoWrite instead when CLAUDE_CODE_ENABLE_TASKS=0) and Gemini's `write_todos` (geminicli.com
+ * docs/tools/todos: `todos[]` of `description` + `status` pending|in_progress|completed|cancelled|blocked). The Claude tools'
+ * results are structured (sdk-tools.d.ts TaskCreateOutput `{ task: { id, subject } }`, TaskListOutput `{ tasks: [...] }`), kept on
+ * the tool_result part as `data`; the Gemini docs name no tracker_* tool, so none is mapped.
+ */
+export const CHECKLIST = {
+  /** A tool_result's structured data is kept only when it holds task facts and stays under this many JSON characters. */
+  dataMaxChars: 8000,
+  /** Items shown in the header popover before "and N more". */
+  popoverMax: 40,
+  title: 'To-do',
+  empty: 'The agent has not made a checklist yet.',
+  statusLabels: { pending: 'To do', in_progress: 'Working on it', completed: 'Done', cancelled: 'Skipped', blocked: 'Blocked' } as Readonly<Record<string, string>>,
+  count: (done: number, total: number): string => `${done}/${total}`,
+  working: (text: string): string => `Working · ${text}`,
+} as const;
+
 export const MCP = {
   statusLabels: { connected: 'Connected', failed: 'Failed', 'needs-auth': 'Needs sign-in', pending: 'Starting', disabled: 'Disabled' } as Readonly<Record<string, string>>,
+  /** ticket 201: tool names kept per server for its row. */
+  toolNamesMax: 8,
+  /** What each state means, in one plain line (shown under the server). */
+  statusHelp: {
+    connected: 'Working. Its tools are available to Claude.',
+    failed: 'It could not start or lost its connection. Reconnect tries again.',
+    'needs-auth': 'It needs you to sign in. Run /mcp in a terminal chat to sign in, then Reconnect.',
+    pending: 'Starting up.',
+    disabled: 'Switched off for this chat. Turn it on to use its tools.',
+  } as Readonly<Record<string, string>>,
+  copy: {
+    reconnect: 'Reconnect',
+    enable: 'Turn on',
+    disable: 'Turn off',
+    reconnecting: 'Reconnecting…',
+    reconnected: (name: string) => `${name} reconnected`,
+    reconnectFailed: (name: string) => `${name} didn't reconnect`,
+    toggleFailed: (name: string) => `Couldn't change ${name}`,
+    needsRunning: 'Reconnect and turn on or off work while the chat is running. Send a message to start it.',
+    menuEntry: 'Tool servers (MCP)…',
+    menuAttention: (n: number) => (n === 1 ? '1 needs attention' : `${n} need attention`),
+    title: 'Tool servers (MCP)',
+    none: 'No MCP servers are configured for this chat.',
+  },
 } as const;
 
 /**
@@ -2952,6 +3210,8 @@ export const ACCOUNTS = {
     metaFile: 'account-meta.json',
     /** Per-account model lists asked of the CLI are reused for this long. */
     modelsTtlMs: 6 * 60 * 60 * 1000,
+    /** ticket 202: a remembered list written before the model rows carried effort / fast-mode facts is refreshed once. */
+    modelsSchema: 2,
   },
   copy: {
     meteredBadge: 'Metered',
@@ -3569,7 +3829,7 @@ export const APPROVALS = {
   readTools: ['Read', 'Glob', 'Grep', 'LS', 'NotebookRead', 'TodoRead'],
   writeTools: ['Write', 'Edit', 'MultiEdit', 'NotebookEdit'],
   /** Tools with no side effect outside the chat. */
-  internalTools: ['TodoWrite', 'Task', 'Agent', 'WebSearch', 'EnterPlanMode', 'Skill', 'ToolSearch', 'BashOutput', 'KillShell', 'KillBash', 'TaskOutput', 'TaskStop'],
+  internalTools: ['TodoWrite', 'TaskCreate', 'TaskGet', 'TaskList', 'TaskUpdate', 'write_todos', 'Task', 'Agent', 'WebSearch', 'EnterPlanMode', 'Skill', 'ToolSearch', 'BashOutput', 'KillShell', 'KillBash', 'TaskOutput', 'TaskStop'],
   /** A question or a plan is for the user, never answered by the judge. */
   contentTools: ['AskUserQuestion', 'ExitPlanMode'],
   pathKeys: ['file_path', 'notebook_path', 'path', 'absolute_path', 'dir_path', 'directory'],

@@ -1,0 +1,279 @@
+#!/usr/bin/env node
+// Sidebar navigation live check (tickets 295 to 300): run before a release that touches the sidebar, after `pnpm build`.
+//
+//   node scripts/live/sidebar-check.mjs [outDir] [--shots-only] [--shots] [--before]      (pnpm live:sidebar)
+//
+// Hidden scratch IDX Dev (fake driver, scratch data dir and HOME, CDP only; never the user's data, Keychain or screen).
+// Seeds a project in front (one pinned chat), three more projects (one pinned), two quick chats, then drives the real UI:
+//   sections in order (This project, Other projects, Quick chats) and Needs you only while something waits (a row opens that chat);
+//   Other projects as closed lines (status dot, count, time), collapse / expand and Collapse all / Expand all, remembered after a relaunch;
+//   reorder by the row menu (Move to top), the keyboard (shift-option-command arrows) and a drag, remembered after a relaunch,
+//   nothing archived or deleted; no overflow, clipped text or missing hover text at sidebar widths 200 to 420 and window widths
+//   720 to 3840, dark and light; closing a project tab stops that project's idle chats (ticket 299).
+// `--shots-only` seeds the same data and only saves before/after pictures (2560x1440, DPR 2, dark and light) for the design page.
+// Exit 0 only when every check passes.
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { hostRpc, launch, log, rendererFor, results, sleep, until } from './lib.mjs';
+
+const args = process.argv.slice(2);
+const OUT = args.find((a) => !a.startsWith('--')) ?? join(tmpdir(), 'idx-sidebar-shots');
+const SHOTS_ONLY = args.includes('--shots-only') || args.includes('--before');
+const BEFORE = args.includes('--before'); // the build before the redesign: same data, picture only
+const SHOTS = SHOTS_ONLY || BEFORE || args.includes('--shots');
+const DIR = mkdtempSync(join(tmpdir(), 'idx-sidebar-scratch-'));
+const PORT_OFFSET = Number(process.env.IDX_LIVE_PORT_OFFSET ?? 0);
+const PORTS = { cdp: 9511 + PORT_OFFSET, inspector: 9512 + PORT_OFFSET };
+const { list, check } = results();
+let run;
+
+const u = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const NAMES = ['idx', 'website', 'notes', 'billing-service-with-a-very-long-name-that-must-truncate', 'docs'];
+async function seed() {
+  run = await launch(DIR, PORTS);
+  const host = await hostRpc(DIR);
+  const ids = [];
+  for (const n of NAMES) {
+    const path = join(DIR, 'projects', n);
+    mkdirSync(path, { recursive: true });
+    writeFileSync(join(path, 'README.md'), '# hi\n');
+    ids.push((await host.call('project.create', { path })).id);
+  }
+  await host.call('project.setPinned', { id: ids[2], pinned: true });
+  host.close();
+  await run.close();
+  run = undefined;
+  await until('debug port free', async () => { try { await fetch(`http://127.0.0.1:${PORTS.cdp}/json/version`); return false; } catch { return true; } }, 15000);
+  const db = new DatabaseSync(join(DIR, 'data', 'idx.db'));
+  const now = Date.now();
+  const H = 3_600_000;
+  const sess = (id, projectId, title, ago, pinned = 0, status = 'idle') => db.prepare(`INSERT INTO sessions (id, project_id, profile_id, kind, title, status, provider_session_id, created_at, updated_at, last_event_at, pinned)
+    VALUES (?, ?, 'personal', 'claude', ?, ?, NULL, ?, ?, ?, ?)`).run(id, projectId, title, status, now - ago, now - ago, now - ago, pinned);
+  const [alpha, beta, gamma, delta, eps] = ids;
+  sess('00000000-0000-4000-8000-000000000001', alpha, 'Fix the login redirect', 5 * 60_000);
+  sess('00000000-0000-4000-8000-000000000002', alpha, 'Refactor the session store', 2 * H, 1);
+  sess('00000000-0000-4000-8000-000000000003', alpha, 'Write the release notes', 3 * H);
+  sess('00000000-0000-4000-8000-000000000004', alpha, 'Why is the build slow', 26 * H);
+  sess('00000000-0000-4000-8000-000000000005', beta, 'Hero copy', 40 * 60_000, 0, 'needs_you');
+  sess('00000000-0000-4000-8000-000000000006', beta, 'Pricing page', 5 * H);
+  sess('00000000-0000-4000-8000-000000000007', gamma, 'Meeting summary', 30 * H);
+  sess('00000000-0000-4000-8000-000000000008', delta, 'Invoice export', 3 * H);
+  sess('00000000-0000-4000-8000-000000000009', eps, 'Changelog', 50 * H);
+  db.prepare('UPDATE projects SET last_opened_at = ? WHERE id = ?').run(now - 60_000, alpha);
+  for (const [i, q] of [[u(21), 'Name a theme'], [u(22), 'Quick regex question']]) {
+    const path = join(DIR, 'sandboxes', i);
+    mkdirSync(path, { recursive: true });
+    db.prepare(`INSERT INTO projects (id, name, path, kind, created_at, last_opened_at, pinned, archived, auto_named, quick) VALUES (?, ?, ?, 'sandbox', ?, ?, 0, 0, 0, 1)`).run(i, q, path, now - H, now - H);
+    sess(u(Number(i.slice(-2)) + 20), i, q, H);
+  }
+  db.close();
+  return { alpha, beta, gamma, delta, eps };
+}
+
+const open = async () => {
+  run = await launch(DIR, PORTS);
+  const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
+  await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1440,height:900})`); // a hidden window opens small: the sidebar is a drawer there
+  const C = await rendererFor(PORTS, first.id);
+  await until('sidebar', () => C.eval(`document.querySelectorAll('[data-sidebar-section], [data-project-row]').length >= 1`), 30000)
+    .catch(async (e) => { log('page text:', await C.eval('document.body.innerText.slice(0, 500)').catch(() => '?'), 'size', await C.eval('innerWidth + "x" + innerHeight').catch(() => '?')); throw e; });
+  await sleep(1200);
+  await C.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /^Skip for now/.test(b.innerText))?.click()`);
+  await C.send('Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => undefined);
+  return { first, C };
+};
+const T = (C, expr) => C.eval(`(() => { const s = window.__idxTest; ${expr} })()`);
+const chatsOf = (C, list) => C.eval(`[...document.querySelectorAll('[data-reorder-list]')].filter((e) => e.dataset.reorderList === ${JSON.stringify(list)}).map((e) => e.dataset.reorderId)`);
+const sections = (C) => C.eval(`[...document.querySelectorAll('[data-sidebar-section]')].map((e) => e.getAttribute('data-sidebar-section'))`);
+const key = (C, k, mods = {}) => C.eval(`(document.activeElement && document.activeElement !== document.body ? document.activeElement : window).dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(k)}, bubbles: true, cancelable: true, ...${JSON.stringify(mods)} }))`);
+const MOVE = { metaKey: true, altKey: true, shiftKey: true };
+const clickText = (C, sel, re) => C.eval(`(() => { const e = [...document.querySelectorAll(${JSON.stringify(sel)})].find((x) => new RegExp(${JSON.stringify(re)}, 'i').test((x.getAttribute('aria-label') || x.innerText || '').trim())); e?.click(); return !!e; })()`);
+
+/** The sidebar's own findings: spill past its edge, clipped text without an ellipsis, an ellipsis with no hover text. */
+const SIDEBAR_AUDIT = `(() => {
+  const nav = document.querySelector('nav[aria-label=Sidebar]'); if (!nav) return innerWidth < 900 ? [] : ['no sidebar']; // a narrow window keeps it in a drawer (live:display --small covers that)
+  const nr = nav.getBoundingClientRect(); const out = [];
+  const name = (e) => e.tagName.toLowerCase() + (e.getAttribute('aria-label') ? '[' + e.getAttribute('aria-label').slice(0, 24) + ']' : '') + ' "' + (e.textContent || '').trim().slice(0, 20) + '"';
+  for (const e of nav.querySelectorAll('*')) {
+    if (e.closest('.sr-only, svg, [aria-hidden=true]')) continue;
+    const r = e.getBoundingClientRect(); const s = getComputedStyle(e);
+    if (r.width === 0 || r.height === 0 || s.visibility === 'hidden' || s.display === 'none') continue;
+    if (s.opacity === '0') continue;
+    const clipped = (() => { for (let p = e.parentElement; p && p !== nav; p = p.parentElement) { const ps = getComputedStyle(p); if (/(hidden|clip)/.test(ps.overflowX) && p.getBoundingClientRect().right <= nr.right + 1) return true; } return false; })();
+    if (r.right > nr.right + 1 && !clipped && !e.closest('[role=menu]')) out.push('spill ' + name(e) + ' +' + Math.round(r.right - nr.right));
+    const hasText = [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+    if (hasText && /(hidden|clip)/.test(s.overflowX) && e.scrollWidth > e.clientWidth + 1) {
+      if (s.textOverflow !== 'ellipsis') out.push('clipped ' + name(e));
+      else if (!e.closest('[title]') && !e.querySelector('[title]') && !e.getAttribute('aria-label')) out.push('no hover text ' + name(e));
+    }
+  }
+  const sc = nav.querySelector('.overflow-y-auto'); if (sc && sc.scrollWidth > sc.clientWidth + 1) out.push('sideways scroll ' + sc.scrollWidth + '>' + sc.clientWidth);
+  if (nav.scrollWidth > nav.clientWidth + 1) out.push('nav scrolls sideways');
+  return out;
+})()`;
+
+try {
+  const ids = await seed();
+  let { first, C } = await open();
+  await T(C, `return s.actions.openProject(${JSON.stringify(ids.alpha)})`);
+  if (BEFORE) await T(C, `s.actions.setNav({ expanded: [${JSON.stringify(ids.alpha)}] }); return 1`);
+  else {
+    await until('this project', () => C.eval(`!!document.querySelector('[data-this-project]')`), 10000);
+    await T(C, `s.actions.setNav({ otherOpen: true, expanded: [] }); return 1`);
+  }
+  await C.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
+  await C.eval(`document.documentElement.dataset.theme = 'dark'`);
+
+  const shoot = async (name, w = 2560, h = 1440, dpr = 2) => {
+    mkdirSync(OUT, { recursive: true });
+    await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:${w},height:${h}})`);
+    await C.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: dpr, mobile: false });
+    await sleep(900);
+    const box = await C.eval(`(() => { const r = document.querySelector('nav[aria-label=Sidebar]').getBoundingClientRect(); return { x: 0, y: 0, width: Math.round(r.width), height: Math.min(${h}, 1000) }; })()`);
+    for (const theme of ['dark', 'light']) {
+      await C.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
+      await C.eval(`document.documentElement.dataset.theme = ${JSON.stringify(theme)}`);
+      await sleep(300);
+      const shot = await C.send('Page.captureScreenshot', { format: 'png', clip: { ...box, scale: 1 } });
+      writeFileSync(join(OUT, `${name}-${theme}.png`), Buffer.from(shot.data, 'base64'));
+      const full = await C.send('Page.captureScreenshot', { format: 'png' });
+      writeFileSync(join(OUT, `${name}-${theme}-window.png`), Buffer.from(full.data, 'base64'));
+    }
+    await C.send('Emulation.setDeviceMetricsOverride', { width: 0, height: 0, deviceScaleFactor: 1, mobile: false });
+    await C.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
+    await C.eval(`document.documentElement.dataset.theme = 'dark'`);
+  };
+
+  if (SHOTS_ONLY) {
+    // The needs-you state: one chat waiting in another project.
+    await T(C, `s.setState({ attention: [{ sessionId: '00000000-0000-4000-8000-000000000005', projectId: ${JSON.stringify(ids.beta)}, kind: 'permission', since: Date.now() - 600000, summary: 'Run npm publish?' }] }); return 1`);
+    await sleep(500);
+    await shoot(BEFORE ? 'before' : 'after');
+    log(`shots in ${OUT}`);
+  } else {
+    // 1. sections
+    check('sections in order: This project, Other projects, Quick chats (no Needs you while nothing waits)', JSON.stringify(await sections(C)) === JSON.stringify(['this-project', 'other-projects', 'quick-chats']), await sections(C));
+    check('This project lists the front project\'s chats, the pinned one first', JSON.stringify(await chatsOf(C, `chats:${ids.alpha}:pinned`)) === '["00000000-0000-4000-8000-000000000002"]' && (await chatsOf(C, `chats:${ids.alpha}:recent`))[0] === '00000000-0000-4000-8000-000000000001', await chatsOf(C, `chats:${ids.alpha}:recent`));
+    const others = await C.eval(`[...document.querySelectorAll('[data-sidebar-section=other-projects] [data-project-row]')].map((e) => e.getAttribute('data-project-row'))`);
+    check('Other projects: every project but the one in front, the pinned one first, all closed', others.length >= 3 && others[0] === ids.gamma && !others.includes(ids.alpha) && (await C.eval(`!document.querySelector('[data-project-row][data-expanded]')`)), others);
+    const line = await C.eval(`(() => { const e = document.querySelector('[data-project-row="${ids.beta}"]'); return { dot: !!e.querySelector('[role=img]'), dotText: e.querySelector('[role=img]')?.getAttribute('aria-label'), title: e.querySelector('[role=img]')?.title, count: e.querySelector('[aria-label$="waiting on you"]')?.innerText }; })()`);
+    check('a closed line has a status dot with hover text', line.dot && !!line.dotText && !!line.title, line);
+
+    // 2. Needs you
+    await T(C, `s.setState({ attention: [{ sessionId: '00000000-0000-4000-8000-000000000005', projectId: ${JSON.stringify(ids.beta)}, kind: 'permission', since: Date.now() - 600000, summary: 'Run npm publish?' }] }); return 1`);
+    check('Needs you appears first, with the chat waiting in another project', await until('needs you', async () => (await sections(C))[0] === 'needs-you', 5000).catch(() => false) && await C.eval(`/Run npm publish/.test(document.querySelector('[data-sidebar-section=needs-you]').innerText)`));
+    check('the Other projects line counts it', (await C.eval(`document.querySelector('[data-project-row="${ids.beta}"] [aria-label$="waiting on you"]')?.innerText`)) === '1');
+    await clickText(C, '[data-sidebar-section=needs-you] button', 'Run npm publish');
+    check('a Needs you row opens that chat (its project comes to the front)', await until('open', () => T(C, `return s.getState().activeProjectId === ${JSON.stringify(ids.beta)}`), 8000).catch(() => false));
+    await T(C, `s.setState({ attention: [] }); return 1`);
+    check('Needs you goes away when nothing waits', await until('gone', async () => !(await sections(C)).includes('needs-you'), 5000).catch(() => false));
+    await T(C, `return s.actions.openProject(${JSON.stringify(ids.alpha)})`);
+    await until('alpha again', () => C.eval(`!!document.querySelector('[data-this-project="${ids.alpha}"]')`), 8000);
+
+    // 3. collapse / expand, remembered
+    await clickText(C, 'button[aria-expanded]', '^Other projects');
+    check('Other projects collapses to its header', await until('collapsed', () => C.eval(`!document.querySelector('[data-project-row]')`), 4000).catch(() => false));
+    await clickText(C, 'button[aria-expanded]', '^Other projects');
+    await until('expanded', () => C.eval(`!!document.querySelector('[data-project-row]')`), 4000);
+    await clickText(C, 'button', '^Project list options$');
+    await until('menu', () => C.eval(`!!document.querySelector('[role=menuitem]')`), 3000);
+    await clickText(C, '[role=menuitem]', '^Expand all');
+    check('Expand all opens every project\'s chats in place', await until('all open', () => C.eval(`document.querySelectorAll('[data-project-row][data-expanded]').length >= 3`), 4000).catch(() => false));
+    await clickText(C, 'button', '^Project list options$');
+    await until('menu2', () => C.eval(`!!document.querySelector('[role=menuitem]')`), 3000);
+    await clickText(C, '[role=menuitem]', '^Collapse all');
+    check('Collapse all closes them', await until('all shut', () => C.eval(`!document.querySelector('[data-project-row][data-expanded]')`), 4000).catch(() => false));
+    await clickText(C, 'button[aria-expanded]', '^Quick chats'); // Other projects stays open; Quick chats opens
+    await sleep(900);
+
+    // 4. reorder: menu, keyboard, drag
+    const before = await chatsOf(C, `chats:${ids.alpha}:recent`);
+    await C.eval(`(() => { const r = document.querySelector('[data-chat-row="00000000-0000-4000-8000-000000000003"] button'); const b = r.getBoundingClientRect(); r.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: b.left + 20, clientY: b.top + 8 })); })()`);
+    await until('row menu', () => C.eval(`!![...document.querySelectorAll('[role=menuitem]')].find((e) => /^Move to top/.test(e.innerText))`), 4000);
+    check('the row menu has Move to top / up / down, away from Archive', await C.eval(`(() => { const t = [...document.querySelectorAll('[role=menuitem]')].map((e) => e.innerText.replace(/\\s+/g, ' ')); const mv = t.findIndex((x) => /^Move to top/.test(x)); const ar = t.findIndex((x) => /^Archive/.test(x)); return mv >= 0 && ar > mv + 3 && t.some((x) => /^Move up/.test(x)) && t.some((x) => /^Move down/.test(x)); })()`));
+    await clickText(C, '[role=menuitem]', '^Move to top');
+    const afterTop = await until('moved', async () => { const o = await chatsOf(C, `chats:${ids.alpha}:recent`); return o[0] === '00000000-0000-4000-8000-000000000003' ? o : null; }, 4000).catch(() => null);
+    check('Move to top puts the chat first and the others keep their order', JSON.stringify(afterTop) === JSON.stringify(['00000000-0000-4000-8000-000000000003', ...before.filter((x) => x !== '00000000-0000-4000-8000-000000000003')]), { before, afterTop });
+    await C.eval(`document.querySelector('[data-chat-row="00000000-0000-4000-8000-000000000004"] button').focus()`);
+    await key(C, 'ArrowUp', MOVE);
+    const afterKey = await chatsOf(C, `chats:${ids.alpha}:recent`);
+    check('shift-option-command-up moves the focused row up one place and keeps focus on it', afterKey.indexOf('00000000-0000-4000-8000-000000000004') === afterTop.indexOf('00000000-0000-4000-8000-000000000004') - 1 && (await C.eval(`document.activeElement?.closest('[data-chat-row]')?.getAttribute('data-chat-row')`)) === '00000000-0000-4000-8000-000000000004', afterKey);
+    await C.eval(`(() => {
+      const from = document.querySelector('[data-chat-row="00000000-0000-4000-8000-000000000003"]'); const onto = document.querySelector('[data-chat-row="00000000-0000-4000-8000-000000000001"]');
+      const dt = new DataTransfer();
+      from.querySelector('button').dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt }));
+      const b = onto.getBoundingClientRect();
+      onto.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, clientY: b.bottom - 2, dataTransfer: dt }));
+      onto.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, clientY: b.bottom - 2, dataTransfer: dt }));
+      from.querySelector('button').dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer: dt }));
+    })()`);
+    const afterDrag = await until('dragged', async () => { const o = await chatsOf(C, `chats:${ids.alpha}:recent`); return o.indexOf('00000000-0000-4000-8000-000000000003') > o.indexOf('00000000-0000-4000-8000-000000000001') ? o : null; }, 4000).catch(() => null);
+    check('dragging a chat onto the lower half of another puts it after it', !!afterDrag, afterDrag);
+    const all = await C.eval(`window.__idxTest.getState().sessions`);
+    check('reordering archived and deleted nothing', Object.values(all).filter((x) => /^[0]{8}-0000-4000-8000-0{11}[1-9]$/.test(x.id)).every((x) => !x.archived));
+    const sideBefore = await chatsOf(C, `chats:${ids.alpha}:recent`);
+
+    // 5. widths: sidebar 200 to 420 in windows 720 to 3840, dark and light
+    for (const theme of ['dark', 'light']) {
+      await C.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
+      await C.eval(`document.documentElement.dataset.theme = ${JSON.stringify(theme)}`);
+      await T(C, `s.setState({ attention: [{ sessionId: '00000000-0000-4000-8000-000000000005', projectId: ${JSON.stringify(ids.beta)}, kind: 'permission', since: Date.now() - 600000, summary: 'A long question that has to be cut off somewhere sensible' }] }); return 1`);
+      const bad = [];
+      for (const [w, h] of [[720, 480], [1080, 720], [1440, 900], [2560, 1440], [3840, 2160]]) {
+        await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:${w},height:${h}})`);
+        await sleep(600);
+        for (const sw of w < 900 ? [0] : [200, 260, 320, 420]) {
+          if (sw) await T(C, `s.setState({ sizes: { ...s.getState().sizes, sidebar: ${sw} } }); return 1`);
+          await sleep(250);
+          const f = await C.eval(SIDEBAR_AUDIT);
+          if (f.length) bad.push({ theme, w, sw, f: f.slice(0, 4) });
+        }
+      }
+      check(`${theme}: no sideways scroll, spill, clipped text or missing hover text at 720 to 3840 wide, sidebar 200 to 420`, bad.length === 0, bad.slice(0, 3));
+    }
+    await T(C, `s.setState({ attention: [] }); return 1`);
+    await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1440,height:900})`);
+    await C.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
+    await C.eval(`document.documentElement.dataset.theme = 'dark'`);
+
+    // 6. remembered after a relaunch (the window's layout)
+    await sleep(1500);
+    await C.eval(`window.dispatchEvent(new Event('pagehide'))`);
+    await run.close(); run = undefined;
+    await until('port free', async () => { try { await fetch(`http://127.0.0.1:${PORTS.cdp}/json/version`); return false; } catch { return true; } }, 15000);
+    ({ first, C } = await open());
+    await until('this project back', () => C.eval(`!!document.querySelector('[data-this-project]')`), 15000).catch(() => undefined);
+    const restored = await chatsOf(C, `chats:${ids.alpha}:recent`);
+    check('after a relaunch the manual order is still there', JSON.stringify(restored) === JSON.stringify(sideBefore), { sideBefore, restored });
+    check('after a relaunch Other projects is still open', await C.eval(`document.querySelector('[data-sidebar-section=other-projects] button[aria-expanded]')?.getAttribute('aria-expanded')`) === 'true');
+    check('after a relaunch Quick chats is still open', await C.eval(`document.querySelector('[data-sidebar-section=quick-chats] button[aria-expanded]')?.getAttribute('aria-expanded')`) === 'true');
+    const navBefore = await T(C, `return s.getState().nav.otherOpen`);
+    const clicked = await clickText(C, 'button[aria-expanded]', '^Other projects');
+    await sleep(2500);
+    const navAfter = await T(C, `return s.getState().nav.otherOpen`);
+    const hostNow = await hostRpc(DIR);
+    const saved = (await hostNow.call('window.list', {}).catch(() => [])).map((w) => w.layout?.nav?.otherOpen);
+    hostNow.close();
+    check('the collapsed fold is saved in the window layout before the relaunch', saved.includes(false), { saved, navBefore, clicked, navAfter });
+    await run.close(); run = undefined;
+    await until('port free 2', async () => { try { await fetch(`http://127.0.0.1:${PORTS.cdp}/json/version`); return false; } catch { return true; } }, 15000);
+    ({ first, C } = await open());
+    check('after a relaunch a collapsed Other projects stays collapsed', await until('collapsed', () => C.eval(`!!document.querySelector('[data-sidebar-section=other-projects]') && !document.querySelector('[data-project-row]') && document.querySelector('[data-sidebar-section=other-projects] button[aria-expanded]')?.getAttribute('aria-expanded') === 'false'`), 15000).catch(() => false));
+
+    // 7. closing a project tab stops its idle chats (ticket 299); the thread stays
+    const host = await hostRpc(DIR);
+    check('closing: the chat is in the list, not archived, nothing running', (await host.call('session.list', { includeArchived: true })).every((x) => !x.archived) && (await host.call('session.liveIds', {})).length === 0, await host.call('session.liveIds', {}));
+    check('the host answers project.releaseIdle (idle chats of closed tabs)', (await host.call('project.releaseIdle', { projectIds: [ids.alpha] })).stopped === 0);
+    host.close();
+    if (SHOTS) await shoot('after');
+  }
+} catch (err) {
+  check('script ran to the end', false, String(err.stack ?? err).slice(0, 600));
+} finally {
+  await run?.close().catch(() => undefined);
+  const failed = list.filter((r) => !r.ok);
+  log(failed.length === 0 ? `ALL ${list.length} CHECKS PASSED` : `${failed.length} of ${list.length} FAILED`);
+  process.exit(failed.length === 0 ? 0 : 1);
+}

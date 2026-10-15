@@ -1,12 +1,13 @@
 import { CHAT_LINKS } from '#config';
-import { Copy, ExternalLink, FileText, FolderOpen, PanelRight } from 'lucide-react';
-import { createContext, type MouseEvent, type ReactNode, type RefObject, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { Copy, FileText, FolderOpen } from 'lucide-react';
+import { createContext, type ReactNode, type RefObject, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { HostClient } from '../host/rpc';
 import { preload } from '../host/preload';
 import { copyText } from '../lib/clipboard';
 import { cn } from '../lib/cn';
 import { useActions, useClient } from '../store/context';
-import { DropdownMenu, type MenuEntry, Tooltip } from '../ui';
+import { DropdownMenu, type MenuEntry } from '../ui';
+import { LinkHoverButtons, onLinkClick, onLinkKeyDown, useLinkMenuEntries } from '../links/LinkParts';
 import { fileOpenTarget, insideProject, looksLikeFilePath, resolveMentioned } from './links';
 
 /*
@@ -73,44 +74,24 @@ function LinkMenu({ anchor, open, onOpenChange, entries, label }: {
   return <DropdownMenu label={label} entries={entries} anchorRef={anchor} open={open} onOpenChange={onOpenChange} />;
 }
 
-/** Hover affordance after a link: copy it without opening it. */
-function CopyButton({ text, what, label }: { text: string; what: string; label: string }) {
-  return (
-    <Tooltip label={label} className="absolute left-full top-1/2 -translate-y-1/2 opacity-0 transition-quick focus-within:opacity-100 group-hover/link:opacity-100">
-      <button type="button" aria-label={`${label}: ${text}`} data-copy-link onClick={(e) => { e.preventDefault(); e.stopPropagation(); void copyText(text, what); }}
-        className="ml-0.5 rounded-sm bg-background p-0.5 text-muted-foreground hover:bg-hover hover:text-foreground">
-        <Copy aria-hidden className="size-icon-sm" />
-      </button>
-    </Tooltip>
-  );
-}
-
 /**
- * A web link. Click: the project's Browser panel (no panel here: the default browser). ⌘-click: the default browser.
- * Right-click: Open in panel / Open in browser / Copy link. Hover: a copy button.
+ * A web link (ticket 294: the same two ways everywhere). Click / Enter: where Settings ▸ General ▸ Open links in says (the
+ * project's Browser panel by default; sign-in pages go to the default browser). ⌘-click / ⌘↵: the other way.
+ * Right-click: both ways, "always for this site", Copy link. Hover: open the other way, copy.
  */
 export function WebLink({ url, children }: { url: string; children: ReactNode }) {
   const links = useChatLinks();
   const ref = useRef<HTMLAnchorElement>(null);
   const [menu, setMenu] = useState(false);
-  const external = () => { void preload().openExternal(url); };
-  const onClick = (e: MouseEvent) => {
-    e.preventDefault();
-    if (e.metaKey || !links) external();
-    else links.openInPanel(url);
-  };
-  const entries: MenuEntry[] = [
-    ...(links ? [{ kind: 'item' as const, id: 'panel', label: CHAT_LINKS.openInPanel, icon: PanelRight, onSelect: () => links.openInPanel(url) }] : []),
-    { kind: 'item', id: 'browser', label: CHAT_LINKS.openInBrowser, icon: ExternalLink, onSelect: external },
-    { kind: 'item', id: 'copy', label: CHAT_LINKS.copyLink, icon: Copy, onSelect: () => { void copyText(url, 'Link'); } },
-  ];
+  const openInPanel = links?.openInPanel;
+  const entries = useLinkMenuEntries(url, openInPanel);
   return (
     <span className="group/link relative">
-      <a ref={ref} href={url} data-web-link className={LINK_CLASS} onClick={onClick}
+      <a ref={ref} href={url} data-web-link className={LINK_CLASS} onClick={onLinkClick(url, openInPanel)} onKeyDown={onLinkKeyDown(url, openInPanel)}
         onContextMenu={(e) => { e.preventDefault(); setMenu(true); }}>
         {children}
       </a>
-      <CopyButton text={url} what="Link" label={CHAT_LINKS.copyLink} />
+      <LinkHoverButtons url={url} openInPanel={openInPanel} />
       {menu ? <LinkMenu anchor={ref} open={menu} onOpenChange={setMenu} entries={entries} label={url} /> : null}
     </span>
   );

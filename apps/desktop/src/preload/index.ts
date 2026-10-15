@@ -3,7 +3,7 @@ import { parseBridgeArgs } from '../shared/bridge-args';
 import type {
   PreparedAttachment, PermissionState,
   BundlePreview, BundleSaveResult, MainDiagnostics, ObsNotice, ObsReport,
-  BridgeBootstrap, BrowserCommand, PickFolderOptions, BrowserTabsEvent, BrowserUiRequest, ConsoleEntry, DevServer, DockedView, PopOutOutcome, ViewSpec, DataPlan, EditorId, HostInfo, IdxBridge, MenuCommand, MoveOutcome, PanelRect, Unsubscribe, UpdateStatus, WindowPatch, WindowState,
+  BridgeBootstrap, BrowserCommand, PickFolderOptions, SaveTextResult, BrowserTabsEvent, BrowserUiRequest, ConsoleEntry, DevServer, DockedView, PopOutOutcome, ViewSpec, DataPlan, EditorId, HostInfo, IdxBridge, MenuCommand, MoveOutcome, PanelRect, Unsubscribe, UpdateStatus, WindowPatch, WindowState,
 } from '../shared/bridge';
 import { toIdxFileUrl } from '../shared/file-url';
 import { heldChannel, latestChannel } from '../shared/held-channel';
@@ -108,6 +108,7 @@ const bridge: IdxBridge = {
   },
   shell: {
     openExternal: (url) => invoke<boolean>(IPC.openExternal, url),
+    saveTextFile: (suggestedName, text) => invoke<SaveTextResult>(IPC.saveTextFile, { suggestedName, text }),
     pickFolder: (opts?: PickFolderOptions) => invoke<string | null>(IPC.pickFolder, ...(opts ? [opts] : [])),
     pasteLastScreenshot: () => invoke<string | null>(IPC.pasteLastScreenshot),
     saveClipboardImage: () => invoke<string | null>(IPC.saveClipboardImage),

@@ -292,4 +292,9 @@ export const migrations: readonly string[] = [
   `
   ALTER TABLE profiles ADD COLUMN note TEXT;
   `,
+  // v21 (ticket 202): a Claude chat's effort / fast mode / output style, as JSON (NULL = the CLI's own defaults).
+  `
+  ALTER TABLE sessions ADD COLUMN chat_options TEXT;
+  `,
 ];
+

@@ -7,6 +7,8 @@ import { diffCounts, lineDiff, trimContext, type DiffLine } from '../panel/diff'
 import { UnifiedLines } from '../panel/DiffLines';
 import { Button, FOLD_HEADER, FoldChevron, IconButton, StatusGlyph, Tooltip, useFold } from '../ui';
 import { LazyMarkdown as Markdown } from './LazyMarkdown';
+import { Linkified } from '../links/Linkified';
+import { WebLink } from './ChatLinks';
 import { projectRelative } from './paths';
 import type { ToolCall } from './timeline';
 import { toolIcon } from './tools';
@@ -47,7 +49,7 @@ export function OutputBlock({ text, error = false, label, lines = RENDERER.toolO
         'max-h-composer-max overflow-y-auto whitespace-pre-wrap wrap-anywhere rounded-md border border-well-border bg-well px-2.5 py-2 font-mono text-code-inline',
         error ? 'text-error-foreground' : 'text-well-foreground',
       )}>
-        {shown}
+        <Linkified text={shown} />
         {omitted > 0 ? `\n… ${plural(omitted, 'more character', 'more characters')} not shown` : null}
       </pre>
       {cut ? (
@@ -193,7 +195,7 @@ export function ToolDetail({ call, status }: { call: ToolCall; status: StepStatu
     return links.length > 0 && !err ? (
       <ul className="flex flex-col gap-1 text-sm">
         {links.map((l) => (
-          <li key={l.url} className="min-w-0 truncate"><span className={SOFT}>{l.title}</span> <span className="text-muted-foreground">{hostOf(l.url)}</span></li>
+          <li key={l.url} className="min-w-0 truncate"><span className={SOFT}><WebLink url={l.url}>{l.title}</WebLink></span> <span className="text-muted-foreground">{hostOf(l.url)}</span></li>
         ))}
       </ul>
     ) : result;
@@ -210,8 +212,8 @@ export function ToolDetail({ call, status }: { call: ToolCall; status: StepStatu
     return (
       <ul className="flex flex-col gap-0.5 text-sm">
         {todos(input).map((t, i) => (
-          <li key={i} data-todo={t.status} className={cn(t.status === 'completed' ? 'text-muted-foreground line-through' : SOFT)}>
-            {t.status === 'completed' ? '☑' : t.status === 'in_progress' ? '◐' : '☐'} {t.content}
+          <li key={i} data-todo={t.status} className={cn(t.status === 'completed' || t.status === 'cancelled' ? 'text-muted-foreground line-through' : SOFT)}>
+            {t.status === 'completed' ? '☑' : t.status === 'in_progress' ? '◐' : t.status === 'cancelled' ? '⊘' : t.status === 'blocked' ? '◌' : '☐'} {t.content}
           </li>
         ))}
       </ul>
