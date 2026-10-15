@@ -1075,6 +1075,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       const at = order.indexOf(projectId);
       const neighbour = order[at + 1] ?? order[at - 1] ?? null;
       const wasActive = s.activeProjectId === projectId;
+      // ticket 299: the tab's idle chats stop quietly, like ⌘W on a chat (a busy chat keeps running; the threads stay).
+      void client.call('project.releaseIdle', { projectIds: [projectId] }).catch(() => undefined);
       pushClosed({ kind: 'tab', projectId, index: Math.max(0, s.windowProjectIds.indexOf(projectId)), sessionId: s.activeSessionByProject[projectId] ?? null });
       set((st) => ({ windowProjectIds: st.windowProjectIds.filter((id) => id !== projectId) }));
       if (wasActive) {

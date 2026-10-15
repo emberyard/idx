@@ -11,7 +11,7 @@
 //   2. a busy chat (a turn is running) is not stopped by Stop chat: a confirm opens (Keep going = nothing happens; Stop chat = stops).
 //   3. the chat menu, the row menu and ⌘K all offer Stop chat; the chat menu opens "What closing means" (text checked).
 //   4. what closing really does (the facts the help text states): ⌘W on an idle chat ends its process; ⌘W on a busy chat does not;
-//      closing a project tab and closing a window leave the processes of its chats running.
+//      closing a project tab and closing a window stop the idle chats of that project (a busy one keeps running; ticket 299).
 //   5. nothing was deleted or archived by any of it.
 import { execFileSync } from 'node:child_process';
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -178,12 +178,16 @@ try {
   const pidD = pidOf(D.providerSessionId);
   await M.eval(`window.__idxTest.actions.openChat(${JSON.stringify(beta.id)}, ${JSON.stringify(D.id)})`); await sleep(700);
   await M.eval(`window.__idxTest.actions.closeProject(${JSON.stringify(beta.id)})`); await sleep(1500);
-  check('closing a project tab: the view goes, the process of its chat keeps running (until the idle stop)', alive(pidD) && (await liveInStore()).includes(D.id), { alive: alive(pidD) });
+  check('closing a project tab: the idle chat of that project stops (like ⌘W) and stays in the list, not archived (ticket 299)', !alive(pidD) && !(await liveInStore()).includes(D.id) && !!(await rows(D.id)) && !(await rows(D.id)).archived, { alive: alive(pidD) });
+  // the chat comes back with the next message; then closing the project's window stops it again, and a busy chat of that window would not
+  await host.call('session.send', { id: D.id, input: { text: 'back again' } });
+  await until('D runs again', async () => (await liveInStore()).includes(D.id) && (await rows(D.id)).status !== 'working', 20_000);
+  const pidD2 = logEvents().filter((e) => e.event === 'start' && e.sessionId === D.providerSessionId).at(-1).pid;
   await M.eval(`window.__idxTest.actions.openProjectWindow(${JSON.stringify(beta.id)})`); await sleep(2500);
   const wins = await run.main.eval('__idxWindows.list()');
   const projWin = wins.find((w) => w.id !== first.id);
-  if (projWin) { await run.main.eval(`__idxWindows.close(${JSON.stringify(projWin.id)})`); await sleep(2000); }
-  check('closing a window: the processes of its chats keep running', !!projWin && alive(pidD), { opened: !!projWin, alive: alive(pidD) });
+  if (projWin) { await run.main.eval(`__idxWindows.close(${JSON.stringify(projWin.id)})`); await sleep(2500); }
+  check('closing a window: the idle chats of its project stop; the chat stays in the list (ticket 299)', !!projWin && !alive(pidD2) && !!(await rows(D.id)) && !(await rows(D.id)).archived, { opened: !!projWin, alive: alive(pidD2) });
 
   // A held turn never ends by itself (and the fake ignores an interrupt): stop those chats so the app can quit cleanly.
   for (const x of [A, B, C, D]) await host.call('processes.stop', { sessionId: x.id }).catch(() => undefined);

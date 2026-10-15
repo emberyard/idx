@@ -27,7 +27,7 @@ import { IdxProvider, useActions, useClient, useIdx, useIdxStore } from '../stor
 import { hydrate, loadSessions, refresh } from '../store/hydrate';
 import { adoptWindowState } from '../store/reduce';
 import { projectLabel, windowTitle } from '../store/selectors';
-import { createLazyRegistry, TerminalRegistryProvider } from '../terminal';
+import { createLazyRegistry, TerminalCopyKeys, TerminalRegistryProvider } from '../terminal';
 import { modeForProject } from '../store/modes';
 import { FocusReporter } from '../settings/ApprovalSettings';
 import { DriftBanner, PermissionsIntro, PermissionsWatcher } from '../settings/Permissions';
@@ -274,6 +274,7 @@ function Wired({ client, store: injectedStore, queued }: { client: HostClient; s
     <IdxProvider store={store} client={client}>
       <TerminalRegistryProvider registry={terminals}>
         <DevTestHook />
+        <TerminalCopyKeys />
         <div data-testid="app-root" className="h-full">
           {store.getState().windowKind === 'view' ? <ViewRoot /> : <Root queued={queued} />}
         </div>

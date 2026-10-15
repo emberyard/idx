@@ -162,6 +162,8 @@ export interface RpcMap {
   'processes.stop': { params: { sessionId: string }; result: ReleaseResult };
   /** ticket 232: the chats whose CLI runs now; the rest are stopped (in the list, resumed by the next message). */
   'session.liveIds': { params: Empty; result: string[] };
+  /** ticket 299: a project tab closed: its chats' CLIs stop quietly (never a busy chat); the threads stay. */
+  'project.releaseIdle': { params: { projectIds: string[] }; result: { stopped: number } };
   /** ticket 157: a chat was closed (⌘W): its CLI stops unless busy. */
   'session.release': { params: { sessionId: string }; result: ReleaseResult };
   /** ticket 67: per-day aggregate usage counters and timing stats. */

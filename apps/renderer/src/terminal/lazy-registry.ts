@@ -15,7 +15,7 @@ export function createLazyRegistry(client: HostClient, opts: DefaultRegistryOpti
     loading ??= import('./default-registry.js').then((m) => (real = m.createDefaultRegistry(client, opts)));
     return loading;
   };
-  const lazy: Pick<TerminalRegistry, 'has' | 'attach' | 'detach' | 'fitAndSync' | 'applyAppearance' | 'dispose' | 'rerun' | 'inspect' | 'redraw' | 'redrawVisible'> = {
+  const lazy: Pick<TerminalRegistry, 'has' | 'attach' | 'detach' | 'fitAndSync' | 'applyAppearance' | 'dispose' | 'rerun' | 'inspect' | 'redraw' | 'redrawVisible' | 'front' | 'hasSelection' | 'selectAll' | 'readText' | 'mouseCaptured'> = {
     has: (id) => real?.has(id) ?? false,
     attach: async (container, p) => (await load()).attach(container, p),
     // Before the module loads nothing is mounted, so there is nothing to detach, size or restyle.
@@ -27,6 +27,12 @@ export function createLazyRegistry(client: HostClient, opts: DefaultRegistryOpti
     redraw: (id) => real?.redraw(id) ?? false,
     redrawVisible: () => real?.redrawVisible() ?? 0,
     inspect: (id) => real?.inspect(id) ?? null,
+    // ticket 304: copy. Nothing is mounted before the module loads, so there is nothing to read.
+    front: () => real?.front() ?? null,
+    hasSelection: (id) => real?.hasSelection(id) ?? false,
+    mouseCaptured: (id) => real?.mouseCaptured(id) ?? false,
+    selectAll: (id) => real?.selectAll(id) ?? false,
+    readText: async (id, scope, o) => (real ? real.readText(id, scope, o) : null),
     rerun: async (id) => { await (await load()).rerun(id) },
   };
   return lazy as TerminalRegistry;

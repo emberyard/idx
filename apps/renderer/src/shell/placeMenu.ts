@@ -70,7 +70,7 @@ export function placeMenu(p: Project, actions: Actions, o: PlaceMenuOptions): Me
     { kind: 'separator', id: 'sep-open-in' },
     ...o.openIn(p.path),
     { kind: 'separator', id: 'sep-archive' },
-    ...(o.close ? [{ kind: 'item' as const, id: 'close', label: 'Close', description: 'Chats keep running · ⌘⇧T reopens', icon: X, onSelect: o.close }] : []),
+    ...(o.close ? [{ kind: 'item' as const, id: 'close', label: 'Close', description: 'Idle chats stop · ⌘⇧T reopens', icon: X, onSelect: o.close }] : []),
     sandbox
       ? { kind: 'item', id: 'discard', label: 'Discard sandbox', description: 'Moves it to the Archive', icon: Trash2, onSelect: () => void actions.discardProject(p.id) }
       : { kind: 'item', id: 'archive', label: 'Archive project', description: 'Hide everywhere; the folder is kept', icon: Archive, onSelect: () => void actions.archiveProject(p.id) },
