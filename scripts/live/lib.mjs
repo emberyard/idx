@@ -13,10 +13,33 @@ const DIST = join(ROOT, 'apps/renderer/dist');
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 
+/**
+ * IDX-273: nothing in a live run may wait forever. `step(name)` names what the run is doing now; every CDP / host answer counts as
+ * progress. `stallWatch(ms, cleanup)` fails the run LOUDLY (step name, last call, app output tail), cleans up and exits 3 when
+ * nothing has answered for `ms`. Every CDP call and host call also has its own timeout, so a frozen renderer or host fails the step
+ * that called it, by name, instead of hanging the run.
+ */
+const progress = { step: 'start', last: 'nothing yet', at: Date.now() };
+export const step = (name) => { progress.step = name; progress.at = Date.now(); };
+const touch = (what) => { progress.last = what; progress.at = Date.now(); };
+export function stallWatch(ms, cleanup = async () => {}) {
+  const timer = setInterval(() => {
+    const idle = Date.now() - progress.at;
+    if (idle < ms) return;
+    clearInterval(timer);
+    console.error(`FAIL STUCK: no CDP/host answer for ${Math.round(idle / 1000)}s. step: "${progress.step}"; last call: ${progress.last}`);
+    process.exitCode = 3;
+    Promise.race([cleanup(), sleep(20000)]).catch(() => undefined).finally(() => process.exit(3));
+  }, 5000);
+  timer.unref();
+  return () => clearInterval(timer);
+}
+
 export function results() {
   const list = [];
   const check = (name, ok, detail) => {
     list.push({ name, ok: !!ok, ...(detail === undefined ? {} : { detail }) });
+    touch(`check: ${name}`);
     log(ok ? 'PASS' : 'FAIL', name, detail === undefined ? '' : JSON.stringify(detail).slice(0, 300));
   };
   return { list, check };
@@ -32,14 +55,14 @@ export async function until(what, fn, ms = 20000, every = 250) {
   throw new Error(`timeout waiting for ${what}: ${JSON.stringify(last)?.slice(0, 300)}`);
 }
 
-const json = async (url) => (await fetch(url)).json();
+const json = async (url) => (await fetch(url, { signal: AbortSignal.timeout(10000) })).json();
 
 export class Cdp {
   constructor(ws) {
     this.ws = ws; this.n = 0; this.wait = new Map();
     ws.addEventListener('message', (m) => {
       const d = JSON.parse(m.data);
-      if (d.id && this.wait.has(d.id)) { this.wait.get(d.id)(d); this.wait.delete(d.id); }
+      if (d.id && this.wait.has(d.id)) { this.wait.get(d.id)(d); this.wait.delete(d.id); touch('cdp answered'); }
     });
   }
   static async open(url) {
@@ -51,7 +74,7 @@ export class Cdp {
     const id = ++this.n;
     this.ws.send(JSON.stringify({ id, method, params }));
     return new Promise((r, j) => {
-      const t = setTimeout(() => j(new Error(`timeout ${method}`)), 60000); // a 4K page with hundreds of rows can take a while under load
+      const t = setTimeout(() => j(new Error(`timeout ${method} (60 s, step "${progress.step}")`)), 60000); // a 4K page with hundreds of rows can take a while under load
       this.wait.set(id, (d) => { clearTimeout(t); d.error ? j(new Error(`${method}: ${d.error.message}`)) : r(d.result); });
     });
   }
@@ -175,7 +198,8 @@ export async function hostRpc(dir) {
   ws.addEventListener('message', (m) => { const d = JSON.parse(m.data); if (d.id && wait.has(d.id)) { wait.get(d.id)(d); wait.delete(d.id); } });
   const call = (method, params = {}) => new Promise((r, j) => {
     const id = ++n;
-    wait.set(id, (d) => (d.error ? j(new Error(`${method}: ${d.error.message}`)) : r(d.result)));
+    const t = setTimeout(() => { wait.delete(id); j(new Error(`host call ${method} timed out after 90 s (step "${progress.step}")`)); }, 90000);
+    wait.set(id, (d) => { clearTimeout(t); touch(`host ${method}`); d.error ? j(new Error(`${method}: ${d.error.message}`)) : r(d.result); });
     ws.send(JSON.stringify({ jsonrpc: '2.0', id, method, params }));
   });
   return { call, close: () => ws.close() };
@@ -191,6 +215,9 @@ export const STATE = `(() => ({
   composer: !!document.querySelector('[data-testid=composer-slot] textarea, [data-testid=composer-slot] [contenteditable]'),
   starting: !!document.querySelector('[aria-label^="Starting"]'),
   text: document.body.innerText.slice(0, 200).replace(/\\s+/g, ' '),
+  // IDX-273: the chat pane alone. The sidebar lists every expanded project and its chats first, so a chat further down
+  // (a quick chat, under Projects) is past the first 200 characters of the body even when it is the one on screen.
+  main: (document.querySelector('main') ?? document.body).innerText.slice(0, 300).replace(/\\s+/g, ' '),
 }))()`;
 
 /** Clicks the first button whose label or text matches `re` (a RegExp source string). */

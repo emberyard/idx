@@ -122,6 +122,8 @@ try {
     if (!(await M.eval(`!!document.querySelector('[data-chat-row="${id}"] button')`))) { await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`); await sleep(400); }
     await M.eval(`document.querySelector('[data-chat-row="${id}"] button')?.click()`);
     await sleep(900);
+    // IDX-273: the transcript renders a moment after the click, longer under load (another run, a build): wait for it, not a fixed 900 ms.
+    if (id === 'chat-fuzz') await until('hostile chat transcript', () => M.eval(`/Averyvery/.test(document.querySelector('[role=log]')?.innerText ?? '')`), 10000).catch(() => undefined);
     if (id === 'chat-fuzz') check('seed: the hostile chat is on screen', await M.eval(`/Averyvery/.test(document.querySelector('[role=log]')?.innerText ?? '')`) || undefined, await M.eval(`({ rows: [...document.querySelectorAll('[data-chat-row]')].map((e) => e.dataset.chatRow), log: (document.querySelector('[role=log]')?.innerText ?? '').slice(0, 300).replace(/\\s+/g, ' '), text: document.body.innerText.slice(0, 200).replace(/\\s+/g, ' ') })`));
   };
   const sweep = async (screen, sizes = SIZES) => {

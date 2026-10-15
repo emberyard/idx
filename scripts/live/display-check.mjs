@@ -32,7 +32,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { AUDIT, CATS } from './layout-audit.mjs';
-import { ROOT, hostRpc, launch, log, rendererFor, results, sleep, until } from './lib.mjs';
+import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, step, stallWatch, until } from './lib.mjs';
 import { CHAT_WIDTH, LAYOUT, MIN_TARGET_PX, MIN_TEXT_PX } from '../../packages/protocol/src/config.ts';
 import { size as TOKEN_SIZE } from '../../packages/tokens/src/tokens.ts';
 
@@ -106,6 +106,8 @@ const MEASURE = `(() => {
   for (const e of document.querySelectorAll(tsel)) {
     if (skip(e) || !vis(e)) continue;
     if (e.matches('a[href]') && e.closest('p, li, .prose-idx')) continue;
+    // IDX-273: a link-styled button inside a sentence (a <p> with its own text) is an inline link: the same exemption as a[href].
+    if (e.matches('button') && e.parentElement?.matches('p, li') && [...e.parentElement.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim().length > 3)) continue;
     const r = e.getBoundingClientRect(); const w = r.width * zoom; const h = r.height * zoom; const floor = ${MIN_TARGET_PX} * Math.min(1, zoom);
     if ((h < floor - 0.5 || w < floor - 0.5) && !(e.matches('input[type=checkbox], input[type=radio]') && e.closest('label'))) { const k = name(e); (targets[k] ??= { n: 0, size: Math.round(w) + 'x' + Math.round(h) }).n++; }
   }
@@ -227,7 +229,10 @@ const msgs = (sid, startTs) => {
 };
 
 let run;
+// IDX-273: a run that gets no answer from the app for STALL_MS fails by step name, kills its own scratch processes and exits 3 (it used to hang).
+stallWatch(Number(process.env.IDX_LIVE_STALL_MS ?? 240000), async () => { console.error('app output tail:', run?.output().slice(-1500)); try { run?.app.kill('SIGKILL'); } catch { /* gone */ } killLeftovers(DIR); });
 try {
+  step('launch and seed');
   run = await launch(DIR, PORTS, ENV);
   let host = await hostRpc(DIR);
   const { mkdirSync: mk, writeFileSync: wf } = await import('node:fs');
@@ -276,8 +281,10 @@ try {
   const live = await host.call('session.create', { projectId: main.id, kind: 'claude', profileId: 'personal', permissionMode: 'ask' });
   await host.call('approvals.focus', { windowId: first.id, focused: true, sessionId: live.id });
   await host.call('session.send', { id: live.id, input: { text: '!sudo' } });
-  const geminiAcct = (await host.call('profile.list', {})).find((p) => p.provider === 'gemini');
-  const liveG = await host.call('session.create', { projectId: main.id, kind: 'gemini', ...(geminiAcct ? { profileId: geminiAcct.id } : {}), permissionMode: 'ask' });
+  // IDX-273: since IDX-275 the built-in Gemini account is a sign-in (agy) and `gemini` is only started for an API-key account, so the
+  // fake ACP gemini needs one (the key is never sent anywhere: it is the fake's own).
+  const geminiAcct = await host.call('account.create', { kind: 'gemini-api-key', label: 'Gemini API key (fake)', config: { apiKey: 'fake-key-never-sent' } });
+  const liveG = await host.call('session.create', { projectId: main.id, kind: 'gemini', profileId: geminiAcct.id, meteredConsent: true, permissionMode: 'ask' });
   await host.call('session.send', { id: liveG.id, input: { text: '!permission sudo rm -rf node_modules && pnpm install' } });
   const setTheme = async (t) => { await M.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: t }] }); await M.eval(`document.documentElement.dataset.theme = ${JSON.stringify(t)}`); await sleep(200); };
 
@@ -338,6 +345,7 @@ try {
   const layoutAudit = () => M.eval('JSON.stringify({ out: window.__la(), menus: [...document.querySelectorAll("[role=menu]")].map((m) => { const b = m.getBoundingClientRect(); return b.width > 0 && !(b.left >= -1 && b.right <= innerWidth + 1 && b.bottom <= innerHeight + 1 && b.top >= 0); }).filter(Boolean).length })').then(JSON.parse)
     .then((r) => CATS.filter((c) => c !== 'glass').flatMap((c) => [...new Set(r.out[c])].slice(0, 2).map((x) => `${c}: ${x}`)));
 
+  step('repeat audit self-test');
   // IDX-230 self-test: the repeat audit must see a repeat. Two copies of one phrase are put into the top bar and the composer of the
   // real chat view; REPEATS has to name it (and name nothing before). Otherwise a quietly broken audit would pass every screen.
   await reset(); await openChat('chat-claude');
@@ -363,6 +371,7 @@ try {
           for (const [screen, go, opt] of SCREENS) {
             if (ONLY_SCREENS && !ONLY_SCREENS.includes(screen)) continue;
             if (Date.now() - lastProgress > 60000) { lastProgress = Date.now(); log(`progress: ${Math.round((Date.now() - t0) / 60000)} min in, at ${id} ${screen}, ${list.filter((r) => r.ok).length} pass / ${list.filter((r) => !r.ok).length} fail so far`); }
+            step(`screens: ${id} ${screen}`);
             await reset(); await go().catch((e) => log('screen step failed', screen, String(e).slice(0, 120))); await settleOverlay();
             const m = await M.eval(MEASURE).catch((e) => ({ error: String(e) }));
             all[id][screen] = m;
@@ -405,6 +414,7 @@ try {
   }
   await setTheme('dark');
 
+  step('narrow drawer');
   // The Settings list in a narrow window is a drawer over the page: choosing a section (or Back to chats) must close it, or it
   // covers the controls of the page it just opened ('covered: button[Rename ...] under nav[Settings]'). Fast: 720x480 only.
   if (OTHER_SECTIONS && (!ONLY_SCREENS || ONLY_SCREENS.includes('settings-drawer'))) {
@@ -427,6 +437,7 @@ try {
   }
   if (flag('--matrix-only')) throw MATRIX_ONLY;
 
+  step('shortcut tip toast');
   // Shortcut-tip toast (IDX-218): a tip must never cover the composer's Send / Attach row, in short windows too.
   if (OTHER_SECTIONS) {
     await M.send('Emulation.setDeviceMetricsOverride', { width: 0, height: 0, deviceScaleFactor: 1, mobile: false });
@@ -462,6 +473,7 @@ try {
     await reset();
   }
 
+  step('chat columns');
   // Chat columns (ticket 217): 1, 2 and 3 columns of one project, two live sessions at once, Claude and Gemini together, keys,
   // focus, menus, approvals, remembered per window, and the width plan. Wide windows only keep columns that stay >= LAYOUT.columns.minWidth.
   const COLS = LAYOUT.columns;
@@ -630,6 +642,7 @@ try {
     check('columns: renderer heap after 3 streaming columns stays under 400 MB', heap1 === 0 || heap1 < 400 * 1024 * 1024, { before: Math.round(heap0 / 1048576), after: Math.round(heap1 / 1048576) });
   }
 
+  step('chat width');
   // Chat width (ticket 231): Auto / Narrow / Medium / Wide / Full. Every width x window size x sidebars x columns x theme is measured on
   // the real DOM; then the header button, the key, the palette, per-project memory and the window override are driven for real.
   if (!SWEEP_ONLY) {
@@ -809,6 +822,7 @@ try {
     await reset();
   }
 
+  step('display size behaviour');
   // Display size behaviour (ticket 211): Auto by width, keys, the setting, per window.
   const zoomNow = () => M.eval('outerWidth / innerWidth');
   const setWin = async (w, h) => { await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:${w},height:${h}})`); await sleep(900); };
@@ -835,34 +849,50 @@ try {
   await reset();
   }
 
+  step('continuous sweep');
   // Continuous sweep (ticket 211): the window dragged through every width in 80px steps (16:9 from 720x480 to 3840x2160), then
   // every height in 80px steps at a fixed width, on three screens, at DPR 1 and 2 (every 4th step at DPR 2). Each size audits the
   // real layout (page scroll, off-screen content, clipped text, spill, overlap, squeezed or covered controls) and menu anchoring.
   if ((!flag('--quick') || flag('--sweep')) && !flag('--no-sweep') && !WIDTH_ONLY) {
     await M.eval(AUDIT);
     const audit = async () => {
-      const r = await M.eval('JSON.stringify({ vw: innerWidth, out: window.__la(), menus: [...document.querySelectorAll("[role=menu]")].map((m) => { const b = m.getBoundingClientRect(); return b.width > 0 && !(b.left >= -1 && b.right <= innerWidth + 1 && b.bottom <= innerHeight + 1 && b.top >= 0); }).filter(Boolean).length })').then(JSON.parse);
+      const r = await M.eval('JSON.stringify({ vw: innerWidth, out: window.__la(), menus: [...document.querySelectorAll("[role=menu]")].map((m) => { const b = m.getBoundingClientRect(); return b.width > 0 && !(b.left >= -1 && b.right <= innerWidth + 1 && b.bottom <= innerHeight + 1 && b.top >= 0)? { l: Math.round(b.left), t: Math.round(b.top), r: Math.round(b.right), b: Math.round(b.bottom), vh: innerHeight, mh: m.style.maxHeight, sh: m.scrollHeight } : null; }).filter(Boolean) })').then(JSON.parse);
       const bad = CATS.filter((c) => c !== 'glass').flatMap((c) => r.out[c].slice(0, 2).map((x) => `${c}: ${x}`));
-      return { vw: r.vw, bad: r.menus ? [...bad, `menu outside the window x${r.menus}`] : bad };
+      return { vw: r.vw, bad: r.menus.length ? [...bad, `menu outside the window x${r.menus.length} ${JSON.stringify(r.menus[0])}`] : bad };
+    };
+    // IDX-273: a menu pops in with an animation and is placed after it is measured; under load 250 ms was not always enough, and the
+    // audit caught it mid-way ("menu outside the window" that a second look never reproduced). Wait until its box stops moving.
+    const menuSettled = async () => {
+      let prev = ''; let same = 0;
+      for (let i = 0; i < 40 && same < 2; i++) {
+        await sleep(100);
+        const cur = await M.eval(`JSON.stringify([...document.querySelectorAll('[role=menu]')].map((m) => { const r = m.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round); }))`);
+        same = cur === prev && cur !== '[]' ? same + 1 : 0; prev = cur;
+      }
     };
     const SWEEP_SCREENS = [
       ['chat + panel', async () => { await openChat('chat-claude'); if (!(await M.eval(`!!document.querySelector('[role=tablist][aria-label=Panel]')`))) await click('Toggle right panel'); await sleep(250); }],
       // ticket 217: three chats in columns (the row steps down to what fits), panel closed.
       ['chat columns', async () => { await openChat('chat-claude'); await M.eval(`(() => { const t = window.__idxTest; const s = t.getState(); const p = s.activeProjectId; if (s.rightPanel.open) t.actions.togglePanel(); t.setState({ columns: { ...s.columns, [p]: { slots: ['chat-claude', 'chat-gemini', 'chat-m0'], focus: 0 } } }); })()`); await sleep(450); }],
       ['home', async () => { await click('^Home$'); await sleep(250); }],
-      ['project menu', async () => { await openChat('chat-claude'); await M.eval(`(() => { const r = document.querySelector('[data-project-open]'); const b = r?.getBoundingClientRect(); r?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: b.left + 20, clientY: b.top + 8 })); })()`); await sleep(250); }],
+      // IDX-273: right-click a row that is on screen. In a 480 px window the sidebar list can have the row below the fold (the failing run's menu was
+      // anchored at y~650 in a 480 px window: a click no user can make), so it is scrolled into view first.
+      ['project menu', async () => { await openChat('chat-claude'); await M.eval(`document.querySelector('[data-project-open]')?.scrollIntoView({ block: 'nearest' })`); await sleep(150); await M.eval(`(() => { const r = document.querySelector('[data-project-open]'); const b = r?.getBoundingClientRect(); r?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: b.left + 20, clientY: b.top + 8 })); })()`); await menuSettled(); }],
     ];
     const sizes = [];
     for (let w = 720, i = 0; w <= 3840; w += 80, i++) sizes.push([w, Math.max(480, Math.min(2160, Math.round((w * 9) / 16))), i]);
     for (let h = 480, i = 0; h <= 2160; h += 80, i++) sizes.push([1440, h, i]);
     const failures = {};
     let audits = 0;
+    const only = args.find((a) => a.startsWith('--sweep-sizes='))?.slice(14).split(',').map((z) => z.split('x').map(Number)); // e.g. --sweep-sizes=1440x480: re-check one failing size alone
     for (const [w, h, i] of sizes) {
+      if (only && !only.some(([ow, oh]) => ow === w && oh === h)) continue;
       if (Date.now() - lastProgress > 60000) { lastProgress = Date.now(); log(`progress: ${Math.round((Date.now() - t0) / 60000)} min in, sweep size ${sizes.findIndex((z) => z[0] === w && z[1] === h && z[2] === i) + 1}/${sizes.length} (${w}x${h}), ${audits} audits, ${Object.keys(failures).length} failing`); }
       await setWin(w, h);
       for (const dpr of i % 4 === 0 ? [1, 2] : [1]) {
         await M.send('Emulation.setDeviceMetricsOverride', { width: 0, height: 0, deviceScaleFactor: dpr, mobile: false });
         for (const [name, go] of SWEEP_SCREENS) {
+          step(`sweep: ${name} ${w}x${h}@${dpr}`);
           await reset(); await go().catch(() => undefined);
           if (await click('^Turn off all hints$')) await sleep(250); // a shortcut tip is a toast over the composer: not the layout under test
           await M.eval(`document.querySelectorAll('[role=status] button[aria-label=Dismiss]').forEach((b) => b.click())`); await sleep(350); // and so is the "hints are off" toast it leaves

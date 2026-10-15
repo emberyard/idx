@@ -27,7 +27,8 @@ const PORT0 = Number(process.env.IDX_LIVE_PORT ?? 9471); // other agents run liv
 const PORTS = { cdp: PORT0, inspector: PORT0 + 1 };
 const { list, check } = results();
 const chatShown = (st, title) => !!st && st.view && st.viewKind === 'session' && !st.home && !st.quickHome && st.composer && st.text.includes(title);
-const ready = (c) => until('window ready', () => c.eval(`!!window.idx && (!!document.querySelector('[data-placement], [data-home], [data-testid=view-window]') || /open in its own window/i.test(document.body.innerText)) && !document.querySelector('[aria-label^="Starting"]')`))
+const LAUNCH_MS = Number(process.env.IDX_LIVE_LAUNCH_MS ?? 60000); // IDX-273: a cold window under load (other live runs, builds) can take well over the 20 s default
+const ready = (c) => until('window ready', () => c.eval(`!!window.idx && (!!document.querySelector('[data-placement], [data-home], [data-testid=view-window]') || /open in its own window/i.test(document.body.innerText)) && !document.querySelector('[aria-label^="Starting"]')`), LAUNCH_MS)
   .catch(async (err) => { throw new Error(`${err.message}; window shows ${JSON.stringify(await c.eval(STATE).catch(() => null))}; html ${await c.eval('document.body.innerHTML.slice(0, 400)').catch(() => '')}`); });
 
 /** Watches a window for `ms` while `during` runs (moves/resizes): every sample must show the chat. */
@@ -57,8 +58,8 @@ let placementExpected = null;
 try {
   // ---------- first launch ----------
   run = await launch(DIR, PORTS);
-  const first = (await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]));
-  const M = await rendererFor(PORTS, first.id);
+  const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0], LAUNCH_MS);
+  const M = await rendererFor(PORTS, first.id, LAUNCH_MS);
   await ready(M);
   check('startup: first window interactive', true, { ms: Date.now() - run.t0 });
   const host = await hostRpc(DIR);
@@ -88,7 +89,7 @@ try {
   };
   for (const [name, s, title] of [['alpha', s1, 'Alpha chat one'], ['beta', s2, 'Beta chat two'], ['alpha', s1, 'Alpha chat one']]) {
     const clicked = await openChat(name, s.id);
-    const st = await until(`main shows ${title}`, async () => { const v = await M.eval(STATE); return !v.home && v.composer && v.text.includes(title) ? v : null; }, 8000).catch((e) => String(e));
+    const st = await until(`main shows ${title}`, async () => { const v = await M.eval(STATE); return !v.home && v.composer && (v.main ?? v.text).includes(title) ? v : null; }, 8000).catch((e) => String(e));
     check(`switch: sidebar → ${title}`, clicked && typeof st === 'object', st);
   }
   const openQuick = async () => {
@@ -97,7 +98,7 @@ try {
     return M.eval(`(() => { const b = ${row}; if (b) b.click(); return !!b; })()`);
   };
   await openQuick();
-  const qst = await until('main shows quick chat', async () => { const v = await M.eval(STATE); return v.composer && v.text.includes('Quick chat three') ? v : null; }, 8000).catch((e) => String(e));
+  const qst = await until('main shows quick chat', async () => { const v = await M.eval(STATE); return v.composer && (v.main ?? v.text).includes('Quick chat three') ? v : null; }, 8000).catch((e) => String(e));
   check('switch: sidebar → quick chat', typeof qst === 'object', qst);
   await M.shot(join(OUT, 'main-quick-chat.png'));
 
@@ -107,7 +108,7 @@ try {
   let before = await windowIds(run.main);
   const ra = await M.eval(`window.idx.views.popOut({ kind: 'session', projectId: ${JSON.stringify(p2.id)}, ref: { sessionId: ${JSON.stringify(s2.id)} } })`);
   const aId = await newWindowId(run.main, before);
-  const A = await rendererFor(PORTS, aId);
+  const A = await rendererFor(PORTS, aId, LAUNCH_MS);
   await ready(A);
   let h = await holdsChat(A, 'Beta chat two', moveAndResize(run.main, aId));
   check('pop-out (main window project chat): shows the chat while moved and resized', h.ok, h.bad ?? h.last);
@@ -125,12 +126,12 @@ try {
 
   // ---------- pop-out B: a quick chat ----------
   await openQuick();
-  await until('main shows the quick chat', async () => { const v = await M.eval(STATE); return v.composer && v.text.includes('Quick chat three'); }, 8000);
+  await until('main shows the quick chat', async () => { const v = await M.eval(STATE); return v.composer && (v.main ?? v.text).includes('Quick chat three'); }, 8000);
   await sleep(500);
   before = await windowIds(run.main);
   await M.eval(`window.idx.views.popOut({ kind: 'session', projectId: ${JSON.stringify(q.session.projectId)}, ref: { sessionId: ${JSON.stringify(q.session.id)} } })`);
   const bId = await newWindowId(run.main, before);
-  const B = await rendererFor(PORTS, bId);
+  const B = await rendererFor(PORTS, bId, LAUNCH_MS);
   await ready(B);
   h = await holdsChat(B, 'Quick chat three', moveAndResize(run.main, bId));
   check('pop-out (quick chat): shows the chat while moved and resized', h.ok, h.bad ?? h.last);
@@ -139,13 +140,13 @@ try {
   before = await windowIds(run.main);
   const op = await M.eval(`window.idx.window.openPlace(${JSON.stringify(p3.id)}, { newWindow: true, sessionId: ${JSON.stringify(s3.id)} })`);
   const pwId = await newWindowId(run.main, before);
-  const PW = await rendererFor(PORTS, pwId);
+  const PW = await rendererFor(PORTS, pwId, LAUNCH_MS);
   await ready(PW);
   await sleep(800);
   before = await windowIds(run.main);
   await PW.eval(`window.idx.views.popOut({ kind: 'session', projectId: ${JSON.stringify(p3.id)}, ref: { sessionId: ${JSON.stringify(s3.id)} } })`);
   const cId = await newWindowId(run.main, before);
-  const C = await rendererFor(PORTS, cId);
+  const C = await rendererFor(PORTS, cId, LAUNCH_MS);
   await ready(C);
   h = await holdsChat(C, 'Gamma chat four', moveAndResize(run.main, cId));
   check('pop-out (from a project window): shows the chat while moved and resized', h.ok, h.bad ?? h.last);
@@ -295,7 +296,7 @@ try {
     before = await windowIds(run.main);
     await M.eval(`window.idx.views.popOut({ kind: 'session', projectId: ${JSON.stringify(p1.id)}, ref: { sessionId: ${JSON.stringify(s1.id)} } })`);
     const popId = await newWindowId(run.main, before);
-    const POP = await rendererFor(PORTS, popId);
+    const POP = await rendererFor(PORTS, popId, LAUNCH_MS);
     await ready(POP);
     await sleep(500);
     await cmdWInPage(POP);
@@ -312,7 +313,7 @@ try {
     before = await windowIds(run.main);
     await M.eval(`window.idx.window.openPlace(${JSON.stringify(p4.id)}, { newWindow: true, sessionId: ${JSON.stringify(s4.id)} })`);
     const dwId = await newWindowId(run.main, before);
-    const DW = await rendererFor(PORTS, dwId);
+    const DW = await rendererFor(PORTS, dwId, LAUNCH_MS);
     await ready(DW);
     // Ticket 165: only a LOCKED project window closes with its last tab (an unlocked one stays on the empty state).
     await run.main.eval(`__idxWindows.setLocked(${JSON.stringify(dwId)}, true)`);
@@ -450,7 +451,7 @@ try {
     // 4. open elsewhere = focus (never a copy); moving into a locked window asks to unlock, in that window.
     const r4 = await place(pc.id, first.id, 'default');
     check('placement: a project open elsewhere is focused, never duplicated', r4.windowId === w2 && r4.here === false && (await holders(pc.id)).join() === w2, r4);
-    const W2 = await rendererFor(PORTS, w2);
+    const W2 = await rendererFor(PORTS, w2, LAUNCH_MS);
     await ready(W2);
     const mv = await move(pb.id, w2);
     const asked = await until('unlock question', () => W2.eval(`/Unlock this window to add it\\?/.test(document.body.innerText)`), 6000).catch(() => false);
@@ -475,8 +476,9 @@ try {
 
   // ---------- ticket 182: which project am I in, and switching ----------
   {
-    const sw = await M.eval(`(() => { const b = document.querySelector('[data-project-switcher]'); const d = b?.querySelector('[data-accent-dot]'); return b ? { text: b.innerText.trim(), dot: d?.style.backgroundColor ?? '', chevron: !!b.querySelector('svg') } : null; })()`);
-    check('switcher: the header names the project in front with an accent dot and a chevron', !!sw && sw.text.length > 0 && /--idx-project-[1-7]/.test(sw.dot) && sw.chevron, sw);
+    // IDX-230 (#123) removed the header's second project tab (the switcher button): the project in front is the selected tab in the top strip, once.
+    const sw = await M.eval(`(() => { const t = document.querySelector('[role=tab][aria-selected=true]'); const l = t?.querySelector('[data-tab-label]'); return { tab: l ? l.innerText.trim() : null, icon: !!t?.querySelector('svg'), oldButton: !!document.querySelector('[data-project-switcher]') }; })()`);
+    check('switcher: the project in front is the selected top-strip tab (name + icon), with no second switcher button', !!sw.tab && sw.icon && !sw.oldButton, sw);
     const key = (type) => M.send('Input.dispatchKeyEvent', { type, key: 'p', code: 'KeyP', modifiers: 4, windowsVirtualKeyCode: 80 });
     await key('rawKeyDown'); await key('keyUp');
     const opened = await until('quick switcher', () => M.eval(`!!document.querySelector('input[aria-label="Switch to a project or chat"]')`), 4000).catch(() => false);
@@ -485,9 +487,9 @@ try {
     await M.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
     await M.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
     await sleep(400);
-    await M.eval(`document.querySelector('[data-project-switcher]')?.click()`);
-    const viaButton = await until('switcher via button', () => M.eval(`!!document.querySelector('input[aria-label="Switch to a project or chat"]')`), 4000).catch(() => false);
-    check('the header switcher button opens the same quick switcher', viaButton);
+    await M.eval(`document.querySelector('button[aria-label="Search projects, chats and commands"]')?.click()`);
+    const viaButton = await until('palette via the top-bar Search button', () => M.eval(`!!document.querySelector('input[aria-label="Search projects, chats and commands"]') && [...document.querySelectorAll('[role=option]')].length > 0`), 4000).catch(() => false);
+    check('the top-bar Search button opens the palette (projects, chats and commands)', viaButton);
     await M.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
     await M.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
     await sleep(300);
@@ -531,7 +533,7 @@ try {
     check('relaunch: no project is in two windows', new Set(dup).size === dup.length, now);
   }
   if (restored) {
-    const R = await rendererFor(PORTS, restored.id);
+    const R = await rendererFor(PORTS, restored.id, LAUNCH_MS);
     await ready(R);
     h = await holdsChat(R, 'Gamma chat four', moveAndResize(run.main, restored.id));
     check('relaunch: the restored pop-out shows its chat while moved and resized', h.ok, h.bad ?? h.last);
@@ -540,7 +542,7 @@ try {
     const vR = (await host2.call('view.list', {})).find((v) => v.ref.sessionId === s3.id);
     check('relaunch: Go there focuses the restored pop-out', vR && await R.eval(`window.idx.views.focus(${JSON.stringify(vR.id)})`) === true, vR);
     const homeWin = (await run.main.eval('__idxWindows.list()')).find((w) => w.id === vR?.homeWindowId);
-    const HW = homeWin ? await rendererFor(PORTS, homeWin.id) : null;
+    const HW = homeWin ? await rendererFor(PORTS, homeWin.id, LAUNCH_MS) : null;
     if (HW) await ready(HW);
     const hwSt = HW ? await HW.eval(STATE) : null;
     check('relaunch: the home window shows the stub for the popped chat', hwSt?.stub, hwSt);
