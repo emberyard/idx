@@ -121,7 +121,7 @@ describe('ticket 76 sidebar windows', () => {
     s.projects.p400 = { ...s.projects.p400!, pinned: true, pinRank: 1 };
     const { user, store } = renderWithIdx(<Sidebar />, { state: { ...ready, ...s, activeProjectId: 'p1', windowProjectIds: ['p1'] } });
     expect(within(screen.getByRole('list', { name: 'Pinned projects' })).getAllByRole('listitem').map((li) => li.getAttribute('data-project-row'))).toEqual(['p400']);
-    expect(within(screen.getByRole('list', { name: 'Active projects' })).getAllByRole('listitem')).toHaveLength(LISTS.sidebarActiveProjects);
+    expect(within(screen.getByRole('list', { name: 'Active projects' })).getAllByRole('listitem')).toHaveLength(LISTS.sidebarActiveProjects - 1); // the project in front is "This project"
     await user.click(screen.getByRole('button', { name: /All projects…/ }));
     expect(store.getState()).toMatchObject({ activeProjectId: null, view: 'chat', paletteOpen: false });
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -147,7 +147,7 @@ describe('ticket 76 sidebar windows', () => {
   it('a project menu pins to the top and reorders pinned projects', async () => {
     const s = seed(3, 3);
     const { user, client, store } = renderWithIdx(<Sidebar />, { state: { ...ready, ...s } });
-    const row = screen.getByRole('button', { name: /^project-001/ });
+    const row = screen.getByRole('button', { name: /^(Needs you|Working|Idle) ?project-001/ });
     row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
     await user.click(await screen.findByRole('menuitem', { name: 'Pin to top' }));
     expect(client.calls).toContainEqual({ method: 'project.setPinned', params: { projectId: 'p1', pinned: true } });

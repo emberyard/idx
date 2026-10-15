@@ -1,5 +1,5 @@
 import { DAY_MS, keysFor, LISTS } from '#config';
-import { ChevronRight, Plus } from 'lucide-react';
+import { ChevronRight, Pin, Plus } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import type { Project } from '../host/rpc';
 import { preload } from '../host/preload';
@@ -12,6 +12,7 @@ import { formatAge, formatShortcut } from '../lib/format';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { chatSections, projectLabel, projectChats, projectSummary, selectActiveSessionId } from '../store/selectors';
 import { Badge, StatusGlyph, Truncate } from '../ui';
+import { glyphFor } from './status';
 import { InlineEdit } from '../ui/InlineEdit';
 import { PROJECT_MIME } from '../shell/drag';
 import { RowActions, disarmDrag, pressToDrag } from './RowActions';
@@ -51,11 +52,10 @@ export function ProjectRow({ project, now, pin }: { project: Project; now: numbe
   const open = (e: { metaKey: boolean; altKey: boolean }) => {
     if (e.metaKey) { void actions.openProjectWindow(project.id); return; }
     if (e.altKey) { void actions.bringProjectHere(project.id); return; }
-    actions.toggleExpanded(project.id, true);
     void actions.openChat(project.id);
   };
-  // Waiting: the count badge says it (no second marker); working: the dot.
-  const status = summary.status === 'working' ? { kind: 'working' as const, label: 'Working' } : null;
+  // ticket 295: a closed line = status dot (Needs you / Working / Idle, hover says which), name, chats waiting on you, time.
+  const dot = glyphFor(summary.status === 'waiting' ? 'needs_you' : summary.status === 'working' ? 'working' : 'idle');
   if (renaming) {
     return (
       <li className="flex min-h-row-slim items-center px-1">
@@ -83,11 +83,13 @@ export function ProjectRow({ project, now, pin }: { project: Project; now: numbe
             onContextMenu={(e) => { e.preventDefault(); setMenuOpen(true); }}
             onKeyDown={(e) => { if (isContextMenuKey(e)) { e.preventDefault(); setMenuOpen(true); } }}
             className="flex min-h-row-slim min-w-0 flex-1 items-center gap-1.5 py-1.5 pr-2.5 text-left">
+            <StatusGlyph kind={dot.kind} label={dot.label} />
             <Truncate text={projectLabel(project)} className="text-sm font-medium text-sidebar-foreground" />
             <SandboxBadge project={project} />
-            {status ? <StatusGlyph kind={status.kind} label={status.label} /> : null}
-            <span className="ml-auto flex min-w-13 shrink-0 items-center justify-end gap-1 text-xs tabular-nums text-sidebar-muted-foreground transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0">
-              {summary.waiting > 0 ? <Badge tone="warning"><span aria-label={`${summary.waiting} waiting on you`}>{summary.waiting}</span></Badge> : formatAge(now - summary.lastAt)}
+            {project.pinned ? <Pin aria-label="Pinned" className="size-icon-status shrink-0 text-sidebar-muted-foreground" /> : null}
+            <span className="ml-auto flex min-w-13 shrink-0 items-center justify-end gap-1.5 text-xs tabular-nums text-sidebar-muted-foreground transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0">
+              {summary.waiting > 0 ? <Badge tone="warning"><span aria-label={`${summary.waiting} waiting on you`}>{summary.waiting}</span></Badge> : null}
+              {formatAge(now - summary.lastAt)}
             </span>
           </button>
         </div>
