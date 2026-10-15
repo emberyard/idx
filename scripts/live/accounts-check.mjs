@@ -1,0 +1,134 @@
+#!/usr/bin/env node
+// Accounts sign-in live check (ticket 274): run before a release that touches Settings ▸ Accounts, sign-in or terminals.
+//
+//   node scripts/live/accounts-check.mjs      (pnpm live:accounts)
+//
+// Hidden scratch IDX Dev (fake `claude` from scripts/live/fake-claude-auth.mjs, scratch data dir and HOME, CDP only). NO real
+// sign-in, browser or Keychain: the fake "login" is a file in the account's folder. Drives the real UI:
+//   a second account named "Claude account 2" (a second "Personal" and a shared folder are refused) -> Check says Not signed in
+//   with a time -> Sign in opens the terminal INSIDE the row (instruction, link buttons) -> the fake login succeeds after a delay ->
+//   the window checks by itself -> "Signed in as second@example.com" -> a failing login ends with a plain reason + Retry;
+//   a slow status shows Timed out + Retry; Diagnose lists the facts; removing an account closes its sign-in.
+// Exit 0 only when every check passes.
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until } from './lib.mjs';
+
+const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-accounts-scratch-')));
+const PORT_OFFSET = Number(process.env.IDX_LIVE_PORT_OFFSET ?? 0);
+const PORTS = { cdp: 9531 + PORT_OFFSET, inspector: 9532 + PORT_OFFSET };
+const { list, check } = results();
+const BIN = join(DIR, 'bin');
+mkdirSync(BIN, { recursive: true });
+writeFileSync(join(BIN, 'claude'), `#!${process.execPath}\n${readFileSync(join(ROOT, 'scripts/live/fake-claude-auth.mjs'), 'utf8').replace(/^#!.*\n/, '')}`);
+chmodSync(join(BIN, 'claude'), 0o755);
+const scenario = (c) => writeFileSync(join(DIR, 'auth-control.json'), JSON.stringify(c));
+scenario({ login: 'succeed', delayMs: 7000 });
+
+let run;
+try {
+  run = await launch(DIR, PORTS, { IDX_CLAUDE_PATH: join(BIN, 'claude') });
+  const host = await hostRpc(DIR);
+  // ---- host guards: names and folders
+  const a = await host.call('account.create', { kind: 'claude-subscription', label: 'Claude account 2', config: {} });
+  const err = (p) => host.call('account.create', p).then(() => null, (e) => String(e.message));
+  check('a second "Personal" is refused', /already have an account called "Personal"/.test((await err({ kind: 'claude-subscription', label: 'personal', config: {} })) ?? ''));
+  check('the same folder twice is refused', /already used by "Claude account 2"/.test((await err({ kind: 'claude-subscription', label: 'Again', config: { configDir: a.folder } })) ?? ''));
+  check('the account folder exists with its row', existsSync(a.folder) && (await host.call('profile.list', {})).some((p) => p.id === a.id));
+
+  const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
+  const M = await rendererFor(PORTS, first.id);
+  await until('app ready', () => M.eval(`!document.querySelector('[aria-label^="Starting"]')`));
+  await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: ',', metaKey: true, bubbles: true }))`);
+  await sleep(600);
+  const click = (re) => M.eval(`(() => { const b = [...document.querySelectorAll('button')].find((b) => new RegExp(${JSON.stringify(re)}).test((b.getAttribute('aria-label') || b.innerText || '').trim())); if (b) b.click(); return !!b; })()`);
+  await until('Accounts page', async () => { await click('^Accounts'); return M.eval(`!!document.querySelector('[data-account]')`); }, 10000);
+  const rowOf = `[...document.querySelectorAll('[data-account]')].find((r) => r.querySelector('[data-testid=account-name]')?.innerText === 'Claude account 2')`;
+  const inRow = (expr) => M.eval(`(() => { const row = ${rowOf}; return row ? (${expr}) : null; })()`);
+  const rowText = () => inRow(`row.innerText.replace(/\\s+/g, ' ')`);
+  const clickInRow = (re) => inRow(`(() => { const b = [...row.querySelectorAll('button')].find((b) => new RegExp(${JSON.stringify(re)}).test((b.getAttribute('aria-label') || b.innerText || '').trim())); if (b) b.click(); return !!b; })()`);
+
+  // ---- Check
+  await until('first check done', async () => /Not signed in/.test((await rowText()) ?? ''), 15000);
+  check('Check: Not signed in, with when it was checked and how long', /Not signed in · checked .+ in \d/.test(await rowText()), await rowText());
+  await clickInRow('^Check Claude account 2');
+  const sawChecking = await until('checking visible', async () => (await inRow(`!!row.querySelector('[data-testid=account-checking]')`)) || /checked/.test((await rowText()) ?? '') && false, 1500, 40).catch(() => false);
+  log('checking state seen while running:', !!sawChecking); // a 0.1 s fake can finish first; the renderer test pins it
+  check('Check answers again (never silent)', await until('answered', async () => /Not signed in · checked/.test((await rowText()) ?? ''), 8000).catch(() => false));
+
+  // ---- Sign in (succeeds after 2.5 s)
+  await clickInRow('^Sign in Claude account 2$');
+  const panel = await until('sign-in panel in the row', async () => inRow(`row.querySelector('[data-testid=signin-panel]')?.innerText.replace(/\\s+/g, ' ') ?? null`), 8000).catch(() => null);
+  check('Sign in opens the panel inside the row with the instruction', !!panel && panel.includes('Finish signing in in your browser. If the CLI shows a code, paste it here. This window will check automatically when you are done.'), panel);
+  const termId = await inRow(`row.querySelector('[data-testid=signin-panel]')?.getAttribute('data-terminal-id') ?? null`);
+  const screenText = () => M.eval(`(window.__idxTerm?.inspect(${JSON.stringify(termId)})?.lines ?? []).join('\\n')`);
+  const seen = await until('fake CLI output in the terminal', async () => /Opening browser|Paste code/.test((await screenText()) ?? ''), 10000).catch(() => false);
+  const term = await screenText();
+  check('the terminal runs the fake `claude auth login` and shows its output', !!seen, term);
+  check('the terminal is visible in the row, not in a hidden panel', await inRow(`(() => { const r = row.querySelector('[data-testid=terminal-view]')?.getBoundingClientRect(); return !!r && r.width > 100 && r.height > 50; })()`));
+  const link = await until('link button enabled', () => inRow(`(() => { const b = [...row.querySelectorAll('button')].find((b) => /Open sign-in link in my browser/.test(b.innerText)); return !!b && !b.disabled; })()`), 8000).catch(() => false);
+  check('"Open sign-in link in my browser" is offered once the CLI printed a link', !!link);
+  check('"Show sign-in terminal" / "Hide terminal" is reachable', (await inRow(`/Hide terminal|Show sign-in terminal/.test(row.innerText)`)) === true);
+  const ok = await until('Signed in as', async () => /Signed in as second@example\.com/.test((await inRow(`row.querySelector('[data-testid=signin-phase]')?.innerText ?? ''`)) ?? ''), 20000).catch(() => false);
+  check('after the login process exits: "Signed in as second@example.com" (automatic re-check)', !!ok, await rowText());
+  check('the credentials really landed in the account folder, not elsewhere', existsSync(join(a.folder, '.fake-auth.json')));
+  await clickInRow('^Done$');
+  check('the row now says Signed in with plan and email', await until('row signed in', async () => /Signed in/.test((await rowText()) ?? '') && /sec…@example\.com/.test((await rowText()) ?? ''), 8000).catch(() => false), await rowText());
+
+  // ---- Sign out then a failing login
+  await clickInRow('^Signed in: Claude account 2');
+  await until('menu', () => M.eval(`!!document.querySelector('[role=menuitem]')`), 4000);
+  await M.eval(`[...document.querySelectorAll('[role=menuitem]')].find((e) => /Sign out/.test(e.innerText))?.click()`);
+  check('Sign out: signed out by the CLI\'s own logout, panel says so', await until('signed out', async () => /Signed out\./.test((await inRow(`row.querySelector('[data-testid=signin-phase]')?.innerText ?? ''`)) ?? ''), 15000).catch(() => false));
+  await clickInRow('^Done$');
+  scenario({ login: 'fail', delayMs: 800 });
+  await until('Sign in button back', async () => (await clickInRow('^Sign in Claude account 2$')), 8000);
+  const failed = await until('failure shown', async () => /code 1\) but the CLI still says not signed in/.test((await inRow(`row.querySelector('[data-testid=signin-phase]')?.innerText ?? ''`)) ?? ''), 20000).catch(() => false);
+  check('a failing login ends with a plain reason, exit code, Retry and Diagnose', !!failed && (await inRow(`/Retry/.test(row.innerText) && /Diagnose/.test(row.innerText)`)) === true, await rowText());
+  const failedId = await inRow(`row.querySelector('[data-testid=signin-panel]')?.getAttribute('data-terminal-id') ?? null`);
+  check('the failed login\'s terminal stays so its message can be read', /Login failed: access denied/.test((await M.eval(`(window.__idxTerm?.inspect(${JSON.stringify(failedId)})?.lines ?? []).join('\\n')`)) ?? ''));
+  scenario({ login: 'succeed', delayMs: 800 });
+  await clickInRow('^Retry$');
+  check('Retry runs the sign-in again and succeeds', await until('retry ok', async () => /Signed in as second@example\.com/.test((await inRow(`row.querySelector('[data-testid=signin-phase]')?.innerText ?? ''`)) ?? ''), 20000).catch(() => false));
+  await clickInRow('^Done$');
+
+  // ---- slow status -> Timed out + Retry
+  scenario({ login: 'succeed', statusHangMs: 12000 });
+  await clickInRow('^Check Claude account 2');
+  const slow = await until('timed out shown', async () => /Timed out/.test((await rowText()) ?? '') && /did not answer in 8 s/.test((await rowText()) ?? ''), 20000).catch(() => false);
+  check('a slow status shows "Timed out … did not answer in 8 s" with Retry', !!slow && (await inRow(`!![...row.querySelectorAll('button')].find((b) => /Retry check/.test(b.getAttribute('aria-label') ?? ''))`)) === true, await rowText());
+  scenario({ login: 'succeed' });
+  await clickInRow('^Retry check Claude account 2');
+  check('Retry (patient) then answers', await until('retry answered', async () => /Signed in/.test((await rowText()) ?? '') && !/Timed out/.test((await rowText()) ?? ''), 20000).catch(() => false));
+
+  // ---- Diagnose
+  await clickInRow('^Diagnose Claude account 2');
+  const diag = await until('diagnose text', () => M.eval(`document.querySelector('[data-testid=diagnose-text]')?.innerText ?? null`), 20000).catch(() => null);
+  check('Diagnose lists folder, CLI version, status exit code and where the login lives, with no secrets', !!diag && diag.includes(a.folder) && /version 2\.1\.295/.test(diag) && /Status check: exit 0/.test(diag) && /Keychain/.test(diag) && !/sk-ant|Bearer/.test(diag), diag);
+  await M.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /^Close$/.test(b.innerText))?.click()`);
+
+  // ---- removing an account closes its sign-in
+  scenario({ login: 'succeed', delayMs: 30000 });
+  await clickInRow('^Signed in: Claude account 2');
+  await until('menu', () => M.eval(`!!document.querySelector('[role=menuitem]')`), 4000);
+  await M.eval(`[...document.querySelectorAll('[role=menuitem]')].find((e) => /Switch account/.test(e.innerText))?.click()`);
+  await until('second sign-in running', async () => /Waiting for you/.test((await inRow(`row.querySelector('[data-testid=signin-phase]')?.innerText ?? ''`)) ?? ''), 10000);
+  await clickInRow('^Edit Claude account 2');
+  await until('Remove button', () => clickInRow('^Remove…'), 5000);
+  await until('confirm dialog', () => M.eval(`!!document.querySelector('[role=dialog]')`), 5000);
+  await M.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /^Remove$/.test(b.innerText))?.click()`);
+  await until('row gone', async () => !(await M.eval(`!!(${rowOf})`)), 12000).catch(() => null);
+  check('removing the account removes its sign-in panel too (no orphan terminal)', !(await M.eval(`!!document.querySelector('[data-testid=signin-panel]')`)));
+  check('the account is gone from the host as well', !(await host.call('profile.list', {})).some((p) => p.id === a.id));
+  host.close();
+} catch (e) {
+  check('script ran to the end', false, String(e.stack ?? e).slice(0, 600));
+} finally {
+  await run?.close().catch(() => undefined);
+  const stray = killLeftovers(DIR);
+  check('no process left behind', stray.length === 0, stray.map((r) => r.command.slice(0, 120)));
+  const failed = list.filter((r) => !r.ok);
+  log(failed.length === 0 ? `ALL ${list.length} CHECKS PASSED` : `${failed.length} of ${list.length} FAILED`);
+  process.exit(failed.length === 0 ? 0 : 1);
+}

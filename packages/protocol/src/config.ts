@@ -2703,9 +2703,11 @@ export const ACCOUNTS = {
     claudeInstruction: 'Finish signing in in your browser. If the CLI shows a code, paste it here. This window will check automatically when you are done.',
     claudeBrowserHint: 'If your browser did not open, press c in the terminal to copy the login link.',
     geminiInstruction: 'Choose "Sign in with Google" below and finish in your browser. When you close Gemini, this window checks automatically; you can also press Check now.',
-    honestNote: "Sign-in uses the CLI's own login. IDX never sees the token.",
-    credentialsNote: "On a Mac the Claude CLI keeps the login in the Keychain, in an entry named for this account's folder; if the Keychain refuses the write, it keeps a credentials file inside the folder instead. IDX opens neither.",
-    geminiCredentialsNote: "The Gemini CLI keeps its Google sign-in in this account's own folder (or the Keychain). IDX opens neither, only the account email the CLI caches beside them.",
+    /** The terminal output kept to look for the sign-in link (it may wrap over a few lines). */
+    linkScanChars: 4000,
+    honestNote: `Sign-in uses the CLI's own login. ${PRODUCT_NAME} never sees the token.`,
+    credentialsNote: `On a Mac the Claude CLI keeps the login in the Keychain, in an entry named for this account's folder; if the Keychain refuses the write, it keeps a credentials file inside the folder instead. ${PRODUCT_NAME} opens neither.`,
+    geminiCredentialsNote: `The Gemini CLI keeps its Google sign-in in this account's own folder (or the Keychain). ${PRODUCT_NAME} opens neither, only the account email the CLI caches beside them.`,
     /** Files named in Diagnose when present (names only; never a login file). */
     folderFiles: ['.claude.json', 'projects', 'sessions', '.gemini'] as readonly string[],
     /** A secret-looking run of characters in a CLI message (sk-ant-…, a JWT, a long token) is replaced before it is shown. */

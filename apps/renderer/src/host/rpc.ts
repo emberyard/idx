@@ -223,6 +223,7 @@ export interface RpcMap {
   'account.delete': { params: { id: string }; result: void };
   'account.status': { params: { id: string; patient?: boolean }; result: AccountStatus };
   /** ticket 274: the persisted last check of every account. */
+  'terminal.close': { params: { terminalId: string }; result: void };
   'account.lastStatus': { params: Empty; result: AccountStatus[] };
   /** ticket 274: Diagnose (no secrets). */
   'account.diagnose': { params: { id: string }; result: AccountDiagnosis };
