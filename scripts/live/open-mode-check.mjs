@@ -1,0 +1,152 @@
+#!/usr/bin/env node
+// Open mode check (IDX-293): live, hidden, scratch. Run after `pnpm build`:
+//
+//   node scripts/live/open-mode-check.mjs [outDir]
+//
+// A hidden scratch IDX Dev with a fake claude (scripts/live/fake-claude-sdk.mjs); never the user's data, Keychain, CLIs or screen.
+// "Same as last time" (the default for how new chats open, Settings > General > Open new chats as):
+//   1. A project with no history: New chat is the chat view (a draft), no terminal.
+//   2. Start one in the Claude terminal: the project now remembers Terminal; the next New chat in it is a terminal
+//      (a new chat, the first one untouched).
+//   3. Switch that chat back with Chat | Terminal in its header: the next New chat is a draft again; nothing is switched on the chats already open.
+//   4. Switch to Terminal again, QUIT and relaunch the same data: still remembered, the next New chat is a terminal.
+//   5. Another project has its own memory (no history: Chat).
+//   6. The chat menu says why ("Opens as ... same as last time in this project") and Always Chat beats the memory.
+// Exit 0 only when every check passes. Results (JSON) go to outDir.
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { ROOT, clickButton, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until } from './lib.mjs';
+
+const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-openmode-'));
+mkdirSync(OUT, { recursive: true });
+const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-openmode-scratch-')));
+// IDX_LIVE_PORT_OFFSET: a second live run at the same time (another agent) shifts every debug port.
+const PORT_OFFSET = Number(process.env.IDX_LIVE_PORT_OFFSET ?? 0);
+const PORTS = { cdp: 9551 + PORT_OFFSET, inspector: 9552 + PORT_OFFSET, renderer: 9553 + PORT_OFFSET }; // a fixed renderer port keeps localStorage across the relaunch
+const { list, check } = results();
+
+const BIN = join(DIR, 'bin');
+mkdirSync(BIN, { recursive: true });
+mkdirSync(join(DIR, 'home'), { recursive: true });
+const install = (name, src) => {
+  const body = readFileSync(join(ROOT, 'scripts/live', src), 'utf8').replace(/^#!.*\n/, '');
+  writeFileSync(join(BIN, name), `#!${process.execPath}\n${body}`);
+  chmodSync(join(BIN, name), 0o755);
+};
+install('claude', 'fake-claude-sdk.mjs');
+install('gemini', 'fake-gemini-acp.mjs');
+writeFileSync(join(DIR, 'fake-claude.jsonl'), '');
+writeFileSync(join(DIR, 'fake-gemini.jsonl'), '');
+const ENV = {
+  IDX_FAKE_DRIVER: '0', IDX_CLAUDE_PATH: join(BIN, 'claude'), IDX_GEMINI_PATH: join(BIN, 'gemini'),
+  GEMINI_API_KEY: 'fake-key-never-sent', FAKE_CLAUDE_LOG: join(DIR, 'fake-claude.jsonl'), FAKE_GEMINI_LOG: join(DIR, 'fake-gemini.jsonl'), FAKE_CLI_MB: '20',
+};
+
+let run;
+let host;
+let M;
+const open = async () => {
+  run = await launch(DIR, PORTS, ENV);
+  host = await hostRpc(DIR);
+  const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
+  M = await rendererFor(PORTS, first.id);
+  await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-home], [data-placement]')`));
+  await sleep(3000);
+};
+const quit = async () => { try { host?.close(); } catch { /* gone */ } M?.close(); await run.close().catch(() => {}); await sleep(1500); };
+const prefs = () => M.eval(`JSON.parse(localStorage.getItem('idx.prefs') || '{}')`);
+const has = (sel) => M.eval(`!!document.querySelector(${JSON.stringify(sel)})`);
+const claudeChats = async () => (await host.call('session.list', { includeArchived: true })).filter((s) => s.kind === 'claude');
+const newChatIn = (id) => M.eval(`(() => { const b = document.querySelector('[data-new-chat-in="${id}"]'); if (b) b.click(); return !!b; })()`);
+const surface = async () => ((await has('[data-testid=chat-terminal]')) ? 'terminal' : (await has('textarea[aria-label=Message]')) ? 'chat' : 'none');
+const segment = (label) => M.eval(`(() => { const g = document.querySelector('[role=radiogroup][aria-label="Show this chat as"]'); const b = g && [...g.querySelectorAll('[role=radio]')].find((r) => r.innerText.trim() === ${JSON.stringify(label)}); if (b) b.click(); return !!b; })()`);
+const openMenuText = async () => {
+  await M.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`);
+  await sleep(500);
+  const t = await M.eval(`(() => { const m = document.querySelector('[role=menu][aria-label=Chat]'); return m ? m.innerText.replace(/\\s+/g, ' ') : ''; })()`);
+  return t;
+};
+const menuPick = (name) => M.eval(`(() => { const r = [...document.querySelectorAll('[role=menu] [role=menuitemcheckbox]')].find((e) => e.innerText.trim().startsWith(${JSON.stringify(name)})); if (r) r.click(); return !!r; })()`);
+const closeMenu = async () => { await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); await sleep(300); };
+
+try {
+  await open();
+  const mk = async (name) => { const path = join(DIR, 'projects', name); mkdirSync(path, { recursive: true }); return host.call('project.create', { path }); };
+  const alpha = await mk('alpha');
+  const beta = await mk('beta');
+  await until('alpha in sidebar', async () => (await clickButton(M, '^Expand alpha$')) || M.eval(`!!document.querySelector('[data-new-chat-in="${alpha.id}"]')`), 10000);
+  await sleep(400);
+
+  // 1. no history
+  check('no history: the default rule is Same as last time', (await prefs()).chatSurface === undefined || (await prefs()).chatSurface === 'last', (await prefs()).chatSurface);
+  check('no history: New chat opens the chat view', (await newChatIn(alpha.id)) && (await until('draft', async () => (await surface()) === 'chat', 8000).catch(() => false)) === true);
+  check('no history: no session yet (a draft)', (await claudeChats()).length === 0);
+
+  // 2. start one in the terminal
+  check('"Start in the Claude terminal instead" is offered on the draft', await clickButton(M, '^Start in the Claude terminal instead$'));
+  await until('terminal chat', async () => (await surface()) === 'terminal', 15000);
+  const p2 = await prefs();
+  check('the project remembers Terminal', p2.lastSurfaceByProject?.[alpha.id] === 'terminal', p2.lastSurfaceByProject);
+  const first = await claudeChats();
+  check('one chat exists, shown as a terminal', first.length === 1);
+  await sleep(500);
+  check('New chat in the same project is now a terminal (a second chat)', (await newChatIn(alpha.id)) && (await until('second terminal', async () => (await claudeChats()).length === 2 && (await surface()) === 'terminal', 15000).catch(() => false)) === true, await claudeChats().then((c) => c.length));
+  const second = (await claudeChats()).find((s) => s.id !== first[0].id);
+  check('the first chat was not touched (still its own chat)', (await claudeChats()).some((s) => s.id === first[0].id));
+
+  // 3. switch back with the header toggle
+  check('Chat | Terminal toggle exists on this chat', await segment('Chat'));
+  await until('back to chat', async () => (await surface()) === 'chat', 15000);
+  check('the project remembers Chat', (await prefs()).lastSurfaceByProject?.[alpha.id] === 'chat', (await prefs()).lastSurfaceByProject);
+  const n3 = (await claudeChats()).length;
+  check('the next New chat is a draft (chat view), no new session, other chats unchanged', (await newChatIn(alpha.id)) && (await sleep(1500), true) && (await surface()) === 'chat' && (await claudeChats()).length === n3);
+
+  // 6. a started chat (the header shows once there is something said): the menu explains the rule
+  await M.eval(`document.querySelector('textarea[aria-label=Message]').focus()`);
+  await M.send('Input.insertText', { text: 'hello' });
+  await sleep(200);
+  await M.eval(`document.querySelector('button[aria-label=Send]').click()`);
+  await until('reply', () => M.eval(`!!document.querySelector('[data-testid=answer-usage]') || /Fake/.test(document.body.innerText)`), 20000);
+  await until('header', () => M.eval(`!!document.querySelector('button[aria-label="More chat actions"]')`), 10000);
+  let t = await openMenuText();
+  check('chat menu: "Opens as Chat · same as last time in this project"', /Opens as Chat · same as last time in this project/.test(t), t.slice(0, 400));
+  check('chat menu: Always Chat, Always Terminal, Same as last time, Follow Settings', ['Always Chat', 'Always Terminal', 'Same as last time', 'Follow Settings'].every((x) => t.includes(x)), t.slice(0, 400));
+  await menuPick('Always Terminal');
+  await sleep(500);
+  t = await openMenuText();
+  check('chat menu: Always Terminal shows where it came from', /Opens as Terminal · always, set for this project/.test(t), t.slice(0, 400));
+  await menuPick('Same as last time');
+  await sleep(300);
+
+  // 4. Terminal again, restart, still remembered
+  check('toggle to Terminal again', await segment('Terminal'));
+  await until('handoff confirm', () => clickButton(M, '^Open in terminal$'), 6000).catch(() => null); // a started chat asks once (in-app dialog)
+  await until('terminal again', async () => (await surface()) === 'terminal', 15000);
+  check('persisted before quit', (await prefs()).lastSurfaceByProject?.[alpha.id] === 'terminal');
+  await quit();
+  await open();
+  check('after a restart the memory is still there', (await prefs()).lastSurfaceByProject?.[alpha.id] === 'terminal', await prefs());
+  await until('alpha in sidebar again', async () => (await clickButton(M, '^Expand alpha$')) || M.eval(`!!document.querySelector('[data-new-chat-in="${alpha.id}"]')`), 10000);
+  const n4 = (await claudeChats()).length;
+  check('after a restart a fresh chat in alpha opens as a terminal', (await newChatIn(alpha.id)) && (await until('terminal after restart', async () => (await claudeChats()).length === n4 + 1 && (await surface()) === 'terminal', 15000).catch(() => false)) === true);
+
+  // 5. another project keeps its own memory
+  await until('beta in sidebar', async () => (await clickButton(M, '^Expand beta$')) || M.eval(`!!document.querySelector('[data-new-chat-in="${beta.id}"]')`), 10000);
+  const n5 = (await claudeChats()).length;
+  check('beta (no history) opens a chat view, alpha\'s memory does not leak', (await newChatIn(beta.id)) && (await sleep(1500), true) && (await surface()) === 'chat' && (await claudeChats()).length === n5);
+
+  await M.shot(join(OUT, 'open-mode-final.png'));
+} catch (err) {
+  check('run completed', false, String(err?.stack ?? err));
+} finally {
+  try { host?.close(); } catch { /* gone */ }
+  if (run) await run.close().catch(() => {});
+  await sleep(1500);
+  const left = killLeftovers(DIR);
+  check('quit: no process left behind', left.length === 0, left.map((r) => r.command.slice(0, 120)));
+  writeFileSync(join(OUT, 'open-mode-results.json'), JSON.stringify({ list }, null, 2));
+  const failed = list.filter((r) => !r.ok);
+  log(failed.length === 0 ? `ALL ${list.length} CHECKS PASSED` : `${failed.length} FAILED of ${list.length}`);
+  process.exit(failed.length === 0 ? 0 : 1);
+}

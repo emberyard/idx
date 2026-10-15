@@ -9,7 +9,7 @@ import { uid } from '../lib/uid';
 import { toast } from '../ui/Toast';
 import { loadMessages, loadSessions, loadUntilMessage } from './hydrate';
 import { modeForProject, pickMode, rememberMode } from './modes';
-import { type ChatSurface, surfaceForProject, usePrefs } from '../theme/prefs';
+import { type ChatSurface, rememberSurface, surfaceForProject, usePrefs } from '../theme/prefs';
 import { chatTerminalTab } from '../chat/ChatTerminal';
 import { isAntigravity, profileForProject, rememberProfile, sortProfiles } from './profiles';
 import { preferredModel, rememberModel } from '../composer/modelPrefs';
@@ -403,6 +403,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     const sess = get().sessions[sessionId];
     if (!sess) return;
     const pid = sess.projectId;
+    rememberSurface(pid, 'terminal'); // ticket 293: fresh chats here open this way next time (this chat is already open: nothing else changes)
     const held = sess.handoff?.terminalId;
     set((st) => {
       const tabs = st.terminals[pid] ?? [];
@@ -466,6 +467,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       if (session.permissionMode) rememberMode(session.projectId, session.permissionMode);
       if (session.model) rememberModel(session.projectId, session.model, session.kind);
       resetDraftMode(session.projectId);
+      // ticket 293: a Claude chat opened in either surface is the project's "last" (Gemini has no Chat | Terminal, so it never changes it).
+      if (kind === 'claude') rememberSurface(session.projectId, inTerminal ? 'terminal' : 'chat');
       if (inTerminal) { await openChatTerminal(session.id); return session; }
       selectSession(session.projectId, session.id);
       // ticket 99: the caret lands in the new chat's composer (a sidebar menu or ⌘K would otherwise keep focus).
@@ -1414,6 +1417,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       try {
         const handoff = get().sessions[sessionId]?.handoff;
         putSession(await client.call('session.returnToChat', { sessionId }));
+        const back = get().sessions[sessionId];
+        if (back?.kind === 'claude') rememberSurface(back.projectId, 'chat'); // ticket 293
         // The host closed the tab that held the chat; drop it here too (other windows drop it on terminal.exit).
         const tid = handoff?.terminalId;
         if (tid) {

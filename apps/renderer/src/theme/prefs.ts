@@ -1,4 +1,4 @@
-import { OPEN_LINKS, type OpenLinkMode, type OpenLinkWay, DETAIL_LEVEL, DETAIL_LEVEL_IDS, type DetailLevelId, CHAT_WIDTH, CHAT_WIDTH_IDS, type ChatWidthId, DEFAULT_TRUST_LEVEL, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, EDITOR_IDS, TRUST_LEVEL_IDS, type TrustLevelId, trustLevelMode, type EditorChoice, type GeminiSignIn, PERMISSION_MODE_IDS, RENDERER } from '#config';
+import { OPEN_MODE, type OpenModeId, OPEN_LINKS, type OpenLinkMode, type OpenLinkWay, DETAIL_LEVEL, DETAIL_LEVEL_IDS, type DetailLevelId, CHAT_WIDTH, CHAT_WIDTH_IDS, type ChatWidthId, DEFAULT_TRUST_LEVEL, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, EDITOR_IDS, TRUST_LEVEL_IDS, type TrustLevelId, trustLevelMode, type EditorChoice, type GeminiSignIn, PERMISSION_MODE_IDS, RENDERER } from '#config';
 import { create } from 'zustand';
 import type { PermissionMode } from '../host/rpc';
 
@@ -6,6 +6,8 @@ import type { PermissionMode } from '../host/rpc';
 export type ChatWidth = ChatWidthId;
 /** ticket 115: where a Claude chat opens: the chat view, or the real `claude` CLI in a terminal in the chat column. */
 export type ChatSurface = 'chat' | 'terminal';
+/** ticket 293: how new chats open: a fixed surface, or `last` = the one last used in that project. */
+export type OpenMode = OpenModeId;
 export interface Prefs {
   defaultMode: PermissionMode;
   defaultProfileId: string | null;
@@ -43,10 +45,14 @@ export interface Prefs {
   editor: EditorChoice | null;
   /** Gemini profiles whose user picked the Antigravity login over an API key (Settings ▸ Profiles). */
   geminiSignIn: Record<string, GeminiSignIn>;
-  /** ticket 115: Settings ▸ General ▸ Open new chats as. */
-  chatSurface: ChatSurface;
-  /** ticket 115: a project's own choice (absent = the Settings default). */
-  chatSurfaceByProject: Record<string, ChatSurface>;
+  /** ticket 115 / ticket 293: Settings ▸ General ▸ Open new chats as (Chat, Terminal, or Same as last time). */
+  chatSurface: OpenMode;
+  /** ticket 293: the user picked chatSurface in Settings (an older build's stored Chat is only its default, so it migrates to Same as last time). */
+  chatSurfaceChosen: boolean;
+  /** ticket 115 / ticket 293: a project's own rule (absent = the Settings default). */
+  chatSurfaceByProject: Record<string, OpenMode>;
+  /** ticket 293: the surface last used in each project (a Chat | Terminal switch, or a chat opened in either). */
+  lastSurfaceByProject: Record<string, ChatSurface>;
   /** ticket 117: a Claude terminal restored after a relaunch resumes its conversation when it is first shown (off = offer Resume). */
   autoResumeClaude: boolean;
   /** ticket 167: Settings ▸ General ▸ Show shortcut hints (a quiet once-a-day tip when a button or menu has a key). */
@@ -77,7 +83,7 @@ export interface Prefs {
 export const DEFAULT_PREFS: Prefs = {
   defaultMode: trustLevelMode(DEFAULT_TRUST_LEVEL), defaultProfileId: null, chatWidth: CHAT_WIDTH.default, chatWidthByProject: {}, chatWidthByWindow: {}, detailLevel: DETAIL_LEVEL.default, sessionHeader: true, profileByProject: {}, modeByProject: {}, bypassConfirmed: {}, alwaysBypass: false, alwaysBypassIntroduced: false,
   lastModel: null, lastMode: null, lastProfileId: null, editor: null, geminiSignIn: {},
-  chatSurface: 'chat', chatSurfaceByProject: {}, autoResumeClaude: true, showShortcutHints: true, trustByProject: {}, rememberModeChoice: true, permissionsIntroSeen: false, permissionsSeenGranted: {}, permissionsDriftHidden: {},
+  chatSurface: OPEN_MODE.default, chatSurfaceChosen: false, chatSurfaceByProject: {}, lastSurfaceByProject: {}, autoResumeClaude: true, showShortcutHints: true, trustByProject: {}, rememberModeChoice: true, permissionsIntroSeen: false, permissionsSeenGranted: {}, permissionsDriftHidden: {},
   displaySize: DISPLAY.default, displaySizeByWindow: {}, chatColumns: true, stopWithSingleEsc: false, linkMode: OPEN_LINKS.default, linkSites: {},
 };
 const isTrust = (v: unknown): v is TrustLevelId => typeof v === 'string' && (TRUST_LEVEL_IDS as readonly string[]).includes(v);
@@ -92,6 +98,13 @@ const isLinkMode = (v: unknown): v is OpenLinkMode => typeof v === 'string' && (
 const linkSites = (v: unknown): Record<string, OpenLinkWay> =>
   (isRecord(v) ? Object.fromEntries(Object.entries(v).filter((e): e is [string, OpenLinkWay] => e[1] === 'panel' || e[1] === 'browser').slice(0, OPEN_LINKS.maxSites)) : {});
 const isSurface = (v: unknown): v is ChatSurface => v === 'chat' || v === 'terminal';
+const isOpenMode = (v: unknown): v is OpenMode => v === 'chat' || v === 'terminal' || v === 'last';
+/** ticket 293: an explicit pick (or a stored Terminal, which could only have been picked) stays; anything else is the new default. */
+export function migrateOpenMode(stored: unknown, chosen: boolean): OpenMode {
+  if (!isOpenMode(stored)) return OPEN_MODE.default;
+  if (stored === 'chat' && !chosen) return OPEN_MODE.default;
+  return stored;
+}
 
 const MODES: ReadonlySet<string> = new Set(PERMISSION_MODE_IDS);
 const isMode = (v: unknown): v is PermissionMode => typeof v === 'string' && MODES.has(v);
@@ -130,8 +143,10 @@ export function sanitizePrefs(raw: unknown): Prefs {
     geminiSignIn: isRecord(r.geminiSignIn)
       ? Object.fromEntries(Object.entries(r.geminiSignIn).filter((e): e is [string, GeminiSignIn] => e[1] === 'api-key' || e[1] === 'agy' || e[1] === 'agy-business'))
       : {},
-    chatSurface: isSurface(r.chatSurface) ? r.chatSurface : DEFAULT_PREFS.chatSurface,
-    chatSurfaceByProject: isRecord(r.chatSurfaceByProject) ? Object.fromEntries(Object.entries(r.chatSurfaceByProject).filter((e): e is [string, ChatSurface] => isSurface(e[1]))) : {},
+    chatSurface: migrateOpenMode(r.chatSurface, r.chatSurfaceChosen === true),
+    chatSurfaceChosen: r.chatSurfaceChosen === true || r.chatSurface === 'terminal',
+    chatSurfaceByProject: isRecord(r.chatSurfaceByProject) ? Object.fromEntries(Object.entries(r.chatSurfaceByProject).filter((e): e is [string, OpenMode] => isOpenMode(e[1]))) : {},
+    lastSurfaceByProject: isRecord(r.lastSurfaceByProject) ? Object.fromEntries(Object.entries(r.lastSurfaceByProject).filter((e): e is [string, ChatSurface] => isSurface(e[1]))) : {},
     autoResumeClaude: r.autoResumeClaude !== false,
     showShortcutHints: r.showShortcutHints !== false,
     trustByProject: isRecord(r.trustByProject) ? Object.fromEntries(Object.entries(r.trustByProject).filter((e): e is [string, TrustLevelId] => isTrust(e[1]))) : {},
@@ -163,27 +178,48 @@ export const usePrefs = create<Prefs & { update(p: Partial<Prefs>): void }>((set
   update(p) {
     const {
       defaultMode, defaultProfileId, chatWidth, chatWidthByProject, chatWidthByWindow, detailLevel, sessionHeader, profileByProject, modeByProject, bypassConfirmed, alwaysBypass, alwaysBypassIntroduced,
-      lastModel, lastMode, lastProfileId, editor, geminiSignIn, chatSurface, chatSurfaceByProject, autoResumeClaude, showShortcutHints, trustByProject, rememberModeChoice, permissionsIntroSeen, permissionsSeenGranted, permissionsDriftHidden, displaySize, displaySizeByWindow, chatColumns, stopWithSingleEsc, linkMode, linkSites,
+      lastModel, lastMode, lastProfileId, editor, geminiSignIn, chatSurface, chatSurfaceChosen, chatSurfaceByProject, lastSurfaceByProject, autoResumeClaude, showShortcutHints, trustByProject, rememberModeChoice, permissionsIntroSeen, permissionsSeenGranted, permissionsDriftHidden, displaySize, displaySizeByWindow, chatColumns, stopWithSingleEsc, linkMode, linkSites,
     } = { ...get(), ...p };
     const next: Prefs = {
       defaultMode, defaultProfileId, chatWidth, chatWidthByProject, chatWidthByWindow, detailLevel, sessionHeader, profileByProject, modeByProject, bypassConfirmed, alwaysBypass, alwaysBypassIntroduced,
-      lastModel, lastMode, lastProfileId, editor, geminiSignIn, chatSurface, chatSurfaceByProject, autoResumeClaude, showShortcutHints, trustByProject, rememberModeChoice, permissionsIntroSeen, permissionsSeenGranted, permissionsDriftHidden, displaySize, displaySizeByWindow, chatColumns, stopWithSingleEsc, linkMode, linkSites,
+      lastModel, lastMode, lastProfileId, editor, geminiSignIn, chatSurface, chatSurfaceChosen, chatSurfaceByProject, lastSurfaceByProject, autoResumeClaude, showShortcutHints, trustByProject, rememberModeChoice, permissionsIntroSeen, permissionsSeenGranted, permissionsDriftHidden, displaySize, displaySizeByWindow, chatColumns, stopWithSingleEsc, linkMode, linkSites,
     };
     localStorage.setItem(RENDERER.storage.prefs, JSON.stringify(next));
     set(next);
   },
 }));
 
-/** ticket 115: how a new Claude chat in this project opens (the project's own choice, else Settings). */
-export function surfaceForProject(projectId: string | null): ChatSurface {
-  const p = usePrefs.getState();
-  return (projectId ? p.chatSurfaceByProject[projectId] : undefined) ?? p.chatSurface;
+/** ticket 293: where a new chat's surface came from: the project's own rule, the last one used, or the Settings default. */
+export type SurfaceSource = 'project' | 'last' | 'fallback' | 'setting';
+export interface ResolvedSurface { surface: ChatSurface; source: SurfaceSource; }
+
+/**
+ * ticket 115 / ticket 293: how a new Claude chat in this project opens. Precedence: the project's own rule, then the Settings
+ * rule; "same as last time" uses the project's last surface, or OPEN_MODE.fallback when it has no history. Pure.
+ */
+export function resolveSurface(p: Pick<Prefs, 'chatSurface' | 'chatSurfaceByProject' | 'lastSurfaceByProject'>, projectId: string | null): ResolvedSurface {
+  const own = projectId ? p.chatSurfaceByProject[projectId] : undefined;
+  const mode: OpenMode = own ?? p.chatSurface;
+  if (mode === 'chat' || mode === 'terminal') return { surface: mode, source: own !== undefined ? 'project' : 'setting' };
+  const last = projectId ? p.lastSurfaceByProject[projectId] : undefined;
+  return last !== undefined ? { surface: last, source: 'last' } : { surface: OPEN_MODE.fallback, source: 'fallback' };
 }
 
-/** ticket 115: null = follow Settings. */
-export function setProjectSurface(projectId: string, surface: ChatSurface | null): void {
+export function surfaceForProject(projectId: string | null): ChatSurface {
+  return resolveSurface(usePrefs.getState(), projectId).surface;
+}
+
+/** ticket 115 / ticket 293: null = follow Settings. */
+export function setProjectSurface(projectId: string, mode: OpenMode | null): void {
   const { chatSurfaceByProject, update } = usePrefs.getState();
   const next = { ...chatSurfaceByProject };
-  if (surface === null) delete next[projectId]; else next[projectId] = surface;
+  if (mode === null) delete next[projectId]; else next[projectId] = mode;
   update({ chatSurfaceByProject: next });
+}
+
+/** ticket 293: remember the surface a project last used. Never switches an open chat; only fresh chats read it. */
+export function rememberSurface(projectId: string, surface: ChatSurface): void {
+  const { lastSurfaceByProject, update } = usePrefs.getState();
+  if (lastSurfaceByProject[projectId] === surface) return;
+  update({ lastSurfaceByProject: { ...lastSurfaceByProject, [projectId]: surface } });
 }

@@ -7,7 +7,7 @@ import { createLazyRegistry, TerminalRegistryProvider } from '../terminal';
 import { untypedClient } from '../host/client';
 import { createIdxStore } from '../store/store';
 import { createActions } from '../store/actions';
-import { DEFAULT_PREFS, setProjectSurface, surfaceForProject, usePrefs } from '../theme/prefs';
+import { DEFAULT_PREFS, rememberSurface, setProjectSurface, surfaceForProject, usePrefs } from '../theme/prefs';
 import { chatTerminalTab } from './ChatTerminal';
 
 vi.mock('../terminal', async (orig) => ({
@@ -20,6 +20,47 @@ const { TerminalPanel } = await import('../panel/TerminalPanel');
 const claude = makeProfile();
 const base = { profiles: [claude], draft: { model: null, mode: 'ask' as const, profileId: claude.id }, activeProjectId: 'p1', windowProjectIds: ['p1'], projects: { p1: makeProject({ id: 'p1', kind: 'repo' }) } };
 afterEach(() => { usePrefs.getState().update({ ...DEFAULT_PREFS }); });
+
+describe('IDX-293: Same as last time (actions)', () => {
+  const claudeSession = (p: { projectId: string; kind: string }, id = 'n1') => makeSession({ id, projectId: p.projectId, kind: p.kind as 'claude' });
+  it('a project last used in Terminal opens its next new chat as a terminal; switching back makes the next one a chat', async () => {
+    const client = createFakeHost({ 'session.create': (p) => claudeSession(p), 'session.returnToChat': () => makeSession({ id: 'n1', projectId: 'p1' }) });
+    const store = createIdxStore('w1', base);
+    const actions = createActions(client, store);
+    expect(surfaceForProject('p1')).toBe('chat'); // no history
+    await actions.newClaudeTerminal(); // opening a chat in a terminal is "last"
+    expect(usePrefs.getState().lastSurfaceByProject).toEqual({ p1: 'terminal' });
+    store.setState({ activeSessionByProject: {} });
+    await actions.newSession();
+    expect(client.calls.filter((c) => c.method === 'session.create').at(-1)?.params).toMatchObject({ deferStart: true });
+    await actions.returnToChat('n1');
+    expect(usePrefs.getState().lastSurfaceByProject).toEqual({ p1: 'chat' });
+    const before = client.calls.filter((c) => c.method === 'session.create').length;
+    store.setState({ activeSessionByProject: {} });
+    await actions.newSession();
+    expect(client.calls.filter((c) => c.method === 'session.create')).toHaveLength(before); // a draft, no terminal
+    actions.dispose();
+  });
+  it('the toggle on an open chat records the surface but never moves other chats; a fixed project rule ignores the memory', async () => {
+    rememberSurface('p1', 'terminal');
+    setProjectSurface('p1', 'chat');
+    expect(surfaceForProject('p1')).toBe('chat');
+    setProjectSurface('p1', 'last');
+    expect(surfaceForProject('p1')).toBe('terminal');
+  });
+  it('a Gemini chat never follows the rule and never changes the memory', async () => {
+    rememberSurface('p1', 'terminal');
+    const gem = makeProfile({ id: 'gem', provider: 'gemini' });
+    const client = createFakeHost({ 'session.create': (p) => claudeSession(p, 'g1') });
+    const store = createIdxStore('w1', { ...base, profiles: [claude, gem], draft: { model: null, mode: 'ask' as const, profileId: 'gem' } });
+    const actions = createActions(client, store);
+    await actions.newSession();
+    await actions.send({ text: 'hi', attachments: [], mode: 'send' });
+    expect(client.calls.find((c) => c.method === 'session.create')?.params).not.toHaveProperty('deferStart');
+    expect(usePrefs.getState().lastSurfaceByProject).toEqual({ p1: 'terminal' });
+    actions.dispose();
+  });
+});
 
 describe('ticket 115: Claude chats as a terminal', () => {
   it('a project set to Terminal: ⌘T records the chat without starting a CLI and shows its terminal in the chat column', async () => {

@@ -3973,6 +3973,34 @@ export const DETAIL_LEVEL = {
   },
 } as const;
 
+/**
+ * IDX-293 How a new chat opens: the chat view or the real CLI in a terminal. Three rules for the Settings default,
+ * and the same three (plus "follow Settings") for one project. `last` remembers the surface last used in that project.
+ */
+export type OpenModeId = 'chat' | 'terminal' | 'last';
+export const OPEN_MODE = {
+  ids: ['chat', 'terminal', 'last'] as readonly OpenModeId[],
+  /** Unset users get this. An explicit Chat or Terminal pick stays as it was. */
+  default: 'last' as OpenModeId,
+  /** A project with no history under "same as last time" opens as this. */
+  fallback: 'chat' as 'chat' | 'terminal',
+  labels: { chat: 'Chat', terminal: 'Terminal', last: 'Same as last time' } as Readonly<Record<OpenModeId, string>>,
+  copy: {
+    section: 'Open new chats as',
+    settingsHint: 'Chat: the chat view. Terminal: the claude CLI itself, in the chat\'s place. Same as last time: whichever you used last in that project (Chat if none yet). A project can choose its own from the chat menu. Switch any chat with Chat | Terminal in its header; a chat already open is never switched.',
+    menuSection: 'New chats here',
+    always: { chat: 'Always Chat', terminal: 'Always Terminal', last: 'Same as last time' } as Readonly<Record<OpenModeId, string>>,
+    followSettings: 'Follow Settings',
+    /** "Opens as Terminal · same as last time in this project" */
+    effective: (surface: 'chat' | 'terminal', source: 'project' | 'last' | 'setting' | 'fallback') =>
+      `Opens as ${surface === 'chat' ? 'Chat' : 'Terminal'} \u00b7 ${
+        source === 'project' ? 'always, set for this project'
+        : source === 'last' ? 'same as last time in this project'
+        : source === 'fallback' ? 'same as last time (none yet in this project)'
+        : 'Settings default'}`,
+  },
+} as const;
+
 /** IDX-211 minimum sizes the display live check (pnpm live:display) enforces, in effective px (CSS px x display zoom). */
 export const MIN_TEXT_PX = 12;
 export const MIN_TARGET_PX = 24;

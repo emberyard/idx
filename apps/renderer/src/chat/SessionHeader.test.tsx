@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { makeMessage, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
-import { usePrefs } from '../theme/prefs';
+import { DEFAULT_PREFS, usePrefs } from '../theme/prefs';
 import { SessionHeader } from './SessionHeader';
 
 type Handler = (p: Record<string, unknown>) => unknown;
@@ -196,5 +196,27 @@ describe('ticket 231: chat width control', () => {
     await user.click(within(menu).getByRole('menuitem', { name: /^Chat width/ }));
     expect(screen.getByRole('menuitemcheckbox', { name: /^Wide/ })).toBeInTheDocument();
     reset();
+  });
+});
+
+describe('IDX-293: how new chats open (chat menu)', () => {
+  const surfaceItems = (menu: HTMLElement) => within(menu).getAllByRole('menuitemcheckbox').map((m) => [m.textContent, m.getAttribute('aria-checked')]);
+  it('says what happens and why, and offers Always Chat / Always Terminal / Same as last time / Follow Settings', async () => {
+    usePrefs.getState().update({ ...DEFAULT_PREFS });
+    const { user } = setup();
+    let menu = await openMenu(user);
+    expect(within(menu).getByText('Opens as Chat \u00b7 same as last time (none yet in this project)')).toBeInTheDocument();
+    expect(surfaceItems(menu).map((x) => x[0]).filter((t) => t !== 'Allow phone access').map((t) => t?.replace(/Settings: .*/, ''))).toEqual(['Always Chat', 'Always Terminal', 'Same as last time', 'Follow Settings']);
+    await user.click(within(menu).getByRole('menuitemcheckbox', { name: 'Always Terminal' }));
+    expect(usePrefs.getState().chatSurfaceByProject).toEqual({ p1: 'terminal' });
+    menu = await openMenu(user);
+    expect(within(menu).getByText('Opens as Terminal \u00b7 always, set for this project')).toBeInTheDocument();
+    await user.click(within(menu).getByRole('menuitemcheckbox', { name: 'Same as last time' }));
+    usePrefs.getState().update({ lastSurfaceByProject: { p1: 'terminal' } });
+    menu = await openMenu(user);
+    expect(within(menu).getByText('Opens as Terminal \u00b7 same as last time in this project')).toBeInTheDocument();
+    await user.click(within(menu).getByRole('menuitemcheckbox', { name: /Follow Settings/ }));
+    expect(usePrefs.getState().chatSurfaceByProject).toEqual({});
+    usePrefs.getState().update({ ...DEFAULT_PREFS });
   });
 });
