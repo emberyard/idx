@@ -58,7 +58,7 @@ export function GeminiCliPath() {
   };
   const c = check.data;
   return (
-    <Row label="Gemini CLI" description={`The ${GEMINI_CLI.binaryName} command ${productName()} runs for Gemini profiles. Leave empty to find it automatically.`}>
+    <Row label="Gemini CLI" description={`The ${GEMINI_CLI.binaryName} command ${productName()} runs for Gemini accounts. Leave empty to find it automatically.`}>
       <div className="flex w-full max-w-settings-field flex-col items-end gap-1">
         <div className="flex w-full items-center gap-2">
           <Input aria-label="Gemini CLI path" placeholder="Automatic" spellCheck={false} maxLength={GEMINI_CLI.pathMaxLength}

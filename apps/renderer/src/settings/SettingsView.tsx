@@ -165,7 +165,7 @@ function General() {
         <Tabs label="Open new Claude chats as" value={prefs.chatSurface} onValueChange={(v) => prefs.update({ chatSurface: v })}
           items={[{ value: 'chat', label: 'Chat' }, { value: 'terminal', label: 'Terminal' }]} />
       </Row>
-      <Row label="Claude terminals after a restart" description="Resume each conversation when its terminal is first shown, or offer Resume.">
+      <Row label="Claude terminals after a restart" description="Resume each chat when its terminal is first shown, or offer Resume.">
         <Tabs label="Claude terminals after a restart" value={prefs.autoResumeClaude ? 'resume' : 'ask'} onValueChange={(v) => prefs.update({ autoResumeClaude: v === 'resume' })}
           items={[{ value: 'resume', label: 'Resume' }, { value: 'ask', label: 'Ask' }]} />
       </Row>

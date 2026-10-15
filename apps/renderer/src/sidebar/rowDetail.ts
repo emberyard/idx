@@ -1,4 +1,4 @@
-import { DEFAULT_PERMISSION_MODE, MODELS, permissionModeInfo } from '#config';
+import { DEFAULT_PERMISSION_MODE, MODE_ROW_PREFIX, MODELS, type PermissionModeId, permissionModeInfo } from '#config';
 import type { Message, ModelInfo, Permission, Session } from '../host/rpc';
 import { modelLabel } from '../composer/models';
 
@@ -9,20 +9,25 @@ export interface RowDetailContext {
   projectModel: string | null;
   /** The session profile's own model, if it sets one. */
   profileModel: string | null;
+  /** The mode a new chat here starts in (the project's pick, else Settings). Only a chat in another mode names it. */
+  defaultMode?: PermissionModeId | undefined;
 }
 
 export interface RowPart {
   text: string;
   /** Danger styling (a mode that runs tools without approval). */
   danger: boolean;
+  /** What the part is, in words, for the row's tooltip ("Permission mode: Auto. A classifier ..."). */
+  hint?: string;
 }
 
-/** The provider most sessions run; only others are named. */
+/** The provider most sessions run; only others are named, by their proper name ("Gemini"). */
+const providerName = (kind: Session['kind']): string => (MODELS.providerLabel as Record<string, string>)[kind] ?? kind.charAt(0).toUpperCase() + kind.slice(1);
 const DEFAULT_KIND: Session['kind'] = 'claude';
 
 /**
  * The second line of a sidebar row: only what differs from the defaults, in the order
- * model · mode · provider. Empty = the row is a single line.
+ * model · mode · provider, each in words ("Mode: Auto", "Gemini"; ticket 230). Empty = the row is a single line.
  */
 export function rowDetail(session: Session, ctx: RowDetailContext): RowPart[] {
   const out: RowPart[] = [];
@@ -32,12 +37,13 @@ export function rowDetail(session: Session, ctx: RowDetailContext): RowPart[] {
   const effective = session.model ?? ctx.profileModel ?? MODELS.defaultAlias;
   const label = modelLabel(effective, ctx.models);
   if (label !== MODELS.unknownLabel && label !== modelLabel(expected, ctx.models)) out.push({ text: label, danger: false });
-  // The mode word only when it is not the default mode ('ask'); words and danger come from config.
-  if (session.permissionMode && session.permissionMode !== DEFAULT_PERMISSION_MODE) {
+  // The mode only when it is not the mode a new chat starts in (Settings / the project's pick, else Ask first); the name is
+  // the one config name, the same as the composer's picker.
+  if (session.permissionMode && session.permissionMode !== (ctx.defaultMode ?? DEFAULT_PERMISSION_MODE)) {
     const mode = permissionModeInfo(session.permissionMode);
-    out.push({ text: mode.word, danger: mode.dangerous });
+    out.push({ text: `${MODE_ROW_PREFIX} ${mode.label}`, danger: mode.dangerous, hint: `Permission mode: ${mode.label}. ${mode.description}` });
   }
-  if (session.kind !== DEFAULT_KIND) out.push({ text: session.kind, danger: false });
+  if (session.kind !== DEFAULT_KIND) out.push({ text: providerName(session.kind), danger: false, hint: 'Agent for this chat' });
   return out;
 }
 

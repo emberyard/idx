@@ -52,39 +52,39 @@ describe('rowDetail (IDX-15): only what is not the default', () => {
     expect(rowDetail(makeSession({ model: 'fam-b' }), { ...ctx, models: [] })).toEqual(['fam-b']);
     expect(rowDetail(makeSession(), { ...ctx, models: [] })).toEqual([]);
   });
-  it("the mode word shows only when it is not 'ask'; words come from config", () => {
+  it("the mode shows only when it is not the mode new chats start in; it is named as in the picker (Mode: Plan only)", () => {
     expect(rowDetail(makeSession({ permissionMode: 'ask' }), ctx)).toEqual([]);
-    expect(rowDetail(makeSession({ permissionMode: 'plan' }), ctx)).toEqual(['plan']);
-    expect(rowDetail(makeSession({ permissionMode: 'accept-edits' }), ctx)).toEqual(['accept edits']);
-    expect(rowParts(makeSession({ permissionMode: 'bypass' }), ctx)).toEqual([{ text: 'bypass', danger: true }]);
+    expect(rowDetail(makeSession({ permissionMode: 'plan' }), ctx)).toEqual(['Mode: Plan only']);
+    expect(rowDetail(makeSession({ permissionMode: 'accept-edits' }), ctx)).toEqual(['Mode: Accept edits']);
+    expect(rowParts(makeSession({ permissionMode: 'bypass' }), ctx)).toEqual([{ text: 'Mode: Bypass', danger: true, hint: expect.stringContaining('Permission mode: Bypass') }]);
   });
-  it("never 'claude'; 'gemini' (or 'shell') when it is not Claude", () => {
+  it("never 'Claude'; 'Gemini' (or 'Shell') when it is not Claude", () => {
     expect(rowDetail(makeSession({ kind: 'claude' }), ctx)).toEqual([]);
-    expect(rowDetail(makeSession({ kind: 'gemini' }), ctx)).toEqual(['gemini']);
-    expect(rowDetail(makeSession({ kind: 'shell' }), ctx)).toEqual(['shell']);
+    expect(rowDetail(makeSession({ kind: 'gemini' }), ctx)).toEqual(['Gemini']);
+    expect(rowDetail(makeSession({ kind: 'shell' }), ctx)).toEqual(['Shell']);
   });
   it('several non-defaults read model · mode · provider', () => {
-    expect(rowDetail(makeSession({ model: 'fam-b', permissionMode: 'plan', kind: 'gemini' }), ctx)).toEqual(['Fam B 4.6', 'plan', 'gemini']);
+    expect(rowDetail(makeSession({ model: 'fam-b', permissionMode: 'plan', kind: 'gemini' }), ctx)).toEqual(['Fam B 4.6', 'Mode: Plan only', 'Gemini']);
   });
 });
 
 describe('SessionRow (IDX-15)', () => {
   it('a dangerous mode word is in the danger colour; the default mode says nothing', () => {
     const b = row({ permissionMode: 'bypass' });
-    expect(b.querySelector('[data-detail]')).toHaveTextContent('bypass');
-    expect(screen.getByText('bypass')).toHaveClass('text-error-foreground');
+    expect(b.querySelector('[data-detail]')).toHaveTextContent('Mode: Bypass');
+    expect(screen.getByText('Mode: Bypass')).toHaveClass('text-error-foreground');
   });
   it('a default session is one line: status dot, title, relative time; no second line', () => {
     const b = row({});
     expect(screen.getByRole('img', { name: 'Idle' })).toBeInTheDocument();
     expect(b).toHaveTextContent(/^Row\s*now$/);
     expect(b.querySelector('[data-detail]')).toBeNull();
-    expect(b).not.toHaveTextContent('claude');
+    expect(b).not.toHaveTextContent('Claude');
     expect(b).not.toHaveTextContent('ask');
   });
   it('a non-default session adds a second line', () => {
     const b = row({ model: 'fam-b', permissionMode: 'plan', kind: 'gemini' });
-    expect(b.querySelector('[data-detail]')).toHaveTextContent('Fam B 4.6 · plan · gemini');
+    expect(b.querySelector('[data-detail]')).toHaveTextContent('Fam B 4.6 · Mode: Plan only · Gemini');
   });
   it("reads the project's remembered model from prefs", () => {
     rememberModel('p1', 'fam-b');

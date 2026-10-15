@@ -1,22 +1,22 @@
-import { Lock, LockOpen } from 'lucide-react';
+import { Lock } from 'lucide-react';
 import { useActions, useIdx } from '../store/context';
 import { projectLabel } from '../store/selectors';
 import { Button, Dialog, IconButton, Tooltip } from '../ui';
 
 /**
  * ticket 165: the opt-in lock. A locked window holds exactly its one project and never takes another; it is never locked
- * for you. The button shows only where it can act (one project in the window, or already locked).
+ * for you. ticket 230: this padlock shows only while the window is locked (click = unlock); locking is in the Window menu.
  */
 export function LockToggle() {
   const actions = useActions();
   const locked = useIdx((s) => s.dedicatedProjectId !== null);
-  const canLock = useIdx((s) => s.windowKind !== 'view' && s.windowProjectIds.length === 1);
-  if (!locked && !canLock) return null;
-  const label = locked ? 'Unlock window (it can hold other projects again)' : 'Lock window to this project (it takes no other project)';
+  // ticket 230: an unlocked window offers the lock in the Window menu (one place); the padlock is the "this window is locked" state.
+  if (!locked) return null;
+  const label = 'Unlock window (it can hold other projects again)';
   return (
     <Tooltip label={label}>
       <IconButton label={label} size="sm" variant="ghost-muted" aria-pressed={locked} className="app-no-drag" onClick={() => void actions.setWindowLocked(!locked)}>
-        {locked ? <Lock /> : <LockOpen />}
+        <Lock />
       </IconButton>
     </Tooltip>
   );

@@ -1,5 +1,5 @@
 import { AGENT_ACTIVITY, QUIET_WORK, RENDERER, REWIND } from '#config';
-import { Bot, ChevronRight, CircleAlert, CircleCheck, CircleStop, Gauge, Info, type LucideIcon, Minimize2, RotateCw, Square, Undo2, Webhook } from 'lucide-react';
+import { Bot, ChevronRight, CircleAlert, CircleCheck, CircleStop, Gauge, Info, type LucideIcon, Minimize2, RotateCw, Rewind, Square, Webhook } from 'lucide-react';
 import { memo, useState } from 'react';
 import { cn } from '../lib/cn';
 import { formatDuration, formatTokens, plural } from '../lib/format';
@@ -98,7 +98,7 @@ function SubagentCardImpl({ item, sessionId }: { item: AgentItem; sessionId: str
 export const SubagentCard = memo(SubagentCardImpl);
 
 const noticeIcon: Record<NoticePart['kind'], LucideIcon> = {
-  task_done: CircleCheck, compact: Minimize2, hook: Webhook, limit: Gauge, info: Info, stopped: CircleStop, rewind: Undo2,
+  task_done: CircleCheck, compact: Minimize2, hook: Webhook, limit: Gauge, info: Info, stopped: CircleStop, rewind: Rewind,
 };
 
 /** "79k tokens freed" / "was 91k tokens" for a compaction; "resets 15:45" for a limit. */
@@ -166,7 +166,7 @@ function RewindNotice({ part }: { part: NoticePart }) {
   const other = useIdx((s) => (part.linkSessionId ? s.sessions[part.linkSessionId] : undefined));
   return (
     <div data-notice="rewind" role="separator" aria-label={part.title} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-      <Undo2 aria-hidden className="size-icon-sm shrink-0" />
+      <Rewind aria-hidden className="size-icon-sm shrink-0" />
       <span className="min-w-0 truncate font-medium text-foreground" title={part.title}>{part.title}</span>
       {part.detail ? <span className="shrink-0">· {part.detail}</span> : null}
       {other ? (

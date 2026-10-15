@@ -6,15 +6,16 @@ import { usageBriefLine, usageLine, useMetered } from './usage';
 /**
  * ticket 187: the quiet one-line footer of a finished reply: "Gemini 3.5 Flash-Lite · 21.6k in · 35 out · 2s" (the model as
  * it really answered; "Auto → …" when the chat asked for Auto). Always visible, muted. When the model is the same as the
- * footer before it, only "35 out · 2s" shows; the title always holds the full line.
+ * footer before it, only "35 out · 2s" shows; the title always holds the full line. ticket 230: when the turn's "Worked for 2m 8s"
+ * row is shown, the footer leaves the time out ("12.4k out"): one place per fact.
  */
-export function TurnFooter({ sessionId, usage, sameModel = false, className }: { sessionId: string; usage: Usage; sameModel?: boolean | undefined; className?: string | undefined }) {
+export function TurnFooter({ sessionId, usage, sameModel = false, omitTime = false, className }: { sessionId: string; usage: Usage; sameModel?: boolean | undefined; /** the "Worked for …" row above already says how long it took */ omitTime?: boolean | undefined; className?: string | undefined }) {
   const metered = useMetered(sessionId);
   const modelLabel = useTurnModelLabel(usage);
-  const full = usageLine(usage, { metered, modelLabel });
+  const full = usageLine(usage, { metered, modelLabel }); // the tooltip always holds the whole line, time included
   return (
     <span data-testid="answer-usage" data-same-model={sameModel || undefined} title={full} className={cn('text-xs tabular-nums text-muted-foreground', className)}>
-      {sameModel ? usageBriefLine(usage, { metered }) : full}
+      {sameModel ? usageBriefLine(usage, { metered, omitTime }) : usageLine(usage, { metered, modelLabel, omitTime })}
     </span>
   );
 }

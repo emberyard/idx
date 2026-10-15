@@ -15,15 +15,15 @@ export const hasCost = (u: Pick<Usage, 'costUsd' | 'totalCostUsd'>): boolean => 
  * line. ticket 147: the "≈ $" (the CLI's API-equivalent estimate) only for a metered account (API key, Bedrock, Vertex,
  * gateway): on a subscription the turn is included in the plan and a dollar figure would read like a bill.
  */
-export function usageLine(u: Usage, opts: { metered?: boolean | undefined; modelLabel?: string | undefined } = {}): string {
-  const base = `${formatTokens(u.inputTokens)} in · ${formatTokens(u.outputTokens)} out · ${formatDuration(u.durationMs)}`;
+export function usageLine(u: Usage, opts: { metered?: boolean | undefined; modelLabel?: string | undefined; omitTime?: boolean | undefined } = {}): string {
+  const base = `${formatTokens(u.inputTokens)} in · ${formatTokens(u.outputTokens)} out${opts.omitTime ? '' : ` · ${formatDuration(u.durationMs)}`}`;
   const line = opts.metered === true && hasCost(u) ? `${base} · ≈ ${formatUsd(u.costUsd)}` : base;
   return opts.modelLabel ? `${opts.modelLabel} · ${line}` : line;
 }
 
 /** ticket 187: the quiet repeat of a footer whose model is the same as the one before: "35 out · 2s" (cost still shown when metered). */
-export function usageBriefLine(u: Usage, opts: { metered?: boolean | undefined } = {}): string {
-  const base = `${formatTokens(u.outputTokens)} out · ${formatDuration(u.durationMs)}`;
+export function usageBriefLine(u: Usage, opts: { metered?: boolean | undefined; omitTime?: boolean | undefined } = {}): string {
+  const base = `${formatTokens(u.outputTokens)} out${opts.omitTime ? '' : ` · ${formatDuration(u.durationMs)}`}`;
   return opts.metered === true && hasCost(u) ? `${base} · ≈ ${formatUsd(u.costUsd)}` : base;
 }
 

@@ -33,19 +33,19 @@ describe('Composer', () => {
       act(() => usePrefs.getState().update({ sessionHeader: true }));
     }
   });
-  it('an empty sandbox reads as a fresh chat; anything else asks for a change', () => {
+  it('an empty sandbox reads as a fresh chat; anything else is a neutral "Message" (not every chat is about code)', () => {
     const sandbox = { projects: { p1: makeProject({ id: 'p1', kind: 'sandbox' }) }, messages: { s1: [] } };
     const { unmount } = renderWithIdx(<Composer />, { state: state('idle', sandbox) });
     expect(screen.getByRole('textbox', { name: 'Message' })).toHaveAttribute('placeholder', 'Start a chat · @ for files · / for commands');
     unmount();
     const repo = { projects: { p1: makeProject({ id: 'p1', kind: 'repo' }) }, messages: { s1: [] } };
     renderWithIdx(<Composer />, { state: state('idle', repo) });
-    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveAttribute('placeholder', 'Ask or describe a change · @ for files · / for commands');
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveAttribute('placeholder', 'Message · @ for files · / for commands');
   });
   it('sandbox with history keeps the normal placeholder; a focus request focuses the box', async () => {
     const { store } = renderWithIdx(<Composer />, { state: state('idle', { projects: { p1: makeProject({ id: 'p1', kind: 'sandbox' }) } }) });
     const box = screen.getByRole('textbox', { name: 'Message' });
-    expect(box).toHaveAttribute('placeholder', 'Ask or describe a change · @ for files · / for commands');
+    expect(box).toHaveAttribute('placeholder', 'Message · @ for files · / for commands');
     expect(box).not.toHaveFocus();
     act(() => store.setState({ composerFocus: 1 }));
     expect(box).toHaveFocus();

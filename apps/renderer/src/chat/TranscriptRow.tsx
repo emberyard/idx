@@ -1,9 +1,9 @@
 import { CHAT_SYNC, RENDERER, REWIND } from '#config';
-import { Undo2 } from 'lucide-react';
+import { Rewind } from 'lucide-react';
 import { memo, useState } from 'react';
 import { cn } from '../lib/cn';
 import { useActions } from '../store/context';
-import { Button, IconButton } from '../ui';
+import { Button, IconButton, Tooltip } from '../ui';
 import { useRewind } from '../rewind/rewindStore';
 import { useNow } from '../lib/useNow';
 import { NoticeRow, SubagentCard } from './AgentActivity';
@@ -103,11 +103,13 @@ function SyncedDivider({ item, sessionId }: { item: Extract<TimelineItem, { kind
 /** ticket 227: "Rewind to here" beside a prompt, shown on hover or keyboard focus; it sits left of the bubble, never over its text. */
 function RewindButton({ sessionId, promptId }: { sessionId: string; promptId: string }) {
   return (
-    <IconButton label={REWIND.copy.menuItem} title={REWIND.copy.menuItem} size="sm" variant="ghost-muted" data-testid="rewind-here"
-      className="shrink-0 opacity-0 transition-quick group-hover/user:opacity-100 focus-visible:opacity-100"
-      onClick={() => useRewind.getState().open(sessionId, promptId)}>
-      <Undo2 aria-hidden className="size-icon-sm" />
-    </IconButton>
+    <Tooltip label={REWIND.copy.tooltip}>
+      <IconButton label={REWIND.copy.menuItem} size="sm" variant="ghost-muted" data-testid="rewind-here"
+        className="shrink-0 opacity-0 transition-quick group-hover/user:opacity-100 focus-visible:opacity-100"
+        onClick={() => useRewind.getState().open(sessionId, promptId)}>
+        <Rewind aria-hidden className="size-icon-sm" />
+      </IconButton>
+    </Tooltip>
   );
 }
 

@@ -72,7 +72,7 @@ export function WorkRow({ item, now, metered = false, sessionId }: { item: Extra
       {/* ticket 152: files Claude sent show without opening the fold. */}
       <SentFiles entries={item.entries} />
       {/* ticket 187: a finished turn with no prose (tool-only, thought only, an error) keeps its footer here. */}
-      {item.footer && item.usage && sessionId && !item.live ? <TurnFooter sessionId={sessionId} usage={item.usage} sameModel={item.sameModel === true} className="block py-1" /> : null}
+      {item.footer && item.usage && sessionId && !item.live ? <TurnFooter sessionId={sessionId} usage={item.usage} sameModel={item.sameModel === true} omitTime={item.durationMs !== null} className="block py-1" /> : null}
     </div>
   );
 }

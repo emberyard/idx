@@ -25,6 +25,7 @@
 // (720x480 minimum up to 1440x900) at Display size Compact, Default and Large; every screen also gets the layout audit (spill,
 // overlap, covered controls, clipping), the Claude AND Gemini approval cards are on screen (a real card, not an auto-allowed one),
 // and a shortcut-tip toast is checked against the composer's Send/Attach row in short windows.
+// IDX-230: every chat screen also fails on the same text twice in its chrome (top bar, chat header, composer, limit notice: REPEATS; a planted duplicate proves the audit works) and on a time cut off at the sidebar's edge; --repeats-report writes repeats.json (every repeated string per screen, for triage, never fails).
 // --focus adds a keyboard-focus audit; --no-sweep skips the continuous sweep; --shots saves a PNG per screen; --quick runs 3 sizes at DPR 1 only; --report lists size-matrix findings without failing; --sweep-only skips the matrix; --no-assert never fails (audit mode).
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -72,6 +73,7 @@ const SIZES = SWEEP_ONLY || WIDTH_ONLY ? [] : SIZES_ARG ?? (SMALL ? SMALL_SIZES 
 const ONLY_SCREENS = args.find((a) => a.startsWith('--screens='))?.slice(10).split(','); // e.g. --screens=settings-accounts,settings-appearance (a fast bisect run)
 const MATRIX_ONLY = Symbol('matrix-only'); // --matrix-only: stop after the size matrix and the Settings drawer check (a fast run)
 const t0 = Date.now(); let lastProgress = t0;
+const repeatsReport = {};
 const STRICT = !flag('--report'); // the size matrix asserts (--report: list findings without failing)
 const DPRS = flag('--quick') || SMALL ? [1] : [1, 2];
 
@@ -143,6 +145,57 @@ const FOCUS_AUDIT = `(() => {
   return [...new Set(out)];
 })()`;
 
+/**
+ * IDX-230: the same words twice in the chat view's chrome. Collects the visible text of the top bar, the chat header, the composer
+ * and the limit banner / usage line above it, and reports any string that appears more than once ("idx" as tab + switcher,
+ * "Personal · Claude subscription" in the header and the composer, the weekly-limit notice twice back to back, a model chip
+ * twice). Hidden (sr-only, aria-hidden) text and the transcript are not part of it; the sidebar is a list of things, not chrome.
+ */
+const REPEATS = `(() => {
+  const vis = (e) => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none' && +s.opacity > 0.05; };
+  const regions = [document.querySelector('header[role=banner]'), ...document.querySelectorAll('header[aria-label=Chat]'), document.querySelector('[data-testid=composer-slot]'), ...document.querySelectorAll('[data-testid=limit-banner], [data-testid=usage-warning]')].filter(Boolean);
+  const seen = new Map(); const done = new Set();
+  for (const root of regions) {
+    if (done.has(root)) continue; done.add(root);
+    const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); let n;
+    while ((n = w.nextNode())) {
+      const t = n.textContent.replace(/\\s+/g, ' ').trim(); const p = n.parentElement;
+      if (t.length < 3 || !/[A-Za-z]{3}/.test(t) || !p || p.closest('.sr-only, svg, [aria-hidden=true], [role=tooltip], kbd, textarea') || !vis(p)) continue;
+      (seen.get(t) ?? seen.set(t, []).get(t)).push(p.closest('[data-testid]')?.dataset.testid ?? p.tagName.toLowerCase());
+    }
+  }
+  return [...seen].filter(([, where]) => where.length > 1).map(([t, where]) => t.slice(0, 50) + ' x' + where.length + ' (' + where.slice(0, 3).join(', ') + ')');
+})()`;
+
+/**
+ * IDX-230 audit mode (--repeats-report): every visible string of a screen's main area (sidebar and the transcript left out)
+ * that occurs more than once. Written to repeats.json for a human to triage; it never fails a run.
+ */
+const SCREEN_REPEATS = `(() => {
+  const vis = (e) => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none' && +s.opacity > 0.05; };
+  const seen = new Map(); const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let n;
+  while ((n = w.nextNode())) {
+    const t = n.textContent.replace(/\\s+/g, ' ').trim(); const p = n.parentElement;
+    if (t.length < 4 || !/[A-Za-z]{4}/.test(t) || !p || p.closest('.sr-only, svg, [aria-hidden=true], [role=tooltip], kbd, textarea, nav[aria-label=Sidebar], [role=log], .xterm, script, style') || !vis(p)) continue;
+    (seen.get(t) ?? seen.set(t, []).get(t)).push((p.closest('[role=dialog],[role=menu],header,aside,main,form,section,nav')?.getAttribute('aria-label') ?? p.closest('header,aside,main,form,section,nav')?.tagName.toLowerCase() ?? 'body'));
+  }
+  return [...seen].filter(([, where]) => where.length > 1).map(([t, where]) => t.slice(0, 60) + ' x' + where.length + ' [' + [...new Set(where)].join(', ') + ']');
+})()`;
+
+/** IDX-230: nothing in the sidebar runs past its right edge, and no row's trailing time is cut ("2h" read "2l"). */
+const SIDEBAR_EDGE = `(() => {
+  const nav = document.querySelector('nav[aria-label=Sidebar]'); if (!nav) return [];
+  const edge = nav.getBoundingClientRect().right; const out = [];
+  for (const row of nav.querySelectorAll('[data-chat-row] > button, [data-quick-chat] > button, [data-project-row] button')) {
+    const r = row.getBoundingClientRect(); if (r.width === 0) continue;
+    for (const t of row.querySelectorAll('.tabular-nums')) {
+      const b = t.getBoundingClientRect(); if (b.width === 0 || getComputedStyle(t).opacity === '0') continue;
+      if (b.right > Math.min(edge, r.right) + 0.5 || t.scrollWidth > t.clientWidth + 1) out.push('time cut: "' + t.textContent.trim().slice(0, 12) + '" in ' + (row.textContent || '').trim().slice(0, 24));
+    }
+  }
+  return [...new Set(out)];
+})()`;
+
 const LONG_MD = [
   '## What I found', '',
   'The session list reads from three places. **Two of them agree**, the third (the sidebar cache) lags by one event, which is why a chat can appear twice for a moment after it is renamed.', '',
@@ -181,6 +234,9 @@ try {
   const NAMES = ['idx', 'stenograph', 'dubmate-web', 'freshframe', 'ops', 'emberyard-site', 'billing-api', 'mobile-app', 'design-lab', 'data-pipeline', 'docs', 'infra', 'experiments', 'notes'];
   const projects = [];
   for (const nme of NAMES) { const path = join(DIR, 'projects', nme); mk(path, { recursive: true }); wf(join(path, 'README.md'), '# hi\n'); wf(join(path, 'package.json'), '{}\n'); projects.push(await host.call('project.create', { path })); }
+  // IDX-230: three quick chats (one with a very long title) so the sidebar's Quick chats rows are on every screen audited.
+  const quick = [];
+  for (let i = 0; i < 3; i++) quick.push(await host.call('project.createSandbox', { asProject: false }));
   host.close();
   await run.close();
   run = undefined;
@@ -191,6 +247,7 @@ try {
   const sess = (id, projectId, kind, title, status = 'idle', ago = 60_000) => db.prepare(`INSERT INTO sessions (id, project_id, profile_id, kind, title, status, provider_session_id, created_at, updated_at, last_event_at)
     VALUES (?, ?, 'personal', ?, ?, ?, NULL, ?, ?, ?)`).run(id, projectId, kind, title, status, now - ago - 1000, now - ago, now - ago);
   const main = projects[0];
+  ['Plan the Q4 budget review with finance', 'Hi', 'A deliberately very long quick chat title that must never push its time out of the sidebar edge'].forEach((t, i) => sess(`chat-q${i}`, quick[i].id, 'claude', t, 'idle', 7_200_000 + i * 60_000));
   sess('chat-claude', main.id, 'claude', 'Sidebar shows a chat twice after rename');
   sess('chat-gemini', main.id, 'gemini', 'Compare list virtualisation options', 'idle', 120_000);
   const TITLES = ['Fix flaky archive test', 'Draft release notes', 'Why is the terminal restore slow', 'Add keyboard shortcut for panels', 'Review the permissions copy', 'Estimate display work', 'Rename project dialog', 'Tidy settings headers'];
@@ -211,6 +268,7 @@ try {
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   const M = await rendererFor(PORTS, first.id);
   await until('sidebar', () => M.eval(`document.querySelectorAll('[data-project-row]').length >= 3`));
+  await M.eval(`window.__idxTest.actions.setNav({ quickOpen: true })`).catch(() => undefined); // IDX-230: the Quick chats rows are on screen
   await M.send('Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => undefined); // a hidden window is never "focused": without this :focus-visible never applies
   await M.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
   await M.eval(`document.documentElement.dataset.theme = 'dark'`);
@@ -280,6 +338,14 @@ try {
   const layoutAudit = () => M.eval('JSON.stringify({ out: window.__la(), menus: [...document.querySelectorAll("[role=menu]")].map((m) => { const b = m.getBoundingClientRect(); return b.width > 0 && !(b.left >= -1 && b.right <= innerWidth + 1 && b.bottom <= innerHeight + 1 && b.top >= 0); }).filter(Boolean).length })').then(JSON.parse)
     .then((r) => CATS.filter((c) => c !== 'glass').flatMap((c) => [...new Set(r.out[c])].slice(0, 2).map((x) => `${c}: ${x}`)));
 
+  // IDX-230 self-test: the repeat audit must see a repeat. Two copies of one phrase are put into the top bar and the composer of the
+  // real chat view; REPEATS has to name it (and name nothing before). Otherwise a quietly broken audit would pass every screen.
+  await reset(); await openChat('chat-claude');
+  const before = await M.eval(REPEATS);
+  await M.eval(`for (const sel of ['header[role=banner]', '[data-testid=composer-slot]']) { const s = document.createElement('span'); s.dataset.probe = '1'; s.textContent = 'Personal probe account'; s.style.cssText = 'position:absolute;left:4px;top:4px'; document.querySelector(sel).appendChild(s); }`);
+  const probed = await M.eval(REPEATS);
+  await M.eval(`document.querySelectorAll('[data-probe]').forEach((e) => e.remove())`);
+  check('repeat audit self-test: clean chat has no repeat, a planted duplicate is named', before.length === 0 && probed.some((x) => x.startsWith('Personal probe account x2')), { before, probed });
   const all = {};
   const focusAll = {};
   const agg = (globalThis.__agg = {});
@@ -307,6 +373,18 @@ try {
             }
             if (m.error) { check(`${id} ${screen}: measured`, false, m.error); continue; }
             const layout = await layoutAudit().catch((e) => [`audit failed: ${e}`]);
+            // IDX-230: the same text twice in the chrome, and a cut-off time in the sidebar, are findings like any layout one.
+            if (['claude-chat', 'gemini-chat', 'new-chat', 'claude-approval', 'gemini-approval', 'chat+terminal', 'chat+files', 'chat+diff'].includes(screen)) {
+              const reps = await M.eval(REPEATS).catch((e) => [`repeat audit failed: ${e}`]);
+              if (reps.length) layout.push(`repeat: ${reps.slice(0, 3).join('; ')}`);
+            }
+            if (flag('--repeats-report')) {
+              (repeatsReport[`${screen}`] ??= {})[id] = await M.eval(SCREEN_REPEATS).catch(() => []);
+              // what is painted at the window's left edge, mid-height (a small widget there was reported: is it ours?)
+              (repeatsReport[`${screen}`] ??= {})[`${id} left-edge`] = await M.eval(`[[5, innerHeight / 2], [5, innerHeight * 0.4], [2, innerHeight / 2]].map(([x, y]) => document.elementsFromPoint(x, y).map((e) => e.tagName.toLowerCase() + (e.getAttribute('aria-label') ? '[' + e.getAttribute('aria-label') + ']' : '') + (typeof e.className === 'string' && e.className ? '.' + e.className.split(' ')[0] : '')).slice(0, 5))`).catch(() => []);
+            }
+            const edge = await M.eval(SIDEBAR_EDGE).catch((e) => [`sidebar edge audit failed: ${e}`]);
+            if (edge.length) layout.push(`sidebar: ${edge.slice(0, 2).join('; ')}`);
             if (flag('--focus')) { const nofocus = await M.eval(FOCUS_AUDIT).catch((e) => [`focus audit failed: ${e}`]); if (nofocus.length) { focusAll[`${id} ${screen}`] = nofocus; layout.push(`focus: ${nofocus.length} control(s) show nothing on keyboard focus: ${nofocus.slice(0, 3).join(', ')}`); } }
             const smallN = Object.values(m.small).reduce((s, v) => s + v.n, 0);
             const tgt = Object.values(m.targets).reduce((s, v) => s + v.n, 0);
@@ -802,6 +880,7 @@ try {
     await M.send('Emulation.setDeviceMetricsOverride', { width: 0, height: 0, deviceScaleFactor: 1, mobile: false });
   }
   writeFileSync(join(OUT, 'display-metrics.json'), JSON.stringify(all, null, 2));
+  if (flag('--repeats-report')) writeFileSync(join(OUT, 'repeats.json'), JSON.stringify(repeatsReport, null, 2));
   if (flag('--focus')) writeFileSync(join(OUT, 'focus-findings.json'), JSON.stringify(focusAll, null, 2));
   console.log('\nScreens with an issue (count of size x DPR combos):');
   for (const [s, v] of Object.entries(agg)) console.log(`  ${s.padEnd(22)} small-text:${v.small} targets:${v.targets} contrast:${v.low} clipped:${v.clipped} page-scroll:${v.page} menus:${v.menus} layout:${v.layout}`);

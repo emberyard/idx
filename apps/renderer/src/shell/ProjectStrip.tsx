@@ -1,4 +1,4 @@
-import { RENDERER } from '#config';
+import { keysFor, RENDERER } from '#config';
 import { ChevronDown, Plus, X } from 'lucide-react';
 import { type DragEvent, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type WheelEvent } from 'react';
 import { preload } from '../host/preload';
@@ -7,7 +7,7 @@ import { useOpenInEntries } from '../lib/editor';
 import { isContextMenuKey } from '../lib/dom';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { isProjectBusy, projectLabel, stripProjectIds } from '../store/selectors';
-import { DropdownMenu, IconButton, type MenuEntry, StatusGlyph, Truncate } from '../ui';
+import { DropdownMenu, IconButton, type MenuEntry, StatusGlyph, Tooltip, Truncate } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
 import { TabOverflowMenu } from '../ui/TabOverflow';
 import { indexFromPointer, PROJECT_MIME } from './drag';
@@ -232,9 +232,12 @@ export function ProjectStrip() {
           tabs.current[pid]?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
           void actions.openProject(pid);
         }} />
-      <IconButton label="Open a project" size="sm" variant="ghost-muted" className="app-no-drag" onClick={() => actions.setPaletteOpen(true)}>
-        <Plus />
-      </IconButton>
+      {/* ticket 230: this + opens a PROJECT as a tab; chats are made with New chat (left) or the sidebar's New chat. */}
+      <Tooltip label="Open a project as a tab" keys={keysFor('project.quickSwitch')}>
+        <IconButton label="Open a project" size="sm" variant="ghost-muted" className="app-no-drag" onClick={() => actions.setPaletteOpen(true)}>
+          <Plus />
+        </IconButton>
+      </Tooltip>
       <DropdownMenu label="Project tab" entries={entries} anchorRef={menuAnchor} open={menuFor !== null} onOpenChange={(o) => !o && setMenuFor(null)} />
     </div>
   );

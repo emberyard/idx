@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { Message, Part } from '../host/rpc';
 import { makeMessage, makeProfile, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
-import { HeaderModelChip } from './HeaderModelChip';
+import { usedModelEntries } from './usedModels';
 import { Transcript } from './Transcript';
 import { buildTimeline } from './timeline';
 import { modelsUsed, usageBriefLine, type Usage } from './usage';
@@ -42,9 +42,9 @@ describe('ticket 187: a footer on every reply', () => {
     renderWithIdx(<Transcript sessionId="s1" />, state(msgs));
     const t = screen.getAllByTestId('answer-usage').map((f) => f.textContent);
     expect(t[0]).toBe('Auto → Vendor Big 2 · 21.6k in · 35 out · 2s');
-    expect(t[1]).toBe('35 out · 2s');
-    expect(t[2]).toBe("Auto → Vendor Small 1 · 21.6k in · 35 out · 2s"); // model changed (tool-only turn, footer under its work row)
-    expect(t[3]).toBe('35 out · 2s');
+    expect(t[1]).toBe('35 out'); // this turn has a "Thought for 2s" row: the time is said there, once (ticket 230)
+    expect(t[2]).toBe("Auto → Vendor Small 1 · 21.6k in · 35 out"); // model changed (tool-only turn, footer under its work row)
+    expect(t[3]).toBe('35 out · 2s'); // text-only turn: no work row, so the footer keeps the time
     expect(screen.getAllByTestId('answer-usage')[1]!.getAttribute('title')).toContain('Vendor Big 2'); // the title keeps the full line
   });
   it('the timeline marks a tool-only turn\'s work row for a footer, and an answer with its usage even after a Thought', () => {
@@ -74,22 +74,15 @@ describe('ticket 187: models used in this chat', () => {
     const rows = modelsUsed(msgs);
     expect(rows.map((r) => [r.model, r.replies, r.ms, r.inputTokens, r.outputTokens])).toEqual([['vendor-small-1', 1, 1000, 21_600, 35], ['vendor-big-2', 2, 5000, 22_600, 40]]);
   });
-  it('the header chip names the model that answered and opens the per-model summary (Gemini and Claude chats)', async () => {
-    const { user } = renderWithIdx(<HeaderModelChip sessionId="s1" />, state(msgs));
-    const chip = screen.getByTestId('model-chip');
-    expect(chip).toHaveTextContent('Vendor Small 1');
-    await user.click(chip);
-    const menu = await screen.findByRole('menu');
-    expect(within(menu).getByText(/Now: Auto/)).toBeInTheDocument();
-    expect(within(menu).getByText(/Vendor Big 2 · 2 replies · 5s · 22\.6k in · 40 out/)).toBeInTheDocument();
-    expect(within(menu).getByText(/Vendor Small 1 · 1 reply · 1s/)).toBeInTheDocument();
+  it('the Model menu ends with the per-model summary (Gemini and Claude chats); the header has no model chip (ticket 230)', () => {
+    const entries = usedModelEntries({ requested: null, kind: 'gemini', models: [{ value: 'vendor-big-2', displayName: 'Vendor Big 2' }, { value: 'vendor-small-1', displayName: 'Vendor Small 1' }], messages: msgs, metered: false });
+    const labels = entries.flatMap((e) => (e.kind === 'label' ? [e.label] : []));
+    expect(labels[0]).toMatch(/Used in this chat \(answering as/i);
+    expect(labels.some((l) => /Vendor Big 2 · 2 replies · 5s · 22\.6k in · 40 out/.test(l))).toBe(true);
+    expect(labels.some((l) => /Vendor Small 1 · 1 reply · 1s/.test(l))).toBe(true);
   });
-  it('a Claude chat shows the chip once it has a reply, none before', () => {
-    const claude = { sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'claude', profileId: 'personal' }) } };
-    const none = renderWithIdx(<HeaderModelChip sessionId="s1" />, state([], claude));
-    expect(none.container.querySelector('[data-testid=model-chip]')).toBeNull();
-    none.unmount();
-    renderWithIdx(<HeaderModelChip sessionId="s1" />, state(msgs, claude));
-    expect(screen.getByTestId('model-chip')).toBeInTheDocument();
+  it('a Claude chat adds the summary once it has a reply, none before', () => {
+    expect(usedModelEntries({ requested: null, kind: 'claude', models: [], messages: [], metered: false })).toEqual([]);
+    expect(usedModelEntries({ requested: null, kind: 'claude', models: [], messages: msgs, metered: false }).length).toBeGreaterThan(0);
   });
 });

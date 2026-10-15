@@ -268,7 +268,7 @@ export const SECRETS = {
     noProvider: 'Only the IDX app can unlock or reset saved keys.',
     resetLabel: 'Reset saved keys…',
     resetTitle: 'Reset saved keys?',
-    resetBody: 'This deletes every saved key (for example GEMINI_API_KEY) from every profile and starts a new key store. You will need to enter the keys again.',
+    resetBody: 'This deletes every saved key (for example GEMINI_API_KEY) from every account and starts a new key store. You will need to enter the keys again.',
     resetConfirm: 'Reset saved keys',
     resetDone: 'Saved keys were reset',
   },
@@ -598,15 +598,28 @@ export const PERMISSION_ANSWER = {
    * when auto mode is available (Claude Code's own default mode is auto, or the CLI suggests it), like the terminal.
    */
   planChoices: [
-    { id: 'auto', label: 'Approve and use auto mode', mode: 'auto' },
-    { id: 'auto-edits', label: 'Approve and auto-accept edits', mode: 'accept-edits' },
-    { id: 'manual', label: 'Approve and ask for each edit', mode: 'ask' },
+    { id: 'auto', label: 'Approve and switch to Auto', mode: 'auto' },
+    { id: 'auto-edits', label: 'Approve and switch to Accept edits', mode: 'accept-edits' },
+    { id: 'manual', label: 'Approve and switch to Ask first', mode: 'ask' },
     { id: 'keep', label: 'Keep planning', mode: null },
   ],
   /** Number keys for the plan choices (up to four when auto mode is offered), in order. */
   planKeys: ['1', '2', '3', '4'],
   /** AskUserQuestion: the free-text choice every question gets (the SDK says not to put "Other" in options). */
   otherLabel: 'Other',
+} as const;
+
+// ---- Status dots (IDX-230) ----
+
+/** What each dot colour in the sidebar, tabs and lists means: the dot's tooltip and accessible name ("Working: ..."). */
+export const STATUS_HINTS = {
+  working: 'Working: the agent is busy on a reply',
+  approval: 'Needs you: waiting for your approval or an answer',
+  input: 'Needs you: waiting for your answer',
+  plan: 'Plan ready: waiting for you to approve it',
+  done: 'Finished: the last turn is done',
+  error: 'Stopped with an error: open the chat to see why',
+  idle: 'Idle: ready for your next message',
 } as const;
 
 // ---- Permission modes (IDX-12) ----
@@ -618,24 +631,27 @@ export const DEFAULT_PERMISSION_MODE: PermissionModeId = 'ask';
 
 export interface PermissionModeInfo {
   readonly id: PermissionModeId;
-  /** Picker / Settings label. */
+  /**
+   * THE name of the mode, everywhere: composer picker, Settings, sidebar row ("Mode: Auto"), menus, docs (IDX-230: the sidebar used
+   * to print a second, lowercase `word` ("auto") for the same thing).
+   */
   readonly label: string;
-  /** The word on a sidebar session row. */
-  readonly word: string;
   /** One line, from the Agent SDK 0.3.296 `PermissionMode` docs (sdk.d.ts `Options.permissionMode`). */
   readonly description: string;
   /** Runs tools without any approval: danger styling and a confirm-once-per-project dialog. */
   readonly dangerous: boolean;
 }
 
+/** The sidebar row names a chat's mode only when it differs from the one new chats start in: "Mode: Auto" (IDX-230). */
+export const MODE_ROW_PREFIX = 'Mode:';
 /** Picker order (Rahul, IDX-12): Ask first, Accept edits, Auto, Don't ask, Plan only, Bypass. */
 export const PERMISSION_MODES: readonly PermissionModeInfo[] = [
-  { id: 'ask', label: 'Ask first', word: 'ask', description: 'Prompts before dangerous operations', dangerous: false },
-  { id: 'accept-edits', label: 'Accept edits', word: 'accept edits', description: 'Auto-accepts file edits; asks for the rest', dangerous: false },
-  { id: 'auto', label: 'Auto', word: 'auto', description: 'A classifier approves or denies each call; asks when unsure', dangerous: false },
-  { id: 'dont-ask', label: "Don't ask", word: "don't ask", description: 'Never prompts; denies anything not pre-approved', dangerous: false },
-  { id: 'plan', label: 'Plan only', word: 'plan', description: 'Plans without executing tools', dangerous: false },
-  { id: 'bypass', label: 'Bypass', word: 'bypass', description: 'Bypasses all permission checks', dangerous: true },
+  { id: 'ask', label: 'Ask first', description: 'Prompts before dangerous operations', dangerous: false },
+  { id: 'accept-edits', label: 'Accept edits', description: 'Auto-accepts file edits; asks for the rest', dangerous: false },
+  { id: 'auto', label: 'Auto', description: 'A classifier approves or denies each call; asks when unsure', dangerous: false },
+  { id: 'dont-ask', label: "Don't ask", description: 'Never prompts; denies anything not pre-approved', dangerous: false },
+  { id: 'plan', label: 'Plan only', description: 'Plans without executing tools', dangerous: false },
+  { id: 'bypass', label: 'Bypass', description: 'Bypasses all permission checks', dangerous: true },
 ];
 
 export function permissionModeInfo(id: PermissionModeId): PermissionModeInfo {
@@ -678,10 +694,10 @@ export const LAYOUT = {
   panelTabLabelsMinWidth: 480,
   panelActiveLabelMinWidth: 340,
   /**
-   * IDX-218: the chat header drops, in this order as it narrows, the "Continue on phone" label, the account chip, then the
-   * model chip, so the title and the chat menu never get squeezed to a few pixels (they did at Display size Large).
+   * IDX-218: the chat header drops the "Continue on phone" label as it narrows, so the title and the chat menu never get
+   * squeezed to a few pixels (they did at Display size Large). IDX-230: the model and account chips left the header.
    */
-  headerPhoneLabelMinWidth: 640, headerAccountChipMinWidth: 540, headerModelChipMinWidth: 460,
+  headerPhoneLabelMinWidth: 640,
   /** IDX-218: a command palette footer shows Move, Open and Close always, and each of these hints from this width up (it wrapped them). */
   paletteFooter: { newWindow: 380, more: 540, bringHere: 640 },
   /** IDX-18: a Settings page narrower than this stacks each row's control under its label (one column). */
@@ -712,7 +728,7 @@ export const LAYOUT = {
    * The rail needs room for two columns beside it, else its content moves to the "Needs you" sheet. A divider never leaves
    * a column under `minWidth`.
    */
-  columns: { max: 3, minWidth: 640, railWidth: 320, /** a column header also holds the close button and the "Needs you" badge or sheet: its chip thresholds (headerModelChipMinWidth and the other two) count this much less width */ headerExtraPx: 160 },
+  columns: { max: 3, minWidth: 640, railWidth: 320, /** a column header also holds the close button and the "Needs you" badge or sheet: its chip threshold (headerPhoneLabelMinWidth) counts this much less width */ headerExtraPx: 160 },
   /** IDX-15: a Files panel narrower than this shows the preview in place of the tree, with a back control (below the default panel width, so the default splits). */
   filesSplitMinWidth: 520,
 } as const;
@@ -1100,6 +1116,9 @@ export const LIST_CAPS = {
  * max, the newest models see at most a 2576 px long edge, and only PNG / JPEG / GIF / WebP are accepted.
  */
 export const COMPOSER = {
+  /** IDX-230: neutral (many chats are not about code), the same for Claude and Gemini. The first is a new chat nobody has typed in. */
+  placeholder: 'Message · @ for files · / for commands',
+  placeholderNew: 'Start a chat · @ for files · / for commands',
   /**
    * A paste over either limit becomes a "Pasted text" chip (sent as a fenced block) instead of inline text. Lines
    * decide for code and logs; the character limit is high because Wispr Flow dictation arrives as one long pasted
@@ -1519,7 +1538,7 @@ export const GEMINI_CLI = {
 
 /** User-facing Gemini failure copy, keyed by the cause IDX recognised (driver `failure.code`). Calm and specific. */
 export const GEMINI_ERRORS = {
-  not_signed_in: 'Gemini isn\'t signed in. Add a free API key from Google AI Studio in Settings ▸ Profiles, or sign in from Home.',
+  not_signed_in: 'Gemini isn\'t signed in. Add a free API key from Google AI Studio in Settings ▸ Accounts, or sign in from Home.',
   quota: 'Gemini\'s quota or rate limit was reached. Wait a minute and send again, or use a key with a higher limit.',
   network: 'Couldn\'t reach Gemini. Check your connection and send again.',
   exited: 'Gemini CLI stopped unexpectedly.',
@@ -2324,6 +2343,8 @@ export const REWIND = {
   command: { name: 'rewind', description: 'Go back to an earlier prompt: restore files, the conversation, or both' },
   copy: {
     menuItem: 'Rewind to here',
+    /** IDX-230: the hover tooltip of the arrow beside a prompt (it is NOT Retry, which sits under an answer). */
+    tooltip: 'Rewind: go back to this prompt, undo what came after',
     panelTitle: 'Rewind to this prompt',
     both: 'Restore code and conversation',
     bothDetail: 'Files go back to how they were before this prompt, and a new chat continues from here. This chat stays as it is.',
