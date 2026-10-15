@@ -81,14 +81,14 @@ describe('ticket 108/110: a quick chat is a project: ⌘T and Fork just work', (
 
 describe('ticket 66: navigation state persists per window', () => {
   it('nav round-trips through the window layout, and junk falls back to the default', () => {
-    const nav = { expanded: ['p1', 'p2'], quickOpen: true, quickAll: true, homeSort: 'name' as const, homeFilter: 'web' };
+    const nav = { expanded: ['p1', 'p2'], quickOpen: true, quickAll: true, homeSort: 'name' as const, homeFilter: 'web', otherOpen: false, order: { projects: ['p2'], chats: { p1: ['a', 'b'] } } };
     const wire = layoutToWire({ sidebarOpen: true, rightPanel: { open: false, tab: 'files' }, nav });
     expect(layoutFromWire(wire).nav).toEqual(nav);
     expect(navFromSaved({ expanded: [1, 'x'], homeSort: 'weird', quickOpen: 'yes' })).toEqual({ ...DEFAULT_NAV, expanded: ['x'] });
     expect(navFromSaved(null)).toEqual(DEFAULT_NAV);
   });
 
-  it('every nav change is persisted, and opening a project expands it', async () => {
+  it('every nav change is persisted, and opening a project leaves the expanded list alone (it is This project)', async () => {
     const store = createIdxStore('w1', {
       projects: { p1: makeProject({ id: 'p1', kind: 'repo' }), p2: makeProject({ id: 'p2', kind: 'repo' }) },
       boot: ready, draft: { model: null, mode: 'ask', profileId: 'personal' },
@@ -97,17 +97,17 @@ describe('ticket 66: navigation state persists per window', () => {
     actions.setNav({ quickOpen: true, homeSort: 'name', homeFilter: 'id' });
     actions.toggleExpanded('p2');
     expect(pm().persistWindow).toHaveBeenLastCalledWith(expect.objectContaining({
-      layout: expect.objectContaining({ nav: { expanded: ['p2'], quickOpen: true, quickAll: false, homeSort: 'name', homeFilter: 'id' } }),
+      layout: expect.objectContaining({ nav: { expanded: ['p2'], quickOpen: true, quickAll: false, homeSort: 'name', homeFilter: 'id', otherOpen: true, order: { projects: [], chats: {} } } }),
     }));
     await actions.openProject('p1');
-    expect(store.getState().nav.expanded).toEqual(['p2', 'p1']);
+    expect(store.getState().nav.expanded).toEqual(['p2']);
     actions.goHome();
     expect(pm().persistWindow).toHaveBeenLastCalledWith(expect.objectContaining({ activeProjectId: null }));
     actions.dispose();
   });
 
   it('hydrate restores the saved nav (relaunch)', async () => {
-    const nav = { expanded: ['p1'], quickOpen: true, quickAll: false, homeSort: 'name', homeFilter: 'site' };
+    const nav = { expanded: ['p1'], quickOpen: true, quickAll: false, homeSort: 'name', homeFilter: 'site', otherOpen: false, order: { projects: ['p1'], chats: {} } };
     const client = createFakeHost({
       'project.list': () => [makeProject({ id: 'p1', kind: 'repo' })],
       'window.list': () => [{ id: 'w1', bounds: { x: 0, y: 0, width: 1, height: 1 }, projectIds: [], activeProjectId: null, layout: { nav, emptyHome: true } } as never],

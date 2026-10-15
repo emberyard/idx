@@ -105,6 +105,14 @@ describe('IDX-78 usage from Claude\'s own rate_limit_event (parity fixture shape
     expect(next.windows.find((w) => w.id === 'seven_day')).toMatchObject({ percent: 86, status: 'allowed_warning' });
   });
 
+  it('IDX-198: a rejected report with no figure still marks that window reached, and a later report keeps it until the reset', () => {
+    const u = mergeRateLimit(undefined, 'a', { status: 'rejected', rateLimitType: 'five_hour', resetsAt: 1_791_844_800 }, NOW)!;
+    expect(u.windows).toEqual([{ id: 'five_hour', resetsAt: 1_791_844_800_000, status: 'rejected' }]);
+    expect(u.status).toBe('rejected');
+    const later = mergeRateLimit(u, 'a', { status: 'allowed', rateLimitType: 'seven_day', utilization: 0.3, resetsAt: 1_792_317_600 }, NOW + 1)!;
+    expect(later.windows.find((w) => w.id === 'five_hour')?.status).toBe('rejected');
+  });
+
   it('a window past its reset loses its percentage; junk is ignored', () => {
     const u = mergeRateLimit(undefined, 'a', fixture.rate_limit_info, 1_791_900_000_000)!;
     expect(u.windows.find((w) => w.id === 'five_hour')?.percent).toBeUndefined();

@@ -1,11 +1,15 @@
+import { SIDEBAR_NAV } from '#config';
+
 /**
  * ticket 66 project-first navigation, per window, persisted with the layout. `expanded`: projects open in place in the
  * sidebar (the active one is added when it comes to the front). `quickOpen` / `quickAll`: the Quick chats section and its
  * "Show all". `homeSort` / `homeFilter`: the projects home's order and search box.
  */
-export interface NavState { expanded: string[]; quickOpen: boolean; quickAll: boolean; homeSort: HomeSort; homeFilter: string }
+/** ticket 298: the ids the user moved by hand, per window: the active projects, and each project's chats (see sidebar/manualOrder.ts). */
+export interface ManualOrder { projects: string[]; chats: Record<string, string[]> }
+export interface NavState { expanded: string[]; quickOpen: boolean; quickAll: boolean; homeSort: HomeSort; homeFilter: string; /** ticket 249: the Other projects fold (open unless the user closed it). */ otherOpen: boolean; order: ManualOrder }
 export type HomeSort = 'recent' | 'name' | 'status';
-export const DEFAULT_NAV: NavState = Object.freeze({ expanded: [], quickOpen: false, quickAll: false, homeSort: 'recent', homeFilter: '' }) as NavState;
+export const DEFAULT_NAV: NavState = Object.freeze({ expanded: [], quickOpen: false, quickAll: false, homeSort: 'recent', homeFilter: '', otherOpen: true, order: Object.freeze({ projects: [], chats: {} }) as ManualOrder }) as NavState;
 /** A saved `nav` (loose layout JSON) → a NavState; anything malformed falls back to the default. */
 export function navFromSaved(raw: unknown): NavState {
   if (!raw || typeof raw !== 'object') return DEFAULT_NAV;
@@ -16,5 +20,22 @@ export function navFromSaved(raw: unknown): NavState {
     quickAll: r.quickAll === true,
     homeSort: r.homeSort === 'name' || r.homeSort === 'status' ? r.homeSort : 'recent',
     homeFilter: typeof r.homeFilter === 'string' ? r.homeFilter : '',
+    otherOpen: r.otherOpen !== false,
+    order: orderFromSaved(r.order),
   };
+}
+
+const ids = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(0, SIDEBAR_NAV.manualMax) : []);
+/** A saved manual order (loose layout JSON); anything malformed is dropped. */
+export function orderFromSaved(raw: unknown): ManualOrder {
+  if (!raw || typeof raw !== 'object') return { projects: [], chats: {} };
+  const r = raw as Record<string, unknown>;
+  const chats: Record<string, string[]> = {};
+  if (r.chats && typeof r.chats === 'object') {
+    for (const [pid, list] of Object.entries(r.chats as Record<string, unknown>).slice(0, SIDEBAR_NAV.manualProjectsMax)) {
+      const l = ids(list);
+      if (l.length > 0) chats[pid] = l;
+    }
+  }
+  return { projects: ids(r.projects), chats };
 }

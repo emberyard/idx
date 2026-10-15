@@ -1,0 +1,86 @@
+import { DAY_MS, keysFor, LISTS, RENDERER, SIDEBAR_NAV } from '#config';
+import { Plus } from 'lucide-react';
+import { useMemo, useRef, useState } from 'react';
+import { useOpenInEntries } from '../lib/editor';
+import { formatShortcut } from '../lib/format';
+import { useNow } from '../lib/useNow';
+import { placeMenu, placeNoun, placeTargets } from '../shell/placeMenu';
+import { SandboxBadge } from '../shell/PlaceIcon';
+import { useActions, useIdx, useIdxStore } from '../store/context';
+import { chatSections, projectChats, projectLabel, selectActiveSessionId } from '../store/selectors';
+import { Truncate } from '../ui';
+import { InlineEdit } from '../ui/InlineEdit';
+import { cn } from '../lib/cn';
+import { RowActions } from './RowActions';
+import { ShowAllChats } from './ProjectRow';
+import { SessionRow } from './SessionRow';
+import type { RowReorder } from './reorder';
+import { useChatOrder } from './useChatOrder';
+
+/**
+ * ticket 295 THIS PROJECT: the project in front, always open and visually apart from the rest: its name in the header (the ⋯ is
+ * its menu), then pinned chats, recent chats (working, waiting, the one in front, or used lately; the rest are one
+ * "All N chats" away) and New chat in this project. A project's own window passes `header={false}` (its switcher is the header).
+ * Rows never move under the pointer (stableOrder.ts).
+ */
+export function ThisProject({ projectId, header = true }: { projectId: string; header?: boolean }) {
+  const actions = useActions();
+  const store = useIdxStore();
+  const openIn = useOpenInEntries();
+  const now = useNow(RENDERER.ageTickMs);
+  const project = useIdx((s) => s.projects[projectId]);
+  const sessions = useIdx((s) => s.sessions);
+  const pending = useIdx((s) => s.pendingArchive);
+  const attention = useIdx((s) => s.attention);
+  const activeSession = useIdx((s) => (s.activeProjectId === projectId ? selectActiveSessionId(s) : null));
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [renaming, setRenaming] = useState(false);
+  const dots = useRef<HTMLButtonElement | null>(null);
+  const chats = useMemo(() => projectChats({ sessions, pendingArchive: pending }, projectId), [sessions, pending, projectId]);
+  const sections = useMemo(() => chatSections(chats, { attention }, activeSession, now, { days: LISTS.activeDays, cap: LISTS.sidebarProjectChats, dayMs: DAY_MS }),
+    [chats, attention, activeSession, now]);
+  const byId = useMemo(() => new Map(chats.map((x) => [x.id, x])), [chats]);
+  const { pinnedIds, recentIds: order, pinned: pinnedGroup, recent: recentGroup } = useChatOrder(projectId, sections);
+  const row = (group: RowReorder) => (id: string) => {
+    const x = byId.get(id);
+    return x ? <SessionRow key={x.id} session={x} now={now} active={activeSession === x.id} reorder={group} onSelect={() => void actions.openChat(projectId, x.id)} /> : null;
+  };
+  if (!project) return null;
+  const noun = placeNoun(project);
+  const name = projectLabel(project);
+  return (
+    <section aria-label={SIDEBAR_NAV.copy.thisProject} data-sidebar-section="this-project" data-this-project={projectId} className="flex flex-col gap-0.5">
+      {header ? (
+        renaming ? (
+          <div className="flex min-h-row-slim items-center px-1">
+            <InlineEdit value={project.name} label="Rename project" className="w-full" onDone={(next) => {
+              setRenaming(false);
+              if (next) void actions.renameProject(projectId, next);
+              requestAnimationFrame(() => dots.current?.focus());
+            }} />
+          </div>
+        ) : (
+          <div className="group relative" data-menu-open={menuOpen || undefined}>
+            <div className="flex min-h-control items-center gap-1.5 rounded-md px-2.5 transition-quick group-hover:pr-14 group-focus-within:pr-14 group-data-[menu-open]:pr-14">
+              <h2 className="group-label shrink-0 text-sidebar-muted-foreground">{SIDEBAR_NAV.copy.thisProject}</h2>
+              <Truncate text={name} className="min-w-0 flex-1 text-sm font-semibold text-sidebar-foreground" />
+              <SandboxBadge project={project} />
+            </div>
+            <RowActions label="Project actions" menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots} className="top-1"
+              onOpenWindow={() => void actions.openProjectWindow(projectId)}
+              entries={() => placeMenu(project, actions, { rename: () => setRenaming(true), openIn, places: placeTargets(store.getState(), projectId) })} />
+          </div>
+        )
+      ) : null}
+      {pinnedIds.map(row(pinnedGroup))}
+      {chats.length === 0 ? <p className="px-2.5 py-1 text-xs text-sidebar-subtle-foreground">No chats yet.</p> : order.map(row(recentGroup))}
+      {chats.length > pinnedIds.length + order.length ? <ShowAllChats projectId={projectId} total={chats.length} /> : null}
+      <button type="button" data-new-chat-in={projectId} aria-label={`New chat in ${name}`}
+        title={`New chat in this ${noun} (${formatShortcut(keysFor('session.new'))})`}
+        onClick={() => void actions.newChatInProject(projectId)}
+        className={cn('flex h-control-sm items-center gap-1.5 rounded-md px-2.5 text-xs text-sidebar-muted-foreground transition-quick hover:bg-sidebar-row-hover hover:text-sidebar-foreground')}>
+        <Plus aria-hidden className="size-icon-sm" />New chat in this {noun}
+      </button>
+    </section>
+  );
+}

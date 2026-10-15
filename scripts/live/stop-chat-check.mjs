@@ -154,7 +154,7 @@ try {
   await key('Escape'); await sleep(300);
   // Dim state survives a reload (the renderer asks the host which chats run).
   await M.eval('location.reload()'); await sleep(3500);
-  await until('sidebar after reload', () => M.eval(`document.querySelectorAll('[data-project-row]').length >= 2`), 20_000);
+  await until('sidebar after reload', () => M.eval(`document.querySelectorAll('[data-project-row], [data-this-project]').length >= 2`), 20_000);
   await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`); await sleep(600);
   const liveReload = await liveInStore();
   check('reload: the window learns again which chats run (A, C, D yes; B no)', liveReload.includes(A.id) && liveReload.includes(C.id) && liveReload.includes(D.id) && !liveReload.includes(B.id), liveReload);

@@ -1144,6 +1144,33 @@ export const LISTS = {
 } as const;
 
 /**
+ * IDX-295 sidebar navigation: the sections, in order. Needs you (only when something waits, across every project) ->
+ * This project (the one in front: pinned chats, recent chats, New chat) -> Other projects (one closed line each, a fold) ->
+ * Quick chats (a fold). Words live here so the sidebar, the help text and the live checks agree.
+ */
+export const SIDEBAR_NAV = {
+  copy: {
+    needsYou: 'Needs you',
+    thisProject: 'This project',
+    otherProjects: 'Other projects',
+    /** The same list when no project is in front (Home): there is no "other". */
+    projects: 'Projects',
+    quickChats: 'Quick chats',
+    archived: 'Archived',
+    collapseAll: 'Collapse all',
+    expandAll: 'Expand all',
+    listOptions: 'Project list options',
+    needsYouRow: (n: number) => `${n} waiting on you`,
+  },
+  /** Waiting chats listed before "Show all N" (the section never grows the sidebar past this). */
+  needsYouRows: 5,
+  /** IDX-298 manual order: most ids remembered per list (projects, or one project's chats). */
+  manualMax: 200,
+  /** ...and most projects whose chat order is remembered. */
+  manualProjectsMax: 100,
+} as const;
+
+/**
  * IDX-76 caps for the lists outside the sidebar and project browser (⌘K, Waiting on you, terminal and browser tab
  * strips, Accounts, Diagnostics errors). A list over its cap shows "Show all N"; one over `filterOver` gets a filter box.
  */
@@ -1851,6 +1878,11 @@ export const SHORTCUTS = [
   { id: 'turn.stopAsk', keys: ['esc'], label: 'Ask to stop the running turn (↵ stops, Esc keeps going)', scope: 'app' },
   // IDX-231: steps the chat width (Auto, Narrow, Medium, Wide, Full) for the project in front. ⌃⌘W is free in the app and in macOS; ⌘W closes, so the extra ⌃ keeps the two apart.
   { id: 'chat.width', keys: ['ctrl+mod+w'], label: 'Chat width: next size', scope: 'app', menu: 'chat', menuLabel: 'Chat Width: Next Size', command: 'next-chat-width' },
+  // IDX-247: folds. ⌥⌘E, ⌥⌘⇧E and ⌥⌘L are free in the app and in macOS (checked with shortcutCollisions). The design proposed ⌥⌘C for Collapse all,
+  // but ⌥⌘C is New chat in a new column (IDX-217), so Collapse all is ⇧⌥⌘E, next to Expand all.
+  { id: 'folds.expandAll', keys: ['mod+alt+e'], label: 'Expand all steps in this chat', scope: 'app', menu: 'chat', menuLabel: 'Expand All Steps', command: 'expand-all-steps' },
+  { id: 'folds.collapseAll', keys: ['mod+alt+shift+e'], label: 'Collapse all steps in this chat', scope: 'app', menu: 'chat', menuLabel: 'Collapse All Steps', command: 'collapse-all-steps' },
+  { id: 'detail.cycle', keys: ['mod+alt+l'], label: 'Detail level: next', scope: 'app', menu: 'chat', menuLabel: 'Detail Level: Next', command: 'next-detail-level' },
   { id: 'composer.focus', keys: ['mod+l'], label: 'Focus the message box', scope: 'app', menu: 'chat', menuLabel: 'Focus Message Box', command: 'focus-composer' },
   // Session and transcript actions (IDX-22). Bound where the chat lives; ⌘⇧C is the audit's "copy last answer".
   { id: 'session.rename', keys: ['mod+shift+e'], label: 'Rename the chat', scope: 'app', menu: 'chat', menuLabel: 'Rename Chat…', command: 'rename-session' },
@@ -1879,6 +1911,13 @@ export const SHORTCUTS = [
   { id: 'column.new', keys: ['mod+alt+c'], label: 'New chat in a new column', scope: 'app', menu: 'chat', menuLabel: 'New Chat in New Column', command: 'new-column' },
   { id: 'column.prev', keys: ['mod+alt+left'], label: 'Focus the column on the left', scope: 'app', menu: 'go', menuLabel: 'Previous Column', command: 'prev-column' },
   { id: 'column.next', keys: ['mod+alt+right'], label: 'Focus the column on the right', scope: 'app', menu: 'go', menuLabel: 'Next Column', command: 'next-column' },
+  // IDX-298 move things to keep what you work on near the first place. ⌥⇧⌘↑ / ⌥⇧⌘↓ move the sidebar row that has focus (else the chat in front)
+  // within its own group; ⌥⇧⌘← / ⌥⇧⌘→ move the focused chat column, else the project tab, one place left or right. The plain ⌥⌘ arrows are
+  // taken (Previous / Next Chat, Previous / Next Column), so moving is the same chord plus ⇧ (collision check: free in the app and on macOS).
+  { id: 'sidebar.moveUp', keys: ['mod+alt+shift+up'], label: 'Move the project or chat up in the sidebar', scope: 'app', menu: 'go', menuLabel: 'Move Up in Sidebar', command: 'sidebar-move-up' },
+  { id: 'sidebar.moveDown', keys: ['mod+alt+shift+down'], label: 'Move the project or chat down in the sidebar', scope: 'app', menu: 'go', menuLabel: 'Move Down in Sidebar', command: 'sidebar-move-down' },
+  { id: 'tab.moveLeft', keys: ['mod+alt+shift+left'], label: 'Move the column or tab one place left', scope: 'app', menu: 'go', menuLabel: 'Move Tab Left', command: 'move-tab-left' },
+  { id: 'tab.moveRight', keys: ['mod+alt+shift+right'], label: 'Move the column or tab one place right', scope: 'app', menu: 'go', menuLabel: 'Move Tab Right', command: 'move-tab-right' },
   { id: 'project.switch', keys: ['mod+1…9'], label: 'Switch to project 1–9', scope: 'app', menu: 'go' },
   // IDX-66: ⌘0 went to Home; Actual size moved to ⌘⇧0 (still View ▸ Actual Size).
   // IDX-211: these three drive Settings > Appearance > Display size for the focused window (not Electron's own zoom).
@@ -1959,10 +1998,10 @@ export const SHORTCUT_GUIDE: Readonly<Record<ShortcutId, ShortcutGuideInfo>> = {
   'window.new': G('windows'), 'project.open': G('project', true), 'window.close': G('windows', true),
   'composer.pasteScreenshot': G('chat'), 'sidebar.toggle': G('everywhere'), 'panel.toggle': G('files'), 'panel.maximize': G('files'),
   'terminal.copyOutput': G('terminal'), 'drawer.toggle': G('terminal'), 'view.popOut': G('windows'), 'view.dockBack': G('windows'), 'turn.stop': G('chat', true), 'turn.stopAsk': G('chat'),
-  'composer.focus': G('chat'), 'chat.width': G('chat'), 'session.rename': G('chat'), 'session.fork': G('chat'), 'session.archive': G('chat'),
+  'composer.focus': G('chat'), 'chat.width': G('chat'), 'folds.expandAll': G('chat'), 'folds.collapseAll': G('chat'), 'detail.cycle': G('chat'), 'session.rename': G('chat'), 'session.fork': G('chat'), 'session.archive': G('chat'),
   'answer.copy': G('chat'), 'session.copyTranscript': G('chat'), 'transcript.find': G('chat', true), 'transcript.jumpLatest': G('chat'),
   'attention.next': G('project'), 'project.prev': G('project'), 'project.next': G('project'), 'project.quickSwitch': G('project'), 'project.recent': G('project'), 'project.recentBack': G('project'), 'session.prev': G('project'),
-  'session.next': G('project'), 'column.new': G('chat'), 'column.prev': G('project'), 'column.next': G('project'), 'project.switch': G('project', true), 'view.zoomReset': G('windows'), 'view.zoomIn': G('windows', true),
+  'session.next': G('project'), 'column.new': G('chat'), 'column.prev': G('project'), 'column.next': G('project'), 'sidebar.moveUp': G('project'), 'sidebar.moveDown': G('project'), 'tab.moveLeft': G('project'), 'tab.moveRight': G('project'), 'project.switch': G('project', true), 'view.zoomReset': G('windows'), 'view.zoomIn': G('windows', true),
   'view.zoomOut': G('windows', true), 'view.fullscreen': G('windows', true),
   'composer.send': G('chat'), 'composer.sendNow': G('chat'), 'composer.redirect': G('chat'), 'composer.newline': G('chat'), 'composer.history': G('chat'),
   'composer.mention': G('chat'), 'composer.command': G('chat'), 'composer.menu': G('chat'), 'rewind.open': G('chat'),
@@ -2615,6 +2654,136 @@ export const ACCOUNT_KIND_INFO: Record<AccountKindId, AccountKindInfo> = {
   'antigravity-google': { provider: 'gemini', agent: 'antigravity', label: 'Antigravity Google sign-in', description: 'A personal or Workspace Google account, kept in its own folder so several can be signed in side by side. Opens in a terminal; you type to it.', metered: false, signIn: true, addable: true },
 };
 
+// ---- IDX-278 What each account kind can do: the ONE table the UI reads (no `kind === …` checks for features elsewhere) ----
+
+/** The account-dependent features IDX shows or gates. Add one here, never as a check in a component. */
+export const CAPABILITY_IDS = ['phoneAccess', 'connectors', 'fastMode', 'routines', 'webSearch'] as const;
+export type CapabilityId = (typeof CAPABILITY_IDS)[number];
+/**
+ * `yes` works; `no` does not (with a one-line `reason`, shown greyed); `unknown` the docs do not say (stays enabled, labelled
+ * "Not confirmed for this account"); `needs-check` depends on how that sign-in is set up, a Check decides.
+ */
+export type CapabilityState = 'yes' | 'no' | 'unknown' | 'needs-check';
+export interface CapabilityCell {
+  readonly state: CapabilityState;
+  /** Why not / what to know, in one line, plain words. Required for `no`. */
+  readonly reason?: string;
+  /** A qualifier on a yes (for example "usage credits only"). */
+  readonly note?: string;
+  /** Source ids from Confluence IDX "Account folders and shared setup (design)" section 12 (S1..S16 Claude Code docs, G1..G7 Google). */
+  readonly src: string;
+}
+export type UsageStyle = 'plan-windows' | 'tokens-cost' | 'none';
+export interface AccountCapabilities {
+  readonly capabilities: Readonly<Record<CapabilityId, CapabilityCell>>;
+  /** Subscription: plan meters with a stamp. Metered: tokens and an estimated cost. none: "Not reported". */
+  readonly usageStyle: UsageStyle;
+  readonly billing: 'flat' | 'per-token' | 'varies';
+  /** Where the model list comes from: the CLI, ids saved on the account, or the agent's own protocol. */
+  readonly modelsSource: 'cli' | 'configured' | 'acp' | 'none';
+}
+export const CAPABILITY_LABELS: Readonly<Record<CapabilityId, { label: string; hint: string }>> = {
+  phoneAccess: { label: 'Phone access', hint: 'Follow a chat from the Claude app (Remote Control)' },
+  connectors: { label: 'claude.ai connectors', hint: 'Tools you connected on claude.ai' },
+  fastMode: { label: 'Fast mode', hint: 'Faster output on supported models' },
+  routines: { label: 'Routines', hint: 'Scheduled cloud runs (/schedule)' },
+  webSearch: { label: 'Web search', hint: "The agent's own web search tool" },
+};
+const cell = (state: CapabilityState, src: string, extra: { reason?: string; note?: string } = {}): CapabilityCell => ({ state, src, ...extra });
+const NEEDS_LOGIN = 'Needs a subscription login: this account does not use one';
+const NEEDS_LOGIN_KEY = 'Needs a subscription login: this account uses an API key';
+const NEEDS_LOGIN_CLOUD = 'Needs a subscription login: this account bills through your cloud';
+const CLAUDE_ONLY = 'A Claude Code feature';
+const claudeOnly: Record<CapabilityId, CapabilityCell> = {
+  phoneAccess: cell('no', 'code', { reason: CLAUDE_ONLY }), connectors: cell('no', 'code', { reason: CLAUDE_ONLY }),
+  fastMode: cell('no', 'code', { reason: CLAUDE_ONLY }), routines: cell('no', 'code', { reason: CLAUDE_ONLY }), webSearch: cell('no', 'code', { reason: CLAUDE_ONLY }),
+};
+/**
+ * Read from the Claude Code docs on 15 Oct 2026 for the design page (S2 remote control, S9 MCP, S3 fast mode, S10 routines,
+ * S6 tools reference, S1 authentication); a cell the docs do not state is `unknown`, never guessed. Antigravity kinds join with
+ * their own columns when that change lands. Unit-tested against fixtures per kind (accounts-capabilities.test.ts).
+ */
+export const ACCOUNT_CAPABILITIES = {
+  'claude-default': {
+    // Plain `claude`: whatever the user's own setup is. A Check says which sign-in it is.
+    capabilities: {
+      phoneAccess: cell('needs-check', 'S2', { reason: 'Depends on how your own setup signs in' }),
+      connectors: cell('needs-check', 'S9', { reason: 'Depends on how your own setup signs in' }),
+      fastMode: cell('needs-check', 'S3', { reason: 'Depends on how your own setup signs in' }),
+      routines: cell('needs-check', 'S10', { reason: 'Depends on how your own setup signs in' }),
+      webSearch: cell('needs-check', 'S6', { reason: 'Depends on how your own setup signs in' }),
+    },
+    usageStyle: 'plan-windows', billing: 'varies', modelsSource: 'cli',
+  },
+  'claude-subscription': {
+    capabilities: {
+      phoneAccess: cell('yes', 'S2'), connectors: cell('yes', 'S9'), fastMode: cell('yes', 'S3', { note: 'through usage credits only' }),
+      routines: cell('yes', 'S10'), webSearch: cell('yes', 'S6'),
+    },
+    usageStyle: 'plan-windows', billing: 'flat', modelsSource: 'cli',
+  },
+  'claude-api-key': {
+    capabilities: {
+      phoneAccess: cell('no', 'S2', { reason: NEEDS_LOGIN_KEY }), connectors: cell('no', 'S9', { reason: NEEDS_LOGIN_KEY }),
+      fastMode: cell('yes', 'S3', { note: 'when your Console account has it' }), routines: cell('no', 'S10', { reason: NEEDS_LOGIN_KEY }), webSearch: cell('yes', 'S6'),
+    },
+    usageStyle: 'tokens-cost', billing: 'per-token', modelsSource: 'cli',
+  },
+  'claude-bedrock': {
+    capabilities: {
+      phoneAccess: cell('no', 'S2', { reason: NEEDS_LOGIN_CLOUD }), connectors: cell('no', 'S9', { reason: NEEDS_LOGIN_CLOUD }),
+      fastMode: cell('no', 'S3', { reason: 'Not offered through Amazon Bedrock' }), routines: cell('no', 'S10', { reason: NEEDS_LOGIN_CLOUD }),
+      webSearch: cell('no', 'S6', { reason: 'Not offered through Amazon Bedrock' }),
+    },
+    usageStyle: 'tokens-cost', billing: 'per-token', modelsSource: 'configured',
+  },
+  'claude-vertex': {
+    capabilities: {
+      phoneAccess: cell('no', 'S2', { reason: NEEDS_LOGIN_CLOUD }), connectors: cell('no', 'S9', { reason: NEEDS_LOGIN_CLOUD }),
+      fastMode: cell('no', 'S3', { reason: 'Not offered through Google Cloud' }), routines: cell('no', 'S10', { reason: NEEDS_LOGIN_CLOUD }),
+      webSearch: cell('yes', 'S6', { note: 'some models only' }),
+    },
+    usageStyle: 'tokens-cost', billing: 'per-token', modelsSource: 'configured',
+  },
+  'claude-custom': {
+    // The docs say nothing about a custom address for these: not confirmed, not assumed.
+    capabilities: {
+      phoneAccess: cell('unknown', 'S2'), connectors: cell('unknown', 'S9'), fastMode: cell('unknown', 'S3'), routines: cell('unknown', 'S10'), webSearch: cell('unknown', 'S6'),
+    },
+    usageStyle: 'tokens-cost', billing: 'varies', modelsSource: 'configured',
+  },
+  'gemini-default': { capabilities: claudeOnly, usageStyle: 'none', billing: 'varies', modelsSource: 'acp' },
+  'gemini-api-key': { capabilities: claudeOnly, usageStyle: 'none', billing: 'per-token', modelsSource: 'acp' },
+  'gemini-google': { capabilities: claudeOnly, usageStyle: 'none', billing: 'flat', modelsSource: 'acp' },
+  'gemini-vertex': { capabilities: claudeOnly, usageStyle: 'none', billing: 'per-token', modelsSource: 'acp' },
+  // Antigravity opens in a terminal and shows its models there; no usage is reported to IDX (Google pages, design section 5.2).
+  'antigravity-default': { capabilities: claudeOnly, usageStyle: 'none', billing: 'flat', modelsSource: 'none' },
+  'antigravity-google': { capabilities: claudeOnly, usageStyle: 'none', billing: 'flat', modelsSource: 'none' },
+} as const satisfies Record<AccountKindId, AccountCapabilities>;
+
+/** The one-line note a capability carries on screen: the reason when it is greyed, "Not confirmed…" when unknown. */
+export const CAPABILITY_COPY = {
+  notConfirmed: 'Not confirmed for this account',
+  needsCheck: 'Run Check to find out',
+  usage: {
+    'plan-windows': 'Plan usage, as last reported',
+    'tokens-cost': 'Pay per token: tokens and an estimated cost show in each chat',
+    none: 'Usage is not reported for this account',
+  } as Record<UsageStyle, string>,
+  billing: { flat: 'Flat plan', 'per-token': 'Pay per token', varies: 'Billing depends on the setup' } as Record<'flat' | 'per-token' | 'varies', string>,
+  heading: 'What this account can do',
+  switch: {
+    title: (from: string, to: string) => `Continue this chat with ${to} instead of ${from}?`,
+    billing: (from: string, to: string) => `Billing changes: ${from} becomes ${to}.`,
+    features: (list: string) => `These stop working here: ${list}.`,
+    noFeatures: 'Nothing you use here goes away.',
+    history: 'The chat history is shared, so switching back works and nothing is lost.',
+    slower: 'The first reply may be slower: the new account re-reads the conversation without its saved speed-up.',
+    confirm: 'Continue with it',
+    cancel: 'Stay',
+  },
+} as const;
+
 export const ACCOUNTS = {
   /** Built-in default accounts (ids kept from the old profiles: `personal`, `gemini`). */
   defaultIds: { claude: 'personal', gemini: 'gemini' } as const,
@@ -2764,6 +2933,8 @@ export const ACCOUNTS = {
     warnAtPercent: 80,
     /** IDX-82: from here the meter turns red (nearly out), so 81% and 96% no longer share one amber. */
     criticalAtPercent: 95,
+    /** IDX-198: from here a window counts as reached even when no `rejected` status arrived yet. */
+    reachedAtPercent: 100,
     /** Percent is clamped here (a bad report must not draw a huge bar or overflow the schema). */
     percentMax: 1000,
     percent: 100,
@@ -2790,6 +2961,13 @@ export const ACCOUNTS = {
     signIn: 'Sign in',
     usageWarning: (name: string, window: string, percent: number) => `${name} has used ${percent}% of its ${window.toLowerCase()} limit.`,
     usageResets: 'Resets',
+    usageChipTitle: 'Plan usage',
+    usageAsOf: (time: string) => `As last reported at ${time}`,
+    usageAsOfNote: 'Claude reports usage while it works, so this is not live.',
+    usageApproaching: (window: string) => `Getting close to your ${window.toLowerCase()} limit.`,
+    usageReached: (window: string) => `You have reached your ${window.toLowerCase()} limit.`,
+    usageReachedNoReset: 'Work resumes when the limit resets.',
+    usageHealthy: (window: string, percent: number) => `${window} ${percent}% used`,
     noUsageYet: 'Usage shows after the first reply on this account.',
     meteredTitle: (name: string) => `Use ${name} in this project?`,
     meteredBody: `This account is billed per token. ${PRODUCT_NAME} never picks it on its own or falls back to it; it is used only for chats you start with it.`,
@@ -2804,8 +2982,201 @@ export const ACCOUNTS = {
     unknown: 'Not checked',
     newAccountName: (provider: 'claude' | 'gemini', n: number) => `${provider === 'gemini' ? 'Gemini' : 'Claude'} account ${n}`,
     accountRemoved: 'This account was removed. Close this tab, or add the account again in Settings ▸ Accounts.',
+    folderDotDot: "Use the folder's full path, without '..' in it.",
+    nameRequired: 'Give the account a name.',
     duplicateName: (name: string) => `You already have an account called "${name}". Pick another name so chats can tell them apart.`,
     duplicateFolder: (name: string) => `That folder is already used by "${name}". Two accounts cannot share one sign-in folder.`,
+    folderIsDefault: (name: string) => `That folder is your default setup (${name}). Use the default account for it.`,
+    folderNested: (name: string) => `That folder is inside, or holds, the folder of "${name}". Accounts keep separate folders.`,
+  },
+  /**
+   * IDX-277 the folder tied to every added account (design: Confluence IDX "Account folders and shared setup", 2.2, 2.3, 2.5).
+   * Rules: Remove from IDX never deletes the folder or the Keychain item; "Also delete files" is separate, off the main path,
+   * needs the account name typed, refuses a folder a CLI may be using, and never runs by itself.
+   */
+  /**
+   * ticket 279 "Share my setup": an added sign-in account can use the user's own instructions, skills, agents, commands, rules
+   * and settings BY REFERENCE (a link back to the default folder), so a new account does not feel empty. Chat history is
+   * linked as before (`claudeSharedSubdirs`). Sign-in, trust, usage and `.claude.json` stay per account and are never shared
+   * (design: Confluence IDX "Account folders and shared setup", 2.4). The default folder is only ever READ.
+   */
+  share: {
+    modes: ['share', 'clean', 'selected'] as const,
+    /** The account kinds that get a folder of their own and can share (an adopted folder is used as it is, and does not). */
+    kinds: ['claude-subscription', 'gemini-google'] as readonly AccountKindId[],
+    /** What a pre-existing account is, until the user picks one (design section 7: only chat history is linked). */
+    legacyMode: 'clean' as const,
+    /** Claude Code config folder items (docs: code.claude.com/docs/en/claude-directory, read 15 Oct 2026). */
+    claude: [
+      { id: 'claudeMd', rel: 'CLAUDE.md', type: 'file', label: 'Your instructions (CLAUDE.md)' },
+      { id: 'rules', rel: 'rules', type: 'dir', label: 'Rules' },
+      { id: 'skills', rel: 'skills', type: 'dir', label: 'Skills' },
+      { id: 'agents', rel: 'agents', type: 'dir', label: 'Agents' },
+      { id: 'commands', rel: 'commands', type: 'dir', label: 'Commands' },
+      { id: 'keybindings', rel: 'keybindings.json', type: 'file', label: 'Key bindings' },
+      { id: 'settings', rel: 'settings.json', type: 'file', label: 'Settings', guarded: true },
+    ] as ReadonlyArray<{ id: string; rel: string; type: 'file' | 'dir'; label: string; guarded?: boolean }>,
+    /** Gemini home items (under `.gemini/`); the settings go through the documented system-defaults layer, never a link. */
+    gemini: [
+      { id: 'geminiMd', rel: '.gemini/GEMINI.md', type: 'file', label: 'Your instructions (GEMINI.md)' },
+      { id: 'extensions', rel: '.gemini/extensions', type: 'dir', label: 'Extensions' },
+    ] as ReadonlyArray<{ id: string; rel: string; type: 'file' | 'dir'; label: string; guarded?: boolean }>,
+    geminiSettingsItem: { id: 'settingsLayer', rel: '.gemini/settings.json', label: 'Settings (as defaults)' },
+    /** Gemini CLI configuration docs: the lowest-precedence "system defaults" file; the user file of the account sits above it. */
+    geminiSystemDefaultsEnv: 'GEMINI_CLI_SYSTEM_DEFAULTS_PATH',
+    /**
+     * A settings file is shared only when NO key at any depth could carry a credential or run one. Checked by KEY NAME only
+     * (values are never read out). Design list: env, apiKeyHelper, awsAuthRefresh, forceLogin*; the pattern widens it on purpose.
+     */
+    riskyKeys: ['env', 'apiKeyHelper', 'awsAuthRefresh', 'awsCredentialExport', 'gcpAuthRefresh'] as readonly string[],
+    riskyKeyPattern: /^forceLogin|key|token|secret|password|credential|helper|refresh|export/i,
+    copy: {
+      heading: 'Shares with your setup',
+      modes: { share: 'Share my setup', clean: 'Start clean', selected: 'Choose what to share' } as Record<'share' | 'clean' | 'selected', string>,
+      modeHint: {
+        share: 'Uses your instructions, skills, agents and commands by reference. Nothing is copied; change them once and every account sees it.',
+        clean: 'Only chat history is shared. Right for a work or client account that must not see your personal setup.',
+        selected: 'Pick the items below.',
+      } as Record<'share' | 'clean' | 'selected', string>,
+      legacy: 'Chat history only',
+      inherits: 'What this account inherits',
+      states: { linked: 'Linked', own: 'Own copy', 'not-shared': 'Not shared', missing: 'Missing at source', 'copy-clean': 'Own copy, risky keys left out' } as Record<string, string>,
+      stateHint: {
+        linked: 'Points at your own file or folder.',
+        own: 'This account has its own file here; it is never overwritten.',
+        'not-shared': 'Not used by this account.',
+        missing: 'You have none of these yet.',
+        'copy-clean': 'Your settings hold keys that can carry a sign-in, so a copy without them is used. It will not follow later changes.',
+        broken: 'The link is gone. Re-link puts it back.',
+      } as Record<string, string>,
+      relink: 'Re-link',
+      replaceWithLink: 'Use a link instead (keeps a backup)',
+      settingsRisky: (keys: string) => `Not linked: your settings hold ${keys}, which can carry a sign-in.`,
+      settingsUnreadable: 'Not linked: your settings file could not be read as JSON.',
+      reasonDefaultOnly: 'Only for accounts with a folder made by the app.',
+      geminiLayerOn: 'Your Gemini settings apply as defaults; this account keeps its own sign-in choice.',
+      geminiLayerRisky: (keys: string) => `Settings not shared: ${keys} can carry a sign-in.`,
+      geminiLayerUnconfirmed: 'Whether servers and hooks from your settings load for this account is not confirmed yet.',
+    },
+  },
+  /**
+   * ticket 281 "Use an existing folder": what is checked before the app takes a folder the user already has (a Claude Code config
+   * folder such as ~/.claude-work, or a Gemini home). Names and times only; no file inside is opened. The CLI's own answer about
+   * which folder it reads (`claude auth status`: configDirectory) comes AFTER adding, from Check / Diagnose, because running the
+   * CLI in a folder lets it write there.
+   */
+  /**
+   * ticket 282 the account information model (design section 3). Rule: every value is read locally (the CLI's own output, files
+   * the app made, the app's own records) or shown as "Not reported". Nothing is scraped, guessed or fetched from a backend.
+   */
+  info: {
+    notReported: 'Not reported',
+    noteMax: 200,
+    versionTtlMs: 10 * 60 * 1000,
+    /** One calm sentence per agent (design 3: compliance note). */
+    compliance: {
+      claude: 'Each account is yours and is used by hand. Nothing switches accounts for you when a limit is reached.',
+      gemini: 'Each account is yours and is used by hand. Nothing switches accounts for you when a limit is reached.',
+      antigravity: 'Terminal only for personal plans. No automation, no switching on limits.',
+    } as Record<'claude' | 'gemini' | 'antigravity', string>,
+    agentLabel: { claude: 'Claude Code', gemini: 'Gemini CLI', antigravity: 'Antigravity' } as Record<'claude' | 'gemini' | 'antigravity', string>,
+    signInMethod: {
+      'claude-default': 'Your own setup', 'claude-subscription': 'Subscription login', 'claude-api-key': 'API key', 'claude-bedrock': 'Amazon Bedrock',
+      'claude-vertex': 'Google Vertex', 'claude-custom': 'Custom address', 'gemini-default': 'Your own setup', 'gemini-api-key': 'API key',
+      'gemini-google': 'Google account', 'gemini-vertex': 'Google Vertex', 'antigravity-default': 'Your own setup', 'antigravity-google': 'Google account',
+    } as Record<AccountKindId, string>,
+    rows: {
+      agent: 'Agent', label: 'Name', signIn: 'Sign-in', plan: 'Plan', identity: 'Account', status: 'Status', billing: 'Billing', usage: 'Usage',
+      models: 'Models', folder: 'Where its sign-in lives', shares: 'Shares', usedBy: 'Used by', compliance: 'Good to know', note: 'Your note',
+    },
+    reveal: 'Show', hide: 'Hide', copy: 'Copy',
+    asLastReported: (when: string) => `as last reported ${when}`,
+    modelsLine: (n: number, when: string) => `${n} ${n === 1 ? 'model' : 'models'}, listed ${when}`,
+    usedByLine: (projects: number, chats: number, last: string | undefined) =>
+      `${projects} ${projects === 1 ? 'project' : 'projects'}, ${chats} ${chats === 1 ? 'chat' : 'chats'}${last ? `, last used ${last}` : ''}`,
+    tierNote: 'The plan size (for example 20x) is not reported by the CLI. Write it in your note if you want it here.',
+    glance: {
+      heading: 'Connected accounts at a glance',
+      payPerToken: 'Pay per token',
+      notReported: 'Not reported',
+      left: (percent: number, window: string) => `${percent}% of ${window} left`,
+      sharesWith: (other: string) => `shares usage with ${other}`,
+      defaultFor: (agent: string) => `default for ${agent} chats`,
+    },
+  },
+  validate: {
+    /** Typing a path waits this long before the checks run. */
+    debounceMs: 250,
+    copy: {
+      exists: 'The folder exists.',
+      missing: 'That folder does not exist. Pick a folder that is already on your Mac.',
+      notFolder: 'That is a file, not a folder.',
+      looksClaude: 'Looks like a Claude Code folder.',
+      looksGemini: 'Looks like a Gemini home (it holds .gemini).',
+      empty: 'Empty folder: it is set up when you sign in.',
+      looksOther: (kind: 'Claude Code' | 'Gemini') => `It does not look like a ${kind} folder yet. You can still use it; nothing in it is changed.`,
+      free: 'No other account uses it.',
+      notDefault: 'It is not your default setup.',
+      inUse: 'A session may be using this folder right now. Close it first, or use the folder anyway.',
+      adopted: 'Used as it is: never moved, never deleted, nothing added except what the CLI writes itself.',
+      pick: 'Choose folder…',
+      pickTitle: 'Choose a Claude Code or Gemini folder you already use',
+      pasteLabel: 'Folder',
+      checking: 'Checking…',
+      heading: 'Use an existing folder',
+      hint: 'For a sign-in you already keep in a folder of its own, for example ~/.claude-work.',
+    },
+  },
+  folder: {
+    origins: ['idx-made', 'adopted'] as const,
+    /**
+     * Claude Code keeps a `.lock` beside its state file while it writes (seen in a scratch fixture, CLI 2.1.295). Its
+     * presence means "a session may be using this folder now"; the Gemini CLI has no documented equivalent (unknown).
+     */
+    inUseMarkers: { claude: ['.claude.json.lock'], gemini: [] } as { readonly claude: readonly string[]; readonly gemini: readonly string[] },
+    /** A lock older than this is a leftover of a crash, not a running session. */
+    inUseMaxAgeMs: 10 * 60 * 1000,
+    /** The size of a leftover folder is counted up to this many entries (a huge tree shows "more than"). */
+    sizeMaxEntries: 20000,
+    /** Names IDX lists inside a folder to tell whether it looks like a CLI folder (names only, never contents). */
+    looksLike: { claude: ['.claude.json', 'settings.json', 'projects', 'CLAUDE.md'], gemini: ['.gemini'] } as { readonly claude: readonly string[]; readonly gemini: readonly string[] },
+    copy: {
+      heading: 'Folder',
+      reveal: 'Reveal in Finder',
+      copyPath: 'Copy path',
+      copied: 'Path copied',
+      missing: 'The folder is not on disk. Signing in again recreates it.',
+      note: "The password-like part is kept in the Mac's secure storage, tied to this folder.",
+      madeBy: { 'idx-made': 'Made by IDX', adopted: 'Your own folder, used as it is' } as Record<'idx-made' | 'adopted', string>,
+      inUse: 'A session may be using this folder right now.',
+      sameIdentity: (other: string) => `This is the same sign-in as ${other}. Both count the same usage.`,
+      sameAsDefault: (other: string) => `${other} is already signed in as this account. Adding it again keeps a second copy of the sign-in.`,
+      removeTitle: (name: string) => `Remove ${name} from IDX?`,
+      removeBody: "Its saved keys are forgotten here and its chats move to your default account. The folder and the Mac's saved sign-in are not touched: nothing is deleted. Sign out with the CLI first if you want the login revoked.",
+      removed: (name: string) => `${name} removed`,
+      removedBody: 'Its chats now use your default account. Its folder stays on your Mac.',
+      retiredHeading: 'Folders IDX no longer uses',
+      retiredHint: 'Left behind when an account was removed. IDX never deletes them by itself.',
+      retiredNone: 'None.',
+      alsoDelete: 'Also delete files…',
+      deleteTitle: (name: string) => `Delete the files of ${name}?`,
+      deleteBody: (path: string, size: string) => `This deletes ${path} (${size}) from your Mac. Chats that were shared by reference stay where they are. The Mac's saved sign-in is not removed: sign out with the CLI first to revoke it.`,
+      deleteType: (name: string) => `Type ${name} to confirm`,
+      deleteAdopted: 'I made this folder myself and want it deleted',
+      deleteConfirm: 'Delete files',
+      deleted: 'Folder deleted',
+      dismiss: 'Forget this entry',
+      refusedInUse: 'A session may be using this folder. Close it first.',
+      refusedAdopted: 'This was your own folder. Tick the box to say you made it yourself.',
+      refusedName: 'The name does not match.',
+      refusedUnsafe: 'This folder cannot be deleted from here.',
+      refusedUnknown: 'This folder is not on the list of folders IDX no longer uses.',
+      lastUsed: (when: string) => `last used ${when}`,
+      created: (when: string) => `created ${when}`,
+      neverUsed: 'not used yet',
+      neverChecked: 'not checked yet',
+      checked: (when: string) => `last checked ${when}`,
+    },
   },
   /**
    * IDX-274 the sign-in window in Settings ▸ Accounts. The login is the CLI's own (`claude auth login` for Claude, the
@@ -3302,6 +3673,43 @@ export const FOLDS = {
     showFewer: 'Show fewer',
     /** A closed Thinking row says how long the thought is (never a bare "Thinking"). */
     notes: (n: number) => `${n} ${n === 1 ? 'note' : 'notes'}`,
+  },
+} as const;
+
+export const DETAIL_LEVEL_IDS = ['summary', 'normal', 'everything'] as const;
+export type DetailLevelId = (typeof DETAIL_LEVEL_IDS)[number];
+/**
+ * IDX-247 Detail level (design: Confluence "Folds and detail level", 3.2): one control sets the defaults of work blocks, thinking and
+ * tool steps together. The level is the baseline; the user's own clicks are exceptions on top (changing the level clears that chat's
+ * clicks, with one toast and Undo). Failed steps stay open at every level (nothing important hides).
+ */
+export const DETAIL_LEVEL = {
+  default: 'normal' as DetailLevelId,
+  /** The order the shortcut cycles through. */
+  cycle: DETAIL_LEVEL_IDS as readonly DetailLevelId[],
+  labels: { summary: 'Summary', normal: 'Normal', everything: 'Everything' } as Readonly<Record<DetailLevelId, string>>,
+  hints: {
+    summary: 'Closed rows that say what is inside; thinking stays out of the way',
+    normal: 'Closed rows; failed steps and edits open',
+    everything: 'Every step open (long output stays a preview)',
+  } as Readonly<Record<DetailLevelId, string>>,
+  /** Expand all / Collapse all are offered when a chat has at least this many folds. */
+  minFolds: 4,
+  copy: {
+    section: 'Detail level',
+    settingsHint: 'How much of Claude\'s work shows in a chat. Summary and Normal keep steps closed (each closed row says what is inside, and a failed step always shows); Everything opens every step. A chat can have its own (the chat menu).',
+    menu: 'Detail level',
+    useDefault: 'Use the Settings default',
+    command: 'Detail level: next',
+    commandSet: (label: string) => `Detail level: ${label}`,
+    expandAll: 'Expand all steps',
+    collapseAll: 'Collapse all steps',
+    scopeChat: 'this chat',
+    scopeDefault: 'from Settings',
+    toast: (label: string) => `Detail level: ${label} (this chat)`,
+    toastDefault: (label: string) => `Detail level: ${label} (the Settings default)`,
+    resetNote: 'Steps you opened or closed by hand were reset',
+    undo: 'Undo',
   },
 } as const;
 

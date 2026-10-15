@@ -18,7 +18,7 @@ it('appears with the token motion when the first item arrives, and goes again wh
   });
   expect(container).toBeEmptyDOMElement();
   act(() => store.setState({ attention: [makeAttention({ sessionId: 's1', projectId: 'p1', kind: 'question', since: Date.now() })] }));
-  const rail = screen.getByRole('region', { name: 'Waiting on you' });
+  const rail = screen.getByRole('region', { name: 'Needs you' });
   expect(rail).toHaveClass('rail-in');
   expect(rail).toHaveTextContent('Ask me');
   act(() => store.setState({ attention: [] }));
@@ -59,12 +59,12 @@ it('holds only permission / question / error: a finished session is not waiting 
       attention: [makeAttention({ sessionId: 's1', projectId: 'p1', kind: 'done', since: now })],
     },
   });
-  expect(screen.queryByRole('region', { name: 'Waiting on you' })).toBeNull();
+  expect(screen.queryByRole('region', { name: 'Needs you' })).toBeNull();
   expect(screen.queryByText('Shipped it')).toBeNull();
   expect(screen.queryByRole('button')).toBeNull();
 });
 
-it('lists only what waits elsewhere: the project in front shows its own waiting sessions (IDX-54 dedupe)', () => {
+it('IDX-295: lists every chat that waits, in every project including the one in front', () => {
   const now = Date.now();
   renderWithIdx(<NeedsYouRail />, {
     state: {
@@ -77,8 +77,9 @@ it('lists only what waits elsewhere: the project in front shows its own waiting 
       ],
     },
   });
-  expect(screen.queryByRole('button', { name: 'Dismiss Here' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Dismiss Here' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Dismiss Elsewhere' })).toBeInTheDocument();
+  expect(screen.getByLabelText('2 waiting on you')).toBeInTheDocument();
 });
 
 it('each item has a hover × that dismisses it (attention.dismiss) without opening the session', async () => {
@@ -103,7 +104,7 @@ it('each item has a hover × that dismisses it (attention.dismiss) without openi
   expect(screen.queryByText('Ask me')).toBeNull();
 });
 
-it('ticket 59: a quick chat waiting on you shows once, on its own row in Chats, not again in the rail', () => {
+it('IDX-295: a quick chat waiting on you is listed too, named "Quick chat" rather than by its title twice', () => {
   const now = Date.now();
   renderWithIdx(<NeedsYouRail />, {
     state: {
@@ -115,9 +116,9 @@ it('ticket 59: a quick chat waiting on you shows once, on its own row in Chats, 
       ],
     },
   });
-  const rail = screen.getByRole('region', { name: 'Waiting on you' });
+  const rail = screen.getByRole('region', { name: 'Needs you' });
   expect(rail).toHaveTextContent('Deploy');
-  expect(rail).not.toHaveTextContent('Name a theme');
+  expect(rail).toHaveTextContent('Name a theme');
 });
 
 it('ticket 76: 400 waiting chats render a bounded rail, "Show all" windows them, the filter narrows them, a click opens via openChat', async () => {
@@ -126,7 +127,7 @@ it('ticket 76: 400 waiting chats render a bounded rail, "Show all" windows them,
   const sessions = Object.fromEntries(Array.from({ length: 400 }, (_, i) => [`s${i}`, makeSession({ id: `s${i}`, projectId: 'p2', title: `Chat ${i}` })]));
   const attention = Array.from({ length: 400 }, (_, i) => makeAttention({ sessionId: `s${i}`, projectId: 'p2', kind: 'question', since: now - i }));
   const { user, store } = renderWithIdx(<NeedsYouRail />, { state: { activeProjectId: null, projects, sessions, attention } });
-  const rail = screen.getByRole('region', { name: 'Waiting on you' });
+  const rail = screen.getByRole('region', { name: 'Needs you' });
   expect(rail.querySelectorAll('button[type="button"]').length).toBeLessThan(20);
   await user.click(screen.getByRole('button', { name: 'Show all 400 waiting' }));
   const list = screen.getByRole('list', { name: 'Waiting chats' });

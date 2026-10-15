@@ -119,7 +119,7 @@ describe('Settings', () => {
     });
     renderWithIdx(ui, { client, state: { view: 'settings', settingsSection: 'profiles' } });
     expect(await screen.findByRole('heading', { name: 'Accounts' })).toBeInTheDocument();
-    const bedrock = await screen.findByText('Bedrock');
+    const bedrock = await screen.findByText('Bedrock', { selector: '[data-testid="account-name"]' }); // the at-a-glance strip names it too
     const row = bedrock.closest('[data-account]') as HTMLElement;
     expect(within(row).getByText('Metered')).toBeInTheDocument();
     // ticket 82: "Bedrock" is already on the line above, so the status line does not repeat it.

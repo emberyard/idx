@@ -13,6 +13,7 @@ import { toolIcon, toolSummary } from './tools';
 import { usageLine } from './usage';
 import { TurnFooter } from './TurnFooter';
 import { thinkingLabel, workCounts } from './workSummary';
+import { hidesThinking, useDetailLevelInForce, useFoldDefault } from './detailLevel';
 
 /**
  * One entry of a work fold (also a subagent's nested steps, ticket 62). `live`/`now` drive a running step's status and time.
@@ -21,7 +22,7 @@ import { thinkingLabel, workCounts } from './workSummary';
 export function Entry({ entry, live = false, now = 0, foldId }: { entry: WorkEntry; live?: boolean; now?: number; foldId?: string | undefined }) {
   // Thinking: summarised text when the SDK sends it; an empty block has nothing to open.
   const empty = entry.kind !== 'thinking' || entry.text.trim() === '';
-  const fold = useFold(foldId ?? null, false, { disabled: empty });
+  const fold = useFold(foldId ?? null, useFoldDefault('thinking'), { disabled: empty });
   if (entry.kind === 'note') return <p className="py-1 text-sm text-foreground/80">{entry.text}</p>;
   if (entry.kind === 'tool') return <ToolStep call={entry.call} live={live} now={now} />;
   return (
@@ -56,7 +57,8 @@ function LiveStep({ entries, now }: { entries: WorkEntry[]; now: number }) {
 
 export function WorkRow({ item, now, metered = false, sessionId }: { item: Extract<TimelineItem, { kind: 'work' }>; now: number; metered?: boolean | undefined; sessionId?: string | undefined }) {
   const empty = item.entries.length === 0;
-  const fold = useFold(item.id, false, { disabled: empty });
+  const fold = useFold(item.id, useFoldDefault('work'), { disabled: empty });
+  const level = useDetailLevelInForce();
   // ticket 149: a turn whose only work was thinking "Thought", not "Worked · 1 step".
   const thoughtOnly = item.entries.length > 0 && item.entries.every((e) => e.kind === 'thinking');
   const modelLabel = useTurnModelLabel(item.usage);
@@ -81,7 +83,7 @@ export function WorkRow({ item, now, metered = false, sessionId }: { item: Extra
         </span>
         {item.live ? <LiveStep entries={item.entries} now={now} /> : null}
       </button>
-      {fold.open ? <div {...fold.panelProps} data-steps className="pb-2 pl-6">{item.entries.map((e, i) => <Entry key={i} entry={e} live={item.live} now={now} foldId={`${item.id}:thinking:${i}`} />)}</div> : null}
+      {fold.open ? <div {...fold.panelProps} data-steps className="pb-2 pl-6">{item.entries.map((e, i) => (e.kind === 'thinking' && hidesThinking(level) && !thoughtOnly ? null : <Entry key={i} entry={e} live={item.live} now={now} foldId={`${item.id}:thinking:${i}`} />))}</div> : null}
       {/* ticket 152: files Claude sent show without opening the fold. */}
       <SentFiles entries={item.entries} />
       {/* ticket 187: a finished turn with no prose (tool-only, thought only, an error) keeps its footer here. */}

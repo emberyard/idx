@@ -10,7 +10,7 @@
 //   the window checks by itself -> "Signed in as second@example.com" -> a failing login ends with a plain reason + Retry;
 //   a slow status shows Timed out + Retry; Diagnose lists the facts; removing an account closes its sign-in.
 // Exit 0 only when every check passes.
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until } from './lib.mjs';
@@ -25,6 +25,11 @@ writeFileSync(join(BIN, 'claude'), `#!${process.execPath}\n${readFileSync(join(R
 chmodSync(join(BIN, 'claude'), 0o755);
 const scenario = (c) => writeFileSync(join(DIR, 'auth-control.json'), JSON.stringify(c));
 scenario({ login: 'succeed', delayMs: 7000 });
+// Ticket 279: a made-up user setup in the scratch HOME (never the real ~/.claude).
+const USER_CLAUDE = join(DIR, 'home', '.claude');
+mkdirSync(join(USER_CLAUDE, 'skills', 'mine'), { recursive: true });
+writeFileSync(join(USER_CLAUDE, 'CLAUDE.md'), 'my instructions');
+writeFileSync(join(USER_CLAUDE, 'settings.json'), JSON.stringify({ model: 'x', env: { ANTHROPIC_API_KEY: 'sk-ant-NOT-REAL-LIVE-FIXTURE' } }));
 
 let run;
 try {
@@ -35,6 +40,16 @@ try {
   const err = (p) => host.call('account.create', p).then(() => null, (e) => String(e.message));
   check('a second "Personal" is refused', /already have an account called "Personal"/.test((await err({ kind: 'claude-subscription', label: 'personal', config: {} })) ?? ''));
   check('the same folder twice is refused', /already used by "Claude account 2"/.test((await err({ kind: 'claude-subscription', label: 'Again', config: { configDir: a.folder } })) ?? ''));
+  // ticket 281: Use an existing folder is checked before it is taken
+  const mine = join(DIR, 'my-claude-folder');
+  mkdirSync(join(mine, 'projects'), { recursive: true });
+  const vf = (path) => host.call('account.validateFolder', { provider: 'claude', path });
+  check('validate: a folder that does not exist is blocked', (await vf(join(DIR, 'nope'))).ok === false);
+  check('validate: your default ~/.claude (scratch HOME) is blocked', (await vf(join(DIR, 'home', '.claude'))).ok === false);
+  check('validate: a folder another account uses is blocked, naming it', /Claude account 2/.test(JSON.stringify(await vf(a.folder))));
+  const okv = await vf(mine);
+  check('validate: a real Claude-looking folder passes with the "used as it is" table', okv.ok === true && okv.checks.some((c) => c.id === 'looks' && c.state === 'ok'));
+  check('validate: checking wrote nothing into the folder', readdirSync(mine).join() === 'projects');
   check('the account folder exists with its row', existsSync(a.folder) && (await host.call('profile.list', {})).some((p) => p.id === a.id));
 
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
@@ -108,6 +123,29 @@ try {
   check('Diagnose lists folder, CLI version, status exit code and where the login lives, with no secrets', !!diag && diag.includes(a.folder) && /version 2\.1\.295/.test(diag) && /Status check: exit 0/.test(diag) && /Keychain/.test(diag) && !/sk-ant|Bearer/.test(diag), diag);
   await M.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /^Close$/.test(b.innerText))?.click()`);
 
+  // ---- IDX-277: the folder is shown on the row (Reveal is never clicked here: it would open Finder on a real screen)
+  check('the row shows its folder with Reveal in Finder, Copy path and the facts', await inRow(`(() => { const f = row.querySelector('[data-testid=account-folder]'); return !!f && f.querySelector('[data-testid=account-folder-path]')?.innerText === ${JSON.stringify(a.folder)} && /Made by IDX/.test(f.innerText) && /Reveal in Finder/.test(f.innerText) && /Copy path/.test(f.innerText) && /last checked/.test(f.innerText); })()`), await inRow(`row.querySelector('[data-testid=account-folder]')?.innerText ?? 'none'`));
+
+  // ---- ticket 279: Share my setup (default for an added account): links by reference, risky settings stripped, reversible
+  const isLink = (rel) => { try { return lstatSync(join(a.folder, rel)).isSymbolicLink(); } catch { return false; } };
+  check('a new account shares by default: CLAUDE.md and skills are links to the user\'s own', isLink('CLAUDE.md') && isLink('skills'));
+  const copy = existsSync(join(a.folder, 'settings.json')) ? readFileSync(join(a.folder, 'settings.json'), 'utf8') : '';
+  check('settings with an env key are NOT linked: an own copy without the risky keys', !isLink('settings.json') && copy.includes('"model"') && !copy.includes('sk-ant'), copy);
+  check('no sign-in file was shared into the account', !existsSync(join(a.folder, '.credentials.json')) || !isLink('.credentials.json'));
+  await clickInRow('^Shares with your setup');
+  const inh = await until('inherits table', () => inRow(`row.querySelector('[data-testid=share-setup]')?.innerText.replace(/\\s+/g, ' ') ?? null`), 4000).catch(() => null);
+  check('"What this account inherits" lists Linked items and the stripped settings copy', !!inh && /What this account inherits/.test(inh) && /Linked/.test(inh) && /risky keys left out/.test(inh), inh);
+  await M.eval(`[...document.querySelectorAll('[data-account] [role=radio]')].find((b) => /Start clean/.test(b.innerText))?.click()`);
+  check('Start clean removes the links it made, and the user\'s own files stay', await until('links removed', async () => !isLink('CLAUDE.md') && !isLink('skills'), 6000).catch(() => false) && existsSync(join(USER_CLAUDE, 'CLAUDE.md')) && existsSync(join(USER_CLAUDE, 'skills', 'mine')));
+  await M.eval(`[...document.querySelectorAll('[data-account] [role=radio]')].find((b) => /Share my setup/.test(b.innerText))?.click()`);
+  check('Share my setup links them again (reversible)', await until('links back', async () => isLink('CLAUDE.md') && isLink('skills'), 6000).catch(() => false));
+
+  // ---- IDX-278: the capability fold reads the one table (a subscription login: every feature on, flat plan, plan meters not a tokens line)
+  await clickInRow('^What this account can do');
+  const fold = await until('capability fold', () => inRow(`row.querySelector('[data-testid=capability-fold]')?.innerText.replace(/\\s+/g, ' ') ?? null`), 4000).catch(() => null);
+  check('the row lists what the account can do from the table (flat plan, five features, none greyed)', !!fold && /Flat plan/.test(fold) && /Phone access/.test(fold) && /Routines/.test(fold) && (await inRow(`row.querySelectorAll('[data-capability][aria-disabled=true]').length === 0 && row.querySelectorAll('[data-capability]').length === 5`)) === true, fold);
+  check('a subscription account shows no tokens-and-cost line in place of its plan meters', (await inRow(`!row.querySelector('[data-testid=usage-style-note]')`)) === true);
+
   // ---- removing an account closes its sign-in
   scenario({ login: 'succeed', delayMs: 30000 });
   await clickInRow('^Signed in: Claude account 2');
@@ -117,10 +155,23 @@ try {
   await clickInRow('^Edit Claude account 2');
   await until('Remove button', () => clickInRow('^Remove…'), 5000);
   await until('confirm dialog', () => M.eval(`!!document.querySelector('[role=dialog]')`), 5000);
-  await M.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /^Remove$/.test(b.innerText))?.click()`);
+  await M.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /^Remove from /.test(b.innerText))?.click()`);
   await until('row gone', async () => !(await M.eval(`!!(${rowOf})`)), 12000).catch(() => null);
   check('removing the account removes its sign-in panel too (no orphan terminal)', !(await M.eval(`!!document.querySelector('[data-testid=signin-panel]')`)));
   check('the account is gone from the host as well', !(await host.call('profile.list', {})).some((p) => p.id === a.id));
+  // ---- IDX-277: Remove from IDX deleted nothing; the folder is listed as one IDX no longer uses; Also delete files needs the name
+  check('Remove from IDX left the folder on disk', existsSync(a.folder) && existsSync(join(a.folder, '.fake-auth.json')));
+  check('the folder is on the "Folders IDX no longer uses" list', (await host.call('account.retiredFolders', {})).some((f) => f.path === a.folder && f.label === 'Claude account 2'));
+  await until('retired fold', () => click('^Folders IDX no longer uses'), 8000);
+  await until('retired item', () => M.eval(`!!document.querySelector('[data-testid=retired-folder]')`), 5000);
+  await M.eval(`[...document.querySelectorAll('[data-testid=retired-folder] button')].find((b) => /Also delete files/.test(b.getAttribute('aria-label') ?? ''))?.click()`);
+  await until('delete dialog', () => M.eval(`!!document.querySelector('[role=dialog]')`), 5000);
+  const delDisabled = () => M.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /^Delete files$/.test(b.innerText))?.disabled`);
+  check('Delete files is disabled until the name is typed', (await delDisabled()) === true);
+  await M.eval(`(() => { const i = document.querySelector('[role=dialog] input'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(i, 'Claude account 2'); i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  check('...and enabled once it matches', await until('enabled', async () => (await delDisabled()) === false, 3000).catch(() => false));
+  await M.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /^Delete files$/.test(b.innerText))?.click()`);
+  check('Delete files removed the folder, and the list is empty again', await until('folder gone', async () => !existsSync(a.folder) && (await host.call('account.retiredFolders', {})).length === 0, 8000).catch(() => false));
   host.close();
 } catch (e) {
   check('script ran to the end', false, String(e.stack ?? e).slice(0, 600));

@@ -1,0 +1,85 @@
+import { DETAIL_LEVEL, type DetailLevelId } from '#config';
+import { createContext, useContext } from 'react';
+import { foldMemory, useFoldLevel } from '../store/foldMemory';
+import { usePrefs } from '../theme/prefs';
+import { noticeDetail } from './AgentActivity';
+import type { TimelineItem } from './timeline';
+import { toast } from '../ui/Toast';
+
+/**
+ * ticket 247 Detail level. The level is the baseline for every fold's default (the user's own clicks, remembered per chat, are
+ * exceptions on top). Failed steps stay open at every level: errors never hide.
+ */
+export type FoldKind = 'work' | 'thinking' | 'tool' | 'notice' | 'agent' | 'report';
+
+export function foldDefaultOpen(kind: FoldKind, level: DetailLevelId, o: { failed?: boolean; edit?: boolean } = {}): boolean {
+  if (kind === 'tool' && o.failed) return true;
+  if (level === 'everything') return true;
+  if (level === 'normal' && kind === 'tool') return o.edit === true;
+  return false;
+}
+
+/** Summary keeps thinking out of the way inside an opened block (a block that is only thinking still shows it). */
+export const hidesThinking = (level: DetailLevelId): boolean => level === 'summary';
+
+export const DetailLevelContext = createContext<DetailLevelId>(DETAIL_LEVEL.default);
+/** The level in force for the transcript below. */
+export const useDetailLevelInForce = (): DetailLevelId => useContext(DetailLevelContext);
+/** A fold's default at the level in force. */
+export function useFoldDefault(kind: FoldKind, o: { failed?: boolean; edit?: boolean } = {}): boolean {
+  return foldDefaultOpen(kind, useContext(DetailLevelContext), o);
+}
+
+/** The level for a chat: its own, else the Settings default; and where it came from. */
+export function useChatDetailLevel(sessionId: string | null): { level: DetailLevelId; own: boolean } {
+  const own = useFoldLevel(sessionId);
+  const def = usePrefs((p) => p.detailLevel);
+  return { level: own ?? def, own: own !== undefined };
+}
+
+export function chatDetailLevel(sessionId: string): DetailLevelId {
+  return foldMemory.level(sessionId) ?? usePrefs.getState().detailLevel;
+}
+
+/** Every fold of a chat, by stable id (the ids the components use), for Expand all / Collapse all and the count. */
+export function foldIdsOf(items: readonly TimelineItem[]): string[] {
+  const ids: string[] = [];
+  const entries = (base: string, list: readonly { kind: string; text?: string; call?: { id: string } }[]) => list.forEach((e, i) => {
+    if (e.kind === 'tool' && e.call) ids.push(e.call.id);
+    else if (e.kind === 'thinking' && (e.text ?? '').trim() !== '') ids.push(`${base}:thinking:${i}`);
+  });
+  for (const item of items) {
+    if (item.kind === 'work') { if (item.entries.length > 0) { ids.push(item.id); entries(item.id, item.entries); } }
+    else if (item.kind === 'agent') { ids.push(item.id); entries(item.id, item.steps); if (item.call.output) ids.push(`${item.id}:report`); }
+    else if (item.kind === 'notice') {
+      const group = item.group && item.group.length > 1 ? item.group : null;
+      if (group) { ids.push(item.id); group.forEach((p, i) => { if (noticeDetail(p)) ids.push(`${item.id}:${i}`); }); }
+      else if (item.part.kind !== 'rewind' && item.part.kind !== 'stopped' && noticeDetail(item.part)) ids.push(item.id);
+    }
+  }
+  return ids;
+}
+
+/** Pick a level for a chat (null = the Settings default). Resets the chat's own folds; one toast with Undo. */
+export function setChatDetailLevel(sessionId: string, level: DetailLevelId | null): void {
+  const prev = foldMemory.setLevel(sessionId, level);
+  const shown = level ?? usePrefs.getState().detailLevel;
+  toast({
+    title: level ? DETAIL_LEVEL.copy.toast(DETAIL_LEVEL.labels[shown]) : DETAIL_LEVEL.copy.toastDefault(DETAIL_LEVEL.labels[shown]),
+    ...(Object.keys(prev.open).length > 0 ? { description: DETAIL_LEVEL.copy.resetNote } : {}),
+    action: { label: DETAIL_LEVEL.copy.undo, onClick: () => foldMemory.restoreAll(sessionId, prev) },
+  });
+}
+
+/** The shortcut / palette step: the next level, kept for this chat. */
+export function cycleChatDetailLevel(sessionId: string): DetailLevelId {
+  const order = DETAIL_LEVEL.cycle;
+  const next = order[(order.indexOf(chatDetailLevel(sessionId)) + 1) % order.length]!;
+  setChatDetailLevel(sessionId, next);
+  return next;
+}
+
+/** Open or close every fold of the chat by hand (reversible with the opposite action; never output beyond its preview). */
+export function setAllFolds(sessionId: string, items: readonly TimelineItem[], open: boolean): void {
+  foldMemory.setMany(sessionId, foldIdsOf(items), open);
+}

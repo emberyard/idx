@@ -2,6 +2,7 @@ import { Ellipsis, ExternalLink } from 'lucide-react';
 import type { DragEvent, MouseEvent, Ref } from 'react';
 import { cn } from '../lib/cn';
 import { CHAT_DRAG_MIME } from '../store/columns';
+import { reorderDrag } from './reorder';
 import { DropdownMenu, IconButton, type MenuEntry, Tooltip } from '../ui';
 
 export const OPEN_OWN_WINDOW = 'Open in new window';
@@ -60,7 +61,7 @@ const disarm = (e: { currentTarget: EventTarget | null }) => { if (e.currentTarg
  */
 export { disarm as disarmDrag };
 
-export function dragOutProps(title: string, onOut: () => void, chatId?: string) {
+export function dragOutProps(title: string, onOut: () => void, chatId?: string, reorder?: { list: string; id: string }) {
   let left = false;
   const onLeave = (e: globalThis.DragEvent) => {
     if (e.relatedTarget === null && (e.clientX <= 0 || e.clientY <= 0 || e.clientX >= window.innerWidth || e.clientY >= window.innerHeight)) left = true;
@@ -74,11 +75,13 @@ export function dragOutProps(title: string, onOut: () => void, chatId?: string) 
       e.dataTransfer.setData('text/plain', title);
       // ticket 217: dropped on the chat area of a wide window, the chat opens in a new column.
       if (chatId) e.dataTransfer.setData(CHAT_DRAG_MIME, chatId);
+      if (reorder) reorderDrag.start(reorder.list, reorder.id);
       document.addEventListener('dragleave', onLeave);
       document.addEventListener('dragenter', onEnter);
     },
     onDragEnd: (e: DragEvent) => {
       disarm(e);
+      reorderDrag.end();
       document.removeEventListener('dragleave', onLeave);
       document.removeEventListener('dragenter', onEnter);
       const outside = e.screenX < window.screenX || e.screenY < window.screenY
