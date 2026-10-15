@@ -3241,6 +3241,13 @@ export const FOLDS = {
   saveDebounceMs: 400,
   /** Most remembered folds per chat; the oldest are dropped first (a 40-step turn is 40 folds). */
   maxEntriesPerChat: 800,
+  /** Truncation (never a fold): one wording pair everywhere. A fold uses a chevron; truncation uses text. */
+  copy: {
+    showMoreBare: 'Show more',
+    showFewer: 'Show fewer',
+    /** A closed Thinking row says how long the thought is (never a bare "Thinking"). */
+    notes: (n: number) => `${n} ${n === 1 ? 'note' : 'notes'}`,
+  },
 } as const;
 
 /** IDX-211 minimum sizes the display live check (pnpm live:display) enforces, in effective px (CSS px x display zoom). */

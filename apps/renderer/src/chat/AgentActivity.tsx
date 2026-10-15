@@ -1,11 +1,11 @@
 import { AGENT_ACTIVITY, QUIET_WORK, RENDERER, REWIND } from '#config';
-import { Bot, ChevronRight, CircleAlert, CircleCheck, CircleStop, Gauge, Info, type LucideIcon, Minimize2, RotateCw, Rewind, Square, Webhook } from 'lucide-react';
-import { memo, useState } from 'react';
+import { Bot, CircleAlert, CircleCheck, CircleStop, Gauge, Info, type LucideIcon, Minimize2, RotateCw, Rewind, Square, Webhook } from 'lucide-react';
+import { memo } from 'react';
 import { cn } from '../lib/cn';
 import { formatDuration, formatTokens, plural } from '../lib/format';
 import { useNow } from '../lib/useNow';
 import { useActions, useIdx } from '../store/context';
-import { Button, StatusGlyph, type GlyphKind } from '../ui';
+import { Button, Fold, FOLD_HEADER, FoldChevron, StatusGlyph, type GlyphKind, useFold } from '../ui';
 import type { NoticePart, TaskPart, TimelineItem } from './timeline';
 import { Entry } from './WorkRow';
 
@@ -39,7 +39,8 @@ function Elapsed({ task }: { task: TaskPart }) {
 }
 
 function SubagentCardImpl({ item, sessionId }: { item: AgentItem; sessionId: string }) {
-  const [open, setOpen] = useState(false);
+  const fold = useFold(item.id, false);
+  const open = fold.open;
   const actions = useActions();
   const canStop = useIdx((s) => s.sessions[sessionId]?.status === 'working') || item.task?.background === true;
   const { task, call } = item;
@@ -57,8 +58,9 @@ function SubagentCardImpl({ item, sessionId }: { item: AgentItem; sessionId: str
   return (
     <div data-subagent data-status={task?.status ?? (item.live ? 'running' : 'completed')} className="rounded-lg border border-border/80">
       <div className="flex min-w-0 items-center gap-1 pr-1">
-        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
-          className="flex h-control-sm min-w-0 flex-1 items-center gap-2 rounded-lg px-2 text-left text-sm text-foreground/85 transition-quick hover:text-foreground">
+        <button {...fold.buttonProps}
+          className={cn(FOLD_HEADER, 'h-control-sm w-auto flex-1 gap-2 rounded-lg px-2 text-foreground/85 hover:text-foreground')}>
+          <FoldChevron open={open} />
           <Bot aria-hidden className="size-icon shrink-0 text-muted-foreground" />
           <span className="shrink-0 font-medium">{type}</span>
           {description ? <span className="min-w-0 truncate text-muted-foreground">{description}</span> : null}
@@ -67,7 +69,6 @@ function SubagentCardImpl({ item, sessionId }: { item: AgentItem; sessionId: str
             <span>{state.label}</span>
             {stats.map((s, i) => <span key={i} className="flex items-center gap-1.5"><span aria-hidden>·</span>{s}</span>)}
           </span>
-          <ChevronRight aria-hidden className={cn('size-icon-sm shrink-0 text-muted-foreground transition-quick', open && 'rotate-90')} />
         </button>
         {running && task && canStop ? (
           <Button size="xs" variant="ghost-muted" aria-label={`Stop ${type}`} onClick={() => void actions.stopTask(sessionId, task.taskId)}>
@@ -77,18 +78,16 @@ function SubagentCardImpl({ item, sessionId }: { item: AgentItem; sessionId: str
       </div>
       {liveLine && !open ? <p data-testid="subagent-live" className="truncate px-2 pb-1.5 pl-8 text-xs text-muted-foreground">{liveLine}</p> : null}
       {open ? (
-        <div className="border-t border-border/60 px-2 pb-2 pl-8 pt-1">
-          {item.steps.length > 0 ? item.steps.map((e, i) => <Entry key={i} entry={e} live={item.live} />) : (
+        <div {...fold.panelProps} className="border-t border-border/60 px-2 pb-2 pl-8 pt-1">
+          {item.steps.length > 0 ? item.steps.map((e, i) => <Entry key={i} entry={e} live={item.live} foldId={`${item.id}:thinking:${i}`} />) : (
             <p className="py-1 text-xs text-muted-foreground">{running ? 'Starting…' : 'No steps recorded.'}</p>
           )}
           {task?.status === 'failed' && task.error ? <p className="py-1 text-xs text-error-foreground">{task.error}</p> : null}
           {call.output ? (
-            <details className="group mt-1 text-sm">
-              <summary className="flex cursor-default list-none items-center gap-1 py-1 text-xs text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
-                <ChevronRight aria-hidden className="size-3 transition-quick group-open:rotate-90" />Report
-              </summary>
+            <Fold id={`${item.id}:report`} label={<span className="text-xs">Report</span>} className="mt-1" headerClassName="min-h-control-xs text-xs"
+              panelClassName="ml-6">
               <pre className="max-h-composer-max overflow-auto rounded-md border border-well-border bg-well p-2 font-mono text-code-inline whitespace-pre-wrap text-well-foreground">{call.output}</pre>
-            </details>
+            </Fold>
           ) : null}
         </div>
       ) : null}
@@ -138,8 +137,9 @@ const titleOf = (p: NoticePart) => (isHookProblem(p) ? `${hookName(p) ?? 'A hook
  * ticket 146: a run of hook lines as one quiet row: "SessionStart hooks · 3 messages · 1 error", expandable to each one
  * (title and its output). Hook errors are muted here (a hook failing is not the chat failing); a block stays loud.
  */
-function HookGroup({ parts }: { parts: NoticePart[] }) {
-  const [open, setOpen] = useState(false);
+function HookGroup({ parts, id }: { parts: NoticePart[]; id: string }) {
+  const fold = useFold(id, false);
+  const open = fold.open;
   const events = new Set(parts.map(hookEvent));
   const event = events.size === 1 ? [...events][0] : null;
   const problems = parts.filter(isHookProblem);
@@ -149,13 +149,13 @@ function HookGroup({ parts }: { parts: NoticePart[] }) {
   const label = `${event ? `${event} hooks` : 'Hooks'}${messages > 0 ? ` · ${plural(messages, 'message', 'messages')}` : ''}${errors ? ` · ${names.length === 1 && errors === 1 ? `${names[0]} ${QUIET_WORK.hookProblem}` : `${plural(errors, 'hook', 'hooks')} ${QUIET_WORK.hookProblem}`}` : ''}`;
   return (
     <div data-notice="hook" data-hook-group={parts.length} className="text-xs text-muted-foreground">
-      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
-        className="flex min-h-control-xs w-full min-w-0 items-center gap-1.5 text-left transition-quick hover:text-foreground">
+      <button {...fold.buttonProps}
+        className={cn(FOLD_HEADER, 'min-h-control-xs text-xs hover:text-foreground')}>
+        <FoldChevron open={open} />
         <Webhook aria-hidden className="size-icon-sm shrink-0" />
         <span className="min-w-0 truncate">{label}</span>
-        <ChevronRight aria-hidden className={cn('size-icon-sm shrink-0 transition-quick', open && 'rotate-90')} />
       </button>
-      {open ? <div className="ml-5 flex flex-col gap-0.5">{parts.map((p, i) => <NoticeRowImpl key={i} part={p} />)}</div> : null}
+      {open ? <div {...fold.panelProps} className="ml-6 flex flex-col gap-0.5">{parts.map((p, i) => <NoticeRowImpl key={i} id={`${id}:${i}`} part={p} />)}</div> : null}
     </div>
   );
 }
@@ -176,9 +176,15 @@ function RewindNotice({ part }: { part: NoticePart }) {
   );
 }
 
-function NoticeRowImpl({ part, group }: { part: NoticePart; group?: NoticePart[] | undefined }) {
-  const [open, setOpen] = useState(false);
-  if (group && group.length > 1) return <HookGroup parts={group} />;
+function NoticeRowImpl({ part, group, id }: { part: NoticePart; group?: NoticePart[] | undefined; id?: string | undefined }) {
+  const detailText = (): string | undefined => {
+    const problem = isHookProblem(part);
+    return (problem ? hookMessage(part) || part.detail : part.detail)?.trim();
+  };
+  const detail = detailText();
+  const fold = useFold(id ?? null, false, { disabled: !detail });
+  const open = fold.open;
+  if (group && group.length > 1) return <HookGroup parts={group} id={id ?? `hooks-${group.length}`} />;
   if (part.kind === 'rewind') return <RewindNotice part={part} />;
   // ticket 146: a hook that errored is a muted line (details on click); only a hook that blocked is toned.
   const quietHook = part.kind === 'hook' && part.tone === 'error';
@@ -187,20 +193,19 @@ function NoticeRowImpl({ part, group }: { part: NoticePart; group?: NoticePart[]
   const suffix = noticeSuffix(part);
   // ticket 222: a hook's problem opens to the hook's own message, and says the hook is the user's (their Claude settings).
   const problem = isHookProblem(part);
-  const detail = (problem ? hookMessage(part) || part.detail : part.detail)?.trim();
   return (
     <div data-notice={part.kind} className="text-xs text-muted-foreground">
-      <button type="button" aria-expanded={detail ? open : undefined} disabled={!detail} onClick={() => setOpen(!open)}
-        className="flex min-h-control-xs w-full min-w-0 items-center gap-1.5 text-left transition-quick enabled:hover:text-foreground disabled:cursor-default">
+      <button {...fold.buttonProps} aria-expanded={detail ? open : undefined} disabled={!detail}
+        className={cn(FOLD_HEADER, 'min-h-control-xs text-xs enabled:hover:text-foreground')}>
+        {detail ? <FoldChevron open={open} /> : <span aria-hidden className="size-icon shrink-0" />}
         <Icon aria-hidden className={cn('size-icon-sm shrink-0', toned && part.tone === 'error' && 'text-error-foreground', toned && part.tone === 'warning' && 'text-warning-foreground')} />
         <span className="min-w-0 truncate">{titleOf(part)}</span>
         {suffix ? <span className="shrink-0">· {suffix}</span> : null}
         {part.kind === 'task_done' && detail && !open ? <span className="min-w-0 truncate opacity-80">· {detail}</span> : null}
-        {detail ? <ChevronRight aria-hidden className={cn('size-icon-sm shrink-0 transition-quick', open && 'rotate-90')} /> : null}
       </button>
-      {open && problem ? <p data-hook-source className="mb-1 ml-5 text-xs text-muted-foreground">{QUIET_WORK.hookSource}</p> : null}
+      {open && problem ? <p data-hook-source className="mb-1 ml-6 text-xs text-muted-foreground">{QUIET_WORK.hookSource}</p> : null}
       {open && detail ? (
-        <pre className="mb-1 ml-5 max-h-composer-max overflow-auto whitespace-pre-wrap rounded-md border border-well-border bg-well p-2 font-mono text-code-inline text-well-foreground">{detail}</pre>
+        <pre {...fold.panelProps} className="mb-1 ml-6 max-h-composer-max overflow-auto whitespace-pre-wrap rounded-md border border-well-border bg-well p-2 font-mono text-code-inline text-well-foreground">{detail}</pre>
       ) : null}
     </div>
   );
