@@ -1,0 +1,87 @@
+import { MCP } from '#config';
+import { Plug, Power, RefreshCw } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import type { McpServer } from '../host/rpc';
+import { errorMessage } from '../lib/useAsync';
+import { plural } from '../lib/format';
+import { useClient } from '../store/context';
+import { Badge, type BadgeTone, Button, EmptyState, SkeletonList, toast } from '../ui';
+
+/*
+ * ticket 201: the MCP servers a running Claude chat has (SDK mcpServerStatus), each with its state in plain words, its tool
+ * count, the CLI's own error text, and Reconnect / Turn on / Turn off (SDK reconnectMcpServer, toggleMcpServer). Used by
+ * Settings ▸ Connections and by the chat menu's "Tool servers (MCP)" dialog. A server that needs sign-in cannot be signed in
+ * from here (the SDK has no method for it): the line says where.
+ */
+export const MCP_TONE: Readonly<Record<string, BadgeTone>> = { connected: 'success', failed: 'error', 'needs-auth': 'warning' };
+export const needsAttention = (s: McpServer): boolean => s.status === 'failed' || s.status === 'needs-auth';
+
+function detail(s: McpServer): string {
+  if (s.error) return s.error;
+  return [s.scope, s.status === 'connected' ? plural(s.toolCount, 'tool') : null, s.serverVersion ? `v${s.serverVersion}` : null].filter(Boolean).join(' · ');
+}
+
+export function McpServers({ sessionId, initial, reload = 0 }: { sessionId: string | null; initial?: McpServer[] | undefined; reload?: number }) {
+  const client = useClient();
+  const [servers, setServers] = useState<McpServer[] | null>(initial ?? null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  /** The chat asked about, or (when none is open) the most recent running Claude chat the host picked. */
+  const [target, setTarget] = useState<string | null>(null);
+  useEffect(() => {
+    if (initial) return;
+    let live = true;
+    client.call('mcp.status', sessionId ? { sessionId } : {}).then(
+      (r) => { if (live) { setServers(r.servers); setTarget(r.sessionId); setError(null); } },
+      (e) => { if (live) setError(errorMessage(e)); },
+    );
+    return () => { live = false; };
+  }, [client, sessionId, initial, reload]);
+  const act = async (s: McpServer, kind: 'reconnect' | 'on' | 'off') => {
+    if (!target) return;
+    setBusy(s.name);
+    try {
+      const r = kind === 'reconnect' ? await client.call('mcp.reconnect', { sessionId: target, name: s.name }) : await client.call('mcp.toggle', { sessionId: target, name: s.name, enabled: kind === 'on' });
+      setServers(r.servers);
+      const now = r.servers.find((x) => x.name === s.name);
+      if (kind === 'reconnect') {
+        if (now && now.status === 'connected') toast({ title: MCP.copy.reconnected(s.name), tone: 'success' });
+        else toast({ title: MCP.copy.reconnectFailed(s.name), ...(now?.error ? { description: now.error } : {}), tone: 'warning' });
+      }
+    } catch (e) {
+      toast({ title: kind === 'reconnect' ? MCP.copy.reconnectFailed(s.name) : MCP.copy.toggleFailed(s.name), description: errorMessage(e), tone: 'error' });
+    } finally {
+      setBusy(null);
+    }
+  };
+  if (error) return <EmptyState compact icon={Plug} title="MCP status didn't load" description={error} />;
+  if (servers === null) return <SkeletonList rows={3} label="Loading MCP servers" />;
+  if (!target) return <EmptyState compact icon={Plug} title="No chat is running" description="Open or start a chat to see its MCP servers." />;
+  if (servers.length === 0) return <EmptyState compact icon={Plug} title={MCP.copy.none} description="Add one with claude mcp add, or in a project's .mcp.json." />;
+  return (
+    <ul aria-label="MCP servers" className="flex flex-col">
+      {servers.map((s) => {
+        const off = s.status === 'disabled';
+        const pending = busy === s.name;
+        return (
+          <li key={s.name} data-mcp-server={s.name} data-status={s.status} className="flex flex-col gap-1 border-b border-border px-4 py-2 last:border-b-0">
+            <div className="flex items-center gap-3">
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-medium" title={s.name}>{s.name}</p>
+                <p className={s.error ? 'truncate text-xs text-error-foreground' : 'truncate text-xs text-muted-foreground'} title={detail(s)}>{detail(s)}</p>
+              </div>
+              <Badge tone={MCP_TONE[s.status] ?? 'neutral'}>{MCP.statusLabels[s.status] ?? s.status}</Badge>
+              <div className="flex shrink-0 items-center gap-1">
+                {off ? null : <Button size="xs" variant="outline" disabled={pending} aria-label={`Reconnect ${s.name}`} onClick={() => void act(s, 'reconnect')}><RefreshCw aria-hidden className={pending ? 'animate-spin' : undefined} />{pending ? MCP.copy.reconnecting : MCP.copy.reconnect}</Button>}
+                <Button size="xs" variant="ghost" disabled={pending} aria-label={`${off ? MCP.copy.enable : MCP.copy.disable} ${s.name}`} onClick={() => void act(s, off ? 'on' : 'off')}><Power aria-hidden />{off ? MCP.copy.enable : MCP.copy.disable}</Button>
+              </div>
+            </div>
+            <p className="text-xs text-muted-foreground">{MCP.statusHelp[s.status] ?? ''}</p>
+            {s.status === 'connected' && s.toolNames && s.toolNames.length > 0
+              ? <p className="truncate font-mono text-code-inline text-subtle-foreground" title={s.toolNames.join(', ')}>{s.toolNames.join(', ')}{s.toolCount > s.toolNames.length ? ', …' : ''}</p> : null}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}

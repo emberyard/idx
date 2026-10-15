@@ -243,6 +243,8 @@ export function registerCoreHandlers(
   server.handle('session.diff', (p) => s.sessions.diff(p.sessionId, p.messageId));
   server.handle('session.revert', (p) => s.sessions.revert(p.sessionId, p.messageId, p.path, p.hunk));
   server.handle('mcp.status', (p) => s.sessions.mcpStatus(p.sessionId));
+  server.handle('mcp.reconnect', (p) => s.sessions.mcpReconnect(p.sessionId, p.name));
+  server.handle('mcp.toggle', (p) => s.sessions.mcpToggle(p.sessionId, p.name, p.enabled));
   server.handle('session.search', (p) => s.sessions.search(p.query, p.limit));
   server.handle('session.messages', (p) => s.sessions.messages(p.id, { beforeTs: p.beforeTs, beforeId: p.beforeId, limit: p.limit }));
 

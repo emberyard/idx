@@ -444,6 +444,27 @@ export class SessionService {
     return { sessionId: null, servers: [] };
   }
 
+  /** ticket 201: reconnect one MCP server of a running Claude chat; returns the fresh list. */
+  async mcpReconnect(id: string, name: string): Promise<{ sessionId: string; servers: McpServer[] }> {
+    const driver = this.mcpDriver(id);
+    await driver.reconnectMcpServer(name);
+    return { sessionId: id, servers: await driver.mcpServers() };
+  }
+
+  /** ticket 201: turn one MCP server of a running Claude chat on or off. */
+  async mcpToggle(id: string, name: string, enabled: boolean): Promise<{ sessionId: string; servers: McpServer[] }> {
+    const driver = this.mcpDriver(id);
+    await driver.toggleMcpServer(name, enabled);
+    return { sessionId: id, servers: await driver.mcpServers() };
+  }
+
+  private mcpDriver(id: string): ClaudeSessionDriver {
+    this.get(id);
+    const driver = this.usableDriver(id);
+    if (!driver || !isClaude(driver)) throw conflict('The chat is not running. Send a message to start it, then try again.');
+    return driver;
+  }
+
   /** Full-text search over message text (⌘K, audit Later). */
   search(query: string, limit?: number): SessionSearchHit[] {
     return this.store.searchMessages(query, { limit: limit ?? SEARCH.defaultLimit, radius: SEARCH.snippetRadiusChars });

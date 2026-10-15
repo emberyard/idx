@@ -175,6 +175,8 @@ export interface McpServerInfo {
   /** Where it is configured: user, project, local, plugin, claudeai, managed… (absent on older CLIs). */
   scope?: string | undefined;
   toolCount: number;
+  /** A few tool names, for the server's row (the first `MCP.toolNamesMax`). */
+  toolNames?: string[] | undefined;
   error?: string | undefined;
   serverVersion?: string | undefined;
 }
@@ -276,6 +278,10 @@ export interface ClaudeSessionDriver extends SessionDriver {
   supportedCommands(): Promise<CommandInfo[]>;
   /** MCP servers of the running CLI; [] until it has run. */
   mcpServers(): Promise<McpServerInfo[]>;
+  /** IDX-201: SDK `reconnectMcpServer(name)`; throws when the CLI could not reconnect it. */
+  reconnectMcpServer(name: string): Promise<void>;
+  /** IDX-201: SDK `toggleMcpServer(name, enabled)` (disable keeps the config, enable connects it). */
+  toggleMcpServer(name: string, enabled: boolean): Promise<void>;
   /** IDX-63: withdraw a queued (not yet delivered) message. False when it was already delivered. */
   cancelQueued(messageId: string): Promise<boolean>;
   /** IDX-63: turn Remote Control on/off for the running CLI (the same control request the IDE extensions use). */

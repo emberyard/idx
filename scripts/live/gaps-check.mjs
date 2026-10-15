@@ -11,6 +11,8 @@
 //   234: `!elicit` makes the CLI ask for input mid-turn (control_request `elicitation`): a card with the form appears in the thread
 //        and in the Needs-you rail, nothing answers it, Submit sends the typed fields back (the fake CLI logs what it received),
 //        Decline / Cancel say so; URL mode shows the full address and opens nothing until chosen (the open is recorded, never real).
+//   201: Settings ▸ Connections lists the chat's MCP servers with state, error text and tools; Reconnect turns a failed one connected,
+//        a server that stays down says why, Turn off / on switch it, and the chat menu opens the same list.
 // Exit 0 only when every check passes.
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -133,6 +135,34 @@ try {
   log('rail shows (only with columns):', railOk);
   await M.eval(`[...document.querySelectorAll('[role=group][aria-label="Request for input"] button')].find((x) => x.innerText.trim() === 'Cancel').click()`);
   await calm(b);
+
+  // ---------- 201. MCP servers ----------
+  await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: ',', metaKey: true, bubbles: true }))`);
+  await sleep(500);
+  const mcpRow = (name) => `[...document.querySelectorAll('[data-mcp-server]')].find((r) => r.dataset.mcpServer === ${JSON.stringify(name)})`;
+  const mcpClick = (name, re) => M.eval(`(() => { const r = ${mcpRow(name)}; const b = r && [...r.querySelectorAll('button')].find((x) => new RegExp(${JSON.stringify(re)}).test(x.getAttribute('aria-label') || x.innerText)); if (b) b.click(); return !!b; })()`);
+  const mcpState = (name) => M.eval(`${mcpRow(name)}?.dataset.status ?? null`);
+  await until('Connections page', async () => { await M.eval(`[...document.querySelectorAll('button')].find((b) => /^Connections/.test((b.getAttribute('aria-label') || b.innerText || '').trim()))?.click()`); return M.eval(`!!document.querySelector('[data-mcp-server]')`); }, 10000).catch(() => null);
+  check('201: Connections lists the servers with their state', (await mcpState('github')) === 'connected' && (await mcpState('figma')) === 'failed' && (await mcpState('linear')) === 'needs-auth');
+  check('201: a failed server shows the CLI\'s error text and what it means', await M.eval(`/spawn figma ENOENT/.test(${mcpRow('figma')}?.innerText) && /could not start/.test(${mcpRow('figma')}?.innerText)`));
+  check('201: a connected server shows its tools', await M.eval(`/create_issue, list_prs/.test(${mcpRow('github')}?.innerText)`));
+  await mcpClick('figma', '^Reconnect figma');
+  check('201: Reconnect turns the failed server connected (the CLI got mcp_reconnect)', await until('figma connected', async () => (await mcpState('figma')) === 'connected', 8000).catch(() => false) && clog().some((e) => e.event === 'mcp_reconnect' && e.name === 'figma'));
+  await mcpClick('broken', '^Reconnect broken');
+  const brokenToast = await until('failure toast', () => M.eval(`/broken didn.t reconnect/.test(document.body.innerText) && /still down/.test(document.body.innerText)`), 8000).catch(() => false);
+  check('201: a server that stays down says so, with the CLI reason, and stays listed as failed', !!brokenToast && (await mcpState('broken')) === 'failed');
+  await mcpClick('github', '^Turn off github');
+  check('201: Turn off switches it off (button now says Turn on)', await until('disabled', async () => (await mcpState('github')) === 'disabled', 8000).catch(() => false) && clog().some((e) => e.event === 'mcp_toggle' && e.name === 'github' && e.enabled === false));
+  await mcpClick('github', '^Turn on github');
+  check('201: Turn on connects it again', await until('enabled', async () => (await mcpState('github')) === 'connected', 8000).catch(() => false));
+  await pressKey('Escape', 'Escape', 27);
+  await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: ',', metaKey: true, bubbles: true }))`);
+  await openChat(b.id);
+  await M.eval(`[...document.querySelectorAll('button')].find((x) => x.getAttribute('aria-label') === 'Chat menu')?.click()`);
+  await until('chat menu', () => M.eval(`!!document.querySelector('[role=menuitem]')`), 4000);
+  check('201: the chat menu has "Tool servers (MCP)…"', await M.eval(`[...document.querySelectorAll('[role=menuitem]')].some((e) => /Tool servers \(MCP\)/.test(e.innerText))`));
+  await M.eval(`[...document.querySelectorAll('[role=menuitem]')].find((e) => /Tool servers \(MCP\)/.test(e.innerText))?.click()`);
+  check('201: it opens a dialog with the same list', await until('dialog list', () => M.eval(`!!document.querySelector('[role=dialog] [data-mcp-server=github]')`), 6000).catch(() => false));
 } catch (e) {
   check('script ran to the end', false, String(e.stack ?? e).slice(0, 600));
 } finally {

@@ -68,13 +68,23 @@ describe('ClaudeDriver controls', () => {
     expect(await driver.mcpServers()).toEqual([]);
     await driver.start(startOpts);
     const want = [
-      { name: 'github', status: 'connected', scope: 'user', toolCount: 2, serverVersion: '1.2.0' },
+      { name: 'github', status: 'connected', scope: 'user', toolCount: 2, toolNames: ['a', 'b'], serverVersion: '1.2.0' },
       { name: 'figma', status: 'failed', scope: 'plugin', toolCount: 0, error: 'spawn ENOENT' },
       { name: 'linear', status: 'needs-auth', toolCount: 0 },
     ];
     expect(await driver.mcpServers()).toEqual(want);
     await driver.stop();
     expect(await driver.mcpServers()).toEqual(want);
+  });
+  it('ticket 201: reconnectMcpServer and toggleMcpServer reach the SDK query by name; nothing runs before the CLI does', async () => {
+    const t = new FakeTransport(controls());
+    const { driver } = makeDriver(t);
+    await expect(driver.reconnectMcpServer('github')).rejects.toThrow();
+    await driver.start(startOpts);
+    await driver.reconnectMcpServer('github');
+    await driver.toggleMcpServer('figma', false);
+    expect(t.last.calls.filter((c) => c.method === 'reconnectMcpServer' || c.method === 'toggleMcpServer').map((c) => [c.method, ...c.args])).toEqual([['reconnectMcpServer', 'github'], ['toggleMcpServer', 'figma', false]]);
+    await driver.stop();
   });
   it('supportedCommands marks terminal-only commands from config and init', async () => {
     const { driver, seen } = makeDriver(new FakeTransport(controls()));

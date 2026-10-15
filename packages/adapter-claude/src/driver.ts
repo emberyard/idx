@@ -5,7 +5,7 @@ import { AsyncQueue } from './async-queue.js';
 import type { ClaudeSessionDriver, CommandInfo, McpServerInfo, DriverEvents, DriverMessage, HandoffInfo, IdxPermissionMode, InitInfo, ModelOption, Part, PermissionAnswer, RemoteControlInfo, ResumeOptions, RewindOutcome, SendInput, SessionStatus, StartOptions, StatusEvent } from '@idx/protocol/driver';
 import { CLAUDE_PARITY } from '@idx/protocol/config';
 import { buildUserMessage, type ReadFileFn } from './images.js';
-import { AGENT_ACTIVITY } from '@idx/protocol/config';
+import { AGENT_ACTIVITY, MCP } from '@idx/protocol/config';
 import type { MapperEvent } from './mapper.js';
 import { TranscriptMapper } from './mapper.js';
 import { buildQueryOptions, toSdkMode } from './options.js';
@@ -234,12 +234,21 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     if (this.#live) {
       this.#mcp = (await this.#live.q.mcpServerStatus()).map((s) => ({
         name: s.name, status: s.status, toolCount: s.tools?.length ?? 0,
+        ...(s.tools && s.tools.length > 0 ? { toolNames: s.tools.slice(0, MCP.toolNamesMax).map((t) => t.name) } : {}),
         ...(s.scope ?? s.source ? { scope: s.scope ?? s.source } : {}),
         ...(s.error ? { error: s.error } : {}),
         ...(s.serverInfo?.version ? { serverVersion: s.serverInfo.version } : {}),
       }));
     }
     return this.#mcp;
+  }
+
+  async reconnectMcpServer(name: string): Promise<void> {
+    await this.#requireLive('reconnect an MCP server').q.reconnectMcpServer(name);
+  }
+
+  async toggleMcpServer(name: string, enabled: boolean): Promise<void> {
+    await this.#requireLive('switch an MCP server').q.toggleMcpServer(name, enabled);
   }
 
   #commandInfos(commands: SlashCommand[]): CommandInfo[] {

@@ -2504,6 +2504,30 @@ export const CHAT_STOP = {
 /** Settings ▸ Connections (audit Later): words for the MCP statuses the Claude CLI reports; unknown ones show as-is. */
 export const MCP = {
   statusLabels: { connected: 'Connected', failed: 'Failed', 'needs-auth': 'Needs sign-in', pending: 'Starting', disabled: 'Disabled' } as Readonly<Record<string, string>>,
+  /** ticket 201: tool names kept per server for its row. */
+  toolNamesMax: 8,
+  /** What each state means, in one plain line (shown under the server). */
+  statusHelp: {
+    connected: 'Working. Its tools are available to Claude.',
+    failed: 'It could not start or lost its connection. Reconnect tries again.',
+    'needs-auth': 'It needs you to sign in. Run /mcp in a terminal chat to sign in, then Reconnect.',
+    pending: 'Starting up.',
+    disabled: 'Switched off for this chat. Turn it on to use its tools.',
+  } as Readonly<Record<string, string>>,
+  copy: {
+    reconnect: 'Reconnect',
+    enable: 'Turn on',
+    disable: 'Turn off',
+    reconnecting: 'Reconnecting…',
+    reconnected: (name: string) => `${name} reconnected`,
+    reconnectFailed: (name: string) => `${name} didn't reconnect`,
+    toggleFailed: (name: string) => `Couldn't change ${name}`,
+    needsRunning: 'Reconnect and turn on or off work while the chat is running. Send a message to start it.',
+    menuEntry: 'Tool servers (MCP)…',
+    menuAttention: (n: number) => (n === 1 ? '1 needs attention' : `${n} need attention`),
+    title: 'Tool servers (MCP)',
+    none: 'No MCP servers are configured for this chat.',
+  },
 } as const;
 
 /**
