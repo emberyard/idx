@@ -116,8 +116,23 @@ export const Profile = z.object({
   lastUsedAt: Timestamp.optional(),
   /** IDX-277: the last Check of this account (epoch ms); absent = never checked. */
   lastCheckedAt: Timestamp.optional(),
+  /** Ticket 279: how an app-made sign-in account uses the user's own setup; absent when sharing does not apply to it. */
+  sharingMode: z.enum(['share', 'clean', 'selected']).optional(),
 });
 export type Profile = z.infer<typeof Profile>;
+
+/** Ticket 279: "What this account inherits". `target` is the path inside the account's folder (absent for a settings layer). */
+export const AccountSharing = z.object({
+  applicable: z.boolean(),
+  mode: z.enum(['share', 'clean', 'selected']),
+  selected: z.array(z.string()),
+  rows: z.array(z.object({
+    id: z.string(), label: z.string(), state: z.enum(['linked', 'own', 'not-shared', 'missing', 'copy-clean', 'broken']),
+    source: z.string(), target: z.string().optional(), detail: z.string().optional(),
+  })),
+  note: z.string().optional(),
+});
+export type AccountSharing = z.infer<typeof AccountSharing>;
 
 /** IDX-277: what the host can tell about an account's folder right now (nothing in it is read, only names and times). */
 export const AccountFolderState = z.object({

@@ -4,6 +4,7 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { ACCOUNTS, ACCOUNT_KIND_INFO, ACCOUNT_KINDS, ANTIGRAVITY, SECRETS, type AccountKindId } from '@idx/protocol/config';
 import type { AccountConfig, Profile, Provider, RetiredFolder } from '@idx/protocol/schemas';
+import { geminiDefaultsLayer, type ShareMode } from '../accounts/share-setup.js';
 import { deleteFolderFiles, folderInUse, folderSize, relation, samePlace, unsafeToDelete } from '../accounts/account-folders.js';
 import { accountFolder, buildAccountEnv, geminiAuthTypeFor, meteredAccount, missingConfig, type LaunchEnv } from '../accounts/account-env.js';
 import type { HostDeps } from '../context.js';
@@ -22,6 +23,7 @@ type StoredConfig = Record<string, StoredEnvValue>;
 interface ProfileRow {
   id: string; label: string; provider: Provider; env: string; model: string | null; kind: string; config: string;
   folder: string | null; folder_origin: string | null; folder_created_at: number | null; last_checked_at: number | null;
+  sharing_mode: string | null; sharing_items: string | null;
 }
 
 export const REDACTED = '••••';
@@ -61,7 +63,7 @@ export interface ProfileServiceOptions {
   home?: string | undefined;
   env?: Readonly<Record<string, string | undefined>> | undefined;
   /** IDX-68: makes an account's own CLI folder (and shares the user's Claude chat history into it). */
-  prepareFolder?: ((account: { id: string; kind: AccountKindId; folder: string }) => Promise<void>) | undefined;
+  prepareFolder?: ((account: { id: string; kind: AccountKindId; folder: string; sharing?: { mode: ShareMode; selected: string[] } | undefined }) => Promise<void>) | undefined;
 }
 
 /**
@@ -133,14 +135,21 @@ export class ProfileService {
     const missing = missingConfig(kind, plainConfig);
     if (missing) throw conflict(`${r.label}: ${missing}. Finish it in Settings ▸ Accounts.`);
     await this.prepare(id); // idempotent: also makes folders for accounts that predate them (migrated rows)
-    return buildAccountEnv({
+    const launch = buildAccountEnv({
       id: r.id, kind, config: plainConfig, dataRoot: this.deps.paths.root,
       extraEnv: Object.fromEntries(Object.entries(env).map(([k, v]) => [k, open(v)])),
     });
+    // Gemini: the user's settings reach an app-made account through the documented lowest-precedence "system defaults" layer.
+    const share = ACCOUNT_KIND_INFO[kind].provider === 'gemini' ? this.sharing(id) : undefined;
+    if (share) {
+      const layer = geminiDefaultsLayer({ sourceRoot: this.defaultGeminiHome(), mode: share.mode, selected: share.selected });
+      if (layer.path !== undefined && !(ACCOUNTS.share.geminiSystemDefaultsEnv in launch.env)) launch.env[ACCOUNTS.share.geminiSystemDefaultsEnv] = layer.path;
+    }
+    return launch;
   }
 
   /** IDX-68: Settings ▸ Accounts ▸ Add. Secret fields are sealed first (asks the desktop for the key when needed). */
-  async create(kind: AccountKindId, label: string, config: Partial<AccountConfig> = {}): Promise<Profile> {
+  async create(kind: AccountKindId, label: string, config: Partial<AccountConfig> = {}, sharing?: ShareMode): Promise<Profile> {
     const info = ACCOUNT_KIND_INFO[kind];
     if (!info.addable) throw conflict(`${info.label} is built in and cannot be added again`);
     const cleaned = this.cleanConfig(config);
@@ -151,8 +160,10 @@ export class ProfileService {
     this.deps.db.transaction(() => {
       const stored: StoredConfig = {};
       for (const [k, v] of Object.entries(cleaned)) stored[k] = isSecretField(k) ? { kind: 'secret', ref: this.secrets.put(v, maskEnvValue(v)) } : v;
-      this.deps.db.prepare('INSERT INTO profiles (id, label, provider, env, kind, config) VALUES (?, ?, ?, ?, ?, ?)')
-        .run(id, label.trim(), info.provider, '{}', kind, JSON.stringify(stored));
+      // Share my setup is the default for a new sign-in account that has a folder of its own (Rahul, 15 Oct 2026).
+      const mode = this.shareable(kind, stored) ? sharing ?? 'share' : null;
+      this.deps.db.prepare('INSERT INTO profiles (id, label, provider, env, kind, config, sharing_mode) VALUES (?, ?, ?, ?, ?, ?, ?)')
+        .run(id, label.trim(), info.provider, '{}', kind, JSON.stringify(stored), mode);
     })();
     // IDX-274: the row exists first, the folder second; if the folder cannot be made, neither is left behind.
     try {
@@ -320,7 +331,7 @@ export class ProfileService {
       || (geminiAuthTypeFor(kind) !== undefined && config.geminiHome === undefined)
       || kind === 'antigravity-google';
     const folder = accountFolder(this.deps.paths.root, id, kind);
-    if (ownsFolder && folder && this.opts.prepareFolder) await this.opts.prepareFolder({ id, kind, folder });
+    if (ownsFolder && folder && this.opts.prepareFolder) await this.opts.prepareFolder({ id, kind, folder, sharing: this.sharing(id) });
     this.recordFolder(id, this.deps.now());
   }
 
@@ -351,6 +362,30 @@ export class ProfileService {
       try { at = Math.round(statSync(f).birthtimeMs) || at; } catch { /* not on disk yet: recorded when it is made */ }
       this.recordFolder(r.id, at);
     }
+  }
+
+  /** Whether "Share my setup" applies: a sign-in account whose folder the app made (an adopted folder is used as it is). */
+  private shareable(kind: AccountKindId, config: StoredConfig): boolean {
+    // An existing folder the user named (`configDir` / `geminiHome`) is used as it is.
+    return ACCOUNTS.share.kinds.includes(kind) && config.configDir === undefined && config.geminiHome === undefined;
+  }
+
+  /** How the account uses the user's own setup; undefined when sharing does not apply to it. */
+  sharing(id: string): { mode: ShareMode; selected: string[] } | undefined {
+    const r = this.row(id);
+    if (!this.shareable(kindOf(r), parseEnv(r.config))) return undefined;
+    const mode = (ACCOUNTS.share.modes as readonly string[]).includes(r.sharing_mode ?? '') ? (r.sharing_mode as ShareMode) : ACCOUNTS.share.legacyMode;
+    let selected: string[] = [];
+    try { const j = JSON.parse(r.sharing_items ?? '[]') as unknown; if (Array.isArray(j)) selected = j.filter((x): x is string => typeof x === 'string'); } catch { /* none */ }
+    return { mode, selected };
+  }
+
+  /** Picks how the account uses the user's own setup, then re-applies it (links are made or removed; nothing else is touched). */
+  async setSharing(id: string, mode: ShareMode, selected: string[] = []): Promise<Profile> {
+    if (!this.sharing(id)) throw conflict(ACCOUNTS.share.copy.reasonDefaultOnly);
+    this.deps.db.prepare('UPDATE profiles SET sharing_mode = ?, sharing_items = ? WHERE id = ?').run(mode, JSON.stringify(selected), id);
+    await this.prepare(id);
+    return this.get(id);
   }
 
   /** The newest chat that ran on this account (epoch ms), or undefined when none did. */
@@ -420,6 +455,17 @@ export class ProfileService {
     const places = this.list().flatMap((a) => (a.folder ? [samePlace(a.folder, home)] : []));
     places.push(...this.defaultRoots().map((d) => samePlace(d, home)));
     return places;
+  }
+
+  /** The home the plain `gemini` uses (its `.gemini` folder lives inside). */
+  defaultGeminiHome(): string {
+    return (this.opts.env ?? process.env)[ACCOUNTS.env.geminiHome]?.trim() || (this.opts.home ?? homedir());
+  }
+
+  /** The Claude config folder the plain `claude` uses. */
+  defaultClaudeDir(): string {
+    const home = this.opts.home ?? homedir();
+    return (this.opts.env ?? process.env)[ACCOUNTS.env.claudeConfigDir]?.trim() || join(home, ACCOUNTS.claudeDefaultConfigRelative);
   }
 
   /** The folders the built-in accounts use: Claude's config folder, and Gemini's `.gemini` inside its home. */
@@ -508,6 +554,7 @@ export class ProfileService {
       ...(folder && r.folder_created_at !== null ? { folderCreatedAt: r.folder_created_at } : {}),
       ...(folder && this.lastUsed(r.id) !== undefined ? { lastUsedAt: this.lastUsed(r.id) as number } : {}),
       ...(folder && r.last_checked_at !== null ? { lastCheckedAt: r.last_checked_at } : {}),
+      ...(this.shareable(kind, config) ? { sharingMode: this.sharing(r.id)?.mode as ShareMode } : {}),
     };
   }
 }

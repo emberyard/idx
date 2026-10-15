@@ -70,7 +70,7 @@ export function registerCoreHandlers(
   // IDX-68 Accounts.
   // IDX-98: a new account, or one whose sign-in settings changed, gets its model list warmed in the background.
   server.handle('account.create', async (p) => {
-    const a = await s.profiles.create(p.kind, p.label, p.config);
+    const a = await s.profiles.create(p.kind, p.label, p.config, p.sharing);
     void s.accounts?.warm([a.id]);
     return a;
   });
@@ -80,6 +80,18 @@ export function registerCoreHandlers(
     return a;
   });
   server.handle('account.delete', (p) => { s.profiles.delete(p.id); s.accounts?.forget(p.id); return ok; });
+  server.handle('account.sharing', (p) => {
+    if (!s.accounts) throw new Error('Account checks are not available in this host');
+    return s.accounts.sharing(p.id);
+  });
+  server.handle('account.setSharing', (p) => {
+    if (!s.accounts) throw new Error('Account checks are not available in this host');
+    return s.accounts.setSharing(p.id, p.mode, p.selected ?? []);
+  });
+  server.handle('account.relinkShare', (p) => {
+    if (!s.accounts) throw new Error('Account checks are not available in this host');
+    return s.accounts.relinkShare(p.id, p.item, p.replace === true);
+  });
   server.handle('account.revealFolder', async (p) => {
     if (!s.accounts) throw new Error('Account checks are not available in this host');
     await s.accounts.revealFolder(p.id);
