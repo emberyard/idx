@@ -554,7 +554,7 @@ export function Accounts() {
   const check = useCallback((id: string, patient = false) => {
     setChecking((c) => ({ ...c, [id]: true }));
     client.call('account.status', { id, ...(patient ? { patient: true } : {}) }).then(
-      // IDX-308: the host records the check time on the account; the folder facts line reads it from the account list.
+      // Ticket 308: the host records the check time on the account; the folder facts line reads it from the account list.
       (st) => { rememberStatus(st); setStatuses((cur) => ({ ...cur, [id]: st })); void actions.refreshProfiles(); },
       (e: unknown) => setStatuses((cur) => ({ ...cur, [id]: { id, state: 'unknown', problem: 'error', detail: errText(e), checkedAt: Date.now() } })),
     ).finally(() => setChecking((c) => ({ ...c, [id]: false })));
