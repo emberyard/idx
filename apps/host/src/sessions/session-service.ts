@@ -2103,6 +2103,32 @@ export class SessionService {
   }
 
   /**
+   * IDX-304: the chat's turns read straight from the CLI's own saved transcript, now. Read-only: nothing is stored, no marker
+   * or notice is added, no process is stopped; so it is safe while a terminal holds the chat, and complete even when the
+   * follow poll has not caught up (or never had a baseline, e.g. a chat started in a terminal). Never throws.
+   */
+  async transcriptMessages(id: string): Promise<{ available: boolean; messages: Message[] }> {
+    const none = { available: false, messages: [] as Message[] };
+    const session = this.get(id);
+    if (!session.providerSessionId || this.isAntigravity(session)) return none;
+    try {
+      const dir = this.deps.projects.get(session.projectId).path;
+      const now = this.deps.now();
+      if (session.kind === 'claude') {
+        const h = await loadClaudeHistory(session.providerSessionId, id, { dir, now: () => now, saveImage: this.saveHistoryImage, ...(this.deps.claudeSessions ? { fns: this.deps.claudeSessions } : {}) });
+        return { available: true, messages: h.messages };
+      }
+      if (session.kind === 'gemini') {
+        const { id: uuid } = decodeProviderId(session.providerSessionId);
+        const file = await findGeminiSessionFile({ home: await this.storeHome(session, false), cwd: dir, sessionId: uuid });
+        const snap = file ? await readGeminiSnapshot(file, undefined) : null;
+        return snap ? { available: true, messages: geminiRecordsToMessages(snap.records, id, now) } : none;
+      }
+    } catch (err) { this.deps.log(`transcript read for ${id} failed`, err); }
+    return none;
+  }
+
+  /**
    * IDX-77 live follow: while a terminal holds the chat, its turns appear in the chat view (read-only) as they land.
    * A cheap poll of the agent's own store (mtime/size first; content only when it changed), applied only once the
    * store has been quiet for CHAT_SYNC.followDebounceMs so a turn mid-write is never shown half-parsed.

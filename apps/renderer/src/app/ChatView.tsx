@@ -5,6 +5,7 @@ import { scrollMemory } from '../store/restoreMemory';
 import { SessionHeader } from '../chat/SessionHeader';
 import { LimitBanner } from '../chat/ChatStatus';
 import { lastAnswerMarkdown, transcriptMarkdown } from '../chat/transcriptMarkdown';
+import { copySessionMarkdown, useSessionCopyPrefs } from '../chat/copySession';
 import { useShortcuts } from '../keys/shortcuts';
 import { cycleChatWidth } from '../lib/readingWidth';
 import { cycleChatDetailLevel, setAllFolds } from '../chat/detailLevel';
@@ -72,6 +73,10 @@ export function ChatView() {
     },
     'session.copyTranscript': () => {
       if (sessionId) void fullHistory(client, store, sessionId).then((all) => copyText(transcriptMarkdown(sessionTitle || 'Chat', all), 'Transcript'));
+    },
+    // ticket 304: ⌥⌘O copies the whole session as Markdown (the menu offers the other choices).
+    'session.copyMarkdown': () => {
+      if (sessionId && !agyChat) void copySessionMarkdown({ client, store, sessionId, title: sessionTitle || 'Chat' }, { kind: 'whole' }, useSessionCopyPrefs.getState().tools);
     },
     'transcript.jumpLatest': () => follow.jump(),
     // ticket 231: ⌃⌘W steps the chat width for this project (the width button's menu picks one).

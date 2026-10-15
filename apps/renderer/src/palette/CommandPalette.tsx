@@ -186,6 +186,11 @@ export function CommandPalette() {
       // ticket 232: frees the chat's memory and keeps it in the list (only while its program runs); a busy chat asks first.
       ...(activeSession && st.live[activeSession] === true ? [cmd('stop-chat', CHAT_STOP.copy.palette, () => void stopChat(activeSession))] : []),
       cmd('closing-help', CHAT_STOP.closing.palette, () => closingHelp.show()),
+      // ticket 304: the session as Markdown (from the CLI's own transcript), also for a chat shown as a terminal; more choices in the chat's ⋯ menu.
+      ...(activeSession ? [
+        sc('session.copyMarkdown', 'Copy session as Markdown', () => { runShortcut('session.copyMarkdown'); }),
+        sc('answer.copy', 'Copy last answer as Markdown', () => { runShortcut('answer.copy'); }),
+      ] : []),
       ...(activeSession ? [sc('transcript.find', 'Find in the transcript', () => { runShortcut('transcript.find'); })] : []),
       cmd('theme-dark', 'Appearance: dark', () => setTheme('dark')),
       cmd('theme-light', 'Appearance: light', () => setTheme('light')),

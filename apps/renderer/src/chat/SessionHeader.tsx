@@ -1,4 +1,4 @@
-import { CHAT_STOP, DETAIL_LEVEL, GEMINI, keysFor, LAYOUT } from '#config';
+import { CHAT_STOP, DETAIL_LEVEL, GEMINI, keysFor, LAYOUT, SESSION_COPY } from '#config';
 import { useClosingHelp, useStopChat } from './stopChat';
 import { useElementWidth } from '../lib/useElementWidth';
 import { formatShortcut } from '../lib/format';
@@ -19,6 +19,7 @@ import { PIN_AVAILABLE, useSessionActions } from '../store/sessionActions';
 import { type ChatSurface, setProjectSurface, usePrefs } from '../theme/prefs';
 import { useChatTerminalTab } from './ChatTerminal';
 import { terminalCopyEntries, useOptionalTerminalRegistry } from '../terminal';
+import { sessionCopyEntries, useSessionCopyPrefs } from './copySession';
 import { useIsAntigravityChat } from '../antigravity/AntigravityChat';
 import { Segmented } from '../ui/Segmented';
 import { useOpenInEntries } from '../lib/editor';
@@ -149,6 +150,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
   const chatTerm = useChatTerminalTab(session?.projectId ?? null, sessionId);
   const agyChat = useIsAntigravityChat(sessionId);
   const terminals = useOptionalTerminalRegistry();
+  const copyTools = useSessionCopyPrefs((s) => s.tools);
   const surfaceDefault = usePrefs((p) => p.chatSurface);
   const projectSurface = usePrefs((p) => (session ? p.chatSurfaceByProject[session.projectId] : undefined));
   const startedId = session?.providerSessionId !== undefined ? sessionId : null;
@@ -205,6 +207,8 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
     { kind: 'item', id: 'archive', label: 'Archive', icon: Archive, keys: keysFor('session.archive'), onSelect: () => void sa.archiveSession(sessionId) },
     { kind: 'separator', id: 'sep-1' },
     { kind: 'item', id: 'copy', label: 'Copy transcript (Markdown)', icon: Copy, keys: keysFor('session.copyTranscript'), onSelect: copyTranscript },
+    // ticket 304: the session as Markdown from the CLI's own transcript (whole, last answer, last turns; tool work on request).
+    { kind: 'item', id: 'copy-session-md', label: SESSION_COPY.copy.menuLabel, icon: Copy, keys: keysFor('session.copyMarkdown'), submenu: sessionCopyEntries({ client, store, sessionId, title }, agyChat, copyTools), onSelect: () => undefined },
     // ticket 304: the terminal this chat is shown in (Terminal view, or Antigravity, which is only a terminal): its text, plain.
     ...(terminalId && terminals ? [{ kind: 'item', id: 'copy-terminal', label: 'Copy terminal output', icon: Copy, keys: keysFor('terminal.copyOutput'), submenu: terminalCopyEntries(terminals, terminalId), onSelect: () => undefined } satisfies MenuEntry] : []),
     // ticket 231: the same choices as the width button next to this menu.
