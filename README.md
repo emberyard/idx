@@ -31,6 +31,7 @@ pnpm workspace (`apps/*`, `packages/*`, `packages/salvage/*`). Everything below 
 - Node 22 (`.nvmrc`). With nvm: `export PATH="$HOME/.nvm/versions/node/v22.22.2/bin:$PATH"`.
 - pnpm 12. The exact version is in the root `package.json` `packageManager` field (`corepack enable` picks it up).
 - Claude Code CLI (verified against 2.1.283 to 2.1.296; Agent SDK 0.3.299), already logged in (`claude` once in a terminal). IDX finds it from Settings ▸ Claude Code path, `$IDX_CLAUDE_PATH`, your login-shell PATH, then the usual install folders (`~/.local/bin/claude` for the native installer).
+- Antigravity (`agy`) is a first-class agent, hosted only as a terminal you type into (account kinds `antigravity-default` / `antigravity-google`, one isolated HOME per account, local-only Check, no `-p` or stream-json, no prompt injection, no account switching; Google's FAQ forbids wrapping it on consumer plans). Decisions and limits: Confluence IDX "Antigravity support (decisions and limits)"; hidden check: `pnpm live:agy`.
 - Optional: `gemini` CLI (API-key or company plans; Google ended free personal use in the CLI on 18 Jun 2026) or `agy` (Antigravity; chat view only for business accounts, personal logins stay in the terminal). Agents and tests never run a real sign-in; they use the fake CLIs in `scripts/live`.
 
 ```sh
@@ -130,6 +131,7 @@ data, Keychain or screen). Run `pnpm build` first, then any of them, each as `pn
 | Command | What it checks |
 |---|---|
 | `live:switch` | startup, chat switching, pop-out, the ⌘W chain, sandboxes, window placement (grouping, lock, Move to Window, Bring Here) |
+| `live:agy` | Antigravity: a fake agy in two accounts gets two homes, no flags, nothing typed or written outside its folder, Check stays local, Resume only on request |
 | `live:menus` | every menu, tooltip and list stays inside the window, next to its trigger |
 | `live:layout` | hostile content and size matrix: no overflow, clipping, overlap |
 | `live:draft` | a new chat is a draft until the first send; the chips' model reaches the CLI |

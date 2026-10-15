@@ -84,6 +84,10 @@ export const AccountConfig = z.object({
   models: ConfigText.optional(),
   /** IDX-78 claude-custom: `local` (free, never metered) or `gateway` (metered rules apply). */
   endpointMode: ConfigText.optional(),
+  /** IDX-275 antigravity-google: a label only (`personal` | `workspace`); nothing changes in how agy runs. */
+  googleAccountType: ConfigText.optional(),
+  /** IDX-275 antigravity-google: the Google account the user signs in with, typed by them as a reminder; never checked. */
+  googleEmail: ConfigText.optional(),
 });
 export type AccountConfig = z.infer<typeof AccountConfig>;
 

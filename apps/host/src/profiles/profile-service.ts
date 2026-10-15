@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { ACCOUNTS, ACCOUNT_KIND_INFO, ACCOUNT_KINDS, SECRETS, type AccountKindId } from '@idx/protocol/config';
+import { ACCOUNTS, ACCOUNT_KIND_INFO, ACCOUNT_KINDS, ANTIGRAVITY, SECRETS, type AccountKindId } from '@idx/protocol/config';
 import type { AccountConfig, Profile, Provider } from '@idx/protocol/schemas';
 import { accountFolder, buildAccountEnv, geminiAuthTypeFor, meteredAccount, missingConfig, type LaunchEnv } from '../accounts/account-env.js';
 import type { HostDeps } from '../context.js';
@@ -36,10 +36,10 @@ const isSecretField = (k: string): boolean => ACCOUNTS.secretFields.includes(k);
 const CONFIG_KEYS = new Set<string>([
   'configDir', 'secureStorageDir', 'geminiHome', 'apiKey', 'awsProfile', 'awsAccessKeyId', 'awsSecretAccessKey', 'awsSessionToken',
   'awsBearerToken', 'region', 'gcpProject', 'gcpCredentialsFile', 'googleApiKey', 'model', 'opusModel', 'sonnetModel', 'haikuModel',
-  'baseUrl', 'authToken', 'authHeader', 'models', 'endpointMode',
+  'baseUrl', 'authToken', 'authHeader', 'models', 'endpointMode', 'googleAccountType', 'googleEmail',
 ]);
 /** IDX-78: config fields with a fixed set of values. */
-const ENUM_KEYS: Record<string, readonly string[]> = { authHeader: ACCOUNTS.custom.authHeaders, endpointMode: ACCOUNTS.custom.modes };
+const ENUM_KEYS: Record<string, readonly string[]> = { authHeader: ACCOUNTS.custom.authHeaders, endpointMode: ACCOUNTS.custom.modes, googleAccountType: ANTIGRAVITY.googleAccountTypes };
 const checkEnum = (k: string, v: string): void => {
   const allowed = ENUM_KEYS[k];
   if (allowed && !allowed.includes(v)) throw conflict(`${k} must be one of: ${allowed.join(', ')}`);
@@ -72,7 +72,18 @@ export interface ProfileServiceOptions {
  * IDX never reads or stores a Claude/Gemini login token: sign-in runs each CLI's own login with the account's env.
  */
 export class ProfileService {
-  constructor(private readonly deps: HostDeps, private readonly secrets: SecretStore, private readonly opts: ProfileServiceOptions = {}) {}
+  constructor(private readonly deps: HostDeps, private readonly secrets: SecretStore, private readonly opts: ProfileServiceOptions = {}) {
+    this.ensureAntigravityDefault();
+  }
+
+  /**
+   * IDX-275: the built-in "Antigravity (your setup)" account. Made here (idempotent, no migration) so it never collides
+   * with other schema work; it changes no env and holds no secret.
+   */
+  private ensureAntigravityDefault(): void {
+    this.deps.db.prepare('INSERT OR IGNORE INTO profiles (id, label, provider, env, kind, config) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(ACCOUNTS.antigravityDefaultId, 'Antigravity', 'gemini', '{}', 'antigravity-default', '{}');
+  }
 
   /** Every account with every secret masked. Raw values never leave the host. */
   list(): Profile[] {
@@ -195,10 +206,12 @@ export class ProfileService {
   delete(id: string): void {
     const r = this.row(id);
     const kind = kindOf(r);
-    if (!ACCOUNT_KIND_INFO[kind].addable && (Object.values(ACCOUNTS.defaultIds) as string[]).includes(id)) throw conflict('The built-in accounts cannot be removed');
+    if (!ACCOUNT_KIND_INFO[kind].addable && ([...Object.values(ACCOUNTS.defaultIds), ACCOUNTS.antigravityDefaultId] as string[]).includes(id)) throw conflict('The built-in accounts cannot be removed');
     this.deps.db.transaction(() => {
       for (const v of [...Object.values(parseEnv(r.env)), ...Object.values(parseEnv(r.config))]) if (isRef(v)) this.secrets.remove(v.ref);
-      this.deps.db.prepare('UPDATE sessions SET profile_id = ? WHERE profile_id = ?').run(this.defaultFor(r.provider), id);
+      // An Antigravity account's chats go to the Antigravity default, never to the Gemini CLI default (a different agent).
+      const fallback = ACCOUNT_KIND_INFO[kind].agent === 'antigravity' ? ACCOUNTS.antigravityDefaultId : this.defaultFor(r.provider);
+      this.deps.db.prepare('UPDATE sessions SET profile_id = ? WHERE profile_id = ?').run(fallback, id);
       this.deps.db.prepare('DELETE FROM account_consents WHERE profile_id = ?').run(id);
       this.deps.db.prepare('DELETE FROM profiles WHERE id = ?').run(id);
     })();
@@ -298,7 +311,8 @@ export class ProfileService {
     const config = parseEnv(r.config);
     // Only folders IDX owns are made/linked; an "existing folder" the user named is used as it is.
     const ownsFolder = (kind === 'claude-subscription' && config.configDir === undefined)
-      || (geminiAuthTypeFor(kind) !== undefined && config.geminiHome === undefined);
+      || (geminiAuthTypeFor(kind) !== undefined && config.geminiHome === undefined)
+      || kind === 'antigravity-google';
     const folder = accountFolder(this.deps.paths.root, id, kind);
     if (ownsFolder && folder && this.opts.prepareFolder) await this.opts.prepareFolder({ id, kind, folder });
   }
