@@ -1,0 +1,116 @@
+import { act, createEvent, fireEvent, screen, within } from '@testing-library/react';
+import { shortcutCollisions } from '#config';
+import { describe, expect, it } from 'vitest';
+import { makeProject, makeSession } from '../test/fixtures';
+import { renderWithIdx } from '../test/render';
+import { Sidebar } from './Sidebar';
+import { moveInList, reorderTargetNow } from './reorder';
+import { createActions } from '../store/actions';
+import { useGlobalShortcuts } from '../app/useGlobalShortcuts';
+
+function Probe() { useGlobalShortcuts(); return null; }
+
+const now = Date.now();
+const state = () => ({
+  recentLoad: { status: 'ready' as const, error: null },
+  activeProjectId: 'p1', windowProjectIds: ['p1', 'p2', 'p3'],
+  projects: {
+    p1: makeProject({ id: 'p1', name: 'idx', kind: 'repo', path: '/a' }),
+    p2: makeProject({ id: 'p2', name: 'web', kind: 'repo', path: '/b' }),
+    p3: makeProject({ id: 'p3', name: 'docs', kind: 'repo', path: '/c' }),
+  },
+  activeSessionByProject: { p1: 'a' },
+  sessions: {
+    a: makeSession({ id: 'a', projectId: 'p1', title: 'Alpha', lastEventAt: now }),
+    b: makeSession({ id: 'b', projectId: 'p1', title: 'Beta', lastEventAt: now - 1000 }),
+    c: makeSession({ id: 'c', projectId: 'p1', title: 'Gamma', lastEventAt: now - 2000 }),
+    w: makeSession({ id: 'w', projectId: 'p2', title: 'W', lastEventAt: now - 3000 }),
+    d: makeSession({ id: 'd', projectId: 'p3', title: 'D', lastEventAt: now - 4000 }),
+  },
+});
+const rows = (list: string) => [...document.querySelectorAll<HTMLElement>('[data-reorder-list]')].filter((e) => e.dataset.reorderList === list).map((e) => e.dataset.reorderId);
+const dataTransfer = () => ({ data: {} as Record<string, string>, types: [] as string[], effectAllowed: 'all', dropEffect: 'none', setData(k: string, v: string) { this.data[k] = v; this.types.push(k); }, getData(k: string) { return this.data[k] ?? ''; } });
+const drag = (from: HTMLElement, onto: HTMLElement, y: number) => {
+  const dt = dataTransfer();
+  fireEvent.mouseDown(from.querySelector('button')!);
+  fireEvent(from.querySelector('button')!, Object.assign(createEvent.dragStart(from.querySelector('button')!), { dataTransfer: dt }));
+  onto.getBoundingClientRect = () => ({ top: 0, height: 40, left: 0, width: 100, bottom: 40, right: 100, x: 0, y: 0, toJSON: () => ({}) });
+  fireEvent(onto, Object.assign(createEvent.dragOver(onto, { clientY: y }), { dataTransfer: dt }));
+  fireEvent(onto, Object.assign(createEvent.drop(onto, { clientY: y }), { dataTransfer: dt }));
+  fireEvent(from.querySelector('button')!, Object.assign(createEvent.dragEnd(from.querySelector('button')!), { dataTransfer: dt }));
+};
+
+describe('ticket 298 reordering', () => {
+  it('Move to top in a chat menu puts it first, shows at once and is saved in this window\'s nav; the others keep their order', async () => {
+    const { user, store } = renderWithIdx(<Sidebar />, { state: state() });
+    expect(rows('chats:p1:recent')).toEqual(['a', 'b', 'c']);
+    const row = document.querySelector('[data-chat-row="c"]') as HTMLElement;
+    fireEvent.click(within(row).getByRole('button', { name: 'Chat actions' }));
+    await user.click(screen.getByRole('menuitem', { name: /^Move to top/ }));
+    expect(rows('chats:p1:recent')).toEqual(['c', 'a', 'b']);
+    expect(store.getState().nav.order.chats.p1).toEqual(['c']);
+    expect(Object.values(store.getState().sessions).every((s) => !s.archived)).toBe(true);
+  });
+
+  it('the first row cannot move up or to the top: those menu items are disabled', async () => {
+    renderWithIdx(<Sidebar />, { state: state() });
+    const row = document.querySelector('[data-chat-row="a"]') as HTMLElement;
+    fireEvent.click(within(row).getByRole('button', { name: 'Chat actions' }));
+    expect(screen.getByRole('menuitem', { name: /^Move to top/ })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('menuitem', { name: /^Move up/ })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('menuitem', { name: /^Move down/ })).not.toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('drag a chat onto the lower half of another: it lands after it; a row of another group is not a target', () => {
+    const { store } = renderWithIdx(<Sidebar />, { state: state() });
+    const a = document.querySelector('[data-chat-row="a"]') as HTMLElement;
+    const c = document.querySelector('[data-chat-row="c"]') as HTMLElement;
+    drag(a, c, 30);
+    expect(rows('chats:p1:recent')).toEqual(['b', 'c', 'a']);
+    expect(store.getState().nav.order.chats.p1).toEqual(['b', 'c', 'a']);
+    // a project line is another group: dropping a chat on it changes nothing
+    const p2 = document.querySelector('[data-project-row="p2"] .group') as HTMLElement;
+    drag(document.querySelector('[data-chat-row="b"]') as HTMLElement, p2, 5);
+    expect(rows('chats:p1:recent')).toEqual(['b', 'c', 'a']);
+  });
+
+  it('the keyboard moves the focused row, else the chat in front, inside its group', () => {
+    const { store } = renderWithIdx(<Sidebar />, { state: state() });
+    const actions = createActions(renderWithIdx(<div />).client, store);
+    (document.querySelector('[data-chat-row="b"] button') as HTMLElement).focus();
+    const t = reorderTargetNow('a')!;
+    expect(t).toMatchObject({ list: 'chats:p1:recent', id: 'b', visible: ['a', 'b', 'c'] });
+    act(() => moveInList(actions, t.list, t.visible, t.id, 'up'));
+    expect(rows('chats:p1:recent')).toEqual(['b', 'a', 'c']);
+    (document.activeElement as HTMLElement).blur();
+    expect(reorderTargetNow('a')).toMatchObject({ id: 'a' });
+    actions.dispose();
+  });
+
+  it('⌥⇧⌘↓ / ⌥⇧⌘↑ move the chat in front when nothing in the sidebar has focus; the plain ⌥⌘ arrows still step through chats', () => {
+    const { store } = renderWithIdx(<><Probe /><Sidebar /></>, { state: state() });
+    fireEvent.keyDown(window, { key: 'ArrowDown', metaKey: true, altKey: true, shiftKey: true });
+    expect(rows('chats:p1:recent')).toEqual(['b', 'a', 'c']);
+    fireEvent.keyDown(window, { key: 'ArrowUp', metaKey: true, altKey: true, shiftKey: true });
+    expect(rows('chats:p1:recent')).toEqual(['a', 'b', 'c']);
+    expect(store.getState().activeSessionByProject.p1).toBe('a');
+  });
+
+  it('active projects: Move to top and drag reorder the other projects; pinned projects keep their own manual order', async () => {
+    const st = state();
+    st.projects.p2 = { ...st.projects.p2, lastOpenedAt: now } as never;
+    const { user, store } = renderWithIdx(<Sidebar />, { state: { ...st, windowProjectIds: ['p1'] } });
+    const before = rows('projects:active');
+    expect(before.sort()).toEqual(['p2', 'p3']);
+    const last = rows('projects:active').at(-1)!;
+    const row = document.querySelector(`[data-project-row="${last}"] .group`) as HTMLElement;
+    fireEvent.click(within(row).getByRole('button', { name: 'Project actions' }));
+    await user.click(screen.getByRole('menuitem', { name: /^Move to top/ }));
+    expect(rows('projects:active')[0]).toBe(last);
+    expect(store.getState().nav.order.projects).toEqual([last]);
+  });
+
+  it('the new keys do not collide with another shortcut or a macOS one', () => {
+    for (const id of ['sidebar.moveUp', 'sidebar.moveDown', 'tab.moveLeft', 'tab.moveRight'] as const) expect(shortcutCollisions(id), id).toEqual([]);
+  });
+});

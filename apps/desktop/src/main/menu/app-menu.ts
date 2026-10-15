@@ -13,6 +13,8 @@ export interface AppMenuDeps {
   /** Ticket 165: Window ▸ Lock Window to Its Project (toggles the focused window's opt-in lock). */
   toggleWindowLock(): void;
   checkForUpdates(): void;
+  /** ticket 304: Edit ▸ Select All. A terminal has no text field for the page to select in, so the renderer decides (a native view, e.g. the Browser panel, selects itself). */
+  selectAll(): void;
   /** IDX-226: the update state the item shows, and the action when an update is ready (default: a plain check item). */
   update?: UpdateStatus;
   installUpdate?(): void;
@@ -95,8 +97,9 @@ export function buildAppMenuTemplate(d: AppMenuDeps): MenuItemConstructorOptions
         // Pinned (the role's macOS default) so it can never drift onto ⌘⇧V, which pastes the last screenshot.
         { role: 'pasteAndMatchStyle', accelerator: accel('edit.pasteMatchStyle') },
         sc('composer.pasteScreenshot'),
+        sc('terminal.copyOutput'),
         { role: 'delete' },
-        { role: 'selectAll' },
+        { label: 'Select All', accelerator: 'CmdOrCtrl+A', click: () => d.selectAll() },
       ],
     },
     {
@@ -135,9 +138,14 @@ export function buildAppMenuTemplate(d: AppMenuDeps): MenuItemConstructorOptions
         sep,
         sc('answer.copy'),
         sc('session.copyTranscript'),
+        sc('session.copyMarkdown'),
         sc('transcript.find'),
         sc('transcript.jumpLatest'),
         sc('chat.width'),
+        sep,
+        sc('detail.cycle'),
+        sc('folds.expandAll'),
+        sc('folds.collapseAll'),
       ],
     },
     {
@@ -153,6 +161,12 @@ export function buildAppMenuTemplate(d: AppMenuDeps): MenuItemConstructorOptions
         sc('session.next'),
         sc('column.prev'),
         sc('column.next'),
+        sep,
+        // ticket 298: move the focused row, column or tab (the keys and commands come from the shortcut table).
+        sc('sidebar.moveUp'),
+        sc('sidebar.moveDown'),
+        sc('tab.moveLeft'),
+        sc('tab.moveRight'),
         sep,
         ...SLOTS.map((n): MenuItemConstructorOptions => ({ label: `Project ${n}`, accelerator: shortcutAccelerator(projectSlotKeys(n)), click: () => d.send(`select-project-${n}`) })),
       ],

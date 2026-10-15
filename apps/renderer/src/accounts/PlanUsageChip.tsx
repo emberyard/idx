@@ -1,0 +1,72 @@
+import { ACCOUNTS, AGENT_ACTIVITY } from '#config';
+import { Hourglass } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { chip, Popover } from '../chat/ChatStatus';
+import { cn } from '../lib/cn';
+import { useNow } from '../lib/useNow';
+import { useIdx } from '../store/context';
+import { asOfText, resetText, useAccountMeta, usageGlance, windowInfo, type UsageTone } from './meta';
+import { useAccountCapabilities } from './capabilities';
+import { meterTone } from './parts';
+
+const TONE_TEXT: Record<UsageTone, string | undefined> = { ok: undefined, approaching: 'text-warning-foreground', reached: 'text-error-foreground' };
+
+/**
+ * ticket 198: the account's plan usage at a glance, in the composer's toolbar: "5-hour 42%" (the fullest window), amber
+ * when close, red when reached. Click for every window with its reset time and when Claude last reported it. It shows
+ * what the CLI last said (rate_limit_event), never a poll, so it says "as last reported". Quiet for an account with
+ * no plan limit (usageStyle other than plan-windows in the capability table) and before the first report.
+ */
+export function PlanUsageChip({ profileId, compact = false }: { profileId: string | null; compact?: boolean }) {
+  const account = useIdx((s) => s.profiles.find((p) => p.id === profileId) ?? null);
+  const { caps } = useAccountCapabilities(profileId ?? undefined);
+  const usage = useAccountMeta((s) => (profileId ? s.usage[profileId] : undefined));
+  const now = useNow(AGENT_ACTIVITY.limitTickMs);
+  const [open, setOpen] = useState(false);
+  const anchor = useRef<HTMLButtonElement>(null);
+  // The capability table decides (ticket 278): only a plan-windows account has a 5-hour / weekly limit to show; Settings says why for the others.
+  if (!account || caps.usageStyle !== 'plan-windows') return null;
+  const glance = usageGlance(usage, now);
+  if (!glance || !usage) return null;
+  const { top, tone, windows } = glance;
+  const name = windowInfo(top.id).short;
+  const reached = tone === 'reached';
+  const text = reached ? `${name} limit reached` : `${name} ${Math.min(100, top.percent ?? 0)}%`;
+  const title = reached ? ACCOUNTS.copy.usageReached(name) : tone === 'approaching' ? ACCOUNTS.copy.usageApproaching(name) : ACCOUNTS.copy.usageHealthy(name, Math.min(100, top.percent ?? 0));
+  return (
+    <>
+      <button ref={anchor} type="button" data-testid="plan-usage" data-tone={tone} aria-haspopup="dialog" aria-expanded={open}
+        aria-label={`${ACCOUNTS.copy.usageChipTitle}: ${title}`} title={`${ACCOUNTS.copy.usageChipTitle}: ${title}`}
+        onClick={() => setOpen(!open)} className={cn(chip, 'tabular-nums', TONE_TEXT[tone])}>
+        <Hourglass aria-hidden />
+        {compact && !reached ? <span>{Math.min(100, top.percent ?? 0)}%</span> : <span className="truncate">{text}</span>}
+      </button>
+      <Popover anchor={anchor} open={open} onClose={() => setOpen(false)} label={ACCOUNTS.copy.usageChipTitle}>
+        <div className="flex flex-col gap-2 p-2" data-testid="plan-usage-panel">
+          <p className="text-sm font-medium text-foreground">{account.label}</p>
+          {tone !== 'ok' ? <p role="status" className={cn('text-sm', TONE_TEXT[tone])}>{title}{reached && top.resetsAt === undefined ? ` ${ACCOUNTS.copy.usageReachedNoReset}` : ''}</p> : null}
+          <ul className="flex flex-col gap-2">
+            {windows.map((w) => {
+              const p = Math.min(100, w.percent ?? (w.status === 'rejected' ? 100 : 0));
+              const reset = resetText(w.resetsAt, now);
+              const label = windowInfo(w.id).label;
+              return (
+                <li key={w.id} data-usage-window={w.id} className="flex flex-col gap-1">
+                  <span className="flex items-baseline justify-between gap-2 text-xs">
+                    <span className="truncate text-foreground/90">{label}</span>
+                    <span className="shrink-0 tabular-nums text-muted-foreground">{w.percent !== undefined ? `${w.percent}% used` : 'Limit reached'}</span>
+                  </span>
+                  <span role="meter" aria-label={`${label} usage`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={p} className="relative h-1 overflow-hidden rounded-full bg-muted">
+                    <span className={cn('absolute inset-y-0 left-0 rounded-full', meterTone(p))} style={{ width: `${p}%` }} />
+                  </span>
+                  {reset ? <span className="text-2xs text-muted-foreground">{ACCOUNTS.copy.usageResets} {reset}</span> : null}
+                </li>
+              );
+            })}
+          </ul>
+          <p data-testid="plan-usage-asof" className="text-2xs text-muted-foreground">{ACCOUNTS.copy.usageAsOf(asOfText(usage.updatedAt, now))}. {ACCOUNTS.copy.usageAsOfNote}</p>
+        </div>
+      </Popover>
+    </>
+  );
+}

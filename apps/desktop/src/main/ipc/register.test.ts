@@ -38,6 +38,7 @@ function setup() {
     showProjectMenu: vi.fn(),
     openExternal: vi.fn(async () => {}),
     pickFolder: vi.fn(async () => '/Users/r/code'),
+    saveTextFile: vi.fn(async (_w: string, name: string) => ({ ok: true as const, path: `/Users/r/Desktop/${name}` })),
     lastScreenshot: vi.fn(async () => '/Users/r/Desktop/Screenshot.png'),
     saveClipboardImage: vi.fn(async () => '/data/screenshots/u.png'),
     prepareAttachments: vi.fn(async (paths: readonly string[]) => paths.map((p) => ({ path: p, ok: true as const, kind: 'file' as const, sendPath: p, size: 1 }))),
@@ -175,6 +176,13 @@ describe('registerIpc', () => {
     const bad = ev('https://evil.dev/');
     call(IPC.bootstrap, bad);
     expect(bad.returnValue).toBeNull();
+  });
+  it('ticket 304: saveTextFile hands the name and text to the sender window; a missing name or oversize text is refused', async () => {
+    const { d, call, ev } = setup();
+    expect(await call(IPC.saveTextFile, ev(), { suggestedName: 'terminal-output.txt', text: 'hello' })).toEqual({ ok: true, path: '/Users/r/Desktop/terminal-output.txt' });
+    expect(d.saveTextFile).toHaveBeenCalledWith('w1', 'terminal-output.txt', 'hello');
+    expect(() => call(IPC.saveTextFile, ev(), { suggestedName: '', text: 'x' })).toThrow();
+    expect(() => call(IPC.saveTextFile, ev(), { suggestedName: 'a.txt', text: 5 })).toThrow();
   });
   it('pickFolder runs on the sender window; pasteLastScreenshot returns a path', async () => {
     const { d, call, ev } = setup();

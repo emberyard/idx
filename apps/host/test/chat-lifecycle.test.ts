@@ -110,6 +110,27 @@ describe('IDX-157 session lifecycle', () => {
   });
 });
 
+describe('IDX-299 closing a project tab or window', () => {
+  let env: SessionEnv;
+  afterEach(() => env?.cleanup());
+
+  it('releaseProjects stops the idle chats of those projects only, never a busy one, and archives nothing', async () => {
+    env = makeSessionEnv({ autoReply: false, lifecycle: { idleStopMs: () => 10 * MIN, maxLive: () => 6 } });
+    const idle = (await env.sessions.create({ projectId: env.projectId, kind: 'claude' })).id;
+    const busy = (await env.sessions.create({ projectId: env.projectId, kind: 'claude' })).id;
+    await env.sessions.send(idle, { text: 'x' });
+    await env.sessions.send(busy, { text: 'y' });
+    env.lastDriver().events.emit('status', { status: 'working' });
+    expect(await env.sessions.releaseProjects(['some-other-project'])).toBe(0);
+    expect(env.sessions.isLive(idle)).toBe(true);
+    expect(await env.sessions.releaseProjects([env.projectId])).toBe(1);
+    expect(env.sessions.isLive(idle)).toBe(false);
+    expect(env.sessions.isLive(busy)).toBe(true);
+    expect(env.sessions.get(idle).archived).toBeFalsy();
+    expect(env.sessions.get(busy).archived).toBeFalsy();
+  });
+});
+
 describe('IDX-232 live events (the sidebar dims a stopped chat)', () => {
   let env: SessionEnv;
   afterEach(() => env?.cleanup());

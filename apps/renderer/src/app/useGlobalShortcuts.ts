@@ -12,6 +12,7 @@ import { useOverlayStore } from '../ui/overlay';
 import { paneOf } from '../store/closeFocused';
 import { resetDisplaySize, stepDisplaySize } from '../display/useDisplaySize';
 import { openShortcutsGuide } from '../keys/guideStore';
+import { moveInList, reorderTargetNow } from '../sidebar/reorder';
 import { setHintAttentionProbe } from '../keys/hints';
 import type { ShortcutGuideGroup } from '#config';
 import type { IdxState } from '../store/store';
@@ -92,6 +93,14 @@ export function useGlobalShortcuts() {
     const id = at < 0 ? order.at(dir === 1 ? 0 : -1) : order[(at + dir + order.length) % order.length];
     if (id) actions.selectSession(projectId, id);
   };
+  /** ticket 298: ⌥⇧⌘↑ / ⌥⇧⌘↓. The row keeps keyboard focus where it lands. */
+  const moveSidebarRow = (to: 'up' | 'down') => {
+    const t = reorderTargetNow(selectActiveSessionId(store.getState()));
+    if (!t) return;
+    const hadFocus = document.activeElement instanceof Element && document.activeElement.closest(`[data-reorder-id="${CSS.escape(t.id)}"]`) !== null;
+    moveInList(actions, t.list, t.visible, t.id, to);
+    if (hadFocus) requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-reorder-id="${CSS.escape(t.id)}"] button`)?.focus());
+  };
   // ticket 183: no shortcut tip while a chat is waiting on you.
   useEffect(() => setHintAttentionProbe(() => store.getState().attention.some(isWaitingOnYou)), [store]);
   // App menu ▸ About is not a key: it opens Settings ▸ About.
@@ -116,6 +125,11 @@ export function useGlobalShortcuts() {
     'column.new': () => actions.newColumn(),
     'column.prev': () => actions.moveColumnFocus(-1),
     'column.next': () => actions.moveColumnFocus(1),
+    // ticket 298: move the focused sidebar row (else the chat in front) within its group, and the focused column / terminal tab / project tab.
+    'sidebar.moveUp': () => moveSidebarRow('up'),
+    'sidebar.moveDown': () => moveSidebarRow('down'),
+    'tab.moveLeft': () => actions.moveTab(-1, focusedPaneNow()),
+    'tab.moveRight': () => actions.moveTab(1, focusedPaneNow()),
     // ticket 53 (D3): ⌘W closes what has focus (store/closeFocused.ts). An open dialog or menu keeps it (Esc closes those).
     'close.focused': () => { if (useOverlayStore.getState().count === 0) void actions.closeFocused(focusedPaneNow()); },
     'tab.reopen': () => void actions.reopenClosed(),

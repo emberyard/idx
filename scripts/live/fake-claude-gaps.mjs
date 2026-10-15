@@ -1,0 +1,98 @@
+#!/usr/bin/env node
+// A fake `claude` for the Claude-support-gaps live check (IDX-198/234/201/202/200/243): the lifecycle fake (IDX-157/158) plus
+// scripted features keyed by the prompt (`!usage`, ...). Based on fake-claude-sdk.mjs: speaks the Agent SDK's stream-json protocol (initialize,
+// user messages with replay, assistant reply, result) well enough for IDX's real Claude driver, never signs in, never
+// calls a model. It mimics what matters for process lifecycle:
+//  - memory: holds FAKE_CLI_MB (default 60) MB of touched memory, so RSS looks like a real CLI's share;
+//  - a grandchild: starts one child `node` (like an MCP server) that only exits when its group is killed;
+//  - a transcript in $CLAUDE_CONFIG_DIR|$HOME/.claude/projects (the format the Agent SDK reads), keyed by session id.
+// Every start is appended to $FAKE_CLAUDE_LOG (args, pid, session id, resume or new). A prompt starting with `!hold` never finishes its turn (a working chat).
+import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { appendFileSync, mkdirSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { createInterface } from 'node:readline';
+
+const argv = process.argv.slice(2);
+if (argv.includes('--version')) { process.stdout.write('2.1.295 (Claude Code)\n'); process.exit(0); }
+if (argv[0] === 'auth') { process.stdout.write(JSON.stringify({ loggedIn: true, authMethod: 'claude.ai', email: 'fake@example.invalid' }) + '\n'); process.exit(0); }
+
+const flag = (name) => {
+  const eq = argv.find((a) => a.startsWith(`${name}=`));
+  if (eq) return eq.slice(name.length + 1);
+  const i = argv.indexOf(name);
+  return i >= 0 ? argv[i + 1] : undefined;
+};
+const resume = flag('--resume');
+const MODEL = flag('--model') ?? 'fake-large'; // ticket 166: answers as the model it was started with
+const sessionId = resume ?? flag('--session-id') ?? randomUUID();
+const cwd = process.cwd();
+const log = (o) => { if (process.env.FAKE_CLAUDE_LOG) appendFileSync(process.env.FAKE_CLAUDE_LOG, JSON.stringify({ t: Date.now(), pid: process.pid, ...o }) + '\n'); };
+const ballast = Buffer.alloc(Number(process.env.FAKE_CLI_MB ?? 60) * 1024 * 1024, 1);
+const helper = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1 << 30)'], { stdio: 'ignore' });
+log({ event: 'start', sessionId, mode: resume ? 'resume' : 'new', helperPid: helper.pid, args: argv.filter((a) => !a.startsWith('--settings')) });
+
+const projDir = join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'projects', cwd.replace(/[^A-Za-z0-9]/g, '-'));
+let parent = null;
+const writeTurn = (userUuid, prompt, msgId, reply) => {
+  mkdirSync(projDir, { recursive: true });
+  const ts = new Date().toISOString();
+  const base = { sessionId, cwd, timestamp: ts, isSidechain: false, userType: 'external', version: '2.1.295' };
+  const u = { ...base, type: 'user', uuid: userUuid, parentUuid: parent, message: { role: 'user', content: prompt } };
+  const a = { ...base, type: 'assistant', uuid: randomUUID(), parentUuid: userUuid, message: { id: msgId, type: 'message', role: 'assistant', model: 'fake', content: [{ type: 'text', text: reply }], stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1 } } };
+  parent = a.uuid;
+  appendFileSync(join(projDir, `${sessionId}.jsonl`), JSON.stringify(u) + '\n' + JSON.stringify(a) + '\n');
+};
+
+const send = (o) => process.stdout.write(JSON.stringify(o) + '\n');
+const state = (s) => { if (process.env.CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS) send({ type: 'system', subtype: 'session_state_changed', state: s, session_id: sessionId, uuid: randomUUID() }); };
+const models = [{ value: 'default', displayName: 'Default', description: 'Fake default' }, { value: 'fake-large', displayName: 'Fake Large', description: 'Fake' }];
+let inited = false;
+const text = (content) => (typeof content === 'string' ? content : Array.isArray(content) ? content.map((b) => (b?.type === 'text' ? b.text : '')).join('') : '');
+
+createInterface({ input: process.stdin }).on('line', (line) => {
+  let m;
+  try { m = JSON.parse(line); } catch { return; }
+  if (m.type === 'control_request') {
+    const sub = m.request?.subtype;
+    log({ event: 'control', subtype: sub, model: m.request?.model, mode: m.request?.mode }); // ticket 166: what IDX asked for
+    const response = sub === 'initialize'
+      ? { commands: [], agents: [], output_style: 'default', available_output_styles: ['default'], models, account: { email: 'fake@example.invalid', subscriptionType: 'max' } }
+      : {};
+    send({ type: 'control_response', response: { subtype: 'success', request_id: m.request_id, response } });
+    return;
+  }
+  if (m.type !== 'user') return;
+  if (!inited) {
+    inited = true;
+    send({ type: 'system', subtype: 'init', session_id: sessionId, model: MODEL, permissionMode: 'default', claude_code_version: '2.1.295', slash_commands: [], tools: [], mcp_servers: [], cwd, apiKeySource: 'none', output_style: 'default', uuid: randomUUID() });
+  }
+  state('running');
+  const uuid = m.uuid ?? randomUUID();
+  send({ type: 'user', message: m.message, parent_tool_use_id: null, session_id: sessionId, uuid, isReplay: true });
+  const prompt = text(m.message?.content);
+  // `!hold` (ticket 232): the turn never finishes: the chat stays working until its process is stopped (live checks of Stop chat and closing).
+  if (prompt.startsWith('!hold')) { log({ event: 'hold', sessionId, prompt: prompt.slice(0, 80) }); return; }
+  // IDX-198: `!usage` / `!usage:reached` / `!usage:warn` first reports plan usage exactly as the CLI does (rate_limit_event).
+  const usageKind = /^!usage(?::(\w+))?/.exec(prompt)?.[1];
+  if (prompt.startsWith('!usage')) {
+    const resetsAt = Math.floor(Date.now() / 1000) + 3 * 3600;
+    const reached = usageKind === 'reached';
+    const five = reached ? 1 : 0.86;
+    send({ type: 'rate_limit_event', rate_limit_info: { status: reached ? 'rejected' : 'allowed_warning', rateLimitType: 'five_hour', utilization: five, resetsAt,
+      unifiedWindows: { five_hour: { utilization: five, resetsAt }, seven_day: { utilization: 0.4, resetsAt: resetsAt + 4 * 86400 } } }, uuid: randomUUID(), session_id: sessionId });
+  }
+  const finish = (replyText) => {
+    const reply = replyText;
+    const msgId = `msg_${randomUUID()}`;
+    writeTurn(uuid, prompt, msgId, reply);
+    send({ type: 'assistant', message: { id: msgId, type: 'message', role: 'assistant', model: MODEL, content: [{ type: 'text', text: reply }], stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1 } }, parent_tool_use_id: null, session_id: sessionId, uuid: randomUUID() });
+    send({ type: 'result', subtype: 'success', is_error: false, duration_ms: 5, duration_api_ms: 5, num_turns: 1, result: reply, session_id: sessionId, total_cost_usd: 0, usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 }, modelUsage: {}, permission_denials: [], uuid: randomUUID() });
+    state('idle');
+    log({ event: 'turn', sessionId, prompt: prompt.slice(0, 80), model: MODEL });
+  };
+  finish(`fake reply to: ${prompt.slice(0, 60)}`);
+}).on('close', () => { log({ event: 'eof', sessionId }); process.exit(0); });
+process.on('SIGTERM', () => { log({ event: 'sigterm', sessionId }); process.exit(143); });
+void ballast;

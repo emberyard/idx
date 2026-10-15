@@ -5,7 +5,7 @@
 
 // ---------- Bridge (subsystem C) ----------
 import type {
-  BundlePreview, BundleSaveResult, MainDiagnostics, ObsNotice, ObsReport,
+  BundlePreview, BundleSaveResult, SaveTextResult, MainDiagnostics, ObsNotice, ObsReport,
   BrowserCommand, BrowserTab as BridgeTab, BrowserTabsEvent, BrowserUiRequest, ConsoleEntry, DataPlan, DevServer, DeviceMode, DockedView, PopOutOutcome, ViewSpec, IdxBridge, MenuCommand, PermissionState, PreparedAttachment, UpdateStatus as BridgeUpdate, WindowState,
 } from '@idx/desktop/bridge';
 import { PRODUCT_NAME, type EditorChoice, type EditorId } from '#config';
@@ -13,7 +13,7 @@ import { layoutFromWire, layoutToWire } from './client';
 import type { PanelLayout, RendererLayout } from './rpc';
 
 export type { PermissionState };
-export type { BrowserCommand, BrowserUiRequest, ConsoleEntry, DevServer, DeviceMode, DockedView, IdxBridge, MenuCommand, PopOutOutcome, ViewSpec, BundlePreview, BundleSaveResult, MainDiagnostics, ObsNotice, ObsReport };
+export type { BrowserCommand, BrowserUiRequest, ConsoleEntry, DevServer, DeviceMode, DockedView, IdxBridge, MenuCommand, PopOutOutcome, ViewSpec, BundlePreview, BundleSaveResult, SaveTextResult, MainDiagnostics, ObsNotice, ObsReport };
 
 // ---------- Renderer-facing contract ----------
 export interface Bounds { x: number; y: number; width: number; height: number }
@@ -103,6 +103,8 @@ export interface IdxPreload {
   removeAllData(): Promise<{ ok: true } | { ok: false; message: string }>;
   /** ticket 108: `purpose: 'keep'` starts in ~/code (else ~); `title` / `buttonLabel` are the dialog's words. */
   pickFolder(opts?: { purpose?: 'add' | 'keep'; title?: string; buttonLabel?: string }): Promise<string | null>;
+  /** ticket 304: native "Save as…" for text; Desktop first. */
+  saveTextFile(suggestedName: string, text: string): Promise<SaveTextResult>;
   pasteLastScreenshot(): Promise<string | null>;
   /** Main writes the system clipboard image to `<data>/screenshots/<uuid>.png`; null when there is none. */
   saveClipboardImage(): Promise<string | null>;
@@ -255,6 +257,7 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
     dataPlan: () => b.data.plan(),
     removeAllData: () => b.data.removeAllAndQuit(),
     pickFolder: (opts) => b.shell.pickFolder(opts),
+    saveTextFile: (name, text) => b.shell.saveTextFile(name, text),
     pasteLastScreenshot: () => b.shell.pasteLastScreenshot(),
     saveClipboardImage: () => b.shell.saveClipboardImage(),
     prepareAttachments: (paths) => b.shell.prepareAttachments([...paths]),

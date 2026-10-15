@@ -1,4 +1,4 @@
-import { FOLDS } from '#config';
+import { FOLDS, PERMISSION_ANSWER } from '#config';
 import type { ToolCall, WorkEntry } from './timeline';
 import { EDIT_TOOLS, stepStatus, str, toolUseError } from './toolSteps';
 
@@ -6,7 +6,9 @@ import { EDIT_TOOLS, stepStatus, str, toolUseError } from './toolSteps';
 export interface WorkCounts { steps: number; /** failures nothing later fixed */ failed: number; /** failures a later identical step then passed */ fixed: number; files: number }
 
 /** A call that ran and failed (a call that never ran, the CLI's tool_use_error, is a quiet retry, not a failure). */
-export const isFailedCall = (call: ToolCall, live: boolean): boolean => stepStatus(call, live) === 'error' && toolUseError(call.output) === null;
+/** A step the user stopped, or a permission they denied, is their own act, not a failure. */
+const byUser = (output: string | null): boolean => output !== null && (output.trim().startsWith('[Request interrupted') || output.trim() === PERMISSION_ANSWER.denyDefault || output.includes(PERMISSION_ANSWER.denyReasonPrefix));
+export const isFailedCall = (call: ToolCall, live: boolean): boolean => stepStatus(call, live) === 'error' && toolUseError(call.output) === null && !byUser(call.output);
 
 /** The step's identity for "fixed": the same tool on the same command / file. */
 const callKey = (c: ToolCall): string => `${c.name}|${str(c.input, 'command') ?? str(c.input, 'file_path') ?? str(c.input, 'path') ?? JSON.stringify(c.input ?? null)}`;

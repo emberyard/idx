@@ -1,4 +1,4 @@
-import { CLAUDE_CLI, GEMINI_CLI, LIFECYCLE, RENDERER, REWIND } from '#config';
+import { CLAUDE_CLI, GEMINI_CLI, LIFECYCLE, RENDERER, REWIND, SIDEBAR_NAV } from '#config';
 import { markChatSwitch } from '../obs/obs';
 import type { Project, RewindMode, RewindResult, Session } from '../host/rpc';
 import type { AttachmentRef, HostClient, PanelTab, PermissionAnswerExtra, PermissionDecision, PermissionMode, PhoneState, SendDelivery, TerminalChat } from '../host/rpc';
@@ -14,6 +14,7 @@ import { chatTerminalTab } from '../chat/ChatTerminal';
 import { isAntigravity, profileForProject, rememberProfile, sortProfiles } from './profiles';
 import { preferredModel, rememberModel } from '../composer/modelPrefs';
 import { closePanelTab, type CloseStep, type FocusPane, nextClose } from './closeFocused';
+import { applyManualOrder, moveWithin, pruneManual, type MoveTo } from '../sidebar/manualOrder';
 import { byPinRank, closesOnArchive, focusedProjectId, isListedProject, isQuickChat, isSandbox, nextAttention, poppedSession, projectChats, projectLabel, sessionLabel, selectActiveSessionId, stripOrder, windowPlaces } from './selectors';
 import type { ResizablePart } from '../shell/layout';
 import { columnsFromSaved, columnsOf, columnsToSaved, reconcileColumns, visibleSlots, withChatInColumn, withoutColumn } from './columns';
@@ -123,6 +124,11 @@ export interface Actions {
   focusColumn(index: number, opts?: { composer?: boolean }): void;
   /** ticket 217 ⌥⌘← / ⌥⌘→: the neighbouring column on screen takes focus, caret in its composer. */
   moveColumnFocus(dir: -1 | 1): void;
+  /**
+   * ticket 298: move the thing that has focus one place left (-1) or right (+1): the focused chat column; in the right panel the open
+   * Terminal tab; else the project tab in front. Nothing is closed or archived; the order is saved with the window.
+   */
+  moveTab(dir: -1 | 1, pane?: 'main' | 'panel' | 'drawer'): void;
   /** ticket 217: the front project's column widths (relative weights, one per column; undefined = equal). */
   setColumnWeights(weights: number[] | undefined): void;
   /** ticket 217: how many columns the area has room for (measured by the columns view). */
@@ -168,6 +174,13 @@ export interface Actions {
   pinProject(projectId: string, pinned: boolean): Promise<void>;
   /** ticket 76: move a pinned project up (-1) or down (+1) in Pinned's manual order. */
   movePinnedProject(projectId: string, delta: -1 | 1): Promise<void>;
+  /** ticket 298: move a pinned project inside Pinned (saved on the host, so every window agrees). */
+  movePinnedProjectTo(projectId: string, to: MoveTo): Promise<void>;
+  /**
+   * ticket 298: move an item by hand inside its group: `visible` is the group as shown now. Active projects and each project's chats keep a
+   * manual list per window (saved with the layout); items never moved keep the recency order; nothing is archived or deleted.
+   */
+  moveManual(list: { kind: 'projects' } | { kind: 'quick' } | { kind: 'chats'; projectId: string }, visible: readonly string[], id: string, to: MoveTo): void;
   /** ticket 66: a new chat in this project (focuses the project's window when another window holds it). */
   newChatInProject(projectId: string): Promise<void>;
   /**
@@ -329,11 +342,23 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     const timer = setTimeout(() => done(false), RENDERER.newChatInBootWaitMs);
   });
 
+  /** ticket 298: Pinned's order is the host's (pinRank), so every window agrees; the new order shows at once and is restored if the host refuses. */
+  const movePinnedTo = async (projectId: string, to: MoveTo): Promise<void> => {
+    const pinned = Object.values(get().projects).filter((p) => p.pinned && isListedProject(p)).sort(byPinRank).map((p) => p.id);
+    const moved = moveWithin(pinned, [], projectId, to);
+    if (!moved) return;
+    const order = applyManualOrder(pinned, moved);
+    const before = get().projects;
+    set((s) => ({ projects: { ...s.projects, ...Object.fromEntries(order.map((id, i) => [id, { ...s.projects[id]!, pinRank: i + 1 }])) } }));
+    const out = await client.call('project.reorderPinned', { ids: order }).catch(fail("Couldn't reorder pinned projects"));
+    if (out) set((s) => ({ projects: { ...s.projects, ...Object.fromEntries(out.map((p) => [p.id, p])) } }));
+    else set({ projects: before });
+  };
+
   const openProject = async (projectId: string) => {
     set((s) => ({
       activeProjectId: projectId,
-      // ticket 66: the project in front is expanded in the sidebar (a quick chat has no list to expand).
-      ...(!isQuickChat(s.projects[projectId]) && !s.nav.expanded.includes(projectId) ? { nav: { ...s.nav, expanded: [...s.nav.expanded, projectId] } } : {}),
+      // ticket 295: the project in front is the sidebar's "This project" (always open); it is not added to the expanded list of Other projects.
       view: 'chat',
       draft: { ...s.draft, ...draftDefaults(s, projectId) },
       // A quick chat joins the window only while in front; it never gets a strip tab (a sandbox project does).
@@ -837,16 +862,21 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         fail(pinned ? "Couldn't pin the project" : "Couldn't unpin the project")(e);
       }
     },
-    async movePinnedProject(projectId, delta) {
-      const order = Object.values(get().projects).filter((p) => p.pinned && isListedProject(p)).sort(byPinRank).map((p) => p.id);
-      const at = order.indexOf(projectId);
-      const to = at + delta;
-      if (at < 0 || to < 0 || to >= order.length) return;
-      order.splice(at, 1);
-      order.splice(to, 0, projectId);
-      set((s) => ({ projects: { ...s.projects, ...Object.fromEntries(order.map((id, i) => [id, { ...s.projects[id]!, pinRank: i + 1 }])) } }));
-      const out = await client.call('project.reorderPinned', { ids: order }).catch(fail("Couldn't reorder pinned projects"));
-      if (out) set((s) => ({ projects: { ...s.projects, ...Object.fromEntries(out.map((p) => [p.id, p])) } }));
+    movePinnedProject: (projectId, delta) => movePinnedTo(projectId, delta < 0 ? 'up' : 'down'),
+    movePinnedProjectTo: movePinnedTo,
+    moveManual(list, visible, id, to) {
+      set((s) => {
+        const bucket = list.kind === 'chats' ? list.projectId : 'quick';
+        const cur = list.kind === 'projects' ? s.nav.order.projects : (s.nav.order.chats[bucket] ?? []);
+        const next = moveWithin(visible, cur, id, to);
+        if (!next) return {};
+        const pruned = pruneManual(next, (x) => (list.kind === 'chats' ? s.sessions[x] !== undefined : s.projects[x] !== undefined));
+        if (list.kind === 'projects') return { nav: { ...s.nav, order: { ...s.nav.order, projects: pruned } } };
+        const chats = { ...s.nav.order.chats, [bucket]: pruned };
+        const keys = Object.keys(chats);
+        for (const k of keys.slice(0, Math.max(0, keys.length - SIDEBAR_NAV.manualProjectsMax))) delete chats[k];
+        return { nav: { ...s.nav, order: { ...s.nav.order, chats } } };
+      });
     },
     async newChatInProject(projectId) {
       // ticket 76: same open rule as every other surface. ticket 104: a project shown in another window (or opened in a new
@@ -1045,6 +1075,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       const at = order.indexOf(projectId);
       const neighbour = order[at + 1] ?? order[at - 1] ?? null;
       const wasActive = s.activeProjectId === projectId;
+      // ticket 299: the tab's idle chats stop quietly, like ⌘W on a chat (a busy chat keeps running; the threads stay).
+      void client.call('project.releaseIdle', { projectIds: [projectId] }).catch(() => undefined);
       pushClosed({ kind: 'tab', projectId, index: Math.max(0, s.windowProjectIds.indexOf(projectId)), sessionId: s.activeSessionByProject[projectId] ?? null });
       set((st) => ({ windowProjectIds: st.windowProjectIds.filter((id) => id !== projectId) }));
       if (wasActive) {
@@ -1279,6 +1311,46 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         if (chat && !get().messagesLoad[chat]) void loadMessages(client, store, chat);
       }
       if (opts?.composer) set((st) => ({ composerFocus: st.composerFocus + 1 }));
+    },
+    moveTab(dir, pane = 'main') {
+      const s = get();
+      const pid = s.activeProjectId;
+      const swap = <T,>(list: readonly T[], at: number): T[] | null => {
+        const to = at + dir;
+        if (at < 0 || to < 0 || to >= list.length) return null;
+        const out = [...list];
+        [out[at], out[to]] = [out[to]!, out[at]!];
+        return out;
+      };
+      if (pane === 'panel' && pid && s.rightPanel.tab === 'terminal') {
+        const id = document.querySelector('[data-close-pane="panel"] [role="tab"][aria-selected="true"][data-tab-id]')?.getAttribute('data-tab-id');
+        const tabs = s.terminals[pid] ?? [];
+        const next = id ? swap(tabs, tabs.findIndex((t) => t.id === id)) : null;
+        if (next) set((st) => ({ terminals: { ...st.terminals, [pid]: next } }));
+        return;
+      }
+      if (!pid) return;
+      const cols = columnsOf(s.columns, pid, s.activeSessionByProject[pid] ?? null);
+      if (cols.slots.length > 1) {
+        const slots = swap(cols.slots, cols.focus);
+        if (slots) {
+          const weights = cols.weights ? swap(cols.weights, cols.focus) : null;
+          set((st) => ({ columns: { ...st.columns, [pid]: { ...cols, slots, focus: cols.focus + dir, ...(weights ? { weights } : {}) } } }));
+        }
+        return;
+      }
+      const strip = stripOrder(s);
+      const at = strip.indexOf(pid);
+      const to = strip[at + dir];
+      if (at < 0 || to === undefined) return;
+      set((st) => {
+        const ids = [...st.windowProjectIds];
+        const i = ids.indexOf(pid);
+        const j = ids.indexOf(to);
+        if (i < 0 || j < 0) return {};
+        [ids[i], ids[j]] = [ids[j]!, ids[i]!];
+        return { windowProjectIds: ids };
+      });
     },
     moveColumnFocus(dir) {
       const s = get();

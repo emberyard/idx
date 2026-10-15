@@ -15,8 +15,8 @@ export type {
 } from '@idx/protocol/schemas';
 import type { View } from '@idx/protocol/schemas';
 export type { View };
-import type { AccountConfig, AccountDetails, AccountDiagnosis, AccountKind, AccountStatus, AccountUsage, Activity, Attention, ClaudeCheck, ClaudeDefaults, FileDiff, HostSettings, McpServer, Message, ModelInfo, Permission, PermissionDecision, PermissionMode, PhoneState, Profile, Project, SecretsStatus, Session, SessionSearchHit, ShellEnvStatus, SlashCommand, TerminalChat, GeminiCheck, YantraProject, RunningProcesses, RunningProcess, ReleaseResult } from '@idx/protocol/schemas';
-export type { RunningProcesses, RunningProcess, ReleaseResult, AccountConfig, AccountDetails, AccountDiagnosis, AccountKind, AccountStatus, AccountUsage, ClaudeCheck, ClaudeDefaults, McpServer, PhoneState, SecretsStatus, SessionSearchHit, ShellEnvStatus, TerminalChat, GeminiCheck, YantraProject };
+import type { AccountInfo, FolderValidation, AccountSharing, AccountFolderState, RetiredFolder, AccountConfig, AccountDetails, AccountDiagnosis, AccountKind, AccountStatus, AccountUsage, Activity, Attention, ClaudeCheck, ClaudeDefaults, FileDiff, HostSettings, McpServer, Message, ModelInfo, Permission, PermissionDecision, PermissionMode, PhoneState, Profile, Project, SecretsStatus, Session, SessionSearchHit, ShellEnvStatus, SlashCommand, TerminalChat, GeminiCheck, YantraProject, RunningProcesses, RunningProcess, ReleaseResult } from '@idx/protocol/schemas';
+export type { AccountInfo, FolderValidation, AccountSharing, AccountFolderState, RetiredFolder, RunningProcesses, RunningProcess, ReleaseResult, AccountConfig, AccountDetails, AccountDiagnosis, AccountKind, AccountStatus, AccountUsage, ClaudeCheck, ClaudeDefaults, McpServer, PhoneState, SecretsStatus, SessionSearchHit, ShellEnvStatus, TerminalChat, GeminiCheck, YantraProject };
 
 /** Wire layout (A's loose object) plus the renderer's remembered panel tab. */
 export type PanelLayout = WirePanelLayout & {
@@ -139,6 +139,8 @@ export interface RpcMap {
   'session.interrupt': { params: { sessionId: string; redirect?: boolean }; result: void };
   /** ticket 77: end a terminal handoff (closes that tab, reads its turns back, restarts the chat's CLI). */
   'session.returnToChat': { params: { sessionId: string }; result: Session };
+  /** ticket 304: the chat's turns read straight from the CLI's own saved transcript now (read-only); for "Copy session as Markdown". */
+  'session.transcript': { params: { sessionId: string }; result: { available: boolean; messages: Message[] } };
   /** ticket 77: a terminal branched the chat; continue the chat's own branch in a new chat. */
   'session.keepChatBranch': { params: { sessionId: string; messageId: string }; result: Session };
   /** ticket 63: withdraw a queued message (cancel, or take it back to edit). `cancelled: false` = it was already delivered. */
@@ -162,6 +164,8 @@ export interface RpcMap {
   'processes.stop': { params: { sessionId: string }; result: ReleaseResult };
   /** ticket 232: the chats whose CLI runs now; the rest are stopped (in the list, resumed by the next message). */
   'session.liveIds': { params: Empty; result: string[] };
+  /** ticket 299: a project tab closed: its chats' CLIs stop quietly (never a busy chat); the threads stay. */
+  'project.releaseIdle': { params: { projectIds: string[] }; result: { stopped: number } };
   /** ticket 157: a chat was closed (⌘W): its CLI stops unless busy. */
   'session.release': { params: { sessionId: string }; result: ReleaseResult };
   /** ticket 67: per-day aggregate usage counters and timing stats. */
@@ -217,7 +221,7 @@ export interface RpcMap {
   /** Sets (null clears) one env var; returns the profile with every value masked. */
   'profile.setEnv': { params: { profileId: string; name: string; value: string | null }; result: Profile };
   /** ticket 68 Accounts (a profile with a kind). Secret config fields come back masked. */
-  'account.create': { params: { kind: AccountKind; label: string; config?: Partial<AccountConfig> }; result: Profile };
+  'account.create': { params: { kind: AccountKind; label: string; config?: Partial<AccountConfig>; sharing?: 'share' | 'clean' | 'selected' }; result: Profile };
   /** `config`: a value sets a field, null clears it, absent keeps it. */
   'account.update': { params: { id: string; label?: string; config?: Record<string, string | null> }; result: Profile };
   'account.delete': { params: { id: string }; result: void };
@@ -227,6 +231,18 @@ export interface RpcMap {
   'account.lastStatus': { params: Empty; result: AccountStatus[] };
   /** ticket 274: Diagnose (no secrets). */
   'account.diagnose': { params: { id: string }; result: AccountDiagnosis };
+  'account.info': { params: { id: string }; result: AccountInfo };
+  'account.setNote': { params: { id: string; note: string }; result: { ok: true } };
+  'account.validateFolder': { params: { provider: 'claude' | 'gemini'; path: string; selfId?: string }; result: FolderValidation };
+  'account.sharing': { params: { id: string }; result: AccountSharing };
+  'account.setSharing': { params: { id: string; mode: 'share' | 'clean' | 'selected'; selected?: string[] }; result: AccountSharing };
+  'account.relinkShare': { params: { id: string; item: string; replace?: boolean }; result: AccountSharing };
+  'account.revealFolder': { params: { id: string }; result: { ok: true } };
+  'account.folderState': { params: { id: string }; result: AccountFolderState };
+  'account.retiredFolders': { params: Record<string, never>; result: RetiredFolder[] };
+  'account.revealRetired': { params: { path: string }; result: { ok: true } };
+  'account.deleteFolder': { params: { path: string; confirmName: string; iMadeIt?: boolean }; result: { ok: true } };
+  'account.dismissFolder': { params: { path: string }; result: { ok: true } };
   'account.consent': { params: { id: string; projectId: string }; result: Profile };
   'account.usage': { params: Record<string, never>; result: AccountUsage[] };
   'account.details': { params: Record<string, never>; result: Array<{ accountId: string; details: AccountDetails }> };

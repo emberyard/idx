@@ -1,5 +1,6 @@
 import { CHAT_SYNC, CLAUDE_CLI, COMPOSER, GEMINI_CLI, GEMINI_ERRORS, LAYOUT, LIFECYCLE, RENDERER, REWIND, SENDING, shortcutInfo } from '#config';
 import { ContinueWithAccount } from '../accounts/ContinueWithAccount';
+import { PlanUsageChip } from '../accounts/PlanUsageChip';
 import { UsageWarning } from '../accounts/UsageWarning';
 import { formatShortcut } from '../lib/format';
 import { ArrowUp, Paperclip, Square, SquareTerminal, Zap } from 'lucide-react';
@@ -506,6 +507,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
           {/* ticket 231: the width button lives in the header; with the header hidden it sits here, left of Attach. */}
           {statusHere ? <ChatWidthButton /> : null}
           {statusHere && sessionId ? <span data-chat-status className="flex shrink-0 items-center gap-0.5"><RunningTray sessionId={sessionId} /><ContextMeter sessionId={sessionId} /></span> : null}
+          <PlanUsageChip profileId={accountId} compact={compact} />
           <Tooltip label="Attach files">
             <IconButton label="Attach files" size="sm" variant="ghost-muted" disabled={blocked} onClick={() => fileInput.current?.click()}><Paperclip /></IconButton>
           </Tooltip>

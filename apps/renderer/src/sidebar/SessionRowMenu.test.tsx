@@ -33,7 +33,7 @@ describe('sidebar session row menu', () => {
       b: makeSession({ id: 'b', projectId: 'p1', kind: 'gemini', title: 'Agy chat', lastEventAt: now - 1000, providerSessionId: 'agy:9a9a' }),
       c: makeSession({ id: 'c', projectId: 'p1', kind: 'gemini', title: 'Fresh gem', lastEventAt: now - 2000 }),
     } } });
-    const names = (m: HTMLElement) => within(m).getAllByRole('menuitem').map((i) => i.textContent);
+    const names = (m: HTMLElement) => within(m).getAllByRole('menuitem').map((i) => i.textContent).filter((t) => !t?.startsWith('Move ')); // Move to top / up / down (ticket 298) are tested in reorder.test
     expect(names(openVia('hover', 'Gem chat'))).toEqual(['Rename…⌘⇧E', 'Pin', 'Copy chat ID', 'Copy resume command', 'Open in terminal', 'Open in new window⌘⌥N', 'Stop chatAlready stopped', 'Archive⌘⇧⌫']);
     await user.click(screen.getByRole('menuitem', { name: 'Copy resume command' }));
     expect(await navigator.clipboard.readText()).toBe('gemini --resume 1f2e-uuid');
@@ -58,7 +58,7 @@ describe('sidebar session row menu', () => {
     expect(dots[0]!.parentElement).toHaveClass('opacity-0');
     expect(within(dots[0]!.parentElement!).getByRole('button', { name: 'Open in new window' })).toBeInTheDocument();
     expect(dots[0]).toHaveAttribute('aria-haspopup', 'menu');
-    const names = (m: HTMLElement) => within(m).getAllByRole('menuitem').map((i) => i.textContent);
+    const names = (m: HTMLElement) => within(m).getAllByRole('menuitem').map((i) => i.textContent).filter((t) => !t?.startsWith('Move ')); // Move to top / up / down (ticket 298) are tested in reorder.test
     const a = names(openVia('hover', 'Fix login'));
     fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
     const b = names(openVia('right-click', 'Fix login'));
@@ -74,7 +74,7 @@ describe('sidebar session row menu', () => {
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('menu')).toBeNull();
     expect(dots).toHaveFocus();
-    await user.keyboard('{Enter}{ArrowDown}{ArrowDown}{Enter}'); // Fork
+    await user.keyboard('{Enter}f{Enter}'); // type-ahead: Fork
     expect(client.calls).toContainEqual({ method: 'session.fork', params: { sessionId: 'a' } });
   });
   it('Rename… edits the title in place and saves through session.rename', async () => {

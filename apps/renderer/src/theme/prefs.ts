@@ -1,4 +1,4 @@
-import { OPEN_LINKS, type OpenLinkMode, type OpenLinkWay, CHAT_WIDTH, CHAT_WIDTH_IDS, type ChatWidthId, DEFAULT_TRUST_LEVEL, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, EDITOR_IDS, TRUST_LEVEL_IDS, type TrustLevelId, trustLevelMode, type EditorChoice, type GeminiSignIn, PERMISSION_MODE_IDS, RENDERER } from '#config';
+import { OPEN_LINKS, type OpenLinkMode, type OpenLinkWay, DETAIL_LEVEL, DETAIL_LEVEL_IDS, type DetailLevelId, CHAT_WIDTH, CHAT_WIDTH_IDS, type ChatWidthId, DEFAULT_TRUST_LEVEL, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, EDITOR_IDS, TRUST_LEVEL_IDS, type TrustLevelId, trustLevelMode, type EditorChoice, type GeminiSignIn, PERMISSION_MODE_IDS, RENDERER } from '#config';
 import { create } from 'zustand';
 import type { PermissionMode } from '../host/rpc';
 
@@ -15,6 +15,8 @@ export interface Prefs {
   chatWidthByProject: Record<string, ChatWidth>;
   /** ticket 231: a window's own width, by window id; beats the project's. Absent = follow the project / Settings. */
   chatWidthByWindow: Record<string, ChatWidth>;
+  /** ticket 247: Settings ▸ General ▸ Detail level: how much of the work a chat shows by default (a chat can override it in its menu). */
+  detailLevel: DetailLevelId;
   /** The slim session row above the transcript (title, model/mode chips, session menu). */
   sessionHeader: boolean;
   /** Last profile used for a new session, per project id. */
@@ -73,7 +75,7 @@ export interface Prefs {
   linkSites: Record<string, OpenLinkWay>;
 }
 export const DEFAULT_PREFS: Prefs = {
-  defaultMode: trustLevelMode(DEFAULT_TRUST_LEVEL), defaultProfileId: null, chatWidth: CHAT_WIDTH.default, chatWidthByProject: {}, chatWidthByWindow: {}, sessionHeader: true, profileByProject: {}, modeByProject: {}, bypassConfirmed: {}, alwaysBypass: false, alwaysBypassIntroduced: false,
+  defaultMode: trustLevelMode(DEFAULT_TRUST_LEVEL), defaultProfileId: null, chatWidth: CHAT_WIDTH.default, chatWidthByProject: {}, chatWidthByWindow: {}, detailLevel: DETAIL_LEVEL.default, sessionHeader: true, profileByProject: {}, modeByProject: {}, bypassConfirmed: {}, alwaysBypass: false, alwaysBypassIntroduced: false,
   lastModel: null, lastMode: null, lastProfileId: null, editor: null, geminiSignIn: {},
   chatSurface: 'chat', chatSurfaceByProject: {}, autoResumeClaude: true, showShortcutHints: true, trustByProject: {}, rememberModeChoice: true, permissionsIntroSeen: false, permissionsSeenGranted: {}, permissionsDriftHidden: {},
   displaySize: DISPLAY.default, displaySizeByWindow: {}, chatColumns: true, stopWithSingleEsc: false, linkMode: OPEN_LINKS.default, linkSites: {},
@@ -95,6 +97,7 @@ const MODES: ReadonlySet<string> = new Set(PERMISSION_MODE_IDS);
 const isMode = (v: unknown): v is PermissionMode => typeof v === 'string' && MODES.has(v);
 const EDITOR_CHOICES: ReadonlySet<string> = new Set([...EDITOR_IDS, 'default']);
 const isEditor = (v: unknown): v is EditorChoice => typeof v === 'string' && EDITOR_CHOICES.has(v);
+export const isDetailLevel = (v: unknown): v is DetailLevelId => typeof v === 'string' && (DETAIL_LEVEL_IDS as readonly string[]).includes(v);
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /**
@@ -113,6 +116,7 @@ export function sanitizePrefs(raw: unknown): Prefs {
     chatWidth: parseChatWidth(r.chatWidth) ?? CHAT_WIDTH.default,
     chatWidthByProject: widthMap(r.chatWidthByProject),
     chatWidthByWindow: widthMap(r.chatWidthByWindow),
+    detailLevel: isDetailLevel(r.detailLevel) ? r.detailLevel : DETAIL_LEVEL.default,
     sessionHeader: r.sessionHeader !== false,
     profileByProject: isRecord(r.profileByProject) ? (r.profileByProject as Record<string, string>) : {},
     modeByProject: Object.fromEntries(modes),
@@ -158,11 +162,11 @@ export const usePrefs = create<Prefs & { update(p: Partial<Prefs>): void }>((set
   ...load(),
   update(p) {
     const {
-      defaultMode, defaultProfileId, chatWidth, chatWidthByProject, chatWidthByWindow, sessionHeader, profileByProject, modeByProject, bypassConfirmed, alwaysBypass, alwaysBypassIntroduced,
+      defaultMode, defaultProfileId, chatWidth, chatWidthByProject, chatWidthByWindow, detailLevel, sessionHeader, profileByProject, modeByProject, bypassConfirmed, alwaysBypass, alwaysBypassIntroduced,
       lastModel, lastMode, lastProfileId, editor, geminiSignIn, chatSurface, chatSurfaceByProject, autoResumeClaude, showShortcutHints, trustByProject, rememberModeChoice, permissionsIntroSeen, permissionsSeenGranted, permissionsDriftHidden, displaySize, displaySizeByWindow, chatColumns, stopWithSingleEsc, linkMode, linkSites,
     } = { ...get(), ...p };
     const next: Prefs = {
-      defaultMode, defaultProfileId, chatWidth, chatWidthByProject, chatWidthByWindow, sessionHeader, profileByProject, modeByProject, bypassConfirmed, alwaysBypass, alwaysBypassIntroduced,
+      defaultMode, defaultProfileId, chatWidth, chatWidthByProject, chatWidthByWindow, detailLevel, sessionHeader, profileByProject, modeByProject, bypassConfirmed, alwaysBypass, alwaysBypassIntroduced,
       lastModel, lastMode, lastProfileId, editor, geminiSignIn, chatSurface, chatSurfaceByProject, autoResumeClaude, showShortcutHints, trustByProject, rememberModeChoice, permissionsIntroSeen, permissionsSeenGranted, permissionsDriftHidden, displaySize, displaySizeByWindow, chatColumns, stopWithSingleEsc, linkMode, linkSites,
     };
     localStorage.setItem(RENDERER.storage.prefs, JSON.stringify(next));

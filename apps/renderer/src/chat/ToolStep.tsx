@@ -17,6 +17,7 @@ import {
   searchLinks, type StepStatus, stepElapsed, stepStatus, str, todos, toolSummary, toolTitle, toolUseError,
 } from './toolSteps';
 import { plural } from '../lib/format';
+import { useFoldDefault } from './detailLevel';
 
 /*
  * ticket 64 (parity gap 8): one readable step per tool call, Claude Desktop style. A one-line header (icon, tool, what it
@@ -252,7 +253,7 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
   const unrun = status === 'error' && toolUseError(call.output) !== null;
   // The default follows the live status (a step that fails while streaming opens itself); the user's click wins from then on and is
   // remembered per chat under the tool_use id (the same id the detail panel uses).
-  const fold = useFold(call.id, (status === 'error' && !unrun) || EDIT_TOOLS.includes(call.name));
+  const fold = useFold(call.id, useFoldDefault('tool', { failed: status === 'error' && !unrun, edit: EDIT_TOOLS.includes(call.name) }));
   const open = fold.open;
   const rel = useRel();
   const Icon = toolIcon(call.name);

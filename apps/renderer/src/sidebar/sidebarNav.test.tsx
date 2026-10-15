@@ -1,0 +1,114 @@
+import { screen, within } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { makeAttention, makeProject, makeSession } from '../test/fixtures';
+import { renderWithIdx } from '../test/render';
+import { navFromSaved } from '../store/nav';
+import { Sidebar } from './Sidebar';
+
+const now = Date.now();
+const ready = { recentLoad: { status: 'ready' as const, error: null } };
+const projects = {
+  p1: makeProject({ id: 'p1', name: 'idx', kind: 'repo', path: '/code/idx', lastOpenedAt: 30 }),
+  p2: makeProject({ id: 'p2', name: 'website', kind: 'repo', path: '/code/website', lastOpenedAt: 20 }),
+  p3: makeProject({ id: 'p3', name: 'notes', kind: 'repo', path: '/code/notes', lastOpenedAt: 10 }),
+};
+const sessions = {
+  a: makeSession({ id: 'a', projectId: 'p1', title: 'Fix login', lastEventAt: now - 1000 }),
+  b: makeSession({ id: 'b', projectId: 'p1', title: 'Pinned chat', pinned: true, lastEventAt: now - 9000 }),
+  c: makeSession({ id: 'c', projectId: 'p2', title: 'Hero copy', lastEventAt: now - 5000, status: 'needs_you' }),
+};
+const state = { ...ready, projects, sessions, activeProjectId: 'p1', windowProjectIds: ['p1', 'p2'], activeSessionByProject: { p1: 'a' } };
+
+describe('IDX-295 sidebar sections', () => {
+  it('no Needs you section while nothing waits', () => {
+    renderWithIdx(<Sidebar />, { state });
+    expect(screen.queryByRole('region', { name: 'Needs you' })).toBeNull();
+  });
+
+  it('Needs you (any project) comes first, then This project, then Other projects, then Quick chats', () => {
+    renderWithIdx(<Sidebar />, { state: { ...state, attention: [makeAttention({ sessionId: 'c', projectId: 'p2', kind: 'permission', since: now })] } });
+    const names = [...document.querySelectorAll('[data-sidebar-section]')].map((e) => e.getAttribute('data-sidebar-section'));
+    expect(names).toEqual(['needs-you', 'this-project', 'other-projects', 'quick-chats']);
+    expect(within(screen.getByRole('region', { name: 'Needs you' })).getByText(/Hero copy/)).toBeInTheDocument();
+  });
+
+  it('This project shows the project in front with pinned chats first and New chat; it is not repeated in Other projects', () => {
+    renderWithIdx(<Sidebar />, { state });
+    const mine = screen.getByRole('region', { name: 'This project' });
+    expect(within(mine).getByText('idx')).toBeInTheDocument();
+    const chats = [...mine.querySelectorAll('[data-chat-row]')].map((e) => e.getAttribute('data-chat-row'));
+    expect(chats).toEqual(['b', 'a']);
+    expect(within(mine).getByRole('button', { name: 'New chat in idx' })).toBeInTheDocument();
+    const other = screen.getByRole('region', { name: 'Other projects' });
+    expect([...other.querySelectorAll('[data-project-row]')].map((e) => e.getAttribute('data-project-row')).sort()).toEqual(['p2']); // notes has had no activity for a week: one All projects… away
+    expect(other.querySelector('[data-project-row="p1"]')).toBeNull();
+  });
+
+  it('Other projects are closed lines with a status dot, the waiting count and the time; no chats listed under them', () => {
+    renderWithIdx(<Sidebar />, { state });
+    const row = document.querySelector('[data-project-row="p2"]')!;
+    expect(row).not.toHaveAttribute('data-expanded');
+    expect(within(row as HTMLElement).getByRole('img', { name: 'Needs you' })).toBeInTheDocument();
+    expect(within(row as HTMLElement).getByLabelText('1 waiting on you')).toBeInTheDocument();
+    expect(within(row as HTMLElement).queryByText('Hero copy')).toBeNull();
+  });
+
+  it('with no project in front (Home) there is no This project and the list is called Projects', () => {
+    renderWithIdx(<Sidebar />, { state: { ...state, activeProjectId: null } });
+    expect(screen.queryByRole('region', { name: 'This project' })).toBeNull();
+    expect(screen.getByRole('region', { name: 'Projects' })).toBeInTheDocument();
+  });
+
+  it('a project window has This project (its chats) and Needs you, and no Other projects', () => {
+    renderWithIdx(<Sidebar />, { state: { ...state, dedicatedProjectId: 'p1', windowProjectIds: ['p1'], attention: [makeAttention({ sessionId: 'c', projectId: 'p2', kind: 'question', since: now })] } });
+    expect(screen.getByRole('region', { name: 'This project' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Needs you' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Other projects' })).toBeNull();
+  });
+
+  it('Other projects collapses to its header and opens again', async () => {
+    const { user } = renderWithIdx(<Sidebar />, { state });
+    const head = screen.getByRole('button', { name: /Other projects/ });
+    expect(head).toHaveAttribute('aria-expanded', 'true');
+    await user.click(head);
+    expect(head).toHaveAttribute('aria-expanded', 'false');
+    expect(document.querySelector('[data-project-row]')).toBeNull();
+  });
+});
+
+describe('IDX-249 sidebar folds', () => {
+  it('the Other projects fold is remembered in the window nav (saved with the layout) and restored', async () => {
+    const { user, store } = renderWithIdx(<Sidebar />, { state });
+    await user.click(screen.getByRole('button', { name: /Other projects/ }));
+    expect(store.getState().nav.otherOpen).toBe(false);
+    expect(navFromSaved(JSON.parse(JSON.stringify(store.getState().nav))).otherOpen).toBe(false);
+    expect(navFromSaved({ expanded: [] }).otherOpen).toBe(true);
+  });
+
+  it('Collapse all / Expand all in the header menu', async () => {
+    const { user, store } = renderWithIdx(<Sidebar />, { state });
+    await user.click(screen.getByRole('button', { name: 'Project list options' }));
+    expect(screen.getByRole('menuitem', { name: 'Collapse all' })).toHaveAttribute('aria-disabled', 'true');
+    await user.click(screen.getByRole('menuitem', { name: 'Expand all' }));
+    expect(store.getState().nav.expanded).toEqual(['p2']);
+    await user.click(screen.getByRole('button', { name: 'Project list options' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Collapse all' }));
+    expect(store.getState().nav.expanded).toEqual([]);
+  });
+
+  it('ArrowRight on a project line opens its chats, ArrowLeft closes them', async () => {
+    const { user, store } = renderWithIdx(<Sidebar />, { state });
+    const open = document.querySelector<HTMLElement>('[data-project-row="p2"] [data-project-open]')!;
+    open.focus();
+    await user.keyboard('{ArrowRight}');
+    expect(store.getState().nav.expanded).toEqual(['p2']);
+    await user.keyboard('{ArrowLeft}');
+    expect(store.getState().nav.expanded).toEqual([]);
+  });
+
+  it('a closed Quick chats fold still lists a quick chat that waits on you', () => {
+    renderWithIdx(<Sidebar />, { state: { ...state, projects: { ...projects, c1: makeProject({ id: 'c1', name: 'Quick', kind: 'sandbox' }) }, sessions: { ...sessions, q: makeSession({ id: 'q', projectId: 'c1', title: 'Quick', status: 'needs_you' }) }, attention: [makeAttention({ sessionId: 'q', projectId: 'c1', kind: 'question', since: now })] } });
+    expect(screen.getByRole('button', { name: /Quick chats/ })).toHaveAttribute('aria-expanded', 'false');
+    expect(document.querySelector('[data-quick-chat="c1"]')).not.toBeNull();
+  });
+});

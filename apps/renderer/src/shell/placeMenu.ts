@@ -1,5 +1,5 @@
 import { TRUST, TRUST_LEVELS, keysFor } from '#config';
-import { Archive, ArchiveRestore, ArrowDown, ArrowUp, ArrowRightToLine, AppWindow, ExternalLink, FolderInput, Import, Lock, Pencil, Pin, PinOff, Plus, ShieldCheck, SquareTerminal, Trash2, X } from 'lucide-react';
+import { Archive, ArchiveRestore, ArrowRightToLine, AppWindow, ExternalLink, FolderInput, Import, Lock, Pencil, Pin, PinOff, Plus, ShieldCheck, SquareTerminal, Trash2, X } from 'lucide-react';
 import type { Project } from '../host/rpc';
 import { preload } from '../host/preload';
 import type { Actions } from '../store/actions';
@@ -16,8 +16,8 @@ export const placeNoun = (p: Pick<Project, 'kind'> | undefined): 'project' | 'sa
 export interface PlaceMenuOptions {
   /** Starts an inline rename where the menu was opened. */
   rename(): void;
-  /** The project's place in Pinned (shows Move up / Move down). */
-  pin?: { first: boolean; last: boolean } | undefined;
+  /** ticket 298: Move to top / up / down for the group this row sits in (the sidebar's lists; none elsewhere). */
+  move?: MenuEntry[] | undefined;
   /** D4 "Open in" entries for the folder (Finder and installed editors). */
   openIn(absPath: string): MenuEntry[];
   /** ticket 165: where else this project can go (open elsewhere → Bring Here; other windows → Move to Window). */
@@ -61,8 +61,7 @@ export function placeMenu(p: Project, actions: Actions, o: PlaceMenuOptions): Me
     p.pinned
       ? { kind: 'item', id: 'unpin', label: 'Unpin', icon: PinOff, onSelect: () => void actions.pinProject(p.id, false) }
       : { kind: 'item', id: 'pin', label: 'Pin to top', icon: Pin, ...(isSandbox(p) && p.quick !== false ? { description: 'Lists it under Projects' } : {}), onSelect: () => void actions.pinProject(p.id, true) },
-    ...(p.pinned && o.pin && !o.pin.first ? [{ kind: 'item' as const, id: 'pin-up', label: 'Move up', icon: ArrowUp, onSelect: () => void actions.movePinnedProject(p.id, -1) }] : []),
-    ...(p.pinned && o.pin && !o.pin.last ? [{ kind: 'item' as const, id: 'pin-down', label: 'Move down', icon: ArrowDown, onSelect: () => void actions.movePinnedProject(p.id, 1) }] : []),
+    ...(o.move ?? []),
     { kind: 'item', id: 'rename', label: 'Rename…', icon: Pencil, onSelect: o.rename },
     { kind: 'item', id: 'terminal', label: 'Open terminal here', icon: SquareTerminal, onSelect: () => void actions.openTerminalIn(p.id) },
     { kind: 'item', id: 'trust', label: `${TRUST.projectMenuLabel}…`, description: trustWord(p.id), icon: ShieldCheck, onSelect: () => useTrustDialog.getState().open(p.id) },
@@ -71,7 +70,7 @@ export function placeMenu(p: Project, actions: Actions, o: PlaceMenuOptions): Me
     { kind: 'separator', id: 'sep-open-in' },
     ...o.openIn(p.path),
     { kind: 'separator', id: 'sep-archive' },
-    ...(o.close ? [{ kind: 'item' as const, id: 'close', label: 'Close', description: 'Chats keep running · ⌘⇧T reopens', icon: X, onSelect: o.close }] : []),
+    ...(o.close ? [{ kind: 'item' as const, id: 'close', label: 'Close', description: 'Idle chats stop · ⌘⇧T reopens', icon: X, onSelect: o.close }] : []),
     sandbox
       ? { kind: 'item', id: 'discard', label: 'Discard sandbox', description: 'Moves it to the Archive', icon: Trash2, onSelect: () => void actions.discardProject(p.id) }
       : { kind: 'item', id: 'archive', label: 'Archive project', description: 'Hide everywhere; the folder is kept', icon: Archive, onSelect: () => void actions.archiveProject(p.id) },

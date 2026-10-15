@@ -70,7 +70,7 @@ export function registerCoreHandlers(
   // IDX-68 Accounts.
   // IDX-98: a new account, or one whose sign-in settings changed, gets its model list warmed in the background.
   server.handle('account.create', async (p) => {
-    const a = await s.profiles.create(p.kind, p.label, p.config);
+    const a = await s.profiles.create(p.kind, p.label, p.config, p.sharing);
     void s.accounts?.warm([a.id]);
     return a;
   });
@@ -80,6 +80,41 @@ export function registerCoreHandlers(
     return a;
   });
   server.handle('account.delete', (p) => { s.profiles.delete(p.id); s.accounts?.forget(p.id); return ok; });
+  server.handle('account.info', (p) => {
+    if (!s.accounts) throw new Error('Account checks are not available in this host');
+    return s.accounts.info(p.id);
+  });
+  server.handle('account.setNote', (p) => { s.profiles.setNote(p.id, p.note); return ok; });
+  server.handle('account.validateFolder', (p) => s.profiles.validateFolder(p.provider, p.path, p.selfId));
+  server.handle('account.sharing', (p) => {
+    if (!s.accounts) throw new Error('Account checks are not available in this host');
+    return s.accounts.sharing(p.id);
+  });
+  server.handle('account.setSharing', (p) => {
+    if (!s.accounts) throw new Error('Account checks are not available in this host');
+    return s.accounts.setSharing(p.id, p.mode, p.selected ?? []);
+  });
+  server.handle('account.relinkShare', (p) => {
+    if (!s.accounts) throw new Error('Account checks are not available in this host');
+    return s.accounts.relinkShare(p.id, p.item, p.replace === true);
+  });
+  server.handle('account.revealFolder', async (p) => {
+    if (!s.accounts) throw new Error('Account checks are not available in this host');
+    await s.accounts.revealFolder(p.id);
+    return ok;
+  });
+  server.handle('account.folderState', (p) => {
+    if (!s.accounts) throw new Error('Account checks are not available in this host');
+    return s.accounts.folderState(p.id);
+  });
+  server.handle('account.revealRetired', async (p) => {
+    if (!s.accounts) throw new Error('Account checks are not available in this host');
+    await s.accounts.revealRetired(p.path);
+    return ok;
+  });
+  server.handle('account.retiredFolders', () => s.profiles.retired());
+  server.handle('account.deleteFolder', async (p) => { await s.profiles.deleteRetired(p.path, p.confirmName, p.iMadeIt === true); return ok; });
+  server.handle('account.dismissFolder', (p) => { s.profiles.dismissRetired(p.path); return ok; });
   server.handle('account.consent', (p) => s.profiles.consent(p.id, p.projectId));
   server.handle('account.status', (p) => {
     if (!s.accounts) throw new Error('Account checks are not available in this host');
@@ -153,6 +188,7 @@ export function registerCoreHandlers(
   server.handle('session.resume', (p) => s.sessions.resume(p.id));
   // IDX-157: chat process lifecycle (Diagnostics ▸ Running now; ⌘W on a chat frees its CLI unless it is busy).
   server.handle('session.release', (p) => s.sessions.release(p.id));
+  server.handle('project.releaseIdle', async (p) => ({ stopped: await s.sessions.releaseProjects(p.projectIds) }));
   server.handle('session.liveIds', () => s.sessions.liveIds()); // IDX-232
   server.handle('processes.stop', (p) => s.sessions.release(p.sessionId, { force: true }));
   server.handle('processes.list', () => runningProcesses({
@@ -178,6 +214,7 @@ export function registerCoreHandlers(
     return ok;
   });
   server.handle('session.returnToChat', (p) => s.sessions.returnToChat(p.id));
+  server.handle('session.transcript', (p) => s.sessions.transcriptMessages(p.id));
   server.handle('session.keepChatBranch', (p) => s.sessions.keepChatBranch(p.id, p.messageId));
   server.handle('session.cancelQueued', (p) => s.sessions.cancelQueued(p.id, p.messageId));
   server.handle('session.takeReturned', (p) => s.sessions.takeReturned(p.id));
