@@ -1679,7 +1679,7 @@ export const SHORTCUTS = [
    * ⌘W (decision D3, IDX-53): closes whatever has focus, like a browser or VS Code, and never deletes anything. In a
    * project window: Settings → the focused tab in the focused pane (a Browser tab; a Terminal tab, asking first while a
    * command runs) → that pane (Files / Diff panel, the terminal drawer; a panel whose last tab closed goes with it) → the
-   * chat in front (it keeps running) → the drawer, then the panel → the project tab → a project's own window once it holds
+   * chat in front (its CLI stops unless it is busy; the chat stays in the list, IDX-232) → the drawer, then the panel → the project tab → a project's own window once it holds
    * nothing. A main window stops at Home (never closes, never quits). A pop-out window closes (its view docks back).
    * ⌘⇧T reopens the last closed chat, panel, tab or window. Order in full: renderer store/closeFocused.ts.
    */
@@ -2087,6 +2087,63 @@ export const CHAT_PROCESSES = {
   envEmptyChatIdleMs: 'IDX_EMPTY_CHAT_IDLE_MS',
   /** Test-only: a JSON file `{ system?: { totalMb, availableMb, pressure, perChatMb }, config?: partial budget }` re-read at every refresh, to pretend another machine. */
   envBudgetSimFile: 'IDX_CHAT_BUDGET_SIM_FILE',
+} as const;
+
+/**
+ * IDX-232 Stop chat and "What closing means". A chat has two parts: the conversation (always kept, in the sidebar until it is
+ * archived, never deleted) and the CLI process behind it (memory; started by the first message, ended by a stop). Verified in the
+ * code and in `pnpm live:stopchat`:
+ *   - ⌘W on a chat (or its column) closes the view AND stops the process unless the chat is busy; a busy one keeps running and the
+ *     idle stop ends it later. ⌘⇧T reopens it; the next message resumes the same conversation.
+ *   - Closing a project tab, or a window, hides the view only: the processes of its chats keep running until the idle stop.
+ *   - Archive stops the process and hides the chat (restorable). Quit stops every process. Stop chat stops one now.
+ * "Busy" = working, waiting for you (approval / question), a background task, phone access on, or handed to a terminal.
+ */
+export const CHAT_STOP = {
+  /** localStorage: the one-time "a chat was stopped to free memory" tip was shown. */
+  tipSeenKey: 'idx.stopChat.tipSeen',
+  /** Reasons the host reports for a stop IT chose (the tip is for these; a stop you asked for needs no tip). */
+  autoReasons: ['idle', 'over the cap'] as readonly string[],
+  copy: {
+    menu: 'Stop chat',
+    menuHint: 'Frees memory, keeps it in the list',
+    menuAlready: 'Already stopped',
+    palette: 'Stop this chat (frees memory, keeps it in the list)',
+    stoppedTitle: 'Stopped to free memory, resumes when you send a message',
+    stoppedLabel: 'stopped',
+    stoppedToast: (title: string) => `Stopped "${title}". It stays in the list and resumes when you send a message.`,
+    alreadyToast: 'That chat is already stopped. It resumes when you send a message.',
+    failedToast: "Couldn't stop the chat",
+    confirmTitle: 'Stop this chat now?',
+    /** Why a busy chat asks first, by the host's own reason words. */
+    confirmWhy: (reason: string): string => ({
+      working: 'It is working on a turn. Stopping ends that turn; everything done so far is kept.',
+      'waiting for you': 'It is waiting for your answer. Stopping drops that question; the chat is kept.',
+      'background task running': 'It has a background task running. Stopping ends the task; the chat is kept.',
+      'phone access on': 'Phone access is on for it. Stopping turns that off; the chat is kept.',
+      'in a terminal': 'It is open in a terminal. Stopping ends that session; the chat is kept.',
+      starting: 'It is just starting. Stopping ends the start; the chat is kept.',
+    } as Readonly<Record<string, string>>)[reason] ?? 'It is busy. Stopping ends what it is doing; the chat is kept.',
+    confirmStop: 'Stop chat',
+    confirmKeep: 'Keep going',
+    tipTitle: 'A chat was stopped to free memory',
+    tipDetail: 'It stays in the list and resumes when you send a message. Stop chat in its menu does the same on demand.',
+    guideLine: 'Stopping a chat frees its memory and keeps it in the list: it resumes when you send a message. Nothing is deleted or archived for you.',
+  },
+  closing: {
+    menu: 'What closing means…',
+    palette: 'What closing a chat, tab or window means',
+    title: 'What closing means',
+    intro: 'A chat is a conversation (always kept, in the list until you archive it) plus a background program that runs it and uses memory. Closing things affects the program, never the conversation.',
+    rows: [
+      { label: 'Close the chat (⌘W)', text: 'The view closes and the program stops now, unless the chat is busy (working, waiting for you, running a task, on your phone or in a terminal): then it keeps running and stops by itself once it has been idle. ⌘⇧T opens it again; your next message carries on the same conversation.' },
+      { label: 'Close a project tab or a window', text: 'Only the view goes. The programs of its chats keep running until they have been idle for the idle time (Settings ▸ Diagnostics: Automatic by default, 5 to 60 minutes by free memory) or you stop them.' },
+      { label: 'Stop chat', text: 'Frees the memory now, any time, from the chat menu, its row in the list or ⌘K. A busy chat asks first. The chat stays in the list.' },
+      { label: 'Archive', text: 'Hides the chat and stops its program. Settings ▸ Archive restores it.' },
+      { label: 'Quit', text: 'Stops every program. Everything is still there when you open the app again.' },
+    ] as readonly { label: string; text: string }[],
+    footer: 'Nothing here deletes a chat. Settings ▸ Diagnostics ▸ Running now lists what is running, with a Stop for each.',
+  },
 } as const;
 
 /** Settings ▸ Connections (audit Later): words for the MCP statuses the Claude CLI reports; unknown ones show as-is. */

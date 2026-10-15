@@ -1,10 +1,11 @@
-import { keysFor, LAYOUT, LISTS, type ShortcutId } from '#config';
+import { CHAT_STOP, keysFor, LAYOUT, LISTS, type ShortcutId } from '#config';
+import { useStopChat } from '../chat/stopChat';
 import { resumeCommand } from '../lib/resumeCommand';
 import { preload } from '../host/preload';
 import { poppedSession, sessionLabel } from '../store/selectors';
 import { dragOutProps, OPEN_NEW_COLUMN, RowActions } from './RowActions';
 import type { Session } from '../host/rpc';
-import { Archive, ArrowDownToLine, Columns2, Copy, GitFork, Pencil, PictureInPicture2, Pin, PinOff, SquareTerminal } from 'lucide-react';
+import { Archive, ArrowDownToLine, Columns2, Copy, GitFork, Pencil, PictureInPicture2, Pin, PinOff, PowerOff, SquareTerminal } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { isContextMenuKey } from '../lib/dom';
@@ -26,7 +27,7 @@ const copy = (text: string, what: string) => {
 };
 
 /** The row's quick actions: the same menu from the hover ⋯ and from a right-click. */
-function sessionMenu(session: Session, actions: ReturnType<typeof useActions>, rename: () => void, poppedViewId: string | null, openInTerminal: () => void, inFront: boolean, openColumn: (() => void) | null): MenuEntry[] {
+function sessionMenu(session: Session, actions: ReturnType<typeof useActions>, rename: () => void, poppedViewId: string | null, openInTerminal: () => void, inFront: boolean, openColumn: (() => void) | null, stop: { live: boolean; run: () => void }): MenuEntry[] {
   /** The chat keys act on the chat in front, so only its row shows them. */
   const k = (id: ShortcutId): { keys?: string } => (inFront ? { keys: keysFor(id) } : {});
   const claude = session.kind === 'claude';
@@ -53,6 +54,8 @@ function sessionMenu(session: Session, actions: ReturnType<typeof useActions>, r
         { kind: 'item', id: 'dock-back', label: 'Dock back', icon: ArrowDownToLine, ...k('view.dockBack'), onSelect: () => void actions.dockBack(poppedViewId) } satisfies MenuEntry]
       : [{ kind: 'item', id: 'pop-out', label: 'Open in new window', icon: PictureInPicture2, ...k('view.popOut'),
           onSelect: () => void actions.popOut({ kind: 'session', projectId: session.projectId, ref: { sessionId: session.id } }) } satisfies MenuEntry]),
+    // ticket 232: frees the chat's memory, keeps it in the list (a busy chat asks first).
+    { kind: 'item', id: 'stop-chat', label: CHAT_STOP.copy.menu, icon: PowerOff, disabled: !stop.live, description: stop.live ? CHAT_STOP.copy.menuHint : CHAT_STOP.copy.menuAlready, onSelect: stop.run },
     { kind: 'separator', id: 'sep-archive' },
     { kind: 'item', id: 'archive', label: 'Archive', icon: Archive, ...k('session.archive'), onSelect: () => actions.archiveSession(session.id) },
   ];
@@ -73,6 +76,10 @@ export function SessionRow({ session, active, slim = false, now, onSelect }: { s
   const [menuOpen, setMenuOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const handoff = useOpenInTerminalConfirm();
+  const stopChat = useStopChat();
+  // ticket 232: a started chat whose CLI is not running reads as stopped (a quiet outline, not a filled dot).
+  const live = useIdx((s) => s.live[session.id] === true);
+  const stopped = !live && session.providerSessionId !== undefined && session.kind !== 'shell' && !session.handoff && (g.kind === 'idle' || g.kind === 'done');
   // ticket 217: a wide window (the sidebar is wider too) gives each chat a second line: what it is doing, or how it ended.
   const wide = useMediaQuery(`(min-width: ${LAYOUT.wide.minWidth}px)`);
   const preview = useIdx((s) => (wide && !slim ? previewLine(session, s.messages[session.id], s.permissions[session.id], LISTS.previewChars) : ''));
@@ -116,7 +123,7 @@ export function SessionRow({ session, active, slim = false, now, onSelect }: { s
         )}
       >
         <span className="flex min-w-0 items-center gap-1.5">
-          <StatusGlyph kind={g.kind} label={g.label} />
+          <StatusGlyph kind={g.kind} label={stopped ? `${g.label}, ${CHAT_STOP.copy.stoppedLabel}` : g.label} hollow={stopped} {...(stopped ? { title: CHAT_STOP.copy.stoppedTitle } : {})} />
           <Truncate text={title} full={session.titleFull} className={cn('text-sm font-medium', slim ? 'text-sidebar-muted-foreground' : 'text-sidebar-foreground')} />
           {poppedViewId ? <PictureInPicture2 aria-label="Open in its own window" className="size-icon-status shrink-0 text-sidebar-muted-foreground" /> : null}
           {/* ticket 82: the chat is continuing in a terminal (ticket 77 handoff); the composer says so too. */}
@@ -144,7 +151,7 @@ export function SessionRow({ session, active, slim = false, now, onSelect }: { s
       </button>
       <RowActions label="Chat actions" menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots} className="top-1.5"
         onOpenWindow={popOut}
-        entries={() => sessionMenu(session, actions, () => setRenaming(true), poppedViewId, () => handoff.confirm(() => void actions.openTerminal(session.id)), active, openColumn)} />
+        entries={() => sessionMenu(session, actions, () => setRenaming(true), poppedViewId, () => handoff.confirm(() => void actions.openTerminal(session.id)), active, openColumn, { live, run: () => void stopChat(session.id) })} />
       {handoff.dialog}
     </div>
   );

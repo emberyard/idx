@@ -25,7 +25,7 @@ const ADDED_METHODS = ['account.create', 'account.update', 'account.delete', 'ac
   'trust.folder', 'trust.rules', 'trust.removeRule', 'permissions.macos', 'permissions.openPane',
   'approvals.focus', 'approvals.log', 'approvals.alwaysAsk',
   // IDX-157: chat process lifecycle.
-  'processes.list', 'processes.stop', 'session.release'];
+  'processes.list', 'processes.stop', 'session.release', 'session.liveIds'];
 const SPEC_EVENTS = ['session.event', 'terminal.data', 'attention.changed', 'project.changed', 'files.changed'];
 
 describe('rpc contract', () => {

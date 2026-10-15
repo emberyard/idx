@@ -852,7 +852,7 @@ export class SessionService {
       return this.setStatus(id, 'error', { error: launchError(from.kind === 'start' ? 'Start' : 'Resume', err) });
     }
     const entry = this.live.get(id);
-    if (entry) entry.paused = false;
+    if (entry) { entry.paused = false; this.emitLive(id); }
     const stale = session.status === 'working' || session.status === 'error' || (session.status === 'needs_you' && hadPending);
     return stale ? this.setStatus(id, 'idle') : this.get(id);
   }
@@ -1309,6 +1309,24 @@ export class SessionService {
     return out;
   }
 
+  /** IDX-232: the ids of the chats whose CLI runs now (what `liveChats` lists), for `session.liveIds`. */
+  liveIds(): string[] {
+    return this.liveChats().map((c) => c.id);
+  }
+
+  /**
+   * IDX-232: tell every window when a chat's CLI starts or ends (the sidebar dims a stopped chat). Only a real change is sent.
+   * "Running" is what `liveChats` counts: a CLI that is up, not paused for a terminal and not dead.
+   */
+  private emitLive(id: string, why?: string): void {
+    if (!this.store.getSession(id)) return;
+    const entry = this.live.get(id);
+    const now = entry !== undefined && !entry.paused && entry.driver.status !== 'error';
+    if (this.liveShown.get(id) === now) return;
+    this.liveShown.set(id, now);
+    this.deps.broadcast('session.event', { sessionId: id, event: { type: 'live', live: now, ...(why ? { why } : {}) } });
+  }
+
   /**
    * One idle check: stops chats idle for longer than the setting, then any over the cap (least recently used first).
    * Never one that is busy. Returns the ids it stopped.
@@ -1363,12 +1381,15 @@ export class SessionService {
 
   private touch(id: string): void { this.lastUsed.set(id, this.deps.now()); }
 
+  /** IDX-232: what the windows were last told about each chat's CLI (see `emitLive`). */
+  private readonly liveShown = new Map<string, boolean>();
+
   /** A lifecycle stop: the whole process group ends, the chat's status and history stay as they are. */
   private async quietStop(id: string, why: string): Promise<void> {
     if (!this.live.has(id)) return;
     this.quietStops.add(id);
     try {
-      await this.stop(id);
+      await this.stop(id, why);
       this.deps.log(`session ${id}: CLI stopped (${why}); the next message resumes it`);
     } finally {
       this.quietStops.delete(id);
@@ -1533,6 +1554,7 @@ export class SessionService {
       if (!existing) {
         entry.detach();
         this.live.delete(session.id);
+        this.emitLive(session.id);
       }
       throw err;
     }
@@ -1580,6 +1602,7 @@ export class SessionService {
       }),
       on('paused', () => {
         entry.paused = true;
+        this.emitLive(sessionId);
         this.setStatus(sessionId, 'idle');
         this.setPhone(sessionId, { status: 'off' });
       }),
@@ -1588,6 +1611,7 @@ export class SessionService {
         this.deps.metrics?.count('errors.session');
         this.deps.recordError?.(f.message, sessionId);
         this.setStatus(sessionId, 'error', { attention: 'error', error: f.message });
+        this.emitLive(sessionId);
         this.setPhone(sessionId, { status: 'off' }); // the CLI (and its Remote Control link) is gone
         void this.forgetRejectedModel(sessionId, f.message);
       }),
@@ -1601,6 +1625,7 @@ export class SessionService {
     ];
     entry.detach = () => { for (const off of offs) off(); deltas.flush(); deltas.dispose(); };
     this.live.set(sessionId, entry);
+    this.emitLive(sessionId);
     return entry;
   }
 
@@ -1766,7 +1791,7 @@ export class SessionService {
     return driver;
   }
 
-  private async stop(id: string): Promise<void> {
+  private async stop(id: string, why?: string): Promise<void> {
     const entry = this.live.get(id);
     if (!entry) return;
     this.live.delete(id);
@@ -1777,7 +1802,8 @@ export class SessionService {
     } catch (err) {
       this.deps.log(`driver stop failed for ${id}`, err);
     } finally {
-      entry.detach();
+      entry.detach(); // flushes the last deltas first, so "live: false" comes after them
+      this.emitLive(id, why);
     }
   }
 

@@ -109,3 +109,35 @@ describe('IDX-157 session lifecycle', () => {
     expect(await env.sessions.release(id)).toEqual({ stopped: false, reason: 'not running' });
   });
 });
+
+describe('IDX-232 live events (the sidebar dims a stopped chat)', () => {
+  let env: SessionEnv;
+  afterEach(() => env?.cleanup());
+  const liveEvents = (): { id: string; live: boolean; why?: string | undefined }[] =>
+    env.eventsOf('session.event').flatMap((p) => (p.event.type === 'live' ? [{ id: p.sessionId, live: p.event.live, why: p.event.why }] : []));
+
+  it('a chat is told live when its CLI starts and stopped (with why) when a stop ends it; liveIds lists the running ones', async () => {
+    env = makeSessionEnv({ autoReply: true, lifecycle: { idleStopMs: () => 10 * MIN, maxLive: () => 6 } });
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    await env.sessions.send(s.id, { text: 'hi' });
+    expect(liveEvents()).toEqual([{ id: s.id, live: true, why: undefined }]);
+    expect(env.sessions.liveIds()).toEqual([s.id]);
+    expect(await env.sessions.release(s.id, { force: true })).toEqual({ stopped: true });
+    expect(liveEvents().at(-1)).toEqual({ id: s.id, live: false, why: 'stopped from Diagnostics' });
+    expect(env.sessions.liveIds()).toEqual([]);
+    await env.sessions.send(s.id, { text: 'again' });
+    expect(liveEvents().at(-1)).toEqual({ id: s.id, live: true, why: undefined });
+  });
+
+  it('an idle stop says why, and nothing is sent twice for the same state', async () => {
+    env = makeSessionEnv({ autoReply: true, lifecycle: { idleStopMs: () => MIN, maxLive: () => 6 } });
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    await env.sessions.send(s.id, { text: 'hi' });
+    await env.sessions.send(s.id, { text: 'two' });
+    expect(liveEvents().filter((e) => e.live)).toHaveLength(1);
+    env.tick(2 * MIN);
+    await env.sessions.lifecycleTick();
+    expect(liveEvents().at(-1)).toEqual({ id: s.id, live: false, why: 'idle' });
+    expect(liveEvents().filter((e) => !e.live)).toHaveLength(1);
+  });
+});

@@ -13,7 +13,7 @@ describe('SessionService core', () => {
     expect(env.lastDriver().sessionId).toBe(s.id);
     expect(env.lastDriver().started).toEqual({ cwd: env.root, mode: 'ask', model: 'default', profileEnv: {}, envUnset: [], thinkingDisplay: 'summarized' });
     expect(env.sessions.isLive(s.id)).toBe(true);
-    expect(env.eventsOf('session.event').every((e) => e.sessionId === s.id && e.event.type === 'session')).toBe(true);
+    expect(env.eventsOf('session.event').every((e) => e.sessionId === s.id && (e.event.type === 'session' || e.event.type === 'live'))).toBe(true);
   });
 
   it('omits the model when none was chosen (the SDK default applies)', async () => {

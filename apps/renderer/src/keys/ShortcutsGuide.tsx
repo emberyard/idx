@@ -1,8 +1,9 @@
-import { PRODUCT_NAME, SHORTCUT_GUIDE, SHORTCUT_GUIDE_GROUPS, SHORTCUT_LEARNING, MAC_SYSTEM_SHORTCUTS, SHORTCUTS, type ShortcutGuideGroup, type ShortcutId, shortcutCollisions, shortcutsInGuideGroup } from '#config';
+import { CHAT_STOP, PRODUCT_NAME, SHORTCUT_GUIDE, SHORTCUT_GUIDE_GROUPS, SHORTCUT_LEARNING, MAC_SYSTEM_SHORTCUTS, SHORTCUTS, type ShortcutGuideGroup, type ShortcutId, shortcutCollisions, shortcutsInGuideGroup } from '#config';
 import { useMemo, useState } from 'react';
 import { formatShortcut } from '../lib/format';
 import { Check } from 'lucide-react';
 import { Button, Dialog, Input, Kbd, Tabs, toast } from '../ui';
+import { useClosingHelp } from '../chat/stopChat';
 import { useShortcutsGuide } from './guideStore';
 import { learnNext } from './hintEngine';
 import { muteShortcut } from './hints';
@@ -131,6 +132,12 @@ export function ShortcutsGuide() {
           </section>
         ))}
         {sections.length === 0 ? <p className="px-4 text-sm text-muted-foreground">No shortcut matches “{query}”.</p> : null}
+        {query.trim() === '' && kind !== 'standard' ? (
+          <p data-testid="guide-stop-line" className="px-4 text-xs text-muted-foreground">
+            {CHAT_STOP.copy.guideLine}{' '}
+            <button type="button" className="underline underline-offset-2 hover:text-foreground" onClick={() => { setOpen(false); window.setTimeout(() => useClosingHelp.getState().show(), 0); }}>{CHAT_STOP.closing.menu}</button>
+          </p>
+        ) : null}
         {kind !== 'idx' && query.trim() === '' ? (
           <section aria-label="Handled by macOS" className="flex flex-col gap-1">
             <h3 className="px-4 text-xs font-medium text-muted-foreground">Handled by macOS <span className="font-normal text-subtle-foreground">· work in {PRODUCT_NAME} as in every Mac app</span></h3>

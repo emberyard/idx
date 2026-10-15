@@ -9,6 +9,15 @@ const cls: Record<GlyphKind, string> = {
   error: 'bg-status-error',
   idle: 'bg-status-idle',
 };
-export function StatusGlyph({ kind, label }: { kind: GlyphKind; label: string }) {
-  return <span role="img" aria-label={label} className={cn('inline-block size-2 shrink-0 rounded-full', cls[kind])} />;
+/** ticket 232: the outline of a stopped chat's dot (same colour, no fill). */
+const ring: Record<GlyphKind, string> = {
+  working: 'border-status-working', approval: 'border-status-approval', input: 'border-status-input', plan: 'border-status-plan',
+  done: 'border-status-done', error: 'border-status-error', idle: 'border-status-idle',
+};
+/** `hollow` (ticket 232): a chat whose process is stopped, a quiet outline instead of a filled dot; `title` is its hover text. */
+export function StatusGlyph({ kind, label, hollow = false, title }: { kind: GlyphKind; label: string; hollow?: boolean; title?: string }) {
+  return (
+    <span role="img" aria-label={label} {...(title ? { title } : {})} {...(hollow ? { 'data-stopped': true } : {})}
+      className={cn('inline-block size-2 shrink-0 rounded-full', hollow ? cn('border bg-transparent', ring[kind]) : cls[kind])} />
+  );
 }

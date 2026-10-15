@@ -5,7 +5,7 @@
 //  - memory: holds FAKE_CLI_MB (default 60) MB of touched memory, so RSS looks like a real CLI's share;
 //  - a grandchild: starts one child `node` (like an MCP server) that only exits when its group is killed;
 //  - a transcript in $CLAUDE_CONFIG_DIR|$HOME/.claude/projects (the format the Agent SDK reads), keyed by session id.
-// Every start is appended to $FAKE_CLAUDE_LOG (args, pid, session id, resume or new).
+// Every start is appended to $FAKE_CLAUDE_LOG (args, pid, session id, resume or new). A prompt starting with `!hold` never finishes its turn (a working chat).
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { appendFileSync, mkdirSync } from 'node:fs';
@@ -71,6 +71,8 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   const uuid = m.uuid ?? randomUUID();
   send({ type: 'user', message: m.message, parent_tool_use_id: null, session_id: sessionId, uuid, isReplay: true });
   const prompt = text(m.message?.content);
+  // `!hold` (ticket 232): the turn never finishes: the chat stays working until its process is stopped (live checks of Stop chat and closing).
+  if (prompt.startsWith('!hold')) { log({ event: 'hold', sessionId, prompt: prompt.slice(0, 80) }); return; }
   const reply = `fake reply to: ${prompt.slice(0, 60)}`;
   const msgId = `msg_${randomUUID()}`;
   writeTurn(uuid, prompt, msgId, reply);
