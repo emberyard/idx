@@ -83,7 +83,12 @@ export function registerCoreHandlers(
   server.handle('account.consent', (p) => s.profiles.consent(p.id, p.projectId));
   server.handle('account.status', (p) => {
     if (!s.accounts) throw new Error('Account checks are not available in this host');
-    return s.accounts.status(p.id);
+    return s.accounts.status(p.id, p.patient === true);
+  });
+  server.handle('account.lastStatus', () => s.accounts?.lastStatus() ?? []);
+  server.handle('account.diagnose', (p) => {
+    if (!s.accounts) throw new Error('Account checks are not available in this host');
+    return s.accounts.diagnose(p.id);
   });
   // IDX-78: usage per account (last known), the per-account model list for the picker, the custom endpoint Check.
   server.handle('account.usage', () => s.accounts?.usage() ?? []);

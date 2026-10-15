@@ -38,7 +38,7 @@ export interface SubsystemEContext {
   /** IDX-68: metered accounts need the project's confirm before their env reaches a terminal. */
   checkConsent?: ((profileId: string | undefined, projectId: string) => void) | undefined;
   /** IDX-68: an account's CLI sign-in (`account-login` terminals). */
-  accountLogin?: ((accountId: string, logout?: boolean) => Promise<{ file: string; args: readonly string[]; assign: Record<string, string>; unset: readonly string[] }>) | undefined;
+  accountLogin?: ((accountId: string, logout?: boolean) => Promise<{ file: string; args: readonly string[]; assign: Record<string, string>; unset: readonly string[]; cwd?: string | undefined }>) | undefined;
   /** Model alias of the session's profile, for Gemini launches without an explicit model. */
   profileModelFor?: ((sessionId: string) => string | undefined) | undefined;
   projectIdFor?: ((sessionId: string) => string) | undefined;

@@ -1,4 +1,7 @@
 import { randomUUID } from 'node:crypto';
+import { realpathSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { ACCOUNTS, ACCOUNT_KIND_INFO, ACCOUNT_KINDS, SECRETS, type AccountKindId } from '@idx/protocol/config';
 import type { AccountConfig, Profile, Provider } from '@idx/protocol/schemas';
 import { accountFolder, buildAccountEnv, geminiAuthTypeFor, meteredAccount, missingConfig, type LaunchEnv } from '../accounts/account-env.js';
@@ -49,7 +52,16 @@ const plainOf = (c: StoredConfig): { endpointMode?: string; baseUrl?: string } =
 const kindOf = (r: ProfileRow): AccountKindId =>
   (ACCOUNT_KINDS as readonly string[]).includes(r.kind) ? (r.kind as AccountKindId) : r.provider === 'gemini' ? 'gemini-default' : 'claude-default';
 
+/** IDX-274: a folder compared as the same place however it is spelled (`~/x`, a trailing slash, a symlink). */
+const samePlace = (p: string, home: string): string => {
+  const abs = resolve(p === '~' ? home : p.startsWith('~/') ? join(home, p.slice(2)) : p);
+  try { return realpathSync.native(abs); } catch { return abs; }
+};
+
 export interface ProfileServiceOptions {
+  /** IDX-274: the user's home and environment, to know the folders the built-in accounts use (tests pass their own). */
+  home?: string | undefined;
+  env?: Readonly<Record<string, string | undefined>> | undefined;
   /** IDX-68: makes an account's own CLI folder (and shares the user's Claude chat history into it). */
   prepareFolder?: ((account: { id: string; kind: AccountKindId; folder: string }) => Promise<void>) | undefined;
 }
@@ -122,6 +134,8 @@ export class ProfileService {
     const info = ACCOUNT_KIND_INFO[kind];
     if (!info.addable) throw conflict(`${info.label} is built in and cannot be added again`);
     const cleaned = this.cleanConfig(config);
+    this.guardLabel(label);
+    this.guardFolder(info.provider, cleaned);
     if (Object.keys(cleaned).some(isSecretField)) await this.secrets.whenUnlocked(SECRETS.saveWaitMs);
     const id = randomUUID();
     this.deps.db.transaction(() => {
@@ -130,18 +144,31 @@ export class ProfileService {
       this.deps.db.prepare('INSERT INTO profiles (id, label, provider, env, kind, config) VALUES (?, ?, ?, ?, ?, ?)')
         .run(id, label.trim(), info.provider, '{}', kind, JSON.stringify(stored));
     })();
-    await this.prepare(id);
+    // IDX-274: the row exists first, the folder second; if the folder cannot be made, neither is left behind.
+    try {
+      await this.prepare(id);
+    } catch (e) {
+      this.delete(id);
+      throw e;
+    }
     return this.get(id);
+  }
+
+  /** Whether an account row exists (the one lookup a sign-in terminal, a check and the account list all share). */
+  exists(id: string): boolean {
+    return this.deps.db.prepare('SELECT 1 FROM profiles WHERE id = ?').get(id) !== undefined;
   }
 
   /** IDX-68: rename and/or change config fields (null clears one; absent keeps it). */
   async update(id: string, patch: { label?: string | undefined; config?: Record<string, string | null> | undefined }): Promise<Profile> {
-    this.row(id);
+    const current = this.row(id);
     const config = patch.config ?? {};
     for (const [k, v] of Object.entries(config)) {
       if (!CONFIG_KEYS.has(k)) throw conflict(`Unknown account setting: ${k}`);
       if (v !== null && v.trim() !== '') checkEnum(k, v.trim());
     }
+    if (patch.label !== undefined && patch.label.trim() !== '' && patch.label.trim() !== current.label) this.guardLabel(patch.label, id);
+    this.guardFolder(current.provider, Object.fromEntries(Object.entries(config).filter((e): e is [string, string] => e[1] !== null && e[1].trim() !== '').map(([k, v]) => [k, v.trim()])), id);
     if (Object.entries(config).some(([k, v]) => v !== null && v.trim() !== '' && isSecretField(k))) await this.secrets.whenUnlocked(SECRETS.saveWaitMs);
     this.deps.db.transaction(() => {
       const r = this.row(id);
@@ -274,6 +301,38 @@ export class ProfileService {
       || (geminiAuthTypeFor(kind) !== undefined && config.geminiHome === undefined);
     const folder = accountFolder(this.deps.paths.root, id, kind);
     if (ownsFolder && folder && this.opts.prepareFolder) await this.opts.prepareFolder({ id, kind, folder });
+  }
+
+  /** IDX-274: two accounts with one name cannot be told apart in a chat's chip ("Personal" twice). Case and spaces do not count. */
+  private guardLabel(label: string, selfId?: string): void {
+    const want = label.trim().toLowerCase();
+    const clash = this.list().find((a) => a.id !== selfId && a.label.trim().toLowerCase() === want);
+    if (clash) throw conflict(ACCOUNTS.copy.duplicateName(clash.label));
+  }
+
+  /**
+   * IDX-274: one sign-in folder belongs to one account. A folder typed under Advanced must not be another account's
+   * folder, nor the one the built-in "your setup" account already uses (that would be the same login twice).
+   */
+  private guardFolder(provider: Provider, config: Record<string, string>, selfId?: string): void {
+    const typed = provider === 'claude' ? config.configDir : config.geminiHome;
+    if (typed === undefined || typed.trim() === '') return;
+    const home = this.opts.home ?? homedir();
+    const env = this.opts.env ?? process.env;
+    const want = samePlace(typed.trim(), home);
+    const dflt = provider === 'claude'
+      ? env[ACCOUNTS.env.claudeConfigDir]?.trim() || join(home, ACCOUNTS.claudeDefaultConfigRelative)
+      : env[ACCOUNTS.env.geminiHome]?.trim() || home;
+    const defaultId = ACCOUNTS.defaultIds[provider];
+    const owners: Array<{ label: string; place: string }> = [];
+    const def = this.list().find((a) => a.id === defaultId);
+    if (def && selfId !== def.id) owners.push({ label: def.label, place: samePlace(dflt, home) });
+    for (const a of this.list()) {
+      if (a.id === selfId || a.provider !== provider || a.id === defaultId || !a.folder) continue;
+      owners.push({ label: a.label, place: samePlace(a.folder, home) });
+    }
+    const clash = owners.find((o) => o.place === want);
+    if (clash) throw conflict(ACCOUNTS.copy.duplicateFolder(clash.label));
   }
 
   private cleanConfig(config: Partial<AccountConfig>): Record<string, string> {

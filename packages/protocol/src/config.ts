@@ -530,6 +530,14 @@ export const CLAUDE_CLI = {
   /** `claude auth status --json` → `{ loggedIn, authMethod, … }`; exits 1 when signed out. */
   authStatusArgs: ['auth', 'status', '--json'] as readonly string[],
   authTimeoutMs: 8000,
+  /** IDX-274: Retry after a timeout, and the check that follows a finished sign-in, wait this long. */
+  authRetryTimeoutMs: 30000,
+  /** IDX-274: Diagnose shows the last of the CLI's stderr, cut to this many characters (secrets replaced first). */
+  stderrTailChars: 600,
+  /** IDX-274: the short stderr tail inside a one-line check message. */
+  stderrLineChars: 200,
+  /** IDX-274: the most a status/version run may print before it is cut. */
+  outputMaxBytes: 1_048_576,
   /** Run in the built-in terminal by Home's "Sign in" (opens the browser sign-in). */
   loginArgs: ['auth', 'login'] as readonly string[],
   /** IDX-78 Settings ▸ Accounts ▸ Sign out: the CLI's own logout, in the built-in terminal with the account's env. */
@@ -2622,6 +2630,37 @@ export const ACCOUNTS = {
     configured: 'Configured',
     incomplete: 'Needs details',
     unknown: 'Not checked',
+    newAccountName: (provider: 'claude' | 'gemini', n: number) => `${provider === 'gemini' ? 'Gemini' : 'Claude'} account ${n}`,
+    accountRemoved: 'This account was removed. Close this tab, or add the account again in Settings ▸ Accounts.',
+    duplicateName: (name: string) => `You already have an account called "${name}". Pick another name so chats can tell them apart.`,
+    duplicateFolder: (name: string) => `That folder is already used by "${name}". Two accounts cannot share one sign-in folder.`,
+  },
+  /**
+   * IDX-274 the sign-in window in Settings ▸ Accounts. The login is the CLI's own (`claude auth login` for Claude, the
+   * `gemini` first-run picker for Gemini) in a terminal that sits inside the account's row; IDX never sees the token.
+   * Claude Code docs (code.claude.com/docs/en/authentication, read 15 Oct 2026): the browser opens by itself; if it does not,
+   * press `c` to copy the login URL; if the browser shows a code instead of coming back, paste it at the prompt.
+   * On macOS the login is kept in the Keychain in an entry keyed to the account's config folder; only if the Keychain
+   * refuses the write is it kept in a credentials file inside that folder.
+   */
+  signIn: {
+    /** Not a project: the sign-in terminal's owner id (the terminal service needs one; it is never opened as a project). */
+    terminalProjectId: '00000000-0000-4000-8000-00000000a274',
+    claudeInstruction: 'Finish signing in in your browser. If the CLI shows a code, paste it here. This window will check automatically when you are done.',
+    claudeBrowserHint: 'If your browser did not open, press c in the terminal to copy the login link.',
+    geminiInstruction: 'Choose "Sign in with Google" below and finish in your browser. When you close Gemini, this window checks automatically; you can also press Check now.',
+    honestNote: "Sign-in uses the CLI's own login. IDX never sees the token.",
+    credentialsNote: "On a Mac the Claude CLI keeps the login in the Keychain, in an entry named for this account's folder; if the Keychain refuses the write, it keeps a credentials file inside the folder instead. IDX opens neither.",
+    geminiCredentialsNote: "The Gemini CLI keeps its Google sign-in in this account's own folder (or the Keychain). IDX opens neither, only the account email the CLI caches beside them.",
+    /** Files named in Diagnose when present (names only; never a login file). */
+    folderFiles: ['.claude.json', 'projects', 'sessions', '.gemini'] as readonly string[],
+    /** A secret-looking run of characters in a CLI message (sk-ant-…, a JWT, a long token) is replaced before it is shown. */
+    secretLike: '(sk-[A-Za-z0-9_-]{8,}|eyJ[A-Za-z0-9_.-]{16,}|[A-Za-z0-9_-]{32,})',
+    redacted: '[redacted]',
+    /** Gemini's own cached Google account (`active`: an email, not a token), relative to the Gemini home. */
+    geminiAccountsFile: '.gemini/google_accounts.json',
+    /** Shells' startup files searched (for the NAME only, never the value) when a Gemini key is not in this app's environment. */
+    shellFiles: ['.zshrc', '.zshenv', '.zprofile', '.bash_profile', '.bashrc', '.profile'] as readonly string[],
   },
 } as const;
 /**
