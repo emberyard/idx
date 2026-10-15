@@ -210,7 +210,8 @@ try {
   await M.eval(`document.querySelector('[data-picker=model]').click()`); // IDX-230 (#123): the header chip is gone; "Used in this chat" is the end of the composer's Model menu
   const summary = await until('models summary', () => M.eval(`(() => { const m = document.querySelector('[role=menu]'); return m ? m.innerText.replace(/\\s+/g, ' ') : null; })()`), 4000);
   check('Model menu lists the models used in this chat with replies, time and tokens', /Used in this chat/i.test(summary) && /fake-gemini-flash · 1 reply/i.test(summary), summary);
-  await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+  await M.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await M.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); // IDX-311: a real Esc key (the menu listens for keys on itself), as a person would press it
+  await until('model menu closed', () => M.eval(`!document.querySelector('[role=menu]')`), 4000);
   await sleep(300);
   const switched = () => M.eval(`(document.body.innerText.match(/Switched to /g) || []).length`);
   await pick(M, 'model', 'fake-gemini-pro'); await pick(M, 'model', 'fake-gemini-flash'); await pick(M, 'model', '^Auto'); // ends where it began
