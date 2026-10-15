@@ -93,7 +93,7 @@ try {
   const beta = await mk('beta');
   const profiles = await host.call('profile.list', {});
   const claudeAcct = profiles.find((p) => p.provider === 'claude');
-  const geminiAcct = profiles.find((p) => p.provider === 'gemini');
+  const geminiAcct = profiles.find((p) => p.provider === 'gemini' && !String(p.kind ?? '').startsWith('antigravity'));
   log('accounts', claudeAcct?.label, geminiAcct?.label);
   const allSessions = async () => (await host.call('session.list', { includeArchived: true })).filter((s) => s.kind !== 'shell');
   const baseStarts = chatStarts().length;

@@ -74,7 +74,7 @@ try {
   mkdirSync(path, { recursive: true });
   const project = await host.call('project.create', { path });
   const profiles = await host.call('profile.list', {});
-  const geminiAcct = profiles.find((p) => p.provider === 'gemini');
+  const geminiAcct = profiles.find((p) => p.provider === 'gemini' && !String(p.kind ?? '').startsWith('antigravity'));
 
   const chat = (kind = 'claude', mode = 'ask') => host.call('session.create', { projectId: project.id, kind, ...(kind === 'gemini' && geminiAcct ? { profileId: geminiAcct.id } : { profileId: 'personal' }), permissionMode: mode });
   const send = async (s, text, delivery) => {
