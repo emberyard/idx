@@ -1,4 +1,4 @@
-import { CLAUDE_CLI, GEMINI_CLI, LIFECYCLE, RENDERER, REWIND } from '#config';
+import { CLAUDE_CLI, GEMINI_CLI, LIFECYCLE, RENDERER, REWIND, SIDEBAR_NAV } from '#config';
 import { markChatSwitch } from '../obs/obs';
 import type { Project, RewindMode, RewindResult, Session } from '../host/rpc';
 import type { AttachmentRef, HostClient, PanelTab, PermissionAnswerExtra, PermissionDecision, PermissionMode, PhoneState, SendDelivery, TerminalChat } from '../host/rpc';
@@ -11,9 +11,10 @@ import { loadMessages, loadSessions, loadUntilMessage } from './hydrate';
 import { modeForProject, pickMode, rememberMode } from './modes';
 import { type ChatSurface, surfaceForProject, usePrefs } from '../theme/prefs';
 import { chatTerminalTab } from '../chat/ChatTerminal';
-import { profileForProject, rememberProfile, sortProfiles } from './profiles';
+import { isAntigravity, profileForProject, rememberProfile, sortProfiles } from './profiles';
 import { preferredModel, rememberModel } from '../composer/modelPrefs';
 import { closePanelTab, type CloseStep, type FocusPane, nextClose } from './closeFocused';
+import { applyManualOrder, moveWithin, pruneManual, type MoveTo } from '../sidebar/manualOrder';
 import { byPinRank, closesOnArchive, focusedProjectId, isListedProject, isQuickChat, isSandbox, nextAttention, poppedSession, projectChats, projectLabel, sessionLabel, selectActiveSessionId, stripOrder, windowPlaces } from './selectors';
 import type { ResizablePart } from '../shell/layout';
 import { columnsFromSaved, columnsOf, columnsToSaved, reconcileColumns, visibleSlots, withChatInColumn, withoutColumn } from './columns';
@@ -46,6 +47,10 @@ export interface Actions {
   newSession(opts?: { as?: ChatSurface }): Promise<Session | null>;
   /** ticket 115: ⌥⌘T: a new Claude chat in this project, running the real `claude` CLI in a terminal. */
   newClaudeTerminal(): Promise<Session | null>;
+  /** ticket 275: opens Antigravity (agy) in a terminal chat for the draft's Antigravity account. Nothing is typed for the user. */
+  startAntigravity(): Promise<Session | null>;
+  /** ticket 275: ⌘K / New Antigravity chat: a draft on the last-used (else the built-in) Antigravity account, ready for Open Antigravity. */
+  newAntigravityChat(): Promise<void>;
   /** ticket 115: show this Claude chat as its terminal (the CLI resumes it; one writer at a time) in the chat column. */
   openChatTerminal(sessionId: string): Promise<void>;
   /**
@@ -119,6 +124,11 @@ export interface Actions {
   focusColumn(index: number, opts?: { composer?: boolean }): void;
   /** ticket 217 ⌥⌘← / ⌥⌘→: the neighbouring column on screen takes focus, caret in its composer. */
   moveColumnFocus(dir: -1 | 1): void;
+  /**
+   * ticket 298: move the thing that has focus one place left (-1) or right (+1): the focused chat column; in the right panel the open
+   * Terminal tab; else the project tab in front. Nothing is closed or archived; the order is saved with the window.
+   */
+  moveTab(dir: -1 | 1, pane?: 'main' | 'panel' | 'drawer'): void;
   /** ticket 217: the front project's column widths (relative weights, one per column; undefined = equal). */
   setColumnWeights(weights: number[] | undefined): void;
   /** ticket 217: how many columns the area has room for (measured by the columns view). */
@@ -164,6 +174,13 @@ export interface Actions {
   pinProject(projectId: string, pinned: boolean): Promise<void>;
   /** ticket 76: move a pinned project up (-1) or down (+1) in Pinned's manual order. */
   movePinnedProject(projectId: string, delta: -1 | 1): Promise<void>;
+  /** ticket 298: move a pinned project inside Pinned (saved on the host, so every window agrees). */
+  movePinnedProjectTo(projectId: string, to: MoveTo): Promise<void>;
+  /**
+   * ticket 298: move an item by hand inside its group: `visible` is the group as shown now. Active projects and each project's chats keep a
+   * manual list per window (saved with the layout); items never moved keep the recency order; nothing is archived or deleted.
+   */
+  moveManual(list: { kind: 'projects' } | { kind: 'quick' } | { kind: 'chats'; projectId: string }, visible: readonly string[], id: string, to: MoveTo): void;
   /** ticket 66: a new chat in this project (focuses the project's window when another window holds it). */
   newChatInProject(projectId: string): Promise<void>;
   /**
@@ -325,11 +342,23 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     const timer = setTimeout(() => done(false), RENDERER.newChatInBootWaitMs);
   });
 
+  /** ticket 298: Pinned's order is the host's (pinRank), so every window agrees; the new order shows at once and is restored if the host refuses. */
+  const movePinnedTo = async (projectId: string, to: MoveTo): Promise<void> => {
+    const pinned = Object.values(get().projects).filter((p) => p.pinned && isListedProject(p)).sort(byPinRank).map((p) => p.id);
+    const moved = moveWithin(pinned, [], projectId, to);
+    if (!moved) return;
+    const order = applyManualOrder(pinned, moved);
+    const before = get().projects;
+    set((s) => ({ projects: { ...s.projects, ...Object.fromEntries(order.map((id, i) => [id, { ...s.projects[id]!, pinRank: i + 1 }])) } }));
+    const out = await client.call('project.reorderPinned', { ids: order }).catch(fail("Couldn't reorder pinned projects"));
+    if (out) set((s) => ({ projects: { ...s.projects, ...Object.fromEntries(out.map((p) => [p.id, p])) } }));
+    else set({ projects: before });
+  };
+
   const openProject = async (projectId: string) => {
     set((s) => ({
       activeProjectId: projectId,
-      // ticket 66: the project in front is expanded in the sidebar (a quick chat has no list to expand).
-      ...(!isQuickChat(s.projects[projectId]) && !s.nav.expanded.includes(projectId) ? { nav: { ...s.nav, expanded: [...s.nav.expanded, projectId] } } : {}),
+      // ticket 295: the project in front is the sidebar's "This project" (always open); it is not added to the expanded list of Other projects.
       view: 'chat',
       draft: { ...s.draft, ...draftDefaults(s, projectId) },
       // A quick chat joins the window only while in front; it never gets a strip tab (a sandbox project does).
@@ -408,7 +437,10 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   const createSession = async (opts: { as?: ChatSurface } = {}): Promise<Session | null> => {
     const s = get();
     if (!s.activeProjectId || !s.draft.profileId) return null;
-    const kind = s.profiles.find((p) => p.id === s.draft.profileId)?.provider ?? 'claude';
+    const draftProfile = s.profiles.find((p) => p.id === s.draft.profileId);
+    const kind = draftProfile?.provider ?? 'claude';
+    // ticket 275: an Antigravity chat starts in `ask` with no model flag, whatever a previous draft left in the chips.
+    const agy = isAntigravity(draftProfile);
     // ticket 115: Claude chats of a "Terminal" project open as the real CLI (Gemini chats keep the chat view).
     const inTerminal = kind === 'claude' && (opts.as ?? surfaceForProject(s.activeProjectId)) === 'terminal';
     try {
@@ -417,8 +449,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         profileId: s.draft.profileId,
         // Gemini parity: the session runs the draft profile's CLI (a Gemini profile → a Gemini session).
         kind,
-        permissionMode: s.draft.mode,
-        ...(s.draft.model ? { model: s.draft.model } : {}),
+        permissionMode: agy ? 'ask' : s.draft.mode,
+        ...(s.draft.model && !agy ? { model: s.draft.model } : {}),
         // ticket 115: no SDK process: the terminal's `claude --session-id` starts the conversation.
         ...(inTerminal ? { deferStart: true } : {}),
       });
@@ -437,6 +469,17 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       failSend("Couldn't start the chat")(e);
       return null;
     }
+  };
+
+  /** ticket 275: Home has no project to host the terminal, so a throwaway sandbox does (a quick chat, archived like any idle one). */
+  const startAntigravity = async (): Promise<Session | null> => {
+    if (!get().activeProjectId) {
+      const p = await client.call('project.createSandbox', {}).catch(fail("Couldn't open Antigravity"));
+      if (!p) return null;
+      set((st) => ({ projects: { ...st.projects, [p.id]: p } }));
+      await openProject(p.id);
+    }
+    return createSession({ as: 'chat' });
   };
 
   /** A CLI's own sign-in in a built-in terminal (in a new sandbox when no project is open: Home has none). */
@@ -819,16 +862,21 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         fail(pinned ? "Couldn't pin the project" : "Couldn't unpin the project")(e);
       }
     },
-    async movePinnedProject(projectId, delta) {
-      const order = Object.values(get().projects).filter((p) => p.pinned && isListedProject(p)).sort(byPinRank).map((p) => p.id);
-      const at = order.indexOf(projectId);
-      const to = at + delta;
-      if (at < 0 || to < 0 || to >= order.length) return;
-      order.splice(at, 1);
-      order.splice(to, 0, projectId);
-      set((s) => ({ projects: { ...s.projects, ...Object.fromEntries(order.map((id, i) => [id, { ...s.projects[id]!, pinRank: i + 1 }])) } }));
-      const out = await client.call('project.reorderPinned', { ids: order }).catch(fail("Couldn't reorder pinned projects"));
-      if (out) set((s) => ({ projects: { ...s.projects, ...Object.fromEntries(out.map((p) => [p.id, p])) } }));
+    movePinnedProject: (projectId, delta) => movePinnedTo(projectId, delta < 0 ? 'up' : 'down'),
+    movePinnedProjectTo: movePinnedTo,
+    moveManual(list, visible, id, to) {
+      set((s) => {
+        const bucket = list.kind === 'chats' ? list.projectId : 'quick';
+        const cur = list.kind === 'projects' ? s.nav.order.projects : (s.nav.order.chats[bucket] ?? []);
+        const next = moveWithin(visible, cur, id, to);
+        if (!next) return {};
+        const pruned = pruneManual(next, (x) => (list.kind === 'chats' ? s.sessions[x] !== undefined : s.projects[x] !== undefined));
+        if (list.kind === 'projects') return { nav: { ...s.nav, order: { ...s.nav.order, projects: pruned } } };
+        const chats = { ...s.nav.order.chats, [bucket]: pruned };
+        const keys = Object.keys(chats);
+        for (const k of keys.slice(0, Math.max(0, keys.length - SIDEBAR_NAV.manualProjectsMax))) delete chats[k];
+        return { nav: { ...s.nav, order: { ...s.nav.order, chats } } };
+      });
     },
     async newChatInProject(projectId) {
       // ticket 76: same open rule as every other surface. ticket 104: a project shown in another window (or opened in a new
@@ -848,6 +896,16 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     selectSession,
     newSession,
     newClaudeTerminal: () => newSession({ as: 'terminal' }),
+    startAntigravity,
+    newAntigravityChat: async () => {
+      const list = get().profiles.filter((p) => isAntigravity(p));
+      const last = usePrefs.getState().lastProfileId;
+      const pick = list.find((p) => p.id === last) ?? list[0];
+      if (!pick) return;
+      await newSession();
+      set((st) => ({ draft: { ...st.draft, profileId: pick.id, model: null } }));
+      rememberProfile(get().activeProjectId, pick.id);
+    },
     openChatTerminal,
     newChat,
     async bringProjectHere(projectId) {
@@ -1252,6 +1310,46 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       }
       if (opts?.composer) set((st) => ({ composerFocus: st.composerFocus + 1 }));
     },
+    moveTab(dir, pane = 'main') {
+      const s = get();
+      const pid = s.activeProjectId;
+      const swap = <T,>(list: readonly T[], at: number): T[] | null => {
+        const to = at + dir;
+        if (at < 0 || to < 0 || to >= list.length) return null;
+        const out = [...list];
+        [out[at], out[to]] = [out[to]!, out[at]!];
+        return out;
+      };
+      if (pane === 'panel' && pid && s.rightPanel.tab === 'terminal') {
+        const id = document.querySelector('[data-close-pane="panel"] [role="tab"][aria-selected="true"][data-tab-id]')?.getAttribute('data-tab-id');
+        const tabs = s.terminals[pid] ?? [];
+        const next = id ? swap(tabs, tabs.findIndex((t) => t.id === id)) : null;
+        if (next) set((st) => ({ terminals: { ...st.terminals, [pid]: next } }));
+        return;
+      }
+      if (!pid) return;
+      const cols = columnsOf(s.columns, pid, s.activeSessionByProject[pid] ?? null);
+      if (cols.slots.length > 1) {
+        const slots = swap(cols.slots, cols.focus);
+        if (slots) {
+          const weights = cols.weights ? swap(cols.weights, cols.focus) : null;
+          set((st) => ({ columns: { ...st.columns, [pid]: { ...cols, slots, focus: cols.focus + dir, ...(weights ? { weights } : {}) } } }));
+        }
+        return;
+      }
+      const strip = stripOrder(s);
+      const at = strip.indexOf(pid);
+      const to = strip[at + dir];
+      if (at < 0 || to === undefined) return;
+      set((st) => {
+        const ids = [...st.windowProjectIds];
+        const i = ids.indexOf(pid);
+        const j = ids.indexOf(to);
+        if (i < 0 || j < 0) return {};
+        [ids[i], ids[j]] = [ids[j]!, ids[i]!];
+        return { windowProjectIds: ids };
+      });
+    },
     moveColumnFocus(dir) {
       const s = get();
       const pid = s.activeProjectId;
@@ -1426,7 +1524,14 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         fail("Couldn't switch the account")(e);
       }
     },
-    signInAccount: (accountId) => openLaunchTab({ type: 'account-login', accountId }),
+    // ticket 274: one sign-in tab per account: pressing Sign in again brings that tab back instead of adding "Sign in 2".
+    signInAccount: async (accountId) => {
+      for (const [pid, tabs] of Object.entries(get().terminals)) {
+        const tab = tabs.find((t) => t.launch?.type === 'account-login' && t.launch.accountId === accountId && t.launch.logout !== true);
+        if (tab && pid === get().activeProjectId) { set({ rightPanel: { open: true, tab: 'terminal' } }); return tab.id; }
+      }
+      return openLaunchTab({ type: 'account-login', accountId });
+    },
     signOutAccount: (accountId) => openLaunchTab({ type: 'account-login', accountId, logout: true }),
     openPanel: (tab) => set({ rightPanel: { open: true, tab } }),
     openUrlInPanel(projectId, url) {

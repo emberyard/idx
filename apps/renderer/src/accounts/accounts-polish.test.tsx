@@ -7,6 +7,7 @@ import { createFakeHost } from '../test/fakeHost';
 import { makeMessage, makeProfile, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { useAccountMeta } from './meta';
+import { useSignIn } from './signin';
 import { UsageWarning } from './UsageWarning';
 
 const FUTURE = Date.now() + 3 * 3_600_000;
@@ -47,7 +48,7 @@ function host(extra: Record<string, (p: never) => unknown> = {}) {
 }
 const open = (client: ReturnType<typeof createFakeHost>) => renderWithIdx(<SettingsView />, { client, state: { view: 'settings', settingsSection: 'profiles' } });
 
-afterEach(() => useAccountMeta.setState({ details: {}, usage: {}, loaded: false }));
+afterEach(() => { useAccountMeta.setState({ details: {}, usage: {}, loaded: false }); useSignIn.setState({ byAccount: {} }); });
 
 describe('ticket 78: Settings ▸ Accounts polish', () => {
   it('renames a built-in account in place; the plan auto label stays as the subtitle; the usage meter shows each window', async () => {
@@ -57,6 +58,7 @@ describe('ticket 78: Settings ▸ Accounts polish', () => {
     expect(await within(row).findByTestId('account-auto-label')).toHaveTextContent('Claude · Max · me@example.com');
     expect(await within(row).findByRole('meter', { name: 'Current session usage' })).toHaveAttribute('aria-valuenow', '42');
     expect(within(row).getByRole('meter', { name: 'This week usage' })).toHaveAttribute('aria-valuenow', '61');
+    expect(within(row).getByTestId('usage-asof')).toHaveTextContent(/^As last reported at /); // ticket 198
     await user.click(within(row).getByRole('button', { name: 'Rename Personal' }));
     const field = within(row).getByRole('textbox', { name: 'Rename Personal' });
     await user.clear(field);
@@ -66,14 +68,16 @@ describe('ticket 78: Settings ▸ Accounts polish', () => {
 
   it('a signed-in account shows "Signed in" with Switch account / Sign out (the CLI\'s own logout); a signed-out one shows Sign in', async () => {
     const { client } = host();
-    const { user, store } = renderWithIdx(<SettingsView />, { client, state: { view: 'settings', settingsSection: 'profiles', activeProjectId: 'p1' } });
+    const { user } = renderWithIdx(<SettingsView />, { client, state: { view: 'settings', settingsSection: 'profiles', activeProjectId: 'p1' } });
     const signedIn = await screen.findByRole('button', { name: 'Signed in: Personal' });
     expect(screen.queryByRole('button', { name: 'Sign in Personal' })).toBeNull();
     expect(await screen.findByRole('button', { name: 'Sign in Gemini' })).toBeInTheDocument();
     await user.click(signedIn);
     expect(await screen.findByRole('menuitem', { name: /Switch account/ })).toBeInTheDocument();
     await user.click(screen.getByRole('menuitem', { name: /Sign out/ }));
-    await waitFor(() => expect(store.getState().terminals.p1?.at(-1)?.launch).toEqual({ type: 'account-login', accountId: 'personal', logout: true }));
+    // ticket 274: the sign-out runs in a terminal inside the row (Settings hides the project panel), not in a hidden tab.
+    await waitFor(() => expect(useSignIn.getState().byAccount.personal).toMatchObject({ mode: 'logout', phase: 'running' }));
+    expect(await screen.findByTestId('signin-panel')).toBeInTheDocument();
   });
 
   it('adds a custom endpoint from the Ollama preset: Check lists the served models, "Use these" fills Models, Local is not metered', async () => {
@@ -97,6 +101,17 @@ describe('ticket 78: Settings ▸ Accounts polish', () => {
     expect(client.calls).toContainEqual({ method: 'account.create', params: { kind: 'claude-custom', label: 'Custom endpoint (gateway / local models)', config: {
       baseUrl: 'http://localhost:11434', authToken: 'ollama', endpointMode: 'local', authHeader: 'bearer', models: 'qwen3-coder:latest, gpt-oss:20b',
     } } });
+  });
+});
+
+describe('ticket 198: accounts with no plan limit say why in one line', () => {
+  it('a per-token Claude account shows the reason instead of usage bars', async () => {
+    const { client, list } = host({ 'account.status': (p: { id: string }) => ({ id: p.id, state: 'configured', checkedAt: 1 }) as never });
+    list.push(makeProfile({ id: 'k', label: 'Work key', kind: 'claude-api-key', metered: true }));
+    open(client);
+    const row = (await screen.findByText('Work key', { selector: '[data-testid="account-name"]' })).closest('[data-account]') as HTMLElement;
+    expect(await within(row).findByTestId('usage-style-note')).toHaveTextContent(/Pay per token/);
+    expect(within(row).queryByTestId('usage-meter')).toBeNull();
   });
 });
 

@@ -1,24 +1,24 @@
 import { useEdgeFadeY } from '../lib/useEdgeFade';
 import { openShortcutsGuide } from '../keys/guideStore';
 import { hintShortcut } from '../keys/hints';
-import { DAY_MS, keysFor, LISTS, RENDERER, SHORTCUT_LEARNING } from '#config';
-import { Archive, ChevronDown, FlaskConical, FolderPlus, House, Keyboard, LayoutList, Settings, SquarePen } from 'lucide-react';
-import { type ReactNode, useEffect, useMemo, useRef } from 'react';
+import { keysFor, SHORTCUT_LEARNING } from '#config';
+import { Archive, ChevronDown, House, Keyboard, Settings, SquarePen } from 'lucide-react';
+import { type ReactNode, useEffect, useRef } from 'react';
 import { useArchive } from '../archive/useArchive';
 import { cn } from '../lib/cn';
 import { formatShortcut } from '../lib/format';
 import { useFolderDrop } from '../lib/useFolderDrop';
-import { useNow } from '../lib/useNow';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadAllSessions } from '../store/hydrate';
-import { chatSections, focusedProjectId, projectChats, projectLabel, selectActiveSessionId, sidebarSections } from '../store/selectors';
+import { focusedProjectId, projectLabel, thisProjectId } from '../store/selectors';
 import { Button, IconButton, Tooltip, Truncate } from '../ui';
 import { PlaceIcon } from '../shell/PlaceIcon';
 import { placeNoun } from '../shell/placeMenu';
 import { ChatsList } from './ChatsList';
-import { ProjectRow, ShowAllChats } from './ProjectRow';
-import { SessionRow } from './SessionRow';
-import { SidebarHold, useSidebarHold, useStableOrder } from './stableOrder';
+import { NeedsYouRail } from './NeedsYouRail';
+import { OtherProjects } from './OtherProjects';
+import { SidebarHold, useSidebarHold } from './stableOrder';
+import { ThisProject } from './ThisProject';
 import { WindowsTip } from './WindowsTip';
 import { UpdateFooter } from '../shell/UpdateFooter';
 
@@ -35,14 +35,15 @@ function NavItem({ icon, label, keys, current, onClick }: { icon: ReactNode; lab
 }
 
 /**
- * ticket 76 sidebar. A main window: Home and New chat, then **Pinned** projects (manual order), **Active** projects (open in
- * any window, waiting on you, working, or used in the last `LISTS.activeDays` days; capped) and "All projects…" (the
- * project browser), then Quick chats. A project's own window: a compact switcher (the project's name ▾ opens the project
- * browser), that project's chats only, and Quick chats collapsed at the bottom. Rows never move under the pointer
- * (stableOrder.ts). `rail` is kept for callers that still pass one.
+ * ticket 295 sidebar (design: Confluence: How it works > Sidebar navigation). Top to bottom: Home and New chat, NEEDS YOU
+ * (only when a chat in any project waits), THIS PROJECT (the one in front: pinned and recent chats, New chat), OTHER PROJECTS
+ * (one closed line each, a fold; "Projects" when none is in front), QUICK CHATS (a fold), then Archived, Settings and Shortcuts.
+ * A project's own window (ticket 76) swaps Home / New chat for a switcher (the project's name opens the project browser) and
+ * has no Other projects: one project, one window. Rows never move under the pointer (stableOrder.ts).
  */
-export function Sidebar({ rail }: { rail?: ReactNode }) {
+export function Sidebar() {
   const focused = useIdx(focusedProjectId);
+  const current = useIdx(thisProjectId);
   const onHome = useIdx((s) => s.activeProjectId === null && s.view === 'chat');
   const actions = useActions();
   const client = useClient();
@@ -67,12 +68,15 @@ export function Sidebar({ rail }: { rail?: ReactNode }) {
             <NavItem icon={<SquarePen aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="New chat" keys={keysFor('chat.new')} current={false} onClick={() => void actions.newChat()} />
           </div>
         )}
-        {rail}
+        <NeedsYouRail />
         {/* ticket 82: rows scrolled under Home / New chat fade out instead of showing half a row under a hard edge. */}
         <div ref={scroller} onScroll={scrollFade.onScroll} data-fade={scrollFade.fade === 'none' ? undefined : scrollFade.fade}
           className="edge-fade-y min-h-0 flex-1 overflow-y-auto px-2 py-2">
           <div>
-            {focused ? <FocusedProjectChats projectId={focused} /> : <ProjectSections />}
+            <div className="flex flex-col gap-3">
+              {current ? <ThisProject projectId={current} header={!focused} /> : null}
+              {focused ? null : <OtherProjects currentId={current} />}
+            </div>
             <div className="mt-3 border-t border-sidebar-border pt-2"><ChatsList /></div>
           </div>
         </div>
@@ -120,79 +124,6 @@ function ArchivedEntry() {
   );
 }
 
-function SectionHeader({ label, children }: { label: string; children?: ReactNode }) {
-  return (
-    <div className="flex h-control-sm items-center gap-1 pl-2.5 pr-1">
-      <h2 className="group-label flex-1 text-sidebar-muted-foreground">{label}</h2>
-      {children}
-    </div>
-  );
-}
-
-/** ticket 76 main window: Pinned, Active and "All projects…". */
-function ProjectSections() {
-  const actions = useActions();
-  const now = useNow(RENDERER.ageTickMs);
-  const projects = useIdx((s) => s.projects);
-  const sessions = useIdx((s) => s.sessions);
-  const pendingArchive = useIdx((s) => s.pendingArchive);
-  const attention = useIdx((s) => s.attention);
-  const here = useIdx((s) => s.windowProjectIds);
-  const openByWindow = useIdx((s) => s.openByWindow);
-  // Activity windows are in days: re-evaluate membership on a slow tick, not every age tick.
-  const day = Math.floor(now / LISTS.resortIdleMs);
-  const sections = useMemo(() => sidebarSections(
-    { projects, sessions, pendingArchive, attention },
-    { here: new Set(here), anywhere: new Set(Object.values(openByWindow).flat()) },
-    day * LISTS.resortIdleMs,
-    { days: LISTS.activeDays, cap: LISTS.sidebarActiveProjects, dayMs: DAY_MS },
-  ), [projects, sessions, pendingArchive, attention, here, openByWindow, day]);
-  const activeOrder = useStableOrder(useMemo(() => sections.active.map((i) => i.project.id), [sections.active]));
-  const pinned = sections.pinned.map((i) => i.project);
-  const active = activeOrder.flatMap((id) => { const p = projects[id]; return p ? [p] : []; });
-  const hiddenCount = sections.total - pinned.length - active.length;
-  return (
-    <div className="flex flex-col gap-3">
-      {pinned.length > 0 ? (
-        <section aria-label="Pinned" className="flex flex-col gap-0.5">
-          <SectionHeader label="Pinned" />
-          <ul aria-label="Pinned projects" className="flex flex-col gap-0.5">
-            {pinned.map((p, i) => <ProjectRow key={p.id} project={p} now={now} pin={{ first: i === 0, last: i === pinned.length - 1 }} />)}
-          </ul>
-        </section>
-      ) : null}
-      <section aria-label="Active" className="flex flex-col gap-0.5">
-        <SectionHeader label={pinned.length > 0 ? 'Active' : 'Projects'}>
-          {/* ticket 109: a project needs no folder of yours: a sandbox is one the app keeps for you (Keep it later to move it out). */}
-          <Tooltip label="New sandbox" keys={keysFor('sandbox.new')}>
-            <IconButton label="New sandbox" size="xs" variant="ghost-muted" onClick={() => void actions.newSandbox()}><FlaskConical /></IconButton>
-          </Tooltip>
-          <Tooltip label="Add folder as project" keys={keysFor('project.open')}>
-            <IconButton label="Add folder as project" size="xs" variant="ghost-muted" onClick={() => void actions.addFolder()}><FolderPlus /></IconButton>
-          </Tooltip>
-        </SectionHeader>
-        {sections.total === 0 ? (
-          <p className="px-2.5 py-1 text-xs text-sidebar-subtle-foreground">Add a folder ({formatShortcut(keysFor('project.open'))}) or drop one here, or start a sandbox ({formatShortcut(keysFor('sandbox.new'))}).</p>
-        ) : active.length === 0 ? (
-          <p className="px-2.5 py-1 text-xs text-sidebar-subtle-foreground">Nothing active in the last {LISTS.activeDays} days.</p>
-        ) : (
-          <ul aria-label="Active projects" className="flex flex-col gap-0.5">
-            {active.map((p) => <ProjectRow key={p.id} project={p} now={now} />)}
-          </ul>
-        )}
-        {sections.total > 0 ? (
-          <button type="button" data-all-projects onClick={() => actions.openBrowser({ kind: 'projects' })}
-            className="flex h-control-sm items-center gap-1.5 rounded-md px-2.5 text-xs text-sidebar-muted-foreground transition-quick hover:bg-sidebar-row-hover hover:text-sidebar-foreground">
-            <LayoutList aria-hidden className="size-icon-sm" />
-            <span className="flex-1 text-left">All projects…</span>
-            <span className="tabular-nums text-sidebar-subtle-foreground">{hiddenCount > 0 ? `${sections.total} · ${hiddenCount} more` : sections.total}</span>
-          </button>
-        ) : null}
-      </section>
-    </div>
-  );
-}
-
 /** ticket 76 a project's own window: the project's name ▾ (opens the project browser) and its New chat. */
 function ProjectSwitcher({ projectId }: { projectId: string }) {
   const actions = useActions();
@@ -208,41 +139,6 @@ function ProjectSwitcher({ projectId }: { projectId: string }) {
       </button>
       <NavItem icon={<SquarePen aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label={`New chat in this ${placeNoun(project)}`} keys={keysFor('session.new')} current={false}
         onClick={() => void actions.newChatInProject(projectId)} />
-    </div>
-  );
-}
-
-/** ticket 76 a project's own window: its chats only (pinned, then active, capped; the rest in the chat browser). */
-function FocusedProjectChats({ projectId }: { projectId: string }) {
-  const actions = useActions();
-  const now = useNow(RENDERER.ageTickMs);
-  const sessions = useIdx((s) => s.sessions);
-  const pending = useIdx((s) => s.pendingArchive);
-  const attention = useIdx((s) => s.attention);
-  const activeSession = useIdx((s) => (s.activeProjectId === projectId ? selectActiveSessionId(s) : null));
-  const chats = useMemo(() => projectChats({ sessions, pendingArchive: pending }, projectId), [sessions, pending, projectId]);
-  const sections = useMemo(() => chatSections(chats, { attention }, activeSession, now, { days: LISTS.activeDays, cap: LISTS.sidebarProjectChats, dayMs: DAY_MS }),
-    [chats, attention, activeSession, now]);
-  const byId = useMemo(() => new Map(chats.map((x) => [x.id, x])), [chats]);
-  const pinnedIds = useStableOrder(useMemo(() => sections.pinned.map((x) => x.id), [sections.pinned]));
-  const order = useStableOrder(useMemo(() => sections.active.map((x) => x.id), [sections.active]));
-  const row = (id: string) => {
-    const x = byId.get(id);
-    return x ? <SessionRow key={x.id} session={x} now={now} active={activeSession === x.id} onSelect={() => void actions.openChat(projectId, x.id)} /> : null;
-  };
-  return (
-    <div className="flex flex-col gap-3" data-focused-project={projectId}>
-      {pinnedIds.length > 0 ? (
-        <section aria-label="Pinned chats" className="flex flex-col gap-0.5">
-          <SectionHeader label="Pinned" />
-          {pinnedIds.map(row)}
-        </section>
-      ) : null}
-      <section aria-label="Chats" className="flex flex-col gap-0.5">
-        <SectionHeader label="Chats" />
-        {chats.length === 0 ? <p className="px-2.5 py-1 text-xs text-sidebar-subtle-foreground">No chats yet.</p> : order.map(row)}
-        {chats.length > pinnedIds.length + order.length ? <ShowAllChats projectId={projectId} total={chats.length} /> : null}
-      </section>
     </div>
   );
 }

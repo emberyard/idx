@@ -7,6 +7,8 @@ import { LimitBanner } from '../chat/ChatStatus';
 import { lastAnswerMarkdown, transcriptMarkdown } from '../chat/transcriptMarkdown';
 import { useShortcuts } from '../keys/shortcuts';
 import { cycleChatWidth } from '../lib/readingWidth';
+import { cycleChatDetailLevel, setAllFolds } from '../chat/detailLevel';
+import { buildTimeline } from '../chat/timeline';
 import { copyText } from '../lib/clipboard';
 import { useSessionActions } from '../store/sessionActions';
 import { Transcript } from '../chat/Transcript';
@@ -31,6 +33,7 @@ import { pathsFromFiles } from '../composer/attachments';
 import { useEmptyChat } from './useEmptyChat';
 import { useDockFlip } from './useDockFlip';
 import { ChatTerminal, useChatTerminalTab } from '../chat/ChatTerminal';
+import { AntigravityChat, AntigravityStart, useIsAntigravityChat, useIsAntigravityDraft } from '../antigravity/AntigravityChat';
 
 export function ChatView() {
   const projectId = useIdx((s) => s.activeProjectId);
@@ -73,6 +76,10 @@ export function ChatView() {
     'transcript.jumpLatest': () => follow.jump(),
     // ticket 231: ⌃⌘W steps the chat width for this project (the width button's menu picks one).
     'chat.width': () => { cycleChatWidth(projectId); },
+    // ticket 247: Detail level (⌥⌘L) and Expand / Collapse all steps (⌥⌘E, ⇧⌥⌘E) for this chat.
+    'detail.cycle': () => { if (sessionId) cycleChatDetailLevel(sessionId); },
+    'folds.expandAll': () => { if (sessionId) setAllFolds(sessionId, buildTimeline(messages, working), true); },
+    'folds.collapseAll': () => { if (sessionId) setAllFolds(sessionId, buildTimeline(messages, working), false); },
     // ⌘F again while open re-focuses the field (the bar remounts on the nonce).
     'transcript.find': () => { if (sessionId && !empty) setFind((n) => n + 1); },
   }, focused);
@@ -95,6 +102,9 @@ export function ChatView() {
   const popped = useIdx((s) => (projectId ? poppedSession(s, projectId, sessionId) : null));
   // ticket 115: a chat shown as its terminal: the real `claude` CLI takes the transcript's and composer's place.
   const chatTerm = useChatTerminalTab(projectId, sessionId);
+  // ticket 275: an Antigravity chat is the real agy in a terminal (no transcript, no composer); its draft has a Start button instead.
+  const agyChat = useIsAntigravityChat(sessionId);
+  const agyDraft = useIsAntigravityDraft(sessionId);
   // Drop zone: files dropped anywhere on the chat column attach to the composer (the composer's own slab handles
   // drops on itself). Depth counter, because dragenter/leave fire for every child crossed.
   const [dragDepth, setDragDepth] = useState(0);
@@ -111,6 +121,14 @@ export function ChatView() {
   // it docks (Home → the new sandbox's transcript too): centred, the space below it grows as much as the
   // space above; a chat docks it. On Home the space below holds the recents.
   if (popped) return <div className="flex min-h-0 flex-1 flex-col"><PoppedOutStub view={popped} /></div>;
+  if (agyChat && projectId && sessionId) {
+    return (
+      <div data-placement="dock" className="relative flex min-h-0 flex-1 flex-col">
+        {inViewWindow ? null : <SessionHeader />}
+        <AntigravityChat projectId={projectId} sessionId={sessionId} />
+      </div>
+    );
+  }
   if (chatTerm && projectId) {
     return (
       <div data-placement="dock" className="relative flex min-h-0 flex-1 flex-col">
@@ -148,7 +166,7 @@ export function ChatView() {
       {!centred && sessionId ? <RewindPanel sessionId={sessionId} boundary={chatRoot} /> : null}
       {!centred && sessionId ? <LimitBanner sessionId={sessionId} /> : null}
       <div ref={composerSlot} data-testid="composer-slot">
-        <Composer {...(home ? { onLeave: (dir: 'first' | 'last') => recents.current?.focusEdge(dir) ?? false } : {})} />
+        {agyDraft ? <AntigravityStart /> : <Composer {...(home ? { onLeave: (dir: 'first' | 'last') => recents.current?.focusEdge(dir) ?? false } : {})} />}
       </div>
       <div ref={below} data-testid="chat-below" aria-hidden={home ? undefined : true}
         className={cn('min-h-0 basis-0', centred ? 'grow' : 'grow-0', home && 'overflow-y-auto')}>

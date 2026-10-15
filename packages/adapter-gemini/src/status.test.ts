@@ -77,8 +77,8 @@ describe('GeminiStatusTracker (agy patterns, strings from the agy 1.3.3 binary)'
 describe('status markers come from config', () => {
   it('backends compile the config lists (case-insensitive) and agy no longer runs on quiet time alone', () => {
     expect(geminiCliBackend.prompts.needsYou.map((r) => r.source)).toEqual([...GEMINI_STATUS_MARKERS.gemini.needsYou])
-    expect(agyBackend.prompts.working.map((r) => r.source)).toEqual([...GEMINI_STATUS_MARKERS.agy.working])
-    expect(agyBackend.prompts.needsYou.length).toBeGreaterThan(0)
+    // IDX-275: agy is terminal-only and passive: no screen text is matched for it (status = alive / bell / exited).
+    expect(agyBackend.prompts).toEqual({ needsYou: [], working: [], idlePrompt: [] })
     expect(compilePatterns({ needsYou: ['a\\?'], working: [], idlePrompt: [] }).needsYou[0]?.test('A?')).toBe(true)
   })
 })

@@ -47,17 +47,21 @@ export async function detectGeminiAuth(o: {
   hostEnv: Record<string, string | undefined>
   home: string
   readText?: ((path: string) => Promise<string>) | undefined
+  /** IDX-274: whether a file exists (the `.env` the CLI loads from `<home>/.gemini/.env`). Existence only, never its content. */
+  exists?: ((path: string) => Promise<boolean>) | undefined
+  /** IDX-274: which shell startup file mentions this variable NAME (`~/.zshrc`), if any. The value is never read out. */
+  mentionedIn?: ((name: string) => Promise<string | undefined>) | undefined
 }): Promise<GeminiAuthResult> {
   const env = { ...o.hostEnv, ...o.profileEnv }
-  if (set(o.profileEnv[GEMINI_CLI.apiKeyEnv])) return { auth: 'api-key', detail: `${GEMINI_CLI.apiKeyEnv} in the Gemini profile` }
-  if (set(o.hostEnv[GEMINI_CLI.apiKeyEnv])) return { auth: 'api-key', detail: `${GEMINI_CLI.apiKeyEnv} in the environment` }
+  if (set(o.profileEnv[GEMINI_CLI.apiKeyEnv])) return { auth: 'api-key', detail: `${GEMINI_CLI.apiKeyEnv} saved in this account's profile` }
+  if (set(o.hostEnv[GEMINI_CLI.apiKeyEnv])) return { auth: 'api-key', detail: `${GEMINI_CLI.apiKeyEnv} found in the environment IDX runs in (value not shown)` }
   if (env.GOOGLE_GENAI_USE_VERTEXAI === 'true' && (set(env.GOOGLE_CLOUD_PROJECT) || set(env.GOOGLE_API_KEY))) return { auth: 'vertex', detail: 'Vertex AI environment variables' }
   const geminiHome = set(env[GEMINI_CLI.homeEnv]) ? env[GEMINI_CLI.homeEnv]! : o.home
   const read = o.readText ?? ((p: string) => readFile(p, 'utf8'))
   const type = await read(join(geminiHome, GEMINI_CLI.settingsFile)).then(selectedAuthType, () => undefined)
   switch (type) {
     case 'oauth-personal': return { auth: 'google-login', detail: 'Google sign-in chosen in Gemini settings' }
-    case 'gemini-api-key': return { auth: 'api-key', detail: 'API key chosen in Gemini settings (key in ~/.gemini/.env or the shell)' }
+    case 'gemini-api-key': return { auth: 'api-key', detail: await apiKeySource(geminiHome, o) }
     case 'vertex-ai': return { auth: 'vertex', detail: 'Vertex AI chosen in Gemini settings' }
     case 'gateway': return { auth: 'gateway', detail: 'API gateway chosen in Gemini settings' }
     case 'compute-default-credentials': return { auth: 'google-login', detail: 'Cloud Shell / ADC credentials chosen in Gemini settings' }
@@ -67,3 +71,19 @@ export async function detectGeminiAuth(o: {
 
 /** "0.63.0" from `gemini --version`. */
 export const parseGeminiVersion = (stdout: string): string | undefined => /\d+\.\d+\.\d+[\w.-]*/.exec(stdout)?.[0]
+
+/**
+ * IDX-274: where the key behind "API key chosen in Gemini settings" is, said as a fact IDX checked (docs, geminicli.com
+ * authentication: the CLI loads the first `.env` it finds searching up from the working folder, then `~/.gemini/.env`; a
+ * variable can also be exported from a shell startup file). This app's environment was already ruled out by the caller.
+ * Never reads a key: `.env` by existence, shell files for the variable's NAME only.
+ */
+async function apiKeySource(geminiHome: string, o: { home: string; exists?: ((p: string) => Promise<boolean>) | undefined; mentionedIn?: ((name: string) => Promise<string | undefined>) | undefined }): Promise<string> {
+  const env = join(geminiHome, '.gemini', '.env')
+  if (o.exists && await o.exists(env)) return `API key chosen in Gemini settings; a ${tilde(env, o.home)} file exists (its content is not read)`
+  const file = o.mentionedIn ? await o.mentionedIn(GEMINI_CLI.apiKeyEnv) : undefined
+  if (file) return `API key chosen in Gemini settings; ${GEMINI_CLI.apiKeyEnv} is set in ${file}, but IDX was not given it, so a chat started here may not see it (save the key in Settings ▸ Accounts)`
+  return `API key chosen in Gemini settings; no ${GEMINI_CLI.apiKeyEnv} found in IDX's environment or in ${tilde(env, o.home)}`
+}
+
+const tilde = (p: string, home: string): string => (p === home ? '~' : p.startsWith(`${home}/`) ? `~${p.slice(home.length)}` : p)

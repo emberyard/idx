@@ -70,7 +70,7 @@ export function registerCoreHandlers(
   // IDX-68 Accounts.
   // IDX-98: a new account, or one whose sign-in settings changed, gets its model list warmed in the background.
   server.handle('account.create', async (p) => {
-    const a = await s.profiles.create(p.kind, p.label, p.config);
+    const a = await s.profiles.create(p.kind, p.label, p.config, p.sharing);
     void s.accounts?.warm([a.id]);
     return a;
   });
@@ -80,10 +80,50 @@ export function registerCoreHandlers(
     return a;
   });
   server.handle('account.delete', (p) => { s.profiles.delete(p.id); s.accounts?.forget(p.id); return ok; });
+  server.handle('account.info', (p) => {
+    if (!s.accounts) throw new Error('Account checks are not available in this host');
+    return s.accounts.info(p.id);
+  });
+  server.handle('account.setNote', (p) => { s.profiles.setNote(p.id, p.note); return ok; });
+  server.handle('account.validateFolder', (p) => s.profiles.validateFolder(p.provider, p.path, p.selfId));
+  server.handle('account.sharing', (p) => {
+    if (!s.accounts) throw new Error('Account checks are not available in this host');
+    return s.accounts.sharing(p.id);
+  });
+  server.handle('account.setSharing', (p) => {
+    if (!s.accounts) throw new Error('Account checks are not available in this host');
+    return s.accounts.setSharing(p.id, p.mode, p.selected ?? []);
+  });
+  server.handle('account.relinkShare', (p) => {
+    if (!s.accounts) throw new Error('Account checks are not available in this host');
+    return s.accounts.relinkShare(p.id, p.item, p.replace === true);
+  });
+  server.handle('account.revealFolder', async (p) => {
+    if (!s.accounts) throw new Error('Account checks are not available in this host');
+    await s.accounts.revealFolder(p.id);
+    return ok;
+  });
+  server.handle('account.folderState', (p) => {
+    if (!s.accounts) throw new Error('Account checks are not available in this host');
+    return s.accounts.folderState(p.id);
+  });
+  server.handle('account.revealRetired', async (p) => {
+    if (!s.accounts) throw new Error('Account checks are not available in this host');
+    await s.accounts.revealRetired(p.path);
+    return ok;
+  });
+  server.handle('account.retiredFolders', () => s.profiles.retired());
+  server.handle('account.deleteFolder', async (p) => { await s.profiles.deleteRetired(p.path, p.confirmName, p.iMadeIt === true); return ok; });
+  server.handle('account.dismissFolder', (p) => { s.profiles.dismissRetired(p.path); return ok; });
   server.handle('account.consent', (p) => s.profiles.consent(p.id, p.projectId));
   server.handle('account.status', (p) => {
     if (!s.accounts) throw new Error('Account checks are not available in this host');
-    return s.accounts.status(p.id);
+    return s.accounts.status(p.id, p.patient === true);
+  });
+  server.handle('account.lastStatus', () => s.accounts?.lastStatus() ?? []);
+  server.handle('account.diagnose', (p) => {
+    if (!s.accounts) throw new Error('Account checks are not available in this host');
+    return s.accounts.diagnose(p.id);
   });
   // IDX-78: usage per account (last known), the per-account model list for the picker, the custom endpoint Check.
   server.handle('account.usage', () => s.accounts?.usage() ?? []);

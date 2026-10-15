@@ -14,7 +14,10 @@
 //   3. no "Updated from terminal" for the CLI's own rows, before or after the live read-back of the real transcript;
 //   4. hook lines are one collapsed quiet row, never a bubble;
 //   5. no "$" on a subscription chat (header or turns);
-//   6. pasted images read "Screenshot N", the thumbnail loads, a click enlarges it.
+//   6. pasted images read "Screenshot N", the thumbnail loads, a click enlarges it;
+//   8. folds (ticket 244): a seeded turn with a failed step, edits, thinking and a subagent: the closed row names steps / failures / files,
+//      opening shows the failed step, what was opened survives a chat switch and a reload, every header is a labelled button with
+//      aria-expanded, no overflow from 720 to 3840 wide; 2560x1440 at 2x captures (closed, opened) go to outDir.
 // Captures (both themes) and results JSON go to outDir. Exit 0 only when every check passes.
 import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -87,6 +90,32 @@ try {
   msg('chat-a', 'u-5', 'user', [{ type: 'text', text: 'what can you do' }]);
   msg('chat-a', 'msg-3', 'assistant', [{ type: 'thinking', text: 'Keep it short.' }, { type: 'text', text: 'Quite a lot. A long line follows: ' + 'averyveryverylongwordwithoutanybreaks'.repeat(8) }]);
   msg('chat-a', 'turn:4', 'system', [usage(4)]);
+  // ticket 244: a turn with a failed step, two edits, thinking and a subagent call, for the fold checks.
+  const seedFoldChat = (cid, title, p) => {
+  sess(cid, named.id, title);
+  const tu = (id, name, input) => ({ type: 'tool_use', id, name, input });
+  const tr = (id, output, isError = false) => ({ type: 'tool_result', id, output, isError });
+  msg(cid, p + '-u1', 'user', [{ type: 'text', text: 'make the tests pass' }]);
+  msg(cid, p + '-a1', 'assistant', [
+    { type: 'thinking', text: 'The test run fails on one case.\n\nRead the file, fix the off-by-one, run again.' },
+    tu(p + '-t1', 'Bash', { command: 'pnpm test', description: 'Run the tests' }),
+    tu(p + '-t2', 'Read', { file_path: '/repo/src/count.ts' }),
+    tu(p + '-t3', 'Edit', { file_path: '/repo/src/count.ts', old_string: 'i <= n', new_string: 'i < n' }),
+    tu(p + '-t4', 'Edit', { file_path: '/repo/src/count.test.ts', old_string: 'toBe(4)', new_string: 'toBe(3)' }),
+    tu(p + '-t5', 'Bash', { command: 'pnpm build', description: 'Build it' }),
+    tu(p + '-t6', 'Agent', { subagent_type: 'Explore', description: 'Look for other loops', prompt: 'find loops' }),
+  ]);
+  msg(cid, 'tool:' + p + '-t1', 'tool', [tr(p + '-t1', 'Exit code 1\n3 tests failed: count.test.ts', true)]);
+  msg(cid, 'tool:' + p + '-t2', 'tool', [tr(p + '-t2', '     1\texport const count = (n: number) => { for (let i = 0; i <= n; i++) {} }')]);
+  msg(cid, 'tool:' + p + '-t3', 'tool', [tr(p + '-t3', 'ok')]);
+  msg(cid, 'tool:' + p + '-t4', 'tool', [tr(p + '-t4', 'ok')]);
+  msg(cid, 'tool:' + p + '-t5', 'tool', [tr(p + '-t5', 'Exit code 0\nAll tests passed')]);
+  msg(cid, 'tool:' + p + '-t6', 'tool', [tr(p + '-t6', 'No other loops found.')]);
+  msg(cid, p + '-a2', 'assistant', [{ type: 'text', text: 'Fixed the off-by-one in count.ts; the tests pass now.' }]);
+  msg(cid, 'turn:' + p, 'system', [{ type: 'worked', durationMs: 94000, toolCount: 6 }, usage(5), { type: 'files_changed', files: [{ path: '/repo/src/count.ts', add: 1, del: 1 }, { path: '/repo/src/count.test.ts', add: 1, del: 1 }] }]);
+  };
+  seedFoldChat('chat-folds', 'fold test chat', 'f');
+  seedFoldChat('chat-level', 'level test chat', 'l');
   // A chat whose real transcript (redacted fixture) was compacted by IDX's own /compact: read back live on send.
   const projReal = realpathSync(named.path);
   const tdir = join(DIR, 'home', '.claude', 'projects', ckey(projReal));
@@ -182,6 +211,90 @@ try {
   const raw = JSON.stringify(b.messages);
   check('3 live read-back after /compact: no "Updated from terminal" marker, no <local-command-stdout>, no summary row',
     !b.messages.some((m) => m.parts.some((p) => p.type === 'synced')) && !/local-command|being continued/.test(raw), b.messages.map((m) => `${m.role}:${m.id}`));
+
+  // 8. folds (ticket 244): closed row labels, the failed step, memory across a chat switch and a reload, headers, widths, captures.
+  await M.eval(`[...document.querySelectorAll('[data-chat-row] button')].find((b) => /fold test chat/i.test(b.innerText))?.click()`);
+  await until('fold chat open', () => M.eval(`/make the tests pass/.test(document.querySelector('[role=log]')?.innerText ?? '')`));
+  await sleep(600);
+  const FOLDS_PROBE = `(() => {
+    const log = document.querySelector('[role=log]');
+    const heads = [...log.querySelectorAll('button[aria-expanded]')];
+    return {
+      heads: heads.map((b) => ({ name: (b.innerText || '').replace(/\\s+/g, ' ').trim().slice(0, 60), open: b.getAttribute('aria-expanded') === 'true', chevronFirst: b.firstElementChild?.hasAttribute('data-fold-chevron') ?? false, label: b.getAttribute('aria-label'), h: Math.round(b.getBoundingClientRect().height) })),
+      work: (log.querySelector('[data-work-label]')?.innerText ?? '').replace(/\\s+/g, ' ').trim(),
+      failedStepOpen: !!log.querySelector('[data-tool-step][data-status=error] ~ *, [data-tool-step][data-status=error] [data-output][data-error]'),
+      failedText: /3 tests failed/.test(log.innerText),
+      overflow: log.scrollWidth > log.clientWidth + 1 || document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
+      clipped: heads.filter((b) => b.scrollWidth > b.clientWidth + 1 && getComputedStyle(b.querySelector('.truncate') ?? b).textOverflow !== 'ellipsis').length,
+    };
+  })()`;
+  const dpr2 = async (w, h, name) => {
+    await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:${w},height:${h}})`); await sleep(900);
+    await M.send('Emulation.setDeviceMetricsOverride', { width: 0, height: 0, deviceScaleFactor: 2, mobile: false });
+    await sleep(500); await M.shot(join(OUT, name));
+    await M.send('Emulation.setDeviceMetricsOverride', { width: 0, height: 0, deviceScaleFactor: 1, mobile: false });
+  };
+  await theme('light'); await sleep(300);
+  const closed = await M.eval(FOLDS_PROBE);
+  check('8 folds: the closed Worked row names time, steps, failures and files', /^Worked for 1m 34s · 5 steps · 1 failed · 2 files$/.test(closed.work), closed.work);
+  check('8 folds: everything starts closed (only headers in the page)', closed.heads.length >= 1 && closed.heads.every((h) => !h.open), closed.heads);
+  await dpr2(2560, 1440, 'folds-after-closed-2560x1440@2x.png');
+  await M.eval(`document.querySelector('[role=log] [data-work-label]').closest('button').click()`);
+  await sleep(500);
+  const opened = await M.eval(FOLDS_PROBE);
+  check('8 folds: opening the block shows the failed step open and its error text', opened.failedText && opened.heads.some((h) => h.open && /pnpm test/.test(h.name)), opened.heads);
+  check('8 folds: every header is one button, chevron first, no Collapse/Expand aria-label, tall enough', opened.heads.every((h) => h.chevronFirst && !/Collapse|Expand/.test(h.label ?? '') && h.h >= 22), opened.heads);
+  // open every remaining header (thinking, passing steps, the subagent), then remember the set
+  for (let i = 0; i < 6; i++) await M.eval(`(() => { const b = [...document.querySelectorAll('[role=log] button[aria-expanded=false]')].find((b) => !b.disabled && b.firstElementChild?.hasAttribute('data-fold-chevron')); b?.click(); })()`), await sleep(150);
+  await sleep(300);
+  const all = await M.eval(FOLDS_PROBE);
+  const openSet = JSON.stringify(all.heads.map((h) => `${h.name}:${h.open}`));
+  check('8 folds: opened headers are all open', all.heads.filter((h) => h.open).length >= 6, all.heads);
+  await dpr2(2560, 1440, 'folds-after-open-2560x1440@2x.png');
+  await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1440,height:960})`); await sleep(700);
+  await M.eval(`[...document.querySelectorAll('[data-chat-row] button')].find((b) => /chat 1/i.test(b.innerText))?.click()`);
+  await until('other chat open', () => M.eval(`!/make the tests pass/.test(document.querySelector('[role=log]')?.innerText ?? 'x')`));
+  await M.eval(`[...document.querySelectorAll('[data-chat-row] button')].find((b) => /fold test chat/i.test(b.innerText))?.click()`);
+  await until('fold chat back', () => M.eval(`/make the tests pass/.test(document.querySelector('[role=log]')?.innerText ?? '')`));
+  await sleep(500);
+  const back = await M.eval(FOLDS_PROBE);
+  check('8 folds: after switching to another chat and back, every fold is as you left it', JSON.stringify(back.heads.map((h) => `${h.name}:${h.open}`)) === openSet, { before: openSet, after: back.heads.map((h) => `${h.name}:${h.open}`) });
+  await M.eval('location.reload()');
+  await until('reloaded', () => M.eval(`document.querySelectorAll('[data-chat-row]').length > 0`), 30000);
+  if (!(await M.eval(`/make the tests pass/.test(document.querySelector('[role=log]')?.innerText ?? '')`).catch(() => false))) {
+    await M.eval(`[...document.querySelectorAll('[data-chat-row] button')].find((b) => /fold test chat/i.test(b.innerText))?.click()`);
+  }
+  await until('fold chat after reload', () => M.eval(`/make the tests pass/.test(document.querySelector('[role=log]')?.innerText ?? '')`), 30000);
+  await sleep(700);
+  const reloaded = await M.eval(FOLDS_PROBE);
+  check('8 folds: after a reload (restart of the page) the folds come back', JSON.stringify(reloaded.heads.map((h) => `${h.name}:${h.open}`)) === openSet, { before: openSet, after: reloaded.heads.map((h) => `${h.name}:${h.open}`) });
+  // widths: no page overflow, no clipped headers, from 720 to 3840 wide, closed and opened
+  const wid = {};
+  for (const [w, h] of [[720, 520], [1280, 800], [1920, 1080], [2560, 1440], [3840, 2160]]) {
+    await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:${w},height:${h}})`); await sleep(900);
+    const o = await M.eval(FOLDS_PROBE);
+    if (o.overflow || o.clipped > 0) wid[`${w}x${h}`] = { overflow: o.overflow, clipped: o.clipped };
+  }
+  check('8 folds: no overflow or clipped header from 720 to 3840 wide (opened)', Object.keys(wid).length === 0, wid);
+  await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1440,height:960})`); await sleep(500);
+
+  // 8b. detail level (ticket 247) on a chat nobody touched by hand: Summary / Normal / Everything set the baseline.
+  await M.eval(`[...document.querySelectorAll('[data-chat-row] button')].find((b) => /level test chat/i.test(b.innerText))?.click()`);
+  await until('level chat open', () => M.eval(`/make the tests pass/.test(document.querySelector('[role=log]')?.innerText ?? '') && /level test chat/i.test(document.body.innerText)`));
+  const level = async (id) => { await M.eval(`window.__idxTest.prefs.getState().update({ detailLevel: ${JSON.stringify(id)} })`); await sleep(500); return M.eval(FOLDS_PROBE); };
+  const nOpen = (o) => o.heads.filter((h) => h.open).length;
+  const normal = await level('normal');
+  check('8 detail level: Normal starts with the block closed', normal.heads.length > 0 && nOpen(normal) === 0, normal.heads);
+  const every = await level('everything');
+  check('8 detail level: Everything opens the block, thinking and every step', every.heads.length >= 8 && every.heads.every((h) => h.open) && every.failedText, every.heads);
+  await dpr2(2560, 1440, 'detail-everything-2560x1440@2x.png');
+  await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1440,height:960})`); await sleep(500);
+  const summary = await level('summary');
+  check('8 detail level: Summary keeps the block closed (the closed row still says what failed)', nOpen(summary) === 0 && /1 failed/.test(summary.work), { work: summary.work, heads: summary.heads });
+  await M.eval(`document.querySelector('[role=log] [data-work-label]').closest('button').click()`); await sleep(400);
+  const sOpen = await M.eval(FOLDS_PROBE);
+  check('8 detail level: Summary leaves thinking out of the opened block and shows the failed step', !sOpen.heads.some((h) => /^Thinking/.test(h.name)) && sOpen.failedText, sOpen.heads);
+  await M.eval(`window.__idxTest.prefs.getState().update({ detailLevel: 'normal' })`);
   host.close();
 } catch (err) {
   check('harness ran to the end', false, String(err?.stack ?? err).slice(0, 600));

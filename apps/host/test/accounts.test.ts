@@ -114,7 +114,7 @@ describe('ProfileService accounts', () => {
     await expect(profiles.create('claude-default', 'x')).rejects.toMatchObject({ code: RpcErrorCode.Conflict });
     expect(() => profiles.delete('personal')).toThrow(expect.objectContaining({ code: RpcErrorCode.Conflict }));
     profiles.delete(a.id);
-    expect(profiles.list().map((p) => p.id).sort()).toEqual(['gemini', 'personal']);
+    expect(profiles.list().map((p) => p.id).sort()).toEqual(['antigravity', 'gemini', 'personal']);
   });
 
   it('an IDX-made folder is 0700 and shares the user\'s Claude chat history; an existing folder is left alone', async () => {
@@ -131,9 +131,10 @@ describe('ProfileService accounts', () => {
     expect(readlinkSync(join(sub.folder!, 'projects'))).toBe(join(home, '.claude', 'projects'));
     const g = await profiles.create('gemini-google', 'School');
     expect(readlinkSync(join(g.folder!, '.gemini', 'tmp'))).toBe(join(home, '.gemini', 'tmp'));
+    mkdirSync(join(home, '.claude-alt'), { recursive: true }); // ticket 281: an existing folder has to exist
     const existing = await profiles.create('claude-subscription', 'Mine', { configDir: join(home, '.claude-alt') });
     expect(existing.folder).toBe(join(home, '.claude-alt'));
-    expect(() => lstatSync(join(home, '.claude-alt'))).toThrow(); // never created or linked by IDX
+    expect(readdirSync(join(home, '.claude-alt'))).toEqual([]); // nothing created or linked in it by IDX
   });
 
   it('v9 migration: a Gemini profile\'s saved key becomes a metered account; chats keep it and their projects keep a confirm', () => {
@@ -257,10 +258,11 @@ describe('IDX never reads a Claude/Gemini login token', () => {
     });
     expect(runs).toEqual([{ file: '/fake/claude', args: CLAUDE_CLI.authStatusArgs, env: { PATH: '/bin', CLAUDE_CONFIG_DIR: join(t.root, 'accounts', sub.id, 'claude'), NO_COLOR: '1' } }]);
     expect((await accounts.status(g.id)).state).toBe('not-signed-in');
-    expect(reads).toEqual([join(t.root, 'accounts', g.id, 'gemini-home', '.gemini', 'settings.json')]);
+    // ticket 274: plus the account email the Gemini CLI caches beside its login (never a token file).
+    expect(reads).toEqual([join(t.root, 'accounts', g.id, 'gemini-home', '.gemini', 'settings.json'), join(t.root, 'accounts', g.id, 'gemini-home', '.gemini', 'google_accounts.json')]);
     expect(await accounts.status(bed.id)).toMatchObject({ state: 'configured', detail: 'Bedrock · profile x' });
     expect(runs).toHaveLength(1); // metered: config only, never a cloud call
-    expect(await accounts.login(sub.id)).toEqual({ file: '/fake/claude', args: CLAUDE_CLI.loginArgs, assign: { CLAUDE_CONFIG_DIR: join(t.root, 'accounts', sub.id, 'claude') }, unset: expect.arrayContaining(['ANTHROPIC_API_KEY']) });
+    expect(await accounts.login(sub.id)).toEqual({ file: '/fake/claude', args: CLAUDE_CLI.loginArgs, assign: { CLAUDE_CONFIG_DIR: join(t.root, 'accounts', sub.id, 'claude') }, unset: expect.arrayContaining(['ANTHROPIC_API_KEY']), cwd: join(t.root, 'accounts', sub.id, 'claude') });
     await expect(accounts.login(bed.id)).rejects.toThrow(/no sign-in/);
   });
 

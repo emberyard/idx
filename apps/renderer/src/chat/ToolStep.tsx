@@ -1,11 +1,11 @@
-import { PERMISSION_ANSWER, QUIET_WORK, RENDERER } from '#config';
-import { ChevronRight, Code } from 'lucide-react';
+import { FOLDS, PERMISSION_ANSWER, QUIET_WORK, RENDERER } from '#config';
+import { Code } from 'lucide-react';
 import { createContext, useContext, useMemo, useState } from 'react';
 import { cn } from '../lib/cn';
 import { useEditor } from '../lib/editor';
 import { diffCounts, lineDiff, trimContext, type DiffLine } from '../panel/diff';
 import { UnifiedLines } from '../panel/DiffLines';
-import { Button, IconButton, StatusGlyph, Tooltip } from '../ui';
+import { Button, FOLD_HEADER, FoldChevron, IconButton, StatusGlyph, Tooltip, useFold } from '../ui';
 import { LazyMarkdown as Markdown } from './LazyMarkdown';
 import { projectRelative } from './paths';
 import type { ToolCall } from './timeline';
@@ -15,6 +15,7 @@ import {
   searchLinks, type StepStatus, stepElapsed, stepStatus, str, todos, toolSummary, toolTitle, toolUseError,
 } from './toolSteps';
 import { plural } from '../lib/format';
+import { useFoldDefault } from './detailLevel';
 
 /*
  * ticket 64 (parity gap 8): one readable step per tool call, Claude Desktop style. A one-line header (icon, tool, what it
@@ -33,7 +34,7 @@ const useRel = () => {
   return (p: string) => projectRelative(root, p);
 };
 
-/** Long text in a well: the head, then "Show more · N more lines". Errors read in the error colour. */
+/** Long text in a well: the head, then "Show N more lines". Errors read in the error colour. */
 export function OutputBlock({ text, error = false, label, lines = RENDERER.toolOutputPreviewLines }: { text: string; error?: boolean; label?: string; lines?: number }) {
   const [full, setFull] = useState(false);
   const { head, hiddenLines, cut } = useMemo(() => previewText(text, lines, RENDERER.toolOutputPreviewChars), [text, lines]);
@@ -51,7 +52,7 @@ export function OutputBlock({ text, error = false, label, lines = RENDERER.toolO
       </pre>
       {cut ? (
         <Button size="xs" variant="ghost-muted" className="mt-1" aria-expanded={full} onClick={() => setFull(!full)}>
-          {full ? 'Show less' : hiddenLines > 0 ? `Show more · ${plural(hiddenLines, 'more line', 'more lines')}` : 'Show more'}
+          {full ? FOLDS.copy.showFewer : hiddenLines > 0 ? `Show ${plural(hiddenLines, 'more line', 'more lines')}` : FOLDS.copy.showMoreBare}
         </Button>
       ) : null}
     </div>
@@ -97,7 +98,7 @@ export function EditDiff({ name, input }: { name: string; input: unknown }) {
       </div>
       {hidden > 0 || full ? (
         <Button size="xs" variant="ghost-muted" className="mt-1" aria-expanded={full} onClick={() => setFull(!full)}>
-          {full ? 'Show less' : `Show more · ${plural(hidden, 'more line', 'more lines')}`}
+          {full ? FOLDS.copy.showFewer : `Show ${plural(hidden, 'more line', 'more lines')}`}
         </Button>
       ) : null}
     </div>
@@ -248,9 +249,10 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
   const status = stepStatus(call, live);
   // ticket 222: a call that never ran is a quiet "Tool call failed, retried" row, closed until clicked.
   const unrun = status === 'error' && toolUseError(call.output) !== null;
-  // The default follows the live status (a step that fails while streaming opens itself); a click by the user wins from then on.
-  const [manual, setManual] = useState<boolean | null>(null);
-  const open = manual ?? ((status === 'error' && !unrun) || EDIT_TOOLS.includes(call.name));
+  // The default follows the live status (a step that fails while streaming opens itself); the user's click wins from then on and is
+  // remembered per chat under the tool_use id (the same id the detail panel uses).
+  const fold = useFold(call.id, useFoldDefault('tool', { failed: status === 'error' && !unrun, edit: EDIT_TOOLS.includes(call.name) }));
+  const open = fold.open;
   const rel = useRel();
   const Icon = toolIcon(call.name);
   const elapsed = stepElapsed(call, status, now);
@@ -259,8 +261,9 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
   return (
     <div data-tool-step={call.name} data-status={unrun ? 'retried' : status} className="min-w-0">
       <div className="flex min-w-0 items-center gap-1">
-        <button type="button" aria-expanded={open} onClick={() => setManual(!open)}
-          className={cn('group/step flex min-w-0 flex-1 items-center gap-2 py-1 text-left text-sm hover:text-foreground', SOFT)}>
+        <button {...fold.buttonProps}
+          className={cn(FOLD_HEADER, 'group/step w-auto flex-1 gap-2 py-1 hover:text-foreground', SOFT)}>
+          <FoldChevron open={open} />
           <Icon aria-hidden className={cn('size-icon shrink-0', status === 'error' && !unrun ? 'text-error-foreground' : 'text-muted-foreground')} />
           <span className="shrink-0 font-medium">{toolTitle(call.name, call.input)}</span>
           {mcp ? <span className="shrink-0 rounded-sm bg-muted px-1 text-xs text-muted-foreground">MCP</span> : null}
@@ -274,11 +277,10 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
             <span data-running className="flex shrink-0 items-center"><StatusGlyph kind="working" label="Running" /></span>
           ) : null}
           {elapsed !== null ? <span data-elapsed className="shrink-0 text-xs text-subtle-foreground tabular-nums">{formatElapsed(elapsed)}</span> : null}
-          <ChevronRight aria-hidden className={cn('size-icon-sm shrink-0 text-muted-foreground transition-quick', open && 'rotate-90')} />
         </button>
         {filePath ? <OpenFile path={filePath} /> : null}
       </div>
-      {open ? <div className="mb-2 ml-6 mt-0.5 min-w-0"><ToolDetail call={call} status={status} /></div> : null}
+      {open ? <div {...fold.panelProps} className="mb-2 ml-6 mt-0.5 min-w-0"><ToolDetail call={call} status={status} /></div> : null}
     </div>
   );
 }

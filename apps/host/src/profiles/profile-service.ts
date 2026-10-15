@@ -1,6 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { ACCOUNTS, ACCOUNT_KIND_INFO, ACCOUNT_KINDS, SECRETS, type AccountKindId } from '@idx/protocol/config';
-import type { AccountConfig, Profile, Provider } from '@idx/protocol/schemas';
+import { existsSync, statSync } from 'node:fs';
+import { stat } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { ACCOUNTS, ACCOUNT_KIND_INFO, ACCOUNT_KINDS, ANTIGRAVITY, SECRETS, type AccountKindId } from '@idx/protocol/config';
+import type { AccountConfig, FolderValidation, Profile, Provider, RetiredFolder } from '@idx/protocol/schemas';
+import { geminiDefaultsLayer, type ShareMode } from '../accounts/share-setup.js';
+import { deleteFolderFiles, folderInUse, folderNames, folderSize, plainAbsolute, relation, samePlace, unsafeToDelete } from '../accounts/account-folders.js';
 import { accountFolder, buildAccountEnv, geminiAuthTypeFor, meteredAccount, missingConfig, type LaunchEnv } from '../accounts/account-env.js';
 import type { HostDeps } from '../context.js';
 import { conflict, notFound } from '../errors.js';
@@ -15,7 +21,11 @@ export type StoredEnvValue = string | { kind: 'secret'; ref: string };
 type StoredEnv = Record<string, StoredEnvValue>;
 type StoredConfig = Record<string, StoredEnvValue>;
 
-interface ProfileRow { id: string; label: string; provider: Provider; env: string; model: string | null; kind: string; config: string }
+interface ProfileRow {
+  id: string; label: string; provider: Provider; env: string; model: string | null; kind: string; config: string;
+  folder: string | null; folder_origin: string | null; folder_created_at: number | null; last_checked_at: number | null;
+  sharing_mode: string | null; sharing_items: string | null; note: string | null;
+}
 
 export const REDACTED = '••••';
 /** Values shorter than this are fully masked: showing their last 2 chars would reveal too much of them. */
@@ -33,10 +43,10 @@ const isSecretField = (k: string): boolean => ACCOUNTS.secretFields.includes(k);
 const CONFIG_KEYS = new Set<string>([
   'configDir', 'secureStorageDir', 'geminiHome', 'apiKey', 'awsProfile', 'awsAccessKeyId', 'awsSecretAccessKey', 'awsSessionToken',
   'awsBearerToken', 'region', 'gcpProject', 'gcpCredentialsFile', 'googleApiKey', 'model', 'opusModel', 'sonnetModel', 'haikuModel',
-  'baseUrl', 'authToken', 'authHeader', 'models', 'endpointMode',
+  'baseUrl', 'authToken', 'authHeader', 'models', 'endpointMode', 'googleAccountType', 'googleEmail',
 ]);
 /** IDX-78: config fields with a fixed set of values. */
-const ENUM_KEYS: Record<string, readonly string[]> = { authHeader: ACCOUNTS.custom.authHeaders, endpointMode: ACCOUNTS.custom.modes };
+const ENUM_KEYS: Record<string, readonly string[]> = { authHeader: ACCOUNTS.custom.authHeaders, endpointMode: ACCOUNTS.custom.modes, googleAccountType: ANTIGRAVITY.googleAccountTypes };
 const checkEnum = (k: string, v: string): void => {
   const allowed = ENUM_KEYS[k];
   if (allowed && !allowed.includes(v)) throw conflict(`${k} must be one of: ${allowed.join(', ')}`);
@@ -50,8 +60,11 @@ const kindOf = (r: ProfileRow): AccountKindId =>
   (ACCOUNT_KINDS as readonly string[]).includes(r.kind) ? (r.kind as AccountKindId) : r.provider === 'gemini' ? 'gemini-default' : 'claude-default';
 
 export interface ProfileServiceOptions {
+  /** IDX-274: the user's home and environment, to know the folders the built-in accounts use (tests pass their own). */
+  home?: string | undefined;
+  env?: Readonly<Record<string, string | undefined>> | undefined;
   /** IDX-68: makes an account's own CLI folder (and shares the user's Claude chat history into it). */
-  prepareFolder?: ((account: { id: string; kind: AccountKindId; folder: string }) => Promise<void>) | undefined;
+  prepareFolder?: ((account: { id: string; kind: AccountKindId; folder: string; sharing?: { mode: ShareMode; selected: string[] } | undefined }) => Promise<void>) | undefined;
 }
 
 /**
@@ -60,7 +73,19 @@ export interface ProfileServiceOptions {
  * IDX never reads or stores a Claude/Gemini login token: sign-in runs each CLI's own login with the account's env.
  */
 export class ProfileService {
-  constructor(private readonly deps: HostDeps, private readonly secrets: SecretStore, private readonly opts: ProfileServiceOptions = {}) {}
+  constructor(private readonly deps: HostDeps, private readonly secrets: SecretStore, private readonly opts: ProfileServiceOptions = {}) {
+    this.ensureAntigravityDefault();
+    this.recordFolders();
+  }
+
+  /**
+   * IDX-275: the built-in "Antigravity (your setup)" account. Made here (idempotent, no migration) so it never collides
+   * with other schema work; it changes no env and holds no secret.
+   */
+  private ensureAntigravityDefault(): void {
+    this.deps.db.prepare('INSERT OR IGNORE INTO profiles (id, label, provider, env, kind, config) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(ACCOUNTS.antigravityDefaultId, 'Antigravity', 'gemini', '{}', 'antigravity-default', '{}');
+  }
 
   /** Every account with every secret masked. Raw values never leave the host. */
   list(): Profile[] {
@@ -111,37 +136,61 @@ export class ProfileService {
     const missing = missingConfig(kind, plainConfig);
     if (missing) throw conflict(`${r.label}: ${missing}. Finish it in Settings ▸ Accounts.`);
     await this.prepare(id); // idempotent: also makes folders for accounts that predate them (migrated rows)
-    return buildAccountEnv({
+    const launch = buildAccountEnv({
       id: r.id, kind, config: plainConfig, dataRoot: this.deps.paths.root,
       extraEnv: Object.fromEntries(Object.entries(env).map(([k, v]) => [k, open(v)])),
     });
+    // Gemini: the user's settings reach an app-made account through the documented lowest-precedence "system defaults" layer.
+    const share = ACCOUNT_KIND_INFO[kind].provider === 'gemini' ? this.sharing(id) : undefined;
+    if (share) {
+      const layer = geminiDefaultsLayer({ sourceRoot: this.defaultGeminiHome(), mode: share.mode, selected: share.selected });
+      if (layer.path !== undefined && !(ACCOUNTS.share.geminiSystemDefaultsEnv in launch.env)) launch.env[ACCOUNTS.share.geminiSystemDefaultsEnv] = layer.path;
+    }
+    return launch;
   }
 
   /** IDX-68: Settings ▸ Accounts ▸ Add. Secret fields are sealed first (asks the desktop for the key when needed). */
-  async create(kind: AccountKindId, label: string, config: Partial<AccountConfig> = {}): Promise<Profile> {
+  async create(kind: AccountKindId, label: string, config: Partial<AccountConfig> = {}, sharing?: ShareMode): Promise<Profile> {
     const info = ACCOUNT_KIND_INFO[kind];
     if (!info.addable) throw conflict(`${info.label} is built in and cannot be added again`);
     const cleaned = this.cleanConfig(config);
+    this.guardLabel(label);
+    await this.guardFolder(info.provider, cleaned);
     if (Object.keys(cleaned).some(isSecretField)) await this.secrets.whenUnlocked(SECRETS.saveWaitMs);
     const id = randomUUID();
     this.deps.db.transaction(() => {
       const stored: StoredConfig = {};
       for (const [k, v] of Object.entries(cleaned)) stored[k] = isSecretField(k) ? { kind: 'secret', ref: this.secrets.put(v, maskEnvValue(v)) } : v;
-      this.deps.db.prepare('INSERT INTO profiles (id, label, provider, env, kind, config) VALUES (?, ?, ?, ?, ?, ?)')
-        .run(id, label.trim(), info.provider, '{}', kind, JSON.stringify(stored));
+      // Share my setup is the default for a new sign-in account that has a folder of its own (Rahul, 15 Oct 2026).
+      const mode = this.shareable(kind, stored) ? sharing ?? 'share' : null;
+      this.deps.db.prepare('INSERT INTO profiles (id, label, provider, env, kind, config, sharing_mode) VALUES (?, ?, ?, ?, ?, ?, ?)')
+        .run(id, label.trim(), info.provider, '{}', kind, JSON.stringify(stored), mode);
     })();
-    await this.prepare(id);
+    // IDX-274: the row exists first, the folder second; if the folder cannot be made, neither is left behind.
+    try {
+      await this.prepare(id);
+    } catch (e) {
+      this.delete(id, { retire: false });
+      throw e;
+    }
     return this.get(id);
+  }
+
+  /** Whether an account row exists (the one lookup a sign-in terminal, a check and the account list all share). */
+  exists(id: string): boolean {
+    return this.deps.db.prepare('SELECT 1 FROM profiles WHERE id = ?').get(id) !== undefined;
   }
 
   /** IDX-68: rename and/or change config fields (null clears one; absent keeps it). */
   async update(id: string, patch: { label?: string | undefined; config?: Record<string, string | null> | undefined }): Promise<Profile> {
-    this.row(id);
+    const current = this.row(id);
     const config = patch.config ?? {};
     for (const [k, v] of Object.entries(config)) {
       if (!CONFIG_KEYS.has(k)) throw conflict(`Unknown account setting: ${k}`);
-      if (v !== null && v.trim() !== '') checkEnum(k, v.trim());
+      if (v !== null && v.trim() !== '') { checkEnum(k, v.trim()); config[k] = this.plainFolder(k, v.trim()); }
     }
+    if (patch.label !== undefined && patch.label.trim() !== '' && patch.label.trim() !== current.label) this.guardLabel(patch.label, id);
+    await this.guardFolder(current.provider, Object.fromEntries(Object.entries(config).filter((e): e is [string, string] => e[1] !== null && e[1].trim() !== '').map(([k, v]) => [k, v.trim()])), id);
     if (Object.entries(config).some(([k, v]) => v !== null && v.trim() !== '' && isSecretField(k))) await this.secrets.whenUnlocked(SECRETS.saveWaitMs);
     this.deps.db.transaction(() => {
       const r = this.row(id);
@@ -165,13 +214,22 @@ export class ProfileService {
    * another metered one). IDX's own folder for it is left on disk (it holds the CLI's own login; the user signs out
    * with the CLI first if they want it revoked).
    */
-  delete(id: string): void {
+  delete(id: string, opts: { retire?: boolean } = {}): void {
     const r = this.row(id);
     const kind = kindOf(r);
-    if (!ACCOUNT_KIND_INFO[kind].addable && (Object.values(ACCOUNTS.defaultIds) as string[]).includes(id)) throw conflict('The built-in accounts cannot be removed');
+    if (!ACCOUNT_KIND_INFO[kind].addable && ([...Object.values(ACCOUNTS.defaultIds), ACCOUNTS.antigravityDefaultId] as string[]).includes(id)) throw conflict('The built-in accounts cannot be removed');
+    // IDX-277: the folder is never touched. It is remembered on the quiet "Folders IDX no longer uses" list instead.
+    const folder = opts.retire === false ? undefined : this.folder(id);
+    const lastUsedAt = this.lastUsed(id);
     this.deps.db.transaction(() => {
+      if (folder !== undefined && existsSync(folder)) {
+        this.deps.db.prepare('INSERT OR REPLACE INTO retired_folders (path, label, provider, origin, removed_at, last_used_at) VALUES (?, ?, ?, ?, ?, ?)')
+          .run(folder, r.label, r.provider, r.folder_origin ?? 'idx-made', this.deps.now(), lastUsedAt ?? null);
+      }
       for (const v of [...Object.values(parseEnv(r.env)), ...Object.values(parseEnv(r.config))]) if (isRef(v)) this.secrets.remove(v.ref);
-      this.deps.db.prepare('UPDATE sessions SET profile_id = ? WHERE profile_id = ?').run(this.defaultFor(r.provider), id);
+      // An Antigravity account's chats go to the Antigravity default, never to the Gemini CLI default (a different agent).
+      const fallback = ACCOUNT_KIND_INFO[kind].agent === 'antigravity' ? ACCOUNTS.antigravityDefaultId : this.defaultFor(r.provider);
+      this.deps.db.prepare('UPDATE sessions SET profile_id = ? WHERE profile_id = ?').run(fallback, id);
       this.deps.db.prepare('DELETE FROM account_consents WHERE profile_id = ?').run(id);
       this.deps.db.prepare('DELETE FROM profiles WHERE id = ?').run(id);
     })();
@@ -271,18 +329,257 @@ export class ProfileService {
     const config = parseEnv(r.config);
     // Only folders IDX owns are made/linked; an "existing folder" the user named is used as it is.
     const ownsFolder = (kind === 'claude-subscription' && config.configDir === undefined)
-      || (geminiAuthTypeFor(kind) !== undefined && config.geminiHome === undefined);
+      || (geminiAuthTypeFor(kind) !== undefined && config.geminiHome === undefined)
+      || kind === 'antigravity-google';
     const folder = accountFolder(this.deps.paths.root, id, kind);
-    if (ownsFolder && folder && this.opts.prepareFolder) await this.opts.prepareFolder({ id, kind, folder });
+    if (ownsFolder && folder && this.opts.prepareFolder) await this.opts.prepareFolder({ id, kind, folder, sharing: this.sharing(id) });
+    this.recordFolder(id, this.deps.now());
+  }
+
+  /**
+   * IDX-277: writes down which folder an account uses and who made it (`idx-made`, or `adopted` when the user named an existing
+   * one). The first record keeps its time; a changed folder starts a new one. Idempotent, never moves or writes in a folder.
+   */
+  private recordFolder(id: string, createdAt: number): void {
+    const r = this.row(id);
+    const folder = this.folder(id);
+    if (folder === undefined) return;
+    const config = parseEnv(r.config);
+    const adopted = (kindOf(r) === 'claude-subscription' && typeof config.configDir === 'string' && config.configDir.trim() !== '')
+      || (kindOf(r) === 'gemini-google' && typeof config.geminiHome === 'string' && config.geminiHome.trim() !== '');
+    const origin = adopted ? 'adopted' : 'idx-made';
+    if (r.folder === folder && r.folder_origin === origin) return;
+    this.deps.db.prepare('UPDATE profiles SET folder = ?, folder_origin = ?, folder_created_at = ? WHERE id = ?')
+      .run(folder, origin, r.folder === folder ? (r.folder_created_at ?? createdAt) : createdAt, id);
+    this.deps.db.prepare('DELETE FROM retired_folders WHERE path = ?').run(folder); // taken into use again
+  }
+
+  /** IDX-277 migration (design section 7): rows that predate recorded folders get theirs written down, never moved or rewritten. */
+  private recordFolders(): void {
+    for (const r of this.deps.db.prepare('SELECT id, folder FROM profiles WHERE folder IS NULL').all() as Array<{ id: string; folder: string | null }>) {
+      let at = this.deps.now();
+      const f = this.folder(r.id);
+      if (f === undefined) continue;
+      try { at = Math.round(statSync(f).birthtimeMs) || at; } catch { /* not on disk yet: recorded when it is made */ }
+      this.recordFolder(r.id, at);
+    }
+  }
+
+  /** Whether "Share my setup" applies: a sign-in account whose folder the app made (an adopted folder is used as it is). */
+  private shareable(kind: AccountKindId, config: StoredConfig): boolean {
+    // An existing folder the user named (`configDir` / `geminiHome`) is used as it is.
+    return ACCOUNTS.share.kinds.includes(kind) && config.configDir === undefined && config.geminiHome === undefined;
+  }
+
+  /** How the account uses the user's own setup; undefined when sharing does not apply to it. */
+  sharing(id: string): { mode: ShareMode; selected: string[] } | undefined {
+    const r = this.row(id);
+    if (!this.shareable(kindOf(r), parseEnv(r.config))) return undefined;
+    const mode = (ACCOUNTS.share.modes as readonly string[]).includes(r.sharing_mode ?? '') ? (r.sharing_mode as ShareMode) : ACCOUNTS.share.legacyMode;
+    let selected: string[] = [];
+    try { const j = JSON.parse(r.sharing_items ?? '[]') as unknown; if (Array.isArray(j)) selected = j.filter((x): x is string => typeof x === 'string'); } catch { /* none */ }
+    return { mode, selected };
+  }
+
+  /** Picks how the account uses the user's own setup, then re-applies it (links are made or removed; nothing else is touched). */
+  async setSharing(id: string, mode: ShareMode, selected: string[] = []): Promise<Profile> {
+    if (!this.sharing(id)) throw conflict(ACCOUNTS.share.copy.reasonDefaultOnly);
+    this.deps.db.prepare('UPDATE profiles SET sharing_mode = ?, sharing_items = ? WHERE id = ?').run(mode, JSON.stringify(selected), id);
+    await this.prepare(id);
+    return this.get(id);
+  }
+
+  /** The newest chat that ran on this account (epoch ms), or undefined when none did. */
+  private lastUsed(id: string): number | undefined {
+    const row = this.deps.db.prepare('SELECT MAX(last_event_at) AS t FROM sessions WHERE profile_id = ?').get(id) as { t: number | null } | undefined;
+    return row?.t ?? undefined;
+  }
+
+  /** Ticket 282: the user's own one-line note (empty clears it). Never sent anywhere. */
+  setNote(id: string, note: string): void {
+    this.row(id);
+    this.deps.db.prepare('UPDATE profiles SET note = ? WHERE id = ?').run(note.trim().slice(0, ACCOUNTS.info.noteMax) || null, id);
+  }
+
+  note(id: string): string | undefined { return this.row(id).note ?? undefined; }
+
+  /** Ticket 282: how many projects and chats have used this account, and when last (the app's own records). */
+  usedBy(id: string): { projects: number; chats: number; lastUsedAt?: number } {
+    const r = this.deps.db.prepare('SELECT COUNT(DISTINCT project_id) AS p, COUNT(*) AS c, MAX(last_event_at) AS t FROM sessions WHERE profile_id = ?').get(id) as { p: number; c: number; t: number | null };
+    return { projects: r.p, chats: r.c, ...(r.t === null ? {} : { lastUsedAt: r.t }) };
+  }
+
+  /** IDX-277: the Check of an account just finished. */
+  markChecked(id: string, at: number): void {
+    this.deps.db.prepare('UPDATE profiles SET last_checked_at = ? WHERE id = ?').run(at, id);
+  }
+
+  /** IDX-277: folders left on disk by removed accounts, with their size (counted up to a cap) and whether a CLI may be using them. */
+  async retired(): Promise<RetiredFolder[]> {
+    const rows = this.deps.db.prepare('SELECT * FROM retired_folders ORDER BY removed_at DESC').all() as Array<{
+      path: string; label: string; provider: Provider; origin: 'idx-made' | 'adopted'; removed_at: number; last_used_at: number | null;
+    }>;
+    const out: RetiredFolder[] = [];
+    for (const r of rows) {
+      const exists = existsSync(r.path);
+      const size = exists ? await folderSize(r.path) : undefined;
+      out.push({
+        path: r.path, label: r.label, provider: r.provider, origin: r.origin, removedAt: r.removed_at,
+        ...(r.last_used_at === null ? {} : { lastUsedAt: r.last_used_at }),
+        exists, inUse: exists ? await folderInUse(r.provider, r.path) : false,
+        ...(size ? { sizeBytes: size.bytes, sizeComplete: size.complete } : {}),
+      });
+    }
+    return out;
+  }
+
+  /** Whether a path is on the leftover list (the only paths Reveal and Delete accept besides an account's own folder). */
+  isRetired(path: string): boolean {
+    return this.deps.db.prepare('SELECT 1 FROM retired_folders WHERE path = ?').get(path) !== undefined;
+  }
+
+  /** IDX-277: forget a leftover entry. The folder is not touched. */
+  dismissRetired(path: string): void {
+    this.deps.db.prepare('DELETE FROM retired_folders WHERE path = ?').run(path);
+  }
+
+  /**
+   * IDX-277 "Also delete files". Only a folder on the leftover list, only with the removed account's name typed, never one a CLI may be
+   * using, never an adopted one unless the user says they made it, never a place an account or a default setup still uses.
+   * Sign-ins in the Mac's secure storage are not touched.
+   */
+  async deleteRetired(path: string, confirmName: string, iMadeIt: boolean): Promise<void> {
+    const copy = ACCOUNTS.folder.copy;
+    const r = this.deps.db.prepare('SELECT * FROM retired_folders WHERE path = ?').get(path) as
+      { path: string; label: string; provider: Provider; origin: string } | undefined;
+    if (!r) throw conflict(copy.refusedUnknown);
+    if (r.label.trim() === '' || confirmName.trim() !== r.label) throw conflict(copy.refusedName);
+    if (!plainAbsolute(r.path)) throw conflict(copy.refusedUnsafe);
+    if (r.origin === 'adopted' && !iMadeIt) throw conflict(copy.refusedAdopted);
+    if (await folderInUse(r.provider, r.path)) throw conflict(copy.refusedInUse);
+    const home = this.opts.home ?? homedir();
+    const target = samePlace(r.path, home);
+    const why = unsafeToDelete(target, { home: samePlace(home, home), dataRoot: samePlace(this.deps.paths.root, home), protectedPlaces: this.protectedPlaces() });
+    if (why) throw conflict(why);
+    await deleteFolderFiles(r.path);
+    this.dismissRetired(path);
+  }
+
+  /** Every place that is still in use: the folders of existing accounts and the default roots of both CLIs. */
+  private protectedPlaces(): string[] {
+    const home = this.opts.home ?? homedir();
+    const places = this.list().flatMap((a) => (a.folder ? [samePlace(a.folder, home)] : []));
+    places.push(...this.defaultRoots().map((d) => samePlace(d, home)));
+    return places;
+  }
+
+  /** The home the plain `gemini` uses (its `.gemini` folder lives inside). */
+  defaultGeminiHome(): string {
+    return (this.opts.env ?? process.env)[ACCOUNTS.env.geminiHome]?.trim() || (this.opts.home ?? homedir());
+  }
+
+  /** The Claude config folder the plain `claude` uses. */
+  defaultClaudeDir(): string {
+    const home = this.opts.home ?? homedir();
+    return (this.opts.env ?? process.env)[ACCOUNTS.env.claudeConfigDir]?.trim() || join(home, ACCOUNTS.claudeDefaultConfigRelative);
+  }
+
+  /** The folders the built-in accounts use: Claude's config folder, and Gemini's `.gemini` inside its home. */
+  private defaultRoots(): string[] {
+    const home = this.opts.home ?? homedir();
+    const env = this.opts.env ?? process.env;
+    const claude = env[ACCOUNTS.env.claudeConfigDir]?.trim() || join(home, ACCOUNTS.claudeDefaultConfigRelative);
+    const gemini = join(env[ACCOUNTS.env.geminiHome]?.trim() || home, '.gemini');
+    return [claude, gemini];
+  }
+
+  /** IDX-274: two accounts with one name cannot be told apart in a chat's chip ("Personal" twice). Case and spaces do not count. */
+  private guardLabel(label: string, selfId?: string): void {
+    const want = label.trim().toLowerCase();
+    if (want === '') throw conflict(ACCOUNTS.copy.nameRequired);
+    const clash = this.list().find((a) => a.id !== selfId && a.label.trim().toLowerCase() === want);
+    if (clash) throw conflict(ACCOUNTS.copy.duplicateName(clash.label));
+  }
+
+  /**
+   * Ticket 281: the checks for a folder the user already has, as a table (exists and is a folder, looks like a CLI folder, not the
+   * default setup, not inside or holding another folder in use, not used by another account here, not in use by a running CLI).
+   * Names and times only. A `block` stops the account being saved; a `warn` explains and allows.
+   */
+  async validateFolder(provider: Provider, typed: string, selfId?: string): Promise<FolderValidation> {
+    const V = ACCOUNTS.validate.copy;
+    const home = this.opts.home ?? homedir();
+    const env = this.opts.env ?? process.env;
+    const path = samePlace(typed.trim(), home);
+    const checks: FolderValidation['checks'] = [];
+    if (typed.split(/[\\/]/).includes('..')) checks.push({ id: 'plain', state: 'block', text: ACCOUNTS.copy.folderDotDot });
+    const st = await stat(path).catch(() => undefined);
+    if (!st) checks.push({ id: 'exists', state: 'block', text: V.missing });
+    else if (!st.isDirectory()) checks.push({ id: 'exists', state: 'block', text: V.notFolder });
+    else {
+      checks.push({ id: 'exists', state: 'ok', text: V.exists });
+      const names = await folderNames(path);
+      const markers = provider === 'claude' ? ACCOUNTS.folder.looksLike.claude : ACCOUNTS.folder.looksLike.gemini;
+      if (names.length === 0) checks.push({ id: 'looks', state: 'ok', text: V.empty });
+      else if (names.some((n) => markers.includes(n))) checks.push({ id: 'looks', state: 'ok', text: provider === 'claude' ? V.looksClaude : V.looksGemini });
+      else checks.push({ id: 'looks', state: 'warn', text: V.looksOther(provider === 'claude' ? 'Claude Code' : 'Gemini') });
+    }
+    // Everything already in use, whichever CLI it belongs to: both default setups and every account's folder.
+    const owners: Array<{ label: string; place: string; isDefault: boolean; exactOnly?: boolean }> = [];
+    const defaultsOf: Array<{ provider: Provider; place: string }> = [
+      { provider: 'claude', place: env[ACCOUNTS.env.claudeConfigDir]?.trim() || join(home, ACCOUNTS.claudeDefaultConfigRelative) },
+      { provider: 'gemini', place: join(env[ACCOUNTS.env.geminiHome]?.trim() || home, '.gemini') },
+    ];
+    for (const d of defaultsOf) {
+      const acct = this.list().find((a) => a.id === ACCOUNTS.defaultIds[d.provider]);
+      if (acct && acct.id !== selfId) owners.push({ label: acct.label, place: samePlace(d.place, home), isDefault: true });
+    }
+    // The Gemini home itself (the folder that holds .gemini) is the default account's folder too.
+    const geminiDefaultHome = this.list().find((a) => a.id === ACCOUNTS.defaultIds.gemini);
+    if (geminiDefaultHome && geminiDefaultHome.id !== selfId) owners.push({ label: geminiDefaultHome.label, place: samePlace(env[ACCOUNTS.env.geminiHome]?.trim() || home, home), isDefault: true, exactOnly: true });
+    for (const a of this.list()) {
+      if (a.id === selfId || !a.folder || (Object.values(ACCOUNTS.defaultIds) as string[]).includes(a.id)) continue;
+      owners.push({ label: a.label, place: samePlace(a.folder, home), isDefault: false });
+    }
+    const sameHome = owners.find((o) => o.place === path);
+    // The Gemini home is a whole user folder: only the same place or a folder holding it counts, not everything inside it.
+    const related = owners.find((o) => { const r = relation(path, o.place); return o.exactOnly ? r === 'same' || r === 'holds' : r !== 'apart'; });
+    if (sameHome) checks.push({ id: 'free', state: 'block', text: ACCOUNTS.copy.duplicateFolder(sameHome.label) });
+    else if (related?.isDefault) checks.push({ id: 'free', state: 'block', text: ACCOUNTS.copy.folderIsDefault(related.label) });
+    else if (related) checks.push({ id: 'free', state: 'block', text: ACCOUNTS.copy.folderNested(related.label) });
+    else checks.push({ id: 'free', state: 'ok', text: `${V.notDefault} ${V.free}` });
+    if (st?.isDirectory() && await folderInUse(provider, path)) checks.push({ id: 'in-use', state: 'warn', text: V.inUse });
+    return { path, ok: !checks.some((c) => c.state === 'block'), checks };
+  }
+
+  /** IDX-274: one sign-in folder belongs to one account; a folder the user names must pass `validateFolder` (a block refuses it). */
+  private async guardFolder(provider: Provider, config: Record<string, string>, selfId?: string): Promise<void> {
+    const typed = provider === 'claude' ? config.configDir : config.geminiHome;
+    if (typed === undefined || typed.trim() === '') return;
+    const checks = (await this.validateFolder(provider, typed, selfId)).checks;
+    // Whose folder it is says more than that it is missing, so that block is reported first.
+    const block = checks.find((c) => c.state === 'block' && c.id === 'free') ?? checks.find((c) => c.state === 'block');
+    if (block) throw conflict(block.text);
   }
 
   private cleanConfig(config: Partial<AccountConfig>): Record<string, string> {
     const out: Record<string, string> = {};
     for (const [k, v] of Object.entries(config)) {
       if (!CONFIG_KEYS.has(k)) throw conflict(`Unknown account setting: ${k}`);
-      if (typeof v === 'string' && v.trim() !== '') { checkEnum(k, v.trim()); out[k] = v.trim(); }
+      if (typeof v === 'string' && v.trim() !== '') { checkEnum(k, v.trim()); out[k] = this.plainFolder(k, v.trim()); }
     }
     return out;
+  }
+
+  /**
+   * A folder the user typed is stored in one plain form: `~` expanded, no trailing slash, and no `..` at all (after a symlink a
+   * lexical `..` names another place than the one that was checked). Other settings pass through unchanged.
+   */
+  private plainFolder(key: string, value: string): string {
+    if (key !== 'configDir' && key !== 'geminiHome') return value;
+    if (value.split(/[\\/]/).includes('..')) throw conflict(ACCOUNTS.copy.folderDotDot);
+    const home = this.opts.home ?? homedir();
+    return resolve(value === '~' ? home : value.startsWith('~/') ? join(home, value.slice(2)) : value);
   }
 
   private row(id: string): ProfileRow {
@@ -312,6 +609,11 @@ export class ProfileService {
       metered,
       consentedProjects: consented,
       ...(folder ? { folder } : {}),
+      ...(folder && r.folder_origin ? { folderOrigin: r.folder_origin as 'idx-made' | 'adopted' } : {}),
+      ...(folder && r.folder_created_at !== null ? { folderCreatedAt: r.folder_created_at } : {}),
+      ...(folder && this.lastUsed(r.id) !== undefined ? { lastUsedAt: this.lastUsed(r.id) as number } : {}),
+      ...(folder && r.last_checked_at !== null ? { lastCheckedAt: r.last_checked_at } : {}),
+      ...(this.shareable(kind, config) ? { sharingMode: this.sharing(r.id)?.mode as ShareMode } : {}),
     };
   }
 }

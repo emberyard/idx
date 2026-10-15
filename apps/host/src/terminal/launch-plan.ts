@@ -14,7 +14,7 @@ export interface LaunchDeps {
    * inherited ones that would outrank the account; both are also put on the command line, so a login shell's rc
    * files cannot change which account signs in. Secrets never go on a command line.
    */
-  accountLogin?: ((accountId: string, logout?: boolean) => Promise<{ file: string; args: readonly string[]; assign: Record<string, string>; unset: readonly string[] }>) | undefined
+  accountLogin?: ((accountId: string, logout?: boolean) => Promise<{ file: string; args: readonly string[]; assign: Record<string, string>; unset: readonly string[]; cwd?: string | undefined }>) | undefined
   /** IDX-116: the hooks settings file for `claude --settings` (null/absent = claude runs without IDX hooks). */
   claudeSettings?: (() => string | null) | undefined
 }
@@ -74,7 +74,8 @@ export async function planLaunch(p: TerminalOpenParams, deps: LaunchDeps, termin
     case 'account-login': {
       if (!deps.accountLogin) throw new Error('Account sign-in is not available in this host')
       const l = await deps.accountLogin(launch.accountId, launch.logout === true)
-      return { cwd: p.cwd, profileId: launch.accountId, launchLine: accountLoginLine(l), captureClaude: false }
+      // IDX-274: the CLI's own sign-in runs in the account's folder (or home), not in a project folder.
+      return { cwd: l.cwd ?? p.cwd, profileId: launch.accountId, launchLine: accountLoginLine(l), captureClaude: false }
     }
   }
 }

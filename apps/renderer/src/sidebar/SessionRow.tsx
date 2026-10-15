@@ -4,9 +4,12 @@ import { resumeCommand } from '../lib/resumeCommand';
 import { preload } from '../host/preload';
 import { poppedSession, sessionLabel } from '../store/selectors';
 import { dragOutProps, OPEN_NEW_COLUMN, RowActions } from './RowActions';
+import { moveEntries } from './moveEntries';
+import { DROP_LINE, moveInList, type RowReorder, useReorderTarget } from './reorder';
 import type { Session } from '../host/rpc';
 import { Archive, ArrowDownToLine, Columns2, Copy, GitFork, Pencil, PictureInPicture2, Pin, PinOff, PowerOff, SquareTerminal } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
+import type { MoveTo } from './manualOrder';
 import { cn } from '../lib/cn';
 import { isContextMenuKey } from '../lib/dom';
 import { formatAge } from '../lib/format';
@@ -28,7 +31,7 @@ const copy = (text: string, what: string) => {
 };
 
 /** The row's quick actions: the same menu from the hover ⋯ and from a right-click. */
-function sessionMenu(session: Session, actions: ReturnType<typeof useActions>, rename: () => void, poppedViewId: string | null, openInTerminal: () => void, inFront: boolean, openColumn: (() => void) | null, stop: { live: boolean; run: () => void }): MenuEntry[] {
+function sessionMenu(session: Session, actions: ReturnType<typeof useActions>, rename: () => void, poppedViewId: string | null, openInTerminal: () => void, inFront: boolean, openColumn: (() => void) | null, stop: { live: boolean; run: () => void }, order: MenuEntry[]): MenuEntry[] {
   /** The chat keys act on the chat in front, so only its row shows them. */
   const k = (id: ShortcutId): { keys?: string } => (inFront ? { keys: keysFor(id) } : {});
   const claude = session.kind === 'claude';
@@ -41,6 +44,7 @@ function sessionMenu(session: Session, actions: ReturnType<typeof useActions>, r
     { kind: 'item', id: 'rename', label: 'Rename…', icon: Pencil, ...k('session.rename'), onSelect: rename },
     { kind: 'item', id: 'pin', label: session.pinned ? 'Unpin' : 'Pin', icon: session.pinned ? PinOff : Pin,
       onSelect: () => void actions.setPinned(session.id, !session.pinned) },
+    ...(order.length > 0 ? [{ kind: 'separator', id: 'sep-move' } satisfies MenuEntry, ...order] : []),
     // Fork needs provider history (the host refuses otherwise), same rule as the session header.
     ...(claude && session.providerSessionId ? [{ kind: 'item', id: 'fork', label: 'Fork', icon: GitFork, ...k('session.fork'), onSelect: () => void actions.forkSession(session.id) } satisfies MenuEntry] : []),
     { kind: 'separator', id: 'sep-copy' },
@@ -63,7 +67,8 @@ function sessionMenu(session: Session, actions: ReturnType<typeof useActions>, r
 }
 
 /** Title + relative time + status dot; a second line only when something is not the default. */
-export function SessionRow({ session, active, slim = false, now, onSelect }: { session: Session; active: boolean; slim?: boolean; now: number; onSelect: () => void }) {
+/** `reorder` (ticket 298): the group this row sits in and the group as shown; without it the row is not movable (Home, search results). */
+export function SessionRow({ session, active, slim = false, now, onSelect, reorder }: { session: Session; active: boolean; slim?: boolean; now: number; onSelect: () => void; reorder?: RowReorder }) {
   const g = glyphFor(session.status);
   const models = useIdx((s) => s.models);
   const profileModel = useIdx((s) => s.profiles.find((p) => p.id === session.profileId)?.model ?? null);
@@ -77,6 +82,8 @@ export function SessionRow({ session, active, slim = false, now, onSelect }: { s
   const dots = useRef<HTMLButtonElement | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
+  const move = (id: string, to: MoveTo) => { if (reorder) moveInList(actions, reorder.list, reorder.visible, id, to); };
+  const target = useReorderTarget(reorder, session.id, move);
   const handoff = useOpenInTerminalConfirm();
   const stopChat = useStopChat();
   // ticket 232: a started chat whose CLI is not running reads as stopped (a quiet outline, not a filled dot).
@@ -108,7 +115,7 @@ export function SessionRow({ session, active, slim = false, now, onSelect }: { s
   const popOut = () => (poppedViewId ? void preload().views.focus(poppedViewId) : void actions.popOut({ kind: 'session', projectId: session.projectId, ref: { sessionId: session.id } }));
   const title = sessionLabel(session);
   return (
-    <div className="group relative" data-menu-open={menuOpen || undefined} data-chat-row={session.id}>
+    <div className={cn('group relative', DROP_LINE)} data-menu-open={menuOpen || undefined} data-chat-row={session.id} {...target}>
       <button
         type="button"
         aria-current={active || undefined}
@@ -116,7 +123,7 @@ export function SessionRow({ session, active, slim = false, now, onSelect }: { s
         // ticket 180: double-click the title to rename it (Enter saves, Esc cancels).
         onDoubleClick={() => setRenaming(true)}
         // ticket 66: drag the chat out of the window to open it in its own window.
-        {...dragOutProps(title, popOut, canColumn ? session.id : undefined)}
+        {...dragOutProps(title, popOut, canColumn ? session.id : undefined, reorder ? { list: reorder.list, id: session.id } : undefined)}
         onContextMenu={(e) => { e.preventDefault(); setMenuOpen(true); }}
         onKeyDown={(e) => { if (isContextMenuKey(e)) { e.preventDefault(); setMenuOpen(true); } }}
         className={cn(
@@ -153,7 +160,7 @@ export function SessionRow({ session, active, slim = false, now, onSelect }: { s
       </button>
       <RowActions label="Chat actions" menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots} className="top-1.5"
         onOpenWindow={popOut}
-        entries={() => sessionMenu(session, actions, () => setRenaming(true), poppedViewId, () => handoff.confirm(() => void actions.openTerminal(session.id)), active, openColumn, { live, run: () => void stopChat(session.id) })} />
+        entries={() => sessionMenu(session, actions, () => setRenaming(true), poppedViewId, () => handoff.confirm(() => void actions.openTerminal(session.id)), active, openColumn, { live, run: () => void stopChat(session.id) }, reorder ? moveEntries(reorder.visible, session.id, (to) => move(session.id, to)) : [])} />
       {handoff.dialog}
     </div>
   );

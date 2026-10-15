@@ -1,7 +1,9 @@
-import { CHAT_STOP, CHAT_WIDTH, CHAT_WIDTH_IDS, REWIND } from '#config';
+import { CHAT_STOP, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, REWIND } from '#config';
 import { useClosingHelp, useStopChat } from '../chat/stopChat';
 import { useRewind } from '../rewind/rewindStore';
 import { cycleChatWidth, setChatWidth, currentChatWidth } from '../lib/readingWidth';
+import { cycleChatDetailLevel, setAllFolds, setChatDetailLevel } from '../chat/detailLevel';
+import { buildTimeline } from '../chat/timeline';
 import { openYantraPicker, useYantraFound } from '../yantra-import/YantraPicker';
 import { keysFor, LAYOUT, LIST_CAPS, RENDERER, SEARCH, type ShortcutId, shortcutInfo, TERMINAL_CHATS, YANTRA_IMPORT } from '#config';
 import type { SessionSearchHit, TerminalChat } from '../host/rpc';
@@ -115,6 +117,8 @@ export function CommandPalette() {
       // ticket 99: only with a project in front (on Home it would have nothing to add a chat to).
       ...(active ? [sc('session.new', `New chat in this ${noun}`, () => void actions.newSession())] : []),
       sc('sandbox.new', 'New sandbox', () => void actions.newSandbox()),
+      // ticket 275: Antigravity (Google) opens in a terminal you type into; the app automates nothing.
+      cmd('antigravity.new', 'New Antigravity (Google) chat in a terminal', () => void actions.newAntigravityChat()),
       ...(active ? [sc('claude.terminal', 'New Claude chat in a terminal', () => void actions.newClaudeTerminal())] : []),
       sc('window.new', 'New window', () => void preload().newWindow()),
       sc('project.open', 'Add folder as project…', () => void actions.addFolder()),
@@ -166,6 +170,13 @@ export function CommandPalette() {
         const { source } = currentChatWidth(st.activeProjectId);
         setChatWidth(id, source === 'window' || !st.activeProjectId ? 'window' : 'project', st.activeProjectId);
       })),
+      // ticket 247: how much of Claude's work the chat shows, and every step open or closed at once.
+      ...(activeSession ? [
+        sc('detail.cycle', DETAIL_LEVEL.copy.command, () => { cycleChatDetailLevel(activeSession); }),
+        ...DETAIL_LEVEL_IDS.map((id) => cmd(`detail-level-${id}`, DETAIL_LEVEL.copy.commandSet(DETAIL_LEVEL.labels[id]), () => setChatDetailLevel(activeSession, id))),
+        sc('folds.expandAll', DETAIL_LEVEL.copy.expandAll, () => setAllFolds(activeSession, buildTimeline(st.messages[activeSession] ?? [], st.sessions[activeSession]?.status === 'working'), true)),
+        sc('folds.collapseAll', DETAIL_LEVEL.copy.collapseAll, () => setAllFolds(activeSession, buildTimeline(st.messages[activeSession] ?? [], st.sessions[activeSession]?.status === 'working'), false)),
+      ] : []),
       // ticket 232: frees the chat's memory and keeps it in the list (only while its program runs); a busy chat asks first.
       ...(activeSession && st.live[activeSession] === true ? [cmd('stop-chat', CHAT_STOP.copy.palette, () => void stopChat(activeSession))] : []),
       cmd('closing-help', CHAT_STOP.closing.palette, () => closingHelp.show()),

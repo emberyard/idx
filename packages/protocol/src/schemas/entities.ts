@@ -84,6 +84,10 @@ export const AccountConfig = z.object({
   models: ConfigText.optional(),
   /** IDX-78 claude-custom: `local` (free, never metered) or `gateway` (metered rules apply). */
   endpointMode: ConfigText.optional(),
+  /** IDX-275 antigravity-google: a label only (`personal` | `workspace`); nothing changes in how agy runs. */
+  googleAccountType: ConfigText.optional(),
+  /** IDX-275 antigravity-google: the Google account the user signs in with, typed by them as a reminder; never checked. */
+  googleEmail: ConfigText.optional(),
 });
 export type AccountConfig = z.infer<typeof AccountConfig>;
 
@@ -104,8 +108,78 @@ export const Profile = z.object({
   consentedProjects: z.array(z.string()).optional(),
   /** IDX-68: the CLI folder IDX made for this account (subscription / Google sign-in), for display. */
   folder: z.string().optional(),
+  /** IDX-277: who made that folder: `idx-made` (IDX created it) or `adopted` (the user's own, used as it is). */
+  folderOrigin: z.enum(['idx-made', 'adopted']).optional(),
+  /** IDX-277: when the folder was recorded for this account (epoch ms); the folder's own creation time for older rows. */
+  folderCreatedAt: Timestamp.optional(),
+  /** IDX-277: the newest chat that ran on this account (epoch ms); absent = no chat yet. */
+  lastUsedAt: Timestamp.optional(),
+  /** IDX-277: the last Check of this account (epoch ms); absent = never checked. */
+  lastCheckedAt: Timestamp.optional(),
+  /** Ticket 279: how an app-made sign-in account uses the user's own setup; absent when sharing does not apply to it. */
+  sharingMode: z.enum(['share', 'clean', 'selected']).optional(),
 });
 export type Profile = z.infer<typeof Profile>;
+
+/** Ticket 282: what the host can add to the info panel; everything else comes from the account row and the CLI's own check. */
+export const AccountInfo = z.object({
+  id: Id,
+  agent: z.enum(['claude', 'gemini', 'antigravity']),
+  version: z.string().optional(),
+  usedBy: z.object({ projects: z.number().int().nonnegative(), chats: z.number().int().nonnegative(), lastUsedAt: Timestamp.optional() }),
+  models: z.object({ count: z.number().int().nonnegative(), listedAt: Timestamp }).optional(),
+  note: z.string().optional(),
+});
+export type AccountInfo = z.infer<typeof AccountInfo>;
+
+/** Ticket 281: the checks table for "Use an existing folder". `ok` = nothing blocks it (warnings allow). */
+export const FolderValidation = z.object({
+  path: z.string(),
+  ok: z.boolean(),
+  checks: z.array(z.object({ id: z.string(), state: z.enum(['ok', 'warn', 'block']), text: z.string() })),
+});
+export type FolderValidation = z.infer<typeof FolderValidation>;
+
+/** Ticket 279: "What this account inherits". `target` is the path inside the account's folder (absent for a settings layer). */
+export const AccountSharing = z.object({
+  applicable: z.boolean(),
+  mode: z.enum(['share', 'clean', 'selected']),
+  selected: z.array(z.string()),
+  rows: z.array(z.object({
+    id: z.string(), label: z.string(), state: z.enum(['linked', 'own', 'not-shared', 'missing', 'copy-clean', 'broken']),
+    source: z.string(), target: z.string().optional(), detail: z.string().optional(),
+  })),
+  note: z.string().optional(),
+});
+export type AccountSharing = z.infer<typeof AccountSharing>;
+
+/** IDX-277: what the host can tell about an account's folder right now (nothing in it is read, only names and times). */
+export const AccountFolderState = z.object({
+  id: Id,
+  path: z.string().optional(),
+  exists: z.boolean(),
+  /** A lock file of the CLI is fresh: a session may be using the folder. */
+  inUse: z.boolean(),
+  /** Plain-words warnings (allowed, never blocking): same sign-in as another account, default already signed in as this. */
+  warnings: z.array(z.object({ kind: z.enum(['same-identity', 'same-as-default', 'in-use']), text: z.string() })),
+});
+export type AccountFolderState = z.infer<typeof AccountFolderState>;
+
+/** IDX-277: a folder left on disk by an account that was removed (the quiet "Folders IDX no longer uses" list). */
+export const RetiredFolder = z.object({
+  path: z.string(),
+  label: z.string(),
+  provider: Provider,
+  origin: z.enum(['idx-made', 'adopted']),
+  removedAt: Timestamp,
+  lastUsedAt: Timestamp.optional(),
+  exists: z.boolean(),
+  inUse: z.boolean(),
+  /** Size in bytes counted up to a cap; `sizeComplete` false = "more than". */
+  sizeBytes: z.number().int().nonnegative().optional(),
+  sizeComplete: z.boolean().optional(),
+});
+export type RetiredFolder = z.infer<typeof RetiredFolder>;
 /** IDX-68: an account is a profile with a kind. */
 export const Account = Profile;
 export type Account = Profile;
@@ -121,8 +195,47 @@ export const AccountStatus = z.object({
   checkedAt: Timestamp,
   /** IDX-78: the parts of `detail`, for the auto label (absent from an older host). */
   details: z.lazy(() => AccountDetails).optional(),
+  /**
+   * IDX-274: why a check could not say signed in / signed out: `timed-out` (the CLI did not answer in time), `cli-missing`,
+   * `error` (it ran and failed; `detail` has the redacted tail), `no-answer` (it ran but printed nothing usable).
+   */
+  problem: z.enum(['timed-out', 'cli-missing', 'error', 'no-answer']).optional(),
+  /** IDX-274: how long the check took (ms), so "Timed out after 8 s" and "Checked in 0.3 s" are facts, not guesses. */
+  elapsedMs: z.number().int().nonnegative().optional(),
 });
 export type AccountStatus = z.infer<typeof AccountStatus>;
+
+/**
+ * IDX-274: Settings ▸ Accounts ▸ Diagnose. Everything is a fact the host measured; no token, key or login file is opened
+ * (a credentials file is reported by whether it exists, never by content). `text` is the same report as plain lines, to copy.
+ */
+export const AccountDiagnosis = z.object({
+  id: Id,
+  label: z.string(),
+  kind: z.string(),
+  at: Timestamp,
+  folder: z.string().optional(),
+  folderExists: z.boolean(),
+  /** Names (not contents) of what the CLI left in the folder: `.claude.json`, `projects`… */
+  folderHas: z.array(z.string()),
+  cliPath: z.string().optional(),
+  cliVersion: z.string().optional(),
+  statusExitCode: z.number().int().nullable().optional(),
+  statusTimedOut: z.boolean().optional(),
+  statusElapsedMs: z.number().int().nonnegative().optional(),
+  /** The last lines the CLI printed on stderr (long token-like strings replaced by [redacted]). */
+  statusStderrTail: z.string().optional(),
+  /** The CLI's own `configDirectory` (Claude Code 2.1.268 or later) and whether it is the folder IDX gave it. */
+  reportedConfigDirectory: z.string().optional(),
+  folderMatches: z.boolean().optional(),
+  loggedIn: z.boolean().optional(),
+  authMethod: z.string().optional(),
+  /** Names of variables in this app's environment that would outrank this account's login (values never shown). */
+  outranking: z.array(z.string()),
+  credentialsNote: z.string(),
+  text: z.string(),
+});
+export type AccountDiagnosis = z.infer<typeof AccountDiagnosis>;
 
 /**
  * IDX-78: what the CLI itself says about an account (`claude auth status --json`, SDK `accountInfo()`, Gemini's env /

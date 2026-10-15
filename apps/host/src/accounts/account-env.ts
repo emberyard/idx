@@ -1,6 +1,6 @@
 import { isIPv4, isIPv6 } from 'node:net';
 import { join } from 'node:path';
-import { ACCOUNTS, ACCOUNT_KIND_INFO, parseModelIds, type AccountKindId } from '@idx/protocol/config';
+import { ACCOUNTS, ACCOUNT_KIND_INFO, ANTIGRAVITY, AGY_CHAT, parseModelIds, type AccountKindId } from '@idx/protocol/config';
 import type { AccountConfig, Profile } from '@idx/protocol/schemas';
 
 /** What an account does to its CLI's env: inherited `unset` vars are removed first, then `env` is applied. */
@@ -27,6 +27,7 @@ const without = (list: readonly string[], keep: Record<string, string>): string[
 export function accountFolder(dataRoot: string, id: string, kind: AccountKindId): string | undefined {
   if (kind === 'claude-subscription') return join(dataRoot, ACCOUNTS.dirName, id, ACCOUNTS.claudeDirName);
   if (geminiAuthTypeFor(kind) !== undefined) return join(dataRoot, ACCOUNTS.dirName, id, ACCOUNTS.geminiHomeName);
+  if (kind === 'antigravity-google') return join(dataRoot, ACCOUNTS.dirName, id, ANTIGRAVITY.homeName);
   return undefined;
 }
 
@@ -141,6 +142,18 @@ export function buildAccountEnv(i: AccountEnvInput): LaunchEnv {
   switch (i.kind) {
     case 'claude-default':
     case 'gemini-default':
+      break;
+    case 'antigravity-default':
+      // IDX-275: zero setup, plain `agy` with the host env. Only the routing marker is added (never a credential).
+      env[ANTIGRAVITY.agentEnv] = ANTIGRAVITY.agentValue;
+      break;
+    case 'antigravity-google':
+      // IDX-275: this account's own HOME is the whole isolation (agy has no config-dir setting; its login and
+      // conversations live under $HOME/.gemini/antigravity-cli, and a fresh HOME cannot reach the shared Keychain).
+      env.HOME = accountFolder(i.dataRoot, i.id, i.kind)!;
+      env[ANTIGRAVITY.agentEnv] = ANTIGRAVITY.agentValue;
+      // A business/ADC switch inherited from the shell must not turn a personal sign-in into another kind.
+      unsetFrom = [AGY_CHAT.adcEnv];
       break;
     case 'claude-subscription':
       env[E.claudeConfigDir] = claudeConfigDirFor(i);

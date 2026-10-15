@@ -1,14 +1,15 @@
-import { CHAT_STOP, keysFor, LAYOUT } from '#config';
+import { CHAT_STOP, DETAIL_LEVEL, keysFor, LAYOUT } from '#config';
 import { useClosingHelp, useStopChat } from './stopChat';
 import { useElementWidth } from '../lib/useElementWidth';
 import { formatShortcut } from '../lib/format';
-import { Archive, ArrowDownToLine, ChevronDown, Copy, Ellipsis, GitFork, MoveHorizontal, Pencil, PictureInPicture2, Pin, PinOff, PowerOff, Smartphone, ShieldAlert, SquareTerminal, X } from 'lucide-react';
+import { Archive, ArrowDownToLine, ChevronDown, ChevronsDownUp, Copy, Ellipsis, GitFork, MoveHorizontal, Pencil, PictureInPicture2, Pin, PinOff, PowerOff, Smartphone, ShieldAlert, SquareTerminal, X } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { useShortcuts } from '../keys/shortcuts';
 import { copyText } from '../lib/clipboard';
 import { cn } from '../lib/cn';
 import { useShallow } from 'zustand/react/shallow';
 import type { Session } from '../host/rpc';
+import { useAccountCapabilities } from '../accounts/capabilities';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import type { IdxState } from '../store/store';
 import { fullHistory } from '../store/hydrate';
@@ -17,6 +18,7 @@ import { useChatFocused, useChatScope, useChatSessionId } from '../store/chatSco
 import { PIN_AVAILABLE, useSessionActions } from '../store/sessionActions';
 import { type ChatSurface, setProjectSurface, usePrefs } from '../theme/prefs';
 import { useChatTerminalTab } from './ChatTerminal';
+import { useIsAntigravityChat } from '../antigravity/AntigravityChat';
 import { Segmented } from '../ui/Segmented';
 import { useOpenInEntries } from '../lib/editor';
 import { Button, DropdownMenu, IconButton, type MenuEntry, Tooltip, Truncate } from '../ui';
@@ -49,10 +51,10 @@ function PhoneChip({ phone, className }: { phone: PhoneState | undefined; classN
 }
 
 /** Phone access is off by default: one click turns it on for this chat (the menu's "Allow phone access" does the same). */
-function PhoneConnect({ onConnect, className, iconOnly = false }: { onConnect: () => void; className?: string | undefined; iconOnly?: boolean }) {
+function PhoneConnect({ onConnect, className, iconOnly = false, disabledReason }: { onConnect: () => void; className?: string | undefined; iconOnly?: boolean; disabledReason?: string | undefined }) {
   return (
-    <button type="button" data-testid="phone-connect" title="Open this chat in the Claude app on your phone" aria-label="Continue on phone" onClick={onConnect}
-      className={cn(chip, 'shrink-0 transition-quick hover:bg-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', className)}>
+    <button type="button" data-testid="phone-connect" title={disabledReason ?? 'Open this chat in the Claude app on your phone'} aria-label="Continue on phone" disabled={disabledReason !== undefined} onClick={onConnect}
+      className={cn(chip, 'shrink-0 transition-quick hover:bg-hover hover:text-foreground disabled:pointer-events-auto disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', className)}>
       <Smartphone aria-hidden />{iconOnly ? null : 'Continue on phone'}
     </button>
   );
@@ -60,6 +62,7 @@ function PhoneConnect({ onConnect, className, iconOnly = false }: { onConnect: (
 import { ContextMeter, RunningTray } from './ChatStatus';
 import { NeedsYouSheet } from '../app/ApprovalsRail';
 import { ChatWidthButton, useChatWidthEntries } from './ChatWidthMenu';
+import { useDetailLevelEntries } from './DetailLevelMenu';
 
 const chip = 'inline-flex h-control-xs min-w-0 shrink items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground [&_svg]:size-icon-sm [&_svg]:shrink-0';
 
@@ -137,9 +140,13 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
   const closingHelp = useClosingHelp();
   const live = useIdx((s) => (sessionId ? s.live[sessionId] === true : false));
   const widthEntries = useChatWidthEntries(); // ticket 231
+  const detail = useDetailLevelEntries(sessionId); // ticket 247
   const phone = useIdx((s) => (sessionId ? s.phone[sessionId] : undefined));
+  // ticket 278: phone access needs a subscription login; on an account without one it is greyed with the reason (never hidden).
+  const phoneCap = useAccountCapabilities(useIdx((s) => (sessionId ? s.sessions[sessionId]?.profileId : undefined))).view('phoneAccess');
   // ticket 115: Chat ↔ Terminal: the same conversation in the chat view or in the real `claude` CLI (one writer at a time).
   const chatTerm = useChatTerminalTab(session?.projectId ?? null, sessionId);
+  const agyChat = useIsAntigravityChat(sessionId);
   const surfaceDefault = usePrefs((p) => p.chatSurface);
   const projectSurface = usePrefs((p) => (session ? p.chatSurfaceByProject[session.projectId] : undefined));
   const startedId = session?.providerSessionId !== undefined ? sessionId : null;
@@ -197,6 +204,9 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
     { kind: 'item', id: 'copy', label: 'Copy transcript (Markdown)', icon: Copy, keys: keysFor('session.copyTranscript'), onSelect: copyTranscript },
     // ticket 231: the same choices as the width button next to this menu.
     { kind: 'item', id: 'chat-width', label: 'Chat width', icon: MoveHorizontal, keys: keysFor('chat.width'), submenu: widthEntries, onSelect: () => undefined },
+    // ticket 247: how much of Claude's work shows (this chat); Expand all / Collapse all once there are folds to act on.
+    { kind: 'item', id: 'detail-level', label: DETAIL_LEVEL.copy.menu, icon: ChevronsDownUp, keys: keysFor('detail.cycle'), submenu: detail.level, onSelect: () => undefined },
+    ...detail.all,
     // ticket 7: pop the chat out into its own window (composer and approvals go with it), or, there, dock it back.
     inViewWindow
       ? { kind: 'item', id: 'dock-back', label: 'Dock back', icon: ArrowDownToLine, keys: keysFor('view.dockBack'), onSelect: () => void actions.dockBack() }
@@ -204,15 +214,16 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
         onSelect: () => void actions.popOut({ kind: 'session', projectId: session.projectId, ref: { sessionId } }) },
     // ticket 63: phone access is Claude Code Remote Control, so Claude chats only.
     ...(session.kind === 'claude' ? [
-      { kind: 'item', id: 'phone', label: 'Allow phone access', icon: Smartphone, checked: phoneOn, disabled: !started,
-        ...(started ? {} : { description: 'After the first reply' }), onSelect: () => void actions.setPhoneAccess(sessionId, !phoneOn) } satisfies MenuEntry,
+      { kind: 'item', id: 'phone', label: 'Allow phone access', icon: Smartphone, checked: phoneOn, disabled: !started || !phoneCap.enabled,
+        ...(!phoneCap.enabled ? { description: phoneCap.note ?? '' } : started ? {} : { description: 'After the first reply' }), onSelect: () => void actions.setPhoneAccess(sessionId, !phoneOn) } satisfies MenuEntry,
       // Fallback when the chat can't share itself (older Claude Code): continue in a terminal with Remote Control on.
-      { kind: 'item', id: 'phone-terminal', label: 'Continue on phone via terminal', icon: Smartphone, disabled: !started,
-        description: started ? 'Terminal with Remote Control' : 'After the first reply', onSelect: () => handoff.confirm(() => void actions.openTerminal(sessionId, { remoteControl: true })) } satisfies MenuEntry,
+      { kind: 'item', id: 'phone-terminal', label: 'Continue on phone via terminal', icon: Smartphone, disabled: !started || !phoneCap.enabled,
+        description: !phoneCap.enabled ? (phoneCap.note ?? '') : started ? 'Terminal with Remote Control' : 'After the first reply', onSelect: () => handoff.confirm(() => void actions.openTerminal(sessionId, { remoteControl: true })) } satisfies MenuEntry,
     ] : []),
     // Claude and (Gemini parity) Gemini sessions hand off to their CLI (one writer at a time: confirm first); a resume command is offered when there is one.
     // ticket 115: a Claude chat can start in a terminal before its first reply (`claude --session-id`); Gemini needs one first.
-    ...(canHandOff(session) ? [{ kind: 'item', id: 'terminal', label: 'Open in terminal', icon: SquareTerminal, disabled: !started && session.kind !== 'claude', ...(started || session.kind === 'claude' ? {} : { description: 'After the first reply' }), onSelect: () => handoff.confirm(() => void actions.openTerminal(sessionId)) } satisfies MenuEntry] : []),
+    // ticket 275: an Antigravity chat already IS its terminal (and the app never wraps agy a second time).
+    ...(canHandOff(session) && !agyChat ? [{ kind: 'item', id: 'terminal', label: 'Open in terminal', icon: SquareTerminal, disabled: !started && session.kind !== 'claude', ...(started || session.kind === 'claude' ? {} : { description: 'After the first reply' }), onSelect: () => handoff.confirm(() => void actions.openTerminal(sessionId)) } satisfies MenuEntry] : []),
     // ticket 115: how new Claude chats open in this project (a project's own choice; the other one follows Settings).
     ...(session.kind === 'claude' && project ? (['chat', 'terminal'] as const).map((v) => ({
       kind: 'item', id: `surface-${v}`, label: v === 'chat' ? 'New chats here open as Chat' : 'New chats here open as Terminal',
@@ -280,7 +291,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
       ) : null}
       <PhoneChip phone={phone} className={noDrag} />
       {session.kind === 'claude' && started && !session.handedOff && (!phone || phone.status === 'off')
-        ? <PhoneConnect className={noDrag} iconOnly={rowW !== null && rowW < LAYOUT.headerPhoneLabelMinWidth} onConnect={() => void actions.setPhoneAccess(sessionId, true)} /> : null}
+        ? <PhoneConnect disabledReason={phoneCap.enabled ? undefined : phoneCap.note} className={noDrag} iconOnly={rowW !== null && rowW < LAYOUT.headerPhoneLabelMinWidth} onConnect={() => void actions.setPhoneAccess(sessionId, true)} /> : null}
       {/* ticket 62: background tasks / subagents of this chat, and how full its context window is. */}
       <span className={cn('flex shrink-0 items-center gap-0.5', noDrag)}>
         <RunningTray sessionId={sessionId} />
