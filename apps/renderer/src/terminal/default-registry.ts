@@ -29,6 +29,8 @@ export function createDefaultRegistry(client: HostClient, o: DefaultRegistryOpti
       const term = new Terminal({
         allowProposedApi: true,
         cursorBlink: false,
+        // ticket 304: while a program has the mouse (Claude's TUI, tmux, vim) Option-drag still selects text (xterm 6: `shouldForceSelection` = altKey on macOS).
+        macOptionClickForcesSelection: true,
         scrollback: TERMINAL.scrollbackLines,
         theme: a.theme,
         ...(a.fontFamily !== undefined ? { fontFamily: a.fontFamily } : {}),

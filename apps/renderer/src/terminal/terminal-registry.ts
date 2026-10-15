@@ -2,6 +2,7 @@ import type { TerminalOpenParamsInput, TerminalOpenResult } from '@idx/protocol/
 
 /** ticket 69: a tab restored after a relaunch (old output shown dimmed above a fresh shell) and what it ran before. */
 export type RestoredInfo = NonNullable<TerminalOpenResult['restored']>
+import { bufferText, readLines, selectionText, type BufferLike, type CopiedText, type CopyScope, type ReadOptions } from './copy-text.js'
 import type { TerminalStreamEvent, TerminalTransport } from './transport.js'
 import type { TerminalAppearance } from './xterm-appearance.js'
 
@@ -17,11 +18,34 @@ export interface XtermLike {
   dispose(): void
   focus?(): void
   loadAddon(a: never): void
-  options: { theme?: unknown; fontFamily?: string | undefined; fontSize?: number | undefined }
+  options: { theme?: unknown; fontFamily?: string | undefined; fontSize?: number | undefined; scrollback?: number | undefined }
   /** ticket 115: keys xterm would otherwise send as-is (false = handled here). Optional for test doubles. */
   attachCustomKeyEventHandler?(h: (e: KeyboardEvent) => boolean): void
-  /** Read-only view of the screen, for `inspect` (live checks). Optional for test doubles. */
-  readonly buffer?: { readonly active: { readonly type: string; readonly viewportY: number; getLine(y: number): { readonly length: number; translateToString(trimRight?: boolean): string; getCell(x: number): { getChars(): string; getWidth(): number } | undefined } | undefined } }
+  /** Read-only view of the screen, for `inspect` (live checks) and for copying. Optional for test doubles. */
+  readonly buffer?: { readonly active: XtermBuffer; readonly normal?: XtermBuffer; readonly alternate?: XtermBuffer }
+  /** ticket 304: the user's selection (xterm joins soft-wrapped rows itself). Optional for test doubles. */
+  hasSelection?(): boolean
+  getSelection?(): string
+  selectAll?(): void
+  /** Terminal modes the program set; `mouseTrackingMode !== 'none'` = the program has the mouse (plain drag does not select). */
+  readonly modes?: { readonly mouseTrackingMode: string }
+}
+
+/** The part of xterm's `IBuffer` the app reads (`active`, `normal` and `alternate` share this shape). */
+export interface XtermBuffer extends BufferLike {
+  readonly type: string
+  readonly viewportY: number
+  readonly baseY?: number
+  getLine(y: number): { readonly length: number; readonly isWrapped: boolean; translateToString(trimRight?: boolean): string; getCell(x: number): { getChars(): string; getWidth(): number } | undefined } | undefined
+}
+
+/** ticket 304: what a copy read from a terminal, plus what the caller needs to explain it. */
+export interface TerminalCopyResult extends CopiedText {
+  /** The terminal's scrollback was full: older lines had already been dropped. The limit is in `scrollbackLimit`. */
+  capped: boolean
+  scrollbackLimit: number
+  /** A full-screen program (alternate screen) was showing. */
+  alt: boolean
 }
 
 /** Cells used up to the last printed one (a wide character counts 2), like a line's trimmed length. */
@@ -53,6 +77,14 @@ export function shiftEnterHandler(write: (d: string) => void): (e: KeyboardEvent
   return (e) => {
     if (e.key !== 'Enter' || !e.shiftKey || e.metaKey || e.ctrlKey || e.altKey) return true
     if (e.type === 'keydown') write(SHIFT_ENTER_SEQ)
+    return false
+  }
+}
+/** ticket 304: ⌘A selects the whole scrollback (a terminal has no text field for the browser to select in). */
+export function selectAllHandler(selectAll: () => void): (e: KeyboardEvent) => boolean {
+  return (e) => {
+    if (e.key.toLowerCase() !== 'a' || !e.metaKey || e.shiftKey || e.ctrlKey || e.altKey) return true
+    if (e.type === 'keydown') selectAll()
     return false
   }
 }
@@ -96,10 +128,71 @@ export class TerminalRegistry {
   readonly #deps: RegistryDeps
   readonly #entries = new Map<string, Entry>()
   #nextLease = 1
+  /** The terminal last attached or focused in this window: where ⌘K and the copy shortcut go. */
+  #front: string | null = null
 
   constructor(deps: RegistryDeps) { this.#deps = deps }
 
   has(id: string): boolean { return this.#entries.has(id) }
+
+  /** ticket 304: the terminal in front: last focused or attached, still on screen in this window; else any that is. */
+  front(): string | null {
+    const f = this.#front === null ? undefined : this.#entries.get(this.#front)
+    if (f?.root.isConnected) return f.id
+    let any: string | null = null
+    for (const e of this.#entries.values()) if (e.root.isConnected) any = e.id
+    return any
+  }
+
+  /** ticket 304: is there selected text in this terminal (the "Current selection" item is off without it). */
+  hasSelection(id: string): boolean {
+    return this.#entries.get(id)?.term.hasSelection?.() === true
+  }
+
+  /** ticket 304: the program inside has the mouse (Claude's TUI, tmux, vim): a plain drag goes to it, Option-drag selects. */
+  mouseCaptured(id: string): boolean {
+    const m = this.#entries.get(id)?.term.modes?.mouseTrackingMode
+    return m !== undefined && m !== 'none'
+  }
+
+  /** ticket 304: ⌘A in a terminal selects its whole scrollback (xterm does not bind it itself). */
+  selectAll(id: string): boolean {
+    const e = this.#entries.get(id)
+    if (!e?.term.selectAll) return false
+    e.term.selectAll()
+    return true
+  }
+
+  /**
+   * ticket 304: the text of a terminal as plain text (see copy-text.ts). Reads in slices so a 50,000-row buffer never blocks
+   * the window. null when this window has no such terminal. With a full-screen program showing (alternate screen), the
+   * scrollback is the normal buffer followed by what the program has drawn.
+   */
+  async readText(id: string, scope: CopyScope, o: ReadOptions = {}): Promise<TerminalCopyResult | null> {
+    const e = this.#entries.get(id)
+    if (!e) return null
+    const t = e.term
+    const limit = t.options.scrollback ?? 0
+    const base = { scrollbackLimit: limit }
+    if (scope.kind === 'selection') {
+      return { ...selectionText(t.getSelection?.() ?? ''), ...base, capped: false, alt: false }
+    }
+    const active = t.buffer?.active
+    if (!active) return { text: '', lines: 0, chars: 0, ...base, capped: false, alt: false }
+    const alt = active.type === 'alternate'
+    const opts: ReadOptions = { rows: t.rows, ...o }
+    if (scope.kind === 'screen' || !alt) {
+      const c = await bufferText(active, scope, opts)
+      return { ...c, ...base, capped: scope.kind !== 'screen' && limit > 0 && active.length >= limit + t.rows, alt }
+    }
+    // A program owns the screen: its own rows come after everything the shell left in the normal buffer.
+    const normal = t.buffer?.normal
+    const lines = normal ? await readLines(normal, 0, normal.length, opts) : []
+    lines.push(...await readLines(active, 0, active.length, opts))
+    const picked = scope.kind === 'lastLines' ? lines.slice(-Math.max(1, scope.count)) : lines
+    const text = picked.join('\n')
+    return { text, lines: picked.length, chars: text.length, ...base, capped: limit > 0 && (normal?.length ?? 0) >= limit + t.rows, alt }
+  }
 
   async attach(container: HTMLElement, p: TerminalOpenParamsInput & { terminalId: string }): Promise<{ terminalId: string; lease: number; restored?: RestoredInfo | undefined }> {
     let e = this.#entries.get(p.terminalId)
@@ -194,9 +287,14 @@ export class TerminalRegistry {
     root.style.width = '100%'
     root.style.height = '100%'
     const e: Entry = { id, term, fit, root, lease: 0, ready: false, opening: null, replayEnd: 0, queued: [], hostSize: null, restored: undefined, cleanup: [] }
+    const focusIn = (): void => { this.#front = id }
+    root.addEventListener('focusin', focusIn)
+    e.cleanup.push(() => root.removeEventListener('focusin', focusIn))
     const input = term.onData((d) => this.#deps.transport.write(id, d))
     e.cleanup.push(() => input.dispose())
-    term.attachCustomKeyEventHandler?.(shiftEnterHandler((d) => this.#deps.transport.write(id, d)))
+    const shiftEnter = shiftEnterHandler((d) => this.#deps.transport.write(id, d))
+    const selectAll = selectAllHandler(() => { term.selectAll?.() })
+    term.attachCustomKeyEventHandler?.((ev) => shiftEnter(ev) && selectAll(ev))
     const files = this.#deps.files
     if (files) {
       // Capture phase on our own root: xterm's canvas and textarea never see a file drop or an image-only paste.
@@ -237,6 +335,7 @@ export class TerminalRegistry {
       e.term.refresh(0, e.term.rows - 1)
     }
     e.lease = this.#nextLease++
+    this.#front = e.id
     return e.lease
   }
 
@@ -285,5 +384,6 @@ export class TerminalRegistry {
     e.term.dispose()
     e.root.remove()
     this.#entries.delete(e.id)
+    if (this.#front === e.id) this.#front = null
   }
 }

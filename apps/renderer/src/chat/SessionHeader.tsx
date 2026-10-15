@@ -1,4 +1,4 @@
-import { CHAT_STOP, keysFor, LAYOUT } from '#config';
+import { CHAT_STOP, GEMINI, keysFor, LAYOUT } from '#config';
 import { useClosingHelp, useStopChat } from './stopChat';
 import { useElementWidth } from '../lib/useElementWidth';
 import { formatShortcut } from '../lib/format';
@@ -17,6 +17,7 @@ import { useChatFocused, useChatScope, useChatSessionId } from '../store/chatSco
 import { PIN_AVAILABLE, useSessionActions } from '../store/sessionActions';
 import { type ChatSurface, setProjectSurface, usePrefs } from '../theme/prefs';
 import { useChatTerminalTab } from './ChatTerminal';
+import { terminalCopyEntries, useOptionalTerminalRegistry } from '../terminal';
 import { useIsAntigravityChat } from '../antigravity/AntigravityChat';
 import { Segmented } from '../ui/Segmented';
 import { useOpenInEntries } from '../lib/editor';
@@ -142,6 +143,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
   // ticket 115: Chat ↔ Terminal: the same conversation in the chat view or in the real `claude` CLI (one writer at a time).
   const chatTerm = useChatTerminalTab(session?.projectId ?? null, sessionId);
   const agyChat = useIsAntigravityChat(sessionId);
+  const terminals = useOptionalTerminalRegistry();
   const surfaceDefault = usePrefs((p) => p.chatSurface);
   const projectSurface = usePrefs((p) => (session ? p.chatSurfaceByProject[session.projectId] : undefined));
   const startedId = session?.providerSessionId !== undefined ? sessionId : null;
@@ -187,6 +189,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
   const copyTranscript = () => {
     void fullHistory(client, store, sessionId).then((messages) => copyText(transcriptMarkdown(title, messages), 'Transcript'));
   };
+  const terminalId = chatTerm?.id ?? (agyChat && sessionId ? `${GEMINI.terminalIdPrefix}${sessionId}` : null);
   const entries: MenuEntry[] = [
     { kind: 'item', id: 'rename', label: 'Rename', icon: Pencil, keys: keysFor('session.rename'), onSelect: () => setEditing(true) },
     { kind: 'item', id: 'pin', label: session.pinned ? 'Unpin' : 'Pin', icon: session.pinned ? PinOff : Pin, disabled: !PIN_AVAILABLE, ...(PIN_AVAILABLE ? {} : { description: 'Not available yet' }), onSelect: () => void sa.pinSession(sessionId, !session.pinned) },
@@ -197,6 +200,8 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
     { kind: 'item', id: 'archive', label: 'Archive', icon: Archive, keys: keysFor('session.archive'), onSelect: () => void sa.archiveSession(sessionId) },
     { kind: 'separator', id: 'sep-1' },
     { kind: 'item', id: 'copy', label: 'Copy transcript (Markdown)', icon: Copy, keys: keysFor('session.copyTranscript'), onSelect: copyTranscript },
+    // ticket 304: the terminal this chat is shown in (Terminal view, or Antigravity, which is only a terminal): its text, plain.
+    ...(terminalId && terminals ? [{ kind: 'item', id: 'copy-terminal', label: 'Copy terminal output', icon: Copy, keys: keysFor('terminal.copyOutput'), submenu: terminalCopyEntries(terminals, terminalId), onSelect: () => undefined } satisfies MenuEntry] : []),
     // ticket 231: the same choices as the width button next to this menu.
     { kind: 'item', id: 'chat-width', label: 'Chat width', icon: MoveHorizontal, keys: keysFor('chat.width'), submenu: widthEntries, onSelect: () => undefined },
     // ticket 7: pop the chat out into its own window (composer and approvals go with it), or, there, dock it back.

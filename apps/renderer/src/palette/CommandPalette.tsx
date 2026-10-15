@@ -3,7 +3,7 @@ import { useClosingHelp, useStopChat } from '../chat/stopChat';
 import { useRewind } from '../rewind/rewindStore';
 import { cycleChatWidth, setChatWidth, currentChatWidth } from '../lib/readingWidth';
 import { openYantraPicker, useYantraFound } from '../yantra-import/YantraPicker';
-import { keysFor, LAYOUT, LIST_CAPS, RENDERER, SEARCH, type ShortcutId, shortcutInfo, TERMINAL_CHATS, YANTRA_IMPORT } from '#config';
+import { keysFor, LAYOUT, LIST_CAPS, RENDERER, SEARCH, type ShortcutId, shortcutInfo, TERMINAL_CHATS, TERMINAL_COPY, YANTRA_IMPORT } from '#config';
 import type { SessionSearchHit, TerminalChat } from '../host/rpc';
 import { relativeAge } from '../lib/format';
 import { useElementWidth } from '../lib/useElementWidth';
@@ -15,7 +15,7 @@ import { focusGroupNow } from '../app/useGlobalShortcuts';
 import { Search } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
-import { useOptionalTerminalRegistry } from '../terminal';
+import { copyTerminalOutput, useOptionalTerminalRegistry } from '../terminal';
 import { isListedSession, isProjectBusy, isQuickChat, isSandbox, placeOf, poppedSession, projectLabel, SANDBOX_LABEL, SANDBOX_PLACE, selectActiveSessionId, sessionLabel } from '../store/selectors';
 import { placeNoun } from '../shell/placeMenu';
 import { PlaceIcon } from '../shell/PlaceIcon';
@@ -151,6 +151,12 @@ export function CommandPalette() {
       cmd('diff', 'Show diff', () => actions.openPanel('diff')),
       cmd('terminal', 'New terminal', () => void actions.openTerminal()),
       // ticket 181: manual fallback for a terminal whose screen looks scattered (a TUI drawn for the wrong size).
+      // ticket 304: copy what the terminal in front shows, as plain text (only while a terminal is on screen in this window).
+      ...(terminalRegistry?.front?.() ? [
+        sc('terminal.copyOutput', 'Copy terminal output', () => { runShortcut('terminal.copyOutput'); }),
+        cmd('terminal-copy-last', `Copy terminal output: last ${TERMINAL_COPY.paletteLastLines} lines`, () => void copyTerminalOutput(terminalRegistry, null, { kind: 'lastLines', count: TERMINAL_COPY.paletteLastLines })),
+        cmd('terminal-copy-screen', 'Copy terminal output: visible screen', () => void copyTerminalOutput(terminalRegistry, null, { kind: 'screen' })),
+      ] : []),
       ...(terminalRegistry ? [cmd('terminal-redraw', 'Redraw terminal', () => { terminalRegistry.redrawVisible(); })] : []),
       // ticket 7: pop-out / dock back, from ⌘K too.
       ...(sessionPopped ? [sc('view.dockBack', 'Dock back the chat', () => void actions.dockBack())]

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { TerminalOpenParamsInput } from '@idx/protocol/schemas'
 import { useTerminalRegistry } from './TerminalRegistryContext.js'
 import type { RestoredInfo } from './terminal-registry.js'
+import { TerminalToolbar } from './TerminalToolbar.js'
 
 /**
  * ticket 69: a restored tab never re-runs its old command by itself. A chat handoff (or a `claude` tab whose conversation
@@ -23,12 +24,14 @@ export interface TerminalViewProps {
    * design: 100+ restored tabs cost nothing until looked at. Other commands still only offer Run again.
    */
   autoResume?: boolean | undefined
+  /** ticket 304: the strip with the Copy… menu above the terminal (default on; a sign-in terminal has none). */
+  toolbar?: boolean | undefined
 }
 
 type ViewState = { kind: 'loading' } | { kind: 'ready' } | { kind: 'error'; message: string }
 
 /** Never calls fit() itself: every geometry change goes through registry.fitAndSync (PTY-resize invariant). */
-export function TerminalView({ terminalId, open, visible, autoResume = false }: TerminalViewProps) {
+export function TerminalView({ terminalId, open, visible, autoResume = false, toolbar = true }: TerminalViewProps) {
   const registry = useTerminalRegistry()
   const ref = useRef<HTMLDivElement>(null)
   const openRef = useRef(open)
@@ -76,8 +79,9 @@ export function TerminalView({ terminalId, open, visible, autoResume = false }: 
   }, [registry, terminalId, visible, attempt])
 
   return (
-    <div className="relative h-full w-full bg-[var(--code-background)]" data-testid="terminal-view">
-      <div ref={ref} className="h-full w-full" />
+    <div className="relative flex h-full w-full flex-col bg-[var(--code-background)]" data-testid="terminal-view">
+      {toolbar ? <TerminalToolbar terminalId={terminalId} ready={state.kind === 'ready'} /> : null}
+      <div ref={ref} className="min-h-0 w-full flex-1" />
       {state.kind === 'ready' && rerunLabel(restored) !== null && (
         <div
           role="group"

@@ -95,6 +95,7 @@ export function buildAppMenuTemplate(d: AppMenuDeps): MenuItemConstructorOptions
         // Pinned (the role's macOS default) so it can never drift onto ⌘⇧V, which pastes the last screenshot.
         { role: 'pasteAndMatchStyle', accelerator: accel('edit.pasteMatchStyle') },
         sc('composer.pasteScreenshot'),
+        sc('terminal.copyOutput'),
         { role: 'delete' },
         { role: 'selectAll' },
       ],
