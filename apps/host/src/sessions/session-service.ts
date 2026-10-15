@@ -1492,6 +1492,22 @@ export class SessionService {
     return { stopped: true };
   }
 
+  /**
+   * IDX-299: a project tab or window closed. Every live chat of those projects stops quietly, exactly as ⌘W on a chat does: a busy chat
+   * (working, waiting for you, a background task, phone access, in a terminal, starting) keeps running and is left to the idle stop.
+   * Nothing is archived or deleted; the next message resumes the conversation. Returns how many CLIs stopped.
+   */
+  async releaseProjects(projectIds: readonly string[]): Promise<number> {
+    const want = new Set(projectIds);
+    let stopped = 0;
+    for (const id of this.liveIds()) {
+      const s = this.store.getSession(id);
+      if (!s || !want.has(s.projectId)) continue;
+      try { if ((await this.release(id)).stopped) stopped++; } catch (e) { this.deps.log(`session ${id}: release on close failed: ${(e as Error).message}`); }
+    }
+    return stopped;
+  }
+
   /** Why a live chat must not be stopped now; undefined when it may. */
   private busyReason(id: string): string | undefined {
     const s = this.store.getSession(id);

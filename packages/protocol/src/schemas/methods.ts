@@ -449,6 +449,8 @@ export const methods = {
   'processes.stop': { params: z.object({ sessionId: z.string().min(1) }), result: ReleaseResult },
   /** IDX-232: the chats whose CLI runs now (the rest are stopped: in the list, resumed by the next message). Live changes arrive as `live` events. */
   'session.liveIds': { params: Empty, result: z.array(Id) },
+  /** IDX-299: a project tab or window closed: its chats' CLIs stop quietly, never a busy chat (same as ⌘W on a chat). The threads stay. */
+  'project.releaseIdle': { params: z.object({ projectIds: z.array(Id).max(200) }), result: z.object({ stopped: z.number().int().nonnegative() }) },
   /** IDX-157: the chat was closed (⌘W): its CLI stops unless it is busy (then it stops once idle). */
   'session.release': { params: ById, result: ReleaseResult },
   /** IDX-114 (temporary): Pick projects from Yantra. */
