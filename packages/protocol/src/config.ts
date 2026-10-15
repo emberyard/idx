@@ -2499,6 +2499,133 @@ export const ACCOUNT_KIND_INFO: Record<AccountKindId, AccountKindInfo> = {
   'gemini-vertex': { provider: 'gemini', label: 'Gemini via Google Cloud (Vertex)', description: 'Your Google Cloud project. Billed per token by Google.', metered: true, signIn: false, addable: true },
 };
 
+// ---- IDX-278 What each account kind can do: the ONE table the UI reads (no `kind === …` checks for features elsewhere) ----
+
+/** The account-dependent features IDX shows or gates. Add one here, never as a check in a component. */
+export const CAPABILITY_IDS = ['phoneAccess', 'connectors', 'fastMode', 'routines', 'webSearch'] as const;
+export type CapabilityId = (typeof CAPABILITY_IDS)[number];
+/**
+ * `yes` works; `no` does not (with a one-line `reason`, shown greyed); `unknown` the docs do not say (stays enabled, labelled
+ * "Not confirmed for this account"); `needs-check` depends on how that sign-in is set up, a Check decides.
+ */
+export type CapabilityState = 'yes' | 'no' | 'unknown' | 'needs-check';
+export interface CapabilityCell {
+  readonly state: CapabilityState;
+  /** Why not / what to know, in one line, plain words. Required for `no`. */
+  readonly reason?: string;
+  /** A qualifier on a yes (for example "usage credits only"). */
+  readonly note?: string;
+  /** Source ids from Confluence IDX "Account folders and shared setup (design)" section 12 (S1..S16 Claude Code docs, G1..G7 Google). */
+  readonly src: string;
+}
+export type UsageStyle = 'plan-windows' | 'tokens-cost' | 'none';
+export interface AccountCapabilities {
+  readonly capabilities: Readonly<Record<CapabilityId, CapabilityCell>>;
+  /** Subscription: plan meters with a stamp. Metered: tokens and an estimated cost. none: "Not reported". */
+  readonly usageStyle: UsageStyle;
+  readonly billing: 'flat' | 'per-token' | 'varies';
+  /** Where the model list comes from: the CLI, ids saved on the account, or the agent's own protocol. */
+  readonly modelsSource: 'cli' | 'configured' | 'acp';
+}
+export const CAPABILITY_LABELS: Readonly<Record<CapabilityId, { label: string; hint: string }>> = {
+  phoneAccess: { label: 'Phone access', hint: 'Follow a chat from the Claude app (Remote Control)' },
+  connectors: { label: 'claude.ai connectors', hint: 'Tools you connected on claude.ai' },
+  fastMode: { label: 'Fast mode', hint: 'Faster output on supported models' },
+  routines: { label: 'Routines', hint: 'Scheduled cloud runs (/schedule)' },
+  webSearch: { label: 'Web search', hint: "The agent's own web search tool" },
+};
+const cell = (state: CapabilityState, src: string, extra: { reason?: string; note?: string } = {}): CapabilityCell => ({ state, src, ...extra });
+const NEEDS_LOGIN = 'Needs a subscription login: this account does not use one';
+const NEEDS_LOGIN_KEY = 'Needs a subscription login: this account uses an API key';
+const NEEDS_LOGIN_CLOUD = 'Needs a subscription login: this account bills through your cloud';
+const CLAUDE_ONLY = 'A Claude Code feature';
+const claudeOnly: Record<CapabilityId, CapabilityCell> = {
+  phoneAccess: cell('no', 'code', { reason: CLAUDE_ONLY }), connectors: cell('no', 'code', { reason: CLAUDE_ONLY }),
+  fastMode: cell('no', 'code', { reason: CLAUDE_ONLY }), routines: cell('no', 'code', { reason: CLAUDE_ONLY }), webSearch: cell('no', 'code', { reason: CLAUDE_ONLY }),
+};
+/**
+ * Read from the Claude Code docs on 15 Oct 2026 for the design page (S2 remote control, S9 MCP, S3 fast mode, S10 routines,
+ * S6 tools reference, S1 authentication); a cell the docs do not state is `unknown`, never guessed. Antigravity kinds join with
+ * their own columns when that change lands. Unit-tested against fixtures per kind (accounts-capabilities.test.ts).
+ */
+export const ACCOUNT_CAPABILITIES = {
+  'claude-default': {
+    // Plain `claude`: whatever the user's own setup is. A Check says which sign-in it is.
+    capabilities: {
+      phoneAccess: cell('needs-check', 'S2', { reason: 'Depends on how your own setup signs in' }),
+      connectors: cell('needs-check', 'S9', { reason: 'Depends on how your own setup signs in' }),
+      fastMode: cell('needs-check', 'S3', { reason: 'Depends on how your own setup signs in' }),
+      routines: cell('needs-check', 'S10', { reason: 'Depends on how your own setup signs in' }),
+      webSearch: cell('needs-check', 'S6', { reason: 'Depends on how your own setup signs in' }),
+    },
+    usageStyle: 'plan-windows', billing: 'varies', modelsSource: 'cli',
+  },
+  'claude-subscription': {
+    capabilities: {
+      phoneAccess: cell('yes', 'S2'), connectors: cell('yes', 'S9'), fastMode: cell('yes', 'S3', { note: 'through usage credits only' }),
+      routines: cell('yes', 'S10'), webSearch: cell('yes', 'S6'),
+    },
+    usageStyle: 'plan-windows', billing: 'flat', modelsSource: 'cli',
+  },
+  'claude-api-key': {
+    capabilities: {
+      phoneAccess: cell('no', 'S2', { reason: NEEDS_LOGIN_KEY }), connectors: cell('no', 'S9', { reason: NEEDS_LOGIN_KEY }),
+      fastMode: cell('yes', 'S3', { note: 'when your Console account has it' }), routines: cell('no', 'S10', { reason: NEEDS_LOGIN_KEY }), webSearch: cell('yes', 'S6'),
+    },
+    usageStyle: 'tokens-cost', billing: 'per-token', modelsSource: 'cli',
+  },
+  'claude-bedrock': {
+    capabilities: {
+      phoneAccess: cell('no', 'S2', { reason: NEEDS_LOGIN_CLOUD }), connectors: cell('no', 'S9', { reason: NEEDS_LOGIN_CLOUD }),
+      fastMode: cell('no', 'S3', { reason: 'Not offered through Amazon Bedrock' }), routines: cell('no', 'S10', { reason: NEEDS_LOGIN_CLOUD }),
+      webSearch: cell('no', 'S6', { reason: 'Not offered through Amazon Bedrock' }),
+    },
+    usageStyle: 'tokens-cost', billing: 'per-token', modelsSource: 'configured',
+  },
+  'claude-vertex': {
+    capabilities: {
+      phoneAccess: cell('no', 'S2', { reason: NEEDS_LOGIN_CLOUD }), connectors: cell('no', 'S9', { reason: NEEDS_LOGIN_CLOUD }),
+      fastMode: cell('no', 'S3', { reason: 'Not offered through Google Cloud' }), routines: cell('no', 'S10', { reason: NEEDS_LOGIN_CLOUD }),
+      webSearch: cell('yes', 'S6', { note: 'some models only' }),
+    },
+    usageStyle: 'tokens-cost', billing: 'per-token', modelsSource: 'configured',
+  },
+  'claude-custom': {
+    // The docs say nothing about a custom address for these: not confirmed, not assumed.
+    capabilities: {
+      phoneAccess: cell('unknown', 'S2'), connectors: cell('unknown', 'S9'), fastMode: cell('unknown', 'S3'), routines: cell('unknown', 'S10'), webSearch: cell('unknown', 'S6'),
+    },
+    usageStyle: 'tokens-cost', billing: 'varies', modelsSource: 'configured',
+  },
+  'gemini-default': { capabilities: claudeOnly, usageStyle: 'none', billing: 'varies', modelsSource: 'acp' },
+  'gemini-api-key': { capabilities: claudeOnly, usageStyle: 'none', billing: 'per-token', modelsSource: 'acp' },
+  'gemini-google': { capabilities: claudeOnly, usageStyle: 'none', billing: 'flat', modelsSource: 'acp' },
+  'gemini-vertex': { capabilities: claudeOnly, usageStyle: 'none', billing: 'per-token', modelsSource: 'acp' },
+} as const satisfies Record<AccountKindId, AccountCapabilities>;
+
+/** The one-line note a capability carries on screen: the reason when it is greyed, "Not confirmed…" when unknown. */
+export const CAPABILITY_COPY = {
+  notConfirmed: 'Not confirmed for this account',
+  needsCheck: 'Run Check to find out',
+  usage: {
+    'plan-windows': 'Plan usage, as last reported',
+    'tokens-cost': 'Pay per token: tokens and an estimated cost show in each chat',
+    none: 'Usage is not reported for this account',
+  } as Record<UsageStyle, string>,
+  billing: { flat: 'Flat plan', 'per-token': 'Pay per token', varies: 'Billing depends on the setup' } as Record<'flat' | 'per-token' | 'varies', string>,
+  heading: 'What this account can do',
+  switch: {
+    title: (from: string, to: string) => `Continue this chat with ${to} instead of ${from}?`,
+    billing: (from: string, to: string) => `Billing changes: ${from} becomes ${to}.`,
+    features: (list: string) => `These stop working here: ${list}.`,
+    noFeatures: 'Nothing you use here goes away.',
+    history: 'The chat history is shared, so switching back works and nothing is lost.',
+    slower: 'The first reply may be slower: the new account re-reads the conversation without its saved speed-up.',
+    confirm: 'Continue with it',
+    cancel: 'Stay',
+  },
+} as const;
+
 export const ACCOUNTS = {
   /** Built-in default accounts (ids kept from the old profiles: `personal`, `gemini`). */
   defaultIds: { claude: 'personal', gemini: 'gemini' } as const,

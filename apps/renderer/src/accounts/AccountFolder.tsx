@@ -15,7 +15,7 @@ export function copyText(text: string): void {
 }
 
 /**
- * IDX-277 the folder tied to an added account: where it is, who made it, Reveal in Finder, Copy path, when it was created, last
+ * ticket 277 the folder tied to an added account: where it is, who made it, Reveal in Finder, Copy path, when it was created, last
  * used and last checked, and the plain-words warnings (a session may be using it; the same sign-in as another account).
  * Facts come from the host; this never reads anything in the folder.
  */
@@ -59,7 +59,7 @@ export function AccountFolder({ account, hideSameIdentity = false }: { account: 
 export const REMOVE = { title: C.removeTitle, body: C.removeBody } as const;
 
 /**
- * IDX-277 "Folders IDX no longer uses": folders left behind by removed accounts. Quiet (a closed fold, only when there is
+ * ticket 277 "Folders no longer used": folders left behind by removed accounts. Quiet (a closed fold, only when there is
  * something), with Reveal; "Also delete files…" is a separate, typed confirmation. Nothing here deletes by itself.
  */
 export function RetiredFolders({ refreshKey }: { refreshKey: unknown }) {

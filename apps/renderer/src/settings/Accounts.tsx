@@ -10,6 +10,7 @@ import { InlineEdit } from '../ui/InlineEdit';
 import { AccountIcon, LocalBadge, MeteredBadge, StatusLine, UsageMeter, accountKind } from '../accounts/parts';
 import { autoLabel, rememberStatus, useAccountMeta, useAccountMetaFeed } from '../accounts/meta';
 import { SignInPanel } from '../accounts/SignInPanel';
+import { CapabilityFold, UsageArea } from '../accounts/capabilities';
 import { AccountFolder, RetiredFolders } from '../accounts/AccountFolder';
 import { dropSignInsExcept, startSignIn, useSignIn } from '../accounts/signin';
 import { ProfileEnvEditor } from './ProfileEnv';
@@ -389,7 +390,8 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
           <AccountFolder account={account} hideSameIdentity={Boolean(sameEmailAs)} />
           {sameEmailAs ? <span data-testid="account-same-email" className="text-xs text-muted-foreground">Same email as {sameEmailAs}. Each account keeps its own login, so this one still needs its own sign-in.</span> : null}
           {/* ticket 82: no usage bars for an account that is signed out or expired (they describe a login it no longer has). */}
-          {status?.state === 'not-signed-in' || status?.state === 'expired' ? null : <UsageMeter usage={usage} className="mt-1 max-w-md" />}
+          {status?.state === 'not-signed-in' || status?.state === 'expired' ? null : <UsageArea account={account} meter={<UsageMeter usage={usage} className="mt-1 max-w-md" />} />}
+          <CapabilityFold account={account} />
         </div>
         <div className="flex shrink-0 items-center gap-1">
           {info.signIn && signedIn ? (
