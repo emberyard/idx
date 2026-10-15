@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path';
 import { ACCOUNTS, ACCOUNT_KIND_INFO, ACCOUNT_KINDS, ANTIGRAVITY, SECRETS, type AccountKindId } from '@idx/protocol/config';
 import type { AccountConfig, FolderValidation, Profile, Provider, RetiredFolder } from '@idx/protocol/schemas';
 import { geminiDefaultsLayer, type ShareMode } from '../accounts/share-setup.js';
-import { deleteFolderFiles, folderInUse, folderNames, folderSize, relation, samePlace, unsafeToDelete } from '../accounts/account-folders.js';
+import { deleteFolderFiles, folderInUse, folderNames, folderSize, plainAbsolute, relation, samePlace, unsafeToDelete } from '../accounts/account-folders.js';
 import { accountFolder, buildAccountEnv, geminiAuthTypeFor, meteredAccount, missingConfig, type LaunchEnv } from '../accounts/account-env.js';
 import type { HostDeps } from '../context.js';
 import { conflict, notFound } from '../errors.js';
@@ -187,7 +187,7 @@ export class ProfileService {
     const config = patch.config ?? {};
     for (const [k, v] of Object.entries(config)) {
       if (!CONFIG_KEYS.has(k)) throw conflict(`Unknown account setting: ${k}`);
-      if (v !== null && v.trim() !== '') checkEnum(k, v.trim());
+      if (v !== null && v.trim() !== '') { checkEnum(k, v.trim()); config[k] = this.plainFolder(k, v.trim()); }
     }
     if (patch.label !== undefined && patch.label.trim() !== '' && patch.label.trim() !== current.label) this.guardLabel(patch.label, id);
     await this.guardFolder(current.provider, Object.fromEntries(Object.entries(config).filter((e): e is [string, string] => e[1] !== null && e[1].trim() !== '').map(([k, v]) => [k, v.trim()])), id);
@@ -439,12 +439,13 @@ export class ProfileService {
     const r = this.deps.db.prepare('SELECT * FROM retired_folders WHERE path = ?').get(path) as
       { path: string; label: string; provider: Provider; origin: string } | undefined;
     if (!r) throw conflict(copy.refusedUnknown);
-    if (confirmName.trim() !== r.label) throw conflict(copy.refusedName);
+    if (r.label.trim() === '' || confirmName.trim() !== r.label) throw conflict(copy.refusedName);
+    if (!plainAbsolute(r.path)) throw conflict(copy.refusedUnsafe);
     if (r.origin === 'adopted' && !iMadeIt) throw conflict(copy.refusedAdopted);
     if (await folderInUse(r.provider, r.path)) throw conflict(copy.refusedInUse);
     const home = this.opts.home ?? homedir();
     const target = samePlace(r.path, home);
-    const why = unsafeToDelete(target, { home: samePlace(home, home), protectedPlaces: this.protectedPlaces() });
+    const why = unsafeToDelete(target, { home: samePlace(home, home), dataRoot: samePlace(this.deps.paths.root, home), protectedPlaces: this.protectedPlaces() });
     if (why) throw conflict(why);
     await deleteFolderFiles(r.path);
     this.dismissRetired(path);
@@ -481,6 +482,7 @@ export class ProfileService {
   /** IDX-274: two accounts with one name cannot be told apart in a chat's chip ("Personal" twice). Case and spaces do not count. */
   private guardLabel(label: string, selfId?: string): void {
     const want = label.trim().toLowerCase();
+    if (want === '') throw conflict(ACCOUNTS.copy.nameRequired);
     const clash = this.list().find((a) => a.id !== selfId && a.label.trim().toLowerCase() === want);
     if (clash) throw conflict(ACCOUNTS.copy.duplicateName(clash.label));
   }
@@ -496,6 +498,7 @@ export class ProfileService {
     const env = this.opts.env ?? process.env;
     const path = samePlace(typed.trim(), home);
     const checks: FolderValidation['checks'] = [];
+    if (typed.split(/[\\/]/).includes('..')) checks.push({ id: 'plain', state: 'block', text: ACCOUNTS.copy.folderDotDot });
     const st = await stat(path).catch(() => undefined);
     if (!st) checks.push({ id: 'exists', state: 'block', text: V.missing });
     else if (!st.isDirectory()) checks.push({ id: 'exists', state: 'block', text: V.notFolder });
@@ -507,27 +510,30 @@ export class ProfileService {
       else if (names.some((n) => markers.includes(n))) checks.push({ id: 'looks', state: 'ok', text: provider === 'claude' ? V.looksClaude : V.looksGemini });
       else checks.push({ id: 'looks', state: 'warn', text: V.looksOther(provider === 'claude' ? 'Claude Code' : 'Gemini') });
     }
-    const dflt = provider === 'claude'
-      ? env[ACCOUNTS.env.claudeConfigDir]?.trim() || join(home, ACCOUNTS.claudeDefaultConfigRelative)
-      : env[ACCOUNTS.env.geminiHome]?.trim() || home;
-    const defaultId = ACCOUNTS.defaultIds[provider];
-    const owners: Array<{ label: string; place: string }> = [];
-    const def = this.list().find((a) => a.id === defaultId);
-    if (def && selfId !== def.id) owners.push({ label: def.label, place: samePlace(dflt, home) });
+    // Everything already in use, whichever CLI it belongs to: both default setups and every account's folder.
+    const owners: Array<{ label: string; place: string; isDefault: boolean; exactOnly?: boolean }> = [];
+    const defaultsOf: Array<{ provider: Provider; place: string }> = [
+      { provider: 'claude', place: env[ACCOUNTS.env.claudeConfigDir]?.trim() || join(home, ACCOUNTS.claudeDefaultConfigRelative) },
+      { provider: 'gemini', place: join(env[ACCOUNTS.env.geminiHome]?.trim() || home, '.gemini') },
+    ];
+    for (const d of defaultsOf) {
+      const acct = this.list().find((a) => a.id === ACCOUNTS.defaultIds[d.provider]);
+      if (acct && acct.id !== selfId) owners.push({ label: acct.label, place: samePlace(d.place, home), isDefault: true });
+    }
+    // The Gemini home itself (the folder that holds .gemini) is the default account's folder too.
+    const geminiDefaultHome = this.list().find((a) => a.id === ACCOUNTS.defaultIds.gemini);
+    if (geminiDefaultHome && geminiDefaultHome.id !== selfId) owners.push({ label: geminiDefaultHome.label, place: samePlace(env[ACCOUNTS.env.geminiHome]?.trim() || home, home), isDefault: true, exactOnly: true });
     for (const a of this.list()) {
-      if (a.id === selfId || a.provider !== provider || a.id === defaultId || !a.folder) continue;
-      owners.push({ label: a.label, place: samePlace(a.folder, home) });
+      if (a.id === selfId || !a.folder || (Object.values(ACCOUNTS.defaultIds) as string[]).includes(a.id)) continue;
+      owners.push({ label: a.label, place: samePlace(a.folder, home), isDefault: false });
     }
-    const clash = owners.find((o) => o.place === path);
-    // The default setup's own folder (for Gemini the `.gemini` inside its home) and anything inside or holding it.
-    const defaultRoot = samePlace(provider === 'claude' ? dflt : join(dflt, '.gemini'), home);
-    if (clash) checks.push({ id: 'free', state: 'block', text: ACCOUNTS.copy.duplicateFolder(clash.label) });
-    else if (def && selfId !== def.id && relation(path, defaultRoot) !== 'apart') checks.push({ id: 'free', state: 'block', text: ACCOUNTS.copy.folderIsDefault(def.label) });
-    else {
-      const nested = owners.find((o) => o.label !== def?.label && relation(path, o.place) !== 'apart');
-      if (nested) checks.push({ id: 'free', state: 'block', text: ACCOUNTS.copy.folderNested(nested.label) });
-      else checks.push({ id: 'free', state: 'ok', text: `${V.notDefault} ${V.free}` });
-    }
+    const sameHome = owners.find((o) => o.place === path);
+    // The Gemini home is a whole user folder: only the same place or a folder holding it counts, not everything inside it.
+    const related = owners.find((o) => { const r = relation(path, o.place); return o.exactOnly ? r === 'same' || r === 'holds' : r !== 'apart'; });
+    if (sameHome) checks.push({ id: 'free', state: 'block', text: ACCOUNTS.copy.duplicateFolder(sameHome.label) });
+    else if (related?.isDefault) checks.push({ id: 'free', state: 'block', text: ACCOUNTS.copy.folderIsDefault(related.label) });
+    else if (related) checks.push({ id: 'free', state: 'block', text: ACCOUNTS.copy.folderNested(related.label) });
+    else checks.push({ id: 'free', state: 'ok', text: `${V.notDefault} ${V.free}` });
     if (st?.isDirectory() && await folderInUse(provider, path)) checks.push({ id: 'in-use', state: 'warn', text: V.inUse });
     return { path, ok: !checks.some((c) => c.state === 'block'), checks };
   }
@@ -546,9 +552,20 @@ export class ProfileService {
     const out: Record<string, string> = {};
     for (const [k, v] of Object.entries(config)) {
       if (!CONFIG_KEYS.has(k)) throw conflict(`Unknown account setting: ${k}`);
-      if (typeof v === 'string' && v.trim() !== '') { checkEnum(k, v.trim()); out[k] = v.trim(); }
+      if (typeof v === 'string' && v.trim() !== '') { checkEnum(k, v.trim()); out[k] = this.plainFolder(k, v.trim()); }
     }
     return out;
+  }
+
+  /**
+   * A folder the user typed is stored in one plain form: `~` expanded, no trailing slash, and no `..` at all (after a symlink a
+   * lexical `..` names another place than the one that was checked). Other settings pass through unchanged.
+   */
+  private plainFolder(key: string, value: string): string {
+    if (key !== 'configDir' && key !== 'geminiHome') return value;
+    if (value.split(/[\\/]/).includes('..')) throw conflict(ACCOUNTS.copy.folderDotDot);
+    const home = this.opts.home ?? homedir();
+    return resolve(value === '~' ? home : value.startsWith('~/') ? join(home, value.slice(2)) : value);
   }
 
   private row(id: string): ProfileRow {
