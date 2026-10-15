@@ -92,3 +92,34 @@ export function resetText(at: number | undefined, now = Date.now()): string | un
   if (mins < hoursPerDay * perHour) return `in ${Math.floor(mins / perHour)} h${mins % perHour ? ` ${mins % perHour} min` : ''}`;
   return new Date(at).toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' });
 }
+
+export type UsageTone = 'ok' | 'approaching' | 'reached';
+export interface UsageGlance {
+  tone: UsageTone;
+  /** The window that matters most now (a reached one first, then the fullest). */
+  top: UsageWindowShape;
+  /** Every window still before its reset, in display order. */
+  windows: UsageWindowShape[];
+}
+const isReached = (w: UsageWindowShape): boolean => w.status === 'rejected' || (w.percent !== undefined && w.percent >= ACCOUNTS.usage.reachedAtPercent);
+const isApproaching = (w: UsageWindowShape): boolean => w.status === 'allowed_warning' || (w.percent !== undefined && w.percent >= ACCOUNTS.usage.warnAtPercent);
+
+/**
+ * ticket 198: what the composer chip and Settings say about one account's plan usage, from the last report only. A window
+ * past its reset time no longer counts (its old figure is stale); nothing usable returns undefined, and the chip hides.
+ */
+export function usageGlance(u: AccountUsage | undefined, now = Date.now()): UsageGlance | undefined {
+  if (!u) return undefined;
+  const windows = u.windows.filter((w) => (w.percent !== undefined || w.status === 'rejected') && (w.resetsAt === undefined || w.resetsAt > now));
+  if (windows.length === 0) return undefined;
+  const top = [...windows].sort((a, b) => Number(isReached(b)) - Number(isReached(a)) || (b.percent ?? 0) - (a.percent ?? 0))[0]!;
+  const tone: UsageTone = windows.some(isReached) ? 'reached' : windows.some(isApproaching) ? 'approaching' : 'ok';
+  return { tone, top, windows };
+}
+
+/** "09:12" today, "Tue 09:12" another day: when Claude last reported the usage. */
+export function asOfText(at: number, now = Date.now()): string {
+  const d = new Date(at);
+  const sameDay = d.toDateString() === new Date(now).toDateString();
+  return d.toLocaleString(undefined, sameDay ? { hour: '2-digit', minute: '2-digit' } : { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+}

@@ -418,7 +418,7 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
           <AccountFolder account={account} hideSameIdentity={Boolean(sameEmailAs)} />
           {sameEmailAs ? <span data-testid="account-same-email" className="text-xs text-muted-foreground">Same email as {sameEmailAs}. Each account keeps its own login, so this one still needs its own sign-in.</span> : null}
           {/* ticket 82: no usage bars for an account that is signed out or expired (they describe a login it no longer has). */}
-          {status?.state === 'not-signed-in' || status?.state === 'expired' ? null : <UsageArea account={account} meter={<UsageMeter usage={usage} className="mt-1 max-w-md" />} />}
+          {status?.state === 'not-signed-in' || status?.state === 'expired' ? null : <UsageArea account={account} meter={<UsageMeter usage={usage} asOf className="mt-1 max-w-md" />} />}
           <ShareSetup account={account} onChanged={onChanged} />
           <CapabilityFold account={account} />
         </div>

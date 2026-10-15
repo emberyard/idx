@@ -2844,6 +2844,8 @@ export const ACCOUNTS = {
     warnAtPercent: 80,
     /** IDX-82: from here the meter turns red (nearly out), so 81% and 96% no longer share one amber. */
     criticalAtPercent: 95,
+    /** IDX-198: from here a window counts as reached even when no `rejected` status arrived yet. */
+    reachedAtPercent: 100,
     /** Percent is clamped here (a bad report must not draw a huge bar or overflow the schema). */
     percentMax: 1000,
     percent: 100,
@@ -2870,6 +2872,13 @@ export const ACCOUNTS = {
     signIn: 'Sign in',
     usageWarning: (name: string, window: string, percent: number) => `${name} has used ${percent}% of its ${window.toLowerCase()} limit.`,
     usageResets: 'Resets',
+    usageChipTitle: 'Plan usage',
+    usageAsOf: (time: string) => `As last reported at ${time}`,
+    usageAsOfNote: 'Claude reports usage while it works, so this is not live.',
+    usageApproaching: (window: string) => `Getting close to your ${window.toLowerCase()} limit.`,
+    usageReached: (window: string) => `You have reached your ${window.toLowerCase()} limit.`,
+    usageReachedNoReset: 'Work resumes when the limit resets.',
+    usageHealthy: (window: string, percent: number) => `${window} ${percent}% used`,
     noUsageYet: 'Usage shows after the first reply on this account.',
     meteredTitle: (name: string) => `Use ${name} in this project?`,
     meteredBody: `This account is billed per token. ${PRODUCT_NAME} never picks it on its own or falls back to it; it is used only for chats you start with it.`,
