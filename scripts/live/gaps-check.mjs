@@ -181,8 +181,8 @@ try {
   await openChat(b.id);
   await M.eval(`[...document.querySelectorAll('button')].find((x) => x.getAttribute('aria-label') === 'Chat menu')?.click()`);
   await until('chat menu', () => M.eval(`!!document.querySelector('[role=menuitem]')`), 4000);
-  check('201: the chat menu has "Tool servers (MCP)…"', await M.eval(`[...document.querySelectorAll('[role=menuitem]')].some((e) => /Tool servers \(MCP\)/.test(e.innerText))`));
-  await M.eval(`[...document.querySelectorAll('[role=menuitem]')].find((e) => /Tool servers \(MCP\)/.test(e.innerText))?.click()`);
+  check('201: the chat menu has "Tool servers (MCP)…"', await until('MCP menu entry', () => M.eval(`[...document.querySelectorAll('[role=menuitem]')].some((e) => /Tool servers \\(MCP\\)/.test(e.innerText))`), 6000).catch(() => false));
+  await M.eval(`[...document.querySelectorAll('[role=menuitem]')].find((e) => /Tool servers \\(MCP\\)/.test(e.innerText))?.click()`);
   check('201: it opens a dialog with the same list', await until('dialog list', () => M.eval(`!!document.querySelector('[role=dialog] [data-mcp-server=github]')`), 6000).catch(() => false));
   });
 
@@ -191,7 +191,7 @@ try {
   const c = await chat();
   await openChat(c.id);
   const effortChip = await until('effort chip', () => M.eval(`document.querySelector('[data-picker=effort]')?.getAttribute('aria-label') ?? null`), 15000).catch(() => null);
-  check('202: the effort chip shows for the model the CLI says supports it', effortChip === 'Thinking effort: Default', effortChip);
+  check('202: the effort chip shows for the model the CLI says supports it', effortChip === 'Thinking effort: Default', effortChip ?? await M.eval(`({ pickers: [...document.querySelectorAll('[data-picker]')].map((e) => e.dataset.picker + ':' + (e.getAttribute('aria-label') ?? '')), dialog: !!document.querySelector('[role=dialog]'), head: document.body.innerText.slice(0, 160).replace(/\\s+/g, ' ') })`));
   await M.eval(`document.querySelector('[data-picker=effort]').click()`);
   await until('effort menu', () => M.eval(`!!document.querySelector('[role=menuitemcheckbox]')`), 4000);
   const levels = await M.eval(`[...document.querySelectorAll('[role=menuitemcheckbox]')].map((e) => e.innerText.split('\\n')[0].trim())`);
@@ -200,6 +200,7 @@ try {
   const applied = await until('apply_flag_settings', () => clog().find((e) => e.event === 'apply_flag_settings' && e.settings?.effortLevel === 'high'), 8000).catch(() => null);
   check('202: High went to the running CLI as apply_flag_settings effortLevel (session only)', !!applied, applied);
   check('202: the chat keeps it and the chip says High', (await M.eval(`document.querySelector('[data-picker=effort]')?.getAttribute('aria-label')`)) === 'Thinking effort: High' && (await host.call('session.list', { projectId: project.id })).find((x) => x.id === c.id)?.chatOptions?.effort === 'high');
+  await send(c, 'hello'); await calm(c); // IDX-310: an empty chat has no title or Chat menu yet; they appear with the first message
   await M.eval(`[...document.querySelectorAll('button')].find((x) => x.getAttribute('aria-label') === 'Chat menu')?.click()`);
   await until('chat menu 2', () => M.eval(`!!document.querySelector('[role=menuitemcheckbox], [role=menuitem]')`), 4000);
   await sleep(500);
@@ -214,7 +215,7 @@ try {
   const d2 = await host.call('session.create', { projectId: project.id, kind: 'claude', profileId: 'personal', permissionMode: 'ask', chatOptions: { effort: 'low' } });
   await send(d2, 'x');
   await calm(d2);
-  check('202: a chat created with an effort starts the CLI with --effort low', clog().some((e) => e.event === 'start' && Array.isArray(e.args) && e.args.includes('--effort') && e.args[e.args.indexOf('--effort') + 1] === 'low'), clog().filter((e) => e.event === 'start').map((e) => e.args).slice(-2));
+  check('202: a chat created with an effort starts the CLI with --effort low', clog().some((e) => e.event === 'start' && Array.isArray(e.args) && (e.args.includes('--effort=low') || e.args[e.args.indexOf('--effort') + 1] === 'low')), clog().filter((e) => e.event === 'start').map((e) => (e.args ?? []).filter((a) => /effort|settings|model/i.test(a))).slice(-2));
   });
 
   await section('200', async () => {
@@ -240,7 +241,7 @@ try {
   await calm(k);
   const chk = await until('checklist chip', () => q('[data-testid=checklist-chip]'), 10000).catch(() => null);
   check('243: the header chip shows the checklist progress "To-do 1/2"', chk === 'To-do 1/2', chk);
-  check('243: the chip names the item in hand (aria label)', (await M.eval(`document.querySelector('[data-testid=checklist-chip]')?.getAttribute('aria-label')`)) === 'To-do 1/2. Now: Fix the bug');
+  check('243: the chip names the item in hand (aria label)', (await M.eval(`document.querySelector('[data-testid=checklist-chip]')?.getAttribute('aria-label')`)) === 'To-do 1/2. Now: Fixing the bug');
   await M.eval(`document.querySelector('[data-testid=checklist-chip]').click()`);
   const listText = await until('checklist list', () => q('[role=dialog][aria-label="Checklist of this chat"]'), 4000).catch(() => null);
   check('243: its list says each item and its status in words', !!listText && /Read the code/.test(listText) && /Fixing the bug/.test(listText), listText);
