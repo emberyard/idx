@@ -19,6 +19,7 @@ import { freshUsage, mergeRateLimit, type AccountMetaStore } from './account-met
 export interface AccountProbeResult { models: ModelOption[]; account?: Record<string, unknown> | undefined }
 export type AccountProbe = (launch: LaunchEnv) => Promise<AccountProbeResult>;
 export interface AccountModels { models: ModelInfo[]; source: 'cli' | 'configured' | 'acp' | 'cache' | 'none'; detail?: string | undefined; modes?: string[] | undefined }
+export type AccountInfoShape = import('@idx/protocol/schemas').AccountInfo;
 export interface AccountSharing { applicable: boolean; mode: ShareMode; selected: string[]; rows: Array<Omit<ShareRow, 'target'> & { target?: string | undefined }>; note?: string | undefined }
 export interface EndpointCheck { ok: boolean; url: string; status?: number | undefined; models: string[]; detail: string }
 export type FetchFn = (url: string, init: { method: string; headers: Record<string, string>; redirect: 'manual'; signal: AbortSignal }) =>
@@ -127,6 +128,37 @@ export class AccountService {
       await applyShare({ provider: ACCOUNT_KIND_INFO[a.kind].provider, folder: a.folder, sourceRoot: userDir, mode: a.sharing.mode, selected: a.sharing.selected })
         .catch((e: unknown) => this.d.log?.(`account ${a.id}: could not apply Share my setup`, e));
     }
+  }
+
+  /** Ticket 282: the version each CLI reports for itself (`--version`), looked up at most every few minutes; undefined when it cannot be run. */
+  readonly #versions = new Map<string, { at: number; version: string | undefined }>();
+  async info(id: string): Promise<AccountInfoShape> {
+    this.#mustExist(id);
+    const kind = this.d.profiles.kind(id);
+    const meta = ACCOUNT_KIND_INFO[kind];
+    const agent = meta.agent === 'antigravity' ? 'antigravity' : meta.provider;
+    let version: string | undefined;
+    const cached = this.#versions.get(agent);
+    if (cached && this.d.now() - cached.at < ACCOUNTS.info.versionTtlMs) version = cached.version;
+    else {
+      const getPath = agent === 'claude' ? this.d.claudePath : agent === 'gemini' ? this.d.geminiPath : this.d.agyPath;
+      const args = agent === 'claude' ? CLAUDE_CLI.versionArgs : GEMINI_CLI.versionArgs;
+      try {
+        const file = getPath ? await getPath() : undefined;
+        if (file) {
+          const r = await (this.d.run ?? realEnvRun)(file, agent === 'antigravity' ? ['--version'] : args, { ...(this.env as Record<string, string>), NO_COLOR: '1' }, CLAUDE_CLI.versionTimeoutMs);
+          version = /\d+\.\d+\.\d+[\w.-]*/.exec(r.stdout)?.[0];
+        }
+      } catch { /* not installed: Not reported */ }
+      this.#versions.set(agent, { at: this.d.now(), version });
+    }
+    const models = this.d.meta?.get(id).models;
+    const note = this.d.profiles.note(id);
+    return {
+      id, agent, ...(version ? { version } : {}), usedBy: this.d.profiles.usedBy(id),
+      ...(models && models.list.length > 0 ? { models: { count: models.list.length, listedAt: models.at } } : {}),
+      ...(note ? { note } : {}),
+    };
   }
 
   /** Ticket 279: "What this account inherits": each item as Linked, Own copy, Not shared or Missing at source (nothing is changed). */

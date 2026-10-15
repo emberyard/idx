@@ -2960,6 +2960,45 @@ export const ACCOUNTS = {
    * which folder it reads (`claude auth status`: configDirectory) comes AFTER adding, from Check / Diagnose, because running the
    * CLI in a folder lets it write there.
    */
+  /**
+   * ticket 282 the account information model (design section 3). Rule: every value is read locally (the CLI's own output, files
+   * the app made, the app's own records) or shown as "Not reported". Nothing is scraped, guessed or fetched from a backend.
+   */
+  info: {
+    notReported: 'Not reported',
+    noteMax: 200,
+    versionTtlMs: 10 * 60 * 1000,
+    /** One calm sentence per agent (design 3: compliance note). */
+    compliance: {
+      claude: 'Each account is yours and is used by hand. Nothing switches accounts for you when a limit is reached.',
+      gemini: 'Each account is yours and is used by hand. Nothing switches accounts for you when a limit is reached.',
+      antigravity: 'Terminal only for personal plans. No automation, no switching on limits.',
+    } as Record<'claude' | 'gemini' | 'antigravity', string>,
+    agentLabel: { claude: 'Claude Code', gemini: 'Gemini CLI', antigravity: 'Antigravity' } as Record<'claude' | 'gemini' | 'antigravity', string>,
+    signInMethod: {
+      'claude-default': 'Your own setup', 'claude-subscription': 'Subscription login', 'claude-api-key': 'API key', 'claude-bedrock': 'Amazon Bedrock',
+      'claude-vertex': 'Google Vertex', 'claude-custom': 'Custom address', 'gemini-default': 'Your own setup', 'gemini-api-key': 'API key',
+      'gemini-google': 'Google account', 'gemini-vertex': 'Google Vertex', 'antigravity-default': 'Your own setup', 'antigravity-google': 'Google account',
+    } as Record<AccountKindId, string>,
+    rows: {
+      agent: 'Agent', label: 'Name', signIn: 'Sign-in', plan: 'Plan', identity: 'Account', status: 'Status', billing: 'Billing', usage: 'Usage',
+      models: 'Models', folder: 'Where its sign-in lives', shares: 'Shares', usedBy: 'Used by', compliance: 'Good to know', note: 'Your note',
+    },
+    reveal: 'Show', hide: 'Hide', copy: 'Copy',
+    asLastReported: (when: string) => `as last reported ${when}`,
+    modelsLine: (n: number, when: string) => `${n} ${n === 1 ? 'model' : 'models'}, listed ${when}`,
+    usedByLine: (projects: number, chats: number, last: string | undefined) =>
+      `${projects} ${projects === 1 ? 'project' : 'projects'}, ${chats} ${chats === 1 ? 'chat' : 'chats'}${last ? `, last used ${last}` : ''}`,
+    tierNote: 'The plan size (for example 20x) is not reported by the CLI. Write it in your note if you want it here.',
+    glance: {
+      heading: 'Connected accounts at a glance',
+      payPerToken: 'Pay per token',
+      notReported: 'Not reported',
+      left: (percent: number, window: string) => `${percent}% of ${window} left`,
+      sharesWith: (other: string) => `shares usage with ${other}`,
+      defaultFor: (agent: string) => `default for ${agent} chats`,
+    },
+  },
   validate: {
     /** Typing a path waits this long before the checks run. */
     debounceMs: 250,

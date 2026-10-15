@@ -288,4 +288,8 @@ export const migrations: readonly string[] = [
   ALTER TABLE profiles ADD COLUMN sharing_mode TEXT;
   ALTER TABLE profiles ADD COLUMN sharing_items TEXT;
   `,
+  // v20 (ticket 282): the user's own one-line note on an account ("work, 20x"). Never sent anywhere.
+  `
+  ALTER TABLE profiles ADD COLUMN note TEXT;
+  `,
 ];
