@@ -105,7 +105,7 @@ describe('IDX-199 Send / Send now / Redirect keys', () => {
     const three = (['composer.send', 'composer.sendNow', 'composer.redirect'] as const).flatMap((id) => shortcutInfo(id).keys);
     expect(new Set(three).size).toBe(3);
     // Nothing else in the composer uses Ctrl+Enter.
-    expect(SHORTCUTS.filter((s) => s.keys.includes('ctrl+enter')).map((s) => s.id)).toEqual(['composer.sendNow']);
+    expect(SHORTCUTS.filter((s) => (s.keys as readonly string[]).includes('ctrl+enter')).map((s) => s.id)).toEqual(['composer.sendNow']);
   });
   it('each is listed in the guide under Chat, and named plainly', () => {
     for (const id of ['composer.send', 'composer.sendNow', 'composer.redirect'] as const) expect(SHORTCUT_GUIDE[id].group).toBe('chat');
