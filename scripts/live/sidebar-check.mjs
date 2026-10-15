@@ -74,6 +74,7 @@ async function seed() {
 const open = async () => {
   run = await launch(DIR, PORTS);
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
+  await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1440,height:900})`); // a hidden window opens small: the sidebar is a drawer there
   const C = await rendererFor(PORTS, first.id);
   await until('sidebar', () => C.eval(`document.querySelectorAll('[data-sidebar-section], [data-project-row]').length >= 1`), 30000);
   await sleep(1200);
