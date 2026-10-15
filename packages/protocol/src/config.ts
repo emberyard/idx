@@ -2570,6 +2570,7 @@ export const ACCOUNT_KIND_FEATURES: Record<AccountKindId, { readonly planUsage: 
   'claude-default': { planUsage: true }, 'claude-subscription': { planUsage: true },
   'claude-api-key': { planUsage: false }, 'claude-bedrock': { planUsage: false }, 'claude-vertex': { planUsage: false }, 'claude-custom': { planUsage: false },
   'gemini-default': { planUsage: false }, 'gemini-api-key': { planUsage: false }, 'gemini-google': { planUsage: false }, 'gemini-vertex': { planUsage: false },
+  'antigravity-default': { planUsage: false }, 'antigravity-google': { planUsage: false },
 };
 export const ACCOUNT_FEATURE_REASONS = {
   planUsage: 'This account has no 5-hour or weekly plan limit to show: it is billed per token, or its provider reports no plan usage.',
