@@ -1,4 +1,4 @@
-import { CHAT_STOP, DETAIL_LEVEL, GEMINI, keysFor, LAYOUT, MCP, SESSION_COPY } from '#config';
+import { CHAT_STOP, DETAIL_LEVEL, GEMINI, keysFor, LAYOUT, MCP, SESSION_COPY, OPEN_MODE } from '#config';
 import { useClosingHelp, useStopChat } from './stopChat';
 import { useElementWidth } from '../lib/useElementWidth';
 import { formatShortcut } from '../lib/format';
@@ -16,7 +16,7 @@ import { fullHistory } from '../store/hydrate';
 import { hasPlaceholderName, isQuickChat, projectLabel, sessionLabel } from '../store/selectors';
 import { useChatFocused, useChatScope, useChatSessionId } from '../store/chatScope';
 import { PIN_AVAILABLE, useSessionActions } from '../store/sessionActions';
-import { type ChatSurface, setProjectSurface, usePrefs } from '../theme/prefs';
+import { type ChatSurface, resolveSurface, setProjectSurface, usePrefs } from '../theme/prefs';
 import { useChatTerminalTab } from './ChatTerminal';
 import { terminalCopyEntries, useOptionalTerminalRegistry } from '../terminal';
 import { sessionCopyEntries, useSessionCopyPrefs } from './copySession';
@@ -157,7 +157,9 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
   const terminals = useOptionalTerminalRegistry();
   const copyTools = useSessionCopyPrefs((s) => s.tools);
   const surfaceDefault = usePrefs((p) => p.chatSurface);
-  const projectSurface = usePrefs((p) => (session ? p.chatSurfaceByProject[session.projectId] : undefined));
+  const projectMode = usePrefs((p) => (session ? p.chatSurfaceByProject[session.projectId] : undefined));
+  const resolvedSurface = usePrefs((p) => resolveSurface(p, session?.projectId ?? null).surface);
+  const resolvedSource = usePrefs((p) => resolveSurface(p, session?.projectId ?? null).source);
   const startedId = session?.providerSessionId !== undefined ? sessionId : null;
   // ticket 63: a started chat's phone access as the host knows it now; 'phone' events keep it current afterwards.
   useEffect(() => {
@@ -242,12 +244,20 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
     // ticket 115: a Claude chat can start in a terminal before its first reply (`claude --session-id`); Gemini needs one first.
     // ticket 275: an Antigravity chat already IS its terminal (and the app never wraps agy a second time).
     ...(canHandOff(session) && !agyChat ? [{ kind: 'item', id: 'terminal', label: 'Open in terminal', icon: SquareTerminal, disabled: !started && session.kind !== 'claude', ...(started || session.kind === 'claude' ? {} : { description: 'After the first reply' }), onSelect: () => handoff.confirm(() => void actions.openTerminal(sessionId)) } satisfies MenuEntry] : []),
-    // ticket 115: how new Claude chats open in this project (a project's own choice; the other one follows Settings).
-    ...(session.kind === 'claude' && project ? (['chat', 'terminal'] as const).map((v) => ({
-      kind: 'item', id: `surface-${v}`, label: v === 'chat' ? 'New chats here open as Chat' : 'New chats here open as Terminal',
-      checked: (projectSurface ?? surfaceDefault) === v, ...(projectSurface === undefined && surfaceDefault === v ? { description: 'Settings default' } : {}),
-      onSelect: () => setProjectSurface(project.id, v === surfaceDefault ? null : v),
-    } satisfies MenuEntry)) : []),
+    // ticket 115 / ticket 293: how new chats open in this project: the effective rule and where it comes from, then the project's own choice.
+    // Claude only: Gemini has no Chat | Terminal, and a terminal-only CLI (Antigravity) never offers the chat view.
+    ...(session.kind === 'claude' && project ? [
+      { kind: 'separator', id: 'sep-surface' } satisfies MenuEntry,
+      { kind: 'label', id: 'surface-effective', label: OPEN_MODE.copy.effective(resolvedSurface, resolvedSource) } satisfies MenuEntry,
+      ...(OPEN_MODE.ids.map((v) => ({
+        kind: 'item', id: `surface-${v}`, label: OPEN_MODE.copy.always[v],
+        checked: projectMode === v,
+        onSelect: () => setProjectSurface(project.id, v),
+      } satisfies MenuEntry))),
+      { kind: 'item', id: 'surface-follow', label: OPEN_MODE.copy.followSettings, checked: projectMode === undefined,
+        description: `Settings: ${OPEN_MODE.labels[surfaceDefault]}`, onSelect: () => setProjectSurface(project.id, null) } satisfies MenuEntry,
+      { kind: 'separator', id: 'sep-surface-end' } satisfies MenuEntry,
+    ] : []),
     { kind: 'item', id: 'closing-help', label: CHAT_STOP.closing.menu, onSelect: () => closingHelp.show() },
     ...(resume ? [{ kind: 'item', id: 'copy-resume', label: 'Copy resume command', icon: Copy, onSelect: () => copyText(resume, 'Resume command') } satisfies MenuEntry] : []),
     // Decision D4: the session's folder in any installed editor, config order; Finder is Reveal in Finder.

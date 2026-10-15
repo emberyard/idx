@@ -35,6 +35,17 @@ describe('Settings', () => {
     expect(row).toHaveClass('min-h-row-slim');
     expect(row).not.toHaveClass('min-h-session-card');
   });
+  it('IDX-293: Open new chats as offers Chat, Terminal and Same as last time (default); a pick is stored as chosen', async () => {
+    usePrefs.getState().update({ chatSurface: 'last', chatSurfaceChosen: false });
+    const { user } = renderWithIdx(ui, { state: { view: 'settings' } });
+    const tabs = screen.getByRole('tablist', { name: 'Open new chats as' });
+    expect(within(tabs).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Chat', 'Terminal', 'Same as last time']);
+    expect(within(tabs).getByRole('tab', { name: 'Same as last time' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText(/Same as last time: whichever you used last in that project/)).toBeInTheDocument();
+    await user.click(within(tabs).getByRole('tab', { name: 'Terminal' }));
+    expect(usePrefs.getState()).toMatchObject({ chatSurface: 'terminal', chatSurfaceChosen: true });
+    usePrefs.getState().update({ chatSurface: 'last', chatSurfaceChosen: false });
+  });
   it('Open files in lists the installed editors plus System default; the first installed is the default (audit D4)', async () => {
     vi.mocked(pm().listEditors).mockResolvedValue(['vscode', 'zed', 'xcode']);
     const { user } = renderWithIdx(ui, { state: { view: 'settings' } });
