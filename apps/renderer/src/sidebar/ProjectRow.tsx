@@ -83,7 +83,7 @@ export function ProjectRow({ project, now, pin }: { project: Project; now: numbe
             onContextMenu={(e) => { e.preventDefault(); setMenuOpen(true); }}
             onKeyDown={(e) => {
               if (isContextMenuKey(e)) { e.preventDefault(); setMenuOpen(true); return; }
-              // IDX-249: → opens the project's chats in place, ← closes them (the chevron does the same with the mouse).
+              // ticket 249: → opens the project's chats in place, ← closes them (the chevron does the same with the mouse).
               if (e.key === 'ArrowRight' && !expanded) { e.preventDefault(); actions.toggleExpanded(project.id, true); }
               else if (e.key === 'ArrowLeft' && expanded) { e.preventDefault(); actions.toggleExpanded(project.id, false); }
             }}

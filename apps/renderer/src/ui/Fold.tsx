@@ -31,7 +31,7 @@ export interface FoldState {
 }
 
 /**
- * IDX-249: a fold whose state lives somewhere else (the sidebar keeps its folds in the window's nav, which is saved with the window's
+ * ticket 249: a fold whose state lives somewhere else (the sidebar keeps its folds in the window's nav, which is saved with the window's
  * layout). Same primitive, same chevron, same aria; only where the user's choice is remembered differs. A `value` of undefined means untouched (the default decides).
  */
 export interface FoldMemory { value: boolean | undefined; set(open: boolean): void }
@@ -95,7 +95,7 @@ export const FOLD_HEADER = 'flex min-h-control-sm w-full min-w-0 items-center ga
 export interface FoldProps {
   /** Stable fold id (see foldMemory). Omit for local, forgotten state. */
   id?: string | undefined;
-  /** Remembered elsewhere (IDX-249); wins over the scope. */
+  /** Remembered elsewhere (ticket 249); wins over the scope. */
   memory?: FoldMemory | undefined;
   defaultOpen?: boolean | undefined;
   /** What the header says: noun, count, outcome, time. The button's accessible name is this text. */
