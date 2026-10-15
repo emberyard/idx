@@ -1,0 +1,92 @@
+import { OPEN_LINKS, CHAT_LINKS, keysFor } from '#config';
+import { Copy, ExternalLink, PanelRight } from 'lucide-react';
+import type { KeyboardEvent, MouseEvent } from 'react';
+import { useMemo } from 'react';
+import { matchShortcut } from '../keys/shortcuts';
+import { copyText } from '../lib/clipboard';
+import { usePrefs } from '../theme/prefs';
+import { type MenuEntry, Tooltip } from '../ui';
+import { otherWay, redactUrl, resolveRoute, siteOf } from './classify';
+import { canOpenInPanel, forgetSite, openLink, rememberSite } from './openLink';
+
+/*
+ * ticket 294: the pieces every kind of link shares, so a chat link, a Markdown link, a tool-output link and a terminal link
+ * offer the same two ways: the click / Enter (by the setting) and the other way (⌘-click / ⌘↵ / the hover button / the menu).
+ */
+
+type OpenInPanel = ((url: string) => void) | undefined;
+
+/** Click: by the setting; ⌘-click: the other way. */
+export function onLinkClick(url: string, openInPanel: OpenInPanel) {
+  return (e: MouseEvent) => {
+    e.preventDefault();
+    openLink(url, { how: e.metaKey ? 'other' : 'setting', openInPanel });
+  };
+}
+
+/** Enter (the browser clicks the focused link itself): by the setting. ⌘↵ the other way. Keys come from the SHORTCUTS table. */
+export function onLinkKeyDown(url: string, openInPanel: OpenInPanel) {
+  return (e: KeyboardEvent) => {
+    if (!matchShortcut(e.nativeEvent, keysFor('link.otherWay'))) return;
+    e.preventDefault();
+    e.stopPropagation();
+    openLink(url, { how: 'other', openInPanel });
+  };
+}
+
+/** Where a click would take this link right now ('panel' | 'browser'), for labelling the other way. */
+export function useOtherWay(url: string): 'panel' | 'browser' {
+  const mode = usePrefs((p) => p.linkMode);
+  const sites = usePrefs((p) => p.linkSites);
+  return otherWay(resolveRoute({ url, mode, sites }));
+}
+
+/** The right-click menu of a link: both ways, "always for this site", copy. */
+export function useLinkMenuEntries(url: string, openInPanel: OpenInPanel, extra: MenuEntry[] = []): MenuEntry[] {
+  const sites = usePrefs((p) => p.linkSites);
+  const site = siteOf(url);
+  const remembered = site ? sites[site] : undefined;
+  const hasPanel = openInPanel !== undefined || canOpenInPanel();
+  return useMemo(() => {
+    const C = OPEN_LINKS.copy;
+    const out: MenuEntry[] = [];
+    if (hasPanel) out.push({ kind: 'item', id: 'panel', label: CHAT_LINKS.openInPanel, icon: PanelRight, onSelect: () => openLink(url, { how: 'panel', openInPanel }) });
+    out.push({ kind: 'item', id: 'browser', label: CHAT_LINKS.openInBrowser, icon: ExternalLink, onSelect: () => openLink(url, { how: 'browser', openInPanel }) });
+    if (site) {
+      out.push({ kind: 'separator', id: 'sep-site' });
+      out.push({ kind: 'item', id: 'always-browser', label: C.alwaysBrowser(site), checked: remembered === 'browser', onSelect: () => rememberSite(site, 'browser') });
+      if (hasPanel) out.push({ kind: 'item', id: 'always-panel', label: C.alwaysPanel(site), checked: remembered === 'panel', onSelect: () => rememberSite(site, 'panel') });
+      if (remembered) out.push({ kind: 'item', id: 'forget', label: C.forget(site), onSelect: () => forgetSite(site) });
+    }
+    out.push({ kind: 'separator', id: 'sep-copy' });
+    out.push({ kind: 'item', id: 'copy', label: CHAT_LINKS.copyLink, icon: Copy, onSelect: () => { void copyText(url, 'Link'); } });
+    return [...out, ...extra];
+  }, [url, openInPanel, hasPanel, site, remembered, extra]);
+}
+
+/** Hover affordances after a link: open it the other way, copy it. */
+export function LinkHoverButtons({ url, openInPanel }: { url: string; openInPanel: OpenInPanel }) {
+  const other = useOtherWay(url);
+  const hasPanel = openInPanel !== undefined || canOpenInPanel();
+  const label = other === 'browser' ? OPEN_LINKS.copy.otherWayBrowser : OPEN_LINKS.copy.otherWayPanel;
+  const Icon = other === 'browser' ? ExternalLink : PanelRight;
+  const btn = 'rounded-sm bg-background p-0.5 text-muted-foreground hover:bg-hover hover:text-foreground';
+  return (
+    <span className="absolute left-full top-1/2 flex -translate-y-1/2 items-center opacity-0 transition-quick focus-within:opacity-100 group-hover/link:opacity-100">
+      {other === 'panel' && !hasPanel ? null : (
+        <Tooltip label={label} keys={keysFor('link.otherWay')}>
+          <button type="button" aria-label={`${label}: ${redactUrl(url)}`} data-other-way={other}
+            onClick={(e) => { e.preventDefault(); e.stopPropagation(); openLink(url, { how: other, openInPanel }); }} className={`ml-0.5 ${btn}`}>
+            <Icon aria-hidden className="size-icon-sm" />
+          </button>
+        </Tooltip>
+      )}
+      <Tooltip label={CHAT_LINKS.copyLink}>
+        <button type="button" aria-label={`${CHAT_LINKS.copyLink}: ${url}`} data-copy-link
+          onClick={(e) => { e.preventDefault(); e.stopPropagation(); void copyText(url, 'Link'); }} className={`ml-0.5 ${btn}`}>
+          <Copy aria-hidden className="size-icon-sm" />
+        </button>
+      </Tooltip>
+    </span>
+  );
+}

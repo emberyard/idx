@@ -1,6 +1,9 @@
-import { BROWSER_THROTTLE, keysFor, LIST_CAPS } from '#config';
+import { BROWSER_THROTTLE, keysFor, LIST_CAPS, OPEN_LINKS } from '#config';
+import { looksLikeSignIn, siteOf } from '../links/classify';
+import { useLinkMenuEntries } from '../links/LinkParts';
+import { markLoginWarned, shouldWarnLogin } from '../links/loginWarning';
 import {
-  ArrowLeft, ArrowRight, Bug, Camera, Ellipsis, Globe, PanelBottom, PictureInPicture2, Plus, RotateCw, Smartphone, X,
+  ArrowLeft, ArrowRight, Bug, Camera, Ellipsis, ExternalLink, Globe, PanelBottom, PictureInPicture2, Plus, RotateCw, Smartphone, X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { type Bounds, type BrowserState, type BrowserTab, preload } from '../host/preload';
@@ -64,6 +67,18 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
   const [findNonce, setFindNonce] = useState(0);
   const [consoleOpen, setConsoleOpen] = useState(false);
   const addressRef = useRef<HTMLInputElement>(null);
+  // ticket 294: right-click on the address: open it in my browser, copy, "always open this site…".
+  const [addressMenu, setAddressMenu] = useState(false);
+  const addressEntries = useLinkMenuEntries(active?.url ?? '', undefined).filter((e) => e.id !== 'panel');
+  // ticket 294: a page that looks like a sign-in is warned about once per site (embedded browsers are a poor place to sign in).
+  const pageUrl = active?.url ?? '';
+  useEffect(() => {
+    if (!pageUrl || !looksLikeSignIn(pageUrl)) return;
+    const site = siteOf(pageUrl);
+    if (!site || !shouldWarnLogin(site)) return;
+    markLoginWarned(site);
+    toast({ title: OPEN_LINKS.copy.loginWarning, tone: 'warning', action: { label: OPEN_LINKS.copy.loginWarningAction, onClick: () => { if (active) void api.command(active.id, { type: 'openIn', app: 'default' }); } } });
+  }, [pageUrl]); // eslint-disable-line react-hooks/exhaustive-deps
   const popped = useIdx((s) => (active && !onlyTab ? poppedElsewhere(s, { kind: 'browser', projectId, ref: { tabId: active.id } }) : null));
 
   const open = useCallback((input: string) => {
@@ -169,7 +184,11 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
           </IconButton>
         </Tooltip>
         <Input ref={addressRef} aria-label="Address" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Search or enter address"
-          onFocus={(e) => e.currentTarget.select()} />
+          onFocus={(e) => e.currentTarget.select()} onContextMenu={(e) => { if (page) { e.preventDefault(); setAddressMenu(true); } }} />
+        {addressMenu ? <DropdownMenu label="Address" entries={addressEntries} anchorRef={addressRef} open={addressMenu} onOpenChange={setAddressMenu} /> : null}
+        <Tooltip label={OPEN_LINKS.copy.panelOpenButton}>
+          <IconButton label={OPEN_LINKS.copy.panelOpenButton} size="sm" variant="ghost-muted" disabled={!page} onClick={() => cmd({ type: 'openIn', app: 'default' })}><ExternalLink /></IconButton>
+        </Tooltip>
         {active && active.zoom !== 1 ? (
           <Button size="xs" variant="ghost" aria-label="Reset zoom" onClick={() => cmd({ type: 'zoom', dir: 'reset' })}>{Math.round(active.zoom * 100)}%</Button>
         ) : null}

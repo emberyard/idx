@@ -24,3 +24,5 @@ export const TERMINAL_PARITY_UI = {
   handoffConfirmSkipKey: 'idx.openInTerminal.skipConfirm',
 } as const;
 export { SESSION_COPY, TERMINAL_COPY } from '@idx/protocol/config';
+export { OPEN_LINKS } from '@idx/protocol/config';
+export type { OpenLinkMode, OpenLinkWay } from '@idx/protocol/config';

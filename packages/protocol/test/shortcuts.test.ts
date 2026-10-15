@@ -23,10 +23,12 @@ describe('SHORTCUTS (IDX-20 single source of truth)', () => {
   });
   it('covers the composer, permission-card, palette and find-bar keys (spec §9, IDX-30)', () => {
     const scopes = new Set(SHORTCUTS.map((s) => s.scope));
-    expect([...scopes].sort()).toEqual(['app', 'browser', 'composer', 'find', 'palette', 'permission']);
+    expect([...scopes].sort()).toEqual(['app', 'browser', 'composer', 'find', 'link', 'palette', 'permission']);
     expect(shortcutInfo('transcript.find').keys).toEqual(['mod+f']);
     expect([shortcutInfo('session.prev').keys, shortcutInfo('session.next').keys]).toEqual([['mod+alt+up'], ['mod+alt+down']]);
     expect(shortcutInfo('composer.redirect').keys).toEqual(['mod+enter']);
+    // ticket 294: a focused link — Enter by the setting, ⌘↵ the other way.
+    expect(SHORTCUTS.filter((s) => s.scope === 'link').flatMap((s) => s.keys)).toEqual(['enter', 'mod+enter']);
     expect(SHORTCUTS.filter((s) => s.scope === 'permission').flatMap((s) => s.keys)).toEqual(['1', '2', '3']);
   });
   it('declares the spec keyboard map', () => {

@@ -1529,6 +1529,94 @@ export const CHAT_LINKS = {
   revealInFinder: 'Reveal in Finder',
 } as const;
 
+/**
+ * IDX-294: open links either way. Where a web link opens (the built-in Browser panel or the user's default browser) is a
+ * setting, remembered per site on request, and always one click the other way. Sign-in pages go to the user's own
+ * browser by themselves (embedded browsers are a poor place to sign in: no password manager, no passkeys, blocked by
+ * some providers), with a one-click way back.
+ *
+ * Precedence, strongest first: an explicit choice (menu, button, chooser) > the user's per-site memory > the sign-in
+ * rule below > the setting.
+ *
+ * `signIn` lists were checked against the vendors' own docs on 2026-10-15: Google (accounts.google.com/o/oauth2/v2/auth),
+ * GitHub (github.com/login/oauth/authorize, github.com/login/device), Microsoft Entra (login.microsoftonline.com/<tenant>/
+ * oauth2/v2.0/authorize), Apple (appleid.apple.com/auth/authorize, idmsa.apple.com), Okta (<org>.okta.com|oktapreview.com|
+ * okta-emea.com, /oauth2/v1/authorize), Claude Code login (claude.ai/oauth/authorize; Console on platform.claude.com).
+ * Auth0 tenants and AWS / Atlassian / Cognito hosts are by their public domain names.
+ */
+export const OPEN_LINKS = {
+  modes: ['panel', 'browser', 'ask'] as const,
+  default: 'panel',
+  labels: { panel: 'Built-in browser', browser: 'Default browser', ask: 'Ask each time' } as const,
+  copy: {
+    setting: 'Open links in',
+    settingHelp: 'Where a web link opens when you click it. Right-click any link, or press ⌘↵ on it, to open it the other way. Sign-in pages always open in your default browser.',
+    sitesLabel: 'Sites you chose',
+    sitesHelp: 'Links to these sites always open the way you chose. Remove one to follow the setting again.',
+    siteBrowser: 'your browser',
+    sitePanel: 'the built-in browser',
+    remove: 'Remove',
+    openInPanel: 'Open in built-in browser',
+    openInBrowser: 'Open in my browser',
+    copyLink: 'Copy link',
+    otherWayBrowser: 'Open in my browser',
+    otherWayPanel: 'Open in built-in browser',
+    alwaysBrowser: (host: string) => `Always open ${host} in my browser`,
+    alwaysPanel: (host: string) => `Always open ${host} in the built-in browser`,
+    forget: (host: string) => `Forget my choice for ${host}`,
+    authToast: 'Opened in your browser because this is a sign-in page',
+    authUndo: 'Open in built-in browser instead',
+    chooserTitle: 'Open this link',
+    chooserRemember: (host: string) => `Remember for ${host}`,
+    chooserPanel: 'Built-in browser',
+    chooserBrowser: 'My browser',
+    paletteOther: 'Open link in the other browser',
+    paletteNone: 'No link opened yet. Open one, then run this to open it the other way.',
+    panelOpenButton: 'Open in my browser',
+    loginWarning: 'This sign-in page may not work in an embedded browser: open it in your browser',
+    loginWarningAction: 'Open in my browser',
+  },
+  /** Whole hosts (and their sub-domains) that are sign-in or authorization pages. */
+  signInHostSuffixes: [
+    'accounts.google.com', 'login.microsoftonline.com', 'login.live.com', 'login.microsoft.com', 'appleid.apple.com', 'idmsa.apple.com',
+    'id.atlassian.com', 'auth.atlassian.com', 'signin.aws.amazon.com', 'amazoncognito.com', 'awsapps.com',
+    'okta.com', 'oktapreview.com', 'okta-emea.com', 'auth0.com',
+  ],
+  /** Host plus the path prefixes on it that are sign-in pages (the rest of the host is ordinary). */
+  signInHostPaths: [
+    { host: 'github.com', paths: ['/login', '/session', '/sessions'] },
+    { host: 'gitlab.com', paths: ['/users/sign_in', '/oauth/authorize'] },
+    { host: 'claude.ai', paths: ['/login', '/oauth', '/logout'] },
+    { host: 'platform.claude.com', paths: ['/login', '/oauth'] },
+    { host: 'console.anthropic.com', paths: ['/login', '/oauth'] },
+    { host: 'slack.com', paths: ['/oauth', '/signin'] },
+  ],
+  /**
+   * Paths that look like a sign-in or OAuth step on any non-local host (regular expression sources, tested against the
+   * lower-cased path). Local hosts are exempt: a developer opening the sign-in page of the app being built wants it in the panel.
+   */
+  signInPathPatterns: [
+    '^/(?:.*/)?oauth2?(?:/.*)?/(?:authorize|auth|device)(?:/|$)',
+    '^/(?:.*/)?openid-connect/auth(?:/|$)',
+    '^/(?:.*/)?(?:sign-?in|sign_in|log-?in|sso)(?:/|$)',
+    '^/(?:devicelogin|activate|device)(?:/|$)',
+  ],
+  /** An authorization request carries these query parameters. */
+  signInQueryAll: ['client_id', 'response_type'],
+  /** Or one of these (device-code approval pages). */
+  signInQueryAny: ['user_code', 'device_code'],
+  /** Hosts that are this machine or its local network: never moved out by the sign-in rule. */
+  localHostSuffixes: ['localhost', 'local', 'internal', 'lan'],
+  /** Private and loopback IPv4 ranges (regular expression sources). */
+  localAddressPatterns: ['^127\\.', '^10\\.', '^192\\.168\\.', '^172\\.(?:1[6-9]|2\\d|3[01])\\.', '^169\\.254\\.'],
+  /** Longest path shown in a toast or the chooser (the query string and fragment are never shown). */
+  redactedPathMax: 48,
+  /** The most per-site choices kept. */
+  maxSites: 200,
+} as const;
+export type OpenLinkMode = (typeof OPEN_LINKS.modes)[number];
+export type OpenLinkWay = 'panel' | 'browser';
+
 /** Desktop attention (notifications, Dock). */
 export const ATTENTION = {
   /** A permission notification's "Tool: command" line is cut to this many characters. */
@@ -1811,11 +1899,11 @@ export const GEMINI_STATUS_MARKERS = {
  * Where a key works. `app` keys are global (native menu + window keydown); the rest only work inside
  * that surface and are listed in Settings ▸ Shortcuts for discoverability.
  */
-export type ShortcutScope = 'app' | 'composer' | 'permission' | 'palette' | 'find' | 'browser';
+export type ShortcutScope = 'app' | 'composer' | 'permission' | 'palette' | 'find' | 'browser' | 'link';
 /** Settings ▸ Shortcuts group headings, in display order. */
 export const SHORTCUT_SCOPE_LABELS: Readonly<Record<ShortcutScope, string>> = {
   app: 'Everywhere', composer: 'Composer', permission: 'Permission cards', palette: 'In the ⌘K palette', find: 'In the find bar',
-  browser: 'In the Browser panel',
+  browser: 'In the Browser panel', link: 'On a link',
 };
 /** Native menu the key's item lives in. */
 export type ShortcutMenu = 'app' | 'file' | 'edit' | 'view' | 'chat' | 'go' | 'help';
@@ -2041,6 +2129,9 @@ export const SHORTCUTS = [
   { id: 'browser.address', keys: ['mod+l'], label: 'Focus the address field', scope: 'browser' },
   { id: 'browser.back', keys: ['mod+['], label: 'Back', scope: 'browser' },
   { id: 'browser.forward', keys: ['mod+]'], label: 'Forward', scope: 'browser' },
+  // IDX-294: a focused link (Tab to it). Enter opens it the way Settings > General > Open links in says; ⌘↵ the other way.
+  { id: 'link.open', keys: ['enter'], label: 'Open the link the way Settings says', scope: 'link' },
+  { id: 'link.otherWay', keys: ['mod+enter'], label: 'Open the link the other way (built-in browser or your browser)', scope: 'link' },
 ] as const satisfies readonly ShortcutInfo[];
 
 export type ShortcutId = (typeof SHORTCUTS)[number]['id'];
@@ -2084,6 +2175,7 @@ export const SHORTCUT_GUIDE: Readonly<Record<ShortcutId, ShortcutGuideInfo>> = {
   'browser.find': G('browser', true), 'browser.zoomIn': G('browser', true), 'browser.zoomOut': G('browser', true), 'browser.zoomReset': G('browser', true),
   'browser.reload': G('browser', true), 'browser.hardReload': G('browser', true), 'browser.devtools': G('browser', true), 'browser.device': G('browser'),
   'browser.address': G('browser', true), 'browser.back': G('browser', true), 'browser.forward': G('browser', true),
+  'link.open': G('chat'), 'link.otherWay': G('chat'),
 };
 /** Rows of the guide in display order for one group (the table's own order inside a group). */
 export function shortcutsInGuideGroup(group: ShortcutGuideGroup): readonly (typeof SHORTCUTS)[number][] {
