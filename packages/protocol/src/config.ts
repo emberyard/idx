@@ -1282,6 +1282,59 @@ export const TERMINAL = {
 } as const
 
 /**
+ * IDX-304 (IDX-303 slice 1): "Copy terminal output". Plain text only (never HTML), whatever the program drew: the terminal's
+ * own buffer is read, so colours and cursor moves are already gone; soft-wrapped rows are joined back into the line the
+ * program printed.
+ */
+export const TERMINAL_COPY = {
+  /** "Last N lines" choices (lines the program printed, wrapped rows counted once). */
+  lastLines: [100, 500, 2000],
+  /** The ⌘K "last N lines" command and the select-hint poll. */
+  paletteLastLines: 500,
+  hintPollMs: 1000,
+  /** Above this many characters the toast warns that a paste may be slow or cut off elsewhere. */
+  warnChars: 1_000_000,
+  /** The buffer is read in slices of this many rows, yielding to the window between slices (no freeze on 50,000 rows). */
+  sliceRows: 2_000,
+  /** Shown once, as a second line of the toast, only when the copied text matches one of `secretPatterns`. */
+  secretNotice: 'This may contain secrets: check before sharing',
+  /** Patterns that look like keys and tokens. The text is never changed; they only decide whether the notice shows. */
+  secretPatterns: [
+    { id: 'anthropic-or-openai-key', source: '\\bsk-[A-Za-z0-9_-]{20,}' },
+    { id: 'aws-access-key', source: '\\b(?:AKIA|ASIA)[0-9A-Z]{16}\\b' },
+    { id: 'github-token', source: '\\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})' },
+    { id: 'slack-token', source: '\\bxox[baprs]-[A-Za-z0-9-]{10,}' },
+    { id: 'google-api-key', source: '\\bAIza[0-9A-Za-z_-]{30,}' },
+    { id: 'private-key', source: '-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----' },
+    { id: 'json-web-token', source: '\\beyJ[A-Za-z0-9_-]{10,}\\.eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}' },
+    { id: 'assignment', flags: 'i', source: '\\b(?:api[_-]?key|secret|token|password|passwd)\\b["\']?\\s*[:=]\\s*["\']?[A-Za-z0-9/+_.=-]{12,}' },
+  ],
+  /** Native "Save as file…": where the dialog opens, and the file name pattern. */
+  save: { defaultDir: 'desktop', namePrefix: 'terminal-output', extension: 'txt', maxChars: 200_000_000 },
+  /** Option-drag selects while a program (the Claude TUI, tmux, vim) has the mouse. xterm option `macOptionClickForcesSelection`. */
+  forceSelectionKey: 'Option',
+  copy: {
+    button: 'Copy…',
+    buttonHint: 'Copy what is in this terminal as plain text',
+    menuLabel: 'Copy terminal output',
+    paletteLabel: 'Copy terminal output',
+    selectHint: 'Option-drag selects text when the program is using the mouse',
+    scopes: {
+      scrollback: { label: 'Whole scrollback', hint: 'Everything the terminal still remembers, plus the screen' },
+      screen: { label: 'Visible screen only', hint: 'Just what you see now' },
+      selection: { label: 'Current selection', hint: 'The text you selected', none: 'Select text first' },
+    },
+    lastLabel: (n: number): string => `Last ${n.toLocaleString('en-US')} lines`,
+    saveLabel: 'Save as file…',
+    selectAllLabel: 'Select all',
+    nothing: 'Nothing to copy yet',
+    capped: (limit: number): string => `The terminal only keeps its last ${limit.toLocaleString('en-US')} lines; older ones were already dropped.`,
+    large: 'Large: pasting it into a chat may be slow or get cut off.',
+    unavailable: 'No terminal is open in this window',
+  },
+} as const;
+
+/**
  * IDX-116: Claude Code hooks for the `claude` IDX runs in a terminal tab (`--settings <dataDir>/claudeHooksFile`, merged
  * with the user's own settings and hooks). They post to the host on 127.0.0.1 with the tab's id and a per-tab token.
  * Only a permission or question dialog makes a chat need you; `idle_prompt` and terminal bells never do.
@@ -1814,6 +1867,8 @@ export const SHORTCUTS = [
   { id: 'panel.maximize', keys: ['mod+shift+j'], label: 'Maximize or restore the right panel', scope: 'app', menu: 'view', menuLabel: 'Maximize Right Panel', command: 'maximize-panel' },
   // Decision D5 (IDX-37): a quick terminal under the chat, in the session's project folder. Esc stays with the shell; ⌃` again (hide) or ⌘L (composer.focus) returns to the composer.
   { id: 'drawer.toggle', keys: ['ctrl+`'], label: 'Toggle terminal drawer', scope: 'app', menu: 'view', menuLabel: 'Toggle Terminal Drawer', command: 'toggle-terminal-drawer' },
+  // IDX-304: copies the terminal in front as plain text (whole scrollback); the Copy… button and ⌘K offer the other choices. ⌘⇧O was free in the app and is not a macOS-wide shortcut.
+  { id: 'terminal.copyOutput', keys: ['mod+shift+o'], label: 'Copy the terminal output (whole scrollback)', scope: 'app', menu: 'edit', menuLabel: 'Copy Terminal Output', command: 'copy-terminal-output' },
   // IDX-7: pop the chat (or the right panel's terminal / diff / file) out into its own window, and dock it back. ⌥⌘N and
   // ⌥⌘B were free; ⌘⇧D is Fork and ⌥⌘D is the macOS Dock toggle (Confluence 224657557 §5).
   { id: 'view.popOut', keys: ['mod+alt+n'], label: 'Pop out to a new window', scope: 'app', menu: 'view', menuLabel: 'Pop Out to New Window', command: 'pop-out' },
@@ -1942,7 +1997,7 @@ export const SHORTCUT_GUIDE: Readonly<Record<ShortcutId, ShortcutGuideInfo>> = {
   'chat.new': G('chat', true), 'session.new': G('project', true), 'sandbox.new': G('project'), 'claude.terminal': G('terminal'),
   'window.new': G('windows'), 'project.open': G('project', true), 'window.close': G('windows', true),
   'composer.pasteScreenshot': G('chat'), 'sidebar.toggle': G('everywhere'), 'panel.toggle': G('files'), 'panel.maximize': G('files'),
-  'drawer.toggle': G('terminal'), 'view.popOut': G('windows'), 'view.dockBack': G('windows'), 'turn.stop': G('chat', true), 'turn.stopAsk': G('chat'),
+  'terminal.copyOutput': G('terminal'), 'drawer.toggle': G('terminal'), 'view.popOut': G('windows'), 'view.dockBack': G('windows'), 'turn.stop': G('chat', true), 'turn.stopAsk': G('chat'),
   'composer.focus': G('chat'), 'chat.width': G('chat'), 'folds.expandAll': G('chat'), 'folds.collapseAll': G('chat'), 'detail.cycle': G('chat'), 'session.rename': G('chat'), 'session.fork': G('chat'), 'session.archive': G('chat'),
   'answer.copy': G('chat'), 'session.copyTranscript': G('chat'), 'transcript.find': G('chat', true), 'transcript.jumpLatest': G('chat'),
   'attention.next': G('project'), 'project.prev': G('project'), 'project.next': G('project'), 'project.quickSwitch': G('project'), 'project.recent': G('project'), 'project.recentBack': G('project'), 'session.prev': G('project'),
