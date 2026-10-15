@@ -43,6 +43,17 @@ describe('IDX-277 folder on the account row', () => {
     expect(client.calls).toContainEqual({ method: 'account.revealFolder', params: { id: 'work' } });
   });
 
+  it('IDX-308: after a Check the folder line says "last checked", not "not checked yet"', async () => {
+    let checked = false;
+    setup({
+      'account.status': ((p: { id: string }) => { checked = true; return { id: p.id, state: 'signed-in', checkedAt: Date.now() }; }) as never,
+      'profile.list': (() => [personal, checked ? { ...work, lastCheckedAt: Date.now() } : work]) as never,
+    });
+    const facts = within(await screen.findByTestId('account-folder')).getByTestId('account-folder-facts');
+    await waitFor(() => expect(facts).toHaveTextContent(/last checked/));
+    expect(facts).not.toHaveTextContent(C.neverChecked);
+  });
+
   it('the built-in account shows no folder block', async () => {
     setup();
     await screen.findByTestId('account-folder');

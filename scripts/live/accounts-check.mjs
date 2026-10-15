@@ -133,7 +133,9 @@ try {
   check('settings with an env key are NOT linked: an own copy without the risky keys', !isLink('settings.json') && copy.includes('"model"') && !copy.includes('sk-ant'), copy);
   check('no sign-in file was shared into the account', !existsSync(join(a.folder, '.credentials.json')) || !isLink('.credentials.json'));
   await clickInRow('^Shares with your setup');
-  const inh = await until('inherits table', () => inRow(`row.querySelector('[data-testid=share-setup]')?.innerText.replace(/\\s+/g, ' ') ?? null`), 4000).catch(() => null);
+  // IDX-308: the rows arrive after account.sharing answers (the heading is there at once): wait for the rows, not just the heading.
+  const inhText = () => inRow(`row.querySelector('[data-testid=share-setup]')?.innerText.replace(/\\s+/g, ' ') ?? null`);
+  const inh = await until('inherits table', async () => { const t = await inhText(); return t && /risky keys left out/.test(t) ? t : null; }, 8000).catch(() => inhText());
   check('"What this account inherits" lists Linked items and the stripped settings copy', !!inh && /What this account inherits/.test(inh) && /Linked/.test(inh) && /risky keys left out/.test(inh), inh);
   await M.eval(`[...document.querySelectorAll('[data-account] [role=radio]')].find((b) => /Start clean/.test(b.innerText))?.click()`);
   check('Start clean removes the links it made, and the user\'s own files stay', await until('links removed', async () => !isLink('CLAUDE.md') && !isLink('skills'), 6000).catch(() => false) && existsSync(join(USER_CLAUDE, 'CLAUDE.md')) && existsSync(join(USER_CLAUDE, 'skills', 'mine')));

@@ -554,10 +554,11 @@ export function Accounts() {
   const check = useCallback((id: string, patient = false) => {
     setChecking((c) => ({ ...c, [id]: true }));
     client.call('account.status', { id, ...(patient ? { patient: true } : {}) }).then(
-      (st) => { rememberStatus(st); setStatuses((cur) => ({ ...cur, [id]: st })); },
+      // Ticket 308: the host records the check time on the account; the folder facts line reads it from the account list.
+      (st) => { rememberStatus(st); setStatuses((cur) => ({ ...cur, [id]: st })); void actions.refreshProfiles(); },
       (e: unknown) => setStatuses((cur) => ({ ...cur, [id]: { id, state: 'unknown', problem: 'error', detail: errText(e), checkedAt: Date.now() } })),
     ).finally(() => setChecking((c) => ({ ...c, [id]: false })));
-  }, [client]);
+  }, [client, actions]);
   const ids = accounts.map((a) => a.id).join(',');
   useEffect(() => { void actions.refreshProfiles(); }, [actions]);
   // The last check of each account is remembered by the host: the rows say when they were last checked straight away.
