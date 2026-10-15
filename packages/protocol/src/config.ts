@@ -2751,6 +2751,64 @@ export const ACCOUNTS = {
     accountRemoved: 'This account was removed. Close this tab, or add the account again in Settings ▸ Accounts.',
     duplicateName: (name: string) => `You already have an account called "${name}". Pick another name so chats can tell them apart.`,
     duplicateFolder: (name: string) => `That folder is already used by "${name}". Two accounts cannot share one sign-in folder.`,
+    folderIsDefault: (name: string) => `That folder is your default setup (${name}). Use the default account for it.`,
+    folderNested: (name: string) => `That folder is inside, or holds, the folder of "${name}". Accounts keep separate folders.`,
+  },
+  /**
+   * IDX-277 the folder tied to every added account (design: Confluence IDX "Account folders and shared setup", 2.2, 2.3, 2.5).
+   * Rules: Remove from IDX never deletes the folder or the Keychain item; "Also delete files" is separate, off the main path,
+   * needs the account name typed, refuses a folder a CLI may be using, and never runs by itself.
+   */
+  folder: {
+    origins: ['idx-made', 'adopted'] as const,
+    /**
+     * Claude Code keeps a `.lock` beside its state file while it writes (seen in a scratch fixture, CLI 2.1.295). Its
+     * presence means "a session may be using this folder now"; the Gemini CLI has no documented equivalent (unknown).
+     */
+    inUseMarkers: { claude: ['.claude.json.lock'], gemini: [] } as { readonly claude: readonly string[]; readonly gemini: readonly string[] },
+    /** A lock older than this is a leftover of a crash, not a running session. */
+    inUseMaxAgeMs: 10 * 60 * 1000,
+    /** The size of a leftover folder is counted up to this many entries (a huge tree shows "more than"). */
+    sizeMaxEntries: 20000,
+    /** Names IDX lists inside a folder to tell whether it looks like a CLI folder (names only, never contents). */
+    looksLike: { claude: ['.claude.json', 'settings.json', 'projects', 'CLAUDE.md'], gemini: ['.gemini'] } as { readonly claude: readonly string[]; readonly gemini: readonly string[] },
+    copy: {
+      heading: 'Folder',
+      reveal: 'Reveal in Finder',
+      copyPath: 'Copy path',
+      copied: 'Path copied',
+      missing: 'The folder is not on disk. Signing in again recreates it.',
+      note: "The password-like part is kept in the Mac's secure storage, tied to this folder.",
+      madeBy: { 'idx-made': 'Made by IDX', adopted: 'Your own folder, used as it is' } as Record<'idx-made' | 'adopted', string>,
+      inUse: 'A session may be using this folder right now.',
+      sameIdentity: (other: string) => `This is the same sign-in as ${other}. Both count the same usage.`,
+      sameAsDefault: (other: string) => `${other} is already signed in as this account. Adding it again keeps a second copy of the sign-in.`,
+      removeTitle: (name: string) => `Remove ${name} from IDX?`,
+      removeBody: "Its saved keys are forgotten here and its chats move to your default account. The folder and the Mac's saved sign-in are not touched: nothing is deleted. Sign out with the CLI first if you want the login revoked.",
+      removed: (name: string) => `${name} removed`,
+      removedBody: 'Its chats now use your default account. Its folder stays on your Mac.',
+      retiredHeading: 'Folders IDX no longer uses',
+      retiredHint: 'Left behind when an account was removed. IDX never deletes them by itself.',
+      retiredNone: 'None.',
+      alsoDelete: 'Also delete files…',
+      deleteTitle: (name: string) => `Delete the files of ${name}?`,
+      deleteBody: (path: string, size: string) => `This deletes ${path} (${size}) from your Mac. Chats that were shared by reference stay where they are. The Mac's saved sign-in is not removed: sign out with the CLI first to revoke it.`,
+      deleteType: (name: string) => `Type ${name} to confirm`,
+      deleteAdopted: 'I made this folder myself and want it deleted',
+      deleteConfirm: 'Delete files',
+      deleted: 'Folder deleted',
+      dismiss: 'Forget this entry',
+      refusedInUse: 'A session may be using this folder. Close it first.',
+      refusedAdopted: 'This was your own folder. Tick the box to say you made it yourself.',
+      refusedName: 'The name does not match.',
+      refusedUnsafe: 'This folder cannot be deleted from here.',
+      refusedUnknown: 'This folder is not on the list of folders IDX no longer uses.',
+      lastUsed: (when: string) => `last used ${when}`,
+      created: (when: string) => `created ${when}`,
+      neverUsed: 'not used yet',
+      neverChecked: 'not checked yet',
+      checked: (when: string) => `last checked ${when}`,
+    },
   },
   /**
    * IDX-274 the sign-in window in Settings ▸ Accounts. The login is the CLI's own (`claude auth login` for Claude, the

@@ -4,9 +4,11 @@ import { lstat, mkdir, readFile, readdir, realpath, stat, symlink, writeFile } f
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { detectGeminiAuth } from '@idx/adapter-gemini';
+import { revealPath } from '../files/reveal.js';
+import { folderExists, folderInUse } from './account-folders.js';
 import { ACCOUNTS, ACCOUNT_KIND_INFO, ANTIGRAVITY, CLAUDE_CLI, DATA_PERMISSIONS, GEMINI_CLI, UNITS, type AccountKindId } from '@idx/protocol/config';
 import type { ModelOption } from '@idx/protocol/driver';
-import type { AccountConfig, AccountDetails, AccountDiagnosis, AccountStatus, AccountUsage, ModelInfo } from '@idx/protocol/schemas';
+import type { AccountConfig, AccountDetails, AccountDiagnosis, AccountFolderState, AccountStatus, AccountUsage, ModelInfo } from '@idx/protocol/schemas';
 import type { Log } from '../context.js';
 import type { ProfileService } from '../profiles/profile-service.js';
 import { customModels, geminiAuthTypeFor, hostOf, isLocalUrl, normalizeBaseUrl, type LaunchEnv } from './account-env.js';
@@ -78,6 +80,8 @@ export interface AccountServiceDeps {
    * Absent = Gemini lists are only learnt from running chats.
    */
   geminiProbe?: ((launch: LaunchEnv) => Promise<{ models: ModelInfo[]; modes: string[] }>) | undefined;
+  /** IDX-277: Reveal in Finder for a folder (tests pass a recorder). Default: `open -R`. */
+  reveal?: ((path: string) => Promise<void>) | undefined;
   /** IDX-274: file existence (tests pass a fake). Default: lstat. */
   exists?: ((path: string) => Promise<boolean>) | undefined;
 }
@@ -167,6 +171,7 @@ export class AccountService {
     // IDX-274: the last check survives a reload ("Checked 12:03"); details are kept separately.
     const { details: _details, ...rest } = st;
     this.d.meta?.patch(id, { status: rest });
+    this.d.profiles.markChecked(id, st.checkedAt);
     return st;
   }
 
@@ -266,6 +271,49 @@ export class AccountService {
   /** IDX-78: a removed account's remembered plan / usage / models go too. */
   forget(id: string): void {
     this.d.meta?.remove(id);
+  }
+
+  /**
+   * IDX-277: the folder tied to an account, as facts: it exists or not, a CLI may be using it, and the plain-words warnings
+   * (all allowed): the same signed-in identity in two accounts, or the default setup already signed in as this account.
+   * Identity is what each CLI reported at its last Check (email, plus organization when both have one); never read from a login file.
+   */
+  async folderState(id: string): Promise<AccountFolderState> {
+    this.#mustExist(id);
+    const me = this.d.profiles.get(id);
+    const folder = me.folder;
+    const warnings: AccountFolderState['warnings'] = [];
+    const exists = folder !== undefined && await folderExists(folder);
+    const inUse = folder !== undefined && exists && await folderInUse(me.provider, folder);
+    if (inUse) warnings.push({ kind: 'in-use', text: ACCOUNTS.folder.copy.inUse });
+    const mine = this.d.meta?.get(id).details;
+    const email = mine?.email?.trim().toLowerCase();
+    if (email) {
+      for (const other of this.d.profiles.list()) {
+        if (other.id === id || other.provider !== me.provider) continue;
+        const o = this.d.meta?.get(other.id).details;
+        if (o?.email?.trim().toLowerCase() !== email) continue;
+        if (mine?.organization && o.organization && mine.organization !== o.organization) continue;
+        const isDefault = other.id === ACCOUNTS.defaultIds[other.provider];
+        warnings.push({ kind: isDefault ? 'same-as-default' : 'same-identity', text: isDefault ? ACCOUNTS.folder.copy.sameAsDefault(other.label) : ACCOUNTS.folder.copy.sameIdentity(other.label) });
+      }
+    }
+    return { id, ...(folder ? { path: folder } : {}), exists, inUse, warnings };
+  }
+
+  /** IDX-277: Reveal in Finder for the account's folder; says so in words when it is not on disk. */
+  async revealFolder(id: string): Promise<void> {
+    this.#mustExist(id);
+    const folder = this.d.profiles.get(id).folder;
+    if (folder === undefined || !(await folderExists(folder))) throw new Error(ACCOUNTS.folder.copy.missing);
+    await (this.d.reveal ?? ((p: string) => revealPath({ path: p, app: 'finder' })))(folder);
+  }
+
+  /** IDX-277: Reveal in Finder for a leftover folder (only one on the list). */
+  async revealRetired(path: string): Promise<void> {
+    if (!this.d.profiles.isRetired(path)) throw new Error(ACCOUNTS.folder.copy.refusedUnknown);
+    if (!(await folderExists(path))) throw new Error(ACCOUNTS.folder.copy.missing);
+    await (this.d.reveal ?? ((p: string) => revealPath({ path: p, app: 'finder' })))(path);
   }
 
   /** IDX-78: last known details per account (for the chat header / chip before a check ran in this window). */

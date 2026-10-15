@@ -11,6 +11,7 @@ import { preload } from '../host/preload';
 import { AccountIcon, LocalBadge, MeteredBadge, StatusLine, UsageMeter, accountKind } from '../accounts/parts';
 import { autoLabel, rememberStatus, useAccountMeta, useAccountMetaFeed } from '../accounts/meta';
 import { SignInPanel } from '../accounts/SignInPanel';
+import { AccountFolder, RetiredFolders } from '../accounts/AccountFolder';
 import { dropSignInsExcept, startSignIn, useSignIn } from '../accounts/signin';
 import { ProfileEnvEditor } from './ProfileEnv';
 import { ResetSavedKeys, SecretsNote, canSaveIn, useSecretsStatus } from './GeminiSignIn';
@@ -348,7 +349,7 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
     try {
       await client.call('account.delete', { id: account.id });
       onChanged();
-      toast({ title: `${account.label} removed`, description: 'Its chats now use your default account.' });
+      toast({ title: ACCOUNTS.folder.copy.removed(account.label), description: ACCOUNTS.folder.copy.removedBody });
     } catch (e) {
       toast({ title: "The account wasn't removed", description: errText(e), tone: 'error' });
     }
@@ -372,7 +373,7 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
           </p>
           {/* ticket 78: what the CLI reports (plan, email, project); the user's name above always wins. */}
           <p data-testid="account-auto-label" className="truncate text-xs text-muted-foreground" title={info.label}>
-            {autoLabel(account, details)}{account.folder ? ` · ${account.folder}` : ''}
+            {autoLabel(account, details)}
           </p>
           {/* ticket 82: the status line drops what the line above already says (plan, email). */}
           <StatusLine status={status} pending={checking} omit={[autoLabel(account, details), details?.email, details?.plan].filter(Boolean).join(' ')} />
@@ -390,6 +391,7 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
               <Button size="xs" variant="outline" aria-label={`Sign in ${account.label} (from status)`} onClick={() => startSignIn(client, account)}>{ACCOUNTS.copy.signIn}</Button>
             </span>
           ) : null}
+          <AccountFolder account={account} hideSameIdentity={Boolean(sameEmailAs)} />
           {sameEmailAs ? <span data-testid="account-same-email" className="text-xs text-muted-foreground">Same email as {sameEmailAs}. Each account keeps its own login, so this one still needs its own sign-in.</span> : null}
           {/* ticket 82: no usage bars for an account that is signed out or expired (they describe a login it no longer has). */}
           {status?.state === 'not-signed-in' || status?.state === 'expired' ? null : <UsageMeter usage={usage} className="mt-1 max-w-md" />}
@@ -432,11 +434,11 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
           </div>
         </div>
       ) : null}
-      <Dialog open={removing} onOpenChange={setRemoving} title={`Remove ${account.label}?`} initialFocusRef={cancelRemove}
-        description={`Its saved keys are deleted. Its chats move to your default account. ${PRODUCT_NAME}'s folder for it stays on disk; sign out with the CLI first to revoke its login.`}>
+      <Dialog open={removing} onOpenChange={setRemoving} title={ACCOUNTS.folder.copy.removeTitle(account.label)} initialFocusRef={cancelRemove}
+        description={ACCOUNTS.folder.copy.removeBody}>
         <div className="flex justify-end gap-2 p-4">
           <Button ref={cancelRemove} variant="outline" onClick={() => setRemoving(false)}>Cancel</Button>
-          <Button variant="destructive" onClick={() => void remove()}>Remove</Button>
+          <Button variant="destructive" onClick={() => void remove()}>Remove from {PRODUCT_NAME}</Button>
         </div>
       </Dialog>
     </div>
@@ -546,6 +548,7 @@ export function Accounts() {
               onDiagnose={() => setDiagnose({ id: a.id, label: a.label })} sameEmailAs={other?.label} />;
           }} />
       ))}
+      <RetiredFolders refreshKey={ids} />
       <ResetSavedKeys onReset={refresh} />
       <DiagnoseDialog target={diagnose} onClose={() => setDiagnose(null)} />
     </div>

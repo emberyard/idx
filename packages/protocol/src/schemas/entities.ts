@@ -108,8 +108,44 @@ export const Profile = z.object({
   consentedProjects: z.array(z.string()).optional(),
   /** IDX-68: the CLI folder IDX made for this account (subscription / Google sign-in), for display. */
   folder: z.string().optional(),
+  /** IDX-277: who made that folder: `idx-made` (IDX created it) or `adopted` (the user's own, used as it is). */
+  folderOrigin: z.enum(['idx-made', 'adopted']).optional(),
+  /** IDX-277: when the folder was recorded for this account (epoch ms); the folder's own creation time for older rows. */
+  folderCreatedAt: Timestamp.optional(),
+  /** IDX-277: the newest chat that ran on this account (epoch ms); absent = no chat yet. */
+  lastUsedAt: Timestamp.optional(),
+  /** IDX-277: the last Check of this account (epoch ms); absent = never checked. */
+  lastCheckedAt: Timestamp.optional(),
 });
 export type Profile = z.infer<typeof Profile>;
+
+/** IDX-277: what the host can tell about an account's folder right now (nothing in it is read, only names and times). */
+export const AccountFolderState = z.object({
+  id: Id,
+  path: z.string().optional(),
+  exists: z.boolean(),
+  /** A lock file of the CLI is fresh: a session may be using the folder. */
+  inUse: z.boolean(),
+  /** Plain-words warnings (allowed, never blocking): same sign-in as another account, default already signed in as this. */
+  warnings: z.array(z.object({ kind: z.enum(['same-identity', 'same-as-default', 'in-use']), text: z.string() })),
+});
+export type AccountFolderState = z.infer<typeof AccountFolderState>;
+
+/** IDX-277: a folder left on disk by an account that was removed (the quiet "Folders IDX no longer uses" list). */
+export const RetiredFolder = z.object({
+  path: z.string(),
+  label: z.string(),
+  provider: Provider,
+  origin: z.enum(['idx-made', 'adopted']),
+  removedAt: Timestamp,
+  lastUsedAt: Timestamp.optional(),
+  exists: z.boolean(),
+  inUse: z.boolean(),
+  /** Size in bytes counted up to a cap; `sizeComplete` false = "more than". */
+  sizeBytes: z.number().int().nonnegative().optional(),
+  sizeComplete: z.boolean().optional(),
+});
+export type RetiredFolder = z.infer<typeof RetiredFolder>;
 /** IDX-68: an account is a profile with a kind. */
 export const Account = Profile;
 export type Account = Profile;

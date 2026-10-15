@@ -4,7 +4,7 @@ import { DiagnosticsInfo, MetricsWeek } from '../observability.js';
 import {
   RunningProcesses, ReleaseResult,
   Attention, Bounds, ClaudeCheck, ClaudeDefaults, PhoneState, TerminalChat, McpServer, HostSettings, FileDiff, FileEntry, ModelInfo, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, PermissionMode, GeminiCheck,
-  Account, AccountConfig, AccountDetails, AccountDiagnosis, AccountKind, AccountLabel, AccountStatus, AccountUsage, Profile, Project, Role, ReturnedMessage, SecretsStatus, Session, ShellEnvStatus, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow, View, ViewSpec, WindowKind,
+  Account, AccountConfig, AccountFolderState, RetiredFolder, AccountDetails, AccountDiagnosis, AccountKind, AccountLabel, AccountStatus, AccountUsage, Profile, Project, Role, ReturnedMessage, SecretsStatus, Session, ShellEnvStatus, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow, View, ViewSpec, WindowKind,
 } from './entities.js';
 import { yantraImportMethods } from './yantra-import.js';
 import { trustMethods } from './trust.js';
@@ -132,8 +132,26 @@ export const methods = {
     }),
     result: Account,
   },
-  /** Removes an added account (never a default one); its chats move to the provider's default account. */
+  /**
+   * Removes an added account (never a default one); its chats move to the provider's default account. IDX-277: the folder and
+   * the Mac's saved sign-in are never touched; the folder moves to the "Folders IDX no longer uses" list.
+   */
   'account.delete': { params: ById, result: Ok },
+  /** IDX-277: Reveal in Finder for the folder tied to an account. */
+  'account.revealFolder': { params: ById, result: Ok },
+  /** IDX-277: does the folder exist, may a CLI be using it, and the plain-words warnings (same sign-in twice…). */
+  'account.folderState': { params: ById, result: AccountFolderState },
+  /** IDX-277: folders left behind by removed accounts (name, size, last used). */
+  'account.retiredFolders': { params: Empty, result: z.array(RetiredFolder) },
+  /**
+   * IDX-277: "Also delete files", separate from Remove. Needs the removed account's name typed (`confirmName`), refuses a folder a
+   * CLI may be using, and refuses an adopted folder unless `iMadeIt` is true. Never deletes the Mac's saved sign-in.
+   */
+  'account.deleteFolder': { params: z.object({ path: Id, confirmName: z.string(), iMadeIt: z.boolean().optional() }), result: Ok },
+  /** IDX-277: Reveal in Finder for a folder on the leftover list. */
+  'account.revealRetired': { params: z.object({ path: Id }), result: Ok },
+  /** IDX-277: forget a leftover-folder entry without touching the folder. */
+  'account.dismissFolder': { params: z.object({ path: Id }), result: Ok },
   /** Safe status check (never reads a token file). */
   'account.status': { params: z.object({ id: Id, /** IDX-274: Retry after a timeout waits longer (CLAUDE_CLI.authRetryTimeoutMs). */ patient: z.boolean().optional() }), result: AccountStatus },
   /** IDX-274: the last check of each account (persisted), so the row says when it was last checked after a reload. */
