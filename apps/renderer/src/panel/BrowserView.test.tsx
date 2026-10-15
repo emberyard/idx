@@ -60,10 +60,13 @@ describe('BrowserView', () => {
     expect(address).toHaveFocus();
   });
 
-  it('IDX-306: the address field can shrink, so the toolbar buttons never push past the panel edge', () => {
+  it('IDX-306: the toolbar wraps in a narrow panel and the address field keeps a small minimum, so no button is pushed past the edge', () => {
     renderWithIdx(<BrowserView projectId="p1" />);
     act(() => push(state([tab()])));
-    expect(screen.getByRole('textbox', { name: 'Address' })).toHaveClass('min-w-0');
+    const address = screen.getByRole('textbox', { name: 'Address' });
+    expect(address.closest('form')).toHaveClass('flex-wrap');
+    expect(address).toHaveClass('min-w-24', 'flex-1');
+    expect(address).not.toHaveClass('w-full');
   });
 
   it('IDX-87: a page showing does not steal focus into the address bar', () => {
