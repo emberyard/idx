@@ -91,27 +91,31 @@ try {
   msg('chat-a', 'msg-3', 'assistant', [{ type: 'thinking', text: 'Keep it short.' }, { type: 'text', text: 'Quite a lot. A long line follows: ' + 'averyveryverylongwordwithoutanybreaks'.repeat(8) }]);
   msg('chat-a', 'turn:4', 'system', [usage(4)]);
   // ticket 244: a turn with a failed step, two edits, thinking and a subagent call, for the fold checks.
-  sess('chat-folds', named.id, 'fold test chat');
+  const seedFoldChat = (cid, title, p) => {
+  sess(cid, named.id, title);
   const tu = (id, name, input) => ({ type: 'tool_use', id, name, input });
   const tr = (id, output, isError = false) => ({ type: 'tool_result', id, output, isError });
-  msg('chat-folds', 'f-u1', 'user', [{ type: 'text', text: 'make the tests pass' }]);
-  msg('chat-folds', 'f-a1', 'assistant', [
+  msg(cid, p + '-u1', 'user', [{ type: 'text', text: 'make the tests pass' }]);
+  msg(cid, p + '-a1', 'assistant', [
     { type: 'thinking', text: 'The test run fails on one case.\n\nRead the file, fix the off-by-one, run again.' },
-    tu('f-t1', 'Bash', { command: 'pnpm test', description: 'Run the tests' }),
-    tu('f-t2', 'Read', { file_path: '/repo/src/count.ts' }),
-    tu('f-t3', 'Edit', { file_path: '/repo/src/count.ts', old_string: 'i <= n', new_string: 'i < n' }),
-    tu('f-t4', 'Edit', { file_path: '/repo/src/count.test.ts', old_string: 'toBe(4)', new_string: 'toBe(3)' }),
-    tu('f-t5', 'Bash', { command: 'pnpm test', description: 'Run the tests again' }),
-    tu('f-t6', 'Agent', { subagent_type: 'Explore', description: 'Look for other loops', prompt: 'find loops' }),
+    tu(p + '-t1', 'Bash', { command: 'pnpm test', description: 'Run the tests' }),
+    tu(p + '-t2', 'Read', { file_path: '/repo/src/count.ts' }),
+    tu(p + '-t3', 'Edit', { file_path: '/repo/src/count.ts', old_string: 'i <= n', new_string: 'i < n' }),
+    tu(p + '-t4', 'Edit', { file_path: '/repo/src/count.test.ts', old_string: 'toBe(4)', new_string: 'toBe(3)' }),
+    tu(p + '-t5', 'Bash', { command: 'pnpm build', description: 'Build it' }),
+    tu(p + '-t6', 'Agent', { subagent_type: 'Explore', description: 'Look for other loops', prompt: 'find loops' }),
   ]);
-  msg('chat-folds', 'tool:f-t1', 'tool', [tr('f-t1', 'Exit code 1\n3 tests failed: count.test.ts', true)]);
-  msg('chat-folds', 'tool:f-t2', 'tool', [tr('f-t2', '     1\texport const count = (n: number) => { for (let i = 0; i <= n; i++) {} }')]);
-  msg('chat-folds', 'tool:f-t3', 'tool', [tr('f-t3', 'ok')]);
-  msg('chat-folds', 'tool:f-t4', 'tool', [tr('f-t4', 'ok')]);
-  msg('chat-folds', 'tool:f-t5', 'tool', [tr('f-t5', 'Exit code 0\nAll tests passed')]);
-  msg('chat-folds', 'tool:f-t6', 'tool', [tr('f-t6', 'No other loops found.')]);
-  msg('chat-folds', 'f-a2', 'assistant', [{ type: 'text', text: 'Fixed the off-by-one in count.ts; the tests pass now.' }]);
-  msg('chat-folds', 'turn:f1', 'system', [{ type: 'worked', durationMs: 94000, toolCount: 6 }, usage(5), { type: 'files_changed', files: [{ path: '/repo/src/count.ts', add: 1, del: 1 }, { path: '/repo/src/count.test.ts', add: 1, del: 1 }] }]);
+  msg(cid, 'tool:' + p + '-t1', 'tool', [tr(p + '-t1', 'Exit code 1\n3 tests failed: count.test.ts', true)]);
+  msg(cid, 'tool:' + p + '-t2', 'tool', [tr(p + '-t2', '     1\texport const count = (n: number) => { for (let i = 0; i <= n; i++) {} }')]);
+  msg(cid, 'tool:' + p + '-t3', 'tool', [tr(p + '-t3', 'ok')]);
+  msg(cid, 'tool:' + p + '-t4', 'tool', [tr(p + '-t4', 'ok')]);
+  msg(cid, 'tool:' + p + '-t5', 'tool', [tr(p + '-t5', 'Exit code 0\nAll tests passed')]);
+  msg(cid, 'tool:' + p + '-t6', 'tool', [tr(p + '-t6', 'No other loops found.')]);
+  msg(cid, p + '-a2', 'assistant', [{ type: 'text', text: 'Fixed the off-by-one in count.ts; the tests pass now.' }]);
+  msg(cid, 'turn:' + p, 'system', [{ type: 'worked', durationMs: 94000, toolCount: 6 }, usage(5), { type: 'files_changed', files: [{ path: '/repo/src/count.ts', add: 1, del: 1 }, { path: '/repo/src/count.test.ts', add: 1, del: 1 }] }]);
+  };
+  seedFoldChat('chat-folds', 'fold test chat', 'f');
+  seedFoldChat('chat-level', 'level test chat', 'l');
   // A chat whose real transcript (redacted fixture) was compacted by IDX's own /compact: read back live on send.
   const projReal = realpathSync(named.path);
   const tdir = join(DIR, 'home', '.claude', 'projects', ckey(projReal));
@@ -273,6 +277,24 @@ try {
   }
   check('8 folds: no overflow or clipped header from 720 to 3840 wide (opened)', Object.keys(wid).length === 0, wid);
   await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1440,height:960})`); await sleep(500);
+
+  // 8b. detail level (ticket 247) on a chat nobody touched by hand: Summary / Normal / Everything set the baseline.
+  await M.eval(`[...document.querySelectorAll('[data-chat-row] button')].find((b) => /level test chat/i.test(b.innerText))?.click()`);
+  await until('level chat open', () => M.eval(`/make the tests pass/.test(document.querySelector('[role=log]')?.innerText ?? '') && /level test chat/i.test(document.body.innerText)`));
+  const level = async (id) => { await M.eval(`window.__idxTest.prefs.getState().update({ detailLevel: ${JSON.stringify(id)} })`); await sleep(500); return M.eval(FOLDS_PROBE); };
+  const nOpen = (o) => o.heads.filter((h) => h.open).length;
+  const normal = await level('normal');
+  check('8 detail level: Normal starts with the block closed', normal.heads.length > 0 && nOpen(normal) === 0, normal.heads);
+  const every = await level('everything');
+  check('8 detail level: Everything opens the block, thinking and every step', every.heads.length >= 8 && every.heads.every((h) => h.open) && every.failedText, every.heads);
+  await dpr2(2560, 1440, 'detail-everything-2560x1440@2x.png');
+  await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1440,height:960})`); await sleep(500);
+  const summary = await level('summary');
+  check('8 detail level: Summary keeps the block closed (the closed row still says what failed)', nOpen(summary) === 0 && /1 failed/.test(summary.work), { work: summary.work, heads: summary.heads });
+  await M.eval(`document.querySelector('[role=log] [data-work-label]').closest('button').click()`); await sleep(400);
+  const sOpen = await M.eval(FOLDS_PROBE);
+  check('8 detail level: Summary leaves thinking out of the opened block and shows the failed step', !sOpen.heads.some((h) => /^Thinking/.test(h.name)) && sOpen.failedText, sOpen.heads);
+  await M.eval(`window.__idxTest.prefs.getState().update({ detailLevel: 'normal' })`);
   host.close();
 } catch (err) {
   check('harness ran to the end', false, String(err?.stack ?? err).slice(0, 600));

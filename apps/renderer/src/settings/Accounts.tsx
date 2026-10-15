@@ -1,16 +1,22 @@
-import { ACCOUNT_KINDS, ACCOUNT_KIND_INFO, ACCOUNTS, AGENT_CHOICE_LABEL, AGY_CHAT, ANTIGRAVITY, LIST_CAPS, PRODUCT_NAME, type AccountKindId, type AgentChoice } from '#config';
+import { ACCOUNT_KINDS, ACCOUNT_KIND_INFO, ACCOUNTS, AGENT_CHOICE_LABEL, AGY_CHAT, ANTIGRAVITY, DEFAULT_PROFILE_ID, LIST_CAPS, PRODUCT_NAME, type AccountKindId, type AgentChoice } from '#config';
 import { ChevronDown, Pencil, Plus } from 'lucide-react';
 import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import type { AccountConfig, AccountDiagnosis, AccountStatus, Profile } from '../host/rpc';
 import { cn } from '../lib/cn';
 import { useActions, useClient, useIdx } from '../store/context';
 import { isMetered, kindInfo } from '../store/profiles';
+import { usePrefs } from '../theme/prefs';
 import { Button, Dialog, DropdownMenu, IconButton, InlineCode, Input, Segmented, Tooltip, toast } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
 import { preload } from '../host/preload';
 import { AccountIcon, LocalBadge, MeteredBadge, StatusLine, UsageMeter, accountKind } from '../accounts/parts';
 import { autoLabel, rememberStatus, useAccountMeta, useAccountMetaFeed } from '../accounts/meta';
 import { SignInPanel } from '../accounts/SignInPanel';
+import { AccountInfoPanel } from '../accounts/AccountInfoPanel';
+import { glanceEntries, glanceText } from '../accounts/info';
+import { ExistingFolder } from '../accounts/ExistingFolder';
+import { ShareSetup } from '../accounts/ShareSetup';
+import { CapabilityFold, UsageArea } from '../accounts/capabilities';
 import { AccountFolder, RetiredFolders } from '../accounts/AccountFolder';
 import { dropSignInsExcept, startSignIn, useSignIn } from '../accounts/signin';
 import { ProfileEnvEditor } from './ProfileEnv';
@@ -18,7 +24,7 @@ import { ResetSavedKeys, SecretsNote, canSaveIn, useSecretsStatus } from './Gemi
 import { Card } from './parts';
 import { ListFilter, NoMatches, ShowAllButton, useCappedList } from '../ui/ListControls';
 
-type Field = { key: keyof AccountConfig; label: string; placeholder?: string; secret?: boolean; advanced?: boolean; hint?: string };
+type Field = { key: keyof AccountConfig; label: string; placeholder?: string; secret?: boolean; advanced?: boolean; hint?: string; existingOnly?: boolean };
 /** What each account type asks for (ticket 68; env names in ACCOUNTS / account-env.ts). Model ids are typed by the user. */
 const FIELDS: Record<AccountKindId, Field[]> = {
   'claude-default': [],
@@ -27,8 +33,7 @@ const FIELDS: Record<AccountKindId, Field[]> = {
   // ticket 275: only reminders (nothing here changes how agy runs); its own folder is made by the host.
   'antigravity-google': [{ key: 'googleEmail', label: 'Google account (a reminder)', placeholder: 'you@example.com', hint: 'Typed by you, never checked. Shown in the account list so two logins are easy to tell apart.' }],
   'claude-subscription': [
-    { key: 'configDir', label: 'Use an existing Claude Code config folder', placeholder: '~/.claude-work', advanced: true, hint: `CLAUDE_CONFIG_DIR. Empty = ${PRODUCT_NAME} keeps one for this account.` },
-    { key: 'secureStorageDir', label: 'Keychain slot folder', placeholder: '~/.claude-o4v', advanced: true, hint: 'CLAUDE_SECURESTORAGE_CONFIG_DIR: picks which saved login the Keychain hands Claude Code.' },
+    { key: 'secureStorageDir', label: 'Keychain slot (older setting)', placeholder: '~/.claude-o4v', advanced: true, existingOnly: true, hint: 'CLAUDE_SECURESTORAGE_CONFIG_DIR. Claude Code already ties the saved login to the folder, so a new account does not need this. Kept only for an account that has it set.' },
   ],
   'claude-api-key': [{ key: 'apiKey', label: 'Console API key', placeholder: 'sk-ant-…', secret: true }],
   'claude-bedrock': [
@@ -55,7 +60,6 @@ const FIELDS: Record<AccountKindId, Field[]> = {
   'gemini-api-key': [{ key: 'apiKey', label: 'Gemini API key', placeholder: 'AIza…', secret: true, hint: 'From Google AI Studio.' }],
   'gemini-google': [
     { key: 'gcpProject', label: 'Google Cloud project', hint: 'GOOGLE_CLOUD_PROJECT, for Code Assist Standard / Enterprise.' },
-    { key: 'geminiHome', label: 'Use an existing Gemini home folder', advanced: true, hint: `GEMINI_CLI_HOME. Empty = ${PRODUCT_NAME} keeps one for this account.` },
   ],
   // ticket 78: baseUrl / authToken / models here; the preset, Local-vs-Gateway and header type are CustomEndpointFields.
   'claude-custom': [
@@ -111,8 +115,8 @@ function ConfigFields({ kind, values, saved, onChange, accountId }: {
 }) {
   const [advanced, setAdvanced] = useState(false);
   const fields = FIELDS[kind];
-  const visible = fields.filter((f) => !f.advanced || advanced || (saved?.[f.key] ?? '') !== '');
-  const hasAdvanced = fields.some((f) => f.advanced);
+  const visible = fields.filter((f) => (!f.existingOnly || (saved?.[f.key] ?? '') !== '') && (!f.advanced || advanced || (saved?.[f.key] ?? '') !== ''));
+  const hasAdvanced = fields.some((f) => f.advanced && (!f.existingOnly || (saved?.[f.key] ?? '') !== ''));
   if (fields.length === 0) return null;
   return (
     <div className="flex flex-col gap-2">
@@ -236,6 +240,10 @@ function AddAccount({ onAdded, existing }: { onAdded(p: Profile): void; existing
   const [typedLabel, setTypedLabel] = useState<string | null>(null);
   const [values, setValues] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
+  const [share, setShare] = useState(true);
+  /** Ticket 281: a new sign-in with its own folder (recommended), or a folder the user already has. */
+  const [source, setSource] = useState<'new' | 'existing'>('new');
+  const [folderOk, setFolderOk] = useState(false);
   const first = useRef<HTMLInputElement>(null);
   const addable = ACCOUNT_KINDS.filter((k) => ACCOUNT_KIND_INFO[k].addable);
   const info = ACCOUNT_KIND_INFO[kind];
@@ -243,7 +251,10 @@ function AddAccount({ onAdded, existing }: { onAdded(p: Profile): void; existing
   // Fail closed (ticket 34 rule): with no usable secret store a key cannot be saved.
   const needsStore = FIELDS[kind].some((f) => f.secret && (values[f.key] ?? '').trim() !== '');
   const blocked = needsStore && !canSaveIn(secrets);
-  const reset = () => { setTypedLabel(null); setValues({}); };
+  const reset = () => { setTypedLabel(null); setValues({}); setSource('new'); setFolderOk(false); };
+  const canExist = ACCOUNTS.share.kinds.includes(kind);
+  const folderKey = info.provider === 'claude' ? 'configDir' : 'geminiHome';
+  const useExisting = canExist && source === 'existing';
   // The name is asked for with a free default filled in; the same name twice is refused before it reaches the host.
   const label = typedLabel ?? defaultAccountName(kind, existing);
   const clash = existing.find((a) => a.label.trim().toLowerCase() === label.trim().toLowerCase());
@@ -254,7 +265,7 @@ function AddAccount({ onAdded, existing }: { onAdded(p: Profile): void; existing
     setBusy(true);
     try {
       const config = Object.fromEntries(Object.entries(values).filter(([, v]) => v.trim() !== ''));
-      const p = await client.call('account.create', { kind, label: name, config });
+      const p = await client.call('account.create', { kind, label: name, config, ...(ACCOUNTS.share.kinds.includes(kind) && !useExisting ? { sharing: share ? 'share' as const : 'clean' as const } : {}) });
       setOpen(false);
       reset();
       onAdded(p);
@@ -274,7 +285,7 @@ function AddAccount({ onAdded, existing }: { onAdded(p: Profile): void; existing
             entries={addable.map((k) => ({
               kind: 'item', id: k, label: ACCOUNT_KIND_INFO[k].label, checked: k === kind,
               description: `${ACCOUNT_KIND_INFO[k].description}${ACCOUNT_KIND_INFO[k].metered ? ` · ${ACCOUNTS.copy.meteredBadge}` : ''}`,
-              onSelect: () => { setKind(k); setValues({}); },
+              onSelect: () => { setKind(k); setValues({}); setSource('new'); setFolderOk(false); },
             }))}
             trigger={(p) => (
               <Button {...p} type="button" variant="outline" size="sm" aria-label={`Account type: ${info.label}`} className="justify-between">
@@ -290,12 +301,24 @@ function AddAccount({ onAdded, existing }: { onAdded(p: Profile): void; existing
             <Input ref={first} aria-label="Account name" placeholder={info.label} value={label} maxLength={ACCOUNTS.labelMax} onFocus={(e) => e.currentTarget.select()} onChange={(e) => setTypedLabel(e.target.value)} />
             {clash ? <span role="alert" data-testid="add-account-clash" className="text-warning-foreground">{ACCOUNTS.copy.duplicateName(clash.label)}</span> : null}
           </label>
+          {canExist ? (
+            <Segmented<'new' | 'existing'> label="Where its sign-in lives" value={source}
+              options={[{ value: 'new', label: 'New sign-in, its own folder', hint: 'Recommended' }, { value: 'existing', label: ACCOUNTS.validate.copy.heading }]}
+              onValueChange={(v) => { setSource(v); setValues((cur) => { const { configDir: _c, geminiHome: _g, ...rest } = cur; return rest; }); setFolderOk(false); }} />
+          ) : null}
+          {useExisting ? <ExistingFolder provider={info.provider} value={values[folderKey] ?? ''} onChange={(p) => setValues((cur) => ({ ...cur, [folderKey]: p }))} onValid={setFolderOk} /> : null}
           <ConfigFields kind={kind} values={values} onChange={(k, v) => setValues((cur) => ({ ...cur, [k]: v }))} />
+          {canExist && source === 'new' ? (
+            <label className="flex cursor-pointer items-start gap-2 text-xs">
+              <input type="checkbox" className="mt-0.5 accent-primary" checked={share} onChange={(e) => setShare(e.target.checked)} aria-label={ACCOUNTS.share.copy.modes.share} />
+              <span className="flex flex-col gap-0.5"><span className="text-foreground">{ACCOUNTS.share.copy.modes.share}</span><span className="text-muted-foreground">{ACCOUNTS.share.copy.modeHint.share}</span></span>
+            </label>
+          ) : null}
           {kind === 'antigravity-google' ? <AntigravityTypeField values={values} onChange={(k, v) => setValues((cur) => ({ ...cur, [k]: v }))} /> : null}
           {FIELDS[kind].some((f) => f.secret) ? <SecretsNote status={secrets} /> : null}
           <div className="flex justify-end gap-2">
             <Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
-            <Button type="submit" disabled={busy || blocked || clash !== undefined || label.trim() === ''}>Add</Button>
+            <Button type="submit" disabled={busy || blocked || clash !== undefined || label.trim() === '' || (useExisting && !folderOk)}>Add</Button>
           </div>
         </form>
       </Dialog>
@@ -315,6 +338,7 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
   const [name, setName] = useState(account.label);
   const [removing, setRemoving] = useState(false);
   const [renaming, setRenaming] = useState(false);
+  const [showInfo, setShowInfo] = useState(false);
   const cancelRemove = useRef<HTMLButtonElement>(null);
   const builtIn = !info.addable;
   const details = useAccountMeta((s) => s.details[account.id]);
@@ -394,7 +418,9 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
           <AccountFolder account={account} hideSameIdentity={Boolean(sameEmailAs)} />
           {sameEmailAs ? <span data-testid="account-same-email" className="text-xs text-muted-foreground">Same email as {sameEmailAs}. Each account keeps its own login, so this one still needs its own sign-in.</span> : null}
           {/* ticket 82: no usage bars for an account that is signed out or expired (they describe a login it no longer has). */}
-          {status?.state === 'not-signed-in' || status?.state === 'expired' ? null : <UsageMeter usage={usage} className="mt-1 max-w-md" />}
+          {status?.state === 'not-signed-in' || status?.state === 'expired' ? null : <UsageArea account={account} meter={<UsageMeter usage={usage} asOf className="mt-1 max-w-md" />} />}
+          <ShareSetup account={account} onChanged={onChanged} />
+          <CapabilityFold account={account} />
         </div>
         <div className="flex shrink-0 items-center gap-1">
           {info.signIn && signedIn ? (
@@ -411,9 +437,11 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
           ) : null}
           <Button size="sm" variant="ghost" disabled={checking} aria-label={`Check ${account.label}`} onClick={() => onCheck()}>Check</Button>
           {info.signIn ? <Button size="sm" variant="ghost" aria-label={`Diagnose ${account.label}`} onClick={onDiagnose}>Diagnose</Button> : null}
+          <Button size="sm" variant="ghost" aria-label={`Info ${account.label}`} onClick={() => setShowInfo(true)}>Info</Button>
           <Button size="sm" variant="ghost" aria-expanded={editing} aria-label={`${editing ? 'Close' : 'Edit'} ${account.label}`} onClick={() => setEditing((v) => !v)}>{editing ? 'Close' : 'Edit'}</Button>
         </div>
       </div>
+      <AccountInfoPanel account={account} status={status} open={showInfo} onClose={() => setShowInfo(false)} />
       {signIn ? <SignInPanel account={account} state={signIn} onDiagnose={onDiagnose} /> : null}
       {editing ? (
         <div className="flex flex-col gap-3 pl-7">
@@ -466,6 +494,29 @@ function AntigravityTypeField({ values, saved, onChange }: { values: Record<stri
       <Segmented label="Google account type" value={value || null} onValueChange={(v) => onChange('googleAccountType', v)}
         options={[{ value: 'personal', label: 'Personal' }, { value: 'workspace', label: 'Workspace' }]} />
     </div>
+  );
+}
+
+/** Ticket 282 "Connected accounts at a glance": one chip per account, billing, headroom, the default, shared usage. */
+function GlanceStrip({ accounts }: { accounts: readonly Profile[] }) {
+  const details = useAccountMeta((s) => s.details);
+  const usage = useAccountMeta((s) => s.usage);
+  const defaultId = usePrefs((s) => s.defaultProfileId);
+  if (accounts.length === 0) return null;
+  const entries = glanceEntries({ accounts, details, usage, defaultId: defaultId ?? DEFAULT_PROFILE_ID, now: Date.now(), metered: isMetered });
+  return (
+    <section data-testid="glance-strip" aria-label={ACCOUNTS.info.glance.heading} className="flex flex-col gap-1.5">
+      <h2 className="section-title">{ACCOUNTS.info.glance.heading}</h2>
+      <ul className="flex flex-wrap gap-2">
+        {entries.map((e) => (
+          <li key={e.id} data-glance={e.id} title={glanceText(e)} className="flex min-w-0 max-w-full flex-col gap-0.5 rounded-md border border-border px-2.5 py-1.5 text-xs">
+            <span className="flex min-w-0 items-center gap-1.5"><span className="truncate font-medium text-foreground">{e.label}</span>{e.metered ? <MeteredBadge /> : null}</span>
+            <span className="text-muted-foreground">{e.billing} · <span data-testid="glance-headroom">{e.headroom}</span></span>
+            {e.sharesWith ? <span data-testid="glance-shares" className="text-muted-foreground">{ACCOUNTS.info.glance.sharesWith(e.sharesWith)}</span> : null}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -535,6 +586,7 @@ export function Accounts() {
   return (
     <div className="flex flex-col gap-4">
       {secrets && secrets.state !== 'keychain' && secrets.state !== 'locked' ? <SecretsNote status={secrets} /> : null}
+      <GlanceStrip accounts={accounts} />
       <div className="flex items-center justify-between gap-2">
         <p className="text-sm text-muted-foreground">Chats use your own Claude and Gemini setup unless you pick another account in the composer. {ACCOUNTS.signIn.honestNote}</p>
         <AddAccount existing={accounts} onAdded={(p) => { refresh(); check(p.id); }} />

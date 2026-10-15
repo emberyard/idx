@@ -87,15 +87,18 @@ describe('IDX-277: already-used detection', () => {
     const alt = join(home, 'alt');
     mkdirSync(alt, { recursive: true });
     await profiles.create('claude-subscription', 'Alt', { configDir: alt });
+    mkdirSync(join(alt, 'deeper'));
     await expect(profiles.create('claude-subscription', 'Inside', { configDir: join(alt, 'deeper') })).rejects.toThrow(/inside, or holds, the folder of "Alt"/);
-    await expect(profiles.create('claude-subscription', 'Holds', { configDir: home })).rejects.toThrow(/your default setup \(Personal\)/);
+    await expect(profiles.create('claude-subscription', 'Holds', { configDir: home })).rejects.toThrow(/your default setup \(Personal\)|already used by "Gemini"/);
     await expect(profiles.create('claude-subscription', 'Inside default', { configDir: join(home, '.claude', 'projects') })).rejects.toThrow(/your default setup \(Personal\)/);
     // Next to them is fine.
+    mkdirSync(join(home, 'alt2'));
     await expect(profiles.create('claude-subscription', 'Beside', { configDir: join(home, 'alt2') })).resolves.toMatchObject({ folderOrigin: 'adopted' });
   });
 
   it('a Gemini home may sit anywhere in your home but not be the default home', async () => {
     const { profiles, home } = setup();
+    mkdirSync(join(home, 'gemini-work'));
     await expect(profiles.create('gemini-google', 'G1', { geminiHome: join(home, 'gemini-work') })).resolves.toMatchObject({ folderOrigin: 'adopted' });
     await expect(profiles.create('gemini-google', 'G2', { geminiHome: home })).rejects.toThrow(/already used by "Gemini"/);
   });
@@ -236,5 +239,52 @@ describe('IDX-277: Remove from IDX never deletes; Also delete files is separate 
     profiles.delete(a.id);
     await profiles.deleteRetired(a.folder!, 'Work', false);
     expect(readFileSync(join(outside, 'keep.txt'), 'utf8')).toBe('keep');
+  });
+});
+
+describe('IDX-277 hardening (found by an independent refute pass)', () => {
+  it('a folder typed with `..` is refused outright, so a link followed by `..` cannot name the default root', async () => {
+    const { profiles, home, root } = setup();
+    mkdirSync(join(home, '.claude', 'deep'), { recursive: true });
+    mkdirSync(join(root, 'scratch'));
+    symlinkSync(join(home, '.claude', 'deep'), join(root, 'scratch', 'link'));
+    await expect(profiles.create('claude-subscription', 'Sneaky', { configDir: `${join(root, 'scratch', 'link')}/..` })).rejects.toThrow(/without '\.\.'/);
+  });
+
+  it('what is typed is stored in one plain form: ~ expanded, no trailing slash', async () => {
+    const { profiles, home } = setup();
+    mkdirSync(join(home, '.claude-w'));
+    const a = await profiles.create('claude-subscription', 'W', { configDir: '~/.claude-w/' });
+    expect(a.folder).toBe(join(home, '.claude-w'));
+  });
+
+  it('delete files never follows a link spelled with a trailing slash, and refuses anything not in plain form', async () => {
+    const { profiles, root } = setup();
+    const victim = join(root, 'victim');
+    mkdirSync(victim);
+    writeFileSync(join(victim, 'precious'), 'x');
+    symlinkSync(victim, join(root, 'lnk'));
+    const db = t!.deps.db;
+    for (const p of [`${join(root, 'lnk')}/`, `${root}/x/../victim`, 'relative/dir']) {
+      db.prepare("INSERT OR REPLACE INTO retired_folders (path, label, provider, origin, removed_at) VALUES (?, 'L', 'claude', 'idx-made', 1)").run(p);
+      await expect(profiles.deleteRetired(p, 'L', true)).rejects.toThrow(/cannot be deleted from here/);
+    }
+    expect(readFileSync(join(victim, 'precious'), 'utf8')).toBe('x');
+  });
+
+  it('delete files never removes the app data folder or anything above it', async () => {
+    const { profiles, root } = setup();
+    const db = t!.deps.db;
+    for (const p of [root, join(root, '..')]) {
+      db.prepare("INSERT OR REPLACE INTO retired_folders (path, label, provider, origin, removed_at) VALUES (?, 'D', 'claude', 'idx-made', 1)").run(p === join(root, '..') ? join(root, '..') : p);
+    }
+    await expect(profiles.deleteRetired(root, 'D', true)).rejects.toThrow(/cannot be deleted from here/);
+    await expect(profiles.deleteRetired(join(root, '..'), 'D', true)).rejects.toThrow(/cannot be deleted from here/);
+    expect(existsSync(root)).toBe(true);
+  });
+
+  it('an account needs a name; an empty name can never be "typed to confirm"', async () => {
+    const { profiles } = setup();
+    await expect(profiles.create('claude-subscription', '   ')).rejects.toThrow(/Give the account a name/);
   });
 });

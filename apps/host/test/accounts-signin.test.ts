@@ -114,6 +114,7 @@ describe('ticket 274: one name, one folder', () => {
   it('the same folder cannot be added twice, or be the folder your own `claude` uses (however it is spelled)', async () => {
     const { profiles, home } = setup(async () => result({}));
     const alt = join(home, '.claude-alt');
+    mkdirSync(alt, { recursive: true }); // ticket 281: an existing folder has to exist
     const a = await profiles.create('claude-subscription', 'Alt', { configDir: alt });
     await expect(profiles.create('claude-subscription', 'Alt again', { configDir: `${alt}/` })).rejects.toThrow(/already used by "Alt"/);
     await expect(profiles.create('claude-subscription', 'Mine', { configDir: join(home, '.claude') })).rejects.toThrow(/already used by "Personal"/);

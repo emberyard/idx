@@ -14,10 +14,10 @@ import { Button, IconButton, Portal, StatusGlyph, useFloating } from '../ui';
 import { resetLabel, taskElapsed, taskState } from './AgentActivity';
 import { chatTasks, latestContext, latestLimit, type TaskPart } from './timeline';
 
-const chip = 'inline-flex h-control-xs min-w-0 shrink-0 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground transition-quick hover:bg-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-icon-sm [&_svg]:shrink-0';
+export const chip = 'inline-flex h-control-xs min-w-0 shrink-0 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground transition-quick hover:bg-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-icon-sm [&_svg]:shrink-0';
 
 /** A small anchored panel (outside click and Escape close it). */
-function Popover({ anchor, open, onClose, label, children }: { anchor: React.RefObject<HTMLElement | null>; open: boolean; onClose: () => void; label: string; children: ReactNode }) {
+export function Popover({ anchor, open, onClose, label, children }: { anchor: React.RefObject<HTMLElement | null>; open: boolean; onClose: () => void; label: string; children: ReactNode }) {
   const panel = useRef<HTMLDivElement>(null);
   const pos = useFloating(anchor, panel, open, { side: 'bottom', align: 'end' });
   useEffect(() => {

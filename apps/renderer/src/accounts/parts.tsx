@@ -2,7 +2,7 @@ import { ACCOUNTS, UNITS, type AccountKindId } from '#config';
 import { Cloud, KeyRound, Orbit, Server, Sparkles, UserRound, Users, type LucideIcon } from 'lucide-react';
 import { useRef } from 'react';
 import type { AccountStatus, AccountUsage, Profile } from '../host/rpc';
-import { resetText, windowInfo } from './meta';
+import { asOfText, resetText, windowInfo } from './meta';
 import { cn } from '../lib/cn';
 import { Badge, Button, Dialog } from '../ui';
 import { kindInfo } from '../store/profiles';
@@ -33,7 +33,7 @@ export const meterTone = (p: number): string => (p >= ACCOUNTS.usage.criticalAtP
  * ticket 78: an account's usage, as Claude last reported it (5-hour window, weekly…): one small bar per window with its
  * percentage and reset time. Nothing when the CLI has not reported any.
  */
-export function UsageMeter({ usage, className }: { usage: AccountUsage | undefined; className?: string }) {
+export function UsageMeter({ usage, className, asOf = false }: { usage: AccountUsage | undefined; className?: string; asOf?: boolean }) {
   const now = Date.now();
   const rows = (usage?.windows ?? []).filter((w) => w.percent !== undefined && (w.resetsAt === undefined || w.resetsAt > now));
   if (rows.length === 0) return null;
@@ -57,6 +57,7 @@ export function UsageMeter({ usage, className }: { usage: AccountUsage | undefin
           </div>
         );
       })}
+      {asOf && usage ? <p data-testid="usage-asof" className="col-span-full text-2xs text-subtle-foreground">{ACCOUNTS.copy.usageAsOf(asOfText(usage.updatedAt, now))}</p> : null}
     </div>
   );
 }

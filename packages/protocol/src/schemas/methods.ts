@@ -4,7 +4,7 @@ import { DiagnosticsInfo, MetricsWeek } from '../observability.js';
 import {
   RunningProcesses, ReleaseResult,
   Attention, Bounds, ClaudeCheck, ClaudeDefaults, PhoneState, TerminalChat, McpServer, HostSettings, FileDiff, FileEntry, ModelInfo, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, PermissionMode, GeminiCheck,
-  Account, AccountConfig, AccountFolderState, RetiredFolder, AccountDetails, AccountDiagnosis, AccountKind, AccountLabel, AccountStatus, AccountUsage, Profile, Project, Role, ReturnedMessage, SecretsStatus, Session, ShellEnvStatus, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow, View, ViewSpec, WindowKind,
+  Account, AccountConfig, AccountFolderState, AccountSharing, FolderValidation, AccountInfo, RetiredFolder, AccountDetails, AccountDiagnosis, AccountKind, AccountLabel, AccountStatus, AccountUsage, Profile, Project, Role, ReturnedMessage, SecretsStatus, Session, ShellEnvStatus, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow, View, ViewSpec, WindowKind,
 } from './entities.js';
 import { yantraImportMethods } from './yantra-import.js';
 import { trustMethods } from './trust.js';
@@ -122,7 +122,7 @@ export const methods = {
   },
   /** IDX-68 Accounts. `config` secret fields: a value sets it, null clears it, absent keeps it. */
   'account.create': {
-    params: z.object({ kind: AccountKind, label: AccountLabel, config: AccountConfig.partial().optional() }),
+    params: z.object({ kind: AccountKind, label: AccountLabel, config: AccountConfig.partial().optional(), /** Ticket 279: default share. */ sharing: z.enum(['share', 'clean', 'selected']).optional() }),
     result: Account,
   },
   'account.update': {
@@ -137,6 +137,15 @@ export const methods = {
    * the Mac's saved sign-in are never touched; the folder moves to the "Folders IDX no longer uses" list.
    */
   'account.delete': { params: ById, result: Ok },
+  /** Ticket 282: the host's part of the information panel (CLI version, used by, models listed, the user's note). */
+  'account.info': { params: ById, result: AccountInfo },
+  'account.setNote': { params: z.object({ id: Id, note: z.string().max(200) }), result: Ok },
+  /** Ticket 281: the checks for a folder the user already has, before it is used for an account (`selfId`: editing that account). */
+  'account.validateFolder': { params: z.object({ provider: z.enum(['claude', 'gemini']), path: z.string().max(4096), selfId: Id.optional() }), result: FolderValidation },
+  /** Ticket 279 Share my setup: what the account inherits; pick the mode; put one link back (`replace` keeps a backup of a file in the way). */
+  'account.sharing': { params: ById, result: AccountSharing },
+  'account.setSharing': { params: z.object({ id: Id, mode: z.enum(['share', 'clean', 'selected']), selected: z.array(z.string()).optional() }), result: AccountSharing },
+  'account.relinkShare': { params: z.object({ id: Id, item: z.string(), replace: z.boolean().optional() }), result: AccountSharing },
   /** IDX-277: Reveal in Finder for the folder tied to an account. */
   'account.revealFolder': { params: ById, result: Ok },
   /** IDX-277: does the folder exist, may a CLI be using it, and the plain-words warnings (same sign-in twice…). */

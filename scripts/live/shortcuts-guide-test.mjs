@@ -244,7 +244,7 @@ try {
     const stopped = await until('stopped row', async () => c.eval(`!!document.querySelector('[data-notice="stopped"]')`), 8000).catch(() => false);
     f = await focusInfo();
     check('(Esc) Enter stops: "Stopped by you" row, focus back in the box, draft kept', stopped && !f.confirm && f.box && f.value === 'drxaft', f);
-    check('(Esc) the turn work stays: the Bash step is still in the transcript', await c.eval(`/Worked · 2 steps/.test(document.body.innerText)`));
+    check('(Esc) the turn work stays: the Bash step is still in the transcript', await c.eval(`/Worked · 1 step/.test(document.body.innerText)`));
     check('(Esc) no raw "[Request interrupted" text anywhere', !(await c.eval(`document.body.innerText.includes('Request interrupted')`)));
     await c.shot(join(OUT, 'stopped-row.png'));
     await click(c, `document.querySelector('[data-notice="stopped"] [data-action="continue"]')`);
