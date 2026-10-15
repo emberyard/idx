@@ -1,0 +1,46 @@
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+import type { TimelineItem, ToolCall } from './timeline';
+import { ToolStep } from './ToolStep';
+import { WorkRow } from './WorkRow';
+
+type Work = Extract<TimelineItem, { kind: 'work' }>;
+const call = (o: Partial<ToolCall>): ToolCall => ({ id: 't', name: 'Bash', input: { command: 'pnpm test' }, output: null, isError: false, ...o });
+const work = (o: Partial<Work>): Work => ({ kind: 'work', id: 'w', durationMs: 94_000, startedAt: 0, entries: [], live: false, ...o });
+const tool = (c: Partial<ToolCall>) => ({ kind: 'tool' as const, call: call(c) });
+
+describe('a failed step opens itself, live (IDX-283)', () => {
+  it('a step that mounts running and then fails opens by itself', () => {
+    const { container, rerender } = render(<ToolStep call={call({})} live now={0} />);
+    expect(screen.getByRole('button', { name: /Bash/ })).toHaveAttribute('aria-expanded', 'false');
+    rerender(<ToolStep call={call({ output: 'Exit code 1\nboom', isError: true })} live now={0} />);
+    expect(screen.getByRole('button', { name: /Bash/ })).toHaveAttribute('aria-expanded', 'true');
+    expect(container.querySelector('[data-output][data-error]')).toHaveTextContent('boom');
+  });
+  it('a click by the user wins over the default, before and after the failure', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<ToolStep call={call({})} live now={0} />);
+    await user.click(screen.getByRole('button', { name: /Bash/ }));
+    await user.click(screen.getByRole('button', { name: /Bash/ }));
+    rerender(<ToolStep call={call({ output: 'Exit code 1\nboom', isError: true })} live now={0} />);
+    expect(screen.getByRole('button', { name: /Bash/ })).toHaveAttribute('aria-expanded', 'false');
+  });
+});
+
+describe('the Worked row says how many failed (IDX-283)', () => {
+  it('names the failure count on the closed row', () => {
+    render(<WorkRow item={work({ entries: [tool({ output: 'ok' }), tool({ id: 'b', output: 'Exit code 1\nx', isError: true })] })} now={0} />);
+    const row = screen.getByRole('button', { name: /Worked for 1m 34s/ });
+    expect(row).toHaveTextContent('Worked for 1m 34s· 1 failed');
+    expect(row).toHaveAttribute('aria-expanded', 'false');
+  });
+  it('says nothing when nothing failed, and a never-ran call (tool_use_error) is not a failure', () => {
+    render(<WorkRow item={work({ entries: [tool({ output: 'ok' }), tool({ id: 'b', output: '<tool_use_error>nope</tool_use_error>', isError: true })] })} now={0} />);
+    expect(screen.getByRole('button', { name: /Worked for/ })).not.toHaveTextContent('failed');
+  });
+  it('counts failures while the turn is still working', () => {
+    render(<WorkRow item={work({ live: true, durationMs: null, entries: [tool({ isError: true, output: 'Exit code 2\nx' })] })} now={5000} />);
+    expect(screen.getByRole('button', { name: /Working for 5s/ })).toHaveTextContent('1 failed');
+  });
+});
