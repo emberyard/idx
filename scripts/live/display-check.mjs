@@ -106,6 +106,8 @@ const MEASURE = `(() => {
   for (const e of document.querySelectorAll(tsel)) {
     if (skip(e) || !vis(e)) continue;
     if (e.matches('a[href]') && e.closest('p, li, .prose-idx')) continue;
+    // IDX-273: a link-styled button inside a sentence (a <p> with its own text) is an inline link: the same exemption as a[href].
+    if (e.matches('button') && e.parentElement?.matches('p, li') && [...e.parentElement.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim().length > 3)) continue;
     const r = e.getBoundingClientRect(); const w = r.width * zoom; const h = r.height * zoom; const floor = ${MIN_TARGET_PX} * Math.min(1, zoom);
     if ((h < floor - 0.5 || w < floor - 0.5) && !(e.matches('input[type=checkbox], input[type=radio]') && e.closest('label'))) { const k = name(e); (targets[k] ??= { n: 0, size: Math.round(w) + 'x' + Math.round(h) }).n++; }
   }
@@ -483,7 +485,7 @@ try {
   const act = (fn, ...a) => M.eval(`window.__idxTest.actions.${fn}(${a.map((x) => JSON.stringify(x)).join(',')})`);
   const auditNow = async () => {
     await M.eval(AUDIT);
-    const r = await M.eval('JSON.stringify({ out: window.__la(), menus: [...document.querySelectorAll("[role=menu]")].map((m) => { const b = m.getBoundingClientRect(); return b.width > 0 && !(b.left >= -1 && b.right <= innerWidth + 1 && b.bottom <= innerHeight + 1 && b.top >= 0); }).filter(Boolean).length })').then(JSON.parse);
+    const r = await M.eval('JSON.stringify({ out: window.__la(), menus: [...document.querySelectorAll("[role=menu]")].map((m) => { const b = m.getBoundingClientRect(); return b.width > 0 && !(b.left >= -1 && b.right <= innerWidth + 1 && b.bottom <= innerHeight + 1 && b.top >= 0) ? { l: Math.round(b.left), t: Math.round(b.top), r: Math.round(b.right), b: Math.round(b.bottom), vh: innerHeight, mh: m.style.maxHeight, sh: m.scrollHeight } : null; }).filter(Boolean) })').then(JSON.parse);
     return [...CATS.filter((c) => c !== 'glass').flatMap((c) => r.out[c].slice(0, 2).map((x) => `${c}: ${x}`)), ...(r.menus ? [`menu outside the window x${r.menus}`] : [])];
   };
   if (OTHER_SECTIONS) {
@@ -856,21 +858,33 @@ try {
     const audit = async () => {
       const r = await M.eval('JSON.stringify({ vw: innerWidth, out: window.__la(), menus: [...document.querySelectorAll("[role=menu]")].map((m) => { const b = m.getBoundingClientRect(); return b.width > 0 && !(b.left >= -1 && b.right <= innerWidth + 1 && b.bottom <= innerHeight + 1 && b.top >= 0); }).filter(Boolean).length })').then(JSON.parse);
       const bad = CATS.filter((c) => c !== 'glass').flatMap((c) => r.out[c].slice(0, 2).map((x) => `${c}: ${x}`));
-      return { vw: r.vw, bad: r.menus ? [...bad, `menu outside the window x${r.menus}`] : bad };
+      return { vw: r.vw, bad: r.menus.length ? [...bad, `menu outside the window x${r.menus.length} ${JSON.stringify(r.menus[0])}`] : bad };
+    };
+    // IDX-273: a menu pops in with an animation and is placed after it is measured; under load 250 ms was not always enough, and the
+    // audit caught it mid-way ("menu outside the window" that a second look never reproduced). Wait until its box stops moving.
+    const menuSettled = async () => {
+      let prev = ''; let same = 0;
+      for (let i = 0; i < 40 && same < 2; i++) {
+        await sleep(100);
+        const cur = await M.eval(`JSON.stringify([...document.querySelectorAll('[role=menu]')].map((m) => { const r = m.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round); }))`);
+        same = cur === prev && cur !== '[]' ? same + 1 : 0; prev = cur;
+      }
     };
     const SWEEP_SCREENS = [
       ['chat + panel', async () => { await openChat('chat-claude'); if (!(await M.eval(`!!document.querySelector('[role=tablist][aria-label=Panel]')`))) await click('Toggle right panel'); await sleep(250); }],
       // ticket 217: three chats in columns (the row steps down to what fits), panel closed.
       ['chat columns', async () => { await openChat('chat-claude'); await M.eval(`(() => { const t = window.__idxTest; const s = t.getState(); const p = s.activeProjectId; if (s.rightPanel.open) t.actions.togglePanel(); t.setState({ columns: { ...s.columns, [p]: { slots: ['chat-claude', 'chat-gemini', 'chat-m0'], focus: 0 } } }); })()`); await sleep(450); }],
       ['home', async () => { await click('^Home$'); await sleep(250); }],
-      ['project menu', async () => { await openChat('chat-claude'); await M.eval(`(() => { const r = document.querySelector('[data-project-open]'); const b = r?.getBoundingClientRect(); r?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: b.left + 20, clientY: b.top + 8 })); })()`); await sleep(250); }],
+      ['project menu', async () => { await openChat('chat-claude'); await M.eval(`(() => { const r = document.querySelector('[data-project-open]'); const b = r?.getBoundingClientRect(); r?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: b.left + 20, clientY: b.top + 8 })); })()`); await menuSettled(); }],
     ];
     const sizes = [];
     for (let w = 720, i = 0; w <= 3840; w += 80, i++) sizes.push([w, Math.max(480, Math.min(2160, Math.round((w * 9) / 16))), i]);
     for (let h = 480, i = 0; h <= 2160; h += 80, i++) sizes.push([1440, h, i]);
     const failures = {};
     let audits = 0;
+    const only = args.find((a) => a.startsWith('--sweep-sizes='))?.slice(14).split(',').map((z) => z.split('x').map(Number)); // e.g. --sweep-sizes=1440x480: re-check one failing size alone
     for (const [w, h, i] of sizes) {
+      if (only && !only.some(([ow, oh]) => ow === w && oh === h)) continue;
       if (Date.now() - lastProgress > 60000) { lastProgress = Date.now(); log(`progress: ${Math.round((Date.now() - t0) / 60000)} min in, sweep size ${sizes.findIndex((z) => z[0] === w && z[1] === h && z[2] === i) + 1}/${sizes.length} (${w}x${h}), ${audits} audits, ${Object.keys(failures).length} failing`); }
       await setWin(w, h);
       for (const dpr of i % 4 === 0 ? [1, 2] : [1]) {

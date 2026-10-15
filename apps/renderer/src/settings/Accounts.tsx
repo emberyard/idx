@@ -132,7 +132,7 @@ function ConfigFields({ kind, values, saved, onChange, accountId }: {
       ))}
       {kind === 'claude-custom' ? <CustomEndpointFields values={values} saved={saved} onChange={onChange} accountId={accountId} /> : null}
       {hasAdvanced && !advanced ? (
-        <button type="button" className="self-start text-xs text-muted-foreground underline decoration-muted-foreground/50 underline-offset-2" onClick={() => setAdvanced(true)}>
+        <button type="button" className="inline-flex h-control-xs items-center self-start text-xs text-muted-foreground underline decoration-muted-foreground/50 underline-offset-2" onClick={() => setAdvanced(true)}>
           Advanced…
         </button>
       ) : null}

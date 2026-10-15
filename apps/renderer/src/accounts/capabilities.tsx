@@ -63,7 +63,7 @@ export function CapabilityFold({ account }: { account: Pick<Profile, 'kind' | 'p
   const caps = capabilitiesOf(account);
   return (
     <div data-testid="capability-fold" className="flex flex-col gap-1 text-xs">
-      <button type="button" aria-expanded={open} aria-label={`${CAPABILITY_COPY.heading}: ${account.label}`} className="self-start text-muted-foreground underline-offset-2 hover:underline" onClick={() => setOpen((v) => !v)}>
+      <button type="button" aria-expanded={open} aria-label={`${CAPABILITY_COPY.heading}: ${account.label}`} className="inline-flex h-control-xs items-center self-start text-muted-foreground underline-offset-2 hover:underline" onClick={() => setOpen((v) => !v)}>
         {CAPABILITY_COPY.heading}
       </button>
       {open ? (
