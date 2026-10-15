@@ -38,7 +38,9 @@ export type WindowEvent =
   | { type: 'resized'; windowId: string }
   | { type: 'project-moved'; projectId: string; from: string; to: string }
   /** IDX-7: the user is closing a view window (not a quit): its views dock back, nothing is lost. */
-  | { type: 'view-window-closing'; windowId: string };
+  | { type: 'view-window-closing'; windowId: string }
+  /** IDX-299: the user is closing a project window (not a quit): the host stops the idle chats of its projects. */
+  | { type: 'project-window-closing'; windowId: string; projectIds: string[] };
 
 export interface WindowManagerDeps {
   factory: WindowFactory;
@@ -558,6 +560,7 @@ export class WindowManager {
     // window with no tabs left (emptied by a move, or a bare Home window) has nothing to bring back.
     if (r.projectIds.length > 0) {
       this.closedWindows.push({ ...r, projectIds: [...r.projectIds] });
+      this.emit({ type: 'project-window-closing', windowId, projectIds: [...r.projectIds] });
       if (this.closedWindows.length > LIFECYCLE.closedWindowsMax) this.closedWindows.shift();
     }
     // User close: persist with no projects and the closed mark so restore skips it (planRestore logs the reason).

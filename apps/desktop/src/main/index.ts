@@ -387,6 +387,7 @@ async function main(): Promise<void> {
     if (e.type === 'resized') browser.onWindowResized(e.windowId);
     else if (e.type === 'closed') browser.onWindowClosed(e.windowId);
     else if (e.type === 'view-window-closing') void views.onViewWindowClosing(e.windowId);
+    else if (e.type === 'project-window-closing') void host.request('project.releaseIdle', { projectIds: e.projectIds }).catch(() => undefined);
     else browser.onProjectMoved(e.projectId);
   });
 

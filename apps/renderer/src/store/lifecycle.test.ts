@@ -32,6 +32,8 @@ describe('close tab vs archive (Polish A)', () => {
     expect(host.calls.map((c) => c.method)).not.toContain('project.archive');
     expect(host.calls.map((c) => c.method)).not.toContain('session.archive');
     expect(host.calls.map((c) => c.method)).not.toContain('session.interrupt');
+    // ticket 299: the tab's idle chats are released quietly (the host never stops a busy one); the threads stay
+    expect(host.calls).toContainEqual({ method: 'project.releaseIdle', params: { projectIds: ['p2'] } });
     expect(s.closedTabs).toEqual([{ kind: 'tab', projectId: 'p2', index: 1, sessionId: 's2' }]);
   });
 

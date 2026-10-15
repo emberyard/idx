@@ -2228,7 +2228,7 @@ export const CHAT_PROCESSES = {
  * code and in `pnpm live:stopchat`:
  *   - ⌘W on a chat (or its column) closes the view AND stops the process unless the chat is busy; a busy one keeps running and the
  *     idle stop ends it later. ⌘⇧T reopens it; the next message resumes the same conversation.
- *   - Closing a project tab, or a window, hides the view only: the processes of its chats keep running until the idle stop.
+ *   - Closing a project tab, or a window, stops the idle chats of that project the same way (a busy one keeps running until idle); the threads stay (ticket 299).
  *   - Archive stops the process and hides the chat (restorable). Quit stops every process. Stop chat stops one now.
  * "Busy" = working, waiting for you (approval / question), a background task, phone access on, or handed to a terminal.
  */
@@ -2270,7 +2270,7 @@ export const CHAT_STOP = {
     intro: 'A chat is a conversation (always kept, in the list until you archive it) plus a background program that runs it and uses memory. Closing things affects the program, never the conversation.',
     rows: [
       { label: 'Close the chat (⌘W)', text: 'The view closes and the program stops now, unless the chat is busy (working, waiting for you, running a task, on your phone or in a terminal): then it keeps running and stops by itself once it has been idle. ⌘⇧T opens it again; your next message carries on the same conversation.' },
-      { label: 'Close a project tab or a window', text: 'Only the view goes. The programs of its chats keep running until they have been idle for the idle time (Settings ▸ Diagnostics: Automatic by default, 5 to 60 minutes by free memory) or you stop them.' },
+      { label: 'Close a project tab or a window', text: 'The view goes and the programs of its idle chats stop now, like ⌘W on a chat. A busy chat (working, waiting for you, running a task, on your phone or in a terminal) keeps running and stops by itself once it has been idle (Settings ▸ Diagnostics: Automatic by default, 5 to 60 minutes by free memory). The conversations stay in the list; your next message resumes them.' },
       { label: 'Stop chat', text: 'Frees the memory now, any time, from the chat menu, its row in the list or ⌘K. A busy chat asks first. The chat stays in the list.' },
       { label: 'Archive', text: 'Hides the chat and stops its program. Settings ▸ Archive restores it.' },
       { label: 'Quit', text: 'Stops every program. Everything is still there when you open the app again.' },

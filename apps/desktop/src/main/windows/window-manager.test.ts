@@ -283,6 +283,16 @@ describe('WindowManager.openNew placement (IDX-41)', () => {
   });
 });
 
+describe('WindowManager closing a project window (ticket 299)', () => {
+  it('tells main which projects the user closed, so their idle chats stop; a quit does not', async () => {
+    const s = await restored();
+    const seen: { type: string; projectIds?: string[] }[] = [];
+    s.wm.onEvent((e) => seen.push(e as never));
+    s.handle('w3').close();
+    expect(seen.find((e) => e.type === 'project-window-closing')).toMatchObject({ projectIds: ['p3'] });
+  });
+});
+
 describe('WindowManager.reopenClosed (Polish A)', () => {
   it('brings back the last closed window with its tabs, chat in front and layout, at its bounds', async () => {
     const s = await restored();
