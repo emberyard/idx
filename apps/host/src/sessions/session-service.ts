@@ -9,7 +9,7 @@ import { accountCustomModels, isUnknownModelError } from '../accounts/account-en
 import { listClaudeSessions, loadClaudeHistory, realSessionFns, transcriptMark, type SaveImage, type SessionStoreFns } from '@idx/adapter-claude';
 import { historyImageSaver } from './history-images.js';
 import { agyConversationMark, decodeProviderId, findGeminiSessionFile, geminiRecordsToMessages, newGeminiRecords, readGeminiSnapshot, readGeminiSummary, type StoreMark } from '@idx/adapter-gemini';
-import { REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, SEARCH, GEMINI_CLI, CHAT_SYNC, PHONE_ACCESS, INTERRUPT, SENDING } from '@idx/protocol/config';
+import { ACCOUNT_KIND_INFO, ANTIGRAVITY, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, SEARCH, GEMINI_CLI, CHAT_SYNC, PHONE_ACCESS, INTERRUPT, SENDING } from '@idx/protocol/config';
 import type {
   ClaudeSessionDriver, DriverEvents, DriverFactory, DriverMessage, DriverPermission, DriverRegistry, SendInput, SessionDriver, StartOptions,
 } from '@idx/protocol/driver';
@@ -45,7 +45,7 @@ import { procContext, type ChildKind } from '@idx/protocol/proc';
 import { pickStops, type ChatLifecycleSettings, type LiveChatState } from './chat-lifecycle.js';
 import { SessionStore, type OutboxEntry, type SessionPatch } from './session-store.js';
 import type { MetricsService } from '../metrics/metrics-service.js';
-import { OBSERVABILITY, PERMISSIONS } from '@idx/protocol/config';
+import { OBSERVABILITY, PERMISSIONS, type AccountKindId } from '@idx/protocol/config';
 
 export interface SessionServiceDeps extends HostDeps {
   readonly drivers: DriverRegistry;
@@ -329,7 +329,7 @@ export class SessionService {
     const now = this.deps.now();
     const session: Session = {
       id: newId(), projectId: project.id, profileId: profile.id, kind: input.kind,
-      title: input.title?.trim() || DEFAULT_SESSION_TITLE, status: 'idle',
+      title: input.title?.trim() || this.antigravityTitle(profile.id, project.name, now) || DEFAULT_SESSION_TITLE, status: 'idle',
       ...(input.model === undefined ? {} : { model: input.model }),
       // IDX-63: like a terminal `claude`, a new chat starts in the user's `permissions.defaultMode`.
       permissionMode: input.permissionMode ?? (input.kind === 'claude' ? this.claudeDefaults().permissionMode : null) ?? 'ask',
@@ -405,6 +405,7 @@ export class SessionService {
     const ids = this.store.emptyChatIds(this.deps.now() - idleMs);
     const done: string[] = [];
     for (const id of ids) {
+      if (this.isAntigravity(id)) continue; // IDX-275: its words live in the terminal, so it has no messages here by design
       try {
         const { lastEventAt } = this.get(id);
         this.stopFollow(id);
@@ -911,6 +912,11 @@ export class SessionService {
     if (session.handoff) throw conflict(CHAT_SYNC.lockedMessage); // IDX-77: before anything changes
     const target = this.deps.profiles.get(profileId);
     if (session.kind === 'shell' || target.provider !== session.kind) throw conflict(`${target.label} is not a ${session.kind === 'gemini' ? 'Gemini' : 'Claude'} account`);
+    // IDX-275: an Antigravity conversation lives in its account's own folder, and IDX never moves or rotates it.
+    const agentOf = (p: { kind?: AccountKindId | undefined; provider: string }): string => (p.kind ? ACCOUNT_KIND_INFO[p.kind].agent : p.provider);
+    if (session.profileId !== profileId && (agentOf(this.deps.profiles.get(session.profileId)) === 'antigravity' || agentOf(target) === 'antigravity')) {
+      throw conflict('An Antigravity chat stays on its account. Start a new chat to use another. ' + ANTIGRAVITY.copy.noRotation);
+    }
     this.deps.profiles.requireConsent(profileId, session.projectId, meteredConsent);
     if (session.profileId === profileId) return session;
     await this.stop(id);
@@ -937,7 +943,8 @@ export class SessionService {
     if (!this.needsLaunch(id)) return session;
     const hadPending = this.expirePendingPermissions(id);
     await this.syncFromStore(id);
-    const from: LaunchFrom = session.providerSessionId && (this.store.hasUserMessage(id) || this.store.getTranscriptMark(id) !== undefined)
+    // IDX-275: an Antigravity chat never has messages here (IDX does not read the terminal): its captured conversation id is enough.
+    const from: LaunchFrom = session.providerSessionId && (this.store.hasUserMessage(id) || this.store.getTranscriptMark(id) !== undefined || this.isAntigravity(session))
       ? { kind: 'resume', providerSessionId: session.providerSessionId, fork: false }
       : { kind: 'start' };
     try {
@@ -1298,11 +1305,11 @@ export class SessionService {
     const out: Session[] = [];
     for (const id of first) {
       const s = this.store.getSession(id);
-      if (!s || seen.has(id) || s.archived || s.handoff || !eagerResumable(s) || this.meteredQuiet(s)) continue;
+      if (!s || seen.has(id) || s.archived || s.handoff || !eagerResumable(s) || this.meteredQuiet(s) || this.isAntigravity(s)) continue;
       seen.add(id);
       out.push(s);
     }
-    for (const s of this.store.recentResumable(['claude', 'gemini'], count).filter((x) => !x.handoff && eagerResumable(x) && !this.meteredQuiet(x))) {
+    for (const s of this.store.recentResumable(['claude', 'gemini'], count).filter((x) => !x.handoff && eagerResumable(x) && !this.meteredQuiet(x) && !this.isAntigravity(x))) {
       if (out.length >= Math.max(count, seen.size)) break;
       if (!seen.has(s.id)) { seen.add(s.id); out.push(s); }
     }
@@ -1401,6 +1408,22 @@ export class SessionService {
     this.lifecycleTimer = null;
   }
 
+  /** IDX-275: an Antigravity chat has no prompt to name it from (IDX never reads the terminal): folder name and time instead. */
+  private antigravityTitle(profileId: string, projectName: string, now: number): string | undefined {
+    if (ACCOUNT_KIND_INFO[this.deps.profiles.kind(profileId)].agent !== 'antigravity') return undefined;
+    const d = new Date(now);
+    const hm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    return `${projectName} · Antigravity ${hm}`;
+  }
+
+  /** IDX-275: the chat's account is an Antigravity one (a terminal-only agent). */
+  private isAntigravity(x: string | Session): boolean {
+    try {
+      const s = typeof x === 'string' ? this.get(x) : x;
+      return ACCOUNT_KIND_INFO[this.deps.profiles.kind(s.profileId)].agent === 'antigravity';
+    } catch { return false; }
+  }
+
   /** Chats whose CLI runs now (not paused for a terminal, not dead), with what keeps each one from stopping. */
   liveChats(): LiveChatState[] {
     const now = this.deps.now();
@@ -1475,6 +1498,8 @@ export class SessionService {
     const entry = this.live.get(id);
     if (!s || !entry) return undefined;
     if (this.resuming.has(id)) return 'starting';
+    // IDX-275: the user is typing in that terminal; only an explicit Stop ends it (never the idle stop or the cap).
+    if (this.isAntigravity(s)) return 'Antigravity is open in a terminal';
     if (s.status === 'working' || entry.driver.status === 'working') return 'working';
     if (this.store.pendingPermissions(id).length > 0) return 'waiting for you';
     if (this.store.hasRunningTasks(id)) return 'background task running';
@@ -1892,7 +1917,8 @@ export class SessionService {
   /** Not live, paused for a terminal, or dead (the contract driver reports `error` once its process is gone). */
   private needsLaunch(id: string): boolean {
     const entry = this.live.get(id);
-    return !entry || entry.paused || entry.driver.status === 'error';
+    // ticket 275: an Antigravity terminal that exited (`done`) is relaunched by Resume, on the user's click only.
+    return !entry || entry.paused || entry.driver.status === 'error' || (entry.driver.status === 'done' && this.isAntigravity(id));
   }
 
   /** Resolves every still-pending permission as `deny` (they died with the old process). Returns whether any existed. */
@@ -2052,6 +2078,7 @@ export class SessionService {
   private async syncFromStoreOnce(id: string, o: SyncOpts = {}): Promise<boolean> {
     await this.marking.get(id);
     const s = this.get(id);
+    if (this.isAntigravity(s)) return false; // IDX-275: nothing of an Antigravity terminal is read back into a transcript
     // While (or right after) a terminal holds the chat, everything it added goes under one marker for that handoff.
     const opts: SyncOpts = { ...o, ...(o.markerKey === undefined && s.handoff ? { markerKey: `handoff-${s.handoff.since}` } : {}) };
     if (s.kind === 'claude') return this.syncFromTranscript(id, opts);

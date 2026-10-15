@@ -7,7 +7,7 @@ import {
   ScrollbackBuffer, buildPtyEnv, loadEnvFile, looksLikePasswordPrompt, renderRestored, resolveCwd, restoreDivider, watchClaudeSessionId,
   type PtyExit, type PtyLike, type SavedTerminal, type SessionWatch, type SpawnFn, type TerminalHandle, type TerminalStore,
 } from '@idx/salvage-pty'
-import { ACCOUNTS, CLAUDE_SESSION_POLL, TERMINAL, scrubClaudeSessionEnv, type EventPayload, type TerminalLaunch, type TerminalOpenParams, type TerminalOpenResult } from '@idx/protocol'
+import { ACCOUNTS, ANTIGRAVITY, CLAUDE_SESSION_POLL, TERMINAL, scrubClaudeSessionEnv, type EventPayload, type TerminalLaunch, type TerminalOpenParams, type TerminalOpenResult } from '@idx/protocol'
 import { planLaunch, withAccountEnv, type HandoffTarget, type LaunchDeps, type LaunchPlan } from './launch-plan.js'
 
 export interface TerminalTimings {
@@ -290,7 +290,11 @@ export class TerminalService {
     extra: { persist: boolean; launch: TerminalLaunch | undefined; saved: SavedTerminal | null } = { persist: false, launch: undefined, saved: null }): Entry {
     const home = this.#deps.home ?? homedir()
     const { cwd, missing } = resolveCwd(plan.cwd, home, this.#deps.exists ?? existsSync)
-    const ptyEnv = buildPtyEnv({ base: this.#deps.baseEnv ?? process.env, projectEnv: loadEnvFile(cwd), profileEnv: env, unset, projectPath: plan.cwd, terminalId: id })
+    // IDX-275: an account's HOME (Antigravity) goes only on the launched command's line (env(1)), never on the login shell:
+    // a shell started with a foreign HOME would miss the user's rc files and PATH, so `agy` itself would not be found.
+    const { HOME: _accountHome, ...withoutHome } = env
+    const shellProfileEnv = env[ANTIGRAVITY.agentEnv] === ANTIGRAVITY.agentValue ? withoutHome : env
+    const ptyEnv = buildPtyEnv({ base: this.#deps.baseEnv ?? process.env, projectEnv: loadEnvFile(cwd), profileEnv: shellProfileEnv, unset, projectPath: plan.cwd, terminalId: id })
     // `claude` typed here is never a child of another Claude Code session, and keeps its transcript (13 Oct).
     scrubClaudeSessionEnv(ptyEnv)
     // IDX-116: the tab's hook token (headers of IDX's HTTP hooks read it from the env; never on a command line).
