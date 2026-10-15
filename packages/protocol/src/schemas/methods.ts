@@ -414,6 +414,8 @@ export const methods = {
   'processes.list': { params: Empty, result: RunningProcesses },
   /** IDX-157: stop one chat's CLI now (Diagnostics "Stop"); the conversation is kept and the next message resumes it. */
   'processes.stop': { params: z.object({ sessionId: z.string().min(1) }), result: ReleaseResult },
+  /** IDX-232: the chats whose CLI runs now (the rest are stopped: in the list, resumed by the next message). Live changes arrive as `live` events. */
+  'session.liveIds': { params: Empty, result: z.array(Id) },
   /** IDX-157: the chat was closed (⌘W): its CLI stops unless it is busy (then it stops once idle). */
   'session.release': { params: ById, result: ReleaseResult },
   /** IDX-114 (temporary): Pick projects from Yantra. */

@@ -148,6 +148,7 @@ export function registerCoreHandlers(
   server.handle('session.resume', (p) => s.sessions.resume(p.id));
   // IDX-157: chat process lifecycle (Diagnostics ▸ Running now; ⌘W on a chat frees its CLI unless it is busy).
   server.handle('session.release', (p) => s.sessions.release(p.id));
+  server.handle('session.liveIds', () => s.sessions.liveIds()); // IDX-232
   server.handle('processes.stop', (p) => s.sessions.release(p.sessionId, { force: true }));
   server.handle('processes.list', () => runningProcesses({
     chat: (id) => {

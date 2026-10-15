@@ -7,6 +7,7 @@ import { preload } from '../host/preload';
 import type { HostClient } from '../host/rpc';
 import { CommandPalette } from '../palette/CommandPalette';
 import { ShortcutsGuide } from '../keys/ShortcutsGuide';
+import { StopChatDialogs } from '../chat/stopChat';
 import { ArchivePage } from '../archive/ArchivePage';
 import { useIdleArchiveNotice } from '../archive/useIdleArchiveNotice';
 import { ChatsPage } from '../browse/Browser';
@@ -196,6 +197,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <UnlockPrompt />
       <ReportIssueDialog />
       <ShortcutsGuide />
+      <StopChatDialogs />
       <YantraPickerHost />
       <ProjectTrustDialog />
       <PermissionsWatcher />

@@ -15,6 +15,11 @@ export const SessionEvent = z.discriminatedUnion('type', [
   z.object({ type: z.literal('message_removed'), messageId: Id }),
   /** IDX-63: phone access (Remote Control) of the chat changed. */
   z.object({ type: z.literal('phone'), phone: PhoneState }),
+  /**
+   * IDX-232: the chat's CLI process started (`live: true`) or ended (`false`). Never persisted: the host's live set is the truth
+   * (`session.liveIds` reads it). `why` names a stop the host chose (`idle`, `over the cap`, `chat closed`, `stopped by you`).
+   */
+  z.object({ type: z.literal('live'), live: z.boolean(), why: z.string().optional() }),
   /** IDX-62: transient activity of a working chat (retrying, compacting); never persisted. */
   z.object({ type: z.literal('activity'), activity: Activity }),
 ]);

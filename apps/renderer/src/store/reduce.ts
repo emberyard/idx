@@ -75,6 +75,10 @@ export function applySessionEvent(s: IdxState, ev: SessionEvent): Partial<IdxSta
     }
     case 'phone':
       return { phone: { ...s.phone, [ev.sessionId]: ev.phone } };
+    case 'live': {
+      if ((s.live[ev.sessionId] === true) === ev.live) return {};
+      return { live: ev.live ? { ...s.live, [ev.sessionId]: true as const } : withoutKey(s.live, ev.sessionId) };
+    }
     default:
       return {};
   }
@@ -84,7 +88,7 @@ export function applySessionEvent(s: IdxState, ev: SessionEvent): Partial<IdxSta
 export function applySessionEvents(s: IdxState, events: readonly SessionEvent[]): Partial<IdxState> {
   let next = s;
   for (const ev of events) next = { ...next, ...applySessionEvent(next, ev) };
-  return next === s ? {} : { messages: next.messages, permissions: next.permissions, sessions: next.sessions, phone: next.phone, activity: next.activity };
+  return next === s ? {} : { messages: next.messages, permissions: next.permissions, sessions: next.sessions, phone: next.phone, live: next.live, activity: next.activity };
 }
 
 export const applyProjectChanged = (s: IdxState, project: Project): Partial<IdxState> => ({
