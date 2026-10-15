@@ -1,0 +1,122 @@
+import { ChevronRight } from 'lucide-react';
+import { createContext, type MouseEvent, type ReactNode, useCallback, useContext, useId, useLayoutEffect, useRef, useState } from 'react';
+import { cn } from '../lib/cn';
+import { foldMemory, useFoldMemory } from '../store/foldMemory';
+
+/**
+ * IDX-245: the one fold pattern (design: Confluence "Folds and detail level"). A right chevron on the LEFT of the label that
+ * rotates down when open, one size; the WHOLE header row is the button (at least control-sm tall); its name is the visible label
+ * (`aria-expanded` and `aria-controls` say the rest, never a "Collapse X" aria-label); actions (Open in editor, Stop, Revert) sit
+ * beside the button, never inside it. Enter and Space work because it is a native button. Toggling keeps the clicked header at
+ * the same screen position (scroll anchoring on the header).
+ *
+ * State: a fold with a `scope` (the chat id, via FoldScope) remembers what the user did across chat switches, resume and reload;
+ * without one it is plain local state. The user's click always wins over `defaultOpen`; until they click, the default (which may
+ * change, e.g. a step that fails while streaming opens itself) decides.
+ */
+
+/** Who remembers the folds below (the chat id for the transcript). null / absent = local state only. */
+export const FoldScopeContext = createContext<string | null>(null);
+export const useFoldScope = (): string | null => useContext(FoldScopeContext);
+
+export interface FoldState {
+  open: boolean;
+  /** The user opened or closed it by hand (their choice stands over the default). */
+  touched: boolean;
+  /** Props for the header button. */
+  buttonProps: { type: 'button'; 'aria-expanded': boolean; 'aria-controls': string | undefined; onClick: (e: MouseEvent<HTMLElement>) => void };
+  /** Props for the panel. */
+  panelProps: { id: string };
+  toggle: (e?: MouseEvent<HTMLElement>) => void;
+}
+
+/** The nearest ancestor that scrolls vertically (the transcript, a panel). */
+function scrollParent(el: Element | null): HTMLElement | null {
+  for (let p = el?.parentElement ?? null; p; p = p.parentElement) {
+    const oy = getComputedStyle(p).overflowY;
+    if ((oy === 'auto' || oy === 'scroll') && p.scrollHeight > p.clientHeight) return p;
+  }
+  return null;
+}
+
+/**
+ * A fold's open state. `id`: the stable fold id (null = local only). `defaultOpen`: what it does until the user clicks it.
+ * `disabled`: nothing to open (the button is disabled and the state is closed).
+ */
+export function useFold(id: string | null, defaultOpen: boolean, opts: { disabled?: boolean } = {}): FoldState {
+  const scope = useFoldScope();
+  const stored = useFoldMemory(id ? scope : null, id ?? '');
+  const [local, setLocal] = useState<boolean | undefined>(undefined);
+  const mine = id && scope ? stored : local;
+  const open = opts.disabled ? false : mine ?? defaultOpen;
+  const panelId = useId();
+  const anchor = useRef<{ el: HTMLElement; top: number } | null>(null);
+
+  // Keep the clicked header where it was on screen: the content below it grows or shrinks, the header does not move.
+  useLayoutEffect(() => {
+    const a = anchor.current;
+    if (!a) return;
+    anchor.current = null;
+    if (!a.el.isConnected) return;
+    const delta = a.el.getBoundingClientRect().top - a.top;
+    if (delta === 0) return;
+    const scroller = scrollParent(a.el);
+    if (scroller) scroller.scrollTop += delta;
+  }, [open]);
+
+  const toggle = useCallback((e?: MouseEvent<HTMLElement>) => {
+    if (e) anchor.current = { el: e.currentTarget, top: e.currentTarget.getBoundingClientRect().top };
+    if (id && scope) foldMemory.set(scope, id, !open);
+    else setLocal(!open);
+  }, [id, scope, open]);
+
+  return {
+    open, touched: mine !== undefined, toggle,
+    buttonProps: { type: 'button', 'aria-expanded': open, 'aria-controls': open ? panelId : undefined, onClick: toggle },
+    panelProps: { id: panelId },
+  };
+}
+
+/** The chevron: right-pointing, rotates down when open. Decoration only (the button carries aria-expanded). */
+export function FoldChevron({ open, className }: { open: boolean; className?: string | undefined }) {
+  return <ChevronRight aria-hidden data-fold-chevron className={cn('size-icon shrink-0 text-muted-foreground transition-quick', open && 'rotate-90', className)} />;
+}
+
+/** Classes of a header button: the whole row, at least control-sm tall, left aligned. */
+export const FOLD_HEADER = 'flex min-h-control-sm w-full min-w-0 items-center gap-1.5 text-left text-sm transition-quick disabled:cursor-default';
+
+export interface FoldProps {
+  /** Stable fold id (see foldMemory). Omit for local, forgotten state. */
+  id?: string | undefined;
+  defaultOpen?: boolean | undefined;
+  /** What the header says: noun, count, outcome, time. The button's accessible name is this text. */
+  label: ReactNode;
+  /** Nothing inside: the row shows no chevron and cannot be pressed. */
+  disabled?: boolean | undefined;
+  /** Buttons beside the header (never inside the toggle). */
+  actions?: ReactNode;
+  children?: ReactNode;
+  className?: string | undefined;
+  headerClassName?: string | undefined;
+  panelClassName?: string | undefined;
+  title?: string | undefined;
+  'data-testid'?: string | undefined;
+}
+
+/** A header row with a chevron and a panel under it. */
+export function Fold({ id, defaultOpen = false, label, disabled = false, actions, children, className, headerClassName, panelClassName, title, ...rest }: FoldProps) {
+  const fold = useFold(id ?? null, defaultOpen, { disabled });
+  return (
+    <div data-fold={id} data-open={fold.open || undefined} className={cn('min-w-0', className)} {...rest}>
+      <div className="flex min-w-0 items-center gap-1">
+        <button {...fold.buttonProps} disabled={disabled} title={title}
+          className={cn(FOLD_HEADER, 'text-muted-foreground hover:text-foreground', headerClassName)}>
+          {disabled ? <span aria-hidden className="size-icon shrink-0" /> : <FoldChevron open={fold.open} />}
+          {label}
+        </button>
+        {actions}
+      </div>
+      {fold.open ? <div {...fold.panelProps} className={panelClassName}>{children}</div> : null}
+    </div>
+  );
+}

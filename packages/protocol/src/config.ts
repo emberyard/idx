@@ -3125,6 +3125,20 @@ export const CHAT_WIDTH = {
   },
 } as const;
 
+/**
+ * IDX-244 folds. One fold pattern everywhere (`ui/Fold`): a right chevron on the left that rotates down, the whole header row is
+ * the button, the name is the visible label. A fold's open state is remembered per chat (and later per project) in local storage,
+ * one entry per chat so windows never overwrite each other's, keyed by ids that already exist (work-<first message id>, the tool_use
+ * id, the notice message id), restored on resume and reload.
+ */
+export const FOLDS = {
+  /** Local-storage key prefix: `idx.folds.<chat id>` holds `{ v: { open: { <fold id>: boolean } }, at }`. */
+  keyPrefix: 'idx.folds.',
+  saveDebounceMs: 400,
+  /** Most remembered folds per chat; the oldest are dropped first (a 40-step turn is 40 folds). */
+  maxEntriesPerChat: 800,
+} as const;
+
 /** IDX-211 minimum sizes the display live check (pnpm live:display) enforces, in effective px (CSS px x display zoom). */
 export const MIN_TEXT_PX = 12;
 export const MIN_TARGET_PX = 24;
