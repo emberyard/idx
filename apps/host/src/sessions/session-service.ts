@@ -14,7 +14,7 @@ import type {
   ClaudeSessionDriver, DriverEvents, DriverFactory, DriverMessage, DriverPermission, DriverRegistry, SendInput, SessionDriver, StartOptions,
 } from '@idx/protocol/driver';
 import type {
-  AttentionKind, FileDiff, Message, ModelInfo, Permission, Project, PermissionDecision, PermissionMode, PermissionResolution, Session, SessionEvent, SessionKind,
+  AttentionKind, ChatOptions, EffortId, ElicitationAnswer, FileDiff, Message, ModelInfo, Permission, Project, PermissionDecision, PermissionMode, PermissionResolution, Session, SessionEvent, SessionKind,
   SessionStatus, UserInput, ReturnedMessage,
   SessionSearchHit, McpServer, ClaudeDefaults, HostSettings, PhoneState, TerminalChat, RewindMode, RewindPlan, RewindResult,
 } from '@idx/protocol/schemas';
@@ -137,6 +137,8 @@ export interface CreateSessionInput {
   title?: string | undefined;
   model?: string | undefined;
   permissionMode?: PermissionMode | undefined;
+  /** ticket 202: effort / fast mode / output style a Claude chat starts with. */
+  chatOptions?: ChatOptions | undefined;
   /** IDX-68: the user just confirmed this metered account for the project. */
   meteredConsent?: boolean | undefined;
   /** IDX-115: no CLI starts now (the chat opens in a terminal tab, which runs `claude --session-id`). */
@@ -239,6 +241,8 @@ export interface AnswerExtra {
   message?: string | undefined;
   answers?: Record<string, string | string[]> | undefined;
   mode?: PermissionMode | undefined;
+  /** IDX-234: the reply to an MCP elicitation. */
+  elicitation?: ElicitationAnswer | undefined;
 }
 
 export class SessionService {
@@ -333,6 +337,7 @@ export class SessionService {
       ...(input.model === undefined ? {} : { model: input.model }),
       // IDX-63: like a terminal `claude`, a new chat starts in the user's `permissions.defaultMode`.
       permissionMode: input.permissionMode ?? (input.kind === 'claude' ? this.claudeDefaults().permissionMode : null) ?? 'ask',
+      ...(input.kind === 'claude' && input.chatOptions && Object.keys(input.chatOptions).length > 0 ? { chatOptions: input.chatOptions } : {}),
       createdAt: now, updatedAt: now, lastEventAt: now, pinned: false, archived: false,
     };
     this.store.insertSession(session);
@@ -440,6 +445,27 @@ export class SessionService {
       if (driver && isClaude(driver)) return { sessionId: sid, servers: await driver.mcpServers() };
     }
     return { sessionId: null, servers: [] };
+  }
+
+  /** ticket 201: reconnect one MCP server of a running Claude chat; returns the fresh list. */
+  async mcpReconnect(id: string, name: string): Promise<{ sessionId: string; servers: McpServer[] }> {
+    const driver = this.mcpDriver(id);
+    await driver.reconnectMcpServer(name);
+    return { sessionId: id, servers: await driver.mcpServers() };
+  }
+
+  /** ticket 201: turn one MCP server of a running Claude chat on or off. */
+  async mcpToggle(id: string, name: string, enabled: boolean): Promise<{ sessionId: string; servers: McpServer[] }> {
+    const driver = this.mcpDriver(id);
+    await driver.toggleMcpServer(name, enabled);
+    return { sessionId: id, servers: await driver.mcpServers() };
+  }
+
+  private mcpDriver(id: string): ClaudeSessionDriver {
+    this.get(id);
+    const driver = this.usableDriver(id);
+    if (!driver || !isClaude(driver)) throw conflict('The chat is not running. Send a message to start it, then try again.');
+    return driver;
   }
 
   /** Full-text search over message text (⌘K, audit Later). */
@@ -714,6 +740,14 @@ export class SessionService {
     await driver.stopTask(taskId);
   }
 
+  /** ticket 200: send the running foreground task (or all of them) to the background, like Ctrl+B in the terminal. */
+  async moveToBackground(id: string, toolUseId?: string): Promise<boolean> {
+    this.get(id);
+    const driver = this.requireLive(id);
+    if (!isClaude(driver)) throw conflict('Only Claude chats run tasks');
+    return driver.moveToBackground(toolUseId);
+  }
+
   /**
    * RPC `{ decision, message?, answers?, mode? }` → contract `PermissionAnswer`. `message` is a deny's reason,
    * `answers` an AskUserQuestion reply, `mode` a plan approval's switch (IDX-64): the driver sends it to the SDK
@@ -724,6 +758,14 @@ export class SessionService {
     if (!permission || permission.sessionId !== id) throw notFound('permission', permissionId);
     if (permission.resolvedAs !== undefined) throw conflict('Permission already answered');
     const driver = this.requireLive(id);
+    if (permission.elicitation !== undefined) {
+      // IDX-234: accept needs the reply object; decline / cancel close it. Nothing else can answer an elicitation.
+      const e = extra.elicitation ?? { action: decision === 'allow' ? 'accept' as const : 'decline' as const };
+      driver.answerPermission(permissionId, { decision: 'elicitation', action: e.action, ...(e.content ? { content: e.content } : {}) });
+      const done = this.onPermissionResolved(id, permissionId, e.action === 'accept' ? 'allow' : e.action === 'decline' ? 'deny' : 'cancelled');
+      if (!done) throw notFound('permission', permissionId);
+      return done;
+    }
     driver.answerPermission(permissionId, decision === 'deny'
       ? { decision, ...(extra.message ? { message: extra.message } : {}) }
       : decision === 'allow'
@@ -734,6 +776,31 @@ export class SessionService {
     const resolved = this.onPermissionResolved(id, permissionId, decision);
     if (!resolved) throw notFound('permission', permissionId);
     return resolved;
+  }
+
+  /**
+   * ticket 202: effort / fast mode / output style of a Claude chat. Kept on the chat (so a resume starts with them) and applied
+   * to the running CLI when there is one; `null` clears one back to the CLI's default. A chat with no CLI yet just records them.
+   */
+  async setChatOptions(id: string, o: { effort?: EffortId | null | undefined; fastMode?: boolean | null | undefined; outputStyle?: string | null | undefined }): Promise<Session> {
+    const session = this.get(id);
+    if (session.kind !== 'claude') throw conflict('Only Claude chats have these options');
+    const next: ChatOptions = { ...(session.chatOptions ?? {}) };
+    if (o.effort !== undefined) { if (o.effort === null) delete next.effort; else next.effort = o.effort; }
+    if (o.fastMode !== undefined) { if (o.fastMode === null || o.fastMode === false) delete next.fastMode; else next.fastMode = true; }
+    if (o.outputStyle !== undefined) { if (o.outputStyle === null) delete next.outputStyle; else next.outputStyle = o.outputStyle; }
+    const driver = this.usableDriver(id);
+    if (driver && isClaude(driver)) await driver.setChatOptions(o);
+    return this.update(id, { chatOptions: Object.keys(next).length > 0 ? next : undefined });
+  }
+
+  /** ticket 202: what the chat's CLI reports about styles and fast mode ({} until it has started). */
+  async chatOptionsInfo(id: string): Promise<{ outputStyle?: string | undefined; availableOutputStyles: string[]; fastModeState?: 'off' | 'cooldown' | 'on' | undefined; fastModeDisabledReason?: string | undefined }> {
+    this.get(id);
+    const driver = this.usableDriver(id);
+    if (!driver || !isClaude(driver)) return { availableOutputStyles: [] };
+    const i = await driver.chatOptionsInfo();
+    return { availableOutputStyles: i.availableOutputStyles, ...(i.outputStyle ? { outputStyle: i.outputStyle } : {}), ...(i.fastModeState ? { fastModeState: i.fastModeState } : {}), ...(i.fastModeDisabledReason ? { fastModeDisabledReason: i.fastModeDisabledReason } : {}) };
   }
 
   async setModel(id: string, model: string): Promise<Session> {
@@ -1260,6 +1327,7 @@ export class SessionService {
       title: o.title, status: 'idle',
       ...(source.model === undefined ? {} : { model: source.model }),
       ...(source.permissionMode === undefined ? {} : { permissionMode: source.permissionMode }),
+      ...(source.chatOptions === undefined ? {} : { chatOptions: source.chatOptions }),
       createdAt: now, updatedAt: now, lastEventAt: now, pinned: false, archived: false,
     };
     this.store.insertSession(session);
@@ -1675,6 +1743,7 @@ export class SessionService {
       cwd: project.path,
       mode: session.permissionMode ?? 'ask',
       ...(session.model === undefined ? {} : { model: session.model }),
+      ...(session.kind === 'claude' && session.chatOptions ? { chatOptions: session.chatOptions } : {}),
       profileEnv: {},
     };
     // IDX-63: thinking summaries like the terminal (`showThinkingSummaries`; summaries unless turned off).
@@ -1820,7 +1889,12 @@ export class SessionService {
       const model = p.model ?? chatModel;
       // ticket 166: the request stays beside the real model (the chip's value, an agent-picks alias included).
       const requestedModel = p.requestedModel ?? session.model ?? (session.kind === 'gemini' ? MODELS.autoAlias : MODELS.defaultAlias);
-      return { ...p, profileId: p.profileId ?? session.profileId, ...(model === undefined ? {} : { model }), ...(requestedModel === undefined ? {} : { requestedModel }) };
+      // ticket 202: the turn records the effort / fast mode / output style the chat had (Claude), only when one was chosen.
+      const co = session.kind === 'claude' ? session.chatOptions : undefined;
+      return { ...p, profileId: p.profileId ?? session.profileId, ...(model === undefined ? {} : { model }), ...(requestedModel === undefined ? {} : { requestedModel }),
+        ...(co?.effort === undefined || p.effort !== undefined ? {} : { effort: co.effort }),
+        ...(co?.fastMode !== true || p.fastMode !== undefined ? {} : { fastMode: true }),
+        ...(co?.outputStyle === undefined || co.outputStyle === 'default' || p.outputStyle !== undefined ? {} : { outputStyle: co.outputStyle }) };
     });
   }
 
@@ -1899,11 +1973,13 @@ export class SessionService {
       ...(p.displayName === undefined ? {} : { displayName: p.displayName }),
       ...(p.blockedPath === undefined ? {} : { blockedPath: p.blockedPath }),
       ...(p.decisionReason === undefined ? {} : { decisionReason: p.decisionReason }),
+      ...(p.elicitation === undefined ? {} : { elicitation: p.elicitation }),
     };
     this.store.insertPermission(permission);
     // ticket 190: the judge decides whether this waits, counts down or is answered at once; a failure never blocks the card.
     let plan: { autoAllowAt?: number } = {};
-    try { plan = this.deps.approvals?.plan(sessionId, permission) ?? {}; } catch (err) { this.deps.log(`approvals plan failed for ${sessionId}`, err); }
+    // IDX-234: an MCP elicitation is never judged, timed out or auto-answered: only the person answers it.
+    try { if (permission.elicitation === undefined) plan = this.deps.approvals?.plan(sessionId, permission) ?? {}; } catch (err) { this.deps.log(`approvals plan failed for ${sessionId}`, err); }
     this.emit(sessionId, { type: 'permission', permission: plan.autoAllowAt === undefined ? permission : { ...permission, autoAllowAt: plan.autoAllowAt } });
     this.setStatus(sessionId, 'needs_you', { attention: 'permission' });
   }
@@ -2100,6 +2176,32 @@ export class SessionService {
     if (s.kind === 'claude') return this.syncFromTranscript(id, opts);
     if (s.kind === 'gemini' && s.providerSessionId) return this.syncFromGemini(id, opts);
     return false;
+  }
+
+  /**
+   * IDX-304: the chat's turns read straight from the CLI's own saved transcript, now. Read-only: nothing is stored, no marker
+   * or notice is added, no process is stopped; so it is safe while a terminal holds the chat, and complete even when the
+   * follow poll has not caught up (or never had a baseline, e.g. a chat started in a terminal). Never throws.
+   */
+  async transcriptMessages(id: string): Promise<{ available: boolean; messages: Message[] }> {
+    const none = { available: false, messages: [] as Message[] };
+    const session = this.get(id);
+    if (!session.providerSessionId || this.isAntigravity(session)) return none;
+    try {
+      const dir = this.deps.projects.get(session.projectId).path;
+      const now = this.deps.now();
+      if (session.kind === 'claude') {
+        const h = await loadClaudeHistory(session.providerSessionId, id, { dir, now: () => now, saveImage: this.saveHistoryImage, ...(this.deps.claudeSessions ? { fns: this.deps.claudeSessions } : {}) });
+        return { available: true, messages: h.messages };
+      }
+      if (session.kind === 'gemini') {
+        const { id: uuid } = decodeProviderId(session.providerSessionId);
+        const file = await findGeminiSessionFile({ home: await this.storeHome(session, false), cwd: dir, sessionId: uuid });
+        const snap = file ? await readGeminiSnapshot(file, undefined) : null;
+        return snap ? { available: true, messages: geminiRecordsToMessages(snap.records, id, now) } : none;
+      }
+    } catch (err) { this.deps.log(`transcript read for ${id} failed`, err); }
+    return none;
   }
 
   /**

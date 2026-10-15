@@ -10,7 +10,7 @@ interface Entry {
   /** IDX-274: the last check (state, line, time, how long it took), so Settings says when it was last checked after a reload. */
   status?: Omit<AccountStatus, 'details'> | undefined;
   /** IDX-98: `modes` = the agent's own session mode ids (Gemini ACP availableModes), when it reported them. */
-  models?: { list: ModelInfo[]; source: 'cli' | 'acp'; at: number; modes?: string[] | undefined } | undefined;
+  models?: { list: ModelInfo[]; source: 'cli' | 'acp'; at: number; modes?: string[] | undefined; v?: number | undefined } | undefined;
 }
 
 const USAGE_STATUS = ['allowed', 'allowed_warning', 'rejected'] as const;

@@ -30,6 +30,8 @@ export function makeSessionEnv(opts: {
   gemini?: boolean;
   /** IDX-157 */
   lifecycle?: SessionServiceDeps['lifecycle'];
+  /** IDX-234 */
+  approvals?: SessionServiceDeps['approvals'];
 } = {}): SessionEnv {
   const env = makeTestEnv();
   const made: FakeDriver[] = [];
@@ -57,6 +59,7 @@ export function makeSessionEnv(opts: {
     ...(opts.metrics ? { metrics: opts.metrics } : {}),
     ...(opts.accountSignals ? { accountSignals: opts.accountSignals } : {}),
     ...(opts.lifecycle ? { lifecycle: opts.lifecycle } : {}),
+    ...(opts.approvals ? { approvals: opts.approvals } : {}),
   });
   const project = projects.create({ path: env.root });
   return {

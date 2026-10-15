@@ -1,5 +1,5 @@
 import type { IpcMainEvent, IpcMainInvokeEvent, WebContents } from 'electron';
-import type { BridgeBootstrap, EditorChoice, EditorId, PickFolderOptions } from '../../shared/bridge';
+import type { BridgeBootstrap, EditorChoice, EditorId, PickFolderOptions, SaveTextResult } from '../../shared/bridge';
 import { DISPLAY } from '@idx/protocol/config';
 import { IPC } from '../../shared/ipc';
 import type { BrowserManager } from '../browser/browser-manager';
@@ -45,6 +45,8 @@ export interface IpcDeps {
   closeWindow?(windowId: string): void;
   openExternal(url: string): Promise<void>;
   pickFolder(windowId: string, opts?: PickFolderOptions): Promise<string | null>;
+  /** ticket 304: save text the user chose a place for (Desktop first); never overwrites without the dialog's own confirmation. */
+  saveTextFile(windowId: string, suggestedName: string, text: string): Promise<SaveTextResult>;
   lastScreenshot(): Promise<string | null>;
   /** Clipboard image → `<data>/screenshots/<uuid>.png`; null when the clipboard has no image. */
   saveClipboardImage(): Promise<string | null>;
@@ -215,6 +217,7 @@ export function registerIpc(ipc: IpcLike, d: IpcDeps): void {
     return true;
   });
   handle(IPC.pickFolder, (e, [opts]) => d.pickFolder(who(e), opts));
+  handle(IPC.saveTextFile, (e, [a]) => d.saveTextFile(who(e), a.suggestedName, a.text));
   handle(IPC.pasteLastScreenshot, (e) => { who(e); return d.lastScreenshot(); });
   handle(IPC.saveClipboardImage, (e) => { who(e); return d.saveClipboardImage(); });
   handle(IPC.prepareAttachments, (e, [paths]) => { who(e); return d.prepareAttachments(paths); });

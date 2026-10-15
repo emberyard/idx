@@ -3,7 +3,7 @@ import { OBSERVABILITY, PERMISSION_ANSWER, SEARCH } from '../config.js';
 import { DiagnosticsInfo, MetricsWeek } from '../observability.js';
 import {
   RunningProcesses, ReleaseResult,
-  Attention, Bounds, ClaudeCheck, ClaudeDefaults, PhoneState, TerminalChat, McpServer, HostSettings, FileDiff, FileEntry, ModelInfo, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, PermissionMode, GeminiCheck,
+  Attention, Bounds, ClaudeCheck, ClaudeDefaults, PhoneState, TerminalChat, McpServer, HostSettings, FileDiff, FileEntry, ModelInfo, ChatOptions, EffortId, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, ElicitationAnswer, PermissionMode, GeminiCheck,
   Account, AccountConfig, AccountFolderState, AccountSharing, FolderValidation, AccountInfo, RetiredFolder, AccountDetails, AccountDiagnosis, AccountKind, AccountLabel, AccountStatus, AccountUsage, Profile, Project, Role, ReturnedMessage, SecretsStatus, Session, ShellEnvStatus, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow, View, ViewSpec, WindowKind,
 } from './entities.js';
 import { yantraImportMethods } from './yantra-import.js';
@@ -257,6 +257,8 @@ export const methods = {
       title: z.string().optional(),
       model: z.string().min(1).optional(),
       permissionMode: PermissionMode.optional(),
+      /** ticket 202: effort / fast mode / output style the chat starts with (Claude). */
+      chatOptions: ChatOptions.optional(),
       /** IDX-68: the user just confirmed this metered account for the project (recorded once). */
       meteredConsent: z.boolean().optional(),
       /** IDX-115: record the chat but start no CLI: it opens in a terminal tab (`claude --session-id`). */
@@ -267,7 +269,7 @@ export const methods = {
   /** IDX addition: a project-less chat = a fresh sandbox plus a Claude session in it, in one call. */
   'session.quickStart': {
     // IDX-61: `firstPrompt` names the quick chat's folder `<date>-<first words>-<id>` (the prompt itself is sent after).
-    params: z.object({ profileId: Id.optional(), model: z.string().min(1).optional(), permissionMode: PermissionMode.optional(), firstPrompt: z.string().max(4000).optional(), meteredConsent: z.boolean().optional() }),
+    params: z.object({ profileId: Id.optional(), model: z.string().min(1).optional(), permissionMode: PermissionMode.optional(), chatOptions: ChatOptions.optional(), firstPrompt: z.string().max(4000).optional(), meteredConsent: z.boolean().optional() }),
     result: z.object({ project: Project, session: Session }),
   },
   'session.resume': { params: ById, result: Session },
@@ -281,6 +283,12 @@ export const methods = {
   /** IDX-63: withdraw a queued message (cancel, or take it back to edit). `cancelled: false` = already delivered. */
   /** IDX-77: end a terminal handoff: close that terminal tab, read back its turns, restart the chat's CLI. */
   'session.returnToChat': { params: ById, result: Session },
+  /**
+   * IDX-304: the chat's turns read straight from the CLI's own saved transcript, right now (for "Copy session as Markdown").
+   * Read-only: the store, markers, the chat's process and the terminal are untouched. `available: false` = nothing to read
+   * (no CLI session yet, or a CLI whose history IDX cannot read); the caller then uses the stored turns.
+   */
+  'session.transcript': { params: ById, result: z.object({ available: z.boolean(), messages: z.array(Message) }) },
   /** IDX-77: a terminal branched the chat; keep the chat's branch instead (a new chat forked at the chat's last turn). */
   'session.keepChatBranch': { params: z.object({ id: Id, messageId: Id }), result: Session },
   /** IDX-199: messages that never reached an agent (crash, quit): handed back once, then forgotten. One chat (`id`) or all. */
@@ -297,6 +305,8 @@ export const methods = {
   /** IDX-63: open a terminal chat in IDX (its history is read from the transcript; the next send continues it). */
   'session.importTerminal': { params: z.object({ projectId: ProjectId, providerSessionId: Id, permissionMode: PermissionMode.optional() }), result: Session },
   /** IDX-62: stop one running task of the chat (a subagent, a background shell or monitor). Claude chats only. */
+  /** ticket 200: SDK backgroundTasks(): a running foreground task (or all) continues in the background, like Ctrl+B. `moved: false` = it was not running in the foreground. */
+  'session.moveToBackground': { params: z.object({ id: Id, toolUseId: z.string().min(1).optional() }), result: z.object({ moved: z.boolean() }) },
   'session.stopTask': { params: z.object({ id: Id, taskId: Id }), result: Ok },
   /**
    * Maps to the driver contract's `PermissionAnswer`. `message`: a deny's reason (Claude reads it). `answers`:
@@ -309,8 +319,20 @@ export const methods = {
       message: z.string().max(PERMISSION_ANSWER.messageMaxChars).optional(),
       answers: z.record(z.string(), z.union([z.string(), z.array(z.string())])).optional(),
       mode: PermissionMode.optional(),
+      /** IDX-234: the reply to an MCP elicitation (decision allow = accept, deny = decline; `cancel` closes it unanswered). */
+      elicitation: ElicitationAnswer.optional(),
     }),
     result: Permission,
+  },
+  /** ticket 202: change a chat's effort / fast mode / output style; `null` goes back to the CLI default. Applied to the running CLI, kept on the chat. */
+  'session.setChatOptions': {
+    params: z.object({ id: Id, effort: EffortId.nullable().optional(), fastMode: z.boolean().nullable().optional(), outputStyle: z.string().min(1).max(100).nullable().optional() }),
+    result: Session,
+  },
+  /** ticket 202: what the chat's CLI reports: styles, fast-mode state and why not. Empty until the CLI has started. */
+  'session.chatOptionsInfo': {
+    params: ById,
+    result: z.object({ outputStyle: z.string().optional(), availableOutputStyles: z.array(z.string()), fastModeState: z.enum(['off', 'cooldown', 'on']).optional(), fastModeDisabledReason: z.string().optional() }),
   },
   'session.setModel': { params: z.object({ id: Id, model: z.string().min(1) }), result: Session },
   'session.setMode': { params: z.object({ id: Id, mode: PermissionMode }), result: Session },
@@ -353,6 +375,10 @@ export const methods = {
     params: z.object({ sessionId: Id.optional() }),
     result: z.object({ sessionId: Id.nullable(), servers: z.array(McpServer) }),
   },
+  /** ticket 201: SDK `reconnectMcpServer`; resolves with the fresh list (the server's new state) or rejects with the CLI's reason. */
+  'mcp.reconnect': { params: z.object({ sessionId: Id, name: z.string().min(1) }), result: z.object({ sessionId: Id, servers: z.array(McpServer) }) },
+  /** ticket 201: SDK `toggleMcpServer`; same result. */
+  'mcp.toggle': { params: z.object({ sessionId: Id, name: z.string().min(1), enabled: z.boolean() }), result: z.object({ sessionId: Id, servers: z.array(McpServer) }) },
   /** IDX addition (audit Later): full-text search over message text in sessions that are not archived. */
   'session.search': {
     params: z.object({

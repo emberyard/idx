@@ -5,7 +5,7 @@ export * from './rpc/index.js';
 export * from './config-desktop.js';
 // Names declared by both the zod schemas and the driver contract (structurally identical).
 // The explicit re-export resolves the star-export ambiguity in favour of the schema (value + type).
-export { AttentionKind, FileChange, Part, PermissionResolution, SessionStatus } from './schemas/index.js';
+export { AttentionKind, ChatOptions, EffortId, FileChange, Part, PermissionResolution, SessionStatus } from './schemas/index.js';
 export * as config from './config.js';
 export * as driver from './driver.js';
 export * as schemas from './schemas/index.js';

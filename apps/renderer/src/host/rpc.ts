@@ -15,6 +15,9 @@ export type {
 } from '@idx/protocol/schemas';
 import type { View } from '@idx/protocol/schemas';
 export type { View };
+export type { ElicitationRequest, ElicitationAnswer, ChatOptions, EffortId } from '@idx/protocol/schemas';
+import type { ChatOptions, EffortId } from '@idx/protocol/schemas';
+import type { ElicitationAnswer as WireElicitationAnswer } from '@idx/protocol/schemas';
 import type { AccountInfo, FolderValidation, AccountSharing, AccountFolderState, RetiredFolder, AccountConfig, AccountDetails, AccountDiagnosis, AccountKind, AccountStatus, AccountUsage, Activity, Attention, ClaudeCheck, ClaudeDefaults, FileDiff, HostSettings, McpServer, Message, ModelInfo, Permission, PermissionDecision, PermissionMode, PhoneState, Profile, Project, SecretsStatus, Session, SessionSearchHit, ShellEnvStatus, SlashCommand, TerminalChat, GeminiCheck, YantraProject, RunningProcesses, RunningProcess, ReleaseResult } from '@idx/protocol/schemas';
 export type { AccountInfo, FolderValidation, AccountSharing, AccountFolderState, RetiredFolder, RunningProcesses, RunningProcess, ReleaseResult, AccountConfig, AccountDetails, AccountDiagnosis, AccountKind, AccountStatus, AccountUsage, ClaudeCheck, ClaudeDefaults, McpServer, PhoneState, SecretsStatus, SessionSearchHit, ShellEnvStatus, TerminalChat, GeminiCheck, YantraProject };
 
@@ -112,7 +115,7 @@ export interface RpcMap {
   'project.promote': { params: { projectId: string; destDir: string }; result: Project };
   /** A project-less chat: new sandbox + Claude session, in one host call. */
   'session.quickStart': {
-    params: { profileId?: string; permissionMode: PermissionMode; model?: string; firstPrompt?: string; meteredConsent?: boolean };
+    params: { profileId?: string; permissionMode: PermissionMode; model?: string; chatOptions?: ChatOptions; firstPrompt?: string; meteredConsent?: boolean };
     result: { project: Project; session: Session };
   };
   'settings.get': { params: Empty; result: HostSettings };
@@ -129,7 +132,7 @@ export interface RpcMap {
   /** One history page, oldest first; the cursor is the oldest loaded message (`beforeTs` + `beforeId`). */
   'session.messages': { params: { sessionId: string; beforeTs?: number; beforeId?: string; limit?: number }; result: { messages: Message[]; pendingPermissions: Permission[] } };
   'session.create': {
-    params: { projectId: string; profileId: string; kind: 'claude' | 'gemini'; permissionMode: PermissionMode; model?: string; meteredConsent?: boolean };
+    params: { projectId: string; profileId: string; kind: 'claude' | 'gemini'; permissionMode: PermissionMode; model?: string; chatOptions?: ChatOptions; meteredConsent?: boolean };
     result: Session;
   };
   'session.send': {
@@ -139,6 +142,8 @@ export interface RpcMap {
   'session.interrupt': { params: { sessionId: string; redirect?: boolean }; result: void };
   /** ticket 77: end a terminal handoff (closes that tab, reads its turns back, restarts the chat's CLI). */
   'session.returnToChat': { params: { sessionId: string }; result: Session };
+  /** ticket 304: the chat's turns read straight from the CLI's own saved transcript now (read-only); for "Copy session as Markdown". */
+  'session.transcript': { params: { sessionId: string }; result: { available: boolean; messages: Message[] } };
   /** ticket 77: a terminal branched the chat; continue the chat's own branch in a new chat. */
   'session.keepChatBranch': { params: { sessionId: string; messageId: string }; result: Session };
   /** ticket 63: withdraw a queued message (cancel, or take it back to edit). `cancelled: false` = it was already delivered. */
@@ -171,12 +176,17 @@ export interface RpcMap {
   /** ticket 67: an in-app timing (startup, chat switch). */
   'metrics.record': { params: { timing: TimingName; ms: number }; result: { ok: true } };
   /** ticket 62: stop one running task (subagent, background shell, monitor). */
+  /** ticket 200: send a running foreground task (or every one) to the background. */
+  'session.moveToBackground': { params: { sessionId: string; toolUseId?: string }; result: { moved: boolean } };
   'session.stopTask': { params: { sessionId: string; taskId: string }; result: void };
   'session.answerPermission': {
     params: { sessionId: string; permissionId: string; decision: PermissionDecision } & PermissionAnswerExtra;
     result: void;
   };
   'session.setModel': { params: { sessionId: string; model: string }; result: void };
+  /** ticket 202: effort / fast mode / output style of a Claude chat; `null` clears one back to the CLI default. */
+  'session.setChatOptions': { params: { sessionId: string; effort?: EffortId | null; fastMode?: boolean | null; outputStyle?: string | null }; result: Session };
+  'session.chatOptionsInfo': { params: { sessionId: string }; result: { outputStyle?: string; availableOutputStyles: string[]; fastModeState?: 'off' | 'cooldown' | 'on'; fastModeDisabledReason?: string } };
   'session.setMode': { params: { sessionId: string; mode: PermissionMode }; result: void };
   'session.rename': { params: { sessionId: string; title: string }; result: Session };
   /** Stops the driver and hides the session (history is kept). */
@@ -199,6 +209,9 @@ export interface RpcMap {
   'session.revert': { params: { sessionId: string; messageId: string; path: string; hunk?: number }; result: { path: string; reverted: 'file' | 'hunk' } };
   /** MCP servers of a running Claude session (this one if it runs); sessionId null = none runs. */
   'mcp.status': { params: { sessionId?: string }; result: { sessionId: string | null; servers: McpServer[] } };
+  /** ticket 201: SDK reconnectMcpServer / toggleMcpServer on a running chat; the fresh list comes back. */
+  'mcp.reconnect': { params: { sessionId: string; name: string }; result: { sessionId: string; servers: McpServer[] } };
+  'mcp.toggle': { params: { sessionId: string; name: string; enabled: boolean }; result: { sessionId: string; servers: McpServer[] } };
   /** Full-text search over message text in listed sessions (⌘K). */
   'session.search': { params: { query: string; limit?: number }; result: SessionSearchHit[] };
   /** One directory level (`dir` relative to the project root, '' = root). */
@@ -315,4 +328,6 @@ export interface PermissionAnswerExtra {
   message?: string | undefined;
   answers?: Record<string, string | string[]> | undefined;
   mode?: PermissionMode | undefined;
+  /** ticket 234: the reply to an MCP elicitation (accept with fields / decline / cancel). */
+  elicitation?: WireElicitationAnswer | undefined;
 }

@@ -286,6 +286,11 @@ export const SessionStatus = z.enum(['idle', 'working', 'needs_you', 'done', 'er
 export type SessionStatus = z.infer<typeof SessionStatus>;
 export const PermissionMode = z.enum(PERMISSION_MODE_IDS);
 export type PermissionMode = z.infer<typeof PermissionMode>;
+export const EffortId = z.enum(['low', 'medium', 'high', 'xhigh', 'max']);
+export type EffortId = z.infer<typeof EffortId>;
+/** ticket 202: a Claude chat's effort / fast mode / output style (absent = the CLI's own default). */
+export const ChatOptions = z.object({ effort: EffortId.optional(), fastMode: z.boolean().optional(), outputStyle: z.string().min(1).max(100).optional() });
+export type ChatOptions = z.infer<typeof ChatOptions>;
 export const Session = z.object({
   id: Id,
   projectId: ProjectId,
@@ -313,6 +318,8 @@ export const Session = z.object({
   archivedReason: ArchiveReason.optional(),
   /** IDX-63: per-chat phone access (Remote Control). Absent = follow Settings ▸ Chats default. */
   phoneAccess: z.boolean().optional(),
+  /** ticket 202 (Claude chats): effort / fast mode / output style, remembered per chat. */
+  chatOptions: ChatOptions.optional(),
   /** IDX-76: the first user message, whitespace-collapsed and cut to LISTS.previewChars (tells same-titled chats apart). */
   preview: z.string().optional(),
   /**
@@ -357,7 +364,9 @@ export type ClaudeDefaults = z.infer<typeof ClaudeDefaults>;
 export const TextPart = z.object({ type: z.literal('text'), text: z.string() });
 export const ImagePart = z.object({ type: z.literal('image'), path: z.string().min(1) });
 export const ToolUsePart = z.object({ type: z.literal('tool_use'), id: Id, name: z.string().min(1), input: z.unknown() });
-export const ToolResultPart = z.object({ type: z.literal('tool_result'), id: Id, output: z.string(), isError: z.boolean() });
+export const ToolResultPart = z.object({ type: z.literal('tool_result'), id: Id, output: z.string(), isError: z.boolean(),
+  /** ticket 243: the tool's structured result when it holds task facts (Claude TaskCreate / TaskList / TaskGet / TaskUpdate), small. */
+  data: z.unknown().optional() });
 export const ThinkingPart = z.object({ type: z.literal('thinking'), text: z.string() });
 export const WorkedPart = z.object({
   type: z.literal('worked'),
@@ -389,6 +398,10 @@ export const UsagePart = z.object({
   requestedModel: z.string().min(1).optional(),
   /** IDX-155: the account (profile id) the turn ran on, stamped by the host. Absent on older turns. */
   profileId: z.string().min(1).optional(),
+  /** ticket 202: effort / fast mode / output style the turn ran with (Claude), stamped by the host. */
+  effort: EffortId.optional(),
+  fastMode: z.boolean().optional(),
+  outputStyle: z.string().min(1).max(100).optional(),
 });
 export const FileChange = z.object({
   path: z.string().min(1),
@@ -512,7 +525,26 @@ export type PermissionDecision = z.infer<typeof PermissionDecision>;
 /** How a permission ended: a decision, or cancelled by the driver (turn interrupted, session ended, resume). */
 export const PermissionResolution = z.enum(['allow', 'deny', 'always', 'cancelled']);
 export type PermissionResolution = z.infer<typeof PermissionResolution>;
+/** IDX-234: an MCP server asking the user for input (form fields or a URL). Carried by a Permission whose tool is ELICITATION.tool. */
+export const ElicitationRequest = z.object({
+  serverName: z.string().min(1).max(200),
+  message: z.string().max(4000),
+  mode: z.enum(['form', 'url']),
+  url: z.string().max(4000).optional(),
+  elicitationId: z.string().max(200).optional(),
+  requestedSchema: z.record(z.string(), z.unknown()).optional(),
+  propertyOrder: z.array(z.string()).optional(),
+});
+export type ElicitationRequest = z.infer<typeof ElicitationRequest>;
+export const ElicitationValue = z.union([z.string(), z.number(), z.boolean(), z.array(z.string())]);
+export const ElicitationAnswer = z.object({
+  action: z.enum(['accept', 'decline', 'cancel']),
+  content: z.record(z.string(), ElicitationValue).optional(),
+});
+export type ElicitationAnswer = z.infer<typeof ElicitationAnswer>;
 export const Permission = z.object({
+  /** IDX-234: set for an MCP elicitation card. */
+  elicitation: ElicitationRequest.optional(),
   id: Id,
   sessionId: Id,
   tool: z.string().min(1),
@@ -727,6 +759,7 @@ export const McpServer = z.object({
   status: z.string().min(1),
   scope: z.string().optional(),
   toolCount: z.number().int().nonnegative(),
+  toolNames: z.array(z.string()).optional(),
   error: z.string().optional(),
   serverVersion: z.string().optional(),
 });
@@ -734,6 +767,10 @@ export type McpServer = z.infer<typeof McpServer>;
 
 export const ModelInfo = z.object({
   value: z.string().min(1),
+  /** ticket 202: what the CLI says about the model (SDK ModelInfo.supportsEffort / supportedEffortLevels / supportsFastMode). */
+  supportsEffort: z.boolean().optional(),
+  effortLevels: z.array(EffortId).optional(),
+  supportsFastMode: z.boolean().optional(),
   displayName: z.string(),
   description: z.string().optional(),
   /** Canonical model id the alias resolves to, as reported by the CLI (never typed by IDX). */

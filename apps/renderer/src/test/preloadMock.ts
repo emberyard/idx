@@ -44,6 +44,7 @@ export function createPreloadMock(): IdxPreload {
     })),
     removeAllData: vi.fn(async (): Promise<{ ok: true } | { ok: false; message: string }> => ({ ok: true })),
     pickFolder: vi.fn(async () => null),
+    saveTextFile: vi.fn(async (name: string) => ({ ok: true as const, path: `/Users/r/Desktop/${name}` })),
     pasteLastScreenshot: vi.fn(async () => null),
     saveClipboardImage: vi.fn(async () => '/tmp/idx/paste-1.png'),
     // Every path exists and is sent as is; directories are paths ending in '/'; tests override for refusals.

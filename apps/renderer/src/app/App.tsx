@@ -27,7 +27,7 @@ import { IdxProvider, useActions, useClient, useIdx, useIdxStore } from '../stor
 import { hydrate, loadSessions, refresh } from '../store/hydrate';
 import { adoptWindowState } from '../store/reduce';
 import { projectLabel, windowTitle } from '../store/selectors';
-import { createLazyRegistry, TerminalRegistryProvider } from '../terminal';
+import { createLazyRegistry, TerminalCopyKeys, TerminalRegistryProvider } from '../terminal';
 import { modeForProject } from '../store/modes';
 import { FocusReporter } from '../settings/ApprovalSettings';
 import { DriftBanner, PermissionsIntro, PermissionsWatcher } from '../settings/Permissions';
@@ -43,6 +43,8 @@ import { useTruncationTitles } from '../lib/useTruncationTitles';
 import { useGlobalShortcuts } from './useGlobalShortcuts';
 import { useReconnectNotice } from './useReconnectNotice';
 import { productName } from '../lib/productName';
+import { LinkBridge, LinkChooser } from '../links/LinkChooser';
+import { setHoveredTerminalLink, openTerminalLink, TerminalLinkMenu } from '../links/TerminalLinks';
 import { DevTestHook } from './DevTestHook';
 import { runShortcut, shortcutForKey, shortcutForMenuCommand, type ShortcutId } from '../keys/shortcuts';
 import { useDisplaySize } from '../display/useDisplaySize';
@@ -206,6 +208,9 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <TrustEffects />
       <FocusReporter />
       <ToastViewport />
+      <LinkBridge />
+      <LinkChooser />
+      <TerminalLinkMenu />
     </>
   );
 }
@@ -264,7 +269,8 @@ function Wired({ client, store: injectedStore, queued }: { client: HostClient; s
   // ticket 115: dropped files and a pasted image become paths in the terminal; ⌘-click opens a link in the default browser.
   const [terminals] = useState(() => createLazyRegistry(untypedClient(client), {
     files: { pathForFile: (f) => preload().pathForFile(f), saveClipboardImage: () => preload().saveClipboardImage() },
-    openLink: (url) => { if (/^https?:\/\//i.test(url)) void preload().openExternal(url).catch(() => {}); },
+    openLink: openTerminalLink,
+    onLinkHover: setHoveredTerminalLink,
   }));
   const [store] = useState(() => injectedStore ?? createIdxStore(preload().windowId, {
     windowKind: preload().windowKind ?? 'project',
@@ -274,6 +280,7 @@ function Wired({ client, store: injectedStore, queued }: { client: HostClient; s
     <IdxProvider store={store} client={client}>
       <TerminalRegistryProvider registry={terminals}>
         <DevTestHook />
+        <TerminalCopyKeys />
         <div data-testid="app-root" className="h-full">
           {store.getState().windowKind === 'view' ? <ViewRoot /> : <Root queued={queued} />}
         </div>

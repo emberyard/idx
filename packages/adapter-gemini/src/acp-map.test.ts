@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { aggregateChanges, classifyGeminiError, fileChanges, geminiToolName, lineDelta, permissionOutcome, presentTool, toolOutput, ACP_MODE } from './acp-map.js'
+import { planAsTodos, aggregateChanges, classifyGeminiError, fileChanges, geminiToolName, lineDelta, permissionOutcome, presentTool, toolOutput, ACP_MODE } from './acp-map.js'
 
 const OPTIONS = [
   { optionId: 'proceed_always', name: 'Allow for this session', kind: 'allow_always' as const },
@@ -48,5 +48,17 @@ describe('ACP → IDX mapping', () => {
     expect(classifyGeminiError('Resource has been exhausted (e.g. check quota).', 429)).toBe('quota')
     expect(classifyGeminiError('request to https://x failed, reason: getaddrinfo ENOTFOUND generativelanguage.googleapis.com')).toBe('network')
     expect(classifyGeminiError('Something else')).toBeUndefined()
+  })
+})
+
+describe('ticket 243: Gemini checklist', () => {
+  it('an ACP plan update becomes one TodoWrite step with a result, under ids that stay the same, in the entries order', () => {
+    const a = planAsTodos('gemini-plan:1', [{ content: 'Read the code', status: 'completed' }, { content: 'Fix it', status: 'in_progress' }, { content: 'Test', status: 'pending' }], 's1', 5)
+    const b = planAsTodos('gemini-plan:1', [{ content: 'Read the code', status: 'completed' }, { content: 'Fix it', status: 'completed' }], 's1', 5)
+    expect(a.use.parts[0]).toMatchObject({ type: 'tool_use', id: 'gemini-plan:1', name: 'TodoWrite' })
+    expect((a.use.parts[0]!.input.todos as Array<{ content: string; status: string }>).map((t) => [t.content, t.status])).toEqual([['Read the code', 'completed'], ['Fix it', 'in_progress'], ['Test', 'pending']])
+    expect(a.result).toMatchObject({ id: 'tool:gemini-plan:1', role: 'tool', parts: [{ type: 'tool_result', id: 'gemini-plan:1', isError: false }] })
+    expect([a.use.id, a.result.id]).toEqual([b.use.id, b.result.id])
+    expect(a.use.ts).toBe(b.use.ts)
   })
 })

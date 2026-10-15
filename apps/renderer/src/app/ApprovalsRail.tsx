@@ -1,9 +1,11 @@
-import { LAYOUT, RENDERER } from '#config';
+import { CHECKLIST, ELICITATION, LAYOUT, RENDERER } from '#config';
 import { MessageCircleQuestion, ShieldAlert } from 'lucide-react';
 import { useMemo } from 'react';
 import type { Permission, Session } from '../host/rpc';
 import { toolSummary } from '../chat/tools';
-import { formatAge } from '../lib/format';
+import { chatTasks } from '../chat/timeline';
+import { chatChecklist } from '../chat/checklist';
+import { formatAge, plural } from '../lib/format';
 import { useNow } from '../lib/useNow';
 import { useActions, useIdx } from '../store/context';
 import { projectSessions, sessionLabel } from '../store/selectors';
@@ -11,7 +13,7 @@ import { Badge, Button, DropdownMenu, type MenuEntry, StatusGlyph, Truncate } fr
 import { cn } from '../lib/cn';
 
 /** A request the rail can answer in place: a plain tool permission. Questions and plans need their chat's full card. */
-const answerable = (p: Permission): boolean => p.isQuestion !== true && p.tool !== 'AskUserQuestion' && p.tool !== 'ExitPlanMode';
+const answerable = (p: Permission): boolean => p.elicitation === undefined && p.isQuestion !== true && p.tool !== 'AskUserQuestion' && p.tool !== 'ExitPlanMode';
 
 export interface RailEntry { session: Session; permissions: Permission[] }
 
@@ -78,7 +80,13 @@ export function RailBody({ waiting, working, compact = false }: { waiting: reado
 function WorkingRow({ session }: { session: Session }) {
   const actions = useActions();
   const activity = useIdx((s) => s.activity[session.id]);
-  const detail = activity?.kind === 'compacting' ? 'Compacting the conversation' : activity?.kind === 'retry' ? `Retrying (${activity.attempt}/${activity.maxRetries})` : 'Working';
+  // ticket 200: what runs behind this chat (subagents, shells, monitors), counted from its task rows; the whole list is in the chat's header.
+  const messages = useIdx((s) => s.messages[session.id]);
+  const running = useMemo(() => (messages ? chatTasks(messages).filter((t) => t.status === 'running').length : 0), [messages]);
+  // ticket 243: the item of the agent's own checklist it is on now, with how far along it is.
+  const checklist = useMemo(() => (messages ? chatChecklist(messages) : null), [messages]);
+  const now = checklist?.current ? `${checklist.current.activeText ?? checklist.current.text} (${CHECKLIST.count(checklist.done, checklist.items.length)})` : null;
+  const detail = activity?.kind === 'compacting' ? 'Compacting the conversation' : activity?.kind === 'retry' ? `Retrying (${activity.attempt}/${activity.maxRetries})` : now ? CHECKLIST.working(now) : running > 0 ? `Working · ${plural(running, 'task')} running` : 'Working';
   return (
     <button type="button" onClick={() => actions.showChat(session.id)} aria-label={`Show ${sessionLabel(session)}`}
       className="flex min-h-row-slim min-w-0 items-center gap-2 rounded-md px-2 py-1 text-left transition-quick hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
@@ -111,8 +119,8 @@ function RailRequest({ permission }: { permission: Permission }) {
   const actions = useActions();
   const can = answerable(permission);
   const Icon = can ? ShieldAlert : MessageCircleQuestion;
-  const summary = toolSummary(permission.tool, permission.input);
-  const title = permission.title ?? (can ? `Allow ${permission.displayName ?? permission.tool}?` : permission.tool === 'ExitPlanMode' ? 'A plan to approve' : 'A question for you');
+  const summary = permission.elicitation ? permission.elicitation.message : toolSummary(permission.tool, permission.input);
+  const title = permission.elicitation ? ELICITATION.copy.needsYou(permission.elicitation.serverName) : permission.title ?? (can ? `Allow ${permission.displayName ?? permission.tool}?` : permission.tool === 'ExitPlanMode' ? 'A plan to approve' : 'A question for you');
   return (
     <div role="group" aria-label={title} data-rail-request={permission.id} className="flex flex-col gap-1.5">
       <p className="flex min-w-0 items-center gap-1.5 text-sm text-foreground"><Icon aria-hidden className="size-icon-sm shrink-0 text-warning-foreground" /><span className="min-w-0 truncate">{title}</span></p>
@@ -142,7 +150,7 @@ export function NeedsYouSheet({ projectId, className }: { projectId: string; cla
   if (total === 0) return null;
   const entries: MenuEntry[] = waiting.flatMap((e): MenuEntry[] => e.permissions.slice(0, 1).map((p) => ({
     kind: 'item', id: e.session.id, label: sessionLabel(e.session), icon: ShieldAlert,
-    description: `${p.title ?? `Allow ${p.displayName ?? p.tool}?`}${e.permissions.length > 1 ? ` (+${e.permissions.length - 1})` : ''}`,
+    description: `${p.elicitation ? ELICITATION.copy.needsYou(p.elicitation.serverName) : p.title ?? `Allow ${p.displayName ?? p.tool}?`}${e.permissions.length > 1 ? ` (+${e.permissions.length - 1})` : ''}`,
     onSelect: () => actions.showChat(e.session.id),
   })));
   return (

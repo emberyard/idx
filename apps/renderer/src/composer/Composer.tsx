@@ -28,7 +28,8 @@ import { AttachmentStrip } from './AttachmentStrip';
 import { useComposerResize } from './ComposerResize';
 import { COMPOSER_MENU_ID, ComposerMenu } from './ComposerMenu';
 import { ModelPicker, ModePicker, ProfilePicker } from './Pickers';
-import { ContextMeter, RunningTray } from '../chat/ChatStatus';
+import { EffortPicker } from './ChatOptionsPickers';
+import { ChecklistChip, ContextMeter, RunningTray } from '../chat/ChatStatus';
 import { usePrefs } from '../theme/prefs';
 import { useOverlayStore } from '../ui/overlay';
 import { useRewind } from '../rewind/rewindStore';
@@ -499,14 +500,14 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
         />
         {/* Room runs out in this order: profile label, model label, the queue hint, mode label (see toolbarFit.ts). */}
         <div ref={toolbar} role="group" aria-label="Message options" data-compact={compact || undefined} className="relative flex flex-wrap items-center gap-1 px-2.5 pb-2.5">
-          <div role="group" aria-label="Chat settings" data-pickers className="flex min-w-(--pickers-min) flex-1 items-center gap-1"><ModelPicker compact={compact} /><ModePicker /><ProfilePicker compact={compact} /></div>
+          <div role="group" aria-label="Chat settings" data-pickers className="flex min-w-(--pickers-min) flex-1 items-center gap-1"><ModelPicker compact={compact} /><EffortPicker compact={compact} /><ModePicker /><ProfilePicker compact={compact} /></div>
           {midTurn && hintFits ? <span data-send-hint className="shrink-0 whitespace-nowrap text-2xs text-muted-foreground">{hint}</span> : null}
           {midTurn ? <span data-hint-probe data-text={hint} aria-hidden className="pointer-events-none invisible absolute whitespace-nowrap text-2xs before:content-[attr(data-text)]" /> : null}
           <div data-actions className="ml-auto flex shrink-0 items-center gap-1">
           {/* ticket 62: with the chat header hidden (Settings), the Running tray and context meter live here instead. */}
           {/* ticket 231: the width button lives in the header; with the header hidden it sits here, left of Attach. */}
           {statusHere ? <ChatWidthButton /> : null}
-          {statusHere && sessionId ? <span data-chat-status className="flex shrink-0 items-center gap-0.5"><RunningTray sessionId={sessionId} /><ContextMeter sessionId={sessionId} /></span> : null}
+          {statusHere && sessionId ? <span data-chat-status className="flex shrink-0 items-center gap-0.5"><ChecklistChip sessionId={sessionId} /><RunningTray sessionId={sessionId} /><ContextMeter sessionId={sessionId} /></span> : null}
           <PlanUsageChip profileId={accountId} compact={compact} />
           <Tooltip label="Attach files">
             <IconButton label="Attach files" size="sm" variant="ghost-muted" disabled={blocked} onClick={() => fileInput.current?.click()}><Paperclip /></IconButton>

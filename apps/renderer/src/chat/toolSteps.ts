@@ -37,6 +37,11 @@ export function toolTitle(name: string, input?: unknown): string {
     return type ? `${name} · ${type}` : name;
   }
   if (name === 'ExitPlanMode') return 'Plan';
+  // ticket 243: the checklist tools read as plain words, not tool ids.
+  if (name === 'TaskCreate') return 'Add to checklist';
+  if (name === 'TaskUpdate') return 'Update checklist';
+  if (name === 'TaskList' || name === 'TaskGet') return 'Checklist';
+  if (name === 'TodoWrite' || name === 'write_todos') return 'Checklist';
   if (name === 'AskUserQuestion') return 'Question';
   return name;
 }
@@ -63,6 +68,13 @@ export function toolSummary(name: string, input: unknown, rel: (p: string) => st
     case 'Agent': case 'Task': return str(input, 'description') ?? '';
     case 'ExitPlanMode': return firstLine(str(input, 'plan') ?? '').replace(/^#+\s*/, '');
     case 'AskUserQuestion': return str(questions(input)[0], 'question') ?? '';
+    case 'TaskCreate': return str(input, 'subject') ?? '';
+    case 'TaskUpdate': {
+      const st = str(input, 'status');
+      return [str(input, 'subject'), st ? (st === 'in_progress' ? 'started' : st === 'completed' ? 'done' : st) : null].filter(Boolean).join(' · ') || `#${str(input, 'taskId') ?? ''}`;
+    }
+    case 'TaskList': return 'all items';
+    case 'TaskGet': return `#${str(input, 'taskId') ?? ''}`;
     case 'TodoWrite': {
       const todos = obj(input).todos;
       return Array.isArray(todos) ? plural(todos.length, 'item') : '';

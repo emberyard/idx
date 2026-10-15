@@ -185,6 +185,8 @@ export function registerCoreHandlers(
   server.handle('session.list', (p) => s.sessions.list(p));
   server.handle('session.create', (p) => s.sessions.create(p));
   server.handle('session.quickStart', (p) => s.sessions.quickStart(p));
+  server.handle('session.setChatOptions', (p) => s.sessions.setChatOptions(p.id, { effort: p.effort, fastMode: p.fastMode, outputStyle: p.outputStyle }));
+  server.handle('session.chatOptionsInfo', (p) => s.sessions.chatOptionsInfo(p.id));
   server.handle('session.resume', (p) => s.sessions.resume(p.id));
   // IDX-157: chat process lifecycle (Diagnostics ▸ Running now; ⌘W on a chat frees its CLI unless it is busy).
   server.handle('session.release', (p) => s.sessions.release(p.id));
@@ -214,6 +216,7 @@ export function registerCoreHandlers(
     return ok;
   });
   server.handle('session.returnToChat', (p) => s.sessions.returnToChat(p.id));
+  server.handle('session.transcript', (p) => s.sessions.transcriptMessages(p.id));
   server.handle('session.keepChatBranch', (p) => s.sessions.keepChatBranch(p.id, p.messageId));
   server.handle('session.cancelQueued', (p) => s.sessions.cancelQueued(p.id, p.messageId));
   server.handle('session.takeReturned', (p) => s.sessions.takeReturned(p.id));
@@ -221,11 +224,12 @@ export function registerCoreHandlers(
   server.handle('session.phoneState', (p) => s.sessions.phoneState(p.id));
   server.handle('session.terminalChats', (p) => s.sessions.terminalChats(p));
   server.handle('session.importTerminal', (p) => s.sessions.importTerminal(p.projectId, p.providerSessionId, p.permissionMode));
+  server.handle('session.moveToBackground', async (p) => ({ moved: await s.sessions.moveToBackground(p.id, p.toolUseId) }));
   server.handle('session.stopTask', async (p) => {
     await s.sessions.stopTask(p.id, p.taskId);
     return ok;
   });
-  server.handle('session.answerPermission', (p) => s.sessions.answerPermission(p.id, p.permissionId, p.decision, { message: p.message, answers: p.answers, mode: p.mode }));
+  server.handle('session.answerPermission', (p) => s.sessions.answerPermission(p.id, p.permissionId, p.decision, { message: p.message, answers: p.answers, mode: p.mode, elicitation: p.elicitation }));
   server.handle('session.setModel', (p) => s.sessions.setModel(p.id, p.model));
   server.handle('session.setMode', (p) => s.sessions.setMode(p.id, p.mode));
   server.handle('session.rename', (p) => s.sessions.rename(p.id, p.title));
@@ -242,6 +246,8 @@ export function registerCoreHandlers(
   server.handle('session.diff', (p) => s.sessions.diff(p.sessionId, p.messageId));
   server.handle('session.revert', (p) => s.sessions.revert(p.sessionId, p.messageId, p.path, p.hunk));
   server.handle('mcp.status', (p) => s.sessions.mcpStatus(p.sessionId));
+  server.handle('mcp.reconnect', (p) => s.sessions.mcpReconnect(p.sessionId, p.name));
+  server.handle('mcp.toggle', (p) => s.sessions.mcpToggle(p.sessionId, p.name, p.enabled));
   server.handle('session.search', (p) => s.sessions.search(p.query, p.limit));
   server.handle('session.messages', (p) => s.sessions.messages(p.id, { beforeTs: p.beforeTs, beforeId: p.beforeId, limit: p.limit }));
 

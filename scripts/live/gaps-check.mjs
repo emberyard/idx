@@ -8,6 +8,18 @@
 //   198: `!usage` makes the CLI report plan usage (rate_limit_event); the composer shows the chip with the fullest window, its panel
 //        lists both windows and "As last reported at <time>"; a reached limit turns it red; Settings ▸ Accounts shows the same
 //        with the time. An API-key account shows no chip.
+//   234: `!elicit` makes the CLI ask for input mid-turn (control_request `elicitation`): a card with the form appears in the thread
+//        and in the Needs-you rail, nothing answers it, Submit sends the typed fields back (the fake CLI logs what it received),
+//        Decline / Cancel say so; URL mode shows the full address and opens nothing until chosen (the open is recorded, never real).
+//   201: Settings ▸ Connections lists the chat's MCP servers with state, error text and tools; Reconnect turns a failed one connected,
+//        a server that stays down says why, Turn off / on switch it, and the chat menu opens the same list.
+//   202: the effort chip shows only for the model that supports it with the levels it lists; picking one is sent to the CLI as
+//        apply_flag_settings (session only), kept on the chat and remembered for the project; Fast mode and Output style are in the chat
+//        menu; a new chat starts the CLI with --effort; the finished turn's footer says the effort.
+//   200: a foreground shell task shows in the header tray; "Move to the background" sends the SDK's backgroundTasks request, the
+//        task then reads "Shell · background" and the turn goes on; the Needs-you rail counts the tasks of a working chat.
+//   243: the agent keeps a checklist with TaskCreate / TaskUpdate; the header shows "To-do 1/2" naming the item in hand, its list says each
+//        status in words, and the thread reads "Add to checklist" instead of a tool id.
 // Exit 0 only when every check passes.
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -50,7 +62,17 @@ try {
   const pressKey = (key, code, vk) => M.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key, code, windowsVirtualKeyCode: vk }).then(() => M.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode: vk }));
   const q = (sel) => M.eval(`document.querySelector(${JSON.stringify(sel)})?.innerText.replace(/\\s+/g, ' ') ?? null`);
 
-  // ---------- 198. Plan usage chip ----------
+  /** Each section stands alone (own chat, back at the chat list first) and a failure in one never hides the next. */
+  const clog = () => readFileSync(join(DIR, 'fake-claude.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  const leaveSettings = async () => {
+    if (await M.eval(`!!document.querySelector('[data-chat-row]')`)) return;
+    await M.eval(`[...document.querySelectorAll('button')].find((b) => /Back to chats/.test(b.innerText))?.click()`);
+    await sleep(600);
+  };
+  const section = async (name, fn) => {
+    try { await leaveSettings(); await fn(); } catch (e) { check(`${name}: section ran to the end`, false, String(e.stack ?? e).slice(0, 500)); }
+  };
+  await section('198', async () => {
   const a = await chat();
   await openChat(a.id);
   check('198: no chip before the CLI has reported any usage', (await q('[data-testid=plan-usage]')) === null);
@@ -80,6 +102,153 @@ try {
   check('198: Settings ▸ Accounts shows "As last reported at <time>" under the bars', !!row && /^As last reported at \d/.test(row), row);
   await until('key row', () => M.eval(`!![...document.querySelectorAll('[data-account]')].find((r) => r.innerText.includes('Work key'))`), 8000);
   check('198: an API-key account shows the one-line reason, not bars', await M.eval(`/Pay per token/.test([...document.querySelectorAll('[data-account]')].find((r) => r.innerText.includes('Work key'))?.querySelector('[data-testid=usage-style-note]')?.innerText ?? '')`));
+  });
+
+  await section('234', async () => {
+  const b = await chat();
+  await openChat(b.id);
+  await send(b, '!elicit');
+  const card = await until('elicitation card', () => q('[role=group][aria-label="Request for input"]'), 15000).catch(() => null);
+  check('234: a card with the server name and its message appears in the thread', !!card && /github needs some information/.test(card) && /Which repository should the issue go in\?/.test(card), card);
+  check('234: the chat needs you and nothing answered it by itself', (await status(b)) === 'needs_you' && !clog().some((e) => e.event === 'elicitation-answer'));
+  check('234: the SDK handler took it (it did not decline on its own)', clog().some((e) => e.event === 'elicitation-sent'));
+  await sleep(1500);
+  check('234: still waiting after 1.5 s (no timer, no judge)', (await status(b)) === 'needs_you' && (await q('[role=group][aria-label="Request for input"]')) !== null);
+  const rail = await host.call('session.messages', { id: b.id });
+  check('234: persisted as a pending item like an approval', rail.pendingPermissions.length === 1 && rail.pendingPermissions[0].elicitation?.serverName === 'github', rail.pendingPermissions.map((p) => p.tool));
+  await M.eval(`document.querySelector('[data-elicitation-field=repo] input').focus()`);
+  await M.send('Input.insertText', { text: 'emberyard/idx' });
+  await M.eval(`document.querySelector('[data-elicitation-field=draft] input').click()`);
+  await M.eval(`[...document.querySelectorAll('[data-elicitation-field=labels] input')][0].click()`);
+  await sleep(200);
+  await M.eval(`[...document.querySelectorAll('[role=group][aria-label="Request for input"] button')].find((x) => x.innerText.trim() === 'Submit').click()`);
+  await calm(b);
+  const ans = clog().find((e) => e.event === 'elicitation-answer');
+  check('234: Submit sent accept with the typed fields to the CLI', ans?.response?.action === 'accept' && ans.response.content?.repo === 'emberyard/idx' && ans.response.content?.draft === true && JSON.stringify(ans.response.content?.labels) === '["bug"]', ans);
+  check('234: the card is gone once answered', (await q('[role=group][aria-label="Request for input"]')) === null);
+
+  await send(b, '!elicit');
+  await until('2nd card', () => q('[role=group][aria-label="Request for input"]'), 15000);
+  await M.eval(`[...document.querySelectorAll('[role=group][aria-label="Request for input"] button')].find((x) => x.innerText.trim() === 'Decline').click()`);
+  await calm(b);
+  check('234: Decline tells the server so', clog().filter((e) => e.event === 'elicitation-answer').at(-1)?.response?.action === 'decline');
+  await send(b, '!elicit');
+  await until('3rd card', () => q('[role=group][aria-label="Request for input"]'), 15000);
+  await M.eval(`[...document.querySelectorAll('[role=group][aria-label="Request for input"] button')].find((x) => x.innerText.trim() === 'Cancel').click()`);
+  await calm(b);
+  check('234: Cancel closes it without answering (action cancel)', clog().filter((e) => e.event === 'elicitation-answer').at(-1)?.response?.action === 'cancel');
+
+  await send(b, '!elicit:url');
+  const urlCard = await until('url card', () => q('[role=group][aria-label="Request to open a page"]'), 15000).catch(() => null);
+  check('234: URL mode shows the full address and the site, as text', !!urlCard && /https:\/\/www\.figma\.com\/oauth\?state=abc/.test(urlCard) && /Site: www\.figma\.com/.test(urlCard), urlCard);
+  check('234: nothing opened before the user chose', (await run.main.eval('globalThis.__idxOpenedExternal.length')) === 0);
+  await M.eval(`[...document.querySelectorAll('[role=group][aria-label="Request to open a page"] button')].find((x) => /Open in my browser/.test(x.innerText)).click()`);
+  await calm(b);
+  check('234: Open opened the address outside IDX (recorded, not a real browser) and accepted', JSON.stringify(await run.main.eval('globalThis.__idxOpenedExternal')) === '["https://www.figma.com/oauth?state=abc"]' && clog().filter((e) => e.event === 'elicitation-answer').at(-1)?.response?.action === 'accept');
+  // in a column + the rail
+  await send(b, '!elicit');
+  await until('4th card', () => q('[role=group][aria-label="Request for input"]'), 15000);
+  const railOk = await M.eval(`(() => { const r = document.querySelector('[data-rail-request]'); return r ? r.innerText.replace(/\\s+/g, ' ') : null; })()`);
+  log('rail shows (only with columns):', railOk);
+  await M.eval(`[...document.querySelectorAll('[role=group][aria-label="Request for input"] button')].find((x) => x.innerText.trim() === 'Cancel').click()`);
+  await calm(b);
+  });
+
+  await section('201', async () => {
+  const b = await chat();
+  await openChat(b.id);
+  await send(b, 'hello');
+  await calm(b);
+  await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: ',', metaKey: true, bubbles: true }))`);
+  await sleep(500);
+  const mcpRow = (name) => `[...document.querySelectorAll('[data-mcp-server]')].find((r) => r.dataset.mcpServer === ${JSON.stringify(name)})`;
+  const mcpClick = (name, re) => M.eval(`(() => { const r = ${mcpRow(name)}; const b = r && [...r.querySelectorAll('button')].find((x) => new RegExp(${JSON.stringify(re)}).test(x.getAttribute('aria-label') || x.innerText)); if (b) b.click(); return !!b; })()`);
+  const mcpState = (name) => M.eval(`${mcpRow(name)}?.dataset.status ?? null`);
+  await until('Connections page', async () => { await M.eval(`[...document.querySelectorAll('button')].find((b) => /^Connections/.test((b.getAttribute('aria-label') || b.innerText || '').trim()))?.click()`); return M.eval(`!!document.querySelector('[data-mcp-server]')`); }, 10000).catch(() => null);
+  check('201: Connections lists the servers with their state', (await mcpState('github')) === 'connected' && (await mcpState('figma')) === 'failed' && (await mcpState('linear')) === 'needs-auth');
+  check('201: a failed server shows the CLI\'s error text and what it means', await M.eval(`/spawn figma ENOENT/.test(${mcpRow('figma')}?.innerText) && /could not start/.test(${mcpRow('figma')}?.innerText)`));
+  check('201: a connected server shows its tools', await M.eval(`/create_issue, list_prs/.test(${mcpRow('github')}?.innerText)`));
+  await mcpClick('figma', '^Reconnect figma');
+  check('201: Reconnect turns the failed server connected (the CLI got mcp_reconnect)', await until('figma connected', async () => (await mcpState('figma')) === 'connected', 8000).catch(() => false) && clog().some((e) => e.event === 'mcp_reconnect' && e.name === 'figma'));
+  await mcpClick('broken', '^Reconnect broken');
+  const brokenToast = await until('failure toast', () => M.eval(`/broken didn.t reconnect/.test(document.body.innerText) && /still down/.test(document.body.innerText)`), 8000).catch(() => false);
+  check('201: a server that stays down says so, with the CLI reason, and stays listed as failed', !!brokenToast && (await mcpState('broken')) === 'failed');
+  await mcpClick('github', '^Turn off github');
+  check('201: Turn off switches it off (button now says Turn on)', await until('disabled', async () => (await mcpState('github')) === 'disabled', 8000).catch(() => false) && clog().some((e) => e.event === 'mcp_toggle' && e.name === 'github' && e.enabled === false));
+  await mcpClick('github', '^Turn on github');
+  check('201: Turn on connects it again', await until('enabled', async () => (await mcpState('github')) === 'connected', 8000).catch(() => false));
+  await leaveSettings();
+  await openChat(b.id);
+  await M.eval(`[...document.querySelectorAll('button')].find((x) => x.getAttribute('aria-label') === 'Chat menu')?.click()`);
+  await until('chat menu', () => M.eval(`!!document.querySelector('[role=menuitem]')`), 4000);
+  check('201: the chat menu has "Tool servers (MCP)…"', await M.eval(`[...document.querySelectorAll('[role=menuitem]')].some((e) => /Tool servers \(MCP\)/.test(e.innerText))`));
+  await M.eval(`[...document.querySelectorAll('[role=menuitem]')].find((e) => /Tool servers \(MCP\)/.test(e.innerText))?.click()`);
+  check('201: it opens a dialog with the same list', await until('dialog list', () => M.eval(`!!document.querySelector('[role=dialog] [data-mcp-server=github]')`), 6000).catch(() => false));
+  });
+
+  await section('202', async () => {
+  await sleep(800);
+  const c = await chat();
+  await openChat(c.id);
+  const effortChip = await until('effort chip', () => M.eval(`document.querySelector('[data-picker=effort]')?.getAttribute('aria-label') ?? null`), 15000).catch(() => null);
+  check('202: the effort chip shows for the model the CLI says supports it', effortChip === 'Thinking effort: Default', effortChip);
+  await M.eval(`document.querySelector('[data-picker=effort]').click()`);
+  await until('effort menu', () => M.eval(`!!document.querySelector('[role=menuitemcheckbox]')`), 4000);
+  const levels = await M.eval(`[...document.querySelectorAll('[role=menuitemcheckbox]')].map((e) => e.innerText.split('\\n')[0].trim())`);
+  check('202: it lists Default and only the levels the CLI listed (no Extra high)', JSON.stringify(levels) === JSON.stringify(['Default', 'Low', 'Medium', 'High', 'Max']), levels);
+  await M.eval(`[...document.querySelectorAll('[role=menuitemcheckbox]')].find((e) => /^High/.test(e.innerText.trim())).click()`);
+  const applied = await until('apply_flag_settings', () => clog().find((e) => e.event === 'apply_flag_settings' && e.settings?.effortLevel === 'high'), 8000).catch(() => null);
+  check('202: High went to the running CLI as apply_flag_settings effortLevel (session only)', !!applied, applied);
+  check('202: the chat keeps it and the chip says High', (await M.eval(`document.querySelector('[data-picker=effort]')?.getAttribute('aria-label')`)) === 'Thinking effort: High' && (await host.call('session.list', { projectId: project.id })).find((x) => x.id === c.id)?.chatOptions?.effort === 'high');
+  await M.eval(`[...document.querySelectorAll('button')].find((x) => x.getAttribute('aria-label') === 'Chat menu')?.click()`);
+  await until('chat menu 2', () => M.eval(`!!document.querySelector('[role=menuitemcheckbox], [role=menuitem]')`), 4000);
+  await sleep(500);
+  check('202: the chat menu has Fast mode and Output style', await M.eval(`[...document.querySelectorAll('[role=menuitemcheckbox]')].some((e) => /Fast mode/.test(e.innerText)) && [...document.querySelectorAll('[role=menuitem]')].some((e) => /Output style/.test(e.innerText))`));
+  await M.eval(`[...document.querySelectorAll('[role=menuitemcheckbox]')].find((e) => /Fast mode/.test(e.innerText)).click()`);
+  check('202: Fast mode on is sent to the CLI', !!(await until('fast', () => clog().find((e) => e.event === 'apply_flag_settings' && e.settings?.fastMode === true), 8000).catch(() => null)));
+  await send(c, 'hello with options');
+  await calm(c);
+  const foot = await until('footer', () => M.eval(`[...document.querySelectorAll('[data-testid=answer-usage]')].map((e) => e.title).join(' | ')`), 8000).catch(() => '');
+  check('202: the finished turn says High effort and Fast', /High effort/.test(foot) && /Fast/.test(foot), foot);
+  // a new chat starts the CLI with the project default
+  const d2 = await host.call('session.create', { projectId: project.id, kind: 'claude', profileId: 'personal', permissionMode: 'ask', chatOptions: { effort: 'low' } });
+  await send(d2, 'x');
+  await calm(d2);
+  check('202: a chat created with an effort starts the CLI with --effort low', clog().some((e) => e.event === 'start' && Array.isArray(e.args) && e.args.includes('--effort') && e.args[e.args.indexOf('--effort') + 1] === 'low'), clog().filter((e) => e.event === 'start').map((e) => e.args).slice(-2));
+  });
+
+  await section('200', async () => {
+  const t1 = await chat();
+  await openChat(t1.id);
+  await send(t1, '!task');
+  const badge = await until('running badge', () => q('[data-testid=running-badge]'), 15000).catch(() => null);
+  check('200: a running task shows in the header tray badge', !!badge && /Running · 1/.test(badge), badge);
+  await M.eval(`document.querySelector('[data-testid=running-badge]').click()`);
+  await until('tray', () => M.eval(`!!document.querySelector('[role=dialog][aria-label="Tasks of this chat"] [data-task=bg1]')`), 5000);
+  check('200: the foreground task offers "Move to the background"', await M.eval(`!![...document.querySelectorAll('[data-task=bg1] button')].find((b) => /to the background/.test(b.getAttribute('aria-label') ?? ''))`));
+  await M.eval(`[...document.querySelectorAll('[data-task=bg1] button')].find((b) => /to the background/.test(b.getAttribute('aria-label') ?? '')).click()`);
+  check('200: the CLI got background_tasks for that tool call', !!(await until('bg request', () => clog().find((e) => e.event === 'background_tasks' && e.toolUseId === 'toolu_bg1'), 8000).catch(() => null)));
+  await calm(t1);
+  check('200: the turn went on (the chat is calm) and the task now reads background', await M.eval(`/Shell · background/.test(document.querySelector('[data-task=bg1]')?.innerText ?? '')`));
+  check('200: the button is gone once it runs in the background', !(await M.eval(`!![...document.querySelectorAll('[data-task=bg1] button')].find((b) => /to the background/.test(b.getAttribute('aria-label') ?? ''))`)));
+  });
+
+  await section('243', async () => {
+  const k = await chat();
+  await openChat(k.id);
+  await send(k, '!todo');
+  await calm(k);
+  const chk = await until('checklist chip', () => q('[data-testid=checklist-chip]'), 10000).catch(() => null);
+  check('243: the header chip shows the checklist progress "To-do 1/2"', chk === 'To-do 1/2', chk);
+  check('243: the chip names the item in hand (aria label)', (await M.eval(`document.querySelector('[data-testid=checklist-chip]')?.getAttribute('aria-label')`)) === 'To-do 1/2. Now: Fix the bug');
+  await M.eval(`document.querySelector('[data-testid=checklist-chip]').click()`);
+  const listText = await until('checklist list', () => q('[role=dialog][aria-label="Checklist of this chat"]'), 4000).catch(() => null);
+  check('243: its list says each item and its status in words', !!listText && /Read the code/.test(listText) && /Fixing the bug/.test(listText), listText);
+  await pressKey('Escape', 'Escape', 27);
+  const stored = (await host.call('session.messages', { id: k.id })).messages.flatMap((m) => m.parts).filter((p) => p.type === 'tool_result' && p.data?.task);
+  check('243: the structured task result was kept on the tool result', stored.length === 2 && stored[0].data.task.id === '1', stored.length);
+  });
+
 } catch (e) {
   check('script ran to the end', false, String(e.stack ?? e).slice(0, 600));
 } finally {

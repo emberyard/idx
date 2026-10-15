@@ -100,7 +100,7 @@ describe('SessionHeader', () => {
     const { user, client } = setup();
     const menu = await openMenu(user);
     expect(within(menu).getAllByRole('menuitem').map((m) => m.textContent?.split(/(?<=[a-z])(?=[A-Z])/)[0])).toEqual([
-      'Rename⌘⇧E', 'Pin', 'Fork', 'Stop chat', 'Archive⌘⇧⌫', 'Copy transcript (Markdown)⌘⇧M', 'Chat width⌃⌘W', 'Detail level⌘⌥L', 'Pop out to new window⌘⌥N', 'Continue on phone via terminal', 'Open in terminal', 'What closing means…', 'Copy resume command', 'Open in',
+      'Rename⌘⇧E', 'Pin', 'Fork', 'Stop chat', 'Archive⌘⇧⌫', 'Copy transcript (Markdown)⌘⇧M', 'Copy session as Markdown⌘⌥O', 'Chat width⌃⌘W', 'Detail level⌘⌥L', 'Pop out to new window⌘⌥N', 'Tool servers (MCP)…Reconnect and turn on or off work while the chat is running. Send a message to start it.', 'Continue on phone via terminal', 'Open in terminal', 'What closing means…', 'Copy resume command', 'Open in',
     ]);
     const pin = within(menu).getByRole('menuitem', { name: /Pin/ });
     expect(pin).not.toHaveAttribute('aria-disabled');
