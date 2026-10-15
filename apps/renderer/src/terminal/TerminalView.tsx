@@ -80,7 +80,7 @@ export function TerminalView({ terminalId, open, visible, autoResume = false, to
 
   return (
     <div className="relative flex h-full w-full flex-col bg-[var(--code-background)]" data-testid="terminal-view">
-      {toolbar ? <TerminalToolbar terminalId={terminalId} ready={state.kind === 'ready'} /> : null}
+      {toolbar && visible ? <TerminalToolbar terminalId={terminalId} ready={state.kind === 'ready'} /> : null}
       <div ref={ref} className="min-h-0 w-full flex-1" />
       {state.kind === 'ready' && rerunLabel(restored) !== null && (
         <div

@@ -18,6 +18,7 @@ export const EXPECTED = [
 export const ALT_SCREEN = ['TUI header', 'body line one', 'body line two', '', 'footer prompt >'];
 if (import.meta.url === `file://${process.argv[1]}`) {
   const out = (s) => process.stdout.write(s);
+  out('\x1b[3J\x1b[2J\x1b[H'); // the shell's prompt and the echoed command line are not part of what this program prints
   if (process.argv.includes('--alt')) {
     out('shell history line\r\n\x1b[?1049h\x1b[?1000h\x1b[2J');
     ALT_SCREEN.forEach((l, i) => out(`\x1b[${i + 1};1H${i === 0 ? `\x1b[7m${l}\x1b[0m` : l}`));

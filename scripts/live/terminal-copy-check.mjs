@@ -58,7 +58,7 @@ try {
   };
   const screenHas = (id, text) => until(`screen has ${text}`, async () => (await W.eval(`window.__idxTerm.inspect(${JSON.stringify(id)})`))?.lines.some((l) => l.includes(text)), 20000);
   const pick = async (label) => {
-    await W.eval(`document.querySelector('[data-testid=terminal-copy]').click()`);
+    await W.eval(`[...document.querySelectorAll('[data-testid=terminal-copy]')].find((b) => b.offsetParent !== null).click()`);
     await until('copy menu', () => W.eval(`!!document.querySelector('[role=menu]')`), 5000);
     const ok = await W.eval(`(() => { const i = [...document.querySelectorAll('[role=menuitem]')].find((m) => m.textContent.startsWith(${JSON.stringify(label)})); if (i) i.click(); return !!i; })()`);
     return ok;
@@ -67,8 +67,8 @@ try {
   // 1. plain output
   await addTab('copy-plain', '');
   await screenHas('copy-plain', 'done');
-  await until('toolbar ready', () => W.eval(`!document.querySelector('[data-testid=terminal-copy]')?.disabled`), 10000);
-  check('the terminal has a Copy… button above it (named, keyboard-reachable, opens a menu)', await W.eval(`(() => { const b = document.querySelector('[data-testid=terminal-copy]'); return !!b && b.getAttribute('aria-haspopup') === 'menu' && b.textContent.includes('Copy…') && b.tabIndex >= 0; })()`));
+  await until('toolbar ready', () => W.eval(`[...document.querySelectorAll('[data-testid=terminal-copy]')].some((b) => b.offsetParent !== null && !b.disabled)`), 10000);
+  check('the terminal has a Copy… button above it (named, keyboard-reachable, opens a menu)', await W.eval(`(() => { const b = [...document.querySelectorAll('[data-testid=terminal-copy]')].find((x) => x.offsetParent !== null); return !!b && b.getAttribute('aria-haspopup') === 'menu' && b.textContent.includes('Copy…') && b.tabIndex >= 0; })()`));
   await W.shot(join(OUT, 'toolbar.png'));
   check('menu pick: Last 500 lines', await pick('Last 500 lines'));
   await until('clipboard written', async () => (await clip()).length >= 1, 8000);
@@ -111,7 +111,7 @@ try {
   await screenHas('copy-alt', 'footer prompt >');
   await clickTab(1);
   await until('alt tab shown', () => W.eval(`window.__idxTerm.inspect('copy-alt')?.attached === true`), 8000);
-  await until('select hint shows (the program has the mouse)', () => W.eval(`document.querySelector('[data-testid=terminal-select-hint]')?.textContent.includes('Option-drag')`), 8000).then(() => check('the Option-drag select hint shows while the program has the mouse', true), () => check('the Option-drag select hint shows while the program has the mouse', false));
+  await until('select hint shows (the program has the mouse)', () => W.eval(`[...document.querySelectorAll('[data-testid=terminal-select-hint]')].some((h) => h.offsetParent !== null && h.textContent.includes('Option-drag'))`), 8000).then(() => check('the Option-drag select hint shows while the program has the mouse', true), () => check('the Option-drag select hint shows while the program has the mouse', false));
   await W.eval(`window.__clip.length = 0`);
   await pick('Visible screen only');
   await until('clipboard (alt screen)', async () => (await clip()).length >= 1, 8000);
