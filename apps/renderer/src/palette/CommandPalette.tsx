@@ -1,4 +1,5 @@
-import { CHAT_WIDTH, CHAT_WIDTH_IDS, REWIND } from '#config';
+import { CHAT_STOP, CHAT_WIDTH, CHAT_WIDTH_IDS, REWIND } from '#config';
+import { useClosingHelp, useStopChat } from '../chat/stopChat';
 import { useRewind } from '../rewind/rewindStore';
 import { cycleChatWidth, setChatWidth, currentChatWidth } from '../lib/readingWidth';
 import { openYantraPicker, useYantraFound } from '../yantra-import/YantraPicker';
@@ -43,6 +44,8 @@ export function CommandPalette() {
   const store = useIdxStore();
   const columnsOk = useIdx((s) => s.columnFit >= 2);
   const actions = useActions();
+  const stopChat = useStopChat(); // ticket 232
+  const closingHelp = useClosingHelp();
   const terminalRegistry = useOptionalTerminalRegistry();
   const setTheme = useTheme((t) => t.setPreference);
   const [query, setQuery] = useState('');
@@ -163,6 +166,9 @@ export function CommandPalette() {
         const { source } = currentChatWidth(st.activeProjectId);
         setChatWidth(id, source === 'window' || !st.activeProjectId ? 'window' : 'project', st.activeProjectId);
       })),
+      // ticket 232: frees the chat's memory and keeps it in the list (only while its program runs); a busy chat asks first.
+      ...(activeSession && st.live[activeSession] === true ? [cmd('stop-chat', CHAT_STOP.copy.palette, () => void stopChat(activeSession))] : []),
+      cmd('closing-help', CHAT_STOP.closing.palette, () => closingHelp.show()),
       ...(activeSession ? [sc('transcript.find', 'Find in the transcript', () => { runShortcut('transcript.find'); })] : []),
       cmd('theme-dark', 'Appearance: dark', () => setTheme('dark')),
       cmd('theme-light', 'Appearance: light', () => setTheme('light')),
@@ -181,7 +187,7 @@ export function CommandPalette() {
     }
     return recentOnly ? [...projectItems, ...sessionItems] : [...projectItems, ...sessionItems, ...commands];
     // `open`: the active project/session are read from the store each time the palette opens.
-  }, [open, recentOnly, scope, openByWindow, myWindow, projects, sessions, store, actions, setTheme, yantra, archiveCount]);
+  }, [open, recentOnly, scope, openByWindow, myWindow, projects, sessions, store, actions, setTheme, yantra, archiveCount, stopChat, closingHelp]);
   const prompt = scope === 'switch' ? 'Switch to a project or chat' : recentOnly ? 'Open a recent project or chat' : 'Search projects, chats and commands';
 
   // Full-text search over message text (audit Later): asked of the host after a pause, listed under the ranked items.

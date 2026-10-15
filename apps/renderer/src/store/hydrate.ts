@@ -1,8 +1,9 @@
 import { startAccountMetaFeed } from '../accounts/meta';
-import { HISTORY, SEARCH } from '#config';
+import { CHAT_STOP, HISTORY, SEARCH } from '#config';
+import { toast } from '../ui/Toast';
 import { preloadMarkdown } from '../chat/LazyMarkdown';
 import { preload } from '../host/preload';
-import type { HostClient, Message, Project } from '../host/rpc';
+import type { HostClient, Message, Project, SessionEvent } from '../host/rpc';
 import { DEFAULT_SIZES } from '../shell/layout';
 import { modeForProject } from './modes';
 import { preferredModel } from '../composer/modelPrefs';
@@ -25,6 +26,12 @@ export async function syncClaudeDefaults(client: HostClient, store: IdxStore): P
   const s = store.getState();
   if (selectActiveSessionId(s) !== null) return;
   store.setState({ draft: { ...s.draft, mode: modeForProject(s.activeProjectId) } });
+}
+
+/** ticket 232: which chats have a running CLI (the sidebar dims the rest). A host without it (older build, test fake) leaves everything as is. */
+export async function loadLive(client: HostClient, store: IdxStore): Promise<void> {
+  const ids = await client.call('session.liveIds', {}).catch(() => null);
+  if (Array.isArray(ids)) store.setState({ live: Object.fromEntries(ids.map((id) => [id, true as const])) });
 }
 
 /** ticket 7: popped-out views. A host without views (older build, test fake) = none popped out. */
@@ -166,10 +173,23 @@ export function savedChats(raw: unknown, projectIds: readonly string[]): Record<
   return out;
 }
 
+/**
+ * ticket 232: the first time the host stops a chat's CLI by itself (idle, or over the limit), one quiet tip says where the chat
+ * went: it is still in the list and resumes with the next message. Never again after that (`CHAT_STOP.tipSeenKey`).
+ */
+export function noteAutoStops(batch: readonly SessionEvent[]): void {
+  if (!batch.some((e) => e.type === 'live' && !e.live && e.why !== undefined && CHAT_STOP.autoReasons.includes(e.why))) return;
+  try {
+    if (window.localStorage.getItem(CHAT_STOP.tipSeenKey) === '1') return;
+    window.localStorage.setItem(CHAT_STOP.tipSeenKey, '1');
+  } catch { return; }
+  toast({ title: CHAT_STOP.copy.tipTitle, description: CHAT_STOP.copy.tipDetail });
+}
+
 export async function hydrate(client: HostClient, store: IdxStore): Promise<() => void> {
   const { setState: set, getState: get } = store;
   // Streaming deltas are applied once per frame; every other event applies at once, in order.
-  const events = createSessionEventQueue((batch) => set(applySessionEvents(get(), batch)));
+  const events = createSessionEventQueue((batch) => { set(applySessionEvents(get(), batch)); noteAutoStops(batch); });
   const offs = [
     () => events.dispose(),
     client.onStatus((connection) => set({ connection })),
@@ -261,7 +281,7 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
     const front = activeProjectId ? get().activeSessionByProject[activeProjectId] : null;
     // A restored chat needs markdown at once (else its rows render as plain text, then re-flow).
     if (front) { void preloadMarkdown(); void loadMessages(client, store, front); }
-    await Promise.all([...windowProjectIds.map((id) => loadSessions(client, store, id)), loadViews(client, store), defaults]);
+    await Promise.all([...windowProjectIds.map((id) => loadSessions(client, store, id)), loadViews(client, store), loadLive(client, store), defaults]);
     set((s) => ({ activeSessionByProject: Object.fromEntries(Object.entries(s.activeSessionByProject).filter(([, sid]) => !sid || !s.sessions[sid]?.archived)) }));
     const st = get();
     // ticket 110: strip-pinned quick chats become pinned sandbox projects (they keep their tab); every other quick chat that
@@ -289,6 +309,7 @@ export async function refresh(client: HostClient, store: IdxStore): Promise<void
     ]);
     set({ projects: Object.fromEntries(projects.map((p) => [p.id, p])), attention, profiles: sortProfiles(profiles) });
     await loadViews(client, store);
+    await loadLive(client, store);
     await Promise.all(get().windowProjectIds.map((id) => loadSessions(client, store, id)));
     const s = get();
     const active = s.activeProjectId ? s.activeSessionByProject[s.activeProjectId] : null;

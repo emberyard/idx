@@ -155,6 +155,8 @@ export interface RpcMap {
   'processes.list': { params: Empty; result: RunningProcesses };
   /** ticket 157: stop one chat's CLI now; the next message resumes the same conversation. */
   'processes.stop': { params: { sessionId: string }; result: ReleaseResult };
+  /** ticket 232: the chats whose CLI runs now; the rest are stopped (in the list, resumed by the next message). */
+  'session.liveIds': { params: Empty; result: string[] };
   /** ticket 157: a chat was closed (⌘W): its CLI stops unless busy. */
   'session.release': { params: { sessionId: string }; result: ReleaseResult };
   /** ticket 67: per-day aggregate usage counters and timing stats. */
@@ -252,6 +254,8 @@ export type SessionEvent =
   | { sessionId: string; type: 'message_removed'; messageId: string }
   /** ticket 63: the chat's phone access (Remote Control) changed. */
   | { sessionId: string; type: 'phone'; phone: PhoneState }
+  /** ticket 232: the chat's CLI process started (live) or ended; `why` names a stop the host chose (idle, over the cap, …). */
+  | { sessionId: string; type: 'live'; live: boolean; why?: string | undefined }
   /** ticket 62: transient (retrying, compacting); `none` clears it. */
   | { sessionId: string; type: 'activity'; activity: Activity };
 

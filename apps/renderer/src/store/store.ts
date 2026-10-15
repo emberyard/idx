@@ -136,6 +136,8 @@ export interface IdxState {
   composerPut: { key: string; text: string; nonce: number } | null;
   /** ticket 63: phone access (Remote Control) per chat, from session.phoneState and 'phone' events. */
   phone: Record<string, PhoneState>;
+  /** ticket 232: chats whose CLI process runs now (from session.liveIds and 'live' events). Any other chat is stopped: kept in the list, resumed by the next message. */
+  live: Record<string, true>;
   /** Text to append to the composer (e.g. Files ▸ Mention in chat); `nonce` makes a repeat count. */
   composerInsert: { text: string; nonce: number } | null;
   /** Files to attach in the composer (e.g. Browser ▸ Attach page screenshot); consumed once. */
@@ -230,6 +232,7 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     composerInsert: null,
     composerPut: null,
     phone: {},
+    live: {},
     composerAttach: null,
     transcriptTarget: null,
     pendingArchive: {},
