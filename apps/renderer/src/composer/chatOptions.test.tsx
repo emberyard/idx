@@ -15,7 +15,7 @@ const MODELS_LIST = [
 ];
 const base = (over: Record<string, unknown> = {}) => ({
   activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1', path: '/work/idx' }) }, activeSessionByProject: { p1: 's1' },
-  sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'claude', profileId: 'personal', model: MODELS.defaultAlias }) }, live: { s1: true },
+  sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'claude', profileId: 'personal', model: MODELS.defaultAlias }) }, live: { s1: true as const },
   profiles: [makeProfile({ id: 'personal', label: 'Personal', kind: 'claude-default' })], draft: { model: null, mode: 'ask' as const, profileId: 'personal' }, ...over,
 });
 const host = (extra: Record<string, unknown> = {}) => createFakeHost({

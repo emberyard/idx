@@ -60,7 +60,7 @@ export function useChatOptionsInfo(sessionId: string | null, live: boolean): { s
     if (!sessionId || !live) return;
     let on = true;
     client.call('session.chatOptionsInfo', { sessionId }).then((r) => {
-      if (on) setInfo({ styles: r.availableOutputStyles, style: r.outputStyle, fast: { state: r.fastModeState, reason: r.fastModeDisabledReason } });
+      if (on && r) setInfo({ styles: r.availableOutputStyles ?? [], style: r.outputStyle, fast: { state: r.fastModeState, reason: r.fastModeDisabledReason } });
     }, () => undefined);
     return () => { on = false; };
   }, [client, sessionId, live]);
