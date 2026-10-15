@@ -185,6 +185,8 @@ export function registerCoreHandlers(
   server.handle('session.list', (p) => s.sessions.list(p));
   server.handle('session.create', (p) => s.sessions.create(p));
   server.handle('session.quickStart', (p) => s.sessions.quickStart(p));
+  server.handle('session.setChatOptions', (p) => s.sessions.setChatOptions(p.id, { effort: p.effort, fastMode: p.fastMode, outputStyle: p.outputStyle }));
+  server.handle('session.chatOptionsInfo', (p) => s.sessions.chatOptionsInfo(p.id));
   server.handle('session.resume', (p) => s.sessions.resume(p.id));
   // IDX-157: chat process lifecycle (Diagnostics ▸ Running now; ⌘W on a chat frees its CLI unless it is busy).
   server.handle('session.release', (p) => s.sessions.release(p.id));

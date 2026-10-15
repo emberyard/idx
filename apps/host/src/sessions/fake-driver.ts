@@ -270,6 +270,10 @@ export class FakeDriver implements SessionDriver {
   async supportedModels(): Promise<ModelOption[]> { return this.models; }
   async supportedCommands(): Promise<CommandInfo[]> { return this.commands; }
   async mcpServers(): Promise<McpServerInfo[]> { return this.mcp; }
+  /** ticket 202: what the CLI reports about styles / fast mode, and what was applied. */
+  chatInfo: { outputStyle?: string; availableOutputStyles: string[]; fastModeState?: 'off' | 'cooldown' | 'on'; fastModeDisabledReason?: string } = { availableOutputStyles: ['default', 'Explanatory'], outputStyle: 'default' };
+  async setChatOptions(o: { effort?: string | null | undefined; fastMode?: boolean | null | undefined; outputStyle?: string | null | undefined }): Promise<void> { this.record('setChatOptions', o); }
+  async chatOptionsInfo() { return this.chatInfo; }
   mcpFail: string | null = null;
   async reconnectMcpServer(name: string): Promise<void> {
     this.record('reconnectMcpServer', name);

@@ -1,8 +1,8 @@
 import type {
   ArchiveReason, SessionSearchHit,
-  Message, Permission, PermissionMode, PermissionResolution, Role, Session, SessionKind, SessionStatus,
+  ChatOptions, Message, Permission, PermissionMode, PermissionResolution, Role, Session, SessionKind, SessionStatus,
 } from '@idx/protocol/schemas';
-import { Part } from '@idx/protocol/schemas';
+import { ChatOptions as ChatOptionsSchema, Part } from '@idx/protocol/schemas';
 import { LISTS } from '@idx/protocol/config';
 import type Database from 'better-sqlite3';
 import { titleFromPrompt } from '../projects/sandbox.js';
@@ -13,8 +13,17 @@ interface SessionRow {
   provider_session_id: string | null; model: string | null; permission_mode: PermissionMode | null; last_error: string | null;
   created_at: number; updated_at: number; last_event_at: number; pinned: number; archived: number;
   archived_at?: number | null; archived_reason?: ArchiveReason | null;
-  title_source?: string | null; title_full?: string | null; phone_access?: number | null; transcript_mark?: string | null; preview?: string | null; handoff?: string | null;
+  chat_options?: string | null; title_source?: string | null; title_full?: string | null; phone_access?: number | null; transcript_mark?: string | null; preview?: string | null; handoff?: string | null;
 }
+const parseChatOptions = (raw: string | null | undefined): ChatOptions | undefined => {
+  if (!raw) return undefined;
+  try {
+    const p = ChatOptionsSchema.safeParse(JSON.parse(raw));
+    return p.success && Object.keys(p.data).length > 0 ? p.data : undefined;
+  } catch {
+    return undefined;
+  }
+};
 /** IDX-63: where a chat's Claude transcript stood when IDX last wrote to it. */
 export interface StoredTranscriptMark { lastModified: number; fileSize: number; leaf: string | null; rows?: number | undefined; ids?: string[] | undefined }
 /** IDX-77: the chat is continuing in a terminal. */
@@ -59,13 +68,13 @@ function permissionMeta(p: Permission): PermissionMeta | null {
 const COLUMNS = {
   title: 'title', titleSource: 'title_source', titleFull: 'title_full', status: 'status', providerSessionId: 'provider_session_id', model: 'model',
   permissionMode: 'permission_mode', lastError: 'last_error', updatedAt: 'updated_at', lastEventAt: 'last_event_at',
-  pinned: 'pinned', archived: 'archived', archivedAt: 'archived_at', archivedReason: 'archived_reason', profileId: 'profile_id', phoneAccess: 'phone_access',
+  chatOptions: 'chat_options', pinned: 'pinned', archived: 'archived', archivedAt: 'archived_at', archivedReason: 'archived_reason', profileId: 'profile_id', phoneAccess: 'phone_access',
 } as const;
 
 export type SessionPatch = { [K in keyof typeof COLUMNS]?: Session[K] | undefined };
 
 const toSqlValue = (v: unknown): string | number | null =>
-  v === undefined || v === null ? null : typeof v === 'boolean' ? (v ? 1 : 0) : (v as string | number);
+  v === undefined || v === null ? null : typeof v === 'boolean' ? (v ? 1 : 0) : typeof v === 'object' ? JSON.stringify(v) : (v as string | number);
 
 function toSession(r: SessionRow): Session {
   return {
@@ -81,6 +90,7 @@ function toSession(r: SessionRow): Session {
     ...(r.archived === 1 && r.archived_at ? { archivedAt: r.archived_at } : {}),
     ...(r.archived === 1 && r.archived_reason ? { archivedReason: r.archived_reason } : {}),
     ...(r.phone_access === null || r.phone_access === undefined ? {} : { phoneAccess: r.phone_access === 1 }),
+    ...(parseChatOptions(r.chat_options) ? { chatOptions: parseChatOptions(r.chat_options)! } : {}),
     ...(r.preview ? { preview: r.preview } : {}),
     ...(parseHandoff(r.handoff) ? { handoff: parseHandoff(r.handoff)! } : {}),
   };
@@ -122,10 +132,11 @@ export class SessionStore {
 
   insertSession(s: Session): void {
     this.db.prepare(`INSERT INTO sessions (id, project_id, profile_id, kind, title, status, provider_session_id, model,
-      permission_mode, last_error, created_at, updated_at, last_event_at, pinned, archived)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+      permission_mode, last_error, created_at, updated_at, last_event_at, pinned, archived, chat_options)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
       s.id, s.projectId, s.profileId, s.kind, s.title, s.status, s.providerSessionId ?? null, s.model ?? null,
       s.permissionMode ?? null, s.lastError ?? null, s.createdAt, s.updatedAt, s.lastEventAt, s.pinned ? 1 : 0, s.archived ? 1 : 0,
+      s.chatOptions && Object.keys(s.chatOptions).length > 0 ? JSON.stringify(s.chatOptions) : null,
     );
   }
 

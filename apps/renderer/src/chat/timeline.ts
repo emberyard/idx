@@ -340,8 +340,10 @@ function markRepeatedModels(out: TimelineItem[]): void {
   out.forEach((item, idx) => {
     const u = footerUsage(item);
     if (!u) return;
-    const same = u.model !== undefined && u.model === prev;
-    prev = u.model;
+    // ticket 202: a change of effort / fast mode / style brings the full footer back too.
+    const key = u.model === undefined ? undefined : `${u.model}|${u.effort ?? ''}|${u.fastMode ? 'fast' : ''}|${u.outputStyle ?? ''}`;
+    const same = key !== undefined && key === prev;
+    prev = key;
     if (!same) return;
     let quiet = quietCache.get(item);
     if (!quiet) {

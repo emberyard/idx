@@ -15,7 +15,8 @@ export type {
 } from '@idx/protocol/schemas';
 import type { View } from '@idx/protocol/schemas';
 export type { View };
-export type { ElicitationRequest, ElicitationAnswer } from '@idx/protocol/schemas';
+export type { ElicitationRequest, ElicitationAnswer, ChatOptions, EffortId } from '@idx/protocol/schemas';
+import type { ChatOptions, EffortId } from '@idx/protocol/schemas';
 import type { ElicitationAnswer as WireElicitationAnswer } from '@idx/protocol/schemas';
 import type { AccountInfo, FolderValidation, AccountSharing, AccountFolderState, RetiredFolder, AccountConfig, AccountDetails, AccountDiagnosis, AccountKind, AccountStatus, AccountUsage, Activity, Attention, ClaudeCheck, ClaudeDefaults, FileDiff, HostSettings, McpServer, Message, ModelInfo, Permission, PermissionDecision, PermissionMode, PhoneState, Profile, Project, SecretsStatus, Session, SessionSearchHit, ShellEnvStatus, SlashCommand, TerminalChat, GeminiCheck, YantraProject, RunningProcesses, RunningProcess, ReleaseResult } from '@idx/protocol/schemas';
 export type { AccountInfo, FolderValidation, AccountSharing, AccountFolderState, RetiredFolder, RunningProcesses, RunningProcess, ReleaseResult, AccountConfig, AccountDetails, AccountDiagnosis, AccountKind, AccountStatus, AccountUsage, ClaudeCheck, ClaudeDefaults, McpServer, PhoneState, SecretsStatus, SessionSearchHit, ShellEnvStatus, TerminalChat, GeminiCheck, YantraProject };
@@ -114,7 +115,7 @@ export interface RpcMap {
   'project.promote': { params: { projectId: string; destDir: string }; result: Project };
   /** A project-less chat: new sandbox + Claude session, in one host call. */
   'session.quickStart': {
-    params: { profileId?: string; permissionMode: PermissionMode; model?: string; firstPrompt?: string; meteredConsent?: boolean };
+    params: { profileId?: string; permissionMode: PermissionMode; model?: string; chatOptions?: ChatOptions; firstPrompt?: string; meteredConsent?: boolean };
     result: { project: Project; session: Session };
   };
   'settings.get': { params: Empty; result: HostSettings };
@@ -131,7 +132,7 @@ export interface RpcMap {
   /** One history page, oldest first; the cursor is the oldest loaded message (`beforeTs` + `beforeId`). */
   'session.messages': { params: { sessionId: string; beforeTs?: number; beforeId?: string; limit?: number }; result: { messages: Message[]; pendingPermissions: Permission[] } };
   'session.create': {
-    params: { projectId: string; profileId: string; kind: 'claude' | 'gemini'; permissionMode: PermissionMode; model?: string; meteredConsent?: boolean };
+    params: { projectId: string; profileId: string; kind: 'claude' | 'gemini'; permissionMode: PermissionMode; model?: string; chatOptions?: ChatOptions; meteredConsent?: boolean };
     result: Session;
   };
   'session.send': {
@@ -181,6 +182,9 @@ export interface RpcMap {
     result: void;
   };
   'session.setModel': { params: { sessionId: string; model: string }; result: void };
+  /** ticket 202: effort / fast mode / output style of a Claude chat; `null` clears one back to the CLI default. */
+  'session.setChatOptions': { params: { sessionId: string; effort?: EffortId | null; fastMode?: boolean | null; outputStyle?: string | null }; result: Session };
+  'session.chatOptionsInfo': { params: { sessionId: string }; result: { outputStyle?: string; availableOutputStyles: string[]; fastModeState?: 'off' | 'cooldown' | 'on'; fastModeDisabledReason?: string } };
   'session.setMode': { params: { sessionId: string; mode: PermissionMode }; result: void };
   'session.rename': { params: { sessionId: string; title: string }; result: Session };
   /** Stops the driver and hides the session (history is kept). */

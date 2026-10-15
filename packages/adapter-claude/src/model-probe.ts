@@ -18,10 +18,18 @@ export interface ModelProbeInput {
   query?: QueryFn | undefined;
 }
 
+/** ticket 202: what the CLI says about effort and fast mode for a model; nothing is assumed when it says nothing. */
+export const modelExtras = (m: ModelInfo): Pick<ModelOption, 'supportsEffort' | 'effortLevels' | 'supportsFastMode'> => ({
+  ...(m.supportsEffort === undefined ? {} : { supportsEffort: m.supportsEffort }),
+  ...(m.supportedEffortLevels === undefined ? {} : { effortLevels: m.supportedEffortLevels }),
+  ...(m.supportsFastMode === undefined ? {} : { supportsFastMode: m.supportsFastMode }),
+});
+
 /** SDK `ModelInfo` → contract `ModelOption` (same mapping as `ClaudeDriver.supportedModels`). */
 export function toModelOption(m: ModelInfo): ModelOption {
   return {
     value: m.value, displayName: m.displayName, description: m.description, supportsAutoMode: m.supportsAutoMode === true,
+    ...modelExtras(m),
     ...(m.resolvedModel === undefined ? {} : { resolvedModel: m.resolvedModel }),
   };
 }

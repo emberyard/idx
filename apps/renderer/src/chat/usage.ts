@@ -1,3 +1,4 @@
+import { CHAT_OPTIONS } from '#config';
 import type { Message, Part } from '../host/rpc';
 import { formatDuration, formatTokens, formatUsd } from '../lib/format';
 import { useIdx } from '../store/context';
@@ -15,10 +16,17 @@ export const hasCost = (u: Pick<Usage, 'costUsd' | 'totalCostUsd'>): boolean => 
  * line. ticket 147: the "≈ $" (the CLI's API-equivalent estimate) only for a metered account (API key, Bedrock, Vertex,
  * gateway): on a subscription the turn is included in the plan and a dollar figure would read like a bill.
  */
+/** ticket 202: "High effort · Fast" for the options a turn ran with; empty when none was chosen. */
+export function optionsText(u: Pick<Usage, 'effort' | 'fastMode' | 'outputStyle'>): string {
+  const level = u.effort === undefined ? undefined : CHAT_OPTIONS.effortLevels.find((l) => l.id === u.effort)?.label ?? u.effort;
+  return [level ? CHAT_OPTIONS.turnEffort(level) : '', u.fastMode ? CHAT_OPTIONS.turnFast : '', u.outputStyle ? CHAT_OPTIONS.turnStyle(CHAT_OPTIONS.styleLabel(u.outputStyle)) : ''].filter(Boolean).join(' · ');
+}
+
 export function usageLine(u: Usage, opts: { metered?: boolean | undefined; modelLabel?: string | undefined; omitTime?: boolean | undefined } = {}): string {
   const base = `${formatTokens(u.inputTokens)} in · ${formatTokens(u.outputTokens)} out${opts.omitTime ? '' : ` · ${formatDuration(u.durationMs)}`}`;
   const line = opts.metered === true && hasCost(u) ? `${base} · ≈ ${formatUsd(u.costUsd)}` : base;
-  return opts.modelLabel ? `${opts.modelLabel} · ${line}` : line;
+  const head = [opts.modelLabel, optionsText(u)].filter(Boolean).join(' · ');
+  return head ? `${head} · ${line}` : line;
 }
 
 /** ticket 187: the quiet repeat of a footer whose model is the same as the one before: "35 out · 2s" (cost still shown when metered). */

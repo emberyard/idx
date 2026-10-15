@@ -14,7 +14,7 @@ import type {
   ClaudeSessionDriver, DriverEvents, DriverFactory, DriverMessage, DriverPermission, DriverRegistry, SendInput, SessionDriver, StartOptions,
 } from '@idx/protocol/driver';
 import type {
-  AttentionKind, ElicitationAnswer, FileDiff, Message, ModelInfo, Permission, Project, PermissionDecision, PermissionMode, PermissionResolution, Session, SessionEvent, SessionKind,
+  AttentionKind, ChatOptions, EffortId, ElicitationAnswer, FileDiff, Message, ModelInfo, Permission, Project, PermissionDecision, PermissionMode, PermissionResolution, Session, SessionEvent, SessionKind,
   SessionStatus, UserInput, ReturnedMessage,
   SessionSearchHit, McpServer, ClaudeDefaults, HostSettings, PhoneState, TerminalChat, RewindMode, RewindPlan, RewindResult,
 } from '@idx/protocol/schemas';
@@ -137,6 +137,8 @@ export interface CreateSessionInput {
   title?: string | undefined;
   model?: string | undefined;
   permissionMode?: PermissionMode | undefined;
+  /** ticket 202: effort / fast mode / output style a Claude chat starts with. */
+  chatOptions?: ChatOptions | undefined;
   /** IDX-68: the user just confirmed this metered account for the project. */
   meteredConsent?: boolean | undefined;
   /** IDX-115: no CLI starts now (the chat opens in a terminal tab, which runs `claude --session-id`). */
@@ -335,6 +337,7 @@ export class SessionService {
       ...(input.model === undefined ? {} : { model: input.model }),
       // IDX-63: like a terminal `claude`, a new chat starts in the user's `permissions.defaultMode`.
       permissionMode: input.permissionMode ?? (input.kind === 'claude' ? this.claudeDefaults().permissionMode : null) ?? 'ask',
+      ...(input.kind === 'claude' && input.chatOptions && Object.keys(input.chatOptions).length > 0 ? { chatOptions: input.chatOptions } : {}),
       createdAt: now, updatedAt: now, lastEventAt: now, pinned: false, archived: false,
     };
     this.store.insertSession(session);
@@ -765,6 +768,31 @@ export class SessionService {
     const resolved = this.onPermissionResolved(id, permissionId, decision);
     if (!resolved) throw notFound('permission', permissionId);
     return resolved;
+  }
+
+  /**
+   * ticket 202: effort / fast mode / output style of a Claude chat. Kept on the chat (so a resume starts with them) and applied
+   * to the running CLI when there is one; `null` clears one back to the CLI's default. A chat with no CLI yet just records them.
+   */
+  async setChatOptions(id: string, o: { effort?: EffortId | null | undefined; fastMode?: boolean | null | undefined; outputStyle?: string | null | undefined }): Promise<Session> {
+    const session = this.get(id);
+    if (session.kind !== 'claude') throw conflict('Only Claude chats have these options');
+    const next: ChatOptions = { ...(session.chatOptions ?? {}) };
+    if (o.effort !== undefined) { if (o.effort === null) delete next.effort; else next.effort = o.effort; }
+    if (o.fastMode !== undefined) { if (o.fastMode === null || o.fastMode === false) delete next.fastMode; else next.fastMode = true; }
+    if (o.outputStyle !== undefined) { if (o.outputStyle === null) delete next.outputStyle; else next.outputStyle = o.outputStyle; }
+    const driver = this.usableDriver(id);
+    if (driver && isClaude(driver)) await driver.setChatOptions(o);
+    return this.update(id, { chatOptions: Object.keys(next).length > 0 ? next : undefined });
+  }
+
+  /** ticket 202: what the chat's CLI reports about styles and fast mode ({} until it has started). */
+  async chatOptionsInfo(id: string): Promise<{ outputStyle?: string | undefined; availableOutputStyles: string[]; fastModeState?: 'off' | 'cooldown' | 'on' | undefined; fastModeDisabledReason?: string | undefined }> {
+    this.get(id);
+    const driver = this.usableDriver(id);
+    if (!driver || !isClaude(driver)) return { availableOutputStyles: [] };
+    const i = await driver.chatOptionsInfo();
+    return { availableOutputStyles: i.availableOutputStyles, ...(i.outputStyle ? { outputStyle: i.outputStyle } : {}), ...(i.fastModeState ? { fastModeState: i.fastModeState } : {}), ...(i.fastModeDisabledReason ? { fastModeDisabledReason: i.fastModeDisabledReason } : {}) };
   }
 
   async setModel(id: string, model: string): Promise<Session> {
@@ -1291,6 +1319,7 @@ export class SessionService {
       title: o.title, status: 'idle',
       ...(source.model === undefined ? {} : { model: source.model }),
       ...(source.permissionMode === undefined ? {} : { permissionMode: source.permissionMode }),
+      ...(source.chatOptions === undefined ? {} : { chatOptions: source.chatOptions }),
       createdAt: now, updatedAt: now, lastEventAt: now, pinned: false, archived: false,
     };
     this.store.insertSession(session);
@@ -1706,6 +1735,7 @@ export class SessionService {
       cwd: project.path,
       mode: session.permissionMode ?? 'ask',
       ...(session.model === undefined ? {} : { model: session.model }),
+      ...(session.kind === 'claude' && session.chatOptions ? { chatOptions: session.chatOptions } : {}),
       profileEnv: {},
     };
     // IDX-63: thinking summaries like the terminal (`showThinkingSummaries`; summaries unless turned off).
@@ -1851,7 +1881,12 @@ export class SessionService {
       const model = p.model ?? chatModel;
       // ticket 166: the request stays beside the real model (the chip's value, an agent-picks alias included).
       const requestedModel = p.requestedModel ?? session.model ?? (session.kind === 'gemini' ? MODELS.autoAlias : MODELS.defaultAlias);
-      return { ...p, profileId: p.profileId ?? session.profileId, ...(model === undefined ? {} : { model }), ...(requestedModel === undefined ? {} : { requestedModel }) };
+      // ticket 202: the turn records the effort / fast mode / output style the chat had (Claude), only when one was chosen.
+      const co = session.kind === 'claude' ? session.chatOptions : undefined;
+      return { ...p, profileId: p.profileId ?? session.profileId, ...(model === undefined ? {} : { model }), ...(requestedModel === undefined ? {} : { requestedModel }),
+        ...(co?.effort === undefined || p.effort !== undefined ? {} : { effort: co.effort }),
+        ...(co?.fastMode !== true || p.fastMode !== undefined ? {} : { fastMode: true }),
+        ...(co?.outputStyle === undefined || co.outputStyle === 'default' || p.outputStyle !== undefined ? {} : { outputStyle: co.outputStyle }) };
     });
   }
 

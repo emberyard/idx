@@ -181,6 +181,8 @@ const T: Partial<Record<keyof RpcMap, Translator>> = {
     }),
     result: ok,
   },
+  'session.setChatOptions': { params: (p: { sessionId: string; effort?: string | null; fastMode?: boolean | null; outputStyle?: string | null }) => ({ id: p.sessionId, ...(p.effort !== undefined ? { effort: p.effort } : {}), ...(p.fastMode !== undefined ? { fastMode: p.fastMode } : {}), ...(p.outputStyle !== undefined ? { outputStyle: p.outputStyle } : {}) }) },
+  'session.chatOptionsInfo': { params: (p: { sessionId: string }) => ({ id: p.sessionId }) },
   'session.setModel': { params: (p: { sessionId: string; model: string }) => ({ id: p.sessionId, model: p.model }), result: ok },
   'session.setMode': { params: (p: { sessionId: string; mode: string }) => ({ id: p.sessionId, mode: p.mode }), result: ok },
   'session.rename': { params: (p: { sessionId: string; title: string }) => ({ id: p.sessionId, title: p.title }) },

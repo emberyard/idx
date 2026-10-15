@@ -1,6 +1,6 @@
 import { CLAUDE_CLI, GEMINI_CLI, LIFECYCLE, RENDERER, REWIND, SIDEBAR_NAV } from '#config';
 import { markChatSwitch } from '../obs/obs';
-import type { Project, RewindMode, RewindResult, Session } from '../host/rpc';
+import type { ChatOptions, EffortId, Project, RewindMode, RewindResult, Session } from '../host/rpc';
 import type { AttachmentRef, HostClient, PanelTab, PermissionAnswerExtra, PermissionDecision, PermissionMode, PhoneState, SendDelivery, TerminalChat } from '../host/rpc';
 import { type DockedView, preload, type ViewSpec } from '../host/preload';
 import { claudeNotFoundDetail, cliNotFound } from '../host/client';
@@ -13,6 +13,7 @@ import { type ChatSurface, surfaceForProject, usePrefs } from '../theme/prefs';
 import { chatTerminalTab } from '../chat/ChatTerminal';
 import { isAntigravity, profileForProject, rememberProfile, sortProfiles } from './profiles';
 import { preferredModel, rememberModel } from '../composer/modelPrefs';
+import { chatOptionsForProject, rememberChatOptions } from '../composer/chatOptionsPrefs';
 import { closePanelTab, type CloseStep, type FocusPane, nextClose } from './closeFocused';
 import { applyManualOrder, moveWithin, pruneManual, type MoveTo } from '../sidebar/manualOrder';
 import { byPinRank, closesOnArchive, focusedProjectId, isListedProject, isQuickChat, isSandbox, nextAttention, poppedSession, projectChats, projectLabel, sessionLabel, selectActiveSessionId, stripOrder, windowPlaces } from './selectors';
@@ -208,6 +209,8 @@ export interface Actions {
   answerPermission(sessionId: string, permissionId: string, decision: PermissionDecision, extra?: PermissionAnswerExtra): Promise<void>;
   setModel(model: string): Promise<void>;
   setMode(mode: PermissionMode): Promise<void>;
+  /** ticket 202: effort / fast mode / output style of the open chat (or the draft); `null` = the CLI default. Remembered per project. */
+  setChatOptions(change: { effort?: EffortId | null; fastMode?: boolean | null; outputStyle?: string | null }): Promise<void>;
   setDraftProfile(profileId: string): void;
   /** ticket 68: reload accounts after Settings ▸ Accounts changed one. */
   refreshProfiles(): Promise<void>;
@@ -313,9 +316,9 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
    * ticket 166: what a new chat's chips start at: the account last used in this project (else Settings), that agent's model
    * last used here, the mode last used here. Nothing comes from another chat: this is memory per project, not the chat in front.
    */
-  const draftDefaults = (s: ReturnType<typeof get>, projectId: string | null): Pick<Draft, 'profileId' | 'model' | 'mode'> => {
+  const draftDefaults = (s: ReturnType<typeof get>, projectId: string | null): Pick<Draft, 'profileId' | 'model' | 'mode' | 'chatOptions'> => {
     const profileId = profileForProject(s.profiles, projectId) ?? s.draft.profileId;
-    return { profileId, model: preferredModel(projectId, s.profiles.find((p) => p.id === profileId)?.provider), mode: modeForProject(projectId) };
+    return { profileId, chatOptions: chatOptionsForProject(projectId), model: preferredModel(projectId, s.profiles.find((p) => p.id === profileId)?.provider), mode: modeForProject(projectId) };
   };
 
   /** Projects whose blank composer was opened on purpose (New chat): its first send starts a new chat, never continues a quick chat's only one. */
@@ -451,6 +454,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         kind,
         permissionMode: agy ? 'ask' : s.draft.mode,
         ...(s.draft.model && !agy ? { model: s.draft.model } : {}),
+        ...(kind === 'claude' && !agy && s.draft.chatOptions && Object.keys(s.draft.chatOptions).length > 0 ? { chatOptions: s.draft.chatOptions } : {}),
         // ticket 115: no SDK process: the terminal's `claude --session-id` starts the conversation.
         ...(inTerminal ? { deferStart: true } : {}),
       });
@@ -517,6 +521,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         ...(draft.profileId ? { profileId: draft.profileId } : {}),
         ...(draft.profileId && draft.consentFor === draft.profileId ? { meteredConsent: true } : {}),
         ...(draft.model ? { model: draft.model } : {}),
+        ...(draft.chatOptions && Object.keys(draft.chatOptions).length > 0 && draft.profileId && get().profiles.find((p) => p.id === draft.profileId)?.provider !== 'gemini' ? { chatOptions: draft.chatOptions } : {}),
       });
       set((st) => ({
         projects: { ...st.projects, [project.id]: project },
@@ -1478,6 +1483,29 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       // ticket 166: a started chat's pick counts once the CLI took it (a refusal leaves the chat's model, with a toast saying so).
       const ok = await client.call('session.setModel', { sessionId, model }).then(() => true, (e: unknown) => { fail("Couldn't switch model")(e); return false; });
       if (ok) remember();
+    },
+    async setChatOptions(change) {
+      const st = get();
+      const sessionId = selectActiveSessionId(st);
+      const projectId = st.activeProjectId;
+      // Draft or chat, the project remembers the choice for its next new chat.
+      const merged = (base: ChatOptions | undefined): ChatOptions => {
+        const next: ChatOptions = { ...(base ?? {}) };
+        if (change.effort !== undefined) { if (change.effort === null) delete next.effort; else next.effort = change.effort; }
+        if (change.fastMode !== undefined) { if (change.fastMode === null || change.fastMode === false) delete next.fastMode; else next.fastMode = true; }
+        if (change.outputStyle !== undefined) { if (change.outputStyle === null) delete next.outputStyle; else next.outputStyle = change.outputStyle; }
+        return next;
+      };
+      if (!sessionId) {
+        const next = merged(st.draft.chatOptions);
+        set((s) => ({ draft: { ...s.draft, chatOptions: Object.keys(next).length > 0 ? next : undefined } }));
+        rememberChatOptions(projectId, next);
+        return;
+      }
+      const session = await client.call('session.setChatOptions', { sessionId, ...change }).catch((e: unknown) => { fail("Couldn't change that setting")(e); return null; });
+      if (!session) return;
+      set((s) => ({ sessions: { ...s.sessions, [session.id]: session } }));
+      rememberChatOptions(projectId, session.chatOptions ?? {});
     },
     async setMode(mode) {
       // Always use Bypass: switching a running session is for that session only; the next new one still starts in Bypass.

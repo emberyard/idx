@@ -397,7 +397,7 @@ export class AccountService {
   recordModels(id: string, list: ModelInfo[], source: 'cli' | 'acp', modes?: readonly string[]): void {
     if (list.length === 0 || !this.d.meta) return;
     const keep = modes && modes.length > 0 ? [...modes] : this.d.meta.get(id).models?.modes;
-    this.d.meta.patch(id, { models: { list, source, at: this.d.now(), ...(keep ? { modes: keep } : {}) } });
+    this.d.meta.patch(id, { models: { list, source, at: this.d.now(), v: ACCOUNTS.usage.modelsSchema, ...(keep ? { modes: keep } : {}) } });
   }
 
   /** IDX-98: an account's sign-in changed: its remembered list may belong to the old one. */
@@ -452,7 +452,7 @@ export class AccountService {
       if (ACCOUNT_KIND_INFO[kind].agent === 'antigravity') continue; // never started in the background: agy talks to Google
       if (kind === 'claude-default' || kind === 'claude-custom' || kind === 'claude-bedrock' || kind === 'claude-vertex') continue;
       const cached = this.d.meta?.get(p.id).models;
-      if (cached && this.d.now() - cached.at < ACCOUNTS.usage.modelsTtlMs) continue;
+      if (cached && cached.v === ACCOUNTS.usage.modelsSchema && this.d.now() - cached.at < ACCOUNTS.usage.modelsTtlMs) continue;
       await (ACCOUNT_KIND_INFO[kind].provider === 'gemini' ? this.#probeGemini(p.id) : this.#probeClaude(p.id));
     }
   }
@@ -476,7 +476,7 @@ export class AccountService {
       const ids = [...new Set([c.model, c.opusModel, c.sonnetModel, c.haikuModel].filter((v): v is string => typeof v === 'string' && v.trim() !== ''))];
       return { models: configured(ids), source: 'configured', ...(ids.length ? {} : { detail: 'No model ids saved; the CLI picks its default. Add them under Advanced.' }) };
     }
-    const fresh = (c: { at: number } | undefined): boolean => c !== undefined && this.d.now() - c.at < ACCOUNTS.usage.modelsTtlMs;
+    const fresh = (c: { at: number; v?: number | undefined } | undefined): boolean => c !== undefined && c.v === ACCOUNTS.usage.modelsSchema && this.d.now() - c.at < ACCOUNTS.usage.modelsTtlMs;
     const read = () => this.d.meta?.get(id).models;
     const gemini = ACCOUNT_KIND_INFO[kind].provider === 'gemini';
     const refresh = (): Promise<void> => (gemini ? this.#probeGemini(id) : this.#probeClaude(id));
@@ -756,6 +756,9 @@ const GEMINI_METHOD: Record<string, string> = { 'api-key': 'API key', 'google-lo
 const toInfo = (m: ModelOption): ModelInfo => ({
   value: m.value, displayName: m.displayName, ...(m.description ? { description: m.description } : {}),
   ...(m.resolvedModel ? { resolvedModel: m.resolvedModel } : {}),
+  ...(m.supportsEffort === undefined ? {} : { supportsEffort: m.supportsEffort }),
+  ...(m.effortLevels === undefined ? {} : { effortLevels: m.effortLevels }),
+  ...(m.supportsFastMode === undefined ? {} : { supportsFastMode: m.supportsFastMode }),
 });
 
 /** Model ids from a /v1/models (`data[].id`), Ollama /api/tags (`models[].name`) or similar answer. */
