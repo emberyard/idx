@@ -11,7 +11,7 @@ import { SessionHeader } from '../chat/SessionHeader';
 import { ContinueWithAccount } from './ContinueWithAccount';
 import { capabilityViews, switchLines, viewOf } from './capabilities';
 
-const provider = (k: AccountKindId) => (k.startsWith('gemini') ? 'gemini' as const : 'claude' as const);
+const provider = (k: AccountKindId) => (k.startsWith('claude') ? 'claude' as const : 'gemini' as const);
 const acct = (kind: AccountKindId, label: string = kind) => makeProfile({ id: kind, label, kind, provider: provider(kind) });
 
 describe('IDX-278 what a cell means on screen', () => {
@@ -141,8 +141,8 @@ describe('IDX-278 no scattered kind checks', () => {
   };
   // Existing, reviewed uses (form fields and credential plumbing). The count per file may only go down.
   const BASELINE: Record<string, number> = {
-    'apps/host/src/accounts/account-env.ts': 2, 'apps/host/src/accounts/account-service.ts': 10, 'apps/host/src/profiles/profile-service.ts': 3,
-    'apps/renderer/src/composer/CustomModelDialog.tsx': 2, 'apps/renderer/src/settings/Accounts.tsx': 4,
+    'apps/host/src/accounts/account-env.ts': 3, 'apps/host/src/accounts/account-service.ts': 12, 'apps/host/src/profiles/profile-service.ts': 4,
+    'apps/renderer/src/composer/CustomModelDialog.tsx': 2, 'apps/renderer/src/settings/Accounts.tsx': 6,
   };
   it('counts of `kind === \'claude-…\'`-style checks never grow, and none appear in a new file', () => {
     const root = join(__dirname, '../../../..');

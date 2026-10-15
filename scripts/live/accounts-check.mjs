@@ -111,6 +111,12 @@ try {
   // ---- IDX-277: the folder is shown on the row (Reveal is never clicked here: it would open Finder on a real screen)
   check('the row shows its folder with Reveal in Finder, Copy path and the facts', await inRow(`(() => { const f = row.querySelector('[data-testid=account-folder]'); return !!f && f.querySelector('[data-testid=account-folder-path]')?.innerText === ${JSON.stringify(a.folder)} && /Made by IDX/.test(f.innerText) && /Reveal in Finder/.test(f.innerText) && /Copy path/.test(f.innerText) && /last checked/.test(f.innerText); })()`), await inRow(`row.querySelector('[data-testid=account-folder]')?.innerText ?? 'none'`));
 
+  // ---- IDX-278: the capability fold reads the one table (a subscription login: every feature on, flat plan, plan meters not a tokens line)
+  await clickInRow('^What this account can do');
+  const fold = await until('capability fold', () => inRow(`row.querySelector('[data-testid=capability-fold]')?.innerText.replace(/\\s+/g, ' ') ?? null`), 4000).catch(() => null);
+  check('the row lists what the account can do from the table (flat plan, five features, none greyed)', !!fold && /Flat plan/.test(fold) && /Phone access/.test(fold) && /Routines/.test(fold) && (await inRow(`row.querySelectorAll('[data-capability][aria-disabled=true]').length === 0 && row.querySelectorAll('[data-capability]').length === 5`)) === true, fold);
+  check('a subscription account shows no tokens-and-cost line in place of its plan meters', (await inRow(`!row.querySelector('[data-testid=usage-style-note]')`)) === true);
+
   // ---- removing an account closes its sign-in
   scenario({ login: 'succeed', delayMs: 30000 });
   await clickInRow('^Signed in: Claude account 2');
