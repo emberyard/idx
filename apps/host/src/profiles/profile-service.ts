@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, statSync } from 'node:fs';
+import { stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { ACCOUNTS, ACCOUNT_KIND_INFO, ACCOUNT_KINDS, ANTIGRAVITY, SECRETS, type AccountKindId } from '@idx/protocol/config';
-import type { AccountConfig, Profile, Provider, RetiredFolder } from '@idx/protocol/schemas';
+import type { AccountConfig, FolderValidation, Profile, Provider, RetiredFolder } from '@idx/protocol/schemas';
 import { geminiDefaultsLayer, type ShareMode } from '../accounts/share-setup.js';
-import { deleteFolderFiles, folderInUse, folderSize, relation, samePlace, unsafeToDelete } from '../accounts/account-folders.js';
+import { deleteFolderFiles, folderInUse, folderNames, folderSize, relation, samePlace, unsafeToDelete } from '../accounts/account-folders.js';
 import { accountFolder, buildAccountEnv, geminiAuthTypeFor, meteredAccount, missingConfig, type LaunchEnv } from '../accounts/account-env.js';
 import type { HostDeps } from '../context.js';
 import { conflict, notFound } from '../errors.js';
@@ -154,7 +155,7 @@ export class ProfileService {
     if (!info.addable) throw conflict(`${info.label} is built in and cannot be added again`);
     const cleaned = this.cleanConfig(config);
     this.guardLabel(label);
-    this.guardFolder(info.provider, cleaned);
+    await this.guardFolder(info.provider, cleaned);
     if (Object.keys(cleaned).some(isSecretField)) await this.secrets.whenUnlocked(SECRETS.saveWaitMs);
     const id = randomUUID();
     this.deps.db.transaction(() => {
@@ -189,7 +190,7 @@ export class ProfileService {
       if (v !== null && v.trim() !== '') checkEnum(k, v.trim());
     }
     if (patch.label !== undefined && patch.label.trim() !== '' && patch.label.trim() !== current.label) this.guardLabel(patch.label, id);
-    this.guardFolder(current.provider, Object.fromEntries(Object.entries(config).filter((e): e is [string, string] => e[1] !== null && e[1].trim() !== '').map(([k, v]) => [k, v.trim()])), id);
+    await this.guardFolder(current.provider, Object.fromEntries(Object.entries(config).filter((e): e is [string, string] => e[1] !== null && e[1].trim() !== '').map(([k, v]) => [k, v.trim()])), id);
     if (Object.entries(config).some(([k, v]) => v !== null && v.trim() !== '' && isSecretField(k))) await this.secrets.whenUnlocked(SECRETS.saveWaitMs);
     this.deps.db.transaction(() => {
       const r = this.row(id);
@@ -485,15 +486,27 @@ export class ProfileService {
   }
 
   /**
-   * IDX-274: one sign-in folder belongs to one account. A folder typed under Advanced must not be another account's
-   * folder, nor the one the built-in "your setup" account already uses (that would be the same login twice).
+   * Ticket 281: the checks for a folder the user already has, as a table (exists and is a folder, looks like a CLI folder, not the
+   * default setup, not inside or holding another folder in use, not used by another account here, not in use by a running CLI).
+   * Names and times only. A `block` stops the account being saved; a `warn` explains and allows.
    */
-  private guardFolder(provider: Provider, config: Record<string, string>, selfId?: string): void {
-    const typed = provider === 'claude' ? config.configDir : config.geminiHome;
-    if (typed === undefined || typed.trim() === '') return;
+  async validateFolder(provider: Provider, typed: string, selfId?: string): Promise<FolderValidation> {
+    const V = ACCOUNTS.validate.copy;
     const home = this.opts.home ?? homedir();
     const env = this.opts.env ?? process.env;
-    const want = samePlace(typed.trim(), home);
+    const path = samePlace(typed.trim(), home);
+    const checks: FolderValidation['checks'] = [];
+    const st = await stat(path).catch(() => undefined);
+    if (!st) checks.push({ id: 'exists', state: 'block', text: V.missing });
+    else if (!st.isDirectory()) checks.push({ id: 'exists', state: 'block', text: V.notFolder });
+    else {
+      checks.push({ id: 'exists', state: 'ok', text: V.exists });
+      const names = await folderNames(path);
+      const markers = provider === 'claude' ? ACCOUNTS.folder.looksLike.claude : ACCOUNTS.folder.looksLike.gemini;
+      if (names.length === 0) checks.push({ id: 'looks', state: 'ok', text: V.empty });
+      else if (names.some((n) => markers.includes(n))) checks.push({ id: 'looks', state: 'ok', text: provider === 'claude' ? V.looksClaude : V.looksGemini });
+      else checks.push({ id: 'looks', state: 'warn', text: V.looksOther(provider === 'claude' ? 'Claude Code' : 'Gemini') });
+    }
     const dflt = provider === 'claude'
       ? env[ACCOUNTS.env.claudeConfigDir]?.trim() || join(home, ACCOUNTS.claudeDefaultConfigRelative)
       : env[ACCOUNTS.env.geminiHome]?.trim() || home;
@@ -505,13 +518,28 @@ export class ProfileService {
       if (a.id === selfId || a.provider !== provider || a.id === defaultId || !a.folder) continue;
       owners.push({ label: a.label, place: samePlace(a.folder, home) });
     }
-    const clash = owners.find((o) => o.place === want);
-    if (clash) throw conflict(ACCOUNTS.copy.duplicateFolder(clash.label));
-    // IDX-277: inside, or holding, another account's folder (or the default setup's own folder) is the same trouble in disguise.
+    const clash = owners.find((o) => o.place === path);
+    // The default setup's own folder (for Gemini the `.gemini` inside its home) and anything inside or holding it.
     const defaultRoot = samePlace(provider === 'claude' ? dflt : join(dflt, '.gemini'), home);
-    if (def && selfId !== def.id && relation(want, defaultRoot) !== 'apart') throw conflict(ACCOUNTS.copy.folderIsDefault(def.label));
-    const nested = owners.find((o) => o.label !== def?.label && relation(want, o.place) !== 'apart');
-    if (nested) throw conflict(ACCOUNTS.copy.folderNested(nested.label));
+    if (clash) checks.push({ id: 'free', state: 'block', text: ACCOUNTS.copy.duplicateFolder(clash.label) });
+    else if (def && selfId !== def.id && relation(path, defaultRoot) !== 'apart') checks.push({ id: 'free', state: 'block', text: ACCOUNTS.copy.folderIsDefault(def.label) });
+    else {
+      const nested = owners.find((o) => o.label !== def?.label && relation(path, o.place) !== 'apart');
+      if (nested) checks.push({ id: 'free', state: 'block', text: ACCOUNTS.copy.folderNested(nested.label) });
+      else checks.push({ id: 'free', state: 'ok', text: `${V.notDefault} ${V.free}` });
+    }
+    if (st?.isDirectory() && await folderInUse(provider, path)) checks.push({ id: 'in-use', state: 'warn', text: V.inUse });
+    return { path, ok: !checks.some((c) => c.state === 'block'), checks };
+  }
+
+  /** IDX-274: one sign-in folder belongs to one account; a folder the user names must pass `validateFolder` (a block refuses it). */
+  private async guardFolder(provider: Provider, config: Record<string, string>, selfId?: string): Promise<void> {
+    const typed = provider === 'claude' ? config.configDir : config.geminiHome;
+    if (typed === undefined || typed.trim() === '') return;
+    const checks = (await this.validateFolder(provider, typed, selfId)).checks;
+    // Whose folder it is says more than that it is missing, so that block is reported first.
+    const block = checks.find((c) => c.state === 'block' && c.id === 'free') ?? checks.find((c) => c.state === 'block');
+    if (block) throw conflict(block.text);
   }
 
   private cleanConfig(config: Partial<AccountConfig>): Record<string, string> {

@@ -87,15 +87,18 @@ describe('IDX-277: already-used detection', () => {
     const alt = join(home, 'alt');
     mkdirSync(alt, { recursive: true });
     await profiles.create('claude-subscription', 'Alt', { configDir: alt });
+    mkdirSync(join(alt, 'deeper'));
     await expect(profiles.create('claude-subscription', 'Inside', { configDir: join(alt, 'deeper') })).rejects.toThrow(/inside, or holds, the folder of "Alt"/);
     await expect(profiles.create('claude-subscription', 'Holds', { configDir: home })).rejects.toThrow(/your default setup \(Personal\)/);
     await expect(profiles.create('claude-subscription', 'Inside default', { configDir: join(home, '.claude', 'projects') })).rejects.toThrow(/your default setup \(Personal\)/);
     // Next to them is fine.
+    mkdirSync(join(home, 'alt2'));
     await expect(profiles.create('claude-subscription', 'Beside', { configDir: join(home, 'alt2') })).resolves.toMatchObject({ folderOrigin: 'adopted' });
   });
 
   it('a Gemini home may sit anywhere in your home but not be the default home', async () => {
     const { profiles, home } = setup();
+    mkdirSync(join(home, 'gemini-work'));
     await expect(profiles.create('gemini-google', 'G1', { geminiHome: join(home, 'gemini-work') })).resolves.toMatchObject({ folderOrigin: 'adopted' });
     await expect(profiles.create('gemini-google', 'G2', { geminiHome: home })).rejects.toThrow(/already used by "Gemini"/);
   });

@@ -131,9 +131,10 @@ describe('ProfileService accounts', () => {
     expect(readlinkSync(join(sub.folder!, 'projects'))).toBe(join(home, '.claude', 'projects'));
     const g = await profiles.create('gemini-google', 'School');
     expect(readlinkSync(join(g.folder!, '.gemini', 'tmp'))).toBe(join(home, '.gemini', 'tmp'));
+    mkdirSync(join(home, '.claude-alt'), { recursive: true }); // ticket 281: an existing folder has to exist
     const existing = await profiles.create('claude-subscription', 'Mine', { configDir: join(home, '.claude-alt') });
     expect(existing.folder).toBe(join(home, '.claude-alt'));
-    expect(() => lstatSync(join(home, '.claude-alt'))).toThrow(); // never created or linked by IDX
+    expect(readdirSync(join(home, '.claude-alt'))).toEqual([]); // nothing created or linked in it by IDX
   });
 
   it('v9 migration: a Gemini profile\'s saved key becomes a metered account; chats keep it and their projects keep a confirm', () => {

@@ -10,7 +10,7 @@
 //   the window checks by itself -> "Signed in as second@example.com" -> a failing login ends with a plain reason + Retry;
 //   a slow status shows Timed out + Retry; Diagnose lists the facts; removing an account closes its sign-in.
 // Exit 0 only when every check passes.
-import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until } from './lib.mjs';
@@ -40,6 +40,16 @@ try {
   const err = (p) => host.call('account.create', p).then(() => null, (e) => String(e.message));
   check('a second "Personal" is refused', /already have an account called "Personal"/.test((await err({ kind: 'claude-subscription', label: 'personal', config: {} })) ?? ''));
   check('the same folder twice is refused', /already used by "Claude account 2"/.test((await err({ kind: 'claude-subscription', label: 'Again', config: { configDir: a.folder } })) ?? ''));
+  // ticket 281: Use an existing folder is checked before it is taken
+  const mine = join(DIR, 'my-claude-folder');
+  mkdirSync(join(mine, 'projects'), { recursive: true });
+  const vf = (path) => host.call('account.validateFolder', { provider: 'claude', path });
+  check('validate: a folder that does not exist is blocked', (await vf(join(DIR, 'nope'))).ok === false);
+  check('validate: your default ~/.claude (scratch HOME) is blocked', (await vf(join(DIR, 'home', '.claude'))).ok === false);
+  check('validate: a folder another account uses is blocked, naming it', /Claude account 2/.test(JSON.stringify(await vf(a.folder))));
+  const okv = await vf(mine);
+  check('validate: a real Claude-looking folder passes with the "used as it is" table', okv.ok === true && okv.checks.some((c) => c.id === 'looks' && c.state === 'ok'));
+  check('validate: checking wrote nothing into the folder', readdirSync(mine).join() === 'projects');
   check('the account folder exists with its row', existsSync(a.folder) && (await host.call('profile.list', {})).some((p) => p.id === a.id));
 
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
