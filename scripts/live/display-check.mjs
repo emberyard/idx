@@ -32,7 +32,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { AUDIT, CATS } from './layout-audit.mjs';
-import { ROOT, hostRpc, launch, log, rendererFor, results, sleep, until } from './lib.mjs';
+import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, step, stallWatch, until } from './lib.mjs';
 import { CHAT_WIDTH, LAYOUT, MIN_TARGET_PX, MIN_TEXT_PX } from '../../packages/protocol/src/config.ts';
 import { size as TOKEN_SIZE } from '../../packages/tokens/src/tokens.ts';
 
@@ -227,7 +227,10 @@ const msgs = (sid, startTs) => {
 };
 
 let run;
+// IDX-273: a run that gets no answer from the app for STALL_MS fails by step name, kills its own scratch processes and exits 3 (it used to hang).
+stallWatch(Number(process.env.IDX_LIVE_STALL_MS ?? 240000), async () => { console.error('app output tail:', run?.output().slice(-1500)); try { run?.app.kill('SIGKILL'); } catch { /* gone */ } killLeftovers(DIR); });
 try {
+  step('launch and seed');
   run = await launch(DIR, PORTS, ENV);
   let host = await hostRpc(DIR);
   const { mkdirSync: mk, writeFileSync: wf } = await import('node:fs');
@@ -338,6 +341,7 @@ try {
   const layoutAudit = () => M.eval('JSON.stringify({ out: window.__la(), menus: [...document.querySelectorAll("[role=menu]")].map((m) => { const b = m.getBoundingClientRect(); return b.width > 0 && !(b.left >= -1 && b.right <= innerWidth + 1 && b.bottom <= innerHeight + 1 && b.top >= 0); }).filter(Boolean).length })').then(JSON.parse)
     .then((r) => CATS.filter((c) => c !== 'glass').flatMap((c) => [...new Set(r.out[c])].slice(0, 2).map((x) => `${c}: ${x}`)));
 
+  step('repeat audit self-test');
   // IDX-230 self-test: the repeat audit must see a repeat. Two copies of one phrase are put into the top bar and the composer of the
   // real chat view; REPEATS has to name it (and name nothing before). Otherwise a quietly broken audit would pass every screen.
   await reset(); await openChat('chat-claude');
@@ -363,6 +367,7 @@ try {
           for (const [screen, go, opt] of SCREENS) {
             if (ONLY_SCREENS && !ONLY_SCREENS.includes(screen)) continue;
             if (Date.now() - lastProgress > 60000) { lastProgress = Date.now(); log(`progress: ${Math.round((Date.now() - t0) / 60000)} min in, at ${id} ${screen}, ${list.filter((r) => r.ok).length} pass / ${list.filter((r) => !r.ok).length} fail so far`); }
+            step(`screens: ${id} ${screen}`);
             await reset(); await go().catch((e) => log('screen step failed', screen, String(e).slice(0, 120))); await settleOverlay();
             const m = await M.eval(MEASURE).catch((e) => ({ error: String(e) }));
             all[id][screen] = m;
@@ -405,6 +410,7 @@ try {
   }
   await setTheme('dark');
 
+  step('narrow drawer');
   // The Settings list in a narrow window is a drawer over the page: choosing a section (or Back to chats) must close it, or it
   // covers the controls of the page it just opened ('covered: button[Rename ...] under nav[Settings]'). Fast: 720x480 only.
   if (OTHER_SECTIONS && (!ONLY_SCREENS || ONLY_SCREENS.includes('settings-drawer'))) {
@@ -427,6 +433,7 @@ try {
   }
   if (flag('--matrix-only')) throw MATRIX_ONLY;
 
+  step('shortcut tip toast');
   // Shortcut-tip toast (IDX-218): a tip must never cover the composer's Send / Attach row, in short windows too.
   if (OTHER_SECTIONS) {
     await M.send('Emulation.setDeviceMetricsOverride', { width: 0, height: 0, deviceScaleFactor: 1, mobile: false });
@@ -462,6 +469,7 @@ try {
     await reset();
   }
 
+  step('chat columns');
   // Chat columns (ticket 217): 1, 2 and 3 columns of one project, two live sessions at once, Claude and Gemini together, keys,
   // focus, menus, approvals, remembered per window, and the width plan. Wide windows only keep columns that stay >= LAYOUT.columns.minWidth.
   const COLS = LAYOUT.columns;
@@ -630,6 +638,7 @@ try {
     check('columns: renderer heap after 3 streaming columns stays under 400 MB', heap1 === 0 || heap1 < 400 * 1024 * 1024, { before: Math.round(heap0 / 1048576), after: Math.round(heap1 / 1048576) });
   }
 
+  step('chat width');
   // Chat width (ticket 231): Auto / Narrow / Medium / Wide / Full. Every width x window size x sidebars x columns x theme is measured on
   // the real DOM; then the header button, the key, the palette, per-project memory and the window override are driven for real.
   if (!SWEEP_ONLY) {
@@ -809,6 +818,7 @@ try {
     await reset();
   }
 
+  step('display size behaviour');
   // Display size behaviour (ticket 211): Auto by width, keys, the setting, per window.
   const zoomNow = () => M.eval('outerWidth / innerWidth');
   const setWin = async (w, h) => { await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:${w},height:${h}})`); await sleep(900); };
@@ -835,6 +845,7 @@ try {
   await reset();
   }
 
+  step('continuous sweep');
   // Continuous sweep (ticket 211): the window dragged through every width in 80px steps (16:9 from 720x480 to 3840x2160), then
   // every height in 80px steps at a fixed width, on three screens, at DPR 1 and 2 (every 4th step at DPR 2). Each size audits the
   // real layout (page scroll, off-screen content, clipped text, spill, overlap, squeezed or covered controls) and menu anchoring.
@@ -863,6 +874,7 @@ try {
       for (const dpr of i % 4 === 0 ? [1, 2] : [1]) {
         await M.send('Emulation.setDeviceMetricsOverride', { width: 0, height: 0, deviceScaleFactor: dpr, mobile: false });
         for (const [name, go] of SWEEP_SCREENS) {
+          step(`sweep: ${name} ${w}x${h}@${dpr}`);
           await reset(); await go().catch(() => undefined);
           if (await click('^Turn off all hints$')) await sleep(250); // a shortcut tip is a toast over the composer: not the layout under test
           await M.eval(`document.querySelectorAll('[role=status] button[aria-label=Dismiss]').forEach((b) => b.click())`); await sleep(350); // and so is the "hints are off" toast it leaves
