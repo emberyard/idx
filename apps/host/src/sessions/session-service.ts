@@ -740,6 +740,14 @@ export class SessionService {
     await driver.stopTask(taskId);
   }
 
+  /** ticket 200: send the running foreground task (or all of them) to the background, like Ctrl+B in the terminal. */
+  async moveToBackground(id: string, toolUseId?: string): Promise<boolean> {
+    this.get(id);
+    const driver = this.requireLive(id);
+    if (!isClaude(driver)) throw conflict('Only Claude chats run tasks');
+    return driver.moveToBackground(toolUseId);
+  }
+
   /**
    * RPC `{ decision, message?, answers?, mode? }` → contract `PermissionAnswer`. `message` is a deny's reason,
    * `answers` an AskUserQuestion reply, `mode` a plan approval's switch (IDX-64): the driver sends it to the SDK

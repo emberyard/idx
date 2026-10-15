@@ -16,6 +16,10 @@
 //   202: the effort chip shows only for the model that supports it with the levels it lists; picking one is sent to the CLI as
 //        apply_flag_settings (session only), kept on the chat and remembered for the project; Fast mode and Output style are in the chat
 //        menu; a new chat starts the CLI with --effort; the finished turn's footer says the effort.
+//   200: a foreground shell task shows in the header tray; "Move to the background" sends the SDK's backgroundTasks request, the
+//        task then reads "Shell · background" and the turn goes on; the Needs-you rail counts the tasks of a working chat.
+//   243: the agent keeps a checklist with TaskCreate / TaskUpdate; the header shows "To-do 1/2" naming the item in hand, its list says each
+//        status in words, and the thread reads "Add to checklist" instead of a tool id.
 // Exit 0 only when every check passes.
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -196,6 +200,36 @@ try {
   await send(d2, 'x');
   await calm(d2);
   check('202: a chat created with an effort starts the CLI with --effort low', clog().some((e) => e.event === 'start' && Array.isArray(e.args) && e.args.includes('--effort') && e.args[e.args.indexOf('--effort') + 1] === 'low'), clog().filter((e) => e.event === 'start').map((e) => e.args).slice(-2));
+
+  // ---------- 200. Background tasks ----------
+  const t1 = await chat();
+  await openChat(t1.id);
+  await send(t1, '!task');
+  const badge = await until('running badge', () => q('[data-testid=running-badge]'), 15000).catch(() => null);
+  check('200: a running task shows in the header tray badge', !!badge && /Running · 1/.test(badge), badge);
+  await M.eval(`document.querySelector('[data-testid=running-badge]').click()`);
+  await until('tray', () => M.eval(`!!document.querySelector('[role=dialog][aria-label="Tasks of this chat"] [data-task=bg1]')`), 5000);
+  check('200: the foreground task offers "Move to the background"', await M.eval(`!![...document.querySelectorAll('[data-task=bg1] button')].find((b) => /to the background/.test(b.getAttribute('aria-label') ?? ''))`));
+  await M.eval(`[...document.querySelectorAll('[data-task=bg1] button')].find((b) => /to the background/.test(b.getAttribute('aria-label') ?? '')).click()`);
+  check('200: the CLI got background_tasks for that tool call', !!(await until('bg request', () => clog().find((e) => e.event === 'background_tasks' && e.toolUseId === 'toolu_bg1'), 8000).catch(() => null)));
+  await calm(t1);
+  check('200: the turn went on (the chat is calm) and the task now reads background', await M.eval(`/Shell · background/.test(document.querySelector('[data-task=bg1]')?.innerText ?? '')`));
+  check('200: the button is gone once it runs in the background', !(await M.eval(`!![...document.querySelectorAll('[data-task=bg1] button')].find((b) => /to the background/.test(b.getAttribute('aria-label') ?? ''))`)));
+
+  // ---------- 243. Checklist from the task tools ----------
+  const k = await chat();
+  await openChat(k.id);
+  await send(k, '!todo');
+  await calm(k);
+  const chk = await until('checklist chip', () => q('[data-testid=checklist-chip]'), 10000).catch(() => null);
+  check('243: the header chip shows the checklist progress "To-do 1/2"', chk === 'To-do 1/2', chk);
+  check('243: the chip names the item in hand (aria label)', (await M.eval(`document.querySelector('[data-testid=checklist-chip]')?.getAttribute('aria-label')`)) === 'To-do 1/2. Now: Fix the bug');
+  await M.eval(`document.querySelector('[data-testid=checklist-chip]').click()`);
+  const listText = await until('checklist list', () => q('[role=dialog][aria-label="Checklist of this chat"]'), 4000).catch(() => null);
+  check('243: its list says each item and its status in words', !!listText && /Read the code/.test(listText) && /Fixing the bug/.test(listText), listText);
+  await pressKey('Escape', 'Escape', 27);
+  const stored = (await host.call('session.messages', { id: k.id })).messages.flatMap((m) => m.parts).filter((p) => p.type === 'tool_result' && p.data?.task);
+  check('243: the structured task result was kept on the tool result', stored.length === 2 && stored[0].data.task.id === '1', stored.length);
 } catch (e) {
   check('script ran to the end', false, String(e.stack ?? e).slice(0, 600));
 } finally {

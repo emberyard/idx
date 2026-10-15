@@ -1,9 +1,11 @@
-import { ELICITATION, LAYOUT, RENDERER } from '#config';
+import { CHECKLIST, ELICITATION, LAYOUT, RENDERER } from '#config';
 import { MessageCircleQuestion, ShieldAlert } from 'lucide-react';
 import { useMemo } from 'react';
 import type { Permission, Session } from '../host/rpc';
 import { toolSummary } from '../chat/tools';
-import { formatAge } from '../lib/format';
+import { chatTasks } from '../chat/timeline';
+import { chatChecklist } from '../chat/checklist';
+import { formatAge, plural } from '../lib/format';
 import { useNow } from '../lib/useNow';
 import { useActions, useIdx } from '../store/context';
 import { projectSessions, sessionLabel } from '../store/selectors';
@@ -78,7 +80,13 @@ export function RailBody({ waiting, working, compact = false }: { waiting: reado
 function WorkingRow({ session }: { session: Session }) {
   const actions = useActions();
   const activity = useIdx((s) => s.activity[session.id]);
-  const detail = activity?.kind === 'compacting' ? 'Compacting the conversation' : activity?.kind === 'retry' ? `Retrying (${activity.attempt}/${activity.maxRetries})` : 'Working';
+  // ticket 200: what runs behind this chat (subagents, shells, monitors), counted from its task rows; the whole list is in the chat's header.
+  const messages = useIdx((s) => s.messages[session.id]);
+  const running = useMemo(() => (messages ? chatTasks(messages).filter((t) => t.status === 'running').length : 0), [messages]);
+  // ticket 243: the item of the agent's own checklist it is on now, with how far along it is.
+  const checklist = useMemo(() => (messages ? chatChecklist(messages) : null), [messages]);
+  const now = checklist?.current ? `${checklist.current.activeText ?? checklist.current.text} (${CHECKLIST.count(checklist.done, checklist.items.length)})` : null;
+  const detail = activity?.kind === 'compacting' ? 'Compacting the conversation' : activity?.kind === 'retry' ? `Retrying (${activity.attempt}/${activity.maxRetries})` : now ? CHECKLIST.working(now) : running > 0 ? `Working · ${plural(running, 'task')} running` : 'Working';
   return (
     <button type="button" onClick={() => actions.showChat(session.id)} aria-label={`Show ${sessionLabel(session)}`}
       className="flex min-h-row-slim min-w-0 items-center gap-2 rounded-md px-2 py-1 text-left transition-quick hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">

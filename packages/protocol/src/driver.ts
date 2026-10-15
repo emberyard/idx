@@ -21,7 +21,7 @@ export type Part =
   | { type: 'text'; text: string }
   | { type: 'image'; path: string }
   | { type: 'tool_use'; id: string; name: string; input: unknown }
-  | { type: 'tool_result'; id: string; output: string; isError: boolean }
+  | { type: 'tool_result'; id: string; output: string; isError: boolean; /** ticket 243 */ data?: unknown }
   | { type: 'thinking'; text: string }
   | { type: 'worked'; durationMs: number; toolCount: number }
   /** IDX-30: tokens, time and cost of the turn (see schemas UsagePart). */
@@ -313,6 +313,11 @@ export interface ClaudeSessionDriver extends SessionDriver {
   setRemoteControl(enabled: boolean, name?: string | undefined): Promise<RemoteControlInfo>;
   /** IDX-62: stop one running task (SDK `stopTask`); a task_notification with status 'stopped' follows. */
   stopTask(taskId: string): Promise<void>;
+  /**
+   * ticket 200: SDK `backgroundTasks(toolUseId?)`, the Ctrl+B of the terminal: the running foreground task (or every one) keeps going in the
+   * background and the turn continues. True when at least one was moved. Throws when background tasks are switched off for the chat.
+   */
+  moveToBackground(toolUseId?: string | undefined): Promise<boolean>;
 }
 
 /** How the host instantiates drivers; adapters are registered by kind. */

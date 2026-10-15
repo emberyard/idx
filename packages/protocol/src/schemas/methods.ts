@@ -305,6 +305,8 @@ export const methods = {
   /** IDX-63: open a terminal chat in IDX (its history is read from the transcript; the next send continues it). */
   'session.importTerminal': { params: z.object({ projectId: ProjectId, providerSessionId: Id, permissionMode: PermissionMode.optional() }), result: Session },
   /** IDX-62: stop one running task of the chat (a subagent, a background shell or monitor). Claude chats only. */
+  /** ticket 200: SDK backgroundTasks(): a running foreground task (or all) continues in the background, like Ctrl+B. `moved: false` = it was not running in the foreground. */
+  'session.moveToBackground': { params: z.object({ id: Id, toolUseId: z.string().min(1).optional() }), result: z.object({ moved: z.boolean() }) },
   'session.stopTask': { params: z.object({ id: Id, taskId: Id }), result: Ok },
   /**
    * Maps to the driver contract's `PermissionAnswer`. `message`: a deny's reason (Claude reads it). `answers`:

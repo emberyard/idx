@@ -3,6 +3,7 @@ import type {
   SDKSystemMessage, SDKUserMessage, SDKUserMessageReplay, SlashCommand,
 } from '@anthropic-ai/claude-agent-sdk';
 import type { DriverMessage, InitInfo, Part } from '@idx/protocol/driver';
+import { CHECKLIST } from '@idx/protocol/config';
 import { ActivityMapper, type ActivityEvent } from './activity.js';
 
 export type MapperEvent =
@@ -48,6 +49,19 @@ export function stringifyToolOutput(content: unknown): string {
     .map((b) => (isObj(b) && b.type === 'text' && typeof b.text === 'string' ? b.text : isObj(b) && b.type === 'image' ? '[image]' : ''))
     .filter((s) => s.length > 0)
     .join('\n');
+}
+
+/**
+ * ticket 243: the structured result of a task tool (sdk-tools.d.ts TaskCreateOutput `{ task }`, TaskGetOutput `{ task }`, TaskListOutput
+ * `{ tasks }`), kept so the checklist never has to parse prose. By shape, not by tool name; small objects only.
+ */
+export function taskFacts(toolUseResult: unknown): unknown {
+  if (!isObj(toolUseResult) || !('task' in toolUseResult || 'tasks' in toolUseResult)) return undefined;
+  try {
+    return JSON.stringify(toolUseResult).length <= CHECKLIST.dataMaxChars ? toolUseResult : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 export function toolResultBlocks(content: unknown): Array<{ id: string; output: string; isError: boolean }> {
@@ -186,7 +200,7 @@ export class TranscriptMapper {
     for (const b of blocks) {
       events.push({ kind: 'message', message: {
         id: `tool:${b.id}`, sessionId: this.#sessionId, role: 'tool', ts: this.#now(),
-        parts: [{ type: 'tool_result', id: b.id, output: b.output, isError: b.isError }],
+        parts: [{ type: 'tool_result', id: b.id, output: b.output, isError: b.isError, ...(blocks.length === 1 && taskFacts(msg.tool_use_result) !== undefined ? { data: taskFacts(msg.tool_use_result) } : {}) }],
         ...(parent === null ? {} : { parentToolUseId: parent }),
       } });
       events.push({

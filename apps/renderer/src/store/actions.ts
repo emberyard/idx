@@ -206,6 +206,8 @@ export interface Actions {
   setPhoneAccess(sessionId: string, enabled: boolean): Promise<void>;
   /** ticket 62: stop one task (subagent, background shell, monitor) of a chat. */
   stopTask(sessionId: string, taskId: string): Promise<void>;
+  /** ticket 200: Ctrl+B for a running foreground task (or every one when `toolUseId` is omitted). True when something moved. */
+  moveToBackground(sessionId: string, toolUseId?: string): Promise<boolean>;
   answerPermission(sessionId: string, permissionId: string, decision: PermissionDecision, extra?: PermissionAnswerExtra): Promise<void>;
   setModel(model: string): Promise<void>;
   setMode(mode: PermissionMode): Promise<void>;
@@ -1470,6 +1472,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         fail(enabled ? "Couldn't turn on phone access" : "Couldn't turn off phone access")(e);
       }
     },
+    moveToBackground: (sessionId, toolUseId) => client.call('session.moveToBackground', { sessionId, ...(toolUseId ? { toolUseId } : {}) }).then((r) => r.moved, (e: unknown) => { fail("Couldn't move it to the background")(e); return false; }),
     stopTask: (sessionId, taskId) => client.call('session.stopTask', { sessionId, taskId }).catch(fail("Couldn't stop the task")),
     answerPermission: (sessionId, permissionId, decision, extra = {}) =>
       client.call('session.answerPermission', { sessionId, permissionId, decision, ...extra }).catch(fail("Answer wasn't delivered")),

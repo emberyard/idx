@@ -14,7 +14,7 @@ export function toolIcon(name: string): LucideIcon {
   if (name === 'Agent' || name === 'Task') return Bot;
   if (name === 'ExitPlanMode') return ClipboardList;
   if (name === 'AskUserQuestion') return MessageCircleQuestion;
-  if (name === 'TodoWrite') return ListChecks;
+  if (name === 'TodoWrite' || name === 'write_todos' || ['TaskCreate', 'TaskUpdate', 'TaskList', 'TaskGet'].includes(name)) return ListChecks;
   if (mcpName(name)) return Plug;
   return Wrench;
 }
