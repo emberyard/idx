@@ -102,7 +102,7 @@ try {
     tu(p + '-t2', 'Read', { file_path: '/repo/src/count.ts' }),
     tu(p + '-t3', 'Edit', { file_path: '/repo/src/count.ts', old_string: 'i <= n', new_string: 'i < n' }),
     tu(p + '-t4', 'Edit', { file_path: '/repo/src/count.test.ts', old_string: 'toBe(4)', new_string: 'toBe(3)' }),
-    tu(p + '-t5', 'Bash', { command: 'pnpm test', description: 'Run the tests again' }),
+    tu(p + '-t5', 'Bash', { command: 'pnpm build', description: 'Build it' }),
     tu(p + '-t6', 'Agent', { subagent_type: 'Explore', description: 'Look for other loops', prompt: 'find loops' }),
   ]);
   msg(cid, 'tool:' + p + '-t1', 'tool', [tr(p + '-t1', 'Exit code 1\n3 tests failed: count.test.ts', true)]);
