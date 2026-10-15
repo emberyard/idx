@@ -30,7 +30,7 @@ pnpm workspace (`apps/*`, `packages/*`, `packages/salvage/*`). Everything below 
 - macOS on Apple Silicon.
 - Node 22 (`.nvmrc`). With nvm: `export PATH="$HOME/.nvm/versions/node/v22.22.2/bin:$PATH"`.
 - pnpm 12. The exact version is in the root `package.json` `packageManager` field (`corepack enable` picks it up).
-- Claude Code CLI (verified against 2.1.295 / 2.1.296), already logged in (`claude` once in a terminal). IDX finds it from Settings ▸ Claude Code path, `$IDX_CLAUDE_PATH`, your login-shell PATH, then the usual install folders (`~/.local/bin/claude` for the native installer).
+- Claude Code CLI (verified against 2.1.283 to 2.1.296; Agent SDK 0.3.299), already logged in (`claude` once in a terminal). IDX finds it from Settings ▸ Claude Code path, `$IDX_CLAUDE_PATH`, your login-shell PATH, then the usual install folders (`~/.local/bin/claude` for the native installer).
 - Optional: `gemini` CLI (API-key or company plans; Google ended free personal use in the CLI on 18 Jun 2026) or `agy` (Antigravity; chat view only for business accounts, personal logins stay in the terminal). Agents and tests never run a real sign-in; they use the fake CLIs in `scripts/live`.
 
 ```sh
@@ -79,6 +79,11 @@ bump the version. When the fixes for a release are merged, one bump PR (titled w
 `IDX-215 Release v0.1.22: version bump`) changes `version` in every `package.json` and the status line in `CLAUDE.md`,
 and is squash-merged like any other PR.
 
+0. Check the CLIs we drive: `pnpm check:harness-versions` prints the pinned Agent SDK and the verified Claude Code, Gemini CLI and
+   Antigravity (`agy`) versions next to the latest on npm / GitHub (read-only; `--strict` exits 1 when a latest stable is newer).
+   A newer release is a prompt to re-verify (gate plus the live harnesses with the fake drivers), then bump in its own small PR
+   (SDK pin in `packages/adapter-claude/package.json`, `HARNESS_VERIFIED` and `GEMINI_CLI.verified` in `packages/protocol/src/config.ts`
+   with a recorded fixture for a new Gemini max). A release under a day old is refused by pnpm's `minimumReleaseAge`; wait or pin the previous one.
 1. In the bump PR, set `version` in every `package.json` (the Release workflow fails if `apps/desktop` differs from the tag).
 2. Wait for CI on the squash commit on `main` to finish green (the `gate` check).
 3. Tag that commit and push the tag: `git tag v<version> <sha> && git push origin v<version>`.

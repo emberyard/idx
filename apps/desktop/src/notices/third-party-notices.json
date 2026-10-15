@@ -3,14 +3,14 @@
  "packages": [
   {
    "name": "@anthropic-ai/claude-agent-sdk",
-   "version": "0.3.296",
+   "version": "0.3.299",
    "license": "Proprietary",
    "repository": "https://github.com/anthropics/claude-agent-sdk-typescript",
    "licenseText": "© Anthropic PBC. All rights reserved. Use is subject to the Legal Agreements outlined here: https://code.claude.com/docs/en/legal-and-compliance."
   },
   {
    "name": "@anthropic-ai/claude-agent-sdk-darwin-arm64",
-   "version": "0.3.296",
+   "version": "0.3.299",
    "license": "Proprietary",
    "repository": "",
    "licenseText": "© Anthropic PBC. All rights reserved. Use is subject to the Legal Agreements outlined here: https://code.claude.com/docs/en/legal-and-compliance.",

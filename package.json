@@ -13,6 +13,7 @@
     "build": "pnpm -r --if-present build",
     "lint": "pnpm -r --if-present lint",
     "dev": "pnpm --filter @idx/desktop dev",
+    "check:harness-versions": "node scripts/check-harness-versions.mjs",
     "live:switch": "node scripts/live/switch-test.mjs",
     "live:rewind": "node scripts/live/rewind-check.mjs",
     "live:draft": "node --no-warnings scripts/live/draft-check.mjs",
