@@ -22,7 +22,7 @@ const GLYPH: Record<Exclude<AttentionItem['kind'], 'done'>, { kind: GlyphKind; l
 const RAIL_EXPANDED_MAX = LIST_CAPS.railExpandedRows * LISTS.rowPx.compact;
 
 /**
- * IDX-295 NEEDS YOU: every chat waiting on you (approval, question, error) in every project and every quick chat, oldest first,
+ * ticket 295 NEEDS YOU: every chat waiting on you (approval, question, error) in every project and every quick chat, oldest first,
  * each row opens that chat. Only there when something waits. (The chat also keeps its own dot in its project's list.)
  */
 export function NeedsYouRail() {

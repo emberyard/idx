@@ -293,7 +293,7 @@ export const focusedProjectId = (s: Pick<IdxState, 'dedicatedProjectId' | 'windo
   s.dedicatedProjectId && s.windowProjectIds.includes(s.dedicatedProjectId) && s.projects[s.dedicatedProjectId] && !s.projects[s.dedicatedProjectId]!.archived ? s.dedicatedProjectId : null;
 
 /**
- * IDX-295 "This project": the project in front in this window (its own window's project, else the strip's active one). A quick chat
+ * ticket 295 "This project": the project in front in this window (its own window's project, else the strip's active one). A quick chat
  * has no project list, and Home has none in front: null, and the sidebar shows only the project list.
  */
 export const thisProjectId = (s: Pick<IdxState, 'dedicatedProjectId' | 'windowProjectIds' | 'projects' | 'activeProjectId'>): string | null => {

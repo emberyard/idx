@@ -54,7 +54,7 @@ export function ProjectRow({ project, now, pin }: { project: Project; now: numbe
     if (e.altKey) { void actions.bringProjectHere(project.id); return; }
     void actions.openChat(project.id);
   };
-  // IDX-295: a closed line = status dot (Needs you / Working / Idle, hover says which), name, chats waiting on you, time.
+  // ticket 295: a closed line = status dot (Needs you / Working / Idle, hover says which), name, chats waiting on you, time.
   const dot = glyphFor(summary.status === 'waiting' ? 'needs_you' : summary.status === 'working' ? 'working' : 'idle');
   if (renaming) {
     return (

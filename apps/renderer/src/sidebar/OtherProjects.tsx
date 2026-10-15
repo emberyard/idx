@@ -10,7 +10,7 @@ import { ProjectRow } from './ProjectRow';
 import { useStableOrder } from './stableOrder';
 
 /**
- * IDX-295 OTHER PROJECTS (PROJECTS when no project is in front): every project but the one in "This project", one closed line each
+ * ticket 295 OTHER PROJECTS (PROJECTS when no project is in front): every project but the one in "This project", one closed line each
  * (status dot, chats waiting on you, time). Pinned projects first in their manual order, then the active ones (open in any window,
  * waiting, working, or used in the last `LISTS.activeDays` days; capped). A fold: collapse it when you only want the project you are
  * in. A row opens that project through the one open rule (focus the window that has it, else here); the chevron opens its chats in place.

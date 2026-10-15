@@ -17,7 +17,7 @@ import { SessionRow } from './SessionRow';
 import { useStableOrder } from './stableOrder';
 
 /**
- * IDX-295 THIS PROJECT: the project in front, always open and visually apart from the rest: its name in the header (the ⋯ is
+ * ticket 295 THIS PROJECT: the project in front, always open and visually apart from the rest: its name in the header (the ⋯ is
  * its menu), then pinned chats, recent chats (working, waiting, the one in front, or used lately; the rest are one
  * "All N chats" away) and New chat in this project. A project's own window passes `header={false}` (its switcher is the header).
  * Rows never move under the pointer (stableOrder.ts).
