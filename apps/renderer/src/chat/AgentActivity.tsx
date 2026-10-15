@@ -76,6 +76,8 @@ function SubagentCardImpl({ item, sessionId }: { item: AgentItem; sessionId: str
           </Button>
         ) : null}
       </div>
+      {/* ticket 248: a failed subagent says so on its closed header, not only inside. */}
+      {state.glyph === 'error' && !open ? <p data-testid="subagent-error" className="truncate px-2 pb-1.5 pl-8 text-xs text-error-foreground">{task?.error ?? call.output?.split('\n')[0] ?? 'Failed'}</p> : null}
       {liveLine && !open ? <p data-testid="subagent-live" className="truncate px-2 pb-1.5 pl-8 text-xs text-muted-foreground">{liveLine}</p> : null}
       {open ? (
         <div {...fold.panelProps} className="border-t border-border/60 px-2 pb-2 pl-8 pt-1">
