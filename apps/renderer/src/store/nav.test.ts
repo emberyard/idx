@@ -88,7 +88,7 @@ describe('ticket 66: navigation state persists per window', () => {
     expect(navFromSaved(null)).toEqual(DEFAULT_NAV);
   });
 
-  it('every nav change is persisted, and opening a project expands it', async () => {
+  it('every nav change is persisted, and opening a project leaves the expanded list alone (it is This project)', async () => {
     const store = createIdxStore('w1', {
       projects: { p1: makeProject({ id: 'p1', kind: 'repo' }), p2: makeProject({ id: 'p2', kind: 'repo' }) },
       boot: ready, draft: { model: null, mode: 'ask', profileId: 'personal' },
@@ -100,7 +100,7 @@ describe('ticket 66: navigation state persists per window', () => {
       layout: expect.objectContaining({ nav: { expanded: ['p2'], quickOpen: true, quickAll: false, homeSort: 'name', homeFilter: 'id' } }),
     }));
     await actions.openProject('p1');
-    expect(store.getState().nav.expanded).toEqual(['p2', 'p1']);
+    expect(store.getState().nav.expanded).toEqual(['p2']);
     actions.goHome();
     expect(pm().persistWindow).toHaveBeenLastCalledWith(expect.objectContaining({ activeProjectId: null }));
     actions.dispose();

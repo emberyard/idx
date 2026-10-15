@@ -1144,6 +1144,29 @@ export const LISTS = {
 } as const;
 
 /**
+ * IDX-295 sidebar navigation: the sections, in order. Needs you (only when something waits, across every project) ->
+ * This project (the one in front: pinned chats, recent chats, New chat) -> Other projects (one closed line each, a fold) ->
+ * Quick chats (a fold). Words live here so the sidebar, the help text and the live checks agree.
+ */
+export const SIDEBAR_NAV = {
+  copy: {
+    needsYou: 'Needs you',
+    thisProject: 'This project',
+    otherProjects: 'Other projects',
+    /** The same list when no project is in front (Home): there is no "other". */
+    projects: 'Projects',
+    quickChats: 'Quick chats',
+    archived: 'Archived',
+    collapseAll: 'Collapse all',
+    expandAll: 'Expand all',
+    listOptions: 'Project list options',
+    needsYouRow: (n: number) => `${n} waiting on you`,
+  },
+  /** Waiting chats listed before "Show all N" (the section never grows the sidebar past this). */
+  needsYouRows: 5,
+} as const;
+
+/**
  * IDX-76 caps for the lists outside the sidebar and project browser (⌘K, Waiting on you, terminal and browser tab
  * strips, Accounts, Diagnostics errors). A list over its cap shows "Show all N"; one over `filterOver` gets a filter box.
  */

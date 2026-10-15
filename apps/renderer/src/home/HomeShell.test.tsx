@@ -2,7 +2,6 @@ import { act, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { makeAttention, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
-import { NeedsYouRail } from '../sidebar/NeedsYouRail';
 import { Sidebar } from '../sidebar/Sidebar';
 import { ProjectStrip } from '../shell/ProjectStrip';
 
@@ -17,17 +16,17 @@ const attention = [makeAttention({ sessionId: 's1', projectId: 'p1', kind: 'perm
 
 describe('the shell on Home (IDX-25)', () => {
   it('the sidebar collapses to the Needs-you rail: urgent items from every project, no session list, no project header', () => {
-    renderWithIdx(<Sidebar rail={<NeedsYouRail />} />, { state: { activeProjectId: null, windowProjectIds: ['p1', 'p2'], projects, sessions, attention } });
+    renderWithIdx(<Sidebar />, { state: { activeProjectId: null, windowProjectIds: ['p1', 'p2'], projects, sessions, attention } });
     const nav = screen.getByRole('navigation', { name: 'Sidebar' });
     expect(nav).toHaveAttribute('data-home');
-    expect(within(nav).getByRole('region', { name: 'Waiting on you' })).toHaveTextContent('Allow Bash?');
+    expect(within(nav).getByRole('region', { name: 'Needs you' })).toHaveTextContent('Allow Bash?');
     expect(within(nav).queryByRole('button', { name: 'New chat in this project' })).toBeNull();
     expect(within(nav).queryByText('Fix login')).toBeNull();
     expect(within(nav).queryByText(/No sessions|Open a project/)).toBeNull();
     expect(within(nav).getByRole('button', { name: 'Settings' })).toBeInTheDocument();
   });
   it('clicking a rail item leaves Home for that session', async () => {
-    const { user, store } = renderWithIdx(<Sidebar rail={<NeedsYouRail />} />, { state: { activeProjectId: null, windowProjectIds: ['p1'], projects, sessions, attention } });
+    const { user, store } = renderWithIdx(<Sidebar />, { state: { activeProjectId: null, windowProjectIds: ['p1'], projects, sessions, attention } });
     await user.click(screen.getByRole('button', { name: /Allow Bash/ }));
     expect(store.getState().activeProjectId).toBe('p1');
     expect(store.getState().activeSessionByProject.p1).toBe('s1');

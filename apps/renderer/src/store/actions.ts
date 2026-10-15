@@ -328,8 +328,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   const openProject = async (projectId: string) => {
     set((s) => ({
       activeProjectId: projectId,
-      // ticket 66: the project in front is expanded in the sidebar (a quick chat has no list to expand).
-      ...(!isQuickChat(s.projects[projectId]) && !s.nav.expanded.includes(projectId) ? { nav: { ...s.nav, expanded: [...s.nav.expanded, projectId] } } : {}),
+      // IDX-295: the project in front is the sidebar's "This project" (always open); it is not added to the expanded list of Other projects.
       view: 'chat',
       draft: { ...s.draft, ...draftDefaults(s, projectId) },
       // A quick chat joins the window only while in front; it never gets a strip tab (a sandbox project does).
