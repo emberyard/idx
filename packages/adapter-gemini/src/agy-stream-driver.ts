@@ -156,7 +156,7 @@ export class AgyStreamDriver implements SessionDriver {
     const p = this.#pendingRetry
     if (!p || p.id !== permissionId) return
     this.#pendingRetry = null
-    this.events.emit('permissionResolved', { id: permissionId, resolvedAs: answer.decision })
+    this.events.emit('permissionResolved', { id: permissionId, resolvedAs: answer.decision === 'elicitation' ? 'cancelled' : answer.decision })
     if (answer.decision === 'deny') { this.#setStatus('done'); return }
     if (answer.decision === 'always') this.#alwaysSkip = true
     this.#retrySkip = true

@@ -14,7 +14,7 @@ import type {
   ClaudeSessionDriver, DriverEvents, DriverFactory, DriverMessage, DriverPermission, DriverRegistry, SendInput, SessionDriver, StartOptions,
 } from '@idx/protocol/driver';
 import type {
-  AttentionKind, FileDiff, Message, ModelInfo, Permission, Project, PermissionDecision, PermissionMode, PermissionResolution, Session, SessionEvent, SessionKind,
+  AttentionKind, ElicitationAnswer, FileDiff, Message, ModelInfo, Permission, Project, PermissionDecision, PermissionMode, PermissionResolution, Session, SessionEvent, SessionKind,
   SessionStatus, UserInput, ReturnedMessage,
   SessionSearchHit, McpServer, ClaudeDefaults, HostSettings, PhoneState, TerminalChat, RewindMode, RewindPlan, RewindResult,
 } from '@idx/protocol/schemas';
@@ -239,6 +239,8 @@ export interface AnswerExtra {
   message?: string | undefined;
   answers?: Record<string, string | string[]> | undefined;
   mode?: PermissionMode | undefined;
+  /** IDX-234: the reply to an MCP elicitation. */
+  elicitation?: ElicitationAnswer | undefined;
 }
 
 export class SessionService {
@@ -724,6 +726,14 @@ export class SessionService {
     if (!permission || permission.sessionId !== id) throw notFound('permission', permissionId);
     if (permission.resolvedAs !== undefined) throw conflict('Permission already answered');
     const driver = this.requireLive(id);
+    if (permission.elicitation !== undefined) {
+      // IDX-234: accept needs the reply object; decline / cancel close it. Nothing else can answer an elicitation.
+      const e = extra.elicitation ?? { action: decision === 'allow' ? 'accept' as const : 'decline' as const };
+      driver.answerPermission(permissionId, { decision: 'elicitation', action: e.action, ...(e.content ? { content: e.content } : {}) });
+      const done = this.onPermissionResolved(id, permissionId, e.action === 'accept' ? 'allow' : e.action === 'decline' ? 'deny' : 'cancelled');
+      if (!done) throw notFound('permission', permissionId);
+      return done;
+    }
     driver.answerPermission(permissionId, decision === 'deny'
       ? { decision, ...(extra.message ? { message: extra.message } : {}) }
       : decision === 'allow'
@@ -1883,11 +1893,13 @@ export class SessionService {
       ...(p.displayName === undefined ? {} : { displayName: p.displayName }),
       ...(p.blockedPath === undefined ? {} : { blockedPath: p.blockedPath }),
       ...(p.decisionReason === undefined ? {} : { decisionReason: p.decisionReason }),
+      ...(p.elicitation === undefined ? {} : { elicitation: p.elicitation }),
     };
     this.store.insertPermission(permission);
     // ticket 190: the judge decides whether this waits, counts down or is answered at once; a failure never blocks the card.
     let plan: { autoAllowAt?: number } = {};
-    try { plan = this.deps.approvals?.plan(sessionId, permission) ?? {}; } catch (err) { this.deps.log(`approvals plan failed for ${sessionId}`, err); }
+    // IDX-234: an MCP elicitation is never judged, timed out or auto-answered: only the person answers it.
+    try { if (permission.elicitation === undefined) plan = this.deps.approvals?.plan(sessionId, permission) ?? {}; } catch (err) { this.deps.log(`approvals plan failed for ${sessionId}`, err); }
     this.emit(sessionId, { type: 'permission', permission: plan.autoAllowAt === undefined ? permission : { ...permission, autoAllowAt: plan.autoAllowAt } });
     this.setStatus(sessionId, 'needs_you', { attention: 'permission' });
   }

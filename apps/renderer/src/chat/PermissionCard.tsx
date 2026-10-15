@@ -7,6 +7,7 @@ import { isEditableTarget } from '../lib/dom';
 import { useActions, useIdx } from '../store/context';
 import { useClaudeDefaults } from '../store/claudeDefaults';
 import { Button, Kbd, StatusGlyph } from '../ui';
+import { ElicitationCard } from './ElicitationCard';
 import { LazyMarkdown as Markdown } from './LazyMarkdown';
 import { EditDiff, KeyValueView } from './ToolStep';
 import { EDIT_TOOLS, mcpName, parseQuestions, type Question, str, toolTitle } from './toolSteps';
@@ -84,7 +85,7 @@ export function ReasonBox({ label, placeholder, submitLabel, onSubmit, onClose, 
   );
 }
 
-function CardShell({ label, tone, icon, title, enter, sessionId, children }: {
+export function CardShell({ label, tone, icon, title, enter, sessionId, children }: {
   label: string; tone: 'warning' | 'neutral'; icon: ReactNode; title: ReactNode; enter: boolean; sessionId?: string; children: ReactNode;
 }) {
   return (
@@ -131,6 +132,7 @@ function PermissionBody({ permission }: { permission: Permission }) {
 /** `enter`: the request arrived live (ticket 61), so it rises in once; one already waiting when the chat opens is just there. */
 export function PermissionCard({ permission, active, enter: enterProp = false }: { permission: Permission; active: boolean; enter?: boolean }) {
   const [enter] = useState(enterProp);
+  if (permission.elicitation !== undefined) return <ElicitationCard permission={permission} active={active} enter={enter} />;
   if (permission.tool === 'ExitPlanMode') return <PlanCard permission={permission} active={active} enter={enter} />;
   if (permission.isQuestion === true || permission.tool === 'AskUserQuestion') return <QuestionCard permission={permission} active={active} enter={enter} />;
   return <ToolPermissionCard permission={permission} active={active} enter={enter} />;

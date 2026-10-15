@@ -644,6 +644,49 @@ export function claudeClientApp(hostVersion: string): string {
  * `PermissionResult.message`; plan approval switches the mode the way the terminal's plan prompt does
  * (permission-modes docs, "Review and approve a plan").
  */
+/**
+ * IDX-234 MCP elicitation: an MCP server asks the user for input mid-turn (form fields, or a URL to open). The SDK's
+ * `onElicitation` callback (sdk.d.ts 0.3.299 `OnElicitation`, `ElicitationRequest`: serverName, message, mode 'form'|'url',
+ * url, elicitationId, requestedSchema; result = MCP `ElicitResult`: action accept|decline|cancel + content of
+ * string|number|boolean|string[]) is the only way to answer; with no handler the SDK declines on its own. It is carried as a
+ * pending Permission whose `tool` is this sentinel, so it persists, shows in the Needs-you rail and works in columns like an
+ * approval, but the smart-approval judge and "Allow once" never touch it: only the person answers.
+ */
+export const ELICITATION = {
+  tool: 'mcp-elicitation',
+  /** A form with more fields than this is shown with the first ones and a note (a schema this big is not a form). */
+  maxFields: 30,
+  /** Field names that look like a secret: masked, with a warning (MCP spec, elicitation: servers MUST NOT ask for secrets in a form). */
+  secretNamePattern: 'pass(word|phrase)?|secret|token|api[-_ ]?key|credential',
+  /** Text answers are capped (MCP strings are bounded by the server's schema; this is the UI ceiling). */
+  textMaxChars: 4000,
+  /** A choice list longer than this becomes a select; shorter, radio buttons. */
+  radioMax: 4,
+  copy: {
+    title: (server: string) => `${server} needs some information`,
+    titleUrl: (server: string) => `${server} wants you to open a page`,
+    from: (server: string) => `From the ${server} tool server`,
+    submit: 'Submit',
+    decline: 'Decline',
+    cancel: 'Cancel',
+    declineHint: 'Tells the server you do not want to answer.',
+    cancelHint: 'Closes this without answering; the server may ask again.',
+    openPage: 'Open in my browser',
+    urlConsent: `Nothing opens until you choose. The page opens in your browser, never inside ${PRODUCT_NAME}, and ${PRODUCT_NAME} does not read it.`,
+    urlWarnIdn: 'This address uses unusual characters (it can imitate another site). Check it carefully.',
+    urlHost: 'Site',
+    secretWarn: 'Be careful: a tool server should not ask for a password or key in a form. Decline if you are unsure.',
+    required: 'Required',
+    noFields: 'This request has no fields to fill in.',
+    tooMany: (shown: number, total: number) => `Showing the first ${shown} of ${total} fields.`,
+    badUrl: 'The server sent a link IDX will not open (only web links are opened).',
+    yes: 'Yes',
+    no: 'No',
+    choose: 'Choose…',
+    needsYou: (server: string) => `${server} is asking for input`,
+  },
+} as const;
+
 export const PERMISSION_ANSWER = {
   messageMaxChars: 4000,
   /** The deny message when the user gave no reason (SDK requires a message on deny). */

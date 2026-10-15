@@ -1,0 +1,124 @@
+import { screen, within } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { ELICITATION } from '#config';
+import { makePermission } from '../test/fixtures';
+import { renderWithIdx } from '../test/render';
+import { buildContent, fieldError, initialValues, parseSchema, urlParts } from './elicitationForm';
+import { RailBody } from '../app/ApprovalsRail';
+import { makeSession } from '../test/fixtures';
+import { PermissionCard } from './PermissionCard';
+
+const schema = {
+  type: 'object',
+  properties: {
+    repo: { type: 'string', title: 'Repository', description: 'owner/name', minLength: 3 },
+    email: { type: 'string', format: 'email' },
+    count: { type: 'integer', minimum: 1, maximum: 5, default: 2 },
+    draft: { type: 'boolean', title: 'Draft', default: false },
+    color: { type: 'string', title: 'Colour', oneOf: [{ const: '#f00', title: 'Red' }, { const: '#0f0', title: 'Green' }] },
+    labels: { type: 'array', title: 'Labels', minItems: 1, items: { type: 'string', enum: ['bug', 'docs', 'chore'] } },
+    password: { type: 'string', title: 'Password' },
+  },
+  required: ['repo', 'labels'],
+};
+const answers = (calls: { method: string; params: unknown }[]) => calls.filter((c) => c.method === 'session.answerPermission').map((c) => c.params as { decision: string; elicitation: { action: string; content?: Record<string, unknown> } });
+const formPerm = (over = {}) => makePermission({ id: 'el1', sessionId: 's1', tool: ELICITATION.tool, input: {}, elicitation: { serverName: 'github', message: 'Open an issue', mode: 'form', requestedSchema: schema, propertyOrder: ['repo', 'email', 'count', 'draft', 'color', 'labels', 'password'] }, ...over });
+
+describe('ticket 234: schema to fields (MCP elicitation subset)', () => {
+  it('reads every primitive kind, the server order, defaults, required, titles and secret-looking names', () => {
+    const { fields } = parseSchema({ requestedSchema: schema, propertyOrder: ['repo', 'email', 'count', 'draft', 'color', 'labels', 'password'] });
+    expect(fields.map((f) => [f.name, f.kind, f.required])).toEqual([['repo', 'text', true], ['email', 'text', false], ['count', 'number', false], ['draft', 'boolean', false], ['color', 'select', false], ['labels', 'multi', true], ['password', 'text', false]]);
+    expect(fields.find((f) => f.name === 'color')?.options).toEqual([{ value: '#f00', label: 'Red' }, { value: '#0f0', label: 'Green' }]);
+    expect(fields.find((f) => f.name === 'password')?.secret).toBe(true);
+    expect(initialValues(fields)).toMatchObject({ count: 2, draft: false });
+  });
+  it('validates required, bounds, formats; builds only the filled fields', () => {
+    const { fields } = parseSchema({ requestedSchema: schema });
+    const f = (n: string) => fields.find((x) => x.name === n)!;
+    expect(fieldError(f('repo'), '')).toBe('Required');
+    expect(fieldError(f('repo'), 'ab')).toMatch(/At least 3/);
+    expect(fieldError(f('email'), 'nope')).toMatch(/email/);
+    expect(fieldError(f('count'), 9)).toMatch(/at most 5/);
+    expect(fieldError(f('count'), 1.5)).toMatch(/whole/);
+    expect(fieldError(f('labels'), [])).toBe('Required');
+    expect(buildContent(fields, { repo: 'a/b', count: 3, draft: true, labels: ['bug'], email: '' })).toEqual({ repo: 'a/b', count: 3, draft: true, labels: ['bug'] });
+  });
+  it('an unknown property type is a plain text field, never dropped; a huge schema is capped with a note', () => {
+    expect(parseSchema({ requestedSchema: { properties: { x: { type: 'object' } } } }).fields[0]?.kind).toBe('text');
+    const many = Object.fromEntries(Array.from({ length: ELICITATION.maxFields + 5 }, (_, i) => [`f${i}`, { type: 'string' }]));
+    const r = parseSchema({ requestedSchema: { properties: many } });
+    expect(r.fields).toHaveLength(ELICITATION.maxFields);
+    expect(r.total).toBe(ELICITATION.maxFields + 5);
+  });
+  it('urlParts: only web links; the host is split out; punycode and non-ASCII are flagged', () => {
+    expect(urlParts('https://github.com/login/oauth?x=1')).toMatchObject({ ok: true, host: 'github.com', unusual: false });
+    expect(urlParts('javascript:alert(1)').ok).toBe(false);
+    expect(urlParts('file:///etc/passwd').ok).toBe(false);
+    expect(urlParts('https://xn--pple-43d.com/').unusual).toBe(true);
+  });
+});
+
+describe('ticket 234: the elicitation card', () => {
+  it('shows who asks and why, validates before sending, and Submit sends accept with the typed fields', async () => {
+    const { user, client } = renderWithIdx(<PermissionCard permission={formPerm()} active />);
+    const card = screen.getByRole('group', { name: 'Request for input' });
+    expect(card).toHaveTextContent('github needs some information');
+    expect(card).toHaveTextContent('Open an issue');
+    await user.click(screen.getByRole('button', { name: 'Submit' }));
+    expect(answers(client.calls)).toEqual([]);
+    expect(await screen.findAllByRole('alert')).not.toHaveLength(0);
+    await user.type(screen.getByLabelText(/Repository/), 'emberyard/idx');
+    await user.click(screen.getByRole('checkbox', { name: 'bug' }));
+    await user.click(screen.getByRole('radio', { name: 'Green' }));
+    await user.click(screen.getByRole('checkbox', { name: /Draft/ }));
+    await user.click(screen.getByRole('button', { name: 'Submit' }));
+    expect(answers(client.calls)).toEqual([expect.objectContaining({ decision: 'allow', elicitation: { action: 'accept', content: { repo: 'emberyard/idx', count: 2, draft: true, color: '#0f0', labels: ['bug'] } } })]);
+  });
+  it('Enter in a field submits a valid form; Decline and Cancel say so and send no content', async () => {
+    const small = formPerm({ elicitation: { serverName: 'x', message: 'Name?', mode: 'form', requestedSchema: { properties: { name: { type: 'string' } }, required: ['name'] } } });
+    const a = renderWithIdx(<PermissionCard permission={small} active />);
+    await a.user.type(screen.getByLabelText(/name/i), 'Rahul{Enter}');
+    expect(answers(a.client.calls)[0]?.elicitation).toEqual({ action: 'accept', content: { name: 'Rahul' } });
+    a.unmount();
+    const b = renderWithIdx(<PermissionCard permission={small} active />);
+    await b.user.click(screen.getByRole('button', { name: 'Decline' }));
+    await b.user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(answers(b.client.calls).map((x) => [x.decision, x.elicitation])).toEqual([['deny', { action: 'decline' }], ['deny', { action: 'cancel' }]]);
+  });
+  it('a password-looking field is masked and warned about; nothing is sent without a click', async () => {
+    const { client } = renderWithIdx(<PermissionCard permission={formPerm()} active />);
+    const pw = screen.getByLabelText(/Password/);
+    expect(pw).toHaveAttribute('type', 'password');
+    expect(screen.getByText(/should not ask for a password/)).toBeInTheDocument();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(client.calls.filter((c) => c.method === 'session.answerPermission')).toEqual([]);
+  });
+  it('URL mode: shows the full address with the site, opens nothing until chosen, then opens it outside IDX and accepts', async () => {
+    const p = makePermission({ id: 'u1', sessionId: 's1', tool: ELICITATION.tool, input: {}, elicitation: { serverName: 'figma', message: 'Sign in to Figma', mode: 'url', url: 'https://www.figma.com/oauth?state=abc' } });
+    const { user, client } = renderWithIdx(<PermissionCard permission={p} active />);
+    const card = screen.getByRole('group', { name: 'Request to open a page' });
+    expect(within(card).getByText('www.figma.com', { selector: '[data-elicitation-host]' })).toBeInTheDocument();
+    expect(card.querySelector('[data-elicitation-url]')).toHaveTextContent('https://www.figma.com/oauth?state=abc');
+    expect(card.querySelector('a')).toBeNull();
+    expect(answers(client.calls)).toEqual([]);
+    await user.click(screen.getByRole('button', { name: 'Open in my browser' }));
+    expect(answers(client.calls)[0]?.elicitation).toEqual({ action: 'accept' });
+  });
+  it('URL mode with a non-web address offers no open button', () => {
+    const p = makePermission({ id: 'u2', sessionId: 's1', tool: ELICITATION.tool, input: {}, elicitation: { serverName: 'x', message: 'm', mode: 'url', url: 'javascript:alert(1)' } });
+    renderWithIdx(<PermissionCard permission={p} active />);
+    expect(screen.getByRole('button', { name: 'Open in my browser' })).toBeDisabled();
+  });
+});
+
+describe('ticket 234: in the Needs-you rail', () => {
+  it('an elicitation is listed with who asks, never with Allow once, and opens its chat to answer', () => {
+    const session = makeSession({ id: 's1', status: 'needs_you' });
+    renderWithIdx(<RailBody waiting={[{ session, permissions: [formPerm()] }]} working={[]} />, { state: { sessions: { s1: session } } });
+    const row = document.querySelector('[data-rail-request="el1"]') as HTMLElement;
+    expect(row).toHaveTextContent('github is asking for input');
+    expect(row).toHaveTextContent('Open an issue');
+    expect(within(row).queryByRole('button', { name: /Allow once/ })).toBeNull();
+    expect(within(row).getByRole('button', { name: 'Open chat to answer' })).toBeInTheDocument();
+  });
+});

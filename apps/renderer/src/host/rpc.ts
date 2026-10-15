@@ -15,6 +15,8 @@ export type {
 } from '@idx/protocol/schemas';
 import type { View } from '@idx/protocol/schemas';
 export type { View };
+export type { ElicitationRequest, ElicitationAnswer } from '@idx/protocol/schemas';
+import type { ElicitationAnswer as WireElicitationAnswer } from '@idx/protocol/schemas';
 import type { AccountInfo, FolderValidation, AccountSharing, AccountFolderState, RetiredFolder, AccountConfig, AccountDetails, AccountDiagnosis, AccountKind, AccountStatus, AccountUsage, Activity, Attention, ClaudeCheck, ClaudeDefaults, FileDiff, HostSettings, McpServer, Message, ModelInfo, Permission, PermissionDecision, PermissionMode, PhoneState, Profile, Project, SecretsStatus, Session, SessionSearchHit, ShellEnvStatus, SlashCommand, TerminalChat, GeminiCheck, YantraProject, RunningProcesses, RunningProcess, ReleaseResult } from '@idx/protocol/schemas';
 export type { AccountInfo, FolderValidation, AccountSharing, AccountFolderState, RetiredFolder, RunningProcesses, RunningProcess, ReleaseResult, AccountConfig, AccountDetails, AccountDiagnosis, AccountKind, AccountStatus, AccountUsage, ClaudeCheck, ClaudeDefaults, McpServer, PhoneState, SecretsStatus, SessionSearchHit, ShellEnvStatus, TerminalChat, GeminiCheck, YantraProject };
 
@@ -313,4 +315,6 @@ export interface PermissionAnswerExtra {
   message?: string | undefined;
   answers?: Record<string, string | string[]> | undefined;
   mode?: PermissionMode | undefined;
+  /** ticket 234: the reply to an MCP elicitation (accept with fields / decline / cancel). */
+  elicitation?: WireElicitationAnswer | undefined;
 }

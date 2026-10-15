@@ -3,7 +3,7 @@ import { OBSERVABILITY, PERMISSION_ANSWER, SEARCH } from '../config.js';
 import { DiagnosticsInfo, MetricsWeek } from '../observability.js';
 import {
   RunningProcesses, ReleaseResult,
-  Attention, Bounds, ClaudeCheck, ClaudeDefaults, PhoneState, TerminalChat, McpServer, HostSettings, FileDiff, FileEntry, ModelInfo, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, PermissionMode, GeminiCheck,
+  Attention, Bounds, ClaudeCheck, ClaudeDefaults, PhoneState, TerminalChat, McpServer, HostSettings, FileDiff, FileEntry, ModelInfo, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, ElicitationAnswer, PermissionMode, GeminiCheck,
   Account, AccountConfig, AccountFolderState, AccountSharing, FolderValidation, AccountInfo, RetiredFolder, AccountDetails, AccountDiagnosis, AccountKind, AccountLabel, AccountStatus, AccountUsage, Profile, Project, Role, ReturnedMessage, SecretsStatus, Session, ShellEnvStatus, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow, View, ViewSpec, WindowKind,
 } from './entities.js';
 import { yantraImportMethods } from './yantra-import.js';
@@ -309,6 +309,8 @@ export const methods = {
       message: z.string().max(PERMISSION_ANSWER.messageMaxChars).optional(),
       answers: z.record(z.string(), z.union([z.string(), z.array(z.string())])).optional(),
       mode: PermissionMode.optional(),
+      /** IDX-234: the reply to an MCP elicitation (decision allow = accept, deny = decline; `cancel` closes it unanswered). */
+      elicitation: ElicitationAnswer.optional(),
     }),
     result: Permission,
   },

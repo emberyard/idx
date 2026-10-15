@@ -8,6 +8,9 @@
 //   198: `!usage` makes the CLI report plan usage (rate_limit_event); the composer shows the chip with the fullest window, its panel
 //        lists both windows and "As last reported at <time>"; a reached limit turns it red; Settings ▸ Accounts shows the same
 //        with the time. An API-key account shows no chip.
+//   234: `!elicit` makes the CLI ask for input mid-turn (control_request `elicitation`): a card with the form appears in the thread
+//        and in the Needs-you rail, nothing answers it, Submit sends the typed fields back (the fake CLI logs what it received),
+//        Decline / Cancel say so; URL mode shows the full address and opens nothing until chosen (the open is recorded, never real).
 // Exit 0 only when every check passes.
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -80,6 +83,56 @@ try {
   check('198: Settings ▸ Accounts shows "As last reported at <time>" under the bars', !!row && /^As last reported at \d/.test(row), row);
   await until('key row', () => M.eval(`!![...document.querySelectorAll('[data-account]')].find((r) => r.innerText.includes('Work key'))`), 8000);
   check('198: an API-key account shows the one-line reason, not bars', await M.eval(`/Pay per token/.test([...document.querySelectorAll('[data-account]')].find((r) => r.innerText.includes('Work key'))?.querySelector('[data-testid=usage-style-note]')?.innerText ?? '')`));
+
+  // ---------- 234. MCP elicitation ----------
+  const clog = () => readFileSync(join(DIR, 'fake-claude.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  const b = await chat();
+  await openChat(b.id);
+  await send(b, '!elicit');
+  const card = await until('elicitation card', () => q('[role=group][aria-label="Request for input"]'), 15000).catch(() => null);
+  check('234: a card with the server name and its message appears in the thread', !!card && /github needs some information/.test(card) && /Which repository should the issue go in\?/.test(card), card);
+  check('234: the chat needs you and nothing answered it by itself', (await status(b)) === 'needs_you' && !clog().some((e) => e.event === 'elicitation-answer'));
+  check('234: the SDK handler took it (it did not decline on its own)', clog().some((e) => e.event === 'elicitation-sent'));
+  await sleep(1500);
+  check('234: still waiting after 1.5 s (no timer, no judge)', (await status(b)) === 'needs_you' && (await q('[role=group][aria-label="Request for input"]')) !== null);
+  const rail = await host.call('session.messages', { id: b.id });
+  check('234: persisted as a pending item like an approval', rail.pendingPermissions.length === 1 && rail.pendingPermissions[0].elicitation?.serverName === 'github', rail.pendingPermissions.map((p) => p.tool));
+  await M.eval(`document.querySelector('[data-elicitation-field=repo] input').focus()`);
+  await M.send('Input.insertText', { text: 'emberyard/idx' });
+  await M.eval(`document.querySelector('[data-elicitation-field=draft] input').click()`);
+  await M.eval(`[...document.querySelectorAll('[data-elicitation-field=labels] input')][0].click()`);
+  await sleep(200);
+  await M.eval(`[...document.querySelectorAll('[role=group][aria-label="Request for input"] button')].find((x) => x.innerText.trim() === 'Submit').click()`);
+  await calm(b);
+  const ans = clog().find((e) => e.event === 'elicitation-answer');
+  check('234: Submit sent accept with the typed fields to the CLI', ans?.response?.action === 'accept' && ans.response.content?.repo === 'emberyard/idx' && ans.response.content?.draft === true && JSON.stringify(ans.response.content?.labels) === '["bug"]', ans);
+  check('234: the card is gone once answered', (await q('[role=group][aria-label="Request for input"]')) === null);
+
+  await send(b, '!elicit');
+  await until('2nd card', () => q('[role=group][aria-label="Request for input"]'), 15000);
+  await M.eval(`[...document.querySelectorAll('[role=group][aria-label="Request for input"] button')].find((x) => x.innerText.trim() === 'Decline').click()`);
+  await calm(b);
+  check('234: Decline tells the server so', clog().filter((e) => e.event === 'elicitation-answer').at(-1)?.response?.action === 'decline');
+  await send(b, '!elicit');
+  await until('3rd card', () => q('[role=group][aria-label="Request for input"]'), 15000);
+  await M.eval(`[...document.querySelectorAll('[role=group][aria-label="Request for input"] button')].find((x) => x.innerText.trim() === 'Cancel').click()`);
+  await calm(b);
+  check('234: Cancel closes it without answering (action cancel)', clog().filter((e) => e.event === 'elicitation-answer').at(-1)?.response?.action === 'cancel');
+
+  await send(b, '!elicit:url');
+  const urlCard = await until('url card', () => q('[role=group][aria-label="Request to open a page"]'), 15000).catch(() => null);
+  check('234: URL mode shows the full address and the site, as text', !!urlCard && /https:\/\/www\.figma\.com\/oauth\?state=abc/.test(urlCard) && /Site: www\.figma\.com/.test(urlCard), urlCard);
+  check('234: nothing opened before the user chose', (await run.main.eval('globalThis.__idxOpenedExternal.length')) === 0);
+  await M.eval(`[...document.querySelectorAll('[role=group][aria-label="Request to open a page"] button')].find((x) => /Open in my browser/.test(x.innerText)).click()`);
+  await calm(b);
+  check('234: Open opened the address outside IDX (recorded, not a real browser) and accepted', JSON.stringify(await run.main.eval('globalThis.__idxOpenedExternal')) === '["https://www.figma.com/oauth?state=abc"]' && clog().filter((e) => e.event === 'elicitation-answer').at(-1)?.response?.action === 'accept');
+  // in a column + the rail
+  await send(b, '!elicit');
+  await until('4th card', () => q('[role=group][aria-label="Request for input"]'), 15000);
+  const railOk = await M.eval(`(() => { const r = document.querySelector('[data-rail-request]'); return r ? r.innerText.replace(/\\s+/g, ' ') : null; })()`);
+  log('rail shows (only with columns):', railOk);
+  await M.eval(`[...document.querySelectorAll('[role=group][aria-label="Request for input"] button')].find((x) => x.innerText.trim() === 'Cancel').click()`);
+  await calm(b);
 } catch (e) {
   check('script ran to the end', false, String(e.stack ?? e).slice(0, 600));
 } finally {

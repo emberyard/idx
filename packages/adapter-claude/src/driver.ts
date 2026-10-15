@@ -330,7 +330,7 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     const q = this.#query({ prompt: input, options: { ...buildQueryOptions({
       cwd: opts.cwd, claudeExecutable: this.#cfg.claudeExecutable, baseEnv: this.#cfg.baseEnv, thinkingDisplay: opts.thinkingDisplay,
       profileEnv: opts.profileEnv, envUnset: opts.envUnset, clientApp: this.#cfg.clientApp, model: opts.model, mode: opts.mode,
-      sessionId: ids.sessionId, resume: ids.resume, fork: ids.fork, resumeAt: ids.resumeAt, canUseTool: this.#broker.canUseTool,
+      sessionId: ids.sessionId, resume: ids.resume, fork: ids.fork, resumeAt: ids.resumeAt, canUseTool: this.#broker.canUseTool, onElicitation: this.#broker.onElicitation,
       onFileWillChange: (path, toolUseId) => { this.events.emit('fileWillChange', { path, toolUseId }); },
       macAutomationAllowed: this.#cfg.macAutomationAllowed,
       onAutomationAttempt: (command, blocked) => { this.events.emit('automationAttempt', { command, blocked }); },

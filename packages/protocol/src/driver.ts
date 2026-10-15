@@ -101,7 +101,23 @@ export interface DriverMessage {
 
 export type PermissionResolution = 'allow' | 'deny' | 'always' | 'cancelled';
 
+/** IDX-234: an MCP server's request for input (SDK `ElicitationRequest`), as the driver reports it. */
+export interface DriverElicitation {
+  serverName: string;
+  message: string;
+  mode: 'form' | 'url';
+  url?: string | undefined;
+  elicitationId?: string | undefined;
+  /** JSON Schema of the requested fields (form mode). */
+  requestedSchema?: Record<string, unknown> | undefined;
+  /** The server's own order of the schema's properties, when the SDK knows it. */
+  propertyOrder?: string[] | undefined;
+}
+export type DriverElicitationValue = string | number | boolean | string[];
+
 export interface DriverPermission {
+  /** IDX-234: set when this is an MCP elicitation, not a tool approval. */
+  elicitation?: DriverElicitation | undefined;
   id: string;
   sessionId: string;
   tool: string;
@@ -128,7 +144,9 @@ export type PermissionAnswer =
       mode?: IdxPermissionMode | undefined;
     }
   | { decision: 'always' }
-  | { decision: 'deny'; message?: string | undefined };
+  | { decision: 'deny'; message?: string | undefined }
+  /** IDX-234: the answer to an MCP elicitation (MCP `ElicitResult`). Never produced by a rule or a timer. */
+  | { decision: 'elicitation'; action: 'accept' | 'decline' | 'cancel'; content?: Record<string, DriverElicitationValue> | undefined };
 
 export interface StatusEvent { status: SessionStatus; attention?: AttentionKind | undefined; detail?: string | undefined }
 export interface DeltaEvent { messageId: string; kind: 'text' | 'thinking'; text: string }
