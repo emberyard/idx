@@ -1,4 +1,5 @@
-import { CHAT_STOP, CHAT_WIDTH, CHAT_WIDTH_IDS, REWIND } from '#config';
+import { CHAT_STOP, CHAT_WIDTH, CHAT_WIDTH_IDS, OPEN_LINKS, REWIND } from '#config';
+import { openLastTheOtherWay } from '../links/openLink';
 import { useClosingHelp, useStopChat } from '../chat/stopChat';
 import { useRewind } from '../rewind/rewindStore';
 import { cycleChatWidth, setChatWidth, currentChatWidth } from '../lib/readingWidth';
@@ -20,7 +21,7 @@ import { isListedSession, isProjectBusy, isQuickChat, isSandbox, placeOf, popped
 import { placeNoun } from '../shell/placeMenu';
 import { PlaceIcon } from '../shell/PlaceIcon';
 import { useTheme } from '../theme/theme';
-import { Dialog, Kbd, Listbox, moveActive, optionDomId } from '../ui';
+import { Dialog, Kbd, Listbox, moveActive, optionDomId, toast } from '../ui';
 import { type PaletteItem, rankPalette } from './palette';
 import { distinctChatLabel } from '../store/chatTitles';
 import { type ArchiveEntry, matchesArchive, reasonText } from '../archive/entries';
@@ -144,6 +145,8 @@ export function CommandPalette() {
       ...(yantra ? [cmd('yantra-pick', YANTRA_IMPORT.copy.command, openYantraPicker)] : []),
       cmd('all-quick-chats', 'All quick chats…', () => actions.openBrowser({ kind: 'chats', projectId: null })),
       ...(active ? [cmd('all-chats', `All chats in ${projectLabel(active)}…`, () => actions.openBrowser({ kind: 'chats', projectId: active.id }))] : []),
+      // ticket 294: the link last opened, the other way (built-in browser <-> your browser).
+      cmd('open-link-other', OPEN_LINKS.copy.paletteOther, () => { if (!openLastTheOtherWay()) toast({ title: OPEN_LINKS.copy.paletteNone }); }),
       cmd('files', 'Show files', () => actions.openPanel('files')),
       cmd('browser', 'Show browser', () => actions.openPanel('browser')),
       cmd('diff', 'Show diff', () => actions.openPanel('diff')),

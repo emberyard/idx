@@ -21,3 +21,5 @@ export const TERMINAL_PARITY_UI = {
   /** localStorage flag: the "Open in terminal?" heads-up was dismissed with Don't show again. */
   handoffConfirmSkipKey: 'idx.openInTerminal.skipConfirm',
 } as const;
+export { OPEN_LINKS } from '@idx/protocol/config';
+export type { OpenLinkMode, OpenLinkWay } from '@idx/protocol/config';

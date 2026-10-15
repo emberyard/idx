@@ -14,6 +14,7 @@ import { ApprovalRows } from './ApprovalSettings';
 import { PermissionsCenter } from './Permissions';
 import { AllowRules, TrustLevelRow } from './TrustSettings';
 import { Accounts } from './Accounts';
+import { LinkSettings } from './LinkSettings';
 import { ChevronDown, Monitor, Moon, Sun, UserRound } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useNarrowerThan } from '../lib/useElementWidth';
@@ -198,6 +199,7 @@ function General() {
       <GeminiCliPath />
       <PhoneAccessDefaultRow />
       <DefaultEditor />
+      <LinkSettings />
       <SandboxCleanup />
       <TidyEmptyChats />
     </Card>

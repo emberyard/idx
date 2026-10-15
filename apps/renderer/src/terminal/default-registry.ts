@@ -13,8 +13,10 @@ import { cssVarReader, readTerminalAppearance } from './xterm-appearance.js'
 
 export interface DefaultRegistryOptions {
   files?: FileDeps | undefined
-  /** ticket 115: ⌘-click on a URL in the terminal. */
-  openLink?: ((url: string) => void) | undefined
+  /** ticket 115 / ticket 294: a click on a URL in the terminal (`otherWay`: ⌘ held). The app decides where it opens. */
+  openLink?: ((url: string, otherWay: boolean) => void) | undefined
+  /** ticket 294: the URL under the pointer (null when it leaves), for the right-click menu. */
+  onLinkHover?: ((url: string | null) => void) | undefined
 }
 
 export function createDefaultRegistry(client: HostClient, o: DefaultRegistryOptions = {}): TerminalRegistry {
@@ -39,10 +41,11 @@ export function createDefaultRegistry(client: HostClient, o: DefaultRegistryOpti
       // ticket 115: Unicode 11 widths (emoji, CJK, box drawing as modern TUIs like Claude Code measure them; xterm's default is v6).
       term.loadAddon(new Unicode11Addon())
       term.unicode.activeVersion = '11'
-      // ⌘-click opens a URL (a plain click stays a click/selection, as in iTerm and VS Code).
+      // ticket 294: a click opens a URL the way Settings says, ⌘-click the other way (a drag still selects).
       if (o.openLink) {
         const open = o.openLink
-        term.loadAddon(new WebLinksAddon((ev, uri) => { if (ev.metaKey) open(uri) }))
+        const hover = o.onLinkHover
+        term.loadAddon(new WebLinksAddon((ev, uri) => open(uri, ev.metaKey), hover ? { hover: (_e, text) => hover(text), leave: () => hover(null) } : undefined))
       }
       return { term: term as unknown as XtermLike, fit }
     },
