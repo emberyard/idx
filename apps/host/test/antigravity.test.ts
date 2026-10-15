@@ -171,10 +171,10 @@ describe('Antigravity account folder, status and sign-in (local only)', () => {
     expect(profiles.list().map((p) => p.id)).toContain('antigravity');
   });
 
-  it('a Gemini CLI account and an Antigravity account may share one Google login label without clashing', async () => {
+  it('a Gemini CLI account and an Antigravity account may be the same Google login under two names, in two folders', async () => {
     const { profiles } = await setup();
-    const g = await profiles.create('gemini-google', 'rahul@work.example');
-    const a = await profiles.create('antigravity-google', 'rahul@work.example', { googleEmail: 'rahul@work.example', googleAccountType: 'workspace' });
+    const g = await profiles.create('gemini-google', 'rahul@work.example (Gemini CLI)');
+    const a = await profiles.create('antigravity-google', 'rahul@work.example (Antigravity)', { googleEmail: 'rahul@work.example', googleAccountType: 'workspace' });
     expect(g.folder).not.toBe(a.folder);
     await expect(profiles.create('antigravity-google', 'x', { googleAccountType: 'enterprise' })).rejects.toThrow(/googleAccountType/);
   });

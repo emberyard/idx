@@ -1454,7 +1454,14 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         fail("Couldn't switch the account")(e);
       }
     },
-    signInAccount: (accountId) => openLaunchTab({ type: 'account-login', accountId }),
+    // ticket 274: one sign-in tab per account: pressing Sign in again brings that tab back instead of adding "Sign in 2".
+    signInAccount: async (accountId) => {
+      for (const [pid, tabs] of Object.entries(get().terminals)) {
+        const tab = tabs.find((t) => t.launch?.type === 'account-login' && t.launch.accountId === accountId && t.launch.logout !== true);
+        if (tab && pid === get().activeProjectId) { set({ rightPanel: { open: true, tab: 'terminal' } }); return tab.id; }
+      }
+      return openLaunchTab({ type: 'account-login', accountId });
+    },
     signOutAccount: (accountId) => openLaunchTab({ type: 'account-login', accountId, logout: true }),
     openPanel: (tab) => set({ rightPanel: { open: true, tab } }),
     openUrlInPanel(projectId, url) {

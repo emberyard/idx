@@ -4,7 +4,7 @@ import { DiagnosticsInfo, MetricsWeek } from '../observability.js';
 import {
   RunningProcesses, ReleaseResult,
   Attention, Bounds, ClaudeCheck, ClaudeDefaults, PhoneState, TerminalChat, McpServer, HostSettings, FileDiff, FileEntry, ModelInfo, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, PermissionMode, GeminiCheck,
-  Account, AccountConfig, AccountDetails, AccountKind, AccountLabel, AccountStatus, AccountUsage, Profile, Project, Role, ReturnedMessage, SecretsStatus, Session, ShellEnvStatus, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow, View, ViewSpec, WindowKind,
+  Account, AccountConfig, AccountDetails, AccountDiagnosis, AccountKind, AccountLabel, AccountStatus, AccountUsage, Profile, Project, Role, ReturnedMessage, SecretsStatus, Session, ShellEnvStatus, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow, View, ViewSpec, WindowKind,
 } from './entities.js';
 import { yantraImportMethods } from './yantra-import.js';
 import { trustMethods } from './trust.js';
@@ -135,7 +135,11 @@ export const methods = {
   /** Removes an added account (never a default one); its chats move to the provider's default account. */
   'account.delete': { params: ById, result: Ok },
   /** Safe status check (never reads a token file). */
-  'account.status': { params: ById, result: AccountStatus },
+  'account.status': { params: z.object({ id: Id, /** IDX-274: Retry after a timeout waits longer (CLAUDE_CLI.authRetryTimeoutMs). */ patient: z.boolean().optional() }), result: AccountStatus },
+  /** IDX-274: the last check of each account (persisted), so the row says when it was last checked after a reload. */
+  'account.lastStatus': { params: Empty, result: z.array(AccountStatus) },
+  /** IDX-274: Settings ▸ Accounts ▸ Diagnose: folder, CLI version, status exit code and stderr tail, where the login lives. */
+  'account.diagnose': { params: ById, result: AccountDiagnosis },
   /** IDX-78: the last usage each Claude account reported (from its own rate_limit_events; never polled). */
   'account.usage': { params: Empty, result: z.array(AccountUsage) },
   /** IDX-78: the last known plan / email / org per account (from its CLI), for labels before a check runs. */

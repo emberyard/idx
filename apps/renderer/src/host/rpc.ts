@@ -15,8 +15,8 @@ export type {
 } from '@idx/protocol/schemas';
 import type { View } from '@idx/protocol/schemas';
 export type { View };
-import type { AccountConfig, AccountDetails, AccountKind, AccountStatus, AccountUsage, Activity, Attention, ClaudeCheck, ClaudeDefaults, FileDiff, HostSettings, McpServer, Message, ModelInfo, Permission, PermissionDecision, PermissionMode, PhoneState, Profile, Project, SecretsStatus, Session, SessionSearchHit, ShellEnvStatus, SlashCommand, TerminalChat, GeminiCheck, YantraProject, RunningProcesses, RunningProcess, ReleaseResult } from '@idx/protocol/schemas';
-export type { RunningProcesses, RunningProcess, ReleaseResult, AccountConfig, AccountDetails, AccountKind, AccountStatus, AccountUsage, ClaudeCheck, ClaudeDefaults, McpServer, PhoneState, SecretsStatus, SessionSearchHit, ShellEnvStatus, TerminalChat, GeminiCheck, YantraProject };
+import type { AccountConfig, AccountDetails, AccountDiagnosis, AccountKind, AccountStatus, AccountUsage, Activity, Attention, ClaudeCheck, ClaudeDefaults, FileDiff, HostSettings, McpServer, Message, ModelInfo, Permission, PermissionDecision, PermissionMode, PhoneState, Profile, Project, SecretsStatus, Session, SessionSearchHit, ShellEnvStatus, SlashCommand, TerminalChat, GeminiCheck, YantraProject, RunningProcesses, RunningProcess, ReleaseResult } from '@idx/protocol/schemas';
+export type { RunningProcesses, RunningProcess, ReleaseResult, AccountConfig, AccountDetails, AccountDiagnosis, AccountKind, AccountStatus, AccountUsage, ClaudeCheck, ClaudeDefaults, McpServer, PhoneState, SecretsStatus, SessionSearchHit, ShellEnvStatus, TerminalChat, GeminiCheck, YantraProject };
 
 /** Wire layout (A's loose object) plus the renderer's remembered panel tab. */
 export type PanelLayout = WirePanelLayout & {
@@ -221,7 +221,12 @@ export interface RpcMap {
   /** `config`: a value sets a field, null clears it, absent keeps it. */
   'account.update': { params: { id: string; label?: string; config?: Record<string, string | null> }; result: Profile };
   'account.delete': { params: { id: string }; result: void };
-  'account.status': { params: { id: string }; result: AccountStatus };
+  'account.status': { params: { id: string; patient?: boolean }; result: AccountStatus };
+  /** ticket 274: the persisted last check of every account. */
+  'terminal.close': { params: { terminalId: string }; result: void };
+  'account.lastStatus': { params: Empty; result: AccountStatus[] };
+  /** ticket 274: Diagnose (no secrets). */
+  'account.diagnose': { params: { id: string }; result: AccountDiagnosis };
   'account.consent': { params: { id: string; projectId: string }; result: Profile };
   'account.usage': { params: Record<string, never>; result: AccountUsage[] };
   'account.details': { params: Record<string, never>; result: Array<{ accountId: string; details: AccountDetails }> };

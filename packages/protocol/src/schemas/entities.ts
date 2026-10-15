@@ -125,8 +125,47 @@ export const AccountStatus = z.object({
   checkedAt: Timestamp,
   /** IDX-78: the parts of `detail`, for the auto label (absent from an older host). */
   details: z.lazy(() => AccountDetails).optional(),
+  /**
+   * IDX-274: why a check could not say signed in / signed out: `timed-out` (the CLI did not answer in time), `cli-missing`,
+   * `error` (it ran and failed; `detail` has the redacted tail), `no-answer` (it ran but printed nothing usable).
+   */
+  problem: z.enum(['timed-out', 'cli-missing', 'error', 'no-answer']).optional(),
+  /** IDX-274: how long the check took (ms), so "Timed out after 8 s" and "Checked in 0.3 s" are facts, not guesses. */
+  elapsedMs: z.number().int().nonnegative().optional(),
 });
 export type AccountStatus = z.infer<typeof AccountStatus>;
+
+/**
+ * IDX-274: Settings ▸ Accounts ▸ Diagnose. Everything is a fact the host measured; no token, key or login file is opened
+ * (a credentials file is reported by whether it exists, never by content). `text` is the same report as plain lines, to copy.
+ */
+export const AccountDiagnosis = z.object({
+  id: Id,
+  label: z.string(),
+  kind: z.string(),
+  at: Timestamp,
+  folder: z.string().optional(),
+  folderExists: z.boolean(),
+  /** Names (not contents) of what the CLI left in the folder: `.claude.json`, `projects`… */
+  folderHas: z.array(z.string()),
+  cliPath: z.string().optional(),
+  cliVersion: z.string().optional(),
+  statusExitCode: z.number().int().nullable().optional(),
+  statusTimedOut: z.boolean().optional(),
+  statusElapsedMs: z.number().int().nonnegative().optional(),
+  /** The last lines the CLI printed on stderr (long token-like strings replaced by [redacted]). */
+  statusStderrTail: z.string().optional(),
+  /** The CLI's own `configDirectory` (Claude Code 2.1.268 or later) and whether it is the folder IDX gave it. */
+  reportedConfigDirectory: z.string().optional(),
+  folderMatches: z.boolean().optional(),
+  loggedIn: z.boolean().optional(),
+  authMethod: z.string().optional(),
+  /** Names of variables in this app's environment that would outrank this account's login (values never shown). */
+  outranking: z.array(z.string()),
+  credentialsNote: z.string(),
+  text: z.string(),
+});
+export type AccountDiagnosis = z.infer<typeof AccountDiagnosis>;
 
 /**
  * IDX-78: what the CLI itself says about an account (`claude auth status --json`, SDK `accountInfo()`, Gemini's env /

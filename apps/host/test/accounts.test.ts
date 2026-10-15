@@ -257,10 +257,11 @@ describe('IDX never reads a Claude/Gemini login token', () => {
     });
     expect(runs).toEqual([{ file: '/fake/claude', args: CLAUDE_CLI.authStatusArgs, env: { PATH: '/bin', CLAUDE_CONFIG_DIR: join(t.root, 'accounts', sub.id, 'claude'), NO_COLOR: '1' } }]);
     expect((await accounts.status(g.id)).state).toBe('not-signed-in');
-    expect(reads).toEqual([join(t.root, 'accounts', g.id, 'gemini-home', '.gemini', 'settings.json')]);
+    // ticket 274: plus the account email the Gemini CLI caches beside its login (never a token file).
+    expect(reads).toEqual([join(t.root, 'accounts', g.id, 'gemini-home', '.gemini', 'settings.json'), join(t.root, 'accounts', g.id, 'gemini-home', '.gemini', 'google_accounts.json')]);
     expect(await accounts.status(bed.id)).toMatchObject({ state: 'configured', detail: 'Bedrock · profile x' });
     expect(runs).toHaveLength(1); // metered: config only, never a cloud call
-    expect(await accounts.login(sub.id)).toEqual({ file: '/fake/claude', args: CLAUDE_CLI.loginArgs, assign: { CLAUDE_CONFIG_DIR: join(t.root, 'accounts', sub.id, 'claude') }, unset: expect.arrayContaining(['ANTHROPIC_API_KEY']) });
+    expect(await accounts.login(sub.id)).toEqual({ file: '/fake/claude', args: CLAUDE_CLI.loginArgs, assign: { CLAUDE_CONFIG_DIR: join(t.root, 'accounts', sub.id, 'claude') }, unset: expect.arrayContaining(['ANTHROPIC_API_KEY']), cwd: join(t.root, 'accounts', sub.id, 'claude') });
     await expect(accounts.login(bed.id)).rejects.toThrow(/no sign-in/);
   });
 

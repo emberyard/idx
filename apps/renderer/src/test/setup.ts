@@ -3,6 +3,7 @@ import { cleanup } from '@testing-library/react';
 import { afterEach, beforeEach } from 'vitest';
 import { installPreloadMock } from './preloadMock';
 import { resetRestoreMemoryForTests } from '../store/restoreMemory';
+import { resetFoldMemoryForTests } from '../store/foldMemory';
 import { DEFAULT_PREFS, usePrefs } from '../theme/prefs';
 import { useInstalledEditors } from '../lib/editor';
 import { useClaudeDefaults } from '../store/claudeDefaults';
@@ -23,6 +24,7 @@ window.matchMedia ??= ((query: string) => ({
 beforeEach(() => {
   localStorage.clear();
   resetRestoreMemoryForTests();
+  resetFoldMemoryForTests();
   installPreloadMock();
 });
 afterEach(() => {
