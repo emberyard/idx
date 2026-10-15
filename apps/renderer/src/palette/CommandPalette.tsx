@@ -17,7 +17,7 @@ import { focusGroupNow } from '../app/useGlobalShortcuts';
 import { Search } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
-import { copyTerminalOutput, useOptionalTerminalRegistry } from '../terminal';
+import { copyTerminalOutput, saveTerminalOutput, useOptionalTerminalRegistry } from '../terminal';
 import { isListedSession, isProjectBusy, isQuickChat, isSandbox, placeOf, poppedSession, projectLabel, SANDBOX_LABEL, SANDBOX_PLACE, selectActiveSessionId, sessionLabel } from '../store/selectors';
 import { placeNoun } from '../shell/placeMenu';
 import { PlaceIcon } from '../shell/PlaceIcon';
@@ -157,6 +157,7 @@ export function CommandPalette() {
       ...(terminalRegistry?.front?.() ? [
         sc('terminal.copyOutput', 'Copy terminal output', () => { runShortcut('terminal.copyOutput'); }),
         cmd('terminal-copy-last', `Copy terminal output: last ${TERMINAL_COPY.paletteLastLines} lines`, () => void copyTerminalOutput(terminalRegistry, null, { kind: 'lastLines', count: TERMINAL_COPY.paletteLastLines })),
+        cmd('terminal-save', 'Save terminal output as file…', () => void saveTerminalOutput(terminalRegistry, null)),
         cmd('terminal-copy-screen', 'Copy terminal output: visible screen', () => void copyTerminalOutput(terminalRegistry, null, { kind: 'screen' })),
       ] : []),
       ...(terminalRegistry ? [cmd('terminal-redraw', 'Redraw terminal', () => { terminalRegistry.redrawVisible(); })] : []),

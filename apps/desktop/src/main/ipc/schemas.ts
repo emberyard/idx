@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { Id, PanelLayout, ViewSpec } from '@idx/protocol/schemas';
-import { BROWSER, BROWSER_THROTTLE, COMPOSER, EDITOR_IDS, OBSERVABILITY, PERMISSIONS, type BrowserThrottleId } from '@idx/protocol/config';
+import { BROWSER, BROWSER_THROTTLE, COMPOSER, EDITOR_IDS, OBSERVABILITY, PERMISSIONS, TERMINAL_COPY, type BrowserThrottleId } from '@idx/protocol/config';
 import { IPC_LIMITS } from '@idx/protocol/config-desktop';
 import { IPC } from '../../shared/ipc';
 
@@ -94,6 +94,7 @@ export const IPC_ARGS = {
   [IPC.browserDevServers]: z.tuple([ProjectId]),
   [IPC.openExternal]: z.tuple([Url]),
   // IDX-108: `purpose: 'keep'` starts in ~/code (else ~); title and button are the dialog's own words.
+  [IPC.saveTextFile]: z.tuple([z.strictObject({ suggestedName: z.string().min(1).max(IPC_LIMITS.pathChars), text: z.string().max(TERMINAL_COPY.save.maxChars) })]),
   [IPC.pickFolder]: z.tuple([z.strictObject({ purpose: z.enum(['add', 'keep']).optional(), title: z.string().max(IPC_LIMITS.dialogTitleChars).optional(), buttonLabel: z.string().max(IPC_LIMITS.dialogButtonChars).optional() }).optional()]),
   [IPC.pasteLastScreenshot]: z.tuple([]),
   [IPC.saveClipboardImage]: z.tuple([]),

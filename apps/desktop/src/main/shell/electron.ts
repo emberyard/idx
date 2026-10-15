@@ -6,8 +6,9 @@ import { promisify } from 'node:util';
 import { accessSync, constants as fsConstants } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { clipboard, dialog, nativeImage, shell, type BrowserWindow } from 'electron';
-import type { EditorChoice, PickFolderOptions } from '../../shared/bridge';
+import { app, clipboard, dialog, nativeImage, shell, type BrowserWindow } from 'electron';
+import { TERMINAL_COPY } from '@idx/protocol/config';
+import type { EditorChoice, PickFolderOptions, SaveTextResult } from '../../shared/bridge';
 import { detectEditors, findOnPath, openInEditor } from './editor';
 import type { EditorId } from '@idx/protocol/config';
 import { existsSync } from 'node:fs';
@@ -69,6 +70,30 @@ export async function pickFolder(win: BrowserWindow | undefined, opts: PickFolde
   };
   const r = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
   return r.canceled ? null : (r.filePaths[0] ?? null);
+}
+
+/**
+ * ticket 304: "Save as file…" for text. A native save dialog that opens on the Desktop with the suggested name; the file is
+ * written as UTF-8 only where the user chose. `IDX_TEST_SAVE_DIR` (live checks only) skips the dialog and writes there.
+ */
+export async function saveTextFile(win: BrowserWindow | undefined, suggestedName: string, text: string): Promise<SaveTextResult> {
+  try {
+    const testDir = process.env['IDX_TEST_SAVE_DIR'];
+    let target: string;
+    if (testDir) {
+      await mkdir(testDir, { recursive: true });
+      target = join(testDir, suggestedName.replace(/[\\/]/g, '_'));
+    } else {
+      const options = { defaultPath: join(app.getPath(TERMINAL_COPY.save.defaultDir), suggestedName), title: 'Save as file', filters: [{ name: 'Text', extensions: [TERMINAL_COPY.save.extension] }] };
+      const r = win ? await dialog.showSaveDialog(win, options) : await dialog.showSaveDialog(options);
+      if (r.canceled || !r.filePath) return { ok: false, canceled: true };
+      target = r.filePath;
+    }
+    await writeFile(target, text, 'utf8');
+    return { ok: true, path: target };
+  } catch (e) {
+    return { ok: false, message: e instanceof Error ? e.message : String(e) };
+  }
 }
 
 export function revealInFinder(absPath: string): void {

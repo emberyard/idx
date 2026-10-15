@@ -34,7 +34,7 @@ import { routeMenuCommand } from './menu/route-command';
 import type { MenuCommand } from '../shared/bridge';
 import { readBundleId, resolveDataDir, resolveHostCommand, resolveRendererEntry } from './paths';
 import { installFileProtocol, realRoots, registerFileSchemePrivileged } from './files/electron';
-import { lastScreenshotPath, listInstalledEditors, openPathInEditor, openRuntimeLicences, pickFolder, revealInFinder, saveClipboardImageTo, screenshotFolder, prepareAttachmentsIn } from './shell/electron';
+import { lastScreenshotPath, listInstalledEditors, openPathInEditor, openRuntimeLicences, pickFolder, saveTextFile, revealInFinder, saveClipboardImageTo, screenshotFolder, prepareAttachmentsIn } from './shell/electron';
 import { keyFileIo } from './secrets/key-file';
 import { issueProviderToken, readProviderToken } from './secrets/provider-token';
 import { SecretsProvider, auditedSafeStorage } from './secrets/secret-key';
@@ -618,6 +618,7 @@ async function main(): Promise<void> {
       windows, drag, browser, updater, showProjectMenu, views,
       openExternal: (url) => shell.openExternal(url),
       pickFolder: (windowId, opts) => pickFolder(factory.browserWindow(windowId), opts),
+      saveTextFile: (windowId, name, text) => saveTextFile(factory.browserWindow(windowId), name, text),
       lastScreenshot: lastScreenshotPath,
       saveClipboardImage: () => saveClipboardImageTo(clipboardImageDir),
       prepareAttachments: (paths) => prepareAttachmentsIn(clipboardImageDir, paths),
@@ -663,6 +664,12 @@ async function main(): Promise<void> {
         reopenClosedWindow: () => { void windows.reopenClosed(); },
         toggleWindowLock: () => { const f = windows.focused(); if (f !== undefined) windows.setLocked(f, !windows.isLocked(f)); },
         checkForUpdates: () => updater.check({ manual: true }),
+        selectAll: () => {
+          const f = webContents.getFocusedWebContents();
+          const w = windows.focused();
+          const own = w !== undefined ? factory.browserWindow(w)?.webContents : undefined;
+          if (f && own && f.id !== own.id) f.selectAll(); else sendMenuCommand('select-all');
+        },
         openExternal: (url) => { void shell.openExternal(url); },
       })));
       menuInstalled = true;

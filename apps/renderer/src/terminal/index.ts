@@ -12,4 +12,4 @@ export type { TerminalRegistry } from './terminal-registry.js';
 export { createLazyRegistry } from './lazy-registry.js';
 export type { HostClient as TerminalHostClient } from './transport.js';
 export { TerminalCopyKeys } from './TerminalCopyKeys.js';
-export { copyPlainText, copyTerminalOutput, terminalCopyEntries, type CopySource } from './copy-action.js';
+export { copyPlainText, copyTerminalOutput, saveTerminalOutput, terminalCopyEntries, type CopySource } from './copy-action.js';
