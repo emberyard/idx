@@ -126,7 +126,20 @@ export const foldMemory = {
     try { storage()?.removeItem(FOLDS.keyPrefix + scope); } catch { /* blocked storage */ }
     for (const fn of listeners.get(scope) ?? []) fn();
   },
-  /** At launch: drop every remembered scope that is not in `live` (deleted chats). Expired entries are dropped when read. */
+  /** At launch: drop the entries nobody has touched for `LIFECYCLE.restoreMaxAgeMs`. */
+  sweep(): void {
+    const s = storage();
+    if (!s) return;
+    try {
+      const old: string[] = [];
+      for (let i = 0; i < s.length; i++) {
+        const k = s.key(i);
+        if (k?.startsWith(FOLDS.keyPrefix) && parse(s.getItem(k)) === null) old.push(k);
+      }
+      for (const k of old) s.removeItem(k);
+    } catch { /* blocked storage */ }
+  },
+  /** Drop every remembered scope that is not in `live` (deleted chats). Expired entries are dropped when read. */
   prune(live: ReadonlySet<string>): void {
     const s = storage();
     if (!s) return;
