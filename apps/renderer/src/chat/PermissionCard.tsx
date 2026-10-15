@@ -84,12 +84,12 @@ export function ReasonBox({ label, placeholder, submitLabel, onSubmit, onClose, 
   );
 }
 
-function CardShell({ label, tone, icon, title, enter, children }: {
-  label: string; tone: 'warning' | 'neutral'; icon: ReactNode; title: ReactNode; enter: boolean; children: ReactNode;
+function CardShell({ label, tone, icon, title, enter, sessionId, children }: {
+  label: string; tone: 'warning' | 'neutral'; icon: ReactNode; title: ReactNode; enter: boolean; sessionId?: string; children: ReactNode;
 }) {
   return (
-    <section role="group" aria-label={label}
-      className={cn('transcript-card p-3', tone === 'warning' ? 'border-warning-border bg-warning-surface' : 'border-border bg-card', enter && 'animate-message-in')}>
+    <section role="group" aria-label={label} data-permission-card={sessionId} tabIndex={-1}
+      className={cn('transcript-card p-3 outline-none focus-visible:ring-2 focus-visible:ring-ring', tone === 'warning' ? 'border-warning-border bg-warning-surface' : 'border-border bg-card', enter && 'animate-message-in')}>
       <header className={cn('flex items-center gap-2 text-sm font-medium', tone === 'warning' ? 'text-warning-foreground' : 'text-foreground')}>
         {icon}
         <span className="min-w-0">{title}</span>
@@ -176,7 +176,7 @@ function ToolPermissionCard({ permission, active, enter }: { permission: Permiss
   const agent = useIdx((s) => (s.sessions[permission.sessionId]?.kind === 'gemini' ? 'Gemini' : 'Claude'));
   const title = permission.title && permission.title.trim() !== toolSummary(permission.tool, permission.input).trim() ? permission.title : `Allow ${name}?`;
   return (
-    <CardShell label="Permission request" tone="warning" enter={enter} icon={<ShieldAlert aria-hidden className="size-icon" />}
+    <CardShell label="Permission request" tone="warning" enter={enter} sessionId={permission.sessionId} icon={<ShieldAlert aria-hidden className="size-icon" />}
       title={title}>
       {note ? <p className="mt-1 text-sm text-muted-foreground">{note}</p> : null}
       <PermissionBody permission={permission} />
@@ -231,7 +231,7 @@ function PlanCard({ permission, active, enter }: { permission: Permission; activ
   }, [permission.id, choices.length]);
 
   return (
-    <CardShell label="Plan approval" tone="neutral" enter={enter} icon={<StatusGlyph kind="plan" label="Plan" />} title="Ready to code? Here is Claude's plan">
+    <CardShell label="Plan approval" tone="neutral" enter={enter} sessionId={permission.sessionId} icon={<StatusGlyph kind="plan" label="Plan" />} title="Ready to code? Here is Claude's plan">
       <div data-plan className="mt-3 rounded-lg border border-border bg-background px-4 py-3">
         {plan ? <Markdown text={plan} /> : <p className="text-sm text-muted-foreground">Claude did not include a plan.</p>}
       </div>
@@ -312,7 +312,7 @@ function QuestionCard({ permission, active, enter }: { permission: Permission; a
   }, [permission.id, current, picks]);
 
   return (
-    <CardShell label="Question" tone="warning" enter={enter} icon={<MessageCircleQuestion aria-hidden className="size-icon" />}
+    <CardShell label="Question" tone="warning" enter={enter} sessionId={permission.sessionId} icon={<MessageCircleQuestion aria-hidden className="size-icon" />}
       title={qs.length > 1 ? `Claude has ${plural(qs.length, 'question')}` : 'Claude has a question'}>
       <div className="mt-2 flex flex-col gap-4">
         {qs.map((q, qi) => {

@@ -1,8 +1,8 @@
-import { CHAT_SYNC, RENDERER, REWIND } from '#config';
+import { CHAT_SYNC, RENDERER, REWIND, SENDING } from '#config';
 import { Rewind } from 'lucide-react';
 import { memo, useState } from 'react';
 import { cn } from '../lib/cn';
-import { useActions } from '../store/context';
+import { useActions, useIdx } from '../store/context';
 import { Button, IconButton, Tooltip } from '../ui';
 import { useRewind } from '../rewind/rewindStore';
 import { useNow } from '../lib/useNow';
@@ -47,6 +47,13 @@ type UserItem = Extract<TimelineItem, { kind: 'user' }>;
 function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: string; enter: boolean }) {
   const actions = useActions();
   const [busy, setBusy] = useState(false);
+  // ticket 199: say plainly where the message is. The app holds it (the agent cannot read one mid-turn), the agent holds it behind a
+  // card that still waits for the user's answer, or it was sent into the running turn / as Send now.
+  const waitingCard = useIdx((s) => (s.permissions[sessionId]?.length ?? 0) > 0);
+  const state = item.heldBy === 'host' ? SENDING.state.held
+    : waitingCard ? SENDING.state.waitingCard
+    : item.queuedAs === 'now' ? SENDING.state.sentNow
+    : SENDING.state.sent;
   const withdraw = (edit: boolean) => {
     setBusy(true);
     void actions.withdrawQueued(sessionId, item.id, edit).finally(() => setBusy(false));
@@ -58,7 +65,7 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
         {item.text ? <p className="whitespace-pre-wrap wrap-anywhere">{item.text}</p> : null}
       </div>
       <div className="flex items-center gap-1 text-xs text-muted-foreground">
-        <span className="px-1">Queued</span>
+        <span data-queued-state className="min-w-0 px-1">{state}</span>
         <Button size="xs" variant="ghost-muted" disabled={busy} onClick={() => withdraw(true)}>Edit</Button>
         <Button size="xs" variant="ghost-muted" disabled={busy} onClick={() => withdraw(false)}>Cancel</Button>
       </div>
@@ -113,6 +120,26 @@ function RewindButton({ sessionId, promptId }: { sessionId: string; promptId: st
   );
 }
 
+/**
+ * A prompt the agent has read. ticket 149: prompts sent back to back (queued while Claude worked, answered together) sit close as
+ * one group. ticket 199: one that was sent into a running turn and has since been read says "Seen" once (the CLI replayed it).
+ */
+function DeliveredPrompt({ item, sessionId, enter }: { item: UserItem; sessionId: string; enter: boolean }) {
+  const seen = useIdx((s) => s.seenMidTurn[item.id] === true);
+  return (
+    <div data-user-row data-prompt-id={item.id} className={cn('group/user flex items-center justify-end gap-1 not-first:mt-4 [[data-user-row]+&]:-mt-4', enter && 'animate-message-in')}>
+      <RewindButton sessionId={sessionId} promptId={item.id} />
+      <div className="flex min-w-0 flex-col items-end gap-1">
+        <div data-bubble className="flex min-w-0 max-w-bubble-max flex-col gap-2 rounded-2xl bg-message px-3.5 py-2.5 text-prose">
+          <BubbleAttachments paths={item.images} names={item.imageNames} />
+          {item.text ? <p className="whitespace-pre-wrap wrap-anywhere">{item.text}</p> : null}
+        </div>
+        {seen ? <span data-seen className="px-1 text-xs text-muted-foreground">{SENDING.state.seen}</span> : null}
+      </div>
+    </div>
+  );
+}
+
 function Row({ item, sessionId, latest, enter: enterProp }: RowProps) {
   const [enter] = useState(enterProp === true);
   const metered = useMetered(sessionId);
@@ -121,16 +148,7 @@ function Row({ item, sessionId, latest, enter: enterProp }: RowProps) {
       return <SyncedDivider item={item} sessionId={sessionId} />;
     case 'user':
       if (item.queued) return <QueuedBubble item={item} sessionId={sessionId} enter={enter} />;
-      return (
-        // ticket 149: prompts sent back to back (queued while Claude worked, answered together) sit close as one group.
-        <div data-user-row data-prompt-id={item.id} className={cn('group/user flex items-center justify-end gap-1 not-first:mt-4 [[data-user-row]+&]:-mt-4', enter && 'animate-message-in')}>
-          <RewindButton sessionId={sessionId} promptId={item.id} />
-          <div data-bubble className="flex min-w-0 max-w-bubble-max flex-col gap-2 rounded-2xl bg-message px-3.5 py-2.5 text-prose">
-            <BubbleAttachments paths={item.images} names={item.imageNames} />
-            {item.text ? <p className="whitespace-pre-wrap wrap-anywhere">{item.text}</p> : null}
-          </div>
-        </div>
-      );
+      return <DeliveredPrompt item={item} sessionId={sessionId} enter={enter} />;
     case 'work':
       return item.live ? <LiveWorkRow item={item} metered={metered} /> : <WorkRow item={item} now={0} metered={metered} sessionId={sessionId} />;
     case 'text':

@@ -1,8 +1,8 @@
-import { CHAT_SYNC, CLAUDE_CLI, COMPOSER, GEMINI_CLI, GEMINI_ERRORS, LAYOUT, LIFECYCLE, RENDERER, REWIND, shortcutInfo } from '#config';
+import { CHAT_SYNC, CLAUDE_CLI, COMPOSER, GEMINI_CLI, GEMINI_ERRORS, LAYOUT, LIFECYCLE, RENDERER, REWIND, SENDING, shortcutInfo } from '#config';
 import { ContinueWithAccount } from '../accounts/ContinueWithAccount';
 import { UsageWarning } from '../accounts/UsageWarning';
 import { formatShortcut } from '../lib/format';
-import { ArrowUp, Paperclip, Square, SquareTerminal } from 'lucide-react';
+import { ArrowUp, Paperclip, Square, SquareTerminal, Zap } from 'lucide-react';
 import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { useNarrowerThan } from '../lib/useElementWidth';
@@ -31,7 +31,9 @@ import { ContextMeter, RunningTray } from '../chat/ChatStatus';
 import { usePrefs } from '../theme/prefs';
 import { useOverlayStore } from '../ui/overlay';
 import { useRewind } from '../rewind/rewindStore';
+import { SendChoice, type BlockedChoice } from './SendChoice';
 import { StopConfirm } from './StopConfirm';
+import { parseQuestions } from '../chat/toolSteps';
 import { queuedMessages, useStopConfirm } from './stopState';
 import { useRequestStop } from './useRequestStop';
 import { useHintFits } from './toolbarFit';
@@ -39,7 +41,6 @@ import { applyCompletion, detectTrigger, isTerminalOnly, terminalCommand, type T
 import type { SlashCommand } from '../host/rpc';
 import { HISTORY_IDLE, type HistoryState, historyStep, keyIntent, promptHistory } from './logic';
 
-const QUEUE_HINT = '↵ to queue · ⌘↵ to redirect';
 // ticket 221: the button and ⌘. stop at once; Esc asks first.
 const STOP_TOOLTIP = `Stop (${shortcutInfo('turn.stop').keys.map(formatShortcut).join(' or ')}) · Esc asks first`;
 
@@ -80,11 +81,14 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   const status = useIdx((s) => (sessionId ? s.sessions[sessionId]?.status : undefined));
   // ticket 78: the chat's (or the draft's) account, for the calm usage warning above the composer.
   const accountId = useIdx((s) => (sessionId ? s.sessions[sessionId]?.profileId : null) ?? s.draft.profileId ?? null);
-  const pending = useIdx((s) => (sessionId ? (s.permissions[sessionId]?.length ?? 0) > 0 : false));
+  /** ticket 199: the first approval or question waiting on this chat (typing is still allowed: see SendChoice). */
+  const waitingCard = useIdx((s) => (sessionId ? s.permissions[sessionId]?.[0] : undefined));
+  const pending = waitingCard !== undefined;
+  const kind = useIdx((s) => (sessionId ? s.sessions[sessionId]?.kind : undefined));
   /** ticket 77: the chat continues in a terminal tab: one writer at a time, so the composer waits for Return to chat. */
   const handedOff = useIdx((s) => (sessionId ? s.sessions[sessionId]?.handoff !== undefined : false));
   const [returning, setReturning] = useState(false);
-  const blocked = pending || handedOff;
+  const blocked = handedOff;
   const messages = useIdx((s) => (sessionId ? s.messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
   const prompts = useMemo(() => promptHistory(messages, RENDERER.historyLimit), [messages]);
   const emptySandbox = useIdx((s) => (s.activeProjectId ? isQuickChat(s.projects[s.activeProjectId]) : true)) && messages.length === 0;
@@ -110,6 +114,19 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   const [hist, setHist] = useState<HistoryState>(HISTORY_IDLE);
   const box = useRef<HTMLTextAreaElement>(null);
   const working = status === 'working';
+  // ticket 199: a chat waiting on an approval or a question is mid-turn too: what is typed is held for the agent, never lost.
+  const midTurn = working || pending;
+  const geminiChat = kind === 'gemini';
+  const hint = geminiChat ? SENDING.hint.gemini : SENDING.hint.claude;
+  /** ticket 199: set while a message typed during a waiting card asks what to do (the text stays in the box). */
+  const [choice, setChoice] = useState<'queue' | 'now' | null>(null);
+  useEffect(() => { if (!pending) setChoice(null); }, [pending]);
+  // The card was answered and the keyboard was on it: it comes back to the message box (never to <body>).
+  const wasPending = useRef(false);
+  useEffect(() => {
+    if (wasPending.current && !pending && (document.activeElement === document.body || document.activeElement === null) && focused) box.current?.focus({ preventScroll: true });
+    wasPending.current = pending;
+  }, [pending, focused]);
   // ticket 221: this chat's "Stop this turn?" confirm (it belongs to the column whose chat is running).
   const confirmOpen = useStopConfirm((s) => sessionId !== null && s.sessionId === sessionId) && working;
   const queuedCount = useIdx((s) => (sessionId ? queuedMessages(s.messages[sessionId] ?? EMPTY_MESSAGES).length : 0));
@@ -181,10 +198,12 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
     // ticket 217: in a column only the composer that owns the key takes it (the others leave it for that composer).
     if (inColumn && put.key !== draftKey.current) return;
     idxStore.setState({ composerPut: null });
-    if (put.key === draftKey.current) { setText((now) => (now.trim() ? `${put.text}\n${now}` : put.text)); return; }
+    // ticket 199: a message handed back by the host is already saved with that chat's draft: never added twice.
+    if (put.key === draftKey.current) { setText((now) => (now.includes(put.text) ? now : now.trim() ? `${put.text}\n${now}` : put.text)); return; }
     // Another chat is in front (or this one is not shown): park it for that chat's composer.
     idxStore.setState((s) => {
       const now = s.composerDrafts[put.key] ?? draftMemory.get(put.key)?.text ?? '';
+      if (now.includes(put.text)) return { composerDrafts: { ...s.composerDrafts, [put.key]: now } };
       return { composerDrafts: { ...s.composerDrafts, [put.key]: now.trim() ? `${put.text}\n${now}` : put.text } };
     });
   }, [put, inColumn, idxStore]);
@@ -230,7 +249,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
   };
 
   const lastEsc = useRef(0);
-  const submit = async (mode: SendMode) => {
+  const submit = async (mode: SendMode, confirmed = false) => {
     if (startingChat) return; // keep the text; Send comes back once the new chat is in front
     if (handedOff) return; // ticket 77: the terminal holds this chat (the text stays for after Return to chat)
     const body = text.trim();
@@ -254,6 +273,18 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
       toast({ title: `/${termCmd} opened in a terminal` });
       return;
     }
+    // ticket 199: Gemini takes no message while it works. Say so; nothing is faked as sent.
+    if (mode === 'now' && midTurn && geminiChat) {
+      toast({ title: `${SENDING.names.sendNow} isn't available for Gemini`, description: SENDING.explain.geminiNoNow, tone: 'warning' });
+      return;
+    }
+    // ticket 199: an approval or question is waiting. The agent cannot read the message until it is answered, so ask first
+    // (the text stays); a second press of the same key is the answer. Typing never approves anything.
+    if (pending && sessionId && mode !== 'redirect' && !confirmed && choice === null) {
+      setChoice(mode === 'now' ? 'now' : 'queue');
+      return;
+    }
+    setChoice(null);
     setText('');
     setHist(HISTORY_IDLE);
     const attachments = attachmentRefs;
@@ -261,7 +292,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
     const snapshot = att.items;
     clearAttachments();
     const key = draftKey.current;
-    const result = await actions.send({ text: message, attachments, mode });
+    const result = await actions.send({ text: message, attachments, mode: pending && mode === 'send' ? 'queue' : mode });
     if (result.sent) return;
     // ticket 46: a prompt that did not leave is never lost: text and attachments go back (anything typed since stays after it).
     if (!mounted.current) {
@@ -276,6 +307,28 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
     att.add(snapshot);
   };
 
+  /** ticket 199: a question with exactly one question can take the typed text as its answer. */
+  const questions = waitingCard && (waitingCard.isQuestion === true || waitingCard.tool === 'AskUserQuestion') ? parseQuestions(waitingCard.input) : null;
+  const canAnswer = questions !== null && questions.length === 1 && text.trim() !== '' && att.items.length === 0;
+  const pick = (c: BlockedChoice) => {
+    if (c === 'send-anyway') { void submit('queue', true); return; }
+    if (c === 'skip-card') { void submit('now', true); return; }
+    if (c === 'use-as-answer') {
+      const q = questions?.[0];
+      const body = text.trim();
+      if (!q || !waitingCard || !sessionId || !body) return;
+      setChoice(null);
+      setText('');
+      void actions.answerPermission(sessionId, waitingCard.id, 'allow', { answers: { [q.question]: q.multiSelect ? [body] : body } });
+      focusBox();
+      return;
+    }
+    // Answer the card first: the text stays; the keyboard goes to the card (it takes 1 / 2 / 3), and comes back here once it is answered.
+    setChoice(null);
+    const card = sessionId ? document.querySelector<HTMLElement>(`[data-permission-card="${sessionId}"]`) : null;
+    if (card) { card.scrollIntoView({ block: 'nearest' }); card.focus({ preventScroll: true }); } else focusBox();
+  };
+
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (menuOpen && trigger) {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setActiveOpt(moveActive(menuOptions, activeOpt, e.key === 'ArrowDown' ? 1 : -1)); return; }
@@ -285,6 +338,8 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
       if (e.key === 'Enter' && !activeOpt) setTrigger(null);
       if (e.key === 'Escape') { e.preventDefault(); setTrigger(null); return; }
     }
+    // ticket 199: Esc on the "waiting card" choice goes back to the card (the text stays in the box).
+    if (e.key === 'Escape' && choice !== null && !e.nativeEvent.isComposing) { e.preventDefault(); pick('answer-first'); return; }
     // ticket 221: Esc on a running turn asks first (or stops at once for a just-started turn / the single-Esc setting); with the confirm already open it is "Keep going".
     // A dialog or popover that is open keeps Esc for itself.
     if (e.key === 'Escape' && !e.nativeEvent.isComposing && sessionId && (working || confirmOpen)) {
@@ -311,8 +366,8 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
       if (edge && onLeave(e.key === 'ArrowDown' ? 'first' : 'last')) { e.preventDefault(); return; }
     }
     const intent = keyIntent(
-      { key: e.key, shiftKey: e.shiftKey, metaKey: e.metaKey, isComposing: e.nativeEvent.isComposing },
-      { working, menuOpen: menuOpen && !(e.key === 'Enter' && !activeOpt), caretAtStart: el.selectionStart === 0 && el.selectionEnd === 0, caretAtEnd: el.selectionStart === el.value.length, empty: text.length === 0, browsingHistory: hist.index !== null },
+      { key: e.key, shiftKey: e.shiftKey, metaKey: e.metaKey, ctrlKey: e.ctrlKey, isComposing: e.nativeEvent.isComposing },
+      { working: midTurn, menuOpen: menuOpen && !(e.key === 'Enter' && !activeOpt), caretAtStart: el.selectionStart === 0 && el.selectionEnd === 0, caretAtEnd: el.selectionStart === el.value.length, empty: text.length === 0, browsingHistory: hist.index !== null },
     );
     if (intent === 'none') return;
     e.preventDefault();
@@ -327,7 +382,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
 
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
-    void submit(working ? 'queue' : 'send');
+    void submit(midTurn ? 'queue' : 'send');
   };
 
   return (
@@ -367,6 +422,7 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
       ) : null}
       <UsageWarning profileId={accountId} sessionId={sessionId} />
       {confirmOpen && sessionId ? <StopConfirm sessionId={sessionId} queued={queuedCount} focusComposer={focusBox} /> : null}
+      {choice !== null && pending ? <SendChoice question={questions !== null} canAnswer={canAnswer} mode={choice} onPick={pick} /> : null}
       <form
         aria-label="Composer"
         onSubmit={onSubmit}
@@ -436,15 +492,15 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
           aria-activedescendant={menuOpen && activeOpt ? optionDomId(COMPOSER_MENU_ID, activeOpt) : undefined}
           aria-autocomplete="list"
           onKeyDown={onKeyDown}
-          placeholder={handedOff ? CHAT_SYNC.composerPlaceholder : pending ? 'Answer the request above to continue' : startingChat ? 'Starting a new chat…' : composerPlaceholder(emptySandbox)}
+          placeholder={handedOff ? CHAT_SYNC.composerPlaceholder : pending ? SENDING.waitingPlaceholder : startingChat ? 'Starting a new chat…' : composerPlaceholder(emptySandbox)}
           style={sizing.style}
           className="field-sizing-content min-h-composer-min w-full resize-none bg-transparent px-4 pt-3 text-prompt text-foreground outline-none placeholder:text-subtle-foreground disabled:opacity-(--idx-effect-disabled-opacity)"
         />
         {/* Room runs out in this order: profile label, model label, the queue hint, mode label (see toolbarFit.ts). */}
         <div ref={toolbar} role="group" aria-label="Message options" data-compact={compact || undefined} className="relative flex flex-wrap items-center gap-1 px-2.5 pb-2.5">
           <div role="group" aria-label="Chat settings" data-pickers className="flex min-w-(--pickers-min) flex-1 items-center gap-1"><ModelPicker compact={compact} /><ModePicker /><ProfilePicker compact={compact} /></div>
-          {working && hintFits ? <span className="shrink-0 whitespace-nowrap text-2xs text-muted-foreground">{QUEUE_HINT}</span> : null}
-          {working ? <span data-hint-probe data-text={QUEUE_HINT} aria-hidden className="pointer-events-none invisible absolute whitespace-nowrap text-2xs before:content-[attr(data-text)]" /> : null}
+          {midTurn && hintFits ? <span data-send-hint className="shrink-0 whitespace-nowrap text-2xs text-muted-foreground">{hint}</span> : null}
+          {midTurn ? <span data-hint-probe data-text={hint} aria-hidden className="pointer-events-none invisible absolute whitespace-nowrap text-2xs before:content-[attr(data-text)]" /> : null}
           <div data-actions className="ml-auto flex shrink-0 items-center gap-1">
           {/* ticket 62: with the chat header hidden (Settings), the Running tray and context meter live here instead. */}
           {/* ticket 231: the width button lives in the header; with the header hidden it sits here, left of Attach. */}
@@ -454,16 +510,23 @@ export function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boo
             <IconButton label="Attach files" size="sm" variant="ghost-muted" disabled={blocked} onClick={() => fileInput.current?.click()}><Paperclip /></IconButton>
           </Tooltip>
           <input ref={fileInput} type="file" multiple hidden onChange={(e) => { void att.addFiles(Array.from(e.target.files ?? []), 'drop'); e.target.value = ''; }} />
-          {/* While a turn runs, Stop never hides: typing adds Queue beside it (↵ queues, ⌘↵ redirects). */}
+          {/* While a turn runs, Stop never hides: typing adds Send now (Claude only) and Send beside it. */}
           {working ? (
             <Tooltip label={STOP_TOOLTIP}>
               <IconButton label="Stop" shape="round" size="sm" variant="destructive" onClick={() => void actions.interrupt()}><Square /></IconButton>
             </Tooltip>
           ) : null}
-          {!working || text.trim() || att.items.length > 0 ? (
-            <IconButton type="submit" label={working ? 'Queue' : 'Send'} shape="round" size="sm" variant="primary" disabled={blocked || startingChat || (!text.trim() && att.items.length === 0)}>
-              <ArrowUp />
-            </IconButton>
+          {midTurn && !geminiChat && (text.trim() || att.items.length > 0) ? (
+            <Tooltip label={`${SENDING.names.sendNow} (${formatShortcut(shortcutInfo('composer.sendNow').keys[0] ?? '')}) · ${SENDING.explain.sendNow}`}>
+              <IconButton label={SENDING.names.sendNow} shape="round" size="sm" variant="secondary" disabled={blocked || startingChat} onClick={() => void submit('now')}><Zap /></IconButton>
+            </Tooltip>
+          ) : null}
+          {!midTurn || text.trim() || att.items.length > 0 ? (
+            <Tooltip label={midTurn ? `${geminiChat ? 'Queue' : SENDING.names.send} (↵) · ${geminiChat ? SENDING.explain.geminiQueue : SENDING.explain.send}` : 'Send (↵)'}>
+              <IconButton type="submit" label={midTurn && geminiChat ? 'Queue' : 'Send'} shape="round" size="sm" variant="primary" disabled={blocked || startingChat || (!text.trim() && att.items.length === 0)}>
+                <ArrowUp />
+              </IconButton>
+            </Tooltip>
           ) : null}
           </div>
         </div>

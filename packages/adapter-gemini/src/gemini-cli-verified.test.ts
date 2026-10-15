@@ -133,3 +133,18 @@ describe(`GeminiAcpDriver (recorded gemini ${GEMINI_CLI.verified.max} exchange, 
     expect(r.sent.map((m) => m.method)).toEqual(['initialize', 'session/new'])
   })
 })
+
+/**
+ * IDX-199: Gemini CLI 0.64.0 has NO mid-turn input. Read from the installed CLI's source: its ACP `prompt()` starts with
+ * `this.pendingPrompt?.abort()`, so a second `session/prompt` cancels the running one instead of folding into it. IDX therefore
+ * holds a message typed mid-turn itself and sends it when the turn ends (SessionDriver.midTurnInput absent), and never offers
+ * Send now for Gemini. When `verified.max` moves, re-read that method (and `chunk/gemini-*.js` `async prompt(params)`) before
+ * letting any Gemini driver claim `midTurnInput`.
+ */
+describe('Gemini has no mid-turn input (IDX-199)', () => {
+  it('no Gemini driver claims midTurnInput, and the verified max is the version the behaviour was read from', () => {
+    const d = new GeminiAcpDriver('s1', { geminiPath: () => '/fake/gemini', baseEnv: {}, newId: () => 'x', now: () => 1 })
+    expect((d as { midTurnInput?: boolean }).midTurnInput).not.toBe(true)
+    expect(GEMINI_CLI.verified.max, 'moved: re-check ACP session/prompt mid-turn behaviour, then update this guard').toBe('0.64.0')
+  })
+})

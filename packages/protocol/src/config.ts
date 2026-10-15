@@ -385,10 +385,62 @@ export const CLAUDE_PARITY = {
   defaultThinkingDisplay: 'summarized',
   /** Delivery priority of a message sent while a turn runs: folded into that turn at the next tool boundary (terminal Enter). */
   queuedPriority: 'next',
+  /** IDX-199 Send now: the CLI cuts the reply being written and runs the message next (SDK `priority: 'now'`, verified against the binary). */
+  sendNowPriority: 'now',
   /** CLI idle while IDX still counts a sent message as waiting: after this long it was dropped (never stuck "Working"). */
   idleGraceMs: 3000,
   /** The user's Claude settings file, relative to home (read for `permissions.defaultMode` etc.; never written). */
   userSettingsHomeRelative: '.claude/settings.json',
+} as const;
+
+/**
+ * IDX-199: sending to a chat whose turn is running. Three behaviours, named the same in the composer hint, the buttons, the
+ * transcript and the Shortcuts guide. Verified 2026-10-15 against the real `claude` binary (Agent SDK 0.3.296) behind a local
+ * fake API: `next` waits for the running tool and is read in the SAME turn; `now` cuts the reply being written at once (a
+ * running tool finishes first, a pending approval is dismissed, never approved); an interrupt kills the running tool.
+ * Gemini CLI 0.64.0 ACP: a second `session/prompt` aborts the running one (`pendingPrompt?.abort()`), so it has no mid-turn input.
+ */
+export const SENDING = {
+  names: { send: 'Send', sendNow: 'Send now', redirect: 'Redirect' },
+  /** The composer hint while a turn runs, by agent. */
+  hint: { claude: '↵ send · ⌃↵ send now · ⌘↵ redirect', gemini: '↵ queue · ⌘↵ redirect' },
+  /** One plain line per behaviour (tooltips, the Shortcuts guide). */
+  explain: {
+    send: 'Claude reads it at its next step. Nothing is stopped.',
+    sendNow: 'Cuts the reply being written and sends this next. A running tool finishes first.',
+    redirect: 'Stops the turn, including a running tool, and sends this.',
+    geminiQueue: 'Gemini takes it when this turn ends.',
+    geminiNoNow: "Gemini can't take a message while it works. Enter holds it until the turn ends; ⌘↵ stops the turn and sends.",
+  },
+  /** What a message that has not reached the agent says about itself. */
+  state: {
+    sent: 'Sent to the running turn · Claude will see it at its next step',
+    sentNow: 'Sending now · Claude takes it next',
+    waitingCard: 'Waiting for your answer on the card · the agent reads it right after',
+    held: 'Held until this turn ends · Gemini cannot take a message mid-turn',
+    seen: 'Seen by Claude mid-turn',
+  },
+  /** The choice offered when a message is typed while an approval or a question is waiting. */
+  blocked: {
+    approvalTitle: 'The agent is waiting for your answer on the card above.',
+    questionTitle: 'The agent is waiting for your answer to its question above.',
+    sendAnyway: 'Send anyway',
+    sendAnywayDetail: 'The agent reads it right after you answer. Nothing is approved.',
+    answerFirst: 'Answer the card first',
+    useAsAnswer: 'Use as the answer',
+    useAsAnswerDetail: 'Sends your text as the answer to the question.',
+    skipCard: 'Skip the card and send now',
+    skipCardDetail: 'Dismisses the card (nothing is approved) and sends this next.',
+  },
+  /** Why a message came back to the message box. */
+  returned: {
+    exited: 'The agent stopped before it read this message. It is back in the message box.',
+    restart: 'IDX closed before the agent read this message. It is back in the message box.',
+  },
+  /** The message box while an approval or a question waits: typing is allowed, it is held for after the answer. */
+  waitingPlaceholder: 'Answer the request above, or type a message for the agent to read after',
+  /** Gemini refuses Send now: the host answers with this. */
+  geminiNowRefused: "Gemini can't take a message while it works. Use Redirect (⌘↵) to stop the turn and send, or Enter to send it when the turn ends.",
 } as const;
 
 /** IDX-63: terminal chats (Claude Code conversations IDX did not start) offered for import. */
@@ -1772,8 +1824,10 @@ export const SHORTCUTS = [
   { id: 'view.zoomOut', keys: ['mod+-'], label: 'Display size: smaller', scope: 'app', menu: 'view', menuLabel: 'Zoom Out', command: 'display-smaller' },
   { id: 'view.fullscreen', keys: ['ctrl+mod+f'], label: 'Full screen', scope: 'app', menu: 'view' },
   // Composer (the message box). Handled by Composer/logic.ts; listed here so Settings shows them.
-  { id: 'composer.send', keys: ['enter'], label: 'Send (queues while a turn runs)', scope: 'composer' },
-  { id: 'composer.redirect', keys: ['mod+enter'], label: 'Redirect: stop the turn and send now', scope: 'composer' },
+  { id: 'composer.send', keys: ['enter'], label: 'Send (while a turn runs, Claude reads it at its next step)', scope: 'composer' },
+  // IDX-199: the claude CLI's own "send now" key (Ctrl+Enter). Cuts the reply being written; a running tool finishes first; a pending approval is dismissed, never approved.
+  { id: 'composer.sendNow', keys: ['ctrl+enter'], label: 'Send now (cuts the reply being written; a running tool finishes first)', scope: 'composer' },
+  { id: 'composer.redirect', keys: ['mod+enter'], label: 'Redirect: stop the turn, even a running tool, and send', scope: 'composer' },
   { id: 'composer.newline', keys: ['shift+enter'], label: 'New line', scope: 'composer' },
   { id: 'composer.history', keys: ['up', 'down'], label: 'Previous / next prompt', scope: 'composer' },
   { id: 'composer.mention', keys: ['@'], label: 'Mention a file', scope: 'composer' },
@@ -1847,7 +1901,7 @@ export const SHORTCUT_GUIDE: Readonly<Record<ShortcutId, ShortcutGuideInfo>> = {
   'attention.next': G('project'), 'project.prev': G('project'), 'project.next': G('project'), 'project.quickSwitch': G('project'), 'project.recent': G('project'), 'project.recentBack': G('project'), 'session.prev': G('project'),
   'session.next': G('project'), 'column.new': G('chat'), 'column.prev': G('project'), 'column.next': G('project'), 'project.switch': G('project', true), 'view.zoomReset': G('windows'), 'view.zoomIn': G('windows', true),
   'view.zoomOut': G('windows', true), 'view.fullscreen': G('windows', true),
-  'composer.send': G('chat'), 'composer.redirect': G('chat'), 'composer.newline': G('chat'), 'composer.history': G('chat'),
+  'composer.send': G('chat'), 'composer.sendNow': G('chat'), 'composer.redirect': G('chat'), 'composer.newline': G('chat'), 'composer.history': G('chat'),
   'composer.mention': G('chat'), 'composer.command': G('chat'), 'composer.menu': G('chat'), 'rewind.open': G('chat'),
   'permission.allow': G('chat'), 'permission.always': G('chat'), 'permission.deny': G('chat'),
   'palette.move': G('everywhere'), 'palette.open': G('everywhere'), 'palette.close': G('everywhere'), 'palette.openNewWindow': G('everywhere'), 'palette.bringHere': G('everywhere'), 'palette.openInColumn': G('everywhere'),

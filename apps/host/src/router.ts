@@ -175,6 +175,7 @@ export function registerCoreHandlers(
   server.handle('session.returnToChat', (p) => s.sessions.returnToChat(p.id));
   server.handle('session.keepChatBranch', (p) => s.sessions.keepChatBranch(p.id, p.messageId));
   server.handle('session.cancelQueued', (p) => s.sessions.cancelQueued(p.id, p.messageId));
+  server.handle('session.takeReturned', (p) => s.sessions.takeReturned(p.id));
   server.handle('session.setPhoneAccess', (p) => s.sessions.setPhoneAccess(p.id, p.enabled));
   server.handle('session.phoneState', (p) => s.sessions.phoneState(p.id));
   server.handle('session.terminalChats', (p) => s.sessions.terminalChats(p));
