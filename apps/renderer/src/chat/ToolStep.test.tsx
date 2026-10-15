@@ -28,9 +28,9 @@ describe('ToolStep: one readable step per tool (ticket 64, parity gap 8)', () =>
     expect(screen.getByText('$ seq 30')).toBeInTheDocument();
     expect(screen.getByText(/row 12$/m)).toBeInTheDocument();
     expect(screen.queryByText(/row 30/)).toBeNull();
-    await user.click(screen.getByRole('button', { name: /Show more · 18 more lines/ }));
+    await user.click(screen.getByRole('button', { name: /Show 18 more lines/ }));
     expect(screen.getByText(/row 30/)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Show less' }));
+    await user.click(screen.getByRole('button', { name: 'Show fewer' }));
     expect(screen.queryByText(/row 30/)).toBeNull();
   });
   it('a failed Bash step opens by default and reads as an error with its exit code', () => {
@@ -63,7 +63,7 @@ describe('ToolStep: one readable step per tool (ticket 64, parity gap 8)', () =>
     const { container } = step({ name: 'Write', input: { file_path: '/repo/new.txt', content }, output: 'File created' });
     expect(container.querySelectorAll('[data-testid="diff-row"][data-kind="add"]')).toHaveLength(16);
     expect(container.querySelector('[data-counts]')).toHaveTextContent('+40');
-    await user.click(screen.getByRole('button', { name: /Show more · 24 more lines/ }));
+    await user.click(screen.getByRole('button', { name: /Show 24 more lines/ }));
     expect(container.querySelectorAll('[data-testid="diff-row"][data-kind="add"]')).toHaveLength(40);
   });
   it('Grep and Glob: pattern plus match count; results open on click', async () => {
@@ -118,7 +118,7 @@ describe('ToolStep: one readable step per tool (ticket 64, parity gap 8)', () =>
     const user = userEvent.setup();
     step({ input: { command: 'yes' }, output: `${'y'.repeat(100_050)}\nlast` });
     await user.click(header('Bash'));
-    await user.click(screen.getByRole('button', { name: /Show more/ }));
+    await user.click(screen.getByRole('button', { name: /^Show (\d|more)/ }));
     expect(screen.getByText(/more characters not shown/)).toBeInTheDocument();
   });
 });

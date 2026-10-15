@@ -2,6 +2,7 @@ import { startAccountMetaFeed } from '../accounts/meta';
 import { CHAT_STOP, HISTORY, SEARCH } from '#config';
 import { toast } from '../ui/Toast';
 import { draftMemory } from './restoreMemory';
+import { foldMemory } from './foldMemory';
 import { preloadMarkdown } from '../chat/LazyMarkdown';
 import { preload } from '../host/preload';
 import type { HostClient, Message, Project, SessionEvent } from '../host/rpc';
@@ -213,6 +214,7 @@ export async function takeReturned(client: HostClient, store: IdxStore, sessionI
 
 export async function hydrate(client: HostClient, store: IdxStore): Promise<() => void> {
   const { setState: set, getState: get } = store;
+  foldMemory.sweep();
   // Streaming deltas are applied once per frame; every other event applies at once, in order.
   const events = createSessionEventQueue((batch) => { set(applySessionEvents(get(), batch)); noteAutoStops(batch); });
   const offs = [
@@ -235,6 +237,8 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
     // ticket 108: deleted for good (Settings ▸ Archive ▸ Delete…): it leaves every list; its chats go with it.
     client.on('project.removed', ({ id }) => set((s) => {
       const { [id]: _gone, ...projects } = s.projects;
+      // ticket 245: the folds the user left in those chats go with them.
+      for (const x of Object.values(s.sessions)) if (x.projectId === id) foldMemory.forget(x.id);
       return {
         projects,
         sessions: Object.fromEntries(Object.entries(s.sessions).filter(([, x]) => x.projectId !== id)),

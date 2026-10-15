@@ -83,6 +83,13 @@ describe('foldMemory: the user\'s own folds, per scope (IDX-245)', () => {
     expect(localStorage.getItem(key('gone2'))).toBeNull();
     expect(localStorage.getItem(key('kept'))).not.toBeNull();
   });
+  it('sweep drops entries nobody touched for the restore age, and keeps the rest', () => {
+    localStorage.setItem(key('old'), JSON.stringify({ v: { open: { a: true } }, at: Date.now() - LIFECYCLE.restoreMaxAgeMs - 1 }));
+    localStorage.setItem(key('fresh'), JSON.stringify({ v: { open: { a: true } }, at: Date.now() }));
+    foldMemory.sweep();
+    expect(localStorage.getItem(key('old'))).toBeNull();
+    expect(localStorage.getItem(key('fresh'))).not.toBeNull();
+  });
   it('blocked storage: the folds still hold for this run', () => {
     const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('full'); });
     foldMemory.set('c', 'a', true);
