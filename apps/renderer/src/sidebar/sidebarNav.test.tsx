@@ -2,6 +2,7 @@ import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { makeAttention, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
+import { navFromSaved } from '../store/nav';
 import { Sidebar } from './Sidebar';
 
 const now = Date.now();
@@ -26,8 +27,8 @@ describe('IDX-295 sidebar sections', () => {
 
   it('Needs you (any project) comes first, then This project, then Other projects, then Quick chats', () => {
     renderWithIdx(<Sidebar />, { state: { ...state, attention: [makeAttention({ sessionId: 'c', projectId: 'p2', kind: 'permission', since: now })] } });
-    const names = [...document.querySelectorAll('[data-sidebar-section], section[aria-label="Quick chats"]')].map((e) => e.getAttribute('data-sidebar-section') ?? 'quick');
-    expect(names).toEqual(['needs-you', 'this-project', 'other-projects', 'quick']);
+    const names = [...document.querySelectorAll('[data-sidebar-section]')].map((e) => e.getAttribute('data-sidebar-section'));
+    expect(names).toEqual(['needs-you', 'this-project', 'other-projects', 'quick-chats']);
     expect(within(screen.getByRole('region', { name: 'Needs you' })).getByText(/Hero copy/)).toBeInTheDocument();
   });
 
@@ -72,5 +73,42 @@ describe('IDX-295 sidebar sections', () => {
     await user.click(head);
     expect(head).toHaveAttribute('aria-expanded', 'false');
     expect(document.querySelector('[data-project-row]')).toBeNull();
+  });
+});
+
+describe('IDX-249 sidebar folds', () => {
+  it('the Other projects fold is remembered in the window nav (saved with the layout) and restored', async () => {
+    const { user, store } = renderWithIdx(<Sidebar />, { state });
+    await user.click(screen.getByRole('button', { name: /Other projects/ }));
+    expect(store.getState().nav.otherOpen).toBe(false);
+    expect(navFromSaved(JSON.parse(JSON.stringify(store.getState().nav))).otherOpen).toBe(false);
+    expect(navFromSaved({ expanded: [] }).otherOpen).toBe(true);
+  });
+
+  it('Collapse all / Expand all in the header menu', async () => {
+    const { user, store } = renderWithIdx(<Sidebar />, { state });
+    await user.click(screen.getByRole('button', { name: 'Project list options' }));
+    expect(screen.getByRole('menuitem', { name: 'Collapse all' })).toHaveAttribute('aria-disabled', 'true');
+    await user.click(screen.getByRole('menuitem', { name: 'Expand all' }));
+    expect(store.getState().nav.expanded).toEqual(['p2']);
+    await user.click(screen.getByRole('button', { name: 'Project list options' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Collapse all' }));
+    expect(store.getState().nav.expanded).toEqual([]);
+  });
+
+  it('ArrowRight on a project line opens its chats, ArrowLeft closes them', async () => {
+    const { user, store } = renderWithIdx(<Sidebar />, { state });
+    const open = document.querySelector<HTMLElement>('[data-project-row="p2"] [data-project-open]')!;
+    open.focus();
+    await user.keyboard('{ArrowRight}');
+    expect(store.getState().nav.expanded).toEqual(['p2']);
+    await user.keyboard('{ArrowLeft}');
+    expect(store.getState().nav.expanded).toEqual([]);
+  });
+
+  it('a closed Quick chats fold still lists a quick chat that waits on you', () => {
+    renderWithIdx(<Sidebar />, { state: { ...state, projects: { ...projects, c1: makeProject({ id: 'c1', name: 'Quick', kind: 'sandbox' }) }, sessions: { ...sessions, q: makeSession({ id: 'q', projectId: 'c1', title: 'Quick', status: 'needs_you' }) }, attention: [makeAttention({ sessionId: 'q', projectId: 'c1', kind: 'question', since: now })] } });
+    expect(screen.getByRole('button', { name: /Quick chats/ })).toHaveAttribute('aria-expanded', 'false');
+    expect(document.querySelector('[data-quick-chat="c1"]')).not.toBeNull();
   });
 });
