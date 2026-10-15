@@ -279,8 +279,10 @@ try {
   const live = await host.call('session.create', { projectId: main.id, kind: 'claude', profileId: 'personal', permissionMode: 'ask' });
   await host.call('approvals.focus', { windowId: first.id, focused: true, sessionId: live.id });
   await host.call('session.send', { id: live.id, input: { text: '!sudo' } });
-  const geminiAcct = (await host.call('profile.list', {})).find((p) => p.provider === 'gemini');
-  const liveG = await host.call('session.create', { projectId: main.id, kind: 'gemini', ...(geminiAcct ? { profileId: geminiAcct.id } : {}), permissionMode: 'ask' });
+  // IDX-273: since IDX-275 the built-in Gemini account is a sign-in (agy) and `gemini` is only started for an API-key account, so the
+  // fake ACP gemini needs one (the key is never sent anywhere: it is the fake's own).
+  const geminiAcct = await host.call('account.create', { kind: 'gemini-api-key', label: 'Gemini API key (fake)', config: { apiKey: 'fake-key-never-sent' } });
+  const liveG = await host.call('session.create', { projectId: main.id, kind: 'gemini', profileId: geminiAcct.id, meteredConsent: true, permissionMode: 'ask' });
   await host.call('session.send', { id: liveG.id, input: { text: '!permission sudo rm -rf node_modules && pnpm install' } });
   const setTheme = async (t) => { await M.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: t }] }); await M.eval(`document.documentElement.dataset.theme = ${JSON.stringify(t)}`); await sleep(200); };
 
