@@ -9,6 +9,7 @@ import { copyText } from '../lib/clipboard';
 import { cn } from '../lib/cn';
 import { useShallow } from 'zustand/react/shallow';
 import type { Session } from '../host/rpc';
+import { useAccountCapabilities } from '../accounts/capabilities';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import type { IdxState } from '../store/store';
 import { fullHistory } from '../store/hydrate';
@@ -50,10 +51,10 @@ function PhoneChip({ phone, className }: { phone: PhoneState | undefined; classN
 }
 
 /** Phone access is off by default: one click turns it on for this chat (the menu's "Allow phone access" does the same). */
-function PhoneConnect({ onConnect, className, iconOnly = false }: { onConnect: () => void; className?: string | undefined; iconOnly?: boolean }) {
+function PhoneConnect({ onConnect, className, iconOnly = false, disabledReason }: { onConnect: () => void; className?: string | undefined; iconOnly?: boolean; disabledReason?: string | undefined }) {
   return (
-    <button type="button" data-testid="phone-connect" title="Open this chat in the Claude app on your phone" aria-label="Continue on phone" onClick={onConnect}
-      className={cn(chip, 'shrink-0 transition-quick hover:bg-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', className)}>
+    <button type="button" data-testid="phone-connect" title={disabledReason ?? 'Open this chat in the Claude app on your phone'} aria-label="Continue on phone" disabled={disabledReason !== undefined} onClick={onConnect}
+      className={cn(chip, 'shrink-0 transition-quick hover:bg-hover hover:text-foreground disabled:pointer-events-auto disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', className)}>
       <Smartphone aria-hidden />{iconOnly ? null : 'Continue on phone'}
     </button>
   );
@@ -139,6 +140,8 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
   const live = useIdx((s) => (sessionId ? s.live[sessionId] === true : false));
   const widthEntries = useChatWidthEntries(); // ticket 231
   const phone = useIdx((s) => (sessionId ? s.phone[sessionId] : undefined));
+  // ticket 278: phone access needs a subscription login; on an account without one it is greyed with the reason (never hidden).
+  const phoneCap = useAccountCapabilities(useIdx((s) => (sessionId ? s.sessions[sessionId]?.profileId : undefined))).view('phoneAccess');
   // ticket 115: Chat ↔ Terminal: the same conversation in the chat view or in the real `claude` CLI (one writer at a time).
   const chatTerm = useChatTerminalTab(session?.projectId ?? null, sessionId);
   const agyChat = useIsAntigravityChat(sessionId);
@@ -206,11 +209,11 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
         onSelect: () => void actions.popOut({ kind: 'session', projectId: session.projectId, ref: { sessionId } }) },
     // ticket 63: phone access is Claude Code Remote Control, so Claude chats only.
     ...(session.kind === 'claude' ? [
-      { kind: 'item', id: 'phone', label: 'Allow phone access', icon: Smartphone, checked: phoneOn, disabled: !started,
-        ...(started ? {} : { description: 'After the first reply' }), onSelect: () => void actions.setPhoneAccess(sessionId, !phoneOn) } satisfies MenuEntry,
+      { kind: 'item', id: 'phone', label: 'Allow phone access', icon: Smartphone, checked: phoneOn, disabled: !started || !phoneCap.enabled,
+        ...(!phoneCap.enabled ? { description: phoneCap.note ?? '' } : started ? {} : { description: 'After the first reply' }), onSelect: () => void actions.setPhoneAccess(sessionId, !phoneOn) } satisfies MenuEntry,
       // Fallback when the chat can't share itself (older Claude Code): continue in a terminal with Remote Control on.
-      { kind: 'item', id: 'phone-terminal', label: 'Continue on phone via terminal', icon: Smartphone, disabled: !started,
-        description: started ? 'Terminal with Remote Control' : 'After the first reply', onSelect: () => handoff.confirm(() => void actions.openTerminal(sessionId, { remoteControl: true })) } satisfies MenuEntry,
+      { kind: 'item', id: 'phone-terminal', label: 'Continue on phone via terminal', icon: Smartphone, disabled: !started || !phoneCap.enabled,
+        description: !phoneCap.enabled ? (phoneCap.note ?? '') : started ? 'Terminal with Remote Control' : 'After the first reply', onSelect: () => handoff.confirm(() => void actions.openTerminal(sessionId, { remoteControl: true })) } satisfies MenuEntry,
     ] : []),
     // Claude and (Gemini parity) Gemini sessions hand off to their CLI (one writer at a time: confirm first); a resume command is offered when there is one.
     // ticket 115: a Claude chat can start in a terminal before its first reply (`claude --session-id`); Gemini needs one first.
@@ -283,7 +286,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
       ) : null}
       <PhoneChip phone={phone} className={noDrag} />
       {session.kind === 'claude' && started && !session.handedOff && (!phone || phone.status === 'off')
-        ? <PhoneConnect className={noDrag} iconOnly={rowW !== null && rowW < LAYOUT.headerPhoneLabelMinWidth} onConnect={() => void actions.setPhoneAccess(sessionId, true)} /> : null}
+        ? <PhoneConnect disabledReason={phoneCap.enabled ? undefined : phoneCap.note} className={noDrag} iconOnly={rowW !== null && rowW < LAYOUT.headerPhoneLabelMinWidth} onConnect={() => void actions.setPhoneAccess(sessionId, true)} /> : null}
       {/* ticket 62: background tasks / subagents of this chat, and how full its context window is. */}
       <span className={cn('flex shrink-0 items-center gap-0.5', noDrag)}>
         <RunningTray sessionId={sessionId} />

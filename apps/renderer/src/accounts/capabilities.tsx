@@ -1,0 +1,82 @@
+import { ACCOUNT_CAPABILITIES, CAPABILITY_COPY, CAPABILITY_IDS, CAPABILITY_LABELS, type AccountCapabilities, type CapabilityCell, type CapabilityId } from '#config';
+import { useState, type ReactNode } from 'react';
+import type { Profile } from '../host/rpc';
+import { useIdx } from '../store/context';
+import { accountKind } from './parts';
+
+/**
+ * ticket 278 the ONE way a component asks what an account can do. Everything reads ACCOUNT_CAPABILITIES (config.ts); no component
+ * checks an account's kind for a feature. Controls that do not apply are greyed with a one-line reason, never hidden; a cell the
+ * docs do not state stays enabled and says "Not confirmed for this account".
+ */
+export const capabilitiesOf = (p: Pick<Profile, 'kind' | 'provider'>): AccountCapabilities => ACCOUNT_CAPABILITIES[accountKind(p)];
+
+export interface CapabilityView { id: CapabilityId; label: string; hint: string; enabled: boolean; cell: CapabilityCell; note: string | undefined }
+
+/** What one cell means on screen: usable or greyed, and the one-line note that goes with it. */
+export function viewOf(id: CapabilityId, cell: CapabilityCell): CapabilityView {
+  const { label, hint } = CAPABILITY_LABELS[id];
+  const note = cell.state === 'no' ? cell.reason
+    : cell.state === 'unknown' ? CAPABILITY_COPY.notConfirmed
+    : cell.state === 'needs-check' ? (cell.reason ?? CAPABILITY_COPY.needsCheck)
+    : cell.note;
+  return { id, label, hint, enabled: cell.state !== 'no', cell, note };
+}
+
+export function capabilityViews(p: Pick<Profile, 'kind' | 'provider'>): CapabilityView[] {
+  const caps = capabilitiesOf(p).capabilities;
+  return CAPABILITY_IDS.map((id) => viewOf(id, caps[id]));
+}
+
+/** The hook components use: the capability for one account id (an unknown id reads as the default Claude account). */
+export function useAccountCapabilities(accountId: string | undefined): { caps: AccountCapabilities; view(id: CapabilityId): CapabilityView } {
+  const profile = useIdx((s) => s.profiles.find((p) => p.id === accountId));
+  const caps = capabilitiesOf(profile ?? { provider: 'claude' });
+  return { caps, view: (id) => viewOf(id, caps.capabilities[id]) };
+}
+
+/**
+ * The four lines of the per-chat switch warning (design 6): billing change, features that go away, where the history lives, and
+ * that the first reply may be slower. Pure so it is tested per pair of kinds.
+ */
+export function switchLines(from: Pick<Profile, 'kind' | 'provider' | 'label'>, to: Pick<Profile, 'kind' | 'provider' | 'label'>): string[] {
+  const a = capabilitiesOf(from);
+  const b = capabilitiesOf(to);
+  const S = CAPABILITY_COPY.switch;
+  const gone = CAPABILITY_IDS.filter((id) => a.capabilities[id].state === 'yes' && b.capabilities[id].state === 'no').map((id) => CAPABILITY_LABELS[id].label);
+  const lines: string[] = [];
+  if (a.billing !== b.billing) lines.push(S.billing(CAPABILITY_COPY.billing[a.billing], CAPABILITY_COPY.billing[b.billing]));
+  lines.push(gone.length ? S.features(gone.join(', ')) : S.noFeatures, S.history, S.slower);
+  return lines;
+}
+
+/** The usage area adapts to the account (design 6): plan meters, or a tokens-and-cost line, or "not reported". */
+export function UsageArea({ account, meter }: { account: Pick<Profile, 'kind' | 'provider'>; meter: ReactNode }) {
+  const style = capabilitiesOf(account).usageStyle;
+  if (style === 'plan-windows') return <>{meter}</>;
+  return <p data-testid="usage-style-note" data-usage-style={style} className="mt-1 text-2xs text-muted-foreground">{CAPABILITY_COPY.usage[style]}</p>;
+}
+
+/** "What this account can do": billing, usage, and each feature (greyed with its reason when it does not apply). Closed by default. */
+export function CapabilityFold({ account }: { account: Pick<Profile, 'kind' | 'provider' | 'label'> }) {
+  const [open, setOpen] = useState(false);
+  const caps = capabilitiesOf(account);
+  return (
+    <div data-testid="capability-fold" className="flex flex-col gap-1 text-xs">
+      <button type="button" aria-expanded={open} aria-label={`${CAPABILITY_COPY.heading}: ${account.label}`} className="self-start text-muted-foreground underline-offset-2 hover:underline" onClick={() => setOpen((v) => !v)}>
+        {CAPABILITY_COPY.heading}
+      </button>
+      {open ? (
+        <ul className="flex flex-col gap-0.5">
+          <li className="text-muted-foreground">{CAPABILITY_COPY.billing[caps.billing]}</li>
+          {capabilityViews(account).map((v) => (
+            <li key={v.id} data-capability={v.id} data-state={v.cell.state} aria-disabled={!v.enabled} className={v.enabled ? 'text-foreground' : 'text-muted-foreground'}>
+              <span title={v.hint}>{v.label}</span>
+              {v.note ? <span className="text-muted-foreground"> · {v.note}</span> : null}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
