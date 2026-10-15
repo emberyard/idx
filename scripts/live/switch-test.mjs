@@ -58,7 +58,7 @@ let placementExpected = null;
 try {
   // ---------- first launch ----------
   run = await launch(DIR, PORTS);
-  const first = (await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]), LAUNCH_MS);
+  const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0], LAUNCH_MS);
   const M = await rendererFor(PORTS, first.id, LAUNCH_MS);
   await ready(M);
   check('startup: first window interactive', true, { ms: Date.now() - run.t0 });

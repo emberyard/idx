@@ -207,9 +207,9 @@ try {
   await until('auto chat open', () => M.eval(`/hello auto/i.test(document.body.innerText) && !!document.querySelector('[data-testid=answer-usage]')`), 8000);
   const footer = await M.eval(`(() => { const f = document.querySelector('[data-testid=answer-usage]'); return { text: f.textContent, hidden: !!f.closest('.opacity-0') }; })()`);
   check('footer: every reply shows "<model> · in · out · time", visible without hover; Auto reads "Auto → <model>"', /^Auto → fake-gemini-flash · \d+ in · \d+ out · /i.test(footer.text) && !footer.hidden, footer);
-  await clickButton(M, '^Model: Auto → ');
+  await M.eval(`document.querySelector('[data-picker=model]').click()`); // IDX-230 (#123): the header chip is gone; "Used in this chat" is the end of the composer's Model menu
   const summary = await until('models summary', () => M.eval(`(() => { const m = document.querySelector('[role=menu]'); return m ? m.innerText.replace(/\\s+/g, ' ') : null; })()`), 4000);
-  check('header summary lists the model used with replies, time and tokens', /fake-gemini-flash · 1 reply/i.test(summary), summary);
+  check('Model menu lists the models used in this chat with replies, time and tokens', /Used in this chat/i.test(summary) && /fake-gemini-flash · 1 reply/i.test(summary), summary);
   await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
   await sleep(300);
   const switched = () => M.eval(`(document.body.innerText.match(/Switched to /g) || []).length`);
