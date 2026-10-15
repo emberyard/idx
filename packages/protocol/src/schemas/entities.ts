@@ -121,6 +121,17 @@ export const Profile = z.object({
 });
 export type Profile = z.infer<typeof Profile>;
 
+/** Ticket 282: what the host can add to the info panel; everything else comes from the account row and the CLI's own check. */
+export const AccountInfo = z.object({
+  id: Id,
+  agent: z.enum(['claude', 'gemini', 'antigravity']),
+  version: z.string().optional(),
+  usedBy: z.object({ projects: z.number().int().nonnegative(), chats: z.number().int().nonnegative(), lastUsedAt: Timestamp.optional() }),
+  models: z.object({ count: z.number().int().nonnegative(), listedAt: Timestamp }).optional(),
+  note: z.string().optional(),
+});
+export type AccountInfo = z.infer<typeof AccountInfo>;
+
 /** Ticket 281: the checks table for "Use an existing folder". `ok` = nothing blocks it (warnings allow). */
 export const FolderValidation = z.object({
   path: z.string(),

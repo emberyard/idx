@@ -1,9 +1,10 @@
-import { ACCOUNTS, AGENT_CHOICE_LABEL, ANTIGRAVITY, DEFAULT_PERMISSION_MODE, MODELS, PERMISSION_MODES, TRUST, geminiPermissionModes, permissionModeInfo } from '#config';
+import { ACCOUNTS, CAPABILITY_COPY, AGENT_CHOICE_LABEL, ANTIGRAVITY, DEFAULT_PERMISSION_MODE, MODELS, PERMISSION_MODES, TRUST, geminiPermissionModes, permissionModeInfo } from '#config';
 import { ChevronDown, Cpu, Plus, ShieldCheck, ShieldOff, UserRound } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { PermissionMode, Profile } from '../host/rpc';
 import { AccountIcon, MeteredConfirm } from '../accounts/parts';
 import { autoLabel, planOf, useAccountMeta } from '../accounts/meta';
+import { glanceEntries } from '../accounts/info';
 import { consentedIn, isMetered, kindInfo } from '../store/profiles';
 import { cn } from '../lib/cn';
 import { useActions, useIdx, useIdxStore } from '../store/context';
@@ -208,7 +209,11 @@ export function ProfilePicker({ compact = false }: { compact?: boolean } = {}) {
   }
   const metered = current ? isMetered(current) : false;
   const agyNote = current && kindInfo(current).agent === 'antigravity' ? ` ${ANTIGRAVITY.copy.explain} ${ANTIGRAVITY.copy.boundary}` : '';
-  const title = `Account: ${label}${agyNote}${metered ? ` (${ACCOUNTS.copy.meteredBadge.toLowerCase()})` : ''}${locked ? ' (fixed for this chat: a conversation stays on the account it started with; start a new chat to use another)' : ''}`;
+  // ticket 282: the same facts as the strip in Settings: billing, headroom, shared usage.
+  const metaUsage = useAccountMeta((s) => s.usage);
+  const glance = current ? glanceEntries({ accounts: profiles, details: metaDetails, usage: metaUsage, defaultId: null, now: Date.now(), metered: isMetered }).find((e) => e.id === current.id) : undefined;
+  const glanceBits = glance ? [glance.billing !== CAPABILITY_COPY.billing.varies ? glance.billing : undefined, glance.headroom !== ACCOUNTS.info.glance.notReported ? glance.headroom : undefined, glance.sharesWith ? ACCOUNTS.info.glance.sharesWith(glance.sharesWith) : undefined].filter(Boolean) : [];
+  const title = `Account: ${label}${glanceBits.length ? ` · ${glanceBits.join(' · ')}` : ''}${agyNote}${metered ? ` (${ACCOUNTS.copy.meteredBadge.toLowerCase()})` : ''}${locked ? ' (fixed for this chat: a conversation stays on the account it started with; start a new chat to use another)' : ''}`;
   return (
     <>
       <DropdownMenu label="Account" side="top" entries={entries}

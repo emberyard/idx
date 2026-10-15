@@ -1,16 +1,19 @@
-import { ACCOUNT_KINDS, ACCOUNT_KIND_INFO, ACCOUNTS, AGENT_CHOICE_LABEL, AGY_CHAT, ANTIGRAVITY, LIST_CAPS, PRODUCT_NAME, type AccountKindId, type AgentChoice } from '#config';
+import { ACCOUNT_KINDS, ACCOUNT_KIND_INFO, ACCOUNTS, AGENT_CHOICE_LABEL, AGY_CHAT, ANTIGRAVITY, DEFAULT_PROFILE_ID, LIST_CAPS, PRODUCT_NAME, type AccountKindId, type AgentChoice } from '#config';
 import { ChevronDown, Pencil, Plus } from 'lucide-react';
 import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import type { AccountConfig, AccountDiagnosis, AccountStatus, Profile } from '../host/rpc';
 import { cn } from '../lib/cn';
 import { useActions, useClient, useIdx } from '../store/context';
 import { isMetered, kindInfo } from '../store/profiles';
+import { usePrefs } from '../theme/prefs';
 import { Button, Dialog, DropdownMenu, IconButton, InlineCode, Input, Segmented, Tooltip, toast } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
 import { preload } from '../host/preload';
 import { AccountIcon, LocalBadge, MeteredBadge, StatusLine, UsageMeter, accountKind } from '../accounts/parts';
 import { autoLabel, rememberStatus, useAccountMeta, useAccountMetaFeed } from '../accounts/meta';
 import { SignInPanel } from '../accounts/SignInPanel';
+import { AccountInfoPanel } from '../accounts/AccountInfoPanel';
+import { glanceEntries, glanceText } from '../accounts/info';
 import { ExistingFolder } from '../accounts/ExistingFolder';
 import { ShareSetup } from '../accounts/ShareSetup';
 import { CapabilityFold, UsageArea } from '../accounts/capabilities';
@@ -335,6 +338,7 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
   const [name, setName] = useState(account.label);
   const [removing, setRemoving] = useState(false);
   const [renaming, setRenaming] = useState(false);
+  const [showInfo, setShowInfo] = useState(false);
   const cancelRemove = useRef<HTMLButtonElement>(null);
   const builtIn = !info.addable;
   const details = useAccountMeta((s) => s.details[account.id]);
@@ -433,9 +437,11 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
           ) : null}
           <Button size="sm" variant="ghost" disabled={checking} aria-label={`Check ${account.label}`} onClick={() => onCheck()}>Check</Button>
           {info.signIn ? <Button size="sm" variant="ghost" aria-label={`Diagnose ${account.label}`} onClick={onDiagnose}>Diagnose</Button> : null}
+          <Button size="sm" variant="ghost" aria-label={`Info ${account.label}`} onClick={() => setShowInfo(true)}>Info</Button>
           <Button size="sm" variant="ghost" aria-expanded={editing} aria-label={`${editing ? 'Close' : 'Edit'} ${account.label}`} onClick={() => setEditing((v) => !v)}>{editing ? 'Close' : 'Edit'}</Button>
         </div>
       </div>
+      <AccountInfoPanel account={account} status={status} open={showInfo} onClose={() => setShowInfo(false)} />
       {signIn ? <SignInPanel account={account} state={signIn} onDiagnose={onDiagnose} /> : null}
       {editing ? (
         <div className="flex flex-col gap-3 pl-7">
@@ -488,6 +494,29 @@ function AntigravityTypeField({ values, saved, onChange }: { values: Record<stri
       <Segmented label="Google account type" value={value || null} onValueChange={(v) => onChange('googleAccountType', v)}
         options={[{ value: 'personal', label: 'Personal' }, { value: 'workspace', label: 'Workspace' }]} />
     </div>
+  );
+}
+
+/** Ticket 282 "Connected accounts at a glance": one chip per account, billing, headroom, the default, shared usage. */
+function GlanceStrip({ accounts }: { accounts: readonly Profile[] }) {
+  const details = useAccountMeta((s) => s.details);
+  const usage = useAccountMeta((s) => s.usage);
+  const defaultId = usePrefs((s) => s.defaultProfileId);
+  if (accounts.length === 0) return null;
+  const entries = glanceEntries({ accounts, details, usage, defaultId: defaultId ?? DEFAULT_PROFILE_ID, now: Date.now(), metered: isMetered });
+  return (
+    <section data-testid="glance-strip" aria-label={ACCOUNTS.info.glance.heading} className="flex flex-col gap-1.5">
+      <h2 className="section-title">{ACCOUNTS.info.glance.heading}</h2>
+      <ul className="flex flex-wrap gap-2">
+        {entries.map((e) => (
+          <li key={e.id} data-glance={e.id} title={glanceText(e)} className="flex min-w-0 max-w-full flex-col gap-0.5 rounded-md border border-border px-2.5 py-1.5 text-xs">
+            <span className="flex min-w-0 items-center gap-1.5"><span className="truncate font-medium text-foreground">{e.label}</span>{e.metered ? <MeteredBadge /> : null}</span>
+            <span className="text-muted-foreground">{e.billing} · <span data-testid="glance-headroom">{e.headroom}</span></span>
+            {e.sharesWith ? <span data-testid="glance-shares" className="text-muted-foreground">{ACCOUNTS.info.glance.sharesWith(e.sharesWith)}</span> : null}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -557,6 +586,7 @@ export function Accounts() {
   return (
     <div className="flex flex-col gap-4">
       {secrets && secrets.state !== 'keychain' && secrets.state !== 'locked' ? <SecretsNote status={secrets} /> : null}
+      <GlanceStrip accounts={accounts} />
       <div className="flex items-center justify-between gap-2">
         <p className="text-sm text-muted-foreground">Chats use your own Claude and Gemini setup unless you pick another account in the composer. {ACCOUNTS.signIn.honestNote}</p>
         <AddAccount existing={accounts} onAdded={(p) => { refresh(); check(p.id); }} />

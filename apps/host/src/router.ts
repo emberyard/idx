@@ -80,6 +80,11 @@ export function registerCoreHandlers(
     return a;
   });
   server.handle('account.delete', (p) => { s.profiles.delete(p.id); s.accounts?.forget(p.id); return ok; });
+  server.handle('account.info', (p) => {
+    if (!s.accounts) throw new Error('Account checks are not available in this host');
+    return s.accounts.info(p.id);
+  });
+  server.handle('account.setNote', (p) => { s.profiles.setNote(p.id, p.note); return ok; });
   server.handle('account.validateFolder', (p) => s.profiles.validateFolder(p.provider, p.path, p.selfId));
   server.handle('account.sharing', (p) => {
     if (!s.accounts) throw new Error('Account checks are not available in this host');

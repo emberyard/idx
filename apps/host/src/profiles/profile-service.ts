@@ -24,7 +24,7 @@ type StoredConfig = Record<string, StoredEnvValue>;
 interface ProfileRow {
   id: string; label: string; provider: Provider; env: string; model: string | null; kind: string; config: string;
   folder: string | null; folder_origin: string | null; folder_created_at: number | null; last_checked_at: number | null;
-  sharing_mode: string | null; sharing_items: string | null;
+  sharing_mode: string | null; sharing_items: string | null; note: string | null;
 }
 
 export const REDACTED = '••••';
@@ -393,6 +393,20 @@ export class ProfileService {
   private lastUsed(id: string): number | undefined {
     const row = this.deps.db.prepare('SELECT MAX(last_event_at) AS t FROM sessions WHERE profile_id = ?').get(id) as { t: number | null } | undefined;
     return row?.t ?? undefined;
+  }
+
+  /** Ticket 282: the user's own one-line note (empty clears it). Never sent anywhere. */
+  setNote(id: string, note: string): void {
+    this.row(id);
+    this.deps.db.prepare('UPDATE profiles SET note = ? WHERE id = ?').run(note.trim().slice(0, ACCOUNTS.info.noteMax) || null, id);
+  }
+
+  note(id: string): string | undefined { return this.row(id).note ?? undefined; }
+
+  /** Ticket 282: how many projects and chats have used this account, and when last (the app's own records). */
+  usedBy(id: string): { projects: number; chats: number; lastUsedAt?: number } {
+    const r = this.deps.db.prepare('SELECT COUNT(DISTINCT project_id) AS p, COUNT(*) AS c, MAX(last_event_at) AS t FROM sessions WHERE profile_id = ?').get(id) as { p: number; c: number; t: number | null };
+    return { projects: r.p, chats: r.c, ...(r.t === null ? {} : { lastUsedAt: r.t }) };
   }
 
   /** IDX-277: the Check of an account just finished. */
