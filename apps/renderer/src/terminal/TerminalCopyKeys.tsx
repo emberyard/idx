@@ -1,13 +1,23 @@
+import { useEffect } from 'react'
+import { preload } from '../host/preload'
 import { useShortcuts } from '../keys/shortcuts'
 import { copyTerminalOutput } from './copy-action.js'
 import { useTerminalRegistry } from './TerminalRegistryContext.js'
 
 /**
- * ticket 304: ⌘⇧O (and Edit ▸ Copy Terminal Output, and ⌘K) copies the terminal in front. Mounted once per window, so the key
- * works from anywhere in it: the chat in terminal view, a panel tab, the drawer, a pop-out.
+ * ticket 304: ⌘⇧O (and Edit ▸ Copy Terminal Output, and ⌘K) copies the terminal in front. Edit ▸ Select All (⌘A) selects the
+ * whole scrollback when the focus is in a terminal, and the page's own text everywhere else. Mounted once per window, so
+ * the keys work from anywhere in it: the chat in terminal view, a panel tab, the drawer, a pop-out.
  */
 export function TerminalCopyKeys() {
   const registry = useTerminalRegistry()
   useShortcuts({ 'terminal.copyOutput': () => { void copyTerminalOutput(registry, null, { kind: 'scrollback' }) } })
+  useEffect(() => preload().onMenuCommand((c) => {
+    if (c !== 'select-all') return
+    const inTerminal = document.activeElement?.closest('[data-testid=terminal-view]') != null
+    const id = inTerminal ? registry.front() : null
+    if (id !== null && registry.selectAll(id)) return
+    document.execCommand('selectAll')
+  }), [registry])
   return null
 }

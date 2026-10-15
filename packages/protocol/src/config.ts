@@ -1326,6 +1326,7 @@ export const TERMINAL_COPY = {
     },
     lastLabel: (n: number): string => `Last ${n.toLocaleString('en-US')} lines`,
     saveLabel: 'Save as file…',
+    saveHint: 'The whole scrollback as a .txt, for outputs too big to paste',
     selectAllLabel: 'Select all',
     nothing: 'Nothing to copy yet',
     capped: (limit: number): string => `The terminal only keeps its last ${limit.toLocaleString('en-US')} lines; older ones were already dropped.`,
@@ -2052,6 +2053,8 @@ export const MAC_SYSTEM_SHORTCUTS = [
   { keys: 'mod+h', label: 'Hide the app', handled: true },
   { keys: 'mod+alt+h', label: 'Hide other apps', handled: true },
   { keys: 'mod+m', label: 'Minimize the window', handled: true },
+  // ticket 304: Edit ▸ Select All is a menu item (not a table row): in a terminal it selects the whole scrollback, elsewhere the page's text.
+  { keys: 'mod+a', label: 'Select all', handled: true },
   { keys: 'mod+`', label: 'Switch between this app\'s windows', handled: false },
   { keys: 'mod+tab', label: 'Switch app', handled: false },
   { keys: 'mod+space', label: 'Spotlight', handled: false },

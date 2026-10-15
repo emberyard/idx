@@ -82,3 +82,25 @@ describe('IDX-304 shortcut', () => {
     expect(SHORTCUTS.filter((s) => (s.keys as readonly string[]).includes('mod+shift+o'))).toHaveLength(1)
   })
 })
+
+describe('ticket 304 Select All (menu command)', () => {
+  it('selects the terminal scrollback when the focus is in a terminal, else the page', async () => {
+    const reg = fakeRegistry() as unknown as TerminalRegistry & { selectAll: ReturnType<typeof vi.fn> }
+    reg.selectAll = vi.fn(() => true)
+    const exec = vi.fn(() => true)
+    document.execCommand = exec as never
+    const { TerminalCopyKeys } = await import('./TerminalCopyKeys')
+    const { render, act } = await import('@testing-library/react')
+    let fire: (c: string) => void = () => {}
+    const { getPreloadMock } = await import('../test/preloadMock')
+    vi.mocked(getPreloadMock().onMenuCommand).mockImplementation(((cb: (c: string) => void) => { fire = cb; return () => {} }) as never)
+    render(<TerminalRegistryProvider registry={reg}><div data-testid="terminal-view"><input data-testid="in-term" /></div><input data-testid="outside" /><TerminalCopyKeys /></TerminalRegistryProvider>)
+    ;(document.querySelector('[data-testid=in-term]') as HTMLInputElement).focus()
+    act(() => fire('select-all'))
+    expect(reg.selectAll).toHaveBeenCalledWith('t1')
+    expect(exec).not.toHaveBeenCalled()
+    ;(document.querySelector('[data-testid=outside]') as HTMLInputElement).focus()
+    act(() => fire('select-all'))
+    expect(exec).toHaveBeenCalledWith('selectAll')
+  })
+})

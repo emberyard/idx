@@ -3,7 +3,8 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { TERMINAL_COPY } from '@idx/protocol/config'
 import { useToasts } from '../ui/Toast'
-import { copyTerminalOutput, copyToastLines, scopeName, terminalCopyEntries, type CopySource } from './copy-action.js'
+import { copyTerminalOutput, copyToastLines, saveFileName, saveTerminalOutput, scopeName, terminalCopyEntries, type CopySource } from './copy-action.js'
+import { getPreloadMock as pm } from '../test/preloadMock'
 import { TerminalCopyKeys } from './TerminalCopyKeys.js'
 import { TerminalRegistryProvider } from './TerminalRegistryContext.js'
 import { TerminalToolbar } from './TerminalToolbar.js'
@@ -100,7 +101,7 @@ describe('IDX-304 the Copy… entries', () => {
   it('offer whole scrollback, last 100 / 500 / 2,000 lines, visible screen and selection, with Select all', () => {
     const e = terminalCopyEntries(source('x', { selection: true }), 't1')
     const labels = e.flatMap((x) => (x.kind === 'item' ? [x.label] : []))
-    expect(labels).toEqual(['Whole scrollback', 'Last 100 lines', 'Last 500 lines', 'Last 2,000 lines', 'Visible screen only', 'Current selection', 'Select all'])
+    expect(labels).toEqual(['Whole scrollback', 'Last 100 lines', 'Last 500 lines', 'Last 2,000 lines', 'Visible screen only', 'Current selection', 'Save as file…', 'Select all'])
     expect(e.find((x) => x.id === 'copy-scrollback')).toMatchObject({ keys: 'mod+shift+o' })
   })
   it('Current selection is off until text is selected', () => {
@@ -108,9 +109,8 @@ describe('IDX-304 the Copy… entries', () => {
     expect(none).toMatchObject({ disabled: true, description: 'Select text first' })
     expect(terminalCopyEntries(source('x', { selection: true }), 't1').find((x) => x.id === 'copy-selection')).toMatchObject({ disabled: false })
   })
-  it('Save as file… appears when a saver is given', () => {
-    expect(terminalCopyEntries(source('x'), 't1').some((x) => x.id === 'copy-save')).toBe(false)
-    expect(terminalCopyEntries(source('x'), 't1', { onSave: () => {} }).some((x) => x.id === 'copy-save')).toBe(true)
+  it('Save as file… is in the menu', () => {
+    expect(terminalCopyEntries(source('x'), 't1').some((x) => x.id === 'copy-save')).toBe(true)
   })
 })
 
@@ -154,5 +154,29 @@ describe('IDX-304 toolbar and keys', () => {
     fireEvent.keyDown(window, { key: 'o', metaKey: true, shiftKey: true })
     await waitFor(() => expect(written).toEqual(['from the front terminal']))
     expect(src.reads).toEqual([['t1', { kind: 'scrollback' }]])
+  })
+})
+
+describe('ticket 304 Save as file…', () => {
+  it('names the file by date and time, .txt', () => {
+    expect(saveFileName(new Date(2026, 9, 15, 9, 5, 7))).toBe('terminal-output-20261015-090507.txt')
+  })
+  it('saves the whole scrollback through the native dialog and says where, with Show in Finder', async () => {
+    const src = source('a\nb\nAKIAIOSFODNN7EXAMPLE')
+    expect(await saveTerminalOutput(src, 't1')).toBe(true)
+    expect(pm().saveTextFile).toHaveBeenCalledWith(expect.stringMatching(/^terminal-output-\d{8}-\d{6}\.txt$/), 'a\nb\nAKIAIOSFODNN7EXAMPLE')
+    const t = toasts()[0]!
+    expect(t.title).toBe('Saved terminal output')
+    expect(t.description).toContain('/Users/r/Desktop/terminal-output-')
+    expect(t.description).toContain('3 lines')
+    expect(t.description).toContain(TERMINAL_COPY.secretNotice)
+  })
+  it('a cancelled dialog says nothing; a failed write says why', async () => {
+    vi.mocked(pm().saveTextFile).mockResolvedValueOnce({ ok: false, canceled: true })
+    expect(await saveTerminalOutput(source('x'), 't1')).toBe(false)
+    expect(toasts()).toHaveLength(0)
+    vi.mocked(pm().saveTextFile).mockResolvedValueOnce({ ok: false, message: 'EACCES' })
+    expect(await saveTerminalOutput(source('x'), 't1')).toBe(false)
+    expect(toasts()[0]).toMatchObject({ title: "Couldn't save the terminal output", description: 'EACCES', tone: 'error' })
   })
 })

@@ -10,7 +10,7 @@ const flat = (items: MenuItemConstructorOptions[]): MenuItemConstructorOptions[]
 
 function setup(isDev = false) {
   const sent: MenuCommand[] = [];
-  const deps = { appName: 'IDX', isDev, send: (c: MenuCommand) => { sent.push(c); }, newWindow: vi.fn(), reopenClosedWindow: vi.fn(), toggleWindowLock: vi.fn(), checkForUpdates: vi.fn(), openExternal: vi.fn() };
+  const deps = { appName: 'IDX', isDev, send: (c: MenuCommand) => { sent.push(c); }, newWindow: vi.fn(), reopenClosedWindow: vi.fn(), toggleWindowLock: vi.fn(), checkForUpdates: vi.fn(), selectAll: vi.fn(), openExternal: vi.fn() };
   const items = flat(buildAppMenuTemplate(deps));
   const run = (accel: string): void => { (items.find((i) => i.accelerator === accel)?.click as (() => void) | undefined)?.(); };
   return { sent, deps, items, run };
@@ -21,6 +21,13 @@ describe('buildAppMenuTemplate', () => {
     const { sent, run } = setup();
     for (const a of ['Cmd+N', 'Cmd+T', 'Cmd+O', 'Cmd+W', 'Cmd+,', 'Cmd+K', 'Cmd+B', 'Cmd+Shift+U', 'Cmd+Shift+V', 'Cmd+3']) run(a);
     expect(sent).toEqual(['new-chat', 'new-session', 'open-project', 'close-focused', 'settings', 'command-palette', 'toggle-sidebar', 'next-needs-you', 'paste-last-screenshot', 'select-project-3']);
+  });
+  it('ticket 304: Edit › Select All (⌘A) is the app\'s own item, so a terminal can select its whole scrollback', () => {
+    const { deps, items, run } = setup();
+    expect(items.some((i) => i.role === 'selectAll')).toBe(false);
+    run('CmdOrCtrl+A');
+    expect(deps.selectAll).toHaveBeenCalledOnce();
+    expect(items.find((i) => i.label === 'Select All')?.accelerator).toBe('CmdOrCtrl+A');
   });
   it('⌘J toggles the right panel from the View menu, so it works while the Browser view has focus', () => {
     const { sent, items, run } = setup();
@@ -141,7 +148,7 @@ describe('update item follows the update state (IDX-226)', () => {
   });
   it('a ready update restarts from the menu; otherwise the item checks', () => {
     const installUpdate = vi.fn();
-    const deps = { appName: 'IDX', isDev: false, send: vi.fn(), newWindow: vi.fn(), reopenClosedWindow: vi.fn(), toggleWindowLock: vi.fn(), checkForUpdates: vi.fn(), openExternal: vi.fn(), installUpdate };
+    const deps = { appName: 'IDX', isDev: false, send: vi.fn(), newWindow: vi.fn(), reopenClosedWindow: vi.fn(), toggleWindowLock: vi.fn(), checkForUpdates: vi.fn(), selectAll: vi.fn(), openExternal: vi.fn(), installUpdate };
     const find = (update: Parameters<typeof updateMenuItem>[0]) => flat(buildAppMenuTemplate({ ...deps, ...(update ? { update } : {}) })).find((i) => /Update/.test(String(i.label)));
     (find({ phase: 'ready', version: '0.1.24' })?.click as () => void)();
     expect(installUpdate).toHaveBeenCalledOnce();

@@ -9,7 +9,7 @@
 // 3. Select all + "Current selection" copies the text; 4. a 60,000-line flood: the copy is whole, says the terminal dropped older
 //    lines, and the page keeps painting (longest frame gap while copying); 5. a fake `claude` as a terminal chat: Chat menu ▸ Copy session as
 //    Markdown (whole / last answer / last turns), ⌥⌘O, built from the CLI's own transcript the moment an answer lands.
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ROOT, hostRpc, launch, log, rendererFor, results, sleep, until } from './lib.mjs';
@@ -29,7 +29,8 @@ mkdirSync(join(DIR, 'home'), { recursive: true });
 writeFileSync(join(BIN, 'claude'), `#!/bin/sh\nexec "${process.execPath}" "${join(ROOT, 'scripts/live/fake-claude.mjs')}" "$@"\n`);
 chmodSync(join(BIN, 'claude'), 0o755);
 for (const rc of ['.zshenv', '.zprofile', '.zshrc']) writeFileSync(join(DIR, 'home', rc), `export PATH="${BIN}:$PATH"\n`);
-const ENV = { FAKE_CLAUDE_LOG: join(DIR, 'fake-claude.jsonl'), PATH: `${BIN}:/usr/bin:/bin:/usr/sbin:/sbin` };
+const SAVED = join(DIR, 'saved');
+const ENV = { IDX_TEST_SAVE_DIR: SAVED, FAKE_CLAUDE_LOG: join(DIR, 'fake-claude.jsonl'), PATH: `${BIN}:/usr/bin:/bin:/usr/sbin:/sbin` };
 const ALT = 1, META = 4, SHIFT = 8;
 const act = (c, expr) => c.eval(`(async () => { const a = window.__idxTest.actions; const s = window.__idxTest.getState(); return ${expr}; })()`);
 const key = async (c, k, code, vk, modifiers = 0) => {
@@ -87,6 +88,12 @@ try {
   const t1 = (await toasts()).join(' | ');
   check('toast names what was copied with line and character counts', /Copied last 500 lines/.test(t1) && new RegExp(`${EXPECTED.length} lines · ${want.length} characters`).test(t1), t1);
   check('toast shows the secrets notice (the output has a key-looking value) and the text is not altered', t1.includes('This may contain secrets: check before sharing') && text.includes('AKIAIOSFODNN7EXAMPLE'));
+  // Save as file… (the native dialog is skipped by IDX_TEST_SAVE_DIR in the scratch app)
+  check('menu pick: Save as file…', await pick('Save as file…'));
+  const saved = await until('saved file with the text', () => existsSync(SAVED) && readdirSync(SAVED).find((f) => /^terminal-output-\d{8}-\d{6}\.txt$/.test(f) && readFileSync(join(SAVED, f), 'utf8').length > 0), 8000).catch(() => null);
+  check('Save as file… wrote the whole scrollback as a .txt (same plain text)', !!saved && readFileSync(join(SAVED, saved), 'utf8') === want, saved);
+  await until('save toast', async () => (await toasts()).some((t) => t.startsWith('Saved terminal output')), 5000).catch(() => null);
+  check('the save toast names the file', (await toasts()).some((t) => t.startsWith('Saved terminal output') && t.includes('terminal-output-')));
   await W.eval(`window.__clip.length = 0`);
   await pick('Whole scrollback');
   await until('clipboard written (whole)', async () => (await clip()).length >= 1, 8000);
@@ -121,6 +128,14 @@ try {
   await clickTab(1);
   await until('alt tab shown', () => W.eval(`window.__idxTerm.inspect('copy-alt')?.attached === true`), 8000);
   await until('select hint shows (the program has the mouse)', () => W.eval(`[...document.querySelectorAll('[data-testid=terminal-select-hint]')].some((h) => h.offsetParent !== null && h.textContent.includes('Option-drag'))`), 8000).then(() => check('the Option-drag select hint shows while the program has the mouse', true), () => check('the Option-drag select hint shows while the program has the mouse', false));
+  // Edit ▸ Select All (⌘A) with the focus in the terminal selects its whole scrollback
+  await W.eval(`[...document.querySelectorAll('[data-testid=terminal-view] .xterm-helper-textarea')].find((t) => t.offsetParent !== null || t.closest('[data-testid=terminal-view]')?.offsetParent !== null)?.focus()`);
+  const accel = await run.main.eval(`(() => { const { Menu } = process.mainModule.require('electron'); const edit = Menu.getApplicationMenu().items.find((i) => i.label === 'Edit'); const it = edit.submenu.items.find((i) => i.label === 'Select All'); it.click(); return it.accelerator; })()`).catch((e) => String(e));
+  await sleep(500);
+  await W.eval(`window.__clip.length = 0`);
+  await pick('Current selection');
+  await until('clipboard (select all)', async () => (await clip()).length >= 1, 8000).catch(() => null);
+  check('Edit ▸ Select All (⌘A) in a terminal selects the whole scrollback', accel === 'CmdOrCtrl+A' && (await lastClip() ?? '').includes('TUI header') && (await lastClip() ?? '').includes('footer prompt >'), { accel, got: await lastClip() });
   await W.eval(`window.__clip.length = 0`);
   await pick('Visible screen only');
   await until('clipboard (alt screen)', async () => (await clip()).length >= 1, 8000);
