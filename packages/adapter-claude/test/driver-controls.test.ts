@@ -122,3 +122,17 @@ describe('ClaudeDriver controls', () => {
     await driver.stop();
   });
 });
+
+describe('ticket 200: moveToBackground', () => {
+  it('forwards the tool call id (or none = all) to the SDK query; false when nothing matched', async () => {
+    const t = new FakeTransport(controls());
+    const { driver } = makeDriver(t);
+    await expect(driver.moveToBackground()).rejects.toThrow();
+    await driver.start(startOpts);
+    expect(await driver.moveToBackground('toolu_1')).toBe(true);
+    expect(await driver.moveToBackground()).toBe(true);
+    expect(await driver.moveToBackground('nope')).toBe(false);
+    expect(t.last.calls.filter((c) => c.method === 'backgroundTasks').map((c) => c.args)).toEqual([['toolu_1'], [undefined], ['nope']]);
+    await driver.stop();
+  });
+});

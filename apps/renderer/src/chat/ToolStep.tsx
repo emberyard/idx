@@ -212,8 +212,8 @@ export function ToolDetail({ call, status }: { call: ToolCall; status: StepStatu
     return (
       <ul className="flex flex-col gap-0.5 text-sm">
         {todos(input).map((t, i) => (
-          <li key={i} data-todo={t.status} className={cn(t.status === 'completed' ? 'text-muted-foreground line-through' : SOFT)}>
-            {t.status === 'completed' ? '☑' : t.status === 'in_progress' ? '◐' : '☐'} {t.content}
+          <li key={i} data-todo={t.status} className={cn(t.status === 'completed' || t.status === 'cancelled' ? 'text-muted-foreground line-through' : SOFT)}>
+            {t.status === 'completed' ? '☑' : t.status === 'in_progress' ? '◐' : t.status === 'cancelled' ? '⊘' : t.status === 'blocked' ? '◌' : '☐'} {t.content}
           </li>
         ))}
       </ul>

@@ -98,6 +98,14 @@ describe('registerCoreHandlers', () => {
     await expect(call('mcp.reconnect', { sessionId: a.id, name: 'figma' })).rejects.toThrow(/not responding/);
   });
 
+  it('ticket 200: session.moveToBackground reaches the running Claude chat and says whether anything moved', async () => {
+    const { call } = wire();
+    const a = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    expect(await call('session.moveToBackground', { id: a.id, toolUseId: 'toolu_1' })).toEqual({ moved: true });
+    expect(await call('session.moveToBackground', { id: a.id, toolUseId: 'nope' })).toEqual({ moved: false });
+    expect(env.lastDriver().calls.filter((c) => c.method === 'moveToBackground').map((c) => c.args[0])).toEqual(['toolu_1', 'nope']);
+  });
+
   it('session.search finds message text across sessions (audit Later)', async () => {
     const { call } = wire();
     const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });

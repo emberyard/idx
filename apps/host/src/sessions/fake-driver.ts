@@ -286,6 +286,7 @@ export class FakeDriver implements SessionDriver {
     this.mcp = this.mcp.map((s) => (s.name === name ? { ...s, status: enabled ? 'connected' : 'disabled' } : s));
   }
   async stopTask(taskId: string): Promise<void> { this.record('stopTask', taskId); }
+  async moveToBackground(toolUseId?: string): Promise<boolean> { this.record('moveToBackground', toolUseId); return toolUseId !== 'nope'; }
 
   /**
    * `edit <relative path>` (dev runs and tests): appends a line to that file in the session folder the way a real

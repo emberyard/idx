@@ -1,6 +1,6 @@
-import { AGENT_ACTIVITY, RENDERER } from '#config';
+import { AGENT_ACTIVITY, CHECKLIST, RENDERER } from '#config';
 import { ContinueWithAccount } from '../accounts/ContinueWithAccount';
-import { Bot, Eye, FileText, Gauge, Layers, type LucideIcon, Minimize2, Square, SquareTerminal, X } from 'lucide-react';
+import { Bot, ChevronsRight, Circle, CircleCheck, CircleDashed, CircleDot, CircleSlash, Eye, ListChecks, FileText, Gauge, Layers, type LucideIcon, Minimize2, Square, SquareTerminal, X } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import type { Message } from '../host/rpc';
 import { cn } from '../lib/cn';
@@ -13,6 +13,7 @@ import { EMPTY_MESSAGES } from '../store/store';
 import { Button, IconButton, Portal, StatusGlyph, useFloating } from '../ui';
 import { resetLabel, taskElapsed, taskState } from './AgentActivity';
 import { chatTasks, latestContext, latestLimit, type TaskPart } from './timeline';
+import { chatChecklist, type ItemStatus } from './checklist';
 
 export const chip = 'inline-flex h-control-xs min-w-0 shrink-0 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground transition-quick hover:bg-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-icon-sm [&_svg]:shrink-0';
 
@@ -61,14 +62,14 @@ export function outputFileOf(task: TaskPart, messages: readonly Message[]): stri
   return null;
 }
 
-function TaskRow({ task, sessionId, messages, now }: { task: TaskPart; sessionId: string; messages: readonly Message[]; now: number }) {
+function TaskRow({ task, sessionId, messages, now, nested = false }: { task: TaskPart; sessionId: string; messages: readonly Message[]; now: number; nested?: boolean }) {
   const actions = useActions();
   const editor = useEditor();
   const state = taskState(task, task.status === 'running');
   const Icon = taskIcon(task);
   const file = outputFileOf(task, messages);
   return (
-    <li data-task={task.taskId} data-status={task.status} className="flex min-w-0 items-start gap-2 rounded-md px-2 py-1.5 hover:bg-hover">
+    <li data-task={task.taskId} data-status={task.status} className={cn('flex min-w-0 items-start gap-2 rounded-md px-2 py-1.5 hover:bg-hover', nested && 'ml-4')}>
       <Icon aria-hidden className="mt-0.5 size-icon shrink-0 text-muted-foreground" />
       <div className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-foreground/90" title={task.description}>{task.description || taskKind(task)}</span>
@@ -88,12 +89,28 @@ function TaskRow({ task, sessionId, messages, now }: { task: TaskPart; sessionId
         {file ? (
           <IconButton label={`Open output in ${editor.label}`} size="xs" variant="ghost-muted" onClick={() => editor.open(file)}><FileText /></IconButton>
         ) : null}
+        {/* ticket 200: a task the turn is waiting on can go to the background (the terminal's Ctrl+B); the SDK moves it, the turn goes on. */}
+        {task.status === 'running' && !task.background && task.toolUseId ? (
+          <IconButton label={`Move ${task.description || taskKind(task)} to the background`} size="xs" variant="ghost-muted" onClick={() => void actions.moveToBackground(sessionId, task.toolUseId)}><ChevronsRight /></IconButton>
+        ) : null}
         {task.status === 'running' ? (
           <IconButton label={`Stop ${task.description || taskKind(task)}`} size="xs" variant="ghost-muted" onClick={() => void actions.stopTask(sessionId, task.taskId)}><Square /></IconButton>
         ) : null}
       </div>
     </li>
   );
+}
+
+/** ticket 200: each task right after the task that launched it (parentTaskId), the child indented; order otherwise unchanged. */
+export function nestUnder(tasks: readonly TaskPart[]): Array<{ task: TaskPart; nested: boolean }> {
+  const ids = new Set(tasks.map((t) => t.taskId));
+  const out: Array<{ task: TaskPart; nested: boolean }> = [];
+  for (const t of tasks) {
+    if (t.parentTaskId !== undefined && ids.has(t.parentTaskId)) continue;
+    out.push({ task: t, nested: false });
+    for (const c of tasks.filter((x) => x.parentTaskId === t.taskId)) out.push({ task: c, nested: true });
+  }
+  return out;
 }
 
 /**
@@ -120,10 +137,57 @@ export function RunningTray({ sessionId }: { sessionId: string }) {
       <Popover anchor={anchor} open={open} onClose={() => setOpen(false)} label="Tasks of this chat">
         <div className="max-h-tray-list-max overflow-y-auto">
           {running.length > 0 ? <p className="px-2 py-1 text-xs font-medium text-subtle-foreground">Running</p> : null}
-          <ul>{running.map((t) => <TaskRow key={t.taskId} task={t} sessionId={sessionId} messages={messages} now={now} />)}</ul>
+          <ul>{nestUnder(running).map(({ task: t, nested }) => <TaskRow key={t.taskId} task={t} nested={nested} sessionId={sessionId} messages={messages} now={now} />)}</ul>
           {finished.length > 0 ? <p className="px-2 py-1 text-xs font-medium text-subtle-foreground">Finished</p> : null}
           <ul>{finished.map((t) => <TaskRow key={t.taskId} task={t} sessionId={sessionId} messages={messages} now={now} />)}</ul>
         </div>
+      </Popover>
+    </>
+  );
+}
+
+const ITEM_ICON: Record<ItemStatus, LucideIcon> = { pending: Circle, in_progress: CircleDot, completed: CircleCheck, cancelled: CircleSlash, blocked: CircleDashed };
+
+/** ticket 243: one checklist line with its glyph and a plain status word (the glyph alone is not the only signal). */
+export function ChecklistItemRow({ text, activeText, status, blocked }: { text: string; activeText?: string | undefined; status: ItemStatus; blocked?: boolean }) {
+  const Icon = ITEM_ICON[status];
+  const label = CHECKLIST.statusLabels[status] ?? status;
+  return (
+    <li data-checklist-item={status} className="flex min-w-0 items-start gap-2 rounded-md px-2 py-1 text-sm">
+      <Icon aria-hidden className={cn('mt-0.5 size-icon shrink-0', status === 'in_progress' ? 'text-status-working' : 'text-muted-foreground')} />
+      <span className="min-w-0 flex-1">
+        <span className={cn('wrap-anywhere', status === 'completed' || status === 'cancelled' ? 'text-muted-foreground line-through' : 'text-foreground/90')}>{status === 'in_progress' && activeText ? activeText : text}</span>
+        <span className="sr-only"> ({label})</span>
+        {blocked && status !== 'blocked' ? <span className="block text-xs text-muted-foreground">Waiting on another item</span> : null}
+      </span>
+    </li>
+  );
+}
+
+/**
+ * ticket 243: "To-do 3/7" in the chat header: the agent's own checklist (Claude's task tools or TodoWrite, Gemini's plan), live, with
+ * the item being worked on first in the tooltip. A chip with a small list, not a second inspector; hidden until the agent makes one.
+ */
+export function ChecklistChip({ sessionId }: { sessionId: string }) {
+  const messages = useIdx((s) => s.messages[sessionId] ?? EMPTY_MESSAGES);
+  const list = useMemo(() => chatChecklist(messages), [messages]);
+  const [open, setOpen] = useState(false);
+  const anchor = useRef<HTMLButtonElement>(null);
+  if (list.items.length === 0) return null;
+  const count = CHECKLIST.count(list.done, list.items.length);
+  const now = list.current ? (list.current.activeText ?? list.current.text) : undefined;
+  return (
+    <>
+      <button ref={anchor} type="button" data-testid="checklist-chip" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}
+        aria-label={`${CHECKLIST.title} ${count}${now ? `. Now: ${now}` : ''}`} title={now ? CHECKLIST.working(now) : `${CHECKLIST.title} ${count}`} className={cn(chip, 'tabular-nums', now && 'text-foreground')}>
+        <ListChecks aria-hidden />
+        <span>{`${CHECKLIST.title} ${count}`}</span>
+      </button>
+      <Popover anchor={anchor} open={open} onClose={() => setOpen(false)} label="Checklist of this chat">
+        <ul className="max-h-tray-list-max overflow-y-auto">
+          {list.items.slice(0, CHECKLIST.popoverMax).map((i) => <ChecklistItemRow key={i.id} text={i.text} activeText={i.activeText} status={i.status} blocked={i.blockedBy.some((b) => list.items.find((x) => x.id === b && x.status !== 'completed') !== undefined)} />)}
+        </ul>
+        {list.items.length > CHECKLIST.popoverMax ? <p className="px-2 py-1 text-xs text-muted-foreground">{`and ${list.items.length - CHECKLIST.popoverMax} more`}</p> : null}
       </Popover>
     </>
   );

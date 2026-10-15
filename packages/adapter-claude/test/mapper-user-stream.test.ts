@@ -13,6 +13,14 @@ describe('TranscriptMapper — user + stream', () => {
       { kind: 'toolResult', id: 'toolu_1', isError: false, toolUseResult: patch },
     ]);
   });
+  it('ticket 243: a task tool\'s structured result (TaskCreateOutput / TaskListOutput shape) is kept on the result part; other results are not', () => {
+    const created = { task: { id: '7', subject: 'Write tests' } };
+    const parts = (evs: ReturnType<ReturnType<typeof mk>['handle']>) => (evs[0] as { message: { parts: unknown[] } }).message.parts[0];
+    expect(parts(mk().handle(toolResult('toolu_t', 'Task #7 created', { toolUseResult: created })))).toEqual({ type: 'tool_result', id: 'toolu_t', output: 'Task #7 created', isError: false, data: created });
+    expect(parts(mk().handle(toolResult('toolu_l', 'list', { toolUseResult: { tasks: [{ id: '7', subject: 'x', status: 'pending', blockedBy: [] }] } })))).toHaveProperty('data');
+    expect(parts(mk().handle(toolResult('toolu_p', 'ok', { toolUseResult: { structuredPatch: [] } })))).not.toHaveProperty('data');
+    expect(parts(mk().handle(toolResult('toolu_big', 'x', { toolUseResult: { tasks: ['x'.repeat(9000)] } })))).not.toHaveProperty('data');
+  });
   it('flags errored tool results', () => {
     expect(mk().handle(toolResult('toolu_2', 'nope', { isError: true }))).toContainEqual({ kind: 'toolResult', id: 'toolu_2', isError: true, toolUseResult: undefined });
   });

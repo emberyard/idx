@@ -176,6 +176,8 @@ export interface RpcMap {
   /** ticket 67: an in-app timing (startup, chat switch). */
   'metrics.record': { params: { timing: TimingName; ms: number }; result: { ok: true } };
   /** ticket 62: stop one running task (subagent, background shell, monitor). */
+  /** ticket 200: send a running foreground task (or every one) to the background. */
+  'session.moveToBackground': { params: { sessionId: string; toolUseId?: string }; result: { moved: boolean } };
   'session.stopTask': { params: { sessionId: string; taskId: string }; result: void };
   'session.answerPermission': {
     params: { sessionId: string; permissionId: string; decision: PermissionDecision } & PermissionAnswerExtra;

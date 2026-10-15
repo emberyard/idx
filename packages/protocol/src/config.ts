@@ -2550,6 +2550,25 @@ export const CHAT_OPTIONS = {
   appliedToast: (what: string): string => `${what} applies from the next reply`,
 } as const;
 
+/**
+ * ticket 243: the agent's own checklist. Claude's task tools (tools-reference, read 15 Oct 2026: TaskCreate / TaskGet / TaskList /
+ * TaskUpdate, "Permission required: No"; TodoWrite instead when CLAUDE_CODE_ENABLE_TASKS=0) and Gemini's `write_todos` (geminicli.com
+ * docs/tools/todos: `todos[]` of `description` + `status` pending|in_progress|completed|cancelled|blocked). The Claude tools'
+ * results are structured (sdk-tools.d.ts TaskCreateOutput `{ task: { id, subject } }`, TaskListOutput `{ tasks: [...] }`), kept on
+ * the tool_result part as `data`; the Gemini docs name no tracker_* tool, so none is mapped.
+ */
+export const CHECKLIST = {
+  /** A tool_result's structured data is kept only when it holds task facts and stays under this many JSON characters. */
+  dataMaxChars: 8000,
+  /** Items shown in the header popover before "and N more". */
+  popoverMax: 40,
+  title: 'To-do',
+  empty: 'The agent has not made a checklist yet.',
+  statusLabels: { pending: 'To do', in_progress: 'Working on it', completed: 'Done', cancelled: 'Skipped', blocked: 'Blocked' } as Readonly<Record<string, string>>,
+  count: (done: number, total: number): string => `${done}/${total}`,
+  working: (text: string): string => `Working · ${text}`,
+} as const;
+
 export const MCP = {
   statusLabels: { connected: 'Connected', failed: 'Failed', 'needs-auth': 'Needs sign-in', pending: 'Starting', disabled: 'Disabled' } as Readonly<Record<string, string>>,
   /** ticket 201: tool names kept per server for its row. */
@@ -3810,7 +3829,7 @@ export const APPROVALS = {
   readTools: ['Read', 'Glob', 'Grep', 'LS', 'NotebookRead', 'TodoRead'],
   writeTools: ['Write', 'Edit', 'MultiEdit', 'NotebookEdit'],
   /** Tools with no side effect outside the chat. */
-  internalTools: ['TodoWrite', 'Task', 'Agent', 'WebSearch', 'EnterPlanMode', 'Skill', 'ToolSearch', 'BashOutput', 'KillShell', 'KillBash', 'TaskOutput', 'TaskStop'],
+  internalTools: ['TodoWrite', 'TaskCreate', 'TaskGet', 'TaskList', 'TaskUpdate', 'write_todos', 'Task', 'Agent', 'WebSearch', 'EnterPlanMode', 'Skill', 'ToolSearch', 'BashOutput', 'KillShell', 'KillBash', 'TaskOutput', 'TaskStop'],
   /** A question or a plan is for the user, never answered by the judge. */
   contentTools: ['AskUserQuestion', 'ExitPlanMode'],
   pathKeys: ['file_path', 'notebook_path', 'path', 'absolute_path', 'dir_path', 'directory'],

@@ -63,7 +63,7 @@ function PhoneConnect({ onConnect, className, iconOnly = false, disabledReason }
     </button>
   );
 }
-import { ContextMeter, RunningTray } from './ChatStatus';
+import { ChecklistChip, ContextMeter, RunningTray } from './ChatStatus';
 import { NeedsYouSheet } from '../app/ApprovalsRail';
 import { ChatWidthButton, useChatWidthEntries } from './ChatWidthMenu';
 import { useDetailLevelEntries } from './DetailLevelMenu';
@@ -312,6 +312,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
         ? <PhoneConnect disabledReason={phoneCap.enabled ? undefined : phoneCap.note} className={noDrag} iconOnly={rowW !== null && rowW < LAYOUT.headerPhoneLabelMinWidth} onConnect={() => void actions.setPhoneAccess(sessionId, true)} /> : null}
       {/* ticket 62: background tasks / subagents of this chat, and how full its context window is. */}
       <span className={cn('flex shrink-0 items-center gap-0.5', noDrag)}>
+        <ChecklistChip sessionId={sessionId} />
         <RunningTray sessionId={sessionId} />
         <ContextMeter sessionId={sessionId} />
       </span>

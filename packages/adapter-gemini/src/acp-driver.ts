@@ -8,7 +8,7 @@ import type {
   PermissionAnswer, ResumeOptions, SendInput, SessionDriver, SessionStatus, StartOptions,
 } from '@idx/protocol/driver'
 import { AcpClosedError, AcpConnection, AcpRequestError, realAcpSpawn, type AcpSpawn } from './acp-connection.js'
-import { ACP_MODE, aggregateChanges, fileChanges, geminiFailureText, geminiToolName, isUntrustedFolderError, permissionOutcome, presentTool, toolOutput } from './acp-map.js'
+import { ACP_MODE, aggregateChanges, fileChanges, geminiFailureText, geminiToolName, isUntrustedFolderError, permissionOutcome, planAsTodos, presentTool, toolOutput } from './acp-map.js'
 import type {
   AcpContentBlock, AcpInitializeResult, AcpModelInfo, AcpPermissionOutcome, AcpPromptResult, AcpRequestPermission,
   AcpSessionSetup, AcpSessionUpdate, AcpToolCall,
@@ -53,6 +53,9 @@ interface Turn {
   open: DriverMessage | undefined
   tools: Map<string, AcpToolCall>
   toolCount: number
+  /** ticket 243: the turn's checklist step (stable id and time). */
+  planId?: string | undefined
+  planTs?: number | undefined
   changes: FileChange[]
   interrupted: boolean
   quiet: ReturnType<typeof setTimeout> | undefined
@@ -423,7 +426,15 @@ export class GeminiAcpDriver implements SessionDriver {
         return
       case 'plan': {
         const entries = (u as { entries?: Array<{ content: string; status: string }> }).entries ?? []
-        if (entries.length > 0) this.#appendText(turn, 'text', `\n${entries.map((e) => `- [${e.status === 'completed' ? 'x' : ' '}] ${e.content}`).join('\n')}\n`)
+        if (entries.length > 0) {
+          // ticket 243: one checklist step per turn, replaced by each update (a live checklist, not a list pasted into the reply).
+          const now = this.#d.now ?? Date.now
+          turn.planId ??= `gemini-plan:${(this.#d.newId ?? randomUUID)()}`
+          turn.planTs ??= now()
+          const { use, result } = planAsTodos(turn.planId, entries, this.sessionId, turn.planTs)
+          this.events.emit('message', { ...use, partial: false })
+          this.events.emit('message', result)
+        }
         return
       }
       default:

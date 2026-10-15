@@ -211,6 +211,10 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     await this.#requireLive('stop a task').q.stopTask(taskId);
   }
 
+  async moveToBackground(toolUseId?: string): Promise<boolean> {
+    return this.#requireLive('move a task to the background').q.backgroundTasks(toolUseId);
+  }
+
   async setModel(model: string | undefined): Promise<void> {
     await this.#requireLive('set model').q.setModel(model);
   }
