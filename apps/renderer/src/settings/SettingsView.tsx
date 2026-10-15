@@ -1,4 +1,4 @@
-import { DATA_REMOVAL, INTERRUPT, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, PERMISSIONS, TRUST, SHORTCUT_LEARNING, type EditorChoice, PHONE_ACCESS, type PhoneAccessDefault, LAYOUT, PERMISSION_MODES, editorLabel, PRODUCT_NAME, SANDBOX_CLEANUP_CHOICES, SANDBOX_CLEANUP_COPY, SHORTCUTS, SHORTCUT_SCOPE_LABELS, type ShortcutScope, permissionModeInfo } from '#config';
+import { CHAT_WIDTH, CHAT_WIDTH_IDS, DATA_REMOVAL, INTERRUPT, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, PERMISSIONS, TRUST, SHORTCUT_LEARNING, type EditorChoice, PHONE_ACCESS, type PhoneAccessDefault, LAYOUT, PERMISSION_MODES, editorLabel, PRODUCT_NAME, SANDBOX_CLEANUP_CHOICES, SANDBOX_CLEANUP_COPY, SHORTCUTS, SHORTCUT_SCOPE_LABELS, type ShortcutScope, permissionModeInfo } from '#config';
 import { openShortcutsGuide } from '../keys/guideStore';
 import { resetShortcutHints } from '../keys/hints';
 import { BypassConfirm } from '../composer/BypassConfirm';
@@ -169,9 +169,9 @@ function General() {
         <Tabs label="Claude terminals after a restart" value={prefs.autoResumeClaude ? 'resume' : 'ask'} onValueChange={(v) => prefs.update({ autoResumeClaude: v === 'resume' })}
           items={[{ value: 'resume', label: 'Resume' }, { value: 'ask', label: 'Ask' }]} />
       </Row>
-      <Row label="Chat width" description="How wide the transcript can grow.">
-        <Tabs label="Chat width" value={prefs.chatWidth} onValueChange={(v) => prefs.update({ chatWidth: v })}
-          items={[{ value: 'normal', label: 'Normal' }, { value: 'wide', label: 'Wide' }, { value: 'full', label: 'Full' }]} />
+      <Row label={CHAT_WIDTH.copy.section} description={CHAT_WIDTH.copy.settingsHint}>
+        <Tabs label={CHAT_WIDTH.copy.section} value={prefs.chatWidth} onValueChange={(v) => prefs.update({ chatWidth: v })}
+          items={CHAT_WIDTH_IDS.map((id) => ({ value: id, label: CHAT_WIDTH.labels[id] }))} />
       </Row>
       {/* ticket 217 */}
       <Row label="Chat columns" description={`On a wide window, show 2 or 3 chats of a project side by side. A column is only shown while it stays at least ${LAYOUT.columns.minWidth} px wide; narrower windows show one chat.`}>

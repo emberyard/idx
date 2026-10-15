@@ -1,7 +1,7 @@
 import { keysFor, LAYOUT } from '#config';
 import { useElementWidth } from '../lib/useElementWidth';
 import { formatShortcut } from '../lib/format';
-import { Archive, ArrowDownToLine, ChevronDown, Copy, Ellipsis, GitFork, Pencil, PictureInPicture2, Pin, PinOff, Smartphone, ShieldAlert, SquareTerminal, X } from 'lucide-react';
+import { Archive, ArrowDownToLine, ChevronDown, Copy, Ellipsis, GitFork, MoveHorizontal, Pencil, PictureInPicture2, Pin, PinOff, Smartphone, ShieldAlert, SquareTerminal, X } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { useShortcuts } from '../keys/shortcuts';
 import { copyText } from '../lib/clipboard';
@@ -60,6 +60,7 @@ import { ContextMeter, RunningTray } from './ChatStatus';
 import { NeedsYouSheet } from '../app/ApprovalsRail';
 import { AccountChip } from '../accounts/AccountChip';
 import { HeaderModelChip } from './HeaderModelChip';
+import { ChatWidthButton, useChatWidthEntries } from './ChatWidthMenu';
 
 const chip = 'inline-flex h-control-xs min-w-0 shrink items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground [&_svg]:size-icon-sm [&_svg]:shrink-0';
 
@@ -132,6 +133,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
   const [editing, setEditing] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const handoff = useOpenInTerminalConfirm();
+  const widthEntries = useChatWidthEntries(); // ticket 231
   const phone = useIdx((s) => (sessionId ? s.phone[sessionId] : undefined));
   // ticket 115: Chat ↔ Terminal: the same conversation in the chat view or in the real `claude` CLI (one writer at a time).
   const chatTerm = useChatTerminalTab(session?.projectId ?? null, sessionId);
@@ -188,6 +190,8 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
     { kind: 'item', id: 'archive', label: 'Archive', icon: Archive, keys: keysFor('session.archive'), onSelect: () => void sa.archiveSession(sessionId) },
     { kind: 'separator', id: 'sep-1' },
     { kind: 'item', id: 'copy', label: 'Copy transcript (Markdown)', icon: Copy, keys: keysFor('session.copyTranscript'), onSelect: copyTranscript },
+    // ticket 231: the same choices as the width button next to this menu.
+    { kind: 'item', id: 'chat-width', label: 'Chat width', icon: MoveHorizontal, keys: keysFor('chat.width'), submenu: widthEntries, onSelect: () => undefined },
     // ticket 7: pop the chat out into its own window (composer and approvals go with it), or, there, dock it back.
     inViewWindow
       ? { kind: 'item', id: 'dock-back', label: 'Dock back', icon: ArrowDownToLine, keys: keysFor('view.dockBack'), onSelect: () => void actions.dockBack() }
@@ -278,6 +282,8 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
         <RunningTray sessionId={sessionId} />
         <ContextMeter sessionId={sessionId} />
       </span>
+      {/* ticket 231: the chat width, one click from where it is read. Hidden headers carry it in the message box's toolbar instead. */}
+      <ChatWidthButton className={noDrag} />
       {/* ticket 58: no model / mode chips here — the composer right below shows (and changes) both. */}
       <DropdownMenu label="Chat" align="end" entries={entries} anchorRef={menuAnchor} open={menuOpen} onOpenChange={setMenuOpen}
         trigger={(p) => <Button {...p} aria-label="More chat actions" size="xs" variant="ghost-muted" className={cn('size-control-xs px-0', noDrag)}><Ellipsis /></Button>} />

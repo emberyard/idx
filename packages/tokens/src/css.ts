@@ -82,6 +82,7 @@ function themeMapping(): string[] {
     decl('container-chat', 'var(--idx-size-chat)'),
     decl('container-chat-wide', 'var(--idx-size-chat-wide)'),
     decl('container-chat-fluid', 'clamp(var(--idx-size-chat), var(--idx-size-chat-share), var(--idx-size-chat-max))'),
+    decl('container-chat-auto', 'clamp(var(--idx-size-chat), var(--idx-size-chat-share), var(--idx-size-chat-auto-max))'),
     ...Object.keys(shadow.light).map((k) => decl(`shadow-${k}`, `var(--idx-shadow-${k})`)),
     ...Object.entries(ease).map(([k, v]) => decl(`ease-${k}`, v)),
     ...Object.entries(breakpoints).map(([k, v]) => decl(`breakpoint-${k}`, `${v}px`)),

@@ -6,6 +6,7 @@ import { SessionHeader } from '../chat/SessionHeader';
 import { LimitBanner } from '../chat/ChatStatus';
 import { lastAnswerMarkdown, transcriptMarkdown } from '../chat/transcriptMarkdown';
 import { useShortcuts } from '../keys/shortcuts';
+import { cycleChatWidth } from '../lib/readingWidth';
 import { copyText } from '../lib/clipboard';
 import { useSessionActions } from '../store/sessionActions';
 import { Transcript } from '../chat/Transcript';
@@ -70,6 +71,8 @@ export function ChatView() {
       if (sessionId) void fullHistory(client, store, sessionId).then((all) => copyText(transcriptMarkdown(sessionTitle || 'Chat', all), 'Transcript'));
     },
     'transcript.jumpLatest': () => follow.jump(),
+    // ticket 231: ⌃⌘W steps the chat width for this project (the width button's menu picks one).
+    'chat.width': () => { cycleChatWidth(projectId); },
     // ⌘F again while open re-focuses the field (the bar remounts on the nonce).
     'transcript.find': () => { if (sessionId && !empty) setFind((n) => n + 1); },
   }, focused);
