@@ -6,6 +6,7 @@ import { useActions, useClient, useIdx } from '../store/context';
 import { isAntigravity } from '../store/profiles';
 import { useChatSessionId } from '../store/chatScope';
 import { Button, type MenuEntry, DropdownMenu } from '../ui';
+import { useAccountCapabilities } from '../accounts/capabilities';
 import { chipModel, isDefaultModel, useChatAgent, useChatModels } from './models';
 
 /*
@@ -75,10 +76,13 @@ export function useChatOptionEntries(live: boolean): MenuEntry[] {
   const actions = useActions();
   const { sessionId, claude, model, options } = useChatOptionsState();
   const info = useChatOptionsInfo(sessionId, live);
+  const accountId = useIdx((s) => (sessionId ? s.sessions[sessionId]?.profileId : undefined));
+  // ticket 278: the capability table says whether this kind of account has fast mode at all; a "no" is shown greyed with its reason.
+  const fastCell = useAccountCapabilities(accountId).view('fastMode');
   if (!sessionId || !claude) return [];
   const out: MenuEntry[] = [];
-  if (model?.supportsFastMode === true) {
-    const reason = info.fast.reason && !NOT_BLOCKING.has(info.fast.reason) ? CHAT_OPTIONS.fastReasons[info.fast.reason] ?? CHAT_OPTIONS.fastUnavailable : undefined;
+  if (model?.supportsFastMode === true || !fastCell.enabled) {
+    const reason = !fastCell.enabled ? fastCell.note : info.fast.reason && !NOT_BLOCKING.has(info.fast.reason) ? CHAT_OPTIONS.fastReasons[info.fast.reason] ?? CHAT_OPTIONS.fastUnavailable : undefined;
     const on = options.fastMode === true;
     out.push({
       kind: 'item', id: 'fast', label: CHAT_OPTIONS.fastTitle, icon: Zap, checked: on, disabled: reason !== undefined && !on,

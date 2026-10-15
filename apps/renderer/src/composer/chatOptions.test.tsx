@@ -96,6 +96,13 @@ describe('ticket 202: fast mode and output style in the chat menu', () => {
     await open(host(), base({ sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'claude', profileId: 'personal', model: 'plain-model' }) } }));
     expect(screen.queryByRole('menuitemcheckbox', { name: /Fast mode/ })).toBeNull();
   });
+  it('an account kind the capability table says has no fast mode (Bedrock) shows it greyed with the table\'s reason', async () => {
+    const bedrock = makeProfile({ id: 'bed', label: 'AWS', kind: 'claude-bedrock', metered: true });
+    await open(host(), base({ profiles: [bedrock], sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'claude', profileId: 'bed', model: MODELS.defaultAlias }) } }));
+    const row = await screen.findByRole('menuitemcheckbox', { name: /Fast mode/ });
+    expect(row).toHaveAttribute('aria-disabled', 'true');
+    expect(within(row).getByText('Not offered through Amazon Bedrock')).toBeInTheDocument();
+  });
 });
 
 describe('ticket 202: the per-turn record', () => {
