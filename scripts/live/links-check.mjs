@@ -1,0 +1,202 @@
+#!/usr/bin/env node
+// Open-links-either-way live check (ticket 294): run before a release that touches links, the Browser panel or terminals' link handling.
+//
+//   node scripts/live/links-check.mjs [outDir]      (pnpm live:links)
+//
+// Hidden scratch IDX Dev (fake driver, scratch data dir and HOME, CDP only; never the user's data, Keychain or screen). A localhost
+// fixture server stands in for "a web page"; Electron's `shell.openExternal` is replaced in the main process by a stub that RECORDS
+// the calls, so no real browser ever opens and no sign-in page is ever loaded. Drives the real UI:
+//   a chat with an ordinary link, a sign-in link and a local login link:
+//     click -> the Browser panel (the fixture is really fetched); ⌘-click -> the stub; the hover "open the other way" button -> the stub;
+//     a sign-in link -> the stub by itself, with the one-line toast (no query string in it) and nothing in the Browser panel;
+//     right-click menu: both choices, "Always open <site> in my browser" remembered and obeyed, listed and removable in Settings;
+//     Settings > General > Open links in: Default browser flips the click; Ask each time shows the chooser and Remember works;
+//     ⌘K "Open link in the other browser"; the Browser panel's "Open in my browser" button;
+//     file:/ and custom schemes never leave through openExternal; no query string / token in any log file.
+// Exit 0 only when every check passes.
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { hostRpc, launch, log, rendererFor, results, sleep, until } from './lib.mjs';
+
+const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-links-'));
+mkdirSync(OUT, { recursive: true });
+const DIR = mkdtempSync(join(tmpdir(), 'idx-links-scratch-'));
+const PORT_OFFSET = Number(process.env.IDX_LIVE_PORT_OFFSET ?? 0);
+const PORTS = { cdp: 9551 + PORT_OFFSET, inspector: 9552 + PORT_OFFSET };
+const { list, check } = results();
+
+let hits = [];
+const fixture = createServer((req, res) => {
+  hits.push(req.url);
+  res.setHeader('content-type', 'text/html');
+  res.end('<!doctype html><title>Links fixture</title><h1>Fixture page</h1>');
+});
+await new Promise((r) => fixture.listen(0, '127.0.0.1', r));
+const FIX = `http://127.0.0.1:${fixture.address().port}`;
+const PLAIN = `${FIX}/page?token=SECRETTOKEN`;
+const SIGN_IN = 'https://accounts.google.com/o/oauth2/v2/auth?client_id=abc&response_type=code&state=SECRETSTATE';
+const LOCAL_LOGIN = `${FIX}/login`;
+
+let run;
+try {
+  run = await launch(DIR, PORTS);
+  let host = await hostRpc(DIR);
+  const proj = await host.call('project.createSandbox', { asProject: true, name: 'links' });
+  host.close();
+  await run.close();
+  run = undefined;
+  await until('debug port free', async () => { try { await fetch(`http://127.0.0.1:${PORTS.cdp}/json/version`); return false; } catch { return true; } }, 15000);
+
+  const db = new DatabaseSync(join(DIR, 'data', 'idx.db'));
+  const now = Date.now();
+  db.prepare(`INSERT INTO sessions (id, project_id, profile_id, kind, title, status, provider_session_id, created_at, updated_at, last_event_at, transcript_mark)
+    VALUES ('chat-links', ?, 'personal', 'claude', 'links chat', 'idle', NULL, ?, ?, ?, NULL)`).run(proj.id, now - 60_000, now - 60_000, now - 1000);
+  const text = `Read [the page](${PLAIN}) first.\n\nTo sign in use [Google sign-in](${SIGN_IN}).\n\nThe dev app: [local login](${LOCAL_LOGIN}).`;
+  db.prepare('INSERT INTO messages (id, session_id, role, parts, ts) VALUES (?, ?, ?, ?, ?)').run('u-1', 'chat-links', 'user', JSON.stringify([{ type: 'text', text: 'links please' }]), now - 50_000);
+  db.prepare('INSERT INTO messages (id, session_id, role, parts, ts) VALUES (?, ?, ?, ?, ?)').run('a-1', 'chat-links', 'assistant', JSON.stringify([{ type: 'text', text }]), now - 49_000);
+  db.close();
+
+  run = await launch(DIR, PORTS);
+  host = await hostRpc(DIR);
+  // The recorder: nothing in this run opens a real browser.
+  const stubbed = await run.main.eval(`(() => { const { shell } = process.mainModule.require('electron'); globalThis.__ext = []; shell.openExternal = async (u) => { globalThis.__ext.push(u); }; return shell.openExternal.toString().includes('__ext'); })()`);
+  check('the openExternal recorder is installed in the main process', stubbed === true);
+  const ext = () => run.main.eval('globalThis.__ext');
+
+  const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
+  await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1440,height:960})`);
+  const M = await rendererFor(PORTS, first.id);
+  await until('sidebar', () => M.eval(`document.querySelectorAll('[data-project-row]').length >= 1`));
+  await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`);
+  await sleep(500);
+  await M.eval(`[...document.querySelectorAll('[data-chat-row] button')].find((b) => /links chat/i.test(b.innerText))?.click()`);
+  await until('chat open', () => M.eval(`document.querySelectorAll('[data-web-link]').length >= 3`));
+  const link = (re) => `[...document.querySelectorAll('[data-web-link]')].find((a) => ${re}.test(a.innerText))`;
+  const PAGE = link('/the page/'); const GOOGLE = link('/Google sign-in/'); const LOCAL = link('/local login/');
+  const click = (sel, meta = false) => M.eval(`${sel}.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, metaKey: ${meta} }))`);
+  const body = () => M.eval('document.body.innerText');
+  const address = () => M.eval(`document.querySelector('[aria-label=Address]')?.value ?? null`);
+
+  // 1. a click follows the setting (Built-in by default): the Browser panel loads the fixture
+  await click(PAGE);
+  await until('panel opens the page', async () => (await address())?.startsWith(FIX), 10000).catch(() => null);
+  check('1 default: a click opens the Browser panel with that page', (await address())?.startsWith(`${FIX}/page`), await address());
+  check('1 default: nothing went to the default browser', (await ext()).length === 0, await ext());
+  check('1 the fixture page was really fetched by the panel', await until('fixture hit', () => hits.some((h) => h.startsWith('/page')), 8000).catch(() => false));
+  await M.shot(join(OUT, 'links-panel.png'));
+
+  // 2. the Browser panel's own button
+  await M.eval(`[...document.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'Open in my browser' && !b.closest('[data-web-link]') && !b.hasAttribute('data-other-way'))?.click()`);
+  await until('panel button', async () => (await ext()).length === 1, 5000).catch(() => null);
+  check('2 the Browser panel has a visible "Open in my browser" button that hands the page to the default browser', (await ext())[0]?.startsWith(`${FIX}/page`), await ext());
+
+  // 3. ⌘-click = the other way; hover button = the other way
+  await click(PAGE, true);
+  await sleep(300);
+  check('3 ⌘-click opens the other way (the default browser)', (await ext()).length === 2 && (await ext())[1] === PLAIN, await ext());
+  await M.eval(`${PAGE}.parentElement.querySelector('button[data-other-way]').click()`);
+  await sleep(300);
+  check('3 the hover "open the other way" button does the same', (await ext()).length === 3 && (await ext())[2] === PLAIN, await ext());
+  await M.eval(`(() => { const a = ${PAGE}; a.focus(); a.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true, cancelable: true })); })()`);
+  await sleep(300);
+  check('3 ⌘↵ on a focused link opens it the other way', (await ext()).length === 4 && (await ext())[3] === PLAIN, await ext());
+
+  // 4. a sign-in link goes to the browser by itself, with the one-line toast and without its query string
+  const before = (await ext()).length;
+  await click(GOOGLE);
+  await until('sign-in went out', async () => (await ext()).length === before + 1, 5000).catch(() => null);
+  const t = await body();
+  check('4 a sign-in link opens in the default browser although the setting is Built-in', (await ext()).at(-1) === SIGN_IN, (await ext()).at(-1)?.slice(0, 60));
+  check('4 the toast says why, offers the way back, and shows no query string', t.includes('Opened in your browser because this is a sign-in page') && t.includes('Open in built-in browser instead') && !t.includes('SECRETSTATE') && !t.includes('client_id'), t.slice(0, 200));
+  check('4 the built-in browser did not load the sign-in page', !(await address())?.includes('google'), await address());
+  await M.shot(join(OUT, 'links-signin-toast.png'));
+
+  // 5. a sign-in page of the app being built (localhost) stays in the panel
+  const n5 = (await ext()).length;
+  await click(LOCAL);
+  await until('local login in panel', async () => (await address())?.endsWith('/login'), 8000).catch(() => null);
+  check('5 a local login page is not moved out', (await address())?.endsWith('/login') && (await ext()).length === n5, { addr: await address(), ext: (await ext()).length });
+  check('5 and the Browser panel does not warn about a local login page', !(await body()).includes('may not work in an embedded browser'));
+
+  // 6. right-click: both choices; "Always open <site> in my browser" is remembered and obeyed
+  await M.eval(`${PAGE}.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))`);
+  await until('menu', () => M.eval(`!!document.querySelector('[role=menu]')`), 4000);
+  const menu = await M.eval(`document.querySelector('[role=menu]').innerText`);
+  check('6 the right-click menu offers both ways, Always for the site, and Copy link', ['Open in panel', 'Open in browser', 'Always open 127.0.0.1 in my browser', 'Always open 127.0.0.1 in the built-in browser', 'Copy link'].every((s) => menu.includes(s)), menu);
+  await M.eval(`[...document.querySelectorAll('[role^=menuitem]')].find((e) => e.innerText.trim() === 'Always open 127.0.0.1 in my browser').click()`);
+  await sleep(300);
+  const n6 = (await ext()).length;
+  await click(PAGE);
+  await sleep(300);
+  check('6 after "Always open 127.0.0.1 in my browser" a plain click goes to the browser', (await ext()).length === n6 + 1 && (await ext()).at(-1) === PLAIN, await ext());
+
+  // 7. Settings: Open links in, and the remembered site listed and removable
+  await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: ',', metaKey: true, bubbles: true }))`);
+  await until('settings', () => M.eval(`/Open links in/.test(document.body.innerText)`), 8000);
+  const st = await body();
+  check('7 Settings > General shows "Open links in" with its three choices', ['Built-in browser', 'Default browser', 'Ask each time'].every((s) => st.includes(s)));
+  check('7 the remembered site is listed with a Remove button', st.includes('127.0.0.1: your browser') && (await M.eval(`!!document.querySelector('button[aria-label="Remove 127.0.0.1"]')`)));
+  await M.shot(join(OUT, 'links-settings.png'));
+  await M.eval(`document.querySelector('button[aria-label="Remove 127.0.0.1"]').click()`);
+  await sleep(300);
+  check('7 Remove forgets it (nothing silently permanent)', !(await body()).includes('127.0.0.1: your browser'));
+
+  // 8. Ask each time: the chooser, Remember
+  const tab = (name) => M.eval(`[...document.querySelectorAll('[role=tab]')].find((b) => b.innerText.trim() === ${JSON.stringify(name)})?.click()`);
+  await tab('Ask each time');
+  await sleep(300);
+  await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'w', metaKey: true, bubbles: true }))`).catch(() => null); // leave Settings
+  await M.eval(`[...document.querySelectorAll('[data-chat-row] button')].find((b) => /links chat/i.test(b.innerText))?.click()`);
+  await until('chat visible again', () => M.eval(`document.querySelectorAll('[data-web-link]').length >= 3`), 8000);
+  const n8 = (await ext()).length;
+  await click(PAGE);
+  await until('chooser', () => M.eval(`!!document.querySelector('[data-testid=link-chooser]')`), 5000);
+  const ch = await M.eval(`document.querySelector('[role=dialog]').innerText`);
+  check('8 Ask each time shows a small chooser with the address (no query string) and Remember', ch.includes('Built-in browser') && ch.includes('My browser') && ch.includes('Remember for 127.0.0.1') && !ch.includes('SECRETTOKEN'), ch);
+  await M.shot(join(OUT, 'links-chooser.png'));
+  await M.eval(`document.querySelector('[data-testid=link-chooser] input[type=checkbox]').click()`);
+  await M.eval(`[...document.querySelectorAll('[data-testid=link-chooser] button')].find((b) => b.innerText.trim() === 'My browser').click()`);
+  await sleep(400);
+  check('8 choosing "My browser" opens it there', (await ext()).length === n8 + 1 && (await ext()).at(-1) === PLAIN);
+  await click(PAGE);
+  await sleep(400);
+  check('8 Remember skips the question next time', (await ext()).length === n8 + 2 && !(await M.eval(`!!document.querySelector('[data-testid=link-chooser]')`)));
+
+  // 9. ⌘K "Open link in the other browser" re-opens the last link the other way (it went to the browser, so now the panel)
+  await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true, bubbles: true }))`);
+  await until('palette', () => M.eval(`!!document.querySelector('[role=dialog][aria-modal=true] input')`), 5000);
+  await M.eval(`(() => { const i = document.querySelector('[role=dialog][aria-modal=true] input'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(i, 'other browser'); i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  await sleep(400);
+  check('9 ⌘K lists "Open link in the other browser"', (await M.eval(`document.querySelector('[role=dialog][aria-modal=true]').innerText`)).includes('Open link in the other browser'));
+  const n9 = (await ext()).length;
+  await M.eval(`document.querySelector('[role=dialog][aria-modal=true] input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))`);
+  await sleep(600);
+  check('9 running it opens the last link the other way (the Browser panel, not the browser)', (await ext()).length === n9 && (await address())?.startsWith(`${FIX}/page`), { ext: (await ext()).length - n9, addr: await address() });
+
+  // 10. safety: only http(s) leaves
+  const n10 = (await ext()).length;
+  const r = await M.eval(`Promise.all(['file:///etc/hosts', 'javascript:alert(1)', 'vscode://open', 'ftp://example.com/x'].map((u) => window.idx.openExternal(u).then((v) => v, (e) => String(e))))`);
+  await sleep(300);
+  check('10 file:, javascript:, custom and ftp: addresses never reach openExternal', (await ext()).length === n10, { results: r });
+
+  // 11. no query string or token in any log
+  host.close();
+  const logs = [];
+  const walk = (d) => { for (const n of readdirSync(d, { withFileTypes: true })) { const p = join(d, n.name); if (n.isDirectory()) walk(p); else if (/\.(log|txt|jsonl)$/.test(n.name) && !p.includes('/home/.claude')) logs.push(p); } };
+  if (existsSync(join(DIR, 'data'))) walk(join(DIR, 'data'));
+  const leaks = logs.filter((p) => /SECRETSTATE|SECRETTOKEN/.test(readFileSync(p, 'utf8')));
+  check('11 no query string or token reached a log file', leaks.length === 0, { logs: logs.length, leaks });
+} catch (err) {
+  check('harness ran to the end', false, String(err?.stack ?? err).slice(0, 600));
+  if (run) log('app output tail:', run.output().slice(-1500));
+} finally {
+  if (run) await run.close();
+  fixture.close();
+}
+writeFileSync(join(OUT, 'links-check.json'), JSON.stringify(list, null, 2));
+const passed = list.filter((r) => r.ok).length;
+log(`${passed}/${list.length} passed — results in ${OUT}`);
+process.exit(passed === list.length && list.length > 0 ? 0 : 1);
