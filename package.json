@@ -33,7 +33,8 @@
     "live:titles": "node scripts/live/chat-titles-test.mjs",
     "live:permissions": "node scripts/live/permissions-test.mjs",
     "live:sendnow": "node --no-warnings scripts/live/sendnow-check.mjs",
-    "live:display": "node --no-warnings scripts/live/display-check.mjs"
+    "live:display": "node --no-warnings scripts/live/display-check.mjs",
+    "bench:chat": "node scripts/bench/chat-bench.mjs"
   },
   "devDependencies": {
     "typescript": "7.0.2",

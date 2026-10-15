@@ -51,6 +51,26 @@ describe('TerminalService', () => {
     expect(last().req.env.ANTHROPIC_API_KEY).toBeUndefined()
   })
 
+  it('IDX-254: output after a quiet spell leaves at once; a burst inside the window still leaves as one event', async () => {
+    const svc = make({ timings: { ...timings, flushMs: 200 } }); await svc.open(params)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    try {
+      vi.setSystemTime(10_000)
+      last().emitData('a') // a keystroke's echo after a quiet spell: next tick, not +200 ms
+      await vi.advanceTimersByTimeAsync(0)
+      expect(of('terminal.data')).toEqual([{ terminalId: 't1', offset: 0, data: 'a' }])
+      last().emitData('b'); last().emitData('c') // inside the window: held, then one event
+      await vi.advanceTimersByTimeAsync(199)
+      expect(of('terminal.data')).toHaveLength(1)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(of('terminal.data').at(-1)).toEqual({ terminalId: 't1', offset: 1, data: 'bc' })
+      await vi.advanceTimersByTimeAsync(500) // quiet again: the next chunk is immediate again
+      last().emitData('d')
+      await vi.advanceTimersByTimeAsync(0)
+      expect(of('terminal.data').at(-1)).toEqual({ terminalId: 't1', offset: 3, data: 'd' })
+    } finally { vi.useRealTimers() }
+  })
+
   it('batches data with absolute offsets', async () => {
     const svc = make(); await svc.open(params)
     last().emitData('ab'); last().emitData('cd')
