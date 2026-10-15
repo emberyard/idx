@@ -1,4 +1,4 @@
-import { ACCOUNT_KINDS, ACCOUNT_KIND_INFO, ACCOUNTS, AGY_CHAT, LIST_CAPS, PRODUCT_NAME, type AccountKindId } from '#config';
+import { ACCOUNT_KINDS, ACCOUNT_KIND_INFO, ACCOUNTS, AGENT_CHOICE_LABEL, AGY_CHAT, ANTIGRAVITY, LIST_CAPS, PRODUCT_NAME, type AccountKindId, type AgentChoice } from '#config';
 import { ChevronDown, Pencil, Plus } from 'lucide-react';
 import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import type { AccountConfig, AccountDiagnosis, AccountStatus, Profile } from '../host/rpc';
@@ -7,6 +7,7 @@ import { useActions, useClient, useIdx } from '../store/context';
 import { isMetered, kindInfo } from '../store/profiles';
 import { Button, Dialog, DropdownMenu, IconButton, InlineCode, Input, Segmented, Tooltip, toast } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
+import { preload } from '../host/preload';
 import { AccountIcon, LocalBadge, MeteredBadge, StatusLine, UsageMeter, accountKind } from '../accounts/parts';
 import { autoLabel, rememberStatus, useAccountMeta, useAccountMetaFeed } from '../accounts/meta';
 import { SignInPanel } from '../accounts/SignInPanel';
@@ -21,6 +22,9 @@ type Field = { key: keyof AccountConfig; label: string; placeholder?: string; se
 const FIELDS: Record<AccountKindId, Field[]> = {
   'claude-default': [],
   'gemini-default': [],
+  'antigravity-default': [],
+  // ticket 275: only reminders (nothing here changes how agy runs); its own folder is made by the host.
+  'antigravity-google': [{ key: 'googleEmail', label: 'Google account (a reminder)', placeholder: 'you@example.com', hint: 'Typed by you, never checked. Shown in the account list so two logins are easy to tell apart.' }],
   'claude-subscription': [
     { key: 'configDir', label: 'Use an existing Claude Code config folder', placeholder: '~/.claude-work', advanced: true, hint: `CLAUDE_CONFIG_DIR. Empty = ${PRODUCT_NAME} keeps one for this account.` },
     { key: 'secureStorageDir', label: 'Keychain slot folder', placeholder: '~/.claude-o4v', advanced: true, hint: 'CLAUDE_SECURESTORAGE_CONFIG_DIR: picks which saved login the Keychain hands Claude Code.' },
@@ -286,6 +290,7 @@ function AddAccount({ onAdded, existing }: { onAdded(p: Profile): void; existing
             {clash ? <span role="alert" data-testid="add-account-clash" className="text-warning-foreground">{ACCOUNTS.copy.duplicateName(clash.label)}</span> : null}
           </label>
           <ConfigFields kind={kind} values={values} onChange={(k, v) => setValues((cur) => ({ ...cur, [k]: v }))} />
+          {kind === 'antigravity-google' ? <AntigravityTypeField values={values} onChange={(k, v) => setValues((cur) => ({ ...cur, [k]: v }))} /> : null}
           {FIELDS[kind].some((f) => f.secret) ? <SecretsNote status={secrets} /> : null}
           <div className="flex justify-end gap-2">
             <Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
@@ -415,6 +420,7 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
             <Input aria-label="Account name" value={name} maxLength={ACCOUNTS.labelMax} onChange={(e) => setName(e.target.value)} />
           </label>
           <ConfigFields kind={kind} values={values} saved={account.config} accountId={account.id} onChange={(k, v) => setValues((cur) => ({ ...cur, [k]: v }))} />
+          {kind === 'antigravity-google' ? <AntigravityTypeField values={values} saved={account.config} onChange={(k, v) => setValues((cur) => ({ ...cur, [k]: v }))} /> : null}
           {AGY_KINDS.includes(kind) ? <AgyBusinessToggle account={account} onChanged={onChanged} /> : null}
           <div className="flex items-center gap-2">
             <Button size="sm" onClick={() => void save()}>Save</Button>
@@ -437,16 +443,41 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
   );
 }
 
+/** ticket 275: what Antigravity is here and where the line is, said once, with Google's own words behind the link. */
+export function AntigravityNote() {
+  return (
+    <div data-testid="antigravity-note" className="flex flex-col gap-1 rounded-md border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+      <p className="text-foreground">{ANTIGRAVITY.copy.explain}</p>
+      <p>{ANTIGRAVITY.copy.boundary} <button type="button" className="underline decoration-muted-foreground/50 underline-offset-2" onClick={() => void preload().openExternal(ANTIGRAVITY.faqUrl)}>{ANTIGRAVITY.copy.faqLink}</button></p>
+      <p>{ANTIGRAVITY.copy.noRotation}</p>
+      <p>{ANTIGRAVITY.copy.signInHint}</p>
+    </div>
+  );
+}
+
+/** ticket 275: which kind of Google account this is (a label; nothing changes in how agy runs). */
+function AntigravityTypeField({ values, saved, onChange }: { values: Record<string, string>; saved?: AccountConfig | undefined; onChange(key: string, v: string): void }) {
+  const value = values.googleAccountType ?? saved?.googleAccountType ?? '';
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-xs">
+      <span className="text-foreground">Google account type</span>
+      <Segmented label="Google account type" value={value || null} onValueChange={(v) => onChange('googleAccountType', v)}
+        options={[{ value: 'personal', label: 'Personal' }, { value: 'workspace', label: 'Workspace' }]} />
+    </div>
+  );
+}
+
 const accountText = (a: Profile): string => `${a.label} ${a.kind}`;
 
 /** ticket 76: one provider's accounts, capped with "Show all N" and a filter once there are many. */
-function ProviderAccounts({ provider, accounts, row }: { provider: 'claude' | 'gemini'; accounts: Profile[]; row(a: Profile): ReactNode }) {
+function ProviderAccounts({ provider, accounts, row }: { provider: AgentChoice; accounts: Profile[]; row(a: Profile): ReactNode }) {
   const list = useCappedList(accounts, { cap: LIST_CAPS.accounts, text: accountText });
   if (accounts.length === 0) return null;
-  const name = provider === 'claude' ? 'Claude' : 'Gemini';
+  const name = AGENT_CHOICE_LABEL[provider];
   return (
-    <section className="flex flex-col gap-2">
+    <section data-agent={provider} className="flex flex-col gap-2">
       <h2 className="section-title">{name}</h2>
+      {provider === 'antigravity' ? <AntigravityNote /> : null}
       {list.filterable ? <ListFilter label={`Filter ${name} accounts`} value={list.query} onChange={list.setQuery} /> : null}
       <Card><NoMatches list={list} noun={`${name} accounts`} />{list.shown.map(row)}</Card>
       <ShowAllButton list={list} noun="accounts" />
@@ -506,11 +537,11 @@ export function Accounts() {
         <p className="text-sm text-muted-foreground">Chats use your own Claude and Gemini setup unless you pick another account in the composer. {ACCOUNTS.signIn.honestNote}</p>
         <AddAccount existing={accounts} onAdded={(p) => { refresh(); check(p.id); }} />
       </div>
-      {(['claude', 'gemini'] as const).map((provider) => (
-        <ProviderAccounts key={provider} provider={provider} accounts={accounts.filter((a) => a.provider === provider)}
+      {(['claude', 'gemini', 'antigravity'] as const).map((provider) => (
+        <ProviderAccounts key={provider} provider={provider} accounts={accounts.filter((a) => kindInfo(a).agent === provider)}
           row={(a) => {
             const mail = details[a.id]?.email?.toLowerCase();
-            const other = mail ? accounts.find((o) => o.id !== a.id && o.provider === a.provider && details[o.id]?.email?.toLowerCase() === mail) : undefined;
+            const other = mail ? accounts.find((o) => o.id !== a.id && kindInfo(o).agent === kindInfo(a).agent && details[o.id]?.email?.toLowerCase() === mail) : undefined;
             return <AccountRow key={a.id} account={a} status={statuses[a.id]} checking={checking[a.id] === true} onCheck={(patient) => check(a.id, patient)} onChanged={refresh}
               onDiagnose={() => setDiagnose({ id: a.id, label: a.label })} sameEmailAs={other?.label} />;
           }} />

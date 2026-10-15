@@ -3,7 +3,7 @@ import { EventEmitter } from 'node:events'
 import { realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { GEMINI, TERMINAL } from '@idx/protocol'
+import { ANTIGRAVITY, GEMINI, TERMINAL } from '@idx/protocol'
 import type {
   AttentionKind, DriverEvents, IdxPermissionMode, PermissionAnswer, ResumeOptions, SendInput,
   SessionDriver, SessionStatus, StartOptions,
@@ -12,7 +12,7 @@ import type { TerminalHandle } from '@idx/salvage-pty'
 import { backendById, decodeProviderId, encodeProviderId, modeFallbackDetail, type GeminiBackend, type GeminiBackendId } from './backends.js'
 import { GeminiBackendUnavailableError, loginShellWhich, resolveGeminiBackend, type Which } from './resolve-backend.js'
 import { readLastConversations, watchAgyConversation } from './agy-session.js'
-import { GeminiStatusTracker } from './status.js'
+import { GeminiStatusTracker, PassiveStatusTracker } from './status.js'
 
 /** Structurally a TerminalOpenParams with a `command` launch; the host's TerminalService satisfies TerminalOpener. */
 export interface GeminiTerminalRequest {
@@ -93,6 +93,8 @@ export class GeminiDriver implements GeminiSessionDriver {
 
   async send(input: SendInput): Promise<{ messageId: string }> {
     const h = this.#require()
+    // IDX-275: Google does not support wrapping agy in other apps on consumer plans: the user types to it, IDX never does.
+    if (this.#backend?.id === 'agy') throw new Error(ANTIGRAVITY.copy.typeInTerminal)
     if (input.redirect === true && this.#status === 'working') h.write('\x1b')
     const refs = this.#backend?.id === 'gemini' ? (input.imagePaths ?? []).map(atPath) : []
     const text = [input.text, ...refs].join(' ')
@@ -106,7 +108,10 @@ export class GeminiDriver implements GeminiSessionDriver {
     return { messageId }
   }
 
-  async interrupt(): Promise<void> { this.#require().write('\x1b') } // gemini: "esc to cancel"
+  async interrupt(): Promise<void> {
+    if (this.#backend?.id === 'agy') throw new Error(ANTIGRAVITY.copy.typeInTerminal) // IDX-275: no keys are sent for the user
+    this.#require().write('\x1b') // gemini: "esc to cancel"
+  }
 
   /** Gemini prompts are answered inside the terminal; this driver never emits `permission` events. */
   answerPermission(_permissionId: string, _answer: PermissionAnswer): void {}
@@ -147,11 +152,12 @@ export class GeminiDriver implements GeminiSessionDriver {
       backend = await resolveGeminiBackend(opts.profileEnv, which)
     }
     const cwdKey = await realpath(opts.cwd).catch(() => opts.cwd)
-    const convFile = join(this.#d.home ?? homedir(), GEMINI.agyLastConversations)
+    // IDX-275: an Antigravity account has its own HOME, so its conversation list is under that folder.
+    const convFile = join(opts.profileEnv.HOME && opts.profileEnv[ANTIGRAVITY.agentEnv] === ANTIGRAVITY.agentValue ? opts.profileEnv.HOME : this.#d.home ?? homedir(), GEMINI.agyLastConversations)
     const before = backend.needsIdCapture && !decoded ? (await readLastConversations(convFile))[cwdKey] : undefined
     const model = this.#model ?? this.#d.profileModelFor?.(this.sessionId)
     const launch = backend.launch({ resumeId: decoded?.id, newId: this.#d.newId ?? randomUUID, model, mode: this.#mode })
-    const tracker = new GeminiStatusTracker(backend.prompts, this.#d.idleMs ?? GEMINI.idleMs, GEMINI.windowChars)
+    const tracker = backend.id === 'agy' ? new PassiveStatusTracker() : new GeminiStatusTracker(backend.prompts, this.#d.idleMs ?? GEMINI.idleMs, GEMINI.windowChars)
 
     const h = await this.#d.terminals.openHandle({
       terminalId: this.terminalId,

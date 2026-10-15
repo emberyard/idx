@@ -116,6 +116,8 @@ export function CommandPalette() {
       // ticket 99: only with a project in front (on Home it would have nothing to add a chat to).
       ...(active ? [sc('session.new', `New chat in this ${noun}`, () => void actions.newSession())] : []),
       sc('sandbox.new', 'New sandbox', () => void actions.newSandbox()),
+      // ticket 275: Antigravity (Google) opens in a terminal you type into; the app automates nothing.
+      cmd('antigravity.new', 'New Antigravity (Google) chat in a terminal', () => void actions.newAntigravityChat()),
       ...(active ? [sc('claude.terminal', 'New Claude chat in a terminal', () => void actions.newClaudeTerminal())] : []),
       sc('window.new', 'New window', () => void preload().newWindow()),
       sc('project.open', 'Add folder as project…', () => void actions.addFolder()),

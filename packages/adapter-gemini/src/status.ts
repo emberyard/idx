@@ -50,3 +50,25 @@ export class GeminiStatusTracker {
     return s
   }
 }
+
+/** The OSC title/hyperlink sequences end in BEL too: they are not bells. */
+const OSC = /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g
+
+/**
+ * IDX-275: passive status for a terminal that holds a CLI IDX must not read (Antigravity). Only what any terminal
+ * knows: the process is alive (`idle`: nothing is claimed about its work), it rang the bell (`needs_you`, cleared by
+ * any input, whose content is never looked at), or it exited (`done` / `error`). No screen text is matched.
+ */
+export class PassiveStatusTracker {
+  #status: SessionStatus = 'idle'
+  get status(): SessionStatus { return this.#status }
+  onInput(_data: string): SessionStatus | null { return this.#status === 'needs_you' ? this.#set('idle') : null }
+  onOutput(chunk: string, _now: number): SessionStatus | null { return chunk.replace(OSC, '').includes('\x07') ? this.#set('needs_you') : null }
+  tick(_now: number): SessionStatus | null { return null }
+  onExit(code: number): SessionStatus | null { return this.#set(code === 0 ? 'done' : 'error') }
+  #set(s: SessionStatus): SessionStatus | null {
+    if (s === this.#status) return null
+    this.#status = s
+    return s
+  }
+}

@@ -3,7 +3,7 @@ import { loginEnvReady } from '../env/login-shell.js';
 import { homedir } from 'node:os';
 import { dirname } from 'node:path';
 import { detectGeminiAuth, parseAgyModels, parseAgyVersion, parseGeminiVersion, type GeminiTransport } from '@idx/adapter-gemini';
-import { AGY_CHAT, GEMINI_CLI } from '@idx/protocol/config';
+import { AGY_CHAT, ANTIGRAVITY, GEMINI_CLI } from '@idx/protocol/config';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import type { GeminiCheck } from '@idx/protocol/schemas';
 import type { Run } from '../claude/cli-service.js';
@@ -19,9 +19,15 @@ const AGY_SPEC: CliSpec = { binaryName: AGY_CHAT.binaryName, envPath: AGY_CHAT.e
  * sign-in (or uses agy's ADC enterprise sign-in); a personal Google login stays in the terminal.
  */
 export function agyChatAllowed(profileEnv: Readonly<Record<string, string | undefined>>): boolean {
+  if (isAntigravityAccount(profileEnv)) return false; // IDX-275: an Antigravity account is a terminal, whatever else the env says
   return AGY_CHAT.consumerChatAllowed
     || profileEnv[AGY_CHAT.accountEnv] === AGY_CHAT.businessValue
     || profileEnv[AGY_CHAT.adcEnv] === 'true';
+}
+
+/** IDX-275: the account (an Antigravity kind) asked for the terminal; its env carries the routing marker. */
+export function isAntigravityAccount(profileEnv: Readonly<Record<string, string | undefined>>): boolean {
+  return profileEnv[ANTIGRAVITY.agentEnv] === ANTIGRAVITY.agentValue;
 }
 
 export interface AgyRunResult { code: number | null; stdout: string; stderr: string }
@@ -160,6 +166,7 @@ export class GeminiCliService {
    * Otherwise ACP, so the chat says plainly how to sign in.
    */
   async choose(profileEnv: Record<string, string>): Promise<GeminiTransport> {
+    if (isAntigravityAccount(profileEnv)) return 'terminal'; // IDX-275: never ACP, never stream-json
     const path = await this.usablePath();
     const auth = path === null ? null : await detectGeminiAuth({ profileEnv, hostEnv: { ...this.env }, home: this.home, readText: this.deps.readText });
     if (auth?.auth === 'api-key' && (profileEnv[GEMINI_CLI.apiKeyEnv] ?? '') !== '') return 'acp';
@@ -175,11 +182,12 @@ export class GeminiCliService {
     if (!r.found) return undefined;
     const run = this.deps.agyRun ?? agyRun;
     const where = agyChatAllowed(profileEnv) ? 'chat' as const : 'terminal' as const;
-    const [ver, models] = await Promise.all([
-      run(r.path, AGY_CHAT.versionArgs, AGY_CHAT.probeTimeoutMs),
-      run(r.path, AGY_CHAT.modelsArgs, AGY_CHAT.probeTimeoutMs),
-    ]);
+    // IDX-275: `agy models` talks to Google. It runs only for a business chat-view profile (the existing IDX-70 route);
+    // a terminal-hosted agy (every personal or Antigravity account) gets `--version` only, so Check never calls out.
+    const ver = await run(r.path, AGY_CHAT.versionArgs, AGY_CHAT.probeTimeoutMs);
     const version = ver.code === 0 ? parseAgyVersion(ver.stdout) : undefined;
+    if (where === 'terminal') return { path: r.path, where, ...(version ? { version } : {}) };
+    const models = await run(r.path, AGY_CHAT.modelsArgs, AGY_CHAT.probeTimeoutMs);
     const said = `${models.stdout}\n${models.stderr}`;
     const signedIn = /sign in|signed in|log ?in|authenticat/i.test(said) && parseAgyModels(models.stdout).length === 0 ? false
       : models.code === 0 && parseAgyModels(models.stdout).length > 0 ? true : undefined;
