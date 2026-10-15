@@ -35,6 +35,7 @@ if (!process.env.FAKE_GEMINI_CHILD) {
       options: [{ optionId: 'proceed_always', name: 'Allow for this session', kind: 'allow_always' }, { optionId: 'proceed_once', name: 'Allow', kind: 'allow_once' }, { optionId: 'cancel', name: 'Reject', kind: 'reject_once' }],
       toolCall: { toolCallId: `run_shell_command__run_shell_command_${Date.now()}_0`, status: 'pending', title: command, kind: 'execute', content: [] } } });
   });
+  const held = new Map(); // sessionId -> end the held prompt (stopReason)
   const modelOf = (sid) => current.get(sid) ?? 'auto';
   const setup = (sessionId) => ({
     sessionId,
@@ -46,6 +47,9 @@ if (!process.env.FAKE_GEMINI_CHILD) {
     let m;
     try { m = JSON.parse(line); } catch { return; }
     if (m.id !== undefined && !m.method) { asked.get(m.id)?.(m.result); asked.delete(m.id); return; } // IDX-218: the answer to our permission request
+    // ticket 199: like the real 0.64 ACP agent, `session/cancel` ends the running prompt, and a SECOND `session/prompt` aborts the
+    // one still running (`pendingPrompt?.abort()`) instead of folding into it: there is no mid-turn input.
+    if (m.method === 'session/cancel') { held.get(m.params?.sessionId)?.('cancelled'); return; }
     if (m.id === undefined || !m.method) return; // notifications
     const p = m.params ?? {};
     switch (m.method) {
@@ -71,6 +75,15 @@ if (!process.env.FAKE_GEMINI_CHILD) {
         break;
       case 'session/prompt': {
         const text = (p.prompt ?? []).map((b) => b?.text ?? '').join('');
+        const aborted = held.has(p.sessionId);
+        log({ event: 'prompt', sessionId: p.sessionId, text: text.slice(0, 60), abortedPrevious: aborted });
+        if (aborted) held.get(p.sessionId)('cancelled');
+        if (text.startsWith('!hold')) {
+          // A long turn: runs until cancelled (or the next prompt aborts it), or $FAKE_HOLD_MS.
+          const timer = setTimeout(() => held.get(p.sessionId)?.('end_turn'), Number(process.env.FAKE_HOLD_MS ?? 20000));
+          held.set(p.sessionId, (stopReason) => { clearTimeout(timer); held.delete(p.sessionId); send({ id: m.id, result: { stopReason } }); });
+          break;
+        }
         if (text.startsWith('!permission')) {
           void askPermission(p.sessionId, text.slice('!permission'.length).trim() || 'true').then((a) => {
             send({ method: 'session/update', params: { sessionId: p.sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `permission ${a?.outcome === 'selected' ? a.optionId : 'cancelled'}` } } } });

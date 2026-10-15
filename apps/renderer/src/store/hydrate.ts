@@ -1,6 +1,7 @@
 import { startAccountMetaFeed } from '../accounts/meta';
 import { CHAT_STOP, HISTORY, SEARCH } from '#config';
 import { toast } from '../ui/Toast';
+import { draftMemory } from './restoreMemory';
 import { preloadMarkdown } from '../chat/LazyMarkdown';
 import { preload } from '../host/preload';
 import type { HostClient, Message, Project, SessionEvent } from '../host/rpc';
@@ -186,6 +187,30 @@ export function noteAutoStops(batch: readonly SessionEvent[]): void {
   toast({ title: CHAT_STOP.copy.tipTitle, description: CHAT_STOP.copy.tipDetail });
 }
 
+/**
+ * ticket 199: a message that never reached the agent (its CLI went away, the app closed, it refused) is never lost: the host keeps it
+ * until a window asks, then it goes back into that chat's message box (before anything typed since) with a note saying why.
+ */
+export async function takeReturned(client: HostClient, store: IdxStore, sessionId?: string): Promise<void> {
+  try {
+    const groups = await client.call('session.takeReturned', sessionId ? { sessionId } : {});
+    for (const g of groups) {
+      if (g.messages.length === 0) continue;
+      const text = g.messages.map((m) => [m.text, ...m.images.map((p) => `@${p}`)].filter((x) => x !== '').join('\n')).join('\n\n');
+      // Written down first (the host has already forgotten it): a chat that is not open, or a window that closes, still finds it.
+      const saved = draftMemory.get(g.sessionId);
+      const parked = store.getState().composerDrafts[g.sessionId];
+      const before = parked ?? saved?.text ?? '';
+      if (!before.includes(text)) draftMemory.set(g.sessionId, { text: before.trim() ? `${text}\n${before}` : text, attachments: saved?.attachments ?? [] }, true);
+      store.setState((s) => ({ composerPut: { key: g.sessionId, text, nonce: (s.composerPut?.nonce ?? 0) + 1 } }));
+      const reason = g.messages[0]!.reason;
+      toast({ title: g.messages.length === 1 ? "A message didn't reach the agent" : `${g.messages.length} messages didn't reach the agent`, description: reason, tone: 'warning' });
+    }
+  } catch {
+    // The host is unreachable right now; the messages stay there for the next ask.
+  }
+}
+
 export async function hydrate(client: HostClient, store: IdxStore): Promise<() => void> {
   const { setState: set, getState: get } = store;
   // Streaming deltas are applied once per frame; every other event applies at once, in order.
@@ -193,7 +218,11 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
   const offs = [
     () => events.dispose(),
     client.onStatus((connection) => set({ connection })),
-    client.on('session.event', (ev) => events.push(ev)),
+    client.on('session.event', (ev) => {
+      events.push(ev);
+      // ticket 199: a message the agent never read comes back to the message box (the host keeps it until a window takes it).
+      if (ev.type === 'message_returned') void takeReturned(client, store, ev.sessionId);
+    }),
     client.on('attention.changed', ({ items }) => set({ attention: items })),
     client.on('project.changed', ({ project }) => {
       // ticket 89: this window's own project was archived (here or in another window): the window closes, as is.
@@ -292,6 +321,8 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
     }
     set((s) => ({ windowProjectIds: windowPlaces(s.windowProjectIds, s.projects, s.activeProjectId) }));
     set({ boot: READY });
+    // ticket 199: messages typed before a crash or quit that never reached an agent are back in their chat's message box.
+    if (get().windowKind !== 'view') void takeReturned(client, store);
   } catch (e) {
     set({ boot: failed(e) });
   }

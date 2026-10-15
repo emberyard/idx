@@ -8,7 +8,7 @@ import { LazyMarkdown as Markdown } from './LazyMarkdown';
 import { SentFiles } from './SentFiles';
 import { thinkingMarkdown } from './thinkingMarkdown';
 import { ToolStep } from './ToolStep';
-import { formatElapsed, stepElapsed, stepStatus } from './toolSteps';
+import { formatElapsed, stepElapsed, stepStatus, toolUseError } from './toolSteps';
 import { toolIcon, toolSummary } from './tools';
 import { usageLine } from './usage';
 import { TurnFooter } from './TurnFooter';
@@ -50,6 +50,11 @@ function LiveStep({ entries, now }: { entries: WorkEntry[]; now: number }) {
   );
 }
 
+/** Steps that ran and failed (a call that never ran, the CLI's tool_use_error, is a quiet retry, not a failure). */
+export function failedSteps(entries: readonly WorkEntry[], live: boolean): number {
+  return entries.filter((e) => e.kind === 'tool' && stepStatus(e.call, live) === 'error' && toolUseError(e.call.output) === null).length;
+}
+
 export function WorkRow({ item, now, metered = false, sessionId }: { item: Extract<TimelineItem, { kind: 'work' }>; now: number; metered?: boolean | undefined; sessionId?: string | undefined }) {
   const [open, setOpen] = useState(false);
   // ticket 149: a turn whose only work was thinking "Thought", not "Worked · 1 step".
@@ -59,12 +64,14 @@ export function WorkRow({ item, now, metered = false, sessionId }: { item: Extra
     ? `Working for ${formatDuration(now - item.startedAt)}`
     : thoughtOnly ? (item.durationMs !== null ? `Thought for ${formatDuration(item.durationMs)}` : 'Thought')
     : item.durationMs !== null ? `Worked for ${formatDuration(item.durationMs)}` : `Worked · ${plural(item.entries.length, 'step')}`;
+  const failed = failedSteps(item.entries, item.live);
   return (
     <div className="border-b border-border/60">
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} disabled={item.entries.length === 0}
         title={item.usage && !item.live ? usageLine(item.usage, { metered, modelLabel }) : undefined}
         className="flex h-control-sm w-full min-w-0 items-center gap-1 text-sm text-muted-foreground transition-quick hover:text-foreground">
         <span className={cn('shrink-0', item.live && 'animate-pulse-status')}>{label}</span>
+        {failed > 0 ? <span data-failed-count className="shrink-0 text-error-foreground">· {failed} failed</span> : null}
         {item.live ? <LiveStep entries={item.entries} now={now} /> : null}
         {item.entries.length > 0 ? <ChevronRight aria-hidden className={cn('size-icon-sm transition-quick', open && 'rotate-90')} /> : null}
       </button>

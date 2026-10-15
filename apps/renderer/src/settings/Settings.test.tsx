@@ -27,7 +27,7 @@ describe('Settings', () => {
     await user.click(screen.getByRole('button', { name: 'Shortcuts' }));
     for (const g of ['Everywhere', 'Composer', 'Permission cards', 'In the ⌘K palette']) expect(screen.getByRole('heading', { name: g })).toBeInTheDocument();
     for (const s of SHORTCUTS) expect(screen.getByRole('group', { name: s.label })).toBeInTheDocument();
-    for (const l of ['Redirect: stop the turn and send now', 'New line', 'Previous / next prompt', 'Allow once', 'Stop the running turn']) expect(screen.getByText(l)).toBeInTheDocument();
+    for (const l of ['Redirect: stop the turn, even a running tool, and send', 'New line', 'Previous / next prompt', 'Allow once', 'Stop the running turn']) expect(screen.getByText(l)).toBeInTheDocument();
     expect(screen.getByRole('group', { name: 'Stop the running turn' })).toHaveTextContent('⌘.');
     expect(screen.getByRole('group', { name: 'Ask to stop the running turn (↵ stops, Esc keeps going)' })).toHaveTextContent('Esc');
     // Compact rows (one line each, ~36px) instead of the 78px settings card rows.

@@ -17,7 +17,7 @@ export type TaskPart = Extract<Part, { type: 'task' }>;
 export type NoticePart = Extract<Part, { type: 'notice' }>;
 export type TimelineItem =
   /** `queued` (ticket 63): sent mid-turn, not yet delivered to Claude; always shown last, editable / cancellable. */
-  | { kind: 'user'; id: string; text: string; images: string[]; queued?: true; /** ticket 148: a name per image ("Screenshot 2"). */ imageNames?: string[] }
+  | { kind: 'user'; id: string; text: string; images: string[]; queued?: true; /** ticket 199: how it was sent, and who holds it until the agent reads it. */ queuedAs?: 'next' | 'now'; heldBy?: 'cli' | 'host'; /** ticket 148: a name per image ("Screenshot 2"). */ imageNames?: string[] }
   /** ticket 63: "Updated from terminal": the turns after it were read back from a terminal session. */
   | { kind: 'synced'; id: string; count: number; note?: string | undefined; fork?: boolean | undefined; branchable?: boolean | undefined }
   | { kind: 'work'; id: string; durationMs: number | null; startedAt: number; entries: WorkEntry[]; live: boolean; usage?: Usage; /** ticket 187: a finished turn with no prose answer (tool-only, error, thought only): its footer sits under this row. */ footer?: true; sameModel?: true }
@@ -187,7 +187,7 @@ function userItem(m: Message, names?: ReadonlyMap<string, string>): TimelineItem
     text: m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n'),
     images,
     ...(images.length > 0 && names ? { imageNames: images.map((p) => names.get(p) ?? baseName(p)) } : {}),
-    ...(m.queued ? { queued: true as const } : {}),
+    ...(m.queued ? { queued: true as const, queuedAs: m.queuedAs ?? 'next', heldBy: m.heldBy ?? 'cli' } : {}),
   };
 }
 

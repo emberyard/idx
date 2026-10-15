@@ -167,7 +167,9 @@ export async function launch(dir, ports, extraEnv = {}) {
     if (app.exitCode === null && app.signalCode === null) app.kill('SIGKILL');
     server.close();
   };
-  return { app, main, t0, output: () => out, close, ports, screenGuard };
+  /** ticket 199: after the app is SIGKILLed on purpose (a crash test), free the page server and the inspector socket without close()'s graceful quit. */
+  const dropAfterCrash = () => { main.close(); server.close(); };
+  return { app, main, t0, output: () => out, close, ports, screenGuard, dropAfterCrash };
 }
 
 /** The renderer page of IDX window `windowId` (its `window.idx.windowId`). */

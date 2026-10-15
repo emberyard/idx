@@ -48,8 +48,13 @@ export function applyDelta(list: readonly Message[], ev: Delta): Message[] {
 
 export function applySessionEvent(s: IdxState, ev: SessionEvent): Partial<IdxState> {
   switch (ev.type) {
-    case 'message':
-      return { messages: { ...s.messages, [ev.sessionId]: upsertMessage(s.messages[ev.sessionId] ?? [], ev.message) } };
+    case 'message': {
+      const list = s.messages[ev.sessionId] ?? [];
+      // ticket 199: a queued copy that is now delivered (same id, no `queued`) is the agent's acknowledgement: remember it as seen.
+      const was = !ev.message.queued && ev.message.role === 'user' ? list[indexFromEnd(list, ev.message.id)] : undefined;
+      const seen = was?.queued ? { seenMidTurn: { ...s.seenMidTurn, [ev.message.id]: true as const } } : {};
+      return { messages: { ...s.messages, [ev.sessionId]: upsertMessage(list, ev.message) }, ...seen };
+    }
     case 'delta':
       return { messages: { ...s.messages, [ev.sessionId]: applyDelta(s.messages[ev.sessionId] ?? [], ev) } };
     case 'permission': {
@@ -88,7 +93,7 @@ export function applySessionEvent(s: IdxState, ev: SessionEvent): Partial<IdxSta
 export function applySessionEvents(s: IdxState, events: readonly SessionEvent[]): Partial<IdxState> {
   let next = s;
   for (const ev of events) next = { ...next, ...applySessionEvent(next, ev) };
-  return next === s ? {} : { messages: next.messages, permissions: next.permissions, sessions: next.sessions, phone: next.phone, live: next.live, activity: next.activity };
+  return next === s ? {} : { messages: next.messages, permissions: next.permissions, sessions: next.sessions, phone: next.phone, live: next.live, activity: next.activity, seenMidTurn: next.seenMidTurn };
 }
 
 export const applyProjectChanged = (s: IdxState, project: Project): Partial<IdxState> => ({

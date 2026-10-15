@@ -5,7 +5,7 @@ export {
   ACCOUNTS, ACCOUNT_KINDS, ACCOUNT_KIND_INFO,
   BROWSER, BROWSER_DEVICES, BROWSER_THROTTLE, LISTS, LIST_CAPS,
   APPROVALS, PERMISSIONS, TRUST, TRUST_LEVELS, TRUST_LEVEL_IDS, DEFAULT_TRUST_LEVEL, trustLevelMode, trustLevelOfMode,
-  INTERRUPT, QUIET_WORK, CHAT_STOP, MENUS, YANTRA_IMPORT, WINDOW_TITLE, CHAT_PROCESSES, parseModelIds, checkModelId, geminiPermissionModes, geminiVersionStatus,
+  INTERRUPT, SENDING, QUIET_WORK, CHAT_STOP, MENUS, YANTRA_IMPORT, WINDOW_TITLE, CHAT_PROCESSES, parseModelIds, checkModelId, geminiPermissionModes, geminiVersionStatus,
 } from '@idx/protocol/config';
 export type { PermissionModeId } from '@idx/protocol/config';
 export type { TrustLevelId, PermissionDef, PermissionGroup, PermissionStatus } from '@idx/protocol/config';
