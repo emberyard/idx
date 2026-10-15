@@ -1,12 +1,12 @@
 import { execFile } from 'node:child_process';
 import { cachedLoginShell, loginEnvReady } from '../env/login-shell.js';
-import { lstat, mkdir, readFile, readdir, realpath, symlink, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, readFile, readdir, realpath, stat, symlink, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { detectGeminiAuth } from '@idx/adapter-gemini';
 import { revealPath } from '../files/reveal.js';
 import { folderExists, folderInUse } from './account-folders.js';
-import { ACCOUNTS, ACCOUNT_KIND_INFO, CLAUDE_CLI, DATA_PERMISSIONS, GEMINI_CLI, UNITS, type AccountKindId } from '@idx/protocol/config';
+import { ACCOUNTS, ACCOUNT_KIND_INFO, ANTIGRAVITY, CLAUDE_CLI, DATA_PERMISSIONS, GEMINI_CLI, UNITS, type AccountKindId } from '@idx/protocol/config';
 import type { ModelOption } from '@idx/protocol/driver';
 import type { AccountConfig, AccountDetails, AccountDiagnosis, AccountFolderState, AccountStatus, AccountUsage, ModelInfo } from '@idx/protocol/schemas';
 import type { Log } from '../context.js';
@@ -60,6 +60,8 @@ export interface AccountServiceDeps {
   profiles: ProfileService;
   claudePath(): Promise<string>;
   geminiPath(): Promise<string>;
+  /** IDX-275: the resolved `agy` (throws a plain reason when it is not installed). Absent = Antigravity sign-in is unavailable. */
+  agyPath?: (() => Promise<string>) | undefined;
   env?: Readonly<Record<string, string | undefined>> | undefined;
   home?: string | undefined;
   run?: EnvRun | undefined;
@@ -101,6 +103,7 @@ export class AccountService {
    */
   async prepareFolder(a: { id: string; kind: AccountKindId; folder: string }): Promise<void> {
     await mkdir(a.folder, { recursive: true, mode: DATA_PERMISSIONS.dirMode });
+    if (a.kind === 'antigravity-google') { await this.prepareAntigravityHome(a); return; }
     const authType = geminiAuthTypeFor(a.kind);
     if (authType !== undefined) await writeSelectedType(join(a.folder, ACCOUNTS.geminiSettingsRelative), authType);
     const home = this.d.home ?? homedir();
@@ -120,6 +123,21 @@ export class AccountService {
   }
 
   /**
+   * IDX-275: an Antigravity account's HOME. Only links to the user's own git/ssh/config and shared agy skills are made
+   * (never the agy login or conversations, never the Library/Keychains folder: not sharing them IS the isolation).
+   */
+  private async prepareAntigravityHome(a: { id: string; folder: string }): Promise<void> {
+    const home = this.d.home ?? homedir();
+    for (const rel of ANTIGRAVITY.sharedFromHome) {
+      const target = join(home, rel);
+      const link = join(a.folder, rel);
+      await mkdir(dirname(link), { recursive: true, mode: DATA_PERMISSIONS.dirMode });
+      if (!(await exists(target)) || (await exists(link))) continue;
+      await symlink(target, link).catch((e: unknown) => this.d.log?.(`account ${a.id}: could not share ${rel}`, e));
+    }
+  }
+
+  /**
    * What "Sign in" runs in the terminal: the CLI's own login with this account's non-secret vars. IDX-78: `logout` =
    * the CLI's own sign-out (`claude auth logout`) instead; Gemini has no sign-out command, so it is refused.
    */
@@ -128,6 +146,14 @@ export class AccountService {
     const kind = this.d.profiles.kind(id);
     const info = ACCOUNT_KIND_INFO[kind];
     if (!info.signIn) throw new Error(`${info.label} has no sign-in; it uses the details saved in Settings ▸ Accounts`);
+    if (info.agent === 'antigravity') {
+      if (logout) throw new Error('Sign out inside agy (its own /logout); IDX does not do it for you');
+      if (!this.d.agyPath) throw new Error(ANTIGRAVITY.copy.notFound);
+      const launch = await this.d.profiles.resolveLaunch(id);
+      // agy's own first-run login in IDX's terminal: no arguments, nothing typed for the user.
+      // Like the others, it runs in the account's own folder, never in a project (a project's .env would be loaded).
+      return { file: await this.d.agyPath(), args: [], assign: nonSecretAssignments(launch.env), unset: launch.unset, cwd: this.d.profiles.folder(id) ?? this.d.home ?? homedir() };
+    }
     if (logout && info.provider !== 'claude') throw new Error('The Gemini CLI has no sign-out command; use Switch account to sign in again');
     const launch = await this.d.profiles.resolveLaunch(id);
     // Sign-in kinds set no secrets (folders, flags); extra user variables stay in the PTY env, off the command line.
@@ -182,8 +208,27 @@ export class AccountService {
       const details = meteredDetails(kind, launch.env);
       return { ...base, state: 'configured', detail: meteredDetail(kind, launch.env), details: this.remember(id, details) };
     }
+    if (info.agent === 'antigravity') return { ...base, ...(await this.antigravityStatus(id, kind)) };
     const st = info.provider === 'claude' ? await this.claudeStatus(launch, patient) : await this.geminiStatus(launch, kind);
     return { ...base, ...st, ...(st.details ? { details: this.remember(id, st.details) } : {}) };
+  }
+
+  /**
+   * IDX-275 Check, local only (no agy run, no network, no token read). Says "signed in" only when the account's own
+   * folder holds the saved-login file agy writes (size > 0, expiry unknown); otherwise it says it cannot tell.
+   */
+  private async antigravityStatus(id: string, kind: AccountKindId): Promise<{ state: AccountStatus['state']; detail: string; details?: AccountDetails }> {
+    const cfg = this.d.profiles.get(id).config ?? {};
+    const email = typeof cfg.googleEmail === 'string' && cfg.googleEmail.trim() !== '' ? cfg.googleEmail.trim() : undefined;
+    const type = cfg.googleAccountType === 'workspace' ? 'Workspace' : cfg.googleAccountType === 'personal' ? 'Personal' : undefined;
+    const details: AccountDetails = { authMethod: 'Google sign-in', ...(type ? { plan: type } : {}), ...(email ? { email } : {}) };
+    const folder = this.d.profiles.folder(id);
+    if (kind === 'antigravity-google' && folder !== undefined) {
+      const saved = await stat(join(folder, ANTIGRAVITY.tokenFileRelative)).then((x) => x.isFile() && x.size > 0, () => false);
+      if (saved) return { state: 'signed-in', detail: ANTIGRAVITY.copy.signedInFolder, details };
+      return { state: 'unknown', detail: ANTIGRAVITY.copy.noSignInFile, details };
+    }
+    return { state: 'unknown', detail: ANTIGRAVITY.copy.unknownCheck, details };
   }
 
   /** Merges what a check or the CLI just said into the last known details (newer fields win). */
@@ -332,6 +377,7 @@ export class AccountService {
     for (const p of this.d.profiles.list()) {
       if (ids && !ids.includes(p.id)) continue;
       const kind = this.d.profiles.kind(p.id);
+      if (ACCOUNT_KIND_INFO[kind].agent === 'antigravity') continue; // never started in the background: agy talks to Google
       if (kind === 'claude-default' || kind === 'claude-custom' || kind === 'claude-bedrock' || kind === 'claude-vertex') continue;
       const cached = this.d.meta?.get(p.id).models;
       if (cached && this.d.now() - cached.at < ACCOUNTS.usage.modelsTtlMs) continue;
@@ -346,6 +392,7 @@ export class AccountService {
    */
   async models(id: string): Promise<AccountModels> {
     const kind = this.d.profiles.kind(id);
+    if (ACCOUNT_KIND_INFO[kind].agent === 'antigravity') return { models: [], source: 'none', detail: 'Antigravity shows its models inside the terminal' };
     const p = this.d.profiles.get(id);
     const c = p.config ?? {};
     const configured = (ids: string[]): ModelInfo[] => ids.map((v) => ({ value: v, displayName: v, description: 'Saved on this account' }));

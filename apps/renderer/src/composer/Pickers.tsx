@@ -1,4 +1,4 @@
-import { ACCOUNTS, DEFAULT_PERMISSION_MODE, MODELS, PERMISSION_MODES, TRUST, geminiPermissionModes, permissionModeInfo } from '#config';
+import { ACCOUNTS, AGENT_CHOICE_LABEL, ANTIGRAVITY, DEFAULT_PERMISSION_MODE, MODELS, PERMISSION_MODES, TRUST, geminiPermissionModes, permissionModeInfo } from '#config';
 import { ChevronDown, Cpu, Plus, ShieldCheck, ShieldOff, UserRound } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { PermissionMode, Profile } from '../host/rpc';
@@ -193,21 +193,22 @@ export function ProfilePicker({ compact = false }: { compact?: boolean } = {}) {
     actions.setDraftProfile(p.id);
   };
   const entries: MenuEntry[] = [];
-  for (const provider of ['claude', 'gemini'] as const) {
-    const list = profiles.filter((p) => p.provider === provider);
+  for (const provider of ['claude', 'gemini', 'antigravity'] as const) {
+    const list = profiles.filter((p) => kindInfo(p).agent === provider);
     if (list.length === 0) continue;
     if (entries.length > 0) entries.push({ kind: 'separator', id: `sep-${provider}` });
-    entries.push({ kind: 'label', id: `head-${provider}`, label: provider === 'claude' ? 'Claude' : 'Gemini' });
+    entries.push({ kind: 'label', id: `head-${provider}`, label: AGENT_CHOICE_LABEL[provider] });
     for (const p of list) {
       entries.push({
         kind: 'item', id: p.id, label: p.label, checked: p.id === profileId,
-        description: `${metaDetails[p.id] ? autoLabel(p, metaDetails[p.id]) : kindInfo(p).label}${isMetered(p) ? ` · ${ACCOUNTS.copy.meteredBadge}` : ''}`,
+        description: `${metaDetails[p.id] ? autoLabel(p, metaDetails[p.id]) : kindInfo(p).label}${isMetered(p) ? ` · ${ACCOUNTS.copy.meteredBadge}` : ''}${provider === 'antigravity' ? ` · ${ANTIGRAVITY.copy.explain}` : ''}`,
         onSelect: () => choose(p),
       });
     }
   }
   const metered = current ? isMetered(current) : false;
-  const title = `Account: ${label}${metered ? ` (${ACCOUNTS.copy.meteredBadge.toLowerCase()})` : ''}${locked ? ' (fixed for this chat: a conversation stays on the account it started with; start a new chat to use another)' : ''}`;
+  const agyNote = current && kindInfo(current).agent === 'antigravity' ? ` ${ANTIGRAVITY.copy.explain} ${ANTIGRAVITY.copy.boundary}` : '';
+  const title = `Account: ${label}${agyNote}${metered ? ` (${ACCOUNTS.copy.meteredBadge.toLowerCase()})` : ''}${locked ? ' (fixed for this chat: a conversation stays on the account it started with; start a new chat to use another)' : ''}`;
   return (
     <>
       <DropdownMenu label="Account" side="top" entries={entries}

@@ -6,6 +6,8 @@ import { usePrefs } from '../theme/prefs';
 export function kindInfo(p: Pick<Profile, 'kind' | 'provider'>): AccountKindInfo {
   return ACCOUNT_KIND_INFO[p.kind ?? (p.provider === 'gemini' ? 'gemini-default' : 'claude-default')];
 }
+/** ticket 275: an Antigravity account (a terminal-only agent: nothing is typed or read for the user). */
+export const isAntigravity = (p: Pick<Profile, 'kind' | 'provider'> | undefined): boolean => p !== undefined && kindInfo(p).agent === 'antigravity';
 /** Billed per token: never auto-selected, never a fallback, one confirm per project. */
 export const isMetered = (p: Pick<Profile, 'kind' | 'provider' | 'metered'>): boolean => p.metered ?? kindInfo(p).metered;
 /** The user confirmed this metered account for this project (always true for a non-metered one). */

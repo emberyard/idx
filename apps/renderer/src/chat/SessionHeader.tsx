@@ -18,6 +18,7 @@ import { useChatFocused, useChatScope, useChatSessionId } from '../store/chatSco
 import { PIN_AVAILABLE, useSessionActions } from '../store/sessionActions';
 import { type ChatSurface, setProjectSurface, usePrefs } from '../theme/prefs';
 import { useChatTerminalTab } from './ChatTerminal';
+import { useIsAntigravityChat } from '../antigravity/AntigravityChat';
 import { Segmented } from '../ui/Segmented';
 import { useOpenInEntries } from '../lib/editor';
 import { Button, DropdownMenu, IconButton, type MenuEntry, Tooltip, Truncate } from '../ui';
@@ -143,6 +144,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
   const phoneCap = useAccountCapabilities(useIdx((s) => (sessionId ? s.sessions[sessionId]?.profileId : undefined))).view('phoneAccess');
   // ticket 115: Chat ↔ Terminal: the same conversation in the chat view or in the real `claude` CLI (one writer at a time).
   const chatTerm = useChatTerminalTab(session?.projectId ?? null, sessionId);
+  const agyChat = useIsAntigravityChat(sessionId);
   const surfaceDefault = usePrefs((p) => p.chatSurface);
   const projectSurface = usePrefs((p) => (session ? p.chatSurfaceByProject[session.projectId] : undefined));
   const startedId = session?.providerSessionId !== undefined ? sessionId : null;
@@ -215,7 +217,8 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
     ] : []),
     // Claude and (Gemini parity) Gemini sessions hand off to their CLI (one writer at a time: confirm first); a resume command is offered when there is one.
     // ticket 115: a Claude chat can start in a terminal before its first reply (`claude --session-id`); Gemini needs one first.
-    ...(canHandOff(session) ? [{ kind: 'item', id: 'terminal', label: 'Open in terminal', icon: SquareTerminal, disabled: !started && session.kind !== 'claude', ...(started || session.kind === 'claude' ? {} : { description: 'After the first reply' }), onSelect: () => handoff.confirm(() => void actions.openTerminal(sessionId)) } satisfies MenuEntry] : []),
+    // ticket 275: an Antigravity chat already IS its terminal (and the app never wraps agy a second time).
+    ...(canHandOff(session) && !agyChat ? [{ kind: 'item', id: 'terminal', label: 'Open in terminal', icon: SquareTerminal, disabled: !started && session.kind !== 'claude', ...(started || session.kind === 'claude' ? {} : { description: 'After the first reply' }), onSelect: () => handoff.confirm(() => void actions.openTerminal(sessionId)) } satisfies MenuEntry] : []),
     // ticket 115: how new Claude chats open in this project (a project's own choice; the other one follows Settings).
     ...(session.kind === 'claude' && project ? (['chat', 'terminal'] as const).map((v) => ({
       kind: 'item', id: `surface-${v}`, label: v === 'chat' ? 'New chats here open as Chat' : 'New chats here open as Terminal',

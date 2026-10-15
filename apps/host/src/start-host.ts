@@ -39,7 +39,7 @@ import { ViewService } from './views/view-service.js';
 import { HOST_VERSION } from './version.js';
 import { MetricsService } from './metrics/metrics-service.js';
 import { ErrorStore } from '@idx/protocol/log-file';
-import { APPROVALS, CHAT_PROCESSES, OBSERVABILITY, UNITS } from '@idx/protocol/config';
+import { ANTIGRAVITY, APPROVALS, CHAT_PROCESSES, OBSERVABILITY, UNITS } from '@idx/protocol/config';
 import { describeError } from '@idx/protocol/observability';
 import { join } from 'node:path';
 import { GeminiCliService } from './gemini/gemini-cli-service.js';
@@ -214,6 +214,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const accountProbe = options.accountProbe?.({ claudeCli, paths });
   const accounts = new AccountService({
     profiles, now, log, claudePath: () => claudeCli.ensure(), geminiPath: () => geminiCli.path(),
+    agyPath: async () => { if (!(await geminiCli.agyFound())) throw new Error(ANTIGRAVITY.copy.notFound); return geminiCli.agyPath(); },
     ...(options.accountRun ? { run: options.accountRun } : {}),
     meta: new AccountMetaStore(paths.root, log),
     ...(accountProbe ? { probe: accountProbe } : {}),
