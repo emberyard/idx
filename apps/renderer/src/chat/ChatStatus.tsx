@@ -167,14 +167,16 @@ export function ContextMeter({ sessionId }: { sessionId: string }) {
   );
 }
 
-/** ticket 62: a calm banner while a usage limit warns or blocks, with the reset time; it goes away once the window resets. */
+/** ticket 62: a banner while a usage limit blocks, with the reset time; it goes away once the window resets. (A warning is UsageWarning's line.) */
 export function LimitBanner({ sessionId }: { sessionId: string }) {
   const messages = useIdx((s) => s.messages[sessionId] ?? EMPTY_MESSAGES);
   const limit = useMemo(() => latestLimit(messages), [messages]);
   const now = useNow(AGENT_ACTIVITY.limitTickMs);
   const [dismissed, setDismissed] = useState<string | null>(null);
   const width = useReadingWidth();
-  if (!limit || limit.limitStatus === 'allowed') return null;
+  // ticket 230: a WARNING is the calm line above the composer (UsageWarning), never also this banner (they printed the same
+  // sentence twice back to back); the banner is for a limit that is reached.
+  if (!limit || limit.limitStatus === 'allowed' || limit.limitStatus === 'allowed_warning') return null;
   if (limit.resetsAt !== undefined && limit.resetsAt <= now) return null;
   const key = `${limit.limitStatus}:${limit.resetsAt ?? ''}`;
   if (dismissed === key) return null;

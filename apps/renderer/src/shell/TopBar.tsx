@@ -8,7 +8,7 @@ import { Button, IconButton, Kbd, Tooltip } from '../ui';
 import { useShell } from './AppShell';
 import { UpdatePill } from './UpdatePill';
 import { LockToggle } from './WindowLock';
-import { ProjectSwitcher, WindowMenuButton } from './WindowControls';
+import { WindowMenuButton } from './WindowControls';
 
 export function TopBar({ strip }: { strip: ReactNode }) {
   const actions = useActions();
@@ -28,12 +28,11 @@ export function TopBar({ strip }: { strip: ReactNode }) {
         </IconButton>
       </Tooltip>
       {/* The first-class path: a project-less chat (a sandbox made on the fly). */}
-      <Tooltip label="New chat" keys={keysFor('chat.new')}>
+      <Tooltip label="New chat, no project needed" keys={keysFor('chat.new')}>
         <Button size="sm" variant="ghost" aria-label="New chat" className="app-no-drag shrink-0 text-muted-foreground hover:text-foreground" onClick={() => void actions.newChat()}>
           <MessageSquarePlus aria-hidden />{compact ? null : 'New chat'}
         </Button>
       </Tooltip>
-      <ProjectSwitcher />
       <div className="min-w-strip-min flex-1">{strip}</div>
       {/* Update pill: in a very narrow bar only its buttons show (the label stays as its accessible name). */}
       <WindowMenuButton />

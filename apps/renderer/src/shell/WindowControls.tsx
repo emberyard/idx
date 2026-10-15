@@ -1,36 +1,17 @@
 import { keysFor } from '#config';
-import { AppWindow, ChevronDown, ExternalLink, Lock, LockOpen } from 'lucide-react';
+import { AppWindow, ExternalLink, Lock, LockOpen, SquareArrowOutUpRight } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { preload } from '../host/preload';
-import { projectAccent } from '../lib/projectAccent';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { projectLabel } from '../store/selectors';
-import { DropdownMenu, IconButton, type MenuEntry, Tooltip, Truncate } from '../ui';
+import { DropdownMenu, IconButton, type MenuEntry, Tooltip } from '../ui';
 import { placeTargets } from './placeMenu';
 
 /**
- * ticket 182: which project am I in, and how do I get to another. The project's name is large and always there, led by its
- * accent dot, with a chevron that says "this is a switcher"; click (or ⌘P) opens the quick switcher.
+ * ticket 182: where this project can go (another window, a new one) and the lock, in one visible header menu. ticket 230: the
+ * project's name is its tab (the old second "name ▾" switcher beside the tabs repeated it), and the open-padlock button is gone:
+ * the lock is this menu's, and the padlock shows only while the window IS locked (WindowLock).
  */
-export function ProjectSwitcher() {
-  const actions = useActions();
-  const project = useIdx((s) => (s.activeProjectId ? s.projects[s.activeProjectId] : undefined));
-  const view = useIdx((s) => s.view);
-  if (!project || view === 'settings') return null;
-  const label = `${projectLabel(project)}: switch project`;
-  return (
-    <Tooltip label="Switch project or chat" keys={keysFor('project.quickSwitch')} className="min-w-switcher-min max-w-sidebar">
-      <button type="button" aria-label={label} data-project-switcher onClick={() => actions.setPaletteOpen(true, 'switch')}
-        className="app-no-drag inline-flex h-control-sm min-w-0 max-w-full flex-1 items-center gap-2 rounded-control px-2 text-base font-semibold text-foreground transition-quick hover:bg-hover">
-        <span aria-hidden data-accent-dot className="size-2 shrink-0 rounded-full" style={{ backgroundColor: projectAccent(project.id) }} />
-        <Truncate text={projectLabel(project)} />
-        <ChevronDown aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
-      </button>
-    </Tooltip>
-  );
-}
-
-/** ticket 182: where this project can go (another window, a new one) and the lock, in one visible header menu. */
 export function WindowMenuButton() {
   const actions = useActions();
   const store = useIdxStore();
@@ -63,7 +44,7 @@ export function WindowMenuButton() {
       <Tooltip label="Window: move this project, lock">
         <IconButton label="Window: move this project, lock" size="sm" variant="ghost-muted" aria-haspopup="menu" aria-expanded={open} className="app-no-drag"
           onClick={(e) => { anchor.current = e.currentTarget; void actions.refreshWindowLocks().catch(() => {}); setOpen(true); }}>
-          <AppWindow />
+          <SquareArrowOutUpRight />
         </IconButton>
       </Tooltip>
       <DropdownMenu label="Window" entries={open ? build() : []} anchorRef={anchor} open={open} onOpenChange={setOpen} />

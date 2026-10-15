@@ -14,6 +14,7 @@ import { useChatSessionId } from '../store/chatScope';
 import { Button, DropdownMenu, type MenuEntry } from '../ui';
 import { BypassConfirm } from './BypassConfirm';
 import { CustomModelDialog, nextCustomList } from './CustomModelDialog';
+import { useUsedModelEntries } from '../chat/usedModels';
 import { buildModelMenu, chipModel, isAutoChoice, modelLabel, useChatAgent, useChatModels } from './models';
 
 const chip = 'h-control-sm gap-1 px-2 text-muted-foreground';
@@ -45,6 +46,7 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
   const [customOpen, setCustomOpen] = useState(false);
   const store = useIdxStore();
   const hasSession = chatId !== null;
+  const usedEntries = useUsedModelEntries(chatId);
   // ticket 98: a new chat keeps only a model its agent offers: after a switch (Claude ↔ Gemini, or another account) a pick
   // the new list lacks falls back to Auto. Never for a live chat (its model is the session's).
   useEffect(() => {
@@ -85,6 +87,7 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
     }
     entries.push({ kind: 'item', id: 'custom:add', label: MODELS.custom.menuItem, icon: Plus, onSelect: () => setCustomOpen(true) });
   }
+  entries.push(...usedEntries);
   return (
     <>
     <DropdownMenu label="Model" side="top" entries={entries}
@@ -135,7 +138,7 @@ export function ModePicker() {
     if (!hasChat && !allowed.includes(mode)) store.setState((s) => ({ draft: { ...s.draft, mode: DEFAULT_PERMISSION_MODE } }));
   }, [hasChat, allowed, mode, store]);
   const info = permissionModeInfo(mode);
-  const title = `Mode: ${info.label}${fromSettings === mode ? ` (${FROM_CLAUDE_SETTINGS})` : ''}`;
+  const title = `Permission mode: ${info.label}. ${info.description}${fromSettings === mode ? ` (${FROM_CLAUDE_SETTINGS})` : ''}`;
   // Bypass has no keyboard shortcut and asks once per project before it applies.
   const choose = (next: PermissionMode) => {
     if (next === 'bypass' && next !== mode && !bypassConfirmed(projectId)) { setConfirming(true); return; }

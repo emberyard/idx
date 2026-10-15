@@ -59,7 +59,8 @@ function ChatRowView({ row, active, now, onOpen, duplicate }: { row: ChatRow; ac
         className={cn('flex min-h-row-slim w-full items-center gap-1.5 rounded-md px-2.5 py-1.5 text-left transition-quick',
           active ? 'bg-sidebar-row-active' : 'hover:bg-sidebar-row-hover')}>
         <StatusGlyph kind={g.kind} label={g.label} />
-        <Truncate text={title} full={row.session?.titleFull} className="shrink-0 text-sm font-medium text-sidebar-foreground" />
+        {/* ticket 230: the title may shrink (a long one used to push the time past the sidebar's edge: "2h" read "2l"); the time keeps its width. */}
+        <Truncate text={title} full={row.session?.titleFull} className="min-w-0 shrink text-sm font-medium text-sidebar-foreground" />
         {secondary ? <span data-chat-secondary className="min-w-0 flex-1 truncate text-xs text-sidebar-subtle-foreground">{secondary}</span> : null}
         <span className="ml-auto flex min-w-13 shrink-0 items-center justify-end gap-1 text-xs tabular-nums text-sidebar-muted-foreground transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0">
           {formatAge(now - row.lastAt)}

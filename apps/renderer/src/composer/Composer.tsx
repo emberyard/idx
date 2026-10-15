@@ -1,4 +1,4 @@
-import { CHAT_SYNC, CLAUDE_CLI, GEMINI_CLI, GEMINI_ERRORS, LAYOUT, LIFECYCLE, RENDERER, REWIND, shortcutInfo } from '#config';
+import { CHAT_SYNC, CLAUDE_CLI, COMPOSER, GEMINI_CLI, GEMINI_ERRORS, LAYOUT, LIFECYCLE, RENDERER, REWIND, shortcutInfo } from '#config';
 import { ContinueWithAccount } from '../accounts/ContinueWithAccount';
 import { UsageWarning } from '../accounts/UsageWarning';
 import { formatShortcut } from '../lib/format';
@@ -60,8 +60,7 @@ function takeDraft(store: IdxStore, key: string): SavedDraft | null {
  * Home and an empty sandbox are a fresh chat. ticket 149: a chat under way is asked, not only told to change code ("Describe
  * the change" read oddly in a sandbox chat about screenshots).
  */
-const composerPlaceholder = (emptySandbox: boolean): string =>
-  emptySandbox ? 'Start a chat · @ for files · / for commands' : 'Ask or describe a change · @ for files · / for commands';
+const composerPlaceholder = (emptySandbox: boolean): string => (emptySandbox ? COMPOSER.placeholderNew : COMPOSER.placeholder);
 
 /**
  * `onLeave` (Home): ↓ with the caret at the end, or ↑ at the start, hands the keyboard to the list below;

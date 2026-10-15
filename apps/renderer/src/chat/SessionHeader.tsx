@@ -58,8 +58,6 @@ function PhoneConnect({ onConnect, className, iconOnly = false }: { onConnect: (
 }
 import { ContextMeter, RunningTray } from './ChatStatus';
 import { NeedsYouSheet } from '../app/ApprovalsRail';
-import { AccountChip } from '../accounts/AccountChip';
-import { HeaderModelChip } from './HeaderModelChip';
 
 const chip = 'inline-flex h-control-xs min-w-0 shrink items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground [&_svg]:size-icon-sm [&_svg]:shrink-0';
 
@@ -97,7 +95,8 @@ function CloseColumn({ column, className }: { column: number; className?: string
 /**
  * The slim row at the top of the chat column (decision D2 pending; Settings ▸ General can hide it):
  * project / title (click to rename), the session's cost so far, and the session menu (⋯, also on the title's chevron).
- * The model and mode live only in the composer (ticket 58: shown once).
+ * The model, account and mode live only in the composer (ticket 58, 230: each fact is shown once). The project is the tab
+ * above (ticket 230), so the title stands alone; a popped-out chat window has no tab strip and keeps `project / title`.
  */
 type HeaderFields = Pick<Session, 'projectId' | 'title' | 'titleFull' | 'providerSessionId' | 'pinned' | 'kind'> & { handedOff: boolean };
 function headerFields(s: Session | undefined): HeaderFields | undefined {
@@ -151,7 +150,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
   const menuAnchor = useRef<HTMLElement | null>(null);
   // ⌘⇧E (shortcut table): rename lives where the title is, so it works while this row is shown.
   useShortcuts({ 'session.rename': () => { if (sessionId) setEditing(true); } }, focused);
-  // ticket 218: a crowded header gives up its chips in order (Continue on phone's label, account, model) so the title keeps room.
+  // ticket 218: a crowded header gives up its chips in order (Continue on phone's label) so the title keeps room.
   const rowRef = useRef<HTMLElement>(null);
   const rowRaw = useElementWidth(rowRef);
   // ticket 217: a column header also holds the close button and the Needs you badge: its chips give way sooner.
@@ -175,7 +174,7 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
   const title = sessionLabel(session);
   // A quick chat's sandbox is named after its first prompt, i.e. the chat title: "x / x" says nothing twice.
   // An untitled quick chat has no place to show either (its generated `chat-<id>` is a folder id, not a name).
-  const place = project && !multi && !(isQuickChat(project) && (project.name === title || hasPlaceholderName(project))) ? project : undefined;
+  const place = (embedded || inViewWindow) && project && !multi && !(isQuickChat(project) && (project.name === title || hasPlaceholderName(project))) ? project : undefined;
   // The view holds only the loaded pages; the copy fetches the rest so it is still the whole transcript.
   const copyTranscript = () => {
     void fullHistory(client, store, sessionId).then((messages) => copyText(transcriptMarkdown(title, messages), 'Transcript'));
@@ -268,8 +267,6 @@ export function SessionHeader({ embedded = false }: { embedded?: boolean } = {})
             } else if (v === 'chat' && chatTerm) void actions.returnToChat(sessionId);
           }} />
       ) : null}
-      {rowW === null || rowW >= LAYOUT.headerModelChipMinWidth ? <HeaderModelChip sessionId={sessionId} className={noDrag} /> : null}
-      {rowW === null || rowW >= LAYOUT.headerAccountChipMinWidth ? <AccountChip sessionId={sessionId} className={noDrag} /> : null}
       <PhoneChip phone={phone} className={noDrag} />
       {session.kind === 'claude' && started && !session.handedOff && (!phone || phone.status === 'off')
         ? <PhoneConnect className={noDrag} iconOnly={rowW !== null && rowW < LAYOUT.headerPhoneLabelMinWidth} onConnect={() => void actions.setPhoneAccess(sessionId, true)} /> : null}

@@ -9,7 +9,6 @@ import { renderWithIdx } from '../test/render';
 import { sanitizePrefs, usePrefs } from '../theme/prefs';
 import { profileForProject, rememberProfile } from '../store/profiles';
 import type { Message, Profile } from '../host/rpc';
-import { AccountChip } from './AccountChip';
 import { useAccountMeta } from './meta';
 import { createActions } from '../store/actions';
 import { createIdxStore } from '../store/store';
@@ -70,26 +69,8 @@ describe('ticket 68: a metered account is never picked on its own', () => {
   });
 });
 
-describe('ticket 68: account in the chat header, on Home, and on a usage limit', () => {
+describe('ticket 68: account on Home and on a usage limit', () => {
   const limitMsg = (): Message => makeMessage({ id: 'l1', role: 'system', parts: [{ type: 'notice', kind: 'limit', title: 'Usage limit reached · 5-hour limit', limitStatus: 'rejected', resetsAt: Date.now() + 3_600_000, tone: 'error' }] });
-
-  it('the header chip is quiet for a zero-setup user and names the account once there are others', () => {
-    const s = makeSession({ id: 's1', profileId: 'personal' });
-    const { store } = renderWithIdx(<AccountChip sessionId="s1" />, { state: { sessions: { s1: s }, profiles: [personal, makeProfile({ id: 'gemini', label: 'Gemini', provider: 'gemini', kind: 'gemini-default' })] } });
-    expect(screen.queryByTestId('account-chip')).toBeNull();
-    act(() => store.setState({ profiles: [personal, work, bedrock] as Profile[], sessions: { s1: { ...s, profileId: 'aws' } } }));
-    expect(screen.getByTestId('account-chip')).toHaveTextContent('AWS');
-    expect(screen.getByTestId('account-chip')).toHaveAttribute('data-metered', 'true');
-  });
-
-  it('ticket 78: the header chip shows name plus the plan the CLI reported, even for a zero-setup user', () => {
-    useAccountMeta.setState({ details: { personal: { plan: 'Max', email: 'me@example.com' } }, usage: {} });
-    const s = makeSession({ id: 's1', profileId: 'personal' });
-    renderWithIdx(<AccountChip sessionId="s1" />, { state: { sessions: { s1: s }, profiles: [{ ...personal, label: 'Personal Max 20x' }] } });
-    expect(screen.getByTestId('account-chip')).toHaveTextContent('Personal Max 20x');
-    expect(screen.getByTestId('account-chip-plan')).toHaveTextContent('Max');
-    useAccountMeta.setState({ details: {}, usage: {} });
-  });
 
   it('Home lists added accounts with their status; a signed-out one offers its own Sign in (account-login terminal)', async () => {
     const client = createFakeHost({

@@ -29,7 +29,7 @@ function QuickChatItem({ row, now }: { row: ChatRow; now: number }) {
   return (
     <li className="group flex h-row-slim items-center gap-2.5 rounded-md px-2.5 transition-quick hover:bg-hover" data-home-quick-chat={row.project.id}>
       <span className="flex size-icon shrink-0 items-center justify-center"><StatusGlyph kind={g.kind} label={g.label} /></span>
-      <button type="button" data-home-item onClick={() => void actions.openChat(row.project.id)} className="flex min-w-0 flex-1 items-center gap-2 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ring">
+      <button type="button" data-home-item onClick={() => void actions.openChat(row.project.id)} className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ring">
         <Truncate text={chatTitle(row)} className="min-w-0 flex-1 text-sm text-foreground" />
         <span className="shrink-0 text-xs tabular-nums text-subtle-foreground">{formatAge(now - row.lastAt)}</span>
       </button>

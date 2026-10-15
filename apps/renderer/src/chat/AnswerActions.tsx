@@ -1,5 +1,5 @@
 import { keysFor } from '#config';
-import { Check, Copy, GitFork, RotateCcw } from 'lucide-react';
+import { Check, Copy, GitFork, RefreshCw } from 'lucide-react';
 import { useState } from 'react';
 import { cn } from '../lib/cn';
 import { useIdx } from '../store/context';
@@ -9,7 +9,7 @@ import type { Answer } from './timeline';
 import { TurnFooter } from './TurnFooter';
 
 /**
- * The row under a finished answer: Copy (markdown), Retry (sends the prompt again as a new turn) and
+ * The row under a finished answer: Copy (markdown), Retry (sends the prompt again as a new turn; a circular arrow) and
  * Fork (the whole session: the host cannot fork at a message yet). Targets are `control-sm`, aligned to the prose edge.
  * Hidden until hover or focus, except on the latest answer; every button is in the tab order, so focus reveals the row.
  */
@@ -24,25 +24,25 @@ export function AnswerActions({ sessionId, answer, latest }: { sessionId: string
   return (
     <div className="mt-1 flex min-w-0 items-center gap-2">
       {/* ticket 187: the footer is always visible; only the buttons wait for hover or focus (except on the latest answer). */}
-      {answer.usage ? <TurnFooter sessionId={sessionId} usage={answer.usage} sameModel={answer.sameModel === true} className="min-w-0 truncate" /> : null}
+      {answer.usage ? <TurnFooter sessionId={sessionId} usage={answer.usage} sameModel={answer.sameModel === true} omitTime={answer.timeShown === true} className="min-w-0 truncate" /> : null}
       <div role="group" aria-label="Answer actions"
         data-latest={latest || undefined}
         className={cn('flex shrink-0 items-center gap-0.5 transition-quick',
           !latest && 'opacity-0 group-hover/answer:opacity-100 focus-within:opacity-100')}>
-        <Tooltip label={copied ? 'Copied' : 'Copy as Markdown'}>
+        <Tooltip label={copied ? 'Copied' : 'Copy this answer (Markdown)'}>
           <IconButton label="Copy answer" size="sm" variant="ghost-muted" onClick={copy} onBlur={() => setCopied(false)}>
             {copied ? <Check /> : <Copy />}
           </IconButton>
         </Tooltip>
         {answer.promptId ? (
-          <Tooltip label={working ? 'Wait for the current turn' : 'Send this prompt again'}>
+          <Tooltip label={working ? 'Wait for the current turn' : 'Retry: send this prompt again for a new answer'}>
             <IconButton label="Retry" size="sm" variant="ghost-muted" disabled={working}
               onClick={() => { if (answer.promptId) void sa.retryPrompt(sessionId, answer.promptId); }}>
-              <RotateCcw />
+              <RefreshCw />
             </IconButton>
           </Tooltip>
         ) : null}
-        <Tooltip label={canFork ? 'Fork the whole chat into a new one' : 'Nothing to fork yet'}>
+        <Tooltip label={canFork ? 'Fork: copy this whole chat into a new one' : 'Nothing to fork yet'} {...(canFork ? { keys: keysFor('session.fork') } : {})}>
           <IconButton label="Fork chat" size="sm" variant="ghost-muted" disabled={!canFork} onClick={() => void sa.forkSession(sessionId)}>
             <GitFork />
           </IconButton>

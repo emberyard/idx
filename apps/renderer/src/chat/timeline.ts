@@ -30,7 +30,7 @@ export type TimelineItem =
 
 /** Set on the last prose of a finished turn: the whole answer as markdown and the prompt it answers. */
 /** ticket 187: `usage` on every finished answer (with or without a work row): its footer is always visible. `sameModel`: the previous footer named the same model, so this one leaves the name out. */
-export interface Answer { markdown: string; promptId: string | null; usage?: Usage; sameModel?: true }
+export interface Answer { markdown: string; promptId: string | null; usage?: Usage; sameModel?: true; /** ticket 230: the turn's "Worked for 2m 8s" row already says the time, so the footer leaves it out */ timeShown?: true }
 interface Turn { startedAt: number; promptId: string | null; parts: { part: Part; messageId: string; ts: number }[] }
 /** ticket 62: what the turn needs besides its own messages: subagent steps by Agent call, and task state by tool call. */
 interface Side { children: ReadonlyMap<string, readonly Message[]>; tasks: ReadonlyMap<string, TaskPart> }
@@ -133,7 +133,8 @@ function foldTurn(turn: Turn, live: boolean, side: Side): TimelineItem[] {
   const final = prose.at(-1);
   const usage = parts.find((p) => p.part.type === 'usage')?.part;
   if (!live && final) {
-    final.answer = { markdown: prose.map((p) => p.text.trim()).join('\n\n'), promptId: turn.promptId, ...(usage?.type === 'usage' ? { usage } : {}) };
+    const timed = items.some((i) => i.kind === 'work' && i.durationMs !== null);
+    final.answer = { markdown: prose.map((p) => p.text.trim()).join('\n\n'), promptId: turn.promptId, ...(usage?.type === 'usage' ? { usage } : {}), ...(timed ? { timeShown: true as const } : {}) };
   } else if (!live && !final && usage?.type === 'usage') {
     const work = items.find((i): i is Extract<TimelineItem, { kind: 'work' }> => i.kind === 'work');
     if (work) work.footer = true;

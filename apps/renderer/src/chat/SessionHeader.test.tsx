@@ -31,16 +31,12 @@ const openMenu = async (user: ReturnType<typeof setup>['user']) => {
 describe('IDX-156: Gemini chat header', () => {
   const gem = makeSession({ id: 's1', projectId: 'p1', kind: 'gemini', title: 'hi', providerSessionId: 'gemini:abc', profileId: 'gemini', model: 'gemini-3.1-pro-preview' });
   const profiles = [makeProfile({ id: 'gemini', label: 'Gemini', provider: 'gemini', kind: 'gemini-default' })];
-  it('shows the model and the account (no plan needed), and no Chat/Terminal switch', () => {
+  it('shows neither the model nor the account (the composer shows both, once; ticket 230), and no Chat/Terminal switch', () => {
     renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: gem }, profiles } });
     const header = screen.getByRole('banner', { name: 'Chat' });
-    expect(within(header).getByTestId('model-chip')).toHaveTextContent(/Gemini 3\.1 Pro/i);
-    expect(within(header).getByTestId('account-chip')).toHaveTextContent('Gemini');
+    expect(within(header).queryByTestId('model-chip')).toBeNull();
+    expect(within(header).queryByTestId('account-chip')).toBeNull();
     expect(within(header).queryByRole('radiogroup', { name: 'Show this chat as' })).toBeNull();
-  });
-  it('a Claude chat has no header model chip (its composer shows it)', () => {
-    renderWithIdx(<SessionHeader />, { state });
-    expect(screen.queryByTestId('model-chip')).toBeNull();
   });
 });
 
@@ -61,23 +57,30 @@ describe('SessionHeader', () => {
     expect(await navigator.clipboard.readText()).toBe('gemini --resume abc-123');
   });
 
-  it('shows project / title, and leaves the model + mode to the composer (shown once, ticket 58)', () => {
+  it('shows the title alone (the project is the tab above) and leaves the model, account and mode to the composer (ticket 58, 230)', () => {
     setup();
     const header = screen.getByRole('banner', { name: 'Chat' });
-    expect(header).toHaveTextContent('site');
+    expect(header).not.toHaveTextContent('site');
     expect(within(header).getByRole('button', { name: 'Rename chat: Add farewell' })).toBeInTheDocument();
     expect(within(header).queryByText('Big Model')).toBeNull();
     expect(within(header).queryByText('Plan only')).toBeNull();
     expect(within(header).queryByRole('button', { name: /Model|Mode/ })).toBeNull();
   });
-  it('a quick chat whose sandbox is named after it shows the title once, not "x / x"', () => {
+  it('a popped-out chat window (no tab strip) keeps "project / title"; a quick chat named after itself shows the title once, not "x / x"', () => {
     const box = makeProject({ id: 'p1', name: 'Add farewell', kind: 'sandbox', path: '/s/add-farewell' });
-    renderWithIdx(<SessionHeader />, { state: { ...state, projects: { p1: box } } });
+    renderWithIdx(<SessionHeader />, { state: { ...state, windowKind: 'view', projects: { p1: box } } });
     const header = screen.getByRole('banner', { name: 'Chat' });
     expect(within(header).queryByText('/')).toBeNull();
     const repo = makeProject({ id: 'p1', name: 'Add farewell', kind: 'repo', path: '/r/add-farewell' });
-    renderWithIdx(<SessionHeader />, { state: { ...state, projects: { p1: repo } } });
+    renderWithIdx(<SessionHeader />, { state: { ...state, windowKind: 'view', projects: { p1: repo } } });
     expect(screen.getAllByRole('banner', { name: 'Chat' })[1]).toHaveTextContent(/Add farewell\s*\/\s*Add farewell/);
+  });
+  it('in the main window the project is the tab above, so the header shows the title alone (ticket 230)', () => {
+    const repo = makeProject({ id: 'p1', name: 'Add farewell', kind: 'repo', path: '/r/add-farewell' });
+    renderWithIdx(<SessionHeader />, { state: { ...state, projects: { p1: repo } } });
+    const header = screen.getByRole('banner', { name: 'Chat' });
+    expect(within(header).queryByText('/')).toBeNull();
+    expect(within(header).queryByText('Add farewell', { selector: '[title], span' })).not.toBeNull();
   });
 
   it('title is inline-editable: Enter renames, Esc cancels', async () => {

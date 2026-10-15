@@ -92,14 +92,14 @@ describe('plan approval (ExitPlanMode)', () => {
     expect(await within(card).findByRole('heading', { name: 'Plan: add hello.sh' }, { timeout: 5000 })).toBeInTheDocument();
     expect(card).toHaveTextContent('FINAL-LINE');
     expect(card).not.toHaveTextContent('{"plan"');
-    expect(within(card).getByRole('button', { name: /Approve and auto-accept edits/ })).toBeInTheDocument();
-    expect(within(card).getByRole('button', { name: /Approve and ask for each edit/ })).toBeInTheDocument();
+    expect(within(card).getByRole('button', { name: /Approve and switch to Accept edits/ })).toBeInTheDocument();
+    expect(within(card).getByRole('button', { name: /Approve and switch to Ask first/ })).toBeInTheDocument();
     expect(within(card).getByRole('button', { name: /Keep planning \(tell Claude what to change\)/ })).toBeInTheDocument();
     expect(within(card).queryByRole('button', { name: /Always/ })).toBeNull();
   });
   it('approve choices allow and switch the mode (accept-edits / ask), by click or keys 1 and 2', async () => {
     const { user, client, unmount } = renderWithIdx(<PermissionCard permission={plan} active />);
-    await user.click(screen.getByRole('button', { name: /Approve and auto-accept edits/ }));
+    await user.click(screen.getByRole('button', { name: /Approve and switch to Accept edits/ }));
     expect(answers(client.calls)).toEqual([{ sessionId: 's1', permissionId: 'plan1', decision: 'allow', mode: 'accept-edits' }]);
     unmount();
     const r2 = renderWithIdx(<PermissionCard permission={plan} active />);
@@ -126,14 +126,14 @@ describe('plan approval (ExitPlanMode)', () => {
   });
   it('no auto choice when auto mode is not available', () => {
     renderWithIdx(<PermissionCard permission={plan} active />);
-    expect(screen.queryByRole('button', { name: /Approve and use auto mode/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Approve and switch to Auto/ })).toBeNull();
   });
-  it('offers "Approve and use auto mode" first when Claude Code defaults to auto (key 1 switches to auto)', async () => {
+  it('offers "Approve and switch to Auto" first when Claude Code defaults to auto (key 1 switches to auto)', async () => {
     useClaudeDefaults.setState({ defaults: { permissionMode: 'auto', remoteControlAtStartup: false, showThinkingSummaries: true } });
     const { client } = renderWithIdx(<PermissionCard permission={plan} active />);
     const names = within(screen.getByRole('group', { name: 'Plan approval' })).getAllByRole('button').map((b) => b.textContent);
-    expect(names[0]).toMatch(/^Approve and use auto mode/);
-    expect(names[1]).toMatch(/^Approve and auto-accept edits/);
+    expect(names[0]).toMatch(/^Approve and switch to Auto/);
+    expect(names[1]).toMatch(/^Approve and switch to Accept edits/);
     fireEvent.keyDown(window, { key: '1' });
     expect(answers(client.calls)).toEqual([{ sessionId: 's1', permissionId: 'plan1', decision: 'allow', mode: 'auto' }]);
     useClaudeDefaults.setState({ defaults: null });
@@ -150,7 +150,7 @@ describe('plan approval (ExitPlanMode)', () => {
   it('offers auto when the CLI suggests switching to it', () => {
     const suggested = makePermission({ ...plan, suggestions: [{ type: 'setMode', mode: 'auto', destination: 'session' }] });
     renderWithIdx(<PermissionCard permission={suggested} active />);
-    expect(screen.getByRole('button', { name: /Approve and use auto mode/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Approve and switch to Auto/ })).toBeInTheDocument();
     expect(autoModeAvailable(undefined, null)).toBe(false);
   });
 });

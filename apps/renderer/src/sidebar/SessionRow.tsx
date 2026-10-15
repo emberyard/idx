@@ -16,6 +16,7 @@ import { usePreferredModel } from '../composer/modelPrefs';
 import { previewLine, rowDetail } from './rowDetail';
 import { useMediaQuery } from '../lib/useMediaQuery';
 import { useActions, useIdx } from '../store/context';
+import { usePrefs } from '../theme/prefs';
 import { useOpenInTerminalConfirm } from '../chat/OpenInTerminalConfirm';
 
 const copy = (text: string, what: string) => {
@@ -64,6 +65,7 @@ export function SessionRow({ session, active, slim = false, now, onSelect }: { s
   const models = useIdx((s) => s.models);
   const profileModel = useIdx((s) => s.profiles.find((p) => p.id === session.profileId)?.model ?? null);
   const projectModel = usePreferredModel(session.projectId);
+  const defaultMode = usePrefs((p) => p.modeByProject[session.projectId] ?? p.defaultMode);
   const actions = useActions();
   const poppedViewId = useIdx((s) => poppedSession(s, session.projectId, session.id)?.id ?? null);
   // ticket 217: the chat is of the project in front and the window has room for columns.
@@ -77,8 +79,8 @@ export function SessionRow({ session, active, slim = false, now, onSelect }: { s
   const wide = useMediaQuery(`(min-width: ${LAYOUT.wide.minWidth}px)`);
   const preview = useIdx((s) => (wide && !slim ? previewLine(session, s.messages[session.id], s.permissions[session.id], LISTS.previewChars) : ''));
   const detail = useMemo(
-    () => (slim ? [] : rowDetail(session, { models, projectModel, profileModel })),
-    [slim, session, models, projectModel, profileModel],
+    () => (slim ? [] : rowDetail(session, { models, projectModel, profileModel, defaultMode })),
+    [slim, session, models, projectModel, profileModel, defaultMode],
   );
   if (renaming) {
     return (
@@ -136,7 +138,7 @@ export function SessionRow({ session, active, slim = false, now, onSelect }: { s
           <span data-detail className="flex min-w-0 pl-3.5">
             <Truncate text={detail.map((d) => d.text).join(' · ')} className="text-xs text-sidebar-muted-foreground">
               {detail.map((d, i) => (
-                <span key={d.text}>{i > 0 ? ' · ' : null}<span className={cn(d.danger && 'text-error-foreground')}>{d.text}</span></span>
+                <span key={d.text}>{i > 0 ? ' · ' : null}<span title={d.hint} className={cn(d.danger && 'text-error-foreground')}>{d.text}</span></span>
               ))}
             </Truncate>
           </span>
