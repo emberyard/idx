@@ -248,7 +248,9 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
   const status = stepStatus(call, live);
   // ticket 222: a call that never ran is a quiet "Tool call failed, retried" row, closed until clicked.
   const unrun = status === 'error' && toolUseError(call.output) !== null;
-  const [open, setOpen] = useState((status === 'error' && !unrun) || EDIT_TOOLS.includes(call.name));
+  // The default follows the live status (a step that fails while streaming opens itself); a click by the user wins from then on.
+  const [manual, setManual] = useState<boolean | null>(null);
+  const open = manual ?? ((status === 'error' && !unrun) || EDIT_TOOLS.includes(call.name));
   const rel = useRel();
   const Icon = toolIcon(call.name);
   const elapsed = stepElapsed(call, status, now);
@@ -257,7 +259,7 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
   return (
     <div data-tool-step={call.name} data-status={unrun ? 'retried' : status} className="min-w-0">
       <div className="flex min-w-0 items-center gap-1">
-        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
+        <button type="button" aria-expanded={open} onClick={() => setManual(!open)}
           className={cn('group/step flex min-w-0 flex-1 items-center gap-2 py-1 text-left text-sm hover:text-foreground', SOFT)}>
           <Icon aria-hidden className={cn('size-icon shrink-0', status === 'error' && !unrun ? 'text-error-foreground' : 'text-muted-foreground')} />
           <span className="shrink-0 font-medium">{toolTitle(call.name, call.input)}</span>
