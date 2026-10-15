@@ -17,7 +17,10 @@ import { InlineEdit } from '../ui/InlineEdit';
 import { PROJECT_MIME } from '../shell/drag';
 import { RowActions, disarmDrag, pressToDrag } from './RowActions';
 import { SessionRow } from './SessionRow';
-import { useStableOrder } from './stableOrder';
+import type { MoveTo } from './manualOrder';
+import { moveEntries } from './moveEntries';
+import { DROP_LINE, moveInList, reorderDrag, type RowReorder, useReorderTarget } from './reorder';
+import { useChatOrder } from './useChatOrder';
 
 /**
  * ticket 66: one project in the sidebar. The row opens the project (its newest chat); the chevron expands it in place to
@@ -25,7 +28,8 @@ import { useStableOrder } from './stableOrder';
  * Hover: "Open in own window" and ⋯. Dragging the row out of the window opens the project in a new window (main tracks
  * the drop like a strip tab's tear-off).
  */
-export function ProjectRow({ project, now, pin }: { project: Project; now: number; pin?: { first: boolean; last: boolean } }) {
+/** `reorder` (ticket 298): the group this project sits in and the group as shown (Pinned, or the active ones). */
+export function ProjectRow({ project, now, reorder }: { project: Project; now: number; reorder?: RowReorder }) {
   const actions = useActions();
   const store = useIdxStore();
   const openIn = useOpenInEntries();
@@ -45,9 +49,10 @@ export function ProjectRow({ project, now, pin }: { project: Project; now: numbe
     [chats, attention, activeSession, now]);
   const byId = useMemo(() => new Map(chats.map((x) => [x.id, x])), [chats]);
   // Pin / Unpin is a deliberate move (applies at once); activity re-sorts wait (stableOrder).
-  const pinnedOrder = useStableOrder(useMemo(() => sections.pinned.map((x) => x.id), [sections.pinned]));
-  const order = useStableOrder(useMemo(() => sections.active.map((x) => x.id), [sections.active]));
-  const shown = [...pinnedOrder, ...order].flatMap((id) => { const x = byId.get(id); return x ? [x] : []; });
+  const chatOrder = useChatOrder(project.id, sections);
+  const shown = [...chatOrder.pinnedIds.map((id) => ({ id, group: chatOrder.pinned })), ...chatOrder.recentIds.map((id) => ({ id, group: chatOrder.recent }))].flatMap(({ id, group }) => { const x = byId.get(id); return x ? [{ x, group }] : []; });
+  const move = (id: string, to: MoveTo) => { if (reorder) moveInList(actions, reorder.list, reorder.visible, id, to); };
+  const target = useReorderTarget(reorder, project.id, move);
   // ticket 165: ⌘-click opens it in a new window, ⌥-click brings it here (it moves; one project, one window).
   const open = (e: { metaKey: boolean; altKey: boolean }) => {
     if (e.metaKey) { void actions.openProjectWindow(project.id); return; }
@@ -69,7 +74,7 @@ export function ProjectRow({ project, now, pin }: { project: Project; now: numbe
   }
   return (
     <li className="flex flex-col" data-project-row={project.id} data-expanded={expanded || undefined}>
-      <div className="group relative" data-menu-open={menuOpen || undefined}>
+      <div className={cn('group relative', DROP_LINE)} data-menu-open={menuOpen || undefined} {...target}>
         <div className={cn('flex min-h-row-slim items-center rounded-md transition-quick', active && !activeSession ? 'bg-sidebar-row-active' : 'hover:bg-sidebar-row-hover')}>
           <button type="button" aria-expanded={expanded} aria-label={expanded ? `Collapse ${projectLabel(project)}` : `Expand ${projectLabel(project)}`}
             onClick={() => actions.toggleExpanded(project.id)}
@@ -78,8 +83,8 @@ export function ProjectRow({ project, now, pin }: { project: Project; now: numbe
           </button>
           <button type="button" data-project-open aria-current={active || undefined} onClick={open}
             {...pressToDrag}
-            onDragStart={(e) => { e.dataTransfer.setData(PROJECT_MIME, project.id); e.dataTransfer.effectAllowed = 'move'; preload().drag.start(project.id); }}
-            onDragEnd={(e) => { disarmDrag(e); preload().drag.end(); }}
+            onDragStart={(e) => { e.dataTransfer.setData(PROJECT_MIME, project.id); e.dataTransfer.effectAllowed = 'move'; if (reorder) reorderDrag.start(reorder.list, project.id); preload().drag.start(project.id); }}
+            onDragEnd={(e) => { disarmDrag(e); reorderDrag.end(); preload().drag.end(); }}
             onContextMenu={(e) => { e.preventDefault(); setMenuOpen(true); }}
             onKeyDown={(e) => {
               if (isContextMenuKey(e)) { e.preventDefault(); setMenuOpen(true); return; }
@@ -99,12 +104,12 @@ export function ProjectRow({ project, now, pin }: { project: Project; now: numbe
           </button>
         </div>
         <RowActions label="Project actions" menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots} className="top-1.5"
-          onOpenWindow={() => void actions.openProjectWindow(project.id)} entries={() => placeMenu(project, actions, { rename: () => setRenaming(true), pin, openIn, places: placeTargets(store.getState(), project.id) })} />
+          onOpenWindow={() => void actions.openProjectWindow(project.id)} entries={() => placeMenu(project, actions, { rename: () => setRenaming(true), ...(reorder ? { move: moveEntries(reorder.visible, project.id, (to) => move(project.id, to)) } : {}), openIn, places: placeTargets(store.getState(), project.id) })} />
       </div>
       {expanded ? (
         <div className="ml-3 flex flex-col gap-0.5 border-l border-sidebar-border pl-1">
-          {shown.map((x) => (
-            <SessionRow key={x.id} session={x} now={now} active={active && activeSession === x.id}
+          {shown.map(({ x, group }) => (
+            <SessionRow key={x.id} session={x} now={now} active={active && activeSession === x.id} reorder={group}
               onSelect={() => void actions.openChat(project.id, x.id)} />
           ))}
           {chats.length > shown.length ? <ShowAllChats projectId={project.id} total={chats.length} /> : null}

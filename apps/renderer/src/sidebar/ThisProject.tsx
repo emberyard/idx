@@ -14,7 +14,8 @@ import { cn } from '../lib/cn';
 import { RowActions } from './RowActions';
 import { ShowAllChats } from './ProjectRow';
 import { SessionRow } from './SessionRow';
-import { useStableOrder } from './stableOrder';
+import type { RowReorder } from './reorder';
+import { useChatOrder } from './useChatOrder';
 
 /**
  * ticket 295 THIS PROJECT: the project in front, always open and visually apart from the rest: its name in the header (the ⋯ is
@@ -39,11 +40,10 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
   const sections = useMemo(() => chatSections(chats, { attention }, activeSession, now, { days: LISTS.activeDays, cap: LISTS.sidebarProjectChats, dayMs: DAY_MS }),
     [chats, attention, activeSession, now]);
   const byId = useMemo(() => new Map(chats.map((x) => [x.id, x])), [chats]);
-  const pinnedIds = useStableOrder(useMemo(() => sections.pinned.map((x) => x.id), [sections.pinned]));
-  const order = useStableOrder(useMemo(() => sections.active.map((x) => x.id), [sections.active]));
-  const row = (id: string) => {
+  const { pinnedIds, recentIds: order, pinned: pinnedGroup, recent: recentGroup } = useChatOrder(projectId, sections);
+  const row = (group: RowReorder) => (id: string) => {
     const x = byId.get(id);
-    return x ? <SessionRow key={x.id} session={x} now={now} active={activeSession === x.id} onSelect={() => void actions.openChat(projectId, x.id)} /> : null;
+    return x ? <SessionRow key={x.id} session={x} now={now} active={activeSession === x.id} reorder={group} onSelect={() => void actions.openChat(projectId, x.id)} /> : null;
   };
   if (!project) return null;
   const noun = placeNoun(project);
@@ -72,8 +72,8 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
           </div>
         )
       ) : null}
-      {pinnedIds.map(row)}
-      {chats.length === 0 ? <p className="px-2.5 py-1 text-xs text-sidebar-subtle-foreground">No chats yet.</p> : order.map(row)}
+      {pinnedIds.map(row(pinnedGroup))}
+      {chats.length === 0 ? <p className="px-2.5 py-1 text-xs text-sidebar-subtle-foreground">No chats yet.</p> : order.map(row(recentGroup))}
       {chats.length > pinnedIds.length + order.length ? <ShowAllChats projectId={projectId} total={chats.length} /> : null}
       <button type="button" data-new-chat-in={projectId} aria-label={`New chat in ${name}`}
         title={`New chat in this ${noun} (${formatShortcut(keysFor('session.new'))})`}

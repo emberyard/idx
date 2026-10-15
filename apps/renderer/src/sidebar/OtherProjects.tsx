@@ -6,7 +6,9 @@ import { useNow } from '../lib/useNow';
 import { useActions, useIdx } from '../store/context';
 import { sidebarSections } from '../store/selectors';
 import { DropdownMenu, Fold, IconButton, type MenuEntry, Tooltip } from '../ui';
+import { applyManualOrder } from './manualOrder';
 import { ProjectRow } from './ProjectRow';
+import { reorderKeys } from './reorder';
 import { useStableOrder } from './stableOrder';
 
 /**
@@ -32,9 +34,13 @@ export function OtherProjects({ currentId }: { currentId: string | null }) {
     day * LISTS.resortIdleMs,
     { days: LISTS.activeDays, cap: LISTS.sidebarActiveProjects, dayMs: DAY_MS },
   ), [projects, sessions, pendingArchive, attention, here, openByWindow, day]);
-  const activeOrder = useStableOrder(useMemo(() => sections.active.map((i) => i.project.id).filter((id) => id !== currentId), [sections.active, currentId]));
+  const manual = useIdx((s) => s.nav.order.projects);
+  const manualKey = manual.join('\n');
+  // Active projects: the ones you moved first (your list), the rest in the stable recency order. A move shows at once.
+  const activeOrder = useStableOrder(useMemo(() => applyManualOrder(sections.active.map((i) => i.project.id).filter((id) => id !== currentId), manual), [sections.active, currentId, manualKey]), manualKey); // eslint-disable-line react-hooks/exhaustive-deps -- `manualKey` is `manual` by value
   const pinned = sections.pinned.map((i) => i.project).filter((p) => p.id !== currentId);
   const active = activeOrder.flatMap((id) => { const p = projects[id]; return p ? [p] : []; });
+  const pinnedIds = pinned.map((p) => p.id);
   const total = sections.total - (currentId && projects[currentId] ? 1 : 0);
   const shown = pinned.length + active.length;
   const label = currentId ? SIDEBAR_NAV.copy.otherProjects : SIDEBAR_NAV.copy.projects;
@@ -58,12 +64,12 @@ export function OtherProjects({ currentId }: { currentId: string | null }) {
         actions={<HeaderActions ids={ids} expandedCount={ids.filter((id) => expanded.includes(id)).length} />}>
         {pinned.length > 0 ? (
           <ul aria-label="Pinned projects" className="flex flex-col gap-0.5">
-            {pinned.map((p, i) => <ProjectRow key={p.id} project={p} now={now} pin={{ first: i === 0, last: i === pinned.length - 1 }} />)}
+            {pinned.map((p) => <ProjectRow key={p.id} project={p} now={now} reorder={{ list: reorderKeys.pinnedProjects, visible: pinnedIds }} />)}
           </ul>
         ) : null}
         {active.length > 0 ? (
           <ul aria-label="Active projects" className="flex flex-col gap-0.5">
-            {active.map((p) => <ProjectRow key={p.id} project={p} now={now} />)}
+            {active.map((p) => <ProjectRow key={p.id} project={p} now={now} reorder={{ list: reorderKeys.activeProjects, visible: active.map((a) => a.id) }} />)}
           </ul>
         ) : pinned.length === 0 && total > 0 ? (
           <p className="px-2.5 py-1 text-xs text-sidebar-subtle-foreground">Nothing active in the last {LISTS.activeDays} days.</p>

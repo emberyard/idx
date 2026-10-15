@@ -17,6 +17,9 @@ import { PROJECT_MIME } from '../shell/drag';
 import { placeMenu, placeTargets } from '../shell/placeMenu';
 import { ShowAllChats } from './ProjectRow';
 import { RowActions, disarmDrag, pressToDrag } from './RowActions';
+import { applyManualOrder, type MoveTo } from './manualOrder';
+import { moveEntries } from './moveEntries';
+import { DROP_LINE, moveInList, reorderDrag, reorderKeys, type RowReorder, useReorderTarget } from './reorder';
 import { useStableOrder } from './stableOrder';
 import { glyphFor } from './status';
 
@@ -24,7 +27,7 @@ import { glyphFor } from './status';
  * One quick chat. ticket 113: it is a place like any project: the same ⋯ / right-click menu (placeMenu), "Open in new window"
  * opens its own project window, and dragging the row out of the window does the same (main tracks the drop like a tab).
  */
-function ChatRowView({ row, active, now, onOpen, duplicate }: { row: ChatRow; active: boolean; now: number; onOpen: () => void; duplicate: boolean }) {
+function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: ChatRow; active: boolean; now: number; onOpen: () => void; duplicate: boolean; reorder?: RowReorder }) {
   const actions = useActions();
   const store = useIdxStore();
   const openIn = useOpenInEntries();
@@ -33,6 +36,8 @@ function ChatRowView({ row, active, now, onOpen, duplicate }: { row: ChatRow; ac
   const [renaming, setRenaming] = useState(false);
   const dots = useRef<HTMLButtonElement | null>(null);
   const title = chatTitle(row);
+  const move = (id: string, to: MoveTo) => { if (reorder) moveInList(actions, reorder.list, reorder.visible, id, to); };
+  const target = useReorderTarget(reorder, row.project.id, move);
   // ticket 76: many quick chats are all "hi": a preview or a time tells them apart.
   const secondary = chatSecondary({ title, session: row.session, lastAt: row.lastAt }, now, duplicate);
   const g = busy === 'needs_you' ? glyphFor('needs_you') : busy === 'working' ? glyphFor('working') : glyphFor(row.session?.status ?? 'idle');
@@ -49,11 +54,11 @@ function ChatRowView({ row, active, now, onOpen, duplicate }: { row: ChatRow; ac
     );
   }
   return (
-    <li className="group relative" data-menu-open={menuOpen || undefined} data-quick-chat={row.project.id}>
+    <li className={cn('group relative', DROP_LINE)} data-menu-open={menuOpen || undefined} data-quick-chat={row.project.id} {...target}>
       <button type="button" aria-current={active || undefined} onClick={onOpen} onDoubleClick={() => setRenaming(true)}
         {...pressToDrag}
-        onDragStart={(e) => { e.dataTransfer.setData(PROJECT_MIME, row.project.id); e.dataTransfer.effectAllowed = 'move'; preload().drag.start(row.project.id); }}
-        onDragEnd={(e) => { disarmDrag(e); preload().drag.end(); }}
+        onDragStart={(e) => { e.dataTransfer.setData(PROJECT_MIME, row.project.id); e.dataTransfer.effectAllowed = 'move'; if (reorder) reorderDrag.start(reorder.list, row.project.id); preload().drag.start(row.project.id); }}
+        onDragEnd={(e) => { disarmDrag(e); reorderDrag.end(); preload().drag.end(); }}
         onContextMenu={(e) => { e.preventDefault(); setMenuOpen(true); }}
         onKeyDown={(e) => { if (isContextMenuKey(e)) { e.preventDefault(); setMenuOpen(true); } }}
         className={cn('flex min-h-row-slim w-full items-center gap-1.5 rounded-md px-2.5 py-1.5 text-left transition-quick',
@@ -67,7 +72,7 @@ function ChatRowView({ row, active, now, onOpen, duplicate }: { row: ChatRow; ac
         </span>
       </button>
       <RowActions label="Chat actions" menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots} className="top-1.5"
-        onOpenWindow={openWindow} entries={() => placeMenu(row.project, actions, { rename: () => setRenaming(true), openIn, places: placeTargets(store.getState(), row.project.id) })} />
+        onOpenWindow={openWindow} entries={() => placeMenu(row.project, actions, { rename: () => setRenaming(true), ...(reorder ? { move: moveEntries(reorder.visible, row.project.id, (to) => move(row.project.id, to)) } : {}), openIn, places: placeTargets(store.getState(), row.project.id) })} />
     </li>
   );
 }
@@ -90,7 +95,14 @@ export function ChatsList() {
   const now = useNow(RENDERER.ageTickMs);
   // Chats outside this window's strip were never loaded: one cross-project list (shared with Home).
   useEffect(() => { if (store.getState().recentLoad.status === 'idle') void loadAllSessions(client, store); }, [client, store]);
-  const rows = useMemo(() => sidebarChats({ projects, sessions, pendingArchive: hidden }), [projects, sessions, hidden]);
+  const manual = useIdx((s) => s.nav.order.chats.quick);
+  const manualKey = manual ? manual.join('\n') : '';
+  // ticket 298: the quick chats you moved come first, then the rest newest first.
+  const rows = useMemo(() => {
+    const all = sidebarChats({ projects, sessions, pendingArchive: hidden });
+    const by = new Map(all.map((r) => [r.project.id, r]));
+    return applyManualOrder(all.map((r) => r.project.id), manual).flatMap((id) => { const r = by.get(id); return r ? [r] : []; });
+  }, [projects, sessions, hidden, manualKey]); // eslint-disable-line react-hooks/exhaustive-deps -- `manualKey` is `manual` by value
   const urgent = useMemo(() => {
     const ids = new Set(attention.filter(isWaitingOnYou).map((a) => a.projectId));
     for (const r of rows) if (r.session && (r.session.status === 'needs_you' || r.session.status === 'error')) ids.add(r.project.id);
@@ -106,9 +118,10 @@ export function ChatsList() {
     let room = max;
     return rows.filter((r) => must(r) || (room-- > 0)).map((r) => r.project.id);
   }, [rows, urgent, activeId, open, max]);
-  const order = useStableOrder(wanted);
+  const order = useStableOrder(wanted, manualKey);
   const byId = useMemo(() => new Map(rows.map((r) => [r.project.id, r])), [rows]);
   const shown = order.flatMap((id) => { const r = byId.get(id); return r ? [r] : []; });
+  const quickGroup: RowReorder = { list: reorderKeys.quick, visible: shown.map((r) => r.project.id) };
   const titleCount = useMemo(() => { const m = new Map<string, number>(); for (const r of rows) { const t = chatTitle(r); m.set(t, (m.get(t) ?? 0) + 1); } return m; }, [rows]);
   return (
     <section aria-label="Quick chats" className="flex flex-col gap-0.5">
@@ -130,7 +143,7 @@ export function ChatsList() {
         {shown.length > 0 ? (
           <ul aria-label="Quick chats" className="flex flex-col gap-0.5">
             {shown.map((row) => (
-              <ChatRowView key={row.project.id} row={row} now={now} active={row.project.id === activeId} duplicate={(titleCount.get(chatTitle(row)) ?? 0) > 1}
+              <ChatRowView key={row.project.id} row={row} now={now} active={row.project.id === activeId} duplicate={(titleCount.get(chatTitle(row)) ?? 0) > 1} reorder={quickGroup}
                 onOpen={() => void actions.openChat(row.project.id)} />
             ))}
           </ul>
@@ -141,7 +154,7 @@ export function ChatsList() {
       {!open && shown.length > 0 ? (
         <ul aria-label="Quick chats" className="flex flex-col gap-0.5">
           {shown.map((row) => (
-            <ChatRowView key={row.project.id} row={row} now={now} active={row.project.id === activeId} duplicate={(titleCount.get(chatTitle(row)) ?? 0) > 1}
+            <ChatRowView key={row.project.id} row={row} now={now} active={row.project.id === activeId} duplicate={(titleCount.get(chatTitle(row)) ?? 0) > 1} reorder={quickGroup}
               onOpen={() => void actions.openChat(row.project.id)} />
           ))}
         </ul>

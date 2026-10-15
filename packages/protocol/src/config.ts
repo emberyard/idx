@@ -1164,6 +1164,10 @@ export const SIDEBAR_NAV = {
   },
   /** Waiting chats listed before "Show all N" (the section never grows the sidebar past this). */
   needsYouRows: 5,
+  /** IDX-298 manual order: most ids remembered per list (projects, or one project's chats). */
+  manualMax: 200,
+  /** ...and most projects whose chat order is remembered. */
+  manualProjectsMax: 100,
 } as const;
 
 /**
@@ -1852,6 +1856,13 @@ export const SHORTCUTS = [
   { id: 'column.new', keys: ['mod+alt+c'], label: 'New chat in a new column', scope: 'app', menu: 'chat', menuLabel: 'New Chat in New Column', command: 'new-column' },
   { id: 'column.prev', keys: ['mod+alt+left'], label: 'Focus the column on the left', scope: 'app', menu: 'go', menuLabel: 'Previous Column', command: 'prev-column' },
   { id: 'column.next', keys: ['mod+alt+right'], label: 'Focus the column on the right', scope: 'app', menu: 'go', menuLabel: 'Next Column', command: 'next-column' },
+  // IDX-298 move things to keep what you work on near the first place. ⌥⇧⌘↑ / ⌥⇧⌘↓ move the sidebar row that has focus (else the chat in front)
+  // within its own group; ⌥⇧⌘← / ⌥⇧⌘→ move the focused chat column, else the project tab, one place left or right. The plain ⌥⌘ arrows are
+  // taken (Previous / Next Chat, Previous / Next Column), so moving is the same chord plus ⇧ (collision check: free in the app and on macOS).
+  { id: 'sidebar.moveUp', keys: ['mod+alt+shift+up'], label: 'Move the project or chat up in the sidebar', scope: 'app', menu: 'go', menuLabel: 'Move Up in Sidebar', command: 'sidebar-move-up' },
+  { id: 'sidebar.moveDown', keys: ['mod+alt+shift+down'], label: 'Move the project or chat down in the sidebar', scope: 'app', menu: 'go', menuLabel: 'Move Down in Sidebar', command: 'sidebar-move-down' },
+  { id: 'tab.moveLeft', keys: ['mod+alt+shift+left'], label: 'Move the column or tab one place left', scope: 'app', menu: 'go', menuLabel: 'Move Tab Left', command: 'move-tab-left' },
+  { id: 'tab.moveRight', keys: ['mod+alt+shift+right'], label: 'Move the column or tab one place right', scope: 'app', menu: 'go', menuLabel: 'Move Tab Right', command: 'move-tab-right' },
   { id: 'project.switch', keys: ['mod+1…9'], label: 'Switch to project 1–9', scope: 'app', menu: 'go' },
   // IDX-66: ⌘0 went to Home; Actual size moved to ⌘⇧0 (still View ▸ Actual Size).
   // IDX-211: these three drive Settings > Appearance > Display size for the focused window (not Electron's own zoom).
@@ -1935,7 +1946,7 @@ export const SHORTCUT_GUIDE: Readonly<Record<ShortcutId, ShortcutGuideInfo>> = {
   'composer.focus': G('chat'), 'chat.width': G('chat'), 'folds.expandAll': G('chat'), 'folds.collapseAll': G('chat'), 'detail.cycle': G('chat'), 'session.rename': G('chat'), 'session.fork': G('chat'), 'session.archive': G('chat'),
   'answer.copy': G('chat'), 'session.copyTranscript': G('chat'), 'transcript.find': G('chat', true), 'transcript.jumpLatest': G('chat'),
   'attention.next': G('project'), 'project.prev': G('project'), 'project.next': G('project'), 'project.quickSwitch': G('project'), 'project.recent': G('project'), 'project.recentBack': G('project'), 'session.prev': G('project'),
-  'session.next': G('project'), 'column.new': G('chat'), 'column.prev': G('project'), 'column.next': G('project'), 'project.switch': G('project', true), 'view.zoomReset': G('windows'), 'view.zoomIn': G('windows', true),
+  'session.next': G('project'), 'column.new': G('chat'), 'column.prev': G('project'), 'column.next': G('project'), 'sidebar.moveUp': G('project'), 'sidebar.moveDown': G('project'), 'tab.moveLeft': G('project'), 'tab.moveRight': G('project'), 'project.switch': G('project', true), 'view.zoomReset': G('windows'), 'view.zoomIn': G('windows', true),
   'view.zoomOut': G('windows', true), 'view.fullscreen': G('windows', true),
   'composer.send': G('chat'), 'composer.sendNow': G('chat'), 'composer.redirect': G('chat'), 'composer.newline': G('chat'), 'composer.history': G('chat'),
   'composer.mention': G('chat'), 'composer.command': G('chat'), 'composer.menu': G('chat'), 'rewind.open': G('chat'),
