@@ -32,7 +32,7 @@ describe('the Worked row says how many failed (IDX-283)', () => {
   it('names the failure count on the closed row', () => {
     render(<WorkRow item={work({ entries: [tool({ output: 'ok' }), tool({ id: 'b', output: 'Exit code 1\nx', isError: true })] })} now={0} />);
     const row = screen.getByRole('button', { name: /Worked for 1m 34s/ });
-    expect(row).toHaveTextContent('Worked for 1m 34s· 1 failed');
+    expect(row).toHaveTextContent('Worked for 1m 34s · 2 steps · 1 failed');
     expect(row).toHaveAttribute('aria-expanded', 'false');
   });
   it('says nothing when nothing failed, and a never-ran call (tool_use_error) is not a failure', () => {

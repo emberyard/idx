@@ -9,6 +9,7 @@ import { ActivityLine } from './AgentActivity';
 import { PermissionCard } from './PermissionCard';
 import { ChatLinksProvider } from './ChatLinks';
 import { ProjectRootContext } from './ToolStep';
+import { FoldScopeContext } from '../ui/Fold';
 import { useReadingWidth } from '../lib/readingWidth';
 import { AsyncBoundary, EmptyState, SkeletonList } from '../ui';
 import { paintMatches } from './find';
@@ -93,6 +94,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
         </div>
       ) : null}
       <ProjectRootContext.Provider value={project?.path ?? ''}>
+      <FoldScopeContext.Provider value={sessionId}>
       <ChatLinksProvider projectId={project?.id ?? null} root={project?.path ?? ''}>
       <div ref={logRef} role="log" aria-label="Transcript" aria-live="polite" className={cn('mx-auto flex w-full flex-col gap-transcript px-gutter pb-8 pt-6 [overflow-anchor:none]', width)}>
         <h2 className="sr-only">Transcript</h2>
@@ -101,6 +103,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
         {pending.map((p, i) => <PermissionCard key={p.id} permission={p} active={i === 0 && focused} enter={seen !== null && !seen.has(p.id)} />)}
       </div>
       </ChatLinksProvider>
+      </FoldScopeContext.Provider>
       </ProjectRootContext.Provider>
     </AsyncBoundary>
   );

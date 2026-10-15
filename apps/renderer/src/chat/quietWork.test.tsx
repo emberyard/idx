@@ -42,7 +42,7 @@ describe('ticket 222: quiet work blocks', () => {
     await user.click(screen.getByRole('button', { name: /Bash/ }));
     expect(screen.getByText('Run the build')).toBeInTheDocument();
     expect(screen.queryByText(/echo step 19/)).toBeNull(); // clamped
-    await user.click(screen.getByRole('button', { name: /Show more/ }));
+    await user.click(screen.getByRole('button', { name: /^Show \d+ more lines/ }));
     expect(screen.getByText(/echo step 19/)).toBeInTheDocument();
   });
 
