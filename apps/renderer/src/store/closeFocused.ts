@@ -14,7 +14,7 @@ import type { IdxState } from './store';
  *  3. focus in the panel: its Browser / Terminal tab (the panel goes too when that was its last tab); Files or Diff: the panel;
  *  4. focus in the drawer: the drawer hides (its shell keeps running);
  *  5. the chat in front: its view closes (back to the project's empty composer) and its CLI process stops unless the chat is busy
- *     (session.release, IDX-157); the chat stays in the list and the next message resumes it;
+ *     (session.release, ticket 157); the chat stays in the list and the next message resumes it;
  *  6. the drawer, then the right panel, when open;
  *  7. the project tab (its chats' processes keep running until the idle stop; ticket 232 documents it); in a project's own window, when nothing else is left, the window;
  *  8. a main window at Home: nothing (it never closes and never quits the app).
