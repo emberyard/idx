@@ -22,6 +22,23 @@ describe('DeltaBatcher', () => {
     expect(out).toEqual([{ type: 'delta', messageId: 'm1', kind: 'text', text: 'Hello world' }]);
   });
 
+  it('IDX-254: the first words after a quiet spell leave on the next tick, the rest of the stream still batches per window', () => {
+    vi.setSystemTime(100_000);
+    b.push({ messageId: 'm1', kind: 'text', text: 'Hi' });
+    vi.advanceTimersByTime(0);
+    expect(out).toEqual([{ type: 'delta', messageId: 'm1', kind: 'text', text: 'Hi' }]);
+    b.push({ messageId: 'm1', kind: 'text', text: ' th' });
+    b.push({ messageId: 'm1', kind: 'text', text: 'ere' });
+    vi.advanceTimersByTime(PERF.deltaBatchMs - 1);
+    expect(out).toHaveLength(1);
+    vi.advanceTimersByTime(1);
+    expect(out.at(-1)).toEqual({ type: 'delta', messageId: 'm1', kind: 'text', text: ' there' });
+    vi.advanceTimersByTime(PERF.deltaBatchMs * 3); // quiet again
+    b.push({ messageId: 'm1', kind: 'text', text: '!' });
+    vi.advanceTimersByTime(0);
+    expect(out.at(-1)).toEqual({ type: 'delta', messageId: 'm1', kind: 'text', text: '!' });
+  });
+
   it('keeps order across a change of message or kind', () => {
     b.push({ messageId: 'm1', kind: 'thinking', text: 'a' });
     b.push({ messageId: 'm1', kind: 'text', text: 'b' });

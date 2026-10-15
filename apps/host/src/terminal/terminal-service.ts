@@ -128,6 +128,7 @@ export class TerminalService {
   readonly #pending = new Map<string, { offset: number; chunks: string[] }>()
   readonly #claimed = new Set<string>()
   #flushTimer: ReturnType<typeof setTimeout> | null = null
+  #lastFlushAt = 0
 
   constructor(deps: TerminalServiceDeps) {
     this.#deps = deps
@@ -347,7 +348,10 @@ export class TerminalService {
     if (p) p.chunks.push(d)
     else this.#pending.set(e.id, { offset, chunks: [d] })
     if (!this.#flushTimer) {
-      this.#flushTimer = setTimeout(() => { this.#flushTimer = null; this.#flush() }, this.#t.flushMs)
+      // IDX-254: output after a quiet spell (a keystroke's echo, a prompt) leaves on the next tick instead of waiting a whole
+      // flush window (+16 ms on every key); a burst still leaves as one event per window, so event rate is unchanged.
+      const wait = Math.max(0, this.#t.flushMs - (Date.now() - this.#lastFlushAt))
+      this.#flushTimer = setTimeout(() => { this.#flushTimer = null; this.#flush() }, wait)
     }
     this.#scheduleSave(e)
   }
@@ -391,6 +395,7 @@ export class TerminalService {
   }
 
   #flush(): void {
+    this.#lastFlushAt = Date.now()
     for (const [terminalId, p] of this.#pending) this.#deps.emit('terminal.data', { terminalId, offset: p.offset, data: p.chunks.join('') })
     this.#pending.clear()
   }
