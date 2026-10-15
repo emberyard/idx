@@ -200,7 +200,7 @@ try {
   const applied = await until('apply_flag_settings', () => clog().find((e) => e.event === 'apply_flag_settings' && e.settings?.effortLevel === 'high'), 8000).catch(() => null);
   check('202: High went to the running CLI as apply_flag_settings effortLevel (session only)', !!applied, applied);
   check('202: the chat keeps it and the chip says High', (await M.eval(`document.querySelector('[data-picker=effort]')?.getAttribute('aria-label')`)) === 'Thinking effort: High' && (await host.call('session.list', { projectId: project.id })).find((x) => x.id === c.id)?.chatOptions?.effort === 'high');
-  await sleep(600); // IDX-310: the effort menu is still closing; a person never clicks the next control within 50 ms
+  await send(c, 'hello'); await calm(c); // IDX-310: an empty chat has no title or Chat menu yet; they appear with the first message
   await M.eval(`[...document.querySelectorAll('button')].find((x) => x.getAttribute('aria-label') === 'Chat menu')?.click()`);
   await until('chat menu 2', () => M.eval(`!!document.querySelector('[role=menuitemcheckbox], [role=menuitem]')`), 4000);
   await sleep(500);
@@ -215,7 +215,7 @@ try {
   const d2 = await host.call('session.create', { projectId: project.id, kind: 'claude', profileId: 'personal', permissionMode: 'ask', chatOptions: { effort: 'low' } });
   await send(d2, 'x');
   await calm(d2);
-  check('202: a chat created with an effort starts the CLI with --effort low', clog().some((e) => e.event === 'start' && Array.isArray(e.args) && e.args.includes('--effort') && e.args[e.args.indexOf('--effort') + 1] === 'low'), clog().filter((e) => e.event === 'start').map((e) => e.args).slice(-2));
+  check('202: a chat created with an effort starts the CLI with --effort low', clog().some((e) => e.event === 'start' && Array.isArray(e.args) && (e.args.includes('--effort=low') || e.args[e.args.indexOf('--effort') + 1] === 'low')), clog().filter((e) => e.event === 'start').map((e) => (e.args ?? []).filter((a) => /effort|settings|model/i.test(a))).slice(-2));
   });
 
   await section('200', async () => {
