@@ -76,7 +76,7 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
     <li className="flex flex-col" data-project-row={project.id} data-expanded={expanded || undefined}>
       <div className={cn('group relative', DROP_LINE)} data-menu-open={menuOpen || undefined} {...target}>
         <div className={cn('flex min-h-row-slim items-center rounded-md transition-quick', active && !activeSession ? 'bg-sidebar-row-active' : 'hover:bg-sidebar-row-hover')}>
-          <button type="button" aria-expanded={expanded} aria-label={expanded ? `Collapse ${projectLabel(project)}` : `Expand ${projectLabel(project)}`}
+          <button type="button" aria-expanded={expanded} aria-label={expanded ? `Collapse ${projectLabel(project)}` : `Expand ${projectLabel(project)}`} title={expanded ? 'Hide its chats' : 'Show its chats (→)'}
             onClick={() => actions.toggleExpanded(project.id)}
             className="flex h-row-slim w-8 shrink-0 items-center justify-center rounded-md text-sidebar-muted-foreground transition-quick hover:text-sidebar-foreground">
             <ChevronRight aria-hidden className={cn('size-icon-sm transition-quick', expanded && 'rotate-90')} />
@@ -94,12 +94,13 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
             }}
             className="flex min-h-row-slim min-w-0 flex-1 items-center gap-1.5 py-1.5 pr-2.5 text-left">
             <StatusGlyph kind={dot.kind} label={dot.label} />
+            {' '}
             <Truncate text={projectLabel(project)} className="text-sm font-medium text-sidebar-foreground" />
             <SandboxBadge project={project} />
-            {project.pinned ? <Pin aria-label="Pinned" className="size-icon-status shrink-0 text-sidebar-muted-foreground" /> : null}
+            {project.pinned ? <Pin aria-label="Pinned" role="img" className="size-icon-status shrink-0 text-sidebar-muted-foreground"><title>Pinned: stays in the order you set</title></Pin> : null}
             <span className="ml-auto flex min-w-13 shrink-0 items-center justify-end gap-1.5 text-xs tabular-nums text-sidebar-muted-foreground transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0">
-              {summary.waiting > 0 ? <Badge tone="warning"><span aria-label={`${summary.waiting} waiting on you`}>{summary.waiting}</span></Badge> : null}
-              {formatAge(now - summary.lastAt)}
+              {summary.waiting > 0 ? <Badge tone="warning"><span aria-label={`${summary.waiting} waiting on you`} title={`${summary.waiting} waiting on you`}>{summary.waiting}</span></Badge> : null}
+              {' '}<span title="Last activity">{formatAge(now - summary.lastAt)}</span>
             </span>
           </button>
         </div>
