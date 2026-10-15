@@ -80,6 +80,23 @@ export function registerCoreHandlers(
     return a;
   });
   server.handle('account.delete', (p) => { s.profiles.delete(p.id); s.accounts?.forget(p.id); return ok; });
+  server.handle('account.revealFolder', async (p) => {
+    if (!s.accounts) throw new Error('Account checks are not available in this host');
+    await s.accounts.revealFolder(p.id);
+    return ok;
+  });
+  server.handle('account.folderState', (p) => {
+    if (!s.accounts) throw new Error('Account checks are not available in this host');
+    return s.accounts.folderState(p.id);
+  });
+  server.handle('account.revealRetired', async (p) => {
+    if (!s.accounts) throw new Error('Account checks are not available in this host');
+    await s.accounts.revealRetired(p.path);
+    return ok;
+  });
+  server.handle('account.retiredFolders', () => s.profiles.retired());
+  server.handle('account.deleteFolder', async (p) => { await s.profiles.deleteRetired(p.path, p.confirmName, p.iMadeIt === true); return ok; });
+  server.handle('account.dismissFolder', (p) => { s.profiles.dismissRetired(p.path); return ok; });
   server.handle('account.consent', (p) => s.profiles.consent(p.id, p.projectId));
   server.handle('account.status', (p) => {
     if (!s.accounts) throw new Error('Account checks are not available in this host');

@@ -108,6 +108,9 @@ try {
   check('Diagnose lists folder, CLI version, status exit code and where the login lives, with no secrets', !!diag && diag.includes(a.folder) && /version 2\.1\.295/.test(diag) && /Status check: exit 0/.test(diag) && /Keychain/.test(diag) && !/sk-ant|Bearer/.test(diag), diag);
   await M.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /^Close$/.test(b.innerText))?.click()`);
 
+  // ---- IDX-277: the folder is shown on the row (Reveal is never clicked here: it would open Finder on a real screen)
+  check('the row shows its folder with Reveal in Finder, Copy path and the facts', await inRow(`(() => { const f = row.querySelector('[data-testid=account-folder]'); return !!f && f.querySelector('[data-testid=account-folder-path]')?.innerText === ${JSON.stringify(a.folder)} && /Made by IDX/.test(f.innerText) && /Reveal in Finder/.test(f.innerText) && /Copy path/.test(f.innerText) && /last checked/.test(f.innerText); })()`), await inRow(`row.querySelector('[data-testid=account-folder]')?.innerText ?? 'none'`));
+
   // ---- removing an account closes its sign-in
   scenario({ login: 'succeed', delayMs: 30000 });
   await clickInRow('^Signed in: Claude account 2');
@@ -117,10 +120,23 @@ try {
   await clickInRow('^Edit Claude account 2');
   await until('Remove button', () => clickInRow('^Remove…'), 5000);
   await until('confirm dialog', () => M.eval(`!!document.querySelector('[role=dialog]')`), 5000);
-  await M.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /^Remove$/.test(b.innerText))?.click()`);
+  await M.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /^Remove from /.test(b.innerText))?.click()`);
   await until('row gone', async () => !(await M.eval(`!!(${rowOf})`)), 12000).catch(() => null);
   check('removing the account removes its sign-in panel too (no orphan terminal)', !(await M.eval(`!!document.querySelector('[data-testid=signin-panel]')`)));
   check('the account is gone from the host as well', !(await host.call('profile.list', {})).some((p) => p.id === a.id));
+  // ---- IDX-277: Remove from IDX deleted nothing; the folder is listed as one IDX no longer uses; Also delete files needs the name
+  check('Remove from IDX left the folder on disk', existsSync(a.folder) && existsSync(join(a.folder, '.fake-auth.json')));
+  check('the folder is on the "Folders IDX no longer uses" list', (await host.call('account.retiredFolders', {})).some((f) => f.path === a.folder && f.label === 'Claude account 2'));
+  await until('retired fold', () => click('^Folders IDX no longer uses'), 8000);
+  await until('retired item', () => M.eval(`!!document.querySelector('[data-testid=retired-folder]')`), 5000);
+  await M.eval(`[...document.querySelectorAll('[data-testid=retired-folder] button')].find((b) => /Also delete files/.test(b.getAttribute('aria-label') ?? ''))?.click()`);
+  await until('delete dialog', () => M.eval(`!!document.querySelector('[role=dialog]')`), 5000);
+  const delDisabled = () => M.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /^Delete files$/.test(b.innerText))?.disabled`);
+  check('Delete files is disabled until the name is typed', (await delDisabled()) === true);
+  await M.eval(`(() => { const i = document.querySelector('[role=dialog] input'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(i, 'Claude account 2'); i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  check('...and enabled once it matches', await until('enabled', async () => (await delDisabled()) === false, 3000).catch(() => false));
+  await M.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /^Delete files$/.test(b.innerText))?.click()`);
+  check('Delete files removed the folder, and the list is empty again', await until('folder gone', async () => !existsSync(a.folder) && (await host.call('account.retiredFolders', {})).length === 0, 8000).catch(() => false));
   host.close();
 } catch (e) {
   check('script ran to the end', false, String(e.stack ?? e).slice(0, 600));

@@ -1,0 +1,93 @@
+import { ANTIGRAVITY, GEMINI, RENDERER } from '#config';
+import { Orbit } from 'lucide-react';
+import { useState } from 'react';
+import { preload } from '../host/preload';
+import { useActions, useClient, useIdx } from '../store/context';
+import { isAntigravity } from '../store/profiles';
+import { TerminalView } from '../terminal';
+import { Button, toast } from '../ui';
+import { ProfilePicker } from '../composer/Pickers';
+
+/** ticket 275: the chat is an Antigravity chat (its account is an Antigravity one). */
+export function useIsAntigravityChat(sessionId: string | null): boolean {
+  return useIdx((s) => {
+    if (!sessionId) return false;
+    const sess = s.sessions[sessionId];
+    return sess !== undefined && sess.kind === 'gemini' && isAntigravity(s.profiles.find((p) => p.id === sess.profileId));
+  });
+}
+
+/** ticket 275: the draft's account is an Antigravity one (no chat yet). */
+export function useIsAntigravityDraft(sessionId: string | null): boolean {
+  return useIdx((s) => sessionId === null && isAntigravity(s.profiles.find((p) => p.id === s.draft.profileId)));
+}
+
+const FaqLink = () => (
+  <button type="button" className="underline decoration-muted-foreground/50 underline-offset-2" onClick={() => void preload().openExternal(ANTIGRAVITY.faqUrl)}>{ANTIGRAVITY.copy.faqLink}</button>
+);
+
+/**
+ * ticket 275: an Antigravity chat is the real `agy` in a terminal, full size in the chat column. The user types to it; this
+ * view sends nothing. When its process is not running, "Resume in the terminal" runs `agy --conversation <id>` on a click.
+ */
+export function AntigravityChat({ projectId, sessionId }: { projectId: string; sessionId: string }) {
+  const client = useClient();
+  const cwd = useIdx((s) => s.projects[projectId]?.path ?? '');
+  const live = useIdx((s) => s.live[sessionId] === true);
+  const status = useIdx((s) => s.sessions[sessionId]?.status);
+  const resumable = useIdx((s) => s.sessions[sessionId]?.providerSessionId !== undefined);
+  const lastError = useIdx((s) => s.sessions[sessionId]?.lastError);
+  const [busy, setBusy] = useState(false);
+  const exited = live && (status === 'done' || status === 'error');
+  const resume = () => {
+    setBusy(true);
+    client.call('session.resume', { sessionId }).catch((e: unknown) => toast({ title: "Antigravity didn't start", description: e instanceof Error ? e.message : String(e), tone: 'error' })).finally(() => setBusy(false));
+  };
+  const showTerminal = live;
+  return (
+    <div data-testid="antigravity-chat" data-live={live || undefined} className="relative flex min-h-0 flex-1 flex-col bg-well">
+      {showTerminal ? (
+        <div className="relative flex min-h-0 flex-1 flex-col p-3">
+          <TerminalView key={sessionId} terminalId={`${GEMINI.terminalIdPrefix}${sessionId}`} open={{ projectId, cwd, ...RENDERER.terminalInitial }} visible />
+        </div>
+      ) : (
+        <div className="m-auto flex max-w-md flex-col items-center gap-2 px-gutter text-center">
+          <Orbit aria-hidden className="size-6 text-muted-foreground" />
+          <p className="text-sm font-medium text-foreground">Antigravity is not running</p>
+          <p className="text-xs text-muted-foreground">{resumable ? ANTIGRAVITY.copy.resumeHint : 'No conversation was recorded for this chat, so this starts a new one.'}</p>
+          {lastError ? <p className="text-xs text-warning-foreground">{lastError}</p> : null}
+          <Button size="sm" variant="outline" disabled={busy} onClick={resume}>{resumable ? ANTIGRAVITY.copy.resume : 'Open Antigravity in the terminal'}</Button>
+        </div>
+      )}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border px-3 py-1.5 text-2xs text-muted-foreground">
+        <span>{ANTIGRAVITY.copy.typeInTerminal}</span>
+        <FaqLink />
+        {exited ? <Button size="xs" variant="ghost" disabled={busy} onClick={resume}>{resumable ? ANTIGRAVITY.copy.resume : 'Open Antigravity again'}</Button> : null}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * ticket 275: where the composer would be on an Antigravity draft. No prompt box: the app never types into agy. The account
+ * picker stays (the account is chosen by hand, per chat); Start opens agy in a terminal.
+ */
+export function AntigravityStart() {
+  const actions = useActions();
+  const [busy, setBusy] = useState(false);
+  const start = () => {
+    setBusy(true);
+    void actions.startAntigravity().finally(() => setBusy(false));
+  };
+  return (
+    <div data-testid="antigravity-start" className="mx-auto flex w-full max-w-chat flex-col items-center gap-2 px-gutter pb-4 text-center">
+      <p className="flex items-center gap-2 text-sm font-medium text-foreground" title={ANTIGRAVITY.copy.boundary}><Orbit aria-hidden className="size-icon" />{ANTIGRAVITY.copy.agentLabel}</p>
+      <p className="text-xs text-muted-foreground">{ANTIGRAVITY.copy.explain}</p>
+      <div className="flex items-center gap-2">
+        <ProfilePicker />
+        <Button size="sm" disabled={busy} onClick={start}>Open Antigravity</Button>
+      </div>
+      <p className="max-w-md text-2xs text-muted-foreground">{ANTIGRAVITY.copy.noRotation} <FaqLink /></p>
+    </div>
+  );
+}
