@@ -485,7 +485,7 @@ try {
   const act = (fn, ...a) => M.eval(`window.__idxTest.actions.${fn}(${a.map((x) => JSON.stringify(x)).join(',')})`);
   const auditNow = async () => {
     await M.eval(AUDIT);
-    const r = await M.eval('JSON.stringify({ out: window.__la(), menus: [...document.querySelectorAll("[role=menu]")].map((m) => { const b = m.getBoundingClientRect(); return b.width > 0 && !(b.left >= -1 && b.right <= innerWidth + 1 && b.bottom <= innerHeight + 1 && b.top >= 0) ? { l: Math.round(b.left), t: Math.round(b.top), r: Math.round(b.right), b: Math.round(b.bottom), vh: innerHeight, mh: m.style.maxHeight, sh: m.scrollHeight } : null; }).filter(Boolean) })').then(JSON.parse);
+    const r = await M.eval('JSON.stringify({ out: window.__la(), menus: [...document.querySelectorAll("[role=menu]")].map((m) => { const b = m.getBoundingClientRect(); return b.width > 0 && !(b.left >= -1 && b.right <= innerWidth + 1 && b.bottom <= innerHeight + 1 && b.top >= 0); }).filter(Boolean).length })').then(JSON.parse);
     return [...CATS.filter((c) => c !== 'glass').flatMap((c) => r.out[c].slice(0, 2).map((x) => `${c}: ${x}`)), ...(r.menus ? [`menu outside the window x${r.menus}`] : [])];
   };
   if (OTHER_SECTIONS) {
@@ -856,7 +856,7 @@ try {
   if ((!flag('--quick') || flag('--sweep')) && !flag('--no-sweep') && !WIDTH_ONLY) {
     await M.eval(AUDIT);
     const audit = async () => {
-      const r = await M.eval('JSON.stringify({ vw: innerWidth, out: window.__la(), menus: [...document.querySelectorAll("[role=menu]")].map((m) => { const b = m.getBoundingClientRect(); return b.width > 0 && !(b.left >= -1 && b.right <= innerWidth + 1 && b.bottom <= innerHeight + 1 && b.top >= 0); }).filter(Boolean).length })').then(JSON.parse);
+      const r = await M.eval('JSON.stringify({ vw: innerWidth, out: window.__la(), menus: [...document.querySelectorAll("[role=menu]")].map((m) => { const b = m.getBoundingClientRect(); return b.width > 0 && !(b.left >= -1 && b.right <= innerWidth + 1 && b.bottom <= innerHeight + 1 && b.top >= 0)? { l: Math.round(b.left), t: Math.round(b.top), r: Math.round(b.right), b: Math.round(b.bottom), vh: innerHeight, mh: m.style.maxHeight, sh: m.scrollHeight } : null; }).filter(Boolean) })').then(JSON.parse);
       const bad = CATS.filter((c) => c !== 'glass').flatMap((c) => r.out[c].slice(0, 2).map((x) => `${c}: ${x}`));
       return { vw: r.vw, bad: r.menus.length ? [...bad, `menu outside the window x${r.menus.length} ${JSON.stringify(r.menus[0])}`] : bad };
     };
