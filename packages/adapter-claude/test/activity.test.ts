@@ -136,3 +136,28 @@ describe('hook rows are unique per chat (switch test: "Message id collision: hoo
     expect(idOf('chat-a')).toBe(idOf('chat-a'));
   });
 });
+
+describe('IDX-233 activity mapping — refusals and plugin installs (SDK 0.3.299 system messages)', () => {
+  it('a refusal with a fallback model becomes a warning row naming the fallback', () => {
+    const n = notices(run([sys('model_refusal_fallback', { trigger: 'refusal', direction: 'retry', original_model: 'm-a', fallback_model: 'm-b', request_id: null, content: 'Request refused by safety policy', api_refusal_explanation: 'Because.' })]));
+    expect(n).toHaveLength(1);
+    expect(n[0]!.part).toMatchObject({ kind: 'info', tone: 'warning', title: 'Claude declined this request, retried with m-b' });
+    expect(n[0]!.part.detail).toContain('Because.');
+    expect(n[0]!.part.detail).toContain('Model: m-a');
+  });
+
+  it('a refusal with no fallback becomes a warning row', () => {
+    const n = notices(run([sys('model_refusal_no_fallback', { original_model: 'm-a', request_id: null, content: 'Refused' })]));
+    expect(n[0]!.part).toMatchObject({ kind: 'info', tone: 'warning', title: 'Claude declined this request', detail: 'Refused\nModel: m-a' });
+  });
+
+  it('only a failed plugin install gets a row', () => {
+    expect(run([sys('plugin_install', { status: 'started', name: 'p' }), sys('plugin_install', { status: 'installed', name: 'p' })])).toEqual([]);
+    const n = notices(run([sys('plugin_install', { status: 'failed', name: 'p', error: 'network' })]));
+    expect(n[0]!.part).toMatchObject({ title: 'p could not be installed', detail: 'network', tone: 'warning' });
+  });
+
+  it('known noise stays quiet', () => {
+    expect(run([sys('permission_denied', { tool_name: 'Bash', tool_use_id: 't', message: 'no' }), sys('memory_recall', { mode: 'select', memories: [] }), sys('worker_shutting_down', { reason: 'x' })])).toEqual([]);
+  });
+});

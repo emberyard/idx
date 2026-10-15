@@ -137,6 +137,7 @@ export function buildAppMenuTemplate(d: AppMenuDeps): MenuItemConstructorOptions
         sc('session.copyTranscript'),
         sc('transcript.find'),
         sc('transcript.jumpLatest'),
+        sc('chat.width'),
       ],
     },
     {

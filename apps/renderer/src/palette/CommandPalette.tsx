@@ -1,5 +1,6 @@
-import { REWIND } from '#config';
+import { CHAT_WIDTH, CHAT_WIDTH_IDS, REWIND } from '#config';
 import { useRewind } from '../rewind/rewindStore';
+import { cycleChatWidth, setChatWidth, currentChatWidth } from '../lib/readingWidth';
 import { openYantraPicker, useYantraFound } from '../yantra-import/YantraPicker';
 import { keysFor, LAYOUT, LIST_CAPS, RENDERER, SEARCH, type ShortcutId, shortcutInfo, TERMINAL_CHATS, YANTRA_IMPORT } from '#config';
 import type { SessionSearchHit, TerminalChat } from '../host/rpc';
@@ -156,6 +157,12 @@ export function CommandPalette() {
       sc('tab.reopen', 'Reopen closed tab or window', () => void actions.reopenClosed()),
       ...(activeSession ? [sc('session.rename', 'Rename chat', () => { runShortcut('session.rename'); })] : []),
       ...(activeSession && !sessionPopped ? [cmd('rewind', `${REWIND.command.description}…`, () => useRewind.getState().open(activeSession))] : []),
+      // ticket 231: the chat width, by name or one step at a time (the width button in the chat header does the same).
+      sc('chat.width', CHAT_WIDTH.copy.command, () => { cycleChatWidth(st.activeProjectId); }),
+      ...CHAT_WIDTH_IDS.map((id) => cmd(`chat-width-${id}`, CHAT_WIDTH.copy.commandSet(CHAT_WIDTH.labels[id]), () => {
+        const { source } = currentChatWidth(st.activeProjectId);
+        setChatWidth(id, source === 'window' || !st.activeProjectId ? 'window' : 'project', st.activeProjectId);
+      })),
       ...(activeSession ? [sc('transcript.find', 'Find in the transcript', () => { runShortcut('transcript.find'); })] : []),
       cmd('theme-dark', 'Appearance: dark', () => setTheme('dark')),
       cmd('theme-light', 'Appearance: light', () => setTheme('light')),

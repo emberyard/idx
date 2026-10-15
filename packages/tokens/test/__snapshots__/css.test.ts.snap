@@ -429,6 +429,7 @@ exports[`toCss > is stable 1`] = `
   --idx-size-chat-share: 62cqw;
   --idx-size-chat-max: 960px;
   --idx-size-chat-wide: 1152px;
+  --idx-size-chat-auto-max: 1200px;
   --idx-size-gutter: 20px;
   --idx-size-prose-gap: 0.65rem;
   --idx-size-transcript: 24px;
@@ -630,6 +631,7 @@ exports[`toCss > is stable 1`] = `
   --spacing-chat-share: var(--idx-size-chat-share);
   --spacing-chat-max: var(--idx-size-chat-max);
   --spacing-chat-wide: var(--idx-size-chat-wide);
+  --spacing-chat-auto-max: var(--idx-size-chat-auto-max);
   --spacing-gutter: var(--idx-size-gutter);
   --spacing-prose-gap: var(--idx-size-prose-gap);
   --spacing-transcript: var(--idx-size-transcript);
@@ -682,6 +684,7 @@ exports[`toCss > is stable 1`] = `
   --container-chat: var(--idx-size-chat);
   --container-chat-wide: var(--idx-size-chat-wide);
   --container-chat-fluid: clamp(var(--idx-size-chat), var(--idx-size-chat-share), var(--idx-size-chat-max));
+  --container-chat-auto: clamp(var(--idx-size-chat), var(--idx-size-chat-share), var(--idx-size-chat-auto-max));
   --shadow-xs: var(--idx-shadow-xs);
   --shadow-composer: var(--idx-shadow-composer);
   --shadow-menu: var(--idx-shadow-menu);

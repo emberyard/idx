@@ -162,17 +162,17 @@ describe('settings: two columns when roomy, one when narrow', () => {
 });
 
 describe('chat column: fluid, centred reading width', () => {
-  afterEach(() => usePrefs.getState().update({ chatWidth: 'normal' }));
+  afterEach(() => usePrefs.getState().update({ chatWidth: 'auto', chatWidthByProject: {}, chatWidthByWindow: {} }));
   it('the chat column is the size container; composer uses the fluid reading width, centred', () => {
     const { container } = renderWithIdx(<ChatView />, { state: chat });
     expect(container.querySelector('[data-placement]')).toHaveClass('@container');
     const slab = screen.getByRole('form', { name: 'Composer' }).parentElement!;
-    expect(slab).toHaveClass('max-w-chat-fluid', 'mx-auto', 'w-full');
+    expect(slab).toHaveClass('max-w-chat-auto', 'mx-auto', 'w-full');
   });
-  it('the "Wide" and "Full" prefs still override it', () => {
-    usePrefs.getState().update({ chatWidth: 'wide' });
+  it.each([['narrow', 'max-w-chat'], ['medium', 'max-w-chat-fluid'], ['wide', 'max-w-chat-wide'], ['full', 'max-w-none']] as const)('the %s width uses %s', (w, cls) => {
+    usePrefs.getState().update({ chatWidth: w });
     renderWithIdx(<Composer />, { state: chat });
-    expect(screen.getByRole('form', { name: 'Composer' }).parentElement).toHaveClass('max-w-chat-wide');
+    expect(screen.getByRole('form', { name: 'Composer' }).parentElement).toHaveClass(cls);
   });
 });
 

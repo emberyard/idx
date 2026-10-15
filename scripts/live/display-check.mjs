@@ -16,6 +16,10 @@
 //   contrast  text under 4.5:1 against its real background (3:1 for 18px+ text)
 //   column    reading width vs the chat column on wide windows (dead space)
 //   menus     an open menu stays inside the window
+//   width     (ticket 231) Chat width: Auto / Narrow / Medium / Wide / Full at 720, 1280, 1920, 2560 and 3840 wide, sidebars open and
+//             closed, chat columns on and off, dark and light: transcript and composer edges line up, nothing sticks out of the column,
+//             Full uses the whole column, Auto never makes a line longer than CHAT_WIDTH.autoMaxLineChars; the header button, the key,
+//             the palette, per-project memory and the window override are driven for real. --width-only runs just this section.
 // The continuous sweep (every width and height in 80px steps) runs unless --quick (add --sweep to force it).
 // IDX-218: --theme=light|both also runs the matrix in the light theme; --small replaces the size matrix with the small-device one
 // (720x480 minimum up to 1440x900) at Display size Compact, Default and Large; every screen also gets the layout audit (spill,
@@ -29,7 +33,8 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { AUDIT, CATS } from './layout-audit.mjs';
 import { ROOT, hostRpc, launch, log, rendererFor, results, sleep, until } from './lib.mjs';
-import { LAYOUT, MIN_TARGET_PX, MIN_TEXT_PX } from '../../packages/protocol/src/config.ts';
+import { CHAT_WIDTH, LAYOUT, MIN_TARGET_PX, MIN_TEXT_PX } from '../../packages/protocol/src/config.ts';
+import { size as TOKEN_SIZE } from '../../packages/tokens/src/tokens.ts';
 
 const args = process.argv.slice(2);
 const flag = (f) => args.includes(f);
@@ -55,6 +60,8 @@ const BASE = Number(process.env.IDX_LIVE_PORT ?? 9493); // a free pair when anot
 const PORTS = { cdp: BASE, inspector: BASE + 1 };
 const { list, check } = results();
 const SWEEP_ONLY = flag('--sweep-only');
+const WIDTH_ONLY = flag('--width-only'); // ticket 231: only the Chat width section (a few minutes)
+const OTHER_SECTIONS = !SWEEP_ONLY && !WIDTH_ONLY;
 const SMALL = flag('--small');
 const themeArg = args.find((a) => a.startsWith('--theme='))?.slice(8) ?? 'dark';
 const THEMES = themeArg === 'both' ? ['dark', 'light'] : [themeArg === 'light' ? 'light' : 'dark'];
@@ -62,7 +69,7 @@ const THEMES = themeArg === 'both' ? ['dark', 'light'] : [themeArg === 'light' ?
 const SMALL_SIZES = [[720, 480], [800, 480], [900, 600], [1024, 680], [1280, 800], [1440, 900]];
 const ZOOMS = SMALL ? (args.find((a) => a.startsWith('--zooms='))?.slice(8).split(',') ?? ['Compact', 'Default', 'Large']) : [null];
 const SIZES_ARG = args.find((a) => a.startsWith('--sizes='))?.slice(8).split(',').map((z) => z.split('x').map(Number)); // e.g. --sizes=1920x1080,1280x800
-const SIZES = SWEEP_ONLY ? [] : SIZES_ARG ?? (SMALL ? SMALL_SIZES : flag('--quick') ? [[3840, 2160], [1920, 1080], [1280, 800]] : [[3840, 2160], [2560, 1440], [1920, 1080], [1440, 900], [1280, 800]]);
+const SIZES = SWEEP_ONLY || WIDTH_ONLY ? [] : SIZES_ARG ?? (SMALL ? SMALL_SIZES : flag('--quick') ? [[3840, 2160], [1920, 1080], [1280, 800]] : [[3840, 2160], [2560, 1440], [1920, 1080], [1440, 900], [1280, 800]]);
 const ONLY_SCREENS = args.find((a) => a.startsWith('--screens='))?.slice(10).split(','); // e.g. --screens=settings-accounts,settings-appearance (a fast bisect run)
 const MATRIX_ONLY = Symbol('matrix-only'); // --matrix-only: stop after the size matrix and the Settings drawer check (a fast run)
 const t0 = Date.now(); let lastProgress = t0;
@@ -400,7 +407,7 @@ try {
 
   // The Settings list in a narrow window is a drawer over the page: choosing a section (or Back to chats) must close it, or it
   // covers the controls of the page it just opened ('covered: button[Rename ...] under nav[Settings]'). Fast: 720x480 only.
-  if (!SWEEP_ONLY && (!ONLY_SCREENS || ONLY_SCREENS.includes('settings-drawer'))) {
+  if (OTHER_SECTIONS && (!ONLY_SCREENS || ONLY_SCREENS.includes('settings-drawer'))) {
     await M.send('Emulation.setDeviceMetricsOverride', { width: 0, height: 0, deviceScaleFactor: 1, mobile: false });
     await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:720,height:480})`); await sleep(900);
     await reset(); await key(',', 'metaKey: true,'); await sleep(600);
@@ -421,7 +428,7 @@ try {
   if (flag('--matrix-only')) throw MATRIX_ONLY;
 
   // Shortcut-tip toast (IDX-218): a tip must never cover the composer's Send / Attach row, in short windows too.
-  if (!SWEEP_ONLY) {
+  if (OTHER_SECTIONS) {
     await M.send('Emulation.setDeviceMetricsOverride', { width: 0, height: 0, deviceScaleFactor: 1, mobile: false });
     await reset(); await key(',', 'metaKey: true,'); await sleep(600); await click('^General'); await sleep(500);
     await M.eval(`(() => { const g = [...document.querySelectorAll('[role=tablist]')].find((t) => /hint/i.test(t.getAttribute('aria-label') || '')); [...(g?.querySelectorAll('[role=tab]') ?? [])].find((t) => /^On$/.test(t.innerText.trim()))?.click(); })()`); await sleep(400);
@@ -469,7 +476,7 @@ try {
     const r = await M.eval('JSON.stringify({ out: window.__la(), menus: [...document.querySelectorAll("[role=menu]")].map((m) => { const b = m.getBoundingClientRect(); return b.width > 0 && !(b.left >= -1 && b.right <= innerWidth + 1 && b.bottom <= innerHeight + 1 && b.top >= 0); }).filter(Boolean).length })').then(JSON.parse);
     return [...CATS.filter((c) => c !== 'glass').flatMap((c) => r.out[c].slice(0, 2).map((x) => `${c}: ${x}`)), ...(r.menus ? [`menu outside the window x${r.menus}`] : [])];
   };
-  if (!SWEEP_ONLY) {
+  if (OTHER_SECTIONS) {
     await M.send('Emulation.setDeviceMetricsOverride', { width: 0, height: 0, deviceScaleFactor: 1, mobile: false });
     await reset();
     const pid = main.id;
@@ -623,10 +630,189 @@ try {
     check('columns: renderer heap after 3 streaming columns stays under 400 MB', heap1 === 0 || heap1 < 400 * 1024 * 1024, { before: Math.round(heap0 / 1048576), after: Math.round(heap1 / 1048576) });
   }
 
+  // Chat width (ticket 231): Auto / Narrow / Medium / Wide / Full. Every width x window size x sidebars x columns x theme is measured on
+  // the real DOM; then the header button, the key, the palette, per-project memory and the window override are driven for real.
+  if (!SWEEP_ONLY) {
+    const px = (v) => parseFloat(v);
+    const WCAP = (id, R) => ({
+      narrow: px(TOKEN_SIZE.chat),
+      medium: Math.min(px(TOKEN_SIZE['chat-max']), Math.max(px(TOKEN_SIZE.chat), (px(TOKEN_SIZE['chat-share']) / 100) * R)),
+      wide: px(TOKEN_SIZE['chat-wide']),
+      auto: Math.min(px(TOKEN_SIZE['chat-auto-max']), Math.max(px(TOKEN_SIZE.chat), (px(TOKEN_SIZE['chat-share']) / 100) * R)),
+      full: Infinity,
+    })[id];
+    const WIDTH_MEASURE = `(() => {
+      const vis = (e) => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
+      const cols = [...document.querySelectorAll('[data-chat-column]')];
+      const scopes = cols.length ? cols : [document];
+      const cv = document.createElement('canvas').getContext('2d');
+      const out = scopes.map((scope) => {
+        const log = scope.querySelector('[role=log]'); if (!log || !vis(log)) return { error: 'no transcript' };
+        const root = log.closest('[data-placement]'); const R = root.getBoundingClientRect(); const L = log.getBoundingClientRect();
+        const form = scope.querySelector('form[aria-label=Composer]'); const slab = form?.parentElement; const S = slab?.getBoundingClientRect();
+        const gutter = parseFloat(getComputedStyle(log).paddingLeft);
+        const sc = log.closest('[data-transcript-scroller]'); const sbw = sc ? sc.offsetWidth - sc.clientWidth : 0;
+        const inside = (r) => r.left >= L.left - 1 && r.right <= L.right + 1;
+        const unclipped = (e) => { for (let p = e.parentElement; p && p !== log; p = p.parentElement) if (getComputedStyle(p).overflowX !== 'visible') return false; return true; };
+        const outside = [];
+        for (const e of [...log.children, ...log.querySelectorAll('[data-table], [data-block], pre, [data-bubble], img')]) {
+          if (!vis(e) || e.classList.contains('sr-only')) continue;
+          if (e !== log && !log.contains(e)) continue;
+          if (!([...log.children].includes(e)) && !unclipped(e)) continue;
+          const r = e.getBoundingClientRect(); if (!inside(r)) outside.push(e.tagName.toLowerCase() + (e.getAttribute('data-testid') ? '[' + e.getAttribute('data-testid') + ']' : '') + ' ' + Math.round(r.left - L.left) + '..' + Math.round(r.right - L.right));
+        }
+        let cpl = 0;
+        for (const p of log.querySelectorAll('p, li')) {
+          const t = p.textContent.trim(); if (t.length < 120 || !vis(p)) continue;
+          const st = getComputedStyle(p); cv.font = st.fontStyle + ' ' + st.fontWeight + ' ' + st.fontSize + ' ' + st.fontFamily;
+          const avg = cv.measureText(t).width / t.length; const pad = parseFloat(st.paddingLeft) + parseFloat(st.paddingRight);
+          cpl = Math.max(cpl, Math.round((p.getBoundingClientRect().width - pad) / avg));
+        }
+        const blocks = { table: !!log.querySelector('[data-table]'), pre: !!log.querySelector('pre') };
+        return { sbw, avail: Math.round((R.width - sbw) * 10) / 10, R: Math.round(R.width * 10) / 10, log: Math.round(L.width * 10) / 10, logL: Math.round(L.left), logR: Math.round(L.right), slab: S ? Math.round(S.width * 10) / 10 : null, slabL: S ? Math.round(S.left) : null, slabR: S ? Math.round(S.right) : null, gutter, outside, overflowX: log.scrollWidth > log.clientWidth + 1, cpl, blocks };
+      });
+      const de = document.documentElement;
+      return { vw: innerWidth, zoom: outerWidth / innerWidth, page: de.scrollWidth > innerWidth + 1 || de.scrollHeight > innerHeight + 1, cols: cols.length, sidebar: document.querySelector('nav[aria-label=Sidebar]')?.getBoundingClientRect().width ?? 0, out };
+    })()`;
+    const setPrefs = (obj) => M.eval(`window.__idxTest.prefs.getState().update(${JSON.stringify(obj)})`);
+    const setSidebar = (open) => M.eval(`window.__idxTest.setState({ sidebarOpen: ${open} })`);
+    const WIDTHS = CHAT_WIDTH.cycle;
+    const WSIZES = [[720, 480], [1280, 800], [1920, 1080], [2560, 1440], [3840, 2160]];
+    await M.send('Emulation.setDeviceMetricsOverride', { width: 0, height: 0, deviceScaleFactor: 1, mobile: false });
+    await M.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+    await reset();
+    await openChat('chat-claude');
+    if (await M.eval(`window.__idxTest.getState().rightPanel.open`)) await act('togglePanel');
+    await setPrefs({ chatWidthByProject: {}, chatWidthByWindow: {}, chatColumns: true });
+    const wRows = [];
+    const wFail = {};
+    let wChecks = 0;
+    for (const theme of ['dark', 'light']) {
+      await setTheme(theme);
+      for (const [w, h] of WSIZES) {
+        await setW(w, h);
+        for (const sidebar of [true, false]) {
+          await setSidebar(sidebar);
+          for (const columns of [false, true]) {
+            if (columns) await setCols(['chat-claude', 'chat-gemini'], 0);
+            else await T(`const p = s.activeProjectId; const c = { ...s.columns }; delete c[p]; t.setState({ columns: c }); return 1`);
+            for (const id of WIDTHS) {
+              await setPrefs({ chatWidth: id }); await sleep(250);
+              const m = await M.eval(WIDTH_MEASURE).catch((e) => ({ error: String(e) }));
+              const tag = `${theme} ${w}x${h} sidebar ${sidebar ? 'open' : 'closed'} columns ${columns ? 'on' : 'off'} ${CHAT_WIDTH.labels[id]}`;
+              wChecks++;
+              if (m.error || m.out.some((c) => c.error)) { wFail[tag] = ['not measured: ' + (m.error ?? m.out.find((c) => c.error).error)]; continue; }
+              const bad = [];
+              if (m.page) bad.push('the page scrolls');
+              if (columns && w >= 2560 && m.cols < 2 && sidebar === false) bad.push(`columns on but ${m.cols} column on screen`);
+              for (const c of m.out) {
+                const want = Math.min(c.avail, WCAP(id, c.R));
+                if (Math.abs(c.log - want) > 1.5) bad.push(`column ${c.R}: transcript ${c.log}px, expected ${Math.round(want)}`);
+                if (c.slab !== null && Math.abs(c.slab - c.log) > c.sbw + 1.5) bad.push(`composer ${c.slab}px vs transcript ${c.log}px`);
+                if (c.slab !== null && (Math.abs(c.slabL - c.logL) > c.sbw + 1.5 || Math.abs(c.slabR - c.logR) > c.sbw + 1.5)) bad.push(`composer edges ${c.slabL}-${c.slabR} vs transcript ${c.logL}-${c.logR}`);
+                if (id === 'full' && Math.abs(c.log - c.avail) > 1.5) bad.push(`Full uses ${c.log} of the ${c.avail}px column`);
+                if (c.outside.length) bad.push('sticks out of the column: ' + c.outside.slice(0, 3).join(', '));
+                if (c.overflowX) bad.push('transcript scrolls sideways');
+                if (id === 'auto' && c.cpl > CHAT_WIDTH.autoMaxLineChars) bad.push(`Auto line is ${c.cpl} characters (cap ${CHAT_WIDTH.autoMaxLineChars})`);
+              }
+              const layout = await auditNow().catch((e) => [`audit failed: ${e}`]);
+              if (layout.length) bad.push(...layout.slice(0, 2));
+              wRows.push({ tag, R: m.out.map((c) => c.R), log: m.out.map((c) => c.log), cpl: m.out.map((c) => c.cpl), cols: m.cols, zoom: m.zoom });
+              if (bad.length) wFail[tag] = bad;
+              // Before / after at 3840 for the docs: Medium is what Normal was; Auto is the new default.
+              if (w === 3840 && theme === 'dark' && !columns && (id === 'medium' || id === 'auto' || id === 'full')) {
+                const r = await M.send('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 0, width: w, height: h, scale: 0.5 } }).catch(() => null);
+                if (r) writeFileSync(join(OUT, `width-3840-${id}-sidebar-${sidebar ? 'open' : 'closed'}.png`), Buffer.from(r.data, 'base64'));
+              }
+            }
+          }
+        }
+      }
+    }
+    await setTheme('dark');
+    check(`width: ${wChecks} combinations (5 widths x 5 sizes x sidebars x columns x themes): column width as designed, composer and transcript edges line up, nothing sticks out, Full is the whole column, Auto lines stay readable, no overflow or clipping`, Object.keys(wFail).length === 0, Object.fromEntries(Object.entries(wFail).slice(0, 6)));
+    writeFileSync(join(OUT, 'width-matrix.json'), JSON.stringify({ rows: wRows, failures: wFail }, null, 2));
+    for (const [k, v] of Object.entries(wFail).slice(0, 12)) log('WIDTH', k, JSON.stringify(v).slice(0, 260));
+    const at = (id, size, sidebar) => wRows.find((r) => r.tag === `dark ${size[0]}x${size[1]} sidebar ${sidebar} columns off ${CHAT_WIDTH.labels[id]}`);
+    const a4k = at('auto', [3840, 2160], 'closed'); const m4k = at('medium', [3840, 2160], 'closed');
+    check('width: at 3840 with both sidebars closed Auto uses more of the screen than Medium (the old Normal), and stays under its cap', a4k && m4k && a4k.log[0] > m4k.log[0] && a4k.log[0] <= px(TOKEN_SIZE['chat-auto-max']) + 1, { auto: a4k?.log, medium: m4k?.log, cap: TOKEN_SIZE['chat-auto-max'] });
+    const a13 = at('auto', [1280, 800], 'open'); const m13 = at('medium', [1280, 800], 'open');
+    check('width: on a laptop-size window Auto looks exactly like Medium (nobody who had Normal sees a change)', a13 && m13 && Math.abs(a13.log[0] - m13.log[0]) < 1.5, { auto: a13?.log, medium: m13?.log });
+    const f4k = at('full', [3840, 2160], 'closed');
+    log(`width: at 3840, sidebars closed: Medium ${m4k?.log}px, Auto ${a4k?.log}px (${a4k?.cpl} chars a line), Full ${f4k?.log}px (${f4k?.cpl} chars a line)`);
+
+    // The controls, for real (3840 wide, sidebars open, one column, dark).
+    await setW(1920, 1080); await setSidebar(true);
+    await T(`const p = s.activeProjectId; const c = { ...s.columns }; delete c[p]; t.setState({ columns: c }); return 1`);
+    await setPrefs({ chatWidth: 'auto', chatWidthByProject: {}, chatWidthByWindow: {} }); await sleep(300);
+    const logW = () => M.eval(`Math.round(document.querySelector('[role=log]')?.getBoundingClientRect().width ?? -1)`);
+    const availW = () => M.eval(`(() => { const l = document.querySelector('[role=log]'); const sc = l?.closest('[data-transcript-scroller]'); return sc ? sc.clientWidth : -1; })()`);
+    const prefsNow = () => M.eval(`(() => { const p = window.__idxTest.prefs.getState(); return JSON.stringify({ chatWidth: p.chatWidth, byProject: p.chatWidthByProject, byWindow: p.chatWidthByWindow }); })()`).then(JSON.parse);
+    const btnState = () => M.eval(`document.querySelector('[data-testid=chat-width-button]')?.getAttribute('data-width') ?? null`);
+    const pick = async (label) => {
+      await M.eval(`document.querySelector('[data-testid=chat-width-button]')?.click()`); await sleep(350);
+      const r = await M.eval(`(() => { const mi = [...document.querySelectorAll('[role=menu] [role=menuitemcheckbox], [role=menu] [role=menuitem]')].find((x) => new RegExp('^' + ${JSON.stringify(label)}).test(x.innerText.trim())); mi?.click(); return !!mi; })()`);
+      await sleep(350); return r;
+    };
+    check('width control: the header has a width button with the current width', (await btnState()) === 'auto', await btnState());
+    const menuOfW = async (sel) => { await M.eval(`document.querySelector(${JSON.stringify(sel)})?.click()`); await sleep(400); const r = await M.eval(`(() => { const m = document.querySelector('[role=menu]'); const t = document.querySelector(${JSON.stringify(sel)}); if (!m || !t) return null; const a = m.getBoundingClientRect(); const b = t.getBoundingClientRect(); return { inside: a.left >= -1 && a.right <= innerWidth + 1 && a.top >= 0 && a.bottom <= innerHeight + 1, near: Math.abs(a.top - b.bottom) < 80 || Math.abs(a.bottom - b.top) < 80, overlapX: a.left < b.right && a.right > b.left }; })()`); await M.eval(`document.querySelector('[role=menu]')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); await sleep(400); return r; };
+    const mw = await menuOfW('[data-testid=chat-width-button]');
+    check('width control: its menu opens inside the window next to the button', !!mw && mw.inside && mw.near && mw.overlapX, mw);
+    await key('Escape'); await sleep(200);
+    await pick('Full');
+    check('width control: choosing Full at the header applies at once (the transcript is the whole column)', Math.abs((await logW()) - (await availW())) <= 1 && (await btnState()) === 'full', { log: await logW(), avail: await availW() });
+    let pf = await prefsNow();
+    check('width control: the pick is remembered for this project only; the Settings default is untouched', pf.chatWidth === 'auto' && pf.byProject[main.id] === 'full' && Object.keys(pf.byWindow).length === 0, pf);
+    await key('w', 'metaKey: true, ctrlKey: true,'); await sleep(500);
+    check('width control: Ctrl+Cmd+W steps to the next width (Full -> Auto) and shows a note', (await btnState()) === 'auto' && (await M.eval(`!!document.body.innerText.match(/Chat width: Auto/)`)), await btnState());
+    await key('w', 'metaKey: true, ctrlKey: true,'); await sleep(300);
+    check('width control: Ctrl+Cmd+W again goes to Narrow, 736px', (await btnState()) === 'narrow' && Math.abs((await logW()) - px(TOKEN_SIZE.chat)) <= 1, { state: await btnState(), log: await logW() });
+    // palette
+    await key('k', 'metaKey: true,'); await sleep(500);
+    await M.eval(`(() => { const i = document.querySelector('[role=dialog] input, input[role=combobox]'); if (i) { const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(i, 'Chat width'); i.dispatchEvent(new Event('input', { bubbles: true })); } })()`); await sleep(500);
+    const palRows = await M.eval(`[...document.querySelectorAll('[role=option]')].map((o) => o.innerText.replace(/\\s+/g, ' ').trim())`);
+    check('width control: Cmd-K lists "Chat width: next size" and one command per width', ['next size', 'Auto', 'Narrow', 'Medium', 'Wide', 'Full'].every((t) => palRows.some((r) => r.includes('Chat width') && r.includes(t))), palRows.slice(0, 8));
+    await M.eval(`[...document.querySelectorAll('[role=option]')].find((o) => /Chat width: Wide/.test(o.innerText))?.click()`); await sleep(500);
+    check('width control: the palette command "Chat width: Wide" applies 1152px', (await btnState()) === 'wide' && Math.abs((await logW()) - px(TOKEN_SIZE['chat-wide'])) <= 1, { state: await btnState(), log: await logW() });
+    // chat menu entry
+    await M.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`); await sleep(300);
+    const inMenu = await M.eval(`!![...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => /^Chat width/.test(x.innerText.trim()))`);
+    check('width control: the chat menu has a Chat width entry', inMenu);
+    await key('Escape'); await sleep(200);
+    // another project keeps its own (default) width; this one is remembered after a reload
+    await M.eval(`window.__idxTest.actions.openChat(${JSON.stringify(projects[1].id)}, 'chat-p0-0')`); await sleep(900);
+    const other = await prefsNow();
+    const slabClass = () => M.eval(`document.querySelector('form[aria-label=Composer]')?.parentElement?.className ?? ''`);
+    const activeNow = await M.eval(`window.__idxTest.getState().activeProjectId`);
+    check('width memory: another project follows the Settings default (Auto), not this project\'s pick', activeNow === projects[1].id && /max-w-chat-auto/.test(await slabClass()) && other.byProject[main.id] === 'wide', { active: activeNow, cls: await slabClass(), other });
+    await M.eval(`window.__idxTest.actions.openChat(${JSON.stringify(main.id)}, 'chat-claude')`); await sleep(700);
+    await M.eval(`location.reload()`); await sleep(3500);
+    await until('chat after reload', () => M.eval(`!!document.querySelector('[data-testid=chat-width-button]') || document.querySelectorAll('[data-project-row]').length >= 1`), 20000).catch(() => undefined);
+    await openChat('chat-claude'); await sleep(500);
+    check('width memory: the project\'s width survives a reload (Wide)', (await btnState()) === 'wide', { state: await btnState(), prefs: await prefsNow() });
+    // window override: Only this window beats the project; Use the Settings default clears both
+    await pick('Only this window');
+    await pick('Narrow');
+    pf = await prefsNow();
+    check('width window: "Only this window" keeps the pick in this window; the project keeps its own', Object.values(pf.byWindow).join() === 'narrow' && pf.byProject[main.id] === 'wide' && (await btnState()) === 'narrow', pf);
+    await pick('Use the Settings default');
+    pf = await prefsNow();
+    check('width window: "Use the Settings default" clears the window and project picks', Object.keys(pf.byWindow).length === 0 && !pf.byProject[main.id] && (await btnState()) === 'auto', pf);
+    // Settings page
+    await key(',', 'metaKey: true,'); await sleep(600); await clickNav('^General'); await sleep(500);
+    const tabs = await M.eval(`[...(document.querySelector('[role=tablist][aria-label="Chat width"]')?.querySelectorAll('[role=tab]') ?? [])].map((t) => t.innerText.trim())`);
+    check('width settings: Settings > General > Chat width offers Auto, Narrow, Medium, Wide, Full', JSON.stringify(tabs) === JSON.stringify(['Auto', 'Narrow', 'Medium', 'Wide', 'Full']), tabs);
+    await M.eval(`[...document.querySelectorAll('[role=tablist][aria-label="Chat width"] [role=tab]')].find((t) => /^Wide$/.test(t.innerText.trim()))?.click()`); await sleep(400);
+    pf = await prefsNow();
+    check('width settings: choosing Wide there changes the default for every project', pf.chatWidth === 'wide', pf);
+    await setPrefs({ chatWidth: 'auto', chatWidthByProject: {}, chatWidthByWindow: {} });
+    await reset();
+  }
+
   // Display size behaviour (ticket 211): Auto by width, keys, the setting, per window.
   const zoomNow = () => M.eval('outerWidth / innerWidth');
   const setWin = async (w, h) => { await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:${w},height:${h}})`); await sleep(900); };
-  if (!SWEEP_ONLY) {
+  if (OTHER_SECTIONS) {
   await M.send('Emulation.setDeviceMetricsOverride', { width: 0, height: 0, deviceScaleFactor: 1, mobile: false });
   await reset();
   await setWin(1920, 1080);
@@ -652,7 +838,7 @@ try {
   // Continuous sweep (ticket 211): the window dragged through every width in 80px steps (16:9 from 720x480 to 3840x2160), then
   // every height in 80px steps at a fixed width, on three screens, at DPR 1 and 2 (every 4th step at DPR 2). Each size audits the
   // real layout (page scroll, off-screen content, clipped text, spill, overlap, squeezed or covered controls) and menu anchoring.
-  if ((!flag('--quick') || flag('--sweep')) && !flag('--no-sweep')) {
+  if ((!flag('--quick') || flag('--sweep')) && !flag('--no-sweep') && !WIDTH_ONLY) {
     await M.eval(AUDIT);
     const audit = async () => {
       const r = await M.eval('JSON.stringify({ vw: innerWidth, out: window.__la(), menus: [...document.querySelectorAll("[role=menu]")].map((m) => { const b = m.getBoundingClientRect(); return b.width > 0 && !(b.left >= -1 && b.right <= innerWidth + 1 && b.bottom <= innerHeight + 1 && b.top >= 0); }).filter(Boolean).length })').then(JSON.parse);
