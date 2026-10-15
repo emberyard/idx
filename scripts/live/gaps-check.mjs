@@ -62,7 +62,17 @@ try {
   const pressKey = (key, code, vk) => M.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key, code, windowsVirtualKeyCode: vk }).then(() => M.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode: vk }));
   const q = (sel) => M.eval(`document.querySelector(${JSON.stringify(sel)})?.innerText.replace(/\\s+/g, ' ') ?? null`);
 
-  // ---------- 198. Plan usage chip ----------
+  /** Each section stands alone (own chat, back at the chat list first) and a failure in one never hides the next. */
+  const clog = () => readFileSync(join(DIR, 'fake-claude.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  const leaveSettings = async () => {
+    if (await M.eval(`!!document.querySelector('[data-chat-row]')`)) return;
+    await M.eval(`[...document.querySelectorAll('button')].find((b) => /Back to chats/.test(b.innerText))?.click()`);
+    await sleep(600);
+  };
+  const section = async (name, fn) => {
+    try { await leaveSettings(); await fn(); } catch (e) { check(`${name}: section ran to the end`, false, String(e.stack ?? e).slice(0, 500)); }
+  };
+  await section('198', async () => {
   const a = await chat();
   await openChat(a.id);
   check('198: no chip before the CLI has reported any usage', (await q('[data-testid=plan-usage]')) === null);
@@ -92,9 +102,9 @@ try {
   check('198: Settings ▸ Accounts shows "As last reported at <time>" under the bars', !!row && /^As last reported at \d/.test(row), row);
   await until('key row', () => M.eval(`!![...document.querySelectorAll('[data-account]')].find((r) => r.innerText.includes('Work key'))`), 8000);
   check('198: an API-key account shows the one-line reason, not bars', await M.eval(`/Pay per token/.test([...document.querySelectorAll('[data-account]')].find((r) => r.innerText.includes('Work key'))?.querySelector('[data-testid=usage-style-note]')?.innerText ?? '')`));
+  });
 
-  // ---------- 234. MCP elicitation ----------
-  const clog = () => readFileSync(join(DIR, 'fake-claude.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  await section('234', async () => {
   const b = await chat();
   await openChat(b.id);
   await send(b, '!elicit');
@@ -142,8 +152,13 @@ try {
   log('rail shows (only with columns):', railOk);
   await M.eval(`[...document.querySelectorAll('[role=group][aria-label="Request for input"] button')].find((x) => x.innerText.trim() === 'Cancel').click()`);
   await calm(b);
+  });
 
-  // ---------- 201. MCP servers ----------
+  await section('201', async () => {
+  const b = await chat();
+  await openChat(b.id);
+  await send(b, 'hello');
+  await calm(b);
   await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: ',', metaKey: true, bubbles: true }))`);
   await sleep(500);
   const mcpRow = (name) => `[...document.querySelectorAll('[data-mcp-server]')].find((r) => r.dataset.mcpServer === ${JSON.stringify(name)})`;
@@ -162,16 +177,16 @@ try {
   check('201: Turn off switches it off (button now says Turn on)', await until('disabled', async () => (await mcpState('github')) === 'disabled', 8000).catch(() => false) && clog().some((e) => e.event === 'mcp_toggle' && e.name === 'github' && e.enabled === false));
   await mcpClick('github', '^Turn on github');
   check('201: Turn on connects it again', await until('enabled', async () => (await mcpState('github')) === 'connected', 8000).catch(() => false));
-  await pressKey('Escape', 'Escape', 27);
-  await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: ',', metaKey: true, bubbles: true }))`);
+  await leaveSettings();
   await openChat(b.id);
   await M.eval(`[...document.querySelectorAll('button')].find((x) => x.getAttribute('aria-label') === 'Chat menu')?.click()`);
   await until('chat menu', () => M.eval(`!!document.querySelector('[role=menuitem]')`), 4000);
   check('201: the chat menu has "Tool servers (MCP)…"', await M.eval(`[...document.querySelectorAll('[role=menuitem]')].some((e) => /Tool servers \(MCP\)/.test(e.innerText))`));
   await M.eval(`[...document.querySelectorAll('[role=menuitem]')].find((e) => /Tool servers \(MCP\)/.test(e.innerText))?.click()`);
   check('201: it opens a dialog with the same list', await until('dialog list', () => M.eval(`!!document.querySelector('[role=dialog] [data-mcp-server=github]')`), 6000).catch(() => false));
+  });
 
-  // ---------- 202. Effort, fast mode, output style ----------
+  await section('202', async () => {
   await sleep(800);
   const c = await chat();
   await openChat(c.id);
@@ -200,8 +215,9 @@ try {
   await send(d2, 'x');
   await calm(d2);
   check('202: a chat created with an effort starts the CLI with --effort low', clog().some((e) => e.event === 'start' && Array.isArray(e.args) && e.args.includes('--effort') && e.args[e.args.indexOf('--effort') + 1] === 'low'), clog().filter((e) => e.event === 'start').map((e) => e.args).slice(-2));
+  });
 
-  // ---------- 200. Background tasks ----------
+  await section('200', async () => {
   const t1 = await chat();
   await openChat(t1.id);
   await send(t1, '!task');
@@ -215,8 +231,9 @@ try {
   await calm(t1);
   check('200: the turn went on (the chat is calm) and the task now reads background', await M.eval(`/Shell · background/.test(document.querySelector('[data-task=bg1]')?.innerText ?? '')`));
   check('200: the button is gone once it runs in the background', !(await M.eval(`!![...document.querySelectorAll('[data-task=bg1] button')].find((b) => /to the background/.test(b.getAttribute('aria-label') ?? ''))`)));
+  });
 
-  // ---------- 243. Checklist from the task tools ----------
+  await section('243', async () => {
   const k = await chat();
   await openChat(k.id);
   await send(k, '!todo');
@@ -230,6 +247,8 @@ try {
   await pressKey('Escape', 'Escape', 27);
   const stored = (await host.call('session.messages', { id: k.id })).messages.flatMap((m) => m.parts).filter((p) => p.type === 'tool_result' && p.data?.task);
   check('243: the structured task result was kept on the tool result', stored.length === 2 && stored[0].data.task.id === '1', stored.length);
+  });
+
 } catch (e) {
   check('script ran to the end', false, String(e.stack ?? e).slice(0, 600));
 } finally {
