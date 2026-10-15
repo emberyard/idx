@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 import { ACCOUNTS, ACCOUNT_KIND_INFO, ACCOUNT_KINDS, ANTIGRAVITY, SECRETS, type AccountKindId } from '@idx/protocol/config';
 import type { AccountConfig, Profile, Provider, RetiredFolder } from '@idx/protocol/schemas';
 import { geminiDefaultsLayer, type ShareMode } from '../accounts/share-setup.js';
-import { deleteFolderFiles, folderInUse, folderSize, relation, samePlace, unsafeToDelete } from '../accounts/account-folders.js';
+import { deleteFolderFiles, folderInUse, folderSize, plainAbsolute, relation, samePlace, unsafeToDelete } from '../accounts/account-folders.js';
 import { accountFolder, buildAccountEnv, geminiAuthTypeFor, meteredAccount, missingConfig, type LaunchEnv } from '../accounts/account-env.js';
 import type { HostDeps } from '../context.js';
 import { conflict, notFound } from '../errors.js';
@@ -186,7 +186,7 @@ export class ProfileService {
     const config = patch.config ?? {};
     for (const [k, v] of Object.entries(config)) {
       if (!CONFIG_KEYS.has(k)) throw conflict(`Unknown account setting: ${k}`);
-      if (v !== null && v.trim() !== '') checkEnum(k, v.trim());
+      if (v !== null && v.trim() !== '') { checkEnum(k, v.trim()); config[k] = this.plainFolder(k, v.trim()); }
     }
     if (patch.label !== undefined && patch.label.trim() !== '' && patch.label.trim() !== current.label) this.guardLabel(patch.label, id);
     this.guardFolder(current.provider, Object.fromEntries(Object.entries(config).filter((e): e is [string, string] => e[1] !== null && e[1].trim() !== '').map(([k, v]) => [k, v.trim()])), id);
@@ -438,12 +438,13 @@ export class ProfileService {
     const r = this.deps.db.prepare('SELECT * FROM retired_folders WHERE path = ?').get(path) as
       { path: string; label: string; provider: Provider; origin: string } | undefined;
     if (!r) throw conflict(copy.refusedUnknown);
-    if (confirmName.trim() !== r.label) throw conflict(copy.refusedName);
+    if (r.label.trim() === '' || confirmName.trim() !== r.label) throw conflict(copy.refusedName);
+    if (!plainAbsolute(r.path)) throw conflict(copy.refusedUnsafe);
     if (r.origin === 'adopted' && !iMadeIt) throw conflict(copy.refusedAdopted);
     if (await folderInUse(r.provider, r.path)) throw conflict(copy.refusedInUse);
     const home = this.opts.home ?? homedir();
     const target = samePlace(r.path, home);
-    const why = unsafeToDelete(target, { home: samePlace(home, home), protectedPlaces: this.protectedPlaces() });
+    const why = unsafeToDelete(target, { home: samePlace(home, home), dataRoot: samePlace(this.deps.paths.root, home), protectedPlaces: this.protectedPlaces() });
     if (why) throw conflict(why);
     await deleteFolderFiles(r.path);
     this.dismissRetired(path);
@@ -480,6 +481,7 @@ export class ProfileService {
   /** IDX-274: two accounts with one name cannot be told apart in a chat's chip ("Personal" twice). Case and spaces do not count. */
   private guardLabel(label: string, selfId?: string): void {
     const want = label.trim().toLowerCase();
+    if (want === '') throw conflict(ACCOUNTS.copy.nameRequired);
     const clash = this.list().find((a) => a.id !== selfId && a.label.trim().toLowerCase() === want);
     if (clash) throw conflict(ACCOUNTS.copy.duplicateName(clash.label));
   }
@@ -518,9 +520,20 @@ export class ProfileService {
     const out: Record<string, string> = {};
     for (const [k, v] of Object.entries(config)) {
       if (!CONFIG_KEYS.has(k)) throw conflict(`Unknown account setting: ${k}`);
-      if (typeof v === 'string' && v.trim() !== '') { checkEnum(k, v.trim()); out[k] = v.trim(); }
+      if (typeof v === 'string' && v.trim() !== '') { checkEnum(k, v.trim()); out[k] = this.plainFolder(k, v.trim()); }
     }
     return out;
+  }
+
+  /**
+   * A folder the user typed is stored in one plain form: `~` expanded, no trailing slash, and no `..` at all (after a symlink a
+   * lexical `..` names another place than the one that was checked). Other settings pass through unchanged.
+   */
+  private plainFolder(key: string, value: string): string {
+    if (key !== 'configDir' && key !== 'geminiHome') return value;
+    if (value.split(/[\\/]/).includes('..')) throw conflict(ACCOUNTS.copy.folderDotDot);
+    const home = this.opts.home ?? homedir();
+    return resolve(value === '~' ? home : value.startsWith('~/') ? join(home, value.slice(2)) : value);
   }
 
   private row(id: string): ProfileRow {

@@ -2879,6 +2879,8 @@ export const ACCOUNTS = {
     unknown: 'Not checked',
     newAccountName: (provider: 'claude' | 'gemini', n: number) => `${provider === 'gemini' ? 'Gemini' : 'Claude'} account ${n}`,
     accountRemoved: 'This account was removed. Close this tab, or add the account again in Settings ▸ Accounts.',
+    folderDotDot: "Use the folder's full path, without '..' in it.",
+    nameRequired: 'Give the account a name.',
     duplicateName: (name: string) => `You already have an account called "${name}". Pick another name so chats can tell them apart.`,
     duplicateFolder: (name: string) => `That folder is already used by "${name}". Two accounts cannot share one sign-in folder.`,
     folderIsDefault: (name: string) => `That folder is your default setup (${name}). Use the default account for it.`,

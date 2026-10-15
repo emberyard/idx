@@ -1,6 +1,6 @@
 import { lstat, readdir, rm, stat } from 'node:fs/promises';
 import { realpathSync } from 'node:fs';
-import { join, resolve, sep } from 'node:path';
+import { isAbsolute, join, resolve, sep } from 'node:path';
 import { ACCOUNTS } from '@idx/protocol/config';
 
 /**
@@ -68,6 +68,8 @@ export async function folderSize(folder: string): Promise<{ bytes: number; compl
 }
 
 export interface DeleteGuard {
+  /** The app's data folder: it and everything above it are never deleted (account folders live INSIDE it, which is fine). */
+  dataRoot?: string | undefined;
   /** Resolved folders of every account that still exists, and the default roots: none may be deleted or held by the target. */
   protectedPlaces: string[];
   home: string;
@@ -76,6 +78,7 @@ export interface DeleteGuard {
 /** Why a folder cannot be deleted from here, or undefined when it can. Pure on resolved paths. */
 export function unsafeToDelete(target: string, g: DeleteGuard): string | undefined {
   if (target === '/' || target === g.home || relation(target, g.home) === 'holds') return ACCOUNTS.folder.copy.refusedUnsafe;
+  if (g.dataRoot !== undefined && ['same', 'holds'].includes(relation(target, g.dataRoot))) return ACCOUNTS.folder.copy.refusedUnsafe;
   for (const p of g.protectedPlaces) {
     const r = relation(target, p);
     if (r !== 'apart') return ACCOUNTS.folder.copy.refusedUnsafe;
@@ -90,4 +93,12 @@ export function unsafeToDelete(target: string, g: DeleteGuard): string | undefin
 export async function deleteFolderFiles(path: string): Promise<void> {
   // rm never follows a symbolic link: a link inside the folder (or the folder itself) is unlinked, its target is untouched.
   await rm(path, { recursive: true, force: true });
+}
+
+/**
+ * A recorded path is only deleted when it is already in its plain absolute form: no `..` segment (a lexical `..` after a symlink
+ * names a different place than the check saw), no trailing slash (rm would follow a link spelled `link/`), not relative.
+ */
+export function plainAbsolute(p: string): boolean {
+  return isAbsolute(p) && !p.split(sep).includes('..') && p === resolve(p);
 }
