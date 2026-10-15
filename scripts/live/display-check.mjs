@@ -371,7 +371,11 @@ try {
               const reps = await M.eval(REPEATS).catch((e) => [`repeat audit failed: ${e}`]);
               if (reps.length) layout.push(`repeat: ${reps.slice(0, 3).join('; ')}`);
             }
-            if (flag('--repeats-report')) (repeatsReport[`${screen}`] ??= {})[id] = await M.eval(SCREEN_REPEATS).catch(() => []);
+            if (flag('--repeats-report')) {
+              (repeatsReport[`${screen}`] ??= {})[id] = await M.eval(SCREEN_REPEATS).catch(() => []);
+              // what is painted at the window's left edge, mid-height (a small widget there was reported: is it ours?)
+              (repeatsReport[`${screen}`] ??= {})[`${id} left-edge`] = await M.eval(`[[5, innerHeight / 2], [5, innerHeight * 0.4], [2, innerHeight / 2]].map(([x, y]) => document.elementsFromPoint(x, y).map((e) => e.tagName.toLowerCase() + (e.getAttribute('aria-label') ? '[' + e.getAttribute('aria-label') + ']' : '') + (typeof e.className === 'string' && e.className ? '.' + e.className.split(' ')[0] : '')).slice(0, 5))`).catch(() => []);
+            }
             const edge = await M.eval(SIDEBAR_EDGE).catch((e) => [`sidebar edge audit failed: ${e}`]);
             if (edge.length) layout.push(`sidebar: ${edge.slice(0, 2).join('; ')}`);
             if (flag('--focus')) { const nofocus = await M.eval(FOCUS_AUDIT).catch((e) => [`focus audit failed: ${e}`]); if (nofocus.length) { focusAll[`${id} ${screen}`] = nofocus; layout.push(`focus: ${nofocus.length} control(s) show nothing on keyboard focus: ${nofocus.slice(0, 3).join(', ')}`); } }
