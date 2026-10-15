@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { MODELS } from '@idx/protocol/config';
 import type { ModelOption } from '@idx/protocol/driver';
-import { ModelCache } from '../src/sessions/model-cache.js';
+import { ModelCache, toModelInfo } from '../src/sessions/model-cache.js';
 import { makeSessionEnv, type SessionEnv } from './session-env.js';
 
 // Synthetic ids only: the real list always comes from the CLI at runtime.
@@ -56,5 +56,16 @@ describe('model cache (IDX-10 item 1)', () => {
     cache.write([{ value: 'fam-a', displayName: 'Fam A' }]);
     cache.write([]);
     expect(JSON.parse(readFileSync(cacheFile(), 'utf8')).models).toEqual([{ value: 'fam-a', displayName: 'Fam A' }]);
+  });
+});
+
+describe('IDX-310: what the CLI says a model can do is kept', () => {
+  it('toModelInfo keeps supportsEffort, effortLevels and supportsFastMode, and adds nothing when the CLI said nothing', () => {
+    const full: ModelOption = { value: 'fam-b', displayName: 'Fam B', description: '', supportsAutoMode: true, supportsEffort: true, effortLevels: ['low', 'high'], supportsFastMode: true };
+    expect(toModelInfo(full)).toMatchObject({ supportsEffort: true, effortLevels: ['low', 'high'], supportsFastMode: true });
+    const bare = toModelInfo({ value: 'fam-a', displayName: 'Fam A', description: '', supportsAutoMode: false });
+    expect(bare).not.toHaveProperty('supportsEffort');
+    expect(bare).not.toHaveProperty('effortLevels');
+    expect(bare).not.toHaveProperty('supportsFastMode');
   });
 });

@@ -360,7 +360,7 @@ try {
     const sb = await until('new sandbox', async () => (await projectsNow()).find((p) => !before.has(p.id) && p.kind === 'sandbox') ?? null);
     check('New sandbox: an empty sandbox project (not a quick chat), git-initialised', sb.quick === false && existsSync(join(sb.path, '.git')), sb);
     await sleep(800);
-    const sbUi = await M.eval(`({ tab: !!document.querySelector('[role=tablist][aria-label="Projects"] [role=tab][aria-selected=true] svg[data-kind=sandbox]'), badge: !!document.querySelector('[data-project-row=${JSON.stringify(sb.id)}] [data-sandbox-badge]'), composer: !!document.querySelector('textarea') })`);
+    const sbUi = await M.eval(`({ tab: !!document.querySelector('[role=tablist][aria-label="Projects"] [role=tab][aria-selected=true] svg[data-kind=sandbox]'), badge: !!document.querySelector('[data-project-row=${JSON.stringify(sb.id)}] [data-sandbox-badge], [data-this-project=${JSON.stringify(sb.id)}] [data-sandbox-badge]'), /* IDX-310: the project in front is the "This project" header since the sidebar sections (#139) */ composer: !!document.querySelector('textarea') })`);
     check('New sandbox: opens as a project (strip tab with the sandbox icon, Sandbox badge in the sidebar, composer ready)', sbUi.tab && sbUi.badge && sbUi.composer, sbUi);
     // Three chats, like any project.
     const chats = [];

@@ -15,6 +15,10 @@ export function toModelInfo(m: ModelOption): ModelInfo {
     ...(m.description ? { description: m.description } : {}),
     ...(m.resolvedModel ? { resolvedModel: m.resolvedModel } : {}),
     ...(m.value === MODELS.defaultAlias ? { isDefault: true } : {}),
+    // IDX-310: what the CLI says the model can do; without these the Thinking effort chip and Fast mode never appear.
+    ...(m.supportsEffort === undefined ? {} : { supportsEffort: m.supportsEffort }),
+    ...(m.effortLevels === undefined ? {} : { effortLevels: m.effortLevels }),
+    ...(m.supportsFastMode === undefined ? {} : { supportsFastMode: m.supportsFastMode }),
   };
 }
 
