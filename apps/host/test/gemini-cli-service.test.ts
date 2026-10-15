@@ -63,8 +63,9 @@ describe('GeminiCliService (IDX-38)', () => {
 
   it('IDX-70 pre-flight reports agy version, where its chats open, and sign-in (via `agy models`, never a sign-in flow)', async () => {
     const m = machine(['/nvm/bin/agy'], {}, false);
-    expect((await m.svc().check({ profileEnv: {} })).agy).toEqual({ path: '/nvm/bin/agy', version: '1.3.3', where: 'terminal', signedIn: false });
-    expect(m.agyRuns).toEqual(['/nvm/bin/agy --version', '/nvm/bin/agy models --output-format json']);
+    // IDX-275: a terminal-hosted agy is checked locally (`--version` only): `agy models` talks to Google, so it runs for a business chat only.
+    expect((await m.svc().check({ profileEnv: {} })).agy).toEqual({ path: '/nvm/bin/agy', version: '1.3.3', where: 'terminal' });
+    expect(m.agyRuns).toEqual(['/nvm/bin/agy --version']);
     const b = machine(['/nvm/bin/agy']);
     expect((await b.svc().check({ profileEnv: { IDX_AGY_ACCOUNT: 'business' } })).agy).toEqual({ path: '/nvm/bin/agy', version: '1.3.3', where: 'chat', signedIn: true });
     expect((await machine(['/nvm/bin/gemini']).svc().check({ profileEnv: {} })).agy).toBeUndefined();

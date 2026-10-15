@@ -11,7 +11,7 @@ import { loadMessages, loadSessions, loadUntilMessage } from './hydrate';
 import { modeForProject, pickMode, rememberMode } from './modes';
 import { type ChatSurface, surfaceForProject, usePrefs } from '../theme/prefs';
 import { chatTerminalTab } from '../chat/ChatTerminal';
-import { profileForProject, rememberProfile, sortProfiles } from './profiles';
+import { isAntigravity, profileForProject, rememberProfile, sortProfiles } from './profiles';
 import { preferredModel, rememberModel } from '../composer/modelPrefs';
 import { closePanelTab, type CloseStep, type FocusPane, nextClose } from './closeFocused';
 import { byPinRank, closesOnArchive, focusedProjectId, isListedProject, isQuickChat, isSandbox, nextAttention, poppedSession, projectChats, projectLabel, sessionLabel, selectActiveSessionId, stripOrder, windowPlaces } from './selectors';
@@ -46,6 +46,10 @@ export interface Actions {
   newSession(opts?: { as?: ChatSurface }): Promise<Session | null>;
   /** ticket 115: ⌥⌘T: a new Claude chat in this project, running the real `claude` CLI in a terminal. */
   newClaudeTerminal(): Promise<Session | null>;
+  /** ticket 275: opens Antigravity (agy) in a terminal chat for the draft's Antigravity account. Nothing is typed for the user. */
+  startAntigravity(): Promise<Session | null>;
+  /** ticket 275: ⌘K / New Antigravity chat: a draft on the last-used (else the built-in) Antigravity account, ready for Open Antigravity. */
+  newAntigravityChat(): Promise<void>;
   /** ticket 115: show this Claude chat as its terminal (the CLI resumes it; one writer at a time) in the chat column. */
   openChatTerminal(sessionId: string): Promise<void>;
   /**
@@ -408,7 +412,10 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   const createSession = async (opts: { as?: ChatSurface } = {}): Promise<Session | null> => {
     const s = get();
     if (!s.activeProjectId || !s.draft.profileId) return null;
-    const kind = s.profiles.find((p) => p.id === s.draft.profileId)?.provider ?? 'claude';
+    const draftProfile = s.profiles.find((p) => p.id === s.draft.profileId);
+    const kind = draftProfile?.provider ?? 'claude';
+    // ticket 275: an Antigravity chat starts in `ask` with no model flag, whatever a previous draft left in the chips.
+    const agy = isAntigravity(draftProfile);
     // ticket 115: Claude chats of a "Terminal" project open as the real CLI (Gemini chats keep the chat view).
     const inTerminal = kind === 'claude' && (opts.as ?? surfaceForProject(s.activeProjectId)) === 'terminal';
     try {
@@ -417,8 +424,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         profileId: s.draft.profileId,
         // Gemini parity: the session runs the draft profile's CLI (a Gemini profile → a Gemini session).
         kind,
-        permissionMode: s.draft.mode,
-        ...(s.draft.model ? { model: s.draft.model } : {}),
+        permissionMode: agy ? 'ask' : s.draft.mode,
+        ...(s.draft.model && !agy ? { model: s.draft.model } : {}),
         // ticket 115: no SDK process: the terminal's `claude --session-id` starts the conversation.
         ...(inTerminal ? { deferStart: true } : {}),
       });
@@ -437,6 +444,17 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       failSend("Couldn't start the chat")(e);
       return null;
     }
+  };
+
+  /** ticket 275: Home has no project to host the terminal, so a throwaway sandbox does (a quick chat, archived like any idle one). */
+  const startAntigravity = async (): Promise<Session | null> => {
+    if (!get().activeProjectId) {
+      const p = await client.call('project.createSandbox', {}).catch(fail("Couldn't open Antigravity"));
+      if (!p) return null;
+      set((st) => ({ projects: { ...st.projects, [p.id]: p } }));
+      await openProject(p.id);
+    }
+    return createSession({ as: 'chat' });
   };
 
   /** A CLI's own sign-in in a built-in terminal (in a new sandbox when no project is open: Home has none). */
@@ -848,6 +866,16 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     selectSession,
     newSession,
     newClaudeTerminal: () => newSession({ as: 'terminal' }),
+    startAntigravity,
+    newAntigravityChat: async () => {
+      const list = get().profiles.filter((p) => isAntigravity(p));
+      const last = usePrefs.getState().lastProfileId;
+      const pick = list.find((p) => p.id === last) ?? list[0];
+      if (!pick) return;
+      await newSession();
+      set((st) => ({ draft: { ...st.draft, profileId: pick.id, model: null } }));
+      rememberProfile(get().activeProjectId, pick.id);
+    },
     openChatTerminal,
     newChat,
     async bringProjectHere(projectId) {

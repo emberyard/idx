@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process'
+import { ANTIGRAVITY } from '@idx/protocol/config'
 import { agyBackend, geminiCliBackend, type GeminiBackend } from './backends.js'
 
 export type Which = (bin: string) => Promise<string | null>
@@ -26,6 +27,11 @@ export class GeminiBackendUnavailableError extends Error {
  * it still serves paid API keys. Subscription sign-in lives in Antigravity CLI `agy`.
  */
 export async function resolveGeminiBackend(env: Record<string, string>, which: Which): Promise<GeminiBackend> {
+  // IDX-275: an Antigravity account is agy, always (never the gemini CLI, whatever keys the shell exports).
+  if (env[ANTIGRAVITY.agentEnv] === ANTIGRAVITY.agentValue) {
+    if ((await which('agy')) !== null) return agyBackend
+    throw new GeminiBackendUnavailableError()
+  }
   if (env.GEMINI_API_KEY && (await which('gemini')) !== null) return geminiCliBackend
   if ((await which('agy')) !== null) return agyBackend
   throw new GeminiBackendUnavailableError()

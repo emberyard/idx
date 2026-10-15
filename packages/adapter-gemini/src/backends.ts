@@ -90,7 +90,8 @@ export const geminiCliBackend: GeminiBackend = {
 }
 
 export const agyBackend: GeminiBackend = {
-  id: 'agy', bin: 'agy', needsIdCapture: true, prompts: AGY_PATTERNS,
+  // IDX-275: no screen parsing for agy (terminal-only, passive status): the generic quiet-timer patterns are empty.
+  id: 'agy', bin: 'agy', needsIdCapture: true, prompts: GENERIC_PATTERNS,
   launch(o) {
     if (o.resumeId !== undefined) {
       assertUuid(o.resumeId)
