@@ -11,6 +11,7 @@ import { preload } from '../host/preload';
 import { AccountIcon, LocalBadge, MeteredBadge, StatusLine, UsageMeter, accountKind } from '../accounts/parts';
 import { autoLabel, rememberStatus, useAccountMeta, useAccountMetaFeed } from '../accounts/meta';
 import { SignInPanel } from '../accounts/SignInPanel';
+import { ShareSetup } from '../accounts/ShareSetup';
 import { CapabilityFold, UsageArea } from '../accounts/capabilities';
 import { AccountFolder, RetiredFolders } from '../accounts/AccountFolder';
 import { dropSignInsExcept, startSignIn, useSignIn } from '../accounts/signin';
@@ -237,6 +238,7 @@ function AddAccount({ onAdded, existing }: { onAdded(p: Profile): void; existing
   const [typedLabel, setTypedLabel] = useState<string | null>(null);
   const [values, setValues] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
+  const [share, setShare] = useState(true);
   const first = useRef<HTMLInputElement>(null);
   const addable = ACCOUNT_KINDS.filter((k) => ACCOUNT_KIND_INFO[k].addable);
   const info = ACCOUNT_KIND_INFO[kind];
@@ -255,7 +257,7 @@ function AddAccount({ onAdded, existing }: { onAdded(p: Profile): void; existing
     setBusy(true);
     try {
       const config = Object.fromEntries(Object.entries(values).filter(([, v]) => v.trim() !== ''));
-      const p = await client.call('account.create', { kind, label: name, config });
+      const p = await client.call('account.create', { kind, label: name, config, ...(ACCOUNTS.share.kinds.includes(kind) && !config.configDir && !config.geminiHome ? { sharing: share ? 'share' as const : 'clean' as const } : {}) });
       setOpen(false);
       reset();
       onAdded(p);
@@ -292,6 +294,12 @@ function AddAccount({ onAdded, existing }: { onAdded(p: Profile): void; existing
             {clash ? <span role="alert" data-testid="add-account-clash" className="text-warning-foreground">{ACCOUNTS.copy.duplicateName(clash.label)}</span> : null}
           </label>
           <ConfigFields kind={kind} values={values} onChange={(k, v) => setValues((cur) => ({ ...cur, [k]: v }))} />
+          {ACCOUNTS.share.kinds.includes(kind) && !values.configDir && !values.geminiHome ? (
+            <label className="flex cursor-pointer items-start gap-2 text-xs">
+              <input type="checkbox" className="mt-0.5 accent-primary" checked={share} onChange={(e) => setShare(e.target.checked)} aria-label={ACCOUNTS.share.copy.modes.share} />
+              <span className="flex flex-col gap-0.5"><span className="text-foreground">{ACCOUNTS.share.copy.modes.share}</span><span className="text-muted-foreground">{ACCOUNTS.share.copy.modeHint.share}</span></span>
+            </label>
+          ) : null}
           {kind === 'antigravity-google' ? <AntigravityTypeField values={values} onChange={(k, v) => setValues((cur) => ({ ...cur, [k]: v }))} /> : null}
           {FIELDS[kind].some((f) => f.secret) ? <SecretsNote status={secrets} /> : null}
           <div className="flex justify-end gap-2">
@@ -396,6 +404,7 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
           {sameEmailAs ? <span data-testid="account-same-email" className="text-xs text-muted-foreground">Same email as {sameEmailAs}. Each account keeps its own login, so this one still needs its own sign-in.</span> : null}
           {/* ticket 82: no usage bars for an account that is signed out or expired (they describe a login it no longer has). */}
           {status?.state === 'not-signed-in' || status?.state === 'expired' ? null : <UsageArea account={account} meter={<UsageMeter usage={usage} className="mt-1 max-w-md" />} />}
+          <ShareSetup account={account} onChanged={onChanged} />
           <CapabilityFold account={account} />
         </div>
         <div className="flex shrink-0 items-center gap-1">

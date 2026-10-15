@@ -282,4 +282,10 @@ export const migrations: readonly string[] = [
     last_used_at INTEGER
   );
   `,
+  // v19 (ticket 279): how an added account uses the user's own setup (share | clean | selected) and, for 'selected', which items.
+  // NULL = an account from before this: chat history only, until the user picks (nothing is linked or changed by the migration).
+  `
+  ALTER TABLE profiles ADD COLUMN sharing_mode TEXT;
+  ALTER TABLE profiles ADD COLUMN sharing_items TEXT;
+  `,
 ];

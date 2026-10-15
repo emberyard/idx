@@ -6,6 +6,7 @@ import { dirname, join, resolve } from 'node:path';
 import { detectGeminiAuth } from '@idx/adapter-gemini';
 import { revealPath } from '../files/reveal.js';
 import { folderExists, folderInUse } from './account-folders.js';
+import { applyShare, geminiDefaultsLayer, inspectShare, relink as relinkItem, type ShareMode, type ShareRow } from './share-setup.js';
 import { ACCOUNTS, ACCOUNT_KIND_INFO, ANTIGRAVITY, CLAUDE_CLI, DATA_PERMISSIONS, GEMINI_CLI, UNITS, type AccountKindId } from '@idx/protocol/config';
 import type { ModelOption } from '@idx/protocol/driver';
 import type { AccountConfig, AccountDetails, AccountDiagnosis, AccountFolderState, AccountStatus, AccountUsage, ModelInfo } from '@idx/protocol/schemas';
@@ -18,6 +19,7 @@ import { freshUsage, mergeRateLimit, type AccountMetaStore } from './account-met
 export interface AccountProbeResult { models: ModelOption[]; account?: Record<string, unknown> | undefined }
 export type AccountProbe = (launch: LaunchEnv) => Promise<AccountProbeResult>;
 export interface AccountModels { models: ModelInfo[]; source: 'cli' | 'configured' | 'acp' | 'cache' | 'none'; detail?: string | undefined; modes?: string[] | undefined }
+export interface AccountSharing { applicable: boolean; mode: ShareMode; selected: string[]; rows: Array<Omit<ShareRow, 'target'> & { target?: string | undefined }>; note?: string | undefined }
 export interface EndpointCheck { ok: boolean; url: string; status?: number | undefined; models: string[]; detail: string }
 export type FetchFn = (url: string, init: { method: string; headers: Record<string, string>; redirect: 'manual'; signal: AbortSignal }) =>
   Promise<{ status: number; text(): Promise<string> }>;
@@ -101,7 +103,7 @@ export class AccountService {
    * Makes an account's own CLI folder (0700), shares the user's chat history into it, and for Gemini names the auth
    * type in that folder's own settings file (the only file IDX writes there; never a token). Idempotent.
    */
-  async prepareFolder(a: { id: string; kind: AccountKindId; folder: string }): Promise<void> {
+  async prepareFolder(a: { id: string; kind: AccountKindId; folder: string; sharing?: { mode: ShareMode; selected: string[] } | undefined }): Promise<void> {
     await mkdir(a.folder, { recursive: true, mode: DATA_PERMISSIONS.dirMode });
     if (a.kind === 'antigravity-google') { await this.prepareAntigravityHome(a); return; }
     const authType = geminiAuthTypeFor(a.kind);
@@ -120,6 +122,44 @@ export class AccountService {
       if (!(await exists(target)) || (await exists(link))) continue;
       await symlink(target, link).catch((e: unknown) => this.d.log?.(`account ${a.id}: could not share ${sub}`, e));
     }
+    // Share my setup (ticket 279): links to the user's own config, by reference. Only for a folder the app made.
+    if (a.sharing && ACCOUNTS.share.kinds.includes(a.kind)) {
+      await applyShare({ provider: ACCOUNT_KIND_INFO[a.kind].provider, folder: a.folder, sourceRoot: userDir, mode: a.sharing.mode, selected: a.sharing.selected })
+        .catch((e: unknown) => this.d.log?.(`account ${a.id}: could not apply Share my setup`, e));
+    }
+  }
+
+  /** Ticket 279: "What this account inherits": each item as Linked, Own copy, Not shared or Missing at source (nothing is changed). */
+  async sharing(id: string): Promise<AccountSharing> {
+    this.#mustExist(id);
+    const p = this.d.profiles.get(id);
+    const cur = this.d.profiles.sharing(id);
+    if (!cur || !p.folder) return { applicable: false, mode: ACCOUNTS.share.legacyMode, selected: [], rows: [], note: ACCOUNTS.share.copy.reasonDefaultOnly };
+    const claude = p.provider === 'claude';
+    const sourceRoot = claude ? this.d.profiles.defaultClaudeDir() : this.d.profiles.defaultGeminiHome();
+    const rows = await inspectShare({ provider: claude ? 'claude' : 'gemini', folder: p.folder, sourceRoot, mode: cur.mode, selected: cur.selected });
+    if (!claude) {
+      const layer = geminiDefaultsLayer({ sourceRoot, mode: cur.mode, selected: cur.selected });
+      rows.push({ ...layer.row, target: p.folder });
+    }
+    return { applicable: true, mode: cur.mode, selected: cur.selected, rows };
+  }
+
+  async setSharing(id: string, mode: ShareMode, selected: string[]): Promise<AccountSharing> {
+    this.#mustExist(id);
+    await this.d.profiles.setSharing(id, mode, selected);
+    return this.sharing(id);
+  }
+
+  /** Ticket 279: put one link back. A file the CLI or the user put there is only replaced when asked, and is kept as a backup. */
+  async relinkShare(id: string, item: string, replace: boolean): Promise<AccountSharing> {
+    this.#mustExist(id);
+    const p = this.d.profiles.get(id);
+    const cur = this.d.profiles.sharing(id);
+    if (!cur || !p.folder) throw new Error(ACCOUNTS.share.copy.reasonDefaultOnly);
+    const claude = p.provider === 'claude';
+    await relinkItem({ provider: claude ? 'claude' : 'gemini', folder: p.folder, sourceRoot: claude ? this.d.profiles.defaultClaudeDir() : this.d.profiles.defaultGeminiHome(), mode: cur.mode, selected: cur.selected }, item, replace, this.d.now());
+    return this.sharing(id);
   }
 
   /**

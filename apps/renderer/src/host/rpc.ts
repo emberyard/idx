@@ -15,8 +15,8 @@ export type {
 } from '@idx/protocol/schemas';
 import type { View } from '@idx/protocol/schemas';
 export type { View };
-import type { AccountFolderState, RetiredFolder, AccountConfig, AccountDetails, AccountDiagnosis, AccountKind, AccountStatus, AccountUsage, Activity, Attention, ClaudeCheck, ClaudeDefaults, FileDiff, HostSettings, McpServer, Message, ModelInfo, Permission, PermissionDecision, PermissionMode, PhoneState, Profile, Project, SecretsStatus, Session, SessionSearchHit, ShellEnvStatus, SlashCommand, TerminalChat, GeminiCheck, YantraProject, RunningProcesses, RunningProcess, ReleaseResult } from '@idx/protocol/schemas';
-export type { AccountFolderState, RetiredFolder, RunningProcesses, RunningProcess, ReleaseResult, AccountConfig, AccountDetails, AccountDiagnosis, AccountKind, AccountStatus, AccountUsage, ClaudeCheck, ClaudeDefaults, McpServer, PhoneState, SecretsStatus, SessionSearchHit, ShellEnvStatus, TerminalChat, GeminiCheck, YantraProject };
+import type { AccountSharing, AccountFolderState, RetiredFolder, AccountConfig, AccountDetails, AccountDiagnosis, AccountKind, AccountStatus, AccountUsage, Activity, Attention, ClaudeCheck, ClaudeDefaults, FileDiff, HostSettings, McpServer, Message, ModelInfo, Permission, PermissionDecision, PermissionMode, PhoneState, Profile, Project, SecretsStatus, Session, SessionSearchHit, ShellEnvStatus, SlashCommand, TerminalChat, GeminiCheck, YantraProject, RunningProcesses, RunningProcess, ReleaseResult } from '@idx/protocol/schemas';
+export type { AccountSharing, AccountFolderState, RetiredFolder, RunningProcesses, RunningProcess, ReleaseResult, AccountConfig, AccountDetails, AccountDiagnosis, AccountKind, AccountStatus, AccountUsage, ClaudeCheck, ClaudeDefaults, McpServer, PhoneState, SecretsStatus, SessionSearchHit, ShellEnvStatus, TerminalChat, GeminiCheck, YantraProject };
 
 /** Wire layout (A's loose object) plus the renderer's remembered panel tab. */
 export type PanelLayout = WirePanelLayout & {
@@ -217,7 +217,7 @@ export interface RpcMap {
   /** Sets (null clears) one env var; returns the profile with every value masked. */
   'profile.setEnv': { params: { profileId: string; name: string; value: string | null }; result: Profile };
   /** ticket 68 Accounts (a profile with a kind). Secret config fields come back masked. */
-  'account.create': { params: { kind: AccountKind; label: string; config?: Partial<AccountConfig> }; result: Profile };
+  'account.create': { params: { kind: AccountKind; label: string; config?: Partial<AccountConfig>; sharing?: 'share' | 'clean' | 'selected' }; result: Profile };
   /** `config`: a value sets a field, null clears it, absent keeps it. */
   'account.update': { params: { id: string; label?: string; config?: Record<string, string | null> }; result: Profile };
   'account.delete': { params: { id: string }; result: void };
@@ -227,6 +227,9 @@ export interface RpcMap {
   'account.lastStatus': { params: Empty; result: AccountStatus[] };
   /** ticket 274: Diagnose (no secrets). */
   'account.diagnose': { params: { id: string }; result: AccountDiagnosis };
+  'account.sharing': { params: { id: string }; result: AccountSharing };
+  'account.setSharing': { params: { id: string; mode: 'share' | 'clean' | 'selected'; selected?: string[] }; result: AccountSharing };
+  'account.relinkShare': { params: { id: string; item: string; replace?: boolean }; result: AccountSharing };
   'account.revealFolder': { params: { id: string }; result: { ok: true } };
   'account.folderState': { params: { id: string }; result: AccountFolderState };
   'account.retiredFolders': { params: Record<string, never>; result: RetiredFolder[] };

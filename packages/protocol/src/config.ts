@@ -2891,6 +2891,71 @@ export const ACCOUNTS = {
    * Rules: Remove from IDX never deletes the folder or the Keychain item; "Also delete files" is separate, off the main path,
    * needs the account name typed, refuses a folder a CLI may be using, and never runs by itself.
    */
+  /**
+   * ticket 279 "Share my setup": an added sign-in account can use the user's own instructions, skills, agents, commands, rules
+   * and settings BY REFERENCE (a link back to the default folder), so a new account does not feel empty. Chat history is
+   * linked as before (`claudeSharedSubdirs`). Sign-in, trust, usage and `.claude.json` stay per account and are never shared
+   * (design: Confluence IDX "Account folders and shared setup", 2.4). The default folder is only ever READ.
+   */
+  share: {
+    modes: ['share', 'clean', 'selected'] as const,
+    /** The account kinds that get a folder of their own and can share (an adopted folder is used as it is, and does not). */
+    kinds: ['claude-subscription', 'gemini-google'] as readonly AccountKindId[],
+    /** What a pre-existing account is, until the user picks one (design section 7: only chat history is linked). */
+    legacyMode: 'clean' as const,
+    /** Claude Code config folder items (docs: code.claude.com/docs/en/claude-directory, read 15 Oct 2026). */
+    claude: [
+      { id: 'claudeMd', rel: 'CLAUDE.md', type: 'file', label: 'Your instructions (CLAUDE.md)' },
+      { id: 'rules', rel: 'rules', type: 'dir', label: 'Rules' },
+      { id: 'skills', rel: 'skills', type: 'dir', label: 'Skills' },
+      { id: 'agents', rel: 'agents', type: 'dir', label: 'Agents' },
+      { id: 'commands', rel: 'commands', type: 'dir', label: 'Commands' },
+      { id: 'keybindings', rel: 'keybindings.json', type: 'file', label: 'Key bindings' },
+      { id: 'settings', rel: 'settings.json', type: 'file', label: 'Settings', guarded: true },
+    ] as ReadonlyArray<{ id: string; rel: string; type: 'file' | 'dir'; label: string; guarded?: boolean }>,
+    /** Gemini home items (under `.gemini/`); the settings go through the documented system-defaults layer, never a link. */
+    gemini: [
+      { id: 'geminiMd', rel: '.gemini/GEMINI.md', type: 'file', label: 'Your instructions (GEMINI.md)' },
+      { id: 'extensions', rel: '.gemini/extensions', type: 'dir', label: 'Extensions' },
+    ] as ReadonlyArray<{ id: string; rel: string; type: 'file' | 'dir'; label: string; guarded?: boolean }>,
+    geminiSettingsItem: { id: 'settingsLayer', rel: '.gemini/settings.json', label: 'Settings (as defaults)' },
+    /** Gemini CLI configuration docs: the lowest-precedence "system defaults" file; the user file of the account sits above it. */
+    geminiSystemDefaultsEnv: 'GEMINI_CLI_SYSTEM_DEFAULTS_PATH',
+    /**
+     * A settings file is shared only when NO key at any depth could carry a credential or run one. Checked by KEY NAME only
+     * (values are never read out). Design list: env, apiKeyHelper, awsAuthRefresh, forceLogin*; the pattern widens it on purpose.
+     */
+    riskyKeys: ['env', 'apiKeyHelper', 'awsAuthRefresh', 'awsCredentialExport', 'gcpAuthRefresh'] as readonly string[],
+    riskyKeyPattern: /^forceLogin|key|token|secret|password|credential|helper|refresh|export/i,
+    copy: {
+      heading: 'Shares with your setup',
+      modes: { share: 'Share my setup', clean: 'Start clean', selected: 'Choose what to share' } as Record<'share' | 'clean' | 'selected', string>,
+      modeHint: {
+        share: 'Uses your instructions, skills, agents and commands by reference. Nothing is copied; change them once and every account sees it.',
+        clean: 'Only chat history is shared. Right for a work or client account that must not see your personal setup.',
+        selected: 'Pick the items below.',
+      } as Record<'share' | 'clean' | 'selected', string>,
+      legacy: 'Chat history only',
+      inherits: 'What this account inherits',
+      states: { linked: 'Linked', own: 'Own copy', 'not-shared': 'Not shared', missing: 'Missing at source', 'copy-clean': 'Own copy, risky keys left out' } as Record<string, string>,
+      stateHint: {
+        linked: 'Points at your own file or folder.',
+        own: 'This account has its own file here; it is never overwritten.',
+        'not-shared': 'Not used by this account.',
+        missing: 'You have none of these yet.',
+        'copy-clean': 'Your settings hold keys that can carry a sign-in, so a copy without them is used. It will not follow later changes.',
+        broken: 'The link is gone. Re-link puts it back.',
+      } as Record<string, string>,
+      relink: 'Re-link',
+      replaceWithLink: 'Use a link instead (keeps a backup)',
+      settingsRisky: (keys: string) => `Not linked: your settings hold ${keys}, which can carry a sign-in.`,
+      settingsUnreadable: 'Not linked: your settings file could not be read as JSON.',
+      reasonDefaultOnly: 'Only for accounts with a folder made by the app.',
+      geminiLayerOn: 'Your Gemini settings apply as defaults; this account keeps its own sign-in choice.',
+      geminiLayerRisky: (keys: string) => `Settings not shared: ${keys} can carry a sign-in.`,
+      geminiLayerUnconfirmed: 'Whether servers and hooks from your settings load for this account is not confirmed yet.',
+    },
+  },
   folder: {
     origins: ['idx-made', 'adopted'] as const,
     /**
