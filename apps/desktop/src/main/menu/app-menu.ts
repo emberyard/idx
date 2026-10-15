@@ -158,6 +158,12 @@ export function buildAppMenuTemplate(d: AppMenuDeps): MenuItemConstructorOptions
         sc('column.prev'),
         sc('column.next'),
         sep,
+        // ticket 298: move the focused row, column or tab (the keys and commands come from the shortcut table).
+        sc('sidebar.moveUp'),
+        sc('sidebar.moveDown'),
+        sc('tab.moveLeft'),
+        sc('tab.moveRight'),
+        sep,
         ...SLOTS.map((n): MenuItemConstructorOptions => ({ label: `Project ${n}`, accelerator: shortcutAccelerator(projectSlotKeys(n)), click: () => d.send(`select-project-${n}`) })),
       ],
     },

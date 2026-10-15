@@ -19,7 +19,7 @@ export const failed = (e: unknown): Load => ({ status: 'error', error: errorMess
 
 /** ticket 112: 'chats' = the in-window All chats page of a project (or of quick chats); non-modal, ⌘W / Esc go back. */
 export type View = 'chat' | 'settings' | 'chats' | 'archive';
-export { DEFAULT_NAV, navFromSaved, type HomeSort, type NavState } from './nav';
+export { DEFAULT_NAV, navFromSaved, type HomeSort, type ManualOrder, type NavState } from './nav';
 
 export type SettingsSection = 'general' | 'permissions' | 'appearance' | 'profiles' | 'connections' | 'shortcuts' | 'archive' | 'data' | 'diagnostics' | 'about' | 'notices';
 export interface QueuedPrompt { id: string; text: string; attachments: AttachmentRef[] }

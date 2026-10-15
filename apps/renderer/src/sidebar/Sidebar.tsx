@@ -35,7 +35,7 @@ function NavItem({ icon, label, keys, current, onClick }: { icon: ReactNode; lab
 }
 
 /**
- * ticket 295 sidebar (design: Confluence, How it works > Sidebar navigation). Top to bottom: Home and New chat, NEEDS YOU
+ * ticket 295 sidebar (design: Confluence: How it works > Sidebar navigation). Top to bottom: Home and New chat, NEEDS YOU
  * (only when a chat in any project waits), THIS PROJECT (the one in front: pinned and recent chats, New chat), OTHER PROJECTS
  * (one closed line each, a fold; "Projects" when none is in front), QUICK CHATS (a fold), then Archived, Settings and Shortcuts.
  * A project's own window (ticket 76) swaps Home / New chat for a switcher (the project's name opens the project browser) and
