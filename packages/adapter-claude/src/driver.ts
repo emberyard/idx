@@ -140,6 +140,9 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     if (this.#providerSessionId === undefined) this.#adoptProviderSessionId(opts.providerSessionId);
   }
 
+  /** IDX-199: the CLI folds a message sent mid-turn into the running turn. */
+  readonly midTurnInput = true;
+
   async send(input: SendInput): Promise<{ messageId: string }> {
     this.#requireLive('send');
     if (input.redirect === true && this.#busy) await this.interrupt();
@@ -154,15 +157,18 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     // interrupted that turn, so its message starts the next one instead and is not shown as queued.
     // After a Stop/redirect the interrupted turn is ending: this message starts the next turn, it is not folded in.
     const queued = this.#turnActive && input.redirect !== true && !this.#interrupted;
+    // IDX-199 Send now: the CLI cuts the reply being written and takes this next (a running tool finishes first, an open approval
+    // is dismissed, never approved). 'next' (Send) waits for the next step instead and is read in the same turn.
+    const sendNow = queued && input.now === true;
     for (const notice of this.#deferredNotices.splice(0)) this.events.emit('message', { ...notice, ts: this.#now() });
-    const msg: DriverMessage = { id, sessionId: this.sessionId, role: 'user', parts, ts: this.#now(), ...(queued ? { queued: true } : {}) };
+    const msg: DriverMessage = { id, sessionId: this.sessionId, role: 'user', parts, ts: this.#now(), ...(queued ? { queued: true, queuedAs: sendNow ? 'now' as const : 'next' as const } : {}) };
     this.events.emit('message', msg);
     this.#pendingCheckpoints.push(id);
     if (!this.#busy) this.#turnStartedAt = this.#now();
     this.#undelivered.set(id, { message: msg, queued });
     // A permission prompt that is still open keeps the chat on "needs you" (a queued note doesn't answer it).
     if (this.#broker.pendingCount === 0) this.#setStatus({ status: 'working' });
-    live.input.push(queued ? { ...message, priority: CLAUDE_PARITY.queuedPriority } : message);
+    live.input.push(queued ? { ...message, priority: sendNow ? CLAUDE_PARITY.sendNowPriority : CLAUDE_PARITY.queuedPriority } : message);
     return { messageId: id };
   }
 
@@ -526,7 +532,7 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     }
     if (delivered !== undefined) {
       this.#undelivered.delete(deliveredId);
-      if (delivered.queued) this.events.emit('message', { ...delivered.message, queued: undefined, ts: this.#now() });
+      if (delivered.queued) this.events.emit('message', { ...delivered.message, queued: undefined, queuedAs: undefined, ts: this.#now() });
     }
     this.#clearIdleTimer();
     if (!this.#turnActive) {

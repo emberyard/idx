@@ -1,7 +1,7 @@
 import { CLAUDE_CLI, GEMINI_CLI, LIFECYCLE, RENDERER, REWIND } from '#config';
 import { markChatSwitch } from '../obs/obs';
 import type { Project, RewindMode, RewindResult, Session } from '../host/rpc';
-import type { AttachmentRef, HostClient, PanelTab, PermissionAnswerExtra, PermissionDecision, PermissionMode, PhoneState, TerminalChat } from '../host/rpc';
+import type { AttachmentRef, HostClient, PanelTab, PermissionAnswerExtra, PermissionDecision, PermissionMode, PhoneState, SendDelivery, TerminalChat } from '../host/rpc';
 import { type DockedView, preload, type ViewSpec } from '../host/preload';
 import { claudeNotFoundDetail, cliNotFound } from '../host/client';
 import { plural } from '../lib/format';
@@ -19,7 +19,8 @@ import type { ResizablePart } from '../shell/layout';
 import { columnsFromSaved, columnsOf, columnsToSaved, reconcileColumns, visibleSlots, withChatInColumn, withoutColumn } from './columns';
 import type { BrowserSpec, ClosedEntry, DiffTarget, Draft, IdxStore, NavState, PaletteScope, SettingsSection, TerminalTab } from './store';
 
-export type SendMode = 'send' | 'queue' | 'redirect';
+/** ticket 199: 'queue' = Send mid-turn (folded in at the next step), 'now' = Send now (cuts the reply being written), 'redirect' = stop, then send. */
+export type SendMode = 'send' | 'queue' | 'now' | 'redirect';
 /**
  * ticket 46: whether a prompt left the composer. When it did not, the composer puts it back (a prompt is never lost);
  * `cliMissing` = the host found no Claude Code (or, Gemini parity, no Gemini CLI), shown inline with install / set-path actions instead of a toast.
@@ -503,10 +504,10 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     const { [sessionId]: _was, ...rest } = s.sending;
     return { sending: n > 0 ? { ...rest, [sessionId]: n } : rest };
   });
-  const sendNow = async (sessionId: string, text: string, attachments: AttachmentRef[]) => {
+  const sendNow = async (sessionId: string, text: string, attachments: AttachmentRef[], delivery?: SendDelivery) => {
     bumpSending(sessionId, 1);
     try {
-      await client.call('session.send', { sessionId, text, attachments });
+      await client.call('session.send', { sessionId, text, attachments, ...(delivery ? { delivery } : {}) });
       if (get().claudeNotice) set({ claudeNotice: null });
       return true;
     } catch (e) {
@@ -532,11 +533,16 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       sessionId = created.id;
     }
 
-    const working = get().sessions[sessionId]?.status === 'working';
+    const status = get().sessions[sessionId]?.status;
+    const working = status === 'working';
+    // ticket 199: a chat waiting on an approval or a question is mid-turn too: the agent holds the message until it is answered.
+    const midTurn = working || status === 'needs_you';
     // ticket 63: 'queue' (Enter mid-turn) goes straight to the host, which folds it into the running turn at the next tool
     // boundary like the terminal does; until then it shows as a queued bubble (Message.queued) that can be edited or cancelled.
+    // ticket 199: 'now' (Send now) is cut-and-send in one request; 'redirect' stops the turn first and tells the host so.
     if (working && mode === 'redirect') await client.call('session.interrupt', { sessionId, redirect: true }).catch(fail("Couldn't interrupt"));
-    return (await sendNow(sessionId, text, attachments)) ? { sent: true } : notSent();
+    const delivery: SendDelivery | undefined = midTurn && mode === 'now' ? 'now' : working && mode === 'redirect' ? 'redirect' : undefined;
+    return (await sendNow(sessionId, text, attachments, delivery)) ? { sent: true } : notSent();
   };
 
 

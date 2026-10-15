@@ -1,12 +1,14 @@
 import type { Message } from '../host/rpc';
 
-export type KeyIntent = 'send' | 'queue' | 'redirect' | 'history-prev' | 'history-next' | 'none';
+export type KeyIntent = 'send' | 'queue' | 'now' | 'redirect' | 'history-prev' | 'history-next' | 'none';
 export interface KeyCtx { working: boolean; menuOpen: boolean; caretAtStart: boolean; caretAtEnd: boolean; empty: boolean; browsingHistory: boolean }
 
-export function keyIntent(e: { key: string; shiftKey: boolean; metaKey: boolean; isComposing: boolean }, c: KeyCtx): KeyIntent {
+export function keyIntent(e: { key: string; shiftKey: boolean; metaKey: boolean; isComposing: boolean; ctrlKey?: boolean }, c: KeyCtx): KeyIntent {
   if (e.isComposing || c.menuOpen) return 'none';
   if (e.key === 'Enter' && !e.shiftKey) {
     if (e.metaKey) return c.working ? 'redirect' : 'send';
+    // ticket 199: ⌃↵ is the claude CLI's own "send now" key; on an idle chat it is just Send.
+    if (e.ctrlKey) return c.working ? 'now' : 'send';
     return c.working ? 'queue' : 'send';
   }
   if (e.key === 'ArrowUp' && c.caretAtStart && (c.empty || c.browsingHistory)) return 'history-prev';

@@ -16,7 +16,7 @@ const DEFAULTS: Partial<Record<keyof RpcMap, unknown>> = {
   'window.list': [], 'view.list': [], 'profile.list': [], 'host.version': { version: '0.0.0-test' },
   'settings.get': { sandboxCleanupDays: 0 }, 'session.search': [], 'secrets.status': { state: 'keychain', sealed: false, keyRequested: false },
   'claude.defaults': { permissionMode: null, remoteControlAtStartup: false, showThinkingSummaries: true },
-  'shellEnv.status': null, 'session.terminalChats': [], 'session.phoneState': { status: 'off' }, 'session.cancelQueued': { cancelled: true },
+  'shellEnv.status': null, 'session.terminalChats': [], 'session.phoneState': { status: 'off' }, 'session.cancelQueued': { cancelled: true }, 'session.takeReturned': [],
   'account.models': { models: [], source: 'none' }, 'account.usage': [], 'account.details': [],
   'trust.folder': { claude: 'skipped', gemini: 'skipped' }, 'trust.rules': { rules: [] }, 'permissions.macos': { platform: 'darwin', fullDisk: 'unknown' }, 'permissions.openPane': { ok: true }, 'approvals.focus': { ok: true }, 'approvals.log': { entries: [], alwaysAsk: [] },
   'yantra.detect': { found: false }, 'yantra.projects': { found: false, projects: [] },

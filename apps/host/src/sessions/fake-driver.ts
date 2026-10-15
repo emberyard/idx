@@ -18,6 +18,8 @@ export interface FakeDriverOptions {
   now?: (() => number) | undefined;
   /** IDX-227: every sent prompt is a file checkpoint (its id = the message id) and `edit <path>` snapshots the old bytes, so `rewindFiles` really restores them (hidden harness, tests). */
   checkpoints?: boolean | undefined;
+  /** IDX-199: whether the fake agent takes a message while a turn runs (default: a Claude-kind fake does, a Gemini-kind one does not). */
+  midTurn?: boolean | undefined;
 }
 
 /** `IDX_FAKE_DRIVER=1` dev runs: a small synthetic `/` menu so the composer can be exercised without the CLI. */
@@ -61,7 +63,8 @@ export class FakeDriver implements SessionDriver {
   private readonly holdPrefix: string | undefined;
   /** IDX-221: a held turn is running; messages sent meanwhile wait here (queued) until it is stopped. */
   private held = false;
-  private readonly heldQueue: Array<{ id: string; parts: Part[] }> = [];
+  private readonly heldQueue: Array<{ id: string; parts: Part[]; now: boolean }> = [];
+  readonly midTurnInput: boolean;
   private heldToolId = '';
   /** Permissions asked by a permission-prefix prompt: answering one finishes that turn (like a real tool run). */
   private readonly finishOnAnswer = new Set<string>();
@@ -89,6 +92,7 @@ export class FakeDriver implements SessionDriver {
     this.holdPrefix = opts.holdPrefix;
     this.now = opts.now ?? Date.now;
     this.checkpointsOn = opts.checkpoints === true;
+    this.midTurnInput = opts.midTurn ?? this.kind === 'claude';
   }
 
   get status(): SessionStatus {
@@ -123,9 +127,34 @@ export class FakeDriver implements SessionDriver {
       { type: 'text', text: input.text },
       ...(input.imagePaths ?? []).map((path): Part => ({ type: 'image', path })),
     ];
-    if (this.held) {
-      this.heldQueue.push({ id, parts });
-      this.events.emit('message', { id, sessionId: this.sessionId, role: 'user', parts, ts: this.now(), queued: true });
+    if (this.held && input.now === true) {
+      // IDX-199 Send now: the fake CLI cuts the held turn (its tool "finishes" cleanly, nothing is killed) and runs this next.
+      this.held = false;
+      this.events.emit('message', {
+        id: `tool:${this.heldToolId}`, sessionId: this.sessionId, role: 'tool', ts: this.now(),
+        parts: [{ type: 'tool_result', id: this.heldToolId, output: 'slept', isError: false }],
+      });
+      this.setStatus({ status: 'idle' });
+      const next = [...this.heldQueue.splice(0), { id, parts, now: true }];
+      this.setStatus({ status: 'working' });
+      for (const q of next) this.events.emit('message', { id: q.id, sessionId: this.sessionId, role: 'user', parts: q.parts, ts: this.now() });
+      this.events.emit('message', { id: `a-${randomUUID()}`, sessionId: this.sessionId, role: 'assistant', parts: [{ type: 'text', text: `echo: ${input.text}` }], ts: this.now() });
+      this.setStatus({ status: 'done', attention: 'done' });
+      return { messageId: id };
+    }
+    // A running turn (held) or an open approval/question: the fake CLI queues the message and reads it after the step.
+    if (this.midTurnInput && (this.held || this.pending.size > 0)) {
+      if (input.now === true && this.pending.size > 0) {
+        // Send now with an approval open: the CLI dismisses the card (never approves it) and runs the message next.
+        for (const pid of [...this.pending]) { this.pending.delete(pid); this.finishOnAnswer.delete(pid); this.events.emit('permissionResolved', { id: pid, resolvedAs: 'cancelled' }); }
+        this.setStatus({ status: 'working' });
+        this.events.emit('message', { id, sessionId: this.sessionId, role: 'user', parts, ts: this.now() });
+        this.events.emit('message', { id: `a-${randomUUID()}`, sessionId: this.sessionId, role: 'assistant', parts: [{ type: 'text', text: `echo: ${input.text}` }], ts: this.now() });
+        this.setStatus({ status: 'done', attention: 'done' });
+        return { messageId: id };
+      }
+      this.heldQueue.push({ id, parts, now: false });
+      this.events.emit('message', { id, sessionId: this.sessionId, role: 'user', parts, ts: this.now(), queued: true, queuedAs: 'next' });
       return { messageId: id };
     }
     this.events.emit('message', { id, sessionId: this.sessionId, role: 'user', parts, ts: this.now() });
@@ -204,6 +233,8 @@ export class FakeDriver implements SessionDriver {
     this.events.emit('permissionResolved', { id: permissionId, resolvedAs: answer.decision });
     if (this.pending.size === 0) this.setStatus({ status: 'working' });
     if (this.finishOnAnswer.delete(permissionId) && this.pending.size === 0) {
+      // What was typed while the card was open is read right after the answer, in the same turn (nothing was approved by typing).
+      for (const q of this.heldQueue.splice(0)) this.events.emit('message', { id: q.id, sessionId: this.sessionId, role: 'user', parts: q.parts, ts: this.now() });
       this.events.emit('message', { id: `a-${randomUUID()}`, sessionId: this.sessionId, role: 'assistant', parts: [{ type: 'text', text: `permission ${answer.decision}` }], ts: this.now() });
       this.setStatus({ status: 'done', attention: 'done' });
     }
@@ -312,6 +343,9 @@ export class FakeDriver implements SessionDriver {
 
   /** Simulates the provider process dying: `failure`, then an error status. */
   crash(message: string): void {
+    // Like the real driver: messages the CLI had not read die with it.
+    for (const q of this.heldQueue.splice(0)) this.events.emit('messageRemoved', { id: q.id });
+    this.held = false;
     this.events.emit('failure', { message });
     this.setStatus({ status: 'error', attention: 'error', detail: message });
   }

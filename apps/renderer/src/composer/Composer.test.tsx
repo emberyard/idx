@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { act, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { SENDING } from '#config';
 import { makeMessage, makePermission, makeProject, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { Composer } from './Composer';
@@ -59,7 +60,7 @@ describe('Composer', () => {
   });
   it('ticket 63: Enter while working sends to the host at once (it queues the message into the running turn)', async () => {
     const { user, store, client } = renderWithIdx(<Composer />, { state: state('working') });
-    expect(screen.getByText(/to queue/)).toBeInTheDocument();
+    expect(screen.getByText(/send now/)).toBeInTheDocument();
     await user.type(screen.getByRole('textbox', { name: 'Message' }), 'later{Enter}');
     expect(methods(client.calls)).toEqual(['session.send']);
     expect(client.calls.at(-1)?.params).toEqual({ sessionId: 's1', text: 'later', attachments: [] });
@@ -105,11 +106,11 @@ describe('Composer', () => {
     await user.hover(screen.getByRole('button', { name: 'Stop' }));
     expect(await screen.findByRole('tooltip')).toHaveTextContent('Stop (⌘.) · Esc asks first');
   });
-  it('Stop stays visible while you type during a turn, beside a Queue button', async () => {
+  it('Stop stays visible while you type during a turn, beside Send now and Send buttons', async () => {
     const { user, client } = renderWithIdx(<Composer />, { state: state('working') });
     await user.type(screen.getByRole('textbox', { name: 'Message' }), 'next');
     expect(screen.getByRole('button', { name: 'Stop' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Queue' }));
+    await user.click(screen.getByRole('button', { name: 'Send' }));
     expect(methods(client.calls)).toEqual(['session.send']);
     await user.click(screen.getByRole('button', { name: 'Stop' }));
     expect(methods(client.calls)).toEqual(['session.send', 'session.interrupt']);
@@ -121,11 +122,11 @@ describe('Composer', () => {
     await user.keyboard('{ArrowUp}');
     expect(box).toHaveValue('earlier prompt');
   });
-  it('is disabled while a permission is pending', () => {
+  it('ticket 199: stays typeable while a permission is pending (the message is held for after the answer)', () => {
     renderWithIdx(<Composer />, { state: state('working', { permissions: { s1: [makePermission({ sessionId: 's1' })] } }) });
     const box = screen.getByRole('textbox', { name: 'Message' });
-    expect(box).toBeDisabled();
-    expect(box).toHaveAttribute('placeholder', 'Answer the request above to continue');
+    expect(box).toBeEnabled();
+    expect(box).toHaveAttribute('placeholder', SENDING.waitingPlaceholder);
   });
   it('the composer slab shows a focus ring while the message box has focus', () => {
     renderWithIdx(<Composer />, { state: state('idle') });

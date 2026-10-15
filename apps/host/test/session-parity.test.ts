@@ -96,9 +96,14 @@ describe('IDX-63 queued messages', () => {
     d.events.emit('message', { id: 'q1', sessionId: s.id, role: 'user', parts: [{ type: 'text', text: 'also' }], ts: 5, queued: true });
     const shown = env.eventsOf('session.event').map((e) => e.event).filter((e) => e.type === 'message');
     expect(shown.at(-1)).toMatchObject({ message: { id: 'q1', queued: true } });
-    expect(env.sessions.messages(s.id).messages.some((m) => m.id === 'q1')).toBe(false);
+    // Not a stored message (the database never holds it); ticket 199: a reload still shows it, as waiting, from the outbox.
+    const store = (env.sessions as unknown as { store: { listMessages(id: string, o: object): Array<{ id: string }> } }).store;
+    expect(store.listMessages(s.id, { limit: 100 }).some((m) => m.id === 'q1')).toBe(false);
+    expect(env.sessions.messages(s.id).messages.filter((m) => m.id === 'q1')).toEqual([expect.objectContaining({ queued: true, heldBy: 'cli' })]);
     d.events.emit('messageRemoved', { id: 'q1' });
-    expect(env.eventsOf('session.event').map((e) => e.event).at(-1)).toEqual({ type: 'message_removed', messageId: 'q1' });
+    expect(env.eventsOf('session.event').map((e) => e.event)).toContainEqual({ type: 'message_removed', messageId: 'q1' });
+    // ticket 199: a removal the user did not ask for (the CLI dropped it) is handed back, never silently lost.
+    expect(env.eventsOf('session.event').map((e) => e.event).at(-1)).toMatchObject({ type: 'message_returned', message: { id: 'q1', text: 'also' } });
     d.events.emit('message', { id: 'q2', sessionId: s.id, role: 'user', parts: [{ type: 'text', text: 'later' }], ts: 6 });
     expect(env.sessions.messages(s.id).messages.some((m) => m.id === 'q2')).toBe(true);
   });
