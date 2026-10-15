@@ -10,6 +10,7 @@ import { PermissionCard } from './PermissionCard';
 import { ChatLinksProvider } from './ChatLinks';
 import { ProjectRootContext } from './ToolStep';
 import { FoldScopeContext } from '../ui/Fold';
+import { DetailLevelContext, useChatDetailLevel } from './detailLevel';
 import { useReadingWidth } from '../lib/readingWidth';
 import { AsyncBoundary, EmptyState, SkeletonList } from '../ui';
 import { paintMatches } from './find';
@@ -28,6 +29,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
   const pending = useIdx((s) => (sessionId ? s.permissions[sessionId] ?? EMPTY_PERMISSIONS : EMPTY_PERMISSIONS));
   const working = useIdx((s) => (sessionId ? s.sessions[sessionId]?.status === 'working' : false));
   const width = useReadingWidth();
+  const { level } = useChatDetailLevel(sessionId);
   // ticket 217: a pending card takes keyboard focus and the 1/2/3 keys only in the focused column.
   const focused = useChatFocused();
   const history = useIdx((s) => (sessionId ? s.history[sessionId] ?? NO_HISTORY : NO_HISTORY));
@@ -95,6 +97,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
       ) : null}
       <ProjectRootContext.Provider value={project?.path ?? ''}>
       <FoldScopeContext.Provider value={sessionId}>
+      <DetailLevelContext.Provider value={level}>
       <ChatLinksProvider projectId={project?.id ?? null} root={project?.path ?? ''}>
       <div ref={logRef} role="log" aria-label="Transcript" aria-live="polite" className={cn('mx-auto flex w-full flex-col gap-transcript px-gutter pb-8 pt-6 [overflow-anchor:none]', width)}>
         <h2 className="sr-only">Transcript</h2>
@@ -103,6 +106,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
         {pending.map((p, i) => <PermissionCard key={p.id} permission={p} active={i === 0 && focused} enter={seen !== null && !seen.has(p.id)} />)}
       </div>
       </ChatLinksProvider>
+      </DetailLevelContext.Provider>
       </FoldScopeContext.Provider>
       </ProjectRootContext.Provider>
     </AsyncBoundary>

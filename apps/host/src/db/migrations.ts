@@ -266,4 +266,30 @@ export const migrations: readonly string[] = [
   );
   CREATE INDEX outbox_session ON outbox(session_id, created_at);
   `,
+  // v18 (IDX-277): the folder of an added account is recorded, not only derived (path, who made it, when it was recorded, last Check),
+  // and a removed account's folder is remembered on a quiet list so nothing left on disk is forgotten. Additive: no folder moves.
+  `
+  ALTER TABLE profiles ADD COLUMN folder TEXT;
+  ALTER TABLE profiles ADD COLUMN folder_origin TEXT;
+  ALTER TABLE profiles ADD COLUMN folder_created_at INTEGER;
+  ALTER TABLE profiles ADD COLUMN last_checked_at INTEGER;
+  CREATE TABLE retired_folders (
+    path TEXT PRIMARY KEY,
+    label TEXT NOT NULL,
+    provider TEXT NOT NULL,
+    origin TEXT NOT NULL,
+    removed_at INTEGER NOT NULL,
+    last_used_at INTEGER
+  );
+  `,
+  // v19 (ticket 279): how an added account uses the user's own setup (share | clean | selected) and, for 'selected', which items.
+  // NULL = an account from before this: chat history only, until the user picks (nothing is linked or changed by the migration).
+  `
+  ALTER TABLE profiles ADD COLUMN sharing_mode TEXT;
+  ALTER TABLE profiles ADD COLUMN sharing_items TEXT;
+  `,
+  // v20 (ticket 282): the user's own one-line note on an account ("work, 20x"). Never sent anywhere.
+  `
+  ALTER TABLE profiles ADD COLUMN note TEXT;
+  `,
 ];

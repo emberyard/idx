@@ -138,6 +138,10 @@ export function buildAppMenuTemplate(d: AppMenuDeps): MenuItemConstructorOptions
         sc('transcript.find'),
         sc('transcript.jumpLatest'),
         sc('chat.width'),
+        sep,
+        sc('detail.cycle'),
+        sc('folds.expandAll'),
+        sc('folds.collapseAll'),
       ],
     },
     {

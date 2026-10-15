@@ -8,6 +8,7 @@ import { useActions, useIdx } from '../store/context';
 import { Button, Fold, FOLD_HEADER, FoldChevron, StatusGlyph, type GlyphKind, useFold } from '../ui';
 import type { NoticePart, TaskPart, TimelineItem } from './timeline';
 import { Entry } from './WorkRow';
+import { useFoldDefault } from './detailLevel';
 
 type AgentItem = Extract<TimelineItem, { kind: 'agent' }>;
 
@@ -39,7 +40,8 @@ function Elapsed({ task }: { task: TaskPart }) {
 }
 
 function SubagentCardImpl({ item, sessionId }: { item: AgentItem; sessionId: string }) {
-  const fold = useFold(item.id, false);
+  const fold = useFold(item.id, useFoldDefault('agent'));
+  const reportDefault = useFoldDefault('report');
   const open = fold.open;
   const actions = useActions();
   const canStop = useIdx((s) => s.sessions[sessionId]?.status === 'working') || item.task?.background === true;
@@ -86,7 +88,7 @@ function SubagentCardImpl({ item, sessionId }: { item: AgentItem; sessionId: str
           )}
           {task?.status === 'failed' && task.error ? <p className="py-1 text-xs text-error-foreground">{task.error}</p> : null}
           {call.output ? (
-            <Fold id={`${item.id}:report`} label={<span className="text-xs">Report</span>} className="mt-1" headerClassName="min-h-control-xs text-xs"
+            <Fold id={`${item.id}:report`} defaultOpen={reportDefault} label={<span className="text-xs">Report</span>} className="mt-1" headerClassName="min-h-control-xs text-xs"
               panelClassName="ml-6">
               <pre className="max-h-composer-max overflow-auto rounded-md border border-well-border bg-well p-2 font-mono text-code-inline whitespace-pre-wrap text-well-foreground">{call.output}</pre>
             </Fold>
@@ -131,6 +133,8 @@ export const hookMessage = (p: NoticePart): string => {
   const lines = (p.detail ?? '').split('\n');
   return (hookName(p) !== null ? lines.slice(1) : lines).join('\n').trim();
 };
+/** What a notice opens to (a hook's own message, or the detail text); undefined = nothing to open. */
+export const noticeDetail = (p: NoticePart): string | undefined => (isHookProblem(p) ? hookMessage(p) || p.detail : p.detail)?.trim() || undefined;
 /** A hook that failed reads as "SessionStart:resume reported a problem": the hook's name, calm words. */
 const isHookProblem = (p: NoticePart) => p.kind === 'hook' && p.tone === 'error';
 const titleOf = (p: NoticePart) => (isHookProblem(p) ? `${hookName(p) ?? 'A hook'} ${QUIET_WORK.hookProblem}` : p.kind === 'hook' ? hookTitle(p.title) : p.title);
@@ -140,7 +144,7 @@ const titleOf = (p: NoticePart) => (isHookProblem(p) ? `${hookName(p) ?? 'A hook
  * (title and its output). Hook errors are muted here (a hook failing is not the chat failing); a block stays loud.
  */
 function HookGroup({ parts, id }: { parts: NoticePart[]; id: string }) {
-  const fold = useFold(id, false);
+  const fold = useFold(id, useFoldDefault('notice'));
   const open = fold.open;
   const events = new Set(parts.map(hookEvent));
   const event = events.size === 1 ? [...events][0] : null;
@@ -179,12 +183,8 @@ function RewindNotice({ part }: { part: NoticePart }) {
 }
 
 function NoticeRowImpl({ part, group, id }: { part: NoticePart; group?: NoticePart[] | undefined; id?: string | undefined }) {
-  const detailText = (): string | undefined => {
-    const problem = isHookProblem(part);
-    return (problem ? hookMessage(part) || part.detail : part.detail)?.trim();
-  };
-  const detail = detailText();
-  const fold = useFold(id ?? null, false, { disabled: !detail });
+  const detail = noticeDetail(part);
+  const fold = useFold(id ?? null, useFoldDefault('notice'), { disabled: !detail });
   const open = fold.open;
   if (group && group.length > 1) return <HookGroup parts={group} id={id ?? `hooks-${group.length}`} />;
   if (part.kind === 'rewind') return <RewindNotice part={part} />;

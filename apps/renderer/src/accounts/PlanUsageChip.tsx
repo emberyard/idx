@@ -1,4 +1,4 @@
-import { ACCOUNT_KIND_FEATURES, ACCOUNTS, AGENT_ACTIVITY } from '#config';
+import { ACCOUNTS, AGENT_ACTIVITY } from '#config';
 import { Hourglass } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { chip, Popover } from '../chat/ChatStatus';
@@ -6,7 +6,8 @@ import { cn } from '../lib/cn';
 import { useNow } from '../lib/useNow';
 import { useIdx } from '../store/context';
 import { asOfText, resetText, useAccountMeta, usageGlance, windowInfo, type UsageTone } from './meta';
-import { accountKind, meterTone } from './parts';
+import { useAccountCapabilities } from './capabilities';
+import { meterTone } from './parts';
 
 const TONE_TEXT: Record<UsageTone, string | undefined> = { ok: undefined, approaching: 'text-warning-foreground', reached: 'text-error-foreground' };
 
@@ -14,15 +15,17 @@ const TONE_TEXT: Record<UsageTone, string | undefined> = { ok: undefined, approa
  * ticket 198: the account's plan usage at a glance, in the composer's toolbar: "5-hour 42%" (the fullest window), amber
  * when close, red when reached. Click for every window with its reset time and when Claude last reported it. It shows
  * what the CLI last said (rate_limit_event), never a poll, so it says "as last reported". Quiet for an account with
- * no plan limit (API key, Bedrock, Vertex, Gemini; the capability table) and before the first report.
+ * no plan limit (usageStyle other than plan-windows in the capability table) and before the first report.
  */
 export function PlanUsageChip({ profileId, compact = false }: { profileId: string | null; compact?: boolean }) {
   const account = useIdx((s) => s.profiles.find((p) => p.id === profileId) ?? null);
+  const { caps } = useAccountCapabilities(profileId ?? undefined);
   const usage = useAccountMeta((s) => (profileId ? s.usage[profileId] : undefined));
   const now = useNow(AGENT_ACTIVITY.limitTickMs);
   const [open, setOpen] = useState(false);
   const anchor = useRef<HTMLButtonElement>(null);
-  if (!account || !ACCOUNT_KIND_FEATURES[accountKind(account)].planUsage) return null;
+  // The capability table decides (ticket 278): only a plan-windows account has a 5-hour / weekly limit to show; Settings says why for the others.
+  if (!account || caps.usageStyle !== 'plan-windows') return null;
   const glance = usageGlance(usage, now);
   if (!glance || !usage) return null;
   const { top, tone, windows } = glance;

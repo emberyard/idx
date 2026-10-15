@@ -110,7 +110,7 @@ describe('ticket 198: accounts with no plan limit say why in one line', () => {
     list.push(makeProfile({ id: 'k', label: 'Work key', kind: 'claude-api-key', metered: true }));
     open(client);
     const row = (await screen.findByText('Work key', { selector: '[data-testid="account-name"]' })).closest('[data-account]') as HTMLElement;
-    expect(await within(row).findByTestId('account-no-plan-usage')).toHaveTextContent(/billed per token/);
+    expect(await within(row).findByTestId('usage-style-note')).toHaveTextContent(/Pay per token/);
     expect(within(row).queryByTestId('usage-meter')).toBeNull();
   });
 });
