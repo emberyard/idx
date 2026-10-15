@@ -1335,6 +1335,33 @@ export const TERMINAL_COPY = {
 } as const;
 
 /**
+ * IDX-304 (IDX-303 slice 1): "Copy session as Markdown", built from the CLI's own saved transcript (read-only). The same
+ * exporter as the chat's "Copy transcript (Markdown)"; the options pick how much and whether tool work is included.
+ */
+export const SESSION_COPY = {
+  /** "Last N turns" choices (a turn = one prompt and everything the agent did until the next prompt). */
+  lastTurns: [1, 3, 10],
+  /** Tool work in the export: inputs and outputs are cut to this many characters each, with a note of how many were left out. */
+  toolInputMaxChars: 1_000,
+  toolOutputMaxChars: 2_000,
+  /** localStorage (a per-viewer convenience): whether the menu's "Include tool work" is on. */
+  toolsPrefKey: 'idx.sessionCopy.tools',
+  copy: {
+    menuLabel: 'Copy session as Markdown',
+    paletteLabel: 'Copy session as Markdown',
+    whole: 'Whole session',
+    lastAnswer: 'Last answer',
+    lastTurns: (n: number): string => (n === 1 ? 'Last turn' : `Last ${n} turns`),
+    tools: 'Include tool work',
+    toolsHint: 'Commands run, files edited and their results (long outputs are cut)',
+    toolsOff: 'Conversation only',
+    agyNone: "Antigravity keeps its history encrypted: IDX can't read it. Use Copy terminal output.",
+    nothing: 'Nothing to copy yet',
+    cut: (n: number): string => `… (${n.toLocaleString('en-US')} more characters)`,
+  },
+} as const;
+
+/**
  * IDX-116: Claude Code hooks for the `claude` IDX runs in a terminal tab (`--settings <dataDir>/claudeHooksFile`, merged
  * with the user's own settings and hooks). They post to the host on 127.0.0.1 with the tab's id and a per-tab token.
  * Only a permission or question dialog makes a chat need you; `idle_prompt` and terminal bells never do.
@@ -1869,6 +1896,8 @@ export const SHORTCUTS = [
   { id: 'drawer.toggle', keys: ['ctrl+`'], label: 'Toggle terminal drawer', scope: 'app', menu: 'view', menuLabel: 'Toggle Terminal Drawer', command: 'toggle-terminal-drawer' },
   // IDX-304: copies the terminal in front as plain text (whole scrollback); the Copy… button and ⌘K offer the other choices. ⌘⇧O was free in the app and is not a macOS-wide shortcut.
   { id: 'terminal.copyOutput', keys: ['mod+shift+o'], label: 'Copy the terminal output (whole scrollback)', scope: 'app', menu: 'edit', menuLabel: 'Copy Terminal Output', command: 'copy-terminal-output' },
+  // IDX-304: the whole session as Markdown (the conversation; the menu and ⌘K add last answer, last turns and tool work). ⌥⌘O was free in the app and is not a macOS-wide shortcut.
+  { id: 'session.copyMarkdown', keys: ['mod+alt+o'], label: 'Copy the session as Markdown (whole session)', scope: 'app', menu: 'chat', menuLabel: 'Copy Session as Markdown', command: 'copy-session-markdown' },
   // IDX-7: pop the chat (or the right panel's terminal / diff / file) out into its own window, and dock it back. ⌥⌘N and
   // ⌥⌘B were free; ⌘⇧D is Fork and ⌥⌘D is the macOS Dock toggle (Confluence 224657557 §5).
   { id: 'view.popOut', keys: ['mod+alt+n'], label: 'Pop out to a new window', scope: 'app', menu: 'view', menuLabel: 'Pop Out to New Window', command: 'pop-out' },
@@ -1997,7 +2026,7 @@ export const SHORTCUT_GUIDE: Readonly<Record<ShortcutId, ShortcutGuideInfo>> = {
   'chat.new': G('chat', true), 'session.new': G('project', true), 'sandbox.new': G('project'), 'claude.terminal': G('terminal'),
   'window.new': G('windows'), 'project.open': G('project', true), 'window.close': G('windows', true),
   'composer.pasteScreenshot': G('chat'), 'sidebar.toggle': G('everywhere'), 'panel.toggle': G('files'), 'panel.maximize': G('files'),
-  'terminal.copyOutput': G('terminal'), 'drawer.toggle': G('terminal'), 'view.popOut': G('windows'), 'view.dockBack': G('windows'), 'turn.stop': G('chat', true), 'turn.stopAsk': G('chat'),
+  'terminal.copyOutput': G('terminal'), 'session.copyMarkdown': G('chat'), 'drawer.toggle': G('terminal'), 'view.popOut': G('windows'), 'view.dockBack': G('windows'), 'turn.stop': G('chat', true), 'turn.stopAsk': G('chat'),
   'composer.focus': G('chat'), 'chat.width': G('chat'), 'folds.expandAll': G('chat'), 'folds.collapseAll': G('chat'), 'detail.cycle': G('chat'), 'session.rename': G('chat'), 'session.fork': G('chat'), 'session.archive': G('chat'),
   'answer.copy': G('chat'), 'session.copyTranscript': G('chat'), 'transcript.find': G('chat', true), 'transcript.jumpLatest': G('chat'),
   'attention.next': G('project'), 'project.prev': G('project'), 'project.next': G('project'), 'project.quickSwitch': G('project'), 'project.recent': G('project'), 'project.recentBack': G('project'), 'session.prev': G('project'),

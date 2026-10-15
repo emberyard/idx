@@ -7,7 +7,7 @@ import { SessionEvent, events } from '../src/schemas/events.js';
 const SPEC_METHODS = [
   'project.list', 'project.create', 'project.createSandbox', 'project.promote', 'project.archive', 'project.open',
   'session.list', 'session.create', 'session.resume', 'session.fork', 'session.rewindPlan', 'session.rewind', 'session.send', 'session.interrupt',
-  'session.cancelQueued', 'session.takeReturned', 'session.returnToChat', 'session.keepChatBranch', 'session.setPhoneAccess', 'session.phoneState', 'session.terminalChats', 'session.importTerminal', 'claude.defaults',
+  'session.cancelQueued', 'session.takeReturned', 'session.returnToChat', 'session.transcript', 'session.keepChatBranch', 'session.setPhoneAccess', 'session.phoneState', 'session.terminalChats', 'session.importTerminal', 'claude.defaults',
   'diagnostics.info', 'metrics.week', 'metrics.record',
   'session.answerPermission', 'session.setModel', 'session.setMode', 'session.rename', 'session.archive',
   'terminal.open', 'terminal.write', 'terminal.resize', 'terminal.close',

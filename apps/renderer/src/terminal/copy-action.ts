@@ -61,6 +61,24 @@ export async function copyTerminalOutput(src: CopySource, id: string | null, sco
   return r
 }
 
+/**
+ * ticket 304: any other text a Copy… puts on the clipboard (the session as Markdown): same plain-text write, same toast
+ * lines (counts, size warning, secrets notice), text unchanged.
+ */
+export async function copyPlainText(text: string, what: string): Promise<boolean> {
+  if (text.trim() === '') { toast({ title: TERMINAL_COPY.copy.nothing, tone: 'neutral' }); return false }
+  try {
+    await navigator.clipboard.writeText(text)
+  } catch (e) {
+    toast({ title: `Couldn't copy ${what.toLowerCase()}`, description: e instanceof Error ? e.message : String(e), tone: 'error' })
+    return false
+  }
+  const lines = text.split('\n').length
+  const t = copyToastLines({ text, lines, chars: text.length, capped: false, scrollbackLimit: 0, alt: false }, { kind: 'screen' })
+  toast({ title: `Copied ${what}`, description: t.description, tone: t.tone })
+  return true
+}
+
 /** The Copy… menu: the same entries in the terminal's toolbar, the Chat menu and (as commands) ⌘K. */
 export function terminalCopyEntries(src: CopySource, id: string | null, extra: { onSave?: (() => void) | undefined } = {}): MenuEntry[] {
   const target = id ?? src.front?.() ?? null

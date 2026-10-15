@@ -281,6 +281,12 @@ export const methods = {
   /** IDX-63: withdraw a queued message (cancel, or take it back to edit). `cancelled: false` = already delivered. */
   /** IDX-77: end a terminal handoff: close that terminal tab, read back its turns, restart the chat's CLI. */
   'session.returnToChat': { params: ById, result: Session },
+  /**
+   * IDX-304: the chat's turns read straight from the CLI's own saved transcript, right now (for "Copy session as Markdown").
+   * Read-only: the store, markers, the chat's process and the terminal are untouched. `available: false` = nothing to read
+   * (no CLI session yet, or a CLI whose history IDX cannot read); the caller then uses the stored turns.
+   */
+  'session.transcript': { params: ById, result: z.object({ available: z.boolean(), messages: z.array(Message) }) },
   /** IDX-77: a terminal branched the chat; keep the chat's branch instead (a new chat forked at the chat's last turn). */
   'session.keepChatBranch': { params: z.object({ id: Id, messageId: Id }), result: Session },
   /** IDX-199: messages that never reached an agent (crash, quit): handed back once, then forgotten. One chat (`id`) or all. */
