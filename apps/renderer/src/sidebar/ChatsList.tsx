@@ -1,5 +1,5 @@
 import { keysFor, LISTS, RENDERER } from '#config';
-import { ChevronRight, SquarePen } from 'lucide-react';
+import { SquarePen } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { isContextMenuKey } from '../lib/dom';
@@ -8,7 +8,7 @@ import { useNow } from '../lib/useNow';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadAllSessions } from '../store/hydrate';
 import { type ChatRow, chatTitle, isProjectBusy, isWaitingOnYou, sidebarChats } from '../store/selectors';
-import { Badge, IconButton, StatusGlyph, Tooltip, Truncate } from '../ui';
+import { Badge, Fold, IconButton, StatusGlyph, Tooltip, Truncate } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
 import { chatSecondary } from '../browse/chatLabel';
 import { preload } from '../host/preload';
@@ -112,22 +112,33 @@ export function ChatsList() {
   const titleCount = useMemo(() => { const m = new Map<string, number>(); for (const r of rows) { const t = chatTitle(r); m.set(t, (m.get(t) ?? 0) + 1); } return m; }, [rows]);
   return (
     <section aria-label="Quick chats" className="flex flex-col gap-0.5">
-      <div className="group/header flex h-control-sm items-center gap-1 pr-1">
-        <button type="button" aria-expanded={open} onClick={() => actions.setNav({ quickOpen: !open })}
-          className="flex h-control-sm min-w-0 flex-1 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-sidebar-muted-foreground transition-quick hover:text-sidebar-foreground">
-          <ChevronRight aria-hidden className={cn('size-icon-sm shrink-0 transition-quick', open && 'rotate-90')} />
+      <Fold memory={{ value: open, set: (v) => actions.setNav({ quickOpen: v }) }} defaultOpen={false} data-sidebar-section="quick-chats"
+        headerClassName="h-control-sm min-h-0 pl-1.5 text-xs font-medium text-sidebar-muted-foreground hover:text-sidebar-foreground" panelClassName="flex flex-col gap-0.5"
+        label={<>
           <span>Quick chats</span>
           {!open && rows.length > 0 ? <span className="tabular-nums text-sidebar-subtle-foreground">{rows.length}</span> : null}
           {waiting > 0 ? <span className="ml-1"><Badge tone="warning">{waiting} waiting</Badge></span> : null}
-        </button>
-        <Tooltip label="New quick chat" keys={keysFor('chat.new')}>
-          <IconButton label="New quick chat" size="xs" variant="ghost-muted" onClick={() => void actions.newChat()}><SquarePen /></IconButton>
-        </Tooltip>
-      </div>
-      {open && rows.length === 0 ? (
-        <p className="px-2.5 py-1 text-xs text-sidebar-subtle-foreground">A chat with no project. Type on Home to start one.</p>
-      ) : null}
-      {shown.length > 0 ? (
+        </>}
+        actions={(
+          <Tooltip label="New quick chat" keys={keysFor('chat.new')}>
+            <IconButton label="New quick chat" size="xs" variant="ghost-muted" className="mr-1" onClick={() => void actions.newChat()}><SquarePen /></IconButton>
+          </Tooltip>
+        )}>
+        {rows.length === 0 ? (
+          <p className="px-2.5 py-1 text-xs text-sidebar-subtle-foreground">A chat with no project. Type on Home to start one.</p>
+        ) : null}
+        {shown.length > 0 ? (
+          <ul aria-label="Quick chats" className="flex flex-col gap-0.5">
+            {shown.map((row) => (
+              <ChatRowView key={row.project.id} row={row} now={now} active={row.project.id === activeId} duplicate={(titleCount.get(chatTitle(row)) ?? 0) > 1}
+                onOpen={() => void actions.openChat(row.project.id)} />
+            ))}
+          </ul>
+        ) : null}
+        {rows.length > shown.length ? <ShowAllChats projectId={null} total={rows.length} /> : null}
+      </Fold>
+      {/* A quick chat waiting on you stays listed while the fold is closed. */}
+      {!open && shown.length > 0 ? (
         <ul aria-label="Quick chats" className="flex flex-col gap-0.5">
           {shown.map((row) => (
             <ChatRowView key={row.project.id} row={row} now={now} active={row.project.id === activeId} duplicate={(titleCount.get(chatTitle(row)) ?? 0) > 1}
@@ -135,7 +146,6 @@ export function ChatsList() {
           ))}
         </ul>
       ) : null}
-      {open && rows.length > shown.length ? <ShowAllChats projectId={null} total={rows.length} /> : null}
     </section>
   );
 }

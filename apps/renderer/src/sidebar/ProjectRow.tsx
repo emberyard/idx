@@ -73,7 +73,7 @@ export function ProjectRow({ project, now, pin }: { project: Project; now: numbe
         <div className={cn('flex min-h-row-slim items-center rounded-md transition-quick', active && !activeSession ? 'bg-sidebar-row-active' : 'hover:bg-sidebar-row-hover')}>
           <button type="button" aria-expanded={expanded} aria-label={expanded ? `Collapse ${projectLabel(project)}` : `Expand ${projectLabel(project)}`}
             onClick={() => actions.toggleExpanded(project.id)}
-            className="flex h-row-slim w-6 shrink-0 items-center justify-center rounded-md text-sidebar-muted-foreground transition-quick hover:text-sidebar-foreground">
+            className="flex h-row-slim w-8 shrink-0 items-center justify-center rounded-md text-sidebar-muted-foreground transition-quick hover:text-sidebar-foreground">
             <ChevronRight aria-hidden className={cn('size-icon-sm transition-quick', expanded && 'rotate-90')} />
           </button>
           <button type="button" data-project-open aria-current={active || undefined} onClick={open}
@@ -81,7 +81,12 @@ export function ProjectRow({ project, now, pin }: { project: Project; now: numbe
             onDragStart={(e) => { e.dataTransfer.setData(PROJECT_MIME, project.id); e.dataTransfer.effectAllowed = 'move'; preload().drag.start(project.id); }}
             onDragEnd={(e) => { disarmDrag(e); preload().drag.end(); }}
             onContextMenu={(e) => { e.preventDefault(); setMenuOpen(true); }}
-            onKeyDown={(e) => { if (isContextMenuKey(e)) { e.preventDefault(); setMenuOpen(true); } }}
+            onKeyDown={(e) => {
+              if (isContextMenuKey(e)) { e.preventDefault(); setMenuOpen(true); return; }
+              // ticket 249: → opens the project's chats in place, ← closes them (the chevron does the same with the mouse).
+              if (e.key === 'ArrowRight' && !expanded) { e.preventDefault(); actions.toggleExpanded(project.id, true); }
+              else if (e.key === 'ArrowLeft' && expanded) { e.preventDefault(); actions.toggleExpanded(project.id, false); }
+            }}
             className="flex min-h-row-slim min-w-0 flex-1 items-center gap-1.5 py-1.5 pr-2.5 text-left">
             <StatusGlyph kind={dot.kind} label={dot.label} />
             <Truncate text={projectLabel(project)} className="text-sm font-medium text-sidebar-foreground" />

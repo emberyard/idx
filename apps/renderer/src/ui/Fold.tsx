@@ -30,6 +30,12 @@ export interface FoldState {
   toggle: (e?: MouseEvent<HTMLElement>) => void;
 }
 
+/**
+ * ticket 249: a fold whose state lives somewhere else (the sidebar keeps its folds in the window's nav, which is saved with the window's
+ * layout). Same primitive, same chevron, same aria; only where the user's choice is remembered differs. A `value` of undefined means untouched (the default decides).
+ */
+export interface FoldMemory { value: boolean | undefined; set(open: boolean): void }
+
 /** The nearest ancestor that scrolls vertically (the transcript, a panel). */
 function scrollParent(el: Element | null): HTMLElement | null {
   for (let p = el?.parentElement ?? null; p; p = p.parentElement) {
@@ -43,11 +49,11 @@ function scrollParent(el: Element | null): HTMLElement | null {
  * A fold's open state. `id`: the stable fold id (null = local only). `defaultOpen`: what it does until the user clicks it.
  * `disabled`: nothing to open (the button is disabled and the state is closed).
  */
-export function useFold(id: string | null, defaultOpen: boolean, opts: { disabled?: boolean } = {}): FoldState {
+export function useFold(id: string | null, defaultOpen: boolean, opts: { disabled?: boolean; memory?: FoldMemory } = {}): FoldState {
   const scope = useFoldScope();
   const stored = useFoldMemory(id ? scope : null, id ?? '');
   const [local, setLocal] = useState<boolean | undefined>(undefined);
-  const mine = id && scope ? stored : local;
+  const mine = opts.memory ? opts.memory.value : id && scope ? stored : local;
   const open = opts.disabled ? false : mine ?? defaultOpen;
   const panelId = useId();
   const anchor = useRef<{ el: HTMLElement; top: number } | null>(null);
@@ -66,9 +72,10 @@ export function useFold(id: string | null, defaultOpen: boolean, opts: { disable
 
   const toggle = useCallback((e?: MouseEvent<HTMLElement>) => {
     if (e) anchor.current = { el: e.currentTarget, top: e.currentTarget.getBoundingClientRect().top };
-    if (id && scope) foldMemory.set(scope, id, !open);
+    if (opts.memory) opts.memory.set(!open);
+    else if (id && scope) foldMemory.set(scope, id, !open);
     else setLocal(!open);
-  }, [id, scope, open]);
+  }, [id, scope, open, opts.memory]);
 
   return {
     open, touched: mine !== undefined, toggle,
@@ -88,6 +95,8 @@ export const FOLD_HEADER = 'flex min-h-control-sm w-full min-w-0 items-center ga
 export interface FoldProps {
   /** Stable fold id (see foldMemory). Omit for local, forgotten state. */
   id?: string | undefined;
+  /** Remembered elsewhere (ticket 249); wins over the scope. */
+  memory?: FoldMemory | undefined;
   defaultOpen?: boolean | undefined;
   /** What the header says: noun, count, outcome, time. The button's accessible name is this text. */
   label: ReactNode;
@@ -104,8 +113,8 @@ export interface FoldProps {
 }
 
 /** A header row with a chevron and a panel under it. */
-export function Fold({ id, defaultOpen = false, label, disabled = false, actions, children, className, headerClassName, panelClassName, title, ...rest }: FoldProps) {
-  const fold = useFold(id ?? null, defaultOpen, { disabled });
+export function Fold({ id, memory, defaultOpen = false, label, disabled = false, actions, children, className, headerClassName, panelClassName, title, ...rest }: FoldProps) {
+  const fold = useFold(id ?? null, defaultOpen, { disabled, ...(memory ? { memory } : {}) });
   return (
     <div data-fold={id} data-open={fold.open || undefined} className={cn('min-w-0', className)} {...rest}>
       <div className="flex min-w-0 items-center gap-1">

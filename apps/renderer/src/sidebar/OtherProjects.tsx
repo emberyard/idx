@@ -1,11 +1,11 @@
 import { DAY_MS, keysFor, LISTS, RENDERER, SIDEBAR_NAV } from '#config';
-import { FlaskConical, FolderPlus, LayoutList } from 'lucide-react';
-import { useMemo } from 'react';
+import { ChevronsDownUp, ChevronsUpDown, Ellipsis, FlaskConical, FolderPlus, LayoutList } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import { formatShortcut } from '../lib/format';
 import { useNow } from '../lib/useNow';
 import { useActions, useIdx } from '../store/context';
 import { sidebarSections } from '../store/selectors';
-import { Fold, IconButton, Tooltip } from '../ui';
+import { DropdownMenu, Fold, IconButton, type MenuEntry, Tooltip } from '../ui';
 import { ProjectRow } from './ProjectRow';
 import { useStableOrder } from './stableOrder';
 
@@ -38,6 +38,9 @@ export function OtherProjects({ currentId }: { currentId: string | null }) {
   const total = sections.total - (currentId && projects[currentId] ? 1 : 0);
   const shown = pinned.length + active.length;
   const label = currentId ? SIDEBAR_NAV.copy.otherProjects : SIDEBAR_NAV.copy.projects;
+  const open = useIdx((s) => s.nav.otherOpen);
+  const expanded = useIdx((s) => s.nav.expanded);
+  const ids = [...pinned, ...active].map((p) => p.id);
   const waiting = useMemo(() => new Set(attention.filter((a) => a.kind !== 'done' && a.projectId !== currentId).map((a) => a.sessionId)).size, [attention, currentId]);
   if (sections.total === 0) {
     return (
@@ -49,10 +52,10 @@ export function OtherProjects({ currentId }: { currentId: string | null }) {
   }
   return (
     <section aria-label={label} data-sidebar-section="other-projects" className="flex flex-col gap-0.5">
-      <Fold id="other-projects" defaultOpen
+      <Fold id="other-projects" defaultOpen memory={{ value: open, set: (v) => actions.setNav({ otherOpen: v }) }}
         label={<><span className="group-label">{label}</span><span className="tabular-nums text-xs text-sidebar-subtle-foreground">{total}</span>{waiting > 0 ? <span className="sr-only">, {SIDEBAR_NAV.copy.needsYouRow(waiting)}</span> : null}</>}
         headerClassName="h-control-sm min-h-0 pl-1.5 text-sidebar-muted-foreground hover:text-sidebar-foreground" panelClassName="flex flex-col gap-0.5"
-        actions={<HeaderActions />}>
+        actions={<HeaderActions ids={ids} expandedCount={ids.filter((id) => expanded.includes(id)).length} />}>
         {pinned.length > 0 ? (
           <ul aria-label="Pinned projects" className="flex flex-col gap-0.5">
             {pinned.map((p, i) => <ProjectRow key={p.id} project={p} now={now} pin={{ first: i === 0, last: i === pinned.length - 1 }} />)}
@@ -77,10 +80,21 @@ export function OtherProjects({ currentId }: { currentId: string | null }) {
 }
 
 /** ticket 109: a project needs no folder of yours: a sandbox is one the app keeps for you (Keep it later to move it out). */
-function HeaderActions() {
+function HeaderActions({ ids = [], expandedCount = 0 }: { ids?: string[]; expandedCount?: number }) {
   const actions = useActions();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const entries = (): MenuEntry[] => [
+    { kind: 'item', id: 'collapse-all', label: SIDEBAR_NAV.copy.collapseAll, icon: ChevronsDownUp, disabled: expandedCount === 0, onSelect: () => actions.setNav({ expanded: [] }) },
+    { kind: 'item', id: 'expand-all', label: SIDEBAR_NAV.copy.expandAll, icon: ChevronsUpDown, disabled: ids.length === 0 || expandedCount === ids.length, onSelect: () => actions.setNav({ expanded: ids }) },
+    { kind: 'separator', id: 'sep-all' },
+    { kind: 'item', id: 'all-projects', label: 'All projects…', icon: LayoutList, onSelect: () => actions.openBrowser({ kind: 'projects' }) },
+  ];
   return (
     <div className="flex shrink-0 items-center gap-0.5 pr-1">
+      {ids.length > 0 ? (
+        <DropdownMenu label={SIDEBAR_NAV.copy.listOptions} align="end" open={menuOpen} onOpenChange={setMenuOpen} entries={menuOpen ? entries() : []}
+          trigger={(p) => <IconButton {...p} label={SIDEBAR_NAV.copy.listOptions} size="xs" variant="ghost-muted"><Ellipsis /></IconButton>} />
+      ) : null}
       <Tooltip label="New sandbox" keys={keysFor('sandbox.new')}>
         <IconButton label="New sandbox" size="xs" variant="ghost-muted" onClick={() => void actions.newSandbox()}><FlaskConical /></IconButton>
       </Tooltip>
