@@ -1,4 +1,4 @@
-import { ACCOUNTS, type AccountKindId } from '#config';
+import { ACCOUNTS, UNITS, type AccountKindId } from '#config';
 import { Cloud, KeyRound, Server, Sparkles, UserRound, Users, type LucideIcon } from 'lucide-react';
 import { useRef } from 'react';
 import type { AccountStatus, AccountUsage, Profile } from '../host/rpc';
@@ -84,13 +84,30 @@ export function detailWithout(detail: string | undefined, omit: string | undefin
   };
   return detail.split(' · ').filter((part) => !shown(part)).join(' · ');
 }
-export function StatusLine({ status, pending = false, omit }: { status: AccountStatus | null | undefined; pending?: boolean; omit?: string }) {
-  if (pending && !status) return <span className="text-xs text-muted-foreground">Checking…</span>;
+/** Ticket 274: what a check that could not say signed in / signed out is called. */
+const PROBLEM_LABEL: Record<NonNullable<AccountStatus['problem']>, string> = {
+  'timed-out': 'Timed out', 'cli-missing': 'Claude Code not found', error: 'Check failed', 'no-answer': 'No answer',
+};
+export const stateLabel = (s: AccountStatus): string => (s.problem ? PROBLEM_LABEL[s.problem] : STATE_LABEL[s.state]);
+/** "12:03" today, "Mon 12:03" before, from epoch ms. */
+export function clockText(at: number, now = Date.now()): string {
+  const d = new Date(at);
+  const time = d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  return new Date(now).toDateString() === d.toDateString() ? time : `${d.toLocaleDateString(undefined, { weekday: 'short' })} ${time}`;
+}
+/** "in 0.3 s" style duration for a check. */
+const tookText = (ms: number): string => `${(ms / UNITS.secondMs).toFixed(ms < UNITS.secondMs ? 1 : 0)} s`;
+export function StatusLine({ status, pending = false, omit, compact = false }: { status: AccountStatus | null | undefined; pending?: boolean; omit?: string; compact?: boolean }) {
+  // ticket 274: a check in progress always says so, even when an older answer is on screen.
+  if (pending) return <span role="status" data-testid="account-checking" className="text-xs text-muted-foreground">Checking…{status ? ` (last: ${stateLabel(status).toLowerCase()}, ${clockText(status.checkedAt)})` : ''}</span>;
   if (!status) return <span className="text-xs text-muted-foreground">{ACCOUNTS.copy.unknown}</span>;
+  const label = stateLabel(status);
+  const detail = detailWithout(status.detail, omit);
+  const when = `checked ${clockText(status.checkedAt)}${status.elapsedMs !== undefined ? ` in ${tookText(status.elapsedMs)}` : ''}`;
   return (
-    <span data-account-state={status.state} className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-      <span aria-hidden className={cn('size-1.5 shrink-0 rounded-full', STATE_TONE[status.state])} />
-      <span className="truncate" title={`${STATE_LABEL[status.state]}${status.detail ? ` · ${status.detail}` : ''}`}>{STATE_LABEL[status.state]}{detailWithout(status.detail, omit) ? ` · ${detailWithout(status.detail, omit)}` : ''}</span>
+    <span data-account-state={status.state} data-account-problem={status.problem} className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+      <span aria-hidden className={cn('size-1.5 shrink-0 rounded-full', status.problem ? 'bg-warning-foreground' : STATE_TONE[status.state])} />
+      <span className="min-w-0 truncate" title={`${label}${status.detail ? ` · ${status.detail}` : ''} · ${when}`}>{label}{detail ? ` · ${detail}` : ''}{compact ? null : <> · <span data-testid="account-checked-at">{when}</span></>}</span>
     </span>
   );
 }

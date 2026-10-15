@@ -1,12 +1,14 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { ACCOUNTS, DATA_PERMISSIONS, UNITS } from '@idx/protocol/config';
-import type { AccountDetails, AccountUsage, ModelInfo, UsageWindow } from '@idx/protocol/schemas';
+import type { AccountDetails, AccountStatus, AccountUsage, ModelInfo, UsageWindow } from '@idx/protocol/schemas';
 
 /** IDX-78: what is remembered per account (no secrets: plan / email / org as the CLI reports them, usage, model list). */
 interface Entry {
   details?: AccountDetails | undefined;
   usage?: AccountUsage | undefined;
+  /** IDX-274: the last check (state, line, time, how long it took), so Settings says when it was last checked after a reload. */
+  status?: Omit<AccountStatus, 'details'> | undefined;
   /** IDX-98: `modes` = the agent's own session mode ids (Gemini ACP availableModes), when it reported them. */
   models?: { list: ModelInfo[]; source: 'cli' | 'acp'; at: number; modes?: string[] | undefined } | undefined;
 }

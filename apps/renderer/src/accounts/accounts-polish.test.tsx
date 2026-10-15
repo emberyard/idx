@@ -7,6 +7,7 @@ import { createFakeHost } from '../test/fakeHost';
 import { makeMessage, makeProfile, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { useAccountMeta } from './meta';
+import { useSignIn } from './signin';
 import { UsageWarning } from './UsageWarning';
 
 const FUTURE = Date.now() + 3 * 3_600_000;
@@ -47,7 +48,7 @@ function host(extra: Record<string, (p: never) => unknown> = {}) {
 }
 const open = (client: ReturnType<typeof createFakeHost>) => renderWithIdx(<SettingsView />, { client, state: { view: 'settings', settingsSection: 'profiles' } });
 
-afterEach(() => useAccountMeta.setState({ details: {}, usage: {}, loaded: false }));
+afterEach(() => { useAccountMeta.setState({ details: {}, usage: {}, loaded: false }); useSignIn.setState({ byAccount: {} }); });
 
 describe('ticket 78: Settings ▸ Accounts polish', () => {
   it('renames a built-in account in place; the plan auto label stays as the subtitle; the usage meter shows each window', async () => {
@@ -66,14 +67,16 @@ describe('ticket 78: Settings ▸ Accounts polish', () => {
 
   it('a signed-in account shows "Signed in" with Switch account / Sign out (the CLI\'s own logout); a signed-out one shows Sign in', async () => {
     const { client } = host();
-    const { user, store } = renderWithIdx(<SettingsView />, { client, state: { view: 'settings', settingsSection: 'profiles', activeProjectId: 'p1' } });
+    const { user } = renderWithIdx(<SettingsView />, { client, state: { view: 'settings', settingsSection: 'profiles', activeProjectId: 'p1' } });
     const signedIn = await screen.findByRole('button', { name: 'Signed in: Personal' });
     expect(screen.queryByRole('button', { name: 'Sign in Personal' })).toBeNull();
     expect(await screen.findByRole('button', { name: 'Sign in Gemini' })).toBeInTheDocument();
     await user.click(signedIn);
     expect(await screen.findByRole('menuitem', { name: /Switch account/ })).toBeInTheDocument();
     await user.click(screen.getByRole('menuitem', { name: /Sign out/ }));
-    await waitFor(() => expect(store.getState().terminals.p1?.at(-1)?.launch).toEqual({ type: 'account-login', accountId: 'personal', logout: true }));
+    // ticket 274: the sign-out runs in a terminal inside the row (Settings hides the project panel), not in a hidden tab.
+    await waitFor(() => expect(useSignIn.getState().byAccount.personal).toMatchObject({ mode: 'logout', phase: 'running' }));
+    expect(await screen.findByTestId('signin-panel')).toBeInTheDocument();
   });
 
   it('adds a custom endpoint from the Ollama preset: Check lists the served models, "Use these" fills Models, Local is not metered', async () => {

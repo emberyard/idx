@@ -1,12 +1,12 @@
 import { execFile } from 'node:child_process';
-import { loginEnvReady } from '../env/login-shell.js';
-import { lstat, mkdir, readFile, symlink, writeFile } from 'node:fs/promises';
+import { cachedLoginShell, loginEnvReady } from '../env/login-shell.js';
+import { lstat, mkdir, readFile, readdir, realpath, symlink, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { detectGeminiAuth } from '@idx/adapter-gemini';
-import { ACCOUNTS, ACCOUNT_KIND_INFO, CLAUDE_CLI, DATA_PERMISSIONS, GEMINI_CLI, type AccountKindId } from '@idx/protocol/config';
+import { ACCOUNTS, ACCOUNT_KIND_INFO, CLAUDE_CLI, DATA_PERMISSIONS, GEMINI_CLI, UNITS, type AccountKindId } from '@idx/protocol/config';
 import type { ModelOption } from '@idx/protocol/driver';
-import type { AccountConfig, AccountDetails, AccountStatus, AccountUsage, ModelInfo } from '@idx/protocol/schemas';
+import type { AccountConfig, AccountDetails, AccountDiagnosis, AccountStatus, AccountUsage, ModelInfo } from '@idx/protocol/schemas';
 import type { Log } from '../context.js';
 import type { ProfileService } from '../profiles/profile-service.js';
 import { customModels, geminiAuthTypeFor, hostOf, isLocalUrl, normalizeBaseUrl, type LaunchEnv } from './account-env.js';
@@ -20,16 +20,32 @@ export interface EndpointCheck { ok: boolean; url: string; status?: number | und
 export type FetchFn = (url: string, init: { method: string; headers: Record<string, string>; redirect: 'manual'; signal: AbortSignal }) =>
   Promise<{ status: number; text(): Promise<string> }>;
 
-export type EnvRun = (file: string, args: readonly string[], env: Record<string, string>, timeoutMs: number) =>
-  Promise<{ code: number | null; stdout: string; timedOut: boolean }>;
+/** IDX-274: what one CLI run reported. `stderr`, `elapsedMs` and `spawnError` are what Diagnose and the check messages are made of. */
+export interface EnvRunResult {
+  code: number | null; stdout: string; stderr?: string | undefined; timedOut: boolean; elapsedMs?: number | undefined;
+  /** The CLI could not be started at all (ENOENT, EACCES…). */
+  spawnError?: string | undefined;
+}
+export type EnvRun = (file: string, args: readonly string[], env: Record<string, string>, timeoutMs: number) => Promise<EnvRunResult>;
 
 export const realEnvRun: EnvRun = (file, args, env, timeoutMs) =>
   new Promise((resolve) => {
-    execFile(file, [...args], { timeout: timeoutMs, killSignal: 'SIGKILL', env }, (err, stdout) => {
+    const started = Date.now();
+    execFile(file, [...args], { timeout: timeoutMs, killSignal: 'SIGKILL', env, maxBuffer: CLAUDE_CLI.outputMaxBytes }, (err, stdout, stderr) => {
       const e = err as (NodeJS.ErrnoException & { killed?: boolean; code?: number | string }) | null;
-      resolve({ code: e === null ? 0 : typeof e.code === 'number' ? e.code : null, stdout: String(stdout), timedOut: e?.killed === true });
+      resolve({
+        code: e === null ? 0 : typeof e.code === 'number' ? e.code : null, stdout: String(stdout), stderr: String(stderr),
+        timedOut: e?.killed === true, elapsedMs: Date.now() - started,
+        ...(e !== null && typeof e.code === 'string' ? { spawnError: e.code } : {}),
+      });
     });
   });
+
+/** IDX-274: a CLI message with anything secret-looking replaced, cut to its last `max` characters. */
+export function redactTail(text: string, max: number = CLAUDE_CLI.stderrTailChars): string {
+  const clean = text.replace(new RegExp(ACCOUNTS.signIn.secretLike, 'g'), ACCOUNTS.signIn.redacted).trim();
+  return clean.length > max ? `…${clean.slice(-max)}` : clean;
+}
 
 /** The env a child of this account sees: the host env minus the account's `unset`, plus its own vars. */
 export function childEnv(base: Readonly<Record<string, string | undefined>>, launch: LaunchEnv): Record<string, string> {
@@ -60,6 +76,8 @@ export interface AccountServiceDeps {
    * Absent = Gemini lists are only learnt from running chats.
    */
   geminiProbe?: ((launch: LaunchEnv) => Promise<{ models: ModelInfo[]; modes: string[] }>) | undefined;
+  /** IDX-274: file existence (tests pass a fake). Default: lstat. */
+  exists?: ((path: string) => Promise<boolean>) | undefined;
 }
 
 /**
@@ -101,7 +119,8 @@ export class AccountService {
    * What "Sign in" runs in the terminal: the CLI's own login with this account's non-secret vars. IDX-78: `logout` =
    * the CLI's own sign-out (`claude auth logout`) instead; Gemini has no sign-out command, so it is refused.
    */
-  async login(id: string, logout = false): Promise<{ file: string; args: readonly string[]; assign: Record<string, string>; unset: readonly string[] }> {
+  async login(id: string, logout = false): Promise<{ file: string; args: readonly string[]; assign: Record<string, string>; unset: readonly string[]; cwd: string }> {
+    this.#mustExist(id);
     const kind = this.d.profiles.kind(id);
     const info = ACCOUNT_KIND_INFO[kind];
     if (!info.signIn) throw new Error(`${info.label} has no sign-in; it uses the details saved in Settings ▸ Accounts`);
@@ -109,12 +128,36 @@ export class AccountService {
     const launch = await this.d.profiles.resolveLaunch(id);
     // Sign-in kinds set no secrets (folders, flags); extra user variables stay in the PTY env, off the command line.
     const assign = nonSecretAssignments(launch.env);
+    // IDX-274: the sign-in runs in the account's own folder (else home), never in a project: its .env would be loaded.
+    const cwd = this.d.profiles.folder(id) ?? this.d.home ?? homedir();
     return info.provider === 'claude'
-      ? { file: await this.d.claudePath(), args: logout ? CLAUDE_CLI.logoutArgs : CLAUDE_CLI.loginArgs, assign, unset: launch.unset }
-      : { file: await this.d.geminiPath(), args: GEMINI_CLI.signInArgs, assign, unset: launch.unset };
+      ? { file: await this.d.claudePath(), args: logout ? CLAUDE_CLI.logoutArgs : CLAUDE_CLI.loginArgs, assign, unset: launch.unset, cwd }
+      : { file: await this.d.geminiPath(), args: GEMINI_CLI.signInArgs, assign, unset: launch.unset, cwd };
   }
 
-  async status(id: string): Promise<AccountStatus> {
+  /** `patient`: Retry after a timeout, and the check after a finished sign-in, wait longer (CLAUDE_CLI.authRetryTimeoutMs). */
+  async status(id: string, patient = false): Promise<AccountStatus> {
+    const st = await this.#status(id, patient);
+    // IDX-274: the last check survives a reload ("Checked 12:03"); details are kept separately.
+    const { details: _details, ...rest } = st;
+    this.d.meta?.patch(id, { status: rest });
+    return st;
+  }
+
+  /** IDX-274: the last check of every account that still exists. */
+  lastStatus(): AccountStatus[] {
+    if (!this.d.meta) return [];
+    const ids = new Set(this.d.profiles.list().map((p) => p.id));
+    return Object.entries(this.d.meta.all()).flatMap(([id, e]) => (ids.has(id) && e.status ? [{ ...e.status, id }] : []));
+  }
+
+  /** IDX-274: a tab or a button for an account that was removed says so, in words, instead of "Unknown profile: <id>". */
+  #mustExist(id: string): void {
+    if (!this.d.profiles.exists(id)) throw new Error(ACCOUNTS.copy.accountRemoved);
+  }
+
+  async #status(id: string, patient: boolean): Promise<AccountStatus> {
+    this.#mustExist(id);
     const base = { id, checkedAt: this.d.now() };
     const kind = this.d.profiles.kind(id);
     const info = ACCOUNT_KIND_INFO[kind];
@@ -134,7 +177,7 @@ export class AccountService {
       const details = meteredDetails(kind, launch.env);
       return { ...base, state: 'configured', detail: meteredDetail(kind, launch.env), details: this.remember(id, details) };
     }
-    const st = info.provider === 'claude' ? await this.claudeStatus(launch) : await this.geminiStatus(launch);
+    const st = info.provider === 'claude' ? await this.claudeStatus(launch, patient) : await this.geminiStatus(launch, kind);
     return { ...base, ...st, ...(st.details ? { details: this.remember(id, st.details) } : {}) };
   }
 
@@ -340,34 +383,63 @@ export class AccountService {
     return last;
   }
 
-  private async claudeStatus(launch: LaunchEnv): Promise<Pick<AccountStatus, 'state' | 'detail' | 'details'>> {
+  private async claudeStatus(launch: LaunchEnv, patient = false): Promise<Pick<AccountStatus, 'state' | 'detail' | 'details' | 'problem' | 'elapsedMs'>> {
     let file: string;
-    try { file = await this.d.claudePath(); } catch { return { state: 'unknown', detail: CLAUDE_CLI.notFoundMessage }; }
+    try { file = await this.d.claudePath(); } catch { return { state: 'unknown', problem: 'cli-missing', detail: CLAUDE_CLI.notFoundMessage }; }
     await loginEnvReady(); // IDX-96: the env below is built from the merged login env
-    const r = await (this.d.run ?? realEnvRun)(file, CLAUDE_CLI.authStatusArgs, { ...childEnv(this.env, launch), NO_COLOR: '1' }, CLAUDE_CLI.authTimeoutMs);
-    try {
-      const j = JSON.parse(r.stdout) as { loggedIn?: unknown; authMethod?: unknown; email?: unknown; subscriptionType?: unknown; orgName?: unknown; apiProvider?: unknown };
-      if (j.loggedIn !== true) return { state: 'not-signed-in' };
-      const s = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() !== '' ? v.trim() : undefined);
-      const plan = s(j.subscriptionType) ? planName(s(j.subscriptionType)!) : undefined;
-      const details: AccountDetails = {
-        ...(plan ? { plan } : s(j.authMethod) ? { plan: describeMethod(s(j.authMethod)!) } : {}),
-        ...(s(j.email) ? { email: s(j.email) } : {}),
-        ...(s(j.orgName) ? { organization: s(j.orgName) } : {}),
-        ...(s(j.authMethod) ? { authMethod: describeMethod(s(j.authMethod)!) } : {}),
-        ...(s(j.apiProvider) ? { apiProvider: s(j.apiProvider) } : {}),
-      };
-      const parts = [plan ? `Claude ${plan}` : details.plan, details.email, details.organization].filter(Boolean);
-      return { state: 'signed-in', ...(parts.length ? { detail: parts.join(' · ') } : {}), details };
-    } catch {
-      return { state: 'unknown', detail: r.timedOut ? '`claude auth status` timed out' : '`claude auth status` gave no answer' };
+    const timeoutMs = patient ? CLAUDE_CLI.authRetryTimeoutMs : CLAUDE_CLI.authTimeoutMs;
+    const r = await (this.d.run ?? realEnvRun)(file, CLAUDE_CLI.authStatusArgs, { ...childEnv(this.env, launch), NO_COLOR: '1' }, timeoutMs);
+    const elapsed = r.elapsedMs !== undefined ? { elapsedMs: r.elapsedMs } : {};
+    if (r.spawnError) {
+      return r.spawnError === 'ENOENT'
+        ? { state: 'unknown', problem: 'cli-missing', detail: CLAUDE_CLI.notFoundMessage, ...elapsed }
+        : { state: 'unknown', problem: 'error', detail: `Claude Code could not be started (${r.spawnError})`, ...elapsed };
     }
+    const j = parseJsonObject(r.stdout) as { loggedIn?: unknown; authMethod?: unknown; email?: unknown; subscriptionType?: unknown; orgName?: unknown; apiProvider?: unknown } | undefined;
+    if (j === undefined) {
+      const seconds = Math.round(timeoutMs / UNITS.secondMs);
+      if (r.timedOut) {
+        return { state: 'unknown', problem: 'timed-out', ...elapsed, detail: patient
+          ? `Timed out: \`claude auth status\` did not answer in ${seconds} s even with the longer wait. Run Diagnose and send the result.`
+          : `Timed out: \`claude auth status\` did not answer in ${seconds} s. Something is slow when the CLI starts (your shell startup files, a hook or the network).` };
+      }
+      const tail = redactTail(r.stderr ?? '', CLAUDE_CLI.stderrLineChars);
+      return tail
+        ? { state: 'unknown', problem: 'error', detail: `\`claude auth status\` failed (exit ${r.code ?? 'none'}): ${tail}`, ...elapsed }
+        : { state: 'unknown', problem: 'no-answer', detail: `\`claude auth status\` exited (${r.code ?? 'no code'}) and printed nothing usable`, ...elapsed };
+    }
+    if (j.loggedIn !== true) return { state: 'not-signed-in', ...elapsed };
+    const s = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() !== '' ? v.trim() : undefined);
+    const plan = s(j.subscriptionType) ? planName(s(j.subscriptionType)!) : undefined;
+    const details: AccountDetails = {
+      ...(plan ? { plan } : s(j.authMethod) ? { plan: describeMethod(s(j.authMethod)!) } : {}),
+      ...(s(j.email) ? { email: s(j.email) } : {}),
+      ...(s(j.orgName) ? { organization: s(j.orgName) } : {}),
+      ...(s(j.authMethod) ? { authMethod: describeMethod(s(j.authMethod)!) } : {}),
+      ...(s(j.apiProvider) ? { apiProvider: s(j.apiProvider) } : {}),
+    };
+    const parts = [plan ? `Claude ${plan}` : details.plan, details.email, details.organization].filter(Boolean);
+    return { state: 'signed-in', ...(parts.length ? { detail: parts.join(' · ') } : {}), details, ...elapsed };
   }
 
-  private async geminiStatus(launch: LaunchEnv): Promise<Pick<AccountStatus, 'state' | 'detail' | 'details'>> {
+  private async geminiStatus(launch: LaunchEnv, kind?: AccountKindId): Promise<Pick<AccountStatus, 'state' | 'detail' | 'details'>> {
+    await loginEnvReady(); // IDX-274: the key in the user's shell reaches this app through the merged login env; wait for it
     const hostEnv: Record<string, string | undefined> = {};
     for (const [k, v] of Object.entries(this.env)) if (!launch.unset.includes(k)) hostEnv[k] = v;
-    const auth = await detectGeminiAuth({ profileEnv: launch.env, hostEnv, home: this.d.home ?? homedir(), readText: this.d.readText });
+    const home = this.d.home ?? homedir();
+    const auth = await detectGeminiAuth({
+      profileEnv: launch.env, hostEnv, home, readText: this.d.readText,
+      exists: (p) => this.#exists(p), mentionedIn: (name) => this.#shellMentions(name, home),
+    });
+    // IDX-274: a Google sign-in IDX made for an account lives in that account's folder: the email the CLI cached there (not a token) says who is signed in.
+    if (kind === 'gemini-google') {
+      const geminiHome = launch.env[GEMINI_CLI.homeEnv] ?? home;
+      const who = await this.#geminiGoogleAccount(geminiHome);
+      const project = launch.env.GOOGLE_CLOUD_PROJECT?.trim() || undefined;
+      if (who === undefined) return { state: 'not-signed-in' };
+      const details: AccountDetails = { plan: project ? 'Google work sign-in' : 'Google sign-in', authMethod: 'Google sign-in', email: who, ...(project ? { project } : {}) };
+      return { state: 'signed-in', detail: `Google sign-in · ${who}`, details };
+    }
     if (auth.auth === 'none') return { state: 'not-signed-in' };
     const env = { ...hostEnv, ...launch.env };
     const project = env.GOOGLE_CLOUD_PROJECT?.trim() || undefined;
@@ -378,6 +450,107 @@ export class AccountService {
     const details: AccountDetails = { plan, authMethod: method, ...(project ? { project } : {}), ...(location ? { location } : {}) };
     // Google sign-in tokens are never read: "chosen" is what IDX can know; a chat start confirms it.
     return { state: auth.auth === 'google-login' ? 'configured' : 'signed-in', ...(auth.detail ? { detail: auth.detail } : {}), details };
+  }
+
+  #exists(p: string): Promise<boolean> { return (this.d.exists ?? exists)(p); }
+
+  /** The account email the Gemini CLI cached in its own folder (`active` in its google_accounts.json). Never a token; absent = not signed in. */
+  async #geminiGoogleAccount(geminiHome: string): Promise<string | undefined> {
+    const read = this.d.readText ?? ((p: string) => readFile(p, 'utf8'));
+    const text = await read(join(geminiHome, ACCOUNTS.signIn.geminiAccountsFile)).catch(() => '');
+    try {
+      const active = (JSON.parse(text) as { active?: unknown }).active;
+      return typeof active === 'string' && active.trim() !== '' ? active.trim() : undefined;
+    } catch { return undefined; }
+  }
+
+  /** Which shell startup file names this variable (`~/.zshrc`)? The name only: the value is never read out. */
+  async #shellMentions(name: string, home: string): Promise<string | undefined> {
+    const read = this.d.readText ?? ((p: string) => readFile(p, 'utf8'));
+    for (const f of ACCOUNTS.signIn.shellFiles) {
+      const text = await read(join(home, f)).catch(() => '');
+      if (new RegExp(`(^|[^A-Za-z0-9_])${name}\\s*=`, 'm').test(text)) return `~/${f}`;
+    }
+    return undefined;
+  }
+
+  /**
+   * IDX-274 Settings ▸ Accounts ▸ Diagnose: what a person needs to send when sign-in still fails. Folder, whether the CLI
+   * ran there, its version, the status call's exit code and redacted stderr tail, what the CLI says its config folder is,
+   * which inherited variables outrank the login, and where the login lives. Nothing here opens a token or login file.
+   */
+  async diagnose(id: string): Promise<AccountDiagnosis> {
+    const kind = this.d.profiles.kind(id);
+    const info = ACCOUNT_KIND_INFO[kind];
+    const p = this.d.profiles.get(id);
+    const folder = this.d.profiles.folder(id);
+    const claude = info.provider === 'claude';
+    const out: AccountDiagnosis = { id, label: p.label, kind, at: this.d.now(), folderExists: false, folderHas: [], outranking: [], credentialsNote: '', text: '' };
+    if (folder) {
+      out.folder = folder;
+      out.folderExists = await this.#exists(folder);
+      if (out.folderExists) {
+        const names = await readdir(folder).catch(() => [] as string[]);
+        out.folderHas = ACCOUNTS.signIn.folderFiles.filter((f) => (f.includes('/') ? false : names.includes(f)));
+      }
+    }
+    out.credentialsNote = claude ? ACCOUNTS.signIn.credentialsNote : ACCOUNTS.signIn.geminiCredentialsNote;
+    const lines: string[] = [];
+    let launch: LaunchEnv | undefined;
+    try { launch = await this.d.profiles.resolveLaunch(id); } catch (e) { lines.push(`Account setup: ${e instanceof Error ? e.message : String(e)}`); }
+    await loginEnvReady();
+    const run = this.d.run ?? realEnvRun;
+    const file = await (claude ? this.d.claudePath() : this.d.geminiPath()).catch(() => undefined);
+    if (file) out.cliPath = file;
+    const login = cachedLoginShell();
+    if (launch && file) {
+      const env = { ...childEnv(this.env, launch), NO_COLOR: '1' };
+      const v = await run(file, claude ? CLAUDE_CLI.versionArgs : GEMINI_CLI.versionArgs, env, CLAUDE_CLI.versionTimeoutMs);
+      const ver = /\d+\.\d+\.\d+[\w.-]*/.exec(v.stdout)?.[0];
+      if (ver) out.cliVersion = ver;
+      out.outranking = (claude ? ACCOUNTS.claudeCredentialEnv : ACCOUNTS.geminiCredentialEnv)
+        .filter((k) => !launch!.unset.includes(k) && launch!.env[k] === undefined && typeof this.env[k] === 'string' && this.env[k]!.trim() !== '' && !ACCOUNTS.claudeLoginDirEnv.includes(k) && k !== GEMINI_CLI.homeEnv);
+      if (claude && !info.metered) {
+        const r = await run(file, CLAUDE_CLI.authStatusArgs, env, CLAUDE_CLI.authRetryTimeoutMs);
+        out.statusExitCode = r.code;
+        out.statusTimedOut = r.timedOut;
+        if (r.elapsedMs !== undefined) out.statusElapsedMs = r.elapsedMs;
+        const tail = redactTail(r.stderr ?? '');
+        if (tail) out.statusStderrTail = tail;
+        const j = parseJsonObject(r.stdout) as { loggedIn?: unknown; authMethod?: unknown; configDirectory?: unknown } | undefined;
+        if (j) {
+          if (typeof j.loggedIn === 'boolean') out.loggedIn = j.loggedIn;
+          if (typeof j.authMethod === 'string') out.authMethod = j.authMethod;
+          if (typeof j.configDirectory === 'string') {
+            out.reportedConfigDirectory = j.configDirectory;
+            const want = launch.env[ACCOUNTS.env.claudeConfigDir];
+            if (want) out.folderMatches = (await same(want, j.configDirectory));
+          }
+        }
+      }
+    }
+    const yes = (b: boolean | undefined): string => (b === undefined ? 'unknown' : b ? 'yes' : 'no');
+    lines.unshift(
+      `Account: ${p.label} (${info.label})`,
+      `Folder: ${out.folder ?? 'none (uses the CLI default)'}${out.folder ? ` · exists: ${yes(out.folderExists)}` : ''}`,
+      `Has in folder: ${out.folderHas.length ? out.folderHas.join(', ') : 'nothing the CLI normally leaves'}${claude ? ` · the CLI has run there: ${yes(out.folderHas.includes('.claude.json') || undefined)}` : ''}`,
+      `CLI: ${out.cliPath ?? 'not found'}${out.cliVersion ? ` · version ${out.cliVersion}` : ''}`,
+    );
+    if (claude && !info.metered) {
+      lines.push(
+        out.statusExitCode === undefined ? 'Status check: not run' : `Status check: exit ${out.statusExitCode ?? 'none'}${out.statusTimedOut ? ' (timed out)' : ''}${out.statusElapsedMs !== undefined ? ` in ${out.statusElapsedMs} ms` : ''}`,
+        `Signed in according to the CLI: ${yes(out.loggedIn)}${out.authMethod ? ` (${out.authMethod})` : ''}`,
+        `CLI says its config folder is: ${out.reportedConfigDirectory ?? 'not reported'}${out.folderMatches === undefined ? '' : out.folderMatches ? ' (the folder IDX gave it)' : ' (NOT the folder IDX gave it)'}`,
+        `Status stderr tail: ${out.statusStderrTail ?? 'empty'}`,
+      );
+    }
+    lines.push(
+      `Variables in this app's environment that outrank a login: ${out.outranking.length ? out.outranking.join(', ') : 'none'}`,
+      `Login shell: ${login ? `${login.shell}${login.timedOut ? ' (timed out when IDX read its environment)' : ''}` : 'not read yet'}`,
+      `Where the login lives: ${out.credentialsNote}`,
+    );
+    out.text = lines.join('\n');
+    return out;
   }
 }
 
@@ -397,6 +570,18 @@ async function writeSelectedType(file: string, authType: string): Promise<void> 
 }
 
 const exists = (p: string): Promise<boolean> => lstat(p).then(() => true, () => false);
+/** The first JSON object in a CLI's output (a startup banner before it does not matter), or undefined. */
+function parseJsonObject(text: string): Record<string, unknown> | undefined {
+  const tryParse = (t: string): Record<string, unknown> | undefined => {
+    try { const j = JSON.parse(t) as unknown; return typeof j === 'object' && j !== null && !Array.isArray(j) ? (j as Record<string, unknown>) : undefined; } catch { return undefined; }
+  };
+  return tryParse(text) ?? (text.indexOf('{') >= 0 && text.lastIndexOf('}') > text.indexOf('{') ? tryParse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)) : undefined);
+}
+/** Two paths name the same folder (symlinks followed when they exist). */
+async function same(a: string, b: string): Promise<boolean> {
+  const real = (p: string): Promise<string> => realpath(p).catch(() => resolve(p));
+  return (await real(a)) === (await real(b));
+}
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 /** "max" / "Claude Max" → "Max" (the CLI reports no usage tier such as 20x; a custom name can carry it). */
 export const planName = (s: string): string => cap(s.trim().replace(/^claude\s+/i, ''));
