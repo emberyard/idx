@@ -875,7 +875,9 @@ try {
       // ticket 217: three chats in columns (the row steps down to what fits), panel closed.
       ['chat columns', async () => { await openChat('chat-claude'); await M.eval(`(() => { const t = window.__idxTest; const s = t.getState(); const p = s.activeProjectId; if (s.rightPanel.open) t.actions.togglePanel(); t.setState({ columns: { ...s.columns, [p]: { slots: ['chat-claude', 'chat-gemini', 'chat-m0'], focus: 0 } } }); })()`); await sleep(450); }],
       ['home', async () => { await click('^Home$'); await sleep(250); }],
-      ['project menu', async () => { await openChat('chat-claude'); await M.eval(`(() => { const r = document.querySelector('[data-project-open]'); const b = r?.getBoundingClientRect(); r?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: b.left + 20, clientY: b.top + 8 })); })()`); await menuSettled(); }],
+      // IDX-273: right-click a row that is on screen. In a 480 px window the sidebar list can have the row below the fold (the failing run's menu was
+      // anchored at y~650 in a 480 px window: a click no user can make), so it is scrolled into view first.
+      ['project menu', async () => { await openChat('chat-claude'); await M.eval(`document.querySelector('[data-project-open]')?.scrollIntoView({ block: 'nearest' })`); await sleep(150); await M.eval(`(() => { const r = document.querySelector('[data-project-open]'); const b = r?.getBoundingClientRect(); r?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: b.left + 20, clientY: b.top + 8 })); })()`); await menuSettled(); }],
     ];
     const sizes = [];
     for (let w = 720, i = 0; w <= 3840; w += 80, i++) sizes.push([w, Math.max(480, Math.min(2160, Math.round((w * 9) / 16))), i]);
